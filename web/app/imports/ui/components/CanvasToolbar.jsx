@@ -54,6 +54,7 @@ import UploadFile from '@mui/icons-material/UploadFile'
 import HowToVote from '@mui/icons-material/HowToVote'
 import LightbulbOutlined from '@mui/icons-material/LightbulbOutlined'
 import HubOutlined from '@mui/icons-material/HubOutlined'
+import FlagOutlined from '@mui/icons-material/FlagOutlined'
 import { CONNECT_AGENT_WORDS } from '../../api/common/connect-agent-words.mjs'
 import HuddleUp from './HuddleUp'
 import CreativeSlate from './CreativeSlate'
@@ -99,6 +100,8 @@ import { HostRooms } from './rooms/host-rooms'
 import { adoptsRoom } from './rooms/room-codes.mjs'
 import { joinerStartHref, rememberHeaderStart } from '../../api/common/joiner-keep.mjs'
 import { lazy } from '../common/guarded'
+import { REPORT_PARAM, useReportSlate } from './report/ReportSlate'
+import { offersReport, slateReportsHere } from '../../api/common/slate-reports/offer.mjs'
 
 // The bell, for someone signed in: it loads then, with a space its size meanwhile, as in the app's own header (Main.jsx).
 const MessagesMenuChunk = lazy(() => import('./MessagesMenu'))
@@ -188,6 +191,7 @@ export default function CanvasToolbar({ slate, title: appTitle, privacy: appPriv
   const [roomAdopted, setRoomAdopted] = useState(null)
   const adoptedRooms = useRef(new Set())
   const [askRoomOpen, setAskRoomOpen] = useState(false)
+  const report = useReportSlate({ key: route, ...(new URLSearchParams(window.location.search).get('p') && { projectKey: new URLSearchParams(window.location.search).get('p') }) })
   const afterSlateMenu = useRef(null)
   const [askOpen, setAskOpen] = useAtom(conversationOpen)
   // Pressed as soon as it is in sight, even while the conversation is still on its way (conversation-toggle.mjs).
@@ -287,6 +291,15 @@ export default function CanvasToolbar({ slate, title: appTitle, privacy: appPriv
 
   // An agent's link to this slate's call (huddle.link: ?huddle=join) or to invites waiting for the owner's Send
   // (invites.email: ?invites=pending): Ask Slatebox opens with that card. Nothing joins or sends until a click.
+  // Report beside an embed opens the slate here with the form up (?report=1, report/ReportSlate.jsx), once.
+  const reportAsked = search.get(REPORT_PARAM) === '1'
+  useEffect(() => {
+    if (!reportAsked || !slate) return
+    const rest = new URLSearchParams(search)
+    rest.delete(REPORT_PARAM)
+    setSearch(rest, { replace: true })
+    if (offersReport({ on: slateReportsHere(), slate, user })) report.open()
+  }, [reportAsked, Boolean(slate)])
   const setChatAsk = useSetAtom(chatAskAtom)
   const linkAsked = search.get('huddle') === 'join' ? 'huddle' : search.get('invites') === 'pending' ? 'invites' : null
   useEffect(() => {
@@ -438,6 +451,8 @@ export default function CanvasToolbar({ slate, title: appTitle, privacy: appPriv
     // a viewer copies a public slate only while its owner leaves copying on (viewer-copy.mjs copyAllowed; slates.copy agrees)
     user && (manage || owner || (privacy.isPublic && copyAllowed(slate?.options))) && !overlayKind && { key: 'copy', label: 'Make a copy', icon: <ContentCopy />, run: makeCopy },
     owner && manage && { key: 'delete', label: 'Delete slate…', icon: <Delete />, run: deleteSlate, danger: true },
+    // on somebody else's slate, for a guest and a visitor too, on a phone too (off until the setting is on)
+    ...(route && offersReport({ on: slateReportsHere(), slate, user }) ? ['divider', { key: 'report', label: 'Report this slate', icon: <FlagOutlined />, run: report.open }] : []),
   ].filter(Boolean)
   // On a phone the hint shows only when the menu really left something off for this person.
   const slateMenuLeftOff = !desk && allSlateItems.some((item) => LARGER_SCREEN_ITEMS.has(item.key))
@@ -659,6 +674,7 @@ export default function CanvasToolbar({ slate, title: appTitle, privacy: appPriv
 
     {live.view}
     {walkthroughs.view}
+    {report.view}
     {rooms && (roomOpen || askRoomOpen) && <Suspense fallback={null}>
       {roomOpen && <RoomChrome shareId={route} adopt={roomAdopted} slate={slate} onClose={() => { setRoomOpen(false); setRoomAdopted(null) }} />}
       {askRoomOpen && <AskTheRoomDialog shareId={route} open onClose={(added) => { setAskRoomOpen(false); if (added) setTold('Added a question for the room to the step.') }} />}

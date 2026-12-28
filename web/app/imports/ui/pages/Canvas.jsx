@@ -290,6 +290,8 @@ import '../common/main.css'
 import { noteSelection } from '../../api/common/chat-selection.mjs'
 import LibrarySlot from '../components/library/LibrarySlot'
 import MadeWithSlatebox from '../components/MadeWithSlatebox'
+import { offersReport, slateReportsHere } from '../../api/common/slate-reports/offer.mjs'
+import { waitsForReport } from '../components/report/report-hold.mjs'
 import ViewerCopyCard from '../components/ViewerCopyCard'
 import { huddleShownTo } from '../../api/common/huddle-visitor.mjs'
 import { copyAllowed, viewerCanCopy } from '../../api/common/viewer-copy.mjs'
@@ -416,6 +418,8 @@ export default function Canvas() {
   const projectKeyRef = React.useRef(null)
   projectKeyRef.current = canvasProjectKey(searchparams, recalledLearning())
   const mayStartGuest = useMayStartGuest()
+  // where a slate that is being checked says so (pages/SlateChecking.jsx)
+  const checkingPath = `/checking/${encodeURIComponent(id)}${projectKeyRef.current ? `?p=${encodeURIComponent(projectKeyRef.current)}` : ''}`
   const withProjectKey = (input) => (projectKeyRef.current ? { ...input, projectKey: projectKeyRef.current } : input)
   // Opening the slate and its live room also say the course it was opened from: a course's knowledge check opens without the
   // notes its board keeps back, and is only looked at (server/learn/check-copy.mjs).
@@ -1688,6 +1692,7 @@ export default function Canvas() {
   // Signed out (or a guest), signing in comes back here (noAccessFor: an agent's link opened in another browser).
   async function leaveWithoutAccess() {
     settleName(id, null)
+    if (waitsForReport(leaveWithoutAccess)) return
     if (!leaves.current(id)) return
     const keptHere = tellUnsavedGone()
     // by its id (the account's row can arrive a moment after the login): a guest's row says isAnonymous
@@ -1725,6 +1730,13 @@ export default function Canvas() {
     const answer = await Meteor.callAsync(CONSTANTS.methods.slates.open, fromHere({ shareId: id, page: pageName.current, ...(standsOn !== undefined && { standsOn }) }))
     if (!asEmbed) wordsWent(id, answer?.wordsGone)
     return answer
+  }
+
+  // reported, and closed until somebody has looked at it (server/slate-reports): its page says so
+  function leaveForChecking() {
+    settleName(id, null)
+    if (waitsForReport(leaveForChecking)) return
+    if (leaves.current(id)) history(checkingPath)
   }
 
   const mayManageNow = () => Boolean(
@@ -1794,6 +1806,13 @@ export default function Canvas() {
       }
       // An embed starts no slate: an address with none says what one that is not this person's says, so neither tells which.
       if (asEmbed && getSlate?.exists === false) { await leaveWithoutAccess(); return }
+      // Reported, and closed until somebody has looked at it (server/slate-reports): its page says so.
+      if (getSlate?.checking) {
+        settleName(id, null)
+        if (!asEmbed) tellUnsavedGone()
+        history(checkingPath, { replace: true })
+        return
+      }
       if (getSlate?.exists === false) {
         // A slate made here (/new, a blank slate) opens editing on a phone too, with the simple tools (phoneView.mjs).
         if (onPhoneRef.current) { setPhoneEditing(true); phoneViewRef.current = false }
@@ -1993,10 +2012,11 @@ export default function Canvas() {
     mayWrite: () => !checkCopy.current && !accessLevel.current?.isReadOnly && !accessLevel.current?.isCommentOnly,
     // (`on`: this opening of the slate, whose words a later one does not settle)
     tell: ((on) => (what, entries, more) => setGlobalMessage(placed(unsavedNotice(what, { key: id, on, entries, ...more, ...noticeWays }))))(`${id} ${Date.now()}`),
-    // someone who only viewed or commented: the server opens nothing for them now (or it is in the trash)
+    // someone who only viewed or commented: the server opens nothing for them now (or it is in the trash, or being checked)
     onGone: (now) => {
       setHuddleEnabled(false)
       leavePageCall({ tell: (callId) => Meteor.callAsync(CONSTANTS.methods.daily.leave, { callId }), release: true })
+      if (now?.checking) { leaveForChecking(); return }
       if (now?.inTrash) {
         settleName(id, null)
         if (!leaves.current(id)) return
@@ -2008,14 +2028,17 @@ export default function Canvas() {
     // no right to edit any more: view only (or comments only) from here, as it would open now. `now` null (or its
     // place in the trash): the slate is not theirs to open, and the page leaves it, as it would have on arrival (what they were told stays up).
     onLost: (now) => {
-      if (now === null || now?.inTrash) {
+      if (now === null || now?.inTrash || now?.checking) {
         // out of the slate's call first, before the page moves on (the server's minute check stays the one that counts)
         setHuddleEnabled(false)
         leavePageCall({ tell: (callId) => Meteor.callAsync(CONSTANTS.methods.daily.leave, { callId }), release: true })
         settleName(id, null)
-        if (!leaves.current(id)) return
-        if (now) { history('/trash'); return }
-        history(noAccessFor({ signedIn: Boolean(Meteor.userId() && !Meteor.user()?.isAnonymous), shareId: id }).place)
+        const leave = () => {
+          if (!leaves.current(id)) return
+          if (now) { history(now.checking ? checkingPath : '/trash'); return }
+          history(noAccessFor({ signedIn: Boolean(Meteor.userId() && !Meteor.user()?.isAnonymous), shareId: id }).place)
+        }
+        if (!waitsForReport(leave)) leave()
         return
       }
       const comments = now?.accessLevel === CONSTANTS.slateAccessPermissions.comment.id
@@ -2407,6 +2430,11 @@ export default function Canvas() {
       const since = Date.now()
       try { found = await onceHandedOver(since, await openNow(), openNow) } catch { return }
       if (!active || found?.slateBase) return
+      if (found?.checking) {
+        await wordsKept(id)
+        if (active) leaveForChecking()
+        return
+      }
       await wordsKept(id)
       if (active) leaveWithoutAccess()
     }, 600)
@@ -2972,6 +3000,11 @@ export default function Canvas() {
   const viewer = useTracker(() => ({ userId: Meteor.userId(), orgId: Meteor.user()?.orgId ?? null, loading: Boolean(Meteor.userId() && !Meteor.user()) }))
   const embeddedView = Boolean(asEmbed || slate.current?.options?.isEmbedded)
   const madeWithSurface = canvasSurface({ embedded: embeddedView })
+  // the small Report beside it, on somebody else's slate (server/slate-reports; off until the setting is on)
+  const reportWhere = slate.current && offersReport({
+    on: slateReportsHere(), user: viewer.userId ? { _id: viewer.userId, orgId: viewer.orgId } : null,
+    slate: { shareId: id, userId: nativeBoard?.userId ?? slate.current.userId, orgId: slateOrgId.current, options: slate.current.options },
+  }) ? { key: id, ...(projectKeyRef.current && { projectKey: projectKeyRef.current }) } : null
   const madeWithShown = Boolean(boardLoaded && slate.current && showMadeWith({
     surface: madeWithSurface, embedded: embeddedView, editing: showTools, loading: viewer.loading,
     isOwner: Boolean(viewer.userId && viewer.userId === (nativeBoard?.userId ?? slate.current?.userId)),
@@ -3099,7 +3132,7 @@ export default function Canvas() {
               <GridPrintButton key={board.boardId} board={board} engine={slate.current?.v2} />)}
             </Guarded>
             <Beside again={id}>
-            {!overlayKind && <Beside><MadeWithSlatebox surface={madeWithSurface} show={madeWithShown} tone={theme.palette.mode} /></Beside>}
+            {!overlayKind && <Beside><MadeWithSlatebox surface={madeWithSurface} show={madeWithShown} tone={theme.palette.mode} report={reportWhere} /></Beside>}
             {/* Make this slate your own (viewer-copy.mjs): a guest who only views someone else's slate, once engaged. Granted
                 read-only by the server (a workshop's visitor before joining is not: they were invited to take part). */}
             {!overlayKind && id && <ViewerCopyCard key={`viewer-copy-${id}`} shareId={id} name={slate.current?.options?.name} loaded={boardLoaded && Boolean(slate.current)}
@@ -3244,7 +3277,7 @@ export default function Canvas() {
         <div style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
           <CreativeSlate key={id} shareId={id} readOnly={Boolean(asEmbed) || phoneView} guestAdmitted={guestEditLink === id} />
         </div>
-        <Beside><MadeWithSlatebox surface={madeWithSurface} show={madeWithShown} tone={theme.palette.mode} /></Beside>
+        <Beside><MadeWithSlatebox surface={madeWithSurface} show={madeWithShown} tone={theme.palette.mode} report={reportWhere} /></Beside>
       </div>}
       {(newerDrawing || feedBehind) && <NewerSlate />}
       <Beside again={id}>

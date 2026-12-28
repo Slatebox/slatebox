@@ -97,7 +97,7 @@ Every row is a tool on the Slatebox MCP server. Every typed tool answers by name
 | `import_diagram` | Brings in draw.io, Visio, Lucidchart, Excalidraw, tldraw, Graphviz and PlantUML files as notes you can edit |
 | `get_slate` | Reads a slate back: its notes, lines, boards, comments and revision |
 | `edit_slate` | Adds, moves, restyles and connects notes, with a preview that saves nothing |
-| `undo_my_edit` | On a self-hosted Slatebox whose admin turns on direct edits, and once a person lets that agent edit directly: takes back the agent's own newest edit, never a person's |
+| `undo_my_edit` | Takes back the agent's own newest diagram import or shape change, so notes a synced diagram removed come back, and never a person's edit. Its other edits too, on a self-hosted Slatebox whose admin turns on direct edits and once a person lets that agent edit directly |
 | `export_mermaid` | Writes any slate as Mermaid text |
 | `create_presentation` | Makes a presentation from a slate, a topic or an outline |
 | `add_comment` | Comments on a note under your name, where the team sees it live |

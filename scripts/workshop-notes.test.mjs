@@ -167,6 +167,22 @@ test('a canvas save that a trade lands in the middle of is made again on the sla
   assert.deepEqual(writes[0].nodes.map(n => n.options.id), ['own', 'back', 'late'])
 })
 
+test('a save made again on a workshop change that came between asks again whether the two are kept apart', async () => {
+  // somebody else's slate, edited by its link; the owner blocks them between the save's read and its second try
+  const board = stored({ creative: creative() })
+  const writes = []
+  const asked = []
+  const saveCore = { save: async () => { board.creative = { ...board.creative, revision: board.creative.revision + 1 }; throw Object.assign(new Error('refused'), { code: 'save_refused' }) } }
+  await assert.rejects(saveNativeSlate({
+    slates: { findOne: async () => structuredClone(board), updateOne: async (_, change) => { writes.push(change); return { matchedCount: 1 } } }, saveCore, denied: () => new Error('denied'),
+    access: { find: () => ({ toArray: async () => [{ slateId: 'slate1', type: 'unlisted', userId: null, accessKey: 'editkey', slateAccessPermissionId: 'EDIT' }] }) },
+    guestViews: { findOne: async () => null }, rememberInvitedEdit: async () => {}, recordGuestEdit: async () => false, now: 1,
+    apart: async (...pair) => { asked.push(pair); return asked.length > 1 },
+  }, { _id: 'visitor' }, { slate: snapshot([note('own')]), routeKey: 'editkey' }), /denied/)
+  assert.deepEqual(asked, [['visitor', 'owner'], ['visitor', 'owner']], 'asked once a try, and the second answer stands')
+  assert.deepEqual(writes, [])
+})
+
 // ─── trade-attack (2026-11-20) ───────────────────────────────────────────────────────────────────
 test('trade-attack: a note a previous-release server traded back (no trade record) survives a canvas save', async () => {
   // r=2: this release made 'delta' a card (recorded). r=3: a previous-release pod (rolling deploy)

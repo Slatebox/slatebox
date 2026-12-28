@@ -42,6 +42,7 @@ export const NOT_REFERENCES = new Set([
   'aiAudit', 'audit', 'aiControlAudit', 'cachedImages', 'nounProjectResults', 'nounProjectResultsMetaData',
   'startupLeases', // start-up and singleton leases
   'photoLinks', 'photoLinkCounts', // links people add photos through, and their limits (the photos waiting are in linkPhotos, which is read)
+  'endedConnections', // apps whose connection is over, by id, until what they left is forgotten (server/connections)
   // Delivery channels, not places a picture is kept (2026-12-14: the backfill read all 818k + 150k of them on PROD).
   // collaboration holds a slate's live edits; a canvas reads only those dated after its own last save
   // (publications.js, collaboration: dated $gt asOfDate), so an edit that is saved lives on in the slate, which is read.
@@ -183,8 +184,11 @@ export function createFileKeyReferences({ collections, collection, stamp, ready,
     }
   }
 
-  /** The keys of `keys` any document names: one indexed query per referencing collection. */
-  async function isUsed(keys) {
+  /**
+   * The keys of `keys` any document names: one indexed query per referencing collection. except(name, doc): a document
+   * that does not count (a removed slate's own, slate-reports/files.mjs).
+   */
+  async function isUsed(keys, { except = null } = {}) {
     const asked = keys instanceof Set ? keys : new Set(keys)
     if (!asked.size) return new Set()
     // until the backfill is done, an unstamped document is not yet in the index's sense of "names nothing": all used
@@ -195,6 +199,7 @@ export function createFileKeyReferences({ collections, collection, stamp, ready,
       const cursor = coll.find(referenceQuery(asked), { batchSize: READ_BATCH })
       try {
         for await (const doc of cursor) {
+          if (except?.(name, doc)) continue
           if (Array.isArray(doc.fileKeys)) {
             for (const key of doc.fileKeys) if (asked.has(key)) found.add(key)
             continue

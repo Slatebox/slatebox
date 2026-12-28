@@ -13,6 +13,7 @@ import { priorityMessageOf } from '../../imports/api/common/priority-messages.mj
 import { audienceLabel, audienceOf, sentRow } from '../../imports/api/common/priority-messages-admin.mjs'
 import { withMembers } from '../teams/memberships.mjs'
 import { mentionRecipients } from './mention-recipients.mjs'
+import { apartFrom } from '../blocks/meteor'
 import { inSlateTeam, outsidersView, seesTeamList, SHOWN_FIELDS, VIEWER_FIELDS } from '../common/slate-people.mjs'
 import { mentionWords } from '../common/outside-names.mjs'
 import { outsideComments } from '../common/outside-names-meteor'
@@ -40,7 +41,7 @@ async function mentionsOf(author, slate, named) {
     // a guest is offered to nobody and has no bell to read
     return wrote.length ? (await Meteor.users.find({ _id: { $in: [...new Set(wrote)] }, isAnonymous: { $ne: true } }, { fields: { _id: 1 } }).fetchAsync()).map((u) => u._id) : []
   }
-  const among = (ids, teams) => mentionRecipients({ authorId: author._id, teams, named: ids, slate, membersOf, commentersOf })
+  const among = (ids, teams) => mentionRecipients({ authorId: author._id, teams, named: ids, slate, membersOf, apartFrom, commentersOf })
   const recipients = await among(named, isStudentAccount(author) ? [] : [author.orgId, ...(seesTeamList(author, slate.orgId) ? [slate.orgId] : [])])
   const reads = await Promise.all(recipients.map((id) => canReadComments(id, slate, { inPage: true })))
   const told = recipients.filter((_, i) => reads[i])

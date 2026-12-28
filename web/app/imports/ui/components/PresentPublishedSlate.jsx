@@ -20,6 +20,8 @@ import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import BasePresent from './presentations/BasePresent'
 import MadeWithSlatebox from './MadeWithSlatebox'
 import CONSTANTS from '../../api/common/constants'
+import slateReportsApi from '../../api/client/slateReports'
+import { useNavigate } from '../router'
 import { currentPresentation, isMobileOrTouchDevice } from '../jotai/atoms'
 import { playerCanPlay, publishedLook } from './presentations/libraryPlay.mjs'
 import { publishedBoardStyle } from './presentations/presentationPlan.mjs'
@@ -33,6 +35,8 @@ import { rememberSound, soundMemory } from './presentations/soundLoader.mjs'
 import { PLAY_BG, PLAY_INK } from './library/playLoading.mjs'
 import { plainBackground } from '../../api/common/svg-values.mjs'
 import { solidsHere } from '../../api/common/solids/flag.mjs'
+import { slateReportsHere } from '../../api/common/slate-reports/offer.mjs'
+import { REPORT_PARAM, useReportSlate } from './report/ReportSlate'
 
 // load: where the deck comes from (default: the slate's published presentation); a library item's Play hands in its own.
 const publishedDeck = (slateShareId) => Meteor.callAsync(CONSTANTS.methods.presentations.forPlayer, { slateShareId, asPublished: true })
@@ -48,6 +52,12 @@ export default function PresentPublishedSlate({ slateShareId, surfaceId = 'prese
   const refMethods = useRef(null)
   const containerRef = useRef(null)
   const [curPresentation, setCurPresentation] = useAtom(currentPresentation)
+  // Report (server/slate-reports; off until the setting is on): on a slate's own deck. A library item has its own page.
+  const report = load === publishedDeck && slateReportsHere() ? { key: slateShareId, presenting: true } : null
+  // Report beside an embed opens the presentation here with the form up (?report=1)
+  const asked = useReportSlate(report || { key: slateShareId })
+  useEffect(() => { if (report && new URLSearchParams(window.location.search).get(REPORT_PARAM) === '1') asked.open() }, [])
+  const navigate = useNavigate()
   const [showFooter, setShowFooter] = useState(false)
   const [unavailable, setUnavailable] = useState(false)
   // The published slate's background, as it was published: one nobody chose follows the viewer's
@@ -93,7 +103,14 @@ export default function PresentPublishedSlate({ slateShareId, surfaceId = 'prese
       // A design is looked at page by page: one page has no steps at all (not where a library item's next step ends it).
       const paged = styled && !ending ? pageDeck(pinnedPrezi, { upright: window.matchMedia?.(`${PHONE_QUERY} and (orientation: portrait)`).matches }) : null
       if (paged) styled.deck = paged
-      if (!playerCanPlay(pinnedPrezi)) { setUnavailable(true); return }
+      if (!playerCanPlay(pinnedPrezi)) {
+        // its slate may be closed while it is checked (server/slate-reports): that page says so
+        const checking = report && await slateReportsApi.closed({ key: slateShareId, presenting: true }).catch(() => null)
+        if (!active) return
+        if (checking) navigate(`/checking/${slateShareId}?present=1`, { replace: true })
+        else setUnavailable(true)
+        return
+      }
       if (pinned.waits) onWaits?.(true)
       // set the background color of the Container to match the background color of the slate
       let bg = plainBackground(pinnedPrezi.background) || '#19241e'
@@ -347,7 +364,8 @@ export default function PresentPublishedSlate({ slateShareId, surfaceId = 'prese
       {/* "Made with Slatebox" (made-with.mjs): a published presentation is shared with whoever opens it. */}
       {!own && <MadeWithSlatebox surface={curPresentation.isEmbedded ? 'embed' : 'present'} show={Boolean(published) && (askShown || onePage)}
         placement={curPresentation.isEmbedded ? 'bottom-right' : 'present'} at={phone && !curPresentation.isEmbedded ? { right: 8, bottom: onePage ? 12 : 84 } : null}
-        tone="dark" zIndex={11} copyTo={copyTo} copyLabel={copyLabel} one={phone || (oneAsk && Boolean(copyTo) && 'small')} />}
+        tone="dark" zIndex={11} report={report} copyTo={copyTo} copyLabel={copyLabel} one={phone || (oneAsk && Boolean(copyTo) && 'small')} />}
+      {asked.view}
       <BasePresent
         ref={refMethods}
         containerRef={containerRef}

@@ -58,6 +58,7 @@ import { slateSort, slatesByOwnerName } from '../projects/core.mjs'
 import { projectCan } from '../../imports/api/common/project-roles.mjs'
 import { withAuthorNames } from '../common/slate-authors.mjs'
 import { isLinkUnlocked } from '../link-protection/meteor'
+import { apart, apartFrom as blockedFrom } from '../blocks/meteor'
 import { GRANT_FIELDS } from '../sharing/named-access.mjs'
 import { SlateTrash, trash } from '../trash/meteor'
 import { deletedSlates } from '../deleted-slates/meteor'
@@ -105,6 +106,8 @@ export const slateOpenStores = {
   projectRoleOf: slateProjectRoleOf,
   // last term's class: its slates open read-only for everyone (projects/project-access.mjs slateInArchive)
   inArchive: slateInArchive,
+  // someone kept apart from its owner (server/blocks) opens none of their slates
+  apart,
 }
 
 const text = (value) => (typeof value === 'string' && value.length > 0 && value.length <= 128 ? value : null)
@@ -193,6 +196,7 @@ method[CONSTANTS.methods.slates.update] = async function updateSlate(sent) {
     projectRoleOf: slateProjectRoleOf,
     inArchive: slateInArchive,
     isLinkUnlocked,
+    apart,
     // a first save never takes the id or the share id of a slate in the trash
     isTrashed: trash.holds,
     // ... nor those of a slate deleted for good (a page still open when it went)
@@ -306,6 +310,7 @@ async function listQuery(opts, user) {
     // a school student's slates show to a team admin only while they are present staff on that student's roster
     adminExclusion: opts.type === 'team' && user?.orgId ? await staffReach.teamListExclusion(user._id, user.orgId) : null,
     projectIds,
+    apartFrom: opts.type === 'project' ? await blockedFrom(user._id) : null,
     filterString: opts.filterString,
     private: opts.private,
     aiSuitable: opts.aiSuitable,
@@ -331,6 +336,11 @@ const inOrder = (rows, ids) => { const at = new Map(rows.map((row) => [row._id, 
 // My slates keeps course slates out until they are asked for (course-slates.mjs).
 const apartFrom = (opts) => (opts.type === 'mine' && opts.courseSlates === 'hide' ? ['course'] : [])
 
+// What the address of a slate that is being checked answers (server/slate-reports closed): { state, yours } or null. Handed
+// over by that service at start, which reads this file's own rule.
+let checkingAt = async () => null
+export const setCheckingReader = (reader) => { checkingAt = reader }
+
 // inPage: a person asks from a page, so the project link they came by before counts too (projects/arrivals.mjs).
 export async function getSlatesForUser(opts, user, { inPage = false } = {}) {
   // A share id, a url name or an access key is a string; anything else would make the lookups
@@ -348,6 +358,11 @@ export async function getSlatesForUser(opts, user, { inPage = false } = {}) {
     // Who may open it, and as what: the same rule the collaboration relay's room token follows
     // (slate-open-role.mjs, collaborators.init).
     const opened = await openSlateRole(slateOpenStores, opts.shareId, user, { projectKey: opts.projectKey || null, inPage })
+    // a slate that is being checked is out of the slates: its address says so, to whoever could open it
+    if (!opened?.slate) {
+      const checking = await checkingAt(user ? { userId: user._id } : null, { key: opts.shareId, projectKey: opts.projectKey || null, inPage })
+      if (checking) return { checking: checking.state }
+    }
     if (!opened) return null
     const { slate, accessLevel } = opened
     if (slate?.creative) slate.creative = readCreativeState(slate.creative)

@@ -288,6 +288,11 @@ test('/robots.txt, /sitemap.xml and /library/index.json answer ahead of the app 
   assert.equal(robotsBody, robotsText({ appOrigin: APP }))
   assert.match(robotsBody, /^User-agent: \*\nAllow: \/\n/)
   assert.ok(robotsBody.includes(`Sitemap: ${APP}/sitemap.xml`))
+  // Meta's search crawler is named, and its own group keeps the same doors shut as everyone's
+  const [everyone, meta] = robotsBody.split('\n\n').map((group) => group.split('\n'))
+  assert.equal(meta[0], 'User-agent: meta-webindexer')
+  assert.deepEqual(meta.slice(1), everyone.slice(1))
+  assert.ok(meta.includes('Disallow: /mcp') && meta.includes('Disallow: /oauth/') && meta.includes('Disallow: /api/'))
   const sitemap = await fetch(base + CRAWL_PATHS.sitemap)
   assert.equal(sitemap.status, 200)
   assert.match(sitemap.headers.get('content-type'), /^application\/xml/)

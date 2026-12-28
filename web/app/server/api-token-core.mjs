@@ -6,6 +6,7 @@ import { isMemberOf, tokenTeamRefusal } from './teams/memberships.mjs'
 import { GRANT_FIELDS, PERSON_FIELDS, standingGrants } from './sharing/named-access.mjs'
 import { classroomRefusal } from '../imports/api/common/classroom.mjs'
 import { everyTeam } from './teams/named-team.mjs'
+import { MEANT, endedBecause } from './connections/why.mjs'
 
 // A scope exists only while an action needs it; each package adds the scope with its action.
 // ai:admin: on top of ai:settings, change or test a team's or this server's AI (the person must
@@ -70,6 +71,10 @@ export function createApiTokenService({
   // (slate) → whether anyone besides its owner may edit it through its project or team (the
   // project's people, a team admin). Null: a slate in a project or a team counts as shared.
   othersMayEdit = null,
+  // (tokenId): a token or a connected app was just ended here
+  onEnded = () => {},
+  // apart(a, b): whether two people are kept apart (server/blocks)
+  apart = null,
   now = Date.now,
   randomBytesImpl = randomBytes,
 }) {
@@ -152,7 +157,7 @@ export function createApiTokenService({
       .find(
         { userId, ...(onlyTokenId && { _id: onlyTokenId }) },
         {
-          fields: { tokenHash: 0, refreshHash: 0, refreshHashPrev: 0, codeHash: 0, clientId: 0, resource: 0, expiresAt: 0 },
+          fields: { tokenHash: 0, refreshHash: 0, refreshHashPrev: 0, codeHash: 0, clientId: 0, resource: 0, expiresAt: 0, forgetWhy: 0, forgetQueuedAt: 0, forgetKeptAt: 0, forgottenAt: 0 },
           sort: { createdAt: -1 },
         }
       )
@@ -168,11 +173,13 @@ export function createApiTokenService({
   async function revokeApiToken(userId, tokenId) {
     const owned = await apiTokens.findOneAsync({ _id: tokenId, userId })
     if (!owned) return false
-    if (!owned.revokedAt)
+    if (!owned.revokedAt) {
       await apiTokens.updateAsync(
         { _id: tokenId, userId, revokedAt: null },
-        { $set: { revokedAt: now() } }
+        { $set: { revokedAt: now(), ...(owned.kind === 'oauth' && endedBecause(MEANT)) } }
       )
+      onEnded(tokenId)
+    }
     return true
   }
 
@@ -182,6 +189,8 @@ export function createApiTokenService({
   async function authorizeTokenForSlate(token, shareId, write = false) {
     const slate = await slates.findOneAsync({ shareId })
     if (!slate) return { slate: null, authorized: false }
+    // kept apart from its owner (server/blocks): as a slate that is not there
+    if (apart && token.userId && await apart(token.userId, slate.userId)) return { slate: null, authorized: false }
     const type = slateVisibility(slate)
     const read = (query) => slateAccess.find(query, { fields: GRANT_FIELDS }).fetchAsync()
     // on a public slate, the account's own name too (methods/slate-role.mjs ownNameQuery)

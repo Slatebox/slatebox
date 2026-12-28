@@ -132,6 +132,19 @@ test('just build it: research keeps only confirmed sources, the draft cites only
   for (const id of ['schema', 'contrast', 'cites', 'exhibit_sources', 'verified', 'finale', 'engagement', 'links']) assert.equal(gate.items.find((i) => i.id === id).pass, true, id + ' ' + JSON.stringify(gate.items.find((i) => i.id === id)))
 })
 
+test('a draft an app started is the person’s once they answer its questions: a disconnect leaves it alone', async (t) => {
+  const before = globalThis.Meteor
+  globalThis.Meteor = { settings: { connections: { forgetOnEnd: true } } }
+  t.after(() => { globalThis.Meteor = before })
+  const { builder, drafts } = world()
+  const app = { ...guest, kind: 'agent', tokenId: 'connA', scopes: ['learn:read', 'learn:write'] }
+  const started = await builder.start(app, { topic: 'The race to the Moon' })
+  const by = async () => (await drafts.findOne({ _id: started.draftId })).tokenId
+  assert.equal(await by(), 'connA')
+  await builder.answer(guest, { draftId: started.draftId, audience: 'some', minutes: 10 })
+  assert.equal(await by(), undefined)
+})
+
 test('a sensitive topic opens with its disclaimer chapter, put in by code', async () => {
   const { builder } = world({ scope: { verdict: 'ok', sensitive: ['medical'] } })
   const started = await builder.start(guest, { topic: 'How vaccines were invented' })

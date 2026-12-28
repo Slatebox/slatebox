@@ -26,6 +26,7 @@ import { runKept } from '../../imports/api/common/slate-operation-runs.mjs'
 import { sharedSaveConditions } from '../methods/native-slate-save.mjs'
 import { TASK_LIMITS } from '../agents/agentTasks.mjs'
 import { leftOutOfRead } from '../common/slate-for-reader.mjs'
+import { madeThrough } from '../connections/connection-id.mjs'
 
 const noteId = { type: 'string', minLength: 1, maxLength: 128, description: 'The note\'s id, as slates.get gives it.' }
 const commentId = { type: 'string', minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9_-]+$' }
@@ -88,7 +89,7 @@ async function askFromComment({ principal, deps, slate, canEdit, byLink, text, n
     return { agentNote: 'Your comment is posted. The Slatebox agent does not work through a project\'s link yet: ask for an invitation to the project to use it here.' }
   try {
     const label = await tasks.labelOf(principal, slate)
-    const doc = await tasks.store.create({ slate, by: { userId: principal.userId, label }, text: request, assignee: 'slatebox', nodeId, commentId })
+    const doc = await tasks.store.create({ slate, by: { userId: principal.userId, label, ...madeThrough(principal) }, text: request, assignee: 'slatebox', nodeId, commentId })
     tasks.onAssigned?.(doc)
     return { agentTask: doc._id }
   } catch (error) {

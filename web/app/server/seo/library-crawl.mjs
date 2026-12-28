@@ -475,9 +475,14 @@ function elsewhereNotes(all) {
   return [...counts].map(([origin, n]) => `  <!-- ${n} more library item${n === 1 ? '' : 's'} ha${n === 1 ? 's its' : 've their'} canonical page on ${origin}, listed in ${origin}/sitemap.xml -->`)
 }
 
+// A crawler that reads its own group ignores the * group (RFC 9309 2.2.1), so a named one gets the same rules again.
+// meta-webindexer finds the pages Meta's assistant cites and links to; Meta asks sites to allow it by name
+// (developers.facebook.com/documentation/sharing/webmasters/web-crawlers, read 2026-12-21).
+const CRAWL_RULES = ['Allow: /', 'Disallow: /api/', 'Disallow: /mcp', 'Disallow: /oauth/', '']
+
 /** /robots.txt: crawlers welcome everywhere but the API, MCP and sign-in addresses; the sitemap named. */
 export function robotsText({ appOrigin }) {
-  return ['User-agent: *', 'Allow: /', 'Disallow: /api/', 'Disallow: /mcp', 'Disallow: /oauth/', '', `Sitemap: ${clean(appOrigin)}${CRAWL_PATHS.sitemap}`, ''].join('\n')
+  return ['User-agent: *', ...CRAWL_RULES, 'User-agent: meta-webindexer', ...CRAWL_RULES, `Sitemap: ${clean(appOrigin)}${CRAWL_PATHS.sitemap}`, ''].join('\n')
 }
 
 /** /library/index.json: the crawlable items (no stamps: those are IndexNow's). */

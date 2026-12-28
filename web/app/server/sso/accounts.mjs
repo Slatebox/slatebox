@@ -16,6 +16,7 @@
 // When allowed email domains are set, an identity with an address outside them is refused at
 // every step: it neither signs in, nor links, nor gets an account.
 import { activeMemberships, isMemberOf, ownsTeam } from '../teams/memberships.mjs'
+import { PUT_OUT, endedBecause } from '../connections/why.mjs'
 
 export function ssoIdentity(claims, issuer) {
   const email = typeof claims.email === 'string' ? claims.email.trim().toLowerCase() : ''
@@ -124,9 +125,10 @@ export function onCredentialsRevoked(fn) {
  * Revoke the account's API tokens and remove its one-time sign-in links and its passkeys, and
  * whatever onCredentialsRevoked registered.
  * keepPasskeys: a break-glass account keeps its passkeys (its way in while the provider is down).
+ * because: PUT_OUT when the person is turned off and may be let in again (connections/why.mjs).
  */
-export async function revokeCredentials({ apiTokens, loginLinks, apiLinks, passkeys }, userId, now = Date.now(), { keepPasskeys = false } = {}) {
-  await apiTokens.updateAsync({ userId, revokedAt: null }, { $set: { revokedAt: now } }, { multi: true })
+export async function revokeCredentials({ apiTokens, loginLinks, apiLinks, passkeys }, userId, now = Date.now(), { keepPasskeys = false, because = null } = {}) {
+  await apiTokens.updateAsync({ userId, revokedAt: null }, { $set: { revokedAt: now, ...(because && endedBecause(because)) } }, { multi: true })
   await loginLinks.removeAsync({ userId })
   await apiLinks.removeAsync({ userId })
   if (passkeys && !keepPasskeys) await passkeys.removeAsync({ userId })
@@ -157,7 +159,7 @@ export async function settleSession({ users, credentials }, user, outcome, now =
   const { connectionId, refreshToken } = user.services.sso
   const written = await users.updateOne({ _id: user._id, 'services.sso.refreshToken': refreshToken, 'services.sso.connectionId': connectionId ?? null }, update)
   if (!written.matchedCount) return null
-  if (status === 'revoked') await revokeCredentials(credentials, user._id, now)
+  if (status === 'revoked') await revokeCredentials(credentials, user._id, now, { because: PUT_OUT })
   return status
 }
 

@@ -6,6 +6,7 @@
 // they were looking at. copyTo (a library item's ?copy=1 address) adds Copy this beside it (copyLabel: other words). one: a single chip (a
 // phone's presentation player folds its asks into one): with copyTo, "Made with Slatebox · Copy this" (or copyLabel) to
 // the copy. 'small': the same one chip at the mark's own size (a shared link's player on a wide screen).
+// report ({ key, projectKey, presenting }): the small Report beside it (report/ReportSlate.jsx), on a slate somebody else made.
 const COPY_THIS = 'Copy this'
 export const MADE_WITH_COPY_TEXT = 'Made with Slatebox · Copy this'
 import React from 'react'
@@ -17,6 +18,7 @@ import { isCloudEdition } from '../../api/common/edition.mjs'
 import { MADE_WITH_LABEL, MADE_WITH_TEXT, inFrame, madeWithHref, madeWithTarget } from '../../api/common/made-with.mjs'
 import { CORNER_MARK_VAR } from '../../api/common/corner-model.mjs'
 import { DOCK_MOVE } from '../../api/common/corner-dock.mjs'
+import { ReportSlateLink } from './report/ReportSlate'
 import { useBottomTurn } from '../../api/client/bottom-popups.mjs'
 
 let asked = null
@@ -52,7 +54,7 @@ const CORNERS = {
   'present': { right: { xs: 8, sm: 12 }, bottom: { xs: 72, md: 12 } },
 }
 
-export default function MadeWithSlatebox({ surface, show = true, placement = 'bottom-left', at = null, tone = null, zIndex = 5, copyTo = null, copyLabel = COPY_THIS, one = false }) {
+export default function MadeWithSlatebox({ surface, show = true, placement = 'bottom-left', at = null, tone = null, zIndex = 5, copyTo = null, copyLabel = COPY_THIS, one = false, report = null }) {
   const enabled = useMadeWithEnabled()
   const theme = useTheme()
   const mark = React.useRef(null)
@@ -60,8 +62,10 @@ export default function MadeWithSlatebox({ surface, show = true, placement = 'bo
   // In a corner it is one of the foot of the screen's popups and the quietest (bottom-popups.mjs madeWith): it waits while
   // the architecture bar, a guest's save card or a Pro offer is up. In a page's flow (inline) it is not a popup.
   const corner = placement !== 'inline'
-  const turn = useBottomTurn('madeWith', Boolean(corner && show && enabled === true))
-  const shown = Boolean(show && enabled === true && (!corner || turn))
+  // Report stands here too where this server shows no mark (a self-hosted server whose administrator hid it)
+  const something = enabled === true || (report && enabled === false)
+  const turn = useBottomTurn('madeWith', Boolean(corner && show && something))
+  const shown = Boolean(show && something && (!corner || turn))
   // a place of its own (at) is not the bottom-left corner the presence pill keeps clear of
   const ownPlace = Boolean(at)
   // In the bottom-left corner it keeps where it ends (--sb-made-with-end), so the presence pill
@@ -88,7 +92,8 @@ export default function MadeWithSlatebox({ surface, show = true, placement = 'bo
       window.dispatchEvent(new Event(DOCK_MOVE))
     }
   }, [shown, placement, ownPlace])
-  if (!show || enabled !== true) return null
+  if (!show || enabled === null) return null
+  if (!report && enabled !== true) return null
   // another popup has the foot of the screen
   if (!shown) return null
   const dark = (tone || theme.palette.mode) === 'dark'
@@ -121,11 +126,16 @@ export default function MadeWithSlatebox({ surface, show = true, placement = 'bo
           <Box component="img" src="/images/sb_yellow_boxes.svg" alt="" aria-hidden="true" sx={{ width: 16, height: 16, flex: 'none' }} />
           <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{copyLabel === COPY_THIS ? MADE_WITH_COPY_TEXT : `Made with Slatebox · ${copyLabel}`}</Box>
         </Box>
-      ) : (
+      ) : enabled === true && (
       <Box component="a" href={madeWithHref(surface, { cloud: isCloudEdition(Meteor.settings) })} target={target} rel="noopener" aria-label={MADE_WITH_LABEL} data-made-with={surface} sx={{ ...pill, ...(one && { minHeight: 44, px: 2, fontSize: 14 }) }}>
         <Box component="img" src="/images/sb_yellow_boxes.svg" alt="" aria-hidden="true" sx={{ width: 14, height: 14, flex: 'none' }} />
         <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{MADE_WITH_TEXT}</Box>
       </Box>
+      )}
+      {report && (
+        <Box component="span" sx={{ display: 'inline-flex', flex: 'none', '& .sb-report-link': { ...pill, ...(one && { minHeight: 44, px: 2, fontSize: 14 }), cursor: 'pointer', fontFamily: 'inherit' } }}>
+          <ReportSlateLink where={report} framed={framed} />
+        </Box>
       )}
       {copyTo && !one && (
         <Box component="a" href={copyTo} target={target} rel="noopener" data-made-with-copy={surface} sx={{ ...pill, flex: 'none', fontWeight: 600 }}>{copyLabel}</Box>

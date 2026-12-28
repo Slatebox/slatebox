@@ -1,0 +1,115 @@
+// The pictures and files of a slate an administrator removed (server/slate-reports/files.mjs, docs/slate-reports.md):
+// what only that slate used is deleted at once, what anything else names stays, and a slate that is only closed loses none.
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { createFileKeyReferences } from '../web/app/server/common/file-keys.mjs'
+import { createUploadRemoval } from '../web/app/server/common/upload-removal.mjs'
+import { AGAIN_FAILED_MS, AGAIN_USED_MS, createSlateFiles, ownDocuments } from '../web/app/server/slate-reports/files.mjs'
+import { purgeSelectors } from '../web/app/server/trash/core.mjs'
+import { createMemoryDb } from './fakes/mongo-memory.mjs'
+
+const BASE = 'https://files.example.com'
+const OWNER = 'A1111111111111111'
+const pic = (n, who = OWNER, kind = 'u') => `2026/12/01/${kind}_${who}_${String(n).padStart(17, 'x')}.png`
+const url = (key) => `${BASE}/${key}`
+const NOW = Date.UTC(2026, 11, 24)
+
+async function world({ state = 'removed', ready = true } = {}) {
+  const db = createMemoryDb()
+  const names = ['slates', 'slateTrash', 'slateSnapshots', 'agentSuggestions', 'slatePresentations', 'libraryItems', 'libraryVersions', 'messages', 'comments', 'organizationSettings']
+  const removed = []
+  const invalidated = []
+  const failing = { on: null }
+  const collection = (name) => db[name]
+  const refs = createFileKeyReferences({ collections: async () => names, collection, stamp: async () => ({ modifiedCount: 0 }), ready: async () => ready })
+  const removal = createUploadRemoval({
+    queue: {}, isUsed: refs.isUsed, ready: async () => ready, cdn: { invalidate: async (keys) => { invalidated.push(...keys) } },
+    files: { remove: async (key) => { if (failing.on === key) throw new Error('the store is down'); removed.push(key); return true } },
+  })
+  await db.slateTrash.insertOne({
+    _id: 's1', shareId: 'share1', userId: OWNER, checking: { state },
+    slate: { _id: 's1', shareId: 'share1', options: { id: 'opt1', name: 'x', staticImage: url('2026/12/02/opt1_1765000000000.png') }, nodes: [{ options: { image: url(pic(1)) } }, { options: { image: url(pic(2)) } }] },
+  })
+  const remove = createSlateFiles({ collection, checked: (_id) => db.slateTrash.findOne({ _id, checking: { $exists: true } }), removeNow: removal.removeNow, base: () => BASE, keyOf: (at) => (typeof at === 'string' && at.startsWith(`${BASE}/`) ? at.slice(BASE.length + 1) : null), now: () => NOW })
+  return { db, removed, invalidated, failing, run: () => remove({ slateId: 's1', shareId: 'share1' }) }
+}
+
+test('everything only the slate named goes: its notes, versions, suggestions, presentations, chat and what was hidden with it', async () => {
+  const w = await world()
+  await w.db.slateSnapshots.insertOne({ _id: 'v', slateId: 's1', snapshot: JSON.stringify({ image: url(pic(3)) }) })
+  await w.db.agentSuggestions.insertOne({ _id: 'a', slateId: 's1', items: [{ node: { options: { image: url(pic(4, OWNER, 'ai')) } } }] })
+  await w.db.slatePresentations.insertOne({ _id: 'deck1', slateShareId: 'share1', isPublished: true, snapshotGeneration: 'gen', imageUrl: url('2026/12/03/present_deck1_gen.png'), direction: { image: url(`2026/12/presentation_${OWNER}_${'y'.repeat(17)}.jpg`) } })
+  await w.db.libraryItems.insertOne({ _id: 'item1', hiddenBySlate: 's1', status: 'hidden' })
+  await w.db.libraryVersions.insertOne({ _id: 'item1:1', itemId: 'item1', content: { image: url(pic(5)) } })
+  await w.db.messages.insertOne({ _id: 'm', slateShareId: 'share1', image: url(pic(6)) })
+  assert.equal(await w.run(), null, 'nothing is left to do')
+  assert.deepEqual(w.removed.sort(), [
+    '2026/12/02/opt1_1765000000000.png', '2026/12/03/present_deck1_gen.png', `2026/12/presentation_${OWNER}_${'y'.repeat(17)}.jpg`,
+    pic(1), pic(2), pic(3), pic(4, OWNER, 'ai'), pic(5), pic(6),
+  ].sort())
+  assert.deepEqual(w.invalidated.sort(), [...w.removed].sort(), 'and a cache in front of them is told')
+  const row = await w.db.slateTrash.findOne({ _id: 's1' })
+  assert.equal('staticImage' in row.slate.options, false, 'brought back, its link shows no picture that is gone')
+  assert.equal(row.slate.nodes.length, 2, 'the slate itself is as it was')
+  assert.equal('imageUrl' in await w.db.slatePresentations.findOne({ _id: 'deck1' }), false)
+})
+
+test('what anything else names stays: another slate, a copy, somebody’s own library item, a picture two presentations show', async () => {
+  const w = await world()
+  await w.db.slates.insertOne({ _id: 'other', options: { id: 'opt2' }, nodes: [{ options: { image: url(pic(1)) } }] })
+  await w.db.slatePresentations.insertOne({ _id: 'deck1', slateShareId: 'share1', isPublished: true, snapshotGeneration: 'gen', imageUrl: url('2026/12/03/present_deck1_gen.png') })
+  await w.db.slatePresentations.insertOne({ _id: 'copy', slateShareId: 'share2', isPublished: true, imageUrl: url('2026/12/03/present_deck1_gen.png') })
+  await w.db.libraryVersions.insertOne({ _id: 'theirs:1', itemId: 'theirs', content: { image: url(pic(2)) } })
+  assert.equal(await w.run(), NOW + AGAIN_USED_MS, 'looked at again tomorrow')
+  assert.deepEqual(w.removed, ['2026/12/02/opt1_1765000000000.png'])
+  await w.db.slates.deleteOne({ _id: 'other' })
+  await w.db.libraryVersions.deleteOne({ _id: 'theirs:1' })
+  assert.equal(await w.run(), null)
+  assert.ok(w.removed.includes(pic(1)) && w.removed.includes(pic(2)))
+})
+
+test('a slate that is only closed, one that was restored, and one that is gone lose nothing here', async () => {
+  const closed = await world({ state: 'checking' })
+  assert.equal(await closed.run(), null)
+  assert.deepEqual(closed.removed, [])
+  const w = await world()
+  // brought back while its files are looked up
+  const find = w.db.libraryItems.find
+  w.db.libraryItems.find = (...given) => { w.db.slateTrash.deleteOne({ _id: 's1' }); return find(...given) }
+  assert.equal(await w.run(), null)
+  assert.deepEqual(w.removed, [])
+})
+
+test('a picture address that is not this slate’s own is never deleted: another slate’s name, another slate that shows it', async () => {
+  const w = await world()
+  const set = (staticImage) => w.db.slateTrash.updateOne({ _id: 's1' }, { $set: { 'slate.nodes': [], 'slate.options.staticImage': staticImage } })
+  for (const other of ['2026/12/02/opt9_1765000000000.png', 'logo.png', '2026/12/02/opt1_1765000000000.png/../x.png']) {
+    await set(url(other))
+    await w.run()
+  }
+  await set('https://elsewhere.example/2026/12/02/opt1_1765000000000.png')
+  await w.run()
+  await set(url('2026/12/02/opt1_1765000000000.png'))
+  await w.db.slates.insertOne({ _id: 'same', options: { id: 'opt1', staticImage: url('2026/12/02/opt1_1765000000000.png') } })
+  await w.run()
+  assert.deepEqual(w.removed, [])
+})
+
+test('the file store fails half way: it is told, and the next look finishes it; before the index of files is there, nothing is deleted', async () => {
+  const w = await world()
+  w.failing.on = pic(2)
+  await assert.rejects(w.run(), /store is down/)
+  assert.deepEqual(w.invalidated, w.removed, 'what went is dropped from the cache all the same')
+  w.failing.on = null
+  assert.equal(await w.run(), null)
+  assert.ok(w.removed.includes(pic(2)))
+  const early = await world({ ready: false })
+  assert.equal(await early.run(), NOW + AGAIN_FAILED_MS)
+  assert.deepEqual(early.removed, [])
+})
+
+test('a slate’s own documents are what goes with it for good, and what is kept beside it', () => {
+  const own = ownDocuments({ slateId: 's1', shareId: 'share1', items: ['i'] })
+  for (const part of purgeSelectors({ _id: 's1', shareId: 'share1' })) assert.ok(own.some((one) => one.collection === part.collection && JSON.stringify(one.selector) === JSON.stringify(part.selector)), part.collection)
+  assert.ok(ownDocuments({ slateId: 's1', shareId: null }).every((one) => Object.values(one.selector).every((value) => value === 's1')), 'never by an address that is missing')
+})

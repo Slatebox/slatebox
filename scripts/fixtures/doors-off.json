@@ -1,0 +1,1609 @@
+{
+ "GET protected resource metadata /": [
+  200,
+  {
+   "content-type": "application/json; charset=utf-8",
+   "access-control-allow-origin": "*"
+  },
+  "{\"resource\":\"https://slatebox.test/mcp\",\"authorization_servers\":[\"https://slatebox.test\"],\"scopes_supported\":[\"slates:read\",\"slates:write\",\"slates:add-photo\",\"slates:share\",\"slates:delete\",\"ai:settings\",\"ai:admin\",\"ai:admin:read\",\"team:export\",\"team:import\",\"team:move\",\"library:review\",\"profile:read\",\"profile:write\",\"audit:read\",\"projects:read\",\"projects:write\",\"projects:share\",\"classes:read\",\"classes:write\"],\"bearer_methods_supported\":[\"header\"],\"resource_name\":\"Slatebox\",\"resource_documentation\":\"https://docs.slatebox.com/developers/slateboxapi/terminal-and-agents/\"}"
+ ],
+ "GET protected resource metadata /mcp": [
+  200,
+  {
+   "content-type": "application/json; charset=utf-8",
+   "access-control-allow-origin": "*"
+  },
+  "{\"resource\":\"https://slatebox.test/mcp\",\"authorization_servers\":[\"https://slatebox.test\"],\"scopes_supported\":[\"slates:read\",\"slates:write\",\"slates:add-photo\",\"slates:share\",\"slates:delete\",\"ai:settings\",\"ai:admin\",\"ai:admin:read\",\"team:export\",\"team:import\",\"team:move\",\"library:review\",\"profile:read\",\"profile:write\",\"audit:read\",\"projects:read\",\"projects:write\",\"projects:share\",\"classes:read\",\"classes:write\"],\"bearer_methods_supported\":[\"header\"],\"resource_name\":\"Slatebox\",\"resource_documentation\":\"https://docs.slatebox.com/developers/slateboxapi/terminal-and-agents/\"}"
+ ],
+ "GET protected resource metadata /mcp/apps": [
+  200,
+  {
+   "content-type": "application/json; charset=utf-8",
+   "access-control-allow-origin": "*"
+  },
+  "{\"resource\":\"https://slatebox.test/mcp/apps\",\"authorization_servers\":[\"https://slatebox.test\"],\"scopes_supported\":[\"slates:read\",\"slates:write\",\"slates:share\",\"slates:delete\"],\"bearer_methods_supported\":[\"header\"],\"resource_name\":\"Slatebox\",\"resource_documentation\":\"https://docs.slatebox.com/developers/slateboxapi/terminal-and-agents/\"}"
+ ],
+ "GET protected resource metadata /mcp/google": [
+  404,
+  {
+   "content-type": "application/json; charset=utf-8",
+   "cache-control": "no-store",
+   "access-control-allow-origin": "*"
+  },
+  "{\"error\":\"not_found\",\"error_description\":\"Nothing is published at this address.\"}"
+ ],
+ "GET /.well-known/oauth-authorization-server": [
+  200,
+  {
+   "content-type": "application/json; charset=utf-8",
+   "access-control-allow-origin": "*"
+  },
+  "sha256 0b79b0b13211e5182a721ef213012f5eca5f42810e5cb6d6c8b8e39ee09003eb"
+ ],
+ "GET /.well-known/oauth-authorization-server/mcp/google": [
+  404,
+  {
+   "content-type": "application/json; charset=utf-8",
+   "cache-control": "no-store"
+  },
+  "{\"error\":\"not_found\",\"error_description\":\"Nothing is published at this address.\"}"
+ ],
+ "GET /.well-known/openid-configuration": [
+  404,
+  {
+   "content-type": "application/json; charset=utf-8",
+   "cache-control": "no-store"
+  },
+  "{\"error\":\"not_found\",\"error_description\":\"Nothing is published at this address.\"}"
+ ],
+ "GET /.well-known/mcp/server-card.json": [
+  200,
+  {
+   "content-type": "application/json; charset=utf-8",
+   "cache-control": "public, max-age=300",
+   "access-control-allow-origin": "*"
+  },
+  "sha256 030a598dcd1a426ea65ca9c07637c4dece6a1df7a6fa3b62a78626029197d861"
+ ],
+ "GET /.well-known/openai-apps-challenge": [
+  404,
+  {
+   "content-type": "application/json; charset=utf-8",
+   "cache-control": "no-store"
+  },
+  "{\"error\":\"not_found\",\"error_description\":\"This server has no domain check set up here.\"}"
+ ],
+ "GET /.well-known/google-connected-apps": [
+  200,
+  {
+   "content-type": "text/html; charset=utf-8"
+  },
+  "<!doctype html><p>app</p>"
+ ],
+ "GET /.well-known/google-connected-apps/more": [
+  200,
+  {
+   "content-type": "text/html; charset=utf-8"
+  },
+  "<!doctype html><p>app</p>"
+ ],
+ "GET /.well-known/muse-challenge": [
+  200,
+  {
+   "content-type": "text/html; charset=utf-8"
+  },
+  "<!doctype html><p>app</p>"
+ ],
+ "GET /.well-known/muse-challenge/0123456789abcdef": [
+  200,
+  {
+   "content-type": "text/html; charset=utf-8"
+  },
+  "<!doctype html><p>app</p>"
+ ],
+ "GET /.well-known/microsoft-identity-association.json": [
+  200,
+  {
+   "content-type": "text/html; charset=utf-8"
+  },
+  "<!doctype html><p>app</p>"
+ ],
+ "GET /mcp": [
+  405,
+  {
+   "content-type": "application/json; charset=utf-8",
+   "allow": "POST",
+   "cache-control": "no-store"
+  },
+  "{\"jsonrpc\":\"2.0\",\"error\":{\"code\":-32000,\"message\":\"Use POST for this stateless endpoint.\"},\"id\":null}"
+ ],
+ "GET /mcp in a browser": [
+  200,
+  {
+   "content-type": "text/html; charset=utf-8",
+   "cache-control": "no-store",
+   "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+  },
+  "sha256 c570927923500c3d980db2679b9d68fb85ba6254ed3ddb737d0402be158f775b"
+ ],
+ "POST /mcp signed out": [
+  401,
+  {
+   "content-type": "application/json; charset=utf-8",
+   "www-authenticate": "Bearer realm=\"Slatebox\", resource_metadata=\"https://slatebox.test/.well-known/oauth-protected-resource/mcp\", scope=\"slates:read slates:write slates:share\"",
+   "cache-control": "no-store"
+  },
+  "{\"jsonrpc\":\"2.0\",\"error\":{\"code\":-32001,\"message\":\"Sign in to Slatebox, or send a personal API token (Authorization: Bearer).\"},\"id\":null}"
+ ],
+ "GET /mcp?tools=all": [
+  405,
+  {
+   "content-type": "application/json; charset=utf-8",
+   "allow": "POST",
+   "cache-control": "no-store"
+  },
+  "{\"jsonrpc\":\"2.0\",\"error\":{\"code\":-32000,\"message\":\"Use POST for this stateless endpoint.\"},\"id\":null}"
+ ],
+ "GET /mcp?tools=all in a browser": [
+  200,
+  {
+   "content-type": "text/html; charset=utf-8",
+   "cache-control": "no-store",
+   "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+  },
+  "sha256 c570927923500c3d980db2679b9d68fb85ba6254ed3ddb737d0402be158f775b"
+ ],
+ "POST /mcp?tools=all signed out": [
+  401,
+  {
+   "content-type": "application/json; charset=utf-8",
+   "www-authenticate": "Bearer realm=\"Slatebox\", resource_metadata=\"https://slatebox.test/.well-known/oauth-protected-resource/mcp?tools=all\", scope=\"slates:read slates:write slates:share\"",
+   "cache-control": "no-store"
+  },
+  "{\"jsonrpc\":\"2.0\",\"error\":{\"code\":-32001,\"message\":\"Sign in to Slatebox, or send a personal API token (Authorization: Bearer).\"},\"id\":null}"
+ ],
+ "GET /mcp/apps": [
+  405,
+  {
+   "content-type": "application/json; charset=utf-8",
+   "allow": "POST",
+   "cache-control": "no-store"
+  },
+  "{\"jsonrpc\":\"2.0\",\"error\":{\"code\":-32000,\"message\":\"Use POST for this stateless endpoint.\"},\"id\":null}"
+ ],
+ "GET /mcp/apps in a browser": [
+  200,
+  {
+   "content-type": "text/html; charset=utf-8",
+   "cache-control": "no-store",
+   "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+  },
+  "sha256 708ffca3079a1efd45d4372f5ae4d5ad3945015d6ed251dada64a2561a7bb639"
+ ],
+ "POST /mcp/apps signed out": [
+  401,
+  {
+   "content-type": "application/json; charset=utf-8",
+   "www-authenticate": "Bearer realm=\"Slatebox\", resource_metadata=\"https://slatebox.test/.well-known/oauth-protected-resource/mcp/apps\", scope=\"slates:read slates:write slates:share\"",
+   "cache-control": "no-store"
+  },
+  "{\"jsonrpc\":\"2.0\",\"error\":{\"code\":-32001,\"message\":\"Sign in to Slatebox, or send a personal API token (Authorization: Bearer).\"},\"id\":null}"
+ ],
+ "GET /mcp/google": [
+  200,
+  {
+   "content-type": "text/html; charset=utf-8"
+  },
+  "<!doctype html><p>app</p>"
+ ],
+ "GET /mcp/google in a browser": [
+  200,
+  {
+   "content-type": "text/html; charset=utf-8"
+  },
+  "<!doctype html><p>app</p>"
+ ],
+ "POST /mcp/google signed out": [
+  200,
+  {
+   "content-type": "text/html; charset=utf-8"
+  },
+  "<!doctype html><p>app</p>"
+ ],
+ "GET /mcp/google/": [
+  200,
+  {
+   "content-type": "text/html; charset=utf-8"
+  },
+  "<!doctype html><p>app</p>"
+ ],
+ "GET /mcp/google/ in a browser": [
+  200,
+  {
+   "content-type": "text/html; charset=utf-8"
+  },
+  "<!doctype html><p>app</p>"
+ ],
+ "POST /mcp/google/ signed out": [
+  200,
+  {
+   "content-type": "text/html; charset=utf-8"
+  },
+  "<!doctype html><p>app</p>"
+ ],
+ "GET /connectors/oauth/callback": [
+  400,
+  {
+   "content-type": "text/html; charset=utf-8",
+   "cache-control": "no-store",
+   "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-*'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+  },
+  "sha256 c25c159a77ddb8f31917eb31ecd00f06d756b3bdc5b84e51fe63dd586e72ef8c"
+ ],
+ "GET /connectors/oauth/callback?admin_consent=True&tenant=11111111-1111-4111-8111-111111111111": [
+  400,
+  {
+   "content-type": "text/html; charset=utf-8",
+   "cache-control": "no-store",
+   "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-*'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+  },
+  "sha256 c25c159a77ddb8f31917eb31ecd00f06d756b3bdc5b84e51fe63dd586e72ef8c"
+ ],
+ "GET /connectors/oauth/callback?admin_consent=True&error=access_denied&error_description=no": [
+  400,
+  {
+   "content-type": "text/html; charset=utf-8",
+   "cache-control": "no-store",
+   "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-*'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+  },
+  "sha256 c25c159a77ddb8f31917eb31ecd00f06d756b3bdc5b84e51fe63dd586e72ef8c"
+ ],
+ "GET /connectors/oauth/callback?code=c0de": [
+  400,
+  {
+   "content-type": "text/html; charset=utf-8",
+   "cache-control": "no-store",
+   "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-*'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+  },
+  "sha256 c25c159a77ddb8f31917eb31ecd00f06d756b3bdc5b84e51fe63dd586e72ef8c"
+ ],
+ "GET /connectors/oauth/callback?code=c0de&state=s1": [
+  400,
+  {
+   "content-type": "text/html; charset=utf-8",
+   "cache-control": "no-store",
+   "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-*'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+  },
+  "sha256 c25c159a77ddb8f31917eb31ecd00f06d756b3bdc5b84e51fe63dd586e72ef8c"
+ ],
+ "GET /connectors/oauth/callback?error=access_denied&state=s1": [
+  400,
+  {
+   "content-type": "text/html; charset=utf-8",
+   "cache-control": "no-store",
+   "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-*'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+  },
+  "sha256 c25c159a77ddb8f31917eb31ecd00f06d756b3bdc5b84e51fe63dd586e72ef8c"
+ ],
+ "POST /connectors/oauth/start": [
+  400,
+  {
+   "content-type": "application/json; charset=utf-8",
+   "cache-control": "no-store"
+  },
+  "{\"error\":\"unverified\",\"message\":\"This sign-in link is not valid. Start again from Slatebox.\"}"
+ ],
+ "GET /connectors/oauth/claim": [
+  400,
+  {
+   "content-type": "application/json; charset=utf-8",
+   "cache-control": "no-store"
+  },
+  "{\"error\":\"unverified\",\"message\":\"This install link is not valid. Add Slatebox again.\"}"
+ ],
+ "POST /connectors/oauth/again": [
+  401,
+  {
+   "content-type": "application/json; charset=utf-8",
+   "cache-control": "no-store"
+  },
+  "{\"error\":\"signed_out\",\"message\":\"Sign in to Slatebox in this browser, then connect again from Integrations.\"}"
+ ],
+ "GET /oauth/mcp-client.json": [
+  200,
+  {
+   "content-type": "application/json; charset=utf-8",
+   "cache-control": "public, max-age=3600",
+   "access-control-allow-origin": "*"
+  },
+  "{\"client_id\":\"https://slatebox.test/oauth/mcp-client.json\",\"client_name\":\"Slatebox\",\"client_uri\":\"https://slatebox.com\",\"redirect_uris\":[\"https://slatebox.test/connectors/oauth/callback\"],\"grant_types\":[\"authorization_code\",\"refresh_token\"],\"response_types\":[\"code\"],\"token_endpoint_auth_method\":\"none\",\"application_type\":\"web\"}"
+ ],
+ "register: an app": [
+  201,
+  {
+   "content-type": "application/json; charset=utf-8",
+   "cache-control": "no-store",
+   "access-control-allow-origin": "*"
+  },
+  "{\"client_name\":\"an app\",\"redirect_uris\":[\"http://127.0.0.1:7777/callback\"],\"grant_types\":[\"authorization_code\",\"refresh_token\"],\"response_types\":[\"code\"],\"token_endpoint_auth_method\":\"client_secret_post\",\"client_id_issued_at\":\"<time>\",\"client_id\":\"<1>\",\"client_secret\":\"<2>\",\"client_secret_expires_at\":0,\"registration_access_token\":\"<3>\",\"registration_client_uri\":\"https://slatebox.test/oauth/register/<1>\"}"
+ ],
+ "register: Gemini Enterprise": [
+  201,
+  {
+   "content-type": "application/json; charset=utf-8",
+   "cache-control": "no-store",
+   "access-control-allow-origin": "*"
+  },
+  "{\"client_name\":\"Gemini Enterprise\",\"redirect_uris\":[\"https://vertexaisearch.cloud.google.com/oauth-redirect\"],\"grant_types\":[\"authorization_code\",\"refresh_token\"],\"response_types\":[\"code\"],\"token_endpoint_auth_method\":\"client_secret_post\",\"client_id_issued_at\":\"<time>\",\"client_id\":\"<4>\",\"client_secret\":\"<5>\",\"client_secret_expires_at\":0,\"registration_access_token\":\"<6>\",\"registration_client_uri\":\"https://slatebox.test/oauth/register/<4>\"}"
+ ],
+ "register: Gemini": [
+  201,
+  {
+   "content-type": "application/json; charset=utf-8",
+   "cache-control": "no-store",
+   "access-control-allow-origin": "*"
+  },
+  "{\"client_name\":\"Gemini\",\"redirect_uris\":[\"https://oauth-redirect.googleusercontent.com/r/slatebox\"],\"grant_types\":[\"authorization_code\",\"refresh_token\"],\"response_types\":[\"code\"],\"token_endpoint_auth_method\":\"client_secret_post\",\"client_id_issued_at\":\"<time>\",\"client_id\":\"<7>\",\"client_secret\":\"<8>\",\"client_secret_expires_at\":0,\"registration_access_token\":\"<9>\",\"registration_client_uri\":\"https://slatebox.test/oauth/register/<7>\"}"
+ ],
+ "register: Gemini, naming openid": [
+  400,
+  {
+   "content-type": "application/json; charset=utf-8",
+   "cache-control": "no-store",
+   "access-control-allow-origin": "*"
+  },
+  "{\"error\":\"invalid_client_metadata\",\"error_description\":\"scope may name slates:read, slates:write, slates:add-photo, slates:share, slates:delete, ai:settings, ai:admin, ai:admin:read, team:export, team:import, team:move, library:review, profile:read, profile:write, audit:read, projects:read, projects:write, projects:share, classes:read, classes:write, recipes:read, recipes:write, recipes:run, recipes:grant, live:read, live:write.\"}"
+ ],
+ "register: Gemini Enterprise, asking for Basic": [
+  400,
+  {
+   "content-type": "application/json; charset=utf-8",
+   "cache-control": "no-store",
+   "access-control-allow-origin": "*"
+  },
+  "{\"error\":\"invalid_client_metadata\",\"error_description\":\"token_endpoint_auth_method may be none or client_secret_post.\"}"
+ ],
+ "authorize: an app, for no address, asking nothing": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "/oauth/consent?request=<1>",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to /oauth/consent?request=<1>"
+ ],
+ "consent: an app, for no address, asking nothing": {
+  "client": {
+   "name": "an app",
+   "redirectHost": "127.0.0.1:7777"
+  },
+  "scopes": [
+   "slates:read",
+   "slates:write",
+   "slates:share"
+  ]
+ },
+ "authorize: an app, for no address, asking slates:read slates:write": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "/oauth/consent?request=<1>",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to /oauth/consent?request=<1>"
+ ],
+ "consent: an app, for no address, asking slates:read slates:write": {
+  "client": {
+   "name": "an app",
+   "redirectHost": "127.0.0.1:7777"
+  },
+  "scopes": [
+   "slates:read",
+   "slates:write"
+  ]
+ },
+ "authorize: an app, for no address, asking everything": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "http://127.0.0.1:7777/callback?error=invalid_scope&error_description=Unknown+scope+account%3Aread.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to http://127.0.0.1:7777/callback?error=invalid_scope&error_description=Unknown+scope+account%3Aread.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1"
+ ],
+ "authorize: an app, for no address, asking openid slates:read": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "http://127.0.0.1:7777/callback?error=invalid_scope&error_description=Unknown+scope+openid.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to http://127.0.0.1:7777/callback?error=invalid_scope&error_description=Unknown+scope+openid.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1"
+ ],
+ "authorize: an app, for no address, asking openid": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "http://127.0.0.1:7777/callback?error=invalid_scope&error_description=Unknown+scope+openid.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to http://127.0.0.1:7777/callback?error=invalid_scope&error_description=Unknown+scope+openid.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1"
+ ],
+ "authorize: an app, for /mcp, asking nothing": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "/oauth/consent?request=<1>",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to /oauth/consent?request=<1>"
+ ],
+ "consent: an app, for /mcp, asking nothing": {
+  "client": {
+   "name": "an app",
+   "redirectHost": "127.0.0.1:7777"
+  },
+  "scopes": [
+   "slates:read",
+   "slates:write",
+   "slates:share"
+  ]
+ },
+ "authorize: an app, for /mcp, asking slates:read slates:write": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "/oauth/consent?request=<1>",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to /oauth/consent?request=<1>"
+ ],
+ "consent: an app, for /mcp, asking slates:read slates:write": {
+  "client": {
+   "name": "an app",
+   "redirectHost": "127.0.0.1:7777"
+  },
+  "scopes": [
+   "slates:read",
+   "slates:write"
+  ]
+ },
+ "authorize: an app, for /mcp, asking everything": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "http://127.0.0.1:7777/callback?error=invalid_scope&error_description=Unknown+scope+account%3Aread.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to http://127.0.0.1:7777/callback?error=invalid_scope&error_description=Unknown+scope+account%3Aread.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1"
+ ],
+ "authorize: an app, for /mcp, asking openid slates:read": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "http://127.0.0.1:7777/callback?error=invalid_scope&error_description=Unknown+scope+openid.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to http://127.0.0.1:7777/callback?error=invalid_scope&error_description=Unknown+scope+openid.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1"
+ ],
+ "authorize: an app, for /mcp, asking openid": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "http://127.0.0.1:7777/callback?error=invalid_scope&error_description=Unknown+scope+openid.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to http://127.0.0.1:7777/callback?error=invalid_scope&error_description=Unknown+scope+openid.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1"
+ ],
+ "authorize: an app, for /mcp/apps, asking nothing": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "/oauth/consent?request=<1>",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to /oauth/consent?request=<1>"
+ ],
+ "consent: an app, for /mcp/apps, asking nothing": {
+  "client": {
+   "name": "an app",
+   "redirectHost": "127.0.0.1:7777"
+  },
+  "scopes": [
+   "slates:read",
+   "slates:write",
+   "slates:share"
+  ]
+ },
+ "authorize: an app, for /mcp/apps, asking slates:read slates:write": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "/oauth/consent?request=<1>",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to /oauth/consent?request=<1>"
+ ],
+ "consent: an app, for /mcp/apps, asking slates:read slates:write": {
+  "client": {
+   "name": "an app",
+   "redirectHost": "127.0.0.1:7777"
+  },
+  "scopes": [
+   "slates:read",
+   "slates:write"
+  ]
+ },
+ "authorize: an app, for /mcp/apps, asking everything": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "http://127.0.0.1:7777/callback?error=invalid_scope&error_description=Unknown+scope+account%3Aread.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to http://127.0.0.1:7777/callback?error=invalid_scope&error_description=Unknown+scope+account%3Aread.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1"
+ ],
+ "authorize: an app, for /mcp/apps, asking openid slates:read": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "http://127.0.0.1:7777/callback?error=invalid_scope&error_description=Unknown+scope+openid.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to http://127.0.0.1:7777/callback?error=invalid_scope&error_description=Unknown+scope+openid.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1"
+ ],
+ "authorize: an app, for /mcp/apps, asking openid": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "http://127.0.0.1:7777/callback?error=invalid_scope&error_description=Unknown+scope+openid.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to http://127.0.0.1:7777/callback?error=invalid_scope&error_description=Unknown+scope+openid.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1"
+ ],
+ "authorize: an app, for /mcp/google, asking nothing": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "http://127.0.0.1:7777/callback?error=invalid_target&error_description=This+server+issues+tokens+for+https%3A%2F%2Fslatebox.test%2Fmcp+and+https%3A%2F%2Fslatebox.test%2Fmcp%2Fapps+only.&state=s-1",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to http://127.0.0.1:7777/callback?error=invalid_target&error_description=This+server+issues+tokens+for+https%3A%2F%2Fslatebox.test%2Fmcp+and+https%3A%2F%2Fslatebox.test%2Fmcp%2Fapps+only.&state=s-1"
+ ],
+ "authorize: an app, for /mcp/google, asking slates:read slates:write": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "http://127.0.0.1:7777/callback?error=invalid_target&error_description=This+server+issues+tokens+for+https%3A%2F%2Fslatebox.test%2Fmcp+and+https%3A%2F%2Fslatebox.test%2Fmcp%2Fapps+only.&state=s-1",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to http://127.0.0.1:7777/callback?error=invalid_target&error_description=This+server+issues+tokens+for+https%3A%2F%2Fslatebox.test%2Fmcp+and+https%3A%2F%2Fslatebox.test%2Fmcp%2Fapps+only.&state=s-1"
+ ],
+ "authorize: an app, for /mcp/google, asking everything": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "http://127.0.0.1:7777/callback?error=invalid_scope&error_description=Unknown+scope+account%3Aread.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to http://127.0.0.1:7777/callback?error=invalid_scope&error_description=Unknown+scope+account%3Aread.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1"
+ ],
+ "authorize: an app, for /mcp/google, asking openid slates:read": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "http://127.0.0.1:7777/callback?error=invalid_scope&error_description=Unknown+scope+openid.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to http://127.0.0.1:7777/callback?error=invalid_scope&error_description=Unknown+scope+openid.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1"
+ ],
+ "authorize: an app, for /mcp/google, asking openid": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "http://127.0.0.1:7777/callback?error=invalid_scope&error_description=Unknown+scope+openid.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to http://127.0.0.1:7777/callback?error=invalid_scope&error_description=Unknown+scope+openid.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1"
+ ],
+ "authorize: Gemini Enterprise, for no address, asking nothing": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "/oauth/consent?request=<1>",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to /oauth/consent?request=<1>"
+ ],
+ "consent: Gemini Enterprise, for no address, asking nothing": {
+  "client": {
+   "name": "Gemini Enterprise",
+   "redirectHost": "vertexaisearch.cloud.google.com"
+  },
+  "scopes": [
+   "slates:read",
+   "slates:write",
+   "slates:share"
+  ]
+ },
+ "authorize: Gemini Enterprise, for no address, asking slates:read slates:write": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "/oauth/consent?request=<1>",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to /oauth/consent?request=<1>"
+ ],
+ "consent: Gemini Enterprise, for no address, asking slates:read slates:write": {
+  "client": {
+   "name": "Gemini Enterprise",
+   "redirectHost": "vertexaisearch.cloud.google.com"
+  },
+  "scopes": [
+   "slates:read",
+   "slates:write"
+  ]
+ },
+ "authorize: Gemini Enterprise, for no address, asking everything": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "https://vertexaisearch.cloud.google.com/oauth-redirect?error=invalid_scope&error_description=Unknown+scope+account%3Aread.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to https://vertexaisearch.cloud.google.com/oauth-redirect?error=invalid_scope&error_description=Unknown+scope+account%3Aread.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1"
+ ],
+ "authorize: Gemini Enterprise, for no address, asking openid slates:read": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "https://vertexaisearch.cloud.google.com/oauth-redirect?error=invalid_scope&error_description=Unknown+scope+openid.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to https://vertexaisearch.cloud.google.com/oauth-redirect?error=invalid_scope&error_description=Unknown+scope+openid.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1"
+ ],
+ "authorize: Gemini Enterprise, for no address, asking openid": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "https://vertexaisearch.cloud.google.com/oauth-redirect?error=invalid_scope&error_description=Unknown+scope+openid.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to https://vertexaisearch.cloud.google.com/oauth-redirect?error=invalid_scope&error_description=Unknown+scope+openid.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1"
+ ],
+ "authorize: Gemini Enterprise, for /mcp, asking nothing": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "/oauth/consent?request=<1>",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to /oauth/consent?request=<1>"
+ ],
+ "consent: Gemini Enterprise, for /mcp, asking nothing": {
+  "client": {
+   "name": "Gemini Enterprise",
+   "redirectHost": "vertexaisearch.cloud.google.com"
+  },
+  "scopes": [
+   "slates:read",
+   "slates:write",
+   "slates:share"
+  ]
+ },
+ "authorize: Gemini Enterprise, for /mcp, asking slates:read slates:write": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "/oauth/consent?request=<1>",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to /oauth/consent?request=<1>"
+ ],
+ "consent: Gemini Enterprise, for /mcp, asking slates:read slates:write": {
+  "client": {
+   "name": "Gemini Enterprise",
+   "redirectHost": "vertexaisearch.cloud.google.com"
+  },
+  "scopes": [
+   "slates:read",
+   "slates:write"
+  ]
+ },
+ "authorize: Gemini Enterprise, for /mcp, asking everything": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "https://vertexaisearch.cloud.google.com/oauth-redirect?error=invalid_scope&error_description=Unknown+scope+account%3Aread.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to https://vertexaisearch.cloud.google.com/oauth-redirect?error=invalid_scope&error_description=Unknown+scope+account%3Aread.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1"
+ ],
+ "authorize: Gemini Enterprise, for /mcp, asking openid slates:read": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "https://vertexaisearch.cloud.google.com/oauth-redirect?error=invalid_scope&error_description=Unknown+scope+openid.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to https://vertexaisearch.cloud.google.com/oauth-redirect?error=invalid_scope&error_description=Unknown+scope+openid.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1"
+ ],
+ "authorize: Gemini Enterprise, for /mcp, asking openid": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "https://vertexaisearch.cloud.google.com/oauth-redirect?error=invalid_scope&error_description=Unknown+scope+openid.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to https://vertexaisearch.cloud.google.com/oauth-redirect?error=invalid_scope&error_description=Unknown+scope+openid.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1"
+ ],
+ "authorize: Gemini Enterprise, for /mcp/apps, asking nothing": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "/oauth/consent?request=<1>",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to /oauth/consent?request=<1>"
+ ],
+ "consent: Gemini Enterprise, for /mcp/apps, asking nothing": {
+  "client": {
+   "name": "Gemini Enterprise",
+   "redirectHost": "vertexaisearch.cloud.google.com"
+  },
+  "scopes": [
+   "slates:read",
+   "slates:write",
+   "slates:share"
+  ]
+ },
+ "authorize: Gemini Enterprise, for /mcp/apps, asking slates:read slates:write": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "/oauth/consent?request=<1>",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to /oauth/consent?request=<1>"
+ ],
+ "consent: Gemini Enterprise, for /mcp/apps, asking slates:read slates:write": {
+  "client": {
+   "name": "Gemini Enterprise",
+   "redirectHost": "vertexaisearch.cloud.google.com"
+  },
+  "scopes": [
+   "slates:read",
+   "slates:write"
+  ]
+ },
+ "authorize: Gemini Enterprise, for /mcp/apps, asking everything": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "https://vertexaisearch.cloud.google.com/oauth-redirect?error=invalid_scope&error_description=Unknown+scope+account%3Aread.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to https://vertexaisearch.cloud.google.com/oauth-redirect?error=invalid_scope&error_description=Unknown+scope+account%3Aread.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1"
+ ],
+ "authorize: Gemini Enterprise, for /mcp/apps, asking openid slates:read": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "https://vertexaisearch.cloud.google.com/oauth-redirect?error=invalid_scope&error_description=Unknown+scope+openid.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to https://vertexaisearch.cloud.google.com/oauth-redirect?error=invalid_scope&error_description=Unknown+scope+openid.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1"
+ ],
+ "authorize: Gemini Enterprise, for /mcp/apps, asking openid": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "https://vertexaisearch.cloud.google.com/oauth-redirect?error=invalid_scope&error_description=Unknown+scope+openid.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to https://vertexaisearch.cloud.google.com/oauth-redirect?error=invalid_scope&error_description=Unknown+scope+openid.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1"
+ ],
+ "authorize: Gemini Enterprise, for /mcp/google, asking nothing": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "https://vertexaisearch.cloud.google.com/oauth-redirect?error=invalid_target&error_description=This+server+issues+tokens+for+https%3A%2F%2Fslatebox.test%2Fmcp+and+https%3A%2F%2Fslatebox.test%2Fmcp%2Fapps+only.&state=s-1",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to https://vertexaisearch.cloud.google.com/oauth-redirect?error=invalid_target&error_description=This+server+issues+tokens+for+https%3A%2F%2Fslatebox.test%2Fmcp+and+https%3A%2F%2Fslatebox.test%2Fmcp%2Fapps+only.&state=s-1"
+ ],
+ "authorize: Gemini Enterprise, for /mcp/google, asking slates:read slates:write": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "https://vertexaisearch.cloud.google.com/oauth-redirect?error=invalid_target&error_description=This+server+issues+tokens+for+https%3A%2F%2Fslatebox.test%2Fmcp+and+https%3A%2F%2Fslatebox.test%2Fmcp%2Fapps+only.&state=s-1",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to https://vertexaisearch.cloud.google.com/oauth-redirect?error=invalid_target&error_description=This+server+issues+tokens+for+https%3A%2F%2Fslatebox.test%2Fmcp+and+https%3A%2F%2Fslatebox.test%2Fmcp%2Fapps+only.&state=s-1"
+ ],
+ "authorize: Gemini Enterprise, for /mcp/google, asking everything": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "https://vertexaisearch.cloud.google.com/oauth-redirect?error=invalid_scope&error_description=Unknown+scope+account%3Aread.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to https://vertexaisearch.cloud.google.com/oauth-redirect?error=invalid_scope&error_description=Unknown+scope+account%3Aread.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1"
+ ],
+ "authorize: Gemini Enterprise, for /mcp/google, asking openid slates:read": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "https://vertexaisearch.cloud.google.com/oauth-redirect?error=invalid_scope&error_description=Unknown+scope+openid.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to https://vertexaisearch.cloud.google.com/oauth-redirect?error=invalid_scope&error_description=Unknown+scope+openid.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1"
+ ],
+ "authorize: Gemini Enterprise, for /mcp/google, asking openid": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "https://vertexaisearch.cloud.google.com/oauth-redirect?error=invalid_scope&error_description=Unknown+scope+openid.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to https://vertexaisearch.cloud.google.com/oauth-redirect?error=invalid_scope&error_description=Unknown+scope+openid.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1"
+ ],
+ "authorize: Gemini, for no address, asking nothing": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "/oauth/consent?request=<1>",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to /oauth/consent?request=<1>"
+ ],
+ "consent: Gemini, for no address, asking nothing": {
+  "client": {
+   "name": "Gemini",
+   "redirectHost": "oauth-redirect.googleusercontent.com"
+  },
+  "scopes": [
+   "slates:read",
+   "slates:write",
+   "slates:share"
+  ]
+ },
+ "authorize: Gemini, for no address, asking slates:read slates:write": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "/oauth/consent?request=<1>",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to /oauth/consent?request=<1>"
+ ],
+ "consent: Gemini, for no address, asking slates:read slates:write": {
+  "client": {
+   "name": "Gemini",
+   "redirectHost": "oauth-redirect.googleusercontent.com"
+  },
+  "scopes": [
+   "slates:read",
+   "slates:write"
+  ]
+ },
+ "authorize: Gemini, for no address, asking everything": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "https://oauth-redirect.googleusercontent.com/r/slatebox?error=invalid_scope&error_description=Unknown+scope+account%3Aread.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to https://oauth-redirect.googleusercontent.com/r/slatebox?error=invalid_scope&error_description=Unknown+scope+account%3Aread.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1"
+ ],
+ "authorize: Gemini, for no address, asking openid slates:read": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "https://oauth-redirect.googleusercontent.com/r/slatebox?error=invalid_scope&error_description=Unknown+scope+openid.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to https://oauth-redirect.googleusercontent.com/r/slatebox?error=invalid_scope&error_description=Unknown+scope+openid.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1"
+ ],
+ "authorize: Gemini, for no address, asking openid": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "https://oauth-redirect.googleusercontent.com/r/slatebox?error=invalid_scope&error_description=Unknown+scope+openid.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to https://oauth-redirect.googleusercontent.com/r/slatebox?error=invalid_scope&error_description=Unknown+scope+openid.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1"
+ ],
+ "authorize: Gemini, for /mcp, asking nothing": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "/oauth/consent?request=<1>",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to /oauth/consent?request=<1>"
+ ],
+ "consent: Gemini, for /mcp, asking nothing": {
+  "client": {
+   "name": "Gemini",
+   "redirectHost": "oauth-redirect.googleusercontent.com"
+  },
+  "scopes": [
+   "slates:read",
+   "slates:write",
+   "slates:share"
+  ]
+ },
+ "authorize: Gemini, for /mcp, asking slates:read slates:write": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "/oauth/consent?request=<1>",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to /oauth/consent?request=<1>"
+ ],
+ "consent: Gemini, for /mcp, asking slates:read slates:write": {
+  "client": {
+   "name": "Gemini",
+   "redirectHost": "oauth-redirect.googleusercontent.com"
+  },
+  "scopes": [
+   "slates:read",
+   "slates:write"
+  ]
+ },
+ "authorize: Gemini, for /mcp, asking everything": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "https://oauth-redirect.googleusercontent.com/r/slatebox?error=invalid_scope&error_description=Unknown+scope+account%3Aread.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to https://oauth-redirect.googleusercontent.com/r/slatebox?error=invalid_scope&error_description=Unknown+scope+account%3Aread.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1"
+ ],
+ "authorize: Gemini, for /mcp, asking openid slates:read": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "https://oauth-redirect.googleusercontent.com/r/slatebox?error=invalid_scope&error_description=Unknown+scope+openid.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to https://oauth-redirect.googleusercontent.com/r/slatebox?error=invalid_scope&error_description=Unknown+scope+openid.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1"
+ ],
+ "authorize: Gemini, for /mcp, asking openid": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "https://oauth-redirect.googleusercontent.com/r/slatebox?error=invalid_scope&error_description=Unknown+scope+openid.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to https://oauth-redirect.googleusercontent.com/r/slatebox?error=invalid_scope&error_description=Unknown+scope+openid.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1"
+ ],
+ "authorize: Gemini, for /mcp/apps, asking nothing": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "/oauth/consent?request=<1>",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to /oauth/consent?request=<1>"
+ ],
+ "consent: Gemini, for /mcp/apps, asking nothing": {
+  "client": {
+   "name": "Gemini",
+   "redirectHost": "oauth-redirect.googleusercontent.com"
+  },
+  "scopes": [
+   "slates:read",
+   "slates:write",
+   "slates:share"
+  ]
+ },
+ "authorize: Gemini, for /mcp/apps, asking slates:read slates:write": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "/oauth/consent?request=<1>",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to /oauth/consent?request=<1>"
+ ],
+ "consent: Gemini, for /mcp/apps, asking slates:read slates:write": {
+  "client": {
+   "name": "Gemini",
+   "redirectHost": "oauth-redirect.googleusercontent.com"
+  },
+  "scopes": [
+   "slates:read",
+   "slates:write"
+  ]
+ },
+ "authorize: Gemini, for /mcp/apps, asking everything": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "https://oauth-redirect.googleusercontent.com/r/slatebox?error=invalid_scope&error_description=Unknown+scope+account%3Aread.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to https://oauth-redirect.googleusercontent.com/r/slatebox?error=invalid_scope&error_description=Unknown+scope+account%3Aread.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1"
+ ],
+ "authorize: Gemini, for /mcp/apps, asking openid slates:read": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "https://oauth-redirect.googleusercontent.com/r/slatebox?error=invalid_scope&error_description=Unknown+scope+openid.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to https://oauth-redirect.googleusercontent.com/r/slatebox?error=invalid_scope&error_description=Unknown+scope+openid.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1"
+ ],
+ "authorize: Gemini, for /mcp/apps, asking openid": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "https://oauth-redirect.googleusercontent.com/r/slatebox?error=invalid_scope&error_description=Unknown+scope+openid.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to https://oauth-redirect.googleusercontent.com/r/slatebox?error=invalid_scope&error_description=Unknown+scope+openid.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1"
+ ],
+ "authorize: Gemini, for /mcp/google, asking nothing": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "https://oauth-redirect.googleusercontent.com/r/slatebox?error=invalid_target&error_description=This+server+issues+tokens+for+https%3A%2F%2Fslatebox.test%2Fmcp+and+https%3A%2F%2Fslatebox.test%2Fmcp%2Fapps+only.&state=s-1",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to https://oauth-redirect.googleusercontent.com/r/slatebox?error=invalid_target&error_description=This+server+issues+tokens+for+https%3A%2F%2Fslatebox.test%2Fmcp+and+https%3A%2F%2Fslatebox.test%2Fmcp%2Fapps+only.&state=s-1"
+ ],
+ "authorize: Gemini, for /mcp/google, asking slates:read slates:write": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "https://oauth-redirect.googleusercontent.com/r/slatebox?error=invalid_target&error_description=This+server+issues+tokens+for+https%3A%2F%2Fslatebox.test%2Fmcp+and+https%3A%2F%2Fslatebox.test%2Fmcp%2Fapps+only.&state=s-1",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to https://oauth-redirect.googleusercontent.com/r/slatebox?error=invalid_target&error_description=This+server+issues+tokens+for+https%3A%2F%2Fslatebox.test%2Fmcp+and+https%3A%2F%2Fslatebox.test%2Fmcp%2Fapps+only.&state=s-1"
+ ],
+ "authorize: Gemini, for /mcp/google, asking everything": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "https://oauth-redirect.googleusercontent.com/r/slatebox?error=invalid_scope&error_description=Unknown+scope+account%3Aread.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to https://oauth-redirect.googleusercontent.com/r/slatebox?error=invalid_scope&error_description=Unknown+scope+account%3Aread.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1"
+ ],
+ "authorize: Gemini, for /mcp/google, asking openid slates:read": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "https://oauth-redirect.googleusercontent.com/r/slatebox?error=invalid_scope&error_description=Unknown+scope+openid.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to https://oauth-redirect.googleusercontent.com/r/slatebox?error=invalid_scope&error_description=Unknown+scope+openid.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1"
+ ],
+ "authorize: Gemini, for /mcp/google, asking openid": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "https://oauth-redirect.googleusercontent.com/r/slatebox?error=invalid_scope&error_description=Unknown+scope+openid.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to https://oauth-redirect.googleusercontent.com/r/slatebox?error=invalid_scope&error_description=Unknown+scope+openid.+Slatebox+offers+slates%3Aread%2C+slates%3Awrite%2C+slates%3Aadd-photo%2C+slates%3Ashare%2C+slates%3Adelete%2C+ai%3Asettings%2C+ai%3Aadmin%2C+ai%3Aadmin%3Aread%2C+team%3Aexport%2C+team%3Aimport%2C+team%3Amove%2C+library%3Areview%2C+profile%3Aread%2C+profile%3Awrite%2C+audit%3Aread%2C+projects%3Aread%2C+projects%3Awrite%2C+projects%3Ashare%2C+classes%3Aread%2C+classes%3Awrite%2C+recipes%3Aread%2C+recipes%3Awrite%2C+recipes%3Arun%2C+recipes%3Agrant%2C+live%3Aread%2C+live%3Awrite.&state=s-1"
+ ],
+ "authorize: an app, to use": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "/oauth/consent?request=<1>",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to /oauth/consent?request=<1>"
+ ],
+ "consent: an app, to use": {
+  "client": {
+   "name": "an app",
+   "redirectHost": "127.0.0.1:7777"
+  },
+  "scopes": [
+   "slates:read",
+   "slates:write",
+   "slates:share"
+  ]
+ },
+ "token: an app, Basic only": [
+  400,
+  {
+   "content-type": "application/json; charset=utf-8",
+   "access-control-allow-origin": "*"
+  },
+  "{\"error\":\"invalid_request\",\"error_description\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"client_id\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  }\\n]\"}"
+ ],
+ "token: an app, Basic and body": [
+  400,
+  {
+   "content-type": "application/json; charset=utf-8",
+   "access-control-allow-origin": "*"
+  },
+  "{\"error\":\"invalid_client\",\"error_description\":\"Invalid client_secret\"}"
+ ],
+ "token: an app": [
+  200,
+  {
+   "content-type": "application/json; charset=utf-8",
+   "cache-control": "no-store",
+   "access-control-allow-origin": "*"
+  },
+  "{\"access_token\":\"<2>\",\"token_type\":\"Bearer\",\"expires_in\":3600,\"refresh_token\":\"<3>\",\"scope\":\"slates:read slates:write slates:share\"}"
+ ],
+ "renew: an app": [
+  200,
+  {
+   "content-type": "application/json; charset=utf-8",
+   "cache-control": "no-store",
+   "access-control-allow-origin": "*"
+  },
+  "{\"access_token\":\"<4>\",\"token_type\":\"Bearer\",\"expires_in\":3600,\"refresh_token\":\"<5>\",\"scope\":\"slates:read slates:write slates:share\"}"
+ ],
+ "renew: an app, asking for more": [
+  400,
+  {
+   "content-type": "application/json; charset=utf-8",
+   "cache-control": "no-store",
+   "access-control-allow-origin": "*"
+  },
+  "{\"error\":\"invalid_scope\",\"error_description\":\"A refresh may not add scopes the person did not grant.\"}"
+ ],
+ "renew: an app, asking for less": [
+  200,
+  {
+   "content-type": "application/json; charset=utf-8",
+   "cache-control": "no-store",
+   "access-control-allow-origin": "*"
+  },
+  "{\"access_token\":\"<6>\",\"token_type\":\"Bearer\",\"expires_in\":3600,\"refresh_token\":\"<7>\",\"scope\":\"slates:read\"}"
+ ],
+ "revoke: an app, Basic only": [
+  400,
+  {
+   "content-type": "application/json; charset=utf-8",
+   "access-control-allow-origin": "*"
+  },
+  "{\"error\":\"invalid_request\",\"error_description\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"client_id\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  }\\n]\"}"
+ ],
+ "revoke: an app": [
+  200,
+  {
+   "content-type": "application/json; charset=utf-8",
+   "cache-control": "no-store",
+   "access-control-allow-origin": "*"
+  },
+  "{}"
+ ],
+ "renew: an app, ended": [
+  400,
+  {
+   "content-type": "application/json; charset=utf-8",
+   "cache-control": "no-store",
+   "access-control-allow-origin": "*"
+  },
+  "{\"error\":\"invalid_grant\",\"error_description\":\"The refresh token is not valid.\"}"
+ ],
+ "authorize: Gemini Enterprise, to use": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "/oauth/consent?request=<1>",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to /oauth/consent?request=<1>"
+ ],
+ "consent: Gemini Enterprise, to use": {
+  "client": {
+   "name": "Gemini Enterprise",
+   "redirectHost": "vertexaisearch.cloud.google.com"
+  },
+  "scopes": [
+   "slates:read",
+   "slates:write",
+   "slates:share"
+  ]
+ },
+ "token: Gemini Enterprise, Basic only": [
+  400,
+  {
+   "content-type": "application/json; charset=utf-8",
+   "access-control-allow-origin": "*"
+  },
+  "{\"error\":\"invalid_request\",\"error_description\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"client_id\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  }\\n]\"}"
+ ],
+ "token: Gemini Enterprise, Basic and body": [
+  400,
+  {
+   "content-type": "application/json; charset=utf-8",
+   "access-control-allow-origin": "*"
+  },
+  "{\"error\":\"invalid_client\",\"error_description\":\"Invalid client_secret\"}"
+ ],
+ "token: Gemini Enterprise": [
+  200,
+  {
+   "content-type": "application/json; charset=utf-8",
+   "cache-control": "no-store",
+   "access-control-allow-origin": "*"
+  },
+  "{\"access_token\":\"<2>\",\"token_type\":\"Bearer\",\"expires_in\":3600,\"refresh_token\":\"<3>\",\"scope\":\"slates:read slates:write slates:share\"}"
+ ],
+ "renew: Gemini Enterprise": [
+  200,
+  {
+   "content-type": "application/json; charset=utf-8",
+   "cache-control": "no-store",
+   "access-control-allow-origin": "*"
+  },
+  "{\"access_token\":\"<4>\",\"token_type\":\"Bearer\",\"expires_in\":3600,\"refresh_token\":\"<5>\",\"scope\":\"slates:read slates:write slates:share\"}"
+ ],
+ "renew: Gemini Enterprise, asking for more": [
+  400,
+  {
+   "content-type": "application/json; charset=utf-8",
+   "cache-control": "no-store",
+   "access-control-allow-origin": "*"
+  },
+  "{\"error\":\"invalid_scope\",\"error_description\":\"A refresh may not add scopes the person did not grant.\"}"
+ ],
+ "renew: Gemini Enterprise, asking for less": [
+  200,
+  {
+   "content-type": "application/json; charset=utf-8",
+   "cache-control": "no-store",
+   "access-control-allow-origin": "*"
+  },
+  "{\"access_token\":\"<6>\",\"token_type\":\"Bearer\",\"expires_in\":3600,\"refresh_token\":\"<7>\",\"scope\":\"slates:read\"}"
+ ],
+ "revoke: Gemini Enterprise, Basic only": [
+  400,
+  {
+   "content-type": "application/json; charset=utf-8",
+   "access-control-allow-origin": "*"
+  },
+  "{\"error\":\"invalid_request\",\"error_description\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"client_id\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  }\\n]\"}"
+ ],
+ "revoke: Gemini Enterprise": [
+  200,
+  {
+   "content-type": "application/json; charset=utf-8",
+   "cache-control": "no-store",
+   "access-control-allow-origin": "*"
+  },
+  "{}"
+ ],
+ "renew: Gemini Enterprise, ended": [
+  400,
+  {
+   "content-type": "application/json; charset=utf-8",
+   "cache-control": "no-store",
+   "access-control-allow-origin": "*"
+  },
+  "{\"error\":\"invalid_grant\",\"error_description\":\"The refresh token is not valid.\"}"
+ ],
+ "authorize: Gemini, to use": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "/oauth/consent?request=<1>",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to /oauth/consent?request=<1>"
+ ],
+ "consent: Gemini, to use": {
+  "client": {
+   "name": "Gemini",
+   "redirectHost": "oauth-redirect.googleusercontent.com"
+  },
+  "scopes": [
+   "slates:read",
+   "slates:write",
+   "slates:share"
+  ]
+ },
+ "token: Gemini, Basic only": [
+  400,
+  {
+   "content-type": "application/json; charset=utf-8",
+   "access-control-allow-origin": "*"
+  },
+  "{\"error\":\"invalid_request\",\"error_description\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"client_id\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  }\\n]\"}"
+ ],
+ "token: Gemini, Basic and body": [
+  400,
+  {
+   "content-type": "application/json; charset=utf-8",
+   "access-control-allow-origin": "*"
+  },
+  "{\"error\":\"invalid_client\",\"error_description\":\"Invalid client_secret\"}"
+ ],
+ "token: Gemini": [
+  200,
+  {
+   "content-type": "application/json; charset=utf-8",
+   "cache-control": "no-store",
+   "access-control-allow-origin": "*"
+  },
+  "{\"access_token\":\"<2>\",\"token_type\":\"Bearer\",\"expires_in\":3600,\"refresh_token\":\"<3>\",\"scope\":\"slates:read slates:write slates:share\"}"
+ ],
+ "renew: Gemini": [
+  200,
+  {
+   "content-type": "application/json; charset=utf-8",
+   "cache-control": "no-store",
+   "access-control-allow-origin": "*"
+  },
+  "{\"access_token\":\"<4>\",\"token_type\":\"Bearer\",\"expires_in\":3600,\"refresh_token\":\"<5>\",\"scope\":\"slates:read slates:write slates:share\"}"
+ ],
+ "renew: Gemini, asking for more": [
+  400,
+  {
+   "content-type": "application/json; charset=utf-8",
+   "cache-control": "no-store",
+   "access-control-allow-origin": "*"
+  },
+  "{\"error\":\"invalid_scope\",\"error_description\":\"A refresh may not add scopes the person did not grant.\"}"
+ ],
+ "renew: Gemini, asking for less": [
+  200,
+  {
+   "content-type": "application/json; charset=utf-8",
+   "cache-control": "no-store",
+   "access-control-allow-origin": "*"
+  },
+  "{\"access_token\":\"<6>\",\"token_type\":\"Bearer\",\"expires_in\":3600,\"refresh_token\":\"<7>\",\"scope\":\"slates:read\"}"
+ ],
+ "revoke: Gemini, Basic only": [
+  400,
+  {
+   "content-type": "application/json; charset=utf-8",
+   "access-control-allow-origin": "*"
+  },
+  "{\"error\":\"invalid_request\",\"error_description\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"client_id\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  }\\n]\"}"
+ ],
+ "revoke: Gemini": [
+  200,
+  {
+   "content-type": "application/json; charset=utf-8",
+   "cache-control": "no-store",
+   "access-control-allow-origin": "*"
+  },
+  "{}"
+ ],
+ "renew: Gemini, ended": [
+  400,
+  {
+   "content-type": "application/json; charset=utf-8",
+   "cache-control": "no-store",
+   "access-control-allow-origin": "*"
+  },
+  "{\"error\":\"invalid_grant\",\"error_description\":\"The refresh token is not valid.\"}"
+ ],
+ "authorize: an app, for its tools": [
+  302,
+  {
+   "content-type": "text/plain; charset=utf-8",
+   "location": "/oauth/consent?request=<1>",
+   "cache-control": "no-store"
+  },
+  "Found. Redirecting to /oauth/consent?request=<1>"
+ ],
+ "consent: an app, for its tools": {
+  "client": {
+   "name": "an app",
+   "redirectHost": "127.0.0.1:7777"
+  },
+  "scopes": [
+   "slates:read",
+   "slates:write"
+  ]
+ },
+ "token: for its tools": [
+  200,
+  {
+   "content-type": "application/json; charset=utf-8",
+   "cache-control": "no-store",
+   "access-control-allow-origin": "*"
+  },
+  "{\"access_token\":\"<2>\",\"token_type\":\"Bearer\",\"expires_in\":3600,\"refresh_token\":\"<3>\",\"scope\":\"slates:read slates:write\"}"
+ ],
+ "tools/list at /mcp": [
+  200,
+  {
+   "content-type": "application/json",
+   "cache-control": "no-store"
+  },
+  "sha256 05bb53085ad4e3e72f4639c7bbebd745a5a3d3dcf6424c52eb4ec50cd95507d3"
+ ],
+ "tools/list at /mcp?tools=all": [
+  200,
+  {
+   "content-type": "application/json",
+   "cache-control": "no-store"
+  },
+  "sha256 334117bc5b058ebb39467091b9899df8bbca8cd056cbdc08f32ff5d54c8ef884"
+ ],
+ "tools/list at /mcp/apps": [
+  200,
+  {
+   "content-type": "application/json",
+   "cache-control": "no-store"
+  },
+  "sha256 b40b10a094ecc0e4e7b3e59a134ebb872fd0b0a3feb916171cefbb7798caaa0d"
+ ],
+ "tools/list at /mcp/google": [
+  200,
+  {
+   "content-type": "text/html; charset=utf-8"
+  },
+  "<!doctype html><p>app</p>"
+ ],
+ "saved at once, /mcp: add a note": [
+  200,
+  {
+   "content-type": "application/json",
+   "cache-control": "no-store"
+  },
+  "sha256 625a7c88d8f3d9d8ca46ccfcb1d71f6d04d59c26518ee8909f1a3c5d8e905035"
+ ],
+ "saved at once, /mcp: change nothing": [
+  200,
+  {
+   "content-type": "application/json",
+   "cache-control": "no-store"
+  },
+  "sha256 a11ed3def1939a3cc17a0ea613559dffa6719144f3de61bf54334a4fde915d68"
+ ],
+ "saved at once, /mcp: change a note": [
+  200,
+  {
+   "content-type": "application/json",
+   "cache-control": "no-store"
+  },
+  "sha256 4178ca819712749be7db904210d0fd6af6437404356c1cc492b26f97af470d5a"
+ ],
+ "saved at once, /mcp: undo": [
+  200,
+  {
+   "content-type": "application/json",
+   "cache-control": "no-store"
+  },
+  "sha256 e987b9c044db7b1774ccb1a0aac2f57f85870344a0364964b867b645a79d4a1d"
+ ],
+ "saved at once, /mcp: undo again": [
+  200,
+  {
+   "content-type": "application/json",
+   "cache-control": "no-store"
+  },
+  "sha256 66c27e30013f474a2df254c7d79ebf08e4f42338ab57bfeb16659ae003cedcb1"
+ ],
+ "saved at once, /mcp/apps: add a note": [
+  200,
+  {
+   "content-type": "application/json",
+   "cache-control": "no-store"
+  },
+  "sha256 50756f05d4c9c2190f01d56b29633d6c1bf8c7bdc1cc9059d69feb6df128a955"
+ ],
+ "saved at once, /mcp/apps: change nothing": [
+  200,
+  {
+   "content-type": "application/json",
+   "cache-control": "no-store"
+  },
+  "sha256 d6263cbab0d5da250cb7e06125885a5fa692a5bacbbe05d36febab824be9dbcb"
+ ],
+ "saved at once, /mcp/apps: change a note": [
+  200,
+  {
+   "content-type": "application/json",
+   "cache-control": "no-store"
+  },
+  "sha256 63659077fda53c9be27cbd04c9cc2886d00b0b32e4589034bd6832d5d25e46a4"
+ ],
+ "saved at once, /mcp/apps: undo": [
+  200,
+  {
+   "content-type": "application/json",
+   "cache-control": "no-store"
+  },
+  "sha256 0c6ae1ba1f34bc75953735fbeb8d6d6bf24e4e871233813fc57c23186d95be94"
+ ],
+ "saved at once, /mcp/apps: undo again": [
+  200,
+  {
+   "content-type": "application/json",
+   "cache-control": "no-store"
+  },
+  "{\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"undo_my_edit: held for the person to agree: removes on demo (1).\\nIf they agree, call undo_my_edit again with the same arguments plus confirm \\\"<11>\\\" and idempotencyKey \\\"<12>\\\". Nothing was saved.\"}],\"structuredContent\":{\"status\":\"confirmation_required\",\"confirmation\":{\"id\":\"<11>\",\"expiresAt\":\"<time>\",\"reasons\":[{\"n\":1,\"rule\":\"removes\",\"shareId\":\"demo\",\"count\":1,\"edit\":\"run-4\"}]},\"idempotencyKey\":\"<12>\"},\"isError\":false},\"jsonrpc\":\"2.0\",\"id\":7}"
+ ],
+ "as suggestions, /mcp: add a note": [
+  200,
+  {
+   "content-type": "application/json",
+   "cache-control": "no-store"
+  },
+  "sha256 22cba4b73a7e1d4623681839ffe4e626349cf03e1c819aacccd1784165aa1683"
+ ],
+ "as suggestions, /mcp: change nothing": [
+  200,
+  {
+   "content-type": "application/json",
+   "cache-control": "no-store"
+  },
+  "sha256 94d8fe8068ecb3d70d749e483bf52aa0a17bf3308d5bc425d11cb3a516c59b57"
+ ],
+ "as suggestions, /mcp: change a note": [
+  200,
+  {
+   "content-type": "application/json",
+   "cache-control": "no-store"
+  },
+  "sha256 652359f4d39fed0cce58111e0aeba78471f35f66a7f45c922f5a6a556a321fd7"
+ ],
+ "as suggestions, /mcp: undo": [
+  200,
+  {
+   "content-type": "application/json",
+   "cache-control": "no-store"
+  },
+  "sha256 92651a15603c08a62bf2fdfc1bae533df377bc784f167d2c06ef3af199565066"
+ ],
+ "as suggestions, /mcp: undo again": [
+  200,
+  {
+   "content-type": "application/json",
+   "cache-control": "no-store"
+  },
+  "sha256 dd5522cc9f8462cf426ab3dab3842262f23c5a259bc6cab39faf19b863662bcb"
+ ],
+ "as suggestions, /mcp/apps: add a note": [
+  200,
+  {
+   "content-type": "application/json",
+   "cache-control": "no-store"
+  },
+  "sha256 795e59614da1194d4d268bff754eb9092ca167c6e2d9c63ffc34a746af5984b6"
+ ],
+ "as suggestions, /mcp/apps: change nothing": [
+  200,
+  {
+   "content-type": "application/json",
+   "cache-control": "no-store"
+  },
+  "sha256 f74f87a10950fee5d1976e7fad7751d780df4b4356853cf590e463abfaa45d0a"
+ ],
+ "as suggestions, /mcp/apps: change a note": [
+  200,
+  {
+   "content-type": "application/json",
+   "cache-control": "no-store"
+  },
+  "sha256 b8e2612cd46b82bfc9329cc601e86e8b80e9f51411386a81140b3d6f232ac715"
+ ],
+ "as suggestions, /mcp/apps: undo": [
+  200,
+  {
+   "content-type": "application/json",
+   "cache-control": "no-store"
+  },
+  "{\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"undo_my_edit: held for the person to agree: removes on demo (1).\\nIf they agree, call undo_my_edit again with the same arguments plus confirm \\\"<24>\\\" and idempotencyKey \\\"<25>\\\". Nothing was saved.\"}],\"structuredContent\":{\"status\":\"confirmation_required\",\"confirmation\":{\"id\":\"<24>\",\"expiresAt\":\"<time>\",\"reasons\":[{\"n\":1,\"rule\":\"removes\",\"shareId\":\"demo\",\"count\":1,\"edit\":\"run-4\"}]},\"idempotencyKey\":\"<25>\"},\"isError\":false},\"jsonrpc\":\"2.0\",\"id\":7}"
+ ],
+ "as suggestions, /mcp/apps: undo again": [
+  200,
+  {
+   "content-type": "application/json",
+   "cache-control": "no-store"
+  },
+  "{\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"undo_my_edit: held for the person to agree: removes on demo (1).\\nIf they agree, call undo_my_edit again with the same arguments plus confirm \\\"<26>\\\" and idempotencyKey \\\"<27>\\\". Nothing was saved.\"}],\"structuredContent\":{\"status\":\"confirmation_required\",\"confirmation\":{\"id\":\"<26>\",\"expiresAt\":\"<time>\",\"reasons\":[{\"n\":1,\"rule\":\"removes\",\"shareId\":\"demo\",\"count\":1,\"edit\":\"run-4\"}]},\"idempotencyKey\":\"<27>\"},\"isError\":false},\"jsonrpc\":\"2.0\",\"id\":7}"
+ ],
+ "the slate, after it all": "sha256 d48246f1a1dbfddd45c2b0f8d11e44604ffe58a0b3168d00eb0aea9900a4fa2a"
+}

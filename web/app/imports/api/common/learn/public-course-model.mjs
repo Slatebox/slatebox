@@ -108,7 +108,8 @@ export function indexRule({ item, completions = 0, now = Date.now() }, config = 
 /**
  * Distinct reporters among reports: two reports are one reporter when they share an account or a network address
  * (three guest accounts from one address are one reporter; one account from three addresses is one too).
- * reports: [{ userId?, addressHash? }]
+ * reports: [{ userId?, addressHash?, groups? }]; groups: more keys whose holders are one reporter (a slate's reports:
+ * a team, a company, a wider network: slate-reports/model.mjs independentReporters).
  */
 export function distinctReporters(reports = []) {
   const parent = new Map()
@@ -118,9 +119,9 @@ export function distinctReporters(reports = []) {
   }
   const join = (a, b) => parent.set(find(a), find(b))
   for (const report of reports) {
-    const keys = [report.userId && `u:${report.userId}`, report.addressHash && `a:${report.addressHash}`].filter(Boolean)
+    const keys = [report.userId && `u:${report.userId}`, report.addressHash && `a:${report.addressHash}`, ...(report.groups || []).map((group) => `g:${group}`)].filter(Boolean)
     for (const key of keys) if (!parent.has(key)) parent.set(key, key)
-    if (keys.length === 2) join(keys[0], keys[1])
+    for (const key of keys.slice(1)) join(keys[0], key)
   }
   return new Set([...parent.keys()].map(find)).size
 }

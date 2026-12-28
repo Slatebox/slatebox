@@ -97,6 +97,11 @@ function resolveHook(specifier, context, next) {
       const url = fileIn(pathToFileURL(join(app, 'x')).href, `.${specifier}`)
       if (url) return { url, shortCircuit: true }
     }
+    // Meteor's own way to name a file of the app
+    if (fromApp && specifier.startsWith('/imports/')) {
+      const url = fileIn(pathToFileURL(join(app, 'index.js')).href, `.${specifier}`)
+      if (url) return { url, shortCircuit: true }
+    }
     if (fromApp && /^@mui\/(material|icons-material)\//.test(specifier)) {
       // MUI's CommonJS build, as require() finds it (its ES build imports directories, which Node does not)
       return { url: pathToFileURL(appRequire.resolve(specifier)).href + MUI_WRAP, shortCircuit: true }

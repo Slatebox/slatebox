@@ -126,9 +126,10 @@ export async function keepWhile(sub, { slateId, projectId, teamId, projectIds, n
   return kept
 }
 
-// Who owns a slate that waits in the trash (null: it is not there).
+// Who owns a slate that waits in the trash (null: it is not there). One that was reported waits there too, and is closed to its
+// owner as well until somebody has looked at it (slate-reports).
 const ownerInTrash = async (slateId) =>
-  (await SlateAccess.rawDatabase().collection('slateTrash').findOne({ _id: slateId }, { projection: { userId: 1 } }))?.userId ?? null
+  (await SlateAccess.rawDatabase().collection('slateTrash').findOne({ _id: slateId, checking: { $exists: false } }, { projection: { userId: 1 } }))?.userId ?? null
 
 // A slate in the trash cannot be asked about. Its present owner keeps what they have open there, so that Delete and Restore
 // need no reload; for anyone else the answer is no longer the one it was opened with. (slateStillReadable says the same)

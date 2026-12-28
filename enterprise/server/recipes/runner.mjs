@@ -418,6 +418,8 @@ export function createRunner(deps) {
         await keepPlace(instance, desired, roleKey, known).catch((error) => console.error('[recipes] keeping a slate in its folder', error?.message)) // eslint-disable-line no-console
         return { slateId: known, roleKey, ...read, made: true }
       }
+      // reported, and closed until somebody has looked at it (server/slate-reports): never drawn again beside it
+      if (await slates.checking?.(known)) return { checking: true }
     }
     if (!create) return { slateId: null, roleKey, slate: { nodes: [] }, revision: 0, made: false }
     const parent = await folderOf(instance, desired)
@@ -446,6 +448,10 @@ export function createRunner(deps) {
    */
   async function applySlate({ instance, manifest, run, principal, desired, gone, sourceLine, log, budget, revisionBySlate, statusSlate = false }) {
     let target = await slateFor(instance, desired, { create: true })
+    if (target?.checking) {
+      log('info', 'being_checked', `${desired.name || 'A slate'}: it is being checked, so it is left as it is until that is done.`)
+      return { slateId: null, shareId: null, stats: null, changes: [], skipped: 'being_checked', revision: null }
+    }
     if (!target) {
       log('warn', 'not_mapped', 'A slate the recipe keeps in step is no longer in this project or its sync map; it is left as it is.')
       return { slateId: desired.slateId, shareId: null, stats: null, changes: [], skipped: 'not_mapped', revision: null }
@@ -881,7 +887,7 @@ export function createRunner(deps) {
       }
       for (const entryDesired of desired.slates) {
         const target = await slateFor(instance, entryDesired, { create: false })
-        if (!target) continue
+        if (!target || target.checking) continue
         let slate = target.mapped ? await applied(target.slate, entryDesired.plans) : target.slate
         const owned = target.slateId ? await ownedNotes(instance._id, target.slateId) : new Map()
         const result = reconcileSlate({ desired: entryDesired, current: slate, owned, prefix: manifest.idPrefix, instanceId: instance._id, slateId: target.slateId || 'preview', now: new Date(clock()) })

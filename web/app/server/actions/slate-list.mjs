@@ -17,11 +17,12 @@ import { TAGS_MOST, isTag } from '../../imports/api/common/slate-kinds.mjs'
  *         checked before, by the store)
  */
 // adminExclusion: what a team admin's right leaves out of the team's private slates (roster/staff-reach.mjs teamListExclusion)
-export function slateListSelector({ userId, scope = 'mine', orgId = null, isAdmin = false, adminExclusion = null, grantedIds = [], projectIds = null, q }) {
+export function slateListSelector({ userId, scope = 'mine', orgId = null, isAdmin = false, adminExclusion = null, grantedIds = [], projectIds = null, apartFrom = null, q }) {
   const parts = []
   if (scope === 'project') {
     if (!Array.isArray(projectIds) || !projectIds.length) return null
-    parts.push({ projectId: { $in: projectIds } })
+    // (apartFrom: the owners this person is kept apart from, server/blocks: their slates open for neither of them)
+    parts.push({ projectId: { $in: projectIds }, ...(apartFrom?.size && { userId: { $nin: [...apartFrom] } }) })
   } else if (scope === 'team') {
     if (!orgId) return null
     parts.push({

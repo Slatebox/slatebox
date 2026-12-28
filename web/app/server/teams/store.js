@@ -19,6 +19,7 @@ import { isStudentAccount } from '../../imports/api/common/classroom.mjs'
 import { projectsCore } from '../projects/meteor'
 import { namedAccess, ENDED } from '../sharing/named-access-meteor'
 import { handOverWork } from './hand-over-work-meteor'
+import { apartFrom } from '../blocks/meteor'
 import { keepPublishedDecks } from '../methods/published-deck-meteor'
 
 const db = () => MongoInternals.defaultRemoteCollectionDriver().mongo.db
@@ -142,6 +143,7 @@ const coreNow = () => core || (core = createTeamsCore({
   io: {
     multi: multiTeam,
     confirmsAddresses: verificationMailAvailable,
+    apartFrom,
     switchRefusal: (user, orgId, context) => switchRefusal(user, orgId, context),
     audit: (entry) => audit.record(entry),
     logged: inLogSince,

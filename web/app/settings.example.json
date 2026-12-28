@@ -11,10 +11,11 @@
     "legacy": false
   },
   "mcp": {
-    "//": "The hosted MCP server at /mcp. domainChallenges: tokens an agent app directory fetches to check this domain. openai is the token ChatGPT's plugin review shows; /.well-known/openai-apps-challenge serves it as plain text, and answers 404 until it is set. google is the token Google's Connected Console shows; /.well-known/google-connected-apps serves it as JSON, and answers 404 until it is set. Not a secret, but it changes per listing, so it lives here and never in code. google.enabled: true serves /mcp/google, a smaller set of tools for Gemini and Gemini Enterprise (docs/google-connected-apps.md); off, the address does not exist.",
+    "//": "The hosted MCP server at /mcp. domainChallenges: tokens an agent app directory fetches to check this domain. openai is the token ChatGPT's plugin review shows; /.well-known/openai-apps-challenge serves it as plain text, and answers 404 until it is set. google is the token Google's Connected Console shows; /.well-known/google-connected-apps serves it as JSON, and answers 404 until it is set. muse is the token Meta's Muse connector portal shows under Verify server (the token alone); /.well-known/muse-challenge/<token> serves muse-challenge=<token>, and answers 404 until it is set. Not a secret, but it changes per listing, so it lives here and never in code. google.enabled: true serves /mcp/google, a smaller set of tools for Gemini and Gemini Enterprise (docs/google-connected-apps.md); off, the address does not exist.",
     "domainChallenges": {
       "openai": "",
-      "google": ""
+      "google": "",
+      "muse": ""
     },
     "google": {
       "enabled": false
@@ -23,6 +24,17 @@
   "oauth": {
     "//": "How a connected app signs in at /oauth/token and /oauth/revoke. basicClientAuth: true also takes a client's id and secret as HTTP Basic (client_secret_basic, RFC 6749), which Gemini Enterprise sends unless its administrator changes it; off, a client secret goes in the request body only.",
     "basicClientAuth": false
+  },
+  "connections": {
+    "//": "forgetOnEnd: true deletes what Slatebox keeps only because of a connected app when its connection is over: at once when the person disconnects it, the app ends its own access, or the account or team is deleted; after 7 days in every other case, unless the person connects the app again or is let back in (docs/disconnecting-an-app.md). Off unless true: a disconnect ends the access and deletes nothing. forgetEarlier: true, only together with forgetOnEnd, does the same for apps that were disconnected before it was turned on. endDates: a number of days for four records that have no end date; null leaves each one off. saveLogDays: the save log of a slate deleted for good. firstActionDays (30 or more): the app's name on the row about an account's first agent action. usageDays (90 or more): the usage record of each model request, never what it cost. courseFileDays (30 or more): a page or file kept for a published course, once no published course uses it.",
+    "forgetOnEnd": false,
+    "forgetEarlier": false,
+    "endDates": {
+      "saveLogDays": null,
+      "firstActionDays": null,
+      "usageDays": null,
+      "courseFileDays": null
+    }
   },
   "mobile": {
     "//": "The Slatebox viewer app (read only). It signs in as the public OAuth client clientId (no registration) and returns to one of redirects (a full address, or a bare reverse-DNS app scheme such as com.acme.boards meaning <scheme>://oauth; never http). The client is off until redirects holds at least one usable entry. Its tokens read on /api/v1 only (account, slates, a slate, comments, the deck, a live seat) and show under Profile > Developer > Connected apps. enabled: false turns the client off. ios.appIds (TeamID.bundleId) builds /.well-known/apple-app-site-association; android.package and android.sha256 (signing certificate fingerprints, AA:BB:... form) build /.well-known/assetlinks.json; each answers 404 until set. android.passkeyOrigins lets passkeys work in the Android app: each is exactly android:apk-key-hash:<base64url SHA-256 of the signing certificate>.",
@@ -206,6 +218,10 @@
     },
     "//editorViewCull": "Leaves the notes far outside the view out of layout and paint in the editor too (not only on view-only slates of 150 notes or more), so panning and zooming a big slate stay smooth while editing. Off unless true. One browser can override it with localStorage slatebox:editorViewCull = 1 (on) or 0 (off).",
     "editorViewCull": false,
+    "slateReports": {
+      "//": "Report this slate: a line in the slate's menu and a small Report on public slates, embeds and presentations; the reports wait in Admin, Library review, Reported slates, and blocked people in Profile. Off unless true: then nothing of it shows and nothing is stored. The limits are slateReports, below (docs/slate-reports.md).",
+      "on": false
+    },
     "learn": {
       "//quickFirst": "The course page's main button opens a course's quick run (about 10 minutes) for a learner who has not started; Full course stays beside it, and the badge still needs the full course. Off unless true.",
       "quickFirst": false
@@ -232,6 +248,15 @@
       "appStoreUrl": "",
       "playStoreUrl": ""
     }
+  },
+  "slateReports": {
+    "//": "The limits of public.slateReports, each optional. hideReporters independent people (saved accounts at least accountDays old with a confirmed address; one network, team or company counts once) within hideDays close a slate until an administrator decides. childHides: who closes one at once by saying a child is at risk (anyone, established or nobody). mailTo: where the administrators' mail goes; empty: metering.alertEmail.",
+    "hideReporters": 3,
+    "hideDays": 7,
+    "accountDays": 7,
+    "keepMonths": 12,
+    "childHides": "anyone",
+    "mailTo": ""
   },
   "live": {
     "//": "Slatebox Live (enterprise/server/live): the agent that builds a slate from a call. No secrets here: the speech-to-text provider is chosen in Admin › AI control (Listening to calls; unset, the Deepgram key under Services). enabled: false turns it off on this server. zoom: what needs Zoom's own approval stays off until Zoom turns it on for the Slatebox app (rtms: live meeting audio, panel: the in-meeting side panel); import turns a past meeting's transcript into a slate. limits: the longest session and the silence that ends one (minutes), sessions per server and per person at once. allowances (Slatebox Cloud only, the paid plans): listening minutes a month for Slatebox Pro and per Business seat (pooled per team), and how much an after-call import counts against them (0.25: a quarter). dailyBudgetMicros (Slatebox Cloud only): what all listening and building may cost Slatebox in a day, in micro-dollars, before new sessions wait for the next day. hold: 'none'; 'new-sessions' lets no new session start; 'all' also closes running sessions at the end of their current minute (Admin can set it too, and what Admin stores wins over this file for allowances, limits, dailyBudgetMicros, hold and retentionDays). 0 turns an allowance off. retentionDays: how long transcripts are kept (0: none); team admins may shorten it. window: how what is heard is cut for the agent: a window lasts minSeconds to maxSeconds, and closes at a pause of pauseMs once minSeconds have passed (this file only).",

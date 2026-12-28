@@ -22,6 +22,7 @@ import { integrationClients } from './integrations-meteor'
 import { licenseIssuerConfigured } from '../licenses/issuer.mjs'
 import { connectHubFlags } from '../../imports/api/common/connect-protocol.mjs'
 import { growthAgentDoor } from '../growth/meteor'
+import { connectionEnded } from '../connections/soon.mjs'
 import { singleton } from '../singleton'
 import { unusedClientDays } from './client-housekeeping.mjs'
 import { departedHolds } from '../roster/departed-meteor.js'
@@ -82,6 +83,8 @@ export const oauth = createOAuthCore({
   offeredScopes: () => registry.neededScopes(),
   // an account made on the consent page to connect an agent is counted in the growth funnel (source agent)
   onConnect: growthAgentDoor,
+  // what the app left is forgotten right away (server/connections)
+  onEnded: connectionEnded,
   // a registered client with no live connection is removed after this many days (settings.oauth.unusedClientDays, 30)
   unusedClientDays: unusedClientDays(Meteor.settings),
 })

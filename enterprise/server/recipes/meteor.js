@@ -94,6 +94,7 @@ import { setChatRecipes } from '/server/recipes-chat-hooks.mjs'
 import { seedLibraryRecipes } from '/server/library/meteor.js'
 import { addRemovalHooks } from '/server/removal-hooks.mjs'
 import { isStudentAccount } from '/imports/api/common/classroom.mjs'
+import { trash } from '/server/trash/meteor'
 import { emailsOfUser } from '/imports/api/common/pasted-secret.mjs'
 
 // A recipe reads an answer's words and links only: its pictures (base64) never reach a prompt.
@@ -172,6 +173,7 @@ function slatesAdapter() {
     async comment(principal, slateId, noteId, text) {
       await registry.run(principal, 'comments.add', { shareId: await shareOf(slateId), noteId, text }, { idempotencyKey: `${principal.runId}:c:${noteId}` })
     },
+    checking: async (slateId) => Boolean(await trash.checked(slateId)),
     paused: async (slateId) => (await suggestionStore.controlsOf(slateId)).paused,
     // The slate above this one and its level (nested-slate navigation): written only when they change.
     async setPlace(slateId, { up = null, level = null } = {}) {

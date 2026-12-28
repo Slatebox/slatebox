@@ -8,6 +8,7 @@ import { Random } from 'meteor/random'
 import { JoinedSlates } from './joined-slates'
 import { deliverTeamInvitations } from './team-invitations.mjs'
 import { invitationPath } from '../../imports/api/common/invitation-link.mjs'
+import { connections } from '../connections/meteor'
 import { forgetGrowthOf, growthStep } from '../growth/meteor'
 import { adoptGuestLearning } from '../learn/adopt-guest'
 import { automatedFromHeaders, stepSource } from '../../imports/api/common/growth.mjs'
@@ -152,7 +153,7 @@ method[CONSTANTS.methods.users.getSlateAccessUrl] = async function getSlateAcces
   const user = this.userId && await Meteor.users.findOneAsync(this.userId, { fields: { ...PERSON_FIELDS, isMasterUser: 1 } })
   if (!user) return null
   const slate = await Slates.findOneAsync({ _id: opts.slateId }, { fields: { _id: 1, userId: 1, orgId: 1, shareId: 1, options: 1, projectId: 1 } })
-  if (!slate) return null
+  if (!slate || await apart(user._id, slate.userId)) return null
   const isAdmin = await slateAdmin(user, slate)
   const grants = slate.userId === user._id ? [] : standingGrants(slate, await SlateAccess.find({ slateId: slate._id, type: slateVisibility(slate) }, {
     fields: GRANT_FIELDS,
@@ -563,7 +564,8 @@ async function inviteTeam(opts = {}, resend) {
           // invited by this address already: extended, and nothing sent, as for a new address (Resend invite sends it again)
           if (state === 'member' || state === 'again') return false
           // the invitation waits in the app (account menu, Teams) either way; the mail's link opens it
-          if (enrollmentMailAvailable()) await sendTeamInvitation({ to: typed.email, teamId, inviter: actor, invitationId }).catch((error) => console.warn('[teams] invitation mail', error?.message)) // eslint-disable-line no-console
+          // (not to someone kept apart from the inviter: server/blocks; the inviter is answered the same)
+          if (enrollmentMailAvailable() && !await apart(actor._id, user._id)) await sendTeamInvitation({ to: typed.email, teamId, inviter: actor, invitationId }).catch((error) => console.warn('[teams] invitation mail', error?.message)) // eslint-disable-line no-console
           return true
         },
       },
@@ -704,6 +706,8 @@ method[CONSTANTS.methods.users.delete] = async function removeOwnAccount() {
   // removed (only theirs), while their slates still exist so their agents' suggestions are withdrawn
   await removeIntegrationsOfAccount(user._id)
   await JoinedSlates.removeAsync(user._id)
+  // what their connected apps left goes too, in the background: queued while their rows still say which they are
+  await connections.accountEnding(user._id)
   await SlateApiTokens.removeAsync(owner)
   await SlateOperationRuns.removeAsync(owner)
   // other people's pictures on these slates are released (removed later when nothing else shows them)

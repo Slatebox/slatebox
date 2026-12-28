@@ -450,7 +450,27 @@ export function createUploadRemoval({ queue, files, isUsed, ready = async () => 
     return { claimed: items.length }
   }
 
-  return { released, gone, previews, accountRemoved, sweep }
+  /**
+   * Remove these files now, without the grace period, when nothing but what `except` names uses them (a slate an
+   * administrator removed). also: keys the reference check cannot read, which the caller checked itself. A failure is
+   * thrown after what went is dropped from the CDN; run again, it goes on. → { removed, kept, waiting }: how many went,
+   * how many something else still names, and whether the reference index is not there yet (then nothing was done).
+   */
+  async function removeNow(keys, { except = null, also = [] } = {}) {
+    if (!(await ready())) return { removed: 0, kept: 0, waiting: true }
+    const asked = new Set(keys)
+    const used = asked.size ? await isUsed(asked, { except }) : new Set()
+    const removed = []
+    try {
+      for (const key of new Set([...asked].filter((one) => !used.has(one)).concat(also))) if ((await files.remove(key)) !== false) removed.push(key)
+    } finally {
+      await uncache(removed)
+    }
+    log('files of a removed slate', { removed: removed.length, kept: used.size })
+    return { removed: removed.length, kept: used.size, waiting: false }
+  }
+
+  return { released, gone, previews, accountRemoved, sweep, removeNow }
 }
 
 // ---- the orphan sweep ------------------------------------------------------------------------

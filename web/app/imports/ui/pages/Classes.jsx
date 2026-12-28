@@ -4,7 +4,7 @@
 // Whoever oversees a school roster sees it below: status, last run, Sync now, its students (and Delete for
 // one of them), Export, Disconnect, the classroom policy and a note for IT. A student sees the classes they are in.
 // The page calls classes.* and rosters.*, the actions an agent calls too.
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { useReleaseHold } from '../../api/client/release-hold.mjs'
 import { Meteor } from 'meteor/meteor'
 import { Accounts } from 'meteor/accounts-base'
@@ -31,10 +31,15 @@ import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Typography from '@mui/material/Typography'
 import AppPage from '../common/AppPage'
 import { signedInName } from '../classes/signed-in-name.mjs'
+import { lazyInside } from '../common/guarded'
 import { qrSvg } from '../../api/common/qr-svg.mjs'
 import { presentationsLine, JOINING_NOTE, bothTookNote, deleteBothNote, saidNewNote, CARD_STOPPED_LINE, LINK_RENAMED, renumberedStaffNote, sameStaffNote, CONFIRM_GONE_QUESTION, DISCONNECT_QUESTION, REMOVE_STOPPED_QUESTION, WORK_GOES_FOR_ALL, classNameTyped, endClassAll, endClassLines, endedNote, endsElsewhereNote, removeFromClassQuestion, studentSlatesLine, deletingNote, missingNote, partialNote, unplacedNote, unsureNote, waitingNote, removeStoppedLabel, stoppedNote, SCHOOL_AGES, movedNote, schoolAgesNote, unattendedNote, cardsBeforeNote, goneNote, notPrintedNote, printQuestion, printOpenNote, PRINT_OPEN_RELOAD, heldSlatesNote, namesWaitLine, namesWaitNote, renumberedNote, sameStudentNote, madePrivateNote, PRINT_BLOCKED, PRINT_STOPPED, teachersFullNote, LINK_KEY, classLine, copyTargets, itNote, linkQuestion, mayUseCode, noCodeNote, ownAccountNote, rosterStudentLine, schoolLink } from '../classes/school-signin.mjs'
 import { plainInputAttrs, secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
+import { slateReportsHere } from '../../api/common/slate-reports/offer.mjs'
 
+// reports of slates in the classes they teach (server/slate-reports): nothing until the setting is on and one waits
+const ClassReports = lazyInside(() => import('../components/report/ClassReports'))
+ClassReports.what = 'Reported slates'
 const ATTEST = 'My school has authorized using Slatebox for my class.'
 const reasonOf = (error, fallback) => error?.reason || error?.message || fallback
 const loginToken = () => Accounts._storedLoginToken() || ''
@@ -1111,6 +1116,7 @@ export default function Classes() {
       {failed && <Alert severity="error" sx={{ mb: 2 }}>{failed}</Alert>}
       {/* only when we actually have a name to show; signedInName falls back to 'your account', which we leave out */}
       {student && me && me !== 'your account' && <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }} data-classes-whoami="">Signed in as {me}</Typography>}
+      {!student && slateReportsHere() && <Suspense fallback={null}><ClassReports /></Suspense>}
       {toLink && (
         <Alert severity="info" sx={{ mb: 2 }} data-link-school="">
           {linkQuestion(toLink.school)}

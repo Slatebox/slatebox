@@ -19,6 +19,13 @@ import designs from './designs.mjs'
 import sound from './sound.mjs'
 import imports from './imports.mjs'
 import sharedLinks from './shared-links.mjs'
+import connections from './connections.mjs'
+import slateReports from './slate-reports.mjs'
 
 export const INDEX_GROUPS = Object.freeze({ launch, publications, projects, slateApi, sweeps, learn, startup, slates, messages, email, repoMaps, accounts, roster, installs, shapes, designs, sound, imports, sharedLinks })
 export const ALL_INDEXES = Object.freeze(Object.values(INDEX_GROUPS).flat())
+
+// Indexes only a feature that is off until its server's owner turns it on reads by. They are never made with the others:
+// the feature's own start makes them, under a lease of their own, and only while its switch is on
+// (server/connections/meteor.js, server/slate-reports/meteor.js; scripts/switched-indexes.test.mjs).
+export const SWITCHED_INDEXES = Object.freeze({ connections, slateReports })

@@ -36,6 +36,7 @@ import { namedAccess, ENDED } from '../sharing/named-access-meteor'
 import { handOverWork } from '../teams/hand-over-work-meteor'
 import { keepPublishedDecks } from '../methods/published-deck-meteor'
 import { shownName } from '../../imports/api/common/person-name.mjs'
+import { PUT_OUT, endedBecause } from '../connections/why.mjs'
 
 const db = () => MongoInternals.defaultRemoteCollectionDriver().mongo.db
 // Single sign-on connections (server/sso): read here for the team's verified domains, never written.
@@ -158,7 +159,7 @@ const store = {
   deprovision: {
     async signOut(userId) {
       await users().updateOne({ _id: userId }, { $set: { 'services.resume.loginTokens': [] } })
-      await revokeCredentials(credentials, userId)
+      await revokeCredentials(credentials, userId, Date.now(), { because: PUT_OUT })
     },
     disable: (userId) => users().updateOne({ _id: userId }, disableModifier()),
     async enableMembership(userId, orgId) {
@@ -171,7 +172,7 @@ const store = {
     // a person in other teams too: only this team's membership goes off (their other teams stay theirs)
     async disableMembership(userId, orgId) {
       // tokens made in the team act for it no more: before the membership goes off, and once more after, for one made meanwhile
-      const endTokens = () => SlateApiTokens.rawCollection().updateMany({ userId, orgId, revokedAt: null }, { $set: { revokedAt: Date.now() } })
+      const endTokens = () => SlateApiTokens.rawCollection().updateMany({ userId, orgId, revokedAt: null }, { $set: { revokedAt: Date.now(), ...endedBecause(PUT_OUT) } })
       await endTokens()
       // before it goes off too: a run that stops here finds the membership on, and does it again
       await membershipTurnedOff(orgId, userId)

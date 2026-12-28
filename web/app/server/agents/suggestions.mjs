@@ -35,6 +35,7 @@ import { WORDS_STAY } from '../../imports/api/common/suggestion-view.mjs'
 import { KEEP_OPS_PER_SAVE, addNoteOps, changedLines, isOnPage, lineOps, lineStepOps, linesById, nodesById, pendingOf, planKeep, removeOps, settledLines, undrawable, unlinkOps, updateOps, withWholeLines, writableNote } from '../../imports/api/common/suggestion-keep.mjs'
 import { EXPIRY_SLACK_MS, uploadKeysIn } from '../common/upload-removal.mjs'
 import { pictureMadeSince } from '../infographics/hero.mjs'
+import { forgetsOnEnd } from '../connections/why.mjs'
 
 export { KEEP_OPS_PER_SAVE, addNoteOps, lineOps, writableNote }
 
@@ -832,6 +833,16 @@ export function createSuggestionStore({
     // any between them (a teammate's save) as someone else's.
     const revisions = []
     const by = await decider(principal)
+    // The app that suggested it may be disconnected at this very moment (connections/forget.mjs): said before anything is
+    // saved, so a suggestion on its way to the slate is not removed as one nobody kept.
+    if (landing.length && forgetsOnEnd()) {
+      for (const action of new Set(landing.map((entry) => entry.action))) {
+        const keepingAt = at()
+        const marked = await collection.updateOne({ _id: action._id }, { $set: { keepingAt }, $inc: { rev: 1 } })
+        if (marked?.matchedCount === 0) throw problem(409, 'suggestion_gone', 'This suggestion is gone: the app that made it was disconnected.')
+        Object.assign(action, { keepingAt, rev: (action.rev ?? 0) + 1 })
+      }
+    }
     // What this Keep saved before a later save of it failed: still settled below, then the error is thrown.
     let failed = null
     if (landing.length) {
@@ -949,7 +960,7 @@ export function createSuggestionStore({
           })
         }
         items = settledLines(items)
-        const result = await collection.updateOne({ _id: current._id, rev: current.rev ?? null }, { $set: { items, ...more?.(current), updatedAt: at(), rev: (current.rev ?? 0) + 1 } })
+        const result = await collection.updateOne({ _id: current._id, rev: current.rev ?? null }, { $set: { items, ...more?.(current), updatedAt: at(), rev: (current.rev ?? 0) + 1 }, ...(current.keepingAt && { $unset: { keepingAt: '' } }) })
         if (result?.matchedCount !== 0) {
           action.items = items
           break

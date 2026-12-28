@@ -77,6 +77,7 @@ import { QUIZ_LIMITS } from '../../imports/api/common/learn/quiz.mjs'
 import { componentsOf, gradeComponent, readComponentAnswer, releaseFor } from './component-answers.mjs'
 import { GO_PHRASES, isGoNow, sharedIn } from '../../imports/api/common/learn/course-builder-ui.mjs'
 import { ATTEST_VERSION, ATTEST_WORDS, resourceUpgradeWords } from '../../imports/api/common/learn/public-course-caps.mjs'
+import { connectionOf, madeThrough } from '../connections/connection-id.mjs'
 import { slateCourseSource, drillTargets, tooManyNotes, TOO_MANY_FOR_A_COURSE } from './slate-source.mjs'
 import { RESOURCE_BUILD, plainResourceText, basedOnOf, creditsOutlook, anyProvided, normalizeByline, providedSources, readPlan, resourceDefaults, resourceMessages, talkRequest } from './resource-course.mjs'
 
@@ -2994,7 +2995,7 @@ export function createPublicCourseBuilder({
     const build = await caps.startBuild({ userId: person.userId, buildId: id, address: principal?.address })
     const at = now()
     const draft = {
-      _id: id, userId: person.userId, guest: Boolean(person.guest), topic: wish, ...(address && { url: address }),
+      _id: id, userId: person.userId, ...madeThrough(principal), guest: Boolean(person.guest), topic: wish, ...(address && { url: address }),
       stage: 'working', working: 'scope', build, policy: { verdict: 'ok', sensitive: first.sensitive, disclaimers: first.disclaimers },
       sections: [], rev: 0, createdAt: at, updatedAt: at, expiresAt: new Date(at.getTime() + PUBLIC_BUILD_LIMITS.draftDays * DAY),
     }
@@ -3078,7 +3079,7 @@ export function createPublicCourseBuilder({
     const seen = checkText(read.resource.text, { mode: 'content' })
     if (seen.verdict === 'blocked') return { resourceId: null, readable: false, reason: 'declined', message: DECLINE_COPY.blocked }
     const at = now()
-    const doc = { _id: newId(), userId: person.userId, ...read.resource, own, ...(fromClassSlate !== undefined && { fromClassSlate }), readAt: at, expiresAt: new Date(at.getTime() + PUBLIC_BUILD_LIMITS.draftDays * DAY) }
+    const doc = { _id: newId(), userId: person.userId, ...madeThrough(principal), ...read.resource, own, ...(fromClassSlate !== undefined && { fromClassSlate }), readAt: at, expiresAt: new Date(at.getTime() + PUBLIC_BUILD_LIMITS.draftDays * DAY) }
     await store.insertOne(doc)
     return resourceView(doc, { ...(access.via === 'try' && { freeTry: true }) })
   }
@@ -3196,7 +3197,7 @@ export function createPublicCourseBuilder({
     const ordered = [...docs].sort((a, b) => (b.text?.length || 0) - (a.text?.length || 0))
     const own = docs.every((d) => d.kind === 'slate' && d.own)
     const drafted = {
-      _id: id, userId: person.userId, guest: Boolean(person.guest), mode: 'resources', topic: tidyWords(topic, TOPIC_MAX_CHARS) || words(ordered[0].title, TOPIC_MAX_CHARS),
+      _id: id, userId: person.userId, ...madeThrough(principal), guest: Boolean(person.guest), mode: 'resources', topic: tidyWords(topic, TOPIC_MAX_CHARS) || words(ordered[0].title, TOPIC_MAX_CHARS),
       // a topic the person typed is checked as theirs (classifyMaterial typed), not as one drawn from the material
       topicTyped: Boolean(tidyWords(topic, TOPIC_MAX_CHARS)),
       // and so is anything else they typed with the resources (the page sends their words as the brief, links and
@@ -4362,7 +4363,17 @@ export function createPublicCourseBuilder({
     }
   }
 
-  return Object.freeze({ start, answer, talk, addResource, fromSlate, settled, revise, improve, keep, discard, component, status, preview, previewSlates, finalScript, forPublish, view, tryAnswer })
+  // A draft an app started is that app's (tokenId) until somebody else works on it: the person in Slatebox, or another
+  // app of theirs. From then on it goes by its own date, not when the first app is disconnected (connections/forget.mjs).
+  const worked = (step) => async (principal, input = {}, ...rest) => {
+    const out = await step(principal, input, ...rest)
+    if (typeof input?.draftId === 'string' && principal?.userId) {
+      await drafts.updateOne({ _id: input.draftId, userId: principal.userId, tokenId: { $nin: [null, connectionOf(principal)] } }, { $unset: { tokenId: '' } })
+    }
+    return out
+  }
+
+  return Object.freeze({ start, answer: worked(answer), talk: worked(talk), addResource, fromSlate, settled, revise: worked(revise), improve: worked(improve), keep: worked(keep), discard: worked(discard), component: worked(component), status, preview, previewSlates, finalScript, forPublish, view, tryAnswer })
 }
 
 /** Where a working build is, for the author: which of the four steps, in plain words. */

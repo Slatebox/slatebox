@@ -4,8 +4,7 @@
 // to a mounted server with the Google address off and on, so its setting cannot reach another list.
 // (/mcp's own two are also what the 3D work recorded on dbd27b878. import_diagram's openWorldHint changed on purpose
 // between the two, in bb44a9f48, so /mcp/apps and ?tools=all differ from that record.)
-// (?tools=all recorded again on main b632c04b3, whose 2.70.16 says in new words when a slate's version is kept, and on
-// release 2.88 as cad194b99, without this work: that release changed it.)
+// (?tools=all recorded again on main b632c04b3, whose 2.70.16 says in new words when a slate's version is kept.)
 //
 // If a list changed on purpose for another reason, and its reviewers may see it, print new hashes with --record.
 import "./enterprise-resolve.mjs";
@@ -24,8 +23,8 @@ const { mountMcp } = await import("../web/app/server/mcp/endpoint.mjs");
 
 const APPS = "946adc13cf140eb1c042b6ef440a41371ae64715e2d4698f16ecf0836f3e49fd";
 const RECORDED = {
-  "open source": { "/mcp": "5d93678b9c1bd247bea6527dbf20b8e57449a57dba664c7b084d08c256b25779", "/mcp?tools=all": "5b0c7a75ed4054a31eda315117c35ac9329c09d868d7ca527add351ebcd67f3a", "/mcp/apps": APPS },
-  Cloud: { "/mcp": "adf5a4f72d28ba2d5753f1ca0ee45e0a2c3f130e0f944d855ca91664aec27753", "/mcp?tools=all": "9f873470d95ec7f66253eab10ea2b48dd229e1925359ac0a22715bbe74f56f8c", "/mcp/apps": APPS },
+  "open source": { "/mcp": "5d93678b9c1bd247bea6527dbf20b8e57449a57dba664c7b084d08c256b25779", "/mcp?tools=all": "30b4f4c8c20b3ebd73ad2c023b47466d652f28b3e28e5dcf40f7dc88911d8b03", "/mcp/apps": APPS },
+  Cloud: { "/mcp": "adf5a4f72d28ba2d5753f1ca0ee45e0a2c3f130e0f944d855ca91664aec27753", "/mcp?tools=all": "c96411230138d94ac293844006325d3a35e17f467aae60f4007e96862d6dacb6", "/mcp/apps": APPS },
 };
 const EDITIONS = { "open source": () => [], Cloud: () => enterpriseActions("cloud") };
 

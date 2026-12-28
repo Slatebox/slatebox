@@ -132,6 +132,7 @@ import { trash } from '../trash/meteor'
 import { receiptsOfEdits } from '../edit-receipts-meteor'
 import { deletedSlates } from '../deleted-slates/meteor'
 import { sharedLinkDeps } from '../shared-links/meteor'
+import { apartFrom } from '../blocks/meteor'
 import { ideas } from '../ideas/meteor'
 import { checkCopies } from '../learn/check-copy-meteor.js'
 import { classCopyMark, markClassCopy } from '../classroom/outside-search-meteor.js'
@@ -430,7 +431,7 @@ export const deps = {
           grantedIds = grants.map((grant) => grant.slateId)
         }
       }
-      const selector = slateListSelector({ userId, orgId, scope, isAdmin, adminExclusion, grantedIds, projectIds, q })
+      const selector = slateListSelector({ userId, orgId, scope, isAdmin, adminExclusion, grantedIds, projectIds, apartFrom: scope === 'project' ? await apartFrom(userId) : null, q })
       if (!selector) return []
       // the same slates as My slates (server/slates-opened): none left out unless a new-slate page just opened it
       const own = scope === 'project' || scope === 'team' ? [] : withoutHidden(await hiddenIds(userId))

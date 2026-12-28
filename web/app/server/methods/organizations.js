@@ -49,6 +49,7 @@ import { GONE_TEAMS_EVERY_MS, createLeaveGoneTeams, putOutOfTeam } from '../team
 import { classroomRefusal, isStudentAccount } from '../../imports/api/common/classroom.mjs'
 import { shownName } from '../../imports/api/common/person-name.mjs'
 import { signInAfterWords } from '../../imports/api/common/sign-in-after.mjs'
+import { MEANT, PUT_OUT, endedBecause } from '../connections/why.mjs'
 
 const method = {}
 
@@ -236,10 +237,10 @@ method[CONSTANTS.methods.organizations.delete] = async function deleteOrganizati
   return { success: false, reason: 'Slatebox was updated while this page was open. Load the page again, then delete the team.' }
 }
 
-/** What a membership opened ends: their roles in the team, and tokens made in it act for it no more. */
-async function endTeamAccess(userId, orgId) {
+/** What a membership opened ends: their roles in the team, and tokens made in it act for it no more (because: connections/why.mjs). */
+async function endTeamAccess(userId, orgId, because = PUT_OUT) {
   await endTeamRoles({ userId, orgId })
-  await SlateApiTokens.rawCollection().updateMany({ userId, orgId, revokedAt: null }, { $set: { revokedAt: Date.now() } })
+  await SlateApiTokens.rawCollection().updateMany({ userId, orgId, revokedAt: null }, { $set: { revokedAt: Date.now(), ...endedBecause(because) } })
 }
 
 /** People in a team this server deleted before (teams/gone-teams.mjs): by its own line in the activity log. */
@@ -320,7 +321,7 @@ async function deleteTeamOnly(user, { invocation = null, signInAfter = null } = 
   await GuestViews.removeAsync({ slateOrgId: orgId })
   // the team's drives they own go by the drive rule; their grants on its drives end
   await projectsCore.personLeftTeam(user._id, orgId)
-  await endTeamAccess(user._id, orgId)
+  await endTeamAccess(user._id, orgId, MEANT)
   // the team and its owner's place in it end together: a stop between the two would leave a team nobody owns, which nobody
   // could delete again, and a page that asks (teams.mine) would hear that it is gone while it still stands. While another
   // write holds either row, Mongo runs this again: after a pause, so it does not ask without end

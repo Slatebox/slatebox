@@ -5,6 +5,7 @@ import { Meteor } from 'meteor/meteor'
 import { check, Match } from 'meteor/check'
 import { canEditSlate, deckAuthorMayKeep, findSlate } from '../common/slate-access'
 import { checkCopies } from '../learn/check-copy-meteor.js'
+import { apart } from '../blocks/meteor'
 import { withShownAuthor } from '../common/outside-names-meteor'
 import { slateInArchive, slateProjectRoleOf } from '../projects/access-meteor'
 import { ENDED_CLASS_SHARING } from '../sharing/ended-class.mjs'
@@ -100,6 +101,7 @@ import { ownPhotosShown } from '../../imports/api/common/published-photos.mjs'
 import { waitsForPhoto } from '../../imports/api/common/design/empty-place.mjs'
 import { outWords } from './ai/abort-words.mjs'
 import { openedRows } from '../slates-opened/store'
+import { slateIsGone } from '../slate-reports/gone'
 
 // The largest slate copy a published deck keeps for its live player (characters of JSON).
 const MAX_SLATE_JSON = 5_000_000
@@ -559,7 +561,8 @@ method[CONSTANTS.methods.presentations.forPlayer] = async ({
     ;({ presentationMenuBgColorKey, presentationControlsColorKey, logoUrl } = await playerChrome(slateDetails))
 
     const mayEdit = async () => Boolean(Meteor.userId()) && canEditSlate(Meteor.userId(), slateDetails, { inPage: true })
-    let presentation = await deckGivenOut(await publishedDeckOf(slateDetails), { mayEdit })
+    // (kept apart from its owner: as a slate with nothing published, server/blocks)
+    let presentation = slateDetails && await apart(Meteor.userId(), slateDetails.userId) ? null : await deckGivenOut(await publishedDeckOf(slateDetails), { mayEdit })
 
     // Its author has it as visitors do too, and is told that changes wait for Publish. Presenting it to everyone on the slate (`live`), they have it as it is now.
     let waits = false
@@ -570,7 +573,8 @@ method[CONSTANTS.methods.presentations.forPlayer] = async ({
     if (presentation && live === true && presentation.userId === Meteor.userId()) {
       presentation = await deckGivenOut(await asStored(await SlatePresentations.findOneAsync({ _id: presentation._id })), { mayEdit })
     }
-    if (!presentation && forPlayback && Meteor.userId()) {
+    // (a slate that is closed after a report plays for nobody, its own people's decks neither)
+    if (!presentation && forPlayback && Meteor.userId() && (slateDetails || !await slateIsGone(slateShareId))) {
       [presentation] = await decksAsHiddenNow([await asStored(await SlatePresentations.findOneAsync({ slateShareId, userId: Meteor.userId(), ...deck }, { sort: { version: -1 } }))])
     }
 
@@ -593,7 +597,7 @@ method[CONSTANTS.methods.presentations.forPlayer] = async ({
 
   const user = await Meteor.userAsync()
   if (!user) return null
-  const stored = await asStored(await SlatePresentations.find(
+  const stored = await slateIsGone(slateShareId) ? [] : await asStored(await SlatePresentations.find(
     { slateShareId, userId: user._id, ...deck },
     { sort: { version: -1 } }
   ).fetchAsync()), presentations = await decksAsHiddenNow(stored, { marked: true })
@@ -1224,7 +1228,7 @@ method[CONSTANTS.methods.presentations.load] = async ({
   selectVersion,
 }) => {
   const user = await Meteor.userAsync()
-  if (!user) return null
+  if (!user || await slateIsGone(slate?.shareId)) return null
   return loadPresentation({ slate, selectVersion })
 }
 

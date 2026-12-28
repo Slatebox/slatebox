@@ -60,6 +60,8 @@ const LAYOUT = {
   LinkGate: ['pages/LinkGate.jsx'],
   Trash: ['pages/Trash.jsx'],
   SharedLinks: ['pages/SharedLinks.jsx'],
+  // a reported slate that is closed until somebody has looked at it
+  SlateChecking: ['pages/SlateChecking.jsx'],
   // Slatebox Classes (server/roster)
   Classes: ['pages/Classes.jsx'],
   // outside the app's frame (client/main.jsx): pads 24px as the main area does, then AppPage

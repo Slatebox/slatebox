@@ -29,6 +29,11 @@
 // team's slate is asked for as someone in that team while the team is there; one who leaves it hands these slates over
 // (handOver), and one whose owner is out of the team is its owner's to manage: restored, it is theirs.
 import { randomUUID } from 'node:crypto'
+//
+// A slate hidden while a report of it is checked (server/slate-reports) waits here too, its row marked `checking`:
+// { state: 'checking' | 'removed', at }. Out of the slates collection, it is closed at every door as a deleted slate is.
+// Only an administrator's decision moves it (release, remove): nobody lists it, restores it or deletes it for good, its
+// owner included, and it has no purgeAt until it is removed.
 import { plainSetInTurns } from '../common/plain-stored.mjs'
 import { WENT_WITH_CLASS } from '../sharing/ended-class.mjs'
 import { storedIn } from '../slate-save-core.mjs'
@@ -115,8 +120,11 @@ export const trashEntry = (row) => ({
   name: row.name || 'Untitled slate',
   projectId: row.projectId || null,
   deletedAt: new Date(row.trashedAt).toISOString(),
-  purgeAt: new Date(row.purgeAt).toISOString(),
+  // (a slate being checked has no end date yet)
+  purgeAt: row.purgeAt ? new Date(row.purgeAt).toISOString() : null,
 })
+
+const CHECKING_WORDS = 'This slate is being checked.'
 
 export function createTrash({
   slates,
@@ -163,7 +171,9 @@ export function createTrash({
   }
 
   /** Moves the slate out of the slates collection into the trash. Answers the row, or null when it is gone already. */
-  async function put(slate, { by = null } = {}) {
+  // checking: why it is here is a report, not a delete: { state } (see the top of this file). What waits on it stays: a task
+  // goes on when it is back.
+  async function put(slate, { by = null, checking = null } = {}) {
     let row = null
     await withTransaction(async (session) => {
       const full = await slates.findOne({ _id: slate._id }, { session })
@@ -178,7 +188,8 @@ export function createTrash({
         name: full.options?.name || 'Untitled slate',
         trashedAt: new Date(at),
         trashedBy: by,
-        purgeAt: new Date(at + days * DAY),
+        ...(checking?.state !== 'checking' && { purgeAt: new Date(at + days * DAY) }),
+        ...(checking && { checking: { ...checking, at: new Date(at) } }),
         slate: full,
         // held for someone off a school's roster (roster/held-slates.mjs): held in the trash too
         ...(full.heldOwnerId !== undefined && { heldOwnerId: full.heldOwnerId, held: full.held }),
@@ -186,7 +197,7 @@ export function createTrash({
       await trash.replaceOne({ _id: full._id }, row, { upsert: true, session })
       await slates.deleteOne({ _id: full._id }, { session })
     })
-    if (row) await onTrashed(row)
+    if (row && checking?.state !== 'checking') await onTrashed(row)
     return row
   }
 
@@ -198,7 +209,7 @@ export function createTrash({
   // The rule of Delete: the slate's owner (a team's slate: while they are in that team, or it is gone), the team's owner for
   // one whose owner left it, or the owner of the project it was in.
   async function mayManage(principal, row, ask = asks) {
-    if (!principal?.userId || !row) return false
+    if (!principal?.userId || !row || row.checking) return false
     // held for this person while they are off a school's roster (roster/held-slates.mjs): not theirs to restore or delete
     if (row.heldOwnerId && row.heldOwnerId === principal.userId) return false
     if (row.userId === principal.userId && !await ownerLeft(row, ask)) return true
@@ -231,6 +242,7 @@ export function createTrash({
     if (typeof shareId !== 'string' || !SHARE_ID.test(shareId)) throw notInTrash()
     const row = await trash.findOne({ shareId }, brief ? { projection: BRIEF } : {})
     if (!row) throw notInTrash()
+    if (row.checking) throw principal?.userId && row.userId === principal.userId ? problem(423, 'slate_checking', CHECKING_WORDS) : notInTrash()
     return mustManage(principal, row)
   }
 
@@ -251,12 +263,12 @@ export function createTrash({
       const ids = await leaversOf(orgId, principal.userId)
       if (ids.length) left.push({ orgId, userId: { $in: ids } })
     }
-    return { $or: [{ userId: principal.userId }, ...left, ...(projects.length ? [{ projectId: { $in: projects } }] : [])], purgingAt: { $exists: false } }
+    return { $or: [{ userId: principal.userId }, ...left, ...(projects.length ? [{ projectId: { $in: projects } }] : [])], purgingAt: { $exists: false }, checking: { $exists: false } }
   }
 
   /** How many slates in the trash this person may delete for good: what Empty the trash deletes. */
   async function count(principal, scope = null) {
-    const rows = await trash.find(scope || await scopeOf(principal), { projection: { _id: 1, userId: 1, orgId: 1, projectId: 1, heldOwnerId: 1 } }).toArray()
+    const rows = await trash.find(scope || await scopeOf(principal), { projection: { _id: 1, userId: 1, orgId: 1, projectId: 1, heldOwnerId: 1, checking: 1 } }).toArray()
     return (await manageable(principal, rows)).length
   }
 
@@ -283,8 +295,15 @@ export function createTrash({
    */
   async function restore(principal, shareId) {
     const row = await rowFor(principal, shareId)
+    const out = await bringBack(row, row.userId !== principal.userId && await ownerLeft(row) ? { userId: principal.userId, formerOwnerId: row.userId } : {}, { checking: { $exists: false } })
+    await onRestored(row, principal)
+    return out
+  }
+
+  // The slate back in the slates collection as it was, with `changes`; `still` is what must hold of its row until then.
+  async function bringBack(row, changes, still) {
     // (its drawings are read here, before the transaction starts; one that can't be read comes back as it was)
-    const back = await plainSetInTurns({ ...row.slate, ...(row.userId !== principal.userId && await ownerLeft(row) && { userId: principal.userId, formerOwnerId: row.userId }) }, { stored: { ...storedIn(row.slate), holds: () => false } })
+    const back = await plainSetInTurns({ ...row.slate, ...changes }, { stored: { ...storedIn(row.slate), holds: () => false } })
     let projectId = back.projectId || null
     if (projectId && !await projectExists(projectId)) {
       delete back.projectId
@@ -313,12 +332,70 @@ export function createTrash({
         Object.assign(back, { [WENT_WITH_CLASS]: whose[WENT_WITH_CLASS], options: { ...back.options, isPublic, isUnlisted, isPrivate } })
       }
       // Only a row no server is deleting for good comes back (purgeRow claims it first).
-      const taken = await trash.deleteOne({ _id: row._id, purgingAt: { $exists: false } }, { session })
+      const taken = await trash.deleteOne({ _id: row._id, purgingAt: { $exists: false }, ...still }, { session })
       if (!taken?.deletedCount) throw problem(409, 'being_deleted', 'This slate is being deleted for good, so it cannot come back.')
       await slates.insertOne(back, { session })
     })
-    await onRestored(row, principal)
     return { shareId: row.shareId, restored: true, projectId }
+  }
+
+  /** The row of a slate that is being checked, or was removed after it; null for any other. */
+  const checked = (slateId) => (typeof slateId === 'string' && slateId ? trash.findOne({ _id: slateId, checking: { $exists: true }, purgingAt: { $exists: false } }) : null)
+
+  /** The slate itself as the trash holds it (any row of it), for an administrator who decides on a report; null when it is not there. */
+  const kept = async (slateId) => (typeof slateId === 'string' && slateId ? (await trash.findOne({ _id: slateId, purgingAt: { $exists: false } }))?.slate ?? null : null)
+
+  /**
+   * An administrator found nothing wrong: the slate is back as it was, with its owner's sharing, comments and versions.
+   * One whose owner deleted their account meanwhile goes for good instead (keepChecked). Null when it is not there.
+   */
+  async function release(slateId, principal = null) {
+    const row = await checked(slateId)
+    if (!row) return null
+    if (row.ownerGone) {
+      await purgeRow(row)
+      return { shareId: row.shareId, restored: false, gone: true }
+    }
+    // its owner had deleted it: it is theirs in the trash again, not open to everyone
+    if (row.checking.ended) {
+      await trash.updateOne({ _id: row._id, checking: { $exists: true } }, { $set: { purgeAt: new Date(Math.max(new Date(row.checking.ended).getTime(), now() + DAY)) }, $unset: { checking: '' } })
+      return { shareId: row.shareId, restored: false, trashed: true }
+    }
+    const out = await bringBack(row, {}, { checking: { $exists: true } })
+    await onRestored(row, principal)
+    return out
+  }
+
+  /**
+   * A slate its owner deleted while a report of it waited: the row becomes a checked one, so it is not restored before
+   * a person decided. Null when no such slate is in the trash (or it is checked already).
+   */
+  async function take(slateId, { state = 'checking' } = {}) {
+    if (typeof slateId !== 'string' || !slateId) return null
+    // (ended: when its owner's 30 days end, for release to give back)
+    const own = await trash.findOne({ _id: slateId, checking: { $exists: false }, purgingAt: { $exists: false } }, { projection: { purgeAt: 1 } })
+    if (!own) return null
+    const done = await trash.updateOne({ _id: slateId, checking: { $exists: false }, purgingAt: { $exists: false } },
+      { $set: { checking: { state, at: new Date(now()), ended: own.purgeAt || null }, ...(state !== 'checking' && { purgeAt: new Date(now() + days * DAY) }) }, ...(state === 'checking' && { $unset: { purgeAt: '' } }) })
+    return done?.matchedCount ? checked(slateId) : null
+  }
+
+  /** An administrator removed a checked slate: its 30 days start, and until they end only release brings it back. */
+  async function remove(slateId) {
+    const row = await checked(slateId)
+    if (!row) return null
+    const at = now()
+    const next = { checking: { ...row.checking, state: 'removed', at: new Date(at) }, purgeAt: new Date(at + days * DAY) }
+    await trash.updateOne({ _id: row._id, checking: { $exists: true } }, { $set: next })
+    await onTrashed(row)
+    return { ...row, ...next }
+  }
+
+  /** An account is deleted: what is being checked is kept until it is decided, `days` at most, then deleted for good. */
+  async function keepChecked(userId) {
+    const rows = await trash.find({ userId, checking: { $exists: true } }, { projection: { _id: 1, purgeAt: 1 } }).toArray()
+    for (const row of rows) await trash.updateOne({ _id: row._id }, { $set: { ownerGone: true, purgeAt: row.purgeAt || new Date(now() + days * DAY) } })
+    return rows.length
   }
 
   /**
@@ -338,16 +415,16 @@ export function createTrash({
 
   /**
    * Claims these rows (each as it was read) for deleting for good. The write asks again for what the right to delete them
-   * was read from (whose, which team, which project, held or not), so a row that changed since is not taken, nor one a restore
+   * was read from (whose, which team, which project, held or not, being checked or not), so a row that changed since is not taken, nor one a restore
    * or another server took. Only rows that carry the claim answered here may go on.
    */
   async function claim(rows) {
     const by = randomUUID()
     for (let i = 0; i < rows.length; i += CLAIM_IDS) {
       const alike = new Map()
-      for (const { _id, userId = null, orgId = null, projectId = null, heldOwnerId = null } of rows.slice(i, i + CLAIM_IDS)) {
-        const key = JSON.stringify([userId, orgId, projectId, heldOwnerId])
-        if (!alike.has(key)) alike.set(key, { _id: { $in: [] }, userId, orgId, projectId, heldOwnerId })
+      for (const { _id, userId = null, orgId = null, projectId = null, heldOwnerId = null, checking } of rows.slice(i, i + CLAIM_IDS)) {
+        const key = JSON.stringify([userId, orgId, projectId, heldOwnerId, checking?.state ?? null])
+        if (!alike.has(key)) alike.set(key, { _id: { $in: [] }, userId, orgId, projectId, heldOwnerId, 'checking.state': checking?.state ?? null })
         alike.get(key)._id.$in.push(_id)
       }
       await trash.updateMany({ $and: [unclaimed(), { $or: [...alike.values()] }] }, { $set: { purgingAt: new Date(now()), purgingBy: by } })
@@ -524,7 +601,8 @@ export function createTrash({
     const row = await trash.findOne({ $or: [{ shareId: key }, { _id: key }, { 'slate.options.url_name': key }] }, { projection: { slate: 0 } })
     if (!row) return null
     // one being deleted for good is not coming back
-    return { inTrash: true, mayRestore: !row.purgingAt && await mayManage(principal, row), entry: trashEntry(row) }
+    return { inTrash: true, mayRestore: !row.purgingAt && await mayManage(principal, row), entry: trashEntry(row),
+      ...(row.checking && { checking: { state: row.checking.state, yours: Boolean(principal?.userId) && row.userId === principal.userId, slateId: row._id } }) }
   }
 
   /** Whether a slate in the trash has this id or this share id: a new slate may take neither. */
@@ -553,9 +631,11 @@ export function createTrash({
    */
   async function purgeOf(userId) {
     if (typeof userId !== 'string' || !userId) return 0
-    const rows = await trash.find({ userId }, { projection: BRIEF }).toArray()
+    // a slate being checked after a report waits for the decision, `days` at most (keepChecked), whatever fails below
+    await keepChecked(userId)
+    const rows = await trash.find({ userId, checking: { $exists: false } }, { projection: BRIEF }).toArray()
     return rows.length ? removeOrThrow(rows) : 0
   }
 
-  return { put, list, count, handOver, restore, purge, purgeAll, purgeRow, purgeOf, sweep, due, mayManage, lookup, holds }
+  return { put, list, count, handOver, restore, purge, purgeAll, purgeRow, purgeOf, sweep, due, mayManage, lookup, holds, checked, kept, release, remove, take, keepChecked }
 }

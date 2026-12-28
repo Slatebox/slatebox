@@ -21,6 +21,7 @@
 import { problem } from '../actions/errors.mjs'
 import { MAX_FOLDER_DEPTH, PROJECT_NAME_MAX, atLeast, projectCan } from '../../imports/api/common/project-roles.mjs'
 import { codePromptText, promptText } from '../ai-control/prompts/index.mjs'
+import { madeThrough } from '../connections/connection-id.mjs'
 
 export const ORGANIZE_FEATURE = 'project-organize'
 export const ORGANIZE_LIMITS = Object.freeze({
@@ -380,6 +381,7 @@ export function createProjectOrganizer({ core, stores, request, run, estimateMic
     return { slates: fitted.total, considered: fitted.considered, detail: fitted.detail, units: fitted.units, ...(Number.isFinite(micros) && { estimateMicros: Math.round(micros) }) }
   }
 
+  // tokenId: the connected app that asked, if one did (connections/forget.mjs takes it back when the app is disconnected).
   // requestKey/requestBy/fingerprint: the registry's idempotency key, whose it is and what it asked.
   // An answer that could not become a proposal (nothing to move, a plan too big) costs the person nothing. It is kept
   // under that key, so a retry with the same key answers the same without asking the agent again (the registry gives a
@@ -406,7 +408,7 @@ export function createProjectOrganizer({ core, stores, request, run, estimateMic
     if (await reorgs.findOne({ driveId: drive._id, status: 'drafting' })) throw problem(409, 'organize_busy', 'The agent is already organizing this project. Try again in a moment.')
     const id = newId()
     try {
-      await reorgs.insertOne({ _id: id, driveId: drive._id, scopeId: scope._id, createdBy: who.user._id, status: 'drafting', instructions: wish, created: at, expiresAt: new Date(at.getTime() + ORGANIZE_LIMITS.proposalHours * 60 * 60 * 1000), purgeAt: new Date(at.getTime() + 8 * DAY), plan: { folders: [], moves: [] } })
+      await reorgs.insertOne({ _id: id, driveId: drive._id, scopeId: scope._id, createdBy: who.user._id, ...madeThrough(principal), status: 'drafting', instructions: wish, created: at, expiresAt: new Date(at.getTime() + ORGANIZE_LIMITS.proposalHours * 60 * 60 * 1000), purgeAt: new Date(at.getTime() + 8 * DAY), plan: { folders: [], moves: [] } })
     } catch (error) {
       if (error?.code === 11000) throw problem(409, 'organize_busy', 'The agent is already organizing this project. Try again in a moment.')
       throw error

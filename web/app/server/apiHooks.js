@@ -26,7 +26,8 @@ import { mountAgentDiscovery } from './mcp/agent-discovery.mjs'
 import { mountMarketingRedirects } from './seo/marketing-redirects.mjs'
 import { llmsLibrary, mountSeo } from './seo/meteor'
 import { madeWith } from './made-with/meteor'
-import { MADE_WITH_STRIP_PX, MADE_WITH_STRIP_STYLE, madeWithStripHtml } from '../imports/api/common/made-with.mjs'
+import { MADE_WITH_STRIP_PX, MADE_WITH_STRIP_STYLE, madeWithStripHtml, reportStripHtml } from '../imports/api/common/made-with.mjs'
+import { slateReportsHere } from '../imports/api/common/slate-reports/offer.mjs'
 import { mountScimRoutes } from './scim/meteor'
 // X-Robots-Tag: noindex on app pages that are not content, and a 404 (with a noindex tag) for an address no client
 // route serves, set as the app's page is sent (server/seo/noindex-routes.mjs).
@@ -39,7 +40,8 @@ mountAppLinks(app, { settings: () => Meteor.settings })
 // (its own install key), and the page a QR code opens; ahead of the app's page.
 mountMobileDiscovery(app)
 // /.well-known/openai-apps-challenge: the domain check of ChatGPT's plugin review
-// (settings.mcp.domainChallenges.openai), 404 JSON until it is set; ahead of the app's page.
+// (settings.mcp.domainChallenges.openai), 404 JSON until it is set; ahead of the app's page. The same for
+// /.well-known/muse-challenge/<token>, Meta's Muse connector portal (domainChallenges.muse).
 mountDomainChallenges(app, { settings: () => Meteor.settings })
 // /llms.txt and /.well-known/mcp(.json): this server's MCP endpoint and API for an agent that lands
 // here, at this server's own address; ahead of the app's page (which answered them with HTML).
@@ -94,8 +96,10 @@ if (Meteor.settings.public.env === 'selfhost') {
     const src = image.href.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;')
     // "Made with Slatebox" (made-with.mjs) in a strip under the picture, once this server's administrator turned it on.
     const mark = (await madeWith.status().catch(() => ({ enabled: false }))).enabled
-    const height = mark ? `calc(100vh - ${MADE_WITH_STRIP_PX}px)` : '100vh'
-    return response.type('html').send(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Slatebox board</title><style>body{margin:0}img{display:block;width:100vw;height:${height};object-fit:contain}${mark ? MADE_WITH_STRIP_STYLE : ''}</style><img alt="Published Slatebox board" src="${src}">${mark ? madeWithStripHtml('embed') : ''}</html>`)
+    const report = slateReportsHere() && Boolean(slate.userId)
+    const strip = mark || report
+    const height = strip ? `calc(100vh - ${MADE_WITH_STRIP_PX}px)` : '100vh'
+    return response.type('html').send(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Slatebox board</title><style>body{margin:0}img{display:block;width:100vw;height:${height};object-fit:contain}${strip ? MADE_WITH_STRIP_STYLE : ''}</style><img alt="Published Slatebox board" src="${src}">${mark ? madeWithStripHtml('embed') : ''}${report ? reportStripHtml(shareId, { alone: !mark }) : ''}</html>`)
   })
 }
 

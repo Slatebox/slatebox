@@ -92,6 +92,8 @@ const GuestByProjectLink = lazy(() => import('./pages/ProjectLink').then((page) 
 const LinkGate = lazy(() => import('./pages/LinkGate'))
 const SharedLinks = lazy(() => import('./pages/SharedLinks'))
 const Trash = lazy(() => import('./pages/Trash'))
+// a reported slate that is closed until somebody has looked at it (server/slate-reports)
+const SlateChecking = lazy(() => import('./pages/SlateChecking'))
 // Slatebox Classes: a teacher's classes, a district's school rosters, a student's classes (server/roster)
 const Classes = lazy(() => import('./pages/Classes'))
 const LibraryItem = lazy(() => slicedImport(module, './pages/LibraryItem', () => import('./pages/LibraryItem')))
@@ -328,6 +330,7 @@ export default function SBRoutes() {
       <Route path="/p/:accessKey" element={<ProjectLink />} />
       <Route path="/link/:key" element={<LinkGate />} />
       <Route path="/shared-links" element={<PrivateRoute><SharedLinks /></PrivateRoute>} />
+      <Route path="/checking/:key" element={<SlateChecking />} />
       <Route path="/trash" element={<PrivateRoute><Trash /></PrivateRoute>} />
       <Route path="/classes" element={<PrivateRoute><Classes /></PrivateRoute>} />
       <Route path="/map/:owner/:repo/copy" element={<MapCopy />} />

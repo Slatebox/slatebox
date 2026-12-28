@@ -13,6 +13,7 @@ import { slateInArchive, slateLinkRoleOf, slateProjectRoleOf } from '../projects
 import { isLinkUnlocked } from '../link-protection/meteor'
 import { isGuarded, openGuardedRows } from '../link-protection/guard.mjs'
 import { slateAdminOf } from '../roster/staff-reach-meteor'
+import { apart } from '../blocks/meteor'
 
 // A slate in a project (projectId) gives the project's people its role on top of its own sharing.
 const slateFields = { _id: 1, userId: 1, orgId: 1, shareId: 1, options: 1, sharingRevision: 1, projectId: 1 }
@@ -69,6 +70,8 @@ export async function canReadSlate(userId, given, { architectureLink = false, pr
   if (!given) return false
   let slate = given
   if (userId && slate.userId === userId) return true
+  // kept apart from its owner (server/blocks): as if it were private, a public slate too
+  if (userId && await apart(userId, slate.userId)) return false
   if (slate.options?.isPublic) return true
   const user = await viewer(userId)
   if (slate.options?.isUnlisted) {
@@ -107,7 +110,7 @@ export async function canCommentSlate(userId, slate, { projectKey = null, inPage
   if (await slateInArchive(await withProjectId(slate))) return false
   if (userId && slate.userId === userId) return true
   const user = await viewer(userId)
-  if (!user) return false
+  if (!user || await apart(userId, slate.userId)) return false
   if (await canEditSlate(userId, slate, { projectKey, inPage })) return true
   const isAdmin = await slateAdmin(user, slate)
   const grants = await grantsFor(slate, user)
@@ -143,7 +146,7 @@ async function editRight(userId, slate, rule = {}, { projectKey = null, inPage =
   const user = await viewer(userId)
   if (!user) return false
   return Boolean(await canEditNativeSlate({
-    access: SlateAccess.rawCollection(), guestViews: GuestViews.rawCollection(), slateAdmin, projectRoleOf: slateProjectRoleOf, isLinkUnlocked, inArchive: slateInArchive, ...rule,
+    access: SlateAccess.rawCollection(), guestViews: GuestViews.rawCollection(), slateAdmin, projectRoleOf: slateProjectRoleOf, isLinkUnlocked, inArchive: slateInArchive, apart, ...rule,
   }, user, placed, undefined, undefined, { projectKey, inPage }))
 }
 

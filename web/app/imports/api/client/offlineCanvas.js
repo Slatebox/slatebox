@@ -922,7 +922,7 @@ export function saveUnsaved(key, { getSlate: pageSlate, save, look, askGone = nu
   let closing = null
   // the page was led away from the slate (onLost, onGone): it may stay a moment longer, and is not led away again
   let away = false
-  const lost = (now) => { away = away || now === null || Boolean(now?.inTrash); onLost(now) }
+  const lost = (now) => { away = away || now === null || Boolean(now?.inTrash || now?.checking); onLost(now) }
   async function closeWriting(role) {
     clearTimeout(timer)
     // (their session may end before all this is over)

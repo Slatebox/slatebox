@@ -1,5 +1,5 @@
 // An in-memory stand-in for a MongoDB driver collection, with the calls the save core and its
-// callers make: findOne (selectors on dotted paths, null matching a missing field, $ne, $in, $lt,
+// callers make: findOne (selectors on dotted paths, null matching a missing field, $ne, $in, $nin, $lt,
 // $gt, and a top-level $or),
 // insertOne (duplicate _id answers code 11000), updateOne ($set, $unset, $inc on dotted paths;
 // $push with $each and $slice) and find().toArray(). Like MongoDB, an update that names a path and
@@ -26,6 +26,7 @@ function matches(doc, selector = {}) {
     if (want && typeof want === "object" && !Array.isArray(want)) {
       if ("$ne" in want) return !same(have, want.$ne);
       if ("$in" in want) return want.$in.some((item) => (Array.isArray(have) ? have.some((h) => same(h, item)) : same(have, item)));
+      if ("$nin" in want) return !want.$nin.some((item) => (item === null ? have === null || have === undefined : Array.isArray(have) ? have.some((h) => same(h, item)) : same(have, item)));
       if ("$exists" in want) return (have !== undefined) === want.$exists;
       if ("$gt" in want) return have > want.$gt;
       if ("$lt" in want) return have != null && have < want.$lt;

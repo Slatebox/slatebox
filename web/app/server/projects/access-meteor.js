@@ -16,6 +16,7 @@ import { staffReach } from '../roster/staff-reach-meteor'
 import { ownName, ownNameQuery, resolveSlateRole, slateVisibility } from '../methods/slate-role.mjs'
 import { openGuardedRows } from '../link-protection/guard.mjs'
 import { PERSON_FIELDS } from '../sharing/named-access.mjs'
+import { apartFrom } from '../blocks/meteor'
 
 export const projectArrivals = createArrivals({ arrivals: ProjectArrivals.rawCollection() })
 
@@ -44,6 +45,7 @@ export const projectAccess = createProjectAccess({
   shutToLinks: (board) => goesWithEndedClass(board._id),
   // a school class someone off its roster still holds: no role in it (roster/departed.mjs)
   heldDrives: (userId) => departedHolds.heldDrives(userId),
+  apartFrom,
   // a school class's project: its owner's and a team admin's rights only for its present real teacher (roster/staff-reach.mjs)
   driveRight: (userId, drive) => staffReach.driveRight(userId, drive),
   slateReach: (userId, slate) => staffReach.slateReach(userId, slate),

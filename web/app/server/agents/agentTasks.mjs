@@ -12,6 +12,8 @@
 // a held task keeps for its approval.
 import { problem } from '../actions/errors.mjs'
 import { keptText } from '../../imports/api/common/kept-text.mjs'
+import { isConnectionId } from '../connections/connection-id.mjs'
+import { forgetsOnEnd } from '../connections/why.mjs'
 
 export const TASK_LIMITS = Object.freeze({
   openPerSlate: 20,
@@ -59,6 +61,11 @@ export function publicTask(doc, { callerKey = null, now = Date.now() } = {}) {
   }
 }
 
+// What the log says when somebody pressed a button and wrote nothing.
+const BUTTONS = /^(Approved|Canceled|Handed to (the Slatebox agent|any agent))$/
+/** Whether this account's person wrote this log entry themselves: not an app of theirs, and more than a button's words. */
+export const personWrote = (entry, userId) => Boolean(entry?.userId && entry.userId === userId && !entry.tokenId && entry.text && !BUTTONS.test(entry.text))
+
 /**
  * The store. collection: a MongoDB driver collection (agentTasks). newId(): a task id.
  */
@@ -67,7 +74,9 @@ export function createAgentTasks({ collection, now = Date.now, newId }) {
 
   // by: who did it ({ label, userId }). The account is kept beside the name, never shown: someone outside the slate's team
   // is told the name that account gave itself (common/outside-names.mjs createOutsideTasks).
-  const entry = (by, kind, text) => ({ at: new Date(now()), by: by.label, ...(by.userId && { userId: by.userId }), kind, text: cleanTaskText(text) })
+  // An app's: its connection too, so its part goes when the person disconnects it (server/connections/forget.mjs).
+  const through = (by) => { const id = by.tokenId || (typeof by.key === 'string' && by.key.startsWith('token:') ? by.key.slice(6) : null); return forgetsOnEnd() && isConnectionId(id) ? { tokenId: id } : {} }
+  const entry = (by, kind, text) => ({ at: new Date(now()), by: by.label, ...(by.userId && { userId: by.userId }), ...through(by), kind, text: cleanTaskText(text) })
   const claimOf = (claimant, until) => ({ key: claimant.key, label: claimant.label, ...(claimant.userId && { userId: claimant.userId }), until })
   // who holds a task, as a refusal tells it to this actor
   const holder = (doc, actor) => (actor.outside ? 'Another agent' : doc.claim.label)
@@ -94,7 +103,7 @@ export function createAgentTasks({ collection, now = Date.now, newId }) {
   }
 
   /**
-   * A person or an agent asks. by: { userId, label }. assignee: 'slatebox' (the Slatebox agent
+   * A person or an agent asks. by: { userId, label, key? or tokenId? (an app's connection) }. assignee: 'slatebox' (the Slatebox agent
    * starts on it) or 'any' (open for any agent to claim).
    */
   // draft: the Slatebox agent's change arrives as suggestions people keep or discard (ideas.cluster),
@@ -116,7 +125,7 @@ export function createAgentTasks({ collection, now = Date.now, newId }) {
       assignee,
       // Whose rights the Slatebox agent works with: the person who last assigned it the task.
       assignedBy: by.userId,
-      askedBy: { userId: by.userId, label: by.label },
+      askedBy: { userId: by.userId, label: by.label, ...through(by) },
       nodeId: typeof nodeId === 'string' ? nodeId.slice(0, 64) : null,
       commentId: typeof commentId === 'string' ? commentId.slice(0, 64) : null,
       ...(draft === true && { draft: true }),

@@ -552,19 +552,24 @@ const alertIo = {
   },
 }
 
-async function sendAlert(input, now) {
+// mail({ text, details, adminUrl, logoUrl }): its email's words (templates.mjs meterAlert); to: an address of its own
+async function sendAlert(input, now, { mail: words = meterAlert, to: own = null } = {}) {
   const { alert, fresh } = await deliverAlert(alertIo, input, now)
   if (!fresh) return
   const settings = await meterSettings()
-  const to = Meteor.settings.metering?.alertEmail || settings.alertEmail
+  const to = own || Meteor.settings.metering?.alertEmail || settings.alertEmail
   if (to && (process.env.MAIL_URL || Meteor.settings.packages?.email?.service)) {
     const origin = String(Meteor.settings.public?.baseUrl || Meteor.absoluteUrl()).replace(/\/+$/, '')
-    const mail = meterAlert({ text: alert.text, details: alert.details, adminUrl: `${origin}${alert.url || '/admin'}`, logoUrl: emailLogoUrl() })
+    const mail = words({ text: alert.text, details: alert.details, adminUrl: `${origin}${alert.url || '/admin'}`, logoUrl: emailLogoUrl() })
     await Email.sendAsync({ from: Meteor.settings.mailFrom || 'no-reply@slatebox.com', to, subject: mail.subject, text: mail.text, html: mail.html }).catch(() => {})
   }
 }
 // input: text, or { key, text, details, url } (admin-alerts.mjs alertOf)
 export const alert = input => sendAlert(input, Date.now())
+/** An alert whose email has words, and may have an address, of its own (slate-reports/meteor.js). */
+export const alertAs = (input, options) => sendAlert(input, Date.now(), options)
+/** The bell alone, for these people (a class's teachers): the same key within a day bumps the one it raised. */
+export const tellPeople = (userIds, input) => deliverAlert({ ...alertIo, admins: async () => userIds }, input, Date.now())
 
 async function once(key) {
   const result = await SystemSettings.rawCollection().updateOne({ _id: key }, { $setOnInsert: { created: Date.now() } }, { upsert: true })

@@ -85,9 +85,11 @@ export function slateInviteMail({ inviterName, teamName, slateName, role, url, l
  * sendMail({ to, subject, html, text }); mailBlock(email) → reason | null; userName(userId) → the name they gave themselves, or '' (the mail then says "Someone in <team>");
  * teamName(slate) → the slate's team; appOrigin() → url
  * accountOf(userId) → the account with its classroom and emails fields, for the one sharing rule (sharing-refusal.mjs)
+ * keptApart(ownerId, address) → whether the owner and whoever has that address are kept apart (server/blocks): the invite
+ *   answers as sent and no mail goes, so nobody learns of a block (its link does not open for them either)
  * cloud() → whether this is Slatebox Cloud (there, an account with no confirmed address sends no invitation email)
  */
-export function createEmailInvites({ store, manageInvite, sendMail, mailBlock, userName = async () => '', teamName = async () => '', accountOf = async () => null, cloud = () => false, appOrigin, now = Date.now, newId, limits = EMAIL_INVITE_LIMITS }) {
+export function createEmailInvites({ store, manageInvite, sendMail, mailBlock, userName = async () => '', teamName = async () => '', accountOf = async () => null, cloud = () => false, keptApart = async () => false, appOrigin, now = Date.now, newId, limits = EMAIL_INVITE_LIMITS }) {
   const pendingUrl = (shareId) => new URL(`/canvas/${shareId}?invites=pending`, appOrigin()).href
 
   // a student account (Slatebox Classes) invites nobody, and on Slatebox Cloud an account with no confirmed address has
@@ -113,6 +115,7 @@ export function createEmailInvites({ store, manageInvite, sendMail, mailBlock, u
     const answer = await manageInvite({ token: { _id: 'email-invite:' + ownerId, userId: ownerId, name: 'Invite by email' }, shareId, key, body: { role }, revoke: false })
     const link = answer?.body ?? answer
     if (!link?.url) throw problem(409, 'invite_changed', 'The slate\'s link could not be made. Check its sharing settings.')
+    if (await keptApart(ownerId, address)) return { status: 'sent', url: link.url, linkInviteId: link.inviteId }
     const inviterName = await userName(ownerId)
     await sendMail({ to: address, ...slateInviteMail({ inviterName, ...(!inviterName && { teamName: await teamName(slate) }), slateName: slate?.name, role, url: link.url }) })
     return { status: 'sent', url: link.url, linkInviteId: link.inviteId }

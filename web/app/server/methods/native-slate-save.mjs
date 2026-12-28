@@ -81,11 +81,14 @@ export function sharedSaveConditions(board, userId) {
 //
 // roleOf, grantFields: the slate rule and the row fields it reads (common/slate-access.js deckAuthorMayKeep has its own).
 //
+// apart(a, b) -> whether two people are kept apart (server/blocks): a block takes away every right to the other's slates.
+//
 // inArchive(board) -> whether the slate sits in a read-only archive (last term's class: projects/project-access.mjs
 // slateInArchive): nobody edits it then, its owner included.
-export async function canEditNativeSlate({ access, guestViews, slateAdmin = async () => false, projectRoleOf = null, isLinkUnlocked = null, inArchive = null, roleOf = resolveSlateRole, grantFields = GRANT_FIELDS, now = Date.now() }, user, board, guestCollaboratorId, routeKey, { projectKey = null, inPage = false } = {}) {
+export async function canEditNativeSlate({ access, guestViews, slateAdmin = async () => false, projectRoleOf = null, isLinkUnlocked = null, inArchive = null, apart = null, roleOf = resolveSlateRole, grantFields = GRANT_FIELDS, now = Date.now() }, user, board, guestCollaboratorId, routeKey, { projectKey = null, inPage = false } = {}) {
   if (inArchive && board.projectId && await inArchive(board)) return false
   if (user?._id && board.userId === user._id) return true
+  if (apart && user?._id && await apart(user._id, board.userId)) return false
   const visibility = slateVisibility(board)
   if (!user?._id && (visibility === 'private' || typeof guestCollaboratorId !== 'string' ||
       !await guestViews.findOne({ guestCollaboratorId, slateId: board._id,
@@ -133,7 +136,7 @@ async function inAMoment(kept) {
   try { return (await Promise.race([kept, late])) ?? [] } catch { return [] } finally { clearTimeout(timer) }
 }
 
-export async function saveNativeSlate({ slates, saveCore, replaced = null, restored = null, keepFor = null, access, guestViews, slateAdmin, projectRoleOf = null, isLinkUnlocked = null, inArchive = null, isTrashed = null, wasDeleted = null, placeSlate = null, rememberInvitedEdit, recordGuestEdit, denied, now = Date.now() }, user, request, attempt = 0) {
+export async function saveNativeSlate({ slates, saveCore, replaced = null, restored = null, keepFor = null, access, guestViews, slateAdmin, projectRoleOf = null, isLinkUnlocked = null, inArchive = null, apart: keptApart = null, isTrashed = null, wasDeleted = null, placeSlate = null, rememberInvitedEdit, recordGuestEdit, denied, now = Date.now() }, user, request, attempt = 0) {
   const snapshot = request?.slate
   const id = snapshot?.options?.id
   if (typeof id !== 'string' || !id.length || !Array.isArray(snapshot.nodes)) throw denied()
@@ -215,7 +218,7 @@ export async function saveNativeSlate({ slates, saveCore, replaced = null, resto
     if (!board || board.userId !== user._id || board.shareId !== snapshot.shareId) throw denied()
   }
 
-  if (!await canEditNativeSlate({ access, guestViews, slateAdmin, projectRoleOf, isLinkUnlocked, inArchive, now }, user, board, request.guestCollaboratorId, request.routeKey,
+  if (!await canEditNativeSlate({ access, guestViews, slateAdmin, projectRoleOf, isLinkUnlocked, inArchive, apart: keptApart, now }, user, board, request.guestCollaboratorId, request.routeKey,
     // a save comes from an open page, so the project link they came by counts (projects/arrivals.mjs)
     { projectKey: typeof request.projectKey === 'string' ? request.projectKey : null, inPage: true })) throw denied()
 
@@ -349,7 +352,7 @@ export async function saveNativeSlate({ slates, saveCore, replaced = null, resto
     const latest = revision !== undefined && await slates.findOne({ _id: id }, { projection })
     const moved = latest?.creative && ((latest.creative.revision ?? null) !== revision || (many && (latest.boardsRevision ?? null) !== (board.boardsRevision ?? null)))
     if (moved && attempt < 4) {
-      return saveNativeSlate({ slates, saveCore, replaced, restored, keepFor, access, guestViews, slateAdmin, projectRoleOf, isLinkUnlocked, inArchive, isTrashed, wasDeleted, placeSlate, rememberInvitedEdit, recordGuestEdit, denied, now }, user, request, attempt + 1)
+      return saveNativeSlate({ slates, saveCore, replaced, restored, keepFor, access, guestViews, slateAdmin, projectRoleOf, isLinkUnlocked, inArchive, apart: keptApart, isTrashed, wasDeleted, placeSlate, rememberInvitedEdit, recordGuestEdit, denied, now }, user, request, attempt + 1)
     }
     throw denied()
   }

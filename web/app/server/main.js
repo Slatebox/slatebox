@@ -230,6 +230,8 @@ import './passkeys/meteor'
 import './social-signin/meteor'
 // the one look at what was on an account already, and confirming an address (server/account-review, server/confirm-address)
 import './account-review/meteor'
+// reporting a slate, blocking its owner and the administrators' queue (server/slate-reports): off until the setting is on
+import './slate-reports/meteor'
 import './confirm-address/meteor'
 // one line in the log when this server has no key to encrypt saved keys with
 import './metering/key-notice'

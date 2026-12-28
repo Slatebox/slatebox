@@ -63,7 +63,8 @@ export const trash = createTrash({
   // a slate deleted for good keeps its ids from a new slate (server/deleted-slates)
   recordDeleted: (rows) => deletedSlates.record(rows),
   isRecorded: (id) => deletedSlates.holds({ id }),
-  onRestored: (row) => audit.record({ action: 'slate.restored', target: target(row), slateId: row.shareId || row._id, ...(row.orgId && { orgId: row.orgId }) }),
+  // (back after a report was looked at: by Slatebox, never the administrator's name in the team's log)
+  onRestored: (row) => audit.record({ action: 'slate.restored', target: target(row), slateId: row.shareId || row._id, ...(row.orgId && { orgId: row.orgId }), ...(row.checking && { actor: { kind: 'system' } }) }),
   // What Delete used to remove at once, now when the 30 days are over (or the person deletes it for good). A whole group
   // of slates in each step; a step that fails is run again for each slate, or by the sweep, so every step may run twice.
   async onPurge(rows, principal) {
@@ -90,7 +91,7 @@ export const trash = createTrash({
   },
 })
 
-/** An account is deleted: every slate of theirs in the trash goes for good, now. */
+/** An account is deleted: every slate of theirs in the trash goes for good, now (one being checked after a report: core.mjs keepChecked). */
 export const purgeTrashOf = (userId) => trash.purgeOf(userId)
 
 /** Someone leaves a team: its slates in their trash go to whoever takes over their slates there (core.mjs handOver). */

@@ -44,6 +44,8 @@ import { createCanvaHandoff } from './canva-handoff.mjs'
 import { canvaImportActions, createCanvaImport } from './canva-import.mjs'
 import { canvaActions } from './canva/actions.mjs'
 import { setCanvaHandoff } from '/server/canva/send.mjs'
+import { addForgetStep } from '/server/connections/steps.mjs'
+import { forgetAppInEnterprise } from './forget-app.mjs'
 
 // library.cloud: a self-hosted install receives Slatebox Cloud's approved Community integrations (cloud-library.mjs).
 export const manifest = Object.freeze({ name: 'slatebox-enterprise', features: ['agents.invite', 'library.cloud'] })
@@ -53,6 +55,8 @@ export const manifest = Object.freeze({ name: 'slatebox-enterprise', features: [
 export const studentApps = Object.freeze({ STUDENTS_MAY, BRINGS_IN, DOORS, placeOfCall })
 
 export function register(api, context) {
+  // What this code keeps because of an app a person connected goes when they disconnect it (./forget-app.mjs).
+  addForgetStep(forgetAppInEnterprise)
   // Team addresses (<name>.slatebox.team) answer on Slatebox Cloud only, whatever the invited
   // agents' kill switch says; elsewhere their routes answer 404 (../team-addresses/index.mjs).
   registerTeamAddresses(api, context)

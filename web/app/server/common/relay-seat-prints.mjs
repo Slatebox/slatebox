@@ -19,7 +19,7 @@ const SLATE = {
 const DRIVE = { ownerId: 1, orgId: 1, rootId: 1, parentId: 1, sharingRevision: 1, lastTerm: 1, recipesPaused: 1, roster: 1 }
 const GRANT = { ...GRANT_FIELDS, guard: 1 }
 const PROJECT_GRANT = { projectId: 1, kind: 1, userId: 1, orgId: 1, role: 1, accessKey: 1 }
-const USER = { orgId: 1, teams: 1, isMasterUser: 1, isDisabled: 1, isAnonymous: 1, 'classroom.student': 1, 'services.resume.loginTokens.hashedToken': 1 }
+const USER = { orgId: 1, teams: 1, isMasterUser: 1, isDisabled: 1, isAnonymous: 1, apartAt: 1, 'classroom.student': 1, 'services.resume.loginTokens.hashedToken': 1 }
 const ROSTER_ROW = { userId: 1, connectionId: 1, role: 1, archivedAt: 1, tombstone: 1 }
 const CLASS_ROW = { teacherUserId: 1, connectionId: 1, archivedAt: 1 }
 

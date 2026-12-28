@@ -38,7 +38,7 @@ export const KNOWN_ROUTES = Object.freeze([
   '/canvas/:id?/:nodeId?/:asEmbed?', '/classes', '/classroom', '/courses', '/courses/mine', '/courses/new', '/credits',
   '/education/verify', '/enroll-account/:token', '/i/:slug', '/infographics', '/integrations',
   '/integrations/slack/installed', '/integrations/zoom/installed', '/learn', '/library', '/library/:slug',
-  '/library/:slug/results', '/library/:slug/slate', '/library/mine', '/library/more', '/link/:key',
+  '/library/:slug/results', '/library/:slug/slate', '/library/mine', '/library/more', '/link/:key', '/checking/:key',
   '/login-link/:token', '/map/:owner/:repo/copy', '/p/:accessKey', '/presentations', '/pro', '/profile', '/projects', '/projects/:projectId/:folderId?',
   '/recipes/install/:key', '/recipes/new', '/recover/:email?', '/reset-password/:token', '/schools', '/shared-links', '/signup',
   '/teach', '/team', '/team/audit',
@@ -82,7 +82,7 @@ export const isKnownAppPath = (path) => {
 /** Pages that are never content: personal, settings, drafts and sign-in steps (each path and everything under it). */
 export const NOINDEX_PREFIXES = Object.freeze([
   '/recipes/install', '/recipes/new', '/profile', '/settings', '/teach', '/courses/new', '/courses/mine', '/library/mine',
-  '/admin', '/team', '/trash', '/projects', '/credits', '/link', '/login-link', '/reset-password', '/verify-email', '/account-review',
+  '/admin', '/team', '/trash', '/projects', '/credits', '/link', '/checking', '/login-link', '/reset-password', '/verify-email', '/account-review',
   '/tips', '/enroll-account', '/canvas/new',
   // a diagram carried in its link: the page has no content of its own
   '/draw',

@@ -12,6 +12,7 @@ import { learn } from '../learn/meteor'
 import { handOverGuestCourses } from '../learn/public-courses-meteor'
 import { growthHandOver } from '../growth/meteor'
 import { openedRows } from '../slates-opened/store'
+import { handOverGuestReports } from '../slate-reports/meteor'
 
 const reassign = (collection, field = 'userId', also = []) => async (fromId, toId) =>
   collection.rawCollection().updateMany({ [field]: fromId }, { $set: { [field]: toId, ...Object.fromEntries(also.map(f => [f, toId])) } })
@@ -37,6 +38,8 @@ const deps = {
     { name: 'learning', move: (fromId, toId) => learn.claimGuest(fromId, toId) },
     // the public courses they built and published as the guest: their drafts and the courses they author (server/learn/public-publish.mjs)
     { name: 'courses', move: handOverGuestCourses },
+    // the slates they reported and the people they blocked (server/slate-reports)
+    { name: 'reports', move: handOverGuestReports },
   ],
   // an account made during the guest's visit (Continue with Google, GitHub or Microsoft makes a new one) keeps where the guest came from
   carryAttribution: async (guestId, memberId) => {

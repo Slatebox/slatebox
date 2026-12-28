@@ -1146,3 +1146,27 @@ test('drafts: a draft that broke off or broke inside is mended from its whole se
   assert.equal(done2.stage, 'ready', JSON.stringify(done2.failure || done2).slice(0, 400))
   assert.ok(toolCalls(w2, 'draft_course_script').some((c) => /Keep this answer lean/.test(c.system)), 'asked for again leaner')
 })
+
+test('a draft and a file an app made keep its connection until the person works on the draft; the answers never say it', async (t) => {
+  const before = globalThis.Meteor
+  globalThis.Meteor = { settings: { connections: { forgetOnEnd: true } } }
+  t.after(() => { globalThis.Meteor = before })
+  const w = resourceWorld()
+  const app = { kind: 'agent', userId: 'ada', tokenId: 'connA', scopes: ['learn:read', 'learn:write'] }
+  const other = { ...app, tokenId: 'connB' }
+  const started = async () => {
+    const added = await w.builder.addResource(app, { url: MY_POST_URL, attest: true })
+    const view = await w.builder.start(app, { resources: [added.resourceId], attest: true })
+    await w.settle?.()
+    assert.equal(JSON.stringify([added, view]).includes('connA'), false)
+    return view.draftId
+  }
+  const by = async (draftId) => (await w.drafts.findOne({ _id: draftId })).tokenId
+  const one = await started()
+  assert.equal(await by(one), 'connA')
+  assert.equal((await w.store.find({}).toArray())[0].tokenId, 'connA')
+  await w.builder.talk(app, { draftId: one, message: 'For beginners' })
+  assert.equal(await by(one), 'connA', 'the same app goes on')
+  await w.builder.talk(other, { draftId: one, message: 'Ten minutes' })
+  assert.equal(await by(one), undefined, 'another app of theirs worked on it')
+})

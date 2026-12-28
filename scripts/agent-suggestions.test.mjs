@@ -2093,3 +2093,40 @@ test("what an edit of an agent's own waiting notes replaced stays with the sugge
   assert.deepEqual([first.items[0].node.options.text, first.folds], ["A", []]);
   assert.ok(first.foldsLostAt instanceof Date);
 });
+
+test("Keep and an app's disconnect at the same moment: marked before the slate is saved, so it is never removed as one nobody kept", async (t) => {
+  const before = globalThis.Meteor;
+  t.after(() => { globalThis.Meteor = before; });
+  const { createForgetter } = await import("../web/app/server/connections/forget.mjs");
+  const note = (id) => ({ options: { id, text: id, xPos: 0, yPos: 0, width: 100, height: 60 }, relationships: { associations: [] } });
+  const slate = { _id: "slate", shareId: "demo", revision: 1, nodes: [] };
+  const setup = async (on) => {
+    globalThis.Meteor = { settings: { connections: { forgetOnEnd: on } } };
+    const collection = memoryCollection();
+    const store = createSuggestionStore({ collection, controls: memoryCollection(), identify: async () => ({ agentId: "ag" }), applyPlan: async () => ({ revision: 2 }), findName: async () => "Ada", newId: () => "s1" });
+    await collection.insertOne({ _id: "act", slateId: "slate", agentId: "ag", ownerId: "ada", label: "GitHub", createdAt: new Date(), rev: 0, items: [{ id: "a", kind: "add", state: "pending", nodeId: "na", node: note("na") }] });
+    const empty = { find: () => ({ toArray: async () => [] }), findOne: async () => null, updateOne: async () => ({ matchedCount: 0 }), deleteMany: async () => ({}), updateMany: async () => ({}) };
+    const forget = createForgetter({ collection: (name) => (name === "agentSuggestions" ? collection : empty), agentIdOf: async () => "ag" });
+    return { collection, store, forget: () => forget({ tokenId: "app1", userId: "ada" }) };
+  };
+  // the disconnect runs while the slate is being saved
+  const w = await setup(true);
+  let during = null;
+  const kept = await w.store.keep(person("ada"), slate, { actionId: "act" }, async () => { await w.forget(); [during] = await w.collection.find({ _id: "act" }).toArray(); return { revision: 2 }; });
+  assert.deepEqual(kept.kept.map((k) => k.itemId), ["a"]);
+  assert.ok(during?.keepingAt, "it was marked, and the disconnect left it");
+  const [after] = await w.collection.find({ _id: "act" }).toArray();
+  assert.deepEqual([after.items[0].state, "keepingAt" in after], ["kept", false]);
+  // the disconnect came first: nothing is saved to the slate, and the person is told
+  const gone = await setup(true);
+  const find = gone.collection.find.bind(gone.collection);
+  let once = true;
+  gone.collection.find = (...given) => { const cursor = find(...given); return { ...cursor, toArray: async () => { const rows = await cursor.toArray(); if (once && rows.length) { once = false; await gone.collection.deleteOne({ _id: "act" }); } return rows; } }; };
+  let saved = 0;
+  await assert.rejects(gone.store.keep(person("ada"), slate, { actionId: "act" }, async () => { saved += 1; return { revision: 2 }; }), (e) => e.code === "suggestion_gone");
+  assert.equal(saved, 0);
+  // switched off, no mark is ever written
+  const off = await setup(false);
+  await off.store.keep(person("ada"), slate, { actionId: "act" }, async () => { [during] = await off.collection.find({ _id: "act" }).toArray(); return { revision: 2 }; });
+  assert.equal("keepingAt" in during, false);
+});

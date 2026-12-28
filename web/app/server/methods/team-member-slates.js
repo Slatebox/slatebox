@@ -39,6 +39,7 @@ import { singleton } from '../singleton'
 import { DISABLED_BY_SCIM, enableModifier } from '../scim/deprovision.mjs'
 import { isCloudEdition } from '../../imports/api/common/edition.mjs'
 import { eraseCertificatesWithAccount } from '../learn/student-certificates.mjs'
+import { PUT_OUT, endedBecause } from '../connections/why.mjs'
 
 // A team member with canRemoveUsers removes another member, in one call. Never the owner, never yourself, and an admin only
 // by an admin (server/team-guard.mjs). The browser has no remove rule for accounts. An account belongs to its person:
@@ -134,7 +135,7 @@ async function outOfTeam({ orgId, memberId, by }) {
   // what they reach the team with ends before the membership, and once more after: roles, tokens made in it, names on its slates
   const endAccess = async () => {
     await endTeamRoles({ userId: memberId, orgId })
-    await SlateApiTokens.rawCollection().updateMany({ userId: memberId, orgId, revokedAt: null }, { $set: { revokedAt: Date.now() } })
+    await SlateApiTokens.rawCollection().updateMany({ userId: memberId, orgId, revokedAt: null }, { $set: { revokedAt: Date.now(), ...endedBecause(PUT_OUT) } })
     await namedAccess.membershipEnded(memberId, orgId, ENDED.removed)
   }
   await endAccess()

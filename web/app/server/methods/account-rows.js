@@ -10,6 +10,7 @@ import {
   SlateOperationRuns,
   SlatePresentationConversations,
 } from '../../imports/api/common/models'
+import { connections } from '../connections/meteor'
 import { JoinedSlates } from './joined-slates'
 import { removePresentations } from './presentation-removal'
 import { removePasskeysOf } from '../passkeys/meteor'
@@ -22,6 +23,8 @@ export async function removeAccountRows(userId, how = {}) {
   await JoinedSlates.removeAsync(userId)
   // their names on other people's slates
   await namedAccess.accountGone(userId)
+  // what their connected apps left goes too, in the background: queued while their rows still say which they are
+  await connections.accountEnding(userId)
   await SlateApiTokens.removeAsync(owner)
   await SlateOperationRuns.removeAsync(owner)
   // every presentation they made (a deck keeps a copy of the slate and its pictures) with its preview picture, and its chat

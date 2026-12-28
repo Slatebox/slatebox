@@ -122,3 +122,12 @@ export function madeWithLinkHtml(surface, { target = '_blank', cloud = true } = 
 export function madeWithStripHtml(surface) {
   return `<div class="sb-made-with">${madeWithLinkHtml(surface, { target: '_top', cloud: false })}</div>`
 }
+
+/**
+ * The small Report at the strip's right end (server/slate-reports, off until its setting is on). It opens the
+ * presentation in a tab of its own with the form up: nothing is typed inside another site's page. alone: with no mark
+ * beside it, the strip is this one's.
+ */
+export function reportStripHtml(shareId, { alone = false } = {}) {
+  return `<div class="sb-made-with" style="${alone ? 'justify-content:flex-end' : 'left:auto'}"><a href="/present/${encodeURIComponent(shareId)}?report=1" target="_blank" rel="noopener" aria-label="Report this slate">Report</a></div>`
+}

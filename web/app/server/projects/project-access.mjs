@@ -7,6 +7,8 @@
 //   isTeamAdmin(userId, orgId) -> boolean   the team admin claim, while they are in that team (AuthManager)
 //   publicView(board, drive) -> object|null   whether a slate opens read-only for anyone with its link
 //                     (Living architecture of a public repository: recipes-hooks.mjs); optional
+//   apartFrom(userId) -> Set|null    the people this person is kept apart from (server/blocks): no role in a project of
+//     theirs, nor through any project on a slate of theirs
 //   heldDrives(userId) -> Set|null   the school class projects this person still holds though their roster no longer
 //                     lists them: no role in any of them (server/roster/departed.mjs); optional
 //   slateReach(userId, slate) -> 'all' | 'grants' | 'none'   how far this person's project right reaches on someone else's
@@ -36,7 +38,7 @@ const OWN_SHARING_FIELDS = { _id: 1, userId: 1, orgId: 1, 'options.isPublic': 1,
 /** Whether the drive is a read-only archive (last term's class). */
 export const isArchiveDrive = (drive) => drive?.lastTerm === true
 
-export function createProjectAccess({ projects, projectAccess, users, isTeamAdmin = async () => false, publicView = async () => null, heldDrives = async () => null, driveRight = async () => true, slateReach = async () => 'all', arrivals = null, slates = null, slateReaches = async () => new Map(), openAlone = async () => new Set(), shutToLinks = async () => false }) {
+export function createProjectAccess({ projects, projectAccess, users, isTeamAdmin = async () => false, publicView = async () => null, heldDrives = async () => null, apartFrom = async () => null, driveRight = async () => true, slateReach = async () => 'all', arrivals = null, slates = null, slateReaches = async () => new Map(), openAlone = async () => new Set(), shutToLinks = async () => false }) {
   async function driveOf(projectId) {
     if (!isId(projectId)) return null
     const found = await projects.findOne({ _id: projectId }, { projection: DRIVE_FIELDS })
@@ -79,6 +81,7 @@ export function createProjectAccess({ projects, projectAccess, users, isTeamAdmi
     if (!drive) return null
     // off a school's roster, its class is not theirs any more: not as owner, admin or by a grant (departed.mjs)
     if (user?._id && (reads ? reads.held : await heldDrives(user._id))?.has(drive._id)) return null
+    if (user?._id && drive.ownerId && (reads ? reads.apart : await apartFrom(user._id))?.has(drive.ownerId)) return null
     const { orgIds, orgId, narrow } = reads?.member ?? await memberOf(user)
     const grants = reads ? reads.grants.get(drive._id) ?? [] : await projectAccess.find({ projectId: drive._id }, { projection: GRANT_FIELDS }).toArray()
     let teamAdmin = !token && !narrow && Boolean(user?._id && drive.orgId && orgId === drive.orgId && await (reads?.isTeamAdmin ?? isTeamAdmin)(user._id, orgId))
@@ -143,6 +146,7 @@ export function createProjectAccess({ projects, projectAccess, users, isTeamAdmi
   // that does not say so gets their own right only: a token, a connected app and work without the person never ride on it.
   async function slateProjectRole(board, user, { linkKey: given = null, token = false, inPage = false, publicView: viaLink = true } = {}) {
     if (!board?.projectId) return null
+    if (user?._id && board.userId && (await apartFrom(user._id))?.has(board.userId)) return null
     const drive = await driveOf(board.projectId)
     let linkKey = inPage && !token ? await keyFor(drive, user, given) : given
     // (a slate that goes with an ended class opens by no project's link: sharing/ended-class.mjs)
@@ -241,15 +245,16 @@ export function createProjectAccess({ projects, projectAccess, users, isTeamAdmi
       const drives = await drivesOf(projectIds)
       const ids = [...new Set([...drives.values()].filter(Boolean).map((drive) => drive._id))]
       if (!ids.length) return new Map(projectIds.map((id) => [id, null]))
-      const [held, member, rows] = await Promise.all([
+      const [held, apart, member, rows] = await Promise.all([
         user?._id ? heldDrives(user._id) : null,
+        user?._id ? apartFrom(user._id) : null,
         memberOf(user),
         projectAccess.find({ projectId: { $in: ids } }, { projection: GRANT_FIELDS }).toArray(),
       ])
       const grants = new Map(ids.map((id) => [id, []]))
       for (const row of rows) grants.get(row.projectId)?.push(row)
       let admin = null
-      const reads = { held, member, grants, isTeamAdmin: (userId, orgId) => { admin ??= isTeamAdmin(userId, orgId); return admin } }
+      const reads = { held, apart, member, grants, isTeamAdmin: (userId, orgId) => { admin ??= isTeamAdmin(userId, orgId); return admin } }
       return new Map(await Promise.all(projectIds.map(async (id) => [id, await roleIn(drives.get(id), user, { ...options, reads })])))
     },
     // The projects a list of this project's slates covers for this person (the slates.open project
@@ -311,6 +316,8 @@ export function createProjectAccess({ projects, projectAccess, users, isTeamAdmi
         for (const drive of await projects.find({ orgId, parentId: null }, { projection: { _id: 1, roster: 1, ownerId: 1 } }).toArray()) if (drive.ownerId === user._id ? await mine(drive) : await reaches(drive)) ids.add(drive._id)
       }
       const held = await heldDrives(user._id)
+      const apart = await apartFrom(user._id)
+      if (apart && ids.size) for (const drive of await projects.find({ _id: { $in: [...ids] }, ownerId: { $in: [...apart] } }, { projection: { _id: 1 } }).toArray()) ids.delete(drive._id)
       return held?.size ? [...ids].filter((id) => !held.has(id)) : [...ids]
     },
   }

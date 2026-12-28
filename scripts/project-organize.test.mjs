@@ -517,3 +517,15 @@ test('undo waits for a person\'s yes like keeping does', async () => {
   assert.equal(built.get('projects.organize.apply').confirm, true)
   assert.equal(built.get('projects.organize.undo').confirm, true)
 })
+
+test('a proposal an app asked for says which connection, until the app is disconnected; the answer never does', async (t) => {
+  const before = globalThis.Meteor
+  globalThis.Meteor = { settings: { connections: { forgetOnEnd: true } } }
+  t.after(() => { globalThis.Meteor = before })
+  const { w, organizer, drive, reorgs } = await proposed()
+  const app = { ...w.person('ana'), kind: 'agent', tokenId: 'connA', scopes: ['projects:read', 'projects:write'] }
+  const proposal = await organizer.propose(app, drive.projectId, {})
+  const [row] = await reorgs.find({}).toArray()
+  assert.equal(row.tokenId, 'connA')
+  assert.equal(JSON.stringify(proposal).includes('connA'), false)
+})

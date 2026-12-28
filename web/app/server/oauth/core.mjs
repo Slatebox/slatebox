@@ -43,6 +43,7 @@ import { ClientHousekeepingError, UNUSED_CLIENT_DAYS, createClientHousekeeping }
 import { isStudentAccount, STUDENT_APP_ASKS } from '../../imports/api/common/classroom.mjs'
 import { withoutTrailingSlashes } from '../../imports/api/common/trailing-slashes.mjs'
 import { namedTeam } from '../teams/named-team.mjs'
+import { MEANT, endedBecause } from '../connections/why.mjs'
 
 export const ACCESS_TOKEN_SECONDS = 60 * 60
 export const REFRESH_TOKEN_SECONDS = 30 * 24 * 60 * 60
@@ -55,7 +56,7 @@ export const CONNECTED_APP_LIMIT = 25
 // link is still held for the person to agree to (exec gate widens_access).
 export const DEFAULT_SCOPES = ['slates:read', 'slates:write', 'slates:share']
 // What the directory profile's tools (/mcp/apps, server/mcp/directory.mjs) can need: its metadata
-// lists these only, and a request for /mcp/apps may ask for nothing else.
+// lists these only, and a request for /mcp/apps is given nothing else (givenAt).
 export const DIRECTORY_SCOPES = Object.freeze(['slates:read', 'slates:write', 'slates:share', 'slates:delete'])
 // What the address for Google's products (/mcp/google, server/mcp/google.mjs) takes: reading and editing, nothing that
 // shares, deletes or administers. Its metadata lists these only, and a request for it is given no more than these.
@@ -210,10 +211,11 @@ const consentError = (code, message) => Object.assign(new Error(message), { code
 // on a server without the enterprise code), read per request; the whole vocabulary when not given.
 // teamName(orgId) → what the consent page calls the person's team. teamRefusal({ userId, orgId }) → why an app connected before
 // this person joined that team may not be allowed for it (words), or null.
+// onEnded(): a connection was just ended here (server/connections forgets what it left).
 // unusedClientDays: how long a registered client with no live connection is kept (client-housekeeping.mjs).
 // google: whether this server serves /mcp/google (settings.mcp.google.enabled). basicAuth: whether a client may
 // authenticate with HTTP Basic (settings.oauth.basicClientAuth). Both off unless given.
-export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTokens, users, origin, errors, google = false, basicAuth = false, firstParty = [], integrations = null, offeredScopes = () => API_TOKEN_SCOPES, onConnect = null, unusedClientDays = UNUSED_CLIENT_DAYS, teamName = async () => null, teamRefusal = async () => null, now = Date.now, randomBytesImpl = randomBytes }) {
+export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTokens, users, origin, errors, google = false, basicAuth = false, firstParty = [], integrations = null, offeredScopes = () => API_TOKEN_SCOPES, onConnect = null, onEnded = () => {}, unusedClientDays = UNUSED_CLIENT_DAYS, teamName = async () => null, teamRefusal = async () => null, now = Date.now, randomBytesImpl = randomBytes }) {
   const urls = oauthUrls(origin)
   const random = (bytes) => randomBytesImpl(bytes)
   const seconds = () => Math.floor(now() / 1000)
@@ -244,6 +246,15 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
     if (!asked) return bound
     const served = (await knownOf(clientId)) ? [bound] : registeredResources
     return served.find((resource) => sameResource(asked, resource)) || null
+  }
+  // The scopes a request is taken for, of those it asks. /mcp/apps gives DIRECTORY_SCOPES only; a client that asks there
+  // for more (every scope the server's metadata lists, as Gemini CLI does when nothing names them) gets the ones it
+  // gives, the rest left out (RFC 6749 §3.3), and the consent page and the token answer name what is given. A request
+  // with none of them stays as it was asked, and is refused.
+  const givenAt = (resource, scopes) => {
+    const asked = (scopes || []).filter(Boolean)
+    const given = resource === urls.directoryResource ? asked.filter((scope) => DIRECTORY_SCOPES.includes(scope)) : asked
+    return given.length ? given : asked
   }
   const refreshSecondsOf = (client) => client?.refreshSeconds || REFRESH_TOKEN_SECONDS
   // Who keeps one sliding refresh token ({ secretHash, refreshSeconds? }), or null: an integration, or a registered
@@ -403,7 +414,12 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
     return id && { id, name: (await teamName(id)) || null }
   }
 
-  const revokeWhere = (selector) => apiTokens.updateAsync({ ...selector, revokedAt: null }, { $set: { revokedAt: now() } })
+  // because: why it ended, for what the app left (connections/why.mjs); nothing for a reuse, which nobody meant
+  const revokeWhere = async (selector, because = {}) => {
+    const ended = await apiTokens.updateAsync({ ...selector, revokedAt: null }, { $set: { revokedAt: now(), ...because } })
+    if (ended) onEnded()
+    return ended
+  }
 
   async function activeConnections(userId) {
     const rows = await apiTokens.find({ userId, kind: 'oauth', revokedAt: null }).fetchAsync()
@@ -465,7 +481,7 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
       // A request for Google's address, or one of Google's that names no address, is given GOOGLE_SCOPES at most: the
       // rest is left out here, before anything is refused, and the consent page and the token answer say what is left.
       const forGoogle = google && !first && (resource === urls.googleResource || (!params.resource && returnsToGoogle(params.redirectUri)))
-      const asked = (params.scopes || []).filter(Boolean).filter((scope) => !forGoogle || GOOGLE_SCOPES.includes(scope))
+      const asked = givenAt(resource, params.scopes).filter((scope) => !forGoogle || GOOGLE_SCOPES.includes(scope))
       const off = await inactive(client.client_id)
       if (off) throw new errors.AccessDeniedError(off)
       if (first) {
@@ -590,7 +606,7 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
       if (resource && !sameResource(resource.href, row.resource)) throw new InvalidTargetError(`This token is for ${row.resource}.`)
       const grant = row.grantedScopes || row.scopes
       // One of Google's may repeat the list it first asked for: what was left out then is left out again.
-      const asked = (scopes || []).filter(Boolean).filter((scope) => !row.forGoogle || grant.includes(scope))
+      const asked = givenAt(row.resource, scopes).filter((scope) => !row.forGoogle || grant.includes(scope))
       if (asked.some((scope) => !grant.includes(scope))) throw new InvalidScopeError('A refresh may not add scopes the person did not grant.')
       if (!(await validAccount(row.userId))) throw new InvalidGrantError('The account that authorized this app is not available.')
       const offAtRefresh = await inactive(client.client_id)
@@ -644,7 +660,7 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
     async revokeToken(client, request) {
       const hash = hashApiToken(`${request.token}`)
       const row = (await apiTokens.findOneAsync({ tokenHash: hash })) || (await apiTokens.findOneAsync({ refreshHash: hash }))
-      if (row && row.kind === 'oauth' && row.clientId === client.client_id) await revokeWhere({ _id: row._id })
+      if (row && row.kind === 'oauth' && row.clientId === client.client_id) await revokeWhere({ _id: row._id }, endedBecause(MEANT))
     },
   }
 

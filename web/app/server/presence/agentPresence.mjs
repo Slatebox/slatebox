@@ -110,6 +110,9 @@ export function createAgentPresence({
   // Coalescing, per record: when it was last written, and the latest write still waiting.
   const pacing = new Map()
 
+  /** The id a connection's agent has on a slate, worked out without its principal (connections/forget.mjs). */
+  const agentIdOf = async (tokenId, slateId) => agentKeyFor(await keyOf(), tokenId, slateId)
+
   // Who an agent is on this slate, as everyone there sees it: its name, colour and where it comes
   // from. agentId stays the same across the agent's runs on this slate (never across slates).
   async function identity(principal, slate) {
@@ -372,7 +375,7 @@ export function createAgentPresence({
 
   // pacingSize: how many runs are paced now (for tests).
   // identify: who an agent is on a slate (its suggestions are filed under the same name).
-  return { saved, plan, step, end, flush, ensureIndexes, identify: identity, pacingSize: () => pacing.size }
+  return { saved, plan, step, end, flush, ensureIndexes, identify: identity, agentIdOf, pacingSize: () => pacing.size }
 }
 
 /**

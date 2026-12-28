@@ -319,7 +319,7 @@ const WORDS = Object.freeze({
   agents_paused: 'People on this slate paused edits from connected apps, so nothing was changed.',
   nothing_to_undo: 'This connection has no edit here that it may take back. The people on the slate can undo a saved edit there.',
   registration_required: 'This needs a registered Slatebox account.',
-  not_found: 'There is no slate with that id that this person can use this way.',
+  not_found: 'There is no slate with that id that this person can open.',
   confirmation_invalid: 'That confirmation was used already, ran out, or was for a different change. Nothing was changed.',
 })
 // A sentence that names a client method, a tool or the script machinery says nothing to a caller here.
@@ -353,10 +353,7 @@ const rpc = (code, message) => Object.assign(new Error(message), { code })
 const text = (value, isError = false) => ({ content: [{ type: 'text', text: JSON.stringify(value) }], ...(isError && { isError }) })
 
 /** A failed call: throws Google's error for what cannot be corrected, else answers what was wrong as text. */
-function failed(given) {
-  // The shared rule (actions/slate-access.mjs) says 403 for a slate that is there and 404 for one that is not, in the same
-  // words: here both get the same answer.
-  const error = given?.code === 'forbidden' && given.message === 'Slate not found or unavailable.' ? { ...given, status: 404, code: 'not_found' } : given
+function failed(error) {
   const code = codeOf(error)
   const words = SAID[code] ?? googleRefusalWords(error)
   if (code) throw rpc(code, error?.retryAfter !== undefined && code === GOOGLE_CODES.rateLimited ? `${words} Free again in ${error.retryAfter} seconds.` : words)

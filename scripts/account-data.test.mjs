@@ -12,8 +12,10 @@ import { PRIVATE_BY_RULE, PRIVATE_ROWS } from '../web/app/server/account-data/pr
 import { INTEGRATION_ROWS, NAMED_ROWS } from '../web/app/server/integrations/account-removal.mjs'
 import { COMES_ALONG, COURSE_ROWS } from '../web/app/server/roster/join-accounts.mjs'
 import { purgeSelectors } from '../web/app/server/trash/core.mjs'
-import { ALL_INDEXES } from '../web/app/server/indexes/all.mjs'
+import { ALL_INDEXES, SWITCHED_INDEXES } from '../web/app/server/indexes/all.mjs'
+import { ownDocuments } from '../web/app/server/slate-reports/files.mjs'
 import { PERSON, collectionsIn, namesIn, writesOfPeople } from './collection-reader.mjs'
+import { FORGOTTEN } from './fixtures/connection-records.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const FIX = 'Say what happens to a person\'s rows when their account ends: add it to web/app/server/account-data/register.mjs.'
@@ -57,6 +59,8 @@ const rowsOfInputs = () => {
 // place fails, in a file already here too, and so does one of these reading another list: say where its names are
 // written, then what becomes of them in the register.
 const { OWNED } = await import('../web/app/server/teams/unused-account.mjs')
+// with the ones a feature makes only while it is on
+const EVERY_INDEX = [...ALL_INDEXES, ...Object.values(SWITCHED_INDEXES).flat()]
 const WORKED_OUT = {
   'web/app/server/updates/meteor.js': [['const Events = new Mongo.Collection(EVENTS_COLLECTION'], () => listIn('web/app/server/updates/policy.mjs', 'EVENTS_COLLECTION')],
   // what the removals themselves read
@@ -80,9 +84,15 @@ const WORKED_OUT = {
   // the rows a bill is on: handed to it by name (metering/meteor.js BILL_ROWS), each a collection of models.js
   'web/app/server/metering/when-made.mjs': [['await again(() => coll(store', ...Array(4).fill('const { modifiedCount } = await coll(store')], passes],
   'web/app/server/metering/refunds.mjs': [['const { modifiedCount } = await coll(store', 'if (modifiedCount) await coll(store', 'const back = await coll(store', 'const never = await coll(store', 'if (closed.length) for (const [store, key] of rows) coll(store'], passes],
+  // what a connected app left: its own lists, which scripts/forget-app-decisions.test.mjs holds to connection-records.mjs
+  'web/app/server/connections/ended.mjs': [['const queue = () => collection(ENDED_COLLECTION'], () => listIn('web/app/server/connections/ended.mjs', 'ENDED_COLLECTION')],
+  'web/app/server/connections/forget.mjs': [['const idsOf = async (name, selector) => (await collection(name', 'await inBatches(await idsOf(name, own), beat, (ids) => collection(name', 'const rows = await collection(name'], () => FORGOTTEN],
+  'web/app/server/connections/end-dates.mjs': [['const rows = await collection(name'], passes], // named in the calls of pages('x')
+  // a removed slate's own documents
+  'web/app/server/slate-reports/files.mjs': [['for await (const doc of collection(name'], () => ownDocuments({ slateId: 's', shareId: 'share', items: ['i'] }).map((part) => part.collection)],
   // whatever names a file (the whole database's own list), and declared indexes, by the name in each
   'web/app/server/common/file-keys.mjs': [['return collection(name'], passes],
-  'web/app/server/indexes/ensure.mjs': [['present.set(name, await collection(name', 'await collection(spec.collection', 'await collection(spec.collection'], () => ALL_INDEXES.map(([name]) => name)],
+  'web/app/server/indexes/ensure.mjs': [['present.set(name, await collection(name', 'await collection(spec.collection', 'await collection(spec.collection'], () => EVERY_INDEX.map(([name]) => name)],
   'enterprise/server/infra/kubernetes/meteor.js': [['const collections = Object.fromEntries(Object.entries(COLLECTIONS).map(([key, name]) => [key, new Mongo.Collection(name'], () => listIn('enterprise/server/infra/kubernetes/connections.mjs', 'COLLECTIONS')],
   'enterprise/server/live/meteor.js': [['const collections = Object.fromEntries([...Object.values(LIVE_COLLECTIONS), ...Object.values(ZOOM_COLLECTIONS)].map((name) => [name, new Mongo.Collection(name'], () => [...listIn('enterprise/server/live/store.mjs', 'LIVE_COLLECTIONS'), ...listIn('enterprise/server/live/zoom/streams.mjs', 'ZOOM_COLLECTIONS')]],
   'enterprise/server/live/store.mjs': [['usage', 'tickets', 'sessions', 'ledger', 'notes', 'receipts', 'roster', 'transcripts'].map((key) => `const ${key === 'roster' ? 'rosterRows' : key} = collection(LIVE_COLLECTIONS.${key}`), passes],
@@ -153,7 +163,7 @@ test('the rows only their person sees are the ones private-rows.mjs removes, no 
 
 test('a collection found by a person says so', () => {
   const quiet = []
-  for (const [name, keys] of ALL_INDEXES) {
+  for (const [name, keys] of EVERY_INDEX) {
     const person = Object.keys(keys).find((key) => PERSON.test(key))
     if (person && !ACCOUNT_DATA[name]?.by.length) quiet.push(`${name}.${person}`)
   }

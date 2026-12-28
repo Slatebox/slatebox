@@ -5,10 +5,12 @@ import { Meteor } from 'meteor/meteor'
 import { Mongo } from 'meteor/mongo'
 import { Email } from 'meteor/email'
 import { Random } from 'meteor/random'
+import { Accounts } from 'meteor/accounts-base'
 import { Organizations, Slates } from '../../imports/api/common/models'
 import { shownName } from '../../imports/api/common/person-name.mjs'
 import { shortName } from '../../imports/api/common/short-name.mjs'
 import { createEmailInvites, inviteMailBlock } from './email-invites.mjs'
+import { apartFrom } from '../blocks/meteor'
 
 const SlateEmailInvites = new Mongo.Collection('slateEmailInvites')
 const DAY = 24 * 3_600_000
@@ -38,6 +40,10 @@ export function meteorEmailInvites({ manageInvite, appOrigin }) {
     sendMail: (mail) => Email.sendAsync({ from: Meteor.settings.mailFrom || 'no-reply@slatebox.com', ...mail }),
     mailBlock: (email) => inviteMailBlock({ settings: Meteor.settings, mailAvailable: mailAvailable(), email }),
     accountOf: (userId) => Meteor.users.rawCollection().findOne({ _id: userId }, { projection: { _id: 1, classroom: 1, emails: 1 } }),
+    async keptApart(ownerId, address) {
+      const others = await apartFrom(ownerId)
+      return Boolean(others) && others.has((await Accounts.findUserByEmail(address, { fields: { _id: 1 } }))?._id)
+    },
     // Slatebox Cloud emails invitations only for a confirmed address (as users.invite); a self-hosted server's own rules
     cloud: () => Meteor.settings.public?.payments?.cloud === true,
     userName: async (userId) => {

@@ -50,7 +50,8 @@ async function slateFilter(opts) {
     // A project's page: the slates in the projects the caller resolved and may open (projectIds,
     // checked by getSlatesForUser against the person's role), whoever owns them.
     case 'project': {
-      queryable.push({ projectId: { $in: Array.isArray(opts.projectIds) ? opts.projectIds : [] } })
+      // apartFrom: the owners this person is kept apart from (server/blocks), whose slates open for neither of them
+      queryable.push({ projectId: { $in: Array.isArray(opts.projectIds) ? opts.projectIds : [] }, ...(opts.apartFrom?.size && { userId: { $nin: [...opts.apartFrom] } }) })
       if (opts.private) {
         queryable.push({
           $or: [{ 'options.isPrivate': true }, { 'options.isUnlisted': true }],

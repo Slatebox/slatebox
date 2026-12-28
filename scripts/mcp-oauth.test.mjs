@@ -649,9 +649,10 @@ test("the directory profile /mcp/apps: its own protected resource, the same sign
   assert.equal((await rawMcp({ authorization: `Bearer ${full.tokens.access_token}` }, "/mcp/apps")).status, 200);
   const unnamed = await grant({ resource: null });
   assert.equal(world.tokens.docs.find((doc) => doc.tokenHash === hashApiToken(unnamed.tokens.access_token)).resource, `${origin}/mcp`);
-  // A request for /mcp/apps may ask for its slate scopes only; any other is refused before consent.
+  // A request for /mcp/apps with none of its slate scopes is refused before consent (one that asks for more than them:
+  // the next test).
   const wide = (await register()).body;
-  for (const scope of ["slates:read ai:admin", "slates:read team:export", "audit:read"]) {
+  for (const scope of ["ai:admin", "ai:admin team:export", "audit:read", "offline_access", "admin:all"]) {
     const asked = await authorize({ response_type: "code", client_id: wide.client_id, code_challenge: pkce().challenge, code_challenge_method: "S256", resource: core.urls.directoryResource, scope });
     assert.equal(new URL(asked.location).searchParams.get("error"), "invalid_scope", scope);
   }
@@ -693,6 +694,74 @@ test("a resource is read up to 500 letters: with or without slashes at its end a
     assert.ok(performance.now() - from < 1000, `${Math.round(performance.now() - from)} ms`);
   }
   assert.equal((await refresh(tokens.refresh_token, `${at}/`)).status, 200, "a refused resource does not use up the refresh token");
+});
+
+test("an app that asks /mcp/apps for more is signed in with the permissions it gives, and told which", async (t) => {
+  const { core, world, grant, mcp, register, authorize, requestIdOf, tokenRequest } = await setup(t);
+  const everything = world.registry.neededScopes();
+  assert.ok(everything.length > DIRECTORY_SCOPES.length);
+  const at = core.urls.directoryResource;
+  const shownFor = async (scope, resource) => {
+    const client = (await register()).body;
+    const asked = await authorize({ response_type: "code", client_id: client.client_id, code_challenge: pkce().challenge, code_challenge_method: "S256", resource, scope });
+    assert.match(asked.location, /^\/oauth\/consent\?request=[0-9a-f]{32}$/, `${scope}: ${asked.location}`);
+    return (await core.describeRequest(requestIdOf(asked.location))).scopes;
+  };
+  // The consent page shows only what is given: every scope the server lists, a scope no Slatebox address gives, and a
+  // few beside others. Never one the app did not ask for.
+  assert.deepEqual([...(await shownFor(everything.join(" "), at))].sort(), [...DIRECTORY_SCOPES].sort());
+  assert.deepEqual(await shownFor("slates:read slates:write offline_access", at), ["slates:read", "slates:write"]);
+  assert.deepEqual(await shownFor("ai:admin slates:read team:export", at), ["slates:read"]);
+
+  // The token answer states what was given, and the stored connection holds no more; it opens /mcp/apps.
+  const { tokens, client, status } = await grant({ resource: at, scope: everything.join(" ") });
+  assert.equal(status, 200);
+  assert.deepEqual(tokens.scope.split(" ").sort(), [...DIRECTORY_SCOPES].sort());
+  const row = world.tokens.docs.find((doc) => doc.tokenHash === hashApiToken(tokens.access_token));
+  assert.deepEqual([...row.grantedScopes].sort(), [...DIRECTORY_SCOPES].sort());
+  assert.deepEqual(row.scopes, row.grantedScopes);
+  assert.ok((await (await mcp(tokens.access_token, "/mcp/apps")).listTools()).tools.length);
+  // The person may still untick any of them, and a scope left out can't come back with the Allow.
+  const narrowed = await grant({ resource: at, scope: everything.join(" "), allowScopes: ["slates:read", "ai:admin"] });
+  assert.equal(narrowed.tokens.scope, "slates:read");
+
+  // A refresh that names the same long list is read the same way; one that names none of them, or one of the four the
+  // person did not grant, is refused as before.
+  const refresh = (refresh_token, scope) => tokenRequest({ grant_type: "refresh_token", client_id: client.client_id, refresh_token, scope });
+  const again = await refresh(tokens.refresh_token, everything.join(" "));
+  assert.equal(again.status, 200, JSON.stringify(again.body));
+  assert.deepEqual(again.body.scope.split(" ").sort(), [...DIRECTORY_SCOPES].sort());
+  assert.equal((await refresh(again.body.refresh_token, "ai:admin")).body.error, "invalid_scope");
+  const less = await grant({ resource: at, scope: "slates:read ai:admin" });
+  const wider = await tokenRequest({ grant_type: "refresh_token", client_id: less.client.client_id, refresh_token: less.tokens.refresh_token, scope: "slates:read slates:delete ai:admin" });
+  assert.equal(wider.body.error, "invalid_scope");
+});
+
+test("/mcp is asked and answered as before: every scope it lists is given, an unknown one is refused, a refresh adds none", async (t) => {
+  const { core, world, grant, register, authorize, tokenRequest } = await setup(t);
+  const everything = world.registry.neededScopes();
+  for (const resource of [core.urls.resource, null]) {
+    const { tokens } = await grant({ resource, scope: everything.join(" ") });
+    assert.equal(tokens.scope, everything.join(" "), String(resource));
+    const asked = await authorize({ response_type: "code", client_id: (await register()).body.client_id, code_challenge: pkce().challenge, code_challenge_method: "S256", scope: "slates:read offline_access", ...(resource && { resource }) });
+    assert.equal(new URL(asked.location).searchParams.get("error"), "invalid_scope", String(resource));
+  }
+  const { tokens, client } = await grant();
+  const refreshed = await tokenRequest({ grant_type: "refresh_token", client_id: client.client_id, refresh_token: tokens.refresh_token, scope: "slates:read ai:admin" });
+  assert.equal(refreshed.body.error, "invalid_scope");
+});
+
+test("an app that asks /mcp/apps for its four permissions gets them in the order it asked, as before", async (t) => {
+  const { core, world, stores, grant } = await setup(t);
+  for (const scope of ["slates:read slates:write slates:share slates:delete", "slates:share slates:read", "slates:delete"]) {
+    const { tokens, client } = await grant({ resource: core.urls.directoryResource, scope });
+    assert.deepEqual(Object.keys(tokens), ["access_token", "token_type", "expires_in", "refresh_token", "scope"]);
+    assert.equal(tokens.scope, scope);
+    assert.deepEqual(stores.requests.docs.find((doc) => doc.clientId === client.client_id).scopes, scope.split(" "));
+    assert.deepEqual(world.tokens.docs.find((doc) => doc.clientId === client.client_id).grantedScopes, scope.split(" "));
+  }
+  const defaulted = await grant({ resource: core.urls.directoryResource, scope: "" });
+  assert.equal(defaulted.tokens.scope, DEFAULT_SCOPES.join(" "));
 });
 
 test("personal access tokens keep working on /mcp unchanged", async (t) => {

@@ -26,6 +26,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { shownName } from '../../imports/api/common/person-name.mjs'
 import { maskEmail } from '../../imports/api/common/signin-methods.mjs'
 import { confirmedOn } from '../confirm-address/given.mjs'
+import { PUT_OUT, endedBecause } from '../connections/why.mjs'
 
 export const INVITATION_DAYS = 14
 const DAY = 24 * 60 * 60 * 1000
@@ -94,6 +95,8 @@ export function createTeamsCore({ stores, io }) {
     const teams = await teamsByIds(memberships.map((m) => m.orgId))
     // (in one team only: an invitation is for someone in no team, turned off in one or not)
     const pending = io.multi() || !membershipsOf(user).length ? await invitations.find({ userId, status: 'pending', expiresAt: { $gt: new Date(now()) } }, { sort: { createdAt: -1 }, limit: 20 }).toArray() : []
+    // an invitation from someone they are kept apart from (server/blocks) is not shown; whoever sent it is not told
+    const apart = pending.length && io.apartFrom ? await io.apartFrom(userId) : null
     const invitedTo = await teamsByIds(pending.map((row) => row.orgId))
     const inviters = new Map()
     for (const row of pending) {
@@ -109,7 +112,7 @@ export function createTeamsCore({ stores, io }) {
         // a deletion of it stopped part way: its owner deletes it again to finish
         ...(m.owner && isDeletionUnfinished(teams.get(m.orgId), now()) && { unfinished: true }),
       })),
-      invitations: pending.filter((row) => invitedTo.has(row.orgId) && !isMemberOf(user, row.orgId)).map((row) => ({
+      invitations: pending.filter((row) => !apart?.has(row.invitedBy) && invitedTo.has(row.orgId) && !isMemberOf(user, row.orgId)).map((row) => ({
         _id: row._id, orgId: row.orgId, teamName: invitedTo.get(row.orgId).name || 'Team', invitedBy: inviters.get(row.invitedBy) || '', createdAt: row.createdAt,
         ...(toConfirm(user, row) && { confirm: toConfirm(user, row) }),
       })),
@@ -292,7 +295,7 @@ export function createTeamsCore({ stores, io }) {
     const endAccess = async () => {
       await io.endNames?.(orgId, userId)
       if (stores.permissions) await endRoles({ permissions: stores.permissions, askAgain }, { userId, orgId })
-      await apiTokens.updateMany({ userId, orgId, revokedAt: null }, { $set: { revokedAt: now() } })
+      await apiTokens.updateMany({ userId, orgId, revokedAt: null }, { $set: { revokedAt: now(), ...endedBecause(PUT_OUT) } })
     }
     if (membership) {
       // before the membership too: a stop leaves a member who has less and can leave again, never someone outside with more

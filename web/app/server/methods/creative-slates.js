@@ -8,6 +8,7 @@ import { rememberJoinedSlate, rememberInvitedEdit } from './joined-slates'
 import { getSlatesForUser, slateOpenStores } from './slates'
 import { openSlateRole } from '../common/slate-open-role.mjs'
 import { isLinkUnlocked } from '../link-protection/meteor'
+import { apart } from '../blocks/meteor'
 import { guardedRole } from '../link-protection/guard.mjs'
 import { createGuestAccount, guestLoginToken } from '../common/accounts'
 import { takeLinkGuest } from '../common/link-guests-meteor'
@@ -76,6 +77,7 @@ const mayEdit = async (user, accessLevel, slate, shareId, { projectKey: key, inP
   projectRoleOf: slateProjectRoleOf,
   inArchive: slateInArchive,
   isLinkUnlocked,
+  apart,
 }, user, slate, undefined, shareId, { projectKey: key, inPage }))
 
 // The team of the project a slate is in, else the slate's own.

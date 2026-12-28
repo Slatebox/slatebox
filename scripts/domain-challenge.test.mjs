@@ -73,3 +73,46 @@ test("challengeToken refuses spaces, markup and very long values", () => {
   assert.equal(challengeToken({ mcp: { domainChallenges: { openai: TOKEN } } }, "other"), null);
   assert.equal(challengeToken(null, "openai"), null);
 });
+
+const MUSE = "0123456789abcdef".repeat(4);
+const muse = (token) => ({ mcp: { domainChallenges: { muse: token } } });
+
+test("Muse: the file at /.well-known/muse-challenge/<token> says muse-challenge=<token>, with no redirect", async (t) => {
+  const base = await server(t, muse(` ${MUSE}\n`));
+  const address = `${base}/.well-known/muse-challenge/${MUSE}`;
+  const response = await fetch(address, { redirect: "manual" });
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("content-type"), /^text\/plain/);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.equal(await response.text(), `muse-challenge=${MUSE}`);
+  assert.equal((await fetch(address, { method: "HEAD" })).status, 200);
+  const posted = await fetch(address, { method: "POST" });
+  assert.equal(posted.status, 405);
+  assert.equal(posted.headers.get("allow"), "GET, HEAD");
+});
+
+test("Muse: off until its setting exists, and only its own token's address answers", async (t) => {
+  const other = "f".repeat(64);
+  const asked = async (settings, path) => {
+    const response = await fetch((await server(t, settings)) + "/.well-known/muse-challenge" + path);
+    return { status: response.status, type: response.headers.get("content-type"), body: await response.text() };
+  };
+  for (const [settings, path] of [
+    [{}, "/" + MUSE], [muse(""), "/" + MUSE], [muse("short"), "/short"], [muse("a/" + MUSE), "/a/" + MUSE], [muse("<b>" + MUSE), "/x"],
+    [{ mcp: { domainChallenges: { openai: TOKEN } } }, "/" + TOKEN],
+    [muse(MUSE), ""], [muse(MUSE), "/"], [muse(MUSE), "/" + other], [muse(MUSE), `/${MUSE}/more`], [muse(MUSE), "/" + MUSE.toUpperCase()],
+  ]) {
+    const { status, type, body } = await asked(settings, path);
+    assert.equal(status, 404, JSON.stringify([settings, path]));
+    assert.match(type, /^application\/json/);
+    // a wrong guess never learns the token
+    assert.ok(!body.includes(MUSE) && !body.includes("<p>app"));
+  }
+});
+
+test("setting one directory's token leaves the other's address as it was", async (t) => {
+  const base = await server(t, muse(MUSE));
+  assert.equal((await fetch(base + DOMAIN_CHALLENGE_PATHS.openai)).status, 404);
+  const both = await server(t, { mcp: { domainChallenges: { openai: TOKEN, muse: MUSE } } });
+  assert.equal(await (await fetch(both + DOMAIN_CHALLENGE_PATHS.openai)).text(), TOKEN);
+});

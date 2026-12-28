@@ -19,6 +19,8 @@ import { activeMemberships } from '../teams/memberships.mjs'
 export const DISABLED_BY_SCIM = 'scim'
 export const DISABLED_MESSAGE = 'This Slatebox account is turned off. Ask your team admin.'
 
+export const REMOVED_MESSAGE = 'This Slatebox account was turned off after a reported slate. Reply to the email we sent you if you think this is a mistake.'
+
 /** What the sign-in page tells this refusal by (Meteor.Error details). */
 export const DISABLED_DETAIL = 'account-off'
 
@@ -27,7 +29,9 @@ export const DISABLED_DETAIL = 'account-off'
  * attempt that already failed (a wrong password) stays refused with the answer it has.
  */
 export function disabledLoginRefusal(attempt) {
-  return attempt?.user?.isDisabled === true && attempt.allowed !== false ? DISABLED_MESSAGE : null
+  if (attempt?.user?.isDisabled !== true || attempt.allowed === false) return null
+  // (server/slate-reports: turned off by a decision on a report, not by a company)
+  return attempt.user.disabledBy === 'moderation' ? REMOVED_MESSAGE : DISABLED_MESSAGE
 }
 
 /**

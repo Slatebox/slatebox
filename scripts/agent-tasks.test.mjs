@@ -684,3 +684,18 @@ test("task text and logs are for people who can edit the slate: a reader, a gues
   const reader = await w.principalFor(["slates:read"], "other");
   await assert.rejects(w.registry.run(reader, "agentTasks.list", { shareId: "open" }), (e) => e.status === 403 || e.status === 404);
 });
+
+test("a task keeps which connected app asked or worked on it, for the day it is disconnected; nobody reads it", async (t) => {
+  const before = globalThis.Meteor;
+  globalThis.Meteor = { settings: { connections: { forgetOnEnd: true } } };
+  t.after(() => { globalThis.Meteor = before; });
+  const { tasks } = store();
+  const app = { key: "token:connA", label: "Claude", userId: "owner", person: false, builtin: false };
+  const doc = await tasks.create({ slate, by: { userId: "owner", label: "Claude", tokenId: "connA" }, text: "Sort the notes", assignee: "any" });
+  assert.deepEqual([doc.askedBy.tokenId, doc.log[0].tokenId], ["connA", "connA"]);
+  const byPerson = await tasks.create({ slate, by: { ...ada, key: "user:ada" }, text: "Sort them", assignee: "any" });
+  assert.equal(JSON.stringify(byPerson).includes("tokenId"), false);
+  const claimed = await tasks.claim(slate._id, byPerson._id, app);
+  assert.equal(claimed.log.at(-1).tokenId, "connA");
+  assert.equal(JSON.stringify([publicTask(doc, { now: 2000 }), publicTask(claimed, { callerKey: app.key, now: 2000 })]).includes("connA"), false);
+});

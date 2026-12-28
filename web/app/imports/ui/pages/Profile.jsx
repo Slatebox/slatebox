@@ -34,6 +34,8 @@ import DeveloperAccess from '../components/profile/DeveloperAccess'
 import PhoneDevices from '../components/profile/PhoneDevices'
 import AISettings from '../components/profile/AISettings'
 import AboutYou from '../components/profile/AboutYou'
+import { slateReportsHere } from '../../api/common/slate-reports/offer.mjs'
+import { lazyQuiet } from '../common/guarded'
 import SignInSettings from '../components/profile/SignInSettings'
 import { ConfirmDialog } from '../components/profile/ConnectedSignIns'
 import { listSignInMethods } from '../../api/client/connect-signin'
@@ -51,6 +53,10 @@ import { multiTeamHere } from '../components/teams/TeamSwitcher'
 
 // where people can be in several teams, anyone but the owner can leave theirs (teams.leave)
 const canLeaveTeam = () => multiTeamHere() && !Meteor.user()?.isOrgOwner
+
+// who this person blocked when they reported a slate (server/slate-reports): nothing while nobody is
+const BlockedPeople = lazyQuiet(() => import('../components/report/BlockedPeople'))
+BlockedPeople.what = 'Blocked people'
 
 const BASE_DAILY_URL = Meteor.settings.public.dailyBaseUrl
 // /profile?tab=developer opens the Developer tab (the instance description links there);
@@ -418,6 +424,7 @@ export default function Profile() {
                   <Button component={RouterLink} to="/integrations" variant="outlined" data-profile-integrations="">Manage integrations</Button>
                 </AccountSection>
               )}
+              {slateReportsHere() && <React.Suspense fallback={null}><BlockedPeople /></React.Suspense>}
               {adminLinks.length > 0 && (
                 <AccountSection title="Server admin" data-profile-server-admin="">
                   <Typography variant="body2" sx={{ mb: 1 }}>You administer this Slatebox server.</Typography>

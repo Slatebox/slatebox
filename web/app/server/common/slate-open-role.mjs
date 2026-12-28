@@ -16,6 +16,7 @@
 //   inArchive(slate) -> whether the slate sits in a read-only archive (last term's class); optional: it opens READ then
 //   isLinkUnlocked(grant, user) -> whether this person entered a protected link's password
 //   (server/link-protection/core.mjs); optional: without it a password link lets nobody in.
+//   apart(a, b) -> whether two people are kept apart (server/blocks); optional: then neither opens the other's slates
 // A link with a password or an end date (server/link-protection/guard.mjs) gives its role only while it is
 // open for this person; at its gate the person is turned away (null) with nothing of the slate.
 // Returns { found: false } when nothing has that key (a new slate's address), null when the
@@ -26,7 +27,7 @@ import { ownName, ownNameQuery, resolveSlateRole, slateVisibility } from '../met
 import { openGuardedRows } from '../link-protection/guard.mjs'
 import { nextLinkEnd } from '../link-protection/live-recheck.mjs'
 
-export async function openSlateRole({ findSlate, findGrant, listGrants, slateAdmin = async () => false, projectRoleOf = null, isLinkUnlocked = null, inArchive = null, now = Date.now }, key, user, { projectKey = null, inPage = false } = {}) {
+export async function openSlateRole({ findSlate, findGrant, listGrants, slateAdmin = async () => false, projectRoleOf = null, isLinkUnlocked = null, inArchive = null, apart = null, now = Date.now }, key, user, { projectKey = null, inPage = false } = {}) {
   if (typeof key !== 'string' || !key.length) return null
   let invitation
   let slate = await findSlate({ $or: [{ shareId: key }, { 'options.url_name': key }] })
@@ -41,6 +42,7 @@ export async function openSlateRole({ findSlate, findGrant, listGrants, slateAdm
         (grant.type === 'public' && !slate.options?.isPublic)) return null
     invitation = key
   }
+  if (apart && user?._id && await apart(user._id, slate.userId)) return null
   const projectRole = projectRoleOf && slate.projectId
     ? await projectRoleOf(slate, user || null, { projectKey: typeof projectKey === 'string' ? projectKey : null, inPage }) : null
   if (!user && !slate.options?.isPublic && !slate.options?.isUnlisted && !projectRole) return null

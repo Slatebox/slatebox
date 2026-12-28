@@ -279,12 +279,17 @@ export function createMemoryCollection(name = 'c', docs = new Map()) {
     docs.set(doc._id, next)
     return next
   }
+  const made = []
   return {
     name,
     docs,
     async createIndex(fields, options = {}) {
       if (options.unique) uniques.push(Object.keys(fields))
+      made.push({ ...options, key: { ...fields }, name: options.name || Object.entries(fields).map(([field, dir]) => `${field}_${dir}`).join('_') })
       return Object.keys(fields).join('_')
+    },
+    async indexes() {
+      return [{ key: { _id: 1 }, name: '_id_' }, ...made]
     },
     find(query = {}, { sort, limit, projection } = {}) {
       let skip = 0
@@ -300,6 +305,9 @@ export function createMemoryCollection(name = 'c', docs = new Map()) {
         limit(n) {
           limit = n
           return this
+        },
+        async* [Symbol.asyncIterator]() {
+          yield* await this.toArray()
         },
         async toArray() {
           let rows = found(query, sort)

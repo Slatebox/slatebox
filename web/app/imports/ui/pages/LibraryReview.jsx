@@ -16,6 +16,7 @@ import TextField from '@mui/material/TextField'
 import AdminTabs from './admin/AdminTabs'
 import { FinePrint, SPACE } from '../common/AccountLayout'
 import AppPage from '../common/AppPage'
+import { lazyInside } from '../common/guarded'
 import AdminNavigation from './admin/AdminNavigation'
 import LibraryPreview from '../components/library/LibraryPreview'
 import LibrarySyncCard from '../components/library/packages/LibrarySyncCard'
@@ -24,10 +25,15 @@ import { INTEGRATION_AUTH_LABELS, categoryLabel } from '../../api/common/library
 import { KindTitle, QUEUE_TABS, kindFiltersFor, waitedFor } from '../components/library/libraryCopy.mjs'
 import CourseModerationBar from '../components/learn/coursePage/CourseModerationBar'
 import LibraryDemand from './admin/LibraryDemand'
+import slateReportsApi from '../../api/client/slateReports'
 import { FEATURE_DONE } from '../components/learn/coursePage/courseModeration.mjs'
 
 // Demand: each item's views, plays, completes, copies and shares, 14 days (admin/LibraryDemand.jsx)
 const DEMAND_TAB = 'demand'
+// Reported slates (server/slate-reports): shown once the setting is on, or while something from when it was on is kept
+const SLATES_TAB = 'slates'
+const ReportedSlates = lazyInside(() => import('./admin/ReportedSlates'))
+ReportedSlates.what = 'Reported slates'
 
 // The tabs that list what is published at once: public courses, presentations and infographics (owner 2026-12-06).
 const COURSE_TABS = ['reported', 'catalog_review', 'auto_published']
@@ -52,7 +58,15 @@ function IntegrationTile({ item }) {
 
 export default function LibraryReview() {
   const navigate = useNavigate()
-  const [tab, setTab] = React.useState('waiting')
+  const [tab, setTab] = React.useState(() => (new URLSearchParams(window.location.search).get('tab') === SLATES_TAB ? SLATES_TAB : 'waiting'))
+  const [slates, setSlates] = React.useState(null)
+  const [decided, setDecided] = React.useState(0)
+  React.useEffect(() => {
+    let live = true
+    slateReportsApi.waiting().then((now) => { if (live) setSlates(now) }).catch(() => {})
+    return () => { live = false }
+  }, [tab, decided])
+  const slatesTab = Boolean(slates?.on || slates?.any) || tab === SLATES_TAB
   const [kind, setKind] = React.useState('')
   const [migrated, setMigrated] = React.useState(false)
   const [answer, setAnswer] = React.useState(null)
@@ -69,6 +83,7 @@ export default function LibraryReview() {
   React.useEffect(() => {
     // Demand is its own table (admin/LibraryDemand.jsx), not a queue
     if (tab === DEMAND_TAB) return undefined
+    if (tab === SLATES_TAB) return undefined
     let live = true
     setAnswer(null)
     setProblem('')
@@ -156,9 +171,10 @@ export default function LibraryReview() {
       <LibrarySyncCard />
       <AdminTabs value={tab} onChange={(_event, next) => setTab(next)} aria-label="Queue">
         {QUEUE_TABS.map((entry) => <Tab key={entry.id} value={entry.id} label={entry.label} data-testid={`queue-tab-${entry.id}`} />)}
+        {slatesTab && <Tab value={SLATES_TAB} label={slates?.waiting ? `Reported slates (${slates.waiting})` : 'Reported slates'} data-testid="queue-tab-slates" />}
         <Tab value={DEMAND_TAB} label="Demand" data-testid="queue-tab-demand" />
       </AdminTabs>
-      {tab === DEMAND_TAB ? <LibraryDemand /> : <>
+      {tab === SLATES_TAB ? <React.Suspense fallback={null}><ReportedSlates onDecided={() => setDecided((n) => n + 1)} /></React.Suspense> : tab === DEMAND_TAB ? <LibraryDemand /> : <>
       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, mt: SPACE.group }} role="group" aria-label="Kind">
         {kindFiltersFor({ integrations: answer?.integrations ?? knownIntegrations, infographics: Boolean(answer?.infographics) }).map((entry) => (
           <Chip key={entry.id || 'all'} label={entry.label} clickable color={kind === entry.id ? 'primary' : 'default'}

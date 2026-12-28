@@ -21,6 +21,8 @@ import { callForTeam } from '../../common/page-team'
 import { agentLabel, firstNameOf } from '../../../api/common/agent-label.mjs'
 import { missingAccessText, noTeamText, permissionLabel, tokenPermissions } from '../../../api/common/token-permissions.mjs'
 import { CLAUDE_CONNECTOR_DIRECTORY, isSlateboxCloud } from '../../../api/common/mcp-install-links.mjs'
+import { disconnectForgets } from '../../../api/common/disconnect-app.mjs'
+import DisconnectAppDialog from './DisconnectAppDialog'
 import { AccountActions, AccountNote, AccountPanel, AccountSection, FinePrint, MONO, SPACE } from '../../common/AccountLayout'
 
 // commands to copy: one quiet monospace block, scrolling sideways on a phone instead of widening the page
@@ -47,6 +49,10 @@ export default function DeveloperAccess() {
   React.useEffect(() => { if (error) errorAt.current?.scrollIntoView?.({ block: 'center' }) }, [error])
   // What this instance says about itself: the same document GET /api/v1/instance serves.
   const [instance, setInstance] = React.useState(null)
+  // Whether a disconnect also removes what the app left: only then is there something to ask first.
+  const forgets = disconnectForgets()
+  // The connected app the Disconnect dialog asks about.
+  const [leaving, setLeaving] = React.useState(null)
   // Connected apps that lack a default permission, or were connected in no team (oauth.needsAccess): id → { missing, team }.
   const [needs, setNeeds] = React.useState({})
   // ?update=<connection>&allow=<scope>: the link a refusal handed the agent (registry lacksScopeText).
@@ -294,7 +300,9 @@ export default function DeveloperAccess() {
       <AccountSection title="Connected apps">
       <FinePrint>
         Apps you allowed when they asked to sign in. Each acts as you with the permissions you
-        chose; disconnect one and its next request is refused.
+        chose{forgets
+          ? '. Disconnect one and its next request is refused, and what Slatebox kept only because of it is removed.'
+          : '; disconnect one and its next request is refused.'}
       </FinePrint>
       {updated && <Alert severity="success">Access updated. Ask your agent to try again.</Alert>}
       {apps.filter((token) => needs[token._id]?.missing.length).map((token) => (
@@ -333,7 +341,7 @@ export default function DeveloperAccess() {
             disableGutters
             secondaryAction={
               !token.revokedAt && (
-                <Button size="small" color="error" onClick={() => revoke(token._id)} disabled={busy}>
+                <Button size="small" color="error" onClick={() => (forgets ? setLeaving(token) : revoke(token._id))} disabled={busy}>
                   Disconnect
                 </Button>
               )
@@ -353,6 +361,12 @@ export default function DeveloperAccess() {
           </ListItem>
         )}
       </List>
+      <DisconnectAppDialog
+        app={leaving}
+        busy={busy}
+        onCancel={() => setLeaving(null)}
+        onDisconnect={async () => { await revoke(leaving._id); setLeaving(null) }}
+      />
       </AccountSection>
 
       <AccountSection title="Active tokens">

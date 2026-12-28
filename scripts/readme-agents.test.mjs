@@ -116,9 +116,10 @@ test('a page says a removal is held until it is confirmed, not that it waits for
   assert.equal(readme.split('the agent is told to ask you before it removes anything').length - 1, 3)
 })
 
-test('the undo_my_edit row says when it works: the server refuses it until a person lets the agent edit directly, which Slatebox Cloud has off', () => {
+test('the undo_my_edit row says when it works: an import or a new shape always, any other edit once a person lets the agent edit directly, which Slatebox Cloud has off', () => {
   const row = rows(section('## What agents can do')).find((line) => line.startsWith('| `undo_my_edit` |'))
   const cloud = JSON.parse(readFileSync(new URL('web/app/imports/api/pro/pro-figures.json', root), 'utf8'))
-  assert.match(row, /once a person lets that agent edit directly/)
+  assert.match(row, /newest diagram import or shape change/)
+  assert.match(row, /Its other edits too, .*once a person lets that agent edit directly/)
   if (!cloud.agentsEditDirectly) assert.match(row, /self-hosted Slatebox whose admin turns on direct edits/)
 })
