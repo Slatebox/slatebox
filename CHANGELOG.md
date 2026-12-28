@@ -23,6 +23,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 ### Changed
 
 - **On a phone, "Made with Slatebox" no longer lies over the card on a course's last page.**
+- **On a phone, a project's Share window fits the screen.** Everybody's role, **Invite** and the button that takes a person off are in sight,
+  however long an address is.
 
 ### Fixed
 

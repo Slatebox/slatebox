@@ -109,7 +109,8 @@ export default function ProjectShareDialog({ open, drive, role, onClose }) {
   return (
     <Dialog open={open} onClose={busy ? undefined : leave} fullWidth maxWidth="sm" aria-labelledby="project-share-title">
       <DialogTitle id="project-share-title">Share “{drive?.name}”</DialogTitle>
-      <DialogContent dividers sx={{ display: 'grid', gap: 2 }}>
+      {/* minmax(0, 1fr): the column is never wider than the window, however long an address in it is */}
+      <DialogContent dividers sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 2 }}>
         <Typography variant="body2" color="text.secondary">
           Everyone here gets their role on every slate in this project and its folders. Slates stay their owner’s.
         </Typography>
@@ -121,13 +122,13 @@ export default function ProjectShareDialog({ open, drive, role, onClose }) {
             <Button type="submit" variant="contained" disableElevation disabled={busy || !who.trim()}>Invite</Button>
           </Box>
         )}
-        <Box component="ul" aria-label="People with access" sx={{ m: 0, p: 0, display: 'grid', gap: 1 }}>
+        <Box component="ul" aria-label="People with access" sx={{ m: 0, p: 0, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 1 }}>
           {grants === null && <Typography component="li" sx={{ listStyle: 'none' }} color="text.secondary">Finding who has access…</Typography>}
           {grants && rows.map((row) => (
             <Box component="li" key={row.key} sx={{ listStyle: 'none', display: 'flex', alignItems: 'center', gap: 1 }}>
               <Box sx={{ flex: 1, minWidth: 0 }}>
                 <Typography noWrap>{row.name}</Typography>
-                {row.detail && <Typography variant="caption" color="text.secondary" noWrap component="div">{row.detail}</Typography>}
+                {row.detail && <Typography variant="caption" color="text.secondary" component="div" sx={{ lineHeight: 1.4, overflowWrap: 'anywhere' }}>{row.detail}</Typography>}
               </Box>
               {row.removable && options.length > 0 && options.includes(row.role) ? (
                 <>
