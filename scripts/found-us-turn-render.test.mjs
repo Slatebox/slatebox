@@ -6,7 +6,6 @@ import './pay-sheet-render-hooks.mjs'
 import { createRequire } from 'node:module'
 import test, { mock } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { FOUND_US_PAUSE_MS, foundUsSlate, foundUsWaits } from '../web/app/imports/api/common/found-us.mjs'
 import { GROWTH_CARDS, visibleCards } from '../web/app/imports/api/common/corner-dock.mjs'
@@ -20,11 +19,13 @@ for (const k of ['window', 'document', 'navigator', 'location', 'history', 'loca
 }
 win.matchMedia = (query) => ({ matches: /min-width/.test(query), media: query, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} })
 globalThis.matchMedia = win.matchMedia
+let clock = 1_800_000_000_000 // an hour on for each test, so a key of the last one is long past
 const calls = []
+let guest = false, tipsOn = false, ticket = null
 globalThis.__paySheetTest = {
-  settings: { public: { growth: { on: true } } }, userId: () => 'm1', user: () => ({ _id: 'm1', isAnonymous: false, foundUsAsk: 'due' }),
+  settings: { public: { growth: { on: true }, get personalizedTips() { return tipsOn } } }, userId: () => 'm1', user: () => ({ _id: 'm1', isAnonymous: guest, ...(!guest && { foundUsAsk: 'due' }) }),
   subscribe: () => ({ ready: () => true }), watch: () => () => {},
-  call: async (name, input) => { calls.push([name, input?.step]); return true },
+  call: async (name, input) => { calls.push([name, input?.step ?? input]); return /tips/.test(name) ? ticket : true },
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
@@ -45,7 +46,7 @@ async function open(path, beside = () => null, stored = {}) {
   localStorage.clear(); calls.length = 0
   for (const [key, value] of Object.entries(stored)) localStorage.setItem(key, value)
   win.history.replaceState(null, '', path)
-  mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: 1_800_000_000_000 })
+  mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: clock += 3_600_000 })
   const host = document.createElement('div')
   document.body.appendChild(host)
   const root = createRoot(host)
@@ -53,6 +54,8 @@ async function open(path, beside = () => null, stored = {}) {
   await draw(beside())
   return { draw, done: async () => { await act(async () => root.unmount()); host.remove(); mock.timers.reset() } }
 }
+const tips = () => document.querySelector('[data-signup-tips]')
+const shown = (el) => { for (let at = el; at && at !== document.body; at = at.parentElement) if (getComputedStyle(at).display === 'none') return false; return Boolean(el) }
 const teammate = () => h(CornerDockItem, { order: 15, growth: 'teammate', fallback: { position: 'fixed' } }, h('p', { 'data-other': '' }, 'Bring a teammate'))
 
 test('on a slate it waits for the first change of theirs, and for a pause after the last one', async () => {
@@ -74,8 +77,8 @@ test('on a slate it waits for the first change of theirs, and for a pause after 
 })
 
 test("an agent's work kept on the slate counts, on the page and after a reload", async () => {
-  const first = await open('/canvas/share1')
-  await act(async () => markTeammateKept('share1'))
+  const first = await open('/canvas/kept')
+  await act(async () => markTeammateKept('kept'))
   await pass(FOUND_US_PAUSE_MS + 3000)
   assert.ok(card())
   await first.done()
@@ -87,8 +90,8 @@ test("an agent's work kept on the slate counts, on the page and after a reload",
 })
 
 test('it waits while another card is up, and once up it is not pushed away by the next', async () => {
-  const { draw, done } = await open('/canvas/share1', teammate)
-  await act(async () => markOwnChange('share1'))
+  const { draw, done } = await open('/canvas/beside', teammate)
+  await act(async () => markOwnChange('beside'))
   await pass(FOUND_US_PAUSE_MS + 5000)
   assert.ok(document.querySelector('[data-other]'))
   assert.ok(!card(), 'one card at a time')
@@ -97,7 +100,6 @@ test('it waits while another card is up, and once up it is not pushed away by th
   assert.ok(card(), 'its turn once the other has gone')
   await draw(teammate())
   await pass(3000)
-  const shown = (el) => { for (let at = el; at && at !== document.body; at = at.parentElement) if (getComputedStyle(at).display === 'none') return false; return true }
   assert.ok(shown(card()) && !shown(document.querySelector('[data-other]')), 'Bring a teammate waits behind the question')
   await done()
 })
@@ -115,6 +117,75 @@ test('off the canvas it comes as before, and the rule reads as plain data', asyn
   assert.equal(foundUsWaits({ pathname: '/canvas/b', madeOn: 'a' }), true)
   assert.ok(GROWTH_CARDS.indexOf('foundUs') < GROWTH_CARDS.indexOf('teammate'))
   assert.deepEqual(visibleCards({ cards: ['teammate', 'foundUs'] }), ['foundUs'])
-  // the sign-up tips stand in the same place, so they keep the same turn
-  assert.match(readFileSync(new URL('../web/app/imports/ui/components/SignupTips.jsx', import.meta.url), 'utf8'), /personalizedTips && turn && foundUsCardDue/)
+})
+
+test('it never comes while they type, also when they write to the agent and save nothing', async () => {
+  const { done } = await open('/canvas/typing')
+  const field = document.body.appendChild(document.createElement('textarea'))
+  await act(async () => markOwnChange('typing'))
+  // a key every 3 seconds, longer than hands.mjs calls busy, for a minute
+  for (let k = 0; k < 20; k++) { await act(async () => { field.dispatchEvent(new win.Event('keydown', { bubbles: true })) }); await pass(3000) }
+  assert.ok(!card() && !calls.length, 'not over what they write')
+  await pass(FOUND_US_PAUSE_MS + 2000)
+  assert.ok(card(), 'once they have stopped')
+  field.remove(); await done()
+  // and where nothing else holds it back
+  const other = await open('/library')
+  for (let k = 0; k < 20; k++) { await act(async () => { win.dispatchEvent(new win.Event('keydown')) }); await pass(500) }
+  assert.ok(!card() && !calls.length)
+  await pass(4000)
+  assert.ok(card())
+  await other.done()
+})
+
+test('a dialog in front of it: not shown, and not counted as shown', async () => {
+  const { done } = await open('/canvas/dialog')
+  const dialog = document.body.appendChild(document.createElement('div'))
+  dialog.className = 'MuiDialog-root'
+  dialog.innerHTML = '<div role="dialog" aria-modal="true">Share</div>'
+  await act(async () => markOwnChange('dialog'))
+  await pass(FOUND_US_PAUSE_MS + 5000)
+  assert.deepEqual(calls, [], 'still due')
+  dialog.remove()
+  await pass(3000)
+  assert.ok(shown(card()))
+  await done()
+})
+
+test('the sign-up tips keep the same turn, and their place once they are up', async () => {
+  tipsOn = true; ticket = 'confirm'
+  const { draw, done } = await open('/canvas/tips')
+  await pass(60_000)
+  assert.ok(!tips() && !calls.length, 'nothing made yet')
+  await act(async () => markOwnChange('tips'))
+  await pass(FOUND_US_PAUSE_MS + 3000)
+  assert.ok(shown(tips()))
+  await draw(teammate())
+  await pass(3000)
+  assert.ok(shown(tips()) && !shown(document.querySelector('[data-other]')), 'Bring a teammate waits behind the tips')
+  await done()
+  tipsOn = false
+})
+
+test('no tips to offer this person: the question comes, without waiting for another change', async () => {
+  tipsOn = true; ticket = null
+  const { done } = await open('/canvas/notips')
+  await act(async () => markOwnChange('notips'))
+  await pass(FOUND_US_PAUSE_MS + 5000)
+  assert.ok(!tips() && shown(card()))
+  await done()
+  tipsOn = false
+})
+
+test('what they made as a guest counts once the account is there', async () => {
+  guest = true
+  const { draw, done } = await open('/canvas/saved')
+  await act(async () => markOwnChange('saved'))
+  await pass(FOUND_US_PAUSE_MS + 5000)
+  assert.ok(!card() && !calls.length, 'a guest is never asked')
+  guest = false
+  await draw(null)
+  await pass(3000)
+  assert.ok(shown(card()))
+  await done()
 })

@@ -18,6 +18,7 @@ import {
   foundUsCardDue, foundUsGuess, foundUsHeldOn, foundUsOrder,
 } from '../../api/common/found-us.mjs'
 import { useLocation } from '../router'
+import { onHandsOff } from '../../api/client/hands.mjs'
 import useQuestionTurn from '../common/useQuestionTurn'
 import SignupTips from './SignupTips'
 import { CornerDockItem, DOCK_ORDER } from './CanvasCornerDock'
@@ -50,26 +51,28 @@ function ReferralSurvey() {
   const dialogOpen = Boolean(useAtomValue(registrationDetails)?.registrationOpen)
   // not on the start page a new account lands on: one thing at a time there (found-us.mjs foundUsHeldOn)
   const { pathname } = useLocation()
-  // on a slate: once they have made something there, and no other card is up
-  const turn = useQuestionTurn(pathname)
   // 'ask' (the choices), 'agent' (which one), 'other' (the short line), 'thanks', or null (not showing)
   const [phase, setPhase] = useState(null)
   const [choice, setChoice] = useState(null)
   const [other, setOther] = useState('')
   const asked = useRef(false)
+  // on a slate: once they have made something there, and no other card or dialog is up
+  const turn = useQuestionTurn(pathname, !asked.current && user?.ask === 'due')
   const due = !asked.current && foundUsCardDue({
     member: user?.member, student: user?.student, ask: user?.ask, cloud: Meteor.settings.public?.growth?.on === true, privacy: privacySignal(), dialogOpen,
   }) && !foundUsHeldOn(pathname) && turn
 
   useEffect(() => {
     if (!due) return undefined
-    const timer = setTimeout(() => {
+    let stop = null
+    // and never while they type or hold a press
+    const timer = setTimeout(() => { stop = onHandsOff(() => {
       if (asked.current) return
       asked.current = true
       // only the card whose call moved the account from 'due' shows (a second tab's does not)
       call({ step: 'shown' }).then((mine) => { if (mine === true) setPhase('ask') }, () => {})
-    }, SETTLE_MS)
-    return () => clearTimeout(timer)
+    }) }, SETTLE_MS)
+    return () => { clearTimeout(timer); stop?.() }
   }, [due])
 
   useEffect(() => {

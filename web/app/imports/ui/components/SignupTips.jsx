@@ -12,6 +12,7 @@ import { FOUND_US_ABOVE_COOKIE, foundUsCardDue } from '../../api/common/found-us
 import { CornerDockItem, DOCK_ORDER } from './CanvasCornerDock'
 import { registrationDetails } from '../jotai/atoms'
 import { useLocation } from '../router'
+import { onHandsOff } from '../../api/client/hands.mjs'
 import useQuestionTurn from '../common/useQuestionTurn'
 
 // Share the post-signup slot with the optional referral survey. Registration and
@@ -22,12 +23,10 @@ export default function SignupTips({ children }) {
     return u && { id: u._id, member: u.isAnonymous === false, student: !!u.classroom?.student, ask: u.foundUsAsk }
   }, [])
   const dialogOpen = Boolean(useAtomValue(registrationDetails)?.registrationOpen)
-  // on a slate it waits, as the question does, until they have made something there
-  const turn = useQuestionTurn(useLocation().pathname)
-  const due = Meteor.settings.public.personalizedTips && turn && foundUsCardDue({
+  const due = Meteor.settings.public.personalizedTips && foundUsCardDue({
     ...user, cloud: Meteor.settings.public.growth?.on === true, privacy: privacySignal(), dialogOpen,
   })
-  const returning = Meteor.settings.public.personalizedTips && turn && user?.member && !user.student &&
+  const returning = Meteor.settings.public.personalizedTips && user?.member && !user.student &&
     Meteor.settings.public.growth?.on === true && !privacySignal() && !dialogOpen && !due
   return <Invitation key={user?.id} id={user?.id} welcome={!!due} due={!!(due || returning)}>{children}</Invitation>
 }
@@ -38,10 +37,15 @@ function Invitation({ id, due, welcome, children }) {
   const [subscribe,setSubscribe] = useState(false)
   const [answered,setAnswered] = useState(false)
   const [automatic, setAutomatic] = useState(false)
+  // On a slate it waits as the question does, until they have made something there (useQuestionTurn). Its turn come, it
+  // keeps it: the next card never takes it away while they answer.
+  const [mine, setMine] = useState(false)
+  const turn = useQuestionTurn(useLocation().pathname, due && phase === 'check' && !mine)
+  useEffect(() => { if (due && turn) setMine(true) }, [due, turn])
   useEffect(() => {
-    if (!due || phase !== 'check') return undefined
-    let current = true
-    const timer = setTimeout(async () => {
+    if (!due || !mine || phase !== 'check') return undefined
+    let current = true, stop = null
+    const offer = async () => {
       if (Meteor.userId() !== id || privacySignal()) return setPhase('done')
       try {
         const ticket = await Meteor.callAsync('tips.preference', welcome ? 'offer' : 'return', 'signup')
@@ -63,9 +67,10 @@ function Invitation({ id, due, welcome, children }) {
         setAutomatic(false)
         setPhase(status === 'held' ? 'ask' : 'done')
       }
-    }, 1200)
-    return () => { current = false; clearTimeout(timer) }
-  }, [id, due, welcome, phase])
+    }
+    const timer = setTimeout(() => { stop = onHandsOff(offer) }, 1200)
+    return () => { current = false; clearTimeout(timer); stop?.() }
+  }, [id, due, mine, welcome, phase])
   useEffect(() => {
     if (phase !== 'saved' && phase !== 'off') return undefined
     const timer = setTimeout(() => setPhase('done'), 3000)
