@@ -225,7 +225,9 @@ test("the team list follows the Slates page rule: public, and private ones share
   });
   assert.deepEqual(slateListSelector({ ...base, isAdmin: true }).$or[1], { "options.isPrivate": true });
   assert.equal(slateListSelector({ ...base, orgId: null }), null, "no team, no team list");
-  assert.deepEqual(slateListSelector({ userId: "ana", q: "a.b" }).$and[1], { "options.name": { $regex: "a\\.b", $options: "i" } });
+  const { $regex, $options } = slateListSelector({ userId: "ana", q: "a.b" }).$and[1]["options.name"];
+  const found = (name) => new RegExp($regex, $options).test(name);
+  assert.deepEqual([found("Plan A.B"), found("axb")], [true, false], "the typed words, never a pattern of the person's");
   assert.equal(slateListEntry({ shareId: "x", userId: "ana", options: { isUnlisted: true } }, "ana", "https://a.example").visibility, "unlisted");
 });
 

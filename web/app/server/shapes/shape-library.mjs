@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto'
 import { cleanShapeName, prepareShape } from 'slateboxjs/shapes'
 import { sanitizeArtwork } from 'slateboxjs/operations'
 import { ShapeProblem, cleanDescribe } from './shape-core.mjs'
+import { searchFold, wordsPattern } from '../../imports/api/common/search-fold.mjs'
 
 export const LIMITS = Object.freeze({ perPerson: 500, perTeam: 2000, list: 100, withPaths: 24 })
 const VISIBILITY = ['private', 'team']
@@ -24,7 +25,6 @@ export function cleanCredit(credit) {
   return { text, url }
 }
 
-const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 // What a person may read: their own shapes, and their team's shared ones.
 export function visibleTo(principal) {
@@ -107,8 +107,8 @@ export function createShapeLibrary({ collection, newId, now = () => new Date() }
       const most = Math.max(1, Math.min(LIMITS.list, Number.isInteger(limit) ? limit : 24))
       const parts = removed ? [{ ownerId: principal.userId, kind: DRAWING, removedAt: { $gte: new Date(0) } }] : [visibleTo(principal), DRAWINGS]
       // every word, wherever it stands, singular or plural: "foxes" finds "a sleeping fox"
-      for (const word of (typeof q === 'string' ? q.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [] : []).filter((w) => !['a', 'an', 'the', 'my', 'our', 'of', 'with'].includes(w)).slice(0, 8))
-        parts.push({ words: { $regex: escapeRegex(word.length > 4 ? word.replace(/(?:es|s)$/, '') : word), $options: 'i' } })
+      for (const word of (typeof q === 'string' ? searchFold(q).match(/[\p{L}\p{N}]+/gu) ?? [] : []).filter((w) => !['a', 'an', 'the', 'my', 'our', 'of', 'with'].includes(w)).slice(0, 8))
+        parts.push({ words: wordsPattern(word.length > 4 ? word.replace(/(?:es|s)$/, '') : word) })
       const docs = await collection.find({ $and: parts }).sort({ usedAt: -1, createdAt: -1 }).limit(most).toArray()
       return { drawings: docs.map((doc) => publicDrawing(doc, principal)) }
     },
@@ -145,7 +145,7 @@ export function createShapeLibrary({ collection, newId, now = () => new Date() }
       const parts = [visibleTo(principal), OUTLINES]
       if (scope === 'mine') parts.push({ ownerId: principal.userId })
       if (scope === 'team') parts.push({ visibility: 'team', teamId: principal.teamId ?? '__none__' })
-      if (typeof q === 'string' && q.trim()) parts.push({ name: { $regex: escapeRegex(q.trim().slice(0, 60)), $options: 'i' } })
+      if (typeof q === 'string' && q.trim()) parts.push({ name: wordsPattern(q.trim().slice(0, 60)) })
       const docs = await collection.find({ $and: parts }).sort({ usedAt: -1, createdAt: -1 }).limit(max).toArray()
       const withPath = max <= LIMITS.withPaths || docs.length <= LIMITS.withPaths
       return { shapes: docs.map((doc) => shown(doc, principal, { withPath })) }

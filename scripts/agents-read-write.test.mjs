@@ -250,6 +250,32 @@ test('an ask for a change: nothing is changed during the ask; one card lands in 
   assert.equal(again.say, 'That answer is still on the slate, waiting: approve or decline its card, then ask again for a new one.')
 })
 
+test('an ask in full-width letters is the same ask: a change is planned, the same words are known again, the slate itself is not sent', async () => {
+  const world = makeWorld()
+  const conn = await world.invite()
+  const ask = (request) => world.service.call(world.ada, { connectionId: conn.connectionId, request, selection: ['n0'] })
+  const asked = await ask('ｆｉｌｅ the retry ｂｕｇ')
+  assert.equal(asked.cards.length, 1, 'read as a change')
+  assert.ok(world.prompts.at(-1).user.includes('ｆｉｌｅ the retry ｂｕｇ'), 'and sent as written')
+  assert.equal((await ask('ｆｉｌｅ the retry ｂｕｇ')).repeated, true)
+  assert.equal((await ask('file the retry bug')).repeated, true, 'the same words in plain letters')
+  const other = makeWorld(), read = await other.invite()
+  const sent = await other.service.call(other.ada, { connectionId: read.connectionId, request: 'ｓａｖｅ ｔｈｉｓ ｓｌａｔｅ ｔｏ ｍｙ ｄｒｉｖｅ', selection: [] })
+  assert.match(sent.say, /can't save or send this slate from here/)
+  // a card's own known asks: a lookup the planner never sees, and a change by the card's own words
+  const known = makeWorld({ cards: [{ ...GALLERY[0], id: 'tracker', name: 'Tracker', url: servers.url('/tracker/mcp'), aliases: [], recipe: {
+    intents: [{ key: 'digest', keywords: ['\\bweekly digest\\b'], steps: [{ tool: 'list_issues', args: {} }] }],
+    writes: [{ key: 'log', tool: 'create_issue', keywords: ['\\bfor the log\\b'], clauses: 'any' }],
+  } }] })
+  const tracker = await known.invite()
+  const say = (request) => known.service.call(known.ada, { connectionId: tracker.connectionId, request, selection: [] })
+  await say('ｗｅｅｋｌｙ ｄｉｇｅｓｔ')
+  assert.equal(known.prompts.filter(({ tool }) => tool === 'plan_calls').length, 0, 'the known lookup ran')
+  assert.equal((await say('this one ｆｏｒ ｔｈｅ ｌｏｇ')).cards.length, 1, 'the known change is planned')
+  const planned = known.prompts.at(-1)
+  assert.ok(planned.user.includes('create_issue') && !planned.user.includes('create_comment'), 'with its own tool only')
+})
+
 test('Keep all never approves a card; only the inviter approves it by keeping it alone; the card then says done, with its link', async () => {
   const world = makeWorld()
   const conn = await world.invite()

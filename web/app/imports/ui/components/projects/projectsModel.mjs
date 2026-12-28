@@ -6,6 +6,7 @@
 //
 // A project is a drive (parentId null, rootId === _id) or a folder inside one (at most 6 deep).
 // Folders carry no access of their own: they inherit the drive's.
+import { searchFold } from '../../../api/common/search-fold.mjs'
 
 export const ROLE_RANK = Object.freeze({ none: 0, viewer: 1, commenter: 2, editor: 3, manager: 4, owner: 5 })
 /**
@@ -465,7 +466,7 @@ export function canDropFolder({ folder, targetId, folders, driveId, role, phone 
  */
 export function moveToRows({ drive, folders, what, userId, role, q = '' }) {
   const list = Array.isArray(folders) ? folders : []
-  const words = String(q || '').trim().toLowerCase()
+  const words = searchFold(String(q || '').trim())
   const rows = []
   const judge = (targetId) => (what?.kind === 'folder'
     ? canDropFolder({ folder: what.folder, targetId, folders: list, driveId: drive?._id, role })
@@ -478,7 +479,7 @@ export function moveToRows({ drive, folders, what, userId, role, q = '' }) {
       const verdict = judge(f._id)
       const label = f.name
       const full = [...path, label]
-      if (!words || full.join('/').toLowerCase().includes(words)) rows.push({ id: f._id, label, path: full.join(' › '), depth, disabled: !verdict.ok, reason: verdict.reason })
+      if (!words || searchFold(full.join('/')).includes(words)) rows.push({ id: f._id, label, path: full.join(' › '), depth, disabled: !verdict.ok, reason: verdict.reason })
       walk(f._id, depth + 1, full)
     }
   }

@@ -49,6 +49,7 @@ import { sharingRefusal } from '../sharing/sharing-refusal.mjs'
 import { forgetLeft } from './left-shares.mjs'
 import { shownName } from '../../imports/api/common/person-name.mjs'
 import { authorNameOf } from '../common/slate-authors.mjs'
+import { wordsPattern } from '../../imports/api/common/search-fold.mjs'
 
 /** How long a drive that changed teachers remembers the team-wide role it had (handOver). */
 export const TEAM_GRANT_DAYS = 30
@@ -649,7 +650,7 @@ export function createProjectsCore({
     await withRole(who, projectId, 'open', linkKey)
     const ids = await folderIds(projectId, { nested })
     const selector = await listed(who, ids, linkKey)
-    if (q) selector['options.name'] = { $regex: escapeRegex(q), $options: 'i' }
+    if (q) selector['options.name'] = wordsPattern(q)
     const order = slateSort(sort, dir)
     const projection = { _id: 1, shareId: 1, userId: 1, lastSaved: 1, created: 1, projectId: 1, 'options.name': 1, 'options.description': 1, 'options.isPublic': 1, 'options.isUnlisted': 1 }
     if (order.key === 'owner') return slatesByOwnerName({ slates, users }, selector, { dir: order.dir, limit: Math.min(Math.max(limit, 1), 100), projection })

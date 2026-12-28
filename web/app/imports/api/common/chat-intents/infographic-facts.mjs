@@ -9,6 +9,7 @@
 // facts (ctx.factsHere): "change the 6 to 7" on any other slate stays a drawing edit.
 // Pure (no Meteor): facilitation-run.mjs calls startFact / pressFactCard / startRelayout with its ctx
 // ({ shareId, call(actionId, input) }). Tests: scripts/chat-intents-infographic-facts.test.mjs.
+import { searchFold } from '../search-fold.mjs'
 
 const re = (source) => new RegExp(`^(?:${source})$`, 'i')
 const quoted = (value) => String(value ?? '').trim().replace(/^["“'‘]|["”'’]$/g, '').trim()
@@ -102,7 +103,7 @@ export function findFact(facts = [], said) {
     if (byNumber) return byNumber
     return {}
   }
-  return one(facts.filter((f) => String(f.text ?? '').toLowerCase().includes(want.toLowerCase()))) || {}
+  return one(facts.filter((f) => searchFold(f.text).includes(searchFold(want)))) || {}
 }
 
 /** A source as the card shows it: { title, href? }, or null. */

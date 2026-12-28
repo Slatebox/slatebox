@@ -18,6 +18,7 @@
 //
 // Kinds are named in a namespace: wave 1 has poll, rating and pulse; wave 2 adds learn.* (server-side keys in
 // privatePart, gradeQuiz, the learner 'seat:<roomId>:<seatId>') by registering more kinds, with no schema change.
+import { plainWidth } from '../kept-text.mjs'
 import { plainWords } from '../private-ideas.mjs'
 
 export const ACTIVITY_STATUSES = Object.freeze(['open', 'closed', 'revealed'])
@@ -91,7 +92,7 @@ export const poll = countingKind({
     if (options.length < POLL_OPTIONS.min || options.length > POLL_OPTIONS.max)
       return no(`A poll has ${POLL_OPTIONS.min} to ${POLL_OPTIONS.max} options.`)
     if (options.some((option) => !option)) return no('Every option needs words.')
-    if (new Set(options.map((o) => o.toLowerCase())).size !== options.length) return no('Two options say the same thing.')
+    if (new Set(options.map((o) => plainWidth(o).toLowerCase())).size !== options.length) return no('Two options say the same thing.')
     return ok({ question, options, multi: publicPart.multi === true })
   },
   validateResponse(response, publicPart) {

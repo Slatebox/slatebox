@@ -15,6 +15,7 @@ import { decodeUseKeys } from '../methods/ai/connection-store.mjs'
 import { activeMemberships, asMemberOf, withMembers } from '../teams/memberships.mjs'
 import { isClassesTeamDoc } from '../teams/classes-team.mjs'
 import { PRESENTATION_HIDDEN, SLATE_HIDDEN } from '../../imports/api/common/presentation-private.mjs'
+import { wordsPattern } from '../../imports/api/common/search-fold.mjs'
 
 const BATCH = 500
 // One file goes along under each address the team's slates name it by (a cut-out photo has two: with the photo it was made from
@@ -94,8 +95,8 @@ export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, no
 
   /** Some of the team's slates, by name: { _id, name }. ids: only these; search: words in the name; never one in the trash. */
   async function slatesOf(orgId, { ids = null, search = '', limit = limits.slates } = {}) {
-    const words = String(search).trim().slice(0, 100).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    const query = { orgId, archivedDate: { $exists: false }, ...(ids && { _id: { $in: ids } }), ...(words && { 'options.name': { $regex: words, $options: 'i' } }) }
+    const words = String(search).trim().slice(0, 100)
+    const query = { orgId, archivedDate: { $exists: false }, ...(ids && { _id: { $in: ids } }), ...(words && { 'options.name': wordsPattern(words) }) }
     const rows = await db.slates.find(query, { projection: { _id: 1, 'options.name': 1 }, sort: { 'options.name': 1, _id: 1 }, limit }).toArray()
     return rows.map((row) => ({ _id: row._id, name: nameIn('slates', row) }))
   }

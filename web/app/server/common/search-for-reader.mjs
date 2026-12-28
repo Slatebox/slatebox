@@ -5,8 +5,9 @@
 import { waitingNotes } from '../../imports/api/common/waiting-notes.mjs'
 import { rowForCard } from './slate-for-reader.mjs'
 import { searchFieldsOf } from '../slate-search-fields.mjs'
+import { searchFold } from '../../imports/api/common/search-fold.mjs'
 
-const plain = (text) => String(text ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+const plain = (text) => searchFold(text).normalize('NFD').replace(/\p{M}/gu, '')
 const wordsIn = (text) => plain(text).match(/[\p{L}\p{N}_]+/gu) ?? []
 // words a text search leaves out of what is asked (the common ones of MongoDB's list)
 const SMALL = new Set('a an and are as at be but by for from has have he her his i if in into is it its me my no not of on or our she so than that the their them then there these they this to was we were what when where which who will with you your'.split(' '))

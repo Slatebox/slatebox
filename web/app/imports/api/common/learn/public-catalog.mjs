@@ -17,6 +17,7 @@ import { claimedAuthority } from './course-policy.mjs'
 import { continuePlace } from './course-resume.mjs'
 import { linkedInAddUrl } from './badge-share.mjs'
 import { QUICK_WORDS, offersQuick, quickRunPath } from './course-quick.mjs'
+import { searchFold } from '../search-fold.mjs'
 
 export const CATALOG_LIMITS = Object.freeze({
   quickHitMinutes: 15, // Quick hits: 15 minutes or less
@@ -291,9 +292,9 @@ export function filterCatalog(cards, { topic = null, shelf = null, q = '', limit
   else if (shelf === 'new') list = list.filter((c) => c.isNew)
   else if (shelf === 'quick-hits') list = list.filter((c) => c.minutes > 0 && c.minutes <= limits.quickHitMinutes)
   else if (shelf?.startsWith('topic:')) list = list.filter((c) => c.topic === shelf.slice(6))
-  const words = String(q || '').toLowerCase().match(/[\p{L}\p{N}]+/gu) || []
+  const words = searchFold(q || '').match(/[\p{L}\p{N}]+/gu) || []
   if (words.length) list = list.filter((c) => {
-    const hay = `${c.title} ${c.summary} ${c.topicTitle || ''} ${c.tags.join(' ')} ${c.author}`.toLowerCase()
+    const hay = searchFold(`${c.title} ${c.summary} ${c.topicTitle || ''} ${c.tags.join(' ')} ${c.author}`)
     return words.every((w) => hay.includes(w))
   })
   return [...list].sort(shelf === 'new' ? byNew : byTrending)

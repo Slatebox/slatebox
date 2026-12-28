@@ -34,6 +34,7 @@ import { FeedbackError, centralOn, createFeedback } from './core.mjs'
 import { createRelay } from './relay.mjs'
 import { intakeRoutes } from './intake.mjs'
 import { singleton } from '../singleton'
+import { wordsPattern } from '../../imports/api/common/search-fold.mjs'
 
 export const SETTINGS_ROW = 'feedback'
 const ADDRESS_KEY_ROW = 'feedbackAddressKey'
@@ -59,7 +60,7 @@ const store = {
     // request to delete what they sent).
     if (q) {
       const lower = q.toLowerCase()
-      filter.$or = [{ text: { $regex: q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' } }, { tags: lower }, { 'contact.email': lower }]
+      filter.$or = [{ text: wordsPattern(q) }, { tags: lower }, { 'contact.email': lower }]
     }
     return raw().find(filter, { ...SUMMARY, sort: { createdAt: -1 }, limit }).toArray()
   },

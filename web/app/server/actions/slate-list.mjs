@@ -4,8 +4,8 @@
 // built here, without Meteor, and run by the store (mount.js).
 import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
+import { wordsPattern } from '../../imports/api/common/search-fold.mjs'
 
-const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 /**
  * The Mongo selector for a list, the one slateFilter builds for the Slates page:
@@ -34,7 +34,7 @@ export function slateListSelector({ userId, scope = 'mine', orgId = null, isAdmi
       ],
     })
   } else parts.push({ userId })
-  if (q) parts.push({ 'options.name': { $regex: escapeRegex(q), $options: 'i' } })
+  if (q) parts.push({ 'options.name': wordsPattern(q) })
   return parts.length === 1 ? parts[0] : { $and: parts }
 }
 

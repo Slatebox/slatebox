@@ -1,5 +1,6 @@
 // The fields dashboard search reads (options.searchName, searchDescription, searchText). The
 // server builds them on every save (server/slate-save-core.mjs); no browser sends them.
+import { plainForms } from '../imports/api/common/search-fold.mjs'
 
 // Edge n-grams: "Review" -> "Rev Revi Revie Review", so a partial word finds the slate.
 // (After https://stackoverflow.com/questions/44833817/mongodb-full-and-partial-text-search)
@@ -35,10 +36,17 @@ export function edgeNGrams(text) {
   return parts.join(' ')
 }
 
-export const searchName = (name) => edgeNGrams(name)
-export const searchDescription = (description) => edgeNGrams(description)
+// A word written in other letters ("CO₂") is also there in plain ones, so that a search finds it either way.
+const bothForms = (text) => {
+  const plain = plainForms(text).join(' ')
+  const grams = edgeNGrams(text)
+  return plain ? `${grams.length + 1 + plain.length > FIELD_LIMIT ? grams.slice(0, Math.max(0, FIELD_LIMIT - 1 - plain.length)) : grams} ${plain}`.trim().slice(0, FIELD_LIMIT) : grams
+}
+
+export const searchName = (name) => bothForms(name)
+export const searchDescription = (description) => bothForms(description)
 export const searchText = (nodes) =>
-  edgeNGrams((Array.isArray(nodes) ? nodes : []).map((node) => node?.options?.text ?? '').join(' '))
+  bothForms((Array.isArray(nodes) ? nodes : []).map((node) => node?.options?.text ?? '').join(' '))
 
 export const SEARCH_FIELDS = ['searchName', 'searchDescription', 'searchText']
 

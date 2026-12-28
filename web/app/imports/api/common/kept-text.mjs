@@ -13,8 +13,29 @@ export function keptText(text) {
   return FULL_BRACKET.test(written) ? written.replace(FULL_FORMS, (char) => char.normalize('NFKC')) : written
 }
 
+/** The same letters in their full-width and plain form are the same words (Ａ and A); x² and x2 are not. */
+export const plainWidth = (text) => String(text ?? '').normalize('NFC').replace(FULL_FORMS, (char) => char.normalize('NFKC'))
+
 /**
- * At most `max` characters of a text to keep. Its folded form can be many times as long (one sign becomes 18 letters), and that is
+ * For words that are only ever cut, never refused for their length: the longest beginning of `written` whose folded form is at
+ * most `max` characters, so that a sign that folds longer costs its own place and the rest stays as written.
+ */
+export function cutToFold(written, fold, max) {
+  const whole = (text) => (/[\uD800-\uDBFF]$/.test(text) ? text.slice(0, -1) : text)
+  const start = whole(written.slice(0, max))
+  if (max === Infinity || fold(start).length <= max) return start
+  let low = 0
+  let high = start.length
+  while (high - low > 1) {
+    const middle = Math.floor((low + high) / 2)
+    if (fold(start.slice(0, middle)).length <= max) low = middle
+    else high = middle
+  }
+  return whole(start.slice(0, low))
+}
+
+/**
+ * For words that are refused past a limit: at most `max` characters of a text to keep. Its folded form can be many times as long (one sign becomes 18 letters), and that is
  * the one every check reads, up to the same limit: where it fills the limit, it is what is kept, so nothing passes unread.
  */
 export const keptWithin = (written, folded, max) => (folded.length >= max && folded.length > written.length ? folded : written).slice(0, max)

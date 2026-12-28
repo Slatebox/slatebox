@@ -38,6 +38,7 @@ import { createLaunchNames, createLeave } from './launch-names.mjs'
 import { createFirstAccounts, isDuplicate } from './first-account.mjs'
 import { LTI_LIMIT, createRoutes } from './routes.mjs'
 import { createClassroomSeam, createContentSeam, createScoreSeam } from './seams.mjs'
+import { searchFold } from '../../imports/api/common/search-fold.mjs'
 
 const LtiPlatforms = new Mongo.Collection('ltiPlatforms')
 const LtiToolKeys = new Mongo.Collection('ltiToolKeys')
@@ -199,8 +200,8 @@ const SLATE_FIELDS = { fields: { shareId: 1, 'options.name': 1, userId: 1 } }
 const ownSlates = async (user, q) => {
   const selector = { userId: user._id }
   const rows = await Slates.find(selector, { ...SLATE_FIELDS, sort: { lastSaved: -1 }, limit: 200 }).fetchAsync()
-  const needle = typeof q === 'string' ? q.trim().toLowerCase() : ''
-  return rows.filter((row) => row.shareId && (!needle || String(row.options?.name || '').toLowerCase().includes(needle)))
+  const needle = typeof q === 'string' ? searchFold(q.trim()) : ''
+  return rows.filter((row) => row.shareId && (!needle || searchFold(row.options?.name).includes(needle)))
 }
 export const ltiContent = createContentSeam({
   slate: {

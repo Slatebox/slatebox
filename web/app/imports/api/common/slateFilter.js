@@ -4,6 +4,7 @@ import AuthManager from './AuthManager'
 import CONSTANTS from './constants'
 import { SlateAccess } from './models'
 import { courseSlatesClause } from './course-slates.mjs'
+import { askedBothWays } from './search-fold.mjs'
 
 // opts.orgId: the team a 'team' list is of, as the caller read it: the list, the right in it and what is left out are of one team.
 async function slateFilter(opts) {
@@ -65,7 +66,7 @@ async function slateFilter(opts) {
 
   if (opts.filterString) {
     if (opts.useFullText) {
-      queryable.push({ $text: { $search: opts.filterString } })
+      queryable.push({ $text: { $search: askedBothWays(opts.filterString) } })
     } else {
       const re = { $regex: opts.filterString, $options: 'gi' }
       queryable.push({

@@ -26,6 +26,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 #### Fixed
 
+- **Search finds CO₂ when you type CO2, and the other way round.** The same goes for m² and m2, on My slates, in projects, the
+  library and courses, and for agents.
 - **Raised and lowered numbers, such as 3² and H₂O, stay as you write them in polls, courses and imports.**
 - **Whoever takes over a class can turn off its shared link.**
 - **A presentation keeps the steps you changed.** A step you deleted, moved, reworded or timed yourself stays that way when the presentation

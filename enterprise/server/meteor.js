@@ -93,6 +93,7 @@ import { randomBytes } from 'node:crypto'
 import { drawPicture } from '/server/common/picture-worker.mjs'
 import { deleteStoredFile, storedFileBase, storeImage, storedFileKey } from '/server/common/fileStore'
 import { emailsOfUser } from '/imports/api/common/pasted-secret.mjs'
+import { wordsPattern } from '/imports/api/common/search-fold.mjs'
 
 export const McpConnections = new Mongo.Collection('mcpConnections')
 // Never published: sealed tokens, sign-in flows and registrations stay on the server.
@@ -420,7 +421,7 @@ const slackEventsStore = {
 // modal and /slatebox. The modal's answer checks the person's rights again (forUser).
 async function editableSlates(userId, { query = '', limit = 100 } = {}) {
   const words = String(query || '').trim().slice(0, 80)
-  const named = words ? { 'options.name': { $regex: words.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' } } : {}
+  const named = words ? { 'options.name': wordsPattern(words) } : {}
   const rows = await Slates.find({ userId, ...named }, { sort: { lastSaved: -1 }, limit: Math.min(100, limit), fields: { shareId: 1, 'options.name': 1, creative: 1, nativeCanvasDrawing: 1 } }).fetchAsync()
   return rows.filter(drawable).map((slate) => ({ shareId: slate.shareId, name: String(slate.options?.name || 'Untitled slate').slice(0, 80) }))
 }

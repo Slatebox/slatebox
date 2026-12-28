@@ -22,6 +22,7 @@ import { leftOutNotice } from '../left-out.mjs'
 import { unconfirmedNotice } from '../sign-off-words.mjs'
 import { KEEPER_RECIPE, namesKeeper } from '../sync-words.mjs'
 import { repoSyncWhere, syncedWhere } from './facilitation-words.mjs'
+import { searchFold } from '../search-fold.mjs'
 
 const TRASH_DAYS = 30
 
@@ -76,7 +77,7 @@ export function findNote(nodes, words) {
   const notes = (nodes || []).filter(isNote)
   const exact = notes.filter((node) => noteText(node).toLowerCase() === want)
   if (exact.length === 1) return exact[0]
-  const part = notes.filter((node) => noteText(node).toLowerCase().includes(want))
+  const part = notes.filter((node) => searchFold(noteText(node)).includes(searchFold(want)))
   return part.length === 1 ? part[0] : null
 }
 
@@ -84,7 +85,7 @@ const closest = (rows, words, nameOf) => {
   const want = String(words ?? '').trim().toLowerCase()
   if (!want) return null
   return rows.find((row) => nameOf(row).toLowerCase() === want)
-    ?? (rows.filter((row) => nameOf(row).toLowerCase().includes(want)).length === 1 ? rows.find((row) => nameOf(row).toLowerCase().includes(want)) : null)
+    ?? (rows.filter((row) => searchFold(nameOf(row)).includes(searchFold(want))).length === 1 ? rows.find((row) => searchFold(nameOf(row)).includes(searchFold(want))) : null)
 }
 
 // A keeper's listed name without its parent's agent name in front ("Sync to GitHub: acme/api")

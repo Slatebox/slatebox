@@ -4,6 +4,7 @@
 // other searches (a self-hosted server's snapshot, Cloud's catalog for installs) read only titles and summaries, and a
 // slate item keeps no synonyms of its own. So the search widens a query to the words of the item it means, the same
 // way on every path. Pure: no Meteor.
+import { searchFold, writtenAs } from './search-fold.mjs'
 
 // each row: the words people type (lowercase, whole query) → the words of the item they mean
 const ALIASES = Object.freeze([
@@ -31,18 +32,16 @@ export function searchPhrases(query) {
   return [...new Set([said, ...(row ? row[1] : [])])]
 }
 
-const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-
 /** One case-insensitive pattern for a Mongo $regex that matches any of the query's phrases. */
 export function searchPattern(query) {
   const phrases = searchPhrases(query)
-  return phrases.length ? { $regex: phrases.map(escapeRegex).join('|'), $options: 'i' } : null
+  return phrases.length ? { $regex: phrases.map(writtenAs).join('|'), $options: 'i' } : null
 }
 
 /** Whether any of the texts (title, summary, synonyms…) holds one of the query's phrases. */
 export function matchesSearch(query, texts) {
   const phrases = searchPhrases(query)
   if (!phrases.length) return true
-  const hay = (Array.isArray(texts) ? texts : [texts]).flat().map((text) => String(text ?? '').toLowerCase()).join('\n')
-  return phrases.some((phrase) => hay.includes(phrase))
+  const hay = (Array.isArray(texts) ? texts : [texts]).flat().map(searchFold).join('\n')
+  return phrases.some((phrase) => hay.includes(searchFold(phrase)))
 }

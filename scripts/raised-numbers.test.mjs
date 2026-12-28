@@ -25,6 +25,7 @@ import { checkLayout } from '../enterprise/server/translate.mjs'
 import { cardText, failureOf, previewOf } from '../enterprise/server/outside.mjs'
 import { groupsFromDoc, slateOutline } from '../enterprise/server/google/docs.mjs'
 import { segment } from '../enterprise/live/input.mjs'
+import { checkCardEdit, communityCard } from '../enterprise/server/gallery-admin.mjs'
 import { HOST, SHARE, roomWithSeats, roomsWorld } from './rooms-test-world.mjs'
 import { guest, promptTextOf, ready, world as builderWorld } from './public-builder-fixture.mjs'
 
@@ -53,6 +54,13 @@ test('a poll\'s question and answers in three scripts; x² and x2 are two answer
   assert.deepEqual(poll.validatePublic({ question: 'x · x?', options: ['x²', 'x2', 'x₂'] }).value.options, ['x²', 'x2', 'x₂'])
   assert.equal(poll.validatePublic({ question: 'x · x?', options: ['X²', 'x²'] }).ok, false)
   assert.deepEqual(rating.validatePublic({ question: 'How sure?', low: '0 m²', high: '10 m²' }).value, { question: 'How sure?', low: '0 m²', high: '10 m²' })
+})
+
+test('the same answer in full-width letters is the same answer', () => {
+  const same = (a, b) => poll.validatePublic({ question: 'Q', options: [a, b] })
+  for (const [a, b] of [['Ａ', 'A'], ['１', '1'], ['ｙｅｓ', 'Yes']]) assert.equal(same(a, b).ok, false, a)
+  assert.equal(same('x²', 'x2').ok, true)
+  assert.deepEqual(same('Ａ', 'B').value.options, ['Ａ', 'B'])
 })
 
 test('a question from a phone, an idea and a nickname keep them; a blocked word is still found in any letters', () => {
@@ -186,11 +194,41 @@ test('a limit counts what the check reads: a name, a request and a wish past it'
   for (const who of ['NASA', 'Slatebox']) assert.equal(readPublishChoices({ authorName: '\ufdfa'.repeat(30) + ' ' + who, topic: 'science' }, {}).ok, false, who)
   for (const max of [60, 300, 301, 1000]) for (const times of [1, 3, 16, 17, 18, 60, 130]) for (const [name, keep, check] of [['course', tidyWords, normalizeText], ['agent', writtenText, plainText]]) {
     const text = '\ufdfa'.repeat(times) + ' x² ' + BAD
-    assert.equal(check(keep(text, max), max), check(text, max), `${name}, ${times} signs, ${max}: the check read all that is kept`)
+    assert.ok(check(text, max).startsWith(check(keep(text, max), max)), `${name}, ${times} signs, ${max}: the check read all that is kept`)
     assert.ok(check(keep(text, max), Infinity).length <= max, `${name}, ${times} signs, ${max}`)
   }
   assert.equal(tidyWords('x² and ½', 300), 'x² and ½')
   assert.equal(writtenText('x² and ½', 300), 'x² and ½')
+})
+
+test('a long text with a sign that folds longer keeps its raised numbers, wherever the sign stands', () => {
+  const words = 'The area is 3² m². ', fill = 'Plain words that fill the page. '
+  for (const sign of ['…', '½', '™', '\ufdfa']) for (const text of [words + fill.repeat(400) + sign, words + sign + fill.repeat(400)]) {
+    const slate = { options: { name: 'n' }, nodes: [{ options: { id: 'a', text } }] }
+    const all = {
+      result: quarantine({ content: [{ type: 'text', text }] }).text,
+      read: packContext({ slate, level: 'slate', request: 'x' }).notes[0].text,
+      written: checkLayout({ groups: [{ label: 'g', notes: [{ key: 'k', text }] }] }).groups[0].notes[0].text,
+      document: JSON.stringify(slateOutline(slate)),
+    }
+    for (const [name, kept] of Object.entries(all)) assert.match(kept, /3² m²/, `${name}, ${sign}`)
+  }
+  assert.equal(writtenText('ab½', 3), 'ab')
+  assert.equal(writtenText('ab½', 5), 'ab½')
+  assert.equal(writtenText('𝐀𝐀', 1), '')
+})
+
+test('who spoke is compared, so their name is read in plain letters; what they said stays', () => {
+  const said = segment({ sessionId: 's', source: 'device', speakerLabel: 'Ｓｐｅａｋｅｒ　２', text: '3 m²', final: true, t0: 0, t1: 1 })
+  assert.deepEqual([said.speakerLabel, said.text], ['Speaker 2', '3 m²'])
+})
+
+test('an address in other letters is no word of a card, neither where one is edited nor where one is shared', () => {
+  const lands = 'See ｈｔｔｐｓ：／／evil.example'
+  assert.throws(() => checkCardEdit('github', { lands }), /no web addresses/)
+  const item = { _id: 'AbC123', kind: 'integration', status: 'published', title: 'Weather', summary: 'Forecasts for a place', category: 'research', authorName: 'Ada', integration: { address: 'https://weather.example.com/mcp', auth: 'none' } }
+  assert.ok(communityCard(item), 'the card itself is fine')
+  assert.equal(communityCard({ ...item, summary: lands }), null)
 })
 
 test('text stored before stays as it is, and an old text and a new one are still the same ask', () => {

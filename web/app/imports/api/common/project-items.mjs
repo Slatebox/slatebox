@@ -2,6 +2,7 @@
 // the library as (libraryRef.kind, projects.items.add), else what it was copied from the library as
 // (libraryOrigin.kind), else a slate. An infographic is a slate (§12, native slates): its provenance changes nothing.
 // Pure: the browser, the server and the tests read it.
+import { searchFold } from './search-fold.mjs'
 
 export const PROJECT_ITEM_KINDS = Object.freeze(['slate', 'component', 'presentation'])
 
@@ -54,7 +55,7 @@ export function readAddToProjectRequest(message) {
   return { item, project }
 }
 
-const fold = (text) => String(text ?? '').toLocaleLowerCase('en-US').replace(/[“”"']/g, '').replace(/\s+/g, ' ').trim()
+const fold = (text) => searchFold(text).replace(/[“”"']/g, '').replace(/\s+/g, ' ').trim()
 
 /** The project the words name, among those the person can add to: its name exactly, else the one name that starts with them. */
 export function pickProject(projects, name) {

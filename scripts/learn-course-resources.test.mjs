@@ -384,7 +384,7 @@ test('conversation: shared with no "go now", Slatebox says what it read and asks
 test('conversation: "go now" with one resource builds straight away with no questions asked', async () => {
   const w = resourceWorld()
   const added = await w.builder.addResource(ada, { url: MY_POST_URL })
-  const started = await w.builder.start(ada, { resources: [added.resourceId], brief: 'go now', attest: true })
+  const started = await w.builder.start(ada, { resources: [added.resourceId], brief: 'ｇｏ ｎｏｗ', attest: true }) // in any letters
   assert.equal(started.stage, 'working', 'no interview: it builds at once')
   await w.builder.settled(started.draftId)
   const done = (await w.builder.status(ada, { draftId: started.draftId })).drafts[0]
@@ -401,7 +401,7 @@ test('conversation: "go now" with one resource builds straight away with no ques
   assert.equal((await w2.builder.status(ada, { draftId: s2.draftId })).drafts[0].stage, 'ready')
   const w3 = resourceWorld()
   const s3 = await w3.builder.start(ada, { resources: [MY_POST_URL], attest: true })
-  const talked = await w3.builder.talk(ada, { draftId: s3.draftId, message: 'just build it' })
+  const talked = await w3.builder.talk(ada, { draftId: s3.draftId, message: 'ｊｕｓｔ ｂｕｉｌｄ ｉｔ' })
   assert.equal(talked.stage, 'working')
   assert.equal(toolCalls(w3, 'plan_resource_course').length, 1, '"go now" needs no talk call')
 })
