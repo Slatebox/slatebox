@@ -67,7 +67,8 @@ const SILENT = {
   'web/app/server/oembed/meteor.js': [1, NOBODY],
   'web/app/server/personal/open-slate.mjs': [1, OWN],
   'web/app/server/photos/meteor.js': [1, OWN],
-  'web/app/server/presence/publication.js': [1, LATER],
+  // (its second asks the same of the same person, whether they may edit)
+  'web/app/server/presence/publication.js': [2, LATER],
   'web/app/server/publications.js': [1, NOBODY],
   'web/app/server/sharing/link-owner.js': [1, OWNER],
   'web/app/server/slate-versions/meteor.js': [1, OWNER],
