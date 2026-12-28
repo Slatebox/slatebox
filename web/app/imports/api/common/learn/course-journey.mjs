@@ -41,6 +41,8 @@ const NAMED_TARGET = /^(era|moment|pin|thread):[A-Za-z0-9][A-Za-z0-9_-]{0,63}$|^
 export const JOURNEY_LIMITS = Object.freeze({ before: 3, after: 2, autoMs: 6000, pressRatio: 1.8, cutShare: 0.35, durationMin: 600, durationMax: 4000, scaleStep: 8, pushStep: 60, same: 0.8 })
 /** How much of the screen a move's frame fills (a push comes closest). */
 export const MOVE_FILL = Object.freeze({ overview: 0.94, zoom: 0.88, pan: 0.86, push: 0.8, pull: 0.9 })
+/** How much of the screen a push into a moment's paper or code fills: it is read there, its sheet's edge is the margin. */
+export const PAPER_FILL = 0.94
 /** Moves a phone plays (v1: the rest and push-ins; a phone frames its own column, so wide moves are skipped there). */
 export const PHONE_MOVES = Object.freeze(['push', 'hold'])
 const DIM = 0.3
@@ -187,6 +189,24 @@ export function planJourneys(script, tour, slates) {
   return problems
 }
 
+/**
+ * A lesson longer than one page (course-compile.mjs roomCell: a stop's `pages`) goes on page by page right after its rest,
+ * before anything else its journey shows: one beat a page, read as closely as the first. In place: `pages` becomes beats.
+ */
+export function turnPages(tour) {
+  for (const stop of tour.steps) {
+    const { pages, ...rest } = stop
+    if (!pages) continue
+    delete stop.pages
+    if (!pages.length) continue
+    const beats = rest.beats || [{ id: 'rest', move: 'zoom', reason: 'arrive', rest: true, box: rest.box }]
+    const at = restIndex(beats)
+    const turned = pages.map((box, i) => ({ id: `page-${i + 2}`, move: 'pan', reason: 'detail', page: true, box, fill: stop.camera?.fill ?? PAPER_FILL, after: true, phone: false }))
+    stop.beats = [...beats.slice(0, at + 1), ...turned, ...beats.slice(at + 1)]
+  }
+  return tour
+}
+
 const INTERACTIVE = new Set(['poll', 'confidence', 'predict', 'check', 'reflect', 'eraCheck', 'timeline', 'estimate', 'spectrum', 'rank', 'tree', 'pipeline'])
 const REVEALS = new Set(['timeline', 'estimate', 'predict'])
 
@@ -283,7 +303,7 @@ function expand(name, ctx, part) {
     }
     case 'inspect': {
       const spec = e && (R.get(`specimen:${e}`) || R.get(`quote:${e}`))
-      return spec ? [{ id: 'inspect', move: 'push', reason: 'detail', box: spec.box, focus: [spec.box], deep: true, region: spec.id }] : []
+      return spec ? [{ id: 'inspect', move: 'push', reason: 'detail', box: spec.box, fill: PAPER_FILL, focus: [spec.box], deep: true, region: spec.id }] : []
     }
     case 'connect': {
       const s = place.s
@@ -408,7 +428,8 @@ const sameFocus = (a, b) => JSON.stringify(a || null) === JSON.stringify(b || nu
 
 // ---- a stop's beats as a deck keeps them --------------------------------------------------------------------------
 
-const BEATS_MAX = 6
+// three before, the rest, a lesson's further pages and two after
+const BEATS_MAX = 10
 const finiteN = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0)
 const cleanBox = (b) => (b && typeof b === 'object' ? { x: finiteN(b.x), y: finiteN(b.y), width: Math.max(1, finiteN(b.width)), height: Math.max(1, finiteN(b.height)) } : null)
 const BEAT_TOKEN = /^[A-Za-z0-9][A-Za-z0-9_.:>-]{0,95}$/
@@ -427,7 +448,7 @@ export function cleanBeats(raw) {
     if (!box) return null
     out.push({
       id: b.id, move: b.move, reason: b.reason, box,
-      ...(b.rest === true && { rest: true }), ...(b.after === true && { after: true }),
+      ...(b.rest === true && { rest: true }), ...(b.page === true && { page: true }), ...(b.after === true && { after: true }),
       ...(typeof b.region === 'string' && BEAT_TOKEN.test(b.region) && { region: b.region }),
       ...(Array.isArray(b.path) && b.path.length && { path: b.path.slice(0, 4).map(cleanBox).filter(Boolean) }),
       ...(b.through && { through: cleanBox(b.through) }),

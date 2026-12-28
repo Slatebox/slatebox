@@ -15,7 +15,7 @@
 // offers "Back to stop n", kept inside the stop's explore box (camera.bounds). Present mode (the default) is unchanged.
 // A course compiled with camera journeys (course-journey.mjs) gives its stops beats: Next plays one beat per press (a
 // pan along an era's rail, a push into a paper, a pull back to the moment a question tests), each move with its own
-// focus (everything else dimmed, never hidden); the matte frames only a stop whose boards take answers, at its rest.
+// focus (everything else dimmed, never hidden); the matte frames what is read or answered (learnMode.mjs matteBox).
 import { STYLES, cleanStyleRef } from './presentationStyles.mjs'
 import { facesLoaded, loadSlateFaces } from './slateFaces.mjs'
 import { cameraFor, viewboxFor } from 'slateboxjs'
@@ -23,7 +23,7 @@ import { litOnScreen, stepForScreen, stepTarget } from './presentationCamera.mjs
 import { isPhoneScreen, placesOn } from './presentationCamera.mjs'
 import { litWithGround, slateNoteBoxes } from './presentationDim.mjs'
 import { liftedStep, linesAway } from '../../../api/common/presentation-lift.mjs'
-import { LEARN_WORDS, backMove, beatWords, courseSwipe, exploreLimits, matteRect, gateOpen, stopBox, gateWords, isDrag, keyAction, nextHeld, nextMove, skipBackMove, skipChip, skipMove, stopBoards, stopWords, tapSide, visibleBox, whereWords } from './learnMode.mjs'
+import { LEARN_WORDS, backMove, beatWords, courseSwipe, exploreLimits, matteBox, matteRect, gateOpen, stopBox, gateWords, isDrag, keyAction, nextHeld, nextMove, skipBackMove, skipChip, skipMove, stopBoards, stopWords, tapSide, visibleBox, whereWords } from './learnMode.mjs'
 import { MOVE_FILL, beatDuration, beatIndex, playedBeats, restIndex } from '../../../api/common/learn/course-journey.mjs'
 import { CULLED, CULL_MIN_NOTES, cullView, pinView } from '../../common/viewCull.mjs'
 import { composeCamera } from '../../common/gpuCamera.mjs'
@@ -1818,10 +1818,10 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
     },
     /** The camera rests on stop `index` (landed, or refitted after a resize or the bar's height): the matte frames it. */
     frame(index) {
-      // camera journeys: the matte keeps only a stop whose boards take answers to itself, at its rest; every other
-      // beat shows its neighbors (dimmed) as the context the move was made for
-      const matted = !journeyed(index) || (atRest(index) && stopBoards(steps[index]).length > 0)
-      const rect = paused || !matted ? null : matteRect(stopBox(steps[index], size().w), shownNow(), size(), 16, steps.map((step) => step?.box))
+      // what is read is read alone (learnMode.mjs matteBox): a stop at its rest, a lesson's further pages, a push into
+      // its paper; every other beat shows its neighbors (dimmed) as the context the move was made for
+      const box = journeyed(index) ? matteBox(steps[index], beatsOf(index)[beat()], size().w) : stopBox(steps[index], size().w)
+      const rect = paused || !box ? null : matteRect(box, shownNow(), size(), 16, steps.map((step) => step?.box))
       matte.hidden = !rect
       if (!rect) return
       matte.style.left = `${rect.left}px`

@@ -56,7 +56,7 @@ import {
 import { RATING_STATION, STATION_KINDS, checkQuestions, groupMembers, isCheckGroup, stationBoard } from './course-stations.mjs'
 import { PHONE, phoneHead, phoneStation, placePhoneColumn } from './course-phone.mjs'
 import { region, regionKey, shiftRegions, unionOf } from './course-regions.mjs'
-import { buildsOnList, planJourneys } from './course-journey.mjs'
+import { buildsOnList, planJourneys, turnPages } from './course-journey.mjs'
 import { keyFactsByExhibit } from './course-teach.mjs'
 import { markedQuick, wantsQuick } from './course-quick.mjs'
 import { taughtQuick } from './course-quick-teach.mjs'
@@ -152,6 +152,7 @@ function moveCell(c, dx, dy) {
   for (const stop of c.stops.values()) {
     stop.box = { ...stop.box, x: Math.round(stop.box.x + dx), y: Math.round(stop.box.y + dy) }
     if (stop.explore) stop.explore = { box: { ...stop.explore.box, x: Math.round(stop.explore.box.x + dx), y: Math.round(stop.explore.box.y + dy) } }
+    if (stop.pages) stop.pages = stop.pages.map((b) => ({ ...b, x: Math.round(b.x + dx), y: Math.round(b.y + dy) }))
     if (stop.narrow) stop.narrow = { ...stop.narrow, x: Math.round(stop.narrow.x + dx), y: Math.round(stop.narrow.y + dy) }
   }
   return c
@@ -165,8 +166,10 @@ function absorb(into, c) {
 const mark = (c, ctx, id, kind, box, extra) => { if (ctx.camera && box) c.regions.push(region(id, kind, box, extra)) }
 const art = (id, tokens) => (kitPiece(id) ? kitArtwork(id, tokens) : null)
 
-/** The chapter: kicker, display title, body and the era's kit scene. `scale` < 1 for a chapter inside an era. */
+/** The chapter: chapterPage; a walked version's: kicker, display title, body and the era's kit scene, one under the other
+ * (`scale` < 1 for a chapter inside an era). */
 function chapterCell(step, era, ctx, { width = 1500, scale = 1 } = {}) {
+  if (!ctx.callouts) return chapterPage(step, era, ctx)
   const c = cell()
   const p = era.palette, L = looks(p, ctx.T)
   const s = (n) => Math.round(n * scale)
@@ -201,6 +204,44 @@ function chapterCell(step, era, ctx, { width = 1500, scale = 1 } = {}) {
   return c
 }
 
+/** A chapter: its words on the left and its scene on the right on a plate of their own, read as large as a room's page. */
+function chapterPage(step, era, ctx) {
+  const c = cell()
+  const p = era.palette, L = looks(p, ctx.T)
+  const id = (part) => noteId(step.id, part)
+  const scene = step.hero?.scene && art(step.hero.scene, sceneTokens(p))
+  const width = ROOM_W, pad = 60, artW = scene ? 760 : 0
+  const inner = width - 2 * pad - (scene ? artW + 70 : 0)
+  const title = text(step.headline) || step.title
+  const parts = [['kicker', text(step.kicker) || era.span || era.title, L.kicker(26, p.accent), 20], ['title', title, L.display(title.length > 60 ? 64 : 80), 26], ['body', text(step.body), L.body(32, p.muted), 0]].filter(([, words_]) => words_)
+  const tall = parts.map(([, words_, look]) => textHeight(words_, look, inner))
+  const wordsH = tall.reduce((sum, h, i) => sum + h + (i < parts.length - 1 ? parts[i][3] : 0), 0)
+  const height = Math.round(Math.max(wordsH, artW / 2) + 2 * pad)
+  c.nodes.push(panel(id('plate'), 0, 0, width, height, { fill: p.bg2, gradient: gradient(p.bg2, p.bg, 135), edge: p.accent, edgeWidth: 2, edgeOpacity: 0.35 }))
+  let y = (height - wordsH) / 2
+  parts.forEach(([part, words_, look, gap], i) => { c.nodes.push(words(id(part), pad, y, inner, tall[i], words_, look)); y += tall[i] + gap })
+  if (scene) c.nodes.push(artNote(id('scene'), width - pad - artW, (height - artW / 2) / 2, artW, artW / 2, scene, p.bg2))
+  c.width = width; c.height = height
+  c.stops.set(step.id, { box: { x: 0, y: 0, width, height }, fill: PAGE_FILL })
+  mark(c, ctx, `chapter:${step.id}`, 'chapter', c.stops.get(step.id).box, { era: era.id })
+  c.phone.push(chapterPhone(step, era, ctx))
+  return c
+}
+
+/** A chapter on a phone: the same notes in one column, its scene over its words. */
+function chapterPhone(step, era, ctx) {
+  const p = era.palette, L = looks(p, ctx.T)
+  const id = (part) => noteId(step.id, part)
+  const w = PAGE.phone.width - 2 * PAGE.phone.pad
+  const blocks = []
+  const put = (part, words_, look) => { if (words_) { const height = textHeight(words_, look, w); blocks.push({ nodes: [words(id(part), 0, 0, w, height, words_, look)], height }) } }
+  if (step.hero?.scene && art(step.hero.scene, sceneTokens(p))) blocks.push({ nodes: [{ id: id('scene'), x: 0, y: 0, width: w, height: w / 2 }], height: w / 2 })
+  put('kicker', text(step.kicker) || era.span || era.title, L.kicker(22, p.accent))
+  put('title', text(step.headline) || step.title, L.display(46))
+  put('body', text(step.body), L.body(28, p.muted))
+  return phoneReading(step.id, blocks, { plate: id('plate') })
+}
+
 /** What a source card says: the artifact's type and date, its headline (the fact it supports, when the course gives
  * one, else its title) and who made it. → { meta, head, by } */
 function cardWords(a) {
@@ -210,25 +251,27 @@ function cardWords(a) {
     by: [a.authors || a.org, a.venue].filter(Boolean).join(' · '),
   }
 }
-const CARD_HEAD = (T) => ({ family: T.display, size: 17, weight: 600 })
-const CARD_BY = (T) => ({ family: T.text, size: 12 })
+/** A source card's type: as it walked, on a wide screen, and on a phone. */
+const CARD_TYPE = Object.freeze({ walked: { head: 17, by: 12, top: 34 }, wide: { head: 22, by: 16, top: 42 }, phone: { head: 28, by: 22, top: 56 } })
+const CARD_HEAD = (T, type) => ({ family: T.display, size: type.head, weight: 600 })
+const CARD_BY = (T, type) => ({ family: T.text, size: type.by })
 /** How tall a source card must be to hold its words at width w. */
-const cardHeight = (a, w, T) => {
+const cardHeight = (a, w, T, type = CARD_TYPE.walked) => {
   const { head, by } = cardWords(a)
-  return Math.max(150, 34 + textHeight(head, CARD_HEAD(T), w - 28) + 10 + textHeight(by, CARD_BY(T), w - 28) + 10)
+  return Math.max(150, type.top + textHeight(head, CARD_HEAD(T, type), w - 28) + 10 + textHeight(by, CARD_BY(T, type), w - 28) + 10)
 }
 
 /** A source card: its type and date, its headline and who made it; the card opens its page. */
-function sourceCard(c, base, a, x, y, w, h, p, T) {
+function sourceCard(c, base, a, x, y, w, h, p, T, type = CARD_TYPE.walked) {
   const id = (part) => noteId(base, part)
   const { meta, head, by } = cardWords(a)
   c.nodes.push(panel(id('card'), x, y, w, h, { fill: p.ink, edge: p.accent2, edgeWidth: 1, edgeOpacity: 0.6, link: a.url }))
-  c.nodes.push(words(id('meta'), x + 14, y + 10, w - 28, 22, meta, { family: T.mono, size: 12, color: p.bg2, tracking: 0.08, upper: true }))
-  const headH = textHeight(head, CARD_HEAD(T), w - 28)
-  c.nodes.push(words(id('title'), x + 14, y + 34, w - 28, headH, head, { ...CARD_HEAD(T), color: p.bg }))
+  c.nodes.push(words(id('meta'), x + 14, y + 10, w - 28, type.top - 12, meta, { family: T.mono, size: type.by, color: p.bg2, tracking: 0.08, upper: true }))
+  const headH = textHeight(head, CARD_HEAD(T, type), w - 28)
+  c.nodes.push(words(id('title'), x + 14, y + type.top, w - 28, headH, head, { ...CARD_HEAD(T, type), color: p.bg }))
   if (by) {
-    const byH = textHeight(by, CARD_BY(T), w - 28)
-    c.nodes.push(words(id('by'), x + 14, y + h - byH - 8, w - 28, byH, by, { ...CARD_BY(T), color: p.bg2 }))
+    const byH = textHeight(by, CARD_BY(T, type), w - 28)
+    c.nodes.push(words(id('by'), x + 14, y + h - byH - 8, w - 28, byH, by, { ...CARD_BY(T, type), color: p.bg2 }))
   }
   return { x, y, width: w, height: h }
 }
@@ -244,6 +287,13 @@ export function specimenLead(x) {
 /** The year a date names ('2013-12' → '2013'), or ''. */
 const yearOf = (date) => String(date || '').match(/^\d{4}/)?.[0] || ''
 
+/** A specimen's type: as it walked, beside a room's page, and on a phone (its sheet as wide as the phone's column). */
+const SPECIMEN_TYPE = Object.freeze({
+  walked: { pad: 36, meta: 15, year: 30, head: 34, by: 18, kicker: 14, quote: 26, quoteBy: 15, said: 24 },
+  wide: { pad: 44, meta: 18, year: 34, head: 40, by: 22, kicker: 18, quote: 30, quoteBy: 22, said: 28 },
+  phone: { pad: 24, edge: 22, meta: 19, year: 30, head: 36, by: 26, kicker: 20, quote: 28, quoteBy: 25, said: 27 },
+})
+
 /**
  * A paper's specimen (camera journeys, L3): the room's lead artifact as a title page, made to be read when the camera
  * pushes into it, in the course's display type: its year and where it appeared, the title and who made it, then what it
@@ -252,9 +302,10 @@ const yearOf = (date) => String(date || '').match(/^\d{4}/)?.[0] || ''
  * course's own words: nothing here is written for the card. The sheet opens its page.
  * → { nodes, box, quoteBox }: quoteBox frames the quote on the sheet (the moment's `quote` region), else null.
  */
-function specimenCard(base, a, x, y, w, p, T, { quote = null, why = '', whyLabel = 'Why it mattered' } = {}) {
+function specimenCard(base, a, x, y, w, p, T, { quote = null, why = '', whyLabel = 'Why it mattered', type = SPECIMEN_TYPE.walked } = {}) {
   const id = (part) => noteId(base, part)
-  const inner = w - 72
+  const pad = type.pad
+  const inner = w - 2 * pad
   const kind = ARTIFACT_WORDS[a.type] || 'Page'
   const year = yearOf(a.date)
   const where = text(a.venue) || (a.authors ? '' : text(a.org))
@@ -263,22 +314,24 @@ function specimenCard(base, a, x, y, w, p, T, { quote = null, why = '', whyLabel
   // what the source supports, as a source card says it (never its check phrase: that may be a question's answer)
   const said = !quote && text(a.summary) && text(a.summary).toLowerCase() !== head.toLowerCase() ? text(a.summary) : ''
   const looks = {
-    meta: { family: T.mono, size: 15, color: p.bg2, tracking: 0.1, upper: true },
-    year: { family: T.display, size: 30, weight: 700, color: p.bg },
-    head: { family: T.display, size: 34, weight: 600, color: p.bg },
-    by: { family: T.text, size: 18, color: p.bg2, italic: true },
-    kicker: { family: T.mono, size: 14, color: p.bg2, tracking: 0.12, upper: true },
-    quote: { family: T.display, size: 26, weight: 400, color: p.bg, italic: true },
-    quoteBy: { family: T.mono, size: 15, color: p.bg2 },
-    said: { family: T.display, size: 24, color: p.bg },
-    why: { family: T.display, size: 24, color: p.bg },
+    meta: { family: T.mono, size: type.meta, color: p.bg2, tracking: 0.1, upper: true },
+    year: { family: T.display, size: type.year, weight: 700, color: p.bg },
+    head: { family: T.display, size: type.head, weight: 600, color: p.bg },
+    by: { family: T.text, size: type.by, color: p.bg2, italic: true },
+    kicker: { family: T.mono, size: type.kicker, color: p.bg2, tracking: 0.12, upper: true },
+    quote: { family: T.display, size: type.quote, weight: 400, color: p.bg, italic: true },
+    quoteBy: { family: T.mono, size: type.quoteBy, color: p.bg2 },
+    said: { family: T.display, size: type.said, color: p.bg },
+    why: { family: T.display, size: type.said, color: p.bg },
   }
   const nodes = []
-  let cy = y + 36
+  const edge = type.edge ?? 36
+  let cy = y + edge
   const put = (part, words_, look, gap, dx = 0) => {
     if (!words_) return 0
-    const h = textHeight(words_, look, inner - dx)
-    nodes.push(words(id(part), x + 36 + dx, cy, inner - dx, h, words_, look))
+    // (a word that just fits by the measure wraps in some faces: it is measured a little narrower than it is drawn)
+    const h = type === SPECIMEN_TYPE.walked ? textHeight(words_, look, inner - dx) : (look.family === T.mono ? monoHeight : textHeight)(words_, look, inner - dx - 14)
+    nodes.push(words(id(part), x + pad + dx, cy, inner - dx, h, words_, look))
     cy += h + gap
     return h
   }
@@ -295,7 +348,7 @@ function specimenCard(base, a, x, y, w, p, T, { quote = null, why = '', whyLabel
     put('quote', '“' + text(quote.text) + '”', looks.quote, 10, 40)
     put('quote-by', '— ' + text(quote.by), looks.quoteBy, 0, 40)
     // (a note is at least 20 wide)
-    nodes.push(panel(id('quote-bar'), x + 36, qTop, 20, cy - qTop, { fill: p.accent, shape: 'rectangle' }))
+    nodes.push(panel(id('quote-bar'), x + pad, qTop, 20, cy - qTop, { fill: p.accent, shape: 'rectangle' }))
     quoteBox = { x, y: top - 18, width: w, height: Math.round(cy - top + 36) }
     cy += why ? 30 : 0
   }
@@ -305,7 +358,7 @@ function specimenCard(base, a, x, y, w, p, T, { quote = null, why = '', whyLabel
     put('why-k', whyLabel, looks.kicker, 12)
     put('why', why, looks.why, 0)
   }
-  const box = { x, y, width: w, height: Math.round(cy - y + 36) }
+  const box = { x, y, width: w, height: Math.round(cy - y + edge) }
   // a sheet on the room, as a source card is on its tray (not a block of its own)
   return { nodes: [panel(id('sheet'), x, y, w, box.height, { fill: p.ink, edge: p.accent2, edgeWidth: 2, edgeOpacity: 0.8, link: a.url }), ...nodes], box, quoteBox }
 }
@@ -320,53 +373,111 @@ function specimenCard(base, a, x, y, w, p, T, { quote = null, why = '', whyLabel
 // every word on the card reads at 12.5 px or more when the camera pushes into it at 1440 wide (a card of 16 lines is framed
 // at about 0.57): code, its numbers, fine print and the caption all 22 (21 measured 12.0 px on a 16-line card)
 export const CODE_TYPE = Object.freeze({ size: 22, numbers: 22, small: 22, lineHeight: 1.45, advance: 0.6 })
-function codeCard(base, code, x, y, w, p, T) {
+/** Beside a room's page the card is as wide as the page and read from as far: a size up. On a phone its lines wrap, and it is
+ * cut into pages a phone shows whole. */
+export const CODE_WIDE = Object.freeze({ ...CODE_TYPE, size: 26, numbers: 26, small: 24, caption: 29, wraps: true })
+const CODE_PHONE = Object.freeze({ ...CODE_TYPE, size: 22, numbers: 17, small: 20, caption: 26, pad: 16, numW: 48, gap: 6, tall: 900, wraps: true })
+/** How many rows a line of code wraps to in `chars` characters: at its spaces, a longer word cut. */
+function codeRows(line, chars) {
+  const most = Math.max(4, Math.floor(chars))
+  let rows = 1, used = 0
+  for (const word of line.split(' ')) {
+    if (used && used + 1 + word.length > most) { rows += 1; used = 0 }
+    used += (used ? 1 : 0) + word.length
+    while (used > most) { rows += 1; used -= most }
+  }
+  return rows
+}
+/**
+ * How wide to set a line of code that holds a word longer than the line. The engine shrinks a word of up to twice the line to
+ * fit it whole, which a phone draws too small to read; a longer one it breaks after a point, a dash or a sign (its
+ * core/wrapText.ts), at full size. So such a word gets a line less than half as long. → characters
+ */
+function codeChars(line, chars) {
+  const longest = Math.max(...line.split(' ').map((word) => word.length))
+  return longest > chars / 0.85 && longest <= 2 * chars ? Math.floor(longest / 2 - 1.5) : chars
+}
+/** The rows such a line takes, its long words broken as the engine breaks them. */
+function brokenRows(line, chars) {
+  let rows = 1, used = 0
+  for (const word of line.split(' ')) {
+    const pieces = word.length > 2 * chars ? word.split(/(?<=[/.\-_?&=#])(?=.)/u) : [word]
+    for (const [i, piece] of pieces.entries()) {
+      const space = used && i === 0 ? 1 : 0
+      if (used && used + space + piece.length > chars) { rows += 1; used = piece.length } else used += space + piece.length
+    }
+  }
+  return rows
+}
+/** How tall words set in the monospace face are: by its letters' width, which the general measure takes for narrower. */
+const monoHeight = (words_, look, width) => (text(words_) ? Math.max(textHeight(words_, look, width), Math.round(codeRows(text(words_), (width - 10) / (look.size * (CODE_TYPE.advance + (look.tracking || 0)))) * look.size * LINE)) : 0)
+function codeCard(base, code, x, y, w, p, T, CODE = CODE_TYPE) {
   const id = (part) => noteId(base, part)
-  const pad = 32, numW = 58, gap = 18
+  const pad = CODE.pad ?? 32, numW = CODE.numW ?? 58, gap = CODE.gap ?? 18
   const lit = new Set(code.highlight || [])
-  const look = { family: T.mono, size: CODE_TYPE.size, color: p.ink }
-  const row = Math.round(CODE_TYPE.size * CODE_TYPE.lineHeight)
+  const look = { family: T.mono, size: CODE.size, color: p.ink }
+  const row = Math.round(CODE.size * CODE.lineHeight)
   const textW = w - pad * 2 - numW - gap
   const nodes = []
   let cy = y + 26
-  const meta = { family: T.mono, size: CODE_TYPE.small, color: p.accent2, tracking: 0.12, upper: true }
+  const meta = { family: T.mono, size: CODE.small, color: p.accent2, tracking: 0.12, upper: true }
   nodes.push(words(id('kicker'), x + pad, cy, w - pad * 2, 30, 'Code · zoom in', meta))
   cy += 40
   const file = `${text(code.file)} · lines ${code.from}–${code.from + code.lines.length - 1}`
-  const fileH = textHeight(file, { family: T.mono, size: CODE_TYPE.small }, w - pad * 2)
-  nodes.push(words(id('file'), x + pad, cy, w - pad * 2, fileH, file, { family: T.mono, size: CODE_TYPE.small, color: p.muted }))
+  const tall = CODE.wraps ? monoHeight : textHeight
+  const fileH = tall(file, { family: T.mono, size: CODE.small }, w - pad * 2)
+  nodes.push(words(id('file'), x + pad, cy, w - pad * 2, fileH, file, { family: T.mono, size: CODE.small, color: p.muted }))
   cy += fileH + 18
   const under = []
+  // on a phone the lines start at the margin: the spaces every line begins with are left out
+  const shared = CODE.tall ? Math.min(...code.lines.filter((line) => line.trim()).map((line) => /^ */.exec(line)[0].length)) : 0
+  const pages = []
+  let from = y
+  // a phone's page ends where the next part would pass it; the next one starts clear of it
+  const turn = (h) => {
+    if (!CODE.tall || cy + h + 26 - from <= CODE.tall) return
+    pages.push({ x, y: from, width: w, height: Math.round(cy + 14 - from) })
+    cy += 80
+    from = Math.round(cy - 20)
+  }
   code.lines.forEach((line, i) => {
     const n = code.from + i
     // the indentation as written: a note trims its leading spaces, so the line is set in by as many characters
-    const lead = /^ */.exec(line)[0].length
-    const indent = Math.round(lead * CODE_TYPE.size * CODE_TYPE.advance)
+    const lead = /^ */.exec(line)[0].length - (line.trim() ? shared : 0)
+    const indent = Math.round(lead * CODE.size * CODE.advance)
     const shown = line.trim()
-    const h = shown ? Math.max(row, textHeight(shown, { ...look, lineHeight: CODE_TYPE.lineHeight }, textW - indent)) : row
+    const chars = (textW - indent - 10) / (CODE.size * CODE.advance)
+    const set = CODE.tall && shown ? codeChars(shown, chars) : chars
+    const lineW = set === chars ? textW - indent : Math.round(set * CODE.size * CODE.advance) + 10
+    const h = shown ? Math.max(row, textHeight(shown, { ...look, lineHeight: CODE.lineHeight }, lineW), CODE.wraps ? (set === chars ? codeRows : brokenRows)(shown, set) * row : 0) : row
+    turn(h)
     if (lit.has(n)) {
       under.push(panel(id(`lit${n}`), x + 10, cy - 3, w - 20, h + 6, { fill: p.bg2, shape: 'rectangle' }))
       // the engine's narrowest note is 20 wide: the bar sits in the margin, left of the line numbers
       under.push(panel(id(`bar${n}`), x + 8, cy - 3, 20, h + 6, { fill: p.accent, shape: 'rectangle' }))
     }
-    nodes.push(words(id(`n${n}`), x + pad, cy + 1, numW, row, String(n), { family: T.mono, size: CODE_TYPE.numbers, color: lit.has(n) ? p.accent : p.muted, align: 'right' }))
-    if (shown) nodes.push(words(id(`l${n}`), x + pad + numW + gap + indent, cy, textW - indent, h, shown, { ...look, lineHeight: CODE_TYPE.lineHeight, ...(lit.has(n) && { weight: 600 }) }))
+    nodes.push(words(id(`n${n}`), x + pad, cy + 1, numW, row, String(n), { family: T.mono, size: CODE.numbers, color: lit.has(n) ? p.accent : p.muted, align: 'right' }))
+    if (shown) nodes.push(words(id(`l${n}`), x + pad + numW + gap + indent, cy, lineW, h, shown, { ...look, lineHeight: CODE.lineHeight, ...(lit.has(n) && { weight: 600 }) }))
     cy += h
   })
   cy += 20
+  const credit = `${text(code.copyright)} · ${text(code.license)} License`
+  const crLook = { family: T.mono, size: CODE.small, color: p.muted }
+  const crH = tall(credit, crLook, w - pad * 2)
   if (text(code.caption)) {
-    const capLook = { family: T.text, size: 22, color: p.ink }
+    const capLook = { family: T.text, size: CODE.caption ?? CODE.small, color: p.ink }
     const ch = textHeight(text(code.caption), capLook, w - pad * 2)
+    // what the code says and whose it is stay together: a page of the license alone says nothing
+    turn(ch + 14 + crH)
     nodes.push(words(id('caption'), x + pad, cy, w - pad * 2, ch, text(code.caption), capLook))
     cy += ch + 14
   }
-  const credit = `${text(code.copyright)} · ${text(code.license)} License`
-  const crLook = { family: T.mono, size: CODE_TYPE.small, color: p.muted }
-  const crH = textHeight(credit, crLook, w - pad * 2)
+  turn(crH)
   nodes.push(words(id('license'), x + pad, cy, w - pad * 2, crH, credit, crLook))
   cy += crH + 26
   const box = { x, y, width: w, height: Math.round(cy - y) }
-  return { nodes: [panel(id('sheet'), x, y, w, box.height, { fill: p.bg, edge: p.accent, edgeWidth: 2, edgeOpacity: 0.7, link: code.url }), ...under, ...nodes], box }
+  if (pages.length) pages.push({ x, y: from, width: w, height: Math.round(cy - from) })
+  return { nodes: [panel(id('sheet'), x, y, w, box.height, { fill: p.bg, edge: p.accent, edgeWidth: 2, edgeOpacity: 0.7, link: code.url }), ...under, ...nodes], box, ...(pages.length && { pages }) }
 }
 
 /**
@@ -396,6 +507,24 @@ export const SOFT_KINDS = Object.freeze(new Set(['spectrum']))
  */
 export const softStation = (step) => SOFT_KINDS.has(step?.kind) || (step?.kind === 'rank' && step.answer === undefined)
 
+/**
+ * How wide a station's plate is: as narrow as its board and its question allow while a wide screen (STAGE, what the course
+ * bar and the buttons leave of 1440 by 900) frames it as close as it can, so a board fills its plate instead of standing
+ * small in the middle of an empty one. Never past `most` unless the board itself is wider.
+ */
+const STAGE = Object.freeze({ width: 1440, height: 704 })
+const PLATE_MIN = 920
+function plateWidth(prompt, look, footprint, most, reveal) {
+  const least = Math.max(PLATE_MIN, footprint.width + 120)
+  let best = { width: least, scale: 0 }
+  for (let width = least; width === least || width <= most; width += 60) {
+    const height = LEAD.top + textHeight(prompt, look, width - 2 * LEAD.pad) + LEAD.gap + BOARD_TITLE_ROOM + footprint.height + (reveal ? 130 : 0) + 44
+    const scale = Math.min(STAGE.width / width, STAGE.height / height)
+    if (scale > best.scale * 1.01) best = { width, scale }
+  }
+  return best.width
+}
+
 function stationCell(step, era, ctx, minWidth, spec = STATION_KINDS[step.kind], opts = {}) {
   const c = cell()
   const p = era.palette, T = ctx.T, L = looks(p, T)
@@ -405,13 +534,14 @@ function stationCell(step, era, ctx, minWidth, spec = STATION_KINDS[step.kind], 
   const built = opts.built || stationBoard(step, { checks: ctx.checks, revealNote })
   built.model = themed(built.model, p)
   const style = boardStyle(p, T, step.kind)
-  const layout = boardLayout(step.kind)
+  // (a tree is told the room it was given: it stands in the middle of it from the start and grows to both sides)
+  const layout = boardLayout(step.kind) ?? (step.kind === 'tree' && ctx.callouts !== true ? { width: built.size.width } : null)
   const measured = !built.size || built.measure ? boardFootprint(built.model, style, layout) : null
   const footprint = !built.size ? measured
     : measured ? { width: Math.max(built.size.width, measured.width), height: Math.max(built.size.height, measured.height), notes: Math.max(built.size.notes, measured.notes) } : built.size
-  const width = Math.max(minWidth, footprint.width + 120)
   const prompt = opts.prompt ?? (step.kind === 'eraCheck' ? eraCheckPrompt(checkQuestions(step, ctx.checks).length, checkMark(step, ctx)) : text(step.prompt || step.question?.prompt) || step.title)
   const callouts = ctx.callouts === true
+  const width = callouts ? Math.max(minWidth, footprint.width + 120) : plateWidth(prompt, L.display(LEAD.size, p.ink), footprint, minWidth, Boolean(revealNote))
   const promptW = callouts ? width - 400 - 56 : width - 2 * LEAD.pad
   const promptLook = L.display(callouts ? 40 : LEAD.size, p.ink)
   const ph = textHeight(prompt, promptLook, promptW)
@@ -474,19 +604,17 @@ export const CHROME_GROWTH = 1.6
 
 /** The narrowest a check group's question station is, and the gaps of its room. */
 const GROUP = Object.freeze({ min: 1100, gap: 120, pad: 80 })
+/** A check group's own line (how many questions, what passes) over its first question: no box of its own and close to it, so the two are framed nearly as close as the question alone. */
+const GROUP_LINE = Object.freeze({ size: 26, small: 21, most: 34, top: 4, gap: 8 })
 /**
  * On a phone, how far above its first question a check group's own plate stands: clear of that question's stop, so the
  * stop shows none of it (at 18 the plate's bottom edge showed as a cut-off sliver under the check strip).
  */
 const PHONE_HEAD_GAP = 260
-/** The tallest a check group's first stop is with its era check's plate over it (a 1440 screen reads it at about 13px). */
-const GROUP_STOP_TALL = 1100
-/**
- * The same for a first question that is an estimate: a 1440 screen (about 640 of slate height at fill 0.95) reads its
- * lesson words (19) at 12.5px or more up to about 975 (course train c11: at 1100 the passwords estimate drew at 11.4px
- * once its plate led with the question). Taller, the estimate is framed alone.
- */
-const GROUP_STOP_TALL_ESTIMATE = 970
+/** How close a 1440 by 900 screen frames a question: under the course bar and the check's strip, over the buttons. */
+const framedAt = ({ width, height }) => Math.min(1368 / width, 640 / height)
+/** The group's line is framed over its first question when that costs the question little; else the question stands alone. */
+const lineFits = (both, own) => framedAt(both) >= Math.min(0.85, 0.86 * framedAt(own))
 
 /**
  * A check group (an era check of round 2 questions, or layout 'group'): a check room holding the era check's plate (how
@@ -515,24 +643,32 @@ function groupCell(step, era, ctx) {
   const cols = Math.min(2, n)
   const colW = Array.from({ length: cols }, (_, k) => Math.max(...stations.filter((_, i) => i % cols === k).map((st) => st.width)))
   const inner = colW.reduce((sum, w) => sum + w, 0) + (cols - 1) * GROUP.gap
-  // the era check's own plate, as wide as the grid under it
+  // the era check's own words: a slim line over its first question, as wide as that question
   const prompt = eraCheckPrompt(n, passMark)
   const callouts = ctx.callouts === true
-  // its words stay over the first question's column: the first stop frames the plate's left part with that question,
-  // never the whole grid's width (an estimate or a ranking framed from twice as far out for it). A walked version keeps
-  // the plate as wide as the grid, as it walked.
-  const plateW = callouts ? inner : Math.min(inner, colW[0])
+  // (never the whole grid's width: the question was framed from twice as far out for it). A walked version keeps the
+  // plate as wide as the grid, as it walked.
+  const plateW = callouts ? inner : stations[0].width
   const promptW = callouts ? inner - 400 - 56 : plateW - 2 * LEAD.pad
-  const ph = textHeight(prompt, L.display(40, p.ink), promptW)
-  const headH = callouts ? Math.max(56 + 84, 48 + ph) + 56 : 2 * LEAD.top + ph
+  // (larger over a tall question, which is framed from farther out)
+  const first = stations[0].stops.get(members[0].step.id).box
+  const least = Math.ceil(18.6 / framedAt({ ...first, height: first.height + 60 }))
+  let lineSize = Math.min(GROUP_LINE.most, Math.max(GROUP_LINE.size, least))
+  // (a little smaller when that keeps it on one row: never one last word on a row of its own)
+  for (let size = lineSize; size >= Math.max(least, GROUP_LINE.small); size--) if (textHeight(prompt, L.display(size, p.ink), promptW) < 2 * size) { lineSize = size; break }
+  const promptLook = L.display(callouts ? 40 : lineSize, p.ink)
+  const ph = textHeight(prompt, promptLook, promptW)
+  const headH = callouts ? Math.max(56 + 84, 48 + ph) + 56 : 2 * GROUP_LINE.top + ph
   const head = []
-  // (a camera version: over the first question's column, the plate and its first question framed together)
-  head.push(panel(id('plate'), GROUP.pad, GROUP.pad, plateW, headH, { fill: p.bg2, edge: p.accent, edgeWidth: 3, edgeOpacity: 0.7 }))
+  const plate = panel(id('plate'), GROUP.pad, GROUP.pad, plateW, headH, { fill: p.bg2, ...(callouts && { edge: p.accent, edgeWidth: 3, edgeOpacity: 0.7 }) })
+  // (the line stands on the room itself: its plate is only its place)
+  if (!callouts) plate.style.opacity = 0
+  head.push(plate)
   if (callouts) head.push(panel(id('callout'), GROUP.pad + 56, GROUP.pad + 56, 300, 84, { fill: p.accent, text: STATION_KINDS.eraCheck.callout, type: { family: T.mono, size: 24, color: p.bg, weight: 700, tracking: 0.14, upper: true } }))
-  head.push(words(id('prompt'), GROUP.pad + (callouts ? 400 : LEAD.pad), GROUP.pad + (callouts ? 48 : LEAD.top), promptW, ph, prompt, L.display(40, p.ink)))
+  head.push(words(id('prompt'), GROUP.pad + (callouts ? 400 : LEAD.pad), GROUP.pad + (callouts ? 48 : GROUP_LINE.top), promptW, ph, prompt, promptLook))
   if (callouts) c.lines.push({ from: id('callout'), to: id('prompt'), style: { lineColor: p.accent, lineWidth: 4, lineType: 'straight', showChildArrow: true } })
   // the questions, two to a row, each row as tall as its tallest station
-  let y = GROUP.pad + headH + GROUP.gap
+  let y = GROUP.pad + headH + (callouts ? GROUP.gap : GROUP_LINE.gap)
   for (let r = 0; r * cols < n; r++) {
     const row = stations.slice(r * cols, r * cols + cols)
     let x = GROUP.pad
@@ -548,11 +684,11 @@ function groupCell(step, era, ctx) {
     const own = st.stops.get(members[i].step.id)
     const last = i === n - 1
     const stopId = i === 0 ? step.id : `${step.id}~q${i + 1}`
-    // the first stop frames the era check's plate with its first question, unless that question is a tall one (an
-    // estimate): framed with the plate it read at 10px at 1440, so it is framed alone, the plate standing just above it
+    // the first stop frames the group's line with its first question, unless that question is a tall one: then it is
+    // framed alone, the line standing just above it
     const withHead = unionBox([{ x: GROUP.pad, y: GROUP.pad, width: plateW, height: headH }, own.box])
-    const tall = members[0].step.kind === 'estimate' ? GROUP_STOP_TALL_ESTIMATE : GROUP_STOP_TALL
-    const box = i === 0 ? (callouts || withHead.height <= tall ? withHead : own.box) : own.box
+    const both = callouts || lineFits(withHead, own.box)
+    const box = i === 0 && both ? withHead : own.box
     st.stops.clear()
     absorb(c, st)
     answers.push(st.answers)
@@ -566,7 +702,7 @@ function groupCell(step, era, ctx) {
   })
   c.stops.get(step.id).more = ids.slice(1)
   // on a phone: the era check's own plate over its first question, then each question a stop of its own
-  const phoneTop = phoneHead({ ids: { plate: id('plate'), ...(callouts && { callout: id('callout') }), prompt: id('prompt') }, prompt, promptLook: L.display(40, p.ink), ...(callouts && { callout: STATION_KINDS.eraCheck.callout }) })
+  const phoneTop = phoneHead({ ids: { plate: id('plate'), ...(callouts && { callout: id('callout') }), prompt: id('prompt') }, prompt, promptLook, ...(callouts && { callout: STATION_KINDS.eraCheck.callout }) })
   c.phone = stations.map((st, i) => {
     const ph = st.phoneStation
     // (far enough above that no sliver of it shows over the first question's stop under the strip)
@@ -574,7 +710,8 @@ function groupCell(step, era, ctx) {
     const shifted = Object.fromEntries(Object.entries(ph.notes).map(([nid, g]) => [nid, { ...g, y: g.y + dy }]))
     const board = { ...ph.board, origin: { x: ph.board.origin.x, y: ph.board.origin.y + dy } }
     const width = Math.max(phoneTop.width, ph.width), height = ph.height + dy
-    // the first stop frames its question; the era check's plate stands just above it (a phone has no room for both)
+    // the first stop frames its question; the group's line stands just above it (a phone has no room for both: with a
+    // guest's ask over it, a short phone drew the board under 300 px wide)
     return {
       boards: [{ id: ph.boardId, rel: board }], notes: i === 0 ? { ...phoneTop.notes, ...shifted } : shifted,
       stops: { [ids[i]]: { x: 0, y: dy, width: ph.width, height: ph.height } }, width, height,
@@ -590,8 +727,361 @@ function groupCell(step, era, ctx) {
   return c
 }
 
-/** A room: one moment, with its videos, its sources and the stations that test it underneath. */
+/**
+ * A room's reading page, on a wide screen and on a phone. Wide: a landscape page a 1440 by 900 screen frames whole with its
+ * story at 28 (about 20 px), two columns under the headline. Phone: a column as wide as a phone station (PHONE), its story
+ * at 26 (about 17 px at 390), cut into pages a phone shows whole.
+ */
+const PAGE = Object.freeze({
+  wide: Object.freeze({ width: ROOM_W, pad: 80, top: 64, gap: 60, year: 104, headline: 60, short: 30, body: 28, kicker: 20, by: 26, quote: 32, art: 300, block: 34, lead: 38, tall: 1085 }),
+  phone: Object.freeze({ width: PHONE.width, pad: 20, top: 22, gap: 0, year: 64, headline: 38, short: 26, body: 26, kicker: 20, by: 25, quote: 28, art: 130, block: 28 }),
+})
+/** How much of the screen a room's rest and a push into its source fill: the page's own edge is the margin. */
+const PAGE_FILL = 0.94
+/** A room's sources stand this far to the right of its page: a panel of their own, out of the page's frame. */
+const SIDE = Object.freeze({ gap: 320, width: 760, between: 160 })
+/** The tallest page of a phone's reading column, and the room between two pages. */
+const PHONE_PAGE = Object.freeze({ tall: 920, between: 90 })
+
+/** A skills course labels its notes as what to know and why it matters (x.labels); a history course keeps the defaults. */
+const labelsOf = (x) => ({ changed: text(x.labels?.changed) || 'What changed', why: text(x.labels?.why) || 'Why it mattered' })
+
+/**
+ * A moment's story as blocks at one page's measure: { head, blocks }, each { nodes, height, box? } drawn from (0, 0).
+ * The same words and the same notes at either measure: only sizes and widths differ. onPaper: what the moment's paper says
+ * instead (its quote, why it mattered), never said twice.
+ */
+function storyBlocks(x, m, colW, era, ctx, { onPaper = {} } = {}) {
+  const p = era.palette, T = ctx.T, L = looks(p, T)
+  const id = (part) => noteId(x.id, part)
+  const inner = m.width - 2 * m.pad
+  const head = { nodes: [], height: 0 }
+  const spot = x.hero?.scene && art(x.hero.scene, sceneTokens(p))
+  const beside = spot ? inner - m.art - 40 : inner
+  const phone = m === PAGE.phone
+  let y = 0
+  const put = (part, words_, look, gap, w) => {
+    if (!text(words_)) return
+    const h = textHeight(words_, look, w)
+    head.nodes.push(words(id(part), 0, y, w, h, words_, look))
+    y += h + gap
+  }
+  put('year', x.when, L.display(m.year, p.accent, 700), 8, beside)
+  // on a phone the art sits by the year alone: the headline takes the page's whole width under it
+  if (phone && spot) y = Math.max(y, m.art + 16)
+  put('headline', x.title, L.display(m.headline), 18, phone ? inner : beside)
+  put('short', x.short, L.body(m.short, p.muted), 0, phone ? inner : beside)
+  if (spot) head.nodes.push(artNote(id('art'), inner - m.art, 0, m.art, m.art, spot))
+  head.height = Math.max(y, spot ? m.art : 0)
+  const label = labelsOf(x)
+  const blocks = []
+  const kh = Math.round(m.kicker * 1.5) + 8
+  const told = (part, kicker, story) => {
+    if (!text(story)) return
+    const h = textHeight(story, L.body(m.body), colW)
+    blocks.push({ nodes: [words(id(part + '-k'), 0, 0, colW, kh, kicker, L.kicker(m.kicker)), words(id(part), 0, kh + 4, colW, h, story, L.body(m.body))], height: kh + 4 + h })
+  }
+  told('changed', label.changed, x.whatChanged)
+  if (!onPaper.why) told('why', label.why, x.whyItMattered)
+  if (x.quote && !onPaper.quote) {
+    const q = '“' + text(x.quote.text) + '”', by = '— ' + x.quote.by
+    const ql = { ...L.display(m.quote, p.ink, 400), italic: true }, bl = { family: T.mono, size: m.by, color: p.muted }
+    const qh = textHeight(q, ql, colW - 44), byH = monoHeight(by, bl, colW - 44)
+    const height = qh + byH + 16
+    blocks.push({
+      kind: 'quote', height,
+      nodes: [panel(id('quote-bar'), 0, 0, 20, height, { fill: p.accent, shape: 'rectangle' }), words(id('quote'), 44, 0, colW - 44, qh, q, ql), words(id('quote-by'), 44, qh + 12, colW - 44, byH, by, bl)],
+    })
+  }
+  if (x.beforeAfter) {
+    const { before, after } = x.beforeAfter
+    const w = phone ? colW : (colW - 70) / 2
+    const h = Math.max(phone ? 80 : 120, 44 + Math.max(...[before, after].map((t) => textHeight(t, L.body(m.body), w - 40))))
+    const x2 = phone ? 0 : colW - w, y2 = phone ? kh + h + 20 : 0
+    blocks.push({
+      kind: 'beforeAfter', height: y2 + kh + h,
+      nodes: [
+        words(id('before-k'), 0, 0, w, kh, 'Before', L.kicker(m.kicker, p.muted)), words(id('after-k'), x2, y2, w, kh, 'After', L.kicker(m.kicker, p.accent)),
+        panel(id('before'), 0, kh, w, h, { fill: p.bg, edge: p.muted, edgeWidth: 2, text: before, type: { family: T.text, size: m.body, color: p.muted } }),
+        panel(id('after'), x2, y2 + kh, w, h, { fill: p.accent, text: after, type: { family: T.text, size: m.body, color: p.bg, weight: 600 } }),
+      ],
+      lines: [{ from: id('before'), to: id('after'), style: { lineColor: p.accent, lineWidth: 4, lineType: 'straight', showChildArrow: true } }],
+    })
+  }
+  // the key facts: what the questions after this room ask, said here first (teach before you test, owner 2026-12-08:
+  // course-teach.mjs keyFactsByExhibit): a note per fact (a course slate stays inside its note budget)
+  const facts = ctx.keyFacts?.get(x.id) || []
+  facts.forEach((fact, i) => {
+    const h = textHeight(fact, L.body(m.body), colW), top = i ? 0 : kh + 4
+    blocks.push({ kind: 'fact', height: top + h, ...(top && { label: top }), nodes: [...(i ? [] : [words(id('facts-k'), 0, 0, colW, kh, 'Key facts', L.kicker(m.kicker, p.accent2))]), words(id(`fact${i + 1}`), 0, top, colW, h, fact, L.body(m.body))] })
+  })
+  return { head, blocks }
+}
+
+/** A page whose story is one paragraph sets it as a lead: larger, across the page, never small in half an empty one. */
+function leadText(block, m) {
+  const [label, story] = block.nodes
+  if (block.kind || block.nodes.length !== 2) return
+  const { fontFamily: family, foregroundColor: color } = story.style
+  const width = Math.min(1400, m.width - 2 * m.pad)
+  label.width = width
+  story.width = width
+  story.style.fontSize = m.lead
+  story.height = textHeight(story.text, { family, size: m.lead, color }, width)
+  block.height = story.y + story.height
+}
+
+/** Blocks stacked from (x, y), `gap` apart: their notes into `body`; → the bottom, and each block's box by its kind. */
+function stackBlocks(blocks, x, y, w, gap, body, boxes = {}) {
+  let at = y
+  for (const b of blocks) {
+    shift(b.nodes, x, at)
+    body.push(...b.nodes)
+    if (b.kind) boxes[b.kind] = { x, y: at, width: w, height: b.height }
+    at += b.height + gap
+  }
+  return blocks.length ? at - gap : y
+}
+/** Where a list of blocks is cut into two columns so the taller one is as short as it can be (reading order kept). */
+function columnCut(blocks, gap) {
+  const tall = (list) => list.reduce((sum, b) => sum + b.height, 0) + Math.max(0, list.length - 1) * gap
+  let best = { at: blocks.length, height: Infinity }
+  for (let i = 1; i <= blocks.length; i++) {
+    const height = Math.max(tall(blocks.slice(0, i)), tall(blocks.slice(i)))
+    if (height < best.height) best = { at: i, height }
+  }
+  return best
+}
+
+/**
+ * A story's pages on a wide screen: one, unless it is taller than a screen reads at full size (m.tall). Then the key facts
+ * go on a page of their own (and, past that, whatever does not fit goes on to the next). → [{ head?, blocks }]
+ */
+function storyPages(head, blocks, m) {
+  const room = (first) => m.tall - 2 * m.top - (first ? head.height + 44 : 0)
+  const fits = (list, first) => !list.length || columnCut(list, m.block).height <= room(first)
+  if (fits(blocks, true)) return [{ head, blocks }]
+  const facts = blocks.findIndex((b) => b.kind === 'fact')
+  const pages = [{ head, blocks: [] }]
+  blocks.forEach((b, i) => {
+    const page = pages.at(-1)
+    if (page.blocks.length && ((i === facts && pages.length === 1) || !fits([...page.blocks, b], pages.length === 1))) pages.push({ blocks: [b] })
+    else page.blocks.push(b)
+  })
+  return pages
+}
+
+/** Notes as a phone draws them: where, how large, and their type, by id (course-phone-play.mjs moves the same notes). */
+const phoneNotes = (nodes) => Object.fromEntries(nodes.map((n) => [n.id, { x: n.x, y: n.y, width: n.width, height: n.height, ...(n.text && n.style?.fontSize && { size: n.style.fontSize }) }]))
+/**
+ * A reading unit on a phone: blocks cut into pages a phone shows whole, one under the other on `plate` (a note id); the
+ * stop rests on the first page and Next turns the rest (course-phone-play.mjs phoneStep).
+ */
+function phoneReading(stopId, blocks, { plate = null, gap = PAGE.phone.block, also = [] } = {}) {
+  const { width, pad, top } = PAGE.phone
+  const cutAt = (tall) => {
+    const pages = [[]]
+    let used = 0
+    for (const b of blocks) {
+      if (pages.at(-1).length && used + gap + b.height > tall - 2 * top) { pages.push([]); used = 0 }
+      used += (pages.at(-1).length ? gap : 0) + b.height
+      pages.at(-1).push(b)
+    }
+    return pages
+  }
+  // as few pages as it takes, and those as even as they can be (never one last line on a page of its own)
+  let pages = cutAt(PHONE_PAGE.tall)
+  for (let tall = PHONE_PAGE.tall - 40; pages.length > 1 && tall > 200; tall -= 40) {
+    const next = cutAt(tall)
+    if (next.length > pages.length) break
+    pages = next
+  }
+  const nodes = [], boxes = []
+  let y = 0
+  for (const list of pages) {
+    const bottom = stackBlocks(list, pad, y + top, width - 2 * pad, gap, nodes)
+    boxes.push({ x: 0, y, width, height: Math.round(bottom + top - y) })
+    y = Math.round(bottom + top) + PHONE_PAGE.between
+  }
+  let height = y - PHONE_PAGE.between
+  const notes = phoneNotes(nodes)
+  if (plate) notes[plate] = { x: 0, y: 0, width, height }
+  const stops = {}
+  // what stands on sheets of its own (a paper's specimen, a code card): a page each, after the story's
+  for (const sheet of also) {
+    height += PHONE_PAGE.between
+    shift(sheet.nodes, 0, height)
+    Object.assign(notes, phoneNotes(sheet.nodes))
+    const own = (sheet.pages || [sheet.box]).map((b) => ({ ...b, y: Math.round(b.y + height) }))
+    if (sheet.turn !== false) boxes.push(...own)
+    if (sheet.stopId) stops[sheet.stopId] = { ...own[0], ...(own.length > 1 && { pages: own.slice(1) }) }
+    height += sheet.box.height
+  }
+  if (stopId) stops[stopId] = { ...boxes[0], ...(boxes.length > 1 && { pages: boxes.slice(1) }) }
+  return { boards: [], notes, stops, width, height }
+}
+
+/**
+ * A room: one moment. Its reading page (what the camera rests on) holds the whole story: when, headline, what changed, why
+ * it mattered, a quote, before and after, the key facts. What it rests on (the paper, videos, sources) stands beside the
+ * page, clear of its frame, a code card and the stations that test the moment under it.
+ */
 function roomCell(room, era, ctx) {
+  if (ctx.callouts) return walkedRoomCell(room, era, ctx)
+  const c = cell()
+  const x = room.exhibit, p = era.palette, T = ctx.T
+  const id = (part) => noteId(x.id, part)
+  const m = PAGE.wide
+  const inner = m.width - 2 * m.pad
+  // camera journeys: the lead artifact is a specimen the camera pushes into (not a tray card). Its sheet carries the
+  // moment's quote (when taken from it) and why it mattered, so the push-in reads something the page did not already say
+  const lead = ctx.camera && !x.code ? specimenLead(x) : null
+  const pushed = Boolean(lead) && pushesIn(x, room)
+  const onPaper = { quote: pushed && x.quote && x.quote.source === lead.url ? x.quote : null, why: pushed ? text(x.whyItMattered) : '' }
+  const colW = (inner - m.gap) / 2
+  const { head, blocks } = storyBlocks(x, m, colW, era, ctx, { onPaper })
+  const body = []
+  const boxes = {}
+  const pages = []
+  storyPages(head, blocks, m).forEach((page, i) => {
+    if (page.head && page.blocks.length === 1) leadText(page.blocks[0], m)
+    const from = i ? pages[i - 1].y + pages[i - 1].height + SIDE.between : 0
+    let y = from + m.top
+    if (page.head) y = stackBlocks([page.head], m.pad, y, inner, 0, body) + 44
+    const cut = columnCut(page.blocks, m.block)
+    // two columns of one list start level: the second under the line its label takes in the first
+    const level = page.blocks[0]?.label && page.blocks[cut.at] && page.blocks[cut.at].kind === page.blocks[0].kind ? page.blocks[0].label : 0
+    const bottom = Math.max(
+      stackBlocks(page.blocks.slice(0, cut.at), m.pad, y, colW, m.block, body, boxes),
+      stackBlocks(page.blocks.slice(cut.at), m.pad + colW + m.gap, y + level, colW, m.block, body, boxes),
+    )
+    pages.push({ x: 0, y: from, width: m.width, height: Math.round(bottom + m.top) - from })
+  })
+  for (const b of blocks) c.lines.push(...(b.lines || []))
+  let quoteBox = boxes.quote || null
+  const roomBox = pages[0]
+  const height = pages.at(-1).y + pages.at(-1).height
+  // ---- beside the page: the paper, the videos, the sources
+  const sx = m.width + SIDE.gap, sw = SIDE.width
+  let ry = 0, specimenBox = null
+  const sheets = [], units = []
+  const beside = (sheetBox) => { ry = Math.round(sheetBox.y + sheetBox.height + SIDE.between) }
+  if (lead) {
+    const opts = { ...onPaper, whyLabel: labelsOf(x).why, type: SPECIMEN_TYPE.wide }
+    const sp = specimenCard(`${x.id}__specimen`, lead, sx, ry, sw, p, T, opts)
+    body.push(...sp.nodes)
+    specimenBox = sp.box
+    if (sp.quoteBox) quoteBox = sp.quoteBox
+    beside(sp.box)
+    sheets.push(specimenCard(`${x.id}__specimen`, lead, 0, 0, PHONE.width, p, T, { ...opts, type: SPECIMEN_TYPE.phone }))
+  }
+  for (const v of room.videos) {
+    const drawn = videoCard(v, sx, ry, sw, p, T)
+    body.push(...drawn.nodes)
+    c.media.push(drawn.media)
+    c.stops.set(v.id, { box: drawn.box })
+    mark(c, ctx, `video:${v.id}`, 'video', drawn.box, { era: era.id, of: x.id })
+    beside(drawn.box)
+    units.push(phoneSheet(v.id, videoCard(v, 0, 0, PHONE.width, p, T, 26)))
+  }
+  const cards = x.artifacts.filter((a) => a !== lead)
+  for (const a of room.readers) if (a.artifact.url !== lead?.url && !cards.some((item) => item.url === a.artifact.url)) cards.push(a.artifact)
+  room.cardBox = new Map()
+  if (cards.length) {
+    const cw = (sw - 48 - 16) / 2
+    const chh = Math.max(...cards.map((a) => cardHeight(a, cw, T, CARD_TYPE.wide)))
+    const rows = Math.ceil(cards.length / 2)
+    const trayH = 64 + rows * chh + (rows - 1) * 16 + 24
+    body.push(panel(id('sources'), sx, ry, sw, trayH, { fill: p.bg, edge: p.accent2, edgeWidth: 1.5, edgeOpacity: 0.5 }))
+    body.push(words(id('sources-k'), sx + 24, ry + 18, sw - 48, 32, 'The sources · zoom in', looks(p, T).kicker(18)))
+    cards.forEach((a, i) => {
+      const base = `${x.id}__src${i + 1}`
+      room.cardBox.set(a.url, sourceCard(c, base, a, sx + 24 + (i % 2) * (cw + 16), ry + 64 + Math.floor(i / 2) * (chh + 16), cw, chh, p, T, CARD_TYPE.wide))
+      const reader = room.readers.find((r) => r.artifact.url === a.url)
+      if (!reader) return
+      const own = cell()
+      const box = sourceCard(own, base, a, 0, 0, PHONE.width, cardHeight(a, PHONE.width, T, CARD_TYPE.phone), p, T, CARD_TYPE.phone)
+      units.push(phoneSheet(reader.id, { nodes: own.nodes, box }))
+    })
+    beside({ y: ry, height: trayH })
+  }
+  // a code card under the page: the file's own lines, the lesson's lit (with camera journeys the moment's specimen, the
+  // place the camera pushes into)
+  let bottom = height
+  if (x.code) {
+    const cc = codeCard(`${x.id}__code`, x.code, 0, bottom + SIDE.between, m.width, p, T, CODE_WIDE)
+    body.push(...cc.nodes)
+    if (ctx.camera) specimenBox = cc.box
+    bottom = cc.box.y + cc.box.height
+    sheets.push(codeCard(`${x.id}__code`, x.code, 0, 0, PHONE.width, p, T, CODE_PHONE))
+  }
+  // drawn bottom to top: the page, its story and what stands beside it, then the source cards on their tray
+  c.nodes = [...pages.map((b, i) => panel(id(i ? `room${i + 1}` : 'room'), b.x, b.y, b.width, b.height, { fill: p.bg2, gradient: gradient(p.bg2, p.bg, 135), edge: p.accent, edgeWidth: 2, edgeOpacity: 0.35 })), ...body, ...c.nodes]
+  c.stops.set(x.id, { box: roomBox, fill: PAGE_FILL, ...(pages.length > 1 && { pages: pages.slice(1) }) })
+  if (lead) room.cardBox.set(lead.url, specimenBox)
+  // the moment is its page with the paper (or the code) it rests on: what a wider view of it takes in
+  mark(c, ctx, `moment:${x.id}`, 'moment', unionBox([roomBox, specimenBox].filter(Boolean)), { era: era.id, of: x.id })
+  mark(c, ctx, `specimen:${x.id}`, 'specimen', specimenBox, { era: era.id, of: x.id })
+  mark(c, ctx, `quote:${x.id}`, 'quote', quoteBox, { era: era.id, of: x.id })
+  mark(c, ctx, `beforeAfter:${x.id}`, 'beforeAfter', boxes.beforeAfter, { era: era.id, of: x.id })
+  const leadReader = lead && room.readers.find((r) => r.artifact.url === lead.url)
+  for (const r of room.readers) {
+    const b = room.cardBox?.get(r.artifact.url)
+    if (b) c.stops.set(r.id, { box: b, deep: true, fill: PAGE_FILL, explore: { box: unionBox([roomBox, b]) } })
+    if (b) mark(c, ctx, `artifact:${r.id}`, 'artifact', b, { era: era.id, of: x.id })
+  }
+  // on a phone: the story in pages, then the paper or the code, a page (or two) of its own
+  const small = storyBlocks(x, PAGE.phone, PHONE.width - 2 * PAGE.phone.pad, era, ctx, { onPaper })
+  if (sheets.length && leadReader) sheets[0].stopId = leadReader.id
+  c.phone.push(phoneReading(x.id, [small.head, ...small.blocks], { plate: id('room'), also: sheets }), ...units)
+  // the stations that test this moment, under it
+  let sy = bottom + SIDE.between
+  let width = ry ? sx + sw : m.width
+  for (const s of room.stations) {
+    const st = stationCell(s, era, ctx, ROOM_W)
+    moveCell(st, Math.max(0, Math.round((ROOM_W - st.width) / 2)), sy)
+    for (const r of st.regions) if (r.kind === 'station') r.of = x.id
+    absorb(c, st)
+    ;(c.answers ||= []).push(st.answers)
+    sy += st.height + SIDE.between
+    width = Math.max(width, st.width)
+  }
+  c.width = width; c.height = Math.max(sy, ry) - SIDE.between
+  return c
+}
+
+/**
+ * Whether the camera goes on from this moment's page into its paper: by the default journey, by the one its step writes, or
+ * at the paper's own stop. Only then may a quote stand on the paper alone.
+ */
+const pushesIn = (x, room) => {
+  const url = specimenLead(x)?.url
+  if (room.readers.some((r) => r.artifact.url === url)) return true
+  if (x.journey?.skip) return false
+  const after = x.journey?.after
+  return !Array.isArray(after) || after.some((move) => move === 'inspect' || (move?.move === 'push' && ['specimen', 'quote', 'cluster'].includes(move.target)))
+}
+
+/** A video with its title and publisher under it. → { nodes, box, media } */
+function videoCard(v, x, y, w, p, T, size = 20) {
+  const vid = (part) => noteId(v.id, part)
+  const parsed = parseMediaUrl(v.media.url)
+  const vh = Math.round(w * 9 / 16)
+  const media = { ...parsed, title: text(v.media.title).slice(0, 200), author: text(v.media.publisher).slice(0, 120), ...courseVideoExtras(parsed, v.media) }
+  const cap = [v.title, v.media.publisher].filter(Boolean).join(' · ')
+  const look = { family: T.mono, size, color: p.muted }
+  const ch = monoHeight(cap, look, w)
+  return {
+    nodes: [videoNote(vid('video'), x, y, w, vh, media), words(vid('caption'), x, y + vh + 12, w, ch, cap, look)],
+    box: unionBox([{ x, y, width: w, height: vh + 12 + ch }]), media: { note: vid('video'), provider: parsed.provider, id: parsed.id },
+  }
+}
+
+/** A sheet that is a phone stop of its own (a video, a source card). */
+const phoneSheet = (stopId, sheet) => ({ boards: [], notes: phoneNotes(sheet.nodes), stops: { [stopId]: { ...sheet.box } }, width: PHONE.width, height: sheet.box.height })
+
+/** A walked version's room (compileCourse's `callouts`): drawn as it walked, story left and sources right on one plate. */
+function walkedRoomCell(room, era, ctx) {
   const c = cell()
   const x = room.exhibit, p = era.palette, T = ctx.T, L = looks(p, T)
   const id = (part) => noteId(x.id, part)
@@ -753,24 +1243,34 @@ function exerciseCell(step, era, ctx) {
   const ex = ctx.exercises.get(step.pathStepId)?.exercise || {}
   const id = (part) => noteId(step.id, part)
   const W = ROOM_W, inner = W - 160
+  const big = !ctx.callouts // (a walked version keeps its sizes)
   let y = 70
   const body = []
-  body.push(words(id('kicker'), 80, y, inner, 30, 'With your team', L.kicker(22))); y += 50
+  body.push(words(id('kicker'), 80, y, inner, 30, 'With your team', L.kicker(big ? 26 : 22))); y += 50
   const title = text(ex.title) || step.title
   const th = textHeight(title, L.display(64), inner - 460)
   body.push(words(id('title'), 80, y, inner - 460, th, title, L.display(64))); y += th + 24
   if (text(ex.prompt)) {
-    const h = textHeight(ex.prompt, L.body(28, p.muted), inner - 460)
-    body.push(words(id('prompt'), 80, y, inner - 460, h, ex.prompt, L.body(28, p.muted))); y += h + 24
+    const h = textHeight(ex.prompt, L.body(big ? 32 : 28, p.muted), inner - 460)
+    body.push(words(id('prompt'), 80, y, inner - 460, h, ex.prompt, L.body(big ? 32 : 28, p.muted))); y += h + 24
   }
   const how = ex.minPeople ? `For ${ex.minPeople} or more people, in a session of its own` : 'Run it together, in a session of its own'
-  body.push(words(id('how'), 80, y, inner - 460, 30, how, { family: T.mono, size: 18, color: p.accent })); y += 60
+  body.push(words(id('how'), 80, y, inner - 460, big ? 70 : 30, how, { family: T.mono, size: big ? 28 : 18, color: p.accent })); y += 60
   const scene = art('team-meeting', sceneTokens(p))
   if (scene) body.push(artNote(id('art'), W - 80 - 420, 70, 420, 300, scene, p.bg))
   const height = Math.max(y, 450) + 30
   c.nodes.push(panel(id('card'), 0, 0, W, height, { fill: p.bg2, gradient: gradient(p.bg2, p.bg, 160), edge: p.accent2, edgeWidth: 2, edgeOpacity: 0.6 }), ...body)
   c.width = W; c.height = height
   c.stops.set(step.id, { box: { x: 0, y: 0, width: W, height } })
+  if (big) {
+    const w = PAGE.phone.width - 2 * PAGE.phone.pad
+    const row = (part, words_, look) => { const h = (look.family === T.mono ? monoHeight : textHeight)(words_, look, w); return { nodes: [words(id(part), 0, 0, w, h, words_, look)], height: h } }
+    c.phone.push(phoneReading(step.id, [
+      ...(scene ? [{ nodes: [{ id: id('art'), x: (w - 336) / 2, y: 0, width: 336, height: 240 }], height: 240 }] : []),
+      row('kicker', 'With your team', L.kicker(22)), row('title', title, L.display(44)),
+      ...(text(ex.prompt) ? [row('prompt', ex.prompt, L.body(27, p.muted))] : []), row('how', how, { family: T.mono, size: 25 }),
+    ], { plate: id('card') }))
+  }
   return c
 }
 
@@ -787,27 +1287,34 @@ function finaleCell(step, era, ctx) {
   rating.boards[0].stepId = step.id
   rating.stops.clear()
   delete rating.answers
-  const W = Math.max(1500, rating.width + 200), inner = W - 200
-  const body = []
-  let y = 80
   const trophy = art('trophy', sceneTokens(p))
-  if (trophy) { body.push(artNote(id('badge'), (W - 360) / 2, y, 360, 360, trophy)); y += 400 }
-  body.push(words(id('kicker'), 100, y, inner, 36, 'Course complete', { ...L.kicker(26, p.accent), align: 'middle' })); y += 60
+  // the trophy stands beside the words (over them on a walked version), so the card, its claim and the rating under it
+  // are framed together from close enough to read
+  const beside = Boolean(trophy) && !ctx.callouts
+  const W = beside ? Math.max(1640, rating.width) : Math.max(1500, rating.width + 200), inner = W - 200
+  const body = []
+  let y = beside ? 60 : 80
+  const tx = beside ? 500 : 100, tw = beside ? W - tx - 80 : inner
+  const align = beside ? 'left' : 'middle'
+  if (trophy && !beside) { body.push(artNote(id('badge'), (W - 360) / 2, y, 360, 360, trophy)); y += 400 }
+  body.push(words(id('kicker'), tx, y, tw, 36, 'Course complete', { ...L.kicker(26, p.accent), align })); y += beside ? 50 : 60
   const head = text(step.headline) || step.title
-  const hh = textHeight(head, L.display(72), inner)
-  body.push(words(id('headline'), 100, y, inner, hh, head, { ...L.display(72), align: 'middle' })); y += hh + 24
+  const hh = textHeight(head, L.display(72), tw)
+  body.push(words(id('headline'), tx, y, tw, hh, head, { ...L.display(72), align })); y += hh + (beside ? 14 : 24)
   if (text(step.body)) {
-    const bh = textHeight(step.body, L.body(30, p.muted), inner)
-    body.push(words(id('body'), 100, y, inner, bh, step.body, { ...L.body(30, p.muted), align: 'middle' })); y += bh + 40
+    const look = L.body(beside ? 35 : 30, p.muted)
+    const bh = textHeight(step.body, look, tw)
+    body.push(words(id('body'), tx, y, tw, bh, step.body, { ...look, align })); y += bh + (beside ? 28 : 40)
   }
-  body.push(panel(id('claim'), (W - 560) / 2, y, 560, 104, { fill: p.accent, text: 'Claim your badge', type: { family: T.mono, size: 26, color: p.bg, weight: 700, tracking: 0.12, upper: true } }))
+  body.push(panel(id('claim'), beside ? tx : (W - 560) / 2, y, 560, beside ? 92 : 104, { fill: p.accent, text: 'Claim your badge', type: { family: T.mono, size: 26, color: p.bg, weight: 700, tracking: 0.12, upper: true } }))
   c.claims.push(id('claim'))
-  y += 104 + 80
+  y = beside ? Math.max(y + 92 + 60, 420) : y + 104 + 80
   const cardH = y
+  if (beside) body.push(artNote(id('badge'), 100, (cardH - 320) / 2, 320, 320, trophy))
   // the rating's plate sits under the card, its own block (nothing on a slate is drawn over anything else)
-  y += 60
+  y += beside ? 36 : 60
   moveCell(rating, Math.round((W - rating.width) / 2), y)
-  y += rating.height + 30
+  y += rating.height + (beside ? 12 : 30)
   // the learner's next course is drawn here by the player (same topic, a quick one), a link for them alone; empty and
   // clear on the slate itself
   body.push({
@@ -823,24 +1330,25 @@ function finaleCell(step, era, ctx) {
   const pn = {}
   let py = 24
   // (set close: the whole stack is one stop a phone frames by its height, so every unit it saves reads larger)
-  if (trophy) { pn[id('badge')] = { x: (PW - 112) / 2, y: py, width: 112, height: 112 }; py += 120 }
-  pn[id('kicker')] = { x: pad, y: py, width: iw, height: 30, size: 20 }; py += 38
-  const phH = textHeight(head, L.display(34), iw)
-  pn[id('headline')] = { x: pad, y: py, width: iw, height: phH, size: 34 }; py += phH + 14
+  if (trophy) { pn[id('badge')] = { x: (PW - 96) / 2, y: py, width: 96, height: 96 }; py += 100 }
+  pn[id('kicker')] = { x: pad, y: py, width: iw, height: 32, size: 21 }; py += 38
+  const phH = textHeight(head, L.display(36), iw)
+  pn[id('headline')] = { x: pad, y: py, width: iw, height: phH, size: 36 }; py += phH + 10
   if (text(step.body)) {
-    const pbH = textHeight(step.body, L.body(22, p.muted), iw)
-    pn[id('body')] = { x: pad, y: py, width: iw, height: pbH, size: 22 }; py += pbH + 22
+    const pbH = textHeight(step.body, L.body(31, p.muted), iw)
+    pn[id('body')] = { x: pad, y: py, width: iw, height: pbH, size: 31 }; py += pbH + 16
   }
-  pn[id('claim')] = { x: (PW - 380) / 2, y: py, width: 380, height: 72, size: 22 }; py += 72 + 24
+  pn[id('claim')] = { x: (PW - 420) / 2, y: py, width: 420, height: 72, size: 24 }; py += 72 + 24
   pn[id('card')] = { x: 0, y: 0, width: PW, height: py }
   py += PHONE.gap
   const rs = rating.phoneStation
-  for (const [nid, g] of Object.entries(rs.notes)) pn[nid] = { ...g, y: g.y + py }
-  const ratingRel = { ...rs.board, origin: { x: rs.board.origin.x, y: rs.board.origin.y + py } }
+  const rx = Math.round((PW - rs.width) / 2)
+  for (const [nid, g] of Object.entries(rs.notes)) pn[nid] = { ...g, x: g.x + rx, y: g.y + py }
+  const ratingRel = { ...rs.board, origin: { x: rs.board.origin.x + rx, y: rs.board.origin.y + py } }
   py += rs.height + PHONE.gap
-  pn[id('next')] = { x: pad, y: py, width: iw, height: 70, size: 24 }; py += 70
+  pn[id('next')] = { x: pad, y: py, width: iw, height: 70, size: 26 }; py += 70
   c.phone = [{ boards: [{ id: ratingBoard, rel: ratingRel }], notes: pn, stops: { [step.id]: { x: 0, y: 0, width: Math.max(PW, rs.width), height: py } }, width: Math.max(PW, rs.width), height: py }]
-  c.stops.set(step.id, { box: { x: 0, y: 0, width: W, height: y }, boards: [ratingBoard], ...(trophy && { effect: { node: id('badge'), kind: 'glow' } }) })
+  c.stops.set(step.id, { box: { x: 0, y: 0, width: W, height: y }, ...(beside && { fill: PAGE_FILL }), boards: [ratingBoard], ...(trophy && { effect: { node: id('badge'), kind: 'glow' } }) })
   if (ctx.camera) c.regions = c.regions.filter((r) => r.kind !== 'station')
   mark(c, ctx, 'finale', 'finale', { x: 0, y: 0, width: W, height: y }, { era: era.id })
   return c
@@ -922,6 +1430,26 @@ function eraBanner(id, era, ctx, width) {
   const th = textHeight(era.title, L.display(size, p.ink, 600), room)
   nodes.push(words(noteId(id, 'banner-title'), FRAME_PAD, y, room, th, era.title, L.display(size, p.ink, 600)))
   return { nodes, height: y + th + 160 }
+}
+/**
+ * An era's frame on a phone: its span and its name, then its moments one under another, each with its year (the rail's
+ * pins and titles, which no phone walks along). The whole era drew its words at a pixel or two there.
+ */
+function bannerPhone(id, era, head, rail, L) {
+  const w = PAGE.phone.width - 2 * PAGE.phone.pad
+  const line = (note, look) => { const height = textHeight(note.text, look, w); return { nodes: [words(note.id, 0, 0, w, height, note.text, look)], height } }
+  const blocks = head.nodes.map((n) => line(n, n.id.endsWith('banner-span') ? L.kicker(24) : L.display(era.title.length > 30 ? 48 : 58)))
+  const name = L.body(27), pill = 148, most = w - pill - 16
+  for (const pin of rail.filter((n) => n.id.endsWith('__rail-pin'))) {
+    const title = rail.find((n) => n.id === pin.id.replace(/pin$/, 'title'))
+    const th = textHeight(title.text, name, most - 14), height = Math.max(64, th)
+    // (a rail's title is set in the middle of its note: a note as narrow as its words starts them all at one edge)
+    const least = 40 + Math.max(...title.text.split(/\s+/).map((word) => word.length)) * name.size * 0.72
+    let tw = most
+    while (tw - 20 > least && textHeight(title.text, name, tw - 34) === th) tw -= 20
+    blocks.push({ nodes: [{ id: pin.id, x: 0, y: (height - 64) / 2, width: pill, height: 64, text: pin.text, style: { fontSize: 28 } }, words(title.id, pill + 16, (height - th) / 2, tw, th, title.text, name)], height })
+  }
+  return phoneReading(`${id}~frame`, blocks, { gap: 22 })
 }
 /** The narrowest backdrop strip stripsAvoiding leaves on its own after a cut (narrower ones join the tile before). */
 const STRIP_MIN = 20
@@ -1055,6 +1583,7 @@ function layoutSection(section, ctx, { banner = false } = {}) {
   const width = (grid ? x + grid.width : x - CELL_GAP.x) + FRAME_PAD
   const height = top + Math.max(leadH, grid?.height || 0) + FRAME_PAD
   if (railed.length >= 2) railCell(out, railed, era, ctx, FRAME_PAD, width - FRAME_PAD, railTop, steps[0].id)
+  if (head && !ctx.callouts) out.phone.push(bannerPhone(steps[0].id, era, head, out.nodes.filter((n) => /__rail-(?:pin|title)$/.test(n.id)), looks(p, T)))
   const frameId = noteId(steps[0].id, 'frame')
   const label = era.span && era.span !== era.title ? `${era.span} · ${era.title}` : era.title
   // a section a chapter opens is labelled by it; any other carries the era's name across its top
@@ -1188,6 +1717,29 @@ function ownSection(id, era, ctx, draw) {
   return out
 }
 
+/** The cover on a phone: the kicker and the title, then the same panels two to a row, each over its name. */
+function coverPhone(tiles, { kicker, title }, L) {
+  const w = PAGE.phone.width - 2 * PAGE.phone.pad
+  const line = (id, words_, look) => { const height = textHeight(words_, look, w); return { nodes: [words(id, 0, 0, w, height, words_, look)], height } }
+  const across = tiles.length === 1 ? 1 : 2, gap = 24, tw = (w - gap * (across - 1)) / across, th = Math.round(tw * 0.5)
+  const name = L.display(23), label = L.kicker(18)
+  const blocks = [line('cover__kicker', kicker, L.kicker(22)), line('cover__title', title, L.display(title.length > 30 ? 46 : 58))]
+  for (let i = 0; i < tiles.length; i += across) {
+    const nodes = []
+    let height = 0
+    tiles.slice(i, i + across).forEach((t, k) => {
+      const x = k * (tw + gap)
+      nodes.push({ id: noteId(t.key, 'cover-art'), x, y: 0, width: tw, height: th })
+      let y = th + 10
+      if (t.kicker) { const h = textHeight(t.kicker, label, tw); nodes.push(words(noteId(t.key, 'cover-label'), x, y, tw, h, t.kicker, label)); y += h + 2 }
+      if (t.title) { const h = textHeight(t.title, name, tw); nodes.push(words(noteId(t.key, 'cover-name'), x, y, tw, h, t.title, name)); y += h }
+      height = Math.max(height, y)
+    })
+    blocks.push({ nodes, height })
+  }
+  return phoneReading('~overview', blocks, { gap: 20 })
+}
+
 /** The cover: the course's kicker, its title in large type and a strip of art, one panel per era (or moment). */
 function coverSection(script, era, runs, entries, ctx) {
   return ownSection('cover', era, ctx, (out, p, L) => {
@@ -1220,8 +1772,32 @@ function coverSection(script, era, runs, entries, ctx) {
     })
     y += tH + (tiles.some((t) => t.kicker || t.title) ? 170 : 0)
     out.stops.set('~overview', { box: { x: 0, y: 0, width: W, height: y } })
+    if (!ctx.callouts) out.phone.push(coverPhone(tiles, { kicker, title }, L))
     return { width: W, height: y }
   })
+}
+
+/** The map on a phone: its eras one under the other, each a row of its scene and its name (the same notes, still doors). */
+function mapPhone(entries, drawn, head, hint, L, ctx) {
+  const m = PAGE.phone, w = m.width - 2 * m.pad, row = 128, tx = 190, tw = w - tx - 14
+  const line = (id, words_, look) => { const height = textHeight(words_, look, w); return { nodes: [words(id, 0, 0, w, height, words_, look)], height } }
+  const blocks = [line('map__kicker', 'The map', L.kicker(22)), line('map__title', head, L.display(38)), line('map__hint', hint, L.body(25))]
+  entries.forEach((e, i) => {
+    const id = (part) => noteId(e.key, 'map-' + part)
+    const look = L.display(27)
+    const kh = e.kicker ? 30 : 0, fh = e.foot ? 30 : 0
+    const th = textHeight(e.title, look, tw)
+    const height = Math.max(row, kh + th + fh + 28)
+    const top = (height - kh - th - fh) / 2
+    blocks.push({ nodes: [
+      { id: id('card'), x: 0, y: 0, width: w, height },
+      { id: id('art'), x: 12, y: (height - 80) / 2, width: 160, height: 80 },
+      { id: id('kicker'), x: tx, y: top, width: tw, height: 28, text: 'k', style: { fontSize: 20 } },
+      { id: id('title'), x: tx, y: top + kh, width: tw, height: th, text: 't', style: { fontSize: 27 } },
+      { id: id('foot'), x: tx, y: top + kh + th + 2, width: tw, height: 28, text: 'f', style: { fontSize: 20 } },
+    ].filter((n) => drawn[i].notes.includes(n.id)), height })
+  })
+  return phoneReading('~map', blocks, { gap: 16 })
 }
 
 /** The map: a card per entry (an era, or a moment), each a set of notes the learner presses to go there. */
@@ -1229,7 +1805,10 @@ function mapSection(era, entries, ctx) {
   const notes = []
   const cellOut = ownSection('map', era, ctx, (out, p, L) => {
     const T = ctx.T, n = entries.length
-    const cols = n <= 3 ? n : n === 4 ? 2 : 3
+    const cols = n <= 3 ? n : n === 4 ? 2 : n <= 6 || ctx.callouts ? 3 : 4
+    // the map's small words, read from as far as the whole map is (a walked version keeps its sizes)
+    const big = !ctx.callouts
+    const KS = big ? 60 : 44, FS = big ? 54 : 36, HS = big ? 72 : 48
     const CW = 1000, gap = 120
     const W = cols * CW + (cols - 1) * gap
     let y = 0
@@ -1240,13 +1819,13 @@ function mapSection(era, entries, ctx) {
     out.nodes.push(words('map__title', 0, y, W, 150, head, L.display(120, p.ink, 600)))
     y += 170
     const hint = 'Press an era you have reached to go straight back to it.'
-    out.nodes.push(words('map__hint', 0, y, W, 64, moments ? 'Press a moment you have reached to go straight back to it.' : hint, L.body(48, p.muted)))
+    out.nodes.push(words('map__hint', 0, y, W, big ? HS + 20 : 64, moments ? 'Press a moment you have reached to go straight back to it.' : hint, L.body(HS, p.muted)))
     y += 120
-    const artH = 460
-    const titleLook = (q) => L.display(n > 3 ? 80 : 92, q.ink, 600)
+    const artH = big ? 340 : 460
+    const titleLook = (q) => L.display(n > 3 && !big ? 80 : 92, q.ink, 600)
     const titleH = Math.max(...entries.map((e) => textHeight(e.title, titleLook(e.palette || p), CW - 80)))
-    const footH = entries.some((e) => e.foot) ? 24 + 50 : 0
-    const CH = 40 + artH + 36 + 56 + 16 + titleH + footH + 40
+    const footH = entries.some((e) => e.foot) ? 24 + FS + 14 : 0
+    const CH = 40 + artH + 36 + (KS + 12) + 16 + titleH + footH + 40
     entries.forEach((e, i) => {
       const q = e.palette || p
       const x = (i % cols) * (CW + gap), cy = y + Math.floor(i / cols) * (CH + gap)
@@ -1257,16 +1836,17 @@ function mapSection(era, entries, ctx) {
       const scene = e.scene && art(e.scene, sceneTokens(q))
       if (scene) put(artNote(id('art'), x + 40, cy + 40, CW - 80, artH, scene, q.bg2))
       let ty = cy + 40 + artH + 36
-      if (e.kicker) put(words(id('kicker'), x + 40, ty, CW - 80, 56, e.kicker, L.kicker(44, q.accent)))
-      ty += 56 + 16
+      if (e.kicker) put(words(id('kicker'), x + 40, ty, CW - 80, KS + 12, e.kicker, L.kicker(KS, q.accent)))
+      ty += KS + 12 + 16
       put(words(id('title'), x + 40, ty, CW - 80, titleH, e.title, titleLook(q)))
       ty += titleH + 24
-      if (e.foot) put(words(id('foot'), x + 40, ty, CW - 80, 50, e.foot, { family: T.mono, size: 36, color: q.muted, tracking: 0.06 }))
+      if (e.foot) put(words(id('foot'), x + 40, ty, CW - 80, FS + 14, e.foot, { family: T.mono, size: FS, color: q.muted, tracking: 0.06 }))
       notes.push({ key: e.key, notes: own })
     })
     const rows = Math.ceil(n / cols)
     y += rows * CH + (rows - 1) * gap
-    out.stops.set('~map', { box: { x: 0, y: 0, width: W, height: y } })
+    out.stops.set('~map', { box: { x: 0, y: 0, width: W, height: y }, ...(big && { fill: PAGE_FILL }) })
+    if (big) out.phone.push(mapPhone(entries, notes, head, out.nodes.find((q) => q.id === 'map__hint').text, L, ctx))
     return { width: W, height: y }
   })
   cellOut.mapNotes = notes
@@ -1460,7 +2040,8 @@ function tourStep({ id, slate, era, kind, title, box, via = 'pan', stop = {}, pa
   return {
     id, slate, era: era.id, kind, title: String(title || ''), kicker: era.span && era.span !== era.title ? `${era.span} · ${era.title}` : era.title,
     // a station is framed closer (its plate is its own margin): its board's words read larger at the stop
-    box: boxOf(stop.box || box), lit: 'all', camera: { fill: stop.deep ? 0.8 : stop.gate || stop.boards ? stationFill : 0.86 }, via,
+    box: boxOf(stop.box || box), lit: 'all', camera: { fill: stop.fill ? stop.fill : stop.deep ? 0.8 : stop.gate || stop.boards ? stationFill : 0.86 }, via,
+    ...(stop.pages && { pages: stop.pages.map(boxOf) }),
     ...(stop.narrow && { narrow: boxOf(stop.narrow) }),
     ...(stop.deep && { deep: true }), ...(stop.explore && { explore: stop.explore }), ...(stop.gate && { gate: stop.gate }), ...(stop.effect && { effect: stop.effect }),
     ...(stop.boards && { boards: [...stop.boards] }),
@@ -1639,6 +2220,7 @@ export function compileCourse(script, { path = [], budget = COURSE_BUDGET, split
     const problems = planJourneys(script, out.tour, out.slates)
     if (problems.length) throw Object.assign(new Error(`compileCourse: the script has problems: ${problems.map((p) => p.message).join(' ')}`), { problems })
   }
+  turnPages(out.tour)
   checkIds(out)
   // the quick run (course-quick.mjs): the script's own marks, else picked for it and taught first (course-quick-teach)
   const quick = markedQuick(script).length ? markedQuick(script) : wantsQuick(script) ? taughtQuick(out, { script, path }).ids : []

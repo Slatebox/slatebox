@@ -27,6 +27,9 @@ export function phoneSlate(json, specs) {
     if (!phone?.origin) return spec
     for (const [id, g] of Object.entries(phone.notes || {})) moves.set(id, g)
     Object.assign(stops, phone.stops || {})
+    // what the slate's reading stops need (a lesson's pages, a chapter, a video), kept by the first board
+    for (const [id, g] of Object.entries(phone.reading?.notes || {})) moves.set(id, g)
+    Object.assign(stops, phone.reading?.stops || {})
     const next = {
       ...spec, origin: { ...phone.origin }, ...(phone.layout && { layout: { ...phone.layout } }), ...(phone.style && { style: { ...spec.style, ...phone.style } }),
       ...(Number.isFinite(phone.chrome) && { chromeMaxScale: phone.chrome }),
@@ -63,9 +66,12 @@ export function phoneTour(tour, stops) {
  * phoneTour both use it.
  */
 export function phoneStep(step, box) {
-  const at = { ...box }
-  return {
-    ...step, box: at, phone: true,
-    ...(Array.isArray(step.beats) && { beats: step.beats.map((beat) => (beat?.rest && beat.box ? { ...beat, box: { ...at } } : beat)) }),
-  }
+  const { pages = [], ...at } = box
+  const { explore: _desktop, ...rest } = step
+  // a lesson told in pages rests on its first; Next turns the others, and the paper it rests on is the last of them (the
+  // desktop's moves after the rest frame parts that now stand in these pages)
+  const beats = pages.length
+    ? [{ id: 'rest', move: 'zoom', reason: 'arrive', rest: true, box: { ...at } }, ...pages.map((page, i) => ({ id: `page-${i + 2}`, move: 'pan', reason: 'detail', box: { ...page }, page: true, after: true }))]
+    : Array.isArray(step.beats) ? step.beats.map((beat) => (beat?.rest && beat.box ? { ...beat, box: { ...at } } : beat)) : null
+  return { ...rest, box: at, phone: true, ...(beats && { beats }) }
 }

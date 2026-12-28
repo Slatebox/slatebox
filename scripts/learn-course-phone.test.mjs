@@ -127,6 +127,27 @@ test('the publisher keeps a board\'s phone station on its record, as any learn f
   assert.ok(!courseSlatePlan(slate).some((op) => JSON.stringify(op).includes('"phone"')), 'no note carries it')
 })
 
+test('a flow on a phone goes level or straight down from slot to slot, never slanting across the board', () => {
+  let flows = 0
+  for (const { slug, c } of COMPILED) for (const slate of c.slates) for (const b of slate.boards.filter((one) => one.phone?.stations)) {
+    const at = b.model.lanes.filter((l) => l.id !== b.model.quiz.tray).map((l) => b.phone.stations[l.id])
+    flows += 1
+    for (const [i, to] of at.entries()) if (i) assert.equal(Math.abs(to.column - at[i - 1].column) + Math.abs(to.row - at[i - 1].row), 1, `${slug} ${b.id}: slot ${i} to ${i + 1}`)
+  }
+  assert.ok(flows > 20, String(flows))
+})
+
+test('a tree is told the room its station keeps for it, so it stands in the middle of its plate', () => {
+  let trees = 0
+  for (const { slug, c } of COMPILED) for (const slate of c.slates) for (const b of slate.boards.filter((one) => one.model.nest?.layout === 'tree' && !slate.nodes.some((n) => n.id === `${one.id.replace(/__board$/, '')}__callout`))) {
+    trees += 1
+    assert.equal(b.layout?.width, b.footprint.width, `${slug} ${b.id}`)
+    const plate = slate.nodes.find((n) => n.id === b.plate)
+    assert.ok(Math.abs((b.origin.x - plate.x) - (plate.x + plate.width - b.origin.x - b.footprint.width)) <= 2, `${slug} ${b.id}: as far from the left as from the right`)
+  }
+  assert.ok(trees > 20, String(trees))
+})
+
 test('the player applies it: the same notes moved and resized, each board drawn there, the stops framed there; nothing else', () => {
   const { c } = COMPILED.find((x) => x.slug === 'ai-2010-2026')
   const slate = c.slates[0]
@@ -144,8 +165,12 @@ test('the player applies it: the same notes moved and resized, each board drawn 
   assert.equal(drawn.model, estimate.model, 'the same model object')
   assert.deepEqual(out.stops['q-estimate-alexnet'], estimate.phone.stops['q-estimate-alexnet'])
   // a note no station moves is untouched; words and art are never changed
-  const room = json.nodes.find((n) => n.options.id === 'x-alexnet__room')
-  assert.equal(out.json.nodes.find((n) => n.options.id === 'x-alexnet__room'), room)
+  // (an era's plaque; the timeline a page has at its foot is laid out for the phone with the page)
+  const plaque = json.nodes.find((n) => n.options.id === 'era-1__plaque')
+  assert.ok(plaque)
+  assert.equal(out.json.nodes.find((n) => n.options.id === 'era-1__plaque'), plaque)
+  // a lesson is read on the phone's column too (learn-lesson-reads.test.mjs): its page's notes are moved there
+  assert.notEqual(out.json.nodes.find((n) => n.options.id === 'x-alexnet__room'), json.nodes.find((n) => n.options.id === 'x-alexnet__room'))
   for (const [i, n] of out.json.nodes.entries()) assert.equal(n.options.text, json.nodes[i].options.text)
   // a flow drawn three across on a phone: its lanes restationed, its cards and grading the same
   const flow = out.specs.find((b) => b.model.lanes?.some((l) => l.station))

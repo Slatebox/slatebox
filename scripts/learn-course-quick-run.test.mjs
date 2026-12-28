@@ -434,8 +434,8 @@ test('the player: ?run=quick plays the quick tour, never saves its finale as the
 test('the finish line never stands over the trophy: the finale is framed under it (TEST walk 2026-12-11, 1440 and 390)', () => {
   const player = read('web/app/imports/ui/components/learn/CourseSlatePlayer.jsx')
   const compile = read('web/app/imports/api/common/learn/course-compile.mjs')
-  // the finale's trophy is the first thing on its card, framed right under the course bar
-  assert.match(compile, /const trophy = art\('trophy', sceneTokens\(p\)\)\n\s+if \(trophy\) \{ body\.push\(artNote\(id\('badge'\), \(W - 360\) \/ 2, y, 360, 360, trophy\)\)/)
+  // the finale's card is framed right under the course bar, its trophy beside its words
+  assert.match(compile, /if \(beside\) body\.push\(artNote\(id\('badge'\), 100, \(cardH - 320\) \/ 2, 320, 320, trophy\)\)/)
   // the finish line sits there too (under the bar, centered), so the camera keeps the finale clear of it
   assert.match(player, /data-course-quick-done="" sx=\{\{ position: 'absolute', top: barHeight \+ 12, \.\.\.CENTERED_NOTE/)
   assert.match(player, /const QUICK_ROOM = Object\.freeze\(\{ wide: \d+, phone: \d+ \}\)/, 'a room for wide screens and phones until measured')

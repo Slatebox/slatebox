@@ -329,6 +329,18 @@ A library version is read by everyone, so it never holds a check's answers or an
 version in their own store (`learnCoursePacks`) and reach the key store of the person who starts the course, where only
 the course's editors read them.
 
+### How a lesson is laid out
+
+The compiler (`course-compile.mjs`) lays every course out the same way: the library's, a new one and one a person makes. A
+lesson is a page a 1440 by 900 screen shows whole with its text at 18 px or more. One that is longer goes on to a second page,
+which Next turns to. The paper, videos and sources stand beside the page and its questions stand under it, and the player
+covers all of them until the course goes there. On a phone the same notes are set again in a column (`course-phone.mjs`), cut
+into pages a phone shows whole, with the text at 16 px or more. Lines of code, file names and credits are smaller.
+`scripts/learn-lesson-reads.test.mjs` measures every step of every library course at both sizes.
+
+The library's courses get a new version when the server starts. Someone partway through one goes on in the version they started.
+A course a person published keeps the layout it was published with. Publish it again to give it this one.
+
 ## Group exercises
 
 An exercise step is a smart component on its slate (lanes, cards and drag rules as data, so chat can reshape it) run

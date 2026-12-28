@@ -61,15 +61,16 @@ test('a course with camera: 2 compiles as a journey: regions, the course map, ra
 
 test('a version published before camera journeys compiles exactly as before: no regions, no beats, compile version 1', () => {
   for (const walked of Object.values(WALKED_LIBRARY_VERSIONS)) {
-    const c = compile(walked)
+    const c = compile(walked, { callouts: true }) // as the server compiles them (course-pack.mjs)
     assert.equal(c.v, COMPILE_VERSION)
     assert.ok(c.slates.every((s) => s.regions === undefined))
     assert.ok(c.tour.steps.every((s) => s.beats === undefined))
   }
   const { camera: _c, ...classic } = AI.script
   const c = compileCourse(classic, { path: AI.steps })
-  assert.ok(c.tour.steps.every((s) => s.beats === undefined) && c.slates.every((s) => s.regions === undefined))
-  assert.equal(JSON.stringify(c.tour).includes('"beats"'), false)
+  // (a lesson too long for one screen has further pages; it is no journey: nothing but its rest and those)
+  assert.ok(c.tour.steps.every((s) => !s.beats || s.beats.every((b) => b.rest || b.page)) && c.slates.every((s) => s.regions === undefined))
+  assert.ok(c.tour.steps.every((s) => !s.beats || s.kind === 'exhibit'))
 })
 
 test('each era reads as a timeline: its pins in date order along its rail, a mark per moment in date order on the spine', () => {
@@ -98,7 +99,8 @@ test('beat planning: one rest per stop, at most 3 moves before it and 2 after, u
       const beats = beatsOf(s)
       assert.equal(beats.filter((b) => b.rest).length, 1, `${s.id}: one rest`)
       assert.ok(restIndex(beats) <= JOURNEY_LIMITS.before, s.id)
-      assert.ok(beats.length - restIndex(beats) - 1 <= JOURNEY_LIMITS.after, s.id)
+      // (a long lesson's further pages are its rest going on, not moves of its journey)
+      assert.ok(beats.filter((b) => !b.page).length - restIndex(beats) - 1 <= JOURNEY_LIMITS.after, s.id)
       assert.equal(new Set(beats.map((b) => b.id)).size, beats.length, s.id)
       for (const b of beats) assert.ok(['context', 'compare', 'follow', 'detail', 'connect', 'arrive'].includes(b.reason), `${s.id}.${b.id}`)
       // the rest is today's framing
@@ -565,7 +567,7 @@ test('a phone frames a check group\'s first question alone: its markers big enou
       // the closer framing is still there for a screen with no phone frame: the question alone, inside the stop
       assert.ok(g.narrow, `${g.id}: a phone framing`)
       assert.ok(holdsMiddle(g.box, g.narrow), `${g.id}: inside the stop`)
-      // (the stop itself is the question alone when the plate and question together are too tall to read: GROUP_STOP_TALL)
+      // (the stop itself is the question alone when the plate and question together are too tall to read: lineFits)
       assert.ok(g.narrow.width * g.narrow.height <= g.box.width * g.box.height, `${g.id}: the question alone, never wider than the stop`)
       const q1 = regionsOf(c).get(`station:${g.id}`)
       assert.ok(q1 && holdsMiddle(g.narrow, { x: g.narrow.x + 10, y: g.narrow.y + 10, width: 10, height: 10 }))

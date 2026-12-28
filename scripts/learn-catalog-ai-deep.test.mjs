@@ -22,7 +22,7 @@ import { LIBRARY_COURSES, HELD_LIBRARY_COURSES, SEEDED_LIBRARY_COURSES, LIBRARY_
 import { CATALOG_COURSE_BADGES, CATALOG_COURSE_RIGHTS } from '../web/app/imports/api/common/learn/library-courses/catalog-badges.mjs'
 import { EXCERPTS, LECTURES, MIT_NOTICE, MICROGRAD_COPYRIGHT, NANOGPT_COPYRIGHT } from '../web/app/imports/api/common/learn/library-courses/ai-code.mjs'
 import { CODE_LIMITS, validateScript } from '../web/app/imports/api/common/learn/course-script.mjs'
-import { compileCourse, CODE_TYPE } from '../web/app/imports/api/common/learn/course-compile.mjs'
+import { compileCourse, CODE_WIDE } from '../web/app/imports/api/common/learn/course-compile.mjs'
 import { createSourceVerifier } from '../web/app/server/learn/source-verify.mjs'
 
 const FIXTURE = JSON.parse(readFileSync(new URL('./fixtures/learn-course-sources.json', import.meta.url), 'utf8'))
@@ -68,9 +68,9 @@ test('a code card is drawn across its moment: numbered as in the file, indentati
     // the words exactly, set in by the line's leading spaces (one mono character each)
     assert.equal(drawn.text, line.trim(), `line ${n} as written`)
     const lead = /^ */.exec(line)[0].length
-    assert.equal(drawn.x - byId.get(base + 'l' + (card.from + card.lines.findIndex((l) => l.trim() && /^ */.exec(l)[0].length === 8))).x, Math.round(lead * CODE_TYPE.size * CODE_TYPE.advance) - Math.round(8 * CODE_TYPE.size * CODE_TYPE.advance), `line ${n} indented by ${lead}`)
+    assert.equal(drawn.x - byId.get(base + 'l' + (card.from + card.lines.findIndex((l) => l.trim() && /^ */.exec(l)[0].length === 8))).x, Math.round(lead * CODE_WIDE.size * CODE_WIDE.advance) - Math.round(8 * CODE_WIDE.size * CODE_WIDE.advance), `line ${n} indented by ${lead}`)
     assert.equal(drawn.style.fontFamily, entryOf('backprop-from-scratch').script.type.mono)
-    assert.equal(drawn.style.fontSize, CODE_TYPE.size)
+    assert.equal(drawn.style.fontSize, CODE_WIDE.size)
     assert.equal(Boolean(byId.get(base + 'bar' + n)), card.highlight.includes(n), `line ${n} lit or not`)
   })
   assert.equal(byId.get(base + 'license').text, `${MICROGRAD_COPYRIGHT} · MIT License`)

@@ -8,7 +8,8 @@
 //
 // The compiler works it out once (deterministic, measured with the engine's own layouts) and keeps it on each board
 // record as `phone`: { origin, layout, style?, stations?, notes: { [noteId]: { x, y, width, height, size? } }, stops:
-// { [stopId]: box } }, in world units. course-phone-play.mjs applies it in the player under PHONE_MAX_WIDTH; present mode,
+// { [stopId]: box } }, in world units; the slate's first such record also keeps `reading`, the same two for the stops that
+// have no board (a lesson's pages, a chapter, a video). course-phone-play.mjs applies it in the player under PHONE_MAX_WIDTH; present mode,
 // the builder's slate and every other slate never read it.
 import { axisLayout } from 'slateboxjs/boards/axis'
 import { nestLayout } from 'slateboxjs/boards/nest'
@@ -20,7 +21,7 @@ import { boardFootprint, textHeight } from './course-layout.mjs'
  * words: the callout 20, the prompt 26 in the display face, the reveal 22; a board's own words at least 18 (the engine's
  * narrow learn type), so every word reads at 11 to 12px or more on a phone.
  */
-export const PHONE = Object.freeze({ width: 580, pad: 16, gap: 18, board: 548, callout: { width: 220, height: 48, size: 20 }, prompt: 26, reveal: { height: 120, size: 22 }, write: 200, column: 1600, between: 700 })
+export const PHONE = Object.freeze({ width: 580, pad: 16, gap: 18, board: 548, callout: { width: 220, height: 48, size: 20 }, prompt: 26, reveal: { height: 140, size: 25 }, widest: 820, write: 200, column: 1600, between: 700 })
 /**
  * The most a phone grows a board's instruction line (attachWorkshop's chromeMaxScale): none. A phone frames its station
  * close (about 0.6), where the chrome's own growth (max(1, 0.75 / zoom)) would run the line past the board's edge.
@@ -85,14 +86,15 @@ export function axisLessonSize(model, layout = {}) {
 
 /**
  * A flow on a phone: three across (the engine's map grid is three rows deep), the pieces first, then each slot in
- * reading order, so a flow of five slots is two rows a phone frames close instead of three tall ones.
+ * reading order, so a flow of five slots is two rows a phone frames close instead of three tall ones. A second row runs
+ * back under the first, so each arrow is level or goes straight down, never slanting across the board.
  */
 export const FLOW_ACROSS = 3
 function phoneStations(model) {
   const tray = model.quiz?.tray
   const order = [model.lanes.find((l) => l.id === tray), ...model.lanes.filter((l) => l.id !== tray)].filter(Boolean)
   if (order.length > FLOW_ACROSS * 3) return null
-  return Object.fromEntries(order.map((lane, i) => [lane.id, { column: i % FLOW_ACROSS, row: Math.floor(i / FLOW_ACROSS) }]))
+  return Object.fromEntries(order.map((lane, i) => [lane.id, { column: Math.floor(i / FLOW_ACROSS) % 2 ? FLOW_ACROSS - 1 - (i % FLOW_ACROSS) : i % FLOW_ACROSS, row: Math.floor(i / FLOW_ACROSS) }]))
 }
 export const withStations = (model, stations) => (stations ? { ...model, lanes: model.lanes.map((l) => (stations[l.id] ? { ...l, station: { ...l.station, ...stations[l.id] } } : l)) } : model)
 
@@ -144,16 +146,26 @@ export function phoneBoard(model, style) {
  * A station as a phone draws it, from its top left: { notes, board: { origin, layout, style?, stations?, footprint },
  * width, height }. ids: { plate, callout? (a walked version's only), prompt, reveal? }; looks: the station's prompt and callout faces.
  */
-export function phoneStation({ ids, prompt, promptLook, model, style, callout: words = '' }) {
-  const { width, pad, gap, callout, reveal } = PHONE
+export function phoneStation(spec) {
+  const plain = stationAt(spec, PHONE.width, 1)
+  // a station wider than a phone's column (a flow) is framed from further out, which draws its question smaller: its
+  // words take that width and are set larger by as much
+  if (spec.ids.callout || plain.width <= PHONE.width) return plain
+  const by = Math.min(PHONE.widest / PHONE.width, plain.width / PHONE.width)
+  return stationAt(spec, Math.round(PHONE.width * by), by)
+}
+function stationAt({ ids, prompt, promptLook, model, style, callout: words = '' }, width, by) {
+  const { pad, gap, callout } = PHONE
+  const size = Math.round(PHONE.prompt * by)
+  const reveal = { height: PHONE.reveal.height, size: Math.round(PHONE.reveal.size * by) }
   const notes = {}
   // a walked version's callout pill over the prompt; every other station has none: its question leads (no-callouts)
   const cw = calloutWidth(words)
   if (ids.callout) notes[ids.callout] = { x: (width - cw) / 2, y: pad, width: cw, height: callout.height, size: callout.size }
-  const look = { ...promptLook, size: PHONE.prompt }
+  const look = { ...promptLook, size }
   const ph = textHeight(prompt, look, width - 2 * pad)
   let y = pad + (ids.callout ? callout.height + CALLOUT_GAP : 0)
-  notes[ids.prompt] = { x: pad, y, width: width - 2 * pad, height: ph, size: PHONE.prompt }
+  notes[ids.prompt] = { x: pad, y, width: width - 2 * pad, height: ph, size }
   y += ph + gap
   const board = phoneBoard(model, style)
   const fp = board.footprint
@@ -193,6 +205,7 @@ const moved = (rel, dx, dy) => Object.fromEntries(Object.entries(rel).map(([id, 
 /**
  * The phone column of one slate: each unit (a station, a check group's head with its first question, a finale) stacked
  * in tour order to the right of everything the slate holds, written onto its boards' records as `phone`.
+ * A stop's box may carry `pages`: the pages after its first (a room's story, course-compile.mjs phoneReading).
  *   units  [{ boards: [{ id, rel (phoneStation's board) , dy }], notes (relative), stops: { [stopId]: relative box }, width, height }]
  */
 export function placePhoneColumn(slate, units) {
@@ -202,9 +215,14 @@ export function placePhoneColumn(slate, units) {
   const x0 = Math.round(right + PHONE.column)
   let y = Number.isFinite(top) ? top : 0
   const byId = new Map(slate.boards.map((b) => [b.id, b]))
+  // a unit with no board of its own (a room's reading pages, a chapter, a video): its notes and stops travel with the
+  // slate's first board on the column (`reading`), the only record a slate keeps of its phone layout
+  const loose = { notes: {}, stops: {} }
   for (const unit of units) {
     const notes = moved(unit.notes, x0, y)
-    const stops = Object.fromEntries(Object.entries(unit.stops).map(([id, box]) => [id, { x: Math.round(box.x + x0), y: Math.round(box.y + y), width: Math.round(box.width), height: Math.round(box.height) }]))
+    const at = (box) => ({ x: Math.round(box.x + x0), y: Math.round(box.y + y), width: Math.round(box.width), height: Math.round(box.height) })
+    const stops = Object.fromEntries(Object.entries(unit.stops).map(([id, box]) => [id, { ...at(box), ...(box.pages?.length && { pages: box.pages.map(at) }) }]))
+    if (!unit.boards.length) { Object.assign(loose.notes, notes); Object.assign(loose.stops, stops) }
     unit.boards.forEach((b, i) => {
       const record = byId.get(b.id)
       if (!record) return
@@ -217,4 +235,6 @@ export function placePhoneColumn(slate, units) {
     })
     y += unit.height + PHONE.between
   }
+  const carrier = slate.boards.find((b) => b.phone)
+  if (carrier && Object.keys(loose.stops).length) carrier.phone.reading = loose
 }

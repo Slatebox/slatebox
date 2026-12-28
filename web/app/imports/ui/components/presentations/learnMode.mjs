@@ -39,7 +39,7 @@ export const BEAT_WORDS = Object.freeze({
 })
 /** The words a beat says when it lands (a rest says its stop's words instead). */
 export function beatWords(beat, step) {
-  const why = BEAT_WORDS[beat?.reason] || BEAT_WORDS.arrive
+  const why = beat?.page ? 'The lesson goes on' : BEAT_WORDS[beat?.reason] || BEAT_WORDS.arrive
   const title = String(step?.title || '').trim()
   return `${why}${title ? `: ${title}` : ''}.`
 }
@@ -264,6 +264,19 @@ export function matteRect(box, shown, view, pad = 16, others = []) {
   const bottom = Math.min(view.h, (box.y + box.height - shown.y) * k + room)
   if (right <= left || bottom <= top) return null
   return { left: Math.round(left), top: Math.round(top), width: Math.round(right - left), height: Math.round(bottom - top) }
+}
+
+/** Stops that show the whole course from far out: nothing stands around them to cover. */
+const WIDE_KINDS = new Set(['overview', 'map'])
+/**
+ * The box the matte keeps to itself at a beat of a stop (none: null, the neighbors show, dimmed, as the context the move
+ * was made for): a stop at its rest (an era's opening, a lesson, a paper, a video, a question), a lesson's further pages, and a push into a
+ * paper or a code card. Everything that is read is read alone (a phone's own layout of the map too: a list of its eras).
+ */
+export function matteBox(step, beat, width) {
+  if (!step || (WIDE_KINDS.has(step.kind) && !step.phone)) return null
+  if (!beat || beat.rest) return stopBox(step, width)
+  return beat.page || (beat.move === 'push' && beat.after) ? beat.box : null
 }
 
 /** Whether a pointer that went down at `from` and is now at `to` is a pan (not a tap): past 8 screen pixels. */
