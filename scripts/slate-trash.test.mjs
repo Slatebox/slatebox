@@ -325,7 +325,7 @@ test('delete for good removes chat by the share id too, and transcripts and vers
   // (restated 2026-12-24: a group of slates at once)
   assert.match(meteor, /await deletedSlates\.removeParts\(rows\)/)
   const deleted = await readFile(new URL('../web/app/server/deleted-slates/meteor.js', import.meta.url), 'utf8')
-  assert.match(deleted, /createDeletedSlates\(\{ deleted: DeletedSlates\.rawCollection\(\), parts: raw \}\)/)
+  assert.match(deleted, /createDeletedSlates\(\{ deleted: DeletedSlates\.rawCollection\(\), parts: raw, users: raw\('users'\) \}\)/)
 })
 
 // Empty the trash (owner 2026-12-02: "should be able to delete all permanently up top"): one call
