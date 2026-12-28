@@ -7,6 +7,7 @@ import { createPresenceReader } from './agentPresence.mjs'
 import { inSlateTeam, VIEWER_FIELDS } from '../common/slate-people.mjs'
 import { followReader } from '../common/outside-names-meteor'
 import { suggestions } from '../agents/suggestions-meteor'
+import { checkCopies } from '../learn/check-copy-meteor.js'
 import { followReading } from '../link-protection/live-recheck-meteor'
 import { followSlate } from '../link-protection/slate-marks-meteor'
 
@@ -14,6 +15,8 @@ const read = createPresenceReader({
   resolve: async (shareId, userId) => (await resolvePresentationSlate(shareId, userId))?.slateBase ?? null,
   list: (slateId) => AgentPresence.rawCollection().find({ slateId }).toArray(),
   inTeam: async (slate, userId) => Boolean(userId) && inSlateTeam(await Meteor.users.findOneAsync({ _id: userId }, { fields: VIEWER_FIELDS }), slate),
+  waitsFor: async (slate, userId) => checkCopies.hiddenFrom(slate, userId ? await Meteor.users.findOneAsync(userId, { fields: { isAnonymous: 1 } }) : null,
+    { canEdit: async () => Boolean((await resolvePresentationSlate(slate.shareId, userId))?.canEdit) }),
   // A pointer may point at its agent's waiting ghost notes.
   ghosts: (slateId) => suggestions.ghostIds(slateId),
 })

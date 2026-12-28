@@ -380,8 +380,11 @@ export function createAgentPresence({
  * targets filtered to ids on it. resolve(shareId, userId) answers the slate a reader may read
  * (the check creativeSlates.state makes) or null; list(slateId) the stored records.
  */
-/** inTeam(slate, userId): whether this reader is in the slate's team, and reads the names the team uses. */
-export function createPresenceReader({ resolve, list, ghosts = async () => [], inTeam = async () => false, now = Date.now }) {
+/**
+ * inTeam(slate, userId): whether this reader is in the slate's team, and reads the names the team uses. waitsFor(slate, userId):
+ * the ids of the notes they still wait for, or null (learn/check-copy.mjs): they see the agent, not what it says or points at there.
+ */
+export function createPresenceReader({ resolve, list, ghosts = async () => [], inTeam = async () => false, waitsFor = async () => null, now = Date.now }) {
   return async function read(shareId, userId) {
     const slate = await resolve(shareId, userId)
     if (!slate?._id) return null
@@ -389,6 +392,9 @@ export function createPresenceReader({ resolve, list, ghosts = async () => [], i
     // An agent's pointer may point at its own suggestion before anyone keeps it: the ghost of a
     // note still waiting on this slate (ghost-<id>, as the engine names it).
     for (const id of await ghosts(slate._id)) ids.add(id)
+    const waiting = await waitsFor(slate, userId)
+    for (const id of waiting ?? []) ids.delete(id)
+    const quiet = waiting ? { message: '', plan: undefined, say: null, sayAt: null } : {}
     const at = now()
     const docs = await list(slate._id)
     const inside = docs.some((doc) => doc.outside) && await inTeam(slate, userId)
@@ -399,7 +405,7 @@ export function createPresenceReader({ resolve, list, ghosts = async () => [], i
         .filter((doc) => doc.slateId === slate._id && new Date(doc.expiresAt).getTime() > at)
         // A screen knows each run by its own public id (two runs of one token are two pointers);
         // its colour still comes from the token's key on this slate.
-        .map((doc) => ({ _id: doc.publicId ?? doc.agentKey, ...publicRecord(inside ? doc : { ...doc, ...doc.outside }, ids), agentKey: doc.publicId ?? doc.agentKey })),
+        .map((doc) => ({ _id: doc.publicId ?? doc.agentKey, ...publicRecord({ ...doc, ...(!inside && doc.outside), ...quiet }, ids), agentKey: doc.publicId ?? doc.agentKey })),
     }
   }
 }

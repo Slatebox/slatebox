@@ -98,6 +98,14 @@ Meteor.publish(CONSTANTS.publications.tags, function ({ types } = {}) {
   return null
 })
 
+/** Whether this person still waits for notes a quiz on this slate keeps back, as it is stored now; never whoever may edit it. */
+async function waitsForNotes(userId, slate) {
+  const boards = await Slates.findOneAsync({ _id: slate._id }, { fields: { creative: 1, boards: 1, projectId: 1 } })
+  if (!boards) return true
+  const account = userId ? await Meteor.users.findOneAsync(userId, { fields: { isAnonymous: 1 } }) : null
+  return Boolean(await checkCopies.hiddenFrom(boards, account, { canEdit: () => canEditSlate(userId, slate, { inPage: true }) }))
+}
+
 // Sends sub what query finds of agent rows on this slate, for as long as its person may read what is said there. The page
 // can't ask for a part of its request again as it does for a whole feed: rows that left because no answer came are given
 // back here, once there is one and it is a yes (asked again after these waits, the last one from then on).
@@ -153,7 +161,8 @@ Meteor.publish(
       // other people's rows on a slate leave the page when this person may no longer read it; their own stay
       for (const shareId of new Set(others.map(row => row.slateShareId).filter(id => typeof id === 'string' && id))) {
         const slate = await findSlate({ shareId })
-        if (slate && await canReadComments(this.userId, slate, { inPage: true })) await showWhileReadable(this, slate, { ...shown, slateShareId: shareId, userId: { $ne: this.userId } })
+        // (nor to someone who still waits for the notes of a quiz on it: learn/check-copy.mjs)
+        if (slate && await canReadComments(this.userId, slate, { inPage: true }) && !await waitsForNotes(this.userId, slate)) await showWhileReadable(this, slate, { ...shown, slateShareId: shareId, userId: { $ne: this.userId } })
       }
       return AIContent.find({ ...shown, userId: this.userId }) // bounded: one agent request's rows (aid)
     }
@@ -219,19 +228,13 @@ Meteor.publish(
     const shown = (fields) => (names.team() ? fields : { ...fields, ...said(fields, 'plan'), ...said(fields, 'fullPlan') })
     // A quiz: nothing for someone who still waits for its notes, as they have no seat in its live room (learn/check-copy.mjs).
     // Asked at each edit, since they answer, or a board starts to keep notes back, while the slate is open.
-    const account = canEdit ? null : await Meteor.users.findOneAsync(this.userId ?? '', { fields: { isAnonymous: 1 } })
-    const waits = async () => {
-      if (canEdit) return false
-      const boards = await Slates.findOneAsync({ _id: slate._id }, { fields: { creative: 1, boards: 1, projectId: 1 } })
-      return !boards || Boolean(await checkCopies.hiddenFrom(boards, account))
-    }
     // (one after another, in the order they were saved, and all there were before the page is told that it has them)
     const sent = new Set()
     let last = Promise.resolve()
     const inTurn = (send) => { last = last.then(send).catch((error) => console.error('[slateOperationRuns] an edit was not sent:', error?.message)) }
     const handle = await runs.observeChangesAsync({
       added: (id, fields) => inTurn(async () => {
-        if (await waits()) return
+        if (!canEdit && await waitsForNotes(this.userId, slate)) return
         sent.add(id)
         this.added(name, id, shown(fields))
       }),

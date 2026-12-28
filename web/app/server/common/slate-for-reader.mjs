@@ -125,10 +125,10 @@ export const leftOutOfRead = (slate, noteId) => Boolean(slate?.[LEFT_OUT]?.ids.h
 /** What an answer says of them, as a file and a picture say it ([] when nothing was left out). */
 export const readerNotices = (slate) => waitingWords(slate?.[LEFT_OUT]?.notes)
 
-/** What agents suggested here (publicAction), without what they suggested for a note that was left out. */
+/** What agents suggested here (publicAction), without what they suggested for a note that was left out, and without their own words on it. */
 export const suggestedForReader = (slate, action) =>
   slate?.[LEFT_OUT]
-    ? { ...action, items: action.items.filter((item) => ![item.nodeId, item.parentId, item.association?.childId, item.association?.parentId].some((id) => leftOutOfRead(slate, id))) }
+    ? { ...action, message: null, items: action.items.filter((item) => ![item.nodeId, item.parentId, item.association?.childId, item.association?.parentId].some((id) => leftOutOfRead(slate, id))) }
     : action
 
 /** How many notes of a slate its boards still keep back, as an answer says it: for a copy, which holds them all. */

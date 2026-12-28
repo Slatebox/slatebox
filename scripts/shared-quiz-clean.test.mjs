@@ -14,6 +14,8 @@ meteor.db.slateEvents.aggregate = () => ({ toArray: async () => [] })
 meteor.db.slateEvents.distinct = async () => []
 await meteor.startup()
 await import('../web/app/server/publications.js')
+await import('../web/app/server/presence/publication.js')
+await import('../web/app/server/agents/suggestions-publication.js')
 await import('../web/app/server/methods/slates.js')
 await import('../web/app/server/methods/collaborators.js')
 await import('../web/app/server/permissions.js')
@@ -296,6 +298,33 @@ test('an agent\'s saved edits go to whoever has the quiz open once its notes are
   await meteor.observed()
   assert.deepEqual(others.map(sent), [1, 1, 1])
   others.forEach((page) => page.stop())
+})
+
+test('an agent at work on the quiz: its readers see that it is there, whoever may edit reads what it says', async () => {
+  const SAID = /okapi/i, shareId = 'sharequiz', text = 'Okapi sales tripled'
+  await db.slateAccess.insertOne({ _id: 'link-quiz', slateId: 'quiz', type: 'public', userId: null, accessKey: 'KEY-quiz', slateAccessPermissionId: 'READ' })
+  await db.aiContent.insertOne({ _id: 'row', aid: 'asked', aiDerived: true, userId: 'other', slateShareId: shareId, content: `It says: ${text}` })
+  // (an agent of its own: one agent's records are paced)
+  await registry.run({ ...program('owner'), tokenId: 't-at-work' }, 'slates.applyOperations', { shareId, expectedRevision: 1, plan: { message: `It now says ${text}`, operations: [{ kind: 'update_nodes', target: { ids: ['answer'] }, changes: { text } }] } }, {})
+  const sent = async (who, name, ...args) => { const page = await meteor.subscribe(name, as(who), ...args); page.stop(); return page.docs }
+  const roads = { 'agentPresence.forSlate': [shareId], 'agentSuggestions.forSlate': [shareId], aiContent: ['asked', true] }
+  const look = async (when, open) => {
+    for (const who of [...READERS, 'owner']) {
+      for (const [name, args] of Object.entries(roads)) {
+        if (name === 'aiContent' && !who) continue
+        assert.equal(SAID.test(JSON.stringify(await sent(who, name, ...args))), open.includes(who), `${name}, ${when}: ${who ?? 'nobody signed in'}`)
+      }
+      const [agent] = (await sent(who, 'agentPresence.forSlate', shareId)).filter((row) => row.agentKey)
+      assert.deepEqual([Boolean(agent.label), agent.targets], [true, open.includes(who) ? ['answer'] : []], `the agent, ${when}: ${who ?? 'nobody signed in'}`)
+      if (who) assert.equal(SAID.test(JSON.stringify(await run(who, 'suggestions.list', {}))), open.includes(who), `suggestions.list, ${when}: ${who}`)
+    }
+  }
+  await look('before', ['owner'])
+  await run('owner', 'learn.setKey', { keys: { k1: { pairs: { chip: 'yes', chip2: 'no' } } } })
+  const start = await run('sue', 'learn.startAttempt', {})
+  await run('sue', 'learn.answer', { attemptId: start.attemptId, rev: start.rev, placements: [{ cardId: 'chip', laneId: 'yes', index: 0 }, { cardId: 'chip2', laneId: 'no', index: 0 }] })
+  await run('sue', 'learn.submit', { attemptId: start.attemptId })
+  await look('answered by one', ['owner', 'sue'])
 })
 
 test('the reason beside a question: said by the grading once the answer is in, to a person and to a program, and there again later', async () => {
