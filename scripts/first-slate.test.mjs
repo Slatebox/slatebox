@@ -64,7 +64,8 @@ const sameStarter = (model, item) => {
 }
 
 test('every answer, Skip and every own-words route builds a board that passes the model gate', () => {
-  assert.equal(answers.length, 3 + 3 + 1 + 1 + 1 + 3 + 3 + 2 + 1)
+  // the plan has three: a term, a week, and the team's that the tile "Our plan" opens
+  assert.equal(answers.length, 3 + 3 + 1 + 1 + 1 + 3 + 3 + 3 + 1)
   for (const plan of plans) {
     const content = firstSlateContent(plan, { today })
     // nothing on it explains Slatebox (owner, 2026-12-28: "they should never be added"): the board, or their own steps
