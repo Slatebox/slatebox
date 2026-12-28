@@ -4,6 +4,8 @@
 // PNG on the app's own image store, so a share card never points anywhere else or at an SVG (which
 // the crawlers refuse).
 
+import { isGraded } from '../../imports/api/common/learn/check-taking.mjs'
+import { slateBoards } from '../../imports/api/common/slate-boards.mjs'
 import { waitingNotes } from '../../imports/api/common/waiting-notes.mjs'
 
 /** Whether a slate is public: anyone may find and open it. */
@@ -14,10 +16,12 @@ export const SHARE_IMAGE_FIELDS = Object.freeze({ 'creative.model': 1, boards: 1
 
 /**
  * The board picture a public slate's share card shows, or null (the card then shows the logo): also while a board keeps a
- * note back that this picture may show, taken while the board was answered or before pictures left such notes out.
+ * note back that this picture may show, taken while the board was answered or before pictures left such notes out, and
+ * while a quiz on it is graded: the picture shows it as it lay when it was taken.
  */
 export function slateShareImage(slate, cloudUrl) {
   if (!publicSlate(slate) || typeof slate.options.staticImage !== 'string' || !cloudUrl) return null
+  if (slateBoards(slate).some(({ model }) => isGraded(model.workshop))) return null
   const hid = new Set(Array.isArray(slate.previewHid) ? slate.previewHid : [])
   if ([...waitingNotes(slate)].some((id) => !hid.has(id))) return null
   try {

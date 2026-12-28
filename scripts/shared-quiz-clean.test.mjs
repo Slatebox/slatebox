@@ -191,6 +191,23 @@ test('a published presentation of it: whole for whoever may edit the slate, with
   assert.doesNotMatch(JSON.stringify(await asProgram('sue', 'presentations.get', {})), WORD, 'as a program reads it')
 })
 
+// (the picture its editor's page takes of a public slate shows a quiz as it lay there just then)
+test('the picture last taken of a slate goes to its readers and its link only where no quiz on it is graded', async () => {
+  const STORE = 'https://files.x.example', of = (id) => `${STORE}/2026/12/${id}_1766900000000.png`, quizzes = ['bare', 'quiz', 'line', 'beside'], others = ['timeline', 'retro']
+  await db.slates.insertMany([stored('bare', { creative: { revision: 4, model: { kind: 'workshop', version: 1, workshop: bare(true) } } }), stored('timeline', { creative: { revision: 4, model: { kind: 'workshop', version: 1, workshop: timeline(true) } } })])
+  await db.users.insertOne({ _id: 'amy', orgId: 'A', teams: [{ orgId: 'A', via: 'invite' }], isAnonymous: false, emails: [{ address: 'amy@x.example', verified: true }], profile: { firstName: 'amy' } })
+  for (const id of [...quizzes, ...others]) await db.slates.updateOne({ _id: id }, { $set: { 'options.staticImage': of(id), 'options.staticImageTimestamp': 1, 'options.staticFrameImage': of(id), previewHid: ['answer', 'other'] } })
+  const given = {}
+  for (const id of [...quizzes, ...others]) {
+    const slate = await db.slates.findOne({ _id: id }), started = await checkCopies.start(slate)
+    const card = (await meteor.call('slates.open', as('amy'), { type: 'team' })).slates.find((row) => row._id === id)
+    const sent = [started, card, ...await Promise.all(READERS.map((who) => open(who, id)))]
+    given[id] = [sent.some((one) => /static(?:Frame)?Image/.test(JSON.stringify(one))), slateShareImage(started, STORE), slateShareImage(slate, STORE)]
+    assert.equal((await open('owner', id)).slateBase.options.staticImage, of(id), 'whoever may edit it has it')
+  }
+  assert.deepEqual(given, { ...Object.fromEntries(quizzes.map((id) => [id, [false, null, null]])), ...Object.fromEntries(others.map((id) => [id, [true, of(id), of(id)]])) })
+})
+
 test('whoever may edit it has it as it is stored', async () => {
   const slate = await db.slates.findOne({ _id: 'quiz' }), mine = await open('owner')
   assert.deepEqual([mine.slateBase.nodes, mine.slateBase.creative, mine.checkCopy], [slate.nodes, slate.creative, undefined])
