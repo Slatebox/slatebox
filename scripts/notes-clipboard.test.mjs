@@ -6,7 +6,7 @@ import { inkNote } from 'slateboxjs/operations'
 import {
   boxOfNotes, CLIPBOARD_LIMITS, clipboardOf, movedTo, NOTES_ATTRIBUTE, packedIn, packNotes, pastedLine, readNotes, wordsOfNotes, COPIED_BY_A_LATER_ONE, NOT_READ, notReadLine,
 } from '../web/app/imports/api/common/notes-clipboard.mjs'
-import { createNotesClipboard, NOT_NOW, selectedNotes } from '../web/app/imports/ui/components/clipboard/copyLayer.mjs'
+import { CALLED_OFF, createNotesClipboard, NOT_NOW, selectedNotes, WAITING } from '../web/app/imports/ui/components/clipboard/copyLayer.mjs'
 import { hideInFiles } from '../web/app/imports/ui/common/hiddenNotes.mjs'
 import { citeWithPicture, pictureCreditOf } from '../web/app/imports/api/common/picture-credit.mjs'
 
@@ -222,18 +222,19 @@ test('a copy made by a later version says so, and one that can\'t be read says t
 })
 
 // The page's side of a paste, on a canvas that only counts: a paste event, and what is on the canvas when the server is asked.
-async function pasteOn(t, html, { arrive, slateId = 'here', answerWithin }) {
-  const page = new EventTarget(), view = new EventTarget(), element = new EventTarget(), drawn = [], told = []
+async function pasteOn(t, html, { arrive, slateId = 'here', answerWithin, slowAfter, meanwhile = () => {} }) {
+  const page = new EventTarget(), view = new EventTarget(), element = new EventTarget(), drawn = [], told = [], shown = { action: null, hushed: 0 }
   Object.assign(view, { setTimeout, clearTimeout, location: { origin: ORIGIN } })
   Object.assign(page, { defaultView: view, getSelection: () => null })
   element.ownerDocument = page
   const engine = { element, nodes: { allNodes: [] }, canvas: { viewbox: () => ({ x: 0, y: 0, width: 1000, height: 800 }) }, addCopies: (notes) => { drawn.push(...notes); return notes.map((options) => ({ options, ready: true })) } }
-  const layer = createNotesClipboard({ engine, may: () => ({ copy: true, paste: true }), slateId, say: (words) => told.push(words), answerWithin, arrive: (from) => arrive(from, drawn) })
+  const layer = createNotesClipboard({ engine, may: () => ({ copy: true, paste: true }), slateId, say: (words, _, action = null) => { told.push(words); shown.action = action }, hush: () => { shown.hushed += 1 }, answerWithin, slowAfter, arrive: (from) => arrive(from, drawn) })
   t.after(() => layer.stop())
   const event = Object.assign(new Event('paste', { cancelable: true }), { clipboardData: { getData: (type) => (type === 'text/html' ? html : '') } })
   page.dispatchEvent(event)
-  await new Promise((done) => { setTimeout(done, 60) })
-  return { drawn, told, taken: event.defaultPrevented }
+  setTimeout(() => meanwhile({ layer, shown }), 30)
+  await new Promise((done) => { setTimeout(done, 90) })
+  return { drawn, told, taken: event.defaultPrevented, ...shown }
 }
 
 test('the server hears where notes are from before one of them is drawn, and without its answer none is', async (t) => {
@@ -253,6 +254,35 @@ test('the server hears where notes are from before one of them is drawn, and wit
     const got = await pasteOn(t, html('there'), { arrive: never, answerWithin })
     assert.deepEqual([got.drawn.length, got.told, got.taken], [0, [NOT_NOW], true])
   }
+})
+
+test('a paste that waits says so and can be called off, and none is drawn on a page that was left', async (t) => {
+  const { html } = clipboardOf(packNotes({ notes: [note('a')], from: 'there' })), after = (ms) => () => new Promise((done) => { setTimeout(done, ms) })
+  // soon answered: not a word. Later: said, and gone when they are there
+  assert.deepEqual((await pasteOn(t, html, { arrive: after(1), slowAfter: 25 })).told, [])
+  const slow = await pasteOn(t, html, { arrive: after(40), slowAfter: 5 })
+  assert.deepEqual([slow.told, slow.action.label, slow.hushed, slow.drawn.length], [[WAITING], 'Cancel', 1, 1])
+  const off = await pasteOn(t, html, { arrive: after(50), slowAfter: 5, meanwhile: ({ shown }) => shown.action.run() })
+  assert.deepEqual([off.told, off.drawn.length], [[WAITING, CALLED_OFF], 0])
+  const left = await pasteOn(t, html, { arrive: after(50), slowAfter: 5, meanwhile: ({ layer }) => layer.stop() })
+  assert.deepEqual([left.told, left.drawn.length], [[WAITING], 0])
+})
+
+test('what the server refused is said as that, and only a server out of reach is one', async (t) => {
+  const { html } = clipboardOf(packNotes({ notes: [note('a')], from: 'there' })), { warn } = console
+  console.warn = () => {}
+  t.after(() => { console.warn = warn })
+  const refused = (error, reason) => async () => { throw Object.assign(new Error(reason), { error, reason }) }
+  for (const [arrive, words] of [
+    [refused('save-denied', 'You do not have permission to change this slate.'), /^Nothing was pasted\. You do not have permission to change this slate\.$/],
+    [refused('too-many-requests', 'Error, too many requests.'), /Wait a minute/], [refused(404, 'Method not found'), /being updated/], [refused(500, 'Internal server error'), /went wrong in Slatebox/],
+  ]) {
+    const got = await pasteOn(t, html, { arrive })
+    assert.match(got.told.join(), words)
+    assert.doesNotMatch(got.told.join(), /can't be reached/)
+    assert.equal(got.drawn.length, 0)
+  }
+  assert.deepEqual((await pasteOn(t, html, { arrive: async () => { throw new Error('not connected') } })).told, [NOT_NOW])
 })
 
 test('a paste that can\'t be read is told on the page', async (t) => {

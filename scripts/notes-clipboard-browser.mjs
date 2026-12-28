@@ -43,7 +43,7 @@ export default Meteor
 writeFileSync(join(WORK, 'entry.jsx'), `
 import React from 'react'
 import { createRoot } from 'react-dom/client'
-import { useAtomValue } from 'jotai'
+import { useAtomValue, useSetAtom } from 'jotai'
 import cloneDeep from 'lodash-es/cloneDeep.js'
 import { Slatebox } from 'slateboxjs'
 import 'slateboxjs/style.css'
@@ -62,13 +62,13 @@ const phone = innerWidth < 600
 const asked = new URLSearchParams(location.search), reads = asked.get('reads') === '1', mayCopy = !reads || asked.get('copy') === '1'
 window.sent = []
 window.arrived = []
-const arrive = async (from) => { if (window.away) throw new Error('away'); window.arrived.push([from, (window.slate.v2 ?? window.slate).nodes.allNodes.length]) }
+const arrive = async (from) => { if (window.away) throw new Error('away'); if (window.slow) await new Promise((done) => { setTimeout(done, window.slow) }); window.arrived.push([from, (window.slate.v2 ?? window.slate).nodes.allNodes.length]) }
 function Page() {
   const body = React.useRef(null)
   const [slate, setSlate] = React.useState(null)
   const [frame, setFrame] = React.useState(null)
   const [tick, setTick] = React.useState(0)
-  const said = useAtomValue(globalMessage)
+  const said = useAtomValue(globalMessage), say = useSetAtom(globalMessage)
   window.said = said?.visible ? said.text : ''
   React.useEffect(() => {
     (async () => {
@@ -103,7 +103,7 @@ function Page() {
         {slate && !reads && <div style={{ position: 'absolute', right: 16, bottom: 16, zIndex: 4 }}><AddTools slate={slate} simple={phone} onAdded={() => {}} selectedNotes={() => []} /></div>}
         <textarea id="mail" aria-label="An email" style={{ position: 'absolute', left: 8, bottom: 8, width: 180, height: 60, zIndex: 5 }} />
         <p id="chat" style={{ position: 'absolute', left: 200, bottom: 0, zIndex: 5 }}>words in the chat</p>
-        {said?.visible && <div role="status" style={{ position: 'absolute', left: 12, right: 12, top: 12, margin: 'auto', maxWidth: 420, background: '#1c1f26', color: '#fff', padding: '10px 14px', borderRadius: 8, zIndex: 6, fontFamily: 'system-ui' }}>{said.text}</div>}
+        {said?.visible && <div role="status" style={{ position: 'absolute', left: 12, right: 12, top: 12, margin: 'auto', maxWidth: 420, background: '#1c1f26', color: '#fff', padding: '10px 14px', borderRadius: 8, zIndex: 6, fontFamily: 'system-ui' }}>{said.text}{said.action && <button data-said-action="" onClick={() => { say({ visible: false, text: '' }); said.action.run() }} style={{ marginLeft: 12 }}>{said.action.label}</button>}</div>}
       </div>
     </ThemeProvider>
   )
@@ -408,7 +408,16 @@ try {
     assert.equal(byText(await read(b), 'Order the roof tiles').length, 0)
     assert.match(await said(b), /need a connection to Slatebox/)
     await shot(b, '6-no-connection')
-    await b.evaluate(() => { window.away = false; window.arrived.length = 0 })
+    await b.evaluate(() => { window.away = false; window.slow = 3500 })
+    // a slow answer is said, and can be called off: nothing comes later either
+    await paste(b)
+    await b.locator('[data-said-action]').waitFor({ timeout: 6000 })
+    assert.match(await said(b), /^Waiting for Slatebox/)
+    await shot(b, '6b-waiting')
+    await b.locator('[data-said-action]').click()
+    await b.waitForTimeout(3000)
+    assert.deepEqual([byText(await read(b), 'Order the roof tiles').length, await said(b)], [0, 'Nothing was pasted.'])
+    await b.evaluate(() => { window.slow = 0; window.arrived.length = 0 })
     await a.bringToFront()
     await paste(a)
     assert.deepEqual(await a.evaluate(() => window.arrived), [], 'on their own slate nobody is asked')

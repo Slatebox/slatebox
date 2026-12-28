@@ -31,7 +31,15 @@ import { CLIPBOARD_EVENT, COPIED_KEY } from './clipboardBus.js'
 export const MAY_NOT_COPY = 'The notes of this slate can\'t be copied by someone who only views it.'
 export const MAY_NOT_PASTE = 'You may only view this slate, so nothing can be pasted here.'
 export const NOT_NOW = 'Notes of another slate need a connection to Slatebox, and it can\'t be reached just now. Paste them again in a moment.'
-const ANSWER_WITHIN = 20_000
+export const WAITING = 'Waiting for Slatebox. The notes come as soon as it answers.', CALLED_OFF = 'Nothing was pasted.'
+const ANSWER_WITHIN = 20_000, SLOW_AFTER = 2_000
+/** Why the server kept the notes off, from what a call threw. (One with no code of its own never reached it, or was not answered.) */
+export function keptOff(error) {
+  if (error?.error === 'too-many-requests') return 'That was too many pastes at once. Nothing was pasted. Wait a minute, then paste again.'
+  if (error?.error === 404) return 'Slatebox is being updated just now. Nothing was pasted. Paste again in a few minutes.'
+  if (error?.error === 500) return 'Something went wrong in Slatebox. Nothing was pasted. Paste again in a moment.'
+  return error?.error && error.reason ? `Nothing was pasted. ${error.reason}` : NOT_NOW
+}
 
 // Who else owns a key or a paste: a field, and what opens over the canvas. (A button beside the canvas does not.)
 const NOT_THE_CANVAS = 'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="dialog"], [aria-modal="true"], [role="menu"], [role="listbox"]'
@@ -84,10 +92,10 @@ export function selectedNotes(engine) {
 }
 
 // slateId: this slate's id. arrive(from): tells the server that notes of that slate are about to come onto this one, and ends when it has
-// done its part; one that fails keeps them off.
-export function createNotesClipboard({ engine, may, slateId = null, arrive = async () => {}, answerWithin = ANSWER_WITHIN, say = () => {}, designParts = async () => {}, knowsFonts = async () => true, target = engine.element.ownerDocument, view = target.defaultView }) {
+// done its part; one that fails keeps them off. say(words, severity, action): action, a button beside the words ({ label, run }); hush(): those words go.
+export function createNotesClipboard({ engine, may, slateId = null, arrive = async () => {}, answerWithin = ANSWER_WITHIN, slowAfter = SLOW_AFTER, say = () => {}, hush = () => {}, designParts = async () => {}, knowsFonts = async () => true, target = engine.element.ownerDocument, view = target.defaultView }) {
   let pointer = null // where the mouse is over this canvas
-  let waiting = null
+  let waiting = null, stopped = false
   let pastes = { of: null, at: null, count: 0 }
 
   const typing = () => engine.nodes?.allNodes?.some((node) => node?.editor?.isInlineEditing?.())
@@ -124,16 +132,30 @@ export function createNotesClipboard({ engine, may, slateId = null, arrive = asy
   const inView = (box) => { const seen = engine.canvas.viewbox(); return box.x < seen.x + seen.width && box.x + box.width > seen.x && box.y < seen.y + seen.height && box.y + box.height > seen.y }
   const middle = () => { const seen = engine.canvas.viewbox(); return { x: seen.x + seen.width / 2, y: seen.y + seen.height / 2 } }
 
+  /** → null once the server knows, or the sentence why nothing is pasted. */
   async function told(from) {
     let late
     try {
       await Promise.race([arrive(from), new Promise((_, no) => { late = view.setTimeout(() => no(new Error('no answer')), answerWithin) })])
-      return true
+      return null
     } catch (error) {
       // eslint-disable-next-line no-console
       console.warn('The notes wait for the server', error?.reason ?? error?.message ?? error)
-      return false
+      return keptOff(error)
     } finally { view.clearTimeout(late) }
+  }
+  /** What a paste waits for. A wait of more than a moment is said, and can be called off. → what came, or null: called off, or the page was left. */
+  async function waited(parts) {
+    let off, slow = false
+    const calledOff = new Promise((done) => { off = () => { slow = false; done(null); say(CALLED_OFF) } })
+    const timer = view.setTimeout(() => { if (!stopped) { slow = true; say(WAITING, 'info', { label: 'Cancel', run: off }) } }, slowAfter)
+    try {
+      const came = await Promise.race([Promise.all(parts), calledOff])
+      return stopped ? null : came
+    } finally {
+      view.clearTimeout(timer)
+      if (slow && !stopped) hush()
+    }
   }
 
   async function put(packed, { atPointer = true } = {}) {
@@ -148,8 +170,9 @@ export function createNotesClipboard({ engine, may, slateId = null, arrive = asy
     pastes = pastes.of === packed && pastes.at === spot ? { ...pastes, count: pastes.count + 1 } : { of: packed, at: spot, count: 1 }
     if (!beside) notes = movedTo(notes, at ? engine.clientToWorld(at) : middle())
     const designs = notes.some((note) => note.page || note.pageId || note.set)
-    const [arrived] = await Promise.all([here || !got.from || got.from === slateId || told(got.from), knowsFonts({ notes }).catch(() => false), designs && designParts()])
-    if (!arrived) { say(NOT_NOW, 'warning'); return }
+    const came = await waited([here || !got.from || got.from === slateId ? null : told(got.from), knowsFonts({ notes }).catch(() => false), designs && designParts()])
+    if (!came) return
+    if (came[0]) { say(came[0], 'warning'); return }
     // (what may be done here can have changed while a part was fetched)
     if (!may().paste || engine.isReadOnly?.() || engine.isCommentOnly?.()) { say(MAY_NOT_PASTE); return }
     const history = engine.undoRedo
@@ -239,6 +262,7 @@ export function createNotesClipboard({ engine, may, slateId = null, arrive = asy
   engine.element.addEventListener('pointerleave', onLeave)
   return {
     stop() {
+      stopped = true
       view.clearTimeout(waiting)
       view.removeEventListener('keydown', onKey, true)
       target.removeEventListener('copy', onCopy, true)

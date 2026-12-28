@@ -3,7 +3,8 @@
 //
 // What the clipboard holds is somebody else's data. It names a slate and nothing more; what that slate is, is looked up here. A
 // name of no slate this server ever had marks nothing, and nothing said here takes a mark away. One that was there and is gone is
-// unknown, as everywhere. The answer is the same for all of them: nobody learns here what a slate is.
+// unknown, as everywhere. The answer is the same for all of them. (Whoever has a slate's id can still name it for a slate of their own and see by
+// what that one is refused later that it was a class's; that it is one is all they learn.)
 //
 // Whoever may paste may say it: the right is a save's own (methods/native-slate-save.mjs), a visitor's without an account too.
 import { carryMark } from './class-mark.mjs'
