@@ -67,6 +67,7 @@ const PLACES = [
       'web/app/imports/api/common/architecture-public.mjs': 'viewerBarAnswer',
       'attestations/core.mjs': 'mayHaveAllFiles attest',
       'api-token-core.mjs': 'authenticateApiRequest',
+      'teams/invited-rows.mjs': 'isMember rows which',
       'teams/memberships.mjs': 'tokenTeamRefusal',
       'join-requests/core.mjs': 'joinState decide',
       'join-requests/meteor.js': 'isManager admit',
@@ -136,7 +137,7 @@ const PLACES = [
       'methods/presentations.js': 'playerChrome',
       'methods/pro.js': 'nudge',
       'methods/slates.js': 'listQuery getEmbedCode',
-      'methods/users.js': 'getUsers extractUserAndOrgNamesByResetToken',
+      'methods/users.js': 'getUsers extractUserAndOrgNamesByResetToken list',
       'oauth/meteor.js': 'context',
       'projects/core.mjs': 'get',
       'projects/meteor.js': 'publishProjects observe',
@@ -228,6 +229,10 @@ const PLACES = [
       'classroom/outside-search.mjs': 'refusal',
       'sound/facts.mjs': 'teamsOf',
     },
+  },
+  {
+    why: 'An open invitation is looked for in the team they are in now alone: one of another team is not found, and nothing changes.',
+    at: { 'methods/users.js': 'invitationActor resend takeBack' },
   },
   {
     why: 'It names a person of their team, and changes only that person\'s name or unconfirmed address, while the right holds in that same team.',

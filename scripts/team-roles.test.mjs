@@ -103,7 +103,7 @@ test('the team page calls the same server methods, and states no Business amount
     'methods.teams.withdrawInvitation', 'methods.users.get', "'organizations.removeMember'"]) {
     assert.ok(page.includes(call), call)
   }
-  assert.match(read('server/methods/users.js'), /resendEnrollment: \(orgId, userId\) => inviteTeam\(\{ users: \[\{ _id: userId \}\] \}, true\)/)
+  assert.match(read('server/methods/users.js'), /resendEnrollment: \(orgId, userId\) => inviteTeam\(\{ orgId, users: \[\{ _id: userId \}\] \}, true\)/)
   assert.doesNotMatch(page, /\$\d/)
   assert.doesNotMatch(page, /Uber Alles|Is Admin/)
   // no account is removed from the browser: removal is the one server call that checks who is removed
