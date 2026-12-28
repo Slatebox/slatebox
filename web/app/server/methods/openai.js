@@ -1137,7 +1137,7 @@ method[CONSTANTS.methods.openai.operationCompleted] = async ({
   status = 'success',
 }) => {
   const user = await Meteor.userAsync()
-  if (!user || !shareId) throw new Meteor.Error('not-authorized')
+  if (!user || !shareId || typeof shareId !== 'string') throw new Meteor.Error('not-authorized')
   const slate = await Slates.findOneAsync({ shareId })
   if (!slate) throw new Meteor.Error('slate-not-found')
   const canEdit = await canUserEditSlate(user, slate)
@@ -1167,6 +1167,7 @@ method[CONSTANTS.methods.openai.routeSlateMessage] = metered({ feature: 'welcome
   userMessage,
   currentSlate,
 }) => {
+  check(shareId, String)
   const user = await Meteor.userAsync()
   const slate = await Slates.findOneAsync({ shareId })
   if (!(await canUserEditSlate(user, slate))) {
