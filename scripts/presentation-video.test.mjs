@@ -1,0 +1,209 @@
+// A presentation as a video: when it moves and what is heard, how a tall one is laid out, and the file it ends in. The pictures
+// themselves are looked at in a browser (scripts/presentation-video-walk.mjs).
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { around, composed } from '../web/app/imports/ui/components/presentations/video/compose.mjs'
+import { gradientOf, layersOf, readLayer } from '../web/app/imports/ui/components/presentations/video/ground.mjs'
+import { mp4Of } from '../web/app/imports/ui/components/presentations/video/mp4.mjs'
+import { CLOSING, FPS, SHAPES, TOO_LONG, planOf, planOwn, sizeOf, standsFor } from '../web/app/imports/ui/components/presentations/video/plan.mjs'
+import { lagOf } from '../web/app/imports/ui/components/presentations/video/sound.mjs'
+import { videoAs, whatItMakes } from '../web/app/imports/ui/components/presentations/video/support.mjs'
+import { SCORES } from '../web/app/imports/ui/components/presentations/sound/score.mjs'
+import { landsAt } from '../web/app/imports/ui/components/presentations/sound/grid.mjs'
+
+const box = (x, y, width = 400, height = 300) => ({ x, y, width, height })
+const lift = (turn = 0, tilt = 40, more = {}) => ({ on: true, turn, tilt, ...more })
+const deck = [{ sid: 'a', box: box(0, 0) }, { sid: 'b', box: box(900, 0) }, { sid: 'c', box: box(900, 0), lift: lift(20) }, { sid: 'd', box: box(1200, 200), lift: lift(-60, 65) }, { sid: 'e', box: box(1500, 0), lift: lift(10) }, { sid: 'f', box: box(0, 900) }]
+const said = ['One short line', 'A line that takes a little longer to read than the first one did', 'Up', 'There', 'And here', 'The end of it']
+
+test('every move lands on a stroke of the music, counted from where the camera first rises', () => {
+  for (const score of Object.keys(SCORES)) {
+    const plan = planOf({ steps: deck, said, score }), { bpm, strokes } = SCORES[score], stroke = (60 / bpm) * strokes, first = plan.moves.find(({ kind }) => kind === 'lift')
+    assert.equal(plan.moves.length, 5)
+    for (const { step, lands } of plan.moves) { const n = (lands - first.lands) / stroke; assert.ok(Math.abs(n - Math.round(n)) * stroke < 1 / FPS / 2, `${score}: step ${step} lands ${(n - Math.round(n)) * stroke} s off`) }
+    const round = 16 * (60 / bpm), into = (first.lands + plan.music.phase) % round
+    assert.ok(Math.min(into, round - into) < 1e-6, 'a round of the music begins there')
+  }
+})
+
+test('a move is seen to land where the plan says: at the share of its way that its kind has', () => {
+  const plan = planOf({ steps: deck, said })
+  for (const { from, to, lands, kind, step } of plan.moves) {
+    const at = plan.timetable.steps[step]
+    assert.ok(Math.abs(at.from - from) < 0.002 && Math.abs(at.to - to) < 0.002, 'the timetable is the plan')
+    const share = (lands - from) / (to - from)
+    if (kind !== 'move') assert.ok(Math.abs(share - landsAt(kind, at.feel, 1)) < 1e-6, `${kind} ${share}`)
+    assert.ok(share > 0.4 && share <= 1)
+  }
+})
+
+test('nothing is on for less time than it takes to read', () => {
+  const long = Array(30).fill('word').join(' '), plan = planOf({ steps: deck, said: [said[0], long, ...said.slice(2)] })
+  plan.timetable.steps.forEach(({ to }, k) => {
+    const until = plan.timetable.steps[k + 1]?.from ?? plan.closes, needs = standsFor({ said: [said[0], long, ...said.slice(2)][k] }, 0)
+    assert.ok(until - to >= needs - 0.002, `step ${k} stands ${until - to}, needs ${needs}`)
+  })
+  assert.ok(standsFor({ said: long }, 0) > 9)
+  assert.equal(standsFor({ asked: 60 }, 2), 12, 'a step that waits for its speaker does not wait in a film')
+})
+
+test('the last step is read, and then the closing begins on a bar', () => {
+  const plan = planOf({ steps: deck, said })
+  assert.ok(plan.seconds - plan.closes >= CLOSING - 1e-6 && plan.seconds - plan.closes < CLOSING + 1 / FPS + 1e-6)
+  assert.ok(Math.abs(plan.seconds * FPS - Math.round(plan.seconds * FPS)) < 0.05, 'whole pictures')
+  assert.deepEqual(plan.hits.at(-1).slice(0, 2), ['end', plan.closes])
+})
+
+test('a cut takes no time, a presentation without 3D has music too, and one that is too long says so', () => {
+  const cut = planOf({ steps: [deck[0], { ...deck[2], lift: lift(0, 40, { glide: { cut: true } }) }], said })
+  assert.equal(cut.moves[0].from, cut.moves[0].to)
+  const flat = planOf({ steps: deck.map(({ lift: _, ...step }) => step), said })
+  assert.ok(flat.moves.every(({ kind }) => kind === 'flight') && flat.music && flat.hits.length)
+  const endless = planOf({ steps: Array.from({ length: 70 }, (_, k) => ({ sid: `s${k}`, box: box(k * 500, 0) })), said: Array(70).fill(Array(40).fill('word').join(' ')) })
+  assert.equal(endless.problem, TOO_LONG)
+  assert.ok(planOf({ steps: [] }).problem)
+  assert.ok(planOf({ steps: [deck[0]], said }).seconds > CLOSING)
+})
+
+test('a presentation with a timetable keeps it, and its closing picture comes after it', () => {
+  const timetable = { seconds: 20.5, steps: [{ step: 'a', from: 0, to: 0 }, { step: 'b', from: 4, to: 6 }], hits: [['bell', 6, 0, 440]] }
+  const plan = planOwn(timetable)
+  assert.equal(plan.timetable, timetable)
+  assert.ok(Math.abs(plan.seconds - 20.5 - CLOSING) < 1 / FPS)
+  assert.ok(Math.abs(planOwn(timetable, { closing: false }).seconds - 20.5) < 1 / FPS)
+})
+
+test('the three shapes are 1080 lines, the short way', () => {
+  assert.deepEqual(Object.values(SHAPES).map(sizeOf), [{ width: 1920, height: 1080 }, { width: 1080, height: 1920 }, { width: 1080, height: 1080 }])
+})
+
+// ── a tall one is laid out for tall ──
+const note = (id, x, y, width, height, text = '', fontSize = 28) => ({ options: { id, xPos: x, yPos: y, width, height, text, fontSize } })
+const words = 'enough words in here that this one has something to say'
+const screen = { page: { w: 432, h: 768 }, room: { y: 64, w: 432, h: 574 }, by: 2.5 }
+const cards = [0, 1, 2].flatMap((k) => [note(`card${k}`, k * 700, 100, 640, 400), note(`words${k}`, k * 700 + 40, 140, 560, 300, words)])
+const row = { sid: 's', box: box(0, 0, 2040, 600), nodeIds: cards.map(({ options }) => options.id), lit: 'all', duration: 9000, camera: { fill: 0.9, roll: 3 } }
+const frameOf = (step) => { const scale = Math.min((432 * step.phone.fill) / step.phone.box.width, (574 * step.phone.fill) / step.phone.box.height); return { scale, w: 432 / scale, h: 768 / scale } }
+
+test('three cards side by side, too small to read on a tall screen, are three stops; each shows its own card whole', () => {
+  const { steps, from } = composed([row], cards, screen)
+  assert.deepEqual(from, [0, 0, 0])
+  steps.forEach((step, k) => {
+    assert.deepEqual([...step.nodeIds].sort(), [`card${k}`, `words${k}`])
+    assert.deepEqual(step.phone.box, box(k * 700, 100, 640, 400))
+    assert.ok(28 * frameOf(step).scale * 2.5 > 25, 'it can be read')
+    assert.equal(step.camera.roll, 0)
+  })
+  assert.ok(new Set(steps.map(({ sid }) => sid)).size === 3)
+  assert.ok(Math.abs(steps.reduce((sum, { duration }) => sum + duration, 0) - 9000) < 1)
+})
+
+test('no stop shows half a note: what its edge would cut is away', () => {
+  const beside = note('beside', 700, 620, 640, 200, words), all = [...cards, beside], { steps } = composed([row], all, screen)
+  for (const step of steps) {
+    const { w, h } = frameOf(step), c = step.phone.box, seen = box(c.x + c.width / 2 - w / 2, c.y + c.height / 2 - (h * 351) / 768, w, h)
+    for (const { options: o } of all) {
+      const b = box(o.xPos, o.yPos, o.width, o.height), meets = b.x < seen.x + w && b.x + b.width > seen.x && b.y < seen.y + h && b.y + b.height > seen.y, whole = b.x >= seen.x && b.x + b.width <= seen.x + w && b.y >= seen.y && b.y + b.height <= seen.y + h
+      if (meets && !whole) assert.ok(step.hide.includes(o.id), `${o.id} is cut on ${step.sid}`)
+    }
+    for (const id of step.nodeIds) assert.ok(!step.hide.includes(id))
+  }
+})
+
+test('what can be read at once stays one stop, a drawing never stands alone, and a step in 3D is left as it is', () => {
+  const few = [note('t', 0, 0, 600, 80, 'A heading of some length', 44), note('b', 0, 120, 600, 300, words, 40)]
+  assert.equal(composed([{ ...row, nodeIds: ['t', 'b'], box: box(0, 0, 600, 420) }], few, screen).steps.length, 1)
+  const drawn = [note('pic', 0, 0, 900, 900), note('w', 1000, 0, 900, 900, words, 40)]
+  for (const step of composed([{ ...row, nodeIds: ['pic', 'w'], box: box(0, 0, 1900, 900) }], drawn, screen).steps) assert.ok(step.nodeIds.includes('w'))
+  const solid = { ...row, lift: lift() }
+  assert.equal(composed([solid], cards, screen).steps[0], solid)
+  const placed = { ...row, phone: { box: box(0, 0), place: { a: { x: 1, y: 1 } } } }
+  assert.equal(composed([placed], cards, screen).steps[0], placed)
+})
+
+test('a film does not begin with a map of everything', () => {
+  const many = Array.from({ length: 60 }, (_, k) => note(`n${k}`, (k % 10) * 700, Math.floor(k / 10) * 500, 600, 400, words)), map = { sid: 'map', box: box(0, 0, 7000, 3000), nodeIds: many.map(({ options }) => options.id), lit: 'all' }
+  const { steps, from } = composed([map, { ...map, sid: 'one', nodeIds: ['n0'], lit: ['n0'], box: box(0, 0, 600, 400) }, { ...map, sid: 'end' }], many, screen)
+  assert.deepEqual(from, [1, 2])
+  assert.deepEqual(steps[1].phone.box, map.box)
+  assert.equal(composed([map], many, screen).steps.length, 1, 'unless there is nothing else')
+})
+test('around', () => assert.deepEqual(around([box(0, 0, 10, 10), box(20, 5, 10, 10)]), box(0, 0, 30, 15)))
+
+// ── the file ──
+const u32 = (b, at) => new DataView(b.buffer, b.byteOffset).getUint32(at)
+const name = (b, at) => String.fromCharCode(...b.subarray(at, at + 4))
+const INTO = new Set(['moov', 'trak', 'mdia', 'minf', 'stbl', 'edts'])
+function boxes(b, from = 0, to = b.length, path = '') {
+  const out = []
+  for (let at = from; at < to;) { const long = u32(b, at), type = name(b, at + 4); assert.ok(long >= 8 && at + long <= to, `${path}${type} is ${long} long`); out.push({ path: `${path}${type}`, at: at + 8, end: at + long }); if (INTO.has(type)) out.push(...boxes(b, at + 8, at + long, `${path}${type}/`)); at += long }
+  return out
+}
+const whole = (parts) => new Uint8Array(Buffer.concat(parts.map((part) => Buffer.from(part))))
+const bytes = (n, v) => new Uint8Array(n).fill(v)
+// (three pictures shown in another order than they are decoded in, and sound that begins before it is heard)
+const film = [
+  { kind: 'video', clock: 30000, width: 1920, height: 1080, config: bytes(9, 1), long: 4000, samples: [[0, true], [3000], [1000], [2000]].map(([pts, key = false], k) => ({ data: bytes(10 + k, 100 + k), pts, long: 1000, key })) },
+  { kind: 'audio', clock: 48000, rate: 48000, channels: 2, bitrate: 192000, config: bytes(2, 9), skip: 2112, long: 6400, samples: Array.from({ length: 9 }, (_, k) => ({ data: bytes(5, 200 + k), pts: k * 1024, long: 1024 })) },
+]
+test('the file: its index comes first and points at each picture and each piece of sound', () => {
+  const b = whole(mp4Of(film)), all = boxes(b), top = all.filter(({ path }) => !path.includes('/')).map(({ path }) => path)
+  assert.deepEqual(top, ['ftyp', 'moov', 'mdat'])
+  const tracks = ['stco', 'stsc', 'stsz'].map((type) => all.filter(({ path }) => path.endsWith(`/${type}`)))
+  film.forEach(({ samples }, t) => {
+    const [stco, stsc, stsz] = tracks.map((list) => list[t].at), chunks = u32(b, stco + 4), rows = Array.from({ length: u32(b, stsc + 4) }, (_, r) => [u32(b, stsc + 8 + r * 12), u32(b, stsc + 12 + r * 12)])
+    assert.equal(u32(b, stsz + 8), samples.length)
+    let k = 0
+    for (let c = 0; c < chunks; c += 1) {
+      let at = u32(b, stco + 8 + c * 4)
+      const many = rows.findLast(([first]) => first <= c + 1)[1]
+      for (let n = 0; n < many; n += 1, k += 1) { const long = u32(b, stsz + 12 + k * 4); assert.deepEqual([...b.subarray(at, at + long)], [...samples[k].data]); at += long }
+    }
+    assert.equal(k, samples.length)
+  })
+})
+test('the file: pictures are shown when they should be, and the sound begins where it is heard', () => {
+  const b = whole(mp4Of(film)), all = boxes(b), ctts = all.find(({ path }) => path.endsWith('/ctts')).at, elst = all.filter(({ path }) => path.endsWith('/elst')).map(({ at }) => [u32(b, at + 8), u32(b, at + 12)])
+  const later = []
+  for (let r = 0; r < u32(b, ctts + 4); r += 1) for (let n = 0; n < u32(b, ctts + 8 + r * 8); n += 1) later.push(u32(b, ctts + 12 + r * 8))
+  assert.deepEqual(later.map((late, k) => k * 1000 + late - elst[0][1]), [0, 3000, 1000, 2000])
+  assert.deepEqual(elst, [[133, 1000], [133, 2112]])
+  const stss = all.filter(({ path }) => path.endsWith('/stss'))
+  assert.equal(stss.length, 1)
+  assert.deepEqual([u32(b, stss[0].at + 4), u32(b, stss[0].at + 8)], [1, 1])
+})
+test('the file: 4 GB is too large for it, and it says so before it writes one', () => {
+  assert.throws(() => mp4Of([{ ...film[0], samples: [{ data: { byteLength: 0xf1000000 }, pts: 0, long: 1000, key: true }] }]), /too_large/)
+})
+
+// ── the sound's place, the ground, the browser ──
+test('where a click comes out of an encoder is found to the sample, and a missing one is not made up', () => {
+  const click = (i) => (i >= 500 && i < 564 ? Math.sin(((i - 500) * Math.PI) / 8) : 0), heard = new Float32Array(6000)
+  for (let i = 0; i < 6000; i += 1) heard[i] = click(i - 2112)
+  assert.equal(lagOf(heard, click, 500, 64), 2112)
+  assert.equal(lagOf(new Float32Array(6000), click, 500, 64), null)
+})
+test('a CSS background is read as it is written', () => {
+  assert.deepEqual(layersOf('linear-gradient(90deg, rgb(1, 2, 3) 0%, red 100%), url("a,b(c).png")'), ['linear-gradient(90deg, rgb(1, 2, 3) 0%, red 100%)', 'url("a,b(c).png")'])
+  assert.deepEqual(readLayer('linear-gradient(90deg, rgb(1, 2, 3) 10%, red 100%)'), { kind: 'linear', angle: 90, stops: [['rgb(1, 2, 3)', 0.1], ['red', 1]] })
+  assert.deepEqual(readLayer('radial-gradient(circle at 50% 50%, red, blue)'), { kind: 'radial', stops: [['red', 0], ['blue', 1]] })
+  assert.equal(readLayer('url("https://x.test/a b.png")').url, 'https://x.test/a b.png')
+  assert.equal(readLayer('conic-gradient(red, blue)'), null)
+  const line = [], pen = { createLinearGradient: (...at) => { line.push(at.map((v) => Math.round(v) + 0)); return { addColorStop() {} } } }
+  gradientOf(pen, { kind: 'linear', angle: 90, stops: [] }, 200, 100); gradientOf(pen, { kind: 'linear', angle: 180, stops: [] }, 200, 100)
+  assert.deepEqual(line, [[0, 50, 200, 50], [100, 0, 100, 100]])
+})
+test('a browser that writes no AAC makes the picture alone; one that writes no H.264 makes none', async () => {
+  const Yes = class { static async isConfigSupported() { return { supported: true } } }, No = class { static async isConfigSupported() { return { supported: false } } }, size = { width: 1920, height: 1080 }
+  assert.deepEqual(await whatItMakes(size, 30, { VideoEncoder: Yes, VideoFrame: 1, AudioEncoder: Yes, AudioData: 1 }), { codec: 'avc1.640028', sound: true })
+  assert.deepEqual(await whatItMakes(size, 30, { VideoEncoder: Yes, VideoFrame: 1, AudioEncoder: No, AudioData: 1 }), { codec: 'avc1.640028', sound: false })
+  assert.deepEqual(await whatItMakes(size, 30, { VideoEncoder: Yes, VideoFrame: 1 }), { codec: 'avc1.640028', sound: false })
+  assert.deepEqual(await whatItMakes(size, 30, { VideoEncoder: No, VideoFrame: 1, AudioEncoder: Yes, AudioData: 1 }), { codec: null, sound: false })
+  assert.deepEqual(await whatItMakes(size, 30, {}), { codec: null, sound: false })
+  assert.equal(videoAs('avc1.640028', size, 30).latencyMode, 'quality')
+})
+test('nothing made with a model gets into a file: the sound comes from our own code alone', () => {
+  const source = readFileSync(new URL('../web/app/imports/ui/components/presentations/video/sound.mjs', import.meta.url), 'utf8')
+  assert.doesNotMatch(source, /fetch\(|\.mp3|\.webm|decodeAudioData/)
+})

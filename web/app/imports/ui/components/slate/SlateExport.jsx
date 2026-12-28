@@ -268,6 +268,21 @@ export default function SlateExport({ onExport, slate: canvasSlate, editable = t
     return { pictured, picked, scale: drawableScale(here ? contentBounds(here, nodes) : null, pngScale) }
   }
 
+  // The presentation as a video: its own dialog, and a chip that goes on when this one is closed.
+  const makeVideo = async () => {
+    if (busy || !engine()) return
+    setBusy(true)
+    try {
+      const { openVideo } = await import('../presentations/video/open.jsx')
+      if (openVideo({ shareId: slate?.shareId, title: slate?.options?.name || 'Presentation', slateJSON: JSON.stringify(withoutHidden(slateJSONOf(engine()), engine())) })) setSlateOutput(null)
+      else msg('A video is being made. The next one can start when it is ready.')
+    } catch {
+      msg('The video maker could not be loaded. Check your connection, and try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const downloadPng = () => {
     // The picture comes back as a data URL; save it under the slate's name and the size drawn. A
     // scale too large for the browser to draw this slate at is brought down to one it can, and said.
@@ -386,6 +401,7 @@ export default function SlateExport({ onExport, slate: canvasSlate, editable = t
       onDeckPdf={() => downloadPdf('deck')}
       onEditablePptx={downloadEditablePptx}
       onPptx={downloadPptx}
+      onVideo={makeVideo}
       onDiagram={downloadDiagram}
       onMermaid={() => {
         setSlateOutput(null)

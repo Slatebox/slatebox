@@ -39,6 +39,10 @@ CopyNotesCard.what = 'Copy to another slate'
 const CutOutCard = lazy(() => import('./CutOutCard'))
 CutOutCard.what = 'Cut out'
 
+// The presentation as a video: its own chunk too, and the maker behind it only on its press.
+const VideoCard = lazy(() => import('./VideoCard'))
+VideoCard.what = 'Make a video'
+
 // A page of a design checked, or its file (the design studio): their own chunk.
 const DesignCheckCard = lazy(() => import('../design/PageCards').then((m) => ({ default: m.DesignCheckCard })))
 DesignCheckCard.what = 'The check'
@@ -53,6 +57,8 @@ export const CHAT_CARDS = Object.freeze({
   // Export, download and Save to (unit 3): "export to Canva", "download as PDF", "give me the Mermaid", "make an embed"
   'save-to': ({ intent, shareId }) => <SaveToCard shareId={shareId} to={intent?.args?.to || ''} format={intent?.args?.format || null} />,
   download: ({ intent, shareId }) => <DownloadCard shareId={shareId} format={intent?.args?.format || null} asked={intent?.args} />,
+  // "make a TikTok of this", "download as MP4"
+  video: ({ intent, shareId }) => <VideoCard shareId={shareId} shape={intent?.args?.shape || 'wide'} />,
   mermaid: ({ shareId }) => <MermaidCard shareId={shareId} />,
   embed: ({ shareId }) => <EmbedCard shareId={shareId} />,
   // a course from the person's own posts, notes or this slate (owner 2026-12-05): opens the course builder's conversation

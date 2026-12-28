@@ -10,6 +10,7 @@
 //   "the selected notes as a PNG", "a PDF on A2"
 //       -> the same card, on that kind of the file (askedOf): the Export dialog's own kinds; a kind the file does not
 //          come in ("an editable PDF") is said on the card, never dropped (unmetKinds)
+//   "make a TikTok of this", "download as MP4" -> the Video card (opens Make a video, in the shape the words ask for)
 //   "give me the Mermaid" -> the Mermaid card (the text, Copy, Download)
 //   "make an embed", "embed code" -> the Embed card (the code, Copy; says so when the slate is private)
 // Where a slate is saved to is never a vendor list here: the words after "to" go to the Save to card,
@@ -226,6 +227,22 @@ function downloadMatch(format, asked) {
   return { args: { format, ...kindsAsked(asked), ...(asked.whole && { whole: true }) }, ...(call.action && { actionId: call.action }), mcpTool: call.tool }
 }
 
+// A video of the presentation: "make a TikTok of this", "turn this into a video for YouTube", "download as MP4", "can I get a reel of
+// this presentation". A video of anything else ("a video about cats"), or one to show on the slate, is not this row's.
+const FILM = String.raw`(?:(?:short|vertical|tall|square|wide|landscape|portrait|quick)\s+)*(?:(?:tik\s*tok|youtube|you\s+tube|instagram|insta|facebook|linkedin)\s+)?(?:videos?|mp4s?|movie|film|reels?|shorts?|tik\s*toks?)(?:\s+(?:file|clip|version))?`
+const FOR_PLACE = String.raw`(?:\s+(?:for|to\s+(?:post|share|put)\s+(?:on|to))\s+(?:my\s+|our\s+)?(?:tik\s*tok|you\s*tube(?:\s+shorts)?|instagram|insta|facebook|linkedin|x|twitter|reels|shorts|social(?:\s+media)?))?`
+const VIDEO = [
+  re(String.raw`(?:make|create|generate|give\s+me|get|export|download|save|i\s+(?:want|need)|(?:can|could|may)\s+i\s+(?:get|have))\s+(?:me\s+)?(?:an?\s+|the\s+)?${FILM}\s+(?:of|from|out\s+of|with)\s+${board}${FOR_PLACE}`),
+  re(String.raw`(?:turn|convert|make|export|download|save|get|i\s+(?:want|need))\s+(?:${board}\s+)?(?:into|to|as|in)\s+(?:an?\s+)?${FILM}${FOR_PLACE}`),
+  re(String.raw`(?:make|export|download)\s+(?:an?\s+)?(?:mp4|tik\s*tok|reel)s?`),
+]
+/** The shape the words ask for, or null: tall where a phone is held upright, square, else the usual wide one. */
+export function videoShape(words) {
+  if (/\b(?:tik\s*toks?|reels?|shorts?|vertical|tall|portrait)\b/i.test(words)) return 'tall'
+  return /\bsquare\b/i.test(words) ? 'square' : 'wide'
+}
+export const VIDEO_REASON = 'The video is made in the person\'s own browser, picture by picture, so nothing is uploaded and it costs nothing.'
+
 const firstMatch = (patterns, message) => patterns.some((p) => p.test(message))
 // The names a row reads tools by: the entries' own (or the test's ctx.saveToNames) and the gallery's cards.
 const toolsOf = (ctx) => ({ names: Array.isArray(ctx?.saveToNames) ? ctx.saveToNames.map(nameWords) : saveToNames, vendors: Array.isArray(ctx?.vendors) ? ctx.vendors : [] })
@@ -251,6 +268,19 @@ export const EXPORT_ROWS = Object.freeze([
     match(message) {
       const text = clean(message)
       return short(text) && firstMatch(EMBED, text) ? { args: {} } : null
+    },
+  }),
+  Object.freeze({
+    intent: 'export.video',
+    actionId: null,
+    card: 'video',
+    personOnly: true,
+    personOnlyReason: VIDEO_REASON,
+    mcpTool: null,
+    reply: () => EXPORT_WORDS.video,
+    match(message) {
+      const text = clean(message)
+      return short(text) && firstMatch(VIDEO, text) ? { args: { shape: videoShape(text) } } : null
     },
   }),
   Object.freeze({
@@ -332,6 +362,7 @@ export const EXPORT_ROWS = Object.freeze([
 export const EXPORT_WORDS = Object.freeze({
   saveTo: (to) => `Here is what saving to ${to} sends and where it lands. Nothing leaves Slatebox until you choose to send it.`,
   download: (format) => (format ? `Here is the ${DOWNLOAD_FORMATS.find((f) => f.id === format)?.label || format} download.` : 'Pick a format, then Download.'),
+  video: 'Your presentation can be a video to post. Look at the preview, then make it.',
   mermaid: 'Here is this slate as Mermaid. Copy it into docs or code.',
   embed: 'Here is the embed code for this slate.',
   noSaveTo: 'Saving to other tools isn\'t offered on this server. You can download the slate instead.',
@@ -341,6 +372,7 @@ export const EXPORT_WORDS = Object.freeze({
 export function exportReply(intent, args = {}) {
   if (intent === 'export.saveTo') return EXPORT_WORDS.saveTo(args?.to || 'that tool')
   if (intent === 'export.download') return EXPORT_WORDS.download(args?.format || null)
+  if (intent === 'export.video') return EXPORT_WORDS.video
   if (intent === 'export.mermaid') return EXPORT_WORDS.mermaid
   if (intent === 'export.embed') return EXPORT_WORDS.embed
   return null

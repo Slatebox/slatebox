@@ -2,6 +2,7 @@
 // page; here what it would show is painted: the flat slate from the slate's own drawing, seen by the presenter's camera and as strong as
 // it says each note is, the 3D as the graphics card has just drawn it, and the words over it. Nothing is filmed off the screen, so a
 // picture is as large and as sharp as it is asked for, however small, slow or out of sight the page is.
+import { CULLED } from '../../../common/viewCull.mjs'
 import { embedFonts, slatePictures, slateSvg, withPictures } from '../../../common/slatePicture.mjs'
 import { gradientOf, groundOf, readLayer } from './ground.mjs'
 
@@ -38,6 +39,9 @@ async function sheetOf(engine) {
   for (const el of live.querySelectorAll('g[data-node-id], [data-source-node-id]')) { const name = nameOf(el); byName.set(name, [...(byName.get(name) ?? []), el]) }
   whole.querySelector('[data-export-fonts]')?.remove()
   const defs = [...whole.children].filter((el) => el.localName === 'defs')
+  // (a note the presenter has set aside, far out of sight, measures as nothing: all are there while they are measured)
+  const aside = [...live.querySelectorAll(`[${CULLED}]`)]
+  for (const el of aside) el.removeAttribute(CULLED)
   const back = live.getScreenCTM().inverse(), items = [], pictures = slatePictures({ pages: true })
   const boxOf = (el) => {
     const at = el.getBBox(), m = back.multiply(el.getScreenCTM()), corners = [[at.x, at.y], [at.x + at.width, at.y], [at.x, at.y + at.height], [at.x + at.width, at.y + at.height]].map(([x, y]) => [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f])
@@ -58,7 +62,7 @@ async function sheetOf(engine) {
     }
     for (const child of [...el.children]) walk(child)
   }
-  walk(whole)
+  try { walk(whole) } finally { for (const el of aside) el.setAttribute(CULLED, '') }
   return {
     items,
     async ready(item) {

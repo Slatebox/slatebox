@@ -1,0 +1,46 @@
+// The way to a video from anywhere: openVideo({ shareId, slateJSON, title, shape }) shows the dialog, and the chip while one is made.
+// In a React root of its own (as the Confirm dialog), so the dialog that asked can close, and the slate too. Fetched when a person
+// asks for a video and never before.
+import React from 'react'
+import { Meteor } from 'meteor/meteor'
+import { createRoot } from 'react-dom/client'
+import { CacheProvider } from '@emotion/react'
+import { ThemeProvider } from '@mui/material/styles'
+import noteDownload from '../../../../api/client/noteDownload'
+import { exportFileName } from '../../../../api/common/export-layout.mjs'
+import appEmotionCache from '../../../common/appEmotionCache.mjs'
+import theme from '../../../common/muiThemes'
+import { Guarded } from '../../../common/guarded'
+import { isMaking, make } from './job.mjs'
+import { videoOf } from './source.mjs'
+import VideoChip from './VideoChip.jsx'
+import VideoSheet from './VideoSheet.jsx'
+
+let root = null
+function save({ url, name }) {
+  const link = document.createElement('a')
+  link.href = url; link.download = name
+  document.body.append(link); link.click(); link.remove()
+}
+function show(sheet) {
+  if (!root) { const at = document.createElement('div'); document.body.append(at); root = createRoot(at) }
+  root.render(
+    <CacheProvider value={appEmotionCache()}>
+      <ThemeProvider theme={theme} defaultMode="light">
+        <VideoChip onSave={save} />
+        {sheet && <Guarded what="Make a video" onClose={() => show(null)}>{sheet}</Guarded>}
+      </ThemeProvider>
+    </CacheProvider>,
+  )
+}
+
+/** shareId: the slate; slateJSON: it as it is now, a string; shape: 'wide' | 'tall' | 'square'. → false while another video is being made */
+export function openVideo({ shareId, slateJSON, title = '', shape = 'wide' }) {
+  if (isMaking()) { show(null); return false }
+  const source = () => videoOf({ shareId, slateJSON, title, call: (...args) => Meteor.callAsync(...args) })
+  show(<VideoSheet key={`${shareId} ${Date.now()}`} source={source} shape={shape} onClose={() => show(null)} onMake={({ film, sound, can }) => {
+    show(null)
+    void make({ film, sound, can, fileName: exportFileName(title, shareId, 'mp4', film.shape), onDone: (job) => { save(job); noteDownload(shareId, 'mp4') } })
+  }} />)
+  return true
+}

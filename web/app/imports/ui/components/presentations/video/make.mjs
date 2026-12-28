@@ -11,6 +11,7 @@ import { mountLiveDeck } from '../livePresenter.mjs'
 import { createDrive } from '../timed/drive.mjs'
 import { readFilm } from '../timed/film.mjs'
 import { linesOf } from '../timed/lines.mjs'
+import { composed } from './compose.mjs'
 import { closeOver, facesReady, roomForSaid, writeSaid } from './closing.mjs'
 import { mp4Of } from './mp4.mjs'
 import { createPainter } from './paint.mjs'
@@ -28,6 +29,8 @@ const SLICE = 24
 const OPENS = 45000
 /** No bar lies over a film, so a step has all of it, but for some air at its edges. */
 const AIR = 0.92
+/** What the camera keeps clear at the top and at the foot of any step: stepTarget's own. */
+const HEAD = 64, BARS = 70
 /** Above the page's lower edge: a tall film's last sixth is under the buttons and the words of the place that shows it. */
 const footOf = ({ w, h }) => (h > w * 1.2 ? h * 0.17 : h * 0.065)
 
@@ -37,11 +40,15 @@ const footOf = ({ w, h }) => (h > w * 1.2 ? h * 0.17 : h * 0.065)
  * → { canvas, plan, shape, flat, seconds, show(second): paints that moment, ready(second): the same once all it needs is there, close() }
  *   flat: true where the presentation has steps in 3D and this browser shows them flat
  */
-export async function openFilm({ deck, slateJSON, name = '', told = null, timetable = null, score = 'first-light' }, shape, { closing = true, signal = null } = {}) {
-  const { page, by } = SHAPES[shape], notes = (typeof slateJSON === 'string' ? JSON.parse(slateJSON) : slateJSON)?.nodes ?? [], solid = solidsHere()
+export async function openFilm({ deck: written, slateJSON, name = '', told: spoken = null, timetable = null, score = 'first-light' }, shape, { closing: ends = true, signal = null } = {}) {
+  const { page, by } = SHAPES[shape], notes = (typeof slateJSON === 'string' ? JSON.parse(slateJSON) : slateJSON)?.nodes ?? [], solid = solidsHere(), narrow = shape !== 'wide', least = footOf(page)
+  // (one with a timetable of its own is in step with it: its steps stay)
+  const made = narrow && !timetable ? composed(written.steps.map((step) => ({ ...step, lift: solid ? liftedStep(step) : null })), notes, { page, by, room: { y: HEAD, w: page.w, h: page.h - HEAD - least } }) : { steps: written.steps, from: written.steps.map((_, k) => k) }
+  const deck = { ...written, steps: made.steps }, told = spoken ? made.from.map((k, i) => (made.from[i - 1] === k ? '' : spoken[k])) : null
   const lines = linesOf(deck.steps, told, notes), steps = deck.steps.map((step) => ({ ...step, lift: solid ? liftedStep(step) : null }))
-  const plan = timetable ? planOwn(timetable, { closing }) : planOf({ steps, said: lines.map(({ said }) => said), score })
+  const plan = timetable ? planOwn(timetable) : planOf({ steps, said: lines.map(({ said }) => said), score })
   if (plan.problem) throw Object.assign(new Error(plan.problem), { said: plan.problem })
+  let closing = ends
   const film = readFilm(plan.timetable), over = timetable?.captions?.map(({ text }) => text) ?? lines.filter(({ written }) => written).map(({ said }) => said)
   const host = document.createElement('div')
   host.style.cssText = `position:fixed;left:-20000px;top:0;width:${page.w}px;height:${page.h}px;overflow:hidden;pointer-events:none;contain:strict`
@@ -52,8 +59,8 @@ export async function openFilm({ deck, slateJSON, name = '', told = null, timeta
   const live = () => { if (signal?.aborted) throw new Stopped() }
   try {
     await facesReady(); live()
-    const foot = footOf(page), pen = document.createElement('canvas').getContext('2d'), room = roomForSaid(pen, over, page, foot), written = (k) => Boolean(timetable?.captions) || lines[k].written
-    const seen = { ...deck, steps: deck.steps.map((step, k) => (written(k) || step.camera?.cover ? step : { ...step, camera: { ...step.camera, whole: true, fill: (step.camera?.fill ?? 0.94) * AIR } })) }
+    const foot = least, pen = document.createElement('canvas').getContext('2d'), room = roomForSaid(pen, over, page, foot), shown = (k) => Boolean(timetable?.captions) || lines[k].written
+    const seen = { ...deck, steps: deck.steps.map((step, k) => (shown(k) || (narrow && !step.lift) || step.camera?.cover ? step : { ...step, camera: { ...step.camera, whole: true, fill: (step.camera?.fill ?? 0.94) * AIR } })) }
     // (its own pixels, whatever screen this is on, and as good on a slow machine as on a quick one)
     const load = async () => { const all = await loadLift(); return { ...all, mountView: (el, options) => { const { presenting } = options; Object.defineProperties(presenting, { film: { value: by, enumerable: true } }); view = all.mountView(el, options); return view } } }
     const timed = (stage) => { const { camera } = stage, was = camera.apply; camera.apply = (to) => { cam = to; return was.call(camera, to) }; return createDrive({ film })(stage) }
@@ -61,7 +68,9 @@ export async function openFilm({ deck, slateJSON, name = '', told = null, timeta
     mounted = await mountLiveDeck({ host, Slatebox, slateJSON, deck: seen, name, reduced: false, timed, lift: solid ? { load, onLift: () => {} } : null })
     live()
     mounted.setLifts?.(deck.steps.map(({ lift }) => lift))
-    if (room) mounted.setInset(Math.round(room))
+    // (the camera keeps 70 clear by itself, for a bar that is not here)
+    const keep = Math.max(room, narrow ? foot - BARS : 0)
+    if (keep > 0) mounted.setInset(Math.round(keep))
     const lifted = steps.map(({ lift }, k) => (lift ? k : -1)).filter((k) => k >= 0)
     mounted.timed.show(0)
     let up = lifted.length > 0 && await mounted.timed.open(OPENS)
@@ -81,7 +90,10 @@ export async function openFilm({ deck, slateJSON, name = '', told = null, timeta
       return painter.canvas
     }
     return {
-      canvas: painter.canvas, plan, shape, seconds: plan.seconds, flat: lifted.length > 0 && !up,
+      canvas: painter.canvas, plan, shape, flat: lifted.length > 0 && !up,
+      /** (one with a timetable of its own ends with it; any other lets the last chord ring, over the closing picture or the last step) */
+      get seconds() { return timetable && !closing ? Math.ceil(plan.closes * FPS - 1e-6) / FPS : plan.seconds },
+      setClosing(on) { closing = on },
       show(second) { put(second); return draw(second) },
       async ready(second) { put(second); await painter.ready(); return draw(second) },
       close,

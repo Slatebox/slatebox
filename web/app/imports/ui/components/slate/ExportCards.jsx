@@ -75,6 +75,7 @@ export function rowAbout({ pngScale = 2, clear = false, selected = 0, layout = '
     svg: `${selected > 0 || clear ? 'The whole slate. ' : ''}Sharp at any size, for the web or to edit in a design tool.`,
     pdf: layout === 'tiled' ? `Tiled at true size, on ${paperWord} pages.` : `The whole slate on one ${paperWord} page.`,
     pptx,
+    video: slides === 0 ? NO_DECK : 'An MP4 to post, wide, tall or square, with a closing picture you can turn off.',
     diagram: 'For draw.io, Excalidraw or Mermaid.',
   }
 }
@@ -153,7 +154,7 @@ export default function ExportCards({
   busy = false, cloudLinks = false, slides = null, progress = '', photos = null, onCancel,
   pngScale = 2, onPngScale, layout = 'fit', onLayout, paper = 'letter', onPaper,
   clear = false, onClear, selection = 0, onlySelected = false, onOnlySelected,
-  onPng, onPngLink, onSvg, onDesignSvg, onCopyDesign, onSvgLink, onPdf, onDeckPdf, onEditablePptx, onPptx, onDiagram, onMermaid,
+  onPng, onPngLink, onSvg, onDesignSvg, onCopyDesign, onSvgLink, onPdf, onDeckPdf, onEditablePptx, onPptx, onVideo, onDiagram, onMermaid,
   made = null, saveTo = null, solids = null, optionsOpen = false, chosen = null,
 }) {
   const [options, setOptions] = useState(optionsOpen)
@@ -205,6 +206,9 @@ export default function ExportCards({
                   { key: 'slides', ...PPTX_ITEMS.slides, run: onPptx, attrs: { 'data-export-deck-pptx': '' } },
                 ]}>Download</MenuButton>
                 : download('PowerPoint', { 'data-export-pptx': '' }, onEditablePptx)}
+            </Row>
+            <Row id="video" name="Video" about={about.video} busy={busy}>
+              <Button variant="outlined" color="secondary" size="small" disableElevation disabled={busy || !hasDeck} data-export-video="" onClick={onVideo} sx={{ minWidth: 112 }}>Make video</Button>
             </Row>
             <Row id="diagram" name="Diagram tools" about={about.diagram} busy={busy}>
               <MenuButton busy={busy} items={diagrams} label="Download for a diagram tool" menuLabel="Diagram tools" attrs={{ 'data-export-diagram': '', sx: { minWidth: 112 } }}>Download</MenuButton>
