@@ -383,8 +383,9 @@ export const ORDINARY = Object.freeze([
 ])
 // Where the design studio is on, these start with another one: a leaflet is a design there (designs.start), drawings.* say
 // "draw" too, so the flowchart is found by "flowchart" alone.
+// (On the cloud too since 3D is on by default, 2026-12-28: its methods say "draw" as well.)
 export const ORDINARY_WITH_DESIGNS = Object.freeze({
-  cloud: { 'create a leaflet anyone can open': 'designs.start' },
+  cloud: { 'create a leaflet anyone can open': 'designs.start', 'draw a flowchart of our access control system': 'slates.importMermaid' },
   'open source': { 'create a leaflet anyone can open': 'designs.start', 'draw a flowchart of our access control system': 'slates.importMermaid' },
 })
 // The same words about something else, which has a method of its own (or, for a threat model, security.*): no word of Share.

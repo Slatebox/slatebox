@@ -24,7 +24,7 @@ function putRight(operations) {
   return Object.fromEntries(drawn(fixed ?? operations).map(({ options }) => [options.id, options]))
 }
 // 3D on or off, as the server's own switch says it, for one test
-const with3D = (t, on) => { const was = process.env.SLATEBOX_3D; process.env.SLATEBOX_3D = on ? '1' : ''; t.after(() => { if (was === undefined) delete process.env.SLATEBOX_3D; else process.env.SLATEBOX_3D = was }) }
+const with3D = (t, on) => { const was = process.env.SLATEBOX_3D; process.env.SLATEBOX_3D = on ? '1' : '0'; t.after(() => { if (was === undefined) delete process.env.SLATEBOX_3D; else process.env.SLATEBOX_3D = was }) }
 
 test('lines across and down a page, and a small dot, keep the size they were drawn at', (t) => {
   with3D(t, true)

@@ -118,6 +118,9 @@ shipped early. The next release is 2.0.0, which is above both lines.
   is written out, and a code to scan opens the page that proves it. The round badge and the picture that LinkedIn and X show have the
   same new look. You can search a certificate's PDF for a name and copy it, in any script. Certificates you already have get all of
   this too, and what they say stays the same.
+- **3D is on for everyone, on your own server too.** Press **3D** beside the zoom control. To turn it off on your own server, start
+  Slatebox with `SLATEBOX_SETTINGS='{"solids":{"on":false}}'`; a server that had already turned it off stays off. What people make in 3D is made
+  in their browser. An agent's 3D work is done by the server, and where that has too little memory the agent is told so, and what to do.
 
 #### Fixed
 
