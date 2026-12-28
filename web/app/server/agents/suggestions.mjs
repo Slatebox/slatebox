@@ -620,7 +620,9 @@ export function createSuggestionStore({
     await Promise.all([...touched.values()].map(async (action) => {
       const held = action === heldOn ? { settings: heldFor(action), settingsApplied: false } : {}
       const fold = { edit, at: madeAt, items: found.get(action._id), ...(action === heldOn && { settings: { settings: action.settings ?? null, settingsApplied: action.settingsApplied ?? null } }) }
-      await collection.updateOne({ _id: action._id }, { $set: { items: action.items, ...held, ...withFold(action, fold), updatedAt: at() }, $inc: { rev: 1 } })
+      const written = await collection.updateOne({ _id: action._id, rev: action.rev ?? null }, { $set: { items: action.items, ...held, ...withFold(action, fold), updatedAt: at(), rev: (action.rev ?? 0) + 1 } })
+      // (a person kept or discarded in it since this edit read it: written now, a note that is kept would wait once more)
+      if (written?.matchedCount === 0) throw problem(409, 'slate_changed', 'Someone decided about your suggestions while you changed them. Read the slate again and retry.')
       await holdFiles(action, [...action.items, ...replaced.filter((entry) => entry.action === action).map((entry) => entry.item)])
     }))
     if (!items.length) return { action: null, items: [], changedEarlier: touched.size > 0, heldSize: heldOn ? space3d ?? null : null }
@@ -906,7 +908,9 @@ export function createSuggestionStore({
           revision = saved.revision
           revisions.push(revision)
         } catch (error) {
-          failed = error
+          const since = revisions.length ? null : await decidedMeanwhile(landing, error)
+          if (since === 'all') return { kept: [], refused: [], revision: slate.revision ?? 0, revisions: [] }
+          failed = since ? problem(409, 'slate_changed', 'Somebody decided about some of this at the same moment. Look at what still waits, and press again.') : error
           break
         }
         for (const { entry } of part) if (entry) Object.assign(entry.item, { state: 'kept', decidedAt: at(), decidedBy: by.name, revision })
@@ -966,7 +970,7 @@ export function createSuggestionStore({
     const decided = new Map([...savedLanding, ...refused].map(({ item }) => [item.id, item]))
     await settle(new Set([...savedLanding, ...refused].map(({ action }) => action)), (item) => {
       const mine = decided.get(item.id)
-      if (mine?.state === 'kept') return { ...item, ...pickDecision(mine) }
+      if (mine?.state === 'kept') return keptAndLater(item, mine)
       if (mine && item.state === 'pending') return { ...item, ...pickDecision(mine) }
       return item
     }, after)
@@ -1003,12 +1007,39 @@ export function createSuggestionStore({
     return { kept: named('kept'), refused: named('refused'), revision, revisions: [] }
   }
 
+  /**
+   * After a save that was refused: whether somebody else decided about these items while it ran ('all' of them, 'some'), or null.
+   * Their Keep stands on the slate a moment before it is written on the actions, so it is looked for a few times.
+   */
+  async function decidedMeanwhile(landing, error) {
+    if (!(error?.status < 500)) return null
+    for (let look = 0; look < 6; look += 1) {
+      if (look) await new Promise((resolve) => { setTimeout(resolve, 150) })
+      const stored = await Promise.all([...new Set(landing.map(({ action }) => action._id))].map((_id) => collection.findOne({ _id })))
+      const waiting = new Set(stored.flatMap((action) => action?.items ?? []).filter(({ state }) => state === 'pending').map(({ id }) => id))
+      const left = landing.filter(({ item }) => waiting.has(item.id)).length
+      if (left < landing.length) return left ? 'some' : 'all'
+    }
+    return null
+  }
+
+  /**
+   * A kept item as it is written over what is stored now. A new note its agent changed while this Keep was saved is on the slate as
+   * the person saw it: what the agent made of it since waits on as a change to that note.
+   */
+  function keptAndLater(item, mine) {
+    const kept = { ...item, ...pickDecision(mine) }
+    if (item.kind !== 'add' || item.state !== 'pending' || item.card || same(item.node, mine.node)) return kept
+    const { changes, previous } = noteChanges(mine.node, item.node)
+    return [{ ...kept, node: mine.node }, ...(Object.keys(changes).length ? [{ id: newId(), kind: 'update', state: 'pending', nodeId: item.nodeId, changes, previous }] : [])]
+  }
+
   const pickDecision = (item) => Object.fromEntries(['association', 'state', 'reason', 'decidedAt', 'decidedBy', 'revision', 'undo', 'undoneBy', 'away'].filter((key) => item[key] !== undefined).map((key) => [key, item[key]]))
 
   /**
    * Writes decisions on actions without losing another person's: each action is written only if
    * nobody wrote it since it was read (its rev); otherwise it is read again and the decision made on
-   * what is there now. decide(item) → the item as it should be. With `onSlate` (note ids on the
+   * what is there now. decide(item) → the item as it should be (or several in its place). With `onSlate` (note ids on the
    * slate after this change), a waiting line whose end is neither there nor a waiting new note can
    * never land and is refused. more(action): other fields to write with it, from the action as it is now.
    */
@@ -1016,7 +1047,7 @@ export function createSuggestionStore({
     for (const action of actions) {
       let current = action
       for (let attempt = 0; attempt < 8 && current; attempt++) {
-        let items = current.items.map((item) => decide(item))
+        let items = current.items.flatMap((item) => decide(item))
         if (onSlate) {
           const waitingAdds = new Set(items.filter((item) => item.state === 'pending' && item.kind === 'add').map((item) => item.nodeId))
           items = items.map((item) => {

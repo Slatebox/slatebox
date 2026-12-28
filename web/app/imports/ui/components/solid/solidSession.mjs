@@ -43,16 +43,30 @@ export function openSession({ host, slate, mount, engine, run, editable, phone, 
   // What an agent suggests is shown as it would be kept: the view is given that slate in place of this one (seen), marked
   // where it differs. Nothing is changed there: whoever chooses a note, or changes one, is on the slate as it is.
   let actions = [], offer = null, seen = null, kept = null, fitNext = false
-  // A Keep is about the picture on screen, however much newer the list is by then. drawn: the suggestion last on screen, with
-  // the list it was drawn from. While the agent's newer version is being drawn there is no Keep; unshown: the version that
+  // A Keep is about the picture on screen, however much newer the list is by then. drawn: the suggestion on screen, with the
+  // list it was drawn from; the view shows each slate it has built, also one that a newer has overtaken meanwhile. While the agent's newer version is being drawn there is no Keep; unshown: the version that
   // could not be drawn, or not in time (drawMs): it may be kept unseen, and is said to be.
-  let drawn = null, unshown = null, slow = null
+  let drawn = null, unshown = null, slow = null, slowOf = null, saidKeep = null
   /** The marks of what this suggestion holds in a list (suggestions-publication.js): another version has others. */
   const version = (list) => String(list.find(({ actionId }) => actionId === offer.id)?.prints)
   const keepNow = () => (drawn?.id === offer.id && version(drawn.list) === version(actions) ? 'ready' : unshown === version(actions) ? 'unshown' : 'drawing')
-  const notShown = () => { clearTimeout(slow); slow = null; if (gone || !offer || !seen || kept || keepNow() === 'ready') return; unshown = version(actions); say() }
+  const stopClock = () => { clearTimeout(slow); slow = null }
+  const notShown = () => { stopClock(); if (gone || !offer || !seen || kept || keepNow() === 'ready') return; unshown = version(actions); say() }
+  /** How long this suggestion has been waiting to be drawn, from its own beginning. */
+  const clock = () => {
+    if (!seen || slowOf !== offer.id || keepNow() !== 'drawing') stopClock()
+    if (seen && keepNow() === 'drawing') { slowOf = offer.id; slow ??= setTimeout(notShown, drawMs) }
+  }
+  /** The view has this suggestion a moment from now (null: the slate as it is). */
+  const onScreen = (what) => setTimeout(() => {
+    if (gone) return
+    drawn = what
+    if (!seen || kept) return
+    clock()
+    if (keepNow() !== saidKeep) say()
+  })
   /** Suggestions met here, those looked at as the slate is now, and those answered. */
-  const met = new Set(), putAway = new Set(), answered = new Set(), suggestedSlates = new WeakSet()
+  const met = new Set(), putAway = new Set(), answered = new Set(), suggestedSlates = new WeakMap() // each with the suggestion it shows and the list that came from
 
   // The view asks the engine; what the answers say of the slate is kept for the cards beside it.
   let trouble = null
@@ -103,11 +117,15 @@ export function openSession({ host, slate, mount, engine, run, editable, phone, 
     // 2D's own tools step aside now, before the first frame of 3D: nothing of the page is styled again as it moves.
     if (!shown) mark('moving')
     // A suggestion's build is of another slate: it is not what this one is.
-    if (!suggestedSlates.has(request.slate)) learned(answer)
-    else if (request.slate === seen?.shown && !seen.known) {
+    const suggested = suggestedSlates.get(request.slate)
+    if (!suggested) { learned(answer); onScreen(null) }
+    else {
       const { parts, flats, issues } = answer.build
-      if (!parts.length && !flats.length && issues?.some(({ code }) => code === 'too_complex')) notShown()
-      else seenBuilt(answer.build)
+      if (!parts.length && !flats.length && issues?.some(({ code }) => code === 'too_complex')) { if (request.slate === seen?.shown) notShown() }
+      else {
+        onScreen(suggested)
+        if (request.slate === seen?.shown && !seen.known) seenBuilt(answer.build)
+      }
     }
     // (the view has this build a moment from now)
     if (fitNext && !kept) { fitNext = false; setTimeout(() => { if (!gone) view.fit() }) }
@@ -192,7 +210,7 @@ export function openSession({ host, slate, mount, engine, run, editable, phone, 
   }
 
   // ── Changes, gathered into one look a frame ──────────────────────
-  const say = () => hear.onSuggestion?.(offer && !kept ? { id: offer.id, label: offer.label, sets: offer.sets, more: offer.more, shown: Boolean(seen), keep: keepNow(), size: seen?.known ? sizeOf(seen.known) : null, space: seen?.known?.space ?? null } : null)
+  const say = () => { saidKeep = offer && !kept ? keepNow() : null; hear.onSuggestion?.(offer && !kept ? { id: offer.id, label: offer.label, sets: offer.sets, more: offer.more, shown: Boolean(seen), keep: saidKeep, size: seen?.known ? sizeOf(seen.known) : null, space: seen?.known?.space ?? null } : null) }
   /** Which suggestion is offered, and whether it is on screen, once the slate or the suggestions changed. → whether the view needs a whole other slate */
   const suggest = () => {
     if (kept) return false
@@ -200,9 +218,9 @@ export function openSession({ host, slate, mount, engine, run, editable, phone, 
     offer = suggestionOf(live.get(), actions.filter((action) => !answered.has(action.actionId)))
     // One that comes while someone has a note in hand, or to a person who only looks, waits to be asked for.
     if (offer && !met.has(offer.id)) { met.add(offer.id); if (!editable || held) putAway.add(offer.id) }
-    seen = offer && !putAway.has(offer.id) ? { ...offer, shown: shownAs(offer.slate), list: actions, known: null, again: was?.id === offer.id } : null
-    if (seen) suggestedSlates.add(seen.shown)
-    if (!seen || keepNow() !== 'drawing') { clearTimeout(slow); slow = null } else slow ??= setTimeout(notShown, drawMs)
+    seen = offer && !putAway.has(offer.id) ? { ...offer, shown: shownAs(offer.slate), known: null, again: was?.id === offer.id } : null
+    if (seen) suggestedSlates.set(seen.shown, { id: offer.id, list: actions })
+    clock()
     if (was) view.setGhosts([])
     say()
     return Boolean(was || seen)
@@ -219,14 +237,7 @@ export function openSession({ host, slate, mount, engine, run, editable, phone, 
     const now = known?.bounds, then = mine.known.bounds
     const here = new Set(live.get().nodes.map((node) => node.options.id))
     if (reachesPast(then, now) || (!mine.again && mine.noteIds.some((id) => !here.has(id)))) fitNext = true
-    setTimeout(() => {
-      if (gone || seen !== mine) return
-      view.setGhosts([{ id: mine.id, label: mine.label, slate: mine.shown, noteIds: touchedBy(mine, mine.known, known) }])
-      const news = keepNow() !== 'ready'
-      drawn = mine
-      clearTimeout(slow); slow = null
-      if (news) say()
-    })
+    setTimeout(() => { if (!gone && seen === mine) view.setGhosts([{ id: mine.id, label: mine.label, slate: mine.shown, noteIds: touchedBy(mine, mine.known, known) }]) })
     say()
   }
   const redraw = (ids) => { view.refresh(ids); api.onChange?.() }

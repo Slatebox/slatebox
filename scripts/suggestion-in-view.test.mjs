@@ -5,7 +5,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { WORDS_STAY, leftWords, notKeptWords, wordsLeftOut, CHOICE_WORDS, actionChoice, groupBox, placedActionId, suggestionView, wholePageCss } from '../web/app/imports/api/common/suggestion-view.mjs'
+import { COLORS_STAY, PLACE_STAYS, WORDS_STAY, useWords, leftWords, notKeptWords, wordsLeftOut, CHOICE_WORDS, actionChoice, groupBox, placedActionId, suggestionView, wholePageCss } from '../web/app/imports/api/common/suggestion-view.mjs'
 import { compile } from '../web/app/imports/api/common/infographics/compile.mjs'
 import { usedLookWords } from '../web/app/imports/ui/components/infographics/picker-model.mjs'
 
@@ -71,6 +71,11 @@ test('a Keep that kept nothing never reads Discarded: it says why, and has the a
   const locked = { actionId: 'z', items: [{ ...item, reason: 'The note is locked. Unlock it first.' }] }
   assert.equal(leftWords(locked), 'Nothing was kept. The note is locked. Unlock it first.')
   assert.deepEqual(wordsLeftOut([locked]), [])
+  // where it stands and its colors: the agent's whole change to that note, under another name on the button
+  const moved = { items: [{ id: 'm', kind: 'update', nodeId: 'b', changes: { x: 9, text: 'Hers' }, state: 'refused', reason: PLACE_STAYS }, { id: 'c', kind: 'update', nodeId: 'c', changes: { backgroundColor: '#ffcc00' }, state: 'refused', reason: COLORS_STAY }] }
+  assert.deepEqual(wordsLeftOut([moved]), [{ nodeId: 'b', changes: { x: 9, text: 'Hers' } }, { nodeId: 'c', changes: { backgroundColor: '#ffcc00' } }])
+  assert.equal(leftWords(moved), `Nothing was kept. ${PLACE_STAYS} ${COLORS_STAY}`)
+  assert.deepEqual([useWords(wordsLeftOut([action])), useWords(wordsLeftOut([action, moved]))], ['Use the agent’s words', 'Use the agent’s version'])
   assert.equal(leftWords({ items: [{ state: 'discarded' }] }), 'Discarded.')
   // on the canvas: only what this Keep left out, before the list says so
   const waits = { ...action, items: [{ ...item, state: 'pending', reason: undefined }] }

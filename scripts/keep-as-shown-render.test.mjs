@@ -12,7 +12,7 @@ import { pathToFileURL } from 'node:url'
 const STAND_INS = {
   models: `const rows = () => globalThis.__keeps
     export const AgentPresence = { find: () => ({ fetch: () => [] }), findOne: () => null }
-    export const AgentSuggestions = { findOne: () => rows().controls, find: () => ({ fetch: () => rows().list }) }`,
+    export const AgentSuggestions = { findOne: (what) => (what?.actionId ? rows().list.find(({ actionId }) => actionId === what.actionId) : rows().controls), find: () => ({ fetch: () => rows().list }) }`,
   AgentBoardMoves: 'export const undoMoves = async () => {}, useAgentBoardMoves = () => []',
   EnterpriseSlot: 'export default () => null',
   useOutsideApps: 'export default () => true',
@@ -45,7 +45,9 @@ const { default: React, act } = await import('app:react'), { createRoot } = awai
 const { Slatebox } = await import('slateboxjs')
 const { default: AgentPresenceListener, AgentDetails } = await import('../web/app/imports/ui/components/AgentPresenceListener.jsx')
 const { default: SuggestionChoice } = await import('../web/app/imports/ui/components/SuggestionChoice.jsx')
+const { PLACE_STAYS } = await import('../web/app/imports/api/common/suggestion-view.mjs')
 const { default: SolidSuggestions } = await import('../web/app/imports/ui/components/solid/SolidSuggestions.jsx')
+const { decidedBefore } = await import('../web/app/imports/api/common/suggestion-view.mjs')
 test.after(() => win.close())
 
 const h = React.createElement
@@ -119,6 +121,22 @@ test('Keep in the conversation sends the marks of what is published there', asyn
   assert.deepEqual(sent(), [{ shareId: 'share', decision: 'keep', actionId: { id: 'a', seen: ['one.m3', 'two.m1'] } }])
 })
 
+test('what a Keep left out, since somebody had moved the note, is used after all with one press, and one Undo brings theirs back', async (t) => {
+  const { slate } = await onCanvas(t), engine = slate.v2 ?? slate, at = () => { const { x, y, backgroundColor } = engine.nodes.one('mine').options; return [x, y, backgroundColor] }
+  const left = [{ ...waits()[0], items: [{ id: 'move', kind: 'update', state: 'refused', reason: PLACE_STAYS, nodeId: 'mine', changes: { x: 640, y: 300, backgroundColor: '#ffcc00' }, previous: { x: 10, y: 100, backgroundColor: '#ffffff' } }] }]
+  await publish(left)
+  const chat = await mount(t, h(SuggestionChoice, { shareId: 'share', actionId: 'a' }))
+  assert.match(chat.textContent, /Nothing was kept\. Someone moved a note since, so it stays where it is\./)
+  const use = chat.querySelector('[data-agent-words-use]')
+  assert.equal(use.textContent, 'Use the agent’s version')
+  assert.deepEqual(at(), [40, 100, '#ffffff'])
+  await click(use); await settle(900)
+  assert.deepEqual(at(), [640, 300, '#ffcc00'])
+  assert.match(chat.textContent, /The agent’s version is on the slate now\. Undo brings the other one back\./)
+  await act(async () => { await slate.undo() }); await settle(900)
+  assert.deepEqual(at(), [40, 100, '#ffffff'])
+})
+
 test('Keep in 3D sends the marks of the list its picture was drawn from, though the page has a newer one', async (t) => {
   asked.length = 0
   globalThis.__keeps.list = waits()
@@ -130,4 +148,28 @@ test('Keep in 3D sends the marks of the list its picture was drawn from, though 
   assert.deepEqual(sent(), [{ shareId: 'share', decision: 'keep', actionId: { id: 'a', seen: ['one.m1', 'two.m1'] } }])
   await decide.current('a', 'discard', lists[0])
   assert.deepEqual(sent(), [{ shareId: 'share', decision: 'discard', actionId: 'a' }])
+})
+
+test('somebody was quicker: the page says that it is kept already; what one press brought along isn’t asked for twice', async (t) => {
+  await onCanvas(t)
+  const before = globalThis.__paySheetTest.call, told = () => win.document.querySelector('.MuiSnackbarContent-message')?.textContent ?? null
+  t.after(() => { globalThis.__paySheetTest.call = before })
+  globalThis.__paySheetTest.call = async (name, input) => { asked.push([name, input]); globalThis.__keeps.list = waits().map((one) => ({ ...one, items: one.items.map((item) => ({ ...item, state: 'kept' })) })); return { kept: [], refused: [], revision: 2 } }
+  await click([...win.document.querySelectorAll('[data-suggestion-button]')].find((at) => at.textContent === 'Keep all')); await settle()
+  assert.equal(told(), 'This has been kept already. Nothing is lost.')
+  assert.equal(decidedBefore({ decision: 'keep' }, { kept: [], refused: [] }, { items: [{ state: 'discarded' }] }), 'This has been decided already.')
+  assert.equal(decidedBefore({ decision: 'discard' }, { kept: [], refused: [] }, null), null)
+  assert.equal(decidedBefore({ decision: 'keep' }, { kept: [{}] }, null), null)
+  // two answers of one agent, the first Keep taking a note of the second along
+  const second = { ...waits()[0], actionId: 'a2', items: [{ id: 'three', kind: 'add', state: 'pending', nodeId: 'n3', node: note('n3', 'Book the room', 740) }] }
+  const { getDefaultStore } = await import('app:jotai'), { agentControlsAtom } = await import('../web/app/imports/ui/components/agentPresenceAtoms.mjs')
+  await act(async () => getDefaultStore().set(agentControlsAtom, true))
+  globalThis.__paySheetTest.call = async (name, input) => { asked.push([name, input]); return { kept: ['one', 'two', 'three'].map((itemId) => ({ itemId })), refused: [], revision: 3 } }
+  asked.length = 0
+  const chip = win.document.body.appendChild(win.document.createElement('button'))
+  chip.getBoundingClientRect = () => ({ x: 10, y: 10, left: 10, top: 10, right: 50, bottom: 40, width: 40, height: 30 })
+  t.after(() => chip.remove())
+  await mount(t, h(AgentDetails, { shareId: 'share', anchorEl: chip, onClose() {}, agent: { agentId: 'claude', label: 'Claude Code', colorIndex: 1, waiting: 3, actions: [...waits(), second] } }))
+  await click(win.document.querySelector('[data-keep-all]')); await settle()
+  assert.deepEqual(sent().map(({ actionId }) => actionId.id), ['a'])
 })

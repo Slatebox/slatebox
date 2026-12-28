@@ -6,7 +6,7 @@
 import { CONNECTOR_STYLE_KEYS, NODE_KEYS, applyPlanToJSON, readConnector, readNote, readPhoto, readPhotoValue } from 'slateboxjs/operations'
 import { INFOGRAPHIC_PREFIX } from './infographics/prefix.mjs'
 import { readWritableNote } from './note-write.mjs'
-import { WORDS_STAY } from './suggestion-view.mjs'
+import { COLORS_STAY, PLACE_STAYS, WORDS_STAY } from './suggestion-view.mjs'
 
 // The most operations one save takes: the engine's operationsPerPlan (slateboxjs/operations limits).
 export const KEEP_OPS_PER_SAVE = 50
@@ -175,6 +175,24 @@ const wroteSince = (item, was, note, actions) => {
   return !actions.some(({ items }) => items.some((one) => one.nodeId === item.nodeId && ['kept', 'applied'].includes(one.state) && (one.changes ?? one.node?.options)?.text === now))
 }
 
+const PLACE = ['x', 'y'], COLORS = ['backgroundColor', 'foregroundColor', 'borderColor', 'fillGradient']
+// (a color by hand may be written another way than an agent's: #ABC, #aabbcc)
+const plainColor = (value) => (typeof value === 'string' ? value.trim().toLowerCase().replace(/^#([0-9a-f])([0-9a-f])([0-9a-f])$/, '#$1$1$2$2$3$3') : value)
+const alike = (a, b) => (typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) < 1 : JSON.stringify(plainColor(a) ?? null) === JSON.stringify(plainColor(b) ?? null))
+/**
+ * Whether where this item's note stands, or a color of it, is a person's own choice since the agent read it, as wroteSince says it
+ * of words. What the item doesn't change is nobody's business here. (A note that went along with its page when the agent moved it has
+ * a change of its own in that answer.)
+ */
+function changedSince(item, keys, note, actions) {
+  const named = keys.filter((key) => item.changes?.[key] !== undefined && item.previous && key in item.previous)
+  if (!named.length) return false
+  const now = writableNote(note)
+  const byAgent = (key) => actions.some(({ items }) => items.some((one) => ['kept', 'applied'].includes(one.state) && one.nodeId === item.nodeId
+    && alike((one.changes ?? (one.node ? writableNote(one.node) : {}))[key], now[key])))
+  return named.some((key) => !alike(now[key], item.previous[key]) && !alike(now[key], item.changes[key]) && !byAgent(key))
+}
+
 // Whether an item can still land on the slate as it is now, and why not.
 function refusal(item, nodes, adding, pagesGoing, changes, actions, pagesStay) {
   const notes = nodesById(nodes)
@@ -186,7 +204,9 @@ function refusal(item, nodes, adding, pagesGoing, changes, actions, pagesStay) {
     case 'update':
       if (!notes.has(item.nodeId)) return 'The note is no longer on the slate.'
       if (locked(item.nodeId) && item.changes?.locked !== false) return 'The note is locked. Unlock it first.'
-      return item.changes && 'text' in item.changes && wroteSince(item, item.previous?.text, notes.get(item.nodeId), actions) ? WORDS_STAY : null
+      if (item.changes && 'text' in item.changes && wroteSince(item, item.previous?.text, notes.get(item.nodeId), actions)) return WORDS_STAY
+      if (changedSince(item, PLACE, notes.get(item.nodeId), actions)) return PLACE_STAYS
+      return changedSince(item, COLORS, notes.get(item.nodeId), actions) ? COLORS_STAY : null
     case 'remove': {
       const note = notes.get(item.nodeId)
       if (!note) return 'The note is no longer on the slate.'

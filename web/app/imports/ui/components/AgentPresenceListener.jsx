@@ -34,7 +34,7 @@ import EnterpriseSlot from '../common/EnterpriseSlot'
 import Hexagon from './AgentMark'
 import { canvasSeen, over } from '../../api/client/canvas-reserve.mjs'
 import { canvasOpened, expectOwnRuns, openCanvas } from '../../api/client/ownRuns.mjs'
-import { asSeen, notKeptWords, suggestionView, wholePageCss, withoutCards, wordsLeftOut } from '../../api/common/suggestion-view.mjs'
+import { asSeen, decidedBefore, notKeptWords, suggestionView, useWords, wholePageCss, withoutCards, wordsLeftOut } from '../../api/common/suggestion-view.mjs'
 import { nextStep, sendEdit } from '../../api/client/photoSteps.mjs'
 import held from '../../api/common/design/held.mjs'
 import { showingGhosts, waitingIds, withoutLanded } from '../../api/common/suggestion-ghosts.mjs'
@@ -116,24 +116,40 @@ export function coveredEdges(engine) {
 const decide = (shareId, input, shown) => {
   const asked = Meteor.callAsync('suggestions.decide', { shareId, ...input, actionId: asSeen(shown, input) })
   // (what could not be kept is said, whichever Keep it was: a person's own newer words in the note, for one)
-  asked.then((out) => { const left = notKeptWords(out); if (left) window.dispatchEvent(new CustomEvent(NOT_KEPT, { detail: { shareId, left, refused: out.refused } })) }).catch(() => {})
+  asked.then((out) => { const left = notKeptWords(out) ?? decidedBefore(input, out, AgentSuggestions.findOne({ actionId: input.actionId })); if (left) window.dispatchEvent(new CustomEvent(NOT_KEPT, { detail: { shareId, left, refused: out.refused ?? [] } })) }).catch(() => {})
   // (a board they agreed to delete is no run: its page makes the step, useBoardAway.js)
   if (input.decision === 'keep') asked.then((out) => { const gone = boardsKeptOff(shown, out?.kept); if (gone.length) window.dispatchEvent(new CustomEvent(BOARDS_KEPT_OFF, { detail: { shareId, gone } })) }).catch(() => {})
   const slate = input.decision === 'keep' ? openCanvas(shareId) : null
   return slate ? expectOwnRuns(slate, asked, (out) => (out?.kept?.length ? out.revisions ?? out.revision : null)) : asked
 }
+/** All that waits in these answers of one agent, in the order they came. What an earlier Keep brought along (a line brings its notes) isn't asked for again. */
+const decideEach = async (shareId, decision, waiting, shown) => {
+  const done = new Set()
+  for (const { actionId, items } of waiting) {
+    if (items.every((item) => item.state !== 'pending' || done.has(item.id))) continue
+    const out = await decide(shareId, { decision, actionId }, shown)
+    for (const { itemId } of [...(out?.kept ?? []), ...(out?.refused ?? [])]) done.add(itemId)
+  }
+}
 /** Keep or Discard from outside the canvas (the conversation's SuggestionChoice): the same decision as the frame's buttons. */
 export const decideSuggestions = decide
 
 export const NOTE_NOT_THERE = 'The note is locked or no longer on the slate.'
-/** An agent's words a Keep left out, put into their notes after all: this person's own change, one step of Undo. → whether any went in */
-export function putAgentWords(shareId, words) {
+/** What a Keep left out (wordsLeftOut), used after all: this person's own change, one step of Undo for its words and one for the rest. → whether any went in */
+export async function putAgentWords(shareId, left) {
   const slate = openCanvas(shareId)
-  const there = words.filter(({ nodeId }) => { const options = (slate?.v2 ?? slate)?.getNode?.(nodeId)?.options; return options && !options.isLocked })
+  const there = left.filter(({ nodeId }) => { const options = (slate?.v2 ?? slate)?.getNode?.(nodeId)?.options; return options && !options.isLocked })
   if (!there.length) return false
-  nextStep(slate)
-  sendEdit(slate, there.map(({ nodeId, text }) => ({ type: 'onNodeTextChanged', data: { id: nodeId, text } })))
-  nextStep(slate)
+  const words = there.filter(({ changes }) => !changes), others = there.filter(({ changes }) => changes)
+  if (words.length) {
+    nextStep(slate)
+    sendEdit(slate, words.map(({ nodeId, text }) => ({ type: 'onNodeTextChanged', data: { id: nodeId, text } })))
+    nextStep(slate)
+  }
+  if (others.length) {
+    const [{ updateOps }, { default: executeSlateOperations }] = await Promise.all([import('../../api/common/suggestion-keep.mjs'), import('../../api/client/executeSlateOperations')])
+    await executeSlateOperations({ slate, plan: { message: 'Used the agent’s version.', operations: others.flatMap(({ nodeId, changes }) => updateOps(nodeId, changes)) } })
+  }
   return true
 }
 
@@ -306,7 +322,7 @@ export default function AgentPresenceListener({ slate, canEdit = false }) {
   // A phone's bar (KeepBar): all of one agent's waiting changes, as they are drawn, in the order they came, and the way to them.
   const decideAll = async (decision, { actions: waiting }) => {
     try {
-      for (const { actionId } of waiting) await decide(slate.shareId, { decision, actionId }, onCanvas)
+      await decideEach(slate.shareId, decision, waiting, onCanvas)
     } catch (error) { said(error) }
   }
   const showChange = ({ actions: waiting }, foot) => {
@@ -326,7 +342,7 @@ export default function AgentPresenceListener({ slate, canEdit = false }) {
     <KeepBar element={engineOf(slate)?.element ?? null} actions={canEdit ? onCanvas : NONE} decide={decideAll} show={showChange} />
     <Portal><Snackbar open={Boolean(told)} autoHideDuration={leftOut.length ? 12000 : 5000} message={told}
       onClose={(_, reason) => { if (reason !== 'clickaway') over() }}
-      action={leftOut.length ? <Button color="inherit" size="small" data-agent-words-use="" onClick={() => { const put = putAgentWords(slate?.shareId, leftOut); over(); if (!put) setTold(NOTE_NOT_THERE) }}>Use the agent’s words</Button> : null} /></Portal>
+      action={leftOut.length ? <Button color="inherit" size="small" data-agent-words-use="" onClick={() => { const put = putAgentWords(slate?.shareId, leftOut); over(); put.then((any) => { if (!any) setTold(NOTE_NOT_THERE) }, said) }}>{useWords(leftOut)}</Button> : null} /></Portal>
   </>
 }
 
@@ -362,9 +378,7 @@ export function AgentDetails({ agent, anchorEl = null, onClose, shareId = null }
       setBusy(false)
     }
   }
-  const decideAll = (which, decision) => run(async () => {
-    for (const action of which.actions.filter((a) => pendingCount(a) > 0)) await decide(shareId, { decision, actionId: action.actionId }, which.actions)
-  })
+  const decideAll = (which, decision) => run(() => decideEach(shareId, decision, which.actions.filter((a) => pendingCount(a) > 0), which.actions))
   const openAgent = agent
   // Its changes to the slate's boards today (their receipts: agent-board-moves.mjs), with Undo while nothing changed since.
   const boardMoves = boardActivity(useAgentBoardMoves(shareId, canEdit), { agentId: openAgent?.agentId ?? null, since: startOfDay() }).slice(0, 8)

@@ -61,6 +61,9 @@ export function wholePageCss(actions) {
 
 /** Why a note's own words stood against the agent's at a Keep (suggestion-keep.mjs refuses that item with it). */
 export const WORDS_STAY = 'Someone changed the words in a note since, so they stay.'
+/** The same for where a note stands, and for its colors. */
+export const PLACE_STAYS = 'Someone moved a note since, so it stays where it is.'
+export const COLORS_STAY = 'Someone changed the colors of a note since, so they stay.'
 
 /** Where one action stands, for the conversation: 'pending' (any item waits), 'kept', 'left' (kept, and none of it could land), 'discarded', 'mixed', or null. */
 export function actionChoice(action) {
@@ -88,12 +91,22 @@ export function asSeen(shown, { decision, actionId }) {
 /** Why a Keep left something out, each reason once, or null when it kept all (suggestions.decide's answer). */
 export const notKeptWords = (out) => [...new Set((out?.refused ?? []).map(({ reason }) => reason).filter(Boolean))].join(' ') || null
 
-/** The agent's words a Keep left out because newer ones stand in the note: [{ nodeId, text }], to be used after all. `refused`: only these (suggestions.decide's answer). */
-export const wordsLeftOut = (actions, refused = null) => (actions ?? []).flatMap((action) => (action?.items ?? [])
-  .filter((item) => typeof item.changes?.text === 'string' && (refused
-    ? refused.some((one) => one.actionId === action.actionId && one.itemId === item.id && one.reason === WORDS_STAY)
-    : item.state === 'refused' && item.reason === WORDS_STAY))
-  .map((item) => ({ nodeId: item.nodeId, text: item.changes.text })))
+/** What a Keep that found nothing left to keep says: somebody else was quicker, or this person on another page. null otherwise. action: as it stands now. */
+export const decidedBefore = ({ decision }, out, action) => (decision !== 'keep' || !Array.isArray(out?.kept) || out.kept.length || out.refused?.length ? null
+  : actionChoice(action) === 'kept' ? 'This has been kept already. Nothing is lost.' : 'This has been decided already.')
+
+/**
+ * What a Keep left out because a person's newer words, place or colors stand in the note, to be used after all: the agent's words
+ * ({ nodeId, text }), or its whole change to the note ({ nodeId, changes }). `refused`: only these (suggestions.decide's answer).
+ */
+export const wordsLeftOut = (actions, refused = null) => (actions ?? []).flatMap((action) => (action?.items ?? []).flatMap((item) => {
+  const why = refused ? refused.find((one) => one.actionId === action.actionId && one.itemId === item.id)?.reason : item.state === 'refused' && item.reason
+  if (why === WORDS_STAY) return typeof item.changes?.text === 'string' ? [{ nodeId: item.nodeId, text: item.changes.text }] : []
+  return [PLACE_STAYS, COLORS_STAY].includes(why) && item.changes ? [{ nodeId: item.nodeId, changes: item.changes }] : []
+}))
+/** The button that uses it. */
+export const USE_WORDS = 'Use the agent’s words', USE_VERSION = 'Use the agent’s version'
+export const useWords = (left) => (left.every(({ text }) => text !== undefined) ? USE_WORDS : USE_VERSION)
 
 /** What the conversation says of a Keep that left something out: why, each reason once. */
 export function leftWords(action) {

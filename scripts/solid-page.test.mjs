@@ -734,6 +734,38 @@ test('Keep is about the picture on screen: none while the agent’s newer versio
   } finally { engine.build = build; end() }
 })
 
+test('Keep in 3D goes by the picture last drawn, also one a newer slate has overtaken; each suggestion has its own time to be drawn', async () => {
+  const offers = [], { session, view, engine, settle, end } = await stay(PLATE, { drawMs: 700, hear: { onSuggestion: (offer) => offers.push(offer) } })
+  const thick = () => JSON.parse(view.drawn).find((node) => node.options.id === 'plate').options.solidThickness, keep = () => offers.at(-1)?.keep
+  const version = (thickness, mark, id = 'k') => waits({ solid: { thickness } }, { actionId: id, prints: [`${id}.${mark}`] })
+  const build = engine.build, slow = (ms) => { engine.build = async (request) => { await settle(ms); return build(request) } }
+  try {
+    session.setSuggestions([version(120, 'm1')]); await settle()
+    // a teammate's page saves without a pause, each drawing is overtaken by the next slate: the new version is on screen all the same
+    slow(150); session.setSuggestions([version(5, 'm2')])
+    const from = performance.now(), said = new Set()
+    while (performance.now() - from < 1000) { session.changed(null); await settle(50); said.add(keep()) }
+    assert.deepEqual([thick(), keep(), said.has('unshown')], [5, 'ready', false])
+    await settle(500)
+    // changed and changed back before the first is drawn: no Keep over the picture of the other
+    session.setSuggestions([version(30, 'm3')]); await settle(60); session.setSuggestions([version(5, 'm2')])
+    const wrong = []
+    for (let i = 0; i < 30; i++) { await settle(20); if (thick() === 30 && keep() === 'ready') wrong.push(i) }
+    assert.ok(wrong.length < 2, `Keep over the other version's picture: ${wrong}`)
+    assert.deepEqual([thick(), keep()], [5, 'ready'])
+    // the slate as it is, then the suggestion again: no Keep before it stands there again
+    session.showSuggestion(false); await settle(400)
+    session.showSuggestion(true); await settle(20)
+    assert.deepEqual([thick(), keep()], [60, 'drawing'])
+    await settle(500); assert.equal(keep(), 'ready')
+    // one that waited nearly its whole time is discarded: the next has all of its own
+    slow(3000); session.setSuggestions([version(40, 'm1', 'a'), version(50, 'm1', 'b')]); await settle(500)
+    await session.answer('discard', async () => ({})); await settle(400)
+    assert.equal(keep(), 'drawing')
+    await settle(400); assert.equal(keep(), 'unshown')
+  } finally { engine.build = build; end() }
+})
+
 test('a Keep that fails, or keeps nothing, says so and leaves the suggestion to be answered; Discard goes back to the slate', async () => {
   const offers = [], { session, view, settle, end } = await stay(PLATE, { hear: { onSuggestion: (offer) => offers.push(offer) } })
   try {

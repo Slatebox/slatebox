@@ -1,26 +1,31 @@
 // Keep and Discard for a suggestion placed from the conversation (suggestion-view.mjs), beside its reply: the same
 // decision as the canvas frame's Keep all / Discard all (decideSuggestions), read from the same published action,
 // so deciding in either place resolves both. "Show it" brings it into view again after the person moved away.
-// Words of the agent's that a Keep left out, because someone had written newer ones in the note, stand here with a button
-// that puts them into the note after all: one step of Undo brings the newer ones back.
+// What a Keep left out, because someone had newer words, another place or other colors in the note, stands here with a button
+// that uses the agent's after all: Undo brings the newer ones back.
 import React, { useEffect, useRef, useState } from 'react'
 import { useAtomValue } from 'jotai'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
 import { NOTE_NOT_THERE, agentControlsAtom, decideSuggestions, putAgentWords, revealSuggestion, useAgentSuggestions } from './AgentPresenceListener'
-import { actionChoice, leftWords, wordsLeftOut } from '../../api/common/suggestion-view.mjs'
+import { USE_WORDS, actionChoice, leftWords, useWords, wordsLeftOut } from '../../api/common/suggestion-view.mjs'
 
 function AgentWords({ shareId, words }) {
   const canEdit = useAtomValue(agentControlsAtom)
   const [said, setSaid] = useState('')
-  const use = () => setSaid(putAgentWords(shareId, words) ? 'The agent’s words are in the note now. Undo brings the other words back.' : NOTE_NOT_THERE)
+  const label = useWords(words), done = label === USE_WORDS ? 'The agent’s words are in the note now. Undo brings the other words back.' : 'The agent’s version is on the slate now. Undo brings the other one back.'
+  const use = async () => {
+    try {
+      setSaid((await putAgentWords(shareId, words)) ? done : NOTE_NOT_THERE)
+    } catch (error) { setSaid(error?.reason || error?.message || 'That did not work. Try again.') }
+  }
   return (
     <Box data-agent-words="" sx={{ mt: 0.5 }}>
-      <Typography variant="body2" color="text.secondary">The agent’s version:</Typography>
-      {words.map(({ nodeId, text }) => <Typography key={nodeId} variant="body2" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: 160, overflow: 'auto' }}>“{text}”</Typography>)}
+      {label === USE_WORDS && <Typography variant="body2" color="text.secondary">The agent’s version:</Typography>}
+      {words.filter(({ text }) => text !== undefined).map(({ nodeId, text }) => <Typography key={nodeId} variant="body2" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: 160, overflow: 'auto' }}>“{text}”</Typography>)}
       {said ? <Typography variant="body2" color="text.secondary" role="status">{said}</Typography>
-        : canEdit && <Button size="small" sx={{ ml: -0.5 }} data-agent-words-use="" onClick={use}>Use the agent’s words</Button>}
+        : canEdit && <Button size="small" sx={{ ml: -0.5 }} data-agent-words-use="" onClick={use}>{label}</Button>}
     </Box>
   )
 }
