@@ -153,13 +153,15 @@ for (const worn of [false, true]) test(`a suggestion of Slatebox kept ${worn ? '
     }
     await db.slatePresentations.updateOne({ _id: 'deck' }, { $unset: { quality: '' } })
     const start = await db.slatePresentations.findOne({}), look = await db.slates.findOne({})
+    const about = async (row) => { const theirs = (await opened()).viewpoints.map(stepKey); for (const { id, change } of qualityOf(row, look)?.coaching ?? []) assert.ok(!change.nodeIds || theirs.includes(stepKey(change)), `${id} is about a step that is not there`) }
+    await about(start)
     for (const { id, change } of qualityOf(start, look)?.coaching ?? []) {
       if (['style', 'compose', 'lanes'].includes(change.kind)) continue // (these are chosen to make the steps again)
       await db.slatePresentations.replaceOne({ _id: 'deck' }, structuredClone(start)); await db.slates.replaceOne({ _id: 'shop' }, structuredClone(look))
       const mine = (await opened()).viewpoints, resource = await db.slates.findOne({})
       if (!await presentationsCoach.handler(me, { shareId: 'shopShare', coachId: id }, { deps, now: () => Date.now(), resource }).then(() => true, () => false)) continue
       const now = (await opened()).viewpoints, other = said(now).filter((one, i) => JSON.stringify(one) !== JSON.stringify(said(mine)[i]))
-      seen.add(change.kind)
+      seen.add(change.kind); await about(await db.slatePresentations.findOne({}))
       assert.equal(now.length, mine.length, id); assert.ok(other.length <= 1, `${id}: ${JSON.stringify(other)}`)
       assert.deepEqual(now.map((step) => step.duration), mine.map((step) => step.duration), id)
       if (change.kind === 'trim' && mine.some((step) => step.narrative === long)) assert.ok(now.every((step) => step.narrative !== long), 'cut as it says')

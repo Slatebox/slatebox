@@ -279,9 +279,13 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
   const stageJSON = useCleanStage(curPresentation.slateJSON, slate)
   const [upright] = useState(() => Boolean(window.matchMedia?.(`${PHONE_QUERY} and (orientation: portrait)`)?.matches))
   const room = useAtomValue(openRoom)
-  const pagesFor = (viewpoints, look) => (live || showViewpointBorders || !look ? null : ownPageDeck({ viewpoints, deck: look.deck, changed: manualViewpointChanges, slateJSON: stageJSON, room }, { upright }))
-  const paged = useMemo(() => pagesFor(curPresentation.viewpoints, curPresentation.deckLook),
-    [Boolean(live), showViewpointBorders, curPresentation.viewpoints, curPresentation.deckLook, manualViewpointChanges, stageJSON, room])
+  const pagesFor = (viewpoints, look) => (live || !look ? null : ownPageDeck({ viewpoints, deck: look.deck, changed: manualViewpointChanges, slateJSON: stageJSON, room }, { upright }))
+  const itsPages = useMemo(() => pagesFor(curPresentation.viewpoints, curPresentation.deckLook),
+    [Boolean(live), curPresentation.viewpoints, curPresentation.deckLook, manualViewpointChanges, stageJSON, room])
+  // The slate's own drawing, where a step's boundaries and its narrative can be seen: not a talk with a look, on its live stage.
+  const onItsDrawing = !curPresentation.deckLook || Boolean(curPresentation.deckLook.stage)
+  const scenesSwitch = onItsDrawing || Boolean(itsPages), scenesShown = showViewpointBorders && scenesSwitch
+  const paged = scenesShown ? null : itsPages
   const stepsPlayed = paged?.steps.length ?? curPresentation.viewpoints?.length ?? 0
   // the presentation's own step that is on the screen: 3D and the speaker notes are kept with it
   const stepHere = paged ? nearestStep(paged.steps[Math.max(0, curPresentation.currentView)], curPresentation.viewpoints) : curPresentation.currentView
@@ -1359,7 +1363,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
     existingBorders.forEach((border) => border.remove())
 
     // If not showing borders, just return after cleanup
-    if (!showViewpointBorders) return
+    if (!scenesShown) return
 
     // Set overflow visible on SVG
     svgElement.style.overflow = 'visible'
@@ -1506,7 +1510,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
   useEffect(() => {
     renderViewpointBorders()
   }, [
-    showViewpointBorders,
+    scenesShown,
     curPresentation.viewpoints,
     curPresentation.transform,
   ])
@@ -1771,7 +1775,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
             </Box>
           }
         />
-        <FormControlLabel
+        {scenesSwitch && <FormControlLabel
           sx={{ mb: '3px' }}
           control={
             <Switch
@@ -1789,8 +1793,8 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
               </Typography>
             </Box>
           }
-        />
-        <FormControlLabel
+        />}
+        {onItsDrawing && <FormControlLabel
           sx={{ mb: '3px' }}
           control={
             <Switch
@@ -1812,7 +1816,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
               </Typography>
             </Box>
           }
-        />
+        />}
         <FormControlLabel
           sx={{ mb: '3px' }}
           control={
@@ -2224,7 +2228,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
         played={paged}
         captions={Boolean(curPresentation.deckLook?.stage)}
         // (a small talk's scenes are edited over the slate's drawing, where their numbers are)
-        onDrawing={showViewpointBorders && Boolean(curPresentation.deckLook?.stage)}
+        onDrawing={scenesShown && Boolean(curPresentation.deckLook?.stage)}
         slateSVG={curPresentation.slateSVG}
         orientData={curPresentation.orientData}
         showNarrative={curPresentation.showNarrative}

@@ -13,7 +13,7 @@ import {
 } from '../../imports/ui/components/presentations/presentationCompose.mjs'
 import { cleanStyleRef, resolveStyle } from '../../imports/ui/components/presentations/presentationStyles.mjs'
 import { creditText } from '../../imports/api/common/picture-credit.mjs'
-import { stampQuality } from '../../imports/api/common/presentation-quality.mjs'
+import { presentationQuality, stampQuality } from '../../imports/api/common/presentation-quality.mjs'
 import { pictureFonts } from '../common/served-fonts.mjs'
 import { ogCardMeasure, ogCardText } from './presentationCard.mjs'
 import { artImage } from '../../imports/ui/components/presentations/presentationArt.mjs'
@@ -559,7 +559,8 @@ export function wearDeckOnSlate(slateDoc, row, styleRef, { remix = true, keepHan
   // The deck the slate played before, kept with the slate's original the first time it wears a style.
   const worn = wearStyle(slateDoc, style, { direction, name, hidden, keepHand, presentation: { style: row.style ?? null, direction: row.direction ?? null, deck: row.deck ?? null } })
   // (worn again where nobody chose a style: the steps somebody changed stay theirs)
-  if (keepHand) worn.deck = withOwnSteps({ ...row, deck: worn.deck }).deck
+  const { deck: own } = keepHand ? withOwnSteps({ ...row, deck: worn.deck }) : worn
+  if (own !== worn.deck) Object.assign(worn, { deck: own, quality: presentationQuality({ steps: own.steps, style: own.style, slateStyle: worn.slate.options.style }) })
   return {
     slate: worn.slate,
     deck: worn.deck,

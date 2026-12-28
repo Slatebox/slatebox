@@ -95,7 +95,8 @@ export function qualityOf(row, slate = null) {
   if (row.direction?.steps && !worn) {
     const layout = parsedLayout(row.presentationData)
     if (layout?.nodes) {
-      try { return deckQuality(composeDeck(layout, row.direction, { style: row.style || row.direction.style }), row.style || row.direction.style) } catch { /* the steps as saved, below */ }
+      // (of steps somebody changed by hand, theirs: nothing is suggested about one they took out)
+      try { const style = row.style || row.direction.style, made = composeDeck(layout, row.direction, { style }); return deckQuality({ ...made, steps: ownSteps(row, made.steps) }, style) } catch { /* the steps as saved, below */ }
     }
   }
   if (!row.direction?.steps && !worn) return planQuality(row.viewpoints || [], parsedLayout(row.presentationData), { style: row.style ?? null, workshop: slate?.creative?.model?.kind === 'workshop' })
@@ -704,7 +705,7 @@ export const presentationsCoach = defineAction({
     const deck = composeDeck(layout, kept, { style }), steps = ownSteps({ ...stored, ...coachedSteps(stored, suggestion) }, deck.steps)
     // On the presentation alone: a deck of a style the slate no longer wears (or the camera a revert left) stops playing,
     // the steps just composed play instead. The slate is not touched.
-    return saved(stampQuality({ direction: kept, style, viewpoints: steps, quality: deckQuality(deck, style), ...(isBakedDeck(stored.deck) && { deck: null }) }))
+    return saved(stampQuality({ direction: kept, style, viewpoints: steps, quality: deckQuality({ ...deck, steps }, style), ...(isBakedDeck(stored.deck) && { deck: null }) }))
   },
 })
 

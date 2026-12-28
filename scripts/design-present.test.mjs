@@ -456,3 +456,41 @@ test('More: the four share buttons stand in one row of four, and the window over
     assert.equal(getComputedStyle(page.find('[aria-label="More presenter options"][role], .MuiPopover-paper')).maxHeight, '676px', 'it ends over the bar, however much it holds')
   } finally { await page.close() }
 })
+
+test('no setting without effect: the scenes switches are there where they show something, over the slate\'s own drawing', async () => {
+  globalThis.__realPlayer = BasePresent
+  // (jsdom has no viewBox of an svg)
+  Object.defineProperty(window.SVGSVGElement.prototype, 'viewBox', { configurable: true, get() { const [x, y, width, height] = (this.getAttribute('viewBox') ?? '0 0 0 0').split(' ').map(Number); return { baseVal: { x, y, width, height } } } })
+  const plain = (count) => ({ ...EMPTY, nodes: Array.from({ length: count }, (_, k) => ({ options: { id: `n${k}`, text: `Step ${k}`, xPos: k * 300, yPos: 0, width: 200, height: 80 }, relationships: { associations: [] } })) })
+  const slate = plain(5), viewpoints = [slate.nodes.map(({ options }) => options.id), ['n1'], ['n3']].map((nodeIds) => ({ nodeIds, narrative: `Words on ${nodeIds.length}`, duration: 3000, x: 0, y: 0, width: 300, height: 200 }))
+  const steps = viewpoints.map((step) => ({ ...step, box: { x: 0, y: 0, width: 1500, height: 400 }, lit: step.nodeIds }))
+  const looks = {
+    'no look, as over boards': [null, true],
+    'a small talk': [{ stage: true, direction: null, style: null }, true],
+    'a style of its own': [{ direction: { steps: [] }, style: { id: 'calm' }, deck: { version: 4, steps } }, false],
+    'a style the slate wears': [{ direction: null, style: { id: 'neon' }, deck: { version: 5, steps } }, false],
+    'steps in 3D': [{ direction: null, style: null, deck: { steps: steps.map((step) => ({ ...step, lift: { move: 'rise' } })) } }, false],
+  }
+  for (const [name, [deckLook, has]] of Object.entries(looks)) {
+    const page = await present(slate, { plan: Promise.resolve({ presentationId: 'p1', version: 1, name: 'Five steps', viewpoints }) })
+    try {
+      await settle()
+      await act(async () => page.store.set(currentPresentation, (prev) => ({ ...prev, viewpoints, deckLook, showNarrative: true, currentView: 1, slateJSON: JSON.stringify(slate), slateSVG: '<svg viewBox="0 0 1500 400" width="1500" height="400"><g data-node-id="n1"/></svg>' })))
+      await settle()
+      if (!page.find('[aria-label="Presentation settings"]')) await page.press('[data-present-more]')
+      await page.press('[aria-label="Presentation settings"]')
+      const setting = (label) => [...document.querySelectorAll('input[type=checkbox]')].find((el) => label.test(el.closest('label')?.textContent ?? ''))
+      const scenes = () => setting(/Scene Boundaries/), words = () => setting(/narratives in scenes/)
+      assert.deepEqual([Boolean(scenes()), Boolean(words())], [has, has], name)
+      if (!has) continue
+      const flip = async (el) => { await act(async () => { el.click() }); await settle() }, said = () => document.querySelectorAll('.sb-presentation-narrative').length
+      assert.ok(said() > 0, `${name}: its words are there`); await flip(words()); assert.equal(said(), 0, `${name}: and gone`)
+      assert.equal(document.querySelectorAll('.viewpoint-border').length, 0); await flip(scenes()); assert.equal(document.querySelectorAll('.viewpoint-border').length, viewpoints.length, `${name}: its boundaries are drawn`)
+      // a style chosen while they are shown: none of them stays, nor a button for one
+      await act(async () => page.store.set(currentPresentation, (prev) => ({ ...prev, deckLook: looks['a style the slate wears'][0] }))); await settle()
+      assert.equal(document.querySelectorAll('.viewpoint-overlay').length, 0); assert.equal(scenes(), undefined)
+    } finally { await page.close() }
+  }
+  globalThis.__realPlayer = null
+  delete window.SVGSVGElement.prototype.viewBox
+})
