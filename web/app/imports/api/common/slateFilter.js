@@ -57,8 +57,9 @@ async function slateFilter(opts) {
       }
       break
     }
+    // Only the kinds above are lists: anything else is an empty one, whatever is searched for.
     default: {
-      break
+      return []
     }
   }
 

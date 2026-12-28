@@ -300,6 +300,7 @@ export async function getSlatesForUser(opts, user, { inPage = false } = {}) {
       // My slates: course slates hidden (hide) or alone (only), as the page asks; anything else lists every slate
       courseSlates: opts.type === 'mine' && ['hide', 'only'].includes(opts.courseSlates) ? opts.courseSlates : null,
     })
+    if (!sFilter.length) return { slates: [], counts: { total: 0 } }
     // A search finds nothing by a note a board still keeps back, for somebody who may not edit that slate (their own always).
     const queryable = opts.type === 'mine' ? sFilter : await searchForReader({
       query: sFilter, asked: opts.filterString, userId: user._id,
