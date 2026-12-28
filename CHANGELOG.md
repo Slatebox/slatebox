@@ -168,6 +168,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ### Fixed
 
+- **The cycle board from Linear asks for less at once.** Its request was over the limit Linear publishes, and Linear refuses those. It
+  reads a cycle in smaller parts now, up to 600 issues as before.
+- **A recipe that Linear refuses says so.** Its run said only "The run failed." Now it says whether Slatebox asked for too much, or that a
+  team may be gone or closed to you.
 - **Keep saves what you saw.** An agent may still change what it suggests while you look at it. Pressing **Keep** in that moment saved the
   new version, unseen. Now nothing is saved then: the slate shows the new version, says that the agent changed it, and waits for you.
   In 3D the button waits until the new version is drawn. If it can’t be drawn, the card says so and you can still keep it.

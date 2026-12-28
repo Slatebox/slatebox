@@ -24,6 +24,7 @@ import { installReturn } from '../recipes/install-return.mjs'
 
 export const LINEAR_ADDRESS = 'linear://workspace'
 export const LINEAR_ISSUER = 'https://linear.app'
+export const VIEWER_QUERY = 'query Viewer { viewer { id name organization { id name urlKey } } }'
 export const LINEAR_HOSTS = Object.freeze(['linear.app', 'api.linear.app'])
 export const LINEAR_ENDPOINTS = Object.freeze({
   authorize: 'https://linear.app/oauth/authorize',
@@ -152,7 +153,7 @@ export function createLinearService({ vault, accounts, signIn, fetch, apps, enab
 
   /** Who the token is: the person in Linear and their workspace (one GraphQL call). */
   async function viewerOf(token) {
-    const response = await fetch(endpoints.graphql, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ query: 'query Viewer { viewer { id name organization { id name urlKey } } }' }) })
+    const response = await fetch(endpoints.graphql, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ query: VIEWER_QUERY }) })
     const json = await response.json().catch(() => null)
     const viewer = json?.data?.viewer
     const org = viewer?.organization

@@ -4,8 +4,8 @@
 // ctx.vendor.linear for one recipe run: Linear's GraphQL API (https://api.linear.app/graphql) as the
 // person the recipe runs for, with their own rights in Linear. Fixed queries only (a recipe never
 // sends its own GraphQL): each one is one HTTP call, counted against the run's vendor budget, and
-// each stays well under Linear's 10,000-point complexity cap for one query (pages of 50 projects,
-// 100 issues, 10 relations an issue). A refused token is renewed once (the vault's lease), then the
+// each stays under 9,000 points: Linear refuses a request over 10,000, always (a list counts its page
+// size times what it asks of each item; scripts/linear-points.test.mjs counts every one). A refused token is renewed once (the vault's lease), then the
 // recipe waits for "connect again". Linear's rate limit (5,000 requests and 2,000,000 points an
 // hour, per person) shows up as a retryable 429.
 //
@@ -16,7 +16,7 @@
 import { spendVendorCall } from '../spend.mjs'
 
 export const LINEAR_GRAPHQL = 'https://api.linear.app/graphql'
-export const LINEAR_RECIPE_LIMITS = Object.freeze({ bytes: 4 * 1024 * 1024, projectPages: 4, issuePages: 6, identifiersPerQuery: 50, textChars: 300 })
+export const LINEAR_RECIPE_LIMITS = Object.freeze({ bytes: 4 * 1024 * 1024, projectPages: 4, issuePages: 6, cyclePages: 10, identifiersPerQuery: 50, textChars: 300 })
 const ID = /^[0-9a-f-]{8,64}$/i
 export const IDENTIFIER = /^[A-Z][A-Z0-9]{0,9}-[0-9]{1,7}$/
 
@@ -28,6 +28,13 @@ export class LinearRecipeError extends Error {
     this.status = status
   }
 }
+// What a run's log says when Linear refuses a request outright (runner.mjs shows forPeople's words; without them it said
+// "The run failed."). Trying again brings the same answer, so it says whose fault it is, or where to look.
+const REFUSED = 'Linear refused what Slatebox asked for. A team this recipe reads may be gone, or closed to you now: look at its settings.'
+const REFUSED_SIZE = 'Slatebox asked Linear for too much at once, and Linear refused. That is a fault in Slatebox, not in your settings.'
+const refusedRequest = (errors, status) => Object.assign(new LinearRecipeError('refused', status), {
+  forPeople: true, message: (errors || []).some((e) => /complex/i.test(String(e?.message || ''))) ? REFUSED_SIZE : REFUSED,
+})
 export class LinearSignInNeeded extends Error {
   constructor() {
     super('Connect Linear again to keep this recipe running.')
@@ -79,13 +86,14 @@ export const QUERIES = Object.freeze({
     pageInfo { hasNextPage endCursor }
   }
 }`,
+  // 60 issues a page (6,933 points), 10 pages: 600 issues a cycle. 100 a page came to 11,533, which Linear refuses.
   activeCycle: `query ActiveCycle($team: String!, $after: String) {
   team(id: $team) {
     id key name timezone
     states(first: 50) { nodes { id name type position } }
     activeCycle {
       id number name startsAt endsAt
-      issues(first: 100, after: $after) {
+      issues(first: 60, after: $after) {
         nodes { id identifier title url priority estimate addedToCycleAt
           state { id type name } assignee { name } team { id key }
           parent { id }
@@ -235,7 +243,9 @@ export function createLinearRecipeSession({ userId, tokenFor, fetch, endpoint = 
     // Partial answers are kept (data with errors beside it); no data at all is the error it says.
     if (!json.data) {
       if (codes.includes('FORBIDDEN')) throw new LinearRecipeError('forbidden', 403)
-      throw new LinearRecipeError(codes.includes('INPUT_ERROR') || response.status === 400 ? 'refused' : 'failed', response.status >= 400 && response.status < 500 ? response.status : 502)
+      const status = response.status >= 400 && response.status < 500 ? response.status : 502
+      if (codes.includes('INPUT_ERROR') || response.status === 400) throw refusedRequest(json.errors, status)
+      throw new LinearRecipeError('failed', status)
     }
     return { data: json.data, errors: codes }
   }
@@ -307,7 +317,7 @@ export function createLinearRecipeSession({ userId, tokenFor, fetch, endpoint = 
       let team = null
       let cycle = null
       const issues = []
-      for (let page = 0; page < LINEAR_RECIPE_LIMITS.issuePages; page += 1) {
+      for (let page = 0; page < LINEAR_RECIPE_LIMITS.cyclePages; page += 1) {
         const { data } = await gql('cycle', QUERIES.activeCycle, { team: teamId, after })
         const t = data.team
         if (!t) throw new LinearRecipeError('not_found', 404)

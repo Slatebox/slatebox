@@ -2,7 +2,7 @@
 // Not MIT: see enterprise/README.md.
 //
 // One cycle run, per team: its current cycle with every issue, their blockers and the team's
-// statuses (1 Linear call per 100 issues), then that cycle's slate. A new cycle is a new slate; the
+// statuses (1 Linear call per 60 issues), then that cycle's slate. A new cycle is a new slate; the
 // last one is left as it was (history). 0 tokens.
 //
 // Between runs the cursor keeps, per cycle, each issue's status (so an issue Linear moved is

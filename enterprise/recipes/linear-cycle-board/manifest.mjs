@@ -44,7 +44,7 @@ export const manifest = defineRecipe({
   ],
   events: ['cycle.updated', 'cycle.blocked', 'cycle.scope_changed'],
   intercepts: ['graph.ready', 'output.ready', 'writeback.proposed'],
-  cost: { class: 'low', tokensPerRun: [0, 0], vendorCallsPerRun: [1, 15] },
+  cost: { class: 'low', tokensPerRun: [0, 0], vendorCallsPerRun: [1, 50] },
   // The install wizard (enterprise/common/recipes/install-plan.mjs): what it picks and asks, and its defaults.
   install: { projectName: 'Cycle board from Linear', picks: ['teams'], options: ['subIssues'] },
   idPrefix: 'lc',

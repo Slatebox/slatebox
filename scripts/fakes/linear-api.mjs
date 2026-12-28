@@ -1,7 +1,8 @@
 // A fake of Linear's GraphQL endpoint (https://api.linear.app/graphql) for the Linear recipe tests:
 // it answers the vendor's fixed queries (by operation name) from the sample workspace
 // (enterprise/recipes/_linear/fixtures/acme.mjs), with paging, partial answers for unknown
-// identifiers, a 401 or a rate limit on demand, and records every call and mutation.
+// identifiers, a 401 or a rate limit on demand, a refusal of what is over Linear's points, and records every call and mutation.
+import { LINEAR_MAX_POINTS, pointsOf } from './linear-points.mjs'
 import { BLOCKING_ISSUES, CYCLE, CYCLE_ISSUES, P, PROJECTS, RELEASE_ISSUES, STATES, TEAMS, uuid } from '../../enterprise/recipes/_linear/fixtures/acme.mjs'
 
 const page = (list, after, size) => {
@@ -32,6 +33,8 @@ export function fakeLinear(opts = {}) {
     }
     if (opts.rateLimited) return answer(400, { errors: [{ message: 'Rate limit exceeded', extensions: { code: 'RATELIMITED' } }] })
     const v = body.variables || {}
+    // as Linear does, always: a request over 10,000 points is not answered
+    if (pointsOf(body.query, v) > LINEAR_MAX_POINTS) return answer(400, { errors: [{ message: 'Query too complex', extensions: { code: 'INPUT_ERROR' } }] })
     if (op === 'Teams') return answer(200, { data: { teams: { nodes: Object.values(TEAMS) } } })
     if (op === 'Projects' || op === 'ProjectsWithInitiatives') {
       if (op === 'ProjectsWithInitiatives' && opts.noInitiatives) return answer(200, { data: null, errors: [{ message: 'Forbidden', extensions: { code: 'FORBIDDEN' } }] })
@@ -51,7 +54,7 @@ export function fakeLinear(opts = {}) {
       const cycle = opts.cycle === undefined ? CYCLE : opts.cycle
       const team = Object.values(TEAMS).find((t) => t.id === v.team)
       if (!team) return answer(200, { data: { team: null } })
-      return answer(200, { data: { team: { ...team, states: { nodes: STATES }, activeCycle: cycle && team.key === 'ENG' ? { ...cycle, issues: page(cycleIssues, v.after, size) } : null } } })
+      return answer(200, { data: { team: { ...team, states: { nodes: STATES }, activeCycle: cycle && team.key === 'ENG' ? { ...cycle, issues: page(cycleIssues, v.after, Math.min(size, Number(/ issues\(first: (\d+)/.exec(body.query)[1]))) } : null } } })
     }
     if (op === 'IssuesByIdentifier') {
       const known = opts.issues || RELEASE_ISSUES
