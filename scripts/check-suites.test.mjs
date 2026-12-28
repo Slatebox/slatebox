@@ -14,12 +14,16 @@
 //    published packages promise and their CI jobs run, lacks it: a named import is a SyntaxError
 //    that fails every root suite before one test runs, as GitHub CI did 34 of 40 runs to 2026-12-12);
 // 6. every package or integration with a test/ directory is run by a root test:* suite;
-// 7. every node test line imports only the known starters, names its test files after --test, and no file twice.
+// 7. every node test line imports only the known starters, names its test files after --test, and no file twice;
+// 8. a root suite without enterprise-resolve reaches, through the files of scripts/, only packages a clean root has
+//    (2026-12-28: a reader of PDFs asked for the app's pdf-lib; linked packages hid it until the release machine ran it).
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { existsSync, globSync, readFileSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { isBuiltin } from 'node:module'
+import { dirname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import ts from 'typescript'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const IMPORT = '--import ./scripts/one-engine.mjs'
@@ -130,6 +134,46 @@ test('every root node --test run loads one engine', () => {
   assert.deepEqual(lacking, [], `add ${IMPORT} after \`node\` (two slateboxjs copies otherwise split the board rules)`)
 })
 
+// The packages `file` and the scripts it imports ask for by name, as [package, file that asks]. `read(path)` gives a file's
+// text, or null. TypeScript reads the imports, so code in a string or a pattern is none. An import(…) isn't
+// counted: a test may set up its own loader before it.
+export function packagesReached(file, read, seen = new Set([file])) {
+  const out = []
+  for (const { moduleSpecifier } of ts.createSourceFile(file, read(file) ?? '', ts.ScriptTarget.Latest, false, ts.ScriptKind.JS).statements) {
+    const name = moduleSpecifier?.text
+    if (!name) continue
+    if (name.startsWith('.')) {
+      const next = join(dirname(file), name)
+      if (!next.startsWith('scripts/') || seen.has(next) || read(next) == null) continue
+      seen.add(next)
+      out.push(...packagesReached(next, read, seen))
+    } else if (/^(@[\w.-]+\/)?[\w.-]+(\/|$)/.test(name) && !isBuiltin(name)) out.push([name.split('/').slice(0, name[0] === '@' ? 2 : 1).join('/'), file])
+  }
+  return out
+}
+
+test('the root suites ask only for packages a clean root has', () => {
+  const clean = JSON.parse(readFileSync(join(root, 'package-lock.json'), 'utf8')).packages
+  const texts = new Map()
+  const read = (file) => {
+    if (!texts.has(file)) texts.set(file, /\.(c|m)?js$/.test(file) && existsSync(join(root, file)) ? readFileSync(join(root, file), 'utf8') : null)
+    return texts.get(file)
+  }
+  const lacking = new Set()
+  let files = 0
+  for (const suite of suites.filter((one) => !one.name.startsWith('web/app ')))
+    for (const step of suite.steps) {
+      if (step.cwd !== root || !/^node\s/.test(step.text) || !/\s--test(\s|$)/.test(step.text) || step.text.includes('enterprise-resolve.mjs')) continue
+      for (const file of namedFiles(step.text).flatMap((token) => globSync(token, { cwd: root }))) {
+        files++
+        // slateboxjs comes from the app, by one-engine
+        for (const [name, asks] of packagesReached(file, read)) if (name !== 'slateboxjs' && !clean[`node_modules/${name}`]) lacking.add(`${name} in ${asks} (${suite.name}: ${file})`)
+      }
+    }
+  assert.ok(files > 500, `only ${files} files looked at`)
+  assert.deepEqual([...lacking].sort(), [], "ask web/app for its packages: createRequire(new URL('../web/app/package.json', import.meta.url))('…')")
+})
+
 // A package test file that loads the app's server modules, and the bare slateboxjs imports in it.
 export const IMPORTS_APP_SERVER = /(?:import\s*\(|from\s)[^\n;]*(?:web\/app\/server\/|["'`]server\/)/
 export const BARE_ENGINE_IMPORT = /(?:from\s*|import\s*\(\s*)["'`]slateboxjs(?:\/[^"'`]*)?["'`]/g
@@ -201,6 +245,13 @@ test('the checks catch what they claim to', () => {
   assert.deepEqual(engineSplitRisk(appTest + "import { c } from 'slateboxjs/operations'"), ["from 'slateboxjs/operations'"])
   assert.deepEqual(engineSplitRisk(appTest + 'const { c } = requireApp("slateboxjs/catalog")'), [])
   assert.deepEqual(engineSplitRisk('// spec: web/app/server/actions/generated/openapi.json\nimport x from "slateboxjs"'), [])
+  // 8: a package is found through the scripts between, by its own name; a string, the app's files and Node's own are not.
+  const some = {
+    'scripts/a.test.mjs': "import test from 'node:test'\nimport { read } from './lib/read.mjs'\nimport x from '../web/app/server/x.mjs'\nconst page = `\nimport { atom } from 'jotai'\n`\nassert.match(page, /^import a from '@mui\\/icons-material'$/m)",
+    'scripts/lib/read.mjs': "import fs from 'fs/promises'\nimport './../a.test.mjs'\nexport { a } from '@scope/two/deep.js'\nimport 'pdf-lib'\nconst b = await import('jotai')",
+    'web/app/server/x.mjs': "import y from 'of-the-app'",
+  }
+  assert.deepEqual(packagesReached('scripts/a.test.mjs', (file) => some[file] ?? null), [['@scope/two', 'scripts/lib/read.mjs'], ['pdf-lib', 'scripts/lib/read.mjs']])
   // 5: a named registerHooks import fails; reading it off the namespace passes.
   assert.match("import { createRequire, registerHooks } from 'node:module'", STATIC_REGISTER_HOOKS)
   assert.match('import {registerHooks} from "module"', STATIC_REGISTER_HOOKS)
