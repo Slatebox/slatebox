@@ -196,6 +196,7 @@ Meteor.methods({
 
   // `boardId`: which board of the slate (its first, "main", when not given); `revision` is that board's own.
   // `how` ({ undo: true }): the page takes back (or makes again) a step of this person's own; the server's record says whether.
+  // ({ waited: ms }): it waited so long for a connection.
   async 'creativeSlates.save'(shareId, revision, draft, boardId, how) {
     const board = readBoardId(boardId)
     if (!this.userId || !validKey(shareId) || !Number.isSafeInteger(revision) || revision < 0 || !board) throw unavailable()
@@ -239,7 +240,7 @@ Meteor.methods({
       undo = replaced.undone ? (reshapedBetween(before, replaced.workshop) ? { revision: revision + 1, by: this.userId, workshop: before } : null)
         : recordedUndo(before, revision + 1, this.userId)
     }
-    if (!await storeModel(slate, config, model, revision, this.userId, null, null, undo, access.slateBase, how?.undo === true)) throw stale()
+    if (!await storeModel(slate, config, model, revision, this.userId, null, null, undo, access.slateBase, how?.undo === true, waitedOf(how))) throw stale()
     await rememberInvitedEdit(this.userId, slate, shareId)
     return revision + 1
   },
@@ -324,7 +325,7 @@ Meteor.methods({
       // What "Undo last change" may put back on a launch plan, pipeline or budget: this board, for this
       // person, while nothing has changed since. A trade of a note and a card is undone on the canvas.
       const undo = drawing ? null : recordedUndo(before.workshop, revision + 1, this.userId)
-      if (await storeModel(slate, config, model, revision, this.userId, drawing, recorded, undo, access.slateBase, false, how?.waited === undefined ? null : { waited: Number(how.waited) })) {
+      if (await storeModel(slate, config, model, revision, this.userId, drawing, recorded, undo, access.slateBase, false, waitedOf(how))) {
         if (keys) await learn.keys.set(slate._id, boardKey, keys, { by: this.userId })
         await rememberInvitedEdit(this.userId, slate, shareId)
         // A warn rule let a card land: its sentence, for the board and the chat to say.
@@ -334,6 +335,9 @@ Meteor.methods({
     throw stale()
   },
 })
+
+// what the board's history keeps of a save that waited for a connection (server/board-changes)
+const waitedOf = how => (how?.waited === undefined ? null : { waited: Number(how.waited) })
 
 const stale = () => new Meteor.Error('stale', 'A teammate changed this slate. Try your change on the latest version.')
 

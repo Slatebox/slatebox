@@ -7,8 +7,6 @@
 import 'slateboxjs/workshops/rules'
 import { axisText, dayWords, isoAt, scheduleLaunch } from 'slateboxjs/workshops/rules'
 import { ruleSentence } from 'slateboxjs/workshops/behaviour'
-import { isGraded } from '../../imports/api/common/learn/check-taking.mjs'
-import { holdsExplanations } from '../common/quiet-boards.mjs'
 import { MAIN_BOARD, boardIdPattern } from '../../imports/api/common/slate-boards.mjs'
 
 /** The most changes one save is told with; what is over is counted (`more`). */
@@ -30,7 +28,7 @@ const same = (a, b) => a === b || json(a) === json(b) || json(sorted(a)) === jso
  * A board whose moves say where its answers lie: whoever may not edit the slate is sent it as everybody starts it
  * (learn/check-copy.mjs), so its changes are not theirs to read either. An estimate counts without an answer rule too.
  */
-export const tellsAnswers = (board) => Boolean(board && (isGraded(board) || holdsExplanations(board) || board.axis?.mode === 'estimate' ||
+export const tellsAnswers = (board) => Boolean(board && (board.axis?.mode === 'estimate' ||
   (Array.isArray(board.behaviour?.rules) && board.behaviour.rules.some((rule) => rule?.kind === 'answer'))))
 
 // ---- the boards a save leaves behind -------------------------------------------------------------

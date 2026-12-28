@@ -55,10 +55,10 @@ test('a card moved on the page is in the history a teammate and their agent read
 })
 
 test('beside versions that are kept, the changes are told too', async () => {
-  await db.slateSnapshots.insertOne({ _id: 'v1', slateId: 'board', created: new Date(), title: 'Before', revision: 1, nodes: [], options: {} })
+  await db.slateSnapshots.insertOne({ _id: 'v1', slateId: 'board', kept: 'emptied', gone: 1, created: new Date(), snapshot: JSON.stringify({ options: {}, nodes: [] }) })
   await move('owner')
-  const { changes, changeCount, changesSince } = await history(caller('owner'))
-  assert.deepEqual([changes.length, changeCount, Number.isNaN(Date.parse(changesSince))], [1, 1, false])
+  const { versions, changes, changeCount, changesSince } = await history(caller('owner'))
+  assert.deepEqual([versions.length, changes.length, changeCount, Number.isNaN(Date.parse(changesSince))], [1, 1, 1, false])
 })
 
 test('a guest is told by the name the board shows for them', async () => {
@@ -78,6 +78,12 @@ test('a move that waited for a connection stands at the time it was made', async
   const { changes: [one] } = await history(caller('tom'))
   assert.equal(Date.parse(one.arrived) - Date.parse(one.at), 7_200_000)
   assert.match(one.text, /made without a connection/)
+  // a whole board (an undo, a proposal that was kept) by the other door
+  await meteor.call('creativeSlates.save', as('owner'), 'shareboard', 4, { kind: 'workshop', version: 1, workshop: sprint('done', { label: 'Fix the gate' }) }, null, { waited: 60_000 })
+  await settled()
+  const { changes } = await history(caller('tom'))
+  const renamed = changes.find((change) => /renamed/.test(change.text))
+  assert.equal(Date.parse(renamed.arrived) - Date.parse(renamed.at), 60_000)
 })
 
 test('what a sync moves is told as the sync’s, never as a person’s or their agent’s', async () => {
@@ -113,12 +119,16 @@ test('in a transaction the save waits for the row, and hands its session on', as
   } finally { rows.replaceOne = plain }
 })
 
-test('since when changes are kept is noted once, at the first start', async () => {
+test('a check step of a course tells nobody who may only look what its author moved', async () => {
+  await db.slates.updateOne({ _id: 'board' }, { $set: { projectId: 'drive' } })
+  await db.projects.insertOne({ _id: 'drive', rootId: 'drive', parentId: null, ownerId: 'owner', orgId: 'A', name: 'Course', course: { title: 'Course', published: true, path: [{ stepId: 'c', kind: 'check', slateId: 'board', shareId: 'shareboard' }] } })
+  await move('owner')
+  assert.deepEqual(await texts(caller('owner')), ['You moved “Fix the door” from To do to Done'])
+  assert.ok(!/Fix the door|changesSince/.test(JSON.stringify(await history(caller('tom')).catch((error) => error.message))))
+})
+
+test('since when changes are kept is noted when the server starts', async () => {
   await meteor.startup()
   await settled()
-  const first = await db.boardChanges.findOne({ _id: 'since' })
-  assert.ok(first?.since instanceof Date && !('at' in first) && !('slateId' in first))
-  await meteor.startup()
-  await settled()
-  assert.deepEqual(await db.boardChanges.findOne({ _id: 'since' }), first)
+  assert.ok((await db.boardChanges.findOne({ _id: 'since' }))?.since instanceof Date)
 })

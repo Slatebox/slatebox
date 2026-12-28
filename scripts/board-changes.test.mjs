@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { createRequire } from "node:module";
 import { boardItems, changesOfSave, MOST_ITEMS, tellsAnswers } from "../web/app/server/board-changes/between.mjs";
-import { createBoardChangeKeeper, createBoardChanges, savedBy } from "../web/app/server/board-changes/core.mjs";
+import { createBoardChangeKeeper, createBoardChanges, noteSince, savedBy } from "../web/app/server/board-changes/core.mjs";
 import { KEPT_DAYS, MOST_SAVES } from "../web/app/server/board-changes/limits.mjs";
 import { byDay, changeSentence, keptSince, singleChanges, TOGETHER_MS } from "../web/app/imports/api/common/board-change-words.mjs";
 import { createSlateSaveCore } from "../web/app/server/slate-save-core.mjs";
@@ -149,7 +149,7 @@ async function world({ now = () => Date.parse("2027-01-05T09:00:00Z") } = {}) {
   await rows.insertOne({ _id: "since", since: new Date("2026-12-28T10:00:00Z") });
   const people = structuredClone(PEOPLE);
   let slate = { _id: "s1", shareId: "golive", userId: "ada", orgId: "team", revision: 4, nodes: [], options: { name: "Go-live" }, creative: { revision: 1, model: { version: 1, kind: "workshop", workshop: plan() } } };
-  const keep = createBoardChangeKeeper({ rows, now: () => clock, onError: (error) => { throw error; } });
+  const keep = createBoardChangeKeeper({ rows, onError: (error) => { throw error; } });
   const kept = [];
   const core = createSlateSaveCore({
     slates: {
@@ -300,6 +300,10 @@ test("no growth without end: so many days, so many saves, and gone with the slat
     await keep({ kind: "saved", slate: { _id: "s1", creative: { model: model(n % 2 ? a : b) } }, set: { "creative.model": model(n % 2 ? b : a) }, actor: person("dana"), source: "workshop", revision: n, at: new Date(n * 1000) });
   const left = await stored(rows);
   assert.equal(left.length, MOST_SAVES, "the limit holds, on odd revisions too");
+  const [oldest] = left.map((row) => new Date(row.at).getTime()).sort((a, b) => a - b);
+  const list = await createBoardChanges({ rows, findUsers: async (ids) => ids.map((id) => PEOPLE[id]).filter(Boolean), now: () => oldest + 1000 })
+    .list({ _id: "s1", userId: "ada", orgId: "team", creative: { model: { version: 1, kind: "workshop", workshop: plan() } } }, person("ada"), { canEdit: true });
+  assert.equal(Date.parse(list.since), oldest, "what is said to be kept is what is");
   assert.ok(left.some((row) => row._id === `s1:${MOST_SAVES + 60}`) && !left.some((row) => row._id === "s1:1"), "the oldest go");
   const { default: indexes } = await import("../web/app/server/indexes/sweeps.mjs");
   assert.ok(indexes.some(([name, , options]) => name === "boardChanges" && options?.expireAfterSeconds === KEPT_DAYS * 86400));
@@ -375,7 +379,12 @@ test("a quiz, an estimate and a check step: whoever may not edit is told of no s
   assert.equal((await read("dana", {}, { ...slate, boards: { b2: record(plain("yes")) } })).length, 1);
   assert.equal(await read("dana", {}, { ...slate, creative: record(quiz("yes")), boards: {} }), null, "nothing but a quiz: no history, and no word of it");
   assert.equal(await read("dana", {}, slate, true), null, "a check step");
-  assert.equal((await read("dana", { canEdit: true }, slate, true)).length, 3);
+  // a quiz now, and none when its cards were moved
+  await keep({ kind: "saved", slate: { ...slate, boards: { b4: record(plain("tray")) } }, set: { "boards.b4.model": record(plain("yes")).model }, actor: person("ada"), revision: 2, at });
+  const since = { ...slate, boards: { b4: record(quiz("yes")) } };
+  assert.ok(!JSON.stringify(await read("dana", {}, since)).includes("chip"));
+  assert.ok(JSON.stringify(await read("ada", { canEdit: true }, since)).includes("chip"));
+  assert.equal((await read("dana", { canEdit: true }, slate, true)).length, 4);
 });
 
 test("a student on the slate reads none of it, and what cannot be told is a no", async () => {
@@ -404,9 +413,26 @@ test("the words of a deleted card are told nowhere: not of itself, not where ano
   await w.rows.insertOne({ _id: "s1:99", slateId: "s1", revision: 99, at: new Date("2027-01-05T10:00:00Z"), by: person("dana"), items: [{ did: "rule-added", to: "Old name stays in Us" }, { did: "removed", card: "gone", label: "Old name", from: "Us" }] });
   w.later(3_600_000);
   assert.ok(!JSON.stringify(await w.changes.list(w.slate(), person("ada"))).includes("Old name"));
+  // where another card was put under it, and a board that is no more
+  await w.rows.insertOne({ _id: "s1:98", slateId: "s1", revision: 98, at: new Date("2027-01-05T09:00:00Z"), by: person("dana"),
+    items: [{ did: "moved", card: "configure", label: "Configure", under: { card: "lost", label: "Night shift" }, over: null }, { did: "board-added", label: "Layoffs", board: "b9" }, { did: "board-removed", label: "Layoffs", board: "b9" }] });
+  const said = texts(await w.changes.list(w.slate(), person("ada")));
+  assert.ok(!/Night shift|Layoffs/.test(said.join()), said.join());
+  for (const words of ["Dana Reyes moved “Configure” under a card that was deleted", "Dana Reyes added a board that was deleted", "Dana Reyes took a board off the slate"]) assert.ok(said.includes(words), `${words}: ${said.join(" | ")}`);
+});
+
+test("a guest who made the slate, and an account that was turned off, read none of it on a slate of their own", async () => {
+  const slate = { _id: "s1", userId: "me", creative: { model: { version: 1, kind: "workshop", workshop: plan() } } };
+  const read = (more) => createBoardChanges({ rows: memory(), findUsers: async () => [{ _id: "me", ...more }] }).list(slate, person("me"), { canEdit: true });
+  assert.deepEqual((await read({})).changes, []);
+  assert.equal(await read({ isAnonymous: true }), null);
+  assert.equal(await read({ isDisabled: true }), null);
 });
 
 test("since when: it is said, never that nobody changed the board", async () => {
+  const rows = memory();
+  for (const start of [1000, 2000]) await noteSince(rows, start);
+  assert.deepEqual(await rows.find({}).toArray(), [{ _id: "since", since: new Date(1000) }], "the first start counts, and no limit in days takes the row (it has no at)");
   const w = await world();
   assert.equal((await w.versions.list(person("ada"), w.slate())).changesSince, "2026-12-28T10:00:00.000Z");
   assert.equal(keptSince("2026-12-28T10:00:00.000Z"), "Kept since December 28.");
@@ -523,5 +549,5 @@ test("the window asks anew when the reader's team changes, and a press shows the
   assert.match(page, /onShow=\{\(noteId\) => \{ closeSlateSnapshots\(\); onShowCard\(noteId\) \}\}/);
   assert.match(read("pages/Canvas.jsx"), /onShowCard=\{\(noteId\) => focusNote\(slate\.current\?\.v2, noteId,/);
   // a change that had to wait for a connection says how long
-  assert.match(read("components/workshop/useWorkshopOnCanvas.js"), /waits \? \[main \? null : boardId, \{ waited: Date\.now\(\) - at \}\] : onBoard/);
+  assert.match(read("components/workshop/useWorkshopOnCanvas.js"), /'creativeSlates\.play', shareId, changes, \.\.\.\(how \? \[main \? null : boardId, how\] : onBoard\)/);
 });

@@ -78,7 +78,7 @@ export function createSlateVersions({ snapshots, projectRoleOf, projectCan, save
   // A slate with boards answers who changed what on them, too (`changes`, newest first, by the same skip and limit), to
   // whoever sees names there (canEdit: whether they may edit the slate); its versions only to who may put them back.
   async function list(principal, slate, { skip = 0, limit = 20, canEdit = false } = {}) {
-    const changed = slate && hasWorkshop(slate) ? await boardChanges?.list(slate, principal, { skip, limit, canEdit: canEdit || slate.userId === principal?.userId }) : null
+    const changed = slate && hasWorkshop(slate) ? await boardChanges?.list(slate, principal, { skip, limit, canEdit }) : null
     if (changed && !(await manages(slate, principal) && await snapshots.count(await own(principal, slate))))
       return { shareId: slate.shareId, count: 0, versions: [], ...history(changed) }
     await checked(principal, slate)

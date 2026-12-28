@@ -28,6 +28,8 @@ export const GONE = 'A former teammate'
 const inside = (name) => (name === GONE ? 'a former teammate' : name)
 /** The row that says since when changes are kept on this server; it has no slate and no `at`, so no limit takes it. */
 export const SINCE = 'since'
+/** Notes since when changes are kept, at the first start with them; every later one leaves it as it is. */
+export const noteSince = (rows, now = Date.now()) => rows.updateOne({ _id: SINCE }, { $setOnInsert: { since: new Date(now) } }, { upsert: true })
 /** How long after a save in a transaction the rows past MOST_SAVES go: by then it is through, or taken back. */
 const AFTER_MS = 5000
 
@@ -61,7 +63,7 @@ const LONGEST_WAIT = KEPT_DAYS * 86_400_000
  * made: { waited: ms } of a change that waited for a connection.
  *   rows: the boardChanges collection (raw); later(fn, ms): run it once, some time after
  */
-export function createBoardChangeKeeper({ rows, now = Date.now, later = (fn, ms) => setTimeout(fn, ms).unref?.(), onError = () => {} }) {
+export function createBoardChangeKeeper({ rows, later = (fn, ms) => setTimeout(fn, ms).unref?.(), onError = () => {} }) {
   /** Takes away what is past the newest MOST_SAVES of a slate. */
   async function trim(slateId) {
     const [over] = await rows.find({ slateId }, { projection: { at: 1, revision: 1 } }).sort({ at: -1, revision: -1 }).skip(MOST_SAVES).limit(1).toArray()
@@ -73,14 +75,13 @@ export function createBoardChangeKeeper({ rows, now = Date.now, later = (fn, ms)
       if (kind !== 'saved' || !slate?._id || UNLOGGED_SOURCES.includes(source)) return false
       const changed = changesOfSave(slate, set)
       if (!changed) return false
-      const next = revision ?? (slate.revision ?? 0) + 1
-      const arrived = new Date(at ?? now())
+      const arrived = new Date(at)
       const known = Number.isFinite(made?.waited) && made.waited >= 0 && made.waited <= LONGEST_WAIT
       const row = {
-        slateId: slate._id, revision: next, at: known ? new Date(arrived.getTime() - made.waited) : arrived, by: savedBy(actor), items: changed.items,
+        slateId: slate._id, revision, at: known ? new Date(arrived.getTime() - made.waited) : arrived, by: savedBy(actor), items: changed.items,
         ...(changed.more && { more: changed.more }), ...(made && { arrived }),
       }
-      await rows.replaceOne({ _id: `${slate._id}:${next}` }, row, { upsert: true, ...(session && { session }) })
+      await rows.replaceOne({ _id: `${slate._id}:${revision}` }, row, { upsert: true, ...(session && { session }) })
       if (session) later(() => tidied(slate._id), AFTER_MS)
       else await tidied(slate._id)
       return true
@@ -114,7 +115,7 @@ export function createBoardChanges({ rows, findUsers, guestName = () => '', mayR
 
   /** Whether this reader sees who changed what: { userId, kind } of someone who may open the slate already. */
   async function reads(slate, reader) {
-    if (!reader?.userId || !slate?._id || reader.kind === 'guest') return false
+    if (!reader?.userId || !slate?._id) return false
     const [account] = await findUsers([reader.userId])
     // (somebody who is a student in this team reads no classmate's moves, on a board of their own either)
     if (!inSlateTeam(account ?? null, slate) || account.isAnonymous === true || account.isDisabled === true || membershipRoleIn(account, slate.orgId) === 'student') return false
@@ -132,7 +133,6 @@ export function createBoardChanges({ rows, findUsers, guestName = () => '', mayR
     if (item.card && gone(item.card)) {
       out.gone = true
       delete out.label
-      if (item.did === 'renamed') delete out.from
     }
     if ('under' in item) out.under = said(item.under)
     if (item.on) out.on = item.on.map(said)

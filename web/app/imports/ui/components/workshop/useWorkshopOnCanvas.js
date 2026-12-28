@@ -43,9 +43,16 @@ const lostRace = 'Someone else changed this workshop first. Your change was not 
 const DRAFTS = '[data-workshop-draft], [data-conversation-preview]'
 // The slate's first board; every further board has an id of its own (b2, b3…) and its own live record.
 const MAIN = 'main'
-// When each change was made, and whether there was no connection then: one that had to wait says for how long (creativeSlates.play)
+// When each change was made, and whether there was no connection then: one that had to wait says for how long (creativeSlates.play, .save)
 const madeAt = new WeakMap()
+const madeNow = () => ({ at: Date.now(), away: !Meteor.status().connected })
 const connectedAgain = () => new Promise(resolve => Tracker.autorun(run => { if (Meteor.status().connected) { run.stop(); resolve() } }))
+// Without a connection a change waits here, not in Meteor's queue: how long it waited is known once it can go. → { waited } or null
+const onceConnected = async ({ at, away }) => {
+  if (!away && Meteor.status().connected) return null
+  await connectedAgain()
+  return { waited: Date.now() - at }
+}
 // One save at a time when the page gives no queue of its own.
 const alone = task => task()
 // A launch plan, a hiring plan, a sales pipeline or a budget: drawn and played by its kit, which brings its rules.
@@ -287,11 +294,8 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
     }
     try {
       const result = await serialRef.current(async () => {
-        // Without a connection they wait here, not in Meteor's queue: how long they waited is known once they can go.
-        const { at, away } = madeAt.get(changes.at(-1)) ?? { at: Date.now(), away: false }
-        const waits = away || !Meteor.status().connected
-        if (waits) await connectedAgain()
-        return Meteor.callAsync('creativeSlates.play', shareId, changes, ...(waits ? [main ? null : boardId, { waited: Date.now() - at }] : onBoard))
+        const how = await onceConnected(madeAt.get(changes.at(-1)) ?? madeNow())
+        return Meteor.callAsync('creativeSlates.play', shareId, changes, ...(how ? [main ? null : boardId, how] : onBoard))
       })
       // The canvas hears the answer even when this board has been put away since: a trade
       // reaches collaborators only once it is saved, and the slate's drawing saves wait for it.
@@ -371,9 +375,13 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
     // A step of this person's history from the moment they make it: an Undo pressed while it is being
     // saved waits for the save and takes it back.
     const settle = undoing ? null : pendingStep('Board change')
+    const made = madeNow()
     try {
       const reshaped = reshape ? await serialRef.current(() => Meteor.callAsync('creativeSlates.reshape', shareId, revision, reshape, ...onBoard)) : null
-      const committed = reshaped ? reshaped.revision : await serialRef.current(() => Meteor.callAsync('creativeSlates.save', shareId, revision, model, ...(undoing ? [main ? null : boardId, { undo: true }] : onBoard)))
+      const committed = reshaped ? reshaped.revision : await serialRef.current(async () => {
+        const how = { ...await onceConnected(made), ...(undoing && { undo: true }) }
+        return Meteor.callAsync('creativeSlates.save', shareId, revision, model, ...(Object.keys(how).length ? [main ? null : boardId, how] : onBoard))
+      })
       if (reshaped) { next = reshaped.model.workshop; model.workshop = next }
       // The step ends at the board as the server stored it (it stamps a move made anyway itself).
       settle?.(previous?.workshop ? storedAt(committed, next).then(after => ({ before: previous.workshop, after })) : null)
@@ -449,7 +457,7 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
     const to = change.override && change.cardId ? overrideWords.current.get(change.cardId) : undefined
     if (to) overrideWords.current.delete(change.cardId)
     if (!drawingOwnsBoardChange(change)) steps.current.set(change, pendingStep(boardStepLabel([to ? { ...change, to } : change], known.current?.model.workshop)))
-    madeAt.set(change, { at: Date.now(), away: !Meteor.status().connected })
+    madeAt.set(change, madeNow())
     queue.current.push(change)
   }
 

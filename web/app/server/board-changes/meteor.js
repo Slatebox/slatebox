@@ -9,12 +9,11 @@ import { NAME_FIELDS } from '../common/outside-names.mjs'
 import { presenceSecret } from '../common/presence-secret.mjs'
 import { guestSharerName } from '../common/sharer-name.mjs'
 import { VIEWER_FIELDS } from '../common/slate-people.mjs'
-import { createBoardChanges, SINCE } from './core.mjs'
+import { createBoardChanges, noteSince } from './core.mjs'
 
 const rows = BoardChanges.rawCollection()
 
-// Since when changes are kept here: the first start with them, once for all servers.
-Meteor.startup(() => rows.updateOne({ _id: SINCE }, { $setOnInsert: { since: new Date() } }, { upsert: true })
+Meteor.startup(() => noteSince(rows)
   .catch((error) => console.error('not noted since when board changes are kept', error?.message ?? error)))
 
 export const boardChanges = createBoardChanges({
