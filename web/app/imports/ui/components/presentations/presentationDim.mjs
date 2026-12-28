@@ -162,10 +162,18 @@ export function holedNotes(boxes) {
   return found
 }
 
+// The notes that are a picture and nothing else (no words on them), by the same boxes.
+const PICTURES = new WeakMap()
+
+/** The ids of the notes slateNoteBoxes measured into `boxes` that show a picture and have no words. */
+export const pictureNotes = (boxes) => (boxes && PICTURES.get(boxes)) || new Set()
+
 export function slateNoteBoxes(nodes, { background = null } = {}) {
   const boxes = new Map()
   const holes = new Set()
   PARTS.set(boxes, holes)
+  const pictures = new Set()
+  PICTURES.set(boxes, pictures)
   const words = new Map()
   WORDS.set(boxes, words)
   const labels = new Set()
@@ -179,6 +187,7 @@ export function slateNoteBoxes(nodes, { background = null } = {}) {
     const text = withoutTags(String(o.text ?? '')).replace(/\s+/g, ' ').trim()
     if (text && Number(o.fontSize) > 0) words.set(id, { text, font: Number(o.fontSize) })
     if (o.solidKind === 'cut') holes.add(id)
+    if (o.image && !text) pictures.add(id)
     if (isLabelNote(o)) labels.add(id)
     if (background) {
       const floor = readableFloor(o, background)

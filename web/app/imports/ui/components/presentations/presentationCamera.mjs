@@ -8,7 +8,7 @@
 // No flight, no pan, no zoom: the frame the step arrives at.
 import { cameraFor, viewboxFor } from 'slateboxjs'
 import { rotatedBounds } from './presentationFraming.mjs'
-import { holedNotes, noteWords } from './presentationDim.mjs'
+import { holedNotes, noteWords, pictureNotes } from './presentationDim.mjs'
 import { DECK_ASPECT, deckPage, validBox } from '../../../api/common/export-layout.mjs'
 import { sameLift } from '../../../api/common/presentation-lift.mjs'
 
@@ -197,11 +197,18 @@ export function placesOn(deck, screen = {}) {
   return places
 }
 
+/** How much of a step's own picture a phone shows, at least, for it to be lit (litOnScreen). */
+const PICTURE_SHOWS = 0.5
+/** How much of `b` is on the screen, 0 to 1: of 400 points spread evenly over it, how many `onScreen` has. */
+const shareOn = (b, onScreen) => Array.from({ length: 400 }, (_, i) => onScreen(b.x + (((i % 20) + 0.5) / 20) * b.width, b.y + ((Math.floor(i / 20) + 0.5) / 20) * b.height)).filter(Boolean).length / 400
+
 /**
  * The step as a phone lights it: on a phone (PHONE_SCREEN) a lit note that the landed camera does not show whole
  * (between the caption band and the controls) is dimmed like any neighbor, so a hand-written phone frame never shows a
  * half-lit note at its edge. `lit: 'all'` becomes the notes on screen; `cut` lists every note the phone does not show
- * whole (a label there is not lit with its row). Wide screens and exports keep the step's lit.
+ * whole (a label there is not lit with its row). The step's own picture is lit also where the screen cuts its edge off,
+ * while at least half of it shows: it has no words to end halfway, and dimmed it was hardly seen. Wide screens and
+ * exports keep the step's lit.
  * boxes: each note's box on the slate, by id. inset, over: as in stepTarget.
  */
 export function litOnScreen(step, screen = {}, boxes = null, { inset = 0, over = 0 } = {}) {
@@ -224,13 +231,15 @@ export function litOnScreen(step, screen = {}, boxes = null, { inset = 0, over =
     if (!validBox(b)) return true
     return onScreen(b.x, b.y) && onScreen(b.x + b.width, b.y) && onScreen(b.x, b.y + b.height) && onScreen(b.x + b.width, b.y + b.height)
   }
+  const own = new Set((Array.isArray(step.own) ? step.own : []).map(String)), pictures = pictureNotes(boxes)
+  const shows = (id) => whole(id) || (own.has(String(id)) && pictures.has(String(id)) && shareOn(boxes.get(String(id)), onScreen) >= PICTURE_SHOWS)
   // an overview (lit: 'all') with a written phone frame (a cover's title group) lights what that frame holds: the rest
   // of the slate the screen shows around it is dimmed, so the title stands out instead of a speck of the whole board
   const framed = every && step.phone && validBox(step.phone.box) ? step.phone.box : null
   const slack = framed ? 0.01 * Math.max(framed.width, framed.height) : 0
-  const kept = lit.filter(whole).filter((id) => !framed || !validBox(boxes.get(String(id))) || inside(framed, boxes.get(String(id)), slack))
+  const kept = lit.filter(shows).filter((id) => !framed || !validBox(boxes.get(String(id))) || inside(framed, boxes.get(String(id)), slack))
   // every note the phone cuts, so a cut label in a lit row is not lit with it (presentationDim litWithGround `off`)
-  const cut = [...boxes.keys()].map(String).filter((id) => !whole(id))
+  const cut = [...boxes.keys()].map(String).filter((id) => !shows(id))
   if (!every && kept.length === lit.length && !cut.length) return step
   return { ...step, lit: kept, cut }
 }
