@@ -20,9 +20,17 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Security
+## [2.85.1] - 2026-12-28
+
+### Highlights
+
+#### Security
 
 - Security fixes: update as soon as you can.
+
+### Fixed
+
+- **server:** upgrade requests go to the listener they belong to ([28a3f2c7](https://github.com/Slatebox/slatebox/commit/28a3f2c796ead6a5e6b8570e1b2a899527009546))
 
 ## [2.85.0] - 2026-12-28
 
@@ -7376,7 +7384,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.85.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.85.1...HEAD
+[2.85.1]: https://github.com/Slatebox/slatebox/compare/v2.85.0...v2.85.1
 [2.85.0]: https://github.com/Slatebox/slatebox/compare/v2.84.1...v2.85.0
 [2.84.1]: https://github.com/Slatebox/slatebox/compare/v2.84.0...v2.84.1
 [2.84.0]: https://github.com/Slatebox/slatebox/compare/v2.83.2...v2.84.0
