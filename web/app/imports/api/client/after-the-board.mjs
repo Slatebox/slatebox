@@ -3,16 +3,17 @@
 // `boardLoaded` (Canvas.jsx) is no sign of the board: the chrome is drawn about a second before the notes are.
 import { whenIdle } from '../../ui/common/later-parts.mjs'
 
-/** Whether the slate stands: a note of it is drawn, or it has none. null: it is known, and none of its notes is drawn. */
+/** Whether the slate stands: a note of it is drawn. null: it is known, and no note is drawn. A slate that holds none yet is no sign of an
+ * empty one: every slate is so for a moment while its notes come (TEST 2026-12-28: this file's part came 0.4 to 1.2 s before the first note). */
 function stands(win) {
   if (win.document?.querySelector?.('#slateCanvas [data-node-id]')) return true
   const nodes = win.document?.querySelector?.('#slateCanvas svg') ? win.slate?.v2?.nodes?.allNodes ?? win.slate?.nodes?.allNodes : null
-  return Array.isArray(nodes) ? (nodes.length ? null : true) : false
+  return Array.isArray(nodes) ? null : false
 }
 
 /**
- * Runs `run` once, when the browser is next idle after the slate stands; at once on a page that shows no slate. A slate none
- * of whose notes is in sight counts as standing `unseen` ms after it is known, and nothing waits longer than `limit` ms.
+ * Runs `run` once, when the browser is next idle after the slate stands; at once on a page that shows no slate. An empty slate, and one none
+ * of whose notes is in sight, counts as standing `unseen` ms after it is known, and nothing waits longer than `limit` ms.
  * @returns {() => void} calls it off
  */
 export function afterTheBoard(win, run, { every = 100, unseen = 3000, limit = 15000, idle = whenIdle } = {}) {

@@ -27,7 +27,9 @@ test('it comes once the notes are drawn and the browser is idle, never with the 
   afterTheBoard(win, () => ran.push('come'))
   const wait = (ms) => { mock.timers.tick(ms); quiet() }
   wait(2000)
-  at.canvas = true; wait(1000)
+  at.canvas = true; wait(500)
+  at.nodes = []; wait(500)
+  assert.deepEqual(ran, [], 'a full slate holds no notes for a moment, while they come')
   at.nodes = [{}, {}]; wait(1500)
   assert.deepEqual(ran, [], 'the canvas and the slate are here, no note is on the screen')
   at.drawn = true; mock.timers.tick(100)
@@ -37,10 +39,10 @@ test('it comes once the notes are drawn and the browser is idle, never with the 
   assert.deepEqual(ran, ['come'])
 })
 
-test('an empty slate waits for nothing; one with no note in sight, and one that never comes, not for ever', (t) => {
+test('an empty slate, one with no note in sight, and one that never comes do not wait for ever', (t) => {
   clock(t)
   const after = ({ canvas, nodes }, ms) => { const p = page(), ran = []; Object.assign(p.at, { canvas, nodes }); afterTheBoard(p.win, () => ran.push(1)); mock.timers.tick(ms); p.quiet(); return ran.length }
-  assert.equal(after({ canvas: true, nodes: [] }, 0), 1, 'empty')
+  assert.deepEqual([after({ canvas: true, nodes: [] }, 2800), after({ canvas: true, nodes: [] }, 3100)], [0, 1], 'empty')
   assert.deepEqual([after({ canvas: true, nodes: [{}] }, 2800), after({ canvas: true, nodes: [{}] }, 3100)], [0, 1], 'no note in sight')
   assert.deepEqual([after({ canvas: false, nodes: null }, 14800), after({ canvas: false, nodes: null }, 15100)], [0, 1], 'no slate')
   const other = page({ path: '/library' }), ran = []
