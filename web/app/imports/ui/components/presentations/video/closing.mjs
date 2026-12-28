@@ -1,0 +1,68 @@
+// What a film has over its pictures: the words said of a step, where they do not stand on the slate, and the closing picture.
+// Drawn with a canvas's own pen, in the app's faces, at the film's own size.
+import { linesIn } from './paint.mjs'
+
+const FACE = '"Manrope", system-ui, sans-serif'
+/** The mark's five blocks (public/brand/slatebox.svg), [x, y, width, height] in a box of 50 x 46 round 0, 0. */
+const MARK = [[1.6, 15.37, 14.89, 7.45], [-16.49, -18.03, 14.89, 7.45], [1.6, -2.61, 14.89, 14.9], [-25, -7.39, 23.4, 21.27], [1.6, -22.82, 23.4, 17.02]]
+const GOLD = '#fbcc88', PINE = '#17251f', CREAM = '#fffef8', SAGE = '#bdcdbd'
+export const CLOSING_WORDS = Object.freeze(['Made with Slatebox', 'slatebox.com'])
+const ease = (u) => { const c = Math.min(1, Math.max(0, u)); return c * c * (3 - 2 * c) }
+
+/** The faces are there before the first picture needs them. */
+export const facesReady = (doc = document) => Promise.all([`700 40px ${FACE}`, `800 40px ${FACE}`, `600 20px ${FACE}`].map((face) => doc.fonts.load(face, CLOSING_WORDS[0]).catch(() => []))).then(() => {})
+
+/**
+ * Words under the picture, on a panel of their own. page: { w, h }, scale: pixels to one of the page's; strength 0..1; foot: how far from
+ * the page's lower edge they end (the places that show tall films lay their own buttons over it)
+ */
+export function writeSaid(pen, text, { page: { w, h }, scale, strength = 1, foot }) {
+  if (!text || strength <= 0) return
+  const size = sizeOfSaid({ w, h }), pad = size * 0.62
+  pen.save(); pen.setTransform(scale, 0, 0, scale, 0, 0); pen.globalAlpha = strength
+  pen.font = `600 ${size}px ${FACE}`; pen.textAlign = 'center'; pen.textBaseline = 'middle'
+  const lines = evenLines(pen, text, w * (w > h ? 0.72 : 0.86) - 2 * pad), wide = Math.max(...lines.map((line) => pen.measureText(line).width)) + 2 * pad, high = lines.length * size * 1.32 + pad * 1.1, top = h - foot - high
+  pen.fillStyle = 'rgba(16, 26, 22, .84)'; pen.beginPath(); pen.roundRect((w - wide) / 2, top, wide, high, size * 0.55); pen.fill()
+  pen.fillStyle = CREAM
+  lines.forEach((line, k) => pen.fillText(line, w / 2, top + pad * 0.55 + size * 1.32 * (k + 0.5) + size * 0.04))
+  pen.restore()
+}
+export const sizeOfSaid = ({ w, h }) => (w > h ? h * 0.042 : w * 0.05)
+/** As few lines as it takes, and those as even as they get: no single word on the last one. */
+export function evenLines(pen, text, most) {
+  const lines = linesIn(pen, text, most)
+  if (lines.length < 2) return lines
+  let [least, enough] = [0, most]
+  for (let k = 0; k < 12; k += 1) { const middle = (least + enough) / 2; if (linesIn(pen, text, middle).length > lines.length) least = middle; else enough = middle }
+  const even = linesIn(pen, text, enough)
+  return even.length === lines.length ? even : lines
+}
+/** How much of the foot such words take, for the camera to keep clear of. */
+export function roomForSaid(pen, texts, { w, h }, foot) {
+  const size = sizeOfSaid({ w, h }), pad = size * 0.62
+  pen.font = `600 ${size}px ${FACE}`
+  const most = Math.max(0, ...texts.map((text) => evenLines(pen, text, w * (w > h ? 0.72 : 0.86) - 2 * pad).length))
+  return most ? foot + most * size * 1.32 + pad * 1.1 + size * 0.7 : 0
+}
+
+/** The closing picture over the last one. u: seconds since it began. */
+export function closeOver(pen, u, { width, height }) {
+  if (u <= 0) return
+  const k = Math.min(width, height), rise = (from, long = 0.6) => ease((u - from) / long)
+  pen.save(); pen.setTransform(1, 0, 0, 1, 0, 0)
+  pen.globalAlpha = rise(0, 0.45); pen.fillStyle = PINE; pen.fillRect(0, 0, width, height)
+  const tall = height > width, mark = k * 0.2, middle = height * (tall ? 0.45 : 0.44)
+  pen.fillStyle = GOLD
+  // (its blocks come together, one after the other)
+  MARK.forEach(([x, y, w, h], i) => {
+    const s = rise(0.12 + i * 0.07, 0.55), by = mark / 50, off = (1 - s) * 14
+    pen.globalAlpha = s; pen.fillRect(width / 2 + (x + Math.sign(x) * off) * by, middle - mark * 0.62 + (y + Math.sign(y) * off * 0.6) * by, w * by, h * by)
+  })
+  pen.textAlign = 'center'; pen.textBaseline = 'alphabetic'
+  const big = k * 0.062, small = k * 0.034, lift = (s) => (1 - s) * k * 0.018, first = rise(0.45), second = rise(0.62)
+  pen.fillStyle = CREAM; pen.globalAlpha = first; pen.font = `700 ${big}px ${FACE}`; pen.letterSpacing = `${-0.025 * big}px`
+  pen.fillText(CLOSING_WORDS[0], width / 2, middle + k * 0.115 + lift(first))
+  pen.fillStyle = SAGE; pen.globalAlpha = second; pen.font = `600 ${small}px ${FACE}`; pen.letterSpacing = '0px'
+  pen.fillText(CLOSING_WORDS[1], width / 2, middle + k * 0.178 + lift(second))
+  pen.restore()
+}

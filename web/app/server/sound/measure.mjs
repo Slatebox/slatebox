@@ -6,7 +6,10 @@
 //   measure({ left, right, rate }, { bpm, sections: [{ kind, bars }] }) → { ok: true, track } | { ok: false, why }
 //   why: 'silent' | 'length' | 'beat' | 'parts' | 'voice'
 //   track: { bpm, beat, first (s), bars, loud (LUFS), peak, sections: [{ kind, from (bar), bars }], levels, chroma, beats (dB, four to a bar), close (bar) }
+import { loudnessOf } from '../../imports/api/common/sound-level.mjs'
 import { spectrum } from './fft.mjs'
+
+export { loudnessOf }
 
 /** A piece shorter or longer than this, in seconds, is not kept. */
 export const LENGTHS = Object.freeze([40, 300])
@@ -55,31 +58,6 @@ function* beatOf(rise, rate, bpm, seconds) {
   // a start that is not on the beat (somebody plays in) has to be clearly weaker than the other one to be left
   found.forEach((first, k) => { if (strengths[k] > strengths[pick] * 1.6 && Math.abs(first - found[pick]) < beat * 0.75) pick = k })
   return { bpm: best[1], first: found[pick], strength: best[0] / mean }
-}
-
-/** Loudness as people hear it (ITU-R BS.1770, the gated whole), and the highest sample in dB. */
-export function* loudnessOf({ left, right, rate }) {
-  const k = Math.tan((Math.PI * 1681.974450955533) / rate), q = 0.7071752369554196, high = 10 ** (3.999843853973347 / 20), mid = high ** 0.4996667741545416, n = 1 + k / q + k * k
-  const shelf = [(high + (mid * k) / q + k * k) / n, (2 * (k * k - high)) / n, (high - (mid * k) / q + k * k) / n, (2 * (k * k - 1)) / n, (1 - k / q + k * k) / n]
-  const p = Math.tan((Math.PI * 38.13547087602444) / rate), r = 0.5003270373238773, m = 1 + p / r + p * p, pass = [1, -2, 1, (2 * (p * p - 1)) / m, (1 - p / r + p * p) / m]
-  const step = Math.round(rate / 10), sums = new Float64Array(Math.floor(left.length / step))
-  let peak = 0
-  for (const side of [left, right]) {
-    let [x1, x2, y1, y2, z1, z2] = [0, 0, 0, 0, 0, 0]
-    for (let i = 0; i < sums.length * step; i += 1) {
-      const x = side[i], y = shelf[0] * x + shelf[1] * x1 + shelf[2] * x2 - shelf[3] * y1 - shelf[4] * y2, z = pass[0] * y + pass[1] * y1 + pass[2] * y2 - pass[3] * z1 - pass[4] * z2
-      x2 = x1; x1 = x; y2 = y1; y1 = y; z2 = z1; z1 = z
-      sums[Math.floor(i / step)] += z * z
-      const size = x < 0 ? -x : x
-      if (size > peak) peak = size
-      if (i % 960000 === 959999) yield
-    }
-  }
-  const blocks = []
-  for (let i = 0; i + 4 <= sums.length; i += 1) blocks.push((sums[i] + sums[i + 1] + sums[i + 2] + sums[i + 3]) / (4 * step))
-  const lufs = (v) => -0.691 + 10 * Math.log10(v + 1e-12), mean = (list) => list.reduce((a, b) => a + b, 0) / (list.length || 1)
-  const loud = blocks.filter((v) => lufs(v) > -70), gate = lufs(mean(loud)) - 10
-  return { loud: loud.length ? lufs(mean(loud.filter((v) => lufs(v) > gate))) : -120, peak: 20 * Math.log10(peak + 1e-9) }
 }
 
 /** Which of the twelve notes are heard in each bar, and how much of the bar is low (drums and bass), in dB. */

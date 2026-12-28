@@ -22,39 +22,14 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { MADE_WITH, pickSound, pieceOf, standIn, subjectOf } from '../web/app/imports/api/common/bank-pieces.mjs'
-import { loudnessOf } from '../web/app/server/sound/measure.mjs'
+import { FILM, finish as run, loudnessOf, mastered } from '../web/app/imports/api/common/sound-level.mjs'
 import { openBank } from './lib/bank-folder.mjs'
 import { onStrokes } from './lib/film-beats.mjs'
 import { wavOf } from './lib/sound-measures.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url)), REPO = join(HERE, '..')
-/** How loud a film is, in LUFS, and the most a peak may have, in dB: what the places that show films play at. */
-export const FILM = Object.freeze({ loud: -16, peak: -1.5 })
-/** Held under that by this much, in dB: encoding adds a little. */
-const SPARE = 1.2
-const run = (work) => { let step = work.next(); while (!step.done) step = work.next(); return step.value }
+export { FILM, mastered }
 const builders = [process.env.SLATEBOXJS_DIR && join(process.env.SLATEBOXJS_DIR, 'node_modules/.bin/esbuild'), join(REPO, 'node_modules/.bin/esbuild'), join(REPO, 'web/app/node_modules/slateboxjs/node_modules/.bin/esbuild')].filter(Boolean)
-
-/** To its loudness, and no peak over the limit: held back for the few thousandths of a second it lasts, beginning a little before it. */
-export function mastered({ left, right, rate }, { loud = FILM.loud, peak = FILM.peak - SPARE } = {}) {
-  const most = 10 ** (peak / 20), ahead = Math.round(0.004 * rate), back = 1 - Math.exp(-1 / (0.08 * rate))
-  let gain = loud - run(loudnessOf({ left, right, rate })).loud, out = null
-  // holding peaks back makes it a little softer: once more with that much added
-  for (let turn = 0; turn < 3; turn += 1) {
-    const much = 10 ** (gain / 20), size = left.length, need = new Float32Array(size)
-    for (let i = 0; i < size; i += 1) need[i] = Math.min(1, most / (much * Math.max(Math.abs(left[i]), Math.abs(right[i]), 1e-9)))
-    // the least that is needed in the next few thousandths of a second, let go slowly; its mean over as long a time is down when the peak comes
-    const held = new Float32Array(size), line = []
-    for (let i = size - 1; i >= 0; i -= 1) { while (line.length && need[line.at(-1)] >= need[i]) line.pop(); line.push(i); while (line[0] > i + ahead) line.shift(); held[i] = need[line[0]] }
-    for (let i = 1; i < size; i += 1) held[i] = Math.min(held[i], held[i - 1] + (1 - held[i - 1]) * back)
-    out = { left: new Float32Array(size), right: new Float32Array(size), rate }
-    let sum = held[0] * (ahead + 1)
-    for (let i = 0; i < size; i += 1) { if (i) sum += held[i] - held[Math.max(0, i - ahead - 1)]; const g = much * Math.min(need[i], sum / (ahead + 1)); out.left[i] = left[i] * g; out.right[i] = right[i] * g }
-    const got = run(loudnessOf(out)); if (Math.abs(got.loud - loud) < 0.1) break
-    gain += loud - got.loud
-  }
-  return out
-}
 
 /** This repo's, or the one of the place it is called from. */
 function playwright() { try { return createRequire(import.meta.url)('playwright') } catch { return createRequire(join(process.cwd(), 'x.js'))('playwright') } }

@@ -1,0 +1,119 @@
+// A presentation as a film: when each step sets out and lands, how the camera goes on, and what is heard. Pure: the deck and a
+// piece of music in, a timetable (docs/presentation-timetable.md) out, so the player that plays a timetable plays a film too.
+// Every landing falls on a stroke of the music (sound/grid.mjs LANDS says where in a move it is seen to land), and nothing is ever
+// shorter than it takes to read. A presentation that has its own timetable keeps it, to the millisecond.
+import { cleanTimetable, TIMETABLE_MOST } from '../../../../api/common/presentation-timetable.mjs'
+import { landsAt, wayOf } from '../sound/grid.mjs'
+import { SCORES } from '../sound/score.mjs'
+
+export const FPS = 30
+/** The three shapes a video has. page: what the presenter is told its screen is; by: how many pixels one of those is. */
+export const SHAPES = Object.freeze({
+  wide: Object.freeze({ id: 'wide', name: 'Wide', ratio: '16:9', about: 'YouTube, a page, a meeting', page: Object.freeze({ w: 960, h: 540 }), by: 2 }),
+  tall: Object.freeze({ id: 'tall', name: 'Tall', ratio: '9:16', about: 'TikTok, Reels, Shorts', page: Object.freeze({ w: 432, h: 768 }), by: 2.5 }),
+  square: Object.freeze({ id: 'square', name: 'Square', ratio: '1:1', about: 'Posts in a feed', page: Object.freeze({ w: 720, h: 720 }), by: 1.5 }),
+})
+export const sizeOf = ({ page, by }) => ({ width: page.w * by, height: page.h * by })
+
+/** How long a move takes when nobody chose it, in seconds: longer than where a person waits for it, as a camera in the air goes. */
+const USUAL = Object.freeze({ lift: 2, move: 1.9, settle: 1.6, flight: 1.25 })
+/** A way this long (wayOf) goes back first and comes in again, and takes longer. */
+const FAR = 0.9, FAR_SECONDS = 2.3
+/** Reading: so long to find the words, so long for each. The least and the most a step stands, in seconds, whatever it says. */
+const FIND = 0.8, WORD = 0.28, LEAST = 1.5, MOST = 12
+/** While it stands the camera goes on round it, as far as this at the most: degrees a second and in all, and how much nearer. */
+const ROUND = 3, ROUND_ALL = 13, NEARER = 0.014, NEARER_ALL = 0.06
+/** On the flat slate it only comes nearer, and so little that nothing at the edge leaves the picture. */
+const FLAT = 0.008, FLAT_ALL = 0.025
+/** After the last step: the last chord, with the closing picture over it when there is one, in seconds. */
+export const CLOSING = 2.6
+const BAR = 4
+export const TOO_LONG = `A video can be ${TIMETABLE_MOST.seconds / 60} minutes long at most, and this presentation takes longer to read. Leave some of its steps out, and try again.`
+
+const wordsIn = (text) => String(text ?? '').split(/\s+/).filter(Boolean).length
+/** Seconds a step stands: as long as it asks for, and never less than it takes to read. */
+export function standsFor({ asked = 0, said = '' }, move) {
+  const reads = said ? FIND + WORD * wordsIn(said) : 0
+  return Math.max(LEAST, Math.min(MOST, Math.max(asked - move, reads)), Math.min(reads, 2 * MOST))
+}
+const kindOf = (was, is) => (is ? (was ? 'move' : 'lift') : was ? 'settle' : 'flight')
+const shotOf = ({ box, lift }) => ({ frame: box, turn: lift?.turn ?? 0, tilt: lift?.tilt ?? 50 })
+
+/**
+ * steps: the deck's, as they are played (`lift` only on one that is seen in 3D); said: the words of each, to be read
+ * score: a name in SCORES
+ * → { timetable, seconds, moves: [{ step, kind, from, to, lands }], music: { score, parts, phase } or null, hits, closes } or { problem }
+ *   closes: when the last step has been read, and the closing begins. phase: how far into its bars the music is at second 0.
+ */
+export function planOf({ steps, said = [], score = 'first-light' }) {
+  if (!steps.length) return { problem: 'This presentation has no steps yet.' }
+  if (steps.length > TIMETABLE_MOST.steps) return { problem: TOO_LONG }
+  const piece = SCORES[score] ?? SCORES['first-light'], beat = 60 / piece.bpm, bar = BAR * beat, stroke = beat * piece.strokes
+  const ways = steps.map((step, k) => {
+    if (!k) return null
+    const was = steps[k - 1], kind = kindOf(was.lift, step.lift), glide = step.lift?.glide ?? null, both = was.box && step.box
+    if (glide?.cut) return { kind, long: 0, share: 1 }
+    const way = both && kind === 'move' ? wayOf(shotOf(was), shotOf(step)) : 1, far = kind === 'move' && !glide?.feel && !glide?.ms && way > FAR
+    const feel = glide?.feel ?? (far ? 'swoop' : undefined), long = glide?.ms ? glide.ms / 1000 : far ? FAR_SECONDS : USUAL[kind]
+    return { kind, long, feel, share: landsAt(kind, feel, way) }
+  })
+  // the first landing in 3D is the music's own beginning of a round, else the first landing there is: the grid is counted from it
+  const first = Math.max(1, ways.findIndex((way) => way?.kind === 'lift'))
+  const line = (t, gap, from) => from + Math.ceil((t - from) / gap - 1e-6) * gap
+  const lay = (from) => {
+    const out = [{ from: 0, to: 0, lands: 0 }]
+    let stands = standsFor({ asked: (steps[0].duration || 0) / 1000, said: said[0] }, 0)
+    for (let k = 1; k < steps.length; k += 1) {
+      const { long, share } = ways[k], early = out[k - 1].to + stands + share * long
+      const lands = from === null && k === first ? early : line(early, stroke, from ?? 0)
+      out.push({ from: lands - share * long, to: lands + (1 - share) * long, lands })
+      stands = standsFor({ asked: (steps[k].duration || 0) / 1000, said: said[k] }, long)
+    }
+    return { at: out, over: out.at(-1).to + stands }
+  }
+  // (laid once to see when the first one lands, and once more with every other one counted from there; those before it too)
+  let origin = first < steps.length ? lay(null).at[first].lands : 0, laid = lay(origin)
+  if (first < steps.length && Math.abs(laid.at[first].lands - origin) > 1e-6) { origin = laid.at[first].lands; laid = lay(origin) }
+  const closes = line(laid.over, bar, origin), seconds = Math.ceil((closes + CLOSING) * FPS - 1e-6) / FPS
+  if (seconds > TIMETABLE_MOST.seconds) return { problem: TOO_LONG }
+  const drift = (k) => {
+    const stands = (laid.at[k + 1]?.from ?? seconds) - laid.at[k].to, near = steps[k].lift ? [NEARER, NEARER_ALL] : [FLAT, FLAT_ALL]
+    const nearer = Math.min(near[0], near[1] / stands)
+    return steps[k].lift ? [(k % 2 ? 1 : -1) * Math.min(ROUND, ROUND_ALL / stands), 0, nearer] : [0, 0, nearer]
+  }
+  const names = steps.map((step, k) => (typeof step.sid === 'string' && step.sid ? step.sid : String(k)))
+  const timetable = cleanTimetable({ v: 1, seconds, steps: laid.at.map(({ from, to }, k) => ({ step: names[k], from: Math.max(0, from), to, ...(ways[k]?.feel && { feel: ways[k].feel }), drift: drift(k) })) }, steps, { given: true })
+  if (!timetable) return { problem: 'This presentation could not be laid out as a video.' }
+  const moves = laid.at.slice(1).map((one, i) => ({ step: i + 1, kind: ways[i + 1].kind, long: ways[i + 1].long, ...one }))
+  return { timetable, seconds: timetable.seconds, moves, closes, ...heard({ piece, score: SCORES[score] ? score : 'first-light', moves, origin, closes, bar, lifts: ways.some((way) => way?.kind === 'lift') }) }
+}
+
+/** What is heard: the music enters part by part as the film goes, and each move has its air and its landing. */
+function heard({ piece, score, moves, origin, closes, bar, lifts }) {
+  const round = 4 * bar, phase = ((-origin % round) + round) % round, at = (k) => moves[Math.min(k, moves.length - 1)]?.lands ?? 0
+  const parts = [['bed', 0, closes + 0.4, 0]]
+  if (moves.length) parts.push(['bass', at(0), closes, 0])
+  if (moves.length > 1) parts.push(['beat', at(1), closes, -1])
+  if (moves.length > 3) parts.push(['top', at(Math.ceil(moves.length * 0.35)), closes, -2])
+  const hits = [], bells = piece.bells
+  let risen = false
+  for (const [i, { kind, long, from, lands }] of moves.entries()) {
+    if (kind === 'lift' && !risen) {
+      risen = true
+      if (lands >= bar) hits.push(['rise', lands - bar, 0])
+      hits.push(['bloom', lands, 0])
+      continue
+    }
+    // (the air is loudest in the middle of its 1.6 seconds, as the camera is quickest in the middle of its way)
+    if (long) hits.push(['air', Math.max(0, from + long * 0.42 - 0.8), kind === 'flight' ? -13 : -8])
+    hits.push(kind === 'settle' ? ['low', lands, -9, piece.chords[0].bass] : ['bell', lands, lifts && kind !== 'flight' ? -9 : -12, bells[i % bells.length]])
+  }
+  hits.push(['end', closes, 0])
+  return { music: { score, parts, phase }, hits }
+}
+
+/** A presentation with a timetable of its own is played by it, to its end; a closing picture comes after it, on a picture's edge. */
+export function planOwn(timetable, { closing = true } = {}) {
+  const closes = timetable.seconds, seconds = Math.ceil((closes + (closing ? CLOSING : 0)) * FPS - 1e-6) / FPS
+  return { timetable, seconds, closes, music: timetable.music ? { ...timetable.music, phase: 0 } : null, hits: timetable.hits ?? [], moves: timetable.steps.slice(1).map(({ from, to }, i) => ({ step: i + 1, from, to })) }
+}
