@@ -18,10 +18,10 @@ const lanePitch = 244
 
 // How many lanes sit side by side on a canvas this wide. One to a row on a phone, so card text
 // stays at its full size; on a wider canvas as many as fit at 70% or more. A map keeps its
-// stations where its author put them.
+// stations where its author put them; one made in the studio look goes one step under the other on a phone.
 export function lanesPerRow(width, workshop) {
   const lanes = workshop.lanes.length
-  if (workshop.lanes[0].station) return undefined
+  if (workshop.lanes[0].station && !(workshop.look && width < 600)) return undefined
   if (width < 600) return 1
   const fit = Math.floor(width / (lanePitch * 0.7))
   return fit >= lanes ? undefined : Math.max(2, fit)

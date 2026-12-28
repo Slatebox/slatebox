@@ -6,7 +6,10 @@ import 'slateboxjs/workshops/rules'
 import 'slateboxjs/workshops/behaviour'
 import { catalog, catalogPreset } from 'slateboxjs/catalog'
 import { catalogSamples } from 'slateboxjs/workshops/samples'
-import { applyWorkshopEdits, validateWorkshop } from 'slateboxjs/workshops/model'
+import * as model from 'slateboxjs/workshops/model'
+import { applyWorkshopEdits, studioBoard, validateWorkshop } from 'slateboxjs/workshops/model'
+import { lanesPerRow } from '../web/app/imports/api/common/workshop-look.mjs'
+import { phoneBoardRegion } from '../web/app/imports/api/common/workshop-phone-view.mjs'
 import { COMPONENT_STORIES, storySayings } from '../web/app/imports/api/common/component-stories.mjs'
 import { boardMoves, catalogSample, entryOfBoard, pageSayings } from '../web/app/imports/api/common/library.mjs'
 import { proposeLaneReply } from '../web/app/imports/api/common/lane-conversation.mjs'
@@ -86,4 +89,21 @@ test('a sentence that sets a value names one on that board’s own line', () => 
   // a line that holds the catalogue's own value keeps it
   const large = validateWorkshop(catalogPreset('estimate', undefined, catalogSamples))
   assert.equal(boardMoves(large).find(item => /^Set my guess/.test(item.text))?.text, 'Set my guess to 175 billion')
+})
+
+test('on a phone every story is shown at reading size, its name whole and its steps one under the other', () => {
+  for (const [id] of stories) {
+    const board = studioBoard(boardOf(id))
+    // (18 px bold on the 342 points a phone of 390 leaves a board)
+    assert.ok(board.title.length * 18 * 0.58 <= 338, `${id}: "${board.title}" is cut on a phone`)
+    const framed = phoneBoardRegion(board, { origin: { x: 0, y: 0 }, viewWidth: 390, lanesPerRow, model })
+    if (framed) assert.ok(framed.zoom >= 0.95, `${id} is drawn at ${framed.zoom} on a phone`)
+  }
+})
+
+test('only a path made in the studio look goes one step under the other, and only on a phone', () => {
+  const path = validateWorkshop(boardOf('decision-path')), { look: _look, ...before } = path
+  assert.equal(lanesPerRow(390, studioBoard(before)), 1)
+  assert.equal(lanesPerRow(390, before), undefined)
+  assert.equal(lanesPerRow(1440, studioBoard(before)), undefined)
 })

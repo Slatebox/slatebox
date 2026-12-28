@@ -54,7 +54,7 @@ export const COMPONENT_STORIES = Object.freeze({
     say: [['Sort a card', 'Move A typo on the pricing page to In the morning'], ['Rename a group', 'Rename Call tonight to Page the on-call engineer'], ['Rename the board', 'Rename the board to Refund or replacement']],
   },
   estimate: {
-    title: 'Questions after the release', ask: 'Support team: how many questions will the new version bring in its first week?',
+    title: 'Questions after the release', ask: 'How many questions will the new version bring in its first week?',
     axis: { scale: 'linear', min: 0, max: 400, tick: 50, unit: 'number', format: undefined, anchors: [{ label: 'Last release: 180', at: 180 }] }, step: 10,
     say: [['Set your estimate', 'Set my guess to 240'], ['Rename the board', 'Rename the board to Calls after the price change']],
   },
@@ -75,7 +75,7 @@ export const COMPONENT_STORIES = Object.freeze({
     say: [['Move a card', 'Move Work without a connection to Now'], ['Add a card', 'Add a card called Quieter notifications to Later'], ['Limit a column', 'Let Now hold 2'], ['Rename a column', 'Rename Later to Not this year']],
   },
   'must-should-could': {
-    title: 'First version of the booking page',
+    title: 'Booking page, first version',
     cards: [['must', 'Pick a day and a time'], ['must', 'Pay by card'], ['must', 'A confirmation by email'], ['should', 'Move a booking yourself'], ['should', 'Reminder the day before'],
       ['could', 'Pick your room'], ['wont', 'Gift cards']],
     say: [['Move a card', 'Move Reminder the day before to Could'], ['Add a card', 'Add a card called Book for a group to Should'], ['Limit a column', 'Let Should hold 3'], ['Rename a column', 'Rename Could to If there is time']],

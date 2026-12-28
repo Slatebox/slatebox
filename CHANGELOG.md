@@ -79,7 +79,9 @@ shipped early. The next release is 2.0.0, which is above both lines.
   launch plan a task too short for its name carries the name beside it. A full column's count stands out dark, and a timeline, an
   estimate and a spectrum are larger to read. In a poll, a confidence check, a prediction and a flow, what still has to be placed lies in
   one row under the columns, a short way from each of them. The first picture you see while a slate opens now has the same round corners
-  as the board itself. Boards you already have keep the look they had, and moving cards, limits and rules work as before.
+  as the board itself. On a phone a new board is shown at reading size: its question uses the width of the screen, the steps of a path or
+  a flow go one under the other, and the marker you place on a line waits right under it. Boards you already have keep the look they had,
+  and moving cards, limits and rules work as before.
 - **All the boards are in sight.** Under **Boards** on New slate stands every board a team can start from, in plain groups: plan, decide,
   meet, track, map and teach. Each has its picture, and the words in the box narrow them. The first page shows one of each group and
   how many there are in all. On a phone each group is a row to swipe.
