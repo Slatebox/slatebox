@@ -84,5 +84,5 @@ test('wiring: the host panel announces a drawing, and the presenter takes a new 
   assert.match(retake, /slateJSON: stageCopy\(slate\)/, 'the live stage gets a new copy (LiveStage remounts on the step it is on)')
   assert.match(retake, /slateSVG: surface\.svg/, 'the snapshot player too')
   const stage = fs.readFileSync(new URL('../web/app/imports/ui/components/presentations/LiveStage.jsx', import.meta.url), 'utf8')
-  assert.match(stage, /\[deck, slateJSON, slateKey\]/, 'the live stage redraws when its slate copy changes')
+  assert.match(stage, /\}, \[deck, slateJSON, slateKey, laid\?\.shape\]\)/, 'the live stage redraws when its slate copy changes, or the shape of a video it is seen in')
 })
