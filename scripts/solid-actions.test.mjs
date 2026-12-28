@@ -208,7 +208,7 @@ test('checks have an hour\'s count of their own, and files share the exports\'',
 
 const BY_HAND = 'open the slate and press 3D: there it is checked, and its files are made, in your browser.'
 const SHORT = `This server is short of memory for 3D work right now. Try again in a minute, or ${BY_HAND}`
-const SMALL = 'This server has 1 GB of memory. 3D files need 2 GB.'
+const SMALL = `This server has 1 GB of memory. 3D work here needs 2 GB. Without it, ${BY_HAND}`
 const GB = 1024 ** 3
 
 test('an agent\'s script on a server short of memory hears why, with the real limits, and long before its own time is over', async (t) => {

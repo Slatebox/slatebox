@@ -70,7 +70,7 @@ export class SolidBusy extends Error {
 /** Somebody's own server whose memory, `bytes` in all, is too small for 3D work: asking again changes nothing. */
 export class SolidTooSmall extends Error {
   constructor(bytes) {
-    super(`This server has ${Math.round(bytes / 1024 ** 3 * 10) / 10} GB of memory. 3D files need 2 GB.`)
+    super(`This server has ${Math.round(bytes / 1024 ** 3 * 10) / 10} GB of memory. 3D work here needs 2 GB. Without it, ${BY_HAND}`)
     this.name = 'SolidTooSmall'
   }
 }

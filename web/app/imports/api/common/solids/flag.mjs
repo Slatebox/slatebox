@@ -1,7 +1,8 @@
 // Whether 3D (a slate's notes as solids, its real size, files for printers and machine shops) is on on this server. It is
-// on unless somebody who runs the server said no: settings.solids.on: false, or SLATEBOX_3D=0 in the environment. A no in
-// other words is a no too (NO below, solids: false, solids.off: true): each of them kept 3D off while it had to be turned
-// on. Where the two disagree, a word we know in the environment wins; an empty or unknown one says nothing. The
+// on unless somebody who runs the server said no: settings.solids.on: false, or SLATEBOX_3D=0 in the environment. Nothing
+// said is on; anything said that is not a yes is a no, in whatever words and at either place in the settings (solids,
+// public.solids): each of them kept 3D off while it had to be turned on. Where they disagree, a yes or a no we know in the
+// environment wins, then solids, then public.solids, then any other word in the environment, which is a no. The
 // server publishes its answer as Meteor.settings.public.solids.on at start (server/solids/meteor.js), so the page and the
 // server read the same flag; where there is no Meteor (a plain Node script or test) the same rule holds.
 //
@@ -11,14 +12,24 @@
 
 export const SOLIDS_OFF = '3D is turned off on this server, so solid (on a note) and space3d (on a slate) cannot be set. Leave them out.'
 
+const YES = ['1', 'true', 'on', 'yes']
 const NO = ['0', 'false', 'off', 'no']
-const said = (value) => String(value ?? '').trim().toLowerCase()
+/** Whether 3D is on by this value: true for one of `words`, false for any other, null where nothing was said. */
+const onBy = (words) => (value) => {
+  const word = String(value ?? '').trim().toLowerCase()
+  return word ? words.includes(word) : null
+}
+const yes = onBy(YES), notOff = onBy(NO)
+/** What `solids` of the settings says: a word, or { on } (or enabled), or { off } (or disabled). */
+const saidIn = (solids) => (solids && typeof solids === 'object'
+  ? yes(solids.on) ?? yes(solids.enabled) ?? notOff(solids.off) ?? notOff(solids.disabled)
+  : yes(solids))
 
 /** env: process.env; settings: Meteor.settings (server side). → whether 3D is on: yes, unless the operator said no. */
 export function solidsOn(env, settings) {
-  const word = said(env?.SLATEBOX_3D), solids = settings?.solids
-  if (NO.includes(word)) return false
-  return ['1', 'true', 'on'].includes(word) || !(NO.includes(said(solids)) || NO.includes(said(solids?.on)) || said(solids?.off) === 'true')
+  const word = String(env?.SLATEBOX_3D ?? '').trim().toLowerCase()
+  if (YES.includes(word) || NO.includes(word)) return YES.includes(word)
+  return saidIn(settings?.solids) ?? saidIn(settings?.public?.solids) ?? !word
 }
 
 /** The flag as this process sees it: the published public flag where there is one, else the rule above. */

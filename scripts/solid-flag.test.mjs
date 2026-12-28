@@ -64,20 +64,28 @@ const size = (space3d) => ({ kind: 'update_slate', changes: { space3d } })
 
 test('3D is on unless the operator said no, and the page and the server read one answer', (t) => {
   with3d(t, true)
-  // every word in the environment beside every setting: a word we know wins, any other says nothing
-  const settings = [undefined, {}, { solids: null }, { solids: {} }, { solids: { on: true } }, { solids: true }, { solids: { on: null } }, { solids: { on: '' } }, { solids: { off: false } }, { solids: [] }]
+  // every word in the environment beside every setting: a yes or a no we know wins there, any other word is a no unless the settings say yes
+  const yeses = [true, 1, 'true', 'on', 'yes', ' On', '1'].flatMap((yes) => [{ solids: { on: yes } }, { solids: yes }, { public: { solids: { on: yes } } }]).concat({ solids: { off: false } }, { solids: { off: 'no' } }, { solids: { enabled: true } })
+  const nothing = [undefined, {}, { solids: null }, { solids: {} }, { solids: { on: null } }, { solids: { on: '' } }, { solids: [] }, { public: {} }, { public: { solids: {} } }]
   // a no is a no in whatever words it was written: each of these kept 3D off while it had to be turned on
-  const nos = [false, 0, 'false', 'off', 'no', '0', ' Off'].flatMap((no) => [{ solids: { on: no } }, { solids: no }]).concat({ solids: { off: true } })
+  // (anything said that is not a yes is one), at either place in the settings
+  const nos = [false, 0, 'false', 'off', 'no', '0', ' Off', 'disabled', 'none', 'never', 'toString'].flatMap((no) => [{ solids: { on: no } }, { solids: no }])
+    .concat([true, 1, 'yes', 'true', 'on', 'disabled', 'never'].map((off) => ({ solids: { off } })), { solids: { enabled: false } }, { solids: { disabled: true } })
+    .flatMap((given) => [given, { public: given }])
   const at = (word) => (word === undefined ? {} : { SLATEBOX_3D: word })
-  for (const word of [undefined, '', ' ', 'yes', 'toString']) {
-    for (const given of settings) assert.equal(solidsOn(at(word), given), true, `${word} beside ${JSON.stringify(given)}`)
+  for (const word of [undefined, '', ' ', 'disabled', 'toString']) {
+    for (const given of nothing) assert.equal(solidsOn(at(word), given), !word?.trim(), `${word} beside ${JSON.stringify(given)}`)
+    for (const given of yeses) assert.equal(solidsOn(at(word), given), true, `${word} beside ${JSON.stringify(given)}`)
     for (const no of nos) assert.equal(solidsOn(at(word), no), false, `${word} beside ${JSON.stringify(no)}`)
   }
-  for (const given of [...settings, ...nos]) {
-    for (const word of ['1', 'true', 'ON ']) assert.equal(solidsOn(at(word), given), true, `${word} beside ${JSON.stringify(given)}`)
+  for (const given of [...nothing, ...yeses, ...nos]) {
+    for (const word of ['1', 'true', 'ON ', 'yes']) assert.equal(solidsOn(at(word), given), true, `${word} beside ${JSON.stringify(given)}`)
     for (const word of ['0', 'false', ' Off', 'no']) assert.equal(solidsOn(at(word), given), false, `${word} beside ${JSON.stringify(given)}`)
   }
   assert.equal(solidsOn(undefined, undefined), true)
+  // the server's own part of the settings wins over the page's
+  assert.equal(solidsOn({}, { solids: { on: true }, public: { solids: { on: false } } }), true)
+  assert.equal(solidsOn({}, { solids: { on: false }, public: { solids: { on: true } } }), false)
   // where there is no Meteor, and before the answer is published
   delete process.env.SLATEBOX_3D
   assert.equal(solidsHere(), true)
