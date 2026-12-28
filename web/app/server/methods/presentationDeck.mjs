@@ -51,8 +51,8 @@ export const MAX_DECK_IMAGES = 6
 export const MAX_DECK_GENERATIONS = 2
 /** The most new pictures one person's decks of one slate find in a day (refines included). */
 export const MAX_DECK_IMAGES_PER_DAY = 18
-/** Google search: only pictures licensed for reuse (public domain, attribution, share-alike). */
-export const LICENCE_FILTER = '&rights=cc_publicdomain|cc_attribute|cc_sharealike'
+/** Google search: only pictures in the public domain. Its answer names no maker and no license, so one that asks for either could not be given it. */
+export const LICENCE_FILTER = '&rights=cc_publicdomain'
 // "Another picture" looks through this many pages of what the search found, and tries to copy this many of them.
 const NEXT_PICTURE_PAGES = [0, 1, 2]
 const NEXT_PICTURE_TRIES = 4

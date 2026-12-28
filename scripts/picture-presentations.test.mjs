@@ -7,12 +7,12 @@ import { beforeEach, test } from 'node:test'
 import { meteor } from './meteor-stubs.mjs'
 
 const asked = { google: [], made: [], museums: [], articles: [] }, answers = []
-let googleKey = true
+let googleKey = true, googleHas = true
 const FOUND = { link: 'https://example.org/a.jpg', title: 'A', displayLink: 'example.org', image: { width: 200, height: 100, thumbnailLink: 'https://example.org/t.jpg', contextLink: 'https://example.org' } }
 const reply = (body) => ({ ok: true, status: 200, headers: new Map(), json: async () => body, text: async () => JSON.stringify(body) })
 meteor.mock('node-fetch', { default: async (url) => {
   if (String(url).includes('stability')) { asked.made.push(String(url)); return reply({ artifacts: [{ base64: 'iVBORw0KGgo=' }] }) }
-  asked.google.push(String(url)); return reply({ items: [FOUND], queries: {} })
+  asked.google.push(String(url)); return reply(googleHas ? { items: [FOUND], queries: {} } : { queries: {} })
 } })
 meteor.mock('sharp', { default: () => { throw new Error('sharp is not loaded in this test') } })
 meteor.mock('server/common/s3Utils', { putS3Object: async () => {}, deleteS3Object() {}, listS3Keys() {}, readS3Object() {}, openS3Object() {}, s3ObjectExists() {}, createCloudFrontInvalidation() {} })
@@ -211,4 +211,33 @@ test('Ask Slatebox hands the wish on with the request, wherever it runs; everyth
   }
   assert.equal(withPictures('never with pictures'), '')
 })
+test('Google is asked for public domain pictures alone, as its answer names neither a maker nor a license; where it has none the museums are asked, and else that is said', async (t) => {
+  t.after(() => { googleHas = true })
+  const rights = () => [...new Set(asked.google.map((url) => new URL(url).searchParams.get('rights')))]
+  const wish = () => quiet(() => create({ inApp: true, brief: 'the coast, with pictures' }))
+  const another = async () => { const row = await kept(); return quiet(() => meteor.call('presentations.update', { userId: 'ana' }, { presentationId: row._id, picture: { slot: 0, action: 'next' } })).then(() => null, ({ reason }) => reason) }
+  for (const settings of [undefined, { museums: true }]) {
+    googleHas = true
+    await fresh(settings)
+    await wish()
+    assert.ok(asked.google.length > 0, 'Google first')
+    assert.deepEqual(rights(), ['cc_publicdomain'], 'a new presentation')
+    clear()
+    await another()
+    assert.deepEqual(rights(), asked.google.length ? ['cc_publicdomain'] : [], 'another picture')
+    googleHas = false
+    await fresh(settings)
+    await wish()
+    assert.ok(asked.google.length > 0)
+    const { direction } = await kept()
+    if (settings) {
+      assert.ok(asked.museums.length > 0, 'the museums answer')
+      assert.match(direction.cover.credit, /CC0 1\.0\. · https:/)
+    } else {
+      assert.deepEqual([asked.museums.length, direction.cover.source, direction.cover.credit ?? null], [0, 'generated', null], 'one is made, as today, and no credit is claimed')
+      assert.equal(await another(), 'No other picture was found for this step. Try drawn art instead.', 'said in words')
+    }
+  }
+})
+
 beforeEach(() => { googleKey = true })
