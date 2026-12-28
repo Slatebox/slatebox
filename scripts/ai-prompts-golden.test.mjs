@@ -266,7 +266,9 @@ const recorder = here('./ai-request-golden.mjs').pathname
 // The recorder loads app code, so it runs with one engine too (scripts/one-engine.mjs): a linked engine
 // checkout finds its peers (react, …) through the app, as in every suite.
 const oneEngine = here('./one-engine.mjs').href
-const runWith = (env, ...args) => execFileSync(process.execPath, ['--no-deprecation', '--import', oneEngine, recorder, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, env: { ...process.env, ...env } })
+// The recorder reads enterprise files too, and those name shared code as Meteor does ('/imports/…').
+const enterpriseResolve = here('./enterprise-resolve.mjs').href
+const runWith = (env, ...args) => execFileSync(process.execPath, ['--no-deprecation', '--import', oneEngine, '--import', enterpriseResolve, recorder, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, env: { ...process.env, ...env } })
 const run = (...args) => runWith({ SLATEBOX_DESIGN: '0' }, ...args)
 
 test('every prompt site sends the same bytes as before the prompts moved', () => {
