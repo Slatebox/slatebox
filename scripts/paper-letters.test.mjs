@@ -81,6 +81,29 @@ test('a letter no font has is an empty box, and the small print names it: never 
   assert.equal(pdfName('王'.repeat(501), 'u2', () => true), `${'王'.repeat(500)} (account u2)`)
 })
 
+test('a sign no picture can hold stands as U+FFFD on a signed paper, named in its small print, and never stops it', async () => {
+  for (const sign of ['\uffff', '\ufffe', '\ud800']) {
+    const code = `U+${sign.charCodeAt(0).toString(16).toUpperCase()}`
+    for (const name of [`An${sign}a`, `王${sign}明`, sign]) {
+      const { said, lines } = await pictures([name])
+      assert.match(said, new RegExp(`U\\+FFFD, the replacement sign, stands above for a sign that cannot be shown on paper: ${code.replace('+', '\\+')}\\. The record itself holds it\\.`))
+      assert.equal(lines.map((line) => line.text).join(''), name.replace(sign, '\ufffd'))
+      const paper = await drawnWords(await attestationPdf(signOff({ name, reviewer: { name }, note: `${name}\n${name}` }), { png, width: 1, height: 1 }))
+      assert.ok(paper.includes(bare(`on paper: ${code}.`)), paper.slice(-300))
+      const record = training([name, 'Ana Lima'])
+      const before = seal(record)
+      const report = await drawnWords(await recordPdf(record, before.contentHash))
+      // (half a letter is U+FFFD in the training record itself)
+      assert.ok(report.includes(sign === '\ud800' ? '\ufffd' : bare(`on paper: ${code}.`)), `${JSON.stringify(name)}: ${report.slice(-900)}`)
+      assert.deepEqual(seal(record), before)
+      // beside such a name, the account it is
+      const paperOf = await paperLetters(await PDFDocument.create(), [name], { letters: async () => () => true })
+      assert.equal(pdfName(name, 'u2', paperOf.draws), `${name.toWellFormed()} (account u2)`)
+    }
+  }
+  assert.equal((await pictures(['王小明'])).said, '')
+})
+
 test('no name or text becomes markup of the picture its letters are drawn in, in any script', async () => {
   for (const name of NAMES) for (const nasty of [`${name}"><a href="//t.co">`, `${name}</text><script>1</script>`, `${name}'/><image href='//t.co'/>`, `"><a/href=//t.co>${name}`, `${name}&lt;a&gt;`]) {
     const { svg } = await pictures([nasty, `王 ${nasty}`, `דנה ${nasty}`])

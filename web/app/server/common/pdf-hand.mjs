@@ -4,9 +4,9 @@
 import { PDFHexString, PDFName, PDFNumber, PDFOperator, PDFString, rgb } from 'pdf-lib'
 import * as fontkit from 'fontkit'
 import { wordWriter } from '../../imports/api/common/pdf-words.mjs'
-import { familiesOf, isFromRight, languageOf } from './letters.mjs'
+import { drawable, familiesOf, isFromRight, languageOf } from './letters.mjs'
 
-const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+const esc = (value) => drawable(value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 /** Attributes, each value escaped whatever it is: words may stand in any of them. A missing one is left out. */
 export const attrs = (set) => Object.entries(set).map(([name, value]) => (value === null || value === undefined ? '' : ` ${name}="${esc(value)}"`)).join('')
 const round = (n) => Math.round(n * 100) / 100

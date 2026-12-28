@@ -6,13 +6,13 @@
 import { PDFArray, PDFDocument, PDFHexString, PDFName, PDFString } from 'pdf-lib'
 import { qrSvg } from '../../imports/api/common/qr-svg.mjs'
 import { badgeLook, certificateLook } from './certificate-look.mjs'
-import { lettersOf } from '../common/letters.mjs'
+import { drawable, lettersOf } from '../common/letters.mjs'
 import { asText, attrs, colorOf, letterPath, pdfHand } from '../common/pdf-hand.mjs'
 import { shape, widthOf } from './certificate-type.mjs'
 
 export { badgeColor, DEFAULT_BADGE_COLOR, paperFor, PAPERS, writtenDate } from './certificate-look.mjs'
 
-const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+const esc = (value) => drawable(value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 const round = (n) => Math.round(n * 100) / 100
 /** Where a line of a look begins: its left edge, whatever it hangs by. */
 const startOf = ({ role, text, x, size, tracking = 0, anchor }) => x - (anchor === 'middle' ? 0.5 : anchor === 'end' ? 1 : 0) * widthOf(role, text, size, tracking)

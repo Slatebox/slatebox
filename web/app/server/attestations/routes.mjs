@@ -90,6 +90,7 @@ export function mountAttestationRoutes(app, deps) {
 
   // A certificate's share card: the og:image of its page (LinkedIn's large preview). Never for a revoked one.
   app.get('/verify/:id/share.png', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store') // (here and below: until there is a picture, so no "try again" is kept in its place)
     res.setHeader('X-Content-Type-Options', 'nosniff')
     if (!allowed(addressOf(req), 5, 120)) return res.status(429).type('text/plain').send('Too many requests. Try again in a minute.')
     if (!cards) return res.status(404).type('text/plain').send('Not found.')
@@ -108,6 +109,7 @@ export function mountAttestationRoutes(app, deps) {
 
   // The live README badge: verified, expired or revoked, read fresh (a short cache), linking (in its Markdown) to /verify.
   app.get('/badges/:id.svg', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store')
     res.setHeader('X-Content-Type-Options', 'nosniff')
     if (!allowed(addressOf(req), 1, 240)) return res.status(429).type('text/plain').send('Too many requests. Try again in a minute.')
     const id = String(req.params.id || '')
@@ -131,6 +133,7 @@ export function mountAttestationRoutes(app, deps) {
 
   // The certificate, to print, frame or post: a PDF, a PNG, or the SVG its page shows. A revoked one is no longer given out.
   app.get('/verify/:id/certificate.:ext', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store')
     res.setHeader('X-Content-Type-Options', 'nosniff')
     const { ext } = req.params
     if (!(ext === 'svg' || ext === 'pdf' || (ext === 'png' && deps.certificatePng))) return res.status(404).type('text/plain').send('Not found.')
@@ -140,14 +143,13 @@ export function mountAttestationRoutes(app, deps) {
       if (!record) return res.status(404).type('text/plain').send('There is no certificate with this id.')
       if (record.revoked) return res.status(410).type('text/plain').send('This certificate was revoked by its issuer.')
       const paper = Object.hasOwn(PAPERS, String(req.query?.paper)) ? req.query.paper : paperFor(req.headers?.['accept-language'])
+      const file = ext === 'pdf' ? await certificatePdf(record, { paper }) : certificateSvg(record, { paper })
+      const body = ext === 'png' ? await deps.certificatePng(file) : file
       res.setHeader('Cache-Control', 'private, max-age=300')
       res.setHeader('X-Robots-Tag', 'noindex')
       res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox")
       res.setHeader('Content-Disposition', `${ext === 'svg' ? 'inline' : 'attachment'}; filename="certificate-${record.certificateId}.${ext}"`)
-      if (ext === 'pdf') return res.status(200).type('application/pdf').send(await certificatePdf(record, { paper }))
-      const svg = certificateSvg(record, { paper })
-      if (ext === 'svg') return res.status(200).type('image/svg+xml').send(svg)
-      return res.status(200).type('image/png').send(await deps.certificatePng(svg))
+      return res.status(200).type({ pdf: 'application/pdf', svg: 'image/svg+xml', png: 'image/png' }[ext]).send(body)
     } catch (error) {
       log('[learn] certificate file failed', error?.message)
       return res.status(error?.code === 'busy' ? 503 : 500).type('text/plain').send('The certificate could not be made. Try again shortly.')
@@ -156,6 +158,7 @@ export function mountAttestationRoutes(app, deps) {
 
   // A certificate's badge, as an SVG or a PNG to download (and to put on a profile or a page).
   app.get('/verify/:id/badge.:ext', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store')
     res.setHeader('X-Content-Type-Options', 'nosniff')
     const png = req.params.ext === 'png'
     if (!png && req.params.ext !== 'svg') return res.status(404).type('text/plain').send('Not found.')
@@ -163,14 +166,14 @@ export function mountAttestationRoutes(app, deps) {
     try {
       const record = await certificateOf(req.params.id)
       if (!record) return res.status(404).type('text/plain').send('There is no certificate with this id.')
+      if (png && !deps.badgePng) return res.status(404).type('text/plain').send('Not found.')
       const svg = badgeOf(record)
+      const body = png ? await deps.badgePng(svg) : svg
       const name = `${String(record.badge?.name || 'badge').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50) || 'badge'}.${png ? 'png' : 'svg'}`
       res.setHeader('Cache-Control', 'public, max-age=300')
       res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox")
       res.setHeader('Content-Disposition', `inline; filename="${name}"`)
-      if (!png) return res.status(200).type('image/svg+xml').send(svg)
-      if (!deps.badgePng) return res.status(404).type('text/plain').send('Not found.')
-      return res.status(200).type('image/png').send(await deps.badgePng(svg))
+      return res.status(200).type(png ? 'image/png' : 'image/svg+xml').send(body)
     } catch (error) {
       log('[learn] badge failed', error?.message)
       return res.status(500).type('text/plain').send('The badge could not be made. Try again shortly.')
@@ -179,6 +182,7 @@ export function mountAttestationRoutes(app, deps) {
 
   // A certificate's signed credential: the JSON, or baked into its badge (PNG or SVG), to download and keep.
   app.get('/verify/:id/credential.:ext', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store')
     res.setHeader('X-Content-Type-Options', 'nosniff')
     const { ext } = req.params
     if (!['json', 'png', 'svg'].includes(ext)) return res.status(404).type('text/plain').send('Not found.')
@@ -186,17 +190,15 @@ export function mountAttestationRoutes(app, deps) {
     try {
       const found = deps.certificates?.credentialFor ? await deps.certificates.credentialFor(req.params.id) : null
       if (!found) return res.status(404).type('text/plain').send('This certificate has no signed credential.')
+      if (ext === 'png' && !deps.badgePng) return res.status(404).type('text/plain').send('Not found.')
       const { record, credential } = found
+      const svg = badgeOf({ ...record, expired: false })
+      const body = ext === 'json' ? JSON.stringify(credential, null, 2) : ext === 'svg' ? bakeSvg(svg, credential) : bakePng(await deps.badgePng(svg), credential)
       const slug = String(record.badge?.name || 'certificate').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50) || 'certificate'
-      res.setHeader('Cache-Control', 'no-store')
       res.setHeader('Access-Control-Allow-Origin', '*')
       res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox")
       res.setHeader('Content-Disposition', `attachment; filename="${slug}-${record.certificateId}.${ext === 'json' ? 'json' : ext}"`)
-      const svg = badgeOf({ ...record, expired: false })
-      if (ext === 'json') return res.status(200).type('application/vc+ld+json').send(JSON.stringify(credential, null, 2))
-      if (ext === 'svg') return res.status(200).type('image/svg+xml').send(bakeSvg(svg, credential))
-      if (!deps.badgePng) return res.status(404).type('text/plain').send('Not found.')
-      return res.status(200).type('image/png').send(bakePng(await deps.badgePng(svg), credential))
+      return res.status(200).type({ json: 'application/vc+ld+json', svg: 'image/svg+xml', png: 'image/png' }[ext]).send(body)
     } catch (error) {
       log('[learn] credential download failed', error?.message)
       return res.status(500).type('text/plain').send('The file could not be made. Try again shortly.')

@@ -12,6 +12,7 @@
 import { createHash } from 'node:crypto'
 import { badgeColor, emblemShapes, medalRound, ribbonTails, tones, writtenDate } from './certificate-look.mjs'
 import { shapesSvg } from './certificate-render.mjs'
+import { drawable } from '../common/letters.mjs'
 import { loadFaces, measure, sceneIn, textPath, wrapTitle } from './course-og.mjs'
 import { emblemFor } from '../../imports/api/common/learn/badge-emblems.mjs'
 import { SCENES, findScenes } from '../../imports/api/common/infographics/kit/index.mjs'
@@ -19,7 +20,7 @@ import { readableOn } from '../../imports/api/common/infographics/compile.mjs'
 import { cardPalette } from '../../imports/api/common/learn/public-catalog.mjs'
 import { SHARE_CARD_SIZE, verifiedAtHost } from '../../imports/api/common/learn/badge-share.mjs'
 
-const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+const esc = (value) => drawable(value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 
 /** What state a certificate is in for its pictures: revoked, expired, or verified. */
 export const badgeState = (record) => (record?.revoked ? 'revoked' : record?.expired ? 'expired' : 'verified')

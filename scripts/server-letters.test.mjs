@@ -6,7 +6,8 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -375,6 +376,40 @@ test('both server images carry the same fonts, their license, their rules, and s
   }
   assert.match(read('web/Dockerfile'), /FROM node:[\d.]+-alpine AS letters/)
   assert.match(read('self-host/Dockerfile'), /FROM --platform=\$BUILDPLATFORM alpine:3\.24 AS letters/)
+})
+
+test('fonts that are not the ones that were read stop the build', () => {
+  // collect.sh itself, over made-up packages: `apk` does nothing and the files stand in a folder of ours
+  const dir = mkdtempSync(join(tmpdir(), 'letters-'))
+  try {
+    const noto = join(dir, 'noto'), bin = join(dir, 'bin'), here = join(dir, 'letters')
+    for (const made of [noto, bin, here]) mkdirSync(made)
+    const collect = read(`${letters}/collect.sh`)
+    assert.ok(collect.includes('\nfrom=/usr/share/fonts/noto\n'))
+    writeFileSync(join(here, 'collect.sh'), collect.replace('\nfrom=/usr/share/fonts/noto\n', `\nfrom='${noto}'\n`))
+    copyFileSync(fileURLToPath(new URL(`${letters}/OFL.txt`, root)), join(here, 'OFL.txt'))
+    writeFileSync(join(bin, 'apk'), '#!/bin/sh\n')
+    chmodSync(join(bin, 'apk'), 0o755)
+    const names = read(`${letters}/files.sha256`).trim().split('\n').map((line) => line.split('  ')[1])
+    for (const name of names) writeFileSync(join(noto, name), `the font ${name}`)
+    const sums = names.map((name) => `${createHash('sha256').update(`the font ${name}`).digest('hex')}  ${name}\n`)
+    const run = (out, list = sums) => {
+      writeFileSync(join(here, 'files.sha256'), list.join(''))
+      const done = spawnSync('sh', [join(here, 'collect.sh'), join(dir, out)], { encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } })
+      return { stopped: done.status !== 0, said: done.stderr, whole: existsSync(join(dir, out, 'OFL.txt')) }
+    }
+    const right = run('right')
+    assert.deepEqual([right.stopped, right.whole], [false, true], right.said)
+    // a file with no sum of its own
+    const more = run('more', sums.slice(1))
+    assert.deepEqual([more.stopped, more.whole], [true, false])
+    writeFileSync(join(noto, names[3]), 'another font')
+    const changed = run('changed')
+    assert.deepEqual([changed.stopped, changed.whole], [true, false])
+    assert.match(changed.said, /These are not the font files that were read/)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })
 
 test('the fonts, their rules, their license and the check name the same scripts', () => {

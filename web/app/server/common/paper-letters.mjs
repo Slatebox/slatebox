@@ -1,16 +1,16 @@
 // The words of a signed paper (a sign-off, a training or exercise report), in every script. A paragraph whose letters its
 // standard fonts can write stays with them, to the byte as ever. One with any other letter is set in the app's own fonts;
 // letters none of those holds are drawn by the server's fonts, one picture to a page, with the words themselves over it to
-// search and copy; and a letter no font holds shows as an empty box, its number named in the paper's small print. The sealed
-// record is only read here: its bytes, its checksum and its chain are never this file's matter.
-import { isFromRight, lettersOf, mayRunWide, UNSEEN, widthOfLetters } from './letters.mjs'
+// search and copy; and a letter no font holds shows as an empty box, its number named in the paper's small print, and so is a sign no
+// picture can hold (U+FFFF), where U+FFFD stands. The sealed record is only read here: its bytes, its checksum and its chain are never this file's matter.
+import { drawable, isFromRight, lettersOf, mayRunWide, UNDRAWABLE, UNSEEN, widthOfLetters } from './letters.mjs'
 import { wrapWords } from './note-words.mjs'
 import { asText, pdfHand } from './pdf-hand.mjs'
 import { serverLetters } from './server-letters.mjs'
 import { inkOf, linePieces, plainLine, shape, widthOf } from '../learn/certificate-type.mjs'
 
 // eslint-disable-next-line no-control-regex -- control characters are what this removes
-const clean = (value) => String(value ?? '').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '')
+const clean = (value) => drawable(String(value ?? '').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, ''), '\ufffd')
 const ASCII = { '‘': "'", '’': "'", '“': '"', '”': '"', '–': '-', '—': '-', '…': '...', '\u00a0': ' ', '•': '*', '·': '-' }
 const OUTSIDE = /[^\n\x20-\x7e¡-ÿ]/g
 /** Text the PDF's standard font can write (WinAnsi); anything else becomes '?'. */
@@ -112,14 +112,16 @@ export async function paperLetters(pdf, record, { draw = drawn, letters = server
   const holds = needsLetters(JSON.stringify(record)) ? await letters() : () => false
   const later = []
   const missing = new Set()
+  const undrawable = new Set()
   const lacking = (role, text) => lettersOf(plainLine(text)).filter((letter) => letter !== ' ' && !shape(role, letter).runs[0]?.face)
     .flatMap((letter) => [...letter].filter((ch) => !UNSEEN.test(ch) && !holds(ch)))
 
   return {
-    title: (text) => (needsLetters(text) ? plainLine(text) : pdfSafe(text)),
-    draws: (text) => !lacking('text', text).length,
+    title: (text) => (needsLetters(text) ? plainLine(clean(text)) : pdfSafe(text)),
+    draws: (text) => !String(text).match(UNDRAWABLE) && !lacking('text', text).length,
     lines(text, { font, size, width, role = 'text', ours = false }) {
       if (!needsLetters(text)) return pdfLines(text, font, size, width).map((line) => ({ text: line }))
+      for (const sign of String(text).match(UNDRAWABLE) ?? []) undrawable.add(sign.codePointAt(0))
       return paragraphsOf(clean(text), (all) => all).flatMap((paragraph) => {
         for (const ch of lacking(role, paragraph)) missing.add(ch.codePointAt(0))
         const fromRight = !ours && isFromRight(paragraph)
@@ -134,8 +136,14 @@ export async function paperLetters(pdf, record, { draw = drawn, letters = server
       else if (line.text) later.push({ page, line, x, y, size, color: hex(color) })
     },
     smallPrint() {
-      const codes = [...missing].sort((a, b) => a - b).map((code) => `U+${code.toString(16).toUpperCase().padStart(4, '0')}`)
-      return codes.length ? `Where a letter above is an empty box, this server has no font for it: ${codes.slice(0, 40).join(', ')}${codes.length > 40 ? ` and ${codes.length - 40} more` : ''}. The record itself holds it.` : ''
+      const named = (all) => {
+        const codes = [...all].sort((a, b) => a - b).map((code) => `U+${code.toString(16).toUpperCase().padStart(4, '0')}`)
+        return `${codes.slice(0, 40).join(', ')}${codes.length > 40 ? ` and ${codes.length - 40} more` : ''}`
+      }
+      return [
+        missing.size ? `Where a letter above is an empty box, this server has no font for it: ${named(missing)}. The record itself holds it.` : '',
+        undrawable.size ? `U+FFFD, the replacement sign, stands above for a sign that cannot be shown on paper: ${named(undrawable)}. The record itself holds it.` : '',
+      ].filter(Boolean).join(' ')
     },
     async end() {
       if (!later.length) return

@@ -133,7 +133,7 @@ export function ribbonTails({ x, y, r, color }) {
 export function badgeLook({ name, title = '', projectId = '', color, issuer = 'Slatebox', expired = false } = {}) {
   const t = tones(color)
   const line = (role, text, y, size, paint, more) => ({ role, text, x: 200, y, size, color: paint, anchor: 'middle', ...more })
-  const set = fitLines('title', plainLine(name) || 'Course badge', { width: 212, sizes: [34, 31, 28, 25, 22], most: 3 })
+  const set = fitLines('title', plainLine(name) || 'Course badge', { width: 212, sizes: [34, 31, 28, 25, 22, 20, 18, 16], most: 3 })
   const step = set.size * leadOf('title', set.lines, 1.06)
   // emblem, name and issuer stand as one group in the middle of the round
   const under = Math.max(32, inkOf(shape('title', set.lines.at(-1)).runs).down * set.size + 23)
@@ -267,7 +267,7 @@ export function certificateLook(view, { paper = 'letter', code = null } = {}) {
     if (learned.label) put('strong', [learned.label], 15 * k, t.ink, Math.max(38 * k, foot + 11 * k))
     const said = learned.label ? { size: 16 * k, lines: topicLines(learned.topics, { width: 690, size: 16 * k, most: 3 }) } : one('text', learned.text, { width: 640, sizes: [16, 15, 14], most: 2 })
     said.lines.forEach((l, i) => set.push({ role: 'text', text: l, size: said.size, color: t.quiet, gap: i ? said.size * leadOf('text', said.lines, 1.42) : learned.label ? 25 * k : Math.max(36 * k, foot + 12 * k) }))
-    if (facts) put('strong', [facts], 15 * k, t.ink, 30 * k)
+    if (facts) put('strong', [facts], 15 * k, t.ink, said.lines.length ? 30 * k : Math.max(38 * k, foot + 11 * k))
     return set
   }
   let set

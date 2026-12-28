@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import * as fontkit from 'fontkit'
 import { fontHome } from '../methods/presentationCard.mjs'
-import { breaksOf, lettersOf, mayRunWide, RIGHT_TO_LEFT, UNSEEN, widthOfLetters } from '../common/letters.mjs'
+import { breaksOf, drawable, lettersOf, mayRunWide, RIGHT_TO_LEFT, UNSEEN, widthOfLetters } from '../common/letters.mjs'
 
 // role → [package, weight, style]
 export const FACES = Object.freeze({
@@ -60,11 +60,13 @@ function faceOf(role, code) {
   return null
 }
 
-// How wide letters no font here holds come out in the one that draws them, em: a quarter more for those that may run wide.
-const guess = (text) => widthOfLetters(text) * (mayRunWide(text.replaceAll('ー', '')) ? 1.25 : 1)
+// How wide letters no font here holds come out in the one that draws them, em: a quarter more for those that may run wide. Khmer and
+// Tamil never come out wider than they are counted (letters.mjs), in the image's fonts, regular and bold.
+const AS_COUNTED = /[ー\p{Script=Khmer}\p{Script=Tamil}]/gu
+const guess = (text) => widthOfLetters(text) * (mayRunWide(text.replace(AS_COUNTED, '')) ? 1.25 : 1)
 
 /** A text on one line, as plain words: no line breaks, controls or unseen signs that turn a line round. */
-export const plainLine = (value) => String(value ?? '').toWellFormed().normalize('NFC').replace(/[\p{Cc}\u2028\u2029\u202a-\u202e\u2066-\u2069]/gu, ' ').replace(/\s+/g, ' ').trim()
+export const plainLine = (value) => drawable(value).normalize('NFC').replace(/[\p{Cc}\u2028\u2029\u202a-\u202e\u2066-\u2069]/gu, ' ').replace(/\s+/g, ' ').trim()
 
 /**
  * What of a word a glyph stands for, from `at` on; '' for one that adds to the glyph before it. The font's own list is asked, as

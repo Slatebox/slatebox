@@ -15,6 +15,11 @@ export const isFromRight = (text) => RIGHT_TO_LEFT.test(/\p{L}/u.exec(text ?? ''
 
 export { plainText } from './note-words.mjs'
 
+/** Signs no picture can hold, besides control characters: U+FFFE, U+FFFF and half a letter. */
+export const UNDRAWABLE = /[\ufffe\uffff\p{Cs}]/gu
+/** A text without the signs no picture can hold (one of them and none of it is drawn). instead: what stands for one that is no control character. */
+export const drawable = (value, instead = '') => String(value ?? '').replace(UNDRAWABLE, instead).replace(/[\u0000-\u0008\u000e-\u001f]/g, '').replace(/[\u000b\u000c]/g, ' ')
+
 // Text whose every character is a letter of its own (Latin, Greek, Cyrillic, Chinese, Japanese, Korean): counted quickly.
 const APART = /^[\x20-\u02ff\u0370-\u0482\u048a-\u052f\u1e00-\u1fff\u2010-\u2027\u3000-\u3029\u3030-\u3098\u309b-\u30ff\u4e00-\u9fff\uac00-\ud7a3\uff00-\uff9d]*$/
 const segmenter = new Intl.Segmenter('en', { granularity: 'grapheme' })
@@ -22,7 +27,7 @@ const segmenter = new Intl.Segmenter('en', { granularity: 'grapheme' })
 export const lettersOf = (text) => (APART.test(text) ? Array.from(text) : Array.from(segmenter.segment(text), (part) => part.segment))
 
 // How wide letters no bundled font holds come out in the fonts that hold them, in em (measured in Chromium).
-const WIDTHS = [[0x590, 0x5ff, 0.48], [0x600, 0x8ff, 0.4], [0x900, 0xb7f, 0.64], [0xb80, 0xbff, 0.89], [0xc00, 0xdff, 0.71], [0xe00, 0xeff, 0.57], [0x1100, 0x11ff, 0.87], [0xac00, 0xd7af, 0.87], [0xfb1d, 0xfb4f, 0.48], [0xfb50, 0xfeff, 0.4], [0x1200, 0x1fffff, 1]]
+const WIDTHS = [[0x590, 0x5ff, 0.48], [0x600, 0x8ff, 0.4], [0x900, 0xb7f, 0.64], [0xb80, 0xbff, 0.89], [0xc00, 0xdff, 0.71], [0xe00, 0xeff, 0.57], [0x1100, 0x11ff, 0.87], [0xac00, 0xd7af, 0.87], [0xfb1d, 0xfb4f, 0.48], [0xfb50, 0xfeff, 0.4], [0x1200, 0x177f, 1], [0x1780, 0x17ff, 0.64], [0x1800, 0x1fffff, 1]]
 /** How wide letters are that no bundled font holds, in em. A space among them is a space. */
 export function widthOfLetters(text) {
   let width = 0

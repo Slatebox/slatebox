@@ -12,10 +12,12 @@ import { fitLines, inkOf, shape, widthOf } from '../web/app/server/learn/certifi
 import { COURSE_EMBLEMS, EMBLEMS, emblemFor } from '../web/app/imports/api/common/learn/badge-emblems.mjs'
 import { LIBRARY_COURSES } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
 import { slateSvg } from '../web/app/server/attestations/render.mjs'
-import { shareCardSvg } from '../web/app/server/learn/badge-images.mjs'
+import { liveBadgeSvg, shareCardSvg } from '../web/app/server/learn/badge-images.mjs'
 import { courseOgSvg, loadFaces } from '../web/app/server/learn/course-og.mjs'
 import { verifyPage } from '../web/app/server/attestations/verify-page.mjs'
+import { asText } from '../web/app/server/common/pdf-hand.mjs'
 import { linesToSet } from '../web/app/server/common/set-text.mjs'
+import { renderSvgToPng } from '../web/app/server/common/render-svg.mjs'
 import { routesFor, world } from './learn-test-world.mjs'
 import { pdfWords } from './certificate-pdf-read.mjs'
 
@@ -225,6 +227,57 @@ test('no name, title or school can become markup, in any script: certificate, ba
   }
 })
 
+test('a badge says its whole name in Khmer, and in Tamil and German words too long for its larger sizes', () => {
+  for (const name of ['ភាសាខ្មែរ', 'សុវត្ថិភាពទិន្នន័យ', 'தகவல்பாதுகாப்பு', 'Datenschutzgrundverordnung']) {
+    const said = words(badgeLook({ name, title: name, issuer: 'Ana' })).filter((s) => s.role === 'title')
+    assert.equal(said.map((s) => s.text).join(''), name)
+    for (const s of said) assert.ok(widthOf('title', s.text, s.size) <= 212, `${name}: ${s.size}`)
+  }
+  assert.ok(badgeLook({ name: 'ភាសាខ្មែរ' }).shapes.find((s) => s.role === 'title').size >= 28)
+})
+
+test('a score with no topics over it stands clear of the title, however deep its letters go', () => {
+  for (const title of ['ការការពារទិន្នន័យផ្ទាល់ខ្លួន', 'ကိုယ်ရေးအချက်အလက် ကာကွယ်ရေး', 'Judging agency']) for (const paper of ['letter', 'a4']) {
+    const said = words(certificateLook(view({ course: { projectId: 'p', title, version: 1 }, badge: { name: title, color: '#2b6cb0' }, checks: [] }), { paper }))
+    const score = said.find((s) => s.text.startsWith('Score 12 of 14'))
+    const last = said.filter((s) => s.role === 'title' && s.y < score.y).at(-1)
+    const air = score.y - inkOf(shape('strong', score.text).runs).up * score.size - last.y - inkOf(shape('title', last.text).runs).down * last.size
+    assert.ok(air >= score.size * 0.6, `${title}, ${paper}: ${air.toFixed(1)} under the title`)
+  }
+})
+
+test('a sign no picture can hold is left out of a name or title: every picture is still made, and the record keeps it', async () => {
+  for (const sign of ['\u0001', '\u0008', '\uffff', '\ufffe', '\ud800']) for (const letter of ['a', '王']) {
+    const name = `An${sign}${letter}`
+    const one = view({ learner: { name }, course: { projectId: 'p', title: name, version: 1 }, badge: { name, color: '#2b6cb0' }, checks: [{ title: name }], issuer: name, issuedBy: { name, library: false } })
+    const kept = JSON.stringify(one)
+    const pictures = { certificate: certificateSvg(one), badge: badgeSvg({ name, title: name, issuer: name }), live: liveBadgeSvg(one, { name }), share: shareCardSvg(one, { name, faces: FONTS }) }
+    for (const [what, svg] of Object.entries(pictures)) assert.ok((await renderSvgToPng(svg)).png.length > 100, `${what} ${JSON.stringify(sign)}`)
+    assert.ok(said(certificateLook(one)).includes(`An${letter}`))
+    assert.ok((await certificatePdf(one)).length > 1000)
+    assert.equal(JSON.stringify(one), kept)
+  }
+  // a line break of a word processor is still a space
+  assert.ok(said(certificateLook(view({ learner: { name: 'Ana\u000bLee' } }))).includes('Ana Lee'))
+})
+
+test('every line of a name written from the right is set from the right, one that begins in English too', () => {
+  const lines = (name, most) => {
+    const svg = certificateSvg(view({ learner: { name }, checks: [] }))
+    return [...svg.matchAll(/<text([^>]*)>([^<]*)</g)].filter(([, , text]) => most.includes(text)).map(([, set]) => /direction="rtl"/.test(set))
+  }
+  const run = { text: 'Vol 2 שלום', x: 0, width: 5, hangs: 'start' }
+  const way = (more) => asText(run, run.text, { role: 'name', size: 10, color: '#000000', ...more }, 0, 0)
+  assert.ok(!way({}).includes('direction="rtl"'))
+  assert.match(way({ fromRight: true }), /text-anchor="end" direction="rtl"/)
+  assert.ok(!asText({ ...run, text: 'שלום' }, 'שלום', { role: 'name', size: 10, color: '#000000', fromRight: false }, 0, 0).includes('direction="rtl"'))
+  // and the certificate says so of each of its lines
+  const long = 'שלומית אברהמסון כהן מזרחי בן דוד הלוי Vol 2 שלום רבקה אברהמסון כהן מזרחי'
+  const own = words(certificateLook(view({ learner: { name: long } }))).filter((s) => s.role === 'name')
+  assert.ok(own.length > 1 && own.every((s) => s.fromRight === true))
+  assert.deepEqual(lines(long, own.map((s) => s.text)), own.map(() => true))
+})
+
 test('the paper a reader most likely has', () => {
   assert.deepEqual(['en-US,en;q=0.9', 'en-CA', 'es-MX', 'en-GB,en', 'de-DE', 'zh-Hant-TW', 'en', undefined].map(paperFor), ['letter', 'letter', 'letter', 'a4', 'a4', 'a4', 'letter', 'letter'])
 })
@@ -253,6 +306,28 @@ test('/verify: the certificate on the page, its PDF and picture; none of them on
   const gone = (await call('/verify/:id', { id })).body
   assert.ok(!gone.includes('/certificate.') && gone.includes('was revoked by its issuer'))
   for (const ext of ['svg', 'pdf', 'png']) assert.equal((await call('/verify/:id/certificate.:ext', { id, ext })).statusCode, 410, ext)
+})
+
+test('an answer that is not the picture is never kept by a browser, nor saved as one', async () => {
+  const t = await world()
+  await t.run(t.person('ana'), 'projects.share', { projectId: t.projectId, userId: 'ben', role: 'viewer' })
+  await t.read(t.person('ben'))
+  const id = (await t.submit(t.person('ben'), 2)).credential.certificateId
+  const fails = async () => { throw new Error('no picture') }
+  const all = [['/verify/:id/certificate.:ext', 'png'], ['/verify/:id/certificate.:ext', 'pdf'], ['/verify/:id/badge.:ext', 'png'], ['/verify/:id/credential.:ext', 'png'], ['/verify/:id/share.png'], ['/badges/:id.svg']]
+  const works = routesFor(t, { certificatePng: async () => Buffer.from('png'), sharePng: async () => Buffer.from('png'), faces: FONTS })
+  const broken = routesFor(t, { certificatePng: fails, badgePng: fails, sharePng: fails, faces: FONTS, log: () => {} })
+  for (const [path, ext] of all) {
+    const name = `${path} ${ext || ''}`
+    const good = await works(path, { id, ext })
+    assert.equal(good.statusCode, 200, name)
+    if (!path.includes('credential')) assert.match(good.headers['Cache-Control'], /max-age=\d+/, name)
+    const none = await works(path, { id: 'certnope0000000000000', ext })
+    assert.deepEqual([none.statusCode, none.headers['Cache-Control'], none.headers['Content-Disposition']], [404, 'no-store', undefined], name)
+    if (ext !== 'png' && !path.includes('share')) continue
+    const bad = await broken(path, { id, ext })
+    assert.deepEqual([bad.statusCode, bad.headers['Cache-Control'], bad.headers['Content-Disposition']], [500, 'no-store', undefined], name)
+  }
 })
 
 test('a completion record (a server with no signing key) has a page that opens, and never passes for a verifiable badge', () => {

@@ -11,11 +11,11 @@ import { ownChangeWords, STATEMENT_NOTE, saversWords } from '../../imports/api/c
 import { slateLineLayout } from 'slateboxjs/lines'
 import { stickyOutlineOf } from '../../imports/api/common/sticky-shape.mjs'
 import { wrapWords } from '../common/note-words.mjs'
-import { breaksOf, widthOfLetters } from '../common/letters.mjs'
+import { breaksOf, drawable, widthOfLetters } from '../common/letters.mjs'
 import { paperLetters } from '../common/paper-letters.mjs'
 import { MOST_WORK, textWork } from '../common/set-text.mjs'
 
-const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+const esc = (value) => drawable(value, '\ufffd').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 // eslint-disable-next-line no-control-regex -- control characters are what this removes
 const clean = (value) => String(value ?? '').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '')
 const COLOR = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/
