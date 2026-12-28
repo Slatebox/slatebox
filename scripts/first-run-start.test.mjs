@@ -217,6 +217,7 @@ test('the talk turned off since the page was opened: their words build a board, 
 const REQUESTS = [
   'Plan a two-hour kickoff for a new payments team of six: agenda with times, who prepares what',
   'Agenda for a one-hour planning meeting with five people: goals, risks, next steps',
+  'Draft a 3pm meeting agenda: goals, risks, next steps',
   'Plan a weekend trip to Lisbon for four: flights, hotel, food budget',
   'A trip to Lisbon in May: flights, hotel, things to see',
   'Rome weekend, two people, 800 euros',

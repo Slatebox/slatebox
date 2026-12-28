@@ -20,7 +20,7 @@ import { tooLongLine } from '../../../api/common/words-limit.mjs'
  */
 export default function MakeBox({ text, onText, row = null, onClear, onSubmit, ready, inputRef, big = false, focus = false, button = true, input = {}, files = null, over = false }) {
   const pictures = useArt(), longId = useId()
-  const phone = useMediaQuery((theme) => theme.breakpoints.down('sm'), { noSsr: true })
+  const phone = useMediaQuery('(max-width:599.95px)', { noSsr: true })
   // more words than are read at once stay in the box, whole, and nothing is made of them until they fit
   const long = tooLongLine(text), go = ready && !long
   // a file that did not go up belongs to what they ask for: nothing is made without it

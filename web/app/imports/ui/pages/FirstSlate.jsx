@@ -255,11 +255,11 @@ export default function FirstSlate() {
       keepStart({ job: plan?.job, with: plan?.with, via: answer.via === 'talk' || answer.via === 'fallback' ? 'text' : answer.via }, answer.make)
       setPrompt('')
       setAIContext(null)
-      // made here: on a phone it opens editing (phoneView.mjs)
-      openMadeSlateEditing(shareId)
       // the next message, begun meanwhile, is written on in Ask Slatebox there (shellHandover.mjs handNext)
       const goesOn = words => keepAskDraft(shareId, words)
       goesOn(nextWords()?.input.value || next.current)
+      // made here: on a phone it opens editing (phoneView.mjs)
+      openMadeSlateEditing(shareId)
       navigate('/canvas/' + shareId, { replace: true })
       leaveShell({ lost: goesOn })
     } catch (err) {

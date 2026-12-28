@@ -304,6 +304,8 @@ const headingSays = (heading, parts) => {
   const head = headNoun(heading)
   if (COMPARES.test(heading)) return 'made'
   if (THINGS.test(head)) return 'things'
+  // "meeting friday 3pm agenda: budget, hiring, office": the points of a meeting that stands, written down
+  if (/\S\s+agenda$/i.test(head) && /\b\d{1,2}(?::\d\d)?\s?(?:am|pm|uhr|h)\b|\b\d{1,2}:\d\d\b/i.test(head)) return null
   return MADE_THING.test(head) || MADE_THING.test(heading.trim()) || parts.filter(part => FACET.test(part.trim())).length > 1 ? 'made' : null
 }
 const measures = parts => parts.some(part => MEASURE.test(part) && !/^\d+$/.test(part))
