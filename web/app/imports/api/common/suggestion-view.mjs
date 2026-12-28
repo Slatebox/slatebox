@@ -40,21 +40,39 @@ export function withBottomRoom(box) {
   return box ? { ...box, height: box.height + BOTTOM_ROOM } : box
 }
 
-/** Where one action stands, for the conversation: 'pending' (any item waits), 'kept', 'discarded', 'mixed', or null. */
+/** Why a note's own words stood against the agent's at a Keep (suggestion-keep.mjs refuses that item with it). */
+export const WORDS_STAY = 'Someone changed the words in a note since, so they stay.'
+
+/** Where one action stands, for the conversation: 'pending' (any item waits), 'kept', 'left' (kept, and none of it could land), 'discarded', 'mixed', or null. */
 export function actionChoice(action) {
   const items = Array.isArray(action?.items) ? action.items : []
   if (!items.length) return null
   if (items.some((item) => item.state === 'pending')) return 'pending'
   const kept = items.some((item) => item.state === 'kept' || item.state === 'applied')
   const dropped = items.some((item) => item.state === 'discarded' || item.state === 'refused' || item.state === 'undone')
-  return kept && dropped ? 'mixed' : kept ? 'kept' : dropped ? 'discarded' : null
+  return kept && dropped ? 'mixed' : kept ? 'kept' : items.some((item) => item.state === 'refused') ? 'left' : dropped ? 'discarded' : null
 }
 
 /** The conversation's words once an action is decided (null while it waits or is gone). */
-export const CHOICE_WORDS = Object.freeze({ kept: 'Kept on the slate.', discarded: 'Discarded.', mixed: 'Partly kept on the slate.' })
+export const CHOICE_WORDS = Object.freeze({ kept: 'Kept on the slate.', discarded: 'Discarded.', left: 'Nothing was kept.', mixed: 'Partly kept on the slate.' })
 
 /** Why a Keep left something out, each reason once, or null when it kept all (suggestions.decide's answer). */
 export const notKeptWords = (out) => [...new Set((out?.refused ?? []).map(({ reason }) => reason).filter(Boolean))].join(' ') || null
+
+/** The agent's words a Keep left out because newer ones stand in the note: [{ nodeId, text }], to be used after all. `refused`: only these (suggestions.decide's answer). */
+export const wordsLeftOut = (actions, refused = null) => (actions ?? []).flatMap((action) => (action?.items ?? [])
+  .filter((item) => typeof item.changes?.text === 'string' && (refused
+    ? refused.some((one) => one.actionId === action.actionId && one.itemId === item.id && one.reason === WORDS_STAY)
+    : item.state === 'refused' && item.reason === WORDS_STAY))
+  .map((item) => ({ nodeId: item.nodeId, text: item.changes.text })))
+
+/** What the conversation says of a Keep that left something out: why, each reason once. */
+export function leftWords(action) {
+  const state = actionChoice(action)
+  if (state !== 'left' && state !== 'mixed') return CHOICE_WORDS[state] ?? null
+  const why = notKeptWords({ refused: action.items.filter((item) => item.state === 'refused') })
+  return [CHOICE_WORDS[state], why].filter(Boolean).join(' ')
+}
 
 /** An agent's waiting suggestions without the changes outside Slatebox among them (an item's card). */
 export const withoutCards = (actions) => actions

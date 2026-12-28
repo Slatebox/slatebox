@@ -31,7 +31,8 @@ import { undoMoves, useAgentBoardMoves } from './presence/AgentBoardMoves'
 import EnterpriseSlot from '../common/EnterpriseSlot'
 import Hexagon from './AgentMark'
 import { canvasOpened, expectOwnRuns, openCanvas } from '../../api/client/ownRuns.mjs'
-import { notKeptWords, suggestionView, withoutCards } from '../../api/common/suggestion-view.mjs'
+import { notKeptWords, suggestionView, withoutCards, wordsLeftOut } from '../../api/common/suggestion-view.mjs'
+import { nextStep, sendEdit } from '../../api/client/photoSteps.mjs'
 import held from '../../api/common/design/held.mjs'
 import useOutsideApps from '../common/useOutsideApps'
 
@@ -112,12 +113,24 @@ export function coveredEdges(engine) {
 const decide = (shareId, input) => {
   const asked = Meteor.callAsync('suggestions.decide', { shareId, ...input })
   // (what could not be kept is said, whichever Keep it was: a person's own newer words in the note, for one)
-  asked.then((out) => { const left = notKeptWords(out); if (left) window.dispatchEvent(new CustomEvent(NOT_KEPT, { detail: { shareId, left } })) }).catch(() => {})
+  asked.then((out) => { const left = notKeptWords(out); if (left) window.dispatchEvent(new CustomEvent(NOT_KEPT, { detail: { shareId, left, refused: out.refused } })) }).catch(() => {})
   const slate = input.decision === 'keep' ? openCanvas(shareId) : null
   return slate ? expectOwnRuns(slate, asked, (out) => (out?.kept?.length ? out.revisions ?? out.revision : null)) : asked
 }
 /** Keep or Discard from outside the canvas (the conversation's SuggestionChoice): the same decision as the frame's buttons. */
 export const decideSuggestions = decide
+
+export const NOTE_NOT_THERE = 'The note is locked or no longer on the slate.'
+/** An agent's words a Keep left out, put into their notes after all: this person's own change, one step of Undo. → whether any went in */
+export function putAgentWords(shareId, words) {
+  const slate = openCanvas(shareId)
+  const there = words.filter(({ nodeId }) => { const options = (slate?.v2 ?? slate)?.getNode?.(nodeId)?.options; return options && !options.isLocked })
+  if (!there.length) return false
+  nextStep(slate)
+  sendEdit(slate, there.map(({ nodeId, text }) => ({ type: 'onNodeTextChanged', data: { id: nodeId, text } })))
+  nextStep(slate)
+  return true
+}
 
 // A suggestion a person's own ask just placed (Compare looks' "Use this one") is brought into view once its group is
 // drawn (suggestion-view.mjs): the conversation asks for it by action id, the listener of that slate moves the view.
@@ -152,6 +165,7 @@ export default function AgentPresenceListener({ slate, canEdit = false }) {
   const canAct = useRef(canEdit)
   canAct.current = canEdit
   const [told, setTold] = useState('')
+  const [leftOut, setLeftOut] = useState([])
   // Each drawing loads only when it is needed: the agents' pointers (slateboxjs/presence) when the first agent
   // arrives, the suggestions (slateboxjs/suggestions: ghosts, frames, Keep and Discard) when the first suggestion
   // waits. A slate no agent works on fetches neither.
@@ -167,7 +181,11 @@ export default function AgentPresenceListener({ slate, canEdit = false }) {
   // (on a phone a page of a design fills the canvas: no name is drawn over it)
   const pointed = (records) => held.bar?.offPages(records, engineOf(slate)) ?? records
   useEffect(() => {
-    const left = ({ detail }) => { if (detail.shareId === slate?.shareId) setTold(detail.left) }
+    const left = ({ detail }) => {
+      if (detail.shareId !== slate?.shareId) return
+      setTold(detail.left)
+      setLeftOut(wordsLeftOut(latest.current.actions, detail.refused))
+    }
     window.addEventListener(NOT_KEPT, left)
     return () => window.removeEventListener(NOT_KEPT, left)
   }, [slate?.shareId])
@@ -261,7 +279,9 @@ export default function AgentPresenceListener({ slate, canEdit = false }) {
   useEffect(() => {
     presence.current?.set(pointed(all))
   }, [all])
-  return <Snackbar open={Boolean(told)} autoHideDuration={5000} onClose={() => setTold('')} message={told} />
+  const over = () => { setTold(''); setLeftOut([]) }
+  return <Snackbar open={Boolean(told)} autoHideDuration={leftOut.length ? 12000 : 5000} onClose={over} message={told}
+    action={leftOut.length ? <Button color="inherit" size="small" data-agent-words-use="" onClick={() => { const put = putAgentWords(slate?.shareId, leftOut); over(); if (!put) setTold(NOTE_NOT_THERE) }}>Use the agent’s words</Button> : null} />
 }
 
 /** The agents on this slate's roster, as the corner's pill and menu list them (agentsOnRoster). */

@@ -1,22 +1,45 @@
 // Keep and Discard for a suggestion placed from the conversation (suggestion-view.mjs), beside its reply: the same
 // decision as the canvas frame's Keep all / Discard all (decideSuggestions), read from the same published action,
 // so deciding in either place resolves both. "Show it" brings it into view again after the person moved away.
+// Words of the agent's that a Keep left out, because someone had written newer ones in the note, stand here with a button
+// that puts them into the note after all: one step of Undo brings the newer ones back.
 import React, { useState } from 'react'
+import { useAtomValue } from 'jotai'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
-import { decideSuggestions, revealSuggestion, useAgentSuggestions } from './AgentPresenceListener'
-import { CHOICE_WORDS, actionChoice } from '../../api/common/suggestion-view.mjs'
+import { NOTE_NOT_THERE, agentControlsAtom, decideSuggestions, putAgentWords, revealSuggestion, useAgentSuggestions } from './AgentPresenceListener'
+import { actionChoice, leftWords, wordsLeftOut } from '../../api/common/suggestion-view.mjs'
+
+function AgentWords({ shareId, words }) {
+  const canEdit = useAtomValue(agentControlsAtom)
+  const [said, setSaid] = useState('')
+  const use = () => setSaid(putAgentWords(shareId, words) ? 'The agent’s words are in the note now. Undo brings the other words back.' : NOTE_NOT_THERE)
+  return (
+    <Box data-agent-words="" sx={{ mt: 0.5 }}>
+      <Typography variant="body2" color="text.secondary">The agent’s version:</Typography>
+      {words.map(({ nodeId, text }) => <Typography key={nodeId} variant="body2" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: 160, overflow: 'auto' }}>“{text}”</Typography>)}
+      {said ? <Typography variant="body2" color="text.secondary" role="status">{said}</Typography>
+        : canEdit && <Button size="small" sx={{ ml: -0.5 }} data-agent-words-use="" onClick={use}>Use the agent’s words</Button>}
+    </Box>
+  )
+}
 
 export default function SuggestionChoice({ shareId, actionId }) {
   const { actions } = useAgentSuggestions(shareId)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const state = actionChoice(actions.find((action) => action.actionId === actionId))
+  const left = wordsLeftOut(actions.filter((action) => action.actionId === actionId))
   // What keeping it also does to the slate's real size, in the server's words.
   const alsoSets = actions.find((action) => action.actionId === actionId)?.alsoSets
   if (!state) return null
-  if (state !== 'pending') return <Typography variant="body2" color="text.secondary" data-suggestion-choice={state}>{CHOICE_WORDS[state]}</Typography>
+  if (state !== 'pending') return (
+    <Box data-suggestion-choice={state}>
+      <Typography variant="body2" color="text.secondary">{leftWords(actions.find((action) => action.actionId === actionId))}</Typography>
+      {left.length > 0 && <AgentWords shareId={shareId} words={left} />}
+    </Box>
+  )
   const choose = async (decision) => {
     setBusy(true)
     setError('')

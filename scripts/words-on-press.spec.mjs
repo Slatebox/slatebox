@@ -86,8 +86,10 @@ for (const width of [1440, 390]) test(`${width}: what is typed is everybody's at
     // 3D
     if (!touch) {
       await write('d', 'Before 3D')
-      await mara.locator('[data-solid-switch] .sb-solid-side', { hasText: '3D' }).click({ timeout: 15000 })
-      await reaches('d', 'Before 3D', 'the press on 3D')
+      // (3D is behind a setting: where it is off, a press on the empty slate)
+      const solid = mara.locator('[data-solid-switch] .sb-solid-side', { hasText: '3D' }), on = await solid.count() > 0
+      if (on) await solid.click({ timeout: 15000 }); else await press(1200, 420)
+      await reaches('d', 'Before 3D', on ? 'the press on 3D' : 'a press on the empty slate')
     }
     const later = await context.newPage()
     await open(later, shareId)
@@ -106,5 +108,53 @@ for (const width of [1440, 390]) test(`${width}: what is typed is everybody's at
     await press(...await middle(mara, two))
     await reaches(one, 'Write the note', 'a card, then a press on the next card')
     if (SHOTS) await mara.screenshot({ path: `${SHOTS}/${width}.png` })
+  } finally { await removeDisposable(mara).catch(() => {}); await context.close() }
+})
+
+for (const way of ['Keep on the note', 'Keep all']) test(`a person's words and an agent's older suggestion for the same note: ${way} leaves theirs and says so`, async ({ browser }) => {
+  const context = await browser.newContext({ serviceWorkers: 'block', ...SIZES[1440] }), mara = await context.newPage()
+  try {
+    await signUpDisposable(mara, ORIGIN, 'wordskept')
+    const id = hex(8), shareId = hex(5)
+    const node = (nid, text, x) => ({ options: { id: nid, text, xPos: x, yPos: 9000, width: 180, height: 110 }, relationships: { associations: [] } })
+    await call(mara, 'slates.update', { slate: { shareId, options: { id, name: 'Kept', isPublic: false, isPrivate: true, isUnlisted: false }, nodes: [node('a', 'Alpha', 9000), node('b', 'Bravo', 9300)] } })
+    await open(mara, shareId)
+    const { token } = await call(mara, 'apiTokens.create', { name: 'words probe', scopes: ['slates:read', 'slates:write'] })
+    const headers = { authorization: `Bearer ${token}`, 'content-type': 'application/json' }
+    const read = async () => (await mara.request.get(`${ORIGIN}/api/v1/slates/${shareId}`, { headers })).json()
+    const now = await read()
+    const change = (nid, text) => ({ kind: 'update_nodes', target: { ids: [nid] }, changes: { text } })
+    const sent = await mara.request.post(`${ORIGIN}/api/v1/slates/${shareId}/operations`, { headers, data: { expectedRevision: now.revision ?? now.slate?.revision ?? 0, plan: { message: 'Sharper', operations: [change('a', 'The agent wrote this'), change('b', 'Bravo, sharper')] } } })
+    expect(sent.status()).toBe(202)
+    const keep = (words) => mara.getByRole('button', { name: new RegExp(`^Keep the suggestion .*to “${words}”`) })
+    await expect(keep('The agent wrote this')).toBeAttached({ timeout: 30000 })
+    await expect(keep('Bravo, sharper')).toBeAttached()
+    await mara.evaluate(() => window.slate.v2.nodes.one('a').editor.startInline())
+    await mara.keyboard.press('ControlOrMeta+a'); await mara.keyboard.type('First send five to ourselves', { delay: 15 }); await mara.keyboard.press('Escape')
+    await mara.waitForTimeout(2500)
+    if (way === 'Keep all') {
+      await mara.getByRole('button', { name: 'Waiting for you' }).first().click({ timeout: 15000 })
+      await mara.locator('[data-keep-all]').click({ timeout: 15000 })
+    } else {
+      await keep('Bravo, sharper').click({ timeout: 15000 })
+      await expect.poll(async () => (await texts(mara)).b, { timeout: 20000 }).toBe('Bravo, sharper')
+      await keep('The agent wrote this').click({ timeout: 15000 })
+    }
+    await expect.poll(async () => (await texts(mara)).b, { timeout: 20000 }).toBe('Bravo, sharper')
+    await mara.waitForTimeout(2500)
+    expect((await texts(mara)).a).toBe('First send five to ourselves')
+    // (the words first: a build without the cure goes red because they were replaced)
+    await expect(mara.getByText('Someone changed the words in a note since, so they stay.')).toBeVisible({ timeout: 20000 })
+    const later = await context.newPage()
+    await open(later, shareId)
+    expect(await texts(later)).toEqual({ a: 'First send five to ourselves', b: 'Bravo, sharper' })
+    // the agent's words after all, in one press; Undo brings one's own back
+    await mara.locator('[data-agent-words-use]').first().click({ timeout: 5000 })
+    await expect.poll(async () => (await texts(later)).a, { timeout: 8000 }).toBe('The agent wrote this')
+    await mara.waitForTimeout(700)
+    await mara.evaluate(() => window.slate.v2.undo())
+    await expect.poll(async () => (await texts(later)).a, { timeout: 8000 }).toBe('First send five to ourselves')
+    if (SHOTS) await mara.screenshot({ path: `${SHOTS}/${way.toLowerCase().replaceAll(' ', '-')}.png` })
+    say(way, 'left the person\'s words, kept the rest, and said so')
   } finally { await removeDisposable(mara).catch(() => {}); await context.close() }
 })

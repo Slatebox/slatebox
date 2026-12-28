@@ -4,7 +4,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { notKeptWords, CHOICE_WORDS, actionChoice, groupBox, placedActionId, suggestionView } from '../web/app/imports/api/common/suggestion-view.mjs'
+import { WORDS_STAY, leftWords, notKeptWords, wordsLeftOut, CHOICE_WORDS, actionChoice, groupBox, placedActionId, suggestionView } from '../web/app/imports/api/common/suggestion-view.mjs'
 import { usedLookWords } from '../web/app/imports/ui/components/infographics/picker-model.mjs'
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
@@ -54,6 +54,25 @@ test('the conversation reads where the action stands, as the canvas does', () =>
   assert.equal(actionChoice({ items: [{ state: 'kept' }, { state: 'discarded' }] }), 'mixed')
   assert.equal(actionChoice(undefined), null, 'gone (expired): nothing to offer')
   assert.equal(CHOICE_WORDS.kept, 'Kept on the slate.')
+})
+
+test('a Keep that kept nothing never reads Discarded: it says why, and has the agent\'s words to use after all', () => {
+  const item = { id: 'i1', kind: 'update', nodeId: 'a', changes: { text: 'The agent\'s' }, state: 'refused', reason: WORDS_STAY }
+  const action = { actionId: 'x', items: [item] }
+  assert.equal(actionChoice(action), 'left')
+  assert.equal(leftWords(action), `Nothing was kept. ${WORDS_STAY}`)
+  assert.deepEqual(wordsLeftOut([action]), [{ nodeId: 'a', text: 'The agent\'s' }])
+  const partly = { actionId: 'y', items: [item, { id: 'i2', kind: 'add', state: 'kept' }] }
+  assert.equal(actionChoice(partly), 'mixed')
+  assert.equal(leftWords(partly), `Partly kept on the slate. ${WORDS_STAY}`)
+  // another reason: said, with no words to use; a real Discard stays what it was
+  const locked = { actionId: 'z', items: [{ ...item, reason: 'The note is locked. Unlock it first.' }] }
+  assert.equal(leftWords(locked), 'Nothing was kept. The note is locked. Unlock it first.')
+  assert.deepEqual(wordsLeftOut([locked]), [])
+  assert.equal(leftWords({ items: [{ state: 'discarded' }] }), 'Discarded.')
+  // on the canvas: only what this Keep left out, before the list says so
+  const waits = { ...action, items: [{ ...item, state: 'pending', reason: undefined }] }
+  assert.deepEqual(wordsLeftOut([waits, partly], [{ actionId: 'x', itemId: 'i1', reason: WORDS_STAY }]), [{ nodeId: 'a', text: 'The agent\'s' }])
 })
 
 test('the panel\'s Keep and Discard are the canvas frame\'s Keep all / Discard all: one decide, one action, the same published list', () => {

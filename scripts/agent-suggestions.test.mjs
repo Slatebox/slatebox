@@ -1385,6 +1385,22 @@ test("Keep never replaces words a person wrote in the note since the agent read 
   assert.deepEqual([ids(w).includes("welcome"), ids(w).includes("second")], [true, false]);
 });
 
+test("a page of a design the agent would take away stays, with all that is on it, once somebody has written on it", async (t) => {
+  for (const wrote of [true, false]) {
+    const w = world();
+    t.after(() => w.close());
+    const agent = await w.principalFor(["slates:read", "slates:write"]);
+    const on = (id, extra) => { const made = structuredClone(w.slate("demo").nodes[1]); return { options: { ...made.options, id, name: id, ...extra }, relationships: { associations: [] } }; };
+    w.slate("demo").nodes.push(on("page", { text: "", xPos: 4000, yPos: 4000, width: 800, height: 800, page: { v: 1, preset: "custom", w: 800, h: 800, unit: "px", name: "P" } }),
+      on("words", { text: "On it", xPos: 4100, yPos: 4100, pageId: "page" }), on("more", { text: "Also on it", xPos: 4100, yPos: 4400, pageId: "page" }));
+    const made = await edit(w, agent, [{ kind: "delete_nodes", target: { ids: ["page", "words", "more", "second"] } }]);
+    await w.saveCore.save({ slateId: w.slate("demo")._id, actor: person(), source: "autosave", build: (now) => ({ set: { nodes: structuredClone(now.nodes).map((n) => (n.options.id === "words" ? { ...n, options: { ...n.options, ...(wrote ? { text: "An hour of my writing" } : { xPos: 4150 }) } } : n)) } }) });
+    const { body } = await decide(w, person(), { decision: "keep", actionId: made.body.suggestion.actionId });
+    assert.deepEqual(body.refused.map(({ reason }) => reason), wrote ? Array(3).fill("Someone changed words on this page since, so the page stays.") : []);
+    assert.deepEqual(["page", "words", "more", "second"].map((id) => ids(w).includes(id)), wrote ? [true, true, true, false] : [false, false, false, false]);
+  }
+});
+
 // A line an agent changes waits as the line as it was, taken away, and the line as it becomes, under the same id. Kept
 // apart they lost the line: the new one was refused as already there, and the old one went.
 const linesHere = (w) => w.slate("demo").nodes.flatMap((node) => (node.relationships?.associations ?? []).filter((line) => /^l\d/.test(line.id)).map((line) => [line.id, line.lineColor, line.label ?? ""]));

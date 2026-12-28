@@ -5,6 +5,7 @@
 // what Keep stores. Pure: no Meteor, no database.
 import { CONNECTOR_STYLE_KEYS, NODE_KEYS, applyPlanToJSON, readConnector, readNote, readPhoto, readPhotoValue } from 'slateboxjs/operations'
 import { readWritableNote } from './note-write.mjs'
+import { WORDS_STAY } from './suggestion-view.mjs'
 
 // The most operations one save takes: the engine's operationsPerPlan (slateboxjs/operations limits).
 export const KEEP_OPS_PER_SAVE = 50
@@ -160,8 +161,8 @@ export const removeOps = (nodeId) => [{ kind: 'delete_nodes', target: { ids: [no
 /** Whether a note (its stored options) is part of this page of a design. */
 export const isOnPage = (options, pageId) => !options?.page && options?.pageId === pageId
 
-const WORDS_STAY = 'Someone changed the words in a note since, so they stay.'
 const WROTE_IN = 'Someone changed the words in a note since, so it stays.'
+const WROTE_ON = 'Someone changed words on this page since, so the page stays.'
 /**
  * Whether the words of this item's note are someone's own, written since the agent read it (`was`: the words it read): no
  * Keep takes those away. Words a person kept from an agent, or an agent wrote directly, are nobody's of that kind, and
@@ -174,7 +175,7 @@ const wroteSince = (item, was, note, actions) => {
 }
 
 // Whether an item can still land on the slate as it is now, and why not.
-function refusal(item, nodes, adding, pagesGoing, changes, actions) {
+function refusal(item, nodes, adding, pagesGoing, changes, actions, pagesStay) {
   const notes = nodesById(nodes)
   const locked = (id) => notes.get(id)?.options?.isLocked === true
   const has = (id) => notes.has(id) || adding.has(id)
@@ -190,6 +191,8 @@ function refusal(item, nodes, adding, pagesGoing, changes, actions) {
       if (!note) return 'The note is no longer on the slate.'
       // the engine passes over what is locked, unless its page goes; a page that is locked keeps what is on it
       const page = [...pagesGoing].find((id) => isOnPage(note.options, id))
+      // (a page goes with all that is on it or not at all)
+      if (pagesStay.has(item.nodeId) || pagesStay.has(page)) return WROTE_ON
       if (page !== undefined) return locked(page) ? 'Its page is locked. Unlock the page first.' : null
       if (!locked(item.nodeId)) return wroteSince(item, item.node?.options?.text, note, actions) ? WROTE_IN : null
       return note.options.page ? 'The page is locked. Unlock it first.' : 'The note is locked. Unlock it first.'
@@ -305,12 +308,18 @@ export function planKeep(nodes, actions, picked) {
   const adding = new Set(picked.filter(({ item }) => item.kind === 'add').map(({ item }) => item.nodeId))
   const pagesOf = (entries) => new Set(entries.filter(({ item }) => item.kind === 'remove' && pagesOnSlate.has(item.nodeId)).map(({ item }) => item.nodeId))
   const removing = pagesOf(picked)
+  // a page somebody has written on since the agent read it stays, with what is on it
+  const stored = nodesById(nodes)
+  const staying = new Set([...removing].filter((id) => picked.some(({ item }) => {
+    const note = item.kind === 'remove' && stored.get(item.nodeId)
+    return note && isOnPage(note.options, id) && wroteSince(item, item.node?.options?.text, note, actions)
+  })))
   const refused = []
   const landing = []
   for (const entry of picked) {
     if (halves.has(entry.item.id)) continue
     const was = wasOf.get(entry.item.id)
-    const why = left.has(entry.item.id) ? LINE_STAYS : refusal(entry.item, nodes, adding, removing, Boolean(was), actions)
+    const why = left.has(entry.item.id) ? LINE_STAYS : refusal(entry.item, nodes, adding, removing, Boolean(was), actions, staying)
     if (was) (why ? refused : landing).push({ ...was, ...(why && { why }) })
     if (why) {
       refused.push({ ...entry, why })
