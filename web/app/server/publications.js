@@ -161,8 +161,9 @@ Meteor.publish(
       // other people's rows on a slate leave the page when this person may no longer read it; their own stay
       for (const shareId of new Set(others.map(row => row.slateShareId).filter(id => typeof id === 'string' && id))) {
         const slate = await findSlate({ shareId })
-        // (nor to someone who still waits for the notes of a quiz on it: learn/check-copy.mjs)
-        if (slate && await canReadComments(this.userId, slate, { inPage: true }) && !await waitsForNotes(this.userId, slate)) await showWhileReadable(this, slate, { ...shown, slateShareId: shareId, userId: { $ne: this.userId } })
+        // (not to someone who still waits for the notes of a quiz on it: learn/check-copy.mjs)
+        if (slate && await waitsForNotes(this.userId, slate)) continue
+        if (slate && await canReadComments(this.userId, slate, { inPage: true })) await showWhileReadable(this, slate, { ...shown, slateShareId: shareId, userId: { $ne: this.userId } })
       }
       return AIContent.find({ ...shown, userId: this.userId }) // bounded: one agent request's rows (aid)
     }
