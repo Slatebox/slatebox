@@ -365,16 +365,47 @@ test('the start page\'s own files come first and alone; the canvas once the page
   line.stands()
   await startPageFirst(() => Promise.resolve(), () => asked.push('canvas'), line)
   assert.deepEqual(asked, ['canvas'])
+  // designs off: the start page has no part of its own beside it, and comes first all the same
+  const plain = []
+  await startPageFirst((ids) => { plain.push(...ids); return Promise.resolve() }, () => plain.push('canvas'), line, { designs: false })
+  assert.deepEqual(plain, [START_CHUNKS[0], 'canvas'])
   // no start page here (a slate's own address): nothing to wait for
   assert.equal(await startLine().slate(), false)
   const read = (path) => readFileSync(new URL(`../web/app/${path}`, import.meta.url), 'utf8')
-  assert.match(read('client/canvas-prefetch.js'), /startPageFirst\(\(ids\) => prefetchSlateChunks\(module, ids\), canvas\)/)
+  assert.match(read('client/canvas-prefetch.js'), /if \(slate && opensStartPage\(window, \{ designs \}\)\) startPageFirst\(\(ids\) => prefetchSlateChunks\(module, ids\), canvas, startPage, \{ designs \}\)\n  else if \(slate\) canvas\(\)/)
   assert.match(read('client/canvas-prefetch.js'), /return prefetchSlateChunks\(module, SLATE_CHUNKS\)/)
   assert.match(read('client/enterprise.js'), /afterFirstSlate\(window, \(\) => startPage\.slate\(\)\.then\(\(came\) => \(came \? afterFirstSlate\(window, load, \{ press: false \}\) : load\(\)\)\)\)/)
   assert.match(read('client/main.jsx'), /if \(!account\.loading && route !== 'first'\) startPage\.stands\(\)/)
   assert.match(read('imports/ui/components/make/DoorPage.jsx'), /useEffect\(\(\) => \{ if \(drawn\) startPage\.stands\(\) \}, \[drawn\]\)/)
   assert.match(read('imports/ui/pages/FirstSlate.jsx'), /async function create\(answer\) \{\n\s+startPage\.stands\(\)/)
   assert.match(read('imports/ui/pages/FirstSlate.jsx'), /if \(!doors\) startPage\.stands\(\)/)
+})
+
+test('the start page comes first only for somebody who gets to see it: a blank slate never waits for it', async () => {
+  const { opensStartPage } = await import('../web/app/imports/api/client/start-arrival.mjs')
+  const { HOME_START_ATTR } = await import('../web/app/imports/api/common/home-start.mjs')
+  const { STORAGE_KEY } = await import('../web/app/imports/api/common/first-slate-stored.mjs')
+  const { START_SAVE_KEY } = await import('../web/app/imports/api/common/first-slate-route.mjs')
+  const visit = ({ path = '/new', search = '', hash = '', local = {}, session = {}, home = null, wide = false } = {}) => {
+    const store = (kept) => ({ getItem: (key) => kept[key] ?? null })
+    return { location: { pathname: path, search, hash }, localStorage: store(local), sessionStorage: store(session), matchMedia: () => ({ matches: wide }),
+      document: { referrer: '', documentElement: { getAttribute: (name) => (name === HOME_START_ATTR ? home : null) } } }
+  }
+  const answered = { [STORAGE_KEY]: '{"v":1}' }
+  for (const [name, at, asks] of [
+    ['a first visit', {}, true], ['/new/', { path: '/new/' }, true], ['/start', { path: '/start' }, true], ['a job named in the link', { search: '?job=week' }, true],
+    ['their words in the link', { search: '?say=plan%20a%20retro', local: answered }, true], ['a first visit on /', { path: '/', home: '/new?ref=slatebox.com' }, true],
+    ['an answered browser on /', { path: '/', home: '/new', local: answered }, false], ['/ for anyone else', { path: '/' }, false], ['answered before', { local: answered }, false],
+    ['an empty slate', { search: '?empty=1' }, false], ['a brief', { hash: '#brief=plan' }, false], ['a session', { local: { 'Meteor.loginToken': 'x' } }, false],
+    ['a slate', { path: '/canvas/abc' }, false], ['a call, on a wide screen', { search: '?live=start', wide: true }, false], ['back from saving', { session: { [START_SAVE_KEY]: String(Date.now()) } }, false],
+  ]) assert.equal(opensStartPage(visit(at)), asks, name)
+  // "What should we make?" (designs on) opens for everyone, every time; another page says itself that the canvas needn't wait (client/main.jsx)
+  for (const [name, at, asks] of [['answered before', { local: answered }, true], ['a session', { local: { 'Meteor.loginToken': 'x' } }, true], ['a slate', { path: '/canvas/abc' }, false], ['/ for anyone else', { path: '/' }, false]]) {
+    assert.equal(opensStartPage(visit(at), { designs: true }), asks, `designs on: ${name}`)
+  }
+  const blocked = visit()
+  Object.defineProperty(blocked, 'localStorage', { get() { throw new Error('storage blocked') } })
+  assert.equal(opensStartPage(blocked), true, 'storage blocked: nobody is signed in')
 })
 
 test('a press on the served page does not fetch the enterprise files before the app is here', async () => {

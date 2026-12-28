@@ -278,6 +278,16 @@ test('a page\'s code that does not arrive: nothing shown while it may still come
   assert.equal(page.reports[0].step, 'code')
 })
 
+test('a slate opened from another page while the canvas is on its way shows its loading mark at once, then Try again', async (t) => {
+  const from = window.location.pathname
+  window.history.replaceState(null, '', '/canvas/abc')
+  t.after(() => window.history.replaceState(null, '', from))
+  const page = await start(t, {}, RouteLoading)
+  assert.match(page.text(), /Opening your slate…/)
+  await pass(CODE_MS + 100)
+  assert.match(page.text(), /Try again/)
+})
+
 test('leaving the page ends the wait without a word', async (t) => {
   const page = await start(t, {}, RouteLoading)
   await page.end()

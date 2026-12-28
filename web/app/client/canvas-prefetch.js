@@ -3,8 +3,9 @@
 // canvas page is one of them: public routes never load it. On My Slates, for someone signed in: the list and the canvas.
 import { Meteor } from 'meteor/meteor'
 import { DRAW_PAGE_CHUNK } from '../imports/api/common/slate-chunks.mjs'
-import { AUTH_CHUNKS, HOME_CHUNKS, SLATE_CHUNKS, homeStart, opensHome, opensSlate, prefetchSlateChunks, startPageFirst } from '../imports/api/client/first-load.mjs'
+import { AUTH_CHUNKS, HOME_CHUNKS, SLATE_CHUNKS, homeStart, opensHome, opensSlate, prefetchSlateChunks, startPage, startPageFirst } from '../imports/api/client/first-load.mjs'
 import { firstPage } from '../imports/api/common/draw-hand-off.mjs'
+import { opensStartPage } from '../imports/api/client/start-arrival.mjs'
 import { rememberFetches } from '../imports/api/client/sliced-import-meteor'
 
 // Never called: each literal import() tells the bundler this file may load that chunk, so module.prefetch below
@@ -63,7 +64,8 @@ Meteor.startup(() => {
   // "What should we make?" (designs on) is a part of the start page of its own: it comes first and alone, so on a slow phone it
   // never shares the line with a canvas nobody has asked for yet. The canvas follows once the page
   // stands, while the person looks and types: asked for earlier, all the page's own later imports would wait behind it (startLine).
-  if (designs && slate && !/^\/canvas(\/|$)/.test(window.location.pathname)) startPageFirst((ids) => prefetchSlateChunks(module, ids), canvas)
+  // Designs off, the start page's question comes first in the same way, for whoever is asked it (start-arrival.mjs).
+  if (slate && opensStartPage(window, { designs })) startPageFirst((ids) => prefetchSlateChunks(module, ids), canvas, startPage, { designs })
   else if (slate) canvas()
   else if (opensHome(window.location.pathname, () => window.localStorage)) prefetchSlateChunks(module, HOME_CHUNKS).catch(() => { /* the same */ })
 })

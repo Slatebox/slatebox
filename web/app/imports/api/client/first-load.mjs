@@ -73,9 +73,9 @@ export function startLine({ limit = 6000, wait = (go, ms) => setTimeout(go, ms) 
 }
 export const startPage = startLine()
 
-/** The start page's own parts (designs on), then, once it stands, what the slate it leads to needs; however the first ones end. */
+/** The start page's own parts (designs off, it has no DoorPage), then, once it stands, what the slate it leads to needs; however the first ones end. */
 export const START_CHUNKS = Object.freeze(['../imports/ui/pages/FirstSlate', '../imports/ui/components/make/DoorPage'])
-export const startPageFirst = (ask, canvas, line = startPage) => line.keep(ask([...START_CHUNKS]).then(line.stood, line.stood).then(canvas))
+export const startPageFirst = (ask, canvas, line = startPage, { designs = true } = {}) => line.keep(ask(START_CHUNKS.slice(0, designs ? 2 : 1)).then(line.stood, line.stood).then(canvas))
 
 /** Whether the start page's question the server painted still stands (server/first-load/new-shell-early.mjs). */
 const servedQuestion = (doc) => { const el = doc?.getElementById?.('sb-new'); return Boolean(el && !el.hidden && el.hasAttribute?.('data-sb-hold')) }

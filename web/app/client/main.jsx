@@ -29,8 +29,8 @@ import SlateLoading from '../imports/ui/components/SlateLoading'
 import StartStalled, { useStartWait } from '../imports/ui/components/StartStalled'
 import RouteLoading from '../imports/ui/components/RouteLoading'
 import { useTracker } from 'meteor/react-meteor-data'
-import { WELCOMED_KEY, creationRoute, hasStartSave } from '../imports/api/common/first-slate-route.mjs'
-import { STORAGE_KEY } from '../imports/api/common/first-slate-stored.mjs'
+import { creationRoute } from '../imports/api/common/first-slate-route.mjs'
+import { arrival, savingFromStart, storedStart, wideScreen } from '../imports/api/client/start-arrival.mjs'
 import { rememberProjectForNew } from '../imports/api/client/pendingProject.mjs'
 import CONSTANTS from '../imports/api/common/constants'
 import GuestStartGate from '../imports/ui/components/GuestStartGate'
@@ -114,19 +114,6 @@ const TeamMoveJoin = lazy(() => import('../imports/ui/pages/TeamMoveJoin'))
 const ClassJoin = lazy(() => import('../imports/ui/pages/ClassJoin'))
 const ClassesSignedIn = lazy(() => import('../imports/ui/pages/ClassJoin').then((m) => ({ default: m.ClassesSignedIn })))
 const SchoolSignInProblem = lazy(() => import('../imports/ui/pages/ClassJoin').then((m) => ({ default: m.SchoolSignInProblem })))
-
-const storedStart = () => { try { return localStorage.getItem(STORAGE_KEY) } catch { return null } }
-// Where this visit came from, and whether this tab already had a launch-day welcome (first-slate-route.mjs launchWelcome).
-const arrival = () => {
-  let welcomed = false
-  try { welcomed = sessionStorage.getItem(WELCOMED_KEY) === '1' } catch { /* no storage: welcomed once a page load */ }
-  return { referrer: document.referrer, welcomed }
-}
-
-// Wide enough for Listen to a call (the theme's md breakpoint, as ListenButton hides it below): /new?live= (liveLink).
-// back from Save your work on the start page, in this tab (first-slate-route.mjs markStartSave)
-const savingFromStart = () => { try { return hasStartSave(window.sessionStorage) } catch { return false } }
-const wideScreen = () => { try { return window.matchMedia('(min-width: 900px)').matches } catch { return false } }
 
 // /new: a brief or a source opens it; a retired source goes back to /new; with no hash, the first run for
 // someone who has not answered it (first-slate-route.mjs), else a blank slate.
