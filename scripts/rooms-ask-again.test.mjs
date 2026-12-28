@@ -209,11 +209,24 @@ test('two rounds of a few short options fill their box in large letters; long op
   }
   const part = (ops, id) => ops.find((op) => op.ids[0].endsWith(`-${id}`))
   const few = plan(['2/5', '5/6', '1/6'], 99)
-  for (const id of ['h', 'h1', 'l0', 'c0', 'c10']) assert.equal(part(few, id).style.fontSize, 24, id)
+  for (const id of ['h', 'h1', 'l0', 'c0', 'c10']) assert.equal(part(few, id).style.fontSize, 22, id)
   assert.ok(Math.max(...few.map((op) => op.y + op.height)) > area.y + area.height * 0.85, 'down to the foot of the box')
   few.forEach((a, i) => { assert.ok(inside(a, area), a.ids[0]); few.slice(i + 1).forEach((b) => assert.ok(!overlap(a, b), `${a.ids[0]} ${b.ids[0]}`)) })
   assert.notEqual(part(few, 'c0').style.foregroundColor, part(few, 'c10').style.foregroundColor, 'the round now is the stronger one')
   for (const ops of [plan(['The pieces are not the same size', '5/6']), plan(['Electroencephalogram', 'X-ray']), plan(Array.from({ length: 10 }, (_, i) => `${i}`)), plan(['2/5', '5/6'], 100)]) assert.equal(part(ops, 'l0').style.fontSize, 16)
+})
+
+test('an option that had answers and has none now: its old bar goes with the new drawing, on the slate and in the step', async () => {
+  const c = await asked({ kind: 'poll', publicPart: { question: 'What is a half and a third?', options: ['2/5', '5/6'] } }, 2)
+  await c.answers((await c.open()).activity.id, [0, 0])
+  await c.reveal()
+  const prefix = resultsPrefix(c.ask.askId), bars = () => c.w.nodeIds().filter((id) => id.startsWith(`${prefix}b`)).sort()
+  assert.deepEqual(bars(), [`${prefix}b0`])
+  await c.answers((await c.again()).activity.id, [1, 1])
+  await c.reveal()
+  assert.deepEqual(bars(), [`${prefix}b1`, `${prefix}b10`], 'now: only 5/6; first: only 2/5')
+  const inStep = c.w.deck.viewpoints.flatMap((point) => point.nodeIds).filter((id) => String(id).startsWith(`${prefix}b`)).sort()
+  assert.deepEqual(inStep, bars())
 })
 
 // Two questions on two steps, and what the presenter's screen makes of the room as it is stored.

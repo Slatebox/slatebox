@@ -29,25 +29,25 @@ const rowsOf = (kind, publicPart, answers) => {
   return { activity: { id: `act-${kind}`, kind, publicPart: part }, results: def.resultRows(def.recount(answers, part), part) }
 }
 
-test('bars and labels: one label, bar and count per option, bars as long as their counts, inside the area', () => {
+test('bars and labels: one label and count per option, a bar as long as its count for each that has one, inside the area', () => {
   const { activity, results } = rowsOf('poll', { question: 'Which first?', options: ['Red', 'Blue', 'Green'] }, [{ choices: [0] }, { choices: [0] }, { choices: [1] }, { choices: [0] }])
   const area = { x: 1000, y: 500, width: 720, height: 400 }
   const plan = resultsPlan({ activity, results, area })
   const notes = drawn(plan)
   const [h, ...rest] = plan.noteIds
   assert.equal(notes.get(h).text, '4 answers')
-  assert.equal(rest.length, 9)
+  assert.equal(rest.length, 8, 'three labels, three counts, and no bar for the one nobody picked')
+  assert.ok(!plan.noteIds.some((x) => x.endsWith('-b2')))
   const id = (k, i) => plan.noteIds.find((x) => x.endsWith(`-${k}${i}`))
   assert.deepEqual([0, 1, 2].map((i) => notes.get(id('l', i)).text), ['Red', 'Blue', 'Green'])
   assert.deepEqual([0, 1, 2].map((i) => notes.get(id('c', i)).text), ['3 (75%)', '1 (25%)', '0 (0%)'])
   const width = (i) => notes.get(id('b', i)).width
-  assert.ok(width(0) > width(1) && width(1) > width(2))
   assert.equal(Math.round(width(0) / width(1)), 3)
   for (const o of notes.values()) {
     assert.ok(o.xPos >= area.x && o.yPos >= area.y && o.xPos + o.width <= area.x + area.width + 0.5 && o.yPos + o.height <= area.y + area.height + 0.5, `${o.id} inside the area`)
   }
   // Rows go down in order and do not overlap.
-  const ys = [0, 1, 2].map((i) => notes.get(id('b', i)))
+  const ys = [0, 1, 2].map((i) => notes.get(id('l', i)))
   assert.ok(ys[0].yPos + ys[0].height <= ys[1].yPos && ys[1].yPos + ys[1].height <= ys[2].yPos)
   // One group: the drawing moves as one.
   assert.equal(new Set([...notes.values()].map((o) => o.groupId)).size, 1)
@@ -67,18 +67,45 @@ test('long option text is cut at a word with an ellipsis; the full words never o
   assert.ok(label && label.text.length <= LABEL_MAX)
 })
 
-test('0 responses: every option shows a faint stub and "No answers yet"; nothing divides by zero', () => {
+test('0 responses: every option with its count and no bar, and "No answers yet"; nothing divides by zero', () => {
   const { activity, results } = rowsOf('poll', { question: 'Q', options: ['A', 'B'] }, [])
   const plan = resultsPlan({ activity, results })
   const notes = drawn(plan)
   assert.equal(notes.get(plan.noteIds[0]).text, 'No answers yet')
-  const bars = [...notes.values()].filter((o) => /-b\d$/.test(o.id))
-  assert.equal(bars.length, 2)
-  for (const bar of bars) {
-    assert.ok(Number.isFinite(bar.width) && bar.width >= 20)
-    assert.equal(bar.opacity, 0.25)
-  }
+  assert.deepEqual([...notes.values()].filter((o) => /-b\d$/.test(o.id)), [])
+  assert.deepEqual([...notes.values()].filter((o) => /-c\d$/.test(o.id)).map((o) => o.text), ['0 (0%)', '0 (0%)'])
   assert.ok([...notes.values()].every((o) => Number.isFinite(o.xPos) && Number.isFinite(o.yPos)))
+})
+
+test('bars are as long as their numbers: none for zero, and the others in proportion, in one round and in two', () => {
+  const counts = [0, 1, 2, 7, 20]
+  const all = 30
+  const results = { responders: all, rows: counts.map((count, i) => ({ label: `O${i}`, count, percent: Math.round((count / all) * 100) })) }
+  const swapped = { responders: all, rows: results.rows.map((row, i) => ({ ...row, count: counts[4 - i] })) }
+  const width = (plan, id) => plan.operations.find((op) => op.ids[0].endsWith(`-${id}`))?.width ?? 0
+  const near = (got, want, words) => assert.ok(Math.abs(got - want) <= 1, `${words}: ${got}, not ${want}`)
+  const activity = { id: 'x', kind: 'poll' }
+  const one = resultsPlan({ activity, results })
+  const two = resultsPlan({ activity, results, earlier: { round: 1, results: swapped } })
+  for (const [plan, first, words] of [[one, 0, 'one round'], [two, 0, 'now'], [two, 10, 'first']]) {
+    const mine = first ? [...counts].reverse() : counts
+    const full = width(plan, `b${first + mine.indexOf(20)}`)
+    mine.forEach((count, i) => (count ? near(width(plan, `b${first + i}`), (full * count) / 20, `${words}, ${count}`) : assert.equal(width(plan, `b${first + i}`), 0, `${words}, zero`)))
+  }
+  // 1 of 5,000 is still seen
+  assert.ok(width(resultsPlan({ activity, results: { responders: 5000, rows: [{ label: 'A', count: 4999, percent: 100 }, { label: 'B', count: 1, percent: 0 }] } }), 'b1') >= 2)
+})
+
+test('the question stands clear of its box\'s edge and is the largest text of the drawing, whatever its length', () => {
+  const rows = (n) => ({ responders: 8, rows: ['2/5', '5/6'].map((label, i) => ({ label, count: i === n ? 8 : 0, percent: i === n ? 100 : 0 })) })
+  const answers = [...resultsPlan({ activity: { id: 'x', kind: 'poll' }, results: rows(0) }).operations, ...resultsPlan({ activity: { id: 'x', kind: 'poll' }, results: rows(1), earlier: { round: 1, results: rows(0) } }).operations]
+  const largest = Math.max(...answers.map((op) => op.style.fontSize || 0))
+  const card = (question) => askCardPlan({ askId: 'x', kind: 'poll', publicPart: { question, options: ['2/5', '5/6'] } }).operations[0]
+  for (const question of ['What is ½ + ⅓?', 'Which of these two is the better way to say that the pieces are the same size?', 'w'.repeat(20).concat(' ').repeat(9)]) {
+    assert.ok(card(question).style.textOffset.x >= 12, question)
+    assert.ok(card(question).style.fontSize > largest, `${card(question).style.fontSize} beside ${largest}`)
+  }
+  assert.ok(card('What is ½ + ⅓?').style.fontSize > card('w'.repeat(20).concat(' ').repeat(9)).style.fontSize, 'a short one is larger')
 })
 
 test('1 option (a rows list of one), and ties drawn equal in the kind\'s own order', () => {

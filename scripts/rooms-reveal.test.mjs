@@ -31,7 +31,7 @@ test('reveal: claim, recount, one save credited "Audience results", the bars dra
   assert.equal(out.results.responders, 3)
   assert.deepEqual(out.results.rows.map((r) => r.count), [2, 1, 0])
   const prefix = resultsPrefix(activityId)
-  assert.ok(out.noteIds.length >= 10 && out.noteIds.every((id) => id.startsWith(prefix)))
+  assert.ok(out.noteIds.length === 9 && !out.noteIds.includes(`${prefix}b2`) && out.noteIds.every((id) => id.startsWith(prefix)))
   for (const id of out.noteIds) assert.ok(w.nodeIds().includes(id), `${id} is a note on the slate`)
   assert.equal(w.nodeText(`${prefix}l0`), 'Red')
   assert.equal(w.nodeText(`${prefix}c0`), '2 (67%)')

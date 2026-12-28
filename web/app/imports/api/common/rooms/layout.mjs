@@ -33,7 +33,8 @@ const BAR = '#2f6db3'
 const BAR_BEFORE = '#9fbde0' // the round before, beside this one
 const CARD = '#ffffff'
 const EDGE = '#c9d2cc'
-const LINE = 20 // the smallest note side the engine takes
+const LINE = 20 // the smallest side of a note with words
+const THIN = 2 // the smallest side the engine takes: a bar for one of a great many
 
 // ── Small pure helpers ─────────────────────────────────────────────────────────────────────────────────
 
@@ -136,6 +137,10 @@ const note = (id, group, { text, x, y, width, height, shape = 'rectangle', style
   style: { groupId: group, ...style },
 })
 
+/** A bar as long as its number: count of `of`, `max` long when they are all of them. Zero has none, here or anywhere: a stub looks like an answer. */
+const barOf = (id, group, { count, of, max, x, y, height, color }) => (count > 0 && of > 0
+  ? [{ ...note(id, group, { x, y, width: max, height, style: { backgroundColor: color, borderWidth: 0 } }), width: Math.max(THIN, Math.round((max * count) / of)) }] : [])
+
 const label = (style = {}) => ({ backgroundColor: 'transparent', borderWidth: 0, foregroundColor: INK, fontSize: 18, textYAlign: 'middle', ...style })
 
 // ── Results ────────────────────────────────────────────────────────────────────────────────────────────
@@ -184,11 +189,7 @@ export function resultsPlan({ activity, results, earlier = null, area = null, no
       text: truncate(row?.label ?? ''), x: at.x, y, width: labelWidth, height: rowHeight,
       style: label({ textXAlign: 'right', fontSize: 16 }),
     }))
-    // A row nobody picked keeps a faint stub, so every option shows where its bar would be.
-    operations.push(note(`${prefix}b${i}`, group, {
-      x: at.x + labelWidth + 12, y, width: top ? Math.max(LINE, Math.round((barMax * count) / top)) : LINE, height: rowHeight,
-      style: { backgroundColor: BAR, borderWidth: 0, opacity: count ? 1 : 0.25 },
-    }))
+    operations.push(...barOf(`${prefix}b${i}`, group, { count, of: top, max: barMax, x: at.x + labelWidth + 12, y, height: rowHeight, color: BAR }))
     operations.push(note(`${prefix}c${i}`, group, {
       text: `${count} (${percent}%)`, x: at.x + width - countWidth, y, width: countWidth, height: rowHeight,
       style: label({ textXAlign: 'left', fontSize: 16, foregroundColor: MUTED }),
@@ -211,7 +212,7 @@ function roundsPlan({ prefix, group, at, width, height, headingHeight, rowGap, a
   const rowHeight = Math.max(LINE + 4, Math.min(96, Math.floor((height - headingHeight - rowGap * results.rows.length) / Math.max(1, results.rows.length))))
   const counted = String(Math.max(earlier.results.responders, results.responders)).length
   const large = rowHeight >= 60 && counted <= 2 && results.rows.every((row) => /^(?=.{0,24}$)\S{0,13}(\s+\S{1,13})*$/.test(String(row?.label ?? '').trim()))
-  const size = large ? 24 : 16
+  const size = large ? 22 : 16 // under the question's smallest (questionSize)
   const gap = 20
   // short options (2/5, Yes) leave their room to the bars
   const longest = Math.max(0, ...results.rows.map((row) => String(row?.label ?? '').trim().length))
@@ -225,7 +226,7 @@ function roundsPlan({ prefix, group, at, width, height, headingHeight, rowGap, a
     { name: 'Now', results, x: at.x + labelWidth + gap + column + gap, color: BAR, ink: INK, ids: { h: 'h', b: 0, c: 0 } },
   ]
   const operations = columns.map((c) => note(`${prefix}${c.ids.h}`, group, {
-    text: `${c.name}${average(c.results)}`, x: c.x, y: at.y, width: column, height: headingHeight, style: label({ fontSize: large && !average(c.results) ? 24 : 20, textXAlign: 'left' }),
+    text: `${c.name}${average(c.results)}`, x: c.x, y: at.y, width: column, height: headingHeight, style: label({ fontSize: large && !average(c.results) ? 22 : 20, textXAlign: 'left' }),
   }))
   results.rows.forEach((row, i) => {
     const y = at.y + headingHeight + rowGap + i * (rowHeight + rowGap)
@@ -235,10 +236,7 @@ function roundsPlan({ prefix, group, at, width, height, headingHeight, rowGap, a
     columns.forEach((c) => {
       const all = c.results.responders || 0
       const count = c.results.rows?.[i]?.count || 0
-      operations.push(note(`${prefix}b${c.ids.b + i}`, group, {
-        x: c.x, y, width: all ? Math.max(LINE, Math.round((barMax * count) / all)) : LINE, height: rowHeight,
-        style: { backgroundColor: c.color, borderWidth: 0, opacity: count ? 1 : 0.25 },
-      }))
+      operations.push(...barOf(`${prefix}b${c.ids.b + i}`, group, { count, of: all, max: barMax, x: c.x, y, height: rowHeight, color: c.color }))
       operations.push(note(`${prefix}c${c.ids.c + i}`, group, {
         text: `${count} of ${all}`, x: c.x + column - countWidth, y, width: countWidth, height: rowHeight, style: label({ textXAlign: 'left', fontSize: size, foregroundColor: c.ink }),
       }))
@@ -356,6 +354,15 @@ export function askCardText(kind, publicPart = {}) {
   return question
 }
 
+/** How far the card's words stand from its left edge. */
+const CARD_PAD = 16
+/** The largest letters in which the card's words fit it (24 at least): the question is the largest text of its drawing. */
+function questionSize(text) {
+  const { width, cardHeight } = ASK_CARD
+  const lines = (size) => text.split('\n').reduce((sum, line) => sum + Math.max(1, Math.ceil((line.length * size * 0.56) / (width - CARD_PAD * 3))), 0)
+  return [36, 32, 28].find((size) => lines(size) * size * 1.3 <= cardHeight - CARD_PAD) ?? 24
+}
+
 /**
  * Ask the room on a step: two notes, the question card and the empty results area under it.
  * → { message, operations, noteIds, ids: { card, results } }.
@@ -365,10 +372,11 @@ export function askCardPlan({ askId, kind, publicPart, at = null, nodes = [] } =
   const group = `${askPrefix(askId)}all`
   const place = at && finite(at.x) && finite(at.y) ? at : placeBeside(nodes)
   const { width, cardHeight, gap } = ASK_CARD
+  const words = askCardText(kind, publicPart)
   const operations = [
     note(ids.card, group, {
-      text: askCardText(kind, publicPart), x: place.x, y: place.y, width, height: cardHeight,
-      style: { backgroundColor: '#eef4fb', borderColor: '#9fbde0', borderWidth: 2, foregroundColor: INK, fontSize: 24, textXAlign: 'left', textYAlign: 'middle' },
+      text: words, x: place.x, y: place.y, width, height: cardHeight,
+      style: { backgroundColor: '#eef4fb', borderColor: '#9fbde0', borderWidth: 2, foregroundColor: INK, fontSize: questionSize(words), textXAlign: 'left', textYAlign: 'middle', textOffset: { x: CARD_PAD, y: 0 } },
     }),
     note(ids.results, group, {
       text: 'Results show here after the reveal',
