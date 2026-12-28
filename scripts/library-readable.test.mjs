@@ -14,6 +14,8 @@ import { lineWidth } from '../web/app/imports/api/common/library-talks/type.mjs'
 import { emphasis } from '../web/app/imports/ui/components/presentations/livePresenter.mjs'
 import { litOnScreen, placesOn, stepForScreen, stepTarget } from '../web/app/imports/ui/components/presentations/presentationCamera.mjs'
 import { slateNoteBoxes } from '../web/app/imports/ui/components/presentations/presentationDim.mjs'
+import { composed, notesOf } from '../web/app/imports/ui/components/presentations/video/compose.mjs'
+import { SHAPES } from '../web/app/imports/ui/components/presentations/video/plan.mjs'
 
 const from = createRequire(new URL('../web/app/package.json', import.meta.url)), { applyPlanToJSON } = from('slateboxjs/operations'), { cameraFor } = from('slateboxjs')
 // what the player's bar keeps at the foot of the screen, and the smallest letters there may be
@@ -83,3 +85,25 @@ test('each ends on a thought to leave with, never on a page of sources, and nobo
 })
 
 test('it is every presentation the library shows of ours', () => { assert.equal(all().size, 37) })
+
+/** The words the edge of a tall or square video's picture runs through, and a step's own words that are not in it: a line for each. Flat steps; in 3D the camera finds its own place. */
+export function cutInVideo({ slate, deck }, shape) {
+  const { page, by, clear } = SHAPES[shape], room = { y: clear.top, w: page.w, h: page.h - clear.top - clear.foot }, all = notesOf(slate.nodes).filter(({ text }) => text), out = []
+  const { steps, from } = composed(deck.steps.map((step) => ({ ...step, lift: step.lift && !step.lift.off ? step.lift : null })), slate.nodes, { page, by, room })
+  steps.forEach((step, i) => {
+    if (step.lift) return
+    const place = step.phone?.place ?? {}, tall = shape === 'tall' || (step.phone && !Object.keys(place).length), { box, fill = 0.94 } = tall && step.phone ? step.phone : { box: step.box, fill: step.camera?.fill }
+    const k = Math.min((room.w * fill) / box.width, (room.h * fill) / box.height), w = page.w / k, h = page.h / k, x = box.x + box.width / 2 - w / 2, y = box.y + box.height / 2 - (h * (room.y + room.h / 2)) / page.h
+    const away = new Set([...(step.hide ?? []), ...(step.aside ?? []), ...(step.cut ?? [])].map(String)), lit = Array.isArray(step.lit) ? new Set(step.lit.map(String)) : null, own = new Set((step.own ?? []).map(String))
+    for (const note of all) {
+      if (away.has(note.id) || (lit && !lit.has(note.id))) continue
+      const b = { ...note.box, ...(tall ? place[note.id] : null) }, whole = b.x >= x - 1 && b.x + b.width <= x + w + 1 && b.y >= y - 1 && b.y + b.height <= y + h + 1, there = b.x < x + w && b.x + b.width > x && b.y < y + h && b.y + b.height > y
+      if (!whole && (there || own.has(note.id))) out.push(`${deck.steps[from[i]].id ?? from[i]} ${shape}: ${note.id} is ${there ? 'cut' : 'not there'}`)
+    }
+  })
+  return out
+}
+test('no video of a gallery presentation cuts its words, and a step always has its own, tall and square', () => {
+  const wrong = [...all()].flatMap(([slug, build]) => { const made = build(); return ['tall', 'square'].flatMap((shape) => cutInVideo(made, shape).map((line) => `${slug} ${line}`)) })
+  assert.deepEqual(wrong, [])
+})
