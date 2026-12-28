@@ -23,6 +23,28 @@ const invitedSchema = {
     joined: { type: 'array', items: { type: 'string' } },
   },
 }
+// The invitations a request just made. On a server that sends no email each has its link.
+const justInvitedSchema = { ...invitedSchema, properties: {
+  ...invitedSchema.properties,
+  links: { type: 'array', items: { type: 'object', properties: { email: { type: 'string' }, link: { type: 'string' } }, required: ['email', 'link'] }, description: 'On a server that sends no email: each person\'s invitation (14 days, once) for the mover to hand over.' },
+} }
+// Whose place the mover took, and who waits for theirs: one line each with why (team-export/seats.mjs).
+const seatsSchema = {
+  type: 'object',
+  properties: { mover: { type: ['string', 'null'] }, matched: { type: 'array', items: { type: 'string' } }, waiting: { type: 'array', items: { type: 'string' } }, note: { type: ['string', 'null'] } },
+}
+const yourPlaceSchema = {
+  type: 'object',
+  description: 'Whose place in the team becomes yours. Read says to the person before they agree.',
+  properties: { place: { type: 'string', enum: ['yours', 'owner', 'waits'] }, name: { type: 'string' }, says: { type: 'string' } },
+  required: ['place', 'says'],
+}
+// An invitation's link is kept by hash only: a repeat of the same request answers without it, a new request makes a new one.
+const withoutLinks = ({ link: _link, ...answer }) => {
+  if (!answer.now?.links) return answer
+  const { links: _links, ...now } = answer.now
+  return { ...answer, now }
+}
 // What a confirm did with the library items: each went to this server's review queue.
 const librarySchema = { type: 'object', properties: { submitted: { type: 'integer' } } }
 const importSummary = {
@@ -230,11 +252,13 @@ export const teamImportsInvite = defineAction({
     properties: {
       importId: { type: 'string' },
       email: { type: 'string' },
-      outcome: { type: 'string', enum: ['sent', 'asked', 'needs_consent', 'mail_disabled', 'already_invited'] },
+      outcome: { type: 'string', enum: ['sent', 'asked', 'needs_consent', 'mail_disabled', 'already_invited', 'link'] },
+      link: { type: 'string', description: 'With outcome link: this server sends no email, so hand this invitation (14 days, once) to that person yourself.' },
     },
     required: ['importId', 'email', 'outcome'],
   },
   tool: { name: 'invite_team_import_person', title: 'Invite one imported person', description: 'For an administrator of this server: email one person from a confirmed team import whose address you have checked, so they can claim their account. The person agrees first.' },
+  keptAnswer: withoutLinks,
   handler: (principal, input, { deps }) => deps.teamTransfer.inviteImported(principal.userId, input.importId, input.email),
 })
 
@@ -262,6 +286,7 @@ const moveSummary = (record) => ({
   ...summarize(record),
   into: record.move?.intoOrgId ? 'your_team' : 'new_team',
   ...(record.seats && { seats: record.seats }),
+  ...(record.yourPlace && { yourPlace: record.yourPlace }),
   ...(record.settings && { settings: record.settings }),
 })
 const moveSummarySchema = {
@@ -269,7 +294,8 @@ const moveSummarySchema = {
   properties: {
     ...importSummary.properties,
     into: { type: 'string', enum: ['your_team', 'new_team'] },
-    seats: { type: 'object' },
+    seats: seatsSchema,
+    yourPlace: yourPlaceSchema,
     settings: { type: 'string', enum: ['imported', 'kept_yours'] },
   },
   required: ['importId', 'state'],
@@ -344,7 +370,7 @@ export const teamMoveConfirm = defineAction({
   id: 'teamMove.confirm',
   title: 'Confirm move',
   description:
-    'Confirms your pending move. In no team: the moved team goes live and you become its owner. As a team owner: its slates, presentations, people (as placeholders) and library drafts join your team; your brand kit and agent choices stay, and the moved ones are used only when your team has none. You take the seat of the moved person with your verified address (else of its owner); someone already in your team takes the seat with their address. With invite true, every other person whose address the source had verified gets an email to claim their account; someone who already has an account here gets an invitation to join instead, which they accept signed in (teamMove.join). Nobody gets an account they can sign in to, or joins, without that email; teamMove.invite sends them later. Library items go to this server\'s review queue (submitted, waiting for its approval). Slates get back their visibility; board rules stay switched off until reviewed; keys, tokens and agent connections are never moved.',
+    'Confirms your pending move. In no team: the moved team goes live and you become its owner. As a team owner: its slates, presentations, people (as placeholders) and library drafts join your team; your brand kit and agent choices stay, and the moved ones are used only when your team has none. yourPlace of teamMove.get says before whose place becomes yours: the one with an address you have confirmed here, if the old server had confirmed it too; the team owner\'s when nobody in the team has an address of yours. Someone already in your team takes the place with their address on the same terms. Every other place waits until its person accepts an invitation: seats.waiting names each and why; tell the person. With invite true, every other person whose address the source had verified gets an email to claim their account; someone who already has an account here gets an invitation to join instead, which they accept signed in (teamMove.join). Nobody gets an account they can sign in to, or joins, without that email; teamMove.invite sends them later. Library items go to this server\'s review queue (submitted, waiting for its approval). Slates get back their visibility; board rules stay switched off until reviewed; keys, tokens and agent connections are never moved.',
   toolset: 'team',
   kind: 'write',
   scope: 'team:move',
@@ -362,7 +388,7 @@ export const teamMoveConfirm = defineAction({
       state: { type: 'string', enum: ['confirmed'] },
       teamId: { type: 'string' },
       merged: { type: 'boolean' },
-      seats: { type: 'object' },
+      seats: seatsSchema,
       settings: { type: 'string', enum: ['imported', 'kept_yours'] },
       invited: invitedSchema,
       library: librarySchema,
@@ -377,7 +403,7 @@ export const teamMoveInvite = defineAction({
   id: 'teamMove.invite',
   title: 'Invite moved people',
   description:
-    'After your move is confirmed: emails the moved people nobody invited yet, whose address the source had verified (an enrollment to claim their account, or, when an account here already has the address, an invitation to join that they accept signed in). With email, invites that one person once you have checked their address (one the source had not verified).',
+    'After your move is confirmed: emails the moved people nobody invited yet, whose address the source had verified (an enrollment to claim their account, or, when an account here already has the address, an invitation to join that they accept signed in). With email, invites that one person once you have checked their address (one the source had not verified). A server that sends no email answers with each invitation\'s link instead, for you to hand over.',
   toolset: 'team',
   kind: 'write',
   scope: 'team:move',
@@ -400,13 +426,16 @@ export const teamMoveInvite = defineAction({
       importId: { type: 'string' },
       state: { type: 'string' },
       invited: invitedSchema,
-      now: invitedSchema,
+      now: justInvitedSchema,
+      seats: seatsSchema,
       email: { type: 'string' },
-      outcome: { type: 'string', enum: ['sent', 'asked', 'needs_consent', 'mail_disabled', 'already_invited'] },
+      outcome: { type: 'string', enum: ['sent', 'asked', 'needs_consent', 'mail_disabled', 'already_invited', 'link'] },
+      link: { type: 'string', description: 'With outcome link: this server sends no email, so hand this invitation (14 days, once) to that person yourself.' },
     },
     required: ['importId'],
   },
   tool: { name: 'invite_team_move_people', title: 'Invite the people of a moved team', description: 'After your team move is confirmed, email its people who were not invited yet so they can claim their accounts (or join, if they already have one here). The person agrees first.' },
+  keptAnswer: withoutLinks,
   handler: (principal, input, { deps }) => deps.teamTransfer.inviteMoved(principal.userId, input.importId, { email: input.email || null }),
 })
 

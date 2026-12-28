@@ -12,13 +12,20 @@
 // - With askToJoin, the account that already has the address is asked to join instead: a
 //   one-time invitation (14 days) it accepts while signed in (import-core acceptJoin). Its token
 //   is kept on the placeholder by hash only. Nobody joins a team without accepting.
+// - On a server that sends no email nobody can be asked at the address. There the mover may get
+//   the invitation's link instead (link: true) and hand it over: the same one-time invitation,
+//   for the account that has the address, or for whoever signs up with it. The placeholder gets no
+//   address and no sign-in from it, and the address counts as confirmed nowhere.
 import { createHash, randomBytes } from 'node:crypto'
 
 export const JOIN_DAYS = 14
 export const hashJoinToken = (token) => createHash('sha256').update(String(token)).digest('hex')
 
 const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-export const addressQuery = (email) => ({ 'emails.address': { $regex: '^' + escapeRegex(email) + '$', $options: 'i' } })
+const sameAddress = (email) => ({ $regex: '^' + escapeRegex(email) + '$', $options: 'i' })
+export const addressQuery = (email) => ({ 'emails.address': sameAddress(email) })
+/** The accounts that have confirmed this address. */
+export const confirmedQuery = (email) => ({ emails: { $elemMatch: { address: sameAddress(email), verified: true } } })
 
 // Whether an imported person's row is an account of its own by now: an address was confirmed on it, or it can sign in (a
 // password, a security key, Google, a company's sign-in, an open session). The enrollment email alone does not make it one.
@@ -35,34 +42,46 @@ export const isOwnAccount = (user) => (user?.emails || []).some((own) => own?.ve
  * users: the driver's users collection. mailAvailable() → boolean. sendEnrollment(userId, email).
  * askToJoin({ placeholder, account, email, token }) (optional): emails the account that already has
  * the address an invitation to join, with the link that carries token.
- * Returns invite(user, { confirmed }) → 'sent' | 'asked' | 'needs_consent' | 'unverified' |
+ * joinUrl(token) (optional): the invitation's address, for link.
+ * Returns invite(user, { confirmed, link }) → { url } | 'sent' | 'asked' | 'needs_consent' | 'unverified' |
  * 'mail_disabled' | 'already_invited' (also someone whose account is their own by now: isOwnAccount).
  */
-export function createPlaceholderInvite({ users, mailAvailable, sendEnrollment, askToJoin = null, now = Date.now, random = randomBytes }) {
-  async function ask(user, account, email) {
-    const join = user.importPlaceholder.join
-    if (join && join.userId === account._id && new Date(join.expiresAt).valueOf() > now()) return 'already_invited'
+export function createPlaceholderInvite({ users, mailAvailable, sendEnrollment, askToJoin = null, joinUrl = null, now = Date.now, random = randomBytes }) {
+  // a new invitation for this place; the one before it, if any, ends
+  async function invitation(user, userId) {
     const token = random(32).toString('base64url')
     await users.updateOne(
       { _id: user._id },
-      { $set: { 'importPlaceholder.join': { userId: account._id, tokenHash: hashJoinToken(token), expiresAt: new Date(now() + JOIN_DAYS * 86400000), askedAt: new Date(now()) } } }
+      { $set: { 'importPlaceholder.join': { userId, tokenHash: hashJoinToken(token), expiresAt: new Date(now() + JOIN_DAYS * 86400000), askedAt: new Date(now()) } } }
     )
+    return token
+  }
+  const isOut = (join) => Boolean(join) && new Date(join.expiresAt).valueOf() > now()
+  async function ask(user, account, email) {
+    const { join } = user.importPlaceholder
+    if (isOut(join) && join.userId === account._id) return 'already_invited'
+    const token = await invitation(user, account._id)
     await askToJoin({ placeholder: user, account, email, token })
     return 'asked'
   }
-  return async function invite(user, { confirmed = false } = {}) {
+  return async function invite(user, { confirmed = false, link = false } = {}) {
     // an account of its own is nobody's seat any more, whatever its address is now
     if (isOwnAccount(user)) return 'already_invited'
     const email = user?.importPlaceholder?.email
     if (!email) return 'needs_consent'
     if (user.importPlaceholder.emailVerified !== true && !confirmed) return 'unverified'
-    if (!mailAvailable()) return 'mail_disabled'
+    const byLink = !mailAvailable()
+    if (byLink && !(link && joinUrl)) return 'mail_disabled'
+    // a link handed over already keeps working while the others are invited; asked for by address, that person gets a new one
+    if (byLink && !confirmed && isOut(user.importPlaceholder.join)) return 'already_invited'
     const others = await users.find({ _id: { $ne: user._id }, ...addressQuery(email) }, { projection: { _id: 1, isAnonymous: 1, importPlaceholder: 1 } }).toArray()
     if (others.length) {
       // One account has it: that person is asked to join. Two (letter case), or a placeholder: nobody is.
       const account = others.length === 1 && !others[0].isAnonymous && !others[0].importPlaceholder ? others[0] : null
+      if (byLink) return account ? { url: joinUrl(await invitation(user, account._id)) } : 'needs_consent'
       return askToJoin && account ? ask(user, account, email) : 'needs_consent'
     }
+    if (byLink) return { url: joinUrl(await invitation(user, null)) }
     const written = await users.updateOne({ _id: user._id, emails: { $size: 0 } }, { $set: { emails: [{ address: email, verified: false }] } })
     if (!written.matchedCount) return 'already_invited'
     if ((await users.countDocuments(addressQuery(email))) > 1) {

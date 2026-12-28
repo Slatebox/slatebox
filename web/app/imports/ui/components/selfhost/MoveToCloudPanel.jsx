@@ -93,6 +93,21 @@ function Verified({ flow, all }) {
   )
 }
 
+// Who still waits for their slates there, why, and how to invite each: the move is live, their places are not theirs yet.
+function Waits({ flow }) {
+  if (!flow.waits?.waiting?.length) return null
+  return (
+    <Alert severity="info" data-testid="move-waits">
+      <b>Not everyone has their slates yet.</b> {flow.waits.note}
+      <Box component="ul" tabIndex={0} aria-label="Who waits" sx={{ m: 0, my: 1, pl: 2.5, maxHeight: 200, overflowY: 'auto', overflowWrap: 'anywhere' }}>
+        {flow.waits.waiting.map((one) => <li key={one}>{one}</li>)}
+      </Box>
+      To invite one of them, run this in a terminal, signed in with the account you moved the team with:
+      <Box component="code" data-testid="move-invite-command" sx={{ display: 'block', mt: 0.5, fontSize: 13, overflowWrap: 'anywhere', userSelect: 'all' }}>npx slatebox migrate invite {flow.importId} --email &lt;address&gt; --to cloud</Box>
+    </Alert>
+  )
+}
+
 function MoveCard({ status, pay = false }) {
   const [flow, setFlow] = useFlow(status?.move)
   const upgrade = status?.upgrade || null
@@ -192,6 +207,7 @@ function MoveCard({ status, pay = false }) {
               <ToFinish finish={finish} />
               <Verified flow={flow} all={!left && !finish?.quizzes} />
               {stays}
+              {flow.yourPlace?.says && <Typography variant="body2" data-testid="move-your-place" data-place={flow.yourPlace.place}>{flow.yourPlace.says}</Typography>}
               {flow.others > 0 && (
                 <FormControlLabel control={<Checkbox checked={invite} onChange={(e) => setInvite(e.target.checked)} />} label={`Invite the ${plural(flow.others, 'other member')} to sign in on Cloud now`} />
               )}
@@ -210,6 +226,7 @@ function MoveCard({ status, pay = false }) {
                 </LeftOut>
               ) : <Alert severity={finish?.quizzes ? 'info' : 'success'}><b>{FLOW_WORDS.moved}.</b> This server keeps its copy, untouched, until you remove it.</Alert>}
               <ToFinish finish={finish} />
+              <Waits flow={flow} />
               <SendSlates left={status.left} />
               {stays}
               <Button variant="contained" href={flow.cloudUrl} target="_blank" rel="noopener" endIcon={<OpenInNewIcon />} data-testid="open-cloud-team" sx={{ bgcolor: INK, textTransform: 'none', fontWeight: 800 }}>Open your team on Slatebox Cloud</Button>

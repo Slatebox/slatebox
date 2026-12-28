@@ -81965,8 +81965,13 @@
                         "asked",
                         "needs_consent",
                         "mail_disabled",
-                        "already_invited"
+                        "already_invited",
+                        "link"
                       ]
+                    },
+                    "link": {
+                      "type": "string",
+                      "description": "With outcome link: this server sends no email, so hand this invitation (14 days, once) to that person yourself."
                     }
                   },
                   "required": [
@@ -82244,7 +82249,57 @@
                             ]
                           },
                           "seats": {
-                            "type": "object"
+                            "type": "object",
+                            "properties": {
+                              "mover": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "matched": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "waiting": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "note": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            }
+                          },
+                          "yourPlace": {
+                            "type": "object",
+                            "description": "Whose place in the team becomes yours. Read says to the person before they agree.",
+                            "properties": {
+                              "place": {
+                                "type": "string",
+                                "enum": [
+                                  "yours",
+                                  "owner",
+                                  "waits"
+                                ]
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "says": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "place",
+                              "says"
+                            ]
                           },
                           "settings": {
                             "type": "string",
@@ -82419,7 +82474,57 @@
                       ]
                     },
                     "seats": {
-                      "type": "object"
+                      "type": "object",
+                      "properties": {
+                        "mover": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "matched": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "waiting": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "note": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      }
+                    },
+                    "yourPlace": {
+                      "type": "object",
+                      "description": "Whose place in the team becomes yours. Read says to the person before they agree.",
+                      "properties": {
+                        "place": {
+                          "type": "string",
+                          "enum": [
+                            "yours",
+                            "owner",
+                            "waits"
+                          ]
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "says": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "place",
+                        "says"
+                      ]
                     },
                     "settings": {
                       "type": "string",
@@ -82523,7 +82628,7 @@
       "post": {
         "operationId": "confirmTeamMove",
         "summary": "Confirm move",
-        "description": "Confirms your pending move. In no team: the moved team goes live and you become its owner. As a team owner: its slates, presentations, people (as placeholders) and library drafts join your team; your brand kit and agent choices stay, and the moved ones are used only when your team has none. You take the seat of the moved person with your verified address (else of its owner); someone already in your team takes the seat with their address. With invite true, every other person whose address the source had verified gets an email to claim their account; someone who already has an account here gets an invitation to join instead, which they accept signed in (teamMove.join). Nobody gets an account they can sign in to, or joins, without that email; teamMove.invite sends them later. Library items go to this server's review queue (submitted, waiting for its approval). Slates get back their visibility; board rules stay switched off until reviewed; keys, tokens and agent connections are never moved.",
+        "description": "Confirms your pending move. In no team: the moved team goes live and you become its owner. As a team owner: its slates, presentations, people (as placeholders) and library drafts join your team; your brand kit and agent choices stay, and the moved ones are used only when your team has none. yourPlace of teamMove.get says before whose place becomes yours: the one with an address you have confirmed here, if the old server had confirmed it too; the team owner's when nobody in the team has an address of yours. Someone already in your team takes the place with their address on the same terms. Every other place waits until its person accepts an invitation: seats.waiting names each and why; tell the person. With invite true, every other person whose address the source had verified gets an email to claim their account; someone who already has an account here gets an invitation to join instead, which they accept signed in (teamMove.join). Nobody gets an account they can sign in to, or joins, without that email; teamMove.invite sends them later. Library items go to this server's review queue (submitted, waiting for its approval). Slates get back their visibility; board rules stay switched off until reviewed; keys, tokens and agent connections are never moved.",
         "x-required-scope": "team:move",
         "x-slatebox": {
           "action": "teamMove.confirm",
@@ -82616,7 +82721,33 @@
                       "type": "boolean"
                     },
                     "seats": {
-                      "type": "object"
+                      "type": "object",
+                      "properties": {
+                        "mover": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "matched": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "waiting": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "note": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      }
                     },
                     "settings": {
                       "type": "string",
@@ -82802,7 +82933,7 @@
       "post": {
         "operationId": "inviteTeamMovePeople",
         "summary": "Invite moved people",
-        "description": "After your move is confirmed: emails the moved people nobody invited yet, whose address the source had verified (an enrollment to claim their account, or, when an account here already has the address, an invitation to join that they accept signed in). With email, invites that one person once you have checked their address (one the source had not verified).",
+        "description": "After your move is confirmed: emails the moved people nobody invited yet, whose address the source had verified (an enrollment to claim their account, or, when an account here already has the address, an invitation to join that they accept signed in). With email, invites that one person once you have checked their address (one the source had not verified). A server that sends no email answers with each invitation's link instead, for you to hand over.",
         "x-required-scope": "team:move",
         "x-slatebox": {
           "action": "teamMove.invite",
@@ -82953,6 +83084,54 @@
                           "items": {
                             "type": "string"
                           }
+                        },
+                        "links": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "email": {
+                                "type": "string"
+                              },
+                              "link": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "email",
+                              "link"
+                            ]
+                          },
+                          "description": "On a server that sends no email: each person's invitation (14 days, once) for the mover to hand over."
+                        }
+                      }
+                    },
+                    "seats": {
+                      "type": "object",
+                      "properties": {
+                        "mover": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "matched": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "waiting": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "note": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         }
                       }
                     },
@@ -82966,8 +83145,13 @@
                         "asked",
                         "needs_consent",
                         "mail_disabled",
-                        "already_invited"
+                        "already_invited",
+                        "link"
                       ]
+                    },
+                    "link": {
+                      "type": "string",
+                      "description": "With outcome link: this server sends no email, so hand this invitation (14 days, once) to that person yourself."
                     }
                   },
                   "required": [

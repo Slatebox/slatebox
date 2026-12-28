@@ -27,7 +27,7 @@ const REPORT = {
 }
 
 // One fake server: the team export and move actions, and the two one-time addresses.
-function fakeServer(origin, token, { into = 'new_team', refuse = {}, pending = null, deviceScope = null } = {}) {
+function fakeServer(origin, token, { place = null, seats = {}, links = null, into = 'new_team', refuse = {}, pending = null, deviceScope = null } = {}) {
   const state = { requests: [], uploaded: null, uploadPassphrase: null, downloadPassphrase: null, confirmed: null, discarded: [], moves: pending ? [pending] : [], deviceScope: null }
   const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
   state.handle = async (url, init = {}) => {
@@ -54,11 +54,12 @@ function fakeServer(origin, token, { into = 'new_team', refuse = {}, pending = n
       const confirm = /^POST \/api\/v1\/team\/moves\/([^/]+)\/confirm$/.exec(route)
       if (confirm) {
         state.confirmed = { importId: confirm[1], invite: JSON.parse(init.body).invite }
-        return json(200, { importId: confirm[1], state: 'confirmed', teamId: 'T1', merged: into === 'your_team', seats: { mover: 'Alice A', matched: [] }, invited: { sent: state.confirmed.invite ? 1 : 0, needsConsent: [], mailDisabled: 0, unverified: [] } })
+        return json(200, { importId: confirm[1], state: 'confirmed', teamId: 'T1', merged: into === 'your_team', seats: { mover: 'Alice A', matched: [], ...seats }, invited: { sent: state.confirmed.invite && !links ? 1 : 0, needsConsent: [], mailDisabled: state.confirmed.invite && links ? links.length : 0, unverified: [] } })
       }
       const invite = /^POST \/api\/v1\/team\/moves\/([^/]+)\/invite$/.exec(route)
       if (invite) {
         state.invitedLater = { importId: invite[1], ...JSON.parse(init.body) }
+        if (links) return json(200, state.invitedLater.email ? { importId: invite[1], email: state.invitedLater.email, outcome: 'link', link: links[0].link } : { importId: invite[1], state: 'confirmed', invited: { sent: 0 }, now: { sent: 0, links } })
         if (state.invitedLater.email) return json(200, { importId: invite[1], email: state.invitedLater.email, outcome: 'asked' })
         return json(200, { importId: invite[1], state: 'confirmed', invited: { sent: 1, asked: [], needsConsent: [], mailDisabled: 0, unverified: [] }, now: { sent: 1, asked: [], needsConsent: [], mailDisabled: 0, unverified: [] } })
       }
@@ -77,7 +78,7 @@ function fakeServer(origin, token, { into = 'new_team', refuse = {}, pending = n
     if (route === `POST /team-transfer/move/${'m'.repeat(43)}`) {
       state.uploaded = Buffer.from(await new Response(init.body).arrayBuffer())
       state.uploadPassphrase = Buffer.from(headers['slatebox-export-passphrase-base64'], 'base64url').toString('utf8')
-      return json(201, { importId: 'MOVE1', state: 'pending', report: REPORT })
+      return json(201, { importId: 'MOVE1', state: 'pending', report: REPORT, ...(place && { yourPlace: place }) })
     }
     return json(404, { error: { code: 'unknown_route', message: route } })
   }
@@ -178,6 +179,33 @@ test('invitations: asked once at a terminal with yes by default, --no-invite and
   assert.deepEqual(later.cloud.invitedLater, { importId: 'MOVE1', email: 'bob@acme.test' })
   assert.match(one.stdout, /bob@acme\.test: asked to join/)
   assert.equal((await run(later, ['migrate', 'invite', '--to', 'cloud', '--yes'], { env })).code, 2, 'a move id is needed')
+})
+
+test('whose place becomes the mover\'s is said before the yes, and afterwards who waits, why and how to invite them', async () => {
+  const env = { SLATEBOX_API_TOKEN: OWN_TOKEN, SLATEBOX_CLOUD_TOKEN: CLOUD_TOKEN }
+  const place = { place: 'owner', name: 'Alice A', says: 'The slates of Alice A come to your account.' }
+  const seats = { waiting: ['Bob B (bob@acme.test): the old server never confirmed this address'], note: 'These places wait.' }
+  const w = world({ cloud: { place, seats } })
+  const said = await run(w, ['migrate', '--to', 'cloud', '--from', OWN, '--no-invite'], { tty: true, input: 'y\nn\n', env })
+  assert.match(said.stdout, /Your place: +The slates of Alice A come to your account\./)
+  assert.equal(w.cloud.confirmed, null, 'read before anything is live')
+  const done = await run(world({ cloud: { place, seats } }), ['migrate', '--to', 'cloud', '--from', OWN, '--yes'], { env })
+  assert.equal(done.code, 0, done.stderr)
+  assert.match(done.stdout, /These places wait\.\n +Bob B \(bob@acme\.test\): the old server never confirmed this address\n.*slatebox migrate invite MOVE1 --email <address> --to cloud/)
+})
+
+test('a server that sends no email: the command gives each invitation\'s link to hand over', async () => {
+  const env = { SLATEBOX_API_TOKEN: OWN_TOKEN, SLATEBOX_CLOUD_TOKEN: CLOUD_TOKEN }
+  const link = `${OWN}/team-move/join?token=${'t'.repeat(43)}`
+  const w = world({ cloud: { links: [{ email: 'bob@acme.test', link }] } })
+  const live = await run(w, ['migrate', '--to', 'cloud', '--from', OWN, '--yes', '--invite'], { env })
+  assert.match(live.stdout, /1 not sent: .* cannot send email yet \(links to hand over yourself: .*migrate invite MOVE1 --to cloud\)/)
+  for (const more of [[], ['--email', 'bob@acme.test']]) {
+    const given = await run(w, ['migrate', 'invite', 'MOVE1', '--to', 'cloud', '--yes', ...more], { env })
+    assert.equal(given.code, 0, given.stderr)
+    assert.ok(given.stdout.includes(`  bob@acme.test: ${link}`), given.stdout)
+    assert.match(given.stdout, /Send each person their own link yourself/)
+  }
 })
 
 test('an older server than the archive: the refusal says to update that server', async () => {

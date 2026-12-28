@@ -246,6 +246,8 @@ export function defineAction(definition) {
     peek: definition.peek || null,
     handler,
     failure: definition.failure || null,
+    // what the answer kept for a repeat of the same request leaves out (a link that opens something is shown once)
+    keptAnswer: definition.keptAnswer || null,
     // fields this action refuses by name, with the words to say (a field set in the app only, never through it)
     refusedFields: definition.refusedFields ? Object.freeze({ ...definition.refusedFields }) : null,
     successStatus: definition.successStatus || (kind === 'write' ? 201 : 200),
@@ -572,7 +574,7 @@ export function createRegistry({
           : { status: action.kind === 'write' && mode !== 'save' ? 200 : action.successStatus, body: result }
       if (action.kind === 'write' && shaped.body && typeof shaped.body === 'object' && !Array.isArray(shaped.body))
         shaped.body = { ...shaped.body, mode }
-      if (reserved) await idempotency.complete(subject, key, shaped.body)
+      if (reserved) await idempotency.complete(subject, key, action.keptAnswer ? action.keptAnswer(shaped.body) : shaped.body)
       if (action.kind === 'write' && !action.readOnly && mode === 'save') {
         await audit.flush(context)
         await recordWrite(action, principal, input, shaped.body, context)

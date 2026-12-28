@@ -336,14 +336,24 @@ async function moveFileTo(ctx, target, path, passphrase, { started = null } = {}
   if (!ctx.json) for (const line of reportLines(record.report, ticket.into)) ctx.out.say(line)
   if (record.state === 'confirmed') return { importId: result.importId, state: 'confirmed', duplicate: true }
 
-  if (!(await agree(ctx, `Make it live on ${target.label} now?`))) {
+  // whose place becomes theirs, said before they agree (the server's own sentence)
+  const says = record.yourPlace?.says
+  if (says) {
+    ctx.out.event({ event: 'place', ...record.yourPlace })
+    if (!ctx.json) ctx.out.say(`  Your place:    ${says}`)
+  }
+  if (!(await agree(ctx, `${says && !ctx.interactive ? `${says} ` : ''}Make it live on ${target.label} now?`))) {
     ctx.out.say(`Not confirmed. It waits on ${target.label} for 14 days (move ${result.importId}); run this command again to finish, or it is discarded then.`)
     return { importId: result.importId, state: 'pending' }
   }
   const invite = await askInvite(ctx, record.report)
   const done = await api.confirmMove(result.importId, invite)
   ctx.out.step('confirm', 'ok', `The team is live on ${target.label}${done.merged ? ', in the team you own' : ', and you are its owner'}`)
-  if (!ctx.json && done.seats?.note) ctx.out.say(`${done.seats.note}${done.seats.waiting?.length ? ` Waiting: ${done.seats.waiting.join(', ')}.` : ''}`)
+  if (!ctx.json && done.seats?.note) {
+    ctx.out.say(done.seats.note)
+    for (const one of done.seats.waiting || []) ctx.out.say(`  ${one}`)
+    if (done.seats.waiting?.length) ctx.out.say(`Invite one of them: ${runAs()} migrate invite ${result.importId} --email <address> --to ${targetFlag(target)}`)
+  }
   if (!ctx.json) invitedLines(ctx, target, result.importId, invite, done.invited, otherMembers(record.report))
   return { importId: result.importId, ...done }
 }
@@ -372,8 +382,16 @@ function invitedLines(ctx, target, importId, asked, invited = {}, others = 0) {
   if (invited.needsConsent?.length) parts.push(`not invited, they already have an account there: ${invited.needsConsent.join(', ')}`)
   if (invited.unverified?.length) parts.push(`addresses to check first (then: ${runAs()} migrate invite ${importId} --email <address> --to ${targetFlag(target)}): ${invited.unverified.join(', ')}`)
   if (invited.turnedOff?.length) parts.push(`turned off in the old team, so not invited (to invite one: ${runAs()} migrate invite ${importId} --email <address> --to ${targetFlag(target)}): ${invited.turnedOff.join(', ')}`)
-  if (invited.mailDisabled) parts.push(`${invited.mailDisabled} not sent: ${target.label} cannot send email yet`)
+  if (invited.mailDisabled) parts.push(`${invited.mailDisabled} not sent: ${target.label} cannot send email yet (links to hand over yourself: ${runAs()} migrate invite ${importId} --to ${targetFlag(target)})`)
   ctx.out.say(`${parts.join('; ')}.`)
+  linkLines(ctx, target, invited.links)
+}
+
+// A server that sends no email gives each invitation's link instead: the person moving the team hands it over.
+function linkLines(ctx, target, links = []) {
+  if (!links.length) return
+  ctx.out.say(`${target.label} cannot send email. Send each person their own link yourself (it works once, for 14 days; they sign in or sign up there with that address):`)
+  for (const { email, link } of links) ctx.out.say(`  ${email}: ${link}`)
 }
 
 /** slatebox migrate invite <move id>: invite the moved people later (or one checked address with --email). */
@@ -386,8 +404,9 @@ export async function inviteMovedPeople(ctx, { id, to }) {
   const done = await moveApi(ctx, target).inviteMoved(id, email)
   ctx.out.event({ event: 'done', importId: id, to: target.base, ...done })
   if (!ctx.json) {
-    if (email) ctx.out.say(`${email}: ${{ sent: 'invitation sent', asked: 'asked to join (they already have an account there)', needs_consent: 'not invited, they already have an account there', mail_disabled: `not sent, ${target.label} cannot send email yet`, already_invited: 'already invited' }[done.outcome] || done.outcome}.`)
-    else invitedLines(ctx, target, id, true, done.now || done.invited)
+    if (email) ctx.out.say(`${email}: ${{ sent: 'invitation sent', asked: 'asked to join (they already have an account there)', needs_consent: 'not invited, they already have an account there', mail_disabled: `not sent, ${target.label} cannot send email yet`, already_invited: 'already invited', link: 'here is their invitation' }[done.outcome] || done.outcome}.`)
+    if (email && done.link) linkLines(ctx, target, [{ email, link: done.link }])
+    if (!email) invitedLines(ctx, target, id, true, done.now || done.invited)
   }
   return 0
 }

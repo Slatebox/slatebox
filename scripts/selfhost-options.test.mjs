@@ -302,6 +302,32 @@ test('a graded quiz moves without its answers: every slate came, and it is still
   assert.equal(importLeftOut(review.verify), null, 'nothing was left out: the quiz is there')
 })
 
+test('the page says whose place becomes the mover\'s before Make it live, and afterwards who waits for theirs and why, to that administrator only', async (t) => {
+  const w = await world(t)
+  Object.assign(w.self.db.users.rows.get('bob'), { emails: [{ address: 'bob@acme.test', verified: false }] })
+  w.admins.add('carl')
+  const started = await w.service.startMove('alice')
+  await w.cloud.approve(started.signIn.userCode)
+  const review = await w.until(started._id, ['review', 'failed'])
+  assert.equal(review.state, 'review', JSON.stringify(review.failure))
+  assert.ok(['yours', 'owner'].includes(review.yourPlace.place), JSON.stringify(review.yourPlace))
+  assert.match(review.yourPlace.says, /come to your account\.$/)
+  await w.service.confirmMove('alice', started._id, { invite: false })
+  const moved = await w.until(started._id, ['moved', 'failed'])
+  assert.equal(moved.state, 'moved', JSON.stringify(moved.failure))
+  assert.equal(moved.waits.waiting.length, 1)
+  assert.match(moved.waits.waiting[0], /\(bob@acme\.test\): the old server never confirmed this address$/)
+  assert.match(moved.waits.note, /^These places wait/)
+  const other = await w.service.follow('carl', started._id)
+  assert.deepEqual([other.yourPlace, other.waits], [null, null])
+  // the page shows both, and the way to invite one of them
+  const page = readFileSync(new URL('../web/app/imports/ui/components/selfhost/MoveToCloudPanel.jsx', import.meta.url), 'utf8')
+  const before = page.slice(page.indexOf("state === 'review' && ("), page.indexOf("state === 'moved' && ("))
+  assert.ok(before.indexOf('flow.yourPlace.says') > 0 && before.indexOf('flow.yourPlace.says') < before.indexOf('move-confirm'))
+  assert.match(page.slice(page.indexOf("state === 'moved' && (")), /<Waits flow=\{flow\} \/>/)
+  assert.match(page, /npx slatebox migrate invite \{flow\.importId\} --email &lt;address&gt; --to cloud/)
+})
+
 test('one click: the team moves to Cloud with every slate, counts checked, live only on the admin\'s yes', async (t) => {
   const w = await world(t)
   await assert.rejects(w.service.startMove('bob'), { code: 'admin_required' })

@@ -130,6 +130,7 @@ const OUTCOMES = {
   needs_consent: 'not invited: an account here already uses this address, so that person has to agree to move',
   mail_disabled: 'not invited: this server cannot send email',
   already_invited: 'already invited',
+  link: 'this server cannot send email, so send them this invitation yourself (it works once, for 14 days)',
 }
 
 function Invited({ invited, last, busy, onInvite }) {
@@ -164,6 +165,7 @@ function Invited({ invited, last, busy, onInvite }) {
       {last && (
         <FinePrint data-testid="import-invite-outcome">
           {last.email}: {OUTCOMES[last.outcome] || last.outcome}
+          {last.link && <Box component="span" data-testid="import-invite-link" sx={{ display: 'block', overflowWrap: 'anywhere', userSelect: 'all' }}>{last.link}</Box>}
         </FinePrint>
       )}
     </Box>

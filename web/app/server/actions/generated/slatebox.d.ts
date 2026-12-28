@@ -14035,7 +14035,9 @@ declare namespace slatebox.teamImports {
   }): Promise<({
     importId: string;
     email: string;
-    outcome: "sent" | "asked" | "needs_consent" | "mail_disabled" | "already_invited";
+    outcome: "sent" | "asked" | "needs_consent" | "mail_disabled" | "already_invited" | "link";
+    /** With outcome link: this server sends no email, so hand this invitation (14 days, once) to that person yourself. */
+    link?: string;
     [key: string]: unknown;
   }) & { mode: "save" }>;
 }

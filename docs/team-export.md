@@ -192,6 +192,10 @@ The file is treated as hostile.
     letter case). That person has to agree to move.
   - `unverified`: addresses the source had not verified. An administrator checks each one and
     invites it with `teamImports.invite` (Admin tools shows a button per address).
+  - `mailDisabled`: how many got nothing, because this server sends no email. An invitation asked
+    for after the confirm (`teamMove.invite`, `teamImports.invite`) then answers with a `link`
+    (14 days, once, stored by hash) to hand over. It works for the account that has the address, or
+    for whoever signs up with it. The address does not count as confirmed because of it.
   - People who are not invited stay placeholders. Team pages show them as "Not yet invited".
 - **Unconfirmed imports.** An import still pending after 14 days is discarded.
 
@@ -207,11 +211,20 @@ server. Use it to move a team from your own server to Slatebox Cloud, or back
   team.
 - **Pending.** The archive lands in the same hidden team as an import, with the same checks.
 - **Confirm (`teamMove.confirm`):**
-  - The mover takes the seat of the moved person with their verified address, or else of the
-    moved owner. Slates, comments, presentations and library drafts of that seat become theirs.
-  - Into a team, a moved person whose address belongs to someone already in that team takes
-    that person's seat. The team's own brand kit, agent choices and connection names are kept;
+  - The mover takes the seat of the moved person with an address they have verified here (any of
+    theirs), if the source had verified it too. Only if none of their addresses, verified or not, is anybody
+    else's in the team do they take the moved owner's. Otherwise they take no seat. Slates, comments,
+    presentations and library drafts of the seat become theirs. `yourPlace` in `teamMove.get` says
+    which it will be, before the confirm.
+  - In no team, the mover is the new team's owner and admin whichever seat they take, or none. A
+    seat that waits makes nobody an owner.
+  - Into a team, a moved person's seat goes to the member of that team who has verified the same
+    address, if the source had verified it too. Any other seat keeps its slates and the rest, and
+    waits until its person accepts an invitation. The team's own brand kit, agent choices and connection names are kept;
     the moved ones are used only where the team has none.
+  - `seats.waiting` names everybody who waits, and why; `seats.note` says what that means. The
+    command and Move to Slatebox Cloud show both, with the way to invite one address
+    (`npx slatebox migrate invite <move id> --email <address> --to cloud`).
   - Nobody else gets an account they can sign in to. With `invite`, the other people whose
     address the source had verified get the email to claim their placeholder (or, with an
     account here, the invitation to join), as for an import.

@@ -20,6 +20,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { readArchive, writeArchive, checkPassphrase, MIN_PASSPHRASE } from './archive.mjs'
 import { LIMITS } from './format.mjs'
 import { ImportError } from './import-core.mjs'
+import { addressesOf } from './seats.mjs'
 import { emailInviteRefusal } from '../sharing/sharing-refusal.mjs'
 
 // A passphrase that is not plain ASCII cannot travel in a header as text: this header carries it
@@ -204,10 +205,6 @@ export function createTeamTransfer({ exporter, importer, tickets, loadUser, isTe
     if (user.orgId && !(user.isOrgOwner && (await isTeamAdmin(user)))) throw refused(403, 'team_owner_required', 'Only the owner of your team can move a team into it.')
     return user
   }
-  const verifiedEmail = (user) => {
-    const first = Array.isArray(user?.emails) ? user.emails.find((email) => email?.verified && typeof email.address === 'string') : null
-    return first ? first.address : null
-  }
   // the moved people's invitations are emailed by this server: on Slatebox Cloud, only for a confirmed mover
   const refuseInviteMail = (user) => {
     const refusal = emailInviteRefusal({ user, cloud: cloud() === true })
@@ -265,7 +262,14 @@ export function createTeamTransfer({ exporter, importer, tickets, loadUser, isTe
         teamName: result.report?.team?.name ?? null, source: result.report?.source?.instance ?? null, signerKnown: Boolean(result.report?.source?.signerKnown),
         slates: result.report?.sections?.slates?.created ?? 0, people: (result.report?.people || []).length,
       })
-    return result
+    return withPlace(result, result.importId, user)
+  }
+
+  // A move, with whose place becomes the mover's (said before they agree), and once it is live who waits for theirs now.
+  async function withPlace(result, importId, user) {
+    const yourPlace = await importer.moverPlace(importId, addressesOf(user))
+    const waits = await importer.whoStillWaits(importId, addressesOf(user))
+    return { ...result, ...(yourPlace && { yourPlace }), ...(waits && { seats: { ...result.seats, ...waits } }) }
   }
 
   async function confirmMove(userId, importId, { invite = false } = {}) {
@@ -273,7 +277,7 @@ export function createTeamTransfer({ exporter, importer, tickets, loadUser, isTe
     const user = await mover(userId)
     if ((user.orgId || null) !== (found.move.intoOrgId || null)) throw refused(409, 'team_changed', 'Your team changed since this move was uploaded. Discard it and move again.')
     if (invite) refuseInviteMail(user)
-    const result = await importer.confirmMove(importId, { actor: { userId: user._id, email: verifiedEmail(user) }, invite })
+    const result = await importer.confirmMove(importId, { actor: { userId: user._id, emails: addressesOf(user) }, invite })
     log('team move confirmed', { importId, by: user._id, merged: result.merged })
     await auditRow({ type: 'team-move-confirmed', userId: user._id, importId, teamId: result.teamId, merged: Boolean(result.merged), invited: result.invited?.sent ?? 0, library: result.library?.submitted ?? 0 })
     return result
@@ -336,7 +340,7 @@ export function createTeamTransfer({ exporter, importer, tickets, loadUser, isTe
     confirmMove,
     inviteMoved,
     async getMove(userId, importId) {
-      return ownMove(userId, importId)
+      return withPlace(await ownMove(userId, importId), importId, await loadUser(userId))
     },
     async listMoves(userId) {
       if (!userId) throw refused(403, 'forbidden', 'Sign in to see your moves.')

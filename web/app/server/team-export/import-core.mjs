@@ -39,7 +39,7 @@ import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
 import { unsafeKeyPath } from '../common/document-keys.mjs'
 import { ArchiveError } from './archive.mjs'
-import { addressQuery, isOwnAccount } from './invite.mjs'
+import { confirmedQuery, isOwnAccount } from './invite.mjs'
 import { encodeUseKeys } from '../methods/ai/connection-store.mjs'
 import { USE_KEYS } from '../methods/ai/connections.mjs'
 import { leftOut, listedFields, listedSlate } from './fields.mjs'
@@ -52,6 +52,7 @@ import { LEFT_OUT, leftOutOf } from '../../imports/api/common/left-out.mjs'
 import { LIBRARY_LICENSE, slugify, transition } from '../../imports/api/common/library-model.mjs'
 import { contentHash as libraryContentHash } from '../library/snapshot.mjs'
 import { shownName } from '../../imports/api/common/person-name.mjs'
+import { confirmedThere, moverSeats, whoWaits } from './seats.mjs'
 
 export const PENDING_DAYS = 14
 
@@ -79,6 +80,7 @@ const refuseStudents = () => { throw new ImportError(409, 'student_accounts', MA
 const ROLES = ['NONE', 'READ', 'COMMENT', 'EDIT']
 const VISIBILITY = ['private', 'unlisted', 'public']
 // Who owns a document and how it was imported are set by the importer, never read from a row.
+const ADMIN = 'admin' // CONSTANTS.claims.admin._id
 const OWNERSHIP = ['_id', 'orgId', 'userId', 'teamImportId', 'importedVisibility', 'importPlaceholder', 'createdByUserId']
 const owned = (row) => {
   for (const key of OWNERSHIP) delete row[key]
@@ -137,7 +139,7 @@ const FILE_RETRY_MS = [2000, 10_000, 30_000]
  * → { url, key }. deleteFile(key).
  * teamClaims: the claim ids a team role may be. aiProviders: the connection types this server has.
  * knownSigners: fingerprints of signing keys this server trusts (its own), or a function giving them.
- * invite(user, { confirmed }) → 'sent' | 'needs_consent' | 'unverified' | 'mail_disabled' | 'already_invited'
+ * invite(user, { confirmed, link }) → 'sent' | 'needs_consent' | 'unverified' | 'mail_disabled' | 'already_invited' | { url }
  *     (invite.mjs; confirm with invite, and inviteAddress for an address the source had not verified).
  * libraryPreview(content) → the listing preview of a library item's content (optional).
  * db.libraryItems is optional: without it library items are skipped. With db.libraryVersions (and
@@ -163,6 +165,8 @@ export function createTeamImporter({
   aiProviders,
   knownSigners = [],
   invite = null,
+  // whether this server can send email (who still waits is told why: seats.mjs)
+  mailHere = () => true,
   libraryPreview = (content) => ({ kind: content?.kind ?? 'component', notes: 0 }),
   limits: defaultLimits = LIMITS,
   hashToken = (token) => createHash('sha256').update(String(token)).digest('hex'),
@@ -984,13 +988,20 @@ export function createTeamImporter({
   // invitation to join that it accepts signed in (asked).
   // asked is there only when someone was asked to join.
   const noneInvited = () => ({ sent: 0, needsConsent: [], mailDisabled: 0, unverified: [] })
-  async function inviteAll(importId, orgId) {
+  // Who still waits for their place in a live import, as it is now (seats.mjs).
+  async function waits(importId, orgId, invited, emails = []) {
+    const rows = await db.users.find({ orgId, 'importPlaceholder.importId': importId }).toArray()
+    return whoWaits(rows, { invited, mailHere: mailHere(), emails, now: now() })
+  }
+  // link: on a server that sends no email, the answer has a link per person for the mover to hand over (invited.links; never stored).
+  async function inviteAll(importId, orgId, { link = false } = {}) {
     const invited = noneInvited()
     if (!invite) return invited
     for await (const user of db.users.find({ orgId, 'importPlaceholder.importId': importId })) {
       if (!user.importPlaceholder?.email) continue
-      const outcome = await invite(user).catch(() => 'failed')
-      if (outcome === 'sent') invited.sent += 1
+      const outcome = await invite(user, { link }).catch(() => 'failed')
+      if (outcome?.url) (invited.links ||= []).push({ email: user.importPlaceholder.email, link: outcome.url })
+      else if (outcome === 'sent') invited.sent += 1
       else if (outcome === 'asked') (invited.asked ||= []).push(user.importPlaceholder.email)
       else if (outcome === 'needs_consent') invited.needsConsent.push(user.importPlaceholder.email)
       else if (outcome === 'mail_disabled') invited.mailDisabled += 1
@@ -1097,11 +1108,11 @@ export function createTeamImporter({
   }
 
   /**
-   * Confirms a move (an import with move). actor: { userId, email } — the mover, already checked
-   * by the caller to be the one who started it and still able to (transfer.mjs).
-   * Without move.intoOrgId the hidden team goes live with the mover as its owner; with it, the
-   * team's slates, people and the rest join that team. Returns { importId, state, teamId,
-   * merged, seats, settings, invited }.
+   * Confirms a move (an import with move). actor: { userId, emails } — the mover with every address they
+   * have here (seats.mjs addressesOf), already checked by the caller to be the one who started it and still able to (transfer.mjs).
+   * Without move.intoOrgId the hidden team goes live with the mover as its owner and admin, whosever place they
+   * take (seats.mjs); with it, the team's slates, people and the rest join that team. Returns { importId, state,
+   * teamId, merged, seats, settings, invited }; seats names everybody who waits for their place, and why.
    */
   async function confirmMove(importId, { actor, invite: sendInvites = false }) {
     const found = await get(importId)
@@ -1112,16 +1123,16 @@ export function createTeamImporter({
     const into = move.intoOrgId || null
     const team = into || staging
     const placeholders = await db.users.find({ orgId: staging, 'importPlaceholder.importId': importId }).toArray()
-    const email = typeof actor.email === 'string' ? actor.email.trim().toLowerCase() : null
-    const seat = (email && placeholders.find((user) => user.importPlaceholder?.email === email)) || placeholders.find((user) => user.isOrgOwner) || null
-    const seats = { mover: seat ? shownName(seat) : null, matched: [] }
-    // People already in the team, found by address in any letter case.
+    // by address a place goes only where both servers confirmed it; every other one waits for its person (seats.mjs)
+    const { seats: taken } = moverSeats(placeholders, actor.emails)
+    const seats = { mover: taken.length ? shownName(taken[0]) : null, matched: [] }
+    // People already in the team, found by that address in any letter case.
     const existing = new Map()
     if (into)
       for (const user of placeholders) {
-        const address = user.importPlaceholder?.email
-        if (!address || user === seat) continue
-        const member = await db.users.findOne({ orgId: into, ...addressQuery(address) }, { projection: { _id: 1 } })
+        const address = confirmedThere(user)
+        if (!address || taken.includes(user)) continue
+        const member = await db.users.findOne({ orgId: into, ...confirmedQuery(address) }, { projection: { _id: 1 } })
         if (member) existing.set(user._id, member._id)
       }
     // the people first: refused, nothing has changed yet, and the move waits as before (confirmed later, or discarded)
@@ -1155,17 +1166,38 @@ export function createTeamImporter({
       await db.organizations.updateOne({ _id: staging }, { $set: { 'teamImport.state': 'confirmed', createdByUserId: actor.userId }, $unset: { hidden: 1 } })
     }
 
-    if (seat) await takeSeat(importId, seat._id, actor.userId, { keepRoles: !into })
+    for (const seat of taken) await takeSeat(importId, seat._id, actor.userId, { keepRoles: !into })
     for (const [from, to] of existing) {
       await takeSeat(importId, from, to, { keepRoles: false })
       seats.matched.push(placeholders.find((user) => user._id === from)?.importPlaceholder?.email)
     }
-    if (!into) await db.users.updateOne({ _id: actor.userId }, { $set: { orgId: staging, isOrgOwner: true } })
+    // A new team is the mover's in their own right, as if they had made it: owner and admin, whosever place they took or didn't.
+    // No place that waits is an owner's any more, in this team or in the one it joined.
+    if (!into) {
+      await db.users.updateOne({ _id: actor.userId }, { $set: { orgId: staging, isOrgOwner: true } })
+      if (!(await db.permissions.findOne({ userId: actor.userId, orgId: staging, claimId: ADMIN })))
+        await db.permissions.insertOne({ _id: newId(), userId: actor.userId, orgId: staging, claimId: ADMIN })
+    }
+    await db.users.updateMany({ teamImportId: importId, orgId: team, isOrgOwner: true, 'importPlaceholder.importId': importId }, { $set: { isOrgOwner: false } })
 
     const invited = sendInvites ? await inviteAll(importId, team) : noneInvited()
+    Object.assign(seats, await waits(importId, team, invited, actor.emails))
     const library = await submitLibrary(importId)
     await db.imports.updateOne({ _id: importId }, { $set: { state: 'confirmed', orgId: team, confirmedAt: new Date(now()), updatedAt: new Date(now()), invited, seats, settings, library } })
     return { importId, state: 'confirmed', teamId: team, merged: Boolean(into), seats, settings, invited, library }
+  }
+
+  /** What the mover of a waiting move reads before they agree: whose place becomes theirs. Null for anything else. */
+  async function moverPlace(importId, emails) {
+    const record = await get(importId)
+    if (!record?.move || record.state !== 'pending') return null
+    const { place, name, says } = moverSeats(await db.users.find({ orgId: record.orgId, 'importPlaceholder.importId': importId }).toArray(), emails)
+    return says ? { place, name, says } : null
+  }
+  /** Who waits for their place in a live import now: { waiting, note }. */
+  async function whoStillWaits(importId, emails) {
+    const record = await get(importId)
+    return record?.state === 'confirmed' ? waits(importId, record.orgId, record.invited || {}, emails) : null
   }
 
   // Invites the people of a confirmed import that nobody invited yet (the mover said "later").
@@ -1174,7 +1206,7 @@ export function createTeamImporter({
     if (!record) throw new ImportError(404, 'not_found', 'There is no such import.')
     if (record.state !== 'confirmed') throw new ImportError(409, 'not_confirmed', 'Confirm the import before inviting its people.')
     if (!invite) throw new ImportError(422, 'invite_unavailable', 'This server cannot invite people.')
-    const fresh = await inviteAll(importId, record.orgId)
+    const fresh = await inviteAll(importId, record.orgId, { link: true })
     const was = { ...noneInvited(), ...(record.invited || {}) }
     const union = (a, b) => [...new Set([...(a || []), ...(b || [])])]
     const asked = union(was.asked, fresh.asked)
@@ -1187,7 +1219,7 @@ export function createTeamImporter({
       ...(was.joined && { joined: was.joined }),
     }
     await db.imports.updateOne({ _id: importId }, { $set: { invited, updatedAt: new Date(now()) } })
-    return { importId, state: 'confirmed', invited, now: fresh }
+    return { importId, state: 'confirmed', invited, now: fresh, seats: await waits(importId, record.orgId, invited) }
   }
 
   /**
@@ -1201,12 +1233,14 @@ export function createTeamImporter({
     const placeholder = await db.users.findOne({ 'importPlaceholder.join.tokenHash': hashToken(token) })
     const join = placeholder?.importPlaceholder?.join
     if (!join || !(new Date(join.expiresAt).valueOf() > now())) throw new ImportError(404, 'invitation_invalid', 'This invitation is used, expired or not valid. Ask the person who moved the team to invite you again.')
-    if (join.userId !== userId) throw new ImportError(403, 'invitation_for_another_account', 'This invitation is for another account. Sign in with the address the invitation was sent to.')
+    const user = await db.users.findOne({ _id: userId })
+    // One handed over as a link, for an address no account had then (invite.mjs), is for the account that has that address.
+    const theirs = join.userId ? join.userId === userId : (user?.emails || []).some((own) => String(own?.address).toLowerCase() === placeholder.importPlaceholder.email)
+    if (!theirs) throw new ImportError(403, 'invitation_for_another_account', 'This invitation is for another account. Sign in with the address the invitation was sent to.')
     const importId = placeholder.importPlaceholder.importId
     const record = await get(importId)
     if (!record || record.state !== 'confirmed') throw new ImportError(409, 'not_confirmed', 'This team is not live yet.')
     const team = placeholder.orgId
-    const user = await db.users.findOne({ _id: userId })
     if (!user || user.isAnonymous) throw new ImportError(403, 'forbidden', 'Sign in to accept.')
     if (user.orgId && user.orgId !== team) throw new ImportError(409, 'in_another_team', 'You are in another team on this server. Leave it first, then open the invitation again.')
     // asked before the seat is held, and once more by the membership itself: that is the last write before the placeholder
@@ -1227,7 +1261,7 @@ export function createTeamImporter({
   /**
    * Invites one person of a confirmed import whose address the source had not verified, once the
    * administrator has confirmed that address. Returns { importId, email, outcome } with the
-   * outcome of invite ('sent', 'asked', 'needs_consent', 'mail_disabled', 'already_invited').
+   * outcome of invite ('sent', 'asked', 'needs_consent', 'mail_disabled', 'already_invited', or 'link' with the link to hand over).
    */
   async function inviteAddress(importId, email) {
     const record = await get(importId)
@@ -1237,7 +1271,8 @@ export function createTeamImporter({
     const address = typeof email === 'string' ? email.trim().toLowerCase() : ''
     const user = address && (await db.users.findOne({ orgId: record.orgId, 'importPlaceholder.importId': importId, 'importPlaceholder.email': address }))
     if (!user) throw new ImportError(404, 'person_not_found', 'No one in this import has that address.')
-    const outcome = await invite(user, { confirmed: true })
+    const answer = await invite(user, { confirmed: true, link: true })
+    const outcome = answer?.url ? 'link' : answer
     const was = record.invited || {}
     const left = (was.unverified || []).filter((other) => other !== address)
     await db.imports.updateOne(
@@ -1252,7 +1287,7 @@ export function createTeamImporter({
         },
       }
     )
-    return { importId, email: address, outcome }
+    return { importId, email: address, outcome, ...(answer?.url && { link: answer.url }) }
   }
 
   /** Deletes the hidden team and everything the import wrote. */
@@ -1296,5 +1331,5 @@ export function createTeamImporter({
       .toArray()
   }
 
-  return { importArchive, get, list, listMoves, countMoves, confirm, confirmMove, inviteAddress, inviteRest, acceptJoin, discard, purge }
+  return { importArchive, get, list, listMoves, countMoves, confirm, confirmMove, inviteAddress, inviteRest, moverPlace, whoStillWaits, acceptJoin, discard, purge }
 }

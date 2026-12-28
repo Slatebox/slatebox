@@ -139,6 +139,9 @@ const teamClaims = Object.values(CONSTANTS.claims)
   .map((claim) => claim._id)
   .filter((id) => id !== CONSTANTS.claims.uberMensch._id)
 
+// where someone with an account here accepts their invitation to a moved team (TeamMoveJoin.jsx)
+const joinUrl = (token) => new URL('/team-move/join?token=' + token, Meteor.settings.public.baseUrl || Meteor.absoluteUrl()).href
+
 let knownSigners = []
 const importer = createTeamImporter({
   joining: namedAccess.membershipStarting,
@@ -170,15 +173,16 @@ const importer = createTeamImporter({
     users: db.users,
     mailAvailable: enrollmentMailAvailable,
     sendEnrollment: (userId, email) => Accounts.sendEnrollmentEmail(userId, email),
+    joinUrl,
     async askToJoin({ placeholder, account, email, token }) {
-      const origin = Meteor.settings.public.baseUrl || Meteor.absoluteUrl()
       const org = await db.organizations.findOne({ _id: placeholder.orgId }, { projection: { name: 1 } })
       const who = await db.users.findOne({ _id: account._id }, { projection: { profile: 1 } })
-      const mail = joinMovedTeam({ firstName: firstNameOf(who), teamName: org?.name, url: new URL('/team-move/join?token=' + token, origin).href, days: JOIN_DAYS, logoUrl: emailLogoUrl() })
+      const mail = joinMovedTeam({ firstName: firstNameOf(who), teamName: org?.name, url: joinUrl(token), days: JOIN_DAYS, logoUrl: emailLogoUrl() })
       await Email.sendAsync({ from: Meteor.settings.mailFrom || 'no-reply@slatebox.com', to: email, subject: mail.subject, html: mail.html, text: mail.text })
     },
   }),
   hashToken: hashJoinToken,
+  mailHere: enrollmentMailAvailable,
   // a discarded or failed import's slates are deleted for good: their ids stay taken (server/deleted-slates)
   recordDeleted: (rows) => deletedSlates.record(rows),
 })

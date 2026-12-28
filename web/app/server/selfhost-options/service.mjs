@@ -126,13 +126,14 @@ export function createMoveService({
     if (!userId || !(await isServerAdmin(userId))) throw new MoveError('admin_required', 'Only an administrator of this server can do this. Ask your admin.', 403)
   }
 
-  // For another administrator than the one it is of: no sign-in code, and no names of slates they may not open here.
+  // For another administrator than the one it is of: no sign-in code, no names of slates they may not open here, and not whose
+  // place in the team became the mover's or who waits for theirs.
   const view = (flow, userId = flow?.userId) => {
     if (!flow) return null
     const { userId: owner, teamId: _t, keys: _k, slateIds: _s, first: _f, sentAgain: _a, ...shown } = flow
     if (owner === userId) return shown
     const skipped = shown.verify?.skipped?.map(({ name: _n, ...row }) => row)
-    return { ...shown, other: true, signIn: null, ...(skipped && { verify: { ...shown.verify, skipped } }) }
+    return { ...shown, other: true, signIn: null, yourPlace: null, waits: null, ...(skipped && { verify: { ...shown.verify, skipped } }) }
   }
 
   async function own(userId, flowId) {
@@ -348,6 +349,9 @@ export function createMoveService({
         report: { team: record.report?.team?.name ?? live.team?.name ?? null, into: ticket.into || null, duplicate: Boolean(result.duplicate), ...(again && record.report?.into?.name && { intoName: record.report.into.name }) },
         verify: checked,
         others: Math.max(0, (record.report?.people || []).filter((person) => person.email).length - 1),
+        // whose place there becomes the mover's, in Cloud's own sentence: read before Make it live
+        yourPlace: !again && typeof record.yourPlace?.says === 'string' ? { place: record.yourPlace.place, says: record.yourPlace.says } : null,
+        ...(record.state === 'confirmed' && { waits: whoWaits(record.seats) }),
         // (its administrator reads what was left out here; a move from before that is told by the notice)
         ...(!again && { told: true }),
         ...(record.state === 'confirmed' && { cloudUrl: cloud.origin + '/' }),
@@ -359,7 +363,7 @@ export function createMoveService({
     // Uploaded earlier (a resume after a new sign-in): Cloud says where it stands.
     const record = await cloud.getMove(token, live.importId)
     if (record.state === 'confirmed') {
-      await flows.set(flow._id, { state: 'moved', cloudUrl: cloud.origin + '/', updatedAt: now() })
+      await flows.set(flow._id, { state: 'moved', cloudUrl: cloud.origin + '/', waits: whoWaits(record.seats), updatedAt: now() })
       await wentLive(flow)
       return
     }
@@ -399,13 +403,16 @@ export function createMoveService({
     if (move) await flows.set(move._id, { sentAgain: [...new Set([...(move.sentAgain || []), ...done.slateIds.filter((id) => !out.has(id))])] })
   }
 
+  // who still waits for their place there, each with why, as Cloud says it (team-export/seats.mjs)
+  const whoWaits = (seats) => (seats?.waiting?.length ? { note: String(seats.note || ''), waiting: seats.waiting.filter((one) => typeof one === 'string') } : null)
+
   async function confirmSteps(flow, given) {
     const token = given || secrets.get(flow._id)?.token
     const live = await flows.get(flow._id)
     await flows.set(flow._id, { state: 'confirming', updatedAt: now() })
     const done = await cloud.confirmMove(token, live.importId, live.invite, live.keys.confirm)
     secrets.delete(flow._id)
-    await flows.set(flow._id, { state: 'moved', cloudUrl: cloud.origin + '/', invited: done?.invited || null, merged: Boolean(done?.merged), updatedAt: now() })
+    await flows.set(flow._id, { state: 'moved', cloudUrl: cloud.origin + '/', invited: done?.invited || null, waits: whoWaits(done?.seats), merged: Boolean(done?.merged), updatedAt: now() })
     await wentLive(flow)
   }
 
