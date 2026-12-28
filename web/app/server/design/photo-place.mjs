@@ -8,12 +8,14 @@ import { otherColors } from './shapes.mjs'
 
 const THING = '(?:cats?|kittens?|dogs?|pupp(?:y|ies)|pets?|birds?|parrots?|parakeets?|cockatiels?|rabbits?|bunn(?:y|ies)|ferrets?|tortoises?|turtles?|horses?|hamsters?|bikes?|bicycles?|e-?bikes?|scooters?|skateboards?|wallets?|purses?|handbags?|backpacks?|bags?|suitcases?|rings?|necklaces?|bracelets?|earrings?|watch(?:es)?|keys|phones?|laptops?|tablets?|cameras?|glasses|teddy(?: bear)?|stuffed animals?|dolls?|violins?|guitars?|cars?|trucks?|vans?|motorcycles?|kayaks?|tabby|husky|labrador|terrier|poodle|beagle|shepherd|collie|retriever|corgi|chihuahua|siamese|calico)'
 const FOR_SALE = '(?:houses?|homes?|apartments?|flats?|condos?|townhouses?|cabins?|cottages?|bungalows?|studios?|lofts?|rooms?|garages?|cars?|trucks?|vans?|campers?|rvs?|trailers?|boats?|kayaks?|canoes?|motorcycles?|motorbikes?|mopeds?|bikes?|bicycles?|e-?bikes?|scooters?|sofas?|couch(?:es)?|dressers?|pianos?|guitars?|violins?|tractors?|puppies|kittens|horses?)'
+// one more word between the two: read whole, up to its last letter, and only what is looked for may begin behind its hyphen ("push-bike")
+const word = (letters, sought) => `[${letters}]+(?:-+[${letters}]+)*(?![${letters}]|-+(?!${sought}\\b)[${letters}])`
 const ONE = [
-  new RegExp(`\\b(?:lost|missing|stolen|found)\\b(?:[\\s:,!-]+[\\p{L}'’-]+){0,4}?[\\s:,!-]+${THING}\\b`, 'iu'),
+  new RegExp(`\\b(?:lost|missing|stolen|found)\\b(?:[\\s:,!-]+${word("\\p{L}'’", THING)}){0,4}?[\\s:,!-]+${THING}\\b`, 'iu'),
   new RegExp(`\\b(?:my|our|the|a)\\s+(?:[\\p{L}'’-]+\\s+){0,3}${THING}\\s+(?:is|was|has been|went|got|ran)\\s+(?:lost|missing|stolen|away|found)\\b`, 'iu'),
   /\b(?:have you seen (?:him|her|me|this|my|our)|last seen (?:near|on|at|in|by|around)|answers? to (?:the name )?\p{L}+)\b/iu,
-  new RegExp(`\\b${FOR_SALE}\\b(?:[\\s,:-]+[\\p{L}\\d'’-]+){0,5}?[\\s,:-]+for (?:sale|rent|lease)\\b`, 'iu'),
-  new RegExp(`\\bfor (?:sale|rent|lease)\\b(?:[\\s:,!-]+[\\p{L}\\d'’-]+){0,5}?[\\s:,!-]+${FOR_SALE}\\b`, 'iu'),
+  new RegExp(`\\b${FOR_SALE}\\b(?:[\\s,:-]+${word("\\p{L}\\d'’", 'for (?:sale|rent|lease)')}){0,5}?[\\s,:-]+for (?:sale|rent|lease)\\b`, 'iu'),
+  new RegExp(`\\bfor (?:sale|rent|lease)\\b(?:[\\s:,!-]+${word("\\p{L}\\d'’", FOR_SALE)}){0,5}?[\\s:,!-]+${FOR_SALE}\\b`, 'iu'),
   new RegExp(`\\b(?:selling|renting(?: out)?|to sell|to rent(?: out)?) (?:my|our|his|her|their|a|an|the)\\s+(?:[\\p{L}\\d'’-]+\\s+){0,4}?${FOR_SALE}\\b`, 'iu'),
   /\b(?:just listed|new listing|\d+\s*(?:bed(?:room)?s?|br)\b[^.\n]{0,40}\b(?:bath(?:room)?s?|ba)\b)/i,
   /\b(?:in (?:loving )?memory of|celebration of life|memorial (?:service|card|poster|flyer|program|gathering|mass)|funeral|obituary|rest in peace|in memoriam|(?:a )?memorial (?:for|to) (?!(?:the|all|those|victims|fallen|veterans)\b)\p{L}+)\b/iu,

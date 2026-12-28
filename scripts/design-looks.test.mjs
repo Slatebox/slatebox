@@ -157,6 +157,18 @@ test('a page about one real thing or being is known by its words, and one about 
   for (const ask of [...Object.values(REQUESTS), 'flyer for our yard sale, Saturday 9 to 12', 'sign for the lost and found box', 'Memorial Day cookout flyer, Monday at noon, Alder Green', 'flyer: dog walking for busy neighbors, 555-0142', 'poster for the bike repair shop, open Saturday', 'winter coats for sale sign, 40% off', 'poster for the cat cafe, open daily']) assert.ok(!aboutOne(design(ask)), ask)
 })
 
+test('a lost thing and one for sale are found behind hyphens and dashes as before, and long rows of signs are read at once', async () => {
+  const { aboutOne } = await import('../web/app/server/design/photo-place.mjs'), found = (words) => aboutOne({ words })
+  for (const words of ['Lost push-bike, red', 'Lost: grey-white cat', 'Missing - our two-year-old dog', 'Found -- small brown dog', "Lost: Anna's cat", 'For sale: 3-bedroom house', 'for sale - nice, clean, low-mileage car', 'House, 3-bed, for sale', 'Mini-van for sale', 'Kayak - for rent', 'Lost ---------------- cat']) assert.equal(found(words), true, words)
+  for (const words of ['Lost a b c d e cat', 'Lost catalog', 'For sale: one two three four five six car', 'Bake sale - Friday - gym']) assert.equal(found(words), false, words)
+  for (const start of ['', 'lost ', 'for sale ', 'house ', 'my cat ']) for (const sign of ['-', '- ', ' - ', '-- ', "'", "' - ", '’-', ', - ', ',-', '!-', ':- ', 'a-', 'a--', 'a - ', "a'-", '3-', 'cats-', 'x-catx-', '\n-', ' ']) {
+    const words = `${start}${sign.repeat(1200)}`.slice(0, 1200), began = performance.now()
+    found(words)
+    const took = performance.now() - began
+    assert.ok(took < 200, `${JSON.stringify(words.slice(0, 24))}: ${Math.round(took)} ms`)
+  }
+})
+
 const CAT = { ask: 'Flyer for a lost cat. Biscuit, orange tabby, white front paws, missing since January 8 near Fenwick Park. Call 555-0142', words: [['Lost cat', 'headline'], ['Biscuit', 'second'], ['orange tabby', 'small'], ['white front paws', 'small'], ['Missing since January 8 near Fenwick Park', 'second'], ['Call 555-0142', 'second']].map(([text, level], i) => ({ n: i + 1, text, level, by: 'them' })) }
 test('its first design is a large empty place for their photo, no drawing stands in for it, and three are there at once', async () => {
   for (const page of [null, { width: 1080, height: 1080 }, { width: 1200, height: 628 }, { width: 400, height: 600 }]) {
