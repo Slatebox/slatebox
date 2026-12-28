@@ -14,6 +14,7 @@ import { classesAddStudents, rostersConnectOneRoster, rostersImportCsv } from '.
 import { readOneRosterZip } from '../web/app/server/roster/oneroster-csv.mjs'
 import { NEVER_STORED, RosterError } from '../web/app/server/roster/model.mjs'
 import { createProjectAccess } from '../web/app/server/projects/project-access.mjs'
+import { createStaffReach } from '../web/app/server/roster/staff-reach.mjs'
 import { byName, memoryCollection } from './fixtures/roster/memory-store.mjs'
 import { sampleZip, csv, USERS_11, ENROLLMENTS, CLASSES } from './fixtures/roster/oneroster-sample.mjs'
 
@@ -612,6 +613,31 @@ test('a class with a course: the link and the invitations are the course\'s and 
   assert.equal(openDoors(w), 2)
   assert.equal(await w.access.roleFor(null, row.projectId, { linkKey }), 'editor')
   for (const id of new Set([cls.projectId, ...w.stores.slates.all().filter((one) => one.userId === maya.userId).map((one) => one.projectId)])) assert.equal(await w.access.roleFor(null, id, { linkKey }), null)
+})
+
+// The teacher is out of the team, so the class's project is the team owner's (teams/hand-over-work.mjs). A class's project opens
+// for its owner only while they teach the class (staff-reach.mjs, as projects/access-meteor.js asks it): nobody could shut its link.
+for (const course of [true, false]) test(`a class's project handed to the team's owner: its link and invitations stop with the class (${course ? 'with' : 'without'} a course)`, async () => {
+  const { w, row, maya } = await withCourse()
+  const { stores } = w
+  const reach = createStaffReach({ identities: stores.identities, classes: stores.classes, users: stores.users, projects: stores.projects })
+  w.access = createProjectAccess({ projects: stores.projects, projectAccess: stores.projectAccess, users: stores.users, isTeamAdmin: async (userId) => userId === 'sam', driveRight: (user, drive) => reach.driveRight(user, drive) })
+  const { core } = realProjects(w)
+  if (!course) await stores.projects.updateOne({ _id: row.projectId }, { $unset: { course: '' } })
+  const linkKey = await sharedOut({ w, row, core })
+  await core.personLeftTeam('teacher', row.orgId, { handOverTo: 'sam', keepOutside: true })
+  await stores.users.updateOne({ _id: 'teacher' }, { $set: { teams: [], orgId: 'elsewhere' } })
+  assert.equal((await stores.projects.findOne({ _id: row.projectId })).ownerId, 'sam')
+  assert.equal(await w.access.roleFor(null, row.projectId, { linkKey }), 'editor', 'the link lets anyone write until then')
+  const shut = async (when) => {
+    assert.equal(openDoors(w), 0, when)
+    for (const id of new Set([row.projectId, ...stores.slates.all().filter((one) => one.userId === maya.userId).map((one) => one.projectId)])) assert.equal(await w.access.roleFor(null, id, { linkKey }), null, when)
+  }
+  await end(w)
+  await shut('as it ends')
+  w.tick(31 * DAY)
+  assert.equal((await w.svc.sweep()).failed, 0)
+  await shut('30 days on')
 })
 
 test('the live rooms on a class\'s slates end with it, before any of its slates leaves it', async () => {
