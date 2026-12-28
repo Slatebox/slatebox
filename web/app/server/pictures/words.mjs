@@ -12,7 +12,10 @@ export const plainText = (value, max = 200) => {
 }
 
 // One word as compared: a plural meets its singular ("lighthouses", "cities", "boxes", "dogs").
+const ODD = new Map(Object.entries({ men: 'man', women: 'woman', children: 'child', people: 'person', feet: 'foot', teeth: 'tooth', geese: 'goose', mice: 'mouse', oxen: 'ox',
+  leaves: 'leaf', wolves: 'wolf', calves: 'calf', knives: 'knife', loaves: 'loaf', potatoes: 'potato', tomatoes: 'tomato', heroes: 'hero', volcanoes: 'volcano', buffaloes: 'buffalo', mangoes: 'mango' }))
 export function stem(word) {
+  if (ODD.has(word)) return ODD.get(word)
   if (word.length > 4 && word.endsWith('ies')) return `${word.slice(0, -3)}y`
   if (word.length > 4 && /(?:ss|x|z|ch|sh)es$/.test(word)) return word.slice(0, -2)
   if (word.length > 3 && word.endsWith('s') && !/(?:ss|us|is)$/.test(word)) return word.slice(0, -1)
@@ -61,6 +64,21 @@ export function mayGoOut(query, { typed = false } = {}) {
   return words.slice(1).filter((word) => CAPITAL.test(word)).length <= (typed ? 1 : 0)
 }
 
+// What a collection calls its paintings, prints, drawings and photographs; and what is a thing though one of those words stands beside it.
+const PICTURES = /\b(?:paintings?|prints?|drawings?|photographs?|photography|watercolou?rs?|negatives?|transparenc(?:y|ies)|posters?|etchings?|engravings?|lithographs?|woodcuts?|pastels?|gouaches?|sketch(?:book)?s?|portfolios?|albums?|bound volume|manuscripts?|books?|oil on|scrolls?)\b/i
+const THINGS = /\b(?:vases?|vessels?|ceramics?|porcelain|pottery|textiles?|coins?|medals?|sculptures?|jewelry|furniture|metalwork|glass|costumes?|lacquer|embroider(?:y|ed)|lace|tapestr(?:y|ies)|armou?r|matrix|plates?|woodblock \(|miniature)\b/i
+/** 'picture' or 'thing' by what its collection says a work is; undefined where it says nothing this knows. */
+export function kindOf(said) {
+  const texts = (said ?? []).filter((text) => typeof text === 'string' && text.trim())
+  if (!texts.length) return undefined
+  return texts.some((text) => PICTURES.test(text)) && !texts.some((text) => THINGS.test(text)) ? 'picture' : 'thing'
+}
+// A search that names a thing to hold, wear or look at from all sides asks for things ("sunflower bowl", "gold coin").
+const NAMED_THINGS = new Set(stems(`bowl vase cup jar jug pot teapot plate dish bottle pitcher box basket coin medal ring necklace bracelet brooch pendant jewelry crown clock watch
+  chair table cabinet desk throne mirror lamp candlestick chandelier quilt carpet rug tapestry textile fabric lace embroidery kimono dress costume robe hat shoe fan mask armor helmet sword
+  shield dagger sculpture statue statuette figurine bust carving relief tile mosaic amulet spoon knife violin guitar lute piano harp porcelain ceramic pottery glass silver bronze ivory jade furniture doll toy puppet`))
+export const asksForThing = (words) => words.some((word) => NAMED_THINGS.has(word))
+
 /** How much of the search a record's own words (title, maker, labels, kind) say, and its title and labels alone: 0 to 1 each. */
 export function relevance(words, record) {
   const share = (texts) => {
@@ -68,4 +86,74 @@ export function relevance(words, record) {
     return words.length ? words.filter((word) => have.has(word)).length / words.length : 0
   }
   return { all: share([record.title, record.by, ...(record.labels || []), ...(record.words || [])]), title: share([record.title, ...(record.labels || [])]) }
+}
+
+// A subject label among this many or fewer says what a picture is of; among more, what is somewhere in it.
+const FEW_LABELS = 12
+// The Art Institute writes this where nobody has described the picture: materials, not what it shows.
+const said = (alt) => (/^a work made of\b/i.test(alt ?? '') ? '' : alt ?? '')
+// "花" stands inside "四季花卉圖": those scripts have no spaces to find a word by.
+const UNSPACED_WORD = /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}ー々]+$/u
+function has(texts) {
+  const all = foldWords(texts.filter(Boolean).join(' '))
+  const have = new Set(all.split(' ').map(stem))
+  return (word) => have.has(word) || (UNSPACED_WORD.test(word) && all.includes(word))
+}
+// The word, and not the thing: "Miss Rose", "Saint-Cloud", "Church Street", a bookplate or a portrait of somebody of that name.
+const CALLED = 'mr|mrs|miss|ms|dr|sir|lady|lord|madame|mlle|mme|saint|st'
+const PLACED = 'street|avenue|road|square|lane|row'
+const OF_SOMEBODY = /\b(?:portrait of|bookplate)\b/i
+const onlyName = (title, word) => OF_SOMEBODY.test(title) || new RegExp(`\\b(?:${CALLED}) ${word}s?\\b|\\b${word}s? (?:${PLACED})\\b`).test(foldWords(title))
+
+/**
+ * How surely a picture shows what was asked, the best first (1 to 4), and within a step the more `sure`: named in the title, and by a second text:
+ *   1 a picture whose title or subjects name it     2 a picture that has it somewhere, one subject of many
+ *   3 a thing whose title or subjects name it       4 only its maker, its kind or a long text says the word, or not all words are said
+ * things: the search asks for a thing, so things are as good as pictures.
+ */
+export function shows(words, record, { things = asksForThing(words) } = {}) {
+  const labels = (record.labels || []).filter((label) => !/\(colou?r\)/i.test(label))
+  const title = has([record.title, ...(record.titles || [])])
+  const subject = has(labels)
+  const written = has([said(record.alt)])
+  const about = has([record.about])
+  const named = (word) => title(word) && (subject(word) || written(word) || !onlyName(record.title, word))
+  if (!words.length || !words.every((word) => named(word) || subject(word) || written(word))) return { step: 4, sure: 0 }
+  // in the title, and said by a second text: 2 for each word
+  const sure = words.reduce((sum, word) => sum + (named(word) ? 1 + Number(subject(word) || written(word) || about(word)) : 0), 0)
+  if (record.kind === 'thing' && !things) return { step: 3, sure }
+  const plainly = words.every((word) => named(word) || (subject(word) && labels.length <= FEW_LABELS))
+  return { step: plainly ? 1 : 2, sure }
+}
+
+// The same picture again, or the next sheet of the same set: one maker, and titles that differ in a number, a bracket or a word; or a
+// title of more than one word that is the same whoever made it ("Agony in the Garden").
+const nearly = (record) => ({ by: foldWords(record.by), said: new Set(stems(String(record.title ?? '').replace(/\([^()]*\)|\[[^[\]]*\]/g, ' ').replace(/\d+/g, ' ')).filter((word) => !EMPTY.has(word))) })
+const alike = (a, b) => {
+  const both = [...a.said].filter((word) => b.said.has(word)).length
+  const share = both / (a.said.size + b.said.size - both || 1)
+  return share >= (a.by === b.by ? 0.6 : 1) && (a.by === b.by || both > 1)
+}
+
+// So many that surely show it are a page by themselves; with fewer, pictures that have it somewhere make it up to this many, and things
+// only where not even two pictures show it.
+const GOOD_FEW = 4
+/**
+ * The records of one search in the order they are shown, and how many of them the first page holds.
+ * lanes: each collection's records, best first by its own count. They take turns within a step, so no one of them fills the page.
+ */
+export function inOrder(words, lanes, limit) {
+  const things = asksForThing(words)
+  const judged = lanes.map((lane) => lane.map((record) => ({ record, near: nearly(record), ...shows(words, record, { things }) })))
+  const ordered = []
+  for (const step of [1, 2, 3, 4]) {
+    const turns = judged.map((lane) => lane.filter((one) => one.step === step).sort((a, b) => b.sure - a.sure))
+    for (let i = 0; turns.some((lane) => i < lane.length); i += 1) for (const lane of turns) if (lane[i]) ordered.push(lane[i])
+  }
+  const first = []
+  const again = []
+  for (const one of ordered) (first.some((other) => alike(one.near, other.near)) ? again : first).push(one)
+  const upTo = (step) => first.filter((one) => one.step <= step).length
+  const page = upTo(1) >= GOOD_FEW ? upTo(1) : upTo(2) > 1 ? Math.min(upTo(2), GOOD_FEW) : upTo(3) ? Math.min(upTo(3), GOOD_FEW) : first.length + again.length
+  return { records: [...first, ...again].map(({ record }) => record), first: Math.min(limit, page) }
 }

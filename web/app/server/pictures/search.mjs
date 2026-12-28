@@ -24,7 +24,7 @@
 import { ARTICLES, findArticles } from './articles.mjs'
 import { MUSEUM_NOTICE, OPENVERSE_NOTICE, SOURCES } from './sources.mjs'
 import { ANY_KIND, askedKinds, heldById, mayGoOutUnasked, mayShow, unsafeSearch } from './safety.mjs'
-import { foldWords, mayGoOut, plainText, relevance, searchWords, thingAsked } from './words.mjs'
+import { foldWords, inOrder, mayGoOut, plainText, relevance, searchWords, shows, thingAsked } from './words.mjs'
 import { turns as shortTurns } from '../common/turns.mjs'
 
 export const PICTURE_SEARCH_LIMITS = Object.freeze({
@@ -324,8 +324,9 @@ export function createPictureSearch(deps, given = PICTURE_SEARCH_LIMITS) {
     return one.work
   }
 
-  // Every record for the words, best first: photographs, then the museums taking turns so no one of them fills the page.
-  async function gather(query, { strict, careful, enough, until, signal }) {
+  // Every record for the words, best first: photographs, then what surely shows it at the museums (words.mjs inOrder), and how many of
+  // them make the first page.
+  async function gather(query, { strict, careful, enough, limit, until, signal }) {
     const words = searchWords(query)
     const lanes = new Map()
     // the sources that gave a whole answer: one that failed, or was out of its minute's requests, has not said "nothing"
@@ -339,10 +340,10 @@ export function createPictureSearch(deps, given = PICTURE_SEARCH_LIMITS) {
       const pause = shortTurns()
       const kept = []
       for (const record of records) {
-        if (offered(record, { careful, asked })) kept.push({ record, ...relevance(words, record) })
+        if (offered(record, { careful, asked })) kept.push({ record, ...relevance(words, record), seen: !strict && shows(words, record).step < 4 })
         await pause()
       }
-      return kept.filter(({ all }) => (strict ? all === 1 : all >= MOST))
+      return kept.filter(({ all, seen: isSeen }) => (strict ? all === 1 : all >= MOST || isSeen))
         .sort((a, b) => b.all - a.all || b.title - a.title)
     }
     let first
@@ -361,13 +362,13 @@ export function createPictureSearch(deps, given = PICTURE_SEARCH_LIMITS) {
     const none = failed ? UNAVAILABLE : TOO_MANY
     const missing = whole === list.length ? null : lanes.size ? some : none
     if (!lanes.size) throw new PicturesUnavailable(missing ?? UNAVAILABLE)
-    const turns = list.filter(({ key }) => key !== 'openverse').map((source) => lanes.get(source.key) ?? [])
-    const records = [...(lanes.get('openverse') ?? [])]
-    for (let i = 0; turns.some((lane) => i < lane.length); i += 1) for (const lane of turns) if (lane[i]) records.push(lane[i])
-    // whole answers before half ones; the turns are kept inside each (the sort is stable)
-    records.sort((a, b) => (b.all === 1) - (a.all === 1))
-    for (const { record } of records) seen.set(record.id, record)
-    return { records: records.map(({ record }) => record), missing }
+    const lane = (key) => (lanes.get(key) ?? []).map(({ record }) => record)
+    const photographs = inOrder(words, [lane('openverse')], limit)
+    const museums = inOrder(words, list.filter(({ key }) => key !== 'openverse').map(({ key }) => lane(key)), limit)
+    const records = [...photographs.records, ...museums.records]
+    for (const record of records) seen.set(record.id, record)
+    // where nobody looks first, and beside photographs, a page is a page
+    return { records, first: strict || careful || photographs.records.length ? limit : museums.first, missing }
   }
 
   // picked: a person pressed this one, so a host that was slow a moment ago is tried again
@@ -450,10 +451,12 @@ export function createPictureSearch(deps, given = PICTURE_SEARCH_LIMITS) {
       if (!mayGoOut(query, { typed: true })) throw new PictureRefused('invalid', FEW_WORDS)
       if (signal?.aborted) throw new PicturesUnavailable(UNAVAILABLE)
       const until = Date.now() + Math.min(withinMs, limits.searchMs)
-      const from = page * limit
-      const { records: all, missing } = await gather(query, { strict, careful, enough: from + 1, until: thumbnails ? Math.min(until, Date.now() + limits.sourceMs) : until, signal })
+      const { records: all, first, missing } = await gather(query, { strict, careful, enough: page * limit + 1, limit, until: thumbnails ? Math.min(until, Date.now() + limits.sourceMs) : until, signal })
       if (signal?.aborted) throw new PicturesUnavailable(UNAVAILABLE)
-      const shown = all.slice(from, from + limit)
+      // the first page may be shorter: a few that surely show it, and the others behind "More pictures"
+      const from = page ? first + (page - 1) * limit : 0
+      const to = page ? from + limit : first
+      const shown = all.slice(from, to)
       let found = all
       let records = thumbnails ? await withThumbs(shown, { until, who, signal }) : shown
       const hostOf = (record) => record.id.split(':')[0]
@@ -467,7 +470,7 @@ export function createPictureSearch(deps, given = PICTURE_SEARCH_LIMITS) {
       // nothing found while a collection had not answered, or was not asked, is not "nothing"
       if (!all.length && missing) throw new PicturesUnavailable(missing)
       const photographs = found.some((record) => hostOf(record) === 'openverse')
-      return { records, more: all.length > from + limit, ...(all.length && { notice: photographs ? OPENVERSE_NOTICE : MUSEUM_NOTICE }) }
+      return { records, more: all.length > to, ...(all.length && { notice: photographs ? OPENVERSE_NOTICE : MUSEUM_NOTICE }) }
     },
 
     /**

@@ -152,13 +152,26 @@ test('a search asks each collection with the words and nothing else, takes turns
   for (const { url, bearer, hosts } of w.asked) {
     assert.equal(bearer, undefined)
     assert.ok(hosts.includes(new URL(url).hostname), `${url} is one of its source's own hosts`)
-    for (const [key] of new URL(url).searchParams) assert.ok(['q', 'tags', 'query[term][is_public_domain]', 'limit', 'page', 'fields', 'cc0', 'has_image', 'hasImages', 'offset'].includes(key), key)
+    if (new URL(url).hostname !== 'api.artic.edu') for (const [key] of new URL(url).searchParams) assert.ok(['q', 'tags', 'limit', 'page', 'fields', 'cc0', 'has_image', 'hasImages', 'offset'].includes(key), key)
   }
+  // The Art Institute is asked for the words in more than one place, in one request: with the words out, every search asks the same.
+  const asks = async (query) => {
+    const own = world({ aic: [aicWork(1, 'X')] })
+    await own.search.search({ query, thumbnails: false })
+    const [{ url }, ...more] = own.asked.filter((a) => new URL(a.url).hostname === 'api.artic.edu')
+    assert.equal(more.length, 0, 'one request')
+    return [...new URL(url).searchParams].map(([key, value]) => `${key}=${value === query ? 'WORDS' : value}`)
+  }
+  const asksFor = await asks('lighthouses')
+  assert.deepEqual(asksFor, await asks('red barn'))
+  assert.ok(asksFor.includes('query[bool][filter][0][term][is_public_domain]=true') && asksFor.filter((one) => one.endsWith('=WORDS')).length === 2)
 })
 
 test('the best title comes first, and pictures that say too little of the search are left out', async () => {
   const w = world({ aic: [aicWork(1, 'York Harbor', { term_titles: ['ships'] }), aicWork(2, 'The Turret Ship'), aicWork(3, 'The Meeting of Abraham')] })
-  assert.deepEqual((await w.search.search({ query: 'ship' })).records.map((r) => r.id), ['aic:2', 'aic:1'])
+  const ship = await w.search.search({ query: 'ship' })
+  assert.deepEqual([ship.records.map((r) => r.id), ship.more], [['aic:2'], true], 'what shows a ship; a harbor filed under ships waits behind "More pictures"')
+  assert.deepEqual((await w.search.search({ query: 'ship', page: 1 })).records.map((r) => r.id), ['aic:1'])
   assert.deepEqual((await w.search.search({ query: 'team meeting' })).records, [], 'an empty answer, not a picture of something else')
   const three = world({ aic: [aicWork(1, 'Red Boat')] })
   assert.equal((await three.search.search({ query: 'old red boat' })).records.length, 1)
@@ -167,8 +180,41 @@ test('the best title comes first, and pictures that say too little of the search
   assert.deepEqual(searchWords('horses and churches and cities'), ['horse', 'church', 'city'])
 })
 
+// What the lead saw on 2026-12-27: six pictures for "sunflowers", one of them sunflowers.
+test('the first page is what shows the thing: pictures that name it before things that carry it, none twice, and rather few than bowls', async () => {
+  const kinds = (artwork_type_title, more = {}) => ({ artwork_type_title, classification_titles: [], term_titles: [], thumbnail: { width: 3000, height: 2000 }, ...more })
+  const sunflowers = {
+    aic: [aicWork(1, 'Border (Fragment)', kinds('Textile', { subject_titles: ['sunflowers', 'flowers'], artist_title: '' })), aicWork(2, 'Sunflowers', kinds('Drawing and Watercolor', { artist_title: 'Anna Verf' })),
+      aicWork(3, 'Sunflowers, Marché St Germain', kinds('Print', { artist_title: 'Lester Hornby' })), aicWork(4, 'Harvest', kinds('Painting', { subject_titles: ['harvest', 'sunflowers'], artist_title: 'Jan Boer' }))],
+    cma: [cmaWork(5, 'Sunflower Bowl', { type: 'Ceramic' }), cmaWork(6, 'Letter', { type: 'Print', description: 'Printed for a grower of sunflowers.' })],
+    met: [metWork(7, 'Souvenir', { classification: 'Metalwork-Gold and Platinum', tags: [{ term: 'Sunflowers' }] })],
+  }
+  const search = async (works, query, more = {}) => { const { records, more: others } = await world(works).search.search({ query, limit: 6, thumbnails: false, ...more }); return [records.map((r) => r.id).join(' '), others] }
+  assert.deepEqual(await search(sunflowers, 'sunflowers'), ['aic:2 aic:3 aic:4', true], 'three that show them; the bowl, the lace and the book cover wait')
+  assert.deepEqual(await search(sunflowers, 'sunflower'), ['aic:2 aic:3 aic:4', true], 'one is many')
+  assert.deepEqual(await search(sunflowers, 'sunflowers', { page: 1 }), ['aic:1 cma:5 met:7', false], 'nothing is lost')
+  assert.deepEqual(await search(sunflowers, 'sunflower bowl'), ['cma:5', false], 'a bowl, where a bowl is asked for')
+  assert.deepEqual(await search({ cma: [cmaWork(5, 'Sunflower Bowl', { type: 'Ceramic' })] }, 'sunflowers'), ['cma:5', false], 'and where there is nothing else')
+  const tulips = { cma: ['’t roosje', 'Anvaers', 'Perregoen'].map((name, i) => cmaWork(10 + i, `Study of a Tulip (${name})`)), aic: [aicWork(20, 'The Vase of Tulips', kinds('Painting')), aicWork(21, 'Tulips', kinds('Print', { artist_title: 'A' })), aicWork(22, 'Tulips', kinds('Print', { artist_title: 'B' })), aicWork(23, 'Three Tulips', kinds('Print', { artist_title: 'C' }))] }
+  assert.deepEqual(await search(tulips, 'tulips'), ['aic:20 cma:10 aic:21 aic:22 aic:23', true], 'one sheet of a set')
+})
+
+test('a name is not the thing, a color is not the flower, and one of twenty subjects is not what a picture is of', async () => {
+  const w = world({ aic: [
+    aicWork(1, 'Saint-Cloud', { term_titles: [] }), aicWork(2, 'Church Street', { artist_title: 'Frederic Church' }), aicWork(3, 'The Letter', { subject_titles: ['rose (color)', 'letters'], term_titles: [] }),
+    aicWork(4, 'An Afternoon', { subject_titles: [...Array.from({ length: 19 }, (_, i) => `subject ${i}`), 'dogs'] }), aicWork(5, 'Dog', {}), aicWork(6, 'Morning', { subject_titles: ['dogs'], artist_title: 'Jan Boer' }), aicWork(7, 'The Hunt', { thumbnail: { width: 3000, height: 2000, alt_text: 'A dog runs over a field.' } }),
+  ] })
+  const first = async (query) => (await w.search.search({ query, thumbnails: false })).records.map((r) => r.id)
+  assert.deepEqual(await first('dog'), ['aic:5', 'aic:6', 'aic:4', 'aic:7'])
+  // with nothing better they are still offered
+  assert.deepEqual([await first('clouds'), await first('church'), await first('rose')], [['aic:1'], ['aic:2'], ['aic:3']])
+  const better = world({ aic: [aicWork(1, 'Saint-Cloud', { term_titles: [] }), aicWork(2, 'Cloud Study'), aicWork(3, 'Lotus 荷花圖')] })
+  assert.deepEqual((await better.search.search({ query: 'clouds', thumbnails: false })).records.map((r) => r.id), ['aic:2'])
+  assert.deepEqual((await better.search.search({ query: '花', thumbnails: false })).records.map((r) => r.id), ['aic:3'], 'a script without spaces')
+})
+
 test('the same words again, and more pictures, ask the collections nothing for an hour', async () => {
-  const w = world({ aic: Array.from({ length: 12 }, (_, i) => aicWork(i + 1, `Lighthouse ${i}`)) })
+  const w = world({ aic: Array.from({ length: 12 }, (_, i) => aicWork(i + 1, `Lighthouse ${i}`, { artist_title: `Ada Painter ${i}` })) })
   const first = await w.search.search({ query: 'lighthouse' })
   assert.deepEqual([first.records.length, first.more], [9, true])
   const api = () => w.asked.filter((a) => a.accept === 'application/json').length

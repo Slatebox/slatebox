@@ -15,9 +15,9 @@ import { ANY_KIND, askedKinds, mayGoOutUnasked, mayShow, unsafeSearch } from '..
 import { NOT_ALL_ANSWERED, NOT_ALL_ASKED, NO_COPY, NOT_OFFERED, PICTURE_SEARCH_LIMITS, UNAVAILABLE, createPictureSearch } from '../web/app/server/pictures/search.mjs'
 import { SOURCES, aicRecord, cmaRecord, metRecord, openverseRecord } from '../web/app/server/pictures/sources.mjs'
 
-const aic = (id, title, subjects = [], more = {}) => ({ id, title, image_id: `e966799b-97ee-1cc6-bd2f-${String(id).padStart(12, '0')}`, artist_title: 'Ada Painter', subject_titles: subjects, term_titles: [], classification_titles: ['painting'], is_public_domain: true, thumbnail: { width: 3000, height: 2000 }, ...more })
-const cma = (id, title, more = {}) => ({ id, title, url: `https://clevelandart.org/art/${id}`, share_license_status: 'CC0', type: 'Painting', images: { web: { url: `https://openaccess-cdn.clevelandart.org/${id}/web.jpg`, width: '900', height: '600' } }, ...more })
-const met = (id, title, tags = [], more = {}) => ({ objectID: id, title, isPublicDomain: true, primaryImage: `https://images.metmuseum.org/${id}/o.jpg`, primaryImageSmall: `https://images.metmuseum.org/${id}/s.jpg`, tags: tags.map((term) => ({ term })), ...more })
+const aic = (id, title, subjects = [], more = {}) => ({ id, title, image_id: `e966799b-97ee-1cc6-bd2f-${String(id).padStart(12, '0')}`, artist_title: `Ada Painter ${id}`, subject_titles: subjects, term_titles: [], classification_titles: ['painting'], is_public_domain: true, thumbnail: { width: 3000, height: 2000 }, ...more })
+const cma = (id, title, more = {}) => ({ id, title, url: `https://clevelandart.org/art/${id}`, share_license_status: 'CC0', type: 'Painting', creators: [{ description: `Edward Etcher ${id}` }], images: { web: { url: `https://openaccess-cdn.clevelandart.org/${id}/web.jpg`, width: '900', height: '600' } }, ...more })
+const met = (id, title, tags = [], more = {}) => ({ objectID: id, title, isPublicDomain: true, primaryImage: `https://images.metmuseum.org/${id}/o.jpg`, primaryImageSmall: `https://images.metmuseum.org/${id}/s.jpg`, artistDisplayName: `Henry Farrer ${id}`, tags: tags.map((term) => ({ term })), ...more })
 const everyone = (record) => mayShow(record)
 const careful = (record) => mayShow(record, { careful: true })
 

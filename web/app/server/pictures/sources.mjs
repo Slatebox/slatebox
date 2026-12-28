@@ -21,6 +21,7 @@
 //             height, labels, words, titles?, alt?, about? }
 //   id     '<source>:<id there>': what a picked picture is asked for by, so no address is ever taken from a browser
 //   hosts  the only host names its files may come from (null: any public address, for Openverse's many owners)
+//   kind   'picture' for a painting, a print, a drawing or a photograph, 'thing' for a bowl, a coin or a lace; none where it is not said
 //   labels what the collection's own staff say the picture shows; words: what kind of thing it is
 //   tags   what anyone wrote on a photograph: read as a sign that it must be held, never as one that it is fine
 //   titles, alt, about   its other titles and what is written about it, read by safety.mjs only
@@ -28,7 +29,7 @@
 // kept: a source with few requests to spare, whose answers all this app's processes keep for some minutes (search.mjs memory).
 // labeled: a source whose records carry such labels. Only these are asked where a picture must be vouched for (one
 // nobody looks at first). Cleveland's answers name no subjects, and Openverse's tags are written by anyone.
-import { plainText } from './words.mjs'
+import { kindOf, plainText } from './words.mjs'
 
 export const CC0 = Object.freeze({ id: 'cc0', name: 'CC0 1.0', url: 'https://creativecommons.org/publicdomain/zero/1.0/' })
 export const PDM = Object.freeze({ id: 'pdm', name: 'Public domain', url: 'https://creativecommons.org/publicdomain/mark/1.0/' })
@@ -41,7 +42,20 @@ const query = (fields) => new URLSearchParams(Object.entries(fields).filter(([, 
 
 // ── Art Institute of Chicago ─────────────────────────────────────────────────────────────────────────────────────────
 const AIC = 'https://api.artic.edu/api/v1/artworks'
-const AIC_FIELDS = 'id,title,alt_titles,image_id,artist_title,date_display,subject_titles,term_titles,classification_titles,theme_titles,description,short_description,is_public_domain,thumbnail'
+const AIC_FIELDS = 'id,title,alt_titles,image_id,artist_title,date_display,subject_titles,term_titles,classification_titles,theme_titles,description,short_description,is_public_domain,thumbnail,artwork_type_title'
+// One request, asked closely. The words are looked for in the title, its own subjects, what it writes of a picture for people who cannot
+// see it, the maker and the kind of work: all of one or two words, two of three. A title that says them goes first, paintings before
+// prints, photographs and drawings before things, and its best-known works not by themselves (`boost`). Its plain search (`q`) also
+// reads its long texts, and answers with its best-known works where nothing matches.
+const AIC_READ = ['title^4', 'subject_titles^3', 'thumbnail.alt_text^2', 'alt_titles^2', 'artist_title', 'term_titles', 'classification_titles']
+const MUST = 'query[bool][must][0][multi_match]'
+const aicFirst = (i, field, words, boost) => ({ [`query[bool][should][${i}][match][${field}][query]`]: words, [`query[bool][should][${i}][match][${field}][boost]`]: boost })
+const aicAsk = (q) => ({
+  boost: 'false', 'query[bool][filter][0][term][is_public_domain]': 'true',
+  [`${MUST}[query]`]: q, [`${MUST}[type]`]: 'cross_fields', [`${MUST}[minimum_should_match]`]: '2<67%',
+  ...Object.fromEntries(AIC_READ.map((field, i) => [`${MUST}[fields][${i}]`, field])),
+  ...aicFirst(0, 'title', q, 10), ...aicFirst(1, 'artwork_type_title', 'Painting', 8), ...aicFirst(2, 'artwork_type_title', 'Print Photograph Drawing', 4),
+})
 // The widths its image service keeps ready; past 843 only for public domain works.
 const AIC_WIDTHS = [1686, 1200, 843, 600, 400, 200]
 const aicImage = (imageId, width) => `https://www.artic.edu/iiif/2/${imageId}/full/${width},/0/default.jpg`
@@ -57,13 +71,14 @@ export function aicRecord(work) {
     hosts: ['www.artic.edu'],
     width, height: full && size(work.thumbnail?.height) ? Math.round((width * size(work.thumbnail.height)) / full) : undefined,
     labels: texts(work.subject_titles), titles: texts(work.alt_titles), words: texts(work.term_titles, work.classification_titles, work.theme_titles),
+    kind: kindOf(work.artwork_type_title ? [work.artwork_type_title] : work.classification_titles),
     alt: texts([work.thumbnail?.alt_text])[0], about: texts([work.short_description, work.description]).join(' '),
   }
 }
 const aic = {
   key: 'aic', labeled: true, hosts: ['api.artic.edu'],
   async search(q, ctx) {
-    const found = await ctx.json(`${AIC}/search?${query({ q, 'query[term][is_public_domain]': 'true', limit: 40, fields: AIC_FIELDS })}`, this.hosts)
+    const found = await ctx.json(`${AIC}/search?${query({ ...aicAsk(q), limit: 40, fields: AIC_FIELDS })}`, this.hosts)
     return (found?.data ?? []).map(aicRecord)
   },
   valid: (id) => /^\d{1,9}$/.test(id),
@@ -89,7 +104,7 @@ export function cmaRecord(work) {
     page: https(work.url) ?? 'https://www.clevelandart.org/art/collection/search', license: CC0,
     image: usePrint ? print : web, ...(usePrint && { fallback: web }), thumb: web, hosts: CMA_IMAGE_HOSTS,
     width: size(at.width), height: size(at.height),
-    labels: [], titles: texts(work.alternate_titles), words: texts([work.type, work.technique], work.culture),
+    labels: [], titles: texts(work.alternate_titles), words: texts([work.type, work.technique], work.culture), kind: kindOf([work.type]),
     about: texts([work.description, work.did_you_know]).join(' '),
   }
 }
@@ -120,7 +135,7 @@ export function metRecord(work) {
     page: https(work.objectURL) ?? `https://www.metmuseum.org/art/collection/search/${work.objectID}`, license: CC0,
     image: image ?? small, ...(image && { fallback: small }), thumb: small, hosts: ['images.metmuseum.org', 'images2.metmuseum.org'],
     width: undefined, height: undefined,
-    labels: texts(work.tags?.map?.((tag) => tag?.term)), words: texts([work.objectName, work.classification, work.culture, work.medium]),
+    labels: texts(work.tags?.map?.((tag) => tag?.term)), words: texts([work.objectName, work.classification, work.culture, work.medium]), kind: kindOf([work.classification || work.objectName]),
   }
 }
 const met = {
@@ -166,7 +181,7 @@ export function openverseRecord(work) {
     page: https(work.foreign_landing_url) ?? `https://openverse.org/image/${work.id}`, license,
     image, fallback: `${OV}/images/${work.id}/thumb/`, fallbackHosts: ['api.openverse.org'], thumb: `${OV}/images/${work.id}/thumb/`, hosts: null, bearer: true,
     width: size(work.width), height: size(work.height),
-    labels: [], tags, words: ['photograph', ...tags],
+    labels: [], tags, words: ['photograph', ...tags], kind: 'picture',
   }
 }
 const openverse = {
