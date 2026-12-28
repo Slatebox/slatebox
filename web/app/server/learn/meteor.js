@@ -18,6 +18,7 @@ import { projectsCore } from '../projects/meteor'
 import { audit } from '../audit/recorder.mjs'
 import { AuditEvents } from '../audit/meteor'
 import { activeMemberships } from '../teams/memberships.mjs'
+import { actsForTeam } from '../teams/named-team.mjs'
 import { teamPerson } from '../common/team-person'
 import { atLeast } from '../../imports/api/common/project-roles.mjs'
 import { credentials } from '../credentials/meteor'
@@ -200,7 +201,7 @@ const certificates = Object.assign(createCertificates({
       const { role } = await projectsCore.withRole(await projectsCore.caller(principal), row.course.projectId, null)
       if (atLeast(role, 'manager')) return true
     } catch { /* the project is gone, or they cannot open it: a team admin still may */ }
-    return Boolean(row.orgId) && Boolean((await teamPerson(principal.userId, row.orgId))?.isAdmin)
+    return Boolean(row.orgId) && actsForTeam(principal, row.orgId) && Boolean((await teamPerson(principal.userId, row.orgId))?.isAdmin)
   },
   // the growth funnel's certificate-issued (Cloud only, once per account per course: growthStep keeps to its own rules),
   // kind: the library course's item id (a built-in or public course: drive 'lib:<itemId>'), else 'project'

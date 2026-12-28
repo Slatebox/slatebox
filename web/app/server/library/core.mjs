@@ -47,6 +47,7 @@ import { checkSize, contentHash, snapshotDeck, snapshotRecipe, snapshotSlate, sn
 import { libraryContentForReader } from '../../imports/api/common/makers-words.mjs'
 import { checkProposal, localRefinement } from './refine.mjs'
 import { personalDataChecks } from './refine-ai.mjs'
+import { actsForTeam } from '../teams/named-team.mjs'
 import { checkAllowance, countUse, spendAllowance } from './uses.mjs'
 import { createLibraryPackages } from './package-import.mjs'
 import { unsafeKeyPath } from '../common/document-keys.mjs'
@@ -929,7 +930,7 @@ export function createLibraryCore(deps) {
     const found = await findItem(input.itemId)
     if (!found) throw notFound()
     // A team's admin may take an item back from their team (private), never change anything else of it.
-    if (found.authorId !== principal?.userId && input.audience === 'private' && found.team?.orgId && (await isTeamAdmin(principal?.userId, found.team.orgId))) {
+    if (found.authorId !== principal?.userId && input.audience === 'private' && found.team?.orgId && actsForTeam(principal, found.team.orgId) && (await isTeamAdmin(principal?.userId, found.team.orgId))) {
       await items.updateOne({ _id: found._id }, { $unset: { team: '' }, $set: { updatedAt: at() } })
       await log(found, 'unshared', await authorActor(principal), { message: 'Taken back from the team by a team admin.' })
       return { itemId: found._id, status: found.status, audience: audienceOf({ ...found, team: null }) }
@@ -1047,7 +1048,7 @@ export function createLibraryCore(deps) {
   async function ownsOrAdmins(principal, slate) {
     if (slate.userId === principal.userId) return true
     // a team admin's right: on a school student's slate only for present staff on their roster (roster/staff-reach.mjs)
-    return Boolean(slate.orgId && (await isTeamAdmin(principal.userId, slate.orgId)) && (await adminReaches(principal.userId, slate)))
+    return Boolean(slate.orgId && actsForTeam(principal, slate.orgId) && (await isTeamAdmin(principal.userId, slate.orgId)) && (await adminReaches(principal.userId, slate)))
   }
 
   async function submit(principal, input) {
