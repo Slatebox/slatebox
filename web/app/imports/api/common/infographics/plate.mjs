@@ -5,6 +5,18 @@ import { LAYER, shapePart, textPart, luminance } from './components/parts.mjs'
 import { labelFacts } from './model.mjs'
 import { lineWidth } from './components/text.mjs'
 
+/**
+ * The typeface of a poster's words: the look's own, the one its sources are set in. (Arial until 2026-12-28.)
+ * A plan is checked before it has a look: with the widest of the looks' faces.
+ */
+const faceOf = (base) => base.theme?.type.body.family ?? 'Manrope'
+// A label's place is the top of its line (1.1 of its size), as whoever plans the drawing counts it. The engine starts a
+// note's words at the top of their capitals instead, about this share of the size higher: headings touched the edge above
+// them. Their note begins that much lower and ends where the line does.
+const LINE = 1.1, LINE_TOP = 0.18
+// Our widths are estimates: a word may be this much wider in the real face, and a line that broke in two would cover the next.
+const ROOM = 1.1
+
 export function composePlate(plate, sections, base, footer) {
   const { bg, pieces, labels } = plate
   const dark = luminance(bg) < 0.32
@@ -18,10 +30,10 @@ export function composePlate(plate, sections, base, footer) {
       style: { artwork: { svg, fit: 'meet', align: 'xMidYMid' } } }))
   const drawing = { section: sections.hero, parts, box, independent: true }
   labels.forEach(({ x, y, w, size, text, color, bold, align, ordinal }, index) => {
-    const style = { family: 'Arial', size, weight: bold ? 700 : 400, tracking: 0, lineHeight: 1.1, case: 'none', numeric: 'proportional' }
+    const style = { family: faceOf(base), size, weight: bold ? 700 : 400, tracking: 0, lineHeight: LINE - LINE_TOP, case: 'none', numeric: 'proportional' }
     const width = Math.min(w, 1073 - x)
-    const part = textPart(base, { slot: 'key', index, role: 'label', text, style, color, x: x, y: y - 7, w: width,
-      align, h: Math.ceil(size * 1.1) + 14 })
+    const part = textPart(base, { slot: 'key', index, role: 'label', text, style, color, x, y: Math.round(y - 7 + size * LINE_TOP), w: width,
+      align, h: Math.ceil(size * (LINE - LINE_TOP)) + 14 })
     // Step numbers are navigation. A fact reference resolving to a digit still gets its citation.
     if (ordinal) part.role = 'badge'
     drawing.parts.push(part)
@@ -73,13 +85,13 @@ export function illustratedPlan(sections, base) {
       return !fact ? token : match[8].trim() === id ? String(fact.display ?? '') : ''
     }).trim()
     if (!text || /[{}<>]/.test(text) || x < 7 || y < 7 || w < 16 || x + w > 1073) return null
-    const advance = lineWidth(text, { family: 'Arial', weight: bold ? 700 : 400, size: 1 })
-    const size = Math.min(130, requested, Math.floor(w / (advance * 1.025)))
+    const advance = lineWidth(text, { family: faceOf(base), weight: bold ? 700 : 400, size: 1 })
+    const size = Math.min(130, requested, Math.floor(w / (advance * ROOM)))
     if (size < 14 || y + Math.ceil(size * 1.1) > 1214) return null
     const ordinal = /^0?\d$/.test(match[8].trim())
     // Keep selection handles close to the printed words. Empty margins of
     // adjacent captions frequently intersect even when the ink does not.
-    const width = Math.min(w, Math.ceil(advance * size * 1.08 + 4), 1050)
+    const width = Math.min(w, Math.ceil(advance * size * ROOM + 4), 1050)
     const offset = (w - width) * (align === 'center' ? 0.5 : align === 'right' ? 1 : 0)
     const left = Math.max(15, Math.min(x + offset, 1065 - width))
     plate.labels.push({ x: left, y: Math.max(15, y), w: width, size, color, bold, align, text, ordinal })

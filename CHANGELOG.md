@@ -57,6 +57,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
   it is, on what the words really stand on.
 - **The library reads better.** Summaries end with a whole sentence, dates read "Dec 25, 2026", a flyer or a card is called a design,
   and in a slate's full view the zoom control no longer covers the lower left corner of the board.
+- **Infographics are set better.** Headings no longer touch the edge above them, and the words are in the look's own typeface instead of
+  Arial.
 
 ## [2.93.0] - 2026-12-30
 

@@ -85,3 +85,27 @@ test('all three stages use structured output on a JSON route and keep tool-only 
     assert.equal(tools.functionCall.name, req.function_call.name)
   }
 })
+
+test('a poster\'s words stand where its plan puts the line, in the look\'s own typeface (2026-12-28: Arial, against the edge above)', () => {
+  const compiled = compile(content, { styleId: 'editorial', layout: 'stack', frame: 'portrait' })
+  assert.deepEqual(compiled.problems, [])
+  const slate = applyPlanToJSON({ options: {}, nodes: [] }, compiled.plans[0], { requireMatches: false }).slate
+  const title = slate.nodes.map((n) => n.options).find((o) => o.text === 'Where do we work?')
+  assert.equal(title.fontFamily, 'Inter')
+  // the engine draws the top of the capitals at the top of the note's words (7 below its edge); a line that starts at 60 has
+  // them about a fifth of the size lower, and still ends where it did
+  const capitals = title.yPos + 7
+  assert.ok(capitals >= 60 + title.fontSize * 0.15 && capitals <= 60 + title.fontSize * 0.25, `${capitals}`)
+  assert.ok(title.yPos + title.height <= 60 + Math.ceil(title.fontSize * 1.1) + 9)
+  // room for the letters as they are, wider than estimated
+  assert.ok(title.width - 14 >= title.fontSize * 9.2, `${title.width}`)
+})
+
+test('every built-in infographic keeps its poster', async () => {
+  const { LIBRARY_INFOGRAPHICS } = await import('../web/app/imports/api/common/library-infographics/index.mjs')
+  for (const { slug, content: page, look } of LIBRARY_INFOGRAPHICS) {
+    const compiled = compile(page, { ...look, seed: 1 })
+    assert.deepEqual(compiled.problems, [], slug)
+    assert.ok(compiled.boxes.filter((b) => b.slot === 'key').length > 15, `${slug}: the plain layout, not the poster`)
+  }
+})

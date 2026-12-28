@@ -75,7 +75,7 @@ test('a published talk carries bodies and the drawings Slatebox drew, cleaned, a
   assert.doesNotMatch(playerSlateCopy(slate, { solids: true }), /script/)
 })
 
-const PUBLISHED_BEFORE = { 'how-mcp-works': '0f0a34f954', 'c4-model-for-architecture': '84a00b0df8', 'a-sprint-one-page': 'd2ccae7f8a', 'deck:mcp-in-10-minutes': '30e32125ad', 'deck:zero-trust-explained': '249bc84876' }
+const PUBLISHED_BEFORE = { 'how-mcp-works': 'dd054a00df', 'c4-model-for-architecture': 'e88603578e', 'a-sprint-one-page': 'd1463464c0', 'deck:mcp-in-10-minutes': '30e32125ad', 'deck:zero-trust-explained': '249bc84876' }
 test('with 3D off a published talk is what it was: no drawing, no body, and nothing of the library is published anew', (t) => {
   const was = process.env.SLATEBOX_3D
   t.after(() => { if (was === undefined) delete process.env.SLATEBOX_3D; else process.env.SLATEBOX_3D = was })
@@ -92,6 +92,7 @@ test('with 3D off a published talk is what it was: no drawing, no body, and noth
   assert.equal(playerSlateCopy(slate), playerSlateCopy(slate, { solids: true }), 'and on where nobody turned it off')
   process.env.SLATEBOX_3D = '0'
   // Fingerprints of built-in items as they were published before: a server that starts with these publishes nothing.
+  // (the infographics' again on 2026-12-28: their headings moved off the edge, on purpose; a server keeps showing the pinned version)
   for (const [slug, hash] of Object.entries(PUBLISHED_BEFORE)) {
     const content = slug.startsWith('deck:') ? catalogDeckContent(CATALOG_DECKS.find((each) => each.slug === slug.slice(5)), applyPlanToJSON) : infographicShowcaseContent(LIBRARY_INFOGRAPHICS.find((each) => each.slug === slug), applyPlanToJSON)
     assert.equal(contentHash(content).slice(0, 10), hash, slug)
