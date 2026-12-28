@@ -192,7 +192,7 @@ export default function VideoSheet({ source, shape: asked = 'wide', nameFor = ()
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minHeight: 34 }}>
                   <Button size="small" color="secondary" disabled={!ready} startIcon={playing ? <PauseIcon /> : <PlayArrowIcon />} onClick={() => (playing ? pause() : void play())} data-video-play="">{playing ? 'Pause' : 'Play'}</Button>
                   {shape === 'tall' && <Button size="small" color="inherit" disabled={!ready} aria-pressed={covered} onClick={() => setCovered(!covered)} data-video-zones="" sx={{ px: 1.25, whiteSpace: 'nowrap', bgcolor: covered ? 'action.selected' : undefined }}>What apps cover</Button>}
-                  <Typography variant="body2" color="text.secondary" sx={{ ml: 'auto', fontVariantNumeric: 'tabular-nums' }} data-video-length="">{ready ? `${playing || second ? `${clock(second)} of ` : ''}${clock(ready.seconds)}` : ''}{ready && <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>, {size.width} × {size.height}</Box>}</Typography>
+                  <Typography variant="body2" color="text.secondary" sx={{ ml: 'auto', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }} data-video-length="">{ready ? `${playing || second ? `${clock(second)} / ` : ''}${clock(ready.seconds)}` : ''}{ready && <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>, {size.width} × {size.height}</Box>}</Typography>
                 </Box>
                 {ready?.steps.length > 1 && (
                   <Box role="group" aria-label="Steps" data-video-steps="" sx={{ display: 'flex', gap: 0.75, overflowX: 'auto', minHeight: SMALL + 8, p: 0.5, mt: -1 }}>
