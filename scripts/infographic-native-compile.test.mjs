@@ -6,7 +6,9 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { BACKDROP_ROLE, RECORD_VERSION } from '../web/app/imports/api/common/infographics/contract.mjs'
 import { citesOf, readRecord } from '../web/app/imports/api/common/infographics/model.mjs'
-import { NODE_KEYS } from 'slateboxjs/operations'
+import { compile, plansOf, relayout } from '../web/app/imports/api/common/infographics/compile.mjs'
+import { applyPlanToJSON, NODE_KEYS } from 'slateboxjs/operations'
+import { slateLineLayout } from 'slateboxjs/lines'
 import { BILL, FIXTURES } from './infographic-compile-fixtures.mjs'
 import { libraryContent, nativeCompiled, nativeSlate } from './infographic-native-fixtures.mjs'
 
@@ -70,4 +72,33 @@ test('I2: a library version content is { kind: slate, slate, deck, sources }', (
   assert.equal(content.kind, 'slate')
   assert.ok(content.deck.framings.length >= 2)
   assert.ok(content.sources.some((s) => s.kind === 'url' && /^https:\/\//.test(s.url)))
+})
+
+// The canvas paints lines just over the run of notes at the back (slateboxjs/lines): a page or a card after it covers them.
+test('the lines between steps and events are seen over their page and cards: alone, beside another infographic, beside a note, and laid out again', () => {
+  const draw = (slate, operations) => plansOf(operations, 'm').reduce((now, plan) => applyPlanToJSON(now, plan, { requireMatches: false }).slate, slate)
+  const covered = (slate) => {
+    const { under, lines } = slateLineLayout(slate)
+    const below = new Set(under)
+    const ids = slate.nodes.map(({ options }) => options.id)
+    assert.ok(lines.length > 0)
+    return lines.flatMap(({ id }) => {
+      const page = id.split('-').slice(0, 2).join('-')
+      return ids.filter((note) => (note.startsWith(`${page}-frame`) || note === `${id.split('--')[0]}--card-0`) && !below.has(note))
+    })
+  }
+  for (const layout of ['stack', 'bands', 'grid']) {
+    const at = (x, prefix) => compile(BILL, { styleId: 'editorial', layout, frame: 'portrait', origin: { x, y: 0 }, seed: 1, prefix }).operations
+    const blank = { options: { name: 'x' }, nodes: [] }
+    const one = draw(blank, at(0, 'ig-1'))
+    const two = draw(one, at(1280, 'ig-2'))
+    const note = { options: { id: 'mine', text: 'n', xPos: -500, yPos: 0, width: 200, height: 100 }, relationships: { associations: [] } }
+    const beside = draw({ options: { name: 'x' }, nodes: [note] }, at(0, 'ig-1'))
+    assert.deepEqual([one, two, beside].map(covered), [[], [], []], layout)
+    const steps = BILL.sections.find((s) => s.kind === 'process').id
+    for (const sectionIds of [undefined, [steps]]) assert.deepEqual(covered(draw(two, relayout(two, { sectionIds }).operations)), [], `${layout}: laid out again, ${sectionIds ?? 'all of it'}`)
+    // a page somebody took off is not looked for
+    const bare = { ...two, nodes: two.nodes.filter(({ options }) => options.id !== 'ig-2-frame') }
+    draw(bare, relayout(bare, { sectionIds: [steps] }).operations)
+  }
 })

@@ -25,7 +25,7 @@ const options = { checkContent, maxSections: 6, topic: 'How people work' }
 
 test('a normal plan compiles distinct movable illustrations, captions and linked values', () => {
   const req = planRequest({ brief: options.topic, facts: content.facts })
-  const data = req.functions[0].parameters.properties.sections.items.properties.data.properties
+  const data = req.functions[0].parameters.properties.sections.items.anyOf.find((form) => form.properties.kind.enum[0] === 'hero').properties.data.properties
   assert.ok(data.pieces && data.labels && data.paper)
   const result = settlePlan({ ...content, variants: [{ styleId: 'editorial', layout: 'bands' }] }, content.facts, options)
   assert.deepEqual(result.problems, [])

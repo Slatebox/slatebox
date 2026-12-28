@@ -308,14 +308,15 @@ export async function holdAllowance(io, { feature, perDay, perAddress: addressCa
 /**
  * Gives back what a finished request did not spend, and its use when nothing was recorded on it and
  * either it failed or it ran on the person's own connection (hold.ownServed, set by req.js on
- * resolveRequestConnection's chosen.own), which Slatebox did not pay for.
+ * resolveRequestConnection's chosen.own), which Slatebox did not pay for; or when it failed having made nothing for the
+ * person (hold.nothingMade, context.mjs allOrNothing), whatever it spent.
  */
 export async function releaseAllowance(io, hold, { ok }, now) {
   const left = hold.leftMicros
   hold.leftMicros = 0
   if (left) await io.add('counters', hold.keys.global, { heldMicros: -left }, now)
   if (left && hold.guestShare) await io.add('counters', hold.keys.globalDay, { agentGuestHeldMicros: -left }, now)
-  if (!hold.used && (!ok || hold.ownServed === true)) {
+  if ((!hold.used && (!ok || hold.ownServed === true)) || (!ok && hold.nothingMade === true)) {
     await io.add('counters', hold.keys.day, { [hold.field]: -1 }, now)
     if (hold.keys.address) await io.add('counters', hold.keys.address, { [hold.field]: -1 }, now)
   }

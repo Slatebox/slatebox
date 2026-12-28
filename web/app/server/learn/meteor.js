@@ -234,7 +234,7 @@ const slateIO = createSlateIO({
 // refusal keeps its code and words, as a 402 every surface shows as it is.
 async function runBuild(fn, principal) {
   try {
-    return await runAIAction({ feature: BUILD_FEATURE, kind: 'ai', estimateMicros: actionEstimateMicros(BUILD_FEATURE), userId: principal.userId }, fn)
+    return await runAIAction({ feature: BUILD_FEATURE, kind: 'ai', estimateMicros: actionEstimateMicros(BUILD_FEATURE), userId: principal.userId, allOrNothing: true }, fn)
   } catch (error) {
     if (error instanceof Meteor.Error && typeof error.error === 'string' && !Number.isInteger(error.status))
       throw problem(402, error.error, error.reason || 'The agent could not work on this course just now.', refusalDetails(error) ? { details: refusalDetails(error) } : undefined)

@@ -2,6 +2,7 @@
 // environment, `run` (QuickJS in WebAssembly) inside it, the gate and the registry behind it.
 // Set EXEC_RUNNER_NODE to run the child on another Node (the image ships Node 24).
 import assert from "node:assert/strict";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { test } from "node:test";
 import { EXEC_LIMITS } from "../web/app/server/exec/limits.mjs";
 import { createRunnerPool } from "../web/app/server/exec/runner-pool.mjs";
@@ -168,4 +169,18 @@ test("a script's malformed call fails only that call, and no call is made for it
   assert.ok(pid);
   assert.equal((await pool.run({ source: "return 2", onCall: async () => ({}) })).value, 2);
   assert.equal(pool.pid(), pid, "the same child answered");
+});
+
+// The child is shared and lives on after the run that started it. A call made as that first run would be metered as part of
+// its request, whoever is asking now (metering/context.mjs currentAIAction).
+test("each run's calls are made in its own request, not in the one that started the child", async (t) => {
+  const pool = createRunnerPool({ childPath: CHILD_PATH, runEntry: RUN_ENTRY, limits: fast, nodePath, log: () => {} });
+  t.after(() => pool.close());
+  const request = new AsyncLocalStorage();
+  const seen = [];
+  const ask = (name) => request.run(name, () => pool.run({ source: 'await __slatebox.call("slates.get", {})', onCall: async () => { seen.push([name, request.getStore()]); return { ok: true, value: 1 }; } }));
+  await ask("first");
+  await Promise.all([ask("second"), ask("third")]);
+  await pool.run({ source: 'await __slatebox.call("slates.get", {})', onCall: async () => { seen.push(["none", request.getStore()]); return { ok: true, value: 1 }; } });
+  assert.deepEqual(seen.sort(), [["first", "first"], ["none", undefined], ["second", "second"], ["third", "third"]]);
 });

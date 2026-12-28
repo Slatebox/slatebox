@@ -22,7 +22,7 @@ import { firstWordsRefused, keepingNotes } from '../../imports/api/common/arrivi
 import { shortName } from '../../imports/api/common/short-name.mjs'
 import processConversation from './ai/processConversation'
 import req from './ai/req'
-import { countAgentRequest, keepActionOpen, pinnedEngine, runAIAction } from '../metering/context.mjs'
+import { countAgentRequest, drewNothing, giveBackOpening, keepActionOpen, markNothingMade, pinnedEngine, rememberOpening, runAIAction, takeUpOpening } from '../metering/context.mjs'
 import { refusalAnswer } from '../metering/refusal-pay.mjs'
 import { mayPostRefusal } from '../metering/refusal-notice.mjs'
 import { AGENT_LOW_NOTICE, agentLeftWords, agentUsedUpWords } from '../metering/agent-allowance.mjs'
@@ -37,6 +37,7 @@ import {
   fillWelcomePrompt,
   generationKind,
   generationKinds,
+  kindForLog,
   templateGenerationKind,
 } from './ai/generation-kinds.mjs'
 import { getNormalizedAssistantContent } from './ai/provider.mjs'
@@ -76,14 +77,19 @@ import {
 // over DDP, an agent) can tell a refusal from an answer (openai.welcome).
 function metered({ refusalAsError = false, ...options }, handler) {
   return async (args, ...rest) => {
+    let began = false
     try {
       return await runAIAction(options, async (action) => {
+        began = true
         const result = await handler(args, ...rest)
         await agentLeftNotice(action, args?.shareId)
         return result
       })
     } catch (error) {
       if (!(error instanceof Meteor.Error) || !error.reason || !args?.shareId || error.error === 'not-authorized') throw error
+      // a drawing refused before it began: the short call that chose its kind of slate goes back too
+      // (only by the meter: what the handler refuses, a page can ask for on purpose, again and again)
+      if (options.feature === 'generation' && !began) await giveBackOpening({ userId: Meteor.userId(), shareId: args.shareId })
       // A meter refusal names its code and whom it refused, so the chat shows that person (only)
       // the pay sheet's action; the answer carries the action itself (refusal-pay.mjs).
       const { row, answer } = refusalAnswer(error, Meteor.userId())
@@ -723,7 +729,7 @@ const onlyWithoutNotes = (handler) => async (args, ...rest) => {
 
 let templates = null
 // A refusal is thrown (refusalAsError): the slate's chat still shows it, and the app shows it again with its way on (SlateAIRunner).
-method[CONSTANTS.methods.openai.welcome] = metered({ feature: 'welcome', refusalAsError: true }, async ({
+method[CONSTANTS.methods.openai.welcome] = metered({ feature: 'welcome', refusalAsError: true, untilShown: true }, async ({
   slateAid,
   shareId,
   content,
@@ -1120,12 +1126,15 @@ method[CONSTANTS.methods.openai.welcome] = metered({ feature: 'welcome', refusal
     // console.log('resp is', aid, JSON.stringify(resp, null, 2))
     // console.log('got json msg', resp.json?.content?.[0]?.text)
 
-    // Words sent to a new slate want a drawing: when this first call failed, the page is told, which would wait for nothing.
+    // Words sent to a new slate want a drawing: the first call is remembered until the drawing takes it up, and when it
+    // failed itself the page is told, which would wait for nothing.
     const failed = Boolean(initialPrompt && resp.abort)
+    const free = failed ? await drewNothing() : ''
+    if (!failed && initialPrompt) rememberOpening({ userId: user._id, shareId })
     return {
       ...(await answered(initResult)),
       slateAid: aid,
-      ...(failed && { drewNothing: resp.abortMessage }),
+      ...(failed && { drewNothing: [resp.abortMessage, free].filter(Boolean).join(' ') }),
     }
   }
   return null
@@ -1164,7 +1173,7 @@ method[CONSTANTS.methods.openai.operationCompleted] = async ({
   return insertAIChatMessage(shareId, pending.text)
 }
 
-method[CONSTANTS.methods.openai.routeSlateMessage] = metered({ feature: 'welcome', countsAsDraft: false }, async ({
+method[CONSTANTS.methods.openai.routeSlateMessage] = metered({ feature: 'welcome', countsAsDraft: false, allOrNothing: true }, async ({
   shareId,
   userMessage,
   currentSlate,
@@ -1217,6 +1226,8 @@ method[CONSTANTS.methods.openai.routeSlateMessage] = metered({ feature: 'welcome
     feature: 'welcome-route',
     shareId,
   })
+  // no answer says nowhere to go: the conversation's own request takes it from here, and this one costs nothing
+  if (response?.abort) markNothingMade()
   const extracted = extractToolAndMessage(response)
   if (extracted.anyToolUsed?.name !== 'applySlateOperations') {
     return { delegated: true }
@@ -1272,7 +1283,7 @@ async function checkConversationTarget(user, opts) {
   }
 }
 
-method[CONSTANTS.methods.openai.chat] = metered({ feature: 'generation' }, async (opts) => {
+method[CONSTANTS.methods.openai.chat] = metered({ feature: 'generation', untilShown: true }, async (opts) => {
   check(opts, Match.ObjectIncluding({ content: Match.Any, maxSize: Match.Maybe(Match.Integer) }))
   const asOfDate = Date.now()
   const user = await Meteor.userAsync()
@@ -1436,9 +1447,12 @@ method[CONSTANTS.methods.openai.chat] = metered({ feature: 'generation' }, async
         }
 
         // The first turn of a conversation that draws on a slate (initUsage has just added the person's words, and nothing
-        // was said before), never a note's own action.
+        // was said before) with nothing on it, as stored: the one note some kinds begin with (mainNodeId) is not a drawing.
+        // Never a note's own action. The call that chose its kind of slate belongs to it.
         const firstDrawing = existingConversation.length === 1 && opts.type === CONSTANTS.ai.types.conversation
           && Boolean(opts.isConversation) && opts.isConversation.id !== 'adhoc'
+          && !(await Slates.findOneAsync({ shareId: opts.shareId, [opts.mainNodeId ? 'nodes.1' : 'nodes.0']: { $exists: true } }, { fields: { _id: 1 } }))
+        if (firstDrawing) takeUpOpening({ userId: user._id, shareId: opts.shareId })
 
         const exactEchoId = opts.content
           .join('')
@@ -1465,6 +1479,7 @@ method[CONSTANTS.methods.openai.chat] = metered({ feature: 'generation' }, async
           rootProperty: opts.rootProperty,
           isNew: existingConversation.length === 0,
           firstDrawing,
+          kind: kindForLog(opts.isConversation?.id),
           // the server chooses the model; a browser's engine is ignored
           engine: pinnedEngine(generationConfig),
           provider: generationConfig?.provider,

@@ -11,6 +11,7 @@ export const DOCK_ORDER = Object.freeze({
   ownSlate: 13, // "Make your own slate" on a ready-made board its owner left untouched (OwnSlateCard)
   teammate: 15, // "Bring a teammate" (TeammateNudge): never beside the guest's card, so it takes the same place
   live: 20, // Listen to a call, its Listening bar or badge, Action items, a failure, Carry on listening
+  facts: 25, // an infographic's Facts and sources (LazyFactsPanel)
   recipes: 30, // the recipe row (CanvasRecipes): the Synced chip and "Kept up to date by N recipes", side by side
   source: 35, // where a made board's cards come from (BoardSourceCard): a tool's items, or examples to clear
   whole: 38, // "See the whole slate" while an agent's slate is shown at its beginning (SeeWholeSlate)

@@ -2,12 +2,11 @@
 // the fact sheet with every source), its look, where each section is and whether its notes are still there, the hero
 // picture's provenance, and the numbers still waiting for the person's yes. Read access.
 import { defineAction } from '../registry.mjs'
-import { problem } from '../errors.mjs'
 import { loadSlate } from '../slate-access.mjs'
 import { shareIdInput } from '../slate-schemas.mjs'
 import { needsApproval } from '../../infographics/facts.mjs'
 import { sourcesUsed } from '../../infographics/content.mjs'
-import { TOOLSET, askFor, recordOf } from './shared.mjs'
+import { TOOLSET, askFor, noInfographic, recordOf } from './shared.mjs'
 import { readerNotices } from '../../common/slate-for-reader.mjs'
 
 /** Each section's place, and how many of its notes are on the slate now (0: taken off, or never kept). */
@@ -56,7 +55,7 @@ export default defineAction({
   tool: { name: 'get_infographic', title: 'Read a slate\'s infographic', description: 'Read a slate\'s infographic as data: its sections, the fact sheet with every source, its look, and the numbers waiting for the person\'s yes.' },
   async handler(_principal, input, { resource: slate }) {
     const record = recordOf(slate), notices = readerNotices(slate)
-    if (!record) throw problem(404, 'no_infographic', 'This slate has no infographic. Make one with infographics.create.')
+    if (!record) throw noInfographic(slate, 'This slate has no infographic. Make one with infographics.create.')
     return {
       status: 200,
       body: {

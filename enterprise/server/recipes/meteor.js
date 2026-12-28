@@ -35,7 +35,7 @@ import { projectAccess } from '/server/projects/access-meteor'
 import { keepProjectList, keepProjectOpen, keepSlateReadable } from '/server/link-protection/live-recheck-meteor'
 import req from '/server/methods/ai/req'
 import { PROMPT_IDS, promptText } from '/server/ai-control/prompts/index.mjs'
-import { countAgentRequest, runAIAction } from '/server/metering/context.mjs'
+import { countAgentRequest, markNothingMade, runAIAction, showsAnswer } from '/server/metering/context.mjs'
 import { presence } from '/server/presence/meteor'
 import { loadMasterKey, open as openSealed, seal } from '/server/metering/vault.mjs'
 import { SlateEvents } from '/server/slate-save.js'
@@ -456,7 +456,7 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
   runner = createRunner({
     reader,
     store, queue, clock, recipeFor, projects, switches, vendors, slates: slatesAdapter(), presence, permissions, outbound, intercepts,
-    complete: completeWith(), prompts: RECIPE_PROMPTS, claimUse: () => countAgentRequest(), withAI: withRecipeAI(runAIAction, (instance) => recipeFor(instance)?.manifest || null), audit, notify, onPaused: tellOwner, firstName, quarantine: wordsOnly, origin: appOrigin,
+    complete: completeWith(), prompts: RECIPE_PROMPTS, claimUse: () => countAgentRequest(), withAI: withRecipeAI(runAIAction, (instance) => recipeFor(instance)?.manifest || null, { showsAnswer }), audit, notify, onPaused: tellOwner, firstName, quarantine: wordsOnly, origin: appOrigin,
     budgetOverrides: () => Meteor.settings.selfHosted?.recipes?.budgets || null,
     onUnexpected: (error, where) => console.warn('[recipes] run failed', where.recipeId, where.runId, String(error?.stack || error).split('\n').slice(0, 6).join(' | ')),
     // Living architecture's Diagrams as code follow its slates after each of its runs (the service is made below)
@@ -541,7 +541,7 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     clouds: { connectKey: (userId, provider, given) => vendors.get('clouds').connectKey(userId, provider, given), disconnect: (userId, provider) => vendors.get('clouds').disconnect(userId, provider) },
     // recipes.draft: one metered call of recipes.draft for the person (their allowance or own key; an install's agent keys on self-host)
     drafter: createDrafter({
-      ai: ({ userId, prompt }) => runAIAction({ feature: 'recipes', userId, detached: false, countsAsDraft: false }, async () => {
+      ai: ({ userId, prompt }) => runAIAction({ feature: 'recipes', userId, detached: false, countsAsDraft: false, allOrNothing: true }, async () => {
         let refusal = null
         const ai = createRecipeAI({ instance: { ownerId: userId }, recipeId: 'custom', budget: createBudget(budgetLimits('low')), complete: async (args) => {
           try {
@@ -554,6 +554,7 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
         const answer = await ai.json({ purpose: 'draft', prompt, schema: DRAFT_SCHEMA, maxIn: DRAFT_LIMITS.maxIn, maxOut: DRAFT_LIMITS.maxOut })
         // the agent's own sentence when it could not answer (no allowance left, no key on this install)
         if (!answer && refusal) throw Object.assign(new Error(String(refusal).slice(0, 300)), { status: 402, code: 'ai_refused' })
+        if (!answer) markNothingMade()
         return answer
       }),
       connected: (userId, integration) => connectedFor(userId, integration),

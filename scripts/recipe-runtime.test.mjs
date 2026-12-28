@@ -518,6 +518,31 @@ test('a slate whose people paused all agents is left alone; the rest of the run 
   assert.ok(log.includes('agents_paused'))
 })
 
+test('a run that wrote to another service and then failed has made something, so it is charged; one that failed before any write, or whose write was refused, has not', async () => {
+  const cases = [
+    ['a write done, the next one fails', ['done', 'fails'], true],
+    ['a write waits for permission, the next one fails', ['card', 'fails'], true],
+    ['the first write fails', ['fails'], false],
+    ['a write refused, the next one fails', ['refused', 'fails'], false],
+  ]
+  for (const [label, states, charged] of cases) {
+    const made = []
+    const withAI = async (instance, fn, options) => { try { return await fn({}) } catch (error) { made.push(options.made()); throw error } }
+    const writes = states.map((state, i) => ({ kind: 'github.pull_request', target: { repo: 'acme/api' }, body: { title: `Write ${i}` } }))
+    const w = createRecipeWorld({ recipes: [{ manifest: testGraph.manifest, run: async () => ({ desired: { slates: [] }, writes, summary: 'Two writes' }) }], vendors: { github: { tree: async () => ({ nodes: [], edges: [], sha: 'x' }) } }, withAI })
+    const left = [...states]
+    w.permissions.perform = async (instance, write) => {
+      const state = left.shift()
+      if (state === 'fails') throw Object.assign(new Error('GitHub did not answer'), { status: 400, code: 'github_down' })
+      return { kind: write.kind, target: write.target.repo, state }
+    }
+    const drive = w.projects.addDrive({ ownerId: 'ana', name: 'Platform' })
+    await turnedOn(w, drive, w.person('ana'))
+    await w.drain()
+    assert.deepEqual([made[0], left.length], [charged, 0], label)
+  }
+})
+
 test('an optional integration is opened for a run only when its setting asks for it (the digest\'s Linear)', async () => {
   const base = testGraph.manifest
   const manifest = defineRecipe({

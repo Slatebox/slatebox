@@ -16,7 +16,7 @@ import { withHeldFiles } from '../methods/ai/held-file.mjs'
 import { messageFiles } from '../chat-files/meteor'
 import { resolveRequestConnection, surfaceOffFor } from '../methods/ai/ai-settings'
 import { draftForTile } from '../methods/workshops'
-import { runAIAction } from '../metering/context.mjs'
+import { markNothingMade, partMade, runAIAction } from '../metering/context.mjs'
 import { aiRefusal } from '../metering/meteor'
 import { aiRefusalDetails } from '../metering/refusal-pay.mjs'
 import { COPY } from '../metering/policy.mjs'
@@ -95,8 +95,9 @@ export function createAppStartTiles(shared) {
     allowed: (user) => allowedFor(user, buildFeature(user)),
     lock: lockOn('startTileAvailableAt', 300000),
     // one build is one metered action, whatever number of boards it drafts (each board's estimate set aside)
-    run: refusing((user, fn) => runAIAction({ feature: buildFeature(user), userId: user._id, estimateMicros: (ESTIMATES['personal.build'] ?? 5000) * 4 }, fn)),
+    run: refusing((user, fn) => runAIAction({ feature: buildFeature(user), userId: user._id, estimateMicros: (ESTIMATES['personal.build'] ?? 5000) * 4, allOrNothing: true }, fn)),
     draft: refusing((input) => draftForTile(input), DRAFT_WORDS),
+    partMade,
     library: { saveMade: (principal, input) => shared.library.saveMade(principal, input) },
     open: ({ principal, itemIds, name, key }) => openBoardsOnNewSlate({ deps: shared, principal, itemIds, name, key }),
     // /new shows the start page to a person who keeps tiles (first-slate-route.mjs): how many, on their account
@@ -193,8 +194,9 @@ function createAppTalkBuild(shared) {
     talkOf,
     allowed: (user) => allowedFor(user, buildFeature(user)),
     lock: lockOn('startTileAvailableAt', 300000),
-    run: refusing((user, fn) => runAIAction({ feature: buildFeature(user), userId: user._id, estimateMicros: (ESTIMATES['personal.build'] ?? 5000) * 2 }, fn)),
+    run: refusing((user, fn) => runAIAction({ feature: buildFeature(user), userId: user._id, estimateMicros: (ESTIMATES['personal.build'] ?? 5000) * 2, allOrNothing: true }, fn)),
     draft: refusing((input) => draftForTile(input), DRAFT_WORDS),
+    partMade,
     library: { saveMade: (principal, input) => shared.library.saveMade(principal, input) },
     // add_component on this slate, as an agent's would: placed beside everything already there
     async addBoard({ principal, shareId, itemId, key }) {
@@ -228,7 +230,8 @@ const interview = createStartInterview({
   allowed: (user) => allowedFor(user, FEATURE),
   lock: lockOn('startTurnAvailableAt', 60000),
   // the meter's own refusal (a Meteor.Error) reaches the page as it is, so the talk shows its way on (PayNotice)
-  run: (userId, fn) => runAIAction({ feature: FEATURE, userId }, fn),
+  run: (userId, fn) => runAIAction({ feature: FEATURE, userId, allOrNothing: true }, fn),
+  nothingMade: markNothingMade,
   request: (opts) => withHeldFiles(opts, req),
   // files attached to a message: theirs, and of the talk's slate (none on the start page: bound at their first use on a slate)
   files: {

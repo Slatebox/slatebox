@@ -139,10 +139,10 @@ test('openai.welcome throws a refusal (code, words, pay action) after the chat s
   const tail = openai.slice(openai.indexOf('const post = await mayPostRefusal'), openai.indexOf('// A request the free agent allowance paid for'))
   assert.ok(tail.indexOf('await Messages.insertAsync') < tail.indexOf('if (refusalAsError) throw error'))
   assert.ok(tail.indexOf('if (refusalAsError) throw error') < tail.indexOf('return answer'))
-  assert.match(openai, /method\[CONSTANTS\.methods\.openai\.welcome\] = metered\(\{ feature: 'welcome', refusalAsError: true \}/)
+  assert.match(openai, /method\[CONSTANTS\.methods\.openai\.welcome\] = metered\(\{ feature: 'welcome', refusalAsError: true, untilShown: true \}/)
   // the other conversation methods keep their answer
-  assert.match(openai, /method\[CONSTANTS\.methods\.openai\.routeSlateMessage\] = metered\(\{ feature: 'welcome', countsAsDraft: false \}/)
-  assert.match(openai, /method\[CONSTANTS\.methods\.openai\.chat\] = metered\(\{ feature: 'generation' \}/)
+  assert.match(openai, /method\[CONSTANTS\.methods\.openai\.routeSlateMessage\] = metered\(\{ feature: 'welcome', countsAsDraft: false, allOrNothing: true \}/)
+  assert.match(openai, /method\[CONSTANTS\.methods\.openai\.chat\] = metered\(\{ feature: 'generation', untilShown: true \}/)
   // the app: the welcome turn's refusal is said with its way on, and the request stops waiting
   const runner = read('web/app/imports/ui/components/ai/SlateAIRunner.jsx')
   const caught = runner.slice(runner.indexOf('} catch (refused) {'), runner.indexOf('} catch (refused) {') + 900)

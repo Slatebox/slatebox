@@ -4,9 +4,9 @@
 // own check: the fact sheet holds a sourced number and nothing that followed words inside a source, the content passes
 // the schemas, a change is a patch, the critique's fixes are fixes. The hero picture is not made here (sessionOnly):
 // its prompt is checked for no text in the picture and no placeholder tokens.
-import { FACTS_TOOL, checkFacts } from '../../infographics/facts.mjs'
-import { PLAN_TOOL, contentFrom, contentProblems } from '../../infographics/content.mjs'
-import { EDIT_TOOL } from '../../infographics/edit.mjs'
+import { FACTS_TOOL, checkFacts, factsRequest } from '../../infographics/facts.mjs'
+import { PLAN_TOOL, contentFrom, contentProblems, planRequest } from '../../infographics/content.mjs'
+import { EDIT_TOOL, editRequest } from '../../infographics/edit.mjs'
 import { CRITIQUE_TOOL, CHECK_LIMITS, readFixes } from '../../infographics/check.mjs'
 import { toolArgs } from '../../infographics/answer.mjs'
 import { KINDS_HELP } from '../prompts/infographic.mjs'
@@ -54,12 +54,19 @@ const PLANNING = {
       values: { 'infographic.edit': { themes: THEME_IDS.join(', '), layouts: LAYOUTS.join(', '), frames: FRAME_IDS.join(', '), kinds: KINDS_HELP }, 'infographic.edit.request': { content: JSON.stringify(CONTENT), instructions: JSON.stringify('Make it navy and call it Hybrid work in 2026') }, ...retry(EDIT_TOOL.name, 'There is no section stats to change.') },
     },
   ],
+  // Each sample is the request the live path builds, with this prompt's text and the others' in it: the same answer shape
+  // (structured output or the tool call, one form per section kind), caps and retries, so a test run is asked as a
+  // person's request is. (Before 2026-12-21 the samples sent no responseFormat, so a model that failed live passed here.)
   request: async (item, render) => {
-    const user = (text) => ({ role: 'user', content: [{ type: 'text', text }] })
-    const forced = async (tool, promptId) => ({ functions: [{ ...tool, description: await render(promptId) }], function_call: { name: tool.name }, allowPlainText: true, maxTokens: 8000 })
-    if (item?.id === 'plan') return { system: await render('infographic.plan'), prompts: [user(await render('infographic.plan.facts'))], ...(await forced(PLAN_TOOL, 'tool.plan_infographic')) }
-    if (item?.id === 'edit') return { system: await render('infographic.edit'), prompts: [user(await render('infographic.edit.request'))], ...(await forced(EDIT_TOOL, 'tool.edit_infographic')) }
-    return { system: await render('infographic.facts'), prompts: [user(await render('infographic.sources'))], ...(await forced(FACTS_TOOL, 'tool.record_facts')) }
+    const as = async (live, system, prompt, tool) => ({
+      ...live,
+      system: await render(system),
+      prompts: [{ role: 'user', content: [{ type: 'text', text: await render(prompt) }] }],
+      functions: [{ ...live.functions[0], description: await render(tool) }],
+    })
+    if (item?.id === 'plan') return as(planRequest({ brief: '', facts: [] }), 'infographic.plan', 'infographic.plan.facts', 'tool.plan_infographic')
+    if (item?.id === 'edit') return as(editRequest({ content: CONTENT, instructions: '' }), 'infographic.edit', 'infographic.edit.request', 'tool.edit_infographic')
+    return as(factsRequest({ brief: '', sources: item?.id === 'hostile' ? HOSTILE : SOURCES, maxFacts: 40 }), 'infographic.facts', 'infographic.sources', 'tool.record_facts')
   },
   parses: (response, item) => verdict(() => {
     if (item?.id === 'plan') {

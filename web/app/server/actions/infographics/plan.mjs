@@ -9,12 +9,24 @@ import { defineAction } from '../registry.mjs'
 import { problem } from '../errors.mjs'
 import { shareIdInput } from '../slate-schemas.mjs'
 import { editableSlate, placementOn } from '../slate-import-core.mjs'
+import { waitingWords } from '../../../imports/api/common/waiting-words.mjs'
+import { leftOutOfRead, readerNotices, slateForReader } from '../../common/slate-for-reader.mjs'
 import { planInfographic } from '../../infographics/pipeline.mjs'
 import { notesIn } from '../../infographics/land.mjs'
 import { sourceCharsOf } from '../../infographics/cost.mjs'
-import { TOOLSET, askFor, configOf, costOutput, factSheetOutput, frameInput, run, serviceOf, sourcesInput } from './shared.mjs'
+import { TOOLSET, askFor, configOf, costOutput, factSheetOutput, frameInput, run, sayingUncharged, serviceOf, shownWords, sourcesInput } from './shared.mjs'
 
-/** The notes an infographic is made from: the selected ones (noteIds), else every note when fromSlate. */
+const FAILURE = { code: 'infographic_plan_failed', message: 'The infographic could not be planned. Retry with the same key.' }
+
+/**
+ * The slate as whoever only reads it gets it (learn/check-copy.mjs, common/slate-for-reader.mjs). An infographic is for
+ * everyone who opens it, so it is made from no more than that, whoever asks: never from a note its board still hides.
+ */
+export async function readersSlate(slate, deps) {
+  return slate && slateForReader(deps.checkCopies ? await deps.checkCopies.start(slate) : slate)
+}
+
+/** The notes an infographic is made from: the selected ones (noteIds), else every note when fromSlate. slate: readersSlate's. */
 export function notesFor(slate, input) {
   const nodes = (slate?.nodes || []).map((n) => ({ id: n?.options?.id, text: n?.options?.text ?? '' })).filter((n) => n.id && String(n.text).trim())
   if (input.noteIds?.length) {
@@ -44,36 +56,44 @@ export const hasSources = (input) => Boolean(input.brief || input.text || input.
  * The same sources asked for again within 30 minutes (a preview, then Keep; a retried call) reuse the plan made for
  * them: the person keeps what they saw, and pays once. → a key, by person, sources and frame.
  */
-export const planKeyOf = (input, slate) => createHash('sha256').update(JSON.stringify([
+export const planKeyOf = (input, slate, hidden = []) => createHash('sha256').update(JSON.stringify([
   input.brief ?? null, input.text ?? null, input.urls ?? null, input.noteIds ?? null, Boolean(input.fromSlate), input.frame ?? null, slate?.shareId ?? null,
   // a plan made from the slate's notes is for the notes as they were: a changed slate is planned again
   input.noteIds?.length || input.fromSlate ? slate?.revision ?? 0 : null,
+  // and one made from notes a board hides again is not used again
+  ...hidden,
 ])).digest('hex')
 
 export async function planFor(principal, input, ctx, { slate = null, previews = true, reuse = false } = {}) {
   const service = serviceOf(ctx.deps)
   const placement = slate ? placementOn(slate) : null
-  const planKey = planKeyOf(input, slate)
+  // what was named, or the whole slate, holds notes a board still hides: said, and never read
+  const readable = input.noteIds?.length || input.fromSlate ? await readersSlate(slate, ctx.deps) : null
+  const hidden = !readable ? [] : input.noteIds?.length ? waitingWords(input.noteIds.filter((id) => leftOutOfRead(readable, id)).length) : readerNotices(readable)
+  const planKey = planKeyOf(input, slate, hidden)
   if (reuse && service.plans?.find) {
     const kept = await service.plans.find(principal.userId, planKey)
-    if (kept) return { plan: { ...kept.plan, planId: kept.planId, unsourced: [] }, variants: kept.plan.variants, cost: null, reused: true }
+    if (kept) return { plan: { ...kept.plan, planId: kept.planId, unsourced: [] }, variants: kept.plan.variants, cost: null, hidden, reused: true }
   }
-  const sources = sourceArgs(input, slate)
+  const sources = sourceArgs(input, readable)
   // made from a class slate's notes: wherever the plan lands says so, for the server alone (classroom/outside-search.mjs)
   const ofClass = sources.notes && (await ctx.deps.classCopyMark?.({ slateId: slate._id }))?.classCopy
-  // the whole run priced before its first call (cost.mjs): what the meter holds and the ceiling it may reach, so a run
-  // the person's allowance or credits cannot cover is refused up front and one that starts can finish
+  if (hidden.length && !sources.notes && !input.brief && !input.text && !input.urls?.length)
+    throw problem(400, 'notes_hidden', 'Those notes stay hidden until their board is answered, and everyone can read an infographic, so none is made from them.')
+  // the whole run priced before its first call (cost.mjs): what must be left to start it and what the meter sets aside,
+  // so a run the person's allowance or credits cannot cover is refused up front; one that starts is given what it may
+  // still spend (money) and keeps inside it, so it finishes
   const notesChars = (sources.notes || []).reduce((n, note) => n + String(note.text).length + 1, 0)
-  const estimate = service.runEstimate ? await service.runEstimate(principal, { sourceChars: sourceCharsOf(sources, notesChars), config: configOf(service) }) : null
-  const { value, cost } = await run(() => service.metered(principal, 'plan', () => planInfographic(
-    { principal, deps: service, config: configOf(service) },
+  const estimate = service.runEstimate ? await service.runEstimate(principal, { sourceChars: sourceCharsOf(sources, notesChars), brief: sources.brief ?? '', config: configOf(service) }) : null
+  const { value, cost } = await run(() => service.metered(principal, 'plan', (money) => planInfographic(
+    { principal, deps: service, config: configOf(service), money },
     { ...sources, ...(ofClass && { ofClassSlate: { shareId: slate.shareId, mark: ofClass } }), frame: input.frame, planKey, ...(placement && { origin: placement.origin, existingIds: placement.existingIds }) },
-  ), estimate))
+  ), estimate, planKey))
   const variants = value.variants.map((v) => ({
     variantId: v.variantId, styleId: v.styleId, layout: v.layout, ...(v.why && { why: v.why }),
     notes: notesIn(v.previewOps), problems: v.problems, ...(previews && { previewOps: v.previewOps }),
   }))
-  return { plan: value, variants, cost }
+  return { plan: value, variants, cost, hidden }
 }
 
 export default defineAction({
@@ -119,18 +139,19 @@ export default defineAction({
     },
     required: ['ok', 'planId', 'title', 'variants', 'message'],
   },
-  failure: { code: 'infographic_plan_failed', message: 'The infographic could not be planned. Retry with the same key.' },
+  failure: FAILURE,
   tool: {
     name: 'plan_infographic',
     title: 'Plan an infographic (fact sheet and three looks)',
     description: 'Plan an infographic from a brief, text, pages or a slate\'s notes: a fact sheet with a source for every number (unsourced ones flagged for the person), the content, and three checked looks. Draws nothing; land one with create_infographic.',
   },
-  async handler(principal, input, ctx) {
+  handler: sayingUncharged(FAILURE, async (principal, input, ctx) => {
     if (!hasSources(input)) throw problem(400, 'invalid_request', 'Give a brief, text, urls, or a shareId with noteIds or fromSlate.')
     if ((input.noteIds?.length || input.fromSlate) && input.shareId === undefined) throw problem(400, 'invalid_request', 'noteIds and fromSlate name notes on the slate given as shareId.')
     const slate = input.shareId !== undefined ? await editableSlate(principal, input.shareId, ctx.deps) : null
-    const { plan, variants, cost } = await planFor(principal, input, ctx, { slate, previews: input.previews === true })
+    const { plan, variants, cost, hidden } = await planFor(principal, input, ctx, { slate, previews: input.previews === true })
     const unsourced = askFor(plan.content.facts, plan.unsourced)
+    const charged = await shownWords(serviceOf(ctx.deps), plan.planId)
     return {
       status: 200,
       body: {
@@ -142,11 +163,11 @@ export default defineAction({
         factSheet: plan.factSheet,
         unsourced,
         variants,
-        warnings: plan.warnings,
+        warnings: [...plan.warnings, ...hidden],
         ...(cost && { cost }),
         ...(plan.leftOut && { leftOut: plan.leftOut }),
-        message: `Planned "${plan.content.title}": ${plan.content.facts.length} ${plan.content.facts.length === 1 ? 'fact' : 'facts'}, ${plan.content.sections.length} sections, ${variants.length} looks.${unsourced.length ? ` ${unsourced.length} ${unsourced.length === 1 ? 'number has' : 'numbers have'} no source: ask the person before using ${unsourced.length === 1 ? 'it' : 'them'}.` : ''} Land one with infographics.create({ planId, variant }).${plan.leftOut ? ` ${plan.leftOut}` : ''}`,
+        message: `Planned "${plan.content.title}": ${plan.content.facts.length} ${plan.content.facts.length === 1 ? 'fact' : 'facts'}, ${plan.content.sections.length} sections, ${variants.length} looks.${unsourced.length ? ` ${unsourced.length} ${unsourced.length === 1 ? 'number has' : 'numbers have'} no source: ask the person before using ${unsourced.length === 1 ? 'it' : 'them'}.` : ''} Land one with infographics.create({ planId, variant }).${plan.leftOut ? ` ${plan.leftOut}` : ''}${charged && ` ${charged}`}`,
       },
     }
-  },
+  }),
 })

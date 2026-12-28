@@ -256,6 +256,7 @@ export const HELD_WORDS = Object.freeze({
     'then go; no tool ends a whole class, its teacher does that on the Classes page, under Students, with End this class.',
     'then go.',
   ],
+  'infographics.update': [' On a slate with several infographics it changes the one made last; change the others with edit_slate.', ''],
 })
 
 /**

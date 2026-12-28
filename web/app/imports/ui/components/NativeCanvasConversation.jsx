@@ -70,6 +70,7 @@ import {DOC_QUESTIONS,goalMessage,infographicStartChipHere,makeRequest,startGoal
 import useDrawnEmpty from './useDrawnEmpty.mjs'
 import {readAddToProjectRequest} from '../../api/common/project-items.mjs'
 import {leftOutLine,usedLookWords} from './infographics/picker-model.mjs'
+import shownPreview,{dropCanvasPreview} from './shownPreview'
 import {agentsOnSlateForReply,guestIntentRefusal,intentForPerson,intentReply,matchChatIntent,needsVendors,notOnSlateReply,slateAgentsForIntents,slateNoteTexts,storedIntent} from '../../api/common/chat-intents/index.mjs'
 import EnterpriseSlot from '../common/EnterpriseSlot'
 import {routeImport} from '../../api/common/chat-intents/route.mjs'
@@ -203,6 +204,9 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   const inFlight=useRef(false), asked=useRef(0), before=useRef(''), input=useRef(null)
   // the next message, begun on the start page while this slate was made, is written on here
   useEffect(()=>handNext({box:()=>input.current,set:setText}),[])
+  // This page was left: nobody sees a preview that is ready now, so it is dropped and never asked for (asking charges it).
+  const left=useRef(false)
+  useEffect(() => {left.current=false;return () => {left.current=true}}, [])
   // A design being made in steps (server/design): followed until it ends, its step said above the box. Each better version
   // takes the last one's place on the canvas, and any of them can be kept. A page that closes stops it.
   const designRun=useRef(null)
@@ -337,6 +341,8 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
     remember({...row,reply:'',preview:true})
     setDraft(kept)
   }})
+  // the words when a preview was charged as it was shown (shownPreview.js)
+  const charged=draft?.charged || ''
   // The conversation as shown, and as kept on this device (a turn still waiting is shown, never kept).
   // A turn that is not to be shown as said (`quiet`): the plan's own words for the drawing it begins, sent as they are.
   const historyNow=useRef(history)
@@ -676,8 +682,14 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       // nothing here yet: what is made may be on the slate at once, if the server finds it empty and theirs too
       const lands=!revising && canEdit && !stale && noNotes(asOf)
       const seen=lands || narrow || pageId || design.on || files?.length || revising ? {...(lands && {lands:Random.id()}),...(narrow && {narrow:true}),...(pageId && {pageId}),...(design.on && via==='canvasConversation' && {choose:true}),...(changed?.does && {does:changed.does}),...(files?.length && {files}),...(changes && {revise:revising.id})} : null
-      const res=withLeft(await withPreview(shareId,changes ? revising : null,()=>Meteor.callAsync(via+'.preview',shareId,drawing,aiHistory(),...(via==='canvasConversation' ? [selection ?? null,seen,{teamId:pageTeam()}] : seen ? [selection ?? null,seen] : selection ? [selection] : []))))
-      if(turn!==asked.current) return
+      const ready=await withPreview(shareId,changes ? revising : null,()=>Meteor.callAsync(via+'.preview',shareId,drawing,aiHistory(),...(via==='canvasConversation' ? [selection ?? null,seen,{teamId:pageTeam()}] : seen ? [selection ?? null,seen] : selection ? [selection] : [])))
+      if(turn!==asked.current) {
+        // canceled while it was prepared: what it holds goes back, as on Discard
+        dropPreview(via,ready?.id)
+        return
+      }
+      const res=withLeft(await shownPreview(shareId,ready,{here:()=>turn===asked.current && !left.current,aloud:outside}))
+      if(turn!==asked.current || (left.current && ready?.tellShown)) {dropPreview(via,ready?.id);return}
       if(res.provider==='ai' || res.reply) checkAgentLeft()
       // designs or a drawing to choose, or a change to the page the agent named: landed as a press on its bar would
       if(design.on && (res.run || res.action || res.drawing?.on)) {
@@ -714,7 +726,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       } else {
         // A launch plan, pipeline or budget is previewed by its own rules, loaded only now.
         if(BOARD_FORMATS.includes(res.format)) await import('slateboxjs/workshops/rules')
-        if(turn!==asked.current) return
+        if(turn!==asked.current) {dropPreview(via,res.id);return}
         // Nothing in it: said plainly, never offered to keep, and the box is free with their words in it.
         if(previewIsEmpty(res)) {
           tell({reply:revising ? PANE_WORDS.notChanged(NOTHING_MADE) : NOTHING_MADE,failed:true,next:{kind:'retry'}})
@@ -907,7 +919,10 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   const remake = () => {const row=turnOf(draft);if(fitWhole(draft.whole ?? '')) setDraft(null);ask(draft.message,{shown:row.message,sends:draft.whole,to:'slatebox',outside:true,replace:row.id,quiet:row.quiet===true,attached:row.files?.some(f=>f.id) ? row.files : null,shownFiles:row.shownFiles===true,fresh:true})}
   // The turn a preview stands in, without the marks of its waiting.
   const turnOf=d=>{const {preview:_v,failed:_f,next:_n,...row}=historyNow.current.find(turn=>turn.id===d.turn) ?? {id:d.turn || d.id,message:d.message};return row}
+  // The server gives back what an infographic, or a change to one, planned for a preview holds, once nobody will keep it.
+  const dropPreview=(via,id)=>dropCanvasPreview(shareId,via,id)
   function discard({say=PANE_WORDS.discarded}={}) {
+    if(draft) dropPreview(draft.via,draft.id)
     neverLands(shareId)
     leaveDesign()
     // (words that waited to change it have nothing to change)
@@ -941,7 +956,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   // A preview as a voice session's agent hears it: what the screen shows under "Review the preview".
   const spokenPreview = d => previewAnswer({heading:previewHeading(d),shown:previewShownLine(d),repaints:Boolean(d.repaints),labels:d.labels||[],changes:[...(d.changes||[]),...(d.lineWords||[]).map(({on,before,after})=>({before:`${on ? on+': ' : ''}${before}`,after}))],removed:d.removed||[],
     warnings:(d.warnings||[]).map(w=>WARNINGS[w.rule]?.(w.count,w)).filter(Boolean),
-    extra:[...(d.run ? designWordNotes(d) : []),previewSaidLine(d),!d.said && (d.component || d.mode==='play') ? previewKeepSentence(d) : null,previewAsksForCards(d) ? 'Add your cards in the workshop after Keep.' : null].filter(Boolean)})
+    extra:[...(d.run ? designWordNotes(d) : []),previewSaidLine(d),!d.said && (d.component || d.mode==='play') ? previewKeepSentence(d) : null,previewAsksForCards(d) ? 'Add your cards in the workshop after Keep.' : null,d.charged].filter(Boolean)})
   // A starter fills the message with something that can be previewed as it stands. The part
   // a person is most likely to replace is selected, so typing over it is one gesture. The list
   // is the one every read of this slate returns, worked out from the drawing as it is now.
@@ -1205,7 +1220,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
     {playable && <Play disabled={busy==='keeping'} onClick={()=>setPlaying(draft.id)} />}</>)
   const played = playable && playing===draft.id && <Suspense fallback={null}><PlayPreview slate={slateNow()} shareId={shareId} draft={draft} onClose={()=>setPlaying(null)} /></Suspense>
   // Ask Slatebox closed (a phone's person looks at the slate) with a preview waiting: it stays there, with its keys over the canvas.
-  const bar = canvasBar && draft && createPortal(<PreviewBar reason={stale ? KEEP_WHY[stale] : removeAsks || PREVIEW_BAR.plain} check={check} actions={keys}
+  const bar = canvasBar && draft && createPortal(<PreviewBar reason={stale ? KEEP_WHY[stale] : removeAsks || PREVIEW_BAR.plain} check={check} actions={keys} charged={charged}
     onOpen={onOpen && (() => {onOpen();requestAnimationFrame(()=>input.current?.focus())})} />,canvasBar)
   if(view) return <>{bar}{played}<ConversationPanel anchor="top" onClose={onClose} composer={composer} onFiles={files?.add}>
     <Suspense fallback={<Typography variant="body2" sx={{my:2}}>Opening the library…</Typography>}>
@@ -1234,11 +1249,13 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       {/* What fitting the infographic on one page left out, never silently (fit.mjs). */}
       {draft.picker && infographicsHere() && !stale && leftOutLine(draft.picker) && <Typography variant="body2" role="note" data-left-out="">{leftOutLine(draft.picker)}</Typography>}
       {draft.picker && infographicsHere() && !stale && <Suspense fallback={null}><Box sx={{mt:1}}>
-        <InfographicLooks picker={draft.picker} disabled={Boolean(busy)} onUsed={(index,placed)=>{
+        <InfographicLooks picker={draft.picker} charged={Boolean(charged)} disabled={Boolean(busy)} onUsed={(index,placed)=>{
           // the look placed as a suggestion: Keep and Discard here too, and the canvas brings it into view (suggestion-view.mjs)
           const actionId=placedActionId(placed)
           leaveDesign()
           remember({...turnOf(draft),reply:usedLookWords(index,{suggested:Boolean(actionId)}),...(actionId && {suggestion:{actionId}})})
+          // the preview goes without giving the earlier view back: the look placed is what the person looks at now
+          if(actionId) onStay?.()
           if(actionId) revealSuggestion(shareId,actionId)
           setDraft(null);setError('')}} />
       </Box></Suspense>}
@@ -1331,7 +1348,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
           : <PayNotice refusal={refusal} from="draft" retry={() => ask(refusal.message,{shown:refusal.shown,quiet:refusal.quiet})} inline ownKey />}</ChatTurn>
       </Box>}
       {/* (the answers to "Keep the newsletter first?" are its keys while that is asked) */}
-      {draft && (stale || !last?.either) && <KeepRow check={check} note={drawingNext ? REDRAWING_WORDS : ''}>
+      {draft && (stale || !last?.either) && <KeepRow check={check} charged={charged} note={drawingNext ? REDRAWING_WORDS : ''}>
         {keys}
       </KeepRow>}
     </Box>

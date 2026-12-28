@@ -85,6 +85,7 @@ const plainTitle = (title) => String(title || 'a drawing').replace(/[.!?]+$/, ''
 function drawingReply(draft, labels) {
   // an infographic is named by its title, never listed note by note (its notes are its sections' words)
   const title = infographicTitle(draft)
+  if (draft.relaid) return `Laid out "${draft.relaid}" again.`
   if (draft.picker) return stop(title ? `Drew an infographic: ${title}` : 'Drew the infographic on the slate')
   const links = draft.links ?? 0
   // nothing named to list (notes without words): how many notes, never an empty "Drew ."
@@ -113,9 +114,22 @@ export function keptReply(draft, { addSay = null } = {}) {
   return drawingReply(draft, labels)
 }
 
+/** What a person reads when Slatebox's own server failed; the error itself is in the log. */
+export const SERVER_FAILED_WORDS = 'Something went wrong on our side, so your slate is as it was. Try again in a moment.'
+
+// Words that say what to do next themselves.
+const SAYS_NEXT = /\b(try again|say it another way|say more|ask again|ask for|by your administrator|choose another|until tomorrow|look at your slate|look in my slates|reload the slate)\b/i
+
+const MADE = /^It (is on your slate|was made), though/
+// After many failures in a row (server/metering/unmade-limit.mjs pausedFor): a whole answer already.
+const WAITS = /^Slatebox couldn't make this one\./
+/** Words about a save whose answer was lost (server/infographics/budget.mjs failedWords): only the slate can say, so nothing else is said of it. */
+export const ANSWER_LOST = /\bthe answer to saving it was lost\b/i
+
 // What a drawing request that brought no change says (canvasConversation.preview): why, and what to
 // try, never a bare "try again". reason: no_change (its program changed nothing here), failed (with
-// the runner's words), else no_answer.
+// the server's words), else no_answer. A failure of the program itself (program: "not a function", its time, its
+// memory) is never shown: the person reads that nothing was changed and what to do; the error is in the server's log.
 // A plan the agent drafted that still broke the canvas's rules after its repairs (`problems`, grouped by
 // exec-chat) is said in one plain sentence with what to try, never as the checker's list of operations.
 // `builder`: the slate is building a smart component, whose first turn offers shapes to start from.
@@ -128,9 +142,22 @@ export function chatUnavailableWords(error, { builder = false, design = null } =
     const next = builder ? 'Try saying it more simply, or start from one of the shapes.' : 'Try saying it more simply, for example "add five notes about the launch", or ask for fewer notes at once.'
     return `I couldn't fit that onto the canvas: my draft ${draftProblem(error)}, and trying again didn't help. ${next}`
   }
-  if (error?.reason === 'failed' && error.message) return `I couldn't make that change: ${String(error.message).replace(/[.\s]+$/, '')}. Try saying it another way.`
+  // our own server failed (server: a 500): not the agent's doing, and nothing the person said
+  if (error?.reason === 'failed' && error.server && !ANSWER_LOST.test(error.message ?? '')) return SERVER_FAILED_WORDS
+  if (error?.reason === 'failed' && (error.program || programWords(error.message)))
+    return `I made a mistake while drafting that change and couldn't fix it, so your slate is as it was. ${builder ? 'Try again, or start from one of the shapes.' : 'Try again, or ask for one thing at a time.'}`
+  if (error?.reason === 'failed' && error.message) {
+    const said = String(error.message).replace(/[.\s]+$/, '')
+    // it is there: only the answer to saving it was lost (server/infographics/budget.mjs failedWords)
+    if (MADE.test(said) || WAITS.test(said)) return `${said}.`
+    // words that say what to do next are left to it: "wait until tomorrow" and "try saying it another way" are not both true
+    return `I couldn't make that change: ${said}.${SAYS_NEXT.test(said) ? '' : ' Try saying it another way.'}`
+  }
   return 'I couldn\'t turn that into a change on this slate. Try saying it another way. If it needs something from outside Slatebox, such as commits, issues or docs, ask an invited agent with @ and its name.'
 }
+
+// A JavaScript engine's own words, whichever way they arrive ("not a function", "x is not defined", "TypeError: ...").
+export const programWords = (message) => /\bnot a function\b|\bis not defined\b|\bis not iterable\b|\bcannot (?:read|set|convert|access)\b.*\b(?:propert|undefined|null|object|before)|\bunexpected (?:token|end of|identifier|string|number)\b|\bnot an object\b|^(?:Type|Reference|Syntax|Range|Eval|URI|Internal)Error\b/i.test(String(message ?? ''))
 
 // Whether a failure is a refused plan: its code, its grouped problems, or a message in the checker's words.
 const planRefusal = (error) => error?.code === 'invalid_operation_plan' || (Array.isArray(error?.problems) && error.problems.length > 0) || /\bOperation \d+ /.test(String(error?.message ?? ''))

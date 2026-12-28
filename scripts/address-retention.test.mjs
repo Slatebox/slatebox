@@ -45,7 +45,7 @@ test('the promise is 30 days, and the sweep keeps it with two to spare', () => {
 test('only a whole address counter key has a day: anything else is never read as one', () => {
   const at = Date.parse('2026-11-01T00:00:00Z')
   for (const place of [ADDRESS, '2001:db8:1:2::/64', 'fd00:1:2:3::5', HASH]) {
-    for (const name of ['', 'guest:', 'agent:', 'agent-guest:']) assert.equal(addressRowDay(`address:${name}${place}:2026-11-01`), at, `${name}${place}`)
+    for (const name of ['', 'guest:', 'agent:', 'agent-guest:', 'unmade:']) assert.equal(addressRowDay(`address:${name}${place}:2026-11-01`), at, `${name}${place}`)
   }
   for (const id of [
     'address:203.0.113.9', 'address:203.0.113.9:2026-11', 'address:203.0.113.9:2026-11-31', 'address:203.0.113.9:2026-11-01:x', 'address:203.0.113.9:2026-11-01 ',

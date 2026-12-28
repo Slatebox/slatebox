@@ -22,10 +22,14 @@ import getNounPaths from './getNounPaths'
 import { agentPicturesRefusal } from '../../classroom/outside-search-meteor.js'
 import { UNASKED_CLASS_WORDS } from '../../classroom/outside-search.mjs'
 import { getNormalizedAssistantContent } from './provider.mjs'
-import { keepActionOpen } from '../../metering/context.mjs'
+import { drewNothing, keepActionOpen, mayTryAgain, workShown } from '../../metering/context.mjs'
 import {
+  asksBack,
   drawsSomething,
   firstDrawingAsk,
+  holdsNothing,
+  secondDrawingAsk,
+  firstDrawingCheck,
   normalizeGenerationParentIds,
   MOST_PICTURES,
   withFewWords,
@@ -34,6 +38,7 @@ import {
   shouldAttachGenerationOrphansToMain,
   withoutPictures,
 } from './generation-response.mjs'
+import { holdsNote, markChanges, PARTLY, picksWordsOrPicture, readLists, shapeOf, wordsNotPictures } from './note-lists.mjs'
 import { NO_PICTURES_GUEST_WORDS, NO_PICTURES_WORDS, SKIPPED_PICTURE_WORDS, asksForPictures, lastWords, skippedPictureLog, skippedPictureNotes } from './skipped-pictures.mjs'
 
 const pendingErrors = {}
@@ -44,10 +49,19 @@ let currentlyProcessing = false
 // how often an answer that breaks a kind's own rules is asked for again
 const KIND_RETRIES = 2
 
+const PART_OF_IT = 'Part of the agent’s answer could not be read, so something may be missing.'
+// what one drawing has told the person so far
+const outcomeOf = (aiOpts) => (aiOpts.outcome ??= {})
+
 const UNUSABLE = 'The agent’s answer could not be used. Try again, or say it another way.'
 
-// The end of a drawing that came to nothing, said in the slate's chat and to the page that asked.
-async function saidNothing(aiOpts, { text, refusal, skynet = false, answered = false }) {
+// The end of a turn that came to nothing, said in the slate's chat and to the page that asked. It costs the person nothing,
+// and the words say so where that is true (a day has its limit: nothing-made.mjs). Whatever shows the person the agent's own
+// words is charged (answered: they are in the chat already), and so is what follows by itself on a turn that drew (skynet).
+async function saidNothing(aiOpts, { text: why, refusal, skynet = false, answered = false }) {
+  const free = skynet || answered ? '' : await drewNothing().catch((error) => { console.error('a turn that drew nothing could not be given back yet', error?.message); return '' })
+  const text = free ? `${String(why ?? '').trim()} ${free}`.trim() : why
+  outcomeOf(aiOpts).said = true
   if (!answered) await Messages.insertAsync({
     author: `Slatebox AI`,
     timestamp: new Date().valueOf(),
@@ -76,17 +90,18 @@ async function saidNothing(aiOpts, { text, refusal, skynet = false, answered = f
   })
 }
 
-// A first drawing that broke off on a fault of ours: unless some of it is on the slate already, that is nothing too.
-async function brokeOff(aiOpts) {
-  if (await AIContent.findOneAsync({ aid: aiOpts.id, nodeId: { $exists: true } }, { fields: { _id: 1 } })) return
+// A turn that broke off on a fault of ours: unless some of it is on the slate already, that is nothing too.
+async function brokeOff(aiOpts, since) {
+  if (outcomeOf(aiOpts).said || await AIContent.findOneAsync({ aid: aiOpts.id, nodeId: { $exists: true }, created: { $gte: since } }, { fields: { _id: 1 } })) return
   await saidNothing(aiOpts, { text: 'Slatebox could not finish this drawing.' })
 }
 
 export default async function processConversation(aiOpts, skynet) {
+  const since = Date.now()
   try {
     return await converse(aiOpts, skynet)
   } catch (fault) {
-    if (aiOpts.firstDrawing && !skynet) await brokeOff(aiOpts).catch((error) => console.error('a drawing that broke off could not be told', error?.message))
+    if (!skynet) await brokeOff(aiOpts, since).catch((error) => console.error('a drawing that broke off could not be told', error?.message))
     throw fault // (openai.js logs it with its stack)
   }
 }
@@ -95,7 +110,12 @@ export default async function processConversation(aiOpts, skynet) {
 const OWN = 'own'
 const PICTURE_SIDE = 240
 
+// How long a new slate's first drawing may take, a second try included.
+const FIRST_DRAWING_MS = 3 * 60_000
+
 async function converse(aiOpts, skynet) {
+  // (shared by every copy of aiOpts made below: what the person was told is known where the pipeline breaks off)
+  outcomeOf(aiOpts)
   const first = aiOpts.firstDrawing === true && !skynet
   let pictured = 0
   // each note's picture from the open collections, on its way
@@ -351,10 +371,28 @@ async function converse(aiOpts, skynet) {
     aiOpts = { ...aiOpts, ...withoutPictures(aiOpts, { say: why === UNASKED_CLASS_WORDS && !freePicturesOn() ? why : null }) }
   }
 
+  // A new slate's first drawing is one request, one charge. An answer that arrived whole and is no drawing (an outline in
+  // words, nothing in it, one that breaks the kind's rules) is asked for once more, paid by Slatebox within its day
+  // (nothing-made.mjs); past that the person decides on another try, on the slate. One that ran out of room is not repeated.
+  let tried = false
+  // (one end for both tries, before the page stops waiting: DRAWING_LIMIT_MS in SlateAIRunner.jsx)
+  const deadline = Date.now() + FIRST_DRAWING_MS
+  async function onceMore() {
+    if (!first || tried) return false
+    tried = true
+    return mayTryAgain()
+  }
+
+  // (counted from the logs: which kind, which try, why; none of the answer's words)
+  const noDrawing = (why, built) => console.warn('[ai] a first drawing without a note', JSON.stringify({ aid: aiOpts.id, kind: aiOpts.kind ?? null, try: tried ? 2 : 1, why, built }))
   let kindRetries = 0
+  // how the answer was built, before its lists were read (note-lists.mjs)
+  let builtAs = null
   async function kickoff() {
-    // (a new slate's first drawing is asked for once: the person decides on another try, on the slate)
-    const response = await req({ ...aiOpts, sdkChat: true, ...(first && { askOnce: true, ...firstDrawingAsk(aiOpts) }) })
+    const response = await req({ ...aiOpts, sdkChat: true, ...(first && { askOnce: true, maxResponseValidationRetries: 0, deadline, ...(tried ? secondDrawingAsk(aiOpts) : firstDrawingAsk(aiOpts)),
+      ...(aiOpts.validateResponse && { validateResponse: firstDrawingCheck(aiOpts.validateResponse) }) }) })
+    if (first && response.abort && response.shape) noDrawing(response.cut ? 'cut' : response.rejected?.code ?? 'unreadable')
+    if (response.abort && response.shape && !response.cut && await onceMore()) return kickoff()
     const responseUsesClaude = response?.provider
       ? response.provider === 'anthropic'
       : useClaude
@@ -403,89 +441,74 @@ async function converse(aiOpts, skynet) {
     }
 
     if (parsedResponse) {
-      let fatal = false
+      builtAs = shapeOf(parsedResponse, response.message)
+      readLists(parsedResponse)
+      if (picksWordsOrPicture(aiOpts.functions)) wordsNotPictures(parsedResponse.notes)
       for (const prop of ['notes', 'categories']) {
-        if (!fatal) {
-          const singleProp = prop === 'notes' ? 'note' : 'category'
-          if (parsedResponse[prop]) {
-            for (const args of parsedResponse[prop]) {
-              // null entries from malformed replies: every check below
-              // dereferences args; a null here aborts the pipeline otherwise.
-              if (!args || typeof args !== 'object') {
-                continue
-              }
-              if (!fatal) {
-                if (
-                  typeof parsedResponse[prop] === 'string' &&
-                  ['notes', 'categories'].includes(prop)
-                ) {
-                  try {
-                    parsedResponse[prop] = JSON.parse(parsedResponse[prop])
-                  } catch (err) {
-                    pendingErrors[aiOpts.id].push(
-                      `You created the ${prop} as a string, but it should be an array. Please recreate it as an array.`
-                    )
-                    fatal = true
-                  }
-                }
-              }
-              for (const check of aiOpts.errorChecks) {
-                switch (check.type) {
-                  case 'noteWordCount': {
-                    if (prop === 'notes') {
-                      // console.log(
-                      //   'checking note word count',
-                      //   args?.note?.description?.split(' ').length
-                      // )
-                      if (args?.description?.split(' ').length > check.limit) {
-                        pendingErrors[aiOpts.id].push(
-                          `You created note id ${args?.note?.id ?? 'unknown'} with ${
-                            args?.description?.split(' ').length
-                          } words but I asked you to keep descriptions under ${
-                            check.limit
-                          } words. Please recreate it with no more than ${
-                            check.limit
-                          } words.`
-                        )
-                      }
-                    }
-                    break
-                  }
-                  case 'noImmediateBackground': {
-                    // not sure how to implmement
-                    break
-                  }
-                  case 'noteAndCategoryIdsSet': {
-                    const alreadyExists =
-                      parsedResponse[prop].filter(
-                        (p) => p?.id && args?.id && p?.id === args?.id
-                      ).length > 1
-
-                    if (
-                      args?.isUpdate &&
-                      (await AIContent.find({
-                        nodeId: `${singleProp}_${args?.id}`,
-                      }).countAsync()) === 0
-                    ) {
+        const singleProp = prop === 'notes' ? 'note' : 'category'
+        if (parsedResponse[prop]) {
+          for (const args of parsedResponse[prop]) {
+            // null entries from malformed replies: every check below
+            // dereferences args; a null here aborts the pipeline otherwise.
+            if (!args || typeof args !== 'object') {
+              continue
+            }
+            for (const check of aiOpts.errorChecks) {
+              switch (check.type) {
+                case 'noteWordCount': {
+                  if (prop === 'notes') {
+                    // console.log(
+                    //   'checking note word count',
+                    //   args?.note?.description?.split(' ').length
+                    // )
+                    if (args?.description?.split(' ').length > check.limit) {
                       pendingErrors[aiOpts.id].push(
-                        `You set isUpdate to true for the ${singleProp} id of ${args.id} but that ${singleProp} does not exist.`
+                        `You created note id ${args?.note?.id ?? 'unknown'} with ${
+                          args?.description?.split(' ').length
+                        } words but I asked you to keep descriptions under ${
+                          check.limit
+                        } words. Please recreate it with no more than ${
+                          check.limit
+                        } words.`
                       )
-                    } else if (
-                      alreadyExists ||
-                      (args?.description && args?.id == null)
-                    ) {
-                      if (alreadyExists) {
-                        pendingErrors[aiOpts.id].push(
-                          `You provided a duplicate ${singleProp} id for the ${singleProp} with this description: ${args.description}. Please recreate this ${singleProp} with a unique id. Remember to always provide a ${singleProp} id or use 'main' as the ${singleProp} id if you want to attach it to the main topic.`
-                        )
-                      } else {
-                        pendingErrors[aiOpts.id].push(
-                          `You did not provide a unique ${singleProp} id for the ${singleProp} with this description: ${args.description}. Please recreate this ${singleProp} with a correct id. Remember to always provide a ${singleProp} id or use 'main' as the ${singleProp} id if you want to attach it to the main topic.`
-                        )
-                      }
                     }
-                    break
                   }
+                  break
+                }
+                case 'noImmediateBackground': {
+                  // not sure how to implmement
+                  break
+                }
+                case 'noteAndCategoryIdsSet': {
+                  const alreadyExists =
+                    parsedResponse[prop].filter(
+                      (p) => p?.id && args?.id && p?.id === args?.id
+                    ).length > 1
+
+                  if (
+                    args?.isUpdate &&
+                    (await AIContent.find({
+                      nodeId: `${singleProp}_${args?.id}`,
+                    }).countAsync()) === 0
+                  ) {
+                    pendingErrors[aiOpts.id].push(
+                      `You set isUpdate to true for the ${singleProp} id of ${args.id} but that ${singleProp} does not exist.`
+                    )
+                  } else if (
+                    alreadyExists ||
+                    (args?.description && args?.id == null)
+                  ) {
+                    if (alreadyExists) {
+                      pendingErrors[aiOpts.id].push(
+                        `You provided a duplicate ${singleProp} id for the ${singleProp} with this description: ${args.description}. Please recreate this ${singleProp} with a unique id. Remember to always provide a ${singleProp} id or use 'main' as the ${singleProp} id if you want to attach it to the main topic.`
+                      )
+                    } else {
+                      pendingErrors[aiOpts.id].push(
+                        `You did not provide a unique ${singleProp} id for the ${singleProp} with this description: ${args.description}. Please recreate this ${singleProp} with a correct id. Remember to always provide a ${singleProp} id or use 'main' as the ${singleProp} id if you want to attach it to the main topic.`
+                      )
+                    }
+                  }
+                  break
                 }
               }
             }
@@ -529,10 +552,15 @@ async function converse(aiOpts, skynet) {
         })
       }
       kindRetries += 1
-      if (kindRetries > KIND_RETRIES) {
+      if (first) noDrawing('kindRules', builtAs)
+      if (first ? !(await onceMore()) : kindRetries > KIND_RETRIES) {
         return { response: { abort: true, abortMessage: UNUSABLE }, parsedResponse: null }
       }
       return kickoff()
+    }
+    if (first && !response.abort && !drawsSomething(parsedResponse) && !asksBack(parsedResponse)) {
+      noDrawing('nothingDrawn', builtAs)
+      if (await onceMore()) return kickoff()
     }
     return { response, parsedResponse }
   }
@@ -573,6 +601,11 @@ async function converse(aiOpts, skynet) {
   }
   */
   const { response, parsedResponse } = await kickoff(prompts)
+  // (as `respond` was called, kept for the next turn)
+  const called = parsedResponse && JSON.parse(JSON.stringify(parsedResponse))
+  // what was left out is said, or the agent's words tell of notes that never came (one without any note is told below)
+  if (parsedResponse?.[PARTLY] && (!first || holdsNote(parsedResponse))) parsedResponse.suggestion = [String(parsedResponse.suggestion ?? '').trim().replace(/([^.!?…])$/, '$1.'), PART_OF_IT].filter(Boolean).join(' ')
+  if (!first) await markChanges(parsedResponse, async (ids) => (await AIContent.find({ aid: aiOpts.id, nodeId: { $in: ids } }, { fields: { nodeId: 1 } }).fetchAsync()).map((row) => row.nodeId))
 
   // console.log('parsedResponse is', parsedResponse)
 
@@ -583,7 +616,31 @@ async function converse(aiOpts, skynet) {
     return false
   }
 
+  // A later turn is answered with changes, removals or words; an answer without any of them is no answer.
+  if (!first && !skynet && holdsNothing(parsedResponse)) {
+    await saidNothing(aiOpts, { text: UNUSABLE })
+    return false
+  }
 
+  // A new slate's first answer that draws nothing: only a question back is shown (and charged); any other words are no drawing.
+  const inWords = first && !drawsSomething(parsedResponse)
+  if (inWords && !asksBack(parsedResponse, { doubt: true })) {
+    await saidNothing(aiOpts, { text: UNUSABLE })
+    return false
+  }
+
+  // from here on something of it is there for the person
+  await workShown()
+  const tell = (text) => Messages.insertAsync({
+    author: `Slatebox AI`,
+    timestamp: new Date().valueOf(),
+    slateShareId: aiOpts.shareId,
+    userId: `ai`,
+    text,
+    type: CONSTANTS.messageTypes.chat,
+  })
+  // a first drawing's words are shown once it is on the slate: what breaks off before is given back, words and all
+  let words = null
   const nodeDetails = new Set()
   const allArgParams = Object.keys(parsedResponse)
   let deletableIds = []
@@ -595,29 +652,23 @@ async function converse(aiOpts, skynet) {
       case 'deleteNoteIds': {
         deletableIds = [
           ...deletableIds,
-          ...(value.map((v) => `note_${v}`) || []),
+          ...(value?.map((v) => `note_${v}`) || []),
         ]
         break
       }
       case 'deleteCategoryIds': {
         deletableIds = [
           ...deletableIds,
-          ...(value.map((v) => `category_${v}`) || []),
+          ...(value?.map((v) => `category_${v}`) || []),
         ]
         break
       }
       case 'suggestion': {
         // to put in chatbox
         // console.log('adding suggestion', key, parsedResponse, value)
-        if (value.length) {
-          await Messages.insertAsync({
-            author: `Slatebox AI`,
-            timestamp: new Date().valueOf(),
-            slateShareId: aiOpts.shareId,
-            userId: `ai`,
-            text: value,
-            type: CONSTANTS.messageTypes.chat,
-          })
+        if (value?.length) {
+          if (first) words = value
+          else await tell(value)
           // to put at top as suggestion info box
           // await Messages.insertAsync({
           //   timestamp: new Date().valueOf(),
@@ -687,13 +738,6 @@ async function converse(aiOpts, skynet) {
         `**error finding nodes to delete: ${JSON.stringify(delQuery)}`
       )
     }
-  }
-
-  // A new slate's first answer that draws nothing, in words alone (a question back) or with nothing in it: the page waits for
-  // a drawing, so it is told there is none.
-  if (first && !drawsSomething(parsedResponse)) {
-    const words = typeof parsedResponse.suggestion === 'string' && parsedResponse.suggestion.trim()
-    await saidNothing(aiOpts, words ? { text: words, answered: true } : { text: UNUSABLE })
   }
 
   const attachOrphansToMain = shouldAttachGenerationOrphansToMain(aiOpts)
@@ -864,6 +908,10 @@ async function converse(aiOpts, skynet) {
     })
   }
 
+  if (words) { await tell(words); outcomeOf(aiOpts).said = true }
+  // (the page waits for a drawing, so it is told there is none)
+  if (inWords) await saidNothing(aiOpts, { text: words, answered: true })
+
   // pictures were asked for and none is on the slate: said, whatever the reason
   if (freePicturesOn() && picturesAsked && !pictured && nodeDetails.size) {
     await Messages.insertAsync({
@@ -889,7 +937,7 @@ async function converse(aiOpts, skynet) {
     : {
         role: 'assistant',
         content: null,
-        function_call: response.json,
+        function_call: called,
       }
 
   await createNode({

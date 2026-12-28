@@ -7,7 +7,8 @@ import { BILLING_CONTACT_URL } from '../../imports/api/common/contact.mjs'
 import { GUEST_AGENT_REASON } from '../../imports/api/common/guest-save.mjs'
 import { DEFAULT_GUEST_ALLOWANCE, DEFAULT_GUEST_ALLOWANCE_PER_ADDRESS, DEFAULT_PERSONAL_ALLOWANCE, GUEST_NO_ADDRESS, allowanceCheck, guestAllowanceCheck, guestUsedUpWords, resolveGuestAllowance, resolvePersonalAllowance, usedUpWords } from './allowance.mjs'
 import { resolveAbsorbed } from './absorbed.mjs'
-import { DEFAULT_AGENT_ALLOWANCE, agentAllowanceCheck, agentPausedWords, agentUsedUpWords, resolveAgentAllowance } from './agent-allowance.mjs'
+import { resolveNothingMade } from './unmade-limit.mjs'
+import { DEFAULT_AGENT_ALLOWANCE, agentAllowanceCheck, agentPausedWords, TAKES_TWO, agentUsedUpWords, resolveAgentAllowance } from './agent-allowance.mjs'
 import { DEFAULT_EDUCATION, resolveEducation } from './education-settings.mjs'
 import { DEFAULT_STAFF, STAFF_CAP_MESSAGE, resolveStaff, staffCapCheck } from './staff.mjs'
 
@@ -261,6 +262,8 @@ export function resolveMetering({ stored = {}, deploy = {}, ownKeys = false } = 
     agentAllowance: resolveAgentAllowance({ deploy: deploy?.agentAllowance, stored: stored?.agentAllowance }),
     // deploy settings metering.absorbed, then an administrator's: the day's ceiling on failed attempts Slatebox pays for (absorbed.mjs)
     absorbed: resolveAbsorbed({ deploy: deploy?.absorbed, stored: stored?.absorbed }),
+    // deploy settings metering.nothingMade, then an administrator's: infographics a day that may end uncharged (when-made.mjs)
+    nothingMade: resolveNothingMade({ deploy: deploy?.nothingMade, stored: stored?.nothingMade }),
     // deploy settings metering.education, then an administrator's (Admin › Education; checked the same way)
     education: resolveEducation({ deploy: deploy?.education, stored: stored?.education }),
     // deploy settings metering.staffDomains and metering.staffMonthlyCapMicros, then an administrator's
@@ -514,7 +517,7 @@ function decide(input) {
   // The free agent allowance (agent-allowance.mjs): a guest's or a person's without the included amount
   // (no Pro where Pro is needed) few agent requests a day, on Slatebox's own models, paid by Slatebox.
   const agent = ownKey || !settings ? null : agentAllowanceCheck({
-    kind, feature: input.feature, person, usage: input.usage || {}, settings, taken: input.allowanceTaken ?? null, countsAsDraft: input.countsAsDraft,
+    kind, feature: input.feature, person, usage: input.usage || {}, settings, taken: input.allowanceTaken ?? null, countsAsDraft: input.countsAsDraft, inside: input.inside === true, joined: input.joined === true,
     level: budgetLevel({ ...(input.global || {}), budget: settings.budget }).level,
   })
   if (agent?.ok) {
@@ -540,7 +543,8 @@ const PRO_NEEDED = new Set(['pro', 'pro-calls', 'pro-images', 'pro-voice', 'pro-
 
 /**
  * route({ kind: 'ai'|'imageSearch'|'imageGeneration'|'voice'|'video', person, teamId, keys, usage, wallets, global,
- *         estimateMicros, minutes, running, countsAsDraft, feature, settings, now, allowanceTaken?, planPaid? })
+ *         estimateMicros, minutes, running, countsAsDraft, feature, settings, now, allowanceTaken?, planPaid?, inside? })
+ * inside: it runs inside a free agent request that already took one of today's (agent-allowance.mjs agentAllowanceCheck). joined: it is part of that one and takes none.
  * planPaid: true only from server code that checked the person's plan (PLAN_PAID_FEATURES): route plan.
  * usage.allowanceToday: { feature: uses today } (allowance.mjs allowanceUsage). allowanceTaken: the
  *   allowance's hold was refused ('used-up' | 'paused', meter-core.mjs), so the meter decides.
@@ -571,7 +575,7 @@ export function route(input) {
   if (!decision.ok && input.person?.anonymous && input.person.pro === true && (decision.code === 'guest' || decision.code === 'presentations-today' || decision.allowance === 'used-up')) return { ...decision, message: PAID_GUEST }
   // someone whose Pro is paused is never told to get it: the words send them to Your Pro
   if (decision.ok || !input.person?.proPaused || !PRO_NEEDED.has(decision.code)) return decision
-  const usedUp = decision.allowance === 'used-up' ? "You've used today's free agent requests. " : ''
+  const usedUp = decision.allowance === 'used-up' ? (input.inside === true ? `${TAKES_TWO} ` : "You've used today's free agent requests. ") : ''
   const copy = copyFor(input.settings)
   const low = decision.message.endsWith(copy.balanceTooLow) ? ` ${copy.balanceTooLow}` : ''
   return { ...decision, message: usedUp + (low ? PRO_PAUSED + low : copy.proPaused) }
@@ -583,30 +587,33 @@ export function route(input) {
 // no count (agent-allowance.mjs agentPausedWords). The meter's own code and pay sheet action stay.
 /** The way on for a guest whose network's share is used up: saving and confirming an email (members count apart). */
 export const GUEST_CONFIRM_WAY = 'Save your work and confirm your email to keep using the agent.'
+const GUEST_CONFIRM_NOW = 'To make it today, save your work and confirm your email.'
 
 function agentRefusal(agent, decision, settings) {
   const paused = agentPausedWords(agent.reason, agent.tier)
   if (agent.tier === 'guest') {
     // a guest has no other way to pay: the pay sheet asks them to save their work (code guest)
-    if (agent.usedUp) return { ...decision, message: agentUsedUpWords('guest', agent.perDay, settings, agent.level), allowance: 'used-up', limit: 'agent' }
+    if (agent.usedUp) return { ...decision, message: agentUsedUpWords('guest', agent.perDay, settings, agent.level, agent), allowance: 'used-up', limit: 'agent' }
     if (!paused) return decision
     // saving their work brings a member's requests only where the reason is the guests' own part of the day
-    if (agent.reason === 'guest-cloud' || agent.reason === 'busy') return { ...decision, message: paused }
+    if (agent.reason === 'guest-cloud' || agent.reason === 'busy' || agent.reason === 'crowded') return { ...decision, message: paused }
     // a network's guest share used up (or no usable address): an unconfirmed member shares the guests' count, so
     // saving alone brings nothing here; a confirmed email moves them to the members' own count (launch 2026-12-05)
-    if (agent.reason === 'address' || agent.reason === 'no-address') return { ...decision, message: `${paused} ${GUEST_CONFIRM_WAY}` }
+    if (agent.reason === 'address' || agent.reason === 'address-one' || agent.reason === 'no-address') return { ...decision, message: `${paused} ${GUEST_CONFIRM_WAY}` }
+    // too little left there for this request only: a confirmed member has neither of those two shares to fit in
+    if (agent.reason === 'address-part' || agent.reason === 'guest-cloud-part') return { ...decision, message: `${paused} ${GUEST_CONFIRM_NOW}` }
     return { ...decision, message: `${paused} Save your work to keep your slate.` }
   }
   if (agent.usedUp) {
     const bases = [messageFor('pro', null, settings), copyFor(settings).getProUnverified]
     const base = decision.code === 'pro' ? bases.find(b => decision.message.startsWith(b)) : null
-    const words = agentUsedUpWords(agent.tier, agent.perDay, settings, agent.level)
+    const words = agentUsedUpWords(agent.tier, agent.perDay, settings, agent.level, agent)
     const message = base !== null && base !== undefined
       ? words + decision.message.slice(base.length)
-      : `You've used today's free agent requests. ${decision.message}`
+      : `${agent.inside ? TAKES_TWO : "You've used today's free agent requests."} ${decision.message}`
     return { ...decision, message, allowance: 'used-up', limit: 'agent' }
   }
-  if (agent.reason === 'busy') return { ...decision, message: paused }
+  if (agent.reason === 'busy' || agent.reason === 'crowded') return { ...decision, message: paused }
   return paused ? { ...decision, message: `${paused} ${decision.message}` } : decision
 }
 

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { compat } from 'slateboxjs'
-import { PREVIEW_CAPTION, READABLE_ZOOM, draftShownBox, previewArtwork, previewBoardOf, previewCaption, previewPlace, previewShown, previewView, previewWhole } from '../../api/common/conversation-preview.mjs'
+import { PREVIEW_CAPTION, READABLE_ZOOM, draftShownBox, showingPreview, previewArtwork, previewBoardOf, previewCaption, previewPlace, previewShown, previewView, previewWhole } from '../../api/common/conversation-preview.mjs'
 import { movedClear, overlaps, wholeView } from '../../api/common/fit-clear.mjs'
 import { columnLayout, workshopStyle } from '../../api/common/workshop-look.mjs'
 import { PREVIEW_GONE, PREVIEW_SHOWN, holdView, keptHere, letGo, previewOnShow, sheetUnderCanvas } from '../../api/client/kept-view.mjs'
@@ -91,7 +91,8 @@ export default function useConversationPreview(engine, preview, { plainCards = f
       governs: node => (wanted.has(node?.id) ? inert : null),
       onEnd: () => ({ accept: false }),
       // A load from the room replaced every note, the preview's too: draw it again.
-      onNotesReplaced() { owned.clear(); linked.clear(); draw(false) },
+      // (one taken down for the run that keeps it stays down: an Undo of that Keep replaces every note too)
+      onNotesReplaced() { if (gone) return; owned.clear(); linked.clear(); draw(false) },
     })
 
     function mark(node, note) {
@@ -224,7 +225,8 @@ export default function useConversationPreview(engine, preview, { plainCards = f
     else import('./presentations/slateFaces.mjs').then(faces => faces.loadSlateFaces({ nodes: notes }, { timeoutMs: 2500 })).catch(() => null)
       .then(() => { fonts.forEach(font => fontsIn.add(font)); if (!gone) draw(true) })
 
-    return () => {
+    // Its notes off the canvas: when it goes, or right before the run that keeps it is drawn (takeDownPreviewsOf).
+    function takeDown() {
       gone = true
       window.removeEventListener(LOOK, heard)
       engine.withPolicyAuthority(() => {
@@ -235,6 +237,15 @@ export default function useConversationPreview(engine, preview, { plainCards = f
       for (const part of unlined) part.style.removeProperty('visibility')
       linked.clear()
       owned.clear()
+    }
+    const forget = showingPreview(engine, [...wanted], takeDown)
+
+    return () => {
+      forget()
+      takeDown()
+      // What was kept is drawn while the preview is still up, so its lines were placed among the preview's notes; taking a
+      // note away does not place them again, and they would stay hidden behind the page just kept.
+      engine.keepLinesUnderNotes?.()
       release()
       leave()
       engine.notifyNodeChanged?.()

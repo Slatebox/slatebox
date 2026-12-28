@@ -6,7 +6,7 @@
 import { RESTORE } from './slate-operation-runs.mjs'
 import { newer, stampsOf } from './last-said.mjs'
 import { applySavePatch, readPath, saveBaseOf, savePatch } from './slate-save-patch.mjs'
-import { touchedBy } from './save-diff.mjs'
+import { onlyPlaces, touchedBy } from './save-diff.mjs'
 
 export { onlyNotTaken, settledBase } from './save-diff.mjs'
 
@@ -174,7 +174,7 @@ export function newerOnto(now, told, theirs, mine, own) {
   const added = patch.added.filter((note) => takes(said.there(idOf(note)), has.there(idOf(note))))
   const removed = patch.removed.filter((id) => takes(said.there(id), has.there(id)))
   const options = Object.fromEntries(Object.entries(patch.options).filter(([key]) => key !== 'collabBaseline' && takes(said.setting(key), has.setting(key))))
-  const order = (theirs?.order && patch.order) || null
+  const order = (theirs?.order && !onlyPlaces(patch, added) && patch.order) || null
   if (!order && !changed.length && !added.length && !removed.length && !Object.keys(options).length) return { slate: null, more }
   const all = { ...now.options, ...options }
   for (const [key, value] of Object.entries(options)) if (value === null) delete all[key]

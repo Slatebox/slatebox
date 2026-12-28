@@ -167,7 +167,7 @@ async function readPhoto(principal, bytes) {
     throw problem(error.status || 415, error.code || 'unsupported_photo', error.message)
   }
   try {
-    return await runAIAction({ feature: PHOTO_FEATURE, kind: 'ai', estimateMicros: actionEstimateMicros(PHOTO_FEATURE), userId: principal.userId }, async () => {
+    return await runAIAction({ feature: PHOTO_FEATURE, kind: 'ai', estimateMicros: actionEstimateMicros(PHOTO_FEATURE), userId: principal.userId, allOrNothing: true }, async () => {
       const response = await req({ feature: PHOTO_FEATURE, ...photoRequest(clean.bytes, clean.type), userId: principal.userId })
       if (response?.abort) throw photoProblem(response)
       return photoDraft(response)

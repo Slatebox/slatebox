@@ -100,6 +100,8 @@ export const unpricedIds = (warnings = []) => new Set(warnings.filter((w) => w.k
 /** The caption under an unpriced model (the server says whether this server charges for it). */
 export const unpricedCaption = (warnings = []) => warnings.find((w) => w.kind === 'unpriced')?.caption || 'Charged at the highest rate until you add a price'
 
+/** Whether a capability's box is checked: as saved; a choice of forms in a schema (anyOf) is taken until a model is marked as refusing it. */
+export const capChecked = (caps = {}, cap) => (cap === 'anyOf' ? caps.anyOf !== false : Boolean(caps[cap]))
 /** What a model can do, in words ("tools, vision"). */
 export const capsText = (caps = {}) => (caps.listen ? 'listens (speech to text)' : ['tools', 'vision', 'images', 'json', 'reasoning'].filter((c) => caps[c]).join(', ') || '—')
 

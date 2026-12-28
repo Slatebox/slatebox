@@ -68,7 +68,7 @@ export function createAppPersonal(shared) {
       if (refusal) throw Object.assign(new Error(refusal.message), { status: 402, code: refusal.code, details: aiRefusalDetails(refusal) })
     },
     lock,
-    run: refusing((userId, fn) => runAIAction({ feature: FEATURE, userId }, fn)),
+    run: refusing((userId, fn) => runAIAction({ feature: FEATURE, userId, allOrNothing: true }, fn)),
     request: (opts) => req(opts),
     draft: refusing((input) => draftForYou(input), DRAFT_WORDS),
     library: { saveMade: (principal, input) => shared.library.saveMade(principal, input) },

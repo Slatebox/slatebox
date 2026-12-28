@@ -42,8 +42,8 @@ const held = () => [
   action('exports.heldtry', 'read', { heldTool: true }), action('heldtry.look', 'read', { heldTool: true }), action('heldtry.make', 'write', { heldTool: true }),
 ]
 const EDITIONS = { 'open source': () => [], Cloud: () => enterpriseActions('cloud') }
-const surfaces = (extraActions) => {
-  const registry = createAppRegistry({ extraActions })
+const surfaces = (extraActions, features = {}) => {
+  const registry = createAppRegistry({ extraActions, ...features })
   const manifest = buildClientManifest(registry)
   return { registry, manifest, tools: renderExecTool(manifest) }
 }
@@ -59,12 +59,20 @@ test('the tools that wait are the written ones, by name', () => {
 
 test('a listed tool that keeps an old sentence is written by name, and every other surface has the new one', () => {
   assert.deepEqual(Object.keys(HELD_WORDS).sort(), [...HELD_SENTENCES].sort())
-  const { manifest, tools } = surfaces(enterpriseActions('cloud'))
+  const { manifest, tools } = surfaces(enterpriseActions('cloud'), { infographics: true })
   for (const [id, [now, listed]] of Object.entries(HELD_WORDS)) {
     const method = manifest.methods.find(({ name }) => name === id)
-    assert.ok(method.summary.includes(now) && !method.summary.includes(listed), `${id}: describe and REST say it right`)
-    assert.ok(tools.typed.find((tool) => tool.method === id).description.includes(listed), `${id}: the list has not moved`)
+    assert.ok(method.summary.includes(now) && !(listed && method.summary.includes(listed)), `${id}: describe and REST say it right`)
+    const { description } = tools.typed.find((tool) => tool.method === id)
+    assert.ok(description.includes(listed) && !description.includes(now), `${id}: the list has not moved`)
   }
+})
+
+test('the plan a change to an infographic was previewed as waits like the other new inputs: the listed tool does not name it, every other surface does', () => {
+  const { registry, manifest, tools } = surfaces(enterpriseActions('cloud'), { infographics: true })
+  assert.deepEqual(registry.get('infographics.update').heldInputs, ['planId'])
+  assert.match(manifest.methods.find(({ name }) => name === 'infographics.update').dts, /\bplanId\?:/, 'describe and the typed client have it')
+  assert.equal(Object.hasOwn(tools.typed.find((tool) => tool.method === 'infographics.update').inputSchema.properties, 'planId'), false, 'the list has not moved')
 })
 
 for (const [edition, extra] of Object.entries(EDITIONS))

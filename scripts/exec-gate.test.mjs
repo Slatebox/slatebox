@@ -1,5 +1,6 @@
 // The exec gate on its own: the script rules, against the real registry and an in-memory
 // database. No runner: each test plays the calls a script would make.
+import { problem } from "../web/app/server/actions/errors.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
@@ -59,6 +60,16 @@ test("a preview run previews every write and stops at a write that cannot previe
   assert.deepEqual(ctx.calls.map((c) => [c.n, c.mode, c.ok]), [[1, "preview", true], [2, null, false]]);
 });
 
+test("a refusal that names a kept plan leaves the plan's id with the run, so the conversation can give it back", async (t) => {
+  const { world, gate, context } = await setup(t);
+  const run = world.registry.run;
+  t.after(() => { world.registry.run = run; });
+  world.registry.run = async () => { throw problem(409, "needs_approval", "1 number has no source.", { details: { facts: [], planId: "p1" } }); };
+  const ctx = context();
+  assert.equal((await gate.call(ctx, { seq: 1, method: "slates.applyOperations", input: add("demo") })).error.code, "needs_approval");
+  assert.deepEqual(ctx.refusals.map(({ code, planId }) => [code, planId]), [["needs_approval", "p1"]]);
+});
+
 test("unknown methods, token management and non-plain inputs are refused before the registry", async (t) => {
   const { gate, context } = await setup(t);
   const ctx = context();
@@ -75,6 +86,8 @@ test("an in-app run writes only to its own slate", async (t) => {
   const away = await gate.call(ctx, { seq: 1, method: "slates.applyOperations", input: add("many") });
   assert.equal(away.error.code, "out_of_scope");
   assert.equal(away.error.status, 403);
+  // the run keeps each refusal's words for the conversation, which reads them when the script swallowed the error
+  assert.deepEqual(ctx.refusals, [{ method: "slates.applyOperations", status: 403, code: "out_of_scope", message: away.error.message }]);
   assert.equal((await gate.call(ctx, { seq: 2, method: "slates.create", input: { kind: "diagram", brief: "A" } })).error.code, "out_of_scope");
   assert.equal((await gate.call(ctx, { seq: 3, method: "slates.get", input: { shareId: "many" } })).ok, true, "reads stay open");
   assert.equal((await gate.call(ctx, { seq: 4, method: "slates.applyOperations", input: add("demo") })).ok, true);

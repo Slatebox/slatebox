@@ -1,13 +1,72 @@
 // What AppC's infographics actions share (docs/infographics-contract.md §8): the service they run through
 // (deps.infographics, server/infographics/meteor.js), the record read and check, the refusals as API problems, and
 // the inputs and outputs every one of them names the same way.
-import { problem } from '../errors.mjs'
+import { ActionError, problem } from '../errors.mjs'
+import { currentAIAction } from '../../metering/context.mjs'
 import { CONFIG_DEFAULTS, FRAME_IDS, LAYOUTS, THEME_IDS } from '../../../imports/api/common/infographics/contract.mjs'
+import { placedNoteIds } from '../../../imports/api/common/infographics/compile.mjs'
 import { recordView } from '../../../imports/api/common/infographics/model.mjs'
 import { CONTENT_SCHEMA, FACT_SCHEMA } from '../../../imports/api/common/infographics/schema.mjs'
 import { InfographicError } from '../../infographics/pipeline.mjs'
+import { failedWords, notCharged } from '../../infographics/budget.mjs'
+import { landAndSettle, landedOf } from '../../infographics/kept.mjs'
 
 export const TOOLSET = 'infographics'
+
+/**
+ * Puts what a run made on a slate, and settles who pays for it (infographics/kept.mjs): the person is charged when it got
+ * there, and nobody is when it did not. A preview puts nothing anywhere, so its plan's bill waits for the save.
+ * what: { planId } or { bill }, with shareId (null: a new slate), mark, and once for a change used one time.
+ */
+export async function landing(service, principal, ctx, what, land) {
+  if (ctx.mode === 'preview' || !service.landing || !(what.planId || what.bill)) return land()
+  return landAndSettle(await service.landing({ userId: principal.userId, ...what }), land,
+    () => problem(404, 'plan_expired', 'That plan is gone (plans are kept 30 minutes). Plan it again.'))
+}
+
+// Still open: the numbers may get their yes, and then the plan is used and paid for. Or there is no plan to speak of.
+const NOT_OVER = new Set(['needs_approval', 'plan_expired'])
+/**
+ * An action's handler whose failures say that nobody was charged, where that is so (metering/when-made.mjs): a refusal in
+ * its own words, and an error of ours, which says nothing about itself, in ours. handler(principal, input, ctx, made): it
+ * writes what a run made on `made`: { planId } (a kept plan) or { payer: { route, inside } }.
+ *
+ * A plan it failed with is given back at once, whatever the reason, so nothing is held for it and one message is one
+ * failure. Two are not: numbers that wait for a yes, and one whose saving was not answered, which may be on the slate
+ * (kept.mjs leaves that to the call tick).
+ */
+export const sayingUncharged = (failure, handler) => async (principal, input, ctx) => {
+  const made = {}
+  try {
+    return await handler(principal, input, ctx, made)
+  } catch (error) {
+    throw await saidUncharged(error, failure, { ...made, fresh: input?.shareId === undefined }, ctx.deps.infographics)
+  }
+}
+async function saidUncharged(error, failure, { planId = null, payer = null, fresh }, service) {
+  // something was put on the slate with the ids this one was made with: the engine's words are for a program
+  if (error?.code === 'id_taken') error = problem(409, 'id_taken', 'The slate changed while this was made, so it was not added. Try again.')
+  if (NOT_OVER.has(error?.code)) {
+    if (planId && error.code === 'needs_approval') await service?.plans?.refused?.(planId)
+    return error
+  }
+  const landed = landedOf(error)
+  const who = error?.unmade || payer || (planId && service?.plans?.payer ? await service.plans.payer(planId).catch(() => null) : null)
+  // (one that cannot be given back now comes back with the call tick)
+  if (planId && (landed === undefined || landed === 'nothing')) await service?.plans?.drop?.(planId).catch((wrong) => console.error('[infographics] a plan could not be given back yet', wrong.message))
+  const words = who ? notCharged(who) : ''
+  if (!words && landed !== 'made') return error
+  if (landed !== 'made' && (error instanceof ActionError || (error?.status >= 400 && error.status < 500 && typeof error.code === 'string')))
+    return problem(error.status, error.code, `${error.message} ${words}`, { details: error.details, retryAfter: error.retryAfter })
+  return Object.assign(problem(500, failure.code, failedWords(failure.message.replace(/ Retry with the same key\.$/, ''), { ...who, landed: landed === undefined ? 'nothing' : landed, fresh })), { cause: error })
+}
+/**
+ * The finished page of a plan is on its way to the person, with nothing put on a slate: what that costs them, in words, or ''
+ * (infographics/kept.mjs shown). In a request of Ask Slatebox the turn shows it, or not (methods/canvas-conversation.js).
+ */
+export const shownWords = async (service, planId) => (planId && !insideAsk() ? await service.plans?.shown?.(planId) || '' : '')
+/** Whether what runs now is inside a request of Ask Slatebox, which is charged for itself. */
+export const insideAsk = () => Boolean(currentAIAction())
 
 /** The service, or 501 where this server has none. */
 export function serviceOf(deps) {
@@ -33,9 +92,17 @@ export async function run(fn) {
 
 /**
  * What a slate was built from (options.infographic provenance, v2; a v1 record not yet migrated reads the same), as a
- * view an agent re-lays out from (model.mjs recordView: content, look, where each section is now), or null.
+ * view an agent re-lays out from (model.mjs recordView: content, look, where each section is now), or null when it was
+ * built from none, or none of its notes are on it any more.
  */
-export const recordOf = (slate) => recordView(slate)
+export const recordOf = (slate) => {
+  const record = recordView(slate)
+  // the record outlives the page it is of (its notes were deleted): laid out from it, that page would be drawn again
+  return record && placedNoteIds(slate, record).length ? record : null
+}
+/** The refusal where recordOf is null: words, or that the page made last was taken off the slate. */
+export const noInfographic = (slate, words) => problem(404, 'no_infographic', recordView(slate)
+  ? 'The infographic made last was taken off this slate. Change the notes of any other with edit_slate, or make a new one with infographics.create.' : words)
 
 /** The settings in use (config.mjs). */
 export const configOf = (service) => (typeof service.config === 'function' ? service.config() : CONFIG_DEFAULTS)

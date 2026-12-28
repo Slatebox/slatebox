@@ -95,6 +95,17 @@ test('each minute is one held action; usage is recorded at audio and text prices
   assert.equal(vm.spentMicros(), 100_000 + 9600)
 })
 
+test('a conversation in which nothing was answered costs nothing: only what the provider reports is charged', async () => {
+  const meter = fakeMeter()
+  const vm = createVoiceMeter({ meter, metered: true, userId: 'p1', feature: 'voice-chat', sessionId: 's1', model: 'gpt-realtime-2.1', price })
+  await vm.start()
+  await vm.tick()
+  await vm.end()
+  await vm.end()
+  assert.deepEqual(meter.log.map(([kind]) => kind), ['begin', 'finish', 'begin', 'finish'], 'each minute held is given back once')
+  assert.equal(vm.spentMicros(), 0)
+})
+
 test('a minute that cannot be held, or spends past its ceiling, is a cap', async () => {
   const refused = fakeMeter({ refuseAt: 2 })
   const vm = createVoiceMeter({ meter: refused, metered: true, userId: 'p1', feature: 'voice-chat', sessionId: 's2', model: 'gpt-realtime-2.1', price })

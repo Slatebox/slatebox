@@ -10,6 +10,7 @@ import { EventEmitter } from "node:events";
 import { test } from "node:test";
 import { EXEC_LIMITS } from "../web/app/server/exec/limits.mjs";
 import { createRunnerPool } from "../web/app/server/exec/runner-pool.mjs";
+import { createExecService } from "../web/app/server/exec/service.mjs";
 import { CHILD_PATH, makeExecWorld, RUN_ENTRY } from "./exec-test-world.mjs";
 
 const fast = { ...EXEC_LIMITS, cpuMs: 1500, wallMs: 8000, killGraceMs: 2000 };
@@ -243,4 +244,33 @@ test("the parent answers a malformed method or input with invalid_request, and k
   assert.equal(second.error.code, "exec_unavailable");
   assert.equal(child.killed, "SIGKILL");
   assert.ok(logs.some((line) => /a malformed call/.test(line)));
+});
+
+// A call that outlives its program: the in-app conversation gives back what it made once it is there (exec/conversation.mjs).
+test("a run that ended with a call still at work says when that call is over, and what it made; one that did not says nothing", async () => {
+  let finish;
+  const slow = new Promise((resolve) => { finish = resolve; });
+  let finish2;
+  const dies = new Promise((resolve) => { finish2 = resolve; });
+  const service = createExecService({
+    gate: { newContext: () => ({ calls: [], writes: [], counters: { calls: 0 } }), call: async (ctx, { seq, method }) => { if (method === "slow") await slow; if (method === "dies") await dies; ctx.calls.push({ n: seq, method, ok: true, status: 200 }); ctx.writes.push(method); return { ok: true, value: 1 }; } },
+    pool: { run: async ({ source, onCall }) => { const call = onCall(1, source, {}); if (source === "dies") { setTimeout(finish2, 30); return { status: "failed", error: { code: "exec_unavailable" } }; } if (source !== "slow") await call; return source === "slow" ? { status: "failed", error: { code: "timeout", message: "The script ran past its time limit." } } : { status: "completed", value: { json: "1" } }; } },
+    store: { lock: async () => true, unlock: async () => {}, writeRun: async () => {}, settleRunCall: async () => {} },
+    wrap: (code) => code, limits: { ...EXEC_LIMITS, killGraceMs: 10 }, log: () => {},
+  });
+  const run = (code) => service.run({ principal: { userId: "u1" }, intent: "x", code, mode: "preview" });
+  assert.equal((await run("quick")).late, undefined);
+  const output = await run("slow");
+  assert.equal(output.error.code, "timeout");
+  assert.deepEqual(output.context.writes, []);
+  assert.ok(!JSON.stringify(output).includes("late"), "it is never part of an answer");
+  finish();
+  await output.late;
+  assert.deepEqual(output.context.writes, ["slow"]);
+  // the runner stopped under it: the error has the same, for the same reason, and says neither
+  const died = await run("dies").then(() => null, (error) => error);
+  assert.equal(died.code, "exec_unavailable");
+  await died.late;
+  assert.deepEqual(died.context.writes, ["dies"]);
+  assert.ok(!/late|context/.test(JSON.stringify(died)));
 });

@@ -56,6 +56,7 @@ export const HELD_SENTENCES = Object.freeze([
   'versions.list', // it knew no board changes, and said a board answers 409
   'cards.bind', // it did not say whose connection a card's moves use
   'classes.removeStudent', // it did not say that a whole class is ended by its teacher alone
+  'infographics.update', // which one it changes, on a slate with several (servers with infographics on)
 ])
 export const isHeld = (name) => HELD_TOOLS.includes(name)
 // Whether a client method is a typed tool at all: not the admin toolset's, nor an area's that is in no tool list yet

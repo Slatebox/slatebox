@@ -15,10 +15,11 @@ const short = (text) => Boolean(text) && text.length <= LONGEST && count(text) <
  * beginning of what it is about. The title comes first: a request is never put on a slate as it was typed (2026-12-26).
  */
 export function firstNoteWords({ asked, title, about } = {}) {
-  const own = [title, about, asked].map(words)
+  // (words of more than one line are a request with its answer, or a text: never a title)
+  const own = [title, about, /\n/.test(typeof asked === 'string' ? asked.trim() : '') ? '' : asked].map(words)
   const fits = own.find(short)
   if (fits) return fits
-  const longer = own[1] || own[0] || own[2]
+  const longer = own[1] || own[0] || words(asked)
   const letters = [...longer.split(' ').slice(0, TITLE_WORDS).join(' ')].slice(0, LONGEST)
   while (count(letters.join('')) > TITLE_WORDS) letters.pop()
   const start = letters.join('').trim()

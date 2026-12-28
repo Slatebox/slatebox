@@ -6,6 +6,7 @@
 // balance or their own key). The note carries role hero; the record keeps the model and the date, and the
 // "Agent-drawn image" label (hidden in Present) and an optional credit line ("Image made by <model>") are notes of
 // their own beside it. Pure: the caller makes and stores the picture.
+import { ownNotes } from '../../imports/api/common/infographics/model.mjs'
 import { promptText } from '../ai-control/prompts/index.mjs'
 
 export const HERO_LABEL = 'Agent-drawn image'
@@ -93,10 +94,11 @@ export function heroOperations({ record, photo, model, now, ids, old = [], credi
 export function heroNotesOn(slate, record) {
   const sectionId = heroBox(record).sectionId
   const ids = new Set()
+  const own = ownNotes(slate, record)
   if (record?.hero?.noteId) ids.add(record.hero.noteId)
   for (const node of slate?.nodes || []) {
     const part = node?.options?.sbPart
-    if (!part || part.section !== sectionId) continue
+    if (!part || part.section !== sectionId || !own(node.options)) continue
     if (['art', 'hero'].includes(node.options?.sbRole) || [HERO_SLOTS.label, HERO_SLOTS.credit].includes(part.slot)) ids.add(node.options.id)
   }
   const present = new Set((slate?.nodes || []).map((n) => n?.options?.id))

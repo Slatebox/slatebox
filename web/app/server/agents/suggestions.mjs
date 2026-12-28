@@ -748,7 +748,7 @@ export function createSuggestionStore({
       for (const part of batches) {
         try {
           const items = part.filter(({ entry }) => entry).map(({ entry }) => entry.item)
-          const message = items.length ? `Kept ${summarize(items)} from ${first.label}` : `Brought the framed notes in front, from ${first.label}`
+          const message = items.length ? `Kept ${summarize(items)} from ${first.label}` : `${part.some(({ operations }) => operations.some((op) => op.changes?.order === 'front')) ? 'Brought the framed notes in front' : 'Put the page under its lines'}, from ${first.label}`
           const saved = await apply(principal, { ...slate, revision }, { message, operations: part.flatMap(({ operations }) => operations) }, {
             agentId: first.agentId, label: first.label, origin: first.origin, via: first.via, invitedBy: first.invitedBy, kept: true,
           })

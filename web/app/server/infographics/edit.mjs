@@ -10,7 +10,8 @@ import { promptText } from '../ai-control/prompts/index.mjs'
 import { KINDS_HELP } from '../ai-control/prompts/infographic.mjs'
 import { factRefs, pruneTo } from './content.mjs'
 import { quoteHolds } from './facts.mjs'
-import { withoutCounts } from '../methods/ai/answer-mode.mjs'
+import { countsInWords } from '../methods/ai/answer-mode.mjs'
+import { kindNeeds, sectionForms, sharedParts } from './wire.mjs'
 
 const SECTION = CONTENT_SCHEMA.properties.sections.items
 const NEW_FACT = {
@@ -38,11 +39,25 @@ export const PATCH_PROPERTIES = Object.freeze({
   newFacts: { type: 'array', items: NEW_FACT, maxItems: 8, description: 'Numbers the person gave, each with their words as quote.' },
 })
 
-// on the wire without the array counts (answer-mode.mjs withoutCounts: Gemini refuses them); applyPatch holds them
+// on the wire the array counts are words (answer-mode.mjs countsInWords: Gemini refuses the keywords); infographics.update
+// and contentProblems hold them
+const WIRE = countsInWords(PATCH_PROPERTIES)
+const SUMMARY = { type: 'string', description: 'One short sentence: what you changed.' }
+const lists = (section, fact) => ({ replace: { ...WIRE.replace, items: section }, add: { ...WIRE.add, items: section }, newFacts: { ...WIRE.newFacts, items: fact } })
+const flatSection = { ...WIRE.replace.items, properties: { ...WIRE.replace.items.properties, data: { type: 'object', description: `What each kind must have. ${kindNeeds()}.` } } }
+
+// A section the change replaces or adds has one form per kind, requiring what that kind's data needs (wire.mjs); a number the person gave comes with their words, without which it is unsourced (applyPatch).
 export const EDIT_TOOL = Object.freeze({
   name: 'edit_infographic',
-  parameters: { type: 'object', properties: { ...withoutCounts(PATCH_PROPERTIES), summary: { type: 'string', description: 'One short sentence: what you changed.' } }, required: ['summary'] },
+  parameters: sharedParts({
+    type: 'object',
+    properties: { ...WIRE, ...lists(sectionForms(), { ...NEW_FACT, required: [...NEW_FACT.required, 'quote'], additionalProperties: false }), summary: SUMMARY },
+    required: ['summary'],
+    additionalProperties: false,
+  }),
 })
+/** The same with one form for every kind (answer-mode.mjs flatForm). */
+export const FLAT_EDIT_SCHEMA = Object.freeze({ type: 'object', properties: { ...WIRE, ...lists(flatSection, NEW_FACT), summary: SUMMARY }, required: ['summary'] })
 
 /** The agent's request for a patch from the person's words. */
 export function editRequest({ content, instructions }) {
@@ -54,6 +69,7 @@ export function editRequest({ content, instructions }) {
     // Reasoning routes can accept structured data even when they cannot
     // combine a forced function with reasoning. Other routes keep the tool.
     responseFormat: { type: 'json_schema', json_schema: { name: EDIT_TOOL.name, schema: EDIT_TOOL.parameters } },
+    flatSchema: FLAT_EDIT_SCHEMA,
     allowPlainText: true,
     maxTokens: 6000,
   }

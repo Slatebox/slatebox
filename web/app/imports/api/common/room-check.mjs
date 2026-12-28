@@ -1,6 +1,7 @@
 // What a page that joined its slate's live room shows that is not what the server handed it. Most of it is people's newer work
 // on its way to the store. Some may be older than an agent's edit, which the room is never told of (server/replaced-values.mjs):
 // the page asks once the room is drawn (client/roomCheck.mjs), and until it is answered its saves say so.
+import { INFOGRAPHIC_PREFIX } from './infographics/prefix.mjs'
 import { propertiesOf, writePath } from './slate-save-patch.mjs'
 
 /** The properties looked at: a note's own, not its id nor its lines. */
@@ -46,6 +47,25 @@ export function differing(base, page, typed = new Map()) {
     }
   }
   return found
+}
+
+const BACK = new Set(['backdrop', 'glow', 'card'])
+/**
+ * The page's order with the back of its infographics where the store has it, or null when it is there. A slate's lines are
+ * painted over the notes at its very back only, so an infographic's page and cards are saved there (infographics/compile.mjs).
+ * A room that holds an older slate draws them in front of another infographic's, and their lines lie behind them. Only those
+ * the store has under every other note go back; any other order is the room's.
+ */
+export function backsBehind(base, page) {
+  const notes = new Map((page?.nodes ?? []).map(({ options }) => [options?.id, options]))
+  const stored = (base?.order ?? []).filter(id => notes.has(id))
+  const isBack = id => INFOGRAPHIC_PREFIX.test(id) && BACK.has(notes.get(id).sbPart?.slot)
+  const end = stored.findIndex(id => !isBack(id))
+  const back = end < 0 ? stored : stored.slice(0, end)
+  const shown = [...notes.keys()]
+  if (back.every((id, index) => id === shown[index])) return null
+  const moved = new Set(back)
+  return [...back, ...shown.filter(id => !moved.has(id))]
 }
 
 /** Those of `values` that `page` still shows. */

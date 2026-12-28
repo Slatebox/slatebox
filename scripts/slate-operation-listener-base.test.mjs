@@ -9,6 +9,7 @@ import { replaceInOwnStep } from '../web/app/imports/api/client/replaceSlate.mjs
 import { saveBaseOf, savePatch } from '../web/app/imports/api/common/slate-save-patch.mjs'
 import { followHeard } from '../web/app/imports/api/common/heard-changes.mjs'
 import { expectOwnRuns, ownVersion } from '../web/app/imports/api/client/ownRuns.mjs'
+import { showingGhosts, waitingIds, withoutLanded } from '../web/app/imports/api/common/suggestion-ghosts.mjs'
 
 const page = globalThis.__listenerTest = { drawn: [], observer: null, asked: [] }
 const STANDINS = {
@@ -481,4 +482,33 @@ test('... and where nobody changed anything, all of it is drawn as it was stored
   const putBack = { notes: [], lines: [], changed: [{ id: 'plan', options: { text: 'Before the agent', width: 90, height: 6 } }], relined: [], order: null }
   const { slate, asked, plan } = await undoes(putBack, wordsBack, {}, () => [])
   assert.deepEqual([plan.text, plan.width, plan.height, asked, toSend(slate)], ['Before the agent', 90, 6, [], []])
+})
+
+// 2026-12-24: the kept notes were drawn among their own ghosts, in the same places: the page had them in another order than
+// the store, and the lines between an infographic's steps lay under their card.
+test('the ghosts of what a run adds are gone before it is drawn, on whoever\'s page; the others stay', async () => {
+  const slate = open(note('plan'))
+  slate.v2 = { nodes: { allNodes: [] } }
+  const order = []
+  const forget = showingGhosts(slate.v2, (ids) => order.push(['ghosts down', ...ids]))
+  page.drawing = () => { order.push(['drawn']) }
+  run('g1', { kind: 'add_nodes', ids: ['next'], notes: [note('next')] }, { kind: 'connect_nodes', ids: ['line'] }, { kind: 'update_nodes', target: { ids: ['plan'] } })
+  await until(() => slate.saveBase.notes.has('next'))
+  assert.deepEqual(order, [['ghosts down', 'next', 'line'], ['drawn']])
+  run('g2', { kind: 'update_nodes', target: { ids: ['plan'] } })
+  await until(() => order.length > 2)
+  assert.deepEqual(order.slice(2), [['drawn']], 'a run that adds nothing takes none down')
+  forget()
+  run('g3', { kind: 'add_nodes', ids: ['last'], notes: [note('last')] })
+  await until(() => slate.saveBase.notes.has('last'))
+  assert.deepEqual(order.slice(3), [['drawn']], 'none up')
+})
+
+test('of a waiting suggestion, what is on the slate already has no ghost', () => {
+  const add = (id, state = 'pending') => ({ id: `i-${id}`, kind: 'add', state, nodeId: id })
+  const link = { id: 'i-l', kind: 'link', state: 'pending', association: { id: 'l' } }
+  const actions = [{ actionId: 'one', items: [add('a'), add('b'), link, add('old', 'kept')] }, { actionId: 'two', items: [add('c'), { id: 'i-u', kind: 'update', state: 'pending', nodeId: 'a' }] }]
+  assert.deepEqual([...waitingIds(actions)], ['a', 'b', 'l', 'c'])
+  assert.equal(withoutLanded(actions, new Set()), actions)
+  assert.deepEqual(withoutLanded(actions, new Set(['a', 'l', 'old'])).map(({ items }) => items.map(({ id }) => id)), [['i-b', 'i-old'], ['i-c', 'i-u']])
 })

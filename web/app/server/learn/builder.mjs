@@ -332,16 +332,19 @@ export function createCourseBuilder({
       throw error
     }
   }
-  // The model call inside the meter: → { response, usage }
-  async function ask(principal, options) {
+  // The model call inside the meter, its answer read there too: one that can't be used fails inside the request, which then
+  // costs nothing (metering/context.mjs allOrNothing). → { read: what read(answer) gave, usage }
+  async function ask(principal, options, read) {
     let usage = null
+    let given = null
     const response = await run(async (action) => {
       const answer = await request(options, principal)
+      if (!answer?.abort) given = read(answer)
       usage = { route: action?.route || 'unmetered', micros: Math.round(action?.spentMicros || 0) }
       return answer
     }, principal)
     if (response?.abort) throw problem(response.status || 402, response.code || 'agent_unavailable', response.abortMessage || 'The agent could not work on this course just now.')
-    return { response, usage: usage || { route: 'unmetered', micros: 0 } }
+    return { read: given, usage: usage || { route: 'unmetered', micros: 0 } }
   }
   async function failed(id, error, usage) {
     await suggestions.updateOne({ _id: id }, { $set: { status: 'failed', purgeAt: new Date(now().getTime() + 7 * DAY), ...(usage && { usage }), outcome: { status: error?.status ?? 500, code: error?.code ?? 'failed' } } })
@@ -384,9 +387,10 @@ export function createCourseBuilder({
     await claimDrafting(driveId ? `drive:${driveId}` : `user:${who.user._id}`, { _id: id, kind: 'outline', driveId, createdBy: who.user._id, input })
     let usage = null
     try {
-      const asked = await ask(principal, outlineRequest({ topic: wish, audience: input.audience, minutes: input.minutes, source }))
+      const asked = await ask(principal, outlineRequest({ topic: wish, audience: input.audience, minutes: input.minutes, source }),
+        (answer) => cleanOutline(readToolInput(answer, ['modules', 'title']), { minutes: input.minutes, audience: input.audience }))
       usage = asked.usage
-      let outline = cleanOutline(readToolInput(asked.response, ['modules', 'title']), { minutes: input.minutes, audience: input.audience })
+      let outline = asked.read
       // from a slate: each fact that cites a note keeps that note's id, so its exhibit points back at the real note
       if (slate) outline = { ...citeNoteFacts(outline, slate, appOrigin()).outline, from: { kind: 'slate', shareId: slateId, address: slate.address } }
       // (kept beside the outline, for the server alone: the slates made from it carry it)
@@ -636,16 +640,15 @@ export function createCourseBuilder({
     await claimDrafting(`drive:${drive._id}`, { _id: id, kind: 'step', driveId: drive._id, createdBy: who.user._id, stepId: step.stepId, stepKind: step.kind, slateId: slate._id, shareId: slate.shareId, ...(previous && { revisedFrom: previous._id }) })
     let usage = null
     try {
-      const asked = await ask(principal, stepRequest({ brief: briefOf({ ...ctx, facts }), draft: previous ? draftPreview(previous.stepKind, previous.draft) : null, feedback }))
-      usage = asked.usage
-      const draft = cleanStepDraft(step.kind, readToolInput(asked.response, ['notes', 'moments', 'questions', 'template', 'prompt', 'injects']), facts)
-      const extra = {}
-      if (step.kind === 'check') {
+      const asked = await ask(principal, stepRequest({ brief: briefOf({ ...ctx, facts }), draft: previous ? draftPreview(previous.stepKind, previous.draft) : null, feedback }), (answer) => {
+        const draft = cleanStepDraft(step.kind, readToolInput(answer, ['notes', 'moments', 'questions', 'template', 'prompt', 'injects']), facts)
+        if (step.kind !== 'check') return { draft, extra: {} }
         // built now, so a keep never fails on it: the board (no answers on it) and its answers, kept server-side
         const built = buildQuizBoard({ title: draft.title, mode: 'graded', questions: draft.questions.map(({ factId, ...q }) => q), by: 'Slatebox', at: now().toISOString() })
-        extra.board = built.workshop
-        extra.answers = built.keys
-      }
+        return { draft, extra: { board: built.workshop, answers: built.keys } }
+      })
+      usage = asked.usage
+      const { draft, extra } = asked.read
       // an earlier draft of the same step that nobody kept is put aside
       await suggestions.updateMany({ driveId: drive._id, kind: 'step', stepId: step.stepId, status: 'proposed' }, { $set: { status: 'discarded', discardedAt: now(), purgeAt: new Date(now().getTime() + 7 * DAY) } })
       await suggestions.updateOne({ _id: id }, { $set: { status: 'proposed', draft, ...extra, usage } })

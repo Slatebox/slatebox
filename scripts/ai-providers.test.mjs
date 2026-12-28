@@ -193,3 +193,30 @@ test('the real req(): structured output goes as response_format json_schema with
   // a request without a cap of its own keeps the connection's, as before
   assert.equal(out.stored.seen[0].maxTokens, 16384)
 })
+
+test('a schema with one form per kind goes out as it is; the flat one takes its place where the route says no, and once where it refuses', () => {
+  const wire = (seen) => seen.map((r) => ({ anyOf: r.anyOf, responseFormat: r.responseFormat, tools: r.tools }))
+  const out = JSON.parse(execFileSync(process.execPath, ['--no-deprecation', new URL('./ai-req-route.mjs', import.meta.url).pathname], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 }).replace(/^[^{]*\n(?=\{)/s, ''))
+  const json = (anyOf) => ({ anyOf, responseFormat: 'json_schema', tools: false })
+  assert.deepEqual(wire(out.forms.seen), [json(true)])
+  assert.deepEqual(wire(out.formsOff.seen), [json(false)], 'turned off in AI control: never sent')
+  for (const name of ['formsRefused', 'formsFailed']) {
+    assert.deepEqual(wire(out[name].seen), [json(true), json(false)], `${name}: once with forms, once flat`)
+    assert.equal(out[name].result.abort, false)
+    assert.deepEqual(out[name].audits.map((a) => a.status), ['retried', 'success'], `${name}: both are on the record`)
+  }
+  assert.deepEqual(wire(out.formsToolRefused.seen), [{ anyOf: true, responseFormat: null, tools: true }, { anyOf: false, responseFormat: null, tools: true }])
+  // a busy provider has not refused the schema
+  assert.ok(out.formsBusy.seen.every((r) => r.anyOf))
+})
+
+test('an administrator can mark a model as refusing a choice of forms: saved, read back, and the box is checked until then', async () => {
+  const { capChecked } = await import('../web/app/imports/ui/pages/admin/ai/catalog-view.mjs')
+  assert.equal(capChecked({}, 'anyOf'), true)
+  assert.equal(capChecked({ anyOf: false }, 'anyOf'), false)
+  assert.equal(capChecked({}, 'json'), false)
+  const w = await aiControlWorld()
+  await w.catalog.addProvider({ actor: w.actor, input: { preset: 'meta' } })
+  await w.catalog.saveModels({ actor: w.actor, models: [{ provider: 'meta', model: 'muse-ember-1.1', capabilities: { json: true, anyOf: false } }] })
+  assert.equal(w.snapshot().models['meta:muse-ember-1.1'].capabilities.anyOf, false)
+})

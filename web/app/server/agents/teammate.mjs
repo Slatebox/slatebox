@@ -13,8 +13,11 @@ import { deriveKey, newExecId as defaultExecId } from '../exec/keys.mjs'
 import { SLATEBOX_AGENT } from './agentTasks.mjs'
 import { promptText } from '../ai-control/prompts/index.mjs'
 import { keptText } from '../../imports/api/common/kept-text.mjs'
+import { ChatUnavailable } from '../methods/ai/exec-chat.mjs'
+import { chatUnavailableWords } from '../../imports/api/common/chat-words.mjs'
 
 export const TEAMMATE_PLAN = Object.freeze(['Read the request', 'Make the change', 'Report back'])
+const PROGRAM_ERRORS = Object.freeze([TypeError, ReferenceError, SyntaxError, RangeError])
 const CLAIMANT = Object.freeze({ key: SLATEBOX_AGENT.key, label: SLATEBOX_AGENT.label, builtin: true })
 
 /** The principal a task runs as: the assigning person's account, as the Slatebox agent, one run. */
@@ -143,6 +146,9 @@ export function doneSummary(preview) {
  * account's session rule. conversation: { preview } (exec/conversation.mjs). resolveBoard(shareId,
  * userId): the slate if that account may edit it, else null. draft({ userId, shareId, text }, fn):
  * runs fn({ useAI, model }) inside the meter when the account may draft, else fn({ useAI: false }).
+ *   paid: an object the metered request is written on ({ request }); unmade(paid): that request came to nothing after all (its
+ *   change was not saved, or the task was canceled), so it costs the person nothing → the words that say so, or ''.
+ * giveBack(userId, planIds, { canceled }): infographics planned for a task that was canceled will not be made (exec/conversation.mjs).
  * reply({ task, text }) answers where the task was asked; notify({ task, text }) tells the asker.
  */
 export function createTeammate({
@@ -152,6 +158,8 @@ export function createTeammate({
   resolveBoard,
   draft = (_who, fn) => fn({ useAI: false, model: null }),
   presence = null,
+  giveBack = async () => {},
+  unmade = async () => '',
   reply = async () => {},
   notify = async () => {},
   // admit(task): null to go ahead, or the sentence that says why this run will not start (the
@@ -174,14 +182,28 @@ export function createTeammate({
   // Saves the previewed writes as this run, in order; a retry with the same keys replays.
   async function save(principal, writes, execId) {
     const subject = principal.tokenId
-    for (const write of writes)
-      await registry.run(principal, write.method, { ...write.input, mode: 'save' }, { idempotencyKey: deriveKey(subject, execId, write.n) })
+    let saved = 0
+    for (const write of writes) {
+      try {
+        await registry.run(principal, write.method, { ...write.input, mode: 'save' }, { idempotencyKey: deriveKey(subject, execId, write.n) })
+      } catch (error) {
+        throw saved ? Object.assign(error, { savedSome: true }) : error
+      }
+      saved += 1
+    }
   }
 
-  const failText = (error) =>
-    ['slate_changed', 'no_match', 'id_taken'].includes(error?.code)
-      ? 'The slate changed while I worked. Ask again and I will start from what is there now.'
-      : String(error?.reason || error?.message || 'Something went wrong.').slice(0, 300)
+  const failText = (error) => {
+    if (['slate_changed', 'no_match', 'id_taken'].includes(error?.code)) return 'The slate changed while I worked. Ask again and I will start from what is there now.'
+    // a draft that never came, in the conversation's own words (its reason is a code: "failed" used to be all a person read)
+    if (error instanceof ChatUnavailable) return (error.said ? error.message : chatUnavailableWords(error)).slice(0, 300)
+    // a mistake in our own code is for the log, never for the person
+    if (PROGRAM_ERRORS.some((kind) => error instanceof kind)) {
+      log('[teammate] ' + (error.stack || error.message))
+      return 'Something went wrong on our side. Look at the slate, then ask me again.'
+    }
+    return String(error?.reason || error?.message || 'Something went wrong.').slice(0, 300)
+  }
 
   async function finishFailed(task, text) {
     const done = await tasks.finish(task.slateId, task._id, CLAIMANT, 'failed', text).catch(() => null)
@@ -218,15 +240,21 @@ export function createTeammate({
         return tasks.load(claimed.slateId, claimed._id)
       }
       await registry.run(principal, 'presence.plan', { shareId, steps: [...TEAMMATE_PLAN] }).catch((error) => log('[teammate] plan: ' + error?.code))
+      const paid = {}
       let preview
       try {
-        preview = await draft({ userId: claimed.assignedBy, shareId, text: claimed.text, board }, ({ useAI, model }) =>
+        preview = await draft({ userId: claimed.assignedBy, shareId, text: claimed.text, board, paid }, ({ useAI, model }) =>
           conversation.preview({ principal, shareId, board, message: requestText(claimed, useAI), useAI, model, id: requestId() }))
       } catch (error) {
         await finishFailed(claimed, failText(error))
         return tasks.load(claimed.slateId, claimed._id)
       }
-      if (!(await mine())) return tasks.load(claimed.slateId, claimed._id)
+      const canceled = async () => {
+        if (preview.planIds?.length) await giveBack(claimed.assignedBy, preview.planIds, { canceled: true })
+        await unmade(paid)
+        return tasks.load(claimed.slateId, claimed._id)
+      }
+      if (!(await mine())) return canceled()
       await tasks.renew?.(claimed.slateId, claimed._id, CLAIMANT).catch(() => null)
       await step(principal, shareId, 0, 'done')
       if (preview.reply) {
@@ -247,11 +275,12 @@ export function createTeammate({
         outcome = 'done'
         return waiting
       }
-      if (!(await mine())) return tasks.load(claimed.slateId, claimed._id)
+      if (!(await mine())) return canceled()
       try {
         await save(principal, preview.writes, preview.execId)
       } catch (error) {
-        await finishFailed(claimed, failText(error))
+        const free = error?.savedSome ? '' : await unmade(paid)
+        await finishFailed(claimed, [failText(error), free].filter(Boolean).join(' '))
         return tasks.load(claimed.slateId, claimed._id)
       }
       await step(principal, shareId, 1, 'done')

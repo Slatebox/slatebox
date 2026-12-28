@@ -24,6 +24,9 @@ import { capsForTier, canBuild, courseBudgetWords, courseDayWords, publicCourseR
 
 export const LEDGER = 'course-public-build'
 const DAY_SECONDS = 86_400
+// Builds that ended with no draft, given back a day to one person: each one costs Slatebox (metering/nothing-made.mjs: nothing
+// made costs nothing, within a day's limit).
+export const FAILED_BUILDS_BACK = 5
 
 const dayOf = (at) => new Date(at).toISOString().slice(0, 10)
 export const buildKey = (buildId) => `${LEDGER}:build:${buildId}`
@@ -138,11 +141,20 @@ export function createPublicCourseLedger({ counters, quota, limiter = null, now 
      * A build given back: the course was declined (the scope check refused the topic or the material) before anything
      * was researched or drafted, so the person's build today (and a guest's address's) is theirs again, and Cloud's
      * day counts it no more. The scope call's own spend stays spent. A free try is given back on its own
-     * (giveBackResourceTry). { caps, build (startBuild's), userId, addressBucket } → true
+     * (giveBackResourceTry). failed: it ended with nothing drafted. So many of those are given back a day: to a person,
+     * and behind one network address no more than the builds it has, so failing on many accounts never uses up what all
+     * guests on Cloud have. { caps, build (startBuild's), userId, addressBucket, failed } → true, or false past that
      */
-    async giveBackBuild({ caps, build, userId, addressBucket = null }) {
+    async giveBackBuild({ caps, build, userId, addressBucket = null, failed = false }) {
       if (!userId || !build) return false
       const at = now()
+      if (failed) {
+        const one = async (key, count) => (await quota.take(key, [{ count: Math.max(1, count ?? 1), seconds: DAY_SECONDS }])).allowed
+        if (!await one(`${LEDGER}:failed:${userId}`, FAILED_BUILDS_BACK)) return false
+        const place = build.tier === 'guest' ? addressBucket && `${LEDGER}:guest-failed:${addressBucket}`
+          : networkCounted({ tier: build.tier, metered: caps?.metered }, addressBucket) && `${LEDGER}:account-failed:${addressBucket}`
+        if (place && !await one(place, build.tier === 'guest' ? caps?.guestBuildsPerAddressPerDay : caps?.buildsPerAddressPerDay)) return false
+      }
       await quota.giveBack(`${LEDGER}:builds:${userId}`, DAY_SECONDS)
       const guest = build.tier === 'guest'
       if (guest && addressBucket) await quota.giveBack(`${LEDGER}:guest-builds:${addressBucket}`, DAY_SECONDS)
@@ -253,6 +265,12 @@ export function createPublicCourseLedger({ counters, quota, limiter = null, now 
       if (!ok) return refuse('revisions', { tier: build.tier }, { limit: build.revisionsPerBuild })
       const row = (await counters.get('counters', buildKey(build.buildId))) || {}
       return { ok: true, left: Math.max(0, build.revisionsPerBuild - (row.revisions || 0)) }
+    },
+
+    /** A revision given back: the agent made none (what it cost stays on the build's spending limit). { build } → whether one was */
+    async giveBackRevision({ build }) {
+      if (build.revisionsPerBuild === null) return false
+      return counters.incIf('counters', buildKey(build.buildId), { revisions: -1 }, [{ sum: { revisions: -1 }, max: -1 }], now())
     },
 
     /**

@@ -72,6 +72,7 @@ import { confirmWords, customEntryId, isCustomEntryId, isCustomServer, keepChoic
 import { createPlaceMemory, hiddenMemoryStore } from './place-memory.mjs'
 // The plan and layout words: the registry's (a version an administrator published, else the code's).
 import { promptText } from '/server/ai-control/prompts/index.mjs'
+import { giveBackRequest, markNothingMade } from '/server/metering/context.mjs'
 import { refusalDetails } from '/server/metering/refusal-pay.mjs'
 import {
   checkArguments, checkLayout, checkPlan, checkWrites, excalidrawElements, fitArgs, itemsFromLayout, layoutTool, linksIn, PLAN_LIMITS, planPrompt, planTool, recipeHint, translatePrompt,
@@ -1092,7 +1093,11 @@ export function createConnectorService({
     try {
       await presence.plan(agent, slate, [`Ask ${doc.name}`, 'Read what it found', 'Place suggestions']).catch(() => {})
       const packed = packContext({ slate, level: doc.contextLevel, selection: ids, request: text, viewerId: principal.userId })
-      const result = await metered(async () => {
+      // the metered request; and what the agent itself said, which is an answer even when nothing goes on the slate
+      let paidFor = null
+      let agentSaid = false
+      const result = await metered(async (action) => {
+        paidFor = action
         // The tools it may call now; a definition that moved since consent pauses the agent.
         let listedTools = null
         const check = (listed) => {
@@ -1180,6 +1185,7 @@ export function createConnectorService({
             let planned = []
             if (step.args === 'plan') {
               const picked = await plan([toolOf.get(tool)], 1, new Set())
+              if (picked.say) agentSaid = true
               say = say || picked.say
               planned = picked.calls.map((call) => ({ tool, args: call.args, run: values }))
             } else planned = stepCalls({ ...step, tool }, values).map((call) => ({ ...call, args: fitArgs(schema, call.args) }))
@@ -1223,6 +1229,7 @@ export function createConnectorService({
           const used = new Set()
           for (let round = 0; round < limits.rounds; round++) {
             const planned = await plan(offered, limits.calls, used)
+            if (planned.say) agentSaid = true
             say = say || planned.say
             if (!planned.calls.length) break
             const roundEntries = []
@@ -1288,9 +1295,13 @@ export function createConnectorService({
               }
               proposals.push(made.proposal)
             }
+            if (planned.say) agentSaid = true
             if (!proposals.length) say = say || planned.say || `${doc.name} needs more to make that change. Say what it should be called and where it goes.`
           }
         }
+        // Nothing for the slate, no change to approve and no words of the agent's: it costs the person nothing, and says so.
+        const came = (groups) => { if (!groups.length && !proposals.length && !agentSaid && !anyPictures(finalStep || entries)) markNothingMade() }
+        if (!entries.length || entries.every((entry) => entry.notice)) came([])
         if (!entries.length) return { groups: [], say: say || (proposals.length ? '' : `${doc.name} had nothing to look up for that.`), entries, proposals }
         if (entries.every((entry) => entry.notice)) return { groups: [], say: entries[0].notice, entries, proposals }
         await presence.step(agent, slate, 1, 'doing').catch(() => {})
@@ -1320,6 +1331,7 @@ export function createConnectorService({
               if (error instanceof ConnectorRefused) throw error
             }
             groups = layout.groups.length ? layout.groups : plainLayout(rest)
+            if (layout.say) agentSaid = true
             say = layout.say || say
           }
         }
@@ -1332,6 +1344,7 @@ export function createConnectorService({
         const notice = entries.find((entry) => entry.notice)?.notice
         if (notice) say = notice
         else if (!trimmed.groups.length && errors.length) say = say || `${doc.name} couldn't find results for that.`
+        came(trimmed.groups)
         // Pictures come from the same answers the notes do: the last step's (an earlier step's search
         // thumbnails never land beside notes made from what came after).
         return { groups: trimmed.groups, say, entries, shown: finalStep || entries, left, proposals }
@@ -1363,6 +1376,8 @@ export function createConnectorService({
       const actions = []
       let saved = 0
       let dropped = 0
+      // Nothing of it reached the person: not on the slate, and no change made elsewhere. What it cost comes back.
+      const notPlaced = async () => (actions.length || saved || cards.some((card) => card.state === 'done') ? '' : giveBackRequest(paidFor))
       // A person editing meanwhile moves the revision, so a refused save is tried once more against
       // the fresh slate before it is counted as not placed.
       const place = async (item) => {
@@ -1378,7 +1393,7 @@ export function createConnectorService({
             answer = await place(item)
           } catch (error) {
             // People on the slate paused its agents: stop, and say so in their words.
-            if (error?.code === 'agents_paused') refuse(423, 'agents_paused', `Agents are paused on this slate. Resume agents to ask ${doc.name}.`)
+            if (error?.code === 'agents_paused') refuse(423, 'agents_paused', [`Agents are paused on this slate. Resume agents to ask ${doc.name}.`, await notPlaced()].filter(Boolean).join(' '))
             answer = null
             if (error?.code !== 'slate_changed') break
           }
@@ -1399,7 +1414,7 @@ export function createConnectorService({
           if (actionId) await retextCard(card, doc, slate)
         }
       }
-      if (dropped) left.push('The suggestion could not be placed: the slate changed while it was being made. Ask again to try it.')
+      if (dropped) left.push(['The suggestion could not be placed: the slate changed while it was being made. Ask again to try it.', await notPlaced()].filter(Boolean).join(' '))
       // Nothing points at a picture whose note was not placed.
       if (!actions.length && !saved) await forgetPictures()
       const notes = groups.reduce((sum, group) => sum + group.notes.length, 0)

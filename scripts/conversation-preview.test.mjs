@@ -6,10 +6,12 @@ import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import { nativeCanvasDraft } from '../web/app/imports/api/common/native-canvas-conversation.mjs'
 import { nativeSlateFromBrief } from '../web/app/imports/api/common/native-diagram-brief.mjs'
-import { canvasOfWrites } from '../web/app/server/exec/conversation.mjs'
+import { keptReply } from '../web/app/imports/api/common/chat-words.mjs'
+import { canvasOfWrites, describeWrites } from '../web/app/server/exec/conversation.mjs'
 import { applyPlanToJSON } from 'slateboxjs/operations'
+import { compile } from '../web/app/imports/api/common/infographics/compile.mjs'
 import {
-  PREVIEW_CAPTION, PREVIEW_CAPTION_TEXT, READABLE_ZOOM, besideExisting, previewPlace, previewArtwork, previewCanvasOf, previewCaption, previewShown, previewView, previewWhole, previewCheck
+  PREVIEW_PAGE, PREVIEW_CAPTION, PREVIEW_CAPTION_TEXT, READABLE_ZOOM, besideExisting, drawingHeading, previewPlace, previewArtwork, previewCanvasOf, previewCaption, previewHeading, previewShown, previewView, previewWhole, previewCheck
 } from '../web/app/imports/api/common/conversation-preview.mjs'
 
 const req = 'pReViEw1234567890'
@@ -273,7 +275,10 @@ test('what to check on a drawing is said beside Keep, on a slate with a board to
   assert.match(board, /warnings: \[previewCheck\(d\)\]\.filter\(Boolean\)/, 'and the voice says it')
   assert.match(board, /warnings: \[previewCheck\(d\)\]\.filter\(Boolean\)\.concat\(.*'words_lost'\)\.map\(warning => held\.ask\?\.wordsLostLine\(warning\) \?\? ''\)\)/, 'and the voice says it, and the words a preview takes away')
   // the row stays at the foot of what scrolls, over the reply
-  assert.match(read('PreviewCard.jsx'), /position: 'sticky', bottom: 0,[^\n]*\n[^\n]*data-preview-check=""[^\n]*\n[\s\S]{0,200}?data-keep-row=""/)
+  assert.match(read('PreviewCard.jsx'), /position: 'sticky', bottom: 0,[^\n]*\n[^\n]*data-preview-check=""[^\n]*\n[^\n]*data-preview-charged=""[^\n]*\n[\s\S]{0,200}?data-keep-row=""/)
+  // and so does that a preview was charged as it was shown
+  for (const line of [/<KeepRow check=\{check\} charged=\{charged\} /, /<PreviewBar [^\n]* charged=\{charged\}/]) assert.match(native, line)
+  for (const line of [/<KeepRow check=\{waits\.check\} charged=\{waits\.charged\} /, /<PreviewBar [^\n]*charged=\{waits\.charged\}/]) assert.match(board, line)
 })
 
 test('beside the canvas (a desktop) and at a readable zoom, a preview is framed exactly as before', () => {
@@ -321,4 +326,55 @@ test('designs to choose from stand each in a thin dashed line, two pixels on the
   assert.equal(wide.length, 3)
   // three posters across a window of 1080 pixels
   assert.ok(Math.abs(wide[0].borderWidth * (1080 / (3 * 1080 + 80)) - 2) < 0.5)
+})
+
+test('an infographic and a change to one are named, and both conversations list the words that change', () => {
+  assert.equal(previewHeading({ provider: 'ai', relaid: 'Bread', labels: [], links: 0 }), 'A change to the infographic')
+  assert.equal(previewHeading({ provider: 'ai', format: 'drawing', picker: {}, links: 0 }), 'An infographic', 'not a drawing with no connections')
+  assert.equal(drawingHeading({ relaid: 'Bread', labels: ['x'] }), 'A change to the infographic')
+  assert.equal(keptReply({ relaid: 'Bread', labels: ['x'] }), 'Laid out "Bread" again.')
+  // both conversations: the slate's and a board's
+  for (const file of ['NativeCanvasConversation.jsx', 'workshop/WorkshopConversation.jsx']) {
+    const source = readFileSync(new URL('../web/app/imports/ui/components/' + file, import.meta.url), 'utf8')
+    assert.match(source, /<PreviewChanges draft=/, file)
+  }
+})
+
+test('a page laid out again is told by what becomes of its words: rewritten, gone and new, never a note put back as it was', () => {
+  const n = (id, text) => ({ options: { id, text } })
+  const board = { nodes: [n('a', 'Old title'), n('b', 'Kept'), n('c', 'Dropped'), n('d', ''), n('mine', 'My own')] }
+  const add = (id, text) => ({ kind: 'add_nodes', ids: [id], text })
+  const facts = [{ id: 'f1', display: '27 layers', status: 'unsourced', approved: true }, { id: 'f2', display: '9', status: 'sourced' }]
+  const operations = [{ kind: 'delete_nodes', target: { ids: ['a', 'b', 'c', 'd'] } }, add('a', 'New title'), add('b', 'Kept'), add('e', 'Added'), add('f', ''),
+    { kind: 'update_slate', changes: { infographic: { provenance: { content: { facts } } } } }]
+  const write = { method: 'infographics.update', input: { shareId: 's', approve: ['f1', 'f2'] }, body: { title: 'Old title', operations } }
+  assert.deepEqual(describeWrites(board, [write]), {
+    labels: ['Lays out "Old title" again', 'Uses a number with no source: 27 layers', 'Added'], links: 0,
+    changes: [{ id: 'a', before: 'Old title', after: 'New title' }], removed: [{ id: 'c', text: 'Dropped' }],
+  })
+  assert.deepEqual(describeWrites(board, [{ ...write, input: { shareId: 's' } }]).labels, ['Lays out "Old title" again', 'Added'], 'only what this one says yes to')
+})
+
+test('the lines of what is kept show at once: they are placed again once the preview, which they were placed among, is gone', () => {
+  const hook = readFileSync(new URL('../web/app/imports/ui/components/useConversationPreview.js', import.meta.url), 'utf8')
+  const away = hook.slice(hook.lastIndexOf('gone = true', hook.indexOf('leave()\n      engine.notifyNodeChanged')), hook.indexOf('leave()\n      engine.notifyNodeChanged'))
+  assert.ok(away.indexOf('engine.nodes.remove(id)') > 0 && away.indexOf('engine.nodes.remove(id)') < away.indexOf('engine.keepLinesUnderNotes?.()'))
+})
+
+test('an infographic is previewed as it will look: its notes as they are, one dashed line around its page', () => {
+  const { operations } = compile({ v: 1, lang: 'en', title: 'From cherry to cup', kicker: 'Coffee', keyMessage: 'How it is made', facts: [], sections: [
+    { id: 'hero', kind: 'hero', data: { concept: 'coffee', mode: 'vector' } },
+    { id: 's', kind: 'process', heading: 'Steps', data: { steps: [{ label: 'Pick' }, { label: 'Wash' }, { label: 'Roast' }] } }] }, { styleId: 'editorial', layout: 'stack', origin: { x: 0, y: 0 }, seed: 1 })
+  const nodes = applyPlanToJSON({ options: { name: 'x' }, nodes: [] }, { message: 'm', operations }, { requireMatches: false }).slate.nodes
+  const beside = { options: { id: 'n1', text: 'A plain note', xPos: 2000, yPos: 0, width: 200, height: 80 }, relationships: { associations: [] } }
+  const art = previewArtwork({ nodes: [...nodes, beside], links: [] })
+  const shown = new Map(art.notes.map((n) => [n.options.id, n.options]))
+  for (const { options } of nodes) for (const key of ['opacity', 'borderWidth', 'borderColor', 'borderStyle', 'backgroundColor'])
+    assert.deepEqual(shown.get('preview-' + options.id)[key], options[key], `${options.id} ${key}`)
+  assert.equal(shown.get('preview-n1').borderStyle, 'dashed', 'a plain note in the same answer is outlined as ever')
+  const line = art.notes[0] // behind the page it goes around
+  assert.deepEqual([line.options.id, line.overlay, line.options.borderStyle, line.options.backgroundColor], [PREVIEW_PAGE, true, 'dashed', 'transparent'])
+  assert.equal(line.options.shape, 'roundedRectangle', 'drawn at the page\'s own size: a plain rectangle\'s outline is stretched with it, many times too thick')
+  assert.deepEqual([line.options.xPos, line.options.yPos, line.options.width, line.options.height], [-8, -8, 1096, 1366])
+  assert.deepEqual(previewArtwork({ nodes: [beside], links: [] }).notes.map((n) => n.options.id), ['preview-n1'], 'no page, no line around it')
 })

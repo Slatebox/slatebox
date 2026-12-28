@@ -95,9 +95,9 @@ export const publicCourseCaps = {
     return out.build
   },
 
-  /** A build given back: the course was declined before any research or draft (public-caps.mjs giveBackBuild). */
-  async giveBackBuild({ userId, address, build }) {
-    return ledger.giveBackBuild({ caps: await caps(), build, userId, addressBucket: await placeOf(address) })
+  /** A build given back: declined before any research, or failed with nothing drafted (public-caps.mjs giveBackBuild). */
+  async giveBackBuild({ userId, address, build, failed = false }) {
+    return ledger.giveBackBuild({ caps: await caps(), build, userId, addressBucket: await placeOf(address), failed })
   },
 
   // ---- courses from the person's own resources (owner 2026-12-05) -----------------------------------------------
@@ -153,6 +153,9 @@ export const publicCourseCaps = {
     if (!out.ok) throw refusal(out)
     return { left: out.left }
   },
+
+  /** A revision given back: the agent made none. */
+  async giveBackRevision({ build }) { return ledger.giveBackRevision({ build }) },
 
   /** What a build has left, in plain words for the builder's page. */
   async buildStatus({ build }) {

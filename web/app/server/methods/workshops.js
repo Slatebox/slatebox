@@ -320,7 +320,7 @@ function personalInstructions(instructions, forYou) {
  * → the drafted board (parseComponentDraft or parseGridDraft)
  */
 export function draftForYou({ userId, brief, format, personal }) {
-  return runAIAction({ feature: 'personal.build', userId }, async () => {
+  return runAIAction({ feature: 'personal.build', userId, allOrNothing: true }, async () => {
     const user = userId ? await Meteor.users.findOneAsync({ _id: userId }) : null
     return draftWorkshop(brief, format, undefined, { user, personal })
   })
@@ -359,7 +359,7 @@ export function draftForTile({ userId, brief, format, tile }) {
   return (async () => {
     const user = userId ? await Meteor.users.findOneAsync({ _id: userId }) : null
     const feature = user?.isAnonymous ? 'start.build' : 'personal.build'
-    return runAIAction({ feature, userId }, () => draftWorkshop(brief, format, undefined, { user, tile, feature }))
+    return runAIAction({ feature, userId, allOrNothing: true }, () => draftWorkshop(brief, format, undefined, { user, tile, feature }))
   })()
 }
 

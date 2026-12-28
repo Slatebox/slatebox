@@ -10,7 +10,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { CONFIG_DEFAULTS } from '../web/app/imports/api/common/infographics/contract.mjs'
+import { CONFIG_DEFAULTS, SECTION_KINDS } from '../web/app/imports/api/common/infographics/contract.mjs'
 import { CONTENT_SCHEMA } from '../web/app/imports/api/common/infographics/schema.mjs'
 import { infographicsConfig } from '../web/app/server/infographics/config.mjs'
 import { capsFor, costWords, dollars, MARGIN_PERCENT, OVERHEAD_CHARS, runCalls, runEstimate, sourceCharsOf } from '../web/app/server/infographics/cost.mjs'
@@ -63,7 +63,11 @@ test('A: every call a run may make is priced, at its cap, and the budgets cover 
   assert.equal(infographicsConfig({ infographics: { planMaxTokens: 50 } }).planMaxTokens, 6000)
   // what each request carries besides its data stays inside the budget cost.mjs prices
   const ids = Array.from({ length: 12 }, (_, i) => `section-${i}`)
-  assert.ok(requestChars(factsRequest({ brief: '', sources: [], maxFacts: 40 })) <= OVERHEAD_CHARS.facts)
+  // the fact sheet with the most sources it may read (their text is priced apart): its schema has a form for a fact from
+  // a source only when there is one, so a request with none is not the largest
+  const sources = Array.from({ length: FACT_LIMITS.sources }, (_, i) => ({ id: `s${i + 1}`, kind: 'document', title: 'A page of ordinary length for a title', text: '' }))
+  const factsChars = requestChars(factsRequest({ brief: '', sources, maxFacts: 40 }))
+  assert.ok(factsChars <= OVERHEAD_CHARS.facts, `the fact sheet carries ${factsChars}, priced at ${OVERHEAD_CHARS.facts}`)
   assert.ok(requestChars(planRequest({ brief: '', facts: [], config })) <= OVERHEAD_CHARS.plan)
   assert.ok(requestChars(critiqueRequest({ png: Buffer.alloc(0), sectionIds: ids })) <= OVERHEAD_CHARS.critique)
   // the calls: the fact sheet and one retry, the content and one repair, a look at each of three variants
@@ -111,7 +115,8 @@ test('A: the run is priced at the models bound in AI control; a reasoning model 
   assert.equal(sourceCharsOf({ text: 'x'.repeat(90_000), urls: ['a', 'b', 'c'] }, 99_999), FACT_LIMITS.totalChars)
   assert.equal(dollars(43_120), '$0.05')
   assert.equal(dollars(9_000), 'under $0.01')
-  assert.match(costWords({ typicalMicros: 43_000, mostMicros: 231_000 }), /^Making an infographic costs about \$0\.05 of agent use, and up to \$0\.24 is set aside while it runs\. Slatebox Pro covers it, or add your own AI key in AI settings\.$/)
+  assert.match(costWords({ typicalMicros: 43_000, mostMicros: 231_000 }), /^Making an infographic takes about \$0\.05 of agent use\. Slatebox Pro covers it, or add your own AI key in AI settings\.$/)
+  assert.match(costWords({ typicalMicros: 43_000, startMicros: 61_000, mostMicros: 231_000 }), /^Making an infographic takes about \$0\.05 of agent use, and starts when \$0\.07 is left\. /)
   // the next step follows the pay action the meter worked out: Pro only where Pro is offered, never to someone who has it
   const est = { typicalMicros: 43_000, mostMicros: 231_000 }
   assert.match(costWords(est, { action: 'pro' }), / Slatebox Pro covers it, or add your own AI key in AI settings\.$/)
@@ -119,7 +124,7 @@ test('A: the run is priced at the models bound in AI control; a reasoning model 
   assert.match(costWords(est, { action: 'topup', wallet: 'me' }), / A top-up covers it, or add your own AI key in AI settings\.$/)
   assert.match(costWords(est, { action: 'own-key' }), / Add your own AI key in AI settings to make one\.$/)
   for (const action of ['manage', 'sign-in', 'verify', 'card', 'help', 'none']) {
-    assert.match(costWords(est, { action }), /is set aside while it runs\.$/, action)
+    assert.match(costWords(est, { action }), /takes about \$0\.05 of agent use\.$/, action)
     assert.doesNotMatch(costWords(est, { action }), /Slatebox Pro/, action)
   }
 })
@@ -198,10 +203,10 @@ test('A: inside a conversation turn, a priced run the turn cannot cover is a req
 
 test('A: the plan action prices the run from its sources before it is metered, and hands the price to the meter', async () => {
   const plan = read('web/app/server/actions/infographics/plan.mjs')
-  assert.match(plan, /const estimate = service\.runEstimate \? await service\.runEstimate\(principal, \{ sourceChars: sourceCharsOf\(sources, notesChars\), config: configOf\(service\) \}\) : null/)
-  assert.match(plan, /\), estimate\)\)/)
+  assert.match(plan, /const estimate = service\.runEstimate \? await service\.runEstimate\(principal, \{ sourceChars: sourceCharsOf\(sources, notesChars\), brief: sources\.brief \?\? '', config: configOf\(service\) \}\) : null/)
+  assert.match(plan, /\), estimate, planKey\)\)/)
   const meteor = read('web/app/server/infographics/meteor.js')
-  assert.match(meteor, /estimateMicros: Math\.max\(estimate\.mostMicros, actionEstimateMicros\(feature\) \|\| 0\), ceilingMicros: estimate\.mostMicros, perCallMicros: estimate\.perCallMicros/)
+  assert.match(meteor, /fitsHold: true, estimateMicros: estimate\.startMicros, ceilingMicros: estimate\.ceilingMicros, freeHoldMicros: estimate\.holdMicros, perCallMicros: estimate\.perCallMicros, mostMicros: estimate\.mostMicros \}/)
   assert.doesNotMatch(read('web/app/server/infographics/cost.mjs'), /gemini|deepinfra|claude|gpt/i, 'no model named: the prices come from AI control')
 })
 
@@ -238,10 +243,17 @@ test('B: the plan is asked for with a strict schema: named data keys, id pattern
   assert.equal(schema.additionalProperties, false)
   const section = schema.properties.sections
   assert.doesNotMatch(JSON.stringify(schema), /"(minItems|maxItems)"/, 'no array counts: the prompt asks for them and the checks hold them')
-  assert.equal(section.items.properties.id.pattern, SECTION_ID_PATTERN)
-  assert.equal(section.items.properties.data.additionalProperties, false, 'data names every key it may hold')
+  assert.equal(schema.$defs.id.pattern, SECTION_ID_PATTERN)
+  // one form per section kind (2026-12-21, infographic-wire-schema.test.mjs): each names every key its data may hold
+  assert.equal(section.items.anyOf.length, SECTION_KINDS.length)
+  for (const form of section.items.anyOf) {
+    // what the forms share is said once, in $defs
+    assert.equal(form.properties.id.$ref, '#/$defs/id')
+    assert.equal(form.properties.data.additionalProperties, false, 'data names every key it may hold')
+  }
   assert.equal(schema.properties.title.maxLength, 90)
-  assert.doesNotMatch(JSON.stringify(schema), /"(oneOf|anyOf)"/, 'no oneOf or anyOf (schema.mjs)')
+  assert.doesNotMatch(JSON.stringify(schema), /"oneOf"/, 'no oneOf: Meta refuses it')
+  assert.doesNotMatch(JSON.stringify(request.flatSchema), /"(oneOf|anyOf|minItems|maxItems)"/, 'a route that takes no choice of forms has a schema without one')
   // the counts are still held in code: more than 8 sections besides the title and the footer is a problem
   const many = { title: 'T', keyMessage: 'K', sections: Array.from({ length: CONFIG_DEFAULTS.maxSections + 3 }, (_, i) => ({ id: `s${i}`, kind: 'callout', data: { text: 'x' } })) }
   assert.ok(contentProblems(many).some((p) => /at most 8 sections/.test(p)))
@@ -275,7 +287,8 @@ test('B: on the wire (an OpenAI-style connection): response_format json_schema, 
   assert.match(req, /let structured = Boolean\(viaConnection && !anthropicConnection && !operatorWorkshop && answersAsJson\(chosenConnection, aiOpts\)\)/)
   assert.match(req, /\.\.\.answerShape\(aiOpts, structured\)/)
   assert.match(req, /structured = false\n\s+return invoke\(\)/)
-  assert.match(req, /\.\.\.\(aiOpts\.capAnswer && Number\.isFinite\(aiOpts\.maxTokens\) && \{ answerCap: aiOpts\.maxTokens \}\)/)
+  assert.match(req, /\.\.\.\(aiOpts\.capAnswer && Number\.isFinite\(maxTokensHere\) && \{ answerCap: maxTokensHere \}\)/)
+  assert.match(req, /let maxTokensHere = aiOpts\.maxTokens\n/, 'the request\'s own cap, unless the money left allows less')
   // a request that does not ask keeps the connection's cap, as before
   assert.equal(JSON.parse(localWorkshopRequest(connection, { ...payload, answerCap: undefined }).body).max_tokens, 16384)
   for (const r of [factsRequest({ brief: '', sources: [], maxFacts: 4 }), critiqueRequest({ png: Buffer.alloc(1), sectionIds: ['a'] })]) assert.equal(r.capAnswer, true)

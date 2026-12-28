@@ -44,7 +44,7 @@ const sources = createProfileSources({
     if (refusal) throw new Meteor.Error(...aiRefusalErrorArgs(refusal))
   },
   lock,
-  run: (userId, fn) => runAIAction({ feature: 'profile.sources', userId }, fn),
+  run: (userId, fn) => runAIAction({ feature: 'profile.sources', userId, allOrNothing: true }, fn),
   request: (opts) => req(opts),
 })
 

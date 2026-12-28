@@ -679,7 +679,7 @@ export function createRunner(deps) {
     const entry = recipeFor(instance)
     const finish = (outcome) => queue.finish(run._id, outcome)
     // what this run saved so far: a run that fails partway keeps it on its record (it can be undone)
-    const progress = { changes: [] }
+    const progress = { changes: [], writes: [] }
     try {
       if (!entry) {
         await stopInstance(instance, 'paused', 'unknown_recipe', run)
@@ -696,7 +696,7 @@ export function createRunner(deps) {
         return { state: (await finish({ state: 'skipped', skippedReason: 'blocked_access', log: [logLine(clock(), 'warn', error.code, error.message)] })).state }
       }
       // (an action the meter refused to start: { refused } for a recipe that draws without its agent, metering.mjs)
-      const outcome = await withAI(instance, (action) => execute({ run, instance, manifest, recipe: entry, signal: controller.signal, say, log, progress, refusedBy: action?.refused || null }))
+      const outcome = await withAI(instance, (action) => execute({ run, instance, manifest, recipe: entry, signal: controller.signal, say, log, progress, refusedBy: action?.refused || null }), { made: () => progress.changes.length > 0 || progress.writes.some((write) => write.state !== 'refused') })
       if (run.mode === 'preview') {
         await finish({ state: outcome.state, stats: outcome.stats, log, skippedReason: outcome.skippedReason || null, note: runNote(log) })
         return { state: outcome.state, preview: outcome.preview, wouldWrite: outcome.wouldWrite || [], note: runNote(log) }
@@ -764,7 +764,7 @@ export function createRunner(deps) {
     Object.assign(instance, set)
   }
 
-  async function execute({ run, instance, manifest, recipe, signal, say, log, progress = { changes: [] }, refusedBy = null }) {
+  async function execute({ run, instance, manifest, recipe, signal, say, log, progress = { changes: [], writes: [] }, refusedBy = null }) {
     await keepKeys(instance)
     const budget = createBudget(budgetLimits(manifest.cost.class, budgetOverrides()))
     let partial = null
@@ -961,7 +961,7 @@ export function createRunner(deps) {
       const shareId = slateId ? (await slates.read(slateId))?.shareId : null
       return shareId && origin() ? `${origin()}/canvas/${shareId}` : null
     }
-    const writes = []
+    const writes = progress.writes
     const refusedFiles = []
     for (const proposed of (answer.writes || []).slice(0, 20)) {
       if (signal.aborted) throw signal.reason

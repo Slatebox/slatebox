@@ -253,14 +253,20 @@ export function createExecService({
         }
       })()
       await recorded.catch(() => {})
+      // The in-app conversation reads the calls' inputs back (to keep what it previewed), and waits for those still running
+      // when the script ended: what they made is nobody's to keep (context.writes by then).
+      const withRun = (value) => {
+        Object.defineProperty(value, 'context', { value: ctx, enumerable: false })
+        if (stillPending.length) Object.defineProperty(value, 'late', { value: Promise.allSettled(stillPending.map(([, entry]) => entry.promise)), enumerable: false })
+        return value
+      }
       // The runner died under the script: it did not finish, so say so as the request's status.
       if (outcome.status === 'failed' && outcome.error?.code === 'exec_unavailable')
-        throw problem(503, 'exec_unavailable', 'The script runner stopped. Calls listed in the run record may have saved; rerun with the same idempotencyKey.', {
+        throw withRun(problem(503, 'exec_unavailable', 'The script runner stopped. Calls listed in the run record may have saved; rerun with the same idempotencyKey.', {
           details: { execId },
           retryAfter: 5,
-        })
-      // The in-app conversation reads the calls' inputs back (to keep what it previewed).
-      Object.defineProperty(output, 'context', { value: ctx, enumerable: false })
+        }))
+      withRun(output)
       ended = output.status === 'failed' ? 'stopped' : 'done'
       return output
     } finally {

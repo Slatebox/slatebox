@@ -20,7 +20,7 @@ import { publishShownComments } from '../common/outside-names.mjs'
 import { followReader, tasksReader } from '../common/outside-names-meteor'
 import { modelFor } from '../methods/canvas-conversation'
 import { canStartAI } from '../metering/meteor'
-import { runAIAction } from '../metering/context.mjs'
+import { giveBackRequest, runAIAction } from '../metering/context.mjs'
 import { OPEN_STATES, SLATEBOX_AGENT, createAgentTasks, publicTask } from './agentTasks.mjs'
 import { createTeammate } from './teammate.mjs'
 import { createDailyCap, createRunQueue, runLimits } from './queue.mjs'
@@ -61,12 +61,18 @@ const conversation = createCanvasConversation({
   manifest: inApp.manifest,
   tool: (({ name, description, inputSchema }) => ({ name, description, parameters: inputSchema }))(renderExecTool(inApp.manifest).exec),
   presence: deps.presence,
+  giveBack,
 })
+// infographics planned for a task and not made after all: what they hold goes back now (metering/when-made.mjs)
+async function giveBack(userId, planIds, options) {
+  await deps.infographics?.plans?.giveBack?.(userId, planIds, options)
+}
 
 export const teammate = createTeammate({
   tasks: agentTasks,
   registry,
   conversation,
+  giveBack,
   presence: deps.presence,
   async admit(task) {
     if (!dailyCap || (await dailyCap.take(task.assignedBy))) return null
@@ -78,13 +84,18 @@ export const teammate = createTeammate({
   },
   // AI for an account that may draft (on Cloud: Pro credits and top-ups, through the meter), for a
   // request that reads as prose; typed notes and lines are drawn directly, at no cost.
-  async draft({ userId, text, board: given }, fn) {
+  async draft({ userId, text, board: given, paid = {} }, fn) {
     const user = await Meteor.users.findOneAsync(userId)
     const board = given || { nodes: [] }
     const prose = !noteRequest(text) && !plainRequest(board, text, null) && aiQualifies({ canGenerate: await canStartAI(user), message: text })
     if (!prose) return fn({ useAI: false, model: null })
-    return runAIAction({ feature: 'workshop', userId }, () => fn({ useAI: true, model: modelFor(null, 'agent') }))
+    return runAIAction({ feature: 'workshop', userId, allOrNothing: true }, async (action) => {
+      const preview = await fn({ useAI: true, model: modelFor(null, 'agent') })
+      paid.request = action
+      return preview
+    })
   },
+  unmade: (paid) => giveBackRequest(paid.request),
   // The answer goes where the task was asked: the note's comment thread.
   async reply({ task, text }) {
     if (!task.nodeId) return

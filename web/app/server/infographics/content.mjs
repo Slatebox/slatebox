@@ -13,13 +13,15 @@ import { iconForWords } from '../../imports/api/common/infographics/kit/index.mj
 import { promptText } from '../ai-control/prompts/index.mjs'
 import { claimWords, holdsHalf, namesIn, productsIn } from './compare.mjs'
 import { KINDS_HELP } from '../ai-control/prompts/infographic.mjs'
+import { examplesFor, kindNeeds, sectionForms, sharedParts } from './wire.mjs'
 
 // The plan's own schema (G1, 2026-12-03). It used to say only `data: object` and nothing about ids or lengths: a
 // model that loops had room to (the Miro brief came back with ten title and hero sections, ids growing each time,
 // until the answer hit its 8,000-token cap). Now every key a section's data may hold is named, with the lengths
-// schema.mjs checks, so a model with constrained decoding (json_schema, req.js) cannot write past them. No
-// oneOf or anyOf (schema.mjs: some providers' constrained decoding refuses them): one data object holds every kind's
-// keys, and contentProblems checks each section against its own kind afterwards.
+// schema.mjs checks, so a model with constrained decoding (json_schema, req.js) cannot write past them.
+// planSchema has one form per section kind, each requiring what its data needs (wire.mjs says why and how). flatPlanSchema
+// is for a route that cannot take a choice of forms: one data object holds every kind's keys, says in words what each kind
+// needs, and requires none. contentProblems checks each section against its own kind afterwards, whichever was sent.
 // No array counts (minItems, maxItems) either (G2, 2026-12-03): Gemini on DeepInfra refuses any schema that has them,
 // as structured output and as a tool's parameters alike (400, passed on as a 500). The counts are the prompt's to ask
 // and normalizeContent's and contentProblems's to hold: too many sections are cut in code, too many items are a
@@ -30,7 +32,7 @@ const strict = (properties, required = []) => ({ type: 'object', properties, req
 const FACT = strict({ fact: str(64) }, ['fact'])
 const array = (items) => ({ type: 'array', items })
 const ITEM = strict({ label: str(80), note: str(160), icon: str(40), value: FACT, of: FACT, when: str(40), color: str(16) }, ['label'])
-const DATA = strict({
+const DATA = { ...strict({
   items: array(ITEM), steps: array(strict({ ...ITEM.properties, svg: str(1200) }, ['label'])), events: array(ITEM), stages: array(ITEM),
   orientation: { type: 'string', enum: ['horizontal', 'vertical', 'road'] }, numbered: { type: 'boolean' }, ordered: { type: 'boolean' },
   max: FACT, total: FACT, value: FACT, highlight: { type: 'integer', minimum: 0, maximum: 11 },
@@ -39,28 +41,35 @@ const DATA = strict({
   title: str(90), subtitle: str(160), kicker: str(40), text: str(160), note: str(200), concept: str(500), svg: str(5000),
   paper: str(7), pieces: array(str(6000)), labels: array(str(200)),
   sources: { type: 'boolean' }, credit: { type: 'boolean' },
-})
+}), description: `What each kind must have. ${kindNeeds()}.` }
+// what the plan does not offer: ids the planner cannot know and pictures made elsewhere
+const NOT_PLANNED = Object.freeze({ hero: ['sceneId', 'mode'], callout: ['target', 'number'] })
+const PLAN_ID = { type: 'string', pattern: SECTION_ID_PATTERN, maxLength: 32 }
 const VARIANT_ITEM = strict({ styleId: { type: 'string', enum: [...THEME_IDS] }, layout: { type: 'string', enum: [...LAYOUTS] }, why: str(120) }, ['styleId', 'layout'])
 
-/** The plan's JSON Schema (the counts are the prompt's: maxSections data sections, plus a title and a footer). */
-export function planSchema() {
-  return strict({
-    title: str(90),
-    subtitle: str(160),
-    kicker: str(40),
-    keyMessage: str(200),
-    sections: array(strict({
-        id: { type: 'string', pattern: SECTION_ID_PATTERN, maxLength: 32 },
-        kind: { type: 'string', enum: [...SECTION_KINDS] },
-        heading: str(80),
-        icon: str(40),
-        emphasis: { type: 'string', enum: [...EMPHASIS] },
-        data: DATA,
-      }, ['id', 'kind', 'data'])),
-    variants: array(VARIANT_ITEM),
-    lang: str(16),
-  }, ['title', 'keyMessage', 'sections'])
-}
+const planOf = (section) => strict({
+  title: str(90),
+  subtitle: str(160),
+  kicker: str(40),
+  keyMessage: str(200),
+  sections: array(section),
+  variants: array(VARIANT_ITEM),
+  lang: str(16),
+}, ['title', 'keyMessage', 'sections'])
+
+/** The plan's JSON Schema, one form per section kind (the counts are the prompt's: maxSections data sections, plus a title and a footer). */
+const PLAN_SCHEMA = sharedParts(planOf(sectionForms({ id: PLAN_ID, leaveOut: NOT_PLANNED })))
+export const planSchema = () => PLAN_SCHEMA
+
+/** The same with one form for every kind (answer-mode.mjs flatForm). */
+export const flatPlanSchema = () => planOf(strict({
+  id: PLAN_ID,
+  kind: { type: 'string', enum: [...SECTION_KINDS] },
+  heading: str(80),
+  icon: str(40),
+  emphasis: { type: 'string', enum: [...EMPHASIS] },
+  data: DATA,
+}, ['id', 'kind', 'data']))
 
 export const PLAN_TOOL = Object.freeze({ name: 'plan_infographic', parameters: planSchema() })
 export const planTool = () => ({ ...PLAN_TOOL, parameters: planSchema(), description: promptText('tool.plan_infographic') })
@@ -79,6 +88,7 @@ export function planRequest({ brief, facts, config = CONFIG_DEFAULTS }) {
     functions: [tool],
     function_call: { name: PLAN_TOOL.name },
     responseFormat: { type: 'json_schema', json_schema: { name: PLAN_TOOL.name, schema: tool.parameters } },
+    flatSchema: flatPlanSchema(),
     allowPlainText: true,
     // an answer that is not JSON goes back once, from the pipeline (pipeline.mjs planContent: a plan cut off at its cap
     // is asked for shorter), never three times at the whole cap inside req.js
@@ -175,14 +185,15 @@ export function normalizeContent(content, { topic = '', maxSections = CONFIG_DEF
   return { content: { ...content, title, sections }, fixed }
 }
 
-/** A retry turn after a check failed: the agent's answer and what was wrong with it. */
+/** A retry turn after a check failed: the agent's answer, what was wrong with it, and a correct section of each kind refused. */
 export function retryTurns(request, answer, problems, tool) {
+  const examples = examplesFor(problems)
   return {
     ...request,
     prompts: [
       ...request.prompts,
       { role: 'assistant', content: [{ type: 'text', text: JSON.stringify(answer ?? {}).slice(0, 20000) }] },
-      { role: 'user', content: [{ type: 'text', text: promptText('infographic.retry', { problems: problems.slice(0, 12).join(' ').slice(0, 2000), tool }) }] },
+      { role: 'user', content: [{ type: 'text', text: promptText('infographic.retry', { problems: problems.slice(0, 12).join(' ').slice(0, 2000), tool }) }, ...(examples ? [{ type: 'text', text: examples }] : [])] },
     ],
   }
 }
@@ -273,7 +284,9 @@ export function contentProblems(content, { checkContent = null, maxSections = CO
   if (!problems.length && typeof checkContent === 'function') {
     try {
       const checked = checkContent(content)
-      for (const e of checked?.errors || []) problems.push(`${e.path}: ${e.message}`)
+      // named as the schema's own problems are, by the section's id and kind
+      const where = (path) => { const s = sections[/^sections\[(\d+)\]\.data\b/.exec(path)?.[1]]; return s ? `${s.id} (${s.kind}): ` : '' }
+      for (const e of checked?.errors || []) problems.push(`${where(String(e.path))}${e.path}: ${e.message}`)
     } catch (error) {
       // AppA's model is not built in this tree yet: the schema and fact checks above stand alone
       if (!/not built yet/.test(error?.message || '')) throw error

@@ -88,7 +88,7 @@ export const projectOrganizer = createProjectOrganizer({
   // surface shows as it is ("You've used today's 15 free agent requests. ...").
   run: async (fn, principal, { units = 1 } = {}) => {
     try {
-      return await runAIAction({ feature: ORGANIZE_FEATURE, kind: 'ai', estimateMicros: organizeEstimateMicros(units), userId: principal.userId }, fn)
+      return await runAIAction({ feature: ORGANIZE_FEATURE, kind: 'ai', estimateMicros: organizeEstimateMicros(units), userId: principal.userId, allOrNothing: true }, fn)
     } catch (error) {
       if (error instanceof Meteor.Error && typeof error.error === 'string' && !Number.isInteger(error.status))
         throw problem(402, error.error, error.reason || 'The agent could not organize this project just now.', refusalDetails(error) ? { details: refusalDetails(error) } : undefined)

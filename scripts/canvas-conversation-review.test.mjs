@@ -50,6 +50,26 @@ test("in-app: rewritten notes are shown old and new, removed notes are named, an
   assert.ok(removing.warnings.some((w) => w.rule === "removes"));
 });
 
+// An infographic a turn planned and did not show is nobody's to keep: what it holds goes back (metering/when-made.mjs).
+test("in-app: a turn gives back the infographics it planned and does not show, a redone draft's before the next one starts", async () => {
+  const said = [];
+  const BREAD = ["Mix the dough", "Let it rise", "Bake at dawn"];
+  const drew = (planId, texts = BREAD) => ({ status: "completed", execId: "e1", calls: [], context: { writes: [{ method: "infographics.create", mode: "preview", input: { shareId: "demo", brief: "Bread" }, body: { planId, operations: texts.map((text, n) => ({ kind: "add_nodes", count: 1, ids: [`${planId}-${n}`], shape: "rectangle", text })), report: {} } }] } });
+  const turn = (outcomes) => {
+    said.length = 0;
+    const service = { run: async () => { const next = outcomes.shift(); said.push("run"); return next; } };
+    const gate = { newContext: () => ({ counters: {} }), assess: async () => ({ reasons: [], rewrites: 0 }) };
+    const conversation = createCanvasConversation({ registry: { get: () => ({}) }, gate, service, manifest: { methods: [], types: {} }, tool: { name: "exec" }, giveBack: async (userId, planIds) => { said.push([userId, ...planIds]); } });
+    const model = async () => (outcomes.length ? { toolCall: { name: "exec", arguments: { intent: "Draw", code: "return 1" } } } : { abort: true });
+    return conversation.preview({ principal: sessionPrincipal("owner", "conn-1"), shareId: "demo", board: { nodes: [] }, message: "Show how our bread rises, please", id: REQ, useAI: true, model });
+  };
+  const failed = (planId) => ({ ...drew(planId), status: "failed", error: { code: "script_error", message: "It stopped." } });
+  assert.deepEqual((await turn([drew("a", Array(5).fill("Placeholder")), drew("b")])).planIds, ["b"]);
+  assert.deepEqual(said, ["run", ["owner", "a"], "run"]);
+  await assert.rejects(turn([failed("a"), failed("b")]));
+  assert.deepEqual(said, ["run", ["owner", "a"], "run", ["owner", "b"]]);
+});
+
 // A9 ---------------------------------------------------------------------------------------
 test("a drawing that already has an interactive route can still be drawn on, and its route is kept", async (t) => {
   const s = conversationWorld(t);

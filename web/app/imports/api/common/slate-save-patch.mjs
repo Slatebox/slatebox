@@ -11,7 +11,7 @@
 // The properties are those the save core records and scopes conflicts by (slate-save-core.mjs):
 // each key of a note's options ("options.text") and each other key of the note ("relationships").
 
-import { isMarker, lineId, linesOf, markerOf, noteIdOf, PATCH_LIMITS, PATCH_VERSION, propertiesOf, restoreOf, saveBaseOf, text } from './save-diff.mjs'
+import { isMarker, lineId, linesOf, markerOf, noteIdOf, onlyPlaces, PATCH_LIMITS, PATCH_VERSION, propertiesOf, restoreOf, saveBaseOf, text } from './save-diff.mjs'
 
 export { applySavePatch, baseCopy, isMarker, isRestoredMarker, linesOneByOne, newSaveName, PATCH_LIMITS, PATCH_VERSION, propertiesOf, readPath, RESTORED, restoreOf, saveBaseOf, savePatch, writePath } from './save-diff.mjs'
 
@@ -295,7 +295,8 @@ export function withoutNotes(patch, base, ids) {
     .filter(({ paths }) => paths.length)
   // (nor among what an undo brought back)
   const back = patch.back?.filter(({ note }) => !ids.has(noteIdOf(note))).map(one => ({ ...one, lines: one.lines.filter(({ on, line }) => !ids.has(on) && !touched(text(line))) }))
-  return { ...patch, changed, added: patch.added.filter(note => !ids.has(noteIdOf(note))), removed: patch.removed.filter(id => !ids.has(id)), order: patch.order && patch.order.filter(id => !ids.has(id)), ...(back && { back }) }
+  const added = patch.added.filter(note => !ids.has(noteIdOf(note)))
+  return { ...patch, changed, added, removed: patch.removed.filter(id => !ids.has(id)), order: patch.order && !onlyPlaces(patch, added) ? patch.order.filter(id => !ids.has(id)) : null, ...(back && { back }) }
 }
 
 const SAFE_KEY = key => typeof key === 'string' && key.length > 0 && key.length <= 200 && !key.includes('.') &&

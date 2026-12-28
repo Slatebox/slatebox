@@ -13,13 +13,13 @@ const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf
 // Restated (Team from a shared slate, 2026-12-10): the worked-together card sits between the guest's card and Bring a teammate.
 // Restated (viewer-to-signup, 2026-12-13): a guest's Make this slate your own (on someone else's slate) right after the
 // guest's own save card, which never shows on the same slate.
-test('the dock\'s order: the guest card nearest Undo/Redo, then the viewer card, then the worked-together card, then Bring a teammate, then Listen, then the recipe row (Synced chip + Kept up to date), then a board\'s status, then A teammate updated this slate', () => {
+test('the dock\'s order: the guest card nearest Undo/Redo, then the viewer card, then the worked-together card, then Bring a teammate, then Listen, then an infographic\'s Facts and sources, then the recipe row (Synced chip + Kept up to date), then a board\'s status, then A teammate updated this slate', () => {
   // Restated (activation P5, 2026-12-14): Make your own slate on an untouched ready-made board, after the worked-together card.
   // Restated (owner's picture, 2026-12-24): a board's status joined the stack, at its top.
   // Restated (a slate an agent made opens readable, 2026-12-28): See the whole slate, over the chips that stay.
   // Restated (2026-12-27): "A teammate updated this slate" with Reload joined it above that; a card lay over its button.
-  assert.deepEqual(Object.entries(DOCK_ORDER).sort((a, b) => a[1] - b[1]).map(([name]) => name), ['joinerKeep', 'guestSave', 'viewerCopy', 'together', 'ownSlate', 'teammate', 'live', 'recipes', 'source', 'whole', 'board', 'newer'])
-  assert.equal(new Set(Object.values(DOCK_ORDER)).size, 12)
+  assert.deepEqual(Object.entries(DOCK_ORDER).sort((a, b) => a[1] - b[1]).map(([name]) => name), ['joinerKeep', 'guestSave', 'viewerCopy', 'together', 'ownSlate', 'teammate', 'live', 'facts', 'recipes', 'source', 'whole', 'board', 'newer'])
+  assert.equal(new Set(Object.values(DOCK_ORDER)).size, 13)
 })
 
 test('dockReserve: from the canvas\'s foot to the dock\'s top, never under the Undo/Redo row', () => {
@@ -57,6 +57,7 @@ test('every corner item renders into the dock in its place; none keeps its own f
     'web/app/imports/ui/components/OwnSlateCard.jsx': 'ownSlate',
     'web/app/imports/ui/components/workshop/WorkshopChrome.jsx': 'board',
     'web/app/imports/ui/components/SeeWholeSlate.jsx': 'whole',
+    'web/app/imports/ui/components/infographics/LazyFactsPanel.jsx': 'facts',
   }
   for (const [path, order] of Object.entries(items)) {
     const source = read(path)

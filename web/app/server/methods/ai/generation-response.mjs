@@ -1,9 +1,31 @@
+import { holdsNote, leaveOutEmpty, PARTLY, readLists } from './note-lists.mjs'
+
 const isNothing = (value) => value == null || value === false || (typeof value === 'string' && !value.trim())
   || (typeof value === 'object' && Object.values(value).every(isNothing))
+
+/** Whether an answer holds nothing whatever: no note, change, removal, style or word. */
+export const holdsNothing = (args) => isNothing(args)
 
 /** Whether an answer holds a note or category the page can draw: one with an id, and words or a picture. */
 export const drawsSomething = (args) => [args?.notes, args?.categories].some((list) => Array.isArray(list)
   && list.some((one) => one?.id && !one.templateDetails && !isNothing([one.description, one.noun, one.imageSearch, one.textLines])))
+
+// Words that ask the person for something without a question mark ("Tell me which month").
+const ASKS = /\b(tell me|let me know|please (tell|say|share|give|choose|pick|describe|specify|provide)|i need to know|which one)\b/i
+
+/**
+ * Whether an answer without a drawing asks the person something back: that is an answer, shown and charged. Other words where
+ * a drawing was asked for are not one ("Here is your plan."). doubt: a request without a question mark counts too.
+ */
+export const asksBack = (args, { doubt = false } = {}) => typeof args?.suggestion === 'string'
+  && (/[?\uff1f\u061f\u037e\u055e]/.test(args.suggestion) || (doubt && (args.waiting === true || ASKS.test(args.suggestion))) && !isNothing(args.suggestion))
+
+/** A kind's own check on a new slate's first drawing: one that only misses its line for the chat is drawn, not thrown away. */
+export const firstDrawingCheck = (check) => (answer) => {
+  const wrong = check(answer), args = answer?.toolCall?.arguments
+  if (wrong?.code !== 'generationSuggestionMissing' || !drawsSomething(args)) return wrong
+  return check({ ...answer, toolCall: { ...answer.toolCall, arguments: { ...args, suggestion: '-' } } })
+}
 
 const PICTURE = 'imageSearch'
 /** Whether a request's tools let the agent ask for searched pictures. */
@@ -186,7 +208,8 @@ export function shouldAttachGenerationOrphansToMain({
   return Boolean(mainNodeId) && !isAdhoc && layoutType?.val !== 'none'
 }
 
-export default function validateGenerationResponse({ toolCall } = {}) {
+// first: a new slate's first drawing, which isn't thrown away for what is missing beside its notes
+export default function validateGenerationResponse({ toolCall, first = false } = {}) {
   if (toolCall?.name !== 'respond') {
     return validationError(
       'generationToolMissing',
@@ -202,10 +225,22 @@ export default function validateGenerationResponse({ toolCall } = {}) {
     )
   }
 
-  if (typeof args.suggestion !== 'string' || !args.suggestion.trim()) {
+  readLists(args)
+  leaveOutEmpty(args)
+  const drawn = first && holdsNote(args)
+  if (!drawn && (typeof args.suggestion !== 'string' || !args.suggestion.trim())) {
     return validationError(
       'generationSuggestionMissing',
       'Call respond again and include a concise, non-empty suggestion.'
+    )
+  }
+
+  // a change that names no note, or a list that is none, and nothing beside it: said here, or the agent's words tell of what
+  // never happened (beside others it is said in the chat, and they are kept)
+  if (args[PARTLY] === 'lists' && ![args.notes, args.categories].some((list) => list?.length > 0)) {
+    return validationError(
+      'generationListsUnreadable',
+      'Call respond again. "notes" and "categories" are lists of objects, and every change (isUpdate) needs the id of the note it changes.'
     )
   }
 
@@ -232,6 +267,17 @@ export const DRAW_NOW =
 export function shortQuestion(text) {
   const said = typeof text === 'string' ? text.trim() : ''
   return said.length <= 200 && /[?\uff1f\u061f\u037e]$/.test(said) && !/\n/.test(said) && !/(^|\s)(\d+[.)]|[-*\u2022])\s/.test(said)
+}
+
+/**
+ * The second and last time a first drawing is asked for, after an answer without a note: not the same way again, but as plain
+ * text instead of the tool. drawingIn (note-lists.mjs) reads it.
+ */
+export function secondDrawingAsk({ functions, prompts } = {}) {
+  const tool = functions?.find((one) => one?.name === 'respond')
+  if (!tool) return {}
+  return { functions: undefined, function_call: undefined, prompts: [...(prompts ?? []), { role: 'user',
+    content: `Draw this now. Write the drawing itself as plain text: one JSON object and nothing before or after it, with every note in its "notes" list. No tool is needed. The object's form, as a JSON schema: ${JSON.stringify(tool.parameters)}` }] }
 }
 
 /**

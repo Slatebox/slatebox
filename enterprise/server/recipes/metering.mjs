@@ -67,15 +67,18 @@ export const runsWithoutAgent = (instance, manifest) => (instance?.recipeId === 
  * null, claim false) and the run ends partial with the deterministic drawing (DOGFOOD-ARCH-2, 2026-12-05: the
  * refusal was thrown before the recipe ran, so the run failed with a bare "failed"). Any other recipe, or an
  * error from fn itself, is thrown as before.
+ *
+ * A run that failed before it changed anything costs nothing (context.mjs allOrNothing). made(): whether it has saved
+ * something by now: then it is charged, though it failed later.
  */
-export const withRecipeAI = (runAIAction, manifestFor = () => null) => async (instance, fn) => {
+export const withRecipeAI = (runAIAction, manifestFor = () => null, { showsAnswer = (error) => error } = {}) => async (instance, fn, { made = () => false } = {}) => {
   const manifest = manifestFor(instance)
   if (runsWithoutAgent(instance, manifest)) return fn(null)
   let entered = false
   try {
-    return await runAIAction({ feature: recipeFeature(manifest), userId: instance.ownerId, detached: true, countsAsDraft: false }, (action) => {
+    return await runAIAction({ feature: recipeFeature(manifest), userId: instance.ownerId, detached: true, countsAsDraft: false, allOrNothing: true }, async (action) => {
       entered = true
-      return fn(action)
+      try { return await fn(action) } catch (error) { throw made() ? showsAnswer(error) : error }
     })
   } catch (error) {
     if (entered || !drawsWithoutAgent(manifest) || !meterRefusal(error)) throw error

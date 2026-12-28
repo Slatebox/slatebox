@@ -21,7 +21,7 @@ import TableRow from '@mui/material/TableRow'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { ReasonDialog } from './ReasonDialog'
-import { capsText, checkResultText, listensFor, modelFormDefaults, numberOrNull, priceText, unpricedCaption, unpricedIds } from './catalog-view.mjs'
+import { capChecked, capsText, checkResultText, listensFor, modelFormDefaults, numberOrNull, priceText, unpricedCaption, unpricedIds } from './catalog-view.mjs'
 
 // Admin › AI control › Models: the models each provider serves, what they can do and what they cost
 // per million tokens. Metering charges these prices from the next call. Test sends one short
@@ -30,7 +30,7 @@ const mono = { fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fon
 const failure = (err, fallback) => err?.reason || err?.message || fallback
 // the Test results shown under each row, by id
 const NO_TESTS = {}
-const CAPS = [['tools', 'Calls tools'], ['vision', 'Reads pictures'], ['images', 'Makes pictures'], ['json', 'Answers in JSON'], ['reasoning', 'Reasons']]
+const CAPS = [['tools', 'Calls tools'], ['vision', 'Reads pictures'], ['images', 'Makes pictures'], ['json', 'Answers in JSON'], ['reasoning', 'Reasons'], ['anyOf', 'Takes a choice of forms in a schema']]
 
 function ModelDialog({ open, providers, onClose, onDone }) {
   const [form, setForm] = useState(() => modelFormDefaults(open, providers))
@@ -104,7 +104,7 @@ function ModelDialog({ open, providers, onClose, onDone }) {
             <>
               <Box>
                 <Typography variant="body2" color="text.secondary">What it can do</Typography>
-                {CAPS.map(([cap, text]) => <FormControlLabel key={cap} control={<Checkbox checked={Boolean(form.caps[cap])} onChange={(e) => setForm({ ...form, caps: { ...form.caps, [cap]: e.target.checked } })} />} label={text} />)}
+                {CAPS.map(([cap, text]) => <FormControlLabel key={cap} control={<Checkbox checked={capChecked(form.caps, cap)} onChange={(e) => setForm({ ...form, caps: { ...form.caps, [cap]: e.target.checked } })} />} label={text} />)}
               </Box>
               <Stack direction="row" spacing={2}>
                 <TextField label="Price in ($ per M tokens)" value={form.inputPerM} onChange={set('inputPerM')} />

@@ -18,6 +18,7 @@ import {
   proposedImportFacts, uploadRows, uploadSource,
 } from '../../imports/api/common/profile-import.mjs'
 import { promptText } from '../ai-control/prompts/index.mjs'
+import { markNothingMade } from '../metering/context.mjs'
 import { parseExport } from './import-archive.mjs'
 
 export const PROPOSE_TOOL_NAME = 'propose_facts'
@@ -175,7 +176,9 @@ export function createProfileImport(deps) {
             throw new ImportError('reply-unavailable', WORDS.failed)
           }
           const { proposed } = proposedImportFacts(raw, { sample: parsed.sample, known: listed?.facts || [] })
-          return { ...out, proposed, ...(!proposed.length && { say: WORDS.nothing(parsed.label) }) }
+          if (proposed.length) return { ...out, proposed }
+          markNothingMade()
+          return { ...out, proposed, say: WORDS.nothing(parsed.label) }
         })
       } finally {
         await release()

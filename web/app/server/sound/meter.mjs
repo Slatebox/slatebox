@@ -5,12 +5,13 @@
 //     order   { userId, ref, costMicros, model }
 //     throws  only when nothing was charged: make failed, or the person can not pay (a refusal, which has a name in `error`)
 
+// (not allOrNothing, whose charges wait until the request ends: by then the piece is on the slate, and a refusal would come too late)
 /** One piece is one use of generated media with a fixed price, as a generated picture is: the included amount, then the balance. */
 export function createMusicMeter({ runAIAction, chargeFixed, log = null }) {
   return async function meter({ userId, ref, costMicros, model }, make) {
     let kept = null
     try {
-      return await runAIAction({ feature: 'presentation-music', kind: 'imageGeneration', userId, estimateMicros: costMicros, allOrNothing: true }, async () => {
+      return await runAIAction({ feature: 'presentation-music', kind: 'imageGeneration', userId, estimateMicros: costMicros }, async () => {
         const piece = await make()
         try { await chargeFixed({ ref, kind: 'imageGeneration', costMicros, model }) } catch (error) {
           if (typeof error?.error === 'string') throw error

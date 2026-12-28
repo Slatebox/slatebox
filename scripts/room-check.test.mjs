@@ -234,6 +234,37 @@ test('the page: old words are asked about, the stored ones are drawn as nobody\'
   assert.deepEqual(savePatch(slate.saveBase, slate.shows).changed.map((one) => one.id), ['b', 'mine'])
 })
 
+// 2026-12-24: after an Undo the room holds the slate of then, and is not told of an infographic kept later. Opened again, the
+// older infographic was drawn under the newer one's page, whose lines lay hidden behind it, and the next save stored that.
+test('the page: the back of an infographic stored under everything goes back there once an older room is drawn', async () => {
+  const part = (id, slot, section = 'page') => note(id, '', { sbPart: { section, slot } })
+  const page = (prefix) => [part(`${prefix}-frame`, 'backdrop'), part(`${prefix}-frame--glow-0`, 'glow'), part(`${prefix}-when--card-0`, 'card', 'when')]
+  const words = (prefix) => note(`${prefix}-title--title-0`, prefix, { sbPart: { section: 'title', slot: 'title' } })
+  const ids = (nodes) => nodes.map(({ options }) => options.id)
+  const [older, newer] = [page('ig-old1'), page('ig-new1')]
+  const loaded = doc(...newer, ...older, words('ig-old1'), words('ig-new1'), note('mine', 'M'))
+  const orders = []
+  const open = (shows) => {
+    const slate = canvas(loaded)
+    slate.invoker.onNodeToBack = ({ data }) => { orders.push(data.order); slate.shows = { ...slate.shows, nodes: data.order.map((id) => slate.shows.nodes.find((one) => one.options.id === id)) } }
+    slate.shows = shows
+    slate.collab.joined = true
+    return slate
+  }
+  const slate = open(doc(...older, words('ig-old1'), ...newer, note('mine', 'M'), words('ig-new1'), note('mate', 'By a teammate')))
+  await check(slate).done
+  assert.deepEqual(ids(slate.shows.nodes), [...ids(newer), ...ids(older), 'ig-old1-title--title-0', 'mine', 'ig-new1-title--title-0', 'mate'], 'only the backs move, the rest stays as the room has it')
+  assert.equal(slate.others, 1, 'no step of anyone\'s undo')
+  // a page that has them there, and a slate whose first note is someone's own, are left alone
+  await check(open(loaded)).done
+  const own = canvas(doc(note('mine', 'M'), ...newer))
+  own.invoker.onNodeToBack = () => orders.push('own')
+  own.shows = doc(...newer, note('mine', 'M'))
+  own.collab.joined = true
+  await check(own).done
+  assert.equal(orders.length, 1)
+})
+
 test('the page: a room that answered while the slate was loading is drawn first, then asked about', async () => {
   const slate = canvas(doc(note('a', 'Agent words')))
   const live = slate.collab

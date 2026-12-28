@@ -4,9 +4,10 @@
 // board (and comes back if the slate is emptied). It covers only itself: a double-click on the
 // canvas around it makes the same note Add a note does (common/newNote.mjs). Theme tokens only, so
 // it reads the same in light and dark.
-import React, { useEffect, useId, useState } from 'react'
+import React, { useEffect, useId, useRef, useState } from 'react'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
+import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { keyframes } from '@mui/material/styles'
 import EditNoteIcon from '@mui/icons-material/EditNote'
@@ -23,7 +24,7 @@ import { startGroup } from '../../api/common/first-slate.mjs'
 import { useAtomValue, useSetAtom } from 'jotai'
 import { slateDrawing, slateDrawingOnCard } from '../jotai/atoms'
 import { usePayAction } from './PayNotice'
-import { drawingWayOn } from './ai/drawing.mjs'
+import { asksPerson, drawingWayOn, withAnswer } from './ai/drawing.mjs'
 import { designHere } from '../../api/common/design/flag.mjs'
 import { lazy } from '../common/guarded'
 
@@ -57,6 +58,25 @@ function useEmpty(slate, canvasId, active) {
   return empty
 }
 
+/** The place to answer what the agent asked: the answer goes out with the first words, as one request. */
+function Answer({ drawing, phone }) {
+  const [answer, setAnswer] = useState('')
+  const field = useRef(null)
+  // On a computer the caret stands in it, unless the person is writing somewhere else. A phone's keyboard would cover the question.
+  useEffect(() => {
+    const at = document.activeElement
+    if (!phone && !window.matchMedia?.('(pointer: coarse)').matches && !at?.closest?.('input, textarea, [contenteditable="true"]')) field.current?.focus({ preventScroll: true })
+  }, [phone])
+  const send = (event) => {
+    event.preventDefault()
+    if (answer.trim()) drawing.ask(withAnswer(drawing, answer))
+  }
+  return <Box component="form" onSubmit={send} data-slate-answer="" sx={{ display: 'flex', gap: space.tight, alignItems: 'stretch', mt: space.group, [compact]: { mt: space.text } }}>
+    <TextField inputRef={field} size="small" fullWidth label="Your answer" value={answer} onChange={(event) => setAnswer(event.target.value)} autoComplete="off" slotProps={{ htmlInput: { maxLength: 500 } }} />
+    <Button type="submit" variant="contained" disableElevation disabled={!answer.trim()} sx={{ borderRadius: 6, px: space.block, flexShrink: 0 }}>Send</Button>
+  </Box>
+}
+
 export default function SlateWelcome({ slate, canvasId, active, asked = false, phone = false, askOpen = false, canPick = true }) {
   const nothingYet = useEmpty(slate, canvasId, active)
   const titleId = useId()
@@ -83,7 +103,8 @@ export default function SlateWelcome({ slate, canvasId, active, asked = false, p
   const room = useCallRoom(box, { foot: phone ? 72 : 16 })
   if (!empty || (door && !onCard)) return <>{door}</>
   const undone = drawing?.state === 'nothing'
-  const wayOn = undone ? drawingWayOn(drawing, payAction) : null
+  const asks = asksPerson(drawing)
+  const wayOn = undone && !asks ? drawingWayOn(drawing, payAction) : null
   // With Ask Slatebox open beside the canvas (or under it on a phone) its boards are in sight already.
   const boardsInSight = askOpen && canPick
   const where = phone ? 'below' : 'from Ask Slatebox'
@@ -104,16 +125,18 @@ export default function SlateWelcome({ slate, canvasId, active, asked = false, p
       <Box sx={{ display: 'flex', justifyContent: 'center', mb: space.group, [compact]: { display: 'none' } }}>
         <TileLoader key={drawing?.state ?? 'ready'} once={drawing?.state !== 'drawing'} size={phone ? 72 : 96} />
       </Box>
-      <Typography id={titleId} component="h2" variant={phone ? 'h6' : 'h5'} sx={{ fontWeight: 700, letterSpacing: '-.02em', lineHeight: 1.15, [compact]: { typography: 'h6', fontWeight: 700 }, [bare]: { display: 'none' } }}>
-        {!drawing ? 'Your slate is ready' : !undone ? 'Drawing your slate' : drawing.answered ? 'The agent answered' : 'Nothing was drawn this time'}
+      <Typography id={titleId} component="h2" variant={phone ? 'h6' : 'h5'} sx={{ fontWeight: 700, letterSpacing: '-.02em', lineHeight: 1.15, [compact]: { typography: 'h6', fontWeight: 700 }, [asks ? tiny : bare]: { display: 'none' } }}>
+        {!drawing ? 'Your slate is ready' : !undone ? 'Drawing your slate' : asks ? 'One question first' : drawing.answered ? 'The agent answered' : 'Nothing was drawn this time'}
       </Typography>
-      <Typography variant="body1" sx={{ color: 'text.secondary', lineHeight: 1.5, mt: space.tight, mx: 'auto', maxWidth: 340,
-        [compact]: { typography: 'body2', mt: space.hair }, [tiny]: { display: 'none' } }}>{drawing ? (undone ? drawing.text : 'It usually takes less than a minute.') : lede}</Typography>
+      <Typography variant="body1" sx={{ color: asks ? 'text.primary' : 'text.secondary', lineHeight: 1.5, mt: space.tight, mx: 'auto', maxWidth: 340,
+        // (what the agent asks is read before it is answered, however low the canvas: the title and the person's own words go first)
+        [compact]: { typography: 'body2', mt: space.hair }, ...(!asks && { [tiny]: { display: 'none' } }) }}>{drawing ? (undone ? drawing.text : 'It usually takes less than a minute.') : lede}</Typography>
       {drawing?.words && <Typography variant="body2" sx={{ fontStyle: 'italic', color: 'text.primary', mt: space.text, mx: 'auto', maxWidth: 340, overflow: 'hidden', overflowWrap: 'anywhere',
-        display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: 3, [compact]: { WebkitLineClamp: 1 } }}>“{drawing.words}”</Typography>}
-      <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: space.tight, mt: space.group, [compact]: { mt: space.text }, [bare]: { mt: 0 } }}>
+        display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: 3, [compact]: { WebkitLineClamp: 1 }, ...(asks && { [tiny]: { display: 'none' } }) }}>“{drawing.words}”</Typography>}
+      {asks && <Answer key={drawing.aid} drawing={drawing} phone={phone} />}
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: space.tight, mt: asks ? space.text : space.group, [compact]: { mt: space.text }, [bare]: { mt: 0 } }}>
         {wayOn && <Button variant="contained" disableElevation size={phone ? 'medium' : 'large'} onClick={wayOn.run} sx={{ borderRadius: 6, px: space.block }}>{wayOn.label}</Button>}
-        <Button variant={drawing ? 'outlined' : 'contained'} disableElevation size={phone ? 'medium' : 'large'} startIcon={<EditNoteIcon />} onClick={() => addNoteInView(slate, canvasId)}
+        <Button variant={asks ? 'text' : drawing ? 'outlined' : 'contained'} disableElevation size={phone ? 'medium' : 'large'} startIcon={<EditNoteIcon />} onClick={() => addNoteInView(slate, canvasId)}
           sx={{ borderRadius: 6, px: space.block }}>Add a note</Button>
         {canPick && !boardsInSight && !drawing && <Button variant="outlined" size={phone ? 'medium' : 'large'} startIcon={<DashboardCustomizeOutlined />}
           onClick={() => requestLibrary({ start: startGroup(Meteor.user()?.profile?.start) ? { group: startGroup(Meteor.user()?.profile?.start) } : {} })} sx={{ borderRadius: 6, px: space.block }}>Pick a board</Button>}

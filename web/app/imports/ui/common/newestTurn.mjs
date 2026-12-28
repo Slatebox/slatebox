@@ -26,12 +26,13 @@ const LINES = 80
  * (paysHere): then the foot is in sight, with the buttons.
  * Where that leaves no room for the first lines of the answer (over Keep and Discard, on a phone), the answer itself is at the top.
  * What the person has to choose from ([data-turn-choices]) comes before the question: as much of it as fits is in sight.
+ * It is null too when that exchange ends in a choice that waits for the person (SuggestionChoice): Keep and Discard are at the foot.
  */
 export function newestTop(el) {
   const gone = glided(el.firstElementChild)
   const turns = el.querySelectorAll('[data-chat-turn]')
   const last = turns[turns.length - 1]
-  if (!last) return null
+  if (!last || last.querySelector('[data-suggestion-choice="pending"]')) return null
   const before = turns[turns.length - 2]
   const start = last.dataset.chatTurn !== 'you' && before?.dataset.chatTurn === 'you' ? before : last
   const top = start.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop - gone

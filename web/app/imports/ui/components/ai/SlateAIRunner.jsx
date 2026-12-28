@@ -188,7 +188,7 @@ export default function SlateAIRunner({
       // outstanding requqests will be set to false in AIContentListener.jsx
       setAIContext(entireAIContext)
       onAIContextReady?.(entireAIContext)
-      setDrawing({ shareId: slate.shareId, state: 'drawing', words: userMessage, aid: entireAIContext?.aid, retry: () => draw(resp, userMessage) })
+      setDrawing({ shareId: slate.shareId, state: 'drawing', words: userMessage, aid: entireAIContext?.aid, firstNote: initResult.firstNote, ask, retry: () => draw(resp, userMessage) })
     } else if (resp.slateTemplateId && !hasNotes(slate)) {
       // the user wants to see the template but maybe not use it yet...
       try {

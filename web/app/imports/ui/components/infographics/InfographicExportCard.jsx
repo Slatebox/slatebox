@@ -21,7 +21,7 @@ import { PNG_SCALES, THEME_FONTS } from '../../../api/common/infographics/contra
 import { missingPicturesWords } from '../../common/exportPictures.mjs'
 import useOutsideApps from '../../common/useOutsideApps'
 import PhotosComing, { usePhotoWait } from '../../common/PhotosComing.jsx'
-import { a11yOf, CANVA_LABELS, EXPORT_LABELS, exportNameOf, frameOf, recordOf, unapprovedFacts, usedFontsOf } from './infographic-export.mjs'
+import { a11yOf, CANVA_LABELS, EXPORT_LABELS, exportNameOf, exportTitleOf, frameOf, pagesOf, recordOf, unapprovedFacts, usedFontsOf } from './infographic-export.mjs'
 
 const svgText = (out) => (typeof out === 'string' ? out : out?.svg || '')
 
@@ -35,7 +35,8 @@ export default function InfographicExportCard({ slateJSON, shareId, onExport, sa
   const record = recordOf(json)
   if (!record) return null
   const frame = frameOf(json)
-  const name = record.content?.title || json?.options?.name
+  const name = exportTitleOf(json, record)
+  const pages = pagesOf(json)
   const open = unapprovedFacts(record)
 
   const run = async (what, fn) => {
@@ -99,7 +100,7 @@ export default function InfographicExportCard({ slateJSON, shareId, onExport, sa
   return (
     <Box component="section" aria-labelledby="ig-export-heading" sx={{ border: 1, borderColor: 'divider', borderRadius: 2, p: 2, display: 'grid', gap: 1.5 }}>
       <Typography id="ig-export-heading" variant="subtitle1" component="h3" sx={{ fontWeight: 700 }}>Infographic</Typography>
-      <Typography variant="body2" color="text.secondary">Just the page, at its own size{frame ? ` (${Math.round(frame.width)} x ${Math.round(frame.height)})` : ''}.</Typography>
+      <Typography variant="body2" color="text.secondary">{pages > 1 ? `Your ${pages} infographics in one picture` : 'Just the page, at its own size'}{frame ? ` (${Math.round(frame.width)} x ${Math.round(frame.height)})` : ''}.</Typography>
       {open.length > 0 && (
         <Typography variant="body2" color="warning.main">
           {open.length === 1 ? '1 number has' : `${open.length} numbers have`} no source and no OK yet: {open.map((f) => f.display).join(', ')}.

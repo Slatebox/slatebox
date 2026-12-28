@@ -31,7 +31,7 @@ const fail = (status, code, message, details) => new StartError(code, message, s
  * Shared by a tile's build (tiles-core.mjs) and a start conversation's (this file).
  * → the library item ids, in the boards' order. `onSaved(ids)` runs after each one is kept.
  */
-export async function draftBoards({ draft, library }, { principal, user, boards, summary, facts = '', madeFor, skip = 0, fallbackTitle = 'Board', onSaved = null }) {
+export async function draftBoards({ draft, library, partMade }, { principal, user, boards, summary, facts = '', madeFor, skip = 0, fallbackTitle = 'Board', onSaved = null }) {
   const ids = []
   for (const [index, board] of boards.entries()) {
     if (index < skip) continue
@@ -45,6 +45,8 @@ export async function draftBoards({ draft, library }, { principal, user, boards,
     const saved = await library.saveMade(principal, { workshop: { ...made, title }, title, summary: board.why, madeFor })
     ids.push(saved.itemId)
     if (onSaved) await onSaved(ids)
+    // this one is theirs, whatever comes of the next (metering/context.mjs)
+    await partMade?.()
   }
   return ids
 }

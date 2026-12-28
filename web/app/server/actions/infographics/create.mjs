@@ -3,18 +3,27 @@
 // one agent request). On a slate it is placed beside what is there as agent edits people keep or discard (an agent's
 // save, or mode propose: the picker's "Use this one"); a person's save is one edit; without shareId it becomes a new
 // private slate. Numbers no source holds land only when the person said yes (approve).
+import { randomInt } from 'node:crypto'
 import { defineAction } from '../registry.mjs'
 import { problem } from '../errors.mjs'
 import { shareIdInput } from '../slate-schemas.mjs'
 import { placementOn, refuseOwnDrawing, unpausedSlate } from '../slate-import-core.mjs'
 import { DEFAULT_FRAME, RECORD_MAX_CHARS } from '../../../imports/api/common/infographics/contract.mjs'
+import { withOwnGhosts } from '../../agents/suggestions.mjs'
 import { contentProblems } from '../../infographics/content.mjs'
 import { agentFacts, needsApproval, speaksForPerson, withApprovals, withoutApprovals } from '../../infographics/facts.mjs'
 import { landOnNewSlate, landOnSlate, notesIn } from '../../infographics/land.mjs'
 import { hasSources, planFor } from './plan.mjs'
-import { TOOLSET, approveInput, askFor, configOf, contentInput, costOutput, frameInput, layoutInput, run, serviceOf, sourcesInput, themeInput } from './shared.mjs'
+import { TOOLSET, approveInput, askFor, configOf, contentInput, costOutput, frameInput, landing, layoutInput, run, sayingUncharged, serviceOf, shownWords, sourcesInput, themeInput } from './shared.mjs'
+
+// A slate's note ids are never used twice. The room of an open slate, and every page that joins it, remembers by id what an Undo
+// or a delete took away, so notes that came back under the same ids (ig-1-title ...) would be taken away again. A Keep in Ask
+// Slatebox, which saves one preview once, uses those its preview showed (principal.page, exec/conversation.mjs).
+const FEWEST = 36 ** 5
+const newPrefix = () => `ig-${randomInt(FEWEST, 36 * FEWEST).toString(36)}`
 
 const MESSAGE = 'Made an infographic slate'
+const FAILURE = { code: 'infographic_create_failed', message: 'The infographic could not be made. Retry with the same key.' }
 
 /**
  * The operations of one compiled variant, with its provenance in them (stored under the slate's infographic key, v2:
@@ -88,13 +97,13 @@ export default defineAction({
     },
     required: ['ok', 'mode', 'shareId', 'outcome', 'notes', 'message'],
   },
-  failure: { code: 'infographic_create_failed', message: 'The infographic could not be made. Retry with the same key.' },
+  failure: FAILURE,
   tool: {
     name: 'create_infographic',
     title: 'Make an infographic on a slate',
     description: 'Land an infographic as editable notes: a planned look (planId, variant), your own content, or in one step from a brief, text, pages or notes. On a slate it is a suggestion people keep or discard; without shareId a new private slate. Unsourced numbers need the person\'s yes (approve).',
   },
-  async handler(principal, input, ctx) {
+  handler: sayingUncharged(FAILURE, async (principal, input, ctx, made) => {
     const service = serviceOf(ctx.deps)
     const given = [input.planId !== undefined, input.content !== undefined, hasSources(input)].filter(Boolean).length
     if (given !== 1) throw problem(400, 'invalid_request', 'Give planId, content, or what to make it from (brief, text, urls, noteIds): one of them.')
@@ -104,7 +113,12 @@ export default defineAction({
     if (slate) refuseOwnDrawing(slate, 'an infographic')
     const user = slate ? null : await ctx.deps.loadUser(principal.userId)
     if (!slate && (!user || user.isAnonymous)) throw problem(403, 'registration_required', 'Create an account to do this.')
-    const placement = slate ? placementOn(slate) : null
+    // an agent's yes to numbers lands only as a suggestion: refused before anything is planned
+    const person = speaksForPerson(principal)
+    if (!person && input.approve?.length && !slate)
+      throw problem(403, 'needs_person', 'Only the person says yes to numbers with no source. Place it on a slate (shareId) as a suggestion they keep, or let them make it.')
+    // beside what is there and what is suggested there
+    const placement = slate ? placementOn(withOwnGhosts(slate, await ctx.deps.suggestions?.list(slate._id) || [])) : null
     const origin = placement?.origin || { x: 0, y: 0 }
     // what to lay out: a kept plan, the caller's content, or a plan made now
     let content
@@ -113,7 +127,8 @@ export default defineAction({
     let prompts = []
     let planId = input.planId ?? null
     let cost = null
-    // what fitting the page into one plan left out (pipeline.mjs), said with the result, never silently
+    // what a board still hides (plan.mjs readersSlate), and what fitting the page into one plan left out (pipeline.mjs): said with the result, never silently
+    let hidden = []
     let leftOut = ''
     let ofClassSlate = null
     if (input.planId !== undefined) {
@@ -129,26 +144,25 @@ export default defineAction({
       if (problems.length) throw problem(422, 'invalid_content', 'That content cannot be laid out.', { details: { problems: problems.slice(0, 12) } })
       variants = (content.variants?.length ? content.variants : [{ styleId: 'editorial', layout: 'stack' }]).map((v, i) => ({ variantId: `v${i + 1}`, styleId: v.styleId, layout: v.layout, fixes: [] }))
     } else {
-      const made = await planFor(principal, input, ctx, { slate, previews: false, reuse: true })
-      content = made.plan.content
-      planId = made.plan.planId
-      prompts = made.plan.prompts
-      cost = made.cost
-      leftOut = typeof made.plan.leftOut === 'string' ? made.plan.leftOut : ''
-      variants = made.plan.variants.map(({ variantId, styleId, layout, fixes }) => ({ variantId, styleId, layout, fixes }))
+      const planned = await planFor(principal, input, ctx, { slate, previews: false, reuse: true })
+      content = planned.plan.content
+      planId = planned.plan.planId
+      prompts = planned.plan.prompts
+      cost = planned.cost
+      hidden = planned.hidden
+      leftOut = typeof planned.plan.leftOut === 'string' ? planned.plan.leftOut : ''
+      variants = planned.plan.variants.map(({ variantId, styleId, layout, fixes }) => ({ variantId, styleId, layout, fixes }))
     }
+    made.planId = planId
     // the person's yes on numbers no source holds; without it they never land. An agent's own content carries no
     // approval and no source the server read; an agent's approve list lands only as a suggestion the person keeps.
-    const person = speaksForPerson(principal)
     const typed = input.content !== undefined
     const facts = typed && !person ? agentFacts(content.facts) : typed ? content.facts : withoutApprovals(content.facts)
-    if (!person && input.approve?.length && !slate)
-      throw problem(403, 'needs_person', 'Only the person says yes to numbers with no source. Place it on a slate (shareId) as a suggestion they keep, or let them make it.')
     content = { ...content, facts: withApprovals(facts, input.approve) }
     const waiting = needsApproval(content.facts)
-    if (waiting.length) {
+    if (waiting.length)
       throw problem(409, 'needs_approval', `${waiting.length} ${waiting.length === 1 ? 'number has' : 'numbers have'} no source. Ask the person whether to use ${waiting.length === 1 ? 'it' : 'them'}, then pass the ids they accept as approve (or change the content).`, { details: { facts: askFor(content.facts, waiting), planId } })
-    }
+    if (planId) await service.plans.refused?.(planId, false)
     const picked = pickVariant(variants, input.variant)
     const look = { styleId: input.styleId || picked.styleId, layout: input.layout || picked.layout, frame: frame || DEFAULT_FRAME }
     const changedLook = look.styleId !== picked.styleId || look.layout !== picked.layout
@@ -156,21 +170,22 @@ export default defineAction({
     // the person's background stays. The credit links to the slate's canvas (a new slate's: written when it is made).
     const creditLink = slate ? new URL('/canvas/' + slate.shareId, ctx.deps.appOrigin()).href : undefined
     const builtAt = new Date(typeof ctx.now === 'function' ? ctx.now() : Date.now()).toISOString()
-    const compiled = await run(() => service.compile(content, { ...look, origin, seed: 1, fixes: changedLook ? [] : picked.fixes || [], background: !slate, creditLink, builtAt, ...(placement && { existingIds: placement.existingIds }) }))
+    const compiled = await run(() => service.compile(content, { ...look, origin, seed: 1, fixes: changedLook ? [] : picked.fixes || [], background: !slate, creditLink, builtAt, ...(slate && { prefix: principal.page ?? newPrefix() }) }))
     const { operations } = landingOperations(compiled, prompts.length ? { prompts } : {})
     // (a new slate's message names its theme background: the engine changes a background only when the words ask)
     const message = slate ? `${MESSAGE}: ${content.title}` : `${MESSAGE}: ${content.title}, on its theme background`
     // a plan made from a class slate's notes lands on another slate: that one holds their words from then on
     if (slate && ofClassSlate && ofClassSlate.shareId !== slate.shareId && ctx.mode !== 'preview') await ctx.deps.markClassCopy?.(slate._id, ofClassSlate.mark)
-    const landed = slate
-      ? await landOnSlate(principal, slate, operations, ctx, { message, propose: ctx.mode === 'propose', suggestOnly: !person && Boolean(input.approve?.length) })
-      : await landOnNewSlate(principal, user, operations, ctx, { name: input.name || content.title, message, projectId: input.projectId, ...(ofClassSlate && { extra: { classCopy: ofClassSlate.mark } }) })
+    const landed = await landing(service, principal, ctx, { planId, shareId: slate?.shareId ?? null, mark: builtAt }, () => (slate
+      ? landOnSlate(principal, slate, operations, ctx, { message, propose: ctx.mode === 'propose', suggestOnly: !person && Boolean(input.approve?.length) })
+      : landOnNewSlate(principal, user, operations, ctx, { name: input.name || content.title, message, projectId: input.projectId, ...(ofClassSlate && { extra: { classCopy: ofClassSlate.mark } }) })))
     const url = landed.body.shareId ? new URL('/canvas/' + landed.body.shareId, ctx.deps.appOrigin()).href : null
     const notes = notesIn(operations)
     const said = landed.body.outcome === 'suggested'
       ? `Suggested "${content.title}" on the slate (${notes} notes) for people to keep or discard.`
       : landed.body.outcome === 'preview' ? `"${content.title}" would place ${notes} notes.` : `Made "${content.title}" (${notes} notes).`
-    const told = leftOut ? `${said} ${leftOut}` : said
+    const told = [said, leftOut, ...hidden.map((words) => `${words}, so this was made without ${/^1 note /.test(words) ? 'it' : 'them'}.`)].filter(Boolean).join(' ')
+    const charged = ctx.mode === 'preview' ? await shownWords(service, planId) : ''
     return {
       status: landed.status,
       body: {
@@ -178,8 +193,8 @@ export default defineAction({
         title: content.title, variant: { variantId: picked.variantId, ...look }, notes, planId,
         // the other looks of the plan, so a person can compare them and use another (the conversation's picker)
         ...(planId && variants.length > 1 && { looks: variants.map(({ variantId, styleId, layout, fixes }) => ({ variantId, styleId, layout, fixes: fixes || [] })) }),
-        ...(landed.body.suggestions && { suggestions: landed.body.suggestions }), ...(ctx.mode === 'preview' && { operations }), ...(cost && { cost }), ...(leftOut && { leftOut }), message: told,
+        ...(landed.body.suggestions && { suggestions: landed.body.suggestions }), ...(ctx.mode === 'preview' && { operations }), ...(cost && { cost }), ...(leftOut && { leftOut }), message: told + (charged && ` ${charged}`),
       },
     }
-  },
+  }),
 })

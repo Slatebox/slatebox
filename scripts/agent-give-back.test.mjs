@@ -34,7 +34,7 @@ const stand = (key, given = {}) => {
 }
 
 stand('server/methods/ai/req', { default: model })
-stand('server/metering/meteor', { canStartAI: async () => true, aiRefusal: async () => null, meterSettings: async () => structuredClone(DEFAULT_METERING), proSummaryFor: () => null, meterOn: () => true })
+stand('server/metering/meteor', { canStartAI: async () => true, aiRefusal: async () => null, meterSettings: async () => structuredClone(DEFAULT_METERING), proSummaryFor: () => null, meterOn: () => true, bills: null, checkMadeWith() {} })
 stand('server/methods/ai/ai-settings', { surfaceOffFor: async () => null, resolveRequestConnection: async () => connection, auxCredential: async () => null, guardedFetch: () => fetch })
 stand('server/ai-control/index.mjs', { snapshotHolder: { current: () => null } })
 stand('server/methods/creative-slates', {
@@ -49,6 +49,7 @@ for (const key of ['server/methods/images', 'server/methods/stabilityai', 'serve
 await import('../web/app/server/methods/workshops.js')
 const { draftForAgent, chatForAgent } = await import('../web/app/server/methods/workshops.js')
 const { createInfographicsService } = await import('../web/app/server/infographics/meteor.js')
+const { notCharged } = await import('../web/app/server/infographics/budget.mjs')
 const { planInfographic, makeHero } = await import('../web/app/server/infographics/pipeline.mjs')
 const { createPresentationFor, planDeckPointsFor } = await import('../web/app/server/methods/presentations.js')
 const { Meteor } = await import('meteor/meteor')
@@ -82,7 +83,50 @@ const KINDS = {
   'hero picture that cannot be stored': () => { picture = async () => png(); storing = async () => { throw new Error('storage is down') }; return service.makePicture(principal, { prompt: 'bees', width: 512, height: 512, shareId: 'its-slate' }) },
 }
 
-for (const [kind, run] of Object.entries(KINDS)) {
+// an infographic that ends with nothing made charges nobody (owner, 2026-12-21): the free request goes back. What it cost
+// stays on the person's day and Cloud's, as for every free request that made nothing, so no daily limit gets weaker (a network
+// address counts money for guests only: nothing-made-ceilings.test.mjs)
+const FREE_FAILURES = ['infographic', 'hero picture that cannot be stored']
+for (const kind of FREE_FAILURES) {
+  test(`${kind}: a failure with nothing made gives the request back, however often it fails; its cost stays on the person's day and Cloud's. After six in a row the person waits a little`, async () => {
+    const w = await world()
+    const cloudDay = () => w.stores.counters.get(`global:${dayKey(NOW)}`) || {}
+    answers = [FAILED]
+    let last = null
+    // (what a picture's own error cost is put in words by its action)
+    const said = () => (last.unmade ? notCharged(last.unmade) : last.message)
+    const fails = () => quiet(() => KINDS[kind]().then((out) => { last = out?.refused ? out : null; assert.ok(last, 'it cannot be made') }, (error) => { last = error }))
+    const requestBack = (i) => {
+      const place = w.stores.counters.get(`address:agent:203.0.113.9:${dayKey(NOW)}`)
+      assert.deepEqual([day(w).agentMicros, day(w).agentHeldMicros || 0, day(w)[AGENT_FIELD]], [cloudDay().agentMicros, 0, 0], `${i}`)
+      assert.deepEqual([place[AGENT_FIELD], place.agentMicros || 0, place.agentHeldMicros || 0], [0, 0, 0], `${i}`)
+    }
+    for (let i = 1; i <= 6; i++) {
+      await fails()
+      assert.ok(cloudDay().agentMicros >= i * COST, `${i}: ${cloudDay().agentMicros}`)
+      requestBack(i)
+      assert.match(said(), /This didn't use any of today's free requests\./)
+    }
+    assert.equal([...w.events.values()].reduce((sum, event) => sum + event.costMicros, 0), cloudDay().agentMicros)
+    // again and again: the wait ends it, before the agent is asked anything, so nothing more is counted on anybody's day
+    const ours = cloudDay().agentMicros
+    for (let i = 0; i < 60; i++) {
+      await fails()
+      assert.match(said(), /^Slatebox couldn't make this one\. Nothing was charged\. Try again in a few minutes/)
+      requestBack(i)
+    }
+    assert.equal(cloudDay().agentMicros, ours, 'and Slatebox pays for no more of them')
+  })
+  test(`${kind}: five that made nothing keep no other feature waiting`, async () => {
+    const w = await world()
+    answers = [FAILED]
+    for (let i = 0; i < 5; i++) await quiet(() => KINDS[kind]().catch(() => {}))
+    await quiet(() => assert.rejects(draft()))
+    assert.ok(day(w).agentMicros >= COST, 'a board draft still runs')
+  })
+}
+
+for (const [kind, run] of Object.entries(KINDS).filter(([name]) => !FREE_FAILURES.includes(name))) {
   test(`${kind}: a failure with nothing made gives the request back, and its cost still counts`, async () => {
     const w = await world()
     answers = [FAILED]
@@ -154,10 +198,15 @@ test('a hero picture paid with credits that cannot be read or stored costs the p
   storing = async () => { throw new Error('storage is down') }
   await quiet(() => assert.rejects(service.makePicture(principal, { prompt: 'bees', width: 512, height: 512, shareId: 'its-slate' }), /storage is down/))
   assert.deepEqual(left(), [5_000_000, 0])
-  assert.ok(w.stores.counters.get(`global:${dayKey(NOW)}`)?.absorbedMicros > 0, 'Slatebox paid for it')
+  // counted as what was made and never charged (metering/when-made.mjs), not as a provider attempt that failed
+  assert.ok(w.stores.counters.get(`global:${dayKey(NOW)}`)?.unchargedMicros > 0, 'Slatebox paid for it')
   storing = async () => ({ url: '/p.png', key: 'k' })
-  assert.equal((await service.makePicture(principal, { prompt: 'bees', width: 512, height: 512, shareId: 'its-slate' })).url, '/p.png')
-  assert.ok(left()[0] < 5_000_000)
+  const made = await service.makePicture(principal, { prompt: 'bees', width: 512, height: 512, shareId: 'its-slate' })
+  assert.equal(made.url, '/p.png')
+  // set aside while it is on its way, paid for once it is on the slate (infographics/kept.mjs landAndSettle)
+  assert.deepEqual([left()[0], left()[1] > 0], [5_000_000, true])
+  await w.bills.settle(made.bill, true)
+  assert.deepEqual([left()[0] < 5_000_000, left()[1]], [true, 0])
 })
 
 test('a request inside another is the outer one\'s: a part that failed beside something made gives nothing back', async () => {
@@ -178,7 +227,8 @@ test('presentations: points and a plan the agent could not make are given back',
     await quiet(() => planDeckPointsFor({ userId: 'u1', topic: 'Bees' }).then((outline) => assert.equal(outline, null), (error) => assert.equal(error.error, 'points-unavailable')))
     assert.equal(plans(), 0, JSON.stringify(bad))
   }
-  assert.equal(day(w).freeMicros, 2 * COST, 'their cost still counts')
+  // a guest's free use: nothing of it is left on their day, and what the two cost counts toward the day's limit of them
+  assert.deepEqual([day(w).freeMicros || 0, day(w).givenBack, day(w).givenBackMicros], [0, 2, 2 * COST])
   answers = [FAILED]
   const nodes = ['One', 'Two', 'Three', 'Four'].map((text, i) => ({ options: { id: `n${i}`, text, xPos: i * 300, yPos: 0, width: 200, height: 80 } }))
   const made = await quiet(() => createPresentationFor({ userId: 'u1', preview: true, content: { options: { name: 'Bees' }, nodes } }))
@@ -188,4 +238,20 @@ test('presentations: points and a plan the agent could not make are given back',
   // Restated (3D on by default, 2026-12-25): with 3D a plan is the points and how each is drawn (looks)
   assert.match((await planDeckPointsFor({ userId: 'u1', topic: 'Bees' })).outline, /Why bees/)
   assert.equal(plans(), 1, 'points that were made are counted')
+})
+
+// A drawing on a new slate goes on after its method has answered (keepActionOpen): that it made nothing is known later.
+test('work that ran on after the answer and made nothing gives its request back; one that made something keeps it', async () => {
+  const w = await world()
+  const { keepActionOpen, markEmptyDrawing } = await import('../web/app/server/metering/context.mjs')
+  const later = (made) => runAIAction({ feature: 'generation' }, async () => {
+    keepActionOpen((async () => { await new Promise((resolve) => setTimeout(resolve, 5)); await charge(); if (!made) markEmptyDrawing() })())
+    return 'started'
+  })
+  await later(true)
+  await new Promise((resolve) => setTimeout(resolve, 40))
+  assert.equal(day(w)[AGENT_FIELD], 1)
+  await later(false)
+  await new Promise((resolve) => setTimeout(resolve, 40))
+  assert.equal(day(w)[AGENT_FIELD], 1, 'given back')
 })

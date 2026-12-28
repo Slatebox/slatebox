@@ -581,6 +581,23 @@ test("a task canceled while the Slatebox agent works it is not saved", async (t)
   assert.ok(!doc.log.some((e) => e.kind === "done"));
 });
 
+test("an infographic planned for a task that was canceled meanwhile gives back what it held", async (t) => {
+  const { w, tasks } = world(t);
+  const given = [];
+  let asked;
+  const conversation = {
+    preview: async () => {
+      await tasks.cancel("slate-1", asked._id, { label: "Ada", person: true }, "Never mind");
+      return { labels: [], writes: [], planIds: ["plan-1"] };
+    },
+  };
+  const teammate = createTeammate({ tasks, registry: w.registry, conversation, resolveBoard: async (shareId) => structuredClone(w.slate(shareId)), giveBack: async (userId, planIds) => given.push([userId, ...planIds]), log: () => {} });
+  asked = await tasks.create({ slate: w.slate("demo"), by: { userId: "owner", label: "Ada" }, text: "Make an infographic about bread", assignee: "slatebox" });
+  await teammate.run(asked);
+  assert.equal((await tasks.load("slate-1", asked._id)).status, "canceled");
+  assert.deepEqual(given, [["owner", "plan-1"]]);
+});
+
 test("stuck claims expire: a Slatebox task left working fails with a reason, an outside agent's reopens; a live run is left alone", async () => {
   const { tasks, tick } = store();
   const mine = await tasks.create({ slate, by: ada, text: "Mine", assignee: "slatebox" });

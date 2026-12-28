@@ -239,6 +239,7 @@ export const BUILD_WORDS = Object.freeze({
   providerBusy: 'The agent\'s model is busy or out of credit just now. Your answers are kept: try again in a few minutes.',
   providerRefused: 'The agent\'s model turned the request down. Your answers are kept: try again later, or ask an admin to check the model in AI control.',
   providerDown: 'The agent\'s model did not answer just now. Your answers are kept: try again in a moment.',
+  givenBack: 'It didn\'t use one of today\'s course builds.',
 })
 
 // a model provider's own answer to a failed call ("HTTP 402: Billing verification failed... go here: https://..."),
@@ -2827,6 +2828,34 @@ export function createPublicCourseBuilder({
     return true
   }
 
+  const dayOf = (at) => new Date(at).toISOString().slice(0, 10)
+  // A build that ended with nothing drafted: the build, and a free try of a course from resources, are the person's again.
+  // Trying the same draft again takes a build again (buildAgain). Only on the UTC day the build was taken: a later day's
+  // count never held it. Once per try, whichever tab or server sees it end. → whether the build came back
+  async function giveBackFailed(principal, person, draftId) {
+    const draft = await drafts.findOne({ _id: draftId }).catch(() => null)
+    if (!draft || draft.script) return false
+    if (draft.mode === 'resources' && draft.build?.resourceTry && !draft.tryReturned && caps.giveBackResourceTry) {
+      const marked = await drafts.updateOne({ _id: draftId, tryReturned: { $ne: true } }, { $set: { tryReturned: true } })
+      if (marked?.matchedCount) await caps.giveBackResourceTry({ userId: person.userId }).catch(() => null)
+    }
+    if (!caps.giveBackBuild || !draft.build || dayOf(draft.buildAt || draft.createdAt || now()) !== dayOf(now())) return false
+    const marked = await drafts.updateOne({ _id: draftId, buildReturned: { $ne: true } }, { $set: { buildReturned: true } }).catch(() => null)
+    if (!marked?.matchedCount) return false
+    const given = await caps.giveBackBuild({ userId: person.userId, address: principal?.address, build: draft.build, failed: true }).catch(() => null)
+    if (given) await drafts.updateOne({ _id: draftId }, { $set: { buildAgain: true } })
+    return Boolean(given)
+  }
+  // Builds a stopped server left with no draft come back when the person starts another, so a restart never costs one.
+  async function settleStopped(principal, person) {
+    const before = new Date(now().getTime() - PUBLIC_BUILD_LIMITS.workingMinutes * 60_000)
+    const left = await drafts.find({ userId: person.userId, stage: 'working', updatedAt: { $lt: before }, expiresAt: { $gt: now() } }, { limit: 20 }).toArray()
+    for (const draft of left.filter((one) => !one.script)) {
+      const { matchedCount } = await drafts.updateOne({ _id: draft._id, rev: draft.rev }, { $set: { stage: 'failed', working: null, failure: { code: 'stopped', message: BUILD_WORDS.stopped }, rev: draft.rev + 1 } })
+      if (matchedCount) await giveBackFailed(principal, person, draft._id)
+    }
+  }
+
   // An answer the build could not use (an empty draft, one the compiler refused) marked on the call's own record
   // (aiAudit, through the server's rejectCall: its status and a code with what went wrong, never the agent's words or
   // any key), and one line in the server log, so a failed build says why
@@ -2961,6 +2990,7 @@ export function createPublicCourseBuilder({
       if (!readSource) throw problem(501, 'not_available', 'Reading a site is not available on this server.')
     }
     const id = newId()
+    await settleStopped(principal, person)
     const build = await caps.startBuild({ userId: person.userId, buildId: id, address: principal?.address })
     const at = now()
     const draft = {
@@ -3160,6 +3190,7 @@ export function createPublicCourseBuilder({
       if (own.verdict !== 'ok') return { draftId: null, stage: 'declined', message: own.message || DECLINE_COPY.off_task }
     }
     const id = newId()
+    await settleStopped(principal, person)
     const build = await caps.startBuild({ userId: person.userId, buildId: id, address: principal?.address, resources: true })
     const at = now()
     const ordered = [...docs].sort((a, b) => (b.text?.length || 0) - (a.text?.length || 0))
@@ -3392,12 +3423,27 @@ export function createPublicCourseBuilder({
       minutes: pickedMinutes || suggestedMinutes || fallback.minutes,
       angle: angleText || (draft.mode === 'resources' ? words(draft.suggested?.angle, ANGLE_MAX_CHARS) : ''), skipped: Boolean(skip),
     }
-    // a free try given back when an earlier try of this build failed before drafting is taken again to try once more
-    if (draft.mode === 'resources' && draft.tryReturned && caps.takeResourceTry) {
-      await caps.takeResourceTry({ userId: person.userId })
-      await drafts.updateOne({ _id: draft._id }, { $set: { tryReturned: false } })
-    }
+    // one of two tabs goes on (the save names the revision it read), and only that one takes anything of the day's
     let working = await save(draft, { stage: 'working', working: 'research', interview, policy, failure: null, message: null })
+    let took = false
+    try {
+      // a build given back when an earlier try of it failed is taken again, with the same spending limit
+      if (draft.buildAgain) {
+        await caps.startBuild({ userId: person.userId, buildId: draft.build.buildId || draft._id, address: principal?.address })
+        took = true
+        await drafts.updateOne({ _id: draft._id }, { $set: { buildAgain: false, buildReturned: false, buildAt: now() } })
+      }
+      // and so is a free try
+      if (draft.mode === 'resources' && draft.tryReturned && caps.takeResourceTry) {
+        await caps.takeResourceTry({ userId: person.userId })
+        await drafts.updateOne({ _id: draft._id }, { $set: { tryReturned: false } })
+      }
+    } catch (error) {
+      // none is left: the draft waits as it was
+      if (took) await caps.giveBackBuild?.({ userId: person.userId, address: principal?.address, build: draft.build }).catch(() => null)
+      await save(working, { stage: draft.stage, working: null, interview: draft.interview ?? null, failure: draft.failure ?? null, message: draft.message ?? null, ...(took && { buildAgain: true, buildReturned: true }) }).catch(() => null)
+      throw error
+    }
     try {
       working = await research(principal, person, working)
       const drafted = await drafting(principal, person, working)
@@ -3415,14 +3461,13 @@ export function createPublicCourseBuilder({
       // a failed review leaves a usable draft: it is ready, unreviewed
       if (fresh?.script) await drafts.updateOne({ _id: draft._id }, { $set: { stage: 'ready', working: null, failure, rev: (fresh.rev || 0) + 1 } })
       else {
-        // a free try of a course from resources that failed before anything was drafted is given back
-        const giveBack = fresh?.mode === 'resources' && fresh.build?.resourceTry && !fresh.tryReturned && caps.giveBackResourceTry
-        if (giveBack) await caps.giveBackResourceTry({ userId: person.userId }).catch(() => null)
-        await drafts.updateOne({ _id: draft._id }, { $set: { stage: 'failed', working: null, failure, rev: (fresh?.rev || 0) + 1, ...(giveBack && { tryReturned: true }) } })
+        // nothing was drafted: the build, and a free try of a course from resources, are the person's again
+        if (await giveBackFailed(principal, person, draft._id)) failure.message = `${failure.message} ${BUILD_WORDS.givenBack}`
+        await drafts.updateOne({ _id: draft._id }, { $set: { stage: 'failed', working: null, failure, rev: (fresh?.rev || 0) + 1 } })
       }
       if (fresh?.script) return view(await drafts.findOne({ _id: draft._id }))
       // (the caller hears the same plain words the draft keeps, never the provider's own answer)
-      throw error?.status ? (failure.message === error.message ? error : problem(error.status, error.code || 'agent_unavailable', failure.message)) : problem(502, 'agent_unavailable', BUILD_WORDS.noDraft)
+      throw error?.status ? (failure.message === error.message ? error : problem(error.status, error.code || 'agent_unavailable', failure.message, error.details ? { details: error.details } : undefined)) : problem(502, 'agent_unavailable', failure.message)
     }
   }
 
@@ -3926,6 +3971,16 @@ export function createPublicCourseBuilder({
     if (seen.verdict !== 'ok') throw problem(422, 'declined', seen.message || DECLINE_COPY.off_task)
     if (section.versions.length >= PUBLIC_BUILD_LIMITS.versions) throw problem(409, 'too_many_versions', 'This section has been revised as often as it can be. Keep or discard it.')
     await caps.takeRevision({ userId: person.userId, build: draft.build })
+    try {
+      return await revisedDraft(principal, person, draft, { index, section, sectionId, wish })
+    } catch (error) {
+      // no revision came of it: it is not one of the build's
+      await caps.giveBackRevision?.({ build: draft.build }).catch(() => null)
+      throw error
+    }
+  }
+
+  async function revisedDraft(principal, person, draft, { index, section, sectionId, wish }) {
     const base = section.versions[section.pending ?? section.current]
     const shownSection = { sectionId, kind: section.kind, title: base.title, steps: base.steps.filter((s) => s.id !== 'overview-disclaimer').map((s) => sourceIdsOf(s, draft.sources)) }
     const response = await ask(person, draft, reviseRequest({ section: shownSection, message: wish, sources: draft.sources }), principal)

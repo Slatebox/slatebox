@@ -206,7 +206,7 @@ test("the profile integrations seam: empty where enterprise does not run, names,
 test("the methods: start, turn and keep, through core; every model call metered under interview; AI rate limits on the turns", () => {
   const methods = read("web/app/server/methods/interview.js");
   for (const name of ["interview.start", "interview.turn", "interview.keep"]) assert.match(methods, new RegExp(`'${name.replace(".", "\\.")}'`));
-  assert.match(methods, /runAIAction\(\{ feature: 'interview', userId \}, fn\)/);
+  assert.match(methods, /runAIAction\(\{ feature: 'interview', userId, allOrNothing: true \}, fn\)/);
   assert.match(methods, /surfaceOffFor\(\{ feature: 'interview', userId \}\)/);
   assert.match(methods, /resolveRequestConnection\(\{ feature: 'interview'/);
   // the no-model check is the tested rule over resolveFor's route (core.mjs routeHasNoModel), not its own reading

@@ -23,13 +23,14 @@ export function previewBarReason(reason, writeAgain, example = null) {
   return reason === writeAgain && !example ? PREVIEW_BAR.plain : reason
 }
 
-/** At the top of the canvas, in the "not kept yet" amber. `actions`: Keep changes and Discard preview (or Move anyway and Cancel). `check`: what to check on a drawing first. */
-export default function PreviewBar({ reason, actions, example = false, check = '', onOpen = null }) {
+/** At the top of the canvas, in the "not kept yet" amber. `actions`: Keep changes and Discard preview (or Move anyway and Cancel). `check`: what to check on a drawing first; `charged`: that showing it was charged. */
+export default function PreviewBar({ reason, actions, example = false, check = '', charged = '', onOpen = null }) {
   return <Paper elevation={3} role="group" aria-label={PREVIEW_BAR.label} data-preview-bar="" data-example={example ? '' : undefined}
     sx={{ position: 'absolute', top: 12, left: '50%', transform: 'translateX(-50%)', zIndex: 6, boxSizing: 'border-box',
       width: 'max-content', maxWidth: 'min(640px, calc(100% - 24px))', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1,
       px: 1.5, py: .75, borderRadius: 2, border: 1, borderColor: '#c99a3c', bgcolor: '#fdf1d8', color: '#1f3d33' }}>
     {check && <Typography variant="body2" role="note" data-preview-check="" sx={{ color: CHECK_INK.light, flex: '1 1 100%', overflowWrap: 'anywhere' }}>{check}</Typography>}
+    {charged && <Typography variant="body2" role="note" data-preview-charged="" sx={{ flex: '1 1 100%', overflowWrap: 'anywhere' }}>{charged}</Typography>}
     <Typography variant="body2" role="status" sx={{ fontWeight: 600, overflowWrap: 'anywhere', flex: '1 1 220px' }}>{reason}</Typography>
     <Box sx={{ display: 'flex', gap: .5, flexWrap: 'wrap' }}>
       {actions}

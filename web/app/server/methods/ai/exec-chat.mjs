@@ -17,6 +17,10 @@ import { designLines } from '../../exec/design-draft.mjs'
 import { tellOf, withTell } from '../../exec/tell.mjs'
 import { DESIGN_LABELS, frameAsked, pageLines } from '../../../imports/api/common/design/request.mjs'
 import { withMenuShapes } from '../../actions/shape-words.mjs'
+import { billIn, notCharged } from '../../infographics/budget.mjs'
+import { PLAN_REFUSALS } from '../../infographics/refusals.mjs'
+import { currentAIAction } from '../../metering/context.mjs'
+import { ANSWER_LOST, programWords, SERVER_FAILED_WORDS } from '../../../imports/api/common/chat-words.mjs'
 
 const CHAT_METHODS = ['slates.get', 'slates.applyOperations']
 // what the conversation may write besides a plan, where infographics are on (infographics/flag.mjs; the prompt names
@@ -73,13 +77,15 @@ export function chatPrompts({ board, shareId, message, history = [], selection =
   return [...turns, { role: 'user', content: files?.parts.length ? [{ type: 'text', text: asked }, ...files.parts] : asked }]
 }
 
+const unchangedUpdate = (write) => write.method === 'infographics.update' && write.body?.outcome === 'unchanged'
+
 // The writes a preview run made to this slate, with their exact inputs, numbered in order: plans, and infographics
 // made or changed (G2: an infographics.create the model called used to count as no change, so the model was sent back
 // until it drew the infographic as plain notes). Keep lands a previewed infographic from its plan (planId and the look
 // previewed), never by planning it again.
 export const writesTo = (result, shareId) =>
   (result?.context?.writes || [])
-    .filter((write) => (write.method === 'slates.applyOperations' || INFOGRAPHIC_METHODS.includes(write.method)) && write.input?.shareId === shareId && write.mode === 'preview')
+    .filter((write) => (write.method === 'slates.applyOperations' || INFOGRAPHIC_METHODS.includes(write.method)) && write.input?.shareId === shareId && write.mode === 'preview' && !unchangedUpdate(write))
     .map((write, index) => {
       const { mode: _mode, ...input } = write.input
       return { n: index + 1, method: write.method, input: keptInput(write.method, input, write.body), body: write.body }
@@ -99,14 +105,55 @@ export { infographicAsk }
 
 // G1 run 3 (2026-12-03): the Miro ask was routed to infographics.create, which the meter refused (ai-today), and the
 // refusal was handed to the model as a repair: it drew the comparison as plain notes. A refusal the model cannot fix
-// (the meter, the feature off, an account, the run's own time) is the person's to hear, in its own words; a plan that
-// failed or numbers that wait for a yes go back to the model, which may only call infographics.create again.
+// (the meter, the feature off, an account, the run's own time) is the person's to hear, in its own words; numbers that
+// wait for a yes go back to the model, which may only call infographics.create again.
+// 2026-12-21: a plan that failed used to go back too. The maker has already repaired it once by then (pipeline.mjs), so
+// each program that called it again ran the whole maker again: one request made and paid for three refused plans in 100
+// seconds. A refused plan now ends the turn, once, with its own message (makerRefusal), and so does a maker whose model
+// gave no answer (agent_unavailable) or that failed (any 5xx): asking again would run and charge it all again.
 const INFOGRAPHIC_STOPS = new Set([...CREDIT_REFUSALS, 'not_available', 'registration_required', 'needs_person', 'forbidden', 'not_found', 'timeout', 'exec_busy', 'rate_limited'])
 export const infographicStop = (error) => Boolean(error) && (INFOGRAPHIC_STOPS.has(error.code) || [402, 403, 429, 501].includes(Number(error.status)))
-// The direct call is the server's own one-line program around one long call (facts, plan, three looks checked): it
-// runs past exec's 30 s wall (G1 run 3: the remote-work run timed out at 35 s), so it is given its own.
+
+// The methods that ask the agent for a whole page or a change to one, so running one again costs the person again.
+const MAKERS = new Set([...INFOGRAPHIC_METHODS, 'infographics.plan'])
+const CALLS_MAKER = /\binfographics\s*\.\s*(?:create|update|plan)\b/
+// What a maker answers that another program cannot change: infographicStop, or a model that cannot do this. The program's
+// own slip (another slate, one that is not there, an address it may not open: gate.mjs, before anything runs) goes back to the model.
+const OWN_SLIPS = new Set(['out_of_scope', 'forbidden', 'not_found', 'not_here'])
+const makerStop = (call) => !OWN_SLIPS.has(call.code) && (infographicStop(call) || call.code === 'agent_unavailable')
+const NO_ANSWER = 'The agent could not answer just now. Try again in a moment.'
+
+/**
+ * A 5xx in words for a person: the server's own sentence, or ours for a 500 (its words are for a program) and for a
+ * sentence that holds an engine's error. What it says about the bill (nobody was charged) is kept, and so is a sentence
+ * about an answer that was lost, which only the slate can settle.
+ */
+function serverWords(status, message) {
+  if (ANSWER_LOST.test(message ?? '')) return message
+  if (status === 500 || programWords(message)) return [SERVER_FAILED_WORDS, billIn(message)].filter(Boolean).join(' ')
+  return message || NO_ANSWER
+}
+
+// The maker's refusal that ends the turn: what the run failed with, or what its program caught and went on from (the
+// run's calls; their words are in the run's context), unless the same run made an infographic after all.
+// direct: the run was the server's own call of the maker, so any error is the maker's. A refused plan is said as the
+// server said it, with what it says about the bill (infographics/budget.mjs nothingMadeWords). → { code, message } | null
+function makerRefusal(result, writes, direct) {
+  if (writes.some((write) => INFOGRAPHIC_METHODS.includes(write.method))) return null
+  const { error } = result ?? {}
+  const refused = (code) => Object.hasOwn(PLAN_REFUSALS, code ?? '')
+  const ends = (call) => call?.ok === false && (refused(call.code) || (MAKERS.has(call.method) && (call.status >= 500 || makerStop(call))))
+  const call = refused(error?.code) || (direct && error?.status >= 500) ? error : [...(result?.calls || [])].reverse().find(ends)
+  if (!call) return null
+  const kept = [...(result.context?.refusals || [])].reverse().find((refusal) => refusal.method === call.method && refusal.code === call.code)
+  const raw = error?.code === call.code ? error.message : kept?.message
+  if (refused(call.code)) return { code: call.code, message: [PLAN_REFUSALS[call.code], billIn(raw)].filter(Boolean).join(' ') }
+  return { code: call.code, message: serverWords(call.status, raw), ...(call.status >= 500 && { raw }) }
+}
+// One long call (facts, plan, three looks checked) runs past exec's 30 s wall (G1 run 3: the remote-work run timed out at
+// 35 s), so a program that makes one is given its own, whoever asked for it.
 export const INFOGRAPHIC_WALL_MS = 150000
-export const INFOGRAPHIC_ONLY = 'this is an infographic: make it with slatebox.infographics.create (a shorter, clearer brief when its plan failed), never draw it as notes'
+export const INFOGRAPHIC_ONLY = 'this is an infographic: make it with slatebox.infographics.create, never draw it as notes'
 
 /** infographics.create's input for an ask: the person's words as the brief (and as text when they pasted more), the pages they named, the notes they selected. */
 export function infographicCall({ shareId, message, selection = null, files = null }) {
@@ -144,7 +191,9 @@ export function failureWhy(error) {
     const hints = planErrorHints(problems)
     return `the plan was refused (invalid_operation_plan): ${grouped}${hints.length ? ` To fix it: ${hints.join(' ')}` : ''} Keep the operations that were right`
   }
-  return `${error?.code}: ${error?.message}${error?.line ? ` (line ${error.line})` : ''}`
+  // a section the program wrote itself: which one, and what it lacks
+  const wrong = error?.code === 'invalid_content' && Array.isArray(error.details?.problems) ? error.details.problems.filter((line) => typeof line === 'string').join(' ').slice(0, 2000) : ''
+  return `${error?.code}: ${error?.message}${wrong && ` ${wrong}`}${error?.line ? ` (line ${error.line})` : ''}`
 }
 
 // A program that only read (slates.get and nothing else) and wrote nothing: a look before the change,
@@ -156,8 +205,11 @@ const onlyRead = (result) => {
 
 // Why no change came back, so the person is told something they can act on:
 //   no_answer  the model answered nothing usable;  no_change  its program changed nothing here;
-//   failed     its program failed (message: the runner's words, e.g. a note it named is not there;
-//              problems: a refused plan's problems, grouped, once the repairs ran out).
+//   failed     its program failed (message: the server's words, e.g. a note it named is not there;
+//              problems: a refused plan's problems, grouped, once the repairs ran out). program: the failure is the
+//              program's own (a mistake in its code, its time, its memory), with nothing in it for a person: the message
+//              is for the log, and the person reads what happened and what to do (chat-words.mjs). server: a 500, the
+//              server's own failure: for the log too, and never called the agent's mistake.
 export class ChatUnavailable extends Error {
   constructor(message, reason = 'no_answer', extra = {}) {
     super(message)
@@ -165,6 +217,12 @@ export class ChatUnavailable extends Error {
     Object.assign(this, extra)
   }
 }
+
+// Whether a failed run is the program's own failure. The server's answers to a program's calls carry a status
+// (exec/service.mjs guestError); what the runner reports of the program itself (script_error, cpu_timeout, memory ...)
+// has none. A call written wrongly (invalid_request: a field's path and what the schema wants of it) is the program's too.
+const PROGRAM_CODES = new Set(['invalid_request', 'unknown_method', 'preview_unavailable', 'call_limit', 'output_too_large'])
+const programFailure = (error) => !Number.isInteger(error?.status) || PROGRAM_CODES.has(error.code)
 
 /**
  * A model's answer as the plain text the conversation shows: Markdown emphasis and code marks taken out, words kept
@@ -188,6 +246,40 @@ export function plainReply(text) {
 const withDesign = (tool, names) => ({ ...tool, parameters: { ...tool.parameters, properties: { ...tool.parameters?.properties,
   workedOut: { type: 'array', maxItems: 40, items: { type: 'string', maxLength: 40 }, description: 'Only for a design: each price on it that you worked out because the person asked you to (a total, half price, a raise), as it is drawn, such as "$48". Never a price they gave, and never one they did not ask for.' },
   ...(names && { design: { type: 'array', maxItems: 4, items: { type: 'string', enum: [...DESIGN_LABELS] }, description: 'Only when this call makes a new design: what it is. Leave it out when it does not.' } }) } } })
+
+// A refusal that ends an infographic ask, in its own words; the run's time limit in ours (the runner's are about a script).
+export const INFOGRAPHIC_TOOK_TOO_LONG = 'The infographic took too long to make, so nothing was added. Try again, or ask for fewer sections.'
+// (a run that ran out of time has no answer from the maker to say who would have paid: the request it ran in says it)
+export const CHANGE_TOOK_TOO_LONG = 'The change to the infographic took too long, so nothing was changed. Try again, or ask for a smaller change.'
+const tookTooLong = (method = null) => {
+  const running = currentAIAction()
+  const bill = running ? notCharged({ route: running.route, inside: true }) : ''
+  return [method === 'infographics.update' ? CHANGE_TOOK_TOO_LONG : INFOGRAPHIC_TOOK_TOO_LONG, bill].filter(Boolean).join(' ')
+}
+const stopped = (error) => new ChatUnavailable(error?.code === 'timeout' ? tookTooLong() : error?.message || 'The infographic could not be made just now.', 'failed',
+  { said: Boolean(error?.message), code: error?.code ?? null })
+
+// A program that ended with an infographic still being made: asking the model again would make another beside it.
+function endWhileMaking(result) {
+  const making = result?.calls?.find((call) => call.pending && MAKERS.has(call.method))
+  if (making) throw new ChatUnavailable(tookTooLong(making.method), 'failed', { said: true, code: 'timeout' })
+}
+
+// Numbers with no source, when the program that asked could not ask the person: in words for the person.
+const needsSourceWords = (message) => {
+  const one = /^1 number\b/.test(message ?? '')
+  return `${/^\d+ numbers? ha(?:s|ve) no source\b/.exec(message ?? '')?.[0] ?? 'Some numbers have no source'}, so your slate is as it was. Say where ${one ? 'it comes' : 'they come'} from, or ask for it without ${one ? 'that number' : 'those numbers'}.`
+}
+
+// An infographic that was refused, or never came, ends the turn with its own words, whoever asked for it. asked: the
+// person asked for an infographic; when they did not, a drawing the same run finished is their answer and stands.
+function endOnMakerRefusal(result, writes, { asked, direct = false }) {
+  if (!asked && result?.status === 'completed' && writes.length) return
+  const refused = makerRefusal(result, writes, direct)
+  if (!refused) return
+  if (refused.raw) console.error('[canvasConversation] infographic failed:', result.execId ?? '', `${refused.code}: ${refused.raw}`.slice(0, 600)) // eslint-disable-line no-console
+  throw new ChatUnavailable(refused.message, 'failed', { said: true, code: refused.code })
+}
 
 // model({system, prompts, tool}) -> {toolCall: {name, arguments} | null, text?, abort?, rejected?(code, final)}
 //   rejected: counts the call on its own record (aiAudit) as an answer that failed a quality check
@@ -234,7 +326,7 @@ async function drafted({ first, model, manifest, tool, shareId, board, message, 
   let looked = 0
   let redrafted = 0
   // an explicit ask for an infographic is made with infographics.create first; what it could not do (numbers with no
-  // source, a plan that failed) goes to the model with the runner's words, as a repair does
+  // source, a page the slate refused) goes to the model with the runner's words, as a repair does
   // (a poster may be one of facts or one to hang up: the agent says which)
   // (a change to a preview that waits is never a new one)
   const wanted = !waiting && !design && infographicsHere() && infographicAsk(message)
@@ -247,8 +339,9 @@ async function drafted({ first, model, manifest, tool, shareId, board, message, 
     last = await run(intent, code, { wallMs: INFOGRAPHIC_WALL_MS })
     const writes = writesTo(last, shareId)
     if (last.status === 'completed' && writes.length) return { result: last, writes }
+    endOnMakerRefusal(last, writes, { asked: true, direct: true })
     if (last.status !== 'completed' && infographicStop(last.error))
-      throw new ChatUnavailable(last.error?.message || 'The infographic could not be made just now.', 'failed', { said: Boolean(last.error?.message), code: last.error?.code ?? null })
+      throw stopped(last.error)
     prompts = [
       ...prompts,
       { role: 'assistant', content: `exec ${JSON.stringify({ intent, code })}` },
@@ -270,7 +363,7 @@ async function drafted({ first, model, manifest, tool, shareId, board, message, 
     if (action) return { action }
     const code = typeof args.code === 'string' ? args.code : ''
     const intent = typeof args.intent === 'string' && args.intent.trim() ? args.intent.trim().slice(0, 200) : message.slice(0, 200)
-    last = code ? await run(intent, code, wanted && /infographics\.create/.test(code) ? { wallMs: INFOGRAPHIC_WALL_MS } : undefined) : { status: 'failed', error: { code: 'invalid_request', message: 'exec needs code.' }, calls: [] }
+    last = code ? await run(intent, code, infographicsHere() && CALLS_MAKER.test(code) ? { wallMs: INFOGRAPHIC_WALL_MS } : undefined) : { status: 'failed', error: { code: 'invalid_request', message: 'exec needs code.' }, calls: [] }
     const writes = writesTo(last, shareId)
     // The program asked for the picture, however it was written: the gate turned the call away and noted it (gate.mjs
     // refuses), so nothing is drawn or paid for yet.
@@ -278,12 +371,17 @@ async function drafted({ first, model, manifest, tool, shareId, board, message, 
     if (draws && !writes.length) return { picture: true }
     if (designs && !designs.settled) design = writes.some((write) => INFOGRAPHIC_METHODS.includes(write.method)) ? null : designs.read(args.design)
     if (design) design = { ...design, workedOut: [args.workedOut ?? []].flat().slice(0, 40).map((price) => String(price).slice(0, 40)) }
+    endOnMakerRefusal(last, writes, { asked: infographic })
+    // a change in words that came to nothing is answered: nothing to keep, and asking again could be charged
+    const same = last.status === 'completed' && !writes.length && last.context?.writes?.find(unchangedUpdate)
+    if (same) throw new ChatUnavailable(same.body.message, 'no_change', { said: true })
     // an infographic ask is answered with an infographic or not at all: notes drawn to look like one are no answer
     const drawnInstead = infographic && writes.length > 0 && !writes.some((write) => write.method === 'infographics.create')
     if (last.status === 'completed' && writes.length && !drawnInstead && !draws) {
       const junk = judge ? await judge(writes, design) : null
       const tell = tellOf(args.tell, [message, waiting?.words, JSON.stringify([board?.nodes?.map(({ options }) => options?.text), writes.map(({ input }) => input?.plan?.operations?.map(({ text, texts, changes }) => [text, texts, changes?.text]))])].join('\n'))
       if (!junk) return { result: last, writes, design, ...(tell && { tell }) }
+      endWhileMaking(last)
       const final = redrafted >= redrafts
       // counted on the call's own record as an answer that failed its check (aiAudit invalid_response, placeholderDraft)
       try { await turn.rejected?.(junk.check ?? 'placeholderDraft', final) } catch { /* the count never fails the turn */ }
@@ -301,8 +399,9 @@ async function drafted({ first, model, manifest, tool, shareId, board, message, 
       ]
       continue
     }
+    endWhileMaking(last)
     if (infographic && last.status !== 'completed' && infographicStop(last.error))
-      throw new ChatUnavailable(last.error?.message || 'The infographic could not be made just now.', 'failed', { said: Boolean(last.error?.message), code: last.error?.code ?? null })
+      throw stopped(last.error)
     const look = last.status === 'completed' && looked < looks && onlyRead(last)
     if (look) looked += 1
     else failures += 1
@@ -318,7 +417,15 @@ async function drafted({ first, model, manifest, tool, shareId, board, message, 
     ]
   }
   if (last?.status === 'completed') throw new ChatUnavailable('It made no change to this slate.', 'no_change')
+  if (last?.error?.code === 'needs_approval' && last.calls?.some((call) => MAKERS.has(call.method) && call.code === 'needs_approval'))
+    throw new ChatUnavailable(needsSourceWords(last.error.message), 'failed', { said: true, code: last.error.code })
   const problems = planProblems(last?.error)
+  const program = !problems.length && programFailure(last?.error)
+  const status = last?.error?.status
+  const server = !problems.length && status >= 500
+  // a server's own sentence (no model chosen, not available here) is said as it is
+  const said = server && serverWords(status, last.error.message) === last.error.message
+  if (program || server) console.error(`[canvasConversation] ${server ? 'server' : 'program'} failed:`, last?.execId ?? '', failureWhy(last?.error).slice(0, 600)) // eslint-disable-line no-console
   throw new ChatUnavailable(last?.error?.message || 'The model could not prepare a change.', last?.error?.message ? 'failed' : 'no_answer',
-    { code: last?.error?.code ?? null, ...(problems.length && { problems: groupPlanErrors(problems) }) })
+    { code: last?.error?.code ?? null, ...(program && { program }), ...(server && { server }), ...(said && { said }), ...(problems.length && { problems: groupPlanErrors(problems) }) })
 }

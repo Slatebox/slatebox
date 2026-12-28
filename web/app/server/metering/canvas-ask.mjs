@@ -11,4 +11,7 @@
 // estimate times HOLD_ESTIMATES, or the day's money spread over the uses left, within this ceiling. 25,000 µ$ is a
 // look and a draft on a flash model, so a fresh guest's share (125,000 µ$) holds a look, a draft and a repair; the
 // person's day cap (personMicrosPerDay) is untouched and still bounds what a day of asks can cost.
-export const CANVAS_ASK_METER = Object.freeze({ feature: 'workshop', estimateMicros: 25_000, ceilingMicros: 150_000 })
+//
+// The answer comes whole (words, or a preview to Keep or not) or not at all, so an ask that ends without one costs nothing
+// (context.mjs allOrNothing).
+export const CANVAS_ASK_METER = Object.freeze({ feature: 'workshop', estimateMicros: 25_000, ceilingMicros: 150_000, allOrNothing: true })

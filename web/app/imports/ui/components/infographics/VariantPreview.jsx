@@ -3,7 +3,7 @@
 // (BrandPreviewSlate.jsx): the variant's operations applied to an empty slate (the engine's own
 // applyPlanToJSON) and loaded, then fitted to the box. Nothing here saves; picking lands the variant
 // through the agent's propose path (Keep or Discard, like any agent edit).
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import Box from '@mui/material/Box'
 import { Slatebox } from 'slateboxjs'
 import '../../../api/client/stickyShape'
@@ -72,11 +72,15 @@ export default function VariantPreview({ variant, previewId, label, ratio = 1080
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [containerId])
 
-  const key = variant ? JSON.stringify([variant.styleId, variant.layout, variant.operations?.length, variant.slate?.nodes?.length, variant.seed]) : ''
+  // all of what it draws: the same look on another page (Widescreen) often has as many operations as before
+  const key = useMemo(() => (variant ? JSON.stringify([variant.styleId, variant.layout, variant.operations, variant.slate?.nodes, variant.seed]) : ''), [variant])
+  // one after the other, so the page chosen last is the one that stays
+  const drawing = useRef(Promise.resolve())
   useEffect(() => {
     if (!ready || !slateRef.current || !variant) return undefined
     let live = true
-    ;(async () => {
+    drawing.current = drawing.current.then(async () => {
+      if (!live || !slateRef.current) return
       try {
         const json = previewJSON(variant, `pv${previewId}`)
         await slateRef.current.loadJSON(JSON.stringify(json))
@@ -86,7 +90,7 @@ export default function VariantPreview({ variant, previewId, label, ratio = 1080
         console.error('Infographic preview: the variant did not draw', error)
         if (live) setFailed(true)
       }
-    })()
+    })
     return () => { live = false }
     // Drawn again only when the variant itself changes (key).
     // eslint-disable-next-line react-hooks/exhaustive-deps

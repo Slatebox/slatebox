@@ -4,7 +4,7 @@
 import { Meteor } from 'meteor/meteor'
 import { Random } from 'meteor/random'
 import { check, Match } from 'meteor/check'
-import { runAIAction, chargeFixed } from '../metering/context.mjs'
+import { chargeMade, freeWords, runAIAction } from '../metering/context.mjs'
 import { FIXED_PRICES } from '../metering/prices.mjs'
 import { aiProviders } from '../config/index.cjs'
 import { auxCredential } from './ai/ai-settings'
@@ -49,10 +49,18 @@ async function imagesFromChoice(user, opts) {
   if (!chosen?.connection) return null
   const viaConnection = () => imagesFromConnection(chosen, opts, user._id)
   // the person's own connection costs Slatebox nothing; the operator's is counted like any generated image
-  return chosen.own ? viaConnection() : runAIAction({ feature: 'image-generation', kind: 'imageGeneration' }, async () => {
-    await chargeFixed({ ref: `image_${Random.id()}`, kind: 'imageGeneration', costMicros: FIXED_PRICES.imageGeneration, model: chosen.connection.model })
-    return viaConnection()
-  })
+  return chosen.own ? viaConnection() : runAIAction({ feature: 'image-generation', kind: 'imageGeneration' }, sayingSo(() => (
+    chargeMade({ ref: `image_${Random.id()}`, kind: 'imageGeneration', costMicros: FIXED_PRICES.imageGeneration, model: chosen.connection.model }, viaConnection, { usable: hasImage })
+  )))
+}
+
+// whether an answer holds a picture that is stored (a refusal is a row that says why)
+const hasImage = (made) => Array.isArray(made) && made.some((one) => one && !one.error)
+// A picture nobody got costs nothing, and the words of the refusal say so (metering/context.mjs).
+const sayingSo = (make) => async (action) => {
+  const made = await make(action)
+  const free = hasImage(made) || !Array.isArray(made) ? '' : freeWords()
+  return free ? made.map((one) => (one?.error && one.message ? { ...one, message: `${String(one.message).trim().replace(/([^.!?])$/, '$1.')} ${free}` } : one)) : made
 }
 
 async function imagesFromConnection(chosen, opts, userId) {
@@ -82,13 +90,13 @@ export async function generateImagesFor(user, opts) {
     // a connection chosen for generating images answers here; without one, the built-in service below
     const chosen = await imagesFromChoice(user, opts)
     if (chosen) return chosen
-    return runAIAction({ feature: 'image-generation', kind: 'imageGeneration' }, async () => {
+    return runAIAction({ feature: 'image-generation', kind: 'imageGeneration' }, sayingSo(async () => {
     // the Stability key an administrator added in Admin → AI control (sealed, opened for each
     // picture); no key is read from the settings file
     const key = await auxCredential('stability')
     if (!key?.apiKey) throw new Meteor.Error('images-unavailable', 'Generating images is not set up on this server. An administrator adds a Stability key in Admin → AI control.')
-    // A generated image has a fixed price, charged when the request is sent.
-    await chargeFixed({ ref: `image_${Random.id()}`, kind: 'imageGeneration', costMicros: FIXED_PRICES.imageGeneration, model: 'stability' })
+    // A generated image has a fixed price, charged once there is one.
+    return chargeMade({ ref: `image_${Random.id()}`, kind: 'imageGeneration', costMicros: FIXED_PRICES.imageGeneration, model: 'stability' }, async () => {
     const body = {
       height: side(opts.height),
       width: side(opts.width),
@@ -167,7 +175,8 @@ export async function generateImagesFor(user, opts) {
 
     console.log('returning images', images.length)
     return images
-    })
+    }, { usable: hasImage })
+    }))
   }
   throw new Meteor.Error('guest', GUEST_AGENT_REASON)
 }

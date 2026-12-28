@@ -11,6 +11,7 @@
 import { promptText } from '../ai-control/prompts/index.mjs'
 import { CONFIG_DEFAULTS } from '../../imports/api/common/infographics/contract.mjs'
 import { claimWords, holdsHalf, namesIn, productsIn } from './compare.mjs'
+import { sharedParts } from './wire.mjs'
 
 export const FACT_LIMITS = Object.freeze({
   sources: 8,
@@ -54,6 +55,33 @@ export const FACTS_TOOL = Object.freeze({
     required: ['facts'],
   },
 })
+const FACT = FACTS_TOOL.parameters.properties.facts.items
+// What checkFacts needs of a fact by where it comes from: without these it is dropped or printed as unsourced.
+export const FACT_NEEDS = Object.freeze({ source: ['quote'], computed: ['value', 'from', 'method'], none: [] })
+
+/**
+ * The fact sheet's schema with one form per kind of fact (wire.mjs says why): from a source given (by its id, with the
+ * quote that says it), computed (its value, the facts it is worked out from and how), or in no source. FACTS_TOOL's own
+ * parameters are the flat form of it.
+ */
+export function factsSchema(sourceIds = []) {
+  const { source: _source, quote, from, method, ...rest } = FACT.properties
+  // the prompt says what each of these is (infographic.facts), so the forms do not say it three times over
+  const every = Object.fromEntries(Object.entries(rest).map(([key, { type }]) => [key, { type }]))
+  const form = (source, own, needs) => ({
+    type: 'object',
+    properties: { ...every, source: { type: 'string', enum: source }, ...own },
+    required: [...FACT.required, ...needs],
+    additionalProperties: false,
+  })
+  const forms = [
+    ...(sourceIds.length ? [form([...sourceIds], { quote }, FACT_NEEDS.source)] : []),
+    form(['computed'], { from: { ...from, description: 'The fact ids it is worked out from; exactly 2 for difference, share, ratio and change.' }, method }, FACT_NEEDS.computed),
+    form(['none'], {}, FACT_NEEDS.none),
+  ]
+  const { facts, gaps } = FACTS_TOOL.parameters.properties
+  return sharedParts({ type: 'object', properties: { facts: { ...facts, items: { anyOf: forms } }, gaps }, required: ['facts'], additionalProperties: false })
+}
 export const factsTool = () => ({ ...FACTS_TOOL, description: promptText('tool.record_facts') })
 
 /**
@@ -61,15 +89,17 @@ export const factsTool = () => ({ ...FACTS_TOOL, description: promptText('tool.r
  * words. → a req() payload (feature set by the caller).
  */
 export function factsRequest({ brief, sources, maxFacts, maxTokens = CONFIG_DEFAULTS.factsMaxTokens }) {
+  const schema = factsSchema(sources.map((s) => s.id))
   const shown = sources.map((s) => ({ id: s.id, kind: s.kind, title: s.title, text: s.text }))
   return {
     system: promptText('infographic.facts', { maxFacts }),
     prompts: [{ role: 'user', content: [{ type: 'text', text: promptText('infographic.sources', { brief: JSON.stringify(String(brief || '').slice(0, FACT_LIMITS.briefChars)), sources: JSON.stringify(shown).replace(/```/g, '``​`') }) }] }],
-    functions: [factsTool()],
+    functions: [{ ...factsTool(), parameters: schema }],
     function_call: { name: FACTS_TOOL.name },
     // Reasoning routes can accept structured data even when they cannot
     // combine a forced function with reasoning. Other routes keep the tool.
-    responseFormat: { type: 'json_schema', json_schema: { name: FACTS_TOOL.name, schema: FACTS_TOOL.parameters } },
+    responseFormat: { type: 'json_schema', json_schema: { name: FACTS_TOOL.name, schema } },
+    flatSchema: FACTS_TOOL.parameters,
     allowPlainText: true,
     // the answer's cap (config.factsMaxTokens), on every route: cost.mjs prices the run from it
     maxTokens,

@@ -162,7 +162,7 @@ test("the personal draft's instructions: the component's or page's own, then the
   assert.match(workshops, /: forYou && !forYou\.agent \? wrapData\('brief', brief\.trim\(\)\) : brief\.trim\(\)/);
   assert.match(promptText("workshop.draft.personal", { instructions: "X", why: "Because.", hasFacts: false, hasTools: false }), /The next message is the idea's brief, given as data/);
   // metered under its own key, part of the personalization allowance (metering/allowance.mjs, 2026-11-26)
-  assert.match(workshops, /export function draftForYou\(\{ userId, brief, format, personal \}\) \{\n  return runAIAction\(\{ feature: 'personal\.build', userId \}/);
+  assert.match(workshops, /export function draftForYou\(\{ userId, brief, format, personal \}\) \{\n  return runAIAction\(\{ feature: 'personal\.build', userId, allOrNothing: true \}/);
 });
 
 test("eval cases: For you's samples pass good ideas and fail generic ones, unconnected tools and sensitive words", () => {

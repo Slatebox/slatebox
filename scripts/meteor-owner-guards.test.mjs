@@ -26,6 +26,14 @@ const realFetch = globalThis.fetch
 globalThis.fetch = async (url) => { throw new Error(`meteor-owner-guards: no network in this test (${String(url).slice(0, 80)})`) }
 test.after(() => { globalThis.fetch = realFetch })
 
+// The conversation's drafting is real, except where a test says what it drafted (`drafted`): an infographic takes a model.
+let drafted = null
+const exec = await import('../web/app/server/exec/conversation.mjs')
+meteor.mock('server/exec/conversation', { ...exec, createCanvasConversation: (options) => {
+  const real = exec.createCanvasConversation(options)
+  return { ...real, preview: async (input) => (drafted ? { ...await real.preview(input), ...drafted } : real.preview(input)) }
+} })
+
 const mainSource = readFileSync(join(server, 'main.js'), 'utf8')
 const specifiers = [...mainSource.matchAll(/^import\s+(?:[^'"]+\s+from\s+)?['"](\.{1,2}\/[^'"]+)['"]/gm)].map((m) => m[1])
 const fileOf = (specifier) => {
@@ -101,6 +109,139 @@ for (const [name, [args, stranger, signedOut]] of Object.entries(OWNER_SCOPED)) 
 test('the methods this sweep names are all captured here (a renamed method fails this list)', () => {
   for (const name of [...Object.keys(OWNER_SCOPED), 'workshops.recent', 'classes.lookupCode', 'classes.signInOptions', 'projects.openLink', 'projects.openLinks', 'chatActions.run', 'slates.canKeepNativeEdit', 'voice.status'])
     assert.ok(meteor.methods.has(name), name)
+})
+
+// ---------------------------------------------------------------- an infographic previewed and not kept
+test('canvasConversation.discard gives back what the caller\'s own preview holds, once, and only on the connection that has it', async () => {
+  const preview = { id: KEY, uid: OWNER, planIds: ['planA'] }
+  const ready = async () => {
+    await db.infographicPlans.deleteMany({})
+    await db.meterHolds.deleteMany({})
+    await db.infographicPlans.insertOne({ _id: 'planA', userId: OWNER, bill: 'billA', plan: {} })
+    await db.meterHolds.insertOne({ _id: 'billA', state: 'waiting', until: Date.now() + 60_000, seen: Date.now(), costMicros: 0, chargeMicros: 0, byKind: {}, refs: [], calls: [],
+      terms: { route: 'allowance', keys: {}, at: Date.now(), feature: 'infographic', asker: OWNER } })
+    return { id: 'c1', clientAddress: '127.0.0.1', httpHeaders: {}, slateboxCanvasPreview: { ...preview } }
+  }
+  const discard = (connection, userId, id = KEY) => meteor.call('canvasConversation.discard', { userId, connection }, 'drawShare1', id)
+  for (const [connection, userId, id] of [[await ready(), STRANGER], [await ready(), null], [await ready(), OWNER, 'B'.repeat(17)], [{ ...await ready(), slateboxCanvasPreview: undefined }, OWNER]]) {
+    assert.equal(await discard(connection, userId, id), false)
+    assert.equal((await db.meterHolds.findOne({ _id: 'billA' }))?.state, 'waiting')
+  }
+  // kept already: it is on the slate
+  const kept = await ready()
+  kept.slateboxCanvasPreview.kept = true
+  assert.equal(await discard(kept, OWNER), false)
+  // being kept at this moment: it is on its way to the slate
+  const keeping = await ready()
+  keeping.slateboxCanvasPreview.keeping = true
+  assert.equal(await discard(keeping, OWNER), false)
+  assert.equal((await db.meterHolds.findOne({ _id: 'billA' }))?.state, 'waiting')
+  const mine = await ready()
+  assert.equal(await discard(mine, OWNER), true)
+  assert.equal(await db.meterHolds.findOne({ _id: 'billA' }) ?? null, null)
+  assert.equal(await db.infographicPlans.findOne({ _id: 'planA' }) ?? null, null)
+  assert.equal(await discard(mine, OWNER), false, 'and once')
+  // no Keep of it after that
+  await assert.rejects(meteor.call('canvasConversation.keep', { userId: OWNER, connection: mine }, 'drawShare1', KEY))
+})
+
+test('a request canceled while it was prepared gives back what it held, whatever it was for, also when the next one was asked before its Discard arrived', async () => {
+  // the page discards every preview that comes after its Cancel, not only a new infographic's (the one with looks)
+  const page = readFileSync(new URL('../web/app/imports/ui/components/NativeCanvasConversation.jsx', import.meta.url), 'utf8')
+  const answered = page.slice(page.indexOf('const ready=await withPreview('), page.indexOf('setDraft({...res,message,via'))
+  // (a run of the design studio holds no plan: its own Cancel ends it, server/design)
+  const studio = [...answered.matchAll(/^ {6}if\((?:design\.on &&|res\.run\))[^]*?^ {6}\}\n/gm)].map(([block]) => block)
+  assert.equal(studio.length, 2)
+  const canceled = studio.reduce((rest, block) => rest.replace(block, ''), answered).split(/if\(turn!==asked\.current(?: \|\| \(left\.current && ready\?\.tellShown\))?\)/).slice(1).map((then) => then.slice(0, then.indexOf('return')))
+  assert.equal(canceled.length, 3)
+  for (const then of canceled) assert.match(then, /^ *\{\s*(\/\/[^\n]*\s*)?dropPreview\(via,(?:res|ready\?)\.id\)/)
+  // a connection's requests are answered in turn, so the next preview is there before the canceled one's Discard is
+  const waiting = async (planIds, kept) => {
+    await db.infographicPlans.deleteMany({})
+    await db.meterHolds.deleteMany({})
+    await db.infographicPlans.insertOne({ _id: 'planA', userId: OWNER, bill: 'billA', plan: {} })
+    await db.meterHolds.insertOne({ _id: 'billA', state: 'waiting', until: Date.now() + 60_000, seen: Date.now(), costMicros: 0, chargeMicros: 0, byKind: {}, refs: [], calls: [],
+      terms: { route: 'allowance', keys: {}, at: Date.now(), feature: 'infographic', asker: OWNER } })
+    return { id: 'c1', clientAddress: '127.0.0.1', httpHeaders: {}, slateboxCanvasPreview: { id: KEY, uid: OWNER, planIds, ...(kept && { kept }) } }
+  }
+  for (const [kept, state] of [[false, undefined], [true, 'waiting']]) {
+    const connection = await waiting(['planA'], kept)
+    const next = await meteor.call('canvasConversation.preview', { userId: OWNER, connection }, 'drawShare1', 'Second → Review', [], null, null)
+    assert.equal(connection.slateboxCanvasPreview.id, next.id)
+    assert.equal((await db.meterHolds.findOne({ _id: 'billA' }))?.state, state, kept ? 'one that was kept is left as it is' : 'given back')
+    assert.equal(await meteor.call('canvasConversation.discard', { userId: OWNER, connection }, 'drawShare1', KEY), false)
+  }
+})
+
+test('a preview is charged as it is sent, never before: until then nothing of it is sent, and a canceled one, or one whose tab was closed, is charged to nobody', async (t) => {
+  t.after(() => { drafted = null })
+  const COST = 71_073, CHARGE = 85_288, day = new Date().toISOString().slice(0, 10), mine = `user:${OWNER}:unmade:${day}`
+  const row = (_id, held, fields) => ({ _id, ...fields, bills: [{ id: 'billA', held, on: held ? [fields.agentHeldMicros ? 'agentHeldMicros' : 'heldMicros'] : [] }] })
+  /** The next preview is an infographic whose bill waits, past the free ones (when-made.mjs), on a balance or a free day. */
+  const ready = async (route) => {
+    for (const name of ['infographicPlans', 'meterHolds', 'meterTotals', 'wallets', 'walletLedger']) await db[name].deleteMany({})
+    await db.infographicPlans.insertOne({ _id: 'planA', userId: OWNER, bill: 'billA', plan: {} })
+    const keys = { global: `global:${day.slice(0, 7)}`, globalDay: `global:${day}`, ...(route === 'balance' ? { wallet: `user:${OWNER}` } : { day: `user:${OWNER}:${day}` }) }
+    await db.meterHolds.insertOne({ _id: 'billA', state: 'waiting', past: true, until: Date.now() + 1_800_000, seen: Date.now(), costMicros: COST, chargeMicros: CHARGE, byKind: { ai: COST }, refs: ['r1'], calls: [],
+      terms: { route, keys, at: Date.now(), feature: 'infographic', asker: OWNER, ask: 'billA', limit: { failuresInARow: 6, pauseMinutes: 10 }, unmade: { person: mine }, ...(route === 'allowance' && { tier: 'member', field: 'agentUses', counted: true }) } })
+    if (route === 'balance') await db.wallets.insertOne(row(`user:${OWNER}`, CHARGE, { balanceMicros: 10_000_000, refundableMicros: 10_000_000, heldMicros: CHARGE }))
+    else await db.meterTotals.insertOne(row(keys.day, COST, { agentHeldMicros: COST, agentUses: 1 }))
+    await db.meterTotals.insertMany([row(keys.global, 0, {}), row(keys.globalDay, 0, {}), row(mine, 0, { unmadeRunning: 1, discarded: 5 })])
+    drafted = { planIds: ['planA'], labels: ['A page of its own'] }
+    return { id: 'c1', clientAddress: '127.0.0.1', httpHeaders: {} }
+  }
+  const charged = async (route) => (route === 'balance' ? 10_000_000 - (await db.wallets.findOne({ _id: `user:${OWNER}` })).balanceMicros
+    : (await db.meterTotals.findOne({ _id: `user:${OWNER}:${day}` })).agentMicros || 0)
+  // on a free day what it cost stays under the day's cap, as for any free request that made nothing; the request comes back
+  const uses = async (route) => (route === 'balance' ? 0 : (await db.meterTotals.findOne({ _id: `user:${OWNER}:${day}` })).agentUses)
+  for (const [route, owed, stays] of [['balance', CHARGE, 0], ['allowance', COST, COST]]) {
+    const ask = (connection) => meteor.call('canvasConversation.preview', { userId: OWNER, connection }, 'drawShare1', 'Second → Review', [], null, null)
+    const say = (method, connection, id, userId = OWNER) => meteor.call(`canvasConversation.${method}`, { userId, connection }, 'drawShare1', id)
+    const state = async () => (await db.meterHolds.findOne({ _id: 'billA' }))?.state ?? null
+    const gone = async (connection, id, userId) => (await say('shown', connection, id, userId).then(() => null, (error) => error.error))
+    // ready: nothing is charged, and nothing of it is in the answer, so nobody has one they could keep without a charge
+    const canceled = await ready(route)
+    const sent = await ask(canceled)
+    assert.deepEqual([sent, await charged(route), await state()], [{ id: sent.id, mode: 'draw', format: 'drawing', provider: 'ai', tellShown: true }, 0, 'waiting'], `${route}: ready`)
+    // canceled: all of it is free again at once, and it is not one of the day's previews either
+    assert.equal(await say('discard', canceled, sent.id), true, route)
+    const count = await db.meterTotals.findOne({ _id: mine })
+    assert.deepEqual([await charged(route), await uses(route), await state(), count.discarded, count.unmadeRunning], [stays, 0, null, 5, 0], `${route}: canceled`)
+    // asked for after that: it is not sent any more
+    assert.deepEqual([await gone(canceled, sent.id), await charged(route)], ['stale', stays], `${route}: after Cancel`)
+    // nor when nobody asked for it in time, or when what it holds went back meanwhile
+    const late = await ready(route)
+    const old = await ask(late)
+    late.slateboxCanvasPreview.until = Date.now() - 1
+    assert.deepEqual([await gone(late, old.id), await charged(route), await state()], ['stale', stays, null], `${route}: too late`)
+    const back = await ready(route)
+    const lapsed = await ask(back)
+    await db.meterHolds.deleteMany({})
+    assert.deepEqual([await gone(back, lapsed.id), await charged(route)], ['stale', 0], `${route}: given back`)
+    // sent: charged once, in words, however often it is asked for, and Discard gives nothing back
+    const seen = await ready(route)
+    const { id } = await ask(seen)
+    for (const [connection, who, which] of [[seen, STRANGER, id], [seen, null, id], [seen, OWNER, KEY], [{ ...seen, slateboxCanvasPreview: undefined }, OWNER, id]]) assert.ok(['stale', 'unavailable'].includes(await gone(connection, which, who)) && await charged(route) === 0)
+    const [shown, twice] = await Promise.all([say('shown', seen, id), say('shown', seen, id)])
+    assert.deepEqual([shown.id, shown.labels, shown.tellShown, shown.planIds, twice], [id, ['A page of its own'], undefined, undefined, shown])
+    const words = shown.charged
+    assert.match(words, route === 'balance' ? /^This preview was charged, whether you keep it or not\.$/ : /^This preview counts toward today's free agent use, whether you keep it or not\.$/)
+    assert.deepEqual([await charged(route), (await say('shown', seen, id)).charged, await charged(route)], [owed, words, owed], `${route}: shown`)
+    await say('discard', seen, id)
+    assert.equal(await charged(route), owed, `${route}: shown, then discarded`)
+  }
+  // one message that planned two, and another tab that canceled one of the same: nothing is sent, and nothing is charged
+  for (const route of ['balance', 'allowance']) {
+    const two = await ready(route)
+    await db.infographicPlans.insertOne({ _id: 'planB', userId: OWNER, bill: 'billB', plan: {} }) // its bill was settled meanwhile
+    drafted = { planIds: ['planA', 'planB'], labels: ['Two pages'] }
+    const { id } = await meteor.call('canvasConversation.preview', { userId: OWNER, connection: two }, 'drawShare1', 'Second → Review', [], null, null)
+    await assert.rejects(meteor.call('canvasConversation.shown', { userId: OWNER, connection: two }, 'drawShare1', id), (error) => error.error === 'stale' && /Nothing was charged for it/.test(error.reason))
+    assert.deepEqual([await charged(route), await uses(route), (await db.meterHolds.findOne({ _id: 'billA' })) ?? null], [route === 'balance' ? 0 : COST, 0, null], `${route}: the other one went back at once`)
+  }
+  // an ordinary drawing has nothing to tell
+  drafted = null
+  assert.equal((await meteor.call('canvasConversation.preview', { userId: OWNER, connection: { id: 'c1', clientAddress: '127.0.0.1', httpHeaders: {} } }, 'drawShare1', 'Second → Review', [], null, null)).tellShown, undefined)
 })
 
 // ---------------------------------------------------------------- presentations: start, move, end

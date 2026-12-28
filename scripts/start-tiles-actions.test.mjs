@@ -374,7 +374,7 @@ test("a guest: talks and builds from the guest allowance (12 turns, 1 build a da
   // the talk's turns come from the guest allowance
   w.answers.push(ask("How many teams are in your league?"));
   await w.talk("gus", { message: "My fantasy league.", history: [] });
-  const day = () => w.meter.stores.counters.get(`user:u1:${dayKey(Date.UTC(2026, 10, 19, 12))}`) || {};
+  const day = () => w.meter.stores.counters.get(`user:gus:${dayKey(Date.UTC(2026, 10, 19, 12))}`) || {};
   assert.equal(day().allowance_start_interview, 1);
   const tile = await planned(w, "gus");
   assert.equal(day().allowance_start_interview, 2);
@@ -478,7 +478,7 @@ test("a guest whose network address is not known gets no guest allowance: save t
   w.answers.push(ask("How many teams are in your league?"));
   await assert.rejects(w.talk("gus", { message: "My fantasy league.", history: [] }), (error) => error.code === "guest" && error.message === GUEST_NO_ADDRESS);
   assert.equal(w.sent.length, 0, "no model asked");
-  const day = w.meter.stores.counters.get(`user:u1:${dayKey(Date.UTC(2026, 10, 19, 12))}`) || {};
+  const day = w.meter.stores.counters.get(`user:gus:${dayKey(Date.UTC(2026, 10, 19, 12))}`) || {};
   assert.equal(day.allowance_start_interview, undefined);
 });
 
@@ -501,7 +501,7 @@ test("the guest claim keeps the tiles: users.identify carries the marker /new re
   // the Meteor wiring: req inside runAIAction under the surface's feature; builds under personal.build or start.build
   const meteor = app("server/start/meteor.js");
   assert.match(meteor, /const FEATURE = 'start\.interview'/);
-  assert.match(meteor, /run: \(userId, fn\) => runAIAction\(\{ feature: FEATURE, userId \}, fn\),/);
+  assert.match(meteor, /run: \(userId, fn\) => runAIAction\(\{ feature: FEATURE, userId, allOrNothing: true \}, fn\),/);
   assert.match(meteor, /const buildFeature = \(user\) => \(user\?\.isAnonymous \? 'start\.build' : 'personal\.build'\)/);
   assert.match(meteor, /run: refusing\(\(user, fn\) => runAIAction\(\{ feature: buildFeature\(user\), userId: user\._id/);
   assert.match(meteor, /surfaceOff: \(userId\) => surfaceOffFor\(\{ feature: FEATURE, userId \}\)/);

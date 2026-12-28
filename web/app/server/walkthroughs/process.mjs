@@ -27,7 +27,7 @@ const concat = (parts) => {
  *   store: core.mjs's,
  *   resolveListen({ userId }) → AI control's resolveFor(walkthrough-listen, forRequest) choice, or null
  *   fetchFor(url, rules) → fetch through the endpoint rules (endpoint-policy.mjs connectionFetch)
- *   meter(opts, fn(action)) → runAIAction; record(action, entry) → the meter's record (installedMeter)
+ *   meter(opts, fn(action)) → runAIAction; record(action, entry) → its charge, which waits until the use ends
  *   price(model) → listenPrice; costMicros(minutes, price) → listenCostMicros
  *   summarize({ userId, input }) → the name_walkthrough arguments (or null), through req and the meter
  *   slateName(doc) → the slate's name, log
@@ -51,13 +51,14 @@ export function createWalkthroughProcessor(deps) {
     // whether the meter let the use start: a throw before it is the meter's refusal (nothing left to pay with)
     let started = false
     try {
-      const heard = await meter({ feature: LISTEN_FEATURE, kind: 'ai', userId: doc.userId, estimateMicros: cost, countsAsDraft: false }, async (action) => {
+      const heard = await meter({ feature: LISTEN_FEATURE, kind: 'ai', userId: doc.userId, estimateMicros: cost, countsAsDraft: false, allOrNothing: true }, async (action) => {
         started = true
         const out = await transcribeRecording({
           connection, rules: choice.rules ?? null, fetchFor, audio: concat(parts), type: doc.type, fileName: audioFileName(doc.type), durationMs: doc.durationMs,
         })
         if (action) await record(action, { ref: `walkthrough:${doc._id}:listen`, provider: connection.protocol, model: connection.model, costMicros: cost })
-        return out
+        // nobody spoke: there is no transcript, and it costs them nothing
+        return out.segments.length ? out : { ...out, abort: true }
       })
       if (!heard.segments.length) return { state: 'none', reason: 'empty', segments: [] }
       return { state: 'done', segments: heard.segments, approximate: heard.approximate }

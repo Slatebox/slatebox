@@ -11,6 +11,9 @@ import { CITE_KEY, CITE_MAX_FACTS, CREDIT_TEXT, LEGACY_RECORD_VERSION, RECORD_MA
 import { CITE_SCHEMA, CONTENT_SCHEMA, KIND_DATA_SCHEMAS, LEGACY_RECORD_SCHEMA, RECORD_SCHEMA } from './schema.mjs'
 import { KINDS } from './components/index.mjs'
 import { isPictureFact } from '../picture-credit.mjs'
+import { INFOGRAPHIC_PREFIX } from './prefix.mjs'
+
+export { INFOGRAPHIC_PREFIX }
 
 // ─── a small JSON Schema reader (the subset schema.mjs uses) ─────────
 
@@ -298,15 +301,36 @@ export function provenanceRecord({ content, look, builtAt, from, hero, prompts }
 }
 
 /**
- * Where each section is on the slate now: { [sectionId]: { groupId, box } } from its notes' parts (the bounds of the
- * notes that are still there). A person's moves are the truth.
+ * Which notes are the infographic's that view (recordView) is of → (options) => boolean. A slate may hold several, and its
+ * record is of the one made last: a note of another one, its picture too (whose id says nothing), is never this one's to
+ * move, redraw or take out.
  */
-export function sectionsOnSlate(slate) {
+export function ownNotes(slate, view) {
+  const prefix = view?.prefix
+  if (!prefix) return () => true
+  const all = (slate?.nodes || []).map((n) => n?.options).filter((o) => o?.id)
+  const named = (o) => String(o.id).startsWith(`${prefix}-`)
+  const mine = (o) => named(o) || o.id === view.hero?.noteId
+  const others = (o) => !mine(o) && INFOGRAPHIC_PREFIX.test(String(o.id))
+  // another one's page, also where it was pasted (its notes take new ids)
+  const otherPage = (o) => o.sbPart?.slot === 'backdrop' && !named(o)
+  if (!all.some(others) && !(all.some(named) && all.some(otherPage))) return () => true
+  const page = all.find((o) => o.id === `${prefix}-frame`)
+  const kept = view.frame?.box
+  const box = page ? boxOfNote(page) : kept ? { x: kept.x, y: kept.y, width: kept.w, height: kept.h } : null
+  return (o) => mine(o) || (!others(o) && Boolean(box) && overlapsBox(boxOfNote(o), box))
+}
+
+/**
+ * Where each section is on the slate now: { [sectionId]: { groupId, box } } from its notes' parts (the bounds of the
+ * notes that are still there). A person's moves are the truth. own: ownNotes.
+ */
+export function sectionsOnSlate(slate, own = () => true) {
   const out = {}
   for (const node of slate?.nodes || []) {
     const o = node?.options || {}
     const section = o.sbPart?.section
-    if (!section || section === 'page') continue
+    if (!section || section === 'page' || !own(o)) continue
     const { x, y } = notePos(o, 0)
     const w = Number(o.width) || 0
     const h = Number(o.height) || 0
@@ -336,12 +360,13 @@ export function recordView(slate) {
   if (record) {
     const p = record.provenance
     const look = p.look || {}
-    return {
+    const view = {
       v: RECORD_VERSION, content: readContent(p.content), styleId: look.styleId, layout: look.layout, seed: look.seed ?? 1,
       frame: { preset: look.frame, box: look.box || null, ...(look.prefix && { noteId: `${look.prefix}-frame` }) }, prefix: look.prefix || null,
-      sections: sectionsOnSlate(slate), contentHash: p.contentHash,
+      sections: {}, contentHash: p.contentHash,
       ...(p.hero && { hero: p.hero }), ...(p.prompts && { prompts: p.prompts }), ...(p.from && { from: p.from }), ...(p.builtAt && { builtAt: p.builtAt }),
     }
+    return { ...view, sections: sectionsOnSlate(slate, ownNotes(slate, view)) }
   }
   const legacy = readLegacyRecord(slate)
   if (!legacy) return null

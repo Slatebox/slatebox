@@ -7,14 +7,8 @@ import { takeFromHold } from './holds.mjs'
 
 const MONTH_FIELD = { ai: 'aiMicros', imageSearch: 'aiMicros', imageGeneration: 'aiMicros', voice: 'voiceMinutes', video: 'videoMinutes' }
 
-// hold: the running request's hold (holds.mjs), if any. What this use spends moves out of it.
-// pro: spent from Pro credits (a Pro hold, or a call started on Pro). It counts on the person's
-// day and month like any included use, but on the global keys as proMicros, never as the
-// freeMicros the shared budget's stages, its daily rule and its alerts read: paying people's use
-// never pauses anyone else's free use. Admin totals show both.
-// pool: a Business team's pool (pool.mjs) a call started on: its minutes count on the team's month.
-// absorbedFrom: on the 'absorbed' route, the route the request ran on (free, balance, ...), kept on the event.
-export async function recordUsage(io, { ref, payer, actorId, kind, route, feature, model, units, costMicros, now, settings, hold = null, pro = false, pool = null, absorbedFrom = null }) {
+/** The event of one use and what it costs. → { event, amounts } */
+export function meterEvent({ ref, payer, actorId, kind, route, feature, model, units, costMicros, now, settings, absorbedFrom = null }) {
   const amounts = meterAmounts({ costMicros, route, marginPercent: settings.marginPercent })
   const month = monthKey(now), day = dayKey(now)
   const event = {
@@ -25,9 +19,29 @@ export async function recordUsage(io, { ref, payer, actorId, kind, route, featur
     ...(route === 'staff' && { plan: 'staff' }),
     month, day, created: now,
   }
+  return { event, amounts }
+}
+
+// hold: the running request's hold (holds.mjs), if any. What this use spends moves out of it.
+// pro: spent from Pro credits (a Pro hold, or a call started on Pro). It counts on the person's
+// day and month like any included use, but on the global keys as proMicros, never as the
+// freeMicros the shared budget's stages, its daily rule and its alerts read: paying people's use
+// never pauses anyone else's free use. Admin totals show both.
+// pool: a Business team's pool (pool.mjs) a call started on: its minutes count on the team's month.
+// absorbedFrom: on the 'absorbed' route, the route the request ran on (free, balance, ...), kept on the event.
+export async function recordUsage(io, { payer, actorId, kind, route, feature, units, now, hold = null, pro = false, pool = null, absorbedFrom = null, ...use }) {
+  const { event, amounts } = meterEvent({ payer, actorId, kind, route, feature, units, now, absorbedFrom, ...use })
+  const { month, day } = event
   if (!await io.insertEvent(event)) return { duplicate: true }
   // an absorbed attempt is not the person's: nothing moves out of their hold
-  const released = route === 'absorbed' ? 0 : takeFromHold(hold, amounts)
+  let released = route === 'absorbed' ? 0 : takeFromHold(hold, amounts)
+  // the hold's lease shrinks before the rows do (hold-leases.mjs). Gone: the hold was given back already, so nothing
+  // comes off the rows and the request stops (meter-core.mjs). Unknown (an error): the rows keep it held, never too little.
+  if (released && hold?.leaseId) {
+    const kept = await io.leases.take(hold, released).catch(error => { console.error('[meter] a hold could not be updated', error.message); return null })
+    if (kept === false) hold.leftMicros = 0
+    if (!kept) released = 0
+  }
 
   if (route === 'free') {
     const onPro = pro === true || hold?.pro === true

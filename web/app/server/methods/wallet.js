@@ -258,7 +258,7 @@ export async function finishTopUpRefunds(now = Date.now()) {
 }
 Meteor.startup(() => { if (paymentsOn()) singleton('wallet.refundsDue', 60 * 60_000, finishTopUpRefunds, { firstAfterMs: 10 * 60_000 }) })
 
-const LABELS = { topup: 'Top-up', 'topup-refused': 'Top-up over the limit, refunded', refund: 'Refund to card', dispute: 'Card dispute', adjustment: 'Balance closed' }
+const LABELS = { topup: 'Top-up', 'topup-refused': 'Top-up over the limit, refunded', refund: 'Refund to card', dispute: 'Card dispute', adjustment: 'Balance closed', giveback: 'Given back: nothing was made' }
 
 Meteor.methods({
   async [CONSTANTS.methods.wallet.quote]({ amountCents } = {}) {

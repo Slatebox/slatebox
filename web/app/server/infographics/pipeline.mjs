@@ -8,7 +8,8 @@
 //             most config.critiqueRounds fix rounds, as Fix lists back into compile.
 // 5. land:    the picked variant as agent edits the person keeps or discards (land.mjs, the create action).
 // One plan is one metered agent request (deps.metered, meter feature infographic): the fact sheet, the plan, the
-// retries and the critiques inside it. A hero picture is another (makeHero, meter feature infographic-hero).
+// retries and the critiques inside it. A hero picture is another (makeHero, meter feature infographic-hero). Where the
+// meter holds money for the run, every call is fitted to what is left of it before it is sent (budget.mjs): context.money.
 //
 // Pure apart from what deps brings: the tests drive it with injected models (no live provider).
 import { CONFIG_DEFAULTS, DATA_KINDS, DEFAULT_FRAME, FRAME_PRESETS } from '../../imports/api/common/infographics/contract.mjs'
@@ -16,15 +17,18 @@ import { sectionsOf } from '../../imports/api/common/infographics/compile.mjs'
 import { illustratedPlan } from '../../imports/api/common/infographics/plate.mjs'
 import { factMap, recordFromView } from '../../imports/api/common/infographics/model.mjs'
 import { promptRef } from '../ai-control/prompts/index.mjs'
-import { abortOf, cutOff, toolArgs } from './answer.mjs'
+import { abortOf, cutOff, OVER_BUDGET, toolArgs } from './answer.mjs'
+import { BUDGET_WORDS, droppedWords, imageTokensOf, overWords, pngSize, runBudget } from './budget.mjs'
 import { checkFacts, factsRequest, FACTS_TOOL, needsApproval } from './facts.mjs'
 import { contentFrom, contentProblems, dropUnbackedProductClaims, dropUnsourcedClaims, headerCells, normalizeContent, PLAN_TOOL, planRequest, retryTurns, tidyComparisons, tidyTimelines, withIcons } from './content.mjs'
-import { comparisonAsk, listOf, requestedCounts, sectionForCount } from './compare.mjs'
+import { comparisonAsk, countedLists, listOf, plainAsks, requestedCounts, sectionForCount } from './compare.mjs'
 import { boxCheck, critiqueRequest, mergeFixes, readFixes, CRITIQUE_TOOL } from './check.mjs'
 import { applyPatch, editRequest, EDIT_TOOL } from './edit.mjs'
 import { gatherSources, sourceList } from './sources.mjs'
+import { LEAST_OUTPUT } from './cost.mjs'
 import { HERO_WORDS, heroAllowed, heroNotesOn, heroOperations, heroPrompt, heroBox } from './hero.mjs'
 import { fitOperations, leftOutWords, PLAN_OPERATIONS } from './fit.mjs'
+import { PLAN_REFUSALS } from './refusals.mjs'
 
 /** A refusal the actions turn into an API problem: status, code and a plain sentence. */
 export class InfographicError extends Error {
@@ -46,8 +50,11 @@ async function ask(deps, principal, request, which) {
   return response
 }
 
+const overBudget = (budget) => fail(402, OVER_BUDGET, overWords(budget?.short()))
+
 /** The fact sheet: one request, and one retry when the check dropped facts the agent can fix. */
-async function factSheet(deps, principal, { brief, sources, config }) {
+async function factSheet(deps, principal, { brief, sources, config, budget }) {
+  if (budget) return factSheetWithin(budget, deps, principal, { brief, sources, config })
   const request = factsRequest({ brief, sources, maxFacts: config.maxFacts, maxTokens: config.factsMaxTokens })
   const first = await ask(deps, principal, request, 'plan')
   let args = toolArgs(first, 'facts')
@@ -68,6 +75,46 @@ async function factSheet(deps, principal, { brief, sources, config }) {
   return sheet
 }
 
+// What stands in for the person's words when they are sent once, as their source (budget.mjs facts: once).
+export const WORDS_IN_SOURCE = 'Their words are the source of kind "person" below, in full.'
+
+/**
+ * The same inside the run's budget: the request is cut to what is left once the plan's part is kept back, and the retry
+ * is asked only when it still fits. A sheet whose answer was cut off and cannot be asked for again has no facts, so the
+ * run stops there, before the plan is paid for.
+ */
+async function factSheetWithin(budget, deps, principal, { brief, sources, config }) {
+  const keep = budget.planReserve(smallPlan(planRequest({ brief, facts: [], config })))
+  const build = (read, maxFacts, { once = false } = {}) => factsRequest({ brief: once && brief && read[0]?.kind === 'person' ? WORDS_IN_SOURCE : brief, sources: read, maxFacts, maxTokens: config.factsMaxTokens })
+  const request = await budget.facts(build, sources, { maxFacts: config.maxFacts, keep }) || overBudget(budget)
+  // an answer req.js could not read as JSON (shape) was cut off or broken: it is asked for once more, shorter
+  const askFacts = async (asked) => {
+    const response = await deps.ask(principal, asked, 'plan')
+    if (response?.abort && response.shape === true) return { args: null, cut: true }
+    const stopped = abortOf(response)
+    if (stopped) fail(stopped.status, stopped.code, stopped.message)
+    const args = toolArgs(response, 'facts')
+    return { args, cut: !args && cutOff(response, asked.maxTokens) }
+  }
+  const again = (args, problems) => budget.fit(retryTurns({ ...request, maxTokens: config.factsMaxTokens }, args, problems, FACTS_TOOL.name), 'plan', { least: LEAST_OUTPUT.facts, keep })
+  const { args, cut } = await askFacts(request)
+  if (cut) {
+    const fewer = Math.min(config.maxFacts, FACTS_AFTER_CUT_OFF)
+    const shorter = await again({}, [factsCutOff(fewer)]) || overBudget(budget)
+    // cut off twice: stopped here, before the plan is paid for, and not the conversation model's to try again (402)
+    return checkFacts((await askFacts(shorter)).args || fail(402, OVER_BUDGET, BUDGET_WORDS.noFacts), sources, { maxFacts: fewer, brief })
+  }
+  const sheet = checkFacts(args, sources, { maxFacts: config.maxFacts, brief })
+  if (!sheet.dropped.length || !args) return sheet
+  const retry = await again(args, sheet.problems)
+  if (!retry) {
+    budget.say(droppedWords(sheet.dropped.length))
+    return sheet
+  }
+  const second = (await askFacts(retry)).args
+  return second ? checkFacts(second, sources, { maxFacts: config.maxFacts, brief }) : sheet
+}
+
 /**
  * What the person asked for that the plan does not do, in words for the one repair call (never a reason to refuse a
  * usable plan): a comparison drawn as anything but a comparison section; a count they asked for ("the 5 stages") that no
@@ -77,7 +124,7 @@ async function factSheet(deps, principal, { brief, sources, config }) {
 // "Stage 2", "Step 3", "Phase 4": a list item that only numbers itself (review of fix/infographic-keep: "the 6 stages of a
 // startup fundraising journey" kept six by printing "Stage 2" to "Stage 5" with nothing under them)
 const PLACEHOLDER_LABEL = /^(?:stage|step|phase|milestone|event|item|point|part)\s*#?\d{1,2}[.:]?$/i
-export function planAdvice(content, { topic = '', facts = [] } = {}) {
+export function planAdvice(content, { topic = '', facts = [], small = false } = {}) {
   const advice = []
   const sections = content?.sections || []
   const data = sections.filter((s) => DATA_KINDS.includes(s?.kind))
@@ -92,7 +139,8 @@ export function planAdvice(content, { topic = '', facts = [] } = {}) {
   // a comparison cell that only repeats a header says nothing (edges B26: phase names in every cell on thin input)
   const echoes = headerCells(content)
   if (echoes.length) advice.push(`${echoes.length} comparison ${echoes.length === 1 ? 'cell only repeats' : 'cells only repeat'} a row or column name (${echoes.slice(0, 3).map((c) => `${c.row} / ${c.column}: "${c.text}"`).join(', ')}): put in each cell what its fact says about that column for that row, or leave the row out.`)
-  if (!sections.some(s => s?.data?.pieces) && data.length < 2 && (facts || []).length >= 4)
+  // a plan asked for short, without a drawing (smallPlan), is not told to add one
+  if (!small && !sections.some(s => s?.data?.pieces) && data.length < 2 && (facts || []).length >= 4)
     advice.push('The page shows one data section. Connect the relevant facts in a continuous illustration with hero.data.pieces, or add a complementary chart if the facts need a scale.')
   return advice
 }
@@ -101,7 +149,7 @@ export function planAdvice(content, { topic = '', facts = [] } = {}) {
  * The agent's plan as content: what code can fix safely fixed first (normalizeContent: ids, the title, one title and
  * hero, the section count), then checked. → { content, problems, fixed, advice }
  */
-export function settlePlan(args, facts, { topic, checkContent, maxSections }) {
+export function settlePlan(args, facts, { topic, checkContent, maxSections, small = false }) {
   if (!args) return { content: contentFrom(null, facts), problems: ['The agent did not plan the infographic.'], fixed: [], advice: [] }
   const { content: raw, fixed } = normalizeContent(args, { topic, maxSections })
   // a verdict about a product that no fact backs is never printed (content.mjs dropUnsourcedClaims)
@@ -123,7 +171,7 @@ export function settlePlan(args, facts, { topic, checkContent, maxSections }) {
   // plan was all title and hero sections) is the agent's to redo, never passed as a page of a headline and a picture
   if (!content.sections.some((s) => DATA_KINDS.includes(s?.kind))) problems.unshift(`The plan has no section that shows the facts: add at least one of ${DATA_KINDS.join(', ')}.`)
   // advice reads the plan as the agent sent it: what code left out (an unsourced claim) is not asked for again
-  const advice = planAdvice(raw, { topic, facts })
+  const advice = planAdvice(raw, { topic, facts, small })
   if (!problems.length && content.sections.some(s => s.kind === 'hero' && s.data?.pieces)) {
     if (!illustratedPlan(sectionsOf(content), { facts: factMap(content) })) {
       advice.push('Return both pieces and labels in the hero. Check local SVG bounds, hex colors, non-overlapping short labels and fact ids. Omit the artwork if it cannot fit.')
@@ -143,7 +191,36 @@ export const factsCutOff = (n) => `Your answer was cut off before the JSON close
 
 // What the repair call is told when the plan was cut off before its JSON closed (the problems list, for retryTurns).
 export const CUT_OFF_PROBLEM = 'Your answer was cut off before the JSON closed: it was too long. Omit SVG on this retry. Send the whole plan again, shorter: at most 6 sections, short notes, no repeated sections.'
-export const INCOMPLETE_MESSAGE = 'The plan came back incomplete. Try again, or ask for fewer sections.'
+export const INCOMPLETE_MESSAGE = PLAN_REFUSALS.plan_incomplete
+
+// What a plan with little room for its answer is told (budget.mjs plan: small), after the facts.
+export const SMALL_PLAN = 'Keep this plan short: at most 5 sections, short notes, and no artwork (leave out pieces and labels).'
+/** The plan's request, asked for short. */
+export const smallPlan = (request) => ({ ...request, prompts: request.prompts.map((turn, i) => (i ? turn : { ...turn, content: [...turn.content, { type: 'text', text: SMALL_PLAN }] })) })
+
+// The repair of a plan whose own answer does not fit beside it: the answer goes back without its drawing.
+const hasDrawing = (args) => (args?.sections || []).some((s) => s?.data?.pieces)
+const withoutDrawing = (args) => ({ ...args, sections: (args?.sections || []).map((s) => (s?.data?.pieces ? { ...s, data: { ...s.data, pieces: undefined, labels: undefined } } : s)) })
+const DRAWING_LEFT_OUT = 'Your drawing is left out here to save room: send the plan without artwork.'
+
+/**
+ * What the page does not do that was asked for, in words for the person: only what a repair left out would have fixed, and
+ * only what they plainly asked for (compare.mjs plainAsks). What the agent is only hinted at (planAdvice) is never told to
+ * the person as something they said.
+ */
+function shortOf(content, topic) {
+  const said = []
+  const sections = content?.sections || []
+  const asks = plainAsks(topic)
+  if (asks.comparison && !sections.some((s) => s?.kind === 'comparison')) said.push('You asked for a comparison, and this page does not show one as a table.')
+  for (const count of asks.counts) {
+    // split over several lists, nobody can say how many of them it shows
+    const lists = countedLists(sections, count)
+    const shown = lists[0]?.length || 0
+    if (lists.length < 2 && shown < count.n) said.push(shown ? `You asked for ${count.n} ${count.noun}, and this page shows ${shown}.` : `You asked for ${count.n} ${count.noun}, and this page does not list them.`)
+  }
+  return said
+}
 
 // One plan call: the plan's arguments, and whether the answer was cut off. A cut-off answer is never a refusal or a
 // price: it goes back for the repair (G1 run 2: three cut-off plans ended in a cost and top-up message).
@@ -160,14 +237,38 @@ async function askPlan(deps, principal, request) {
  * for a plan cut off before its JSON closed, that it was too long). A plan still cut off after the repair says so:
  * plan_incomplete, "The plan came back incomplete", never a price.
  */
-async function planContent(deps, principal, { brief, facts, config }) {
-  const request = planRequest({ brief, facts, config })
-  const options = { topic: brief, checkContent: deps.checkContent, maxSections: config.maxSections }
+async function planContent(deps, principal, { brief, facts: sheet, config, budget }) {
+  // inside a budget, the plan reads as many of the facts, in order, as what is left covers (budget.mjs plan)
+  const build = (some, { small = false } = {}) => (small ? smallPlan : (r) => r)(planRequest({ brief, facts: some, config }))
+  const planned = budget ? await budget.plan(build, sheet) || overBudget(budget) : { request: build(sheet), facts: sheet }
+  const { request, facts, small = false } = planned
+  const options = { topic: brief, checkContent: deps.checkContent, maxSections: config.maxSections, small }
   let { args, cut } = await askPlan(deps, principal, request)
   let settled = settlePlan(args, facts, options)
-  if (cut || settled.problems.length || settled.advice.length) {
+  const problems = cut ? [CUT_OFF_PROBLEM] : [...settled.problems, ...settled.advice]
+  const turns = (answer, wrong) => retryTurns({ ...request, maxTokens: config.planMaxTokens }, answer, wrong, PLAN_TOOL.name)
+  const wanted = problems.length ? turns(args, problems) : null
+  let repairing = wanted
+  let undrawn = false
+  if (wanted && budget) {
+    const least = { least: budget.planTokens }
+    repairing = await budget.fit(wanted, 'plan', least)
+    // a drawing is most of a plan's length: without it the repair of a plan that cannot be used may still fit
+    if (!repairing && settled.problems.length && hasDrawing(args)) {
+      repairing = await budget.fit(turns(withoutDrawing(args), [DRAWING_LEFT_OUT, ...problems]), 'plan', least)
+      undrawn = Boolean(repairing)
+    }
+    // a repair that no longer fits is not asked for: a usable plan stands as it is, and the person is told what it lacks;
+    // any other ends the run
+    if (!repairing) {
+      if (cut || settled.problems.length) overBudget(budget)
+      for (const words of shortOf(settled.content, brief)) budget.say(words)
+      budget.say(BUDGET_WORDS.repair)
+    }
+  }
+  if (repairing) {
     const first = settled
-    const repair = await askPlan(deps, principal, retryTurns(request, args, cut ? [CUT_OFF_PROBLEM] : [...settled.problems, ...settled.advice], PLAN_TOOL.name))
+    const repair = await askPlan(deps, principal, repairing)
     const again = settlePlan(repair.args || args, facts, options)
     // advice is asked for once and never costs a usable plan: a repair that came back cut off or unusable keeps the first
     if (!cut && !first.problems.length && (repair.cut || again.problems.length)) settled = first
@@ -180,7 +281,11 @@ async function planContent(deps, principal, { brief, facts, config }) {
   // what the checks found quotes names the agent wrote: for the log, never for the person, whose request goes back
   if (settled.problems.length) console.warn('[infographics] plan refused:', settled.problems.slice(0, 12).join(' ').slice(0, 1200))
   if (settled.problems.length && cut) fail(422, 'plan_incomplete', INCOMPLETE_MESSAGE)
-  if (settled.problems.length) fail(422, 'plan_unusable', 'The agent could not plan an infographic from this. Try again, or say more about what it should show.')
+  if (settled.problems.length) fail(422, 'plan_unusable', PLAN_REFUSALS.plan_unusable)
+  if (!hasDrawing(settled.content)) {
+    if (small) budget.say(BUDGET_WORDS.small)
+    else if (undrawn) budget.say(BUDGET_WORDS.drawing)
+  }
   return settled.content
 }
 
@@ -189,7 +294,7 @@ async function planContent(deps, principal, { brief, facts, config }) {
  * can render and the vision surface is on), at most config.critiqueRounds rounds of fixes compiled again.
  * → { compiled, fixes, problems }
  */
-export async function checkVariant(deps, principal, content, compiled, options, config) {
+export async function checkVariant(deps, principal, content, compiled, options, config, budget = null) {
   let fixes = []
   let current = compiled
   let looked = false
@@ -200,9 +305,12 @@ export async function checkVariant(deps, principal, content, compiled, options, 
     if (!more.length && !looked && deps.render) {
       looked = true
       const png = await deps.render(current.operations, current.record).catch(() => null)
-      if (png) {
+      const look = png && critiqueRequest({ png, sectionIds, maxTokens: config.critiqueMaxTokens })
+      const request = look && budget ? await budget.fit(look, 'critique', { least: LEAST_OUTPUT.critique, imageTokens: imageTokensOf(pngSize(png)) }) : look
+      if (look && !request) budget.say(BUDGET_WORDS.look)
+      if (request) {
         try {
-          more = readFixes(toolArgs(await ask(deps, principal, critiqueRequest({ png, sectionIds, maxTokens: config.critiqueMaxTokens }), 'critique'), 'fixes'), sectionIds)
+          more = readFixes(toolArgs(await ask(deps, principal, request, 'critique'), 'fixes'), sectionIds)
         } catch (error) {
           // the look is a help, never a gate: a refusal or a broken answer keeps the page as the box check left it
           if (!(error instanceof InfographicError)) throw error
@@ -222,7 +330,7 @@ export async function checkVariant(deps, principal, content, compiled, options, 
 const frameOf = (id) => FRAME_PRESETS[id] ? id : DEFAULT_FRAME
 
 /**
- * Plans an infographic. context: { principal, deps, config }. input: { brief?, text?, urls?, notes?, slate?, frame?,
+ * Plans an infographic. context: { principal, deps, config, money? (budget.mjs moneyOf) }. input: { brief?, text?, urls?, notes?, slate?, frame?,
  * origin?, content? (skip facts and plan: lay out this content) }.
  * → { planId, factSheet: { facts, checks, dropped, gaps, sources }, content, unsourced, variants: [{ variantId,
  *     styleId, layout, why?, previewOps, fixes, problems }], warnings, prompts }
@@ -240,6 +348,7 @@ function keptCounts(content, brief) {
 export async function planInfographic(context, input) {
   const { principal, deps } = context
   const config = context.config || CONFIG_DEFAULTS
+  const budget = runBudget(context.money)
   const frame = frameOf(input.frame)
   let sources = []
   let warnings = []
@@ -248,8 +357,8 @@ export async function planInfographic(context, input) {
   if (!content) {
     ;({ sources, warnings } = await gatherSources(input, deps))
     if (!sources.length) fail(400, 'nothing_to_read', 'Say what the infographic is about, or give a page, a document or notes to make it from.')
-    sheet = await factSheet(deps, principal, { brief: input.brief, sources, config })
-    content = await planContent(deps, principal, { brief: input.brief, facts: sheet.facts, config })
+    sheet = await factSheet(deps, principal, { brief: input.brief, sources, config, budget })
+    content = await planContent(deps, principal, { brief: input.brief, facts: sheet.facts, config, budget })
   } else {
     const problems = contentProblems(content, { checkContent: deps.checkContent, maxSections: config.maxSections })
     if (problems.length) fail(422, 'invalid_content', 'That content cannot be laid out.', { problems: problems.slice(0, 12) })
@@ -280,13 +389,15 @@ export async function planInfographic(context, input) {
   const variants = []
   for (const [i, v] of compiled.entries()) {
     const options = { ...base, styleId: v.styleId, layout: v.layout }
-    const checked = await checkVariant(deps, principal, content, v, options, config)
+    const checked = await checkVariant(deps, principal, content, v, options, config, budget)
     variants.push({
       variantId: v.variantId || `v${i + 1}`, styleId: v.styleId, layout: v.layout,
       ...(content.variants?.[i]?.why && { why: content.variants[i].why }),
       previewOps: checked.compiled.operations, fixes: checked.fixes, problems: checked.problems.map((p) => p.message),
     })
   }
+  // what little money left out is said where fit's own cuts are, so the person hears it in the reply
+  leftOut = [leftOut, ...(budget ? budget.notes() : [])].filter(Boolean).join(' ')
   const prompts = (input.content ? [] : PLAN_PROMPTS).map((id) => promptRef(id))
   const plan = {
     content, frame, seed, brief: String(input.brief || '').slice(0, 4000),
@@ -302,21 +413,34 @@ export async function planInfographic(context, input) {
 
 /**
  * A change to an infographic in the person's words: the agent answers with a patch (edit_infographic), applied to
- * the content as data. → { patch, summary }
+ * the content as data. check(patch) → [problem]: what stops the page being laid out with it; it goes back for one
+ * repair, as a plan does, and a change still wrong after that is refused (edit_unfit). → { patch, summary }
  */
-export async function patchFromWords(context, { content, instructions }) {
+export async function patchFromWords(context, { content, instructions, check = () => [] }) {
   const { principal, deps } = context
-  const args = toolArgs(await ask(deps, principal, editRequest({ content, instructions }), 'plan'), 'summary')
-  if (!args) fail(422, 'edit_unusable', 'The agent could not tell what to change. Say it another way, or name the section.')
-  const { summary, ...patch } = args
-  return { patch, summary: String(summary || '').slice(0, 200) }
+  const read = (args) => { const { summary, ...patch } = args; return { patch, summary: String(summary || '').slice(0, 200) } }
+  const request = editRequest({ content, instructions })
+  const args = toolArgs(await ask(deps, principal, request, 'plan'), 'summary')
+  if (!args) fail(422, 'edit_unusable', PLAN_REFUSALS.edit_unusable)
+  const first = read(args)
+  let problems = check(first.patch)
+  if (!problems.length) return first
+  const repaired = toolArgs(await ask(deps, principal, retryTurns(request, args, problems, EDIT_TOOL.name), 'plan'), 'summary')
+  if (repaired) {
+    const again = read(repaired)
+    problems = check(again.patch)
+    if (!problems.length) return again
+  }
+  // as for a plan: what the checks found is for the log
+  console.warn('[infographics] change refused:', problems.slice(0, 12).join(' ').slice(0, 1200))
+  return fail(422, 'edit_unfit', PLAN_REFUSALS.edit_unfit)
 }
 
 export { applyPatch }
 
 /**
  * The optional image hero (P2-6) for an infographic on a slate. context: { principal, deps, config, now }.
- * input: { slate, record, credit? }. → { operations, record (with hero) } or a refusal { refused: 'cap' | 'off' |
+ * input: { slate, record, credit?, seen? (the content as readers of the slate have it: what the picture is asked for with) }. → { operations, record (with hero) } or a refusal { refused: 'cap' | 'off' |
  * 'allowance', message, status }.
  */
 /** The server-side hero count's key: the slate and its infographic's frame note. */
@@ -345,7 +469,7 @@ export async function makeHero(context, input) {
   const box = heroBox(record)
   let made
   try {
-    made = await deps.makePicture(principal, { prompt: heroPrompt(record.content, theme), width: Math.round(box.w), height: Math.round(box.h), shareId: slate?.shareId })
+    made = await deps.makePicture(principal, { prompt: heroPrompt(input.seen ?? record.content, theme), width: Math.round(box.w), height: Math.round(box.h), shareId: slate?.shareId })
   } catch (error) {
     await giveBack()
     throw error
@@ -359,7 +483,7 @@ export async function makeHero(context, input) {
   const { operations, hero } = heroOperations({ record, photo: made, model: made.model, now, ids, old: heroNotesOn(slate, record), credit: input.credit !== false, theme })
   const next = { ...record, hero: { ...hero, regenerations } }
   // stored as v2 provenance (recordFromView): inert, nothing draws from it
-  return { operations: [...operations, { kind: 'update_slate', changes: { infographic: recordFromView(next) } }], record: next, stored: made.key || null, giveBack }
+  return { operations: [...operations, { kind: 'update_slate', changes: { infographic: recordFromView(next) } }], record: next, stored: made.key || null, bill: made.bill ?? null, ...(made.cost && { cost: made.cost }), giveBack }
 }
 
 export { CRITIQUE_TOOL, EDIT_TOOL, PLAN_TOOL, FACTS_TOOL }

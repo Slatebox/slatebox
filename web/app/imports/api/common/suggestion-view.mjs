@@ -3,7 +3,7 @@
 // harness, and likely people, missed Keep when the look landed off-screen and only the canvas pill led to it).
 // The panel's Keep and Discard are the canvas frame's Keep all and Discard all (suggestions.decide, one action), so
 // either place resolves both: each reads the same published action (agentSuggestions.forSlate). No DOM here.
-import { previewView } from './conversation-preview.mjs'
+import { onInfographic, previewView } from './conversation-preview.mjs'
 
 /** The suggestion an infographics.create placed (its action id), or null when it saved instead. */
 export function placedActionId(result) {
@@ -38,6 +38,25 @@ export const BOTTOM_ROOM = 96
 /** A box with BOTTOM_ROOM added under it (null stays null). */
 export function withBottomRoom(box) {
   return box ? { ...box, height: box.height + BOTTOM_ROOM } : box
+}
+
+/**
+ * An infographic that waits is one page: one dashed outline goes around all of it (the frame the engine draws around an
+ * answer's new notes), not one around each word, icon and card as well, and its notes look as they will. So a note of it is
+ * not kept or discarded alone either: Keep all and Discard all on the frame, and Keep and Discard in the conversation, are
+ * for the whole page. These are the CSS rules for the waiting actions ('' for none), over what slateboxjs/suggestions draws.
+ */
+export function wholePageCss(actions) {
+  const rules = []
+  for (const action of Array.isArray(actions) ? actions : []) {
+    const added = (action?.items ?? []).filter((item) => item?.state === 'pending' && item.kind === 'add')
+    if (!added.length || !/^[\w:.-]+$/.test(action.actionId) || !added.every((item) => onInfographic(item.node?.options ?? {}))) continue
+    const note = `[data-suggestion-group="${action.actionId}"] [data-suggestion-kind="add"]`
+    rules.push(`${note} [data-suggestion-outline],${note} [data-suggestion-hit]{display:none}`)
+    const ghosts = added.map((item) => item.nodeId).filter((id) => /^[\w:.-]+$/.test(id ?? '')).map((id) => `[data-agent-ghost="${id}"]`)
+    if (ghosts.length) rules.push(`${ghosts.join(',')}{opacity:1!important}`)
+  }
+  return rules.join('\n')
 }
 
 /** Why a note's own words stood against the agent's at a Keep (suggestion-keep.mjs refuses that item with it). */

@@ -6,6 +6,9 @@
 import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
 import { startMcpTestServers } from './mcp-test-servers.mjs'
+import { NOW, meterWorld } from './fixtures/meter-world.mjs'
+import { chargeProviderCall, installMeter, runAIAction } from '../web/app/server/metering/context.mjs'
+import { DEFAULT_METERING } from '../web/app/server/metering/policy.mjs'
 import { checkMcpUrl, createMcpFetch, McpFetchRefused, PRIVATE, publicOnlyLookup } from '../enterprise/server/mcp-fetch.mjs'
 import { callTool, discover } from '../enterprise/server/mcp-session.mjs'
 import { normalizeTools, reconcile, toolsEnvelope, toolHash, DESCRIPTION_CHARS } from '../enterprise/server/tools.mjs'
@@ -634,6 +637,41 @@ test('Pause all agents stops an invited agent too, in the people\'s words', asyn
   const paused = Object.assign(new Error('People on this slate paused its agents. Ask one of them to resume agents, then retry.'), { status: 423, code: 'agents_paused' })
   const service = createConnectorService({ ...world.serviceOptions, applyOperations: async () => { throw paused } })
   await refusedWith(service.call(world.ada, { connectionId: conn.connectionId, request: 'ideas' }), 'agents_paused')
+})
+
+test('an ask that brings nothing, or whose answer has no place on the slate, costs nothing and says so; the agent\'s own words are an answer', async () => {
+  const START = 5_000_000
+  const settings = { ...structuredClone(DEFAULT_METERING), free: { ...DEFAULT_METERING.free, aiMicrosPerMonth: 0 } }
+  const meter = await meterWorld({ settings, wallet: { balanceMicros: START, refundableMicros: START, firstTopUpAt: NOW - 90 * 86_400_000 } })
+  let calls = 0
+  const ask = async (plan, more = {}) => {
+    const world = makeWorld({ plan })
+    const conn = await world.inviteTo('/open/mcp')
+    const service = createConnectorService({
+      ...world.serviceOptions, ...more,
+      model: async (given) => { await chargeProviderCall({ ref: `connector-${calls += 1}`, costMicros: 20_000, usage: { totalTokens: 10 }, model: 'm' }); return world.serviceOptions.model(given) },
+      metered: (fn) => runAIAction({ feature: 'connectors', countsAsDraft: true, allOrNothing: true }, fn),
+    })
+    const before = meter.wallet().balanceMicros
+    const answer = await service.call(world.ada, { connectionId: conn.connectionId, request: 'Find card retries' }).catch((error) => error)
+    return { answer, paid: before - meter.wallet().balanceMicros }
+  }
+  const search = { calls: [{ tool: 'search', arguments: { query: 'card retries' } }], done: true }
+  try {
+    const none = await ask({ calls: [], done: true })
+    assert.deepEqual([none.answer.say, none.paid], ['Research had nothing to look up for that. Nothing was charged.', 0])
+    const words = await ask({ calls: [], say: 'Which card do you mean?', done: true })
+    assert.equal(words.answer.say, 'Which card do you mean?')
+    assert.ok(words.paid > 0, 'a question back is an answer')
+    const moved = await ask(search, { applyOperations: async () => { throw Object.assign(new Error('moved on'), { status: 409, code: 'slate_changed' }) } })
+    assert.match(moved.answer.left.at(-1), /could not be placed.*Nothing was charged\.$/)
+    assert.equal(moved.paid, 0)
+    const paused = await ask(search, { applyOperations: async () => { throw Object.assign(new Error('paused'), { status: 423, code: 'agents_paused' }) } })
+    assert.deepEqual([paused.answer.code, paused.paid], ['agents_paused', 0])
+    assert.match(paused.answer.message, /Nothing was charged\.$/)
+    const placed = await ask(search)
+    assert.ok(placed.answer.items >= 1 && placed.paid > 0, 'what lands is charged')
+  } finally { installMeter(null) }
 })
 
 test('Excalidraw through the service: the diagram lands as one ghost of native notes and lines', async () => {

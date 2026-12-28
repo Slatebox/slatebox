@@ -273,13 +273,19 @@ export function aiPrice(model, where = null) {
   return dbPriceOf(model, where) || table || dearest
 }
 
+/**
+ * The price a call is charged at, from the route that served it. connection: the route's ref ('server:<provider>', or a
+ * person's own connection, priced from the table); provider: the provider an administrator's price is set for.
+ */
+export function callPrice({ model, connection = null, provider = null }) {
+  const server = typeof connection === 'string' && connection.startsWith('server:')
+  return aiPrice(model, server ? { provider: provider && provider !== 'connection' ? provider : connection.slice('server:'.length) } : connection ? { provider: null } : null)
+}
+
 // DeepInfra returns usage.estimated_cost. Its unit is not yet confirmed from a recorded
 // response, so it can raise the table price but never lower it.
 export function aiCostMicros({ model, usage = {}, connection = null, provider = null }) {
-  // a server route's provider (server:<provider>); a person's own connection is priced from the table
-  const server = typeof connection === 'string' && connection.startsWith('server:')
-  const where = server ? { provider: provider && provider !== 'connection' ? provider : connection.slice('server:'.length) } : connection ? { provider: null } : null
-  const price = aiPrice(model, where)
+  const price = callPrice({ model, connection, provider })
   // Whole micro-dollars per million tokens keep the arithmetic exact; round up.
   const perToken = (usage.inputTokens || 0) * Math.round(price.inPerMillion * 1e6) + (usage.outputTokens || 0) * Math.round(price.outPerMillion * 1e6)
   // a call's web searches (usage.webSearches) cost on top of its tokens

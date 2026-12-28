@@ -4,17 +4,25 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { ownKeyCovers } from './policy.mjs'
 import { aiCostMicros } from './prices.mjs'
+import { chargesPerson } from './when-made.mjs'
+import { billIn, notCharged } from './not-charged.mjs'
 
 export const UNMETERED_MESSAGE = 'This AI request is not counted, so it was not sent.'
 export const CEILING_MESSAGE = 'This request grew too large. Try a shorter brief.'
 // A request paid by the free agent allowance stops at its share of the day (agent-allowance.mjs holdShare).
 export const AGENT_SHARE_MESSAGE = 'This request grew larger than one free agent request allows. Try a shorter brief.'
+// A request whose money went to another one inside it (an infographic made in an Ask Slatebox turn: meter-core.mjs lend)
+// did not grow at all, and a shorter brief would not help.
+export const LENT_MESSAGE = 'Another part of this request is still running, so the agent stopped here. Try again when it is done.'
+export const LENT_AWAY_MESSAGE = 'Another part of this request used the rest of the agent use set aside for it, so the agent stopped here. Try again for the rest.'
+/** Why a request may send nothing more, in words for the person. */
+export const stopWords = (action) => (action?.lentTo > 0 ? LENT_MESSAGE : action?.lentAway ? LENT_AWAY_MESSAGE : action?.agentShare ? AGENT_SHARE_MESSAGE : CEILING_MESSAGE)
 
 const storage = new AsyncLocalStorage()
 let meter = null
 
 // meter: { enabled(): boolean, begin(opts): Promise<action>, record(action, entry): Promise<{ costMicros }>,
-//          finish(action, { ok }): Promise<void> }. The Meteor glue installs it at startup.
+//          raise?(action, { wantMicros, leastMicros }): Promise<{ micros, short? }>, finish(action, { ok }): Promise<void> }. The Meteor glue installs it at startup.
 export function installMeter(implementation) {
   meter = implementation || null
 }
@@ -53,6 +61,19 @@ async function detachedDone(action) {
   }
 }
 
+/**
+ * What the infographics of one request of the person have come to so far (when-made.mjs open), kept on the outermost
+ * request: { n, failed, refused, ask, unmade }. n: those that failed or are running; failed: whether there is a failure the
+ * next one takes the place of; refused: the bills of the plans that were refused and may be planned again; ask, unmade: what
+ * its failure is counted as, and on which rows.
+ */
+export function triesOf(action) {
+  let outermost = action
+  while (outermost.within) outermost = outermost.within
+  outermost.tries ??= { n: 0, failed: false, refused: [] }
+  return outermost.tries
+}
+
 const outgrows = (running, opts) => Number.isFinite(opts.ceilingMicros) && opts.ceilingMicros > 0 && running.route !== 'byok'
   && (running.ceilingMicros ?? 0) - (running.spentMicros || 0) < opts.ceilingMicros
 
@@ -66,16 +87,29 @@ export function showsAnswer(error) {
 
 // opts: { feature, estimateMicros?, kind? ('ai' | 'imageSearch' | 'imageGeneration'), countsAsDraft?,
 //         ceilingMicros? (a request priced whole may reach this, above its feature's ceiling), perCallMicros? (what an
-//         unanswered attempt is charged, for a request of many calls), allOrNothing?,
-//         apart? }
+//         unanswered attempt is charged, for a request of many calls), fitsHold?, freeHoldMicros?, mostMicros?, allOrNothing?,
+//         untilShown?, apart? }
+// fitsHold: fn keeps every call inside what the action holds (call-budget.mjs), so estimateMicros is only what must be
+// left to start and the hold is ceilingMicros or whatever is left. freeHoldMicros: what it sets aside on the free agent
+// allowance, instead of ceilingMicros. Before it stops for want of money it asks for more (raiseAction), up to mostMicros.
 // allOrNothing: fn gives its whole result or throws, with nothing shown, saved or sent to the person before it returns (a
-// board draft, a board chat's turn, an infographic's plan, its picture). Then a throw made nothing, and on the free agent
-// allowance the request's use goes back when it ends (once: holds.mjs releaseHold), whatever it spent. What it spent still
-// counts on the person's day and Cloud's. An error that says the agent's own words is an answer (showsAnswer): its use is
-// kept. Never set it on a request that shows its work as it goes. A request that joins a
-// running one is part of that one, which decides for itself.
+// board draft, a board chat's turn). Its charges wait, as holdCharges makes them, and are charged when it returns. When it
+// throws, answers with an abort, or says so itself (markNothingMade), it made nothing: the person pays nothing, what it
+// cost is Slatebox's, and the error or the abort says so (notCharged). That is within a day's limit a person and in all
+// (nothing-made.mjs takeLoss), past which it is charged as any request. On an allowance, which Slatebox pays, only its use
+// goes back (once: holds.mjs releaseHold); what it spent still counts on the person's day and Cloud's. An error that says
+// the agent's own words is an answer (showsAnswer): it is charged. A request that makes several things, one after another,
+// says when each is there (partMade): those are charged, and only what came to nothing after them is not.
+// Never set it on a request that shows its work as it goes: untilShown is for those. Its calls are charged as they are
+// answered; only its free request of the day comes back when its server stops before anything of it was there (workShown). A request that joins a running one is part of that one, which
+// decides for itself.
 // apart: someone else pays for this part (a picture in a chat turn, when an own key covers only one of the two): a request
 // of its own inside the running one, which the meter routes like any other, so each payer is charged for their part only.
+// whenMade: { keepMs, what? }: the person is charged only when what fn made is put on a slate (when-made.mjs): never when it
+// throws, and never when nobody used its result within keepMs. Whoever puts it there settles its bill (currentAIAction().bill).
+// what: the text it is made from, as a hash (unmade-limit.mjs pausedFor).
+// It is always a request of its own, with its own bill. Where it would have joined the running one, it takes no further
+// free request or draft (joined).
 export async function runAIAction(opts, fn) {
   if (!meterOn()) return fn(null)
   const running = currentAIAction()
@@ -83,25 +117,184 @@ export async function runAIAction(opts, fn) {
   // whole (ceilingMicros: an infographic made in a conversation turn) and what the outer action may still spend cannot
   // cover it: then it is a request of its own, with its own hold (refused up front when that cannot be had), so it never
   // stops half-done at the outer request's ceiling.
-  if (running && !running.finished && opts.apart !== true && !outgrows(running, opts)) return fn(running)
-  const action = await meter.begin(opts)
+  if (running && !running.finished && opts.apart !== true && !outgrows(running, opts)) {
+    if (!opts.whenMade || !chargesPerson(running)) return fn(running)
+    const left = Math.max(1, (running.ceilingMicros ?? 0) - (running.spentMicros || 0))
+    opts = { ...opts, countsAsDraft: false, joined: true, estimateMicros: Math.min(opts.estimateMicros ?? left, left) }
+  }
+  // within: the open request this one runs inside. What it still holds goes to this one while it runs (meter-core.mjs lend),
+  // unless someone else pays for this one (apart).
+  const action = await meter.begin(running && !running.finished && opts.apart !== true ? { ...opts, within: running } : opts)
   action.pending = new Set()
+  // (inside another request of theirs, which is charged for itself, its words would be about the wrong one)
+  const alone = !running || running.finished
+  const whole = opts.allOrNothing === true && !action.bill
+  if (whole) action.whole = true
+  if (whole && PAID.has(action.route)) action.waiting ??= []
   let ok = false
   try {
     const result = await storage.run(action, () => fn(action))
+    if (whole && (result?.abort || action.nothing)) return said(result, await endWhole(action, false), alone)
+    if (whole) await endWhole(action, true)
     ok = true
     return result
   } catch (error) {
-    if (opts.allOrNothing === true && action.hold?.agent && !answers.has(error)) action.hold.nothingMade = true
+    if (whole) saidIn(error, await endWhole(action, answers.has(error)), alone)
     throw error
   } finally {
     if (action.pending.size) {
       const outcome = ok
-      detachedDone(action).then(() => meter.finish(action, { ok: outcome })).catch(error => console.error('AI meter could not close a request', error.message))
+      detachedDone(action).then(() => close(action, outcome)).catch(error => console.error('AI meter could not close a request', error.message))
     } else {
-      await meter.finish(action, { ok })
+      await close(action, ok)
     }
   }
+}
+
+// The routes whose calls cost the person something of their own.
+const PAID = new Set(['free', 'balance'])
+
+// A whole request is over (allOrNothing). made: something came of it. → the words that say it cost the person nothing, where
+// that is so and it would have cost them something, else ''
+async function endWhole(action, made) {
+  const waiting = action.waiting ?? []
+  if (made) { await settle(action, true); return '' }
+  const costMicros = waiting.reduce((sum, entry) => sum + costOf(entry), 0)
+  // what the agent allowance spent stays on the person's day, which bounds asks that keep failing; the others' is counted here
+  const counted = PAID.has(action.route) ? costMicros : action.route === 'allowance' && !action.hold?.agent ? action.spentMicros || 0 : 0
+  const free = !counted || typeof meter.takeLoss !== 'function' || await meter.takeLoss(action, counted).catch(() => false)
+  await settle(action, !free)
+  if (!free) return ''
+  // (left as it is when this fails: that day's ceiling is then a little lower)
+  if (counted) await meter.lossWritten?.(action, counted)?.catch?.((error) => console.error('[meter] a loss could not be written off', error.message))
+  if (action.hold && action.route === 'allowance' && !action.partMade) action.hold.nothingMade = true
+  // (no words where nobody would have been charged: nothing was asked of a model yet, their own key, a plan's own feature,
+  // staff, a use that was never taken)
+  if (action.partMade || !action.sent || (action.route === 'allowance' && action.hold?.agent && !action.hold.counted)) return ''
+  return action.hold?.ownServed ? '' : notCharged({ route: action.route })
+}
+// What the person reads of a request that made nothing: the answer's or the error's own words, then that it cost nothing.
+const adding = (words, free) => (free && typeof words === 'string' && words && !billIn(words) ? `${words.trim().replace(/([^.!?…])$/, '$1.')} ${free}` : words)
+const said = (result, free, alone) => {
+  const words = free && alone && result ? ['abortMessage', 'say', 'reply'].find((name) => typeof result[name] === 'string' && result[name]) : null
+  return words ? { ...result, [words]: adding(result[words], free) } : result
+}
+function saidIn(error, free, alone) {
+  if (!free || !alone || !error || typeof error !== 'object') return
+  // (an error of ours that says nothing to a person is given its words by whoever catches it: chargedNothing)
+  uncharged.set(error, free)
+  try {
+    if (typeof error.reason === 'string') {
+      const reason = adding(error.reason, free)
+      if (error.message) error.message = error.message.replace(error.reason, reason)
+      error.reason = reason
+    } else if (typeof error.code === 'string' && error.code && error.message) error.message = adding(error.message, free)
+  } catch { /* an error nobody may write on keeps its words */ }
+}
+const uncharged = new WeakMap()
+/** That a request that failed with this error cost the person nothing, in words, or '' (allOrNothing). */
+export const chargedNothing = (error) => (error && typeof error === 'object' && uncharged.get(error)) || ''
+
+/** A whole request (allOrNothing) that makes several things has made one: what it took so far is charged, and the rest waits again. */
+export async function partMade() {
+  const action = currentAIAction()
+  if (!meterOn() || !action?.whole || action.finished) return
+  action.partMade = true
+  await workShown()
+  if (!action.waiting) return
+  await settle(action, true)
+  action.waiting = []
+}
+
+/** Something the running request made is there for the person: the free request it took stays taken, even when this server stops. */
+export async function workShown() {
+  const action = currentAIAction()
+  if (!meterOn() || !action || action.finished || action.shown) return
+  action.shown = true
+  await meter.useStays?.(action)?.catch(error => console.error('AI meter could not note that a request showed its work', error.message)) // eslint-disable-line no-console
+}
+
+/**
+ * A request that had ended well, and then what it made could not be saved (a presentation's plan, a change to a slate): what it
+ * cost comes back, within the same limits (nothing-made.mjs). → the words that say so, or ''
+ */
+export async function giveBackRequest(action) {
+  if (!meterOn() || !action?.finished || !action.hold || typeof meter.giveBack !== 'function') return ''
+  const paid = PAID.has(action.route) && action.refs?.length > 0
+  await meter.giveBack({ opening: action }).catch(error => console.error('AI meter could not give a request back', error.message)) // eslint-disable-line no-console
+  return paid && !action.refs.length ? notCharged({ route: action.route }) : ''
+}
+
+// A drawing on a new slate that came to nothing (known only after its method has answered: keepActionOpen) ends as a
+// failed request does, and everything it cost the person comes back, the call that opened it included (nothing-made.mjs).
+async function close(action, ok) {
+  await meter.finish(action, { ok: ok && action.emptyDrawing !== true })
+  if (action.emptyDrawing) await meter.giveBack?.({ action, opening: action.opening ?? null })
+}
+
+// The first call of a drawing (openai.welcome: which kind of slate), remembered until its drawing begins. In this server's
+// memory: the same page's next call reaches the same server, and one that doesn't only keeps this small charge.
+const OPENING_MS = 15 * 60_000
+const openings = new Map()
+const openingKey = ({ userId, shareId }) => `${userId}|${shareId}`
+export function rememberOpening(who) {
+  const action = currentAIAction()
+  if (!meterOn() || !action) return
+  const now = Date.now()
+  for (const [key, one] of openings) if (one.until < now || openings.size > 5000) openings.delete(key)
+  openings.set(openingKey(who), { action, until: now + OPENING_MS })
+}
+function takeOpening(who) {
+  const one = openings.get(openingKey(who))
+  openings.delete(openingKey(who))
+  return one && one.until >= Date.now() ? one.action : null
+}
+
+// The running request is the drawing that call opened (only that one: a later request on the slate has no part in it).
+export function takeUpOpening(who) {
+  const action = currentAIAction()
+  const opening = meterOn() && action ? takeOpening(who) : null
+  if (opening && opening !== action) action.opening = opening
+}
+
+// The running request drew nothing on a new slate.
+export function markEmptyDrawing() {
+  const action = currentAIAction()
+  if (!meterOn() || !action || action.finished) return
+  action.emptyDrawing = true
+  if (action.hold?.agent) action.hold.nothingMade = true
+}
+
+/**
+ * The running request drew nothing, and the person is being told: what it cost them comes back now, not when it ends, so that
+ * the words are true. → those words, or '' (past the day's limit, or where nobody is charged)
+ */
+export async function drewNothing() {
+  const action = currentAIAction()
+  if (!meterOn() || !action || action.finished) return ''
+  markEmptyDrawing()
+  if (PAID.has(action.route)) {
+    await meter.giveBack?.({ action, opening: action.opening ?? null })
+    return action.refs?.length ? '' : notCharged({ route: action.route })
+  }
+  return action.hold?.agent && action.hold.counted && !action.hold.ownServed ? notCharged({ route: action.route }) : ''
+}
+
+// The running drawing's first answer was no drawing. → whether Slatebox may ask once more by itself, the first try paid by it
+// (nothing-made.mjs): not past today's limits, and nobody pays twice without having pressed something.
+export async function mayTryAgain() {
+  const action = currentAIAction()
+  if (!meterOn()) return true
+  if (!action || action.finished || await absorbedCapReached()) return false
+  // (nor past what this request may spend: the second try would be sent and stopped)
+  if (action.route !== 'byok' && action.spentMicros >= action.ceilingMicros) return false
+  return (await meter.giveBackTry?.(action)) === true
+}
+
+// The drawing was refused before it started (the meter): the call that opened it made nothing either.
+export async function giveBackOpening(who) {
+  const opening = meterOn() ? takeOpening(who) : null
+  if (opening) await meter.giveBack?.({ opening })
 }
 
 // The running request turned out to be an agent request (routing a conversation message chose an edit):
@@ -116,12 +309,24 @@ export async function countAgentRequest() {
 // The running request gave the person nothing (an Ask Slatebox drawing the agent could not turn into a change): on the
 // free agent allowance its use is given back when it ends, even though it spent (agent-allowance.mjs
 // releaseAgentAllowance). What it cost still counts on the person's day (personMicrosPerDay), so asks that keep
-// failing are still bounded by the day's spend cap.
+// failing are still bounded by the day's spend cap. On every other route a request that is whole or nothing (allOrNothing)
+// ends as one that failed does.
 export function markNothingMade() {
   const action = currentAIAction()
-  if (!meterOn() || !action || action.finished || !action.hold?.agent) return false
+  if (!meterOn() || !action || action.finished) return false
+  if (action.whole) action.nothing = true
+  if (!action.hold?.agent) return false
   action.hold.nothingMade = true
   return true
+}
+
+/**
+ * Sets more aside for a request that keeps every call inside its hold, before it stops for want of money: what is really
+ * left, under every cap (meter-core.mjs raise). → { micros } added, and with none, short: why ('left', 'busy', 'crowded', 'run')
+ */
+export async function raiseAction(action, { wantMicros, leastMicros }) {
+  if (!meterOn() || !action || typeof meter.raise !== 'function') return { micros: 0, short: 'left' }
+  return meter.raise(action, { wantMicros, leastMicros })
 }
 
 // Called by req.js before it resolves a key or builds a request. A request whose action has
@@ -143,21 +348,24 @@ export async function chargeProviderCall(entry) {
   const action = currentAIAction()
   if (!meterOn() || !action) return { stop: false }
   if (action.finished) return { stop: true, abortMessage: UNMETERED_MESSAGE }
+  action.sent = true
   const priced = entry.usage ? { ...entry } : { ...entry, costMicros: action.perCallMicros || action.estimateMicros || 5000 }
   // it was over with nothing to show (settleCharges(false)) while this call was still on its way: our own cost as well
   if (action.unpaid) priced.absorbed = true
   // nothing to show for it yet (holdCharges): what it cost waits, and still counts toward the request's ceiling
   if (action.waiting && priced.absorbed !== true) {
     action.waiting.push(priced)
-    action.spentMicros = (action.spentMicros || 0) + (priced.costMicros ?? aiCostMicros({ model: priced.model, usage: priced.usage, connection: priced.connection ?? null, provider: priced.provider ?? null }).costMicros)
-    return action.spentMicros >= action.ceilingMicros ? { stop: true, abortMessage: action.agentShare ? AGENT_SHARE_MESSAGE : CEILING_MESSAGE } : { stop: false }
+    action.spentMicros = (action.spentMicros || 0) + costOf(priced)
+    return action.spentMicros >= action.ceilingMicros ? { stop: true, abortMessage: stopWords(action) } : { stop: false }
   }
   const { costMicros = 0, absorbed = false } = await meter.record(action, priced)
   if (absorbed) return { stop: false }
   action.spentMicros = (action.spentMicros || 0) + costMicros
+  // A request that fits every call to its hold decides before the next one, and may set more aside for it (raiseAction).
+  if (action.fitsHold && !action.hold?.freed) return { stop: false }
   // An own key has no ceiling: the person pays their provider.
   if (action.route !== 'byok' && action.spentMicros >= action.ceilingMicros) {
-    return { stop: true, abortMessage: action.agentShare ? AGENT_SHARE_MESSAGE : CEILING_MESSAGE }
+    return { stop: true, abortMessage: stopWords(action) }
   }
   return { stop: false }
 }
@@ -170,7 +378,7 @@ export function requestSpentUp() {
 }
 /** What the running request has cost so far, in millionths of a dollar, retries included. Null with no meter. */
 export const requestSpent = () => (meterOn() && currentAIAction() ? currentAIAction().spentMicros || 0 : null)
-export const stoppedAtCeiling = (response) => Boolean(response?.abort && [CEILING_MESSAGE, AGENT_SHARE_MESSAGE].includes(response.abortMessage))
+export const stoppedAtCeiling = (response) => Boolean(response?.abort && [CEILING_MESSAGE, AGENT_SHARE_MESSAGE, LENT_MESSAGE, LENT_AWAY_MESSAGE].includes(response.abortMessage))
 
 /**
  * The running request's calls are not charged yet: it has nothing to show the person. settleCharges(true), when the first
@@ -186,8 +394,11 @@ export function holdCharges() {
   action.waiting ??= []
   return true
 }
-export async function settleCharges(made) {
-  const action = currentAIAction()
+export const settleCharges = (made) => settle(currentAIAction(), made)
+
+/** What a call costs, in micro-dollars. */
+export const costOf = (entry) => entry.costMicros ?? aiCostMicros({ model: entry.model, usage: entry.usage, connection: entry.connection ?? null, provider: entry.provider ?? null }).costMicros
+async function settle(action, made) {
   const waiting = action?.waiting
   if (!waiting) return
   action.waiting = null
@@ -257,21 +468,33 @@ export async function chargeMade(entry, make, { usable = Boolean } = {}) {
   // and has its money set aside before anything is sent.
   const own = countedAlone(action, entry.kind)
   const use = own ? await meter.begin(fixedUse(action, entry)) : action
+  use.sent = true
   let ok = false
   try {
     let made, failed = null
     try { made = await make(use) } catch (error) { failed = error }
-    if (!failed && usable(made)) {
-      const { costMicros = 0 } = await meter.record(use, entry)
+    if (!failed && usable(made) && use.waiting) {
+      // (its request has nothing to show yet: this waits with the rest of it)
+      use.waiting.push(entry)
+      use.spentMicros = (use.spentMicros || 0) + costOf(entry)
+      ok = true
+    } else if (!failed && usable(made)) {
+      const { costMicros = 0 } = await meter.record(use, use.unpaid ? { ...entry, absorbed: true } : entry)
       use.spentMicros = (use.spentMicros || 0) + costMicros
       ok = true
-    } else if ((failed ?? made)?.billed !== false) await meter.record(use, { ...entry, absorbed: true })
+    } else {
+      action.freeRoute = use.route
+      if ((failed ?? made)?.billed !== false) await meter.record(use, { ...entry, absorbed: true })
+    }
     if (failed) throw failed
     return made
   } finally {
     if (own) await meter.finish(use, { ok })
   }
 }
+
+/** The running request's last use with a fixed price gave nothing: that it cost the person nothing, in words, or ''. */
+export const freeWords = () => (meterOn() ? notCharged({ route: currentAIAction()?.freeRoute }) : '')
 
 /** A use with a fixed price that is there already. */
 export async function chargeFixed(entry) {

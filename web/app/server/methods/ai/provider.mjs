@@ -1,3 +1,4 @@
+import { joinCalls } from './note-lists.mjs'
 import {
   flattenDeepInfraContent,
   getDeepInfraToolArguments,
@@ -166,8 +167,11 @@ export function buildProviderBody({
 
 function normalizeToolCall(provider, message) {
   if (provider === AI_PROVIDERS.anthropic) {
-    const toolUse = message?.content?.find((part) => part.type === 'tool_use')
+    const uses = Array.isArray(message?.content) ? message.content.filter((part) => part.type === 'tool_use') : []
+    const [toolUse] = uses
     if (!toolUse) return null
+    const responds = uses.filter((part) => part.name === 'respond')
+    if (toolUse.name === 'respond' && responds.length > 1) return { id: toolUse.id, name: 'respond', arguments: joinCalls(responds.map((part) => part.input)) }
     return {
       id: toolUse.id,
       name: toolUse.name,
@@ -183,7 +187,11 @@ function normalizeToolCall(provider, message) {
   if (!name && rawArguments == null) return null
 
   let args = rawArguments
-  if (typeof rawArguments === 'string') {
+  // a drawing sent in more than one call of `respond` (or behind an empty first one) is one drawing
+  const calls = (message?.tool_calls ?? []).filter((one) => one?.function?.name === 'respond')
+  if (name === 'respond' && calls.length > 1) {
+    args = joinCalls(calls.map((one) => one.function.arguments))
+  } else if (typeof rawArguments === 'string') {
     try {
       args = JSON.parse(rawArguments)
     } catch (error) {

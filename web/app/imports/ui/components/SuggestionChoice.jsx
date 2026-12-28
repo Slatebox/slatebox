@@ -3,7 +3,7 @@
 // so deciding in either place resolves both. "Show it" brings it into view again after the person moved away.
 // Words of the agent's that a Keep left out, because someone had written newer ones in the note, stand here with a button
 // that puts them into the note after all: one step of Undo brings the newer ones back.
-import React, { useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { useAtomValue } from 'jotai'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -33,6 +33,25 @@ export default function SuggestionChoice({ shareId, actionId }) {
   const left = wordsLeftOut(actions.filter((action) => action.actionId === actionId))
   // What keeping it also does to the slate's real size, in the server's words.
   const alsoSets = actions.find((action) => action.actionId === actionId)?.alsoSets
+  // Keep and Discard are in sight as soon as they are there, and stay so while the panel around them settles (on a phone
+  // the question alone fills it). Someone who scrolls up, or says something after it, is left where they are.
+  const row = useRef(null)
+  const waiting = state === 'pending'
+  useEffect(() => {
+    const area = waiting ? row.current?.closest('[data-conversation-history]') : null
+    if (!area || row.current.closest('li')?.nextElementSibling) return undefined
+    const toFoot = () => { area.scrollTop = area.scrollHeight }
+    toFoot()
+    if (typeof ResizeObserver === 'undefined') return undefined
+    let height = area.clientHeight
+    const watch = new ResizeObserver(() => {
+      const atFoot = area.scrollHeight - area.scrollTop - height < 8
+      height = area.clientHeight
+      if (atFoot) toFoot()
+    })
+    watch.observe(area)
+    return () => watch.disconnect()
+  }, [waiting])
   if (!state) return null
   if (state !== 'pending') return (
     <Box data-suggestion-choice={state}>
@@ -52,7 +71,7 @@ export default function SuggestionChoice({ shareId, actionId }) {
     }
   }
   return (
-    <Box data-suggestion-choice="pending" sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, alignItems: 'center' }}>
+    <Box ref={row} data-suggestion-choice="pending" sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, alignItems: 'center' }}>
       <Button size="small" variant="contained" disabled={busy} data-suggestion-keep="" onClick={() => choose('keep')}>Keep</Button>
       <Button size="small" disabled={busy} data-suggestion-discard="" onClick={() => choose('discard')}>Discard</Button>
       <Button size="small" disabled={busy} data-suggestion-show="" onClick={() => revealSuggestion(shareId, actionId)}>Show it</Button>

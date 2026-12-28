@@ -769,7 +769,8 @@ export async function refuseWhilePaused(principal, { deps, mode, resource: slate
 export async function canvasEditRoute(principal, { deps, mode, resource: slate }) {
   const store = deps.suggestions
   // Slatebox's own phone app (principal.firstParty 'viewer') adds the person's own photos: their edit, not an agent's.
-  if (!store || principal.kind !== 'agent' || (principal.builtin === 'slatebox' && principal.suggest !== true) || principal.firstParty === 'viewer' || mode !== 'save' || !deps.presence?.identify)
+  // What a person keeps in Ask Slatebox (principal.personKeeps) was offered to them there.
+  if (!store || principal.kind !== 'agent' || (principal.builtin === 'slatebox' && principal.suggest !== true) || principal.firstParty === 'viewer' || principal.personKeeps || mode !== 'save' || !deps.presence?.identify)
     return { kind: 'save', who: null }
   const who = await deps.presence.identify(principal, slate)
   // An agent whose answers are shown only to the person who asked (principal.onlyOwnerSees: Slack)

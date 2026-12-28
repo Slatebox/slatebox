@@ -159,14 +159,16 @@ test('no web search: the model still tries, and when too few sources hold up the
   const error = await w.builder.answer(guest, { draftId: started.draftId, skip: true }).catch((e) => e)
   assert.equal(error.code, 'no_web_search')
   assert.equal(error.status, 422)
-  assert.equal(error.message, NO_SEARCH)
+  // (and that the build is back: nothing was made)
+  const said = `${NO_SEARCH} ${BUILD_WORDS.givenBack}`
+  assert.equal(error.message, said)
   assert.deepEqual(error.details, { webSearch: false, confirmed: 0 })
   assert.equal(w.ai.calls.filter((c) => c.search).length, 1, 'the research was tried')
   const [row] = (await w.builder.status(guest, { draftId: started.draftId })).drafts
   assert.equal(row.stage, 'failed')
-  assert.deepEqual([row.failure.code, row.failure.message], ['no_web_search', NO_SEARCH], 'get_course_build carries the same words')
+  assert.deepEqual([row.failure.code, row.failure.message], ['no_web_search', said], 'get_course_build carries the same words')
   // the builder page shows the server's sentence as it is
-  assert.equal(refusalWords({ error: 'no_web_search', reason: NO_SEARCH }).text, NO_SEARCH)
+  assert.equal(refusalWords({ error: 'no_web_search', reason: said }).text, said)
 })
 
 test('no web search, but the model cites real sources the checker confirms: the course is built as usual', async () => {
@@ -182,7 +184,7 @@ test('with a web search, too few confirmed sources is still few_sources; a searc
     const started = await w.builder.start(guest, { topic: 'The race to the Moon' })
     const error = await w.builder.answer(guest, { draftId: started.draftId, skip: true }).catch((e) => e)
     assert.equal(error.code, 'few_sources')
-    assert.equal(error.message, BUILD_WORDS.fewSources)
+    assert.equal(error.message, `${BUILD_WORDS.fewSources} ${BUILD_WORDS.givenBack}`)
   }
   assert.equal(typeof createPublicCourseBuilder, 'function')
 })

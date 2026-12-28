@@ -17,6 +17,7 @@ import {
 } from '../../imports/api/common/profile-sources.mjs'
 import { tidyText } from '../../imports/api/common/personal-facts.mjs'
 import { promptText } from '../ai-control/prompts/index.mjs'
+import { markNothingMade } from '../metering/context.mjs'
 
 export const PROPOSE_TOOL_NAME = 'propose_facts'
 
@@ -189,7 +190,9 @@ export function createProfileSources(deps) {
             throw new SourcesError('reply-unavailable', WORDS.failed)
           }
           const { proposed } = proposedSourceFacts(raw, { sample, toolName: tool.name, known: listed?.facts || [] })
-          return { name: tool.name, proposed, ...(!proposed.length && { say: WORDS.nothing(tool.name) }) }
+          if (proposed.length) return { name: tool.name, proposed }
+          markNothingMade()
+          return { name: tool.name, proposed, say: WORDS.nothing(tool.name) }
         })
       } finally {
         await release()

@@ -9,7 +9,10 @@ import { Mongo } from 'meteor/mongo'
 import { Random } from 'meteor/random'
 import { applyNewPlan } from '../common/apply-plan.mjs'
 import req from '../methods/ai/req'
-import { runAIAction, chargeProviderCall } from '../metering/context.mjs'
+import { runAIAction, chargeProviderCall, currentAIAction, raiseAction, triesOf } from '../metering/context.mjs'
+import { bills, checkMadeWith } from '../metering/meteor'
+import { failedTry } from '../metering/when-made.mjs'
+import { LIMIT_CODE } from '../metering/unmade-limit.mjs'
 import { actionEstimateMicros, aiPrice } from '../metering/prices.mjs'
 import { refusalDetails } from '../metering/refusal-pay.mjs'
 import { safeFetch } from '../common/safe-fetch.mjs'
@@ -19,6 +22,7 @@ import { makeSlateFile } from '../actions/slate-export.mjs'
 import fetch from 'node-fetch'
 import { auxCredential, guardedFetch, resolveRequestConnection } from '../methods/ai/ai-settings'
 import { aiProviders } from '../config/index.cjs'
+import { effortFor } from '../methods/ai/effort.mjs'
 import { generateImages } from '../methods/ai/image-connection.mjs'
 import { cleanPhoto } from '../common/photo-clean.mjs'
 import { surfaceFor } from '../methods/ai/connections.mjs'
@@ -33,19 +37,32 @@ import { InfographicError } from './pipeline.mjs'
 import { COMPARE_HOSTS } from './compare.mjs'
 import { HERO_QUALITY, HERO_WORDS } from './hero.mjs'
 import { capsFor, costWords, runEstimate } from './cost.mjs'
+import { moneyOf, nothingMadeWords, placingWords, shownCharged } from './budget.mjs'
+import { createKeptPlans, KEEP_MS, onSlate } from './kept.mjs'
+import { OVER_BUDGET } from './answer.mjs'
 import { snapshotHolder } from '../ai-control/index.mjs'
+import { AgentSuggestions, Slates } from '../../imports/api/common/models'
 import { infographicsOn } from '../../imports/api/common/infographics/flag.mjs'
 
 // Infographics are off unless the operator turns them on (flag.mjs); the page reads the same answer.
 Meteor.settings.public = Meteor.settings.public || {}
 Meteor.settings.public.infographics = { ...(Meteor.settings.public.infographics || {}), on: infographicsOn(process.env, Meteor.settings) }
 
-const PLAN_MINUTES = 30
 const PAGE_TYPES = ['text/html', 'application/xhtml+xml', 'text/plain', 'text/markdown']
 const InfographicPlans = new Mongo.Collection('infographicPlans')
 // Hero pictures made per infographic (slate share id and its frame note), kept here and not in the slate's record, which
 // its editors can rewrite: the cap holds whatever the record says, and a count is taken before a picture is made.
 const InfographicHeroUses = new Mongo.Collection('infographicHeroUses')
+// Whether a slate holds an infographic whose landing was cut off (kept.mjs), for the meter to settle its bill by
+const madeOnSlate = (landing) => onSlate({ slates: Slates.rawCollection(), suggestions: AgentSuggestions.rawCollection() }, landing)
+checkMadeWith(madeOnSlate)
+const keptPlans = createKeptPlans({ plans: () => InfographicPlans.rawCollection(), bills: () => bills, made: madeOnSlate, newId: () => Random.id(17) })
+// the person is charged only when what a run made lands on a slate, or was one more finished preview than a day's free ones, and
+// never for a run that made nothing (metering/when-made.mjs)
+const WHEN_MADE = { keepMs: KEEP_MS }
+const HERO_WHEN_MADE = { keepMs: 5 * 60_000 }
+/** The running request's bill, for what it makes to be settled by; null where nobody is charged. */
+const billNow = () => currentAIAction()?.bill?.id ?? null
 
 Meteor.startup(async () => {
   try {
@@ -60,9 +77,23 @@ Meteor.startup(async () => {
 // person (cost.mjs costWords: Pro only where Pro is offered). Only the meter's own refusal (it carries the pay sheet,
 // metering/meteor.js refusalError) says what an infographic costs: any other error keeps its own words (G2: a run that
 // failed for another reason must never read as a price and a top-up).
-const meterRefusal = (error, estimate = null) => error instanceof Meteor.Error && typeof error.error === 'string' && !Number.isInteger(error.status)
+const meterRefusal = (error, estimate = null) => error instanceof Meteor.Error && error.error === LIMIT_CODE
+  // a message that starts one after another (metering/unmade-limit.mjs) is not about money: no price and no way to pay is said with it
+  ? new InfographicError(429, LIMIT_CODE, error.reason)
+  : error instanceof Meteor.Error && typeof error.error === 'string' && !Number.isInteger(error.status)
   ? new InfographicError(402, error.error, [error.reason || 'The agent could not do this just now.', error.details?.pay ? costWords(estimate, error.details.pay) : ''].filter(Boolean).join(' '), refusalDetails(error) || undefined)
   : error
+
+/**
+ * An error of a run whose person is charged only when something is made, with who would have paid on it: a refusal of
+ * ours says itself that nobody was; any other error is put in words by its action (actions/infographics/shared.mjs).
+ */
+function unmade(error, action) {
+  const payer = { route: action?.route, inside: Boolean(action?.within) }
+  if (error instanceof InfographicError) error.message = nothingMadeWords(error.message, { ...payer, outOfMoney: error.code === OVER_BUDGET, again: error.status >= 500 })
+  else if (error instanceof Object && action?.bill) error.unmade = payer
+  return error
+}
 
 /** The route a part of the run is served by (its model and caps), or null when it cannot be resolved (req.js says why). */
 const routeOf = (userId, which) => resolveRequestConnection({ feature: REQUEST_FEATURES[which], request: which === 'critique' ? { images: true } : { tools: true }, userId }).catch(() => null)
@@ -110,41 +141,34 @@ async function makePictureWith(storePicture, principal, { prompt, width, height,
   if (refused) return { refused: 'policy', status: 403, message: refused.reason }
   const model = chosen?.connection ? chosen.connection.model || chosen.connection.name || 'an image model' : 'Stability'
   const feature = METER_FEATURES.hero
+  const makeWith = async (action) => {
+    // the binding's image quality, else low: a hero is one picture behind a page's words (GPT Image models only)
+    const made = chosen?.connection
+      ? await generateImages(chosen.connection, { prompt, width, height, quality: chosen.connection.imageQuality || HERO_QUALITY }, { fetch: guardedFetch(chosen.rules) })
+      : [await stabilityPicture(builtin.apiKey, { prompt, width, height })]
+    const bytes = made[0]
+    // a picture priced from the tokens its answer reports (GPT Image models: the model's prices in AI control);
+    // a picture with no token count takes the surface's estimate (context.mjs chargeProviderCall)
+    const usage = made.usage || null
+    if (!chosen?.own) {
+      await chargeProviderCall(usage
+        ? { ref: `infographic_hero_${Random.id()}`, provider: chosen.provider || chosen.connection.type || 'images', model, usage, connection: chosen.ref ?? null }
+        : { ref: `infographic_hero_${Random.id()}`, provider: chosen?.connection?.provider || 'images', model })
+    }
+    // written again from its pixels as every photo is (no metadata), at its true size. If it can't be, or can't be
+    // stored, nobody got a picture and nobody is charged (whenMade)
+    const cleaned = await cleanPhoto(bytes, { who: userId })
+    const stored = await storePicture({ userId, bytes: cleaned.bytes, type: cleaned.type, ext: cleaned.ext })
+    return { url: stored.url, key: stored.key, width: cleaned.width, height: cleaned.height, model, bill: billNow(), cost: { route: action?.route || 'unmetered', micros: Math.round(action?.spentMicros || 0) } }
+  }
   try {
-    return await runAIAction({ feature, kind: 'ai', estimateMicros: actionEstimateMicros(feature), userId, allOrNothing: true }, async (action) => {
-      // the binding's image quality, else low: a hero is one picture behind a page's words (GPT Image models only)
-      const made = chosen?.connection
-        ? await generateImages(chosen.connection, { prompt, width, height, quality: chosen.connection.imageQuality || HERO_QUALITY }, { fetch: guardedFetch(chosen.rules) })
-        : [await stabilityPicture(builtin.apiKey, { prompt, width, height })]
-      const bytes = made[0]
-      // a picture priced from the tokens its answer reports (GPT Image models: the model's prices in AI control);
-      // a picture with no token count takes the surface's estimate (context.mjs chargeProviderCall)
-      const usage = made.usage || null
-      const pay = (more) => (chosen?.own ? null : chargeProviderCall({
-        ref: `infographic_hero_${Random.id()}`, model, ...more,
-        ...(usage ? { provider: chosen.provider || chosen.connection.type || 'images', usage, connection: chosen.ref ?? null } : { provider: chosen?.connection?.provider || 'images' }),
-      }))
-      let cleaned
-      let stored
-      try {
-        // written again from its pixels as every photo is (no metadata), at its true size
-        cleaned = await cleanPhoto(bytes, { who: userId })
-        stored = await storePicture({ userId, bytes: cleaned.bytes, type: cleaned.type, ext: cleaned.ext })
-      } catch (error) {
-        // Nobody got a picture. A free request goes back and what it cost counts on the day (runAIAction allOrNothing);
-        // for one paid with credits, Slatebox pays.
-        await pay(action?.hold?.agent ? {} : { absorbed: true })
-        throw error
-      }
-      await pay()
-      return { url: stored.url, key: stored.key, width: cleaned.width, height: cleaned.height, model, cost: { route: action?.route || 'unmetered', micros: Math.round(action?.spentMicros || 0) } }
-    })
+    return await runAIAction({ feature, kind: 'ai', estimateMicros: actionEstimateMicros(feature), userId, whenMade: HERO_WHEN_MADE }, (action) => makeWith(action).catch((error) => { throw unmade(error, action) }))
   } catch (error) {
     const refusal = meterRefusal(error)
-    if (refusal instanceof InfographicError) return { refused: 'allowance', status: 402, message: refusal.message, ...(refusal.details && { details: refusal.details }) }
-    if (error?.name === 'ImageConnectionError' || error?.constructor?.name === 'ImageConnectionError') return { refused: 'failed', status: 502, message: `${model}: ${error.message}` }
-    // (the picture was made but could not be read here: nothing was charged)
-    if (error?.name === 'PhotoRefused') return { refused: 'failed', status: error.status, message: error.message }
+    if (refusal instanceof InfographicError) return { refused: 'allowance', status: refusal.status, message: refusal.message, ...(refusal.details && { details: refusal.details }) }
+    if (error?.name === 'ImageConnectionError' || error?.constructor?.name === 'ImageConnectionError') return { refused: 'failed', status: 502, message: nothingMadeWords(`${model}: ${error.message}`, error.unmade || {}) }
+    // (the picture was made but could not be read here)
+    if (error?.name === 'PhotoRefused') return { refused: 'failed', status: error.status, message: nothingMadeWords(error.message, error.unmade || {}) }
     throw error
   }
 }
@@ -197,25 +221,27 @@ export function createInfographicsService({ storePicture }) {
     ask: (principal, request, which) => req({ feature: REQUEST_FEATURES[which] || REQUEST_FEATURES.plan, ...request, userId: principal.userId }),
     /**
      * What one plan may cost, before its first call (cost.mjs): every call at the price of the model its part is bound
-     * to, with the caps it is sent with. → { mostMicros, typicalMicros, perCallMicros, calls }
+     * to, with the caps it is sent with. → cost.mjs runEstimate's
      */
-    async runEstimate(principal, { sourceChars, config }) {
+    async runEstimate(principal, { sourceChars, brief, config }) {
       const [plan, critique] = await Promise.all([routeOf(principal.userId, 'plan'), routeOf(principal.userId, 'critique')])
-      return runEstimate({ sourceChars, config, reasoningEffort: plan?.connection?.reasoningEffort, prices: { plan: priceOf(plan), critique: priceOf(critique) }, caps: capsFor(config, { plan: plan?.connection, critique: critique?.connection }) })
+      return runEstimate({ sourceChars, brief, config, reasoningEffort: effortFor({ said: plan?.connection?.reasoningEffort, model: plan?.connection?.model, feature: REQUEST_FEATURES.plan }), prices: { plan: priceOf(plan), critique: priceOf(critique) }, caps: capsFor(config, { plan: plan?.connection, critique: critique?.connection }) })
     },
     /**
-     * fn's model calls as one metered agent request. estimate (runEstimate's): the meter holds the run's most and lets
-     * it reach it, so a run that cannot be covered is refused before anything is sent and one that starts finishes;
-     * an attempt that gets no answer is charged one call's worth, not the run's. → { value, cost }
+     * fn's model calls as one metered agent request. estimate (runEstimate's): the run starts when startMicros is
+     * left, the meter sets aside what it aims for or what is left when that is less, and fn is given what it may still
+     * spend and a way to ask for more (budget.mjs moneyOf), so it keeps every call inside it; an attempt that gets no answer is absorbed at one
+     * call's worth, not the run's. what: the text it is made from, as a hash (metering/unmade-limit.mjs). → { value, cost }
      */
-    async metered(principal, _which, fn, estimate = null) {
+    async metered(principal, _which, fn, estimate = null, what = null) {
       const feature = METER_FEATURES.plan
-      const priced = estimate && Number.isFinite(estimate.mostMicros)
-        ? { estimateMicros: Math.max(estimate.mostMicros, actionEstimateMicros(feature) || 0), ceilingMicros: estimate.mostMicros, perCallMicros: estimate.perCallMicros }
+      const priced = estimate && Number.isFinite(estimate.startMicros)
+        ? { fitsHold: true, estimateMicros: estimate.startMicros, ceilingMicros: estimate.ceilingMicros, freeHoldMicros: estimate.holdMicros, perCallMicros: estimate.perCallMicros, mostMicros: estimate.mostMicros }
         : { estimateMicros: actionEstimateMicros(feature) }
       try {
-        return await runAIAction({ feature, kind: 'ai', ...priced, userId: principal.userId, allOrNothing: true }, async (action) => {
-          const value = await fn()
+        return await runAIAction({ feature, kind: 'ai', ...priced, userId: principal.userId, whenMade: { ...WHEN_MADE, what } }, async (action) => {
+          // nothing was made, so nobody is charged, and they are told so
+          const value = await fn(moneyOf(action, estimate, raiseAction)).catch((error) => { throw unmade(error, action) })
           return { value, cost: { route: action?.route || 'unmetered', micros: Math.round(action?.spentMicros || 0) } }
         })
       } catch (error) {
@@ -225,21 +251,55 @@ export function createInfographicsService({ storePicture }) {
     readUrl,
     render,
     plans: {
-      async put(userId, plan, key = null) {
-        const _id = Random.id(17)
-        await InfographicPlans.rawCollection().insertOne({ _id, userId, plan, ...(key && { key }), createdAt: new Date(), expiresAt: new Date(Date.now() + PLAN_MINUTES * 60000) })
-        return _id
+      put: (userId, plan, key = null) => keptPlans.put(userId, plan, { key, bill: billNow() }),
+      find: keptPlans.find,
+      get: keptPlans.get,
+      /**
+       * A plan nobody will use (of this person, when userId is given) gives back what it holds. In a request that tries
+       * again, the next try takes its place in the day's failures. canceled, since: kept.mjs drop. → whether it did
+       */
+      drop(planId, options = {}) {
+        const running = currentAIAction()
+        return keptPlans.drop(planId, { ...options, ...(running && !running.finished && { failed: () => { failedTry(triesOf(running)) } }) })
       },
-      /** The newest plan made for the same sources (plan.mjs planKeyOf), or null. → { planId, plan } */
-      async find(userId, key) {
-        const row = await InfographicPlans.rawCollection().findOne({ userId, key, expiresAt: { $gt: new Date() } }, { sort: { createdAt: -1 } })
-        return row ? { planId: row._id, plan: row.plan } : null
+      discard(userId, planId, options = {}) { return this.drop(planId, { ...options, userId }) },
+      /** The same for the plans of a preview nobody will keep. One that was kept, or placed another look of, stays paid for. → whether any did */
+      async giveBack(userId, planIds = [], options = {}) {
+        let given = false
+        for (const planId of planIds) {
+          try { given = await this.discard(userId, planId, options) || given } catch (error) { console.error('[infographics] a plan could not be given back yet', error.message) }
+        }
+        return given
       },
-      async get(userId, planId) {
-        const row = await InfographicPlans.rawCollection().findOne({ _id: planId, userId, expiresAt: { $gt: new Date() } })
-        return row?.plan || null
+      /** Their finished pages are sent to their person, all or none (kept.mjs shownAll). → words where that is charged, kept or not, else ''; null: one is gone, and none must be sent */
+      async shownAll(planIds) {
+        // the person has it: an error here is ours, and the bill waits with its plan
+        const charged = await keptPlans.shownAll(planIds).catch((error) => { console.error('[infographics] a preview could not be marked as shown', error.message); return [] })
+        const pays = charged?.find(Boolean)
+        return !charged ? null : pays ? shownCharged(pays) : ''
+      },
+      shown(planId) { return this.shownAll([planId]) },
+      /** What placing a look of this plan costs its person, in words for the picker; '' when it is paid for, or nobody is charged. */
+      placing: async (planId) => placingWords(await keptPlans.billOf(planId).then((bill) => (bill ? bills.payerOf(bill) : null)).catch(() => null) ?? {}),
+      /** Who would pay for a plan that is not paid for yet: { route, inside }, or null (paid, or nobody is charged). */
+      async payer(planId) {
+        const bill = await keptPlans.billOf(planId)
+        return bill ? bills.payerOf(bill) : null
+      },
+      /**
+       * This plan was refused in a request that may plan it again: its bill goes back when that starts (when-made.mjs
+       * open). refused false: it is used after all (its numbers got their yes).
+       */
+      async refused(planId, refused = true) {
+        const running = currentAIAction()
+        if (!running || running.finished) return
+        const tries = triesOf(running)
+        const bill = refused || tries.refused.length ? await keptPlans.billOf(planId) : null
+        tries.refused = tries.refused.filter((id) => id !== bill)
+        if (bill && refused) tries.refused.push(bill)
       },
     },
+    landing: keptPlans.landing,
     makePicture: (principal, request) => makePictureWith(storePicture, principal, request),
     newId: () => Random.id(),
     // AppA's compiler and model, AppB's themes (docs/infographics-contract.md §9 cross-builder calls)

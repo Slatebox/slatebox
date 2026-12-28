@@ -350,12 +350,13 @@ async function processWorld({ choice, transcribe, summarize, meterRefuses = fals
   await w.store.finish(doc._id, 'ed', { durationMs: 120_000, marks: [{ step: -1, at: 0 }, { step: 0, at: 30_000 }, { step: 2, at: 90_000 }] })
   const metered = []
   const recorded = []
+  const ended = []
   const requests = []
   const processor = createWalkthroughProcessor({
     store: w.store,
     resolveListen: async ({ userId }) => { assert.equal(userId, 'ed'); return choice },
     fetchFor: (url, rules) => async (u, init) => { requests.push({ url, rules, init }); return transcribe(u, init) },
-    meter: async (opts, fn) => { metered.push(opts); if (meterRefuses) throw Object.assign(new Error('No agent requests left today.'), { error: 'allowance-used' }); return fn({ actionId: 'a1' }) },
+    meter: async (opts, fn) => { metered.push(opts); if (meterRefuses) throw Object.assign(new Error('No agent requests left today.'), { error: 'allowance-used' }); const out = await fn({ actionId: 'a1' }); ended.push(out.abort === true ? 'nothing made' : 'made'); return out },
     record: async (action, entry) => { recorded.push(entry) },
     price: listenPrice,
     costMicros: listenCostMicros,
@@ -363,7 +364,7 @@ async function processWorld({ choice, transcribe, summarize, meterRefuses = fals
     slateName: async () => 'Roadmap',
     log: { warn: () => {}, error: () => {} },
   })
-  return { ...w, id: doc._id, processor, metered, recorded, requests }
+  return { ...w, id: doc._id, processor, metered, recorded, ended, requests }
 }
 const ok = (json) => async () => ({ ok: true, status: 200, json: async () => json })
 const DEEPGRAM = { connection: { protocol: 'deepgram-listen', baseUrl: 'wss://api.deepgram.com/v1/listen', apiKey: 'dg', model: 'nova-3' }, rules: { level: 'cloud' } }
@@ -380,7 +381,7 @@ test('with a listening model: the recording to text, metered at the model\'s pri
   assert.equal(p.requests.length, 1)
   assert.deepEqual([...p.requests[0].init.body], [...bytes(10, 1), ...bytes(5, 2)])
   assert.deepEqual(p.requests[0].rules, { level: 'cloud' })
-  assert.deepEqual(p.metered[0], { feature: LISTEN_FEATURE, kind: 'ai', userId: 'ed', estimateMicros: listenCostMicros(2, listenPrice('nova-3')), countsAsDraft: false })
+  assert.deepEqual(p.metered[0], { feature: LISTEN_FEATURE, kind: 'ai', userId: 'ed', estimateMicros: listenCostMicros(2, listenPrice('nova-3')), countsAsDraft: false, allOrNothing: true })
   assert.equal(surfaceForRequest(p.metered[0].feature), 'walkthrough.listen')
   assert.deepEqual(p.recorded, [{ ref: `walkthrough:${p.id}:listen`, provider: 'deepgram-listen', model: 'nova-3', costMicros: Math.ceil(2 * 0.0077 * 1e6) }])
   assert.equal(asked.userId, 'ed')
@@ -421,6 +422,8 @@ test('a provider failure is failed, never charged; a summary that fails keeps th
   const silent = await processWorld({ choice: DEEPGRAM, transcribe: ok({ results: { utterances: [] } }) })
   await silent.processor(silent.id)
   assert.deepEqual((await silent.store.read(silent.id)).transcript, { state: 'none', reason: 'empty' })
+  // nobody spoke: the use ends as one that made nothing, which costs the person nothing (metering/context.mjs allOrNothing)
+  assert.deepEqual([silent.ended, noSummary.ended], [['nothing made'], ['made']])
 })
 
 test('the summary request: the registry\'s text, what was said as one data variable, one forced tool', () => {

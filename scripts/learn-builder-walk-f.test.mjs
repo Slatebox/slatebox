@@ -107,9 +107,9 @@ test('a build whose research hit a provider billing error keeps plain words on t
   const started = await w.builder.start(guest, { topic: 'Tenant rights when a landlord keeps a deposit' })
   const error = await w.builder.answer(guest, { draftId: started.draftId, skip: true }).catch((e) => e)
   assert.equal(error.status, 502)
-  assert.equal(error.message, BUILD_WORDS.providerBusy)
+  assert.equal(error.message, `${BUILD_WORDS.providerBusy} ${BUILD_WORDS.givenBack}`)
   const [row] = (await w.builder.status(guest, { draftId: started.draftId })).drafts
   assert.equal(row.stage, 'failed')
-  assert.equal(row.failure.message, BUILD_WORDS.providerBusy)
+  assert.equal(row.failure.message, `${BUILD_WORDS.providerBusy} ${BUILD_WORDS.givenBack}`)
   assert.doesNotMatch(JSON.stringify(row), /HTTP 402|Billing verification|billing\.example/)
 })

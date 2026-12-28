@@ -27,11 +27,12 @@ const toBox = (event) => { if (!event.detail && event.target.closest('button')) 
 
 /**
  * Keep and Discard, stuck to the lower edge of the talk for as long as the preview waits, whatever is said after it.
- * check: what to look at before it is kept (a contact, a price). note: why Keep waits, while another one is drawn. It has the whole width, so that it is one row (text set larger takes more); on a small screen that row moves sideways; beside the canvas it reaches into the margin, for a scroll bar takes 15px of it.
+ * check: what to look at before it is kept (a contact, a price). charged: that showing it was charged. note: why Keep waits, while another one is drawn. It has the whole width, so that it is one row (text set larger takes more); on a small screen that row moves sideways; beside the canvas it reaches into the margin, for a scroll bar takes 15px of it.
  */
-export function KeepRow({ check = '', note = '', label = 'Keep or discard this preview', children }) {
+export function KeepRow({ check = '', charged = '', note = '', label = 'Keep or discard this preview', children }) {
   return <Box component="li" sx={{ listStyle: 'none', position: 'sticky', bottom: 0, zIndex: 1, bgcolor: 'background.paper', backgroundImage: 'var(--Paper-overlay)', pt: .5, pb: 1, mt: -1, [LOW]: { pt: .25, pb: .25, '& .MuiTypography-root': { typography: 'caption', mb: .25 } } }}>
     {check && <Typography data-preview-check="" role="note" aria-live="polite" variant="body2" sx={{ color: theme => CHECK_INK[theme.palette.mode], mb: .5, overflowWrap: 'anywhere' }}>{check}</Typography>}
+    {charged && <Typography data-preview-charged="" role="note" aria-live="polite" variant="body2" sx={{ mb: .5, overflowWrap: 'anywhere' }}>{charged}</Typography>}
     {note && <Typography role="note" variant="body2" color="text.secondary" sx={{ mb: .5 }}>{note}</Typography>}
     <Box role="group" aria-label={label} data-keep-row="" onClick={toBox} sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: .25, '@media (min-width:1000px)': { mr: '-14px' }, '@media (max-width:999.98px) and (max-height:700px)': { flexWrap: 'nowrap', overflowX: 'auto', '& > *': { flex: 'none' } } }}>{children}</Box>
   </Box>

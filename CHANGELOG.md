@@ -20,6 +20,79 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Changed
+
+- **When nothing is made on a new slate, nothing is charged,** within a daily limit. An answer that is no drawing is asked for once more,
+  and you pay for one answer only. One note that can't be read costs neither the others nor a second request.
+- **Whatever the agent was asked for, when it makes nothing you pay nothing,** within a daily limit. That holds for presentations,
+  components, course builds, profile and team imports, summaries, library drafts, recipes, questions about a slate, connected
+  agents, a project with nothing to move and pictures. Your balance, your credits and your free requests stay as they were, and the
+  message that says it failed says so too. When some of it was made before it stopped, you pay for that part only.
+- **A public course build that ends with no draft isn't one of the day's builds,** up to five times a day, and a revision the agent
+  couldn't make isn't one of the build's revisions.
+
+### Fixed
+
+- **When the agent asks a question before it draws, you answer it right on the slate,** and your answer goes out with your first words.
+- **Your first infographic starts, as a guest or signed in.** It was refused because the most it could cost was more than a free
+  day, or than a month of Slatebox Pro credits. Now it starts when a short one fits, in Ask Slatebox too, sets more aside only while your
+  day still has it, and tells you what it left out when it ran short.
+- **A failed infographic is never charged.** When one can't be made, your balance, your team's and your credits stay as they
+  were, and it uses none of your free requests of the day. If many fail in a row, Slatebox asks you to wait a few minutes or
+  change the text, and when very many come to nothing in one day, to go on the next. What other people on your network do never
+  makes you wait. One message to Ask Slatebox counts once.
+- **An infographic's preview is charged when you see it, not before,** and once, also when you load the page again. It says so beside
+  Keep, on a phone too. Cancel it while it is prepared, or close the page before it is there, and you pay nothing: what it had set
+  aside is free again at once, or within two minutes for a closed page. On an empty slate of yours an infographic is saved at once, and
+  is charged when it is there. Cancel ten in a row and Slatebox asks you to wait a few minutes.
+- **Compare looks says what placing a look uses before you place it.** It counts like a finished infographic, also when you
+  discard it on the slate.
+- **Compare looks shows the page you choose.** With Widescreen the looks kept showing the tall page.
+- **An infographic made from a slate says how many notes a board still hides,** and what it left out.
+- **A change to an infographic that changes nothing says so,** with no preview to keep.
+- **An agent request cut off by a server restart no longer keeps others waiting.** What it had set aside is free again within
+  about four minutes. When you had not been shown anything yet, your free request of the day comes back too.
+- **Infographics work with more models.** The agent is now told exactly what each kind of section needs, so a bar chart with no
+  bars or a process with no steps is far less likely to come back, and when a section is wrong the agent is shown a correct one to follow.
+- **When the agent can't be reached for an infographic, it says so in plain words.** It named the model and an error number.
+- **An infographic that can't be planned says so once.** Ask Slatebox used to make it again up to three times, so you waited
+  longer and paid for each try. Now it stops after the first and tells you what to do. When the agent gives no answer, you
+  read the real reason, such as that it took too long or that no model is chosen yet.
+- **A change to an infographic gets one fix before it is refused.** When the agent's change doesn't fit the page, the agent is
+  told what is wrong and tries once more in the same request. If that fails too, you are told once.
+- **No more "not a function" in Ask Slatebox.** When the agent makes a mistake in its own work, you read that your slate is
+  unchanged and what to try. The technical error goes to the server's log.
+- **For administrators:** a test of an infographic prompt now asks the model exactly as a person's request does, and each model
+  has a new setting, "Takes a choice of forms in a schema", to turn off for one that refuses such requests.
+- **A second infographic works on a slate that has one.** It goes beside the first, and a change to one leaves the other as it is.
+  The lines between its steps show there too, beside any other note, and after a reload. A change you ask for says which page it lays out
+  again, and undoing or removing the last one never brings it back by itself.
+- **The preview of an infographic looks like the infographic.** Every word had a pale box behind it and every icon and card its
+  own dashed outline. Now one dashed line goes around the page.
+- **The look you choose in Compare looks is in view.** The canvas jumped back to an empty spot right after placing it. It is
+  drawn as it will look, inside one dashed line, and on a phone Keep and Discard are in sight at once.
+- **Compare looks shows the looks first,** then the numbers and their sources.
+- **Facts and sources is no longer half hidden behind Undo and Redo.** It stands in the corner's stack, above Listen to a call.
+- **You can keep a change to an infographic in Ask Slatebox.** Keep was refused. Now it saves the change, and before you
+  decide, the preview shows the old words, the new ones and any number you'd be accepting with no source. It no longer says the
+  change is outlined on the canvas when it isn't.
+- The lines between an infographic's steps show as soon as you keep it, and still do after Undo, Redo and a reload. Notes that
+  Undo or Redo brought back were saved on top of everything else, so they could cover other notes after a reload.
+- **Your agent can undo and redo a whole infographic,** with its icons and cards as they were.
+- **Exporting a slate with several infographics says what you get:** all of them in one picture, named after the slate.
+- **An infographic you keep is stacked as it was made, and stays so after a reload.** Its circles and the numbers on
+  them could end up in another order.
+- **Undo takes back an infographic, or a change to one, right after you keep it.**
+- **An infographic made again after an Undo is still there after a reload.** It could vanish, and the empty page was then saved.
+- **A drawing the agent sends in an unusual form is drawn.** Before, you saw only its title. When the agent runs out of room, the notes
+  that arrived are drawn and the chat says that something may be missing.
+- **Timelines, presentations and pitch decks keep the layout the agent planned.** Before, their notes were moved into one long row, and a
+  label meant for the agent could show as an odd picture. When the words don't fit a note, they get smaller, or the note grows and what
+  the agent drew below it makes room.
+- **What you do while the agent draws stays.** A note you moved, a size you gave it and the view you chose are kept, and when the agent
+  changes only a note's color or place, the note keeps its words.
+- **More words in the same conversation reach the agent after it has drawn.** With some models they never did.
+
 ## [2.92.0] - 2026-12-30
 
 ### Highlights

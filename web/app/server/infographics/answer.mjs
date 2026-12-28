@@ -1,6 +1,10 @@
 // What the agent answered, read the same way whatever shape req() gives it (fixtures/answer.mjs): a tool call
 // (object or JSON text), an Anthropic tool_use block, or JSON in its text. Pure.
 import { textOf, toolCallOf } from '../ai-control/fixtures/answer.mjs'
+import { overWords } from './budget.mjs'
+
+/** The code of a run that stopped because the money set aside for it could not cover its next call. */
+export const OVER_BUDGET = 'over_budget'
 
 /** The tool's arguments from a response, or null: the first candidate object that has `key`. */
 export function toolArgs(response, key) {
@@ -24,13 +28,27 @@ export function toolArgs(response, key) {
   return null
 }
 
+// req.js names the provider and its status ("Muse Ember (this server's model) returned an error (HTTP 500)"), which it has
+// logged already: the person hears what it means.
+const PROVIDER_ERROR = /returned an error \(HTTP/
+const turnedDown = ({ abortMessage, failure }) => failure !== 'infra' && PROVIDER_ERROR.test(abortMessage || '')
+const wordsOf = ({ abortMessage, failure }) => {
+  if (!abortMessage) return 'The agent could not answer just now. Try again in a moment.'
+  if (!PROVIDER_ERROR.test(abortMessage)) return abortMessage
+  return !turnedDown({ abortMessage, failure }) ? 'The agent could not answer just now.' : 'The agent’s model turned this request down. Check the model and its key in AI settings, or ask your administrator.'
+}
+
 /** A response that stopped before the model answered (turned off, the meter's refusal): its words, else null. */
 export function abortOf(response) {
   if (!response?.abort) return null
+  // req.js: the call no longer fits what the run still holds (a dearer fallback model). A 402 is the person's to hear, never
+  // the conversation model's to try again (methods/ai/exec-chat.mjs infographicStop).
+  if (response.overBudget) return { status: 402, code: OVER_BUDGET, message: overWords(response.short) }
   return {
-    status: response.disabled ? 403 : Number.isInteger(response.status) ? response.status : 503,
+    // turned off, or bound to a model that is not there: waiting changes nothing, and the words say who can change it
+    status: response.disabled || response.unusable || turnedDown(response) ? 403 : Number.isInteger(response.status) ? response.status : 503,
     code: response.disabled ? 'feature_off' : response.code || 'agent_unavailable',
-    message: response.abortMessage || 'The agent could not answer just now. Try again in a moment.',
+    message: wordsOf(response),
   }
 }
 

@@ -9,8 +9,12 @@ import { problem } from '../errors.mjs'
 import { shareIdInput } from '../slate-schemas.mjs'
 import { refuseOwnDrawing, unpausedSlate } from '../slate-import-core.mjs'
 import { makeHero } from '../../infographics/pipeline.mjs'
+import { landedOf } from '../../infographics/kept.mjs'
 import { landOnSlate } from '../../infographics/land.mjs'
-import { TOOLSET, configOf, costOutput, recordOf, run, serviceOf } from './shared.mjs'
+import { readersSlate } from './plan.mjs'
+import { TOOLSET, configOf, costOutput, insideAsk, landing, noInfographic, recordOf, run, sayingUncharged, serviceOf } from './shared.mjs'
+
+const FAILURE = { code: 'infographic_hero_failed', message: 'The picture could not be made. Retry with the same key.' }
 
 export default defineAction({
   id: 'infographics.hero',
@@ -50,7 +54,7 @@ export default defineAction({
     },
     required: ['ok', 'shareId', 'outcome', 'message'],
   },
-  failure: { code: 'infographic_hero_failed', message: 'The picture could not be made. Retry with the same key.' },
+  failure: FAILURE,
   tool: {
     name: 'make_infographic_hero',
     title: 'Make an infographic\'s hero picture',
@@ -59,22 +63,28 @@ export default defineAction({
     // should ask about first (the registry's rule, as style_presentation). The exec gate is unchanged.
     annotations: { destructiveHint: true },
   },
-  async handler(principal, input, ctx) {
+  handler: sayingUncharged(FAILURE, async (principal, input, ctx, kept) => {
     const service = serviceOf(ctx.deps)
     const config = configOf(service)
     const slate = await unpausedSlate(principal, input.shareId, ctx)
     refuseOwnDrawing(slate, 'an infographic')
     const record = recordOf(slate)
-    if (!record) throw problem(404, 'no_infographic', 'This slate has no infographic. Make one with infographics.create.')
-    const made = await run(() => makeHero({ principal, deps: service, config, now: ctx.now }, { slate, record, credit: input.credit }))
+    if (!record) throw noInfographic(slate, 'This slate has no infographic. Make one with infographics.create.')
+    const seen = recordOf(await readersSlate(slate, ctx.deps))?.content ?? {}
+    const made = await run(() => makeHero({ principal, deps: service, config, now: ctx.now }, { slate, record, credit: input.credit, seen }))
     if (made.refused) {
       const code = { cap: 'hero_cap', off: 'hero_off' }[made.refused] || made.code || 'hero_refused'
       throw problem(made.status || 403, code, made.message, made.details ? { details: made.details } : undefined)
     }
+    // on a balance, credits or the free requests there is a bill, settled as soon as the picture is placed or is not
+    if (made.bill) kept.payer = { route: made.cost?.route, inside: insideAsk() }
     let landed
     try {
-      landed = await landOnSlate(principal, slate, made.operations, ctx, { message: 'Made the hero picture', propose: ctx.mode === 'propose' })
+      landed = await landing(service, principal, ctx, { bill: made.bill, shareId: slate.shareId, mark: made.record.hero.noteId }, () =>
+        landOnSlate(principal, slate, made.operations, ctx, { message: 'Made the hero picture', propose: ctx.mode === 'propose' }))
     } catch (error) {
+      // on the slate all the same, and only the answer to placing it was lost: its picture stays
+      if (landedOf(error) === 'made') throw error
       // nothing points at a picture whose note was not placed
       if (made.stored && ctx.deps.photos?.remove) await ctx.deps.photos.remove(made.stored).catch(() => {})
       // a picture that was not placed is not one of the infographic's
@@ -90,5 +100,5 @@ export default defineAction({
         message: `${landed.body.outcome === 'suggested' ? 'Suggested' : 'Placed'} a hero picture made by ${made.record.hero.model}. ${left ? `${left} new ${left === 1 ? 'picture' : 'pictures'} left for this infographic.` : 'That was the last new picture for this infographic.'}`,
       },
     }
-  },
+  }),
 })

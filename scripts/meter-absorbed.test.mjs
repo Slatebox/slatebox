@@ -70,6 +70,6 @@ test('the server: absorbed spend runs the existing alert check, and the ceiling 
   const check = meteor.slice(meteor.indexOf('export async function checkAlerts'))
   assert.ok(check.indexOf('absorbedAlerts(') > 0 && check.indexOf('absorbedAlerts(') < check.indexOf('globalTotals('))
   const req = source('server/methods/ai/req.js')
-  assert.equal((req.match(/absorbedCapReached\(\)/g) || []).length, 6, 'thrown retry, error-body retry, hedge, before the request, own fallback, default fallback')
+  assert.equal((req.match(/absorbedCapReached\(\)/g) || []).length, 7, 'thrown retry, the flat schema after a failure, error-body retry, hedge, before the request, own fallback, default fallback')
   assert.match(req, /if \(await absorbedCapReached\(\)\) \{\n\s+return requestFromProvider\(\{ \.\.\.requested, route, \.\.\.\(ownFallback\(route\) && \{ routeRole: 'primary' \}\), infraRetries: 0 \}\)/)
 })

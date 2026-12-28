@@ -33,6 +33,7 @@ import { designHere } from '../../imports/api/common/design/flag.mjs'
 import { createDesigns, designFrame, designPages, designProblem, designWarning, fitDesignPlan } from './design-draft.mjs'
 import { isCreditNote as isIconCredits } from '../../imports/api/common/vendor-icons/legend.mjs'
 import { isPictureCredits } from '../../imports/api/common/picture-credit.mjs'
+import { INFOGRAPHIC_PREFIX } from '../../imports/api/common/infographics/prefix.mjs'
 
 const isCreditNote = (id) => isIconCredits(id) || isPictureCredits(id)
 
@@ -83,6 +84,13 @@ export function sessionAuthorization(opened, userId, write = false) {
   return { slate, authorized: drawable && (write ? access.canEdit : Boolean(access.role)), access }
 }
 
+const planIdsOf = (writes) => [...new Set((writes || []).map(({ body }) => body?.planId).filter((planId) => typeof planId === 'string' && planId))]
+/** What the note ids of a new infographic start with in its preview: Keep makes it under the same ones, so the page finds its preview. */
+const pageShown = ({ method, body }) => (method === 'infographics.create'
+  ? INFOGRAPHIC_PREFIX.exec((body?.operations || []).find((op) => op?.kind === 'add_nodes')?.ids?.[0] ?? '')?.[0] ?? null : null)
+/** The plans a program was refused because a number has no source (needs_approval), whether it went on from that or not. */
+const unsourcedOf = (ended) => (ended?.context?.refusals || []).filter(({ code, planId }) => code === 'needs_approval' && planId).map(({ planId }) => planId)
+
 export class TurnRefused extends Error {
   constructor(code, message) {
     super(message)
@@ -91,6 +99,28 @@ export class TurnRefused extends Error {
 }
 
 const plainText = (text) => String(text ?? '').replace(/\s+/g, ' ').trim()
+
+/** The numbers with no source an infographic's program said yes to, as they are written on the page. */
+function unsourcedYes(input, body) {
+  const facts = (body?.operations || []).find((op) => op?.kind === 'update_slate' && op.changes?.infographic)?.changes.infographic.provenance?.content?.facts
+  return (facts || []).filter((fact) => fact.status === 'unsourced' && fact.approved && input?.approve?.includes(fact.id)).map((fact) => plainText(fact.display || fact.text))
+}
+
+/**
+ * What a page laid out again does to the notes on the slate: its operations take its notes off and put them back, most
+ * with the ids they had. → { again: put back, deleted: gone, created: new }, naming only notes with words; {} for other operations
+ */
+function relaidReport(before, operations) {
+  const off = (operations || []).flatMap((op) => (op?.kind === 'delete_nodes' ? op.target?.ids || [] : []))
+  if (!off.length) return {}
+  const on = operations.filter((op) => op?.kind === 'add_nodes').flatMap((op) => (op.ids || []).map((id) => [id, op.text]))
+  const back = new Set(on.map(([id]) => id))
+  return {
+    again: on.filter(([id]) => before.has(id) && !isCreditNote(id)).map(([id]) => id),
+    deleted: off.filter((id) => !back.has(id) && !isCreditNote(id) && plainText(before.get(id))),
+    created: on.filter(([id, text]) => !before.has(id) && plainText(text)).map(([id]) => id),
+  }
+}
 
 // What the person is shown before Keep, written by the server from what the writes did, never
 // from the program's own words (a plan's message is the model's to write, and board text the
@@ -104,20 +134,27 @@ export function describeWrites(board, writes) {
   const removed = new Map()
   const restyled = new Set()
   const linesChanged = new Set()
+  const rewrites = (id, text) => {
+    const after = String(text ?? '')
+    if (plainText(after) === plainText(before.get(id))) changes.delete(id)
+    else changes.set(id, { id, before: before.get(id), after })
+  }
   let links = 0
-  for (const { body } of writes) {
-    const report = body?.report || {}
+  for (const { method, input, body } of writes) {
+    // a slate may hold several infographics: which page this lays out again, by its title
+    const title = method === 'infographics.update' && body?.title
+    if (title) labels.push(`Lays out "${title}" again`)
+    const approved = String(method).startsWith('infographics.') ? unsourcedYes(input, body) : []
+    if (approved.length) labels.push(`Uses ${approved.length === 1 ? 'a number' : `${approved.length} numbers`} with no source: ${approved.join(', ')}`)
+    const report = body?.report || relaidReport(before, body?.operations)
     for (const id of report.created || []) created.add(id)
     for (const op of body?.operations || []) {
       // the icons' and the pictures' credits are credits, not one of the drawing's notes: never listed or counted (legend.mjs)
       if (op?.kind === 'add_nodes' && (op.ids || []).some((id) => created.has(id) && !isCreditNote(id)) && op.text) labels.push(String(op.text))
       if (op?.kind === 'update_nodes' && op.changes?.text !== undefined)
         for (const id of op.target?.ids || [])
-          if (before.has(id) && !created.has(id) && !isCreditNote(id)) {
-            const after = String(op.changes.text)
-            if (plainText(after) === plainText(before.get(id))) changes.delete(id)
-            else changes.set(id, { id, before: before.get(id), after })
-          }
+          if (before.has(id) && !created.has(id) && !isCreditNote(id)) rewrites(id, op.changes.text)
+      if (op?.kind === 'add_nodes') for (const id of report.again || []) if (op.ids?.includes(id)) rewrites(id, op.text)
     }
     for (const id of report.deleted || [])
       if (before.has(id) && !created.has(id) && !isPictureCredits(id)) removed.set(id, { id, text: before.get(id) })
@@ -305,7 +342,8 @@ export function infographicPicker(writes, shareId) {
 // (exec-chat.mjs PICTURE_CHOICE), and the conversation draws the one.
 const NOT_IN_A_PROGRAM = Object.freeze({ 'drawings.create': 'A picture cannot be made here. Make the change as notes with slates.applyOperations.' })
 
-export function createCanvasConversation({ registry, gate, service, manifest, tool, newExecId = defaultExecId, presence = null, storedHere }) {
+// giveBack(userId, planIds): those infographics will not be kept, so what they hold goes back (metering/when-made.mjs)
+export function createCanvasConversation({ registry, gate, service, manifest, tool, newExecId = defaultExecId, presence = null, storedHere, giveBack = async () => {} }) {
   // The reasons a script run would be held for, as warnings. The program's reads carry over:
   // what it read decides whether saving here puts content where more people can see it.
   async function warningsFor(principal, writes, readRank = null, shareId = null, board = null) {
@@ -388,12 +426,48 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
     return previewPlan({ principal, shareId, board, message: `${before}\n${message}`.trim(), id, plan: { ...plan, operations: [...first.operations, ...plan.operations] } })
   }
 
+  async function preview(ask) {
+    // What a turn planned and does not show is nobody's to keep: a draft that is done over, before the next one starts (which
+    // takes its place in the day's failures), and whatever is left when the turn ends with something else or with nothing.
+    let planned = []
+    // Those whose numbers have no source wait while the turn runs, since its next program may use them with the person's yes.
+    // Once it is over nobody can: the chat has no way to say yes to one.
+    const unsourced = new Set()
+    const over = async (kept = [], waiting = []) => {
+      const left = [...new Set([...planned, ...waiting])].filter((planId) => !kept.includes(planId))
+      planned = []
+      if (left.length) await giveBack(ask.principal.userId, left)
+    }
+    let shown = null
+    try {
+      shown = await drafted(ask, async (run) => {
+        await over()
+        // ended: what the program came back with, or the error of a runner that stopped under it (service.mjs), which has both too
+        const planning = (ended) => {
+          planned = planIdsOf(ended?.context?.writes)
+          for (const planId of unsourcedOf(ended)) unsourced.add(planId)
+          // one still being made when its program's time ran out is shown to nobody: given back when it is there
+          const known = planned
+          ended?.late?.then(() => giveBack(ask.principal.userId, [...planIdsOf(ended.context.writes), ...unsourcedOf(ended)].filter((planId) => !known.includes(planId))))
+            .catch((error) => console.error('[canvasConversation] a late plan could not be given back yet', error.message)) // eslint-disable-line no-console
+        }
+        const ran = await run().catch((error) => { planning(error); throw error })
+        planning(ran)
+        return ran
+      })
+      return shown
+    } finally {
+      await over(shown?.planIds, unsourced)
+    }
+  }
+
+  // draft(run): one program of the turn (preview above)
   // picture: the agent may choose a picture instead of notes; then the answer is { picture: true }, for the caller to draw.
   // typed: what the person wrote themselves, for the searches that go by it (classroom/outside-search.mjs askedForIcon).
   // files: what is attached to the message, read (chat-files/prompt.mjs): data for the agent, and given as much as their words.
   // fromFile: a preview changed further whose own message had a file.
   // waiting: the preview that this message changes (waiting.mjs waitingOf): what is drafted takes its place, whole. was: its writes.
-  async function preview({ principal, shareId, board, message, typed = null, history = [], useAI, id, model, selection = null, view = null, picture = false, design: settled = null, actions = null, files = null, fromFile = false, waiting = null, was = null }) {
+  async function drafted({ principal, shareId, board, message, typed = null, history = [], useAI, id, model, selection = null, view = null, picture = false, design: settled = null, actions = null, files = null, fromFile = false, waiting = null, was = null }, draft) {
     // What is made from a file opens only the addresses the person wrote, here and when it is kept, and its record keeps none of
     // its words: with a file in this message or in one that goes along (history), or from a plan the agent wrote after reading
     // one (start/interview-core.mjs).
@@ -458,9 +532,9 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
         designs,
         // the second draft still leaves bracketed blanks: they are said in plain words ("[Name]" → "Name to be decided")
         repair: (drawn, design) => { last = true; return design ? drawn : unbracketWrites(drawn, shareId, given) },
-        // wallMs: the conversation's own infographics.create program only (exec-chat.mjs INFOGRAPHIC_WALL_MS)
+        // wallMs: a program that makes or changes an infographic only (exec-chat.mjs INFOGRAPHIC_WALL_MS)
         run: (intent, code, options) =>
-          service.run({ principal: { ...principal, asked: { shareId, words: typed, ...(waiting && { before: waiting.words }) } }, surface: 'app', intent, code, mode: 'preview', writableShareIds: [shareId], refuses: NOT_IN_A_PROGRAM, ...bounds, ...(options?.wallMs && { wallMs: options.wallMs }) }),
+          draft(() => service.run({ principal: { ...principal, asked: { shareId, words: typed, ...(waiting && { before: waiting.words }) } }, surface: 'app', intent, code, mode: 'preview', writableShareIds: [shareId], refuses: NOT_IN_A_PROGRAM, ...bounds, ...(options?.wallMs && { wallMs: options.wallMs }) })),
       })
       if (outcome.picture) return { picture: true }
       if (outcome.action) return { action: outcome.action }
@@ -504,6 +578,10 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
     const { labels, links, changes, removed } = describeWrites(board, writes)
     // an infographic's other looks, for the page's picker (Compare looks): its content, never every look's operations
     const picker = infographicPicker(writes, shareId)
+    // the page a change lays out again, by its title (the reply says so once it is kept)
+    const relaid = writes.find(({ method, body }) => method === 'infographics.update' && body?.title)?.body.title
+    // the infographics planned for it, which Discard gives up (metering/when-made.mjs)
+    const planIds = planIdsOf(writes)
     return {
       id,
       mode: 'draw',
@@ -513,17 +591,21 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
       links,
       changes,
       removed,
-      what: was ? whatSince(board, was, writes, shareId) : whatOfWrites(board, writes, shareId),
+      // a page laid out again is told in words, with its title and what it rewrites and removes: its notes with lines on them
+      // could not be drawn where they go (canvasOfWrites), and half a page is no preview
+      what: relaid ? [] : was ? whatSince(board, was, writes, shareId) : whatOfWrites(board, writes, shareId),
       lineWords: lineWordsOf(board, writes, shareId),
       ...(tell && { tell }),
-      canvas,
-      ...(!canvas && writes.length > 0 && changesNothing(board, writes, shareId) && { nothing: true }),
+      canvas: relaid ? null : canvas,
+      ...(!canvas && !relaid && writes.length > 0 && changesNothing(board, writes, shareId) && { nothing: true }),
       warnings: [...await warningsFor(principal, writes, readRank, shareId, board), ...(check ? [{ rule: 'design_check', words: check }] : [])],
       calls,
-      writes: writes.map(remembered),
+      writes: writes.map((write) => { const page = pageShown(write); return page ? { ...remembered(write), page } : remembered(write) }),
       execId,
       ...(mayOpen && { mayOpen }),
       ...(picker && { picker }),
+      ...(relaid && { relaid }),
+      ...(planIds.length && { planIds }),
     }
   }
 
@@ -542,7 +624,9 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
         const asks = write.method.startsWith('presence.') ? null : first
         if (asks) first = null
         const result = await withinAddresses(mayOpen, () => registry.run(
-          { ...principal, runId: execId },
+          // the person was shown this and pressed Keep: it is saved, never offered again as a suggestion (infographics/land.mjs)
+          // page: under the note ids it was shown with
+          { ...principal, runId: execId, personKeeps: true, ...(write.page && { page: write.page }) },
           write.method,
           { ...write.input, mode: 'save' },
           { idempotencyKey: deriveKey(subject, execId, write.n), ownPage, asSeen, ...(asks && { fence: asks }) }

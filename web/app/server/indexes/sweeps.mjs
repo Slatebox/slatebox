@@ -42,6 +42,9 @@ export default [
   ['deletedSlates', { shareId: 1 }, { sparse: true }],
   ['deletedSlates', { madeBy: 1 }, { sparse: true }],
   ['deletedSlates', { deletedAt: 1 }, { expireAfterSeconds: DELETED_SLATE_TTL_SECONDS }],
+  // what running free agent requests hold, by when their server last marked them (metering/hold-leases.mjs). No TTL: a
+  // dead one's money must be given back before its row goes
+  ['meterHolds', { at: 1 }],
   // uploads waiting to be removed, by when they are due
   ['uploadRemovals', { dueAt: 1 }],
   // what agents suggested, by the slate (it goes with it) and by the file

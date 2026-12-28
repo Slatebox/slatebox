@@ -161,6 +161,7 @@ export function createGate({
       held: null, // {id, expiresAt, reasons}
       calls: [],
       writes: [],
+      refusals: [],
     }
   }
 
@@ -442,6 +443,8 @@ export function createGate({
     // The writes that went through, with their exact inputs: the in-app conversation keeps
     // what it previewed by sending these again in save mode.
     if (outcome.ok && outcome.mode) ctx.writes.push({ n: outcome.record.n, method: outcome.method, input: outcome.given, mode: outcome.mode, body: outcome.body })
+    // The calls refused, with their words: the conversation tells a person why when the script swallowed the error.
+    if (!outcome.ok) (ctx.refusals ||= []).push({ method: outcome.record.method, status: outcome.record.status, code: outcome.record.code, message: outcome.failure.message, ...(outcome.failure.details?.planId && { planId: outcome.failure.details.planId }) })
   }
 
   // A sealed run's call: state lives in ctx.

@@ -428,6 +428,7 @@ declare namespace slatebox.ai.models {
         reasoning?: boolean;
         voice?: boolean;
         listen?: boolean;
+        anyOf?: boolean;
       };
       /** (at least 1) */
       maxOutput?: number | null;
@@ -5389,7 +5390,7 @@ declare namespace slatebox.infographics {
 }
 
 declare namespace slatebox.infographics {
-  /** Re-lay out an infographic slate from its facts. An infographic is a slate: after it is made, edit it with the normal slate tools (get_slate, edit_slate). Use this only to re-lay out the whole page from its facts, changed as data: replace, add, remove or reorder sections (each { id, kind, heading?, data }, numbers as { fact } references), change the title or key message, pick another styleId, layout or frame, or say it in words (instructions; one agent request). The page is laid out again and ALWAYS comes back as a suggestion people keep or discard (never applied on its own). newFacts adds numbers the person gave. Numbers no source holds need the person's yes (approve). @scope slates:write @modes save|preview @openWorld */
+  /** Re-lay out an infographic slate from its facts. An infographic is a slate: after it is made, edit it with the normal slate tools (get_slate, edit_slate). Use this only to re-lay out the whole page from its facts, changed as data: replace, add, remove or reorder sections (each { id, kind, heading?, data }, numbers as { fact } references), change the title or key message, pick another styleId, layout or frame, or say it in words (instructions; one agent request). The page is laid out again and ALWAYS comes back as a suggestion people keep or discard (never applied on its own). newFacts adds numbers the person gave. Numbers no source holds need the person's yes (approve). On a slate with several infographics it changes the one made last; change the others with edit_slate. @scope slates:write @modes save|preview @openWorld */
   function update(input: {
     /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
     shareId: string;
@@ -5498,6 +5499,8 @@ declare namespace slatebox.infographics {
       /** (1–16 characters) */
       lang?: string;
     };
+    /** The plan content came from, if any: it is then used. (at most 64 characters) */
+    planId?: string;
     /** The change in the person's words; the agent turns it into a patch. (1–2000 characters) */
     instructions?: string;
     /** Ids of unsourced facts the person said yes to (only ask them, never decide for them). (at most 40 items) */
@@ -5511,6 +5514,8 @@ declare namespace slatebox.infographics {
     /** (at least 0) */
     revision?: number;
     outcome: "saved" | "suggested" | "preview" | "unchanged";
+    /** The title of the infographic it changes, before the change. */
+    title?: string;
     /** The sections drawn again (all: the page). */
     redrawn?: string[];
     summary?: string;
@@ -5518,6 +5523,8 @@ declare namespace slatebox.infographics {
     suggestions?: Array<Record<string, unknown>>;
     /** mode preview: the operations it would make. */
     operations?: Array<Record<string, unknown>>;
+    /** mode preview, with instructions: the change as it is kept for 30 minutes. The same instructions use it, and the agent is not asked again. */
+    planId?: string;
     cost?: {
       route?: string;
       micros?: number;

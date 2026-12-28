@@ -1,7 +1,8 @@
 // The admin overview's agent usage for a month, from MeterEvents (admin/meteor.js usage). Pure: the pipelines and how
 // their rows fold into the card, so scripts/server-admin.test.mjs reads them without Mongo.
-// Absorbed spend (metering/record.mjs route 'absorbed': failed provider attempts Slatebox paid for and charged nobody)
-// is no one's spending: it is left out of the top spenders and shown as its own line (spent.absorbedMicros).
+// Absorbed spend (metering/record.mjs route 'absorbed': failed provider attempts, and infographics that made nothing
+// (metering/when-made.mjs), which Slatebox paid for and charged nobody) is no one's spending: it is left out of the top
+// spenders and shown as its own line (spent.absorbedMicros).
 // Slatebox staff's agent use (metering/staff.mjs, route 'staff') is Slatebox's own, not a customer's: it is left out
 // of the top spenders too and shown as its own line (spent.staffMicros).
 
@@ -27,7 +28,7 @@ export function foldUsage({ routes = [], byModel = [], byFeature = [], calls = [
     spent: {
       includedMicros: route('free').cost,
       balanceMicros: route('balance').charge,
-      // failed provider attempts: Slatebox paid, nobody was charged (metering/record.mjs 'absorbed')
+      // failed provider attempts and infographics that made nothing: Slatebox paid, nobody was charged (metering/record.mjs 'absorbed')
       absorbedMicros: route('absorbed').cost,
       // Slatebox staff's agent use: Slatebox's own cost, nobody charged (metering/staff.mjs)
       staffMicros: route('staff').cost,

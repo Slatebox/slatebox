@@ -27,7 +27,7 @@ function stubServer(handler) {
     request.on('end', () => {
       const json = JSON.parse(body || '{}')
       const entry = { path: new URL(request.url, 'http://stub').pathname, model: json.model ?? null, authorization: request.headers.authorization ?? null, toolChoice: json.tool_choice ?? null,
-        responseFormat: json.response_format?.type ?? null, tools: Array.isArray(json.tools) && json.tools.length > 0, maxTokens: json.max_tokens ?? null }
+        responseFormat: json.response_format?.type ?? null, anyOf: /"anyOf"/.test(body), tools: Array.isArray(json.tools) && json.tools.length > 0, maxTokens: json.max_tokens ?? null }
       seen.push(entry)
       handler(entry, response)
     })
@@ -57,6 +57,12 @@ export async function run(appRoot) {
       response.end(JSON.stringify({ error: { message: 'response_format json_schema is not supported for this model' } }))
       return
     }
+    // endpoints that take no choice of forms: one says so (400), one passes it on as its own failure (500)
+    if (/^\/flat(400|500)\//.test(entry.path) && entry.anyOf) {
+      response.writeHead(Number(entry.path.slice(5, 8)), { 'content-type': 'application/json' })
+      response.end(JSON.stringify({ error: { message: 'invalid schema' } }))
+      return
+    }
     // a tool call whose arguments break off (a long answer cut at its token limit)
     if (entry.path.startsWith('/broken/')) {
       response.writeHead(200, { 'content-type': 'application/json' })
@@ -84,6 +90,8 @@ export async function run(appRoot) {
     busy: { _id: 'busy', preset: 'other', label: 'Busy', baseUrl: `${base}/busy`, protocol: 'openai-chat', auth: { style: 'bearer' }, toolChoice: 'auto', extraHeaders: {}, status: 'active' },
     hop: { _id: 'hop', preset: 'other', label: 'Hop', baseUrl: `${base}/redirect`, protocol: 'openai-chat', auth: { style: 'bearer' }, toolChoice: 'auto', extraHeaders: {}, status: 'active' },
     strict: { _id: 'strict', preset: 'other', label: 'Strict', baseUrl: `${base}/strict`, protocol: 'openai-chat', auth: { style: 'bearer' }, toolChoice: 'named', extraHeaders: {}, status: 'active' },
+    flat400: { _id: 'flat400', preset: 'other', label: 'Flat 400', baseUrl: `${base}/flat400`, protocol: 'openai-chat', auth: { style: 'bearer' }, toolChoice: 'named', extraHeaders: {}, status: 'active' },
+    flat500: { _id: 'flat500', preset: 'other', label: 'Flat 500', baseUrl: `${base}/flat500`, protocol: 'openai-chat', auth: { style: 'bearer' }, toolChoice: 'named', extraHeaders: {}, status: 'active' },
     broken: { _id: 'broken', preset: 'other', label: 'Broken', baseUrl: `${base}/broken`, protocol: 'openai-chat', auth: { style: 'bearer' }, toolChoice: 'named', extraHeaders: {}, status: 'active' },
   }))
 
@@ -106,7 +114,7 @@ export async function run(appRoot) {
   const rules = endpointRules({ hosted: false, level: 'server' })
   const route = (provider, model, apiKey, extra = {}) => ({
     ref: `server:${provider}`, scope: 'server', own: false, feature: 'shape', surface: 'shape', provider, modelId: `${provider}:${model}`, rules, label: `${model} from ${provider}`,
-    connection: { name: provider, type: provider, baseUrl: { stub: `${base}/v1`, busy: `${base}/busy`, hop: `${base}/redirect`, strict: `${base}/strict`, broken: `${base}/broken` }[provider], model, apiKey, capabilities: { tools: true, ...(extra.json && { json: true }) } }, ...(({ json, ...rest }) => rest)(extra),
+    connection: { name: provider, type: provider, baseUrl: { stub: `${base}/v1`, busy: `${base}/busy`, hop: `${base}/redirect`, strict: `${base}/strict`, broken: `${base}/broken`, flat400: `${base}/flat400`, flat500: `${base}/flat500` }[provider], model, apiKey, capabilities: { tools: true, ...(extra.json && { json: true }), ...(extra.anyOf === false && { anyOf: false }) } }, ...(({ json, anyOf, ...rest }) => rest)(extra),
   })
   const pick = (row) => ({ surface: row.surface, connection: row.connection, attempt: row.attempt, modelId: row.modelId ?? null, model: row.model, status: row.status })
   const out = {}
@@ -133,6 +141,15 @@ export async function run(appRoot) {
   await scenario('structured', route('stub', 'gemini-3.5-flash', KEY, { json: true }), null, structured)
   await scenario('structuredRefused', route('strict', 'gemini-3.5-flash', KEY, { json: true }), null, structured)
   await scenario('toolOnly', route('stub', 'gemini-3.5-flash', KEY), null, structured)
+  // a request with one form per kind and its flat schema beside it (infographics, 2026-12-21)
+  const forms = { type: 'object', properties: { text: { anyOf: [{ type: 'string' }] } } }
+  const formed = { ...structured, functions: [{ ...tool, parameters: forms }], responseFormat: { type: 'json_schema', json_schema: { name: 'propose_shapes', schema: forms } }, flatSchema: tool.parameters }
+  await scenario('forms', route('stub', 'muse-ember-1.1', KEY, { json: true }), null, formed)
+  await scenario('formsOff', route('stub', 'muse-ember-1.1', KEY, { json: true, anyOf: false }), null, formed)
+  await scenario('formsRefused', route('flat400', 'some-model', KEY, { json: true }), null, formed)
+  await scenario('formsFailed', route('flat500', 'some-model', KEY, { json: true }), null, formed)
+  await scenario('formsToolRefused', route('flat400', 'some-model', KEY), null, formed)
+  await scenario('formsBusy', route('busy', 'busy-model', KEY, { json: true }), null, formed)
   // a call whose arguments do not read: asked again by req itself, or (rawToolArguments: the course draft) given back
   // as it is, once, for the caller to mend
   const forced = { functions: [tool], function_call: { name: 'propose_shapes' } }

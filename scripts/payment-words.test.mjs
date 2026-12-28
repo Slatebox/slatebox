@@ -221,8 +221,8 @@ test('Get Pro closed after a lost answer: no note that the card wasn\'t charged;
   }
 })
 
-test('every other place with the sentence is one where Stripe has said no', () => {
-  // file → how many times it is said there, outside comments. A new one: check that Stripe has said no, then add it.
+test('every other place with the sentence is one where Stripe has said no, or where no card was asked', () => {
+  // file → how many times it is said there, outside comments. A new one: check that Stripe has said no (or that no card is asked for anything there), then add it.
   const known = {
     // the decline's two endings (code paymentFailed)
     'web/app/imports/ui/components/billing/pay/sheet-machine.mjs': 2,
@@ -237,6 +237,14 @@ test('every other place with the sentence is one where Stripe has said no', () =
     'web/app/server/sound/core.mjs': 2,
     // the same, said by the page that found out after a lost connection that no piece came
     'web/app/imports/ui/components/presentations/useTalkSound.js': 1,
+    // agent use, where no card is asked for anything: what the agent did not make is not taken from the balance, and the
+    // meter adds the sentence only when it has taken nothing (whole-requests.test.mjs, infographic-nothing-made.test.mjs)
+    'web/app/server/metering/not-charged.mjs': 2,
+    // and the short stop after several that failed one after another, or too many that came to nothing: nothing was asked for,
+    // and none of those was charged
+    'web/app/server/metering/unmade-limit.mjs': 4,
+    // a finished preview nobody came to look at: what it held went back when its wait was over (nothing-made-ceilings.test.mjs)
+    'web/app/server/methods/canvas-conversation.js': 1,
   }
   const said = {}
   const root = new URL('../', import.meta.url)

@@ -23,10 +23,19 @@ import executeSlateOperations from '../../../api/client/executeSlateOperations'
 
 import { AIContent } from '../../../api/common/models'
 import CONSTANTS from '../../../api/common/constants'
+import { allFitted } from '../../../api/common/drawn-size.mjs'
 import { summarizeSlate } from 'slateboxjs/operations'
 import { finishedView } from '../../../api/common/finished-view.mjs'
 import { onceEach } from '../../../api/common/once-each.mjs'
 import { pictureCreditOperations } from '../../../api/common/picture-credit-note.mjs'
+import { drawnNotes } from '../../../api/common/drawn-layout.mjs'
+import { watchView } from '../../common/view-moves.mjs'
+import { asksPerson, noteOfNothing } from './drawing.mjs'
+
+const boxesOf = (slate) => (slate?.nodes?.allNodes ?? []).map((n) => {
+  const o = n?.v2?.options ?? n?.options ?? {}
+  return { id: o.id, x: o.x ?? o.xPos, y: o.y ?? o.yPos, width: o.width, height: o.height, fontSize: o.fontSize, text: o.text, fitted: n?.v2?._fitted }
+})
 
 // The finished drawing: whole where its words can be read, else its beginning (finished-view.mjs).
 function showFinished(slate) {
@@ -34,10 +43,7 @@ function showFinished(slate) {
   const canvas = engine?.element?.getBoundingClientRect?.()
   const view = canvas && engine.canvas?.viewbox ? finishedView({
     canvas,
-    notes: (slate.nodes?.allNodes ?? []).map((n) => {
-      const o = n?.v2?.options ?? n?.options ?? {}
-      return { id: o.id, x: o.x ?? o.xPos, y: o.y ?? o.yPos, width: o.width, height: o.height, fontSize: o.fontSize, text: o.text }
-    }),
+    notes: boxesOf(slate),
     children: summarizeSlate(slate).connections.map((line) => line.to),
   }) : null
   if (view) engine.canvas.viewbox(view.x, view.y, view.width, view.height)
@@ -68,32 +74,55 @@ export default function AIContentListener({
   const setOutstandingAIRequests = useSetAtom(outstandingAIRequests)
   const store = useStore()
 
+  // Whether the person moved the view while notes arrive: the finished drawing then leaves it alone.
+  const views = React.useRef(null)
+  React.useEffect(() => {
+    const engine = slate?.v2
+    if (!engine?.canvas?.viewbox) return undefined
+    const watch = watchView({ view: () => engine.canvas.viewbox(), size: () => engine.element?.getBoundingClientRect?.(), target: document })
+    views.current = watch
+    return () => { watch.stop(); views.current = null }
+  }, [slate])
+
   // pin the slate to a ref so it is available in the observe below
   // const slateRef = React.useRef(slate)
+
+  const drawn = React.useRef(null)
+  drawn.current ??= drawnNotes()
 
   let layoutSettled = null
   async function runLayout(useQuandrants, isComplete, type) {
     // The engine's own layouts, the ones an agent's arrange_nodes uses: a
     // generated slate is a connected tree, so it is laid out as one; a slate
     // whose layout is off only has its overlaps removed. The live applier
-    // saves the move and sends it to everyone on the slate.
+    // saves the move and sends it to everyone on the slate. What stays where
+    // it is: drawn-layout.mjs.
     const layout = slate?.options?.layoutType?.val === 'none' ? 'tidy' : 'tree'
     try {
-      await executeSlateOperations({
-        slate,
-        plan: {
-          message: 'Laid out the slate.',
-          operations: [{ kind: 'arrange_nodes', target: { all: true }, layout }],
-        },
-        // The layout is one undo step.
-        as: 'own',
-      })
+      await allFitted()
+      const notes = boxesOf(slate)
+      const operations = drawn.current.operations(currentAIContext, notes, layout)
+      // (a plan holds at most 50 operations)
+      for (let i = 0; i < operations.length; i += 50) {
+        await executeSlateOperations({
+          slate,
+          plan: {
+            message: 'Laid out the slate.',
+            operations: operations.slice(i, i + 50),
+          },
+          // The layout is one undo step.
+          as: 'own',
+        })
+      }
+      drawn.current.settled(notes, boxesOf(slate))
       // who made its pictures, where a license asks for the name
-      const operations = pictureCreditOperations(slate?.nodes?.allNodes ?? [])
-      if (operations.length) await executeSlateOperations({ slate, plan: { message: 'Named who made the pictures.', operations }, as: 'own' })
+      const credits = pictureCreditOperations(slate?.nodes?.allNodes ?? [])
+      if (credits.length) await executeSlateOperations({ slate, plan: { message: 'Named who made the pictures.', operations: credits }, as: 'own' })
       clearTimeout(window.fitAIContentLayout)
       window.fitAIContentLayout = setTimeout(() => {
-        showFinished(slate)
+        if (views.current?.moved()) return
+        if (views.current) views.current.show(() => showFinished(slate))
+        else showFinished(slate)
       }, 600)
     } catch (error) {
       // eslint-disable-next-line no-console
@@ -223,7 +252,10 @@ export default function AIContentListener({
                   // Nothing was drawn: the card (or the runner) says so, with the words kept and Try again. A call going
                   // on beside it is left alone.
                   setCurrentAIContext(null)
-                  store.set(slateDrawing, { ...drawing, state: 'nothing', text: doc.text, answered: doc.answered === true, ...(doc.refusal && { refusal: doc.refusal }) })
+                  const ended = { ...drawing, state: 'nothing', text: doc.text, answered: doc.answered === true, ...(doc.refusal && { refusal: doc.refusal }) }
+                  store.set(slateDrawing, ended)
+                  const alone = asksPerson(ended) && noteOfNothing(ended, slate?.nodes?.allNodes)
+                  if (alone) slate.collab.exe({ type: 'onNodeDeleted', data: { id: alone } })
                 } else if (doc.abort && currentAIContext?.isConversation) {
                   // a later turn that came to nothing: the slate's chat has said it
                 } else if (doc.abort) {
@@ -263,13 +295,11 @@ export default function AIContentListener({
                   redoLayout()
                 } else if (doc.nodeId && doc.description?.trim() !== '') {
                   store.set(slateDrawing, null)
+                  views.current?.note()
                   doc.id = doc.nodeId
                   delete doc.nodeId
-                  const nodeToCreate = {
-                    id: doc.nodeId,
-                    ...doc,
-                  }
-                  await createAIConversationNode(
+                  const nodeToCreate = drawn.current.add(doc, currentAIContext)
+                  const needs = await createAIConversationNode(
                     nodeToCreate,
                     currentAIContext,
                     slate,
@@ -281,6 +311,7 @@ export default function AIContentListener({
                     templates,
                     collaboratorInstanceId
                   )
+                  drawn.current.needs(doc.id, needs)
                   if (
                     !currentAIContext.isConversation?.intentionInitialData
                       ?.isAdhoc

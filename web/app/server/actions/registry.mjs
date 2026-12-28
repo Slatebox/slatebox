@@ -594,9 +594,10 @@ export function createRegistry({
         const team = await deps.teamOfApps({ userId: context.principal.userId, orgId: actionError.inTeam.orgId }).catch(() => null)
         if (team) actionError.message = actionError.inTeam.say({ team: team.name, why: team.why })
       }
-      if (actionError.status >= 500 && actionError !== error) {
+      // an action may put an error of ours in its own words: what went wrong is its cause
+      if (actionError.status >= 500 && (actionError !== error || error.cause)) {
         try {
-          logFailure(id, error)
+          logFailure(id, error.cause ?? error)
         } catch {}
       }
       actionError.meta = meta

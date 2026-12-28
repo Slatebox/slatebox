@@ -194,7 +194,7 @@ test("the seam: nothing where enterprise does not run; names and refs only, the 
 
 test("wiring: methods, the rate limits, the meter feature, the page, and MIT core never importing enterprise/", () => {
   const methods = read("web/app/server/methods/profile-sources.js");
-  assert.match(methods, /runAIAction\(\{ feature: 'profile\.sources', userId \}, fn\)/);
+  assert.match(methods, /runAIAction\(\{ feature: 'profile\.sources', userId, allOrNothing: true \}, fn\)/);
   assert.match(methods, /aiRefusal\(user, 'profile\.sources'\)/);
   for (const name of ["profile.sources.list", "profile.sources.read", "profile.sources.keep"]) assert.match(methods, new RegExp(`'${name.replace(/\./g, "\\.")}'`));
   assert.ok(METER_RATE_LIMITS.some((rule) => rule.method === "profile.sources.read"), "a look is an AI method");

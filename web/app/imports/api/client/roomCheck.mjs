@@ -3,7 +3,7 @@
 // room is drawn, the page asks the server about the values that differ from what it loaded (slates.open `roomSays`), and draws
 // the stored ones where an agent's edit is the newer. Until it is answered its saves say so (`uncheckedRoom`, saveSlateLite.js),
 // and the server leaves such values out. Nothing goes to the room, and nothing waits: typing, drawing and saves go on.
-import { baseWith, differing, stillShown, withValues } from '../common/room-check.mjs'
+import { backsBehind, baseWith, differing, stillShown, withValues } from '../common/room-check.mjs'
 
 const ASK_AGAIN_MS = [1000, 4000, 15000]
 
@@ -73,12 +73,22 @@ export function checkRoom(slate, { exported, ask, typed, writing = () => null, o
       : engine().invoker.onSlateReplaced({ type: 'onSlateReplaced', data: { snapshot: JSON.stringify(withValues(page, values)) } })))
   }
 
+  // The order is in no value asked about: an infographic's back is put where the store has it, on this page only.
+  async function placeBacks() {
+    if (!backsBehind(slate.saveBase, exported())) return
+    await until(() => !busy())
+    const order = stopped ? null : backsBehind(slate.saveBase, exported())
+    if (order) await engine().othersChange(() => engine().invoker.onNodeToBack({ type: 'onNodeToBack', data: { id: order[0], order } }))
+  }
+
   async function run() {
     await until(() => live()?.joined)
     if (stopped) return
     await roomDrawn(live(), () => stopped)
     if (stopped) return
     await drawn()
+    if (stopped) return
+    await placeBacks()
     if (stopped) return
     // (words go with which writing of the room they are: stored ones whose writer had read it came after it, late-words.mjs wroteAfter)
     open = differing(slate.saveBase, exported(), typed()).map((one) => { const at = one.path === 'options.text' && one.value !== 'null' ? writing(one.id, JSON.parse(one.value)) : null; return at ? { ...one, at } : one })

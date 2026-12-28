@@ -23,7 +23,7 @@ import { calloutChip, vectorDrawing } from './components/chrome.mjs'
 import { overlaps, MIN_NOTE } from './components/geometry.mjs'
 import { timelineAcross } from './components/timeline.mjs'
 import { lineWidth } from './components/text.mjs'
-import { checkContent, citeFor, factMap, factsOf, provenanceRecord, recordView, showsDisplay, showsFacts } from './model.mjs'
+import { checkContent, citeFor, factMap, factsOf, provenanceRecord, recordView, showsDisplay, showsFacts, INFOGRAPHIC_PREFIX, ownNotes } from './model.mjs'
 import { themeById } from './themes.mjs'
 import { blend, contrastRatio } from './theme-check.mjs'
 import { DRAWN_ICONS, SCENES, SCENE_ANCHORS, findScenes, iconForWords, iconKey } from './kit/index.mjs'
@@ -38,6 +38,7 @@ import { DRAWN_ICONS, SCENES, SCENE_ANCHORS, findScenes, iconForWords, iconKey }
  * @property {Array<Fix>} [fixes]   from the check loop (AppC)
  * @property {Object} [engine]      engineSupport() result (default: the installed engine)
  * @property {string} [prefix]      note id prefix (default from the seed)
+ * @property {Array<string>} [existingIds]  the note ids on the slate: without a prefix, one is taken that none of them uses
  * @property {boolean} [background] also set the slate background to the theme's (default false: the
  *                                 engine applies that only when the person's own words ask for a
  *                                 background, so the caller passes their message as userMessage)
@@ -130,6 +131,18 @@ export const frameScale = (frame) => Math.min(frame.w / 1080, (1.25 * frame.h) /
 
 const r2 = (n) => Math.round(n * 100) / 100
 const seed36 = (seed) => (Math.abs(Math.trunc(seed || 0)) % 2147483647).toString(36)
+/** The note id prefix of an infographic: its seed's, or beside others on a slate the next one none of their notes uses. */
+function freePrefix(seed, existingIds = []) {
+  const used = new Set(existingIds.map((id) => INFOGRAPHIC_PREFIX.exec(String(id))?.[0]))
+  let n = seed
+  while (used.has(`ig-${seed36(n)}`)) n += 1
+  return `ig-${seed36(n)}`
+}
+/**
+ * A fact's id as the notes cite it: its own, or with the prefix where the infographic was made beside another. Both may
+ * have a fact f1, and a change to one's is never the other's.
+ */
+const citedId = ({ prefix, seed }, id) => (!prefix || prefix === `ig-${seed36(seed ?? 1)}` ? id : groupIdFor(prefix, id))
 
 /** A short stable hash (ids that must stay within 64 characters). */
 function hash(text) {
@@ -369,7 +382,7 @@ function compileAt(content, options, titleScale) {
   const frame = FRAME_PRESETS[preset]
   const origin = { x: Number(options.origin?.x) || 0, y: Number(options.origin?.y) || 0 }
   const seed = Number.isInteger(options.seed) ? options.seed : 1
-  const prefix = options.prefix || `ig-${seed36(seed)}`
+  const prefix = options.prefix || freePrefix(seed, options.existingIds)
   const fixes = Array.isArray(options.fixes) ? options.fixes : []
   const fixOf = (id, action) => fixes.filter((f) => f.action === action && (f.sectionId === id || f.sectionId === '*'))
   const problems = []
@@ -828,7 +841,8 @@ function assemble({ content, theme, styleId, layout, preset, frame, origin, seed
       const display = String(fact?.display ?? '')
       return display && showsFacts({ role: n.role, part: { slot: n.slot } }) && showsDisplay(n.note.text, display) && (own.has(fact.id) || display.length >= 4)
     }).map((fact) => fact.id) : []
-    const cite = shown.length ? citeFor(shown, content) : null
+    const cited = shown.length ? citeFor(shown, content) : null
+    const cite = cited && { facts: cited.facts.map((fact) => ({ ...fact, id: citedId({ prefix, seed }, fact.id) })) }
     const style = {
       ...n.note.style,
       ...(n.groupId ? { groupId: n.groupId } : {}),
@@ -850,6 +864,12 @@ function assemble({ content, theme, styleId, layout, preset, frame, origin, seed
     Object.assign(op, { x, y, width, height, style: kept })
     operations.push(op)
     boxes.push({ noteRef: n.id, role: n.role, ...(n.sectionId ? { sectionId: n.sectionId } : {}), slot: n.slot, index: n.index, box: { x, y, w: width, h: height }, ...(n.note.text ? { text: n.note.text, fontSize: n.note.style.fontSize } : {}), ...(n.geom ? { geom: n.geom } : {}), ...(cite ? { cite } : {}) })
+  }
+  // On a slate that holds other notes the engine still paints lines over the run of notes at its very back only: this page
+  // joins that run, or its connectors would be drawn under it (a second infographic, or one beside any other note).
+  if (options.background !== true) {
+    const underLines = ordered.filter((n) => paintLayer(n) < LAYER.card && [LAYER.frame, LAYER.glow, LAYER.card].includes(n.layer)).map((n) => n.id)
+    operations.push({ kind: 'update_nodes', target: { ids: underLines }, changes: { order: 'back' } })
   }
   // Real connectors: process steps and timeline events, joined in order (they follow the notes a person drags).
   for (const c of connectors) {
@@ -1001,8 +1021,9 @@ export function placedNoteIds(slate, view, sectionIds = null, groups = {}) {
   const prefix = view?.prefix
   const only = sectionIds?.length ? new Set(sectionIds) : null
   const ofGroups = only ? [...only].map((id) => groups[id]).filter(Boolean) : []
+  const own = ownNotes(slate, view)
   return (slate?.nodes || []).map((node) => node?.options || {}).filter((o) => {
-    if (!o.id) return false
+    if (!o.id || !own(o)) return false
     const section = o.sbPart?.section
     if (only) return (section && only.has(section)) || ofGroups.some((g) => String(o.id).startsWith(`${g}--`))
     return Boolean(section) || Boolean(prefix && String(o.id).startsWith(`${prefix}-`))
@@ -1019,7 +1040,7 @@ export function relayout(slate, options = {}) {
   if (!view?.content) throw new Error('infographics: this slate has no provenance to lay out again from')
   const content = structuredClone(view.content)
   for (const fact of content.facts || []) {
-    const now = options.facts?.get?.(fact.id)
+    const now = options.facts?.get?.(citedId(view, fact.id))
     if (!now) continue
     // as a note cites it (CITE_SCHEMA: 80 characters)
     if (now.display) fact.display = String(now.display).slice(0, 80)
@@ -1028,14 +1049,17 @@ export function relayout(slate, options = {}) {
   const compiled = compile(content, optionsOfRecord(view, { engine: options.engine, background: false, prompts: view.prompts, hero: view.hero, from: view.from }))
   const only = options.sectionIds?.length ? new Set(options.sectionIds) : null
   const groups = only ? new Set([...only].map((id) => compiled.placed.sections[id]?.groupId).filter(Boolean)) : null
-  const adds = compiled.operations.filter((op) => {
-    if (op.kind === 'update_slate') return true
-    if (!groups) return true
-    if (op.kind === 'add_nodes') return groups.has(op.style?.groupId) || only.has(op.style?.part?.section)
-    if (op.kind === 'connect_nodes') return [...groups].some((g) => String(op.from.ids[0]).startsWith(`${g}--`))
-    return false
-  })
   const gone = placedNoteIds(slate, view, options.sectionIds, Object.fromEntries(Object.entries(compiled.placed.sections).map(([id, sec]) => [id, sec.groupId])))
+  const stays = new Set((slate.nodes || []).map((node) => node?.options?.id).filter((id) => id && !gone.includes(id)))
+  const drawnAgain = (id) => [...groups].some((g) => String(id).startsWith(`${g}--`))
+  const adds = compiled.operations.flatMap((op) => {
+    if (op.kind === 'update_slate' || !groups) return [op]
+    if (op.kind === 'add_nodes') return groups.has(op.style?.groupId) || only.has(op.style?.part?.section) ? [op] : []
+    if (op.kind === 'connect_nodes') return drawnAgain(op.from.ids[0]) ? [op] : []
+    // the sections drawn again go under their lines with the page they are on, as far as it is still there
+    const ids = op.kind === 'update_nodes' ? op.target.ids.filter((id) => stays.has(id) || drawnAgain(id)) : []
+    return ids.length ? [{ ...op, target: { ids } }] : []
+  })
   const operations = [...(gone.length ? [{ kind: 'delete_nodes', target: { ids: gone } }] : []), ...adds]
   return { operations, compiled }
 }

@@ -183,7 +183,7 @@ const readerOf = (deps) => {
 async function agentDraft(principal, input, source, deps, format) {
   const given = input.draft !== undefined ? draftOf(input.draft, { format }) : null
   if (given && !input.instructions) return { draft: given, cost: null }
-  const { response, cost } = await readerOf(deps).read(principal, readRequest({ source, draft: given, instructions: input.instructions }))
+  const { response, cost } = await readerOf(deps).read(principal, readRequest({ source, draft: given, instructions: input.instructions }), { usable: (answer) => draftOf(readAnswer(answer), { format }) })
   if (response?.abort) {
     const status = response.disabled ? 403 : Number.isInteger(response.status) ? response.status : 503
     throw problem(status, response.disabled ? 'feature_off' : response.code || 'agent_unavailable', response.abortMessage || 'The agent could not read this just now. Try again in a moment.')

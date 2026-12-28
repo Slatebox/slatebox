@@ -40,7 +40,8 @@ const line = (id, to, text) => ({ id, childId: to, label: text, text, lineColor:
 const note = (id, text, x, y, more = {}, associations = []) => ({ options: { id, text, xPos: x, yPos: y, width: 200, height: 80, ...more }, relationships: { associations: associations.map((one) => ({ parentId: id, ...one })) } })
 const nodes = () => [note('intro', 'Your turn', 0, 0, {}, [line('l1', 'answer', 'zanzibar line'), line('l2', 'two', 'plain line')]), note('two', 'Second', 300, 0),
   note('answer', 'Quokka sales tripled after the merger', 300, 700, {}, [line('l3', 'two', 'zanzibar back')]), note('cap', 'So sales tripled after the merger', 0, 900, { styleRole: 'caption' })]
-const partNodes = () => nodes().map((node) => (node.options.id === 'answer' ? { ...node, options: { ...node.options, sbPart: { section: 's1' } } } : node))
+const PARTS = { answer: 's1', two: 's2' }
+const partNodes = () => nodes().map((node) => (PARTS[node.options.id] ? { ...node, options: { ...node.options, sbPart: { section: PARTS[node.options.id] } } } : node))
 const fact = (id, text, display) => ({ id, text, display, source: { kind: 'none' }, status: 'unsourced' })
 const RECORD = { v: 2, provenance: { contentHash: 'h', look: { styleId: 'plain', layout: 'grid', frame: 'portrait' }, content: { title: 'Our year', keyMessage: 'So quokka sales tripled after all',
   sections: [{ id: 's1', kind: 'stat', heading: 'Quokka', data: { items: [{ label: 'Quokka sales', value: { fact: 'f1' } }] } }, { id: 's2', kind: 'stat', heading: 'Staff', data: { items: [{ label: 'People', value: { fact: 'f2' } }] } }],

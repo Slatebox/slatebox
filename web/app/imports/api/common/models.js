@@ -118,6 +118,8 @@ export {
 // Metering, wallets, own keys and calls (server/metering). ProviderKeys is never published.
 const MeterEvents = new Mongo.Collection('meterEvents')
 const MeterTotals = new Mongo.Collection('meterTotals')
+// what each running free agent request holds (server/metering/hold-leases.mjs). Short-lived, never published.
+const MeterHolds = new Mongo.Collection('meterHolds')
 const Wallets = new Mongo.Collection('wallets')
 const WalletLedger = new Mongo.Collection('walletLedger')
 const ProviderKeys = new Mongo.Collection('providerKeys')
@@ -125,7 +127,7 @@ const HuddleCalls = new Mongo.Collection('huddleCalls')
 // Which AI connection each feature uses, per person, team and server (server/methods/ai/ai-settings.js). Never published.
 const AIChoices = new Mongo.Collection('aiChoices')
 
-export { MeterEvents, MeterTotals, Wallets, WalletLedger, ProviderKeys, HuddleCalls, AIChoices }
+export { MeterEvents, MeterHolds, MeterTotals, Wallets, WalletLedger, ProviderKeys, HuddleCalls, AIChoices }
 
 // The shared library (server/library): items (smart components, slates, presentations), their
 // immutable versions, and each item's thread and audit. Written by the server only; read through

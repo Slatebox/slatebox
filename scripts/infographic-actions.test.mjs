@@ -17,6 +17,7 @@ import { relayout as realRelayout } from '../web/app/imports/api/common/infograp
 import { LIBRARY_INFOGRAPHICS, SOURCE_INFOGRAPHICS } from '../web/app/imports/api/common/library-infographics/index.mjs'
 import { infographicShowcaseContent } from '../web/app/server/library/infographic-showcase.mjs'
 import { chunkedApply } from '../web/app/server/infographics/land.mjs'
+import { execChat } from '../web/app/server/methods/ai/exec-chat.mjs'
 
 const ANA = 'anaUserIdAAAAAAAA'
 const ana = { kind: 'person', userId: ANA, scopes: ['slates:read', 'slates:write'] }
@@ -139,7 +140,7 @@ function world({ answers = [], suggestions = false, slateOptions = {}, nodes = [
     complete: async (subject, key, response) => { Object.assign(records.get(`${subject}:${key}`), { state: 'done', response }) },
     release: async (subject, key) => { records.delete(`${subject}:${key}`) },
   }
-  return { registry: createAppRegistry({ deps, infographics: true, ...(idempotency && { idempotency }) }), slate, marked, saves, runs, applied, made, suggested, model, compiler, metered, estimates, kept }
+  return { registry: createAppRegistry({ deps, infographics: true, ...(idempotency && { idempotency }) }), deps, slate, marked, saves, runs, applied, made, suggested, model, compiler, metered, estimates, kept }
 }
 
 test('plan: the fact sheet, the numbers to ask about, three looks; kept for create', async () => {
@@ -310,6 +311,75 @@ test('update re-lays out from the facts: always a suggestion people keep or disc
   await assert.rejects(world().registry.run(ana, 'infographics.update', { shareId: 'board', styleId: 'friendly' }), (e) => e.status === 404 && e.code === 'no_infographic')
   // a server that takes no suggestions offers no re-layout (it would have to save it directly)
   await assert.rejects(world({ slateOptions: { infographic: RECORD() }, nodes: NODES() }).registry.run(ana, 'infographics.update', { shareId: 'board', styleId: 'friendly' }), (e) => e.status === 501)
+})
+
+const hoursBar = (n) => ({ id: 'hours', kind: 'bar', heading: 'Hours', data: { items: Array.from({ length: n }, (_, i) => ({ label: `Team ${i + 1}`, value: { fact: 'f1' } })) } })
+const addHours = (n) => call('edit_infographic', { summary: 'Added a bar chart', add: [hoursBar(n)] })
+
+test('update in words: a change that cannot be laid out is repaired once, in the same request, with what was wrong and a correct section', async () => {
+  const w = world({ slateOptions: { infographic: RECORD() }, nodes: NODES(), suggestions: true, answers: [addHours(1), addHours(3)] })
+  const out = await w.registry.run(ana, 'infographics.update', { shareId: 'board', instructions: 'add a bar chart' })
+  assert.equal(out.body.outcome, 'suggested')
+  assert.deepEqual(w.metered, ['plan'], 'one request')
+  assert.equal(w.model.asked.length, 2)
+  const told = w.model.asked[1].request.prompts.at(-1).content.map((part) => part.text).join('\n')
+  assert.match(told, /hours \(bar\)/)
+  assert.match(told, /"kind":"bar"/)
+})
+
+test('update in words: still wrong after that is a refusal of its own, which ends an Ask Slatebox turn after one run', async (t) => {
+  const before = process.env.SLATEBOX_INFOGRAPHICS
+  process.env.SLATEBOX_INFOGRAPHICS = '1'
+  t.after(() => { if (before === undefined) delete process.env.SLATEBOX_INFOGRAPHICS; else process.env.SLATEBOX_INFOGRAPHICS = before })
+  const w = world({ slateOptions: { infographic: RECORD() }, nodes: NODES(), suggestions: true, answers: Array.from({ length: 6 }, () => addHours(1)) })
+  let runs = 0
+  const run = async () => {
+    runs += 1
+    try {
+      const out = await w.registry.run(ana, 'infographics.update', { shareId: 'board', instructions: 'add a bar chart', mode: 'preview' })
+      return { status: 'completed', calls: [{ method: 'infographics.update', ok: true }], context: { writes: [{ method: 'infographics.update', input: { shareId: 'board' }, mode: 'preview', body: out.body }] } }
+    } catch (e) {
+      return { status: 'failed', calls: [{ method: 'infographics.update', ok: false, status: e.status, code: e.code }], error: { code: e.code, status: e.status, message: e.message, details: e.details } }
+    }
+  }
+  await assert.rejects(execChat({
+    model: async () => ({ toolCall: { name: 'exec', arguments: { intent: 'i', code: 'return await slatebox.infographics.update({})' } } }),
+    manifest: { methods: [], types: {}, rules: '', errorDeclaration: '' }, tool: {}, shareId: 'board', board: { nodes: [] }, message: 'Change the infographic: add a bar chart', history: [], run,
+  }), (e) => e.said === true && e.code === 'edit_unfit' && /could not make that change/.test(e.message))
+  assert.equal(runs, 1)
+  assert.deepEqual(w.metered, ['plan'])
+  assert.equal(w.model.asked.length, 2)
+  // sections the caller wrote itself are still refused with what is wrong with them
+  await assert.rejects(world({ slateOptions: { infographic: RECORD() }, nodes: NODES(), suggestions: true }).registry.run(ana, 'infographics.update', { shareId: 'board', add: [hoursBar(1)] }), (e) => e.status === 422 && e.code === 'invalid_content' && e.details.problems.length > 0)
+})
+
+test('create in Ask Slatebox: a model that stops answering midway ends the turn after one paid run, with the real reason', async (t) => {
+  const before = process.env.SLATEBOX_INFOGRAPHICS
+  process.env.SLATEBOX_INFOGRAPHICS = '1'
+  t.after(() => { if (before === undefined) delete process.env.SLATEBOX_INFOGRAPHICS; else process.env.SLATEBOX_INFOGRAPHICS = before })
+  t.mock.method(console, 'error', () => {})
+  const slow = { abort: true, abortMessage: 'Sorry, the agent took too long to answer (over 90 seconds).' }
+  const none = { abort: true, abortMessage: 'No model answers this part of Slatebox. An administrator chooses one in Admin → AI control.' }
+  for (const [answers, words, asked] of [[() => [sheetAnswer, slow], slow.abortMessage, 2], [() => [none], none.abortMessage, 1]]) {
+    const w = world({ answers: Array.from({ length: 4 }, answers).flat() })
+    let runs = 0
+    const run = async () => {
+      runs += 1
+      try {
+        const out = await w.registry.run(ana, 'infographics.create', { shareId: 'board', brief: `Our meetings, take ${runs}`, text: SURVEY, mode: 'preview' })
+        return { status: 'completed', calls: [], context: { writes: [{ method: 'infographics.create', input: { shareId: 'board' }, mode: 'preview', body: out.body }] } }
+      } catch (e) {
+        return { status: 'failed', calls: [{ method: 'infographics.create', ok: false, status: e.status, code: e.code }], error: { code: e.code, status: e.status, message: e.message } }
+      }
+    }
+    await assert.rejects(execChat({
+      model: async () => ({ toolCall: { name: 'exec', arguments: { intent: 'i', code: 'return await slatebox.infographics.create({})' } } }),
+      manifest: { methods: [], types: {}, rules: '', errorDeclaration: '' }, tool: {}, shareId: 'board', board: { nodes: [] }, message: 'Make an infographic about our meetings: 52% are hybrid', history: [], run,
+    }), (e) => e.said === true && e.message === words)
+    assert.equal(runs, 1)
+    assert.deepEqual(w.metered, ['plan'])
+    assert.equal(w.model.asked.length, asked)
+  }
 })
 
 test('relayout: the page or named sections laid out again from the cited facts, as one suggestion', async () => {
@@ -500,6 +570,7 @@ test('plan: the run is priced from its sources before anything is asked, and the
   await w.registry.run(ana, 'infographics.plan', { brief: 'Remote work', text: SURVEY })
   assert.equal(w.estimates[0].asked.sourceChars, 'Remote work'.length + SURVEY.length)
   assert.equal(w.estimates[0].asked.config.planMaxTokens, 6000)
+  assert.equal(w.estimates[0].asked.brief, 'Remote work', 'the words themselves: another script reads as more tokens a character')
   assert.equal(w.estimates[1], price, 'the meter holds the priced run')
 })
 
@@ -589,4 +660,77 @@ test('Keep after a second person edited the slate: their edit stays, the infogra
   assert.ok(ids.includes('ben-1') && ids.includes('ben-2'), 'both of Ben’s notes stay')
   assert.equal(w.slate.nodes.find((n) => n.options?.id === 'ben-1').options.text, 'Ben changed this', 'his words are not put back')
   assert.ok(w.slate.nodes.length > 2, 'the infographic is added beside them')
+})
+
+// ---------- notes a board still hides (2026-12-25) ----------
+const BOARD = { version: 1, title: 'Guess', lanes: ['tray', 'yes', 'no'].map((id) => ({ id, label: id })), cards: [{ id: 'chip', label: 'chip', laneId: 'tray' }],
+  quiz: { mode: 'practice', tray: 'tray', questions: [{ qid: 'q', prompt: 'Well?', lanes: ['yes', 'no'], cards: ['chip'] }] },
+  behaviour: { version: 1, rev: 1, rules: [{ id: 'r', kind: 'reveal', on: true, severity: 'warn', set: { by: 'own', at: '2026-12-01T00:00:00.000Z', via: 'canvas' }, after: 'answer', notes: ['answer'] }] } }
+const hiding = (options = {}) => {
+  const note = (id, text, more = {}) => ({ options: { id, text, xPos: 0, yPos: 0, width: 200, height: 80, ...more }, relationships: { associations: [] } })
+  const w = world({ nodes: [note('two', SURVEY), note('answer', 'Quokka sales tripled after the merger'), note('cap', 'So sales tripled after the merger', { styleRole: 'caption' })], ...options })
+  w.slate.creative = { revision: 1, model: { kind: 'workshop', version: 1, workshop: structuredClone(BOARD) } }
+  return w
+}
+const sent = (w) => JSON.stringify(w.model.asked)
+
+test('an infographic is never made from a note its board still hides, whoever asks: it is not sent, and that is said', async () => {
+  const numbers = { approve: ['f1', 'f2'] }
+  for (const who of [ana, agent]) for (const input of [{ fromSlate: true }, { noteIds: ['two', 'answer'] }]) {
+    const w = hiding({ answers: [sheetAnswer, planAnswer(false)], suggestions: true })
+    const { body } = await w.registry.run(who, 'infographics.plan', { shareId: 'board', ...input })
+    assert.match(sent(w), /52% of US workers/)
+    assert.doesNotMatch(sent(w), /quokka|tripled after the merger/i)
+    assert.ok(body.warnings.includes('1 note stays hidden until its board is answered'), JSON.stringify(input))
+    // the same from its notes in one step: the words name what was left out
+    const made = hiding({ answers: [sheetAnswer, planAnswer(false)], suggestions: true })
+    const said = (await made.registry.run(who, 'infographics.create', { shareId: 'board', mode: 'preview', ...numbers, ...input })).body.message
+    assert.match(said, /1 note stays hidden until its board is answered, so this was made without it\./)
+    assert.doesNotMatch(sent(made), /quokka|tripled after the merger/i)
+  }
+  // only such a note: nothing to make it from, so the agent is not asked and nothing is charged
+  const none = hiding()
+  await assert.rejects(none.registry.run(ana, 'infographics.create', { shareId: 'board', noteIds: ['answer'] }), (e) => e.code === 'notes_hidden' && e.status === 400)
+  assert.deepEqual([none.model.asked, none.metered], [[], []])
+  // answered: read like every other note, and a plan made before is not taken for it
+  const w = hiding({ answers: [sheetAnswer, planAnswer(false), sheetAnswer, planAnswer(false)] })
+  await w.registry.run(ana, 'infographics.create', { shareId: 'board', fromSlate: true, mode: 'preview', ...numbers })
+  w.slate.creative.model.workshop.cards[0].laneId = 'yes'
+  const { body } = await w.registry.run(ana, 'infographics.create', { shareId: 'board', fromSlate: true, mode: 'preview', ...numbers })
+  assert.match(sent(w), /Quokka sales tripled/)
+  assert.doesNotMatch(body.message, /hidden/)
+})
+
+test('an infographic from a course\'s check slate reads it as a learner starts it, not with the answers it holds', async () => {
+  const w = hiding({ answers: [sheetAnswer, planAnswer(false)] })
+  // answered here, so the slate itself hides nothing; its learners' copies start unanswered (learn/check-copy.mjs)
+  w.slate.creative.model.workshop.cards[0].laneId = 'yes'
+  const start = async (slate) => ({ ...structuredClone(slate), creative: { ...slate.creative, model: { ...slate.creative.model, workshop: BOARD } } })
+  const registry = createAppRegistry({ deps: { ...w.deps, checkCopies: { start } }, infographics: true })
+  await registry.run(ana, 'infographics.plan', { shareId: 'board', fromSlate: true })
+  assert.match(sent(w), /52% of US workers/)
+  assert.doesNotMatch(sent(w), /quokka/i)
+})
+
+test('a hero picture is asked for with the page\'s words as everyone may read them', async () => {
+  const w = hiding({ answers: [sheetAnswer, planAnswer(false)] })
+  const { body } = await w.registry.run(ana, 'infographics.plan', { shareId: 'board', text: SURVEY })
+  await w.registry.run(ana, 'infographics.create', { shareId: 'board', planId: body.planId, approve: ['f1', 'f2'] })
+  const record = w.slate.options.infographic
+  const asked = []
+  w.deps.infographics.makePicture = async (_principal, { prompt }) => { asked.push(prompt); return { url: '/files/u_pic.png', key: 'u_pic.png', width: 1024, height: 1024, model: 'm' } }
+  await w.registry.run(ana, 'infographics.hero', { shareId: 'board' })
+  assert.match(asked[0], /a home office beside a city office/)
+  // the section belongs to the note that waits
+  w.slate.nodes.find((node) => node.options.id === 'answer').options.sbPart = { section: 'hero' }
+  delete record.provenance.hero
+  await w.registry.run(ana, 'infographics.hero', { shareId: 'board' })
+  assert.doesNotMatch(asked[1], /home office/)
+  // nor words that repeat what it says, wherever they stand
+  delete w.slate.nodes.find((node) => node.options.id === 'answer').options.sbPart
+  delete w.slate.options.infographic.provenance.hero
+  w.slate.options.infographic.provenance.content.sections.find((one) => one.id === 'hero').data.concept = 'a quokka on a chart'
+  await w.registry.run(ana, 'infographics.hero', { shareId: 'board' })
+  assert.equal(asked.length, 3)
+  assert.doesNotMatch(asked[2], /quokka/)
 })

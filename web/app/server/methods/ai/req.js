@@ -4,17 +4,20 @@ import fetch from 'node-fetch'
 import { sdkChatRequest } from './sdk-chat.cjs'
 import { localWorkshopRequest } from './workshop-provider.mjs'
 import { AIAudit } from '../../../imports/api/common/models'
-import { absorbedCapReached, aiRequestGate, chargeProviderCall, currentAIAction } from '../../metering/context.mjs'
+import { absorbedCapReached, aiRequestGate, chargeProviderCall, currentAIAction, raiseAction, stopWords } from '../../metering/context.mjs'
+import { bytesOf, callMicros, capWithin } from '../../metering/call-budget.mjs'
+import { callPrice } from '../../metering/prices.mjs'
 import { resolveRequestConnection } from './ai-settings'
 import { connectionFetch } from './endpoint-policy.mjs'
 import { connectionRequest } from './connection-request.mjs'
-import { answerShape, answersAsJson } from './answer-mode.mjs'
+import { answerShape, answersAsJson, flatForm, takesAnyOf } from './answer-mode.mjs'
 import { carriesImages, featureTitle, surfaceFor } from './connections.mjs'
 import { chosenShapeAbort } from './shape-abort.mjs'
 import { auditRejection } from './rejection.mjs'
 import { aiDeadlineMessage } from './ai-deadline.mjs'
 import { answerCut, effortFor, lessEffort, unusableAnswer } from './effort.mjs'
 import { shortQuestion } from './generation-response.mjs'
+import { drawingIn } from './note-lists.mjs'
 import { fallbackFits, forFallback, ownFallback, providerFailureKind } from './ai-fallback.mjs'
 import utils from '../../../imports/api/common/utils'
 import {
@@ -113,6 +116,17 @@ async function recordProviderTelemetry({
   if (absorb) return absorbs ? absorbFailedAttempt({ ref: auditId, aiOpts, provider, model, usage }) : { stop: false }
   // A call on the person's own connection is theirs to pay (recorded, never charged outside an own-key request).
   if (aiOpts?.unpaid && currentAIAction()?.route !== 'byok') return { stop: false }
+  // A call of a request that keeps inside its hold (aiOpts.callMost, set below) whose provider does not say what it
+  // used is charged what was allowed for it: its input as counted and its whole answer cap.
+  if (aiOpts?.callMost && !usage?.providerCostUsd && !(usage?.inputTokens && usage?.outputTokens)) {
+    const inputTokens = usage?.inputTokens || aiOpts.callMost.inputTokens
+    const outputTokens = usage?.outputTokens || aiOpts.callMost.outputTokens
+    usage = { ...usage, inputTokens, outputTokens, totalTokens: inputTokens + outputTokens }
+  } else if (aiOpts?.callMost && usage) {
+    // a provider that read more than was counted, or answered past its cap: the request's later calls allow for it (invoke)
+    const running = currentAIAction()
+    if (running) running.over = { input: Math.max(running.over?.input || 1, usage.inputTokens / aiOpts.callMost.counted), output: Math.max(running.over?.output || 1, usage.outputTokens / aiOpts.callMost.outputTokens) }
+  }
   // Every call that returned tokens cost money, whether or not its answer was usable.
   if (!usage || !(usage.totalTokens || usage.inputTokens || usage.outputTokens || usage.providerCostUsd)) return { stop: false }
   // the provider that served it: an administrator's price applies to that provider's model only
@@ -196,6 +210,8 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
   // a personalization allowance turn served on the person's own connection: Slatebox paid nothing, so its use comes
   // back when nothing else in the turn was paid (metering/allowance.mjs releaseAllowance)
   if (aiOpts.unpaid && currentAIAction()?.route === 'allowance' && currentAIAction().hold) currentAIAction().hold.ownServed = true
+  // (and nobody's own endpoint is asked a second time by itself, metering/nothing-made.mjs giveBackTry)
+  if (aiOpts.unpaid && currentAIAction()) currentAIAction().ownServed = true
   // how hard it thinks: what AI control says, else the part's own default (effort.mjs)
   const saidEffort = chosenConnection?.reasoningEffort ?? null
   let effort = chosenConnection ? effortFor({ said: saidEffort, model: chosenConnection.model, surface: aiOpts.surface, feature: aiOpts.feature }) : null
@@ -217,10 +233,14 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
   // schema as it is written, in place of the forced tool call, never beside it. An endpoint that refuses it is asked
   // once more with the tool call.
   let structured = Boolean(viaConnection && !anthropicConnection && !operatorWorkshop && answersAsJson(chosenConnection, aiOpts))
+  // A request with a flat schema beside its own (aiOpts.flatSchema) is sent flat where the route cannot take a choice of
+  // forms (anyOf: false in AI control), and from the moment it has refused one (invoke).
+  if (operatorWorkshop || !takesAnyOf(chosenConnection)) aiOpts = flatForm(aiOpts)
   // This model's maximum context length is 4097 tokens. However, your messages resulted in 4121 tokens. Please reduce the length of the messages.
   // so prompts must be culled at times
   // rolling curation of the prompts
 
+  const promptsGiven = prompts?.length || 0
   // an answer that stopped at its cap is never asked for the same way again: with less thinking, or not at all
   let plainEffort = false
   const thinkLess = () => {
@@ -247,14 +267,40 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
     // }
     // console.log('current prompts are', prompts)
     const running = currentAIAction()
-    if (running && running.route !== 'byok' && running.spentMicros >= running.ceilingMicros) {
-      return { abort: true, abortMessage: 'This request grew too large. Try a shorter brief.', fallbackBlocked: true, provider: chosenConnection?.type ?? null, model: chosenConnection?.model ?? null }
+    // (a request that asks for more before each call is checked just below instead)
+    if (running && running.route !== 'byok' && running.spentMicros >= running.ceilingMicros && !(running.fitsHold && Number.isFinite(aiOpts.inputMost))) {
+      return { abort: true, abortMessage: stopWords(running), fallbackBlocked: true, provider: chosenConnection?.type ?? null, model: chosenConnection?.model ?? null }
     }
     // telemetry names a chosen connection 'connection' (its model and route are recorded beside it)
     const provider = viaConnection && !anthropicConnection ? 'connection' : localWorkshop ? 'selfhost-workshop' : AI_PROVIDERS.anthropic
     const useClaude = provider === AI_PROVIDERS.anthropic
     const model = localWorkshop?.model ?? anthropicConnection?.model
     const apiKey = anthropicConnection ? anthropicConnection.apiKey : null
+
+    // A call of a request that stays inside what the meter holds for it (aiOpts.inputMost: infographics/budget.mjs) is
+    // priced again at the model about to serve it, which may be a dearer fallback: its answer is capped to what is still
+    // held, or it is not sent.
+    let maxTokensHere = aiOpts.maxTokens
+    delete aiOpts.callMost
+    if (Number.isFinite(aiOpts.inputMost) && running && running.route !== 'byok' && !aiOpts.unpaid) {
+      const added = prompts.slice(promptsGiven).reduce((n, turn) => n + bytesOf(typeof turn.content === 'string' ? turn.content : JSON.stringify(turn.content)), 0)
+      const counted = aiOpts.inputMost + added
+      const inputTokens = running.over?.input > 1 ? Math.max(counted, (aiOpts.inputStrict ?? counted) + added) : counted
+      const listed = callPrice({ model, connection: aiOpts.connectionRef, provider: aiOpts.priceProvider ?? provider })
+      const price = { inPerMillion: listed.inPerMillion, outPerMillion: listed.outPerMillion * (running.over?.output || 1) }
+      const left = () => running.ceilingMicros - (running.spentMicros || 0)
+      const fitted = () => capWithin({ leftMicros: left(), price, inputTokens, maxTokens: aiOpts.maxTokens, leastTokens: aiOpts.leastTokens })
+      maxTokensHere = fitted()
+      let short = null
+      if (maxTokensHere === null) {
+        // more is set aside first, when the person's day and the shared caps still have it (metering/meter-core.mjs raise)
+        const missing = (tokens) => callMicros(price, inputTokens, tokens) + 2 - left()
+        ;({ short = null } = await raiseAction(running, { wantMicros: missing(aiOpts.maxTokens), leastMicros: missing(Math.min(aiOpts.leastTokens ?? 1, aiOpts.maxTokens)) }))
+        maxTokensHere = fitted()
+      }
+      if (maxTokensHere === null) return { abort: true, abortMessage: 'This request needs more than is set aside for it.', overBudget: true, short, fallbackBlocked: true, failure: 'stop', provider, model }
+      aiOpts.callMost = { counted, inputTokens, outputTokens: maxTokensHere }
+    }
 
     const payload = {
       provider, model, prompts, system,
@@ -264,11 +310,11 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
       ...(Number.isFinite(aiOpts.temperature) && { temperature: aiOpts.temperature }),
       // the feature's cap on a chosen connection too, where the feature asks for it (capAnswer: a run priced from its
       // caps, infographics/cost.mjs); elsewhere a connection answers up to its own cap, as before
-      ...(aiOpts.capAnswer && Number.isFinite(aiOpts.maxTokens) && { answerCap: aiOpts.maxTokens }),
+      ...(aiOpts.capAnswer && Number.isFinite(maxTokensHere) && { answerCap: maxTokensHere }),
     }
     if (anthropicConnection) payload.maxTokens = anthropicConnection.maxTokens
     // A feature's own cap on the answer (a presentation plan never needs more), within a connection's.
-    if (aiOpts.maxTokens) payload.maxTokens = Math.min(payload.maxTokens || Infinity, aiOpts.maxTokens)
+    if (maxTokensHere) payload.maxTokens = Math.min(payload.maxTokens || Infinity, maxTokensHere)
     const ai = localWorkshop ? localWorkshopRequest({ ...localWorkshop, ...(viaConnection && { reasoningEffort: effort ?? undefined }) }, payload) : {
       method: 'POST',
       body: JSON.stringify(buildProviderBody(payload)),
@@ -405,6 +451,16 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
       if (!responseError) break
 
       const errorCode = responseError.code
+      // an endpoint that does not take a choice of forms in a schema: the same request once more in its flat schema. Some
+      // answer that with a 400, some pass it on as a 500 (seen with array counts), so either steps down; a busy one (503) does not.
+      if (aiOpts.flatSchema && errorCode !== 'context_length_exceeded' && (responseStatus === 400 || responseStatus === 422 || (responseStatus === 500 && !(await absorbedCapReached())))) {
+        const absorbed = await recordProviderTelemetry({ aiOpts, capSent, user, provider, model, status: 'retried', duration: Date.now() - requestStartedAt,
+          responseStatus, usage: errorUsage, errCount: errs, error: `provider_error: HTTP ${responseStatus} to a schema with anyOf; asking with the flat one`, absorb: true })
+        if (absorbed.stop) return { abort: true, abortMessage: absorbed.abortMessage, fallbackBlocked: true, provider, model }
+        console.warn(`AI provider ${provider} answered HTTP ${responseStatus} to a schema with anyOf (${String(providerDetail).slice(0, 120)}); asking with the flat one. If it always does, turn the model's anyOf off in AI control.`)
+        aiOpts = flatForm(aiOpts)
+        return invoke()
+      }
       const errorMessage = chosenLabel
         ? `${chosenLabel} returned an error (HTTP ${responseStatus})`
         : localWorkshop
@@ -497,9 +553,19 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
     // A call written as text is read only for a caller that opts in (textToolCalls: workshops.draft's lane boards and
     // components), whose own check validates the arguments; every other tool-offering caller is unchanged.
     const normalized = normalizeProviderResponse({ provider, response: response || {}, textTools: aiOpts.textToolCalls ? aiOpts.functions || [] : [] })
-    const { message, toolCall, usage } = normalized
+    let { message, toolCall } = normalized
+    const { usage } = normalized
     if (toolCall) calledTool = true
-    const cut = answerCut(response)
+    let cut = answerCut(response)
+    // a new slate's first drawing is read wherever its notes stand: in text, or in a call that broke off half way
+    const unread = aiOpts.askOnce && (toolCall ? typeof toolCall.arguments === 'string' && toolCall.arguments : message?.content)
+    const found = unread ? drawingIn(unread) : null
+    if (found) {
+      toolCall = { id: toolCall?.id, name: 'respond', arguments: found }
+      message = { ...message, content: null }
+      normalized.jsonCandidate = null
+      cut = false
+    }
     // a new slate's first drawing (askOnce) answered with one short question in plain text: it reaches the person, as one
     // inside the call does
     if (aiOpts.askOnce && !toolCall && !cut && shortQuestion(message?.content)) {
@@ -512,6 +578,7 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
       message,
       toolCall,
       normalized,
+      first: aiOpts.askOnce === true,
     })
     if (validationError) {
       const maxResponseValidationRetries =
@@ -632,7 +699,7 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
 
       if (charged.stop) return { abort: true, abortMessage: charged.abortMessage, fallbackBlocked: true, provider, model }
       errs += 1
-      console.warn('[ai] unusable answer', JSON.stringify({ part: aiOpts.surface ?? aiOpts.feature ?? null, model, try: errs, cut, effort, ...unusableAnswer({ message, toolCall, text: jsonString }) }))
+      console.warn('[ai] unusable answer', JSON.stringify({ part: aiOpts.surface ?? aiOpts.feature ?? null, kind: aiOpts.kind ?? null, model, try: errs, cut, effort, ...unusableAnswer({ message, toolCall, text: jsonString }) }))
       const again = !aiOpts.askOnce && (!cut || thinkLess())
       if (!again || errs >= (aiOpts.shapeRetries ?? SHAPE_RETRY_LIMIT)) {
         // Return (not throw): a throw here re-entered the infra-failure
@@ -841,7 +908,8 @@ export default async function req(requested, localWorkshop) {
     const ask = { requested, route, original, request, userId: forUser }
     if (Number.isFinite(requested.hedgeAfterMs) && requested.hedgeAfterMs >= 0) return hedged(ask)
     const first = await requestFromProvider({ ...requested, route, routeRole: 'primary' })
-    if (!first?.abort || !fallbackFits(first, forFallback(requested)) || await absorbedCapReached()) return first
+    // (askOnce: whoever asked decides what follows an answer that could not be used)
+    if (!first?.abort || (requested.askOnce && first.shape) || !fallbackFits(first, forFallback(requested)) || await absorbedCapReached()) return first
     return (await askFallback(ask, { first, role: 'fallback' })) ?? first
   }
   const first = await requestFromProvider({ ...requested, route })

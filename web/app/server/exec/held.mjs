@@ -32,8 +32,8 @@ export function createHeld({ secret, now = Date.now }) {
   /** What is shown of a preview, with the preview sealed in it (seal); an answer that is no preview of this connection's goes as it is. */
   function sealed(connection, key, shown) {
     const p = connection[key]
-    // (one made with a person's file stays here: the page writes nothing of a file down, and which addresses it may open cannot be)
-    if (!shown?.id || shown.reply || p?.id !== shown.id || [p, p.before].some((one) => one?.mayOpen || one?.ofFile)) return shown
+    // (an infographic nobody was sent yet is no page's to hand back; one made with a person's file stays here: the page writes nothing of a file down, and which addresses it may open cannot be)
+    if (!shown?.id || shown.reply || shown.tellShown || p?.id !== shown.id || [p, p.before].some((one) => one?.mayOpen || one?.ofFile)) return shown
     const iv = randomBytes(IV), cipher = createCipheriv('aes-256-gcm', keyFor(), iv)
     cipher.setAAD(whose(key, p))
     const body = Buffer.concat([cipher.update(deflateSync(JSON.stringify({ ...p, drawing: false, asking: null }))), cipher.final()])

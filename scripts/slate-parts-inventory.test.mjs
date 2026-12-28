@@ -42,6 +42,7 @@ const KEPT = {
   'archive access logs expire after 90 days, receipt replay tokens after an hour': ['outboundMailViews', 'outboundMailEvents'],
   'the slate itself, its trash row and the record of its deletion': ['slates', 'slateTrash', 'deletedSlates'],
   'metering and billing records: what was spent stays, the slate id only says where': ['huddleCalls', 'voiceSessions', 'meterEvents', 'meterTotals', 'stripeEvents', 'walletLedger', 'wallets', 'pricingTiers', 'unlinkedSubscriptions'],
+  'what a request to the agent holds until it is settled (metering/hold-leases.mjs, when-made.mjs): amounts only, no slate id and no content': ['meterHolds'],
   'ids and counts only, no content: they expire or mean nothing without the slate': ['infographicHeroUses', 'syncedCardBoards', 'agentShareOffers', 'growthTogether', 'growthAgentSlates', 'togetherCards', 'slateJoinNotices'],
   'a deleted account\'s id and the names of its parts still to go, no slate in it; gone once they are (account-data/leftovers.mjs)': ['accountLeftovers'],
   'who was removed from a team and the ids of what was handed over, no name or title: 30 days, then gone by its TTL (teams/removals.mjs)': ['teamRemovals'],

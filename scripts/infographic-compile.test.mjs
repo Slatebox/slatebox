@@ -3,10 +3,13 @@
 // no listener: a person's edits stay, and a re-layout from facts is only ever a plan for a suggestion.
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { readdirSync, readFileSync } from 'node:fs'
+import { brotliDecompressSync } from 'node:zlib'
 import { applyPlanToJSON, validatePlan } from 'slateboxjs/operations'
 import { BASE_SUPPORT, FULL_SUPPORT, compile, compileVariants, engineSupport, forEngine, installedSupport, relayout } from '../web/app/imports/api/common/infographics/compile.mjs'
-import { BACKDROP_ROLE, FRAME_IDS, FRAME_PRESETS, RECORD_MAX_CHARS, RECORD_VERSION, SLATE_KEY } from '../web/app/imports/api/common/infographics/contract.mjs'
+import { BACKDROP_ROLE, FRAME_IDS, THEME_IDS, FRAME_PRESETS, RECORD_MAX_CHARS, RECORD_VERSION, SLATE_KEY } from '../web/app/imports/api/common/infographics/contract.mjs'
 import { themeById } from '../web/app/imports/api/common/infographics/themes.mjs'
+import { ENGINE_LINE_HEIGHT, TEXT_PAD, wrapLines } from '../web/app/imports/api/common/infographics/components/text.mjs'
 import { BILL, COMPARE, FIXTURES, REMOTE_WORK } from './infographic-compile-fixtures.mjs'
 
 const GATED = ['fillGradient', 'elevation', 'shadowColor', 'glow', 'fontWeight', 'fontStyle', 'letterSpacing', 'lineHeight', 'textTransform', 'numeric', 'artwork', 'role', 'part', 'cite']
@@ -370,4 +373,56 @@ test('comparison marks: a check, a cross and a half disc, with a key', () => {
   assert.ok(glyphs.some((op) => op.shape.name === 'ig-half'), 'partly is a half disc')
   assert.ok(glyphs.filter((op) => op.shape.name !== 'ig-half').length >= 5, 'yes and no are kit glyphs')
   assert.deepEqual(notes.filter((op) => /--key-\d+$/.test(op.ids[0])).map((op) => op.text), ['Yes', 'Partly', 'No'])
+})
+
+// The share of its size a line of words takes on the canvas (the face's ascent and descent: its hhea table, which the
+// browser reads), from the font files the app serves.
+const FONT_DIR = new URL('../web/app/public/fonts/', import.meta.url)
+const FONT_FOLDERS = { Inter: 'inter', Manrope: 'manrope', 'Space Grotesk': 'space-grotesk', Fraunces: 'fraunces', Lora: 'lora', Anton: 'anton', 'IBM Plex Mono': 'ibm-plex-mono', 'Abril Fatface': 'abril-fatface', 'PT Sans': 'pt-sans', Caveat: 'caveat', 'Courier Prime': 'courier-prime' }
+function faceHeightOf(family) {
+  const folder = FONT_FOLDERS[family]
+  const file = folder && readdirSync(new URL(folder + '/', FONT_DIR)).find((f) => /-latin-(\d+|wght)-normal\.woff2$/.test(f))
+  if (!file) return null
+  // woff2: the table directory, then one brotli stream; head and hhea are stored as they are
+  const b = readFileSync(new URL(`${folder}/${file}`, FONT_DIR)); let p = 48
+  const base128 = () => { let v = 0; for (let i = 0; i < 5; i++) { const c = b[p++]; v = v * 128 + (c & 127); if (!(c & 128)) return v } return v }
+  const KNOWN = ['cmap', 'head', 'hhea', 'hmtx', 'maxp', 'name', 'OS/2', 'post', 'cvt ', 'fpgm', 'glyf', 'loca', 'prep']
+  const tables = []
+  for (let i = b.readUInt16BE(12); i > 0; i--) {
+    const flags = b[p++]; const tag = (flags & 63) === 63 ? b.toString('latin1', p, (p += 4)) : KNOWN[flags & 63] ?? String(flags & 63)
+    const length = base128(); const changed = tag === 'glyf' || tag === 'loca' ? flags >> 6 !== 3 : flags >> 6 !== 0
+    tables.push({ tag, length: changed ? base128() : length })
+  }
+  const data = brotliDecompressSync(b.subarray(p, p + b.readUInt32BE(20))); let at = 0; const t = {}
+  for (const { tag, length } of tables) { t[tag] = data.subarray(at, at + length); at += length }
+  return (t.hhea.readInt16BE(4) - t.hhea.readInt16BE(6)) / t.head.readUInt16BE(18)
+}
+
+test('the canvas never grows a text note of an infographic: each is made as tall as the canvas draws its words', () => {
+  // (the canvas grows a note whose words need more than its height, Node.fitHeightToText, and a first open would save that.
+  // Its words: their lines, from the first one's top to the last one's foot, and 7 px on each side. A note with a line
+  // height of its own takes each line at that line height, the last one too (engine 4.3.0, slateboxjs core/ownLines.ts,
+  // which no entry exports: the rule is written out here); any other note takes the face's own height for its last line.
+  // Where the ink of the letters reaches past that is the engine's to measure in the browser: not checked here.)
+  const faces = new Map()
+  const short = []
+  const titles = ['Bread', 'A croissant takes 3 days and 27 layers', 'Why teams that meet less often ship more software, and what the ones that never meet get wrong']
+  for (const content of Object.values(FIXTURES)) for (const styleId of THEME_IDS) for (const layout of ['grid', 'stack']) for (const title of titles) {
+    const slate = land(compile({ ...content, title }, { ...opts, styleId, layout }))
+    for (const { options: o } of slate.nodes) {
+      // a custom outline is not grown (its words shrink instead: Node.isCustomShape), nor a drawing
+      const outline = o.shape === 'custom' && /^[Mm]/.test(String(o.vectorPath || '').trim()) && (o.fillRule === 'evenodd' || o.fillRule === 'nonzero' || o.textBox !== undefined || Boolean(o.shapeRef))
+      if (!String(o.text ?? '').trim() || outline || o.svgContent) continue
+      if (!faces.has(o.fontFamily)) faces.set(o.fontFamily, faceHeightOf(o.fontFamily))
+      const face = faces.get(o.fontFamily)
+      assert.ok(face, `the face of ${o.fontFamily} is served`)
+      const style = { family: o.fontFamily, size: o.fontSize, weight: o.fontWeight, tracking: o.letterSpacing || 0, case: o.textTransform }
+      const lineHeight = o.lineHeight ?? ENGINE_LINE_HEIGHT
+      const lines = wrapLines(o.text, style, Math.max(8, o.width - 2 * TEXT_PAD)).length
+      const last = o.lineHeight != null ? Math.min(face, o.lineHeight) : face
+      const needed = Math.ceil(((lines - 1) * lineHeight + last) * o.fontSize) + 2 * TEXT_PAD
+      if (needed > o.height + 1) short.push(`${content.title} ${styleId} ${layout} ${o.id}: ${o.height} of ${needed} (${lines} lines at ${o.fontSize}/${lineHeight} ${o.fontFamily})`)
+    }
+  }
+  assert.deepEqual(short, [])
 })

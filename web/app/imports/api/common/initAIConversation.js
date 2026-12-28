@@ -292,6 +292,7 @@ export default async function initAIConversation({
   ).trim()
 
   let singleNode = slate?.nodes.allNodes?.[0]
+  let firstNote
   let entireAIContext = null
   if (!aid && slate) {
     if (!aiDecision.isVision) {
@@ -300,7 +301,7 @@ export default async function initAIConversation({
           // if node is deleted? need to create
           if (!singleNode) {
             const id = Random.id()
-            const rect = defaultShapes.find((vx) => vx.key === 'rect')
+            const rect = defaultShapes.find((vx) => vx.key === 'roundedRect')
             const xPos = 10000
             const yPos = 10000
             const nopts = {
@@ -320,6 +321,9 @@ export default async function initAIConversation({
               fontFamily: NOTE_FONT,
               fontSize: 34,
               foregroundColor: '#000',
+              // no border, as the notes the agent draws beside it (ai.js)
+              borderWidth: 1,
+              borderOpacity: 0,
               lineColor: '#333',
               lineWidth: 5,
               filters: {
@@ -329,6 +333,7 @@ export default async function initAIConversation({
             // (the only note there is: nothing to bring it in front of, and it is drawn a moment later, so asking threw)
             singleNode = new Slatebox.node(nopts)
             slate.nodes.add(singleNode)
+            firstNote = { id, text: nodeText }
           } else if (intention._id !== 'adhoc') {
             const textPkg = {
               type: 'onNodeTextChanged',
@@ -511,6 +516,7 @@ export default async function initAIConversation({
 
   return {
     entireAIContext,
+    firstNote, // the note made here, when this kind begins with one
     openChat: true, // aiDecision?.autoOpenChat,
   }
 }

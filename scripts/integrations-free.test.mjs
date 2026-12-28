@@ -54,7 +54,7 @@ test('no plan gates integrations anywhere in enterprise/: no Pro check, no "Pro 
   assert.doesNotMatch(read('enterprise/server/service.mjs'), /\bpro, \/\/|await pro\(/)
   assert.doesNotMatch(read('enterprise/server/google/google.mjs'), /\bpro, \/\/|await pro\(/)
   // What they run is still metered, unchanged: the person's request goes through runAIAction.
-  assert.match(meteor, /metered: \(fn, \{ userId \}\) => runAIAction\(\{ feature: 'connectors', userId, countsAsDraft: true \}, fn\)\.catch\(meterRefusal\)/)
+  assert.match(meteor, /metered: \(fn, \{ userId \}\) => runAIAction\(\{ feature: 'connectors', userId, countsAsDraft: true, allOrNothing: true \}, fn\)\.catch\(meterRefusal\)/)
 })
 
 test('the meter\'s refusal of an agent ask reaches the person with its code, words and pay action, not as a server failure', async () => {

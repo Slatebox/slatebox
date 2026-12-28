@@ -52,6 +52,7 @@ test('the first note holds a short title, and the agent is still asked with all 
   assert.equal(firstNoteWords({ asked: japanese, title: '注文処理の流れ', about: japanese }), '注文処理の流れ')
   assert.equal(firstNoteWords({ asked: japanese, about: japanese }), `${japanese.slice(0, 24)}…`)
   assert.equal([...firstNoteWords({ asked: '🫖'.repeat(300) })].length, 81)
+  assert.equal(firstNoteWords({ asked: 'make a diagram\nWhat of? Tea', title: 'Tea' }), 'Tea', 'words with their answer are no title')
   assert.equal(firstNoteWords(), '')
   const notes = [], names = [], slate = { shareId: 's1', options: {}, nodes: { allNodes: notes, add: (note) => notes.push(note) },
     collab: { exe: (pkg) => names.push(...[pkg].flat().filter((one) => one.type === 'onSlateNameChanged').map((one) => one.data.name)) } }
@@ -60,6 +61,10 @@ test('the first note holds a short title, and the agent is still asked with all 
   } })
   assert.ok(!out.abort, out.abortMessage)
   assert.equal(notes[0].options.text, 'Order fulfillment')
+  // no border, rounded, as the notes the agent draws beside it
+  assert.equal(notes[0].options.borderOpacity, 0)
+  assert.equal(notes[0].options.vectorPath.includes('a3 3'), true)
+  assert.deepEqual(out.firstNote, { id: notes[0].options.id, text: 'Order fulfillment' })
   assert.deepEqual(names, ['Scribe Session']) // the slate's own name is what it was
   assert.match(JSON.stringify(asked.at(-1)), /exactly four steps: Order, Pack, Ship, Invoice/)
 })

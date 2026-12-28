@@ -29,7 +29,7 @@ export const AUX_PROTOCOLS = Object.freeze(['stability-images', 'google-cse', 'n
 export const PROTOCOLS = Object.freeze([...MODEL_PROTOCOLS, ...AUX_PROTOCOLS])
 // How an "Other" provider takes its key (named presets fix theirs).
 export const AUTH_STYLES = Object.freeze(['bearer', 'header', 'none'])
-export const PROVIDER_CAPS = Object.freeze(['tools', 'vision', 'json', 'images', 'reasoning', 'voice', 'listen'])
+export const PROVIDER_CAPS = Object.freeze(['tools', 'vision', 'json', 'images', 'reasoning', 'voice', 'listen', 'anyOf'])
 export const TOOL_CHOICES = Object.freeze(['auto', 'named', 'required'])
 
 const SLUG = /^[a-z0-9][a-z0-9-]{0,39}$/

@@ -3,7 +3,8 @@
 // content, the page switch and the fact sheet, and "Use this one" places the look picked as a suggestion the person
 // keeps or discards (infographics.create with the plan and the look, mode propose: no agent asked again). The
 // conversation shows it only where infographics are turned on (infographics/flag.mjs).
-//   picker: the conversation preview's ({ planId, shareId, frame, content, looks }); onUsed(index, result): after it is
+//   picker: the conversation preview's ({ planId, shareId, frame, content, looks, placing?: what placing one costs, in words });
+//   charged: showing the preview was charged already, so placing one costs nothing more; onUsed(index, result): after it is
 //   placed (result: infographics.create's answer, whose suggestion the conversation offers to keep or discard)
 import React, { useMemo, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
@@ -17,7 +18,7 @@ import { compile } from '../../../api/common/infographics/compile.mjs'
 import VariantPicker from './VariantPicker.jsx'
 import { drawLooks, leftOutLine, useLookInput, withApproved } from './picker-model.mjs'
 
-export default function InfographicLooks({ picker, onUsed, disabled = false }) {
+export default function InfographicLooks({ picker, onUsed, charged = false, disabled = false }) {
   const [open, setOpen] = useState(false)
   const [frame, setFrame] = useState(picker.frame || undefined)
   const [approved, setApproved] = useState([])
@@ -50,6 +51,7 @@ export default function InfographicLooks({ picker, onUsed, disabled = false }) {
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
             Every look has the same words and numbers. Use this one places it on the slate as a suggestion you keep or discard.
           </Typography>
+          {picker.placing && !charged && <Typography variant="body2" role="note" sx={{ mb: 2 }} data-placing-look="">{picker.placing}</Typography>}
           {leftOutLine(picker) && <Typography variant="body2" role="note" sx={{ mb: 2 }} data-left-out="">{leftOutLine(picker)}</Typography>}
           <VariantPicker
             variants={variants}

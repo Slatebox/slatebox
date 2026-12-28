@@ -24,7 +24,7 @@ export const POLL_MS = 5000
 const MAX_BACKOFF_MS = 60000
 const PROMPT_ID = /^[a-z0-9][a-z0-9_.-]{0,95}$/
 const ID_CHARS = /^[A-Za-z0-9_.:/@|-]{1,260}$/
-const CAPS = ['tools', 'vision', 'images', 'json', 'reasoning', 'voice', 'listen']
+const CAPS = ['tools', 'vision', 'images', 'json', 'reasoning', 'voice', 'listen', 'anyOf']
 const VOICE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
 
 const DEFAULT_STATE = Object.freeze({ generation: 0, aiEnabled: true, aiDisabledMessage: null })

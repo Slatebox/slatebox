@@ -7,7 +7,7 @@ import { shareIdInput } from '../slate-schemas.mjs'
 import { refuseOwnDrawing, unpausedSlate } from '../slate-import-core.mjs'
 import { citesOf } from '../../../imports/api/common/infographics/model.mjs'
 import { notesIn, suggestOnSlate } from '../../infographics/land.mjs'
-import { TOOLSET, recordOf, run, serviceOf } from './shared.mjs'
+import { TOOLSET, noInfographic, recordOf, run, serviceOf } from './shared.mjs'
 
 export default defineAction({
   id: 'infographics.relayout',
@@ -46,7 +46,7 @@ export default defineAction({
     const slate = await unpausedSlate(principal, input.shareId, ctx)
     refuseOwnDrawing(slate, 'an infographic')
     const record = recordOf(slate)
-    if (!record) throw problem(404, 'no_infographic', 'This slate was not made as an infographic, so it has no facts to lay out again from.')
+    if (!record) throw noInfographic(slate, 'This slate was not made as an infographic, so it has no facts to lay out again from.')
     const known = new Set((record.content.sections || []).map((s) => s.id))
     const unknown = (input.sectionIds || []).filter((id) => !known.has(id))
     if (unknown.length) throw problem(400, 'invalid_request', `Not a section of this infographic: ${unknown.join(', ')}.`, { details: { field: 'sectionIds' } })

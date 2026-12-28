@@ -11,12 +11,30 @@ const { generateText, jsonSchema, tool } = load('ai')
 const { createOpenAICompatible } = load('@ai-sdk/openai-compatible')
 const { createAnthropic } = load('@ai-sdk/anthropic')
 
+// What a drawing kept without words was called with: its arguments themselves, or (rows from before 2026-12-24) the request's
+// own wrapping of them, { content: [], arguments: "<text>" }. null: cut off or unreadable.
+function keptArguments(kept) {
+  let args = typeof kept?.arguments === 'string' ? kept.arguments : kept
+  if (typeof args === 'string') try { args = JSON.parse(args) } catch { return null }
+  return args && typeof args === 'object' && !Array.isArray(args) && Object.keys(args).some((key) => key !== 'content') ? args : null
+}
+
 // The existing canvas assistant stores Anthropic-format tool exchanges and images.
 // Convert that history to SDK messages without executing the historical tools.
 function sdkMessages(prompts) {
   const result = [], toolNames = new Map()
   for (const message of prompts) {
     if (message.role === 'system') continue
+    // A drawing kept as its arguments alone (processConversation.js, on every route but Anthropic's and DeepInfra's): the
+    // call it was, and that it arrived. Sent as it is, the SDK refuses the whole request and no later turn goes out.
+    if (message.role === 'assistant' && message.content == null) {
+      const input = keptArguments(message.function_call)
+      if (!input) continue
+      const call = { toolCallId: `kept_${result.length}`, toolName: 'respond' }
+      result.push({ role: 'assistant', content: [{ type: 'tool-call', ...call, input }] },
+        { role: 'tool', content: [{ type: 'tool-result', ...call, output: { type: 'text', value: 'Received' } }] })
+      continue
+    }
     if (!Array.isArray(message.content)) {
       result.push({ role: message.role, content: message.content })
       continue

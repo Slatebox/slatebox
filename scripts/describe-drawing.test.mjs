@@ -252,7 +252,7 @@ test("at the ceiling, with the real meter: a plain message, no second paid try, 
     const uses = () => agentUsage(w.stores.counters.get(`user:u1:${dayKey(NOW)}`) || {}).uses;
     return { draw: (more) => service.draw({ userId: "u1", teamId: null }, { describe: "a very detailed city", ...more }), calls: () => calls, uses };
   };
-  const plain = { code: "drawing_too_big", status: 422, message: "That drawing was too detailed to finish in one request. Try describing something simpler." };
+  const plain = { code: "drawing_too_big", status: 422, message: "That drawing was too detailed to finish in one request. Try describing something simpler. This didn't use any of today's free requests." };
   const bad = await world([["<svg viewBox='0 0 400 400'><path d='M0 0", 70000], [FOX, 1]]);
   await assert.rejects(bad.draw(), plain);
   assert.deepEqual([bad.calls(), bad.uses()], [1, 0], "cut short at the ceiling: not asked again, and the request is back");

@@ -82,12 +82,56 @@ export function requestedCounts(words) {
 }
 
 const LIST_OF = Object.freeze({ process: 'steps', timeline: 'events', funnel: 'stages', stat: 'items', bar: 'items' })
-/** The section that holds a count they asked for: the first of its kinds whose list is longest. → section or null */
-export function sectionForCount(sections, count) {
-  const fits = (sections || []).filter((s) => count.kinds.includes(s?.kind) && Array.isArray(s.data?.[LIST_OF[s.kind]]))
-  return fits.sort((a, b) => b.data[LIST_OF[b.kind]].length - a.data[LIST_OF[a.kind]].length)[0] || null
-}
 export const listOf = (section) => section?.data?.[LIST_OF[section?.kind]] || null
+const sectionsFor = (sections, count) => (sections || []).filter((s) => count.kinds.includes(s?.kind) && Array.isArray(listOf(s)))
+/** The section that holds a count they asked for: the first of its kinds whose list is longest. → section or null */
+export const sectionForCount = (sections, count) => sectionsFor(sections, count).sort((a, b) => listOf(b).length - listOf(a).length)[0] || null
+/** Every list on the page that may hold a count they asked for. */
+export const countedLists = (sections, count) => sectionsFor(sections, count).map(listOf)
+
+// ---------- what they plainly asked for ----------
+
+// words that name a list on the page and hardly anything else ("10 years of bread" and "3 tools" count other things)
+const LIST_WORDS = /^(?:steps|stages|phases|tips|reasons|ways|mistakes|lessons|takeaways)$/
+// words before an ask that turn it down, or say what happened to some of them ("5 mistakes to avoid" is still an ask)
+const NOT_ASKED = /\b(?:not|never|no|none|without|except|avoid|skip(?:s|ped)?|omit|exclude|ignore|instead|rather|leave out|left out|remov(?:e|es|ed|ing)|drop(?:s|ped)?|cut(?:s|ting)?|sav(?:e|es|ed|ing)|lost|missed)\b|n['’]t\b/i
+// "compare X" or "a comparison of X": a "price comparison site" or "how the comparison engine works" names something else
+const COMPARE_ASK = /\bcompare\s+["'“‘]?\w|(?:^\s*|\ba\s+(?:[\w-]+\s+){0,3})comparison\s+(?:of|between)\b/i
+// a number that counts nothing of its own, so it may take an earlier one's place ("the 7 stages, but only show 3"; "2 years
+// of planning" counts years)
+const BARE_NUMBER = /\b(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten)\b(?![-–.,:/%]?\d|%)(?=\s*(?:$|[^\w\s]|(?:of|on|in|at|for|from|to|per|with|and|or|but|so|as|is|are|will|please|here|there|only|instead|max|maximum|ones|now|that|which)\b))/gi
+// a number that is part of a range, a limit, a decimal or a change ("3 to 5 steps", "up to 5 steps", "from 7 steps")
+const NOT_EXACT = /(?:\d\s*[-–—.,/]|\b(?:to|or|from|than|under|over|about|around|roughly|nearly|almost|least|most|every|another|between|and)|[~<>+])\s*$/i
+
+/**
+ * What the words ask for so plainly that the person can be told the page does not have it: a comparison only when they say
+ * compare X or a comparison of X, a count only for a list word with an exact number that no later number replaces, and neither
+ * in a clause that says not to.
+ * The looser reads above (comparisonAsk, requestedCounts) are hints for the agent. → { comparison, counts: [{ n, noun, kinds }] }
+ */
+export function plainAsks(words) {
+  const text = String(words ?? '')
+  const clauses = text.split(/[;:!?\n()]|[,.](?!\d)|\s[-–—]\s|\bbut\b/i)
+  const counts = []
+  const bare = [...text.matchAll(BARE_NUMBER)].map((m) => ({ at: m.index, n: NUMBER_WORDS[m[1].toLowerCase()] ?? Number(m[1]) }))
+  const replaced = (match, n) => {
+    const at = text.lastIndexOf(match[0])
+    return bare.some((later) => later.at > at && later.n !== n)
+  }
+  for (const clause of clauses) for (const match of clause.matchAll(COUNT_RE)) {
+    const [count] = requestedCounts(match[0])
+    if (!count || !LIST_WORDS.test(count.noun)) continue
+    const before = clause.slice(0, match.index)
+    if (NOT_ASKED.test(before)) continue
+    const exact = !replaced(match, count.n) && !NOT_EXACT.test(before) && !/^\s+(?:from|away|behind|ahead)\b/i.test(clause.slice(match.index + match[0].length))
+    counts.push({ ...count, exact })
+  }
+  return {
+    comparison: clauses.some((c) => COMPARE_ASK.test(c) && !NOT_ASKED.test(c)),
+    // two numbers for one word say how it changed, not how many to show
+    counts: counts.filter((c) => c.exact && counts.every((o) => o.noun !== c.noun || o.n === c.n)).filter((c, i, all) => all.findIndex((o) => o.noun === c.noun) === i).map(({ exact: _, ...c }) => c),
+  }
+}
 
 // ---------- what a sentence about a product says ----------
 

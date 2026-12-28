@@ -7,6 +7,7 @@ import { test } from 'node:test'
 import { allClear, factRows, factSheetWords, frameChoices, letterOf, moreLike, variantsShown, variantTitle } from '../web/app/imports/ui/components/infographics/picker-model.mjs'
 import { FRAME_IDS } from '../web/app/imports/api/common/infographics/contract.mjs'
 import { sampleSlate } from './fixtures-infographic-export.mjs'
+import { React, renderToStaticMarkup } from './jsx-render.mjs'
 
 const variants = [
   { styleId: 'editorial', layout: 'stack', operations: [] },
@@ -68,4 +69,18 @@ test('the picker and export copy: agent words, US spelling, no all-caps placehol
       assert.doesNotMatch(s, /\b[A-Z]{3,}(?:\s+[A-Z]{3,}){1,}\b/, `${file}: "${s}" has an all-caps placeholder`)
     }
   }
+})
+
+test('Compare looks shows the looks first, then the numbers and their sources; a number with no source is said above the looks', async () => {
+  const { default: VariantPicker } = await import('../web/app/imports/ui/components/infographics/VariantPicker.jsx')
+  const facts = [{ id: 'f1', display: '45 kg', text: 'picked a day', source: { kind: 'person', ref: 'your words' }, status: 'sourced' }]
+  const html = (given) => renderToStaticMarkup(React.createElement(VariantPicker, { variants, content: { facts: given, sections: [] }, onPick() {} }))
+  const at = (page, what) => { const i = page.indexOf(what); assert.ok(i >= 0, what); return i }
+  const page = html(facts)
+  assert.ok(at(page, 'data-use-look="C"') < at(page, 'data-fact="f1"'), 'every look comes before the facts')
+  assert.doesNotMatch(page, /no source/)
+  const flagged = html([...facts, { id: 'f2', display: '27', text: 'layers', source: { kind: 'none' }, status: 'unsourced' }])
+  const why = at(flagged, 'Some numbers have no source. Under the looks, choose Use it for each one')
+  assert.ok(why < at(flagged, 'data-use-look="A"'), 'why no look can be used yet is said where the buttons are')
+  assert.ok(at(flagged, 'data-use-look="C"') < at(flagged, 'data-fact="f2"'))
 })

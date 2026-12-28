@@ -3,35 +3,78 @@
 // from the injected io and lookups; meteor.js supplies Mongo, tests an in-memory store.
 import { aiActionsPerDay, creditsForShare, dayKey, messageFor, monthKey, proNeeded } from './policy.mjs'
 import { ESTIMATES, actionCeilingMicros, actionEstimateMicros, aiCostMicros } from './prices.mjs'
-import { recordUsage } from './record.mjs'
-import { holdFree, holdPlan, holdStaff, holdWallet, releaseHold } from './holds.mjs'
+import { meterEvent, recordUsage } from './record.mjs'
+import { holdFree, holdPlan, holdStaff, holdWallet, lowerHold, raiseHold, releaseHold, takeFromHold, withMargin } from './holds.mjs'
 import { DEFAULT_STAFF, staffMonthKey } from './staff.mjs'
 import { addressBucket, isProxyAddress } from './client-address.mjs'
 import { creditsForPool, poolMonthKey } from './pool.mjs'
 import { creditsForEducation } from './education.mjs'
 import { holdAllowance, peoplePerAddressOf } from './allowance.mjs'
-import { DEFAULT_AGENT_ALLOWANCE, agentAddressKey, countAgentUse, holdAgentAllowance } from './agent-allowance.mjs'
+import { DEFAULT_AGENT_ALLOWANCE, SMALL_REQUEST_MICROS, agentAddressKey, countAgentUse, holdAgentAllowance, sharesGuestCount, AGENT_FIELD } from './agent-allowance.mjs'
 import { DEFAULT_ABSORBED, absorbedCapReached } from './absorbed.mjs'
+import { giveBackDrawing, giveBackTry, givenBackMost, lossWritten, takeLoss } from './nothing-made.mjs'
+import { billTerms } from './when-made.mjs'
+import { heldByPlans } from './waiting-plans.mjs'
+import { costOf, triesOf } from './context.mjs'
+import { DEFAULT_NOTHING_MADE, LIMIT_CODE } from './unmade-limit.mjs'
 
 const defaultError = (code, message) => Object.assign(new Error(message), { error: code, reason: message })
 
 /**
  * deps: { enabled(), io (holds.mjs io + record.mjs io), settings() → metering settings,
- *         decide({ userId?, kind, feature, estimateMicros, countsAsDraft, allowanceTaken?, planPaid? }) → { decision, userId, address? }
+ *         decide({ userId?, kind, feature, estimateMicros, countsAsDraft, allowanceTaken?, shortMicros?, planPaid? }) → { decision, userId, address? }
  *           (planPaid: set by server code only, for a paid plan's own feature: policy.mjs PLAN_PAID_FEATURES)
  *           (address: the caller's network address, counted on the guest route; allowanceTaken: the
- *           allowance's hold was refused, so the meter decides without it: policy.mjs route),
+ *           allowance's hold was refused, so the meter decides without it: policy.mjs route; shortMicros: by how much),
  *         credentials(keyOwner, feature, userId), onSpend?({ costMicros, route, kind, now }),
  *         makeError?(code, message, { userId, wallet?, allowance?, limit? }) → error, or a promise of one,
  *         onAgentAllowance?({ userId, tier, left, feature }) (a free agent request was taken: the growth funnel),
  *         placeOf?(address, at) → what a day's count for that network address is kept under, or a promise of it
  *           (address-store.mjs: a keyed hash; its bucket when left out),
+ *         bills? (when-made.mjs createBills: a request charged only when something was made, opts.whenMade),
  *         now?(), newId() }
  */
-export function createMeter({ enabled, io, settings: loadSettings, decide, credentials, onSpend = () => {}, onAgentAllowance = () => {}, makeError = defaultError, placeOf = addressBucket, now = Date.now, newId }) {
+export function createMeter({ enabled, io, settings: loadSettings, decide, credentials, onSpend = () => {}, onAgentAllowance = () => {}, makeError = defaultError, placeOf = addressBucket, bills = null, now = Date.now, newId }) {
+  // a request charged only when something was made keeps its holds on its bill's entries (when-made.mjs)
+  const ioOf = action => action.bill?.io ?? io
+  // A request that runs inside another one of the same person (an infographic made in an Ask Slatebox turn) has what the
+  // outer one still holds: it is given back first, so the inner one holds and asks for more against what is really left.
+  // Until it ends the outer request sends nothing: its ceiling is what it already spent, from before the first write, so
+  // nothing it sends meanwhile counts on money that is on its way back.
+  async function lend(outer) {
+    const unspent = Math.max(0, outer.ceilingMicros - (outer.spentMicros || 0))
+    outer.ceilingMicros -= unspent
+    outer.lentTo = (outer.lentTo || 0) + 1
+    const micros = await lowerHold(ioOf(outer), outer.hold, now(), (outer.waiting ?? []).map(costOf))
+    outer.ceilingMicros = outer.hold?.freed ? 0 : outer.ceilingMicros + unspent - micros
+    return micros
+  }
+  // Then the outer request takes back as much as is left, for the calls it may still make, when that covers a usual one.
+  async function takeBack(outer, micros) {
+    outer.lentTo -= 1
+    if (!micros || outer.finished) return
+    const leastMicros = Math.min(micros, Math.max(1, outer.estimateMicros || 1))
+    const got = await raiseHold(ioOf(outer), outer.hold, { wantMicros: micros, leastMicros, now: now() })
+      .catch(error => { console.error('[meter] a hold could not be taken back', error.message); return { micros: 0 } })
+    outer.ceilingMicros += got.micros
+    // what it still lacks went to the request inside it (context.mjs stopWords)
+    outer.lentAway = got.micros < micros
+  }
   const meter = {
     enabled,
-    async begin(opts) {
+    // within: the open request this one runs inside (context.mjs runAIAction)
+    async begin({ within = null, ...opts }) {
+      if (!within) return meter.start(opts)
+      const lent = await lend(within)
+      try {
+        // inside: one free agent request was taken for the outer one already, so words that count them say it takes two
+        return Object.assign(await meter.start({ ...opts, inside: Boolean(within.hold?.agent && within.hold.counted), tries: triesOf(within), paidAround: within.spentMicros > 0 }), { within, lentMicros: lent })
+      } catch (error) {
+        await takeBack(within, lent)
+        throw error
+      }
+    },
+    async start(opts) {
       const settings = await loadSettings()
       const kind = opts.kind || 'ai'
       const estimateMicros = opts.estimateMicros ?? actionEstimateMicros(opts.feature) ?? ESTIMATES.workshop
@@ -45,9 +88,42 @@ export function createMeter({ enabled, io, settings: loadSettings, decide, crede
         // above the feature's ceiling; an attempt that gets no answer is charged one call (perCallMicros), not the whole
         credentials: null, spentMicros: 0, estimateMicros, ceilingMicros: Math.max(actionCeilingMicros(opts.feature), Number.isFinite(opts.ceilingMicros) ? opts.ceilingMicros : 0),
         ...(Number.isFinite(opts.perCallMicros) && opts.perCallMicros > 0 && { perCallMicros: opts.perCallMicros }),
+        // a request that keeps every call inside what is set aside for it (call-budget.mjs), so it needs only its usual
+        // cost to start (estimateMicros) and takes a smaller hold when that is all there is
+        ...(opts.fitsHold === true && { fitsHold: true }),
+        // the most it may ever hold, however often it asks for more (raise)
+        ...(Number.isFinite(opts.mostMicros) && { mostMicros: opts.mostMicros }),
         countsAsDraft: opts.countsAsDraft !== false, hold: null, finished: false,
       }
       const at = now()
+      // Takes the request's hold: take(io) → hold. One charged only when something was made (opts.whenMade) opens its bill
+      // first, so the hold is written on it; one that made nothing charges nobody (unmade-limit.mjs).
+      const takeHold = async (terms, take) => {
+        if (!bills || !opts.whenMade) return take(io)
+        // on credits or a balance: its most is taken on our own two ceilings too, in the money its hold is in
+        const inHold = (micros) => (decision.route === 'balance' ? withMargin(micros, settings.marginPercent) : micros)
+        const bill = await bills.open(io, billTerms({ payer: { ...decision.payer, asker: userId }, feature: opts.feature, at, route: decision.route, inside: Boolean(opts.tries), what: opts.whenMade.what ?? null, ...terms }), settings.nothingMade || DEFAULT_NOTHING_MADE, opts.tries, { paid: opts.paidAround === true, mostADay: givenBackMost(settings.absorbed?.dailyMicros), reserve: { mostMicros: inHold(action.ceilingMicros), leastMicros: inHold(estimateMicros) } })
+        if (bill.refused) throw await makeError(LIMIT_CODE, bill.refused, { userId })
+        if (bill.reserved < inHold(action.ceilingMicros)) action.ceilingMicros = decision.route === 'balance' ? Math.floor(bill.reserved * 100 / (100 + settings.marginPercent)) : bill.reserved
+        try {
+          const hold = await take(bill.io)
+          if (!hold.ok) await bill.drop()
+          else {
+            await bill.taken()
+            hold.whole = true
+            // what it asks for later is taken on them as well, or not given (raiseHold)
+            if (bill.ceilings) hold.rows = [...hold.rows, ...bill.ceilings]
+            action.bill = bill
+            action.keepMs = opts.whenMade.keepMs
+            bill.watch(hold)
+          }
+          return hold
+        } catch (error) {
+          await bill.drop()
+          throw error
+        }
+      }
+      const placeNow = async () => (address && !isProxyAddress(address) ? placeOf(address, at) : null)
       if (decision.route === 'plan') {
         // A paid plan's own feature (policy.mjs PLAN_PAID_FEATURES): Slatebox pays from the shared
         // budget, so only its month is held, up to the AI pause; the person's counters are untouched.
@@ -78,16 +154,18 @@ export function createMeter({ enabled, io, settings: loadSettings, decide, crede
         const { budget } = settings
         const agentAllowance = settings.agentAllowance || DEFAULT_AGENT_ALLOWANCE
         const { tier, perDay, perAddress, counts } = decision.allowance
-        const place = address && !isProxyAddress(address) ? await placeOf(address, at) : null
-        if (tier !== 'member' && !place) return meter.begin({ ...opts, allowanceTaken: 'no-address' })
-        const hold = await holdAgentAllowance(io, {
-          tier, perDay, perAddress, counts,
-          keys: { day: `user:${decision.payer.id}:${dayKey(at)}`, global: `global:${monthKey(at)}`, globalDay: `global:${dayKey(at)}`, ...(place && { address: agentAddressKey(tier, place, dayKey(at)) }) },
+        const place = await placeNow()
+        if (tier !== 'member' && !place) return meter.start({ ...opts, allowanceTaken: 'no-address' })
+        const addressKey = place ? agentAddressKey(tier, place, dayKey(at)) : null
+        const hold = await takeHold({ place, tier, field: AGENT_FIELD, counted: counts, guestShare: sharesGuestCount(tier), addressKey }, holdIo => holdAgentAllowance(holdIo, {
+          tier, perDay, perAddress, counts, joined: opts.joined === true, comesBack: opts.allOrNothing === true || opts.untilShown === true,
+          keys: { day: `user:${decision.payer.id}:${dayKey(at)}`, global: `global:${monthKey(at)}`, globalDay: `global:${dayKey(at)}`, ...(addressKey && { address: addressKey }) },
           ceilingMicros: action.ceilingMicros, estimateMicros, globalCap: Math.floor(budget.monthlyMicros * budget.pauseAiAt / 100),
+          ...(action.fitsHold && { fits: true, aimMicros: opts.freeHoldMicros }),
           personMicrosPerDay: agentAllowance.personMicrosPerDay, cloudMicrosPerDay: agentAllowance.cloudMicrosPerDay,
           guestCloudMicrosPerDay: agentAllowance.guestCloudMicrosPerDay, guestMicrosPerAddressPerDay: agentAllowance.guestMicrosPerAddressPerDay, now: at,
-        })
-        if (!hold.ok) return meter.begin({ ...opts, allowanceTaken: hold.code })
+        }))
+        if (!hold.ok) return meter.start({ ...opts, allowanceTaken: opts.inside && hold.uses ? 'address-one' : hold.code, ...(hold.shortMicros && { shortMicros: hold.shortMicros }) })
         action.hold = hold
         // a request stopped at its share, below the feature's own ceiling, says so in the allowance's words (context.mjs)
         if (hold.holdMicros < action.ceilingMicros) action.agentShare = true
@@ -110,7 +188,7 @@ export function createMeter({ enabled, io, settings: loadSettings, decide, crede
         // With no caller's address known it is not given: guest accounts are free to make, so without the
         // address's count one place could take any number of guests' allowances (allowance.mjs GUEST_NO_ADDRESS).
         const guest = decision.allowance.guest === true
-        if (guest && !place) return meter.begin({ ...opts, allowanceTaken: 'no-address' })
+        if (guest && !place) return meter.start({ ...opts, allowanceTaken: 'no-address' })
         // A guest's start page use also counts in what all guests may cost Cloud a day (the free agent allowance's
         // guestCloudMicrosPerDay), so guests from many networks never pass it (allowance.mjs holdAllowance).
         const guestCloud = guest ? (settings.agentAllowance || DEFAULT_AGENT_ALLOWANCE).guestCloudMicrosPerDay : null
@@ -119,13 +197,15 @@ export function createMeter({ enabled, io, settings: loadSettings, decide, crede
           keys: { day: `user:${decision.payer.id}:${dayKey(at)}`, global: `global:${monthKey(at)}`, ...(place && { address: `address:${guest ? 'guest:' : ''}${place}:${dayKey(at)}` }), ...(guest && { globalDay: `global:${dayKey(at)}` }) },
           ceilingMicros: action.ceilingMicros, estimateMicros, globalCap: Math.floor(budget.monthlyMicros * budget.pauseAiAt / 100), now: at,
         })
-        if (!hold.ok) return meter.begin({ ...opts, allowanceTaken: hold.code })
+        if (!hold.ok) return meter.start({ ...opts, allowanceTaken: hold.code })
         action.hold = hold
         action.ceilingMicros = Math.min(action.ceilingMicros, hold.holdMicros)
       } else if (decision.route === 'free') {
         // The guest route (policy.mjs) has its own daily count, per person and per address.
         const place = decision.guest && addressBucket(address) ? await placeOf(address, at) : null
-        const hold = await holdFree(io, {
+        const pooled = decision.pool && { monthCounter: poolMonthKey(decision.pool.id, at) }
+        const draft = kind === 'ai' && opts.countsAsDraft !== false
+        const hold = await takeHold({ place: await placeNow(), ...pooled, draft, pro: decision.pro === true }, holdIo => holdFree(holdIo, {
           payerId: decision.payer.id, kind, countsAsDraft: opts.countsAsDraft,
           draftsPerDay: decision.draftsPerDay ?? aiActionsPerDay(settings, decision.level ?? 0),
           ...(decision.guest && { draftsCode: 'presentations-today', address: place && { id: place, perDay: decision.perAddressPerDay } }),
@@ -136,17 +216,17 @@ export function createMeter({ enabled, io, settings: loadSettings, decide, crede
           // a Business member draws on the team's pool: its month counter and all its members' amounts (pool.mjs)
           // a verified teacher or staff member: Pro's amounts, or the education ones an administrator set (education.mjs)
           settings: decision.pool ? creditsForPool(settings, decision.pool) : decision.education ? creditsForEducation(settings) : creditsForShare(settings, decision.creditShare),
-          ...(decision.pool && { monthCounter: poolMonthKey(decision.pool.id, at) }),
+          ...pooled,
           // Pro credits are bounded by the person's own caps, not the shared budget (policy.mjs)
           enforceGlobal: decision.pro !== true,
-        })
+        }))
         if (!hold.ok) throw await makeError(hold.code, messageFor(hold.code, decision, settings), { userId })
         action.hold = hold
         action.ceilingMicros = Math.min(action.ceilingMicros, hold.holdMicros)
       } else if (decision.route === 'balance') {
-        const hold = await holdWallet(io, {
+        const hold = await takeHold({ place: await placeNow() }, holdIo => holdWallet(holdIo, {
           walletId: `${decision.payer.type}:${decision.payer.id}`, estimateMicros, ceilingMicros: action.ceilingMicros, marginPercent: settings.marginPercent, now: at,
-        })
+        }))
         if (!hold.ok) throw await makeError(hold.code, messageFor(hold.code, null, settings), { userId, wallet: decision.payer.type === 'org' ? 'team' : 'me' })
         action.hold = hold
         action.ceilingMicros = Math.min(action.ceilingMicros, hold.ceilingMicros)
@@ -161,14 +241,45 @@ export function createMeter({ enabled, io, settings: loadSettings, decide, crede
       // an errored attempt (entry.absorbed, context.mjs) is Slatebox's cost, never the person's; an own key's stays theirs
       const absorbed = entry.absorbed === true && action.route !== 'byok'
       const route = absorbed ? 'absorbed' : action.route
-      const out = await recordUsage(io, {
+      const use = {
         ref: entry.ref, payer: action.payer, actorId: action.userId, kind, route, feature: action.feature,
-        model: entry.model, units: entry.usage?.totalTokens ?? 1, costMicros, now: at, settings, hold: action.hold,
+        model: entry.model, units: entry.usage?.totalTokens ?? 1, costMicros, now: at, settings,
         ...(absorbed && { absorbedFrom: action.route }),
-      })
+      }
+      let out
+      if (absorbed) action.bill?.unanswered()
+      if (action.bill && !absorbed) {
+        // added up on its bill; nobody is charged until it is known whether something was made
+        const { event, amounts } = meterEvent(use)
+        takeFromHold(action.hold, amounts)
+        out = { duplicate: !await action.bill.record(event, amounts, action.hold) }
+      } else out = await recordUsage(io, { ...use, hold: action.hold })
+      // its server was frozen so long that its hold was given back (hold-leases.mjs): nothing more is sent for it
+      if (action.hold?.freed) action.ceilingMicros = 0
       if (out.duplicate) return { costMicros: 0, absorbed }
       await onSpend({ costMicros, route, kind, now: at })
+      if (!absorbed && !action.bill) (action.refs ??= []).push({ ref: entry.ref, costMicros })
       return { costMicros, absorbed }
+    },
+    // More for a running request, before it stops for want of money: what is really left, under every cap (holds.mjs
+    // raiseHold), and never past its own most. It keeps a small request's worth free for the person's next message unless
+    // it needs that too. → { micros } added, and with none short: 'run' (its own most), 'left', 'busy', 'crowded' or
+    // 'waiting' (their own infographics planned and not used hold it: waiting-plans.mjs; on the free allowance what those cost is spent)
+    async raise(action, { wantMicros, leastMicros }) {
+      if (action.finished || action.route === 'byok') return { micros: 0, short: 'left' }
+      const room = (action.mostMicros ?? Infinity) - action.ceilingMicros
+      if (room < Math.max(1, leastMicros)) return { micros: 0, short: 'run' }
+      let missing = Infinity
+      const raised = await raiseHold(ioOf(action), action.hold, {
+        wantMicros: Math.min(wantMicros, room), leastMicros, spareMicros: SMALL_REQUEST_MICROS, now: now(), onShort: (micros) => { missing = micros },
+      })
+      action.ceilingMicros += raised.micros
+      const terms = action.bill?.terms
+      if (raised.short === 'busy' && terms) {
+        const plans = await bills.waitingOf(action.userId).catch(() => [])
+        if (heldByPlans(plans, terms) >= missing) return { micros: 0, short: terms.route === 'allowance' ? 'left' : 'waiting' }
+      }
+      return raised
     },
     // A request that took no use when it started (routing a conversation message) is an agent request after
     // all (it edits the slate): it takes its use now (agent-allowance.mjs countAgentUse). false: none is left.
@@ -185,15 +296,50 @@ export function createMeter({ enabled, io, settings: loadSettings, decide, crede
     async needsPro() {
       return proNeeded(await loadSettings(), now())
     },
+    // Something of the running request is there for the person: its use of the day stays taken when its server stops (hold-leases.mjs).
+    async useStays(action) {
+      if (action?.hold?.agent) await io.leases?.useStays(action.hold)
+    },
     // Whether today's failed attempts reached their ceiling (absorbed.mjs): then req.js makes one attempt only.
     async absorbedCapReached() {
       const settings = await loadSettings()
       const day = await io.get('counters', `global:${dayKey(now())}`)
       return absorbedCapReached({ absorbedMicros: day?.absorbedMicros || 0, dailyMicros: settings.absorbed?.dailyMicros ?? DEFAULT_ABSORBED.dailyMicros })
     },
+    // A drawing that made nothing: its charges, and those of the call that opened it, become Slatebox's (nothing-made.mjs).
+    async giveBack({ action = null, opening = null }) {
+      const settings = await loadSettings()
+      const costMicros = await giveBackDrawing(io, { action, opening, now: now(), dailyMicros: settings.absorbed?.dailyMicros })
+      if (costMicros) await onSpend({ costMicros: 0, route: 'absorbed', kind: 'ai', now: now() })
+      return costMicros
+    },
+    // A request that made nothing, its charges still waiting (context.mjs allOrNothing): whether Slatebox takes its cost over.
+    async takeLoss(action, costMicros) {
+      const settings = await loadSettings()
+      const at = now()
+      const taken = await takeLoss(io, { userId: action.userId, costMicros, now: at, dailyMicros: settings.absorbed?.dailyMicros })
+      if (taken && costMicros > 0) action.lossAt = at
+      return taken
+    },
+    // and its calls are written down by now (nothing-made.mjs lossWritten), on the day it was taken over
+    async lossWritten(action, costMicros) {
+      if (action.lossAt !== undefined) await lossWritten(io, { costMicros, now: action.lossAt })
+    },
+    // Before Slatebox asks once more by itself: the first try goes back (nothing-made.mjs). → whether it may ask.
+    async giveBackTry(action) {
+      const settings = await loadSettings()
+      return giveBackTry(io, { action, now: now(), dailyMicros: settings.absorbed?.dailyMicros })
+    },
     async finish(action, { ok }) {
       action.finished = true
-      await releaseHold(io, action.hold, { ok }, now())
+      if (action.bill) {
+        // made something the person may still use (a plan): it holds what it cost until that lands on a slate; else nobody
+        // is charged. One that cannot be written now is settled by the call tick, as nothing made.
+        action.hold.released = true
+        await (ok ? action.bill.park(action.keepMs, { ownServed: action.hold.ownServed === true }) : action.bill.settle(false))
+          .catch(error => console.error('[meter] a bill could not be closed', error.message))
+      } else await releaseHold(io, action.hold, { ok }, now())
+      if (action.within) await takeBack(action.within, action.lentMicros)
     },
   }
   return meter

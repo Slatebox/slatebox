@@ -32,9 +32,10 @@ import { undoMoves, useAgentBoardMoves } from './presence/AgentBoardMoves'
 import EnterpriseSlot from '../common/EnterpriseSlot'
 import Hexagon from './AgentMark'
 import { canvasOpened, expectOwnRuns, openCanvas } from '../../api/client/ownRuns.mjs'
-import { asSeen, notKeptWords, suggestionView, withoutCards, wordsLeftOut } from '../../api/common/suggestion-view.mjs'
+import { asSeen, notKeptWords, suggestionView, wholePageCss, withoutCards, wordsLeftOut } from '../../api/common/suggestion-view.mjs'
 import { nextStep, sendEdit } from '../../api/client/photoSteps.mjs'
 import held from '../../api/common/design/held.mjs'
+import { showingGhosts, waitingIds, withoutLanded } from '../../api/common/suggestion-ghosts.mjs'
 import useOutsideApps from '../common/useOutsideApps'
 
 // The roster's shared atoms and colours live in agentPresenceAtoms.mjs (no canvas code), the one copy of each.
@@ -196,6 +197,17 @@ export default function AgentPresenceListener({ slate, canEdit = false }) {
     window.addEventListener(NOT_KEPT, left)
     return () => window.removeEventListener(NOT_KEPT, left)
   }, [slate?.shareId])
+  // What a run has just drawn has no ghost any more, though its suggestion is still said to wait for a moment.
+  const landed = useRef(new Set())
+  function showGhosts() {
+    const waiting = waitingIds(latest.current.actions)
+    for (const id of landed.current) if (!waiting.has(id)) landed.current.delete(id)
+    drawGhosts(withoutLanded(latest.current.actions, landed.current))
+  }
+  useEffect(() => showingGhosts(engineOf(slate), (ids) => {
+    for (const id of ids) landed.current.add(id)
+    showGhosts()
+  }), [slate])
   const said = (error) => setTold(error?.reason || error?.message || 'That did not work. Try again.')
   // The view moves only for the suggestion asked for, once its group is drawn: as a conversation preview does
   // (previewView), at once (no animation), so reduced motion is respected.
@@ -245,7 +257,7 @@ export default function AgentPresenceListener({ slate, canEdit = false }) {
           },
           toNode: compat.v1NodeToV2,
         })
-        drawGhosts(latest.current.actions)
+        showGhosts()
         revealRef.current()
       })
       .catch((error) => console.warn('Suggestions on this slate could not be drawn.', error))
@@ -280,7 +292,7 @@ export default function AgentPresenceListener({ slate, canEdit = false }) {
     }
   }, [slate, wantPointers])
   useEffect(() => {
-    drawGhosts(actions)
+    showGhosts()
     revealRef.current()
   }, [actions, canEdit])
   useEffect(() => {
@@ -288,9 +300,13 @@ export default function AgentPresenceListener({ slate, canEdit = false }) {
   }, [all])
   const over = () => { setTold(''); setLeftOut([]) }
   // (over the agent's panel, whose Keep all this may be about: it can be pressed there, and the press that closes the panel leaves it)
-  return <Portal><Snackbar open={Boolean(told)} autoHideDuration={leftOut.length ? 12000 : 5000} message={told}
-    onClose={(_, reason) => { if (reason !== 'clickaway') over() }}
-    action={leftOut.length ? <Button color="inherit" size="small" data-agent-words-use="" onClick={() => { const put = putAgentWords(slate?.shareId, leftOut); over(); if (!put) setTold(NOTE_NOT_THERE) }}>Use the agent’s words</Button> : null} /></Portal>
+  const css = useMemo(() => wholePageCss(actions), [actions])
+  return <>
+    {css && <style data-whole-page-suggestions="">{css}</style>}
+    <Portal><Snackbar open={Boolean(told)} autoHideDuration={leftOut.length ? 12000 : 5000} message={told}
+      onClose={(_, reason) => { if (reason !== 'clickaway') over() }}
+      action={leftOut.length ? <Button color="inherit" size="small" data-agent-words-use="" onClick={() => { const put = putAgentWords(slate?.shareId, leftOut); over(); if (!put) setTold(NOTE_NOT_THERE) }}>Use the agent’s words</Button> : null} /></Portal>
+  </>
 }
 
 /** The agents on this slate's roster, as the corner's pill and menu list them (agentsOnRoster). */

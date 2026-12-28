@@ -339,6 +339,7 @@ export const ACCOUNT_DATA = Object.freeze({
   wallets: row('a balance', ['_id'], stays(MONEY)),
   walletLedger: row('what was paid in and used', ['account', 'by'], stays(MONEY)),
   meterEvents: row('what was used', ['userId'], stays(MONEY)),
+  meterHolds: row('what a request to the agent that is still running holds', ['keys', 'terms.asker'], expires('when the request ends, or with the plan it waits for (30 minutes); the call tick settles one whose server stopped')),
   meterTotals: row('how much was used in a day or month', ['_id'], stays(MONEY)),
   stripeEvents: row('a payment event', [], stays(MONEY)),
   unlinkedSubscriptions: row('a subscription with no account, and who settled it', ['by'], stays(MONEY)),

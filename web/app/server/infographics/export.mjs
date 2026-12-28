@@ -40,7 +40,7 @@ import { inTurns } from '../common/turns.mjs'
 import { slateViewModel, viewModelSteps } from '../mcp/slate-view.mjs'
 import { dataBytes, LATE, missedWarnings, photoBook, photoFrom, PhotoMissed, whyNot } from './photos.mjs'
 import { fittedWords, pacer, unfittedWarnings } from './pptx-text.mjs'
-import { a11yOf, artworkSvgOf, CANVA_LABELS, exportNameOf, frameOf as recordFrameOf, notesInFrame, unapprovedFacts } from '../../imports/ui/components/infographics/infographic-export.mjs'
+import { a11yOf, artworkSvgOf, CANVA_LABELS, exportNameOf, exportTitleOf, frameOf as recordFrameOf, notesInFrame, unapprovedFacts } from '../../imports/ui/components/infographics/infographic-export.mjs'
 import { exportBounds, readRecord, recordView } from '../../imports/api/common/infographics/model.mjs'
 
 /** What a slate was built from (its provenance view), or null: an export of any slate needs none. */
@@ -395,7 +395,7 @@ export async function buildInfographicPptx(slateJSON, record = recordOf(slateJSO
   const frame = deps.frame ?? frameOf(slateJSON)
   if (!frame) throw new InfographicExportError(422, 'no_frame', 'This slate has nothing to export.')
   const { pictures, warnings: pictureWarnings, missed } = await picturesOf(slateJSON, frame, deps)
-  const title = record?.content?.title || slateJSON?.options?.name || 'Infographic'
+  const title = exportTitleOf(slateJSON, record) || 'Infographic'
   // A large slate is read, measured and written a few milliseconds at a time, so the server answers everyone else meanwhile.
   const pace = pacer()
   await pace.rest()
@@ -431,7 +431,7 @@ export async function exportInfographicFile(slate, { format = 'pptx', scale = 2 
   const record = recordOf(slate)
   const frame = frameOf(slate)
   if (!frame) throw new InfographicExportError(422, 'no_frame', 'This slate has nothing to export.')
-  const name = record?.content?.title || slate?.options?.name
+  const name = exportTitleOf(slate, record)
   const warnings = truthWarnings(record)
   const sized = (bytes) => {
     if (bytes.length > EXPORT_LIMITS.fileBytes) throw new InfographicExportError(413, 'too_large', 'That export is larger than 12 MB.')
@@ -601,7 +601,7 @@ export async function sendToCanva(context, input = {}) {
   if (!CANVA_TARGETS.includes(target)) throw new InfographicExportError(400, 'invalid_request', 'target is design or graphic.')
   if (!deps.exportFiles || typeof deps.appOrigin !== 'function') throw new InfographicExportError(503, 'unavailable', 'This server cannot hand out export files.')
   const record = recordOf(slate)
-  const title = String(record?.content?.title || slate?.options?.name || 'Infographic').slice(0, 200)
+  const title = String(exportTitleOf(slate, record) || 'Infographic').slice(0, 200)
   let made
   if (target === 'design') {
     made = await exportInfographicFile(slate, { format: 'pptx' }, deps)

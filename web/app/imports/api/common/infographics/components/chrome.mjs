@@ -249,7 +249,8 @@ export function calloutChip(data, box, ctx, n) {
   const color = accentAt(ctx.theme, n - 1)
   parts.push(shapePart({
     slot: 'number', index: 0, role: 'badge', layer: LAYER.chipText, x: x + pad, y: y + (h - badgeD) / 2, w: badgeD, h: badgeD, shape: 'circle', text: String(data.number || n),
-    style: { backgroundColor: color, ...textStyle({ ...typeOf(ctx, 'item', { weight: 800, size: Math.round(badgeD * 0.5) }), case: 'none', tracking: 0 }, inkOn(color, ctx.theme), { align: 'center', valign: 'center' }) },
+    // one line as tall as its digit (as a number is set), so the canvas never stretches the disc to fit its words
+    style: { backgroundColor: color, ...textStyle({ ...typeOf(ctx, 'item', { weight: 800, size: Math.round(badgeD * 0.5) }), case: 'none', tracking: 0, lineHeight: 1 }, inkOn(color, ctx.theme), { align: 'center', valign: 'center' }) },
   }))
   const tx = x + pad + badgeD + 12 * ctx.scale
   const ty = y + (h - th - nh - (value ? vh - 8 : 0)) / 2

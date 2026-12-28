@@ -38,7 +38,7 @@ const requests = []
 meteor.mock('server/methods/ai/req', { default: async (request) => { requests.push(request); return answers.shift() ?? { abort: true, abortMessage: 'no more answers' } } })
 meteor.mock('server/methods/ai/ai-settings', {
   auxCredential: async (kind) => ({ 'google-cse': { apiKey: 'test', model: 'test' }, 'noun-project': { apiKey: 'test', apiSecret: 'test' }, stability: { apiKey: 'test' } })[kind] ?? null,
-  resolveRequestConnection: async () => { routes += 1; return null }, surfaceOffFor: async () => null, guardedFetch: () => fetch,
+  resolveRequestConnection: async () => { routes += 1; return null }, surfaceOffFor: async () => null, guardedFetch: () => fetch, aiSettings: {}, // (the meter's glue, which the infographics' own reads)
 })
 meteor.Meteor.settings = { public: { env: 'dev' }, aws: { imageBucket: 'pictures', cloudUrl: 'https://files.example' }, nounProject: { key: 'test', secret: 'test' }, googleImageSearch: { apiKey: 'test', engineKey: 'test' } }
 const images = await import('../web/app/server/methods/images.js')

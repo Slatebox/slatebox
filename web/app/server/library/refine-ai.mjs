@@ -221,7 +221,7 @@ export function createRefineAI({ request, meter = (_opts, fn) => fn(), canUseAI 
     if (!(await canUseAI(userId))) throw unavailable(await refusal(userId).catch(() => null))
     const tool = refineTool(item, board)
     const system = refinePrompt(item, board)
-    const turn = await meter({ feature: 'library-refine', userId }, () => request({
+    const turn = await meter({ feature: 'library-refine', userId, allOrNothing: true }, () => request({
       sdkChat: true, feature: 'library-refine', userId,
       system,
       prompts: [...historyTurns(history), { role: 'user', content: refineRequest({ item, board, message }) }],

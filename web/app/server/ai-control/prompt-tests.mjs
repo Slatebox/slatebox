@@ -46,9 +46,20 @@ export async function buildTestRequest({ prompt, candidate, fixture, sample, liv
   return { request, used }
 }
 
+// An answer that is a JSON object: what a request with a responseFormat gets, in place of the tool call, on a route that
+// answers as structured output (methods/ai/answer-mode.mjs).
+const isObjectText = (text) => {
+  try {
+    const value = JSON.parse(text)
+    return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+  } catch {
+    return false
+  }
+}
+
 /**
  * One test run. deps.request(opts, { surface }) → req()'s answer; deps.costOf?({ model, usage }).
- * → { sample, surface, rendered: { system, prompts, tools }, answer: { text, toolCall, abort? },
+ * → { sample, surface, rendered: { system, prompts, tools }, answer: { text, toolCall, structured?, abort? },
  *     parses: { ok, problem? }, latencyMs, model, costMicros, lint }
  */
 export async function runPromptTest({ prompt, candidate, fixture, sampleId = null, surface = null, live, request, costOf = null, now = Date.now }) {
@@ -74,7 +85,7 @@ export async function runPromptTest({ prompt, candidate, fixture, sampleId = nul
   const call = toolCallOf(response)
   const answer = response?.abort
     ? { abort: true, text: response.abortMessage || 'The model could not answer.', toolCall: null }
-    : { text: textOf(response).slice(0, 8000), toolCall: call }
+    : { text: textOf(response).slice(0, 8000), toolCall: call, ...(opts.responseFormat && !call && isObjectText(textOf(response)) && { structured: true }) }
   const parses = response?.abort ? { ok: false, problem: answer.text } : await fixture.parses(response, sample)
   const model = response?.model || response?.chosen || null
   const costMicros = costOf && response?.usage ? (costOf({ model, usage: response.usage })?.costMicros ?? 0) : 0
@@ -94,7 +105,7 @@ function check(name, run, toolName) {
     // the candidate's own text: no placeholder tokens, no undeclared values, nothing the lint blocks
     case 'noPlaceholders': return { check: 'no placeholders or lint problems in the prompt', ok: !run.lint.blocking.length, blocking: true, ...(run.lint.blocking.length && { problem: run.lint.blocking[0] }) }
     case 'answered': return { check: 'the model answered', ok: !run.answer.abort, blocking: true, ...(run.answer.abort && { problem: run.answer.text }) }
-    case 'toolCalled': return { check: `called ${toolName}`, ok: run.answer.toolCall?.name === toolName, blocking: true }
+    case 'toolCalled': return { check: `called ${toolName}`, ok: run.answer.toolCall?.name === toolName || run.answer.structured === true, blocking: true }
     case 'parses': return { check: 'the answer is one this part of Slatebox can use', ok: run.parses.ok, blocking: true, ...(run.parses.problem && { problem: run.parses.problem }) }
     default: return { check: String(name), ok: true, blocking: false }
   }

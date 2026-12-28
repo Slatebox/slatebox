@@ -148,7 +148,7 @@ test('#17 the conversation is anchored at its foot; the first turn and the libra
 
 /** A stand-in for the conversation's scrolling area: turns at given tops and heights (px). */
 function history(clientHeight, turns) {
-  const els = turns.map(([who, top]) => ({ dataset: { chatTurn: who }, getBoundingClientRect: () => ({ top }) }))
+  const els = turns.map(([who, top, , waits = false]) => ({ dataset: { chatTurn: who }, getBoundingClientRect: () => ({ top }), querySelector: (what) => (waits && what === '[data-suggestion-choice="pending"]' ? {} : null) }))
   const [, lastTop, lastHeight] = turns[turns.length - 1]
   return { clientHeight, scrollTop: 0, scrollHeight: lastTop + lastHeight, querySelectorAll: () => els, getBoundingClientRect: () => ({ top: 0 }) }
 }
@@ -163,6 +163,10 @@ test('#17 review: a reply taller than a phone\'s conversation opens at the quest
   assert.equal(newestTop(history(200, [['you', 300, 40], ['slatebox', 350, 60]])), null)
   // Just sent: the foot.
   assert.equal(newestTop(history(200, [['slatebox', 0, 280], ['you', 300, 40]])), null)
+  // A look placed from Compare looks waits for Keep or Discard, under the reply: the foot, however long the question was.
+  assert.equal(newestTop(history(200, [['you', 300, 260], ['slatebox', 570, 120, true]])), null)
+  // Said something else since: that exchange is the newest one, and it opens at its question.
+  assert.equal(newestTop(history(200, [['slatebox', 100, 120, true], ['you', 300, 40], ['slatebox', 350, 400]])), 292)
 })
 
 test('while the talk glides, the place it scrolls to is where the turns stand, not where they are drawn', () => {

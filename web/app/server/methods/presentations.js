@@ -41,7 +41,7 @@ import { asksForPages, composePagesDeck } from '../../imports/ui/components/pres
 import { designHere } from '../../imports/api/common/design/flag.mjs'
 import { workshopScenes } from '../../imports/ui/components/presentations/workshopScenes.mjs'
 import req from './ai/req'
-import { keepActionOpen, runAIAction } from '../metering/context.mjs'
+import { giveBackRequest, keepActionOpen, markNothingMade, runAIAction } from '../metering/context.mjs'
 import { resolveRequestConnection } from './ai/ai-settings'
 import { POINTS_OUTPUT_TOKENS, POINTS_TIME_LIMIT_MS, pointsEstimateMicros, pointsFunctions, pointsLooks, pointsOutline, pointsPrompts } from './presentationPoints.mjs'
 import {
@@ -1227,7 +1227,27 @@ const DECK_BEFORE = { [SAVE_MARK]: 1, version: 1, automatic: 1, isPublished: 1, 
 // may carry the person's `brief`, saves no layout key (the browser's layout of the same slate is
 // measured from another origin, so Present keeps the deck while its notes are the slate's), and,
 // with `persist` false (a preview), is returned without being saved or pictured.
-async function analyzePresentation(args, user, stored, layout, counted, { brief = '', topic = '', persist = true, keyed = true, inApp = false } = {}) {
+// A plan that was made and then could not be saved is no presentation: what it cost comes back, and the person is told.
+async function analyzePresentation(args, user, stored, layout, counted, options) {
+  const paid = {}
+  // (kept once the request has ended well: one that failed was never charged)
+  const noted = (estimateMicros) => async (fn) => {
+    let request
+    const planned = await counted(estimateMicros)((action) => { request = action; return fn(action) })
+    paid.request = request
+    return planned
+  }
+  try {
+    return await planAndKeep(args, user, stored, layout, noted, options)
+  } catch (error) {
+    const free = await giveBackRequest(paid.request)
+    if (!free) throw error
+    console.error('a presentation was planned and could not be kept', error?.message)
+    throw new Meteor.Error(typeof error?.error === 'string' ? error.error : 'presentation-not-saved', `${error?.reason || 'Slatebox could not save this presentation. Try again.'} ${free}`, error?.details)
+  }
+}
+
+async function planAndKeep(args, user, stored, layout, counted, { brief = '', topic = '', persist = true, keyed = true, inApp = false } = {}) {
   const started = Date.now()
   const {
     slate, refinementMessage, slateChanged, showNarrative, hideMenuOnPublish, autoplayOnPublish, isPublic = false,
@@ -1617,7 +1637,7 @@ method[CONSTANTS.methods.presentations.analyze] = async function analyze(args) {
   const kept = await keptDeck(args, user, layout)
   if (kept) return kept
   // The AI's request is counted like any other (its estimate worked out from its prompt).
-  const counted = (estimateMicros) => (fn) => runAIAction({ feature: 'presentation', estimateMicros }, fn)
+  const counted = (estimateMicros) => (fn) => runAIAction({ feature: 'presentation', estimateMicros, allOrNothing: true }, fn)
   return planFlight(`${user._id}:${args.slate.shareId}`, () => analyzePresentation(args, user, stored, layout, counted, { inApp: true }), { refining: Boolean(args.refinementMessage) })
 }
 
@@ -1651,7 +1671,7 @@ export async function createPresentationFor({ userId, shareId, brief = '', style
       name: slate.options?.name,
     },
   }
-  const counted = (estimateMicros) => (fn) => runAIAction({ feature: 'presentation', estimateMicros, userId: user._id }, fn)
+  const counted = (estimateMicros) => (fn) => runAIAction({ feature: 'presentation', estimateMicros, userId: user._id, allOrNothing: true }, fn)
   // A draft has no address to share a flight on: two previews of different topics at once are two plans, never one
   // answer handed to both.
   const plan = () => analyzePresentation(args, user, stored, layout, counted, { brief, topic, persist: !preview, keyed: false, inApp })
@@ -1695,10 +1715,10 @@ export async function planDeckPointsFor({ userId, topic, brief = '' }) {
   const chosen = await resolveRequestConnection({ feature: 'presentation', request: { tools: true }, userId: user._id }).catch(() => null)
   const estimateMicros = pointsEstimateMicros(system.length + asked.length,
     planModels({ chosen }).map((model) => aiPrice(model, chosen?.scope === 'server' ? { provider: chosen.provider } : null)))
-  // An answer that failed, or holds too little to draw, fails inside the counted request, so its plan is given back
-  // (holds.mjs releaseHold), as Present's own is (planWithAI).
+  // An answer that failed, or holds too little to draw, fails inside the counted request, so it costs nothing
+  // (context.mjs allOrNothing), as Present's own does (planWithAI).
   const tooLittle = Symbol('too little')
-  return runAIAction({ feature: 'presentation', estimateMicros, userId: user._id }, async () => {
+  return runAIAction({ feature: 'presentation', estimateMicros, userId: user._id, allOrNothing: true }, async () => {
     const deadline = Date.now() + POINTS_TIME_LIMIT_MS
     const response = await req({
       system, prompts, functions: pointsFunctions(undefined, { looks: solidsHere() }), function_call: { name: 'planPoints' }, feature: 'presentation',
@@ -1717,7 +1737,7 @@ export async function planDeckPointsFor({ userId, topic, brief = '' }) {
 }
 
 /** One metered request for a whole create_presentation from a topic: the points and Present's plan join it. */
-export const deckRequestFor = (userId, fn) => runAIAction({ feature: 'presentation', userId }, fn)
+export const deckRequestFor = (userId, fn) => runAIAction({ feature: 'presentation', userId, allOrNothing: true }, fn)
 
 // (a timetable is saved by itself: whoever sends more with it hears so, instead of losing the rest)
 const WITH_TIMETABLE = new Set(['presentationId', 'timetable', 'marks'])
@@ -2057,7 +2077,12 @@ async function updateOnce({
     const counted = async () => {
       if (found.refused) return null
       if (found.counted) return change(false)
-      const other = await runAIAction({ feature: 'image-search', kind: 'imageSearch' }, () => change(false)).catch((error) => { if (mine) { found.refused = true; return null } throw error })
+      const other = await runAIAction({ feature: 'image-search', kind: 'imageSearch', allOrNothing: true }, async () => {
+        const other = await change(false)
+        // (pictures were found, and none could be used: the search is not charged)
+        if (!other) markNothingMade()
+        return other
+      }).catch((error) => { if (mine) { found.refused = true; return null } throw error })
       found.counted = !found.refused
       return other
     }

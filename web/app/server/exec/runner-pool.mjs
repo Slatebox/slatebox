@@ -13,6 +13,7 @@
 //   C→P {t:'done', runId, outcome:{status:'completed', value} | {status:'failed', error}}
 //   P→C {t:'cancel', runId}
 //   P→C {t:'selftest'}  C→P {t:'selftest', envKeys, fsDenied, fsWriteDenied, childProcessDenied, ...}
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { fork as nodeFork } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { dirname } from 'node:path'
@@ -233,7 +234,10 @@ export function createRunnerPool({
         throw problem(429, 'exec_busy', 'Too many scripts are running here. Retry shortly.', { retryAfter: 5 })
     }
     const runId = randomUUID()
-    const slot = { resolve: null, onCall, timer: null }
+    // The child is shared, and its messages arrive as the request that started it: each run's calls are made as its own
+    // (metering/context.mjs: an infographic asked for in Ask Slatebox is part of that message).
+    const asCaller = AsyncLocalStorage.snapshot()
+    const slot = { resolve: null, onCall: (...call) => asCaller(onCall, ...call), timer: null }
     inFlight.set(runId, slot) // hold the slot while the child starts
     let proc
     try {

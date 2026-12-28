@@ -31,9 +31,46 @@ const accent = '#8a6a1f'
 const quiet = { line: '#7f9086', ink: '#4c5a52', font: 'Manrope' }
 const tag = { fill: '#f6cf86', ink: '#1f3d33' }
 const provisional = { borderStyle: 'dashed', borderWidth: 2, borderColor: accent, opacity: 0.78 }
+/** The dashed line around an infographic's page, this far from it (world units). */
+export const PREVIEW_PAGE = PREVIEW_PREFIX + 'page'
+const PAGE_ROOM = 8
+/** A note laid out as part of an infographic (compile.mjs names the part it is): its look is the page's own. */
+export const onInfographic = options => Boolean((options.sbPart ?? options.part)?.slot)
 const finite = value => (Number.isFinite(Number(value)) ? Number(value) : 0)
 const frame = options => ({ x: finite(options.xPos), y: finite(options.yPos), width: finite(options.width), height: finite(options.height) })
 const previewId = id => PREVIEW_PREFIX + id
+
+/*
+ * The previews a canvas shows now (useConversationPreview), so that the kept run of one takes its notes off in the same
+ * task that draws what was kept, right before it (SlateOperationListener). Left on the list while the run draws, its
+ * notes in the same places were read as frames around the kept ones (Slate.keepFramesBehind), which put the kept notes
+ * in another order than the server stored them in; and taken off a moment later, the page would show nothing between.
+ */
+const shown = new WeakMap()
+/** A preview drawn on `engine`: `ids` its notes, `takeDown` takes them off. → a function that forgets it */
+export function showingPreview(engine, ids, takeDown) {
+  if (!engine) return () => {}
+  if (!shown.has(engine)) shown.set(engine, new Set())
+  const entry = { ids: new Set(ids), takeDown }
+  shown.get(engine).add(entry)
+  return () => shown.get(engine)?.delete(entry)
+}
+/** The ids a plan's operations name (made, changed, taken away). */
+const namedIn = plan => new Set((plan?.operations ?? []).flatMap(op => [...(op?.ids ?? []), ...(op?.target?.ids ?? [])]).filter(id => typeof id === 'string'))
+/** Take off every preview on `engine` that shows a note `plan` names (the preview of what it keeps). → how many */
+export function takeDownPreviewsOf(engine, plan) {
+  const entries = engine && shown.get(engine)
+  if (!entries?.size) return 0
+  const named = namedIn(plan)
+  let down = 0
+  for (const entry of [...entries]) {
+    if (![...entry.ids].some(id => id.startsWith(PREVIEW_PREFIX) && named.has(id.slice(PREVIEW_PREFIX.length)))) continue
+    entries.delete(entry)
+    entry.takeDown()
+    down++
+  }
+  return down
+}
 
 /**
  * What the canvas needs from a server draft (nativeCanvasDraft) to show it: the notes and
@@ -150,7 +187,7 @@ export function previewArtwork(canvas, existing = [], style = undefined, { landi
   const shown = designs ?? (around ? [around] : null)
   const fresh = new Set(source.map(node => node.options.id)), drawnOver = new Set(changed.map(({ over }) => over))
   const notes = source.map(node => ({
-    options: { ...node.options, ...(shown || landing ? {} : provisional), id: previewId(node.options.id), ...Object.fromEntries(['pageId', 'pageSet'].filter(key => fresh.has(node.options[key])).map(key => [key, previewId(node.options[key])])) },
+    options: { ...node.options, ...(shown || landing || onInfographic(node.options) ? {} : provisional), id: previewId(node.options.id), ...Object.fromEntries(['pageId', 'pageSet'].filter(key => fresh.has(node.options[key])).map(key => [key, previewId(node.options[key])])) },
     relationships: { associations: [] },
   }))
   notes.push(...changed)
@@ -160,6 +197,11 @@ export function previewArtwork(canvas, existing = [], style = undefined, { landi
   const line = shown ? Math.max(2, Math.round((Math.max(...shown.map(one => one.x + one.width)) - Math.min(...shown.map(one => one.x))) / 550)) : 2
   if (shown && !landing) notes.unshift(...shown.map((one, i) => ({ options: { id: PREVIEW_AROUND + (i ? '-' + (i + 1) : ''), text: '', xPos: one.x - 10, yPos: one.y - 10, width: one.width + 20, height: one.height + 20,
     shape: 'roundedrectangle', backgroundColor: 'transparent', borderStyle: 'dashed', borderWidth: line, borderColor: designs ? quiet.line : accent }, relationships: { associations: [] } })), ...names.slice(1))
+  // An infographic is shown as it will look: its notes as they are, and one dashed line around the page (first, as a
+  // frame is: the engine paints a note that holds others behind them, and would put the whole list in another order).
+  const laid = boundsOf(source.map(node => node.options).filter(onInfographic).map(frame))
+  if (laid && !shown) notes.unshift({ options: { id: PREVIEW_PAGE, text: '', xPos: laid.x - PAGE_ROOM, yPos: laid.y - PAGE_ROOM, width: laid.width + 2 * PAGE_ROOM, height: laid.height + 2 * PAGE_ROOM,
+    shape: 'roundedRectangle', backgroundColor: 'transparent', borderStyle: 'dashed', borderWidth: 2, borderColor: accent }, relationships: { associations: [] }, overlay: true })
   const links = []
   // A see-through preview note laid over an existing note, to hold the lines that start there.
   const over = id => {
@@ -392,7 +434,7 @@ const asStop = (text) => (!String(text).trim() ? '' : /[.!?…。！？]["”’
  * could only fail, and the message box waited for it, 2026-12-24): the conversation says so (NOTHING_MADE), their words in the box.
  */
 export function previewIsEmpty(draft) {
-  if (!draft || draft.reply || draft.run || draft.action || draft.component || draft.beside || draft.replace || draft.imported || draft.drawing || draft.picker || draft.repaints || draft.mode === 'play') return false
+  if (!draft || draft.lands || draft.reply || draft.run || draft.action || draft.component || draft.beside || draft.replace || draft.imported || draft.drawing || draft.picker || draft.repaints || draft.mode === 'play') return false
   if (draft.nothing) return true
   const canvas = draft.canvas ?? {}
   return !draft.links && !canvas.workshop && !canvas.background && ![draft.labels, draft.changes, draft.removed, draft.what, canvas.nodes, canvas.links, canvas.changed, canvas.gone, canvas.lines].some((list) => list?.length > 0)
@@ -420,6 +462,8 @@ export function previewHeading(draft) {
     if (draft.drawing.change) return `${name || 'The drawing'}, changed`
     return name ? `A drawing: ${name}` : 'A drawing'
   }
+  if (draft.relaid) return 'A change to the infographic'
+  if (draft.picker) return 'An infographic'
   if (draft.smart || draft.component) return `A board${draft.title ? `: ${draft.title}` : ''}`
   if (BOARD_NAMES[draft.format]) return `${BOARD_NAMES[draft.format]}${draft.title ? `: ${draft.title}` : ''}`
   if (draft.format === 'lanes') return `A board${draft.labels?.length ? ` with ${listWords(draft.labels.slice(0, 6))}` : ''}`

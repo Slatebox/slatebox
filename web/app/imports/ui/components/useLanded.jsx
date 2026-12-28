@@ -7,6 +7,7 @@ import { buttonsInSight } from '../common/newestTurn.mjs'
 import { LANDED_WORDS, landedOn, landedOver, lookAgain, nowLanded } from '../../api/common/landed.mjs'
 import { getOpenPage } from '../../api/client/offlineDevice'
 import { withPreview } from './useWaitingPreview'
+import shownPreview from './shownPreview'
 
 /** What was written on this page and is not saved yet, saved. → whether nothing waits */
 export async function pageSaved() {
@@ -18,6 +19,15 @@ export async function pageSaved() {
 export const neverLands = (shareId) => { Meteor.callAsync('canvasConversation.leave', shareId)?.catch?.(() => {}) }
 
 /**
+ * What did not land waits, and an infographic counts from now on like any other preview they see (shownPreview.js): what lands is
+ * charged when it is on the slate, so until here nothing was. (One they stopped is not sent, and stays free.)
+ */
+async function waiting(shareId, preview) {
+  const { counts, tellShown, ...was } = preview
+  return counts || tellShown ? { ...was, ...await shownPreview(shareId, { ...was, tellShown: true }) } : was
+}
+
+/**
  * A preview the server says may land (`draft.lands`), put on the slate. → { landed: what .keep answers }, or { waits: the preview that
  * waits for Keep or Discard after all }: somebody has something there by now, or it could not be saved.
  */
@@ -25,13 +35,19 @@ export async function landNow({ shareId, draft, onKeeping = null }) {
   const { lands: _l, ...waits } = draft
   try {
     // (words of theirs that are still on their way to the server are something too)
-    if (!await pageSaved()) { neverLands(shareId); return { waits } }
+    if (!await pageSaved()) { const here = await waiting(shareId, waits); neverLands(shareId); return { waits: here } }
     const going = withPreview(shareId, draft, () => Meteor.callAsync((draft.via || 'nativeCanvas') + '.land', shareId, draft.id, ...(draft.run ? [draft.n] : [])))
     // the page hears of it before it is saved: what comes is drawn here as one step its person can undo
     onKeeping?.(going.then((out) => out?.landed ?? null))
     const out = await going
-    return out?.landed ? { landed: out.landed } : { waits: { ...waits, ...out?.waits } }
-  } catch (error) { neverLands(shareId); return { waits, error } }
+    return out?.landed ? { landed: out.landed } : { waits: await waiting(shareId, { ...waits, ...out?.waits }) }
+  } catch (error) {
+    // it could not be saved: it waits, seen, or it is gone and cost nothing
+    const here = await waiting(shareId, waits).catch(() => null)
+    neverLands(shareId)
+    if (!here) throw error
+    return { waits: here, error }
+  }
 }
 
 /**

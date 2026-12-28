@@ -100,3 +100,21 @@ test('the page and the server use the rule', () => {
   assert.match(welcome, /return answered\(await continueConversation\(\)\)/)
   assert.match(welcome, /\.\.\.\(await answered\(initResult\)\)/)
 })
+
+test('a question back is answered on its card, with the first words, as one request', async () => {
+  const { asksPerson, noteOfNothing, withAnswer } = await import('../web/app/imports/ui/components/ai/drawing.mjs')
+  const ask = () => {}, drawing = { state: 'nothing', answered: true, words: 'make a diagram', text: 'What should it show?', ask, firstNote: { id: 'n1', text: 'make a diagram' } }
+  assert.equal(asksPerson(drawing), true)
+  for (const other of [{ answered: false }, { text: 'Here is your plan.' }, { refusal: { code: 'x' } }, { ask: undefined }, { state: 'drawing' }]) assert.equal(asksPerson({ ...drawing, ...other }), false, JSON.stringify(other))
+  assert.equal(asksPerson(null), false)
+  assert.equal(withAnswer(drawing, '  our release process '), 'make a diagram\nWhat should it show? our release process')
+  // the note its kind began with goes again, never one the person wrote in
+  const note = (id, text) => ({ options: { id, text } })
+  assert.equal(noteOfNothing(drawing, [note('n1', 'make a diagram')]), 'n1')
+  for (const notes of [[], [note('n1', 'my words')], [note('n2', 'make a diagram')], [note('n1', 'make a diagram'), note('n2', '')]]) assert.equal(noteOfNothing(drawing, notes), null)
+  assert.equal(noteOfNothing({ ...drawing, firstNote: undefined }, [note('n1', 'make a diagram')]), null)
+  const card = read('imports/ui/components/SlateWelcome.jsx')
+  assert.match(card, /drawing\.ask\(withAnswer\(drawing, answer\)\)/)
+  assert.match(card, /const wayOn = undone && !asks \?/, 'no Try again beside it')
+  assert.match(read('imports/ui/components/ai/SlateAIRunner.jsx'), /firstNote: initResult\.firstNote, ask, retry/)
+})

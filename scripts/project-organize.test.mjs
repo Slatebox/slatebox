@@ -12,6 +12,9 @@ import { createAppRegistry } from '../web/app/server/actions/index.mjs'
 import { createIdempotencyStore } from '../web/app/server/actions/idempotency.mjs'
 import { memoryDriverCollection } from './action-test-stores.mjs'
 import { AUDIT_ACTIONS } from '../web/app/server/audit/events.mjs'
+import { NOW, meterWorld } from './fixtures/meter-world.mjs'
+import { chargeProviderCall, installMeter, runAIAction } from '../web/app/server/metering/context.mjs'
+import { DEFAULT_METERING } from '../web/app/server/metering/policy.mjs'
 import { AGENT_FEATURES } from '../web/app/server/metering/agent-allowance.mjs'
 import { surface } from '../web/app/server/ai-control/catalogue.mjs'
 import { promptText } from '../web/app/server/ai-control/prompts/index.mjs'
@@ -106,7 +109,7 @@ test('it is an agent request: the allowance pays for it, the catalogue meters it
 })
 
 // A project with messy slates, the organizer on it, and a model that answers with `plan`.
-async function organizeWorld({ plan, abort = null, withTransaction, estimateMicros, runs = [] } = {}) {
+async function organizeWorld({ plan, abort = null, withTransaction, estimateMicros, runs = [], run = (fn) => fn({ route: 'allowance', spentMicros: 4200.4 }) } = {}) {
   const w = projectWorld()
   const reorgs = fakeCollection()
   let clock = new Date('2026-11-30T12:00:00Z')
@@ -120,7 +123,7 @@ async function organizeWorld({ plan, abort = null, withTransaction, estimateMicr
       if (abort) return abort
       return { json: { content: [{ type: 'tool_use', name: 'propose_organization', input: typeof plan === 'function' ? plan(w) : plan } ] } }
     },
-    run: (fn, principal, options) => { runs.push(options); return fn({ route: 'allowance', spentMicros: 4200.4 }) },
+    run: (fn, principal, options) => { runs.push(options); return run(fn) },
     ...(withTransaction && { withTransaction: (fn) => withTransaction(fn, w) }),
     ...(estimateMicros && { estimateMicros }),
     audit: { record: async (entry) => w.recorded.push(entry) },
@@ -281,6 +284,25 @@ test('nothing to organize, nothing to move, and the meter\'s refusal reach the c
   assert.equal((await refused.reorgs.findOne({ status: 'drafting' })), null)
 })
 
+test('an answer with nothing to move costs the person nothing, and says so', async () => {
+  const meter = await meterWorld({ settings: { ...structuredClone(DEFAULT_METERING), free: { ...DEFAULT_METERING.free, aiMicrosPerMonth: 0 } }, wallet: { balanceMicros: 5_000_000, refundableMicros: 5_000_000, firstTopUpAt: NOW - 90 * 86_400_000 } })
+  try {
+    const run = (fn) => runAIAction({ feature: 'projects', allOrNothing: true }, async (action) => {
+      await chargeProviderCall({ ref: `organize-${Math.random()}`, costMicros: 20_000, usage: { totalTokens: 10 }, model: 'm' })
+      return fn(action)
+    })
+    const empty = await organizeWorld({ plan: { folders: [], moves: [] }, run })
+    await assert.rejects(empty.organizer.propose(empty.w.person('ana'), empty.drive.projectId, { requestKey: 'k' }), { code: 'no_plan', message: /already looks organized\. Nothing was charged\.$/ })
+    assert.equal(meter.wallet().balanceMicros, 5_000_000)
+    // asked again with the same key: the same words, and the agent is not asked
+    await assert.rejects(empty.organizer.propose(empty.w.person('ana'), empty.drive.projectId, { requestKey: 'k' }), { code: 'no_plan', message: /Nothing was charged\.$/ })
+    assert.equal(empty.calls.length, 1)
+    const made = await proposed({ run })
+    assert.equal((await made.organizer.propose(made.w.person('ana'), made.drive.projectId, {})).status, 'proposed')
+    assert.ok(meter.wallet().balanceMicros < 5_000_000, 'a proposal is charged')
+  } finally { installMeter(null) }
+})
+
 test('through the registry: propose needs a key, and a retry with it is answered from the record at no cost; keeping waits for a yes', async () => {
   let ids = {}
   const world = await organizeWorld({ plan: () => messy(ids.drive, ids.old) })
@@ -359,7 +381,7 @@ test('propose sends the fitted briefs and its size to the meter; get with estima
   await refuses(organizer.get(w.person('eve'), drive.projectId, { estimate: true }), 404)
 })
 
-test('a paid answer that proposed nothing is kept under its key: the retry answers the same at no cost', async () => {
+test('an answer that proposed nothing is kept under its key: the retry answers the same at no cost', async () => {
   const world = await organizeWorld({ plan: { folders: [], moves: [] } })
   const { w, organizer, drive, calls } = world
   const built = createAppRegistry({
@@ -370,7 +392,7 @@ test('a paid answer that proposed nothing is kept under its key: the retry answe
   await assert.rejects(built.run(token, 'projects.organize.propose', { projectId: drive.projectId }, { idempotencyKey: 'empty-1' }), { status: 422, code: 'no_plan' })
   assert.equal(calls.length, 1)
   await assert.rejects(built.run(token, 'projects.organize.propose', { projectId: drive.projectId }, { idempotencyKey: 'empty-1' }), { status: 422, code: 'no_plan' })
-  assert.equal(calls.length, 1, 'the retry is not asked again, so not charged again')
+  assert.equal(calls.length, 1, 'the retry is not asked again')
   // the same key for a different request is refused; a new key asks again
   await assert.rejects(built.run(token, 'projects.organize.propose', { projectId: drive.projectId, instructions: 'by team' }, { idempotencyKey: 'empty-1' }), { status: 409, code: 'idempotency_conflict' })
   assert.equal(calls.length, 1)

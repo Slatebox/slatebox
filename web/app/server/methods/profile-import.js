@@ -41,7 +41,7 @@ const uploads = createProfileImport({
     if (refusal) throw new Meteor.Error(...aiRefusalErrorArgs(refusal))
   },
   lock,
-  run: (userId, fn) => runAIAction({ feature: 'profile.import', userId }, fn),
+  run: (userId, fn) => runAIAction({ feature: 'profile.import', userId, allOrNothing: true }, fn),
   request: (opts) => req(opts),
 })
 

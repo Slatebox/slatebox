@@ -12,6 +12,9 @@ export const generationKinds = () => KINDS.map((kind) => structuredClone(kind))
 /** The kind with this id (a copy), or null when there is none. */
 export const generationKind = (id) => (typeof id === 'string' && byId.has(id) ? structuredClone(byId.get(id)) : null)
 
+/** The kind's name for a log line: one of ours, whatever a browser sent. */
+export const kindForLog = (id) => (id == null ? null : id === 'adhoc' || (typeof id === 'string' && byId.has(id)) ? id : 'other')
+
 /** The kind used when nothing else fits. */
 export const defaultGenerationKind = () => structuredClone(KINDS.find((kind) => kind.isDefault))
 

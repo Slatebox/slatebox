@@ -321,7 +321,7 @@ test("removed with the account; MIT core; the Meteor wiring: req inside runAIAct
     assert.doesNotMatch(app(file), /enterprise/i, file);
   const meteor = app("server/personal/meteor.js");
   assert.match(meteor, /import \{ connectedTools \} from '\.\.\/profile\/integration-hooks\.mjs'/);
-  assert.match(meteor, /run: refusing\(\(userId, fn\) => runAIAction\(\{ feature: FEATURE, userId \}, fn\)\)/);
+  assert.match(meteor, /run: refusing\(\(userId, fn\) => runAIAction\(\{ feature: FEATURE, userId, allOrNothing: true \}, fn\)\)/);
   assert.match(meteor, /const FEATURE = 'personal\.suggest'/);
   assert.match(meteor, /surfaceOff: \(userId\) => surfaceOffFor\(\{ feature: FEATURE, userId \}\)/);
   assert.match(meteor, /draft: refusing\(\(input\) => draftForYou\(input\), DRAFT_WORDS\)/);

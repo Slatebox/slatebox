@@ -1,5 +1,5 @@
-// The infographic picker (docs/infographics-contract.md §7): the fact-sheet card, then the three
-// variants drawn live side by side (one column on a phone), each with Use this one; "More like B, but
+// The infographic picker (docs/infographics-contract.md §7): the three variants drawn live side by side
+// (one column on a phone), each with Use this one, then the fact-sheet card; "More like B, but
 // warmer" sends the person's words back to the agent (infographics.update through the caller's
 // onMoreLike); the frame preset switch re-lays the variants for a portrait post, widescreen, A4 or
 // a story. Picking lands the variant as an agent edit the person keeps or discards. Mounted by
@@ -33,13 +33,13 @@ export default function VariantPicker({ variants, content, frame = 'portrait', o
   }
   return (
     <Box sx={{ display: 'grid', gap: 2 }}>
-      <FactSheetCard content={content} onApprove={onApprove} busy={busy} />
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
         <Typography variant="body2" id={`${pickId}-frame`} sx={{ fontWeight: 600 }}>Page</Typography>
         <ToggleButtonGroup size="small" exclusive value={frame} onChange={(_, id) => id && onFrame?.(id)} aria-labelledby={`${pickId}-frame`}>
           {frames.map((f) => <ToggleButton key={f.id} value={f.id} disabled={busy}>{f.label}</ToggleButton>)}
         </ToggleButtonGroup>
       </Box>
+      {!clear && <Typography variant="body2" color="warning.main">Some numbers have no source. Under the looks, choose Use it for each one, or edit the content. Then pick a look.</Typography>}
       <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: `repeat(${Math.max(1, shown.length)}, minmax(0, 1fr))` } }}>
         {shown.map((variant, index) => (
           <Box key={`${variant.styleId}-${variant.layout}-${index}`} component="figure" sx={{ m: 0, display: 'grid', gap: 1 }}>
@@ -56,7 +56,7 @@ export default function VariantPicker({ variants, content, frame = 'portrait', o
           </Box>
         ))}
       </Box>
-      {!clear && <Typography variant="body2" color="warning.main">Choose Use it for each number with no source first, or edit the content.</Typography>}
+      <FactSheetCard content={content} onApprove={onApprove} busy={busy} />
       {shown.length > 0 && onMoreLike && (
         <Box component="form" onSubmit={(e) => { e.preventDefault(); ask() }} sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
           <Typography variant="body2" component="span">More like</Typography>

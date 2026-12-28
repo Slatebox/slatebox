@@ -46,7 +46,7 @@ export const baseCopy = (base) => (base?.notes instanceof Map ? { ...base, notes
 
 /**
  * What the page changed since its base: { v, changed: [{ id, paths, note }], added: [note],
- * removed: [id], order: [id] | null, options: { key: value }, marker }, or null when the page's notes
+ * removed: [id], order: [id] | null, placed?, options: { key: value }, marker }, or null when the page's notes
  * cannot be named one by one (a note without an id, two notes with one id), so the caller sends
  * its whole slate as before. `marker` is the undo marker the page's drawing holds (collabBaseline), changed or not: the
  * server takes the stored one off when a page does not say it holds it (native-slate-save.mjs). `changed[].note` is the whole note, kept by the server only when the
@@ -88,6 +88,9 @@ export function savePatch(base, exported, cameBack = null) {
   const was = base.order.filter(id => kept.has(id))
   const is = order.filter(id => base.notes.has(id))
   const reordered = was.length !== is.length || was.some((id, index) => id !== is[index])
+  // `placed`: only for notes it adds that do not lie on top of all others (a Redo, or an Undo of a removal, brings them back
+  // where they were): the server puts an added note last, and lines are painted over the notes at the very back only.
+  const placed = !reordered && order.slice(0, is.length).some(id => !base.notes.has(id))
   const options = {}
   for (const [key, value] of Object.entries(exported.options || {})) if (base.options[key] !== text(value)) options[key] = value
   // A setting the page no longer has (a style taken off, the original it kept used up) is stored as none.
@@ -95,7 +98,7 @@ export function savePatch(base, exported, cameBack = null) {
   const marker = exported.options?.collabBaseline
   const back = cameBack && Object.hasOwn(options, 'collabBaseline') && isMarker(marker) ? backOf(exported.nodes, new Set(cameBack), order) : null
   const over = back?.length ? markerOf(base) : null
-  return { v: PATCH_VERSION, changed, added, removed, order: reordered ? order : null, options, ...(isMarker(marker) && { marker }), ...(back && { back }), ...(restoreOf(over) > 0 && { over }) }
+  return { v: PATCH_VERSION, changed, added, removed, order: reordered || placed ? order : null, ...(placed && { placed }), options, ...(isMarker(marker) && { marker }), ...(back && { back }), ...(restoreOf(over) > 0 && { over }) }
 }
 
 export const lineId = line => (typeof line?.id === 'string' && line.id.length > 0 && line.id.length <= 200 ? line.id : null)
@@ -191,12 +194,37 @@ export function withBack(stored, back) {
   return notes
 }
 
+/** Whether a patch's order was only for notes it adds, of which none is left (`added`). */
+export const onlyPlaces = (patch, added) => patch.placed === true && !added.length
+
+/**
+ * `notes` with those in `news` right after the nearest note before them in the page's order that is stored (or, with none
+ * before, right before the nearest after them). Every other note stays where it is stored: the page only added notes, so an
+ * order somebody else gave the rest since it last knew is theirs.
+ */
+function putInPlace(notes, order, news) {
+  const placed = notes.filter(note => !news.has(noteIdOf(note)))
+  const added = new Map(notes.filter(note => news.has(noteIdOf(note))).map(note => [noteIdOf(note), note]))
+  const ids = placed.map(noteIdOf)
+  const put = (index, id) => { placed.splice(index, 0, added.get(id)); ids.splice(index, 0, id); added.delete(id) }
+  const known = new Set(ids)
+  let before = null
+  for (const [index, id] of order.entries()) {
+    if (added.has(id)) {
+      const next = before === null ? order.slice(index + 1).find(other => known.has(other)) : null
+      put(before !== null ? ids.indexOf(before) + 1 : next === undefined ? ids.length : ids.indexOf(next), id)
+      before = id
+    } else if (known.has(id)) before = id
+  }
+  return [...placed, ...added.values()]
+}
+
 /**
  * The notes to store: the stored notes with the page's patch applied. A property the page changed
  * takes the page's value; every other property, and every note the page did not change, stays as
  * stored. A note the page added is stored as the page has it. A note the page removed is removed.
  * A note the page changed that is no longer stored is kept as the page has it (nothing anyone wrote
- * is lost). A new order puts the notes it names in its order, then the notes it does not name (added
+ * is lost). An order that is only for the notes it adds (`placed`) moves those alone (putInPlace). A new order puts the notes it names in its order, then the notes it does not name (added
  * by others since) as they were stored. A note that came back on the page with an undo (`back`) and is no longer stored is
  * put back first, with its lines.
  */
@@ -224,6 +252,11 @@ export function applySavePatch(stored, patch) {
   }
   const gone = new Set(patch.removed)
   let result = gone.size ? notes.filter(note => !gone.has(noteIdOf(note))) : notes
+  if (patch.order && patch.placed) {
+    // (one an undo brought back, put in above, takes its place here too)
+    const were = new Set((Array.isArray(stored) ? stored : []).map(noteIdOf))
+    return putInPlace(result, patch.order, new Set(patch.added.map(noteIdOf).filter(id => !were.has(id))))
+  }
   if (patch.order) {
     const rank = new Map(patch.order.map((id, index) => [id, index]))
     const named = result.filter(note => rank.has(noteIdOf(note))).sort((a, b) => rank.get(noteIdOf(a)) - rank.get(noteIdOf(b)))

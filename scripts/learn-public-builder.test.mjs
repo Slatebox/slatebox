@@ -11,13 +11,14 @@ import { plainChat } from '../web/app/server/agent-reach/plain-chat.mjs'
 import { DISCLAIMER_TEXT, DECLINE_COPY } from '../web/app/imports/api/common/learn/course-policy.mjs'
 import { courseQuality } from '../web/app/imports/api/common/learn/course-quality.mjs'
 import {
-  AUDIENCES, BUILDER_KINDS, COACH_LIMITS, PUBLIC_BUILD_LIMITS, PUBLIC_FEATURE, coachingOf, forPerson, IMPROVE_CALL_MICROS, isGenericAdvice, readinessOf, round2Of, round2Draft, repairToCompile, SEARCH_USES, compileDraft, createPublicCourseBuilder, lengthPlan, parseCandidates, researchRequest, reviewScript, sectionPalette, sourceCatalog, partsFromDraft, scriptFrom,
+  AUDIENCES, BUILD_WORDS, BUILDER_KINDS, COACH_LIMITS, PUBLIC_BUILD_LIMITS, PUBLIC_FEATURE, coachingOf, forPerson, IMPROVE_CALL_MICROS, isGenericAdvice, readinessOf, round2Of, round2Draft, repairToCompile, SEARCH_USES, compileDraft, createPublicCourseBuilder, lengthPlan, parseCandidates, researchRequest, reviewScript, sectionPalette, sourceCatalog, partsFromDraft, scriptFrom,
 } from '../web/app/server/learn/public-builder.mjs'
 import { prompts } from '../web/app/server/ai-control/prompts/index.mjs'
 import { surface } from '../web/app/server/ai-control/catalogue.mjs'
 import { createAppRegistry } from '../web/app/server/actions/index.mjs'
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
+import { FAILED_BUILDS_BACK } from '../web/app/server/learn/public-caps.mjs'
 import { NOW, filler, PAGES, VIDEO, webFetch, CANDIDATES, q, DRAFT, varied, model, memoryCounters, memoryWindows, refusal, capsService, world, guest, promptTextOf, ready } from './public-builder-fixture.mjs'
 
 // ---- intake --------------------------------------------------------------------------------------------------------
@@ -164,6 +165,92 @@ test('too few confirmed sources: the build says so and can be answered again', a
   assert.equal(row.stage, 'failed')
   assert.equal(row.failure.code, 'few_sources')
   assert.equal(row.sections.length, 0)
+})
+
+// ---- nothing drafted: the day's build comes back -------------------------------------------------------------------
+
+// a build whose research finds too little, until `good` is set
+const shaky = (options = {}) => {
+  const w = world(options)
+  const search = w.ai.search.bind(w.ai)
+  const web = { good: false }
+  w.ai.search = async (o, p) => (web.good ? search(o, p) : { text: JSON.stringify({ candidates: CANDIDATES.slice(4) }) })
+  return { ...w, web, left: async () => (await w.service.today({ userId: guest.userId })).buildsLeft }
+}
+const begin = (w) => w.builder.start(guest, { topic: 'The race to the Moon' })
+const build = (w, draftId) => w.builder.answer(guest, { draftId, skip: true })
+
+test('a build that ends with no draft is one of the day\'s no more, the words say so, and trying it again takes one', async () => {
+  const w = shaky()
+  const all = await w.left()
+  const { draftId } = await begin(w)
+  assert.equal(await w.left(), all - 1)
+  for (let i = 1; i <= 2; i += 1) {
+    await assert.rejects(build(w, draftId), (e) => e.code === 'few_sources' && e.message.endsWith(BUILD_WORDS.givenBack)) // eslint-disable-line no-await-in-loop
+    assert.equal(await w.left(), all) // eslint-disable-line no-await-in-loop
+    assert.equal(w.service.givenBack, i)
+  }
+  const [row] = (await w.builder.status(guest, { draftId })).drafts
+  assert.ok(row.failure.message.endsWith(BUILD_WORDS.givenBack))
+  w.web.good = true
+  assert.equal((await build(w, draftId)).stage, 'ready')
+  assert.equal(await w.left(), all - 1, 'the course that came of it is one of the day\'s')
+  assert.equal(w.service.givenBack, 2)
+})
+
+test('with no build left for the day, the draft waits as it was and nothing is spent', async () => {
+  const w = shaky({ caps: resolvePublicCourseCaps({ stored: { guestBuildsPerDay: 1 } }) })
+  const { draftId } = await begin(w)
+  await assert.rejects(build(w, draftId), (e) => e.code === 'few_sources')
+  w.web.good = true
+  const other = await begin(w)
+  assert.equal((await build(w, other.draftId)).stage, 'ready')
+  const calls = w.ai.calls.length
+  await assert.rejects(build(w, draftId), (e) => e.code === 'course_builds')
+  assert.equal(w.ai.calls.length, calls)
+  const [row] = (await w.builder.status(guest, { draftId })).drafts
+  assert.equal(row.stage, 'failed')
+  assert.equal(row.failure.code, 'few_sources')
+  w.clock.at = new Date(w.clock.at.getTime() + 86_400_000)
+  assert.equal((await build(w, draftId)).stage, 'ready')
+  assert.equal(await w.left(), 0)
+})
+
+test('a build taken yesterday gives nothing back today, and so many come back a day', async () => {
+  const w = shaky({ caps: resolvePublicCourseCaps({ stored: { guestBuildsPerDay: 20, guestBuildsPerAddressPerDay: 20 } }) })
+  const old = await begin(w)
+  w.clock.at = new Date(w.clock.at.getTime() + 86_400_000)
+  const all = await w.left()
+  await assert.rejects(build(w, old.draftId), (e) => e.code === 'few_sources' && !e.message.includes(BUILD_WORDS.givenBack))
+  assert.equal(await w.left(), all)
+  for (let i = 0; i <= FAILED_BUILDS_BACK; i += 1) {
+    const { draftId } = await begin(w) // eslint-disable-line no-await-in-loop
+    await assert.rejects(build(w, draftId), (e) => e.message.includes(BUILD_WORDS.givenBack) === (i < FAILED_BUILDS_BACK)) // eslint-disable-line no-await-in-loop
+  }
+  assert.equal(await w.left(), all - 1)
+})
+
+test('a build that a stopped server left comes back when the person starts another', async () => {
+  const w = shaky()
+  const { draftId } = await begin(w)
+  const all = await w.left()
+  await w.drafts.updateOne({ _id: draftId }, { $set: { stage: 'working', working: 'research' } })
+  await begin(w)
+  assert.equal(await w.left(), all - 1, 'one still at work stays')
+  w.clock.at = new Date(w.clock.at.getTime() + (PUBLIC_BUILD_LIMITS.workingMinutes + 1) * 60_000)
+  const before = await w.left()
+  await w.builder.start(guest, { topic: 'The race to the Moon' })
+  assert.equal(await w.left(), before, 'one taken, one given back')
+  const [row] = (await w.builder.status(guest, { draftId })).drafts
+  assert.equal(row.stage, 'failed')
+  assert.equal(row.failure.code, 'stopped')
+})
+
+test('a revision the agent could not make is not one of the build\'s', async () => {
+  const w = world({ revise: { title: 'x', steps: [] } })
+  const draft = await ready(w)
+  await assert.rejects(w.builder.revise(guest, { draftId: draft.draftId, sectionId: 's1', message: 'Shorter please' }))
+  assert.equal(w.service.counters.rows.get('course-public-build:build:build1').revisions, 0)
 })
 
 // ---- keep, discard, revise ---------------------------------------------------------------------------------------

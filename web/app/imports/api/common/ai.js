@@ -15,6 +15,9 @@ import pathAtOrigin, { drawsSomething } from '../../ui/components/node/pathAtOri
 import utils from './utils'
 import { drawnFont } from './drawn-font.mjs'
 import { pictureCreditOf } from './picture-credit.mjs'
+import { drawnPlace, isPlace } from './drawn-place.mjs'
+import { keepsSize } from './drawn-layout.mjs'
+import { fittedInPage } from './drawn-size.mjs'
 
 const groupColors = {}
 let groupColorIndex = -1
@@ -28,12 +31,8 @@ async function createAIConversationNode(
   templates,
   collaboratorInstanceId
 ) {
-  let xPos = nodeToCreate.xPos
-    ? slate.options.viewPort.left + nodeToCreate.xPos
-    : 10000
-  let yPos = nodeToCreate.yPos
-    ? slate.options.viewPort.top + nodeToCreate.yPos
-    : 10000
+  let xPos = drawnPlace(slate.options.viewPort.left, nodeToCreate.xPos)
+  let yPos = drawnPlace(slate.options.viewPort.top, nodeToCreate.yPos)
 
   // if this is a category positioned node, set its x, y to be within that category
   const catId = nodeToCreate.parentCategoryIds?.[0]?.replace('category_', '')
@@ -45,8 +44,11 @@ async function createAIConversationNode(
 
   const { isCategory, isUpdate, description } = nodeToCreate
 
-  const text =
-    description?.trim().replace(/\n/gi, ' ').length > 0
+  // (its lines are the engine's then: wrapped to the note's width, and shrunk when they are too many)
+  const sized = !isUpdate && keepsSize(currentAIContext, nodeToCreate)
+  const text = sized
+    ? description?.trim() ?? ''
+    : description?.trim().replace(/\n/gi, ' ').length > 0
       ? Slatebox.utils
           .createMultiLineText(
             description?.trim().replace(/\n/gi, ' '),
@@ -84,9 +86,11 @@ async function createAIConversationNode(
   const bgColor = nodeToCreate.color || groupColors[groupId]
 
   if (isUpdate && nodeExists) {
+    // (a change that names no words leaves the note's own)
     if (
+      description != null &&
       nodeExists?.options?.text.trim().toLowerCase() !==
-      text.trim().toLowerCase()
+        text.trim().toLowerCase()
     ) {
       // currently the only supported update is to the node text
       // set the text
@@ -135,12 +139,11 @@ async function createAIConversationNode(
       slate?.collab.exe(colorPkg)
     }
 
-    if (
-      nodeExists?.options?.xPos !== xPos ||
-      nodeExists?.options?.yPos !== yPos
-    ) {
-      const moveX = xPos - nodeExists.options.xPos
-      const moveY = yPos - nodeExists.options.yPos
+    // (a change that names no place leaves the note where it is)
+    const is = nodeExists.v2?.options ?? nodeExists.options
+    const moveX = isPlace(nodeToCreate.xPos) ? xPos - (is.x ?? is.xPos) : 0
+    const moveY = isPlace(nodeToCreate.yPos) ? yPos - (is.y ?? is.yPos) : 0
+    if (moveX || moveY) {
       // console.log('moving node', aiContent.category, text, moveX, moveY)
       const pkg = slate.nodes.nodeMovePackage({
         dur: 500,
@@ -161,7 +164,7 @@ async function createAIConversationNode(
     return
   }
 
-  const fontSize =
+  let fontSize =
     nodeToCreate.fontSize ||
     (styleNode?.options.fontSize ?? (isCategory ? '24' : '16'))
   const fontStyle =
@@ -170,6 +173,9 @@ async function createAIConversationNode(
   const fontFamily = !nodeToCreate.fontFamily && styleNode?.options.fontFamily
     ? styleNode.options.fontFamily
     : drawnFont(nodeToCreate.fontFamily, styleNode?.options.fontFamily, isCategory ? currentAIContext.titleFont : currentAIContext.textFont)
+
+  let needs = null
+  if (sized) ({ size: fontSize, needs } = await fittedInPage({ text, size: fontSize, family: fontFamily, width: Number(nodeToCreate.width), height: Number(nodeToCreate.height) }))
 
   const textDimens = Slatebox.utils.getTextWidth(
     text,
@@ -228,6 +234,13 @@ async function createAIConversationNode(
     // nodeWidth = Math.max(textDimens.width, vectDimens.width)
     nodeHeight = transHeight
     nodeWidth = transWidth
+  } else if (sized) {
+    nodeWidth = Number(nodeWidth)
+    nodeHeight = Number(nodeHeight)
+    // (an outline smaller than its note is blown up when drawn, and its border and shadow with it)
+    const vectDimens = Slatebox.utils.getBBox({ path: usePath })
+    widthScalar = nodeWidth / vectDimens.width
+    heightScalar = nodeHeight / vectDimens.height
   } else if (text?.length && !nodeToCreate.image) {
     //  && nodeToCreate.transparent
     const vectDimens = Slatebox.utils.getBBox({ path: usePath })
@@ -266,6 +279,7 @@ async function createAIConversationNode(
     shapeHint: 'rectangle', // nodeToCreate.image ? 'custom' : 'rectangle', // custom enforces proportional resizing
     borderDisplayOnly: nodeToCreate.transparent && text?.length > 0,
     borderWidth: nodeToCreate.borderWidth ?? 1,
+    ...(nodeToCreate.borderColor ? { borderColor: nodeToCreate.borderColor } : {}),
     borderStyle: nodeToCreate.borderStyle ?? 'solid',
     borderOpacity:
       nodeToCreate.opacity === 0
@@ -469,6 +483,8 @@ async function createAIConversationNode(
     backgroundNote.v2?.toBack()
     slate.v2?.removeNode(nodeToCreate.id)
   }
+  // (the height its words need when they don't fit the planned one: drawn-layout.mjs makes room)
+  return needs
 }
 
 // async function updateAINode(aiContent, slate, collaboratorInstanceId) {

@@ -46,10 +46,10 @@ export function createAddressPlaces({ key, hashedFrom }) {
 
 /**
  * The UTC day (ms) of an address counter's key, or null for any other key. The forms ever written: `address:<place>:<day>`
- * with an optional count name (guest, agent, agent-guest), the place an IP address, an IPv6 /64, or a hash.
+ * with an optional count name (guest, agent, agent-guest, unmade), the place an IP address, an IPv6 /64, or a hash.
  */
 export function addressRowDay(id) {
-  const parts = typeof id === 'string' ? /^address:(?:(?:guest|agent|agent-guest):)?(.+):(\d{4}-\d{2}-\d{2})$/.exec(id) : null
+  const parts = typeof id === 'string' ? /^address:(?:(?:guest|agent|agent-guest|unmade):)?(.+):(\d{4}-\d{2}-\d{2})$/.exec(id) : null
   if (!parts) return null
   const [, place, day] = parts
   if (!isAddressHash(place) && !isIP(place) && !(place.endsWith('/64') && isIP(place.slice(0, -3)) === 6)) return null

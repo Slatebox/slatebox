@@ -84,6 +84,11 @@ export function frameOf(slate) {
   return null
 }
 
+/** How many infographics the slate holds: an export's picture has them all (frameOf). */
+export const pagesOf = (slate) => noteOptions(slate).filter((o) => o.sbPart?.slot === 'backdrop').length
+/** What a file is named after: the infographic, or the slate when it holds several. */
+export const exportTitleOf = (slate, record = recordOf(slate)) => (pagesOf(slate) > 1 ? null : record?.content?.title) || slate?.options?.name
+
 /** The frame preset's size for a preset id (portrait when unknown). */
 export const presetSize = (preset) => FRAME_PRESETS[preset] || FRAME_PRESETS.portrait
 

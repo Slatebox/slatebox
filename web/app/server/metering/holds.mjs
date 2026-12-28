@@ -91,7 +91,16 @@ export async function holdFree(io, { payerId, kind, countsAsDraft, draftsPerDay,
         ? ['counters', keys.global, { heldMicros: hold }, [{ sum: { freeMicros: 1, heldMicros: 1 }, max: globalCap - hold }]]
         : ['counters', keys.global, { heldProMicros: hold }, []],
     ], now)
-    if (ok) return { ok: true, route: 'free', holdMicros: hold, leftMicros: hold, draft, keys, ...(!enforceGlobal && { pro: true }) }
+    if (ok) {
+      const rows = [
+        { key: keys.day, fields: ['heldMicros'], caps: [{ sum: { freeMicros: 1, heldMicros: 1 }, max: perDay, held: 'heldMicros' }] },
+        { key: keys.month, fields: ['heldAiMicros'], caps: [{ sum: { aiMicros: 1, heldAiMicros: 1 }, max: free.aiMicrosPerMonth, held: 'heldAiMicros', shared: Boolean(monthCounter) }] },
+        enforceGlobal
+          ? { key: keys.global, fields: ['heldMicros'], caps: [{ sum: { freeMicros: 1, heldMicros: 1 }, max: globalCap, held: 'heldMicros', shared: true }] }
+          : { key: keys.global, fields: ['heldProMicros'], caps: [] },
+      ]
+      return { ok: true, route: 'free', holdMicros: hold, leftMicros: hold, draft, keys, rows, ...(!enforceGlobal && { pro: true }) }
+    }
   }
   return refuse('ai-today')
 }
@@ -109,7 +118,7 @@ export async function holdPlan(io, { keys, ceilingMicros, estimateMicros, global
     if (left < need) return refuse('ai-paused')
     const hold = Math.max(1, Math.min(ceilingMicros, left))
     if (await io.incIf('counters', keys.global, { heldMicros: hold }, [{ sum: { freeMicros: 1, heldMicros: 1 }, max: globalCap - hold }], now)) {
-      return { ok: true, route: 'plan', holdMicros: hold, leftMicros: hold, keys }
+      return { ok: true, route: 'plan', holdMicros: hold, leftMicros: hold, keys, rows: [{ key: keys.global, fields: ['heldMicros'], caps: [{ sum: { freeMicros: 1, heldMicros: 1 }, max: globalCap, held: 'heldMicros', shared: true }] }] }
     }
   }
   return refuse('ai-paused')
@@ -128,7 +137,7 @@ export async function holdStaff(io, { keys, ceilingMicros, estimateMicros, capMi
     if (left < need) return refuse('staff-cap')
     const hold = Math.max(1, Math.min(ceilingMicros, left))
     if (await io.incIf('counters', keys.staff, { heldStaffMicros: hold }, [{ sum: { staffMicros: 1, heldStaffMicros: 1 }, max: capMicros - hold }], now)) {
-      return { ok: true, route: 'staff', holdMicros: hold, leftMicros: hold, keys }
+      return { ok: true, route: 'staff', holdMicros: hold, leftMicros: hold, keys, rows: [{ key: keys.staff, fields: ['heldStaffMicros'], caps: [{ sum: { staffMicros: 1, heldStaffMicros: 1 }, max: capMicros, held: 'heldStaffMicros', shared: true }] }] }
     }
   }
   return refuse('staff-cap')
@@ -155,7 +164,8 @@ export async function holdWallet(io, { walletId, estimateMicros, ceilingMicros, 
       { absent: 'refunding' }, { notTrue: 'frozen' }, { sum: { heldMicros: 1, balanceMicros: -1 }, max: -hold },
     ], now)
     if (ok) {
-      return { ok: true, route: 'balance', walletId, holdChargeMicros: hold, leftChargeMicros: hold, ceilingMicros: Math.floor(hold * 100 / (100 + marginPercent)) }
+      const rows = [{ store: 'wallets', key: walletId, fields: ['heldMicros'], guards: [{ absent: 'refunding' }, { notTrue: 'frozen' }], caps: [{ sum: { heldMicros: 1, balanceMicros: -1 }, max: 0, held: 'heldMicros' }] }]
+      return { ok: true, route: 'balance', walletId, marginPercent, holdChargeMicros: hold, leftChargeMicros: hold, ceilingMicros: Math.floor(hold * 100 / (100 + marginPercent)), rows }
     }
   }
   return refuse('balance')
@@ -172,6 +182,98 @@ export function takeFromHold(hold, { costMicros, chargeMicros }) {
   const take = Math.min(chargeMicros, hold.leftChargeMicros)
   hold.leftChargeMicros -= take
   return take
+}
+
+/**
+ * More for a request that is running and keeps every call inside its hold (call-budget.mjs): a run starts on its usual
+ * cost, and before it stops for want of money it takes what is really left, under every cap its hold was taken under
+ * (hold.rows, each one conditional update, all or none).
+ * Adds wantMicros, or as much as there is while spareMicros stays free, or leastMicros when only that fits; nothing when
+ * even that does not.
+ * → { micros } added (0: none), and then short: 'left' (it is spent), 'busy' (another request of theirs holds it) or
+ *   'crowded' (other people's running requests hold it). onShort(micros) is told how much was missing on the tightest row
+ */
+export async function raiseHold(io, hold, { wantMicros, leastMicros, spareMicros = 0, now, onShort }) {
+  if (!hold?.rows || hold.released || hold.freed) return { micros: 0, short: 'left' }
+  const inRow = (micros) => (hold.route === 'balance' ? withMargin(micros, hold.marginPercent) : micros)
+  const need = inRow(Math.max(1, Math.ceil(leastMicros)))
+  // whole: the rows go on holding what it spent too, until it is known whether something was made (when-made.mjs)
+  const own = hold.route === 'balance' ? (hold.whole ? hold.holdChargeMicros : hold.leftChargeMicros) : hold.whole ? hold.holdMicros : hold.leftMicros
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const docs = await Promise.all(hold.rows.map(row => io.get(row.store || 'counters', row.key)))
+    let room = Infinity
+    let short = null
+    hold.rows.forEach((row, i) => {
+      for (const { sum, max, held, shared } of row.caps) {
+        const left = max - Object.entries(sum).reduce((n, [field, weight]) => n + weight * (docs[i]?.[field] || 0), 0)
+        room = Math.min(room, left)
+        // spent for good on any one of them: waiting changes nothing, so that is what is said
+        if (left < need && short !== 'left') short = left + Math.max(0, (docs[i]?.[held] || 0) - own) < need ? 'left' : shared ? 'crowded' : 'busy'
+      }
+    })
+    if (room < need) { onShort?.(need - room); return { micros: 0, short } }
+    const add = Math.max(need, Math.min(inRow(Math.ceil(wantMicros)), room - spareMicros))
+    const ok = await applyAll(io, hold.rows.map(row => [row.store || 'counters', row.key, Object.fromEntries(row.fields.map(field => [field, add])), [
+      ...(row.guards || []), ...row.caps.map(({ sum, max }) => ({ sum, max: max - add })),
+    ]]), now)
+    if (!ok) continue
+    // written down after the rows are held; a lease that is gone means the whole hold was given back (hold-leases.mjs)
+    // (an error: nobody knows whether it was written, so the rows stay held and the request does not count on it)
+    // (nor does a request that ended while this was being asked: its hold was given back without these)
+    const kept = hold.released ? false : hold.leaseId ? await io.leases.take(hold, -add).catch(error => { console.error('[meter] a hold could not be updated', error.message); return null }) : true
+    if (!kept) {
+      if (kept === false) for (const row of hold.rows) await io.add(row.store || 'counters', row.key, Object.fromEntries(row.fields.map(field => [field, -add])), now)
+      return { micros: 0, short: 'left' }
+    }
+    if (hold.route === 'balance') {
+      hold.holdChargeMicros += add
+      hold.leftChargeMicros += add
+      const ceiling = Math.floor(hold.holdChargeMicros * 100 / (100 + hold.marginPercent))
+      const micros = ceiling - hold.ceilingMicros
+      hold.ceilingMicros = ceiling
+      return { micros }
+    }
+    hold.holdMicros += add
+    hold.leftMicros += add
+    return { micros: add }
+  }
+  return { micros: 0, short: 'crowded' }
+}
+
+/**
+ * Gives back everything a running request still holds and did not spend, for the request that runs inside it
+ * (meter-core.mjs lend); its uses and drafts stay taken. Its lease shrinks before the rows do (hold-leases.mjs).
+ * owed: what its calls so far cost, each in micro-dollars, where they are charged only when it ends (context.mjs
+ * allOrNothing). That stays held for it: given back, the inner request could spend it a second time.
+ * → how much less it may spend, in micro-dollars of cost (0: nothing was given back, and it holds what it held)
+ */
+export async function lowerHold(io, hold, now, owed = []) {
+  if (!hold?.rows || hold.released || hold.freed) return 0
+  const balance = hold.route === 'balance'
+  const left = (balance ? hold.leftChargeMicros : hold.leftMicros) - owed.reduce((sum, micros) => sum + (balance ? withMargin(micros, hold.marginPercent) : micros), 0)
+  if (!(left > 0)) return 0
+  // taken out first, so nothing that runs meanwhile counts on it
+  hold[balance ? 'leftChargeMicros' : 'leftMicros'] -= left
+  if (hold.leaseId) {
+    const kept = await io.leases.take(hold, left).catch(error => { console.error('[meter] a hold could not be updated', error.message); return null })
+    if (kept === false) return 0
+    // nobody knows whether it was written: the rows were not touched, so it holds what it held
+    if (!kept) { hold.leftMicros += left; return 0 }
+  }
+  for (const row of hold.rows) {
+    // one that cannot be given back stays held, never too little
+    await io.add(row.store || 'counters', row.key, Object.fromEntries(row.fields.map(field => [field, -left])), now)
+      .catch(error => console.error('[meter] a hold could not be given back', error.message))
+  }
+  if (balance) {
+    hold.holdChargeMicros -= left
+    const ceiling = Math.floor(hold.holdChargeMicros * 100 / (100 + hold.marginPercent))
+    const micros = hold.ceilingMicros - ceiling
+    hold.ceilingMicros = ceiling
+    return micros
+  }
+  hold.holdMicros -= left
+  return left
 }
 
 // Gives back what a finished request did not spend, and its draft when it failed.

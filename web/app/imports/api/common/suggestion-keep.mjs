@@ -4,6 +4,7 @@
 // is kept (3D: solids/suggested.mjs) applies the same operations to its own copy (keptSlate), so what a person is shown is
 // what Keep stores. Pure: no Meteor, no database.
 import { CONNECTOR_STYLE_KEYS, NODE_KEYS, applyPlanToJSON, readConnector, readNote, readPhoto, readPhotoValue } from 'slateboxjs/operations'
+import { INFOGRAPHIC_PREFIX } from './infographics/prefix.mjs'
 import { readWritableNote } from './note-write.mjs'
 import { WORDS_STAY } from './suggestion-view.mjs'
 
@@ -237,7 +238,7 @@ const around = (outer, inner) => outer && inner && outer.width * outer.height > 
  * may see. Changes none of them. → {
  *   landing: [{ action, item }] what lands, in the order it lands, with what comes along;
  *   refused: [{ action, item, why }];
- *   batches: [[{ entry (null for the order of framed notes), operations }]] the saves, one after the other;
+ *   batches: [[{ entry (null for the order of framed notes and of a page under its lines), operations }]] the saves, one after the other;
  *   onSlate: the ids of the notes there now;
  *   pagesGoing: the ids of the pages of a design that are taken away }
  */
@@ -288,12 +289,24 @@ export function planKeep(nodes, actions, picked) {
   }
   // (a line picked with the note at its end is a changed line's half too)
   picked = withWholeLines(picked)
-  // new notes largest first: a frame is added (and drawn) before the notes it holds
-  const area = ({ item }) => {
-    const b = item.kind === 'add' ? boxOf(item.node) : null
+  // New notes largest first: a frame is added (and drawn) before the notes it holds. An infographic's notes stand in the
+  // order it was painted in, its page first: they land together, where the largest of them would.
+  const place = new Map(pendingOf(actions).map(({ item }, i) => [item.id, i]))
+  const pageOf = ({ action, item }) => {
+    const prefix = item.kind === 'add' ? INFOGRAPHIC_PREFIX.exec(item.nodeId ?? '')?.[0] : null
+    return prefix ? `${action._id ?? action.id} ${prefix}` : null
+  }
+  const own = (entry) => {
+    const b = entry.item.kind === 'add' ? boxOf(entry.item.node) : null
     return b ? b.width * b.height : 0
   }
-  // (and a page moves before the notes on it: each save puts a note where it was suggested, and a page after it would carry it on)
+  const largest = new Map()
+  for (const entry of picked) {
+    const page = pageOf(entry)
+    if (page) largest.set(page, Math.max(largest.get(page) ?? 0, own(entry)))
+  }
+  const area = (entry) => largest.get(pageOf(entry)) ?? own(entry)
+  // (and a page of a design moves before the notes on it: each save puts a note where it was suggested, and a page after it would carry it on)
   const pagesOnSlate = new Set(nodes.filter((node) => node?.options?.page).map(nodeIdOf))
   const pageFirst = ({ item }) => (['update', 'remove'].includes(item.kind) && pagesOnSlate.has(item.nodeId) ? 0 : 1)
   // (a changed line lands, or is refused, as one: its two halves side by side)
@@ -304,7 +317,7 @@ export function planKeep(nodes, actions, picked) {
       else left.add(was.id) // its new half will not land any more: the line is never taken away for it
     }
   const order = ({ item }) => ORDER[wasOf.has(item.id) ? 'changed' : item.kind]
-  picked.sort((a, b) => order(a) - order(b) || pageFirst(a) - pageFirst(b) || area(b) - area(a))
+  picked.sort((a, b) => order(a) - order(b) || pageFirst(a) - pageFirst(b) || area(b) - area(a) || place.get(a.item.id) - place.get(b.item.id))
   const adding = new Set(picked.filter(({ item }) => item.kind === 'add').map(({ item }) => item.nodeId))
   const pagesOf = (entries) => new Set(entries.filter(({ item }) => item.kind === 'remove' && pagesOnSlate.has(item.nodeId)).map(({ item }) => item.nodeId))
   const removing = pagesOf(picked)
@@ -346,6 +359,12 @@ export function planKeep(nodes, actions, picked) {
       if (inner && !inner.locked && around(outer, inner)) enclosed.add(id)
     }
   }
+  // An infographic's page, and the cards of its sections whose notes are joined by lines, go to the very back: lines
+  // are painted over the run of notes there only (infographics/compile.mjs says it for a page that is saved at once).
+  const joined = new Set(landing.filter(({ item }) => item.kind === 'link').flatMap(({ item }) => [item.association.parentId ?? item.parentId, item.association.childId]))
+  const adds = landing.filter(({ item }) => item.kind === 'add').map(({ item }) => item.node?.options ?? {})
+  const joinedGroups = new Set(adds.filter((o) => o.groupId && joined.has(o.id)).map((o) => o.groupId))
+  const underLines = adds.filter((o) => (o.sbPart?.section === 'page' ? ['backdrop', 'glow'] : joinedGroups.has(o.groupId) ? ['card'] : []).includes(o.sbPart?.slot)).map((o) => o.id)
   // The engine takes at most KEEP_OPS_PER_SAVE operations in one plan, and an agent's answer (a
   // recipe's first diagram: 31 notes and 19 lines) can hold more: it is saved in as few saves as
   // that allows, in order (new notes before the lines that join them), never splitting an item.
@@ -371,12 +390,13 @@ export function planKeep(nodes, actions, picked) {
     size += operations.length
   }
   if (batch.length) batches.push(batch)
-  // The enclosed notes come in front after the last save that adds a note (in it when it has room).
-  if (enclosed.size && batches.length) {
-    const front = { kind: 'update_nodes', target: { ids: [...enclosed] }, changes: { order: 'front' } }
+  // The enclosed notes come in front, and a page under its lines, after the last save that adds a note (in it when it has room).
+  const orders = [[[...enclosed], 'front'], [underLines, 'back']].filter(([ids]) => ids.length)
+    .map(([ids, order]) => ({ kind: 'update_nodes', target: { ids }, changes: { order } }))
+  if (orders.length && batches.length) {
     const last = batches[batches.length - 1]
-    if (size + 1 <= KEEP_OPS_PER_SAVE) last.push({ entry: null, operations: [front] })
-    else batches.push([{ entry: null, operations: [front] }])
+    if (size + orders.length <= KEEP_OPS_PER_SAVE) last.push({ entry: null, operations: orders })
+    else batches.push([{ entry: null, operations: orders }])
   }
   return { landing, refused, batches, onSlate, pagesGoing }
 }

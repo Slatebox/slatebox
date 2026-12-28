@@ -312,6 +312,7 @@ export const offWords = (message) => (message && message !== DEFAULT_OFF && mess
  *   allowed(user) → throws the meter's refusal (a guest: the guest allowance), or resolves
  *   lock(userId) → release() | null                one turn at a time per person
  *   run(userId, fn)                                runAIAction({ feature: 'start.interview', userId }, fn)
+ *   nothingMade?()                                 the running turn got no answer: it costs nothing (context.mjs markNothingMade)
  *   request(opts) → req()'s answer
  *   files?: { claim(user, shareId | null, ids) → rows (theirs, and of this slate), open(rows, userId, work(files)) }: the files
  *            attached to a message (input.files: ids), read only once the turn is allowed (server/chat-files)
@@ -322,6 +323,8 @@ export const offWords = (message) => (message && message !== DEFAULT_OFF && mess
  * }
  */
 export function createStartInterview(deps) {
+  // no answer from the agent: the page goes on without it, and the turn costs nothing
+  const noAnswer = () => { deps.nothingMade?.(); return FALLBACK }
   const text = deps.text || promptText
 
   async function known(user) {
@@ -410,7 +413,7 @@ export function createStartInterview(deps) {
         }
         const opts = talkRequest({ site: site.slice(0, 8000), siteNote: notes.join(' '), guesses, history, message: words, planNow, text, files, ...(await deps.talk.fromFiles?.(user, input.shareId) && { quiet: true }) })
         const answer = await deps.request({ ...opts, userId: user._id })
-        if (fallsBack(answer) && !guesses.length) return FALLBACK
+        if (fallsBack(answer) && !guesses.length) return noAnswer()
         if (answer?.abort) {
           if (answer.disabled) throw new StartError('turned-off', offWords(answer.abortMessage), 403)
           if (answer.unusable && !answer.chosenLabel) throw new StartError('no-model', START_WORDS.noModel, 409)
@@ -427,7 +430,7 @@ export function createStartInterview(deps) {
         } catch {
           // an unusable answer still offers the sites it found: the server's own question and chips
           if (guesses.length) return guessTurn({ question: '' }, guesses)
-          return FALLBACK
+          return noAnswer()
         }
       }))
       deps.talk.event?.(user, 'start-site', sites)
@@ -520,7 +523,7 @@ export function createStartInterview(deps) {
           const { facts, tools } = await known(user)
           const opts = startRequest({ facts, tools, history, message: words, planNow, text, files })
           const answer = await deps.request({ ...opts, userId: user._id })
-          if (fallsBack(answer)) return FALLBACK
+          if (fallsBack(answer)) return noAnswer()
           if (answer?.abort) {
             if (answer.disabled) throw new StartError('turned-off', offWords(answer.abortMessage), 403)
             if (answer.unusable && !answer.chosenLabel) throw new StartError('no-model', START_WORDS.noModel, 409)
@@ -531,7 +534,7 @@ export function createStartInterview(deps) {
             const keep = [...history.filter((t) => t.role === 'user').map((t) => t.content), words, files?.words ?? ''].join('\n')
             return usSpellingTurn(readStartTurn({ toolCall: answer?.toolCall || null, text: textOf(answer?.message) }, { planOnly: mustPlan(history, planNow) }), { keep })
           } catch {
-            return FALLBACK
+            return noAnswer()
           }
         }))
         if (turn === FALLBACK) {

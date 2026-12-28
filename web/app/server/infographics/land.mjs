@@ -122,8 +122,9 @@ export async function landOnSlate(principal, slate, operations, ctx, { message, 
   // settings held with the suggestion: saved when a person keeps it, never before (Discard leaves the slate as it was)
   const held = principal.kind === 'agent' ? recordOnly(settings) : settings
   let noted
-  // suggestOnly: the edit carries the person's yes to numbers, which only their Keep gives (never a direct save)
-  if (principal.kind === 'agent' && suggestOnly) {
+  // suggestOnly: the edit carries the person's yes to numbers, which only their Keep gives (never a direct save). In Ask
+  // Slatebox they have pressed it (personKeeps), on a preview that names those numbers.
+  if (principal.kind === 'agent' && suggestOnly && !principal.personKeeps) {
     if (!suggests) throw problem(403, 'needs_person', 'Only the person says yes to numbers with no source: ask them to make it.')
     noted = await suggestToCanvas(principal, { ...plan(notes), settings: held }, base, await ctx.deps.presence.identify(principal, slate))
   } else if (principal.kind === 'agent') {
@@ -154,10 +155,11 @@ export async function landOnSlate(principal, slate, operations, ctx, { message, 
 
 /**
  * A re-layout's landing: ALWAYS a suggestion people keep or discard (an agent's, or a person's filed as the Slatebox
- * agent's), never a direct save; mode preview places nothing. 501 where this server takes no suggestions.
+ * agent's), never a direct save; mode preview places nothing. 501 where this server takes no suggestions. One a person
+ * keeps in Ask Slatebox (principal.personKeeps) was offered to them there, so it is saved: never a second thing to keep.
  */
 export async function suggestOnSlate(principal, slate, operations, ctx, { message }) {
-  if (ctx.mode === 'preview') return landOnSlate(principal, slate, operations, ctx, { message })
+  if (ctx.mode === 'preview' || principal.personKeeps) return landOnSlate(principal, slate, operations, ctx, { message })
   if (!(ctx.deps.suggestions && ctx.deps.presence?.identify)) throw problem(501, 'not_available', 'Suggestions are not available on this server, so a re-layout cannot be offered to keep or discard.')
   if (principal.kind === 'agent') return landOnSlate(principal, slate, operations, ctx, { message, suggestOnly: true })
   return landOnSlate(principal, { ...slate }, operations, { ...ctx, mode: 'save' }, { message, propose: true })

@@ -233,6 +233,12 @@ and `value`) through `model.writeBack`; the section then recompiles.
 - All three are bindable in AI control.
 - `images.accent` follows `images` while unbound (the existing image surface). An admin binds
   OpenAI gpt-image-2.6 (Flare or Sunburst) later.
+- **Charged when made** (owner, 2026-12-21): a person pays for a plan, a change in words or a hero picture only when it
+  reaches a slate (`runAIAction` `whenMade`, `infographics/kept.mjs`, `metering/when-made.mjs`). A plan's content
+  sent back as `content` uses that plan only when the request names it (`planId`). Discard in Ask Slatebox gives a waiting plan back (`canvasConversation.discard`).
+  A failure charges nobody, ever. A finished preview nobody kept is free only so many times a day; past that it is
+  charged when it is shown (`metering/unmade-limit.mjs`). In Ask Slatebox the page says when that is
+  (`canvasConversation.shown`), so one canceled before it was there is charged to nobody.
 - **Allowance:** add `infographic` and `infographic-hero` to `metering/agent-allowance.mjs`
   `AGENT_FEATURES`, so both count against the free agent allowance. Add prices in
   `metering/prices.mjs` if the meter needs them.
@@ -299,10 +305,10 @@ and touches nothing else there.
 ## 7. Picker, frame, export, Canva (AppD: A5, P2-1)
 
 **Picker** (`imports/ui/components/infographics/`)
-- The fact-sheet card ("Here's what I'll use", with unsourced numbers flagged and a "Use it"
-  per fact).
 - Three live previews side by side: read-only engine mounts of each variant's operations, like
   `BrandPreviewSlate.jsx`.
+- Under them, the fact-sheet card ("Here's what I'll use", with unsourced numbers flagged and a "Use it"
+  per fact).
 - Pick, or "more like B but warmer", which goes back to AppC's update.
 - Frame preset switch (`FRAME_PRESETS`).
 
@@ -372,7 +378,19 @@ the slate never does it on its own; an agent hands the person the editable PPTX 
 - Modes: `save`, `preview`, `propose`. The default for agents is `propose`.
 
 `update` takes section data patches, a theme, a frame, a layout or a whole content, and
-recompiles only what changed.
+recompiles only what changed. Content that came from a plan names it (`planId`), and that plan is then used.
+
+Notes that a board keeps back until it is answered are never read, printed or sent to a model, whoever asks: `plan` and
+`create` read the slate as every reader has it (`plan.mjs readersSlate`), and the answer says how many were left out. Asked
+for such notes only, they answer 400 `notes_hidden` before anything runs.
+
+A slate may hold several infographics. The first one's note ids start with `ig-1-`. Each later one takes the next
+prefix that no note there uses, also none in a waiting suggestion, and is placed to the right of what is there. The
+facts its notes cite carry the prefix too (`ig-2-f1`). The slate's record is of the one made last, so `update`,
+`relayout`, `hero` and `get` are about that one, and they never touch another one's notes (`model.mjs ownNotes`). Once none of its notes are left they answer
+404 `no_infographic` (`shared.mjs recordOf`); an undo puts the record before it back with the notes.
+On a slate that holds other notes a page ends with an `update_nodes` that sends its backdrop, its glows and the cards
+under its connectors to the back: the engine paints lines over the run of notes there only.
 
 **Files and contract**
 - One file per action under `server/actions/infographics/`, listed in
@@ -465,7 +483,7 @@ fact-check the Miro piece before any public use.
   (THEME_IDS, THEME_FONTS, themes.mjs, themeById) are left for the integrator to rename.
 - 2026-12-03 G1 fix (fix/infographics-g1): CONFIG_DEFAULTS gains the answer caps `factsMaxTokens` 4000,
   `planMaxTokens` 3000 and `critiqueMaxTokens` 600 (bounded in server/infographics/config.mjs). A plan run is
-  priced whole before its first call (server/infographics/cost.mjs) and the meter holds that; the plan is asked
+  priced whole before its first call (server/infographics/cost.mjs) and the meter held that; the plan is asked
   for as structured output with a strict schema (content.mjs planSchema) and normalized before it is checked;
   infographics.create answers with the plan's `looks` for the conversation's Compare looks (VariantPicker).
 - 2026-12-03 G2 fix (fix/infographics-g2): `planMaxTokens` is 6000 (G1 run 2's plans ran past 3000) and the
@@ -476,6 +494,24 @@ fact-check the Miro piece before any public use.
   roles' Noun Project icons; Ask Slatebox makes an explicit infographic ask with infographics.create.
 - 2026-12-07 native slates (feat/infographic-native-slate, workstream A): §12 replaces the record (§2.3), the
   write-back and the locked page. RECORD_VERSION is 2; the v1 record is read only by the migration.
+- 2026-12-21 first-try fix (fix/first-infographic-1221): a run starts when a short one with the longest answers on
+  record fits (cost.mjs `startMicros`), not its most. The meter sets aside `holdMicros` (Slatebox pays) or up to
+  `ceilingMicros` (Pro, a balance), budget.mjs caps every call to what is still set aside, and asks the meter for more
+  (up to `mostMicros`) before it cuts or stops anything. When there is no more: part of the sources, fewer facts, a
+  shorter plan without a drawing, no retry, no repair, no last look. `leftOut` says which, and what was asked for that the
+  page lacks. A run that cannot finish ends 402 `over_budget`.
+- 2026-12-21 wire schemas (fix/infographic-schema-1221): the plan, the change and the fact sheet go on the wire with one
+  form (`anyOf`) per section kind or kind of fact, each requiring what its check requires (server/infographics/wire.mjs,
+  built from KIND_DATA_SCHEMAS). Each request carries its flat schema too (`flatSchema`), sent where a model's `anyOf` is
+  off in AI control, once after a 400, 422 or 500, and when the money there is, set aside or still to be, is too short for the longer one
+  (budget.mjs `roomy`). The repair turn shows a correct section of each kind refused.
+  `plan_unusable`, `plan_incomplete`, `edit_unusable` and `edit_unfit` end an Ask Slatebox turn
+  (server/infographics/refusals.mjs), and so does any 5xx from `infographics.create`, `update` or `plan`, a limit or a model that cannot do it, in its own words,
+  each with what it did not cost (`budget.mjs notCharged`). A failed infographic of the turn holds nothing afterward,
+  and neither does one whose numbers have no source (`needs_approval`): the chat has no way to say yes to them, so its plan is given
+  back when the turn ends. Over the API that plan still waits 30 minutes for its `approve`.
+  A change in words (`instructions`) that cannot be laid out is repaired once in the same agent request, then refused with
+  `edit_unfit`; sections the caller wrote itself are still refused with `invalid_content` and its problems.
 
 ## 12. Native slates (v2): every infographic is an ordinary slate
 
@@ -499,7 +535,7 @@ listener that writes edits back, and no reflow that puts back a deleted note or 
 - **Provenance.** `options.infographic = { v: 2, provenance: { contentHash, look: { styleId, layout, frame, seed?,
   box?, prefix? }, content, builtAt?, from?: { itemId, version? }, hero?, prompts? } }` (`RECORD_SCHEMA`). Inert:
   nothing draws, listens to or lays out a slate from it. An agent may re-lay out from its facts (I3), always as a
-  suggestion.
+  suggestion. In Ask Slatebox the preview is that suggestion: the person's Keep saves the change, once.
 - **Present.** Library content and copies carry `deck` (one framing per section group, made at compile time).
 
 ### I2. Library content

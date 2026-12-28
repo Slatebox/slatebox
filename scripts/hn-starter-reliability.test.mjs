@@ -73,15 +73,15 @@ test('an ask the agent could not turn into a change gives its use back; what it 
   assert.equal(counter(w, `address:agent-guest:${ADDRESS}:${dayKey(NOW)}`)[AGENT_FIELD], 0, 'nor the address\'s')
   assert.equal(dayRow(w).agentMicros, LOOK + DRAFT, 'its cost still counts on the day')
   assert.equal(dayRow(w).agentHeldMicros, 0)
-  // an ask that drew keeps its use; one that failed after spending without saying so keeps it too (as before)
+  // an ask that drew keeps its use; one that failed in any other way gave the person nothing either, and gives it back
   await runAIAction(meter, async () => { await call(LOOK) })
   await assert.rejects(runAIAction(meter, async () => { await call(LOOK); throw new Error('later failure') }), /later failure/)
-  assert.equal(dayRow(w)[AGENT_FIELD], 2)
+  assert.equal(dayRow(w)[AGENT_FIELD], 1)
 })
 
 test('canvasConversation.preview meters an ask with CANVAS_ASK_METER and marks a ChatUnavailable as nothing made', () => {
   const source = read('web/app/server/methods/canvas-conversation.js')
-  assert.match(source, /runAIAction\(CANVAS_ASK_METER, turn\)/)
+  assert.match(source, /runAIAction\(CANVAS_ASK_METER, kept\)/)
   assert.doesNotMatch(source, /runAIAction\(\{ feature: 'workshop' \}, turn\)/)
   assert.match(source, /if \(useAI && \(error instanceof ChatUnavailable \|\| error\?\.error === 'stale'\)\) markNothingMade\(\)/)
 })

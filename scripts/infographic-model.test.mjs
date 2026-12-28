@@ -170,6 +170,25 @@ test('cite: a fact on a note keeps its source; an unsourced or computed one says
   assert.ok(checkCite({ facts: [{ ...days, status: 'maybe' }] }).length > 0)
 })
 
+test('a second page on the slate is never taken for the current one: another infographic, or this one pasted under new ids', () => {
+  const c = compile(REMOTE_WORK, { styleId: 'editorial', layout: 'grid', frame: 'portrait' })
+  const page = (ids, dx) => c.operations.filter((op) => op.kind === 'add_nodes').map((op) => ({ options: { id: ids(op.ids[0]), text: op.text, xPos: op.x + dx, yPos: op.y, width: op.width, height: op.height, sbPart: op.style.part } }))
+  const current = page((id) => id, 0)
+  const alone = recordView({ options: { infographic: c.record }, nodes: current })
+  assert.ok(Object.keys(alone.sections).length > 1)
+  // each beside it, a page's width away and more
+  for (const [name, ids] of Object.entries({ another: (id) => id.replace(/^ig-[0-9a-z]+/, 'ig-zz9'), pasted: (id) => `p${hashOf(id)}` })) {
+    const second = page(ids, 3000)
+    const free = (id, xPos) => ({ options: { id, text: 'By hand', xPos, yPos: 200, width: 60, height: 40 } })
+    const slate = { options: { infographic: c.record }, nodes: [...current, ...second, free('over-it', 300), free('over-the-second', 3300)] }
+    const view = recordView(slate), own = model.ownNotes(slate, view)
+    assert.deepEqual(view.sections, alone.sections, name)
+    assert.ok(current.every(({ options }) => own(options)), name)
+    assert.ok(!second.some(({ options }) => own(options)), name)
+    assert.deepEqual([own(slate.nodes.at(-2).options), own(slate.nodes.at(-1).options)], [true, false], `${name}: a person's note belongs to the page it lies on`)
+  }
+})
+
 test('citesOf gathers the facts the notes cite; without cite it falls back to the provenance and the notes\' parts', () => {
   const c = compile(REMOTE_WORK, { styleId: 'editorial', layout: 'grid', frame: 'portrait', engine: FULL_SUPPORT })
   // a slate as the engine stores cite (E1: options.cite)

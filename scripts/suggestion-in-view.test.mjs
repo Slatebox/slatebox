@@ -4,7 +4,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { WORDS_STAY, leftWords, notKeptWords, wordsLeftOut, CHOICE_WORDS, actionChoice, groupBox, placedActionId, suggestionView } from '../web/app/imports/api/common/suggestion-view.mjs'
+import { createRequire } from 'node:module'
+import { WORDS_STAY, leftWords, notKeptWords, wordsLeftOut, CHOICE_WORDS, actionChoice, groupBox, placedActionId, suggestionView, wholePageCss } from '../web/app/imports/api/common/suggestion-view.mjs'
+import { compile } from '../web/app/imports/api/common/infographics/compile.mjs'
 import { usedLookWords } from '../web/app/imports/ui/components/infographics/picker-model.mjs'
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
@@ -95,14 +97,18 @@ test('Use this one offers Keep and Discard in the conversation and asks the canv
   assert.match(page, /const actionId=placedActionId\(placed\)/)
   assert.match(page, /\.\.\.\(actionId && \{suggestion:\{actionId\}\}\)/)
   assert.match(page, /if\(actionId\) revealSuggestion\(shareId,actionId\)/)
+  // the preview it replaces must not give the earlier view back on its way out: that hid the look just placed
+  assert.match(page, /if\(actionId\) onStay\?\.\(\)\n\s*if\(actionId\) revealSuggestion/)
   assert.match(page, /: turn\.suggestion \? <SuggestionChoice shareId=\{shareId\} actionId=\{turn\.suggestion\.actionId\} \/>/)
   const looks = read('web/app/imports/ui/components/infographics/InfographicLooks.jsx')
   assert.match(looks, /const placed = await Meteor\.callAsync\('infographics\.create', input\)/)
   assert.match(looks, /onUsed\?\.\(index, placed\)/)
   // the canvas moves once the group is drawn, both when the drawing loads and when the list changes
   const listener = read('web/app/imports/ui/components/AgentPresenceListener.jsx')
-  assert.match(listener, /drawGhosts\(latest\.current\.actions\)\n\s+revealRef\.current\(\)/)
-  assert.match(listener, /drawGhosts\(actions\)\n\s+revealRef\.current\(\)/)
+  // drawn when the drawing code arrives and when the suggestions change: the view follows right after, both times
+  assert.equal((listener.match(/showGhosts\(\)\n\s+revealRef\.current\(\)/g) || []).length, 2)
+  // (what a Keep is about is what was drawn: drawGhosts keeps it)
+  assert.match(listener, /function showGhosts\(\) \{[^}]*\n\s+drawGhosts\(withoutLanded\(latest\.current\.actions, landed\.current\)\)\n\s+\}/)
   assert.match(listener, /const next = suggestionView\(group,/)
   assert.equal(usedLookWords(1), 'Placed look B on the slate as a suggestion. Keep or discard it here or on the slate.')
   assert.equal(usedLookWords(0, { suggested: false }), 'Placed look A on the slate.')
@@ -126,4 +132,59 @@ test('a press that closes the agent\'s panel closes no notice: each that can sta
     assert.ok(notices.length, file)
     for (const notice of notices) assert.match(notice, /^[^;]*?onClose=\{\(_, reason\) => \{ if \(reason !== 'clickaway'\)/, file)
   }
+})
+
+// ---------- a look that waits is one page (2026-12-24) ----------
+const engine = createRequire(new URL('../web/app/package.json', import.meta.url))
+test('an infographic that waits for Keep has one outline, around its page, and its notes look as they will', async () => {
+  const { applyPlanToJSON } = await import(engine.resolve('slateboxjs/operations'))
+  const { operations } = compile({ v: 1, lang: 'en', title: 'From cherry to cup', kicker: 'Coffee', keyMessage: 'How it is made', facts: [], sections: [
+    { id: 'hero', kind: 'hero', data: { concept: 'coffee', mode: 'vector' } },
+    { id: 's', kind: 'process', heading: 'Steps', data: { steps: [{ label: 'Pick' }, { label: 'Wash' }, { label: 'Roast' }] } }] }, { styleId: 'editorial', layout: 'stack', origin: { x: 0, y: 0 }, seed: 1 })
+  const { nodes } = applyPlanToJSON({ options: { name: 'x' }, nodes: [] }, { message: 'm', operations }, { requireMatches: false }).slate
+  const page = (actionId, state = 'pending') => ({ actionId, items: [
+    ...nodes.map((node, i) => ({ id: `i${i}`, kind: 'add', state, nodeId: node.options.id, node })),
+    { id: 'l1', kind: 'link', state, association: { id: 'line' } } ] })
+  const css = wholePageCss([page('look-B')])
+  // the outline of each note goes, and what offers to keep one word or icon alone; the frame around all of them is the engine's
+  assert.match(css, /\[data-suggestion-group="look-B"\] \[data-suggestion-kind="add"\] \[data-suggestion-outline\]/)
+  assert.match(css, /\[data-suggestion-hit\]\{display:none\}/)
+  assert.doesNotMatch(css, /suggestion-frame|suggestion-all|suggestion-tag|suggestion-line/)
+  for (const { options } of nodes) assert.ok(css.includes(`[data-agent-ghost="${options.id}"]`), options.id)
+  assert.match(css, /\{opacity:1!important\}$/)
+
+  // everything else an agent suggests is as it was: plain notes, notes beside an infographic's, a change, what is decided
+  const plain = { id: 'p', kind: 'add', state: 'pending', nodeId: 'n1', node: { options: { id: 'n1', text: 'Idea' } } }
+  assert.equal(wholePageCss([{ actionId: 'a', items: [plain] }]), '')
+  assert.equal(wholePageCss([{ ...page('a'), items: [...page('a').items, plain] }]), '')
+  assert.equal(wholePageCss([{ actionId: 'a', items: [{ id: 'u', kind: 'update', state: 'pending', nodeId: 'n1', changes: { text: 'x' } }] }]), '')
+  assert.equal(wholePageCss([page('a', 'kept')]), '')
+  assert.equal(wholePageCss([]), '')
+  // nothing that could end the rule gets into it
+  assert.equal(wholePageCss([page('a"]{}*{display:none}')]), '')
+
+  // these are the engine's own names for them, and the page puts the rules there
+  const built = readFileSync(engine.resolve('slateboxjs/suggestions'), 'utf8')
+  for (const name of ['data-suggestion-group', 'data-suggestion-kind', 'data-suggestion-outline', 'data-suggestion-hit', 'data-suggestion-frame', 'data-agent-ghost']) assert.ok(built.includes(name), name)
+  assert.match(read('web/app/imports/ui/components/AgentPresenceListener.jsx'), /const css = useMemo\(\(\) => wholePageCss\(actions\), \[actions\]\)[\s\S]{0,80}<style data-whole-page-suggestions="">\{css\}<\/style>/)
+})
+
+test('a preview that was charged as it was shown says so above Keep, and to a voice session', () => {
+  const page = read('web/app/imports/ui/components/NativeCanvasConversation.jsx')
+  const board = read('web/app/imports/ui/components/workshop/WorkshopConversation.jsx')
+  // with the preview, as the server sent it (preview-shown.test.mjs), beside a board as on a drawing
+  assert.match(page, /const charged=draft\?\.charged \|\| ''/)
+  assert.match(board, /const charged = drawing\?\.charged \|\| ''/)
+  // beside Keep, never in the part that scrolls: in the panel's box (preview-shown.test.mjs), and on the board's own bar
+  assert.match(page, /<PreviewBar [^\n]*check=\{check\}[^\n]*charged=\{charged\}/)
+  assert.match(page, /<KeepRow check=\{check\} charged=\{charged\}/)
+  assert.match(board, /<KeepRow check=\{waits\.check\} charged=\{waits\.charged\}/)
+  for (const one of [page, board]) assert.ok(!one.includes('data-preview-charged'))
+  assert.match(board, /<PreviewBar [^\n]*check=\{waits\.check\} charged=\{waits\.charged\}/)
+  assert.match(page, /extra:\[[^\n]*,d\.charged\]\.filter\(Boolean\)/)
+  assert.match(board, /extra: \[[^\n]*, d\.charged\]\.filter\(Boolean\)/)
+  // the server never charges for one it only made ready: one place does, as it sends it
+  const method = read('web/app/server/methods/canvas-conversation.js')
+  assert.equal(method.split('plans?.shown').length, 2)
+  assert.ok(method.indexOf("async 'canvasConversation.shown'") < method.indexOf('plans?.shownAll?.(p.planIds)') && method.indexOf('plans?.shownAll?.(p.planIds)') < method.indexOf("async 'canvasConversation.discard'"))
 })

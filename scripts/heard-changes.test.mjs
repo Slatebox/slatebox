@@ -200,7 +200,8 @@ test('deleted, saved, undone: the note is this person\'s to bring back; so is on
   page.theirs(types('b'))
   page.mine(replaced({ added: ['a'] }))
   const undone = savePatch(saved, { ...base, nodes: [a, note('b', { text: 'x' }), d] })
-  assert.deepEqual(kept(undone, page.heard(undone)), { changed: [], added: ['a'], removed: [], order: false, options: {} })
+  // it lay before the others, so where it lies is said with it
+  assert.deepEqual(kept(undone, page.heard(undone)), { changed: [], added: ['a'], removed: [], order: true, options: {} })
   // `back`: this page's base still has them, and a teammate's save may have stored them gone
   page.theirs(replaced({ added: ['c'] }))
   const both = savePatch(saveBaseOf(base), { options: { ...base.options, collabBaseline: { t: 1 } }, nodes: [a, b, c, d] }, ['a', 'c'])

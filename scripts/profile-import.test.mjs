@@ -358,7 +358,7 @@ test("wiring: the surface, its prompts, evals and fixtures, the meter and allowa
   for (const id of ["profile.import.facts", "profile.import.sample", "profile.import.retry", "profile.import.tool"]) assert.ok(promptText(id, { site: "LinkedIn", hasFacts: false, sample: "x", kinds: "role" }), id);
   assert.match(read("self-host/rootfs/opt/slatebox/lib/ai-config.mjs"), /'profile\.sources', 'profile\.import'/);
   const methods = read("web/app/server/methods/profile-import.js");
-  assert.match(methods, /runAIAction\(\{ feature: 'profile\.import', userId \}, fn\)/);
+  assert.match(methods, /runAIAction\(\{ feature: 'profile\.import', userId, allOrNothing: true \}, fn\)/);
   assert.match(methods, /aiRefusal\(user, 'profile\.import'\)/);
   for (const name of ["profile.import.list", "profile.import.read", "profile.import.keep"]) assert.match(methods, new RegExp(`'${name.replace(/\./g, "\\.")}'`));
   assert.ok(METER_RATE_LIMITS.some((rule) => rule.method === "profile.import.read"), "an upload is an AI method");

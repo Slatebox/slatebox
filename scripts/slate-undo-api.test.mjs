@@ -19,7 +19,7 @@ const note = (id, text, x = 100) => ({
 });
 const owner = { kind: "person", userId: "owner", tokenId: null, scopes: ["slates:read", "slates:write"] };
 
-function app(t) {
+function app(t, extra = {}, { infographics = false } = {}) {
   const slates = memoryMongo();
   const events = memoryMongo();
   const runs = memoryMongo();
@@ -35,6 +35,7 @@ function app(t) {
     return 0;
   };
   const deps = {
+      ...extra,
       saveCore,
       // The owner and the slate's editors may edit it.
       authorizeTokenForSlate: async (token, shareId) => {
@@ -54,6 +55,7 @@ function app(t) {
   };
   const registry = createAppRegistry({
     deps,
+    infographics,
     idempotency: createIdempotencyStore({ collection: memoryMongo() }),
     now,
   });
@@ -63,7 +65,7 @@ function app(t) {
     const [userId, token = "main"] = raw.split(":");
     return { kind: "agent", tokenId: "token-" + userId + "-" + token, tokenName: "Agent " + token, userId, scopes: ["slates:read", "slates:write"] };
   };
-  return { slates, runs, saveCore, deps, now, call: serve(t, registry, authenticate) };
+  return { slates, runs, saveCore, deps, now, registry, call: serve(t, registry, authenticate) };
 }
 
 async function seeded(t) {
@@ -477,4 +479,50 @@ test("a note someone locked since keeps what the edit changed, and the undo says
   const undone = await undo(env, "owner");
   assert.deepEqual([undone.body.operations, undone.body.left], [[], [{ kind: "note", id: "b", reason: "locked since" }]]);
   assert.equal(await textOf(env, "b"), "Shipped");
+});
+
+// ---------- infographics (2026-12-22): their icons and cards are outlines of their own, and the slate remembers the last one made ----------
+
+test("a second infographic undone and made again: its notes come back as they were, under its lines, and the slate's own record goes with it", async (t) => {
+  const { compile, compileVariants, relayout } = await import("../web/app/imports/api/common/infographics/compile.mjs");
+  const { checkContent } = await import("../web/app/imports/api/common/infographics/model.mjs");
+  const { themeById } = await import("../web/app/imports/api/common/infographics/themes.mjs");
+  const { CONFIG_DEFAULTS } = await import("../web/app/imports/api/common/infographics/contract.mjs");
+  const { slateLineLayout } = createRequire(new URL("../web/app/package.json", import.meta.url))("slateboxjs/lines");
+  let ids = 0;
+  const env = app(t, {
+    infographics: { compile, compileVariants, relayout, checkContent, themeById, config: () => CONFIG_DEFAULTS, newId: () => `x${ids++}` },
+    resolveSlateForUser: async (shareId) => ({ slate: await env.slates.findOne({ shareId }), canEdit: true }), appOrigin: () => "http://slatebox.test",
+  }, { infographics: true });
+  await env.call;
+  await env.saveCore.create({ row: { _id: "s1", shareId: "share1", userId: "owner", lastSaved: 1, nodes: [note("a", "Alpha", -900)], options: { id: "s1", name: "Plan", description: "", isPrivate: true, isPublic: false, isUnlisted: false } }, actor: owner, source: "create" });
+  const agent = { kind: "agent", tokenId: "token", tokenName: "Agent", userId: "owner", scopes: ["slates:read", "slates:write"] };
+  const act = async (id, input = {}) => (await env.registry.run(agent, id, { shareId: "share1", ...input })).body;
+  const slate = async () => structuredClone(await env.slates.findOne({ _id: "s1" }));
+  const content = (title) => ({ v: 1, lang: "en", title, keyMessage: "K", facts: [], sections: [{ id: "steps", kind: "process", heading: "Steps", icon: "clock", data: { steps: ["A", "B", "C"].map((label) => ({ label, note: "a note" })) } }] });
+  await act("infographics.create", { content: content("First") });
+  const one = await slate();
+  await act("infographics.create", { content: content("Second") });
+  const two = await slate();
+  assert.equal((await act("infographics.get")).title, "Second");
+
+  assert.deepEqual((await act("slates.undo")).left, []);
+  assert.deepEqual((await slate()).nodes, one.nodes);
+  assert.equal((await act("infographics.get")).title, "First", "a change in words is to the page that is there");
+
+  assert.deepEqual((await act("slates.redo")).left, []);
+  const again = await slate();
+  const outlines = ({ nodes }) => Object.fromEntries(nodes.map(({ options }) => [options.id, options.vectorPath]));
+  assert.deepEqual(outlines(again), outlines(two));
+  assert.equal((await act("infographics.get")).title, "Second");
+  const { under } = slateLineLayout(again);
+  const pages = again.nodes.map(({ options }) => options.id).filter((id) => /-frame$/.test(id)).map((id) => id.replace(/-frame$/, ""));
+  assert.equal(new Set(pages).size, 2);
+  assert.deepEqual(pages.flatMap((page) => [`${page}-frame`, `${page}-steps--card-0`]).filter((id) => !under.includes(id)), []);
+
+  // taken off by hand: it is not drawn again from the record
+  const second = again.nodes.map(({ options }) => options.id).filter((id) => !one.nodes.some(({ options }) => options.id === id));
+  await act("slates.applyOperations", { plan: { message: "Remove", operations: [{ kind: "delete_nodes", target: { ids: second } }] }, expectedRevision: again.revision });
+  for (const [id, input] of [["infographics.get"], ["infographics.relayout", { mode: "preview" }], ["infographics.update", { title: "New title", mode: "preview" }]])
+    await assert.rejects(act(id, input), (error) => error.code === "no_infographic" && /made last was taken off this slate\. Change the notes of any other/.test(error.message), id);
 });

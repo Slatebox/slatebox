@@ -8,7 +8,7 @@ import { slatePicture } from '../web/app/server/common/slate-picture.mjs'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { a11yOf, applyArtworkTokens, artworkSvgOf, drawnText, exportNameOf, frameOf, notesInFrame, unapprovedFacts, usedFontsOf } from '../web/app/imports/ui/components/infographics/infographic-export.mjs'
+import { a11yOf, applyArtworkTokens, artworkSvgOf, drawnText, exportNameOf, exportTitleOf, frameOf, notesInFrame, pagesOf, unapprovedFacts, usedFontsOf } from '../web/app/imports/ui/components/infographics/infographic-export.mjs'
 import { infographicDrawing, infographicProblem } from '../web/app/server/actions/infographics/export.mjs'
 import { SvgRenderError } from '../web/app/server/common/svg-pictures.mjs'
 import { checkGraphicSvg, exportInfographicFile, findFontsDir, parseFontFaces, pickFace, subsetFonts } from '../web/app/server/infographics/export.mjs'
@@ -216,4 +216,18 @@ test('an infographic too large for the scale asked is drawn at the largest that 
   assert.deepEqual([said.status, said.message], [413, 'That export is too large to draw. Try a smaller scale, an SVG or a PowerPoint file.'])
   const busy = { ...deps, render: async () => { throw new SvgRenderError('busy', 'no') } }
   assert.deepEqual(((e) => [e.status, e.code])(await exportInfographicFile(large, { format: 'png' }, busy).catch(infographicProblem)), [503, 'busy'])
+})
+
+test('two infographics on a slate: one picture of both, named after the slate, and the card says so', async () => {
+  const one = sampleSlate()
+  one.options.name = 'Bakery plans'
+  assert.equal(exportTitleOf(one), 'Plans that stay current')
+  const two = structuredClone(one)
+  for (const [i, x] of [[1, 0], [2, 1200]]) two.nodes.push({ options: { id: `ig-${i}-frame`, xPos: x, yPos: 0, width: 1080, height: 1350, sbRole: 'background', sbPart: { section: 'page', slot: 'backdrop' } } })
+  assert.ok(pagesOf(two) >= 2)
+  assert.equal(exportTitleOf(two), 'Bakery plans')
+  const { fileName } = await exportInfographicFile(two, { format: 'pptx' }, {})
+  assert.equal(fileName, 'Bakery-plans.pptx')
+  const card = readFileSync(new URL('../web/app/imports/ui/components/infographics/InfographicExportCard.jsx', import.meta.url), 'utf8')
+  assert.match(card, /pages > 1 \? `Your \$\{pages\} infographics in one picture` : 'Just the page, at its own size'/)
 })

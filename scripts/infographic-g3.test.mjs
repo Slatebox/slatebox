@@ -125,10 +125,12 @@ test('2: the meter\'s refusal (run 3: ai-today) is the person\'s to hear; the mo
     (error) => error instanceof ChatUnavailable && error.said === true && error.code === 'ai-today' && /today's Pro credits/.test(error.message))
   assert.equal(asked, 0)
   for (const stop of [{ code: 'timeout' }, { code: 'not_available' }, { code: 'x', status: 402 }, { code: 'balance' }]) assert.equal(infographicStop(stop), true, JSON.stringify(stop))
-  for (const go of [{ code: 'plan_unusable' }, { code: 'needs_approval' }, { code: 'invalid_operation_plan' }, null]) assert.equal(infographicStop(go), false, JSON.stringify(go))
-  // a plan that failed goes to the model, which must call infographics.create again: notes drawn instead are no answer
+  for (const go of [{ code: 'needs_approval' }, { code: 'invalid_operation_plan' }, null]) assert.equal(infographicStop(go), false, JSON.stringify(go))
+  // numbers that wait for a yes go to the model, which must call infographics.create again: notes drawn instead are no
+  // answer. (A plan that failed went to it too, until one request paid for three refused plans on 2026-12-21: it now ends
+  // the turn, infographic-wire-schema.test.mjs.)
   const turns = []
-  const runs = [{ status: 'failed', calls: [], error: { code: 'plan_unusable', message: 'The agent could not plan an infographic from this.' } }, notesDrawn, madeOne]
+  const runs = [{ status: 'failed', calls: [], error: { code: 'needs_approval', message: 'Two numbers have no source.' } }, notesDrawn, madeOne]
   const programs = ['const s = await slatebox.slates.applyOperations({})', 'return await slatebox.infographics.create({ shareId: "board", brief: "Miro vs Slatebox, shorter" })']
   const wall = []
   const out = await execChat({
@@ -235,7 +237,7 @@ test('1b: the run 3 remote-work page names the three data sections it left out, 
   assert.match(read('web/app/imports/ui/components/infographics/InfographicLooks.jsx'), /data-left-out="">\{leftOutLine\(picker\)\}/)
   // infographics.create and infographics.plan say it with their answer (and in their message, for an agent's reply)
   const create = read('web/app/server/actions/infographics/create.mjs')
-  assert.match(create, /const told = leftOut \? `\$\{said\} \$\{leftOut\}` : said/)
+  assert.match(create, /const told = \[said, leftOut, .*\]\.filter\(Boolean\)\.join\(' '\)/)
   assert.match(create, /\.\.\.\(leftOut && \{ leftOut \}\), message: told/)
   assert.match(read('web/app/server/actions/infographics/plan.mjs'), /\.\.\.\(plan\.leftOut && \{ leftOut: plan\.leftOut \}\)/)
 })

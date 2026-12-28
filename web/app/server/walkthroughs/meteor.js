@@ -14,7 +14,7 @@ import { addRemovalHooks } from '../removal-hooks.mjs'
 import { aiSettings } from '../methods/ai/ai-settings'
 import { connectionFetch } from '../methods/ai/endpoint-policy.mjs'
 import req from '../methods/ai/req'
-import { installedMeter, runAIAction } from '../metering/context.mjs'
+import { chargeProviderCall, markNothingMade, runAIAction } from '../metering/context.mjs'
 import { listenCostMicros, listenPrice } from '../metering/prices.mjs'
 import { createWalkthroughs } from './core.mjs'
 import { LISTEN_FEATURE, createWalkthroughProcessor } from './process.mjs'
@@ -34,11 +34,14 @@ const log = { warn: (text) => console.warn(text), error: (text) => console.error
 
 // The chapter titles and summary: the text model bound to Walkthroughs, one tool call, metered.
 async function summarize({ userId, input }) {
-  const turn = await runAIAction({ feature: SUMMARY_FEATURE, userId }, () => req({
-    sdkChat: true, feature: SUMMARY_FEATURE, userId, ...summaryRequest(input), maxResponseValidationRetries: 1,
-  }))
-  if (!turn || turn.abort || turn.toolCall?.name !== SUMMARY_TOOL_NAME) return null
-  return turn.toolCall.arguments
+  return runAIAction({ feature: SUMMARY_FEATURE, userId, allOrNothing: true }, async () => {
+    const turn = await req({
+      sdkChat: true, feature: SUMMARY_FEATURE, userId, ...summaryRequest(input), maxResponseValidationRetries: 1,
+    })
+    if (turn && !turn.abort && turn.toolCall?.name === SUMMARY_TOOL_NAME) return turn.toolCall.arguments
+    markNothingMade()
+    return null
+  })
 }
 
 const processWalkthrough = createWalkthroughProcessor({
@@ -46,7 +49,7 @@ const processWalkthrough = createWalkthroughProcessor({
   resolveListen: ({ userId }) => aiSettings.resolveFor({ userId, feature: LISTEN_FEATURE, forRequest: true }),
   fetchFor: (url, rules) => connectionFetch(url, rules),
   meter: (opts, fn) => runAIAction(opts, fn),
-  record: (action, entry) => installedMeter()?.record(action, entry),
+  record: (action, entry) => chargeProviderCall({ ...entry, usage: { totalTokens: 0 } }),
   price: (model) => listenPrice(model),
   costMicros: listenCostMicros,
   summarize,

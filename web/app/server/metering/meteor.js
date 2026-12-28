@@ -9,11 +9,12 @@ import { DDP } from 'meteor/ddp-client'
 import fetch from 'node-fetch'
 import CONSTANTS from '../../imports/api/common/constants'
 import {
-  AIAudit, Audit, HuddleCalls, MeterEvents, MeterTotals, Messages, Organizations, Permissions, ProviderKeys, SystemSettings, WalletLedger, Wallets,
+  AIAudit, Audit, HuddleCalls, MeterEvents, MeterHolds, MeterTotals, Messages, Organizations, Permissions, ProviderKeys, SystemSettings, WalletLedger, Wallets,
 } from '../../imports/api/common/models'
 import { currentAIAction, installMeter } from './context.mjs'
 import { auditContext, viaOf } from '../audit/recorder.mjs'
-import { COPY, HOLDS, allowanceSummary, budgetLevel, creditsForShare, dayKey, fullUseMicros, meteringEnabled, monthKey, proCreditsInWords, proNeeded, proSwitchValue, refundableCents, resolveMetering, route } from './policy.mjs'
+import { COPY, HOLDS, allowanceSummary, budgetLevel, creditsForShare, dayKey, fullUseMicros, meteringEnabled, monthKey, proCreditsInWords, proNeeded, proSwitchValue, refundableCents, resolveMetering } from './policy.mjs'
+import { routeWithPlans } from './waiting-plans.mjs'
 import { proPaused } from '../../imports/api/pro/buy-rule.mjs'
 import { proActive, proCreditShare, proExempt, proIncluded, proOnSale, proPastDue, proSummary } from '../pro-billing.mjs'
 import { creditsForEducation, educationOn, educatorFlags } from './education.mjs'
@@ -21,7 +22,7 @@ import { planSource } from '../../imports/api/education/entitlement.mjs'
 import { staffModeLapsed } from '../../imports/api/education/staff-mode.mjs'
 import { ESTIMATES, callCostMicros, configurePrices } from './prices.mjs'
 import { recordUsage } from './record.mjs'
-import { absorbedAlerts } from './absorbed.mjs'
+import { absorbedAlerts, givenBackAlert } from './absorbed.mjs'
 import { emptyWallet, spendableMicros } from './ledger.mjs'
 import { createMeter } from './meter-core.mjs'
 import { debitWithRelease, guardFilter } from './holds.mjs'
@@ -34,7 +35,9 @@ import { NOT_AVAILABLE, describeKey, keyDocument, loadMasterKey, open as openKey
 import { minutesLeftFor, roomRequest, takeOut, tick, transcriptionAllowed } from './calls.mjs'
 import { runM1, runM2, runM4 } from './migrations.mjs'
 import { GUEST_FEATURES, allowanceUsage } from './allowance.mjs'
-import { AGENT_FEATURES, AGENT_FIELD, agentAddressKey, agentAllowanceSummary, agentTier, agentUsage, checkAgentAllowance } from './agent-allowance.mjs'
+import { AGENT_FEATURES, AGENT_FIELD, agentAddressKey, agentAllowanceSummary, agentTier, agentUsage, checkAgentAllowance, giveBackAgentHold } from './agent-allowance.mjs'
+import { BEAT_MS, createHoldLeases, sweepDeadHolds } from './hold-leases.mjs'
+import { createBills } from './when-made.mjs'
 import { growthPrompt, growthStep } from '../growth/meteor.js'
 import { aiSettings, auxCredential } from '../methods/ai/ai-settings'
 import { dailyClient } from '../methods/huddle-provider.mjs'
@@ -331,7 +334,7 @@ export async function poolFor(user, now = Date.now()) {
 // Everything route() needs for one person and one kind of use.
 // allowanceTaken: the personalization allowance's hold was refused (meter-core.mjs), so it is not offered again.
 // planPaid: a paid plan's own feature (policy.mjs PLAN_PAID_FEATURES), set only by the server code that checked the plan.
-export async function routeFor({ user, kind, feature, estimateMicros, minutes, running, countsAsDraft, allowanceTaken = null, planPaid = false, now = Date.now() }) {
+export async function routeFor({ user, kind, feature, estimateMicros, minutes, running, countsAsDraft, allowanceTaken = null, shortMicros, planPaid = false, inside = false, joined = false, now = Date.now() }) {
   const settings = await meterSettings()
   const aiScope = await ownAIScope(user, kind, feature)
   const pool = await poolFor(user, now)
@@ -346,11 +349,12 @@ export async function routeFor({ user, kind, feature, estimateMicros, minutes, r
   ])
   // a staff account's requests are bounded by all staff's spend this month (staff.mjs)
   if (user && isStaff(user, settings.staffDomains)) usage.staffMonthMicros = await staffMonthMicros(now)
-  const decision = route({
+  // refused only because the person's infographics planned and not used hold what is left: said so (waiting-plans.mjs)
+  const decision = await routeWithPlans({
     kind, person: personOf(user, settings, now, pool), teamId: user?.orgId || null, keys: { personal: personalKeys, team: teamKeys },
     usage, wallets: { personal, team }, global, estimateMicros, minutes, running, countsAsDraft, feature, settings: meterSettingsFor(user, settings, now, pool), now,
-    allowanceTaken, planPaid: planPaid === true,
-  })
+    allowanceTaken, planPaid: planPaid === true, inside, joined,
+  }, () => bills.waitingOf(user._id).catch(() => []), { day: dayKey(now), month: monthKey(now), shortMicros })
   return { decision, settings, usage, global, wallets: { personal, team } }
 }
 
@@ -378,7 +382,19 @@ export async function credentialsFor(keyOwner, family, feature, userId) {
 }
 
 // ---------- writes ----------
+// what each running free agent request holds, by request (hold-leases.mjs): a few short-lived documents
+const holdLeases = createHoldLeases({ coll: () => MeterHolds.rawCollection(), newId: () => Random.id() })
+// infographics are charged only when one was made (when-made.mjs): their bills, in the same collection
+let billMadeCheck = async () => false
+/** What says whether a slate holds what was being put there when its server stopped (infographics/kept.mjs onSlate). */
+export const checkMadeWith = check => { billMadeCheck = check }
+const BILL_ROWS = { holds: MeterHolds, counters: MeterTotals, wallets: Wallets, events: MeterEvents, ledger: WalletLedger }
+export const bills = createBills({
+  coll: name => BILL_ROWS[name].rawCollection(), newId: () => Random.id(), insertEvent: event => usageIo.insertEvent(event),
+  madeCheck: landing => billMadeCheck(landing), onSettled: () => { checkAlerts(Date.now()).catch(error => console.error('meter alert check failed', error.message)) },
+})
 const usageIo = {
+  leases: holdLeases,
   async insertEvent(event) {
     try {
       await MeterEvents.rawCollection().insertOne({ _id: Random.id(), ...event })
@@ -426,6 +442,30 @@ const usageIo = {
       return out
     }
     throw new Error('The balance changed while it was being charged.')
+  },
+  // nothing-made.mjs: a charge taken back, once. The event stays, as Slatebox's own cost; → it as it was, or null.
+  async takeEventBack(ref, now) {
+    return MeterEvents.rawCollection().findOneAndUpdate(
+      { ref, route: { $in: ['free', 'balance'] } },
+      [{ $set: { absorbedFrom: '$route', route: 'absorbed', chargeMicros: 0, givenBack: now } }],
+      { returnDocument: 'before' },
+    )
+  },
+  // What that charge took from the balance goes back to it (and to what a refund to the card may take), by its own ledger row.
+  async creditBack(event, now) {
+    const spent = await WalletLedger.findOneAsync({ idempotencyKey: 'spend:' + event.ref })
+    if (!spent) return
+    const amountMicros = -spent.amountMicros
+    const refundableDeltaMicros = -(spent.refundableDeltaMicros || 0)
+    try {
+      await WalletLedger.rawCollection().insertOne({
+        _id: Random.id(), walletId: spent.walletId, type: 'giveback', idempotencyKey: 'giveback:' + event.ref, amountMicros, refundableDeltaMicros, meterEventId: event.ref, created: now,
+      })
+    } catch (error) {
+      if (error?.code === 11000) return
+      throw error
+    }
+    await Wallets.rawCollection().updateOne({ _id: spent.walletId }, { $inc: { balanceMicros: amountMicros, refundableMicros: refundableDeltaMicros }, $set: { updated: now } })
   },
 }
 
@@ -516,8 +556,13 @@ export async function checkAlerts(now) {
   lastAlertCheck = now
   const settings = await meterSettings()
   // failed provider attempts absorbed today: at half their ceiling and at it (absorbed.mjs), once each a day
-  const absorbedToday = await MeterTotals.findOneAsync({ _id: `global:${dayKey(now)}` }, { fields: { absorbedMicros: 1 } })
+  const absorbedToday = await MeterTotals.findOneAsync({ _id: `global:${dayKey(now)}` }, { fields: { absorbedMicros: 1, givenBackMicros: 1, unmadeMicros: 1 } })
   await absorbedAlerts({ absorbedMicros: absorbedToday?.absorbedMicros || 0, dailyMicros: settings.absorbed?.dailyMicros, day: dayKey(now), once, send: (text) => sendAlert(text, now) })
+  await givenBackAlert({ givenBackMicros: absorbedToday?.givenBackMicros || 0, unmadeMicros: absorbedToday?.unmadeMicros || 0, dailyMicros: settings.absorbed?.dailyMicros, day: dayKey(now), once, send: (text) => sendAlert(text, now) })
+  // give-backs of yesterday that a stopping server left unfinished: counted in the log, once
+  const yesterday = dayKey(now - 86_400_000)
+  const left = await MeterTotals.findOneAsync({ _id: `global:${yesterday}`, givenBackOpen: { $gt: 0 } }, { fields: { givenBackOpen: 1 } })
+  if (left && await once(`log:given-back-open:${yesterday}`)) console.warn('[meter] give-backs left unfinished', JSON.stringify({ day: yesterday, count: left.givenBackOpen }))
   const global = await globalTotals(now)
   const { percent, dailyCeilingHit } = budgetLevel({ ...global, budget: { ...settings.budget, hold: null } })
   for (const stage of [50, 70, 90, 100, 110]) {
@@ -577,6 +622,7 @@ export function callerAddress() {
 installMeter(createMeter({
   enabled: meterOn,
   io: usageIo,
+  bills,
   settings: meterSettings,
   placeOf: (address, at) => placeOf(addressBucket(address), at),
   newId: () => Random.id(),
@@ -589,7 +635,7 @@ installMeter(createMeter({
   async decide(opts) {
     const userId = opts.userId ?? Meteor.userId()
     const user = userId && await Meteor.users.findOneAsync(userId, userFields)
-    const { decision } = await routeFor({ user, kind: opts.kind, feature: opts.feature, estimateMicros: opts.estimateMicros, countsAsDraft: opts.countsAsDraft, allowanceTaken: opts.allowanceTaken ?? null, planPaid: opts.planPaid === true })
+    const { decision } = await routeFor({ user, kind: opts.kind, feature: opts.feature, estimateMicros: opts.estimateMicros, countsAsDraft: opts.countsAsDraft, allowanceTaken: opts.allowanceTaken ?? null, shortMicros: opts.shortMicros, planPaid: opts.planPaid === true, inside: opts.inside === true, joined: opts.joined === true })
     return { decision, userId: user?._id ?? null, address: callerAddress() }
   },
   credentials: (keyOwner, feature, userId) => credentialsFor(keyOwner, 'ai', feature, userId),
@@ -894,6 +940,8 @@ Meteor.methods({
       allowanceSpentMicros: totals.allowanceMicros || 0, allowanceByFeature: totals.allowanceByFeature || {},
       // Slatebox staff's agent use this month (staff.mjs): Slatebox's cost, outside the shared budget and customer totals
       staffSpentMicros: totals.staffMicros || 0, staffMonthlyCapMicros: settings.staffMonthlyCapMicros, staffDomains: settings.staffDomains,
+      // infographics that ended with nothing made this month: Slatebox paid, nobody was charged, inside the shared budget (when-made.mjs)
+      unchargedMicros: totals.unchargedMicros || 0, nothingMade: settings.nothingMade,
       // failed provider attempts this month (a 5xx, a timeout, a dropped connection): Slatebox paid, nobody was
       // charged, outside the shared budget (record.mjs 'absorbed'), by kind and by the route the request ran on
       absorbedMicros: totals.absorbedMicros || 0, absorbedByKind: totals.absorbedByKind || {}, absorbedByRoute: totals.absorbedByRoute || {},
@@ -1180,15 +1228,22 @@ export async function tickCall(call, now = Date.now()) {
 
 // A hold left by a server that stopped mid-request is released after this long without change.
 const STALE_HOLD_MS = 15 * 60_000
+// The free agent requests' own holds first (hold-leases.mjs): a dead one's money goes back after three quiet minutes, on the
+// rows it shares with everyone too, however busy they are. When that fails nothing is cleared, and what is left of the
+// leases is running, so their rows are never cleared under them.
 async function sweepStaleHolds(now) {
   const before = now - STALE_HOLD_MS
+  await sweepDeadHolds(holdLeases, lease => giveBackAgentHold(usageIo, lease, now))
+  await bills.sweep()
+  // the rows of running requests' leases and of open bills
+  const running = await holdLeases.rows()
   await MeterTotals.rawCollection().updateMany(
-    { heldAt: { $lt: before }, $or: [{ heldMicros: { $ne: 0, $exists: true } }, { heldAiMicros: { $ne: 0, $exists: true } }, { agentHeldMicros: { $ne: 0, $exists: true } }, { agentGuestHeldMicros: { $ne: 0, $exists: true } }] },
+    { _id: { $nin: running }, heldAt: { $lt: before }, $or: [{ heldMicros: { $ne: 0, $exists: true } }, { heldAiMicros: { $ne: 0, $exists: true } }, { agentHeldMicros: { $ne: 0, $exists: true } }, { agentGuestHeldMicros: { $ne: 0, $exists: true } }] },
     { $set: { heldMicros: 0, heldAiMicros: 0, agentHeldMicros: 0, agentGuestHeldMicros: 0, updated: now } },
   )
   // the staff month counter's holds (staff.mjs)
   await MeterTotals.rawCollection().updateMany({ _id: { $regex: '^staff:' }, heldAt: { $lt: before }, heldStaffMicros: { $ne: 0, $exists: true } }, { $set: { heldStaffMicros: 0, updated: now } })
-  await Wallets.rawCollection().updateMany({ heldAt: { $lt: before }, heldMicros: { $gt: 0 } }, { $set: { heldMicros: 0, updated: now } })
+  await Wallets.rawCollection().updateMany({ _id: { $nin: running }, heldAt: { $lt: before }, heldMicros: { $ne: 0, $exists: true } }, { $set: { heldMicros: 0, updated: now } })
   // a refund lock from a server that stopped mid-refund
   await Wallets.rawCollection().updateMany({ refundingAt: { $lt: now - 10 * 60_000 } }, { $unset: { refunding: '', refundingAt: '' } })
 }
@@ -1244,6 +1299,8 @@ Meteor.startup(async () => {
     setMarker: id => SystemSettings.rawCollection().updateOne({ _id: id }, { $set: { done: Date.now() } }, { upsert: true }),
     ensureIndex: (collection, spec, options) => ({ users: Meteor.users })[collection].rawCollection().createIndex(spec, options || {}),
   }).catch(error => console.error('Slatebox Pro migration M4 failed', error.message))
+  // per-pod: each server marks the holds of the requests it is running, whether or not it ticks (hold-leases.mjs)
+  Meteor.setInterval(() => { holdLeases.beat().catch(error => console.error('hold leases not marked', error.message)); bills.beat().catch(error => console.error('bills not marked', error.message)) }, BEAT_MS)
   // per-pod: the timer only; runTicks takes the meter-tick lease first (one server ticks the open calls)
   if (Meteor.settings.metering?.tick !== false) Meteor.setInterval(() => { runTicks().catch(error => console.error('call ticks failed', error.message)) }, 60_000)
 })

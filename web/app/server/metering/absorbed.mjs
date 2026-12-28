@@ -54,3 +54,16 @@ export async function absorbedAlerts({ absorbedMicros = 0, dailyMicros, day, onc
   }
   return sent
 }
+
+/**
+ * The alert when what requests that made nothing cost today, given back (nothing-made.mjs, at most half the ceiling) reach three
+ * tenths of it: $3 of $10. unmadeMicros: the same for infographics that failed or were canceled (when-made.mjs), told apart.
+ */
+export async function givenBackAlert({ givenBackMicros = 0, unmadeMicros = 0, dailyMicros = DEFAULT_ABSORBED.dailyMicros, day, once, send }) {
+  const reached = (micros) => dailyMicros > 0 && (micros || 0) * 10 >= 3 * dailyMicros
+  if (reached(unmadeMicros) && await once(`alert:unmade:${day}`)) await send(`Infographics that failed or were canceled have cost ${usd(unmadeMicros)} today, charged to nobody. At ${usd(dailyMicros / 2)} nobody starts another today, except whoever pays and had none of them.`)
+  if (!reached(givenBackMicros) || !await once(`alert:given-back:${day}`)) return null
+  const text = `Requests that made nothing have cost ${usd(givenBackMicros)} today, given back to the people who asked. At ${usd(dailyMicros / 2)} the rest of the day's are charged as any request.`
+  await send(text)
+  return text
+}

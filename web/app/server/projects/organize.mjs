@@ -381,9 +381,9 @@ export function createProjectOrganizer({ core, stores, request, run, estimateMic
   }
 
   // requestKey/requestBy/fingerprint: the registry's idempotency key, whose it is and what it asked.
-  // An answer the agent was paid for that could not become a proposal (nothing to move, a plan too
-  // big) is kept under that key, so a retry with the same key answers the same at no cost (the
-  // registry gives a key back when the action fails).
+  // An answer that could not become a proposal (nothing to move, a plan too big) costs the person nothing. It is kept
+  // under that key, so a retry with the same key answers the same without asking the agent again (the registry gives a
+  // key back when the action fails).
   async function propose(principal, projectId, { instructions = '', includeSubfolders = true, requestKey = null, fingerprint = null } = {}) {
     const who = await core.caller(principal)
     if (who.user.isAnonymous) throw problem(403, 'registration_required', 'Create an account to organize projects.')
@@ -412,6 +412,7 @@ export function createProjectOrganizer({ core, stores, request, run, estimateMic
       throw error
     }
     let usage = null
+    let answered = false
     let read = null
     try {
       const tree = await core.driveTree(drive._id)
@@ -420,24 +421,26 @@ export function createProjectOrganizer({ core, stores, request, run, estimateMic
       read = readWords(fitted)
       const folderRows = tree.filter((row) => row._id !== drive._id).map((row) => ({ id: row._id, name: row.name, parent: row.parentId, ...(row.managedBy && { recipe: true }) }))
       const project = { projectId: drive._id, name: drive.name, organizing: scope._id, folders: folderRows, slates: fitted.briefs }
+      const slateRows = fitted.slates.map((slate) => ({ shareId: slate.shareId, projectId: slate.projectId, userId: slate.userId, name: slate.options?.name || 'Untitled slate' }))
+      // The answer is read inside the metered request: one with nothing to propose fails there, so it costs the person
+      // nothing (metering/context.mjs allOrNothing) and says so.
+      let plan = null
       const response = await run(async (action) => {
         const answer = await request(organizeRequest({ project, instructions: wish }), principal)
+        if (answer?.abort) return answer
+        answered = true
+        plan = validatePlan({ tree, slates: slateRows, plan: readPlan(answer), scopeId: scope._id, canMove: mayMove(who, role) })
+        if (!plan.moves.length) throw problem(422, 'no_plan', 'The agent found nothing to move: this project already looks organized.')
         usage = { route: action?.route || 'unmetered', micros: Math.round(action?.spentMicros || 0) }
         return answer
       }, principal, { units: fitted.units })
-      if (response?.abort) {
-        usage = null
-        throw problem(response.status || 402, response.code || 'agent_unavailable', response.abortMessage || 'The agent could not organize this project just now.')
-      }
-      const slateRows = fitted.slates.map((slate) => ({ shareId: slate.shareId, projectId: slate.projectId, userId: slate.userId, name: slate.options?.name || 'Untitled slate' }))
-      const plan = validatePlan({ tree, slates: slateRows, plan: readPlan(response), scopeId: scope._id, canMove: mayMove(who, role) })
-      if (!plan.moves.length) throw problem(422, 'no_plan', 'The agent found nothing to move: this project already looks organized.')
+      if (response?.abort) throw problem(response.status || 402, response.code || 'agent_unavailable', response.abortMessage || 'The agent could not organize this project just now.')
       const basis = { folders: tree.map((row) => ({ id: row._id, name: row.name, parentId: row.parentId ?? null })) }
       await reorgs.updateOne({ _id: id }, { $set: { status: 'proposed', plan: { folders: plan.folders, moves: plan.moves }, problems: plan.problems, basis, usage: usage || { route: 'unmetered', micros: 0 }, read } })
       return view(await reorgs.findOne({ _id: id }))
     } catch (error) {
-      // paid for, but no proposal: kept under the request's key (a 4xx the caller reads as it is)
-      const keep = usage && requestKey && Number.isInteger(error?.status) && error.status >= 400 && error.status < 500 && typeof error.code === 'string'
+      // answered, but no proposal: kept under the request's key (a 4xx the caller reads as it is)
+      const keep = answered && requestKey && Number.isInteger(error?.status) && error.status >= 400 && error.status < 500 && typeof error.code === 'string'
       await reorgs.updateOne({ _id: id }, {
         $set: {
           status: 'failed',

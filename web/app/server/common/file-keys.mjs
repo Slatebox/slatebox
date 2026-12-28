@@ -38,7 +38,7 @@ export const BACKFILL_READ = 5
 export const NOT_REFERENCES = new Set([
   'uploadRemovals', // the removal queue names the keys it is checking
   'files.files', 'files.chunks', // the stored files themselves (self-hosted servers)
-  'slateEvents', 'boardChanges', 'meterEvents', 'meterTotals', 'walletLedger', 'wallets', 'stripeEvents',
+  'slateEvents', 'boardChanges', 'meterEvents', 'meterHolds', 'meterTotals', 'walletLedger', 'wallets', 'stripeEvents',
   'aiAudit', 'audit', 'aiControlAudit', 'cachedImages', 'nounProjectResults', 'nounProjectResultsMetaData',
   'startupLeases', // start-up and singleton leases
   'photoLinks', 'photoLinkCounts', // links people add photos through, and their limits (the photos waiting are in linkPhotos, which is read)

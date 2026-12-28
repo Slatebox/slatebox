@@ -241,7 +241,7 @@ test('the Mongo glue reads and passes the allowance; self-host has no meter, so 
   assert.match(meteor, /allowanceSpentMicros: totals\.allowanceMicros \|\| 0/)
   assert.match(meteor, /spentOn === 'free' \|\| spentOn === 'allowance'/)
   // the interview stays metered under its feature, with its rate limits
-  assert.match(read('web/app/server/methods/interview.js'), /run: \(userId, fn\) => runAIAction\(\{ feature: 'interview', userId \}, fn\)/)
+  assert.match(read('web/app/server/methods/interview.js'), /run: \(userId, fn\) => runAIAction\(\{ feature: 'interview', userId, allOrNothing: true \}, fn\)/)
   assert.match(read('web/app/server/metering/limits.mjs'), /'interview\.start', 'interview\.turn'/)
   // no meter: the request runs as it is, and nothing is counted
   installMeter(null)
@@ -378,7 +378,7 @@ for (const [feature, perDay, usedUp] of [['personal.suggest', 5, IDEAS_USED_UP],
 test('a For you build is metered under personal.build; every other board draft stays on workshop, outside the allowance', async () => {
   const workshops = read('web/app/server/methods/workshops.js')
   const forYou = workshops.slice(workshops.indexOf('export function draftForYou'))
-  assert.match(forYou, /^export function draftForYou\(\{ userId, brief, format, personal \}\) \{\n\s*return runAIAction\(\{ feature: 'personal\.build', userId \}/)
+  assert.match(forYou, /^export function draftForYou\(\{ userId, brief, format, personal \}\) \{\n\s*return runAIAction\(\{ feature: 'personal\.build', userId, allOrNothing: true \}/)
   assert.match(workshops, /'workshops\.draft'\(brief, format = 'lanes', currentDraft\) \{\n\s*return runAIAction\(\{ feature: 'workshop', allOrNothing: true \}/)
   assert.equal((workshops.match(/feature: 'personal\.build'/g) || []).length, 1, 'only draftForYou uses it')
   // the build keeps the draft's gates: the surface switch, the one-draft-a-minute lock and the quality gate
@@ -398,7 +398,7 @@ test('a For you build is metered under personal.build; every other board draft s
   await forYouRun('workshop')
   assert.deepEqual(Object.keys(dayRow(agentOn)).filter(key => key.startsWith('allowance_')), ['allowance_agent'])
   // the For you suggestion stays metered under its own key
-  assert.match(read('web/app/server/personal/meteor.js'), /const FEATURE = 'personal\.suggest'[\s\S]*run: refusing\(\(userId, fn\) => runAIAction\(\{ feature: FEATURE, userId \}, fn\)\)/)
+  assert.match(read('web/app/server/personal/meteor.js'), /const FEATURE = 'personal\.suggest'[\s\S]*run: refusing\(\(userId, fn\) => runAIAction\(\{ feature: FEATURE, userId, allOrNothing: true \}, fn\)\)/)
 })
 
 // ---------- the guest allowance (S6, owner 2026-11-26): the start page's use-case interview and its build ----------

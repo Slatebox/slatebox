@@ -493,7 +493,13 @@ test('abuse: guests and unconfirmed members have their own part of Cloud\'s day,
       ceilingMicros: 50_000, estimateMicros: 2000, ...caps }))
   }
   assert.ok(rows.get('gd').agentGuestHeldMicros <= 70_000)
-  assert.equal(guests.at(-1).code, 'guest-cloud')
+  // held by requests still running: nothing is used up yet, so they are told to try again
+  assert.equal(guests.at(-1).code, 'crowded')
+  // spent: over for the day
+  const row = rows.get('gd')
+  rows.set('gd', { ...row, agentMicros: 70_000, agentGuestMicros: 70_000, agentHeldMicros: 0, agentGuestHeldMicros: 0 })
+  assert.equal((await holdAgentAllowance(io, { tier: 'guest', perDay: 5, perAddress: 20, keys: { day: 'user:late:d', global: 'g', globalDay: 'gd', address: 'address:agent-guest:11.0:d' }, ceilingMicros: 50_000, estimateMicros: 2000, ...caps })).code, 'guest-cloud')
+  rows.set('gd', row)
   // a confirmed member still has the rest of the day
   const memberHold = await holdAgentAllowance(io, { tier: 'member', perDay: 15, perAddress: 75, keys: { day: 'user:m:d', global: 'g', globalDay: 'gd', address: 'address:agent:10.0:d' }, ceilingMicros: 50_000, estimateMicros: 2000, ...caps })
   assert.equal(memberHold.ok, true)
@@ -592,7 +598,7 @@ test('messages per state: what was free, what is left, then the way on; "agent",
   // copy rules: agent, not AI; US spelling
   const said = [0, 1, 4].map(agentLeftWords)
   for (const tier of ['guest', 'unconfirmed', 'member']) for (const settings of [own, noOwn]) said.push(agentUsedUpWords(tier, 5, settings))
-  said.push(...['address', 'cloud', 'paused', 'person', 'too-large', 'busy', 'stopped', 'no-address'].map(r => agentPausedWords(r)), agentPausedWords('guest-cloud', 'guest'), agentPausedWords('guest-cloud', 'unconfirmed'),
+  said.push(...['address', 'cloud', 'paused', 'person', 'too-large', 'busy', 'part', 'crowded', 'stopped', 'no-address'].map(r => agentPausedWords(r)), agentPausedWords('guest-cloud', 'guest'), agentPausedWords('guest-cloud', 'unconfirmed'),
     agentAllowanceSummary({ person: { ...guestPerson }, settings: own }).words, AGENT_SHARE_MESSAGE)
   // only the 'cloud' reason (Cloud's day) says "rest of today"; the month's pause never does
   assert.doesNotMatch(agentPausedWords('paused'), /today/)

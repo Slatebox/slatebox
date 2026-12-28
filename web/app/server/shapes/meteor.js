@@ -112,7 +112,7 @@ export const shapeService = createShapeService({
     return runAIAction({ feature: SHAPE_FEATURE, kind: 'ai', estimateMicros: actionEstimateMicros('shape'), userId: principal.userId, allOrNothing: true,
       ...(inside && own !== (running.route === 'byok') && { apart: true }) }, fn)
   },
-  run: (fn, principal) => runAIAction({ feature: SHAPE_FEATURE, kind: 'ai', estimateMicros: actionEstimateMicros('shape'), userId: principal.userId }, fn),
+  run: (fn, principal) => runAIAction({ feature: SHAPE_FEATURE, kind: 'ai', estimateMicros: actionEstimateMicros('shape'), userId: principal.userId, allOrNothing: true }, fn),
 })
 
 async function principalOf(refusal = 'Sign in to draw shapes with the agent.') {

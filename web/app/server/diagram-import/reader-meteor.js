@@ -6,7 +6,7 @@
 import { Meteor } from 'meteor/meteor'
 import req from '../methods/ai/req'
 import { withHeldFiles } from '../methods/ai/held-file.mjs'
-import { runAIAction } from '../metering/context.mjs'
+import { markNothingMade, runAIAction } from '../metering/context.mjs'
 import { actionEstimateMicros } from '../metering/prices.mjs'
 import { refusalDetails } from '../metering/refusal-pay.mjs'
 import { problem } from '../actions/errors.mjs'
@@ -22,11 +22,14 @@ const LINK_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'appli
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'text/plain', 'text/markdown']
 
 export const pictureReader = {
-  /** request: vision.mjs readRequest(...). → { response, cost: { route, micros } } */
-  async read(principal, request) {
+  /** request: vision.mjs readRequest(...). usable(response) throws for an answer nothing can be drawn from. → { response, cost: { route, micros } } */
+  async read(principal, request, { usable = null } = {}) {
     try {
-      return await runAIAction({ feature: PICTURE_FEATURE, kind: 'ai', estimateMicros: actionEstimateMicros(PICTURE_FEATURE), userId: principal.userId }, async (action) => {
+      return await runAIAction({ feature: PICTURE_FEATURE, kind: 'ai', estimateMicros: actionEstimateMicros(PICTURE_FEATURE), userId: principal.userId, allOrNothing: true }, async (action) => {
         const response = await withHeldFiles(request, (light) => req({ feature: PICTURE_FEATURE, ...light, userId: principal.userId }))
+        // nothing that can be drawn: it throws here, inside the request, so the reading costs nothing
+        if (!response?.abort) usable?.(response)
+        else markNothingMade()
         return { response, cost: { route: action?.route || 'unmetered', micros: Math.round(action?.spentMicros || 0) } }
       })
     } catch (error) {

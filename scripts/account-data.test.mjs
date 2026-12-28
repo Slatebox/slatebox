@@ -77,6 +77,8 @@ const WORKED_OUT = {
   ], () => [...Object.keys(COMES_ALONG), ...COURSE_ROWS]],
   // one row by its id, read only: which slate or project an action's input is about
   'web/app/server/classroom/outside-apps-meteor.js': [['export const findRow = (name, _id, projection) => MongoInternals.defaultRemoteCollectionDriver().mongo.db.collection(name'], rowsOfInputs],
+  // the rows a bill is on: handed to it by name (metering/meteor.js BILL_ROWS), each a collection of models.js
+  'web/app/server/metering/when-made.mjs': [['await again(() => coll(store', ...Array(4).fill('const { modifiedCount } = await coll(store')], passes],
   // whatever names a file (the whole database's own list), and declared indexes, by the name in each
   'web/app/server/common/file-keys.mjs': [['return collection(name'], passes],
   'web/app/server/indexes/ensure.mjs': [['present.set(name, await collection(name', 'await collection(spec.collection', 'await collection(spec.collection'], () => ALL_INDEXES.map(([name]) => name)],

@@ -168,10 +168,12 @@ export function capsService({ caps, tierOf, state, now }) {
       service.builds += 1
       return out.build
     },
-    async giveBackBuild({ userId, address, build }) {
-      service.givenBack = (service.givenBack || 0) + 1
-      return ledger.giveBackBuild({ caps, build, userId, addressBucket: address ?? 'bucket-1' })
+    async giveBackBuild({ userId, address, build, failed = false }) {
+      const given = await ledger.giveBackBuild({ caps, build, userId, addressBucket: address ?? 'bucket-1', failed })
+      if (given) service.givenBack = (service.givenBack || 0) + 1
+      return given
     },
+    giveBackRevision: ({ build }) => ledger.giveBackRevision({ build }),
     today: ({ userId }) => ledger.today({ caps, tier: tierOf(userId), userId }),
     // courses from the person's own resources (owner 2026-12-05), as public-caps-meteor.js serves them
     resourceAccess: ({ userId }) => ledger.resourceAccess({ caps, tier: tierOf(userId), userId }),

@@ -20,6 +20,8 @@ const STUBBED_MJS = [
 export async function initialize(data) {
   appRoot = data.appRoot.replace(/\/+$/, '') + '/'
   targets = data.targets.map((t) => appRoot + t)
+  // more modules a harness stands in for (scripts/infographic-first-try.test.mjs)
+  STUBBED_MJS.push(...(data.stubbed || []))
 }
 
 function namesImported(parentURL, specifier) {

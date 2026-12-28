@@ -218,6 +218,24 @@ test("Keep all keeps every waiting suggestion of one agent in one save; a line b
   assert.deepEqual(agents.map((x) => x.waiting), [0]);
 });
 
+test("an infographic kept on a slate that holds notes: its page and the cards under its lines go to the back, or the lines would be drawn under them", async (t) => {
+  const { compile } = await import("../web/app/imports/api/common/infographics/compile.mjs");
+  const { slateLineLayout } = await import(appRequire.resolve("slateboxjs/lines"));
+  const w = world();
+  t.after(() => w.close());
+  const agent = await w.principalFor(["slates:read", "slates:write"]);
+  const steps = { id: "steps", kind: "process", heading: "How", data: { steps: ["Mix", "Fold", "Bake"].map((label) => ({ label, note: "a note" })) } };
+  const { operations } = compile({ title: "Bread", keyMessage: "Slow", facts: [], sections: [steps, { id: "why", kind: "callout", data: { text: "Slow dough makes the layers." } }] }, { styleId: "editorial", layout: "stack", frame: "portrait", origin: { x: 3000, y: 0 }, seed: 1, prefix: "ig-1" });
+  const { body } = await edit(w, agent, operations.filter((op) => op.kind !== "update_slate"));
+  const before = ids(w);
+  const kept = await decide(w, person(), { decision: "keep", actionId: body.suggestion.actionId });
+  assert.equal(kept.body.refused.length, 0);
+  const { under, lines } = slateLineLayout(w.slate("demo"));
+  assert.ok(lines.some(({ id }) => id.startsWith("ig-1-steps")));
+  assert.deepEqual(["ig-1-frame", "ig-1-steps--card-0"].filter((id) => !under.includes(id)), []);
+  assert.deepEqual(ids(w).filter((id) => before.includes(id)), before, "the notes that were there keep their order");
+});
+
 test("a line is kept when both its ends are: keeping the notes one by one brings the line with the second; discarding either end takes it", async (t) => {
   const w = world();
   t.after(() => w.close());
@@ -1498,6 +1516,35 @@ test("Use this one (a person's propose) then Keep lands the infographic: every n
   await decide(d, person(), { decision: "discard", actionId: other.actionId });
   assert.equal(d.slate("demo").nodes.length, 0);
   assert.equal(recordOf(d.slate("demo")), null);
+});
+
+// 2026-12-24: Keep saved new notes largest first, an infographic's too, so words went under the bars they were made to lie on
+// and the page was in another order after a reload.
+test("a kept infographic is stacked as it was made, kept whole or by one of its notes", async (t) => {
+  const { compile, FULL_SUPPORT } = await import("../web/app/imports/api/common/infographics/compile.mjs");
+  const { REMOTE_WORK } = await import("./infographic-compile-fixtures.mjs");
+  const { landOnSlate } = await import("../web/app/server/infographics/land.mjs");
+  const compiled = compile(REMOTE_WORK, { styleId: "bold-navy", layout: "stack", frame: "portrait", support: FULL_SUPPORT });
+  const operations = compiled.plans.flatMap((plan) => plan.operations);
+  const made = operations.filter((op) => op.kind === "add_nodes").flatMap((op) => op.ids);
+  const propose = async () => {
+    const w = world();
+    t.after(() => w.close());
+    w.slate("demo").nodes = [];
+    await landOnSlate(person(), w.slate("demo"), operations, { deps: w.deps, mode: "propose", now: () => 5000, idempotencyKey: null }, { message: "Use look B", propose: true });
+    return { w, action: (await list(w)).actions.find((a) => a.items.some((item) => item.state === "pending")) };
+  };
+  const stored = (w) => w.slate("demo").nodes.map((node) => node.options.id);
+  const whole = await propose();
+  await decide(whole.w, person(), { decision: "keep", actionId: whole.action.actionId });
+  assert.deepEqual(stored(whole.w), made);
+  // one note kept on its own brings what is drawn round it (its page, its card), under it as made
+  const one = await propose();
+  const label = one.action.items.find((item) => item.kind === "add" && /-meetings--label-0$/.test(item.nodeId));
+  await decide(one.w, person(), { decision: "keep", actionId: one.action.actionId, itemIds: [label.id] });
+  const landed = stored(one.w);
+  assert.ok(landed.length > 1 && landed.includes(label.nodeId));
+  assert.deepEqual(landed, made.filter((id) => landed.includes(id)));
 });
 
 // 2026-12-16 (PROD: agents' edits refused with 409 slate_changed when someone saved after they read).

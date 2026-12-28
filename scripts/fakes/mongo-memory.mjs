@@ -2,14 +2,15 @@
 // updates the recipes runtime uses (MIT, test support). Two "pods" sharing one of these race the
 // way two servers sharing one database do: every call is atomic, as each Mongo command is.
 //   find(q, { sort, limit, projection }).limit(n).toArray() (or for await)  findOne  insertOne (11000 on a taken _id)
-//   updateOne / updateMany / replaceOne (upsert)  findOneAndUpdate (sort, returnDocument)  deleteOne / deleteMany
+//   updateOne / updateMany / replaceOne (upsert)  findOneAndUpdate (sort, returnDocument)  findOneAndDelete  deleteOne / deleteMany
 //   bulkWrite (updateOne operations only)
 //   countDocuments  distinct  createIndex (records the unique ones and enforces them)
 // Queries: equality (null also matches missing), dotted paths, arrays contain, $eq $ne $gt $gte
 // $lt $lte $in $nin $exists $elemMatch $size $all $not $regex (and a RegExp value) $or $and $nor, and $expr with
-// comparisons of field paths ('$a.b'), literals, '$$NOW', $subtract and $toLong (a lease checked at write time).
-// Updates: $set $unset $inc $max $min $push ($each, $slice) $addToSet ($each) $pull $setOnInsert
-// $currentDate (a date).
+// comparisons of field paths ('$a.b'), literals, '$$NOW', $toLong (a lease checked at write time), $subtract, $add, $multiply, $ifNull,
+// and adding up a list: $sum, $map ('$$name.path'), $cond (as a list) and $in.
+// Updates: $set $unset $inc $max $min $push ($each, $slice) $addToSet ($each) $pull $setOnInsert; updateOne takes a
+// positional path ('bills.$.held') for the element its query found. $currentDate sets a date.
 
 const clone = (value) => (value === undefined ? undefined : structuredClone(value))
 
@@ -133,12 +134,15 @@ function matchValue(actual, expected) {
 }
 
 // An aggregation expression, the subset $expr uses here.
-function evaluate(doc, expression) {
+function evaluate(doc, expression, vars = {}) {
   if (typeof expression === 'string' && expression === '$$NOW') return new Date()
+  if (typeof expression === 'string' && expression.startsWith('$$')) return get(vars, expression.slice(2))
   if (typeof expression === 'string' && expression.startsWith('$')) return get(doc, expression.slice(1))
   if (Array.isArray(expression) || !isOperator(expression)) return expression
   const [[op, arg]] = Object.entries(expression)
-  const args = Array.isArray(arg) ? arg.map((a) => evaluate(doc, a)) : [evaluate(doc, arg)]
+  if (op === '$map') return evaluate(doc, arg.input, vars).map((item) => evaluate(doc, arg.in, { ...vars, [arg.as]: item }))
+  if (op === '$cond') return evaluate(doc, evaluate(doc, arg[0], vars) ? arg[1] : arg[2], vars)
+  const args = Array.isArray(arg) ? arg.map((a) => evaluate(doc, a, vars)) : [evaluate(doc, arg, vars)]
   const [a, b] = args.map(comparable)
   switch (op) {
     case '$toLong': return a === undefined || a === null ? null : Number(a)
@@ -148,6 +152,10 @@ function evaluate(doc, expression) {
     case '$lte': return a === undefined || a === null || a <= b
     case '$eq': return equal(args[0], args[1])
     case '$ne': return !equal(args[0], args[1])
+    case '$add': return args.reduce((sum, n) => sum + n, 0)
+    case '$multiply': return args.reduce((product, n) => product * n, 1)
+    case '$sum': return args.flat().reduce((sum, n) => sum + (typeof n === 'number' ? n : 0), 0)
+    case '$in': return args[1].some((item) => equal(item, args[0]))
     case '$and': return args.every(Boolean)
     case '$or': return args.some(Boolean)
     case '$ifNull': return args.find((value) => value !== undefined && value !== null) ?? null
@@ -224,9 +232,22 @@ function sorter(sort) {
   }
 }
 
+// 'bills.$.held' with the index of the element the query found: by its $elemMatch, else by a path into the list ('bills.id')
+function positioned(doc, query, update) {
+  const found = (list) => {
+    const inside = Object.entries(query).filter(([path]) => path.startsWith(`${list}.`)).map(([path, value]) => [path.slice(list.length + 1), value])
+    const wanted = query[list]?.$elemMatch ?? (inside.length ? Object.fromEntries(inside) : null)
+    const index = wanted ? get(doc, list).findIndex((item) => matches(item, wanted)) : -1
+    if (index < 0) throw new Error(`The positional operator did not find the match needed from the query: ${list}`)
+    return index
+  }
+  const at = (path) => path.replace(/^(.+)\.\$(?=\.|$)/, (_all, list) => `${list}.${found(list)}`)
+  return Object.fromEntries(Object.entries(update).map(([op, fields]) => [op, Object.fromEntries(Object.entries(fields).map(([path, value]) => [at(path), value]))]))
+}
+
 let counter = 0
-export function createMemoryCollection(name = 'c') {
-  const docs = new Map()
+/** docs: the rows to work on, by _id (a test's own Map). */
+export function createMemoryCollection(name = 'c', docs = new Map()) {
   const uniques = []
   const duplicate = (key) => Object.assign(new Error(`E11000 duplicate key error collection: ${name} ${key}`), { code: 11000 })
   const checkUnique = (doc, selfId) => {
@@ -314,7 +335,7 @@ export function createMemoryCollection(name = 'c') {
         const row = upsertFrom(query, update)
         return { matchedCount: 0, modifiedCount: 0, upsertedCount: 1, upsertedId: row._id }
       }
-      updateDoc(doc, update)
+      updateDoc(doc, positioned(doc, query, update))
       return { matchedCount: 1, modifiedCount: 1, upsertedCount: 0 }
     },
     async replaceOne(query, doc, { upsert = false } = {}) {
@@ -342,6 +363,11 @@ export function createMemoryCollection(name = 'c') {
       const before = clone(doc)
       const after = updateDoc(doc, update)
       return clone(returnDocument === 'after' ? after : before)
+    },
+    async findOneAndDelete(query) {
+      const doc = found(query)[0]
+      if (doc) docs.delete(doc._id)
+      return doc ? clone(doc) : null
     },
     async deleteOne(query) {
       const doc = found(query)[0]

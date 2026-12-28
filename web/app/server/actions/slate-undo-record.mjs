@@ -48,12 +48,13 @@ function connectorsById(slate) {
 }
 
 // Settings the contract stores but does not read back, read here: the canvas background (as
-// update_slate takes it; none is unreadable) and the style a slate wears (none is null, which
-// update_slate takes as "take it off").
+// update_slate takes it; none is unreadable), the style a slate wears and the record of the infographic
+// made on it last (none is null, which update_slate takes as "take it off").
 const READ_HERE = {
   background: (slate) => backgroundOf(slate?.options?.containerStyle) ?? undefined,
   style: (slate) => withoutStyleMark(slate?.options?.style) ?? null,
   space3d: space3dOf,
+  infographic: (slate) => slate?.options?.infographic ?? null,
 }
 
 /** A setting as the contract reads it, or undefined when the key cannot be read back. */

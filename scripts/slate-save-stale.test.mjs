@@ -10,9 +10,10 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { saveNativeSlate } from '../web/app/server/methods/native-slate-save.mjs'
 import { createSlateSaveCore } from '../web/app/server/slate-save-core.mjs'
+import { ownPatch } from '../web/app/imports/api/common/heard-changes.mjs'
 import { followNotes, hearing } from '../web/app/imports/api/common/came-back.mjs'
 import { STOOD_MOST, whereStands } from '../web/app/server/replaced-values.mjs'
-import { applySavePatch, foldIntoBase, isUnsureMarker, removedByRun, saveBaseOf, savePatch, validSavePatch, withoutLost } from '../web/app/imports/api/common/slate-save-patch.mjs'
+import { applySavePatch, foldIntoBase, isUnsureMarker, removedByRun, saveBaseOf, savePatch, validSavePatch, withoutLost, withoutNotes } from '../web/app/imports/api/common/slate-save-patch.mjs'
 
 const clone = value => structuredClone(value)
 const note = (id, text, extra = {}) => ({ options: { id, text, xPos: 10, yPos: 20, ...extra.options }, relationships: { associations: [] }, ...extra.top })
@@ -870,4 +871,70 @@ test('the same writing sent once more, through the whole save: over a teammate\'
   }
   assert.deepEqual(await played([[2, 1699999999200]]), ['Ana', []])
   assert.deepEqual(await played([]), ['Ben', [{ id: 'draft', path: 'options.text', value: '"Ben"' }]])
+})
+
+test('notes a Redo or an Undo brings back lie where they lay, not on top: an infographic\'s page stays behind its lines', async () => {
+  const s = store(slateDoc())
+  const p = page(s.board)
+  // an infographic's page and card, kept at the very back; taken back by Undo, then brought again by Redo
+  const all = [note('ig-1-frame', ''), note('ig-1-card', ''), ...clone(p.nodes()), note('ig-1-dot', '1')]
+  p.undo(p.nodes(), { id: 'm1', t: 1, c: 'a' })
+  await p.save(s, owner)
+  p.undo(all, { id: 'm2', t: 2, c: 'a' })
+  await p.save(s, owner)
+  assert.deepEqual(ids(s.board), ['ig-1-frame', 'ig-1-card', 'draft', 'review', 'ship', 'ig-1-dot'])
+  // a note taken away from the middle, saved, and brought back; someone else's note meanwhile is kept, on top
+  const before = clone(p.nodes())
+  p.remove('review')
+  await p.save(s, owner)
+  s.board.nodes.push(note('theirs', 'Theirs'))
+  p.undo(before, { id: 'm3', t: 3, c: 'a' })
+  await p.save(s, owner)
+  assert.deepEqual(ids(s.board), ['ig-1-frame', 'ig-1-card', 'draft', 'review', 'ship', 'ig-1-dot', 'theirs'])
+})
+
+test('a note brought back takes its place among the notes as they are stored now: nobody else\'s order is put back', async () => {
+  const cases = [
+    ['a teammate sent ship to the back', (b) => { b.nodes.reverse() }, 'review', ['ship', 'draft', 'review']],
+    ['an infographic was kept meanwhile', (b) => { b.nodes.unshift(note('ig-9-frame', ''), note('ig-9-card', '')); b.nodes.push(note('ig-9-dot', '1')) }, 'review', ['ig-9-frame', 'ig-9-card', 'draft', 'review', 'ship', 'ig-9-dot']],
+    ['the lowest one: right under the note above it', (b) => { b.nodes.unshift(note('ig-9-frame', '')) }, 'draft', ['ig-9-frame', 'draft', 'review', 'ship']],
+    ['the note it lay on is gone', (b) => { b.nodes = b.nodes.filter((one) => one.options.id !== 'draft') }, 'review', ['review', 'ship']],
+    ['nobody did anything', () => {}, 'review', ['draft', 'review', 'ship']],
+  ]
+  for (const [label, theirs, one, stored] of cases) {
+    const s = store(slateDoc())
+    const p = page(s.board)
+    const before = clone(p.nodes())
+    p.remove(one)
+    await p.save(s, owner)
+    theirs(s.board)
+    p.undo(before, { id: 'm9', t: 1, c: 'a' })
+    await p.save(s, owner)
+    assert.deepEqual(ids(s.board), stored, label)
+  }
+})
+
+test('a save sent again because its answer was lost does not put a note back under what a teammate laid it on since', () => {
+  const base = exported([note('a', 'A'), note('b', 'B')])
+  const under = savePatch(saveBaseOf(base), exported([note('new', 'N'), note('a', 'A'), note('b', 'B')]))
+  const stored = applySavePatch(base.nodes, under)
+  assert.deepEqual(stored.map((one) => one.options.id), ['new', 'a', 'b'])
+  const brought = [stored[1], stored[2], stored[0]]
+  assert.deepEqual(applySavePatch(brought, under).map((one) => one.options.id), ['a', 'b', 'new'])
+})
+
+test('a note added on top says no order, and one placed under others says it only while it is the page\'s own to add', () => {
+  const base = exported([note('a', 'A'), note('b', 'B')])
+  const top = savePatch(saveBaseOf(base), exported([note('a', 'A'), note('b', 'B'), note('new', 'N')]))
+  assert.deepEqual([top.order, 'placed' in top], [null, false])
+  const under = savePatch(saveBaseOf(base), exported([note('new', 'N'), note('a', 'A'), note('b', 'B')]))
+  assert.deepEqual([under.order, under.placed], [['new', 'a', 'b'], true])
+  assert.ok(validSavePatch(under))
+  // drawn by someone else in the room: nothing of it is this page's, so its save says nothing at all
+  assert.deepEqual([ownPatch(under, { notes: ['new'], paths: [] }).added, ownPatch(under, { notes: ['new'], paths: [] }).order], [[], null])
+  assert.deepEqual(ownPatch(under, { notes: [], paths: [] }).order, ['new', 'a', 'b'])
+  assert.equal(withoutNotes(under, saveBaseOf(base), new Set(['new'])).order, null)
+  // an order this page did change is said either way
+  const both = savePatch(saveBaseOf(base), exported([note('b', 'B'), note('new', 'N'), note('a', 'A')]))
+  assert.deepEqual([both.placed, ownPatch(both, { notes: ['new'], paths: [] }).order], [undefined, ['b', 'new', 'a']])
 })

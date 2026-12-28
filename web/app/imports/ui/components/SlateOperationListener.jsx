@@ -15,6 +15,8 @@ import { foldOptionsIntoBase, foldRun, optionsOfPlan, restoreOf } from '../../ap
 import { isOwnRun, isOwnVersion } from '../../api/client/ownRuns.mjs'
 import { takenDown } from '../../api/common/slate-closed.mjs'
 import { isOvertaken, restoreCame, runDrawn } from '../../api/client/keptElsewhere.mjs'
+import { takeDownPreviewsOf } from '../../api/common/conversation-preview.mjs'
+import { takeDownGhostsOf } from '../../api/common/suggestion-ghosts.mjs'
 
 // The notes as this page has them, by id, as text: to see what a run it drew changed.
 function notesAsText(slate) {
@@ -165,6 +167,10 @@ export default function SlateOperationListener({ slate, revision = 0, projectKey
           let drawing
           slate.noteGone?.by(run.agent?.name ?? null) // (whose deletion it is, for somebody who is writing in that note)
           try {
+            // The preview of what this run keeps goes in the same task, right before it is drawn: never on the list
+            // beside the kept notes, and never a moment with neither (conversation-preview.mjs takeDownPreviewsOf).
+            takeDownGhostsOf(slate.v2 ?? slate, runPlan(run))
+            if (own) takeDownPreviewsOf(slate.v2 ?? slate, runPlan(run))
             // What an undo put back is drawn as it was stored, in place of its plan.
             if (putBack) drawing = drawPutBack({ slate, putBack, as: own ? 'own' : 'others' })
             else drawing = bubble ? drawBubble(slate, bubble) : executeSlateOperations({

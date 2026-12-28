@@ -44,6 +44,7 @@ import { resolvePresentationSlate } from './creative-slates'
 import { sharedSaveConditions } from './native-slate-save.mjs'
 import { slateSaveCore } from '../slate-save'
 import { rememberInvitedEdit } from './joined-slates'
+import { drawingEdit, keptRevision } from './kept-drawing.mjs'
 import req from './ai/req'
 import { resolveRequestConnection, surfaceOffFor } from './ai/ai-settings'
 import { markNothingMade, runAIAction } from '../metering/context.mjs'
@@ -71,6 +72,7 @@ import { ShapeProblem } from '../shapes/shape-core.mjs'
 import { takeCanvasDraftSlot, takePageChangeSlot } from './canvas-draft-slot.mjs'
 import { WORDS_SAID, MESSAGE_MAX, fitsWords } from '../../imports/api/common/words-limit.mjs'
 import { isTalk } from '../../imports/api/common/talk-sent.mjs'
+import { createPreviewPlans } from './preview-plans.mjs'
 
 // In the app, a person opens a slate by its address, which may be an invitation key; the
 // session's own rule decides access (the same rule the conversation has always used).
@@ -97,7 +99,35 @@ const conversation = createCanvasConversation({
   tool: (({ name, description, inputSchema }) => ({ name, description, parameters: inputSchema }))(renderExecTool(inApp.manifest).exec),
   presence: deps.presence,
   storedHere: deps.photoAllowed,
+  giveBack,
 })
+// Infographics planned for a preview nobody will keep were not made: what they hold of the person's agent use goes back now
+// instead of in half an hour (metering/when-made.mjs). → whether any did
+async function giveBack(userId, planIds, options) {
+  return await deps.infographics?.plans?.giveBack?.(userId, planIds, options) || false
+}
+const previews = createPreviewPlans({ giveBack, put: (connection, p) => held.hold(connection, KEY, p) })
+/**
+ * Holds a preview and answers with it (shown). An infographic is not sent yet, only that it is there: a Cancel, or a closed tab,
+ * may be on its way, and what is sent counts (canvasConversation.shown). So nothing of it is in this answer.
+ */
+async function holdShown(connection, p, shown) {
+  const held = p.planIds?.length ? shown : null
+  await previews.hold(connection, { ...p, answer: held, seen: false, charged: '' })
+  return held ? notSent(p) : shown
+}
+const notSent = ({ id }) => ({ id, mode: 'draw', format: 'drawing', provider: 'ai', tellShown: true })
+/**
+ * An infographic on its way onto an empty slate: where it will be and what is said of it, never the page itself. It is charged when it
+ * is on the slate, so whoever stops it before that has nothing of it either (exec/landing.mjs).
+ */
+function onItsWay({ id, canvas, picker, warnings, files, tell }) {
+  const boxes = (canvas?.nodes ?? []).map(({ options: o }) => [o.xPos, o.yPos, o.xPos + o.width, o.yPos + o.height]).filter((box) => box.every(Number.isFinite))
+  const [x, y, right, bottom] = [0, 1, 2, 3].map((i) => (i < 2 ? Math.min : Math.max)(...boxes.map((box) => box[i])))
+  const page = { id: 'page', text: '', xPos: x, yPos: y, width: right - x, height: bottom - y, shape: 'rectangle', backgroundColor: '#ffffff', borderWidth: 0 }
+  return { id, mode: 'draw', format: 'drawing', provider: 'ai', canvas: boxes.length ? { nodes: [{ options: page }], links: [] } : null, labels: [], links: 0, changes: [], removed: [], warnings: warnings ?? [], calls: [],
+    ...(picker && { picker: { content: { title: picker.content?.title } } }), ...(files && { files }), ...(tell && { tell }), lands: true, counts: true }
+}
 
 async function recordWorkshopOrigin(board, at, userId) {
   try {
@@ -258,7 +288,7 @@ async function drawnPreview(call, { shareId, board, base, id, principal, message
   call.connection.slateboxLastDrawing = { uid: call.userId, message, asked: asked + 1 }
   const { writes, execId, ...shown } = await conversation.previewDrawing({ principal, shareId, board, message, id, drawn })
   if (!await still(writes)) throw changed()
-  held.hold(call.connection, KEY, { id, uid: call.userId, boardId: board._id, base, writes, execId, message, drawn, wanted, asked: asked + 1, picked: shown.drawing.picked,
+  await previews.hold(call.connection, { id, uid: call.userId, boardId: board._id, base, writes, execId, message, drawn, wanted, asked: asked + 1, picked: shown.drawing.picked,
     workshopOrigin: unrecordedWorkshopOrigin(board) })
   return shown
 }
@@ -275,7 +305,7 @@ async function ownDrawings(call, { shareId, board, base, id, principal, message,
   const candidates = drawings.map(({ id: candidateId, art: kind, ...drawing }) => ({ ...drawing, candidateId, ...(kind && { kind }) }))
   const drawn = { candidates, change: null, own: true, design: { noteId: design?.noteId ?? null, pageId: design?.pageId ?? null } }
   const { writes, execId, ...shown } = await conversation.previewDrawing({ principal, shareId, board, message, id, drawn })
-  held.hold(call.connection, KEY, { id, uid: call.userId, boardId: board._id, base, writes, execId, message, drawn, wanted: { describe: q, change: null, colors: [], design: forDesign(board, drawn.design) }, asked: 0, picked: shown.drawing.picked,
+  await previews.hold(call.connection, { id, uid: call.userId, boardId: board._id, base, writes, execId, message, drawn, wanted: { describe: q, change: null, colors: [], design: forDesign(board, drawn.design) }, asked: 0, picked: shown.drawing.picked,
     workshopOrigin: unrecordedWorkshopOrigin(board) })
   return shown
 }
@@ -302,7 +332,7 @@ async function drawingCare(call, { shareId, board, base, id, principal, message,
     const { writes, execId, ...drawn } = await conversation.previewPlan({ principal, shareId, board, message, id, plan, art: true, labels: titles })
     // its own words in the card and in the chat afterwards: nothing is added, and there are no connections to count
     const shown = { ...drawn, repaints: painted.size }
-    held.hold(call.connection, KEY, { id, uid: call.userId, boardId: board._id, base, writes, execId, message, workshopOrigin: unrecordedWorkshopOrigin(board) })
+    await previews.hold(call.connection, { id, uid: call.userId, boardId: board._id, base, writes, execId, message, workshopOrigin: unrecordedWorkshopOrigin(board) })
     return shown
   }
   const asked = keptAsked(message)
@@ -426,10 +456,14 @@ async function revised(call, { board, shareId, message, history, selection, view
   const problem = attached ? null : noteRequestProblem(message)
   if (problem) throw new Meteor.Error('invalid-turn', problem)
   // mayOpen: which addresses what is made from a file may open, asked again when it is kept; never the page's
-  const put = async ({ writes, execId, mayOpen = null, ...shown }) => {
-    if (digest(await resolve(shareId, call.userId)) !== base || call.connection.slateboxCanvasPreview !== was || was.kept || was.asking !== id) throw changed()
-    held.hold(call.connection, KEY, { ...before, ...(attached && { drawn: null, wanted: null, picked: null }), id, writes, execId, mayOpen, said: [...(was.said ?? [was.message]), message], before, workshopOrigin: unrecordedWorkshopOrigin(board) })
-    return { ...shown, before: true, ...await presented(shareId, call.userId) }
+  const put = async ({ writes, execId, mayOpen = null, planIds = [], ...shown }) => {
+    const same = digest(await resolve(shareId, call.userId)) === base
+    if (!same || call.connection.slateboxCanvasPreview !== was || was.kept || was.asking !== id) {
+      await giveBack(call.userId, planIds)
+      throw changed()
+    }
+    return holdShown(call.connection, { ...before, ...(attached && { drawn: null, wanted: null, picked: null }), id, writes, planIds, execId, mayOpen, said: [...(was.said ?? [was.message]), message], before, workshopOrigin: unrecordedWorkshopOrigin(board) },
+      { ...shown, before: true, ...await presented(shareId, call.userId) })
   }
   // The one shown can be kept, thrown away or changed in other words meanwhile: this connection's next call does not wait for this
   // one, and only the last change asked for takes its place.
@@ -466,7 +500,7 @@ async function revised(call, { board, shareId, message, history, selection, view
         try {
           const answer = await conversation.preview({ principal, shareId, board, message, typed: was.design ? null : message, history, useAI: true, id, design: was.design ?? null, selection, view, waiting, was: was.writes, files, fromFile: Boolean(was.mayOpen), model: modelFor(shareId, 'canvas', call.userId) })
           // the slate moved on meanwhile (a teammate): nobody sees this one, the page asks again for the slate as it is, and that is the ask that counts
-          if (!answer.reply) await stillThere()
+          if (!answer.reply) await stillThere().catch(async (error) => { await giveBack(call.userId, answer.planIds); throw error })
           if (answer.nothing) markNothingMade()
           return answer
         } catch (error) {
@@ -501,6 +535,12 @@ const keptBefore = (board, id, userId) => {
 async function put(call, { shareId, board, id, p, design = null, fence = null }) {
   const principal = sessionPrincipal(call.userId, call.connection.id)
   let saved
+  // Its infographic is there to be put on the slate, as it was made: never made, and charged, a second time by a late Keep.
+  const plans = deps.infographics?.plans
+  if (p.planIds?.length && !p.kept && !p.tried && plans?.get && (await Promise.all(p.planIds.map((planId) => plans.get(call.userId, planId)))).some((plan) => !plan)) throw gone()
+  p.tried = true
+  // a page closed right after Keep was pressed, or while it lands, takes nothing from it (preview-plans.mjs)
+  p.keeping = true
   try {
     saved = await conversation.keep({ principal, writes: p.writes, execId: p.execId, ownPage: Boolean(design), asSeen: !design, mayOpen: p.mayOpen, fence })
   } catch (error) {
@@ -510,6 +550,7 @@ async function put(call, { shareId, board, id, p, design = null, fence = null })
     // one), or this one did and failed after. It is theirs, once, and never saved a second time.
     if (design && holds(await resolve(shareId, call.userId), design.pageId)) saved = []
     else if (design) await designRuns.unkeep({ id, userId: call.userId, take: design.take }).catch(() => {})
+    if (!saved) p.keeping = false
     if (!saved && fence && refusedAsFull(error)) throw Object.assign(changed(), { details: { notEmpty: true } })
     // The board moved on since the preview (a note it names is gone, or it changed under the save).
     if (!saved) {
@@ -524,9 +565,9 @@ async function put(call, { shareId, board, id, p, design = null, fence = null })
   const slates = Slates.rawCollection()
   const creative = await slates.findOne({ _id: board._id }, { projection: { 'creative.revision': 1 } })
   const edits = saved.filter(({ method }) => !String(method).startsWith('presence.'))
-  const drawingOnly = edits.length > 0 && edits.every(({ method, body }) => method === 'slates.applyOperations' && !body?.boardId && !body?.workshop) &&
+  const drawingOnly = edits.length > 0 && edits.every((edit) => drawingEdit(edit, board)) &&
     (creative?.creative?.revision ?? null) === (board.creative?.revision ?? null)
-  const revisions = edits.map(({ body }) => body?.revision).filter(Number.isInteger)
+  const revisions = edits.map(keptRevision).filter(Number.isInteger)
   if (!p.kept) {
     const mark = (query, more) => slates.updateOne({ _id: board._id, ...query }, {
       $inc: { nativeConversationRevision: 1 }, $set: { lastNativeCanvasProposal: { id, uid: call.userId, ...(p.ask && { ask: p.ask }), ...more } },
@@ -588,12 +629,22 @@ async function land(call, { shareId, board, id, p }) {
 // Somebody put something on the slate meanwhile: the same, clear of what is there, waiting for Keep or Discard.
 async function waitsNow(call, { shareId, p }) {
   const board = await resolve(shareId, call.userId), principal = sessionPrincipal(call.userId, call.connection.id), plan = solePlan(p.writes)
+  // an infographic, made and not on the slate: it waits as it was drawn, seen and charged like any other preview from now on
+  if (p.answer) {
+    // (stopped: nobody was sent it, and nobody is)
+    if (p.left) throw changed()
+    const under = (page) => page && (board.nodes ?? []).some((node) => String(node?.options?.id ?? '').startsWith(page))
+    const now = { ...p, landing: null, keeping: false, base: digest(board), writes: p.writes.map((write) => (under(write.page) ? { ...write, page: null } : write)), workshopOrigin: unrecordedWorkshopOrigin(board) }
+    // (one that was seen already stays seen, and paid for)
+    await previews.hold(call.connection, now)
+    return { waits: notSent(now) }
+  }
   if (!plan) throw changed()
   try {
     const { writes, execId, ...shown } = await (p.drawn
       ? conversation.previewDrawing({ principal, shareId, board, message: p.message, id: p.id, drawn: p.drawn, candidateId: p.picked })
       : conversation.previewPlan({ principal, shareId, board, message: p.message, id: p.id, plan }))
-    held.hold(call.connection, KEY, { ...p, landing: null, base: digest(board), writes, execId, workshopOrigin: unrecordedWorkshopOrigin(board) })
+    await previews.hold(call.connection, { ...p, landing: null, base: digest(board), writes, execId, workshopOrigin: unrecordedWorkshopOrigin(board) })
     return { waits: held.sealed(call.connection, KEY, { ...shown, ...await presented(shareId, call.userId) }) }
   } catch (error) {
     throw fail(error)
@@ -618,13 +669,16 @@ const landsWhenEmpty = (preview) => async function previewOrLand(shareId, messag
     const may = await landing.may(board, call.userId, { message })
     const answer = await preview.apply(this, may ? [...asked, true] : asked)
     const made = may && !answer.reply && call.connection[KEY]?.id === answer.id ? call.connection[KEY] : null
-    if (!made || !landsAlone(answer, made.writes, shareId) || left()) return { shown: answer, p: null }
+    // (what lands is charged when it is on the slate, not as it is shown)
+    const whole = made?.answer ?? answer
+    if (!made || !landsAlone(whole, made.writes, shareId) || left()) return { shown: answer, p: null }
     Object.assign(made, { lands: true, alone: true, ask: name })
     comes(made)
-    return { shown: { ...answer, lands: true }, p: made }
+    return { shown: made.answer ? onItsWay(whole) : { ...whole, lands: true }, p: made }
   })
   if (again && p) { call.connection[KEY] = p; if (p.lands) comes(p) }
-  return shown
+  // stopped meanwhile: it waits like any other, and an infographic of those is sent by .shown alone
+  return p?.answer && !shown.lands ? notSent(p) : shown
 }
 
 Meteor.methods({
@@ -641,6 +695,8 @@ Meteor.methods({
     if (view !== null && (typeof view !== 'object' || Array.isArray(view) || Object.keys(view).some(key => !['narrow', 'pageId', 'choose', 'does', 'revise', 'files', 'lands'].includes(key)) || !(view.lands === undefined || isRequestName(view.lands)) || !(view.revise === undefined || /^[A-Za-z0-9]{17}$/.test(view.revise)) || ![true, undefined].includes(view.choose) || (view.does !== undefined && !actionOf(view.does)) || !['boolean', 'undefined'].includes(typeof view.narrow) || (view.pageId !== undefined && (typeof view.pageId !== 'string' || !view.pageId || view.pageId.length > 200)))) throw new Meteor.Error('invalid-turn', 'Reload the conversation and try again.')
     // the design the start conversation planned is drawn whatever its words are about ("a flyer: play Peter Pan"); what a
     // person writes here is read as any request, and the agent's answer says whether it makes a design
+    // (this may take longer than its page stays open)
+    previews.watch(this.connection)
     const board = await resolve(shareId, this.userId)
     // their files (whose they are and that they are here; nothing of them is read until the request may be answered)
     const rows = await filesOfMessage(view?.files, { userId: this.userId, slateId: board._id })
@@ -668,7 +724,7 @@ Meteor.methods({
       if (placed) {
         const { writes, execId, ...shown } = placed.preview
         if (!await still(writes)) throw changed()
-        held.hold(this.connection, KEY, { id, uid: this.userId, boardId: board._id, base, writes, execId, message, workshopOrigin: unrecordedWorkshopOrigin(board) })
+        await previews.hold(this.connection, { id, uid: this.userId, boardId: board._id, base, writes, execId, message, workshopOrigin: unrecordedWorkshopOrigin(board) })
         return shown
       }
     }
@@ -781,17 +837,24 @@ Meteor.methods({
       }
       // The meter decides first (who pays, or a refusal), as workshops.draft does; an ask is metered as a look, a
       // draft and one repair (metering/canvas-ask.mjs).
-      const result = useAI ? await runAIAction(CANVAS_ASK_METER, turn) : await turn()
+      // the slate changed, or was taken away, while this was prepared: it can't be kept, so it is not charged either
+      const kept = async () => {
+        const made = await turn()
+        if (made.drawing || made.action) return made
+        let same = false
+        try { same = Boolean(made.reply) || await still(made.writes) } finally { if (!same) await giveBack(this.userId, made.planIds) }
+        if (!same) throw changed()
+        return made
+      }
+      const result = useAI ? await runAIAction(CANVAS_ASK_METER, kept) : await kept()
       if (result.drawing) return result
       if (result.action) return { id, mode: 'draw', format: 'design-action', provider: 'ai', action: result.action, ...told(files), labels: [], links: 0, changes: [], removed: [], warnings: [], calls: [] }
-      if (!result.reply && !await still(result.writes)) throw changed()
       if (result.reply) return { id, mode: 'draw', format: 'drawing', provider: 'ai', reply: result.reply, ...told(files), labels: [], links: 0, warnings: [], calls: [] }
       // a picture of theirs that it puts on the slate becomes an upload of theirs, at the address the agent was given
       if (files) await files.settle(result.writes)
-      held.hold(this.connection, KEY, { id, uid: this.userId, boardId: board._id, base, writes: result.writes, execId: result.execId, mayOpen: result.mayOpen, message, ...(design && { design }),
-        workshopOrigin: unrecordedWorkshopOrigin(board) })
-      const { writes: _writes, execId: _execId, mayOpen: _mayOpen, ...shown } = result
-      return { ...shown, ...told(files), ...await presented(shareId, this.userId) }
+      const { writes: _writes, execId: _execId, mayOpen: _mayOpen, planIds: _planIds, ...shown } = result
+      return holdShown(this.connection, { id, uid: this.userId, boardId: board._id, base, writes: result.writes, planIds: result.planIds || [], execId: result.execId, mayOpen: result.mayOpen, message, ...(design && { design }),
+        workshopOrigin: unrecordedWorkshopOrigin(board) }, { ...shown, ...told(files), ...await presented(shareId, this.userId) })
     }
     try {
       if (!attached) return await answered(null)
@@ -802,6 +865,43 @@ Meteor.methods({
       throw fail(error, { builder: board.library?.mode === 'build', design: design?.[0] ?? null })
     }
   })),
+
+  // The preview itself, once the page is there to show it (ui/components/shownPreview.js): it is marked as shown as it is sent, and
+  // charged where it is (metering/unmade-limit.mjs), so nobody has one that counts as canceled. charged: the words that say
+  // so, above Keep. The same answer when asked again.
+  async 'canvasConversation.shown'(shareId, id) {
+    const p = this.connection?.slateboxCanvasPreview
+    if (!this.userId || typeof shareId !== 'string' || typeof id !== 'string' || !p?.answer || p.id !== id || p.uid !== this.userId || p.left || p.boardId !== (await resolve(shareId, this.userId))._id) throw changed()
+    // (it waits now, and does not land by itself any more)
+    p.lands = false
+    const late = async () => {
+      await previews.discard(this.connection, p, { sending: true })
+      throw new Meteor.Error('stale', 'This preview waited too long to be looked at, so it is gone. Nothing was charged for it. Ask again.')
+    }
+    return previews.send(p, async () => {
+      // charged once in its life: not again on a page loaded again, or in a second tab, which bring it back as seen (exec/held.mjs)
+      // (nor when it is on the slate by now, and only the answer of that was lost)
+      if (!p.seen && !p.kept) {
+        if (p.until < Date.now()) await late()
+        const charged = await deps.infographics?.plans?.shownAll?.(p.planIds)
+        // (one of them was given up on another page: the others are not sent either, so they go back too)
+        if (charged === null) await late()
+        Object.assign(p, { seen: true, charged: charged || '' })
+      }
+      // (Compare looks says what placing another look of it costs, before one is placed)
+      const placing = p.answer.picker && await deps.infographics?.plans?.placing?.(p.answer.picker.planId)
+      return held.sealed(this.connection, KEY, { ...p.answer, ...(placing && { picker: { ...p.answer.picker, placing } }), ...(p.charged && { charged: p.charged }) })
+    })
+  },
+
+  // Discard, or Cancel while it was prepared: nobody will keep it (giveBack).
+  async 'canvasConversation.discard'(shareId, id) {
+    if (!this.userId || typeof shareId !== 'string' || typeof id !== 'string') return false
+    const p = this.connection && held.find(this.connection, KEY, id)
+    if (!p || p.uid !== this.userId || p.kept || p.keeping) return false
+    // no Keep of it any more
+    return previews.discard(this.connection, p)
+  },
 
   // Another of a drawing's candidates, in place of the one previewed: no agent is asked again.
   'canvasConversation.pickDrawing': held.sealing(KEY, async function pickDrawing(shareId, id, candidateId) {
@@ -857,7 +957,7 @@ Meteor.methods({
     const p = held.find(this.connection, KEY, id)
     if (!p) throw gone()
     if (!p.before || p.drawing || !canRevise(p, { id, uid: this.userId, boardId: board._id, base: digest(board) })) throw changed()
-    held.hold(this.connection, KEY, { ...p.before, drawing: false })
+    await previews.hold(this.connection, { ...p.before, drawing: false })
     return true
   },
 
