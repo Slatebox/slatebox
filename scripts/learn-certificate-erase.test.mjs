@@ -13,8 +13,11 @@ import { createStudentRemoval } from '../web/app/server/roster/student-removal.m
 import { createShareCards } from '../web/app/server/learn/badge-images.mjs'
 import { eraseCertificatesWithAccount, setCertificateEraser } from '../web/app/server/learn/student-certificates.mjs'
 
+// Long enough never to stand in a signature or an id by chance: "Cy" did, once in about 40 runs.
+const NAME = 'Cyprian'
 async function threeHolders() {
   const t = await world()
+  await t.w.users.updateOne({ _id: 'cy' }, { $set: { 'profile.firstName': NAME } })
   const ids = {}
   for (const who of ['ben', 'cy', 'dee']) { // eslint-disable-line no-restricted-syntax
     await t.run(t.person('ana'), 'projects.share', { projectId: t.projectId, userId: who, role: 'viewer' }) // eslint-disable-line no-await-in-loop
@@ -29,6 +32,7 @@ test('erasing a student\'s certificates: links kept, everything else gone, the o
   const { t, ids } = await threeHolders()
   const cy = rowOf(t, ids.cy)
   assert.equal(cy.seq, 2)
+  assert.ok(JSON.stringify(cy).includes(NAME), 'the name stood in it')
   const credentialId = cy.credential?.id
   assert.ok(credentialId, 'Cy\'s certificate has a signed credential')
   const downloaded = (await t.learn.certificates.credentialFor(ids.cy)).credential
@@ -39,7 +43,7 @@ test('erasing a student\'s certificates: links kept, everything else gone, the o
   assert.equal(isErased(kept), true)
   assert.deepEqual([kept.seq, kept.previous, kept.entryHash, kept.chain], [cy.seq, cy.previous, cy.entryHash, cy.chain])
   assert.equal(kept.issueKey, `erased:${ids.cy}`, 'its own issue key (the old one named the account)')
-  assert.equal(JSON.stringify(kept).includes('Cy'), false)
+  assert.equal(JSON.stringify(kept).includes(NAME), false)
   // the others still check out
   for (const who of ['ben', 'dee']) { // eslint-disable-line no-restricted-syntax
     const record = await t.learn.certificates.publicRecord(ids[who]) // eslint-disable-line no-await-in-loop
@@ -61,7 +65,7 @@ test('erasing a student\'s certificates: links kept, everything else gone, the o
   const entry = t.issued.find((e) => e.action === 'learn.credential_erased')
   assert.ok(entry, 'learn.credential_erased is logged')
   assert.deepEqual([entry.details.certificateId, entry.details.seq], [ids.cy, 2])
-  assert.equal(JSON.stringify(entry).includes('Cy'), false)
+  assert.equal(JSON.stringify(entry).includes(NAME), false)
   // once: again erases nothing
   assert.equal(await t.learn.certificates.eraseLearner('cy'), 0)
 })
@@ -75,7 +79,7 @@ test('the check link of an erased certificate says it no longer exists (410), wi
   assert.match(page.body, /This certificate no longer exists/)
   const text = page.body.replace(/<style[\s\S]*?<\/style>/g, ' ').replace(/<[^>]+>/g, ' ')
   assert.doesNotMatch(text, /school|student|class/i, 'nothing about what kind of account held it')
-  assert.equal(/Cy|AI 2010-2026/.test(page.body), false, 'no name, no course')
+  for (const word of [NAME, 'AI 2010-2026']) assert.equal(page.body.includes(word), false, `no ${word}`) // eslint-disable-line no-restricted-syntax
   const json = await get('/verify/:id.json', { id: ids.cy })
   assert.equal(json.statusCode, 410)
   assert.equal(json.body.error.code, 'gone')

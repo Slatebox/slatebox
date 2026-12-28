@@ -12,10 +12,12 @@ import { MOVED_REASON, MOVE_REQUEST_MS, SCHOOL_REVOKED_REASON, mayReceive, targe
 
 const STUDENT = { student: true, ageBand: '13-17', moves: true }
 const app = { via: 'app' }
+// Long enough never to stand in a signature or an id by chance: "Cy" did, once in about 40 runs.
+const NAME = 'Cyprian'
 
 async function setUp({ band = '13-17', moves = true } = {}) {
   const t = await world()
-  await t.w.users.updateOne({ _id: 'cy' }, { $set: { classroom: { ...STUDENT, ageBand: band, moves } } })
+  await t.w.users.updateOne({ _id: 'cy' }, { $set: { 'profile.firstName': NAME, classroom: { ...STUDENT, ageBand: band, moves } } })
   await t.w.users.insertOne({ _id: 'jo', profile: { firstName: 'Jordan', lastName: 'Park' }, emails: [{ address: 'jordan.park@example.com', verified: true }] })
   const ids = {}
   for (const who of ['ben', 'cy']) { // eslint-disable-line no-restricted-syntax
@@ -35,6 +37,7 @@ const PERSONAL = (t, copy) => [/\bjo\b/, /Jordan/, /Park/, /jordan\.park@example
 test('a move: the copy is Jo\'s, says it moved, keeps every date; the old one moved away; the chain still checks', async () => {
   const { t, ids, move } = await setUp()
   const old = structuredClone(rowOf(t, ids.cy))
+  assert.ok(JSON.stringify(old).includes(NAME), 'the name stands in the old one')
   const downloaded = (await t.learn.certificates.credentialFor(ids.cy)).credential
   const { token } = await move.request(t.person('jo'), app)
   assert.deepEqual(await move.preview(t.person('cy'), { token, ...app }), { count: 1, to: { name: 'Jordan P.', signIn: 'signed in with an email address' } })
@@ -52,7 +55,7 @@ test('a move: the copy is Jo\'s, says it moved, keeps every date; the old one mo
   assert.equal(record.learner.name, 'Jordan Park')
   assert.match(record.moved.note, /^Earned in a school account and moved to this account on 2026-12-\d\d\. The name is this account's\.$/)
   assert.equal(JSON.stringify(record).includes(ids.cy), false, 'movedFrom is in no answer')
-  assert.equal(JSON.stringify(record).includes('Cy'), false)
+  assert.equal(JSON.stringify(record).includes(NAME), false)
   const json = (await t.learn.certificates.credentialFor(copy._id)).credential
   assert.match(json.credentialSubject.achievement.description, /Earned in a school account and moved to this account on/)
   assert.equal((await t.credentials.verifyCredential(json)).ok, true)
@@ -198,7 +201,7 @@ test('a crash after each write, then a repeat: one copy, its credential, the old
 test('revocations: a revoked one never moves; revoked meanwhile, the copy is too; the school still revokes after a move', async () => {
   // before: it stays behind
   let { t, ids, move } = await setUp()
-  await t.run(t.person('ana'), 'learn.revokeCertificate', { certificateId: ids.cy, reason: 'Cy Lee copied the answers' })
+  await t.run(t.person('ana'), 'learn.revokeCertificate', { certificateId: ids.cy, reason: 'Cyprian Lee copied the answers' })
   let { token } = await move.request(t.person('jo'), app)
   assert.equal((await move.preview(t.person('cy'), { token, ...app })).count, 0)
   assert.deepEqual(await move.confirm(t.person('cy'), { token, ...app }), { moved: 0, of: 1 })
@@ -209,7 +212,7 @@ test('revocations: a revoked one never moves; revoked meanwhile, the copy is too
   const insert = t.learn.certificates.store.insert
   t.learn.certificates.store.insert = async (row) => {
     const out = await insert(row)
-    await t.run(t.person('ana'), 'learn.revokeCertificate', { certificateId: ids.cy, reason: 'Cy Lee copied the answers' })
+    await t.run(t.person('ana'), 'learn.revokeCertificate', { certificateId: ids.cy, reason: 'Cyprian Lee copied the answers' })
     return out
   }
   await move.confirm(t.person('cy'), { token, ...app })
@@ -220,12 +223,12 @@ test('revocations: a revoked one never moves; revoked meanwhile, the copy is too
   ;({ t, ids, move } = await setUp())
   ;({ token } = await move.request(t.person('jo'), app))
   await move.confirm(t.person('cy'), { token, ...app })
-  const out = await t.run(t.person('ana'), 'learn.revokeCertificate', { certificateId: ids.cy, reason: 'Cy Lee copied the answers' })
+  const out = await t.run(t.person('ana'), 'learn.revokeCertificate', { certificateId: ids.cy, reason: 'Cyprian Lee copied the answers' })
   assert.equal(out.already, false)
   const copy = copyOf(t, ids.cy)
   assert.equal(copy.revocationReason, SCHOOL_REVOKED_REASON, 'never the school\'s own words')
   assert.equal((await t.learn.certificates.publicRecord(copy._id)).revoked, true)
-  assert.equal(JSON.stringify(copy).includes('Cy Lee'), false)
+  assert.equal(JSON.stringify(copy).includes('Cyprian Lee'), false)
 })
 
 test('the class account may earn it again; Jo\'s own certificate is never hidden by a moved one', async () => {
@@ -303,7 +306,7 @@ async function deleteAccount(t, userId) {
   await t.w.users.deleteOne({ _id: userId })
 }
 const revokedNow = async (t, credentialId) => (await t.credentials.verifyCredential(await t.credentials.getCredential(credentialId))).revoked
-const school = (t, ids) => t.run(t.person('ana'), 'learn.revokeCertificate', { certificateId: ids.cy, reason: 'Cy Lee copied the answers' })
+const school = (t, ids) => t.run(t.person('ana'), 'learn.revokeCertificate', { certificateId: ids.cy, reason: 'Cyprian Lee copied the answers' })
 
 test('the school revokes at any step of a move: at the new credential, at the old one\'s revoke, just before the mark', async () => {
   for (const step of ['issueCredential', 'revokeOld', 'markMoved']) { // eslint-disable-line no-restricted-syntax
