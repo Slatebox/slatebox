@@ -106,8 +106,8 @@ export function mountAttestationRoutes(app, deps) {
   const files = deps.files || createFileLine()
   const askerOf = (req) => ({ who: addressOf(req), left: () => req.aborted === true || req.socket?.destroyed === true })
   const drawnFor = (req, key, make, more = {}) => files.get(createHash('sha256').update(key).digest('base64url'), make, { ...askerOf(req), ...more })
-  // not drawn now: too many wait, the one who asked has gone, or the address had its new files for this minute
-  const LATER = { busy: 503, gone: 503, often: 429 }
+  // not drawn now: too many wait, the one who asked has gone, the name on it changed meanwhile, or the address had its new files for this minute
+  const LATER = { busy: 503, gone: 503, changed: 503, often: 429 }
   // over the limit, or the line too long: a program reads when to ask again; a browser gets a page that asks again by itself
   const comeBack = (req, res, status) => {
     const page = /\btext\/html\b/.test(String(req.headers?.accept || ''))
@@ -124,6 +124,12 @@ export function mountAttestationRoutes(app, deps) {
   const certificateOf = async (id) => (deps.certificates ? deps.certificates.publicRecord(id) : null)
   // (for the files: the one record, without its course's chain)
   const fileOf = async (id) => (deps.certificates ? deps.certificates.fileRecord(id) : null)
+  // once its file is drawn: not when it was revoked or erased meanwhile, and not with a name it no longer shows
+  const stillGiven = async (id, record) => {
+    const now = await fileOf(id)
+    if (!now || now.revoked) return false
+    return now.learner?.name === record.learner?.name || 'changed'
+  }
   // a certificate erased with its school account: /verify says it no longer exists (410), with no name and no course
   const erasedOf = async (id) => Boolean(deps.certificates?.erased && await deps.certificates.erased(id))
   // moved to its holder's own account: /verify says only that (410), with no link, no name and no course
@@ -193,13 +199,15 @@ export function mountAttestationRoutes(app, deps) {
       // (kept by all that stands on it; when its signature was last checked is not on it)
       const { credentialCheck: _checked, ...shown } = record
       const body = ext === 'svg' ? certificateSvg(record, { paper }) : await drawnFor(req, `certificate ${ext} ${paper} ${JSON.stringify(shown)}`,
-        () => (ext === 'pdf' ? (deps.certificatePdf ?? certificatePdf)(record, { paper }) : deps.certificatePng(certificateSvg(record, { paper }))), { pdf: ext === 'pdf' })
+        () => (ext === 'pdf' ? (deps.certificatePdf ?? certificatePdf)(record, { paper }) : deps.certificatePng(certificateSvg(record, { paper }))), { pdf: ext === 'pdf', still: () => stillGiven(req.params.id, record) })
       res.setHeader('Cache-Control', 'private, max-age=300')
       res.setHeader('X-Robots-Tag', 'noindex')
       res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox")
       res.setHeader('Content-Disposition', `${ext === 'svg' ? 'inline' : 'attachment'}; filename="certificate-${record.certificateId}.${ext}"`)
       return res.status(200).type({ pdf: 'application/pdf', svg: 'image/svg+xml', png: 'image/png' }[ext]).send(body)
     } catch (error) {
+      // (revoked or erased while its file waited in the line)
+      if (error?.code === 'withdrawn') return res.status(410).type('text/plain').send('This certificate is no longer given out.')
       if (Object.hasOwn(LATER, String(error?.code))) return comeBack(req, res, LATER[error.code])
       log('[learn] certificate file failed', error?.message)
       return res.status(500).type('text/plain').send('The certificate could not be made. Try again shortly.')

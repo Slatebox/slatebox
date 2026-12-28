@@ -141,7 +141,8 @@ export function liveBadgeSvg(record, { name = null } = {}) {
  * The share cards: drawn once per certificate and state (and name shown or not), kept in memory (the newest `keep`); a
  * card asked for while it is being drawn waits for that drawing. pictures: certificates.mjs ({ forPicture(id) }).
  * render(svg) → PNG bytes. coverFor(record) → the course's catalog card ({ palette, scene }) or null (a library course's,
- * public-catalog.mjs forPicture). → { card(id) → { png, etag } | null (no such certificate, or revoked) }
+ * public-catalog.mjs forPicture). → { card(id) → { png, etag } | null (no such certificate, or revoked) }; fails with the code
+ * 'changed' when its holder's name was shown or hidden meanwhile (a new ask has the new card)
  */
 export function createShareCards({ pictures, render, coverFor = async () => null, faces = null, keep = 200, keepMs = 60 * 60 * 1000, now = () => Date.now() }) {
   let loaded = faces
@@ -162,16 +163,19 @@ export function createShareCards({ pictures, render, coverFor = async () => null
       const cover = await Promise.resolve(coverFor(found.record)).catch(() => null)
       const svg = shareCardSvg(found.record, { name: found.name, cover, faces: (loaded ||= loadFaces()) })
       const key = createHash('sha256').update(svg).digest('base64url').slice(0, 24)
-      if (kept.has(key)) return kept.get(key)
-      if (drawing.has(key)) return drawing.get(key)
-      const job = (async () => {
+      const draw = async () => {
         const out = { png: await render(svg, asker), etag: `"sc-${key}"`, at: now() }
         kept.set(key, out)
         if (kept.size > keep) kept.delete(kept.keys().next().value)
         return out
-      })().finally(() => drawing.delete(key))
-      drawing.set(key, job)
-      return job
+      }
+      if (!kept.has(key) && !drawing.has(key)) drawing.set(key, draw().finally(() => drawing.delete(key)))
+      const card = kept.get(key) ?? await drawing.get(key)
+      // the cover and the drawing took their time: a certificate revoked or erased meanwhile has no card, and none has a name hidden since
+      const still = await pictures.forPicture(id)
+      if (!still || still.record.revoked) return null
+      if (still.name !== found.name) throw Object.assign(new Error('The name on this card has changed. Ask again.'), { code: 'changed' })
+      return card
     },
   }
 }

@@ -20,7 +20,7 @@ function server({ people = 40, addressOf = () => '10.0.0.1', budget = createBudg
   const drawn = { pictures: 0, together: 0, most: 0 }
   mountAttestationRoutes({ get: (path, handler) => map.set(path, handler) }, {
     attestations: { get: async () => { throw Object.assign(new Error('nope'), { status: 404 }) } },
-    certificates: { publicRecord: async (id) => { read.whole += 1; return rows.get(id) ?? null }, fileRecord: async (id) => { read.one += 1; return rows.get(id) ?? null }, forPicture: async (id) => (rows.has(id) ? { record: rows.get(id), name: rows.get(id).learner.name } : null) }, addressOf, budget, nonce: () => 'n', log: () => {},
+    certificates: { publicRecord: async (id) => { read.whole += 1; return rows.get(id) ?? null }, fileRecord: async (id) => { read.one += 1; return rows.get(id) ?? null }, forPicture: async (id) => (rows.has(id) ? { record: rows.get(id), name: rows.get(id).nameHidden ? null : rows.get(id).learner.name } : null) }, addressOf, budget, nonce: () => 'n', log: () => {},
     certificatePng: async () => { drawn.pictures += 1; drawn.together += 1; drawn.most = Math.max(drawn.most, drawn.together); await soon(3); drawn.together -= 1; return PNG }, badgePng: async () => PNG, ...more,
   })
   const call = async (path, params, headers = {}, query = {}) => {
@@ -53,9 +53,10 @@ test('a certificate file reads its own certificate alone: the course\'s whole ch
   const { call, read } = server({ people: 1 })
   for (const ext of ['svg', 'pdf', 'png']) assert.equal((await call('/verify/:id/certificate.:ext', { id: 'cert0', ext })).statusCode, 200) // eslint-disable-line no-await-in-loop
   for (const ext of ['svg', 'png']) assert.equal((await call('/verify/:id/badge.:ext', { id: 'cert0', ext })).statusCode, 200) // eslint-disable-line no-await-in-loop
-  assert.deepEqual(read, { whole: 0, one: 5 })
+  // (one read each, and one more for the PDF and the picture once they are drawn: revoked meanwhile, they are not given)
+  assert.deepEqual(read, { whole: 0, one: 7 })
   await call('/verify/:id', { id: 'cert0' }); await call('/verify/:id.json', { id: 'cert0' })
-  assert.deepEqual(read, { whole: 2, one: 5 })
+  assert.deepEqual(read, { whole: 2, one: 7 })
 })
 
 test('the page and the JSON, which read a whole chain, keep the address limit they had', async () => {
@@ -176,4 +177,89 @@ test('one address that knows 95 certificates cannot keep the server drawing; a c
     return out
   }))
   assert.deepEqual([...new Set(got.flat())], [200])
+})
+
+test('share cards count toward the pictures an address has newly drawn a minute, together with its certificates', async () => {
+  let address = 'one', cards = 0
+  const { call } = server({ people: 6, addressOf: () => address, files: createFileLine({ newEach: 3 }), faces: loadFaces(), sharePng: async () => { cards += 1; return PNG } })
+  const share = async (n) => (await call('/verify/:id/share.png', { id: `cert${n}` })).statusCode
+  assert.equal((await call('/verify/:id/certificate.:ext', { id: 'cert0', ext: 'png' })).statusCode, 200)
+  assert.deepEqual([await share(0), await share(1), await share(2), await share(3)], [200, 200, 429, 429])
+  assert.equal(cards, 2)
+  assert.equal(await share(1), 200, 'a card drawn already is not counted')
+  address = 'two'
+  assert.equal(await share(2), 200, 'nor is it another address\'s')
+})
+
+test('a certificate revoked or erased while its file waits in the line is not given out: no PDF, no picture, no share card', async () => {
+  const gates = []
+  const slow = (file) => () => new Promise((done) => { gates.push(() => done(file)) })
+  const { call, rows } = server({ people: 4, files: createFileLine({ atOnce: 1 }), faces: loadFaces(), certificatePng: slow(PNG), sharePng: slow(PNG), certificatePdf: slow(Buffer.from('%PDF-')) })
+  const file = (id, ext) => call('/verify/:id/certificate.:ext', { id, ext }), share = (id) => call('/verify/:id/share.png', { id })
+  // two ask for the same picture: both are refused
+  const asks = [file('cert0', 'png'), file('cert0', 'png'), file('cert0', 'pdf'), share('cert0'), file('cert1', 'pdf'), share('cert1'), file('cert2', 'png'), share('cert2')]
+  await soon(20)
+  rows.set('cert0', record(0, { revoked: true }))
+  rows.delete('cert1')
+  let open = true
+  const all = Promise.all(asks).finally(() => { open = false })
+  while (open) { gates.splice(0).forEach((go) => go()); await soon() } // eslint-disable-line no-await-in-loop
+  const got = await all
+  assert.deepEqual(got.map((a) => a.statusCode), [410, 410, 410, 404, 410, 404, 200, 200])
+  assert.ok(got.slice(0, 6).every((a) => !Buffer.isBuffer(a.body) && a.headers['Cache-Control'] === 'no-store'), 'nothing of it, and no answer that is kept')
+})
+
+test('a share card kept already is looked at again too: revoked while its course\'s cover was fetched, it is not given out', async () => {
+  let wait = null, cards = 0
+  const { call, rows } = server({ people: 2, faces: loadFaces(), sharePng: async () => { cards += 1; return PNG }, coverFor: () => wait })
+  const share = (n) => call('/verify/:id/share.png', { id: `cert${n}` })
+  assert.deepEqual([(await share(0)).statusCode, (await share(1)).statusCode], [200, 200])
+  let open; wait = new Promise((done) => { open = () => done(null) })
+  const asks = [share(0), share(1)]
+  await soon()
+  rows.set('cert0', record(0, { revoked: true })); open()
+  assert.deepEqual((await Promise.all(asks)).map((a) => a.statusCode), [404, 200])
+  assert.equal(cards, 2, 'both were kept: nothing was drawn again')
+})
+
+test('a name hidden or changed while the file waits does not go out; the next ask has the file as it is now', async () => {
+  const gates = []
+  const slow = (file) => () => new Promise((done) => { gates.push(() => done(file)) })
+  const { call, rows } = server({ people: 2, files: createFileLine({ atOnce: 1 }), faces: loadFaces(), certificatePng: slow(PNG), sharePng: slow(PNG), certificatePdf: slow(Buffer.from('%PDF-')) })
+  const ask = () => ['cert0', 'cert1'].flatMap((id) => [call('/verify/:id/certificate.:ext', { id, ext: 'png' }), call('/verify/:id/certificate.:ext', { id, ext: 'pdf' }), call('/verify/:id/share.png', { id })])
+  const all = async (asks) => {
+    let open = true
+    const got = Promise.all(asks).finally(() => { open = false })
+    while (open) { gates.splice(0).forEach((go) => go()); await soon() } // eslint-disable-line no-await-in-loop
+    return got
+  }
+  const asks = ask()
+  await soon(20)
+  // the first is shown by initials from now on; the second only takes the name off the share card
+  rows.set('cert0', record(0, { learner: { name: 'S. 0' } }))
+  rows.set('cert1', record(1, { nameHidden: true }))
+  const got = await all(asks)
+  assert.deepEqual(got.map((a) => a.statusCode), [503, 503, 503, 200, 200, 503], 'it is a good certificate: come back, not "no longer given out"')
+  assert.ok(got.filter((a) => a.statusCode === 503).every((a) => !Buffer.isBuffer(a.body) && a.headers['Cache-Control'] === 'no-store' && Number(a.headers['Retry-After']) > 0))
+  assert.deepEqual((await all(ask())).map((a) => a.statusCode), [200, 200, 200, 200, 200, 200])
+})
+
+test('an ask broken off before its turn takes nothing from its neighbours; those that wait count, and none is drawn beyond the limit', async () => {
+  const gates = [], drawn = []
+  const line = createFileLine({ atOnce: 1, newEach: 3 })
+  const ask = (key, more) => line.get(key, () => { drawn.push(key); return new Promise((done) => { gates.push(() => done(key)) }) }, { who: 'a', ...more }).catch((error) => error.code)
+  // broken off at once, twenty times: not drawn, not counted
+  for (let i = 0; i < 20; i++) assert.equal(await ask(`x${i % 2}`, { left: () => true }), 'gone') // eslint-disable-line no-await-in-loop
+  let away = false
+  const first = ask('1'), leaves = ask('2', { left: () => away }), second = ask('3')
+  assert.equal(await ask('4'), 'often', 'one is drawn and two wait: that is all three')
+  away = true
+  // the one that was left gives its place to the next; asked for again, it would be the fourth
+  const all = Promise.all([first, leaves, second, ask('5'), ask('2')])
+  let open = true
+  all.finally(() => { open = false })
+  while (open) { gates.splice(0).forEach((go) => go()); await soon() } // eslint-disable-line no-await-in-loop
+  assert.deepEqual(await all, ['1', 'gone', '3', '5', 'often'])
+  assert.deepEqual(drawn, ['1', '3', '5'])
+  assert.equal(await ask('6'), 'often')
 })
