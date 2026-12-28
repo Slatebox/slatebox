@@ -650,6 +650,13 @@ async function instance(t) {
       inviteImported: async (_userId, importId, email) => (transfers.push(["invite", importId, email]), { importId, email, outcome: "sent" }),
       discardImport: async (_userId, importId) => (transfers.push(["discard", importId]), { importId, state: "discarded" }),
     },
+    // The team's open invitations: whose they are and who may touch them has its own tests
+    // (scripts/team-invitation-methods.test.mjs). Here: the routes and the calls.
+    teamInvitations: {
+      list: async () => ({ invitations: [{ invitationId: "inv1", email: "dana@probe.test", firstName: "Dana" }] }),
+      resend: async (_principal, id) => (transfers.push(["resend", id]), { invitationId: id, sent: true }),
+      takeBack: async (_principal, id) => (transfers.push(["take back", id]), { invitationId: id, takenBack: true }),
+    },
     // Video notes (server/media): a looked-up video, as the host would answer it.
     media: async (url) => ({ found: true, media: { provider: "youtube", id: "dQw4w9WgXcQ", url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", title: "A talk", author: "Probe" } }),
     // A read-only seat in a slate's live room (slates.live): the relay's own access check and room
@@ -718,7 +725,7 @@ async function instance(t) {
   mountHttp(server, gatedRegistry(registry, gate), {
     express,
     authenticate: async (req) => (req.get("authorization") === "Bearer probe-token"
-      ? { kind: "agent", tokenId: "token", teamId: null, userId: "owner", scopes: ["slates:read", "slates:write", "slates:share", "slates:delete", "ai:settings", "team:export", "team:import", "library:review", "projects:read", "projects:write", "projects:share", "classes:read", "classes:write"] }
+      ? { kind: "agent", tokenId: "token", teamId: null, userId: "owner", scopes: ["slates:read", "slates:write", "slates:share", "slates:delete", "ai:settings", "team:export", "team:import", "team:invites", "library:review", "projects:read", "projects:write", "projects:share", "classes:read", "classes:write"] }
       : ((other) => (other ? { kind: "agent", tokenId: `t-${other.userId}`, ...other } : null))(OTHERS[String(req.get("authorization")).slice("Bearer ".length)])),
   });
   const listener = server.listen(0, "127.0.0.1");
@@ -959,6 +966,11 @@ return slatebox.presence.step({ shareId: "canvas", index: 0, status: "done" })`)
   assert.equal((await confirmed(`return slatebox.teamImports.invite({ importId: "imp1", email: "dana@probe.test" })`, ["widens_access"])).outcome, "sent");
   assert.equal((await confirmed(`return slatebox.teamImports.discard({ importId: "imp1" })`, ["removes"])).state, "discarded");
   assert.deepEqual(transfers, [["export", "owner"], ["import", "owner"], ["confirm", "imp1", true], ["invite", "imp1", "dana@probe.test"], ["discard", "imp1"]]);
+  // Who was invited and has not answered: an email to somebody and an invitation taken back wait for the person.
+  assert.deepEqual((await ok(`return slatebox.teamInvitations.list({})`)).invitations.map((row) => [row.invitationId, row.email]), [["inv1", "dana@probe.test"]]);
+  assert.equal((await confirmed(`return slatebox.teamInvitations.resend({ invitationId: "inv1" })`, ["widens_access"])).sent, true);
+  assert.equal((await confirmed(`return slatebox.teamInvitations.takeBack({ invitationId: "inv1" })`, ["removes"])).takenBack, true);
+  assert.deepEqual(transfers.slice(5), [["resend", "inv1"], ["take back", "inv1"]]);
 
   // Custom shapes: draw candidates, list the library, put one on a note (saved at once: it removes nothing).
   const drawn = await ok(`return slatebox.shapes.generate({ describe: "a box" })`);
