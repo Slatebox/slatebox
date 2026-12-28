@@ -180,3 +180,21 @@ test('a price at the end of a line and who comes before what are read as before,
     assert.ok(took < 400, `${kind}, ${long}, ${JSON.stringify(words.slice(0, 24))}: ${Math.round(took)} ms`)
   }
 })
+test('ways to reach somebody stand in one row as before, however many there are', () => {
+  for (const [row, all] of [['call 555-0142 or ana@hill.org', ['555-0142', 'ana@hill.org']], ['Phone: 555-0142, email ana@hill.org and hill.org', ['555-0142', 'ana@hill.org', 'hill.org']]]) {
+    const { reply } = saidOf(`Bake sale, Saturday May 2, 2 pm, Hill School, ${row}`, now, 'flyer').parts
+    for (const one of all) assert.ok(String(reply).includes(one), `${row}: ${reply}`)
+  }
+  const quick = (kind, words) => {
+    const began = performance.now()
+    saidOf(words, now, kind)
+    const took = performance.now() - began
+    assert.ok(took < 400, `${kind}, ${words.length}, ${JSON.stringify(words.slice(0, 40))}: ${Math.round(took)} ms`)
+  }
+  const WAYS = [['ana@hill.org'], ['hillschool.org'], ['555-014-2368'], ['ana@hill.org', '555-014-2368', 'hillschool.org']]
+  for (const kind of ['flyer', 'business-card', 'menu']) for (const ways of WAYS) for (const join of [' and ', ' or ', ', ', ' / ', ' ', ' and email ', ', or ', ' website ']) for (const many of [5, 20, 28, 60, 400]) for (const end of ['', ' zq', ' and']) {
+    const row = Array.from({ length: many }, (_, i) => ways[i % ways.length]).join(join), words = `${join.trim()} ${row}`.slice(0, 1200 - end.length) + end
+    quick(kind, words)
+  }
+  for (const kind of ['flyer', 'business-card', 'menu']) for (const before of ['website ', 'web ', 'email: ', 'or ', 'insta ']) for (const many of [5, 20, 28, 60, 400]) for (const end of ['ana@hill.org zq', 'zq ana@hill.org']) quick(kind, `${before.repeat(many).slice(0, 1180)}${end}`)
+})
