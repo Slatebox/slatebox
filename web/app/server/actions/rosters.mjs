@@ -143,13 +143,13 @@ export const classesRemoveStudent = defineAction({
   ...write,
   id: 'classes.removeStudent',
   title: 'Remove a student',
-  description: 'Remove a student from a class the teacher made: their access ends at once and they are signed out; their copies wait 30 days in a hidden "Left the class" folder, then go.',
+  description: 'Remove a student from a class the teacher made: their access ends at once and they are signed out; their copies wait 30 days in a hidden "Left the class" folder, then go; no tool ends a whole class, its teacher does that on the Classes page, under Students, with End this class.',
   destructive: true,
   mounts: { ddp: true, http: { method: 'DELETE', path: '/classes/{classId}/students/{studentId}', operationId: 'removeClassStudent' } },
   input: { type: 'object', properties: { classId: id, studentId }, required: ['classId', 'studentId'], additionalProperties: false },
   output: classOut,
   audit: INSIDE,
-  tool: { name: 'remove_class_student', title: 'Remove a student from a class', description: 'Remove a student from a class the teacher made; their access ends at once. No tool ends a whole class: its teacher does that on the Classes page, under Students, with End this class.' },
+  tool: { name: 'remove_class_student', title: 'Remove a student from a class', description: 'Remove a student from a class the teacher made; their access ends at once.' },
   handler: (principal, input, { deps }) => rosters(deps).removeStudent(principal, input.classId, input.studentId),
 })
 

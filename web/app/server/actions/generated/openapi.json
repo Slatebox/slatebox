@@ -8899,7 +8899,7 @@
       "delete": {
         "operationId": "removeClassStudent",
         "summary": "Remove a student",
-        "description": "Remove a student from a class the teacher made: their access ends at once and they are signed out; their copies wait 30 days in a hidden \"Left the class\" folder, then go.",
+        "description": "Remove a student from a class the teacher made: their access ends at once and they are signed out; their copies wait 30 days in a hidden \"Left the class\" folder, then go; no tool ends a whole class, its teacher does that on the Classes page, under Students, with End this class.",
         "x-required-scope": "classes:write",
         "x-slatebox": {
           "action": "classes.removeStudent",

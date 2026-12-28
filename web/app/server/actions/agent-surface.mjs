@@ -241,6 +241,10 @@ export const HELD_WORDS = Object.freeze({
     'Anyone who can edit the slate moves the issue by moving the card, through the Linear connection of the person who bound it, and Linear\'s changes move the card.',
     'Moving the card moves the issue, and Linear\'s changes move the card.',
   ],
+  'classes.removeStudent': [
+    'then go; no tool ends a whole class, its teacher does that on the Classes page, under Students, with End this class.',
+    'then go.',
+  ],
 })
 
 /**

@@ -1306,7 +1306,7 @@ declare namespace slatebox.classes {
 }
 
 declare namespace slatebox.classes {
-  /** Remove a student. Remove a student from a class the teacher made: their access ends at once and they are signed out; their copies wait 30 days in a hidden "Left the class" folder, then go. @scope classes:write @destructive */
+  /** Remove a student. Remove a student from a class the teacher made: their access ends at once and they are signed out; their copies wait 30 days in a hidden "Left the class" folder, then go; no tool ends a whole class, its teacher does that on the Classes page, under Students, with End this class. @scope classes:write @destructive */
   function removeStudent(input: {
     classId: string;
     /** (1–256 characters) */

@@ -41,5 +41,6 @@ export const HELD_TOOLS = Object.freeze([
 export const HELD_SENTENCES = Object.freeze([
   'slates.updateSettings', // it named security.set for who can see a slate, which is a threat model's
   'cards.bind', // it did not say whose connection a card's moves use
+  'classes.removeStudent', // it did not say that a whole class is ended by its teacher alone
 ])
 export const isHeld = (name) => HELD_TOOLS.includes(name)
