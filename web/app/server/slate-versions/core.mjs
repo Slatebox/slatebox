@@ -17,6 +17,7 @@ import { protectedOptions } from '../../imports/api/common/protected-options.mjs
 import { restoredMarker } from '../common/older-page-saves.mjs'
 import { sharedSaveConditions, validOptionKey } from '../methods/native-slate-save.mjs'
 import { EMPTIED, versionsSeenBy } from './emptied.mjs'
+import { hasNotes } from './keep.mjs'
 
 export const VERSION_LIMITS = Object.freeze({ page: 50 })
 export const VERSION_WORDS = Object.freeze({
@@ -25,6 +26,7 @@ export const VERSION_WORDS = Object.freeze({
   notManaged: 'Only the slate\'s owner, or a manager of its project, can see and restore its versions.',
   workshop: 'A workshop slate keeps its history as its workshop\'s revisions; it has no versions to restore.',
   broken: 'That version could not be read, so it cannot be restored.',
+  noNotes: 'This version has no notes in it, and the slate has some, so it was not restored. Choose a version with notes. To empty the slate, delete its notes.',
   inTheApp: 'This version holds notes that were removed at once. A person puts them back in the app, where everybody who has the slate open sees them: open the slate, then Versions, then Recent.',
 })
 
@@ -121,6 +123,8 @@ export function createSlateVersions({ snapshots, projectRoleOf, projectCan, save
             put = notesPutBack(current.nodes ?? [], version.nodes, row.gone ?? [], cardIds(slateBoards(current).map((board) => board.model.workshop)))
             return { set: { nodes: put, 'options.collabBaseline': restoredMarker(current, slate._id, now()) } }
           }
+          // (a page that left right after an undo kept such ones: keep.mjs emptyOver)
+          if (!version.nodes.length && hasNotes(current)) throw fail(409, 'empty_version', VERSION_WORDS.noNotes)
           put = withAnswersOf(current.nodes ?? [], version.nodes)
           return { set: { nodes: put, ...fields, 'options.collabBaseline': restoredMarker(current, slate._id, now()) } }
         },

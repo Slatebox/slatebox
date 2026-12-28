@@ -145,6 +145,22 @@ test("refused: no scope (403), not theirs (403/404), another person's version (4
   assert.equal(w.world.slate("demo").nodes.length, 2, "nothing was saved by any refusal");
 });
 
+test("a version without a note is not restored over a slate that has some, and one with notes goes over an empty slate", async (t) => {
+  const w = await makeWorld(t);
+  w.rows.push({ _id: "vempty", slateId: "slate-1", userId: "owner", snapshot: JSON.stringify({ ...OLD, nodes: [] }), created: new Date("2026-11-30T12:00:00Z") });
+  const owner = await w.as("owner");
+  const before = structuredClone(w.world.slate("demo"));
+  // it stays in the list, which says how many notes it has
+  assert.deepEqual((await owner("versions.list", { shareId: "demo" })).versions[0], { versionId: "vempty", created: "2026-11-30T12:00:00.000Z", notes: 0 });
+  await assert.rejects(owner("versions.restore", { shareId: "demo", versionId: "vempty" }), { status: 409, code: "empty_version", message: VERSION_WORDS.noNotes });
+  assert.deepEqual(w.world.slate("demo"), before, "nothing was saved");
+  // the slate is empty now: its settings come back as before, and so does a version with notes
+  w.world.slate("demo").nodes = [];
+  assert.equal((await owner("versions.restore", { shareId: "demo", versionId: "vempty" })).notes, 0);
+  assert.equal((await owner("versions.restore", { shareId: "demo", versionId: "v1" })).notes, 3);
+  assert.deepEqual(w.world.slate("demo").nodes.map((one) => one.options.text), ["Then", "Then too", "And this"]);
+});
+
 test("a project manager manages the versions they made of a project slate; an editor does not", async (t) => {
   const manager = await makeWorld(t, { role: "manager" });
   manager.world.slate("demo").projectId = "p1";

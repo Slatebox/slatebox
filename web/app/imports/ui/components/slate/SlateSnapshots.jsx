@@ -28,7 +28,7 @@ import '../../../api/client/stickyShape'
 import CONSTANTS from '../../../api/common/constants'
 import { followWebLink } from '../../../api/common/web-link.mjs'
 import { mirrorLoadedOptions, versionOnto } from '../../../api/client/slate-load-slices.mjs'
-import { cardIds, comingBack, notesPutBack, withAnswersOf } from '../../../api/common/notes-back.mjs'
+import { cardIds, comingBack, holdsNoNotes, notesPutBack, withAnswersOf } from '../../../api/common/notes-back.mjs'
 import { exportForSave } from '../../../api/client/saveSlateLite'
 import { replaceInOwnStep } from '../../../api/client/replaceSlate.mjs'
 
@@ -181,19 +181,22 @@ export default function SlateSnapshots({
   }
   /** What a version kept before notes went says of itself: how many of them come back. */
   const countOf = ({ snapshot, gone }, onBoards = cards()) => comingBack(exportForSave(slate).nodes, JSON.parse(snapshot).nodes, gone ?? [], onBoards).length
-  const countsOf = (versions, onBoards) => Object.fromEntries(versions.filter(({ kept }) => kept === 'emptied').map((version) => {
+  const countsOf = (versions, onBoards) => Object.fromEntries([...versions.filter(({ kept }) => kept === 'emptied').map((version) => {
     try { return [version._id, countOf(version, onBoards)] } catch { return [version._id, null] } // (one that can't be read says so when it is pressed)
-  }))
+  }),
+  // (a version without a note has nothing to go back to: a page that left right after an undo kept such ones)
+  ...versions.filter(({ kept, snapshot }) => kept !== 'emptied' && holdsNoNotes(snapshot)).map(({ _id }) => [_id, 0])])
   const nothingIn = ({ _id }) => counts[_id] === 0
   const saysOf = (version) => {
     const count = counts[version._id] ?? null
     if (count === null) return ''
-    if (!count) return ' · its notes are all here'
+    if (!count) return version.kept === 'emptied' ? ' · its notes are all here' : ' · no notes in it'
     return count === 1 ? ' · 1 note comes back' : ` · ${count} notes come back`
   }
   const restoreRecent = async (version) => {
     setFailed('')
     const emptiedOne = version.kept === 'emptied'
+    if (!emptiedOne && nothingIn(version)) return
     try {
       // (a teammate may have put them back since the list came)
       if (emptiedOne && !countOf(version)) { setCounts((had) => ({ ...had, [version._id]: 0 })); return }

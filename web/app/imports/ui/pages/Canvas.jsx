@@ -27,7 +27,7 @@ import addMediaNote from '../../api/client/addMediaNote'
 import saveSlateLite, { DRAWING_LEFT, drewChange, followSlate, leaveKeyOf, leaveSaveOf, rememberSaveBase } from '../../api/client/saveSlateLite'
 import { followNotes, hearing } from '../../api/common/came-back.mjs'
 import { flushLeave, watchLeave } from '../../api/client/leaveSave'
-import { SLATE_CLOSED } from '../../api/common/slate-closed.mjs'
+import { SLATE_CLOSED, takenDown } from '../../api/common/slate-closed.mjs'
 import { hiddenNotes } from '../common/hiddenNotes.mjs'
 import { readsPlaces } from '../common/quietPlaces.mjs'
 import { getOpenPage } from '../../api/client/offlineDevice'
@@ -1342,6 +1342,8 @@ export default function Canvas() {
         cb(res)
       },
       onTakeSnapshot: async (opts) => {
+        // An undo still being drawn as the canvas closes, or as the slate is drawn again, ends on a slate without its notes.
+        if (settledWriter.current !== settled || takenDown(slate.current)) return
         // A workshop slate's history is its workshop's revisions; version history is not offered there.
         if (slate.current?.creativeKind === 'workshop') return
         await Meteor.callAsync(CONSTANTS.methods.slates.createSnapshot, {

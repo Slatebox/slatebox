@@ -81,6 +81,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 #### Fixed
 
+- **Leaving a slate right after an undo no longer leaves an empty version in its history.** An empty version that is already in the
+  list says that it has no notes in it, and neither a click nor an agent puts it over a slate that has notes any more.
 - **What you type in a note is saved when you click straight onto another note.** Clicking the next note, a line or a handle left the
   first note's text field open: its words stood on your own screen only, and neither your team nor an agent got them. They are kept now
   the moment you press anywhere else on the slate, by mouse or by finger, and the press does what it says.

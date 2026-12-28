@@ -36,7 +36,7 @@ import { slateBoards } from '../../imports/api/common/slate-boards.mjs'
 import { pictureSwitches } from '../pictures/choice.mjs'
 import { outsideAppsOffered } from '../classroom/outside-apps-meteor.js'
 import { boardEmbed } from '../../imports/api/common/slate-embed.mjs'
-import { keepVersion } from '../slate-versions/keep.mjs'
+import { emptyOver, keepVersion } from '../slate-versions/keep.mjs'
 import { openAnswerFor } from '../../imports/api/common/makers-words.mjs'
 import { versionsSeenBy } from '../slate-versions/emptied.mjs'
 import { withoutAnswers } from '../slate-versions/erased.mjs'
@@ -385,6 +385,7 @@ method[CONSTANTS.methods.slates.createSnapshot] = async (opts) => {
     // a slate not saved yet (undefined) keeps none
     if (!await keepsVersions(slate, await Meteor.userAsync())) return false
     const snapshot = withoutAnswers(opts.snapshot)
+    if (emptyOver(snapshot, slate)) return false
     await keepVersion(opts.slateId, snapshot, {
       last: async () => (await SlateSnapshots.findOneAsync({ slateId: opts.slateId, kept: null }, { sort: { created: -1 } }))?.snapshot,
       insert: () => SlateSnapshots.insertAsync({

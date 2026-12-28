@@ -37,6 +37,13 @@ export function notesPutBack(now, version, gone, cards) {
   return withBack(now, missing)
 }
 
+const NO_NOTES = /"nodes":\s*\[\s*\]/
+/** Whether a version's text is a slate without a single note. (Read whole only where it may be.) */
+export function holdsNoNotes(text) {
+  if (typeof text !== 'string' || !NO_NOTES.test(text)) return false
+  try { return JSON.parse(text).nodes?.length === 0 } catch { return false }
+}
+
 /** A version holds no answers people sent (server/slate-versions/erased.mjs): those there now stay. */
 export function withAnswersOf(now, version) {
   const ids = new Set(version.map(idOf))

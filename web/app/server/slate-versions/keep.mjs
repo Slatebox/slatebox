@@ -1,6 +1,8 @@
 // Whether a slate changed enough since its last version for a new one (slates.createSnapshot): the share of letter pairs
 // the two texts have in common, blanks aside (the Sørensen-Dice coefficient), is under SAME. Read in turns (turns.mjs), in
 // the same small table whatever the slate's size: other requests are answered while two large versions are compared.
+import { holdsNoNotes } from '../../imports/api/common/notes-back.mjs'
+import { isAnswersNote } from '../../imports/api/common/rooms/layout.mjs'
 import { inTurns, oneAtATime } from '../common/turns.mjs'
 
 /** Two texts this alike are the same version. */
@@ -46,6 +48,16 @@ export function* likeness(one, other) {
   if (letters < 2 || others < 2) return 0 // (one letter alone is no pair)
   return (2 * shared) / (letters + others - 2)
 }
+
+/** Whether a slate has a note of its own: the answers people sent from their phones are none, and no version holds them. */
+export const hasNotes = (slate) => (slate?.nodes ?? []).some((note) => note?.options?.id && !isAnswersNote(note.options.id))
+
+/**
+ * Whether a version has no note in it while the slate, as it is stored, has some. A page that left right after an undo sent
+ * one: its slate was taken down before it was read. Someone who does take every note away loses nothing by this: that is
+ * saved as a change of its own, and the notes are kept as it is (emptied.mjs).
+ */
+export const emptyOver = (text, slate) => holdsNoNotes(text) && hasNotes(slate)
 
 /**
  * Keeps `text` as a slate's newest version when it changed enough since the last one. last(): that one's text, or

@@ -2,9 +2,13 @@
 // without holding the server while two large versions are compared.
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { finish } from "../web/app/imports/api/common/steps.mjs";
-import { SAME, keepVersion, likeness } from "../web/app/server/slate-versions/keep.mjs";
+import * as keeping from "../web/app/server/slate-versions/keep.mjs";
+import * as back from "../web/app/imports/api/common/notes-back.mjs";
+
+const { SAME, keepVersion, likeness } = keeping;
 
 const { compareTwoStrings } = createRequire(new URL("../web/app/package.json", import.meta.url))("string-similarity");
 const slate = (count, change = {}) => JSON.stringify({ options: { id: "s", name: "Plan" }, nodes: Array.from({ length: count }, (_, i) => ({ options: { id: `n${i}`, text: change[i] ?? `Note ${i} says – déjà vu, 日本 ${i * 7}`, xPos: i * 13, yPos: i * 29 } })) });
@@ -67,3 +71,34 @@ test("two large versions are compared in short turns, whatever letters they hold
 });
 
 test("almost the same is the same version", () => assert.equal(SAME, 0.998));
+
+test("a version without a note is not kept of a slate that has notes", () => {
+  const stored = (...ids) => ({ nodes: ids.map((id) => ({ options: { id } })) });
+  const { emptyOver } = keeping;
+  assert.equal(emptyOver(slate(0), stored("a", "b")), true);
+  assert.equal(emptyOver('{"options":{}, "nodes": [ ]}', stored("a")), true);
+  // the slate is empty itself (its person took the notes away and that was saved): kept, as ever
+  assert.equal(emptyOver(slate(0), stored()), false);
+  assert.equal(emptyOver(slate(0), {}), false);
+  // answers people sent from their phones are in no version (erased.mjs): a slate that holds only those has no notes of its own
+  assert.equal(emptyOver(slate(0), stored("rr1234567-a")), false);
+  assert.equal(emptyOver(slate(1), stored("a", "b")), false);
+});
+
+test("which version has no note in it goes by its own notes, never by words that look like it", () => {
+  assert.equal(back.holdsNoNotes(slate(0)), true);
+  assert.equal(back.holdsNoNotes(slate(2)), false);
+  assert.equal(back.holdsNoNotes(slate(1, { 0: '"nodes":[]' })), false);
+  assert.equal(back.holdsNoNotes(JSON.stringify({ options: { made: { nodes: [] } }, nodes: [{ options: { id: "a" } }] })), false);
+  for (const text of ["", "null", "not a slate", '{"nodes":[]', undefined, "{}"]) assert.equal(back.holdsNoNotes(text), false, String(text));
+});
+
+test("nothing of a slate that closed is handed over, the server asks too, and the panel offers no version without a note", () => {
+  const read = (path) => readFileSync(new URL(`../web/app/${path}`, import.meta.url), "utf8");
+  // (the slate that was drawn when these events were made: not after leaving, nor once it is drawn again)
+  assert.match(read("imports/ui/pages/Canvas.jsx"), /onTakeSnapshot: async \(opts\) => \{\n(?:\s*\/\/.*\n)*\s*if \(settledWriter\.current !== settled \|\| takenDown\(slate\.current\)\) return\n/);
+  assert.match(read("server/methods/slates.js"), /if \(emptyOver\(snapshot, slate\)\) return false\n\s*await keepVersion\(/);
+  const panel = read("imports/ui/components/slate/SlateSnapshots.jsx");
+  assert.match(panel, /holdsNoNotes\(snapshot\)\)\.map\(\(\{ _id \}\) => \[_id, 0\]\)/);
+  assert.match(panel, /if \(!emptiedOne && nothingIn\(version\)\) return/);
+});

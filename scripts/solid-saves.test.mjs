@@ -348,7 +348,7 @@ test('a version put back has its own real size and 3D fields, or none, and nothi
   }
   // a slate that never had a real size gains no key for one
   const w = await world({ nodes: [note('a')] })
-  const versions = createSlateVersions({ snapshots: { findOne: async () => ({ _id: 'v1', snapshot: JSON.stringify({ options: {}, nodes: [] }) }) }, projectRoleOf: async () => null, projectCan: () => false, saveCore: w.saveCore })
+  const versions = createSlateVersions({ snapshots: { findOne: async () => ({ _id: 'v1', snapshot: JSON.stringify({ options: {}, nodes: [note('a')] }) }) }, projectRoleOf: async () => null, projectCan: () => false, saveCore: w.saveCore })
   await versions.restore({ kind: 'person', userId: 'owner' }, clone(w.stored()), { versionId: 'v1' })
   assert.equal('space3d' in w.stored().options, false)
 })

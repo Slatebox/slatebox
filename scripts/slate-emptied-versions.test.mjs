@@ -10,6 +10,7 @@ import { saveNativeSlate } from '../web/app/server/methods/native-slate-save.mjs
 import { createSlateSaveCore } from '../web/app/server/slate-save-core.mjs'
 import { createSlateVersions, VERSION_WORDS } from '../web/app/server/slate-versions/core.mjs'
 import { createEmptiedKeeper, EMPTIED, EMPTIED_LIMITS, tookMost, wentWith } from '../web/app/server/slate-versions/emptied.mjs'
+import * as keeping from '../web/app/server/slate-versions/keep.mjs'
 import { purgeSelectors } from '../web/app/server/trash/core.mjs'
 import { emptiedFor, emptiedSeen } from '../web/app/server/slate-versions/emptied-for.mjs'
 import { saveBaseOf, savePatch } from '../web/app/imports/api/common/slate-save-patch.mjs'
@@ -127,6 +128,23 @@ test('on a real MongoDB', { skip: mongoUnavailable() }, async (t) => {
     assert.equal((await versions.restore(manager, stored, { versionId: row._id, emptied: true })).notes, 3)
     assert.deepEqual(await texts('plain'), ['one', 'two', 'three'])
     assert.equal((await read('plain')).options.isPublic, true)
+  })
+
+  await t.test('notes someone really takes away come back, though the empty version their undo sent is not kept', async () => {
+    const notes = [joined('a', line('1', 'a', 'b')), note('b', 'two')]
+    await make('really', notes)
+    // the undo that leaves the slate empty sends its version first, then the page saves (Canvas.jsx: half a second later)
+    const undone = JSON.stringify({ options: {}, nodes: [] })
+    assert.equal(keeping.emptyOver(undone, await read('really')), true)
+    await save('really', notes, [])
+    assert.equal(await kept, true)
+    assert.deepEqual(await texts('really'), [], 'the slate is as empty as they made it')
+    assert.equal(keeping.emptyOver(undone, await read('really')), false, 'an empty version of an empty slate is kept as before')
+    const [row, ...more] = await snapshots.find({ slateId: 'really' }).toArray()
+    assert.deepEqual([row.kept, row.gone, more.length], [EMPTIED, ['a', 'b'], 0])
+    assert.equal((await versions.restore(owner, await read('really'), { versionId: row._id, emptied: true })).notes, 2)
+    const back = await read('really')
+    assert.deepEqual([await texts('really'), back.nodes[0].relationships.associations.map((one) => one.childId)], [['a', 'two'], ['b']], 'with the line between them')
   })
 
   await t.test('beside a person\'s own versions, never another person\'s', async () => {
