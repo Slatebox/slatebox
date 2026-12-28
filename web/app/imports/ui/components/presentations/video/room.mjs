@@ -42,13 +42,13 @@ export function laidFor({ deck: written, notes, told: spoken = null, timetable =
   const all = notesOf(notes), headOf = (k) => { const high = Math.max(highOf(textOf(k)), ...(timetable?.captions ?? []).map(({ text }) => highOf(text))); return high ? clear.top + high + air : clear.top }
   const upright = (step, k) => shape === 'tall' && top && !timetable && !step.lift && !laid(step) && step.phone?.box ? overStep(step, headOf(k), foot) : null
   const over = steps.map(upright), room = top ? 0 : roomForSaid(pen, timetable?.captions?.map(({ text }) => text) ?? steps.map((_, k) => textOf(k)).filter(Boolean), page, foot, large)
-  /** Such a step as wide as goes, its words over it: what the presenter fits into its room is only as much of it from its top as fills that, so the rest goes on below. */
+  /** Such a step as wide as goes, its words over it: it has the picture from under them to its lower edge, and begins at the top of that. */
   function overStep(step, head, taken) {
-    const { box } = step.phone, high = page.h - head - taken, begins = head + (high * (1 - SIDES)) / 2
+    const { box } = step.phone, high = page.h - head - taken, below = page.h - head, begins = head + (below * (1 - SIDES)) / 2
     if (Math.min((page.w * SIDES) / box.width, (high * SIDES) / box.height) * box.width >= NARROW * page.w) return null
     const scale = Math.min((page.w * SIDES) / box.width, (page.h - LOW - begins) / box.height), hidden = new Set((step.hide ?? []).map(String)), wide = page.w / scale
     const away = cutBy({ x: box.x + box.width / 2 - wide / 2, y: box.y - begins / scale, width: wide, height: page.h / scale }, box, new Set((step.lit ?? step.nodeIds ?? []).map(String)), hidden, all)
-    return { ...step, hide: [...(step.hide ?? []), ...away], aside: [...(step.aside ?? []), ...away], phone: { ...step.phone, fill: SIDES, box: { ...box, height: Math.min(box.height, (high * SIDES) / scale) } } }
+    return { ...step, hide: [...(step.hide ?? []), ...away], aside: [...(step.aside ?? []), ...away], camera: { ...step.camera, whole: true }, phone: { ...step.phone, fill: SIDES, box: { ...box, height: (below * SIDES) / scale } } }
   }
   const seen = (step, k) => (over[k] ? over[k] : laid(step) ? own(step) : shown(k) || narrow || step.camera?.cover ? step : { ...step, camera: { ...step.camera, whole: true, fill: (step.camera?.fill ?? 0.94) * AIR } })
   const heads = steps.map((step, k) => (laid(step) && !(top && shown(k)) ? HEAD : top ? headOf(k) : narrow ? clear.top : 0))

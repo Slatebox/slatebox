@@ -50,6 +50,7 @@ export function createLift({ layer, roll, liftOf, clock, sway, said: saidOf = ()
     tells: () => tells,
     /** One more step's pictures, while there is a moment. */
     warm: (index) => layer.warm(index),
+    out: (index) => layer.out(index),
     /** A step in 3D as it stands. */
     rest(index) {
       pose(index, clock); quiet(); over = null

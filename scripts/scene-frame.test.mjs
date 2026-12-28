@@ -4,7 +4,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-const { BY_HAND, bareIn, clearOfWords, closerFrame, costOf, cutAt, marginsIn, placeOf, setEdge, setFrame, setOn, stageIn, standsIn, takenIn, topIn } = await import('../web/app/imports/ui/components/presentations/sceneFrame.mjs')
+const { BY_HAND, bareIn, clearOfWords, closerFrame, costOf, cutAt, marginsIn, missedAt, placeOf, setEdge, setFrame, setOn, stageIn, standsIn, takenIn, topIn } = await import('../web/app/imports/ui/components/presentations/sceneFrame.mjs')
 const { pointsIn } = await import('../web/app/imports/ui/components/presentations/liftMoves.mjs')
 
 const WIDE = { w: 960, h: 540 }, TALL = { w: 432, h: 768 }, SQUARE = { w: 540, h: 540 }, SHAPES = { WIDE, TALL, SQUARE }
@@ -128,4 +128,12 @@ test('nothing in the light stands up behind the words of its step: the camera go
   assert.ok(topIn({ ...angle, frame: at }, screen, ring, 0).top >= 220, 'under them')
   assert.equal(clearOfWords({ screen, frame, angle, words, rects: rects({ ...ring, y: 300 }) }), frame, 'one that is free stays')
   assert.equal(clearOfWords({ screen, frame, angle, words, rects: rects({ x: -200, y: 0, width: 900, height: 900 }) }), frame, 'and what is as large as the picture is its ground')
+})
+
+test('words that somebody had in view count when they are gone, and are named when they were large enough to read', () => {
+  const screen = { w: 400, h: 700 }, inside = { left: 100, right: 200, top: 100, bottom: 130 }, gone = { ...inside, left: 420, right: 520 }, half = { ...inside, left: 350, right: 450 }
+  assert.equal(costOf(0, [gone], screen), 0); assert.ok(costOf(0, [gone], screen, BY_HAND) > 0)
+  assert.deepEqual([inside, gone, half].map((r) => missedAt(r, screen, 20)), [false, true, true])
+  assert.equal(missedAt({ ...inside, left: 320, right: 410 }, screen, 20), false, 'a little of it at the edge is no loss')
+  assert.equal(missedAt(gone, screen, 8), false, 'nobody read a word that small'); assert.equal(missedAt(inside, screen, 20, true), true)
 })

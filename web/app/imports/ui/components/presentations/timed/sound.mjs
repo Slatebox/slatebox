@@ -50,9 +50,9 @@ export function levelAt(spans, t) {
 /** Every moment a part's loudness bends, after `second`. */
 const bends = (spans, second) => [...new Set(spans.flatMap(([from, to]) => [from - FADE, from, to - FADE, to, to + FADE]))].filter((t) => t > second).sort((a, b) => a - b)
 
-/** What of the sound there is to work out, what is heard first first: name → a generator that ends with { left, right }. */
+/** What of the sound there is to work out, what is heard first first (music.piece: its notes, where it is none of SCORES): name → a generator that ends with { left, right }. */
 export function piecesOf({ music, hits = [] }) {
-  const score = SCORES[music?.score] ?? FIRST_LIGHT, dusk = score === FIRST_LIGHT ? DUSK : score, out = new Map(), first = new Map()
+  const score = music?.piece ?? SCORES[music?.score] ?? FIRST_LIGHT, dusk = score === FIRST_LIGHT ? DUSK : score, out = new Map(), first = new Map()
   for (const [name, from] of music?.parts ?? []) first.set(name, Math.min(from, first.get(name) ?? from))
   for (const name of first.keys()) out.set(name, (rate) => (name.startsWith('dusk-') ? drawPart(dusk, name.slice(5), rate) : drawPart(score, name, rate)))
   for (const [voice, at, , pitch] of [...hits].sort((a, b) => a[1] - b[1])) {

@@ -338,6 +338,8 @@ export function createDrive({ film: whole }) {
       show, open, look, film, reduced,
       /** The picture in 3D of step k is made ready: for a film, which shows a step only once it is. → whether it can be shown */
       warm: async (k) => Boolean(lift && liftOf(k) && await lift.warm(k)),
+      /** Then: which of its notes with words can't be read in a tall or a square picture. */
+      out: (k) => (lift && liftOf(k) ? lift.out(k) : []),
       now: () => now, solid: () => solid(now.step), aside: () => Boolean(aside(now.step)), has3D: () => Boolean(lift) && deck.steps.some((_step, k) => liftOf(k)),
       /** Another size of screen, or 3D that went away: measured again, and the same second drawn. */
       refit() {

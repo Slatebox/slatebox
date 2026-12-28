@@ -110,9 +110,9 @@ const PAGE = (styles) => `<!doctype html><html lang="en"><head><meta charset="ut
 <body><div id="presentMain"><div id="page" style="display:contents"></div></div><script type="module" src="/entry.js"></script></body></html>`
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm' }
 
-/** entry: the page's own module, where it shows something else. */
+/** entry: the page's own module, where it shows something else. faces: with the app's own typefaces, for a test that compares pictures. */
 /** → { page(options): a tab with window.open3, asked: every path the page fetched, errors, origin, browser, close() }. launch: more for Chromium. */
-export async function openTimedPage({ launch = {}, entry = ENTRY } = {}) {
+export async function openTimedPage({ launch = {}, entry = ENTRY, faces = false } = {}) {
   const work = mkdtempSync(join(tmpdir(), 'timed-page-'))
   writeFileSync(join(work, 'entry.jsx'), entry)
   writeFileSync(join(work, 'meteor.mjs'), 'export const Meteor = globalThis.Meteor\n')
@@ -120,13 +120,13 @@ export async function openTimedPage({ launch = {}, entry = ENTRY } = {}) {
   writeFileSync(join(work, 'tracker.mjs'), 'export const useTracker = (read) => read()\n')
   execFileSync(esbuild, ['entry.jsx', '--bundle', '--splitting', '--format=esm', '--outdir=.', '--log-level=error', '--chunk-names=[name]-[hash]', '--loader:.js=jsx', '--loader:.svg=dataurl', '--loader:.png=dataurl', '--external:node:*', '--external:module', '--alias:meteor/meteor=./meteor.mjs', '--alias:meteor/random=./random.mjs', '--alias:meteor/react-meteor-data=./tracker.mjs', `--alias:stylis/dist/umd/stylis.js=${STYLIS}`, '--define:process.env.NODE_ENV="production"'],
     { cwd: work, stdio: 'inherit', env: { ...process.env, NODE_PATH: [join(APP, 'node_modules'), join(REPO, 'node_modules')].join(':') } })
-  const asked = [], styles = readdirSync(work).filter((name) => name.endsWith('.css'))
+  const asked = [], styles = [...(faces ? ['fonts/fonts.css'] : []), ...readdirSync(work).filter((name) => name.endsWith('.css'))]
   const server = createServer((req, res) => {
     const path = decodeURIComponent(new URL(req.url, 'http://x').pathname)
     asked.push(path)
     if (path === '/') { res.writeHead(200, { 'content-type': 'text/html' }); res.end(PAGE(styles)); return }
     // (3D's worker and its kernel are the committed ones, at the page's own addresses)
-    const root = path.startsWith('/solid/') ? join(APP, 'public') : work, file = join(root, path)
+    const root = path.startsWith('/solid/') || (faces && path.startsWith('/fonts/')) ? join(APP, 'public') : work, file = join(root, path)
     if (!file.startsWith(root) || !existsSync(file)) { res.writeHead(404); res.end(); return }
     res.writeHead(200, { 'content-type': TYPES[extname(file)] || 'application/octet-stream' })
     res.end(readFileSync(file))

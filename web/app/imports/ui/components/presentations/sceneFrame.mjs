@@ -11,7 +11,7 @@ const SET_ON = Object.freeze({ w: 1152, h: 648, top: 64, bottom: 70, side: 0.05 
 /** So much of the picture may be bare ground before the camera comes closer, how much closer it may come to what Slatebox framed,
  * and how many times wider than the picture that may be then. */
 /** In a scene set by hand, which keeps what its person had in view: what may be bare, and what more than that weighs against words cut. */
-export const BY_HAND = Object.freeze({ most: 0.37, weighs: 8 })
+export const BY_HAND = Object.freeze({ most: 0.37, weighs: 8, whole: true })
 const BARE = 0.34, CLOSER = 2.2, WIDER = 1.25
 const STEPS = 16, CUT = 0.3
 
@@ -69,8 +69,16 @@ export function bareIn(shot, screen, bodies, flat = []) {
 }
 /** Whether words (a rectangle) lie across a side or the foot of the screen: half of them is worse than none. */
 export function cutAt(r, { w, h }) { const air = 0.03 * w; return r.right > 0 && r.left < w && r.top < h && r.bottom > 0 && (r.left < air || r.right > w - air || r.bottom > h) }
-/** What a picture costs: the bare ground over what may be, and each of `words` (rectangles) that is cut. Nothing: a good one. */
-export const costOf = (bare, words, screen, { most, weighs } = { most: BARE, weighs: 1 }) => weighs * Math.max(0, bare - most) + CUT * words.filter((r) => cutAt(r, screen)).length
+/** Whether words are not to be read there: cut, or out of the picture. */
+export const lostAt = (r, screen) => cutAt(r, screen) || r.right <= 0 || r.left >= screen.w || r.bottom <= 0 || r.top >= screen.h
+/** Whether somebody misses these words there: they are gone, or more than a quarter of them is out of the picture. type: how high they are on it: smaller than READ of its width nobody read them anyway. */
+const READ = 0.032, QUARTER = 0.25
+export function missedAt(r, { w, h }, type, gone = false) {
+  const share = (from, to, end) => Math.max(0, Math.min(to, end) - Math.max(from, 0)) / Math.max(1, to - from)
+  return type >= READ * w && (gone || share(r.left, r.right, w) * share(r.top, r.bottom, h) < 1 - QUARTER)
+}
+/** What a picture costs: the bare ground over what may be, and each of `words` (rectangles) that is cut (whole: or is not in it). Nothing: a good one. */
+export const costOf = (bare, words, screen, { most, weighs, whole } = { most: BARE, weighs: 1 }) => weighs * Math.max(0, bare - most) + CUT * words.filter((r) => (whole ? lostAt : cutAt)(r, screen)).length
 /** The first of these, from the widest to the closest, that costs nothing; else the cheapest. */
 function filled(most, at, cost) {
   if (!(most > 1.001)) return at(1)

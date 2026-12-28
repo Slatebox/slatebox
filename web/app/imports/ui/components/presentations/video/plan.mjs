@@ -50,14 +50,14 @@ const shotOf = ({ box, lift }) => ({ frame: box, turn: lift?.turn ?? 0, tilt: li
 
 /**
  * steps: the deck's, as they are played (`lift` only on one that is seen in 3D); said: the words of each, to be read
- * score: a name in SCORES; shorter: as short as it can be read; loop: the last step is the first one again, and the film ends as it gets there
- * → { timetable, seconds, moves: [{ step, kind, from, to, lands }], music: { score, parts, phase } or null, hits, closes } or { problem }
+ * score: a name in SCORES, or, with its notes in `piece` (scores/index.mjs loadScore), of any of ours; shorter: as short as it can be read; loop: the last step is the first one again, and the film ends as it gets there
+ * → { timetable, seconds, moves: [{ step, kind, from, to, lands }], music: { score, piece, parts, phase } or null, hits, closes } or { problem }
  *   closes: when the last step has been read, and the closing begins. phase: how far into its bars the music is at second 0.
  */
-export function planOf({ steps, said = [], score = 'first-light', narrow = false, shorter = false, loop = false }) {
+export function planOf({ steps, said = [], score = 'first-light', piece = SCORES[score] ?? SCORES['first-light'], narrow = false, shorter = false, loop = false }) {
   if (!steps.length) return { problem: 'This presentation has no steps yet.' }
   if (steps.length > TIMETABLE_MOST.steps) return { problem: TOO_LONG }
-  const piece = SCORES[score] ?? SCORES['first-light'], beat = 60 / piece.bpm, bar = BAR * beat, stroke = beat * piece.strokes
+  const beat = 60 / piece.bpm, bar = BAR * beat, stroke = beat * piece.strokes
   const ways = steps.map((step, k) => {
     if (!k) return null
     const was = steps[k - 1], kind = kindOf(was.lift, step.lift), glide = step.lift?.glide ?? null, both = was.box && step.box
@@ -95,7 +95,7 @@ export function planOf({ steps, said = [], score = 'first-light', narrow = false
   const timetable = cleanTimetable({ v: 1, seconds, steps: laid.at.map(({ from, to }, k) => ({ step: names[k], from: Math.max(0, from), to, ...(ways[k]?.feel && { feel: ways[k].feel }), drift: drift(k) })) }, steps, { given: true })
   if (!timetable) return { problem: 'This presentation could not be laid out as a video.' }
   const moves = laid.at.slice(1).map((one, i) => ({ step: i + 1, kind: ways[i + 1].kind, long: ways[i + 1].long, ...one }))
-  return { timetable, seconds: timetable.seconds, moves, closes, again, asked: steps.reduce((sum, { duration }) => sum + (duration || 0) / 1000, 0), ...heard({ piece, score: SCORES[score] ? score : 'first-light', moves, origin, closes, bar, again, lifts: ways.some((way) => way?.kind === 'lift') }) }
+  return { timetable, seconds: timetable.seconds, moves, closes, again, asked: steps.reduce((sum, { duration }) => sum + (duration || 0) / 1000, 0), ...heard({ piece, score, moves, origin, closes, bar, again, lifts: ways.some((way) => way?.kind === 'lift') }) }
 }
 
 /** What is heard: the music enters part by part as the film goes, and each move has its air and its landing. */
@@ -119,7 +119,7 @@ function heard({ piece, score, moves, origin, closes, bar, again, lifts }) {
     hits.push(kind === 'settle' ? ['low', lands, -9, piece.chords[0].bass] : ['bell', lands, lifts && kind !== 'flight' ? -9 : -12, bells[i % bells.length]])
   }
   if (!again) hits.push(['end', closes, 0])
-  return { music: { score, parts, phase }, hits }
+  return { music: { score, piece, parts, phase }, hits }
 }
 
 /** A presentation with a timetable of its own is played by it, to its end; a closing picture comes after it, on a picture's edge. */

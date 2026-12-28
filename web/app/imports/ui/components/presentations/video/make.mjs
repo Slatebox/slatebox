@@ -9,6 +9,7 @@ import { loadLift } from '../liftLoader.mjs'
 import { mountLiveDeck } from '../livePresenter.mjs'
 import { createDrive } from '../timed/drive.mjs'
 import { readFilm } from '../timed/film.mjs'
+import { loadScore } from '../sound/scores/index.mjs'
 import { closeOver, facesReady, markOver, saidOn, writeSaid } from './closing.mjs'
 import { mp4Of } from './mp4.mjs'
 import { createPainter } from './paint.mjs'
@@ -29,13 +30,14 @@ const OPENS = 45000
  * film: { deck, slateJSON, name, told (what is said of each step, or null), timetable (its own, or null), score, say (room.mjs), shorter, loop (plan.mjs) }
  * shape: 'wide' | 'tall' | 'square'
  * → { canvas, plan, shape, flat, seconds, show(second): paints that moment, ready(second): the same once all it needs is there, close() }
- *   flat: true where the presentation has steps in 3D and this browser shows them flat
+ *   flat: true where the presentation has steps in 3D and this browser shows them flat; small, out: the presentation's steps whose words are too
+ *   small to read there, and those in 3D with notes whose words don't fit into the picture
  */
 export async function openFilm({ deck: written, slateJSON, name = '', told: spoken = null, timetable = null, score = 'first-light', say = {}, shorter = false, loop = false }, shape, { closing: ends = true, signal = null } = {}) {
-  await facesReady() // (they are measured first)
+  const [piece] = await Promise.all([loadScore(score), facesReady()]) // (the faces are measured first)
   const notes = (typeof slateJSON === 'string' ? JSON.parse(slateJSON) : slateJSON)?.nodes ?? [], solid = solidsHere(), lay = laidFor({ deck: written, notes, told: spoken, timetable, solid, pen: document.createElement('canvas').getContext('2d'), say, loop }, shape)
   const { page, by, narrow, lines, large, footOf, room, lifts } = lay, steps = lay.steps.map((step, k) => ({ ...step, lift: lifts[k] }))
-  const plan = timetable ? planOwn(timetable) : planOf({ steps, said: lines.map(({ said }) => said), score, narrow, shorter, loop })
+  const plan = timetable ? planOwn(timetable) : planOf({ steps, said: lines.map(({ said }) => said), score, piece, narrow, shorter, loop })
   if (plan.problem) throw Object.assign(new Error(plan.problem), { said: plan.problem })
   let closing = ends
   const film = readFilm(plan.timetable)
@@ -76,7 +78,7 @@ export async function openFilm({ deck: written, slateJSON, name = '', told: spok
       return painter.canvas
     }
     return {
-      canvas: painter.canvas, plan, shape, flat: lifted.length > 0 && !up, small: lay.small, speaks: steps.some((_, k) => lines[k].written) || Boolean(timetable?.captions?.length),
+      canvas: painter.canvas, plan, shape, flat: lifted.length > 0 && !up, small: lay.small, out: up && narrow ? [...new Set(lifted.filter((k) => mounted.timed.out(k).length).map((k) => lay.from[k]))] : [], speaks: steps.some((_, k) => lines[k].written) || Boolean(timetable?.captions?.length),
       /** Where each step stands still enough to be looked at, in seconds. */
       stops: film.steps.map(({ to }, k) => Math.min(k ? to + 0.5 : 0, (film.steps[k + 1]?.from ?? plan.closes) - 0.05)),
       /** (one with a timetable of its own ends with it; any other lets the last chord ring, over the closing picture or the last step) */

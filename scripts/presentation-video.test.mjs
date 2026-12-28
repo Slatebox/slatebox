@@ -8,6 +8,7 @@ import { heightOfSaid, saidOn, writeSaid } from '../web/app/imports/ui/component
 import { gradientOf, layersOf, readLayer } from '../web/app/imports/ui/components/presentations/video/ground.mjs'
 import { mp4Of } from '../web/app/imports/ui/components/presentations/video/mp4.mjs'
 import { CLOSING, FPS, SHAPES, TOO_LONG, planOf, planOwn, sizeOf, standsFor } from '../web/app/imports/ui/components/presentations/video/plan.mjs'
+import { piecesOf } from '../web/app/imports/ui/components/presentations/timed/sound.mjs'
 import { laidFor } from '../web/app/imports/ui/components/presentations/video/room.mjs'
 import { lagOf } from '../web/app/imports/ui/components/presentations/video/sound.mjs'
 import { videoAs, whatItMakes } from '../web/app/imports/ui/components/presentations/video/support.mjs'
@@ -257,8 +258,9 @@ test('in a tall video what is said has one place, at the top, under what the app
   assert.ok(solo(lines, { say: { large: true } }).words[0] > tall.words[0], 'large words take more room')
 })
 test('an upright drawing on a flat step fills the width of a phone, and its foot goes on under what the apps cover', () => {
-  const { deck: played, words: heads, inset } = solo(['It began flat.', 'Up.', 'Flat.']), { page } = SHAPES.tall, { box: held, fill } = played.steps[0].phone
-  const room = page.h - heads[0] - 70 - inset, scale = Math.min((page.w * fill) / held.width, (room * fill) / held.height), top = heads[0] + (room - held.height * scale) / 2
+  const { deck: played, words: heads } = solo(['It began flat.', 'Up.', 'Flat.']), { page } = SHAPES.tall, { box: held, fill } = played.steps[0].phone
+  assert.equal(played.steps[0].camera.whole, true, 'nothing is kept clear at its foot, and no note there is dimmed')
+  const room = page.h - heads[0], scale = Math.min((page.w * fill) / held.width, (room * fill) / held.height), top = heads[0] + (room - held.height * scale) / 2
   assert.ok((900 * scale) / page.w >= 0.85, `${(900 * scale) / page.w} of the width`)
   assert.ok(top >= heads[0] && top + 1200 * scale <= page.h, 'all of it is in the picture')
 })
@@ -266,6 +268,17 @@ test('a film that ends where it begins plays its first step once more, words and
   const { steps, from, lines, words: heads } = solo(['One.', 'Two.', 'Three.'], { loop: true })
   assert.deepEqual([from, lines.map(({ said }) => said), heads.length], [[0, 1, 2, 0], ['One.', 'Two.', 'Three.', 'One.'], 4])
   assert.equal(new Set(steps.map(({ sid }) => sid)).size, 4)
+})
+test('every piece of our own goes into a film with its own notes, and the film is laid out on its beat', async () => {
+  const { loadScore } = await import('../web/app/imports/ui/components/presentations/sound/scores/index.mjs'), { TO_TAKE } = await import('../web/app/imports/ui/components/presentations/video/source.mjs')
+  assert.ok(TO_TAKE.length >= 14)
+  for (const { id, name } of TO_TAKE) {
+    const piece = await loadScore(id), { music, moves } = planOf({ steps: deck, said, score: id, piece })
+    assert.deepEqual([piece.name, music.score, music.piece], [name, id, piece])
+    const stroke = (60 / piece.bpm) * piece.strokes, from = moves.find(({ kind }) => kind === 'lift').lands
+    for (const { lands } of moves) { const n = (lands - from) / stroke; assert.ok(Math.abs(n - Math.round(n)) < 0.02, `${name}: on its music`) }
+    assert.ok(piecesOf({ music }).size > 0)
+  }
 })
 test('steps whose words stay too small to read on a phone are named', () => {
   const tiny = note('tiny', 0, 0, 4000, 400, words, 20)
@@ -277,12 +290,10 @@ test('the words of a step are all there before the camera lands, and no panel is
   assert.equal(saidOn(9.86, { to: 10 }), 1, 'before it lands')
   assert.equal(saidOn(0, { to: 0, first: true }), 1, 'the first picture has them')
   assert.equal(saidOn(14.06, { to: 10, next: 14 }), 0, 'gone as the next step begins')
-  // a panel half open shows its words at full strength, cut by its edge: never pale words on a pale panel
+  // they fade in as a whole: a still of any moment shows the whole sentence on its whole panel, and never the panel ahead of its words
   const did = [], pen = new Proxy({ measureText: (text) => ({ width: text.length * 10 }) }, { get: (all, key) => all[key] ?? ((...args) => did.push([key, ...args])), set: (all, key, value) => { all[key] = value; did.push([key, value]); return true } })
-  writeSaid(pen, 'Room to turn', { page: { w: 432, h: 768 }, scale: 1, on: 0.5, foot: 200 })
-  assert.deepEqual(did.filter(([key]) => key === 'globalAlpha').map(([, value]) => value), [1])
-  const at = (key) => did.findIndex(([name]) => name === key)
-  assert.ok(at('fill') < at('clip') && at('clip') < at('fillText'), 'the panel, then its words inside it')
-  assert.ok(did.find(([key]) => key === 'roundRect')[3] > 0)
+  const drawn = (on) => { did.length = 0; pen.globalAlpha = 1; writeSaid(pen, 'Room to turn', { page: { w: 432, h: 768 }, scale: 1, on, foot: 200 }); let alpha = 1; const out = { wide: did.find(([key]) => key === 'roundRect')[3], cut: did.some(([key]) => key === 'clip') }; for (const [key, value] of did) { if (key === 'globalAlpha') alpha = value; if (key === 'fill') out.panel = alpha; if (key === 'fillText') { out.words = alpha; out.text = value } } return out }
+  const all = drawn(1); assert.deepEqual([all.panel, all.words], [1, 1])
+  for (const on of [0.1, 0.3, 0.5, 0.8]) { const now = drawn(on); assert.ok(now.panel > 0 && now.panel < 1 && now.words >= now.panel, `at ${on}`); assert.deepEqual([now.wide, now.cut, now.text], [all.wide, false, 'Room to turn']) }
   did.length = 0; writeSaid(pen, 'Room to turn', { page: { w: 432, h: 768 }, scale: 1, on: 0, foot: 200 }); assert.equal(did.length, 0)
 })

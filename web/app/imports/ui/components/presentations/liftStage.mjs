@@ -27,7 +27,7 @@ import { CULLED } from '../../common/viewCull.mjs'
 import { besideStep, clearOf, isTall } from './presentationCamera.mjs'
 import { holedNotes, withWords, wordsIn as textIn } from './presentationDim.mjs'
 import { LEAN_MOST, angleOf, areRows, asksScenes, captionIds, castOf, drawnSlate, drawnToScale, edgeIn, exactHeights, glideOf, groundIn, highIn, inkIn, inkOver, lookFor, moveOf, placed, readsAt, rectIn, roomBeside, slateParts, spaceOf, withoutPlates } from './liftMoves.mjs'
-import { BY_HAND, bareIn, clearOfWords, closerFrame, costOf, cutAt, setEdge, placeOf, setFrame, setOn, stageIn, standsIn, takenIn, topIn } from './sceneFrame.mjs'
+import { BY_HAND, bareIn, clearOfWords, closerFrame, costOf, lostAt, missedAt, setEdge, placeOf, setFrame, setOn, stageIn, standsIn, takenIn, topIn } from './sceneFrame.mjs'
 
 /**
  * How long the 3D picture takes to cover the flat one it is drawn over, and to leave it. The two are the same picture, and
@@ -156,7 +156,8 @@ export function mountLift(stage) {
       const angle = angleOf(lift, { rows: areRows(seen.map((id) => notes.boxes.get(id))) || box.width > 2.2 * box.height, place: placeInRun(index), phone: upright })
       if (exact) angle.spread = 0 // a layer pulled up is a height nobody wrote
       if (lift.shadow === false) plan.shadow = false
-      plan.scene = asksScenes(lift, angle)
+      // (in a tall or a square picture always: that one is moved to where the engine's plain camera does not go)
+      plan.scene = asksScenes(lift, angle) || Boolean(shapeOf()?.narrow)
       const by = { style: deck.style?.id, dark, singled: !all }
       plan.look = lookFor(lift, by)
       plan.ownLook = lookFor({ ...lift, look: undefined }, by)
@@ -173,8 +174,9 @@ export function mountLift(stage) {
       const written = every.filter((id) => !words.includes(id) && !cast.hidden.includes(id) && notes.boxes.get(id) && withWords(parts.nodes.get(id)))
       const setIn = (to = lift, seen = angle, ease = null) => {
         const by = setBeside(), wide = { ...seen, ...setFrame({ ...by, lift: to, angle: seen, cost: () => 0 }) }, { h } = by.screen, { high } = stageIn(by.screen), [top, foot] = [(h - h / high) / 2, (h + h / high) / 2]
-        const whole = high > 1.001 ? written.filter((id) => { const r = textAt(wide, by.screen, id); return !cutAt(r, by.screen) && r.left > 0 && r.right < by.screen.w && r.bottom > top && r.top < foot }) : []
-        return setFrame({ ...by, lift: to, angle: seen, cost: costIn(by.screen, wordsIn(words, rest, by.screen), whole, seen, BY_HAND), ease })
+        const whole = high > 1.001 ? written.filter((id) => { const r = textAt(wide, by.screen, id); return !lostAt(r, by.screen) && r.bottom > top && r.top < foot }) : []
+        const shot = setFrame({ ...by, lift: to, angle: seen, cost: costIn(by.screen, wordsIn(words, rest, by.screen), whole, seen, BY_HAND), ease })
+        return { ...shot, whole }
       }
       // In a tall or a square picture (setShape), for the hold below: how a scene in the hand is framed, and where one Slatebox framed stands.
       plan.inHand = (at, turned, ease) => setIn(at, { ...angle, ...turned }, ease)
@@ -199,6 +201,11 @@ export function mountLift(stage) {
           },
         })
         const gone = new Set(aside), left = (ids) => ids?.filter((id) => !gone.has(id))
+        // (words somebody misses in this shape: whole in the wide picture of a scene set by hand, or of what the step is about)
+        plan.out = !shape?.narrow ? [] : (shot?.whole ?? texts).filter((id) => {
+          const words = textAt({ ...angle, ...shot, frame }, screen, id), { width } = textIn(parts.nodes.get(id), notes.boxes.get(id)), type = ((Number(parts.nodes.get(id).fontSize) || 16) * (words.right - words.left)) / Math.max(1, width)
+          return missedAt(words, screen, type, gone.has(id))
+        })
         plan.cast = gone.size ? { ...cast, hidden: [...cast.hidden, ...gone], ...(cast.lit && { lit: left(cast.lit) }), ...(cast.low && { low: left(cast.low) }) } : cast
         return { ...angle, ...(shot && { lens: shot.lens }), rise: 1, look: plan.look, shadow: plan.shadow, frame, ...(hands && lift.light && { light: lift.light }), ...(hands && plan.space && { space: plan.space }) }
       }
@@ -637,6 +644,8 @@ export function mountLift(stage) {
       return new Map(planOf(index).words.filter((id) => isClear(parts.nodes.get(id))).flatMap((id) => { const { foregroundColor: own, styleRole } = parts.nodes.get(id), ink = space ? inkOver(own, space) : lit && inkIn(own, lit, surface, styleRole ? 3 : 4.5); return ink ? [[id, ink]] : [] }))
     },
     up: () => up,
+    /** In a tall or a square picture, once a step is made ready: its notes with words that can't be read there. */
+    out: (index) => plans.get(index)?.out ?? [],
     move: (index) => moveOf(liftOf(index)),
     /** Lifts changed: a step's plan follows from its neighbors' too. */
     changed() {

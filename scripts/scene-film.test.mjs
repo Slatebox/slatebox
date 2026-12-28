@@ -75,7 +75,7 @@ let site = null, tab = null
 const told = []
 before(async () => {
   if (skip) return
-  site = await openTimedPage({ entry: ENTRY, launch: { channel: 'chrome' } }).catch(() => openTimedPage({ entry: ENTRY }))
+  site = await openTimedPage({ entry: ENTRY, faces: true, launch: { channel: 'chrome' } }).catch(() => openTimedPage({ entry: ENTRY, faces: true }))
   tab = await site.page({ viewport: { width: 1000, height: 800 }, deviceScaleFactor: 1 })
 }, { timeout: 180000 })
 after(async () => { await site?.close(); if (OUT) { mkdirSync(OUT, { recursive: true }); writeFileSync(`${OUT}/numbers.json`, JSON.stringify(told, null, 1)) } })
@@ -100,8 +100,9 @@ const same = ({ name, shape, step, across, down, off }) => assert.ok(Math.abs(ac
 for (const shape of ['tall', 'square', 'wide']) test(`a room set by hand: the editor and the film show the same picture, ${shape}${shape === 'wide' ? '' : ', and little of it is plain ground'}`, { skip, timeout: 180000 }, async () => {
   for (const one of await compared('room', room(), shape, (step) => shape !== 'wide' || step.lift)) { same(one); if (one.scene && shape !== 'wide') assert.ok(one.plain <= 0.4, `step ${one.step} is ${Math.round(100 * one.plain)} % plain ground`) }
 })
+// (wide: what somebody set. A camera Slatebox chose has the whole of a video, where the editor's Wide is the presentation as it is shown, with its bar.)
 const decks = ALL ? [...LIBRARY_TALKS, ...CATALOG_DECKS] : LIBRARY_TALKS.slice(0, 3)
 for (const entry of decks) for (const shape of ALL ? ['tall', 'square', 'wide'] : ['tall']) test(`${entry.slug}: the editor and the film show the same picture, ${shape}`, { skip, timeout: 300000 }, async () => {
   let lifted = 0
-  for (const one of await compared(entry.slug, drawn(entry), shape, (step, k) => (shape === 'wide' ? Boolean(step.lift) : ALL || (step.lift ? (lifted += 1) <= 2 : k === 0)))) same(one)
+  for (const one of await compared(entry.slug, drawn(entry), shape, (step, k) => (shape === 'wide' ? Boolean(step.lift?.set) : ALL || (step.lift ? (lifted += 1) <= 2 : k === 0)))) same(one)
 })
