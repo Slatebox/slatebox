@@ -27,7 +27,7 @@ function read(text, mark) {
   }
   return rows
 }
-const worksOut = (value) => /^[\s"]*[=+\-@\uff1d\uff0b\uff0d\uff20]/.test(value) && (/^[\s"]*[=\uff1d]/.test(value) || /[|[]|[\p{L}][\d_.]*\s*\(|'\s*!|#[\p{L}$']/u.test(value))
+const worksOut = (said) => { const value = said.replace(/[\u200b\u2060]/g, ''); return /^[\s"]*[=+\-@\uff1d\uff0b\uff0d\uff20]/.test(value) && (/^[\s"]*[=\uff1d]/.test(value) || /[|[]|[\p{L}][\d_.]*\s*\(|'\s*!|#[\p{L}$']/u.test(value)) }
 
 test('what people write every day stands in a list as it was written', () => {
   for (const said of ['Jo-Ann O\'Neil', 'a + b = c', 'see you @ 5', 'Lee; Kim', 'Kim, -2 this year', 'call; +1 555 010 9999', 'office, +1 (555) 010-9999', 'One\n- two\n- three', 'Thanks, - see you!', 'bring; - a cake, #12', 'hi; @kim', '3 - 2', '-5', '-12.5', '-3%', '']) {
@@ -45,7 +45,7 @@ test('a value that begins with a sign and is no number stays words, whole, with 
 })
 
 test('split at commas, semicolons or tabs, no part of a list is a sum', () => {
-  const said = ['see you;=1+1', 'a\t=1', 'one\n=1+1', 'x;"=1+1"', 'x; " " -SUM(A1)', 'b;\t=1', 'x;+SUM (A1)', 'x;@SUM(A1)', 'x,-LOG10(5)', "x;-'other'#$a.A1", "x;+'other'!a", 'x;+[other]a!A1', `x;-SUM${' '.repeat(500)}(A1)`, `x;${' '.repeat(500)}=1`, `x;+LOG${'1'.repeat(500)}(A1)`, 'x;+file:///a.ods#a.A1', '=1;=1;=1', '\uff1dSUM(A1)', '  =1', '-SUM(A1)']
+  const said = ['see you;=1+1', 'a\t=1', 'one\n=1+1', 'x;"=1+1"', 'x; " " -SUM(A1)', 'b;\t=1', 'x;+SUM (A1)', 'x;@SUM(A1)', 'x,-LOG10(5)', "x;-'other'#$a.A1", "x;+'other'!a", 'x;+[other]a!A1', `x;-SUM${' '.repeat(500)}(A1)`, `x;${' '.repeat(500)}=1`, `x;+LOG${'1'.repeat(500)}(A1)`, 'x;+file:///a.ods#a.A1', '=1;=1;=1', '\uff1dSUM(A1)', '  =1', 'x;\u200b=1', '\ufeff=1', 'x;\u00a0\u2060+SUM(A1)', '-SUM(A1)']
   for (const one of said) {
     const list = csvOf([['Name', 'Note', 'At'], [one, 'fine', 1], ['Kim', one, 2], ['Kim', 'fine', one]])
     for (const mark of [',', ';', '\t']) assert.deepEqual(read(list, mark).flat().filter(worksOut), [], `${JSON.stringify(one)} split at ${JSON.stringify(mark)}`)

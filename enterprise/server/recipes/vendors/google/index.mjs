@@ -5,6 +5,7 @@
 // only), Drive's push notifications and the poll that backs them up, and the one outside change a
 // Google recipe may make: google.write_sheet, one column of one picked sheet, offered only once
 // Google has verified the spreadsheets scope (settings.connectors.google.verifiedScopes).
+import { beginsWithSign } from '/imports/api/common/csv.mjs'
 import { createDriveWatch } from './watch.mjs'
 import { createGoogleRecipeSession, GOOGLE_BASES, GoogleSignInNeeded } from './session.mjs'
 
@@ -27,7 +28,7 @@ export function checkGoogleHardLimits(write, grant = null) {
   const values = write.body?.values
   if (!Array.isArray(values) || values.length !== 1 || !Array.isArray(values[0]) || values[0].length !== 1) return 'refused'
   const value = String(values[0][0] ?? '')
-  if (value.length > 200 || /^[=+\-@]/.test(value)) return 'refused'
+  if (value.length > 200 || beginsWithSign(value)) return 'refused'
   return null
 }
 

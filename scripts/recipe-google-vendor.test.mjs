@@ -86,6 +86,18 @@ test('poll: one files.get per file at its cadence; a trigger only when the versi
   assert.deepEqual(w.vendor.intervals().map((i) => i.name), ['google-poll', 'google-watch-renew'])
 })
 
+test('write-back: what a value begins with is judged by its first sign a person can see; words and numbers go through', () => {
+  const said = (value) => checkGoogleHardLimits({ kind: 'google.write_sheet', target: { fileId: 'f', range: "'Plan'!B2" }, body: { values: [[value]] } })
+  for (const sign of ['=', '+', '-', '@', '\uff1d', '\uff0b', '\uff0d', '\uff20']) {
+    for (const before of ['', ' ', '   ', '\t', '\n', '\r\n', '\u200b', '\u200e', '\u2060', '\u00a0', '\u3000', '\ufeff', '\u00ad', '\u3164', '\u0000', ' \u200b\t\u00a0']) {
+      assert.equal(said(`${before}${sign}SUM(A1)`), 'refused', JSON.stringify(before + sign))
+    }
+  }
+  for (const value of ['Done', ' Done', '\u200bDone', 'a = b', '5', 5, 0, '12.5', "'=1", '"=1"', '\u2013 later', 'Kim - Tuesday', '', null, true, 'x'.repeat(200)]) assert.equal(said(value), null, JSON.stringify(value))
+  assert.equal(said(-5), 'refused', 'as before')
+  assert.equal(said('x'.repeat(201)), 'refused')
+})
+
 test('write-back: one cell of the granted column of the granted sheet, never a formula; not offered until Google verified the scope', async () => {
   const grant = { scope: { fileId: SHEET, tab: 'Board', columns: ['B'] } }
   const write = { kind: 'google.write_sheet', target: { fileId: SHEET, range: "'Board'!B5" }, body: { values: [['Done']] }, key: 'cell:1' }
