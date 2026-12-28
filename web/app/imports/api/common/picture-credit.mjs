@@ -64,6 +64,27 @@ export function sharedCredits(names, { most = 260 } = {}) {
   return say(longest)
 }
 
+/** What a presentation says of the pictures on one step, on the screen and in every file of it: "Pictures: …", or '' for none. */
+export const stepCredit = (names) => (names?.length ? `Pictures: ${names.length > 1 ? sharedCredits(names) : names[0]}` : '')
+
+/** The words in rows no wider than `width`. measure(text) → its width. A word that is too long alone (an address) goes on in the next row. */
+export function creditRows(text, width, measure) {
+  const rows = []
+  let row = ''
+  for (const word of String(text).split(/\s+/).filter(Boolean)) {
+    if (row && measure(`${row} ${word}`) <= width) { row = `${row} ${word}`; continue }
+    if (!row && measure(word) <= width) { row = word; continue }
+    if (row) rows.push(row)
+    row = ''
+    for (const letter of word) {
+      if (row && measure(row + letter) > width) { rows.push(row); row = '' }
+      row += letter
+    }
+  }
+  if (row) rows.push(row)
+  return rows
+}
+
 /** The same as a presentation keeps it, one line of text with the page it came from: "<creditLine> · https://…". */
 export const creditText = (credit) => `${creditLine(credit)} · ${credit.page}`
 

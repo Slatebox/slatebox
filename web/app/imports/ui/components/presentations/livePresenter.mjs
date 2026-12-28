@@ -22,7 +22,7 @@ import { cameraFor, viewboxFor } from 'slateboxjs'
 import { bandsOver, besideStep, clearStep, litOnScreen, stepForScreen, stepTarget } from './presentationCamera.mjs'
 import { flatOnPhone, isPhoneScreen, isTall, placesOn } from './presentationCamera.mjs'
 import { litWithGround, slateNoteBoxes } from './presentationDim.mjs'
-import { sharedCredits } from '../../../api/common/picture-credit.mjs'
+import { stepCredit } from '../../../api/common/picture-credit.mjs'
 import { liftedStep, linesAway } from '../../../api/common/presentation-lift.mjs'
 import { LEARN_WORDS, backMove, beatWords, pageAt, courseSwipe, exploreLimits, matteBox, matteRect, gateOpen, stopBox, gateWords, isDrag, keyAction, nextHeld, nextMove, skipBackMove, skipChip, skipMove, stopBoards, stopWords, tapSide, visibleBox, whereWords } from './learnMode.mjs'
 import { MOVE_FILL, beatDuration, beatIndex, playedBeats, restIndex } from '../../../api/common/learn/course-journey.mjs'
@@ -517,10 +517,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   // Learn mode: the course bar's height along the top (the camera keeps below it).
   let top = 0
 
-  const creditOf = (index) => {
-    const names = deck.steps[index]?.credits || []
-    return names.length ? `Pictures: ${names.length > 1 ? sharedCredits(names) : names[0]}` : ''
-  }
+  const creditOf = (index) => stepCredit(deck.steps[index]?.credits)
   // A long credit, or the credits of several pictures, may take more rows than the camera leaves free under a step (70 pixels, stepTarget): the step's own words
   // then stand that much higher, by step, for the screen it was measured on. The host's bar may come and go: its gap (16) is always counted.
   // Where the step's words stand at the foot, the credit is over them (--sbp-words), so one picture's needs its room there too.

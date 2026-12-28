@@ -6,12 +6,14 @@ import { afterEach, beforeEach, test } from 'node:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { MAX_OPEN, openNow, pictureFonts, spareFont } from '../web/app/server/common/served-fonts.mjs'
-import { ogCardReady } from '../web/app/server/methods/presentationDeck.mjs'
+import { ogCardReady, ogCardSvg } from '../web/app/server/methods/presentationDeck.mjs'
 import { loadFaces, measure, textPath } from '../web/app/server/learn/course-og.mjs'
 import { FAMILIES } from '../web/app/imports/api/common/design/fonts/catalog.mjs'
+import { creditLine } from '../web/app/imports/api/common/picture-credit.mjs'
+import { STYLES } from '../web/app/imports/ui/components/presentations/presentationStyles.mjs'
 
 const web = createRequire(new URL('../web/app/package.json', import.meta.url))
-const fontkit = web('fontkit')
+const fontkit = web('fontkit'), sharp = web('sharp')
 const FONTS = new URL('../web/app/public/fonts/', import.meta.url)
 
 const was = process.env.SLATEBOX_DESIGN
@@ -153,5 +155,28 @@ test('a space after a borrowed letter is a space, not an empty box: a name in Cy
     assert.ok(shapes(first) && shapes(last), first)
     assert.equal(shapes(`${first} ${last}`), shapes(first) + shapes(last), `${first} ${last}`)
     assert.ok(measure(faces.strong, `${first} ${last}`, 32) > measure(faces.strong, first, 32) + measure(faces.strong, last, 32) + 4, 'and it is as wide as one')
+  }
+})
+
+test('the share card says whose its cover is, whole and under everything else, and nothing where the cover is nobody\'s', async () => {
+  const cover = { url: 'https://files.example/cover.jpg', source: 'search', credit: `${creditLine({ title: 'Volcano at dusk over the old harbor, seen from the mill', by: `Łucja Wiśniewska ${'and the friends of the harbor museum '.repeat(2).trim()}`, source: 'Wikimedia Commons', license: 'CC BY 4.0', licenseUrl: 'https://creativecommons.org/licenses/by/4.0/' })} · https://commons.wikimedia.org/?curid=1` }
+  const bytes = await sharp({ create: { width: 80, height: 80, channels: 3, background: '#c0392b' } }).png().toBuffer()
+  const fetchImage = async () => ({ bytes, contentType: 'image/png' })
+  for (const style of Object.keys(STYLES)) {
+    const card = (more, fetching = fetchImage) => ogCardReady({ direction: { title: 'The harbor and the volcano above it', kicker: 'Field trip', cover: { ...cover, ...more } }, style: { id: style }, fetchImage: fetching })
+    const lines = []
+    const svg = ogCardSvg({ direction: { title: 'The harbor', cover }, style: { id: style }, cover: 'data:image/png;base64,AA', measureText: ({ text, size }) => text.length * size * 0.55, drawText: (line) => { lines.push(line); return '' } })
+    assert.ok(svg)
+    const mark = lines.findIndex(({ text }) => text.endsWith('made with Slatebox')), said = lines.slice(mark + 1)
+    assert.equal(said.map(({ text }) => text).join(' '), `Pictures: ${cover.credit.split(' · ')[0]}`, `${style}: every word`)
+    assert.ok(said.every(({ y, x, text, size }, i) => y <= 618 && x + text.length * size * 0.55 <= 1140 && y - (i ? said[i - 1].y : lines[mark].y) >= size), `${style}: inside the card, no row on another`)
+    const drawn = await card()
+    if (process.env.SHOTS) await sharp(Buffer.from(drawn)).png().toFile(`${process.env.SHOTS}/card-${style}.png`)
+    assert.ok(drawn.includes('data:image/png;base64,'), 'the cover is on it')
+    const bare = await card({ credit: undefined })
+    assert.ok(drawn.length > bare.length)
+    // a picture made for the talk names nobody, nor does a card whose cover could not be fetched
+    assert.equal((await card({ source: 'generated' })), bare)
+    assert.equal(await card({}, async () => null), await card({ credit: undefined }, async () => null))
   }
 })

@@ -27,7 +27,8 @@ import { composeDeck, deckQuality, engineTextHeight, fitNoteFont, frameBox, loca
 import { PRESENTATION_STYLES_MARKER, STYLES, STYLE_IDS, cleanStyleRef, darkText, resolveStyle, textOn } from './presentationStyles.mjs'
 import { withoutStyleMark } from '../../../api/common/style-mark.mjs'
 import { carried, hasHiddenLines, withoutMarks } from '../../../api/common/hidden-lines.mjs'
-import { citeFromText, isPictureCredits } from '../../../api/common/picture-credit.mjs'
+import { PICTURE_CREDITS_ID, citeFromText, isPictureCredits } from '../../../api/common/picture-credit.mjs'
+import { pictureCreditWords, withPictureCredits } from '../../../api/common/picture-credit-note.mjs'
 import { layoutOfNodes, wordless } from '../../../api/common/slate-layout-core.mjs'
 import { readBackground, withBackground } from './presentationBackground.mjs'
 import { liftField, stepFields, withMore } from '../../../api/common/presentation-lift.mjs'
@@ -360,7 +361,7 @@ export function takeOffStyle(slateJSON) {
   doc.nodes = dropLinesTo((doc.nodes || []).filter((node) => !gone.has(idOf(node))), gone)
     .map((node) => ({ ...node, options: isStyleArt(node) ? plainOptions(node.options) : unworn(node.options || {}) }))
   delete doc.options.style
-  return recordStyle(before, doc)
+  return withPictureCredits(recordStyle(before, doc))
 }
 
 // Every look a style gives a note: by its part in the slate, its branch (the palette's six colors, round and round) and, in a
@@ -433,7 +434,7 @@ export function revertToOriginal(slateJSON) {
   // (an original kept by an earlier release may hold the real size: that one is not a style's to put back)
   const { space3d: _size, ...look } = original.options || {}
   doc.options = { ...options, ...look }
-  return { slate: doc, presentation: original.presentation || null }
+  return { slate: withPictureCredits(doc), presentation: original.presentation || null }
 }
 
 // Whether a note draws no fill of its own behind its words (they sit on the canvas background).
@@ -770,10 +771,14 @@ export function wearStyle(slateJSON, styleRef, { direction = null, name = '', am
   const shift = (box) => (box ? { x: box.x + origin.x, y: box.y + origin.y, width: box.width, height: box.height } : null)
   if (ambient) return { slate: doc, direction: null, deck: null }
   const decorIds = composed.stageNotes.filter((note) => note.deco).map((note) => finalId(note.id))
+  // who made its pictures stands on the slate itself, for its shared link, its copies and its files. No step shows that note while
+  // it names only the style's pictures: a step says itself whose it shows (credits, below).
+  const slate = withPictureCredits(doc)
+  const quiet = slate.nodes.some((node) => isPictureCredits(idOf(node))) && !pictureCreditWords([...nodes, ...keptPlain]) ? [PICTURE_CREDITS_ID] : []
   const credits = new Map(composed.stageNotes.filter((note) => note.credit).map((note) => [note.id, note.credit]))
   const steps = composed.steps.map((step, index) => {
     const stepOwn = composed.stageNotes.filter((note) => Array.isArray(note.steps) && note.steps.includes(index) && note.steps.length === 1).map((note) => finalId(note.id))
-    const hide = composed.stageNotes.filter((note) => !note.deco && !showsOn(note, index)).map((note) => finalId(note.id))
+    const hide = composed.stageNotes.filter((note) => !note.deco && !showsOn(note, index)).map((note) => finalId(note.id)).concat(quiet)
     const pictures = [...new Set(composed.stageNotes.filter((note) => credits.has(note.id) && showsOn(note, index)).map((note) => credits.get(note.id)))]
     return {
       layout: step.layout,
@@ -797,7 +802,7 @@ export function wearStyle(slateJSON, styleRef, { direction = null, name = '', am
     }
   })
   return {
-    slate: doc,
+    slate,
     // (the record's id, when this step made it: the server keeps this deck's look under it)
     original: (first && doc.options.styleOriginal.presentation?.id) || null,
     direction: { ...dir, style: ref },

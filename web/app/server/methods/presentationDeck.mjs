@@ -12,7 +12,7 @@ import {
   STEP_LAYOUTS, composeDeck, deckFor, deckQuality, deckRecord, directionToWear, pictureSlots, remixDirection, stepImageUrl, withLanes,
 } from '../../imports/ui/components/presentations/presentationCompose.mjs'
 import { cleanStyleRef, resolveStyle } from '../../imports/ui/components/presentations/presentationStyles.mjs'
-import { creditText } from '../../imports/api/common/picture-credit.mjs'
+import { creditRows, creditText, stepCredit } from '../../imports/api/common/picture-credit.mjs'
 import { leftOut } from '../../imports/ui/components/presentations/styleRoom.mjs'
 import { presentationQuality, stampQuality } from '../../imports/api/common/presentation-quality.mjs'
 import { pictureFonts } from '../common/served-fonts.mjs'
@@ -659,13 +659,15 @@ function heroImage(href, x, y, w, h) {
   return `<image href="${esc(href)}" xlink:href="${esc(href)}" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid slice"/>`
 }
 
+// The letters of the cover's credit on the share card.
+const CARD_CREDIT = 15
 /**
  * The share card (1200×630) of a styled deck: its title card in its style, not a grey snapshot.
  * The style's background, its title and kicker, its underline swoosh and the cover (or the
  * style's art) cut to a blob. `drawText({ text, x, y, size, family, weight, fill, opacity })`
  * draws each line (the server draws them as paths in bundled fonts, so the renderer needs no web
  * font); `cover` is the picture's href (the server passes it inlined as data, so the renderer
- * fetches nothing). → an SVG string
+ * fetches nothing). Under a found cover stands its credit, whole, as on the stage. → an SVG string
  */
 export function ogCardSvg({ direction, style: styleRef = null, drawText = null, measureText = null, cover = null }) {
   const style = resolveStyle(styleRef || direction?.style)
@@ -676,6 +678,11 @@ export function ogCardSvg({ direction, style: styleRef = null, drawText = null, 
   const size = Math.min(title.length > 2 ? 72 : 92, widest ? Math.floor((654 / widest) * 100) : 92)
   const art = cover || stepImageUrl(direction?.cover?.url) || artImage({ kind: style.art, palette: style.palette, bg: style.bg, seedText: direction?.title || '', width: 800, height: 800 })
   const accent = style.chrome.accent
+  // whose the cover is, where the card shows it: in small letters along the foot, the last row 12 above the edge
+  const { url: shown, source, credit } = direction?.cover ?? {}
+  const measured = (line) => (measureText ? measureText({ text: line, size: CARD_CREDIT, family: style.fonts.body }) : line.length * CARD_CREDIT * 0.6)
+  const said = stepImageUrl(shown) && source !== 'generated' && typeof credit === 'string' && credit ? creditRows(stepCredit([credit.split(' · ')[0]]), 1060, measured) : []
+  const raised = Math.max(0, said.length - 1) * CARD_CREDIT * 1.25
   const text = drawText || (({ text: t, x, y, size: z, family, weight = 'normal', fill, opacity = 1 }) => `<text x="${x}" y="${y}" font-family="${esc(family)}, sans-serif" font-weight="${weight}" font-size="${z}" fill="${esc(fill)}" opacity="${opacity}">${esc(t)}</text>`)
   const pathFor = (d, x, y, w, h, fill, extra = '') => `<svg x="${x}" y="${y}" width="${w}" height="${h}" viewBox="0 0 100 ${/V60|H0 V|,60/.test(d) ? 60 : 100}" preserveAspectRatio="none"><path d="${d}" fill="${fill}" ${extra}/></svg>`
   return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="630" viewBox="0 0 1200 630">
@@ -685,7 +692,8 @@ export function ogCardSvg({ direction, style: styleRef = null, drawText = null, 
 ${direction?.kicker ? text({ text: direction.kicker.toUpperCase(), x: 70, y: 150, size: 30, family: kit.kicker.font, weight: 'bold', fill: accent }) : ''}
 ${title.map((line, i) => text({ text: line, x: 66, y: 250 + i * size * 1.05, size, family: kit.title.font, weight: kit.title.weight || 'bold', fill: kit.title.color })).join('\n')}
 ${pathFor(kit.underline?.path && !kit.underline.bolt ? kit.underline.path : swoosh, 66, 290 + (title.length - 1) * size * 1.05, 560, 46, esc(kit.underline?.fill || accent))}
-${text({ text: `${style.name} · made with Slatebox`, x: 70, y: 580, size: 24, family: style.fonts.body, fill: style.chrome.ink, opacity: 0.7 })}
+${text({ text: `${style.name} · made with Slatebox`, x: 70, y: 580 - raised, size: 24, family: style.fonts.body, fill: style.chrome.ink, opacity: 0.7 })}
+${said.map((row, i) => text({ text: row, x: 70, y: 616 - (said.length - 1 - i) * CARD_CREDIT * 1.25, size: CARD_CREDIT, family: style.fonts.body, fill: style.chrome.ink, opacity: 0.85 })).join('\n')}
 </svg>`
 }
 

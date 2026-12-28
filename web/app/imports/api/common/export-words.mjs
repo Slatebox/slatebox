@@ -28,7 +28,7 @@ function linesOf(text, size, room) {
 
 /**
  * → null without words, else { lines, size, width, height: the panel they stand on, all in the stage's pixels; place: where it
- * goes on the page, in points; says: its lines as words of the page, to select and to read aloud (pdf-words.mjs); over: the pixels of the stage they take from its top (presentationCamera.mjs slidePage) }
+ * goes on the page, in points; says: its lines as words of the page, to select and to read aloud (pdf-words.mjs); over: the pixels of the stage they take from its top (presentationCamera.mjs slidePage); part: the same of its height }
  */
 export function wordsOnPage(text) {
   const words = String(text ?? '').trim()
@@ -36,8 +36,8 @@ export function wordsOnPage(text) {
   const room = WIDE - 2 * PAD
   const made = SIZES.map((size) => ({ size, lines: linesOf(words, size, room) }))
   const { size, lines } = made.find((one) => one.lines.length * one.size * LEADING + 2 * PAD <= TALL) ?? made.at(-1)
-  const height = Math.ceil(lines.length * size * LEADING) + 2 * PAD
+  const height = Math.ceil(lines.length * size * LEADING) + 2 * PAD, over = TOP + height + GAP
   const tall = size * LEADING, top = TOP + (height - lines.length * tall) / 2
   const says = lines.map((text, i) => { const long = Math.min(room, widthOf(text, size) * 0.9); return { text, x: ((STAGE - long) / 2) * POINTS, y: (top + i * tall) * POINTS, width: long * POINTS, height: tall * POINTS, size: size * POINTS } })
-  return { lines, size, leading: LEADING, width: WIDE, height, says, over: TOP + height + GAP, place: { x: ((STAGE - WIDE) / 2) * POINTS, y: TOP * POINTS, width: WIDE * POINTS, height: height * POINTS } }
+  return { lines, size, leading: LEADING, width: WIDE, height, says, over, part: over / (STAGE * 9 / 16), place: { x: ((STAGE - WIDE) / 2) * POINTS, y: TOP * POINTS, width: WIDE * POINTS, height: height * POINTS } }
 }

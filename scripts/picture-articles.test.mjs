@@ -18,6 +18,7 @@ import { heldPicture, heldTopic } from '../web/app/server/pictures/safety.mjs'
 import { PICTURE_CREDITS_ID, pictureCreditFollow, pictureCreditOperations, pictureCreditWords } from '../web/app/imports/api/common/picture-credit-note.mjs'
 import { makeExecWorld } from './exec-test-world.mjs'
 import { applyPlanToJSON, summarizeSlate } from 'slateboxjs/operations'
+import { revertToOriginal, takeOffStyle } from '../web/app/imports/ui/components/presentations/presentationBake.mjs'
 import { citeFromText, citeWithPicture, creditLine, creditText, pictureCreditOf, withoutPictureCredits } from '../web/app/imports/api/common/picture-credit.mjs'
 
 const BY = 'https://creativecommons.org/licenses/by/2.0'
@@ -261,4 +262,27 @@ test('an agent reads a slate without its credit note, and its edit that takes th
 test('the page asks who may edit when it writes the credits, not when the edit before it was made', () => {
   const canvas = readFileSync(new URL('../web/app/imports/ui/pages/Canvas.jsx', import.meta.url), 'utf8')
   assert.match(canvas, /keepPictureCredits\(\(\) => \(slate\.current === open && !accessLevel\.current\?\.isReadOnly && !accessLevel\.current\?\.isCommentOnly \? open : null\)\)/)
+})
+
+test('a slate that wears a presentation names who made its pictures itself, and no longer once they are gone', () => {
+  const nodes = ['a', 'b', 'c'].map((id, k) => ({ options: { id, xPos: k * 300, yPos: 0, width: 200, height: 100, text: `Dog ${k}`, shape: 'rectangle' }, relationships: { associations: [] } }))
+  const asks = { title: 'Beagle', by: 'Ada Painter', source: 'Wikimedia Commons', page: 'https://commons.wikimedia.org/?curid=1', license: 'CC BY 2.0', licenseUrl: 'https://creativecommons.org/licenses/by/2.0/' }
+  const free = { ...asks, title: 'Terrier', source: 'Art Institute of Chicago', page: 'https://www.artic.edu/artworks/1', license: 'CC0 1.0', licenseUrl: '' }
+  const wear = (slate, credit, style = 'editorial', at = '/files/k.jpg') => wearStyle(JSON.stringify(slate), style, { direction: { style: { id: style }, title: 'Dogs', steps: [{ layout: 'overview', nodeIds: ['a', 'b', 'c'], caption: 'All' }, { layout: 'split', nodeIds: ['a'], caption: 'One', image: { query: 'beagle', why: 'it', url: `https://files.example${at}`, source: 'search', credit } }] } }).slate
+  const said = (slate) => slate.nodes.filter(({ options }) => options.id === PICTURE_CREDITS_ID).map(({ options }) => options.text)
+  const line = `Picture credits\n${creditLine(asks)} ${asks.page}`
+  const worn = wear({ options: { id: 's', name: 'Dogs' }, nodes }, creditText(asks))
+  assert.deepEqual(said(worn), [line])
+  const label = worn.nodes.at(-1).options
+  assert.equal(label.isLocked, true)
+  assert.ok(worn.nodes.slice(0, -1).every(({ options }) => options.yPos + options.height <= label.yPos), 'under everything')
+  assert.deepEqual(said(wear(worn, creditText(asks), 'stage')), [line], 'another style: once, not twice')
+  // another picture that asks for no name, the style taken off, the slate as it was: nothing left to say
+  assert.deepEqual(said(wear(worn, creditText(free), 'editorial', '/files/other.jpg')), [])
+  assert.deepEqual(said(revertToOriginal(worn).slate), [])
+  const off = takeOffStyle(worn)
+  assert.equal(off.nodes.some(({ options }) => options.image), false)
+  assert.deepEqual(said(off), [])
+  // a museum's asks for none, and what Google found names nobody
+  for (const credit of [creditText(free), 'example.org · https://example.org/dog']) assert.deepEqual(said(wear({ options: { id: 's', name: 'Dogs' }, nodes }, credit)), [])
 })

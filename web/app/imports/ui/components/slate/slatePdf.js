@@ -7,7 +7,7 @@
 //   PowerPoint of the presentation: the same pages as slides, the presenter's speaker notes on
 //   each slide's notes page (api/common/export-pptx.mjs).
 //   PNG at 1x, 2x or 4x.
-// All free, on every plan, with nothing added to the picture.
+// All free, on every plan, with nothing added to the picture but, under a step that shows found pictures, their credit (creditedPage.mjs).
 import { withNativeInk } from '../../common/canvasTheme.mjs'
 import { fillGround, slatePictures, slatePng } from '../../common/slatePicture.mjs'
 import { lightPicture } from '../../common/smallPictures.mjs'
@@ -17,6 +17,7 @@ import { notesForSteps } from '../../../api/common/speaker-notes.mjs'
 import { LARGE_PAPERS, slatePages, validBox } from '../../../api/common/export-layout.mjs'
 import { slidePage } from '../presentations/presentationCamera.mjs'
 import { cleanCopy } from '../presentations/stageCopy.mjs'
+import { creditedPage, sourcesOf } from './creditedPage.mjs'
 import { solidsHere } from '../../../api/common/solids/flag.mjs'
 import { liftedStep } from '../../../api/common/presentation-lift.mjs'
 
@@ -177,6 +178,8 @@ export async function presentationSteps({ shareId, slateJSON, call }) {
     speakerNotes: said[i] || '',
     captionAsText: !shown(i),
     over: over && !shown(i) ? String(points[i]?.narrative || '') : '',
+    // what the talk says of the found pictures on this step
+    sources: sourcesOf(step),
     // shown in 3D (docs/3d.md): its page is drawn from the whole deck, as the talk plays it (liftStills.mjs)
     ...(liftedStep(step) && solidsHere() && { lifted: { index: i, deck, slateJSON } }),
   }))
@@ -224,12 +227,16 @@ async function deckPictures(engine, steps, onPage, { light = true, wait = null, 
         ground: () => draw(null, { backgroundOnly: true, lines: false }), words: (these) => draw(these, { alpha: true, noBackground: true, lines: false }),
       }).catch(() => null) : null
       let drawing = ''
-      const png = lifted || await draw(nodes, words ? { onDrawing: (svg) => { drawing = svg } } : undefined)
+      const drawn = lifted || await draw(nodes, words ? { onDrawing: (svg) => { drawing = svg } } : undefined)
+      const { png, foot, place, says } = await creditedPage(drawn, step.sources, { top: said?.part, size: page.size })
+      // (the credit makes the step's picture smaller, and its letters go with it; its own rows can be selected and searched as they can)
+      const read = words ? await words.on(drawing, place ? { ...page, place } : page) : {}
       pictures.push({
         size: page.size, place: page.place, png: light ? await lightPicture(png) : png,
         kicker: step.kicker || '', caption: step.caption || '', notes: step.speakerNotes || '', captionAsText: Boolean(step.captionAsText),
-        ...(words && await words.on(drawing, page)),
+        ...read, ...(words && says && { words: [...(read.words || []), ...says] }),
         ...(said && { panel: { png: await wordsPng(said), place: said.place, says: said.says } }),
+        ...(step.sources && { sources: step.sources, foot }),
       })
     }
   } finally {

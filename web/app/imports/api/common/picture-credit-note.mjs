@@ -4,7 +4,7 @@
 // export of the slate. Pictures that ask for no name (public domain, CC0) are not on it. Made where a drawing is laid out
 // (components/ai/AIContentListener.jsx), and kept to the pictures the slate shows by whoever changes them: a person's page
 // (keepPictureCredits.js) and the server's own edits (actions/slate-operations.mjs). It goes with the last picture it names.
-import { notePos } from 'slateboxjs/operations'
+import { applyPlanToJSON, notePos } from 'slateboxjs/operations'
 import { PICTURE_CREDITS_ID, asksForName, pictureCreditOf } from './picture-credit.mjs'
 import { CREDIT_NOTE_STYLE, creditSize } from './vendor-icons/legend.mjs'
 
@@ -40,4 +40,11 @@ export function pictureCreditFollow(nodes = []) {
   const all = (nodes || []).map(optionsOf)
   const had = all.find((o) => o.id === PICTURE_CREDITS_ID)
   return (had?.text ?? '') === pictureCreditWords(all) ? [] : pictureCreditOperations(all)
+}
+
+/** A stored slate whose note says what its pictures ask for now: the slate itself where it does already. For what writes a slate whole
+ *  (a style put on, taken off or gone back from: presentationBake.mjs), as nobody's page may ever open it to bring the note along. */
+export function withPictureCredits(slate) {
+  const operations = pictureCreditFollow(slate?.nodes)
+  return operations.length ? { ...slate, nodes: applyPlanToJSON(slate, { message: 'Named who made the pictures.', operations }, { requireMatches: true }).slate.nodes } : slate
 }

@@ -197,10 +197,12 @@ export function pptxBuilder() {
   // A slide: its picture over the whole slide (alt text: the step's words, so a screen reader says
   // them), and, when the picture does not hold the step's words, a caption as real, editable text
   // along the bottom.
-  function slideXml({ name, width, height, kicker, caption, captionAsText, index }) {
+  function slideXml({ name, width, height, kicker, caption, captionAsText, index, sources, foot }) {
     const words = [kicker, caption].map((part) => String(part ?? '').trim()).filter(Boolean)
     const alt = words.join(': ') || `Slide ${index + 1}`
-    const picture = `<p:pic><p:nvPicPr><p:cNvPr id="2" name="${xmlText(name)}" descr="${xmlText(alt)}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>`
+    // (where the step's pictures are from is drawn at the foot of the picture: said with it, and never under the caption)
+    const said = sources ? `${alt}. ${sources}` : alt
+    const picture = `<p:pic><p:nvPicPr><p:cNvPr id="2" name="${xmlText(name)}" descr="${xmlText(said)}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>`
       + '<p:blipFill><a:blip r:embed="rId2"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>'
       + `<p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${width}" cy="${height}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`
     let text = ''
@@ -209,7 +211,7 @@ export function pptxBuilder() {
       const margin = Math.round(height * 0.03)
       const body = (kicker ? paragraphs(String(kicker).trim(), ' sz="1400" b="1"') : '') + (caption ? paragraphs(String(caption).trim(), ' sz="2400"') : '')
       text = `<p:sp><p:nvSpPr><p:cNvPr id="3" name="Caption"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>`
-        + `<p:spPr><a:xfrm><a:off x="${margin}" y="${height - band - margin}"/><a:ext cx="${width - 2 * margin}" cy="${band}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>`
+        + `<p:spPr><a:xfrm><a:off x="${margin}" y="${height - band - margin - Math.round(height * (foot || 0))}"/><a:ext cx="${width - 2 * margin}" cy="${band}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>`
         + '<a:solidFill><a:srgbClr val="FFFFFF"><a:alpha val="88000"/></a:srgbClr></a:solidFill></p:spPr>'
         + `<p:txBody><a:bodyPr wrap="square" lIns="182880" tIns="91440" rIns="182880" bIns="91440" anchor="ctr"><a:normAutofit/></a:bodyPr><a:lstStyle/>${body}</p:txBody></p:sp>`
     }
@@ -220,10 +222,11 @@ export function pptxBuilder() {
 
   /**
    * The slides as a .pptx file.
-   * @param {Array<{size: [number, number], png: Uint8Array|ArrayBuffer, kicker?: string, caption?: string, notes?: string, captionAsText?: boolean}>} slides
+   * @param {Array<{size: [number, number], png: Uint8Array|ArrayBuffer, kicker?: string, caption?: string, notes?: string, captionAsText?: boolean, sources?: string, foot?: number}>} slides
    *   size: the slide in points (every slide takes the first one's size); png: a PNG or JPEG of the
    *   whole slide; captionAsText: put the kicker and caption on the slide as real text (when the
-   *   picture does not already show them); notes: the speaker notes.
+   *   picture does not already show them); notes: the speaker notes; sources: where the step's pictures are from, which the
+   *   picture shows in the lowest `foot` part of its height.
    * @param {{title?: string, date?: Date}} [meta]
    * @returns {Uint8Array}
    */
