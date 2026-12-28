@@ -12,11 +12,15 @@ import { drawingTree } from '../../imports/api/common/drawing-parts.mjs'
 import { finish } from '../../imports/api/common/steps.mjs'
 import { withoutTags } from '../../imports/api/common/mermaid/text-scan.mjs'
 import { slateBoards } from '../../imports/api/common/slate-boards.mjs'
-import { presentedSlateLayout } from '../../imports/api/common/slate-layout.mjs'
+import { presentedSlateLayout, storedSlateLayout } from '../../imports/api/common/slate-layout.mjs'
 import { slatePreview } from '../../imports/api/common/slate-preview.mjs'
 import { withoutWaitingNotes } from '../../imports/api/common/waiting-notes.mjs'
 import { blanked } from '../../imports/ui/components/presentations/untold.mjs'
-import { isBakedDeck, isStyleArt } from '../../imports/ui/components/presentations/presentationBake.mjs'
+import buildFallbackPresentation from '../../imports/ui/components/presentations/buildFallbackPresentation.mjs'
+import { isBakedDeck, isStyleArt, ownLayout } from '../../imports/ui/components/presentations/presentationBake.mjs'
+import { viewpointFrame } from '../../imports/ui/components/presentations/presentationFraming.mjs'
+import { isTrivialLayout, workshopDeck } from '../../imports/ui/components/presentations/presentationPlan.mjs'
+import { workshopScenes } from '../../imports/ui/components/presentations/workshopScenes.mjs'
 import { asStarted } from '../learn/check-copy.mjs'
 import { playerSlateCopy } from '../methods/presentationDeck.mjs'
 import { sanitizeLayout } from '../methods/presentationRequest.mjs'
@@ -177,7 +181,7 @@ function madeWithout(row, slate, quizzes, tells) {
 
 const same = (one, other) => JSON.stringify(one) === JSON.stringify(other)
 /**
- * The notes of a drawing where they are drawn: [{ id, words, x, y }], or null when it cannot be read or one of them does not say
+ * The notes of a drawing where they are drawn: [{ id, words, lines, x, y }] (lines: its words with a space between two lines), or null when it cannot be read or one of them does not say
  * where. A note is a group that names it, placed as the engine places it, with its words in the lines they were set in.
  */
 function placedIn(svg) {
@@ -187,11 +191,11 @@ function placedIn(svg) {
     if (said['data-node-id'] !== undefined) {
       const place = /^\s*translate\(\s*(-?[\d.]+(?:e-?\d+)?)(?:[\s,]+(-?[\d.]+(?:e-?\d+)?))?\s*\)/.exec(said.transform ?? '')
       if (!place) return false
-      found.push({ id: said['data-node-id'], words: wordsIn(part), x: Number(place[1]), y: Number(place[2] ?? 0) })
+      found.push({ id: said['data-node-id'], words: wordsIn(part), lines: wordsIn(part, ' '), x: Number(place[1]), y: Number(place[2] ?? 0) })
     }
     return (part.children ?? []).every(go)
   }
-  const wordsIn = (part) => part.text ?? part.textContent ?? part.children.map(wordsIn).join('')
+  const wordsIn = (part, between = '') => part.text ?? part.textContent ?? part.children.map((one) => wordsIn(one, between)).join(between)
   return root && go(root) ? found : null
 }
 /**
@@ -211,32 +215,88 @@ function waitingOnLine(workshop, id) {
     return [...notes.filter((note) => !ofIt.has(note.id)), above, below, ...waiting.sort((a, b) => a.y - b.y || a.x - b.x), ...rest]
   }
 }
-/** Whether a presentation shows and says just what the untried quizzes do, its drawing too: it was made of them as they are now. */
-function madeUntried(row, made, quizzes, { layout, copies }) {
-  if (isBakedDeck(row.deck) || Array.isArray(row.direction?.steps) || row.name !== made.name || row.description !== made.description || (row.svg && !row.presentationData)) return false
-  const asked = quizzes.flatMap(({ id, model: { workshop } }) => askedBoards(workshop, id)), listed = []
-  const inQuiz = new Set([...quizzes.flatMap(({ id, model: { workshop } }) => boardNotes(workshop, id)), ...asked.flatMap((one) => [...one.nodeIds, ...boardNotes(one.board, one.scope)])])
-  const captions = new Set([...quizzes.map(({ id, model }) => [id, model.workshop]), ...asked.map((one) => [one.scope, one.board])].flatMap(([id, workshop]) => workshop.lanes.map((lane) => workshopNodeIds.of(id).caption(lane.id))))
-  const go = (nodes, see) => (nodes || []).forEach((node) => { see(node); go(node.childrenNodes, see) })
-  go(layout.nodes, ({ nodeId }) => listed.push(String(nodeId)))
-  // (a plan lists the notes of a quiz as its questions do, or as they are drawn: either way in the order of the untried board)
-  const orders = [asked.flatMap((one) => one.nodeIds), listed].map((ids) => new Map(ids.map((id, at) => [id, at])))
-  const inOrder = (ids) => orders.some((at) => { const places = ids.filter((id) => inQuiz.has(id)).map((id) => at.get(id) ?? -1); return places.every((place, i) => place >= 0 && (!i || places[i - 1] < place)) })
-  const alike = (step, now) => { const ids = idsOf(step?.nodeIds); return same([...ids].sort(), idsOf(now.nodeIds).sort()) && (same(ids, idsOf(now.nodeIds)) || inOrder(ids)) && same({ ...step, nodeIds: 0 }, { ...now, nodeIds: 0 }) }
-  if (row.viewpoints?.length !== made.viewpoints.length || !made.viewpoints.every((now, i) => alike(row.viewpoints[i], now))) return false
+/** Every note a quiz can be drawn with: its own, and those of its questions, each on a board of its own. */
+const notesOf = (quizzes) => new Set(quizzes.flatMap(({ id, model: { workshop } }) => [...boardNotes(workshop, id), ...askedBoards(workshop, id).flatMap((one) => [...one.nodeIds, ...boardNotes(one.board, one.scope)])]))
+/** Every note of a stored layout, those under another one too. */
+const notesIn = (layout) => { const found = [], go = (nodes) => (nodes || []).forEach((node) => { if (node?.nodeId != null) found.push(node); go(node?.childrenNodes) }); go(layout?.nodes); return found }
+
+/**
+ * Whether the drawing of a presentation, its layout and its copy of the slate show the quizzes just as they are untried: every
+ * note of a quiz in its place, and no note beside it that has other words than the slate has now and says something of the quiz.
+ */
+function drawnUntried(row, slate, quizzes, { layouts, copies }) {
+  if (isBakedDeck(row.deck) || Array.isArray(row.direction?.steps) || (row.svg && !row.presentationData)) return false
+  const asked = quizzes.flatMap(({ id, model: { workshop } }) => askedBoards(workshop, id)), inQuiz = notesOf(quizzes)
+  const lanes = [...quizzes.map(({ id, model }) => [id, model.workshop]), ...asked.map((one) => [one.scope, one.board])].flatMap(([id, workshop]) => workshop.lanes.map((lane) => [workshopNodeIds.of(id), lane.id]))
+  const captions = new Set(lanes.map(([names, lane]) => names.caption(lane))), columns = new Set(lanes.map(([names, lane]) => names.column(lane)))
   // (as they are read, column by column: a browser's own measures are a little different from this server's)
   const lines = quizzes.filter(({ model: { workshop } }) => workshop.kind === 'axis').map(({ id, model: { workshop } }) => waitingOnLine(workshop, id))
   const sorted = (found) => { found.sort((a, b) => a.x - b.x || a.y - b.y); return lines.reduce((list, line) => line(list), found) }
   const across = (found) => sorted(found)?.map(({ id, words }) => [id, words.trim()]) ?? null
   const alikeNow = (one, other) => Boolean(one) && same(one, other)
-  const laid = (stored) => { const found = []; go(read(stored)?.nodes, ({ nodeId, description, metrics }) => { if (inQuiz.has(String(nodeId))) found.push({ id: String(nodeId), words: String(description ?? ''), x: metrics?.bbox?.x, y: metrics?.bbox?.y }) }); return across(found) }
-  const drawn = (stored) => across((read(stored)?.nodes || []).filter((node) => inQuiz.has(String(node?.options?.id))).map(({ options }) => ({ id: String(options.id), words: String(options.text ?? ''), x: options.xPos, y: options.yPos })))
+  const inLayout = (stored) => notesIn(read(stored)).map(({ nodeId, description, metrics }) => ({ id: String(nodeId), words: String(description ?? ''), x: metrics?.bbox?.x, y: metrics?.bbox?.y }))
+  const inCopy = (stored) => (read(stored)?.nodes || []).map(({ options }) => ({ id: String(options?.id), words: String(options?.text ?? ''), x: options?.xPos, y: options?.yPos }))
+  const ofQuiz = (notes) => across(notes.filter(({ id }) => inQuiz.has(id)))
   // (a drawing: the same notes in the same order, and under each column's name how many cards are in it, as it says there)
   const seen = (notes) => (notes && sorted(notes.filter(({ id }) => inQuiz.has(id))))?.map(({ id, words }) => (captions.has(id) ? [id, words.replace(/\s+/g, '')] : [id])) ?? null
-  const placed = (copy) => seen((read(copy)?.nodes || []).map(({ options }) => ({ id: String(options?.id), words: String(options?.text ?? ''), x: options?.xPos, y: options?.yPos })))
-  const drawing = row.svg ? seen(placedIn(String(row.svg))) : null
-  return (!row.presentationData || alikeNow(laid(row.presentationData), laid(layout))) && (!row.slateJSON || copies.some((copy) => alikeNow(drawn(row.slateJSON), drawn(copy))))
-    && (!row.svg || copies.some((copy) => alikeNow(drawing, placed(copy))))
+  const inDrawing = row.svg ? placedIn(String(row.svg)) : [], laid = row.presentationData ? inLayout(row.presentationData) : [], copied = row.slateJSON ? inCopy(row.slateJSON) : []
+  if (!inDrawing) return false
+  // (a browser's layout lists the columns and how many cards are in each, this server's only what stands in them)
+  const standing = (notes) => ofQuiz(notes.filter(({ id }) => !captions.has(id) && !columns.has(id))), counts = (notes) => notes.filter(({ id }) => captions.has(id)).map(({ id, words }) => [id, words.replace(/\s+/g, '')])
+  const counted = copies.map((copy) => new Map(counts(inCopy(copy))))
+  const flat = (words) => plain(words).replace(/\s+/g, ''), now = new Set([...textsOf(slate), ...layouts.flatMap(inLayout).map(({ words }) => words)].map(flat)), tells = telling(quizzes)
+  if ([...inDrawing, ...laid, ...copied].some(({ id, words, lines: set }) => !inQuiz.has(id) && !now.has(flat(words)) && tells(set ?? words))) return false
+  return (!row.presentationData || (layouts.some((layout) => alikeNow(standing(laid), standing(inLayout(layout)))) && counted.some((all) => counts(laid).every(([id, words]) => all.get(id) === words)))) && (!row.slateJSON || copies.some((copy) => alikeNow(ofQuiz(copied), ofQuiz(inCopy(copy)))))
+    && (!row.svg || copies.some((copy) => alikeNow(seen([...inDrawing]), seen(inCopy(copy)))))
+}
+
+const FRAME = ['x', 'y', 'width', 'height'], unframed = (step) => ({ ...step, x: 0, y: 0, width: 0, height: 0, scale: 0 })
+/** Where the camera stands for a step over this layout, for one that says so. */
+const frameOf = (step, layout) => { const frame = viewpointFrame(idsOf(step.nodeIds), layout); return frame && { x: frame.centerX, y: frame.centerY, width: frame.width, height: frame.height } }
+/** Whether every step that says where the camera stands says it of this layout, for one screen. */
+function framesFit(steps, layout) {
+  const framed = steps.filter((step) => [...FRAME, 'scale'].some((key) => step[key] !== undefined)), wide = Math.max(...framed.map(({ scale, width }) => scale * width)), high = Math.max(...framed.map(({ scale, height }) => scale * height))
+  const near = (one, other) => Math.abs(one - other) <= 0.01
+  return framed.every((step) => { const frame = frameOf(step, layout); return frame && FRAME.every((key) => near(step[key], frame[key])) && near(step.scale, Math.min(wide / step.width, high / step.height)) })
+}
+/** The steps with the camera where it stands for them over this layout, as on a screen of a usual size. */
+const reframed = (steps, layout) => steps.map((step) => {
+  if (![...FRAME, 'scale'].some((key) => step[key] !== undefined)) return step
+  const { x: _x, y: _y, width: _width, height: _height, scale: _scale, ...rest } = step, frame = frameOf(step, layout)
+  return frame ? { ...rest, ...frame, scale: Math.min(1600 / frame.width, 900 / frame.height) } : rest
+})
+
+/** Whether the steps are the ones Slatebox makes by itself of the untried quizzes, over the layout they are kept with (PresentSlate.jsx: the local sequence). */
+function plannedByItself(row, slate, layout) {
+  if (!layout?.nodes?.length || isTrivialLayout(layout)) return false
+  const boards = slateBoards(slate).filter(({ model }) => model?.kind === 'workshop').map(({ id, model }) => ({ id, workshop: model.workshop }))
+  const place = ({ id }) => (id === 'main' ? 0 : Number(id.slice(1)) || Infinity)
+  boards.sort((a, b) => place(a) - place(b))
+  // (question by question, or column by column as a quiz was presented before)
+  const ways = [boards, boards.map(({ id, workshop }) => ({ id, workshop: { ...workshop, behaviour: undefined } }))].map(workshopScenes)
+  const notes = new Map((slate.nodes || []).map((node) => [String(node?.options?.id), node.options])), style = slate.options?.style
+  const own = ownLayout(layout, (id) => notes.get(id), { worn: Boolean(style?.id) })
+  const names = [...new Set([slate.options?.name, String(row.name ?? '').replace(/ — automatic$/, '')])]
+  return ways.some((scenes) => names.some((name) => {
+    const { viewpoints } = workshopDeck(buildFallbackPresentation(own, name, { scenes }).viewpoints, layout, { name, scenes, style })
+    return viewpoints.length === row.viewpoints?.length && viewpoints.every((step, i) => alikeStep(row.viewpoints[i], step))
+  }))
+}
+/** The same step, whatever order its own fields are in, wherever the camera stands for it. */
+const alikeStep = (one, other) => { const inOrder = (step) => Object.entries(unframed(step)).sort(([a], [b]) => (a < b ? -1 : 1)); return Boolean(one) && typeof one === 'object' && same(inOrder(one), inOrder(other)) }
+
+/** Whether the steps of a presentation show and say just what the untried quizzes do: they were made of them as they are now. */
+function stepsUntried(row, made, slate, quizzes, layouts) {
+  if (row.name !== made.name || row.description !== made.description) return false
+  const own = row.presentationData ? read(row.presentationData) : layouts[0]
+  if (!Array.isArray(row.viewpoints) || !framesFit(row.viewpoints, own)) return false
+  const asked = quizzes.flatMap(({ id, model: { workshop } }) => askedBoards(workshop, id)), inQuiz = notesOf(quizzes)
+  // (a plan lists the notes of a quiz as its questions do, or as they are drawn: either way in the order of the untried board)
+  const orders = [asked.flatMap((one) => one.nodeIds), ...layouts.map((layout) => notesIn(layout).map(({ nodeId }) => String(nodeId)))].map((ids) => new Map(ids.map((id, at) => [id, at])))
+  const inOrder = (ids) => orders.some((at) => { const places = ids.filter((id) => inQuiz.has(id)).map((id) => at.get(id) ?? -1); return places.every((place, i) => place >= 0 && (!i || places[i - 1] < place)) })
+  const alike = (step, now) => { const ids = idsOf(step?.nodeIds); return same([...ids].sort(), idsOf(now.nodeIds).sort()) && (same(ids, idsOf(now.nodeIds)) || inOrder(ids)) && same({ ...step, nodeIds: 0 }, { ...now, nodeIds: 0 }) }
+  if (row.viewpoints.length === made.viewpoints.length && made.viewpoints.every((now, i) => alike(row.viewpoints[i], now))) return true
+  return plannedByItself(row, slate, own)
 }
 
 /** Without its picture: taken by itself, of the slate as it lay then, and nothing says how the quiz lay in it. */
@@ -266,7 +326,7 @@ export function rowUnanswered(row, slate) {
   const { row: steps } = unansweredDeck(row, untried, quizzes)
   // (its questions each on a board of its own, where it is presented so; the slate itself draws them on one)
   const whole = playerSlateCopy(withoutWaitingNotes(slatePreview(untried), untried)), staged = slateOfDeck(untried, steps), copy = staged === untried ? whole : playerSlateCopy(staged)
-  const layout = sanitizeLayout(presentedSlateLayout(untried)).layout
+  const layouts = [presentedSlateLayout, storedSlateLayout].map((of) => sanitizeLayout(of(untried)).layout), [layout] = layouts
   const made = {
     ...Object.fromEntries(Object.entries(steps).filter(([key]) => !MADE_OF_IT.includes(key))),
     ...(row.description !== undefined && { description: tells(row.description) ? '' : row.description }),
@@ -275,5 +335,9 @@ export function rowUnanswered(row, slate) {
     // (one that played as a drawing plays over the slate now)
     ...((row.slateJSON || row.svg) && { slateJSON: row.slateJSON && typeof row.slateJSON === 'object' ? read(copy) : copy }),
   }
-  return madeUntried(row, made, quizzes, { layout, copies: [copy, whole] }) ? withoutNotes(withoutPicture(row)) : made
+  if (!drawnUntried(row, untried, quizzes, { layouts, copies: [copy, whole] })) return { ...made, viewpoints: reframed(steps.viewpoints, layout) }
+  if (stepsUntried(row, { ...made, viewpoints: steps.viewpoints }, untried, quizzes, layouts)) return withoutNotes(withoutPicture(row))
+  // (its drawing shows the quizzes untried, and somebody changed its steps or an agent planned them: they play over it as they are made here)
+  const { slateJSON: _copy, ...rest } = made, kept = Object.fromEntries(['svg', 'presentationData', 'orientData', 'slateJSON'].filter((key) => row[key] !== undefined).map((key) => [key, row[key]]))
+  return { ...rest, ...kept, viewpoints: reframed(steps.viewpoints, row.presentationData ? read(row.presentationData) : layout) }
 }

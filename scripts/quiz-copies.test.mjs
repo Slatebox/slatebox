@@ -16,6 +16,7 @@ import { numbersIn, withDigits } from '../web/app/imports/api/common/number-word
 import buildFallbackPresentation from '../web/app/imports/ui/components/presentations/buildFallbackPresentation.mjs'
 import { libraryPlayRow } from '../web/app/imports/ui/components/presentations/libraryPlay.mjs'
 import { wearStyle } from '../web/app/imports/ui/components/presentations/presentationBake.mjs'
+import { viewpointFrame } from '../web/app/imports/ui/components/presentations/presentationFraming.mjs'
 import { workshopDeck } from '../web/app/imports/ui/components/presentations/presentationPlan.mjs'
 import { workshopScenes } from '../web/app/imports/ui/components/presentations/workshopScenes.mjs'
 import { drawnSlate } from '../web/app/server/actions/slate-view.mjs'
@@ -208,4 +209,55 @@ for (const [name, open, tries] of [['an estimate', LINES['an estimate'][0], [0, 
     const { svg: _svg, ...laid } = row(drawn)
     assert.notDeepEqual(deckForReader(laid, started(now.slate)).presentationData, drawn.presentationData)
   }
+})
+
+/** A presentation as Present stores it: planned over the layout a browser measures, with each column and how many cards are in it, and framed for its screen. */
+const byPresent = (board, before = false, name = 'Mill Street') => {
+  const slate = onSlate(board, { options: { name, workshopOrigin: { x: 40, y: 40 } } }), all = slatePreview(slate).nodes, nodes = (!before && askedSlate(slate, all)) || all
+  const [left, top] = ['xPos', 'yPos'].map((key) => Math.min(...nodes.map(({ options }) => options[key])))
+  const measured = { nodes: nodes.map(({ options: { id, text, xPos, yPos, width, height } }) => ({ nodeId: id, description: String(text ?? ''), metrics: { rotation: 0, bbox: { x: xPos - left + 10, y: yPos - top + 10, width, height } }, childrenNodes: [] })) }
+  const drawn = `<svg xmlns="http://www.w3.org/2000/svg">${nodes.map(({ options: { id, text, xPos, yPos } }) => `<g data-node-id="${id}" transform="translate(${xPos} ${yPos})"><text><tspan>${String(text ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;')}</tspan></text></g>`).join('')}</svg>`
+  const { presentationData, svg } = board.kind === 'axis' ? inRows(slate, { presentationData: measured, svg: drawn }) : { presentationData: measured, svg: drawn }
+  const scenes = workshopScenes(before ? { ...board, behaviour: undefined } : board), { viewpoints } = workshopDeck(buildFallbackPresentation(presentationData, name, { scenes }).viewpoints, presentationData, { name, scenes })
+  const framed = viewpoints.map((step) => { const { centerX, centerY, width, height } = viewpointFrame(step.nodeIds, presentationData); return { ...step, x: centerX, y: centerY, width, height, scale: Math.min(1494 / width, 852 / height) } })
+  return { slate, row: { _id: 'd', slateShareId: 'mill', name: `${name} — automatic`, description: '', showNarrative: true, automatic: true, boardStyle: 'journey', isPublished: true, viewpoints: framed, presentationData, svg, viewpointsManuallyChanged: { updated: [], deleted: [] } } }
+}
+const KINDS = { 'a ranking': ranking(0).untouched, 'a top three': ranking(3).untouched, 'a timeline': LINE_OF_FIVE, 'an estimate': LINES['an estimate'][0], 'a quiz of several questions': QUIZ }
+for (const [name, board] of Object.entries(KINDS)) for (const before of [false, true]) test(`${name}${before ? ', presented column by column' : ''}: its presentation keeps its drawing and its captions for visitors`, () => {
+  const { slate, row } = byPresent(board, before), content = kept({ slate, row })
+  assert.ok(row.viewpoints.length > 3 && row.viewpoints.some(({ narrative }) => narrative))
+  assert.equal(deckForReader(row, slate), row)
+  assert.equal(contentForReader(content).deck, content.deck)
+  assert.equal(contentForCopy(content).deck, content.deck)
+  // (made before the slate was given the name it has now)
+  const earlier = byPresent(board, before, 'The harbor').row
+  assert.equal(deckForReader(earlier, slate), earlier)
+})
+
+for (const [name, board] of Object.entries(KINDS)) test(`${name}: a presentation with steps of somebody's own keeps its drawing too, with steps over the whole quiz`, () => {
+  const { slate, row } = byPresent(board, true), at = row.viewpoints.findIndex(({ layout, nodeIds }) => layout === 'group' && nodeIds.some((id) => /card-/.test(id)))
+  const own = { ...row, viewpoints: row.viewpoints.map((step, i) => (i === at ? { ...step, narrative: 'Look at the second one' } : step)) }, shown = deckForReader(own, slate)
+  assert.deepEqual([shown.svg, shown.presentationData, shown.boardStyle, shown.slateJSON], [row.svg, row.presentationData, 'journey', undefined])
+  assert.ok(shown.viewpoints.length > 1 && !JSON.stringify(shown.viewpoints).includes('second one'))
+  for (const { nodeIds, x, y, width, height } of shown.viewpoints) if (x !== undefined) { const frame = viewpointFrame(nodeIds, row.presentationData); assert.deepEqual([x, y, width, height], [frame.centerX, frame.centerY, frame.width, frame.height]) }
+  // a camera that stands where these notes are not is put where they are
+  const away = deckForReader({ ...row, viewpoints: row.viewpoints.map((step, i) => (i ? step : { ...step, height: step.height + 90 })) }, slate)
+  assert.equal(away.svg, row.svg); assert.notEqual(away.viewpoints[0].height, row.viewpoints[0].height + 90)
+})
+
+test('once a card was moved the presentation is made anew, the same whichever card it was', () => {
+  const solve = (order, open) => order.reduce((board, id) => move(board, id, 'ranked'), open), moved = (open) => [['sow', 'reap'], ['sell', 'mill'], ['bake', 'sow', 'sell']].map((order) => solve(order.map((label) => open.cards.find((card) => card.label.toLowerCase() === label).id), open))
+  const lines = [{ k0: 1910 }, { k4: 1905, k2: 1999 }].map((at) => applyResponse(LINE_OF_FIVE, { t: 'values', at }))
+  for (const [open, boards] of [[ranking(0).untouched, moved(ranking(0).untouched)], [ranking(3).untouched, moved(ranking(3).untouched)], [LINE_OF_FIVE, lines]]) {
+    const first = byPresent(open, true).row, seen = boards.map((board) => { const { slate, row } = byPresent(board, true); return { slate, row, shown: deckForReader(row, started(slate)) } })
+    for (const { slate, row, shown } of seen) {
+      assert.equal(shown.svg, undefined)
+      assert.deepEqual(shown, seen[0].shown)
+      // (any one part of it beside the parts of an untouched one)
+      for (const key of ['viewpoints', 'presentationData', 'svg']) assert.notDeepEqual(deckForReader({ ...first, [key]: row[key] }, started(slate))[key], row[key], key)
+    }
+  }
+  // a note beside the quiz that had other words then, about it
+  const { slate, row } = byPresent(ranking(3).untouched), told = { ...row, svg: row.svg.replace('The mill', 'Sow comes first') }
+  assert.equal(deckForReader(told, slate).svg, undefined)
 })
