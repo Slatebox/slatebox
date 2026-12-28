@@ -2,7 +2,7 @@
 // and the server's first view of a public slate (server/first-load/canvas-shell-board.mjs) both frame it with these,
 // so the board the server paints is the board the app then draws, at the same place and size.
 //
-// On a canvas under 600 px wide the board's lanes stack one per row (workshop-look.mjs lanesPerRow) and the board is
+// On a canvas under 600 px wide the board's lanes stack one per row (workshop-look.mjs columnLayout) and the board is
 // shown at its full width, never past 100%, from its top (slateboxjs Slate.fitToWidth, PanZoom.fitWidth). The box it is
 // fitted to is the board with its title row and legend (the board's chrome), and room above for the toolbar's floating
 // buttons. Framed whole instead (a quarter of its size), the server's paint was smaller than the app's and the app's
@@ -83,9 +83,9 @@ export const boardNeedsRules = workshop => Boolean(workshop?.behaviour || worksh
  * canvas's first camera (createSlate.js) both call it. The chrome is the board's as the canvas draws it (native.ts
  * chromeOptions): not in focus, not a draft, narrow with one lane a row, its name given the room the board keeps.
  */
-export function phoneBoardRegion(workshop, { origin, viewWidth, lanesPerRow, model }) {
+export function phoneBoardRegion(workshop, { origin, viewWidth, columnLayout, model }) {
   if (!workshop || KIT_BOARD_KINDS.includes(workshop.kind)) return null
-  const layout = { lanesPerRow: lanesPerRow(viewWidth, workshop) }
+  const layout = columnLayout(viewWidth, workshop)
   const size = model.workshopLanePlaces(workshop, { layout })
   let room
   try { room = model.workshopReserve(workshop, {}).width } catch { room = undefined }

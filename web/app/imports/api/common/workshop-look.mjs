@@ -27,6 +27,13 @@ export function lanesPerRow(width, workshop) {
   return fit >= lanes ? undefined : Math.max(2, fit)
 }
 
+// The layout a board of columns is drawn in on a canvas this wide. On a phone a board made in the studio look has
+// columns as wide as the screen leaves (342 of 390 points, 24 free on each side), as its steps and its lines have.
+export function columnLayout(width, workshop) {
+  const perRow = lanesPerRow(width, workshop)
+  return { lanesPerRow: perRow, ...(workshop.look && perRow === 1 && { laneWidth: 342 }) }
+}
+
 // Where the workshop sits on a slate that has not recorded a place for it: to the right of the
 // slate's own notes, level with their top, or near the corner of an empty slate. The same rule
 // attachWorkshop applies on the canvas.

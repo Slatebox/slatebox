@@ -9,7 +9,7 @@ import { markOwnChange } from '../../common/ownChange.mjs'
 import { boardsSettled, boardStands } from '../../common/boardPlaces.mjs'
 import { boardDrawn, hiddenSettled, hideInFiles, seenAgain, unseenAgain } from '../../common/hiddenNotes.mjs'
 import { solidsHere } from '../../../api/common/solids/flag.mjs'
-import { workshopStyle, lanesPerRow } from '../../../api/common/workshop-look.mjs'
+import { columnLayout, workshopStyle } from '../../../api/common/workshop-look.mjs'
 import { canvasReserve } from '../../../api/client/canvas-reserve.mjs'
 import { PHONE_VIEW, boardViewBox, isPhoneView, phoneBoardFrame } from '../../../api/common/workshop-phone-view.mjs'
 import { boardNeedsRules, fitsTaller } from '../../../api/common/workshop-phone-view.mjs'
@@ -519,7 +519,7 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
     const element = engine.element
     const measure = () => element?.clientWidth || window.innerWidth
     const kit = BOARD_KINDS.includes(first.model.workshop.kind) ? kits.kitFor(first.model.workshop.kind) : null
-    const layoutFor = width => kit ? kits.boardLayoutFor(width) : { lanesPerRow: lanesPerRow(width, first.model.workshop) }
+    const layoutFor = width => kit ? kits.boardLayoutFor(width) : columnLayout(width, first.model.workshop)
     let board
     ensureBoardChromeStyles()
     // Cards are drawn as this slate's own notes are; on a slate made before the card look, as they were then.
@@ -796,7 +796,7 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
       const phone = next < 600 || width < 600
       width = next
       // A business board takes its phone or laptop arrangement; lanes wrap per row.
-      const wanted = kit ? kits.boardLayoutFor(next) : { lanesPerRow: lanesPerRow(next, board.value) }
+      const wanted = kit ? kits.boardLayoutFor(next) : columnLayout(next, board.value)
       const rewrap = kit ? JSON.stringify(wanted) !== JSON.stringify(board.layout) : wanted.lanesPerRow !== board.layout.lanesPerRow
       if (rewrap) board.setLayout(wanted)
       // A draft of another board, or of plain notes, on show keeps the view it framed for itself: the board is fitted

@@ -8,7 +8,7 @@ import { catalog, catalogPreset } from 'slateboxjs/catalog'
 import { catalogSamples } from 'slateboxjs/workshops/samples'
 import * as model from 'slateboxjs/workshops/model'
 import { applyWorkshopEdits, studioBoard, validateWorkshop } from 'slateboxjs/workshops/model'
-import { lanesPerRow } from '../web/app/imports/api/common/workshop-look.mjs'
+import { columnLayout, lanesPerRow } from '../web/app/imports/api/common/workshop-look.mjs'
 import { phoneBoardRegion } from '../web/app/imports/api/common/workshop-phone-view.mjs'
 import { COMPONENT_STORIES, storySayings } from '../web/app/imports/api/common/component-stories.mjs'
 import { boardMoves, catalogSample, entryOfBoard, pageSayings } from '../web/app/imports/api/common/library.mjs'
@@ -96,8 +96,17 @@ test('on a phone every story is shown at reading size, its name whole and its st
     const board = studioBoard(boardOf(id))
     // (18 px bold on the 342 points a phone of 390 leaves a board)
     assert.ok(board.title.length * 18 * 0.58 <= 338, `${id}: "${board.title}" is cut on a phone`)
-    const framed = phoneBoardRegion(board, { origin: { x: 0, y: 0 }, viewWidth: 390, lanesPerRow, model })
+    const framed = phoneBoardRegion(board, { origin: { x: 0, y: 0 }, viewWidth: 390, columnLayout, model })
     if (framed) assert.ok(framed.zoom >= 0.95, `${id} is drawn at ${framed.zoom} on a phone`)
+    if (framed) assert.equal(framed.size.width, 342, `${id} stands as wide as the screen leaves`)
+  }
+})
+
+test('a board made before keeps its columns on a phone, and no board changes on a laptop', () => {
+  for (const [id] of stories) {
+    const { look: _look, ...before } = validateWorkshop(boardOf(id))
+    assert.deepEqual(columnLayout(390, before), { lanesPerRow: lanesPerRow(390, before) })
+    assert.deepEqual(columnLayout(1440, studioBoard(before)), { lanesPerRow: lanesPerRow(1440, before) })
   }
 })
 

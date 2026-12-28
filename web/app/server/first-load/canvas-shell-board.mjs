@@ -30,7 +30,7 @@ import { displayText } from '../common/note-words.mjs'
 import { safeColor, slateViewModel } from '../mcp/slate-view.mjs'
 import { slatePreview } from '../../imports/api/common/slate-preview.mjs'
 import { OPEN_ON_PAD, openOnRegion } from '../../imports/api/common/open-on.mjs'
-import { lanesPerRow, workshopOrigin } from '../../imports/api/common/workshop-look.mjs'
+import { columnLayout, workshopOrigin } from '../../imports/api/common/workshop-look.mjs'
 import { KIT_BOARD_KINDS, PHONE_VIEW, fitWidthView, phoneBoardRegion } from '../../imports/api/common/workshop-phone-view.mjs'
 import * as engineModel from 'slateboxjs/workshops/model'
 import { olderFill } from 'slateboxjs/operations'
@@ -262,10 +262,10 @@ function phoneBoardOf(input, limits) {
   if (!workshop) return null
   try {
     const origin = workshopOrigin(input.options, Array.isArray(input.nodes) ? input.nodes : [])
-    const framed = phoneBoardRegion(workshop, { origin, viewWidth: PHONE_WIDTH, lanesPerRow, model: engineModel })
+    const framed = phoneBoardRegion(workshop, { origin, viewWidth: PHONE_WIDTH, columnLayout, model: engineModel })
     if (!framed) return null
     const { region, size, chromeOptions } = framed
-    const preview = slatePreview(input, { layout: (model) => ({ lanesPerRow: lanesPerRow(PHONE_WIDTH, model) }) })
+    const preview = slatePreview(input, { layout: (model) => columnLayout(PHONE_WIDTH, model) })
     if (!preview.drawnFromModel) return null
     // Only what can be in the first view across: a phone's window is under 600 wide, centered on the board.
     const half = Math.max(PHONE_VIEW.under / 2, region.width / 2 + PHONE_VIEW.pad)

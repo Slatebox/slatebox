@@ -23,7 +23,7 @@ import * as workshopModel from 'slateboxjs/workshops/model'
 import { openOnRegion, phoneOpening } from '../common/open-on.mjs'
 import { showPage } from '../../ui/common/showPage.mjs'
 import { PHONE_VIEW, boardNeedsRules, isPhoneView, phoneBoardRegion } from '../common/workshop-phone-view.mjs'
-import { lanesPerRow, workshopOrigin } from '../common/workshop-look.mjs'
+import { columnLayout, workshopOrigin } from '../common/workshop-look.mjs'
 import { slateBoards } from '../common/slate-boards.mjs'
 import { unseenUntilDrawn } from '../../ui/common/hiddenNotes.mjs'
 import { quietPlaces, sayPlaces } from '../../ui/common/quietPlaces.mjs'
@@ -58,7 +58,7 @@ async function phoneBoardCamera(slate, stored) {
     // the board's rules lay out its legend (the canvas loads them before it draws the board)
     if (boardNeedsRules(workshop)) await import('slateboxjs/workshops/behaviour')
     const origin = workshopOrigin(stored.options, Array.isArray(stored.nodes) ? stored.nodes : [])
-    const framed = phoneBoardRegion(workshop, { origin, viewWidth: width, lanesPerRow, model: workshopModel })
+    const framed = phoneBoardRegion(workshop, { origin, viewWidth: width, columnLayout, model: workshopModel })
     if (!framed) return null
     const show = () => engine.fitToWidth(framed.region, PHONE_VIEW.pad, 1)
     show()

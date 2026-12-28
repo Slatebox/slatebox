@@ -22,7 +22,7 @@ import { BOOT_BUDGET, BOOT_PATHS, CANVAS_PAGE_BUDGET, budgetFor, budgetPaths, ca
 import { PHONE_BANNER_KEY, PHONE_EDIT_KEY, phoneBanner } from '../web/app/imports/ui/common/phoneView.mjs'
 import { linkedFontsCss } from './fonts-css-hash.mjs'
 import { PHONE_VIEW, boardViewBox, fitWidthView, isPhoneView, phoneBoardFrame, phoneBoardRegion } from '../web/app/imports/api/common/workshop-phone-view.mjs'
-import { lanesPerRow, workshopOrigin } from '../web/app/imports/api/common/workshop-look.mjs'
+import { columnLayout, workshopOrigin } from '../web/app/imports/api/common/workshop-look.mjs'
 import '../web/app/imports/api/common/board-chat.mjs'
 import { cardAnswer, firstSlatePlan } from '../web/app/imports/api/common/first-slate.mjs'
 import { firstSlateContent } from '../web/app/server/first-slate-board.mjs'
@@ -709,7 +709,7 @@ test('a phone\'s board framing: the board with its chrome and the toolbar\'s roo
   assert.match(hook, /if \(isPhoneView\(measure\(\)\)\) \{\s*const pad = only && focusRef\.current \? PHONE_VIEW\.focusPad : PHONE_VIEW\.pad/)
   assert.match(hook, /engine\.fitToWidth\(phoneBoardFrame\(bounds, element\.clientWidth, pad\)\.box, pad, 1\)/)
   // the canvas's phone layout: one lane a row (a kit board takes its own narrow arrangement)
-  assert.match(hook, /const layoutFor = width => kit \? kits\.boardLayoutFor\(width\) : \{ lanesPerRow: lanesPerRow\(width, first\.model\.workshop\) \}/)
+  assert.match(hook, /const layoutFor = width => kit \? kits\.boardLayoutFor\(width\) : columnLayout\(width, first\.model\.workshop\)/)
 })
 
 const ourWeek = () => {
@@ -725,7 +725,7 @@ test('\'Our week\' on a phone: the shell draws the canvas\'s phone board, lanes 
   const workshop = slate.creative.model.workshop
   const origin = slate.options.workshopOrigin
   // the canvas's phone layout and its box (the board's lanes and chrome, room for the buttons above)
-  const layout = { lanesPerRow: 1 }
+  const layout = { lanesPerRow: 1, laneWidth: 342 }
   const size = workshopLanePlaces(workshop, { layout })
   const chrome = boardChromeBox(workshop, size, { layout, focused: false, draft: false, narrow: true, room: workshopReserve(workshop, {}).width, scale: 1, tagScale: 1 })
   const box = boardViewBox({ origin, size, chrome: { x: origin.x + chrome.x, y: origin.y + chrome.y, width: chrome.width, height: chrome.height }, clear: PHONE_VIEW.clear })
@@ -872,18 +872,18 @@ test('a workshop slate on a phone: the camera is put on the board before any not
   const create = read('imports/api/client/createSlate.js')
   assert.match(create, /const framedBoard = await phoneBoardCamera\(slate, loaded\)\s*\/\/[^\n]*\n[^\n]*\n\s*await loadSlateFaces\(loaded\)\s*await loadSlateInSlices\(slate, loaded, \{ pause, now: \(\) => performance\.now\(\), fit: !framedBoard \}\)\s*framedBoard\?\.\(\)/)
   assert.match(create, /if \(!workshop \|\| !width \|\| !isPhoneView\(width\) \|\| typeof engine\?\.fitToWidth !== 'function'\) return null/)
-  assert.match(create, /const framed = phoneBoardRegion\(workshop, \{ origin, viewWidth: width, lanesPerRow, model: workshopModel \}\)/)
+  assert.match(create, /const framed = phoneBoardRegion\(workshop, \{ origin, viewWidth: width, columnLayout, model: workshopModel \}\)/)
   assert.match(create, /const show = \(\) => engine\.fitToWidth\(framed\.region, PHONE_VIEW\.pad, 1\)/)
   // the region the camera is put on is the one the shell draws ('Our week' on a 412 px phone)
   const week = ourWeek()
   const model = await engine('slateboxjs/workshops/model')
-  const framed = phoneBoardRegion(week.creative.model.workshop, { origin: workshopOrigin(week.options, week.nodes), viewWidth: 412, lanesPerRow, model })
+  const framed = phoneBoardRegion(week.creative.model.workshop, { origin: workshopOrigin(week.options, week.nodes), viewWidth: 412, columnLayout, model })
   const shell = canvasShellBoard(week).phone
   assert.deepEqual({ x: shell.region.x + shell.ox, y: shell.region.y + shell.oy, width: shell.region.width, height: shell.region.height }, framed.region)
-  assert.deepEqual(framed.layout, { lanesPerRow: 1 })
+  assert.deepEqual(framed.layout, { lanesPerRow: 1, laneWidth: 342 })
   assert.equal(framed.zoom, 1)
   // a kit's board is left to the canvas
-  assert.equal(phoneBoardRegion({ ...week.creative.model.workshop, kind: 'pipeline' }, { origin: { x: 0, y: 0 }, viewWidth: 412, lanesPerRow, model }), null)
+  assert.equal(phoneBoardRegion({ ...week.creative.model.workshop, kind: 'pipeline' }, { origin: { x: 0, y: 0 }, viewWidth: 412, columnLayout, model }), null)
   // the board starts at the screen's left edge: no hole where a note once stood (owner, 2026-12-28)
   const camera = fitWidthView(framed.region, { w: 412, h: 759 }, PHONE_VIEW.pad, 1)
   const [from, to] = [week.options.workshopOrigin.x, week.options.workshopOrigin.x + framed.size.width].map((x) => (x - camera.x) * camera.scale)
