@@ -68,6 +68,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **A teacher can end a class.** On the Classes page, under Students, End this class says what happens now, what is deleted in 30 days,
   and which of your own slates go with it. Your other slates stay yours, and so does a course you made from the class. You type the class's
   name to end it, and it can't be undone.
+- **Ask Slatebox knows "sign off this slate".** It knows "sign this board off" and "mark the slate as reviewed" too. It opens the sign-off card,
+  and nothing is signed until you press Sign off.
 
 #### Changed
 
@@ -181,6 +183,9 @@ shipped early. The next release is 2.0.0, which is above both lines.
   shared picture. They are drawn now, on Slatebox Cloud and self-hosted, with emoji in color and lines from right to left in their order.
   If a server has no font for a letter, the result names it. Thousands of such letters or emoji can be too much for one picture: the
   export then says so, and what helps. The self-host image is about 59 MB larger for it.
+- **The label of a note that opens another slate is a button.** A click opens the slate, and so does a tap on a phone, where the label now shows
+  too. It says when the slate holds a quiz, a poll, a course or a board, and it stays clear of other notes and of the note's bar.
+- **"Mark as reviewed" tells you when a board on the slate still hides some notes,** before you sign. They're part of what you sign.
 
 #### Security
 
