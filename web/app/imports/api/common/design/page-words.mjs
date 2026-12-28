@@ -324,7 +324,7 @@ export function* inkSteps(runs, { full, without, alone }, { scale, x: fromX = 0,
     const { cos, sin } = leanOf(run.angle), { from: start, wide: long, top, tall: high } = frameOf(run), columns = Math.max(1, Math.round(long * scale)), rows = Math.max(1, Math.round(high * scale))
     if (looked > SOME_DOTS) { looked = 0; yield }
     looked += columns * rows
-    const strength = strengths.get(run), paint = strength?.crowded ? numbersOf(run.color ?? run.fill) : null, ink = new Float32Array(columns * rows), seen = new Float32Array(columns * rows), cut = []
+    const strength = strengths.get(run), paint = strength?.crowded ? numbersOf(run.color ?? run.fill) : null, ink = new Float32Array(columns * rows), seen = new Float32Array(columns * rows), cut = [], faint = []
     // (its bar was looked at without the other words that it may stand on)
     const onOthers = (x, y) => {
       let most = 0
@@ -337,7 +337,7 @@ export function* inkSteps(runs, { full, without, alone }, { scale, x: fromX = 0,
         const px = run.x + along * cos - down * sin, py = run.y + along * sin + down * cos, x = Math.floor((px - fromX) * scale), y = Math.floor((py - fromY) * scale)
         if (x < 0 || y < 0 || x >= alone.width || y >= alone.height) { ink[i * rows + j] = 0.1; continue }
         const own = dotAt(alone, x, y) * each, dark = 1 - (c[own] + c[own + 1] + c[own + 2]) / 765
-        if (dark < 0.2) continue
+        if (dark < 0.2) { if (dark > 0.04) faint.push(i * rows + j); continue }
         ink[i * rows + j] = dark
         if (px < 0 || py < 0 || px >= wide || py >= tall) continue
         const at = dotAt(full, x, y) * each, to = dotAt(without, x, y) * each
@@ -369,6 +369,8 @@ export function* inkSteps(runs, { full, without, alone }, { scale, x: fromX = 0,
       out.set(run, whole ? { pieces: [run], doubt: [] } : { pieces: [], doubt: shown > EDGE * all || shown > 0.02 * (run.size * scale) ** 2 ? [run] : [] })
       continue
     }
+    // (all of its ink is seen, and none is too fine for this look: then no letter of it lies under anything, however close they stand)
+    const clear = shown > all - 0.01 && !faint.some((at) => ![-rows, 0, rows].some((side) => [-1, 0, 1].some((up) => ink[at + side + up])))
     const strokes = strokesOf(ink, rows)
     strokes.shown = strokes.much.map(() => 0)
     for (let at = 0; at < seen.length; at += 1) if (seen[at]) strokes.shown[strokes.of[at]] += seen[at]
@@ -387,6 +389,7 @@ export function* inkSteps(runs, { full, without, alone }, { scale, x: fromX = 0,
       // (a space inside a word goes with the letter before it)
       if (!own && last && !letter.text.trim()) return last
       // (a sign of which nothing is found, or no more than a neighbor's end: its own ink is too fine for this look, or is somewhere else)
+      if (own && clear) return (last = 'seen')
       if (!own || (joined && own < (/[\p{L}\p{Nd}]/u.test(letter.text) ? 0.02 : 0.04) * (run.size * scale) ** 2)) return (last = 'doubt')
       // (a stroke that goes on in the letter beside it may be two signs that touch, one of them under a card: all of it is to be seen)
       const shared = [...here].some(([one, much]) => much > 0.2 * own && much < 0.9 * strokes.much[one])

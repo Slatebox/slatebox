@@ -101,12 +101,31 @@ test('a thin letter in a line, of which the edge of a card leaves a hair, is not
   assert.ok(!(await words(hair)).includes('\u05d5'), 'a third of it shows'); assert.equal(hair.warnings.filter((one) => /could be partly covered/.test(one)).length, 1, hair.warnings.join())
   assert.ok((await words(most)).includes('\u05d5'), 'most of it shows'); assert.ok((await words(most)).includes('\u05d6'))
 })
+test('letters that touch, with nothing over them, are all in the file and nothing is said', async () => {
+  // (a pale word behind them: their bars do not tell, and they are looked at by their ink)
+  const page = plainNote('page', '', { width: 3600, height: 2400, backgroundColor: '#fbf7ee' }), mark = plainNote('mark', 'DRAFT', { xPos: 0, yPos: 0, width: 1500, height: 900, fontSize: 560, foregroundColor: '#f1e9d6', backgroundColor: 'transparent' })
+  const lines = [['Quiet hours for low alarms', 26.2], ['I chart at 3 a.m., one-handed.', 130], ['of 40 said alarms drown today\u2019s signal', 70]]
+  for (const fontStyle of ['normal', 'italic']) {
+    const file = await exportSlateFile(await slatePicture(slateOf({ options: { name: 'S' }, nodes: [page, mark, ...lines.map(([text, fontSize], i) => plainNote(`t${i}`, text, { xPos: 30, yPos: 20 + i * 280, width: 1440, height: 250, fontSize, fontFamily: 'Caveat', fontStyle, backgroundColor: 'transparent' }))] })), { format: 'pdf' })
+    const words = (await readPdf(file.bytes))[0].runs.map(({ text }) => text).join('')
+    for (const [text] of lines) for (const word of text.split(' ')) assert.ok(words.includes(word), `${fontStyle}: "${word}" of "${text}" in "${words}"`)
+    assert.deepEqual(file.warnings, [])
+  }
+})
 test('letters set apart, of an alphabet whose signs join: what follows them is looked for where it is drawn', async () => {
   for (const words of ['\u0bb5\u0bbf\u0bb2\u0bc8 \u0bb0\u0bc2\u0baa\u0bbe\u0baf\u0bcd', '\u1781\u17d2\u1798\u17c2\u179a', '\u101b\u103e\u1031\u1037 \u1000\u103b\u1015\u103a']) for (const letterSpacing of [0.3, -0.1]) {
     const note = (last) => plainNote('a', `${words} ${last}`, { xPos: 100, yPos: 100, width: 800, height: 90, fontSize: 28, letterSpacing, textXAlign: 'left', textAlign: 'left' }), card = await cardOver(note('\u0e53\u0e54'), note('\u0e59\u0e58'))
     const [[one], [two]] = [await inFile([note('\u0e53\u0e54'), card]), await inFile([note('\u0e59\u0e58'), card])]
     assert.equal(one, two, `${words}, set ${letterSpacing} apart`)
     assert.ok((await inFile([note('\u0e53\u0e54')]))[0].includes('\u0e53\u0e54'), `${words}: seen without the card`)
+  }
+})
+test('letters set apart, signs over and under them, in a line set by its end or its middle: a covered number is not in the file', async () => {
+  // (the renderer sets such a sign with its letter, and the picture reckons a gap for each: the line stands that much further on)
+  for (const [before, after] of [['\u178f\u1798\u17d2\u179b\u17c3 ', ' \u179a\u17c0\u179b'], ['\u0e19\u0e49\u0e33 ', ' \u0e17\u0e35\u0e48'], ['\u0645\u064e\u0631\u0652\u062d\u064e\u0628\u064b\u0627 ', ' x']]) for (const [letterSpacing, side] of [[-0.1, 'right'], [0.3, 'middle']]) {
+    const note = (number) => plainNote('a', before + number + after, { xPos: 100, yPos: 100, width: 700, height: 90, fontSize: 28, letterSpacing, textXAlign: side, textAlign: side }), card = await cardOver(note('7'), note('6'))
+    const [[one], [two], [open]] = [await inFile([note('7'), card]), await inFile([note('6'), card]), await inFile([note('7')])]
+    assert.deepEqual([one, /7/.test(one), /7/.test(open)], [two, false, true], `${before}, set ${letterSpacing} apart, ${side}`)
   }
 })
 test('the words lie on the ink: what changes when they are left out is inside their boxes', async () => {

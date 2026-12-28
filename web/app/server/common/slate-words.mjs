@@ -38,19 +38,28 @@ const known = (value) => value !== null && value !== undefined
 
 /**
  * A text the renderer sets by its own fonts, as it sets it (set-text.mjs): { parts: [{ text, x, width, letters | one }], left, right }, from the left, or
- * null while a width in it is not known. x: where its `anchor` stands; room: how wide it may be; em(text): how wide in sizes, with what lies between its letters; past(text): how far its ink reaches past that; one: only the whole word's place is known.
+ * null while a width in it is not known. x: where its `anchor` stands; room: how wide it may be; em(text): how wide in sizes, with what lies between its letters; past(text): how far its ink reaches past that; plain(text): how wide with nothing between its
+ * letters, for a line the server takes apart itself: it steps from piece to piece by that and one gap a character, though the renderer gives a sign written with several only one; one: only the whole word's place is known.
  */
-function setBy(text, { anchor, x, size, spacing, room, em, past = () => null, late = false, pieces = seenPieces(text) }) {
+function setBy(text, { anchor, x, size, spacing, room, em, past = () => null, plain = null, late = false, pieces = seenPieces(text) }) {
   if (!pieces) return null // (an order nothing here knows)
   const long = (one) => { const wide = em(one); return known(wide) ? wide * size : null }
   const wides = pieces.map(({ emoji, space, text: words }) => long(emoji || words || ' '.repeat(space)))
   if (!wides.every(known)) return null
-  const all = wides.reduce((sum, wide) => sum + wide, 0), narrow = room && all > room ? room / all : 1
+  const steps = pieces.map(({ text: words }, i) => {
+    if (!plain || !words || !spacing) return wides[i]
+    const wide = plain(words)
+    return known(wide) ? wide * size + spacing * [...words.replaceAll('\u200f', '')].length : null
+  })
+  if (!steps.every(known) || (late && steps.some((step, i) => Math.abs(step - wides[i]) > 0.02 * size))) return null
+  const all = steps.reduce((sum, step) => sum + step, 0), narrow = room && all > room ? room / all : 1
   if (narrow < 1 && late) return null // (so many that the renderer may leave them as wide as they are)
   const from = x - (anchor === 'end' ? all : anchor === 'middle' ? all / 2 : 0), parts = [], on = (at) => x + (at - x) * narrow
-  let pen = from
-  for (const [i, { emoji, space, text: words, back, one }] of pieces.entries()) {
+  let pen = from, next = from
+  for (const [i, { emoji, space, text: words, back, one, set = i }] of pieces.entries()) {
     const wide = wides[i]
+    if (set !== (pieces[i - 1]?.set ?? i - 1)) pen = next
+    next += steps[i]
     if (emoji || space) { parts.push({ text: emoji ?? ' ', x: pen, width: wide, one: true }); pen += wide; continue }
     const inside = wordsIn(words), single = inside.length === 1, own = inside.map((word) => (word === ' ' ? 0 : single ? wide : long(word)))
     const gap = single ? 0 : (wide - own.reduce((sum, one) => sum + (one ?? 0), 0)) / inside.filter((word) => word === ' ').length
@@ -65,13 +74,14 @@ function setBy(text, { anchor, x, size, spacing, room, em, past = () => null, la
     for (const part of back ? run.reverse() : run) { parts.push({ ...part, x: pen }); pen += part.width }
   }
   for (const part of parts) { part.x = on(part.x); part.width *= narrow }
-  return { parts, left: on(from), right: on(pen) }
+  return { parts, left: on(from), right: on(Math.max(pen, next)) }
 }
 /** Asks for every width setBy needs. */
-function askFor(text, style, widths) {
+function askFor(text, style, widths, apart) {
   widths.drawn += text.length
   const pieces = seenPieces(text) ?? [], words = pieces.flatMap(({ text: some }) => (some ? wordsIn(some).filter((word) => word !== ' ') : []))
   for (const { emoji, space, text: some } of pieces) widths.ask(style, emoji || some || ' '.repeat(space))
+  if (apart) for (const { text: some } of pieces) if (some) widths.ask({ ...style, spacing: 0 }, some)
   for (const word of words) widths.ask(style, word)
   widths.later.push(() => { for (const word of words) if (APART.test(word)) for (const letter of lettersOf(word)) widths.ask(style, letter) })
 }
@@ -99,8 +109,9 @@ function runsOf(text, font, { x, y, size, spacing = 0, wide = null, put, k = 1, 
     const own = { size, spacing: spacing * size, late: (widths?.drawn ?? 0) > MOST_SET }
     const by = (some, how) => {
       const style = styleOf({ ...type, spacing }, some)
-      if (asking) askFor(some, style, widths)
-      return widths && !asking ? setBy(some, { ...own, ...how, room: mayRunWide(some) ? how.room : null, em: (one) => widths.em(style, one), past: (one) => widths.past(style, one) }) : null
+      const apart = spacing && (mayRunWide(some) || lettersOf(some).some(inColor))
+      if (asking) askFor(some, style, widths, apart)
+      return widths && !asking ? setBy(some, { ...own, ...how, room: mayRunWide(some) ? how.room : null, em: (one) => widths.em(style, one), past: (one) => widths.past(style, one), plain: apart ? (one) => widths.em({ ...style, spacing: 0 }, one) : null }) : null
     }
     if (set.whole) {
       const at = outlined ? setBy(text, { ...own, anchor: 'start', x, room: null, pieces: outlinedPieces(text), em: outlined, past: () => (type.italic ? LEANS : NEAR) }) : by(text, whole())

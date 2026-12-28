@@ -95,7 +95,8 @@ export function seenPieces(text) {
   if (!FROM_RIGHT.test(text)) return visualPieces(text)
   if (TURNS.test(text)) return null
   if (!lettersOf(text).some(inColor) && !mayRunWide(text)) return setAsItIs(text)
-  const pieces = visualPieces(text).map((piece) => (piece.text ? setAsItIs(piece.text) : [piece]))
+  // (set: which of those the server sets by themselves a piece is of)
+  const pieces = visualPieces(text).map((piece, set) => (piece.text ? setAsItIs(piece.text) : [piece])?.map((one) => ({ ...one, set })) ?? null)
   return pieces.includes(null) ? null : pieces.flat()
 }
 
