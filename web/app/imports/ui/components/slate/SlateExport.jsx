@@ -12,6 +12,7 @@
 //     (slates.editablePowerPoint); and, when the slate has a presentation, one slide per step, each the frame
 //     the presenter's camera comes to rest on (presentations/presentationCamera.mjs), with the speaker notes
 //     on its notes page.
+//     Video: the presentation as an MP4, made in this browser (presentations/video/open.jsx, fetched on the press).
 //     Diagram tools: a draw.io or Excalidraw file (api/common/diagram-export), the formats Slatebox
 //     imports, written here in the browser from the slate as it is, and Mermaid text.
 //     The options (PNG size, PDF pages and paper) sit behind Options, remembered here (exportOptions.mjs).

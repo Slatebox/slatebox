@@ -2,21 +2,19 @@
 // in a video, and three of them would cover what the step says. So here it is the title, who made it, whose collection it is from and
 // the license, a long title made shorter, the maker and the license never. All of it, addresses too, is in the dialog, to put
 // under the video where it is posted (VideoSheet.jsx).
+import { sharedCredits } from '../../../../api/common/picture-credit.mjs'
 import { linesIn } from './paint.mjs'
 
 /** How large it is written, how small it may get, and how high a line of it is, in its size. */
 const SIZE = 11, LEAST = 8, LINE = 1.3
 /** At the foot of a wide picture it has no more lines than this. */
 const LINES = 3
-/** How many letters a title keeps: as many as there is room for. */
-const TITLES = [90, 60, 40, 24, 14]
+/** How long it may get before titles are made shorter: as long as there is room for. */
+const LONG = [Infinity, 600, 500, 400, 320, 260, 200, 0]
 const face = (size) => `400 ${size}px system-ui, sans-serif`
 
-/** One picture's credit (picture-credit.mjs creditText) as a video says it. The maker comes after the title's first comma or later, so only what is before that is made shorter. */
-export function shortCredit(text, most = 90) {
-  const said = String(text ?? '').replace(/ · https?:\/\/\S+$/, '').replace(/ \(https?:\/\/[^\s)]+\)/g, '').replace(/\s+/g, ' ').trim(), end = said.indexOf(', ')
-  return end > most ? `${said.slice(0, most - 1).trimEnd()}…${said.slice(end)}` : said
-}
+/** Pictures' credits (picture-credit.mjs) as a video says them: without addresses, what they share said once. most: longer than that, titles are made shorter */
+export const shortCredits = (credits, most = Infinity) => sharedCredits(credits.map((one) => String(one ?? '').replace(/ · https?:\/\/\S+$/, '')), { most }).replace(/ \(https?:\/\/[^\s)]+\)/g, '')
 
 /**
  * credits: of the step's pictures; page: { w, h }
@@ -31,7 +29,7 @@ export function creditIn(pen, credits, { page, above = 0, below = 0 }) {
   const fits = () => lines.length * size * LINE <= high
   for (; ; size -= 1) {
     pen.font = face(size)
-    for (const title of TITLES) { lines = linesIn(pen, `Pictures: ${credits.map((one) => shortCredit(one, title).replace(/[.\s]+$/, '')).join('; ')}`, most); if (fits()) break }
+    for (const letters of LONG) { lines = linesIn(pen, `Pictures: ${shortCredits(credits, letters)}`, most); if (fits()) break }
     if (fits() || size <= LEAST) break
   }
   const foot = above ? above - 8 : page.h - 10 - below

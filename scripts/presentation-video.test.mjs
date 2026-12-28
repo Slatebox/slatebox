@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { around, composed } from '../web/app/imports/ui/components/presentations/video/compose.mjs'
 import { heightOfSaid, saidOn, writeSaid } from '../web/app/imports/ui/components/presentations/video/closing.mjs'
-import { creditIn, creditsToPost, shortCredit } from '../web/app/imports/ui/components/presentations/video/credit.mjs'
+import { creditIn, creditsToPost, shortCredits } from '../web/app/imports/ui/components/presentations/video/credit.mjs'
 import { creditText } from '../web/app/imports/api/common/picture-credit.mjs'
 import { gradientOf, layersOf, readLayer } from '../web/app/imports/ui/components/presentations/video/ground.mjs'
 import { mp4Of } from '../web/app/imports/ui/components/presentations/video/mp4.mjs'
@@ -342,14 +342,15 @@ test('whose pictures a step shows is said over a narrow step and in three lines 
   for (const [w, h, above, below] of [[432, 768, 116, 0], [432, 768, 64, 0], [720, 720, 64, 0], [960, 540, 0, 60]]) for (const long of [12, 60, 200]) for (const count of [1, 2, 3]) {
     const { size, lines, y } = creditIn(pen, Array.from({ length: count }, (_, k) => one(long, k)), { page: { w, h }, above, below }), all = lines.join(' '), told = JSON.stringify({ w, above, long, count, size, lines })
     pen.font = `400 ${size}px x`
-    for (let k = 0; k < count; k += 1) assert.ok(all.includes(`Jane Q. Example-Longname ${k}. Openverse. CC BY 4.0, resized`), told)
+    for (let k = 0; k < count; k += 1) assert.ok(all.includes(`, Jane Q. Example-Longname ${k}`), told)
+    assert.ok(all.endsWith('Openverse. CC BY 4.0, resized.') && all.split('CC BY').length === 2, told)
     assert.doesNotMatch(all, /https?:/)
     assert.ok(size >= 8 && lines.every((line) => pen.measureText(line).width <= (above ? w - 72 : w * 0.6)), told)
     if (above) assert.ok(y[0] - size >= 0 && y.at(-1) <= above - 8, told); else assert.ok(lines.length <= 3 && y.at(-1) === h - below - 10, told)
   }
   assert.equal(creditIn(pen, [one(12, 0)], { page: { w: 432, h: 768 }, above: 116 }).size, 11)
-  // a title with commas of its own: nothing after its first comma goes, for the maker is in there
-  assert.equal(shortCredit(`${'Harbor '.repeat(12)}at dusk, Maine, Doe, Jr. Openverse. CC BY 2.0 (https://creativecommons.org/licenses/by/2.0/), resized. · https://x.org/1`, 24), 'Harbor Harbor Harbor Ha…, Maine, Doe, Jr. Openverse. CC BY 2.0, resized.')
+  // two licenses are both said, and a web picture's site stands as it is
+  assert.equal(shortCredits([one(12, 0), one(12, 1).replaceAll('4.0', '2.0'), 'example.com · https://example.com/a']), 'A quiet harb, Jane Q. Example-Longname 0. Openverse. CC BY 4.0, resized. A quiet harb, Jane Q. Example-Longname 1. Openverse. CC BY 2.0, resized. example.com')
   // for the text of the post: each once, whole, with its addresses
   assert.equal(creditsToPost([{ credits: [one(12, 0), one(12, 1)] }, {}, { credits: [one(12, 1)] }]), ['Pictures:', one(12, 0), one(12, 1)].join('\n'))
   assert.equal(creditsToPost([{}, { credits: [] }]), '')
