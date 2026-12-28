@@ -25,15 +25,22 @@ export const TRY_MICROS = 200_000
  * failuresInARow: after so many failures of one person with none made in between, each within an hour of the one before, the
  * next one waits pauseMinutes from the last failure. Another text may still be tried, until twice as many failed.
  * canceledInARow: so many canceled within an hour, with none seen or made in between, wait as long.
+ * freePicturesMicros, freePicturesMicrosPerAddress: on the free agent requests a picture nobody got takes nothing of the person's own day.
+ * What it cost is counted apart, shown nowhere as used, and past so much in a day only new pictures stop. A network address is often a
+ * school or an office, so it has more. Nobody who pays is held by it, and no refund depends on it.
  */
-export const DEFAULT_NOTHING_MADE = Object.freeze({ freePreviews: false, perPerson: 5, perAddress: 5, perPayer: 20, failuresInARow: 6, canceledInARow: 10, pauseMinutes: 10 })
+export const DEFAULT_NOTHING_MADE = Object.freeze({ freePreviews: false, perPerson: 5, perAddress: 5, perPayer: 20, failuresInARow: 6, canceledInARow: 10, pauseMinutes: 10, freePicturesMicros: 600_000, freePicturesMicrosPerAddress: 2_000_000 })
 const MOST = 1000
+const MOST_MICROS = 1_000_000_000
 const MEANS = {
+  freePicturesMicros: 'what pictures one person got nothing of may cost a day on the free agent requests before new ones are paused, in micro-dollars',
+  freePicturesMicrosPerAddress: 'the same for everybody behind one network address',
   failuresInARow: 'how many infographics in a row may fail before the person waits a little',
   canceledInARow: 'how many infographic previews in a row may be canceled before the person waits a little',
   pauseMinutes: 'how many minutes they wait then',
 }
-const valid = (n) => Number.isInteger(n) && n >= 1 && n <= MOST
+const mostOf = (key) => (Object.hasOwn(MEANS, key) && /Micros/.test(key) ? MOST_MICROS : MOST)
+const valid = (n, key) => Number.isInteger(n) && n >= 1 && n <= mostOf(key)
 
 /** The limits from the deploy settings (metering.nothingMade), then an administrator's stored value. A wrong deploy value stops the start; a wrong stored one is left out. */
 export function resolveNothingMade({ deploy, stored } = {}) {
@@ -42,10 +49,10 @@ export function resolveNothingMade({ deploy, stored } = {}) {
   for (const from of [deploy, stored]) if (typeof from?.freePreviews === 'boolean') out.freePreviews = from.freePreviews
   for (const key of Object.keys(out).filter((name) => name !== 'freePreviews')) {
     if (deploy?.[key] !== undefined) {
-      if (!valid(deploy[key])) throw new Error(`settings metering.nothingMade.${key} is ${MEANS[key] ?? 'how many finished infographic previews a day may be discarded uncharged'}, a whole number, 1 to ${MOST}.`)
+      if (!valid(deploy[key], key)) throw new Error(`settings metering.nothingMade.${key} is ${MEANS[key] ?? 'how many finished infographic previews a day may be discarded uncharged'}, a whole number, 1 to ${mostOf(key)}.`)
       out[key] = deploy[key]
     }
-    if (valid(stored?.[key])) out[key] = stored[key]
+    if (valid(stored?.[key], key)) out[key] = stored[key]
   }
   return Object.freeze(out)
 }
@@ -53,33 +60,67 @@ export function resolveNothingMade({ deploy, stored } = {}) {
 /** A failure later than this after the last one starts a new row of them. */
 export const ROW_MS = 60 * 60_000
 
+/** What makes a picture on its own (methods/stabilityai.js, infographics/meteor.js): its failures have a row of their own, and only the ones that were the person's words count (when-made.mjs inARow). */
+const PICTURES = new Set(['image-generation', 'infographic-hero'])
+export const isPicture = (feature) => PICTURES.has(feature)
+/** The fields of a person's count of the day their failures in a row are kept in. */
+export const rowOf = (picture) => (picture
+  ? { n: 'picturesFailedInARow', at: 'picturesFailedAt', by: 'picturesFailedBy', what: 'picturesFailedWhat' }
+  : { n: 'failedInARow', at: 'failedAt', by: 'failedBy', what: 'failedWhat' })
+const uncharged = (paid, picture) => (paid ? `The ${picture ? 'picture' : 'infographic'} was not charged.` : 'Nothing was charged.')
+
+/** What a person reads who starts no more requests today: so much of theirs came to nothing (PAYER_MICROS; meter-core.mjs start). */
+export const tooManyWords = () => `Too many of your requests to the agent today came to nothing. ${uncharged(false)} Try again tomorrow.`
+/** What a person reads whose free pictures are paused for the day (freePicturesMicros), or whose network's are. */
+export const picturesPausedWords = ({ network = false } = {}) => (network ? "Several pictures from your network didn't work out today, so new free ones are paused until tomorrow. You weren't charged for them."
+  : "Pictures didn't work out several times today, so new ones are paused until tomorrow. You weren't charged for them.")
+export const TOO_MANY_CODE = 'nothing-made-limit'
+/**
+ * What one person's requests that make nothing may cost Slatebox in a day at the very most: what came to nothing so far, and all
+ * that is running and may still (meter-core.mjs couldLose). With PAYER_MICROS for their pictures and infographics, five dollars.
+ */
+export const LOSS_MOST_MICROS = 3_000_000
+/** What a person reads whose requests running now could cost that much: it says so, and is over when one of them ends. */
+export const manyRunningWords = () => `You have many requests to the agent running right now. ${uncharged(false)} Try again when one of them is done.`
+export const MANY_RUNNING_CODE = 'many-running'
+
 /** The person has to wait, or their message started too many (when-made.mjs TRIES): it starts no more. */
 export const LIMIT_CODE = 'infographic-limit'
-/** No more of them today, or just now, though the person pays: which ceiling of ours is reached (when-made.mjs open). paid: as in pausedFor. */
-export const oursWords = (why, { paid = false } = {}) => ({
+/** No more of them today, or just now: which ceiling of ours is reached (when-made.mjs open; everybody's, everybody and crowded, never stops whoever pays). paid: as in pausedFor. picture: it is a picture on its own, which counts with them. */
+export const oursWords = (why, { paid = false, picture = false } = {}) => `${(picture ? {
+  person: 'Too many of your pictures and infographics today were canceled or could not be made.',
+  everybody: 'Free pictures are paused for today.',
+  crowded: 'Many pictures are being made right now.',
+  running: 'You have several pictures and infographics that are being made or wait to be kept.',
+} : {
   person: 'Too many of your infographics today were canceled or could not be made.',
-  everybody: "Infographics can't be made right now.",
+  everybody: 'Free infographics are paused for today.',
   crowded: 'Many infographics are being made right now.',
   running: 'You have several infographics that are being made or wait to be kept.',
-}[why] + ` ${paid ? 'The infographic was not charged.' : 'Nothing was charged.'} ` + (why === 'running' ? 'Try again when one of them is done.' : why === 'crowded' ? 'Try again in a few minutes.' : 'Try again tomorrow.'))
+})[why]} ${uncharged(paid, picture)} ${why === 'running' ? 'Try again when one of them is done.' : why === 'crowded' ? 'Try again in a few minutes.' : 'Try again tomorrow.'}`
 // these are not all being made just now: one may have ended, one may be a plan nobody used
 export const triesWords = (n) => `This request already has ${n} infographics that were not made or are still being made, so no more were started. Ask for one at a time.`
 
 /**
  * Whether the person waits a little after many failures in a row: the words for them, or null. row: their count of the day
  * (when-made.mjs rowsOf). what: the text it is made from, as a hash, or null (a picture has none); a text that did not just fail
- * is let through for as many again, also after pictures that failed. ask: the message it is a try of: its own failure never stops its next try. paid: the request around it was charged for something itself (an Ask Slatebox turn).
+ * is let through for as many again. picture: it is a picture on its own (rowOf): six the image service refused, and every next one waits, told for how long. ask: the message it is a try of: its own failure never stops its next try. paid: the request around it was charged for something itself (an Ask Slatebox turn).
  */
-export function pausedFor(row, { failuresInARow, canceledInARow, pauseMinutes }, { now, what = null, ask = null, paid = false }) {
-  const uncharged = paid ? 'The infographic was not charged.' : 'Nothing was charged.'
+export function pausedFor(row, { failuresInARow, canceledInARow, pauseMinutes }, { now, what = null, ask = null, paid = false, picture = false }) {
+  const pauseMs = pauseMinutes * 60_000, mine = rowOf(picture)
   // (a picture is never previewed, so it is never canceled: what the person cancels does not stop one)
   const canceled = row?.canceledAt || []
-  if (what && canceled.length >= canceledInARow && now - canceled.at(-1) < pauseMinutes * 60_000 && canceled.at(-1) - canceled.at(-canceledInARow) <= ROW_MS)
-    return `You canceled several previews in a row. ${uncharged} Try again in a few minutes.`
-  const failed = row?.failedInARow || 0
-  if (failed < failuresInARow || now - row.failedAt >= pauseMinutes * 60_000) return null
-  if (ask && row.failedBy === ask) return null
+  if (what && canceled.length >= canceledInARow && now - canceled.at(-1) < pauseMs && canceled.at(-1) - canceled.at(-canceledInARow) <= ROW_MS)
+    return `You canceled several previews in a row. ${uncharged(paid, picture)} Try again in a few minutes.`
+  const failed = row?.[mine.n] || 0
+  const leftMs = pauseMs - (now - row?.[mine.at])
+  if (failed < failuresInARow || !(leftMs > 0)) return null
+  if (ask && row[mine.by] === ask) return null
+  if (picture) {
+    const minutes = Math.min(pauseMinutes, Math.ceil(leftMs / 60_000))
+    return `Slatebox couldn't make your last pictures. ${uncharged(paid, picture)} Try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`
+  }
   const all = failed >= 2 * failuresInARow
-  if (!all && what && what !== row.failedWhat) return null
-  return `Slatebox couldn't make this one. ${uncharged} Try again in a few minutes${what && !all ? ', or change the text' : ''}.`
+  if (!all && what && what !== row[mine.what]) return null
+  return `Slatebox couldn't make this one. ${uncharged(paid, picture)} Try again in a few minutes${what && !all ? ', or change the text' : ''}.`
 }

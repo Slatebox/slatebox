@@ -556,9 +556,9 @@ export async function checkAlerts(now) {
   lastAlertCheck = now
   const settings = await meterSettings()
   // failed provider attempts absorbed today: at half their ceiling and at it (absorbed.mjs), once each a day
-  const absorbedToday = await MeterTotals.findOneAsync({ _id: `global:${dayKey(now)}` }, { fields: { absorbedMicros: 1, givenBackMicros: 1, unmadeMicros: 1 } })
+  const absorbedToday = await MeterTotals.findOneAsync({ _id: `global:${dayKey(now)}` }, { fields: { absorbedMicros: 1, givenBackMicros: 1, unmadeMicros: 1, picturesUnmadeMicros: 1 } })
   await absorbedAlerts({ absorbedMicros: absorbedToday?.absorbedMicros || 0, dailyMicros: settings.absorbed?.dailyMicros, day: dayKey(now), once, send: (text) => sendAlert(text, now) })
-  await givenBackAlert({ givenBackMicros: absorbedToday?.givenBackMicros || 0, unmadeMicros: absorbedToday?.unmadeMicros || 0, dailyMicros: settings.absorbed?.dailyMicros, day: dayKey(now), once, send: (text) => sendAlert(text, now) })
+  await givenBackAlert({ givenBackMicros: absorbedToday?.givenBackMicros || 0, unmadeMicros: absorbedToday?.unmadeMicros || 0, picturesUnmadeMicros: absorbedToday?.picturesUnmadeMicros || 0, dailyMicros: settings.absorbed?.dailyMicros, day: dayKey(now), once, send: (text) => sendAlert(text, now) })
   // give-backs of yesterday that a stopping server left unfinished: counted in the log, once
   const yesterday = dayKey(now - 86_400_000)
   const left = await MeterTotals.findOneAsync({ _id: `global:${yesterday}`, givenBackOpen: { $gt: 0 } }, { fields: { givenBackOpen: 1 } })
@@ -1238,8 +1238,8 @@ async function sweepStaleHolds(now) {
   // the rows of running requests' leases and of open bills
   const running = await holdLeases.rows()
   await MeterTotals.rawCollection().updateMany(
-    { _id: { $nin: running }, heldAt: { $lt: before }, $or: [{ heldMicros: { $ne: 0, $exists: true } }, { heldAiMicros: { $ne: 0, $exists: true } }, { agentHeldMicros: { $ne: 0, $exists: true } }, { agentGuestHeldMicros: { $ne: 0, $exists: true } }] },
-    { $set: { heldMicros: 0, heldAiMicros: 0, agentHeldMicros: 0, agentGuestHeldMicros: 0, updated: now } },
+    { _id: { $nin: running }, heldAt: { $lt: before }, $or: [{ heldMicros: { $ne: 0, $exists: true } }, { heldAiMicros: { $ne: 0, $exists: true } }, { agentHeldMicros: { $ne: 0, $exists: true } }, { agentGuestHeldMicros: { $ne: 0, $exists: true } }, { couldLoseMicros: { $ne: 0, $exists: true } }] },
+    { $set: { heldMicros: 0, heldAiMicros: 0, agentHeldMicros: 0, agentGuestHeldMicros: 0, updated: now, couldLoseMicros: 0 } },
   )
   // the staff month counter's holds (staff.mjs)
   await MeterTotals.rawCollection().updateMany({ _id: { $regex: '^staff:' }, heldAt: { $lt: before }, heldStaffMicros: { $ne: 0, $exists: true } }, { $set: { heldStaffMicros: 0, updated: now } })

@@ -1,5 +1,5 @@
 // A person is charged for an infographic only when one was made (owner, 2026-12-21: "let's not charge with nothing is
-// made"). Nothing is charged and given back: the charge waits until it is known whether there is one.
+// made"), and so for a picture (owner, 2026-12-28: methods/stabilityai.js, charged once it is stored). Nothing is charged and given back: the charge waits until it is known whether there is one.
 //
 // While such a request runs, the money it may cost stays set aside, whole, on every count it was taken on: the person's
 // day and month, their network address, their team's pool or wallet, and Cloud's own day and month. What each provider
@@ -33,7 +33,7 @@
 // (unmade-limit.mjs pausedFor, and a line in our log), and a message may have TRIES of them failed or running. A person who
 // pays may cost us PAYER_MICROS a day in ones that failed or were canceled (oursMicros on their count of the day), and
 // everybody's together as much as other requests that made nothing (unmadeMicros, a count of its own, so that neither uses up
-// what the other may be given back): past that, only somebody who pays and had none of it that day starts another. What one
+// what the other may be given back): past that, free ones pause for the day, and whoever pays goes on. What one
 // may cost is taken on both before it starts and before it uses more (unmadeHeldMicros), never only looked at. Discarded
 // previews: on the free agent allowance `perPerson` are counted, and `perAddress` for a network address; on credits or a
 // balance `perPayer`, whatever others on the network do. Those running or waiting count toward a person's, so many at once
@@ -48,7 +48,7 @@ import { debit } from './ledger.mjs'
 import { dayKey, monthKey } from './policy.mjs'
 import { QUIET_MS } from './hold-leases.mjs'
 import { givenBackMost } from './nothing-made.mjs'
-import { DEFAULT_NOTHING_MADE, oursWords, PAYER_MICROS, pausedFor, ROW_MS, triesWords, TRY_MICROS } from './unmade-limit.mjs'
+import { DEFAULT_NOTHING_MADE, isPicture, oursWords, PAYER_MICROS, pausedFor, picturesPausedWords, ROW_MS, rowOf, triesWords, TRY_MICROS } from './unmade-limit.mjs'
 
 /** How many infographics of one request may have failed or be running (methods/ai/exec-chat.mjs: the first try, and three more). */
 export const TRIES = 4
@@ -64,6 +64,8 @@ export const chargesPerson = (action) => ['free', 'balance'].includes(action?.ro
 const clean = (name) => String(name).replace(/[^A-Za-z0-9]/g, '_')
 /** What those of people on credits or a balance that run, or wait to be kept, may still cost us: on the person's count of the day and on everybody's. */
 const OURS = 'unmadeHeldMicros'
+/** The same for free pictures, on the person's count and their address's (unmade-limit.mjs freePicturesMicros). */
+const LOST = 'lostHeldMicros'
 const nonZero = (fields) => Object.fromEntries(Object.entries(fields).filter(([, v]) => v))
 
 /**
@@ -108,9 +110,11 @@ function rowsOf(terms, bill = {}) {
   const rows = []
   if (route === 'allowance') {
     const agent = { freeMicros: cost, allowanceMicros: cost }
+    // a picture nobody got takes nothing of the person's own day, its money neither (the lead, 2026-12-28); Cloud's day knows of it
+    const theirs = (made) => (made || !isPicture(feature) ? { agentMicros: cost } : {})
     rows.push(
-      { store: 'counters', key: keys.day, held: ['agentHeldMicros'], inc: (made) => ({ allowanceMicros: cost, agentMicros: cost, ...(back(made) && { [field]: -1 }) }) },
-      ...(keys.address ? [{ store: 'counters', key: keys.address, held: guestShare ? ['agentHeldMicros'] : [], inc: (made) => ({ ...(guestShare && { agentMicros: cost }), ...(back(made) && { [field]: -1 }) }) }] : []),
+      { store: 'counters', key: keys.day, held: ['agentHeldMicros'], inc: (made) => ({ allowanceMicros: cost, ...theirs(made), ...(back(made) && { [field]: -1 }) }) },
+      ...(keys.address ? [{ store: 'counters', key: keys.address, held: guestShare ? ['agentHeldMicros'] : [], inc: (made) => ({ ...(guestShare && theirs(made)), ...(back(made) && { [field]: -1 }) }) }] : []),
       { store: 'counters', key: keys.globalDay, cloud: true, held: ['agentHeldMicros', ...(guestShare ? ['agentGuestHeldMicros'] : [])], inc: (made) => ({ ...agent, agentMicros: cost, ...(guestShare && { agentGuestMicros: cost }), ...(counted && spent && { agentUses: 1, [`agentUsesBy.${tier}`]: 1 }), ...ours(made) }) },
       { store: 'counters', key: keys.global, cloud: true, held: ['heldMicros'], inc: (made) => ({ ...shared, allowanceMicros: cost, [`allowanceByFeature.${clean(feature)}`]: cost, ...ours(made) }) },
     )
@@ -123,9 +127,10 @@ function rowsOf(terms, bill = {}) {
       )
     } else rows.push({ store: 'wallets', key: keys.wallet, held: ['heldMicros'], inc: () => ({}) })
     // made: on credits as record.mjs counts them, a balance on neither. Nothing made: Slatebox's own, absorbed. The day's
-    // ceilings count what failed or was canceled; discarded previews have their number a day instead.
+    // ceilings count what failed or was canceled, never on the one for failed attempts (absorbed.mjs): what somebody's infographics
+    // came to takes no retry, and no request given back, from anybody else. Discarded previews have their number a day instead.
     const absorbed = (made, whole) => (whole ? { absorbedMicros: cost, ...kinds('absorbedByKind'), [`absorbedByRoute.${route}`]: cost }
-      : ending(made) === 'discarded' ? {} : { absorbedMicros: cost, unmadeMicros: cost })
+      : ending(made) === 'discarded' ? {} : { unmadeMicros: cost })
     const cloud = (made, whole) => (!made ? { ...absorbed(made, whole), ...ours(false) }
       : route !== 'free' ? {} : pro ? { proMicros: cost, ...(whole && kinds('proByKind')) } : whole ? shared : { freeMicros: cost })
     rows.push(
@@ -134,9 +139,12 @@ function rowsOf(terms, bill = {}) {
     )
   }
   if (unmade) {
-    rows.push({ store: 'counters', key: unmade.person, held: route === 'allowance' ? [] : [OURS], ask, person: true, inc: (made) => ({ unmadeRunning: -1, ...(ending(made) === 'failed' && { unmade: 1 }), ...(ending(made) === 'discarded' && { discarded: 1 }),
-      ...(route !== 'allowance' && ['failed', 'canceled'].includes(ending(made)) && { oursMicros: cost }) }) })
-    if (unmade.address) rows.push({ store: 'counters', key: unmade.address, held: [], ask, inc: (made) => ({ ...(ending(made) === 'discarded' && { discarded: 1 }) }) })
+    // what a free picture nobody got cost, which their own day knows nothing of: open stops new ones at so much of it
+    const free = route === 'allowance' && isPicture(feature)
+    const lost = (made) => (free && !made ? { lostMicros: cost } : {})
+    rows.push({ store: 'counters', key: unmade.person, held: free ? [LOST] : route === 'allowance' ? [] : [OURS], ask, person: true, inc: (made) => ({ unmadeRunning: -1, ...(ending(made) === 'failed' && { unmade: 1 }), ...(ending(made) === 'discarded' && { discarded: 1 }),
+      ...(route !== 'allowance' && ['failed', 'canceled'].includes(ending(made)) && { oursMicros: cost }), ...lost(made) }) })
+    if (unmade.address) rows.push({ store: 'counters', key: unmade.address, held: free ? [LOST] : [], ask, inc: (made) => ({ ...(ending(made) === 'discarded' && { discarded: 1 }), ...lost(made) }) })
   }
   return rows
 }
@@ -303,25 +311,26 @@ export function createBills({ coll, insertEvent, newId, now = Date.now, madeChec
   /**
    * The person's failures in a row (unmade-limit.mjs pausedFor), changed in the update that closes the bill there: one more
    * for a message that failed under their eyes (not one a stopped server or a wait that ran out left behind), however often
-   * it tries, and none once something was made. And when they canceled their last ones, one time for a message. filter: what it was worked out from still holds when it is written, so two that
+   * it tries, a picture only when its words were refused (theirs; not when the image service was out), and none once something was made. And when they canceled their last ones, one time for a message. filter: what it was worked out from still holds when it is written, so two that
    * fail at one moment are two. told.failed: it was such a failure.
    */
   const inARow = ({ terms, stopped, expired, ...bill }, made, told) => (doc) => {
-    if (made) return { set: { ...(doc.failedInARow && { failedInARow: 0 }), ...(doc.canceledAt?.length && { canceledAt: [] }) } }
+    const picture = isPicture(terms.feature), mine = rowOf(picture)
+    if (made) return { set: { ...(doc[mine.n] && { [mine.n]: 0 }), ...(!picture && doc.canceledAt?.length && { canceledAt: [] }) } }
     const ended = endedAs(terms, bill)
     if (ended === 'canceled') {
       if (doc.canceledAt?.length && doc.canceledBy === terms.ask) return {}
       told.canceled = true
       return { filter: { canceledAt: doc.canceledAt ?? null }, set: { canceledAt: [...(doc.canceledAt ?? []), now()].slice(-terms.limit.canceledInARow), canceledBy: terms.ask } }
     }
-    if (stopped || expired || ended !== 'failed') return {}
+    if (stopped || expired || ended !== 'failed' || (picture && bill.theirs !== true)) return {}
     told.failed = true
-    const fresh = !(doc.failedInARow > 0) || now() - doc.failedAt > ROW_MS
-    const another = !fresh && doc.failedBy !== terms.ask
+    const fresh = !(doc[mine.n] > 0) || now() - doc[mine.at] > ROW_MS
+    const another = !fresh && doc[mine.by] !== terms.ask
     return {
-      ...(fresh && { filter: { failedInARow: doc.failedInARow ?? null, failedAt: doc.failedAt ?? null } }),
-      ...(another && { filter: { failedBy: { $ne: terms.ask } }, inc: { failedInARow: 1 } }),
-      set: { ...(fresh && { failedInARow: 1 }), failedAt: now(), failedBy: terms.ask, failedWhat: terms.what ?? null },
+      ...(fresh && { filter: { [mine.n]: doc[mine.n] ?? null, [mine.at]: doc[mine.at] ?? null } }),
+      ...(another && { filter: { [mine.by]: { $ne: terms.ask } }, inc: { [mine.n]: 1 } }),
+      set: { ...(fresh && { [mine.n]: 1 }), [mine.at]: now(), [mine.by]: terms.ask, [mine.what]: terms.what ?? null },
     }
   }
   /** Many failures of one person in a row are ours to see: a line in the log at the first pause and at each one after it. */
@@ -333,8 +342,9 @@ export function createBills({ coll, insertEvent, newId, now = Date.now, madeChec
         console.error(`[infographics] ${row.canceledAt.length} previews in a row were canceled by one person (${terms.asker}): they wait ${pauseMinutes} minutes. Last: ${terms.feature}, ${costMicros} micros, paid by us. Not charged.`)
       return
     }
-    if (!(row?.failedInARow >= failuresInARow)) return
-    console.error(`[infographics] ${row.failedInARow} in a row could not be made for one person (${terms.asker}): they wait ${pauseMinutes} minutes. Last: ${terms.feature}, ${costMicros} micros, paid by us. Not charged.`)
+    const picture = isPicture(terms.feature), failed = row?.[rowOf(picture).n]
+    if (!(failed >= failuresInARow)) return
+    console.error(`[${picture ? 'pictures' : 'infographics'}] ${failed} in a row could not be made for one person (${terms.asker}): they wait ${pauseMinutes} minutes. Last: ${terms.feature}, ${costMicros} micros, paid by us. Not charged.`)
   }
   /**
    * Makes the bill's changes on every row, finishing what another try left. Safe to run twice, and by two servers at once.
@@ -361,12 +371,12 @@ export function createBills({ coll, insertEvent, newId, now = Date.now, madeChec
    * waitedOut: only one whose wait is over by then (a Keep may have just begun).
    * → the bill as it was settled (state 'made' or 'nothing'), or null when it was settled before (or is being used)
    */
-  async function decide(id, made, { quietSince = null, ownServed = false, unlanded = false, waitedOut = null, swept = false, tried = false, canceled = false } = {}) {
+  async function decide(id, made, { quietSince = null, ownServed = false, unlanded = false, waitedOut = null, swept = false, tried = false, theirs = false, canceled = false } = {}) {
     live.delete(id)
     // a call whose adding was not answered is on the bill before it is decided, or its cost would be on nobody's totals
     await addMissed(id)
     await again(() => holds().updateOne({ _id: id, state: unlanded ? 'waiting' : OPEN, ...(unlanded && { 'landings.0': { $exists: false }, $or: [{ past: { $ne: true } }, { shown: { $ne: true } }] }), ...(waitedOut && { until: { $lt: waitedOut } }), ...(quietSince && { seen: { $lt: quietSince } }) },
-      { $set: { state: made ? 'made' : 'nothing', seen: now(), ...(ownServed && { ownServed: true }), ...(swept && { stopped: true }), ...(waitedOut && { expired: true }), ...(tried && { tried: true }), ...(canceled && { canceled: true }) } }))
+      { $set: { state: made ? 'made' : 'nothing', seen: now(), ...(ownServed && { ownServed: true }), ...(swept && { stopped: true }), ...(waitedOut && { expired: true }), ...(tried && { tried: true }), ...(theirs && { theirs: true }), ...(canceled && { canceled: true }) } }))
     const bill = await again(() => holds().findOne({ _id: id }))
     if (!bill || (bill.state !== 'made' && bill.state !== 'nothing')) return null
     await apply(bill, swept)
@@ -433,7 +443,7 @@ export function createBills({ coll, insertEvent, newId, now = Date.now, madeChec
      * had no source) and is planned again is given back first.
      * paid: the request it runs inside was charged for something itself. mostADay: what everybody's may cost us in a day (nothing-made.mjs givenBackMost).
      * reserve: what is taken on the two ceilings of ours before it starts, in the wallet's money on a balance (mostMicros, or what is left there, never under leastMicros).
-     * → { refused: words } when the request started TRIES already, or the person waits after many failures in a row
+     * → { refused: words, freeOnly? } (freeOnly: only what is free stops, so a balance goes on) when the request started TRIES already, or the person waits after many failures in a row
      *   (unmade-limit.mjs); else { id, reserved, ceilings (holds.mjs raiseHold's rows for the two), io, taken(), drop(), record(event, amounts), park(ms), settle(made) }
      */
     async open(io, terms, limit, tries = null, { paid = false, mostADay = givenBackMost(), reserve = { mostMicros: TRY_MICROS, leastMicros: TRY_MICROS } } = {}) {
@@ -446,17 +456,19 @@ export function createBills({ coll, insertEvent, newId, now = Date.now, madeChec
       }
       if (tries && tries.n >= TRIES) return { refused: triesWords(TRIES) }
       const today = await io.get('counters', terms.unmade.person)
-      const wait = pausedFor(today, limit, { now: now(), what: terms.what, ask: tries?.ask, paid })
+      const wait = pausedFor(today, limit, { now: now(), what: terms.what, ask: tries?.ask, paid, picture: isPicture(terms.feature) })
       if (wait) return { refused: wait }
       // on credits or a balance it would be ours whole if nothing came of it: not past the day's ceilings for that
       const pays = terms.route !== 'allowance'
-      // Strangers never stop somebody who pays: past everybody's, whoever pays (a balance, Pro, a Business team) and had nothing of ours today still starts
-      const untouched = (terms.route === 'balance' || terms.pro === true) && !((today?.oursMicros || 0) > 0)
+      const picture = isPicture(terms.feature)
+      // A stranger's failures never stop somebody who pays (owner): everybody's ceiling is for free use only. Whoever pays (a balance,
+      // Slatebox Pro, a Business team, which is Pro here: pool.mjs) has their own one, and counts on everybody's.
+      const payer = terms.route === 'balance' || terms.pro === true
       const everybody = { sum: { unmadeMicros: 1, [OURS]: 1 }, max: mostADay }
       const own = { sum: { oursMicros: 1, [OURS]: 1 }, max: PAYER_MICROS }
       const least = Math.max(1, reserve.leastMicros)
       const left = ({ sum, max }, row) => max - Object.keys(sum).reduce((all, field) => all + (row?.[field] || 0), 0)
-      const noPlace = (cloud) => (untouched || left(everybody, cloud) >= least ? null : oursWords(mostADay - (cloud?.unmadeMicros || 0) < least ? 'everybody' : 'crowded', { paid }))
+      const noPlace = (cloud) => (payer || left(everybody, cloud) >= least ? null : oursWords(mostADay - (cloud?.unmadeMicros || 0) < least ? 'everybody' : 'crowded', { paid, picture }))
       const full = pays && noPlace(await io.get('counters', terms.keys.globalDay))
       if (full) return { refused: full }
       // one message is one failure, also when midnight passes in the middle of it
@@ -471,6 +483,7 @@ export function createBills({ coll, insertEvent, newId, now = Date.now, madeChec
       const held = new Map()
       let ready = false
       let tried = false // a call was sent that got no answer: nothing on its bill, and a try all the same
+      let theirs = false // it was refused for what it says, not because the service was out
       let past = false // over the day's discarded previews that cost nothing
       const unit = (row, inc) => Math.abs(row.held.length ? inc[row.held[0]] || 0 : 0)
       const others = (row, inc) => Object.fromEntries(Object.entries(inc).filter(([field]) => !row.held.includes(field)))
@@ -490,7 +503,7 @@ export function createBills({ coll, insertEvent, newId, now = Date.now, madeChec
         held.set(key, to)
       }
       const close = async (made, options) => {
-        const done = await decide(id, made, { ...options, tried })
+        const done = await decide(id, made, { ...options, tried, theirs })
         // settled while this server stood still: what it wrote on the rows since is taken off them again
         if (!done && !ready) await apply({ _id: id, state: 'nothing', terms, refs: [] })
         const failure = failed(done)
@@ -502,6 +515,7 @@ export function createBills({ coll, insertEvent, newId, now = Date.now, madeChec
       const bill = {
         id, terms, drop,
         unanswered: () => { tried = true },
+        wordsRefused: () => { theirs = true },
         // the meter's io, whose holds are taken, raised and lowered on the bill's own entries
         io: {
           get: io.get,
@@ -563,22 +577,38 @@ export function createBills({ coll, insertEvent, newId, now = Date.now, madeChec
           // both are taken here, each in one conditional update, before anything is asked of a model: never only looked at
           const cloud = terms.keys.globalDay
           for (let attempt = 0; attempt < 10; attempt += 1) {
-            const [theirs, all] = await Promise.all([io.get('counters', person), io.get('counters', cloud)])
-            const refused = left(own, theirs) < least ? oursWords(PAYER_MICROS - (theirs?.oursMicros || 0) < least ? 'person' : 'running', { paid }) : noPlace(all)
+            const [day, all] = await Promise.all([io.get('counters', person), io.get('counters', cloud)])
+            const refused = left(own, day) < least ? oursWords(PAYER_MICROS - (day?.oursMicros || 0) < least ? 'person' : 'running', { paid, picture }) : noPlace(all)
             if (refused) { await drop(); return { refused } }
-            const micros = Math.max(least, Math.min(reserve.mostMicros, left(own, theirs), untouched ? Infinity : left(everybody, all)))
+            const micros = Math.max(least, Math.min(reserve.mostMicros, left(own, day), payer ? Infinity : left(everybody, all)))
             const within = ({ sum, max }) => ({ sum, max: max - micros })
-            if (!await take(cloud, { [OURS]: micros }, untouched ? [] : [within(everybody)])) continue
-            if (await takePerson({ [OURS]: micros }, [within(own)], theirs)) {
+            if (!await take(cloud, { [OURS]: micros }, payer ? [] : [within(everybody)])) continue
+            if (await takePerson({ [OURS]: micros }, [within(own)], day)) {
               bill.reserved = micros
-              bill.ceilings = [{ key: person, fields: [OURS], caps: [{ ...own, held: OURS }] }, { key: cloud, fields: [OURS], caps: untouched ? [] : [{ ...everybody, held: OURS, shared: true }] }]
+              bill.ceilings = [{ key: person, fields: [OURS], caps: [{ ...own, held: OURS }] }, { key: cloud, fields: [OURS], caps: payer ? [] : [{ ...everybody, held: OURS, shared: true }] }]
               return bill
             }
             await closeRow(id, rows.get(cloud), {})
             held.delete(cloud)
           }
           await drop()
-          return { refused: oursWords('running', { paid }) }
+          return { refused: oursWords('running', { paid, picture }) }
+        }
+        if (picture) {
+          // free, and nothing of it would be on their own day: what it may cost is taken here before it starts, for them and for their address
+          const mine = { sum: { lostMicros: 1, [LOST]: 1 }, max: limit.freePicturesMicros }, near = { ...mine, max: limit.freePicturesMicrosPerAddress }
+          const stops = (cap, row, why) => (left(cap, row) >= least ? null : cap.max - (row?.lostMicros || 0) < least ? picturesPausedWords({ network: why === 'crowded' }) : oursWords(why, { paid, picture }))
+          const within = ({ sum, max }) => ({ sum, max: max - least })
+          for (let attempt = 0; attempt < 10; attempt += 1) {
+            const [day, there] = await Promise.all([io.get('counters', person), address ? io.get('counters', address) : null])
+            const refused = stops(mine, day, 'running') || (address ? stops(near, there, 'crowded') : null)
+            if (refused) { await drop(); return { refused, freeOnly: true } }
+            if (address && !await take(address, { [LOST]: least }, [within(near)])) continue
+            if (await takePerson({ [LOST]: least }, [within(mine)], day)) return bill
+            if (address) { await closeRow(id, rows.get(address), {}); held.delete(address) }
+          }
+          await drop()
+          return { refused: oursWords('running', { paid, picture }), freeOnly: true }
         }
         if (!await takePerson({}, [], await io.get('counters', person))) throw new Error(`the count ${person} kept changing`)
         return bill

@@ -11,7 +11,7 @@ import { ENDED_CLASS_SHARING } from '../sharing/ended-class.mjs'
 import { goesWithEndedClass } from '../sharing/ended-class-meteor'
 import { PUBLISHED_ORDER, asVisitorsPlay, changedSincePublished, keepsForVisitors, playingDeck, publishedNow, replacedDecks, wordsUnseen } from './published-deck.mjs'
 import { googlePicturesFirst, guestRefusal, openPicturesForDecks, openPicturesUnasked, ownPicturesOpen, pictureForDeck, refusePastCopies, searchGoogleThenOwn, searchOwnPictures, svgToPng, searchPictures } from './images'
-import { generateImagesFor } from './stabilityai'
+import { generateImagesFor, settlePicture } from './stabilityai'
 import { agentPicturesRefusal, refuseAgentPictures } from '../classroom/outside-search-meteor.js'
 import { fetchPublicImage } from '../common/safe-fetch.mjs'
 import { Random } from 'meteor/random'
@@ -41,7 +41,7 @@ import { asksForPages, composePagesDeck } from '../../imports/ui/components/pres
 import { designHere } from '../../imports/api/common/design/flag.mjs'
 import { workshopScenes } from '../../imports/ui/components/presentations/workshopScenes.mjs'
 import req from './ai/req'
-import { giveBackRequest, keepActionOpen, markNothingMade, runAIAction } from '../metering/context.mjs'
+import { giveBackRequest, giveBackSearches, keepActionOpen, markNothingMade, runAIAction, runSearches } from '../metering/context.mjs'
 import { resolveRequestConnection } from './ai/ai-settings'
 import { POINTS_OUTPUT_TOKENS, POINTS_TIME_LIMIT_MS, pointsEstimateMicros, pointsFunctions, pointsLooks, pointsOutline, pointsPrompts } from './presentationPoints.mjs'
 import {
@@ -235,8 +235,8 @@ async function picturesFoundToday(slateShareId, userId) {
 /**
  * The deck's pictures: those found before are reused (by query), the rest are searched (licensed
  * for reuse, copied into Slatebox's storage), else generated, within `timeLimitMs`. One counted
- * action covers them, pre-checked by the meter at what they may cost at most; a refusal (no
- * credits) or no image service leaves the style's own art. A picture that arrives late goes to
+ * action covers the searches, pre-checked by the meter at what they may cost at most, and each generated
+ * picture is its own; a refusal (no credits) or no image service leaves the style's own art. A picture that arrives late goes to
  * `onLate`. asked: the words of whoever wants the presentation ask for pictures (deck-pictures-asked.mjs); without them none is
  * searched for or generated, unless the operator turned them on for every presentation (pictureSearch.presentations). → { direction, found }
  */
@@ -278,7 +278,7 @@ function picturesFoundAt(whole, found) {
   return out
 }
 
-export async function deckPictures(direction, { user, slateShareId, earlier = [], timeLimitMs, onLate, inApp = false, asked = false, places = null }) {
+export async function deckPictures(direction, { user, slateShareId, earlier = [], timeLimitMs, onLate, inApp = false, asked = false, places = null, costs = null }) {
   const kept = carryImages(direction, earlier)
   // Nobody asked for pictures, and the operator has not turned them on for every presentation: none is searched for, from Google or
   // the open collections, and none is generated (the owner's rule); the slots stay, showing their art, for a person's own press.
@@ -301,25 +301,28 @@ export async function deckPictures(direction, { user, slateShareId, earlier = []
   // generated is a counted action, each its own, so a person with nothing left still has the free ones.
   const who = { userId: user._id, shareId: slateShareId }
   const own = inApp && await ownPicturesOpen(who)
-  const free = () => {
-    const estimateMicros = imageEstimateMicros(1, { prices: { search: 0, generate: FIXED_PRICES.imageGeneration } })
-    return resolveDirectionImages(carried, {
-      timeLimitMs,
-      max: wanted,
-      search: (query) => searchOwnPictures({ query, limit: 5, withinMs: searchMs }),
-      copy: (link, item) => copyPicture(link, user._id, item),
-      generate: (prompt) => runAIAction({ feature: 'image-search', kind: 'imageSearch', estimateMicros, userId: user._id }, () => generateImagesFor(user, { prompts: [prompt], width: 768, height: 512, slateShareId })),
-      track: keepActionOpen,
-      onLate,
-    }).catch((error) => {
-      console.warn('Presentation pictures were not found:', error?.reason || error?.message)
-      return { direction: kept, found: 0 }
-    })
-  }
+  const generate = (prompt) => generateImagesFor(user, { prompts: [prompt], width: 768, height: 512, slateShareId }, { unpaid: costs?.pictures })
+  const free = () => resolveDirectionImages(carried, {
+    timeLimitMs,
+    max: wanted,
+    search: (query) => searchOwnPictures({ query, limit: 5, withinMs: searchMs }),
+    copy: (link, item) => copyPicture(link, user._id, item),
+    generate,
+    track: keepActionOpen,
+    onLate,
+  }).catch((error) => {
+    console.warn('Presentation pictures were not found:', error?.reason || error?.message)
+    return { direction: kept, found: 0 }
+  })
   // Google's first, for who has them today, while it answers (methods/images.js googlePicturesFirst)
   if (own && !(await googlePicturesFirst(who))) return whole(await free())
-  const estimateMicros = imageEstimateMicros(wanted, { prices: { search: FIXED_PRICES.imageSearch, generate: FIXED_PRICES.imageGeneration } })
-  return runAIAction({ feature: 'image-search', kind: 'imageSearch', estimateMicros, userId: user._id }, () => resolveDirectionImages(carried, {
+  // (a picture that is generated sets its own price aside, before it is asked for: methods/stabilityai.js countedPicture)
+  const estimateMicros = imageEstimateMicros(wanted, { prices: { search: FIXED_PRICES.imageSearch, generate: 0 } })
+  // pictures were found, and none could be copied into Slatebox: nobody got one of them, so the searches aren't charged
+  let request = null, copied = false
+  const unused = () => { if (!copied) return giveBackSearches(request) }
+  const late = new Set()
+  return runSearches({ feature: 'image-search', kind: 'imageSearch', estimateMicros, userId: user._id }, (group) => (request = group, costs?.searches.push(group), resolveDirectionImages(carried, {
     timeLimitMs,
     max: wanted,
     // Google's, and the open collections where the operator turned them on (methods/images.js); time is left for the copying
@@ -327,11 +330,16 @@ export async function deckPictures(direction, { user, slateShareId, earlier = []
       const given = { query, limit: 5, filter: LICENCE_FILTER, strict: true, careful: true, withinMs: searchMs }
       return own ? searchGoogleThenOwn(given) : searchPictures(given)
     },
-    copy: (link, item) => copyPicture(link, user._id, item),
-    generate: (prompt) => generateImagesFor(user, { prompts: [prompt], width: 768, height: 512, slateShareId }),
-    track: keepActionOpen,
+    copy: (link, item) => copyPicture(link, user._id, item).then((url) => { copied ||= Boolean(url); return url }),
+    generate,
+    track: (pending) => { late.add(pending); pending.then(() => late.delete(pending)); return keepActionOpen(pending) },
     onLate,
-  })).catch((error) => {
+  }))).then(async (made) => {
+    // (one that is still being copied may come late)
+    if (!late.size) await unused()
+    else Promise.all(late).then(unused).catch((error) => console.error('[pictures] a search could not be given back yet', error?.message))
+    return made
+  }).catch((error) => {
     // nothing left for Google's: the free ones cost nothing
     if (own) return free()
     console.warn('Presentation pictures were not found:', error?.reason || error?.message)
@@ -339,24 +347,28 @@ export async function deckPictures(direction, { user, slateShareId, earlier = []
   }).then(whole)
 }
 
-// A picture that arrived after its deck was saved: kept in the deck (never an orphaned file).
+// A picture that arrived after its deck was saved: kept in the deck (never an orphaned file). → whether it is in it now
 async function keepLatePicture(presentationId, hit) {
   for (let tries = 0; tries < SAVE_TRIES; tries += 1) {
     const row = await SlatePresentations.findOneAsync({ _id: presentationId }, { fields: { direction: 1, style: 1, deck: 1, viewpoints: 1, viewpointsManuallyChanged: 1, presentationData: 1, imagesDay: 1, imagesFound: 1, [SAVE_MARK]: 1 } })
-    if (!row || await pictureKept(presentationId, await asStored(row), hit, row[SAVE_MARK] ?? null) !== null) return
+    const kept = row ? await pictureKept(presentationId, await asStored(row), hit, row[SAVE_MARK] ?? null) : false
+    if (kept !== null) return kept
     await savePause(tries)
   }
+  return false
 }
+// → whether it is in the deck now; null: another save came between (saveDeck), so the deck is read again
 async function pictureKept(presentationId, row, hit, mark) {
-  if (!row.direction?.steps) return
+  if (!row.direction?.steps) return false
   const direction = carryImages(row.direction, [[hit]])
-  if (JSON.stringify(direction) === JSON.stringify(row.direction)) return
+  if (JSON.stringify(direction) === JSON.stringify(row.direction)) return false
   let layout = row.presentationData
-  try { layout = typeof layout === 'string' ? JSON.parse(layout) : layout } catch { return }
+  try { layout = typeof layout === 'string' ? JSON.parse(layout) : layout } catch { return false }
   // (in a worn style its deck plays, and says whose each line is: those steps stay)
   const viewpoints = isBakedDeck(row.deck) ? null : asKept(row.viewpoints, composeDeck(layout, direction, { style: row.style }).steps, new Set(layoutIds(layout)), row.viewpointsManuallyChanged)
   const found = (row.imagesDay === today() ? Number(row.imagesFound) || 0 : 0) + 1
-  return saveDeck(presentationId, { direction, ...(viewpoints && { viewpoints }), imagesDay: today(), imagesFound: found }, mark)
+  const saved = await saveDeck(presentationId, { direction, ...(viewpoints && { viewpoints }), imagesDay: today(), imagesFound: found }, mark)
+  return saved === null ? null : Boolean(saved)
 }
 
 // A deck Slatebox makes again in place of its own: what the presenter wrote goes with its steps (speaker-notes.mjs notesMoved;
@@ -1227,9 +1239,13 @@ const DECK_BEFORE = { [SAVE_MARK]: 1, version: 1, automatic: 1, isPublished: 1, 
 // may carry the person's `brief`, saves no layout key (the browser's layout of the same slate is
 // measured from another origin, so Present keeps the deck while its notes are the slate's), and,
 // with `persist` false (a preview), is returned without being saved or pictured.
-// A plan that was made and then could not be saved is no presentation: what it cost comes back, and the person is told.
+// A plan that was made and then could not be saved is no presentation: what it cost comes back, its pictures and the searches for
+// them included, and the person is told. Its pictures are charged once it is saved: those that are in it, and a late one when it is.
 async function analyzePresentation(args, user, stored, layout, counted, options) {
   const paid = {}
+  // pictures: address → bill, of each that was made; saved: { id, direction } once the presentation is; over: when it is known whether it is
+  let end
+  const costs = { pictures: new Map(), searches: [], saved: null, over: new Promise((resolve) => { end = resolve }) }
   // (kept once the request has ended well: one that failed was never charged)
   const noted = (estimateMicros) => async (fn) => {
     let request
@@ -1238,16 +1254,34 @@ async function analyzePresentation(args, user, stored, layout, counted, options)
     return planned
   }
   try {
-    return await planAndKeep(args, user, stored, layout, noted, options)
+    const kept = await planAndKeep(args, user, stored, layout, noted, options, costs)
+    end(costs.saved)
+    await settlePictures(costs)
+    return kept
   } catch (error) {
+    costs.saved = null
+    end(null)
+    const nothing = await settlePictures(costs)
     const free = await giveBackRequest(paid.request)
-    if (!free) throw error
+    // (a search that still runs is not back yet: nothing is said of it)
+    if (!free || !nothing) throw error
     console.error('a presentation was planned and could not be kept', error?.message)
     throw new Meteor.Error(typeof error?.error === 'string' ? error.error : 'presentation-not-saved', `${error?.reason || 'Slatebox could not save this presentation. Try again.'} ${free}`, error?.details)
   }
 }
 
-async function planAndKeep(args, user, stored, layout, counted, { brief = '', topic = '', persist = true, keyed = true, inApp = false } = {}) {
+// The pictures made for a presentation, once it is known whether it is saved. Not saved: none is charged, nor a search for one.
+// → whether nothing of them is charged
+async function settlePictures({ pictures, searches, saved }) {
+  const there = saved ? JSON.stringify(saved.direction ?? null) : ''
+  const made = [...pictures].filter(([url]) => !saved || there.includes(JSON.stringify(url)))
+  made.forEach(([url]) => pictures.delete(url))
+  await Promise.all(made.map(([, bill]) => settlePicture(bill, Boolean(saved))))
+  if (saved) return false
+  return (await Promise.all(searches.splice(0).map(giveBackSearches))).every(Boolean)
+}
+
+async function planAndKeep(args, user, stored, layout, counted, { brief = '', topic = '', persist = true, keyed = true, inApp = false } = {}, costs) {
   const started = Date.now()
   const {
     slate, refinementMessage, slateChanged, showNarrative, hideMenuOnPublish, autoplayOnPublish, isPublic = false,
@@ -1398,7 +1432,8 @@ async function planAndKeep(args, user, stored, layout, counted, { brief = '', to
     .map((at) => (at === -1 ? 'cover' : [plan?.segments?.[at]?.nodeIds ?? []].flat().map(String)))
     .filter((place) => place === 'cover' || place.length)
   let foundImages = 0
-  const late = { id: null, hits: [] }
+  // (one after another: each reads the deck the one before it saved)
+  let late = costs.over
   if (persist && styled && record.direction && !user.isAnonymous && !asItPlays) {
     const pictured = await deckPictures(record.direction, {
       user,
@@ -1408,9 +1443,15 @@ async function planAndKeep(args, user, stored, layout, counted, { brief = '', to
       inApp,
       asked: picturesAsked,
       places: picturePlaces,
+      costs,
       onLate: (hit) => {
-        late.hits.push(hit)
-        if (late.id) keepLatePicture(late.id, hit).catch(() => {})
+        late = late.then(async (saved) => {
+          const kept = saved && await keepLatePicture(saved.id, hit).catch(() => false)
+          const bill = costs.pictures.get(hit.url)
+          costs.pictures.delete(hit.url)
+          if (bill) await settlePicture(bill, Boolean(kept))
+          return saved
+        })
       },
     })
     foundImages = pictured.found
@@ -1555,9 +1596,8 @@ async function planAndKeep(args, user, stored, layout, counted, { brief = '', to
     if (!automatic) liftSaved(user._id, slate.shareId, latestDeck?.viewpoints, viewpoints)
   }
 
-  // Pictures that arrive after the deck was saved are kept in it.
-  late.id = presentationId
-  late.hits.forEach((hit) => keepLatePicture(presentationId, hit).catch(() => {}))
+  // (pictures that arrive from now on are kept in it: onLate)
+  costs.saved = { id: presentationId, direction: inPlan.direction }
 
   // The conversation is kept only for a plan the AI made, so it can be refined.
   if (!automatic) {
@@ -1744,12 +1784,18 @@ const WITH_TIMETABLE = new Set(['presentationId', 'timetable', 'marks'])
 method[CONSTANTS.methods.presentations.update] = async (args) => {
   if (args?.timetable !== undefined && Object.keys(args).some((key) => !WITH_TIMETABLE.has(key) && args[key] !== undefined)) throw new Meteor.Error('presentation-timetable', TIMETABLE_PROBLEMS.alone)
   const found = {}
-  for (let tries = 0; tries < SAVE_TRIES; tries += 1) {
-    const got = await updateOnce(args, found)
-    if (got !== CHANGED_BETWEEN) return got
-    await savePause(tries)
+  try {
+    for (let tries = 0; tries < SAVE_TRIES; tries += 1) {
+      const got = await updateOnce(args, found)
+      if (got !== CHANGED_BETWEEN) return got
+      await savePause(tries)
+    }
+    throw stillSaving()
+  } catch (error) {
+    // the picture it found is on no presentation: the search for it is not charged
+    await giveBackSearches(found.request)
+    throw error
   }
-  throw stillSaving()
 }
 const CHANGED_BETWEEN = Symbol('another save came between')
 // What a new version takes from the one it is made from: its settings and the slate it was planned for.
@@ -2077,7 +2123,8 @@ async function updateOnce({
     const counted = async () => {
       if (found.refused) return null
       if (found.counted) return change(false)
-      const other = await runAIAction({ feature: 'image-search', kind: 'imageSearch', allOrNothing: true }, async () => {
+      const other = await runSearches({ feature: 'image-search', kind: 'imageSearch', allOrNothing: true }, async (group) => {
+        found.request = group
         const other = await change(false)
         // (pictures were found, and none could be used: the search is not charged)
         if (!other) markNothingMade()

@@ -5,7 +5,7 @@ import { createRequire } from 'node:module'
 import {
   SIZES, sizeChoice, sizePackage, FONTS, fontChoice, fontPackage, boldPackage, shared, selectionStyle, autoTextColour,
   isAutoText, fillPackages, borderPackages, textColourPackage, effectPackage, animationPackage, imagePackage,
-  imageFromGeneration, linkPackage, lineValues, linePackage, LINE_WIDTHS, copyStyleOf, pasteStylePackages,
+  imageFromGeneration, linkPackage, pictureFailedWords, lineValues, linePackage, LINE_WIDTHS, copyStyleOf, pasteStylePackages,
   barControls, moreRows, alignPackage, shapePackage, tooltipFine, fillOf, recentColoursAfter, lockPackage,
   orderPackage, panelsStillShown, DEFAULT_SWATCHES, effectName, colourName, LINE_SWATCHES, contrast, forNote, effectsSummary,
 } from '../web/app/imports/api/common/note-style.mjs'
@@ -129,6 +129,13 @@ test('a picture: set, cleared, and an error answer changes nothing', () => {
   assert.equal(imageFromGeneration([]), null)
   assert.equal(imageFromGeneration(null), null)
   assert.equal(imageFromGeneration(['https://img/1.png']), 'https://img/1.png')
+})
+
+test('no picture: the page says the server\'s own sentences, and adds no advice about the words', () => {
+  assert.equal(pictureFailedWords({ error: true, message: "Pictures aren't available right now. Nothing was charged. Try again later." }), "Pictures aren't available right now. Nothing was charged. Try again later.")
+  assert.equal(pictureFailedWords(Object.assign(new Error('x [y]'), { reason: "Slatebox couldn't make your last pictures. Nothing was charged. Try again in 10 minutes." })), "Slatebox couldn't make your last pictures. Nothing was charged. Try again in 10 minutes.")
+  for (const failed of [new Error('TypeError: x is undefined'), Object.assign(new Error('e'), { reason: 'Internal server error' }), null]) assert.equal(pictureFailedWords(failed), 'The picture could not be made. Try again in a minute.')
+  assert.doesNotMatch(readFileSync(new URL('../web/app/imports/ui/components/AdHocAINodes.jsx', import.meta.url), 'utf8'), /check your prompt/)
 })
 
 test('a link must be a web address; a bad one is said, not dropped', () => {

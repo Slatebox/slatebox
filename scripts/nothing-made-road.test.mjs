@@ -109,11 +109,10 @@ test('an answer that ran out of room is not asked for again', async () => {
   assert.deepEqual([asked.length, await told(), spent()], [1, [free(failed.abortMessage)], 0])
 })
 
-test('past the day\'s limit there is no second try: the page is told, nothing about money', async () => {
+test('past the day\'s limit there is no second try, and what made nothing is given back all the same', async () => {
   world.stores.counters.set(`user:u1:${dayKey(NOW)}`, { givenBack: 20 })
   await draw([notes([], { suggestion: 'Here is your plan.' })])
-  assert.deepEqual([asked.length, await told()], [1, [UNUSABLE]])
-  assert.ok(spent() >= 20_400)
+  assert.deepEqual([asked.length, await told(), spent()], [1, [free(UNUSABLE)], 0])
 })
 
 test('other words where a drawing was asked for: asked once more, never shown, and given back', async () => {
@@ -140,7 +139,13 @@ test('no free answers: what breaks off keeps the agent\'s words out of the chat,
   assert.equal(spent(), 0)
   for (let i = 0; i < 20; i += 1) await draw(Array(2).fill(notes([], { suggestion: 'Trade, debt and pride.' })))
   assert.equal((await chat()).filter((text) => /Trade/.test(text)).length, 0)
-  assert.ok(spent() > 0 && spent() < 80_000, `the day's twenty are over: ${spent()}`)
+  // (giving back hangs on no number of the day, the lead 2026-12-28: what bounds it is what it cost Slatebox, on their day here, past which nothing new starts)
+  assert.equal(spent(), 0)
+  const day = world.stores.counters.get(`user:u1:${dayKey(NOW)}`), had = asked.length
+  assert.ok(day.givenBack > 20 && day.givenBackMicros >= 20 * 20_400, JSON.stringify(day))
+  day.givenBackMicros = 2_000_000
+  await assert.rejects(draw([drawn]), /Too many of your requests to the agent today came to nothing\. Nothing was charged\. Try again tomorrow\./)
+  assert.deepEqual([asked.length, spent()], [had, 0])
 })
 
 test('a slate with notes on it, as stored, is not new; the one note a kind begins with does not count', async () => {

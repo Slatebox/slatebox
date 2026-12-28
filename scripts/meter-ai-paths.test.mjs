@@ -68,7 +68,8 @@ test('every AI entry point calls runAIAction', () => {
     ['server/methods/openai.js', 'method[CONSTANTS.methods.openai.chat]'],
     ['server/methods/openai.js', 'method[CONSTANTS.methods.openai.routeSlateMessage]'],
     ['server/methods/presentations.js', 'method[CONSTANTS.methods.presentations.analyze]'],
-    ['server/methods/stabilityai.js', 'method[CONSTANTS.methods.stabilityai.generate]'],
+    // a picture, by hand or a presentation's: both of its roads (scripts/picture-nothing-made.test.mjs goes through the method)
+    ['server/methods/stabilityai.js', 'async function countedPicture('],
     ['server/methods/images.js', 'method[CONSTANTS.methods.images.search]'],
     // exec: the in-app conversation's AI path (the model writes exec code); every model call of the turn
     ['server/methods/canvas-conversation.js', 'const result = useAI ?'],

@@ -11,7 +11,7 @@ let googleKey = true, googleHas = true
 const FOUND = { link: 'https://example.org/a.jpg', title: 'A', displayLink: 'example.org', image: { width: 200, height: 100, thumbnailLink: 'https://example.org/t.jpg', contextLink: 'https://example.org' } }
 const reply = (body) => ({ ok: true, status: 200, headers: new Map(), json: async () => body, text: async () => JSON.stringify(body) })
 meteor.mock('node-fetch', { default: async (url) => {
-  if (String(url).includes('stability')) { asked.made.push(String(url)); return reply({ artifacts: [{ base64: 'iVBORw0KGgo=' }] }) }
+  if (String(url).includes('stability')) { asked.made.push(String(url)); return reply({ artifacts: [{ base64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' }] }) }
   asked.google.push(String(url)); return reply(googleHas ? { items: [FOUND], queries: {} } : { queries: {} })
 } })
 meteor.mock('sharp', { default: () => { throw new Error('sharp is not loaded in this test') } })
@@ -26,7 +26,7 @@ meteor.mock('server/common/photo-clean', { PHOTO_CLEAN_LIMITS: { maxBytes: 1e6 }
 meteor.mock('server/methods/ai/req', { default: async () => answers.shift() ?? { abort: true, abortMessage: 'no more answers' } })
 meteor.mock('server/methods/ai/ai-settings', {
   auxCredential: async (kind) => (kind === 'google-cse' ? googleKey ? { apiKey: 'test', model: 'test' } : null : kind === 'stability' ? { apiKey: 'test' } : null),
-  resolveRequestConnection: async () => null, surfaceOffFor: async () => null, guardedFetch: () => fetch,
+  aiSettings: async () => null, resolveRequestConnection: async () => null, surfaceOffFor: async () => null, guardedFetch: () => fetch,
 })
 const { Meteor, db } = meteor
 const PLAIN = { public: { env: 'dev' }, aws: { imageBucket: 'pictures', cloudUrl: 'https://files.example' } }

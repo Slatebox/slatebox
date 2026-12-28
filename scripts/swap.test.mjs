@@ -55,11 +55,11 @@ test('what changed is said by what it was and what it is, never that it was draw
 
 // ---- the agent's three ----------------------------------------------------------------------------------------------------
 
-function runner({ draws, count = 0, refuses = null, over = false }) {
+function runner({ draws, count = 0, refuses = null }) {
   const told = [], settled = [], misses = []
   let holds = 0
   const runs = createSwapRuns({
-    async metered(userId, fn) { if (refuses) throw refuses; return fn() }, holdCharges: () => { holds += 1; return true }, settleCharges: async (made) => { settled.push(made) }, overspent: async () => over,
+    async metered(userId, fn) { if (refuses) throw refuses; return fn() }, holdCharges: () => { holds += 1; return true }, settleCharges: async (made) => { settled.push(made) },
     misses: { count: async () => count, add: async (id) => { misses.push(id) } }, freeMisses: () => 3, beatMs: 2, leftMs: 60, warn: () => {},
     async draw(asked, { signal }) { told.push(asked); const made = await draws(asked, signal); return made && { candidateId: `c${told.length}`, width: 100, height: 75, ...made } },
   })

@@ -58,6 +58,15 @@ test('the app trusts only Slatebox LLC\'s keys, and never a key a settings file 
   const cloudKey = await sign({ kind: 'cloud', hosts: ['app.slatebox.com'] })
   const settings = { public: { edition: 'cloud', baseUrl: 'https://app.slatebox.com' }, enterprise: { license: cloudKey, publicKey: keys['test-key'], keys } }
   assert.equal(enterpriseAccess({ settings, env: { SLATEBOX_LICENSE_KEYS: JSON.stringify(keys) }, now: at('2027-01-01') }).unlocked, false)
+  // whatever a variable or a setting may be called, tests included: each one that is asked for answers with another public key
+  const kid = Object.keys(LICENSE_KEYS)[0]
+  const spki = keys['test-key']
+  const signed = await signLicense({ id: 'lic_2', licensee: 'Me', kind: 'cloud', hosts: ['127.0.0.1'], issuedAt: '2026-12-01', expiresAt: '2027-11-30' }, { kid, privateKey: pair.privateKey })
+  const known = { ROOT_URL: 'http://127.0.0.1:3000' }
+  const every = (own) => new Proxy(own, { get: (from, name) => (Object.hasOwn(from, name) ? from[name] : spki), has: () => true })
+  const access = enterpriseAccess({ settings: { public: { edition: 'cloud', baseUrl: known.ROOT_URL }, enterprise: every({ license: signed }) }, env: every(known), now: at('2027-01-01') })
+  assert.deepEqual([access.unlocked, access.reason], [false, 'bad_signature'])
+  assert.equal(enterpriseAccess({ settings: { public: { edition: 'cloud', baseUrl: known.ROOT_URL }, enterprise: { license: signed } }, env: known, now: at('2027-01-01'), keys: { [kid]: spki } }).unlocked, true, 'the key itself is a good one')
 })
 
 test('where the key is read from: settings, then the environment, then a file', async () => {

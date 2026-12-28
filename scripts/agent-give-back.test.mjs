@@ -41,7 +41,8 @@ stand('server/methods/creative-slates', {
   resolveCreativeSlate: async () => ({ canEdit: true, slateBase: { _id: 's1', options: {}, nodes: [], creative: { revision: 3, model: { kind: 'workshop', workshop: BOARD } } } }),
   resolvePresentationSlate: async () => null,
 })
-stand('server/methods/ai/image-connection.mjs', { generateImages: (...a) => picture(...a) })
+const { ImageConnectionError, whyNoPicture } = await import('../web/app/server/methods/ai/image-connection.mjs?real')
+stand('server/methods/ai/image-connection.mjs', { generateImages: (...a) => picture(...a), ImageConnectionError, whyNoPicture })
 stand('server/common/photo-clean.mjs', { cleanPhoto: async (bytes) => ({ bytes, type: 'image/png', ext: 'png', width: 10, height: 10 }) })
 stand('server/agent-policy/images.mjs', { imagePolicyRefusal: async () => null })
 for (const key of ['server/methods/images', 'server/methods/stabilityai', 'server/common/fileStore', 'server/slate-save']) stand(key)
@@ -81,14 +82,18 @@ const KINDS = {
   'board chat, by the person\'s agent': () => chatForAgent({ userId: 'u1', map: false, input: turn }),
   infographic: () => service.metered(principal, 'plan', () => planInfographic({ principal, deps: service }, { brief: 'Bees in the city, and why they matter' })),
   'hero picture that cannot be stored': () => { picture = async () => png(); storing = async () => { throw new Error('storage is down') }; return service.makePicture(principal, { prompt: 'bees', width: 512, height: 512, shareId: 'its-slate' }) },
+  'hero picture the service blurred': () => { picture = async () => { throw new ImageConnectionError('it was blurred.', { made: true, refused: true }) }; return service.makePicture(principal, { prompt: 'bees', width: 512, height: 512, shareId: 'its-slate' }) },
 }
 
 // an infographic that ends with nothing made charges nobody (owner, 2026-12-21): the free request goes back. What it cost
-// stays on the person's day and Cloud's, as for every free request that made nothing, so no daily limit gets weaker (a network
+// stays on the person's day and Cloud's, as for every free request that made nothing, so no daily limit gets weaker; a picture's
+// is on Cloud's alone: nobody got one (the lead, 2026-12-28) (a network
 // address counts money for guests only: nothing-made-ceilings.test.mjs)
-const FREE_FAILURES = ['infographic', 'hero picture that cannot be stored']
+const FREE_FAILURES = ['infographic', 'hero picture that cannot be stored', 'hero picture the service blurred']
+// (a store that is down is nobody's failure: nobody waits for it, and the day's own limit on money ends it)
+const WAIT = { infographic: /^Slatebox couldn't make this one\. Nothing was charged\. Try again in a few minutes/, 'hero picture the service blurred': /^Slatebox couldn't make your last pictures\. Nothing was charged\. Try again in 10 minutes\./ }
 for (const kind of FREE_FAILURES) {
-  test(`${kind}: a failure with nothing made gives the request back, however often it fails; its cost stays on the person's day and Cloud's. After six in a row the person waits a little`, async () => {
+  test(`${kind}: a failure with nothing made gives the request back, however often it fails; its cost stays on ${kind === 'infographic' ? 'the person\'s day and Cloud\'s' : 'Cloud\'s day, none of it on the person\'s'}. ${WAIT[kind] ? 'After six in a row the person waits a little' : 'Nobody waits for it'}`, async () => {
     const w = await world()
     const cloudDay = () => w.stores.counters.get(`global:${dayKey(NOW)}`) || {}
     answers = [FAILED]
@@ -98,7 +103,7 @@ for (const kind of FREE_FAILURES) {
     const fails = () => quiet(() => KINDS[kind]().then((out) => { last = out?.refused ? out : null; assert.ok(last, 'it cannot be made') }, (error) => { last = error }))
     const requestBack = (i) => {
       const place = w.stores.counters.get(`address:agent:203.0.113.9:${dayKey(NOW)}`)
-      assert.deepEqual([day(w).agentMicros, day(w).agentHeldMicros || 0, day(w)[AGENT_FIELD]], [cloudDay().agentMicros, 0, 0], `${i}`)
+      assert.deepEqual([day(w).agentMicros || 0, day(w).agentHeldMicros || 0, day(w)[AGENT_FIELD]], [kind === 'infographic' ? cloudDay().agentMicros : 0, 0, 0], `${i}`)
       assert.deepEqual([place[AGENT_FIELD], place.agentMicros || 0, place.agentHeldMicros || 0], [0, 0, 0], `${i}`)
     }
     for (let i = 1; i <= 6; i++) {
@@ -110,9 +115,16 @@ for (const kind of FREE_FAILURES) {
     assert.equal([...w.events.values()].reduce((sum, event) => sum + event.costMicros, 0), cloudDay().agentMicros)
     // again and again: the wait ends it, before the agent is asked anything, so nothing more is counted on anybody's day
     const ours = cloudDay().agentMicros
+    if (!WAIT[kind]) {
+      await fails()
+      assert.match(said(), /could not be saved/)
+      requestBack(7)
+      assert.ok(cloudDay().agentMicros > ours)
+      return
+    }
     for (let i = 0; i < 60; i++) {
       await fails()
-      assert.match(said(), /^Slatebox couldn't make this one\. Nothing was charged\. Try again in a few minutes/)
+      assert.match(said(), WAIT[kind])
       requestBack(i)
     }
     assert.equal(cloudDay().agentMicros, ours, 'and Slatebox pays for no more of them')
@@ -196,7 +208,9 @@ test('a hero picture paid with credits that cannot be read or stored costs the p
   const left = () => { const { balanceMicros, heldMicros = 0 } = w.stores.wallets.get('user:u1'); return [balanceMicros, heldMicros] }
   picture = png
   storing = async () => { throw new Error('storage is down') }
-  await quiet(() => assert.rejects(service.makePicture(principal, { prompt: 'bees', width: 512, height: 512, shareId: 'its-slate' }), /storage is down/))
+  const refused = await quiet(() => service.makePicture(principal, { prompt: 'bees', width: 512, height: 512, shareId: 'its-slate' }))
+  assert.equal(refused.refused, 'failed')
+  assert.match(refused.message, /^The picture could not be saved\. Nothing was charged\./)
   assert.deepEqual(left(), [5_000_000, 0])
   // counted as what was made and never charged (metering/when-made.mjs), not as a provider attempt that failed
   assert.ok(w.stores.counters.get(`global:${dayKey(NOW)}`)?.unchargedMicros > 0, 'Slatebox paid for it')

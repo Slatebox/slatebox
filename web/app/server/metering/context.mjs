@@ -95,8 +95,8 @@ export function showsAnswer(error) {
 // allOrNothing: fn gives its whole result or throws, with nothing shown, saved or sent to the person before it returns (a
 // board draft, a board chat's turn). Its charges wait, as holdCharges makes them, and are charged when it returns. When it
 // throws, answers with an abort, or says so itself (markNothingMade), it made nothing: the person pays nothing, what it
-// cost is Slatebox's, and the error or the abort says so (notCharged). That is within a day's limit a person and in all
-// (nothing-made.mjs takeLoss), past which it is charged as any request. On an allowance, which Slatebox pays, only its use
+// cost is Slatebox's, and the error or the abort says so (notCharged). That holds for everybody, always (nothing-made.mjs
+// takeLoss); who has had very much of it in a day starts no more of them until the next (meter-core.mjs start). On an allowance, which Slatebox pays, only its use
 // goes back (once: holds.mjs releaseHold); what it spent still counts on the person's day and Cloud's. An error that says
 // the agent's own words is an answer (showsAnswer): it is charged. A request that makes several things, one after another,
 // says when each is there (partMade): those are charged, and only what came to nothing after them is not.
@@ -144,7 +144,7 @@ export async function runAIAction(opts, fn) {
   } finally {
     if (action.pending.size) {
       const outcome = ok
-      detachedDone(action).then(() => close(action, outcome)).catch(error => console.error('AI meter could not close a request', error.message))
+      action.closing = detachedDone(action).then(() => close(action, outcome)).catch(error => console.error('AI meter could not close a request', error.message))
     } else {
       await close(action, ok)
     }
@@ -162,11 +162,9 @@ async function endWhole(action, made) {
   const costMicros = waiting.reduce((sum, entry) => sum + costOf(entry), 0)
   // what the agent allowance spent stays on the person's day, which bounds asks that keep failing; the others' is counted here
   const counted = PAID.has(action.route) ? costMicros : action.route === 'allowance' && !action.hold?.agent ? action.spentMicros || 0 : 0
-  const free = !counted || typeof meter.takeLoss !== 'function' || await meter.takeLoss(action, counted).catch(() => false)
-  await settle(action, !free)
-  if (!free) return ''
-  // (left as it is when this fails: that day's ceiling is then a little lower)
-  if (counted) await meter.lossWritten?.(action, counted)?.catch?.((error) => console.error('[meter] a loss could not be written off', error.message))
+  // (never charged instead, whatever the day's totals say or when they can't be written)
+  if (counted) await meter.takeLoss?.(action, counted)?.catch?.((error) => console.error('[meter] a loss could not be counted', error.message))
+  await settle(action, false)
   if (action.hold && action.route === 'allowance' && !action.partMade) action.hold.nothingMade = true
   // (no words where nobody would have been charged: nothing was asked of a model yet, their own key, a plan's own feature,
   // staff, a use that was never taken)
@@ -216,13 +214,73 @@ export async function workShown() {
 
 /**
  * A request that had ended well, and then what it made could not be saved (a presentation's plan, a change to a slate): what it
- * cost comes back, within the same limits (nothing-made.mjs). → the words that say so, or ''
+ * cost comes back (nothing-made.mjs). → the words that say so, or ''
  */
 export async function giveBackRequest(action) {
   if (!meterOn() || !action?.finished || !action.hold || typeof meter.giveBack !== 'function') return ''
   const paid = PAID.has(action.route) && action.refs?.length > 0
   await meter.giveBack({ opening: action }).catch(error => console.error('AI meter could not give a request back', error.message)) // eslint-disable-line no-console
   return paid && !action.refs.length ? notCharged({ route: action.route }) : ''
+}
+
+/**
+ * runAIAction for searches that only serve something else (the pictures of a presentation), which may come to nothing afterwards: fn is
+ * given what giveBackSearches takes. Inside a request that still runs they are charged by that one, among all else it does, so what each
+ * of them cost is written down here: charged on that request (`entries`), or as a use of its own (`uses`: chargeMade).
+ */
+export async function runSearches(opts, fn) {
+  const around = currentAIAction()
+  const group = { action: null, joined: false, uses: [], entries: [], running: 0, back: false }
+  return runAIAction(opts, (action) => {
+    group.action = action
+    group.joined = Boolean(action) && action === around
+    return groups.run(group, () => fn(group))
+  })
+}
+const groups = new AsyncLocalStorage()
+// (a picture that is generated meanwhile is a request of its own, with its own bill)
+const groupOf = (action) => { const group = groups.getStore(); return group?.joined && group.action === action ? group : null }
+
+/** What runSearches gave its fn comes back: nobody got anything of those searches. One whose late work still runs is given back once that has ended. → whether nothing of it is charged now */
+export async function giveBackSearches(group) {
+  if (!meterOn() || !group?.action) return true
+  if (group.joined) {
+    group.back = true
+    return giveBackJoined(group)
+  }
+  const { action } = group
+  const all = async () => {
+    const uses = [action, ...(action.fixedUses ?? [])]
+    for (const use of uses) await giveBackRequest(use) // eslint-disable-line no-await-in-loop
+    return !uses.some((use) => PAID.has(use.route) && use.refs?.length)
+  }
+  if (action.finished) return all()
+  action.closing?.then(all)
+  return false
+}
+// Only the searches: all else the request around them did stays as it is.
+async function giveBackJoined({ action, uses, entries, running }) {
+  for (const use of uses) await giveBackRequest(use) // eslint-disable-line no-await-in-loop
+  const taken = entries.splice(0)
+  // (the request may be charging them at this very moment: settle looks at this)
+  for (const entry of taken) entry.back = true
+  const mine = new Set(taken.map(({ ref }) => ref))
+  if (PAID.has(action.route) && !action.bill && mine.size) {
+    // not charged yet (allOrNothing): it never is, and is Slatebox's own cost
+    const waiting = action.waiting?.filter(({ ref }) => mine.has(ref)) ?? []
+    if (waiting.length) {
+      action.waiting = action.waiting.filter(({ ref }) => !mine.has(ref))
+      await meter.takeLoss?.(action, waiting.reduce((sum, entry) => sum + costOf(entry), 0))?.catch?.((error) => console.error('[meter] a loss could not be counted', error.message))
+      for (const entry of waiting) await meter.record(action, { ...entry, absorbed: true }).catch((error) => console.error('AI meter could not record a call', error.message)) // eslint-disable-line no-await-in-loop
+    }
+    // charged as they came: taken off the request's own list first, so nothing gives them back twice
+    const refs = action.refs?.filter(({ ref }) => mine.has(ref)) ?? []
+    if (refs.length) {
+      action.refs = action.refs.filter(({ ref }) => !mine.has(ref))
+      await meter.giveBack?.({ action: { ...action, refs, finished: false } }).catch((error) => console.error('AI meter could not give a search back', error.message))
+    }
+  }
+  return !running && !uses.some((use) => PAID.has(use.route) && use.refs?.length)
 }
 
 // A drawing on a new slate that came to nothing (known only after its method has answered: keepActionOpen) ends as a
@@ -267,7 +325,7 @@ export function markEmptyDrawing() {
 
 /**
  * The running request drew nothing, and the person is being told: what it cost them comes back now, not when it ends, so that
- * the words are true. → those words, or '' (past the day's limit, or where nobody is charged)
+ * the words are true. → those words, or '' (where nobody is charged)
  */
 export async function drewNothing() {
   const action = currentAIAction()
@@ -349,7 +407,9 @@ export async function chargeProviderCall(entry) {
   if (!meterOn() || !action) return { stop: false }
   if (action.finished) return { stop: true, abortMessage: UNMETERED_MESSAGE }
   action.sent = true
-  const priced = entry.usage ? { ...entry } : { ...entry, costMicros: action.perCallMicros || action.estimateMicros || 5000 }
+  if (entry.refused === true) action.bill?.wordsRefused()
+  // (billed false: it answered that it did nothing, so nobody pays for it)
+  const priced = entry.billed === false ? { ...entry, costMicros: 0 } : entry.usage ? { ...entry } : { ...entry, costMicros: action.perCallMicros || action.estimateMicros || 5000 }
   // it was over with nothing to show (settleCharges(false)) while this call was still on its way: our own cost as well
   if (action.unpaid) priced.absorbed = true
   // nothing to show for it yet (holdCharges): what it cost waits, and still counts toward the request's ceiling
@@ -407,6 +467,12 @@ async function settle(action, made) {
   for (const entry of waiting) {
     try {
       await meter.record(action, made ? entry : { ...entry, absorbed: true })
+      // a search that was given back (giveBackSearches) while these were being written goes back now
+      const refs = made && entry.back === true ? action.refs?.filter(({ ref }) => ref === entry.ref) ?? [] : []
+      if (refs.length) {
+        action.refs = action.refs.filter(({ ref }) => ref !== entry.ref)
+        await meter.giveBack?.({ action: { ...action, refs, finished: false } })
+      }
     } catch (error) {
       console.error('AI meter could not record a call', error.message) // eslint-disable-line no-console
     }
@@ -467,7 +533,15 @@ export async function chargeMade(entry, make, { usable = Boolean } = {}) {
   // is counted on its own too.
   // and has its money set aside before anything is sent.
   const own = countedAlone(action, entry.kind)
-  const use = own ? await meter.begin(fixedUse(action, entry)) : action
+  const group = groupOf(action)
+  // (at work from here on, not only once its money is set aside: giveBackSearches may ask meanwhile)
+  if (group) group.running += 1
+  let use = action
+  if (own) {
+    try { use = await meter.begin(fixedUse(action, entry)) } catch (error) { if (group) group.running -= 1; throw error }
+    (action.fixedUses ??= []).push(use)
+    group?.uses.push(use)
+  }
   use.sent = true
   let ok = false
   try {
@@ -478,18 +552,29 @@ export async function chargeMade(entry, make, { usable = Boolean } = {}) {
       use.waiting.push(entry)
       use.spentMicros = (use.spentMicros || 0) + costOf(entry)
       ok = true
+      if (!own) group?.entries.push(entry)
     } else if (!failed && usable(made)) {
       const { costMicros = 0 } = await meter.record(use, use.unpaid ? { ...entry, absorbed: true } : entry)
       use.spentMicros = (use.spentMicros || 0) + costMicros
       ok = true
+      if (!own) group?.entries.push(entry)
     } else {
       action.freeRoute = use.route
-      if ((failed ?? made)?.billed !== false) await meter.record(use, { ...entry, absorbed: true })
+      if (failed?.refused === true) use.bill?.wordsRefused()
+      // (one that was made and is no use, `made`, goes on the bill of a request that has one, whenMade: settled as nothing made it is
+      // ours, and counts toward the day's ceilings for that. One that was not made counts apart: no retry of anybody's waits for it)
+      const billed = (failed ?? made)?.billed !== false
+      if (billed || (failed && use.bill)) await meter.record(use, use.bill && failed?.made === true ? entry : { ...entry, ...(!billed && { costMicros: 0 }), absorbed: true, ...(use.bill && { unmade: true }) })
     }
     if (failed) throw failed
     return made
   } finally {
     if (own) await meter.finish(use, { ok })
+    if (group) {
+      group.running -= 1
+      // (it came after the others had gone back)
+      if (group.back) await giveBackJoined(group)
+    }
   }
 }
 

@@ -15,7 +15,7 @@ import { deps } from '../actions/mount'
 import { promptText } from '../ai-control/prompts/index.mjs'
 import { freeTries } from '../design/meteor'
 import { createSwapRuns } from '../design/swap-runs.mjs'
-import { absorbedCapReached, holdCharges, runAIAction, settleCharges } from '../metering/context.mjs'
+import { holdCharges, runAIAction, settleCharges } from '../metering/context.mjs'
 import { actionCeilingMicros, actionEstimateMicros } from '../metering/prices.mjs'
 import { designDrawing } from '../shapes/design-drawing.mjs'
 import { ShapeProblem } from '../shapes/shape-core.mjs'
@@ -39,7 +39,7 @@ async function drawingAt(shareId, userId, noteId) {
 // One request for all three: its estimate and its most are those of as many drawings.
 const runs = createSwapRuns({
   metered: (userId, fn) => runAIAction({ feature: 'shape', kind: 'ai', userId, estimateMicros: SWAP_TAKES * actionEstimateMicros('shape'), ceilingMicros: SWAP_TAKES * actionCeilingMicros('shape'), perCallMicros: actionEstimateMicros('shape') }, fn),
-  holdCharges, settleCharges, overspent: absorbedCapReached,
+  holdCharges, settleCharges,
   misses: freeTries, freeMisses: freeTries.most,
   async draw({ words, how, old, n, again, who, wanted, page }, { signal }) {
     const what = words ? `${words.replace(/[.\s]*$/, '')}.` : `A drawing for a page that says “${page.slice(0, 100)}”.`

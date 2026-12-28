@@ -418,7 +418,7 @@ test('generated images answer the team policy: the agent switch, the provider an
   const asked = images.indexOf('await imagePolicyRefusal(user._id')
   assert.ok(asked > 0, 'image generation asks the team policy')
   assert.ok(asked < images.indexOf('if (!chosen?.connection) return null'), 'before the built-in service is chosen')
-  assert.ok(asked < images.indexOf('const viaConnection = () => imagesFromConnection'), 'before a connection is used')
+  assert.ok(asked < images.indexOf('await generateImages(chosen.connection'), 'before a connection is used')
 })
 
 test('the self-hosted operator\'s workshop model answers the team policy like every other request', () => {

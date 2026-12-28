@@ -84,7 +84,7 @@ test('guests made again and again behind one network address stop at its $2, wha
   }
 })
 
-test('what people who pay ask for in vain is ours, never in the budget free use shares, and has ceilings of its own', async () => {
+test('what people who pay ask for in vain is ours, never in the budget free use shares, and each has a ceiling of their own', async () => {
   const people = ['a', 'b', 'c', 'd', 'e']
   for (const how of ['failed', 'canceled']) {
     const w = await cloud({ person: { included: false }, settings: paying })
@@ -95,65 +95,65 @@ test('what people who pay ask for in vain is ours, never in the budget free use 
     })
     for (const id of people) {
       assert.deepEqual([w.balance(id).balanceMicros, w.balance(id).heldMicros || 0], [RICH, 0], `${how}: nobody is ever charged for it`)
-      assert.ok((w.row(`user:${id}:unmade:${DAY}`).oursMicros || 0) <= PAYER_MICROS, `${how}: ${id}`)
+      const ours = w.row(`user:${id}:unmade:${DAY}`).oursMicros
+      // (the last one needs its usual cost free to start, so it ends a little under, never over)
+      assert.ok(ours <= PAYER_MICROS && ours > PAYER_MICROS - 2 * COST, `${how}: ${id}: ${ours}, also past everybody's $5`)
     }
     const [day, month] = [w.row(`global:${DAY}`), w.row(`global:${MONTH}`)]
-    // (the last one needs its usual cost free to start, so it ends a little under, never over)
-    assert.ok(w.paid() <= givenBackMost() && w.paid() > givenBackMost() - 2 * COST, `${how}: ${w.paid()}`)
+    assert.ok(w.paid() > givenBackMost(), `${how}: ${w.paid()}`)
     assert.deepEqual([day.freeMicros || 0, month.freeMicros || 0], [0, 0], how)
-    assert.deepEqual([day.absorbedMicros, day.unmadeMicros, day.unchargedMicros, month.absorbedMicros, month['absorbedByRoute.balance'] ?? month.absorbedByRoute?.balance], Array(5).fill(w.paid()), how)
+    // (never on the ceiling for failed attempts, past which nobody's request is tried again or given back)
+    assert.equal(day.absorbedMicros || 0, 0, how)
+    assert.deepEqual([day.unmadeMicros, day.unchargedMicros, month.absorbedMicros, month['absorbedByRoute.balance'] ?? month.absorbedByRoute?.balance], Array(4).fill(w.paid()), how)
     assert.equal(budgetLevel({ monthFreeMicros: month.freeMicros || 0, todayFreeMicros: day.freeMicros || 0, budget: DEFAULT_METERING.budget }).level, 0, `${how}: free use goes on for everybody`)
-    assert.match(last, /^Infographics can't be made right now\. Nothing was charged\. Try again tomorrow\.$/)
+    assert.match(last, /^Too many of your infographics today were canceled or could not be made\. Nothing was charged\. Try again tomorrow\.$/)
+    // and the next day they go on
+    w.at.now += 24 * 60 * 60_000
+    assert.equal(await w.ask('a', { fails: true }), 'failed')
   }
-  // one person alone stops at their own
-  const w = await cloud({ person: { included: false }, settings: paying })
-  w.stores.wallets.set('user:a', { balanceMicros: RICH, refundableMicros: 0 })
-  const { last } = await allDay(w, ['a'], (id) => w.ask(id, { fails: true }))
-  assert.ok(w.paid() > PAYER_MICROS - 2 * COST && w.paid() <= PAYER_MICROS, String(w.paid()))
-  assert.match(last, /^Too many of your infographics today were canceled or could not be made\. Nothing was charged\. Try again tomorrow\.$/)
-  // and the next day they go on
-  w.at.now += 24 * 60 * 60_000
-  assert.equal(await w.ask('a', { fails: true }), 'failed')
 })
 
-test('past the $5 somebody who pays and had nothing back today still starts; whoever pays nothing waits, and so does one of those who used it up', async () => {
+test('past the $5 for everybody whoever pays goes on, also with failures of their own that day; free use pauses, and is not charged', async () => {
   const used = ['a', 'b', 'c']
   // on a balance, on Slatebox Pro, in a Business team
   for (const [name, payer] of [['balance', { person: { included: false }, settings: paying }], ['Pro', { person: { pro: true } }], ['Business', { person: { pro: true, pool: { id: 't1', members: 3 } } }]]) {
     const w = await cloud(payer)
     for (const id of [...used, 'd']) w.stores.wallets.set(`user:${id}`, { balanceMicros: name === 'balance' ? RICH : 0, refundableMicros: 0 })
-    w.stores.counters.set(`global:${DAY}`, { unmadeMicros: givenBackMost(), absorbedMicros: givenBackMost() })
+    w.stores.counters.set(`global:${DAY}`, { unmadeMicros: givenBackMost() })
     for (const id of used) w.stores.counters.set(`user:${id}:unmade:${DAY}`, { oursMicros: COST })
-    for (const id of used) await assert.rejects(w.ask(id), /^Error: Infographics can't be made right now\. Nothing was charged\. Try again tomorrow\.$/, `${name}: ${id}`)
-    // the fourth did nothing: theirs is made, and paid for, as ever
-    const planId = await w.ask('d')
-    assert.match(planId, /^p\d+$/, name)
-    assert.equal((await w.plans[1].shown(planId)).route, name === 'balance' ? 'balance' : 'free', name)
-    if (name === 'balance') assert.ok(w.balance('d').balanceMicros < RICH)
-    // and one of theirs that fails is not charged either; from then on they wait like the others
+    for (const id of [...used, 'd']) {
+      const planId = await w.ask(id)
+      assert.match(planId, /^p\d+$/, `${name}: ${id}`)
+      assert.equal((await w.plans[1].shown(planId)).route, name === 'balance' ? 'balance' : 'free', name)
+      if (name === 'balance') assert.ok(w.balance(id).balanceMicros < RICH)
+    }
+    // one of theirs that fails is not charged either, and stops nothing
     const before = JSON.stringify(w.stores.wallets.get('user:d'))
     assert.equal(await w.ask('d', { fails: true }), 'failed')
     assert.equal(JSON.stringify(w.stores.wallets.get('user:d')), before, name)
     assert.equal(w.row(`user:d:unmade:${DAY}`).oursMicros, COST, name)
-    await assert.rejects(w.ask('d'), /Infographics can't be made right now/, name)
+    assert.match(await w.ask('d'), /^p\d+$/, name)
+    // their own $2 holds, and says that it is theirs
+    w.stores.counters.set(`user:a:unmade:${DAY}`, { oursMicros: PAYER_MICROS })
+    await assert.rejects(w.ask('a'), /Too many of your infographics today/, name)
   }
-  // somebody on included use nobody paid for (a server before its switch to Slatebox Pro) waits, with nothing of ours back
+  // somebody on included use nobody paid for (a server before its switch to Slatebox Pro) waits
   const w = await cloud({ person: {} })
   w.stores.counters.set(`global:${DAY}`, { unmadeMicros: givenBackMost() })
-  await assert.rejects(w.ask('m'), /Infographics can't be made right now\. Nothing was charged\. Try again tomorrow\./)
+  await assert.rejects(w.ask('m'), /Free infographics are paused for today\. Nothing was charged\. Try again tomorrow\./)
+  assert.deepEqual([w.paid(), w.holds.size], [0, 0])
   // the free agent allowance has a budget of its own, which the $5 is no part of: a guest there goes on
   const free = await cloud({ person: { anonymous: true, emailVerified: false, included: false } })
   free.stores.counters.set(`global:${DAY}`, { unmadeMicros: givenBackMost() })
   assert.match(await free.ask('g'), /^p\d+$/)
 })
 
-test('three who pay use up the $5 by canceling, one after the other: a fourth who pays is not stopped, and costs us $2 at most', async () => {
+test('people who pay use up the $5 by canceling: nobody else who pays is stopped, nor given less back, and each costs us $2 at most', async () => {
   const w = await cloud({ person: { included: false }, settings: paying })
-  for (const id of ['a', 'b', 'c', 'd']) w.stores.wallets.set(`user:${id}`, { balanceMicros: RICH, refundableMicros: 0 })
+  for (const id of ['a', 'b', 'c', 'd', 'e']) w.stores.wallets.set(`user:${id}`, { balanceMicros: RICH, refundableMicros: 0 })
   const cancel = async (id, server) => assert.equal(await w.plans[server].drop(await w.ask(id, { server }), { userId: id, canceled: true }), true)
-  const { last } = await allDay(w, ['a', 'b', 'c'], cancel)
-  assert.match(last, /right now|Too many of your/)
-  assert.ok(w.row(`global:${DAY}`).unmadeMicros > givenBackMost() - 2 * COST && w.row(`global:${DAY}`).unmadeMicros <= givenBackMost())
+  await allDay(w, ['a', 'b', 'c'], cancel)
+  assert.ok(w.row(`global:${DAY}`).unmadeMicros > givenBackMost())
   const ours = w.paid()
   assert.match(await w.ask('d'), /^p\d+$/)
   await assert.rejects(w.ask('a'), /Try again tomorrow/)
@@ -164,8 +164,7 @@ test('three who pay use up the $5 by canceling, one after the other: a fourth wh
     throw new Error('nothing')
   }))
   assert.deepEqual([w.balance('d').balanceMicros, w.row(`global:${DAY}`).givenBackMicros], [before, 90_000])
-  // many at once from somebody with nothing back yet: their own $2 holds
-  w.stores.wallets.set('user:e', { balanceMicros: RICH, refundableMicros: 0 })
+  // many at once: their own $2 holds
   await Promise.all(Array.from({ length: 30 }, (_, i) => w.ask('e', { fails: true, server: i % 2 }).catch(() => {})))
   assert.ok(w.row(`user:e:unmade:${DAY}`).oursMicros <= PAYER_MICROS)
   assert.equal(w.balance('e').balanceMicros, RICH)
@@ -201,12 +200,11 @@ test('the ceilings are taken before the work starts, in one step: however many b
   near.stores.counters.set(`user:a:unmade:${DAY}`, { oursMicros: PAYER_MICROS - 800_000 })
   assert.deepEqual((await Promise.all([dear(near, 'a', 0), dear(near, 'a', 1)])).map((out) => out.message), ['unusable', 'unusable'])
   assert.ok(near.row(`user:a:unmade:${DAY}`).oursMicros <= PAYER_MICROS, String(near.row(`user:a:unmade:${DAY}`).oursMicros))
-  // fifty people who had something back today already, two each at one moment, with $2 of the $5 left
-  const w = await cloud({ person: { included: false }, settings: paying })
+  // fifty people on free use, two each at one moment, with $2 of everybody's $5 left
+  const w = await cloud({ person: {} })
   const people = Array.from({ length: 50 }, (_, i) => `p${i}`)
   w.stores.counters.set(`global:${DAY}`, { unmadeMicros: givenBackMost() - 2_000_000 })
   for (const id of people) {
-    w.stores.wallets.set(`user:${id}`, { balanceMicros: RICH, refundableMicros: 0 })
     w.stores.counters.set(`user:${id}:unmade:${DAY}`, { oursMicros: 1 })
   }
   const outs = await Promise.all([...people, ...people].map((id, i) => dear(w, id, i % 2)))

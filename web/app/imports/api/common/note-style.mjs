@@ -510,6 +510,13 @@ export function imageFromGeneration(res) {
   return typeof first === 'string' && first ? first : null
 }
 
+/** What the page says when there is none: the server's own sentences, which say what to do next and give no advice about the words
+ *  but where the words were refused. An error without any for a person (a dropped connection, a fault of ours) gets these. */
+export function pictureFailedWords(failed) {
+  const words = String(failed?.reason || (failed instanceof Error ? '' : failed?.message) || '').trim()
+  return words && words !== 'Internal server error' ? words.replace(/([^.!?])$/, '$1.') : 'The picture could not be made. Try again in a minute.'
+}
+
 export function linkPackage(url, { remove = false } = {}) {
   if (remove) return { pkg: { type: 'onNodeLinkRemoved', data: {} } }
   const address = String(url ?? '').trim()

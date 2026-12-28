@@ -58,9 +58,12 @@ Each is kept with one conditional database update, so requests at the same momen
 | Failed infographics in a row before the person who asked waits a little | 6 | `metering.nothingMade.failuresInARow` |
 | Previews canceled in a row, within an hour, before the person who canceled them waits a little | 10 | `metering.nothingMade.canceledInARow` |
 | How long they wait, from the last failure or cancel | 10 minutes | `metering.nothingMade.pauseMinutes` |
+| What pictures a person on the free allowance got nothing of may cost Slatebox a day before new ones are paused | $0.60 | `metering.nothingMade.freePicturesMicros` (micro-dollars) |
+| The same for everyone on the free allowance behind one network address | $2.00 | `metering.nothingMade.freePicturesMicrosPerAddress` |
 | What failed and canceled infographics of one person who pays may cost Slatebox a day | $2 | fixed (`unmade-limit.mjs PAYER_MICROS`) |
 | What everybody's failed and canceled infographics may cost Slatebox a day, half the ceiling for failed attempts | $5 | `metering.absorbed.dailyMicros` |
-| The same for all other requests that made nothing, a count of its own | $5 | `metering.absorbed.dailyMicros` |
+| What all other requests of one person who pays may cost Slatebox a day when they made nothing, before no more of them start | $2 | fixed (`unmade-limit.mjs PAYER_MICROS`) |
+| The most of the day's ceiling for failed attempts that one person, or one network address, can fill | a tenth | fixed (`absorbed.mjs LINE_SHARE`) |
 
 - Making more guest accounts from one place gets no more: they share the address's count, and guest
   accounts are rate-limited per address when they are made. When no caller's address is known (only
@@ -112,11 +115,16 @@ Each is kept with one conditional database update, so requests at the same momen
   find it. Nobody can say yet: they are asked to look before they try again, and the slate is asked once more when the plan's
   30 minutes are over.
 - Slatebox paid the provider either way. On the free allowance Cloud's day and month, and the guests' part of the day, still
-  count it. For a person who pays it is counted with the failed attempts (`absorbedMicros`), outside the budget free use
-  shares, so free use never stops because of it. Two ceilings hold it there: $2 a day for one person, and $5 a day for
-  everybody. Past the $2 that person starts no more infographics that day, and past the $5 nobody on credits or a balance does,
-  except whoever pays (a balance, Slatebox Pro, a Business team) and had none given back that day: others never stop them. The
-  rest read "Nothing was charged. Try again tomorrow." What one may cost is taken on both before
+  count it. For a person who pays the month counts it with the failed attempts (`absorbedMicros`), outside the budget free use
+  shares, so free use never stops because of it. The day counts it apart (`unmadeMicros`), and a picture the image service never
+  made too (`picturesUnmadeMicros`, which pauses nobody): neither fills the day's ceiling for failed attempts, so one person's
+  failures never take a retry, or a request given back, from anybody else. Two ceilings hold it there: $2 a day for one person, and $5 a day for
+  everybody. Past the $2 that person starts no more infographics or pictures that day. The $5 never stops anybody who pays (a balance,
+  Slatebox Pro, a Business team), whatever others or they themselves had given back that day; it pauses only included use nobody
+  paid for: "Free infographics are paused for today. Nothing was charged. Try again tomorrow." The free agent allowance has its own
+  budget, and an own key and an own server know neither ceiling. So what payers' failures may cost in a day is $2 for each of
+  them, with no sum for all; administrators are told when the day's reach $3, and again at
+  $15, which stops nobody. What one may cost is taken on both before
   it starts, in one step, and again before it uses more (`unmadeHeldMicros`), so many at one moment pass neither. One that waits to be kept has taken only
   what it cost. So a person has about four running at once; the next one reads "You have several infographics that are being made or wait to be kept."
   When only running ones fill the $5, the words say to try again in a few minutes.
@@ -130,6 +138,12 @@ Each is kept with one conditional database update, so requests at the same momen
   it was charged for something itself, they say "The infographic was not charged." Nobody waits because of other people on
   their network. Failures a stopped server left behind do not count toward it. Slatebox's own log has a line for each one
   from the first pause on ("[infographics] 6 in a row could not be made for one person"), so that we see it.
+- **A picture on its own** (for a note, a presentation or an infographic) has a row of its own: after 6 in a row that the image service
+  refused or blurred, the person reads "Slatebox couldn't make your last pictures. Nothing was charged. Try again in 10 minutes.", with
+  the minutes that are left, and only their pictures wait. Only refusals of what they asked for count. When the service is
+  out (not reached, no answer in two minutes, too much at once, a key or a credit of ours, an answer with no picture in it), they
+  read "Pictures aren't available right now. Nothing was charged. Try again later.", and nobody waits for it, however often they
+  tried; the log has the reason. A picture that could not be saved counts for nobody either.
 - **A finished preview is charged when it is shown, kept or not**, and says so where it is shown: "This preview was charged,
   whether you keep it or not." Keeping it adds nothing.
 - With `freePreviews` on, a finished preview nobody kept is counted apart from failures, and only so many a day are free (UTC):
@@ -239,11 +253,11 @@ Deploy settings (`settings.json`, checked at start; a wrong value stops the serv
     "guestMicrosPerAddressPerDay": 2000000, "personMicrosPerDay": 600000,
     "guestCloudMicrosPerDay": 7000000, "cloudMicrosPerDay": 20000000
   },
-  "nothingMade": { "freePreviews": false, "perPerson": 5, "perAddress": 5, "perPayer": 20, "failuresInARow": 6, "canceledInARow": 10, "pauseMinutes": 10 }
+  "nothingMade": { "freePreviews": false, "perPerson": 5, "perAddress": 5, "perPayer": 20, "failuresInARow": 6, "canceledInARow": 10, "pauseMinutes": 10, "freePicturesMicros": 600000, "freePicturesMicrosPerAddress": 2000000 }
 }
 ```
 
-`nothingMade` is set here only (`freePreviews` is true or false, the others are whole numbers, 1 to 1000), and the page below does not change it.
+`nothingMade` is set here only (`freePreviews` is true or false, the others are whole numbers, 1 to 1000, the two in micro-dollars up to 1000000000), and the page below does not change it.
 
 **Admin → AI control → Free agent allowance** (shown only where the meter runs) changes any of them without
 a deploy; what is saved there wins over the deploy settings, and "Reset to the deploy settings" removes it.
@@ -285,10 +299,26 @@ the message says so (`metering/not-charged.mjs`). How a request does that depend
 - **a drawing in Ask Slatebox**, which shows its work as it goes: charged as it goes, and given back when it drew nothing (`drewNothing`).
 - **an infographic**: charged when it is put on a slate (`metering/when-made.mjs`).
 - **a design**: charged when its first draft is there (`design/runs.mjs`, `holdCharges`).
-- **a fixed price** (a picture search, a generated picture): `chargeMade`, only for what it gave.
+- **a generated picture** (for a note, in a presentation): a request of its own (`methods/stabilityai.js`), charged once the picture is
+  stored, by `metering/when-made.mjs` as an infographic is, with the same waiting after six in a row and the same two ceilings a day.
+  A presentation's are charged once it is saved, those that are in it, and a late one when it has been added. When it can't be saved, they
+  and the searches for them come back with its plan (`methods/presentations.js analyzePresentation`).
+  An infographic's own picture is charged when it is on the slate.
+- **a fixed price** (a picture search): `chargeMade`, only for what it gave. A search that found nothing costs nothing, nor do a presentation's when none of the pictures they found could be copied.
 - **a public course build**: Slatebox pays the agent, so what comes back is the day's build, or the build's revision.
 
-Slatebox takes over at most 20 such requests and one dollar a day for a person, and half of the absorbed ceiling for everybody
-(`metering/nothing-made.mjs`). Past that a request is charged as any other and says nothing about it. What the free agent requests
+Slatebox takes every such request over (`metering/nothing-made.mjs`): giving back depends on no ceiling, for nobody. What stops is new
+requests. When $2 of a person's own came to nothing in a day, on credits or a balance, they start no more of them until the next and
+read "Too many of your requests to the agent today came to nothing. Nothing was charged. Try again tomorrow." (`meter-core.mjs`).
+Many at one moment can't pass $3: the most each may cost is held on the person's day before it starts (`couldLose`), in one step with
+what came to nothing already, and goes back when it ends. One that finds no room is refused with "You have many requests to the agent
+running right now. Nothing was charged. Try again when one of them is done." A second try that Slatebox makes by itself stops at 20 and
+one dollar a day for a person, and at the day's ceiling for failed attempts, of which one person or address fills a tenth at most, so
+nobody's failures decide for others. A picture service that answers with an error bills nobody, so that counts nowhere. On the free agent requests a picture nobody got
+takes nothing of the person's own day, neither a request nor money, but the day everybody shares knows its cost. So it is counted apart
+(`lostMicros`, `metering/when-made.mjs`), shown nowhere as used and never charged. Before it starts, what it may cost is taken there in
+one step, for the person and for their network address. Past `freePicturesMicros` or `freePicturesMicrosPerAddress` only new free
+pictures stop until the next day. Nobody who pays or uses their own key is held by it, and no refund depends on it. A design keeps
+its own number of free misses a day for each person (`design/README.md freeMisses`). What the free agent requests
 spent stays on the person's day either way, which bounds asks that keep failing. A new place that asks a model has to be entered in
 `scripts/whole-requests.test.mjs`, which says for each of them what happens when it makes nothing.

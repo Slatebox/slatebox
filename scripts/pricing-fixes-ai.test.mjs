@@ -60,7 +60,9 @@ test('C1: an image search inside an own-key AI chat is charged to the free amoun
 })
 
 test('C1: stabilityai and images.search run as their own kinds', () => {
-  assert.match(source('server/methods/stabilityai.js'), /runAIAction\(\{ feature: 'image-generation', kind: 'imageGeneration' \}/)
+  assert.match(source('server/methods/stabilityai.js'), /runAIAction\(\{ feature: 'image-generation', kind: 'imageGeneration', userId: who\.user\._id, apart: true, whenMade: WHEN_MADE \}/)
+  // both image services, the chosen connection's and the built-in one, go through that one place
+  assert.equal(source('server/methods/stabilityai.js').match(/: countedPicture\(|return countedPicture\(/g).length, 2)
   assert.match(source('server/methods/stabilityai.js'), /kind: 'imageGeneration', costMicros: FIXED_PRICES\.imageGeneration/)
   assert.match(source('server/methods/images.js'), /kind: 'imageSearch'/)
 })

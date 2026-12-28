@@ -115,6 +115,18 @@ test('2: the run 3 Miro brief is an infographic ask, made with infographics.crea
   assert.equal(out.writes[0].method, 'infographics.create')
 })
 
+for (const code of ['out_of_scope', 'forbidden', 'not_found', 'not_here']) {
+  test(`2: the program's own slip (${code}) goes back to the agent, which writes the call again; nobody is told it failed`, async (t) => {
+    flagOn(t)
+    // (the first run is Slatebox's own call; the next is a program the agent wrote, which caught the refusal)
+    const turns = [], runs = [{ status: 'failed', calls: [], error: { code: 'needs_approval', message: 'Two numbers have no source.' } }, { status: 'completed', calls: [{ method: 'infographics.create', ok: false, status: 403, code }], context: { writes: [], refusals: [{ method: 'infographics.create', status: 403, code, message: 'That is another slate.' }] } }, madeOne]
+    const out = await execChat({ manifest: MANIFEST, tool: {}, shareId: 'board', board: { nodes: [] }, message: MIRO, history: [], run: async () => runs.shift(),
+      model: async ({ prompts }) => { turns.push(prompts); return { toolCall: { name: 'exec', arguments: { intent: 'i', code: 'return await slatebox.infographics.create({ shareId: "board", brief: "Miro vs Slatebox" })' } } } } })
+    assert.equal(turns.length, 2, 'the agent is asked again')
+    assert.equal(out.writes[0].method, 'infographics.create')
+  })
+}
+
 test('2: the meter\'s refusal (run 3: ai-today) is the person\'s to hear; the model never draws the infographic as notes', async (t) => {
   flagOn(t)
   const refusal = { code: 'ai-today', message: 'You have used today\'s Pro credits for the agent. Add your own key or top up in your profile.' }

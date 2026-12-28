@@ -9,7 +9,7 @@ import { Slatebox } from 'slateboxjs'
 import CONSTANTS from '../../api/common/constants'
 import initAIConversation from '../../api/common/initAIConversation'
 import { adhocKind } from '../../api/common/adhoc-kind.mjs'
-import { imageFromGeneration } from '../../api/common/note-style.mjs'
+import { imageFromGeneration, pictureFailedWords } from '../../api/common/note-style.mjs'
 import { usePayAction } from './PayNotice'
 
 import {
@@ -73,7 +73,7 @@ const AdHocAINodes = forwardRef(({ slate, collaborator }, ref) => {
           setTimeout(() => {
             setGlobalMessage({
               visible: true,
-              text: `Error generating image: ${res[0].message}. Please check your prompt and try again.`,
+              text: pictureFailedWords(res[0]),
               severity: 'error',
               autoHide: 10000,
             })
@@ -98,7 +98,7 @@ const AdHocAINodes = forwardRef(({ slate, collaborator }, ref) => {
         const paid = payAction(err, { from: 'image', retry: () => adhocAINodes(pkgs) })
         setGlobalMessage({
           visible: true,
-          text: paid ? err.reason : `Error generating image: ${err.reason || err.message}. Please check your prompt and try again.`,
+          text: paid ? err.reason : pictureFailedWords(err),
           severity: paid ? 'warning' : 'error',
           autoHide: paid ? 30000 : 10000,
           ...(paid && { action: paid }),

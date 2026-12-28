@@ -23,7 +23,8 @@ import fetch from 'node-fetch'
 import { auxCredential, guardedFetch, resolveRequestConnection } from '../methods/ai/ai-settings'
 import { aiProviders } from '../config/index.cjs'
 import { effortFor } from '../methods/ai/effort.mjs'
-import { generateImages } from '../methods/ai/image-connection.mjs'
+import { generateImages, ImageConnectionError, PICTURES_OUT, whyNoPicture } from '../methods/ai/image-connection.mjs'
+import { askImageService } from '../methods/ai/image-service.mjs'
 import { cleanPhoto } from '../common/photo-clean.mjs'
 import { surfaceFor } from '../methods/ai/connections.mjs'
 import { imagePolicyRefusal } from '../agent-policy/images.mjs'
@@ -143,9 +144,13 @@ async function makePictureWith(storePicture, principal, { prompt, width, height,
   const feature = METER_FEATURES.hero
   const makeWith = async (action) => {
     // the binding's image quality, else low: a hero is one picture behind a page's words (GPT Image models only)
-    const made = chosen?.connection
-      ? await generateImages(chosen.connection, { prompt, width, height, quality: chosen.connection.imageQuality || HERO_QUALITY }, { fetch: guardedFetch(chosen.rules) })
-      : [await stabilityPicture(builtin.apiKey, { prompt, width, height })]
+    const made = await (chosen?.connection
+      ? generateImages(chosen.connection, { prompt, width, height, quality: chosen.connection.imageQuality || HERO_QUALITY }, { fetch: guardedFetch(chosen.rules) })
+      : stabilityPicture(builtin.apiKey, { prompt, width, height }).then((picture) => [picture])).catch(async (error) => {
+      // no picture: ours, whoever pays, and on their bill when one was made that is no use (metering/context.mjs chargeMade)
+      if (!chosen?.own) await chargeProviderCall({ ref: `infographic_hero_${Random.id()}`, provider: chosen?.connection ? chosen.provider || 'images' : 'images', model, absorbed: error.made !== true, unmade: error.made !== true, billed: error.billed !== false, refused: error.refused === true })
+      throw error
+    })
     const bytes = made[0]
     // a picture priced from the tokens its answer reports (GPT Image models: the model's prices in AI control);
     // a picture with no token count takes the surface's estimate (context.mjs chargeProviderCall)
@@ -158,7 +163,10 @@ async function makePictureWith(storePicture, principal, { prompt, width, height,
     // written again from its pixels as every photo is (no metadata), at its true size. If it can't be, or can't be
     // stored, nobody got a picture and nobody is charged (whenMade)
     const cleaned = await cleanPhoto(bytes, { who: userId })
-    const stored = await storePicture({ userId, bytes: cleaned.bytes, type: cleaned.type, ext: cleaned.ext })
+    const stored = await storePicture({ userId, bytes: cleaned.bytes, type: cleaned.type, ext: cleaned.ext }).catch((error) => {
+      console.error('[infographics] a picture could not be stored', error.message)
+      throw new ImageConnectionError('The picture could not be saved.', { made: true })
+    })
     return { url: stored.url, key: stored.key, width: cleaned.width, height: cleaned.height, model, bill: billNow(), cost: { route: action?.route || 'unmetered', micros: Math.round(action?.spentMicros || 0) } }
   }
   try {
@@ -166,7 +174,11 @@ async function makePictureWith(storePicture, principal, { prompt, width, height,
   } catch (error) {
     const refusal = meterRefusal(error)
     if (refusal instanceof InfographicError) return { refused: 'allowance', status: refusal.status, message: refusal.message, ...(refusal.details && { details: refusal.details }) }
-    if (error?.name === 'ImageConnectionError' || error?.constructor?.name === 'ImageConnectionError') return { refused: 'failed', status: 502, message: nothingMadeWords(`${model}: ${error.message}`, error.unmade || {}) }
+    if (error instanceof ImageConnectionError && error.outage && !chosen?.own) {
+      console.error('[infographics] the image service is out:', model, error.message)
+      return { refused: 'failed', status: 502, message: `${nothingMadeWords(PICTURES_OUT, { ...error.unmade, again: false })} Try again later.` }
+    }
+    if (error instanceof ImageConnectionError) return { refused: 'failed', status: 502, message: nothingMadeWords(whyNoPicture(error, error.refused || error.outage ? model : ''), error.unmade || {}) }
     // (the picture was made but could not be read here)
     if (error?.name === 'PhotoRefused') return { refused: 'failed', status: error.status, message: nothingMadeWords(error.message, error.unmade || {}) }
     throw error
@@ -176,18 +188,11 @@ async function makePictureWith(storePicture, principal, { prompt, width, height,
 // The built-in image service's picture (methods/stabilityai.js makes it the same way for Generating images): one
 // picture at the hero's shape, sides a multiple of 64 from 256 to 1024. → Buffer
 const side = (n) => Math.min(1024, Math.max(256, Math.round(n / 64) * 64))
-async function stabilityPicture(apiKey, { prompt, width, height }) {
+function stabilityPicture(apiKey, { prompt, width, height }) {
   const scale = 1024 / Math.max(width, height, 1)
-  const response = await fetch(Meteor.settings.stabilityai?.endpoint || aiProviders.stabilityai.endpoint, {
-    method: 'POST',
-    redirect: 'error',
-    headers: { 'Content-Type': 'application/json', Authorization: apiKey },
-    body: JSON.stringify({ width: side(width * scale), height: side(height * scale), text_prompts: [{ text: prompt, weight: 1 }] }),
-  })
-  const json = await response.json().catch(() => null)
-  const b64 = json?.artifacts?.[0]?.base64
-  if (!response.ok || typeof b64 !== 'string') throw Object.assign(new Error(json?.message || `The image service answered HTTP ${response.status}.`), { name: 'ImageConnectionError' })
-  return Buffer.from(b64, 'base64')
+  return askImageService({
+    endpoint: Meteor.settings.stabilityai?.endpoint || aiProviders.stabilityai.endpoint, apiKey, prompts: [prompt], width: side(width * scale), height: side(height * scale),
+  }, { fetch })
 }
 
 /** deps.infographics. storePicture: deps.photos.store (the editor's upload names, so the note's photo is allowed). */

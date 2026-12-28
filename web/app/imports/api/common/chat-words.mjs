@@ -122,7 +122,7 @@ const SAYS_NEXT = /\b(try again|say it another way|say more|ask again|ask for|by
 
 const MADE = /^It (is on your slate|was made), though/
 // After many failures in a row (server/metering/unmade-limit.mjs pausedFor): a whole answer already.
-const WAITS = /^Slatebox couldn't make this one\./
+const WAITS = /^Slatebox couldn't make (?:this one|your last pictures)\./
 /** Words about a save whose answer was lost (server/infographics/budget.mjs failedWords): only the slate can say, so nothing else is said of it. */
 export const ANSWER_LOST = /\bthe answer to saving it was lost\b/i
 

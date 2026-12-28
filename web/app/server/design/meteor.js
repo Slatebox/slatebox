@@ -5,7 +5,7 @@ import { Meteor } from 'meteor/meteor'
 import { Mongo } from 'meteor/mongo'
 import req from '../methods/ai/req'
 import { resolveRequestConnection, surfaceOffFor } from '../methods/ai/ai-settings'
-import { absorbedCapReached, holdCharges, meterOn, runAIAction, settleCharges } from '../metering/context.mjs'
+import { holdCharges, meterOn, runAIAction, settleCharges } from '../metering/context.mjs'
 import { aiPrice } from '../metering/prices.mjs'
 import { snapshotHolder } from '../ai-control/index.mjs'
 import { tooDear } from './budget.mjs'
@@ -64,7 +64,7 @@ export const teamLogo = createTeamLogo({
 const runs = createDesignRuns({
   store,
   metered: (opts, fn) => runAIAction({ feature: 'design', kind: 'ai', ...opts }, fn),
-  holdCharges, settleCharges, overspent: absorbedCapReached,
+  holdCharges, settleCharges,
   ask,
   picture: pictureOf, pixels: pixelsOf, examples: examplesFor, pages: designHere,
 })

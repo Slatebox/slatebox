@@ -139,7 +139,12 @@ test('nothing is served by Slatebox\'s key while counted as own: the request, th
   assert.match(meteor, /const VAULT = Boolean\(master\)/)
   assert.match(meteor, /return server\?\.ownProviders === true/)
   assert.match(meteor, /resolveMetering\(\{ stored, deploy: Meteor\.settings\.metering, ownKeys: await ownKeysOn\(\) \}\)/)
-  assert.match(app('server/methods/stabilityai.js'), /return chosen\.own \? viaConnection\(\) : runAIAction/)
+  // a picture leaves the meter only on the person's own connection; every other one is counted, and the counting is the meter's
+  const pictures = app('server/methods/stabilityai.js')
+  assert.match(pictures, /return chosen\.own \? orWhyNot\(\{ \.\.\.who, own: true \}, \(\) => storedPicture\(user, ask\)\) : countedPicture\(who, ask, unpaid\)/)
+  assert.equal(pictures.match(/own: true/g).length, 1)
+  const counted = pictures.slice(pictures.indexOf('async function countedPicture'), pictures.indexOf('const side ='))
+  assert.match(counted, /await runAIAction\(\{ feature: 'image-generation'/)
 })
 
 // ---------- AI settings on Cloud ----------

@@ -241,7 +241,8 @@ test('every other place with the sentence is one where Stripe has said no, or wh
     // meter adds the sentence only when it has taken nothing (whole-requests.test.mjs, infographic-nothing-made.test.mjs)
     'web/app/server/metering/not-charged.mjs': 2,
     // and the short stop after several that failed one after another, or too many that came to nothing: nothing was asked for,
-    // and none of those was charged
+    // and none of those was charged (said in one place, once for who pays and once for everybody else). And twice where free
+    // pictures are paused for the day, a person's or a network's: no card is asked, and none of those was charged either
     'web/app/server/metering/unmade-limit.mjs': 4,
     // a finished preview nobody came to look at: what it held went back when its wait was over (nothing-made-ceilings.test.mjs)
     'web/app/server/methods/canvas-conversation.js': 1,

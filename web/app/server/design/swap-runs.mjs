@@ -19,7 +19,7 @@ const KEEP_MS = 5 * 60_000
 class NothingMade extends Error {}
 
 /**
- * deps: { metered(userId, fn), holdCharges(), settleCharges(made), overspent(), misses: { count(userId), add(userId) }, freeMisses(),
+ * deps: { metered(userId, fn), holdCharges(), settleCharges(made), misses: { count(userId), add(userId) }, freeMisses(),
  *   draw({ ...asked, how, n, again }, { signal }) → a candidate { candidateId, title, svg, tokens?, fit?, width, height }, now?, beatMs?, leftMs?, warn? }
  */
 export function createSwapRuns(deps) {
@@ -43,7 +43,7 @@ export function createSwapRuns(deps) {
   async function work(run, asked, begun) {
     const { userId } = run
     let settled = false
-    const free = await Promise.all([deps.misses.count(userId), deps.overspent()]).then(([count, over]) => count < deps.freeMisses() && !over, () => false)
+    const free = await deps.misses.count(userId).then((count) => count < deps.freeMisses(), () => false)
     const held = free && deps.holdCharges()
     run.free = Boolean(held)
     begun()

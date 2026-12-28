@@ -4,6 +4,7 @@
 import { meterAmounts } from './prices.mjs'
 import { dayKey, monthKey } from './policy.mjs'
 import { takeFromHold } from './holds.mjs'
+import { lineShare } from './absorbed.mjs'
 
 const MONTH_FIELD = { ai: 'aiMicros', imageSearch: 'aiMicros', imageGeneration: 'aiMicros', voice: 'voiceMinutes', video: 'videoMinutes' }
 
@@ -29,7 +30,9 @@ export function meterEvent({ ref, payer, actorId, kind, route, feature, model, u
 // never pauses anyone else's free use. Admin totals show both.
 // pool: a Business team's pool (pool.mjs) a call started on: its minutes count on the team's month.
 // absorbedFrom: on the 'absorbed' route, the route the request ran on (free, balance, ...), kept on the event.
-export async function recordUsage(io, { payer, actorId, kind, route, feature, units, now, hold = null, pro = false, pool = null, absorbedFrom = null, ...use }) {
+// unmade: a picture that was not made. The day counts it apart (picturesUnmadeMicros), never toward the ceiling past which
+// nobody's request is tried again (absorbed.mjs).
+export async function recordUsage(io, { payer, actorId, kind, route, feature, units, now, hold = null, pro = false, pool = null, absorbedFrom = null, unmade = false, ...use }) {
   const { event, amounts } = meterEvent({ payer, actorId, kind, route, feature, units, now, absorbedFrom, ...use })
   const { month, day } = event
   if (!await io.insertEvent(event)) return { duplicate: true }
@@ -112,7 +115,9 @@ export async function recordUsage(io, { payer, actorId, kind, route, feature, un
   if (route === 'absorbed') {
     const from = `absorbedByRoute.${String(absorbedFrom ?? 'unknown').replace(/[^A-Za-z0-9]/g, '_')}`
     await io.inc(`global:${month}`, { absorbedMicros: amounts.costMicros, [`absorbedByKind.${kind}`]: amounts.costMicros, [from]: amounts.costMicros })
-    await io.inc(`global:${day}`, { absorbedMicros: amounts.costMicros })
+    // on the day's ceiling (absorbed.mjs) no more than one person's share of it
+    const counted = unmade ? amounts.costMicros : await lineShare(io, { person: actorId ?? payer.id, address: hold?.keys?.address, costMicros: amounts.costMicros, day, now, dailyMicros: use.settings?.absorbed?.dailyMicros })
+    if (counted) await io.inc(`global:${day}`, { [unmade ? 'picturesUnmadeMicros' : 'absorbedMicros']: counted })
   }
   let debit = null
   if (route === 'balance' && amounts.chargeMicros > 0) {

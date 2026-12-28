@@ -39,12 +39,12 @@ function charging(model) {
   }
 }
 
-async function world({ which = 'bakery', overrides, meter = {}, config = {}, now, routes = ROUTES, overspent = async () => false, rows = createMemoryCollection('designRuns'), beatMs = 5 } = {}) {
+async function world({ which = 'bakery', overrides, meter = {}, config = {}, now, routes = ROUTES, rows = createMemoryCollection('designRuns'), beatMs = 5 } = {}) {
   installMeter(null)
   const w = meter ? await meterWorld(meter) : null
   const store = createRunStore(rows, { ...(now && { now }) })
   const model = standIn(which, overrides)
-  const runs = createDesignRuns({ store, metered: (opts, fn) => runAIAction({ feature: 'design', kind: 'ai', ...opts }, fn), holdCharges, settleCharges, overspent, ask: charging(model), picture: pictureOf, pixels: pixelsOf, examples: async () => [], beatMs, warn() {} })
+  const runs = createDesignRuns({ store, metered: (opts, fn) => runAIAction({ feature: 'design', kind: 'ai', ...opts }, fn), holdCharges, settleCharges, ask: charging(model), picture: pictureOf, pixels: pixelsOf, examples: async () => [], beatMs, warn() {} })
   // page: their page asks after the run until it ends, as watch.mjs does; false: it was closed
   const start = async ({ page = true, ...more } = {}) => {
     made += 1
@@ -93,15 +93,16 @@ test('a run that never had a design costs the person nothing: not a cent, not a 
   }
 })
 
-test('failing on purpose is not free for ever: past the day\'s misses, or our own ceiling, a run is charged as any request', async () => {
+test('failing on purpose is not free for ever: past the person\'s own misses of the day a run is charged as any request; nobody else\'s failures decide it', async () => {
   const overrides = { idea: () => ({ message: { content: 'no' }, usage: { inputTokens: 3000, outputTokens: 500 } }) }
   const { w, start } = await world({ meter: { person: { included: true } }, overrides, config: { freeMisses: 2 } })
   for (let i = 0; i < 3; i += 1) await (await start()).done
   assert.equal(kinds(w).absorbed, 4)
   assert.equal(kinds(w).free, 2)
-  const full = await world({ meter: { person: { included: true } }, overrides, overspent: async () => true })
+  const full = await world({ meter: { person: { included: true } }, overrides })
+  full.w.stores.counters.set(`global:${dayKey(NOW)}`, { absorbedMicros: 50_000_000, givenBackMicros: 50_000_000 })
   await (await full.start()).done
-  assert.deepEqual(Object.keys(kinds(full.w)), ['free'])
+  assert.deepEqual(Object.keys(kinds(full.w)), ['absorbed'])
 })
 
 test('the meter says no before anything is sent, and nothing is left behind', async () => {

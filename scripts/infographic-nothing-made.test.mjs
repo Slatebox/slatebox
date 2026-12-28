@@ -71,7 +71,12 @@ stand('server/metering/meteor', {
 })
 stand('server/methods/ai/ai-settings', { resolveRequestConnection: async () => connection, auxCredential: async () => null, guardedFetch: () => fetch })
 stand('server/ai-control/index.mjs', { snapshotHolder: { current: () => null } })
-stand('server/methods/ai/image-connection.mjs', { generateImages: async () => Object.assign([Buffer.from('p')], { usage: { inputTokens: 100, outputTokens: 1000, totalTokens: 1100 } }) })
+const { ImageConnectionError, PICTURES_OUT, whyNoPicture } = await import('../web/app/server/methods/ai/image-connection.mjs?real')
+/** The image service did not take what was asked for. */
+const NOT_TAKEN = async () => { throw new ImageConnectionError('The image service blurred this picture, so it was not used. Say it another way.', { made: true, refused: true }) }
+const PICTURE = async () => Object.assign([Buffer.from('p')], { usage: { inputTokens: 100, outputTokens: 1000, totalTokens: 1100 } })
+let picture = PICTURE
+stand('server/methods/ai/image-connection.mjs', { generateImages: () => picture(), ImageConnectionError, PICTURES_OUT, whyNoPicture })
 stand('server/common/photo-clean.mjs', { cleanPhoto: async (bytes) => ({ bytes, type: 'image/png', ext: 'png', width: 10, height: 10 }) })
 stand('server/agent-policy/images.mjs', { imagePolicyRefusal: async () => null })
 setDbPriceSource((name) => (name === 'planner' ? { inPerMillion: 8, outPerMillion: 40, id: 'planner' } : null))
@@ -181,11 +186,12 @@ async function start(payer, { settings = {}, keys = {}, meterOff = false } = {})
 const row = (key) => w.stores.counters.get(key) || {}
 const DAY = dayKey(NOW)
 /** What made nothing, as its events say: Slatebox's own. */
-const ourOwn = () => [...w.events.values()].filter((event) => event.route === 'absorbed').reduce((n, event) => n + event.costMicros, 0)
+const ourOwn = () => [...w.events.values()].filter((event) => event.route === 'absorbed' && event.feature !== 'infographic-hero').reduce((n, event) => n + event.costMicros, 0)
 /**
  * What the person, their team, their network and their wallets have been charged, and what is held anywhere. On the free
  * agent allowance what made nothing stays under the caps it was asked under: the person's day, and a guest's network
- * address, hold it on top (a row that let it go is under zero here).
+ * address, hold it on top (a row that let it go is under zero here). A picture takes nothing of their day: it has a stop of its
+ * own (unmade-limit.mjs freePicturesMicros; the lead, 2026-12-28), which the pictures' test below looks at.
  */
 function charged() {
   const stays = onAllowance ? ourOwn() : 0
@@ -376,6 +382,7 @@ for (const [who, payer] of Object.entries(PAYERS)) {
       assert.deepEqual(charged(), total, label)
       cloudAddsUp({ unchargedMicros: made ? 0 : cost, label })
       endedOnce(who, { failed: !made && !(seen && !inside), discarded: seen && !inside }, label)
+      if (hero) assert.equal(row(`user:u1:unmade:${DAY}`).lostMicros || 0, onAllowance && !made ? cost : 0, `${label}: it brings the stop of free pictures nearer`)
     }
   })
 }
@@ -475,6 +482,7 @@ test('a failure is never charged and counts against no allowance, whoever pays a
   }
 })
 
+const PICTURES_WAIT = "Slatebox couldn't make your last pictures. Nothing was charged. Try again in 10 minutes."
 const PAUSED = (paid = false, change = true) => `Slatebox couldn't make this one. ${paid ? 'The infographic was not charged.' : 'Nothing was charged.'} Try again in a few minutes${change ? ', or change the text' : ''}.`
 const isPaused = (words) => (e) => { assert.deepEqual([e.code, e.status, e.message], ['infographic-limit', 429, words]); assert.equal(e.details?.pay, undefined, 'and offers no way to pay') }
 const failing = async (s, n, brief) => { for (let i = 0; i < n; i++) await refuses(() => s.create({ brief: typeof brief === 'function' ? brief(i) : brief }), (e) => assert.match(e.message, /^The model did not answer\./)) }
@@ -524,9 +532,11 @@ test('twelve failures in a row, each with another text: every text waits then, a
 test('a picture that cannot be made, again and again, waits too: it has no text to change', async () => {
   const s = await start(PAYERS['own balance'])
   await s.slates.deleteMany({}); await s.slates.insertOne(structuredClone(drawn))
-  storing = async () => { throw new Error('storage is down') }
-  for (let i = 0; i < 6; i++) await refuses(() => s.act('infographics.hero', {}), (e) => assert.match(e.message, /could not be made\. Nothing was charged\./))
-  await refuses(() => s.act('infographics.hero', {}), (e) => assert.equal(e.message, PAUSED(false, false)))
+  picture = NOT_TAKEN
+  try {
+    for (let i = 0; i < 6; i++) await refuses(() => s.act('infographics.hero', {}), (e) => assert.match(e.message, /Say it another way\. Nothing was charged\./))
+    await refuses(() => s.act('infographics.hero', {}), (e) => assert.equal(e.message, PICTURES_WAIT))
+  } finally { picture = PICTURE }
   assert.deepEqual(charged(), NOTHING)
 })
 
@@ -775,7 +785,7 @@ test('every ending of ours says what it did not cost and what to do next: laying
     'the agent cannot tell what to change': [true, (s) => { answers.edit_infographic = { title: 'No summary' }; return update(s) }, (free) => `${PLAN_REFUSALS.edit_unusable} ${free}`],
     'the plan cannot be used': [false, (s) => { answers.plan_infographic = GUESSED; return s.create() }, (free) => `${PLAN_REFUSALS.plan_unusable} ${free}`],
     'the plan is cut off twice': [false, (s) => { answers.plan_infographic = { abort: true, shape: true }; return s.create() }, (free) => `${PLAN_REFUSALS.plan_incomplete} ${free}`],
-    'a picture cannot be stored': [true, (s) => { storing = async () => { throw new Error('storage is down') }; return s.act('infographics.hero', {}) }, (free) => `The picture could not be made. ${free} ${AGAIN}`],
+    'a picture cannot be stored': [true, (s) => { storing = async () => { throw new Error('storage is down') }; return s.act('infographics.hero', {}) }, (free) => `The picture could not be saved. ${free} ${AGAIN}`],
     'a picture cannot be placed': [true, (s) => { s.wrong.before = lost(); return s.act('infographics.hero', {}) }, (free) => `The picture could not be made. ${free} ${AGAIN}`],
     'a picture was placed and the answer lost': [true, (s) => { s.wrong.after = lost(); return s.act('infographics.hero', {}) }, () => LOST],
   }
@@ -1564,11 +1574,9 @@ test('after six pictures that failed a text of its own goes through, as the word
   const s = await start(PAYERS['own balance'])
   const onBoard = async () => { await s.slates.deleteMany({}); await s.slates.insertOne(structuredClone(drawn)) }
   await onBoard()
-  const working = storing
-  storing = async () => { throw new Error('storage is down') }
+  picture = NOT_TAKEN
   for (let i = 0; i < 6; i++) await refuses(() => s.act('infographics.hero', {}))
-  await refuses(() => s.act('infographics.hero', {}), (e) => assert.equal(e.message, PAUSED(false, false)))
-  storing = working
+  await refuses(() => s.act('infographics.hero', {}), (e) => assert.equal(e.message, PICTURES_WAIT)).finally(() => { picture = PICTURE })
   assert.equal((await s.create({ brief: 'How bread rises', mode: 'preview' })).body.outcome, 'preview')
   // six changes that failed: the same words wait, other words are tried
   const again = await start(PAYERS['own balance'])

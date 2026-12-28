@@ -18,7 +18,7 @@ import { createSlateSaveCore } from '../web/app/server/slate-save-core.mjs'
 
 const asked = { pictures: [], icons: [], made: [] }
 const PICTURE = { link: 'https://example.org/a.jpg', title: 'A', displayLink: 'example.org', image: { width: 200, height: 100, thumbnailLink: 'https://example.org/t.jpg', contextLink: 'https://example.org' } }
-meteor.mock('node-fetch', { default: async (url) => { if (String(url).includes('stability')) { asked.made.push(String(url)); return { ok: true, json: async () => ({ artifacts: [{ base64: 'iVBORw0KGgo=' }] }) } } asked.pictures.push(String(url)); return { ok: true, json: async () => ({ items: [PICTURE], queries: {} }) } } })
+meteor.mock('node-fetch', { default: async (url) => { if (String(url).includes('stability')) { asked.made.push(String(url)); return { ok: true, json: async () => ({ artifacts: [{ base64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' }] }) } } asked.pictures.push(String(url)); return { ok: true, json: async () => ({ items: [PICTURE], queries: {} }) } } })
 meteor.mock('oauth', { default: { OAuth: class { get(url, a, b, done) { asked.icons.push(String(url)); done(null, JSON.stringify({ icons: [] })) } } } })
 meteor.mock('sharp', { default: () => { throw new Error('sharp is not loaded in this test') } })
 meteor.mock('server/common/s3Utils', { putS3Object: async () => {}, deleteS3Object() {}, listS3Keys() {}, readS3Object() {}, openS3Object() {}, s3ObjectExists() {}, createCloudFrontInvalidation() {} })
@@ -351,7 +351,7 @@ test('door 8, the picture maker (a note\'s Make a picture, a presentation\'s): r
   await make(member, 'members-own')
   assert.equal(asked.made.length, 2)
   const deck = readFileSync(new URL('../web/app/server/methods/presentations.js', import.meta.url), 'utf8')
-  assert.match(deck, /generateImagesFor\(user, \{[^}]*, slateShareId \}\)/)
+  assert.match(deck, /generateImagesFor\(user, \{[^}]*, slateShareId \}[,)]/)
 })
 
 test('door 9, an infographic\'s hero picture: refused before a connection is looked up or anything is metered, and the use goes back', async (t) => {
@@ -803,14 +803,14 @@ test('every place that has a picture made asks the rule first: a new one fails h
   const files = ['web/app/server/', 'enterprise/'].flatMap((dir) => readdirSync(new URL(dir, root), { recursive: true })
     .filter((name) => /\.(m?js|cjs)$/.test(name) && !/(^|\/)(node_modules|generated)\//.test(name)).map((name) => dir + name))
   // what makes a picture, or is asked on the way to one: a call to it, or the built-in service's address
-  const MAKERS = /(?<!function )\b(?:generateImages|stabilityPicture|imagePolicyRefusal)\(|stabilityai\.endpoint|auxCredential\('stability'\)/g
+  const MAKERS = /(?<!function )\b(?:generateImages|askImageService|stabilityPicture|imagePolicyRefusal)\(|stabilityai\.endpoint|auxCredential\('stability'\)/g
   const found = {}
   for (const file of files) {
     const count = [...readFileSync(new URL(file, root), 'utf8').matchAll(MAKERS)].length
     if (count) found[file] = count
   }
   const ADVICE = 'a new way to a made picture: ask classroom/outside-search-meteor.js first (making: true, with the slate), add its door above, then list it here'
-  assert.deepEqual(found, { 'web/app/server/infographics/meteor.js': 5, 'web/app/server/methods/stabilityai.js': 4 }, ADVICE)
+  assert.deepEqual(found, { 'web/app/server/infographics/meteor.js': 6, 'web/app/server/methods/stabilityai.js': 5 }, ADVICE)
   const source = (file) => readFileSync(new URL(file, root), 'utf8')
   // a maker under a new name still needs an address to send to, or a job that asks for a picture model
   const ADDRESS = /images\/(?:generations|edits|variations)|api\.stability\.ai|text-to-image|v1\/generation\//
@@ -819,7 +819,7 @@ test('every place that has a picture made asks the rule first: a new one fails h
   assert.deepEqual(jobs, ['images', 'images.accent'], ADVICE)
   const from = (text, start) => { assert.ok(text.includes(start), start); return text.slice(text.indexOf(start)) }
   const before = (text, rule, ...later) => { for (const word of later) assert.ok(text.indexOf(rule) > 0 && text.indexOf(rule) < text.indexOf(word), `${rule} comes before ${word}`) }
-  before(from(source('web/app/server/methods/stabilityai.js'), 'async function imagesFromChoice('), 'await refuseOutsideSearch({', 'resolveRequestConnection(', 'imagePolicyRefusal(', 'imagesFromConnection(')
+  before(from(source('web/app/server/methods/stabilityai.js'), 'async function imagesFromChoice('), 'await refuseOutsideSearch({', 'resolveRequestConnection(', 'imagePolicyRefusal(', 'generateImages(')
   before(from(source('web/app/server/methods/stabilityai.js'), 'export async function generateImagesFor('), 'imagesFromChoice(', "auxCredential('stability')", 'stabilityai.endpoint')
   before(from(source('web/app/server/infographics/meteor.js'), 'async function makePictureWith('), 'await agentMakingRefusal({', 'resolveRequestConnection(', "auxCredential('stability')", 'imagePolicyRefusal(', 'runAIAction(', 'generateImages(', 'stabilityPicture(')
 })

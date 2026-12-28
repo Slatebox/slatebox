@@ -33,7 +33,7 @@ async function world({ overrides, config = {}, pages = true, chooseMs } = {}) {
   const store = createRunStore(rows)
   const model = standIn('bakery', overrides)
   let n = 0
-  const runs = createDesignRuns({ store, metered: (opts, fn) => runAIAction({ feature: 'design', kind: 'ai', ...opts }, fn), holdCharges, settleCharges, overspent: async () => false, pages: () => pages, chooseMs,
+  const runs = createDesignRuns({ store, metered: (opts, fn) => runAIAction({ feature: 'design', kind: 'ai', ...opts }, fn), holdCharges, settleCharges, pages: () => pages, chooseMs,
     ask: async (step, request, options) => {
       const answer = await model.ask(step, request, options)
       n += 1

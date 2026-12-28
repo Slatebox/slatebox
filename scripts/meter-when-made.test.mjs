@@ -562,15 +562,17 @@ test('the last request of the day: an infographic inside an ask that took it sti
 })
 
 test('the limit: the server\'s settings, then an administrator\'s; a wrong setting stops the start, a wrong stored one is left out', () => {
-  const usual = { freePreviews: false, perPerson: 5, perAddress: 5, perPayer: 20, failuresInARow: 6, canceledInARow: 10, pauseMinutes: 10 }
+  const usual = { freePreviews: false, perPerson: 5, perAddress: 5, perPayer: 20, failuresInARow: 6, canceledInARow: 10, pauseMinutes: 10, freePicturesMicros: 600_000, freePicturesMicrosPerAddress: 2_000_000 }
   assert.deepEqual(resolveMetering({}).nothingMade, usual)
   assert.deepEqual(DEFAULT_NOTHING_MADE, usual)
   assert.deepEqual(resolveMetering({ deploy: { nothingMade: { perPerson: 3, failuresInARow: 4 } } }).nothingMade, { ...usual, perPerson: 3, failuresInARow: 4 })
   assert.deepEqual(resolveMetering({ deploy: { nothingMade: { perPerson: 3 } }, stored: { nothingMade: { perPerson: 8, perAddress: 20, perPayer: 30, pauseMinutes: 2 } } }).nothingMade, { ...usual, perPerson: 8, perAddress: 20, perPayer: 30, pauseMinutes: 2 })
   for (const wrong of [0, -1, 1.5, '5', 5000]) {
-    for (const key of Object.keys(usual).filter((name) => name !== 'freePreviews')) assert.throws(() => resolveNothingMade({ deploy: { [key]: wrong } }), new RegExp(`metering\\.nothingMade\\.${key} .* whole number`))
+    for (const key of Object.keys(usual).filter((name) => name !== 'freePreviews' && !(/Micros/.test(name) && wrong === 5000))) assert.throws(() => resolveNothingMade({ deploy: { [key]: wrong } }), new RegExp(`metering\\.nothingMade\\.${key} .* whole number`))
     assert.deepEqual(resolveNothingMade({ stored: { perPerson: wrong } }), DEFAULT_NOTHING_MADE)
   }
+  assert.throws(() => resolveNothingMade({ deploy: { freePicturesMicros: 1_000_000_001 } }), /freePicturesMicros .* whole number/)
+  assert.equal(resolveNothingMade({ deploy: { freePicturesMicros: 5000 }, stored: { freePicturesMicros: 7000 } }).freePicturesMicros, 7000)
   // free previews nobody keeps: off, until a server says so
   assert.equal(resolveMetering({ deploy: { nothingMade: { freePreviews: true } } }).nothingMade.freePreviews, true)
   assert.equal(resolveNothingMade({ deploy: { freePreviews: true }, stored: { freePreviews: false } }).freePreviews, false)
@@ -1140,6 +1142,7 @@ test('on a real MongoDB: two servers settling at once, many opened at once, and 
   const cloudDay = await io.get('counters', `global:${DAY}`)
   // and what a paying person's made nothing of, which is absorbed (the two of the free allowance are not)
   assert.equal((cloudDay.freeMicros || 0) + (cloudDay.proMicros || 0) + cloudDay.unchargedMicros - 2 * 50_000, cost - 50_000)
-  assert.equal(cloudDay.unmadeMicros, cloudDay.absorbedMicros)
+  assert.ok(cloudDay.unmadeMicros > 0)
+  assert.equal(cloudDay.absorbedMicros || 0, 0, 'none of it on the ceiling for failed attempts')
   assert.equal((await coll('counters').find({ bills: { $exists: true, $ne: [] } }).toArray()).length, 0)
 })

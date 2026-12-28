@@ -25,7 +25,7 @@ import { capsForTier, canBuild, courseBudgetWords, courseDayWords, publicCourseR
 export const LEDGER = 'course-public-build'
 const DAY_SECONDS = 86_400
 // Builds that ended with no draft, given back a day to one person: each one costs Slatebox (metering/nothing-made.mjs: nothing
-// made costs nothing, within a day's limit).
+// made costs nothing).
 export const FAILED_BUILDS_BACK = 5
 
 const dayOf = (at) => new Date(at).toISOString().slice(0, 10)

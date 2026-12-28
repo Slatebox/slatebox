@@ -22,12 +22,14 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ### Changed
 
-- **When nothing is made on a new slate, nothing is charged,** within a daily limit. An answer that is no drawing is asked for once more,
+- **When nothing is made on a new slate, nothing is charged.** An answer that is no drawing is asked for once more,
   and you pay for one answer only. One note that can't be read costs neither the others nor a second request.
-- **Whatever the agent was asked for, when it makes nothing you pay nothing,** within a daily limit. That holds for presentations,
+- **Whatever the agent was asked for, when it makes nothing you pay nothing.** That holds for presentations,
   components, course builds, profile and team imports, summaries, library drafts, recipes, questions about a slate, connected
   agents, a project with nothing to move and pictures. Your balance, your credits and your free requests stay as they were, and the
-  message that says it failed says so too. When some of it was made before it stopped, you pay for that part only.
+  message that says it failed says so too. When some of it was made before it stopped, you pay for that part only. When very many of
+  your requests come to nothing in one day, Slatebox asks you to go on the next, and what others ask for never changes that.
+  With very many running at one moment, the next one waits until one of them is done.
 - **A public course build that ends with no draft isn't one of the day's builds,** up to five times a day, and a revision the agent
   couldn't make isn't one of the build's revisions.
 
@@ -40,7 +42,14 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **A failed infographic is never charged.** When one can't be made, your balance, your team's and your credits stay as they
   were, and it uses none of your free requests of the day. If many fail in a row, Slatebox asks you to wait a few minutes or
   change the text, and when very many come to nothing in one day, to go on the next. What other people on your network do never
-  makes you wait. One message to Ask Slatebox counts once.
+  makes you wait. With Slatebox Pro, Slatebox Business, a balance or your own key, however many come to nothing for others in a
+  day never stops yours. One message to Ask Slatebox counts once.
+- **A picture that isn't made costs nothing.** That holds for a picture made for a note, for a presentation and for an infographic, whether
+  the image service refuses, blurs it, doesn't answer within two minutes or sends nothing, or the picture can't be saved. A presentation
+  that asks for two and gets one pays for one, and one that can't be saved costs nothing, its pictures and the searches for them
+  included. When the image service refuses six of yours in a row, you wait ten minutes for the next picture, and Slatebox says how
+  long is left. When the service itself is out, you read "Pictures aren't available right now" and nobody has to wait once it is back.
+  When many of your free pictures, or your network's, don't work out in one day, new free ones are paused until the next, and you aren't charged.
 - **An infographic's preview is charged when you see it, not before,** and once, also when you load the page again. It says so beside
   Keep, on a phone too. Cancel it while it is prepared, or close the page before it is there, and you pay nothing: what it had set
   aside is free again at once, or within two minutes for a closed page. On an empty slate of yours an infographic is saved at once, and

@@ -46,7 +46,57 @@ export function imageUsage(json) {
   return { inputTokens, outputTokens, totalTokens: count(u.total_tokens) || inputTokens + outputTokens, imageInputTokens: count(u.input_tokens_details?.image_tokens) }
 }
 
-export class ImageConnectionError extends Error {}
+/**
+ * No picture. made: one was made, which whoever runs the connection pays for, though nobody can use it. Why, at most one of:
+ * refused: the service did not take what the person asked for, which counts toward their failures in a row (when-made.mjs);
+ * outage: the service is out, or does not work as it is set up. Nobody's fault, and nobody waits for it.
+ * billed: false when it answered with an error, which costs nothing (no answer at all may still be billed).
+ */
+export class ImageConnectionError extends Error {
+  constructor(message, { made = false, refused = false, outage = false, billed = true } = {}) {
+    super(message)
+    Object.assign(this, { made, refused, outage, billed })
+  }
+}
+/** What a person reads while the image service is out: which one, and what it said, is in the server's log. */
+export const PICTURES_OUT = "Pictures aren't available right now."
+// what an error answer says of itself: its name, code, type and words, wherever the service puts them
+const saidIn = (json) => [json?.name, json?.code, json?.type, json?.message, json?.error?.code, json?.error?.type, json?.error?.message, ...(Array.isArray(json?.errors) ? json.errors : [])].filter((one) => typeof one === 'string').join(' ')
+const ABOUT_THE_WORDS = /moderat|content[ _-]?(?:policy|filter)|safety (?:system|filter)|invalid[ _]prompts?|flagged/i
+const ABOUT_THE_ACCOUNT = /billing|quota|insufficient[ _](?:balance|credits?|funds)|payment/i
+/**
+ * An answer about the request itself: 400 or 422, unless it speaks of the account that asks (OpenAI answers 400 when its credit is
+ * used up), and a 403 that says it is about the words. A 403 that doesn't say so counts for the person: nobody waits for it. Any
+ * other error is the service's: its key, its credit, too much at once, or down.
+ */
+export const refusesRequest = (status, json = null) => {
+  const said = saidIn(json)
+  return status === 403 ? ABOUT_THE_WORDS.test(said) : (status === 400 || status === 422) && (ABOUT_THE_WORDS.test(said) || !ABOUT_THE_ACCOUNT.test(said))
+}
+/** Why there is no picture, as whole sentences. Only when the words were refused is there something to change about them. */
+export const whyNoPicture = ({ message, refused = false }, from = '') => {
+  const words = `${from ? `${from}: ` : ''}${String(message ?? '').trim().replace(/([^.!?])$/, '$1.')}`
+  return refused && !/another way/i.test(words) ? `${words} Say it another way.` : words
+}
+
+/** How long a picture is waited for, its whole answer included. */
+export const IMAGE_TIME_MS = 120_000
+/** ask(signal), given up after ms: an AbortError then, also where what it waits for does not hear the signal. */
+export async function inTime(ms, ask) {
+  const controller = new AbortController()
+  let timer = null
+  const late = new Promise((_resolve, reject) => {
+    timer = setTimeout(() => {
+      controller.abort()
+      reject(Object.assign(new Error('no answer in time'), { name: 'AbortError' }))
+    }, ms)
+  })
+  try {
+    return await Promise.race([ask(controller.signal), late])
+  } finally {
+    clearTimeout(timer)
+  }
+}
 
 /** The largest image stored from an endpoint: a 1024px picture fits well inside it. */
 export const MAX_IMAGE_BYTES = 6 * 1024 * 1024
@@ -67,42 +117,37 @@ export const IMAGE_TYPES = { png: 'image/png', jpeg: 'image/jpeg', webp: 'image/
  * options: { fetch (one that applies the endpoint rules), timeoutMs }. → Buffer[] of images, with .usage (the
  * answer's token usage, or null) on the array.
  */
-export async function generateImages(connection, { prompt, width = 512, height = 512, quality = null }, { fetch: fetcher, timeoutMs = 120000 }) {
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), timeoutMs)
-  let response
+export async function generateImages(connection, { prompt, width = 512, height = 512, quality = null }, { fetch: fetcher, timeoutMs = IMAGE_TIME_MS }) {
+  let response, json
   try {
     const { headers, query } = authFor(connection)
-    response = await fetcher(withQuery(`${connection.baseUrl.replace(/\/+$/, '')}/images/generations`, query), {
-      method: 'POST',
-      redirect: 'error',
-      signal: controller.signal,
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-        // the key as the provider wants it: a bearer key unless an administrator's provider says otherwise
-        ...headers,
-      },
-      body: JSON.stringify(imageRequestBody(connection, { prompt, width, height, quality })),
+    ;[response, json] = await inTime(timeoutMs, async (signal) => {
+      const answer = await fetcher(withQuery(`${connection.baseUrl.replace(/\/+$/, '')}/images/generations`, query), {
+        method: 'POST',
+        redirect: 'error',
+        signal,
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          // the key as the provider wants it: a bearer key unless an administrator's provider says otherwise
+          ...headers,
+        },
+        body: JSON.stringify(imageRequestBody(connection, { prompt, width, height, quality })),
+      })
+      return [answer, await answer.json().catch((error) => { if (signal.aborted) throw error; return null })]
     })
   } catch (error) {
-    if (error.name === 'ResponseTooLarge') throw new ImageConnectionError(error.message)
-    throw new ImageConnectionError(error.name === 'AbortError' ? 'The image endpoint did not answer in time.' : 'Slatebox could not reach the image endpoint.')
-  } finally {
-    clearTimeout(timer)
+    if (error.name === 'ResponseTooLarge') throw new ImageConnectionError(error.message, { outage: true })
+    throw new ImageConnectionError(error.name === 'AbortError' ? 'The image endpoint did not answer in time.' : 'Slatebox could not reach the image endpoint.', { outage: true })
   }
-  let json = null
-  try {
-    json = await response.json()
-  } catch {}
-  if (!response.ok) throw new ImageConnectionError(`The image endpoint answered HTTP ${response.status}.`)
+  if (!response.ok) throw new ImageConnectionError(`The image endpoint answered HTTP ${response.status}.`, { [refusesRequest(response.status, json) ? 'refused' : 'outage']: true, billed: false })
   const images = (json?.data || []).map((item) => item?.b64_json).filter((b64) => typeof b64 === 'string' && b64)
-  if (!images.length) throw new ImageConnectionError('The image endpoint answered without an image.')
+  if (!images.length) throw new ImageConnectionError('The image endpoint answered without an image.', { outage: true })
   // one image was asked for: an endpoint that sends more does not get more stored
   const buffer = Buffer.from(images[0], 'base64')
   // only a real picture of a picture's size is stored: an endpoint cannot use Slatebox as file hosting
-  if (buffer.length > MAX_IMAGE_BYTES) throw new ImageConnectionError('The image endpoint sent an image that is too large.')
-  if (!imageKind(buffer)) throw new ImageConnectionError('The image endpoint answered with something that is not a PNG, JPEG or WebP image.')
+  if (buffer.length > MAX_IMAGE_BYTES) throw new ImageConnectionError('The image endpoint sent an image that is too large.', { made: true, outage: true })
+  if (!imageKind(buffer)) throw new ImageConnectionError('The image endpoint answered with something that is not a PNG, JPEG or WebP image.', { made: true, outage: true })
   const out = [buffer]
   // the answer's token usage, for a picture priced from its tokens (not an element: callers store out[0])
   Object.defineProperty(out, 'usage', { value: imageUsage(json), enumerable: false })

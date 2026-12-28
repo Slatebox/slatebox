@@ -71,8 +71,7 @@ export function canvasOf(row, notes) {
 class NothingMade extends Error {}
 
 /**
- * deps: { store, metered(opts, fn), holdCharges(), settleCharges(made), overspent() → whether today's own costs are at
- *   their ceiling, ask(step, request, options), picture, pixels, examples, beatMs?, warn? }
+ * deps: { store, metered(opts, fn), holdCharges(), settleCharges(made), ask(step, request, options), picture, pixels, examples, beatMs?, warn? }
  */
 export function createDesignRuns(deps) {
   const { store, warn = console.warn } = deps
@@ -87,8 +86,8 @@ export function createDesignRuns(deps) {
     const mark = async () => { const { stop, sent } = await store.beat(id); if (sent) await settle(); if (stop) stopping.abort() }
     // per-pod: the mark of the server that is making this run
     const beat = setInterval(() => { mark().catch(() => {}) }, beatMs)
-    // held until there is something to show; past the day's free misses, or once our own costs are at their ceiling, not
-    const free = await Promise.all([store.unmade(userId), deps.overspent()]).then(([unmade, over]) => unmade < config.freeMisses && !over, () => false)
+    // held until there is something to show; past the person's own free misses of the day, not (nobody else's failures decide it)
+    const free = await store.unmade(userId).then((unmade) => unmade < config.freeMisses, () => false)
     const held = free && deps.holdCharges()
     let made = null
     try {

@@ -29,17 +29,20 @@ test('the ceiling: $10 a day by default, from the deploy settings, then an admin
 })
 
 test('the meter reads today\'s absorbed spend: under the ceiling nothing changes, at it the request makes one attempt', async () => {
-  const settings = { ...structuredClone(DEFAULT_METERING), absorbed: { dailyMicros: 12_000 } }
+  const settings = { ...structuredClone(DEFAULT_METERING), absorbed: { dailyMicros: 50_000 } }
   const w = await meterWorld({ settings })
+  const total = () => w.stores.counters.get(`global:${dayKey(NOW)}`).absorbedMicros
+  // one person's fill a tenth of it at most, however many there are (the lead's ruling, 2026-12-28)
   await runAIAction({ feature: 'workshop' }, async () => {
     assert.equal(await capNow(), false)
-    await chargeProviderCall({ ref: 'a1', model: QWEN, usage: null, absorbed: true })
-    assert.equal(await capNow(), false, '5,000 of 12,000')
-    await chargeProviderCall({ ref: 'a2', model: QWEN, usage: null, absorbed: true })
-    await chargeProviderCall({ ref: 'a3', model: QWEN, usage: null, absorbed: true })
-    assert.equal(await capNow(), true, '15,000 of 12,000')
+    for (let i = 0; i < 12; i += 1) await chargeProviderCall({ ref: `a${i}`, model: QWEN, usage: null, absorbed: true })
+    assert.deepEqual([await capNow(), total()], [false, 5_000], 'twelve of 5,000, one counted')
   })
-  assert.equal(w.stores.counters.get(`global:${dayKey(NOW)}`).absorbedMicros, 15_000)
+  for (let i = 1; i < 10; i += 1) {
+    assert.equal(await capNow(), false, `${total()} of 50,000`)
+    await runAIAction({ feature: 'workshop', userId: `p${i}` }, () => chargeProviderCall({ ref: `b${i}`, model: QWEN, usage: null, absorbed: true }))
+  }
+  assert.deepEqual([await capNow(), total()], [true, 50_000], 'ten people reach it')
   // with no meter (self-host, dev) there is no ceiling to reach
   installMeter(null)
   assert.equal(await capNow(), false)

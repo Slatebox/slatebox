@@ -1,15 +1,15 @@
-/* eslint-disable no-await-in-loop */
-/* eslint-disable no-new */
-/* eslint-disable no-restricted-syntax */
+/* eslint-disable no-console */
 import { Meteor } from 'meteor/meteor'
 import { Random } from 'meteor/random'
 import { check, Match } from 'meteor/check'
 import { chargeMade, freeWords, runAIAction } from '../metering/context.mjs'
+import { bills } from '../metering/meteor'
 import { FIXED_PRICES } from '../metering/prices.mjs'
 import { aiProviders } from '../config/index.cjs'
 import { auxCredential } from './ai/ai-settings'
 import { guardedFetch, resolveRequestConnection } from './ai/ai-settings'
-import { generateImages, imageKind, IMAGE_TYPES } from './ai/image-connection.mjs'
+import { generateImages, ImageConnectionError, imageKind, IMAGE_TYPES, PICTURES_OUT, whyNoPicture } from './ai/image-connection.mjs'
+import { askImageService } from './ai/image-service.mjs'
 import { surfaceFor } from './ai/connections.mjs'
 import { imagePolicyRefusal } from '../agent-policy/images.mjs'
 
@@ -35,7 +35,7 @@ async function uploadImage(imgBuffer, userId) {
 
 // The connection chosen for generating images (the person's, their team's or the operator's), or
 // null for the built-in image service. A model that cannot make images says so.
-async function imagesFromChoice(user, opts) {
+async function imagesFromChoice(user, opts, unpaid) {
   // first of all, and for the built-in service too: no student's words go out (classroom/outside-search.mjs)
   await refuseOutsideSearch({ userId: user._id, shareId: opts.slateShareId, making: true })
   const chosen = await resolveRequestConnection({ feature: 'image-generation', userId: user._id })
@@ -47,30 +47,64 @@ async function imagesFromChoice(user, opts) {
   const refused = await imagePolicyRefusal(user._id, { surface: surfaceFor('image-generation'), route: chosen, prompts: opts.prompts })
   if (refused) return [{ error: true, message: refused.reason, code: refused.code }]
   if (!chosen?.connection) return null
-  const viaConnection = () => imagesFromConnection(chosen, opts, user._id)
+  const ask = async () => (await generateImages(chosen.connection, { prompt: opts.prompts.join('\n'), width: side(opts.width), height: side(opts.height), quality: chosen.connection.imageQuality || null }, { fetch: guardedFetch(chosen.rules) }))[0]
+  const who = { user, model: chosen.connection.model || chosen.connection.name, named: true }
   // the person's own connection costs Slatebox nothing; the operator's is counted like any generated image
-  return chosen.own ? viaConnection() : runAIAction({ feature: 'image-generation', kind: 'imageGeneration' }, sayingSo(() => (
-    chargeMade({ ref: `image_${Random.id()}`, kind: 'imageGeneration', costMicros: FIXED_PRICES.imageGeneration, model: chosen.connection.model }, viaConnection, { usable: hasImage })
-  )))
+  return chosen.own ? orWhyNot({ ...who, own: true }, () => storedPicture(user, ask)) : countedPicture(who, ask, unpaid)
 }
 
-// whether an answer holds a picture that is stored (a refusal is a row that says why)
-const hasImage = (made) => Array.isArray(made) && made.some((one) => one && !one.error)
-// A picture nobody got costs nothing, and the words of the refusal say so (metering/context.mjs).
-const sayingSo = (make) => async (action) => {
-  const made = await make(action)
-  const free = hasImage(made) || !Array.isArray(made) ? '' : freeWords()
-  return free ? made.map((one) => (one?.error && one.message ? { ...one, message: `${String(one.message).trim().replace(/([^.!?])$/, '$1.')} ${free}` } : one)) : made
-}
-
-async function imagesFromConnection(chosen, opts, userId) {
+// The picture, stored: only then there is one.
+async function storedPicture(user, ask) {
+  const bytes = await ask()
   try {
-    const buffers = await generateImages(chosen.connection, { prompt: opts.prompts.join('\n'), width: side(opts.width), height: side(opts.height), quality: chosen.connection.imageQuality || null }, { fetch: guardedFetch(chosen.rules) })
-    return Promise.all(buffers.map((buffer) => uploadImage(buffer, userId)))
+    return await uploadImage(bytes, user._id)
   } catch (error) {
-    return [{ error: true, message: `${chosen.connection.model || chosen.connection.name}: ${error.message}` }]
+    console.error('[pictures] a picture could not be stored', error.message)
+    throw new ImageConnectionError('The picture could not be saved. Try again in a minute.', { made: true })
   }
 }
+// The answer: [address], or a row that says why there is no picture. Any other error (the meter's refusal, a pause) keeps its way.
+// own: the person's own connection, so they read what it said, also when it is out.
+async function orWhyNot({ model, named = false, own = false }, make, free = () => '') {
+  try {
+    return [await make()]
+  } catch (error) {
+    if (!(error instanceof ImageConnectionError)) throw error
+    if (error.outage && !own) {
+      console.error('[pictures] the image service is out:', model, error.message)
+      return [{ error: true, message: [PICTURES_OUT, free(), 'Try again later.'].filter(Boolean).join(' ') }]
+    }
+    return [{ error: true, message: [whyNoPicture(error, named && (error.refused || error.outage) ? model : ''), free()].filter(Boolean).join(' ') }]
+  }
+}
+// How long a picture that is stored may take to be charged: a server that stops in between has charged nobody.
+const WHEN_MADE = { keepMs: 5 * 60_000 }
+/**
+ * One picture, a request of its own wherever it is asked for: its price is set aside before anything is sent, and charged once
+ * the picture is stored (metering/when-made.mjs, as an infographic's is). None, and the person pays nothing: the words say so.
+ * unpaid: a Map its bill is put in instead (address → bill), by whoever knows only later whether it is of use (settlePicture).
+ */
+async function countedPicture(who, ask, unpaid = null) {
+  let free = ''
+  return orWhyNot(who, async () => {
+    let bill = null
+    const url = await runAIAction({ feature: 'image-generation', kind: 'imageGeneration', userId: who.user._id, apart: true, whenMade: WHEN_MADE }, async (action) => {
+      bill = action?.bill?.id ?? null
+      try {
+        return await chargeMade({ ref: `image_${Random.id()}`, kind: 'imageGeneration', costMicros: FIXED_PRICES.imageGeneration, model: who.model }, () => storedPicture(who.user, ask))
+      } catch (error) {
+        free = freeWords()
+        throw error
+      }
+    })
+    if (bill && unpaid) unpaid.set(url, bill)
+    else if (bill) await settlePicture(bill, true)
+    return url
+  }, () => free)
+}
+
+/** A picture's bill, once it is known: used, it is charged; not used, it costs the person nothing (nor when nobody says so within WHEN_MADE). */
+export const settlePicture = (bill, used) => bills.settle(bill, used).catch((error) => console.error('[pictures] a bill for a picture could not be settled yet', error.message))
 
 const side = (value) => (Number.isInteger(value) && value >= 256 && value <= 1024 ? Math.round(value / 64) * 64 : 512)
 
@@ -81,102 +115,22 @@ method[CONSTANTS.methods.stabilityai.generate] = async (opts) => {
   return generateImagesFor(await Meteor.userAsync(), opts)
 }
 
-// Generated images for a signed-in person (this method, a deck's pictures), each counted.
-export async function generateImagesFor(user, opts) {
+// Generated images for a signed-in person (this method, a deck's pictures), each counted. unpaid: countedPicture's.
+export async function generateImagesFor(user, opts, { unpaid = null } = {}) {
   if (opts.prompts.length < 1 || opts.prompts.length > 2 || opts.prompts.some((p) => p.length > 2000)) {
     throw new Meteor.Error('invalid-prompt', 'Describe the image in one short prompt.')
   }
   if (user && !user.isAnonymous) {
     // a connection chosen for generating images answers here; without one, the built-in service below
-    const chosen = await imagesFromChoice(user, opts)
+    const chosen = await imagesFromChoice(user, opts, unpaid)
     if (chosen) return chosen
-    return runAIAction({ feature: 'image-generation', kind: 'imageGeneration' }, sayingSo(async () => {
     // the Stability key an administrator added in Admin → AI control (sealed, opened for each
     // picture); no key is read from the settings file
     const key = await auxCredential('stability')
     if (!key?.apiKey) throw new Meteor.Error('images-unavailable', 'Generating images is not set up on this server. An administrator adds a Stability key in Admin → AI control.')
-    // A generated image has a fixed price, charged once there is one.
-    return chargeMade({ ref: `image_${Random.id()}`, kind: 'imageGeneration', costMicros: FIXED_PRICES.imageGeneration, model: 'stability' }, async () => {
-    const body = {
-      height: side(opts.height),
-      width: side(opts.width),
-    }
-    body.text_prompts = opts.prompts.map((p) => ({
-      text: p,
-      weight: 1,
-    }))
-    const imgOpts = {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: key.apiKey,
-      },
-      redirect: 'error',
-    }
-    imgOpts.body = JSON.stringify(body)
-
-    // stable-diffusion-512-v2-1
-    // console.log('calling stability ai for image', imgOpts)
-    const response = await (
-      await fetch(
-        Meteor.settings.stabilityai?.endpoint || aiProviders.stabilityai.endpoint,
-        imgOpts
-      )
-    ).json()
-
-    /*
-    {
-      "artifacts": [
-        {
-          "base64": ""
-        }
-      ]
-    }
-    */
-
-    // response
-    // [
-    //   [
-    //     {
-    //       "base64": "...very long string...",
-    //       "finishReason": "SUCCESS",
-    //       "seed": 1050625087
-    //     },
-    //     {
-    //       "base64": "...very long string...",
-    //       "finishReason": "CONTENT_FILTERED",
-    //       "seed": 1229191277
-    //     }
-    //   ]
-    // ]
-
-    // The response carries the images as base64: only its outcome is logged.
-    console.log('stability answered', { images: response?.artifacts?.length ?? 0, message: response?.message ?? null })
-
-    // {"id":"6b3714e101b593bae7a694937fde7690","message":"Invalid prompts detected","name":"invalid_prompts"}
-
-    if (response.message) {
-      return [{ error: true, message: response.message }]
-    }
-    // console.log('genned images', imgOpts.body, response?.artifacts?.length)
-    const images = []
-    for (const img of response.artifacts || []) {
-      // console.log('converting b64', img.base64)
-      // const imgBuffer = await sharp(Buffer.from(img.base64, 'base64'))
-      //   .png()
-      //   .toBuffer()
-      //   .catch((err) => console.log('err is', err))
-
-      const imgBuffer = Buffer.from(img.base64, 'base64')
-      // console.log('uploading buffer', imgBuffer)
-      const slateImageUrl = await uploadImage(imgBuffer, user._id)
-      images.push(slateImageUrl)
-    }
-
-    console.log('returning images', images.length)
-    return images
-    }, { usable: hasImage })
-    }))
+    return countedPicture({ user, model: 'stability' }, () => askImageService({
+      endpoint: Meteor.settings.stabilityai?.endpoint || aiProviders.stabilityai.endpoint, apiKey: key.apiKey, prompts: opts.prompts, width: side(opts.width), height: side(opts.height),
+    }, { fetch }), unpaid)
   }
   throw new Meteor.Error('guest', GUEST_AGENT_REASON)
 }

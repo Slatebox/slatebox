@@ -1,0 +1,209 @@
+// A presentation's pictures are charged when the presentation is saved, with the pictures that are in it (owner, 2026-12-28: no picture,
+// no charge). One that can't be saved leaves nobody with a picture: neither its plan, nor its pictures, nor the searches for them are
+// charged, and the words say so. Through the app's own method and the real meter: only the model, the image service, Google and the store
+// are stand-ins.
+import { meteor } from './meteor-stubs.mjs'
+import assert from 'node:assert/strict'
+import { existsSync, readFileSync } from 'node:fs'
+import test, { afterEach, beforeEach } from 'node:test'
+import { NOW, meterWorld } from './fixtures/meter-world.mjs'
+import { DEFAULT_METERING } from '../web/app/server/metering/policy.mjs'
+import { chargeMade, chargeProviderCall, installMeter, runAIAction } from '../web/app/server/metering/context.mjs'
+import { FIXED_PRICES } from '../web/app/server/metering/prices.mjs'
+
+const START = 5_000_000
+const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+const FOUND = { link: 'https://example.org/a.jpg', title: 'A', displayLink: 'example.org', image: { width: 200, height: 100, thumbnailLink: 'https://example.org/t.jpg', contextLink: 'https://example.org' } }
+let w, made, searches, found, slow, plans, googleKey, copies
+const reply = (body) => ({ ok: true, status: 200, headers: new Map(), json: async () => body, text: async () => JSON.stringify(body) })
+const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms) })
+meteor.mock('node-fetch', { default: async (url) => {
+  if (String(url).includes('customsearch')) { searches += 1; return reply(found ? { items: [FOUND], queries: {} } : { queries: {} }) }
+  made += 1
+  await slow(made)
+  return reply({ artifacts: [{ base64: PNG, finishReason: 'SUCCESS' }] })
+} })
+const stand = (key, given = {}) => {
+  const file = ['', '.js', '.mjs'].map((ext) => new URL(`../web/app/${key}${ext}`, import.meta.url)).find((url) => /\.m?js$/.test(url.pathname) && existsSync(url))
+  const names = [...readFileSync(file, 'utf8').matchAll(/^export (?:async )?(?:function\*?|const|let|class) (\w+)/gm)].map((m) => m[1])
+  meteor.mock(key, { ...Object.fromEntries(names.map((name) => [name, () => null])), ...given })
+}
+meteor.mock('sharp', { default: () => { throw new Error('sharp is not loaded in this test') } })
+meteor.mock('server/common/s3Utils', { putS3Object: async () => {}, deleteS3Object() {}, listS3Keys() {}, readS3Object() {}, openS3Object() {}, s3ObjectExists() {}, createCloudFrontInvalidation() {} })
+meteor.mock('server/pictures/meteor', { openPictures: { search: async () => ({ records: [], more: false }), articles: async () => new Map() }, keepPicture: async () => null, dropPicture: async () => {}, copiesLeft: async () => 60 })
+meteor.mock('server/ai-control', { snapshotHolder: { current: () => null } })
+meteor.mock('server/common/photo-clean', { PHOTO_CLEAN_LIMITS: { maxBytes: 1e6 }, PhotoRefused: class extends Error {}, photoKind: () => 'png', cleanPhoto: async (bytes) => ({ bytes, type: 'image/png', ext: 'png', width: 10, height: 10 }) })
+const usage = { inputTokens: 9000, outputTokens: 3000, totalTokens: 12_000 }
+meteor.mock('server/methods/ai/req', { default: async () => { await chargeProviderCall({ ref: `plan-${plans += 1}`, model: 'claude-sonnet-4-5', provider: 'anthropic', usage, costMicros: 40_000 }); return plan() } })
+meteor.mock('server/methods/ai/ai-settings', {
+  auxCredential: async (kind) => (kind === 'google-cse' ? googleKey ? { apiKey: 'test', model: 'test' } : null : kind === 'stability' ? { apiKey: 'test' } : null),
+  aiSettings: async () => null, resolveRequestConnection: async () => null, surfaceOffFor: async () => null, guardedFetch: () => fetch,
+})
+stand('server/metering/meteor', { bills: new Proxy({}, { get: (_target, name) => (...args) => w.bills[name](...args) }), meterSettings: async () => structuredClone(DEFAULT_METERING), meterOn: () => true })
+// (a found picture is fetched and copied)
+stand('server/common/safe-fetch.mjs', { fetchPublicImage: async () => (copies ? { bytes: Buffer.from(PNG, 'base64'), contentType: 'image/png' } : null) })
+const { Meteor, db } = meteor
+Meteor.settings = { public: { env: 'dev' }, aws: { imageBucket: 'pictures', cloudUrl: 'https://files.example' } }
+const { createPresentationFor, deckRequestFor } = await import('../web/app/server/methods/presentations.js')
+
+const note = (id, text, x, y) => ({ options: { id, text, xPos: x, yPos: y, width: 160, height: 80 }, relationships: { associations: [] } })
+const NOTES = [note('a', 'Lighthouse', 0, 0), note('b', 'Harbor', 300, 0), note('c', 'Volcano', 0, 300), note('d', 'Next steps', 300, 300)]
+const plan = () => ({ json: { content: [{ type: 'tool_use', id: 't1', input: {
+  name: 'Coast', description: 'The coast', opening: 'All of it', closing: 'That is all', style: 'editorial', title: 'Our coast', cover: { query: 'lighthouse', prompt: 'a lighthouse', why: 'the topic' },
+  segments: [{ nodeIds: ['a', 'b'], narrative: 'Why', duration: 3000, layout: 'split', image: { query: 'harbor', prompt: 'a harbor', why: 'where it is' } }, { nodeIds: ['c', 'd'], narrative: 'What next', duration: 3000, layout: 'group' }],
+} }] } })
+const layout = JSON.stringify({ nodes: NOTES.map(({ options: o }) => ({ nodeId: o.id, description: o.text, metrics: { rotation: 0, bbox: { x: o.xPos, y: o.yPos, width: 160, height: 80 } }, childrenNodes: [] })) })
+const present = (more = {}) => meteor.call('presentations.analyze', { userId: 'u1' }, { slate: { shareId: 'coast', name: 'Coast' }, presentationData: layout, ...more })
+const WISH = { refinementMessage: 'Make it bolder and add a picture of a lighthouse' }
+const paid = () => START - w.wallet().balanceMicros
+const inDeck = async () => { const row = await db.slatePresentations.findOne({ slateShareId: 'coast' }, { sort: { version: -1 } }); return [row?.direction?.cover, ...(row?.direction?.steps ?? []).map((one) => one.image)].filter((one) => one?.url).length }
+const pictureCharges = () => [...w.events.values()].filter(({ kind, route }) => kind === 'imageGeneration' && route === 'balance').length
+const settled = async () => { for (let i = 0; i < 100 && [...w.holds.values()].some((one) => one.state); i += 1) await wait(10) }
+async function unsaved(fn, collections = [db.slatePresentations]) {
+  const was = collections.map(({ insertOne, updateOne, insertMany }) => ({ insertOne, updateOne, insertMany })), down = async () => { throw new Error('the database was away') }
+  for (const one of collections) Object.assign(one, { insertOne: down, updateOne: down, insertMany: down })
+  try { await fn() } finally { collections.forEach((one, i) => Object.assign(one, was[i])) }
+}
+
+const { log, warn, error: loud, info } = console
+beforeEach(async () => {
+  Object.assign(console, { log() {}, warn() {}, error() {}, info() {} })
+  made = 0; searches = 0; plans = 0; found = false; googleKey = false; copies = true; slow = async () => {}
+  meteor.resetDb()
+  await db.users.insertOne({ _id: 'u1', profile: { name: 'Ana' }, emails: [{ address: 'ana@example.com', verified: true }] })
+  await db.slates.insertOne({ _id: 's1', shareId: 'coast', userId: 'u1', options: { id: 's1', name: 'Coast' }, nodes: NOTES })
+  const settings = structuredClone(DEFAULT_METERING)
+  settings.free.aiMicrosPerMonth = 0
+  w = await meterWorld({ settings, clock: () => NOW, wallet: { balanceMicros: START, refundableMicros: START, firstTopUpAt: NOW - 90 * 86_400_000 } })
+  await present()
+})
+afterEach(() => { installMeter(null); Object.assign(console, { log, warn, error: loud, info }) })
+
+test('saved: the pictures in it are charged, once each, and nothing stays set aside', async () => {
+  const before = paid()
+  await present(WISH)
+  await settled()
+  assert.deepEqual([made, await inDeck(), pictureCharges()], [2, 2, 2])
+  assert.ok(paid() - before >= 2 * FIXED_PRICES.imageGeneration)
+  assert.equal(w.wallet().heldMicros || 0, 0)
+})
+
+for (const [how, google] of [['no search', false], ['with Google searches that found nothing', true]]) {
+  test(`it can't be saved, ${how}: neither the plan nor its two pictures are charged, and the words say so`, async () => {
+    googleKey = google
+    const before = paid()
+    await unsaved(() => assert.rejects(present(WISH), (error) => /could not save this presentation.*Nothing was charged\./.test(error.reason)))
+    await settled()
+    assert.deepEqual([made, pictureCharges()], [2, 0], 'two were made, and nobody has them')
+    assert.equal(paid() - before, 0)
+    assert.equal(w.wallet().heldMicros || 0, 0)
+  })
+}
+
+test('it can\'t be saved, and Google had found its pictures: the searches come back too', async () => {
+  googleKey = true
+  found = true
+  const before = paid()
+  await unsaved(() => assert.rejects(present(WISH), (error) => /Nothing was charged\./.test(error.reason)))
+  await settled()
+  assert.ok(searches > 0)
+  assert.equal(paid() - before, 0)
+})
+
+test('Google found pictures: one that is copied is charged for its searches; when none can be copied they are not, only what was made instead', async () => {
+  const searched = () => [...w.events.values()].filter(({ kind, route }) => kind === 'imageSearch' && route === 'balance').length
+  googleKey = true
+  found = true
+  await present(WISH)
+  await settled()
+  assert.deepEqual([made, searched() > 0, pictureCharges()], [0, true, 0])
+  const had = searched()
+  copies = false
+  await db.slatePresentations.deleteMany({})
+  await present(WISH)
+  await settled()
+  assert.deepEqual([made, searched(), pictureCharges(), w.wallet().heldMicros || 0], [2, had, 2, 0])
+})
+
+// create_presentation and Ask Slatebox run the whole presentation inside a request that goes on afterwards: what its searches cost
+// hangs on that one, whoever pays for it, beside what else was searched for in it
+for (const [who, own] of [['a balance', false], ['their own key and a balance', true]]) {
+  for (const [around, open] of [['a whole request', (fn) => deckRequestFor('u1', fn)], ['a request charged as it goes', (fn) => runAIAction({ feature: 'generation', userId: 'u1', untilShown: true }, fn)]]) {
+    test(`inside ${around}, ${who}: a presentation that can't be saved, or whose found pictures can't be copied, costs no search; another search does`, async () => {
+      const settings = structuredClone(DEFAULT_METERING)
+      settings.free.aiMicrosPerMonth = 0
+      settings.ownKeys = true
+      const begin = async () => { w = await meterWorld({ settings, clock: () => NOW, keys: own ? { ai: true } : {}, wallet: { balanceMicros: START, refundableMicros: START, firstTopUpAt: NOW - 90 * 86_400_000 } }) }
+      const searched = () => [...w.events.values()].filter(({ kind, route }) => kind === 'imageSearch' && route === 'balance').map(({ ref }) => ref)
+      const create = () => createPresentationFor({ userId: 'u1', shareId: 'coast', brief: 'the coast, with pictures' })
+      const another = () => chargeMade({ ref: 'another', kind: 'imageSearch', costMicros: FIXED_PRICES.imageSearch }, async () => ['one'])
+      googleKey = true
+      found = true
+      await begin()
+      await open(async () => { await create(); await another() })
+      await settled()
+      assert.ok(searches > 0 && searched().length > 1, 'saved with them: they are charged')
+      await db.slatePresentations.deleteMany({})
+      await begin()
+      searches = 0
+      await unsaved(() => open(async () => { await another(); await assert.rejects(create()); await another().catch(() => {}) }))
+      await settled()
+      assert.ok(searches > 0)
+      assert.deepEqual([searched(), pictureCharges(), w.wallet().heldMicros || 0], [['another'], 0, 0], 'not saved')
+      await begin()
+      searches = 0
+      copies = false
+      await open(async () => { await another(); await create() })
+      await settled()
+      assert.ok(searches > 0)
+      assert.deepEqual([searched(), w.wallet().heldMicros || 0], [['another'], 0], 'none could be copied')
+      assert.equal(paid(), [...w.events.values()].reduce((sum, event) => sum + (event.chargeMicros || 0), 0), 'the balance and the list agree')
+    })
+  }
+}
+
+test('another picture for a step: its search is charged when the change is saved, and comes back when it can\'t be', async () => {
+  googleKey = true
+  found = true
+  const row = await db.slatePresentations.findOne({ slateShareId: 'coast' }, { sort: { version: -1 } })
+  const another = () => meteor.call('presentations.update', { userId: 'u1' }, { presentationId: row._id, picture: { slot: 0, action: 'next' } })
+  const before = paid()
+  await unsaved(() => assert.rejects(another(), /database was away/))
+  assert.ok(searches > 0, 'it was searched for')
+  assert.deepEqual([paid() - before, w.wallet().heldMicros || 0], [0, 0])
+  await another()
+  assert.ok(paid() > before)
+})
+
+test('two pictures that come late are charged once they are in the saved presentation', async () => {
+  // (the time for pictures is 7 seconds)
+  slow = async () => { await wait(7600) }
+  const before = paid()
+  await present(WISH)
+  assert.deepEqual([made, await inDeck(), paid() - before > 0, pictureCharges()], [2, 0, true, 0], 'saved without them, and they are not charged yet')
+  // (a database that takes a moment to answer, as a real one does: the two are saved at the same time)
+  const { find } = db.slatePresentations
+  db.slatePresentations.find = (...args) => { const rows = find.apply(db.slatePresentations, args), { toArray } = rows; rows.toArray = async () => { const all = await toArray.call(rows); await wait(40); return all }; return rows }
+  for (let i = 0; i < 200 && await inDeck() < 2; i += 1) await wait(20)
+  await settled()
+  db.slatePresentations.find = find
+  assert.deepEqual([await inDeck(), pictureCharges()], [2, 2], 'both are in it, neither lost to the other')
+})
+
+test('pictures that come late, of a presentation that could not be saved: never charged', async () => {
+  slow = async () => { await wait(7600) }
+  const before = paid()
+  await unsaved(async () => {
+    await assert.rejects(present(WISH))
+    await wait(1200)
+  })
+  await settled()
+  assert.deepEqual([made, paid() - before, pictureCharges(), w.wallet().heldMicros || 0], [2, 0, 0, 0])
+})
+
+test('the presentation is saved and what comes after it fails: the person is told nothing was charged, and that is so', async () => {
+  const before = paid()
+  await unsaved(() => assert.rejects(present(WISH), (error) => /Nothing was charged\./.test(error.reason)), [db.slatePresentationConversations])
+  await settled()
+  assert.deepEqual([paid() - before, pictureCharges()], [0, 0])
+})
