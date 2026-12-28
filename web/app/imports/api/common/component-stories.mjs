@@ -3,7 +3,7 @@
 // (library.mjs catalogSample). A new board, and one added from the chat, starts nearly empty and never wears a story
 // (the engine's catalogPreset).
 //
-// `lanes`: columns renamed, by id. `cards`: [column id, words, more?], in the order they stand. `say`: what a person would
+// `lanes`: columns renamed, by id. `outcomes`: what a map's step says when one stands there. `cards`: [column id, words, more?], in the order they stand. `say`: what a person would
 // say to this very board; component-stories.test.mjs says each of them to it.
 // No person's name, no other company's name, nothing that is not so.
 
@@ -68,6 +68,36 @@ export const COMPONENT_STORIES = Object.freeze({
     cards: [['slot-1', 'Write the fix and a test'], ['pieces', 'Watch it with a few customers'], ['pieces', 'A teammate reads it'], ['pieces', 'Open it to everyone']],
     say: [['Place a piece', 'Move A teammate reads it to Step 2'], ['Rename a step', 'Rename Step 4 to Last step'], ['Rename the board', 'Rename the board to How a refund is paid out']],
   },
+  'now-next-later': {
+    title: 'Mobile team: what comes first',
+    cards: [['now', 'Sign in with a passkey'], ['now', 'Fix the crash on older phones'], ['next', 'Work without a connection'], ['next', 'Share a file from any screen'],
+      ['next', 'Bigger text in lists'], ['later', 'A tablet layout'], ['later', 'Widgets for the home screen']],
+    say: [['Move a card', 'Move Work without a connection to Now'], ['Add a card', 'Add a card called Quieter notifications to Later'], ['Limit a column', 'Let Now hold 2'], ['Rename a column', 'Rename Later to Not this year']],
+  },
+  'must-should-could': {
+    title: 'First version of the booking page',
+    cards: [['must', 'Pick a day and a time'], ['must', 'Pay by card'], ['must', 'A confirmation by email'], ['should', 'Move a booking yourself'], ['should', 'Reminder the day before'],
+      ['could', 'Pick your room'], ['wont', 'Gift cards']],
+    say: [['Move a card', 'Move Reminder the day before to Could'], ['Add a card', 'Add a card called Book for a group to Should'], ['Limit a column', 'Let Should hold 3'], ['Rename a column', 'Rename Could to If there is time']],
+  },
+  triage: {
+    title: 'Support desk, Monday morning',
+    cards: [['new', 'Export stops at 1,000 rows'], ['new', 'Wrong total on an invoice'], ['new', 'How do I add a teammate?'],
+      ['today', 'Sign-in email never arrives'], ['today', 'Search is slow since Friday'], ['today', 'Refund for a double charge'],
+      ['waiting', 'Blurry logo, screenshot asked for'], ['done', 'Password reset link fixed']],
+    say: [['Move a card', 'Move Refund for a double charge to Done'], ['Add a card', 'Add a card called Cannot change my email to New'], ['Limit a column', 'Let Waiting hold 5'], ['Rename a column', 'Rename Waiting to Waiting for the customer']],
+  },
+  rank: {
+    title: 'What should we fix first?', ask: 'Help center: which three fixes help the most people?',
+    cards: [['ranked', 'Search finds old answers'], ['rank-tray', 'Pictures show the old menu'], ['rank-tray', 'No page on refunds'], ['rank-tray', 'Too many steps to reach us'], ['rank-tray', 'Titles nobody searches for']],
+    say: [['Rank a card', 'Move No page on refunds to Your top 3'], ['Rename a column', 'Rename Your top 3 to This month'], ['Rename the board', 'Rename the board to Topics for the offsite']],
+  },
+  'decision-path': {
+    title: 'Repair or replace the van?',
+    lanes: { question: 'Repair or replace?', 'option-a': 'Repair it', 'option-b': 'Buy a used one', decide: 'Decide by Friday' },
+    outcomes: { question: 'The delivery van needs a new gearbox.', 'option-a': 'Back on the road in a week, and older every year.', 'option-b': 'Costs more now, with fewer days in the garage.', decide: 'Write down what you chose and why.' },
+    say: [['Take a step', 'Move Our choice to Repair it'], ['Rename a step', 'Rename Buy a used one to Lease a new one'], ['Rename the board', 'Rename the board to Which office?']],
+  },
 })
 
 /** The board a component's story shows: its preset with the story's own words and cards; the preset itself when it has none. */
@@ -79,7 +109,7 @@ export function storyBoard(id, preset) {
   const cards = story.cards ? story.cards.map(([laneId, label, more], index) => ({ id: named?.length ? 'story-' + (index + 1) : one ?? 'story-' + (index + 1), label, laneId, ...more })) : preset.cards
   return {
     ...preset, title: story.title, cards,
-    lanes: preset.lanes.map(lane => story.lanes?.[lane.id] ? { ...lane, label: story.lanes[lane.id] } : lane),
+    lanes: preset.lanes.map(lane => ({ ...lane, ...(story.lanes?.[lane.id] && { label: story.lanes[lane.id] }), ...(story.outcomes?.[lane.id] && { station: { ...lane.station, outcome: story.outcomes[lane.id] } }) })),
     ...(story.ask && { callout: { ...preset.callout, text: story.ask } }),
     ...(preset.quiz && { quiz: { ...preset.quiz, questions: preset.quiz.questions.map((question, index) => index ? question : { ...question, ...(story.ask && { prompt: story.ask }), ...(story.cards && { cards: cards.map(card => card.id) }) }) } }),
     ...(story.axis && { axis: Object.fromEntries(Object.entries({ ...preset.axis, ...story.axis }).filter(([, value]) => value !== undefined)) }),
