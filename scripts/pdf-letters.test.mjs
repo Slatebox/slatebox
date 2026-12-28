@@ -12,11 +12,19 @@ import { asLaid, fromTheRight, toldInBoth, wordWriter } from '../web/app/imports
 const lib = createRequire(new URL('../web/app/package.json', import.meta.url))('pdf-lib')
 export const NAMES = ['Maya Okafor', 'Zoë Łukasz-Nguyễn', 'Александр Пушкин', 'Ελένη Παππά', '山田 花子', '王小明', '山田 はなこ', '김하늘', 'فاطمة الزهراء', 'דנה כהן', 'प्रिया शर्मा', 'क्षितिज त्रिपाठी',
   'สมชาย ใจดี', 'নীলাঞ্জনা', 'தமிழ்ச்செல்வி', '👩‍🔬 Ana 🎓', '𠮷野家', 'דנה Cohen Levi', 'דנה כהן Levi 7', 'Bob Lee דנה', 'Ann (דנה) Lee', 'דנה (כהן) Lee', 'فاطمة Ann Smith (Oslo)', 'Dr. فاطمة Smith', 'דנה Cohen 2026', 'أحمد 12/03']
+// With vowel marks, and emoji of several signs (beside enough Latin words that the page is one read from the left).
+const MARKED = ['مُحَمَّد', 'بِسْمِ اللَّهِ', 'مرحبًا بِكُم فِي الدَّرْس', 'שָׁלוֹם יְלָדִים', 'בְּרֵאשִׁית בָּרָא', 'ދިވެހި', 'ܫܠܳܡܳܐ', 'Dr. שָׁלוֹם Lee', 'بِسْمِ 12/03', 'שלום 👩‍🔬 👍🏽 ילד', 'A page with Latin words', 'More of them on this line', 'And the last of the Latin lines'].map((name) => name.normalize('NFC'))
 
 test('words read from the right lie as a page holds them, those around them as they are', () => {
   assert.deepEqual(['Ana', 'דנה', 'Dr. דנה Lee', 'דנה 12/03', 'דנה Lee כהן'].map(asLaid), ['Ana', 'הנד', 'Dr. הנד Lee', '12/03 הנד', 'הנד Lee ןהכ'])
   assert.deepEqual(['Ana', 'דנה כהן', 'Dr. דנה Lee', 'דנה Cohen Levi', 'דנה Cohen 2026'].map(fromTheRight), [null, null, null, 'Cohen Levi הנד', '2026 Cohen הנד'])
   assert.deepEqual(['Ana 7', 'דנה כהן', 'Dr. דנה Lee', 'Lee דנה', 'דנה 12/03'].map(toldInBoth), [null, null, 'Dr. הנד\u200e Lee', 'Lee הנד', 'הנד\u200e 12/03'])
+})
+
+test('a vowel mark and the signs of one emoji are laid sign by sign, as readers turn them back', () => {
+  assert.deepEqual(['بِسْمِ', 'שָׁל', 'ד 👍🏽 ד'].map((text) => Array.from(asLaid(text))), [['ِ', 'م', 'ْ', 'س', 'ِ', 'ب'], Array.from('שָׁל').reverse(), ['ד', ' ', '🏽', '👍', ' ', 'ד']])
+  // (a stretch that lies with a mark first says before it, to poppler, that it is read from the right)
+  assert.deepEqual(['بِسْمِ', 'بِسْم', 'بِ 7'].map(toldInBoth), ['\u200f' + Array.from('بِسْمِ').reverse().join(''), null, '\u200f' + 'ِب' + '\u200e 7'])
 })
 
 test('much text with marks, signs and numbers among words read from the right is laid at once', () => {
@@ -27,9 +35,11 @@ test('much text with marks, signs and numbers among words read from the right is
 
 test('a name read back from a PDF is the name that was typed', async (t) => {
   if (spawnSync('pdftotext', ['-v']).error) return t.skip('no pdftotext on this machine')
-  const pdf = await lib.PDFDocument.create(), page = pdf.addPage([612, 1000]), words = wordWriter(lib, pdf)
-  words.page(page, 1000, { words: NAMES.map((text, i) => ({ text, x: 54, y: 40 + i * 34, width: [...text].length * 8, height: 18, size: 14 })) })
-  words.end()
-  const read = spawnSync('pdftotext', ['-layout', '-', '-'], { input: await pdf.save() }).stdout.toString().replace(/[\u200e\u200f\u202a-\u202e]/g, '')
-  assert.deepEqual(read.split('\n').map((line) => line.trim()).filter(Boolean), NAMES)
+  for (const names of [NAMES, MARKED]) {
+    const pdf = await lib.PDFDocument.create(), page = pdf.addPage([612, 1000]), words = wordWriter(lib, pdf)
+    words.page(page, 1000, { words: names.map((text, i) => ({ text, x: 54, y: 40 + i * 34, width: [...text].length * 8, height: 18, size: 14 })) })
+    words.end()
+    const read = spawnSync('pdftotext', ['-layout', '-', '-'], { input: await pdf.save() }).stdout.toString().replace(/[\u200e\u200f\u202a-\u202e]/g, '')
+    assert.deepEqual(read.split('\n').map((line) => line.trim()).filter(Boolean), names)
+  }
 })

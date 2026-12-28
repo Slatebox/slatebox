@@ -40,23 +40,30 @@ export function shapelessFont() {
 }
 
 const hex = (n) => n.toString(16).padStart(4, '0').toUpperCase()
-const letters = (text) => (typeof Intl !== 'undefined' && Intl.Segmenter ? [...new Intl.Segmenter().segment(text)].map((one) => one.segment) : Array.from(text))
-/** Letters read from the right, turned round as they lie on the page: a letter keeps its marks, a number in them reads left to right. */
-const turned = (text) => letters(text).reverse().join('').replace(/\p{Nd}+(?:[.,:/]\p{Nd}+)*/gu, (number) => [...number].reverse().join(''))
+/**
+ * Letters read from the right, turned round as they lie on the page: sign by sign, as every reader turns them back so (a vowel mark
+ * that stayed behind its letter would come out before it). A number in them reads left to right.
+ */
+const turned = (text) => Array.from(text).reverse().join('').replace(/\p{Nd}+(?:[.,:/]\p{Nd}+)*/gu, (number) => [...number].reverse().join(''))
 // Words read from the right that no other letter parts, with the numbers among and after them.
 const FROM_RIGHT = new RegExp(`${RIGHT.source}(?:(?:(?!\\p{L}|${RIGHT.source})[^]|${RIGHT.source})*(?:${RIGHT.source}|\\p{Nd}))?\\p{M}*`, 'gu')
 /** A run as it lies on the page, left to right: how a PDF holds words that are read from the right. Those around them stay as they are. */
 export const asLaid = (text) => (RIGHT.test(text) ? text.replace(FROM_RIGHT, turned) : text)
 
 const OTHER = new RegExp(`(?!${RIGHT.source})\\p{L}`, 'u')
+const BEGINS_MARKED = /^\p{M}/u
 const ONLY_RIGHT = new RegExp(`${RIGHT.source}(?:(?:(?!\\p{L}|${RIGHT.source})[^]|${RIGHT.source})*${RIGHT.source})?\\p{M}*`, 'gu')
 /**
  * Words read from the right with others or numbers beside them, as poppler (pdftotext, readers on Linux) is told them, or null. The
- * mark after each such stretch shows nothing: without it that reader moves the space or sign that follows to the wrong side.
+ * mark after each such stretch shows nothing: without it that reader moves the space or sign that follows to the wrong side. Nor
+ * does the one before a stretch that ends in a vowel mark, which lies first on the page: without it that vowel is left behind.
  */
 export function toldInBoth(text) {
-  if (!RIGHT.test(text) || !(OTHER.test(text) || /\p{Nd}/u.test(text))) return null
-  return text.replace(ONLY_RIGHT, (stretch, at) => (at + stretch.length < text.length ? `${turned(stretch)}\u200e` : turned(stretch)))
+  if (!RIGHT.test(text) || !(OTHER.test(text) || /\p{Nd}|\p{M}$/u.test(text))) return null
+  return text.replace(ONLY_RIGHT, (stretch, at) => {
+    const laid = turned(stretch)
+    return `${BEGINS_MARKED.test(laid) ? '\u200f' : ''}${laid}${at + stretch.length < text.length ? '\u200e' : ''}`
+  })
 }
 
 const firstLetter = (text) => /\p{L}/u.exec(text)?.[0] ?? ''
