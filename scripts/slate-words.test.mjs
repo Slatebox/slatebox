@@ -120,6 +120,27 @@ test('letters set apart, of an alphabet whose signs join: what follows them is l
     assert.ok((await inFile([note('\u0e53\u0e54')]))[0].includes('\u0e53\u0e54'), `${words}: seen without the card`)
   }
 })
+test('small words wholly under a very large letter of another note, far past its own box: not in the file', async (t) => {
+  const small = (text, x, y) => plainNote('small', text, { xPos: x - 4, yPos: y - 8, width: 60, height: 25, fontSize: 8, textXAlign: 'left', textAlign: 'left', backgroundColor: 'transparent', foregroundColor: '#cc0000' })
+  const large = (text) => plainNote('large', text, { xPos: 300, yPos: 200, width: 600, height: 400, fontSize: 240, fontWeight: '700', textXAlign: 'middle', textAlign: 'center', backgroundColor: 'transparent' }), ends = [plainNote('e1', '', { width: 8, height: 8 }), plainNote('e2', '', { xPos: 1192, yPos: 792, width: 8, height: 8 })]
+  const dots = async (...nodes) => sharp((await makeSlateFile({ shareId: 'S1', options: { name: 'S' }, nodes: [...ends, ...nodes] }, { format: 'png', scale: 2 })).bytes).removeAlpha().raw().toBuffer({ resolveWithObject: true })
+  let hidden = 0
+  // (one sign as wide as a phrase; marks heaped under a letter; a sign its font gives no width)
+  for (const letter of ['\ufdfd', 'Q\u0323\u0331\u0331\u0331\u0331\u0331\u0331', '\u0dd2']) {
+    // The boxes this machine's font fills with the letter's ink: the one farthest down or up, and the one farthest aside.
+    const { data, info } = await dots(large(letter)), edge = (info.width / 2 - 1200) / 2, dark = (x, y) => data[(Math.round((y + edge) * 2) * info.width + Math.round((x + edge) * 2)) * 3] < 5, filled = []
+    for (let y = 0; y < 790; y += 4) for (let x = 0; x < 1170; x += 6) if ([0, 3, 6, 9].every((down) => [0, 4, 8, 12, 16, 20, 24].every((along) => dark(x + along, y + down)))) filled.push([x, y])
+    const far = (side, middle) => filled.toSorted((a, b) => Math.abs(b[side] - middle) - Math.abs(a[side] - middle))[0]
+    for (const [x, y] of filled.length ? [far(1, 400), far(0, 600)] : []) {
+      if (!(await dots(small('4821', x, y), large(letter))).data.equals((await dots(large(letter))).data)) continue
+      hidden += 1
+      const [text] = await inFile([...ends, small('4821', x, y), large(letter)])
+      assert.ok(!/[4821]/.test(text), `under ${letter} at ${x}, ${y}: ${text}`)
+    }
+  }
+  t.diagnostic(`${hidden} places covered`)
+  assert.ok(hidden > 1, `${hidden} places covered`)
+})
 test('letters set apart, signs over and under them, in a line set by its end or its middle: a covered number is not in the file', async () => {
   // (the renderer sets such a sign with its letter, and the picture reckons a gap for each: the line stands that much further on)
   for (const [before, after] of [['\u178f\u1798\u17d2\u179b\u17c3 ', ' \u179a\u17c0\u179b'], ['\u0e19\u0e49\u0e33 ', ' \u0e17\u0e35\u0e48'], ['\u0645\u064e\u0631\u0652\u062d\u064e\u0628\u064b\u0627 ', ' x']]) for (const [letterSpacing, side] of [[-0.1, 'right'], [0.3, 'middle']]) {

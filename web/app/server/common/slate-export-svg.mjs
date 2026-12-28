@@ -681,8 +681,9 @@ export function lineGeometry(picture) {
  *   frame: the part of the slate drawn (default: every note, with a margin); width/height: the
  *   document's size in px (default the frame's); hide: notes left out (a presentation step's).
  *   over: what the canvas's gradient is spread over (default the frame; a tile's whole slate).
+ *   near: for a frame that is a part of a page, { page: the page's frame, ids }: what else the page has whose letters reach into this part.
  */
-export function* slateSvgSteps(picture, { frame = null, width = null, height = null, hide = null, roll = 0, over = null } = {}) {
+export function* slateSvgSteps(picture, { frame = null, near = null, width = null, height = null, hide = null, roll = 0, over = null } = {}) {
   const hidden = new Set(hide || [])
   const box = validBox(frame) ? frame : pictureBounds(picture, hidden) || { x: 0, y: 0, width: 400, height: 300 }
   // roll (degrees): the slate is turned about the frame's centre under a level frame, as the
@@ -706,16 +707,16 @@ export function* slateSvgSteps(picture, { frame = null, width = null, height = n
   // Only what crosses the frame is drawn (a tile of a large slate holds a few of its notes): a note
   // by its turned bounds, a line by the box around its two notes, with room for borders and labels, or
   // by the box it takes up itself: one that bows far out is on pages its notes are nowhere near.
-  const onPage = (b, slack) => !validBox(frame) || boxesMeet(b, reach, slack)
+  const onPage = (b, slack, id) => !validBox(frame) || boxesMeet(b, reach, slack) || Boolean(near?.ids.has(id) && boxesMeet(b, near.page, slack))
   const crossing = (picture?.lines || []).filter((line) => {
     const a = byId.get(line.from)
     const b = byId.get(line.to)
     if (!a || !b) return false
     const x = Math.min(a.x, b.x)
     const y = Math.min(a.y, b.y)
-    if (onPage({ x, y, width: Math.max(a.x + a.w, b.x + b.w) - x, height: Math.max(a.y + a.h, b.y + b.h) - y }, LINE_SLACK)) return true
+    if (onPage({ x, y, width: Math.max(a.x + a.w, b.x + b.w) - x, height: Math.max(a.y + a.h, b.y + b.h) - y }, LINE_SLACK, line.id)) return true
     const own = lineBox(line, a, b)
-    return own !== null && onPage(own, 0)
+    return own !== null && onPage(own, 0, line.id)
   })
   let lines = ''
   for (const line of crossing) {
@@ -725,7 +726,7 @@ export function* slateSvgSteps(picture, { frame = null, width = null, height = n
   // As the canvas paints them (slateboxjs core/lineLayer.ts): the frames at the back (a boundary, a
   // lane: picture.nodes[].under), then the lines, then every other note, so a line runs under the boxes
   // and stays visible over the frame it crosses.
-  const shown = nodes.filter((node) => onPage(turnedBounds(node), NOTE_SLACK))
+  const shown = nodes.filter((node) => onPage(turnedBounds(node), NOTE_SLACK, node.id))
   let under = ''
   let notes = ''
   for (const node of shown) {

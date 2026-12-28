@@ -81,7 +81,7 @@ export function reachOf({ text, family = '', lost }) {
   return TALL.test(text) ? 0.8 + (heaped ? 0.2 * Math.max(...heaped.map((marks) => marks.length)) : 0) : SWINGS.test(family) ? 0.62 : 0.3
 }
 /** The box all of a word's ink is in. */
-function inkBox(run) {
+export function inkBox(run) {
   const more = reachOf(run) * run.size, { cos, sin } = leanOf(run.angle)
   return { ...run, x: run.x - more * cos + more * sin, y: run.y - more * sin - more * cos, width: run.width + 2 * more, height: Math.max(run.height, 1.25 * run.size) + 2 * more, cos, sin }
 }
