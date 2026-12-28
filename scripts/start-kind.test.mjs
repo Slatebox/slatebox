@@ -80,9 +80,10 @@ const PROMPTS = [
   ['Retro: went well, to improve, actions', 'retro', 'component'],
   ['Retrospective of our hiring sprint', 'retro', 'component'],
 ]
-// no kind named: the topic's words still choose, as before
+// no kind named: the topic's words still choose, as before. A request that says what it wants in it is talked through: until
+// 2026-12-28 "Plan our team offsite: agenda, ..." was held here as a board of those four words (first-run-start.test.mjs, REQUESTS)
 const UNNAMED = [
-  ['Plan our team offsite: agenda, budget, travel and activities', 'kanban'],
+  ['Plan our team offsite: agenda, budget, travel and activities', 'drawing'],
   ['Plan our product launch for March', 'text.ship.team'],
   ['Hire a designer, Fix billing, Write docs', 'kanban'],
   ['Clean the garage', 'drawing'],

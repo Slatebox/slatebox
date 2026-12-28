@@ -230,6 +230,8 @@ const REQUESTS = [
   'Prepare a board meeting: agenda, numbers, decisions needed',
   'Can you plan a parent evening: welcome, talk, questions',
   'Workshop on pricing for ten people: warm-up, exercise, wrap-up',
+  'Schedule for a wedding day: ceremony, lunch, dance',
+  'Plan our team offsite: agenda, budget, travel and activities',
   'Plan a two-hour kickoff for a new payments team of six\nagenda with times\nwho prepares what',
   'Plan our kickoff for six people:\n- agenda with times\n- who prepares what',
 ]
@@ -244,6 +246,6 @@ test('a request that says what it wants in it opens the conversation, never a bo
 })
 test('a list stays a list, and a brief with its figures stays a board made at once', () => {
   for (const text of ['Launch checklist: design, build, ship', 'Make a checklist for the trip: passports, tickets, chargers', 'Groceries: milk, eggs, bread', 'Tasks for the office move: pack, hire movers, change address',
-    '- Plan the offsite with the whole team\n- Book a room', 'Create a landing page for the new app\nFix the billing bug\nCall Ann', 'Groceries:\nmilk\neggs', 'Design review: auth, billing, search', 'Research tasks: call three schools, read the survey']) assert.deepEqual([textRoute(text), resolveFirstText(text).route], ['structured', 'list'], text)
+    '- Plan the offsite with the whole team\n- Book a room', 'Create a landing page for the new app\nFix the billing bug\nCall Ann', 'Groceries:\nmilk\neggs', 'Design review: auth, billing, search', 'Site map for our marketing site: home, pricing, docs, blog', 'Our launch: design, build, ship', 'Research tasks: call three schools, read the survey']) assert.deepEqual([textRoute(text), resolveFirstText(text).route], ['structured', 'list'], text)
   for (const text of ['Split a 1.2M budget across Product, Sales and Marketing', 'Make a sales pipeline with Northwind 40k, Acme 25k, target 250k', PLACEHOLDER]) assert.deepEqual([textRoute(text), resolveFirstText(text).route], ['structured', 'brief'], text)
 })

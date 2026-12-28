@@ -125,6 +125,9 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Keeping an agent's suggestion never replaces words someone wrote in the note since.** They stay, the rest of the suggestion is kept, and
   the page says so, with the agent's words one press away. The agent reads it too, so it can suggest again. A note or a design's page the
   agent would have removed stays the same way.
+- **On New slate, a request with a colon is a request.** "Plan a two-hour kickoff for a team of six: agenda with times, who prepares what"
+  became a board with those two cards. Now Ask Slatebox takes it up. A budget or a pipeline asked for in plain words does too; it used to
+  answer with how to write it. A list you type, such as "Launch checklist: design, build, ship", still opens as a board at once.
 - **In the library, the Tab key goes from card to card.** It used to stop at every note inside the cards' pictures, more than two hundred
   times on a page of boards, with nothing said to a screen reader.
 - **On a phone, a slate somebody shared says what you can do with it.** Drag to look around, pinch to zoom, and tap Edit where you may

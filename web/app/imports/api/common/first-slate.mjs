@@ -280,6 +280,8 @@ const ASKING = /^(?:(?:please|can you|could you|would you|can we|let[’']?s|i w
 const WANTED = /(?:^|\s)(?:who|what|when|where|why|how|which|with|by when)(?:\s|$)/i
 // a part that only measures ("two people", "800 euros", "budget 5k"): a condition of what they ask for
 const MEASURE = /^(?:(?:for|about|around|max|under|budget(?: of)?|up to)\s+)?(?:[$€£]\s?)?(?:\d[\d.,]*\s?k?|one|two|three|four|five|six|seven|eight|nine|ten|twelve|twenty|thirty|forty|fifty)(?:[\s-](?:people|persons|adults|kids|children|guests|days?|nights?|weeks?|months?|hours?|minutes?|euros?|dollars?|pounds?|eur|usd|gbp))?$/i
+// "Schedule for a wedding day", "Workshop for ten people": something to work out for someone; "Site map for our site" is a name
+const FOR_SOME = /\b(?:for|with|of)\s+(?:an?|\d+|two|three|four|five|six|seven|eight|nine|ten|twelve|twenty|thirty|forty|fifty)\s/i
 const measures = parts => parts.some(part => MEASURE.test(part) && !/^\d+$/.test(part))
 const asksInHeading = (heading, parts) => {
   if (MAKING.test(heading)) return !LIST_WORD.test(heading)
@@ -288,7 +290,7 @@ const asksInHeading = (heading, parts) => {
   if (/\b(?:I|we|me|us|you)\b/i.test(heading) && !LIST_WORD.test(heading)) return true
   if (parts.some(part => WANTED.test(part)) || measures(parts)) return true
   // "Trip to Lisbon in May: flights, hotel": the name of something to plan, unless it says it is a list
-  return LIST_WORD.test(heading) ? words(heading) > 6 : words(heading) > 4 || /^an?\s/i.test(heading)
+  return words(heading) > 6 || (!LIST_WORD.test(heading) && (/^an?\s/i.test(heading) || FOR_SOME.test(heading)))
 }
 /** Whether their words ask for something, where their commas or lines alone would read as a list of cards. */
 const asksFor = text => {
