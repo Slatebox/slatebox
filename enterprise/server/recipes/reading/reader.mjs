@@ -29,7 +29,7 @@ const FILES = {
 // a file this long is named to the app before it is read, so a slow one can be said by its name
 const NAMED = 4096
 
-// The pipe it was started with, read and written as a file already open: the server's Node (26) counts a net.Socket
+// The pipe it was started with, read and written as a file already open: the server's Node (26.13.1) counts a net.Socket
 // on it as the network, which this process does not have. The Node on a developer's machine may not yet.
 const pipe = createReadStream(null, { fd: 3, autoClose: false })
 // (process.exit would wait for the read that is always open on the pipe, and the app for this process)

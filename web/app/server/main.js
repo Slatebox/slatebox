@@ -1,6 +1,8 @@
 import { Meteor } from 'meteor/meteor'
 // A page address longer than any of ours is turned away before anything reads it (long-address.mjs).
 import './long-address-meteor'
+// Which upgrade requests go on to the live-update sockets (live-update-door.mjs).
+import './live-update-door-meteor'
 // Before any write: every write to a collection that may name a stored file keeps its fileKeys true
 // (file-keys-writes.js, common/file-keys.mjs; the upload-removal check reads by that index).
 import './file-keys-writes'
