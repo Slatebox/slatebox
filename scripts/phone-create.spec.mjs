@@ -129,9 +129,12 @@ for (const [device, tag] of phones) {
       return { out: out.length, all: window.slate.v2.nodes.allNodes.length }
     })
     expect(fit.out, 'every note on screen after Fit to screen').toBe(0)
-    // The engine hears the phone's limits per note: no lines from its handles, no turning.
+    // The engine hears the phone's limits per note: no lines from its handles, no turning. A card of the board, by its name:
+    // the slate's first note is the board's heading, which stands still.
     expect(await phone.evaluate(() => {
-      const caps = window.slate.v2.capabilitiesOf(window.slate.v2.nodes.allNodes[0])
+      const card = window.slate.v2.nodes.allNodes.find(n => String(n.options.text ?? '').trim().startsWith('Clinic chain'))
+      if (!card) return 'no card called Clinic chain'
+      const caps = window.slate.v2.capabilitiesOf(card)
       return { connect: caps.canConnect, rotate: caps.canRotate, move: caps.canMove }
     })).toEqual({ connect: false, rotate: false, move: true })
     await shot(phone, 'slate')

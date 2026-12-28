@@ -211,3 +211,39 @@ test('the talk turned off since the page was opened: their words build a board, 
   assert.deepEqual(calls.map(([name]) => name), ['firstSlate.open', 'firstSlate.create'])
   assert.doesNotMatch(text, /off right now/)
 })
+
+// Lead's walk of TEST 2.85.0 (2026-12-28): the first of these made a board To do, Doing, Review, Done with two cards, "agenda
+// with times" and "who prepares what". A request that says what should be in it is understood first; so are ones like it.
+const REQUESTS = [
+  'Plan a two-hour kickoff for a new payments team of six: agenda with times, who prepares what',
+  'Agenda for a one-hour planning meeting with five people: goals, risks, next steps',
+  'Plan a weekend trip to Lisbon for four: flights, hotel, food budget',
+  'A trip to Lisbon in May: flights, hotel, things to see',
+  'Rome weekend, two people, 800 euros',
+  'Make a budget for our team offsite: venue, travel, food',
+  'Split a 5k budget for the school play: costumes, lights, posters',
+  'Hiring round for two designers: stages, who interviews, dates',
+  'Make a pipeline for hiring three nurses: apply, interview, offer',
+  'Organise the office move: who does what, by when, costs',
+  'Plan a launch party for forty guests: food, music, invites',
+  'Onboarding for a new nurse: first day, first week, who to ask',
+  'Prepare a board meeting: agenda, numbers, decisions needed',
+  'Can you plan a parent evening: welcome, talk, questions',
+  'Workshop on pricing for ten people: warm-up, exercise, wrap-up',
+  'Plan a two-hour kickoff for a new payments team of six\nagenda with times\nwho prepares what',
+  'Plan our kickoff for six people:\n- agenda with times\n- who prepares what',
+]
+test('a request that says what it wants in it opens the conversation, never a board of its commas or a refusal', () => {
+  for (const text of REQUESTS) {
+    assert.equal(textRoute(text), 'talk', text)
+    // where nobody can answer (no agent here), the slate opens with their words, whole
+    const plan = firstTextPlan(text)
+    assert.equal(plan.board, null, text)
+    assert.equal(plan.creationBrief, text)
+  }
+})
+test('a list stays a list, and a brief with its figures stays a board made at once', () => {
+  for (const text of ['Launch checklist: design, build, ship', 'Make a checklist for the trip: passports, tickets, chargers', 'Groceries: milk, eggs, bread', 'Tasks for the office move: pack, hire movers, change address',
+    '- Plan the offsite with the whole team\n- Book a room', 'Create a landing page for the new app\nFix the billing bug\nCall Ann', 'Groceries:\nmilk\neggs', 'Design review: auth, billing, search', 'Research tasks: call three schools, read the survey']) assert.deepEqual([textRoute(text), resolveFirstText(text).route], ['structured', 'list'], text)
+  for (const text of ['Split a 1.2M budget across Product, Sales and Marketing', 'Make a sales pipeline with Northwind 40k, Acme 25k, target 250k', PLACEHOLDER]) assert.deepEqual([textRoute(text), resolveFirstText(text).route], ['structured', 'brief'], text)
+})

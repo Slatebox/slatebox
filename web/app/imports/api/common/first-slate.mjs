@@ -182,6 +182,17 @@ export function firstSlatePlan({ job, with: withId } = {}) {
 // native-lane-brief.mjs), kept here as patterns so the page that asks loads no board rules; the tests
 // check they agree with the readers.
 export const BRIEF_OPENER = /^(?:plan\s+a\s+launch|make\s+a\s+launch\s+plan|make\s+a\s+(?:sales\s+)?pipeline|make\s+a\s+budget|split\s+(?:a\s+|the\s+)?\S+\s+budget)\b/i
+// What the brief readers can place: a launch's tasks with their days, a total split across named teams, deals with their
+// amounts. "Plan a launch party for forty: food, music" and "Make a budget for the offsite: venue, travel" only open alike:
+// they are talked through, never refused with how to write a brief, and never a sample plan of somebody else's launch.
+const BRIEF_FITS = [
+  /^(?:plan a launch|make a launch plan)(?: for day \d+| in \d+ days?)?(?: ?: ?.*\b\d+ (?:work)?days?\b.*)?$/i,
+  /^split (?:a |the )?\S*\d\S* budget (?:across|between|among) \S/i,
+  /^make a (?:sales )?pipeline (?:with|and) .*\d/i,
+]
+const BARE_BRIEF = /^(?:plan a launch|make a launch plan|make a (?:sales )?pipeline|make a budget)[.!]?$/i
+const oneLine = text => String(text ?? '').replace(/\s+/g, ' ').trim()
+const briefFits = text => { const brief = oneLine(text); return !BARE_BRIEF.test(brief) && BRIEF_FITS.some(form => form.test(brief)) }
 const LANES_OPENER = /^(?:make|create|build|start|add) (?:an? )?(?:interactive )?(?:lane )?workshop (?:with|using) /i
 const COLUMNS = /^(?:(?:make|create|build|start|add)\s+(?:an?\s+)?(?:board\s+)?)?(?:with\s+)?columns?\s*(?:with\s+)?:?\s*(.+)$/i
 // A phrase that names a job opens that job's board, titled with their words: first match wins, so the
@@ -258,6 +269,42 @@ const headingOf = text => { const found = HEADING.exec(tidy(text)); return found
 const mixedKinds = text => { const strong = namedKinds(text).filter(kind => !kind.weak); return strong.length > 1 && strong.some(kind => kind.board === 'slate') }
 const afterHeading = text => { const found = HEADING.exec(tidy(text)); return found ? found[2] : tidy(text) }
 
+// ---- a list of theirs, or what they want in it ----------------------------------------------------------------------
+// "Launch checklist: design, build, ship" is a list. "Plan a two-hour kickoff for a team of six: agenda with times, who
+// prepares what" asks for something and says what should be in it: cut at its commas it was a board of two cards (owner's
+// rule of 2026-12-02: understand first, never a template with the prompt in it). When it could be either, it is talked through.
+const LIST_WORD = /\b(?:lists?|checklists?|tasks?|to[\s-]?dos?|to do|backlog|board|cards?|agenda|errands|groceries|shopping|packing|items|topics|steps|stages|columns|lanes)\b/i
+const MAKING = /^(?:please\s+)?(?:make|create|build|start|add|write|set up|put)\s/i
+const ASKING = /^(?:(?:please|can you|could you|would you|can we|let[’']?s|i want to|i need to|we need to|help (?:me|us)(?: to)?)\s+)*(?:plan|organi[sz]e|arrange|prepare|prep|help|draft|outline|map|sketch|draw|design|explain|compare|show|give|teach|brainstorm|schedule|run|figure|suggest|propose|create|make|write|build|set up|put together|split|find|research|review|describe|summari[sz]e|work out|think)\s+\S/i
+// a part that says what is wanted ("who prepares what", "agenda with times"), not a thing on a list
+const WANTED = /(?:^|\s)(?:who|what|when|where|why|how|which|with|by when)(?:\s|$)/i
+// a part that only measures ("two people", "800 euros", "budget 5k"): a condition of what they ask for
+const MEASURE = /^(?:(?:for|about|around|max|under|budget(?: of)?|up to)\s+)?(?:[$€£]\s?)?(?:\d[\d.,]*\s?k?|one|two|three|four|five|six|seven|eight|nine|ten|twelve|twenty|thirty|forty|fifty)(?:[\s-](?:people|persons|adults|kids|children|guests|days?|nights?|weeks?|months?|hours?|minutes?|euros?|dollars?|pounds?|eur|usd|gbp))?$/i
+const measures = parts => parts.some(part => MEASURE.test(part) && !/^\d+$/.test(part))
+const asksInHeading = (heading, parts) => {
+  if (MAKING.test(heading)) return !LIST_WORD.test(heading)
+  // "Design review", "Research tasks" are names; "Plan the offsite", "Prepare a board meeting" ask
+  if (ASKING.test(heading) && (words(heading) > 4 || /\b(?:an?|the|our|my|me|us|this|next)\b/i.test(heading))) return true
+  if (/\b(?:I|we|me|us|you)\b/i.test(heading) && !LIST_WORD.test(heading)) return true
+  if (parts.some(part => WANTED.test(part)) || measures(parts)) return true
+  // "Trip to Lisbon in May: flights, hotel": the name of something to plan, unless it says it is a list
+  return LIST_WORD.test(heading) ? words(heading) > 6 : words(heading) > 4 || /^an?\s/i.test(heading)
+}
+/** Whether their words ask for something, where their commas or lines alone would read as a list of cards. */
+const asksFor = text => {
+  const lines = tidy(text).split('\n').map(line => line.trim()).filter(Boolean)
+  const found = HEADING.exec(lines[0] ?? '') ?? (/:$/.test(lines[0] ?? '') ? [null, lines[0].slice(0, -1), ''] : null)
+  if (lines.length > 1) {
+    if (found && (!found[2] || /,/.test(found[2]))) return ASKING.test(found[1]) && !(MAKING.test(found[1]) && LIST_WORD.test(found[1]))
+    // one request over several lines ("Plan a kickoff for six people / two hours / who prepares what"); a list of jobs opens each line alike
+    return words(lines[0]) > 5 && ASKING.test(lines[0]) && !lines.slice(1).some(line => IMPERATIVE.test(line) || JOB.test(line))
+  }
+  if (found) return asksInHeading(found[1].trim(), found[2].split(/\s*[,;]\s*/).filter(Boolean))
+  return measures((lines[0] ?? '').split(/\s*[,;]\s*/).slice(1))
+}
+// how a line of a list of jobs opens
+const JOB = /^(?:[-*•]|\d+[.)]|call|book|fix|hire|send|buy|order|update|ship|test|check|ask|meet|pay|clean|email|finish|get|pick|move|add|invite|print|publish|launch|sign|set)\s/i
+
 /**
  * Their own words, read with no agent call (first match wins): a launch, pipeline or budget brief; lanes
  * ("Make a workshop with Ideas, Pilot and Done" or "columns: …"); typed steps (→ or ->); a list (the lines
@@ -269,7 +316,7 @@ export function resolveFirstText(input) {
   const text = tidy(input)
   if (!text || !fitsWords(text)) throw new Error(`Say it in up to ${WORDS_SAID} characters.`)
   const brief = text.replace(/(?<!\s)\s*\n\s*/g, ' ')
-  if (BRIEF_OPENER.test(brief)) return { route: 'brief', key: 'text.brief', title: null, board: { kind: 'brief', brief, dated: /^(?:plan\s+a\s+launch|make\s+a\s+launch\s+plan)/i.test(brief) } }
+  if (BRIEF_OPENER.test(brief) && (briefFits(brief) || BARE_BRIEF.test(brief))) return { route: 'brief', key: 'text.brief', title: null, board: { kind: 'brief', brief, dated: /^(?:plan\s+a\s+launch|make\s+a\s+launch\s+plan)/i.test(brief) } }
   if (LANES_OPENER.test(brief)) return { route: 'lanes', key: 'text.lanes', title: null, board: { kind: 'lanes', brief } }
   const columns = COLUMNS.exec(brief)
   if (columns && /,|\band\b/i.test(columns[1])) return { route: 'lanes', key: 'text.lanes', title: null, board: { kind: 'lanes', brief: 'Make a workshop with ' + columns[1].replace(/\.$/, '') } }
@@ -280,7 +327,9 @@ export function resolveFirstText(input) {
   // is the retro board; a kanban is the team board, with their list as its cards.
   // Two kinds named at once ("a kanban and a mind map for the launch") is a mix the agent plans, never only the first.
   const kind = mixedKinds(text) ? { id: 'mixed', board: 'slate' } : namedKind(text)
-  const items = kind ? headedItems(text) : itemsOf(text)
+  const asked = !kind && asksFor(text)
+  // eslint-disable-next-line no-nested-ternary
+  const items = kind ? headedItems(text) : asked ? [] : itemsOf(text)
   // a list longer than a board opens with is the agent's to lay out, whole: no item is left out in silence
   if (!['slate', 'infographic'].includes(kind?.board) && Math.max(items.length, headedItems(text).length) > LIST_MOST) return { route: 'phrase', key: 'text.phrase', title: titled(text), board: null }
   if (kind?.id === 'kanban' && items.length > 1) return { route: 'list', key: 'text.list', title: headingOf(text) || 'Our board', kind: kind.id, board: { kind: 'preset', preset: 'team-board', lanes: FOUR_LANES, cards: cards('todo', ...items) } }
@@ -291,13 +340,14 @@ export function resolveFirstText(input) {
   // "X: a, b, c" is the kind X names with a, b and c as its items (PROD v2.13.1 walk, 2026-12-06: "A roadmap for Q1: research,
   // design, build, launch" made the generic board, its first card "A roadmap for Q1: research"): a roadmap is the roadmap
   // board with their items as its cards; any other heading titles the board, and is never one of its cards.
-  const headed = headingOf(text) ? headedItems(text) : []
+  const headed = headingOf(text) && !(asked && !roadmapNamed(text)) ? headedItems(text) : []
   if (roadmapNamed(text)) {
     if (headingOf(text) && headed.length > 1) return { route: 'keyword', key: 'text.roadmap', plan: 'roadmap', job: 'plan', with: null, title: headingOf(text), items: headed }
   } else if (headingOf(text) && headed.length > 1) {
     return { route: 'list', key: 'text.list', title: headingOf(text), board: { kind: 'preset', preset: 'team-board', lanes: FOUR_LANES, cards: cards('todo', ...headed) } }
   } else if (items.length > 1) return { route: 'list', key: 'text.list', title: 'Our board', board: { kind: 'preset', preset: 'team-board', lanes: FOUR_LANES, cards: cards('todo', ...items) } }
-  const found = KEYWORDS.find(([pattern]) => pattern.test(text))
+  // a request that says what it wants in it opens with their words, never with a stock board of somebody else's numbers
+  const found = asked ? null : KEYWORDS.find(([pattern]) => pattern.test(text))
   if (found) {
     const [job, withId] = KEYWORD_JOB[found[1]] ?? found[1].split('.')
     return { route: 'keyword', key: 'text.' + found[1], plan: found[1], job, with: withId ?? null, title: titled(text) }
@@ -343,7 +393,7 @@ export function textRoute(input) {
   const text = tidy(input)
   if (!text) return 'talk'
   const brief = text.replace(/(?<!\s)\s*\n\s*/g, ' ')
-  if (BRIEF_OPENER.test(brief) || LANES_OPENER.test(brief)) return 'structured'
+  if (briefFits(brief) || LANES_OPENER.test(brief)) return 'structured'
   const columns = COLUMNS.exec(brief)
   if (columns && /,|\band\b/i.test(columns[1])) return 'structured'
   if (/→|->/.test(text)) return 'structured'
@@ -354,6 +404,7 @@ export function textRoute(input) {
   // a roadmap of their items ("A roadmap for Q1: research, design, build, launch") is built at once; a roadmap with no
   // heading for its list is talked through, never a board of its commas
   if (roadmapNamed(text)) return headingOf(text) && headedItems(text).length > 1 ? 'structured' : 'talk'
+  if (asksFor(text)) return 'talk'
   return itemsOf(text).length > 1 || (headingOf(text) && headedItems(text).length > 1) ? 'structured' : 'talk'
 }
 
