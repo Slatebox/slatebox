@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { applyPlanToJSON, normalizePlan, validatePlan } from './rooms-test-world.mjs'
 import { ACTIVITY_KINDS } from '../web/app/imports/api/common/rooms/activity.mjs'
 import {
-  LABEL_MAX, askCardPlan, boxOf, joinCardPlan, placeBeside, questionsPlan, removeNotes, resultsPlan, shortKey, strike, truncate,
+  LABEL_MAX, askCardPlan, boxOf, joinCardPlan, placeBeside, pollPart, questionsPlan, removeNotes, resultsPlan, shortKey, strike, truncate,
 } from '../web/app/imports/api/common/rooms/layout.mjs'
 
 const NOTE_ID = /^(?!__free_)[A-Za-z0-9_-]{1,64}$/
@@ -96,16 +96,28 @@ test('bars are as long as their numbers: none for zero, and the others in propor
   assert.ok(width(resultsPlan({ activity, results: { responders: 5000, rows: [{ label: 'A', count: 4999, percent: 100 }, { label: 'B', count: 1, percent: 0 }] } }), 'b1') >= 2)
 })
 
-test('the question stands clear of its box\'s edge and is the largest text of the drawing, whatever its length', () => {
+test('the question has the same room left and right in its box, and is the largest text of the drawing, whatever its length', () => {
   const rows = (n) => ({ responders: 8, rows: ['2/5', '5/6'].map((label, i) => ({ label, count: i === n ? 8 : 0, percent: i === n ? 100 : 0 })) })
   const answers = [...resultsPlan({ activity: { id: 'x', kind: 'poll' }, results: rows(0) }).operations, ...resultsPlan({ activity: { id: 'x', kind: 'poll' }, results: rows(1), earlier: { round: 1, results: rows(0) } }).operations]
   const largest = Math.max(...answers.map((op) => op.style.fontSize || 0))
-  const card = (question) => askCardPlan({ askId: 'x', kind: 'poll', publicPart: { question, options: ['2/5', '5/6'] } }).operations[0]
-  for (const question of ['What is ½ + ⅓?', 'Which of these two is the better way to say that the pieces are the same size?', 'w'.repeat(20).concat(' ').repeat(9)]) {
-    assert.ok(card(question).style.textOffset.x >= 12, question)
-    assert.ok(card(question).style.fontSize > largest, `${card(question).style.fontSize} beside ${largest}`)
+  const card = (question) => {
+    const { operations, ids } = askCardPlan({ askId: 'x', kind: 'poll', publicPart: { question, options: ['2/5', '5/6'] } })
+    return { panel: operations.find((op) => pollPart(op.ids[0]) === 'panel'), words: operations.find((op) => op.ids[0] === ids.card), order: operations.map((op) => pollPart(op.ids[0])) }
   }
-  assert.ok(card('What is ½ + ⅓?').style.fontSize > card('w'.repeat(20).concat(' ').repeat(9)).style.fontSize, 'a short one is larger')
+  const long = 'w'.repeat(20).concat(' ').repeat(9)
+  for (const question of ['What is ½ + ⅓?', 'Which of these two is the better way to say that the pieces are the same size?', long, '光合作用'.repeat(20)]) {
+    const { panel, words, order } = card(question)
+    // the engine breaks lines at the note's own width, so the words' note is the narrower one (an offset would push a full line out)
+    assert.ok(words.x - panel.x >= 12 && words.x - panel.x === panel.x + panel.width - (words.x + words.width), question)
+    assert.equal(words.style.textOffset, undefined)
+    assert.ok(words.y >= panel.y && words.y + words.height <= panel.y + panel.height)
+    assert.deepEqual([order, panel.text, words.style.backgroundColor, words.style.groupId], [['panel', 'card', 'area'], undefined, 'transparent', panel.style.groupId], 'the words lie on the panel, one group')
+    assert.ok(words.style.fontSize > largest, `${words.style.fontSize} beside ${largest}`)
+  }
+  assert.ok(card('What is ½ + ⅓?').words.style.fontSize > card(long).words.style.fontSize, 'a short one is larger')
+  assert.ok(card('光合作用'.repeat(10)).words.style.fontSize < card('photosyn'.repeat(5)).words.style.fontSize, 'wide letters are reckoned as wide')
+  const [heading] = resultsPlan({ activity: { id: 'x', kind: 'poll' }, results: rows(0), area: { x: 100, y: 100, width: 720, height: 400 } }).operations
+  assert.ok(heading.x >= 112 && heading.x + heading.width <= 808, 'how many answered stands as clear')
 })
 
 test('1 option (a rows list of one), and ties drawn equal in the kind\'s own order', () => {
@@ -163,7 +175,7 @@ test('join card and Ask the room validate too; ids stay short whatever the room 
   for (const [kind, publicPart] of [['poll', { question: 'Q', options: ['A', 'B'] }], ['rating', { question: 'R', low: 'no', high: 'yes' }], ['pulse', {}]]) {
     const plan = askCardPlan({ askId: longId, kind, publicPart })
     const notes = drawn(plan)
-    assert.equal(plan.noteIds.length, 2)
+    assert.equal(plan.noteIds.length, 3)
     assert.equal(notes.get(plan.ids.results).text, 'Results show here after the reveal')
   }
   drawn(resultsPlan({ activity: { id: longId, kind: 'pulse' }, results: { responders: 0, rows: [] } }))

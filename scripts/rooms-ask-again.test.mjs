@@ -216,6 +216,26 @@ test('two rounds of a few short options fill their box in large letters; long op
   for (const ops of [plan(['The pieces are not the same size', '5/6']), plan(['Electroencephalogram', 'X-ray']), plan(Array.from({ length: 10 }, (_, i) => `${i}`)), plan(['2/5', '5/6'], 100)]) assert.equal(part(ops, 'l0').style.fontSize, 16)
 })
 
+test('two rounds: a label in wide letters gets its width, and a narrow box keeps small letters and room for its bars', () => {
+  const plan = (labels, width = 720) => {
+    const rows = (n) => labels.map((label, i) => ({ label, count: i === n ? 8 : 0, percent: 0 }))
+    return resultsPlan({ activity: { id: 'x-r2', askId: 'x', kind: 'poll' }, results: { responders: 8, rows: rows(1) }, earlier: { round: 1, results: { responders: 8, rows: rows(0) } }, area: { x: 100, y: 100, width, height: 400 } }).operations
+  }
+  const part = (ops, id) => ops.find((op) => op.ids[0].endsWith(`-${id}`))
+  // a wide letter is as wide as it is tall; the engine keeps 14 of a note's width free
+  for (const labels of [['光合作用', '呼吸'], ['どちらでもない', 'はい'], ['그렇다', '아니다'], ['光合作用は日光で行われる', 'はい']]) {
+    const label = part(plan(labels), 'l0')
+    assert.ok(label.width - 14 >= Math.min(...[labels[0].length, 11]) * label.style.fontSize, `${labels[0]}: ${label.style.fontSize} in ${label.width}`)
+  }
+  assert.equal(part(plan(['どちらでもない', 'はい']), 'l0').style.fontSize, 22)
+  for (const width of [720, 640, 560, 460, 400, 360]) {
+    const ops = plan(['2/5', '5/6'], width)
+    ops.forEach((a, i) => ops.slice(i + 1).forEach((b) => assert.ok(!overlap(a, b), `${width}: ${a.ids[0]} ${b.ids[0]}`)))
+    if (part(ops, 'l0').style.fontSize === 22) assert.ok(part(ops, 'b1').width >= 100, `${width}: ${part(ops, 'b1').width}`)
+  }
+  assert.equal(part(plan(['2/5', '5/6'], 460), 'l0').style.fontSize, 16)
+})
+
 test('an option that had answers and has none now: its old bar goes with the new drawing, on the slate and in the step', async () => {
   const c = await asked({ kind: 'poll', publicPart: { question: 'What is a half and a third?', options: ['2/5', '5/6'] } }, 2)
   await c.answers((await c.open()).activity.id, [0, 0])

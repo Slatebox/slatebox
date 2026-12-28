@@ -21,7 +21,7 @@ const layoutNote = (nodeId, b, description = '', childrenNodes = []) => ({ nodeI
 /** The shot's slate: a small mind map, and beside it a revealed poll (card, results area, bars) and a join card. */
 function pollSlate() {
   const card = askCardPlan({ askId: ASK, kind: 'poll', publicPart: { question: 'What should we ship first in Q1?', options: ['Mobile app beta', 'Faster search', 'Referral program'] }, at: { x: 900, y: 0 } })
-  const areaOp = card.operations[1]
+  const areaOp = card.operations[2]
   const def = ACTIVITY_KINDS.get('poll')
   const part = def.validatePublic({ question: 'What should we ship first in Q1?', options: ['Mobile app beta', 'Faster search', 'Referral program'] }).value
   const answers = [0, 0, 0, 0, 1, 1, 2].map((c) => ({ choices: [c] }))
@@ -56,7 +56,7 @@ test('the revealed results area is a plain panel: no dashed edge, no placeholder
   assert.ok(changes.borderWidth <= 1)
   assert.notEqual(changes.backgroundColor, 'transparent')
   // The placeholder it replaces is the dashed one.
-  const placeholder = askCardPlan({ askId: ASK, kind: 'pulse', publicPart: {}, at: { x: 0, y: 0 } }).operations[1].style
+  const placeholder = askCardPlan({ askId: ASK, kind: 'pulse', publicPart: {}, at: { x: 0, y: 0 } }).operations[2].style
   assert.equal(placeholder.borderStyle, 'dashed')
 })
 
@@ -138,7 +138,7 @@ const luminance = (hex) => {
 
 test('pollPart names each note of a poll; a join card and other notes are none', () => {
   const k = shortKey(ASK)
-  assert.deepEqual([`ra${k}-q`, `ra${k}-r`, `rr${k}-h`, `rr${k}-l2`, `rr${k}-b0`, `rr${k}-c1`].map(pollPart), ['card', 'area', 'heading', 'label', 'bar', 'count'])
+  assert.deepEqual([`ra${k}-p`, `ra${k}-q`, `ra${k}-r`, `rr${k}-h`, `rr${k}-l2`, `rr${k}-b0`, `rr${k}-c1`].map(pollPart), ['panel', 'card', 'area', 'heading', 'label', 'bar', 'count'])
   for (const other of [`rj${k}-qr`, `rq${k}-q0`, 'root', null]) assert.equal(pollPart(other), null)
 })
 

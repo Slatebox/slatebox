@@ -141,6 +141,7 @@ test('Ask the room: two notes on the step, kept with the slate; opened by askId;
   // Removing it takes its two notes off.
   assert.equal((await w.run('rooms.removeAsk', { shareId: SHARE, askId: ask.askId })).removed, true)
   assert.ok(!w.nodeIds().includes(ids.card))
+  assert.deepEqual(w.nodeIds().filter((id) => id.startsWith(ids.card.slice(0, -1))), [], 'nothing of the card stays, its panel neither')
 })
 
 test('reveal questions: the shown and answered ones as a list, answered struck through; drawn again in place only when they changed', async () => {

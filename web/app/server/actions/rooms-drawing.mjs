@@ -22,7 +22,7 @@ import { problem } from './errors.mjs'
 import { loadSlate } from './slate-access.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { applyToCanvas } from './slate-operations.mjs'
-import { ASK_CARD, JOIN_CARD, RESULTS_AREA, askCardPlan, boxOf, clearSpot, joinCardPlan, placeBeside, questionsPlan, removeNotes, resultsPlan, resultsPrefix, revealedAreaChanges } from '../../imports/api/common/rooms/layout.mjs'
+import { ASK_CARD, JOIN_CARD, RESULTS_AREA, askCardPlan, askPanelId, boxOf, clearSpot, joinCardPlan, placeBeside, questionsPlan, removeNotes, resultsPlan, resultsPrefix, revealedAreaChanges } from '../../imports/api/common/rooms/layout.mjs'
 import { boardBoxes } from '../../imports/api/common/slate-boards.mjs'
 import { boardRoom } from '../board-room.mjs'
 import { POLL_OPTIONS, OPTION_TEXT_MAX, QUESTION_TEXT_MAX, askOf } from '../../imports/api/common/rooms/activity.mjs'
@@ -276,7 +276,7 @@ export const roomsRemoveAsk = defineAction({
     const asks = asksOf(deps)
     const ask = await asks.get(slate._id, input.askId)
     if (!ask) return { removed: false }
-    const operations = removeNotes(slate.nodes, [ask.noteIds.card, ask.noteIds.results])
+    const operations = removeNotes(slate.nodes, [askPanelId(ask.askId), ask.noteIds.card, ask.noteIds.results])
     if (operations.length) await save(principal, slate, ctx, { message: 'Removed a question for the room.', operations }, 'Ask the room')
     return { removed: await asks.remove(slate._id, input.askId) }
   },

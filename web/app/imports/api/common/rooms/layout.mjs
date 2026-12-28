@@ -34,6 +34,7 @@ const BAR_BEFORE = '#9fbde0' // the round before, beside this one
 const CARD = '#ffffff'
 const EDGE = '#c9d2cc'
 const LINE = 20 // the smallest side of a note with words
+const CARD_PAD = 12 // the room left and right of words in a box, beside the 5 the engine keeps
 const THIN = 2 // the smallest side the engine takes: a bar for one of a great many
 
 // ── Small pure helpers ─────────────────────────────────────────────────────────────────────────────────
@@ -141,6 +142,10 @@ const note = (id, group, { text, x, y, width, height, shape = 'rectangle', style
 const barOf = (id, group, { count, of, max, x, y, height, color }) => (count > 0 && of > 0
   ? [{ ...note(id, group, { x, y, width: max, height, style: { backgroundColor: color, borderWidth: 0 } }), width: Math.max(THIN, Math.round((max * count) / of)) }] : [])
 
+const WIDE = /[\u1100-\u115f\u2e80-\u303e\u3041-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60\uffe0-\uffe6]|\p{Extended_Pictographic}/u
+/** How many letters wide some words are: Chinese, Japanese and Korean letters and emoji are nearly two. */
+const lettersOf = (text) => [...String(text)].reduce((sum, ch) => sum + (WIDE.test(ch) ? 1.8 : 1), 0)
+
 const label = (style = {}) => ({ backgroundColor: 'transparent', borderWidth: 0, foregroundColor: INK, fontSize: 18, textYAlign: 'middle', ...style })
 
 // ── Results ────────────────────────────────────────────────────────────────────────────────────────────
@@ -177,7 +182,7 @@ export function resultsPlan({ activity, results, earlier = null, area = null, no
   const operations = [
     note(`${prefix}h`, group, {
       text: responders ? `${answered}${average}` : 'No answers yet',
-      x: at.x, y: at.y, width, height: headingHeight,
+      x: at.x + CARD_PAD, y: at.y, width: width - CARD_PAD * 2, height: headingHeight,
       style: label({ fontSize: 20, textXAlign: 'left' }),
     }),
   ]
@@ -211,12 +216,14 @@ function roundsPlan({ prefix, group, at, width, height, headingHeight, rowGap, a
   // a few options take the whole box, in letters read from the back of a room; ten rows, long options or a hall's counts stay small
   const rowHeight = Math.max(LINE + 4, Math.min(96, Math.floor((height - headingHeight - rowGap * results.rows.length) / Math.max(1, results.rows.length))))
   const counted = String(Math.max(earlier.results.responders, results.responders)).length
-  const large = rowHeight >= 60 && counted <= 2 && results.rows.every((row) => /^(?=.{0,24}$)\S{0,13}(\s+\S{1,13})*$/.test(String(row?.label ?? '').trim()))
+  const labels = results.rows.map((row) => String(row?.label ?? '').trim())
+  const wide = Math.round(width * 0.28)
+  // short options (2/5, Yes) leave their room to the bars
+  const narrow = Math.min(wide, Math.max(90, Math.round(Math.max(0, ...labels.map(lettersOf)) * 15) + 24))
+  const large = rowHeight >= 60 && counted <= 2 && (width - narrow - 40) / 2 - 128 >= 100 && labels.every((one) => lettersOf(one) <= 24 && one.split(/\s+/).every((word) => lettersOf(word) <= 13))
   const size = large ? 22 : 16 // under the question's smallest (questionSize)
   const gap = 20
-  // short options (2/5, Yes) leave their room to the bars
-  const longest = Math.max(0, ...results.rows.map((row) => String(row?.label ?? '').trim().length))
-  const labelWidth = Math.min(Math.round(width * 0.28), large ? Math.max(90, longest * 15 + 24) : Infinity)
+  const labelWidth = large ? narrow : wide
   const column = Math.floor((width - labelWidth - gap * 2) / 2)
   const countWidth = large ? 120 : Math.max(84, Math.round(column * 0.4))
   const barMax = Math.max(LINE, column - countWidth - 8)
@@ -343,6 +350,8 @@ export function joinCardPlan({ roomId, code, shortLink, qr, at = null, nodes = [
 // ── Ask the room ───────────────────────────────────────────────────────────────────────────────────────
 
 export const askPrefix = (askId) => `ra${shortKey(askId)}-`
+/** The panel under the question's words; cards made before it have their color themselves. */
+export const askPanelId = (askId) => `${askPrefix(askId)}p`
 export const askNoteIds = (askId) => ({ card: `${askPrefix(askId)}q`, results: `${askPrefix(askId)}r` })
 
 /** The question card's words: the question, then a poll's options, a rating's ends. */
@@ -354,17 +363,16 @@ export function askCardText(kind, publicPart = {}) {
   return question
 }
 
-/** How far the card's words stand from its left edge. */
-const CARD_PAD = 16
 /** The largest letters in which the card's words fit it (24 at least): the question is the largest text of its drawing. */
 function questionSize(text) {
   const { width, cardHeight } = ASK_CARD
-  const lines = (size) => text.split('\n').reduce((sum, line) => sum + Math.max(1, Math.ceil((line.length * size * 0.56) / (width - CARD_PAD * 3))), 0)
-  return [36, 32, 28].find((size) => lines(size) * size * 1.3 <= cardHeight - CARD_PAD) ?? 24
+  const lines = (size) => text.split('\n').reduce((sum, line) => sum + Math.max(1, Math.ceil((lettersOf(line) * size * 0.56) / (width - CARD_PAD * 2 - 24))), 0)
+  return [36, 32, 28].find((size) => lines(size) * size * 1.3 <= cardHeight - 16) ?? 24
 }
 
 /**
- * Ask the room on a step: two notes, the question card and the empty results area under it.
+ * Ask the room on a step: the question card and the empty results area under it. The card is its panel and, on it, the words
+ * in a note of their own: the engine breaks lines at a note's own width, so that keeps the same room left and right.
  * → { message, operations, noteIds, ids: { card, results } }.
  */
 export function askCardPlan({ askId, kind, publicPart, at = null, nodes = [] } = {}) {
@@ -374,9 +382,12 @@ export function askCardPlan({ askId, kind, publicPart, at = null, nodes = [] } =
   const { width, cardHeight, gap } = ASK_CARD
   const words = askCardText(kind, publicPart)
   const operations = [
+    note(askPanelId(askId), group, {
+      x: place.x, y: place.y, width, height: cardHeight, style: { backgroundColor: '#eef4fb', borderColor: '#9fbde0', borderWidth: 2 },
+    }),
     note(ids.card, group, {
-      text: words, x: place.x, y: place.y, width, height: cardHeight,
-      style: { backgroundColor: '#eef4fb', borderColor: '#9fbde0', borderWidth: 2, foregroundColor: INK, fontSize: questionSize(words), textXAlign: 'left', textYAlign: 'middle', textOffset: { x: CARD_PAD, y: 0 } },
+      text: words, x: place.x + CARD_PAD, y: place.y, width: width - CARD_PAD * 2, height: cardHeight,
+      style: label({ fontSize: questionSize(words), textXAlign: 'left' }),
     }),
     note(ids.results, group, {
       text: 'Results show here after the reveal',
@@ -384,7 +395,7 @@ export function askCardPlan({ askId, kind, publicPart, at = null, nodes = [] } =
       style: { backgroundColor: 'transparent', borderColor: EDGE, borderWidth: 2, borderStyle: 'dashed', foregroundColor: MUTED, fontSize: 18, textXAlign: 'middle', textYAlign: 'middle' },
     }),
   ]
-  return { message: 'Ask the room.', operations, noteIds: [ids.card, ids.results], ids }
+  return { message: 'Ask the room.', operations, noteIds: operations.map((op) => op.ids[0]), ids }
 }
 
 /**
@@ -411,10 +422,10 @@ export function roomDrawingKey(id) {
   return m ? `${DRAWING_KIND[m[1]]}:${m[2]}` : null
 }
 
-const PART_OF = Object.freeze({ q: 'card', r: 'area', h: 'heading', l: 'label', b: 'bar', c: 'count' })
+const PART_OF = Object.freeze({ p: 'panel', q: 'card', r: 'area', h: 'heading', l: 'label', b: 'bar', c: 'count' })
 
 /**
- * What part of a poll (an Ask the room drawing) a note is: 'card' (the question), 'area' (the results area), 'heading'
+ * What part of a poll (an Ask the room drawing) a note is: 'panel' (under the question), 'card' (the question), 'area' (the results area), 'heading'
  * (how many answered), 'label', 'bar' or 'count' (a row); null for a join card, a questions list or any other note.
  */
 export function pollPart(id) {

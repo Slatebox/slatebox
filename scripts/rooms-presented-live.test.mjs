@@ -21,7 +21,7 @@ const asNode = (op) => ({ options: { id: op.ids[0], text: op.text || '', xPos: o
 /** The slate before the reveal (a heading, the question card, the empty results area) and the bars it draws. */
 function slate() {
   const card = askCardPlan({ askId: ASK, kind: 'poll', publicPart: { question: 'Ship first?', options: ['Mobile', 'Search', 'Referral'] }, at: { x: 600, y: 0 } })
-  const area = card.operations[1]
+  const area = card.operations[2]
   const def = ACTIVITY_KINDS.get('poll')
   const part = def.validatePublic({ question: 'Ship first?', options: ['Mobile', 'Search', 'Referral'] }).value
   const answers = [0, 0, 1].map((c) => ({ choices: [c] }))

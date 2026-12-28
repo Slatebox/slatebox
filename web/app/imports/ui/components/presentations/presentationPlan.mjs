@@ -4,7 +4,7 @@
 import { layoutNotes, rotatedBounds } from './presentationFraming.mjs'
 import { isQuestionNote } from '../../../api/common/learn/question-note.mjs'
 import { presentationNodeParts } from './presentationRuntime.mjs'
-import { roomDrawingKey } from '../../../api/common/rooms/layout.mjs'
+import { pollPart, roomDrawingKey } from '../../../api/common/rooms/layout.mjs'
 import { QUALITY_BAR, layoutKeyOf, presentationQuality } from '../../../api/common/presentation-quality.mjs'
 import { STYLES, STYLE_IDS, cleanStyleRef } from './presentationStyles.mjs'
 import { liftField, stepFields } from '../../../api/common/presentation-lift.mjs'
@@ -196,7 +196,8 @@ function wholeDrawings(graph) {
   const standIn = new Map()
   byKey.forEach((ids) => {
     if (ids.length < 2) return
-    const ordered = readingOrder(ids, (id) => graph.notes.get(id).box)
+    // (a poll begins with its question, not with the empty panel under it)
+    const ordered = readingOrder(ids, (id) => graph.notes.get(id).box).sort((a, b) => Number(pollPart(a) === 'panel') - Number(pollPart(b) === 'panel'))
     members.set(ordered[0], ordered)
     ordered.forEach((id) => standIn.set(id, ordered[0]))
   })
