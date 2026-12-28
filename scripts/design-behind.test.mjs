@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { loadContent } from 'slateboxjs/design'
-import { UNKNOWN, cutTo, paintsAt } from '../web/app/imports/api/common/design/behind.mjs'
+import { UNKNOWN, cutTo, paintsAt, shapesOf } from '../web/app/imports/api/common/design/behind.mjs'
+import { matrixOf, pathRings } from '../web/app/imports/api/common/design/svg-points.mjs'
 import { act } from '../web/app/imports/api/common/design/act.mjs'
 import { SIZES, pageChange } from '../web/app/imports/api/common/design/sizes.mjs'
 import { PALETTES, repaint } from '../web/app/imports/api/common/design/palettes.mjs'
@@ -192,4 +193,19 @@ test('a page in another shape again and again has one panel at most, at the edge
     assert.ok(Math.abs(panel.x + panel.width - rope.x - rope.width) < page.box.width * 0.02 && panel.y === page.box.y && Math.abs(panel.height - page.box.height) < 1, id)
   }
   assert.ok(seen.includes(1) && seen.includes(0), seen.join())
+})
+test('an arc written close together goes where the same arc written apart goes, in a short drawing and a long one', () => {
+  for (const [close, apart] of [
+    ['M1 2a5 5 0 0110 10', 'M1 2a5 5 0 0 1 10 10'], ['M1 2a1 1 0 01.5.5', 'M1 2a1 1 0 0 1 .5 .5'], ['M1 2a.4.4 0 0 1-.29.12H8', 'M1 2a.4 .4 0 0 1 -.29 .12 H8'],
+    ['M1 2A5,5,0,1,0,9,9,3-4 30 1115 1z', 'M1 2A5 5 0 1 0 9 9 A3 -4 30 1 1 15 1 z'], ['M0 0A1e1 5 0 0 1 9 9 , ', 'M0 0A10 5 0 0 1 9 9'],
+  ]) assert.deepEqual(pathRings(close), pathRings(apart), close)
+  for (const broken of ['M0 0A5 5 0 0 1 9', 'M0 0A5 5 0 2 1 9 9', 'M0 0A5 5 0 0 1 9 9 4', 'M0 0A.']) assert.throws(() => pathRings(broken), /cannot be read/, broken)
+  assert.deepEqual(matrixOf('translate(3 4) scale (2)'), [2, 0, 0, 2, 3, 4])
+  const drawn = (attrs) => `<svg viewBox="0 0 9 9"><path ${attrs}/></svg>`
+  assert.equal(shapesOf(drawn('d="M0 0L9 0L9 9z" style="fill : #112233;opacity:1"')).shapes[0].paint.hex, '#112233')
+  const quick = (name, read) => { const from = performance.now(); read(); assert.ok(performance.now() - from < 1000, `${name}: ${Math.round(performance.now() - from)} ms`) }
+  for (const long of [1500, 60000, 400000]) {
+    for (const sign of ['.', '1', '1.', '.1', '-', '+', 'e', '1e', ' ', ',', '0 ', '1,', '5 5 0 0 1 9 9 ', '1 1 0 01']) for (const [before, behind] of [['M0 0A', ''], ['M0 0A5 5 0 0 1 ', 'x'], ['M0 0L', ' z'], ['M0 0C', '']]) quick(`${before}${sign} ${long}`, () => shapesOf(drawn(`d="${before}${sign.repeat(long / sign.length)}${behind}"`)))
+    for (const sign of ['a', 'a ', 'a(', '(', ')', 'a:', ':', '-', ';', ' ', 'rotate(', 'scale(1)']) for (const key of ['style', 'transform', 'fill', 'viewBox', 'points']) quick(`${key} ${sign} ${long}`, () => shapesOf(`<svg viewBox="0 0 9 9"><${key === 'points' ? 'polygon' : 'path'} d="M0 0L1 1" ${key}="${sign.repeat(long / sign.length)}"/></svg>`))
+  }
 })

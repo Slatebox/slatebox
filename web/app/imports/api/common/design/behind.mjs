@@ -56,7 +56,7 @@ export function shapesOf(svg) {
       if (closing) { if (GROUPS.has(name)) stack.pop(); else if (hidden && !PAINTED.has(name)) hidden -= 1; continue }
       if (!GROUPS.has(name) && !PAINTED.has(name)) { if (holds) hidden += 1; if (/^(use|image|foreignObject|text)$/i.test(name) && !hidden) return null; continue }
       const a = Object.fromEntries([...rest.matchAll(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)].map(([, key, one, two]) => [key, one ?? two]))
-      if (a.style) for (const [, key, value] of a.style.matchAll(/([\w-]+)\s*:\s*([^;]+)/g)) a[key] = value.trim()
+      if (a.style) for (const [, key, value] of a.style.matchAll(/(?<![\w-])([\w-]+)\s*:\s*([^;]+)/g)) a[key] = value.trim()
       if (name === 'svg' && !view) view = numbers(a.viewBox).length === 4 ? numbers(a.viewBox) : [0, 0, Number(a.width), Number(a.height)]
       const over = stack.at(-1)
       const here = {

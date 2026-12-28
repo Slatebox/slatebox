@@ -7,7 +7,8 @@ export const times = ([a, b, c, d, e, g], [h, i, j, k, l, m]) => [a * h + c * i,
 /** What a transform does, or an error for one that cannot be read. */
 export function matrixOf(transform) {
   let out = IDENTITY
-  for (const [, name, args] of String(transform ?? '').matchAll(/(\w+)\s*\(([^)]*)\)/g)) {
+  const all = String(transform ?? '')
+  for (const [, name, args] of all.slice(0, all.lastIndexOf(')') + 1).matchAll(/(?<!\w)(\w+)\s*\(([^)]*)\)/g)) {
     const n = numbers(args)
     const turn = ((n[0] ?? 0) * Math.PI) / 180
     if (name === 'translate') out = times(out, [1, 0, 0, 1, n[0] ?? 0, n[1] ?? 0])
@@ -22,6 +23,10 @@ export function matrixOf(transform) {
 }
 
 const NEEDS = { M: 2, L: 2, H: 1, V: 1, C: 6, S: 4, Q: 4, T: 2, A: 7, Z: 0 }
+// an arc, read one number behind the other: two radii, a tilt, two flags and where it ends
+const ARC_NUMBER = /[\s,]*([-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)/iy, ARC_FLAG = /[\s,]*([01])/y, ARC_END = /\s*(?:,\s*)?$/y
+const ARC = [ARC_NUMBER, ARC_NUMBER, ARC_NUMBER, ARC_FLAG, ARC_FLAG, ARC_NUMBER, ARC_NUMBER]
+const took = (each, words, at) => { each.lastIndex = at.from; const found = each.exec(words); if (found) at.from = each.lastIndex; return found }
 /** A path's rings, as points close enough together for what lies inside it; steps: how many to a curve (its box, to the unit,
  * takes more). Throws when a line cannot be read. */
 export function pathRings(d, steps = 8) {
@@ -39,13 +44,8 @@ export function pathRings(d, steps = 8) {
     let n
     if (up === 'A') { // its two flags may stand with no space after them
       n = []
-      let left = rest
-      while (left.trim().replace(/^,/, '')) {
-        const m = /^[\s,]*([-+]?[\d.]+(?:e[-+]?\d+)?)[\s,]*([-+]?[\d.]+(?:e[-+]?\d+)?)[\s,]*([-+]?[\d.]+(?:e[-+]?\d+)?)[\s,]*([01])[\s,]*([01])[\s,]*([-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)[\s,]*([-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)/i.exec(left)
-        if (!m) bad()
-        n.push(...m.slice(1).map(Number))
-        left = left.slice(m[0].length)
-      }
+      const at = { from: 0 }
+      while (!took(ARC_END, rest, at)) for (const each of ARC) n.push(Number((took(each, rest, at) ?? bad())[1]))
     } else n = numbers(rest)
     if (need === 0) { [x, y] = [sx, sy]; last = null; rings.push(out = [[x, y]]); continue }
     if (!n.length || n.length % need) bad()
