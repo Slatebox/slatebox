@@ -12,6 +12,7 @@ import { CARD } from '../../../api/common/card-tokens.mjs'
 import { expectOwnRuns, openCanvas } from '../../../api/client/ownRuns.mjs'
 import { callAction, sayError } from './connect-shared'
 import { newestTop } from '../../common/newestTurn.mjs'
+import { nothingOn, showAdded } from '../../common/showAdded.mjs'
 import { NOTE_CREDIT_LINE, nothingFound, OPEN_PICTURES_LINE, READ_OUT, foundLine, withMore } from '../../../api/common/picture-words.mjs'
 
 const NOTHING = { pictures: [], more: false, page: 0, q: '', notice: '' }
@@ -69,8 +70,11 @@ export default function PicturesCard({ intent, shareId, onSettled }) {
     setRefused(null)
     try {
       // This person's own step on the canvas they have open, so their Undo takes it off again.
-      const out = await expectOwnRuns(openCanvas(shareId), callAction('slates.addPicture', { shareId, pictureId: picture.id, ...(note && { noteId: note }) }), (added) => added?.revision)
-      onSettled?.(`${out.message} ${note ? 'It is in its place on the page.' : 'It is beside your notes.'}`)
+      const slate = openCanvas(shareId)
+      const alone = nothingOn(slate)
+      const out = await expectOwnRuns(slate, callAction('slates.addPicture', { shareId, pictureId: picture.id, ...(note && { noteId: note }) }), (added) => added?.revision)
+      if (!note) showAdded(slate, out.nodeId, { alone }).catch(() => {})
+      onSettled?.(`${out.message} ${note ? 'It is in its place on the page.' : alone ? 'It is in the middle of your slate.' : 'It is beside your notes.'}`)
     } catch (error) { fail(error, () => add(picture)) } finally { if (live.current) setBusy('') }
   }
 

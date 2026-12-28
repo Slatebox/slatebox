@@ -199,6 +199,11 @@ test('door 5, a presentation: "another picture" is refused before Google is aske
   assert.deepEqual([museums.map((words) => [words.query, words.careful, words.strict]), asked.pictures.length], [[['volcano', true, true]], 0], 'a teacher\'s is answered from the open collections, not by Google')
   // free, and still so many a day: past them nobody is asked
   copies = 0; await assert.rejects(withOpenverse(() => next('tess')), { error: 'picture-limit' }); copies = 60; assert.equal(museums.length, 1)
+  // a guest is asked to register, whoever would have answered
+  await db.slates.insertOne({ _id: 's-gus', shareId: 'gus-own', userId: 'gus', options: { id: 's-gus', name: 'S', isPublic: true } })
+  await db.slatePresentations.insertOne(deck('gus', 'gus-own'))
+  for (const run of [() => next('gus'), () => withOpenverse(() => next('gus'))]) await assert.rejects(run(), { error: 'register', reason: 'Register (it takes a second) to search for pictures.' })
+  assert.deepEqual([asked.pictures.length, museums.length], [0, 1])
   // the pictures found while a deck is planned: asked for only past the same rule
   const source = readFileSync(new URL('../web/app/server/methods/presentations.js', import.meta.url), 'utf8')
   const found = source.slice(source.indexOf('async function deckPictures('), source.indexOf('// A picture that arrived after its deck was saved'))

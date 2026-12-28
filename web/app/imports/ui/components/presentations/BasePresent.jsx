@@ -1177,6 +1177,8 @@ const BasePresent = forwardRef(
             display: 'flex',
             justifyContent: 'center',
             alignItems: 'center',
+            // a styled deck's bar floats this far above the foot: the pictures' credit stands clear of it (livePresenter.mjs)
+            ...(chrome && showControls && { '--sbp-bar-gap': '16px' }),
             // (a color, under any background picture the slate's drawing has)
             ...(dress && { backgroundColor: dress.ground }),
           }}

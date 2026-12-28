@@ -112,7 +112,14 @@ export async function searchPictures(opts) {
   const museums = (signal) => inWords(() => openPictures.search({
     signal, query, page, limit, careful, strict: opts?.strict === true, thumbnails: opts?.thumbnails === true, who: opts?.who, ...(opts?.withinMs && { withinMs: opts.withinMs }),
   })).then((found) => ({ ...asItems(found), billed: false }))
-  const ask = source !== 'google' ? () => museums() : async () => {
+  const ask = source !== 'google' ? async () => {
+    const from = Date.now()
+    let answer
+    try { return (answer = await museums()) } finally {
+      // (the same line as below, for a search that is the museums' alone)
+      console.info(`Picture search: museums ${answer ? `${Date.now() - from} ms, shown: ${answer.items.length}` : `gave no answer in ${Date.now() - from} ms`}`)
+    }
+  } : async () => {
     // more of what is shown comes from where it came from: only a failure of Google's brings the collections in there
     const { from, answer, ms } = await firstWithPictures({
       first: (signal) => askGoogle(opts, { signal }), second: museums, hasPictures, firstMs: GOOGLE_MS, secondAfterMs: page ? GOOGLE_MS : MUSEUMS_AFTER_MS,

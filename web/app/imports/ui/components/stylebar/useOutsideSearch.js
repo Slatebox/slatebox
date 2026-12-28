@@ -9,6 +9,8 @@ import { canvasShareId } from '../../../api/client/shell-header.mjs'
 export const slateHere = () => canvasShareId(window.location.pathname)
 
 export const SEARCH_NOT_HERE = 'Searching for pictures and icons is off here.'
+/** The same in a presentation, which searches for pictures only. */
+export const PICTURES_NOT_HERE = 'Searching for pictures is off here.'
 
 // the answers this page has, each for one person on one slate: signing in on the slate asks again. what: 'search', or
 // 'make' for "Make a picture" (a team's switch turns off the searches only), 'free' for the chat's card of free pictures

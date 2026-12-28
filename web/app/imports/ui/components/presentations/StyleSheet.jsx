@@ -9,6 +9,7 @@ import Chip from '@mui/material/Chip'
 import SendIcon from '@mui/icons-material/Send'
 import UndoIcon from '@mui/icons-material/Undo'
 import { STYLE_CHIPS } from './presentationStyles.mjs'
+import useOutsideSearch, { PICTURES_NOT_HERE } from '../stylebar/useOutsideSearch'
 
 /** What the chat suggests: each is a request the planner reads in plain language. */
 export const REFINE_PILLS = [
@@ -16,7 +17,7 @@ export const REFINE_PILLS = [
   { label: 'Darker', ask: 'Make this deck darker and moodier: pick a dark style or a darker palette.' },
   { label: 'More playful', ask: 'Make this deck more playful: hand-drawn or kinetic, with speech bubbles and stickers.' },
   { label: 'Calmer', ask: 'Make this deck calmer: fewer camera rolls, gentle moves, plain layouts.' },
-  { label: 'Add images', ask: 'Add a picture to more steps, each with a clear reason tied to its notes.' },
+  { label: 'Add images', pictures: true, ask: 'Add a picture to more steps, each with a clear reason tied to its notes.' },
 ]
 
 /**
@@ -30,6 +31,9 @@ export const REFINE_PILLS = [
  */
 export default function StyleSheet({ anchorEl, onClose, current, onPick, onRevert = null, canRevert = false, onRefine, onRemix, busy = false, ownSteps = false, pictures = [], onPicture = null, noPictures = '' }) {
   const [text, setText] = useState('')
+  // Who may not search for pictures here (a student, a class slate, a team that turned it off) is not offered one: said once.
+  const search = useOutsideSearch()
+  const why = noPictures || (search === false ? PICTURES_NOT_HERE : '')
   const send = (ask) => {
     const said = String(ask || '').trim()
     if (!said) return
@@ -91,7 +95,7 @@ export default function StyleSheet({ anchorEl, onClose, current, onPick, onRever
           )
         })}
       </Box>
-      {noPictures && !pictures.length && <Typography variant="caption" component="p" data-no-pictures="" sx={{ mt: 1.5, mx: 0.5, opacity: 0.75 }}>{noPictures}</Typography>}
+      {why && (search === false || !pictures.length) && <Typography variant="caption" component="p" data-no-pictures="" sx={{ mt: 1.5, mx: 0.5, opacity: 0.75 }}>{why}</Typography>}
       {pictures.length > 0 && (
         // The deck's pictures, each with why it is there and where it came from: the person sees
         // them (and can swap one) before the deck is published.
@@ -107,7 +111,7 @@ export default function StyleSheet({ anchorEl, onClose, current, onPick, onRever
                   {picture.source === 'generated' ? 'Generated for this deck' : picture.credit ? `${/\. (?:CC0 1\.0|Public domain)\.$/.test(picture.credit.split(' · ')[0]) ? '' : 'From '}${picture.credit.split(' · ')[0]}` : 'Found picture'}
                 </Typography>
                 <Box sx={{ display: 'flex', gap: 0.5, mt: 0.5 }}>
-                  <Chip size="small" label="Another" disabled={busy || !onPicture || picture.source === 'generated'} onClick={() => onPicture?.(picture.slot, 'next')} sx={{ color: '#fff', bgcolor: 'rgba(255,255,255,.14)' }} />
+                  {search !== false && <Chip size="small" label="Another" disabled={busy || !onPicture || picture.source === 'generated'} onClick={() => onPicture?.(picture.slot, 'next')} sx={{ color: '#fff', bgcolor: 'rgba(255,255,255,.14)' }} />}
                   <Chip size="small" label="Drawn art" disabled={busy || !onPicture} onClick={() => onPicture?.(picture.slot, 'art')} sx={{ color: '#fff', bgcolor: 'rgba(255,255,255,.14)' }} />
                 </Box>
               </Box>
@@ -130,7 +134,7 @@ export default function StyleSheet({ anchorEl, onClose, current, onPick, onRever
             <SendIcon fontSize="small" />
           </IconButton>
         </Box>
-        {REFINE_PILLS.map((pill) => (
+        {REFINE_PILLS.filter((pill) => !pill.pictures || search !== false).map((pill) => (
           <Chip key={pill.label} label={pill.label} variant="outlined" disabled={busy} onClick={() => send(pill.ask)} sx={{ color: '#fff', borderColor: 'rgba(255,255,255,.3)' }} />
         ))}
         <Chip label="Remix for this style" disabled={busy} onClick={onRemix} sx={{ color: '#111', bgcolor: '#fff', '&:hover': { bgcolor: '#eee' } }} />

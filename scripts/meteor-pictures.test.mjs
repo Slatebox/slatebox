@@ -81,6 +81,16 @@ test('with no key at all, a registered person searches the open collections, cou
   assert.deepEqual(seen.actions, [{ feature: 'image-search', kind: 'imageSearch' }])
 })
 
+test('a search that is the museums\' alone leaves one line in the log: how long and how many, never the words', async () => {
+  const lines = [], { info } = console
+  console.info = (...words) => lines.push(words.join(' '))
+  try { await meteor.call('images.search', person, { query: 'lighthouse' }) } finally { console.info = info }
+  const said = lines.filter((line) => line.startsWith('Picture search:'))
+  assert.equal(said.length, 1)
+  assert.match(said[0], /^Picture search: museums \d+ ms, shown: 1$/)
+  assert.ok(!lines.some((line) => /lighthouse/i.test(line)))
+})
+
 test('a search of the open collections that finds nothing costs nothing', async () => {
   open = () => ({ records: [], more: false })
   assert.deepEqual((await meteor.call('images.search', person, { query: 'zzqx' })).items, [])

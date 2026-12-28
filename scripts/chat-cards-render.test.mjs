@@ -109,7 +109,7 @@ test('the Find a picture card shows what was asked for with its source and licen
   calls.length = 0
   answers = {
     'pictures.search': ({ page }) => (page ? { pictures: [picture('aic:2', 'Harbor')], more: false } : { pictures: [picture('aic:1', 'Lighthouse')], more: true }),
-    'slates.addPicture': { message: 'Added "Lighthouse". Art Institute of Chicago, CC0 1.0.', revision: 7 },
+    'slates.addPicture': { message: 'Added "Lighthouse". Art Institute of Chicago, CC0 1.0.', revision: 7, nodeId: 'pic' },
   }
   const { canvasOpened, isOwnRun } = await import('../web/app/imports/api/client/ownRuns.mjs')
   const slate = {}, closed = canvasOpened('s1', slate)
@@ -121,6 +121,12 @@ test('the Find a picture card shows what was asked for with its source and licen
   await click(host.querySelector('[data-picture-id="aic:1"]'))
   assert.deepEqual(calls.at(-1), { name: 'slates.addPicture', args: { shareId: 's1', pictureId: 'aic:1' } })
   assert.deepEqual(settled, ['Added "Lighthouse". Art Institute of Chicago, CC0 1.0. It is beside your notes.'])
+  // on a slate with nothing on it, it stands in the middle, and that is what is said
+  const bare = canvasOpened('s-bare', { nodes: { allNodes: [] } }), first = []
+  const bareCard = await mount(h(PicturesCard, { intent, shareId: 's-bare', onSettled: (text) => first.push(text) }))
+  await click(bareCard.host.querySelector('[data-picture-id="aic:1"]'))
+  assert.deepEqual(first, ['Added "Lighthouse". Art Institute of Chicago, CC0 1.0. It is in the middle of your slate.'])
+  bare(); await bareCard.done()
   // the canvas on this page takes it as this person's own step, so their Undo takes it off; nobody else's run is
   assert.equal(await isOwnRun(slate, { revision: 7 }), true)
   assert.equal(await isOwnRun(slate, { revision: 8 }), false)

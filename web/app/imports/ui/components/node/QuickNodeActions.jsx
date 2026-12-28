@@ -11,6 +11,7 @@ import ChatBubbleOutline from '@mui/icons-material/ChatBubbleOutline'
 import EditOutlined from '@mui/icons-material/EditOutlined'
 import Tooltip from '@mui/material/Tooltip'
 import DescriptionOutlined from '@mui/icons-material/DescriptionOutlined'
+import ImageOutlined from '@mui/icons-material/ImageOutlined'
 import SvgIcon from '@mui/material/SvgIcon'
 import SpeedDial from '@mui/material/SpeedDial'
 import SpeedDialIcon from '@mui/material/SpeedDialIcon'
@@ -184,7 +185,7 @@ export default function QuickNodeActions({
     },
   ]
 
-  if (designHere()) customActions.push({ key: 'photos', text: 'Photos', type: 'button' })
+  if (designHere()) customActions.push({ key: 'photos', text: 'Photos', icon: ImageOutlined, type: 'button' })
   if (designHere()) customActions.unshift({ key: 'page', text: 'Page', icon: DescriptionOutlined, type: 'button' })
 
   // Commenting needs an account, not a team.

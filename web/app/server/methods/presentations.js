@@ -1759,6 +1759,8 @@ async function updateOnce({
   // picture for the same reason (a search, counted like any).
   let pictured = null
   if (picture) {
+    // (as every search a person asks for: with an account, and said before anything is asked)
+    if (picture.action === 'next' && user.isAnonymous) throw new Meteor.Error('register', 'Register (it takes a second) to search for pictures.')
     if (picture.action === 'next') await refuseAgentPictures({ userId: user._id, shareId: existingPresentation.slateShareId, deck: true })
     const who = { userId: user._id, shareId: existingPresentation.slateShareId }
     const mine = picture.action === 'next' && await ownPicturesOpen(who)
