@@ -27,6 +27,7 @@
 //   titles, alt, about   its other titles and what is written about it, read by safety.mjs only
 //
 // kept: a source with few requests to spare, whose answers all this app's processes keep for some minutes (search.mjs memory).
+// plurals: a source asked once more, in the plural, for a word it has nothing for.
 // labeled: a source whose records carry such labels. Only these are asked where a picture must be vouched for (one
 // nobody looks at first). Cleveland's answers name no subjects, and Openverse's tags are written by anyone.
 import { kindOf, plainText } from './words.mjs'
@@ -124,7 +125,7 @@ const cma = {
 const MET = 'https://collectionapi.metmuseum.org/public/collection/v1'
 const MET_SEARCH = 'https://collectionapi.metmuseum.org/public/collection/v1.1/search'
 // A search reads few objects, two at a time.
-const MET_READ = 6
+export const MET_READ = 6
 export function metRecord(work) {
   const image = https(work?.primaryImage)
   const small = https(work?.primaryImageSmall)
@@ -139,10 +140,11 @@ export function metRecord(work) {
   }
 }
 const met = {
-  key: 'met', labeled: true, kept: true, hosts: ['collectionapi.metmuseum.org'],
-  async search(q, ctx) {
-    const found = await ctx.json(`${MET_SEARCH}?${query({ q, tags: 'true', hasImages: 'true', offset: 0, limit: MET_READ })}`, this.hosts)
-    const ids = (found?.objectIDs ?? []).filter(Number.isInteger).slice(0, MET_READ)
+  // plurals: its subject tags are ("Dogs", "Horses"), and "dog" finds nothing there (search.mjs inThePlural)
+  key: 'met', labeled: true, kept: true, plurals: true, hosts: ['collectionapi.metmuseum.org'],
+  async search(q, ctx, { read = MET_READ } = {}) {
+    const found = await ctx.json(`${MET_SEARCH}?${query({ q, tags: 'true', hasImages: 'true', offset: 0, limit: read })}`, this.hosts)
+    const ids = (found?.objectIDs ?? []).filter(Number.isInteger).slice(0, read)
     const works = []
     let refused = null
     for (let i = 0; i < ids.length && !refused; i += 2) {

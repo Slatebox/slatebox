@@ -44,7 +44,7 @@ const refusal = (status) => Object.assign(new Error(`The address answered ${stat
 
 // The sources answering as they do: { aic, cma, met, ov } are their works; fail[host] is a status they answer instead.
 // said(url) are the limits a service states with its answer; memory and share as createPictureSearch takes them.
-function world({ aic = [], cma = [], met = [], ov = null, fail = {}, limits, said = () => undefined, memory, share } = {}) {
+function world({ aic = [], cma = [], met = [], ov = null, fail = {}, limits, said = () => undefined, memory, share, used, metFor, slow = () => 0 } = {}) {
   const asked = []
   const turns = []
   let clock = Date.UTC(2026, 11, 21)
@@ -57,7 +57,7 @@ function world({ aic = [], cma = [], met = [], ov = null, fail = {}, limits, sai
     }
     if (at.hostname === 'openaccess-api.clevelandart.org') return at.pathname.endsWith('/artworks/') ? { data: cma } : { data: cma.find((w) => at.pathname.endsWith(`/${w.id}`)) }
     if (at.hostname === 'collectionapi.metmuseum.org') {
-      if (at.pathname.endsWith('/search')) return { objectIDs: met.map((w) => w.objectID) }
+      if (at.pathname.endsWith('/search')) return { objectIDs: metFor && !metFor.includes(at.searchParams.get('q')) ? [] : met.map((w) => w.objectID).slice(0, Number(at.searchParams.get('limit'))) }
       const work = met.find((w) => at.pathname.endsWith(`/${w.objectID}`))
       if (!work || work.gone) throw refusal(404)
       return work
@@ -69,6 +69,7 @@ function world({ aic = [], cma = [], met = [], ov = null, fail = {}, limits, sai
     now: () => clock,
     fetch: async (url, options) => {
       asked.push({ url, ...options })
+      if (slow(url)) await new Promise((done) => { setTimeout(done, slow(url)) })
       if (options.accept === 'application/json') return { bytes: Buffer.from(JSON.stringify(answer(url))), contentType: 'application/json', rateLimits: said(url) }
       if (fail[new URL(url).hostname]) throw refusal(fail[new URL(url).hostname])
       // as Openverse does (tried live 2026-12-23)
@@ -79,7 +80,7 @@ function world({ aic = [], cma = [], met = [], ov = null, fail = {}, limits, sai
     clean: async (bytes, _credit, options) => { turns.push(options.who); return ({ bytes, width: 1200, height: 800, type: 'image/jpeg', ext: 'jpg' }) },
     openverse: () => (ov ? { clientId: 'id', clientSecret: 'secret' } : null),
     openverseToken: async () => ({ token: 'token-1', expiresIn: 3600 }),
-    memory, share,
+    memory, share, used,
   }, limits)
   return { search, asked, turns, fail, tick: (ms) => { clock += ms }, hosts: () => asked.map(({ url }) => new URL(url).hostname) }
 }
@@ -116,6 +117,7 @@ test('a self-hosted server turns the search off by its environment, and its guid
   // and the page schools read names everybody who receives a search
   const schools = read('docs/education/student-privacy.md').replace(/\s+/g, ' ')
   assert.match(schools, /sends those words to the Art Institute of Chicago, the Cleveland Museum of Art and The Metropolitan Museum of Art\. .* no words of theirs go to these museums\./)
+  assert.match(schools, /as the teacher typed them, or in the plural \("dogs" for "dog"\), up to three words\./, 'the one change made to them (words.mjs inPlural)')
   assert.equal(schools.split('## Finding pictures').length, 2, 'said in one place')
 })
 
@@ -522,6 +524,60 @@ test('a collection our own share left out did not fail, and is not said to have'
   await assert.rejects(world({ share: share('met', 'aic', 'cma') }).search.search({ query: 'rocket' }), { message: TOO_MANY })
   await assert.rejects(world({ share: share('met'), fail: { 'api.artic.edu': 500 } }).search.search({ query: 'rocket' }), { message: NOT_ALL_ANSWERED }, 'one failed as well')
   for (const words of [NOT_ALL_ASKED, TOO_MANY]) assert.doesNotMatch(words, /did not answer/)
+})
+
+// The Met's subject tags are plural: on 2026-12-27 "dog" found nothing there, and "dogs" 3,470.
+const metAsks = (w) => w.asked.map(({ url }) => new URL(url)).filter((at) => at.hostname === 'collectionapi.metmuseum.org').map((at) => at.searchParams.get('q') ?? 'object')
+const dogs = Array.from({ length: 9 }, (_, i) => metWork(50 + i, `Hound ${i}`, { artistDisplayName: `Painter ${i}`, classification: 'Paintings', tags: [{ term: 'Dogs' }] }))
+const settle = () => new Promise((done) => { setTimeout(done, 30) })
+const rowsOf = () => { const rows = new Map(); return { rows, memory: { get: async (key) => (rows.has(key) ? JSON.parse(rows.get(key).text) : null), set: async (key, records, ms) => { rows.set(key, { text: JSON.stringify(records), ms }) } } } }
+
+test('a word The Met has nothing for is asked once more, in the plural: no more requests than a search that finds, and nobody waits for it', async () => {
+  const { rows, memory } = rowsOf()
+  const w = world({ aic: [aicWork(1, 'Dog'), aicWork(2, 'The Dog', { artist_title: 'Jan Boer' })], met: dogs, metFor: ['dogs'], used: async () => 0, memory, slow: (url) => (/metmuseum/.test(url) && !/q=dog&/.test(url) ? 10 : 0) })
+  const first = await w.search.search({ query: 'dog', limit: 6 })
+  assert.deepEqual(first.records.map((r) => r.id), ['aic:1', 'aic:2'], 'the others\' pictures do not wait')
+  await settle()
+  await settle()
+  assert.deepEqual(metAsks(w), ['dog', 'dogs', ...Array(5).fill('object')], 'seven requests, as for a word it knows')
+  const more = await w.search.search({ query: 'dog', limit: 6, page: 1 })
+  assert.deepEqual(more.records.map((r) => r.id), ['met:50', 'met:51', 'met:52', 'met:53', 'met:54'], 'they are the next page; the first is not dealt anew')
+  // another server, the same day: one request for the word, in the plural
+  const [key, row] = [...rows].find(([name]) => name.startsWith('met empty|'))
+  assert.deepEqual([key, JSON.parse(row.text), row.ms], ['met empty|dog', ['plural'], 24 * 60 * 60 * 1000])
+  rows.delete('met|dog')
+  const other = world({ met: dogs, metFor: ['dogs'], used: async () => 0, memory })
+  assert.equal((await other.search.search({ query: 'dog', limit: 6, thumbnails: false })).records.length, 6)
+  assert.deepEqual(metAsks(other), ['dogs', ...Array(6).fill('object')])
+})
+
+test('where nobody else has a picture the search waits for the plural; nothing in either is remembered and not asked again', async () => {
+  const { rows, memory } = rowsOf()
+  const w = world({ met: dogs, metFor: ['dogs'], used: async () => 0, memory })
+  assert.equal((await w.search.search({ query: 'dog', thumbnails: false })).records.length, 5)
+  const none = world({ met: dogs, metFor: [], used: async () => 0, memory })
+  assert.deepEqual((await none.search.search({ query: 'gnu', thumbnails: false })).records, [])
+  await settle()
+  assert.deepEqual([metAsks(none), rows.get('met empty|gnu').text], [['gnu', 'gnus'], '["none"]'])
+  rows.delete('met|gnu')
+  const next = world({ met: dogs, metFor: [], used: async () => 0, memory })
+  await next.search.search({ query: 'gnu', thumbnails: false })
+  assert.deepEqual(metAsks(next), [])
+})
+
+test('no plural once more than half of The Met\'s minute is used, or nobody can say; nor for a word that is one, or has none', async () => {
+  const asks = async (query, more) => { const w = world({ met: dogs, metFor: ['dogs', 'palm trees', 'wolves'], ...more }); await w.search.search({ query, thumbnails: false }); await settle(); return metAsks(w).filter((q) => q !== 'object') }
+  assert.deepEqual(await asks('dog', { used: async () => 26 }), ['dog'], 'of 50 for all servers')
+  assert.deepEqual(await asks('dog', { used: async () => 25 }), ['dog', 'dogs'])
+  assert.deepEqual(await asks('dog', { used: async () => 0, limits: { perMinute: 1 } }), ['dog'], 'and of this server\'s own')
+  assert.deepEqual(await asks('dog', { used: async () => { throw new Error('no database') } }), ['dog'])
+  assert.deepEqual(await asks('dog'), ['dog'])
+  const free = { used: async () => 0 }
+  assert.deepEqual(await asks('palm tree', free), ['palm tree', 'palm trees'])
+  assert.deepEqual(await asks('wolf', free), ['wolf', 'wolves'])
+  for (const query of ['cats', 'glass', '花', '1920']) assert.deepEqual(await asks(query, free), [query])
+  // it is a second ask that found nothing, never a second ask where something was found
+  assert.deepEqual(await asks('dogs', free), ['dogs'])
 })
 
 test('what Openverse and The Met answered is kept for all processes: the second one asks neither', async () => {

@@ -89,11 +89,12 @@ the school without undue delay and within the time the law where the school is r
 
 When a teacher searches for a picture, in the search box or by asking in the chat, our server sends
 those words to the Art Institute of Chicago, the Cleveland Museum of Art and The Metropolitan Museum of
-Art. They go as the teacher typed them, up to three words. We do not add the teacher's name or account.
+Art. They go as the teacher typed them, or in the plural ("dogs" for "dog"), up to three words. We do not
+add the teacher's name or account.
 
 When a teacher asks the Slatebox agent for a drawing or a presentation with pictures, the words for the
-things in it, up to three for each, go to the Art Institute of Chicago and The Metropolitan Museum of
-Art. We do not add the teacher's name or account.
+things in it, or their plural, up to three for each, go to the Art Institute of Chicago and The
+Metropolitan Museum of Art. We do not add the teacher's name or account.
 
 Until January 1, 2027, the words may go to Google's picture search as well. Student accounts have no
 picture search, and their drawings get no found pictures, so no words of theirs go to these museums.

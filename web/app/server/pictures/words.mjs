@@ -22,6 +22,17 @@ export function stem(word) {
   return word
 }
 
+const ONE_TO_MANY = new Map([...ODD].map(([many, one]) => [one, many]))
+/** The same words with the last one in the plural ("palm tree" → "palm trees"); null where it is one, or is not a plain word of Latin letters. */
+export function inPlural(query) {
+  const said = String(query ?? '').trim()
+  const last = /\p{L}+$/u.exec(said)?.[0]
+  const word = foldWords(last)
+  if (!/^[a-z]{3,}$/.test(word) || stem(word) !== word || word.endsWith('s')) return null
+  const many = ONE_TO_MANY.get(word) ?? (/[^aeiou]y$/.test(word) ? `${word.slice(0, -1)}ies` : /(?:x|z|ch|sh)$/.test(word) ? `${word}es` : `${word}s`)
+  return `${said.slice(0, -last.length)}${many}`
+}
+
 // Words of a request that say nothing about what the picture shows.
 const EMPTY = new Set(['a', 'an', 'the', 'of', 'in', 'on', 'at', 'and', 'or', 'with', 'for', 'to', 'by', 'from', 'some', 'my', 'our',
   'picture', 'pictures', 'photo', 'photos', 'photograph', 'photographs', 'image', 'images', 'stock', 'free'])

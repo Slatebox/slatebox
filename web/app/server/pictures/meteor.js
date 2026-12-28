@@ -25,7 +25,8 @@ const COPIES_A_DAY = 60
 const DAY = 24 * 60 * 60
 const copiesOf = (userId) => `pictures:copies:${userId}`
 
-// What Openverse and The Met answered, for ten minutes and for all processes: the same words are not asked for again. The words are
+// What Openverse and The Met answered, for ten minutes and for all processes: the same words are not asked for again; and for a day, which
+// words The Met has nothing for in the singular. The words are
 // kept as a hash, and nothing says who searched. (Removed by their expiresAt index: server/indexes/sweeps.mjs.)
 const ANSWERS_MS = 10 * 60 * 1000
 const kept = MongoInternals.defaultRemoteCollectionDriver().mongo.db.collection('pictureAnswers')
@@ -35,7 +36,7 @@ const memory = {
     const row = await kept.findOne({ _id: answerId(key), expiresAt: { $gt: new Date() } }, { maxTimeMS: 500 })
     return row ? JSON.parse(row.records) : null
   },
-  set: (key, records) => kept.updateOne({ _id: answerId(key) }, { $set: { records: JSON.stringify(records), expiresAt: new Date(Date.now() + ANSWERS_MS) } }, { upsert: true }),
+  set: (key, records, ms = ANSWERS_MS) => kept.updateOne({ _id: answerId(key) }, { $set: { records: JSON.stringify(records), expiresAt: new Date(Date.now() + ms) } }, { upsert: true }),
 }
 
 async function shrink(bytes, side, { who, withinMs } = {}) {
@@ -66,6 +67,7 @@ export const openPictures = createPictureSearch({
   clean: async (bytes, credit, { who } = {}) => withFileCredit(await cleanPhoto(bytes, { who }), credit),
   // no answer from the database is no reason to stop: this process still keeps to its own share
   share: (key, count) => quota.take(`pictures:${key}`, [{ count, seconds: 60 }]).then(({ allowed }) => allowed, () => true),
+  used: (key) => quota.count(`pictures:${key}`, 60),
   memory,
   openverse: () => openverseKeys(Meteor.settings),
   articles: () => pictureSwitches({ settings: Meteor.settings, env: process.env }).wikipedia,
