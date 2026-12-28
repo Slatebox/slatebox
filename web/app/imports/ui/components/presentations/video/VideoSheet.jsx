@@ -21,7 +21,8 @@ import { FPS, SHAPES, sizeOf } from './plan.mjs'
 import { openFilm, soundOf, Stopped, whatItMakes } from './make.mjs'
 import { NO_SOUND, NO_VIDEO } from './support.mjs'
 
-const STAGE = 300
+/** How high the preview is, on a phone and on anything wider. */
+const STAGE = { xs: 216, sm: 300 }
 const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`
 const COULD_NOT = 'This presentation could not be opened as a video. Try again, or open it with Present first.'
 const FLAT = 'This browser can\'t draw 3D here, so the steps in 3D are flat in this video.'
@@ -76,7 +77,7 @@ export default function VideoSheet({ source, shape: asked = 'wide', onMake, onCl
         await mine.ready(0)
         if (gone.signal.aborted) return
         mine.canvas.setAttribute('role', 'img'); mine.canvas.setAttribute('aria-label', 'Preview of the video')
-        Object.assign(mine.canvas.style, { display: 'block', maxWidth: '100%', maxHeight: `${STAGE}px`, borderRadius: '6px' })
+        Object.assign(mine.canvas.style, { display: 'block', maxWidth: '100%', maxHeight: 'inherit', borderRadius: '6px' })
         stage.current?.replaceChildren(mine.canvas)
         setReady({ seconds: mine.seconds, flat: mine.flat })
       } catch (error) { if (!(error instanceof Stopped) && !gone.signal.aborted) { console.error(error); setProblem(error.said ?? COULD_NOT) } }
@@ -142,8 +143,8 @@ export default function VideoSheet({ source, shape: asked = 'wide', onMake, onCl
                 </ToggleButton>
               ))}
             </ToggleButtonGroup>
-            <Box sx={{ position: 'relative', height: STAGE + 24, display: 'grid', placeItems: 'center', borderRadius: 2, bgcolor: 'action.hover', overflow: 'hidden' }}>
-              <Box ref={stage} sx={{ visibility: ready ? 'visible' : 'hidden', display: 'grid', placeItems: 'center', maxWidth: '100%', px: 1.5, boxSizing: 'border-box' }} />
+            <Box sx={{ position: 'relative', height: { xs: STAGE.xs + 24, sm: STAGE.sm + 24 }, display: 'grid', placeItems: 'center', borderRadius: 2, bgcolor: 'action.hover', overflow: 'hidden' }}>
+              <Box ref={stage} sx={{ visibility: ready ? 'visible' : 'hidden', display: 'grid', placeItems: 'center', maxWidth: '100%', maxHeight: STAGE, px: 1.5, boxSizing: 'border-box' }} />
               {!ready && <Box role="status" sx={{ position: 'absolute', display: 'grid', justifyItems: 'center', gap: 1 }}><CircularProgress size={24} color="secondary" /><Typography variant="body2" color="text.secondary">Getting the preview ready…</Typography></Box>}
             </Box>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minHeight: 34 }}>
@@ -152,7 +153,7 @@ export default function VideoSheet({ source, shape: asked = 'wide', onMake, onCl
             </Box>
             <Box sx={{ borderTop: 1, borderColor: 'divider' }}>
               <Choice title="Sound" data-video-sound="" checked={sound && can?.sound !== false} disabled={can?.sound === false} onChange={setSound}
-                about={can?.sound === false ? NO_SOUND : music ? `${music.name}, Slatebox's own music, free to post.${music.instead ? ` It takes the place of ${music.instead}, which can be heard in Slatebox only.` : ''}` : 'The music and sounds of this presentation, free to post.'} />
+                about={can?.sound === false ? NO_SOUND : music ? `${music.name}, our own music, free to post.${music.instead ? ` (${music.instead} plays in Slatebox only.)` : ''}` : 'The music and sounds of this presentation, free to post.'} />
               <Choice title="Closing picture" data-video-closing="" checked={closing} onChange={setClosing} about="Ends with “Made with Slatebox”." />
             </Box>
             {ready?.flat && <Alert severity="info">{FLAT}</Alert>}
@@ -160,7 +161,7 @@ export default function VideoSheet({ source, shape: asked = 'wide', onMake, onCl
         )}
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2.5, gap: 1 }}>
-        <Typography variant="body2" color="text.secondary" sx={{ flex: 1 }}>{stopped ? '' : 'Made here in your browser. Nothing is uploaded.'}</Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ flex: 1 }}>{stopped ? '' : 'Made in your browser. Nothing is uploaded.'}</Typography>
         {stopped ? <Button color="secondary" onClick={onClose}>Close</Button> : <Button variant="contained" color="secondary" disableElevation disabled={!ready} onClick={go} data-video-make="">Make video</Button>}
       </DialogActions>
     </Dialog>

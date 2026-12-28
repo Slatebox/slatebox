@@ -75,7 +75,7 @@ export function rowAbout({ pngScale = 2, clear = false, selected = 0, layout = '
     svg: `${selected > 0 || clear ? 'The whole slate. ' : ''}Sharp at any size, for the web or to edit in a design tool.`,
     pdf: layout === 'tiled' ? `Tiled at true size, on ${paperWord} pages.` : `The whole slate on one ${paperWord} page.`,
     pptx,
-    video: slides === 0 ? NO_DECK : 'An MP4 to post, wide, tall or square, with a closing picture you can turn off.',
+    video: slides === 0 ? NO_DECK : 'An MP4 to post: wide, tall or square.',
     diagram: 'For draw.io, Excalidraw or Mermaid.',
   }
 }
@@ -182,7 +182,7 @@ export default function ExportCards({
 
   return (
     <Box ref={panel} aria-busy={busy} data-export-panel="" data-export-chosen={chosen || undefined}>
-      <Box data-export-cards="" sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(auto-fit, minmax(320px, 1fr))' }, gap: 2 }}>
+      <Box data-export-cards="" sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(auto-fit, minmax(320px, 1fr))' }, gap: 2, alignItems: 'start' }}>
         <ExportCard title="Download" description="Free, with nothing added." data-export-card="download">
           <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
             <Row id="png" name="PNG" about={about.png} busy={busy} more={link('png', onPngLink)}>
