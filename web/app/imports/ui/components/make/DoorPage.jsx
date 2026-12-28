@@ -46,7 +46,7 @@ const newOne = { fontWeight: 800, fontSize: 18, lineHeight: '26px', letterSpacin
 const quiet = { minHeight: 44, px: 1, borderRadius: 6, fontWeight: 600, color: 'text.secondary', '&:focus-visible': FOCUS }
 
 /** act: { say, board, hand, empty, design } (useMaker.mjs, and the design picked). top: the buttons over the question. mine: their own tiles. */
-export default function DoorPage({ search, text, setText, focusWords, returning, member, welcome, top, mine, act, onTalk, onImport, live, back = null, onLeave, shell = false, said = '', onTaken }) {
+export default function DoorPage({ search, text, setText, focusWords, returning, member, welcome, top, mine, act, onTalk, onImport, live, back = null, onLeave, shell = false, own = null, said = '', onTaken }) {
   const user = useTracker(() => Meteor.user({ fields: { 'profile.made': 1 } }), [])
   const inputRef = useRef(null)
   const [linked] = useState(() => makeLink(search, doorHas()))
@@ -56,7 +56,7 @@ export default function DoorPage({ search, text, setText, focusWords, returning,
   const first = early?.make ? makeOf(early.make) : linked
   const door = useDoor({ text, member: returning, user, group: back?.group ?? (early ? early.group ?? 'all' : groupLink(search)), tag: picks(first) ? first.id : null })
   const maker = useMaker({ door, text, inputRef, act })
-  useShell({ on: shell, box: inputRef, said, text, setText,
+  useShell({ on: shell, own, box: inputRef, said, text, setText,
     before: (read) => { const row = makeOf(read.make); if ((read.group ?? 'all') !== door.group) door.setGroup(read.group ?? 'all'); if ((picks(row) ? row.id : null) !== door.tag) door.setTag(picks(row) ? row.id : null) },
     send: (words, read) => maker.sent(words, picks(makeOf(read.make)) ? read.make : null),
     then: (read) => { samePlace(read); onTaken?.(); const row = makeOf(read.make); return row && !picks(row) ? () => maker.pick(row) : null } })

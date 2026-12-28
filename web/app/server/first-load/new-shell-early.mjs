@@ -5,6 +5,7 @@
 //   data-sb-make   the choice pressed last (a board, or a kind that asks for words first)
 //   data-sb-group  the filter
 //   data-sb-taken  the app is here and carries out what was sent: it can no longer be edited, the next one can be written
+//   data-sb-own    words sent on our own home page (new-shell.mjs ownVisit): they stand as sent from the start, once
 //   data-sb-hold   the page stays in sight until the app's own start page stands in its place (with script only)
 // Nothing here goes to a server, and no press loads the page anew. If the app cannot come, one plain line says so and Try again
 // brings everything back (KEPT, this tab only). Without script the choices stay links and the box a plain form.
@@ -92,10 +93,10 @@ export function doorData(on) {
 }
 
 /** data: doorData's on "What should we make?", null on the page of jobs (every job opens at once). */
-export function newShellEarlyScript(data = null) {
+export function newShellEarlyScript(data = null, own = null) {
   return `<script>(function(){var d=document,el=d.getElementById("sb-new");if(!el||el.hidden||!el.querySelector)return;`
     + 'var f=el.querySelector("form[data-new-say]"),n=f&&f.querySelector("input");if(!n||!n.addEventListener)return;'
-    + `var D=${json(data)},W=${json(EARLY_WORDS)},K=${json(SHELL_KEPT)},hint="",sent=null,make=null,group="all",late;`
+    + `var D=${json(data)},W=${json(EARLY_WORDS)},K=${json(SHELL_KEPT)},hint="",left=false,sent=null,make=null,group="all",late;`
     + 'try{if(n.getAttribute("data-short")&&matchMedia("(max-width:599.95px)").matches)n.placeholder=n.getAttribute("data-short")}catch(x){}hint=n.placeholder||"";'
     + 'function q(s){return el.querySelector(s)}'
     // (an address may name anything, "constructor" too: only what the page's own list holds)
@@ -115,8 +116,9 @@ export function newShellEarlyScript(data = null) {
     + 'tiles().forEach(function(a){a.setAttribute("aria-pressed",String(idOf(a)===make))});'
     + 'put("[data-new-line]",line!==undefined?line:!make||sent!==null?"":now(make)?(D?D.makes[make][0]+". ":"")+W.opening:D.makes[make][6]);'
     + 'n.placeholder=sent!==null?W.nextHint:make&&D&&!now(make)?D.makes[make][5]:hint;waits()}'
-    // a choice: what opens at once waits for the app, anything else stands picked with the cursor in the box, as in the app; pressed again it is let go
-    + 'function pick(id){if(sent!==null){draw(taken()?W.going:W.first);return}make=make===id?null:id;draw();if(make&&!now(make))n.focus()}'
+    // a choice: what opens at once waits for the app, and a second press, quick or impatient, is the same wish; anything else
+    // stands picked with the cursor in the box, as in the app, and pressed again it is let go
+    + 'function pick(id){if(sent!==null){draw(taken()?W.going:W.first);return}make=make===id&&!now(id)?null:id;draw();if(make&&!now(make))n.focus()}'
     // a filter: its choices, small, from the page's own list
     + 'function filter(id){if(!D||(id!=="all"&&!has(D.groups,id))||id===group)return;group=id;if(make&&(sent===null))make=null;'
     + '[].forEach.call(el.querySelectorAll("[data-new-group]"),function(a){var on=a.getAttribute("data-new-group")===id;a.setAttribute("aria-pressed",String(on));if(on)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current")});'
@@ -143,7 +145,7 @@ export function newShellEarlyScript(data = null) {
     + 'function edit(){if(taken())return;n.value=sent+(n.value?" "+n.value:"");sent=null;draw();n.focus();try{n.setSelectionRange(n.value.length,n.value.length)}catch(x){}}'
     + 'var E=q("[data-new-edit]"),A=q("[data-new-again]"),C=q("[data-new-clip]");if(C)C.addEventListener("click",function(){draw(W.clip)});if(E)E.addEventListener("click",edit);'
     // Try again, and a page of another release: everything comes back
-    + 'function keep(){if(el.hidden||n.isConnected===false)return;try{if(n.value)sessionStorage.setItem("sb.startWords",n.value);'
+    + 'function keep(){if(el.hidden||n.isConnected===false)return;left=true;try{if(n.value)sessionStorage.setItem("sb.startWords",n.value);'
     + 'if(sent!==null||make||group!=="all")sessionStorage.setItem(K,JSON.stringify({sent:sent,make:make,group:group,ask:el.getAttribute("data-sb-ask"),at:+new Date()}))}catch(x){}}'
     + 'function again(){if(navigator.onLine===false){say(W.offline);return}keep();location.reload()}'
     + 'if(A)A.addEventListener("click",again);addEventListener("sb:reload",keep);'
@@ -158,6 +160,12 @@ export function newShellEarlyScript(data = null) {
     + 'else if(D){var s=new URLSearchParams(location.search),r=(s.get("ref")||"").toLowerCase(),g=(s.get("group")||"").toLowerCase(),m=(s.get("make")||"").toLowerCase();if(has(D.old,g))g=D.old[g];'
     + 'if(!has(D.groups,g)&&g!=="all"){g="all";D.refs.forEach(function(x){if(r.indexOf(x[0])===0)g=x[1]})}filter(g);if(has(D.makes,m)&&!now(m))make=m}'
     + '}catch(x){}'
+    // sent on our own home page already: as if Enter had been pressed here. They leave the address, so nothing sends them again
+    + (!own ? '' : 'if(el.sbOwn){sent=el.getAttribute("data-sb-own-words");el.removeAttribute("data-sb-own");el.removeAttribute("data-sb-own-words");'
+    + 'try{var o=new URLSearchParams(location.search);o["delete"]("say");o["delete"]("q");o=o.toString();history.replaceState(history.state,"",location.pathname+(o?"?"+o:""))}catch(x){}}')
+    // left or reloaded before the app had it: the words are in the box when they come back, and wait there
+    + 'addEventListener("pagehide",function(){if(el.hidden||taken()||sent===null||left)return;try{sessionStorage.setItem("sb.startWords",sent+(n.value?" "+n.value:""))}catch(x){}});'
+    + 'addEventListener("pageshow",function(e){if(e.persisted)try{sessionStorage.removeItem("sb.startWords")}catch(x){}});'
     + 'draw();el.setAttribute("data-sb-hold","")'
     + '})()</script>'
 }

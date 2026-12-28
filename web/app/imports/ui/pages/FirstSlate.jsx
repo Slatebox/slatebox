@@ -43,7 +43,7 @@ import ArrowBack from '@mui/icons-material/ArrowBack'
 import CONSTANTS from '../../api/common/constants'
 import createAnonymousUser from '../../api/client/createAnonymousUser'
 import { forgetShellWords, keepOnReload, keptShellWords, startWait } from '../../api/client/startWait'
-import { leaveShell, nextWords, readShell, samePlace, shellBox, takeOver, unsend } from './shellHandover.mjs'
+import { leaveShell, nextWords, ownWords, readShell, samePlace, shellBox, takeOver, unsend } from './shellHandover.mjs'
 import useShell from './useShell.mjs'
 import { keepAskDraft } from '../../api/client/ask-draft.mjs'
 import { CODE_MS } from '../../api/common/start-wait.mjs'
@@ -193,6 +193,8 @@ export default function FirstSlate() {
   const [said] = useState(() => linkedWords(params.toString()) || shellWords())
   // words from a link (?say=) are the page's own to put the cursor in; the served box's are taken over below
   const [fromLink] = useState(() => Boolean(linkedWords(params.toString())))
+  // (sent on our own home page already: they start at once, for somebody who doesn't see the served page)
+  const [own] = useState(() => ownWords({ search: `?${params.toString()}` }))
   const [text, setText] = useState(said)
   // the served page's question, taken over once the start page has drawn (shellHandover.mjs): its words as they are at
   // that moment, its cursor for someone who was in it, and an Enter pressed there sent once
@@ -355,7 +357,7 @@ export default function FirstSlate() {
 
   // the page of jobs takes the served one over here; "What should we make?" does it itself, once it stands (DoorPage.jsx)
   const doors = designHere() && !linked && !talk
-  useShell({ on: !fromLink && !doors, box, said, text, setText,
+  useShell({ on: !fromLink && !doors, own: doors ? null : own, box, said, text, setText,
     send: words => (tooLongLine(words) ? null : () => create({ text: words, via: oneDoor && textRoute(words) === 'talk' ? 'talk' : 'text' })),
     then: read => { samePlace(read); const job = jobOf(read.make); return job ? () => pick(job) : null } })
   // (a page of choices that does not come: its own line and Try again are under the served page, which then steps aside)
@@ -498,7 +500,7 @@ export default function FirstSlate() {
     return <Box component="main" sx={page}>
       <Box sx={column}>
         <React.Suspense fallback={<Box sx={{ minHeight: '80svh' }} />}>
-          <DoorPage search={`?${params.toString()}`} text={text} setText={setText} focusWords={text !== '' && !back} back={back} onLeave={keepDoor} shell={doors && !fromLink} said={said} onTaken={() => { taken.current = true }} returning={returning} member={member} welcome={welcome?.name ?? null}
+          <DoorPage search={`?${params.toString()}`} text={text} setText={setText} focusWords={text !== '' && !back} back={back} onLeave={keepDoor} shell={doors && !fromLink} own={doors ? own : null} said={said} onTaken={() => { taken.current = true }} returning={returning} member={member} welcome={welcome?.name ?? null}
             top={top} mine={mineBlock} act={act} onTalk={oneDoor ? null : openTalk} onImport={member ? () => setImportOpen(true) : null} live={live} />
         </React.Suspense>
         {importOpen && <React.Suspense fallback={null}><ImportDiagramDialog open onClose={() => setImportOpen(false)} /></React.Suspense>}

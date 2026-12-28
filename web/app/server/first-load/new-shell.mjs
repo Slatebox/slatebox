@@ -37,10 +37,11 @@
 //
 // MIT, runs without Meteor; server/startup.js appends it to the body of /new and /start, and of /.
 import { JOBS, STORAGE_KEY, cardAnswer, tileAnswer } from '../../imports/api/common/first-slate.mjs'
-import { LAUNCH_WELCOMES, START_SAVE_KEY, WELCOMED_KEY } from '../../imports/api/common/first-slate-route.mjs'
+import { LAUNCH_WELCOMES, START_SAVE_KEY, WELCOMED_KEY, linkedWords } from '../../imports/api/common/first-slate-route.mjs'
 import { ARRIVAL_TAGS, SIGNED_OUT_KEY } from '../../imports/api/common/sign-out.mjs'
 import { HOME_START_ATTR } from '../../imports/api/common/home-start.mjs'
 import { withoutTrailingSlashes } from '../../imports/api/common/trailing-slashes.mjs'
+import { originOf } from '../../imports/api/common/from-our-pages.mjs'
 import { designHere } from '../../imports/api/common/design/flag.mjs'
 import { DOOR, GROUPS, firstMakes, makesIn } from '../../imports/api/common/make/list.mjs'
 import { doorHas } from '../../imports/api/common/make/here.mjs'
@@ -156,6 +157,23 @@ export const NEW_SHELL_PARAM = '/^(ref|utm_[a-z_]+|fbclid|gclid|msclkid|probe|gb
 // "What should we make?" also opens with a filter or a choice named in the address: the page stands so at once (new-shell-early.mjs)
 export const DOOR_PARAM = NEW_SHELL_PARAM.replace('/^(ref|', '/^(ref|group|make|')
 
+/** Where our own start box stands. Not the docs or the blog: words in a link there were not typed by the person (lead, 2026-12-28). */
+const OWN_START = Object.freeze(['https://slatebox.com', 'https://www.slatebox.com'])
+/**
+ * Words written on our own home page and sent there with its button start here at once (owner's lead, 2026-12-28): the person has
+ * pressed already. Only when the browser itself says that the visit comes from our own site (Sec-Fetch-Site, which no page can
+ * set) and the page it came from is on slatebox.com, which turns nobody else's text into links (from-our-pages.mjs). Nothing in the address says
+ * so: the same link from anywhere else fills the box and waits. request: the page request as Meteor hands it on (its headers, and the address's parts by name). → { say, words }, or null.
+ */
+export function ownVisit(request) {
+  const { headers = {}, url } = request ?? {}, query = url?.query ?? {}
+  if (headers['sec-fetch-site'] !== 'same-site' || headers['sec-fetch-mode'] !== 'navigate' || headers['sec-purpose'] || headers.purpose) return null
+  const say = String(query.say ?? query.q ?? ''), words = linkedWords(`?say=${encodeURIComponent(say)}`).trim()
+  return words && OWN_START.includes(originOf(headers.referer)) ? { say, words } : null
+}
+/** For #sb-new, also while it is hidden: the app starts them for somebody who does not see it (pages/shellHandover.mjs ownWords). */
+const ownMark = (visit) => (visit ? ` data-sb-own="${esc(encodeURIComponent(visit.say))}" data-sb-own-words="${esc(visit.words)}"` : '')
+
 /** This browser has had a session (or started something) here: the server keeps / for it (homeRedirect). No secret. */
 export const KNOWN_COOKIE = 'sb_known'
 /** Set on the redirect from / to /new, for two minutes: /new's script sends a known browser back to / at once. */
@@ -244,7 +262,7 @@ export function bareCanvasRedirectHandler() {
  */
 export { SHELL_SEND_WAIT_MS }
 
-export function newShellScript({ home = false, line = NEW_SHELL_WORDS.line, door = false } = {}) {
+export function newShellScript({ home = false, own = null, line = NEW_SHELL_WORDS.line, door = false } = {}) {
   return '<script>(function(){'
     + 'var el=document.getElementById("sb-new");if(!el)return;'
     + 'try{'
@@ -259,7 +277,9 @@ export function newShellScript({ home = false, line = NEW_SHELL_WORDS.line, door
     + `if(/(^|; )${FROM_HOME_COOKIE}=/.test(document.cookie)){document.cookie="${FROM_HOME_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax"+Z;if(K){location.replace("/"+location.search+location.hash);return}}`
     + 'if(location.hash&&location.hash!=="#")return;'
     + 'var s=new URLSearchParams(location.search),ok=true;'
-    + `s.forEach(function(v,k){if(!${home ? PLAIN_PARAM : door ? DOOR_PARAM : NEW_SHELL_PARAM}.test(k))ok=false});`
+    // words sent on our own home page (ownVisit): shown as sent, for this one opening; a reload or Back only fills the box
+    + (!own ? '' : 'try{if(el.getAttribute("data-sb-own")===encodeURIComponent(s.get(s.has("say")?"say":"q")||"")&&performance.getEntriesByType("navigation")[0].type==="navigate")el.sbOwn=true}catch(e){}')
+    + `s.forEach(function(v,k){if(!${home ? PLAIN_PARAM : door ? DOOR_PARAM : NEW_SHELL_PARAM}.test(k)${!own ? '' : '&&!(el.sbOwn&&/^(say|q)$/.test(k))'})ok=false});`
     + 'if(!ok)return;'
     + `if(localStorage.getItem("Meteor.loginToken")||localStorage.getItem(${JSON.stringify(STORAGE_KEY)}))return;`
     + `if(sessionStorage.getItem(${JSON.stringify(START_SAVE_KEY)}))return;`
@@ -288,9 +308,9 @@ export function newShellScript({ home = false, line = NEW_SHELL_WORDS.line, door
 // and with script every press, filter and message is taken here and waits for the app (new-shell-early.mjs).
 const DOOR_STYLE = '<style>'
   + '#sb-new .sb-new-line{margin-bottom:24px}'
-  + '#sb-new form{flex-wrap:nowrap;margin-bottom:16px}#sb-new input{border-color:#53685b;border-radius:28px;padding:0 18px;font-size:17px}#sb-new.sb-dark input{border-color:#bdcdbd}'
+  + '#sb-new form{flex-wrap:nowrap;align-items:flex-end;margin-bottom:16px}#sb-new input{min-height:58px;border-color:#53685b;border-radius:28px;padding:0 18px;font-size:17px}#sb-new.sb-dark input{border-color:#bdcdbd}'
   // (as ui/components/make/MakeGroups.jsx lays them out: six stand three to a row on a phone, fewer share their row)
-  + '#sb-new .sb-new-groups{display:grid;grid-template-columns:repeat(3,auto);gap:6px;min-height:32px;margin-bottom:12px}#sb-new .sb-new-few{display:flex;flex-wrap:wrap}#sb-new .sb-new-groups a{box-sizing:border-box;flex:1 0 auto;min-height:32px;padding:0 5px;text-align:center;white-space:nowrap;border-radius:16px;font-size:13px;line-height:30px;background:none}#sb-new .sb-new-groups a[aria-current]{background:#254b3b;color:#fff;border-color:#254b3b}#sb-new.sb-dark .sb-new-groups a[aria-current]{background:#f2ce8b;color:#17251f}'
+  + '#sb-new .sb-new-groups{display:grid;grid-template-columns:repeat(3,auto);gap:6px;min-height:32px;margin-bottom:12px}#sb-new .sb-new-few{display:flex;flex-wrap:wrap}#sb-new .sb-new-groups a{box-sizing:border-box;flex:1 0 auto;min-height:32px;padding:0 5px;text-align:center;white-space:nowrap;border-radius:16px;font-size:13px;line-height:30px;background:none}#sb-new .sb-new-groups a[aria-current]{padding:0 4px;background:#254b3b;color:#fff;border-color:#254b3b}#sb-new.sb-dark .sb-new-groups a[aria-current]{background:#f2ce8b;color:#17251f}'
   + '#sb-new ul{gap:12px!important;grid-auto-rows:1fr;grid-template-columns:repeat(2,minmax(0,1fr))}#sb-new li a{height:100%;min-height:0;padding:8px}'
   + '#sb-new .sb-new-well{display:block;aspect-ratio:16/9;border-radius:8px}'
   + '#sb-new .sb-new-job{padding:8px 6px 0;font-size:15px;line-height:23px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}#sb-new .sb-new-job-line{padding:1px 6px 6px;font-size:13px;line-height:1.4}'
@@ -307,36 +327,36 @@ const DOOR_STYLE = '<style>'
   // the app's own colors and sizes (common/muiThemes.js), so nothing changes its look as it takes over
   + '#sb-new{color:#213d32}#sb-new.sb-dark{color:#f5f3e9}#sb-new li a,#sb-new input{background:#fffef8}#sb-new.sb-dark li a,#sb-new.sb-dark input{background:#23362d}#sb-new a{border-color:#d3d7c9}#sb-new.sb-dark a{border-color:#475e50}'
   + '#sb-new form{position:relative}#sb-new form input{padding-left:55px}#sb-new input::placeholder{color:#53685b;opacity:1}#sb-new.sb-dark input::placeholder{color:#bdcdbd}'
-  + '#sb-new form .sb-new-clip{position:absolute;left:7px;top:6px;width:44px;min-height:44px;height:44px;padding:12px;background:none;color:#53685b}#sb-new.sb-dark form .sb-new-clip{background:none;color:#bdcdbd}#sb-new .sb-new-clip svg{display:block;width:20px;height:20px;fill:currentColor}'
+  + '#sb-new form .sb-new-clip{position:absolute;left:7px;top:7px;width:44px;min-height:44px;height:44px;padding:12px;background:none;color:#53685b}#sb-new.sb-dark form .sb-new-clip{background:none;color:#bdcdbd}#sb-new .sb-new-clip svg{display:block;width:20px;height:20px;fill:currentColor}'
   + '#sb-new:not([data-sb-make]) input:placeholder-shown~button{background:rgba(0,0,0,.12);color:rgba(0,0,0,.26)}#sb-new.sb-dark:not([data-sb-make]) input:placeholder-shown~button{background:rgba(255,255,255,.12);color:rgba(255,255,255,.3)}'
   + `${NEW_SHELL_PHONE_TAP}{#sb-new form button{min-height:44px}}`
   + '</style>'
 /** A choice's link before the app is here: a board as a press makes it, anything else picked on the page. */
 export const doorHref = (row) => (row.opens === 'job' ? shellJobHref(row.id, tileAnswer(row.id)) : '/new?make=' + encodeURIComponent(row.id))
-function doorShellHtml({ home, on }) {
+function doorShellHtml({ home, on, own }) {
   const rows = firstMakes({ on })
   const tiles = rows.map((row) => `<li><a href="${esc(doorHref(row))}" data-new-make="${esc(row.id)}">${wellHtml(row.id)}`
     + `<span class="sb-new-text"><span class="sb-new-job">${esc(row.label)}</span><span class="sb-new-job-line">${esc(row.line)}</span></span></a></li>`).join('')
   const here = GROUPS.filter(({ id }) => id === 'all' || makesIn(id, on).length)
   const groups = here.map(({ id, label }) => `<a href="/new${id === 'all' ? '' : '?group=' + id}" data-new-group="${id}"${id === 'all' ? ' aria-current="page"' : ''}>${esc(label)}</a>`).join('')
-  return `${STYLE}${DOOR_STYLE}${EARLY_STYLE}<main id="sb-new" hidden aria-labelledby="sb-new-title"><div class="sb-new-col">`
+  return `${STYLE}${DOOR_STYLE}${EARLY_STYLE}<main id="sb-new"${ownMark(own)} hidden aria-labelledby="sb-new-title"><div class="sb-new-col">`
     + `<h1 id="sb-new-title">${esc(DOOR.question)}</h1><p class="sb-new-line">${esc(DOOR.line)}</p>${earlyAbove()}`
     + `<form action="/new" method="get" data-new-say=""><label class="sb-new-vh" for="sb-new-say">${esc(DOOR.question)}</label>`
     + `${earlyClip()}<input id="sb-new-say" name="say" type="text" required enterkeyhint="go" autocomplete="off" placeholder="${esc(DOOR.hint)}" data-short="${esc(DOOR.hintShort)}">`
     + `<button type="submit">${esc(DOOR.make)}</button></form>`
     + `<nav class="sb-new-groups${here.length === 6 ? '' : ' sb-new-few'}" aria-label="Show">${groups}</nav>${earlyLine()}<h2 data-new-fresh hidden>${esc(DOOR.fresh)}</h2>`
-    + `${artSheet(rows)}<ul>${tiles}</ul><ul data-new-under hidden></ul>${earlyMore()}</div>${artSheet(underFilters(on), rows)}</main>${newShellScript({ home, line: DOOR.line, door: true })}${newShellEarlyScript(doorData(on))}`
+    + `${artSheet(rows)}<ul>${tiles}</ul><ul data-new-under hidden></ul>${earlyMore()}</div>${artSheet(underFilters(on), rows)}</main>${newShellScript({ home, own, line: DOOR.line, door: true })}${newShellEarlyScript(doorData(on), own)}`
 }
 
-/** The shell: its style, the hidden <main> with the question, their own words and the jobs, and the script that shows it. */
-export function newShellHtml({ home = false, door = designHere() } = {}) {
-  if (door) return doorShellHtml({ home, on: { ...doorHas(), designs: true } })
+/** The shell: its style, the hidden <main> with the question, their own words and the jobs, and the script that shows it. own: ownVisit's. */
+export function newShellHtml({ home = false, door = designHere(), own = null } = {}) {
+  if (door) return doorShellHtml({ home, own, on: { ...doorHas(), designs: true } })
   const jobs = JOBS.map((job) => `<li><a href="${esc(shellJobHref(job.id))}" data-new-job="${esc(job.id)}">`
     + `<span class="sb-new-job">${esc(job.title)}</span><span class="sb-new-job-line">${esc(job.line)}</span></a></li>`).join('')
-  return `${STYLE}${EARLY_STYLE}<main id="sb-new" hidden aria-labelledby="sb-new-title"><div class="sb-new-col">`
+  return `${STYLE}${EARLY_STYLE}<main id="sb-new"${ownMark(own)} hidden aria-labelledby="sb-new-title"><div class="sb-new-col">`
     + `<h1 id="sb-new-title">${esc(NEW_SHELL_WORDS.title)}</h1><p class="sb-new-line">${esc(NEW_SHELL_WORDS.line)}</p>${earlyAbove()}`
     + `<form action="/new" method="get" data-new-say=""><label class="sb-new-vh" for="sb-new-say">${esc(NEW_SHELL_WORDS.say)}</label>`
     + `<input id="sb-new-say" name="say" type="text" required enterkeyhint="go" autocomplete="off" placeholder="${esc(NEW_SHELL_WORDS.say)}">`
     + `<button type="submit">${esc(NEW_SHELL_WORDS.make)}</button></form>`
-    + `<h2>${esc(NEW_SHELL_WORDS.jobs)}</h2>${earlyLine()}<ul>${jobs}</ul></div></main>${newShellScript({ home })}${newShellEarlyScript()}`
+    + `<h2>${esc(NEW_SHELL_WORDS.jobs)}</h2>${earlyLine()}<ul>${jobs}</ul></div></main>${newShellScript({ home, own })}${newShellEarlyScript(null, own)}`
 }

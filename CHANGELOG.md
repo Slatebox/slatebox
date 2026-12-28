@@ -133,6 +133,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
   one, pick a filter, or type and press Enter: it shows at once that it was taken, and it is carried out as soon as Slatebox is there, without
   loading the page again. What you sent stands over the box with an Edit button, and you can write your next message meanwhile. Without a
   connection the page says so, keeps your words, and goes on when you are back.
+- **What you write on slatebox.com starts at once.** Words sent from the home page stand as sent on New slate, with no second press.
+  Edit takes them back while Slatebox loads. The same link from anywhere else fills the box and waits for you.
 - **A comparison, a lesson or an agenda is talked through.** "Compare three vendors: price, support, security" opened a board with three bare
   cards. Now Slatebox asks and then makes it. "Bugs to fix: login, export, print" is still your list. In English, German and Spanish.
 - **In the library, the Tab key goes from card to card.** It used to stop at every note inside the cards' pictures, more than two hundred

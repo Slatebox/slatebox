@@ -22,7 +22,7 @@ import { READER_FIELDS, contentForReader } from './library/content-for-reader.mj
 import { marketingCanonicalHead } from './seo/marketing-redirects.mjs'
 import { SSR_SCRIPT, coursesMainHtml, deckStepTitles, itemMainHtml, libraryIndexMainHtml, ssrHead } from './seo/library-crawl.mjs'
 import { deckPageHead, deckPageTitle, deckWordsHtml, namedSlateHead, namedSlateTitle, publicPageHead, publicPageOf, publicPageTitle, schoolsWordsHtml, slatePageHead, slatePageTitle, withOneDescription } from './seo/page-heads.mjs'
-import { bareCanvasRedirectHandler, homeRedirectHandler, newShellHead, newShellHtml, servesHomeShell, servesNewShell } from './first-load/new-shell.mjs'
+import { bareCanvasRedirectHandler, homeRedirectHandler, newShellHead, newShellHtml, ownVisit, servesHomeShell, servesNewShell } from './first-load/new-shell.mjs'
 import { DRAW_TITLE, drawShellHead, drawShellHtml, servesDrawShell } from './first-load/draw-shell.mjs'
 import { signInHead, signInWays } from './first-load/sign-in-head.mjs'
 import { authFormHandler, authShellHead, authShellHtml, authShellPage } from './first-load/auth-shell.mjs'
@@ -596,10 +596,11 @@ onPageLoad(async (sink) => {
     if (publicPageTitle(pathname) && sink.request) pageTitles.set(sink.request, publicPageTitle(pathname))
     if (pathname === '/schools') sink.appendToBody(schoolsWordsHtml({ origin: pageOrigins().appOrigin, wsUrl: Meteor.settings.public?.wsUrl, videoUrl: Meteor.settings.public?.dailyBaseUrl }))
     // /new: the start page's question in the HTML itself, for a first-time visitor (shown before any script runs;
-    // hidden the moment the app draws), and its face asked for from the head: server/first-load/new-shell.mjs
+    // hidden the moment the app draws), and its face asked for from the head: server/first-load/new-shell.mjs. Words sent on
+    // our own home page start at once (ownVisit)
     if (servesNewShell(pathname)) {
       sink.appendToHead(newShellHead())
-      sink.appendToBody(newShellHtml())
+      sink.appendToBody(newShellHtml({ own: ownVisit(sink.request) }))
     }
     // /draw: the page itself in the HTML, and the diagram from its link painted before (and mostly without) the app:
     // server/first-load/draw-shell.mjs. The tab's title names no diagram: the server never sees one.

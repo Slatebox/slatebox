@@ -6,17 +6,19 @@ import { flushSync } from 'react-dom'
 import { backInBox, keepWords, readShell, shellBox, takeOver, unsend } from './shellHandover.mjs'
 
 /**
- * on: whether there is something to take over. box: a ref to the page's own box (or none: the served page goes all the same).
+ * on: whether there is something to take over. own: words sent on our own home page (shellHandover.mjs ownWords). box: a ref to the page's own box (or none: the served page goes all the same).
  * said: words kept from before a reload. text, setText: the box's words. before(read): the page is set as the served one is
  * (filter, choice), before anything is drawn. send(words, read): → what carries out the message that was sent, run once React has
  * put the page up (it opens another page), or null: it belongs in the box again. then(read): the served page has gone; → what
  * carries out a choice that was pressed, run the same way.
  */
-export default function useShell({ on = true, box, said = '', text, setText, before, send, then }) {
+export default function useShell({ on = true, own = null, box, said = '', text, setText, before, send, then }) {
   const handover = useRef(null)
   const [, setTook] = useState(0)
   const after = (read) => { const go = then?.(read); if (go) queueMicrotask(go) }
   useLayoutEffect(() => {
+    // sent on our own home page, by somebody who sees no served page (words over the limit stay in the box, which says so)
+    if (own?.take()) { const go = send(own.words, { sent: own.words }); if (go) { setText(''); queueMicrotask(go) } return undefined }
     const served = on && shellBox()
     if (!served) return undefined
     const kept = keepWords(served, said)

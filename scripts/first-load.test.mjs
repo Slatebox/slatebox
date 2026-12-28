@@ -181,7 +181,7 @@ test('/new and /start carry the start page\'s question in the HTML: the same wor
   assert.doesNotMatch(newShellScript().replace(/^<script>|<\/script>$/g, ''), /</, 'no angle brackets inside the script')
   // wired: the page's server appends it to /new and /start (after the static body, so the sibling rule applies)
   const startup = read('server/startup.js')
-  assert.match(startup, /if \(servesNewShell\(pathname\)\) \{\s+sink\.appendToHead\(newShellHead\(\)\)\s+sink\.appendToBody\(newShellHtml\(\)\)\s+\}/)
+  assert.match(startup, /if \(servesNewShell\(pathname\)\) \{\s+sink\.appendToHead\(newShellHead\(\)\)\s+sink\.appendToBody\(newShellHtml\(\{ own: ownVisit\(sink\.request\) \}\)\)\s+\}/)
 })
 
 // fun 12-14 P1-2: on a phone the app took over with Learn, Present and three course cards above the jobs, so the card a

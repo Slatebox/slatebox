@@ -57,6 +57,19 @@ function focusOf(shell, on) {
   return make ? { make } : group ? { group } : null
 }
 
+/**
+ * Words sent on our own home page (new-shell.mjs ownVisit), for somebody who does not see the served page (they have been here
+ * before): started here at once, as a press on the button would. Only on the opening itself, never on a reload or Back, and once:
+ * take() says yes the first time. search: the address's.
+ */
+export function ownWords({ search = '', doc = globalThis.document, opened = () => globalThis.performance?.getEntriesByType?.('navigation')[0]?.type } = {}) {
+  const shell = doc?.getElementById?.('sb-new'), params = new URLSearchParams(search)
+  if (!shell?.hidden || !shell.hasAttribute('data-sb-own') || opened() !== 'navigate') return null
+  if (shell.getAttribute('data-sb-own') !== encodeURIComponent(params.get(params.has('say') ? 'say' : 'q') ?? '')) return null
+  const words = shell.getAttribute('data-sb-own-words')
+  return { words, take: () => { const is = shell.hasAttribute('data-sb-own'); for (const name of ['data-sb-own', 'data-sb-own-words']) shell.removeAttribute(name); return is } }
+}
+
 const EARLY = ['data-sb-sent', 'data-sb-make', 'data-sb-group', 'data-sb-hold', 'data-sb-ask', 'data-sb-taken']
 const gone = (shell) => { for (const name of EARLY) shell.removeAttribute(name); shell.hidden = true }
 

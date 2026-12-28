@@ -9,9 +9,9 @@ import { createRequire } from 'node:module'
 import { gzipSync } from 'node:zlib'
 import { pathToFileURL } from 'node:url'
 import { EARLY_WORDS as W, SHELL_KEPT, SHELL_SEND_WAIT_MS, doorData } from '../web/app/server/first-load/new-shell-early.mjs'
-import { newShellHtml } from '../web/app/server/first-load/new-shell.mjs'
+import { newShellHtml, ownVisit } from '../web/app/server/first-load/new-shell.mjs'
 import { SHELL_ART } from '../web/app/server/first-load/new-shell-art.mjs'
-import { NEXT_MS, handNext, leaveShell, nextWords, readShell, samePlace, shellBox, takeOver, unsend } from '../web/app/imports/ui/pages/shellHandover.mjs'
+import { NEXT_MS, handNext, leaveShell, nextWords, ownWords, readShell, samePlace, shellBox, takeOver, unsend } from '../web/app/imports/ui/pages/shellHandover.mjs'
 import { GROUPS, firstMakes, makeOf, makesIn } from '../web/app/imports/api/common/make/list.mjs'
 import { pickedLine } from '../web/app/imports/api/common/make/picked-line.mjs'
 import { shellArt, shellArtSource } from './new-shell-art.mjs'
@@ -23,11 +23,13 @@ const shown = HTML.door.match(/data-new-make="([^"]+)"/g).map((s) => s.slice(15,
 const AT_ONCE = shown.find((id) => makeOf(id).opens === 'job'), ASKS = shown.find((id) => makeOf(id).opens === 'design'), TOPIC = shown.find((id) => makeOf(id).opens === 'topic')
 
 /** The page as a browser has it before the app: its own scripts have run. go: where it went to; timers: what it waits for. */
-function open({ search = '', html = HTML.door, kept = {} } = {}) {
+function open({ search = '', html = HTML.door, kept = {}, opened = 'navigate', known = false } = {}) {
   const timers = []
   const dom = new JSDOM('<!doctype html><html><body><div id="react-target"></div></body></html>', { url: 'http://localhost/new' + search, runScripts: 'outside-only', pretendToBeVisual: true })
   const { window: win } = dom, { document: doc } = win
   for (const [k, v] of Object.entries(kept)) win.sessionStorage.setItem(k, v)
+  if (known) win.localStorage.setItem('Meteor.loginToken', 'x')
+  win.performance.getEntriesByType = (kind) => (kind === 'navigation' ? [{ type: opened }] : [])
   win.setTimeout = (fn, ms) => timers.push({ fn, ms }); win.clearTimeout = (id) => { if (timers[id - 1]) timers[id - 1].fn = () => {} }
   let online = true
   Object.defineProperty(win.navigator, 'onLine', { get: () => online })
@@ -61,6 +63,9 @@ test('a press on a choice is taken at once: shown as pressed, said, and the page
   assert.equal(page.text('[data-new-line]'), `${makeOf(AT_ONCE).label}. ${W.opening}`)
   assert.equal(page.q('[data-new-line]').getAttribute('role'), 'status')
   assert.equal(readShell(shellBox(page.doc), page.doc).make, AT_ONCE)
+  // a double click, or a second impatient tap, is the same wish (start-reader-2, 2026-12-28: it took the choice back without a word)
+  page.press(`[data-new-make="${AT_ONCE}"]`)
+  assert.deepEqual([page.pressed(), page.text('[data-new-line]'), readShell(shellBox(page.doc), page.doc).make], [[AT_ONCE], `${makeOf(AT_ONCE).label}. ${W.opening}`, AT_ONCE])
   // one that asks for words stands picked, says what the app says, and the cursor is in the box
   page.press(`[data-new-make="${ASKS}"]`)
   assert.deepEqual(page.pressed(), [ASKS], 'the last press counts')
@@ -205,8 +210,64 @@ test('an address or a note that names no choice of the list picks nothing', () =
   }
 })
 
+// The lead's decision of 2026-12-28: words sent with the button on slatebox.com's home page start in /new without a second press.
+const FROM = { 'sec-fetch-site': 'same-site', 'sec-fetch-mode': 'navigate', referer: 'https://slatebox.com/' }
+const SAID = 'Plan a kickoff for "six" & more\nin May', SEARCH = '?' + new URLSearchParams({ ref: 'site', say: SAID })
+const visit = (headers, say = SAID) => ownVisit({ headers, url: { query: { say } } })
+
+test('words sent on our home page: only the browser itself can say that they were', () => {
+  assert.deepEqual(visit(FROM), { say: SAID, words: SAID })
+  assert.deepEqual(visit({ ...FROM, referer: 'https://www.slatebox.com' })?.words, SAID)
+  for (const other of [{ 'sec-fetch-site': 'cross-site' }, { 'sec-fetch-site': 'none' }, { 'sec-fetch-site': 'same-origin' }, { 'sec-fetch-site': undefined }, { 'sec-fetch-mode': 'no-cors' }, { referer: undefined },
+    { referer: 'https://app.slatebox.com/canvas/x' }, { referer: 'https://docs.slatebox.com/' }, { referer: 'https://blog.slatebox.com/a' }, { referer: 'http://slatebox.com/' }, { referer: 'https://slatebox.com.example.org/' }, { referer: 'https://example.org/?https://slatebox.com/' }, { 'sec-purpose': 'prefetch' }]) assert.equal(visit({ ...FROM, ...other }), null, JSON.stringify(other))
+  assert.equal(visit(FROM, '  \n '), null)
+  assert.equal(ownVisit(), null)
+  assert.deepEqual([ownVisit({}), ownVisit({ headers: FROM })], [null, null])
+})
+
+test('words sent on our home page stand as sent at once, for this one opening, and can be taken back', () => {
+  for (const door of [true, false]) {
+    const html = newShellHtml({ door, own: visit(FROM) }), page = open({ html, search: SEARCH })
+    assert.deepEqual([page.el.hidden, page.text('[data-new-words]'), page.input.value, page.win.location.search], [false, SAID, '', '?ref=site'])
+    assert.equal(readShell(shellBox(page.doc), page.doc).sent, SAID)
+    assert.equal(ownWords({ search: SEARCH, doc: page.doc, opened: () => 'navigate' }), null, 'the app does not start them a second time')
+    page.press('[data-new-edit]')
+    assert.deepEqual([page.el.hasAttribute('data-sb-sent'), page.input.value.startsWith('Plan a kickoff')], [false, true])
+    // a reload, Back, or the same page kept from before under another address: the words wait in the app's box, as from any link
+    for (const again of [{ opened: 'reload' }, { opened: 'back_forward' }, { search: '?say=Something+else' }]) assert.deepEqual([open({ html, search: SEARCH, ...again }).el.hidden, open({ html, search: SEARCH, ...again }).el.hasAttribute('data-sb-sent')], [true, false], JSON.stringify(again))
+    assert.equal(open({ html: newShellHtml({ door }), search: SEARCH }).el.hidden, true, 'the same link from anywhere else')
+  }
+})
+
+test('left or reloaded before the app had them, sent words come back into the box and wait', () => {
+  const page = open(), hide = () => page.win.dispatchEvent(new page.win.Event('pagehide'))
+  hide()
+  assert.equal(page.win.sessionStorage.getItem('sb.startWords'), null)
+  page.enter('Autumn fair')
+  page.input.value = 'on the 9th'
+  hide()
+  const kept = { 'sb.startWords': page.win.sessionStorage.getItem('sb.startWords') }, again = open({ kept })
+  assert.deepEqual([again.input.value, again.el.hasAttribute('data-sb-sent')], ['Autumn fair on the 9th', false])
+  page.win.dispatchEvent(Object.assign(new page.win.Event('pageshow'), { persisted: true }))
+  assert.equal(page.win.sessionStorage.getItem('sb.startWords'), null, 'the very same page came back, with its message')
+})
+
+test('somebody who has been here sees no served page: the app starts them, once', () => {
+  const html = newShellHtml({ door: true, own: visit(FROM) }), page = open({ html, search: SEARCH, known: true }), ask = (more) => ownWords({ search: SEARCH, doc: page.doc, opened: () => 'navigate', ...more })
+  assert.equal(page.el.hidden, true)
+  assert.deepEqual([ask({ opened: () => 'reload' }), ask({ opened: () => 'back_forward' }), ask({ opened: () => undefined }), ask({ search: '?say=other' }), ask({ search: '' })], [null, null, null, null, null])
+  const own = ask()
+  assert.equal(own.words, SAID)
+  assert.deepEqual([own.take(), own.take(), ask()], [true, false, null])
+  const src = (name) => readFileSync(new URL('../web/app/imports/ui/' + name, import.meta.url), 'utf8')
+  assert.match(src('pages/useShell.mjs'), /if \(own\?\.take\(\)\) \{ const go = send\(own\.words, /)
+  assert.match(src('pages/FirstSlate.jsx'), /own: doors \? null : own, box[\s\S]* own=\{doors \? own : null\}/)
+  assert.match(src('components/make/DoorPage.jsx'), /useShell\(\{ on: shell, own, box/)
+})
+
 test('the page of jobs, where designs are off: a job pressed waits for the app too', () => {
   const page = open({ html: HTML.jobs })
+  page.press('[data-new-job="week"]')
   page.press('[data-new-job="week"]')
   assert.deepEqual([page.pressed(), page.left, page.text('[data-new-line]')], [['week'], [], W.opening])
   page.enter('Bugs to fix')
