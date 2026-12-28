@@ -6,6 +6,7 @@ export default function SolidSuggestions({ shareId, onList, decide }) {
   const { actions } = useAgentSuggestions(shareId)
   const print = JSON.stringify(actions)
   useEffect(() => { onList(actions) }, [print, onList]) // eslint-disable-line react-hooks/exhaustive-deps
-  decide.current = (actionId, answer) => decideSuggestions(shareId, { decision: answer === 'keep' ? 'keep' : 'discard', actionId }, actions)
+  // drawn: the list the picture on screen was made from, not the newest one: that may not be drawn yet.
+  decide.current = (actionId, answer, drawn) => decideSuggestions(shareId, { decision: answer === 'keep' ? 'keep' : 'discard', actionId }, drawn)
   return null
 }

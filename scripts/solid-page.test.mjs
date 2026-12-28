@@ -479,7 +479,7 @@ test('Layers is offered for a few layers that can be read, never for a tower of 
 })
 
 /** A page with a session on it, and a view that only builds what it is told to draw. → { session, view, v2, settle } */
-async function stay(slate, { chosen = [], editable = true, hear = {}, run = async () => {} } = {}) {
+async function stay(slate, { chosen = [], editable = true, hear = {}, run = async () => {}, drawMs } = {}) {
   const { solidEngine } = await import('slateboxjs/solid')
   const dom = new JSDOM('<html><body><div id="host"></div></body></html>', { pretendToBeVisual: true }), was = {}
   for (const name of ['window', 'document', 'MutationObserver', 'requestAnimationFrame', 'cancelAnimationFrame']) { was[name] = globalThis[name]; globalThis[name] = name === 'window' ? dom.window : /Frame/.test(name) ? dom.window[name].bind(dom.window) : dom.window[name] }
@@ -496,7 +496,7 @@ async function stay(slate, { chosen = [], editable = true, hear = {}, run = asyn
     draw()
     return { refresh: draw, fit: () => { view.fits++; view.fitted = view.selected }, setGhosts: (list) => { view.ghosts = list }, setPeers: () => {}, select: (ids) => { view.selected = ids }, frame2d: () => ({ x: 0, y: 0, width: 400, height: 250 }), shot: async () => { throw new Error('the graphics are gone') }, destroy: () => root.remove() }
   }
-  const session = openSession({ host, slate: { v2 }, mount, engine, run, editable, phone: false, chosen, hear })
+  const session = openSession({ host, slate: { v2 }, mount, engine, run, editable, phone: false, chosen, hear, drawMs })
   const settle = (ms = 80) => new Promise((done) => setTimeout(done, ms))
   await settle()
   return { session, view, v2, at, settle, engine, end: () => { session.destroy(); Object.assign(globalThis, was) } }
@@ -685,6 +685,53 @@ test('a suggestion waits to be asked for while someone has a note in hand, and f
       assert.deepEqual([view.drawn, offers.at(-1).shown], [before, false])
     } finally { end() }
   }
+})
+
+test('Keep is about the picture on screen: none while the agent’s newer version is drawn, then that one; what cannot be drawn may be kept and is said not to be shown', async () => {
+  const offers = [], { session, view, engine, settle, end } = await stay(PLATE, { drawMs: 250, hear: { onSuggestion: (offer) => offers.push(offer) } })
+  const thick = () => JSON.parse(view.drawn).find((node) => node.options.id === 'plate').options.solidThickness
+  const version = (thickness, mark) => [waits({ solid: { thickness } }, { prints: [`i.${mark}`] })], sent = []
+  const keep = () => session.answer('keep', async (_id, list) => { sent.push(list[0].prints[0]); throw Object.assign(new Error('x'), { reason: 'Changed' }) }).then(() => 'nothing', ({ reason }) => reason)
+  const build = engine.build, refresh = session.view.refresh
+  session.view.refresh = (ids) => refresh(ids).catch(() => {})
+  try {
+    session.setSuggestions(version(120, 'm1'))
+    assert.deepEqual([offers.at(-1).shown, offers.at(-1).keep, await keep(), sent], [true, 'drawing', 'nothing', []], 'nothing is kept before its first picture')
+    await settle()
+    assert.deepEqual([thick(), offers.at(-1).keep, await keep(), sent.splice(0)], [120, 'ready', 'Changed', ['i.m1']])
+    // the agent changes it, and the drawing takes a while: the old picture is still there, and no Keep
+    let go
+    engine.build = async (request) => { await new Promise((done) => { go = done }); return build(request) }
+    await settle()
+    session.setSuggestions(version(5, 'm2')); await settle(20)
+    assert.deepEqual([thick(), offers.at(-1).keep, await keep(), sent], [120, 'drawing', 'nothing', []])
+    engine.build = build; go(); await settle()
+    assert.deepEqual([thick(), offers.at(-1).keep, await keep(), sent.splice(0)], [5, 'ready', 'Changed', ['i.m2']])
+    // a list that says the same of it (another answer came) is no newer version: Keep stays
+    session.setSuggestions([...version(5, 'm2'), waits({ solid: { thickness: 9 } }, { actionId: 'later', prints: ['i.other'] })])
+    assert.equal(offers.at(-1).keep, 'ready')
+    // (and names what was drawn, not that other answer nobody has seen here yet)
+    await session.answer('keep', async (_id, list) => { sent.push(list.length); throw new Error('x') }).catch(() => {})
+    assert.deepEqual(sent.splice(0), [1])
+    await settle()
+    // it takes too long: Keep is back, for the version nobody can see, and says so
+    engine.build = async (request) => { await new Promise((done) => { go = done }); return build(request) }
+    session.setSuggestions(version(30, 'm3')); await settle(20)
+    assert.equal(offers.at(-1).keep, 'drawing')
+    await settle(300)
+    assert.deepEqual([thick(), offers.at(-1).keep], [5, 'unshown'])
+    // and is drawn after all
+    engine.build = build; go(); await settle()
+    assert.deepEqual([thick(), offers.at(-1).keep, await keep(), sent.splice(0)], [30, 'ready', 'Changed', ['i.m3']])
+    await settle()
+    // it cannot be drawn: the same, at once
+    engine.build = async () => { throw new Error('the engine is gone') }
+    session.setSuggestions(version(40, 'm4')); await settle(20)
+    assert.deepEqual([thick(), offers.at(-1).keep, await keep(), sent.splice(0)], [30, 'unshown', 'Changed', ['i.m4']])
+    engine.build = async () => ({ parts: [], flats: [], cuts: [], lines: [], removed: [], issues: [{ code: 'too_complex', level: 'stop' }] })
+    session.setSuggestions(version(50, 'm5')); await settle(20)
+    assert.equal(offers.at(-1).keep, 'unshown', 'a drawing the engine refuses is no picture')
+  } finally { engine.build = build; end() }
 })
 
 test('a Keep that fails, or keeps nothing, says so and leaves the suggestion to be answered; Discard goes back to the slate', async () => {

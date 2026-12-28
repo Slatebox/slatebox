@@ -157,7 +157,7 @@ export default function SolidStage({ slate, frame, feed, editable, canExport, co
     try { if (on) slate.groupNodes(nodes); else slate.ungroupNodes(nodes) } catch (error) { setSaid(error?.reason || error?.message || 'That could not be changed.') }
     session.current?.changed(null)
   }
-  const answer = (what) => session.current?.answer(what, (id) => decide.current(id, what)).catch((error) => setSaid(error?.reason || 'That did not work. Try again.'))
+  const answer = (what) => session.current?.answer(what, (id, list) => decide.current(id, what, list)).catch((error) => setSaid(error?.reason || 'That did not work. Try again.'))
 
   const cardView = card && settled && <SolidCard card={card} space={space} editable={editable && !card.locked} phone={phone} onPlan={edit}
     onHold={(ids, change) => session.current?.hold(ids, change)} onGroup={group} />

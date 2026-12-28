@@ -276,7 +276,7 @@ test('the card of a cylinder: its height, its shape by name, and what files hold
 })
 
 test('the offer: Keep only where it is shown and by who may, and always a way back', async () => {
-  const offer = { id: 'k', label: 'Codex suggests changes to 2 notes', sets: 'Also sets the real size: 0.1 mm per unit.', more: 2, shown: true, size: { x: 600, y: 400, z: 120 }, space: { mmPerUnit: 0.1, unit: 'mm' } }, said = []
+  const offer = { id: 'k', label: 'Codex suggests changes to 2 notes', sets: 'Also sets the real size: 0.1 mm per unit.', more: 2, shown: true, keep: 'ready', size: { x: 600, y: 400, z: 120 }, space: { mmPerUnit: 0.1, unit: 'mm' } }, said = []
   const of = (more, editable = true) => h(SolidOffer, { offer: { ...offer, ...more }, editable, onAnswer: (what) => said.push(what), onShow: (on) => said.push(on) })
   const page = mount(of()), names = () => [...page.at.querySelectorAll('button')].map((one) => one.textContent)
   await page.draw()
@@ -286,7 +286,20 @@ test('the offer: Keep only where it is shown and by who may, and always a way ba
   await page.draw(of({ shown: false }))
   assert.deepEqual(names(), ['See it'])
   await page.press('See it')
-  assert.deepEqual(said, ['keep', false, true])
+  assert.deepEqual(said.splice(0), ['keep', false, true])
+  // the agent changed it: nothing to keep until it is drawn, and never a button that stays dead
+  await page.draw(of({ keep: 'drawing', size: null }))
+  assert.deepEqual(names(), ['As it is now', 'Discard', 'Showing the change…'])
+  assert.match(page.text(), /This change is being drawn\./)
+  assert.doesNotMatch(page.text(), /Shown as it would be/)
+  await page.press('Showing the change…')
+  assert.deepEqual(said, [])
+  assert.equal(page.at.querySelector('.sb-primary').getAttribute('aria-disabled'), 'true')
+  await page.draw(of({ keep: 'unshown', size: null }))
+  assert.match(page.text(), /This change can’t be shown in 3D right now\. You can still keep it, or look at it in 2D\./)
+  assert.equal(page.at.querySelector('.sb-primary').hasAttribute('aria-disabled'), false)
+  await page.press('Keep')
+  assert.deepEqual(said.splice(0), ['keep'])
   await page.draw(of({}, false))
   assert.deepEqual(names(), ['As it is now'])
   await page.end()

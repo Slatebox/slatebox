@@ -162,6 +162,9 @@ export default function AgentPresenceListener({ slate, canEdit = false }) {
   useEffect(() => { setControls(Boolean(canEdit)) }, [canEdit, setControls])
   const presence = useRef(null)
   const ghosts = useRef(null)
+  // The suggestions as they were last drawn on the canvas: what its Keep is about.
+  const drawn = useRef([])
+  const drawGhosts = (list) => { if (!ghosts.current) return; drawn.current = list; ghosts.current.set(list) }
   const latest = useRef({ all, actions })
   latest.current = { all, actions }
   const canAct = useRef(canEdit)
@@ -229,10 +232,10 @@ export default function AgentPresenceListener({ slate, canEdit = false }) {
         if (gone) return
         ghosts.current = createAgentSuggestions(engine, {
           canAct: () => canAct.current,
-          onKeep: ({ actionId, itemId }) => decide(shareId, { decision: 'keep', actionId, itemIds: [itemId] }, latest.current.actions).catch(said),
+          onKeep: ({ actionId, itemId }) => decide(shareId, { decision: 'keep', actionId, itemIds: [itemId] }, drawn.current).catch(said),
           onDiscard: ({ actionId, itemId }) => decide(shareId, { decision: 'discard', actionId, itemIds: [itemId] }).catch(said),
           // Keep all / Discard all on an answer's frame: its waiting items at once (one save, one Undo).
-          onKeepAll: (actionId) => decide(shareId, { decision: 'keep', actionId }, latest.current.actions).catch(said),
+          onKeepAll: (actionId) => decide(shareId, { decision: 'keep', actionId }, drawn.current).catch(said),
           onDiscardAll: (actionId) => decide(shareId, { decision: 'discard', actionId }).catch(said),
           // An action card (a change outside Slatebox) shows Approve and Decline, which are Keep and Discard of its note
           // alone. Try again anyway, on a card whose change may have been made already, sends it once more on purpose.
@@ -242,7 +245,7 @@ export default function AgentPresenceListener({ slate, canEdit = false }) {
           },
           toNode: compat.v1NodeToV2,
         })
-        ghosts.current.set(latest.current.actions)
+        drawGhosts(latest.current.actions)
         revealRef.current()
       })
       .catch((error) => console.warn('Suggestions on this slate could not be drawn.', error))
@@ -277,7 +280,7 @@ export default function AgentPresenceListener({ slate, canEdit = false }) {
     }
   }, [slate, wantPointers])
   useEffect(() => {
-    ghosts.current?.set(actions)
+    drawGhosts(actions)
     revealRef.current()
   }, [actions, canEdit])
   useEffect(() => {

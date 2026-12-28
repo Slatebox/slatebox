@@ -78,7 +78,7 @@ test('a Keep that kept nothing never reads Discarded: it says why, and has the a
 test('the panel\'s Keep and Discard are the canvas frame\'s Keep all / Discard all: one decide, one action, the same published list', () => {
   const listener = read('web/app/imports/ui/components/AgentPresenceListener.jsx')
   // the canvas frame's buttons and the panel's go through the same decide (suggestions.decide with the action id)
-  assert.match(listener, /onKeepAll: \(actionId\) => decide\(shareId, \{ decision: 'keep', actionId \}, latest\.current\.actions\)/)
+  assert.match(listener, /onKeepAll: \(actionId\) => decide\(shareId, \{ decision: 'keep', actionId \}, drawn\.current\)/)
   assert.match(listener, /onDiscardAll: \(actionId\) => decide\(shareId, \{ decision: 'discard', actionId \}\)/)
   assert.match(listener, /export const decideSuggestions = decide\n/)
   const choice = read('web/app/imports/ui/components/SuggestionChoice.jsx')
@@ -101,8 +101,8 @@ test('Use this one offers Keep and Discard in the conversation and asks the canv
   assert.match(looks, /onUsed\?\.\(index, placed\)/)
   // the canvas moves once the group is drawn, both when the drawing loads and when the list changes
   const listener = read('web/app/imports/ui/components/AgentPresenceListener.jsx')
-  assert.match(listener, /ghosts\.current\.set\(latest\.current\.actions\)\n\s+revealRef\.current\(\)/)
-  assert.match(listener, /ghosts\.current\?\.set\(actions\)\n\s+revealRef\.current\(\)/)
+  assert.match(listener, /drawGhosts\(latest\.current\.actions\)\n\s+revealRef\.current\(\)/)
+  assert.match(listener, /drawGhosts\(actions\)\n\s+revealRef\.current\(\)/)
   assert.match(listener, /const next = suggestionView\(group,/)
   assert.equal(usedLookWords(1), 'Placed look B on the slate as a suggestion. Keep or discard it here or on the slate.')
   assert.equal(usedLookWords(0, { suggested: false }), 'Placed look A on the slate.')

@@ -195,7 +195,7 @@
 .sb-custom input[type='text'], .sb-field input, .sb-field textarea { font: 500 13px 'Manrope', system-ui, sans-serif; padding: 8px 10px; border: 1px solid var(--sb-border); border-radius: 8px; background: var(--sb-surface); color: var(--sb-ink); width: 100%; box-sizing: border-box; }
 .sb-actions { display: flex; gap: 8px; justify-content: flex-end; align-items: center; }
 .sb-primary { appearance: none; border: 0; border-radius: 8px; background: var(--sb-ask); color: var(--sb-ask-ink); font: 700 13px 'Manrope', system-ui, sans-serif; padding: 8px 12px; cursor: pointer; }
-.sb-primary:disabled { opacity: 0.5; cursor: default; }
+.sb-primary:is(:disabled, [aria-disabled=true]) { opacity: 0.5; cursor: default; }
 .sb-primary.sb-danger-fill { background: var(--sb-danger); color: #ffffff; }
 .sb-quiet { appearance: none; border: 0; background: transparent; color: var(--sb-ink); font: 600 13px 'Manrope', system-ui, sans-serif; padding: 8px 10px; cursor: pointer; border-radius: 8px; }
 .sb-error { color: var(--sb-danger); font-size: 12px; }
