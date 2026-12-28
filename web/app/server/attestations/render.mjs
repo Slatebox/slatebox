@@ -334,8 +334,8 @@ export async function attestationPdf(record, { png, width, height, leftOut = '',
   if (record.selfReview) field('Own change', 'The person who signed off also made changes in this version.')
   else if (record.ownChange) field('Own change', ownChangeWords(record))
   if (record.statement) field('Statement by the person who signed off', `"${within(record.statement)}" ${STATEMENT_NOTE}`, font, true)
-  const savers = saversWords(record)
-  if (savers) field(savers.label, savers.text)
+  const savers = saversWords({ ...record, changedBy: record.changedBy?.map((who) => ({ ...who, name: within(who.name) })) })
+  if (savers) field(savers.label, savers.text, font, true)
   if (record.sources?.length) field('Sources', record.sources.map((s) => `${s.label ? `${within(s.label)}: ` : ''}${s.url}`).join('\n'), font, true)
   if (record.imported) field('Imported from', record.imported.sourceUrl
     ? `${record.imported.format}: ${record.imported.fileName}, ${record.imported.sourceUrl} (SHA-256 ${record.imported.fileSha256})`

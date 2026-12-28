@@ -133,12 +133,13 @@ test('the picture of a signed-off slate holds no sign a picture may not have', (
 test('in a sign-off the paper\'s own words after an Arabic or Hebrew statement and before a source\'s address keep their order', async () => {
   for (const name of ['דנה כהן', 'فاطمة الزهراء']) {
     const given = []
-    await attestationPdf(signOff({ statement: name, sources: [{ label: name, url: 'https://a.example/x' }] }), { png, width: 1, height: 1, draw: async (svg) => { given.push(svg); return JPG } })
+    await attestationPdf(signOff({ statement: name, sources: [{ label: name, url: 'https://a.example/x' }], seq: 1, ownChange: 'unconfirmed', changedBy: [{ name }, { name: 'Ben' }, { name, agent: true }, { name }] }), { png, width: 1, height: 1, draw: async (svg) => { given.push(svg); return JPG } })
     const lines = linesToSet(given.join('')).parts.filter((part) => part.pieces).map((part) => part.pieces.map((piece) => piece.text ?? '').join(' '))
-    assert.equal(lines.length, 2)
-    const [statement, source] = lines, first = name.split(' ')[0]
+    assert.equal(lines.length, 3)
+    const [statement, savers, source] = lines, first = name.split(' ')[0]
     // as the line stands on paper, from left to right
     assert.ok(statement.indexOf(first) >= 0 && statement.indexOf(first) < statement.indexOf('This is their own statement.'), statement)
+    assert.ok(savers.indexOf(first) >= 0 && savers.indexOf(first) < savers.indexOf('Ben') && savers.indexOf('Ben') < savers.lastIndexOf(first) && savers.lastIndexOf(first) < savers.indexOf('Others may have made changes too.'), savers)
     assert.ok(source.indexOf(first) >= 0 && source.indexOf(first) < source.indexOf('https://a.example/x'), source)
   }
 })

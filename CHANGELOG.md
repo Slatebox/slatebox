@@ -172,8 +172,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
   when you ask again.
 - **Long course titles no longer slow a certificate down.** A certificate with a very long title or name in Chinese, Thai or another
   script could take seconds to make. It is ready right away now and looks the same.
-- **A signed paper keeps its own words in order beside Arabic and Hebrew.** After a statement or a source name in such a script, the
-  paper's own words and the address could stand in front of it. They follow it now.
+- **A signed paper keeps its own words in order beside Arabic and Hebrew.** After a statement, a source name or the name of
+  somebody who saved the slate, the paper's own words and the address could stand in front of it. They follow it now.
 - **A server without a signing key no longer says "Verified" on a share card.** The card and the README badge say what the page says:
   a record of completion, not a verifiable badge.
 - **Chinese, Arabic, Thai, Hindi and emoji show in the pictures and PDFs of your slates, presentations and certificates.** Letters that a
