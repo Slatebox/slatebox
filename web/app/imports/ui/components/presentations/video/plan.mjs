@@ -23,7 +23,7 @@ const FAR = 0.9, FAR_SECONDS = 2.3
 const FIND = 0.8, WORD = 0.28, LEAST = 1.5, MOST = 12
 /** While it stands the camera goes on round it, as far as this at the most: degrees a second and in all, and how much nearer. */
 const ROUND = 3, ROUND_ALL = 13, NARROW = 0.45, NEARER = 0.014, NEARER_ALL = 0.06
-/** (NARROW: so much of that in a tall or square film, where what stands at the side is soon out of the picture) */
+/** (NARROW: so much of that in a tall or square film, where what stands at the side is soon out of the picture; and there the camera eases back, so that things come in at the edge and none goes) */
 /** On the flat slate it only comes nearer, and so little that nothing at the edge leaves the picture. */
 const FLAT = 0.008, FLAT_ALL = 0.025
 /** After the last step: the last chord, with the closing picture over it when there is one, in seconds. */
@@ -80,7 +80,7 @@ export function planOf({ steps, said = [], score = 'first-light', narrow = false
   const drift = (k) => {
     const stands = (laid.at[k + 1]?.from ?? seconds) - laid.at[k].to, near = steps[k].lift ? [NEARER, NEARER_ALL] : [FLAT, FLAT_ALL]
     const nearer = Math.min(near[0], near[1] / stands)
-    return steps[k].lift ? [(k % 2 ? 1 : -1) * Math.min(ROUND, ROUND_ALL / stands) * (narrow ? NARROW : 1), 0, narrow ? nearer * NARROW : nearer] : [0, 0, nearer]
+    return steps[k].lift ? [(k % 2 ? 1 : -1) * Math.min(ROUND, ROUND_ALL / stands) * (narrow ? NARROW : 1), 0, narrow ? -nearer * NARROW : nearer] : [0, 0, nearer]
   }
   const names = steps.map((step, k) => (typeof step.sid === 'string' && step.sid ? step.sid : String(k)))
   const timetable = cleanTimetable({ v: 1, seconds, steps: laid.at.map(({ from, to }, k) => ({ step: names[k], from: Math.max(0, from), to, ...(ways[k]?.feel && { feel: ways[k].feel }), drift: drift(k) })) }, steps, { given: true })

@@ -34,6 +34,9 @@ const HEAD = 64, BARS = 70
 /** Above the page's lower edge: a tall film's last sixth is under the buttons and the words of the place that shows it. */
 const footOf = ({ w, h }) => (h > w * 1.2 ? h * 0.17 : h * 0.065)
 
+/** The film's own edges, and as much inside them as the camera moves while it stands: no words of the slate lie half across them. */
+const sidesOf = ({ w, h }) => { const air = w * 0.05; return { all: [{ left: 0, top: 0, right: air, bottom: h }, { left: w - air, top: 0, right: w, bottom: h }], steps: [] } }
+
 /**
  * film: { deck, slateJSON, name, told (what is said of each step, or null), timetable (its own, or null), score }
  * shape: 'wide' | 'tall' | 'square'
@@ -60,7 +63,7 @@ export async function openFilm({ deck: written, slateJSON, name = '', told: spok
   try {
     await facesReady(); live()
     const foot = least, pen = document.createElement('canvas').getContext('2d'), room = roomForSaid(pen, over, page, foot), shown = (k) => Boolean(timetable?.captions) || lines[k].written
-    const seen = { ...deck, steps: deck.steps.map((step, k) => (shown(k) || (narrow && !step.lift) || step.camera?.cover ? step : { ...step, camera: { ...step.camera, whole: true, fill: (step.camera?.fill ?? 0.94) * AIR } })) }
+    const seen = { ...deck, steps: deck.steps.map((step, k) => (shown(k) || narrow || step.camera?.cover ? step : { ...step, camera: { ...step.camera, whole: true, fill: (step.camera?.fill ?? 0.94) * AIR } })) }
     // (its own pixels, whatever screen this is on, and as good on a slow machine as on a quick one)
     const load = async () => { const all = await loadLift(); return { ...all, mountView: (el, options) => { const { presenting } = options; Object.defineProperties(presenting, { film: { value: by, enumerable: true } }); view = all.mountView(el, options); return view } } }
     const timed = (stage) => { const { camera } = stage, was = camera.apply; camera.apply = (to) => { cam = to; return was.call(camera, to) }; return createDrive({ film })(stage) }
@@ -71,6 +74,8 @@ export async function openFilm({ deck: written, slateJSON, name = '', told: spok
     // (the camera keeps 70 clear by itself, for a bar that is not here)
     const keep = Math.max(room, narrow ? foot - BARS : 0)
     if (keep > 0) mounted.setInset(Math.round(keep))
+    // (in 3D a number beside the subject can lie across the edge of a narrow film: half a word is worse than none, so it steps aside)
+    if (narrow) mounted.setCovers(sidesOf(page))
     const lifted = steps.map(({ lift }, k) => (lift ? k : -1)).filter((k) => k >= 0)
     mounted.timed.show(0)
     let up = lifted.length > 0 && await mounted.timed.open(OPENS)

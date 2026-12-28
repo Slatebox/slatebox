@@ -76,6 +76,7 @@ test('a presentation with a timetable keeps it, and its closing picture comes af
 
 test('while a step stands, the camera goes less far round it in a tall film, where the sides are near', () => {
   const [wide, tall] = [false, true].map((narrow) => planOf({ steps: deck, said, narrow }).timetable.steps.map(({ drift = [0, 0, 0] }) => Math.abs(drift[0])))
+  for (const [k, { drift }] of planOf({ steps: deck, said, narrow: true }).timetable.steps.entries()) if (deck[k].lift) assert.ok(drift[2] < 0, 'and back, never in')
   wide.forEach((turn, k) => assert.ok(deck[k].lift ? tall[k] > 0 && tall[k] < turn / 2 : tall[k] === 0 && turn === 0, `${k}: ${tall[k]} of ${turn}`))
 })
 
