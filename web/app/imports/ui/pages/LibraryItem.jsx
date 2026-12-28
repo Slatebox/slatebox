@@ -62,7 +62,7 @@ export const MOVES_WAIT_MS = 2000
 async function sayItLikeThis(workshop) {
   await Promise.all([import('slateboxjs/workshops/behaviour'), import('slateboxjs/workshops/rules')])
   const lib = await import('../../api/common/library.mjs')
-  return lib.boardMoves(workshop).slice(0, 6)
+  return lib.pageSayings(workshop).slice(0, 6)
 }
 
 /**

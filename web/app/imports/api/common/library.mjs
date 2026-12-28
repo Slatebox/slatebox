@@ -6,6 +6,7 @@
 import { catalog, catalogAddRequest, catalogEntry, catalogGroups, catalogMatch, catalogPreset } from 'slateboxjs/catalog'
 import { businessKind, validateWorkshop, workshopBoardKind, workshopCandidate, workshopRules, workshopRulesLoaded } from 'slateboxjs/workshops/model'
 import { proposeLaneReply } from './lane-conversation.mjs'
+import { storyBoard, storySayings } from './component-stories.mjs'
 import './board-chat.mjs'
 import { proposeDirectMapEdit } from './map-direct-edits.mjs'
 import { useLibrary } from './native-canvas-conversation.mjs'
@@ -137,14 +138,14 @@ const exampleCards = {
   'pros-cons': [{ label: 'Faster to launch', lane: 'pros', weight: 3 }, { label: 'The team knows it', lane: 'pros' },
     { label: 'Locks us to one vendor', lane: 'cons', weight: 2 }, { label: 'Support within a day', lane: 'criteria' }, { label: 'Licenses for 12 people', lane: 'costs' }],
   'must-should-could': ['Sign-in', 'Exports', 'Dark mode'],
-  retro: ['Shipped on time', 'Too many meetings', 'Pair on reviews'],
   triage: ['Login bug', 'Invoice question', 'Slow search'],
-  'team-board': ['Billing', 'Search', 'Export', 'Auth'],
 }
 
-/** The board an entry's phrases are checked on: its preset, with example cards in the first lanes. */
+/** The board an entry shows in the library, and its phrases are checked on: its story (component-stories.mjs), or its preset with example cards in the first lanes. */
 export function catalogSample(id, samples = {}) {
   const preset = catalogPreset(id, undefined, samples)
+  const story = storyBoard(id, preset)
+  if (story) return validateWorkshop(story)
   const labels = exampleCards[id]
   if (!labels) return validateWorkshop(preset)
   const cards = labels.map((example, index) => typeof example === 'string'
@@ -245,10 +246,13 @@ function fillings(say, board, selection) {
 /** The catalogue entry a board on the canvas is (its kind, or for lanes the preset whose lanes it has). */
 export function entryOfBoard(board) {
   const kind = workshopBoardKind(board)
-  if (kind === 'map') return catalogEntry('decision-path')
+  // A flow to assemble is drawn as a map, with its pieces to place; a line's mode says which of the three it is.
+  if (kind === 'map') return catalogEntry(board.quiz ? 'pipeline' : 'decision-path')
+  if (kind === 'axis') return catalogEntry({ estimate: 'estimate', spectrum: 'spectrum' }[board.axis?.mode] ?? 'timeline')
   if (kind === 'pipeline') return catalogEntry('sales-pipeline')
   if (kind === 'launch-plan' && board.launch?.name === 'go-live') return catalogEntry('customer-go-live')
   // A nested board: piles sort evidence; a tree with opportunities is a discovery tree; any other tree breaks a problem down.
+  if (kind === 'nest' && board.cards.some(card => card.role === 'item')) return catalogEntry('tree')
   if (kind === 'nest' && board.nest?.layout === 'matrix') return catalogEntry('impact-effort')
   if (kind === 'nest' && board.nest?.owners?.length) return catalogEntry('goals-owners')
   if (kind === 'nest' && board.nest?.layout === 'tree' && board.cards.some(card => card.role === 'manager' || card.role === 'open role')) return catalogEntry('reorg-sandbox')
@@ -307,6 +311,14 @@ export function freshRename(text, board, edit) {
   return free ? match[1] + free : null
 }
 
+/** "Set my guess to 175 billion" on a line that holds no such value: a value on this line, a little past its middle, where a marker may stand. */
+export function onTheLine(text, board) {
+  const { min, max, scale } = board?.axis ?? {}
+  if (scale !== 'linear' || !Number.isFinite(min) || !Number.isFinite(max) || understood(board, text)) return text
+  const step = (board.behaviour?.rules ?? []).find(rule => rule.kind === 'axisSnap')?.step || 1
+  return text.replace(/ to .+$/, ' to ' + Number((min + Math.round((max - min) * 0.6 / step) * step).toPrecision(12)))
+}
+
 export function startersFor(entry, board, selection = null, { all = false, chain = all, actor = null } = {}) {
   const offered = []
   // With `all`, a phrase that needs a rule (warn, remove) is said on the board after the limit phrase made one,
@@ -314,7 +326,7 @@ export function startersFor(entry, board, selection = null, { all = false, chain
   let current = board
   for (const item of entry.moves) {
     for (const filled of fillings(item.say, current, selection)) {
-      const text = freshRename(filled, current, item.edit)
+      const text = item.edit === 'set_value' ? onTheLine(filled, current) : freshRename(filled, current, item.edit)
       if (!text) continue
       let proposal
       try { proposal = tryPhrase(current, text, selection, actor) } catch { continue }
@@ -328,11 +340,28 @@ export function startersFor(entry, board, selection = null, { all = false, chain
   return offered
 }
 
+const understood = (board, text, actor = null) => { try { return Boolean(tryPhrase(board, text, null, actor).workshop) } catch { return false } }
+
+/**
+ * What to say to `board`, best first: its story's own sentences while it is still that story, then what its entry offers,
+ * one for each thing it does. Each is read on the board by the chat's own parser. `{ words, text }`.
+ */
+export function sayingsFor(entry, board, { all = false, actor = null } = {}) {
+  const own = storySayings(entry.id, board).filter(({ text }) => understood(board, text, actor))
+  const said = new Set(own.map(({ words }) => words))
+  return [...own, ...startersFor(entry, board, null, { all, chain: false, actor }).filter(({ words }) => !said.has(words))].map(({ words, text }) => ({ words, text }))
+}
+
 /** "What can this do?" for a board on the canvas: what it does, each with the phrase that does it, and its rules. */
 export function boardMoves(board, actor = null) {
   const entry = entryOfBoard(board)
-  if (!entry) return []
-  return startersFor(entry, board, null, { all: true, chain: false, actor }).map(({ words, text }) => ({ words, text }))
+  return entry ? sayingsFor(entry, board, { all: true, actor }) : []
+}
+
+/** "Say it like this" on a component's page: its story's own sentences, or, for a board with no story, what it can do. */
+export function pageSayings(board) {
+  const entry = entryOfBoard(board), own = entry ? storySayings(entry.id, board).filter(({ text }) => understood(board, text)) : []
+  return own.length ? own : boardMoves(board)
 }
 
 /**

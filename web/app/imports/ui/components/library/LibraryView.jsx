@@ -13,7 +13,7 @@ import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import AddIcon from '@mui/icons-material/Add'
 import CallSplitIcon from '@mui/icons-material/CallSplit'
 import { catalogGroups } from 'slateboxjs/catalog'
-import { catalogEntry, catalogSample, entryOfBoard, listedEntries, ownEntries, searchEntries, setLibraryItems, startersFor } from '../../../api/common/library.mjs'
+import { catalogEntry, catalogSample, entryOfBoard, listedEntries, ownEntries, sayingsFor, searchEntries, setLibraryItems } from '../../../api/common/library.mjs'
 import libraryApi from '../../../api/client/library'
 import { buildLink, BUILD_SHAPES } from './build/buildTurns.mjs'
 import { categoryLabel } from '../../../api/common/library-model.mjs'
@@ -259,7 +259,7 @@ function usePhrases(entry) {
     Promise.all([import('slateboxjs/workshops/behaviour'), business ? import('slateboxjs/workshops/samples') : null]).then(([, loaded]) => {
       if (gone) return
       const samples = loaded ? loaded.catalogSamples : {}
-      try { setPhrases(startersFor(entry, catalogSample(entry.id, samples)).slice(0, 3)) } catch { setPhrases([]) }
+      try { setPhrases(sayingsFor(entry, catalogSample(entry.id, samples)).slice(0, 3)) } catch { setPhrases([]) }
     }).catch(() => {})
     return () => { gone = true }
   }, [entry.id])

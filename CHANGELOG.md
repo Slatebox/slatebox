@@ -71,6 +71,9 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 #### Changed
 
+- **Ten smart components show a real piece of work.** Team board, Retro, Quick poll, Confidence scale, Predict, Reflect, Sort, Estimate,
+  Spectrum and Assemble the flow each show one team half way through something real, in the library, on its card and in the copy you
+  open. The sentences beside them are about that very board. A new board you add yourself starts as short as before.
 - **New boards look finished from the start.** On a new board the column headings are as wide as their columns, with the number of
   cards beside the name. Cards sit on paper in their column's own color with an edge you see at a glance, all in one typeface. On a
   launch plan a task too short for its name carries the name beside it. A full column's count
