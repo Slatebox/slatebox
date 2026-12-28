@@ -68,7 +68,7 @@ const slateFixture = () => ({
   ],
 })
 
-function makeWorld({ enabled = true, settings = null, imageBase = 'https://images.example', writes = [], renderSlate = undefined, sharesGrant = undefined } = {}) {
+function makeWorld({ enabled = true, settings = null, imageBase = 'https://images.example', writes = [], renderSlate = undefined, sharesGrant = undefined, editableSlate = undefined } = {}) {
   const slate = slateFixture()
   // lin may edit through the slate's unlisted link only: a signed-in page has that right, a token never.
   const roles = { ada: 'edit', sam: 'edit', vic: 'read', lin: 'edit' }
@@ -114,6 +114,7 @@ function makeWorld({ enabled = true, settings = null, imageBase = 'https://image
         return { bytes: Buffer.concat([head, randomBytes(16)]) }
       }
       : renderSlate,
+    ...(editableSlate !== undefined && { editableSlate }),
     appOrigin: () => 'https://app.slatebox.test',
     itemsFromLayout, audit: (entry) => audits.push(entry), log: { warn: (line) => serviceLogs.push(line) },
   })
@@ -362,6 +363,45 @@ test('the Google Drive agent: invited like any integration, it reads only the fi
   assert.equal(world.credentials.rows.size, 0)
 })
 
+test('Send to Google Slides, an editable copy: the slate\'s PowerPoint file, which Drive is asked to keep as Slides', async () => {
+  const { editablePptxOf } = await import('../web/app/server/actions/slate-editable.mjs')
+  const world = makeWorld({ editableSlate: async (slate) => (await editablePptxOf(slate, {})).made })
+  await world.google.connect(world.ada, { code: 'good-code' })
+  const before = google.state.uploads.length
+  const out = await world.google.exportEditableSlides(world.ada, { shareId: 'shareA' })
+  assert.match(out.url, /^https:\/\/docs\.google\.com\/presentation\/d\/upload\d+\/edit$/)
+  assert.match(out.say, /Made in Google Slides/)
+  assert.equal(google.state.uploads.length, before + 1)
+  const sent = google.state.uploads.at(-1)
+  // the two types, each in its own place: what Drive keeps, and what the bytes are
+  assert.equal(sent.meta.mimeType, 'application/vnd.google-apps.presentation')
+  assert.equal(sent.meta.name, 'Checkout ideas')
+  assert.ok(sent.meta.parents?.length === 1, 'in the Slatebox folder')
+  const body = Buffer.isBuffer(sent.body) ? sent.body : Buffer.from(sent.body, 'latin1')
+  const part = body.toString('latin1')
+  assert.match(part, /content-type: application\/vnd\.openxmlformats-officedocument\.presentationml\.presentation\r\n\r\nPK/)
+  assert.equal(world.published.length, 0, 'no picture of the slate goes to a public address')
+  // the file itself, opened: every note's words
+  const { readZip } = await import('../web/app/server/diagram-import/zip.mjs')
+  const start = body.indexOf(Buffer.from('PK\u0003\u0004', 'latin1'))
+  const end = body.lastIndexOf(Buffer.from('\r\n--', 'latin1'))
+  const slide = [...readZip(body.subarray(start, end))].find(([name]) => name === 'ppt/slides/slide1.xml')[1]().toString('utf8')
+  for (const words of ['Payments', 'Retry after a day', 'Smart retries', 'Ask support']) assert.ok(slide.includes(`<a:t>${words}</a:t>`), words)
+})
+
+test('an editable copy is the person\'s own click on a slate they can edit, with Google connected', async () => {
+  const world = makeWorld({ editableSlate: async () => ({ bytes: new Uint8Array(30), warnings: ['One photo could not be read.'] }) })
+  await refusedWith(world.google.exportEditableSlides(world.token('ada'), { shareId: 'shareA' }), 'runs_in_app')
+  await refusedWith(world.google.exportEditableSlides(world.vic, { shareId: 'shareA' }), 'forbidden')
+  await refusedWith(world.google.exportEditableSlides(world.ada, { shareId: 'nope' }), 'not_found')
+  await refusedWith(world.google.exportEditableSlides(world.ada, { shareId: 'shareA' }), 'google_not_connected')
+  await world.google.connect(world.ada, { code: 'good-code' })
+  assert.match((await world.google.exportEditableSlides(world.ada, { shareId: 'shareA' })).say, /One photo could not be read\./, 'what was left out is said')
+  // a saved picture still says one type
+  await world.google.saveToDrive(world.ada, { shareId: 'shareA', format: 'png', data: PNG })
+  assert.equal(google.state.uploads.at(-1).meta.mimeType, 'image/png')
+})
+
 test('the Google card: built in, turned on and off in /admin/ai like a gallery card; off refuses google.*', async () => {
   assert.deepEqual(liveGallery([], NATIVE_CARDS).map((c) => c.id), ['googledrive', 'slack', 'canva'])
   assert.deepEqual(liveGallery([{ kind: 'outbound-connector', galleryId: 'googledrive', enabled: false }], NATIVE_CARDS).map((c) => c.id), ['slack', 'canva'], 'only Google\'s card is off')
@@ -374,12 +414,16 @@ test('the google actions join the one registry; signing in is the app\'s own; th
   const { createAppRegistry } = await import('../web/app/server/actions/index.mjs')
   const registry = createAppRegistry({ extraActions: [...connectorActions(() => ({})), ...integrationActions(() => ({})), ...googleActions(() => ({}))] })
   const ids = registry.list().map((a) => a.id).filter((id) => id.startsWith('google.')).sort()
-  assert.deepEqual(ids, ['google.attachFiles', 'google.connect', 'google.exportDoc', 'google.exportSlides', 'google.importFile', 'google.lastDoc', 'google.saveToDrive', 'google.slateFiles', 'google.status'])
+  assert.deepEqual(ids, ['google.attachFiles', 'google.connect', 'google.exportDoc', 'google.exportEditableSlides', 'google.exportSlides', 'google.importFile', 'google.lastDoc', 'google.saveToDrive', 'google.slateFiles', 'google.status'])
   const connect = registry.get('google.connect')
   assert.ok(connect.mounts.ddp && !connect.mounts.http && !connect.tool)
   assert.deepEqual(connect.principals, ['person'])
   assert.equal(connect.input.properties.code.writeOnly, true)
-  for (const id of ids.filter((id) => id !== 'google.connect')) assert.ok(registry.get(id).mounts.http, id)
+  // Restated (2026-12-21): the editable copy is the person's own click too: no route, no tool, not in exec's methods.
+  const editable = registry.get('google.exportEditableSlides')
+  assert.ok(editable.mounts.ddp && !editable.mounts.http && !editable.tool)
+  assert.deepEqual(editable.principals, ['person'])
+  for (const id of ids.filter((id) => !['google.connect', 'google.exportEditableSlides'].includes(id))) assert.ok(registry.get(id).mounts.http, id)
   const { bigLine, buildClientManifest, renderExecTool } = await import('../web/app/server/actions/client-render.mjs')
   const manifest = buildClientManifest(registry)
   const tool = renderExecTool(manifest)

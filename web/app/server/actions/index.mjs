@@ -28,6 +28,7 @@ import slatesExportMermaid from './slate-mermaid-export.mjs'
 import slatesExport from './slate-export.mjs'
 import linkActions from './links.mjs'
 import slateCanvaActions from './slate-canva.mjs'
+import slateEditableActions from './slate-editable.mjs'
 import slatesImportMermaid from './slate-mermaid-import.mjs'
 import securityActions from './slate-security.mjs'
 import slatesImportDiagram from './slate-diagram-import.mjs'
@@ -165,6 +166,7 @@ export const actions = [
   ...linkActions,
   // Save to > Canva for any slate, the person's own click (Agent places; server/canva/send.mjs)
   ...slateCanvaActions,
+  ...slateEditableActions,
   slatesImportMermaid,
   ...securityActions,
   slatesImportDiagram,

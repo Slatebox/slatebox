@@ -31,6 +31,18 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Boards come whole to an app that only shows a slate.** Reading a slate over the API takes a new option, `drawn`: it answers with the slate
   as its canvas shows it, every board's columns and cards, a plan's days and a timeline's line included. The coming phone app draws a slate
   from it. What `include=full` gives is unchanged.
+- **Any slate downloads as a PowerPoint you can edit.** Export > PowerPoint puts the whole slate on one slide, with every
+  note a shape and every word text. No presentation is needed; when the slate has one, pick Editable notes. Lines are not
+  attached to their notes, and fonts you don't have are swapped. If a slate has more text than one file can fit, Export
+  says which notes kept their text size.
+- **An SVG for design tools.** Export > SVG now asks which kind: For the web, or For design tools, which keeps text as text,
+  photos, arrowheads and gradients, and names each layer after its note. Copy for design tools puts it on the clipboard.
+- **Google Slides you can edit.** Sending a slate to Google Slides offers Editable, one slide of shapes and text, or Exact
+  pictures, a picture for each step of the presentation.
+- **PNGs with a clear background, or of only the notes you selected.** Both are under Options in Export.
+- **PDFs on poster paper.** A3, A2, A1, 18 x 24 in and 24 x 36 in join Letter and A4.
+- **Ask for these files in words.** In Ask Slatebox, "a PowerPoint I can edit", "an SVG for design tools" or "a PDF on A2" opens
+  the Download card on that file. Ask for the selected notes as a PDF, PNG or SVG the same way.
 
 ### Changed
 
@@ -59,6 +71,20 @@ shipped early. The next release is 2.0.0, which is above both lines.
 ### Security
 
 - Security fixes: update as soon as you can.
+- **Photos are in the files you ask for in Ask Slatebox.** With the slate open, a PDF, PNG, SVG or set of slides from the Download
+  card is now the same file Export makes. A design still comes as its own pages. If a file does leave something out, the card says what.
+- **Photos in editable PowerPoint files keep their shape.** A photo cropped by its note was stretched to fit it.
+- **Every kind of photo reaches an editable PowerPoint file.** WebP, GIF and SVG photos, and photos a self-hosted server stores,
+  were left out with their notes. Large photos are made smaller, so a slate full of them fits one file. If a photo can't be
+  read, is damaged or has too many pixels, its note stays and Export says which one and why.
+- **Editable PowerPoint files read more like the slate.** On a slate too big for one slide, words, borders and shadows stayed full
+  size. Lines with their own size or color, words set in from the edge, and long words that shrink to fit now come through.
+  Arrowheads sit at the end of elbow lines.
+- **A very large infographic comes out as a PNG too.** Asked for at 4x, it is now drawn at the largest size that fits, and the answer says so.
+- **Guests see how to get a file.** When a download in Ask Slatebox needs an account, the card shows Save your work, then makes the file.
+- **Text pasted from PowerPoint no longer breaks a download.** A hidden line-break character could stop an SVG or leave a PNG empty.
+- **The Export dialog lines up.** Its buttons end on one line and its two lists are the same height. A long file name stays inside
+  Ask Slatebox's Download card.
 
 ## [2.89.0] - 2026-12-29
 

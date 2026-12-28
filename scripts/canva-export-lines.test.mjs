@@ -157,7 +157,8 @@ test('arrowheads, labels, colors, widths, dashes and opacity come through', asyn
 
 test('lines are painted under the notes, as the canvas paints them', async () => {
   const { slide } = await canvaSlide()
-  const firstNote = slide.indexOf('name="Note a"')
+  // (a note's shape is named by its words, as PowerPoint's Selection pane lists it)
+  const firstNote = slide.indexOf('name="Plan"')
   assert.ok(firstNote > 0)
   for (const [, g] of lineGroups(slide)) assert.ok(g.index < firstNote, 'a line sits under the notes')
 })

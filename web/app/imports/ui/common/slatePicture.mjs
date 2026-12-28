@@ -17,6 +17,7 @@
 // The engine copies the canvas synchronously when an export starts, so everything that touches the live
 // drawing happens inside one synchronous call (withNativeInk's rule); the fonts and the drawing come after.
 
+import { plainXml } from '../../api/common/plain-xml.mjs'
 import { withNativeInk } from './canvasTheme.mjs'
 import { createPictures, missingPicturesWords, pictureSizes } from './exportPictures.mjs'
 import { drawnInFull, leavingHiddenOut } from './hiddenNotes.mjs'
@@ -102,15 +103,45 @@ function withoutPageEdges(slate) {
 }
 
 /**
+ * The canvas elements of every line that does not run between two of `nodes` (notes or their ids): a
+ * picture of the selected notes only. The engine keeps every line whatever notes it is given, so the
+ * ends of a line to a note that was left out crossed the picture. None without `nodes`.
+ */
+export function linesOutside(slate, nodes) {
+  const engine = engineOf(slate)
+  if (!Array.isArray(nodes) || !engine) return []
+  const kept = new Set(nodes.map((n) => (typeof n === 'string' ? n : n?.id)))
+  const found = new Set()
+  for (const node of engine.nodes?.allNodes ?? []) {
+    for (const connection of node?.connector?.getConnections?.() ?? []) {
+      if (kept.has((connection.source ?? node)?.id) && kept.has(connection.target?.id)) continue
+      const line = connection.connectable
+      for (const part of [line?.connector, line?.hitArea, line?.label, line?.labelBg]) {
+        const el = elementOf(part)
+        if (el) found.add(el)
+      }
+    }
+  }
+  return [...found]
+}
+
+/**
+ * The notes a picture is made of, when it is of those notes alone. A page (a slide, a printed sheet) names its frame and
+ * keeps every line, unless it says it is of those notes alone too (ownLines: a page of the selected notes' PDF).
+ */
+export const notesOnly = (opts) => (opts?.frame && !opts.ownLines ? null : opts?.nodes ?? null)
+
+/**
  * Run `fn` (an export that copies the live canvas) with the live overlays marked [data-export-never],
- * so the engine leaves them out, and the slate's own colours (withNativeInk). The marks come off again
+ * so the engine leaves them out, and the slate's own colours (withNativeInk). With `nodes` (a picture of
+ * some notes only), the lines to any other note are left out the same way. The marks come off again
  * before the browser draws. So are the words of an empty place for a photo. Notes a board still hides are left out (hiddenNotes.mjs), but not when the person
  * picked the notes themselves (`picked`: their ids, or true). `lines: false` leaves
  * the slate's lines out too. Returns what `fn` returns.
  */
-export function forExport(fn, { slate, picked = false, root = globalThis.document, lines = true } = {}) {
+export function forExport(fn, { slate, picked = false, root = globalThis.document, lines = true, nodes = null } = {}) {
   const marked = []
-  const drawnLines = lines ? [] : engineOf(slate)?.canvas?.node?.querySelectorAll?.('[data-source-node-id]') ?? []
+  const drawnLines = lines ? linesOutside(slate, nodes) : engineOf(slate)?.canvas?.node?.querySelectorAll?.('[data-source-node-id]') ?? []
   for (const el of [...liveOverlays(slate, root), ...drawnLines, ...placeWords(slate)]) {
     if (el.hasAttribute(NEVER)) continue
     el.setAttribute(NEVER, '')
@@ -365,9 +396,10 @@ export function fillGround(ink, color, width, height) {
 /**
  * Draw an SVG (with its faces in it) as a PNG, the way the engine's Slate.png does: sized by the SVG's
  * viewBox times `scale`, on the slate's background colour unless `alpha`. Resolves with a data URL,
- * its base64 (`base64`), or a Blob (`asBinary`); an empty one when it cannot be drawn.
+ * its base64 (`base64`), or a Blob (`asBinary`; `jpeg`: a JPEG one, for a large printed page); an empty one
+ * when it cannot be drawn.
  */
-export async function drawPng(svg, { scale = 2, background = '#ffffff', alpha = false, base64 = false, asBinary = false, fallback } = {}) {
+export async function drawPng(svg, { scale = 2, background = '#ffffff', alpha = false, base64 = false, asBinary = false, jpeg = false, fallback } = {}) {
   const empty = asBinary ? new Blob() : ''
   if (typeof svg !== 'string' || !svg) return empty
   const box = VIEWBOX.exec(svg)
@@ -400,13 +432,13 @@ export async function drawPng(svg, { scale = 2, background = '#ffffff', alpha = 
     URL.revokeObjectURL(url)
   }
   // (never one that is see-through: the background was filled in above)
-  const repeats = !alpha && hasGrain(svg) ? grainSide(scale) : 0
+  const repeats = !alpha && !jpeg && hasGrain(svg) ? grainSide(scale) : 0
   const packed = repeats ? await packedPng(canvas, repeats).catch(() => null) : null
   if (packed && !asBinary) {
     const address = await blobToDataUrl(packed)
     if (address) return base64 ? address.split(',')[1] : address
   }
-  if (asBinary) return packed || (await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'))) || empty
+  if (asBinary) return packed || (await new Promise((resolve) => (jpeg ? canvas.toBlob(resolve, 'image/jpeg', 0.95) : canvas.toBlob(resolve, 'image/png')))) || empty
   const dataUrl = canvas.toDataURL('image/png')
   return base64 ? dataUrl.split(',')[1] : dataUrl
 }
@@ -438,21 +470,23 @@ export const withPictures = (svg, slate, { frame, scale = 2, pictures = slatePic
 
 /**
  * The slate as SVG text, its faces in it (Download SVG, its hosted link). Same options as the engine's
- * Slate.svg; the canvas is copied at once (forExport), the faces are added after. picked: opts.nodes are the notes a person
- * picked, not a page's or a step's own list.
+ * Slate.svg; the canvas is copied at once (forExport), the faces are added after. For design tools
+ * (mode 'designTools') the faces are named and never written in: designSvg.mjs, loaded when asked for.
+ * picked: opts.nodes are the notes a person picked, not a page's or a step's own list.
  */
 export async function slateSvg(slate, opts = {}, { doc, fetcher, picked } = {}) {
+  if (opts?.mode === 'designTools') return (await (await import('./designSvg.mjs')).designSvg(slate, opts)).svg
   const engine = engineOf(slate)
-  const drawn = forExport(() => engine.svg(opts), { slate: engine, picked })
-  const svg = typeof drawn === 'string' ? drawn : drawn?.svg
+  const drawn = forExport(() => engine.svg(opts), { slate: engine, picked, nodes: notesOnly(opts) })
+  const svg = plainXml((typeof drawn === 'string' ? drawn : drawn?.svg) || '')
   if (!svg) return ''
   return embedFonts(withoutOriginals(svg), { doc, fetcher })
 }
 
 /**
  * The slate as a PNG, in its own faces and without the live overlays: Slate.png's options
- * (scale, base64, asBinary, alpha, frame, nodes, noBackground, backgroundOnly), `lines: false` for a picture
- * without the slate's lines, and result (a data URL,
+ * (scale, base64, asBinary, jpeg, alpha, frame, nodes, noBackground, backgroundOnly; and ownLines, see notesOnly), `lines: false` for a
+ * picture without the slate's lines, and result (a data URL,
  * its base64, or a Blob; empty when it cannot be drawn), and the same callback, which also hears { missing }: how many
  * photos could not be read. pictures: slatePictures(), when this is one page of several; wait: slatePictures's, when it is
  * the only one. picked: as in slateSvg. Returns a promise, which fails only when it was canceled.
@@ -466,14 +500,15 @@ export async function slatePng(slate, options = {}, callback, { pictures, picked
   pictures ??= slatePictures({ wait })
   const engine = engineOf(slate)
   // Where no picture can be drawn here (no page: a test's stand-in engine, a worker), the engine's own.
-  if (typeof document === 'undefined' || typeof engine?.svg !== 'function') return forExport(() => engine.png(opts, callback), { slate: engine, picked, lines })
+  if (typeof document === 'undefined' || typeof engine?.svg !== 'function') return forExport(() => engine.png(opts, callback), { slate: engine, picked, lines, nodes: notesOnly(opts) })
   const empty = opts.asBinary ? new Blob() : ''
   let result = empty
   const fewer = {}
   try {
     // A PNG is sized by its viewBox and scale, never by a printed size (Slate.png's rule).
-    const drawn = forExport(() => engine.svg({ ...opts, size: undefined }), { slate: engine, picked, lines })
-    let svg = typeof drawn === 'string' ? drawn : drawn?.svg || ''
+    const drawn = forExport(() => engine.svg({ ...opts, size: undefined }), { slate: engine, picked, lines, nodes: notesOnly(opts) })
+    // (a browser draws nothing at all from an SVG with one character XML forbids)
+    let svg = plainXml((typeof drawn === 'string' ? drawn : drawn?.svg) || '')
     if (svg) {
       svg = await embedFonts(svg)
       svg = await withPictures(svg, engine, { frame: opts.frame, scale: opts.scale || 2, pictures })
@@ -486,6 +521,7 @@ export async function slatePng(slate, options = {}, callback, { pictures, picked
         alpha: Boolean(opts.alpha),
         base64: Boolean(opts.base64),
         asBinary: Boolean(opts.asBinary),
+        jpeg: Boolean(opts.jpeg),
         fallback,
       })
       const bytesOf = (made) => (opts.asBinary ? made.size : Math.floor((made.length * 3) / 4))

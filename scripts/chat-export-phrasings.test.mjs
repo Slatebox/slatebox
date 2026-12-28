@@ -65,3 +65,61 @@ test('a long message is read at once', () => {
   for (const say of [`turn this into ${'a '.repeat(3000)}`, `make ${'of this '.repeat(1500)}`, `${'to share '.repeat(1500)}x`, `turn this${' '.repeat(8000)}x`, `give me ${'a pdf of this '.repeat(900)}`]) routeChatIntent(say)
   assert.ok(performance.now() - start < 500, `${performance.now() - start} ms`)
 })
+
+// ─── The kinds a file comes in, said beside its format (2026-12-21) ─────
+const asked = (say) => { const r = routeChatIntent(say)?.match; return r?.intent === 'export.download' ? r.args : null }
+
+const KINDS = [
+  [{ format: 'pptx', editable: true }, ['Give me this as a PowerPoint I can edit', 'give me a PowerPoint I can edit', 'download an editable PowerPoint', 'export this as an editable PowerPoint', 'I need this as a PowerPoint we can edit', 'download this as a PowerPoint with editable notes', 'a PowerPoint I can edit', 'an editable PowerPoint please', 'a PowerPoint of this I can edit']],
+  [{ format: 'svg', editable: true }, ['export this as an SVG for design tools', 'download an SVG for Figma', 'give me an SVG I can edit in Illustrator', 'save this as an SVG to open in Affinity', 'give me an editable SVG', 'copy this for Figma', 'copy to Figma', 'copy this as an SVG for Figma', 'an SVG for design tools', 'an SVG I can edit in Illustrator']],
+  [{ format: 'png', clear: true }, ['export this as a PNG with a clear background', 'download as a transparent PNG', 'save this as a PNG with no background', 'give me a PNG with a transparent background']],
+  [{ format: 'png', selected: true }, ['export the selected notes as a PNG', 'download only the selected notes as a PNG', 'save my selection as a picture', 'the selected notes as a PNG', 'a PNG of the selected notes', 'just the selected notes as a picture']],
+  [{ format: 'png', clear: true, selected: true }, ['export the selected notes as a PNG with a clear background', 'the selected notes as a PNG with a clear background']],
+  [{ format: 'pdf', paper: 'a2' }, ['export this as a PDF on A2', 'download an A2 PDF', 'give me a PDF on A2 paper', 'a PDF on A2', 'an A2 PDF']],
+  [{ format: 'pdf', selected: true }, ['export the selection as a pdf', 'download the selected notes as a PDF', 'selected notes only as a PDF']],
+  [{ format: 'svg', selected: true }, ['export the selected notes as an svg']],
+  [{ format: 'svg', selected: true, editable: true }, ['export the selected notes as an SVG for design tools']],
+  [{ format: null, selected: true }, ['download the selected notes', 'export my selection']],
+  // asked for, though the file cannot be it: kept, so the card can say so
+  [{ format: 'pdf', editable: true }, ['give me an editable pdf', 'export this as a PDF I can edit']],
+  [{ format: 'pptx', selected: true }, ['export the selected notes as a PowerPoint']],
+  [{ format: 'pdf', paper: '24x36' }, ['export this as a PDF on 24 x 36 in paper', 'download a 24x36 PDF', 'save this as a PDF at 24 by 36 inches']],
+]
+
+test('the kind of file is said in plain words: editable, for a design tool, a clear background, the selected notes, the paper', () => {
+  const wrong = KINDS.flatMap(([want, says]) => says.map((say) => [say, asked(say), want])).filter(([, got, want]) => { try { assert.deepEqual(got, want); return false } catch { return true } })
+  assert.deepEqual(wrong, [])
+  // a kind the format does not come in is left out, and a plain ask stays plain
+  assert.deepEqual(asked('download as PowerPoint'), { format: 'pptx' })
+  assert.deepEqual(asked('export this slate to SVG'), { format: 'svg' })
+  // words about editing that ask for no file stay with the drawing
+  for (const say of ['make this editable', 'edit the selected notes', 'put this on A2', 'give the selected notes a clear background', 'make an editable list of design tools', 'copy the Figma note', 'a PDF', 'a PowerPoint about cats', 'an editable diagram', 'an image with a clear background', 'the selected notes', 'an editable SVG pipeline', 'a poster on A2', 'an A2 PDF about our launch'])
+    assert.equal(asked(say), null, say)
+})
+
+test('each kind runs the Export dialog\'s own file: the server\'s editable PowerPoint, or a drawing of the open slate', async () => {
+  const { downloadCall } = await import('../web/app/imports/api/common/chat-intents/export.mjs')
+  assert.deepEqual(downloadCall('pptx', 's1', { editable: true }), { action: 'slates.editablePowerPoint', input: { shareId: 's1' }, tool: 'export_infographic' })
+  assert.deepEqual(downloadCall('pdf', 's1', { paper: 'a4' }), { action: 'exports.slate', input: { shareId: 's1', format: 'pdf', paper: 'a4' }, tool: 'export_slate' })
+  assert.deepEqual(downloadCall('pdf', 's1', { paper: 'a1' }).draw, { format: 'pdf', paper: 'a1' })
+  assert.deepEqual(downloadCall('svg', 's1', { editable: true }).draw, { format: 'svg', editable: true })
+  assert.deepEqual(downloadCall('png', 's1', { clear: true, editable: true }).draw, { format: 'png', clear: true })
+  const { PDF_PAPERS } = await import('../web/app/imports/ui/components/slate/exportOptions.mjs')
+  for (const paper of ['a1', 'a2', 'a3', 'a4', '18x24', '24x36']) {
+    assert.ok(PDF_PAPERS.includes(paper))
+    assert.equal(asked(`export this as a PDF on ${paper}`)?.paper, paper)
+  }
+})
+
+test('what was asked for and the file cannot be is said, with what can: never dropped', async () => {
+  const { downloadCall, unmetKinds } = await import('../web/app/imports/api/common/chat-intents/export.mjs')
+  assert.deepEqual(unmetKinds('pdf', { editable: true }), ['A PDF cannot be edited. For a file you can edit, pick PowerPoint (Editable notes) or SVG (For design tools).'])
+  assert.deepEqual(unmetKinds('pptx', { selected: true }), ['The PowerPoint file has the whole slate. For the selected notes only, pick PDF, PNG or SVG.'])
+  assert.deepEqual(unmetKinds('pdf', { clear: true, selected: true }), ['Only a PNG can have a clear background.'])
+  assert.deepEqual(unmetKinds('png', { paper: 'a2', clear: true }), ['Only a PDF comes on a paper size.'])
+  for (const [format, kinds] of [['pptx', { editable: true }], ['svg', { editable: true, selected: true }], ['drawio', { editable: true }], ['pdf', {}], [null, { selected: true }]]) assert.deepEqual(unmetKinds(format, kinds), [], format)
+  assert.deepEqual(downloadCall('pdf', 's1', { selected: true }).draw, { format: 'pdf', selected: true })
+  assert.deepEqual(downloadCall('pdf', 's1', { selected: true, paper: 'a4' }).draw, { format: 'pdf', selected: true, paper: 'a4' }, 'some notes are only drawn here')
+  assert.deepEqual(downloadCall('svg', 's1', { selected: true }).draw, { format: 'svg', selected: true })
+  assert.deepEqual(downloadCall('pdf', 's1', { editable: true }), { action: 'exports.slate', input: { shareId: 's1', format: 'pdf' }, tool: 'export_slate' })
+})

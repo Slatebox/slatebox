@@ -1,7 +1,7 @@
 // The slate's PDF and PNG downloads in the browser (Export in the slate menu). The pictures are the
 // engine's own (Slate.png with a frame, the way a grid sheet's pages print: workshop/gridPrint.js),
 // placed by the page sums in api/common/export-layout.mjs and bound by api/common/export-pdf.mjs.
-//   PDF of the slate: one fitted page, or tiled at true size, on Letter or A4.
+//   PDF of the slate: one fitted page, or tiled at true size, on Letter, A4 or a poster paper up to 24 x 36 in.
 //   PDF of the presentation: a 16:9 page per step, the frame the presenter's camera comes to rest on
 //   (presentations/presentationCamera.mjs: the player's own target through the engine's camera sums).
 //   PowerPoint of the presentation: the same pages as slides, the presenter's speaker notes on
@@ -13,7 +13,7 @@ import { fillGround, slatePictures, slatePng } from '../../common/slatePicture.m
 import { lightPicture } from '../../common/smallPictures.mjs'
 import { picturesToPptx } from '../../../api/common/export-pptx.mjs'
 import { notesForSteps } from '../../../api/common/speaker-notes.mjs'
-import { slatePages, validBox } from '../../../api/common/export-layout.mjs'
+import { LARGE_PAPERS, slatePages, validBox } from '../../../api/common/export-layout.mjs'
 import { slidePage } from '../presentations/presentationCamera.mjs'
 import { cleanCopy } from '../presentations/stageCopy.mjs'
 import { solidsHere } from '../../../api/common/solids/flag.mjs'
@@ -35,9 +35,9 @@ export const smallerPngWords = ({ width, height, bytes, full }) =>
 
 const VIEWBOX = /viewBox="(-?[\d.eE+-]+)\s+(-?[\d.eE+-]+)\s+([\d.eE+-]+)\s+([\d.eE+-]+)"/
 
-/** The slate's drawn bounds (what Download SVG frames), in canvas units, or null on an empty slate. */
-export function contentBounds(engine) {
-  const svg = withNativeInk(() => engine.svg({}))
+/** The slate's drawn bounds (what Download SVG frames), or those of some notes only, in canvas units; null when nothing is drawn. */
+export function contentBounds(engine, nodes = null) {
+  const svg = withNativeInk(() => engine.svg(nodes ? { nodes } : {}))
   const match = typeof svg === 'string' ? VIEWBOX.exec(svg) : null
   if (!match) return null
   const [x, y, width, height] = match.slice(1).map(Number)
@@ -96,35 +96,40 @@ async function rolledPng(engine, page, scale, nodes, photos, options = {}) {
 
 // A page's picture is at most this many pixels a side (a tile at 200 dpi is well under it).
 // (A rolled slide draws the level box that holds its turned frame: that box is what must fit.)
-const pageScale = (page) => {
+export const pageScale = (page) => {
   const drawn = page.bounds || page.frame
-  return Math.min(page.pixelScale, MAX_PNG_SIDE / drawn.width, MAX_PNG_SIDE / drawn.height)
+  return Math.min(page.pixelScale, MAX_PNG_SIDE / drawn.width, MAX_PNG_SIDE / drawn.height, Math.sqrt(MAX_PNG_PIXELS / (drawn.width * drawn.height)))
 }
+// A poster's page is a JPEG: pdf-lib copies one in as it is, where it would unpack and pack again tens of
+// millions of a PNG's pixels in JavaScript, on the page the person is looking at.
 
 /**
- * The slate as a PDF: { layout: 'fit' | 'tiled', paper: 'letter' | 'a4' } → bytes, page count, and
+ * The slate as a PDF: { layout: 'fit' | 'tiled', paper: 'letter', 'a4' or one of LARGE_PAPERS } → bytes, page count, and
  * trueSize (false when tiles had to be drawn smaller to fit 48 pages), and missing (photos that could not be read).
- * onPage(n, total) before each page. wait: slatePictures's, for who waits for it. says: the pages without their words, or ''.
+ * onPage(n, total) before each page. nodes: the ids of the notes to draw, when it is only some of them: with the lines
+ * between two of them and no other. wait: slatePictures's, for who waits for it. says: the pages without their words, or ''.
  */
-export async function slatePdfBytes(engine, { layout = 'fit', paper = 'letter', title = '', onPage = null, wait = null } = {}) {
-  const bounds = contentBounds(engine)
+export async function slatePdfBytes(engine, { layout = 'fit', paper = 'letter', title = '', nodes = null, onPage = null, wait = null } = {}) {
+  const bounds = contentBounds(engine, nodes)
   if (!bounds) throw new Error('This slate has nothing to export yet.')
   const { pages, trueSize } = slatePages(bounds, { layout, paper })
+  const jpeg = Object.hasOwn(LARGE_PAPERS, paper)
   const pictures = []
   const photos = slatePictures({ pages: true, wait })
   // (the same words, by the same limits, as the PDF the server makes of this slate: server/common/slate-words.mjs)
   const { fileWords, MOST_WORDS, wholeOf, WORDS_MS } = await import('../design/pageWords.mjs'), words = fileWords(engine, { most: MOST_WORDS, tiles: pages.length, ms: WORDS_MS })
   let drawing = ''
   const keep = { onDrawing: (svg) => { drawing = svg } }
+  const own = { ownLines: Boolean(nodes) }
   for (const [i, page] of pages.entries()) {
     onPage?.(i + 1, pages.length)
-    const png = await framedPng(engine, page.frame, pageScale(page), null, photos, keep)
+    const png = await framedPng(engine, page.frame, pageScale(page), nodes, photos, { ...keep, ...own, jpeg })
     pictures.push({ size: page.size, place: page.place, png, ...(pages.length === 1 && await words.on(drawing, page)) })
   }
   if (pages.length > 1) {
     // (cut into tiles it is one picture until its words are found, drawn once more, small, for its drawing)
     const whole = wholeOf(pages)
-    if (!words.none) await framedPng(engine, whole, Math.min(1, 200 / Math.max(whole.width, whole.height)), null, photos, keep).catch((error) => { if (error?.canceled) throw error; drawing = '' })
+    if (!words.none) await framedPng(engine, whole, Math.min(1, 200 / Math.max(whole.width, whole.height)), nodes, photos, { ...keep, ...own }).catch((error) => { if (error?.canceled) throw error; drawing = '' })
     for (const [i, found] of (await words.onSheets(drawing, pages)).entries()) Object.assign(pictures[i], found)
   }
   return { bytes: await words.fileOf(pictures, { title, date: new Date() }), pages: pages.length, trueSize, missing: photos.missing, says: words.says() }

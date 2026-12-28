@@ -14,6 +14,7 @@ import { stickyOutlineOf } from '../../imports/api/common/sticky-shape.mjs'
 import { createHash } from 'node:crypto'
 import { contentForReader } from './content-for-reader.mjs'
 import { OG_SIZE, firstLetters, loadFaces, measure, pictureDrawer, pictureKeeper, textPath, wrapTitle } from '../learn/course-og.mjs'
+import { plainXmlText } from '../../imports/api/common/plain-xml.mjs'
 
 export const PRESENTATION_OG = Object.freeze({ width: OG_SIZE.width, height: OG_SIZE.height, left: 64, band: 214 })
 
@@ -162,7 +163,7 @@ export function presentationCard(item, content) {
   }
 }
 
-const esc = (value) => String(value ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+const esc = (value) => plainXmlText(value).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 
 /**
  * The title band (the lower part of the picture): kicker, title and line on a dark fade. Transparent above it. slim: no

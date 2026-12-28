@@ -516,7 +516,7 @@ test('mount.js gives the download door both rules, and every maker of a file ask
   const read = (path) => readFileSync(new URL(`../web/app/server/actions/${path}`, import.meta.url), 'utf8')
   const mount = read('mount.js'), door = mount.slice(mount.indexOf('const exportFiles = createExportFiles('), mount.indexOf('const RateWindows'))
   assert.match(door, /canRead: exportCanRead\(\{\s+named:[^\n]*authorizeTokenForSlate[^\n]*\n\s+edits:[^\n]*resolvePresentationSlate\(address, userId, true\)[^\n]*canEdit/)
-  for (const path of ['slate-export.mjs', 'presentations.mjs', 'infographics/export.mjs', 'solids/export.mjs', 'solids/picture.mjs']) {
+  for (const path of ['slate-export.mjs', 'slate-editable.mjs', 'presentations.mjs', 'infographics/export.mjs', 'solids/export.mjs', 'solids/picture.mjs']) {
     const source = read(path), makes = source.match(/await deliverExport\(/g).length
     assert.equal(source.match(/access\?\.cameBy\)/g)?.length, makes, `${path}: each file it keeps knows the address it was asked by`)
     assert.match(source, path.startsWith('solids/') ? /load: loadSlateForCaller\(false\),/ : /load: loadSlateForFile,/, path)
@@ -614,7 +614,7 @@ test('people: Export has PNG at 1x, 2x and 4x, a PDF of the slate (one page or t
   // sit behind Options and are remembered (exportOptions.mjs).
   const cards = app('imports/ui/components/slate/ExportCards.jsx')
   assert.match(cards, /options=\{\[\[1, '1x'\], \[2, '2x'\], \[4, '4x'\]\]\}/)
-  assert.match(panel, /onExport\('png', \{ scale, \.\.\.\(pngScale < 4 && \{ maxBytes: PNG_MAIL_BYTES \}\), wait: waiting\(\) \}, /)
+  assert.match(panel, /onExport\('png', \{ scale, \.\.\.pictured, \.\.\.\(pngScale < 4 && \{ maxBytes: PNG_MAIL_BYTES \}\), wait: waiting\(\) \}, /)
   assert.match(cards, /\['fit', 'One page'\], \['tiled', 'Tiled, true size'\]/)
   assert.match(cards, /\['letter', 'Letter'\], \['a4', 'A4'\]/)
   assert.match(panel, /noteDownload\(slate\?\.shareId, 'pdf'\)/)
@@ -1015,8 +1015,11 @@ test('people: the dialog labels Paper, says how far a PDF is, and holds every do
   assert.match(panel, /setProgress\(`Making page \$\{n\} of \$\{total\}…`\)/)
   assert.match(cards, /role="status" aria-live="polite"/)
   assert.match(cards, /<Button variant=\{main \? 'contained' : 'outlined'\} color="secondary" size="small" disableElevation disabled=\{busy\}/)
-  for (const marker of ['data-export-png', 'data-export-svg', 'data-export-pdf', 'data-export-deck-pptx'])
+  for (const marker of ['data-export-png', 'data-export-pdf'])
     assert.match(cards, new RegExp(`\\{download\\('[A-Za-z]+', \\{ '${marker}': ''`), marker)
+  // Restated (2026-12-28): SVG and PowerPoint come in two kinds each, so their Download is a menu; it waits the same way.
+  for (const marker of ['data-export-svg', 'data-export-pptx'])
+    assert.match(cards, new RegExp(`<MenuButton busy=\\{busy\\}( main=\\{[^}]*\\})? label="Download [A-Za-z]+" menuLabel="[A-Za-z]+" attrs=\\{\\{ '${marker}': ''`), marker)
   assert.match(cards, /ref: anchor, disabled: busy, 'aria-haspopup': 'menu'/, 'the More and diagram menu buttons wait')
   assert.match(cards, /<MenuItem key=\{item\.key\} disabled=\{busy\}/, 'and so does each menu item')
   assert.equal((cards.match(/<Choice label="[^"]+" disabled=\{busy\}/g) || []).length, 3, 'the three options')
@@ -1271,8 +1274,11 @@ test('an infographic and Save to Canva draw in turns too, until the export\'s ow
   const picture = longSlate(3)
   assert.equal(await infographicDrawing({}, Infinity).slateSvg(picture, {}), slateSvg(picture))
   await assert.rejects(infographicDrawing({}, Date.now() - 1).slateSvg(picture, {}), (e) => e.code === 'too_slow')
-  for (const file of ['infographics/export.mjs', 'infographics/canva.mjs', 'slate-canva.mjs'])
-    assert.match(app(`server/actions/${file}`), /infographicDrawing\(deps, deadline\)/, file)
+  for (const file of ['infographics/export.mjs', 'infographics/canva.mjs'])
+    assert.match(app(`server/actions/${file}`), /infographicDrawing\(deps, deadline, principal\.userId\)/, file)
+  // (any other slate's file to Canva is the editable one: slate-editable.mjs)
+  assert.match(app('server/actions/slate-canva.mjs'), /editablePptxOf\(slate, deps, \{ deadline, who: principal\.userId/)
+  assert.match(app('server/actions/slate-editable.mjs'), /infographicDrawing\(deps, deadline, who\)/)
 })
 
 // ─── Emoji and other letters of several parts ──────────────────────────

@@ -75,3 +75,16 @@ test('the measure grows with the text and the size', () => {
   assert.ok(ogCardMeasure({ text: 'Plan ahead', size: 48, family: 'Anton', weight: 'bold' }) > short)
   assert.equal(ogCardMeasure({ text: 'Plan', size: 96, family: 'Anton', weight: 'bold' }).toFixed(3), (short * 2).toFixed(3))
 })
+
+test('a line measured letter by letter is as wide as the font library says; one of 30,000 letters takes no time', async () => {
+  const { createRequire } = await import('node:module')
+  const { readFileSync } = await import('node:fs')
+  const opentype = createRequire(join(root, 'web/app/package.json'))('opentype.js')
+  const file = readFileSync(join(root, 'web/app/node_modules/@fontsource/roboto/files/roboto-latin-900-normal.woff')) // (Inter's stand-in)
+  const font = opentype.parse(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength))
+  for (const text of [...LINES, 'AVAST To Wo. Ty', 'office fjord fluffy', 'a', ' ', '1,234.50 / 99%']) for (const size of [9, 13.5, 48])
+    assert.equal(ogCardMeasure({ text, size, family: 'Inter', weight: 'bold' }), font.getAdvanceWidth(text, size), text)
+  const started = performance.now()
+  assert.ok(ogCardMeasure({ text: 'AVx/'.repeat(7500), size: 16, family: 'Inter' }) > 100000)
+  assert.ok(performance.now() - started < 1000, `${Math.round(performance.now() - started)} ms`)
+})

@@ -12,7 +12,7 @@ import { readFileSync } from 'node:fs'
 import { JSDOM } from 'jsdom'
 import ts from 'typescript'
 import {
-  charactersIn, embedFonts, faceRule, facesFor, familiesIn, firstUrl, forExport, liveOverlays, loadInlinePictures, NEVER, pageFontFaces, parseUnicodeRange, withStyle,
+  charactersIn, embedFonts, faceRule, facesFor, familiesIn, firstUrl, forExport, linesOutside, liveOverlays, loadInlinePictures, NEVER, notesOnly, pageFontFaces, parseUnicodeRange, withStyle,
 } from '../web/app/imports/ui/common/slatePicture.mjs'
 import { quietPlaces, readsPlaces, sayPlaces } from '../web/app/imports/ui/common/quietPlaces.mjs'
 import { openExportWindow, pendingPage, sameOriginTarget } from '../web/app/imports/api/client/exportWindow.mjs'
@@ -155,6 +155,39 @@ test('the words of a place that waits for a photo are in no picture, print or fi
     assert.deepEqual(marked(), [false, false, false])
   }
   assert.equal(doc.querySelector('[data-node-id=place]').hasAttribute(NEVER), false)
+})
+
+test('a picture of some notes leaves out every line to another note, with its label; a page of a slide keeps all lines', () => {
+  const { window } = new JSDOM('<svg id="c"><path id="ab"></path><path id="bc"></path><text id="label"></text></svg>')
+  const el = (id) => window.document.getElementById(id)
+  const [a, b, c] = ['a', 'b', 'c'].map((id) => ({ id }))
+  a.connector = { getConnections: () => [{ source: a, target: b, connectable: { connector: { node: el('ab') } } }] }
+  b.connector = { getConnections: () => [{ source: b, target: c, connectable: { connector: { node: el('bc') }, label: { node: el('label') } } }] }
+  const engine = { nodes: { allNodes: [a, b, c] } }
+  const out = (nodes) => linesOutside({ v2: engine }, nodes).map((e) => e.id)
+  assert.deepEqual(out(['a', 'b']), ['bc', 'label'])
+  assert.deepEqual(out([b, c]), ['ab'], 'notes or their ids')
+  assert.deepEqual(out(null), [], 'the whole slate')
+  const seen = forExport(() => ['ab', 'bc'].map((id) => el(id).hasAttribute(NEVER)), { slate: engine, root: window.document, nodes: ['a', 'b'] })
+  assert.deepEqual(seen, [false, true])
+  assert.equal(el('bc').hasAttribute(NEVER), false)
+  assert.deepEqual(notesOnly({ nodes: ['a'] }), ['a'])
+  assert.equal(notesOnly({ nodes: ['a'], frame: { x: 0, y: 0, width: 1, height: 1 } }), null)
+})
+
+test('photos kept at an address are written into a PNG: the reader is found where the engine keeps it', async () => {
+  const { readFileSync } = await import('node:fs')
+  const { window } = new JSDOM('')
+  const kept = ['window', 'document', 'DOMParser', 'Element', 'Node', 'SVGElement', 'HTMLElement', 'MutationObserver', 'getComputedStyle'].map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)])
+  for (const [k] of kept) Object.defineProperty(globalThis, k, { value: k === 'window' ? window : window[k], configurable: true, writable: true })
+  try {
+    assert.equal(typeof await loadInlinePictures(), 'function')
+  } finally {
+    for (const [k, was] of kept) if (was) Object.defineProperty(globalThis, k, was); else delete globalThis[k]
+  }
+  // every export that writes photos in goes through that one door
+  for (const file of ['common/designSvg.mjs', 'components/workshop/gridPrint.js'])
+    assert.match(readFileSync(new URL(`../web/app/imports/ui/${file}`, import.meta.url), 'utf8'), /await withPictures\(/, file)
 })
 
 test('the engine leaves out every [data-export-never]: the attribute forExport marks with', () => {
@@ -303,6 +336,33 @@ test('a slow export says it is still working; a closed slate page or a tab that 
   const plain = fakeTab()
   openExportWindow({ title: 't', steps: ['a'], win: opener(plain), slowMs: 1e6 }).fail('no')
   assert.equal(plain.document.querySelector('[data-link-row]').hasAttribute('hidden'), true)
+})
+
+test('the PDF of the selected notes has the lines between two of them and no other; a slide with a frame keeps every line', async () => {
+  const { slatePdfBytes } = await import('../web/app/imports/ui/components/slate/slatePdf.js')
+  const { slatePng } = await import('../web/app/imports/ui/common/slatePicture.mjs')
+  const { window } = new JSDOM('<svg><path id="ab"></path><path id="bc"></path><text id="label"></text></svg>')
+  const el = (id) => window.document.getElementById(id)
+  const [a, b, c] = ['a', 'b', 'c'].map((id) => ({ id }))
+  a.connector = { getConnections: () => [{ source: a, target: b, connectable: { connector: { node: el('ab') } } }] }
+  b.connector = { getConnections: () => [{ source: b, target: c, connectable: { connector: { node: el('bc') }, label: { node: el('label') } } }] }
+  const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
+  const drawn = []
+  const engine = {
+    nodes: { allNodes: [a, b, c] },
+    svg: () => '<svg viewBox="0 0 900 200"></svg>',
+    png: (opts) => { drawn.push({ frame: Boolean(opts.frame), left: ['ab', 'bc', 'label'].filter((id) => !el(id).hasAttribute(NEVER)) }); return new Blob([PIXEL]) },
+  }
+  for (const layout of ['fit', 'tiled']) {
+    drawn.length = 0
+    await slatePdfBytes(engine, { layout, nodes: ['a', 'b'] })
+    assert.ok(drawn.length >= 1 && drawn.every((page) => page.frame), layout)
+    for (const page of drawn) assert.deepEqual(page.left, ['ab'], layout)
+  }
+  drawn.length = 0
+  await slatePdfBytes(engine, {})
+  await slatePng(engine, { nodes: ['a', 'b'], frame: { x: 0, y: 0, width: 9, height: 9 } })
+  for (const page of drawn) assert.deepEqual(page.left, ['ab', 'bc', 'label'], 'the whole slate, and a slide')
 })
 
 test('a PNG and a printed grid have the slate\'s photos in them: the engine\'s own way to write them in is found', async () => {

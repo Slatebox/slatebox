@@ -106,6 +106,23 @@ export function googleActions(service, { saving = (_principal, _what, save) => s
       output: obj({ presentationId: { type: 'string' }, url: { type: 'string' }, slides: { type: 'integer' }, picture: { type: 'boolean' } }),
       handler: save('exportSlides'),
     }),
+    // The person's own click on the Google Slides card only: no route, no exec method, no tool.
+    defineAction({
+      id: 'google.exportEditableSlides',
+      title: 'Export a slate to Google Slides to edit',
+      description: 'Make a Google Slides file from a slate you can edit, in your Drive\'s Slatebox folder: one slide, each note a shape with its words, the lines between them, its photos. Needs Google connected. Your own click in the app only (Export > Save to).',
+      toolset: 'connectors',
+      kind: 'write',
+      idempotency: 'optional',
+      changesNoSlate: true,
+      openWorld: true,
+      scope: 'slates:read',
+      principals: ['person'],
+      mounts: { ddp: true },
+      input: { type: 'object', properties: { shareId: shareIdInput }, required: ['shareId'], additionalProperties: false },
+      output: obj({ presentationId: { type: 'string' }, url: { type: 'string' }, slides: { type: 'integer' }, say: { type: 'string' }, warnings: { type: 'array', items: { type: 'string' } } }),
+      handler: run('exportEditableSlides'),
+    }),
     defineAction({
       ...base,
       id: 'google.importFile',

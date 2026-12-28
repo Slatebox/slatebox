@@ -275,13 +275,15 @@ test('the dialog: a Download list, a named region with one plain line, one row p
   assert.deepEqual([...html.matchAll(/data-export-row="([a-z]+)"/g)].map((m) => m[1]), ['png', 'svg', 'pdf', 'pptx', 'diagram'])
   assert.deepEqual([...html.matchAll(/<h4[^>]*>([^<]+)<\/h4>/g)].map((m) => m[1]), ['PNG', 'SVG', 'PDF', 'PowerPoint', 'Diagram tools'])
   const words = text(html)
-  for (const said of ['A picture of the whole slate, at 2x.', 'Sharp at any size, for the web and design tools.', 'The whole slate on one Letter page.', '6 slides with your speaker notes.', 'For draw.io, Excalidraw or Mermaid.'])
+  for (const said of ['A picture of the whole slate, at 2x.', 'Sharp at any size, for the web or to edit in a design tool.', 'The whole slate on one Letter page.', '6 slides with your speaker notes.', 'For draw.io, Excalidraw or Mermaid.'])
     assert.ok(words.includes(said), said)
   // each Download button names its file for a screen reader; one main button (PNG, the most common)
-  for (const [marker, name] of [['data-export-png', 'PNG'], ['data-export-svg', 'SVG'], ['data-export-pdf=""', 'PDF'], ['data-export-deck-pptx', 'PowerPoint']])
+  for (const [marker, name] of [['data-export-png', 'PNG'], ['data-export-svg', 'SVG'], ['data-export-pdf=""', 'PDF'], ['data-export-pptx', 'PowerPoint']])
     assert.match(buttonOf(html, marker), new RegExp(`aria-label="Download ${name}"`), marker)
   assert.match(buttonOf(html, 'data-export-png'), /MuiButton-contained/)
   assert.doesNotMatch(buttonOf(html, 'data-export-svg'), /MuiButton-contained/)
+  // Restated (2026-12-21): SVG (for the web, for design tools) and PowerPoint (editable notes, slides) open a menu of their two kinds
+  for (const marker of ['data-export-svg', 'data-export-pptx']) assert.match(buttonOf(html, marker), /aria-haspopup="menu"[^>]*aria-expanded="false"/)
   // the diagram tools are one menu button, not three
   assert.match(buttonOf(html, 'data-export-diagram'), /aria-haspopup="menu"[^>]*aria-expanded="false"/)
   assert.doesNotMatch(html, /data-export-(drawio|excalidraw|mermaid)=""/, 'in the menu, not on the dialog')
@@ -295,26 +297,31 @@ test('the dialog: a Download list, a named region with one plain line, one row p
   assert.doesNotMatch(words, /\b1x\b|Tiled, true size/)
 })
 
-test('the dialog: the presentation PDF is in the PDF row\'s More menu; PowerPoint downloads with a presentation and waits, with its reason, without', () => {
+test('the dialog: the presentation PDF is in the PDF row\'s More menu; PowerPoint has the presentation\'s slides with one, and always the editable notes', () => {
   const withDeck = cardsHtml({ slides: 6 })
   assert.match(buttonOf(withDeck, 'data-export-more="pdf"'), /aria-label="More PDF downloads"[^>]*aria-haspopup="menu"[^>]*aria-expanded="false"/)
   assert.deepEqual({ ...DECK_PDF_ITEM }, { primary: 'Presentation PDF', secondary: 'One page per slide of this slate\'s presentation' })
   assert.match(app('imports/ui/components/slate/ExportCards.jsx'), /more=\{hasDeck \? \[\{ key: 'deck', \.\.\.DECK_PDF_ITEM, run: onDeckPdf, attrs: \{ 'data-export-deck-pdf': '' \} \}\] : \[\]\}/)
-  assert.doesNotMatch(buttonOf(withDeck, 'data-export-deck-pptx'), /disabled/)
+  assert.doesNotMatch(buttonOf(withDeck, 'data-export-pptx'), /disabled/)
 
   const none = cardsHtml({ slides: 0 })
   assert.doesNotMatch(none, /data-export-more="pdf"/, 'no menu with nothing in it')
-  assert.match(buttonOf(none, 'data-export-deck-pptx'), /disabled=""/, 'PowerPoint waits until there is a presentation')
-  assert.ok(text(none).includes(NO_DECK), 'and says why, in one line')
+  // Restated (2026-12-21): without a presentation the one file is the editable notes, a plain Download at once; the
+  // row says how to get slides too.
+  assert.match(buttonOf(none, 'data-export-pptx'), /aria-label="Download PowerPoint"/)
+  assert.doesNotMatch(buttonOf(none, 'data-export-pptx'), /disabled|aria-haspopup/)
+  assert.ok(text(none).includes(`Every note a shape you can edit. ${NO_DECK}`), 'and says how to make slides, in one line')
   const looking = cardsHtml({ slides: null })
-  assert.match(buttonOf(looking, 'data-export-deck-pptx'), /disabled=""/)
-  assert.ok(text(looking).includes('Looking for this slate\'s presentation…'))
+  assert.doesNotMatch(buttonOf(looking, 'data-export-pptx'), /disabled|aria-haspopup/)
+  assert.ok(!text(looking).includes(NO_DECK), 'nothing is claimed while it is still looking')
   assert.ok(text(cardsHtml({ slides: 1 })).includes('1 slide with your speaker notes.'))
 })
 
 test('the dialog: hosted links are one Copy link in the PNG and SVG rows\' More menus, only where shared links are on; every button waits while a file is made', () => {
   const off = cardsHtml({ cloudLinks: false, slides: 0 })
-  assert.doesNotMatch(off, /data-export-more=|Copy hosted link|Copy link/, 'no More menus with nothing in them')
+  // Restated (2026-12-21): the SVG row's More menu always holds Copy for design tools; no other row has an empty one
+  assert.deepEqual([...off.matchAll(/data-export-more="([a-z]+)"/g)].map((m) => m[1]), ['svg'], 'no More menus with nothing in them')
+  assert.doesNotMatch(off, /Copy hosted link|Copy link/)
   const on = cardsHtml({ cloudLinks: true })
   assert.deepEqual([...on.matchAll(/aria-label="(More [A-Z]+ downloads)"[^>]*data-export-more="([a-z]+)"/g)].map((m) => [m[1], m[2]]),
     [['More PNG downloads', 'png'], ['More SVG downloads', 'svg'], ['More PDF downloads', 'pdf']])

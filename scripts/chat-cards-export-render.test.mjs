@@ -8,6 +8,7 @@
 import './pay-sheet-render-hooks.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { createRequire, registerHooks } from 'node:module'
 import { existsSync, statSync } from 'node:fs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -18,6 +19,8 @@ const app = fileURLToPath(new URL('../web/app', import.meta.url))
 registerHooks({
   resolve(specifier, context, next) {
     if (/\/slate\/placeDraw(\.js)?$/.test(specifier)) return { url: 'data:text/javascript,export const placeDrawer = () => async (f) => (f === "slides" ? [{ title: "One", image: "data:image/png;base64,AA" }] : "data:image/png;base64,AA")', shortCircuit: true }
+    // (what is drawn on the page: a stand-in the test answers for)
+    if (/\/drawnDownload\.js$/.test(specifier)) return { url: 'data:text/javascript,export default (draw, how) => globalThis.__drawnTest(draw, how)', shortCircuit: true }
     if (specifier.startsWith('/imports/')) {
       for (const ext of ['', '.mjs', '.js', '.jsx']) {
         const file = app + specifier + ext
@@ -231,6 +234,213 @@ test('"download as PDF": the Download card\'s chips; Download calls exports.slat
   await click(chat.q('[data-download-go]'))
   assert.deepEqual(calls.map((c) => [c.name, c.args]), [['exports.presentation', { shareId: 'shareX', format: 'pptx' }]])
   await chat.done()
+})
+
+test('with the slate open, a PDF, a PNG, an SVG and the slides are drawn here as Export draws them, photos in; the server\'s file says what it left out', async () => {
+  const { user: before } = globalThis.__paySheetTest
+  const PHOTOS = '2 notes hold a picture: the export draws its note without the picture.'
+  answers = { 'exports.slate': (a) => ({ url: 'https://app.slatebox.test/exports/t/q1', fileName: `q1.${a.format}`, warnings: [PHOTOS] }), 'exports.presentation': { url: 'https://app.slatebox.test/exports/t/q1', fileName: 'q1.pptx', warnings: [PHOTOS] } }
+  const drawn = []
+  globalThis.__drawnTest = async (draw, { shareId }) => { drawn.push([shareId, draw]); return { fileName: `here.${draw.format}`, notes: ['1 picture could not be included. A gray box marks its place.'] } }
+  const chat = await mount(card('download as PDF'))
+  const press = async (format) => { drawn.length = 0; calls.length = 0; await click(chat.q(`[data-download-format="${format}"]`)); await click(chat.q('[data-download-go]')) }
+  const notes = () => [...(chat.q('[data-download-notes]')?.children ?? [])].map((el) => el.textContent)
+  const about = () => chat.q('[data-download-about]').textContent
+  try {
+    win.slate = { nodes: {} }
+    globalThis.__paySheetTest.user = () => ({ _id: 'ada', isAnonymous: false })
+    for (const format of ['png', 'svg', 'pptx', 'pdf']) {
+      await press(format)
+      assert.deepEqual([drawn, calls.length], [[['shareX', { format }]], 0], format)
+      assert.equal(chat.q('[data-download-done]').textContent, `Downloaded here.${format}.`)
+      assert.deepEqual(notes(), ['1 picture could not be included. A gray box marks its place.'])
+      if (format === 'svg') assert.equal(about(), 'Fonts are in the file, photos are links.')
+    }
+    await press('drawio')
+    assert.deepEqual([drawn.length, calls.map((c) => c.args.format), notes()], [0, ['drawio'], [PHOTOS]], 'a diagram file is the server\'s, and says what it left out')
+    // a guest is still asked to save first; and with no slate open here, the server makes the file
+    for (const [open, isAnonymous] of [[true, true], [false, false]]) {
+      win.slate = open ? { nodes: {} } : undefined
+      globalThis.__paySheetTest.user = () => ({ _id: 'ada', isAnonymous })
+      for (const format of ['png', 'svg', 'pptx', 'pdf']) {
+        await press(format)
+        assert.deepEqual([drawn.length, calls.length, notes()], [0, 1, [PHOTOS]], `${format}, guest: ${isAnonymous}`)
+        if (format === 'svg') assert.equal(about(), 'Words are drawn as shapes, photos are left out.', 'what the server\'s file holds')
+      }
+    }
+  } finally {
+    delete win.slate
+    globalThis.__paySheetTest.user = before
+    await chat.done()
+  }
+})
+
+test('"a PowerPoint I can edit": the same card on Editable notes; Download calls slates.editablePowerPoint and says what the file changes', async () => {
+  calls.length = 0
+  answers = { 'slates.editablePowerPoint': { url: 'https://app.slatebox.test/exports/t/q1.pptx', fileName: 'q1.pptx', warnings: ['One picture was left out.'] }, 'exports.presentation': { url: 'https://app.slatebox.test/exports/t/deck.pptx', fileName: 'deck.pptx' } }
+  const chat = await mount(card('Give me this as a PowerPoint I can edit'))
+  assert.equal(chat.q('[data-download-kind="editable"]').getAttribute('aria-pressed'), 'true')
+  assert.deepEqual([...chat.host.querySelectorAll('[data-download-kind]')].map((el) => el.textContent), ['Presentation slides', 'Editable notes'])
+  await click(chat.q('[data-download-go]'))
+  assert.deepEqual(calls.map((c) => [c.name, c.args]), [['slates.editablePowerPoint', { shareId: 'shareX' }]])
+  assert.deepEqual([...chat.q('[data-download-notes]').children].map((el) => el.textContent), ['Lines are not attached to their notes.', 'Fonts you don\'t have are swapped.', 'One picture was left out.'])
+  await click(chat.q('[data-download-kind="plain"]'))
+  assert.equal(chat.q('[data-download-notes]'), null)
+  calls.length = 0
+  await click(chat.q('[data-download-go]'))
+  assert.deepEqual(calls.map((c) => c.name), ['exports.presentation'])
+  await chat.done()
+})
+
+test('an SVG for design tools: the card says which file has the photos inside; while they take long it says how many are in, and Cancel ends it', async () => {
+  const chat = await mount(card('download an SVG for design tools'))
+  assert.equal(chat.q('[data-download-about]').textContent, 'Photos are in the file. The one to open in other tools.')
+  let how
+  globalThis.__drawnTest = (draw, given) => new Promise((_, no) => {
+    how = given
+    given.wait.signal.addEventListener('abort', () => no(Object.assign(new Error('canceled'), { canceled: true })))
+  })
+  await click(chat.q('[data-download-go]'))
+  assert.equal(chat.q('[data-photos-cancel]'), null, 'nothing to say while they come quickly')
+  await act(async () => how.wait.onWait({ got: 2, of: 9 }))
+  assert.equal(chat.q('[data-photos-coming] [role="status"]').textContent, 'Still fetching photos: 2 of 9.')
+  await click(chat.q('[data-photos-cancel]'))
+  assert.equal(chat.q('[data-download-said]').textContent, 'Canceled.')
+  assert.equal(chat.q('[data-photos-coming]'), null)
+  assert.equal(chat.q('[role="alert"]'), null, 'not an error')
+  assert.equal(chat.q('[data-download-go]').disabled, false)
+  const { SVG_ITEMS } = await import('../web/app/imports/ui/components/slate/ExportCards.jsx')
+  assert.deepEqual([SVG_ITEMS.web.secondary, SVG_ITEMS.design.secondary], ['Fonts are in the file, photos are links', 'Photos are in the file. The one to open in other tools'], 'as Export says it')
+  await chat.done()
+})
+
+test('a long file name stays inside the card, and choices that wrap are whole chips', () => {
+  const source = readFileSync(new URL('../web/app/imports/ui/components/chat-cards/DownloadCard.jsx', import.meta.url), 'utf8')
+  assert.match(source, /data-chat-card="download"[^>]*overflowWrap: 'break-word'/)
+  assert.match(source, /const chips = \{ flexWrap: 'wrap', gap: 0\.5, '& \.MuiToggleButtonGroup-grouped': \{ m: 0,[^}]*border: 1, borderColor: 'divider', borderRadius: 1/)
+  assert.match(readFileSync(new URL('../web/app/imports/ui/components/slate/ExportCards.jsx', import.meta.url), 'utf8'), /data-export-made="" sx=\{\{[^}]*overflowWrap: 'break-word'/)
+})
+
+test('"SVG for Figma" shows For design tools with Copy for design tools; a PNG has its two boxes; a poster says its paper', async () => {
+  const svg = await mount(card('download an SVG for Figma'))
+  assert.equal(svg.q('[data-download-kind="editable"]').textContent, 'For design tools')
+  assert.equal(svg.q('[data-download-kind="editable"]').getAttribute('aria-pressed'), 'true')
+  assert.equal(svg.q('[data-download-copy-design]').textContent, 'Copy for design tools')
+  await click(svg.q('[data-download-kind="plain"]'))
+  assert.equal(svg.q('[data-download-copy-design]'), null)
+  await svg.done()
+  const png = await mount(card('export the selected notes as a PNG with a clear background'))
+  assert.deepEqual([...png.host.querySelectorAll('[data-download-png]')].map((el) => [el.getAttribute('data-download-png'), el.checked]), [['clear', true], ['selected', true]])
+  await png.done()
+  const pdf = await mount(card('download a 24x36 PDF'))
+  assert.equal(pdf.q('[data-download-paper]').textContent, 'On 24 x 36 in paper.')
+  await pdf.done()
+  const fixed = await mount(card('give me an editable pdf'))
+  assert.match(fixed.q('[data-download-unmet]').textContent, /^A PDF cannot be edited\. For a file you can edit, pick PowerPoint/)
+  await click(fixed.q('[data-download-format="pptx"]'))
+  assert.equal(fixed.q('[data-download-unmet]'), null)
+  assert.equal(fixed.q('[data-download-kind="editable"]').getAttribute('aria-pressed'), 'true', 'what was asked for is chosen there')
+  await fixed.done()
+  const some = await mount(card('export the selection as a pdf'))
+  assert.deepEqual([...some.host.querySelectorAll('[data-download-png]')].map((el) => [el.getAttribute('data-download-png'), el.checked]), [['selected', true]])
+  await some.done()
+})
+
+test('a guest is asked to save their work for a file the server makes; once they have, the download runs', async () => {
+  const refuse = () => { throw Object.assign(new Error('Create an account to do this.'), { reason: 'Create an account to do this.', error: 'registration_required' }) }
+  const { registrationDetails } = await import('../web/app/imports/ui/jotai/atoms.js')
+  const { user: before, watch } = globalThis.__paySheetTest
+  const drawn = new Set()
+  let isAnonymous = true
+  globalThis.__paySheetTest.user = () => ({ _id: 'g', isAnonymous })
+  globalThis.__paySheetTest.watch = (bump) => { drawn.add(bump); return () => drawn.delete(bump) }
+  const saves = async (is) => { isAnonymous = is; await act(async () => drawn.forEach((bump) => bump())); await settle() }
+  try {
+    for (const format of ['png', 'svg']) {
+      answers = { 'exports.slate': refuse }
+      calls.length = 0
+      const chat = await mount(card(`download as ${format}`))
+      assert.equal(chat.q('[data-guest-save]'), null)
+      await click(chat.q('[data-download-go]'))
+      assert.deepEqual(calls.map((c) => c.name), ['exports.slate'])
+      assert.match(chat.q('[data-guest-save]').textContent, /^Save your work to download this\. Your slate comes with you\.Save your work$/)
+      assert.equal(chat.q('[role="alert"]'), null, 'no refusal in red beside it')
+      await click(chat.q('[data-guest-save-action]'))
+      const asked = getDefaultStore().get(registrationDetails)
+      assert.deepEqual([asked.registrationOpen, asked.returnAfterSave], [true, true])
+      answers = { 'exports.slate': { url: 'https://app.slatebox.test/exports/t/q1', fileName: `q1.${format}` } }
+      await saves(true)
+      assert.equal(calls.length, 1, 'still a guest: nothing runs')
+      await saves(false)
+      assert.deepEqual(calls.map((c) => c.args.format), [format, format], 'saved: the same file, once')
+      assert.equal(chat.q('[data-guest-save]'), null)
+      assert.match(chat.q('[data-download-done]').textContent, new RegExp(`^Downloaded q1\\.${format}\\.`))
+      // a different file starts over
+      answers = { 'exports.slate': refuse }
+      await click(chat.q('[data-download-go]'))
+      assert.ok(chat.q('[data-guest-save]'))
+      await click(chat.q('[data-download-format="pdf"]'))
+      assert.equal(chat.q('[data-guest-save]'), null)
+      await chat.done()
+      await saves(true)
+    }
+    // Continue as guest: saving some other time does not bring the old download; asking on the card again does.
+    const dialog = async (more) => { await act(async () => getDefaultStore().set(registrationDetails, (now) => ({ ...now, ...more }))); await settle() }
+    const wentOn = await mount(card('download as png'))
+    for (const again of [false, true]) {
+      answers = { 'exports.slate': refuse }
+      await click(wentOn.q('[data-download-go]'))
+      await click(wentOn.q('[data-guest-save-action]'))
+      await dialog({ registrationOpen: false })
+      await act(() => new Promise((next) => { setTimeout(next, 5100) }))
+      if (again) await click(wentOn.q('[data-guest-save-action]'))
+      answers = { 'exports.slate': { url: 'https://app.slatebox.test/exports/t/q1', fileName: 'q1.png' } }
+      calls.length = 0
+      await saves(false)
+      assert.equal(calls.length, again ? 1 : 0, again ? 'asked again: it runs' : 'they went on as a guest: nothing runs')
+      assert.equal(wentOn.q('[data-guest-save]'), null, 'the card is ready for a press')
+      await dialog({ registrationOpen: false })
+      await saves(true)
+    }
+    // the dialog closes as they save, a moment before the account is known: the download still runs
+    answers = { 'exports.slate': refuse }
+    await click(wentOn.q('[data-download-go]'))
+    await click(wentOn.q('[data-guest-save-action]'))
+    await dialog({ registrationOpen: false })
+    answers = { 'exports.slate': { url: 'https://app.slatebox.test/exports/t/q1', fileName: 'q1.png' } }
+    calls.length = 0
+    await saves(false)
+    assert.equal(calls.length, 1)
+    await wentOn.done()
+    await saves(true)
+    // refused on two cards: the last one runs, and the other is ready for a press
+    answers = { 'exports.slate': refuse }
+    const [first, second] = [await mount(card('download as svg')), await mount(card('download as png'))]
+    await click(first.q('[data-download-go]'))
+    await click(second.q('[data-download-go]'))
+    answers = { 'exports.slate': { url: 'https://app.slatebox.test/exports/t/q1', fileName: 'q1.png' } }
+    calls.length = 0
+    await saves(false)
+    assert.deepEqual(calls.map((c) => c.args.format), ['png'])
+    assert.ok(!first.q('[data-guest-save]') && !second.q('[data-guest-save]'))
+    await first.done()
+    await second.done()
+    await saves(true)
+    // copying is not run again by itself (the clipboard takes a press): the card is ready for one
+    answers = { 'slates.exportMermaid': refuse }
+    const text = await mount(card('download as png'))
+    await click(text.q('[data-download-format="mermaid"]'))
+    await click(text.q('[data-download-copy]'))
+    assert.ok(text.q('[data-guest-save-action]'))
+    calls.length = 0
+    await saves(false)
+    assert.equal(calls.length, 0)
+    assert.ok(!text.q('[data-guest-save]'))
+    await text.done()
+  } finally {
+    Object.assign(globalThis.__paySheetTest, { user: before, watch })
+    getDefaultStore().set(registrationDetails, {})
+  }
 })
 
 test('"give me the Mermaid": the text and Copy (slates.exportMermaid)', async () => {

@@ -188,7 +188,7 @@ test('nor does anything a learner\'s page can ask for answer with a word of it',
   assert.deepEqual(left.sort(), NOT_ASKED)
   await registry.run(editor, 'votes.clear', { shareId: 'sharequiz' }, { inPage: true }); await db.agentSuggestions.deleteMany({}); await db.slates.updateOne({ _id: 'quiz' }, { $set: { nodes: lay }, $unset: { security: '', 'options.infographic': '' } })
   // these make a file drawn as its board shows it, for an editor too: with the words once a chip lies on every question
-  const drawn = ['infographics.export', 'infographics.sendToCanva', 'slates.saveToCanva', 'solids.check', 'solids.export']
+  const drawn = ['infographics.export', 'infographics.sendToCanva', 'slates.editablePowerPoint', 'slates.saveToCanva', 'solids.check', 'solids.export']
   for (const id of drawn) assert.equal(read.has(id), LIE === 'yes', id)
   assert.deepEqual([...asked].filter((id) => !read.has(id) && !drawn.includes(id)).sort(), SAY_NOTHING)
   assert.deepEqual(gave, [])

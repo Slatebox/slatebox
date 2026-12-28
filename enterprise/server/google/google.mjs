@@ -38,6 +38,8 @@ export const GOOGLE_SCOPES = Object.freeze([DRIVE_FILE_SCOPE])
 const TOLERATED = new Set([DRIVE_FILE_SCOPE, 'openid', 'email', 'profile', 'https://www.googleapis.com/auth/userinfo.email', 'https://www.googleapis.com/auth/userinfo.profile', ...ALL_CLASSROOM_SCOPES])
 export const GOOGLE_LIMITS = Object.freeze({ uploadBytes: 20 * 1024 * 1024, downloadBytes: 2 * 1024 * 1024, files: 20, readChars: 6000, pictureBytesPerCall: 30 * 1024 * 1024, picturesPerHour: 60 })
 const FOLDER_MIME = 'application/vnd.google-apps.folder'
+const SLIDES_MIME = 'application/vnd.google-apps.presentation'
+const PPTX_MIME = 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
 
 export const DEFAULT_BASES = Object.freeze({
   oauth: 'https://oauth2.googleapis.com',
@@ -117,6 +119,9 @@ export function createGoogleService({
   // SVG (the export renderer, its lane and the person's hourly export allowance). The Drive agent's
   // save uses it; without it, only the slate file can be saved by the agent.
   renderSlate = null,
+  // async (slate, { userId }) -> { bytes, warnings } : the slate as one editable PowerPoint slide, made on
+  // the server (the app's slate-editable.mjs, on the same allowance). Drive turns it into Google Slides.
+  editableSlate = null,
   appOrigin = () => '', // this server's address: a saved file links back to its slate
   // async ({ buffer, slateId }) -> { url, remove() } (or a bare url): a public https address Docs and
   // Slides fetch a picture from once, at insertion (they keep their own copy); removed right after.
@@ -315,11 +320,13 @@ export function createGoogleService({
     return made.id
   }
 
-  async function upload(userId, { name, mimeType, buffer, folderId, description = '' }) {
+  // mimeType: what the file is in Drive. contentType: what the bytes are, when Drive is to turn one into
+  // the other (a PowerPoint file kept as Google Slides); else the same.
+  async function upload(userId, { name, mimeType, contentType = mimeType, buffer, folderId, description = '' }) {
     const boundary = 'sb' + randomBytes(12).toString('hex')
     const meta = JSON.stringify({ name, mimeType, ...(folderId && { parents: [folderId] }), ...(description && { description }) })
     const body = Buffer.concat([
-      Buffer.from(`--${boundary}\r\ncontent-type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n--${boundary}\r\ncontent-type: ${mimeType}\r\n\r\n`),
+      Buffer.from(`--${boundary}\r\ncontent-type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n--${boundary}\r\ncontent-type: ${contentType}\r\n\r\n`),
       buffer,
       Buffer.from(`\r\n--${boundary}--`),
     ])
@@ -571,6 +578,38 @@ export function createGoogleService({
     return { presentationId: made.presentationId, url: `https://docs.google.com/presentation/d/${encodeURIComponent(made.presentationId)}/edit`, slides: chosen.length, picture }
   }
 
+  /**
+   * The slate as Google Slides people keep editing: one slide, each note a shape with its words, the lines
+   * between them (people who can edit). The server's PowerPoint file, which Drive turns into Slides as it
+   * takes it; no picture of the slate leaves this server at a public address.
+   */
+  async function exportEditableSlides(principal, { shareId }) {
+    // The slate first: someone who can't open it learns nothing else.
+    await requirePerson(principal)
+    const slate = await slateFor(principal, shareId, { edit: true })
+    requireOwnClick(principal, 'slides')
+    await requireOn(principal)
+    if (!editableSlate) refuse(422, 'not_configured', 'This server cannot make editable slides.')
+    const made = await editableSlate(slate, { userId: principal.userId })
+    if (made.bytes.length > GOOGLE_LIMITS.uploadBytes) refuse(413, 'too_large', 'That is too large to send to Google Slides.')
+    const folderId = await folderOf(principal.userId)
+    const link = slateLink(slate)
+    const title = plainText(slate.options?.name || 'Slate', DOC_LIMITS.titleChars) || 'Slate'
+    const file = await upload(principal.userId, {
+      name: title, mimeType: SLIDES_MIME, contentType: PPTX_MIME, buffer: Buffer.from(made.bytes), folderId,
+      description: link ? `${plainText(title, 80)} on Slatebox: ${link}` : '',
+    })
+    if (!fileIdOk(file.id)) refuse(502, 'google_failed', 'Google didn\'t make the presentation. Try again.')
+    audit({ kind: 'google_slides', userId: principal.userId, slides: 1, editable: true, bytes: made.bytes.length })
+    return {
+      presentationId: file.id,
+      url: `https://docs.google.com/presentation/d/${encodeURIComponent(file.id)}/edit`,
+      slides: 1,
+      say: ['Made in Google Slides, in your Slatebox folder. It is open in a new tab.', ...(made.warnings || [])].join(' '),
+      warnings: made.warnings || [],
+    }
+  }
+
   const DOC_FIELDS = 'title,body(content(paragraph(elements(textRun(content,textStyle(link(url)))),paragraphStyle(namedStyleType))))'
   const fileIdOk = (id) => typeof id === 'string' && /^[A-Za-z0-9_-]{10,200}$/.test(id)
 
@@ -716,5 +755,5 @@ export function createGoogleService({
     for (const store of [slateFiles, docLinks]) for (const row of await store.find({ userId })) await store.remove(row._id)
   }
 
-  return { usable, forget, refreshTools, status, connect, saveToDrive, exportDoc, lastDoc, exportSlides, importFile, slateFiles: slateFilesList, attachFiles, driveSession, tokenOf }
+  return { usable, forget, refreshTools, status, connect, saveToDrive, exportDoc, lastDoc, exportSlides, exportEditableSlides, importFile, slateFiles: slateFilesList, attachFiles, driveSession, tokenOf }
 }

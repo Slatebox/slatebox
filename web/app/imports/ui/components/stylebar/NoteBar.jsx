@@ -411,7 +411,7 @@ export default function NoteBar({
       // Written to the clipboard inside the click (no wait for the faces): a browser may refuse a later write.
       forExport(() => v2.svg({ nodes: ids, noBackground: true }, (res) => {
         navigator.clipboard.writeText(withoutOriginals(typeof res === 'string' ? res : res?.svg)).then(() => done('as SVG was'), failed)
-      }), { slate: v2, picked: ids })
+      }), { slate: v2, picked: ids, nodes: ids })
     }
   }
 

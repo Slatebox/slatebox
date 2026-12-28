@@ -418,7 +418,11 @@ Connect Google on the Integrations page, then:
 - **Google Docs** (Export > Save to): the slate's title, each branch as a heading with its notes as
   bullets (links kept), and its picture. Its card says what goes and asks, when you made a Doc from
   this slate before, whether to make a new one or update that one. Approve makes it.
-- **Google Slides** (Export > Save to, or Present > Make Google Slides): one slide per step of the
+- **Google Slides** (Export > Save to, or Present > Make Google Slides). In Export you choose the kind.
+  *Editable* sends the whole slate as one slide of shapes and text you can change: Slatebox writes the
+  same PowerPoint file as Export > PowerPoint > Editable notes, and Google Drive turns it into Slides
+  (`google.exportEditableSlides`). It needs no presentation. Lines are not attached to their notes, and
+  fonts Google doesn't have are swapped. *Exact pictures* sends one slide per step of the
   slate's presentation, each its picture and title, after its card. Docs and Slides take pictures drawn
   in your browser, so they run from your click in the app; a token is refused (`runs_in_app`).
   Docs and Slides export need edit rights on the slate. Google fetches the picture from this server

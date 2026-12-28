@@ -95,6 +95,7 @@ test('no slide, PDF page or PowerPoint slide of a step in 3D shows it, nor the l
   const look = async (at) => {
     const { tab, press } = await dialog(t, true, at, plainTalk), out = {}
     for (const name of ['steps', 'link']) out[name] = await Promise.all((await tab.evaluate((one) => window.pictures[one](), name)).map((text, i) => { assert.ok(text.length > 100, `${name} ${i + 1} is a picture: "${text}"`); return hues(sharp, Buffer.from(text, 'base64'), HUES) }))
+    await tab.locator('[data-export-pptx]').click() // (its menu: Editable notes, or the presentation's slides)
     out.pptx = await pptxPictures((await press(tab.locator('[data-export-deck-pptx]'))).bytes)
     await tab.getByRole('button', { name: 'More PDF downloads' }).click()
     out.pdf = await pdfPictures((await press(tab.locator('[data-export-deck-pdf]'))).bytes)
@@ -127,6 +128,18 @@ const wornTalk = (stored) => {
   }
   return { slate: dressed, row: { viewpoints: deck.steps, deck, style } }
 }
+
+test('nor has the SVG for design tools a word of it, whose text stays text', { skip, timeout: 240000 }, async (t) => {
+  const drawn = async (whole, at) => {
+    const { tab, press } = await dialog(t, whole, at)
+    await tab.locator('[data-export-svg]').click()
+    return (await press(tab.locator('[data-export-svg-design]'))).bytes.toString('utf8')
+  }
+  const answered = await drawn(true, 'yes'), hidden = await drawn(true, 'tray')
+  assert.match(answered, /quokka/i, 'answered: its words are there to be found')
+  assert.doesNotMatch(hidden, /quokka/i)
+  assert.deepEqual(site.errors, [])
+})
 
 test('a slate that wears a style: a caption that quotes the hidden note is on no page of a step in 3D', { skip, timeout: 240000 }, async (t) => {
   if (!site.graphics || /swiftshader|llvmpipe|software/i.test(site.graphics)) return t.skip(browserSkip(`this browser has no graphics chip (${site.graphics || 'no WebGL2'})`))

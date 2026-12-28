@@ -22,6 +22,7 @@ import { breaksOf, familiesOf, languageOf, lettersOf, plainText, RIGHT_TO_LEFT, 
 import { cardPalette } from '../../imports/api/common/learn/public-catalog.mjs'
 import { SvgRenderError } from '../common/svg-pictures.mjs'
 import { plainColor } from '../../imports/api/common/svg-values.mjs'
+import { plainXmlText } from '../../imports/api/common/plain-xml.mjs'
 
 export const OG_SIZE = Object.freeze({ width: 1200, height: 630 })
 const LEFT = 72
@@ -35,7 +36,7 @@ export const OG_FACES = Object.freeze({
   mono: ['ibm-plex-mono', 'ibm-plex-mono', 700],
 })
 
-const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+const esc = (value) => plainXmlText(value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 
 // Where public/fonts is: the Meteor bundle's browser assets (programs/web.browser/app/fonts), else the source tree
 // above the working directory (the node tests).

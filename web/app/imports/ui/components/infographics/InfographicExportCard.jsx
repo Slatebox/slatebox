@@ -20,6 +20,7 @@ import Typography from '@mui/material/Typography'
 import { PNG_SCALES, THEME_FONTS } from '../../../api/common/infographics/contract.mjs'
 import { missingPicturesWords } from '../../common/exportPictures.mjs'
 import useOutsideApps from '../../common/useOutsideApps'
+import PhotosComing, { usePhotoWait } from '../../common/PhotosComing.jsx'
 import { a11yOf, CANVA_LABELS, EXPORT_LABELS, exportNameOf, frameOf, recordOf, unapprovedFacts, usedFontsOf } from './infographic-export.mjs'
 
 const svgText = (out) => (typeof out === 'string' ? out : out?.svg || '')
@@ -29,6 +30,7 @@ export default function InfographicExportCard({ slateJSON, shareId, onExport, sa
   const [scale, setScale] = useState(2)
   const [busy, setBusy] = useState('')
   const [canva, setCanva] = useState(null)
+  const { waiting, coming } = usePhotoWait()
   const json = slateJSON()
   const record = recordOf(json)
   if (!record) return null
@@ -42,7 +44,7 @@ export default function InfographicExportCard({ slateJSON, shareId, onExport, sa
     try {
       await fn()
     } catch (error) {
-      say(error?.reason || error?.message || 'The export could not be made.')
+      say(error?.canceled ? 'Canceled. No file was made.' : error?.reason || error?.message || 'The export could not be made.')
     } finally {
       setBusy('')
     }
@@ -64,13 +66,13 @@ export default function InfographicExportCard({ slateJSON, shareId, onExport, sa
   const portable = async () => ({ frame, mode: 'portable', embedFonts: await fonts(), a11y: a11yOf(record) || undefined })
 
   const downloadSvg = (design) => run(design ? 'svg-design' : 'svg', async () => {
-    const svg = svgText(await draw('svg', design ? { frame, mode: 'designTools' } : await portable()))
+    const svg = svgText(await draw('svg', design ? { frame, mode: 'designTools', wait: waiting() } : await portable()))
     if (!svg) throw new Error('The SVG could not be drawn.')
     save(new TextEncoder().encode(svg), exportNameOf(name, design ? 'svg-design' : 'svg'), 'image/svg+xml')
     say(design ? 'Saved the SVG for design tools.' : 'Saved the SVG.', hidden() || undefined)
   })
   const downloadPng = () => run('png', async () => {
-    const dataUrl = await draw('png', { ...(await portable()), scale })
+    const dataUrl = await draw('png', { ...(await portable()), scale, wait: waiting() })
     if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/png')) throw new Error('The PNG could not be drawn at this size. Try a smaller size.')
     const a = document.createElement('a')
     a.href = dataUrl
@@ -87,7 +89,7 @@ export default function InfographicExportCard({ slateJSON, shareId, onExport, sa
     say('Saved the PowerPoint file. Every part is a shape or text you can edit.', made.warnings?.join(' ') || undefined)
   })
   const sendToCanva = (target) => run(`canva-${target}`, async () => {
-    const svg = target === 'graphic' ? svgText(await draw('svg', { frame, mode: 'designTools' })) : undefined
+    const svg = target === 'graphic' ? svgText(await draw('svg', { frame, mode: 'designTools', wait: waiting() })) : undefined
     const sent = await Meteor.callAsync('infographics.sendToCanva', { shareId, target, ...(svg && { svg }) })
     setCanva(sent)
     if (sent.needsConnect) say('Connect Canva on the Integrations page to send it straight there, or download the file and drop it into Canva.')
@@ -121,6 +123,7 @@ export default function InfographicExportCard({ slateJSON, shareId, onExport, sa
         </Box>
       )}
       {busy && <Typography variant="caption" color="text.secondary" role="status">Working on it…</Typography>}
+      {busy && <PhotosComing {...coming} />}
       {canva && (
         <Typography variant="body2" role="status">
           {canva.url && <><Link href={canva.url} target="_blank" rel="noopener noreferrer">Open in Canva</Link>{' · '}</>}

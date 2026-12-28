@@ -48,7 +48,7 @@ export const ALWAYS_FOR_AGENTS = /^(?:solids|designs|pictures|make)\.|^slates\.a
 export const CAPABILITIES = Object.freeze({
   slates: { guide: 'conversation.md', actions: `
       get live view create applyOperations issueInvite revokeInvite updateSettings copy exportMermaid saveToCanva importMermaid importDiagram checkMove undo
-      redo list delete addMedia addPhoto addPicture attest notesTo takeNotes` },
+      redo list delete addMedia addPhoto addPicture attest notesTo takeNotes editablePowerPoint` },
   designs: { guide: 'designs-for-agents.md', actions: 'starters start check export' },
   solids: { guide: '3d-slates.md', actions: 'check export picture' },
   drawings: { guide: 'designs-for-agents.md', actions: 'create place list update remove recolor' },
@@ -154,7 +154,7 @@ export const CAPABILITIES = Object.freeze({
   canva: { guide: 'canva.md', actions: 'status connect disconnect designs importDesign' },
   integrations: { guide: 'integrations.md', actions: 'list discover useKey connect review setRule setActing allowChanges disconnect invite applyRules slateSetting setSlateSetting connectLink connectables' },
   places: { guide: 'integrations.md', actions: 'list run saveTo pending settlePending hide suggested keepSuggested notNowSuggested restore resumeStart resumeTake addStep listLibrary result' },
-  google: { guide: 'integrations.md', actions: 'status connect saveToDrive exportDoc lastDoc exportSlides importFile slateFiles attachFiles' },
+  google: { guide: 'integrations.md', actions: 'status connect saveToDrive exportDoc lastDoc exportSlides exportEditableSlides importFile slateFiles attachFiles' },
   slack: { actions: 'status connect' },
   linear: { actions: 'status connect disconnect' },
   cards: { guide: 'synced-cards.md', actions: 'bind sync' },
@@ -189,7 +189,7 @@ export const NOT_BY_AGENTS = Object.freeze([
   { kind: 'decision', handOver: 'rosters.status', actions: 'rosters.deleteStudent', why: 'Deleting a student\'s records for good is the school\'s press (personOnly).' },
   { kind: 'decision', actions: 'learn.certificateMoveStatus learn.requestCertificateMove learn.previewCertificateMove learn.confirmCertificateMove', why: 'A student moves their own certificates to an account of their own, confirmed from their own email: nobody and nothing does it for them.' },
   { kind: 'decision', handOver: 'rosters.status', actions: 'rosters.setCertificateMoves', why: 'Whether students may take their certificates along is the school\'s own word, in the roster settings.' },
-  { kind: 'outside', handOver: 'places.saveTo', actions: 'google.saveToDrive google.exportDoc google.exportSlides', why: 'Writes into the person\'s Google Drive. The agent leaves the card with places.saveTo; the person presses Save.' },
+  { kind: 'outside', handOver: 'places.saveTo', actions: 'google.saveToDrive google.exportDoc google.exportSlides google.exportEditableSlides', why: 'Writes into the person\'s Google Drive. The agent leaves the card with places.saveTo; the person presses Save.' },
   // the person's press
   { kind: 'consent', handOver: 'integrations.connectLink', actions: 'classroom.connect canva.connect connectors.signIn connectors.signInStatus integrations.connect integrations.useKey integrations.allowChanges google.connect slack.connect linear.connect miro.connect microsoft.connect vanta.connect evidence.connect places.resumeStart places.resumeTake', why: 'Signing in to another service, and saying what it may do, is the person\'s.' },
   { kind: 'consent', actions: 'canva.disconnect integrations.disconnect linear.disconnect miro.disconnect microsoft.disconnect vanta.disconnect evidence.disconnect', why: 'Ending a connection the person made. An agent can take an integration off a slate (connectors.disconnect).' },
@@ -212,6 +212,7 @@ export const NOT_BY_AGENTS = Object.freeze([
   { kind: 'agents', actions: 'exec.run exec.get', why: 'A script does not start or read scripts. The exec tool, REST and the CLI run them.' },
   { kind: 'covered', by: 'slates.list', actions: 'slates.notesTo', why: 'The slates a name may mean, for the card in chat. An agent finds them with slates.list.' },
   { kind: 'covered', by: 'presentations.create', actions: 'presentations.createForSlate', why: 'The same presentation, by the route the Zapier and Make apps call.' },
+  { kind: 'covered', by: 'infographics.export', actions: 'slates.editablePowerPoint', why: 'Editable notes in the Export window. An agent\'s export_infographic makes the same file of any slate it can read.' },
   { kind: 'covered', by: 'comments.add', actions: 'comments.start', why: 'A comment on a new bubble, from "Comment" in "+". An agent comments on a note, one it adds first if need be.' },
   { kind: 'covered', by: 'recipes.undoRun', actions: 'recipes.undoPlan', why: 'What the window before Undo this run says goes back and stays. An agent\'s undoRun shows its person the same first (its peek).' },
   { kind: 'counts', actions: 'audit.recordDownload growth.prompt', why: 'The page\'s own note of a click.' },

@@ -219,8 +219,14 @@ export function onHiddenChange(slate, changed) {
   return () => { all.delete(tell) }
 }
 
-/** What a person who has saved a file is told of them ('' when there are none). */
-export const hiddenWords = (slate) => waitingWords(hiddenNotes(slate).size).map((words) => `${words}.`).join('')
+/** What a person who has saved a file is told of them ('' when there are none). ids: the notes it was asked of, when not the whole slate. */
+export const hiddenWords = (slate, ids = null) => waitingWords([...hiddenNotes(slate)].filter((id) => !ids || ids.includes(id)).length).map((words) => `${words}.`).join('')
+
+/** Of the notes a file is asked of (ids), those it may show: a selection is made in one sweep, and the file goes to people who have not answered. */
+export const shownOf = (slate, ids) => { const hidden = hiddenNotes(slate); return ids.filter((id) => !hidden.has(id)) }
+
+/** Said when that leaves none. */
+export const ONLY_HIDDEN = 'The notes you selected stay hidden until their board is answered.'
 
 /** A saved slate ({ options, nodes }) without them, what a style wrote out of them, and their lines. */
 export function withoutHidden(json, slate) {

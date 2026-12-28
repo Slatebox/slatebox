@@ -6,6 +6,10 @@
 //       -> the Save to card (the Export dialog's own card for that entry); its button runs on the person's click
 //   "download as PDF", "export as PNG", "download as PowerPoint", "save as draw.io"
 //       -> the Download card (format chips, Download)
+//   "a PowerPoint I can edit", "SVG for design tools", "copy this for a design tool", "a PNG with a clear background",
+//   "the selected notes as a PNG", "a PDF on A2"
+//       -> the same card, on that kind of the file (askedOf): the Export dialog's own kinds; a kind the file does not
+//          come in ("an editable PDF") is said on the card, never dropped (unmetKinds)
 //   "give me the Mermaid" -> the Mermaid card (the text, Copy, Download)
 //   "make an embed", "embed code" -> the Embed card (the code, Copy; says so when the slate is private)
 // Where a slate is saved to is never a vendor list here: the words after "to" go to the Save to card,
@@ -44,11 +48,72 @@ export function formatOf(words) {
   return null
 }
 
-/** The Download card's call for one format: { action, input } (the registry action the person's click runs). whole: the whole slate was asked for, so a design's PDF is not its pages alone. */
-export function downloadCall(format, shareId, { whole = false } = {}) {
+// What a file is asked to be, said beside its format: a kind the Export dialog has too. Each is read, then taken
+// out of the words, so what is left names the file alone ("a PNG with a clear background" is "a PNG").
+const DESIGN_TOOL = String.raw`(?:(?:an?|my|our)\s+)?(?:design\s+(?:tools?|apps?|programs?)|figma|illustrator|affinity|inkscape|sketch)`
+const PAPER = String.raw`(a[1-4]|18\s*(?:x|by|×)\s*24|24\s*(?:x|by|×)\s*36)(?:\s*(?:in|inch(?:es)?))?`
+const ASKED = [
+  ['editable', new RegExp(String.raw`\s+(?:for|(?:to|(?:that\s+)?(?:i|we)\s+can)\s+(?:edit|open|use)\s+in)\s+${DESIGN_TOOL}\b`, 'i')],
+  ['editable', /\s+with\s+editable\s+(?:notes|shapes|text)\b/i],
+  ['editable', /\s+(?:(?:that|which|so)\s+)?(?:i|we)\s+can\s+(?:(?:still|keep)\s+)?edit(?:ing)?$/i],
+  ['editable', /\beditable\s+(?=\S)/i],
+  ['clear', /\s+(?:with|on)\s+(?:an?\s+)?(?:clear|transparent|no)\s+background\b/i],
+  ['clear', /\b(?:clear|transparent)\s+(?=(?:png|image|picture)\b)/i],
+  ['selected', /\b(?:only\s+)?(?:the\s+|my\s+)?(?:selected\s+notes?|selection)\b(?:\s+only)?/i, 'this'],
+  ['paper', new RegExp(String.raw`\s+(?:on|in|at)\s+(?:an?\s+)?${PAPER}(?:\s+(?:paper|page|sheet|poster|size))?\b`, 'i')],
+  ['paper', new RegExp(String.raw`\b${PAPER}\s+(?=(?:pdf|poster\s+pdf)\b)`, 'i')],
+]
+/** The kinds said beside a format, and the words without them: { words, editable?, clear?, selected?, paper? }. */
+export function askedOf(said) {
+  const out = { words: said }
+  for (const [kind, words, left = ''] of ASKED) {
+    const m = words.exec(out.words)
+    if (!m) continue
+    out[kind] = kind === 'paper' ? m[1].toLowerCase().replace(/\s*(?:x|by|×)\s*/, 'x') : true
+    out.words = out.words.replace(words, left).trim()
+  }
+  return out
+}
+const KINDS = { pptx: ['editable'], svg: ['editable', 'selected'], png: ['clear', 'selected'], pdf: ['paper', 'selected'] }
+const ALL_KINDS = ['editable', 'clear', 'selected', 'paper']
+/** Whether a format comes in a kind (the Download card's boxes). */
+export const comesIn = (format, kind) => Boolean(KINDS[format]?.includes(kind))
+/** Every kind that was asked for, whatever the format: the card says which of them the file cannot be. */
+const kindsAsked = (asked) => Object.fromEntries(ALL_KINDS.filter((k) => asked[k]).map((k) => [k, asked[k]]))
+const labelOf = (format) => DOWNLOAD_FORMATS.find((f) => f.id === format)?.label || 'file'
+const UNMET = {
+  editable: (format) => (['pdf', 'png'].includes(format) ? `A ${labelOf(format)} cannot be edited. For a file you can edit, pick PowerPoint (Editable notes) or SVG (For design tools).` : null),
+  clear: () => 'Only a PNG can have a clear background.',
+  selected: (format) => `The ${labelOf(format)} file has the whole slate. For the selected notes only, pick PDF, PNG or SVG.`,
+  paper: () => 'Only a PDF comes on a paper size.',
+}
+/** What was asked for that this format cannot be, in the Download card's words. */
+export const unmetKinds = (format, asked = {}) => (labelOf(format) === 'file' ? [] : ALL_KINDS.filter((k) => asked?.[k] && !comesIn(format, k)).map((k) => UNMET[k](format)).filter(Boolean))
+/** Only the kinds this format comes in. */
+const kindsFor = (format, asked) => Object.fromEntries((KINDS[format] || []).filter((k) => asked[k]).map((k) => [k, asked[k]]))
+
+/**
+ * The Download card's call for one format: { action, input } (the registry action the person's click runs), or
+ * { draw } for a kind only the open slate can be drawn as (a design SVG, a PNG on a clear background, a poster PDF, the
+ * selected notes only). asked.whole: the whole slate was asked for, so a design's PDF is not its pages alone.
+ */
+export function downloadCall(format, shareId, asked = {}) {
   const found = DOWNLOAD_FORMATS.find((f) => f.id === format)
   if (!found) return null
-  return { action: found.action, input: { shareId, format: found.id, ...(whole && found.id === 'pdf' && { layout: 'fit' }) }, tool: found.tool }
+  const kinds = kindsFor(format, asked)
+  if (format === 'pptx' && kinds.editable) return { action: 'slates.editablePowerPoint', input: { shareId }, tool: 'export_infographic' }
+  if (kinds.paper === 'a4' && !kinds.selected) return { action: found.action, input: { shareId, format, paper: 'a4' }, tool: found.tool }
+  if (Object.keys(kinds).length) return { draw: { format, ...kinds }, tool: found.tool }
+  return { action: found.action, input: { shareId, format: found.id, ...(asked.whole && format === 'pdf' && { layout: 'fit' }) }, tool: found.tool }
+}
+
+/**
+ * What the slate open on a page is drawn as for one format, by the Export dialog's own makers (drawnDownload.js), or null
+ * for a file only the server writes. The server's PDF, PNG, SVG and slides leave the photos out; these hold them.
+ */
+export function drawnHere(format, asked = {}) {
+  if (!['pdf', 'png', 'svg', 'pptx'].includes(format) || (format === 'pptx' && asked.editable)) return null
+  return { format, ...kindsFor(format, asked), ...(asked.whole && format === 'pdf' && { whole: true }) }
 }
 
 // ---------- the Save to entries' names (enterprise code registers them; none where it does not run) ----------
@@ -123,10 +188,15 @@ const AWAY = /\s+(?:(?:that|which|so)\s+)?(?:(?:i|we)\s+can\s+(?:download|share|
 const FILE = /\s(?:file|version|copy)$/i
 const KIND = String.raw`pdfs?|png|jpe?g|image|picture|screenshot|svg|power\s*point|pptx?|keynote|excalidraw|draw\s*\.?\s*io|diagrams\.net|mermaid`
 const ONLY_KIND = new RegExp(String.raw`^(?:(?:an?|the|some)\s+)?(?:${KIND})(?:\s+(?:file|version|copy|document|deck|slides|presentation))?$`, 'i')
+// "copy this for a design tool", "copy to a design tool": the design SVG, with Copy for design tools beside its Download
+const COPY_DESIGN = re(String.raw`copy\s+${what}\s*(?:as\s+(?:an?\s+)?svg\s+)?(?:for|to|into)\s+${DESIGN_TOOL}`)
 // "download", "export", "export this slate": the Download card, a format still to pick
 const DOWNLOAD_ONLY = re(String.raw`(?:download|export)\s*${what}`)
 // "download the slides", "export the deck as a file": the slate's presentation (PowerPoint)
 const WHOLE = /\b(?:(?:whole|entire)\s+(?:slate|board|canvas|whiteboard|diagram|drawing)|everything)\b/i
+// "a PowerPoint I can edit", "an SVG for design tools", "a PDF on A2", "the selected notes as a PNG": no word asks for it,
+// but the kind of file said beside the format does. A format alone ("a PDF") does not, and neither does anything else named.
+const BARE = /^(?:(?:just|only)\s+)?(?:this\s+as\s+)?(.+?)(?:\s+of\s+this)?$/i
 const PRESENTATION = /^(?:the\s+|my\s+|our\s+|this\s+)?(?:slides?|deck|presentation)$/i
 
 // "export to Canva", "save this to Google Drive", "send it over to Gamma", "put it in my Drive",
@@ -148,6 +218,13 @@ const TRAILING = /\s+(?:for\s+(?:me|us)|right\s+now|now|please|pls|thanks|thank\
 const destinationOf = (said) => { let to = String(said ?? '').trim(); for (let i = 0; i < 3; i += 1) to = to.replace(TRAILING, '').trim(); return to }
 // "make Google Slides", "create a Canva design from this", "turn this into a Google Doc"
 const MAKE = re(String.raw`(?:make|create|turn\s+${what}\s+into|convert\s+${what}\s+(?:to|into))\s+(.+?)`)
+
+// The Download card's match: the format with every kind asked for (the card says which it cannot be). PowerPoint is the
+// slate's presentation: its own action and tool (exports.presentation, export_presentation).
+function downloadMatch(format, asked) {
+  const call = downloadCall(format, null, asked)
+  return { args: { format, ...kindsAsked(asked), ...(asked.whole && { whole: true }) }, ...(call.action && { actionId: call.action }), mcpTool: call.tool }
+}
 
 const firstMatch = (patterns, message) => patterns.some((p) => p.test(message))
 // The names a row reads tools by: the entries' own (or the test's ctx.saveToNames) and the gallery's cards.
@@ -184,22 +261,27 @@ export const EXPORT_ROWS = Object.freeze([
     mcpTool: 'export_slate',
     reply: (args) => EXPORT_WORDS.download(args?.format || null),
     match(message, ctx = {}) {
-      const said = clean(message)
+      const full = clean(message)
+      if (!short(full.replace(AWAY, ''))) return null
+      if (DOWNLOAD_ONLY.test(full)) return { args: { format: null, ...(WHOLE.test(full) && { whole: true }) } }
+      if (COPY_DESIGN.test(full)) return { args: { format: 'svg', editable: true } }
+      const asked = askedOf(full)
+      const said = asked.words
       const text = said.replace(AWAY, '')
-      if (!short(text)) return null
-      const all = WHOLE.test(said) && { whole: true }
-      if (DOWNLOAD_ONLY.test(said)) return { args: { format: null, ...all } }
+      if (asked.selected && DOWNLOAD_ONLY.test(said)) return { args: { format: null, selected: true } }
+      if (WHOLE.test(said)) asked.whole = true
+      // (an image or a picture may be one to draw, unless it is of the notes selected here)
+      const bare = destinationOf(BARE.exec(text)?.[1])
+      if (ONLY_KIND.test(bare) && (asked.selected || !/\b(?:image|picture|screenshot)\b/i.test(bare)) && Object.keys(kindsFor(formatOf(bare), asked)).length) return downloadMatch(formatOf(bare), asked)
       const taken = TAKE.map((p) => destinationOf(p.exec(text)?.[1])).filter(Boolean)
       const remade = destinationOf(REMAKE.exec(text)?.[1])
-      if (remade && (text !== said || FILE.test(remade))) taken.push(remade)
+      if (remade && (text !== said || said !== full || FILE.test(remade))) taken.push(remade)
       // a tool named with the format ("save it to my Drive as a PDF") is a Save to, not a download
       if (taken.some((words) => namesTool(words, toolsOf(ctx)))) return null
       const slides = taken.some((words) => PRESENTATION.test(words))
       const format = slides ? 'pptx' : formatOf(taken.find((words) => ONLY_KIND.test(words)))
       if (!format) return null
-      // PowerPoint is the slate's presentation: its own action and tool (exports.presentation, export_presentation).
-      const call = downloadCall(format, null)
-      return { args: { format, ...all }, actionId: call.action, mcpTool: call.tool }
+      return downloadMatch(format, asked)
     },
   }),
   Object.freeze({

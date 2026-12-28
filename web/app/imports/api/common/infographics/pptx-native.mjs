@@ -8,10 +8,18 @@
 //   Shadows: one outerShdw from the engine's ELEVATION_LAYERS (PowerPoint keeps one outer shadow per
 //     shape: the wide layer, with both layers' strength). Glow: a:glow.
 //   Text: real runs in the note's own font family, size, weight (bold from 600), italic, letter
-//     spacing, line height and color; uppercase as PowerPoint's All caps, so the words stay the
-//     words the person wrote. Lowercase and capitalize are written as the drawn characters.
+//     spacing, line height and color, each paragraph in its own (textLines); uppercase as PowerPoint's
+//     All caps, so the words stay the words the person wrote. Lowercase and capitalize are written as
+//     the drawn characters. The words sit where the canvas puts them (the engine's textArea: the
+//     shape's calm part, the note's textInset, textOffset), and a long word the canvas shrinks to
+//     keep whole is written at that size (the caller measures it: fitted).
+//   Scale: a slate larger than PowerPoint's largest slide is drawn smaller, everything on it alike:
+//     boxes, words, insets, borders, corners, shadows and glows.
 //   Pictures: artwork, icons and the hero as p:pic, the SVG itself (svgBlip) with a PNG fallback, the
-//     way PowerPoint 365 saves an SVG; a raster picture as its PNG or JPEG.
+//     way PowerPoint 365 saves an SVG; a raster picture as its PNG or JPEG, never stretched: whole inside
+//     its note, or cropped to it (imageFit cover), cut to the note's own outline with its border and
+//     shadow, as the canvas shows it, and any words on it over it. A photo that could not be had
+//     keeps its note, and is said. The same photo on several notes is in the file once.
 //   No native chart objects: a bar is a shape, as it is on the slate.
 //   Background: the slate's color or gradient as the slide's background; its glows as soft radial
 //     shapes behind everything. Paper grain is left out (said in the warnings).
@@ -35,7 +43,7 @@ export function infographicPptxBuilder() {
   // PowerPoint's slide size limits, in EMU: 1 inch to 56 inches a side.
   const MIN_SIDE = 914400
   const MAX_SIDE = 51206400
-  const MAX_TEXT = 20000
+  const MAX_TEXT = 300000
   const MAX_SHAPES = 2000
   const MAX_LINES = 3000
   const SVG_BLIP_EXT = '{96DAC541-7B7A-43D3-8B79-37D633B846F1}'
@@ -74,6 +82,7 @@ export function infographicPptxBuilder() {
   const xmlText = (value, max = MAX_TEXT) =>
     String(value ?? '')
       .slice(0, max)
+      .replace(/[\u000B\u000C]/g, ' ')
       .replace(FORBIDDEN, '')
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
@@ -190,20 +199,20 @@ export function infographicPptxBuilder() {
     const color = colorOf(olderFill(String(o.backgroundColor ?? DEFAULTS.backgroundColor)).stops[0]?.color)
     return color ? `<a:solidFill>${srgb(color, alpha)}</a:solidFill>` : '<a:noFill/>'
   }
-  function lineOf(o) {
+  function lineOf(o, fit = 1) {
     const width = num(o.borderWidth, DEFAULTS.borderWidth)
     const color = colorOf(o.borderColor ?? DEFAULTS.borderColor)
     if (!(width > 0) || !color) return '<a:ln><a:noFill/></a:ln>'
     const opacity = clamp(num(o.borderOpacity, 1), 0, 1) * clamp(num(o.opacity, 1), 0, 1)
     const style = String(o.borderStyle || '')
     const dash = style === 'dashed' || style === '-' || style === '--' ? 'dash' : style === 'dotted' || style === '.' ? 'sysDot' : style === '--.' || style === '-.' ? 'dashDot' : null
-    return `<a:ln w="${emu(width)}"><a:solidFill>${srgb(color, opacity)}</a:solidFill>${dash ? `<a:prstDash val="${dash}"/>` : ''}</a:ln>`
+    return `<a:ln w="${Math.max(1, emu(width * fit))}"><a:solidFill>${srgb(color, opacity)}</a:solidFill>${dash ? `<a:prstDash val="${dash}"/>` : ''}</a:ln>`
   }
-  function effectsOf(o) {
+  function effectsOf(o, fit = 1) {
     const parts = []
     const glow = o.glow && typeof o.glow === 'object' ? o.glow : null
     const glowColor = glow ? colorOf(glow.color) : null
-    if (glowColor) parts.push(`<a:glow rad="${emu(clamp(num(glow.radius, 8), 1, 60))}">${srgb(glowColor, clamp(num(glow.opacity, 0.5), 0, 1))}</a:glow>`)
+    if (glowColor) parts.push(`<a:glow rad="${emu(clamp(num(glow.radius, 8), 1, 60) * fit)}">${srgb(glowColor, clamp(num(glow.opacity, 0.5), 0, 1))}</a:glow>`)
     const layers = ELEVATION_LAYERS[o.elevation] || []
     if (layers.length) {
       // One outer shadow: the wide layer's offset and blur, as strong as both layers together.
@@ -212,7 +221,7 @@ export function infographicPptxBuilder() {
       const shadow = colorOf(o.shadowColor || '#0b1220') || { hex: '0B1220', alpha: 1 }
       const dist = Math.hypot(wide.dx, wide.dy)
       const dir = dist ? ((int((Math.atan2(wide.dy, wide.dx) * 180) / Math.PI) % 360) + 360) % 360 : 90
-      parts.push(`<a:outerShdw blurRad="${emu(wide.blur)}" dist="${emu(dist)}" dir="${dir * 60000}" algn="t" rotWithShape="0">${srgb(shadow, strength)}</a:outerShdw>`)
+      parts.push(`<a:outerShdw blurRad="${emu(wide.blur * fit)}" dist="${emu(dist * fit)}" dir="${dir * 60000}" algn="t" rotWithShape="0">${srgb(shadow, strength)}</a:outerShdw>`)
     }
     // A sticky note's post-it shadow (server/infographics/export.mjs hands the note over as its outline), as the canvas draws it: 4 below, soft for 2, black at half strength.
     else if (o.stickyShadow) parts.push(`<a:outerShdw blurRad="${emu(4)}" dist="${emu(4)}" dir="5400000" algn="t" rotWithShape="0">${srgb({ hex: '000000', alpha: 1 }, 0.5)}</a:outerShdw>`)
@@ -402,18 +411,37 @@ export function infographicPptxBuilder() {
     }).join('')
     return `<a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l="0" t="0" r="r" b="b"/><a:pathLst><a:path w="${int(w)}" h="${int(h)}"${open ? ' fill="none"' : ''}>${body}</a:path></a:pathLst></a:custGeom>`
   }
-  /** The note's outline: { xml, kind } where kind is preset, polygon, path or box (an unknown named shape, drawn as its box). */
-  function geometryOf(o, w, h) {
-    const raw = String(o.vectorPath || o.shape || 'rectangle').trim()
+  /** A rounded rectangle's corner radius in canvas units, or 0. */
+  const radiusOf = (name) => (name === 'stickynote' ? 3 : name === 'roundedrectangle' ? ROUNDED_RADIUS : 0)
+  const outlineName = (o) => String(o.vectorPath || o.shape || 'rectangle').trim()
+  /** An ellipse in a w x h box as four curves. */
+  function ellipseSegments(cx, cy, rx, ry) {
+    const k = 0.5522847498
+    return [
+      { c: 'M', p: [cx + rx, cy] },
+      { c: 'C', p: [cx + rx, cy + k * ry, cx + k * rx, cy + ry, cx, cy + ry] },
+      { c: 'C', p: [cx - k * rx, cy + ry, cx - rx, cy + k * ry, cx - rx, cy] },
+      { c: 'C', p: [cx - rx, cy - k * ry, cx - k * rx, cy - ry, cx, cy - ry] },
+      { c: 'C', p: [cx + k * rx, cy - ry, cx + rx, cy - k * ry, cx + rx, cy] },
+      { c: 'Z' },
+    ]
+  }
+  /** The note's outline: { xml, kind } where kind is preset, polygon, path or box (an unknown named shape, drawn as its box). w and h in EMU, already scaled by fit. */
+  function geometryOf(o, w, h, fit = 1) {
+    const raw = outlineName(o)
     const name = raw.toLowerCase()
     if (/^m/i.test(raw)) {
       const xml = custGeom(pathSegments(raw), w, h)
       if (xml) return { xml, kind: 'path' }
     }
+    // A circle on a note that is not square stays round, in the middle, as the canvas draws it.
+    if (name === 'circle' && Math.abs(w - h) > 0.01 * Math.min(w, h)) {
+      const r = Math.min(w, h) / 2
+      return { xml: custGeom(ellipseSegments(w / 2, h / 2, r, r), w, h, { x: 0, y: 0, w, h }), kind: 'path' }
+    }
     if (name === 'ellipse' || name === 'circle') return { xml: '<a:prstGeom prst="ellipse"><a:avLst/></a:prstGeom>', kind: 'preset' }
     if (name === 'roundedrectangle' || name === 'stickynote') {
-      const r = name === 'stickynote' ? 3 : ROUNDED_RADIUS
-      const adj = clamp(int(((r * PX) / Math.max(1, Math.min(w, h))) * 100000), 0, 50000)
+      const adj = clamp(int(((radiusOf(name) * PX * fit) / Math.max(1, Math.min(w, h))) * 100000), 0, 50000)
       return { xml: `<a:prstGeom prst="roundRect"><a:avLst><a:gd name="adj" fmla="val ${adj}"/></a:avLst></a:prstGeom>`, kind: 'preset' }
     }
     if (POLYGONS[name]) {
@@ -425,7 +453,146 @@ export function infographicPptxBuilder() {
     return { xml: '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>', kind: name === 'rectangle' || name === 'rect' || name === 'square' ? 'preset' : 'box' }
   }
 
+  /** The note's outline as closed polygons in a w x h box (any unit), curves as short straight steps. radius: a rounded corner in that unit. */
+  function outlinePolygons(o, w, h, radius) {
+    const raw = outlineName(o)
+    const name = raw.toLowerCase()
+    let segments = null
+    let box = { x: 0, y: 0, w, h }
+    if (/^m/i.test(raw)) {
+      segments = pathSegments(raw)
+      box = curveBounds(segments)
+    }
+    if (!segments || !box) {
+      box = { x: 0, y: 0, w, h }
+      if (name === 'circle') segments = ellipseSegments(w / 2, h / 2, Math.min(w, h) / 2, Math.min(w, h) / 2)
+      else if (name === 'ellipse') segments = ellipseSegments(w / 2, h / 2, w / 2, h / 2)
+      else if (POLYGONS[name]) segments = [...POLYGONS[name].map(([x, y], i) => ({ c: i ? 'L' : 'M', p: [x * w, y * h] })), { c: 'Z' }]
+      else {
+        const r = Math.min(radiusOf(name) ? radius : 0, w / 2, h / 2)
+        const k = r * (1 - 0.5522847498)
+        segments = r
+          ? [{ c: 'M', p: [r, 0] }, { c: 'L', p: [w - r, 0] }, { c: 'C', p: [w - k, 0, w, k, w, r] }, { c: 'L', p: [w, h - r] }, { c: 'C', p: [w, h - k, w - k, h, w - r, h] }, { c: 'L', p: [r, h] }, { c: 'C', p: [k, h, 0, h - k, 0, h - r] }, { c: 'L', p: [0, r] }, { c: 'C', p: [0, k, k, 0, r, 0] }, { c: 'Z' }]
+          : [{ c: 'M', p: [0, 0] }, { c: 'L', p: [w, 0] }, { c: 'L', p: [w, h] }, { c: 'L', p: [0, h] }, { c: 'Z' }]
+      }
+    }
+    const at = (x, y) => [((x - box.x) / (box.w || 1)) * w, ((y - box.y) / (box.h || 1)) * h]
+    const polygons = []
+    let now = null
+    for (const seg of segments) {
+      if (seg.c === 'M') polygons.push((now = [at(seg.p[0], seg.p[1])]))
+      else if (seg.c === 'L' && now) now.push(at(seg.p[0], seg.p[1]))
+      else if (seg.c === 'C' && now) {
+        const p0 = now[now.length - 1]
+        const [p1, p2, p3] = [at(seg.p[0], seg.p[1]), at(seg.p[2], seg.p[3]), at(seg.p[4], seg.p[5])]
+        for (let i = 1; i <= 16; i += 1) {
+          const t = i / 16
+          const u = 1 - t
+          now.push([0, 1].map((k) => u ** 3 * p0[k] + 3 * u * u * t * p1[k] + 3 * u * t * t * p2[k] + t ** 3 * p3[k]))
+        }
+      }
+    }
+    return polygons.filter((points) => points.length > 2)
+  }
+  /** One polygon cut to an upright box (Sutherland-Hodgman). */
+  function cutToBox(points, { x, y, w, h }) {
+    let out = points
+    for (const [axis, limit, sign] of [[0, x, 1], [0, x + w, -1], [1, y, 1], [1, y + h, -1]]) {
+      const input = out
+      out = []
+      input.forEach((point, i) => {
+        const before = input[(i + input.length - 1) % input.length]
+        const inside = (p) => (p[axis] - limit) * sign >= 0
+        if (inside(point) !== inside(before)) {
+          const t = (limit - before[axis]) / (point[axis] - before[axis])
+          out.push([0, 1].map((k) => before[k] + t * (point[k] - before[k])))
+        }
+        if (inside(point)) out.push(point)
+      })
+    }
+    return out
+  }
+  /** The part of a w x h note's outline that lies on a photo smaller than it, as the photo's own outline (box: the photo's place on the note, EMU). */
+  function photoOutline(o, { w, h }, box, fit) {
+    const plain = '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>'
+    const cut = outlinePolygons(o, w, h, ROUNDED_RADIUS * PX * fit).map((points) => cutToBox(points, box)).filter((points) => points.length > 2)
+    const area = (points) => Math.abs(points.reduce((sum, [x, y], i) => { const [nx, ny] = points[(i + 1) % points.length]; return sum + x * ny - nx * y }, 0) / 2)
+    if (!cut.length || (cut.length === 1 && area(cut[0]) > 0.9995 * box.w * box.h)) return plain
+    const segments = cut.flatMap((points) => [...points.map((p, i) => ({ c: i ? 'L' : 'M', p })), { c: 'Z' }])
+    return custGeom(segments, box.w, box.h, box) || plain
+  }
+
   // ---- text -----------------------------------------------------------------------------------
+
+  // Notes whose link badge sits in the top right corner: the words keep clear of it (the engine's cornerBadged).
+  const CORNER_SHAPES = ['rectangle', 'rect', 'square', 'roundedrectangle', 'stickynote']
+  /**
+   * Where the canvas puts a note's words (the engine's textArea, placeArea and centerText), in canvas units, as the text
+   * insets of its PowerPoint shape: { left, right, top, bottom, wrap (the width the canvas wraps at), room (the width
+   * PowerPoint has), area: { w, h } (what the words must fit) }. textBox: a custom outline's calm area, measured by the
+   * caller when the note keeps none.
+   */
+  function textPlaceOf(o, textBox = null) {
+    const { w: W, h: H } = boxOf(o)
+    const path = String(o.vectorPath || '').trim()
+    const shape = String(o.shape && o.shape !== 'custom' ? o.shape : /^m/i.test(path) ? 'custom' : path || 'rectangle').toLowerCase()
+    const custom = shape === 'custom' && (o.fillRule === 'evenodd' || o.fillRule === 'nonzero' || o.textBox !== undefined || Boolean(o.shapeRef))
+    const t = o.textInset && typeof o.textInset === 'object' ? o.textInset : {}
+    const side = (v) => clamp(num(v, 0), 0, 0.45)
+    const [il, ir, it, ib] = [side(t.left), side(t.right), side(t.top), side(t.bottom)]
+    const narrowed = (a) => ({ x: a.x + a.w * il, y: a.y + a.h * it, w: a.w * (1 - il - ir), h: a.h * (1 - it - ib) })
+    let area
+    let place
+    if (custom) {
+      const given = o.textBox || textBox
+      const b = given && [given.x, given.y, given.w, given.h].every((v) => typeof v === 'number' && Number.isFinite(v)) ? given : { x: 0.25, y: 0.25, w: 0.5, h: 0.5 }
+      area = narrowed({ x: b.x * W, y: b.y * H, w: b.w * W, h: b.h * H })
+      place = area
+    } else {
+      const share = shape.includes('diamond') ? 0.6 : shape.includes('triangle') ? 0.55 : shape.includes('star') ? 0.5 : shape.includes('ellipse') || shape.includes('circle') ? 0.82 : 1
+      const badge = o.link?.show && o.link.data && !o.svgContent && W >= 140 && (CORNER_SHAPES.includes(shape) || /^m\s*[\d.]+[\s,]+0\s*h\s*[\d.]+/i.test(path)) ? 28 : 0
+      area = narrowed({ x: (W * (1 - share)) / 2 + badge, y: (H * (1 - share)) / 2, w: W * share - 2 * badge, h: H * share })
+      place = narrowed({ x: 0, y: 0, w: W, h: H })
+    }
+    const wrap = Math.max(24, area.w - 14)
+    // A v1 note's textOffset is a measurement (it has a width or height), never a nudge.
+    const nudge = o.textOffset && typeof o.textOffset === 'object' && o.textOffset.width === undefined && o.textOffset.height === undefined ? o.textOffset : {}
+    const dx = num(nudge.x, 0)
+    const dy = num(nudge.y, 0)
+    // PowerPoint's words may take two units more than the canvas's: its letters are not measured the same.
+    const slack = 2
+    let left
+    let right
+    if (o.textXAlign === 'left') {
+      left = place.x + PAD_Y + dx
+      right = W - left - wrap - slack
+    } else if (o.textXAlign === 'right') {
+      right = W - (place.x + place.w - PAD_Y + dx)
+      left = W - right - wrap - slack
+    } else {
+      const center = place.x + place.w / 2 + dx
+      left = center - (wrap + slack) / 2
+      right = W - center - (wrap + slack) / 2
+      if (right < 0) { left -= right; right = 0 } else if (left < 0) { right -= left; left = 0 }
+    }
+    let top = PAD_Y
+    let bottom = PAD_Y
+    if (o.textYAlign === 'top') top = place.y + PAD_Y + dy
+    else if (o.textYAlign === 'bottom') bottom = H - (place.y + place.h - PAD_Y + dy)
+    else {
+      const off = 2 * (place.y + place.h / 2 + dy) - H
+      if (off > 0) top += off
+      else bottom -= off
+    }
+    // A preset outline keeps words inside its own text rectangle already; a path's is its whole box.
+    const outline = /^m/i.test(outlineName(o)) ? '' : outlineName(o).toLowerCase()
+    const round = outline === 'ellipse' || (outline === 'circle' && Math.abs(W - H) <= 0.01 * Math.min(W, H))
+    const ownX = round ? W * 0.146447 : Math.min(radiusOf(outline), W / 2, H / 2) * 0.292893
+    const ownY = round ? H * 0.146447 : Math.min(radiusOf(outline), W / 2, H / 2) * 0.292893
+    const keep = (v, own, size) => clamp(v - own, 0, size * 0.9)
+    const out = { left: keep(left, ownX, W), right: keep(right, ownX, W), top: keep(top, ownY, H), bottom: keep(bottom, ownY, H) }
+    return { ...out, wrap, room: Math.max(1, W - 2 * ownX - out.left - out.right), area: { w: area.w, h: area.h } }
+  }
 
   const plainFamily = (family) => String(family || DEFAULTS.fontFamily).split(',')[0].trim().replace(/^['"]|['"]$/g, '') || DEFAULTS.fontFamily
   function weightOf(o) {
@@ -440,32 +607,56 @@ export function infographicPptxBuilder() {
     if (transform === 'capitalize') return text.replace(/(^|[\s\-–—/(“"'])(\p{L})/gu, (m, lead, ch) => lead + ch.toUpperCase())
     return text
   }
-  function textBodyOf(o, { w, h }) {
+  // The language a line of words is marked with, by its script, so a program that lacks the font picks one that
+  // has the letters; and whether its first letter runs right to left (Arabic, Hebrew), for typing in it.
+  const SCRIPTS = [
+    [/[\u3040-\u30ff\uff66-\uff9d]/, 'ja-JP'], [/[\uac00-\ud7af\u1100-\u11ff]/, 'ko-KR'], [/[\u3400-\u9fff\uf900-\ufaff]/, 'zh-CN'],
+    [/[\u0590-\u05ff]/, 'he-IL'], [/[\u0600-\u06ff\u0750-\u077f\ufb50-\ufdff\ufe70-\ufefc]/, 'ar-SA'], [/[\u0900-\u097f]/, 'hi-IN'], [/[\u0e00-\u0e7f]/, 'th-TH'],
+  ]
+  const FIRST_LETTER = /\p{L}/u
+  const RIGHT_TO_LEFT = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/
+  function scriptOf(words) {
+    const found = SCRIPTS.find(([letters]) => letters.test(words))
+    return { lang: found ? found[1] : 'en-US', rtl: RIGHT_TO_LEFT.test(FIRST_LETTER.exec(words)?.[0] ?? '') }
+  }
+  /** The note's words: insets, and one paragraph a line, each in its own size, color and weight. scale: how much the canvas shrinks them. */
+  function textBodyOf(o, { fit = 1, scale = 1, textBox = null } = {}) {
     const words = String(o.text ?? '').replace(/\r\n?/g, '\n')
     const anchor = { top: 't', middle: 'ctr', bottom: 'b' }[o.textYAlign] || 'ctr'
     const algn = { left: 'l', center: 'ctr', middle: 'ctr', right: 'r', justify: 'just' }[o.textXAlign] || 'ctr'
-    const inset = clamp(num(o.textInset, 0), 0, 0.45)
-    const lr = emu(PAD_X) + int((w * inset) / 2)
-    const tb = emu(PAD_Y) + int((h * inset) / 2)
-    const bodyPr = `<a:bodyPr wrap="square" lIns="${lr}" tIns="${tb}" rIns="${lr}" bIns="${tb}" anchor="${anchor}" rtlCol="0"><a:noAutofit/></a:bodyPr>`
+    const place = textPlaceOf(o, textBox)
+    const bodyPr = `<a:bodyPr wrap="square" lIns="${emu(place.left * fit)}" tIns="${emu(place.top * fit)}" rIns="${emu(place.right * fit)}" bIns="${emu(place.bottom * fit)}" anchor="${anchor}" rtlCol="0"><a:noAutofit/></a:bodyPr>`
     if (!words.trim()) return `<p:txBody>${bodyPr}<a:lstStyle/><a:p><a:endParaRPr lang="en-US"/></a:p></p:txBody>`
-    const sizePx = clamp(num(o.fontSize, DEFAULTS.fontSize), 1, 4000)
-    const sz = clamp(int(sizePx * 0.75 * 100), 100, 400000)
-    const weight = weightOf(o)
-    const color = colorOf(o.fontColor ?? o.foregroundColor ?? DEFAULTS.fontColor) || { hex: '000000', alpha: 1 }
     // A note's opacity is its shape's (the engine draws the text of an opacity-0 text box in full): the words follow
     // textOpacity only, so the compiler's transparent text boxes keep their text.
     const textAlpha = clamp(num(o.textOpacity, 1), 0, 1)
     const family = xmlText(plainFamily(o.fontFamily), 64)
     const spacing = num(o.letterSpacing, 0)
-    const spc = spacing ? ` spc="${clamp(int(spacing * sizePx * 0.75 * 100), -400000, 400000)}"` : ''
     const transform = o.textTransform
     const cap = transform === 'uppercase' ? ' cap="all"' : ''
-    const rPr = `<a:rPr lang="en-US" sz="${sz}"${weight >= 600 ? ' b="1"' : ' b="0"'}${o.fontStyle === 'italic' ? ' i="1"' : ''}${cap}${spc} dirty="0"><a:solidFill>${srgb(color, textAlpha)}</a:solidFill><a:latin typeface="${family}"/><a:ea typeface="${family}"/><a:cs typeface="${family}"/></a:rPr>`
+    const italic = o.fontStyle === 'italic' ? ' i="1"' : ''
+    const noteSize = clamp(num(o.fontSize, DEFAULTS.fontSize), 1, 4000)
+    const noteColor = colorOf(o.fontColor ?? o.foregroundColor ?? DEFAULTS.fontColor) || { hex: '000000', alpha: 1 }
+    const noteWeight = weightOf(o)
+    const own = Array.isArray(o.textLines) ? o.textLines : []
+    const shrunk = fit * clamp(num(scale, 1), 0.05, 1)
+    // The run a paragraph is written in: the note's, or what the paragraph itself says.
+    const lookOf = (i) => {
+      const style = own[i] && typeof own[i] === 'object' ? own[i] : {}
+      const size = (num(style.fontSize, 0) > 0 ? clamp(num(style.fontSize, 0), 1, 4000) : noteSize) * shrunk * 0.75 * 100
+      const weight = style.weight ? (style.weight === 'bold' ? 700 : 400) : noteWeight
+      const color = (style.color && colorOf(style.color)) || noteColor
+      return { sz: clamp(int(size), 100, 400000), spc: spacing ? ` spc="${clamp(int(spacing * size), -400000, 400000)}"` : '', bold: weight >= 600 ? 1 : 0, color }
+    }
     const lineHeight = num(o.lineHeight, 0)
     const lnSpc = lineHeight ? `<a:lnSpc><a:spcPct val="${clamp(int((lineHeight / 1.2) * 100000), 50000, 400000)}"/></a:lnSpc>` : ''
     const paragraphs = drawnText(words.slice(0, MAX_TEXT), transform).split('\n')
-    const body = paragraphs.map((line) => `<a:p><a:pPr algn="${algn}">${lnSpc}</a:pPr>${line ? `<a:r>${rPr}<a:t>${xmlText(line)}</a:t></a:r>` : ''}<a:endParaRPr lang="en-US" sz="${sz}"/></a:p>`).join('')
+    const body = paragraphs.map((line, i) => {
+      const { lang, rtl } = scriptOf(line)
+      const { sz, spc, bold, color } = lookOf(i)
+      const run = line ? `<a:r><a:rPr lang="${lang}" sz="${sz}" b="${bold}"${italic}${cap}${spc} dirty="0"><a:solidFill>${srgb(color, textAlpha)}</a:solidFill><a:latin typeface="${family}"/><a:ea typeface="${family}"/><a:cs typeface="${family}"/></a:rPr><a:t>${xmlText(line)}</a:t></a:r>` : ''
+      return `<a:p><a:pPr algn="${algn}"${rtl ? ' rtl="1"' : ''}>${lnSpc}</a:pPr>${run}<a:endParaRPr lang="${lang}" sz="${sz}"/></a:p>`
+    }).join('')
     return `<p:txBody>${bodyPr}<a:lstStyle/>${body}</p:txBody>`
   }
 
@@ -491,12 +682,13 @@ export function infographicPptxBuilder() {
     const day = ((Math.max(1980, d.getUTCFullYear()) - 1980) << 9) | ((d.getUTCMonth() + 1) << 5) | d.getUTCDate()
     return { time, day }
   }
-  function zip(files, date) {
+  function* zip(files, date) {
     const { time, day } = dosTime(date)
     const locals = []
     const centrals = []
     let offset = 0
     for (const file of files) {
+      yield
       const name = utf8(file.name)
       const data = file.data
       const crc = crc32(data)
@@ -553,6 +745,43 @@ export function infographicPptxBuilder() {
 
   const isPng = (bytes) => bytes && bytes.length > 7 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47
   const isJpeg = (bytes) => bytes && bytes.length > 2 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
+  /** A PNG's or JPEG's own size in pixels, from its header, or null. */
+  function pixelsOf(bytes) {
+    const at = (i, n) => { let v = 0; for (let k = 0; k < n; k += 1) v = v * 256 + (bytes[i + k] ?? 0); return v }
+    let size = null
+    if (isPng(bytes) && bytes.length > 24) size = { w: at(16, 4), h: at(20, 4) }
+    for (let i = 2; isJpeg(bytes) && !size && i + 9 < bytes.length && bytes[i] === 0xff; i += 2 + at(i + 2, 2)) {
+      const kind = bytes[i + 1]
+      if (kind >= 0xc0 && kind <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(kind)) size = { w: at(i + 7, 2), h: at(i + 5, 2) }
+    }
+    return size && size.w > 0 && size.h > 0 ? size : null
+  }
+  /**
+   * Where a photo lies on its note, never stretched: cropped to the note (cover: the shares cut off each side, for
+   * a:srcRect), or whole inside it, centered (a smaller box). A size that cannot be read keeps the note's box. A circle
+   * on a note that is not square is the photo's box itself, as on the canvas.
+   */
+  function photoPlace(o, bytes, note) {
+    let { x, y, w, h } = note
+    if (outlineName(o).toLowerCase() === 'circle' && w !== h) {
+      const side = Math.min(w, h)
+      x += int((w - side) / 2)
+      y += int((h - side) / 2)
+      w = h = side
+    }
+    const size = pixelsOf(bytes)
+    const whole = { box: { x, y, w, h }, crop: '', whole: true }
+    if (!size) return whole
+    const wide = size.w / size.h / (w / h)
+    if (Math.abs(wide - 1) < 0.005) return whole
+    if (o.imageFit === 'cover') {
+      const cut = int((1 - (wide > 1 ? 1 / wide : wide)) * 50000)
+      return { ...whole, crop: wide > 1 ? `<a:srcRect l="${cut}" r="${cut}"/>` : `<a:srcRect t="${cut}" b="${cut}"/>` }
+    }
+    const fw = wide > 1 ? w : Math.max(1, int(w * wide))
+    const fh = wide > 1 ? Math.max(1, int(h / wide)) : h
+    return { box: { x: x + int((w - fw) / 2), y: y + int((h - fh) / 2), w: fw, h: fh }, crop: '', whole: false }
+  }
   // x/y before the stored xPos/yPos, as the engine's notePos reads a note (this builder imports nothing: copied)
   const boxOf = (o) => ({ x: num(o.x ?? o.xPos, 0), y: num(o.y ?? o.yPos, 0), w: Math.max(1, num(o.width, 100)), h: Math.max(1, num(o.height, 60)) })
   const meets = (a, b) => a.x < b.x + b.width && a.x + a.w > b.x && a.y < b.y + b.height && a.y + a.h > b.y
@@ -575,7 +804,8 @@ export function infographicPptxBuilder() {
   }
 
   /**
-   * The slate as an editable PPTX.
+   * The slate as an editable PPTX, made a little at a time: it stops (yield) after each note, line and file in it, so a
+   * caller can let others in between. slateToEditablePptx makes it in one go.
    * @param slate the slate as saved ({ options: { name, containerStyle, infographic? }, nodes: [{ options }] })
    * @param {{ frame: {x,y,width,height}, title?: string, date?: Date, pictures?: Record<string, {svg?: string, png?: Uint8Array, jpeg?: Uint8Array}> }} opts
    *   frame: the artboard (record.frame.box); pictures: each picture note's art by note id, the SVG
@@ -584,17 +814,23 @@ export function infographicPptxBuilder() {
    *   lines: each line between two notes in canvas units ({ id, from, to, d, color, width, dash,
    *   opacity, start, end, label, labelAt, labelSize, labelWidth }: slate-export-svg.mjs
    *   lineGeometry); under: the ids of the notes painted under the lines (frames).
+   *   fitted: what the caller measured of a note's words, by note id ({ scale?: how much the canvas
+   *   shrinks them, textBox?: a custom outline's calm area }); said: the ids of the pictures the
+   *   caller already says are left out, and why.
    * → { bytes: Uint8Array, shapes: number, lines: number, pictures: number, warnings: string[], width: number, height: number }
    */
-  function slateToEditablePptx(slate, { frame, title = '', date = null, pictures = {}, lines = [], under = [] } = {}) {
+  function* editablePptxSteps(slate, { frame, title = '', date = null, pictures = {}, lines = [], under = [], fitted = {}, said = [] } = {}) {
     if (!frame || !(frame.width > 0) || !(frame.height > 0)) throw new Error('The infographic has no frame to make a slide from.')
     const warnings = new Set()
-    const slideW = clamp(emu(frame.width), MIN_SIDE, MAX_SIDE)
-    const slideH = clamp(emu(frame.height), MIN_SIDE, MAX_SIDE)
-    // A frame larger than PowerPoint's largest slide is drawn smaller, in proportion.
+    // A frame larger than PowerPoint's largest slide is drawn smaller, in proportion: everything on it, words included.
     const fit = Math.min(1, MAX_SIDE / emu(frame.width), MAX_SIDE / emu(frame.height))
-    if (fit < 1) warnings.add('The frame is larger than PowerPoint\'s largest slide, so the slide is drawn smaller in proportion.')
+    const slideW = clamp(emu(frame.width * fit), MIN_SIDE, MAX_SIDE)
+    const slideH = clamp(emu(frame.height * fit), MIN_SIDE, MAX_SIDE)
+    if (fit < 1) warnings.add('This is larger than PowerPoint\'s largest slide, so the slide is drawn smaller in proportion.')
     const E = (px) => int(px * PX * fit)
+    // A frame thinner than PowerPoint's smallest slide sits in its middle.
+    const X = (px) => E(px - frame.x) + Math.max(0, int((slideW - emu(frame.width * fit)) / 2))
+    const Y = (px) => E(px - frame.y) + Math.max(0, int((slideH - emu(frame.height * fit)) / 2))
     const media = []
     const rels = []
     let rid = 2 // rId1 is the layout
@@ -609,64 +845,92 @@ export function infographicPptxBuilder() {
       const color = colorOf(glow?.color)
       const r = num(glow?.radius, 0)
       if (!color || !(r > 0)) continue
-      const x = num(glow.x, 0) - frame.x - r
-      const y = num(glow.y, 0) - frame.y - r
+      const x = num(glow.x, 0) - r
+      const y = num(glow.y, 0) - r
       const fill = gradFill({ type: 'radial', center: { x: 0.5, y: 0.5 }, stops: [{ offset: 0, color, opacity: clamp(num(glow.opacity, 0.5), 0, 1) }, { offset: 1, color, opacity: 0 }] })
-      drawn.push({ section: null, under: true, xml: `<p:sp><p:nvSpPr><p:cNvPr id="${shapeId}" name="Background glow ${shapeId}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="${E(x)}" y="${E(y)}"/><a:ext cx="${E(2 * r)}" cy="${E(2 * r)}"/></a:xfrm><a:prstGeom prst="ellipse"><a:avLst/></a:prstGeom>${fill}<a:ln><a:noFill/></a:ln></p:spPr></p:sp>` })
+      drawn.push({ section: null, under: true, xml: `<p:sp><p:nvSpPr><p:cNvPr id="${shapeId}" name="Background glow ${shapeId}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="${X(x)}" y="${Y(y)}"/><a:ext cx="${E(2 * r)}" cy="${E(2 * r)}"/></a:xfrm><a:prstGeom prst="ellipse"><a:avLst/></a:prstGeom>${fill}<a:ln><a:noFill/></a:ln></p:spPr></p:sp>` })
       shapeId += 1
     }
+    // One file for each different picture, however many notes show it.
+    const kept = new Map()
+    const embed = (data, ext) => {
+      const key = `${ext} ${data.length} ${crc32(data)}`
+      const same = (kept.get(key) || []).find((entry) => entry.data.every((byte, i) => byte === data[i]))
+      if (same) return same.id
+      const id = `rId${rid++}`
+      const name = `image${media.length + 1}.${ext}`
+      media.push({ name: `ppt/media/${name}`, data, ext })
+      rels.push(`<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/${name}"/>`)
+      kept.set(key, [...(kept.get(key) || []), { id, data }])
+      return id
+    }
+    const saidIds = new Set([...said].map(String))
+    const isHidden = (o) => o.hidden === true || o.isHidden === true
+    const hiddenIds = new Set(nodes.filter(isHidden).map((o) => String(o.id)))
     const underIds = new Set((Array.isArray(under) ? under : [...(under || [])]).map(String))
     for (const o of nodes) {
+      yield
       if (drawn.length >= MAX_SHAPES) {
         warnings.add(`Only the first ${MAX_SHAPES} notes are drawn.`)
         break
       }
       const box = boxOf(o)
       if (!meets(box, frame)) continue
-      if (o.hidden === true || o.isHidden === true) continue
-      const x = E(box.x - frame.x)
-      const y = E(box.y - frame.y)
+      if (isHidden(o)) continue
+      if (String(o.text ?? '').length > MAX_TEXT) warnings.add(`A note keeps its first ${MAX_TEXT.toLocaleString('en-US')} letters. The rest of its words are left out.`)
+      const x = X(box.x)
+      const y = Y(box.y)
       const w = Math.max(1, E(box.w))
       const h = Math.max(1, E(box.h))
       const rot = num(o.rotate?.rotationAngle, 0)
-      const xfrm = `<a:xfrm${rot ? ` rot="${int((((rot % 360) + 360) % 360) * 60000)}"` : ''}><a:off x="${x}" y="${y}"/><a:ext cx="${w}" cy="${h}"/></a:xfrm>`
+      const xfrmOf = (b) => `<a:xfrm${rot ? ` rot="${int((((rot % 360) + 360) % 360) * 60000)}"` : ''}><a:off x="${b.x}" y="${b.y}"/><a:ext cx="${b.w}" cy="${b.h}"/></a:xfrm>`
+      const xfrm = xfrmOf({ x, y, w, h })
       const role = typeof o.sbRole === 'string' ? o.sbRole : ''
       const section = o.sbPart && typeof o.sbPart.section === 'string' ? o.sbPart.section : null
-      const label = xmlText(`${role || 'Note'} ${o.id}`.trim(), 120)
+      // The name PowerPoint's Selection pane lists: an infographic part by its role and id, a note by its words.
+      const label = xmlText(role ? `${role} ${o.id}` : String(o.text ?? '').replace(/\s+/g, ' ').trim().slice(0, 60) || `Note ${o.id}`, 120)
       const art = Object.hasOwn(pictures, String(o.id)) ? pictures[String(o.id)] : undefined
       const isPicture = Boolean(o.svgContent || o.artwork || o.image || art)
+      const isPhoto = Boolean(o.image && !o.svgContent)
+      const raster = !isPicture ? null : art?.png && isPng(art.png) ? { bytes: art.png, ext: 'png' } : art?.jpeg && isJpeg(art.jpeg) ? { bytes: art.jpeg, ext: 'jpeg' } : null
+      const words = fitted[String(o.id)] || {}
+      const textBody = (options) => textBodyOf(options, { fit, scale: words.scale, textBox: words.textBox })
+      // A picture that could not be had keeps its note: its outline, color, border and words.
+      if (isPicture && !raster && !saidIds.has(String(o.id))) warnings.add('Some pictures could not be drawn and are left out. Their notes are kept.')
       const parts = []
-      // A picture note's own box is drawn only when it is painted with a gradient: art sits on it.
-      const showsBox = !isPicture || Boolean(o.fillGradient && gradientOf(o))
-      if (!isPicture || showsBox) {
-        const { xml: geom, kind } = geometryOf(o, w, h)
+      const asShape = (fill, { named = label, effects = effectsOf(o, fit), text = '' } = {}) => {
+        const { xml: geom, kind } = geometryOf(o, w, h, fit)
         if (kind === 'box') warnings.add('Some notes\' outlines have no PowerPoint shape and are drawn as their boxes.')
-        const hasText = !isPicture && String(o.text ?? '').trim()
-        const id = shapeId++
-        parts.push(`<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${label}"${o.sbAccent ? ` descr="${xmlText(String(o.sbAccent), 20)}"` : ''}/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>${xfrm}${geom}${isPicture && !showsBox ? '<a:noFill/>' : fillOf(o)}${lineOf(o)}${effectsOf(o)}</p:spPr>${hasText ? textBodyOf(o, { w, h }) : textBodyOf({}, { w, h })}</p:sp>`)
+        return `<p:sp><p:nvSpPr><p:cNvPr id="${shapeId++}" name="${named}"${o.sbAccent ? ` descr="${xmlText(String(o.sbAccent), 20)}"` : ''}/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>${xfrm}${geom}${fill}${lineOf(o, fit)}${effects}</p:spPr>${textBody({ ...o, text })}</p:sp>`
       }
-      if (isPicture) {
-        const raster = art?.png && isPng(art.png) ? { bytes: art.png, ext: 'png' } : art?.jpeg && isJpeg(art.jpeg) ? { bytes: art.jpeg, ext: 'jpeg' } : null
-        if (!raster) {
-          warnings.add('Some pictures could not be drawn and are left out.')
-        } else {
-          pictureCount += 1
-          const pngRid = `rId${rid++}`
-          const pngName = `image${media.length + 1}.${raster.ext}`
-          media.push({ name: `ppt/media/${pngName}`, data: raster.bytes, ext: raster.ext })
-          rels.push(`<Relationship Id="${pngRid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/${pngName}"/>`)
-          let svgExt = ''
-          if (typeof art.svg === 'string' && art.svg.trim().startsWith('<')) {
-            const svgRid = `rId${rid++}`
-            const svgName = `image${media.length + 1}.svg`
-            media.push({ name: `ppt/media/${svgName}`, data: utf8(art.svg), ext: 'svg' })
-            rels.push(`<Relationship Id="${svgRid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/${svgName}"/>`)
-            svgExt = `<a:extLst><a:ext uri="${SVG_BLIP_EXT}"><asvg:svgBlip xmlns:asvg="${SVG_NS}" r:embed="${svgRid}"/></a:ext></a:extLst>`
-          }
-          const alpha = clamp(num(o.opacity, 1), 0, 1)
-          const id = shapeId++
-          parts.push(`<p:pic><p:nvPicPr><p:cNvPr id="${id}" name="${label}"${o.sbAccent ? ` descr="${xmlText(o.sbAccent === 'raster' ? 'Agent-drawn image' : String(o.sbAccent), 40)}"` : ''}/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="${pngRid}">${alpha < 1 ? `<a:alphaModFix amt="${int(alpha * 100000)}"/>` : ''}${svgExt}</a:blip><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>${xfrm}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`)
-        }
+      if (!isPicture) parts.push(asShape(fillOf(o), { text: o.text }))
+      else if (!raster) {
+        // (artwork's own words are not drawn on the canvas)
+        parts.push(asShape(fillOf(o), { text: isPhoto ? o.text : '' }))
+      } else {
+        // A picture note's own box is drawn only when it is painted with a gradient: art sits on it.
+        if (o.fillGradient && gradientOf(o)) parts.push(asShape(fillOf(o)))
+        pictureCount += 1
+        const pngRid = embed(raster.bytes, raster.ext)
+        const svgRid = typeof art.svg === 'string' && art.svg.trim().startsWith('<') ? embed(utf8(art.svg), 'svg') : null
+        const svgExt = svgRid ? `<a:extLst><a:ext uri="${SVG_BLIP_EXT}"><asvg:svgBlip xmlns:asvg="${SVG_NS}" r:embed="${svgRid}"/></a:ext></a:extLst>` : ''
+        const alpha = clamp(num(o.opacity, 1), 0, 1)
+        const id = shapeId++
+        // A photo as the canvas shows it; artwork is drawn at its note's own size already.
+        const photo = isPhoto ? photoPlace(o, raster.bytes, { x, y, w, h }) : null
+        const outline = photo?.whole ? geometryOf(o, photo.box.w, photo.box.h, fit).xml : photo ? photoOutline(o, { w, h }, { ...photo.box, x: photo.box.x - x, y: photo.box.y - y }, fit) : '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>'
+        const border = photo ? (photo.whole ? lineOf(o, fit) : '<a:ln><a:noFill/></a:ln>') + effectsOf(o, fit) : ''
+        parts.push(`<p:pic><p:nvPicPr><p:cNvPr id="${id}" name="${label}"${o.sbAccent ? ` descr="${xmlText(o.sbAccent === 'raster' ? 'Agent-drawn image' : String(o.sbAccent), 40)}"` : ''}/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="${pngRid}">${alpha < 1 ? `<a:alphaModFix amt="${int(alpha * 100000)}"/>` : ''}${svgExt}</a:blip>${photo?.crop ?? ''}<a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>${photo ? xfrmOf(photo.box) : xfrm}${outline}${border}</p:spPr></p:pic>`)
+        const said = String(o.text ?? '').trim()
+        // A photo smaller than its note: the note's own outline and border over it, with the words in it.
+        if (photo && !photo.whole) parts.push(asShape('<a:noFill/>', { named: said ? `${label} (words)` : `${label} (outline)`, effects: '', text: o.text }))
+        // The words on a photo that fills its note: a text box over it (a picture holds no text of its own).
+        else if (photo && said) parts.push(`<p:sp><p:nvSpPr><p:cNvPr id="${shapeId++}" name="${label} (words)"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr>${xfrm}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr>${textBody(o)}</p:sp>`)
+      }
+      // A photo and what lies on it move together.
+      if (isPhoto && parts.length > 1) {
+        const at = `<a:off x="${x}" y="${y}"/><a:ext cx="${w}" cy="${h}"/>`
+        parts.splice(0, parts.length, `<p:grpSp><p:nvGrpSpPr><p:cNvPr id="${shapeId++}" name="${label} (photo)"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm>${at}<a:chOff x="${x}" y="${y}"/><a:chExt cx="${w}" cy="${h}"/></a:xfrm></p:grpSpPr>${parts.join('')}</p:grpSp>`)
       }
       if (parts.length) drawn.push({ section, under: underIds.has(String(o.id)), xml: parts.join(''), box: { x, y, w, h } })
     }
@@ -690,16 +954,19 @@ export function infographicPptxBuilder() {
       const w = Math.max(1, E(box.w))
       const h = Math.max(1, E(box.h))
       const geom = custGeom(segments, w, h, box, { open })
-      const x = E(box.x - frame.x)
-      const y = E(box.y - frame.y)
+      const x = X(box.x)
+      const y = Y(box.y)
       return { xml: `<p:sp><p:nvSpPr><p:cNvPr id="${shapeId++}" name="${xmlText(name, 120)}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="${x}" y="${y}"/><a:ext cx="${w}" cy="${h}"/></a:xfrm>${geom}${spPr}</p:spPr><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang="en-US"/></a:p></p:txBody></p:sp>`, box: { x, y, w, h } }
     }
     let lineCount = 0
     for (const line of Array.isArray(lines) ? lines : []) {
+      yield
       if (lineCount >= MAX_LINES) {
         warnings.add(`Only the first ${MAX_LINES} lines are drawn.`)
         break
       }
+      // A line to a hidden note is hidden with it, label and all.
+      if (hiddenIds.has(String(line?.from)) || hiddenIds.has(String(line?.to))) continue
       const segments = pathSegments(line?.d)
       const bounds = segments.length > 1 ? curveBounds(segments) : null
       if (!bounds) {
@@ -726,12 +993,12 @@ export function infographicPptxBuilder() {
         const lw = Math.max(size, num(line.labelWidth, String(line.label).length * size * 0.55))
         const lx = num(line.labelAt.x, 0) - lw / 2 - 5
         const ly = num(line.labelAt.y, 0) - size / 2 - 4
-        const x = E(lx - frame.x)
-        const y = E(ly - frame.y)
+        const x = X(lx)
+        const y = Y(ly)
         const w = Math.max(1, E(lw + 10))
         const h = Math.max(1, E(size + 8))
-        const adj = clamp(int(((3 * PX) / Math.max(1, Math.min(w, h))) * 100000), 0, 50000)
-        const sz = clamp(int(size * 0.75 * 100), 100, 400000)
+        const adj = clamp(int(((3 * PX * fit) / Math.max(1, Math.min(w, h))) * 100000), 0, 50000)
+        const sz = clamp(int(size * fit * 0.75 * 100), 100, 400000)
         const words = xmlText(String(line.label).replace(/\s+/g, ' ').trim(), 400)
         parts.push({
           xml: `<p:sp><p:nvSpPr><p:cNvPr id="${shapeId++}" name="${xmlText(`Line label ${ends}`, 120)}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="${x}" y="${y}"/><a:ext cx="${w}" cy="${h}"/></a:xfrm><a:prstGeom prst="roundRect"><a:avLst><a:gd name="adj" fmla="val ${adj}"/></a:avLst></a:prstGeom><a:solidFill>${srgb({ hex: 'FFFFFF', alpha: 0.85 }, alpha)}</a:solidFill><a:ln><a:noFill/></a:ln></p:spPr><p:txBody><a:bodyPr wrap="none" lIns="0" tIns="0" rIns="0" bIns="0" anchor="ctr" rtlCol="0"><a:noAutofit/></a:bodyPr><a:lstStyle/><a:p><a:pPr algn="ctr"/><a:r><a:rPr lang="en-US" sz="${sz}" b="0" dirty="0"><a:solidFill>${srgb({ hex: '333333', alpha: 1 }, alpha)}</a:solidFill><a:latin typeface="Roboto"/><a:ea typeface="Roboto"/><a:cs typeface="Roboto"/></a:rPr><a:t>${words}</a:t></a:r><a:endParaRPr lang="en-US" sz="${sz}"/></a:p></p:txBody></p:sp>`,
@@ -770,6 +1037,7 @@ export function infographicPptxBuilder() {
       }
       return tree
     }
+    yield
     const tree = [...grouped(drawn.filter((d) => d.under)), ...lineXml, ...grouped(drawn.filter((d) => !d.under))]
     const NS = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"'
     const head = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
@@ -796,14 +1064,28 @@ export function infographicPptxBuilder() {
       ['ppt/slides/slide1.xml', slideXml],
       ['ppt/slides/_rels/slide1.xml.rels', slideRels],
     ].map(([n, text]) => ({ name: n, data: utf8(text) }))
+    yield
     for (const m of media) files.push({ name: m.name, data: m.data })
-    const bytes = zip(files, date)
+    const bytes = yield* zip(files, date)
     return { bytes, shapes: drawn.length, lines: lineCount, pictures: pictureCount, warnings: [...warnings], width: slideW, height: slideH }
   }
 
-  return { PPTX_MIME, ELEVATION_LAYERS, POLYGONS, colorOf, olderFill, pathSegments, geometryOf, gradientOf, slateToEditablePptx }
+  /** The slate as an editable PPTX in one go (see editablePptxSteps). */
+  function slateToEditablePptx(slate, opts) {
+    const steps = editablePptxSteps(slate, opts)
+    for (;;) {
+      const step = steps.next()
+      if (step.done) return step.value
+    }
+  }
+
+  return { PPTX_MIME, MAX_TEXT, ELEVATION_LAYERS, POLYGONS, colorOf, olderFill, pathSegments, geometryOf, gradientOf, textPlaceOf, slateToEditablePptx, editablePptxSteps }
 }
 
+/** Where the canvas puts a note's words, and the room PowerPoint has for them (see infographicPptxBuilder's textPlaceOf). */
+export const textPlaceOf = (o, textBox) => infographicPptxBuilder().textPlaceOf(o, textBox)
 /** The editable PPTX of an infographic slate (see infographicPptxBuilder's slateToEditablePptx). */
 export const slateToEditablePptx = (slate, opts) => infographicPptxBuilder().slateToEditablePptx(slate, opts)
+/** The same file a little at a time (see infographicPptxBuilder's editablePptxSteps). */
+export const editablePptxSteps = (slate, opts) => infographicPptxBuilder().editablePptxSteps(slate, opts)
 export const INFOGRAPHIC_PPTX_MIME = 'application/vnd.openxmlformats-officedocument.presentationml.presentation'

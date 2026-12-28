@@ -595,6 +595,31 @@ test('a line to a note that waits is out of sight with it, its words and its pla
   assert.deepEqual(seen, { early: three, waits: three, drawn: four, words: four, frames: [true, true], gone: [four, four], answered: all, again: four, off: all, editor: all })
 })
 
+test('the SVG for design tools, whole or of the notes selected, has neither the note, nor its line, nor its name on a layer', { timeout: 60000 }, async (t) => {
+  const seen = await (await page(t)).evaluate(async () => {
+    const [{ Slate }, { ONLY_HIDDEN, hideInFiles, hiddenWords, shownOf }, { designSvg }] = await Promise.all([import('slateboxjs'), import('/app/imports/ui/common/hiddenNotes.mjs'), import('/app/imports/ui/common/designSvg.mjs')])
+    const note = (id, text, y) => ({ options: { id, text, xPos: 0, yPos: y, width: 200, height: 80 }, relationships: { associations: id === 'intro' ? [{ id: 'l', parentId: 'intro', childId: 'answer' }, { id: 'm', parentId: 'intro', childId: 'last' }] : [] } })
+    const slate = new Slate(document.getElementById('slate'), {})
+    await slate.loadJSON(JSON.stringify({ options: {}, nodes: [note('intro', 'Your turn', 0), note('answer', 'Forty-two', 200), note('last', 'Thanks', 400)] }))
+    const look = async (nodes) => {
+      const { svg, notes } = await designSvg(slate, { ...(nodes && { nodes }) })
+      return [/Forty-two/.test(svg), (svg.match(/ to (Forty-two|Thanks)"/g) ?? []).length, /Thanks/.test(svg), notes.some((words) => /stays? hidden/.test(words))]
+    }
+    const out = { free: await look(), words: ONLY_HIDDEN }
+    hideInFiles(slate, 'main', () => ['answer'])
+    out.whole = await look()
+    out.both = await look(['intro', 'answer'])
+    out.others = await look(['intro', 'last'])
+    out.shown = [shownOf(slate, ['answer', 'last']), shownOf(slate, ['answer']), hiddenWords(slate, ['last']), hiddenWords(slate, ['answer', 'last'])]
+    return out
+  })
+  assert.deepEqual(seen.free, [true, 2, true, false])
+  assert.deepEqual(seen.whole, [false, 1, true, true])
+  assert.deepEqual(seen.both, [false, 0, false, true], 'a selection made in one sweep')
+  assert.deepEqual(seen.others, [false, 1, true, false], 'and nothing is said where none was asked for')
+  assert.deepEqual(seen.shown, [['last'], [], '', '1 note stays hidden until its board is answered.'])
+})
+
 test('each board on the page says which of its notes wait, as it is saved; a note the person picked is copied as it is', () => {
   const read = (file) => readFileSync(app + 'imports/ui/components/' + file, 'utf8')
   assert.match(read('workshop/useWorkshopOnCanvas.js'), /hideInFiles\(engine, boardId, \(\) => ids, \(\) => art\)[\s\S]{0,200}ids = waitingOn\(workshop\); art = quotingArt; hiddenSettled\(engine\)/)
@@ -605,8 +630,13 @@ test('each board on the page says which of its notes wait, as it is saved; a not
   for (const file of ['PresentSlate.jsx', 'presentations/FollowPresentation.jsx']) assert.match(read(file), /stageFollowsHidden\(slate, set\w+/)
   assert.match(read('PresentSlate.jsx'), /wearStyle\(current, styleRef, \{[^\n]*presentation, hidden(?:, keepHand)? \}\)[\s\S]{0,700}slateJSON: hidden\.size \? stageCopy\(slate\) : snapshot/)
   assert.match(read('PresentSlate.jsx'), /onRaw: setRawSvg/)
-  assert.match(read('stylebar/NoteBar.jsx'), /\{ slate: v2, picked: ids \}/)
+  assert.match(read('stylebar/NoteBar.jsx'), /\{ slate: v2, picked: ids, nodes: ids \}/)
   assert.match(read('stylebar/NoteBar.jsx'), /slatePng\(v2, \{ nodes: ids[^\n]*picked: ids \}/)
+  // (the PNG of the notes selected: those it may show, and what is said counts all that were asked for)
+  assert.match(read('slate/SlateExport.jsx'), /nodes = shownOf\(here, picked\)\n\s*if \(!nodes\.length\) \{\n\s*msg\(ONLY_HIDDEN\)\n\s*return null/)
+  assert.equal(read('slate/SlateExport.jsx').match(/notShown\((?:said\?\.)?missing, picked\)/g).length, 1)
+  assert.match(read('chat-cards/drawnDownload.js'), /nodes = picked && shownOf\(engine, picked\)\n\s*const kept = \[hiddenWords\(engine, picked\)\]/)
+  assert.equal(read('chat-cards/drawnDownload.js').match(/gray\((?:made\.)?missing\)|, kept\)/g).length, 5, 'every file it saves says so')
   assert.match(read('slate/SlateExport.jsx'), /slateToDiagram\(\{ \.\.\.withoutHidden\(/)
 })
 

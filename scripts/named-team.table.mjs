@@ -69,7 +69,7 @@ export const OTHERS = Object.freeze([
       designSwap: 'start stop',
       courses: 'build.answer build.check build.component build.discard build.improve build.keep build.revise build.slates build.talk build.try fromSlate publish rate recallAnswer report resources.add setVisibility unpublish',
       creativeSlates: 'endPresentation movePresentation play reshape save startPresentation', drawings: 'place recolor remove',
-      evidence: 'request send', google: 'attachFiles exportDoc exportSlides saveToDrive', ideas: 'add clear cluster reveal start',
+      evidence: 'request send', google: 'attachFiles exportDoc exportEditableSlides exportSlides saveToDrive', ideas: 'add clear cluster reveal start',
       infographics: 'export facts.update hero relayout sendToCanva update', integrations: 'applyRules invite setSlateSetting',
       invites: 'approveEmail declineEmail email protect',
       learn: 'answer build.apply build.draftStep build.revise build.slates build.undo courseStep enroll evidence.exercise evidence.send exercise.close exercise.idea exercise.join exercise.next exercise.reveal exercise.start exercise.vote markSeen publishCourse respond revokeCertificate setCourse setKey startAttempt submit unassign updatePath',

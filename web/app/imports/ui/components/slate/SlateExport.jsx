@@ -1,13 +1,17 @@
 // The slate's Export dialog: every way out of Slatebox, in two lists (ExportCards.jsx), side by side on
 // a wide screen and one above the other on a phone. Every download is free and adds nothing to the picture.
 //   Download, one row per kind of file, each with one Download button:
-//     PNG at 1x, 2x or 4x; SVG. Each with Copy link in the row's More menu: the slate's link for anyone
+//     PNG at 1x, 2x or 4x, on the slate's background or a clear one, of the whole slate or the notes
+//     selected on it. SVG for the web (its fonts in it), or for design tools (common/designSvg.mjs: text
+//     stays text, photos and arrowheads are plain shapes and pictures, layers are named; its copy in the row's More menu
+//     puts the same file on the clipboard). PNG and SVG each have Copy link there: the slate's link for anyone
 //     (components/links/LinkDialog.jsx), which is agreed to there, shows the whole slate and can be turned off.
-//     PDF: the slate on one page or tiled at true size, on Letter or A4 (slatePdf.js); its More menu has
-//     the presentation PDF, one page per slide of the slate's presentation.
-//     PowerPoint: one slide per step of the slate's presentation, each the frame the presenter's camera
-//     comes to rest on (presentations/presentationCamera.mjs), with the speaker notes on its notes page.
-//     Without a presentation its Download waits and the row says how to make one.
+//     PDF: the slate on one page or tiled at true size, on Letter to 24 x 36 in (slatePdf.js); its More menu
+//     has the presentation PDF, one page per slide of the slate's presentation.
+//     PowerPoint: Editable notes, the slate as one slide of shapes, words and lines, made on the server
+//     (slates.editablePowerPoint); and, when the slate has a presentation, one slide per step, each the frame
+//     the presenter's camera comes to rest on (presentations/presentationCamera.mjs), with the speaker notes
+//     on its notes page.
 //     Diagram tools: a draw.io or Excalidraw file (api/common/diagram-export), the formats Slatebox
 //     imports, written here in the browser from the slate as it is, and Mermaid text.
 //     The options (PNG size, PDF pages and paper) sit behind Options, remembered here (exportOptions.mjs).
@@ -29,8 +33,9 @@ import EnterpriseSlot from '../../common/EnterpriseSlot'
 import noteDownload from '../../../api/client/noteDownload'
 import { exportFileName, SMALLER_TILES_NOTE } from '../../../api/common/export-layout.mjs'
 import { missingPicturesWords } from '../../common/slatePicture.mjs'
-import { hiddenWords, withoutHidden } from '../../common/hiddenNotes.mjs'
+import { ONLY_HIDDEN, hiddenWords, shownOf, withoutHidden } from '../../common/hiddenNotes.mjs'
 import { contentBounds, deckPdfBytes, deckPptxBytes, drawableScale, drawnDataUrl, PNG_MAIL_BYTES, presentationSteps, saveFile, slatePdfBytes, smallerPngWords } from './slatePdf'
+import { copyTextLater } from '../../common/copyTextLater.mjs'
 import { slateToDiagram } from '../../../api/common/diagram-export/index.mjs'
 import { PPTX_MIME } from '../../../api/common/export-pptx.mjs'
 import ExportCards from './ExportCards.jsx'
@@ -48,8 +53,15 @@ LinkDialog.what = 'The link'
 // Letter where people print on it (the US, Canada, Mexico), A4 everywhere else.
 const defaultPaper = () => (/-(US|CA|MX)$/i.test(globalThis.navigator?.language || 'en-US') ? 'letter' : 'a4')
 
+// The design SVG's maker loads when one is asked for.
+const designMaker = () => import('../../common/designSvg.mjs')
+
+/** What an editable PowerPoint file changes, on every slate. */
+export const EDITABLE_PPTX_NOTES = Object.freeze(['Lines are not attached to their notes.', 'Fonts you don\'t have are swapped.'])
+
 // The size word a PNG's file name and message carry: the scale drawn, not the one asked.
 const CANCELED = 'Canceled. No file was made.'
+const NOT_COPIED = 'Canceled. Nothing was copied.'
 const scaleWord = (s) => (Number.isInteger(s) ? `${s}x` : 'a smaller size')
 
 export default function SlateExport({ onExport, slate: canvasSlate, editable = true }) {
@@ -65,7 +77,7 @@ export default function SlateExport({ onExport, slate: canvasSlate, editable = t
   const setPngScale = setOption('pngScale')
   const setLayout = setOption('layout')
   const setPaper = setOption('paper')
-  // While a download is being made, every download waits (and says how far it is).
+  // While a file is being made, every one waits (and says how far it is).
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState('')
   // Photos that take long to come: how many are in, and Cancel (exportPictures.mjs wait).
@@ -75,6 +87,12 @@ export default function SlateExport({ onExport, slate: canvasSlate, editable = t
     canceling.current = new AbortController()
     return { signal: canceling.current.signal, onWait: setPhotos }
   }
+  // The last file that changed or left something out, and what (it stays on the card until the next file).
+  const [made, setMade] = useState(null)
+  // For this visit only: a PNG on a clear background, and of the notes that were selected when the dialog opened.
+  const [clear, setClear] = useState(false)
+  const [onlySelected, setOnlySelected] = useState(false)
+  const [selected, setSelected] = useState(() => ((canvasSlate?.v2 ?? canvasSlate)?.getSelectedNodes?.() ?? []).map((node) => node.id))
   const [message, setMessage] = useAtom(globalMessage)
   const openMermaid = useSetAtom(mermaidDialog)
   const setSlateOutput = useSetAtom(slateOutputOpen)
@@ -96,7 +114,7 @@ export default function SlateExport({ onExport, slate: canvasSlate, editable = t
 
   const engine = () => canvasSlate?.v2 ?? canvasSlate
   // What a saved file does not show: photos that could not be read, and notes a board still hides.
-  const notShown = (missing) => [missingPicturesWords(missing), hiddenWords(engine())].filter(Boolean).join(' ')
+  const notShown = (missing, ids) => [missingPicturesWords(missing), hiddenWords(engine(), ids)].filter(Boolean).join(' ')
   // The slate as saved ({ options, nodes }): the engine hands it back as JSON text.
   const slateJSONOf = (e) => {
     const json = e?.exportJSON?.()
@@ -121,6 +139,7 @@ export default function SlateExport({ onExport, slate: canvasSlate, editable = t
   const downloadPdf = async (kind) => {
     if (busy || !engine()) return
     setBusy(true)
+    setMade(null)
     setProgress('Making the PDF…')
     const onPage = (n, total) => setProgress(`Making page ${n} of ${total}…`)
     const wait = waiting()
@@ -146,6 +165,7 @@ export default function SlateExport({ onExport, slate: canvasSlate, editable = t
   // A draw.io or Excalidraw file of the slate as it is now, saved at once (plain text, no drawing).
   const downloadDiagram = (format) => {
     if (busy || !engine()) return
+    setMade(null)
     try {
       const out = slateToDiagram({ ...withoutHidden(slateJSONOf(engine()), engine()), shareId: slate?.shareId }, format)
       saveFile(new TextEncoder().encode(out.content), fileName(out.extension), out.mimeType)
@@ -158,11 +178,57 @@ export default function SlateExport({ onExport, slate: canvasSlate, editable = t
     }
   }
 
+  // A file or a copy that takes a moment: every button waits, and what it changed stays on the card.
+  const make = async (words, failed, work, canceled = CANCELED) => {
+    if (busy || !engine()) return
+    setBusy(true)
+    setProgress(words)
+    setMade(null)
+    try {
+      const done = await work(waiting())
+      setMade(done)
+      msg(done.title)
+    } catch (error) {
+      msg(error?.canceled ? canceled : error?.reason || error?.message || failed)
+    } finally {
+      setBusy(false)
+      setProgress('')
+    }
+  }
+
+  // The SVG for design tools, saved.
+  const downloadDesignSvg = () => make('Making the SVG…', 'The SVG could not be made.', async (wait) => {
+    const { designSvg } = await designMaker()
+    const { svg, notes } = await designSvg(engine(), { wait })
+    saveFile(new TextEncoder().encode(svg), fileName('svg', 'design'), 'image/svg+xml')
+    noteDownload(slate?.shareId, 'svg')
+    return { title: 'Saved the SVG for design tools.', notes }
+  })
+
+  // The same SVG on the clipboard, to paste into a design tool. The copy starts inside the click (copyTextLater).
+  const copyDesignSvg = () => make('Copying…', 'The slate could not be copied.', async (wait) => {
+    const drawn = designMaker().then(({ designSvg }) => designSvg(engine(), { wait }))
+    await copyTextLater(drawn.then(({ svg }) => svg))
+    noteDownload(slate?.shareId, 'svg')
+    return { title: 'Copied as SVG.', notes: (await drawn).notes }
+  }, NOT_COPIED)
+
+  // The slate as one PowerPoint slide of shapes and words, made on the server from the slate as saved.
+  const downloadEditablePptx = () => make('Making the PowerPoint file…', 'The PowerPoint file could not be made.', async () => {
+    const file = await Meteor.callAsync('slates.editablePowerPoint', { shareId: slate?.shareId })
+    const link = document.createElement('a')
+    link.href = file.url
+    link.download = file.fileName
+    link.click()
+    return { title: 'Saved the PowerPoint file with editable notes.', notes: [...EDITABLE_PPTX_NOTES, ...(file.warnings || [])] }
+  })
+
   // The presentation as a PowerPoint file: a slide per step, each the frame the presenter's camera
   // comes to rest on, the speaker notes on its notes pages.
   const downloadPptx = async () => {
     if (busy || !engine()) return
     setBusy(true)
+    setMade(null)
     setProgress('Making the PowerPoint file…')
     const onPage = (n, total) => setProgress(`Making slide ${n} of ${total}…`)
     try {
@@ -178,13 +244,39 @@ export default function SlateExport({ onExport, slate: canvasSlate, editable = t
     }
   }
 
+  // The picture the PNG row says it makes: which notes, on what background, at what size. Null (and said) when none of the
+  // selected notes is on the slate any more: the picture is then never the whole slate instead.
+  const pngAsked = () => {
+    const here = engine()
+    let nodes = null, picked = null
+    if (onlySelected && selected.length) {
+      nodes = typeof here?.nodes?.one === 'function' ? selected.filter((id) => here.nodes.one(id)) : selected
+      if (nodes.length < selected.length) setSelected(nodes)
+      if (!nodes.length) {
+        setOnlySelected(false)
+        msg('The notes you selected are no longer on the slate.', 'Select notes again, then open Export.')
+        return null
+      }
+      picked = nodes
+      nodes = shownOf(here, picked)
+      if (!nodes.length) {
+        msg(ONLY_HIDDEN)
+        return null
+      }
+    }
+    const pictured = { ...(nodes && { nodes }), ...(clear && { noBackground: true, alpha: true }) }
+    return { pictured, picked, scale: drawableScale(here ? contentBounds(here, nodes) : null, pngScale) }
+  }
+
   const downloadPng = () => {
     // The picture comes back as a data URL; save it under the slate's name and the size drawn. A
     // scale too large for the browser to draw this slate at is brought down to one it can, and said.
     if (busy) return
-    const bounds = engine() ? contentBounds(engine()) : null
-    const scale = drawableScale(bounds, pngScale)
+    const asked = pngAsked()
+    if (!asked) return
+    const { pictured, picked, scale } = asked
     setBusy(true)
+    setMade(null)
     setProgress('Making the PNG…')
     let done = false
     const finish = () => {
@@ -196,7 +288,7 @@ export default function SlateExport({ onExport, slate: canvasSlate, editable = t
     }
     const failed = (error) => finish() && msg(error?.canceled ? CANCELED : 'The PNG could not be made.')
     try {
-      Promise.resolve(onExport('png', { scale, ...(pngScale < 4 && { maxBytes: PNG_MAIL_BYTES }), wait: waiting() }, (dataUrl, said) => {
+      Promise.resolve(onExport('png', { scale, ...pictured, ...(pngScale < 4 && { maxBytes: PNG_MAIL_BYTES }), wait: waiting() }, (dataUrl, said) => {
         finish()
         if (!drawnDataUrl(dataUrl)) {
           msg('The PNG could not be drawn at this size. Try a smaller size.')
@@ -208,7 +300,7 @@ export default function SlateExport({ onExport, slate: canvasSlate, editable = t
         if (said?.smaller) dl.download = fileName('png')
         dl.click()
         noteDownload(slate?.shareId, 'png')
-        const gray = notShown(said?.missing)
+        const gray = notShown(said?.missing, picked)
         if (said?.smaller) msg(smallerPngWords(said.smaller), gray)
         else if (scale < pngScale) msg(`This slate is too large for ${pngScale}x here. Saved it at ${scaleWord(scale)}.`, gray)
         else if (gray) msg('Saved the PNG.', gray)
@@ -220,18 +312,25 @@ export default function SlateExport({ onExport, slate: canvasSlate, editable = t
 
   const downloadSvg = () => {
     if (busy) return
-    onExport('svg', {}, (opts) => {
-      const svgBlob = new Blob([opts.svg], {
-        type: 'image/svg+xml;charset=utf-8',
-      })
-      const svgUrl = URL.createObjectURL(svgBlob)
-      const dl = document.createElement('a')
-      dl.href = svgUrl
-      dl.download = fileName('svg')
-      dl.click()
-      noteDownload(slate?.shareId, 'svg')
-      if (notShown()) msg('Saved the SVG.', notShown())
-    })
+    setMade(null)
+    const failed = () => msg('The SVG could not be made.')
+    try {
+      Promise.resolve(onExport('svg', {}, (opts) => {
+        if (!opts?.svg) return failed()
+        const svgBlob = new Blob([opts.svg], {
+          type: 'image/svg+xml;charset=utf-8',
+        })
+        const svgUrl = URL.createObjectURL(svgBlob)
+        const dl = document.createElement('a')
+        dl.href = svgUrl
+        dl.download = fileName('svg')
+        dl.click()
+        noteDownload(slate?.shareId, 'svg')
+        if (notShown()) msg('Saved the SVG.', notShown())
+      })).catch(failed)
+    } catch {
+      failed()
+    }
   }
 
   // What a Send to entry sends, drawn here only when the person picks it (placeDraw.js): the PNG at 2x, the
@@ -274,12 +373,18 @@ export default function SlateExport({ onExport, slate: canvasSlate, editable = t
       pngScale={pngScale} onPngScale={setPngScale}
       layout={layout} onLayout={setLayout}
       paper={paper} onPaper={setPaper}
+      clear={clear} onClear={setClear}
+      selection={selected.length} onlySelected={onlySelected} onOnlySelected={setOnlySelected}
+      made={made}
       onPng={downloadPng}
       onPngLink={() => setLinkTo('png')}
       onSvg={downloadSvg}
+      onDesignSvg={downloadDesignSvg}
+      onCopyDesign={copyDesignSvg}
       onSvgLink={() => setLinkTo('svg')}
       onPdf={() => downloadPdf('slate')}
       onDeckPdf={() => downloadPdf('deck')}
+      onEditablePptx={downloadEditablePptx}
       onPptx={downloadPptx}
       onDiagram={downloadDiagram}
       onMermaid={() => {

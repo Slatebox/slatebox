@@ -9,6 +9,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { a11yOf, applyArtworkTokens, artworkSvgOf, drawnText, exportNameOf, frameOf, notesInFrame, unapprovedFacts, usedFontsOf } from '../web/app/imports/ui/components/infographics/infographic-export.mjs'
+import { infographicDrawing, infographicProblem } from '../web/app/server/actions/infographics/export.mjs'
+import { SvgRenderError } from '../web/app/server/common/svg-pictures.mjs'
 import { checkGraphicSvg, exportInfographicFile, findFontsDir, parseFontFaces, pickFace, subsetFonts } from '../web/app/server/infographics/export.mjs'
 import { parseFragment } from 'parse5'
 import { SaxesParser } from 'saxes'
@@ -197,4 +199,21 @@ test('a browser\'s SVG for Canva that is taken holds no script, no event and no 
     xml.write(svg).close()
   }
   assert.ok(taken > 1000, `${taken} taken`)
+})
+
+test('an infographic too large for the scale asked is drawn at the largest that fits; what a file leaves out, or why there is none, is said', async () => {
+  const note = (id, more) => ({ options: { id, xPos: 0, yPos: 0, width: 4000, height: 2500, text: 'Plan', fontSize: 16, ...more } })
+  const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47])
+  const deps = { ...infographicDrawing({}, Infinity), render: async () => ({ png }) }
+  const large = { options: { name: 'Large' }, nodes: [note('a')] }
+  const made = await exportInfographicFile(large, { format: 'png', scale: 4 }, deps)
+  assert.equal(made.scale, 1)
+  assert.ok(made.warnings.includes('This slate is too large for 4x: it is drawn at 1x.'))
+  const long = { options: {}, nodes: [note('a', { text: 'x'.repeat(300001) }), note('b')] }
+  assert.deepEqual((await exportInfographicFile(long, { format: 'pptx' }, deps)).warnings.filter((w) => /300,000/.test(w)), ['A note keeps its first 300,000 letters. The rest of its words are left out.'])
+  const failing = { ...deps, render: async () => { throw new SvgRenderError('too-large', 'no') } }
+  const said = await exportInfographicFile(large, { format: 'png' }, failing).catch(infographicProblem)
+  assert.deepEqual([said.status, said.message], [413, 'That export is too large to draw. Try a smaller scale, an SVG or a PowerPoint file.'])
+  const busy = { ...deps, render: async () => { throw new SvgRenderError('busy', 'no') } }
+  assert.deepEqual(((e) => [e.status, e.code])(await exportInfographicFile(large, { format: 'png' }, busy).catch(infographicProblem)), [503, 'busy'])
 })

@@ -7,6 +7,7 @@
 // agent; nothing sent before Approve.
 // Run: node --import ./scripts/enterprise-resolve.mjs --test scripts/canva-save-to.test.mjs
 import assert from 'node:assert/strict'
+import { createRequire } from 'node:module'
 import { test } from 'node:test'
 import { GALLERY, INVITE_CARDS, NATIVE_CARDS } from '../enterprise/common/gallery.mjs'
 import { entriesFor, PLACE_FORMAT_SENDS, PLACES } from '../enterprise/common/places.mjs'
@@ -264,17 +265,26 @@ test('the file for a slate: its notes framed with a margin; an empty slate is sa
   assert.equal(out.download.url, 'https://app.test/exports/k/a.pptx')
 })
 
-test("a slate whose notes make a PowerPoint file past 12 MB is refused (413), and malformed notes are skipped, not a crash", async () => {
+test("large pictures are made to fit a PowerPoint file; one whose words go past 12 MB is refused (413), and malformed notes are skipped, not a crash", async () => {
   const { randomBytes } = await import("node:crypto")
-  // two pictures of ~7 MB each (a PNG header, then bytes no zip shrinks): past 12 MB together
-  const png = () => `data:image/png;base64,${Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), randomBytes(7 * 1024 * 1024)]).toString("base64")}`
+  const sharp = createRequire(new URL("../web/app/package.json", import.meta.url))("sharp")
+  // two different pictures of ~7 MB each (noise, which no PNG or zip shrinks): past 12 MB together as they are, so each is
+  // written at the size its note needs. Real ones: a file
+  // that only starts like a PNG is left out and said, since PowerPoint could not open it
+  const png = async () => `data:image/png;base64,${(await sharp(randomBytes(1600 * 1530 * 3), { raw: { width: 1600, height: 1530, channels: 3 } }).png({ compressionLevel: 0 }).toBuffer()).toString("base64")}`
   const slate = { shareId: "big", options: { name: "Big" }, nodes: [
-    { options: { id: "p1", xPos: 0, yPos: 0, width: 200, height: 200, image: png() }, relationships: { associations: [] } },
-    { options: { id: "p2", xPos: 300, yPos: 0, width: 200, height: 200, image: png() }, relationships: { associations: [] } },
+    { options: { id: "p1", xPos: 0, yPos: 0, width: 200, height: 200, image: await png() }, relationships: { associations: [] } },
+    { options: { id: "p2", xPos: 300, yPos: 0, width: 200, height: 200, image: await png() }, relationships: { associations: [] } },
     { options: null },
     { options: { id: "bad", xPos: "x", yPos: 0, width: -1, height: 0 } },
   ] }
-  await assert.rejects(canvaFileOf({ userId: "owner" }, { latestPresentation: async () => null }, slate, "design", Date.now() + 30000), (e) => e.status === 413 && e.code === "too_large" && /12 MB/.test(e.message))
+  const design = (of) => canvaFileOf({ userId: "owner" }, { latestPresentation: async () => null }, of, "design", Date.now() + 30000)
+  const { made } = await design(slate)
+  assert.ok(made.bytes.length > 100_000 && made.bytes.length < 12 * 1048576, `${made.bytes.length} bytes`)
+  assert.deepEqual(made.warnings, [], "both pictures are in it")
+  // many notes of words: random ones, which zip cannot shrink much
+  for (let i = 0; i < 1000; i += 1) slate.nodes.push({ options: { id: `w${i}`, xPos: 600, yPos: i * 40, width: 200, height: 30, text: randomBytes(15000).toString("base64") }, relationships: { associations: [] } })
+  await assert.rejects(design(slate), (e) => e.status === 413 && e.code === "too_large" && /12 MB/.test(e.message))
   assert.deepEqual(notesBox({ nodes: [null, { options: null }, { options: { xPos: "x", yPos: 0, width: 10, height: 10 } }] }), null)
 })
 

@@ -27,15 +27,19 @@ import { join } from 'node:path'
 import { CANVA_TARGETS, EXPORT_FORMATS, PNG_SCALES, THEME_FONTS } from '../../imports/api/common/infographics/contract.mjs'
 import { canvaHandoffSet, sendFileToCanva, setCanvaHandoff } from '../canva/send.mjs'
 import { stickyOutlineOf } from '../../imports/api/common/sticky-shape.mjs'
-import { slateToEditablePptx, INFOGRAPHIC_PPTX_MIME } from '../../imports/api/common/infographics/pptx-native.mjs'
+import { editablePptxSteps, INFOGRAPHIC_PPTX_MIME } from '../../imports/api/common/infographics/pptx-native.mjs'
 import { LOCAL_REF, loadsNothing, sheetLoadsNothing } from '../../imports/api/common/svg-values.mjs'
 import { findFontsDir, fontsDirCandidates, parseFontFaces, pickFace } from '../common/font-files.mjs'
 import { lighterWhenSlow } from '../common/lighter-picture.mjs'
 import { MOST_WORK } from '../common/set-text.mjs'
 import { lettersNote, lineGeometry } from '../common/slate-export-svg.mjs'
-import { FEWER_LETTERS, leftOutWarnings, waitingWarnings, wordlessWarnings } from '../common/slate-export.mjs'
+import { drawableScale, FEWER_LETTERS, leftOutWarnings, renderProblem, waitingWarnings, wordlessWarnings } from '../common/slate-export.mjs'
+import { SvgRenderError } from '../common/svg-pictures.mjs'
 import { withoutWaitingNotes } from '../../imports/api/common/waiting-notes.mjs'
-import { slateViewModel } from '../mcp/slate-view.mjs'
+import { inTurns } from '../common/turns.mjs'
+import { slateViewModel, viewModelSteps } from '../mcp/slate-view.mjs'
+import { dataBytes, LATE, missedWarnings, photoBook, photoFrom, PhotoMissed, whyNot } from './photos.mjs'
+import { fittedWords, pacer, unfittedWarnings } from './pptx-text.mjs'
 import { a11yOf, artworkSvgOf, CANVA_LABELS, exportNameOf, frameOf as recordFrameOf, notesInFrame, unapprovedFacts } from '../../imports/ui/components/infographics/infographic-export.mjs'
 import { exportBounds, readRecord, recordView } from '../../imports/api/common/infographics/model.mjs'
 
@@ -65,6 +69,8 @@ export const EXPORT_LIMITS = Object.freeze({
   graphicSvgBytes: 3 * 1024 * 1024,
   /** Most milliseconds the pictures of one PPTX may take to draw, all together. */
   picturesMs: 20000,
+  /** Most bytes the photos of one PPTX take together, so a slate of large photos still fits a file. */
+  photoBytes: 9 * 1024 * 1024,
   /** One picture's limits when drawn (bytes of SVG, pixels). */
   pictureBytes: 2 * 1024 * 1024,
   picturePixels: 48e6,
@@ -212,23 +218,24 @@ export async function subsetFonts(usedFonts, { fontsDir = findFontsDir(), subset
 // ─── The editable PPTX ───────────────────────────────────────────────
 
 const isPng = (b) => b && b.length > 7 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47
-const isJpeg = (b) => b && b.length > 2 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff
-const dataUrlBytes = (url) => {
-  const m = String(url || '').match(/^data:image\/(png|jpe?g);base64,([A-Za-z0-9+/=]+)$/)
-  return m ? new Uint8Array(Buffer.from(m[2], 'base64')) : null
-}
 
 /**
- * The art of each picture note in the frame, by note id: artwork as its SVG with a PNG drawn here,
- * a picture (the hero) as its PNG or JPEG bytes.
- * render(svg, { density }) → { png }; fetchImage(url) → bytes or null (the app's safe reader).
+ * The art of each picture note in the frame, by note id: artwork as its SVG with a PNG drawn here, a photo as its PNG or
+ * JPEG bytes (photos.mjs: read from the note, this install's storage or its public address, and converted when
+ * PowerPoint needs it). The same photo on several notes is read once. missed: the ids of the photos that could not be
+ * had; the warnings say which and why.
+ * render(svg, { density }) → { png }; readOwn(url) → the bytes of a photo this install keeps, or null for any other;
+ * fetchImage(url) → those of a photo elsewhere, or null (the app's safe reader). deadline: when the export's own time is
+ * up. who: the person it is for.
  */
-export async function picturesOf(slate, frame, { render, fetchImage = async () => null, scale = EXPORT_LIMITS.fallbackScale, budgetMs = EXPORT_LIMITS.picturesMs, clock = Date.now } = {}) {
+export async function picturesOf(slate, frame, { render, readOwn = async () => null, fetchImage = async () => null, scale = EXPORT_LIMITS.fallbackScale, budgetMs = EXPORT_LIMITS.picturesMs, deadline = Infinity, who, clock = Date.now } = {}) {
   const out = {}
   const warnings = []
+  const missed = []
   let count = 0
   let unsafe = 0
-  const until = clock() + budgetMs
+  let tooMany = false
+  const until = Math.min(clock() + budgetMs, deadline)
   // Each picture once, however many notes show it; past what a file may be, the export stops at once.
   const held = new Map()
   let bytesHeld = 0
@@ -241,45 +248,118 @@ export async function picturesOf(slate, frame, { render, fetchImage = async () =
     }
     return held.get(name)
   }
+  const photos = new Map() // address → { notes, size, made }
   for (const o of notesInFrame(slate, frame)) {
-    if (!o.svgContent && !o.image) continue
-    if (count >= EXPORT_LIMITS.pictures) {
-      warnings.push(`Only the first ${EXPORT_LIMITS.pictures} pictures are drawn.`)
-      break
+    if (o.hidden === true || o.isHidden === true || (!o.svgContent && !o.image)) continue
+    const address = o.svgContent ? null : String(o.image)
+    if (!photos.has(address)) {
+      if (count >= EXPORT_LIMITS.pictures) {
+        tooMany = true
+        if (address) missed.push({ o, reason: `only the first ${EXPORT_LIMITS.pictures} pictures are drawn` })
+        continue
+      }
+      count += 1
+    }
+    if (address) {
+      const photo = photos.get(address) ?? { notes: [], size: { width: 0, height: 0 } }
+      photo.notes.push(o)
+      photo.size = { width: Math.max(photo.size.width, Number(o.width) || 0), height: Math.max(photo.size.height, Number(o.height) || 0) }
+      photos.set(address, photo)
+      continue
     }
     if (clock() > until) {
       warnings.push('Some pictures took too long to draw and were left out.')
       break
     }
-    count += 1
-    const id = String(o.id)
-    if (o.svgContent) {
-      // Only artwork, and only as the engine's sanitizer writes it again: a note's raw svgContent (a legacy shape, or
-      // markup saved some other way) never reaches the file, PowerPoint, Canva or the renderer.
-      const clean = o.artwork && typeof o.artwork === 'object' ? sanitizeArtwork(String(o.svgContent)) : null
-      if (!clean?.ok) {
-        unsafe += 1
-        continue
-      }
-      const svg = artworkSvgOf({ ...o, svgContent: clean.svg })
-      if (!svg) continue
-      let png = null
-      try {
-        const drawn = render ? await render(svg, { density: 72 * scale, maxInputBytes: EXPORT_LIMITS.pictureBytes, limitInputPixels: EXPORT_LIMITS.picturePixels }) : null
-        png = drawn?.png ? new Uint8Array(drawn.png) : null
-      } catch {
-        /* said by the builder: a picture it could not draw is left out */
-      }
-      if (png && isPng(png)) out[id] = { svg, png: hold(png) }
+    // Only artwork, and only as the engine's sanitizer writes it again: a note's raw svgContent (a legacy shape, or
+    // markup saved some other way) never reaches the file, PowerPoint, Canva or the renderer.
+    const clean = o.artwork && typeof o.artwork === 'object' ? sanitizeArtwork(String(o.svgContent)) : null
+    if (!clean?.ok) {
+      unsafe += 1
       continue
     }
-    const bytes = dataUrlBytes(o.image) || (await Promise.resolve(fetchImage(String(o.image))).catch(() => null))
-    const b = bytes ? new Uint8Array(bytes) : null
-    if (b && isPng(b)) out[id] = { png: hold(b) }
-    else if (b && isJpeg(b)) out[id] = { jpeg: hold(b) }
+    const svg = artworkSvgOf({ ...o, svgContent: clean.svg })
+    if (!svg) continue
+    let png = null
+    try {
+      const drawn = render ? await render(svg, { density: 72 * scale, maxInputBytes: EXPORT_LIMITS.pictureBytes, limitInputPixels: EXPORT_LIMITS.picturePixels }) : null
+      png = drawn?.png ? new Uint8Array(drawn.png) : null
+    } catch {
+      /* said by the builder: a picture it could not draw is left out */
+    }
+    if (png && isPng(png)) out[String(o.id)] = { svg, png: hold(png) }
   }
+  // The photos, the largest on the slate first, so a picture on several addresses is made for the largest note it fills.
+  // One this install keeps is read, made ready and let go before the next is read. Those elsewhere are asked for a few at
+  // a time (at most 8 MB each), so one slow address does not use up the others' time; they too are made ready one by one.
+  const most = Math.floor(EXPORT_LIMITS.photoBytes / Math.max(1, photos.size))
+  const book = photoBook()
+  const inTime = () => clock() < until
+  const late = Symbol('late')
+  const ready = async (address, photo, bytesOf) => {
+    let timer
+    try {
+      const made = inTime()
+        ? await Promise.race([
+          Promise.resolve().then(bytesOf).then((bytes) => bytes && photoFrom(bytes, { render, size: photo.size, most, book, inTime, left: () => until - clock(), who })),
+          new Promise((done) => { timer = setTimeout(done, until - clock(), late) }),
+        ])
+        : late
+      if (made === late) throw new PhotoMissed(LATE)
+      if (made) {
+        const held = made.png ? { png: hold(made.png) } : { jpeg: hold(made.jpeg) }
+        for (const o of photo.notes) out[String(o.id)] = held
+      }
+      return Boolean(made)
+    } catch (error) {
+      if (error instanceof InfographicExportError) throw error // (too large, all together)
+      photo.reason = whyNot(error)
+      return true
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+  const elsewhere = []
+  let kept = false // whether every photo of this install has been looked at
+  let wake = () => {}
+  const asking = Promise.all(Array.from({ length: 4 }, async () => {
+    while (!kept || elsewhere.length) {
+      const job = elsewhere.shift()
+      if (job) await ready(...job, async () => (await fetchImage(job[0])) || Promise.reject(new PhotoMissed('its address did not answer')))
+      else await new Promise((done) => { const before = wake; wake = () => { before(); done() } })
+    }
+  }))
+  asking.catch(() => {}) // (answered for below, or not at all when another photo has ended the export)
+  for (const job of [...photos].sort(([, a], [, b]) => b.size.width * b.size.height - a.size.width * a.size.height)) {
+    if (!(await ready(...job, async () => dataBytes(job[0]) ?? (await readOwn(job[0]))))) {
+      elsewhere.push(job)
+      wake()
+    }
+  }
+  kept = true
+  wake()
+  await asking
+  for (const photo of photos.values()) if (photo.reason) missed.push(...photo.notes.map((o) => ({ o, reason: photo.reason })))
+  if (tooMany && !missed.length) warnings.push(`Only the first ${EXPORT_LIMITS.pictures} pictures are drawn.`)
   if (unsafe) warnings.push(`${unsafe} ${unsafe === 1 ? 'drawing was' : 'drawings were'} left out: only checked artwork is exported.`)
-  return { pictures: out, warnings }
+  return { pictures: out, warnings: [...missedWarnings(missed), ...warnings], missed: missed.map(({ o }) => String(o.id)) }
+}
+
+// An elbow line may be routed to another side of its note than the one its arrowhead was placed at (slateboxjs/lines).
+// The arrowhead goes where the line ends, as on the canvas: one length past the end, along the line's last piece.
+function onItsLine(line) {
+  if (/[CS]/i.test(line.d)) return line // (a curve's is right, and turns with it)
+  const numbers = (line.d.match(/-?\d+(?:\.\d+)?/g) || []).map(Number)
+  const points = Array.from({ length: Math.floor(numbers.length / 2) }, (_, i) => ({ x: numbers[2 * i], y: numbers[2 * i + 1] }))
+  const placed = (tip, along) => {
+    const end = along[0]
+    const before = along.find((p) => Math.hypot(p.x - end.x, p.y - end.y) > 0.01)
+    if (!tip || !before) return tip
+    const angle = Math.atan2(end.y - before.y, end.x - before.x)
+    const at = { x: end.x + tip.size * Math.cos(angle), y: end.y + tip.size * Math.sin(angle) }
+    return Math.hypot(at.x - tip.x, at.y - tip.y) > 1 ? { ...tip, ...at, angle } : tip
+  }
+  return { ...line, start: placed(line.start, points), end: placed(line.end, [...points].reverse()) }
 }
 
 /**
@@ -287,9 +367,8 @@ export async function picturesOf(slate, frame, { render, fetchImage = async () =
  * elbow or straight, routed by slateboxjs/lines; its arrowheads, label, color, width, dash and
  * opacity), and the notes painted under the lines (frames). → { lines, under }
  */
-export function pptxLinesOf(slateJSON) {
-  const picture = slateViewModel(slateJSON, { own: true })
-  return { lines: lineGeometry(picture), under: picture.nodes.filter((node) => node.under).map((node) => node.id) }
+export function pptxLinesOf(slateJSON, picture = slateViewModel(slateJSON, PPTX_VIEW)) {
+  return { lines: lineGeometry(picture).map(onItsLine), under: picture.nodes.filter((node) => node.under).map((node) => node.id) }
 }
 
 // The builder reads nothing from outside itself, so it knows no outline by the sticky note's name: a sticky note is
@@ -299,21 +378,40 @@ const stickiesAsOutlines = (slate) => ({ ...slate, nodes: (slate?.nodes || []).m
   return outline ? { ...node, options: { ...node.options, vectorPath: outline, stickyShadow: node.options.filters?.vect === 'postItNote' } } : node
 }) })
 
+// As many notes as the builder makes shapes of (pptx-native.mjs MAX_SHAPES), and twice as many lines.
+const PPTX_VIEW = Object.freeze({ own: true, most: 2000 })
+/** The slate as the file's lines and frame are read from it, a few milliseconds at a time. */
+export const pptxViewOf = (slateJSON) => inTurns(viewModelSteps(slateJSON, PPTX_VIEW))
+
 /**
  * The editable PPTX of an infographic slate. theme: the record's theme (themes.mjs themeById), for
  * the document's title only; every note already carries its own fonts and colors.
- * deps: { render, fetchImage, date, frame? } (frame: the box to make the slide from, else the infographic's).
+ * deps: { render, fetchImage, date, frame?, view? } (frame: the box to make the slide from, else the infographic's;
+ * view: pptxViewOf of the slate, when it is read already).
  * Every line between two notes is drawn too, on the path the canvas draws it (pptxLinesOf).
  * → { bytes, warnings, width, height, shapes, lines, pictures }
  */
 export async function buildInfographicPptx(slateJSON, record = recordOf(slateJSON), _theme = null, deps = {}) {
   const frame = deps.frame ?? frameOf(slateJSON)
   if (!frame) throw new InfographicExportError(422, 'no_frame', 'This slate has nothing to export.')
-  const { pictures, warnings: pictureWarnings } = await picturesOf(slateJSON, frame, deps)
+  const { pictures, warnings: pictureWarnings, missed } = await picturesOf(slateJSON, frame, deps)
   const title = record?.content?.title || slateJSON?.options?.name || 'Infographic'
-  const { lines, under } = pptxLinesOf(slateJSON)
-  const made = slateToEditablePptx(stickiesAsOutlines(slateJSON), { frame, title, date: deps.date ?? null, pictures, lines, under })
-  return { ...made, warnings: [...pictureWarnings, ...made.warnings] }
+  // A large slate is read, measured and written a few milliseconds at a time, so the server answers everyone else meanwhile.
+  const pace = pacer()
+  await pace.rest()
+  const { lines, under } = pptxLinesOf(slateJSON, deps.view ?? await pptxViewOf(slateJSON))
+  await pace.rest()
+  const shown = stickiesAsOutlines(slateJSON)
+  const { fitted, unfitted } = await fittedWords(notesInFrame(shown, frame), { loose: record ? 1.1 : 1 })
+  await pace.rest()
+  const steps = editablePptxSteps(shown, { frame, title, date: deps.date ?? null, pictures, lines, under, fitted, said: missed })
+  let step = steps.next()
+  while (!step.done) {
+    if (pace.due()) await pace.rest()
+    step = steps.next()
+  }
+  const made = step.value
+  return { ...made, warnings: [...pictureWarnings, ...unfittedWarnings(unfitted), ...made.warnings] }
 }
 
 // ─── Files ───────────────────────────────────────────────────────────
@@ -357,12 +455,17 @@ export async function exportInfographicFile(slate, { format = 'pptx', scale = 2 
     warnings.push(...wordlessWarnings(picture), ...leftOutWarnings(picture, deps.link, { drawings: false })) // (the picture's own warnings say it of the drawings)
     return { bytes: sized(new TextEncoder().encode(svg)), mimeType: 'image/svg+xml', fileName: exportNameOf(name, format), pages: 1, width: Math.round(frame.width), height: Math.round(frame.height), warnings: [...warnings, serverNote] }
   }
-  const s = PNG_SCALES.includes(scale) ? scale : 2
+  const asked = PNG_SCALES.includes(scale) ? scale : 2
+  // As any other slate's PNG (slate-export.mjs): one too large for the scale asked is drawn at the largest that fits.
+  const s = drawableScale(frame, asked)
+  if (s < asked) warnings.push(`This slate is too large for ${asked}x: it is drawn at ${Number.isInteger(s) ? `${s}x` : 'the largest size that fits'}.`)
   if (typeof deps.render !== 'function') throw new InfographicExportError(503, 'unavailable', 'This server cannot draw infographic pictures.')
   // Drawings too heavy to draw in time: again at 1x, then without the heaviest, and said.
   const drawn = lighterWhenSlow(picture, { smaller: s > 1 })
   const out = await drawn.draw(async (shown, { small }) => deps.render(await deps.slateSvg(shown, { frame }), { density: 72 * (small ? 1 : s), maxInputBytes: 8 * 1024 * 1024, limitInputPixels: 48e6, mostWork: MOST_WORK }), frame).catch((error) => {
-    throw error?.words ? new InfographicExportError(413, 'too_large', `${FEWER_LETTERS} Try a smaller scale, an SVG or a PowerPoint file.`) : error
+    if (!(error instanceof SvgRenderError)) throw error
+    if (error.words) throw new InfographicExportError(413, 'too_large', `${FEWER_LETTERS} Try a smaller scale, an SVG or a PowerPoint file.`)
+    throw error.code === 'too-large' ? new InfographicExportError(413, 'too_large', 'That export is too large to draw. Try a smaller scale, an SVG or a PowerPoint file.') : renderProblem(error)
   })
   const made = drawn.small ? 1 : s
   if (made < s) warnings.push(`This takes too long to draw at ${s}x: it is drawn at 1x.`)

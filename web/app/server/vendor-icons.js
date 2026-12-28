@@ -11,7 +11,8 @@ const cache = new Map()
 const FOLDERS = { 'azure-icons': 'azure', 'kubernetes-icons': 'kubernetes', 'aws-icons': 'aws', 'gcp-icons': 'gcp' }
 const TYPES = { svg: 'image/svg+xml', png: 'image/png' }
 
-async function bytesOf(entry) {
+/** One icon's file, as it came (an entry of the manifest: vendorIcon, vendorIconAt). */
+export async function vendorIconBytes(entry) {
   if (!cache.has(entry.id)) {
     // Meteor's private/ assets: private/vendor-icons/<vendor folder>/<file>.
     const folder = FOLDERS[entry.pack]
@@ -26,7 +27,7 @@ app.get('/sbimages/icons/:pack/:file', async (req, res) => {
   const entry = match && vendorIcon(`${req.params.pack}/${match[1]}`)
   if (!entry || entry.ext !== match[2] || !FOLDERS[entry.pack]) return res.status(404).end()
   try {
-    const bytes = await bytesOf(entry)
+    const bytes = await vendorIconBytes(entry)
     res.writeHead(200, {
       'Content-Type': TYPES[entry.ext],
       'Content-Length': bytes.length,

@@ -198,12 +198,39 @@ export function ogCardText({ text, x, y, size, family, weight = 'normal', italic
   return set || asText(line, x, width, align, room)
 }
 
+// A face's letters and the space between two of them, read once each.
+const rulers = new WeakMap()
+/**
+ * How wide a line of plain letters is, added up letter by letter: the same number as the font code's own getAdvanceWidth,
+ * which reads the line again from its start for every letter (15 seconds for one of 30,000).
+ */
+function plainWidth(font, text, size) {
+  let ruler = rulers.get(font)
+  if (!ruler) rulers.set(font, (ruler = { glyphs: new Map(), pairs: new Map() }))
+  const scale = (1 / font.unitsPerEm) * size
+  let x = 0
+  let last = null
+  for (const ch of text) {
+    let glyph = ruler.glyphs.get(ch)
+    if (!glyph) ruler.glyphs.set(ch, (glyph = font.charToGlyph(ch)))
+    if (last) {
+      const pair = last.index * 65536 + glyph.index
+      let space = ruler.pairs.get(pair)
+      if (space === undefined) ruler.pairs.set(pair, (space = font.getKerningValue(last, glyph)))
+      x += space * scale
+    }
+    if (glyph.advanceWidth) x += glyph.advanceWidth * scale
+    last = glyph
+  }
+  return x
+}
+
 /** How wide a line is drawn (0 with no font: the card keeps its own size). */
 export function ogCardMeasure({ text, size, family, weight = 'normal', italic = false, fonts = null }) {
   const own = inOwnFonts(fonts, { text, size, family, weight, italic }, (line) => line.width)
   if (own !== null) return own
   const font = face(family, weight)
   if (!font) return 0
-  if (PLAIN.test(text)) return readable(text, (words) => font.getAdvanceWidth(words, size), 0)
+  if (PLAIN.test(text)) return readable(text, (words) => plainWidth(font, words, size), 0)
   return readable(lineOf(text), (words) => runsOf(words, family, weight).reduce((sum, run) => sum + run.width, 0) * size, 0)
 }

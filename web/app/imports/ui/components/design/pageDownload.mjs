@@ -36,9 +36,9 @@ async function lettersIn(engine, pages) {
   await fontsSettled()
 }
 
-/** pages: readPages'; save(bytes, name, type): where each file goes. → { files, missing, says } missing: photos that could not be read; says: the pages without their words, or ''. */
-export async function downloadPages(engine, pages, { format = 'png', twice = false, slateName = '', onPage = null, save = saveFile } = {}) {
-  const pictures = slatePictures({ pages: pages.length > 1 })
+/** pages: readPages'; save(bytes, name, type): where each file goes. wait: slatePictures's, for who waits for it. → { files, missing, says } missing: photos that could not be read; says: the pages without their words, or ''. */
+export async function downloadPages(engine, pages, { format = 'png', twice = false, slateName = '', onPage = null, save = saveFile, wait = null } = {}) {
+  const pictures = slatePictures({ pages: pages.length > 1, wait })
   const { type } = PAGE_FORMATS.find((one) => one.id === format)
   const sheets = [], words = format === 'pdf' ? fileWords(engine) : null
   await lettersIn(engine, pages)

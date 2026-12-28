@@ -11,73 +11,37 @@
 // and where it lands (the place card in the app): it writes into their Canva, which an agent with
 // access to the slate never does on its own (places.run answers runs_in_app for it). The Canva call is
 // enterprise/server/canva-handoff.mjs, on Canva's Connect API with the person's own sign-in.
-import { notePos } from 'slateboxjs/operations'
 import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
 import { loadSlate } from './slate-access.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { slateTarget } from '../audit/action-specs.mjs'
-import { slateForFile } from './slate-view.mjs'
 import { canvasEdit } from './slate-operations.mjs'
-import { exportProblem, makeSlateFile, runExport } from './slate-export.mjs'
+import { makeSlateFile, runExport } from './slate-export.mjs'
+import { editableProblem, editablePptxOf } from './slate-editable.mjs'
 import { makeDeckFile, playedDeckOf } from './presentations.mjs'
-import { slateViewModel } from '../mcp/slate-view.mjs'
-import { ExportError, MAX_FILE_BYTES } from '../common/slate-export.mjs'
-import { withLines } from '../common/slate-export-svg.mjs'
 import { CANVA_TARGETS } from '../../imports/api/common/infographics/contract.mjs'
-import { exportFileName } from '../../imports/api/common/export-layout.mjs'
 import { recordView as recordOf } from '../../imports/api/common/infographics/model.mjs'
-import { buildInfographicPptx, exportInfographicFile, InfographicExportError } from '../infographics/export.mjs'
-import { infographicDrawing } from './infographics/export.mjs'
-import { INFOGRAPHIC_PPTX_MIME } from '../../imports/api/common/infographics/pptx-native.mjs'
 import { sendFileToCanva } from '../canva/send.mjs'
 
-// The room left around the slate's notes on its one slide, in canvas units.
-const SLIDE_MARGIN = 40
 const LINK_NOTE_WORDS = 120
 
-/** The box around a slate's notes (hidden ones left out), with a margin, or null when it has none. */
-export function notesBox(slate, margin = SLIDE_MARGIN) {
-  let box = null
-  for (const node of Array.isArray(slate?.nodes) ? slate.nodes : []) {
-    const o = node?.options
-    if (!o || o.hidden === true || o.isHidden === true) continue
-    const { x, y } = notePos(o)
-    const w = Number(o.width)
-    const h = Number(o.height)
-    if (![x, y, w, h].every(Number.isFinite) || w <= 0 || h <= 0) continue
-    box = box ? { x1: Math.min(box.x1, x), y1: Math.min(box.y1, y), x2: Math.max(box.x2, x + w), y2: Math.max(box.y2, y + h) } : { x1: x, y1: y, x2: x + w, y2: y + h }
-  }
-  return box ? { x: box.x1 - margin, y: box.y1 - margin, width: box.x2 - box.x1 + 2 * margin, height: box.y2 - box.y1 + 2 * margin } : null
-}
+/** The box a slate's one slide is made from (slate-editable.mjs). */
+export { notesBox } from './slate-editable.mjs'
 
 /** What goes to Canva for a slate: { made, what } (what: 'infographic', 'presentation' or 'slate'). */
 export async function canvaFileOf(principal, deps, slate, target, deadline) {
-  const drawing = { ...deps, ...infographicDrawing(deps, deadline) }
   if (target === 'graphic') {
     const made = await makeSlateFile(slate, { format: 'svg', deadline })
     return { made, what: recordOf(slate) ? 'infographic' : 'slate' }
   }
-  if (recordOf(slate)) return { made: await exportInfographicFile(slate, { format: 'pptx' }, drawing), what: 'infographic' }
-  // Its presentation, when it has one with steps (the deck its Present plays); else its notes.
-  const row = await playedDeckOf(deps, slate.shareId, principal, slate, { withSteps: true }).catch((error) => {
+  // An infographic's page; else its presentation, when it has one with steps (the deck its Present plays); else its notes.
+  const row = recordOf(slate) ? null : await playedDeckOf(deps, slate.shareId, principal, slate, { withSteps: true }).catch((error) => {
     if (error?.status === 404) return null
     throw error
   })
   if (row) return { made: await makeDeckFile(principal, deps, slate, row, 'pptx', deadline, { speakerNotes: false }), what: 'presentation' }
-  const drawn = slateForFile(slate)
-  const notes = notesBox(drawn)
-  if (!notes) throw problem(422, 'empty', 'This slate has no notes to send yet.')
-  // A line that goes around the notes is on the slide too.
-  const frame = withLines(notes, slateViewModel(drawn))
-  const built = await buildInfographicPptx(drawn, null, null, { ...drawing, frame })
-  // The same 12 MB every other file Slatebox hands out keeps to (pictures in it can add up past it).
-  if (built.bytes.length > MAX_FILE_BYTES)
-    throw new ExportError(413, 'too_large', 'This slate is larger than 12 MB as a PowerPoint file. Save it to Canva as a graphic instead.', { bytes: built.bytes.length, maxBytes: MAX_FILE_BYTES })
-  return {
-    made: { bytes: built.bytes, mimeType: INFOGRAPHIC_PPTX_MIME, fileName: exportFileName(slate.options?.name, slate.shareId, 'pptx'), pages: 1, width: Math.round(frame.width), height: Math.round(frame.height), warnings: built.warnings },
-    what: 'slate',
-  }
+  return editablePptxOf(slate, deps, { deadline, who: principal.userId, tooLarge: 'This slate is larger than 12 MB as a PowerPoint file. Save it to Canva as a graphic instead.', empty: 'This slate has no notes to send yet.' })
 }
 
 export const slatesSaveToCanva = defineAction({
@@ -130,8 +94,7 @@ export const slatesSaveToCanva = defineAction({
         slate: format === 'graphic' || recordOf(slate) ? slate : null,
       })
     } catch (error) {
-      if (error instanceof InfographicExportError) throw problem(error.status, error.code, error.message)
-      throw exportProblem(error)
+      throw editableProblem(error)
     }
     const { made, what } = file
     const title = String(recordOf(slate)?.content?.title || slate.options?.name || 'Slate').slice(0, 200)

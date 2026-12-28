@@ -1,12 +1,15 @@
 /* global Assets */
 // The Meteor side of the action registry: real stores in, the HTTP routes and the Meteor
 // methods out. Everything below this file runs without Meteor and is tested that way.
+import { Buffer } from 'node:buffer'
+import { dirname } from 'node:path'
 import { staffReach } from '../roster/staff-reach-meteor'
 import express from 'express'
 import { Meteor } from 'meteor/meteor'
 import { Mongo, MongoInternals } from 'meteor/mongo'
 import { Random } from 'meteor/random'
 import {
+  CachedImages,
   Comments,
   GuestViews,
   Messages,
@@ -89,7 +92,12 @@ import { isStudentAccount } from '../../imports/api/common/classroom.mjs'
 import { fetchPublicImage } from '../common/safe-fetch.mjs'
 import { pictureReader } from '../diagram-import/reader-meteor'
 import { mountChatFiles } from '../chat-files/meteor'
-import { deleteStoredFile, storedFileKey } from '../common/fileStore'
+import { deleteStoredFile, readStoredObject, storedFileKey } from '../common/fileStore'
+import { createPublicPictureReader, createStoredPictureReader } from '../common/stored-picture.mjs'
+import { findFontsDir } from '../infographics/export.mjs'
+import { vendorIconAt } from '../../imports/api/common/vendor-icons/index.mjs'
+import { vendorIconBytes } from '../vendor-icons'
+import { coursePoster } from '../media/poster-route'
 import { uploadKeyFor } from '../common/upload-keys.mjs'
 import { createAppLibrary, librarySync } from '../library/meteor'
 import { countApiCall, noticingFirstAction } from '../agent-reach/usage-meteor'
@@ -469,6 +477,23 @@ export const deps = {
       take: async (principal, input) => usePicture({ user: await pictureUser(principal), ...input, careful: principal.kind === 'agent' }),
       remove: (key) => deleteStoredFile(key),
     },
+    // A photo this install keeps, for the editable PowerPoint file (common/stored-picture.mjs): read from its own
+    // storage, never fetched over the network.
+    readStoredPicture: createStoredPictureReader({
+      appUrl: () => Meteor.absoluteUrl(),
+      keyOf: storedFileKey,
+      readFile: readStoredObject,
+      async cachedImage(name) {
+        const image = await CachedImages.findOneAsync({ url: name }, { fields: { bytes: 1 } })
+        return image?.bytes ? Buffer.from(image.bytes.buffer ?? image.bytes) : null
+      },
+      async vendorIcon(path) {
+        const entry = vendorIconAt(path)
+        return entry ? vendorIconBytes(entry) : null
+      },
+      poster: async (id) => (await coursePoster(id))?.bytes ?? null,
+      publicPicture: createPublicPictureReader(() => { const fonts = findFontsDir(); return fonts && dirname(fonts) }),
+    }),
     // A picture an imported diagram links to: https and public addresses only, every redirect checked,
     // an image type, capped in bytes and time (common/safe-fetch.mjs). Never another fetch.
     fetchPicture: (url, { maxBytes, timeoutMs }) => fetchPublicImage(url, { maxBytes, timeoutMs: Math.min(timeoutMs, 10000) }),

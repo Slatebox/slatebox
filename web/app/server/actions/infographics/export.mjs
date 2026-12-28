@@ -3,7 +3,7 @@
 // (every note a real shape and real text, artwork as SVG pictures; it opens in PowerPoint, Keynote,
 // Google Slides and Canva). svg, svg-design and png are drawn by the server: words as outlines and
 // flat colors (the Export menu in Slatebox draws them with the engine, with live text, embedded
-// fonts, gradients and artwork). Free on every plan; nothing is added to the picture.
+// fonts and gradients). Free on every plan; nothing is added to the picture.
 // infographics.fonts (the Export menu only): the subsets of the open-license theme fonts the
 // portable SVG embeds (server/infographics/export.mjs subsetFonts).
 import { defineAction } from '../registry.mjs'
@@ -18,15 +18,21 @@ import { fetchPublicImage } from '../../common/safe-fetch.mjs'
 import { runExport, deliverExport, exportProblem, slateLink } from '../slate-export.mjs'
 import { EXPORT_FORMATS, PNG_SCALES, THEME_FONTS } from '../../../imports/api/common/infographics/contract.mjs'
 import { exportInfographicFile, InfographicExportError, subsetFonts } from '../../infographics/export.mjs'
+import { PHOTO_BYTES, PHOTO_TYPES, STORED_PHOTO_BYTES } from '../../infographics/photos.mjs'
 
 export const INFOGRAPHIC_EXPORT_TOOLSET = 'exports'
 
-/** What the infographic exports draw with on the server (a test passes its own), until the export's deadline. */
-export const infographicDrawing = (deps = {}, deadline = Infinity) => ({
+/** What the infographic exports draw with on the server (a test passes its own), until the export's deadline, for whom. */
+export const infographicDrawing = (deps = {}, deadline = Infinity, who = undefined) => ({
   slateSvg: (picture, options) => slateSvgInTime(picture, options, { deadline }),
   picture: (slate) => slatePicture(slateForFile(slate), undefined, { pause: exportTurns({ deadline }) }),
-  render: deps.renderSvgToPng || renderSvgToPng,
-  fetchImage: deps.fetchInfographicImage || (async (url) => (await fetchPublicImage(url, { maxBytes: 8 * 1024 * 1024 })).bytes),
+  render: (svg, options) => (deps.renderSvgToPng || renderSvgToPng)(svg, { who, ...options }),
+  deadline,
+  who,
+  // A photo this install keeps is read from its own storage (its address may be one the public fetch rightly refuses);
+  // any other goes through that fetch, as strict as ever. An SVG from there is only ever drawn (photos.mjs).
+  readOwn: async (url) => (deps.fetchInfographicImage ? null : (await deps.readStoredPicture?.(url, STORED_PHOTO_BYTES)) ?? null),
+  fetchImage: deps.fetchInfographicImage || (async (url) => (await fetchPublicImage(url, { maxBytes: PHOTO_BYTES, contentTypes: PHOTO_TYPES })).bytes),
 })
 
 export const infographicProblem = (error) => {
@@ -94,7 +100,7 @@ export const infographicsExport = defineAction({
     const format = input.format ?? 'pptx'
     let made
     try {
-      made = await runExport(principal, deps, (deadline) => exportInfographicFile(slate, { format, scale: input.scale ?? 2 }, { ...infographicDrawing(deps, deadline), link: slateLink(deps, slate) }), { slate })
+      made = await runExport(principal, deps, (deadline) => exportInfographicFile(slate, { format, scale: input.scale ?? 2 }, { ...infographicDrawing(deps, deadline, principal.userId), link: slateLink(deps, slate) }), { slate })
     } catch (error) {
       throw infographicProblem(error)
     }

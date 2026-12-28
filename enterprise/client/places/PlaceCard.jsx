@@ -25,7 +25,7 @@ import ToggleButton from '@mui/material/ToggleButton'
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import CircularProgress from '@mui/material/CircularProgress'
 import IntegrationLogo from '../IntegrationLogo'
-import { cardLines, cardOfRun, doneWords, firstStep, FORMAT_WORDS, nextStep, resultOfRun } from './place-model.mjs'
+import { cardLines, cardOfRun, chosenEntry, doneWords, firstStep, FORMAT_WORDS, nextStep, resultOfRun } from './place-model.mjs'
 import { landResult, placesApi } from './places-api'
 import { clientArgs, clientChoices } from './place-clients'
 import { openExportWindow } from '/imports/api/client/exportWindow.mjs'
@@ -115,9 +115,10 @@ export default function PlaceCard({ entry, shareId, anchorEl = null, selection =
       try {
         // A pending card: settled as approved by this person first (refused once it expired or was answered).
         if (onApprove) await onApprove()
-        const extra = await clientArgs(entry, { ...context, choice, ...(formatChoices.length && { format }) })
+        const running = chosenEntry(entry, choice)
+        const extra = await clientArgs(running, { ...context, choice, ...(formatChoices.length && { format }) })
         tab?.step(1)
-        const result = resultOfRun(await placesApi.runAction(entry, { shareId, args: extra }))
+        const result = resultOfRun(await placesApi.runAction(running, { shareId, args: extra }))
         tab?.step(2)
         // The browser may have blocked the tab, or the person closed it: said as open only when it went there.
         const opened = Boolean(result?.link && tab?.go(result.link))
@@ -175,7 +176,7 @@ export default function PlaceCard({ entry, shareId, anchorEl = null, selection =
       {state.step === 'card' && (
         <>
           {requestedBy && <Typography variant="body2" data-place-line="asked"><b>Asked by:</b> {requestedBy}. Nothing is sent until you approve it.</Typography>}
-          {cardLines(entry, state.card).map((line) => (
+          {cardLines(chosenEntry(entry, choice), state.card).map((line) => (
             <Typography key={line.key} variant="body2" data-place-line={line.key}><b>{line.label}:</b> {line.text}</Typography>
           ))}
           {(preview.body || (preview.more || []).length > 0) && (

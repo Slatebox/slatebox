@@ -231,17 +231,36 @@ test('the pictures of one file are held once each, and the export stops as soon 
   const picture = (i) => { const bytes = Buffer.alloc(4 * 1024 * 1024, i); bytes.set(PNG); return bytes }
   const noteWith = (i, more) => ({ options: { id: `n${i}`, text: '', xPos: i * 100, yPos: 0, width: 90, height: 90, ...more }, relationships: { associations: [] } })
   const drawing = { artwork: { kind: 'svg' }, svgContent: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="#123456"/></svg>' }
-  const kinds = { drawings: () => drawing, photos: (i) => ({ image: `https://cdn.example/${i}.png` }) }
+  // (photos: SVGs from an address, drawn here; any other photo has its share of the file, and is made to fit it)
+  const kinds = { drawings: () => drawing, photos: (i) => ({ image: `https://cdn.example/${i}.svg` }) }
+  const svg = (i) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><!-- ${i} --><path d="M0 0h9v9z"/></svg>`)
   const frame = { x: 0, y: 0, width: 5000, height: 100 }
   for (const [kind, more] of Object.entries(kinds)) {
     const slate = { shareId: 's', options: {}, nodes: Array.from({ length: 40 }, (_, i) => noteWith(i, more(i))) }
     let made = 0
     const next = (same) => async () => { made += 1; return same ? picture(1) : picture(made) }
-    const deps = (one) => ({ render: async () => ({ png: await one() }), fetchImage: one })
+    const deps = (one) => ({ render: async () => ({ png: await one() }), fetchImage: async (url) => svg(url) })
     await assert.rejects(picturesOf(slate, frame, deps(next(false))), { status: 413, code: 'too_large' }, kind)
-    assert.equal(made, EXPORT_LIMITS.heldBytes / picture(1).length + 1, `${kind}: no more are made`)
+    assert.ok(made >= 10 && made <= 13, `${kind}: no more are made than were under way (${made})`)
     const same = Object.values((await picturesOf(slate, frame, deps(next(true)))).pictures)
     assert.equal(same.length, 40)
     assert.equal(new Set(same.map(({ png }) => png)).size, 1, `${kind}: one copy in memory`)
   }
+})
+
+test('pictures from elsewhere that pass the limit while this install\'s own are being read end only that export', async () => {
+  const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
+  let made = 0
+  const render = async () => { made += 1; const png = Buffer.alloc(20 * 1024 * 1024, made); png.set(PNG); return { png } }
+  const svg = (words) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><!-- ${words} --></svg>`)
+  const images = ['https://cdn.example/1.svg', 'https://cdn.example/2.svg', 'https://cdn.example/3.svg', '/files/own.svg']
+  const nodes = images.map((image, i) => ({ options: { id: `n${i}`, text: '', xPos: i * 100, yPos: 0, width: 90 - i, height: 90, image }, relationships: { associations: [] } }))
+  const uncaught = []
+  const note = (error) => uncaught.push(error)
+  process.on('unhandledRejection', note)
+  const readOwn = async (url) => { if (!url.startsWith('/')) return null; await new Promise((next) => { setTimeout(next, 150) }); return svg('own') }
+  await assert.rejects(picturesOf({ shareId: 's', options: {}, nodes }, { x: 0, y: 0, width: 500, height: 100 }, { render, readOwn, fetchImage: async (url) => svg(url) }), { code: 'too_large' })
+  await new Promise((next) => { setTimeout(next, 200) })
+  process.off('unhandledRejection', note)
+  assert.deepEqual(uncaught, [])
 })

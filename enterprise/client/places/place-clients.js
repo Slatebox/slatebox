@@ -8,7 +8,7 @@
 //           slate's picture; Slides one picture per step of the slate's presentation. draw(format) is the
 //           host's own drawing (the Export dialog's, or the Present menu's from the slate on this page).
 import { Meteor } from 'meteor/meteor'
-import { plainArgs, renderArgs } from './place-model.mjs'
+import { plainArgs, renderArgs, slidesChoices } from './place-model.mjs'
 
 const CLIENTS = new Map()
 const CHOICES = new Map()
@@ -51,7 +51,9 @@ const drawn = async (draw, format) => {
 registerPlaceClient('render', (entry, { format, draw, choice }) => renderArgs(entry, { format, choice, draw: (f) => drawn(draw, f) }))
 
 // Google Docs: write over the Doc made last from this slate, or make a new one (the first is new).
+// Google Slides: notes to keep editing, or pictures of the presentation's steps.
 CHOICES.set('render', async (entry, { shareId }) => {
+  if (entry.action === 'google.exportSlides') return slidesChoices(entry)
   if (entry.action !== 'google.exportDoc' || !shareId) return []
   const last = await Meteor.callAsync('google.lastDoc', { shareId })
   return last?.url ? [{ value: 'new', label: 'A new Google Doc' }, { value: 'update', label: 'Update the Doc you made last from this slate' }] : []

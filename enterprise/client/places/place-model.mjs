@@ -182,6 +182,23 @@ export function cardLines(entry, card = null) {
   return lines
 }
 
+// ---------- a card's choices ----------
+
+// Google Slides has two kinds of deck, and the card asks which: one slide of shapes and words to keep
+// editing (made on the server from the slate), or a picture of each step of its presentation (drawn here).
+const EDITABLE_SLIDES = Object.freeze({
+  action: 'google.exportEditableSlides', client: null, formats: Object.freeze([]),
+  sends: 'This slate as one slide you can edit: each note a shape with its words, its lines and photos. Lines are not attached to their notes, and fonts Google does not have are swapped.',
+})
+
+/** The kinds of Google Slides the Send to card offers ([] for any other entry; the Present menu makes the presentation). */
+export const slidesChoices = (entry) => (entry?.action === 'google.exportSlides' && entry.place === 'export.saveTo'
+  ? [{ value: 'editable', label: 'Editable: one slide of notes you can change' }, { value: 'pictures', label: 'Exact pictures: one slide per presentation step' }]
+  : [])
+
+/** The entry as its card's choice makes it: what is sent and the action the click runs. */
+export const chosenEntry = (entry, choice = null) => (choice === 'editable' && slidesChoices(entry).length ? { ...entry, ...EDITABLE_SLIDES } : entry)
+
 // ---------- the card's steps ----------
 // see (needs-see / invite: choose what it may see) -> making (asking the server for the card) -> card
 // (waiting: Decline / Approve) -> sending (approved, the change is being made) -> done (its link, the
@@ -415,7 +432,7 @@ export const chatEntry = (entry) => (entry?.oneClick ? { ...entry, oneClick: fal
 /**
  * What a person's click on an entry's card runs, in order: a built-in action into their own account draws
  * what it takes first where it names a browser step (render), then runs its own action (slates.saveToCanva,
- * google.saveToDrive, google.exportDoc, google.exportSlides); a change an agent makes (Gamma) makes its card
+ * google.saveToDrive, google.exportDoc, google.exportSlides; chosenEntry first where the card asks which kind); a change an agent makes (Gamma) makes its card
  * on the server ('card': placesApi.run), and Approve sends it ('approve': placesApi.approve).
  */
 export function clickSteps(entry) {

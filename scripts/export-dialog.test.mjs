@@ -10,7 +10,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { React, renderToStaticMarkup } from './jsx-render.mjs'
-import { EXPORT_OPTIONS_KEY, readExportOptions, writeExportOptions } from '../web/app/imports/ui/components/slate/exportOptions.mjs'
+import { EXPORT_OPTIONS_KEY, PDF_PAPERS, readExportOptions, writeExportOptions } from '../web/app/imports/ui/components/slate/exportOptions.mjs'
 import { placeEntries, saveToGroups } from '../enterprise/client/places/place-model.mjs'
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
@@ -133,7 +133,7 @@ test('Send to: a pick goes through the one pick (connect, unset, one-click or th
 
 // ─── Download: Options ──────────────────────────────────────────────────
 
-const { default: ExportCards } = await import('../web/app/imports/ui/components/slate/ExportCards.jsx')
+const { default: ExportCards, COPY_DESIGN_ITEM, PAPER_OPTIONS, PPTX_ITEMS, SVG_ITEMS, rowAbout } = await import('../web/app/imports/ui/components/slate/ExportCards.jsx')
 const cards = (props = {}) => clean(renderToStaticMarkup(React.createElement(ExportCards, { slides: 3, pngScale: 4, layout: 'tiled', paper: 'a4', ...props })))
 
 test('Options: one small toggle, closed by default; open, the PNG size, PDF pages and paper, each labelled; the rows say the options in use', () => {
@@ -165,4 +165,98 @@ test('photos that take long: the dialog says how many are in and offers Cancel; 
   const panel = read('web/app/imports/ui/components/slate/SlateExport.jsx')
   assert.match(panel, /onCancel=\{\(\) => canceling\.current\?\.abort\(\)\}/)
   assert.equal(panel.match(/error\?\.canceled \? CANCELED/g).length, 3, 'the PNG, the PDF and the PowerPoint file')
+  // the design SVG and its copy wait the same way
+  assert.match(panel, /const done = await work\(waiting\(\)\)/)
+  assert.equal(panel.match(/designSvg\(engine\(\), \{ wait \}\)/g).length, 2)
+})
+
+// ─── Files people can keep editing (2026-12-21) ─────────────────────────
+
+test('PDF paper: Letter, A4, A3, A2, A1, 18 x 24 and 24 x 36 in, the same ones the options remember and the page sums know', async () => {
+  const { LARGE_PAPERS, pageSize } = await import('../web/app/imports/api/common/export-layout.mjs')
+  assert.deepEqual(PAPER_OPTIONS.map(([id]) => id), [...PDF_PAPERS])
+  assert.deepEqual(PAPER_OPTIONS.map(([, name]) => name), ['Letter', 'A4', 'A3', 'A2', 'A1', '18 x 24 in', '24 x 36 in'])
+  const open = cards({ optionsOpen: true, paper: '24x36' })
+  for (const [id] of PAPER_OPTIONS) assert.match(open, new RegExp(`<button[^>]*value="${id}"`), id)
+  assert.ok(text(cards({ layout: 'fit', paper: '24x36' })).includes('The whole slate on one 24 x 36 in page.'))
+  assert.deepEqual(pageSize('24x36'), [24 * 72, 36 * 72])
+  assert.deepEqual(pageSize('a1', 'landscape'), [LARGE_PAPERS.a1[1], LARGE_PAPERS.a1[0]])
+  assert.deepEqual(readExportOptions(memory({ [EXPORT_OPTIONS_KEY]: '{"paper":"a2"}' }), 'letter').paper, 'a2')
+})
+
+test('a poster PDF is drawn as sharp as a browser can, inside its pixel limit, as a JPEG page of the poster\'s size', async () => {
+  const { pageScale, MAX_PNG_PIXELS, MAX_PNG_SIDE } = await import('../web/app/imports/ui/components/slate/slatePdf.js')
+  const { fitPage, LARGE_PAPERS } = await import('../web/app/imports/api/common/export-layout.mjs')
+  for (const paper of Object.keys(LARGE_PAPERS)) for (const content of [{ x: 0, y: 0, width: 900, height: 600 }, { x: 0, y: 0, width: 30000, height: 20000 }]) {
+    const page = fitPage(content, { paper })
+    const s = pageScale(page)
+    assert.ok(content.width * s <= MAX_PNG_SIDE + 1e-6 && content.width * s * content.height * s <= MAX_PNG_PIXELS * 1.0001, paper)
+    assert.equal(s, page.pixelScale, `${paper} keeps 200 dots per inch`)
+  }
+  assert.ok(pageScale({ pixelScale: 10, frame: { x: 0, y: 0, width: 1000, height: 1000 } }) <= 8, 'the area holds, not only the side')
+  const source = read('web/app/imports/ui/components/slate/slatePdf.js')
+  assert.match(source, /const jpeg = Object\.hasOwn\(LARGE_PAPERS, paper\)/)
+  assert.match(read('web/app/imports/ui/common/slatePicture.mjs'), /jpeg \? canvas\.toBlob\(resolve, 'image\/jpeg', 0\.95\)/)
+})
+
+test('PNG: a clear background, and the selected notes only when notes are selected; the row says both', () => {
+  const none = cards({ optionsOpen: true, pngScale: 2 })
+  assert.match(none, /<input[^>]*type="checkbox"[^>]*data-export-clear=""/)
+  assert.doesNotMatch(none, /data-export-selected/, 'no box that would do nothing')
+  const some = cards({ optionsOpen: true, selection: 3, onlySelected: true, clear: true, pngScale: 2 })
+  assert.match(some, /<input[^>]*data-export-selected=""/)
+  assert.ok(text(some).includes('Selected notes only (3)'))
+  assert.ok(text(some).includes('A picture of the 3 selected notes, at 2x, on a clear background.'))
+  assert.equal(rowAbout({ selected: 1 }).png, 'A picture of the selected note, at 2x.')
+  const panel = read('web/app/imports/ui/components/slate/SlateExport.jsx')
+  assert.match(panel, /\{ \.\.\.\(nodes && \{ nodes \}\), \.\.\.\(clear && \{ noBackground: true, alpha: true \}\) \}/)
+})
+
+test('the rows line up: a row with no More menu keeps that button\'s own room, whatever its size; the two cards are one height', () => {
+  const html = cards()
+  const rows = html.split('data-export-row="').slice(1)
+  assert.equal(rows.length, 5)
+  for (const row of rows) {
+    const more = (row.match(/data-export-more="/g) || []).length
+    const kept = (row.match(/<span class="[^"]*MuiIconButton-sizeSmall[^"]*"[^>]*aria-hidden="true"/g) || []).length
+    assert.equal(more + kept, 1, row.slice(0, 10))
+  }
+  // a grid stretches its cards to the tallest unless told not to
+  assert.doesNotMatch(read('web/app/imports/ui/components/slate/ExportCards.jsx').match(/data-export-cards="" sx=\{\{[^\n]*/)[0], /alignItems/)
+})
+
+test('SVG and PowerPoint each come in two kinds; what a file changed stays on the card', () => {
+  assert.deepEqual([SVG_ITEMS.web.primary, SVG_ITEMS.design.primary, COPY_DESIGN_ITEM.primary], ['For the web', 'For design tools', 'Copy for design tools'])
+  assert.deepEqual([PPTX_ITEMS.notes.primary, PPTX_ITEMS.slides.primary], ['Editable notes', 'Presentation slides'])
+  assert.doesNotMatch(cards(), /data-export-made/)
+  const html = cards({ made: { title: 'Saved the SVG for design tools.', notes: ['Paper grain is left out.', 'Lines are drawn as paths.'] } })
+  assert.match(html, /data-export-made=""/)
+  assert.ok(text(html).includes('Saved the SVG for design tools.'))
+  assert.equal((html.match(/<li[^>]*>(Paper grain is left out|Lines are drawn as paths)\./g) || []).length, 2)
+  const panel = read('web/app/imports/ui/components/slate/SlateExport.jsx')
+  // the design SVG's maker loads when asked for; the PowerPoint is the server's; both say what they change
+  assert.match(panel, /const designMaker = \(\) => import\('\.\.\/\.\.\/common\/designSvg\.mjs'\)/)
+  assert.doesNotMatch(panel, /^import .*designSvg/m)
+  assert.match(panel, /Meteor\.callAsync\('slates\.editablePowerPoint', \{ shareId: slate\?\.shareId \}\)/)
+  assert.match(panel, /notes: \[\.\.\.EDITABLE_PPTX_NOTES, \.\.\.\(file\.warnings \|\| \[\]\)\]/)
+  // the copy starts inside the click
+  assert.match(panel, /await copyTextLater\(drawn\.then\(\(\{ svg \}\) => svg\)\)/)
+})
+
+test('Copy for design tools: the clipboard is asked at once, inside the click, and handed the drawing when it is ready', async () => {
+  const { copyTextLater } = await import('../web/app/imports/ui/common/copyTextLater.mjs')
+  const order = []
+  let drawn
+  const making = new Promise((resolve) => { drawn = resolve })
+  class Item { constructor(parts) { this.parts = parts } }
+  const clipboard = { write: async ([item]) => { order.push('write'); order.push(await (await item.parts['text/plain']).text()) }, writeText: async (t) => order.push(`text:${t}`) }
+  const copying = copyTextLater(making, { clipboard, Item })
+  assert.deepEqual(order, ['write'], 'before the drawing is done')
+  drawn('<svg/>')
+  await copying
+  assert.deepEqual(order, ['write', '<svg/>'])
+  // a browser that takes no promise gets the text when it is ready; a drawing that fails says so
+  await copyTextLater(Promise.resolve('<svg/>'), { clipboard: { ...clipboard, write: async () => { throw new TypeError('no') } }, Item })
+  assert.equal(order.at(-1), 'text:<svg/>')
+  await assert.rejects(copyTextLater(Promise.reject(new Error('nothing to export')), { clipboard: { ...clipboard, write: async ([item]) => { await item.parts['text/plain'] } }, Item }), /nothing to export/)
 })

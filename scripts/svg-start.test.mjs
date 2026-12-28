@@ -8,8 +8,8 @@ const is = (text) => startsAsSvg(Buffer.from(text))
 const source = (file) => readFileSync(new URL('../web/app/server/' + file, import.meta.url), 'utf8')
 const parts = ['<?xml version="1.0"?>', '<!-- a -->', '<!---->', '<!DOCTYPE svg>', '<!doctype html>', '<svg', '<svg>', '<svg ', '>', ' ', '\n', 'x', '<!--']
 
-test('uploads and diagram imports use this one check', () => {
-  for (const file of ['common/upload-kinds.mjs', 'diagram-import/pictures.mjs']) {
+test('uploads, diagram imports and photos in exports use this one check', () => {
+  for (const file of ['common/upload-kinds.mjs', 'diagram-import/pictures.mjs', 'infographics/photos.mjs']) {
     assert.match(source(file), /startsAsSvg\(/)
     assert.doesNotMatch(source(file), /\(<!--/)
   }

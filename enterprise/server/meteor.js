@@ -44,6 +44,7 @@ import { setProfileIntegrations } from '/server/profile/integration-hooks.mjs'
 import { setAccountIntegrations } from '/server/integrations/account-removal.mjs'
 import { loadMasterKey } from '/server/metering/vault.mjs'
 import { makeSlateFile, pagesOfFile, runExport } from '/server/actions/slate-export.mjs'
+import { editablePptxOf, editableProblem } from '/server/actions/slate-editable.mjs'
 import { publishShownComments } from '/server/common/outside-names.mjs'
 import { firstNamesReader, followReader } from '/server/common/outside-names-meteor'
 import { createMcpFetch } from './mcp-fetch.mjs'
@@ -652,6 +653,15 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
         }),
         { slate, pages: pagesOfFile(slate, { format, layout: 'fit' }) }
       ),
+    // Google Slides people keep editing: the Export dialog's own editable PowerPoint, on the same allowance.
+    editableSlate: (slate, { userId }) =>
+      runExport({ kind: 'person', userId }, { exportQuota: deps.exportQuota, exportLane: deps.exportLane }, async (deadline) => {
+        try {
+          return (await editablePptxOf(slate, deps, { deadline, who: userId, empty: 'This slate has no notes to send yet.' })).made
+        } catch (error) {
+          throw editableProblem(error)
+        }
+      }),
     appOrigin,
     itemsFromLayout,
     audit: (entry) => console.log('[google]', JSON.stringify({ ...entry, at: new Date().toISOString() })),

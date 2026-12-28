@@ -1,7 +1,8 @@
 // Where a slate goes on paper: the one set of page sums the browser's downloads (Export ▸ PDF, a
 // presentation's PDF) and the agents' export (exports.slate, exports.presentation) both use, so a
 // person and their agent get the same pages. Pure: no DOM, no renderer, no pdf-lib.
-//   Paper: Letter (8.5 × 11 in) or A4, in points (72 to the inch), with a half-inch margin.
+//   Paper: Letter (8.5 × 11 in) or A4, in points (72 to the inch), with a half-inch margin. The Export
+//   dialog also offers poster papers (A3 to A1, 18 × 24 and 24 × 36 in): LARGE_PAPERS, drawn in the browser.
 //   Fit: the whole slate on one page, as large as the margins allow, centered.
 //   Tiled: the slate at true size (96 canvas px to the inch) over as many pages as it needs, in
 //   reading order; a slate that would take more than MAX_TILES pages is drawn smaller until it fits.
@@ -13,6 +14,16 @@ export const PAPERS = Object.freeze({
   a4: Object.freeze([595.28, 841.89]),
 })
 export const PAPER_IDS = Object.freeze(Object.keys(PAPERS))
+// Posters: the browser's downloads only (the server's drawing is held to a page's worth of pixels, and the
+// agents' export_slate names its two papers).
+export const LARGE_PAPERS = Object.freeze({
+  a3: Object.freeze([841.89, 1190.55]),
+  a2: Object.freeze([1190.55, 1683.78]),
+  a1: Object.freeze([1683.78, 2383.94]),
+  '18x24': Object.freeze([1296, 1728]),
+  '24x36': Object.freeze([1728, 2592]),
+})
+const paperSize = (paper) => PAPERS[paper] || LARGE_PAPERS[paper] || PAPERS.letter
 export const LAYOUTS = Object.freeze(['fit', 'tiled'])
 export const PNG_SCALES = Object.freeze([1, 2, 4])
 export const MARGIN_PT = 36
@@ -30,7 +41,7 @@ export const validBox = (box) =>
 
 /** The page for a paper and orientation ('portrait', 'landscape' or 'auto': the slate's own shape). */
 export function pageSize(paper = 'letter', orientation = 'auto', content = null) {
-  const [w, h] = PAPERS[paper] || PAPERS.letter
+  const [w, h] = paperSize(paper)
   const landscape = orientation === 'landscape' || (orientation === 'auto' && validBox(content) && content.width > content.height)
   return landscape ? [h, w] : [w, h]
 }
@@ -66,7 +77,7 @@ function tileGrid(content, [pw, ph], margin, ptPerUnit) {
  */
 export function tilePages(content, { paper = 'letter', orientation = 'auto', margin = MARGIN_PT, maxTiles = MAX_TILES } = {}) {
   if (!validBox(content)) throw new RangeError('tilePages needs the slate\'s bounds')
-  const [w, h] = PAPERS[paper] || PAPERS.letter
+  const [w, h] = paperSize(paper)
   const sizes = orientation === 'portrait' ? [[w, h]] : orientation === 'landscape' ? [[h, w]] : [[w, h], [h, w]]
   let best = null
   for (const size of sizes) {

@@ -274,7 +274,7 @@ test('an own-account action that is not the one-click save shows its card here f
   assert.equal(nextStep({ step: 'card' }, { type: 'approve' }).step, 'card', 'no server card, nothing to approve')
   const card = read('enterprise/client/places/PlaceCard.jsx')
   const local = card.slice(card.indexOf('const runLocal = '), card.indexOf('const decline = '))
-  assert.match(local, /placesApi\.runAction\(entry, \{ shareId, args: extra \}\)/)
+  assert.match(local, /placesApi\.runAction\(running, \{ shareId, args: extra \}\)/)
   assert.match(card, /if \(!state\.local\) await placesApi\.decline\(state\.card\.cardId\)/)
 })
 
@@ -353,6 +353,30 @@ test('the one-click save and an own-account card call the entry\'s own action; a
   assert.match(api, /addAsStep\(\{ shareId, nodeId \}\) \{\n\s+return call\('places\.addStep', \{ shareId, nodeId \}\)/)
 })
 
+test('Google Slides: the Send to card asks for an editable copy or exact pictures, says what each sends, and runs that one\'s action', async () => {
+  const { chosenEntry, clickSteps, plainArgs, slidesChoices } = await import('../enterprise/client/places/place-model.mjs')
+  const raw = { entryId: 'googledrive.gslides', place: 'export.saveTo', label: 'Google Slides', system: 'Google Drive', cardId: 'googledrive', state: 'ready', runs: 'action', action: 'google.exportSlides', client: 'render', lands: 'file', formats: ['slides'], sendsWords: 'A picture of each step of this slate\'s presentation, with its titles' }
+  const entry = readEntry(raw)
+  assert.deepEqual(slidesChoices(entry).map((c) => [c.value, c.label.split(':')[0]]), [['editable', 'Editable'], ['pictures', 'Exact pictures']])
+  const editable = chosenEntry(entry, 'editable')
+  assert.deepEqual(clickSteps(editable), ['google.exportEditableSlides'], 'made on the server: nothing is drawn here')
+  assert.deepEqual(plainArgs(editable), {}, 'the slate is all it takes')
+  const sends = (e) => cardLines(e).find((l) => l.key === 'sends').text
+  assert.match(sends(editable), /each note a shape with its words/)
+  assert.match(sends(editable), /Lines are not attached to their notes/)
+  assert.deepEqual(clickSteps(chosenEntry(entry, 'pictures')), ['render', 'google.exportSlides'])
+  assert.match(sends(chosenEntry(entry, 'pictures')), /A picture of each step/)
+  // the Present menu makes its presentation: no question; no other entry has one
+  assert.deepEqual(slidesChoices(readEntry({ ...raw, place: 'present.menu' })), [])
+  const docs = readEntry({ ...raw, entryId: 'googledrive.gdocs', action: 'google.exportDoc' })
+  assert.deepEqual(slidesChoices(docs), [])
+  assert.equal(chosenEntry(docs, 'editable'), docs)
+  const card = read('enterprise/client/places/PlaceCard.jsx')
+  assert.match(card, /placesApi\.runAction\(running, \{ shareId, args: extra \}\)/)
+  assert.match(card, /cardLines\(chosenEntry\(entry, choice\), state\.card\)/)
+  assert.match(read('enterprise/client/places/place-clients.js'), /if \(entry\.action === 'google\.exportSlides'\) return slidesChoices\(entry\)/)
+})
+
 test('GoogleExport and its vendor-named slot are gone; Drive, Docs and Slides draw what they take through the one render hook', async () => {
   assert.doesNotMatch(read('enterprise/client/GoogleIntegration.jsx'), /GoogleExport|slate\.export\.google|data-google-save-drive/)
   for (const file of walk(join(root, 'enterprise/client'))) assert.doesNotMatch(readFileSync(file, 'utf8'), /slate\.export\.google|GoogleExport/, file)
@@ -367,7 +391,7 @@ test('GoogleExport and its vendor-named slot are gone; Drive, Docs and Slides dr
   // "Update this Doc" stays: the Docs card asks new or update when a Doc was made from this slate before
   assert.match(render, /\.\.\.\(choice === 'update' && \{ update: true \}\)/)
   assert.match(hooks, /Meteor\.callAsync\('google\.lastDoc', \{ shareId \}\)/)
-  assert.match(read('enterprise/client/places/PlaceCard.jsx'), /const extra = await clientArgs\(entry, \{ \.\.\.context, choice, \.\.\.\(formatChoices\.length && \{ format \}\) \}\)/)
+  assert.match(read('enterprise/client/places/PlaceCard.jsx'), /const running = chosenEntry\(entry, choice\)\n\s+const extra = await clientArgs\(running, \{ \.\.\.context, choice, \.\.\.\(formatChoices\.length && \{ format \}\) \}\)/)
   // The Present menu has no dialog of its own: the renderer draws from the slate on the page.
   assert.match(read('enterprise/client/places/PlaceEntries.jsx'), /draw: draw \|\| placeDrawer\(\{ slate: \(\) => window\.slate, shareId/)
   const drawer = read('web/app/imports/ui/components/slate/placeDraw.js')

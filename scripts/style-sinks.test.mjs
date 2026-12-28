@@ -36,6 +36,7 @@ const SAFE = {
     'web/app/imports/ui/components/selfhost/UpgradeCheckout.jsx | address | href | link',
     'web/app/imports/ui/components/slate/MermaidDialog.jsx | address | href | url',
     'web/app/imports/ui/components/slate/SlateExport.jsx | address | href | dataUrl',
+    'web/app/imports/ui/components/slate/SlateExport.jsx | address | href | file.url',
     'web/app/imports/ui/components/slate/SlateExport.jsx | address | href | svgUrl',
     'web/app/imports/ui/components/slate/slatePdf.js | address | href | url',
     'web/app/imports/ui/components/teams/security/SsoConnectionsCard.jsx | address | href | out.url',
@@ -102,6 +103,13 @@ const SAFE = {
     'web/app/imports/ui/components/slate/StyleBackground.jsx | address | src | item.thumbnail',
     'web/app/imports/ui/components/stylebar/PicturePanel.jsx | address | src | item.thumbnail',
     'web/app/imports/ui/components/stylebar/NoteBar.jsx | address | src | e.src',
+  ],
+  'a file made in the page: a photo of the slate, by the address its note has; a part of the same drawing, by an id with no quote or bracket': [
+    'web/app/imports/ui/common/designSvg.mjs | attribute | href | href',
+    'web/app/imports/ui/common/designSvg.mjs | attribute | filter | `url(#${id})`',
+  ],
+  'a picture already written into the file, drawn on a canvas': [
+    'web/app/imports/ui/common/designSvg.mjs | address | src | href',
   ],
   'numbers read from a picture\'s pixels': [
     'web/app/imports/ui/components/PresentSlate.jsx | style | background | getDominantColor(image)',

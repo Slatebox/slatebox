@@ -1,10 +1,12 @@
 // The Export dialog's few options (PNG size, PDF pages and paper), remembered in this browser between
 // visits, so the person who always wants 4x or A4 sets it once. Pure (the storage is handed in), so a
 // test drives it; anything unreadable or unknown falls back to the defaults.
+import { LARGE_PAPERS, PAPERS } from '../../../api/common/export-layout.mjs'
+
 export const EXPORT_OPTIONS_KEY = 'sb.export.options'
 export const PNG_SCALES = Object.freeze([1, 2, 4])
 export const PDF_LAYOUTS = Object.freeze(['fit', 'tiled'])
-export const PDF_PAPERS = Object.freeze(['letter', 'a4'])
+export const PDF_PAPERS = Object.freeze([...Object.keys(PAPERS), ...Object.keys(LARGE_PAPERS)])
 
 /** The options to start with: what was saved here, else 2x, one page, and the paper given (the locale's). */
 export function readExportOptions(storage, paper = 'letter') {

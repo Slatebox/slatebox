@@ -9,7 +9,8 @@ import { POSTER_ROUTE, courseVideoIds, createPosterServer, posterHeaders, poster
 // Only a library course's pictures go in the database; any other video's is held in memory (course-poster.mjs).
 const LIBRARY_VIDEOS = courseVideoIds([LIBRARY_COURSES, Object.values(WALKED_LIBRARY_VERSIONS)])
 
-const serve = createPosterServer({
+/** A video's picture by its id: { bytes, contentType } or null (the route below, and an export that shows one). */
+export const coursePoster = createPosterServer({
   keep: (id) => LIBRARY_VIDEOS.has(id),
   async read(key) {
     const image = await CachedImages.findOneAsync({ url: key }, { fields: { bytes: 1, contentType: 1 } })
@@ -25,7 +26,7 @@ app.get(POSTER_ROUTE, async (req, res) => {
   const id = posterIdOf(req.params.file)
   if (!id) return res.status(404).end()
   try {
-    const poster = await serve(id)
+    const poster = await coursePoster(id)
     if (!poster) return res.status(404).set('Cache-Control', 'public, max-age=600').end()
     res.writeHead(200, posterHeaders(poster.bytes))
     return res.end(poster.bytes)

@@ -224,6 +224,7 @@ export const ACTION_AUDIT = Object.freeze({
   'google.saveToDrive': own('export.google', { details: (input) => ({ format: `Drive, ${input.format || 'file'}` }) }),
   'google.exportDoc': own('export.google', { details: () => ({ format: 'Docs' }) }),
   'google.exportSlides': own('export.google', { details: () => ({ format: 'Slides' }) }),
+  'google.exportEditableSlides': own('export.google', { details: () => ({ format: 'Slides, editable' }) }),
   'google.importFile': { inside: SAVE_CORE },
   'google.attachFiles': { off: "lists Drive files beside a slate; it changes no slate's content" },
   'miro.connect': { action: 'integration.changed', target: () => ({ type: 'integration', name: 'Miro' }), details: () => ({ actionId: 'miro.connect' }) },
