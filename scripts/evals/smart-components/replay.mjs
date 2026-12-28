@@ -90,6 +90,8 @@ export async function startReplay(appRoot = new URL('../../../web/app/', import.
     'imports/api/common/utils': { default: { isJSON: (item) => { try { const parsed = JSON.parse(typeof item === 'string' ? item : JSON.stringify(item)); return Boolean(parsed) && typeof parsed === 'object' } catch { return false } } } },
     // what waits for Keep is held by the server's own code; here a request is one turn and nothing is kept between two
     'server/exec/held-meteor': { held: { sealing: (_key, method) => method, find: () => null, bring: () => false, hold() {} } },
+    // nor does anything land by itself: no request here asks for it (view.lands)
+    'server/exec/landing-meteor': { arrivals: { leave() {} }, landing: {} },
     // nothing is attached to these requests
     'server/chat-files/meteor': { filesOfMessage: async () => [] },
     'server/methods/creative-slates': {
