@@ -30,6 +30,7 @@
 // (handOver), and one whose owner is out of the team is its owner's to manage: restored, it is theirs.
 import { randomUUID } from 'node:crypto'
 import { plainSetInTurns } from '../common/plain-stored.mjs'
+import { WENT_WITH_CLASS } from '../sharing/ended-class.mjs'
 import { storedIn } from '../slate-save-core.mjs'
 
 const problem = (status, code, message) => Object.assign(new Error(message), { status, code })
@@ -299,9 +300,14 @@ export function createTrash({
         throw problem(409, 'share_id_taken', 'Another slate has this slate\'s address now, so it cannot come back.')
       // The account it was from, or is held for, was deleted since the row was read: it comes back without that id
       // (account-data/private-rows.mjs).
-      const whose = (await trash.findOne({ _id: row._id }, { projection: { 'slate.formerOwnerId': 1, 'slate.heldOwnerId': 1 }, session }))?.slate
+      const whose = (await trash.findOne({ _id: row._id }, { projection: { 'slate.formerOwnerId': 1, 'slate.heldOwnerId': 1, [`slate.${WENT_WITH_CLASS}`]: 1, 'slate.options.isPublic': 1, 'slate.options.isUnlisted': 1, 'slate.options.isPrivate': 1 }, session }))?.slate
       if (row.slate?.formerOwnerId && back.formerOwnerId === row.slate.formerOwnerId && !whose?.formerOwnerId) delete back.formerOwnerId
       if (back.heldOwnerId && !whose?.heldOwnerId) back.heldOwnerId = null
+      // Its class was ended since the row was read: it comes back shut, with the mark (sharing/ended-class.mjs).
+      if (whose?.[WENT_WITH_CLASS]) {
+        const { isPublic = false, isUnlisted = false, isPrivate = true } = whose.options || {}
+        Object.assign(back, { [WENT_WITH_CLASS]: whose[WENT_WITH_CLASS], options: { ...back.options, isPublic, isUnlisted, isPrivate } })
+      }
       // Only a row no server is deleting for good comes back (purgeRow claims it first).
       const taken = await trash.deleteOne({ _id: row._id, purgingAt: { $exists: false } }, { session })
       if (!taken?.deletedCount) throw problem(409, 'being_deleted', 'This slate is being deleted for good, so it cannot come back.')

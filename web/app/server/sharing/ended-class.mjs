@@ -5,3 +5,4 @@
 // Every door that opens a slate to people outside asks goesWithEndedClass (scripts/class-end-doors.test.mjs lists them).
 export const WENT_WITH_CLASS = 'wentWithClass'
 export const ENDED_CLASS_SHARING = 'This class has ended, so its slates can\'t be shared anymore.'
+export const ENDED_CLASS_FULL = 'This class has ended, so no slate can be moved into it.'

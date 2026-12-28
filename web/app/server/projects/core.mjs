@@ -45,7 +45,7 @@ import {
 import { privateSlateDocument } from '../private-slate-document.mjs'
 import { checkPlacement, PROJECT_ID } from './place.mjs'
 import { PROJECT_ITEM_FIELDS, PROJECT_ITEM_KINDS, projectItemKind } from '../../imports/api/common/project-items.mjs'
-import { ENDED_CLASS_SHARING } from '../sharing/ended-class.mjs'
+import { ENDED_CLASS_FULL, ENDED_CLASS_SHARING, WENT_WITH_CLASS } from '../sharing/ended-class.mjs'
 import { sharingRefusal } from '../sharing/sharing-refusal.mjs'
 import { forgetLeft } from './left-shares.mjs'
 import { shownName } from '../../imports/api/common/person-name.mjs'
@@ -844,9 +844,15 @@ export function createProjectsCore({
     }
     // (another project's people, and its link, would open it)
     if (to && !sameDrive && (await goesWithEndedClass(slate._id))) throw problem(409, 'class_ended', ENDED_CLASS_SHARING)
+    if (to && !sameDrive && (await ofEndedClass(to))) throw problem(409, 'class_ended', ENDED_CLASS_FULL)
     if (!sameDrive) await keepClassMark(slate._id, to)
     const result = await slates.updateOne({ _id: slate._id, projectId: from }, { $set: { projectId: to }, $inc: { sharingRevision: 1 } })
     if (result && result.matchedCount === 0) throw problem(409, 'slate_changed', 'The slate moved while this was asked. Retry.')
+    // the class was ended meanwhile, and the end may have looked before this one lay there: back where it was, unless the end has shut it
+    if (to && !sameDrive && (await ofEndedClass(to))) {
+      const undone = await slates.updateOne({ _id: slate._id, projectId: to, [WENT_WITH_CLASS]: { $exists: false } }, { $set: { projectId: from }, $inc: { sharingRevision: 1 } })
+      if (undone?.matchedCount !== 0) throw problem(409, 'class_ended', ENDED_CLASS_FULL)
+    }
     await record(movedEntry(slate, from, to, fromDrive, toDrive))
     const removedSteps = steps.length ? await removeCourseSteps(fromDrive._id, slate._id) : 0
     return { shareId, projectId: to, moved: true, ...(removedSteps && { removedSteps }) }

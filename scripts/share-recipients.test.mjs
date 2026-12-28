@@ -110,7 +110,7 @@ test('configureLink initialize: where the sharing rule refuses the person, the f
   assert.ok(guard > 0, 'initialize asks the sharing rule')
   assert.ok(guard < method.indexOf('await changeSharing('), 'before anything is written')
   assert.match(method, /if \(!initialize && type !== 'private'\) await refuseSharing\(slateId, this\.userId, type === 'public' \? 'publish' : 'publicLink'\)/, 'a person\'s change is refused as before')
-  assert.match(access.slice(access.indexOf('async function sharingRefusalFor'), access.indexOf('async function changeSharing')), /sharingRefusal\(\{ user, board, inArchive: Boolean\(board\?\.projectId\) && await slateInArchive\(board\), kind \}\)/)
+  assert.match(access.slice(access.indexOf('async function sharingRefusalFor'), access.indexOf('async function changeSharing')), /sharingRefusal\(\{ user, board, inArchive: Boolean\(board\?\.projectId\) && await slateInArchive\(board\), endedClass: Boolean\(board\) && await goesWithEndedClass\(board\._id\), kind \}\)/)
 })
 
 test('a roster\'s holder account, in the team its classes wait in, is offered to nobody', async () => {

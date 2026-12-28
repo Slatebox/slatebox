@@ -224,3 +224,36 @@ test('a slate thrown away, brought back or moved out while the class ends: shut 
   }
   assert.ok(went.every((one) => one.startsWith('moved out')), went.join('; '))
 })
+
+test('a slate read from the trash before its class ends, and put back after: shut, with its mark', async () => {
+  await link('binned', 'teacher', 'public')
+  await run('teacher', 'slates.delete', { shareId: 's-binned' })
+  let ended = false
+  const find = db.slateTrash.findOne
+  // (the restore has read its row and is about to begin its transaction)
+  db.slateTrash.findOne = async (...given) => { if (!ended && given[1]?.projection?.['slate.formerOwnerId']) { ended = true; await end() } return find.apply(db.slateTrash, given) }
+  try { await run('teacher', 'trash.restore', { shareId: 's-binned' }) } finally { db.slateTrash.findOne = find }
+  assert.equal(ended, true)
+  assert.deepEqual(await strangers('binned'), SHUT)
+  const back = await db.slates.findOne({ _id: 'binned' })
+  assert.deepEqual([back.wentWithClass !== undefined, Boolean(back.options.isPublic), Boolean(back.options.isUnlisted), back.options.isPrivate], [true, false, false, true])
+})
+
+test('a slate moved into the project of a class that ends or has ended: it stays where it was, as open as it was', async () => {
+  const start = async () => { await setUp(); await db.slates.updateOne({ _id: 'sams' }, { $set: { projectId: null, studentTouched: true } }) }
+  await start(); await db.users.updateOne({ _id: 'teacher' }, { $set: { orgId: row.orgId } })
+  await db.slates.updateOne({ _id: 'sams' }, { $set: { userId: 'teacher' } })
+  await end()
+  await assert.rejects(run('teacher', 'projects.moveSlate', { shareId: 's-sams', projectId: row.projectId }), { code: 'class_ended', message: 'This class has ended, so no slate can be moved into it.' })
+  assert.deepEqual([(await db.slates.findOne({ _id: 'sams' })).projectId, await strangers('sams')], [null, OPEN])
+  for (const ticks of [0, 1, 3, 8, 20, 60, 120]) {
+    await start(); await db.slates.updateOne({ _id: 'sams' }, { $set: { userId: 'teacher' } })
+    const ending = end().then(() => null, (error) => error)
+    for (let i = 0; i < ticks; i += 1) await new Promise((resolve) => { setImmediate(resolve) })
+    const how = await run('teacher', 'projects.moveSlate', { shareId: 's-sams', projectId: row.projectId }).then(() => 'moved', (error) => error.code)
+    if (await ending) await end()
+    const { projectId } = await db.slates.findOne({ _id: 'sams' })
+    // it lies there and is shut, or it was left alone
+    assert.deepEqual(await strangers('sams'), projectId ? SHUT : OPEN, `${ticks}, ${how}`)
+  }
+})

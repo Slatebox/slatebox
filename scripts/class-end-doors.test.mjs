@@ -1,6 +1,7 @@
 // Every place in the server that opens a slate to people outside, by what it writes. A slate that goes with a class its
 // teacher ended is opened by none of them (web/app/server/sharing/ended-class.mjs): each asks for that, or says why it need not.
-// A new one fails here until it asks and is named. What each does is tried in class-end-public.test.mjs.
+// A reminder, not a proof: it reads the code as text, so it sees a new door written the way today's are, in any file, and
+// not one written in some other way. What each door does is tried in class-end-public.test.mjs.
 // Run: node --test scripts/class-end-doors.test.mjs
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
@@ -66,6 +67,7 @@ test('the app gives every door the one question, and the end of a class the clos
   has('shared-links/meteor.js', "goesWithClass: async (board) => (await import('../roster/meteor')).rosters.goesWithEndedClass(board._id)")
   has('projects/meteor.js', '  goesWithEndedClass,\n  ofEndedClass,\n')
   assert.match(text.get('enterprise/server/recipes/meteor.js'), /recipeLinkSharing\([^;]*goesWithEndedClass \},/)
+  has('trash/core.mjs', 'if (whose?.[WENT_WITH_CLASS])')
   has('projects/access-meteor.js', 'shutToLinks: (board) => goesWithEndedClass(board._id)')
   has('library/meteor.js', 'goesWithEndedClass: async (shareId) =>')
   has('roster/meteor.js', "endPublicOn: async (slates) => (await import('../sharing/close-for-all-meteor')).closeForAll(slates)")
