@@ -58,7 +58,7 @@ const SILENT = {
   'web/app/server/methods/joined-slates.js': [1, NOBODY],
   'web/app/server/methods/link-guest.js': [1, NOBODY],
   'web/app/server/methods/native-conversation.js': [1, AGENT],
-  'web/app/server/methods/openai.js': [2, AGENT],
+  'web/app/server/methods/openai.js': [3, AGENT],
   'web/app/server/methods/organizations.js': [2, NOBODY],
   // (two of them, hidingSlateFor and deckUnansweredFor, only for what an agent reads and for an exported file)
   'web/app/server/methods/presentations.js': [11, OWN],
