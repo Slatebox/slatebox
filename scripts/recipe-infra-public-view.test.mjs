@@ -89,19 +89,19 @@ const FILES = Object.freeze({
   '.github/workflows/deploy.yml': 'name: Deploy\non:\n  push:\n    branches: [main]\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: docker/build-push-action@v6\n        with:\n          push: true\n          tags: ghcr.io/acme/api:latest\n  deploy:\n    needs: build\n    environment: production\n    runs-on: ubuntu-latest\n    steps:\n      - run: kubectl apply -f k8s/\n',
 })
 
-async function setup({ isPrivate = false } = {}) {
+async function setup({ isPrivate = false, recipe = INFRA, clouds = null, more = [], files = FILES } = {}) {
   const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
   const github = createFakeGithub({ now: () => NOW })
-  github.addRepo(REPO, { files: FILES, isPrivate })
+  for (const repo of [REPO, ...more]) github.addRepo(repo, { files, isPrivate })
   const collections = { installations: memoryCollection(), deliveries: memoryCollection(), appSettings: memoryCollection(), flows: memoryCollection() }
   const settings = { appId: '123', slug: 'slatebox', clientId: 'Iv1.abc', clientSecret: 'cs_test', privateKey: privateKey.export({ type: 'pkcs1', format: 'pem' }), webhookSecret: 'whsec_github_app_test' }
   const vendor = createVendor({
     collections, master: loadMasterKey({ SLATEBOX_KEY_ENCRYPTION_KEY: randomBytes(32).toString('base64') }), settings: () => settings,
     fetch: github.fetch, now: () => NOW, origin: () => 'https://app.test', later: () => {},
   })
-  const w = createRecipeWorld({ recipes: [INFRA], realVendors: { github: vendor }, now: NOW })
+  const w = createRecipeWorld({ recipes: [recipe], realVendors: { github: vendor }, ...(clouds && { vendors: { clouds } }), now: NOW })
   const drive = w.projects.addDrive({ ownerId: 'ana', name: 'Infrastructure' })
-  await vendor.stores.installations.upsert('42', { account: 'acme', repos: [REPO], allRepos: false, suspended: false })
+  await vendor.stores.installations.upsert('42', { account: 'acme', repos: [REPO, ...more], allRepos: false, suspended: false })
   await vendor.stores.installations.linkUser('42', 'ana')
   return { w, drive, ana: w.person('ana') }
 }
@@ -110,13 +110,19 @@ const why = (x) => JSON.stringify({ state: x?.state, error: x?.run?.error || x?.
 const sharingOf = (w, instance) => Object.fromEntries(Object.entries(instance.slateMap).map(([k, id]) => [k, w.projects.slates.get(id)?.sharing || 'private']))
 const opens = (roleKey) => INFRA_PUBLIC_ROLES.includes(roleKey.split('/')[0])
 
-async function firstRun(config, { isPrivate = false } = {}) {
-  const { w, drive, ana } = await setup({ isPrivate })
+async function firstRun(config, { keep = false, ...options } = {}) {
+  const { w, drive, ana } = await setup(options)
   const { recipe } = await w.service.create(ana, drive, { recipeId: 'github-infrastructure', config: { repos: [REPO], ...config } })
   await w.service.activate(ana, recipe.instanceId)
   const [first] = await w.drain()
   assert.ok(['done', 'partial'].includes(first.state), why(first))
-  return { w, ana, instance: await w.store.instances.findOne({ _id: recipe.instanceId }) }
+  const instance = await w.store.instances.findOne({ _id: recipe.instanceId })
+  // what the first run suggested is kept, and later runs save by themselves
+  if (keep) {
+    for (const id of Object.values(instance.slateMap)) w.slates.keepAll(id)
+    await w.service.update(ana, recipe.instanceId, { applyMode: 'auto' })
+  }
+  return { w, ana, instance }
 }
 
 test('a run records what GitHub says of each repository\'s visibility, as the code recipe does', async () => {
@@ -154,4 +160,61 @@ test('turned off later: the next run closes the links the recipe opened', async 
   const after = await w.store.instances.findOne({ _id: instance._id })
   for (const [k, s] of Object.entries(sharingOf(w, after))) assert.equal(s, 'private', k)
   assert.deepEqual(after.linkOpened, {})
+})
+
+// ---- with a cloud connected -----------------------------------------------------------------------
+
+const WITH_TERRAFORM = Object.freeze({
+  ...FILES,
+  'infra/main.tf': 'resource "digitalocean_droplet" "staging" {\n  name   = "staging-web"\n  region = "nyc3"\n  size   = "s-1vcpu-1gb"\n}\n\nresource "digitalocean_droplet" "prod" {\n  name   = "prod-web"\n  region = "nyc3"\n  size   = "s-1vcpu-1gb"\n}\n',
+})
+// what the cloud answers: one that is in no repository, and not staging-web
+const CLOUD = { list: async ({ provider }) => ({ provider, ok: true, kinds: ['server'], resources: [
+  { id: '1', kind: 'server', name: 'prod-web', region: 'nyc3' },
+  { id: '2', kind: 'server', name: 'old-jumpbox', region: 'nyc1' },
+] }) }
+const FROM_A_CLOUD = /old-jumpbox|not running|Running, not in|Checked against/
+const drawnOf = (w, instance) => Object.entries(instance.slateMap).map(([roleKey, id]) => ({ role: roleKey.split('/')[0], says: JSON.stringify(w.projects.slates.get(id)) }))
+
+test('the overview, each cluster and How it ships are drawn from the repository alone, whatever the setting and however many repositories', async () => {
+  for (const publicView of ['public-repos', 'all', 'none']) for (const more of [[], ['acme/web']]) {
+    const { w, instance } = await firstRun({ publicView, live: [{ provider: 'digitalocean' }], repos: [REPO, ...more] }, { keep: true, clouds: CLOUD, more, files: WITH_TERRAFORM })
+    const drawn = drawnOf(w, instance)
+    for (const role of INFRA_PUBLIC_ROLES) {
+      const mine = drawn.filter((one) => one.role === role)
+      assert.ok(mine.length > more.length, `${role} is drawn: ${drawn.map((one) => one.role)}`)
+      for (const one of mine) assert.doesNotMatch(one.says, FROM_A_CLOUD, `${publicView}, ${1 + more.length}: ${role}`)
+    }
+    assert.match(drawn.find((one) => one.role === 'infra-overview').says, /staging-web/, 'what the repository declares is there')
+    const runtime = drawn.find((one) => one.role === 'infra-runtime')
+    for (const word of ['old-jumpbox', 'In the repo, not running', 'Running, not in any repository', 'Checked against']) assert.ok(runtime.says.includes(word), `the runtime map: ${word}`)
+  }
+})
+
+test('an overview drawn another way before is the repository\'s own again after the next run, which comes by itself', async () => {
+  let before = true
+  // as it was drawn until December 28: the runtime map's marks, frame and line on the overview
+  const recipe = { ...INFRA, run: async (ctx) => {
+    const out = await INFRA.run(ctx)
+    if (!before) return out
+    const of = (role) => out.desired.slates.find((one) => one.role === role)
+    const overview = of('infra-overview'), runtime = of('infra-runtime'), frame = runtime.graph.frames.find((one) => one.key === 'live:unmanaged')
+    const marked = new Map(runtime.graph.nodes.map((node) => [node.key, node]))
+    overview.graph.nodes = [...overview.graph.nodes.map((node) => (/not running/.test(marked.get(node.key)?.text) ? marked.get(node.key) : node)), ...runtime.graph.nodes.filter((node) => frame.members.includes(node.key))]
+    overview.graph.frames.push(frame)
+    overview.notes.push(runtime.notes.find((note) => note.key === 'live'))
+    return out
+  } }
+  const { w, instance } = await firstRun({ live: [{ provider: 'digitalocean' }] }, { keep: true, recipe, clouds: CLOUD, files: WITH_TERRAFORM })
+  const overview = async () => drawnOf(w, await w.store.instances.findOne({ _id: instance._id })).find((one) => one.role === 'infra-overview').says
+  for (const word of ['old-jumpbox', 'In the repo, not running', 'Running, not in any repository', 'Checked against']) assert.ok((await overview()).includes(word), word)
+  before = false
+  // nobody pushes, nothing changes in the cloud, nobody presses Run now
+  w.advance(6 * 3600 * 1000 + 60 * 1000)
+  await w.scheduler.tick()
+  const [next] = await w.drain()
+  assert.equal(next?.run?.trigger?.kind, 'schedule', why(next))
+  assert.ok(['done', 'partial'].includes(next.state), why(next))
+  assert.doesNotMatch(await overview(), FROM_A_CLOUD)
+  assert.match(await overview(), /staging-web/)
 })

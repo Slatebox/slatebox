@@ -7,13 +7,13 @@
 //   infra-overview/<repo>    environments as frames (a network inside, when the files say), bands top to
 //                            bottom: ways in (domains, CDNs, load balancers, ingress hosts), compute
 //                            (clusters, servers, apps, functions), data (databases, caches, queues,
-//                            buckets, volumes); drift marked on the box; with one repository and clouds
-//                            connected, a frame of what runs in no repository
+//                            buckets, volumes); from the repository's own files alone, never from a cloud
 //   infra-cluster/<cluster>  namespaces as frames: Ingress → Service → workloads → claims
 //   infra-deploys/<repo>     each workflow: when it runs → its jobs → the registry its images go to → where
 //                            it deploys, per environment, and where it publishes (npm, the MCP Registry,
 //                            GitHub Releases); a docker-compose file is a stack (a frame round its services)
-//   infra-runtime            across repositories, with what the clouds run that no repository declares
+//   infra-runtime            across repositories, with what the clouds run: drift marked on the box, and a frame of
+//                            what no repository declares
 //   infra-drift              a board: one card per drift item (only with clouds connected)
 import { boardText } from '../../common/recipes/board-text.mjs'
 import { infraProvider } from '../../common/recipes/infra-providers.mjs'
@@ -84,17 +84,16 @@ export function shipsWords(deploys) {
   return `${parts.join(' and ')} workflow${deploys.length === 1 ? '' : 's'}`
 }
 
-/** The overview of one repository's infrastructure. drift: findDrift's answer (or null). */
-export function overviewSlate(m, { drift = null, alone = false } = {}) {
+/** The overview of one repository's infrastructure, from its own files alone (INFRA_PUBLIC_ROLES); what the clouds say is the runtime map's and the Drift board's. */
+export function overviewSlate(m) {
   const nodes = []
   const edges = []
   const frames = []
   const notes = [legend(m)]
-  const missing = new Map((drift?.items || []).filter((d) => d.type === 'missing').map((d) => [d.resourceKey, d]))
   const clusterOf = new Map(m.clusters.map((c) => [c.tfKey || c.key, c]))
   // (a stack is a frame round its services, not a box)
   const shown = m.resources.filter((r) => r.kind !== 'network' && r.kind !== 'firewall' && r.kind !== 'stack')
-  for (const r of shown) nodes.push(resourceNode(m, r, { drift: missing.has(r.key) ? 'missing' : null, cluster: clusterOf.get(r.key) || null }))
+  for (const r of shown) nodes.push(resourceNode(m, r, { cluster: clusterOf.get(r.key) || null }))
   const keys = new Set(nodes.map((n) => n.key))
   for (const e of m.edges) if (keys.has(e.from) && keys.has(e.to)) edges.push({ from: e.from, to: e.to, ...(e.via === 'ingress' && { label: 'https' }) })
   // environments as frames, networks inside them
@@ -112,14 +111,8 @@ export function overviewSlate(m, { drift = null, alone = false } = {}) {
   }
   frames.push(...stackFrames(m, shown, (st) => (st.env && frames.some((f) => f.key === `env:${st.env}`) ? `env:${st.env}` : null)))
   for (const st of m.resources.filter((r) => r.kind === 'stack' && r.alsoIn?.length)) notes.push({ key: `also:${st.key}`, text: `${st.name}: the same images in ${[st.file, ...st.alsoIn].join(', ')}, drawn once.`, anchor: 'legend' })
-  if (alone && drift?.items?.some((d) => d.type === 'unmanaged')) {
-    const live = drift.items.filter((d) => d.type === 'unmanaged').slice(0, 30).map(liveNode)
-    nodes.push(...live)
-    frames.push({ key: 'live:unmanaged', text: 'Running, not in any repository', members: live.map((n) => n.key) })
-  }
   if (m.deploys.length) notes.push({ key: 'crumb:0', text: `How it ships: ${shipsWords(m.deploys)} ›`, link: { slate: { role: VIEW_ROLES.deploys, key: m.repo } }, anchor: 'top-left' })
   if (m.charts.length) notes.push({ key: 'charts', text: `Helm charts: ${m.charts.map((c) => c.name).join(', ')} (read from Chart.yaml; templates are not rendered)`, anchor: 'legend' })
-  if (drift?.checked?.length) notes.push({ key: 'live', text: `Checked against what runs in ${drift.checked.map(providerName).join(', ')}`, anchor: 'legend' })
   if (!nodes.length) notes.push({ key: 'empty', text: m.warnings[0] || 'No infrastructure found yet.', anchor: 'top-left' })
   return { role: VIEW_ROLES.overview, key: m.repo, name: `Infrastructure — ${productOf(m.repo)}`, folder: infraFolder(m.repo), graph: { nodes, edges, frames, layout: 'c4' }, notes: withCredits(notes, nodes) }
 }
@@ -283,6 +276,7 @@ export function runtimeSlate(models, { drift = null, deploys = {} } = {}) {
     frames.push({ key: 'live:unmanaged', text: 'Running, not in any repository', members: live.map((n) => n.key) })
   }
   for (const [env, d] of Object.entries(deploys).sort()) notes.push({ key: `deploy:${env}`, text: `Deployed ${d.version} to ${env}${d.service ? ` (${d.service})` : ''} · ${new Date(d.at).toISOString().slice(0, 10)}`, anchor: 'legend' })
+  if (drift?.checked?.length) notes.push({ key: 'live', text: `Checked against what runs in ${drift.checked.map(providerName).join(', ')}`, anchor: 'legend' })
   if (!nodes.length) notes.push({ key: 'empty', text: 'Nothing found yet: the map is drawn from Terraform, Kubernetes, Helm and docker-compose files, and the clouds you connect.', anchor: 'top-left' })
   return { role: VIEW_ROLES.runtime, key: 'runtime', name: 'Runtime map', folder: [{ key: 'infra', name: 'Infrastructure' }], graph: { nodes, edges, frames, layout: 'c4' }, notes: withCredits(notes, nodes) }
 }

@@ -167,7 +167,7 @@ export default async function run(ctx) {
   const drop = []
   const clusters = []
   for (const m of models) {
-    if (views.overview) slates.push(overviewSlate(m, { drift, alone: models.length === 1 }))
+    if (views.overview) slates.push(overviewSlate(m))
     if (views.clusters) for (const c of m.clusters) {
       slates.push(clusterSlate(m, c))
       clusters.push(c.key)
