@@ -2,6 +2,7 @@
 // slate's content without anything that belongs to its author's copy, a deck's look, and a board.
 // Pure: tested in scripts/library-snapshot.test.mjs.
 import { createHash } from 'node:crypto'
+import { withoutShownBefore } from '../methods/presentationDeck.mjs'
 import { sourceOnly, sourceOnlyOptions, withoutSecurityRevision } from '../actions/slate-copy.mjs'
 import { canonicalJson, scrubSecrets, SLATE_FLAGS, OPTION_FLAGS } from '../team-export/format.mjs'
 import { LIBRARY_LIMITS, libraryError } from '../../imports/api/common/library-model.mjs'
@@ -98,6 +99,8 @@ export function snapshotDeck(row) {
     // (nor the words of those they took out or wrote anew)
     if (row.direction) deck.direction = structuredClone(directionGivenOut(row))
   }
+  // (nor the pictures it showed before)
+  if (deck.direction) deck.direction = withoutShownBefore(deck).direction
   return scrubSecrets(deck)
 }
 

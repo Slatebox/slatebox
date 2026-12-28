@@ -132,6 +132,7 @@ import { meteorHuddleLinks } from '../huddle/link-meteor'
 import { asItPlays } from '../../imports/api/common/kept-steps.mjs'
 import { HELD_WORDS, REWRITTEN, SAVE_MARK, SOURCE_OWNER } from '../../imports/api/common/presentation-private.mjs'
 import { decksWithoutHidden, forgetHiddenOf } from '../methods/hidden-decks.mjs'
+import { withoutShownBefore } from '../methods/presentationDeck.mjs'
 
 const IdempotencyRecords = new Mongo.Collection('apiIdempotencyRecords')
 // show_slate's view tokens (server/mcp/slate-view.mjs): hashes only, gone at expiresAt.
@@ -243,7 +244,7 @@ export const deps = {
     async shownToReaders(row, userId = null) {
       const slate = await hidingSlateFor(row.slateShareId, userId), forget = forgetHiddenOf(slate, row), given = await deckUnansweredFor(row, userId)
       const shown = forget ? { ...decksWithoutHidden([given], slate)[0], leftOutNotes: [...forget.hidden].map(String) } : given
-      return row.userId === userId ? shown : asItPlays(shown)
+      return row.userId === userId ? shown : asItPlays(withoutShownBefore(shown))
     },
     // presentations.getSound, setSound and soundPart: the address of the slate a piece of music was made for. It opens nothing: the action
     // then loads that slate by the caller's own right
@@ -293,7 +294,7 @@ export const deps = {
       const held = whole && presentation.userId === user._id && presentation._id ? (await SlatePresentations.findOneAsync({ _id: presentation._id }, { fields: { [HELD_WORDS]: 1 } }))?.[HELD_WORDS] : null
       if (held) deck[HELD_WORDS] = held
       await SlatePresentations.insertAsync({
-        ...(presentation.userId === user._id ? deck : asItPlays(deck)),
+        ...(presentation.userId === user._id ? deck : asItPlays(withoutShownBefore(deck))),
         _id: Random.id(),
         slateShareId: shareId,
         originalPresentationId: presentation._id,

@@ -6,7 +6,9 @@ import { waitingNotes } from '../../imports/api/common/waiting-notes.mjs'
 import { quietBoard, unexplainedBoard } from '../common/quiet-boards.mjs'
 import { slateForReader } from '../common/slate-for-reader.mjs'
 import { asStarted, asUnanswered } from '../learn/check-copy.mjs'
+import { asItPlays } from '../../imports/api/common/kept-steps.mjs'
 import { deckForReader } from '../methods/hidden-decks.mjs'
+import { withoutShownBefore } from '../methods/presentationDeck.mjs'
 
 /** What a version's projection needs beside what it reads itself, for the boards to say what they keep back. */
 export const READER_FIELDS = Object.freeze({
@@ -37,7 +39,9 @@ export function contentForReader(content) {
   return workshop === content.workshop ? content : { ...content, workshop }
 }
 
-function slateContent(content) {
+function slateContent(stored) {
+  // (a version stored before the words of steps its author took out were left out of it is read without them)
+  const plays = stored?.deck && asItPlays(withoutShownBefore(stored.deck)), content = plays && plays !== stored.deck ? { ...stored, deck: plays } : stored
   if (!content?.slate || typeof content.slate !== 'object') return content
   const slate = asUnanswered(content.slate)
   if (!waitingNotes(slate).size) {

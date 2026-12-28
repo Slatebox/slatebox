@@ -14,6 +14,7 @@ import { publishedLook } from '../web/app/imports/ui/components/presentations/li
 import { presentationSteps } from '../web/app/imports/ui/components/slate/slatePdf.js'
 import { slateLayout } from '../web/app/server/methods/presentationLayout.mjs'
 import { deckRecord, pictureChange, wearDeckOnSlate } from '../web/app/server/methods/presentationDeck.mjs'
+import { contentForReader } from '../web/app/server/library/content-for-reader.mjs'
 import { snapshotDeck } from '../web/app/server/library/snapshot.mjs'
 import { deckStepTitles } from '../web/app/server/seo/library-crawl.mjs'
 import { ownSteps } from '../web/app/imports/api/common/kept-steps.mjs'
@@ -150,6 +151,59 @@ for (const worn of [false, true]) test(`a library copy ${worn ? 'in a worn style
   assert.deepEqual(said(open({ ...deck, libraryCopy: true }, await layoutNow()).viewpoints), mine)
   // its author still has all of it
   assert.match(JSON.stringify(await db.slatePresentations.findOne({})), /Zebra budget one/)
+})
+
+const DIVE = (more) => ({ layout: 'dive', nodeIds: ['team', 'stock'], kicker: 'Money', caption: 'What it costs', headline: 'Big words', detail: { label: '1', fine: 'Small print', caption: 'Look at rent' }, ...more })
+for (const worn of [false, true]) test(`a library copy ${worn ? 'in a worn style' : 'with an art direction'}: a reworded ending, a step taken out beside another on its notes, and a step that plays as two`, async () => {
+  const change = async (which, words = null) => {
+    const now = await opened(), step = now.viewpoints.find(which); assert.ok(step, `THE SETUP IS WRONG: ${JSON.stringify(now.viewpoints.map(({ layout, kicker, narrative }) => [layout, kicker, narrative]))}`)
+    const edited = words && { ...step, narrative: words }
+    await page('update', { presentationId: now.id, viewpoints: words ? now.viewpoints.map((one) => (one === step ? edited : one)) : now.viewpoints.filter((one) => one !== step), ...(words ? { updatedViewpoint: edited, before: step } : { deletedViewpoint: step }) })
+  }
+  const copied = async () => snapshotDeck(await deps.latestPresentation('shopShare', 'own'))
+  const same = async (deck) => assert.deepEqual(said(open({ ...deck, libraryCopy: true }, await layoutNow()).viewpoints), said((await opened()).viewpoints))
+  const has = (deck, words) => JSON.stringify(deck.direction).includes(words)
+  // the ending says something else
+  await ready({ worn, direction: (made) => { made.closing = 'Old goodbye' } })
+  await change((step) => step.layout === 'finale', 'New goodbye')
+  let deck = await copied(); assert.equal(deck.direction.closing, 'New goodbye'); await same(deck)
+  if (worn) return // (a style put on writes the steps' words anew: what follows is of the words they were made with)
+  // two steps on the same notes: the second is taken out, and is not taken for the first
+  await ready({ worn, direction: (made) => { made.steps.splice(1, 0, { layout: 'hero', nodeIds: ['lease'], kicker: 'First', caption: 'One' }, { layout: 'hero', nodeIds: ['lease'], kicker: 'Second', caption: 'Two', headline: 'Hers' }) } })
+  await change((step) => step.kicker === 'First', 'Mine'); await change((step) => step.kicker === 'Second')
+  deck = await copied(); assert.deepEqual(['First', 'Mine', 'Second', 'Two', 'Hers', 'One'].map((words) => has(deck, words)), [true, true, false, false, false, false]); await same(deck)
+  // a close step that is shown on the other note it names (another step came close to the first before): it stays, with the words it has now
+  await ready({ direction: (made) => { made.steps.splice(1, 0, { layout: 'focus', nodeIds: ['goal'], kicker: 'Again', caption: '', detailLine: 'Not this', alternates: [{ id: 'day', detailLine: 'But this' }] }); made.steps = made.steps.filter((step, k) => k < 2 || step.nodeIds[0] !== 'day') } })
+  const shown = (steps) => steps.find((step) => step.kicker === 'Again')
+  assert.deepEqual([shown((await opened()).viewpoints)?.nodeIds, shown((await opened()).viewpoints)?.narrative], [['day'], 'But this'], 'THE SETUP IS WRONG')
+  await change((step) => step.kicker === 'Again', 'Now this'); await change((step) => String(step.nodeIds) === 'press')
+  deck = await copied(); assert.deepEqual(['But this', 'Now this'].map((words) => has(deck, words)), [false, true]); await same(deck)
+  assert.deepEqual(shown(open({ ...deck, libraryCopy: true }, await layoutNow()).viewpoints)?.layout, 'focus')
+  // a step with a closer look: each half by itself
+  for (const [act, wants] of [
+    [() => change((step) => step.deep, 'Rent is fine'), { 'What it costs': true, 'Look at rent': false, 'Rent is fine': true, 'Big words': true }],
+    [() => change((step) => step.deep), { 'What it costs': true, 'Look at rent': false, 'Big words': true, 'Small print': true }],
+    [() => change((step) => step.kicker === 'Money'), { Money: false, 'What it costs': false, 'Big words': false, 'Look at rent': true, 'Small print': true }],
+    [async () => { await change((step) => step.kicker === 'Money'); await change((step) => step.deep) }, { Money: false, 'What it costs': false, 'Look at rent': false, 'Small print': false }],
+  ]) {
+    await ready({ worn, direction: (made) => { made.steps.splice(2, 0, DIVE()) } }); await act()
+    deck = await copied(); assert.deepEqual(Object.fromEntries(Object.keys(wants).map((words) => [words, has(deck, words)])), wants); await same(deck)
+    const closer = (steps) => steps.find((step) => step.deep)?.camera?.frame?.length ?? 0
+    assert.equal(closer(open({ ...deck, libraryCopy: true }, await layoutNow()).viewpoints), closer((await opened()).viewpoints), 'the closer look still comes close')
+  }
+})
+
+test('a version stored before the words were left out is read without them, and pictures shown before go to nobody', async () => {
+  await ready({ direction: (made) => { made.steps[2] = DIVE({ kicker: 'Zebra', image: { url: 'https://example.com/a.png', query: 'shop', seen: ['https://example.com/turned-down.png'] } }); made.steps[0].image = { url: 'https://example.com/b.png', query: 'door', seen: ['https://example.com/turned-down.png'] } } })
+  const row = await db.slatePresentations.findOne({}), slate = { ...SLATE, nodes: NOTES }
+  const old = { ...structuredClone(row), viewpointsManuallyChanged: true, viewpoints: row.viewpoints.filter((step) => step.kicker !== 'Zebra') }
+  const read = contentForReader({ kind: 'presentation', slate, deck: old }).deck
+  assert.equal(/Zebra|turned-down/.test(JSON.stringify(read)), false); assert.deepEqual(read.viewpoints, old.viewpoints)
+  await deps.copyPresentation({ ...row, userId: 'ana' }, { shareId: 'copy2', sourceShareId: null, user: { _id: 'eve', orgId: 'B' }, now: 5 })
+  for (const given of [snapshotDeck(row), await db.slatePresentations.findOne({ slateShareId: 'copy2' })]) { assert.equal(/turned-down/.test(JSON.stringify(given)), false); assert.match(JSON.stringify(given), /example\.com\/b\.png/) }
+  // one nobody changed is the very same
+  const { viewpointsManuallyChanged: _none, ...clean } = snapshotDeck(row), content = { kind: 'presentation', slate, deck: clean }
+  assert.deepEqual(contentForReader(content), content)
 })
 
 for (const worn of [false, true]) test(`published ${worn ? 'in a worn style' : 'with an art direction'}: whoever is not its author gets no words of a step that was taken out, by the link, an agent's read or a copy`, async () => {

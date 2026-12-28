@@ -22,7 +22,6 @@ export function ownSteps(row, made, there = null) {
   const here = (ids) => (there ? ids.filter((id) => there.has(id)) : ids)
   const steps = kept.map((step) => ({ step, ids: here(stepNotes(step)), had: stepNotes(step).length })).filter(({ ids, had }) => ids.length || !had)
   const looks = made.map((step) => ({ step, ids: here(stepNotes(step)) }))
-  const same = (a, b) => a.length === b.length && a.every((id) => b.includes(id))
   // One that shows everything (an opening, an overview, an ending) still does when a note was added since.
   const wide = (list) => { const all = new Set(list.flatMap(({ ids }) => ids)).size; return ({ ids }) => all > 1 && new Set(ids).size === all }
   const [allKept, allMade] = [wide(steps), wide(looks)]
@@ -55,40 +54,61 @@ export function ownSteps(row, made, there = null) {
 // What a step of an art direction looks like without a word or a picture on it.
 const BARE = ['layout', 'nodeIds', 'sid', 'roll', 'duration']
 const LINES = ['caption', 'narrative', 'detailLine']
+const trimmed = (words) => String(words ?? '').trim()
+const same = (a, b) => a.length === b.length && a.every((id) => b.includes(id))
+/** Each of `made` with the one of `kept` it is, the likest first and each once. like(made, step): how much, 0 for not at all. → Map(index → step) */
+function pairedUp(made, kept, like) {
+  const pairs = made.flatMap((one, at) => kept.map((step, k) => [like(one, step), at, k])).filter(([much]) => much).sort((p, q) => q[0] - p[0] || p[1] - q[1] || p[2] - q[2])
+  const found = new Map(), taken = new Set()
+  for (const [, at, k] of pairs) if (!found.has(at) && !taken.has(k)) { found.set(at, kept[k]); taken.add(k) }
+  return found
+}
 /**
  * The art direction as it may leave with a public copy: it still holds the steps as they were made, so of one that somebody took
  * out nothing is left but its place, and one whose words they changed has the new ones. What plays is the same (ownSteps). →
  * the direction; the row's own when nobody changed a step.
  */
 export function directionGivenOut(row) {
-  const direction = row?.direction, kept = (Array.isArray(row?.viewpoints) ? row.viewpoints : []).filter((step) => step && typeof step === 'object')
+  const direction = row?.direction, points = Array.isArray(row?.viewpoints) ? row.viewpoints : [], worn = row?.deck?.steps
+  // (in a worn style its deck has the same steps, and says more of each)
+  const kept = points.map((step, at) => (worn?.length === points.length ? { ...worn[at], ...step } : step)).filter((step) => step && typeof step === 'object')
   if (!changedByHand(row) || !kept.length || !Array.isArray(direction?.steps)) return direction
-  const says = (words) => kept.some((step) => wordsOf(step) === String(words ?? '').trim())
-  // (an opening and an ending are no steps of the direction: its title and its closing line)
-  const free = kept.filter((step) => !ENDS.includes(step.layout)), now = new Map()
-  const same = (a, b) => a.length === b.length && a.every((id) => b.includes(id))
-  const fits = [
-    (made, step) => same(stepNotes(made), stepNotes(step)) && LINES.some((line) => made[line] && String(made[line]).trim() === wordsOf(step)),
-    (made, step) => same(stepNotes(made), stepNotes(step)),
-    (made, step) => wordsOf(step) && LINES.some((line) => String(made[line] ?? '').trim() === wordsOf(step)),
-  ]
-  for (const fit of fits) direction.steps.forEach((made, at) => {
-    const found = now.has(at) ? -1 : free.findIndex((step) => fit(made, step))
-    if (found >= 0) now.set(at, free.splice(found, 1)[0])
+  // An opening and an ending are no steps of the direction (its title and its closing line), and a closer look is the second
+  // half of the step it looks into (its detail).
+  const deep = kept.filter((step) => step.deep), free = kept.filter((step) => !step.deep && !ENDS.includes(step.layout))
+  // (a step about one note may be shown on another it names, where the first has no room: the words are that one's then)
+  const instead = (made, step) => (made.layout === 'focus' && !same(stepNotes(made), stepNotes(step)) && stepNotes(step).length === 1 && Array.isArray(made.alternates) ? made.alternates.find((one) => String(one?.id) === stepNotes(step)[0]) : undefined)
+  const now = pairedUp(direction.steps, free, (made, step) => {
+    const spare = instead(made, step), notes = spare || same(stepNotes(made), stepNotes(step)), says = wordsOf(step) && (spare ? trimmed(spare.detailLine) === wordsOf(step) : LINES.some((line) => trimmed(made[line]) === wordsOf(step)))
+    // (its kicker is nobody's to change: another one is another step)
+    const kicker = trimmed(made.kicker), other = kicker && step.kicker !== undefined && trimmed(step.kicker) !== kicker
+    return (!notes && !says) || other ? 0 : (notes ? 8 : 0) + (kicker && step.kicker !== undefined ? 4 : 0) + (says ? 2 : 0) + (made.layout === step.layout ? 1 : 0)
+  })
+  const looks = pairedUp(direction.steps, deep, (made, step) => {
+    if (!made.detail || !stepNotes(step).every((id) => stepNotes(made).includes(id))) return 0
+    const at = direction.steps.indexOf(made), main = now.get(at)
+    return 1 + (trimmed(made.detail.caption) === wordsOf(step) ? 4 : 0) + (main && kept[kept.indexOf(main) + 1] === step ? 2 : 0)
   })
   const steps = direction.steps.map((made, at) => {
-    const step = now.get(at)
-    if (step) return { ...made, ...Object.fromEntries(LINES.filter((line) => made[line]).map((line) => [line, step.narrative ?? ''])) }
+    const step = now.get(at), look = looks.get(at)
+    // (its small print is on the slate's picture all the while, but where it shows on that step alone)
+    const detail = made.detail && (look ? { ...made.detail, ...(trimmed(made.detail.caption) && { caption: look.narrative ?? '' }) } : step && { ...made.detail, caption: '', ...(direction.pushIns === true && { fine: '' }) })
+    const spare = step && instead(made, step)
+    if (spare) return { ...made, alternates: made.alternates.map((one) => (one === spare && one.detailLine ? { ...one, detailLine: step.narrative ?? '' } : one)) }
+    if (step) return { ...made, ...Object.fromEntries(LINES.filter((line) => made[line]).map((line) => [line, step.narrative ?? ''])), ...(detail && { detail }) }
     const bare = Object.fromEntries(BARE.filter((key) => made[key] !== undefined).map((key) => [key, made[key]]))
     // (a quote and a big number are nothing without their words)
-    return { ...bare, layout: ['quote', 'bigNumber'].includes(made.layout) ? 'hero' : made.layout, kicker: '', caption: '' }
+    return { ...bare, layout: ['quote', 'bigNumber'].includes(made.layout) ? 'hero' : made.layout, kicker: '', caption: '', ...(detail && { detail }) }
   })
-  const opens = kept.some((step) => ['title', 'cover', 'opening'].includes(step.layout)) || says(direction.title), ends = kept.some((step) => step.layout === 'finale') || says(direction.closing)
+  const says = (words) => trimmed(words) && kept.some((step) => wordsOf(step) === trimmed(words))
+  const opens = kept.some((step) => ['title', 'cover', 'opening'].includes(step.layout)) || says(direction.title), ending = kept.find((step) => step.layout === 'finale')
+  // (an ending that never showed the line has no kicker for it either)
+  const closing = !ending ? (says(direction.closing) ? direction.closing : '') : wordsOf(ending) || trimmed(ending.kicker) ? ending.narrative ?? '' : direction.closing
   const { cover, ...rest } = direction
   return {
     ...rest, steps,
     ...(opens ? cover && { cover } : { title: String(row.name ?? ''), kicker: '', subtitle: '' }),
-    ...(!ends && { closing: '', cta: '' }),
+    ...(direction.closing && closing !== direction.closing && { closing }), ...(!ending && !closing && { closing: '', cta: '' }),
   }
 }
 
