@@ -1,6 +1,6 @@
 // Versions › Changes, on a slate with boards: who changed what, and when, newest first (server/board-changes, read through
 // versions.list). Pressing one closes the window and shows the card; a card that is off the board by now is only read.
-import React, { useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
@@ -27,8 +27,16 @@ export default function BoardChanges({ shareId, first, onRefused, onShow }) {
   const [list, setList] = useState(first)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState('')
+  const box = useRef(null)
+  const shown = useRef(first.changes.length)
+  // (the last page takes Show more with it: the keyboard goes to the list, so Escape and Tab go on from there)
+  useEffect(() => {
+    if (list.changes.length > shown.current && list.changes.length >= list.total && !box.current?.contains(document.activeElement)) box.current?.focus({ preventScroll: true })
+    shown.current = list.changes.length
+  }, [list])
 
   async function more() {
+    if (busy) return
     setBusy(true)
     setFailed('')
     try {
@@ -48,7 +56,7 @@ export default function BoardChanges({ shareId, first, onRefused, onShow }) {
 
   if (!list.changes.length) return <Box sx={{ p: { xs: 2, sm: 3 } }} data-testid="board-changes-none">No changes yet. {keptSince(list.since)}</Box>
   return (
-    <Box sx={{ p: { xs: 1, sm: 2 }, maxHeight: '60vh', overflowY: 'auto' }} data-testid="board-changes">
+    <Box ref={box} tabIndex={-1} sx={{ p: { xs: 1, sm: 2 }, maxHeight: '60vh', overflowY: 'auto', outline: 'none' }} data-testid="board-changes">
       {byDay(list.changes).map(({ day, changes }) => (
         <Box key={day} component="section" sx={{ mb: 2 }}>
           <Typography component="h3" variant="subtitle2" color="text.secondary" sx={{ px: 1.5, mb: 0.5 }}>{day}</Typography>
@@ -75,7 +83,7 @@ export default function BoardChanges({ shareId, first, onRefused, onShow }) {
       ))}
       <Typography variant="caption" component="p" color="text.secondary" sx={{ px: 1.5, m: 0 }}>{keptSince(list.since)}</Typography>
       {failed && <Alert severity="error" sx={{ mb: 1 }}>{failed}</Alert>}
-      {list.changes.length < list.total && <Box sx={{ px: 1.5 }}><Button size="small" disabled={busy} onClick={more}>Show more</Button></Box>}
+      {list.changes.length < list.total && <Box sx={{ px: 1.5 }}><Button size="small" aria-disabled={busy || undefined} onClick={more}>Show more</Button></Box>}
     </Box>
   )
 }
