@@ -90,6 +90,9 @@ export function questionsToShow(boards) {
   })
 }
 
+/** Whether any of a slate's boards asks a question its editor is shown, however many quizzes there are (which one: quizAt). */
+export const asksHere = (boards) => boards.some((board) => questionsToShow([board]).length > 0)
+
 /** Whether a board is a knowledge check: it asks questions and has an answer rule (a poll has none). */
 export const isCheck = (board) => Boolean(checkQuestions(board) && quizAnswerRule(board))
 /** Whether somebody answers a board for themselves and is graded: a check, or a question on a line (a timeline, an estimate), which has no columns to answer in. */

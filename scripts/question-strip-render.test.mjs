@@ -6,7 +6,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
+import { asksHere } from '../web/app/imports/api/common/learn/check-taking.mjs'
 import { buildQuizBoard } from '../web/app/imports/api/common/learn/quiz.mjs'
+import { phoneBannerSlate } from '../web/app/imports/ui/common/phoneView.mjs'
 
 const appRequire = createRequire(new URL('../web/app/package.json', import.meta.url))
 const { JSDOM } = await import(pathToFileURL(appRequire.resolve('jsdom')).href)
@@ -26,7 +28,8 @@ globalThis.__paySheetTest = { settings: { public: {} }, userId: () => 'owner', u
 const React = (await import('app:react')).default
 const { act } = await import('app:react')
 const { createRoot } = await import('app:react-dom/client')
-const { default: QuestionStrip } = await import('../web/app/imports/ui/components/learn/QuestionStrip.jsx')
+// as the page puts it over the slate: with the boards it holds
+const { default: QuestionHere } = await import('../web/app/imports/ui/components/learn/QuestionHere.jsx')
 
 // A canvas of 1000 by 800 whose boards, 600 by 400 each, stand 1400 apart, as the slate places them.
 const canvas = document.createElement('div'), svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg') // an HTML element would write viewBox in small letters
@@ -46,7 +49,7 @@ async function open(models) {
   boards = models.map((model, i) => ({ _id: i ? `s:b${i + 1}` : 's', shareId: 's', boardId: i ? `b${i + 1}` : 'main', model }))
   boards.forEach(({ boardId }, i) => { const column = document.createElement('i'); column.setAttribute('data-node-id', `${i ? boardId + ':' : ''}column-a`); column.getBoundingClientRect = () => rect((1400 * i - left) * zoom, 100 * zoom, 600 * zoom, 400 * zoom); svg.append(column) })
   root = createRoot(document.body.appendChild(document.createElement('div')))
-  await act(async () => { root.render(React.createElement(QuestionStrip, { shareId: 's', canvas })) })
+  await act(async () => { root.render(React.createElement(QuestionHere, { boards: models.map((model) => model.workshop), shareId: 's', canvas })) })
   await wait()
 }
 
@@ -89,4 +92,15 @@ test('the only board of a slate: its question stays wherever the view goes, with
   await open([quiz('Bread quiz', BREAD)])
   await look(9000)
   assert.equal(strip(), `Question 1 of 2: ${BREAD[0]}A: One · B: Two`)
+})
+
+test('no quiz on the slate, or only one whose board says its question: nothing is asked over it', async () => {
+  for (const models of [[RETRO], [RETRO, RETRO], [quiz(BIKES[0], [BIKES[0]])]]) { await open(models); assert.equal(strip(), null) }
+})
+
+test('on a phone no notice lies over the question, of one quiz or of two', () => {
+  const [bread, bikes, retro] = [quiz('Bread quiz', BREAD), quiz('Bike quiz', BIKES), RETRO].map((model) => model.workshop)
+  const notice = (boards) => phoneBannerSlate({ phone: true, loaded: true, embedded: false, learning: false, quiz: asksHere(boards), mode: { locked: true, offerEdit: true }, settling: false })
+  assert.ok(notice([retro]), 'a slate that asks nothing has its notice')
+  assert.deepEqual([notice([bread]), notice([bread, bikes]), notice([retro, bread, bikes])], [null, null, null])
 })

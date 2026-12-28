@@ -144,10 +144,9 @@ CheckStrip.what = 'The check'
 // Where the cards of a board Slatebox made come from: only on a slate that has one, and only for its owner.
 const BoardSourceCard = lazy(() => import('../components/source/BoardSourceCard'))
 BoardSourceCard.what = 'Where these cards come from'
-const QuestionStrip = lazy(() => import('../components/learn/QuestionStrip'))
-QuestionStrip.what = 'The question'
+import QuestionHere from '../components/learn/QuestionHere'
 import useComponentTaking, { useFurtherChecks } from '../components/learn/useComponentTaking'
-import { questionsToShow } from '../../api/common/learn/check-taking.mjs'
+import { asksHere } from '../../api/common/learn/check-taking.mjs'
 import { SHEET_SETTLE_MS, drillHint, linkOrigins, slateLinkOf, stackFor, trailFocusAllows, trailKey, trailLabel } from '../../api/common/slate-links.mjs'
 import { followWebLink } from '../../api/common/web-link.mjs'
 import { askOfLink } from '../../api/common/ask-links.mjs'
@@ -2407,9 +2406,9 @@ export default function Canvas() {
   // not while editing, not on a course's step, and saying "Tap Edit" only where Edit is offered. Leaving the slate
   // takes it away (My slates, the pay sheet and a 404 have no slate, so no banner).
   const setPhoneViewSlate = useSetAtom(phoneViewSlate)
-  // Whether a board here asks a question: its strip is fetched only then, and no notice lies over it on a phone.
-  const asksHere = questionsToShow(boards.map(board => board.model)).length > 0
-  const bannerSlate = phoneBannerSlate({ phone: onPhone, loaded: boardLoaded, embedded: Boolean(asEmbed), learning: Boolean(learnMode.projectId), quiz: checksTaken.length > 0 || asksHere, mode: phoneMode, settling: boardSettling })
+  // What its boards ask: where one asks a question, no notice lies over it on a phone.
+  const boardModels = boards.map(board => board.model)
+  const bannerSlate = phoneBannerSlate({ phone: onPhone, loaded: boardLoaded, embedded: Boolean(asEmbed), learning: Boolean(learnMode.projectId), quiz: checksTaken.length > 0 || asksHere(boardModels), mode: phoneMode, settling: boardSettling })
   const bannerOfferEdit = bannerSlate ? bannerSlate.offerEdit : null
   React.useEffect(() => { setPhoneViewSlate(bannerOfferEdit === null ? null : { offerEdit: bannerOfferEdit }) }, [bannerOfferEdit])
   React.useEffect(() => () => setPhoneViewSlate(null), [])
@@ -2910,8 +2909,8 @@ export default function Canvas() {
               <React.Suspense fallback={null}><CheckStrip shareId={id} checks={checksTaken} canvas={canvasRef.current} top={trailOn && (slateTrail.trail.length > 1 || slateTrail.links.length > 0) ? 52 : 12} /></React.Suspense>
             )}
             {/* The same check opened by someone who edits it: what it asks (its board shows the columns alone). */}
-            {boardLoaded && workshopSlate && asksHere && !asEmbed && !overlayKind && slate.current && !learnMode.projectId && !checksTaken.length && !nativeBoard?.library?.mode && (
-              <React.Suspense fallback={null}><QuestionStrip shareId={id} canvas={canvasRef.current} top={trailOn && (slateTrail.trail.length > 1 || slateTrail.links.length > 0) ? 52 : 12} /></React.Suspense>
+            {boardLoaded && workshopSlate && !asEmbed && !overlayKind && slate.current && !learnMode.projectId && !checksTaken.length && !nativeBoard?.library?.mode && (
+              <QuestionHere boards={boardModels} shareId={id} canvas={canvasRef.current} top={trailOn && (slateTrail.trail.length > 1 || slateTrail.links.length > 0) ? 52 : 12} />
             )}
             <Beside again={id}>
             {trailOn && !phone && <DrillHint canvas={canvasRef.current} v2={slate.current.v2} status={slateTrail.status} origins={slateTrail.origins} />}

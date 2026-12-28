@@ -197,7 +197,7 @@ test('the canvas: the engine hears read-only in a phone\'s view mode, per gestur
   assert.match(canvas, /const showHuddle = Boolean\(boardLoaded && !onPhone && /)
   // The banner (which speaks of view mode) shows only while the phone views this slate: never while it edits it, and
   // never on a page with no slate (growth tick 64; scripts/phone-banner-slate.test.mjs has the rest).
-  assert.match(canvas, /const bannerSlate = phoneBannerSlate\(\{ phone: onPhone, loaded: boardLoaded, embedded: Boolean\(asEmbed\), learning: Boolean\(learnMode\.projectId\), quiz: checksTaken\.length > 0 \|\| asksHere, mode: phoneMode, settling: boardSettling \}\)/)
+  assert.match(canvas, /const bannerSlate = phoneBannerSlate\(\{ phone: onPhone, loaded: boardLoaded, embedded: Boolean\(asEmbed\), learning: Boolean\(learnMode\.projectId\), quiz: checksTaken\.length > 0 \|\| asksHere\(boardModels\), mode: phoneMode, settling: boardSettling \}\)/)
   assert.match(ui('components/PhoneAppBanner.jsx'), /const shown = Boolean\(phoneView && viewing && !closed && banner && !embedded && /)
   assert.match(canvas, /const viewOnly = phoneView \|\| Boolean\(accessLevel\.current\.isReadOnly\)/)
   assert.match(canvas, /setCanManageSlate\(Boolean\(Meteor\.userId\(\) && !viewOnly && /)
