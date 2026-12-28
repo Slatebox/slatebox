@@ -14,8 +14,11 @@ export const plainText = (value, max = 200) => {
 // One word as compared: a plural meets its singular ("lighthouses", "cities", "boxes", "dogs").
 const ODD = new Map(Object.entries({ men: 'man', women: 'woman', children: 'child', people: 'person', feet: 'foot', teeth: 'tooth', geese: 'goose', mice: 'mouse', oxen: 'ox',
   leaves: 'leaf', wolves: 'wolf', calves: 'calf', knives: 'knife', loaves: 'loaf', potatoes: 'potato', tomatoes: 'tomato', heroes: 'hero', volcanoes: 'volcano', buffaloes: 'buffalo', mangoes: 'mango' }))
+// fishermen: fisherman; not a specimen, not a human
+const NO_MEN = /^(?:o|se|sta|acu|hy|regi|abdo|speci|cycla|bitu|albu|dol)men$/, NO_MAN = /^(?:hu|ger|ro|nor|sha|cai|talis|otto|brah)man$/
 export function stem(word) {
   if (ODD.has(word)) return ODD.get(word)
+  if (word.length > 5 && word.endsWith('men') && !NO_MEN.test(word)) return `${word.slice(0, -2)}an`
   if (word.length > 4 && word.endsWith('ies')) return `${word.slice(0, -3)}y`
   if (word.length > 4 && /(?:ss|x|z|ch|sh)es$/.test(word)) return word.slice(0, -2)
   if (word.length > 3 && word.endsWith('s') && !/(?:ss|us|is)$/.test(word)) return word.slice(0, -1)
@@ -29,7 +32,7 @@ export function inPlural(query) {
   const last = /\p{L}+$/u.exec(said)?.[0]
   const word = foldWords(last)
   if (!/^[a-z]{3,}$/.test(word) || stem(word) !== word || word.endsWith('s')) return null
-  const many = ONE_TO_MANY.get(word) ?? (/[^aeiou]y$/.test(word) ? `${word.slice(0, -1)}ies` : /(?:x|z|ch|sh)$/.test(word) ? `${word}es` : `${word}s`)
+  const many = ONE_TO_MANY.get(word) ?? (/.{2}man$/.test(word) && !NO_MAN.test(word) ? `${word.slice(0, -2)}en` : /[^aeiou]y$/.test(word) ? `${word.slice(0, -1)}ies` : /(?:x|z|ch|sh)$/.test(word) ? `${word}es` : `${word}s`)
   return `${said.slice(0, -last.length)}${many}`
 }
 
@@ -112,13 +115,15 @@ function has(texts) {
 }
 // The word, and not the thing: "Miss Rose", "Saint-Cloud", "Church Street", a bookplate or a portrait of somebody of that name.
 const CALLED = 'mr|mrs|miss|ms|dr|sir|lady|lord|madame|mlle|mme|saint|st'
+// A page of a sketchbook is a few lines, or nothing one can see.
+const SKETCH_PAGE = /\b(?:sketch|scrap)book\b/i
 const PLACED = 'street|avenue|road|square|lane|row'
 const OF_SOMEBODY = /\b(?:portrait of|bookplate)\b/i
-const onlyName = (title, word) => OF_SOMEBODY.test(title) || new RegExp(`\\b(?:${CALLED}) ${word}s?\\b|\\b${word}s? (?:${PLACED})\\b`).test(foldWords(title))
+const onlyName = (title, word) => OF_SOMEBODY.test(title) || new RegExp(`\\b(?:${CALLED}) ${word}s?\\b|\\b(?:mr|mrs|miss|dr) \\w+ ${word}s?\\b|\\b${word}s? (?:${PLACED})\\b`).test(foldWords(title))
 
 /**
  * How surely a picture shows what was asked, the best first (1 to 4), and within a step the more `sure`: named in the title, and by a second text:
- *   1 a picture whose title or subjects name it     2 a picture that has it somewhere, one subject of many
+ *   1 a picture whose title or subjects name it     2 a picture that has it somewhere, one subject of many, or a page of a sketchbook
  *   3 a thing whose title or subjects name it       4 only its maker, its kind or a long text says the word, or not all words are said
  * things: the search asks for a thing, so things are as good as pictures.
  */
@@ -134,7 +139,7 @@ export function shows(words, record, { things = asksForThing(words) } = {}) {
   const sure = words.reduce((sum, word) => sum + (named(word) ? 1 + Number(subject(word) || written(word) || about(word)) : 0), 0)
   if (record.kind === 'thing' && !things) return { step: 3, sure }
   const plainly = words.every((word) => named(word) || (subject(word) && labels.length <= FEW_LABELS))
-  return { step: plainly ? 1 : 2, sure }
+  return { step: plainly && !SKETCH_PAGE.test(record.title) ? 1 : 2, sure }
 }
 
 // The same picture again, or the next sheet of the same set: one maker, and titles that differ in a number, a bracket or a word; or a

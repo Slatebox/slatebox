@@ -813,3 +813,20 @@ test('what a collection writes is read once from left to right, however long, an
   assert.equal(plainText('<em>The</em> <a href="https://example.com/x">red</a><br/>barn'), 'The red barn')
   assert.equal(mayShow(record('<p>A red barn <em>in winter</em>.</p>')), mayShow(record('A red barn in winter.')))
 })
+
+test('one or many of a thing is the same word, also where English makes its plural another way', async () => {
+  const { inPlural, stem } = await import('../web/app/server/pictures/words.mjs')
+  for (const [one, many] of [['dog', 'dogs'], ['butterfly', 'butterflies'], ['beach', 'beaches'], ['fisherman', 'fishermen'], ['roman soldier', 'roman soldiers'], ['wolf', 'wolves'], ['human', 'humans'], ['roman', 'romans']]) {
+    assert.equal(inPlural(one), many)
+    assert.equal(stem(many.split(' ').at(-1)), one.split(' ').at(-1))
+  }
+  for (const word of ['specimen', 'human', 'grass']) assert.equal(stem(word), word)
+  for (const word of ['dogs', 'fishermen', '花', '']) assert.equal(inPlural(word), null)
+})
+
+test('a page of a sketchbook goes behind a finished picture, and a person called by the word is not the thing', async () => {
+  const { shows } = await import('../web/app/server/pictures/words.mjs')
+  const step = (title, labels = [], word = 'river') => shows([word], { title, labels, kind: 'picture' }).step
+  assert.deepEqual([step('River Landscape'), step('Kalama, Columbia River (from Sketchbook)'), step('Sketchbook, page 44: River View')], [1, 2, 2])
+  assert.deepEqual([step('Study of Clouds', [], 'cloud'), step('Miss Apricot-Cloud', [], 'cloud')], [1, 4])
+})
