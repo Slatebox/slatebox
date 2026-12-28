@@ -449,7 +449,7 @@ export async function startIntent(found, ctx) {
           if (!out.changes.length) return { reply: 'Nobody changed this board in the last 30 days.', card: null }
           return { reply: ['The latest changes, newest first:', ...out.changes.map((one) => `- ${one.text}, ${versionWords({ created: one.at }, now)}`)].join('\n'), card: null }
         }
-        if (p.changes) return { reply: 'Who changed what is kept for boards, for their team to read. There is none to show here.', card: null }
+        if (p.changes) return { reply: 'There are no board changes to show on this slate.', card: null }
         if (!versions.length) return { reply: 'This slate has no earlier versions yet. A version is kept when you undo or redo, and when all or most of the notes are removed at once, for three days.', card: null }
         return { reply: 'Pick a version to restore. You are asked before anything changes.', card: { kind: 'versions', versions: versions.map((v) => ({ ...v, words: versionWords(v, now) })) } }
       }

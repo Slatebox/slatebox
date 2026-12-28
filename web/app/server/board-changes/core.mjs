@@ -5,18 +5,23 @@
 // read, so a deleted account leaves none and a new name is the one read. The cards' own words are the slate's: rows go
 // after KEPT_DAYS, past MOST_SAVES of a slate, and with the slate (trash/core.mjs purgeSelectors).
 //
-// Read by those who see names on the slate: its owner and its team (common/slate-people.mjs inSlateTeam), once they may
-// open it. Whoever has only a link, a student and a co-teacher read none of it.
+// Read by those who see names on the slate: its team (common/slate-people.mjs seesTeamList) and an owner who is of the team or
+// has none, once they may open it. Asked anew at every read, so whoever leaves the team reads none of it from then on, on a
+// slate they made there either. Whoever has only a link, somebody it is shared with by name and a student read none of it.
 import { changeSentence, noteOfCard, singleChanges } from '../../imports/api/common/board-change-words.mjs'
 import { agentBrand } from '../../imports/api/common/agent-made.mjs'
 import { membershipRoleIn } from '../../imports/api/common/classroom.mjs'
 import { MAIN_BOARD, boardTitle, slateBoards } from '../../imports/api/common/slate-boards.mjs'
-import { outsideName, SOMEONE } from '../common/outside-names.mjs'
+import { outsideName } from '../common/outside-names.mjs'
+import { isMemberOf } from '../teams/memberships.mjs'
 import { inSlateTeam } from '../common/slate-people.mjs'
 import { UNLOGGED_SOURCES } from '../audit/slate-entries.mjs'
 import { changesOfSave } from './between.mjs'
 import { KEPT_DAYS, MOST_SAVES } from './limits.mjs'
 
+/** An account that is deleted, as the changes it made name it. */
+export const GONE = 'A former teammate'
+const inside = (name) => (name === GONE ? 'a former teammate' : name)
 /** The oldest rows past MOST_SAVES go at every such save of a slate, so a slate holds a few more at most. */
 const TRIM_EVERY = 20
 
@@ -62,16 +67,17 @@ export function createBoardChangeKeeper({ rows, now = Date.now, onError = () => 
  *   guestName(account, slate) → the name a guest has on that slate for everyone there, or '', now }
  */
 export function createBoardChanges({ rows, findUsers, guestName = () => '', now = Date.now }) {
-  function nameOf(account, slate) {
+  function nameOf(account, slate, by) {
+    if (!account) return by.kind === 'guest' ? 'A guest' : GONE
     // (an account without a name is "Teammate": never the first part of its address; a student is said as classmates see them)
     return account?.isAnonymous === true ? guestName(account, slate) || 'A guest' : outsideName(account, slate)
   }
   function whoOf(by, accounts, slate, reader) {
     const mine = by.userId && by.userId === reader.userId
-    const name = nameOf(accounts.get(by.userId), slate)
+    const name = nameOf(accounts.get(by.userId), slate, by)
     if (by.kind !== 'agent') return mine && reader.kind === 'person' ? 'You' : name
-    const whose = mine && reader.kind === 'person' ? 'your agent' : name === SOMEONE ? 'an agent' : `${name}’s agent`
-    if (by.agent === 'Slatebox') return `The Slatebox agent${name === SOMEONE ? '' : ` (for ${mine && reader.kind === 'person' ? 'you' : name})`}`
+    const whose = mine && reader.kind === 'person' ? 'your agent' : `${inside(name)}’s agent`
+    if (by.agent === 'Slatebox') return `The Slatebox agent (for ${mine && reader.kind === 'person' ? 'you' : inside(name)})`
     return by.agent ? `${by.agent} (${whose})` : whose[0].toUpperCase() + whose.slice(1)
   }
 
@@ -80,7 +86,9 @@ export function createBoardChanges({ rows, findUsers, guestName = () => '', now 
     if (!reader?.userId || !slate?._id || reader.kind === 'guest') return false
     const [account] = await findUsers([reader.userId])
     // (somebody who is a student in this team reads no classmate's moves, on a board of their own either)
-    return inSlateTeam(account ?? null, slate) && membershipRoleIn(account, slate.orgId) !== 'student'
+    if (!inSlateTeam(account ?? null, slate) || account.isAnonymous === true || account.isDisabled === true || membershipRoleIn(account, slate.orgId) === 'student') return false
+    // (who made the slate and left its team since is outside it)
+    return !slate.orgId || isMemberOf(account, slate.orgId)
   }
 
   /**

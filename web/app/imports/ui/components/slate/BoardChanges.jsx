@@ -20,7 +20,7 @@ export async function readBoardChanges(shareId, skip = 0) {
 const clock = (iso) => new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
 const row = { display: 'flex', width: '100%', gap: 2, alignItems: 'baseline', justifyContent: 'space-between', textAlign: 'left', px: 1.5, py: 1, borderRadius: 1.5 }
 
-export default function BoardChanges({ shareId, first, onShow }) {
+export default function BoardChanges({ shareId, first, onRefused, onShow }) {
   const [list, setList] = useState(first)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState('')
@@ -30,10 +30,13 @@ export default function BoardChanges({ shareId, first, onShow }) {
     setFailed('')
     try {
       const next = await readBoardChanges(shareId, list.changes.length)
+      if (!next) { onRefused(); return }
       const had = new Set(list.changes.map((one) => one.changeId))
-      const fresh = (next?.changes ?? []).filter((one) => !had.has(one.changeId))
+      const fresh = next.changes.filter((one) => !had.has(one.changeId))
       setList({ changes: [...list.changes, ...fresh], total: fresh.length ? next.total : 0 })
     } catch (error) {
+      // (no longer theirs to read, as after leaving the team: nothing of it stays)
+      if (['forbidden', 'workshop_slate', 'not_found'].includes(error.error)) { onRefused(); return }
       setFailed(error.reason || error.message)
     } finally {
       setBusy(false)

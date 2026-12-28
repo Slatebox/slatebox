@@ -3,6 +3,7 @@
 import Container from '@mui/material/Container'
 import { Meteor } from 'meteor/meteor'
 import { Random } from 'meteor/random'
+import { useTracker } from 'meteor/react-meteor-data'
 import React, { useEffect } from 'react'
 import MuiDialogTitle from '@mui/material/DialogTitle'
 import CloseIcon from '@mui/icons-material/Close'
@@ -65,13 +66,15 @@ export default function SlateSnapshots({
   const recent = manage && (emptied || !board)
   // who changed what on its boards ({ changes, total }): read each time the window opens, null for who may not read it
   const [changed, setChanged] = React.useState(null)
+  // (asked anew when this person's team changes with the window open: who left it reads none of it)
+  const team = useTracker(() => Meteor.user()?.orgId ?? null, [])
   useEffect(() => {
     setChanged(null)
     if (!open || !board || !slate?.shareId) return undefined
     let live = true
     readBoardChanges(slate.shareId).then((first) => live && setChanged(first), () => {}) // (refused: the window has no such tab)
     return () => { live = false }
-  }, [open, board, slate?.shareId])
+  }, [open, board, slate?.shareId, team])
   const shown = (tab === 'recent' && !recent) || (tab === 'changes' && !changed) ? 'signed' : tab
   // how many notes each version kept before notes went brings back, counted as the list arrives
   const [counts, setCounts] = React.useState({})
@@ -289,7 +292,7 @@ export default function SlateSnapshots({
             {changed && <Tab value="changes" label="Changes" />}
           </Tabs>
         )}
-        {shown === 'changes' && <BoardChanges shareId={slate.shareId} first={changed} onShow={(noteId) => { closeSlateSnapshots(); onShowCard(noteId) }} />}
+        {shown === 'changes' && <BoardChanges shareId={slate.shareId} first={changed} onRefused={() => setChanged(null)} onShow={(noteId) => { closeSlateSnapshots(); onShowCard(noteId) }} />}
         {shown === 'signed' && (
           <SignedOffVersions
             open={open}

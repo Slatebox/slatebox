@@ -252,8 +252,32 @@ test("an account that is gone leaves no name; one without a name never shows its
   assert.match(texts(await w.changes.list(w.slate(), person("ada")))[0], /^Teammate renamed/);
   delete w.people.dana;
   const out = JSON.stringify(await w.changes.list(w.slate(), person("ada")));
-  assert.match(out, /Someone renamed/);
-  assert.ok(!out.includes("Dana") && !out.includes("private.person"));
+  assert.match(out, /"A former teammate renamed/);
+  for (const word of ["Dana", "dana", "private.person"]) assert.ok(!out.includes(word), word);
+  // an agent of theirs, and a guest whose account is gone
+  await w.save({ kind: "agent", userId: "dana", tokenId: "t1", tokenName: "Claude Code" }, (b) => { cardOf(b, "train").label = "Train the team"; });
+  await w.save({ kind: "agent", userId: "dana", tokenId: "t2", tokenName: "my own script" }, (b) => { cardOf(b, "train").label = "Train them"; });
+  await w.save({ kind: "guest", userId: "guest" }, (b) => { cardOf(b, "train").label = "Training"; });
+  delete w.people.guest;
+  const [guest, script, claude] = (await w.changes.list(w.slate(), person("ada"))).changes.map((one) => one.who);
+  assert.deepEqual([guest, script, claude], ["A guest", "A former teammate’s agent", "Claude (a former teammate’s agent)"]);
+});
+
+test("whoever leaves the team loses it at once: a member, the one who made the slate, one who was turned off", async () => {
+  const w = await world();
+  await w.save(person("dana"), (b) => { cardOf(b, "configure").label = "Set up"; });
+  for (const id of ["ada", "dana"]) assert.equal((await w.changes.list(w.slate(), person(id))).count, 1, id);
+  w.people.dana.orgId = "elsewhere";
+  assert.equal(await w.changes.list(w.slate(), person("dana")), null);
+  await assert.rejects(w.versions.list({ kind: "agent", userId: "dana" }, w.slate()), { status: 403 });
+  w.people.dana.orgId = "team";
+  w.people.dana.isDisabled = true;
+  assert.equal(await w.changes.list(w.slate(), person("dana")), null);
+  delete w.people.ada.orgId; // Ada made the slate
+  assert.equal(await w.changes.list(w.slate(), person("ada")), null);
+  await assert.rejects(w.versions.list(person("ada"), w.slate()), { status: 409, code: "workshop_slate" });
+  // a slate of somebody without a team stays theirs to read
+  assert.equal((await w.changes.list({ ...w.slate(), orgId: null }, person("ada"))).count, 1);
 });
 
 test("a card taken off since is told and leads nowhere; a board without a change answers an empty list", async () => {
@@ -300,7 +324,7 @@ test("Ask Slatebox answers who moved what in the same sentences", async () => {
   const ask = (answer) => startIntent(matchFacilitationIntent("who moved what"), { shareId: "golive", now: () => new Date(2027, 0, 6, 9, 0), slate: { name: "Go-live", nodes: [] }, call: async () => answer });
   const one = { at: new Date(2027, 0, 5, 15, 4).toISOString(), text: "Dana moved “Sign-off” from Jan 20 to Jan 25" };
   assert.match((await ask({ versions: [], count: 0, changes: [one], changeCount: 1 })).reply, /\n- Dana moved “Sign-off” from Jan 20 to Jan 25, yesterday at 3:04 PM$/);
-  assert.match((await ask({ versions: [], count: 0 })).reply, /kept for boards/);
+  assert.match((await ask({ versions: [], count: 0 })).reply, /^There are no board changes to show/);
 });
 
 test("the days are the reader's: Today, Yesterday, then the date", () => {
