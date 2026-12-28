@@ -1,6 +1,9 @@
 // What a PDF made with pdf-lib says, for the tests: its words as a reader gets them (each letter by the font's own list
 // of what its glyphs mean), the unseen words over a picture, as they lie on the page, its addresses, size and title.
-import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, PDFString, decodePDFRawStream } from 'pdf-lib'
+import { createRequire } from 'node:module'
+
+// pdf-lib is the app's package (web/app), so it is asked for from there: a clean checkout has none at its root.
+const { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, PDFString, decodePDFRawStream } = createRequire(new URL('../web/app/package.json', import.meta.url))('pdf-lib')
 
 const hexText = (hex) => { let out = ''; for (let i = 0; i < hex.length; i += 4) out += String.fromCharCode(Number.parseInt(hex.slice(i, i + 4), 16)); return out }
 
