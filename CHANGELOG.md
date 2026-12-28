@@ -71,14 +71,15 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 #### Changed
 
-- **Ten smart components show a real piece of work.** Team board, Retro, Quick poll, Confidence scale, Predict, Reflect, Sort, Estimate,
-  Spectrum and Assemble the flow each show one team half way through something real, in the library, on its card and in the copy you
-  open. The sentences beside them are about that very board. A new board you add yourself starts as short as before.
+- **Fifteen smart components show a real piece of work.** Team board, Retro, Quick poll, Confidence scale, Predict, Reflect, Sort, Estimate,
+  Spectrum, Assemble the flow, Now next later, Must should could, Triage, Rank and Decision path each show one team half way through
+  something real, in the library, on its card and in the copy you open. The sentences beside them are about that very board. A new board you add yourself starts as short as before.
 - **New boards look finished from the start.** On a new board the column headings are as wide as their columns, with the number of
   cards beside the name. Cards sit on paper in their column's own color with an edge you see at a glance, all in one typeface. On a
-  launch plan a task too short for its name carries the name beside it. A full column's count
-  stands out dark, and a timeline, an estimate and a spectrum are larger to read. The first picture you see while a slate opens now has the same
-  round corners as the board itself. Boards you already have keep the look they had, and moving cards, limits and rules work as before.
+  launch plan a task too short for its name carries the name beside it. A full column's count stands out dark, and a timeline, an
+  estimate and a spectrum are larger to read. In a poll, a confidence check, a prediction and a flow, what still has to be placed lies in
+  one row under the columns, a short way from each of them. The first picture you see while a slate opens now has the same round corners
+  as the board itself. Boards you already have keep the look they had, and moving cards, limits and rules work as before.
 - **All the boards are in sight.** Under **Boards** on New slate stands every board a team can start from, in plain groups: plan, decide,
   meet, track, map and teach. Each has its picture, and the words in the box narrow them. The first page shows one of each group and
   how many there are in all. On a phone each group is a row to swipe.

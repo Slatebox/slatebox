@@ -73,7 +73,7 @@ export function fitWidthView(region, view, padding = 16, maxZoom = 1) {
 export const KIT_BOARD_KINDS = Object.freeze(['launch-plan', 'hiring-plan', 'pipeline', 'budget', 'nest', 'grid', 'axis'])
 
 /** The rulebook (slateboxjs/workshops/behaviour) a board needs before it can be laid out, as the canvas decides it. */
-export const boardNeedsRules = workshop => Boolean(workshop?.behaviour || workshop?.rank || workshop?.truth || workshop?.tally?.as === 'distribution')
+export const boardNeedsRules = workshop => Boolean(workshop?.behaviour || workshop?.look || workshop?.rank || workshop?.truth || workshop?.tally?.as === 'distribution')
 
 /**
  * Where a phone's canvas frames a workshop board (`workshop`, at `origin`) on a canvas `viewWidth` wide: the box the

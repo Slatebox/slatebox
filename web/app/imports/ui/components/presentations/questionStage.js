@@ -1,7 +1,7 @@
 import { askedBoards, boardsStyle, withQuestions } from '../../../api/common/learn/asked-boards.mjs'
 import { browserPause } from '../../../api/client/boot-slices.mjs'
 import { loadSlateInSlices } from '../../../api/client/slate-load-slices.mjs'
-import { KIT_KINDS, drawBoard } from '../workshop/boardRender'
+import { KIT_KINDS, drawBoard, loadBoardKit } from '../workshop/boardRender'
 import { boardsOf } from './workshopScenes.mjs'
 import { stageCopy } from './stageCopy.mjs'
 
@@ -13,6 +13,9 @@ import { stageCopy } from './stageCopy.mjs'
 export default async function questionStage(live, workshop) {
   const boards = boardsOf(workshop)
   if (!boards.some(({ id, workshop: board }) => askedBoards(board, id).length)) return null
+  // a quiz made in the studio look is asked in it: what draws the look comes with the rulebook
+  const dressed = boards.find(({ workshop: board }) => board.look)
+  if (dressed) await loadBoardKit(dressed.workshop)
   const json = JSON.parse(stageCopy(live) || 'null'), engine = live.v2 || live
   if (!json?.nodes) return null
   const kits = boards.filter(({ workshop: board, origin }) => KIT_KINDS.includes(board.kind) && origin)

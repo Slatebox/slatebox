@@ -3,7 +3,7 @@
 // by the strip that takes the quiz (check-taking.mjs), so a step over that board asked nothing and piled up every chip.
 // Pure: the presenter, whoever follows it and the server's plan read the same boards from here. No board says which answer
 // is right: every chip waits in the tray, wherever the quiz's author left it.
-import { quizAnswerRule, quizStageBoard, workshopNodeIds, workshopToSlate } from 'slateboxjs/workshops/model'
+import { quizAnswerRule, quizStageBoard, rulebookLoaded, workshopNodeIds, workshopToSlate } from 'slateboxjs/workshops/model'
 import { cardsPredateLook, workshopNoteStyle, workshopStyle } from '../workshop-look.mjs'
 import { slateBoards } from '../slate-boards.mjs'
 import { checkQuestions, unansweredBoard } from './check-taking.mjs'
@@ -50,8 +50,9 @@ const boxOf = (nodes) => {
 const moved = (nodes, dx, dy) => nodes.map((node) => ({ ...node, options: { ...node.options, xPos: node.options.xPos + dx, yPos: node.options.yPos + dy } }))
 /** One question and its board, its top left at 0, 0. */
 function stand(asked, style) {
-  // (drawn without its rules: nothing is graded here, and a page that has not fetched the rulebook could not draw it)
-  const { behaviour: _rules, ...board } = asked.board
+  // (drawn without its rules: nothing is graded here, and a page that has not fetched the rulebook could not draw it; the
+  // studio look comes with the rulebook too, so it is worn where that is loaded: questionStage.js loads it first)
+  const { behaviour: _rules, look, ...plain } = asked.board, board = look && rulebookLoaded() ? { ...plain, look } : plain
   const drawn = workshopToSlate(board, { native: true, origin: { x: 0, y: 0 }, style, scope: asked.scope }).nodes
   const box = boxOf(drawn), note = questionNote(asked, { x: 0, y: 0, width: box.width })
   const nodes = [note, ...moved(drawn, -box.x, note.options.height + 24 - box.y)]

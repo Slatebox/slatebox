@@ -11,7 +11,7 @@ import { boardDrawn, hiddenSettled, hideInFiles, seenAgain, unseenAgain } from '
 import { solidsHere } from '../../../api/common/solids/flag.mjs'
 import { workshopStyle, lanesPerRow } from '../../../api/common/workshop-look.mjs'
 import { canvasReserve } from '../../../api/client/canvas-reserve.mjs'
-import { PHONE_VIEW, boardViewBox, isPhoneView, phoneBoardFrame } from '../../../api/common/workshop-phone-view.mjs'
+import { PHONE_VIEW, boardNeedsRules, boardViewBox, isPhoneView, phoneBoardFrame } from '../../../api/common/workshop-phone-view.mjs'
 import { fitsTaller } from '../../../api/common/workshop-phone-view.mjs'
 import { guestRefusal } from '../../../api/common/guest-refusal.mjs'
 import { shapeNotice as shapeSentence, withShapeNotice } from '../../../api/common/shape-notice.mjs'
@@ -482,13 +482,13 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
 
   // Attach once per slate, as soon as the model is here. The callbacks read the latest closures.
   // A board's rulebook (how it behaves, as data), fetched only when the board has one: a board with
-  // rules can't be read without it. Any other board (a decision path, a board without rules) never
-  // loads it; the chat loads it when a rule is first said. A failed fetch is tried again when the
+  // rules can't be read without it, and one in the studio look (`look`) is drawn by code that comes with it.
+  // Any other board (an older one without rules) never loads it; the chat loads it when a rule is first said. A failed fetch is tried again when the
   // connection comes back, or when the person asks (retryBoard), as a kit's is.
   // A kit board's legend is its rulebook's sentences too, so the board shows them on a cold load as its preview did.
   // A ranking, a released truth or a class spread is read by the engine code that loads with the rulebook
   // (slateboxjs/workshops/learn), with or without rules.
-  const hasRules = Boolean(workshop?.behaviour || workshop?.rank || workshop?.truth || workshop?.tally?.as === 'distribution') || BOARD_KINDS.includes(workshop?.kind)
+  const hasRules = boardNeedsRules(workshop) || BOARD_KINDS.includes(workshop?.kind)
   const [rules, setRules] = useState(rulebookLoaded())
   const [rulesTry, setRulesTry] = useState(0)
   useEffect(() => {
