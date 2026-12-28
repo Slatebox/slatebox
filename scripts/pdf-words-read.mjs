@@ -20,7 +20,8 @@ export async function readPdf(bytes) {
       if (what === 'Tz') now.squeeze = Number(said[0]); else if (what === 'Tf') now.tall = Number(said[1]); else if (what === 'Tm') { now.at = said.map(Number); now.line += 1 } else if (what === 'Tr') now.mode = Number(said[0])
       else if (what === 'Tj') {
         const ids = said[0].match(/[0-9A-F]{4}/g) ?? [], wide = (ids.length * 0.5 * now.tall * now.squeeze) / 100
-        runs.push({ ...now, wide, text: ids.map((id) => letters.get(id)).join('') })
+        // (the mark a line of both kinds of words may end with shows nothing: pdf-words.mjs asLaid)
+        runs.push({ ...now, wide, text: ids.map((id) => letters.get(id)).join('').replace(/\u200e$/, '') })
         // what follows goes on where this ends, unless it says where it stands
         now.at = [...now.at.slice(0, 4), now.at[4] + now.at[0] * wide, now.at[5] + now.at[1] * wide]
       }
