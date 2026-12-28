@@ -521,7 +521,7 @@ export default function ManageOrganization() {
           onClose={() => setDialog((now) => (now?.kind === 'remove' && now.member._id === dialog.member._id ? null : now))} />
       )}
       {dialog?.kind === 'takeBack' && (
-        <TakeBackDialog key={dialog.member._id} member={dialog.member} teamName={dialog.team.name} say={say}
+        <TakeBackDialog key={`take-back-${dialog.member._id}`} member={dialog.member} teamName={dialog.team.name} say={say}
           onClose={() => { setDialog(null); readSentAgain() }} />
       )}
       {dialog?.kind === 'advanced' && (
