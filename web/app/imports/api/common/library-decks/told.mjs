@@ -23,7 +23,7 @@
 // Used where 3D is on, like a deck's scene (scene.mjs): a server with it off keeps what it has published.
 import { solidsHere } from '../solids/flag.mjs'
 import { lineWidth } from '../library-talks/type.mjs'
-import { buildDeck, creditsOf, deckOf, drawSlate, icon as iconNote, line, note } from './kit.mjs'
+import { buildDeck, creditsOf, deckOf, drawnOf, drawSlate, icon as iconNote, line, note } from './kit.mjs'
 import { timed } from './reading.mjs'
 
 const COLUMN = 1000, BETWEEN = 110, LINE = 1.2, PITCH = { x: 2700, y: 1900 }
@@ -148,7 +148,16 @@ function ownStep(entry, slate, { show, focus = show, tall = focus, tallPad = 24,
   return { ...laid, lit: 'all', own: [], hide: all.filter((id) => !seen.has(id)), nodeIds: focus, phone: { ...laid.phone, place: { [tall[0]]: { x: first.xPos, y: first.yPos } } } }
 }
 
+/**
+ * What a visitor sees first of a telling, as data and undrawn: { count, step, ops }. A share picture's fingerprint is made of it
+ * (server/library/presentation-stills.mjs), so nothing is in it that the opening doesn't show: no later step, no time, no phone.
+ */
+export function boardOpens(entry, [b, order]) {
+  const [first] = order, own = typeof first !== 'string', { show, box, fill, roll, focus } = own ? first : b.stepOf(first)
+  return { count: order.length, step: { box, fill, roll, focus }, ops: drawnOf([...(own ? entry.ops() : []), ...b.ops], show) }
+}
+
 /** entry.build of a deck that is told: with its telling where 3D is on, as it always was where it is off. */
-export const told = (entry, telling) => (apply, on = solidsHere()) => (on ? toldDeck(entry(), telling(), apply) : buildDeck(entry(), apply))
+export const told = (entry, telling) => Object.assign((apply, on = solidsHere()) => (on ? toldDeck(entry(), telling(), apply) : buildDeck(entry(), apply)), { opens: () => boardOpens(entry(), telling()) })
 /** entry.build of a presentation that is nothing but its telling (brief-boards.mjs, showcase-boards.mjs). */
-export const retold = (entry, telling) => (apply) => toldDeck(entry, telling(), apply)
+export const retold = (entry, telling) => Object.assign((apply) => toldDeck(entry, telling(), apply), { opens: () => boardOpens(entry, telling()) })

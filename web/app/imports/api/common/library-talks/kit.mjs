@@ -18,7 +18,7 @@
 //         broad (how far the drawing runs off a phone's screen, 1.2 when not said), tall ('b': under the drawing on a phone, where words go over it), with (notes that go with the words there)
 //   Names ending in * mean every note that starts so.
 import { cleanLift } from '../presentation-lift.mjs'
-import { plansOf } from '../library-decks/kit.mjs'
+import { drawnOf, plansOf } from '../library-decks/kit.mjs'
 import { timed } from '../library-decks/reading.mjs'
 import { pathBox, r1 } from './shapes.mjs'
 import { lineWidth } from './type.mjs'
@@ -184,6 +184,12 @@ export function talkDeck(w) {
       }
     }), texts),
   }
+}
+
+/** What a visitor sees first of a talk (or at its step `id`), as data and undrawn (boardOpens in library-decks/told.mjs says what for). */
+export function talkOpens(w, id = w.steps[0].id) {
+  const { steps } = talkDeck(w), { box, lit, camera, lift, dim, layout, hide } = steps.find((step) => step.id === id), gone = new Set(hide)
+  return { count: steps.length, ground: w.ground, space3d: w.space3d, step: { box, lit, camera, lift, dim, layout }, ops: drawnOf(w.ops, w.ids.filter((one) => !gone.has(one))) }
 }
 
 /** A talk's slate, drawn by the engine's applier (`apply`: applyPlanToJSON), and its deck. → { slate, deck } */

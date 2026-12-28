@@ -13,13 +13,13 @@ import { existsSync, readFileSync } from 'node:fs'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { LIBRARY_CATEGORIES } from '../web/app/imports/api/common/library-model.mjs'
 import { CATALOG_DECKS } from '../web/app/imports/api/common/library-decks/index.mjs'
+import { SHOWCASE_BOARDS } from '../web/app/imports/api/common/library-decks/showcase-boards.mjs'
+import { SHOWCASE_TALKS } from '../web/app/imports/api/common/library-talks/index.mjs'
 import { ILLUSTRATIVE_LINE, PRESENTATION_CATEGORIES, PRESENTATION_NEXT, SHOWCASE_DESCRIPTIONS, presentationNext } from '../web/app/imports/api/common/library-decks/listing.mjs'
 import { LIBRARY_INFOGRAPHICS } from '../web/app/imports/api/common/library-infographics/index.mjs'
 import { LIBRARY_COURSES } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
 import { showcasePresentations } from '../web/app/server/library/showcase/presentations.mjs'
 import { SHOWCASE_PREFIX, seedShowcase, showcaseContent } from '../web/app/server/library/showcase.mjs'
-import { SHOWCASE_BOARDS } from '../web/app/imports/api/common/library-decks/showcase-boards.mjs'
-import { SHOWCASE_TALKS } from '../web/app/imports/api/common/library-talks/index.mjs'
 import { CATALOG_DECK_PREFIX, catalogDeckContent, seedCatalogDecks } from '../web/app/server/library/catalog-decks.mjs'
 import { kindsToRead, listQueryFor, resolveNext, MAKE_YOUR_OWN } from '../web/app/imports/ui/components/library/nextSteps.mjs'
 import { firstStepNotes, frameRegion } from '../web/app/imports/ui/components/library/previewFrame.mjs'
@@ -261,6 +261,9 @@ test('captured stills: served only while the deck and title are the ones capture
   assert.equal(stillIsFresh(fresh, 'roadmap-bets', '2027: three bets'), true)
   assert.equal(stillIsFresh(fresh, 'roadmap-bets', 'Renamed'), false)
   assert.equal(stillIsFresh({ 'roadmap-bets': { source: 'old', title: '2027: three bets' } }, 'roadmap-bets', '2027: three bets'), false)
+  // 3D on or off, another form of the presentation opens: a still of the one is not fresh for the other, and with 3D on
+  // every one of them has a telling of its own that the fingerprint knows
+  for (const { slug } of decks) assert.notEqual(deckSource(slug, true), deckSource(slug, false), slug)
   const files = { [STILLS_MANIFEST]: Buffer.from(JSON.stringify(fresh)), [`${STILLS_DIR}/roadmap-bets.png`]: Buffer.from('png') }
   const still = createStills({ readFile: async (path) => files[path] || null })
   assert.equal(String(await still({ slug: 'roadmap-bets', title: '2027: three bets' })), 'png')
@@ -283,6 +286,32 @@ test('captured stills: served only while the deck and title are the ones capture
   for (const deck of builtinDecks()) {
     assert.ok(manifest[deck.slug], `${deck.slug}: no committed still (node scripts/presentation-og-capture.mjs ${deck.slug})`)
     assert.equal(manifest[deck.slug].source, deckSource(deck.slug), `${deck.slug}: the still is older than the deck`)
+  }
+})
+
+test('a still\'s fingerprint is of what opens in 3D: another note, word, framing or number of steps there makes it old, a later step does not', () => {
+  const told = [...CATALOG_DECKS, ...SHOWCASE_TALKS, ...SHOWCASE_BOARDS], drawn = (made) => made.ops.filter((op) => op.kind === 'add_nodes')
+  const changes = {
+    note: (made) => { drawn(made)[0].x += 1 }, words: (made) => { drawn(made).find((op) => op.text).text += '.' },
+    framing: (made) => { made.step.box.width += 1 }, steps: (made) => { made.count += 1 },
+  }
+  for (const { slug } of builtinDecks()) {
+    const { build } = told.find((entry) => entry.slug === slug), was = build.opens, before = deckSource(slug, true), flat = deckSource(slug, false), opens = was()
+    assert.ok(opens.count > 5 && drawn(opens).length && opens.step.box, `${slug}: an opening with something in it`)
+    assert.equal(deckSource(slug, true), before, `${slug}: the same twice`)
+    try {
+      for (const [name, change] of Object.entries(changes)) {
+        build.opens = () => { const made = structuredClone(was()); change(made); return made }
+        assert.notEqual(deckSource(slug, true), before, `${slug}: ${name}`)
+        assert.equal(deckSource(slug, false), flat, `${slug}: ${name}, where 3D is off`)
+      }
+    } finally { build.opens = was }
+  }
+  // the notes of an opening are the ones its first step shows on the slate, no others: what comes later is not in it
+  for (const slug of ['running-a-blameless-postmortem', 'lapsus-how-a-breach-happens', 'zero-trust-explained', 'self-host', 'investor-update']) {
+    const entry = told.find((one) => one.slug === slug), { slate, deck } = entry.build(applyPlanToJSON, true), hidden = new Set(deck.steps[0].hide)
+    assert.equal(deck.steps.length, entry.build.opens().count, slug)
+    assert.deepEqual(drawn(entry.build.opens()).map((op) => op.ids[0]).sort(), slate.nodes.map(({ options }) => String(options.id)).filter((id) => !hidden.has(id)).sort(), slug)
   }
 })
 

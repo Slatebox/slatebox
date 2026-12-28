@@ -6,7 +6,7 @@
 // Every company, place and person in them is invented and said to be; facts are listed with their sources in `sources`.
 import { PREVIEW_ENVS } from '../learn/library-courses/index.mjs'
 import { solidsHere } from '../solids/flag.mjs'
-import { buildTalk } from './kit.mjs'
+import { buildTalk, talkOpens } from './kit.mjs'
 import { dsql } from './dsql.mjs'
 import { festival } from './festival.mjs'
 import { flybys } from './flybys.mjs'
@@ -26,7 +26,7 @@ const source = (title, author, url) => ({ title, author, url, license: 'Facts, i
 const entry = (draw, slug, tags, description, sources = []) => {
   const { title, summary } = draw()
   return Object.freeze({
-    slug, title, summary, description, tags, draw, sources, build: (apply) => buildTalk(draw(), apply),
+    slug, title, summary, description, tags, draw, sources, build: Object.assign((apply) => buildTalk(draw(), apply), { opens: () => talkOpens(draw()) }),
     attribution: { text: `${title}. Drawn by Slatebox.${sources.length ? ` Facts from ${sources.map(({ author }) => author).join(', ')}.` : ''}`, sources, licenseRead: '2026-12-22', readBy: 'Slatebox' },
   })
 }

@@ -16,11 +16,11 @@
 //
 // On a server where 3D is off the deck is built as it always was: entry.ops() and entry.steps, nothing of this.
 import { solidsHere } from '../solids/flag.mjs'
-import { talkDeck } from '../library-talks/kit.mjs'
+import { talkDeck, talkOpens } from '../library-talks/kit.mjs'
 import { placed } from '../library-talks/placed.mjs'
 import { buildDeck, creditsOf, deckOf, drawSlate } from './kit.mjs'
 import { timed } from './reading.mjs'
-import { toldStep } from './told.mjs'
+import { boardOpens, toldStep } from './told.mjs'
 
 /** The deck with its scene: { slate, deck }. */
 export function sceneDeck(entry, { draw, at, drop = [], shift = [], telling, steps }, apply) {
@@ -49,5 +49,14 @@ export function sceneDeck(entry, { draw, at, drop = [], shift = [], telling, ste
   return { slate, deck: { ...deck, scenes: true, steps: timed(journey, new Map(slate.nodes.map(({ options }) => [String(options.id), options.text]))) } }
 }
 
+/** What a visitor sees first of a deck with its scene, as data and undrawn (boardOpens in told.mjs says what for). */
+function sceneOpens(entry, { draw, at, drop, shift, telling, steps }) {
+  const [first] = steps, count = steps.length
+  if (first.told) return { ...boardOpens(entry, [telling(), [first.told]]), count }
+  if (first.scene) return { ...talkOpens(placed(draw(), at), first.scene), count }
+  // a step of the deck as it is: all of its drawing, as where 3D is off
+  return { count, step: first, drop, shift, ops: entry.ops(), steps: entry.steps }
+}
+
 /** entry.build of a deck with a scene: with it where 3D is on, as it always was where it is off. */
-export const inDepth = (entry, scene) => (apply, on = solidsHere()) => (on ? sceneDeck(entry(), scene, apply) : buildDeck(entry(), apply))
+export const inDepth = (entry, scene) => Object.assign((apply, on = solidsHere()) => (on ? sceneDeck(entry(), scene, apply) : buildDeck(entry(), apply)), { opens: () => sceneOpens(entry(), scene) })

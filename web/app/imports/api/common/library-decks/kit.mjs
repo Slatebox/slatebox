@@ -136,6 +136,12 @@ export function unionBox(boxes, ids, pad = 0) {
   return { x: round(x0), y: round(y0), width: round(x1 - x0), height: round(y1 - y0) }
 }
 
+/** What is drawn of `ops` when the notes `ids` are on the screen: they, and the lines between them. */
+export const drawnOf = (ops, ids) => {
+  const seen = new Set(ids)
+  return ops.filter((op) => (op.kind === 'add_nodes' ? seen.has(op.ids[0]) : [...op.from.ids, ...op.to.ids].every((id) => seen.has(id))))
+}
+
 /**
  * Draw a deck entry's slate with the engine's applier (`apply`: applyPlanToJSON). Its background first (a plan that
  * names the background, which the applier asks for), then its notes and lines. → the stored slate.
