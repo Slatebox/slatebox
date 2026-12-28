@@ -174,6 +174,8 @@ test('the app does not come: said plainly, everything kept, Try again brings it 
   assert.equal(again.win.sessionStorage.getItem(SHELL_KEPT), null, 'once')
   const old = JSON.stringify({ ...JSON.parse(kept[SHELL_KEPT]), at: Date.now() - 3600000 })
   assert.equal(open({ kept: { [SHELL_KEPT]: old } }).el.hasAttribute('data-sb-sent'), false, 'not an hour later')
+  // the page of a start that takes long gives back only what the app has not taken
+  assert.match(readFileSync(new URL('../web/app/imports/ui/pages/FirstSlate.jsx', import.meta.url), 'utf8'), /served\.shell\.hasAttribute\('data-sb-ask'\) \|\| served\.shell\.hasAttribute\('data-sb-taken'\)\) return/)
   assert.match(readFileSync(new URL('../web/app/client/main.html', import.meta.url), 'utf8'), /!started && w\.sbNew && w\.sbNew\.lost\(\)/)
 })
 
@@ -191,6 +193,16 @@ test('a link to a filter or a choice, or one of our pages a visitor came from, s
   assert.deepEqual([page.el.hidden, page.pressed()], [false, [ASKS]])
   assert.equal(open({ search: '?make=' + AT_ONCE }).el.hasAttribute('data-sb-make'), false, 'a link opens nothing by itself')
   assert.equal(open({ search: '?template=x' }).el.hidden, true)
+})
+
+test('an address or a note that names no choice of the list picks nothing', () => {
+  const hint = open().input.placeholder
+  const quiet = page => assert.deepEqual([page.el.hasAttribute('data-sb-make'), page.el.hasAttribute('data-sb-group'), page.pressed(), page.input.placeholder, page.q('[data-new-under]').hidden], [false, false, [], hint, true])
+  for (const word of ['constructor', '__proto__', 'toString', 'nothing']) {
+    for (const search of [`?make=${word}`, `?group=${word}`]) quiet(open({ search }))
+    quiet(open({ kept: { [SHELL_KEPT]: JSON.stringify({ make: word, group: word, at: Date.now() }) } }))
+    assert.equal(open({ html: HTML.jobs, kept: { [SHELL_KEPT]: JSON.stringify({ make: word, group: 'all', at: Date.now() }) } }).el.hasAttribute('data-sb-make'), false)
+  }
 })
 
 test('the page of jobs, where designs are off: a job pressed waits for the app too', () => {

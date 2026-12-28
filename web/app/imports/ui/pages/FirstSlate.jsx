@@ -364,7 +364,7 @@ export default function FirstSlate() {
     if (taken.current) return undefined
     const timer = setTimeout(() => {
       const served = shellBox()
-      if (taken.current || !served || served.shell.hasAttribute('data-sb-ask')) return
+      if (taken.current || !served || served.shell.hasAttribute('data-sb-ask') || served.shell.hasAttribute('data-sb-taken')) return
       unsend(served)
       const read = readShell(served)
       setText(read.value)

@@ -98,6 +98,8 @@ export function newShellEarlyScript(data = null) {
     + `var D=${json(data)},W=${json(EARLY_WORDS)},K=${json(SHELL_KEPT)},hint="",sent=null,make=null,group="all",late;`
     + 'try{if(n.getAttribute("data-short")&&matchMedia("(max-width:599.95px)").matches)n.placeholder=n.getAttribute("data-short")}catch(x){}hint=n.placeholder||"";'
     + 'function q(s){return el.querySelector(s)}'
+    // (an address may name anything, "constructor" too: only what the page's own list holds)
+    + 'function has(o,k){return Object.prototype.hasOwnProperty.call(o,k)}'
     + 'function put(s,t){var p=q(s);if(p&&p.textContent!==t)p.textContent=t}'
     + 'function taken(){return el.hasAttribute("data-sb-taken")}'
     + 'function show(s,on){var p=q(s);if(p)p.hidden=!on}'
@@ -116,7 +118,7 @@ export function newShellEarlyScript(data = null) {
     // a choice: what opens at once waits for the app, anything else stands picked with the cursor in the box, as in the app; pressed again it is let go
     + 'function pick(id){if(sent!==null){draw(taken()?W.going:W.first);return}make=make===id?null:id;draw();if(make&&!now(make))n.focus()}'
     // a filter: its choices, small, from the page's own list
-    + 'function filter(id){if(!D||(id!=="all"&&!D.groups[id])||id===group)return;group=id;if(make&&(sent===null))make=null;'
+    + 'function filter(id){if(!D||(id!=="all"&&!has(D.groups,id))||id===group)return;group=id;if(make&&(sent===null))make=null;'
     + '[].forEach.call(el.querySelectorAll("[data-new-group]"),function(a){var on=a.getAttribute("data-new-group")===id;a.setAttribute("aria-pressed",String(on));if(on)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current")});'
     + 'var u=q("ul:not([data-new-under])"),v=q("[data-new-under]");if(!u||!v)return;u.hidden=id!=="all";v.hidden=id==="all";show("[data-new-fresh]",id!=="all");show("[data-new-more]",id!=="all");v.textContent="";'
     + 'if(id!=="all"){var ids=D.groups[id];v.className=ids.length===1?"sb-new-lone":"sb-new-small";ids.forEach(function(m){v.appendChild(tile(m,ids.length===1))})}draw()}'
@@ -151,10 +153,10 @@ export function newShellEarlyScript(data = null) {
     + 'addEventListener("online",function(){if(el.hidden)return;show("[data-new-lost]",false);if(gone)again()});'
     + 'try{var k=JSON.parse(sessionStorage.getItem(K)||"null"),t=sessionStorage.getItem("sb.startWords");sessionStorage.removeItem(K);'
     + 'if(t&&!n.value){n.value=t;n.focus()}'
-    + 'if(k&&1800000>(+new Date())-k.at){filter(k.group);if(typeof k.sent==="string"&&k.sent)sent=k.sent;if(k.make&&(!D||D.makes[k.make]))make=k.make;if(k.ask)el.setAttribute("data-sb-ask",k.ask)}'
+    + 'if(k&&1800000>(+new Date())-k.at){filter(k.group);if(typeof k.sent==="string"&&k.sent)sent=k.sent;if(k.make&&(D?has(D.makes,k.make):tiles().some(function(a){return idOf(a)===k.make})))make=k.make;if(k.ask)el.setAttribute("data-sb-ask",k.ask)}'
     // a link to a filter or a choice, or a page of ours a visitor came from (list.mjs groupLink, makeLink)
-    + 'else if(D){var s=new URLSearchParams(location.search),r=(s.get("ref")||"").toLowerCase(),g=(s.get("group")||"").toLowerCase(),m=(s.get("make")||"").toLowerCase();g=D.old[g]||g;'
-    + 'if(!D.groups[g]&&g!=="all"){g="all";D.refs.forEach(function(x){if(r.indexOf(x[0])===0)g=x[1]})}filter(g);if(D.makes[m]&&!now(m))make=m}'
+    + 'else if(D){var s=new URLSearchParams(location.search),r=(s.get("ref")||"").toLowerCase(),g=(s.get("group")||"").toLowerCase(),m=(s.get("make")||"").toLowerCase();if(has(D.old,g))g=D.old[g];'
+    + 'if(!has(D.groups,g)&&g!=="all"){g="all";D.refs.forEach(function(x){if(r.indexOf(x[0])===0)g=x[1]})}filter(g);if(has(D.makes,m)&&!now(m))make=m}'
     + '}catch(x){}'
     + 'draw();el.setAttribute("data-sb-hold","")'
     + '})()</script>'

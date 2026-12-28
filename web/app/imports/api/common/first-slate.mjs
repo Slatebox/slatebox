@@ -330,7 +330,7 @@ const asksFor = text => {
     return words(lines[0]) > 5 && ASKING.test(lines[0]) && !lines.slice(1).some(line => IMPERATIVE.test(line) || JOB.test(line))
   }
   if (found) return asksInHeading(found[1].trim(), found[2].split(/\s*[,;]\s*/).filter(Boolean))
-  // no heading: "Compare Acme, Globex, Initech" asks; "Plan the party, book the band, send the invites" is a list of jobs
+  // no heading: "Compare Acme, Globex, Initech" asks; "Buy paint, call Ana, send the invites" is a list of jobs
   const [first = '', ...rest] = (lines[0] ?? '').split(/\s*[,;]\s*|\s+(?:and|und|y)\s+/)
   if (rest.length && (COMPARES.test(first) || ((ASKING.test(first) || ASKING_DE_ES.test(first)) && !rest.every(part => IMPERATIVE.test(part) || JOB.test(part + ' ') || ASKING.test(part) || ASKING_DE_ES.test(part))))) return true
   return measures(rest)
