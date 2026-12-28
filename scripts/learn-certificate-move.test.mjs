@@ -571,6 +571,7 @@ test('a credential a page signs between the first sweep and the erase goes too (
     await t.learn.certificates[which](who) // eslint-disable-line no-await-in-loop
     t.learn.certificates.store.erase = real
     const stored = JSON.stringify(await t.vcCollections.credentials.find({}).toArray()) // eslint-disable-line no-await-in-loop
-    assert.equal(stored.includes(row.learner.name), false, `${which}: ${row.learner.name} kept in a stored credential`)
+    // (as a word: a signature's letters may hold any two in a row)
+    assert.doesNotMatch(stored, new RegExp(`\\b${row.learner.name}\\b`), `${which}: ${row.learner.name} kept in a stored credential`)
   }
 })
