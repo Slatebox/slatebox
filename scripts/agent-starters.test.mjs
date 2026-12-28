@@ -223,7 +223,7 @@ test('the words say "agent", never "AI", and promise nothing past the free allow
     // the board's ready-made example when the agent's two tries fail (growth tick 60)
     autoFallbackHeading: 'Here is a ready-made example on your board',
     autoFallbackBody: 'It has dashed outlines and is not kept yet. Keep it to start from it, or discard it and ask the agent for your own.',
-    fallbackReply: 'Here is a ready-made example, so you can see how this board works. Keep it or discard it, then ask for your own.',
+    fallbackReply: 'Here is a ready-made example. Keep it or discard it, then ask for your own.',
     fallbackKeep: 'This is a ready-made example. Keep it on your board?' })
   for (const words of Object.values(STARTER_COPY)) assert.doesNotMatch(words, /\bAI\b|\$|\bPro\b|price|month|sign[- ]?up/i, words)
   const page = read('web/app/imports/ui/components/AgentStarters.jsx')

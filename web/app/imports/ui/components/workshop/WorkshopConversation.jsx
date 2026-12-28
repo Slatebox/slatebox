@@ -93,6 +93,11 @@ LibraryCards.what = 'The library'
 const BoardMoves = lazy(() => loadLibrary().then(m => ({ default: m.BoardMoves })))
 BoardMoves.what = "The board's moves"
 const libraryModule = () => import('../../../api/common/library.mjs')
+// "What can this do?": what the board does by itself, then each thing to say to it.
+const boardAnswer = async (board, actor) => {
+  const [{ whatItDoes }, lib] = await Promise.all([import('../../../api/common/board-says.mjs'), libraryModule()])
+  return { reply: whatItDoes(board), moves: lib.boardMoves(board, actor) }
+}
 // "Add a retro" typed on a slate that holds 8 boards (the most for now): the same question the Add buttons ask.
 // Designs beside the board (design/useDesignTalk.jsx, design/beside-board.mjs), handed in where the studio is on.
 // A preview does not outlive the page: its turn is kept as one that can be asked again; a question that waits goes with the page.
@@ -361,9 +366,10 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   async function whatCanItDo(question = 'What can this do?') {
     setView(null)
     await loadGrammar()
-    const lib = await libraryModule()
-    append({ role: 'user', content: question }, { role: 'assistant', content: 'Here is what this board can do. Tap a phrase to use it.' })
-    setMoves(lib.boardMoves(model, actor))
+    const { reply, moves: does } = await boardAnswer(model, actor)
+    append({ role: 'user', content: question }, { role: 'assistant', content: reply })
+    setMoves(does)
+    return reply
   }
   // The slate's own conversation: what a slate without a workshop does with a message.
   // Where designs are on, a design may be what it makes: made in steps, chosen and landed as on a slate of plain notes.
@@ -415,8 +421,8 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       // "What else can this board do?" is answered from the library; a map's own sentences (connect two steps,
       // remove a path, move the token) are read here first, with no AI call (boards S2b); the AI turn takes the rest.
       if (asksWhatElse(message)) {
-        const lib = await libraryModule()
-        return { reply: 'Here is what this board can do. Tap a phrase to use it.', moves: lib.boardMoves(model, actor) }
+        await loadGrammar()
+        return boardAnswer(model, actor)
       }
       try { return { ...proposeDirectMapEdit(model, message, context ?? undefined), revision } } catch (err) {
         if (err.code !== 'not-understood') return refusedDrawing(err, message)
@@ -430,8 +436,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     // do?", "Add a retro" (it opens on a new slate) and "what can I add?", all answered here, with no AI call.
     const understood = await loadGrammar()
     if (asksWhatElse(message)) {
-      const lib = await libraryModule()
-      return { reply: 'Here is what this board can do. Tap a phrase to use it.', moves: lib.boardMoves(model, actor) }
+      return boardAnswer(model, actor)
     }
     try {
       return { ...proposeLaneReply(model, message, context, actor), revision }
@@ -669,7 +674,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     // of an untouched first-run board), never sent to the board's own sentences or an agent.
     const onSlate = Boolean(add || withFiles || (waitsNow && drawing) || picking.slate || (!waitsNow && nativeRequestKind(said) === 'board'))
     if (chosen) setPicked(chosen.boardId)
-    if (!onSlate && !waitsNow && target.focus && asksWhatElse(message)) { whatCanItDo(message); return replyAnswer('Here is what this board can do. Tap a phrase to use it.') }
+    if (!onSlate && !waitsNow && target.focus && asksWhatElse(message)) return replyAnswer(await whatCanItDo(message))
     running.current = true
     const turn = ++asked.current
     setBusy(true)
@@ -922,8 +927,6 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       const said = preview.override ? 'Moved ' + preview.override.card + ' to ' + preview.override.lane + ' anyway. The card shows who moved it and when; ' + undoWordsHere() + ' puts it back.'
         : reshaped ? 'Reshaped the board. Every card is on it; ' + undoWordsHere() + ' puts the board back as it was.'
         : map ? 'Saved to the map.' : 'Saved to the board.'
-      // a first-run board's "How this board works" note says the reshaped board's words (the server wrote them too)
-      if (reshaped?.note) onKept?.({ note: reshaped.note })
       // the proposal's own turn now says what was done
       setHistory(prev => keep(settlePreviewTurns(prev, 'kept')))
       append({ role: 'assistant', content: said })
@@ -950,14 +953,13 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       const kept = await keeping
       markAgentKept(shareId)
       // A library board or a board brief, added beside the boards here, or the first-run board rebuilt from
-      // their words in place: the page takes it live, with no reload (the board's record brings the new model;
-      // `note` is its "How this board works" note, written again for the new board).
+      // their words in place: the page takes it live, with no reload (the board's record brings the new model).
       if (drawing.component || drawing.beside || kept?.replaced) {
         const said = kept?.replaced ? 'Rebuilt the board from your words' + (drawing.said ? ' · ' + drawing.said.replace(/^Added an? [^·]+· /, '') : '')
           : drawing.beside ? drawing.said : 'Added ' + drawing.title + ' beside the board' + (drawing.rules?.length ? ' · ' + drawing.rules.join(' ') : '')
         settleDrawing(said)
         examplePreview(shareId, drawing.example, 'kept')
-        onKept?.({ board: true, boardId: kept?.boardId, origin: kept?.origin, nativeConversationRevision: kept?.nativeConversationRevision, ...(kept?.name && { name: kept.name }), ...(kept?.note && { note: kept.note }) })
+        onKept?.({ board: true, boardId: kept?.boardId, origin: kept?.origin, nativeConversationRevision: kept?.nativeConversationRevision, ...(kept?.name && { name: kept.name }) })
         onStay?.()
         setDrawing(null)
         running.current = false

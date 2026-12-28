@@ -19,6 +19,17 @@ const out = new URL('../web/app/public/library/', import.meta.url)
 // The plans start on the next Monday: drawn from a fixed one, so a loop is the same file every day.
 const samples = Object.fromEntries(Object.entries(catalogSamples).map(([key, make]) => [key, () => make('2026-11-23')]))
 const esc = text => String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+// a name in its room: whole words alone, never a part of one (a lone long word is cut and says so)
+const whole = (label, most) => {
+  const text = String(label)
+  if (text.length <= most) return text
+  const words = text.split(' ')
+  while (words.length > 1 && (words.join(' ').length > most || /^(?:a|an|the|to|of|for|in|on|and|or|with|#|&)$|,$/i.test(words.at(-1)))) words.pop()
+  const short = words.join(' ').replace(/[,:;]$/, '')
+  return short.length > most || short.length < 3 ? text.slice(0, most - 1).trimEnd() + '…' : short
+}
+// an end of a line: its words, or its number as people write it (100M, 10T)
+const end = value => (/^\d{6,}$/.test(String(value)) ? new Intl.NumberFormat('en-US', { notation: 'compact' }).format(Number(value)) : whole(value, 14))
 const ink = '#24312e', paper = '#fffdf6', refuse = '#c2410c', accept = '#1f7a5c'
 const fills = ['#d5e9e3', '#fbdfac', '#dedef4', '#dcebf3', '#efd7dc']
 
@@ -57,18 +68,18 @@ export function loopCaption(entry) {
   }
 }
 
-// A still is the loop's picture without its motion: the strip under every message box and the + menu
+// A still is the loop's picture without its motion and without its sentence (nobody reads one at the size of a card): the strip under every message box and the + menu
 // show stills (WCAG 2.2.2: nothing there moves on its own); the library plays one loop at a time.
 let still = false
 
 // A caption fits the picture's width: 7px, a longer rule sentence set smaller so it never runs off the edge.
 const captionSize = caption => Math.min(7, Math.floor(150 / (String(caption).length * 0.6) * 10) / 10)
 const frame = (id, body, caption, keyframes) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 90" role="img" class="sb-loop-svg"><style>` +
-  `.c-${id}{font:600 ${captionSize(caption)}px system-ui,sans-serif;fill:${ink}}.t-${id}{font:5.5px system-ui,sans-serif;fill:${ink}}` +
+  (still ? '' : `.c-${id}{font:600 ${captionSize(caption)}px system-ui,sans-serif;fill:${ink}}`) + `.t-${id}{font:5.5px system-ui,sans-serif;fill:${ink}}` +
   (still ? '' : `.m-${id},.r-${id},.d-${id}{animation:5s ease-in-out infinite}` + keyframes +
     // Reduced motion: the picture holds still wherever it is shown, an <img> included.
     `@media (prefers-reduced-motion:reduce){.m-${id},.r-${id},.d-${id}{animation:none}}`) +
-  `</style><rect width="160" height="90" rx="6" fill="#faf8f2"/>${body}<text class="c-${id}" x="80" y="84" text-anchor="middle">${esc(caption)}</text></svg>\n`
+  `</style><rect width="160" height="90" rx="6" fill="#faf8f2"/>${still ? `<g transform="translate(0 7)">${body}</g>` : `${body}<text class="c-${id}" x="80" y="84" text-anchor="middle">${esc(caption)}</text>`}</svg>\n`
 
 function lanesLoop(entry, board, caption) {
   const id = entry.id, lanes = board.lanes.slice(0, 5), w = 150 / lanes.length
@@ -77,7 +88,7 @@ function lanesLoop(entry, board, caption) {
   lanes.forEach((lane, i) => {
     const x = 5 + i * w
     body += `<rect ${i === target ? `class="d-${id}" ` : ''}x="${x + 1}" y="6" width="${w - 2}" height="64" rx="3" fill="${fills[i]}"/>` +
-      `<text class="t-${id}" x="${x + w / 2}" y="14" text-anchor="middle">${esc(lane.label.slice(0, 12))}</text>`
+      `<text class="t-${id}" x="${x + w / 2}" y="14" text-anchor="middle">${esc(whole(lane.label, 12))}</text>`
     const full = i === target ? 2 : i === 0 ? 1 : 0
     for (let n = 0; n < full; n++) body += `<rect x="${x + 4}" y="${19 + n * 13}" width="${w - 8}" height="10" rx="2" fill="${paper}" stroke="#b9b3a3" stroke-width=".5"/>`
   })
@@ -95,7 +106,7 @@ function axisLoop(entry, board, caption) {
   let body = '<line x1="12" y1="46" x2="148" y2="46" stroke="' + ink + '" stroke-width="1.2"/>'
   for (let i = 0; i <= 8; i++) body += '<line x1="' + (12 + i * 17) + '" y1="43" x2="' + (12 + i * 17) + '" y2="49" stroke="' + ink + '" stroke-width=".6"/>'
   const ends = board.axis.labels ?? [String(board.axis.min), String(board.axis.max)]
-  body += '<text class="t-' + id + '" x="12" y="58">' + esc(String(ends[0]).slice(0, 14)) + '</text><text class="t-' + id + '" x="148" y="58" text-anchor="end">' + esc(String(ends[1]).slice(0, 14)) + '</text>'
+  body += '<text class="t-' + id + '" x="12" y="58">' + esc(end(ends[0])) + '</text><text class="t-' + id + '" x="148" y="58" text-anchor="end">' + esc(end(ends[1])) + '</text>'
   // the class's spread under the line (an estimate, a spectrum) fades in once the chip stands
   if (board.axis.mode !== 'place') [3, 6, 9, 5, 2].forEach((h, i) => { body += '<rect class="d-' + id + '" x="' + (70 + i * 8) + '" y="' + (70 - h) + '" width="6" height="' + h + '" fill="' + fills[0] + '"/>' })
   body += '<g class="m-' + id + '"><rect x="14" y="14" width="30" height="12" rx="3" fill="' + fills[1] + '" stroke="' + ink + '" stroke-width=".6"/><line x1="29" y1="26" x2="29" y2="46" stroke="' + ink + '" stroke-width=".6"/></g>'
@@ -112,7 +123,7 @@ function rankLoop(entry, board, caption) {
   items.forEach((card, i) => {
     body += '<text class="t-' + id + '" x="48" y="' + (17 + i * 14) + '" text-anchor="end">' + (i + 1) + '.</text>' +
       '<rect ' + (i === 1 ? 'class="d-' + id + '" ' : '') + 'x="52" y="' + (8 + i * 14) + '" width="60" height="11" rx="2" fill="' + fills[i] + '" stroke="#b9b3a3" stroke-width=".5"/>' +
-      '<text class="t-' + id + '" x="56" y="' + (15.5 + i * 14) + '">' + esc(card.label.slice(0, 14)) + '</text>'
+      '<text class="t-' + id + '" x="56" y="' + (15.5 + i * 14) + '">' + esc(whole(card.label, 14)) + '</text>'
   })
   body += '<rect class="m-' + id + '" x="118" y="50" width="36" height="11" rx="2" fill="' + paper + '" stroke="' + ink + '" stroke-width=".6"/>'
   const keyframes = '@keyframes mv-' + id + '{0%,12%{transform:translate(0,0)}45%,85%{transform:translate(-66px,-28px)}100%{transform:translate(0,0)}}.m-' + id + '{animation-name:mv-' + id + '}' +
@@ -130,7 +141,7 @@ function slotsLoop(entry, board, caption) {
     const x = 10 + i * w
     if (i) body += '<line x1="' + (x - 6) + '" y1="30" x2="' + (x + 2) + '" y2="30" stroke="#7d8f86" stroke-width="1.2"/>'
     body += '<rect x="' + (x + 2) + '" y="20" width="' + (w - 10) + '" height="20" rx="3" fill="' + fills[i] + '" stroke="' + ink + '" stroke-width=".4" stroke-dasharray="2 1"/>' +
-      '<text class="t-' + id + '" x="' + (x + w / 2 - 3) + '" y="50" text-anchor="middle">' + esc(slot.label.slice(0, 10)) + '</text>'
+      '<text class="t-' + id + '" x="' + (x + w / 2 - 3) + '" y="50" text-anchor="middle">' + esc(whole(slot.label, 10)) + '</text>'
   })
   body += '<rect class="m-' + id + '" x="' + (14 + w) + '" y="58" width="' + (w - 18) + '" height="10" rx="2" fill="' + paper + '" stroke="' + ink + '" stroke-width=".6"/>' +
     '<circle class="d-' + id + '" cx="14" cy="30" r="3" fill="#ffda75" stroke="' + ink + '" stroke-width=".5"/>'
@@ -149,7 +160,7 @@ function mapLoop(entry, board, caption) {
   }
   board.lanes.forEach((lane, i) => {
     const p = at(lane)
-    body += `<circle ${i === 2 ? `class="d-${id}" ` : ''}cx="${p.x}" cy="${p.y}" r="7" fill="${fills[i % 5]}" stroke="${ink}" stroke-width=".5"/><text class="t-${id}" x="${p.x}" y="${p.y + 13}" text-anchor="middle">${esc(lane.label.slice(0, 12))}</text>`
+    body += `<circle ${i === 2 ? `class="d-${id}" ` : ''}cx="${p.x}" cy="${p.y}" r="7" fill="${fills[i % 5]}" stroke="${ink}" stroke-width=".5"/><text class="t-${id}" x="${p.x}" y="${p.y + 13}" text-anchor="middle">${esc(whole(lane.label, 12))}</text>`
   })
   const [a, b, c] = [at(board.lanes[0]), at(board.lanes[1]), at(board.lanes[3])]
   body += `<circle class="m-${id}" cx="${a.x}" cy="${a.y}" r="3.5" fill="#ffda75" stroke="${ink}" stroke-width=".6"/>`
@@ -164,7 +175,7 @@ function launchLoop(entry, board, caption) {
   let start = 0
   tasks.forEach((task, i) => {
     const width = Math.max(10, (task.duration ?? 2) * day)
-    body += `<rect ${i === tasks.length - 1 ? `class="m-${id}" ` : ''}x="${15 + start}" y="${9 + i * 15}" width="${width}" height="10" rx="2" fill="${fills[i]}" stroke="${ink}" stroke-width=".4"/><text class="t-${id}" x="${17 + start}" y="${16 + i * 15}">${esc(task.label.slice(0, 10))}</text>`
+    body += `<rect ${i === tasks.length - 1 ? `class="m-${id}" ` : ''}x="${15 + start}" y="${9 + i * 15}" width="${width}" height="10" rx="2" fill="${fills[i]}" stroke="${ink}" stroke-width=".4"/><text class="t-${id}" x="${17 + start}" y="${16 + i * 15}">${esc(whole(task.label, 10))}</text>`
     start += width * 0.7
   })
   const keyframes = `@keyframes mv-${id}{0%,15%{transform:translate(0,0)}45%,65%{transform:translate(18px,0);fill:${refuse}}85%,100%{transform:translate(0,0)}}.m-${id}{animation-name:mv-${id}}`
@@ -174,12 +185,12 @@ function launchLoop(entry, board, caption) {
 function hiringLoop(entry, board, caption) {
   const id = entry.id, hires = board.cards.slice(0, 4), week = 130 / board.hiring.weeks / 7
   const runway = runwayMonths(board)
-  let body = `<text class="t-${id}" x="15" y="7">${esc('Runway with these hires: ' + runway + ' months')}</text>`
+  let body = still ? '' : `<text class="t-${id}" x="15" y="7">${esc('Runway with these hires: ' + runway + ' months')}</text>`
   hires.forEach((hire, i) => {
     const from = (hire.lag ?? 0) * week, width = Math.max(8, hire.duration * week)
     body += `<g${i === 2 ? ` class="m-${id}"` : ''}><rect x="${15 + from}" y="${12 + i * 15}" width="${width}" height="10" rx="2" fill="${fills[i]}" stroke="${ink}" stroke-width=".4"/>` +
       `<rect x="${15 + from + width}" y="${15.5 + i * 15}" width="${Math.max(0, 130 - from - width)}" height="3" rx="1.5" fill="#3f6f8e" opacity=".45"/></g>` +
-      `<text class="t-${id}" x="${17 + from}" y="${19 + i * 15}">${esc(hire.label.slice(0, 12))}</text>`
+      (still ? '' : `<text class="t-${id}" x="${17 + from}" y="${19 + i * 15}">${esc(whole(hire.label, 12))}</text>`)
   })
   const keyframes = `@keyframes mv-${id}{0%,15%{transform:translate(0,0)}45%,65%{transform:translate(22px,0)}85%,100%{transform:translate(0,0)}}.m-${id}{animation-name:mv-${id}}`
   return frame(id, body, caption, keyframes)
@@ -194,7 +205,7 @@ function budgetLoop(entry, board, caption) {
   let x = 8, body = ''
   teams.forEach((team, i) => {
     const width = 144 * (team.allocation ?? total / teams.length) / total
-    body += `<rect ${i === 0 ? `class="m-${id}" ` : ''}x="${x}" y="24" width="${width}" height="22" fill="${fills[i]}" stroke="${ink}" stroke-width=".4"/><text class="t-${id}" x="${x + 2}" y="38">${esc(team.label.slice(0, 9))}</text>`
+    body += `<rect ${i === 0 ? `class="m-${id}" ` : ''}x="${x}" y="24" width="${width}" height="22" fill="${fills[i]}" stroke="${ink}" stroke-width=".4"/><text class="t-${id}" x="${x + 2}" y="38">${team.label.length * 3.1 < width ? esc(whole(team.label, 9)) : ''}</text>`
     x += width
   })
   body += `<text class="t-${id}" x="80" y="16" text-anchor="middle">${esc(board.budget.currency + Math.round(total / 1000) + 'k total')}</text>`
@@ -209,7 +220,7 @@ function pilesLoop(entry, board, caption) {
   piles.forEach((pile, i) => {
     const x = 8 + i * 50, kids = board.cards.filter(card => card.parentId === pile.id).length
     body += `<g${i < 2 ? ` class="${i ? 'd' : 'r'}-${id}"` : ''}><rect x="${x}" y="8" width="44" height="12" rx="2" fill="${fills[1]}" stroke="${ink}" stroke-width=".4"/>` +
-      `<text class="t-${id}" x="${x + 3}" y="16">${esc(pile.label.slice(0, 11))}</text>`
+      `<text class="t-${id}" x="${x + 3}" y="16">${esc(whole(pile.label, 11))}</text>`
     for (let n = 0; n < kids; n++) body += `<rect x="${x + 4}" y="${24 + n * 12}" width="40" height="9" rx="2" fill="${paper}" stroke="#b9b3a3" stroke-width=".5"/>`
     body += '</g>'
   })
@@ -224,11 +235,11 @@ function pilesLoop(entry, board, caption) {
 function treeLoop(entry, board, caption) {
   const id = entry.id, root = board.cards.find(card => !card.parentId && card.laneId === board.lanes[0].id)
   const kids = board.cards.filter(card => card.parentId === root.id).slice(0, 3)
-  let body = `<rect class="d-${id}" x="55" y="6" width="50" height="12" rx="2" fill="${fills[0]}" stroke="${ink}" stroke-width=".4"/><text class="t-${id}" x="58" y="14">${esc(root.label.slice(0, 13))}</text>`
+  let body = `<rect class="d-${id}" x="55" y="6" width="50" height="12" rx="2" fill="${fills[0]}" stroke="${ink}" stroke-width=".4"/><text class="t-${id}" x="58" y="14">${esc(whole(root.label, 13))}</text>`
   kids.forEach((kid, i) => {
     const x = 6 + i * 52
     body += `<line x1="80" y1="18" x2="${x + 24}" y2="28" stroke="#b5bdb3" stroke-width=".8"/><rect x="${x}" y="28" width="48" height="12" rx="2" fill="${fills[2]}" stroke="${ink}" stroke-width=".4"/>` +
-      `<text class="t-${id}" x="${x + 3}" y="36">${esc(kid.label.slice(0, 12))}</text>`
+      `<text class="t-${id}" x="${x + 3}" y="36">${esc(whole(kid.label, 12))}</text>`
   })
   body += `<line x1="30" y1="40" x2="30" y2="50" stroke="#b5bdb3" stroke-width=".8"/><rect class="m-${id}" x="8" y="50" width="44" height="11" rx="2" fill="${paper}" stroke="${ink}" stroke-width=".6"/>`
   const keyframes = `@keyframes mv-${id}{0%,15%{transform:translate(0,0)}45%,60%{transform:translate(50px,-34px)}52%{transform:translate(53px,-34px)}56%{transform:translate(47px,-34px)}85%,100%{transform:translate(0,0)}}.m-${id}{animation-name:mv-${id}}` +
@@ -256,7 +267,7 @@ function matrixLoop(entry, board, caption) {
 function gridLoop(entry, board, caption) {
   const id = entry.id, { rows, cols } = board.grid.cells
   const stamps = board.cards.filter(card => card.tile?.stamp).slice(0, 4)
-  let body = stamps.map((card, i) => `<rect x="6" y="${6 + i * 15}" width="38" height="12" rx="2" fill="${fills[i % 5]}"/><text class="t-${id}" x="9" y="${14 + i * 15}">${esc(card.label.slice(0, 10))}</text>`).join('')
+  let body = stamps.map((card, i) => `<rect x="6" y="${6 + i * 15}" width="38" height="12" rx="2" fill="${fills[i % 5]}"/><text class="t-${id}" x="9" y="${14 + i * 15}">${esc(whole(card.label, 10))}</text>`).join('')
   body += `<rect x="56" y="3" width="56" height="72" fill="#fff" stroke="#b8bfb6" stroke-width=".6"/>`
   const w = 48 / cols, h = 64 / rows
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {

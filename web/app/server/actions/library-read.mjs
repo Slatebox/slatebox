@@ -2,9 +2,20 @@
 import { defineAction } from './registry.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { categoryInput, cursorInput, formatInput, itemDetail, itemRef, itemSummary, kindInput, kindOrInfographicInput, object, versionInput, versionOutput } from './library-schemas.mjs'
-import { LIBRARY_CATEGORIES, LIBRARY_STATUSES } from '../../imports/api/common/library-model.mjs'
+import { BOARDS_ONLY, LIBRARY_CATEGORIES, LIBRARY_FORMATS, LIBRARY_STATUSES, READY_FIRST } from '../../imports/api/common/library-model.mjs'
 
 const everyone = ['person', 'guest', 'agent', 'visitor']
+const listProperties = {
+  kind: kindOrInfographicInput,
+  format: { ...formatInput, description: 'infographic: only slates made as infographics (the /infographics gallery).' },
+  category: categoryInput,
+  q: { type: 'string', minLength: 1, maxLength: 100 },
+  sort: { type: 'string', enum: ['new', 'popular'], default: 'new' },
+  origin: { type: 'string', enum: ['builtin', 'user'] },
+  audience: { type: 'string', enum: ['public', 'team'], description: 'public: the published library only; team: only what your team shared with you.' },
+  cursor: cursorInput,
+  limit: { type: 'integer', minimum: 1, maximum: 48 },
+}
 
 export const libraryStats = defineAction({
   id: 'library.stats',
@@ -85,17 +96,9 @@ export const libraryList = defineAction({
   mounts: { ddp: true, http: { method: 'GET', path: '/library', operationId: 'listLibrary' } },
   // What is taken out of the library leaves shared caches within a minute.
   publicCache: { maxAge: 60 },
-  input: object({
-    kind: kindOrInfographicInput,
-    format: { ...formatInput, description: 'infographic: only slates made as infographics (the /infographics gallery).' },
-    category: categoryInput,
-    q: { type: 'string', minLength: 1, maxLength: 100 },
-    sort: { type: 'string', enum: ['new', 'popular'], default: 'new' },
-    origin: { type: 'string', enum: ['builtin', 'user'] },
-    audience: { type: 'string', enum: ['public', 'team'], description: 'public: the published library only; team: only what your team shared with you.' },
-    cursor: cursorInput,
-    limit: { type: 'integer', minimum: 1, maximum: 48 },
-  }),
+  input: object(listProperties),
+  // the library's page also asks for boards alone (All boards), the start page for what it may put first
+  pageInput: object({ ...listProperties, format: { type: 'string', enum: [...LIBRARY_FORMATS, BOARDS_ONLY] }, audience: { type: 'string', enum: [...listProperties.audience.enum, READY_FIRST] } }),
   output: {
     type: 'object',
     properties: {

@@ -71,6 +71,17 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 #### Changed
 
+- **All the boards are in sight.** Under **Boards** on New slate stands every board a team can start from, in plain groups: plan, decide,
+  meet, track, map and teach. Each has its picture, and the words in the box narrow them. The first page shows one of each group and
+  how many there are in all. On a phone each group is a row to swipe.
+- **A new board holds your work and nothing else.** Slatebox no longer puts a note about how it works beside the board, for a new slate
+  of any kind and for a teacher's first lesson or poll. Ask "What can this do?" in Ask Slatebox to hear all of it. A board you have
+  keeps its note, and changing that board leaves the note alone.
+- **The finished boards in the library hold only the work too.** A roadmap, a retro or a sprint plan you copy no longer carries a note that
+  tells how to use Slatebox. Its page in the library says what to ask the agent. Copies you have stay as they are.
+- **New slate also shows what is finished already.** Take a course, or open a copy of an infographic, a presentation or a design, right
+  where you would make one. Infographics have a filter of their own, Talks are called Presentations, and the first choices are less
+  about design. Name a topic in the box, and what is there on it already stands above the choices.
 - **Find a picture shows what you asked for first.** Pictures whose title or subject names it come before ones that only mention it
   somewhere, and paintings, prints and photographs come before objects, unless you ask for an object. Where only a few show it, the
   first page is short, and **More pictures** brings the rest. It counts as a search, and needs an allowance, only when a
@@ -101,6 +112,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Keeping an agent's suggestion never replaces words someone wrote in the note since.** They stay, the rest of the suggestion is kept, and
   the page says so, with the agent's words one press away. The agent reads it too, so it can suggest again. A note or a design's page the
   agent would have removed stays the same way.
+- **In the library, the Tab key goes from card to card.** It used to stop at every note inside the cards' pictures, more than two hundred
+  times on a page of boards, with nothing said to a screen reader.
+- **On a phone, a slate somebody shared says what you can do with it.** Drag to look around, pinch to zoom, and tap Edit where you may
+  change it. It used to say only that slates open in view mode.
 - A message on the slate stays its time when you press beside it, also when that press closes an agent's panel. So "Use the agent's words"
   can still be pressed after Keep all.
 - **A picture you add from the chat is easy to see.** On an empty slate it stands in the middle, also on a phone. Beside your notes, the

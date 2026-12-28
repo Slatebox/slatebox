@@ -1,5 +1,5 @@
 // The launch-day welcome slate, "Where Slatebox fits" (welcome-ecosystem.mjs, server/first-slate-board.mjs
-// welcomeSlateContent): what ?ref=hn and ?ref=producthunt open, what plain /new still opens, the page's words, its
+// welcomeSlateContent; slates made with it keep it, none is made any more), what plain /new still opens, the page's words, its
 // chips (each sends a drawing ask to Ask Slatebox) and where its claims come from.
 import { strict as assert } from 'node:assert'
 import test from 'node:test'
@@ -16,11 +16,11 @@ import { linkOrigins, CLOUD_ORIGINS } from '../web/app/imports/api/common/slate-
 const read = (path) => fs.readFileSync(new URL(path, import.meta.url), 'utf8')
 const plain = (text) => String(text || '').replace(/​/g, '').replace(/\s+/g, ' ').trim()
 
-test('ref=hn and ref=producthunt seed the ecosystem slate; plain /new is unchanged', () => {
+test('ref=hn and ref=producthunt are greeted and asked; the slate once made for them still draws; plain /new is unchanged', () => {
   for (const [search, key, name] of [['?ref=hn', 'hn', 'Hacker News'], ['?ref=producthunt', 'producthunt', 'Product Hunt']]) {
     const welcome = launchWelcome({ search })
     assert.equal(welcome.key, key)
-    assert.equal(welcome.slate, 'ecosystem')
+    assert.equal(welcome.slate, undefined)
     assert.equal(creationRoute({ search, profileStart: { job: 'week', v: 1 } }), 'first')
     const content = welcomeSlateContent({ welcome: key, origin: 'https://app.slatebox.com/' })
     assert.equal(content.options.name, ECOSYSTEM_TITLE)
@@ -131,5 +131,5 @@ test('the canvas: a chip click asks Ask Slatebox, which opens beside the welcome
   const conversation = read('../web/app/imports/ui/components/NativeCanvasConversation.jsx')
   assert.match(conversation, /!talk && board\.options\?\.firstRun\?\.welcome && <ChatTurn who="slatebox">\{firstRunGreeting\(board\.options\.firstRun\)\}<\/ChatTurn>/)
   const page = read('../web/app/imports/ui/pages/FirstSlate.jsx')
-  assert.match(page, /create\(\{ via: 'deeplink', welcome: welcome\.key \}\)/)
+  assert.doesNotMatch(page, /welcome: welcome\.key/, 'no new slate of this kind is asked for')
 })

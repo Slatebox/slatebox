@@ -78,6 +78,7 @@ import {openCard} from '../../api/common/chat-intents/share-present-cards.mjs'
 import {PendingInviteCards,SharePresentTurn,createCardSession} from './chat-cards/share-present'
 import {chatClientSteps,liveCanOpen,runChatAction} from '../../api/client/chatActions'
 import {roomsHere} from '../../api/common/rooms/flag.mjs'
+import {educatorWords} from '../../api/common/educator-start.mjs'
 import {useSearchParams} from '../router'
 import {FACILITATION_ROWS} from '../../api/common/chat-intents/facilitation.mjs'
 import {matchFacilitationIntent} from '../../api/common/chat-intents/facilitation-match.mjs'
@@ -1186,11 +1187,13 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       {talk && <Typography component="li" variant="caption" color="text.secondary" data-history-kept-here="" sx={{display:'block',textAlign:'center',my:1,'@media (max-width:999.98px) and (max-height:560px)':{display:'none'}}}>{HISTORY_KEPT_HERE}</Typography>}
       {/* A launch-day welcome's slate (Show HN, Product Hunt) says hello first, until the first message. */}
       {!talk && board.options?.firstRun?.welcome && <ChatTurn who="slatebox">{firstRunGreeting(board.options.firstRun)}</ChatTurn>}
+      {/* A teacher's first slate (/teach): what to do with it is said here, never on a note. */}
+      {!talk && board.options?.educatorStart && <ChatTurn who="slatebox">{educatorWords(board.options.educatorStart, { rooms: roomsHere() })}</ChatTurn>}
       <BeganTurns turns={began} />
       {/* Somebody else's device: what the slate was asked for, and nothing said here yet. */}
       {!talk && !draft && brief && <ChatTurn who="slatebox" after={(drawnEmpty ?? !(board.nodes||[]).length) &&
         <Answers items={[{label:'Draft from this brief',disabled:Boolean(busy),onClick:()=>ask(brief,{to:'slatebox',outside:true})}]} />}>{PANE_WORDS.brief(brief)}</ChatTurn>}
-      {!talk && !goal && !draft && !brief && !board.options?.firstRun?.welcome && <ChatTurn who="slatebox" data-first-words="">{made?.told || (firstTurn ? (board.library?.mode==='build' ? PANE_WORDS.build : door ? `${door.question} ${door.memberLine}` : PANE_WORDS.first) : PANE_WORDS.slate)}</ChatTurn>}
+      {!talk && !goal && !draft && !brief && !board.options?.firstRun?.welcome && !board.options?.educatorStart && <ChatTurn who="slatebox" data-first-words="">{made?.told || (firstTurn ? (board.library?.mode==='build' ? PANE_WORDS.build : door ? `${door.question} ${door.memberLine}` : PANE_WORDS.first) : PANE_WORDS.slate)}</ChatTurn>}
       {firstTurn && goal && <Box component="li" aria-label="Opening message" data-goal-asked={goal.id} sx={{listStyle:'none'}}>
         <ChatTurn who="you" as="div">{goal.label}</ChatTurn>
         <ChatTurn who="slatebox" as="div" after={<Answers items={[

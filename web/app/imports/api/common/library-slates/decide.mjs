@@ -205,14 +205,12 @@ function decisionRecordPlans() {
   ops.push(note('dr-bad', 'Gets harder\nOne more database\nto patch and back up.\nReports are a day old.', { x: side.x + halfW + 20, y: consY, width: halfW, height: consH },
     { backgroundColor: '#fef2f2', borderColor: '#fca5a5', borderWidth: 2, fontSize: 14 }))
 
-  // Review date and how to use the slate.
+  // Review date.
   const foot = { y: tableBottom + 36, height: 92 }
-  const review = { x: 0, y: foot.y, width: tableW, height: foot.height }
+  const review = { x: 0, y: foot.y, width: side.x + side.width, height: foot.height }
   ops.push(note('dr-review', 'Review this decision in six months, or sooner if reporting data passes 1 TB\nor the nightly copy misses 9am twice in a month.', review,
     { backgroundColor: '#fff7ed', borderColor: '#fdba74', borderWidth: 2, fontSize: 16, textYAlign: 'middle', textXAlign: 'left', groupId: 'dr-review' }))
   ops.push(icon('dr-review', 'clock', review, { color: '#c2410c', size: 40, at: { x: (review.width - 40) / review.width, y: 0.5 } }))
-  ops.push(note('dr-help', 'Make it yours: change the options and scores,\nthen ask the agent to “add up the weighted\ntotals” or “write the consequences of option B”.',
-    { x: side.x, y: foot.y, width: side.width, height: foot.height }, { backgroundColor: '#fff59d', fontSize: 14, textYAlign: 'middle' }, 'rectangle'))
 
   // The lines: the decision leads to what it costs.
   ops.push(...line('dr-decision', 'dr-good', { lineColor: '#15803d', fromEnd: 'bottom', toEnd: 'top' }))
@@ -263,14 +261,12 @@ export function rfcBoard(base = catalogPreset('must-should-could')) {
 export const RFC_BOARD_ORIGIN = Object.freeze({ x: 0, y: 760 })
 
 function rfcReviewPlans() {
-  // Beside the board: how to run the review. First in the slate's order: the board's cards take after the
+  // Beside the board: what is still open. First in the slate's order: the board's cards take after the
   // slate's first note with words (boards/still workshopCardLook), so they look like these sticky notes.
   const side = []
   const boardRight = RFC_BOARD_ORIGIN.x + 1220
-  side.push(note('rfc-howto', 'How to run the review\n1. Share the draft and open the window.\n2. Each reviewer adds comments as cards on the board.\n3. Sort them: anything that blocks approval goes under must fix.\n4. At the gate, approve only when must fix is empty.\nAsk the agent to “summarize the open must-fix comments” before the meeting.',
-    { x: boardRight + 60, y: RFC_BOARD_ORIGIN.y, width: RFC_WIDTH - boardRight - 60, height: 230 }, { backgroundColor: '#fff59d', fontSize: 15 }, 'rectangle'))
-  side.push(note('rfc-questions', 'Open questions\nWho owns the export format once it is public? Do we version it from day one?',
-    { x: boardRight + 60, y: RFC_BOARD_ORIGIN.y + 254, width: RFC_WIDTH - boardRight - 60, height: 126 }, { backgroundColor: '#e6fffa', fontSize: 15 }, 'rectangle'))
+  side.push(note('rfc-questions', 'Open questions\nWho owns the export format once it is public?\nDo we version it from day one?\nHow long does a finished file stay up?\nCan a guest of a team use it, or members only?',
+    { x: boardRight + 60, y: RFC_BOARD_ORIGIN.y, width: RFC_WIDTH - boardRight - 60, height: 230 }, { backgroundColor: '#fff59d', fontSize: 16 }, 'rectangle'))
 
   const ops = [...side, ...header('rfc', {
     kicker: 'Request for comments 027', title: 'A public API for exports', width: RFC_WIDTH, bandWidth: 1280,

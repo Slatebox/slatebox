@@ -111,7 +111,7 @@ test('banner: no store pages set: view mode and Tap Edit, no button and no "comi
   for (const settings of [undefined, {}, { public: {} }, { public: { mobile: { appStoreUrl: '', playStoreUrl: '' } } }]) {
     const banner = phoneBanner({ settings, storage: memory() })
     assert.deepEqual(banner.stores, [])
-    assert.equal(banner.text, 'Slates open in view mode here.')
+    assert.equal(banner.text, 'Drag to look around, pinch to zoom.')
     assert.equal(banner.editLine, 'Tap Edit to make changes.')
     assert.doesNotMatch(JSON.stringify(banner), /coming soon/i)
   }
@@ -121,14 +121,14 @@ test('banner: no store pages set: view mode and Tap Edit, no button and no "comi
 test('banner: each store page set is one button and points to the app; http and junk are ignored', () => {
   const one = phoneBanner({ settings: { public: { mobile: { appStoreUrl: 'https://apps.example.com/slatebox' } } }, storage: memory() })
   assert.equal(one.text, 'Slatebox works best in the app.')
-  assert.equal(one.editLine, 'Slates open in view mode here. Tap Edit to make changes.')
+  assert.equal(one.editLine, 'Drag to look around, pinch to zoom. Tap Edit to make changes.')
   assert.deepEqual(one.stores, [{ label: 'Download on the App Store', href: 'https://apps.example.com/slatebox' }])
   const both = phoneBanner({ settings: { public: { mobile: { appStoreUrl: 'https://a.example.com/x', playStoreUrl: 'https://p.example.com/y' } } }, storage: memory() })
   assert.deepEqual(both.stores.map((s) => s.label), ['Download on the App Store', 'Get it on Google Play'])
   for (const bad of ['http://apps.example.com/x', 'javascript:alert(1)', 'not a url', 42, null, '  ']) {
     const banner = phoneBanner({ settings: { public: { mobile: { appStoreUrl: bad, playStoreUrl: bad } } }, storage: memory() })
     assert.deepEqual(banner.stores, [], String(bad))
-    assert.equal(banner.text, 'Slates open in view mode here.')
+    assert.equal(banner.text, 'Drag to look around, pinch to zoom.')
   }
 })
 

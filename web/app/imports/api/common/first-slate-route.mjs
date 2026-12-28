@@ -60,26 +60,20 @@ export function linkedWords(search = '') {
 
 // A launch-day welcome (Show HN, Product Hunt): someone arriving from one of them, by our own ?ref= tag or by the
 // site's address as the referrer, who is not a member and has not had one in this tab, is greeted by name on the start
-// page and asked what their first slate should do, like everyone else; "Where Slatebox fits" (welcome-ecosystem.mjs,
-// drawn by the server like any first-run board, no agent call, nothing metered) is one click away, as the page's
-// example board (welcome-start.mjs WELCOME_EXAMPLE). Owner 2026-12-06 asked for that page: the team launch plan it opened before told an
-// HN reader nothing about Slatebox.
-// It no longer opens by itself (growth/funnel-dropoffs-1216): on PROD, 7 days to 2026-12-16, the 18 people whose first
-// slate was the welcome page (17 from Product Hunt) built nothing of their own but 1, and none activated or signed up;
-// the 38 who answered the question themselves built 13, activated 6 and signed up 5.
+// page and asked what their first slate should do, like everyone else. The page about Slatebox that they were once given
+// ("Where Slatebox fits", welcome-ecosystem.mjs) is not made for new slates any more: a new slate holds the person's work
+// (owner 2026-12-27), and of 18 people whose first slate it was, none activated (growth/funnel-dropoffs-1216).
 export const WELCOMED_KEY = 'slatebox.welcomed'
 export const LAUNCH_WELCOMES = Object.freeze({
   hn: { name: 'Hacker News', refs: ['hn', 'show-hn', 'showhn', 'hackernews', 'hacker-news'], hosts: ['news.ycombinator.com'] },
   producthunt: { name: 'Product Hunt', refs: ['producthunt', 'product-hunt', 'ph'], hosts: ['producthunt.com', 'www.producthunt.com'] },
 })
 export const WELCOME_KEYS = Object.freeze(Object.keys(LAUNCH_WELCOMES))
-/** The slate a launch-day welcome opens (server/first-slate-board.mjs welcomeSlateContent). */
-export const WELCOME_SLATE = 'ecosystem'
 
 const hostOf = (referrer) => { try { return new URL(referrer).hostname.toLowerCase() } catch { return '' } }
 
 /**
- * The welcome for this arrival, or null: { key, name, slate, loading }. welcomed: this tab already had one
+ * The welcome for this arrival, or null: { key, name }. welcomed: this tab already had one
  * (sessionStorage WELCOMED_KEY), so a later "Create slate" in the same visit opens the first run as usual.
  */
 export function launchWelcome({ search = '', referrer = '', member = false, welcomed = false } = {}) {
@@ -93,8 +87,8 @@ export function launchWelcome({ search = '', referrer = '', member = false, welc
   const key = WELCOME_KEYS.find(k => named(k, ref || host))
   if (!key) return null
   const { name } = LAUNCH_WELCOMES[key]
-  // the start page's own words for them (the line under the question, the example button) are welcome-start.mjs
-  return { key, name, slate: WELCOME_SLATE, loading: `Welcome, ${name}. Opening a live slate, no sign-up…` }
+  // the start page's own words for them (the line under the question) are welcome-start.mjs
+  return { key, name }
 }
 
 export function creationRoute({ hash = '', search = '', profileStart = null, member = false, stored = null, tiles = 0, referrer = '', welcomed = false, wide = false, startSave = false, door = false }) {

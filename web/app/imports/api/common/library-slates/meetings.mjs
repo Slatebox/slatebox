@@ -176,13 +176,13 @@ export function weeklySyncDrawing() {
     if (k > 0) d.connect(`sync-${SYNC_STEPS[k - 1].key}`, id, { lineColor: '#334155' }, { fromEnd: 'right', toEnd: 'left' })
     bottom = Math.max(bottom, stickies(d, `${id}-note`, step.notes, { x: x + 6, y: top + 150 + 34, width: stepWidth - 12, fill: step.pale, border: step.border }))
   })
-  // The action items board sits under the agenda; how to run it beside the board, clear of the room
+  // The action items board sits under the agenda; what waits for a follow-up beside the board, clear of the room
   // a board keeps (SYNC_BOARD_ROOM), so the card's still fills its width.
   const boardY = bottom + 60
   const tipX = SYNC_BOARD_ROOM + 40
-  d.note('sync-how', {
+  d.note('sync-later', {
     x: tipX, y: boardY, width: width - tipX, shape: 'roundedrectangle',
-    text: 'How to run it\nThe host keeps time and moves on when a step runs out. Anything that needs more than two minutes goes to a follow-up.\nBefore you close, read the board back: one owner and one date per card.\nAsk the agent to "summarize this sync for the team" when you are done.',
+    text: 'For a follow-up, not today\nDo we need a second approver for changes to billing?\nWho hosts the sync while Priya is away in August?\nThe support backlog cleared a week early: what do we do with the time?',
     style: { backgroundColor: '#f8fafc', borderColor: '#94a3b8', borderWidth: 1, borderStyle: 'dashed', fontSize: 15, textXAlign: 'left', textYAlign: 'top' },
   })
   return { plans: d.plans('Drew a weekly team sync'), bounds: d.bounds(), board: { workshop: syncActionsBoard(), origin: { x: 0, y: boardY } } }
@@ -243,11 +243,6 @@ export function oneOnOneDrawing() {
   d.icon('oneonone-after', 'clock', { cy: 0.27, size: 48, color: '#0891b2' })
   d.connect('oneonone-before', 'oneonone-during', { lineColor: '#ea580c' })
   d.connect('oneonone-during', 'oneonone-after', { lineColor: '#0891b2' })
-  d.note('oneonone-how', {
-    x: 0, y: top + frameHeight + 40, width, shape: 'roundedrectangle',
-    text: 'Keep one copy of this slate per person you meet with, and write on it in the meeting. Move what you agreed to the next 1:1 before you start.\nAsk the agent to "list what we agreed and who owns each" when you finish.',
-    style: { backgroundColor: '#f8fafc', borderColor: '#94a3b8', borderWidth: 1, borderStyle: 'dashed', fontSize: 16, textXAlign: 'left', textYAlign: 'middle' },
-  })
   return { plans: d.plans('Drew a 1:1 check-in'), bounds: d.bounds() }
 }
 

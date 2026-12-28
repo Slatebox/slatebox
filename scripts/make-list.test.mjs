@@ -36,15 +36,15 @@ test('every row is whole, plain and short', () => {
   // every design Slatebox can draw is found here
   for (const { id } of DESIGNS) assert.ok(makeOf(id) || id === 'ad' || id === 'announcement', id)
 })
-test('the first eight: designs, boards, a talk and a course together, and without designs the boards move up', () => {
-  assert.deepEqual(ids(firstMakes({ on: all })), ['invitation', 'ship', 'flyer', 'week', 'presentation', 'course', 'post', 'lookback'])
-  assert.deepEqual(ids(firstMakes({ on: { infographics: true } })), ['ship', 'week', 'presentation', 'course', 'lookback', 'flow', 'infographic', 'deals'])
-  assert.deepEqual(ids(firstMakes({ on: all, count: 6 })), ['invitation', 'ship', 'flyer', 'week', 'presentation', 'course'])
+test('the first eight: a board, an infographic, a presentation, a course and a design together, and without designs the boards move up', () => {
+  assert.deepEqual(ids(firstMakes({ on: all })), ['ship', 'infographic', 'presentation', 'course', 'invitation', 'week', 'flyer', 'lookback'])
+  assert.deepEqual(ids(firstMakes({ on: { infographics: true } })), ['ship', 'infographic', 'presentation', 'course', 'week', 'lookback', 'flow', 'deals'])
+  assert.deepEqual(ids(firstMakes({ on: all, count: 6 })), ['ship', 'infographic', 'presentation', 'course', 'invitation', 'week'])
 })
 test('someone back: an empty slate first, then the two kinds they made last, and nothing twice', () => {
   const made = [{ id: 'menu', at: 3 }, { id: 'ship', at: 2 }, { id: 'flow', at: 1 }]
-  assert.deepEqual(ids(firstMakes({ on: all, made, member: true })), ['empty', 'menu', 'ship', 'invitation', 'flyer', 'week', 'presentation', 'course'])
-  assert.deepEqual(ids(firstMakes({ on: {}, made, count: 3 })), ['ship', 'flow', 'week'], 'a design made while designs were on is not offered where they are off')
+  assert.deepEqual(ids(firstMakes({ on: all, made, member: true })), ['empty', 'menu', 'ship', 'infographic', 'presentation', 'course', 'invitation', 'week'])
+  assert.deepEqual(ids(firstMakes({ on: {}, made, count: 3 })), ['ship', 'flow', 'presentation'], 'a design made while designs were on is not offered where they are off')
   assert.deepEqual(madeNext(made, 'flow', 9).map(({ id }) => id), ['flow', 'menu', 'ship'])
   assert.equal(madeNext(made, 'nothing', 9), made)
   let kept = null
@@ -55,17 +55,18 @@ test('someone back: an empty slate first, then the two kinds they made last, and
 })
 test('the filters hold everything but what only typing finds: designs in three whole rows', () => {
   assert.equal(makesIn('designs', all).length, 12)
-  assert.deepEqual(ids(makesIn('talks', all)), ['presentation', 'infographic'])
-  // a visitor does not know what a "talk" is, and all five names stand in one row of the tray
+  assert.equal(makesIn('boards', all).length, 12)
+  assert.deepEqual(ids(makesIn('presentations', all)), ['presentation'])
+  assert.deepEqual(ids(makesIn('infographics', all)), ['infographic'])
+  // a visitor does not know what a "talk" is
   for (const { label } of GROUPS) assert.doesNotMatch(label, /talk/i)
-  assert.ok(GROUPS.map(({ label }) => label).join('').length <= 30)
   assert.deepEqual(ids(makesIn('designs', {})), [])
   assert.equal(makesIn('all', all).length, makesHere(all).filter((row) => !row.typed).length)
   assert.ok(!ids(makesIn('all', all)).includes('bookmark'))
 })
 test('a link opens a filter or a choice', () => {
   assert.equal(groupLink('?ref=courses'), 'courses')
-  assert.equal(groupLink('?ref=presentations'), 'talks')
+  assert.equal(groupLink('?ref=presentations'), 'presentations')
   assert.equal(groupLink('?group=designs&ref=hn'), 'designs')
   assert.equal(groupLink('?group=nothing'), 'all')
   assert.equal(makeLink('?make=invitation', all).id, 'invitation')

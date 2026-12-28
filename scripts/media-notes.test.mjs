@@ -258,7 +258,7 @@ test("the canvas hands a pasted video address to the server lookup; still pictur
   }
   // A library preview is a still (LibraryStill, renderStill): its picture takes no press, so a video note never plays there.
   assert.match(read("imports/ui/components/library/LibraryPreview.jsx"), /<LibraryStill /);
-  assert.match(read("imports/ui/components/library/gallery/LibraryStill.jsx"), /<Box ref=\{host\} sx=\{\{ position: 'absolute', inset: 0, pointerEvents: 'none'/);
+  assert.match(read("imports/ui/components/library/gallery/LibraryStill.jsx"), /<Box ref=\{host\} inert sx=\{\{ position: 'absolute', inset: 0, pointerEvents: 'none'/);
   // The presenter's stage plays videos inline.
   assert.doesNotMatch(read("imports/ui/components/presentations/livePresenter.mjs"), /mediaPlayback: false/);
 });

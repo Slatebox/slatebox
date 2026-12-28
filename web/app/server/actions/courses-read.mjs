@@ -11,7 +11,7 @@
 import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
 import { COURSE_TOPIC_SLUGS } from '../../imports/api/common/learn/course-topics.mjs'
-import { SHELF_IDS } from '../../imports/api/common/learn/public-catalog.mjs'
+import { READY_SHELF, SHELF_IDS } from '../../imports/api/common/learn/public-catalog.mjs'
 
 const everyone = ['person', 'guest', 'agent', 'visitor']
 const catalogOf = (deps) => {
@@ -47,6 +47,18 @@ export const courseCardSchema = {
 }
 const topicsSchema = { type: 'array', items: { type: 'object', properties: { slug: { type: 'string' }, title: { type: 'string' }, count: { type: 'integer' } } } }
 
+const catalogInput = (shelves) => ({
+  type: 'object',
+  properties: {
+    topic: { type: 'string', enum: [...COURSE_TOPIC_SLUGS] },
+    shelf: { type: 'string', enum: shelves },
+    q: { type: 'string', minLength: 1, maxLength: 100 },
+    cursor: { type: 'string', pattern: '^[0-9]{1,6}$' },
+    limit: { type: 'integer', minimum: 1, maximum: 48 },
+  },
+  additionalProperties: false,
+})
+
 export const coursesCatalog = defineAction({
   id: 'courses.catalog',
   title: 'Public courses',
@@ -58,17 +70,9 @@ export const coursesCatalog = defineAction({
   principals: everyone,
   mounts: { ddp: true, http: { method: 'GET', path: '/courses', operationId: 'listPublicCourses' } },
   publicCache: { maxAge: 60 },
-  input: {
-    type: 'object',
-    properties: {
-      topic: { type: 'string', enum: [...COURSE_TOPIC_SLUGS] },
-      shelf: { type: 'string', enum: [...SHELF_IDS] },
-      q: { type: 'string', minLength: 1, maxLength: 100 },
-      cursor: { type: 'string', pattern: '^[0-9]{1,6}$' },
-      limit: { type: 'integer', minimum: 1, maximum: 48 },
-    },
-    additionalProperties: false,
-  },
+  input: catalogInput([...SHELF_IDS]),
+  // the start page also asks for the ones it may put first
+  pageInput: catalogInput([...SHELF_IDS, READY_SHELF]),
   output: {
     type: 'object',
     properties: { courses: { type: 'array', items: courseCardSchema }, total: { type: 'integer' }, next: { type: 'string' }, topics: topicsSchema },

@@ -28,7 +28,6 @@ import { storeTradePictures, storeWorkshopPictures } from './workshop-pictures.m
 import { recordedUndo, replaceWorkshop } from './workshop-replace.mjs'
 import { undoWithMoves } from './board-moves.mjs'
 import { reshapeBoard } from '../../imports/api/common/board-reshape.mjs'
-import { HOW_NOTE_ID, howItWorksText, rebuiltNoteLines } from '../first-slate-board.mjs'
 import { rulesSetBy } from '../../imports/api/common/workshop-marks.mjs'
 import { storeFile } from '../common/fileStore'
 import { decksWithoutHidden } from './hidden-decks.mjs'
@@ -343,8 +342,8 @@ const reshapedBetween = (a, b) => (a?.kind ?? null) !== (b?.kind ?? null) || (a?
  * moved into them, and the person kept it (an agent's reshape is slates.applyOperations reshape_workshop, and smartComponents.refine). It is made
  * again here from what was asked (`input`: { spec, commands }) on the board as stored, so the page never sends a board:
  * every card is kept, and the rules of the columns that stay hold. Another structure or kind is not a change a whole save
- * makes, so it is stored as it is, with the board before it recorded as this person's Undo (and Redo: see save). A
- * first-run board's "How this board works" note is written again for the new board. → { revision, model, note? }
+ * makes, so it is stored as it is, with the board before it recorded as this person's Undo (and Redo: see save). The
+ * notes beside it stay as they are. → { revision, model, said }
  */
 export async function reshapeSave({ userId, shareId, boardId, revision, input, inPage = false }) {
   const boardKey = readBoardId(boardId)
@@ -366,20 +365,10 @@ export async function reshapeSave({ userId, shareId, boardId, revision, input, i
   const config = creativeSlates.get('workshop')
   let model
   try { model = config.normalize({ kind: 'workshop', version: 1, workshop: made.workshop }) } catch { throw new Meteor.Error('invalid-model', 'That change could not be saved.') }
-  // The first board's "How this board works" note named the old board's tasks: it says the new board's words.
-  let drawing = null, note = null
-  if (boardKey === MAIN_BOARD) {
-    const drawn = await Slates.findOneAsync({ _id: slate._id }, { fields: { nodes: 1, lastSaved: 1 } })
-    const how = (drawn?.nodes ?? []).find(node => node?.options?.id === HOW_NOTE_ID)
-    if (how) {
-      note = { id: HOW_NOTE_ID, text: howItWorksText(rebuiltNoteLines(model.workshop)).text }
-      if (how.options.text !== note.text) drawing = { nodes: drawn.nodes.map(node => node === how ? { ...node, options: { ...node.options, text: note.text } } : node), lastSaved: drawn.lastSaved ?? null }
-    }
-  }
   const undo = { revision: revision + 1, by: userId, workshop: before }
-  if (!await storeModel(slate, config, model, revision, userId, drawing, null, undo, access.slateBase)) throw stale()
+  if (!await storeModel(slate, config, model, revision, userId, null, null, undo, access.slateBase)) throw stale()
   await rememberInvitedEdit(userId, slate, shareId)
-  return { revision: revision + 1, model, said: made.said, ...(note && { note }) }
+  return { revision: revision + 1, model, said: made.said }
 }
 
 // Store a model on the revision it was made on, through the save core. False when the slate has

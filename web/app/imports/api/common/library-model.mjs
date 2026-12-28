@@ -14,6 +14,10 @@
 export const LIBRARY_KINDS = Object.freeze(['component', 'slate', 'presentation', 'integration', 'recipe', 'course'])
 /** Formats: how a slate item is shown and found (never how it behaves). */
 export const LIBRARY_FORMATS = Object.freeze(['infographic'])
+/** What the library's page also asks for by format: its boards, the slates that are neither a design nor an infographic. No item stores it. */
+export const BOARDS_ONLY = 'board'
+/** Whose items the start page asks for (an audience of the page's own): the published ones Slatebox has looked at, then the team's own. */
+export const READY_FIRST = 'ready'
 export const FORMAT_LABELS = Object.freeze({ infographic: 'Infographic slate' })
 /** An item's format, or null. */
 export const formatOf = (item) => (LIBRARY_FORMATS.includes(item?.format) ? item.format : null)

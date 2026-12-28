@@ -745,8 +745,8 @@ test('\'Our week\' on a phone: the shell draws the canvas\'s phone board, lanes 
     assert.equal(Math.round((note.x * fit.scale + fit.x) * 10), Math.round((note.x + phone.ox - camera.x) * camera.scale * 10))
     assert.equal(Math.round((note.y * fit.scale + fit.y) * 10), Math.round((note.y + phone.oy - camera.y) * camera.scale * 10))
   }
-  // the whole board framed (the usual view) is about a quarter of that on the same phone: why the canvas's paint won
-  assert.ok(shellFit(view, board).scale < 0.3)
+  // the whole board framed (the usual view) is about a third of that on the same phone: why the canvas's paint won
+  assert.ok(shellFit(view, board).scale < 0.35)
   // each card's words are a little larger than the canvas sets them (nothing the canvas paints over them is larger)
   const card = phone.notes.find((note) => note.text === 'Write the weekly update')
   assert.ok(card && card.fontSize > 15 && card.fontSize === board.notes.find((note) => note.text === card.text).fontSize)
@@ -756,7 +756,7 @@ test('\'Our week\' on a phone: the shell draws the canvas\'s phone board, lanes 
   // only what can be in a phone's first view across: nothing past 300 either side of the board's middle
   const middle = box.x + box.width / 2
   assert.ok(phone.notes.every((note) => note.x + phone.ox < middle + 300 && note.x + phone.ox + note.w > middle - 300))
-  assert.ok(phone.notes.some((note) => note.text.startsWith('How this board works')), 'the note beside it, at its edge')
+  assert.deepEqual(slate.nodes, [], 'nothing beside the board')
 })
 
 // The shell's own script, run against a stand-in for the page (the few DOM calls it makes).
@@ -882,10 +882,10 @@ test('a workshop slate on a phone: the camera is put on the board before any not
   assert.equal(framed.zoom, 1)
   // a kit's board is left to the canvas
   assert.equal(phoneBoardRegion({ ...week.creative.model.workshop, kind: 'pipeline' }, { origin: { x: 0, y: 0 }, viewWidth: 412, lanesPerRow, model }), null)
-  // the 'How this board works' note beside the board is off the phone's screen once the camera is there
+  // the board starts at the screen's left edge: no hole where a note once stood (owner, 2026-12-28)
   const camera = fitWidthView(framed.region, { w: 412, h: 759 }, PHONE_VIEW.pad, 1)
-  const how = week.nodes.find((node) => node.options.id === 'first-run-how').options
-  assert.ok((how.xPos + how.width - camera.x) * camera.scale <= 5, 'at most its edge shows')
+  const [from, to] = [week.options.workshopOrigin.x, week.options.workshopOrigin.x + framed.size.width].map((x) => (x - camera.x) * camera.scale)
+  assert.ok(from > 0 && Math.abs(from - (412 - to)) < 40, `the board stands in the middle: ${from} px on its left, ${412 - to} on its right`)
 })
 
 // Canvas phone LCP (2026-12-14). On a phone, PROD's 60-note unlisted slate read LCP 11.2 s (no shell: the app's
@@ -989,17 +989,17 @@ function runNoticeScript(html, { width = 412, height = 823, coarse = true, top =
 test('on a phone the shell paints the app\'s view-mode box first, in its place, its lines a little larger', () => {
   const html = canvasShellHtml('Euler diagram')
   // the lines that never depend on Edit, hidden until the script finds a phone
-  assert.deepEqual(phoneNoticeLines(), ['Slates open in view mode here.'])
-  assert.ok(html.includes('<div class="sb-canvas-notice" hidden><p>Slates open in view mode here.</p></div></main>'))
+  assert.deepEqual(phoneNoticeLines(), ['Drag to look around, pinch to zoom.'])
+  assert.ok(html.includes('<div class="sb-canvas-notice" hidden><p>Drag to look around, pinch to zoom.</p></div></main>'))
   const stores = { public: { mobile: { appStoreUrl: 'https://apps.example.com/slatebox' } } }
-  assert.deepEqual(phoneNoticeLines(stores), ['Slatebox works best in the app.', 'Slates open in view mode here.'])
-  assert.ok(canvasShellHtml('S', { settings: stores }).includes('<div class="sb-canvas-notice" hidden><p>Slatebox works best in the app.</p><p>Slates open in view mode here.</p></div>'))
+  assert.deepEqual(phoneNoticeLines(stores), ['Slatebox works best in the app.', 'Drag to look around, pinch to zoom.'])
+  assert.ok(canvasShellHtml('S', { settings: stores }).includes('<div class="sb-canvas-notice" hidden><p>Slatebox works best in the app.</p><p>Drag to look around, pinch to zoom.</p></div>'))
   // the app's box draws the same lines, "Tap Edit" a line of its own (smaller than the first, never painted by the shell)
   const app = phoneBanner({ storage: null, offerEdit: true })
-  assert.deepEqual([app.text, ...app.editLines], ['Slates open in view mode here.', 'Tap Edit to make changes.'])
+  assert.deepEqual([app.text, ...app.editLines], ['Drag to look around, pinch to zoom.', 'Tap Edit to make changes.'])
   assert.ok(app.editLines.at(-1).length * PHONE_NOTICE.app.line < app.text.length * PHONE_NOTICE.app.main)
   const appStores = phoneBanner({ settings: stores, storage: null, offerEdit: true })
-  assert.deepEqual(appStores.editLines, ['Slates open in view mode here.', 'Tap Edit to make changes.'])
+  assert.deepEqual(appStores.editLines, ['Drag to look around, pinch to zoom.', 'Tap Edit to make changes.'])
   for (const settings of [undefined, stores]) assert.doesNotMatch(phoneNoticeLines(settings).join(' '), /Tap Edit/)
   // at the app's place and in its sizes (PhoneAppBanner.jsx), each set PHONE_NOTICE.bias larger, in the title's own face
   const banner = read('imports/ui/components/PhoneAppBanner.jsx')

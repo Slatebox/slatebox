@@ -47,7 +47,7 @@ import { forgetShellWords, keepOnReload, keptShellWords, startWait } from '../..
 import { backInBox, keepWords, readShell, shellBox, takeOver } from './shellHandover.mjs'
 import { JOBS, STEP_TWO, STORAGE_KEY, asksStepTwo, buildingLine, cardAnswer, firstSlatePlan, jobOf, startRecord, textRoute, validWith } from '../../api/common/first-slate.mjs'
 import { START_EXTRAS, WELCOMED_KEY, launchWelcome, linkedWords, startExtras, startOrder } from '../../api/common/first-slate-route.mjs'
-import { WELCOME_EXAMPLE, welcomeLine } from '../../api/common/welcome-start.mjs'
+import { welcomeLine } from '../../api/common/welcome-start.mjs'
 import { initialPrompt, createSlateWithAIContent } from '../jotai/atoms'
 import SlateLoading from '../components/SlateLoading'
 import EnterpriseSlot from '../common/EnterpriseSlot'
@@ -60,6 +60,7 @@ import { sectionHeading, space } from '../common/AccountLayout'
 import { CARD } from '../../api/common/card-tokens.mjs'
 import { lazy } from '../common/guarded'
 import { designHere } from '../../api/common/design/flag.mjs'
+import { PHONE_TAP, PHONE_TAP_MIN } from '../common/muiThemes'
 import { makeAtom } from '../jotai/make.mjs'
 import TooLong from '../components/TooLong'
 import { tooLongLine } from '../../api/common/words-limit.mjs'
@@ -105,8 +106,15 @@ const cardTitle = { display: 'block', fontWeight: 700, fontSize: { xs: 16, sm: 1
 const rowCardSx = { ...cardSx, width: '100%', flexDirection: 'row', alignItems: 'center', minHeight: { xs: 64, sm: 112 } }
 const cardLine = { display: 'block', color: 'text.secondary', fontSize: { xs: 14, sm: 15 }, lineHeight: 1.45, mt: { xs: .25, sm: space.hair } }
 
-/** The words typed into the served page's field (new-shell.mjs) before the app took over, so none are lost (nor when Try again started the page over). */
-const shellWords = () => { try { return String(document.querySelector('#sb-new input[name="say"]')?.value || keptShellWords()) } catch { return '' } }
+/**
+ * What stood here when a card or a link was opened (the filter, the words), kept with this step of the browser's history alone:
+ * Back brings it, a new slate starts afresh.
+ */
+const leftDoor = () => { try { return window.history.state?.door ?? null } catch { return null } }
+const keepDoor = (door) => { try { window.history.replaceState({ ...window.history.state, door }, '') } catch { /* the page opens as it always does */ } }
+
+/** The words typed into the served page's field (new-shell.mjs) before the app took over, so none are lost (nor when Try again started the page over, or on the way Back). */
+const shellWords = () => { try { return String(document.querySelector('#sb-new input[name="say"]')?.value || keptShellWords() || leftDoor()?.text || '') } catch { return '' } }
 
 /** The answer, kept in this browser: how they started, and what they made last ("What should we make?"). Never their words. */
 function keepStart(answer, make = null) {
@@ -156,6 +164,7 @@ function roveCards(event, buttons, index, setActive) {
 export default function FirstSlate() {
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
+  const [back] = useState(leftDoor)
   const setPrompt = useSetAtom(initialPrompt)
   const setAIContext = useSetAtom(createSlateWithAIContent)
   const setMake = useSetAtom(makeAtom)
@@ -164,8 +173,8 @@ export default function FirstSlate() {
   const talk = params.get('talk') === '1' && !linked
   // a member (not a guest), and whether a guest may talk here (only where the meter runs: the guest allowance)
   const member = useTracker(() => Meteor.user()?.isAnonymous === false, [])
-  // a launch-day welcome (Show HN, Product Hunt): greeted by name, asked like everyone else, "Where Slatebox fits" one
-  // click away as the example board (first-slate-route.mjs launchWelcome)
+  // a launch-day welcome (Show HN, Product Hunt): greeted by name, asked like everyone else
+  // (first-slate-route.mjs launchWelcome)
   const [welcome] = useState(() => (linked || talk ? null : launchWelcome({ search: `?${params.toString()}`, referrer: document.referrer, member, welcomed: welcomedHere() })))
   const [importOpen, setImportOpen] = useState(false)
   const talkNeedsAccount = !member && Meteor.settings.public?.metered !== true
@@ -215,14 +224,14 @@ export default function FirstSlate() {
   useEffect(() => { if (stepJob && !building) heading.current?.focus() }, [stepJob, building])
 
   async function create(answer) {
-    const plan = answer.via === 'text' || answer.via === 'talk' || answer.via === 'fallback' || answer.starter || answer.welcome ? null : firstSlatePlan(answer.via === 'skip' ? {} : answer)
+    const plan = answer.via === 'text' || answer.via === 'talk' || answer.via === 'fallback' || answer.starter ? null : firstSlatePlan(answer.via === 'skip' ? {} : answer)
     setError('')
     // eslint-disable-next-line no-nested-ternary
     const label = answer.via === 'talk' ? 'Opening…' : plan ? buildingLine(plan.title) : 'Building your board…'
     // a finished design is on the page already: it stays in sight, large, while its slate is made
-    setBuilding(answer.picture ?? (answer.welcome ? welcome.loading : label))
+    setBuilding(answer.picture ?? label)
     // The same answer, tried again, names the same request: the server makes its slate once.
-    const key = JSON.stringify([answer.job, answer.with, answer.text, answer.via, answer.welcome, answer.starter])
+    const key = JSON.stringify([answer.job, answer.with, answer.text, answer.via, answer.starter])
     if (!requests.current.has(key)) requests.current.set(key, Random.id())
     try {
       // The guest is made on the click: a visitor who leaves before choosing leaves nothing behind.
@@ -233,9 +242,9 @@ export default function FirstSlate() {
         ? await startWait('talk', () => Meteor.callAsync(CONSTANTS.methods.firstSlate.open, { ...(answer.job ? { job: answer.job } : { text: answer.text }), requestId: requests.current.get(key) }))
         : await startWait('first', () => Meteor.callAsync(CONSTANTS.methods.firstSlate.create, {
           job: answer.job ?? null, with: answer.with ?? null, text: answer.text ?? null, via: answer.via, requestId: requests.current.get(key),
-          ...(answer.welcome && { welcome: answer.welcome }), ...(answer.make && { make: answer.make }), ...(answer.starter && { starter: answer.starter }),
+          ...(answer.make && { make: answer.make }), ...(answer.starter && { starter: answer.starter }),
         }))
-      if (answer.welcome) { try { sessionStorage.setItem(WELCOMED_KEY, '1') } catch { /* the route still asks once */ } }
+      if (welcome) { try { sessionStorage.setItem(WELCOMED_KEY, '1') } catch { /* the route still asks once */ } }
       if (!shareId) throw new Error('Missing share ID')
       keepStart({ job: plan?.job, with: plan?.with, via: answer.via === 'talk' || answer.via === 'fallback' ? 'text' : answer.via }, answer.make)
       setPrompt('')
@@ -290,7 +299,7 @@ export default function FirstSlate() {
     }
   }
 
-  // A deep link runs its steps by itself, once. A launch-day welcome does not: its slate is the example board.
+  // A deep link runs its steps by itself, once. A launch-day welcome does not.
   useEffect(() => {
     if (ran.current) return
     if (!linked || linked.ask) return
@@ -316,8 +325,8 @@ export default function FirstSlate() {
     if (pushedTalk.current) { pushedTalk.current = false; navigate(-1) }
     else setParams({}, { replace: true })
   }
-  // the example board: a launch-day welcome's own slate, "Where Slatebox fits" (welcome-ecosystem.mjs), else the default
-  const skip = () => (welcome ? create({ via: 'deeplink', welcome: welcome.key }) : create({ via: 'skip' }))
+  // the example board
+  const skip = () => create({ via: 'skip' })
   // An empty slate, chosen: remembered in this browser, so the next "Create slate" doesn't ask again.
   const startEmpty = to => {
     keepStart({ via: 'empty' })
@@ -383,7 +392,7 @@ export default function FirstSlate() {
       onClick={() => { const again = requests.current.lastAnswer; setError(''); if (again) create(again) }}>Try again</Button>
   </Box>
 
-  const skipButton = <Button onClick={skip} sx={{ minHeight: 48, px: 2, borderRadius: 6, textTransform: 'none', fontWeight: 600, color: 'text.secondary', '&:focus-visible': ring }} data-start-example="">{welcome ? WELCOME_EXAMPLE : 'Show me an example board'}</Button>
+  const skipButton = <Button onClick={skip} sx={{ minHeight: 48, px: 2, borderRadius: 6, textTransform: 'none', fontWeight: 600, color: 'text.secondary', '&:focus-visible': ring }} data-start-example="">Show me an example board</Button>
   const page = { minHeight: '100svh', bgcolor: 'background.default', color: 'text.primary', boxSizing: 'border-box',
     px: { xs: space.group, sm: space.block, md: space.page }, py: { xs: space.block, md: space.page } }
   const column = { maxWidth: 1120, mx: 'auto' }
@@ -490,16 +499,16 @@ export default function FirstSlate() {
       empty: () => { if (!phone) setMake({ make: null, text: '', box: true, via: 'page', at: Date.now() }); startEmpty('/new?empty=1') },
       design: ({ name, make, text: words, picture }) => create({ starter: name, make, text: words.trim() || null, via: 'card', picture }),
     }
-    const top = <Box sx={{ display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: space.tight, mb: { xs: space.tight, md: space.group } }}>
-      {welcome ? skipButton : <Box aria-hidden="true" sx={{ height: 48 }} />}
+    const top = <Box sx={{ display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: space.tight, mb: { xs: space.tight, md: space.group }, height: 48, [PHONE_TAP]: { height: PHONE_TAP_MIN } }}>
+      {/* (the row is as high as the served page has it, with a member's buttons and without: new-shell.mjs tapTop) */}
       {member && <Button component={RouterLink} to="/" sx={{ minHeight: 48, px: 2, borderRadius: 6, fontWeight: 600, color: 'text.secondary', '&:focus-visible': ring }}>My slates</Button>}
       {member && <React.Suspense fallback={<Box aria-hidden="true" data-start-account-spot="" sx={accountSpot} />}><StartAccountMenu /></React.Suspense>}
     </Box>
     return <Box component="main" sx={page}>
       <Box sx={column}>
         <React.Suspense fallback={<Box sx={{ minHeight: '80svh' }} />}>
-          <DoorPage search={`?${params.toString()}`} text={text} setText={setText} focusWords={text !== ''} returning={returning} member={member} welcome={welcome?.name ?? null}
-            top={top} mine={mineBlock} act={act} onTalk={oneDoor ? null : openTalk} onImport={member ? () => setImportOpen(true) : null} onLibrary={() => startEmpty('/new?empty=1&library=1')} live={live} />
+          <DoorPage search={`?${params.toString()}`} text={text} setText={setText} focusWords={text !== '' && !back} back={back} onLeave={keepDoor} returning={returning} member={member} welcome={welcome?.name ?? null}
+            top={top} mine={mineBlock} act={act} onTalk={oneDoor ? null : openTalk} onImport={member ? () => setImportOpen(true) : null} live={live} />
         </React.Suspense>
         {importOpen && <React.Suspense fallback={null}><ImportDiagramDialog open onClose={() => setImportOpen(false)} /></React.Suspense>}
       </Box>

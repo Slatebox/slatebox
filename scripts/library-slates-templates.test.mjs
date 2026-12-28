@@ -86,7 +86,7 @@ test('the copy rules: agent not AI, US spelling, no all-caps placeholder words, 
   }
 })
 
-test('every template is drawn full: many notes with words, a title band, icons and a how-to', () => {
+test('every template is drawn full: many notes with words, a title band and icons, and its page a how-to', () => {
   for (const entry of TEMPLATE_SLATES) {
     const slate = slateOf(entry)
     assert.equal(slate.options.name, entry.title)
@@ -95,7 +95,8 @@ test('every template is drawn full: many notes with words, a title band, icons a
     const cards = slate.creative?.model?.workshop?.cards?.length ?? 0
     assert.ok(withWords.length >= 6 && withWords.length + cards >= 12, `${entry.slug}: ${withWords.length} notes with words, ${cards} cards`)
     assert.ok(withWords.some((n) => words(n) === entry.title.replace('Start, stop, continue retro', 'Start, stop, continue')), `${entry.slug}: its name on the slate`)
-    assert.ok(slate.nodes.some((n) => /agent/.test(words(n))), `${entry.slug}: a note says what to ask the agent`)
+    // (what to ask the agent is said on its page in the library: start-boards.test.mjs keeps it off the slate)
+    assert.match(entry.description, /agent/, `${entry.slug}: its page says what to ask the agent`)
     const icons = slate.nodes.filter((n) => n.options.id.endsWith('-icon'))
     assert.ok(icons.length >= 3, `${entry.slug}: icons on its parts (${icons.length})`)
     const ids = slate.nodes.map((n) => n.options.id)

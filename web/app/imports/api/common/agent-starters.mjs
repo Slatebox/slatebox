@@ -40,7 +40,7 @@ export const STARTER_COPY = Object.freeze({
   // growth tick 60: when the agent's two tries both fail, the board's ready-made example waits instead (never a refusal)
   autoFallbackHeading: 'Here is a ready-made example on your board',
   autoFallbackBody: 'It has dashed outlines and is not kept yet. Keep it to start from it, or discard it and ask the agent for your own.',
-  fallbackReply: 'Here is a ready-made example, so you can see how this board works. Keep it or discard it, then ask for your own.',
+  fallbackReply: 'Here is a ready-made example. Keep it or discard it, then ask for your own.',
   fallbackKeep: 'This is a ready-made example. Keep it on your board?',
 })
 

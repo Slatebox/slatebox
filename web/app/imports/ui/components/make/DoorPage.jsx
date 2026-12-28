@@ -8,34 +8,48 @@ import { Meteor } from 'meteor/meteor'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
-import { DOOR, groupLink, makeLink, makeOf } from '../../../api/common/make/list.mjs'
+import { DOOR, firstMakes, groupLink, makeLink, makeOf } from '../../../api/common/make/list.mjs'
 import { saidSize, sizeOf } from '../../../api/common/design/sizes.mjs'
 import { hasStarters } from '../../../api/common/make/kinds.mjs'
 import { space } from '../../common/AccountLayout'
 import EnterpriseSlot from '../../common/EnterpriseSlot'
-import QuickRuns from '../learn/QuickRuns'
 import MakeBox from './MakeBox'
 import useChatFiles from '../useChatFiles'
 import createAnonymousUser from '../../../api/client/createAnonymousUser'
 import MakeGroups from './MakeGroups'
-import { MakeTiles } from './MakeTile'
+import { FOCUS, MakeTiles } from './MakeTile'
 import useDoor, { doorHas } from './useDoor.mjs'
 import useMaker from './useMaker.mjs'
-import { lazy } from '../../common/guarded'
+import { lazy, lazyQuiet } from '../../common/guarded'
 
 // The finished designs of a kind: fetched when a design is picked, never before.
 const MakeStarters = lazy(() => import('./MakeStarters'))
 MakeStarters.what = 'The ready-made designs'
+// What stands finished in the library, to take or to copy: asked for once this page has drawn.
+const Ready = lazyQuiet(() => import('./Ready'))
+// the row's room (Ready.jsx ROOM), so nothing under it moves when it comes
+const ROW_ROOM = { minHeight: { xs: 300, sm: 120 } }
+// a filter's room, from the first paint until its finished ones are known: two rows of them, past the foot of the window
+const GROUP_ROOM = { minHeight: { xs: 580, sm: 720 } }
+const WAIT_MS = 3000
+// the strip's: its heading and one row of boards (Boards.jsx)
+const STRIP_ROOM = { minHeight: { xs: 200, sm: 232 } }
+// under Boards those that are made at once stand in their groups (make/boards.mjs): here only the ways to start from nothing
+const BARE = ['steps', 'picture', 'empty']
+// what stands among the first choices already
+const FIRST_IDS = firstMakes({ on: { designs: true, infographics: true } }).map(({ id }) => id)
 
 export const DOOR_COLUMNS = { xs: 'repeat(2, minmax(0, 1fr))', md: 'repeat(4, minmax(0, 1fr))' }
-const quiet = { minHeight: 44, px: 1, borderRadius: 6, fontWeight: 600, color: 'text.secondary' }
+const SMALL_COLUMNS = { xs: 'repeat(2, minmax(0, 1fr))', sm: 'repeat(4, minmax(0, 1fr))', md: 'repeat(6, minmax(0, 1fr))' }
+const newOne = { fontWeight: 800, fontSize: 18, lineHeight: '26px', letterSpacing: '-.015em', mb: 1.5 }
+const quiet = { minHeight: 44, px: 1, borderRadius: 6, fontWeight: 600, color: 'text.secondary', '&:focus-visible': FOCUS }
 
 /** act: { say, board, hand, empty, design } (useMaker.mjs, and the design picked). top: the buttons over the question. mine: their own tiles. */
-export default function DoorPage({ search, text, setText, focusWords, returning, member, welcome, top, mine, act, onTalk, onImport, onLibrary, live }) {
+export default function DoorPage({ search, text, setText, focusWords, returning, member, welcome, top, mine, act, onTalk, onImport, live, back = null, onLeave }) {
   const user = useTracker(() => Meteor.user({ fields: { 'profile.made': 1 } }), [])
   const inputRef = useRef(null)
   const [linked] = useState(() => makeLink(search, doorHas()))
-  const door = useDoor({ text, member: returning, user, group: groupLink(search), tag: linked && !['job', 'entry', 'picture', 'empty'].includes(linked.opens) ? linked.id : null })
+  const door = useDoor({ text, member: returning, user, group: back?.group ?? groupLink(search), tag: linked && !['job', 'entry', 'picture', 'empty'].includes(linked.opens) ? linked.id : null })
   const maker = useMaker({ door, text, inputRef, act })
   // a file needs somebody to belong to: a visitor becomes a guest with the first one
   const files = useChatFiles({ before: async () => { if (!Meteor.userId()) await createAnonymousUser() } })
@@ -59,8 +73,25 @@ export default function DoorPage({ search, text, setText, focusWords, returning,
   const status = maker.asked?.question ?? (row ? (door.read.line && text.trim() ? door.read.line : size ? `${saidSize(size)}. Change the size any time.` : row.hint ? `For example: ${row.hint}` : '') : door.line ?? '')
   // Enter opens an empty slate for somebody who has been here: the box has the keyboard, but on a phone it would only cover the page
   const [desk] = useState(() => { try { return window.matchMedia('(min-width: 900px) and (pointer: fine)').matches } catch { return false } })
+  const [drawn, setDrawn] = useState(false)
+  useEffect(() => { let timer; const frame = requestAnimationFrame(() => { timer = setTimeout(() => setDrawn(true)) }); return () => { cancelAnimationFrame(frame); clearTimeout(timer) } }, [])
+  // Under a filter what stands below the finished ones comes once they are known, or known to be none, so it never moves. A read
+  // that takes longer holds it back no more, and the room stays as it is.
+  const [came, setCame] = useState(null), filter = designs || door.group === 'all' ? null : door.group
+  const come = (known) => setCame((was) => (was?.filter === filter ? was : { filter, known }))
+  useEffect(() => { if (!filter) return undefined; const timer = setTimeout(() => come(false), WAIT_MS); return () => clearTimeout(timer) }, [filter]) // eslint-disable-line react-hooks/exhaustive-deps
+  const here = !filter || came?.filter === filter
+  // a library with nothing for the row gives its room back, where that is below the window and nothing in sight moves
+  const rowRoom = useRef(null), [bare, setBare] = useState(false)
+  const none = () => { if (rowRoom.current?.getBoundingClientRect().top >= window.innerHeight) setBare(true) }
+  // a link to a card, or on to the library: what stands here is kept for the way back
+  const leave = (event) => { if (event.target.closest?.('a[href]')) onLeave?.({ text, group: door.group }) }
+  const boards = filter === 'boards', rows = boards ? door.rows.filter(({ opens }) => BARE.includes(opens)) : door.rows, lone = rows.length === 1
+  const kinds = row ? [row.id] : door.kinds, enter = row ? row.id : door.enter
+  // to all the boards: the page goes back up to its filters, and the keyboard with it
+  const toBoards = () => { door.setGroup('boards'); requestAnimationFrame(() => { window.scrollTo(0, 0); document.querySelector('[data-make-group="boards"]')?.focus({ preventScroll: true }) }) }
   const line = welcome ? `Welcome, ${welcome}. ${DOOR.line}` : member ? DOOR.memberLine : DOOR.line
-  return <>
+  return <Box onClickCapture={leave} sx={{ display: 'contents' }}>
     {top}
     <Typography component="h1" variant="h2" sx={{ fontWeight: 800, letterSpacing: '-.035em', lineHeight: 1.05, fontSize: { xs: 34, sm: 48, md: 60 } }}>{DOOR.question}</Typography>
     <Typography sx={{ color: 'text.secondary', fontSize: { xs: 17, sm: 20 }, mt: space.text, mb: space.block, maxWidth: 640 }}>{line}</Typography>
@@ -68,29 +99,37 @@ export default function DoorPage({ search, text, setText, focusWords, returning,
       input={{ 'data-first-text': '', ...(onTalk ? {} : { 'data-start-talk': '' }) }} />
     <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 2, rowGap: 1, mt: space.group, mb: space.text, minHeight: 32 }}>
       <MakeGroups big group={designs ? null : door.group} onGroup={(id) => { if (designs) maker.clear(); door.setGroup(id) }} has={door.has} />
-      <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1, minWidth: 0 }}>
+      {/* (while it says nothing it takes no line of its own on a phone) */}
+      <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1, minWidth: 0, '&:not(:has(> :not(:empty)))': { position: 'absolute' } }}>
         <Typography role="status" aria-live="polite" data-make-line="" sx={{ fontSize: 15, fontWeight: 600, color: 'primary.main' }}>{status}</Typography>
         {maker.asked?.need === 'day' && <Button size="small" variant="outlined" data-make-skip="" onClick={maker.skip} sx={{ borderRadius: 5 }}>{DOOR.noDate}</Button>}
       </Box>
     </Box>
+    {drawn && !designs && <React.Suspense fallback={null}><Ready part="fits" text={door.said} kind={door.read.kinds[0] ?? null} /></React.Suspense>}
     {designs
       ? <Box component="section" aria-label={`${row.label} designs`} data-make-designs="">
         <Typography sx={{ fontSize: 15, color: 'text.secondary', mb: space.text }}>Pick one and change anything. Your words go on as you type.</Typography>
         <React.Suspense fallback={<Box sx={{ minHeight: 320 }} />}><MakeStarters make={row.id} text={text} big cols={DOOR_COLUMNS} gap={1.5} onPick={(one) => maker.design({ ...one, make: row.id, text })} onDraw={maker.submit} /></React.Suspense>
       </Box>
-      : <>
-        <MakeTiles big label={DOOR.question} rows={door.rows} on={row ? [row.id] : door.kinds} enter={row ? row.id : door.enter} last={door.last} cols={DOOR_COLUMNS} gap={1.5} onPick={maker.pick} />
-        {door.group === 'all' && !door.all && <Box sx={{ display: 'flex', justifyContent: 'center', mt: space.text }}><Button data-make-everything="" onClick={door.seeAll} sx={quiet}>{DOOR.everything}</Button></Box>}
+      : door.group === 'all' ? <>
+        <MakeTiles big label={DOOR.question} rows={door.rows} on={kinds} enter={enter} last={door.last} cols={DOOR_COLUMNS} gap={1.5} onPick={maker.pick} />
+        <Box sx={{ mt: space.block, ...STRIP_ROOM }}>{drawn && <React.Suspense fallback={null}><Ready part="strip" here={FIRST_IDS} onAll={toBoards} onPick={maker.pick} /></React.Suspense>}</Box>
+        <Box ref={rowRoom} data-ready-room={bare ? 'none' : 'kept'} sx={{ mt: space.block, ...(!bare && ROW_ROOM) }}>{drawn && <React.Suspense fallback={null}><Ready part="row" onNone={none} /></React.Suspense>}</Box>
+      </> : <>
+        <Typography component="h2" sx={newOne}>{DOOR.fresh}</Typography>
+        <MakeTiles big small={!lone} wide={lone} label={DOOR.fresh} rows={rows} on={kinds} enter={enter} last={door.last} cols={lone ? 'minmax(0, 1fr)' : SMALL_COLUMNS} gap={lone ? 1.5 : { xs: 1, sm: 1.5 }} onPick={maker.pick} />
+        <Box sx={{ mt: space.block, ...(!(here && came?.known) && GROUP_ROOM) }}>{drawn && <React.Suspense fallback={null}><Ready key={door.group} part={door.group} onKnown={() => come(true)} text={door.said} on={kinds} enter={enter} onPick={maker.pick} /></React.Suspense>}</Box>
       </>}
-    <Box sx={{ mt: space.section }}>{mine}<QuickRuns surface="start" /></Box>
-    <Box component="nav" aria-label={DOOR.have} sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1, mt: space.group, ml: 0 }}>
-      <Typography component="span" sx={{ fontSize: 15, fontWeight: 600, mr: 1 }}>{DOOR.have}</Typography>
-      {onImport && <Button data-start-import="" onClick={onImport} sx={quiet}>{DOOR.import}</Button>}
-      <Button data-start-picture="" onClick={() => act.hand({ make: 'picture', text: '' })} sx={quiet}>{DOOR.picture}</Button>
-      <Button onClick={onLibrary} sx={quiet}>Browse all boards</Button>
-      {!returning && <Button data-start-empty="" onClick={act.empty} sx={quiet}>{makeOf('empty').label}</Button>}
-      {onTalk && <Button data-start-talk="" onClick={onTalk} sx={quiet}>Talk it through with Slatebox</Button>}
+    <Box data-under-ready="" sx={{ display: here ? 'contents' : 'none' }}>
+      <Box sx={{ mt: space.section, '&:empty': { display: 'none' } }}>{mine}</Box>
+      <Box component="nav" aria-label={DOOR.have} sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1, mt: space.group, ml: 0 }}>
+        <Typography component="span" sx={{ fontSize: 15, fontWeight: 600, mr: 1 }}>{DOOR.have}</Typography>
+        {onImport && <Button data-start-import="" onClick={onImport} sx={quiet}>{DOOR.import}</Button>}
+        <Button data-start-picture="" onClick={() => act.hand({ make: 'picture', text: '' })} sx={quiet}>{DOOR.picture}</Button>
+        {!returning && <Button data-start-empty="" onClick={act.empty} sx={quiet}>{makeOf('empty').label}</Button>}
+        {onTalk && <Button data-start-talk="" onClick={onTalk} sx={quiet}>Talk it through with Slatebox</Button>}
+      </Box>
+      <Box sx={{ mt: space.group }}><EnterpriseSlot name="start.live" onOpen={live.onOpen} sx={live.sx} /></Box>
     </Box>
-    <Box sx={{ mt: space.group }}><EnterpriseSlot name="start.live" onOpen={live.onOpen} sx={live.sx} /></Box>
-  </>
+  </Box>
 }

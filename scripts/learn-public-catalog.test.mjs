@@ -189,6 +189,8 @@ test('shelves: staff picks, trending (above 0), new (newest first), quick hits (
   const many = Array.from({ length: 20 }, (_, i) => card(`m${i}`, { trending: i + 1 }))
   assert.equal(buildShelves(many).find((s) => s.id === 'trending').courses.length, CATALOG_LIMITS.shelfSize)
   assert.deepEqual(filterCatalog(cards, { shelf: 'quick-hits' }).map((c) => c.slug), ['b', 'd'])
+  // the start page's own: what Slatebox has looked at, however much of the rest is in demand
+  assert.deepEqual(filterCatalog([card('new', { indexable: false, trending: 99 }), card('old', { indexable: true, trending: 1 })], { shelf: 'ready' }).map((c) => c.slug), ['old'])
   assert.deepEqual(filterCatalog(cards, { topic: 'history' }).map((c) => c.slug), ['a'])
   assert.deepEqual(filterCatalog([card('x', { title: 'Black holes' }), card('y', { title: 'Tides', tags: ['moon'] })], { q: 'MOON' }).map((c) => c.slug), ['y'])
   assert.ok(SHELF_IDS.includes('topic:ai') && SHELF_IDS.includes('quick-hits'))

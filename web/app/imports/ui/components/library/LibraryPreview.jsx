@@ -32,7 +32,7 @@ export default function LibraryPreview({ itemId = null, version = null, content 
   // A copy: the publish dialog hands in the slate being published, and drawing it must never change it.
   const shown = React.useMemo(() => (loaded && loaded.kind !== 'integration' ? structuredClone(loaded) : null), [loaded])
   return (
-    <Box ref={box} aria-hidden="true" inert="" data-testid="library-preview" sx={{ position: 'relative', height }}>
+    <Box ref={box} aria-hidden="true" inert data-testid="library-preview" sx={{ position: 'relative', height }}>
       {shown && <LibraryStill itemId={`${itemId || 'preview'}${version ? `@${version}` : ''}`} content={shown} title={title} height={height} eager />}
       {!shown && (
         <Typography variant="caption" color="text.secondary" sx={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center' }}>

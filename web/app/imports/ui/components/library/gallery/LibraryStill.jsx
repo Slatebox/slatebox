@@ -98,7 +98,8 @@ export default function LibraryStill({ itemId, content, title, label, height = 1
       data-state={state}
       sx={{ position: 'relative', ...(fitShape ? fittedBox : { height }), borderRadius: 1.5, overflow: 'hidden', bgcolor: 'background.default', border: 1, borderColor: 'divider' }}
     >
-      <Box ref={host} sx={{ position: 'absolute', inset: 0, pointerEvents: 'none', '& svg': { display: 'block' } }} />
+      {/* (a picture, wherever it stands: its notes are the canvas's own, which the Tab key goes into) */}
+      <Box ref={host} inert sx={{ position: 'absolute', inset: 0, pointerEvents: 'none', '& svg': { display: 'block' } }} />
       {state !== 'drawn' && (
         <Typography variant="caption" color="text.secondary" sx={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', px: 2, textAlign: 'center' }}>
           {state === 'failed' ? 'The picture could not be drawn.' : state === 'empty' ? 'Nothing to show yet.' : 'Drawing…'}

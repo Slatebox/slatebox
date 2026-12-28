@@ -1,7 +1,7 @@
 // A public slate's first view, in the served HTML of /canvas/<id> (canvas LCP, 2026-12-13). The shell
 // (canvas-shell.mjs) painted the slate's name from the HTML, but on a slate whose first view holds a large text note the
 // note the engine drew later was larger than the name, so it became the largest paint: Lighthouse mobile read LCP 9.3 s
-// on TEST v2.28.0 (walk G, the note "How this board works…"). Now the notes themselves come in the HTML, where the
+// on TEST v2.28.0 (walk G). Now the notes themselves come in the HTML, where the
 // engine will draw them: each note's box, words, basic shape and colors, and the lines between them, framed the way the
 // engine frames a slate it opens (PanZoom.fit: every note in view, 50 px around them, never past 100%).
 //

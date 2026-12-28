@@ -40,6 +40,8 @@ export const SHELVES = Object.freeze([
   Object.freeze({ id: 'quick-hits', title: 'Quick hits', line: `${CATALOG_LIMITS.quickHitMinutes} minutes or less.` }),
 ])
 export const SHELF_IDS = Object.freeze([...SHELVES.map((s) => s.id), ...COURSE_TOPICS.map((t) => `topic:${t.slug}`)])
+/** The courses the start page may put first, those Slatebox has looked at: asked for by that page alone, never shown as a shelf. */
+export const READY_SHELF = 'ready'
 
 // The kit scene a topic wears when its course names none (kit/scenes.mjs ids).
 export const TOPIC_SCENES = Object.freeze({
@@ -290,6 +292,7 @@ export function filterCatalog(cards, { topic = null, shelf = null, q = '', limit
   if (shelf === 'staff-picks') list = list.filter((c) => c.staffPick)
   else if (shelf === 'trending') list = list.filter((c) => c.trending > 0)
   else if (shelf === 'new') list = list.filter((c) => c.isNew)
+  else if (shelf === READY_SHELF) list = list.filter((c) => c.indexable)
   else if (shelf === 'quick-hits') list = list.filter((c) => c.minutes > 0 && c.minutes <= limits.quickHitMinutes)
   else if (shelf?.startsWith('topic:')) list = list.filter((c) => c.topic === shelf.slice(6))
   const words = searchFold(q || '').match(/[\p{L}\p{N}]+/gu) || []

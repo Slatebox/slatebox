@@ -146,7 +146,8 @@ export default function SnapSlate({
   const close = (one) => { try { one?.destroy?.() } catch { /* already gone */ } }
   // The boards it drew go with the card.
   const closeBoards = () => { for (const board of drawn.current ?? []) close(board); drawn.current = [] }
-  // A thumbnail (not the preview you can pan) is a still picture: none of the canvas's controls are said on it.
+  // A thumbnail (not the preview you can pan) is a still picture: none of the canvas's controls are said on it, and
+  // nothing in it takes the keyboard (inert below: React 19 reads inert="" as off).
   useEffect(() => (allowDrag ? undefined : stillPicture(box.current)), [])
   useEffect(() => {
     gone.current = false
@@ -176,6 +177,7 @@ export default function SnapSlate({
   return (
     <Box
       ref={box}
+      inert={!allowDrag}
       sx={{
         visibility: isVisible ? 'visible' : 'hidden',
         width: 'inherit',

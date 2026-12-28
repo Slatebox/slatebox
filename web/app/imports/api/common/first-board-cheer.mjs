@@ -13,16 +13,14 @@ export const FIRST_BOARD_KEY = 'slatebox.firstBoard:'
 export const FIRST_BOARD_DELAY_MS = 600
 /** The most parts the sweep runs across (a board's lanes, or a drawing's first notes). */
 export const FIRST_BOARD_PATH_MAX = 8
-/** The "How this board works" note beside a first board (server/first-slate-board.mjs HOW_NOTE_ID): never in the sweep. */
-export const HOW_NOTE = 'first-run-how'
 
 const notesOf = (slate) => (Array.isArray(slate?.nodes) ? slate.nodes : [])
-  .filter((node) => node?.options?.id && node.options.id !== HOW_NOTE && !node.options.isComment)
+  .filter((node) => node?.options?.id && !node.options.isComment)
 
 /**
  * Whether this slate is a first board to cheer: a first-run slate (options.firstRun) that holds a board nobody has
  * changed yet. A workshop board: its creative revision is still 0. A drawing (typed steps, a welcome's page): the slate
- * has never been saved again (revision 0) and holds at least two notes besides the how-it-works note. A slate that is
+ * has never been saved again (revision 0) and holds at least two notes. A slate that is
  * only the person's words as one note is not a board.
  */
 export function firstBoardDue(slate) {

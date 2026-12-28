@@ -81,7 +81,8 @@ test('the three design links in tips leave every filter visible on a small phone
       await expect(page.locator('[data-make-designs]')).toHaveAccessibleName(new RegExp('^' + kind + ' designs$', 'i'))
       await expect(page.locator('[data-make-starter]').first()).toBeEnabled({ timeout: 20000 })
       await page.evaluate(() => document.fonts.ready)
-      await expect(page.locator('[data-make-group]')).toHaveCount(5)
+      const filters = await page.evaluate(() => { const { infographics, startGoals, env } = window.Meteor.settings.public; return infographics?.on && (startGoals?.infographic || ['dev', 'test', 'stage'].includes(env)) ? 6 : 5 })
+      await expect(page.locator('[data-make-group]')).toHaveCount(filters)
       expect(await wideOfPage(page)).toBeLessThanOrEqual(0)
       expect(await page.locator('[data-make-group]').evaluateAll((chips) => chips.every((chip) => {
         const { left, right, height } = chip.getBoundingClientRect()
@@ -137,8 +138,7 @@ test('the page bar: size, exact size, look, name, another page, files, delete, a
   test.skip(!designs, 'designs are off here')
   const errors = errorsOf(page)
   await door(page)
-  await page.locator('[data-make="empty"], [data-make-everything]').first().click()
-  if (!/canvas/.test(page.url()) && await page.locator('[data-make="empty"]').count()) await page.locator('[data-make="empty"]').click()
+  await page.locator('[data-make="empty"], [data-start-empty]').first().click()
   await onCanvas(page)
   // Add > Page
   await page.locator('.sb-add-dock .MuiSpeedDial-fab').click()
@@ -325,6 +325,140 @@ test('by keyboard alone: type, move over the choices, pick, take it off again', 
   await page.keyboard.press('Backspace')
   await expect(box(page)).toHaveAttribute('aria-label', 'What should we make?')
 })
+
+test('under a filter: one to make, and finished ones of the library to take or to copy', async ({ page }) => {
+  test.skip(!designs, 'designs are off here')
+  const errors = errorsOf(page)
+  await door(page)
+  const row = page.locator('[data-ready-row]')
+  await expect(row.locator('[data-ready]').first()).toBeVisible({ timeout: 30000 })
+  await expect(row.locator('a[href*="/play?run=quick"]')).toHaveCount(1)
+  await expect(page.locator('[data-quick-runs]')).toHaveCount(0)
+  // the infographic and the presentation there are two of our best, each with its own picture
+  await expect(row.locator('img[src^="/images/ready/"]')).toHaveCount(2)
+  await expect.poll(() => row.locator('img').evaluateAll((all) => all.every((img) => img.complete && img.naturalWidth > 0)), { timeout: 15000 }).toBe(true)
+  for (const [id, words] of [['courses', 'Quick run, 10 min'], ['presentations', 'Open a copy'], ['designs', 'Open a copy']]) {
+    await page.locator(`[data-make-group="${id}"]`).click()
+    await expect(page.locator('[data-make-tiles] [data-make]').first()).toBeVisible()
+    const ready = page.locator(`[data-ready-group="${id}"]`)
+    await expect(ready.locator('[data-ready]').first()).toBeVisible({ timeout: 30000 })
+    await expect(ready.locator('[data-ready-act]').first()).toHaveText(words)
+    const heights = await ready.locator('[data-ready]').evaluateAll((all) => all.filter((el) => el.offsetParent).map((el) => Math.round(el.getBoundingClientRect().height)))
+    expect(new Set(heights).size, JSON.stringify(heights)).toBe(1)
+    expect(await wideOfPage(page)).toBeLessThanOrEqual(0)
+    await shot(page, `ready-${id}-1440`)
+  }
+  // Open a copy goes to that one's own page in the library, which makes the copy. Not here: a driven browser asks for none by
+  // itself (LibraryItem.jsx automatedBrowser), so this says where the press goes, not that a copy was made.
+  const slug = await page.locator('[data-ready-group="designs"] [data-ready]').first().getAttribute('data-ready')
+  await expect(page.locator('[data-ready-group="designs"] [data-ready-act]').first()).toHaveAttribute('href', `/library/${slug}?copy=1`)
+  await page.locator('[data-ready-group="designs"] [data-ready-act]').first().click()
+  await expect(page).toHaveURL(new RegExp(`/library/${slug}`), { timeout: 30000 })
+  // All boards: the library on boards alone, however many newer designs it holds
+  await door(page, '?group=boards')
+  await page.locator('[data-ready-group="boards"] [data-ready-all]').click()
+  await expect(page.locator('[data-library-format="board"]')).toHaveText('Boards', { timeout: 30000 })
+  await expect(page.locator('[data-library-card]').first()).toBeVisible({ timeout: 30000 })
+  await expect(page.locator('[data-library-card]').filter({ hasText: 'Make & print' })).toHaveCount(0)
+  expect(errors).toEqual([])
+})
+
+test('all the boards: one of each group on the first page, all of them under Boards, and the words in the box narrow them', async ({ page }) => {
+  test.skip(!designs, 'designs are off here')
+  const errors = errorsOf(page)
+  await door(page)
+  await expect(page.locator('[data-boards-all]')).toHaveText(/^All \d+ boards$/, { timeout: 30000 })
+  await expect(page.locator('[data-board-strip] [data-board]')).toHaveCount(6)
+  const count = Number((await page.locator('[data-boards-all]').textContent()).match(/\d+/)[0])
+  await page.locator('[data-boards-all]').click()
+  const boards = page.locator('[data-ready-group="boards"] [data-board]')
+  await expect(boards).toHaveCount(count)
+  await expect(page.locator('[data-make-group="boards"]')).toBeFocused()
+  const seen = await boards.evaluateAll((all) => all.map((el) => [el.dataset.board, Math.round(el.getBoundingClientRect().height)]))
+  expect(new Set(seen.map(([slug]) => slug)).size, 'none twice').toBe(count)
+  expect(new Set(seen.map(([, high]) => high)).size, JSON.stringify(seen)).toBe(1)
+  expect(await wideOfPage(page)).toBeLessThanOrEqual(0)
+  await shot(page, 'ready-boards-1440')
+  await box(page).fill('swot')
+  await expect(boards).toHaveCount(1)
+  await expect(page.locator('[data-boards-said]')).toHaveText(`1 of ${count} boards`)
+  await expect(boards).toHaveAttribute('href', '/library/swot-analysis?copy=1')
+  await expect(boards.locator('img')).toHaveJSProperty('complete', true)
+  expect(await boards.locator('img').evaluate((img) => img.naturalWidth)).toBeGreaterThan(0)
+  await boards.click()
+  await expect(page).toHaveURL(/\/library\/swot-analysis/, { timeout: 30000 })
+  expect(errors).toEqual([])
+})
+
+test('a new board holds nothing that explains it', async ({ page }) => {
+  test.skip(!designs, 'designs are off here')
+  await door(page)
+  await page.locator('[data-make="week"]').click()
+  await onCanvas(page)
+  await expect.poll(async () => (await notes(page)).length, { timeout: 60000 }).toBeGreaterThan(3)
+  expect(JSON.stringify(await notes(page))).not.toMatch(/how (this|it) (board )?works|drag|ask slatebox|undo/i)
+})
+
+test('on a phone a board just made is ready to change, with no notice over it', async ({ browser }) => {
+  test.skip(!designs, 'designs are off here')
+  const context = await browser.newContext(phone), page = await context.newPage()
+  await door(page)
+  await page.locator('[data-make="week"]').tap()
+  await onCanvas(page)
+  await expect(page.locator('.sb-canvas-bar [data-phone-mode="edit"]')).toHaveText('Done', { timeout: 30000 })
+  expect(await page.evaluate(() => window.slate.v2.isReadOnly())).toBe(false)
+  await expect(page.getByTestId('phone-app-banner')).toHaveCount(0)
+  await shot(page, 'board-made-390')
+  await context.close()
+})
+
+test('the keyboard goes from card to card and never into a picture; Back brings the filter and the words', async ({ page }) => {
+  test.skip(!designs, 'designs are off here')
+  await door(page, '?group=boards')
+  await expect(page.locator('[data-ready-group="boards"] a[data-board]').first()).toBeVisible({ timeout: 30000 })
+  await page.locator('[data-ready-all]').focus()
+  for (const group of await page.locator('[data-board-group]').evaluateAll((all) => all.map((el) => el.dataset.boardGroup))) {
+    await page.keyboard.press('Tab')
+    expect(await page.evaluate(() => document.activeElement.closest('[data-board-group]')?.dataset.boardGroup), 'one stop for each group').toBe(group)
+  }
+  for (const id of ['presentations', 'designs']) {
+    await door(page, '?group=' + id)
+    await expect(page.locator(`[data-ready-group="${id}"] [data-ready]`).first()).toBeVisible({ timeout: 30000 })
+    await page.locator('[data-ready-all]').focus()
+    const stops = await page.locator(`[data-ready-group="${id}"] [data-ready]`).evaluateAll((all) => all.filter((el) => el.offsetParent).length * 2)
+    for (let i = 0; i < stops; i++) {
+      await page.keyboard.press('Tab')
+      expect(await page.evaluate(() => document.activeElement.matches('[data-ready-open], [data-ready-act]')), `${id}: press ${i + 1}`).toBe(true)
+    }
+    await page.keyboard.press('Tab')
+    expect(await page.evaluate(() => Boolean(document.activeElement.closest('[data-ready-group]'))), `${id}: past the cards`).toBe(false)
+  }
+  await door(page)
+  await page.locator('[data-make-group="boards"]').click()
+  await box(page).fill('retro')
+  await page.locator('[data-ready-group="boards"] a[data-board]').first().click()
+  await expect(page).toHaveURL(/\/library\//, { timeout: 30000 })
+  await page.goBack()
+  await expect(page.locator('[data-make-group="boards"]')).toHaveAttribute('aria-pressed', 'true', { timeout: 30000 })
+  await expect(box(page)).toHaveValue('retro')
+})
+
+for (const [name, view] of [['1440', { viewport: { width: 1440, height: 900 } }], ['768', { viewport: { width: 768, height: 1024 } }], ['390', phone]]) {
+  test(`a link to a filter moves nothing as its finished ones come, at ${name}`, async ({ browser }) => {
+    test.skip(!designs, 'designs are off here')
+    for (const id of ['courses', 'presentations', 'designs', 'boards']) {
+      const context = await browser.newContext(view), page = await context.newPage()
+      await page.addInitScript(() => { window.__moved = []; new PerformanceObserver((list) => { for (const e of list.getEntries()) if (!e.hadRecentInput) window.__moved.push([e.value, e.sources.map((s) => (s.node?.textContent ?? '').slice(0, 60))]) }).observe({ type: 'layout-shift', buffered: true }) })
+      await door(page, '?group=' + id)
+      await expect(page.locator(`[data-ready-group="${id}"] [data-ready]`).first()).toBeVisible({ timeout: 30000 })
+      await expect(page.locator('[data-start-picture]')).toBeVisible()
+      await page.waitForTimeout(800)
+      const moved = await page.evaluate(() => window.__moved)
+      expect(moved.reduce((sum, [value]) => sum + value, 0), `${id}: ${JSON.stringify(moved)}`).toBeLessThanOrEqual(0.005)
+      await context.close()
+    }
+  })
+}
 
 test('boards, talks and courses: how many presses', async ({ page }) => {
   test.skip(!designs, 'designs are off here')

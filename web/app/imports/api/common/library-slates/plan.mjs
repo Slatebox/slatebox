@@ -204,7 +204,7 @@ export function roadmapDrawing() {
     }
   })
   for (const [from, to] of ROADMAP_WAITS) d.connect(`rm-work-${from}`, `rm-work-${to}`, { lineColor: '#7c3aed', lineDash: 'dashed', label: 'waits on this' })
-  // At the side: risks, what waits for later, and how to use the page.
+  // At the side: risks, what waits for later, and the decisions the quarter needs.
   const side = { x: SIDE_X, width: ROADMAP_WIDTH - SIDE_X }
   section(d, {
     id: 'rm-risks', ...side, y: 160, height: 300, title: 'Risks to watch', icon: 'bolt', color: '#be123c', tint: '#fff1f2', fontSize: 17,
@@ -215,8 +215,8 @@ export function roadmapDrawing() {
     body: '• a phone app\n• custom reports\n• a dark theme\nwritten down so nobody asks twice',
   })
   section(d, {
-    id: 'rm-how', ...side, y: 708, height: 344, title: 'How to use it', icon: 'pointer', color: '#0f766e', tint: '#f0fdfa', fontSize: 16,
-    body: '1. Write your own outcomes first: each one a number you can check.\n2. Drag each card to the weeks it really takes; stretch it to change its length.\n3. Draw a dashed line when one piece of work waits on another.\n4. Ask the agent to "check this roadmap against our outcomes" for work that serves none of them.',
+    id: 'rm-decide', ...side, y: 708, height: 344, title: 'Decisions we need', icon: 'pointer', color: '#0f766e', tint: '#f0fdfa', fontSize: 17,
+    body: '• by July 10: who signs off the new prices\n• by August 1: which customers try the guided first project first\n• by August 20: do we launch in one day, or a tenth of the teams at a time?\n• by September 15: what moves to the next quarter',
   })
   return { plans: d.plans('Drew a quarterly roadmap'), bounds: d.bounds() }
 }

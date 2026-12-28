@@ -11,7 +11,8 @@ import {
   cardAnswer, keywordPlan, fallbackPlanOf, validWith,
 } from '../web/app/imports/api/common/first-slate.mjs'
 import { firstRunStarters, firstStarterWorks } from '../web/app/imports/api/common/first-slate-starters.mjs'
-import { clearOfHolidays, firstSlateContent, firstWorkshop, rebuiltNoteLines } from '../web/app/server/first-slate-board.mjs'
+import { boardSays, whatItDoes } from '../web/app/imports/api/common/board-says.mjs'
+import { clearOfHolidays, firstSlateContent, firstWorkshop } from '../web/app/server/first-slate-board.mjs'
 import { isoAt } from 'slateboxjs/workshops/rules'
 import { businessBoardFromBrief } from '../web/app/imports/api/common/business-board-brief.mjs'
 import { launchPlanOpener } from '../web/app/imports/api/common/launch-plan-brief.mjs'
@@ -66,11 +67,14 @@ test('every answer, Skip and every own-words route builds a board that passes th
   assert.equal(answers.length, 3 + 3 + 1 + 1 + 1 + 3 + 3 + 2 + 1)
   for (const plan of plans) {
     const content = firstSlateContent(plan, { today })
+    // nothing on it explains Slatebox (owner, 2026-12-28: "they should never be added"): the board, or their own steps
+    assert.doesNotMatch(JSON.stringify(content.nodes), /this (?:board|slate) works|ask slatebox|you can drag/i, plan.key)
     if (plan.board.kind === 'steps') { assert.equal(content.creative, undefined); assert.ok(content.nodes.length >= 2); continue }
     const workshop = validateWorkshop(content.creative.model.workshop)
     assert.ok(workshop.cards.length > 0 || workshop.kind === 'budget' || plan.board.kind === 'lanes', plan.key + ' has cards')
-    assert.equal(content.nodes.length, 1, plan.key + ' has its note')
-    assert.match(content.nodes[0].options.text, /^How this board works\n/)
+    assert.deepEqual(content.nodes, [], plan.key + ' stands alone')
+    assert.deepEqual(content.options.workshopOrigin, { x: 40, y: 40 }, plan.key + ' stands where the slate starts')
+    assert.doesNotMatch(workshop.cards.map(card => card.label).join(' | '), /drag me|try a 4th|make a card|first task here/i, plan.key)
     assert.equal(content.options.firstRun.v, 1)
     assert.equal(content.options.firstRun.starters.length, 3)
     assert.ok(new TextEncoder().encode(JSON.stringify(content)).length < 64 * 1024, plan.key + ' is under 64 KB')
@@ -307,16 +311,24 @@ test('starter 1 on the ship paths rebuilds from that board’s own tasks', () =>
   assert.ok(rebuilt.cards.some(card => card.label === 'Client review'))
 })
 
-test('a rebuilt board’s note names its own tasks', () => {
+test('“What can this do?” says what each board does by itself, about the board as it is now', () => {
   const plan = businessBoardFromBrief('Plan a launch for day 18: Spec 2 days, Build 4 days after Spec, Ship 1 day after Build')
-  assert.deepEqual(rebuiltNoteLines(plan), ['Drag Spec later and Build and Ship move with it.', 'The red line is launch day; nothing may cross it.'])
-  assert.doesNotMatch(rebuiltNoteLines(businessBoardFromBrief('Split a 1.2M budget across Product, Sales and Marketing')).join(' '), /400k/)
-  assert.match(rebuiltNoteLines(businessBoardFromBrief('Split a 1.2M budget across Product, Sales; Product at least 400k')).join(' '), /Product can’t drop below 400k/)
+  assert.deepEqual(boardSays(plan).slice(0, 2), ['Drag Spec later and Build and Ship move with it.', 'The red line is launch day.'])
+  assert.doesNotMatch(boardSays(businessBoardFromBrief('Split a 1.2M budget across Product, Sales and Marketing')).join(' '), /400k/)
+  assert.match(boardSays(businessBoardFromBrief('Split a 1.2M budget across Product, Sales; Product at least 400k')).join(' '), /The total stays fixed.*Product can’t drop below 400k/)
+  // the weekly board: every line the note beside it had (its limit, its order, its bin, how to move and rename a card)
+  const week = whatItDoes(firstWorkshop(firstSlatePlan({ job: 'week', with: 'team' }), { today }))
+  for (const said of [/Doing holds 3\./, /Cards move one column at a time\./, /Won['’]t do archives cards/, /Drag a card across/, /Type on a card or a name to change it\./]) assert.match(week, said)
+  // and every one-click board says how it works, then how to rename
+  for (const answer of answers) {
+    const says = boardSays(firstWorkshop(firstSlatePlan(answer), { today }))
+    assert.ok(says.length >= 2 && new Set(says).size === says.length, JSON.stringify([answer, says]))
+  }
 })
 
-test('no starter or note says workshop, sets cash, or names a joke company', () => {
-  const words = JSON.stringify([...answers.map(answer => firstSlatePlan(answer)), ...common.map(text => firstTextPlan(text))].map(plan => [plan.starters, plan.note, plan.board.brief ?? null, plan.board.cards ?? null]))
-  assert.doesNotMatch(words, /Rename the workshop|cash and burn|Acme|Globex|Initech|Hooli|Umbrella/)
+test('no starter says workshop, asks for a stand-in such as your first task, sets cash, or names a joke company', () => {
+  const words = JSON.stringify([...answers.map(answer => firstSlatePlan(answer)), ...common.map(text => firstTextPlan(text))].map(plan => [plan.starters, plan.board.brief ?? null, plan.board.cards ?? null]))
+  assert.doesNotMatch(words, /called your|a step of your own|in a few words|with your customer|paste a customer quote|Rename the workshop|cash and burn|Acme|Globex|Initech|Hooli|Umbrella/)
   const feedback = firstWorkshop(firstSlatePlan({ job: 'feedback' }), { today })
   assert.ok(feedback.cards.filter(card => card.source).every(card => !/Acme|Globex|Initech|Hooli|Umbrella/.test(card.source)))
   assert.ok(new Set(feedback.cards.map(card => card.source).filter(Boolean)).size >= 5)
@@ -348,11 +360,10 @@ test('Skip names no one to invite; the share label stays short on a narrow heade
   assert.equal(firstShareLabel({ share: 'team', shareSeen: true }), 'Share')
 })
 
-test('typed steps get the note too, with the steps to its right', () => {
+test('typed steps stand alone, from the corner of the slate', () => {
   const content = firstSlateContent(firstTextPlan('Request comes in → Triage → Close'), { today })
-  assert.equal(content.nodes[0].options.id, 'first-run-how')
-  assert.match(content.nodes[0].options.text, /Each step is a note/)
-  assert.ok(content.nodes.slice(1).every(node => node.options.xPos > 40 + 280))
+  assert.deepEqual(content.nodes.map(node => node.options.text), ['Request comes in', 'Triage', 'Close'])
+  assert.ok(Math.min(...content.nodes.map(node => node.options.xPos)) < 200)
 })
 
 test('how the answer was given is read on the server, not taken from the page', async () => {
@@ -429,7 +440,7 @@ test('a link that says what they want (?say=) opens the first run with their wor
   assert.equal((page.match(/\bsaid\b/g) || []).length, 3, 'said is only read into the field')
 })
 
-test('launch-day welcome: Show HN and Product Hunt arrivals are greeted by name, with the ecosystem slate one click away', async () => {
+test('launch-day welcome: Show HN and Product Hunt arrivals are greeted by name, and named no slate', async () => {
   const { creationRoute, launchWelcome, WELCOME_KEYS } = await import('../web/app/imports/api/common/first-slate-route.mjs')
   const { firstRunGreeting, FIRST_RUN_GREETING } = await import('../web/app/imports/api/common/first-slate-starters.mjs')
   // our own tags, any case, and the sites as referrers
@@ -440,12 +451,10 @@ test('launch-day welcome: Show HN and Product Hunt arrivals are greeted by name,
   // the site passes a visit from HN on as ref=news.ycombinator.com
   assert.equal(launchWelcome({ search: '?ref=news.ycombinator.com&utm_campaign=site-home' })?.key, 'hn')
   assert.equal(launchWelcome({ search: '?ref=producthunt.com' })?.key, 'producthunt')
-  // the welcome is "Where Slatebox fits" (welcome-ecosystem.mjs, no agent call), with its line while it opens
+  // who it is and nothing more: they are asked like everyone else
   const hn = launchWelcome({ search: '?ref=hn' })
-  assert.equal(hn.slate, 'ecosystem')
-  assert.equal(hn.job, undefined)
-  assert.equal(hn.loading, 'Welcome, Hacker News. Opening a live slate, no sign-up…')
-  assert.equal(launchWelcome({ search: '?ref=producthunt' }).slate, 'ecosystem')
+  assert.deepEqual(hn, { key: 'hn', name: 'Hacker News' })
+  assert.deepEqual(launchWelcome({ search: '?ref=producthunt' }), { key: 'producthunt', name: 'Product Hunt' })
   // nobody else: other tags, other referrers, a tag that is not ours beats the referrer, members, a tab already welcomed
   assert.equal(launchWelcome({}), null)
   assert.equal(launchWelcome({ search: '?ref=github' }), null)
@@ -476,7 +485,7 @@ test('launch-day welcome: Show HN and Product Hunt arrivals are greeted by name,
   assert.equal(firstRunGreeting({ welcome: 'other' }), FIRST_RUN_GREETING)
   assert.equal(firstRunGreeting(null), FIRST_RUN_GREETING)
   // copy: no "AI", no all-caps tokens
-  for (const line of [hn.loading, firstRunGreeting({ welcome: 'hn' })]) {
+  for (const line of [firstRunGreeting({ welcome: 'hn' })]) {
     assert.doesNotMatch(line, /\bAI\b/)
     assert.doesNotMatch(line, /[A-Z]{3,}/)
   }
@@ -486,10 +495,9 @@ test('launch-day welcome: the server keeps only the welcome key on the first-run
   const fs = await import('node:fs')
   const method = fs.readFileSync(new URL('../web/app/server/methods/first-slate.js', import.meta.url), 'utf8')
   assert.match(method, /welcome: Match\.Optional\(Match\.OneOf\(null, \.\.\.WELCOME_KEYS\)\)/)
-  assert.match(method, /content\.options\.firstRun\.welcome = answer\.welcome/)
-  // a welcome builds its own slate, whatever job it names; every other answer its plan, as before
-  assert.match(method, /const plan = answer\.welcome \? null : planOfAnswer\(answer\)/)
-  assert.match(method, /welcomeSlateContent\(\{ welcome: answer\.welcome, origin: Meteor\.absoluteUrl\(\) \}\)/)
+  // a page of an older bundle that still asks for the welcome's own slate gets the example board, and none about Slatebox
+  assert.match(method, /const plan = planOfAnswer\(answer\.welcome \? \{ via: 'skip' \} : answer\)/)
+  assert.doesNotMatch(method, /welcomeSlateContent/)
   const content = firstSlateContent(firstSlatePlan({ job: 'ship', with: 'team' }))
   assert.ok(content.options.firstRun, 'the launch plan carries options.firstRun for the greeting')
   const page = fs.readFileSync(new URL('../web/app/imports/ui/components/workshop/WorkshopConversation.jsx', import.meta.url), 'utf8')
@@ -610,8 +618,7 @@ test('the start page: one text entry, an example board instead of Skip, and Lear
   assert.match(page, /\{!oneDoor && <ButtonBase data-start-talk=""/, 'no second door to the same talk when the field opens it')
   assert.match(page, /\.\.\.\(oneDoor && \{ 'data-start-talk': '' \}\)/, 'the field keeps the talk marker (first-load, focus return)')
   assert.doesNotMatch(page, />Skip</)
-  // (a launch-day welcome names its own example board: growth/funnel-dropoffs-1216)
-  assert.match(page, /data-start-example="">\{welcome \? WELCOME_EXAMPLE : 'Show me an example board'\}<\/Button>/)
+  assert.match(page, /data-start-example="">Show me an example board<\/Button>/)
   assert.ok(page.indexOf('{JOBS.map(') < page.indexOf('<EnterpriseSlot name="start.live"'), 'Live folded into More ways to start')
   // the extras: ref-aware order
   assert.deepEqual(startExtras({}), ['learn', 'present'])
@@ -634,20 +641,19 @@ test('the start page: one text entry, an example board instead of Skip, and Lear
 // growth/funnel-dropoffs-1216: on PROD (7 days to 2026-12-16) the 18 people whose first slate was the launch-day welcome
 // page, opened for them before they chose anything (17 from Product Hunt), built nothing of their own but 1, and none
 // activated or signed up; the 38 who answered "What should your first slate do?" built 13, activated 6, signed up 5.
-// So a welcome arrival is asked like everyone else, greeted by name, with "Where Slatebox fits" as the example board.
-test('launch-day welcome: the start page asks first; the welcome slate opens only from its example button', async () => {
+// So a welcome arrival is asked like everyone else, greeted by name.
+test('launch-day welcome: the start page asks first, and no slate about Slatebox is made', async () => {
   const { readFileSync } = await import('node:fs')
   const { launchWelcome, creationRoute } = await import('../web/app/imports/api/common/first-slate-route.mjs')
   // the start page's words for them live in welcome-start.mjs, read only by the start page's own chunk (r26-1216)
-  const { WELCOME_EXAMPLE, welcomeLine } = await import('../web/app/imports/api/common/welcome-start.mjs')
+  const { welcomeLine } = await import('../web/app/imports/api/common/welcome-start.mjs')
   const ph = launchWelcome({ search: '?ref=producthunt' })
   const phLine = welcomeLine(ph.name)
   assert.equal(phLine, 'Welcome, Product Hunt. Say what you need, or pick a job below. No account needed.')
   assert.equal(welcomeLine(launchWelcome({ referrer: 'https://news.ycombinator.com/item?id=1' }).name), 'Welcome, Hacker News. Say what you need, or pick a job below. No account needed.')
-  assert.equal(WELCOME_EXAMPLE, 'See where Slatebox fits')
   const route = readFileSync(new URL('../web/app/imports/api/common/first-slate-route.mjs', import.meta.url), 'utf8')
   assert.doesNotMatch(route, /See where Slatebox fits|No account needed/, 'the start page\'s welcome words stay out of the first download')
-  for (const line of [phLine, WELCOME_EXAMPLE]) { assert.doesNotMatch(line, /\bAI\b/); assert.doesNotMatch(line, /[A-Z]{3,}/) }
+  for (const line of [phLine]) { assert.doesNotMatch(line, /\bAI\b/); assert.doesNotMatch(line, /[A-Z]{3,}/) }
   // the start page, not a blank slate: the route is still 'first'
   assert.equal(creationRoute({ search: '?ref=producthunt' }), 'first')
   const page = readFileSync(new URL('../web/app/imports/ui/pages/FirstSlate.jsx', import.meta.url), 'utf8')
@@ -656,10 +662,10 @@ test('launch-day welcome: the start page asks first; the welcome slate opens onl
   assert.ok(onLoad.length > 20, 'the on-load effect is found')
   assert.doesNotMatch(onLoad, /welcome/)
   assert.match(onLoad, /create\(\{ \.\.\.linked, via: 'deeplink' \}\)/)
-  // the example button opens the welcome slate for a welcome arrival, the default example board otherwise
-  assert.match(page, /const skip = \(\) => \(welcome \? create\(\{ via: 'deeplink', welcome: welcome\.key \}\) : create\(\{ via: 'skip' \}\)\)/)
-  assert.match(page, /data-start-example="">\{welcome \? WELCOME_EXAMPLE : 'Show me an example board'\}<\/Button>/)
+  // the example button opens the same example board for everybody
+  assert.match(page, /const skip = \(\) => create\(\{ via: 'skip' \}\)/)
+  assert.match(page, /data-start-example="">Show me an example board<\/Button>/)
   // and the line under the question greets them by name
-  assert.match(page, /import \{ WELCOME_EXAMPLE, welcomeLine \} from '\.\.\/\.\.\/api\/common\/welcome-start\.mjs'/)
+  assert.match(page, /import \{ welcomeLine \} from '\.\.\/\.\.\/api\/common\/welcome-start\.mjs'/)
   assert.match(page, /\{returning \? 'Say what you need, or pick a job below\.' : welcome \? welcomeLine\(welcome\.name\) : 'Say what you need, or pick a job below\. No account needed\.'\}/)
 })

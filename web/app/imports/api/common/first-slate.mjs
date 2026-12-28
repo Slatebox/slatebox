@@ -5,8 +5,7 @@ import { WORDS_SAID, fitsWords } from './words-limit.mjs'
 // The signed-out "Create slate" first run (/new with no hash): one question, eight jobs, a second
 // one-click question for five of them, an own-words row, and Skip. Each answer names one plan: the
 // board it opens (a business brief, a library preset or sample with its cards, typed steps or lanes),
-// its title, the two lines of its "How this board works" note, three Ask Slatebox starters, and who
-// Share invites. Pure data and reading: no engine import, so the page that asks loads nothing heavy.
+// its title, three Ask Slatebox starters, and who Share invites. Pure data and reading: no engine import, so the page that asks loads nothing heavy.
 // The server builds the board from the plan (server/first-slate-board.mjs) with no agent call.
 
 export const FIRST_SLATE_VERSION = 1
@@ -67,13 +66,9 @@ const ADD_NNL = add('Add a now next later board')
 const ADD_GOLIVE = add('Add a customer go-live')
 const ADD_TEAM = add('Add a team board')
 
-// A launch plan's note: which task to drag, and what waits on it (first-slate-board.mjs writes it again
-// from the new board when "Make it yours" rebuilds the board in place).
-export const launchNote = (first, rest) => ['Drag ' + first + ' later and ' + rest + ' move with it.', 'The red line is launch day; nothing may cross it.']
 // "Make it yours": each plan's own tasks, shorter, with the part a person swaps selected.
 const ownPlan = (day, steps) => starter('Plan a launch for day ' + day + ': ' + steps, steps, 'brief')
 const cards = (lane, ...labels) => labels.map(label => ({ lane, label }))
-const weekNote = ['Doing holds 3. Cards move one column at a time; Won’t do is the bin.', 'Drag a card across, or ask Slatebox to move one.']
 
 /**
  * Every answer's plan, by "job.with" (or the job alone). Dates count from next Monday, in workdays.
@@ -82,96 +77,76 @@ const weekNote = ['Doing holds 3. Cards move one column at a time; Won’t do is
 const PLANS = {
   'ship.team': { title: 'Launch plan', board: { kind: 'brief', dated: true,
     brief: 'Plan a launch for day 25: Scope 2 days on Product, Design 4 days after Scope on Product, Build 6 days after Design on Engineering, QA 2 days after Build on Engineering, Launch copy 2 days on Marketing, Announce 1 day after QA on Marketing' },
-    note: launchNote('Build', 'QA and Announce'),
     starters: [ownPlan(18, 'Design 4 days on Product, Build 6 days after Design on Engineering, QA 2 days after Build on Engineering'), edit('Make Build 8 days'), ADD_RETRO], share: 'team' },
   'ship.me': { title: 'My launch plan', board: { kind: 'brief', dated: true,
     brief: 'Plan a launch for day 18: Outline 2 days on Me, Draft 4 days after Outline on Me, Review 2 days after Draft on Reviewer, Polish 2 days after Review on Me, Publish 1 day after Polish on Me' },
-    note: launchNote('Draft', 'Review, Polish and Publish'),
     starters: [ownPlan(18, 'Outline 2 days on Me, Draft 4 days after Outline on Me, Publish 1 day after Draft on Me'), edit('Make Draft 6 days'), ADD_NNL], share: null },
   'ship.client': { title: 'Client delivery plan', board: { kind: 'brief', dated: true,
     brief: 'Plan a launch for day 25: Kickoff 1 day on Us, Draft 5 days after Kickoff on Us, Client review 3 days after Draft on Client, Revisions 3 days after Client review on Us, Sign-off 1 day after Revisions on Client' },
-    note: launchNote('Draft', 'Client review, Revisions and Sign-off'),
     starters: [ownPlan(20, 'Kickoff 1 day on Us, Draft 5 days after Kickoff on Us, Client review 3 days after Draft on Client, Sign-off 1 day after Client review on Client'), edit('Make Client review 5 days'), ADD_GOLIVE], share: 'client' },
 
   'week.team': { title: 'Our week', board: { kind: 'preset', preset: 'team-board',
     cards: [...cards('todo', 'Write the weekly update', 'Review open requests', 'Fix the top customer issue', 'Prep the demo'), ...cards('doing', 'Plan next sprint')] },
-    note: weekNote, starters: [edit('Add a card called your first task to To do', 'your first task'), edit('Move Prep the demo to Doing'), ADD_RETRO], share: 'team' },
+    starters: [edit('Add Book the team lunch to To do', 'Book the team lunch'), edit('Move Prep the demo to Doing'), ADD_RETRO], share: 'team' },
   'week.me': { title: 'My week', board: { kind: 'preset', preset: 'team-board',
     lanes: [['todo', 'To do'], ['doing', 'Doing'], ['done', 'Done']], capacity: { doing: 2 },
     cards: cards('todo', 'Inbox to zero', 'Finish the proposal', 'Book 1:1s', 'Plan next week') },
-    note: ['Doing holds 2, so finish before you start.', 'Cards move one column at a time.'],
-    starters: [edit('Add a card called your first task to To do', 'your first task'), edit('Move Plan next week to Doing'), ADD_NNL], share: null },
+    starters: [edit('Add Call the dentist to To do', 'Call the dentist'), edit('Move Plan next week to Doing'), ADD_NNL], share: null },
   'week.client': { title: 'Client work', board: { kind: 'preset', preset: 'team-board',
     lanes: [['todo', 'Requested'], ['doing', 'In progress'], ['review', 'With client'], ['done', 'Done']],
     cards: cards('todo', 'Homepage copy', 'Logo files', 'Launch checklist') },
-    note: ['In progress holds 3. Work moves one column at a time, so nothing skips the client.', 'Share it with your client so both sides see where things are.'],
-    starters: [edit('Add a card called your first request to Requested', 'your first request'), edit('Move Launch checklist to In progress'), ADD_GOLIVE], share: 'client' },
+    starters: [edit('Add Pricing page copy to Requested', 'Pricing page copy'), edit('Move Launch checklist to In progress'), ADD_GOLIVE], share: 'client' },
 
   deals: { title: 'Pipeline', board: { kind: 'brief', brief: 'Make a sales pipeline with Clinic chain 40k, Regional bank 25k, Retail group 60k, Design studio 15k, target 250k' },
-    note: ['These deals are examples. The forecast is each deal times its stage’s odds.', 'Proposal holds 3; deals move one stage at a time.'],
     starters: [starter('Make a sales pipeline with Clinic chain 40k, Regional bank 25k, Retail group 60k, target 250k', 'Clinic chain 40k, Regional bank 25k, Retail group 60k', 'brief'), edit('Move Regional bank to Qualified'), ADD_GOLIVE], share: null },
 
   golive: { title: 'Customer go-live', board: { kind: 'sample', sample: 'go-live' },
-    note: ['Their steps and yours, on workdays.', 'Share it with your customer so both sides see the date.'],
-    starters: [edit('Rename the board to our go-live with your customer', 'your customer'), edit('Make Security review 5 days'), ADD_RETRO], share: 'client' },
+    starters: [edit('Rename the board to Clinic chain go-live', 'Clinic chain'), edit('Make Security review 5 days'), ADD_RETRO], share: 'client' },
 
   feedback: { title: 'Customer feedback', board: { kind: 'sample', sample: 'sort-evidence',
     // Plain example customers in place of the sample's made-up company names (each still one customer).
     sources: { Acme: 'Clinic chain', Globex: 'Regional bank', Initech: 'Design studio', Umbrella: 'Retail group', Hooli: 'Law firm' } },
-    note: ['Piles re-rank by how many customers said it.', 'These quotes are examples; paste yours.'],
-    starters: [edit('Add a card called paste a customer quote to Onboarding', 'paste a customer quote'), edit('Move I don’t trust the numbers to Reporting'), add('Add a discovery tree')], share: null },
+    starters: [edit('Add a note called The first login took an hour to Onboarding', 'The first login took an hour'), edit('Move I don’t trust the numbers to Reporting'), add('Add a discovery tree')], share: null },
 
   'lookback.team': { title: 'Retro', board: { kind: 'preset', preset: 'retro',
     cards: [...cards('well', 'Shipped on time'), ...cards('change', 'Too many meetings'), ...cards('try', 'Pair on reviews')] },
-    note: ['Each column holds 3, so pick what matters.', 'Present walks the team through it.'],
-    starters: [edit('Add a card called what went well to Went well', 'what went well'), edit('Move Too many meetings to Try'), ADD_TEAM], share: 'team' },
+    starters: [edit('Add Fewer late nights to Went well', 'Fewer late nights'), edit('Move Too many meetings to Try'), ADD_TEAM], share: 'team' },
   'lookback.broke': { title: 'Incident review', board: { kind: 'sample', sample: 'incident-review',
     relabel: { outage: 'What broke and when', certificate: 'What we saw first', rollback: 'Why it reached customers', 'rota-alerts': 'Add an alert for it', 'script-rollback': 'Make the fix stick' },
     reparent: { 'rota-alerts': 'certificate' }, remove: ['alert-inbox', 'status-page'] },
-    note: ['Causes sit under the problem, and fixes under their causes.', 'Write what happened first; ask Slatebox to add a cause or a fix.'],
-    starters: [edit('Add a cause called Missing alert', 'Missing alert'), edit('Rename the board to what broke, in a few words', 'what broke, in a few words'), ADD_TEAM], share: 'team' },
+    starters: [edit('Add a cause called Missing alert', 'Missing alert'), edit('Rename the board to Sign-up outage', 'Sign-up outage'), ADD_TEAM], share: 'team' },
   'lookback.me': { title: 'Break it down', board: { kind: 'sample', sample: 'break-down',
     relabel: { problem: 'The stubborn problem', 'drop-off': 'Why does it happen?', 'price-rise': 'What makes it worse?', 'needs-engineer': 'And why is that?', guided: 'One small thing to try', survey: 'Ask someone who solved it' },
     remove: ['free-tier'] },
-    note: ['Ask why, then why again, until you reach something you can change.', 'Put a fix under the cause it answers.'],
-    starters: [edit('Add a cause called Not enough time', 'Not enough time'), edit('Rename the board to the problem, in a few words', 'the problem, in a few words'), ADD_NNL], share: null },
+    starters: [edit('Add a cause called Not enough time', 'Not enough time'), edit('Rename the board to Why mornings run late', 'Why mornings run late'), ADD_NNL], share: null },
 
   'money.team': { title: 'Budget', board: { kind: 'brief', brief: 'Split a 1.2M budget across Product, Sales, Marketing and Operations; Product at least 400k' },
-    note: ['The total stays fixed: give one team more and the rest give way.', 'Product can’t drop below 400k.'],
     starters: [starter('Split a 1.2M budget across Product, Sales and Marketing', '1.2M', 'brief'), edit('Move $50k from Sales to Marketing'), add('Add a hiring plan')], share: null },
   'money.personal': { title: 'My budget', board: { kind: 'brief', brief: 'Split a 60k budget across Rent, Savings, Travel and Everyday; Savings at least 10k' },
-    note: ['The total stays fixed: give one line more and the rest give way.', 'Savings can’t drop below 10k.'],
     starters: [starter('Split a 60k budget across Rent, Savings and Everyday', '60k', 'brief'), edit('Move $5k from Travel to Savings'), ADD_NNL], share: null },
   'money.hires': { title: 'Hiring plan and runway', board: { kind: 'sample', sample: 'hiring-plan' },
-    note: ['These numbers are examples. Move a hire and runway updates.', 'Rename a hire by typing on it, or ask Slatebox to change one.'],
-    starters: [edit('Rename the board to our hiring plan', 'our hiring plan'), edit('Make Designer 4 weeks'), starter('Split a 1.2M budget across Engineering, Product and Sales', 'Engineering, Product and Sales', 'brief')], share: null },
+    starters: [edit('Rename the board to Hiring for the new team', 'Hiring for the new team'), edit('Make Designer 4 weeks'), starter('Split a 1.2M budget across Engineering, Product and Sales', 'Engineering, Product and Sales', 'brief')], share: null },
 
   'plan.school': { title: 'This term', board: { kind: 'preset', preset: 'now-next-later',
     cards: [...cards('now', 'Read chapters 4 and 5', 'Problem set 3'), ...cards('next', 'Essay outline', 'Lab report'), ...cards('later', 'Final review')] },
-    note: ['Next holds 3, so the list stays honest.', 'Drag a card to Now when you start it.'],
-    starters: [edit('Add a card called your next assignment to Now', 'your next assignment'), edit('Move Lab report to Now'), starter('Read chapter 5 → Make flash cards → Practice test', null, 'steps')], share: null },
+    starters: [edit('Add Read chapter 6 to Now', 'Read chapter 6'), edit('Move Lab report to Now'), starter('Read chapter 5 → Make flash cards → Practice test', null, 'steps')], share: null },
   'plan.life': { title: 'This week', board: { kind: 'preset', preset: 'now-next-later',
     cards: [...cards('now', 'Finish the application', 'Plan the trip'), ...cards('next', 'Call the bank'), ...cards('later', 'Gym 3 times')] },
-    note: ['Next holds 3, so the list stays honest.', 'Drag a card to Now when you start it.'],
-    starters: [edit('Add a card called your next task to Now', 'your next task'), edit('Move Call the bank to Now'), add('Add a break down a problem board')], share: null },
+    starters: [edit('Add Renew the passport to Now', 'Renew the passport'), edit('Move Call the bank to Now'), add('Add a break down a problem board')], share: null },
 
   skip: { title: 'This week', board: { kind: 'preset', preset: 'team-board',
     lanes: [['todo', 'To do'], ['doing', 'Doing'], ['review', 'Review'], ['done', 'Done']],
-    // Doing starts with 2: "Drag me to Doing" makes 3, and the next card dragged in is refused.
-    cards: [...cards('todo', 'Write your first task here', 'Drag me to Doing'), ...cards('doing', 'Doing holds 3: try a 4th', 'Drop a note in to make a card')] },
-    note: ['Doing holds 3. Cards move one column at a time.', 'Rename anything by typing on it, or ask Slatebox.'],
-    starters: [edit('Add a card called your first task to To do', 'your first task'), edit('Move Drag me to Doing to Doing'), edit('Add a column called Blocked', 'Blocked')], share: null },
+    cards: [...cards('todo', 'Write the weekly update', 'Prep the demo'), ...cards('doing', 'Plan next sprint', 'Fix the sign-up form')] },
+    starters: [edit('Add Book the team lunch to To do', 'Book the team lunch'), edit('Move Prep the demo to Doing'), edit('Add a column called Blocked', 'Blocked')], share: null },
 
   // Reached from their own words only (resolveFirstText).
   roadmap: { title: 'Roadmap', board: { kind: 'preset', preset: 'now-next-later',
     cards: [...cards('now', 'Finish the current release', 'Fix the top customer issue'), ...cards('next', 'Self-serve onboarding', 'Usage reporting'), ...cards('later', 'Integrations')] },
-    note: ['Next holds 3, so the roadmap stays honest.', 'These items are examples: rename them, or ask Slatebox to add yours.'],
-    starters: [edit('Add a card called your top priority to Now', 'your top priority'), edit('Move Usage reporting to Now'), ADD_TEAM], share: 'team' },
+    starters: [edit('Add Faster search to Now', 'Faster search'), edit('Move Usage reporting to Now'), ADD_TEAM], share: 'team' },
   onboard: { title: 'Onboarding checklist', board: { kind: 'preset', preset: 'team-board',
     lanes: [['todo', 'To do'], ['doing', 'Doing'], ['done', 'Done']],
     cards: cards('todo', 'Laptop and accounts ready', 'Meet the team', 'First small task', 'Week one check-in', 'Goals for the first month') },
-    note: ['Doing holds 3. Drag each step across as it happens.', 'Add a step, or ask Slatebox to add one.'],
-    starters: [edit('Add a card called a step of your own to To do', 'a step of your own'), edit('Move Meet the team to Doing'), ADD_RETRO], share: 'team' },
+    starters: [edit('Add Order a desk to To do', 'Order a desk'), edit('Move Meet the team to Doing'), ADD_RETRO], share: 'team' },
 }
 
 // The plans a one-click answer can open (the rest are reached from their own words).
@@ -185,7 +160,7 @@ const clone = value => JSON.parse(JSON.stringify(value))
 const keyOf = (job, withId) => asksStepTwo(job) ? job + '.' + withId : job
 
 /**
- * The plan for a one-click answer: `{ key, job, with, title, board, note, starters, share }`. An unknown
+ * The plan for a one-click answer: `{ key, job, with, title, board, starters, share }`. An unknown
  * job, or a step-two answer that is not one of its chips, opens the Skip board.
  */
 export function firstSlatePlan({ job, with: withId } = {}) {
@@ -385,8 +360,7 @@ export function firstTextPlan(input) {
     const plan = clone(PLANS[read.plan])
     const [now, ...rest] = read.items
     plan.board.cards = [...cards('now', now), ...cards('next', ...rest.slice(0, 3)), ...cards('later', ...rest.slice(3))]
-    plan.note = ['Next holds 3, so the roadmap stays honest.', 'Drag a card to Now when its work starts, or ask Slatebox to add one.']
-    plan.starters = [edit('Add a card called your top priority to Now', 'your top priority'), ...(rest[0] ? [edit('Move ' + rest[0] + ' to Now', rest[0])] : []), ADD_TEAM]
+    plan.starters = [edit('Add Faster search to Now', 'Faster search'), ...(rest[0] ? [edit('Move ' + rest[0] + ' to Now', rest[0])] : []), ADD_TEAM]
     return { ...plan, key: read.key, route: read.route, job: read.job, with: read.with, title: read.title, creationBrief }
   }
   if (read.route === 'keyword') {
@@ -394,19 +368,15 @@ export function firstTextPlan(input) {
   }
   // their words, no board: the slate opens with them as its first note, and Ask Slatebox takes it from there
   if (!read.board) {
-    return { key: read.key, route: read.route, job: null, with: null, title: read.title, board: null, creationBrief, note: null, starters: [], share: null }
+    return { key: read.key, route: read.route, job: null, with: null, title: read.title, board: null, creationBrief, starters: [], share: null }
   }
   const lanes = read.board.kind === 'preset'
   return {
     key: read.key, route: read.route, job: null, with: null, title: read.title, board: read.board, creationBrief,
-    note: read.board.kind === 'steps' ? ['Each step is a note you can drag, rename or delete.', 'Type more steps with arrows in Ask Slatebox to add to it.']
-      : read.board.kind === 'lanes' ? ['Each column is yours: drag cards across, rename anything.', 'Ask Slatebox to add a card or set a limit.']
-      : read.board.kind === 'brief' ? ['Built from your words. Change a number in Ask Slatebox and the board follows.', 'Every rule is listed under the board.']
-      : ['Doing holds 3. Cards move one column at a time.', 'Drag a card across, or ask Slatebox to move one.'],
     starters: read.board.kind === 'steps' ? [starter('Add Review after ' + read.board.brief.split(/→|->/)[0].trim(), 'Review', 'steps'), ADD_TEAM, ADD_NNL]
-      : lanes ? [edit('Add a card called your next task to To do', 'your next task'), edit('Add a column called Blocked', 'Blocked'), ADD_RETRO]
-      : read.board.kind === 'lanes' ? [edit('Add a card called your first card to ' + firstLaneOf(read.board.brief), 'your first card'), edit('Rename the board to our board', 'our board'), ADD_RETRO]
-      : [edit('Rename the board to our plan', 'our plan'), ADD_RETRO, ADD_TEAM],
+      : lanes ? [edit('Add Book the team lunch to To do', 'Book the team lunch'), edit('Add a column called Blocked', 'Blocked'), ADD_RETRO]
+      : read.board.kind === 'lanes' ? [edit('Add a card called Call three customers to ' + firstLaneOf(read.board.brief), 'Call three customers'), edit('Rename the board to Team board', 'Team board'), ADD_RETRO]
+      : [edit('Rename the board to Spring plan', 'Spring plan'), ADD_RETRO, ADD_TEAM],
     share: null,
   }
 }

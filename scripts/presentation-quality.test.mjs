@@ -123,8 +123,9 @@ test('a workshop\'s lanes are coached to the styled wrapper that keeps them; a s
 })
 
 // The first-run board ("Run our week"): what a fresh guest presses Present on.
-const firstRun = () => {
-  const content = firstSlateContent(firstSlatePlan({ job: 'week' }))
+const THEIR_NOTE = [{ options: { id: 'their-note', text: 'What we said', xPos: -320, yPos: 40, width: 280, height: 171 }, relationships: { associations: [] } }]
+const firstRun = (nodes = []) => {
+  const content = { ...firstSlateContent(firstSlatePlan({ job: 'week' })), nodes }
   const scenes = workshopScenes(content.creative.model.workshop)
   return { content, scenes, layout: layoutOf(content) }
 }
@@ -140,12 +141,15 @@ test('a first-run workshop plan meets the whole bar once wrapped: title, a push-
   assert.equal(result.ok, true, failingItems(result).map((i) => `${i.id} ${i.detail}`).join(' | '))
   assert.equal(wrapped.style, WORKSHOP_STYLE, 'a board that wears no style gets the workshop style')
   const steps = wrapped.viewpoints
-  // a title over the whole slate, an ending over the whole slate, and a pull-back to the board before it
+  // a title over the whole slate, and an ending over it that is the pull-back: the board is the whole slate
   assert.equal(steps[0].layout, 'title')
   assert.equal(steps[0].narrative, content.options.name)
   assert.equal(steps.at(-1).layout, 'finale')
-  assert.equal(steps.at(-2).layout, 'overview')
-  assert.equal(result.moves.at(-2), 'pull-back')
+  assert.equal(result.moves.at(-1), 'pull-back')
+  // with a note of theirs beside the board, a pull-back to the board comes before the ending
+  const beside = firstRun(THEIR_NOTE), more = workshopDeck(buildFallbackPresentation(beside.layout, 'Our week', { scenes: beside.scenes }).viewpoints, beside.layout, { name: 'Our week', scenes: beside.scenes })
+  assert.equal(more.viewpoints.at(-2).layout, 'overview')
+  assert.equal(planQuality(more.viewpoints, beside.layout, { workshop: true, style: more.style }).moves.at(-2), 'pull-back')
   // every lane, in the host's order, each a push-in (or a pan from the lane before's close-up), never dropped
   const lanes = scenes.map((scene) => String(scene.nodeIds[0]))
   const laneSteps = steps.map((step, index) => ({ step, index })).filter(({ step }) => step.nodeIds.some((id) => lanes.includes(id)) && step.nodeIds.filter((id) => lanes.includes(id)).length === 1)
@@ -153,7 +157,7 @@ test('a first-run workshop plan meets the whole bar once wrapped: title, a push-
   assert.equal(result.moves[laneSteps[0].index], 'push-in')
   // a lane with cards comes closer still, to its first card
   const withCards = scenes.find((scene) => scene.nodeIds.length > 1)
-  const at = steps.findIndex((step) => step.nodeIds[0] === String(withCards.nodeIds[0]))
+  const at = steps.findIndex((step) => !step.title && step.nodeIds[0] === String(withCards.nodeIds[0]))
   assert.deepEqual(steps[at + 1].nodeIds, [withCards.nodeIds.map(String).find((id) => id.startsWith('card-'))])
   assert.equal(result.moves[at + 1], 'push-in')
   assert.ok(steps.every((step) => stepWords(step) <= QUALITY_BAR.wordBudget))
@@ -388,20 +392,20 @@ const repeatedTargets = (steps) => {
   return repeats
 }
 
-test('a workshop deck never frames the same notes twice: the rules note plays once, a pull-back is never repeated', () => {
-  const { content, scenes, layout } = firstRun()
+test('a workshop deck never frames the same notes twice: a note beside the board plays once, a pull-back is never repeated', () => {
+  const { content, scenes, layout } = firstRun(THEIR_NOTE)
   const plan = buildFallbackPresentation(layout, content.options.name, { scenes })
   const wrapped = workshopDeck(plan.viewpoints, layout, { name: content.options.name, scenes })
   assert.deepEqual(repeatedTargets(wrapped.viewpoints), [])
-  // an agent's plan that names the rules note on its own twice, and once beside the last lane
+  // an agent's plan that names a note of theirs on its own twice, and once beside the last lane
   const lanes = scenes.map((scene) => ({ nodeIds: scene.nodeIds, narrative: scene.narrative }))
   const agent = {
     viewpoints: [
       { nodeIds: idsOf(layout), narrative: 'This week' },
       ...lanes.slice(0, -1),
-      { nodeIds: [...scenes.at(-1).nodeIds, 'first-run-how'], narrative: 'Done, and how the board works' },
-      { nodeIds: ['first-run-how'], narrative: 'How this board works' },
-      { nodeIds: ['first-run-how'], narrative: 'The rules again' },
+      { nodeIds: [...scenes.at(-1).nodeIds, 'their-note'], narrative: 'Done, and what we said' },
+      { nodeIds: ['their-note'], narrative: 'What we said' },
+      { nodeIds: ['their-note'], narrative: 'And again' },
       { nodeIds: idsOf(layout), narrative: 'The whole week' },
     ],
   }
@@ -409,7 +413,7 @@ test('a workshop deck never frames the same notes twice: the rules note plays on
   assert.deepEqual(repeatedTargets(normalized.viewpoints), [], 'the planner keeps one step per frame')
   const deck = workshopDeck(normalized.viewpoints, layout, { name: content.options.name, scenes })
   assert.deepEqual(repeatedTargets(deck.viewpoints), [])
-  assert.equal(deck.viewpoints.filter((step) => targetsKey(step.nodeIds) === targetsKey(['first-run-how'])).length, 1, 'the rules note plays once')
+  assert.equal(deck.viewpoints.filter((step) => targetsKey(step.nodeIds) === targetsKey(['their-note'])).length, 1, 'their note plays once')
   // the deck still meets the whole bar, and every lane is still there, in order
   const result = planQuality(deck.viewpoints, layout, { workshop: true, style: deck.style })
   assert.equal(result.ok, true, failingItems(result).map((i) => `${i.id} ${i.detail}`).join(' | '))

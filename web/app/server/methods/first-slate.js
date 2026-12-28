@@ -11,7 +11,7 @@ import { FIRST_SLATE_VERSION, JOBS, jobOpening, firstSlatePlan, firstTextPlan, k
 import { growthStep } from '../growth/meteor.js'
 import { WELCOME_KEYS } from '../../imports/api/common/first-slate-route.mjs'
 import { textTalk } from '../start/text-talk-meteor'
-import { firstSlateContent, welcomeSlateContent } from '../first-slate-board.mjs'
+import { firstSlateContent } from '../first-slate-board.mjs'
 import { createWorkshopSlate } from './creative-slates'
 import { Slates } from '../../imports/api/common/models'
 import { designHere } from '../../imports/api/common/design/flag.mjs'
@@ -65,19 +65,16 @@ Meteor.methods({
       await Meteor.users.updateAsync({ _id: user._id }, { $set: { ...made, 'profile.start': { job: null, with: null, via: 'design', resolved: 'design.' + answer.starter, at: new Date(), v: FIRST_SLATE_VERSION } } })
       return opened
     }
-    // A launch-day welcome opens its own slate, "Where Slatebox fits" (welcome-ecosystem.mjs), whatever job it names
-    // (a page still holding the old bundle names the launch plan's).
-    const plan = answer.welcome ? null : planOfAnswer(answer)
+    // (a page still holding an older bundle asks for the launch-day welcome's own slate, which is not made any more: a new
+    // slate holds the person's work and nothing about Slatebox, owner 2026-12-27; it gets the example board)
+    const plan = planOfAnswer(answer.welcome ? { via: 'skip' } : answer)
     let content
     try {
-      content = plan ? firstSlateContent(plan) : welcomeSlateContent({ welcome: answer.welcome, origin: Meteor.absoluteUrl() })
+      content = firstSlateContent(plan)
     } catch (error) { throw new Meteor.Error('invalid-answer', error.message) }
-    if (answer.welcome && content.options?.firstRun) content.options.firstRun.welcome = answer.welcome
     const shareId = await createWorkshopSlate(user, content, 'first-' + user._id + '-' + answer.requestId, 'first-run')
     // What they answered, and nothing else about them.
-    const start = plan
-      ? { job: plan.job ?? null, with: plan.with ?? null, via: viaOfAnswer(answer), resolved: plan.key, at: new Date(), v: FIRST_SLATE_VERSION }
-      : { job: null, with: null, via: 'deeplink', resolved: content.options.firstRun.key, at: new Date(), v: FIRST_SLATE_VERSION }
+    const start = { job: plan.job ?? null, with: plan.with ?? null, via: viaOfAnswer(answer), resolved: plan.key, at: new Date(), v: FIRST_SLATE_VERSION }
     await Meteor.users.updateAsync({ _id: user._id }, { $set: { ...made, 'profile.start': start } })
     return shareId
   },

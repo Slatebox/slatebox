@@ -426,7 +426,7 @@ test('words typed into the served question survive Try again, in this tab only',
   const page = read('imports/ui/pages/FirstSlate.jsx')
   assert.match(page, /useEffect\(\(\) => keepOnReload\(\(\) => text\), \[text\]\)/)
   assert.match(page, /<DoorPage [^>]*text=\{text\} setText=\{setText\}/, 'the door of the design studio is given the same words')
-  assert.match(page, /\?\.value \|\| keptShellWords\(\)\)/)
+  assert.match(page, /\?\.value \|\| keptShellWords\(\) \|\| leftDoor\(\)\?\.text/)
   assert.match(page, /useEffect\(forgetShellWords, \[\]\)/)
 })
 

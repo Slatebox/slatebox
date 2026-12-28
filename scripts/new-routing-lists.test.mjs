@@ -30,9 +30,9 @@ test('(a) "X: a, b, c" naming a roadmap is the roadmap of a, b and c, never the 
   assert.deepEqual(plan.board.cards, [
     { lane: 'now', label: 'research' }, { lane: 'next', label: 'design' }, { lane: 'next', label: 'build' }, { lane: 'next', label: 'launch' },
   ])
-  // no card carries the heading, and the note no longer calls their items examples
+  // no card carries the heading, and no note tells how to use the board (owner 2026-12-27), so none calls their items examples
   assert.ok(plan.board.cards.every((card) => !card.label.includes(':')))
-  assert.doesNotMatch(plan.note.join(' '), /examples/)
+  assert.equal(plan.note, undefined)
   assert.ok(plan.starters.some((starter) => starter.text === 'Move design to Now'))
   // Next holds 3: a longer list spills into Later
   const long = firstTextPlan('Roadmap: research, design, build, test, launch, measure')

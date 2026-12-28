@@ -2,13 +2,11 @@ import { useEffect, useMemo, useState } from 'react'
 import { DOOR, firstMakes, makeOf, makesHere, makesIn } from '../../../api/common/make/list.mjs'
 import { readMake } from '../../../api/common/make/read.mjs'
 import { madeHere, readMade } from '../../../api/common/make/made.mjs'
-import { designHere } from '../../../api/common/design/flag.mjs'
-import { infographicsHere } from '../../../api/common/infographics/flag.mjs'
-import { infographicStartChipHere } from '../../../api/common/start-goals.mjs'
+import { doorHas } from '../../../api/common/make/here.mjs'
+
+export { doorHas }
 
 const stored = () => { try { return window.localStorage } catch { return null } }
-/** What this server has, for the list's `when`. */
-export const doorHas = () => ({ designs: designHere(), infographics: infographicsHere() && infographicStartChipHere() })
 /** What this person made last, newest first: their account's and this browser's, one of each kind. */
 export const madeLast = (user) => {
   const all = [...readMade(user?.profile?.made), ...madeHere(stored())].sort((a, b) => b.at - a.at)
@@ -22,7 +20,7 @@ export const madeLast = (user) => {
  */
 export default function useDoor({ text = '', member = false, user = null, count = 8, across = 4, group: opened = 'all', tag: picked = null, everything = false }) {
   const on = useMemo(doorHas, [])
-  const [group, setGroup] = useState(opened)
+  const [group, setGroup] = useState(() => (opened === 'all' || makesIn(opened, on).length ? opened : 'all')) // (a link to a filter this server lacks)
   const [all, setAll] = useState(everything)
   useEffect(() => { if (everything) setAll(true) }, [everything])
   const [tag, setTag] = useState(picked)
@@ -42,8 +40,8 @@ export default function useDoor({ text = '', member = false, user = null, count 
   const last = member || made.length ? made.slice(0, 2).map(({ id }) => id) : []
   const enter = kinds[0] ?? (member && !said.trim() && !tag && group === 'all' ? 'empty' : null)
   return {
-    on, group, all, tag, read, rows, kinds, enter, last,
-    setGroup: (id) => { setGroup(id); setAll(false) }, seeAll: () => { setGroup('all'); setAll(true) }, setTag,
+    on, group, all, tag, said, read, rows, kinds, enter, last,
+    setGroup: (id) => { setGroup(id); setAll(false) }, setTag,
     has: (id) => id === 'all' || makesIn(id, on).length > 0,
     line: tag ? null : read.line, words: DOOR,
   }

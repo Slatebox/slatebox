@@ -368,9 +368,9 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
       if (reshaped) { next = reshaped.model.workshop; model.workshop = next }
       // The step ends at the board as the server stored it (it stamps a move made anyway itself).
       settle?.(previous?.workshop ? storedAt(committed, next).then(after => ({ before: previous.workshop, after })) : null)
-      if (live.current !== board) return { ok: true, revision: committed, ...(reshaped?.note && { note: reshaped.note }) }
+      if (live.current !== board) return { ok: true, revision: committed }
       known.current = { revision: committed, model }
-      return { ok: true, revision: committed, ...(reshaped?.note && { note: reshaped.note }) }
+      return { ok: true, revision: committed }
     } catch (err) {
       settle?.(null)
       if (live.current !== board) return { ok: false, gone: true }

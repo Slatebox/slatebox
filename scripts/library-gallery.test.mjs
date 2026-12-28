@@ -8,13 +8,16 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { makeExecWorld } from './exec-test-world.mjs'
+import { libraryCollection, makeLibrary } from './library-test-stores.mjs'
 import { principalFromUser } from '../web/app/server/actions/principal.mjs'
 import { API_TOKEN_SCOPES } from '../web/app/server/api-token-core.mjs'
 import {
-  authorLine, CATEGORY_CHIPS, categoryChipsFor, chipAriaLabel, countLine, emptyCategory, facetScope, forkErrorText, galleryQuery, KIND_TABS, licenseLine, listInput, provenanceLine, readCopyRequest,
+  authorLine, CATEGORY_CHIPS, FORMAT_CHIP, categoryChipsFor, chipAriaLabel, countLine, emptyCategory, facetScope, forkErrorText, galleryQuery, KIND_TABS, licenseLine, listInput, provenanceLine, readCopyRequest,
   readGalleryQuery, usesLine, versionLine, dayMonthYear,
 } from '../web/app/imports/ui/components/library/gallery/galleryCopy.mjs'
 import { libraryItemHead, librarySlugOf } from '../web/app/server/library/item-meta.mjs'
+import { libraryList } from '../web/app/server/actions/library-read.mjs'
+import { READS, READY_GROUPS, readyCards } from '../web/app/imports/api/common/make/ready.mjs'
 
 const visitor = { kind: 'visitor', userId: null, scopes: [] }
 
@@ -64,6 +67,51 @@ test('the list filters by kind and category, and a visitor sees published items 
   await assert.rejects(env.run(visitor, 'library.get', { itemId: waiting.slug }), { status: 404 })
   // The count line reads the stats.
   assert.equal(countLine(await env.run(visitor, 'library.stats', {})), '31 smart components, 1 slate, 0 presentations')
+})
+
+test('Boards in the library holds boards: no design and no infographic, however many newer ones there are (All boards on the start page)', async (t) => {
+  const env = await setup(t)
+  const board = await publishedSlate(env)
+  // newer than the board, and more of them than one page holds
+  const { docs } = env.world.library.items, own = docs.find(({ _id }) => _id === board)
+  const more = (id, change) => docs.push({ ...structuredClone(own), _id: id, slug: id, title: id, publishedAt: new Date(Date.now() + 60000), ...change })
+  for (let i = 0; i < 26; i++) more(`design-${i}`, { category: 'make' })
+  more('sheet', { format: 'infographic' })
+  const input = listInput(readGalleryQuery(READY_GROUPS.boards.to.split('?')[1]))
+  const page = (principal, asked) => env.world.registry.run(principal, 'library.list', asked, { inPage: true }).then(({ body }) => body)
+  for (const principal of [visitor, env.person('owner')]) {
+    const { items, total, facets, next } = await page(principal, input)
+    assert.deepEqual([items.map(({ id }) => id), total, next], [[board], 1, undefined])
+    // its chips count the same boards, and lead to them
+    assert.deepEqual(categoryChipsFor(facets).map(({ id, count }) => [id, count]), [[null, 1], ['plan', 1]])
+    assert.deepEqual((await page(principal, { ...input, category: 'make' })).items, [])
+  }
+  // the page's own filter alone: an agent, a token and the tools it is served as are asked as before
+  await assert.rejects(env.run(visitor, 'library.list', input), { status: 400 })
+  assert.deepEqual(libraryList.input.properties.format.enum, ['infographic'])
+  assert.deepEqual([galleryQuery(readGalleryQuery('?kind=slate&format=board')), FORMAT_CHIP.board], ['?kind=slate&format=board', 'Boards'])
+})
+
+test('the start page is given what has been looked at first and the team\'s own after it, however many newer ones wait', async (t) => {
+  const { items: { docs }, library, ready } = makeLibrary({ slates: libraryCollection(), saveCore: {}, users: { ana: { orgId: 'ours', name: 'Ana' }, cy: { orgId: 'theirs', name: 'Cy' } } })
+  await ready
+  const seen = docs.find(({ kind, status }) => kind === 'component' && status === 'published'), [read] = READS.presentations
+  const add = (id, change) => docs.push({ ...structuredClone(seen), _id: id, slug: id, title: id, kind: 'presentation', publishedAt: new Date(Date.now() + 60000), ...change })
+  add('looked-at', { publishedAt: new Date(0) })
+  for (let i = 0; i < 60; i++) add(`waits-${i}`, { origin: 'user', authorId: 'zz', listing: { visibility: 'public', catalog: 'listed', indexable: false } })
+  for (let i = 0; i < 60; i++) add(`ours-${i}`, { origin: 'user', authorId: 'zz', status: 'draft', publishedAt: undefined, team: { orgId: 'ours', version: 1 } })
+  const ask = async (userId, input) => (await library.list(userId ? { kind: 'person', userId, scopes: [] } : visitor, input)).items
+  for (const other of [null, 'cy']) assert.deepEqual((await ask(other, read)).map(({ id }) => id), ['looked-at'])
+  const mine = await ask('ana', read)
+  assert.deepEqual([mine.length, mine[0].id], [read.limit, 'looked-at'])
+  assert.ok(mine.slice(1).every(({ id, audience }) => id.startsWith('ours-') && audience === 'team'))
+  assert.equal(readyCards('presentations', [{ items: mine }]).length, read.limit, 'and the page shows all it was given')
+  assert.equal(readyCards('presentations', [{ items: await ask(null, { ...read, audience: undefined }) }]).length, 0, 'asked as before, the filter is empty')
+  // the page's own question: a token, an agent and exec are held to the one that is served
+  const env = await setup(t)
+  assert.equal((await env.world.registry.run(visitor, 'library.list', read, { inPage: true })).status ?? 200, 200)
+  await assert.rejects(env.run(visitor, 'library.list', read), { status: 400 })
+  assert.deepEqual(libraryList.input.properties.audience.enum, ['public', 'team'])
 })
 
 test('each tab counts what its categories hold, so the gallery shows only chips that lead somewhere (owner 2026-12-02)', async (t) => {

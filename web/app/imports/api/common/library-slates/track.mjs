@@ -89,8 +89,8 @@ function titleBand(d, { id, title, lede, width, iconKey }) {
   d.icon(id, iconKey, { cx: 62 / width, cy: 0.5, size: 70, color: '#93c5fd' })
 }
 
-// A row of status chips (the legend) and a how-to note beside it, under the title band.
-function legendRow(d, { id, y, statuses, howTo, width }) {
+// A row of status chips (the legend) and where things stand beside it, under the title band.
+function legendRow(d, { id, y, statuses, now, width }) {
   let x = 0
   for (const key of statuses) {
     const s = TRACK_STATUS[key]
@@ -98,7 +98,7 @@ function legendRow(d, { id, y, statuses, howTo, width }) {
     x += 166
   }
   // A sticky note: the board's cards take after it (the entry's cardsLike), so they read as sticky notes too.
-  d.note(`${id}-how`, { x: x + 14, y: y - 8, width: width - x - 14, height: 60, shape: 'rectangle', text: howTo, style: { backgroundColor: '#fef9c3', borderColor: '#ca8a04', borderWidth: 1, fontSize: 16, foregroundColor: INK, textXAlign: 'left', textYAlign: 'middle' } })
+  d.note(`${id}-now`, { x: x + 14, y: y - 8, width: width - x - 14, height: 60, shape: 'rectangle', text: now, style: { backgroundColor: '#fef9c3', borderColor: '#ca8a04', borderWidth: 1, fontSize: 16, foregroundColor: INK, textXAlign: 'left', textYAlign: 'middle' } })
 }
 
 // A progress bar on a note: a gray track and a fill as long as the share done, both grouped with the note.
@@ -183,7 +183,7 @@ export function okrDrawing() {
   titleBand(d, { id: 'okr-title', title: 'Q3 OKR health check', lede: 'Three objectives, nine key results. Each owner updates their number and color every Friday.', width, iconKey: 'pulse' })
   legendRow(d, {
     id: 'okr-key', y: 186, width, statuses: ['on', 'risk', 'off'],
-    howTo: 'Every Friday: write the new number, stretch the bar, set the color. Anything amber or red gets a move on the board below. Ask the agent "which key results slipped this week?"',
+    now: 'Next check: Friday. Every key result that is at risk or off track has a move on the board below.',
   })
   OKR_OBJECTIVES.forEach((o, col) => {
     const x = col * (colWidth + gap)
@@ -262,7 +262,7 @@ export function releaseDrawing() {
   titleBand(d, { id: 'rel-title', title: 'Release 4.2 readiness', lede: 'Seven steps from code freeze to everyone. Go / no-go on Thursday; each step turns green when its checks are done.', width, iconKey: 'clock' })
   legendRow(d, {
     id: 'rel-key', y: 186, width, statuses: ['done', 'doing', 'todo'],
-    howTo: 'Tick a check by changing ○ to ✓. When every check in a step is done, make its chip green. Blockers go on the board below. Ask the agent "what still blocks the release?"',
+    now: 'Go / no-go on Thursday at 2 pm. Two of seven steps are done, and two blockers are for today.',
   })
   RELEASE_STAGES.forEach((stage, k) => {
     const x = k * (stageWidth + gap)
@@ -310,7 +310,7 @@ export const TRACK_SLATES = Object.freeze([
     synonyms: ['okr', 'okrs', 'objectives', 'key results', 'goals', 'quarterly goals', 'status', 'health check', 'dashboard', 'progress', 'scorecard', 'kpi'],
     plans: () => okrDrawing().plans,
     board: () => okrDrawing().board,
-    cardsLike: 'okr-key-how',
+    cardsLike: 'okr-key-now',
     textPadding: 10,
   },
   {
@@ -322,7 +322,7 @@ export const TRACK_SLATES = Object.freeze([
     synonyms: ['release', 'release checklist', 'launch readiness', 'go no-go', 'rollout', 'canary', 'deploy', 'ship', 'blockers', 'release plan', 'readiness'],
     plans: () => releaseDrawing().plans,
     board: () => releaseDrawing().board,
-    cardsLike: 'rel-key-how',
+    cardsLike: 'rel-key-now',
     textPadding: 10,
   },
 ])

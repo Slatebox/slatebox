@@ -42,7 +42,8 @@ import { ARRIVAL_TAGS, SIGNED_OUT_KEY } from '../../imports/api/common/sign-out.
 import { HOME_START_ATTR } from '../../imports/api/common/home-start.mjs'
 import { withoutTrailingSlashes } from '../../imports/api/common/trailing-slashes.mjs'
 import { designHere } from '../../imports/api/common/design/flag.mjs'
-import { DOOR, GROUPS, firstMakes } from '../../imports/api/common/make/list.mjs'
+import { DOOR, GROUPS, firstMakes, makesIn } from '../../imports/api/common/make/list.mjs'
+import { doorHas } from '../../imports/api/common/make/here.mjs'
 import { WELLS } from '../../imports/api/common/make/wells.mjs'
 
 export const NEW_SHELL_PATHS = Object.freeze(['/new', '/start'])
@@ -296,31 +297,33 @@ export function newShellScript({ home = false, line = NEW_SHELL_WORDS.line } = {
 const DOOR_STYLE = '<style>'
   + '#sb-new .sb-new-line{margin-bottom:24px}'
   + '#sb-new form{flex-wrap:nowrap;margin-bottom:16px}#sb-new input{border-color:#53685b;border-radius:28px;padding:0 18px;font-size:17px}#sb-new.sb-dark input{border-color:#bdcdbd}'
-  + '#sb-new .sb-new-groups{display:flex;gap:6px;min-height:32px;margin-bottom:12px}#sb-new .sb-new-groups a{box-sizing:border-box;min-height:32px;padding:0 13px;border-radius:16px;font-size:13px;line-height:30px;background:none}#sb-new .sb-new-groups a[aria-current]{background:#254b3b;color:#fff;border-color:#254b3b}#sb-new.sb-dark .sb-new-groups a[aria-current]{background:#f2ce8b;color:#17251f}'
-  + '#sb-new ul{gap:12px!important;grid-template-columns:repeat(2,minmax(0,1fr))}#sb-new li a{height:100%;min-height:0;padding:8px}'
+  // (as ui/components/make/MakeGroups.jsx lays them out: six stand three to a row on a phone, fewer share their row)
+  + '#sb-new .sb-new-groups{display:grid;grid-template-columns:repeat(3,auto);gap:6px;min-height:32px;margin-bottom:12px}#sb-new .sb-new-few{display:flex;flex-wrap:wrap}#sb-new .sb-new-groups a{box-sizing:border-box;flex:1 0 auto;min-height:32px;padding:0 5px;text-align:center;white-space:nowrap;border-radius:16px;font-size:13px;line-height:30px;background:none}#sb-new .sb-new-groups a[aria-current]{background:#254b3b;color:#fff;border-color:#254b3b}#sb-new.sb-dark .sb-new-groups a[aria-current]{background:#f2ce8b;color:#17251f}'
+  + '#sb-new ul{gap:12px!important;grid-auto-rows:1fr;grid-template-columns:repeat(2,minmax(0,1fr))}#sb-new li a{height:100%;min-height:0;padding:8px}'
   + '#sb-new .sb-new-well{display:block;aspect-ratio:16/9;border-radius:8px}'
   + '#sb-new .sb-new-job{padding:8px 6px 0;font-size:15px;line-height:23px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}#sb-new .sb-new-job-line{padding:1px 6px 6px;font-size:13px;line-height:1.4}'
-  + '@media (max-width:599.95px){#sb-new form{flex-wrap:wrap}}@media (pointer:coarse){#sb-new .sb-new-groups a{min-height:40px;line-height:38px;border-radius:20px}}'
-  + '@media (min-width:600px){#sb-new .sb-new-job{font-size:17px}#sb-new .sb-new-job-line{font-size:14px}}@media (min-width:900px){#sb-new ul{grid-template-columns:repeat(4,minmax(0,1fr))}}'
+  + '@media (max-width:599.95px){#sb-new form{flex-wrap:wrap}}@media (max-width:379.95px){#sb-new .sb-new-groups{gap:4px}#sb-new .sb-new-few a{min-width:28%}}@media (pointer:coarse){#sb-new .sb-new-groups a{min-height:44px;line-height:42px;border-radius:22px}}'
+  + '@media (min-width:600px){#sb-new .sb-new-groups{display:flex;flex-wrap:wrap}#sb-new .sb-new-groups a{flex:none;padding:0 12px}#sb-new .sb-new-groups a[aria-current]{padding:0 11px}#sb-new .sb-new-job{font-size:17px}#sb-new .sb-new-job-line{font-size:14px}}@media (min-width:900px){#sb-new ul{grid-template-columns:repeat(4,minmax(0,1fr))}}'
   + '</style>'
 /** A choice's link before the app is here: a board as a press makes it, anything else picked on the page. */
 export const doorHref = (row) => (row.opens === 'job' ? shellJobHref(row.id) : '/new?make=' + encodeURIComponent(row.id))
-function doorShellHtml({ home }) {
-  const rows = firstMakes({ on: { designs: true, infographics: true } })
+function doorShellHtml({ home, on }) {
+  const rows = firstMakes({ on })
   const tiles = rows.map((row) => `<li><a href="${esc(doorHref(row))}" data-new-make="${esc(row.id)}"><span class="sb-new-well" style="background:${WELLS[row.id]}"></span>`
     + `<span class="sb-new-job">${esc(row.label)}</span><span class="sb-new-job-line">${esc(row.line)}</span></a></li>`).join('')
-  const groups = GROUPS.map(({ id, label }) => `<a href="/new${id === 'all' ? '' : '?group=' + id}"${id === 'all' ? ' aria-current="page"' : ''}>${esc(label)}</a>`).join('')
+  const here = GROUPS.filter(({ id }) => id === 'all' || makesIn(id, on).length)
+  const groups = here.map(({ id, label }) => `<a href="/new${id === 'all' ? '' : '?group=' + id}"${id === 'all' ? ' aria-current="page"' : ''}>${esc(label)}</a>`).join('')
   return `${STYLE}${DOOR_STYLE}<main id="sb-new" hidden aria-labelledby="sb-new-title"><div class="sb-new-col">`
     + `<h1 id="sb-new-title">${esc(DOOR.question)}</h1><p class="sb-new-line">${esc(DOOR.line)}</p>`
     + `<form action="/new" method="get" data-new-say=""><label class="sb-new-vh" for="sb-new-say">${esc(DOOR.question)}</label>`
     + `<input id="sb-new-say" name="say" type="text" required enterkeyhint="go" autocomplete="off" placeholder="${esc(DOOR.hint)}">`
     + `<button type="submit">${esc(DOOR.make)}</button></form>`
-    + `<nav class="sb-new-groups" aria-label="Show">${groups}</nav><ul>${tiles}</ul></div></main>${newShellScript({ home, line: DOOR.line })}`
+    + `<nav class="sb-new-groups${here.length === 6 ? '' : ' sb-new-few'}" aria-label="Show">${groups}</nav><ul>${tiles}</ul></div></main>${newShellScript({ home, line: DOOR.line })}`
 }
 
 /** The shell: its style, the hidden <main> with the question, their own words and the jobs, and the script that shows it. */
 export function newShellHtml({ home = false, door = designHere() } = {}) {
-  if (door) return doorShellHtml({ home })
+  if (door) return doorShellHtml({ home, on: { ...doorHas(), designs: true } })
   const jobs = JOBS.map((job) => `<li><a href="${esc(shellJobHref(job.id))}" data-new-job="${esc(job.id)}">`
     + `<span class="sb-new-job">${esc(job.title)}</span><span class="sb-new-job-line">${esc(job.line)}</span></a></li>`).join('')
   return `${STYLE}<main id="sb-new" hidden aria-labelledby="sb-new-title"><div class="sb-new-col">`

@@ -1,4 +1,4 @@
-// The phone banner ("Slates open in view mode here. Tap Edit to make changes.") belongs only on a slate the phone is
+// The phone banner ("Drag to look around, pinch to zoom. Tap Edit to make changes.") belongs only on a slate the phone is
 // viewing in view mode (growth tick 64). The launch rehearsal (tick 62) found it on My slates, the pay sheet, /team, the
 // course player and the 404 page, none of which has an Edit button; and a reader, who has no Edit, was told to tap it.
 import assert from 'node:assert/strict'
@@ -28,11 +28,11 @@ test('the banner speaks only for a slate in view mode on a phone', () => {
 
 test('a reader is never told to tap Edit', () => {
   const none = phoneBanner({ storage: memory(), offerEdit: false })
-  assert.equal(none.text, 'Slates open in view mode here.')
+  assert.equal(none.text, 'Drag to look around, pinch to zoom.')
   assert.equal(none.editLine, null)
   const store = phoneBanner({ settings: { public: { mobile: { appStoreUrl: 'https://apps.example.com/slatebox' } } }, storage: memory(), offerEdit: false })
   assert.equal(store.text, 'Slatebox works best in the app.')
-  assert.equal(store.editLine, 'Slates open in view mode here.')
+  assert.equal(store.editLine, 'Drag to look around, pinch to zoom.')
   for (const banner of [none, store]) assert.doesNotMatch(JSON.stringify(banner), /Tap Edit/)
   // someone Edit is offered to hears of it, as before
   assert.equal(phoneBanner({ storage: memory(), offerEdit: true }).editLine, 'Tap Edit to make changes.')

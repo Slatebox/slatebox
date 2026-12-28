@@ -153,9 +153,9 @@ export function retroDrawing() {
     x: tipX, y: 200, width: width - tipX, height: stepsBottom - 200, text: 'The prompt\nLooking back at the last two weeks, what should we start, stop and continue?',
     style: { backgroundColor: C.green.pale, borderColor: C.green.border, borderWidth: 2, fontSize: 17, textXAlign: 'left', textYAlign: 'top' },
   })
-  d.note('retro-rules', {
+  d.note('retro-last', {
     x: tipX, y: boardY, width: width - tipX,
-    text: 'How to run it\nEveryone writes alone first, so the loudest voice does not set the list.\nRead the cards out, then drag the same ideas together.\nAgree on two actions at most, each with one owner, and check them at the next retro.\nAsk the agent to "group these cards and suggest two actions" when the board fills up.',
+    text: 'What we agreed last time\nWrite release notes on the day of the release. Done, by Maya: keep it.\nOne morning a week with no meetings. Not yet: Tomás tries Wednesday.',
     style: howStyle,
   })
   return { plans: d.plans('Drew a start, stop, continue retro'), bounds: d.bounds(), board: { workshop: retroBoard(), origin: { x: 0, y: boardY } } }
@@ -207,9 +207,9 @@ export function sprintDrawing() {
     x: tipX, y: top + 190, width: width - tipX, height: 130, text: 'Not this sprint\nsearch inside attached files\nthe new search page design',
     style: { backgroundColor: C.slate.pale, borderColor: C.slate.border, borderWidth: 2, fontSize: 16, textXAlign: 'left', textYAlign: 'top' },
   })
-  d.note('sprint-how', {
+  d.note('sprint-risks', {
     x: tipX, y: boardY, width: width - tipX,
-    text: 'How to run it\nThe product owner brings the goal and an ordered backlog. The team decides how much fits.\nStop pulling work when the estimates reach capacity, not before.\nAnything left goes under "Not this sprint", so everyone knows.\nAsk the agent to "check this sprint fits our capacity" before you commit.',
+    text: 'What could get in the way\nThe search index takes a night to rebuild: start it by Tuesday.\nTwo of us are on support in the second week.\nThe spreadsheet export waits for a decision on its columns.',
     style: howStyle,
   })
   return { plans: d.plans('Drew a sprint plan'), bounds: d.bounds(), board: { workshop: sprintBoard(), origin: { x: 0, y: boardY } } }
@@ -275,11 +275,6 @@ export function brainstormDrawing() {
       style: stickyStyle(C.violet, { textYAlign: 'middle' }),
     })
   })
-  d.note('idea-how', {
-    x: 0, y: top + frameH + 40, width,
-    text: 'Quantity first: no idea is judged until the votes are in. Turn the top picks into next steps with one owner each. Ask the agent to "group these ideas into themes" or "add ten more ideas" when the wall runs dry.',
-    style: howStyle,
-  })
   return { plans: d.plans('Drew a brainstorm with votes'), bounds: d.bounds() }
 }
 
@@ -323,7 +318,7 @@ export function swotDrawing() {
   })
   d.note('swot-next', {
     x: gridX, y: gridY + 2 * qH + gap + 40, width: 2 * qW + gap,
-    text: 'Next moves\nUse a strength to grab an opportunity: offer schools a fast-setup team plan.\nFix the weakness a threat would hit hardest: get a second person trained on billing.\nAsk the agent to "suggest three moves from this SWOT" when the grid is full.',
+    text: 'Next moves\nUse a strength to grab an opportunity: offer schools a fast-setup team plan.\nFix the weakness a threat would hit hardest: get a second person trained on billing.',
     style: { ...howStyle, borderStyle: 'solid', borderColor: C.slate.border, fontSize: 16 },
   })
   return { plans: d.plans('Drew a SWOT analysis'), bounds: d.bounds() }
@@ -357,7 +352,7 @@ export function leanDrawing() {
   const box = (key, x, y, w, h) => {
     const part = LEAN[key]
     const id = `lean-${key}`
-    const size = part.big ? 20 : 15
+    const size = part.big ? 18 : 15
     const text = `${part.n}. ${part.title}\n\n${part.lines.map((line) => fitLines(`• ${line}`, w, size)).join('\n')}`
     d.note(id, { x, y, width: w, height: h, text, style: { backgroundColor: part.color.pale, borderColor: part.color.border, borderWidth: 2, fontSize: size, textXAlign: 'left', textYAlign: 'top' } })
     d.cornerIcon(id, part.icon, part.color.border, 30)
@@ -373,11 +368,8 @@ export function leanDrawing() {
   const bottomW = (width - gap) / 2
   box('costs', 0, bottomY, bottomW, 190)
   box('revenue', bottomW + gap, bottomY, bottomW, 190)
-  d.note('lean-how', {
-    x: 0, y: bottomY + 190 + 30, width,
-    text: 'Write each box as a guess to test, not a fact. Start with the problem and the customer: the rest follows from them. Ask the agent to "find the riskiest guess on this canvas" before you build anything.',
-    style: howStyle,
-  })
+  const guess = 'Our riskiest guess\nParents will pay for a plan they could write themselves. Before we build more, we ask 20 families to pay 6 dollars for four weeks of plans made by hand.\nIf 8 or more pay, we go on.'
+  d.note('lean-guess', { x: 0, y: bottomY + 190 + gap, width, height: 90, text: guess, style: { backgroundColor: '#ffffff', borderColor: '#94a3b8', borderWidth: 2, fontSize: 16, textXAlign: 'left', textYAlign: 'middle' } })
   return { plans: d.plans('Drew a lean canvas'), bounds: d.bounds() }
 }
 
@@ -417,11 +409,6 @@ export function storyMapDrawing() {
   }
   const r1Bottom = release('r1', 'Release 1: the smallest thing a customer can use end to end', 440, C.green, (s) => s.r1)
   const r2Bottom = release('r2', 'Release 2: faster and easier', r1Bottom + 30, C.violet, (s) => s.r2)
-  d.note('story-how', {
-    x: 0, y: r2Bottom + 30, width,
-    text: 'Read the top row left to right as one customer’s day. Put stories under the step they help, most needed at the top, then draw the release lines. Ask the agent to "find the gaps in this journey" to see what is missing.',
-    style: howStyle,
-  })
   return { plans: d.plans('Drew a user story map'), bounds: d.bounds() }
 }
 
@@ -480,11 +467,6 @@ export function mindMapDrawing() {
     })
   })
   const bottom = Math.max(...placed.flatMap((p) => p.leaves.map((l) => oy + l.center.y + leafH / 2)))
-  d.note('mind-how', {
-    x: 0, y: bottom + 30, width,
-    text: 'Say it in a few words per note, and keep one color per theme. Ask the agent to "add three ideas to Risks" or "turn this map into a plan".',
-    style: howStyle,
-  })
   return { plans: d.plans('Drew a mind map'), bounds: d.bounds() }
 }
 
@@ -503,7 +485,7 @@ export function flowchartDrawing() {
     { key: 'io', shape: 'parallelogram', text: 'Something in or out', color: C.violet, h: 60 },
   ]
   const legendH = 70 + legend.reduce((sum, item) => sum + item.h + 22, 0)
-  d.note('flow-legend', { x: 0, y: 200, width: 320, height: legendH, text: 'How to read it', style: { backgroundColor: '#ffffff', borderColor: '#94a3b8', borderWidth: 2, fontFamily: TITLE_FONT, fontSize: 20, textXAlign: 'left', textYAlign: 'top' } })
+  d.note('flow-legend', { x: 0, y: 200, width: 320, height: legendH, text: 'The shapes', style: { backgroundColor: '#ffffff', borderColor: '#94a3b8', borderWidth: 2, fontFamily: TITLE_FONT, fontSize: 20, textXAlign: 'left', textYAlign: 'top' } })
   let ly = 260
   for (const item of legend) {
     d.note(`flow-legend-${item.key}`, { x: 30, y: ly, width: 260, height: item.h, shape: item.shape, text: item.text, style: { backgroundColor: item.color.fill, borderColor: item.color.border, borderWidth: 2, fontSize: 15 } })
@@ -529,11 +511,6 @@ export function flowchartDrawing() {
   d.connect('flow-refund', 'flow-email')
   d.connect('flow-credit', 'flow-email')
   d.connect('flow-email', 'flow-end')
-  d.note('flow-how', {
-    x: 960, y: 200, width: width - 960,
-    text: 'Keep one shape per step and one question per diamond, and label every answer. Ask the agent to "turn these steps into a flowchart" or to "add what happens when the card is expired".',
-    style: howStyle,
-  })
   return { plans: d.plans('Drew a flowchart'), bounds: d.bounds() }
 }
 
@@ -581,11 +558,6 @@ export function journeyDrawing() {
       const { text, tone, strong } = row.cell(stage)
       d.note(`journey-${row.key}-${k + 1}`, { x: colX(k), y, width: colW, height: rowH, shape: 'rectangle', text: text.split('\n').map((line) => fitLines(line, colW, 15)).join('\n'), style: stickyStyle(tone, { backgroundColor: strong ? tone.fill : tone.pale, textXAlign: 'middle', textYAlign: 'middle', ...(strong && { fontSize: 16, foregroundColor: tone.ink }) }) })
     })
-  })
-  d.note('journey-how', {
-    x: 0, y: 330 + rows.length * (rowH + rowGap) + 20, width,
-    text: 'Fill it from real interviews or support tickets, not guesses. The lowest feelings point to the first fixes. Ask the agent to "rank these pain points by how many customers they hit".',
-    style: howStyle,
   })
   return { plans: d.plans('Drew a customer journey map'), bounds: d.bounds() }
 }
@@ -640,11 +612,6 @@ export function agendaDrawing() {
     y += box.height + 26
   }
   const listBottom = 350 + AGENDA.length * (itemH + itemGap) - itemGap
-  d.note('agenda-how', {
-    x: 0, y: Math.max(listBottom, y - 26) + 40, width,
-    text: 'Every agenda item gets a time and a person. Every action gets one owner and a date. Ask the agent to "write the follow-up email from these notes" when the meeting ends.',
-    style: howStyle,
-  })
   return { plans: d.plans('Drew a meeting agenda with notes'), bounds: d.bounds() }
 }
 
@@ -692,11 +659,6 @@ export function decisionLogDrawing() {
       d.note(`log-${r + 1}-${col.key}`, { x: colX[k], y, width: col.width, height, shape: 'rectangle', text: cells[k], style: { backgroundColor: status ? tone.fill : tone.pale, borderColor: status ? tone.border : '#cbd5e1', borderWidth: 1, fontSize: 15, textXAlign: status ? 'middle' : 'left', textYAlign: 'middle', ...(status && { foregroundColor: tone.ink }) } })
     })
     y += height + gap
-  })
-  d.note('log-how', {
-    x: 0, y: y + 30, width,
-    text: 'Add a row the day a decision is made, newest at the top. Never delete one: mark it replaced and link the row that replaced it. Ask the agent "what did we decide about releases, and why?" to search the log.',
-    style: howStyle,
   })
   return { plans: d.plans('Drew a decision log'), bounds: d.bounds() }
 }
@@ -751,11 +713,6 @@ export function raciDrawing() {
       const color = tone[letter]
       d.note(`raci-${r + 1}-${k + 1}`, { x: colX(k), y, width: roleW, height: rowH, shape: 'rectangle', text: letter, style: { backgroundColor: color ? color.fill : '#ffffff', borderColor: color ? color.border : '#e2e8f0', borderWidth: 1, fontFamily: TITLE_FONT, fontSize: 24, foregroundColor: color ? color.ink : INK } })
     })
-  })
-  d.note('raci-how', {
-    x: 0, y: top + (RACI_TASKS.length + 1) * (rowH + gap) + 30, width,
-    text: 'Exactly one A per task, and at least one R. A row with many Cs is slow; a person with many Rs is overloaded. Ask the agent to "check this chart for gaps and overload".',
-    style: howStyle,
   })
   return { plans: d.plans('Drew a RACI chart'), bounds: d.bounds() }
 }

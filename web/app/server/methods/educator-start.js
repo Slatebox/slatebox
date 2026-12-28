@@ -24,7 +24,7 @@ Meteor.methods({
     const rooms = roomsOn(process.env, Meteor.settings)
     // the page offers the poll only where Join by phone is on; a poll slate without phones would be a dead end
     if (input.start === 'poll' && !rooms) throw new Meteor.Error('turned-off', 'Join by phone is not turned on on this server.')
-    return createWorkshopSlate(user, educatorSlateContent(input.start, { rooms }), `edu-${input.start}-${user._id}-${input.requestId}`, 'educator-start')
+    return createWorkshopSlate(user, educatorSlateContent(input.start), `edu-${input.start}-${user._id}-${input.requestId}`, 'educator-start')
   },
 })
 

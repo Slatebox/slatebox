@@ -99,7 +99,7 @@ test('the RFC review carries a must / should / could board (its rulebook kept), 
   for (const n of slate.nodes) assert.ok(!overlap(board, boxOf(n)), `${n.options.id} is clear of the board`)
   // The board's cards take after the slate's first note with words: a sticky note, not the dark title.
   const first = slate.nodes.find((n) => String(n.options.text || '').trim())
-  assert.equal(first.options.id, 'rfc-howto')
+  assert.equal(first.options.id, 'rfc-questions')
 })
 
 test('seeded as published built-in slates under Decide, once: a second start changes nothing', async () => {

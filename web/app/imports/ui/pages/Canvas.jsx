@@ -3066,9 +3066,6 @@ export default function Canvas() {
                 if (Array.isArray(kept?.revisions)) { keptDrawing(kept, { stay: kept.stay }); return }
                 takeBoardName(kept?.name)
                 if (kept?.nativeConversationRevision !== undefined) takeBoard({ ...kept, boardIds: [...new Set([...(nativeBoard?.boardIds ?? ['main']), kept.boardId].filter(Boolean))] })
-                // The first-run board rebuilt in place: its note says the server's new words here too (the same text, so the next save changes nothing).
-                const how = kept?.note && slate.current?.v2?.getNode?.(kept.note.id)
-                if (how && how.options?.text !== kept.note.text) updateNode([{ type: 'onNodeTextChanged', data: { text: kept.note.text } }], [how])
                 if (kept?.boardId) setRevealing(kept.boardId)
                 if (kept === null) setAwaitingOwn(true)
               }} onClose={()=>setNativeChatOpen(false)} onPreview={setDrawingPreview} onStay={stayAtKept}

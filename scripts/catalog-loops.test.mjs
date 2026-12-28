@@ -21,6 +21,7 @@ test('each loop is captioned with the rule’s own sentence, and the catalogue s
   for (const entry of catalog) {
     const caption = loopCaption(entry)
     assert.equal(entry.loop.caption, caption, entry.id)
+    assert.ok(!file(entry.id + '-still').includes(caption), entry.id + ': the small still picture carries no sentence')
     assert.ok(file(entry.id).includes('>' + caption.replace(/&/g, '&amp;').replace(/'/g, "'") + '</text>'), entry.id + ' shows its caption')
   }
   // The Team board's caption is a rule the preset has (review finding 17: "Review holds 2" was not one).

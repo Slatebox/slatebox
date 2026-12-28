@@ -28,7 +28,7 @@
 //                                say they are coming back (404 infographics_hidden), the page shows that, not a 404
 import { itemMark, strongest } from '../classroom/class-mark.mjs'
 import {
-  BUILTIN_AUTHOR, INTEGRATION_CATEGORIES, KIND_LABELS, LIBRARY_CATEGORIES, LIBRARY_KINDS, LIBRARY_LICENSE, LIBRARY_LIMITS, LISTED_KINDS, QUEUE_STATUSES, QUEUE_WAITING,
+  BOARDS_ONLY, BUILTIN_AUTHOR, INTEGRATION_CATEGORIES, KIND_LABELS, LIBRARY_CATEGORIES, LIBRARY_KINDS, LIBRARY_LICENSE, LIBRARY_LIMITS, LISTED_KINDS, QUEUE_STATUSES, QUEUE_WAITING, READY_FIRST,
   UNNAMED_AUTHOR, canReadItem, categoryLabel, categoryLockSentence, libraryError, readIntegrationFields, readMessage, readMeta, reviewStateOf, slugify, transition,
   secretInPath, secretInPathSentence, audienceOf, listedKinds, LIBRARY_AUDIENCES, TEAM_STATUSES, COURSE_QUEUE_STATUSES, licenseOnCopy,
   OPEN_PUBLISH_KINDS, OPEN_PUBLISH_FORMATS, opensAtOnce, OPEN_FEATURE_ACTIONS, isOpenPublished, isIndexedItem, openListingShape,
@@ -441,6 +441,13 @@ export function createLibraryCore(deps) {
     return { rows: rows.slice(0, limit), next: rows.length > limit ? String(skip + limit) : undefined, total }
   }
 
+  // Published and looked at (isIndexedItem as a query): a public course once it is indexable (course-moderation.mjs), never
+  // unlisted, and a presentation or infographic published at once only once an administrator indexed it.
+  const LOOKED_AT = [
+    { $or: [{ kind: { $ne: 'course' } }, { origin: { $ne: 'user' } }, { 'course.indexable': true, 'course.visibility': { $ne: 'unlisted' } }] },
+    { $or: [{ listing: { $exists: false } }, { 'listing.indexable': true, 'listing.visibility': { $ne: 'unlisted' } }] },
+  ]
+
   // ---------- reads ----------
   async function list(principal, input = {}) {
     // An integration is listed only when asked for by name, and only where integrations run; a recipe only where recipes run.
@@ -454,14 +461,17 @@ export function createLibraryCore(deps) {
     // Public (published) items, and the ones shared with the caller's team. audience narrows to one.
     const orgId = await orgOf(principal)
     const team = orgId ? { 'team.orgId': orgId, 'team.version': { $exists: true }, status: { $in: [...TEAM_STATUSES] } } : null
-    const seen = input.audience === 'team' ? (team ? [team] : []) : input.audience === 'public' || !team ? [{ status: 'published' }] : [{ status: 'published' }, team]
+    const ready = input.audience === READY_FIRST
+    const seen = ready ? [{ status: 'published', $and: LOOKED_AT }] : input.audience === 'team' ? (team ? [team] : []) : input.audience === 'public' || !team ? [{ status: 'published' }] : [{ status: 'published' }, team]
     if (!seen.length) return { items: [], total: 0 }
     // a course its author made link only (unlisted) is never listed
     // nor a presentation or infographic published link only (in review for the library, or kept link only)
     const selector = { $and: [{ $or: seen }, { 'course.visibility': { $ne: 'unlisted' } }, { 'listing.visibility': { $ne: 'unlisted' } }] }
     selector.kind = input.kind || { $in: listedKinds({ recipesOn: Boolean(recipes()) }) }
     // format: the slates shown and found as infographics (/infographics is the library filtered by it)
-    if (input.format) selector.format = input.format
+    // boards: slates that are neither a design (Make & print) nor an infographic
+    if (input.format === BOARDS_ONLY) { selector.kind = 'slate'; selector.$and.push({ category: { $ne: 'make' } }, { format: { $ne: LIBRARY_FORMAT } }) }
+    else if (input.format) selector.format = input.format
     if (infographicsHiddenNow()) selector.$and.push(HIDDEN_INFOGRAPHICS)
     if (input.category) selector.category = input.category
     if (input.origin) selector.origin = input.origin
@@ -474,6 +484,12 @@ export function createLibraryCore(deps) {
     const sort = input.sort === 'popular' ? { popularity: -1, publishedAt: -1, _id: 1 } : { publishedAt: -1, _id: 1 }
     const limit = Math.min(Math.max(Number(input.limit) || 24, 1), LIBRARY_LIMITS.listLimit)
     const { rows, next, total } = await page(selector, sort, input.cursor, limit)
+    if (ready) {
+      // the start page: however many newer ones wait to be looked at, these keep their places, and the team's own follow
+      const room = limit - rows.length, own = team && room ? (await page({ ...selector, $and: [team, ...selector.$and.slice(1)] }, sort, undefined, limit)).rows.filter((row) => !rows.some(({ _id }) => _id === row._id)) : []
+      // (with the words each is looked for by: typing on that page narrows them, and asks nothing)
+      return { items: [...rows, ...own.slice(0, room)].map((row) => ({ ...summary(row), ...(row.synonyms?.length && { tags: row.synonyms.slice(0, 12) }) })), total: total + own.length }
+    }
     // a list of courses, or a search, names each course's quick run (an agent hands it on: course-runs.mjs); a browse of
     // every kind does not, so an agent looking for a slate or a component is not told to hand the person a course
     const quick = input.kind === 'course' || q ? await quickRunsOf(rows) : new Map()
@@ -553,15 +569,8 @@ export function createLibraryCore(deps) {
     // enterprise/server/cloud-library.mjs); without it, what the public gallery is built from.
     if (input.kind === 'integration' && !integrations()) return { items: [] }
     if (input.kind === 'recipe' && !recipes()) return { items: [] }
-    // the public gallery is indexed: a public course goes in only once it is indexable (course-moderation.mjs), never unlisted
-    // and a presentation or infographic published at once only once an administrator indexed it
-    const selector = {
-      status: 'published', kind: input.kind || { $in: [...LISTED_KINDS] },
-      $and: [
-        { $or: [{ kind: { $ne: 'course' } }, { origin: { $ne: 'user' } }, { 'course.indexable': true, 'course.visibility': { $ne: 'unlisted' } }] },
-        { $or: [{ listing: { $exists: false } }, { 'listing.indexable': true, 'listing.visibility': { $ne: 'unlisted' } }] },
-      ],
-    }
+    // the public gallery is indexed: only what has been looked at
+    const selector = { status: 'published', kind: input.kind || { $in: [...LISTED_KINDS] }, $and: LOOKED_AT }
     const { rows, next } = await page(selector, { _id: 1 }, input.cursor, LIBRARY_LIMITS.exportPage)
     const out = []
     for (const item of rows) {

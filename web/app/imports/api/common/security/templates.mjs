@@ -11,7 +11,6 @@ const strideNote = (part, name = part.text) => ({
   text: `STRIDE · ${name}\n${strideQuestions(part.element, name).map((q) => `${q.letter} · ${q.category}: ${q.question}`).join('\n')}`,
 })
 
-const HOW_TO_EDIT = 'Select a note or a line, then More › Security to set what it is, the data it carries, encryption and sign-in. Ask the agent to "check the security of this slate" for the gaps, or to fill in properties for you.'
 
 // ---------- Threat model: data-flow diagram ----------
 const TM_PARTS = [
@@ -51,9 +50,8 @@ export const threatModelSpec = () => ({
   stickies: [
     {
       kind: 'help',
-      text: 'Threat model: data-flow diagram\n1. Replace the example parts with yours: people, services, data stores, queues and outside services.\n2. Draw a red dashed trust boundary around each zone you trust differently.\n3. Give every line its protocol, data, encryption and sign-in.\n4. Work through the STRIDE notes. Write each threat you find on a note beside the part, with who owns the fix.\nThe check already finds one gap in the example: the load balancer sends personal data to the web app without encryption.',
+      text: 'Threat model: data-flow diagram\nEach red dashed line is a trust boundary: what crosses it needs a sign-in and encryption.\nThe STRIDE notes ask what could go wrong at each part. A threat found gets a note beside its part, with who owns the fix.\nOne gap in this example: the load balancer sends personal data to the web app without encryption.',
     },
-    { kind: 'help', text: HOW_TO_EDIT },
     ...TM_PARTS.map((p) => strideNote(p)),
     strideNote({ element: 'flow' }, 'each line that crosses a trust boundary'),
     {
@@ -111,7 +109,6 @@ export const craSpec = () => ({
       kind: 'help',
       text: `EU Cyber Resilience Act: technical documentation\nArticle 31 asks for technical documentation with at least the elements in Annex VII, drawn up before the product is placed on the market and kept up to date during the support period. One note per point of Annex VII follows. Write your evidence on each, or link to it.\n${CRA.dates}`,
     },
-    { kind: 'help', text: `The diagram is point 2(a). Replace the example parts with your product's. ${HOW_TO_EDIT} To draw it from your code, ask the agent to "draw the architecture from code".` },
     ...CRA_SECTIONS.map(([point, text]) => ({ kind: 'section', text: `Annex VII ${point}\n${text}\nYour evidence: write it here, or link to it.` })),
     {
       kind: 'source',
@@ -188,11 +185,11 @@ export const fdaSpec = () => ({
   stickies: [
     {
       kind: 'help',
-      text: `FDA premarket cybersecurity: security architecture views\n${FDA.viewsQuote}\nEach view needs diagrams and explanatory text. Replace the example parts with your device system's, and add a Security Use Case View for each function where a compromise could affect safety or effectiveness.`,
+      text: `FDA premarket cybersecurity: security architecture views\n${FDA.viewsQuote}\nEach view needs diagrams and explanatory text. Add a Security Use Case View for each function where a compromise could affect safety or effectiveness.`,
     },
     {
       kind: 'help',
-      text: `For every communication path, Appendix 2 asks among other things for: whether it carries data, code or commands; protocol names, versions and ports; authentication; and cryptography. Each line here keeps those as security properties. ${HOW_TO_EDIT}`,
+      text: `For every communication path, Appendix 2 asks among other things for: whether it carries data, code or commands; protocol names, versions and ports; authentication; and cryptography. Each line here keeps those as security properties.`,
     },
     ...FDA_VIEWS.map(([, title, text]) => ({ kind: 'section', text: `${title}\n${text}\nExplanatory text: write it here.` })),
     {
@@ -210,7 +207,7 @@ export const SECURITY_TEMPLATES = Object.freeze([
     spec: threatModelSpec,
     title: 'Threat model: data-flow diagram',
     summary: 'A data-flow diagram with trust boundaries, typed parts and lines, and STRIDE prompts as sticky notes.',
-    description: `Parts, data flows and trust boundaries, each with security properties (data class, protocol, encryption, sign-in), and a STRIDE sticky note for each part. Replace the examples with your system. STRIDE source: ${STRIDE_SOURCE.url}`,
+    description: `Parts, data flows and trust boundaries, each with security properties (data class, protocol, encryption, sign-in), and a STRIDE sticky note for each part. Replace the examples with your system: select a note or a line, then More › Security, or ask the agent to check the security of the slate. STRIDE source: ${STRIDE_SOURCE.url}`,
     synonyms: ['threat model', 'stride', 'dfd', 'data flow diagram', 'trust boundary', 'security'],
   },
   {

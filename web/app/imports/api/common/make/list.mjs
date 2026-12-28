@@ -20,11 +20,13 @@ const typed = (id, label, page, words, ask = 'What should it say?', line = 'At i
 
 export const DOOR = Object.freeze({
   question: 'What should we make?',
-  line: 'Say it, or pick one. No account needed.',
-  memberLine: 'Say it, or pick one.',
+  line: 'Make one, take a course, or copy a finished one. No account needed.',
+  memberLine: 'Make one, take a course, or copy a finished one.',
   hint: 'A wedding invitation, a launch plan, a presentation',
   make: 'Make it',
   everything: 'See everything',
+  fresh: 'Make a new one',
+  start: 'Make one',
   last: 'Last time',
   enter: 'Enter',
   learn: 'Learn something in 10 minutes',
@@ -34,20 +36,21 @@ export const DOOR = Object.freeze({
   noDate: 'No date yet',
 })
 
-export const GROUPS = Object.freeze([['all', 'All'], ['boards', 'Boards'], ['designs', 'Designs'], ['talks', 'Slides'], ['courses', 'Courses']].map(([id, label]) => Object.freeze({ id, label })))
+// (three to a row on a phone, two rows: scripts/start-ready.test.mjs)
+export const GROUPS = Object.freeze([['all', 'All'], ['boards', 'Boards'], ['infographics', 'Infographics'], ['presentations', 'Presentations'], ['designs', 'Designs'], ['courses', 'Courses']].map(([id, label]) => Object.freeze({ id, label })))
 
 const EVENT = 'Who is it for, what day, and where?'
 export const MAKE = Object.freeze([
-  design('invitation', 'Invitation', 'To print or to send', 'invitation-5x7', ['invitation', 'invite', 'save the date', 'invitación', 'invitacion', 'einladung', 'faire-part', 'invito', 'convite', 'uitnodiging', 'getting married', 'wedding announcement', 'graduation announcement', 'birth announcement', 'engagement announcement', 'invatation', 'invitaion', 'הזמנה', 'دعوة'], { first: 1, also: ['card', 'story', 'poster'], needs: ['who', 'day'], ask: EVENT, hint: 'Wren and Otis, September 18, in the orchard' }),
-  board('ship', 'Launch plan', 'Dates that add up', ['launch plan', 'launch', 'release plan', 'project plan', 'project timeline', 'timeline', 'gantt'], { first: 2, also: ['flow', 'week', 'golive'], ask: 'What are you launching, and by when?', hint: 'The new app by June 4: design 4 days, build 8 days, test 3 days' }),
-  design('flyer', 'Flyer', 'To print or to post', 'letter', ['flyer', 'flier', 'leaflet', 'handout', 'hiring sign', 'volante', 'folleto', 'פלאייר', 'פלייר'], { first: 3, also: ['poster', 'post', 'story'], needs: ['who', 'day'], ask: 'What is it for, when, and where?', hint: 'Open day at Alder & Finch, October 8, four to eight' }),
-  board('week', 'Weekly board', 'To do, doing, done', ['weekly board', 'team board', 'task board', 'to do list', 'to-do list', 'todo list', 'kanban', 'our week', 'my week', 'sprint board', 'sprint'], { first: 4, also: ['ship', 'lookback', 'plan'], ask: 'What is on this week?', hint: 'Write the update, fix the top issue, prepare the demo' }),
-  row('presentation', 'Presentation', 'Slides from a topic', 'talks', 'topic', { first: 5, words: ['presentation', 'talk', 'slides', 'slide deck', 'pitch deck', 'deck', 'slideshow', 'keynote', 'speech'], also: ['infographic', 'course', 'flow'], needs: ['who'], ask: 'What is it about?', hint: 'Our Q3 plan, for the whole team' }),
-  row('course', 'Course', 'Lessons with a badge', 'courses', 'topic', { first: 6, words: ['course', 'lesson', 'lessons', 'training', 'curriculum', 'workshop for'], also: ['presentation', 'infographic', 'flow'], needs: ['who'], ask: 'What should people learn?', hint: 'How we answer customers, for new people' }),
-  design('post', 'Post', 'Sized for social', 'post', ['post', 'social post', 'instagram post', 'facebook post', 'linkedin post', 'insta post', 'ig post', 'insta', 'instagram', 'announcement', 'ad'], { first: 7, also: ['story', 'flyer', 'poster'], ask: 'What is it about?', hint: 'We are open late on Fridays from May 2' }),
+  design('invitation', 'Invitation', 'To print or to send', 'invitation-5x7', ['invitation', 'invite', 'save the date', 'invitación', 'invitacion', 'einladung', 'faire-part', 'invito', 'convite', 'uitnodiging', 'getting married', 'wedding announcement', 'graduation announcement', 'birth announcement', 'engagement announcement', 'invatation', 'invitaion', 'הזמנה', 'دعوة'], { first: 5, also: ['card', 'story', 'poster'], needs: ['who', 'day'], ask: EVENT, hint: 'Wren and Otis, September 18, in the orchard' }),
+  board('ship', 'Launch plan', 'Dates that add up', ['launch plan', 'launch', 'release plan', 'project plan', 'project timeline', 'timeline', 'gantt'], { first: 1, also: ['flow', 'week', 'golive'], ask: 'What are you launching, and by when?', hint: 'The new app by June 4: design 4 days, build 8 days, test 3 days' }),
+  design('flyer', 'Flyer', 'To print or to post', 'letter', ['flyer', 'flier', 'leaflet', 'handout', 'hiring sign', 'volante', 'folleto', 'פלאייר', 'פלייר'], { first: 7, also: ['poster', 'post', 'story'], needs: ['who', 'day'], ask: 'What is it for, when, and where?', hint: 'Open day at Alder & Finch, October 8, four to eight' }),
+  board('week', 'Weekly board', 'To do, doing, done', ['weekly board', 'team board', 'task board', 'to do list', 'to-do list', 'todo list', 'kanban', 'our week', 'my week', 'sprint board', 'sprint'], { first: 6, also: ['ship', 'lookback', 'plan'], ask: 'What is on this week?', hint: 'Write the update, fix the top issue, prepare the demo' }),
+  row('presentation', 'Presentation', 'Slides from a topic', 'presentations', 'topic', { first: 3, words: ['presentation', 'talk', 'slides', 'slide deck', 'pitch deck', 'deck', 'slideshow', 'keynote', 'speech'], also: ['infographic', 'course', 'flow'], needs: ['who'], ask: 'What is it about?', hint: 'Our Q3 plan, for the whole team' }),
+  row('course', 'Course', 'Teach what you know', 'courses', 'topic', { first: 4, words: ['course', 'lesson', 'lessons', 'training', 'curriculum', 'workshop for'], also: ['presentation', 'infographic', 'flow'], needs: ['who'], ask: 'What should people learn?', hint: 'How we answer customers, for new people' }),
+  design('post', 'Post', 'Sized for social', 'post', ['post', 'social post', 'instagram post', 'facebook post', 'linkedin post', 'insta post', 'ig post', 'insta', 'instagram', 'announcement', 'ad'], { first: 10, also: ['story', 'flyer', 'poster'], ask: 'What is it about?', hint: 'We are open late on Fridays from May 2' }),
   board('lookback', 'Retro', 'Went well, change, try', ['retro', 'retrospective', 'sprint retro', 'sprint retrospective', 'look back', 'lookback', 'post-mortem', 'postmortem', 'incident review', 'lessons learned', '5 whys', 'five whys'], { first: 8, also: ['week', 'feedback', 'decision'], ask: 'What are you looking back on?', hint: 'The spring release' }),
   row('flow', 'Flow', 'Steps and arrows', 'boards', 'steps', { first: 9, words: ['flow', 'flowchart', 'flow chart', 'process', 'process map', 'user journey', 'diagram', 'org chart', 'mind map', 'mindmap'], also: ['ship', 'week', 'infographic'], ask: 'What are the steps?', hint: 'Intake → Review → Send a reply' }),
-  row('infographic', 'Infographic', 'Facts, one big picture', 'talks', 'topic', { first: 10, when: 'infographics', words: ['infographic', 'one-pager', 'one pager', 'fact sheet'], also: ['presentation', 'poster', 'flow'], needs: ['who'], ask: 'What is it about? Paste facts or a link, or name the topic.', hint: 'How coffee is roasted' }),
+  row('infographic', 'Infographic', 'Facts, one big picture', 'infographics', 'topic', { first: 2, when: 'infographics', words: ['infographic', 'one-pager', 'one pager', 'fact sheet'], also: ['presentation', 'poster', 'flow'], needs: ['who'], ask: 'What is it about? Paste facts or a link, or name the topic.', hint: 'How coffee is roasted' }),
   board('deals', 'Sales pipeline', 'Deals and a forecast', ['sales pipeline', 'pipeline', 'sales board', 'deals', 'crm'], { first: 11, also: ['golive', 'money', 'week'], ask: 'Which deals, and what is the target?', hint: 'Clinic chain 40k, Regional bank 25k, target 250k' }),
   board('money', 'Budget', 'A total that holds', ['budget', 'hiring plan', 'runway', 'headcount'], { also: ['ship', 'deals', 'plan'], ask: 'How much, across what?', hint: '1.2M across Product, Sales and Marketing' }),
   board('plan', 'Our plan', 'Now, next, later', ['roadmap', 'now next later', 'our plan', 'study plan', 'semester plan', 'quarter plan', 'plan'], { also: ['ship', 'week', 'flow'], ask: 'What is coming up?', hint: 'Now the new site, next the app, later the store' }),
@@ -89,14 +92,16 @@ export const makesHere = (on = {}) => MAKE.filter((made) => !made.when || on[mad
 
 const FIRST = MAKE.filter((made) => made.first).sort((a, b) => a.first - b.first)
 const SECOND = MAKE.filter((made) => !made.first && !made.typed && made.group)
+// (links from before 2026-12-27 say talks)
+const OLD_GROUPS = Object.freeze({ talks: 'presentations' })
 /** The filter a link asks for: ?group=designs, or the page of our site a visitor came from (?ref=courses). */
 export function groupLink(search = '') {
   let params
   try { params = new URLSearchParams(search) } catch { return 'all' }
-  const group = String(params.get('group') || '').toLowerCase()
+  const named = String(params.get('group') || '').toLowerCase(), group = OLD_GROUPS[named] ?? named
   if (GROUPS.some(({ id }) => id === group)) return group
   const ref = String(params.get('ref') || '').toLowerCase()
-  return /^course/.test(ref) ? 'courses' : /^present/.test(ref) ? 'talks' : 'all'
+  return /^course/.test(ref) ? 'courses' : /^present/.test(ref) ? 'presentations' : /^infograph/.test(ref) ? 'infographics' : 'all'
 }
 /** The choice a link opens with (?make=invitation; ?job= for a board is the page's older name for it), or null. */
 export function makeLink(search = '', on = {}) {
@@ -115,10 +120,10 @@ export function firstMakes({ made = [], on = {}, member = false, count = 8 } = {
   const rows = [...(member ? [makeOf('empty')] : []), ...last, ...FIRST, ...SECOND].filter((one) => here.has(one) || one.id === 'empty')
   return [...new Set(rows)].slice(0, count)
 }
-/** Every choice under a filter: 'all' is the whole list, the first ones first, but for what only typing finds. */
+/** Every choice under a filter: 'all' is the whole list, the first ones first, but for what only typing finds. An empty slate is a board too. */
 export function makesIn(group, on = {}) {
   const rows = [...FIRST, ...SECOND].filter((made) => makesHere(on).includes(made))
-  return group === 'all' ? [...rows, makeOf('empty')] : rows.filter((made) => made.group === group)
+  return group === 'all' ? [...rows, makeOf('empty')] : [...rows.filter((made) => made.group === group), ...(group === 'boards' ? [makeOf('empty')] : [])]
 }
 /** What a person made, newest first, one of each kind, at most eight. */
 export const madeNext = (made, id, now) => (makeOf(id) ? [{ id, at: now }, ...(Array.isArray(made) ? made : []).filter((one) => makeOf(one?.id) && one.id !== id)].slice(0, 8) : made ?? [])

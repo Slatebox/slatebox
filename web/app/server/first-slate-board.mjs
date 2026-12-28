@@ -1,7 +1,7 @@
 // The first run's board, built from its plan (imports/api/common/first-slate.mjs) with no agent call:
 // a business brief read by the same readers as Ask Slatebox, a library preset or sample with its cards,
-// lanes, or typed steps. Beside it, one real note, "How this board works". Server only: it brings the
-// boards' rules. Pure apart from `today`, which dates a plan from the next Monday.
+// lanes, or typed steps. Nothing on it explains Slatebox (owner, 2026-12-28): the board says its own rules,
+// and Ask Slatebox the rest under "What can this do?" (board-says.mjs). Server only: it brings the boards' rules. Pure apart from `today`, which dates a plan from the next Monday.
 import 'slateboxjs/workshops/behaviour'
 import { validateWorkshop } from 'slateboxjs/workshops/model'
 import { catalogPreset } from 'slateboxjs/catalog'
@@ -11,7 +11,8 @@ import { businessBoardFromBrief } from '../imports/api/common/business-board-bri
 import { workshopFromLaneBrief } from '../imports/api/common/native-lane-brief.mjs'
 import { nativeFlowchartFromBrief } from '../imports/api/common/native-diagram-brief.mjs'
 import { componentSet } from '../imports/api/common/component-add.mjs'
-import { FIRST_SLATE_VERSION, launchNote } from '../imports/api/common/first-slate.mjs'
+import { workshopOrigin } from '../imports/api/common/workshop-look.mjs'
+import { FIRST_SLATE_VERSION } from '../imports/api/common/first-slate.mjs'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { ECOSYSTEM_ASKS, ECOSYSTEM_KEY, ECOSYSTEM_TITLE, ECOSYSTEM_VERSION, ecosystemOperations } from '../imports/api/common/welcome-ecosystem.mjs'
 
@@ -94,25 +95,8 @@ export function firstWorkshop(plan, { today } = {}) {
   return validateWorkshop(plan.title ? { ...board, title: plan.title } : board)
 }
 
-export const NOTE_WIDTH = 280
-export const HOW_NOTE_ID = 'first-run-how'
-/** The note's text and the height it needs for it. */
-export function howItWorksText(lines) {
-  const text = ['How this board works', ...lines].join('\n')
-  const perLine = Math.floor((NOTE_WIDTH - 32) / (16 * 0.55))
-  const rows = text.split('\n').reduce((count, line) => count + Math.max(1, Math.ceil(line.length / perLine)), 0)
-  return { text, height: Math.round(rows * 16 * 1.45 + 32) }
-}
-/** The "How this board works" note: a real note, beside the board, that can be moved or deleted. */
-export function howItWorksNote(lines, at = { x: 40, y: 40 }) {
-  const { text, height } = howItWorksText(lines)
-  return { options: { id: HOW_NOTE_ID, name: 'How this board works', text, xPos: at.x, yPos: at.y, width: NOTE_WIDTH,
-    height, shapeHint: 'rectangle', backgroundColor: '#f4f1e8', foregroundColor: '#243b32',
-    borderColor: '#b8b2a0', borderWidth: 1, borderStyle: 'dashed', fontSize: 16 }, relationships: { associations: [] } }
-}
-
 /**
- * The slate a first-run plan makes: its name, the note, the board (beside the note) or the typed steps,
+ * The slate a first-run plan makes: its name, the board or the typed steps, near the corner of the slate,
  * and options.firstRun (the job, the starters Ask Slatebox opens with, who Share invites).
  */
 export function firstSlateContent(plan, { today } = {}) {
@@ -121,20 +105,16 @@ export function firstSlateContent(plan, { today } = {}) {
   // No board (their words, read as nothing structured): an empty slate named after them. The words are said in Ask Slatebox
   // (options.creationBrief), never drawn on the slate (owner, 2026-12-26).
   if (!plan.board) return { options: { name: plan.title || 'Untitled slate', ...brief, firstRun }, nodes: [], nativeCanvasDrawing: true }
-  const note = howItWorksNote(plan.note)
   const workshop = firstWorkshop(plan, { today })
   if (!workshop) {
-    // Typed steps: the drawing as they wrote it, a note per step, to the right of the note.
+    // Typed steps: the drawing as they wrote it, a note per step.
     const drawing = nativeFlowchartFromBrief(plan.board.brief)
-    const right = NOTE_WIDTH + 80
-    const nodes = drawing.nodes.map(node => ({ ...node, options: { ...node.options, xPos: (Number(node.options?.xPos) || 0) + right } }))
-    return { options: { ...drawing.options, ...brief, name: plan.title || drawing.options.name, firstRun }, nodes: [note, ...nodes] }
+    return { options: { ...drawing.options, ...brief, name: plan.title || drawing.options.name, firstRun }, nodes: drawing.nodes }
   }
-  const origin = { x: 40 + NOTE_WIDTH + 80, y: 40 }
-  const set = componentSet(workshop, origin)
+  const set = componentSet(workshop, workshopOrigin(null, []))
   return {
     options: { name: workshop.title, ...brief, firstRun, workshopOrigin: set['options.workshopOrigin'] },
-    nodes: [note], nativeCanvasDrawing: true, creative: set.creative,
+    nodes: [], nativeCanvasDrawing: true, creative: set.creative,
   }
 }
 
@@ -152,36 +132,8 @@ export function firstRunReplace(slate, workshop) {
   try { return validateWorkshop(kept) } catch { try { return validateWorkshop({ ...workshop, title: current.title }) } catch { return null } }
 }
 
-const listed = names => names.length < 2 ? names.join('') : names.slice(0, -1).join(', ') + ' and ' + names.at(-1)
-const money = value => (value >= 1e6 ? +(value / 1e6).toFixed(2) + 'M' : value >= 1e3 ? +(value / 1e3).toFixed(1) + 'k' : String(value))
 /**
- * The "How this board works" lines for a board rebuilt in place: about the board as it is now, never naming
- * a task, a deal or a floor the rebuild took away.
- */
-export function rebuiltNoteLines(workshop) {
-  if (workshop.kind === 'launch-plan') {
-    // The first task that others wait on, and everything that waits on it, directly or not.
-    const waits = id => workshop.cards.filter(card => card.dependsOn?.includes(id))
-    const first = workshop.cards.find(card => waits(card.id).length)
-    if (!first) return ['Drag a task later and anything waiting on it moves too.', 'The red line is launch day; nothing may cross it.']
-    const after = [], seen = new Set([first.id])
-    for (let queue = waits(first.id); queue.length;) {
-      const card = queue.shift()
-      if (seen.has(card.id)) continue
-      seen.add(card.id); after.push(card.label); queue.push(...waits(card.id))
-    }
-    return launchNote(first.label, listed(after))
-  }
-  if (workshop.kind === 'pipeline') return ['The forecast is each deal times its stage’s odds.', 'Deals move one stage at a time; drag one across, or ask Slatebox to move it.']
-  if (workshop.kind === 'budget') {
-    const floors = workshop.lanes.filter(lane => Number.isFinite(lane.floor) && lane.floor > 0)
-    return ['The total stays fixed: give one line more and the rest give way.',
-      floors.length ? floors.map(lane => lane.label + ' can’t drop below ' + money(lane.floor) + '.').join(' ') : 'Ask Slatebox to move money from one line to another.']
-  }
-  return ['Drag a card across, or ask Slatebox to change one.', 'Rename anything by typing on it.']
-}
-
-/**
+ * Not made for new slates any more (methods/first-slate.js); slates that were made with it keep it.
  * The launch-day welcome's slate (Show HN, Product Hunt): "Where Slatebox fits", every note drawn by the engine's own
  * applier from welcome-ecosystem.mjs (no agent call, nothing metered), with options.firstRun: the welcome it greets,
  * and the page's three asks as Ask Slatebox's starters. origin: the app's own address, for the chips' links.

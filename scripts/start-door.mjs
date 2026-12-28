@@ -19,7 +19,7 @@ export const questions = (studio) => {
 export async function boardCard(page, id, studio, within = 90000) {
   if (!studio) return page.locator(`[data-first-job="${id}"]`)
   const card = page.locator(`[data-make="${id}"]`)
-  const more = page.locator('[data-make-everything]')
+  const more = page.locator('[data-make-group="boards"]') // the first page shows eight; all of the boards stand under Boards
   await card.or(more).first().waitFor({ timeout: within })
   if (!(await card.count())) await more.click()
   return card

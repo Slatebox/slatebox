@@ -20,18 +20,24 @@ export const EDUCATOR_STARTS = Object.freeze([
 export const SLATE_STARTS = Object.freeze(['poll', 'lesson'])
 export const startOf = (id) => EDUCATOR_STARTS.find((start) => start.id === id) ?? null
 
-/** Each slate start's name, its "How this slate works" lines and, for the lesson, the steps it draws. */
+/** Each slate start's name, what Ask Slatebox says first beside it and, for the lesson, the steps it draws. */
 export const START_SLATES = Object.freeze({
   poll: Object.freeze({
     title: 'Class poll',
-    note: ['Students scan the QR code, or go to app.slatebox.com/j and type the code.', 'Tap the code at the bottom left, then Open. Reveal results puts the answers on the slate.'],
+    says: ['Students scan the QR code, or go to app.slatebox.com/j and type the code.', 'Tap the code at the bottom left, then Open. Reveal results puts the answers on the slate.'],
   }),
   lesson: Object.freeze({
     title: 'Lesson plan',
     steps: 'Warm-up question → Teach the big idea → Try it together → Exit ticket',
-    note: ['Rename each step for your lesson, or ask Slatebox to fill it in for your topic.', 'Present ▾ › Let people join, and the exit ticket asks every phone for a 1 to 5 rating.'],
+    says: ['Rename each step for your lesson, or ask Slatebox to fill it in for your topic.', 'Present ▾ › Let people join, and the exit ticket asks every phone for a 1 to 5 rating.'],
   }),
 })
+
+/** Ask Slatebox's first words on a start's slate, or null. rooms: whether Join by phone is on here (off, nothing about phones). */
+export function educatorWords(started, { rooms = true } = {}) {
+  const says = Object.hasOwn(START_SLATES, started?.start ?? '') ? START_SLATES[started.start].says : []
+  return says.filter((line) => rooms || !/phone|QR/i.test(line)).join(' ') || null
+}
 
 /** The question each slate start asks the room (rooms.ask: kind and what every phone sees). */
 export const START_ASKS = Object.freeze({

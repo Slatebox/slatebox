@@ -66,7 +66,7 @@ test('the splash greets a launch-day arrival by the same name as the app, and on
     // the app asks them first (growth/funnel-dropoffs-1216): the splash promises no slate
     if (expected) assert.equal(line, `Welcome, ${expected.name}. Opening Slatebox, no sign-up…`, JSON.stringify(c))
     else assert.equal(line, 'Opening your slate…', JSON.stringify(c))
-    if (expected) assert.ok(expected.loading.startsWith(`Welcome, ${expected.name}. `), 'the app greets with the same words first')
+    if (expected) assert.ok(welcomeLine(expected.name).startsWith(`Welcome, ${expected.name}. `), 'the app greets with the same words first')
   }
   for (const [key, welcome] of Object.entries(LAUNCH_WELCOMES)) {
     for (const ref of welcome.refs) assert.match(bootLine({ search: `?ref=${ref}` }).line, new RegExp(`Welcome, ${welcome.name}\\.`), `${key} ${ref}`)
@@ -250,6 +250,8 @@ test('/new\'s question stays the largest paint: laid out as the page\'s heading,
   assert.match(theme, /MuiButton: \{ styleOverrides: \{ root: \{[^}]*\[PHONE_TAP\]: \{ minHeight: PHONE_TAP_MIN \}/)
   assert.equal(NEW_SHELL_LAYOUT.tapTop, 24 + Number(/export const PHONE_TAP_MIN = (\d+)/.exec(theme)[1]) + 8)
   assert.ok(css.includes(`${NEW_SHELL_PHONE_TAP}{#sb-new{padding-top:${NEW_SHELL_LAYOUT.tapTop}px}}@media (min-width:600px)`))
+  // the row is that tall with a member's buttons in it and with none, or the heading drops 4 px as the page takes over
+  assert.match(page, /mb: \{ xs: space\.tight, md: space\.group \}, height: 48, \[PHONE_TAP\]: \{ height: PHONE_TAP_MIN \} \}\}/)
   // its own face, which never paints a fallback (block), the app's own Manrope file, asked for from the head
   assert.ok(existsSync(new URL(`public${NEW_SHELL_FONT}`, app)), NEW_SHELL_FONT)
   assert.match(read('public/fonts/fonts.css'), /font-family: 'Manrope';[\s\S]*?src: url\('manrope\/manrope-latin-wght-normal\.woff2'\)/)

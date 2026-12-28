@@ -26,6 +26,7 @@ import ForYou from '../components/personal/ForYou'
 import usePhoneView from '../common/usePhoneView'
 import EnterpriseSlot from '../common/EnterpriseSlot'
 import { INFOGRAPHICS_HIDDEN, infographicsHere, infographicsHiddenHere } from '../../api/common/infographics/flag.mjs'
+import { BOARDS_ONLY } from '../../api/common/library-model.mjs'
 import { FORMAT_CHIP, categoryChipsFor, chipAriaLabel, countLine, emptyCategory, emptyTabText, facetScope, galleryQuery, kindTabsFor, libraryLead, listInput, readGalleryQuery, LIBRARY_DOC_TITLE, SORTS, tabsShown } from '../components/library/gallery/galleryCopy.mjs'
 import ContinueCourses from '../components/learn/ContinueCourses'
 import { QuickRunCards, useFeaturedQuickRuns } from '../components/learn/QuickRuns'
@@ -152,7 +153,7 @@ export default function Library() {
         {/* Under md the kinds do not fit in one row: its scroll buttons are there from the first paint (scrollButtons
             true), never added once MUI has measured the row (scrollButtons 'auto' put them in after the page was drawn
             and moved the tabs 40 px right: Lighthouse mobile CLS 0.0024 on /library, 2026-12-15). */}
-        <Tabs value={filters.kind ?? 'all'} onChange={(_e, value) => setFilters({ kind: value === 'all' ? null : value })} variant="scrollable" scrollButtons={tabsScroll ? true : 'auto'} allowScrollButtonsMobile aria-label="Kind" data-library-kinds="">
+        <Tabs value={filters.kind ?? 'all'} onChange={(_e, value) => setFilters({ kind: value === 'all' ? null : value, ...(filters.format === BOARDS_ONLY && { format: null }) })} variant="scrollable" scrollButtons={tabsScroll ? true : 'auto'} allowScrollButtonsMobile aria-label="Kind" data-library-kinds="">
           {kindTabsFor(tabsShown(stats)).map(tab => <Tab key={tab.label} value={tab.id ?? 'all'} label={tab.label} />)}
         </Tabs>
       </Box>
@@ -166,7 +167,7 @@ export default function Library() {
           above them (the chips grow downward), on a wide screen it is held to the row's top, not its middle, and its
           height is fixed before MUI's styles land. */}
       <Stack direction={{ xs: 'column', md: 'row' }} useFlexGap spacing={2} sx={{ mb: 2.5, alignItems: { md: 'flex-start' } }} data-library-filters="">
-        <Stack direction="row" spacing={1} role="group" aria-label="Category" sx={{ flexWrap: 'wrap', rowGap: 1, flex: 1, order: { xs: 2, md: 0 } }}>
+        <Stack direction="row" spacing={1} useFlexGap role="group" aria-label="Category" sx={{ flexWrap: 'wrap', rowGap: 1, flex: 1, order: { xs: 2, md: 0 } }}>
           {filters.format && FORMAT_CHIP[filters.format] && (
             <Chip label={FORMAT_CHIP[filters.format]} color="primary" data-library-format={filters.format}
               onDelete={() => setFilters({ format: null })} aria-label={`${FORMAT_CHIP[filters.format]}: shown only. Remove to see everything.`} />

@@ -20,7 +20,9 @@ const { applyPlanToJSON } = await import(appRequire.resolve('slateboxjs/operatio
 
 const launchSlate = () => {
   const content = firstSlateContent(firstSlatePlan({ job: 'ship', with: 'team' }))
-  return { _id: 'slate-hn', shareId: 'hn', userId: 'owner', lastSaved: 1000, revision: 0, ...structuredClone(content) }
+  // (with a note of theirs beside the board)
+  const nodes = [{ options: { id: 'their-note', text: 'What we said', xPos: -320, yPos: 40, width: 280, height: 171 }, relationships: { associations: [] } }]
+  return { _id: 'slate-hn', shareId: 'hn', userId: 'owner', lastSaved: 1000, revision: 0, ...structuredClone(content), nodes }
 }
 const overlaps = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
 const boxOf = (node) => ({ x: node.options.xPos, y: node.options.yPos, width: node.options.width, height: node.options.height })
@@ -36,7 +38,7 @@ const newNotes = (slate, plan) => {
 const ARCHITECTURE = {
   message: 'Architecture diagram',
   operations: [
-    { kind: 'add_nodes', count: 1, ids: ['title'], shape: 'rectangle', text: 'Our SaaS architecture', placement: { relativeTo: 'first-run-how', direction: 'right' } },
+    { kind: 'add_nodes', count: 1, ids: ['title'], shape: 'rectangle', text: 'Our SaaS architecture', placement: { relativeTo: 'their-note', direction: 'right' } },
     { kind: 'add_nodes', count: 1, ids: ['web'], shape: 'roundedrectangle', text: 'Web App', placement: { relativeTo: 'title', direction: 'below' } },
     { kind: 'add_nodes', count: 1, ids: ['api'], shape: 'roundedrectangle', text: 'API', placement: { relativeTo: 'web', direction: 'right', connect: true } },
     { kind: 'add_nodes', count: 1, ids: ['db'], shape: 'roundedrectangle', text: 'Database', placement: { relativeTo: 'api', direction: 'right', connect: true } },

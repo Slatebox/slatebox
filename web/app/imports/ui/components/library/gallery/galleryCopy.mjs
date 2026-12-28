@@ -1,7 +1,7 @@
 // The library gallery's words and URL state (library spec §7.1), pure so node tests read them: the kind tabs and
 // category chips, the count line, a card's author, provenance and use lines, the license line, the query string the
 // list keeps its filters in, and the ?copy=1 deep link from slatebox.com, which runs once.
-import { CATEGORY_LABELS, LIBRARY_CATEGORIES, LIBRARY_FORMATS, LIBRARY_KINDS, PRESENTATION_BADGE, hasPresentation } from '../../../../api/common/library-model.mjs'
+import { BOARDS_ONLY, CATEGORY_LABELS, LIBRARY_CATEGORIES, LIBRARY_FORMATS, LIBRARY_KINDS, PRESENTATION_BADGE, hasPresentation } from '../../../../api/common/library-model.mjs'
 import { OWN_DESIGN_LINE, isOwnDesign } from '../../../../api/common/own-design.mjs'
 import { minutesText } from '../../../../api/common/learn/minutes-text.mjs'
 
@@ -196,13 +196,13 @@ export function previewLabel(item) {
 
 /**
  * The list's filters as the URL keeps them (?kind=component&category=plan&q=retro&sort=popular; format=infographic: the
- * slates in the infographic format, /infographics). Unknown values are dropped.
+ * slates in the infographic format, /infographics; format=board: slates that are boards). Unknown values are dropped.
  */
 export function readGalleryQuery(search = '') {
   const params = new URLSearchParams(search)
   const kind = LIBRARY_KINDS.includes(params.get('kind')) ? params.get('kind') : null
   const category = LIBRARY_CATEGORIES.includes(params.get('category')) ? params.get('category') : null
-  const format = LIBRARY_FORMATS.includes(params.get('format')) ? params.get('format') : null
+  const format = [...LIBRARY_FORMATS, BOARDS_ONLY].includes(params.get('format')) ? params.get('format') : null
   const sort = params.get('sort') === 'popular' ? 'popular' : 'new'
   const q = (params.get('q') ?? '').slice(0, 100)
   return { kind, category, ...(format && { format }), sort, q }
@@ -277,5 +277,5 @@ export function forkErrorText(error) {
 // /infographics (infographics-path.mjs: on its own, so the app's routes need not load the gallery's words)
 export { infographicsPath } from './infographics-path.mjs'
 
-/** The chip that says the list is narrowed to infographic slates (format=infographic), and takes it away. */
-export const FORMAT_CHIP = Object.freeze({ infographic: 'Infographic slates' })
+/** The chip that says the list is narrowed to infographic slates (format=infographic) or to boards (format=board), and takes it away. */
+export const FORMAT_CHIP = Object.freeze({ infographic: 'Infographic slates', [BOARDS_ONLY]: 'Boards' })

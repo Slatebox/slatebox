@@ -7,10 +7,9 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import {
-  EDUCATOR_STARTS, EDUCATOR_START_PATH, SLATE_STARTS, START_ASKS, START_COURSE_PATH, START_SLATES, opensRoomOnArrival, startOf, startSlatePath,
+  EDUCATOR_STARTS, EDUCATOR_START_PATH, SLATE_STARTS, START_ASKS, START_COURSE_PATH, START_SLATES, educatorWords, opensRoomOnArrival, startOf, startSlatePath,
 } from '../web/app/imports/api/common/educator-start.mjs'
 import { EDUCATOR_START_VERSION, educatorSlateContent } from '../web/app/server/educator-start.mjs'
-import { HOW_NOTE_ID, NOTE_WIDTH } from '../web/app/server/first-slate-board.mjs'
 import { ACTIVITY_KINDS } from '../web/app/imports/api/common/rooms/activity.mjs'
 import { askForStep, askInPanel } from '../web/app/imports/ui/components/rooms/room-chrome.mjs'
 import { loginDestination, recalledLoginReturn, rememberLoginReturn } from '../web/app/imports/api/common/login-return.mjs'
@@ -40,30 +39,26 @@ test('each slate start asks the room a question Join by phone takes as it is', (
   assert.equal(START_ASKS.lesson.kind, 'rating')
 })
 
-test('the poll slate: its name and a "how it works" note that says how phones join and how results show', () => {
-  const content = educatorSlateContent('poll')
-  assert.equal(content.options.name, 'Class poll')
-  assert.deepEqual(content.options.educatorStart, { start: 'poll', v: EDUCATOR_START_VERSION })
-  assert.equal(content.nodes.length, 1)
-  assert.equal(content.nodes[0].options.id, HOW_NOTE_ID)
-  assert.match(content.nodes[0].options.text, /app\.slatebox\.com\/j/)
-  assert.match(content.nodes[0].options.text, /Reveal results/)
-})
-
-test('the lesson slate: the note, then its four steps beside it, none under the note', () => {
-  const content = educatorSlateContent('lesson')
-  assert.equal(content.options.name, 'Lesson plan')
-  assert.equal(content.options.educatorStart.start, 'lesson')
-  const [note, ...steps] = content.nodes
-  assert.equal(note.options.id, HOW_NOTE_ID)
-  assert.deepEqual(steps.map((node) => node.options.text), ['Warm-up question', 'Teach the big idea', 'Try it together', 'Exit ticket'])
-  for (const step of steps) assert.ok(step.options.xPos >= NOTE_WIDTH + 80, 'every step sits to the right of the note')
+test('neither slate holds a note that explains itself: the poll opens empty for its question, the lesson with its four steps', () => {
+  const poll = educatorSlateContent('poll')
+  assert.equal(poll.options.name, 'Class poll')
+  assert.deepEqual(poll.options.educatorStart, { start: 'poll', v: EDUCATOR_START_VERSION })
+  assert.deepEqual(poll.nodes, [])
+  const lesson = educatorSlateContent('lesson')
+  assert.equal(lesson.options.name, 'Lesson plan')
+  assert.equal(lesson.options.educatorStart.start, 'lesson')
+  assert.deepEqual(lesson.nodes.map((node) => node.options.text), ['Warm-up question', 'Teach the big idea', 'Try it together', 'Exit ticket'])
   assert.equal(START_SLATES.lesson.steps.split('→').length, 4)
 })
 
-test('where Join by phone is off, the lesson note says nothing about phones, and a start that is not a slate is refused', () => {
-  assert.match(educatorSlateContent('lesson').nodes[0].options.text, /phone/i)
-  assert.doesNotMatch(educatorSlateContent('lesson', { rooms: false }).nodes[0].options.text, /phone/i)
+test('Ask Slatebox says what the note said: how phones join and how results show, and nothing about phones where they are off', () => {
+  const [poll, lesson] = [educatorSlateContent('poll'), educatorSlateContent('lesson')].map(({ options }) => options.educatorStart)
+  assert.match(educatorWords(poll), /app\.slatebox\.com\/j/)
+  assert.match(educatorWords(poll), /Reveal results/)
+  assert.match(educatorWords(lesson), /ask Slatebox to fill it in.*phone/)
+  assert.doesNotMatch(educatorWords(lesson, { rooms: false }), /phone/i)
+  assert.equal(educatorWords(null), null)
+  assert.match(read('web/app/imports/ui/components/NativeCanvasConversation.jsx'), /educatorWords\(board\.options\.educatorStart, \{ rooms: roomsHere\(\) \}\)/)
   assert.throws(() => educatorSlateContent('course'))
   assert.throws(() => educatorSlateContent('../x'))
 })

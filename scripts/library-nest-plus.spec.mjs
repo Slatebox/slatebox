@@ -87,7 +87,7 @@ async function addFromLibrary(page, message, line) {
 /** "What can this do?": the board's phrases, one of them `phrase`. */
 async function whatCanThisDo(page, phrase) {
   await panel(page).getByRole('button', { name: 'What can this do?' }).click()
-  await expect(panel(page).getByText('Here is what this board can do.').last()).toBeVisible({ timeout: 15000 })
+  await expect(panel(page).getByText('Or say it. Tap one to use it.').last()).toBeVisible({ timeout: 15000 })
   await expect(panel(page).getByText(phrase).first()).toBeVisible()
 }
 

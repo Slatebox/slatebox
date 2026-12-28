@@ -366,24 +366,22 @@ test('the first board plays its cheer: some page under imports/ui imports cheer 
 })
 
 test('a first board: due only on a first-run slate nobody has changed, cheered once per slate in a tab, swept across its lanes', async () => {
-  const { FIRST_BOARD_KEY, HOW_NOTE, claimFirstBoard, firstBoardDue, firstBoardPath } = await import('../web/app/imports/api/common/first-board-cheer.mjs')
-  const { HOW_NOTE_ID } = await import('../web/app/server/first-slate-board.mjs')
-  assert.equal(HOW_NOTE, HOW_NOTE_ID, 'the how-it-works note is never in the sweep')
+  const { FIRST_BOARD_KEY, claimFirstBoard, firstBoardDue, firstBoardPath } = await import('../web/app/imports/api/common/first-board-cheer.mjs')
   const firstRun = { key: 'retro', v: 1 }
   const note = (id) => ({ options: { id } })
   // a workshop board: until its creative revision moves
   assert.equal(firstBoardDue({ options: { firstRun }, creative: { revision: 0 } }), true)
   assert.equal(firstBoardDue({ options: { firstRun }, creative: { revision: 3 } }), false)
   assert.equal(firstBoardDue({ options: {}, creative: { revision: 0 } }), false, 'not a first-run slate')
-  // a drawing: two notes or more besides the how-it-works note, never saved again
-  assert.equal(firstBoardDue({ options: { firstRun }, nodes: [note(HOW_NOTE), note('a'), note('b')] }), true)
+  // a drawing: two notes or more, never saved again
+  assert.equal(firstBoardDue({ options: { firstRun }, nodes: [note('a'), note('b')] }), true)
   assert.equal(firstBoardDue({ options: { firstRun }, revision: 2, nodes: [note('a'), note('b')] }), false)
-  assert.equal(firstBoardDue({ options: { firstRun }, nodes: [note(HOW_NOTE), note('words')] }), false, 'their words as one note are not a board')
+  assert.equal(firstBoardDue({ options: { firstRun }, nodes: [note('words')] }), false, 'their words as one note are not a board')
   assert.equal(firstBoardDue(null), false)
-  // the sweep: a board's lanes in order, else the drawing's notes, never the how note, at most eight
+  // the sweep: a board's lanes in order, else the drawing's notes, at most eight
   const lanes = { lanes: [{ id: 'start' }, { id: 'stop' }, { id: 'keep' }] }
   assert.deepEqual(firstBoardPath({}, { model: lanes, laneName: (id) => 'lane-' + id }), ['lane-start', 'lane-stop', 'lane-keep'])
-  assert.deepEqual(firstBoardPath({ nodes: [note(HOW_NOTE), note('a'), note('b')] }), ['a', 'b'])
+  assert.deepEqual(firstBoardPath({ nodes: [note('a'), note('b')] }), ['a', 'b'])
   assert.equal(firstBoardPath({ nodes: Array.from({ length: 12 }, (_, i) => note('n' + i)) }).length, 8)
   // once per slate in this tab; blocked storage plays nothing rather than on every reload
   const rows = new Map()

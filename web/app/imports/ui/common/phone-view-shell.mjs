@@ -94,7 +94,8 @@ function dismissed(storage) {
 // editLines: the same words a line each, as the banner draws them. "Tap Edit" is always a line of its own, so the lines
 // that do not depend on Edit are the same for everyone: the server paints those on a phone before the app has loaded
 // (server/first-load/canvas-shell.mjs, canvas phone LCP 2026-12-14), and the app's own lines are then never larger.
-export const PHONE_VIEW_LINE = 'Slates open in view mode here.'
+// what one can do on somebody else's slate (one's own opens ready to change: phoneView.mjs phoneStartsEditing)
+export const PHONE_VIEW_LINE = 'Drag to look around, pinch to zoom.'
 export const PHONE_TAP_EDIT = 'Tap Edit to make changes.'
 export function phoneBanner({ settings, storage, offerEdit = true } = {}) {
   if (dismissed(storage)) return null
