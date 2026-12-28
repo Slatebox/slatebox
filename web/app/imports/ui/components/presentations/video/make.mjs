@@ -11,6 +11,7 @@ import { createDrive } from '../timed/drive.mjs'
 import { readFilm } from '../timed/film.mjs'
 import { loadScore } from '../sound/scores/index.mjs'
 import { closeOver, facesReady, markOver, saidOn, writeSaid } from './closing.mjs'
+import { creditsToPost, writeCredit } from './credit.mjs'
 import { mp4Of } from './mp4.mjs'
 import { createPainter } from './paint.mjs'
 import { CLOSING, FPS, SHAPES, planOf, planOwn, sizeOf } from './plan.mjs'
@@ -67,19 +68,23 @@ export async function openFilm({ deck: written, slateJSON, name = '', told: spok
     // (each picture in 3D is made ready first: one that comes late would be left flat)
     if (up) for (const k of lifted) { await mounted.timed.warm(k); live() }
     const root = host.querySelector('.sbp-host'), engine = root.sbpSlate
-    painter = await createPainter({ root, engine, size: page, scale: by, below: room, camera: () => cam, solid: () => view?.frame() ?? null })
+    painter = await createPainter({ root, engine, size: page, scale: by, camera: () => cam, solid: () => view?.frame() ?? null })
     live()
     const { width, height } = sizeOf(SHAPES[shape]), ink = painter.canvas.getContext('2d')
+    // (whose pictures a step shows, over a narrow picture as high as every step that shows some leaves its top free)
+    const named = steps.flatMap(({ credits }, k) => (credits?.length ? [lay.words?.[k] || SHAPES[shape].clear.top] : [])), colors = { color: getComputedStyle(root.querySelector('.sbp-credit') ?? root).color, ground: getComputedStyle(root).backgroundColor }
+    const whose = { page, scale: by, below: room, above: narrow && named.length ? Math.min(SHAPES[shape].clear.top, ...named) : 0, ...colors }
     const put = (second) => mounted.timed.show(Math.min(second, plan.timetable.seconds) + 1e-6)
     const draw = (second) => {
       painter.paint()
       const now = film.at(second), text = timetable?.captions ? now.caption : lines[now.step].written ? lines[now.step].said : ''
+      writeCredit(ink, steps[now.step].credits, whose)
       if (text) writeSaid(ink, text, { page, scale: by, foot: footOf(text), large, on: timetable?.captions ? 1 : saidOn(second, { to: film.steps[now.step].to, next: film.steps[now.step + 1]?.from, first: !now.step }) })
       if (closing) { if (plan.again) markOver(ink, { page, scale: by, top: SHAPES[shape].clear.top }); else closeOver(ink, second - plan.closes, { width, height }) }
       return painter.canvas
     }
     return {
-      canvas: painter.canvas, plan, shape, flat: lifted.length > 0 && !up, small: lay.small, from: lay.from, out: up && narrow ? [...new Set(lifted.filter((k) => mounted.timed.out(k).length).map((k) => lay.from[k]))] : [], speaks: steps.some((_, k) => lines[k].written) || Boolean(timetable?.captions?.length),
+      canvas: painter.canvas, plan, shape, flat: lifted.length > 0 && !up, small: lay.small, from: lay.from, credits: creditsToPost(written.steps), out: up && narrow ? [...new Set(lifted.filter((k) => mounted.timed.out(k).length).map((k) => lay.from[k]))] : [], speaks: steps.some((_, k) => lines[k].written) || Boolean(timetable?.captions?.length),
       /** Where each step stands still enough to be looked at, in seconds. */
       stops: film.steps.map(({ to }, k) => Math.min(k ? to + 0.5 : 0, (film.steps[k + 1]?.from ?? plan.closes) - 0.05)),
       /** (one with a timetable of its own ends with it; any other lets the last chord ring, over the closing picture or the last step) */

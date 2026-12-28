@@ -6,6 +6,7 @@ import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { playableDeck } from '../web/app/imports/ui/components/presentations/presentationBake.mjs'
 import { missing, openTimedPage, rowOf } from './lib/timed-page.mjs'
 
 const ui = (path) => JSON.stringify(fileURLToPath(new URL(`../web/app/imports/ui/components/presentations/${path}`, import.meta.url)))
@@ -118,7 +119,7 @@ test('the look finds black pictures and silence where they are', { skip, timeout
 })
 
 test('the dialog shows every step in the shape that was chosen, what apps cover, the name and size of the file, and which music it gets', { skip, timeout: 180000 }, async (t) => {
-  const tab = await site.page(), can = await tab.evaluate(() => window.can(1080, 1920)), made = rowOf({ timetable: false }), row = { ...made, slateJSON: made.slateJSON.replace(/"fontSize":\d+/g, '"fontSize":5') }
+  const tab = await site.page(), can = await tab.evaluate(() => window.can(1080, 1920)), made = rowOf({ timetable: false }), whose = 'Harbor, Jane Example. Openverse. CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), resized. · https://openverse.org/image/1', slateJSON = made.slateJSON.replace(/"fontSize":\d+/g, '"fontSize":5'), plays = playableDeck({ viewpoints: made.viewpoints, slateJSON }), row = { ...made, slateJSON, deck: { ...plays, steps: plays.steps.map((step) => ({ ...step, credits: [whose] })) } }
   if (!can.codec) { await tab.close(); t.skip('this browser writes no H.264: run it where Google Chrome is'); return }
   await tab.evaluate(() => { window.sound = { on: true, music: 'bank', piece: 'sunrise' } })
   await dialog(tab, 'tall', row)
@@ -148,6 +149,12 @@ test('the dialog shows every step in the shape that was chosen, what apps cover,
     await tab.waitForSelector('[data-video-make]:not([disabled])')
     assert.match(await tab.textContent('[data-video-instead]'), /gets “Low tide”/)
   }
+  // (the pictures' credits, whole, to put under the post)
+  await tab.evaluate(() => { Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text) => { window.copied = text } } }) })
+  await tab.click('[data-video-credits-copy]')
+  await tab.waitForFunction(() => window.copied)
+  assert.equal(await tab.evaluate(() => window.copied), `Pictures:\n${whose}`)
+  assert.equal(await tab.textContent('[data-video-credits-copy]'), 'Copied')
   await tab.click('[data-video-shape=wide]')
   await tab.waitForFunction(() => { const el = document.querySelector('[data-video-steps] button'); return el && el.offsetWidth > 1.5 * el.offsetHeight })
   assert.equal(await tab.locator('[data-video-zones]').count(), 0)

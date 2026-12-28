@@ -5,6 +5,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { around, composed } from '../web/app/imports/ui/components/presentations/video/compose.mjs'
 import { heightOfSaid, saidOn, writeSaid } from '../web/app/imports/ui/components/presentations/video/closing.mjs'
+import { creditIn, creditsToPost, shortCredit } from '../web/app/imports/ui/components/presentations/video/credit.mjs'
+import { creditText } from '../web/app/imports/api/common/picture-credit.mjs'
 import { gradientOf, layersOf, readLayer } from '../web/app/imports/ui/components/presentations/video/ground.mjs'
 import { mp4Of } from '../web/app/imports/ui/components/presentations/video/mp4.mjs'
 import { CLOSING, FPS, SHAPES, TOO_LONG, planOf, planOwn, sizeOf, standsFor } from '../web/app/imports/ui/components/presentations/video/plan.mjs'
@@ -332,4 +334,23 @@ test('the words of a step are all there before the camera lands, and no panel is
   const all = drawn(1); assert.deepEqual([all.panel, all.words], [1, 1])
   for (const on of [0.1, 0.3, 0.5, 0.8]) { const now = drawn(on); assert.ok(now.panel > 0 && now.panel < 1 && now.words >= now.panel, `at ${on}`); assert.deepEqual([now.wide, now.cut, now.text], [all.wide, false, 'Room to turn']) }
   did.length = 0; writeSaid(pen, 'Room to turn', { page: { w: 432, h: 768 }, scale: 1, on: 0, foot: 200 }); assert.equal(did.length, 0)
+})
+
+test('whose pictures a step shows is said over a narrow step and in three lines at a wide one\'s foot: the maker and the license whole, a long title shorter', () => {
+  const pen = { font: '', measureText: (text) => ({ width: text.length * 0.52 * parseFloat(pen.font.split(' ')[1]) }) }
+  const one = (long, k) => creditText({ title: 'A quiet harbor before the storm '.repeat(9).slice(0, long).trim(), by: `Jane Q. Example-Longname ${k}`, source: 'Openverse', license: 'CC BY 4.0', licenseUrl: 'https://creativecommons.org/licenses/by/4.0/', page: `https://openverse.org/image/${k}` })
+  for (const [w, h, above, below] of [[432, 768, 116, 0], [432, 768, 64, 0], [720, 720, 64, 0], [960, 540, 0, 60]]) for (const long of [12, 60, 200]) for (const count of [1, 2, 3]) {
+    const { size, lines, y } = creditIn(pen, Array.from({ length: count }, (_, k) => one(long, k)), { page: { w, h }, above, below }), all = lines.join(' '), told = JSON.stringify({ w, above, long, count, size, lines })
+    pen.font = `400 ${size}px x`
+    for (let k = 0; k < count; k += 1) assert.ok(all.includes(`Jane Q. Example-Longname ${k}. Openverse. CC BY 4.0, resized`), told)
+    assert.doesNotMatch(all, /https?:/)
+    assert.ok(size >= 8 && lines.every((line) => pen.measureText(line).width <= (above ? w - 72 : w * 0.6)), told)
+    if (above) assert.ok(y[0] - size >= 0 && y.at(-1) <= above - 8, told); else assert.ok(lines.length <= 3 && y.at(-1) === h - below - 10, told)
+  }
+  assert.equal(creditIn(pen, [one(12, 0)], { page: { w: 432, h: 768 }, above: 116 }).size, 11)
+  // a title with commas of its own: nothing after its first comma goes, for the maker is in there
+  assert.equal(shortCredit(`${'Harbor '.repeat(12)}at dusk, Maine, Doe, Jr. Openverse. CC BY 2.0 (https://creativecommons.org/licenses/by/2.0/), resized. · https://x.org/1`, 24), 'Harbor Harbor Harbor Ha…, Maine, Doe, Jr. Openverse. CC BY 2.0, resized.')
+  // for the text of the post: each once, whole, with its addresses
+  assert.equal(creditsToPost([{ credits: [one(12, 0), one(12, 1)] }, {}, { credits: [one(12, 1)] }]), ['Pictures:', one(12, 0), one(12, 1)].join('\n'))
+  assert.equal(creditsToPost([{}, { credits: [] }]), '')
 })

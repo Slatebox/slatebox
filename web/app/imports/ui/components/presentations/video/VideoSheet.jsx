@@ -53,6 +53,17 @@ function About({ steps, say, onLook, ...rest }) {
   )
 }
 
+/** Whose pictures are in the video: it names them itself, and here is all of it, with the addresses, for the text of the post. */
+function Credits({ text }) {
+  const [done, setDone] = useState('')
+  const copy = () => navigator.clipboard.writeText(text).then(() => setDone('Copied'), () => setDone('Could not copy'))
+  return (
+    <Alert severity="info" data-video-credits="" sx={{ '& .MuiAlert-action': { pt: 0, alignItems: 'center' } }} action={<Button size="small" color="inherit" onClick={copy} data-video-credits-copy="" sx={{ minHeight: { xs: 40, sm: 30 }, whiteSpace: 'nowrap' }}><span role="status">{done || 'Copy credits'}</span></Button>}>
+      This video names who made its pictures. Put the full credits, with their links, in the text of your post.
+    </Alert>
+  )
+}
+
 function Pick({ label, value, options, onChange, disabled = false, help = '', ...rest }) {
   return (
     <TextField select fullWidth size="small" label={label} value={value} disabled={disabled} helperText={help || undefined} onChange={(event) => onChange(event.target.value)} sx={{ my: 0.75 }}
@@ -135,7 +146,7 @@ export default function VideoSheet({ source, shape: asked = 'wide', nameFor = ()
         mine.canvas.setAttribute('role', 'img'); mine.canvas.setAttribute('aria-label', 'Preview of the video')
         Object.assign(mine.canvas.style, { display: 'block', maxWidth: '100%', maxHeight: 'inherit', borderRadius: '6px' })
         stage.current?.replaceChildren(mine.canvas)
-        setReady({ seconds: mine.seconds, flat: mine.flat, steps, small: mine.small, out: mine.out, from: mine.from, why: whyLong(mine.plan.asked, mine.plan.closes) })
+        setReady({ seconds: mine.seconds, flat: mine.flat, steps, small: mine.small, out: mine.out, from: mine.from, why: whyLong(mine.plan.asked, mine.plan.closes), credits: mine.credits })
         setSpeaks(mine.speaks)
       } catch (error) { if (!(error instanceof Stopped) && !gone.signal.aborted) { console.error(error); setProblem(error.said ?? COULD_NOT) } }
     })()
@@ -255,6 +266,7 @@ export default function VideoSheet({ source, shape: asked = 'wide', nameFor = ()
                 <Choice title={end ? 'Small mark' : 'Closing picture'} data-video-closing="" checked={closing} onChange={setClosing} about={end ? 'Slatebox’s mark in a corner.' : 'Ends with “Made with Slatebox”.'} />
               </Box>
             </Box>
+            {ready?.credits && <Credits text={ready.credits} />}
             {ready?.flat && <Alert severity="info">{FLAT}</Alert>}
             {ready?.small.length > 0 && shape !== 'wide' && <About steps={ready.small} say={tooSmall(ready.small.length)} onLook={lookAt} data-video-small="" />}
             {ready?.out.length > 0 && <About steps={ready.out} say={noRoom(ready.out.length, shape)} onLook={lookAt} data-video-out="" />}

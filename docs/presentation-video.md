@@ -15,7 +15,8 @@ works for it, and it costs nothing.
 | `plan.mjs` | When each step moves. Every landing is on a stroke of the music, and nothing is on for less time than it takes to read. Out comes a timetable (`presentation-timetable.md`). |
 | `room.mjs` | How the presentation is laid out for a shape: its steps, and what of the page is kept clear. The scene editor asks here too. |
 | `make.mjs` | Mounts the presenter out of sight at the film's shape, puts it at each picture's second, paints it, and gives it to the browser's encoder. |
-| `paint.mjs`, `ground.mjs`, `closing.mjs` | The picture: the slate's own drawing, the 3D, the words over it, photo credits, the closing picture. |
+| `paint.mjs`, `ground.mjs`, `closing.mjs` | The picture: the slate's own drawing, the 3D, the words over it, the closing picture. |
+| `credit.mjs` | Whose pictures a step shows, and all of it to put under the post. |
 | `sound.mjs` | Works out the music and the transition sounds, and measures how early the browser's AAC encoder begins, so sound and picture are in step. |
 | `mp4.mjs` | Writes the file. |
 | `job.mjs`, `VideoChip.jsx` | The video being made: it goes on when the dialog is closed or the tab is in the background, and it can be stopped. |
@@ -77,3 +78,9 @@ and the dialog says so. A presentation that goes through more than one slate can
 In a tall or a square picture a step's words often stand on its things. Where a side of one runs through them (`busyBehind` in
 `sceneFrame.mjs`), they get a soft ground of the slate's own color under the letters, in the editor's shapes and in the video alike.
 Words too small for a phone are named in the dialog, each step to press, and in the scene editor on the step itself.
+
+## Whose pictures
+
+A step with found pictures says whose they are: title, maker, collection and license, over everything in a tall or square picture, in at most
+three lines at the foot of a wide one. A long title is made shorter; the maker and the license never are. Addresses can't be pressed
+in a video, so they are not in it: the dialog has the full credits to copy, for the text of the post.

@@ -86,10 +86,9 @@ async function sheetOf(engine) {
 
 /**
  * root: the presenter's own element; engine: its slate; size: { w, h }, the presenter's; scale: how many pixels of the video one of its is
- * below: how much of its foot, in its pixels, is left to other things
  * camera(): where the flat camera stands: { cx, cy, scale, roll, dy }; solid(): draws the 3D now, → its canvas, or null where there is none
  */
-export async function createPainter({ root, engine, size, scale, camera, solid, below = 0 }) {
+export async function createPainter({ root, engine, size, scale, camera, solid }) {
   const { w, h } = size, canvas = canvasOf(w * scale, h * scale), pen = canvas.getContext('2d', { alpha: false }), sheet = await sheetOf(engine)
   const roll = root.querySelector('.sbp-roll'), side = Math.ceil(Math.hypot(w, h)) + 4
   const words = new Map() // the words over the 3D: what they are → a picture of them
@@ -135,16 +134,6 @@ export async function createPainter({ root, engine, size, scale, camera, solid, 
     if (!layer?.stops) return
     pen.globalAlpha = much; pen.setTransform(scale, 0, 0, scale, 0, (h - high) * scale); pen.fillStyle = gradientOf(pen, layer, w, high); pen.fillRect(0, 0, w, high); pen.setTransform(1, 0, 0, 1, 0, 0); pen.globalAlpha = 1
   }
-  /** Whose photos these are: their license asks for it, so it is in the film as it is on the page. */
-  function credit() {
-    const el = root.querySelector('.sbp-credit'), text = el?.textContent.trim()
-    if (!text) return
-    const style = getComputedStyle(el), size = Math.max(11, parseFloat(style.fontSize) || 11)
-    pen.save(); pen.setTransform(scale, 0, 0, scale, 0, 0); pen.globalAlpha = Number(style.opacity) || 0.62; pen.fillStyle = style.color; pen.font = `400 ${size}px system-ui, sans-serif`; pen.textAlign = 'right'; pen.textBaseline = 'bottom'
-    const lines = linesIn(pen, text, w * 0.6)
-    lines.forEach((line, k) => pen.fillText(line, w - 16, h - 10 - below - (lines.length - 1 - k) * size * 1.3))
-    pen.restore()
-  }
   const layers = () => [...root.querySelectorAll('[data-lift-words]')].filter((el) => strengthOf(el) > 0 && el.querySelector('svg')).map((el) => ({ el, key: keyOf(el) }))
 
   return {
@@ -174,7 +163,6 @@ export async function createPainter({ root, engine, size, scale, camera, solid, 
       const over = root.querySelector('[data-over]')
       if (over?.width > 1) { pen.globalAlpha = 1; pen.drawImage(over, 0, 0, canvas.width, canvas.height) }
       pen.globalAlpha = 1
-      credit()
       return canvas
     },
     /** Everything it keeps is let go. */
