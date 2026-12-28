@@ -41,7 +41,7 @@ export function usePayAction() {
  * balance" as buttons in the bubble, each opening the same pay sheet on its pane (the person pays there, with their own
  * click, or not at all); the surface's retry runs once the server has the payment. Pro switched on since: "Run it now".
  */
-function InlinePay({ refusal, from, retry, ownKey, keepReason: keepOwn }) {
+function InlinePay({ refusal, from, retry, ownKey, keepReason: keepOwn, said }) {
   const { open } = usePaySheet()
   // What this person can buy, from their own meter (read once if nobody on the page has yet): a second way on is offered
   // only when it is known to be theirs; until then the server's own answer is the one button.
@@ -61,7 +61,7 @@ function InlinePay({ refusal, from, retry, ownKey, keepReason: keepOwn }) {
     return retry?.()
   }
   return <Box data-inline-pay="" sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-    <Typography variant="body2" component="span" sx={{ whiteSpace: 'pre-wrap', display: 'block', lineHeight: 1.5 }}>{inlineRefusalText(refusal, actions, { keepReason }) || reason}</Typography>
+    {!said && <Typography variant="body2" component="span" sx={{ whiteSpace: 'pre-wrap', display: 'block', lineHeight: 1.5 }}>{inlineRefusalText(refusal, actions, { keepReason }) || reason}</Typography>}
     {actions.length > 0 && <Box role="group" aria-label="Pay" sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
       {actions.map((item, i) => (item.href
         // a link of its own (Use your own key: where the profile keeps own keys), never the pay sheet. It opens
@@ -76,9 +76,9 @@ function InlinePay({ refusal, from, retry, ownKey, keepReason: keepOwn }) {
 
 // The button itself, under a refusal's text. plain: the style bar's and the presenter's own
 // small button instead of MUI's. inline: inside a chat's message, its text with both ways on (InlinePay); with ownKey,
-// "Use your own key" beside them where own keys are on; with keepReason, the server's own words instead of the short line.
-export default function PayNotice({ refusal = null, from = 'draft', retry = null, plain = false, inline = false, ownKey = false, keepReason = false }) {
-  if (inline && refusal) return <InlinePay refusal={refusal} from={from} retry={retry} ownKey={ownKey} keepReason={keepReason} />
+// "Use your own key" beside them where own keys are on; with keepReason, the server's own words instead of the short line; with said, the ways on alone (the reason stands above them already).
+export default function PayNotice({ refusal = null, from = 'draft', retry = null, plain = false, inline = false, ownKey = false, keepReason = false, said = false }) {
+  if (inline && refusal) return <InlinePay refusal={refusal} from={from} retry={retry} ownKey={ownKey} keepReason={keepReason} said={said} />
   return <PayButton refusal={refusal} from={from} retry={retry} plain={plain} />
 }
 

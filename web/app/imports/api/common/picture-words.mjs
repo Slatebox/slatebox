@@ -15,6 +15,19 @@ export const READ_OUT = Object.freeze({ position: 'absolute', width: '1px', heig
 export const foundLine = (count) => `${count} ${count === 1 ? 'picture' : 'pictures'} found.`
 /** A further page of results after the first ones, none of them twice. */
 export const withMore = (had, next) => { const keyOf = (item) => item.id || item.link; const seen = new Set(had.map(keyOf)); return [...had, ...next.filter((item) => !seen.has(keyOf(item)))] }
+/** Above the card, once its search has an answer: never before, and never where the search was refused. */
+export const lookedFor = (query) => `I looked for public domain and CC0 pictures of ${query}.`
+/** What a guest hears wherever they would search: what an account brings on this server. needPro: a new account has no search of its own
+ *  (metering/context.mjs proNeededHere: Slatebox Cloud, never a self-hosted server that leaves it to everybody). */
+export const guestPictures = (needPro) => (needPro
+  ? 'Finding pictures comes with Slatebox Pro or a balance. Signing in is the first step.'
+  : 'Finding pictures needs an account. Sign in to search.')
+/** The same in a presentation, where the open collections are on: their pictures cost it nothing on any plan (methods/images.js ownPicturesOpen). */
+export const DECK_PICTURES_ACCOUNT = 'Sign in to add pictures. An account is free.'
+// The page's copy of that answer (slates.open: picturesNeedPro). Until it is here, a server that counts use is taken to need Pro.
+let needProHere = null
+export const picturesNeedProTold = (yes) => { needProHere = yes }
+export const guestPicturesHere = () => guestPictures(needProHere ?? globalThis.Meteor?.settings?.public?.metered === true)
 export const SEARCH_COUNTS = 'A search counts as agent use.'
 export const PICTURES_OFF = 'Picture search is not on for you on this server. You can still upload a picture.'
 export const SEARCH_FAILED = 'Pictures could not be searched just now. Try again in a moment.'

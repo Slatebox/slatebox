@@ -4,6 +4,7 @@
 import React from 'react'
 import { Meteor } from 'meteor/meteor'
 import { canvasShareId } from '../../../api/client/shell-header.mjs'
+import { picturesNeedProTold } from '../../../api/common/picture-words.mjs'
 
 /** The share id (or the name or invitation) in the address of the slate this page shows, or null. */
 export const slateHere = () => canvasShareId(window.location.pathname)
@@ -12,7 +13,7 @@ export const SEARCH_NOT_HERE = 'Searching for pictures and icons is off here.'
 /** In a presentation's styles, where its slate or its person has none looked for. */
 export const DECK_PICTURES_NOT_HERE = 'Slatebox adds no pictures to presentations of this slate.'
 /** The same for a guest, where an account brings them. */
-export const DECK_PICTURES_ACCOUNT = 'Sign in to add pictures. An account is free.'
+export { DECK_PICTURES_ACCOUNT } from '../../../api/common/picture-words.mjs'
 
 // the answers this page has, each for one person on one slate: signing in on the slate asks again. what: 'search', or
 // 'make' for "Make a picture" (a team's switch turns off the searches only), 'free' for the chat's card of free pictures, 'deck' for a presentation's
@@ -24,6 +25,7 @@ export function outsideSearchTold(shareId, opened) {
   if (typeof opened?.outsideSearch === 'boolean') answers.set(asker(shareId), opened.outsideSearch)
   if (typeof opened?.makePictures === 'boolean') answers.set(asker(shareId, 'make'), opened.makePictures)
   if (typeof opened?.freePictures === 'boolean') answers.set(asker(shareId, 'free'), opened.freePictures)
+  if (typeof opened?.picturesNeedPro === 'boolean') picturesNeedProTold(opened.picturesNeedPro)
 }
 
 /** Whether the chat may answer with free pictures to press, as far as this page knows now; else the request is the agent's. */

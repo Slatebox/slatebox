@@ -31,7 +31,7 @@ import { PERSON_FIELDS } from '../sharing/named-access.mjs'
 import { deleteOwnedSlate, embedViewerOrigin, generateSlateShareId, slateOpenStores } from '../methods/slates'
 import { canCommentSlate, canReadComments, deckAuthorMayKeep } from '../common/slate-access'
 import { resolvePresentationSlate } from '../methods/creative-slates'
-import { searchPicturesFor, usePicture } from '../methods/images'
+import { guestRefusal, searchPicturesFor, usePicture } from '../methods/images'
 import { slateSaveCore } from '../slate-save'
 import { replacedValues } from '../replaced-values-meteor'
 import CONSTANTS from '../../imports/api/common/constants'
@@ -611,7 +611,7 @@ const viewer = viewerClient(Meteor.settings)
 // The account a picture is found for: a registered person, or the one behind a token.
 async function pictureUser({ userId }) {
   const user = userId ? await Meteor.users.findOneAsync({ _id: userId, isDisabled: { $ne: true } }, { fields: { _id: 1, orgId: 1, isAnonymous: 1, classroom: 1, teams: 1 } }) : null
-  if (!user || user.isAnonymous) throw new Meteor.Error('register', 'Register (it takes a second) to search for pictures.')
+  if (!user || user.isAnonymous) throw await guestRefusal()
   return user
 }
 

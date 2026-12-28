@@ -8,7 +8,7 @@ import { checkCopies } from '../learn/check-copy-meteor.js'
 import { withShownAuthor } from '../common/outside-names-meteor'
 import { slateInArchive, slateProjectRoleOf } from '../projects/access-meteor'
 import { PUBLISHED_ORDER, playingDeck, replacedDecks } from './published-deck.mjs'
-import { googlePicturesFirst, openPicturesForDecks, openPicturesUnasked, ownPicturesOpen, pictureForDeck, refusePastCopies, searchGoogleThenOwn, searchOwnPictures, svgToPng, searchPictures } from './images'
+import { googlePicturesFirst, guestRefusal, openPicturesForDecks, openPicturesUnasked, ownPicturesOpen, pictureForDeck, refusePastCopies, searchGoogleThenOwn, searchOwnPictures, svgToPng, searchPictures } from './images'
 import { generateImagesFor } from './stabilityai'
 import { agentPicturesRefusal, refuseAgentPictures } from '../classroom/outside-search-meteor.js'
 import { fetchPublicImage } from '../common/safe-fetch.mjs'
@@ -1788,7 +1788,7 @@ async function updateOnce({
   let pictured = null
   if (picture) {
     // (as every search a person asks for: with an account, and said before anything is asked)
-    if (picture.action === 'next' && user.isAnonymous) throw new Meteor.Error('register', 'Register (it takes a second) to search for pictures.')
+    if (picture.action === 'next' && user.isAnonymous) throw await guestRefusal({ deck: true })
     if (picture.action === 'next') await refuseAgentPictures({ userId: user._id, shareId: existingPresentation.slateShareId, deck: true })
     const who = { userId: user._id, shareId: existingPresentation.slateShareId }
     const mine = picture.action === 'next' && await ownPicturesOpen(who)

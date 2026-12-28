@@ -6,7 +6,7 @@ import CONSTANTS from '../../../api/common/constants'
 import useOutsideSearch, { SEARCH_NOT_HERE, slateHere } from './useOutsideSearch'
 import { focusInto } from './parts'
 import { museumPicturesHere } from '../../../api/common/design/parts.mjs'
-import { NO_WEB_PICTURES, NOTE_CREDIT_LINE, WEB_PICTURES_LINE, READ_OUT, foundLine, withMore, nothingFound, OPEN_PICTURES_LINE, PICTURES_OFF, SEARCH_COUNTS, SEARCH_FAILED } from '../../../api/common/picture-words.mjs'
+import { NO_WEB_PICTURES, NOTE_CREDIT_LINE, guestPicturesHere, WEB_PICTURES_LINE, READ_OUT, foundLine, withMore, nothingFound, OPEN_PICTURES_LINE, PICTURES_OFF, SEARCH_COUNTS, SEARCH_FAILED } from '../../../api/common/picture-words.mjs'
 
 /** The words that say what a note's photo shows, for a screen reader: saved when the box is left, or with Enter. */
 function PhotoWords({ held, onSave }) {
@@ -47,6 +47,9 @@ export default function PicturePanel({ hasPicture, credit = null, canAsk = false
   // whether this person may search from this slate (null: not known yet), and there is a search to show them
   const mayAsk = useOutsideSearch()
   const searchOffered = mayAsk && !off
+  // a guest reads what an account brings here before they type a word
+  const who = Meteor.user()
+  const guest = !who || who.isAnonymous === true
   React.useEffect(() => {
     let live = true
     // a guest is asked to register when they search, so only a signed-in person's "no" means off
@@ -100,7 +103,7 @@ export default function PicturePanel({ hasPicture, credit = null, canAsk = false
           onChange={(e) => setQuery(e.target.value)} />
         <button type="submit" className="sb-primary" disabled={busy || !query.trim()}>{busy ? 'Searching…' : 'Search'}</button>
       </form>}
-      {searchOffered && <p className="sb-value" style={{ margin: '6px 0 0', fontSize: 12 }}>{SEARCH_COUNTS}</p>}
+      {searchOffered && !(guest && problem) && <p className="sb-value" data-pictures-first="" style={{ margin: '6px 0 0', fontSize: 12 }}>{guest ? guestPicturesHere() : SEARCH_COUNTS}</p>}
       {problem && <p className="sb-error" role="alert">{problem}</p>}
       {none && <p className="sb-value" role="status" data-pictures-none="" style={{ overflowWrap: 'anywhere' }}>{none}</p>}
       {refused && <PayNotice plain refusal={refused} from="pictures" retry={() => search(refused.page)} />}

@@ -1293,7 +1293,8 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
               onDismiss={()=>remember({...plain(turn),reply:'Not sent.'})}
               onNotFeedback={busy ? null : ()=>again(turn,{notFeedback:true})} />
             // An intent's card (Connect, Disconnect, What's connected, Invite…): once it settles, its words replace it.
-            : turn.attach?.type==='intent' ? <><Seen on={design.on}><Suspense fallback={null}><ChatIntentCard intent={turn.attach.intent} shareId={shareId} onSettled={said=>remember({...plain(turn),reply:said})} /></Suspense></Seen>
+            : turn.attach?.type==='intent' ? <><Seen on={design.on}><Suspense fallback={null}><ChatIntentCard intent={turn.attach.intent} shareId={shareId} onSettled={said=>remember({...plain(turn),reply:said})}
+              onReply={said=>{const row=historyNow.current.find(one=>one.id===turn.id);if(row && row.reply!==said) remember({...row,reply:said})}} /></Suspense></Seen>
               {/* after a Save to or a download, what connected tools offer (ask.suggest: "Make a Gamma deck"), while it is the newest turn */}
               {['save-to','download'].includes(turn.attach.intent.card) && turn===history[history.length-1] && <EnterpriseSlot name="place.ask.suggest" shareId={shareId} />}</>
             : turn.hint ? <Box sx={{display:'flex',flexWrap:'wrap',gap:.5}}>

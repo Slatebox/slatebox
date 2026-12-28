@@ -13,11 +13,12 @@ import { expectOwnRuns, openCanvas } from '../../../api/client/ownRuns.mjs'
 import { callAction, sayError } from './connect-shared'
 import { newestTop } from '../../common/newestTurn.mjs'
 import { nothingOn, showAdded } from '../../common/showAdded.mjs'
-import { NOTE_CREDIT_LINE, nothingFound, OPEN_PICTURES_LINE, READ_OUT, foundLine, withMore } from '../../../api/common/picture-words.mjs'
+import { NOTE_CREDIT_LINE, lookedFor, nothingFound, OPEN_PICTURES_LINE, READ_OUT, foundLine, withMore } from '../../../api/common/picture-words.mjs'
 
 const NOTHING = { pictures: [], more: false, page: 0, q: '', notice: '' }
 
-export default function PicturesCard({ intent, shareId, onSettled }) {
+// onReply(words): the words above the card, once a search has an answer: what was looked for or, where it was refused, only why.
+export default function PicturesCard({ intent, shareId, onSettled, onReply = null }) {
   const asked = typeof intent?.args?.query === 'string' ? intent.args.query : ''
   // into a photo that is there, or a place for one on a page of a design
   const note = typeof intent?.args?.note === 'string' ? intent.args.note : null
@@ -26,6 +27,8 @@ export default function PicturesCard({ intent, shareId, onSettled }) {
   const [busy, setBusy] = useState('')
   const [said, setSaid] = useState('')
   const [refused, setRefused] = useState(null)
+  // the search was refused or failed, and the words above the card say why: the card does not say it again
+  const [above, setAbove] = useState(false)
   const live = useRef(true)
 
   const fail = (error, retry) => {
@@ -38,15 +41,18 @@ export default function PicturesCard({ intent, shareId, onSettled }) {
     setBusy('search')
     setSaid('')
     setRefused(null)
+    setAbove(false)
     try {
       const out = await callAction('pictures.search', { q, page, shareId, previews: true })
       if (!live.current) return
       const pictures = out.pictures.filter((picture) => picture.preview)
       setFound((was) => ({ pictures: page ? withMore(was.pictures, pictures) : pictures, more: out.more, page, q, notice: out.notice || '' }))
       if (!page && !pictures.length) setSaid(nothingFound(q))
+      if (!page) onReply?.(lookedFor(q))
     } catch (error) {
       // what another word found is no answer to this one
       if (!page && live.current) setFound({ pictures: [], more: false, page: 0, q })
+      if (!page && live.current && onReply) { onReply(sayError(error)); setAbove(true) }
       fail(error, () => search(q, page))
     } finally { if (live.current) setBusy('') }
   }
@@ -102,9 +108,9 @@ export default function PicturesCard({ intent, shareId, onSettled }) {
       )}
       <Box component="span" role="status" data-pictures-count="" sx={READ_OUT}>{found.pictures.length > 0 && busy !== 'search' ? foundLine(found.pictures.length) : ''}</Box>
       {busy && busy !== 'search' && <Typography variant="body2" color="text.secondary" role="status">Adding the picture…</Typography>}
-      {said && <Typography variant="body2" color="text.secondary" role="status" data-pictures-said="" {...(none && { ref: choices, 'data-turn-choices': '' })}>{said}</Typography>}
-      {refused && <PayNotice refusal={refused.refusal} from="pictures" retry={refused.retry} inline />}
-      <Typography variant="caption" color="text.secondary">{none ? '' : 'Press one to add it. '}{OPEN_PICTURES_LINE} {NOTE_CREDIT_LINE}{found.notice ? ` ${found.notice}` : ''}</Typography>
+      {said && !above && <Typography variant="body2" color="text.secondary" role="status" data-pictures-said="" {...(none && { ref: choices, 'data-turn-choices': '' })}>{said}</Typography>}
+      {refused && <PayNotice refusal={refused.refusal} from="pictures" retry={refused.retry} inline said={above} />}
+      {!above && !(refused && none) && <Typography variant="caption" color="text.secondary">{none ? '' : 'Press one to add it. '}{OPEN_PICTURES_LINE} {NOTE_CREDIT_LINE}{found.notice ? ` ${found.notice}` : ''}</Typography>}
       {found.more && <Box><Button size="small" aria-disabled={Boolean(busy) || undefined} onClick={() => search(found.q, found.page + 1)}>More pictures</Button></Box>}
     </Box>
   )

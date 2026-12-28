@@ -33,3 +33,20 @@ test('with the studio beside it each row is there once: a design before export, 
   const { EXPORT_ROWS } = await import('../web/app/imports/api/common/chat-intents/export.mjs'), { PHOTO_ROWS } = await import('../web/app/imports/api/common/chat-intents/photos.mjs')
   assert.ok(ROUTED_ROWS.indexOf(DESIGN_ROWS[0]) < ROUTED_ROWS.indexOf(EXPORT_ROWS[0]) && at('pictures.find') > ROUTED_ROWS.indexOf(EXPORT_ROWS[0]) && at('pictures.find') < ROUTED_ROWS.indexOf(PHOTO_ROWS[0]))
 })
+
+test('a guest who asks for a picture reads what holds on this server: Pro or a balance where a new account has none, else that an account is enough', async () => {
+  design({ on: false, pictures: true })
+  const { guestIntentRefusal } = await import('../web/app/imports/api/common/chat-intents/index.mjs')
+  const { guestPicturesHere, picturesNeedProTold } = await import('../web/app/imports/api/common/picture-words.mjs')
+  const reads = () => { const { error, reason } = guestIntentRefusal(asked(), true); assert.equal(error, 'guest'); assert.equal(reason, guestPicturesHere(), 'the chat and the pictures sheet say the same'); return reason }
+  const account = 'Finding pictures needs an account. Sign in to search.', pro = 'Finding pictures comes with Slatebox Pro or a balance. Signing in is the first step.'
+  // before the slate's answer: a server that counts use is not taken for one that gives it to everybody
+  assert.equal(reads(), account)
+  globalThis.Meteor.settings.public.metered = true
+  assert.equal(reads(), pro)
+  picturesNeedProTold(false)
+  assert.equal(reads(), account, 'its own server, counted, and Pro never needed')
+  picturesNeedProTold(true)
+  assert.equal(reads(), pro)
+  assert.equal(guestIntentRefusal(asked(), false), null, 'a member gets the card')
+})

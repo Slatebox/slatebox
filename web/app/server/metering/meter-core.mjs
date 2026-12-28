@@ -1,7 +1,7 @@
 // The AI meter that context.mjs runs: decide who pays, set the request's hold, record each
 // provider call or fixed-price use, and release the hold when the request ends. Pure apart
 // from the injected io and lookups; meteor.js supplies Mongo, tests an in-memory store.
-import { aiActionsPerDay, creditsForShare, dayKey, messageFor, monthKey } from './policy.mjs'
+import { aiActionsPerDay, creditsForShare, dayKey, messageFor, monthKey, proNeeded } from './policy.mjs'
 import { ESTIMATES, actionCeilingMicros, actionEstimateMicros, aiCostMicros } from './prices.mjs'
 import { recordUsage } from './record.mjs'
 import { holdFree, holdPlan, holdStaff, holdWallet, releaseHold } from './holds.mjs'
@@ -180,6 +180,10 @@ export function createMeter({ enabled, io, settings: loadSettings, decide, crede
       action.agentAllowance = { tier: hold.tier, perDay: hold.perDay, left: counted.left, ...(counted.network && { network: true }) }
       try { await onAgentAllowance({ userId: action.userId, tier: hold.tier, left: counted.left, feature: action.feature }) } catch { /* never stops the request */ }
       return true
+    },
+    // Whether the included amount is Pro's here (settings.free.proRequiredFrom), so a new account has none of its own.
+    async needsPro() {
+      return proNeeded(await loadSettings(), now())
     },
     // Whether today's failed attempts reached their ceiling (absorbed.mjs): then req.js makes one attempt only.
     async absorbedCapReached() {

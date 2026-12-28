@@ -31,6 +31,7 @@ meteor.mock('server/pictures/meteor', {
 meteor.mock('server/metering/context', {
   runAIAction: async (action, run) => { seen.actions.push(action); return run() },
   fixedUseOpen: async () => !meterRefuses,
+  proNeededHere: async () => false,
   chargeFixed: async (entry) => { if (meterRefuses) throw new meteor.Meteor.Error('payment-required', 'Your credits are used up.'); seen.charged.push(entry) },
   chargeMade: async (entry, make, { usable = Boolean } = {}) => {
     if (meterRefuses) throw new meteor.Meteor.Error('payment-required', 'Your credits are used up.')

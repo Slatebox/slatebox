@@ -34,6 +34,7 @@ import { classSlate, outsideSearchOffered, pictureSearchOffered } from '../class
 import { asksQuestions } from '../../imports/api/common/learn/check-taking.mjs'
 import { slateBoards } from '../../imports/api/common/slate-boards.mjs'
 import { pictureSwitches } from '../pictures/choice.mjs'
+import { proNeededHere } from '../metering/context.mjs'
 import { outsideAppsOffered } from '../classroom/outside-apps-meteor.js'
 import { boardEmbed } from '../../imports/api/common/slate-embed.mjs'
 import { emptyOver, keepVersion } from '../slate-versions/keep.mjs'
@@ -220,13 +221,14 @@ method[CONSTANTS.methods.slates.open] = async function openSlates(opts) {
   const opening = theirs.slateBase ? await (await import('../common/opening-note-meteor')).giveOpening(this, answer.slateBase, opts.page) : null
   const who = { userId: user?._id, shareId: opts.shareId }
   const { museums } = pictureSwitches({ settings: Meteor.settings, env: process.env })
-  const [outsideSearch, makePictures, freePictures, outsideApps] = await Promise.all([outsideSearchOffered(who), outsideSearchOffered({ ...who, making: true }), museums && pictureSearchOffered(who), outsideAppsOffered(who)])
+  const [outsideSearch, makePictures, freePictures, outsideApps, picturesNeedPro] = await Promise.all([outsideSearchOffered(who), outsideSearchOffered({ ...who, making: true }), museums && pictureSearchOffered(who), outsideAppsOffered(who), proNeededHere()])
   // guestAnswers: whether someone signed out may answer this slate's quiz as a guest. Not on a class's slate, where the teacher
   // must see whose answers they are, nor on a server that signs in with single sign-on only.
   const guestAnswers = !user && theirs.slateBase && asksQuestions(slateBoards(answer.slateBase))
     ? !(await import('../sso')).ssoOnlyServer() && !(await classSlate(opts.shareId)) : null
   // freePictures: the chat's picture card, only where this server has the open collections on (pictures/choice.mjs); else the agent answers
-  return { ...theirs, ...(opening && { opening }), outsideSearch, makePictures, freePictures, outsideApps, ...(guestAnswers !== null && { guestAnswers }) }
+  // picturesNeedPro: what a guest is told an account brings (common/picture-words.mjs guestPictures)
+  return { ...theirs, ...(opening && { opening }), outsideSearch, makePictures, freePictures, outsideApps, picturesNeedPro, ...(guestAnswers !== null && { guestAnswers }) }
 }
 
 const findSlates = (parts, projection) => Slates.rawCollection().find({ $and: parts }, { projection }).toArray()

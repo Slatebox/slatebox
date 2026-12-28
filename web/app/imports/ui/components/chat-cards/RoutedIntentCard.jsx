@@ -58,7 +58,7 @@ export function useCardHost(shareId, slateId = null) {
 export default function RoutedIntentCard({ routed, shareId, host, context, onChange, onSuggestion = null }) {
   const [busy, setBusy] = useState(false)
   if (!routed) return null
-  if (routed.type === 'intent') return <Suspense fallback={null}><ChatIntentCard intent={routed.intent} shareId={shareId} onSettled={said => onChange({ reply: said, attach: null })} /></Suspense>
+  if (routed.type === 'intent') return <Suspense fallback={null}><ChatIntentCard intent={routed.intent} shareId={shareId} onSettled={said => onChange({ reply: said, attach: null })} onReply={said => onChange({ reply: said, attach: routed })} /></Suspense>
   if (routed.type === 'sharePresent') return <SharePresentTurn match={routed.match} host={host} />
   if (routed.type === 'import') return <ChatCardTurn card={routed.card} shareId={shareId} onDone={outcome => {
     onChange({ reply: outcome.reply, attach: outcome.kind === 'slate' && outcome.shareId ? { type: 'link', shareId: outcome.shareId } : null })

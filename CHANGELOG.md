@@ -162,6 +162,9 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 #### Fixed
 
+- **Signed out, you read what finding pictures takes before you sign in.** The chat and a note's picture search say it in the same words: on
+  Slatebox Cloud it comes with Slatebox Pro or a balance; on your own server an account is enough, unless it asks for Pro. A search that is
+  refused says only why, never that Slatebox "looked for" pictures.
 - **On a phone, a step's own picture is shown in full light, also when the screen cuts its edge off.** Before, it was dimmed until it was
   hardly seen.
 - **On a phone, a picture's credit in a presentation can be read to its last word.** It names the picture, its maker, the museum and the

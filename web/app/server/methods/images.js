@@ -16,7 +16,7 @@ import extractImagePalette from '../common/imagePalette.mjs'
 import { renderSvgToPng } from '../common/render-svg.mjs'
 import { groundDrawn } from '../common/svg-ground.mjs'
 import { searchImagesForNote, PictureSearchRefused } from './note-image-search.mjs'
-import { chargeMade, fixedUseOpen, runAIAction } from '../metering/context.mjs'
+import { chargeMade, fixedUseOpen, proNeededHere, runAIAction } from '../metering/context.mjs'
 import { FIXED_PRICES } from '../metering/prices.mjs'
 import { auxCredential } from './ai/ai-settings'
 import { redactText } from '../exec/redact.mjs'
@@ -28,6 +28,7 @@ import { mayGoOutUnasked, unsafeSearch } from '../pictures/safety.mjs'
 import { foldWords, searchWords, stem } from '../pictures/words.mjs'
 import { copiesLeft, keepPicture, openPictures } from '../pictures/meteor.js'
 import { ANSWERED, firstWithPictures } from '../pictures/race.mjs'
+import { DECK_PICTURES_ACCOUNT, guestPictures } from '../../imports/api/common/picture-words.mjs'
 import { NOT_OFFERED, PictureRefused, PicturesUnavailable, creditOf } from '../pictures/search.mjs'
 
 const method = {}
@@ -163,6 +164,8 @@ export async function ownPicturesOpen({ userId, shareId }) {
   const { guest, student } = await mayAsk(userId)
   return !guest && !student && !(await agentPicturesRefusal({ userId, shareId }))
 }
+/** A guest who searches for a picture, or takes one: refused in the words the page says before they try. */
+export const guestRefusal = async ({ deck = false } = {}) => new Meteor.Error('register', deck && freePicturesOn() ? DECK_PICTURES_ACCOUNT : guestPictures(await proNeededHere()))
 /** Whether a guest would have pictures here with an account: a fact they may be told. */
 export async function accountBringsPictures({ userId, shareId }) {
   if (!freePicturesOn()) return false
@@ -419,7 +422,7 @@ method[CONSTANTS.methods.images.search] = async (opts) => {
   check(opts, Match.ObjectIncluding({ query: String, page: Match.Maybe(Match.Integer), shareId: Match.Maybe(Match.OneOf(String, null)), open: Match.Maybe(Boolean) }))
   const user = await Meteor.userAsync()
   // A guest is asked to register before the meter is asked anything.
-  if (!user || user.isAnonymous) throw new Meteor.Error('register', 'Register (it takes a second) to search for pictures.')
+  if (!user || user.isAnonymous) throw await guestRefusal()
   // a student's words never go to an outside search (classroom/outside-search.mjs), and nothing is counted
   await refusePictureSearch({ userId: user._id, shareId: opts.shareId })
   const how = { open: opts.open === true }
@@ -442,7 +445,7 @@ method[CONSTANTS.methods.images.searchReady] = async (input = {}) => {
 method[CONSTANTS.methods.images.use] = async (opts) => {
   check(opts, { id: String, shareId: Match.Maybe(Match.OneOf(String, null)) })
   const user = await Meteor.userAsync()
-  if (!user || user.isAnonymous) throw new Meteor.Error('register', 'Register (it takes a second) to search for pictures.')
+  if (!user || user.isAnonymous) throw await guestRefusal()
   return usePicture({ user, id: opts.id, shareId: opts.shareId }).then(({ url, width, height, credit }) => ({ url, width, height, credit }))
 }
 

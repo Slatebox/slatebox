@@ -50,6 +50,7 @@ const { agentIconsRefusal, agentMakingRefusal, agentPicturesRefusal, classCopyMa
 const { createInfographicsService } = await import('../web/app/server/infographics/meteor.js')
 const { makeHero } = await import('../web/app/server/infographics/pipeline.mjs')
 const { installMeter } = await import('../web/app/server/metering/context.mjs')
+const { createMeter } = await import('../web/app/server/metering/meter-core.mjs')
 const { default: processConversation } = await import('../web/app/server/methods/ai/processConversation.js')
 meteor.Meteor.methods({ 'test.chat': (opts) => processConversation(opts) })
 const { db } = meteor
@@ -193,6 +194,33 @@ test('the chat answers "find a picture" with a card of free pictures only where 
   await withOpenverse(async () => assert.deepEqual([await free(teacher), await free(student), await free(member, 'in-class'), await free(member, 'members-own'), await free(guest), await free(guest, 'in-class')], [true, false, false, false, true, false], 'the card stands where its search answers; a guest is asked to register by it'))
 })
 
+test('a guest hears what an account brings on this server before they sign in: Pro or a balance on Slatebox Cloud, an account alone where nobody needs Pro', async () => {
+  const says = async () => [
+    (await meteor.call('slates.open', guest, { shareId: 'plain' })).picturesNeedPro,
+    await meteor.call('images.search', guest, { query: 'volcano', shareId: 'plain' }).catch(({ error, reason }) => `${error}: ${reason}`),
+    await meteor.call('images.use', guest, { id: 'aic:1', shareId: 'plain' }).catch(({ error, reason }) => `${error}: ${reason}`),
+  ]
+  const account = 'register: Finding pictures needs an account. Sign in to search.', pro = 'register: Finding pictures comes with Slatebox Pro or a balance. Signing in is the first step.'
+  assert.deepEqual(await says(), [false, account, account], 'a server that counts nothing')
+  const meterOf = (proRequiredFrom) => createMeter({ enabled: () => true, io: {}, settings: async () => { if (proRequiredFrom === 'broken') throw new Error('not read'); return { free: { proRequiredFrom } } }, decide: async () => ({ decision: { ok: false } }), newId: () => 'a' })
+  try {
+    installMeter(meterOf('never'))
+    assert.deepEqual(await says(), [false, account, account], 'one that counts, and leaves it to everybody signed in')
+    for (const from of ['now', 'broken']) {
+      installMeter(meterOf(from))
+      assert.deepEqual(await says(), [true, pro, pro], from)
+    }
+    // a presentation's pictures from the open collections cost nothing on any plan, so there an account is enough
+    await db.slates.insertOne({ _id: 's-gus', shareId: 'gus-own', userId: 'gus', options: { id: 's-gus', name: 'S', isPublic: true } })
+    await db.slatePresentations.insertOne({ _id: 'deck-gus', userId: 'gus', slateShareId: 'gus-own', version: 1, viewpoints: [], direction: { style: 'editorial', title: 'V', cover: { query: 'volcano', why: 'the topic', role: 'backdrop' }, steps: [] } })
+    installMeter(meterOf('now'))
+    const next = () => meteor.call('presentations.update', guest, { presentationId: 'deck-gus', picture: { slot: 0, action: 'next' } })
+    await assert.rejects(withOpenverse(next), { error: 'register', reason: 'Sign in to add pictures. An account is free.' })
+    await assert.rejects(next(), { error: 'register', reason: pro.slice('register: '.length) }, 'with the open collections off the search is one that counts')
+  } finally { installMeter(null) }
+  assert.deepEqual([asked.pictures.length, museums.length], [0, 0], 'nobody was asked')
+})
+
 test('door 5, a presentation: "another picture" is refused before Google is asked', async () => {
   const deck = (userId, slateShareId = 'plain') => ({ _id: `deck-${userId}`, userId, slateShareId, version: 1, viewpoints: [], direction: { style: 'editorial', title: 'V', cover: { query: 'volcano', why: 'the topic', role: 'backdrop' }, steps: [] } })
   await db.slatePresentations.insertMany([deck('sam'), deck('tess'), deck('joy', 'in-class')])
@@ -209,7 +237,8 @@ test('door 5, a presentation: "another picture" is refused before Google is aske
   // a guest is asked to register, whoever would have answered
   await db.slates.insertOne({ _id: 's-gus', shareId: 'gus-own', userId: 'gus', options: { id: 's-gus', name: 'S', isPublic: true } })
   await db.slatePresentations.insertOne(deck('gus', 'gus-own'))
-  for (const run of [() => next('gus'), () => withOpenverse(() => next('gus'))]) await assert.rejects(run(), { error: 'register', reason: 'Register (it takes a second) to search for pictures.' })
+  await assert.rejects(next('gus'), { error: 'register', reason: 'Finding pictures needs an account. Sign in to search.' })
+  await assert.rejects(withOpenverse(() => next('gus')), { error: 'register', reason: 'Sign in to add pictures. An account is free.' })
   assert.deepEqual([asked.pictures.length, museums.length], [0, 1])
   // the pictures found while a deck is planned: asked for only past the same rule
   const source = readFileSync(new URL('../web/app/server/methods/presentations.js', import.meta.url), 'utf8')

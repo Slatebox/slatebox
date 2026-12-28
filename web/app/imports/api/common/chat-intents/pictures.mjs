@@ -10,6 +10,7 @@
 // cannot read; the agent can find a picture too. Where the museums' pictures are off (design/parts.mjs), every such message goes to
 // the agent as before. Pure: no Meteor, no React.
 import { museumPicturesHere } from '../design/parts.mjs'
+import { guestPicturesHere } from '../picture-words.mjs'
 
 const FIND = String.raw`(?:please\s+|(?:can|could|would)\s+you\s+(?:please\s+)?)?(?:find|search\s+for|search|look\s+for)(?:\s+(?:me|us))?`
 const SOME = String.raw`(?:(?:a|an|some|any|one|two|three|a few)\s+)?`
@@ -162,8 +163,9 @@ export const PICTURE_ROWS = Object.freeze([
     mcpTool: null,
     personOnly: true,
     personOnlyReason: 'Choosing a picture is by eye, so the person presses the one they want. An agent on the API calls pictures.search and slates.addPicture.',
-    guestReason: 'Save your work first: finding pictures needs an account.',
-    // said before the search has an answer, and it stays: true also where nothing is found (the card says what to press)
-    reply: ({ query }) => (query ? `I looked for public domain and CC0 pictures of ${query}.` : 'Find a public domain or CC0 picture, and press it to add it.'),
+    // (read when a guest asks: what the server says of its plans comes with the slate)
+    get guestReason() { return guestPicturesHere() },
+    // said before the search has an answer; the card puts what came of it in its place (PicturesCard.jsx onReply)
+    reply: ({ query }) => (query ? `Looking for public domain and CC0 pictures of ${query}.` : 'Find a public domain or CC0 picture, and press it to add it.'),
   },
 ])

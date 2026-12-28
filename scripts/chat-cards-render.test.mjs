@@ -9,7 +9,7 @@ import './pay-sheet-render-hooks.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createRequire, registerHooks } from 'node:module'
-import { existsSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { none } from './dom-assert.mjs'
 
@@ -170,6 +170,88 @@ test('the Find a picture card shows what was asked for with its source and licen
   for (const words of [failed.host.textContent, above]) assert.doesNotMatch(words, /press/i)
   assert.match(above, /lighthouse/)
   await failed.done()
+})
+
+test('the words above the pictures say that they were looked for once they were, and a refused search says only why', async () => {
+  const { default: RoutedIntentCard } = await import('../web/app/imports/ui/components/chat-cards/RoutedIntentCard.jsx')
+  const { intentReply } = await import('../web/app/imports/api/common/chat-intents/index.mjs')
+  const { PICTURE_ROWS } = await import('../web/app/imports/api/common/chat-intents/pictures.mjs')
+  const intent = { intent: 'pictures.find', actionId: 'pictures.search', card: 'pictures', args: { query: 'lighthouse' }, confirm: false, personOnly: true, mcpTool: null }
+  const type = async (host, words) => {
+    const box = host.querySelector('[data-pictures-words]')
+    Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype, 'value').set.call(box, words)
+    await act(async () => { box.dispatchEvent(new win.Event('input', { bubbles: true })) })
+    await click([...host.querySelectorAll('button')].find((b) => b.textContent === 'Search'))
+  }
+  // a turn as the conversations draw it: its words, and the card under them
+  const seen = []
+  const Turn = () => {
+    const [turn, setTurn] = React.useState({ reply: intentReply(intent, PICTURE_ROWS), attach: { type: 'intent', intent } })
+    seen.push(turn.reply)
+    return h('div', {}, h('p', { 'data-words': '' }, turn.reply), turn.attach && h(RoutedIntentCard, { routed: turn.attach, shareId: 's1', onChange: setTurn }))
+  }
+  const words = (host) => host.querySelector('[data-words]').textContent
+  const PRO = 'Image search and image generation come with Slatebox Pro or a balance. Get Pro or top up in your profile.'
+  const pay = () => { throw Object.assign(new Error('x'), { error: 'pro-required', reason: PRO, details: { pay: { action: 'pro' } } }) }
+  const { settings } = globalThis.__paySheetTest
+  settings.public.metered = true
+  answers = { 'pictures.search': pay }
+  const refused = await mount(h(Turn))
+  assert.equal(words(refused.host), PRO)
+  assert.equal(refused.host.textContent.split('Slatebox Pro or a balance').length, 2, 'said once')
+  assert.doesNotMatch(refused.host.textContent, /looked for|Looking for|Public domain|Nothing found/)
+  assert.doesNotMatch(seen.join(' '), /I looked for/)
+  assert.ok(refused.host.querySelector('[data-inline-pay] [data-pay-action]'), 'the way on stands under it')
+  // the next one is answered: now it was looked for, by the words asked last
+  answers = { 'pictures.search': { pictures: [], more: false } }
+  await type(refused.host, 'harbor')
+  assert.equal(words(refused.host), 'I looked for public domain and CC0 pictures of harbor.')
+  assert.match(refused.host.querySelector('[data-pictures-said]').textContent, /Nothing found for "harbor"/)
+  // and refused again, the old words go
+  answers = { 'pictures.search': pay }
+  await type(refused.host, 'boat')
+  assert.equal(words(refused.host), PRO)
+  await refused.done()
+  // the collections did not answer: why, and once
+  answers = { 'pictures.search': () => { throw Object.assign(new Error('x'), { reason: 'The picture collections did not answer just now.' }) } }
+  const down = await mount(h(Turn))
+  assert.equal(words(down.host), 'The picture collections did not answer just now.')
+  assert.equal(down.host.textContent.split('did not answer').length, 2)
+  assert.doesNotMatch(down.host.textContent, /looked for|Looking for/)
+  await down.done()
+  delete settings.public.metered
+  // the slate's own conversation takes the words the same way, and keeps the card
+  const native = readFileSync(new URL('../web/app/imports/ui/components/NativeCanvasConversation.jsx', import.meta.url), 'utf8')
+  assert.match(native, /onReply=\{said=>\{const row=historyNow\.current\.find\(one=>one\.id===turn\.id\);if\(row && row\.reply!==said\) remember\(\{\.\.\.row,reply:said\}\)\}\}/)
+})
+
+test('the pictures sheet tells a guest what finding pictures takes before they type a word, and once', async () => {
+  const { default: PicturePanel } = await import('../web/app/imports/ui/components/stylebar/PicturePanel.jsx')
+  const { outsideSearchTold } = await import('../web/app/imports/ui/components/stylebar/useOutsideSearch.js')
+  const asGuest = globalThis.__paySheetTest.user
+  const line = (host) => host.querySelector('[data-pictures-first]')?.textContent
+  for (const [needPro, says] of [[true, 'Finding pictures comes with Slatebox Pro or a balance. Signing in is the first step.'], [false, 'Finding pictures needs an account. Sign in to search.']]) {
+    globalThis.__paySheetTest.user = () => ({ _id: 'ana', isAnonymous: true })
+    outsideSearchTold('x', { outsideSearch: true, picturesNeedPro: needPro })
+    let asked = 0
+    answers = { 'images.search': () => { throw Object.assign(new Error('x'), { error: 'register', reason: says }) } }
+    const { host, done } = await mount(h(PicturePanel, { onPick() {}, onRemove() {}, onRegister: () => { asked += 1 } }))
+    assert.equal(line(host), says)
+    const box = host.querySelector('input[type="search"]')
+    Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype, 'value').set.call(box, 'lighthouse')
+    await act(async () => { box.dispatchEvent(new win.Event('input', { bubbles: true })) })
+    await act(async () => { box.closest('form').dispatchEvent(new win.Event('submit', { bubbles: true, cancelable: true })) })
+    await settle()
+    assert.equal(asked, 1)
+    assert.equal(host.querySelector('[role="alert"]').textContent, says)
+    assert.equal(line(host), undefined)
+    await done()
+  }
+  globalThis.__paySheetTest.user = () => ({ _id: 'ana' })
+  const member = await mount(h(PicturePanel, { onPick() {}, onRemove() {} }))
+  assert.equal(line(member.host), 'A search counts as agent use.')
+  await member.done()
+  globalThis.__paySheetTest.user = asGuest
 })
 
 test('the Classes card ("show my classes") lists the classes from classes.list and opens the Classes page; it changes nothing', async () => {

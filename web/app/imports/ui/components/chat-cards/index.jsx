@@ -2,6 +2,7 @@
 // kind). One map from kind to component: a unit that adds a card adds its file here and one line
 // below. The conversation's own cards (catalog, recipe, feedback, hint, preview, InfographicLooks,
 // SuggestionChoice) stay where they are, in NativeCanvasConversation.jsx.
+// (onReply(words): other words above the card, which stays: what a search came to.)
 // Every card gets { intent, shareId, onSettled(reply) }: onSettled says what happened in words, as
 // the turn's reply (and what a voice session hears).
 import React from 'react'
@@ -75,7 +76,7 @@ export const CHAT_CARDS = Object.freeze({
 export const isChatCard = (kind) => typeof kind === 'string' && Object.prototype.hasOwnProperty.call(CHAT_CARDS, kind)
 
 /** The card for an intent, or nothing for a kind this build has no card for. */
-export default function ChatIntentCard({ intent, shareId = null, onSettled = null }) {
+export default function ChatIntentCard({ intent, shareId = null, onSettled = null, onReply = null }) {
   const Card = isChatCard(intent?.card) ? CHAT_CARDS[intent.card] : null
-  return Card ? <Card intent={intent} shareId={shareId} onSettled={onSettled} /> : null
+  return Card ? <Card intent={intent} shareId={shareId} onSettled={onSettled} onReply={onReply} /> : null
 }

@@ -213,6 +213,17 @@ export async function absorbedCapReached() {
   }
 }
 
+// Whether a counted use takes Slatebox Pro or a balance on this server, for words that say so before anybody signs in: no with no
+// meter and where everybody signed in has an amount (self-host). Yes when it cannot be read: nobody is promised what they may not get.
+export async function proNeededHere() {
+  if (!meterOn() || typeof meter?.needsPro !== 'function') return false
+  try {
+    return await meter.needsPro() === true
+  } catch {
+    return true
+  }
+}
+
 const FIXED_FEATURE = { imageSearch: 'image-search', imageGeneration: 'image-generation' }
 
 const countedAlone = (action, kind) => (action.route === 'byok' && !ownKeyCovers(kind)) || action.route === 'allowance'
