@@ -414,6 +414,31 @@ test('a guest has no picture from the open collections, also where nothing is co
   assert.equal(await at('2027-01-01T00:00:00Z', () => picturesOpen({ userId: 'ada', shareId: 's-new' })), true, 'a person\'s stay')
 })
 
+test('a guest\'s drawing asks Google for no picture either, where nothing is counted', async () => {
+  for (const settings of [GOOGLE, KEYS]) {
+    Meteor.settings = { public: {}, ...settings }
+    await at('2026-12-28T12:00:00Z', async () => {
+      assert.deepEqual([await picturesOpen({ userId: 'guest', shareId: 'plain' }), await picturesOpen({ shareId: 'plain' })], [false, false])
+      assert.equal(await picturesOpen({ userId: 'ada', shareId: 's-new' }), true, 'a person\'s stay')
+    })
+  }
+})
+
+test('a search that asks no collection costs nothing; one that asks Google does, whoever answers', async () => {
+  Meteor.settings = { public: {}, ...MUSEUMS }
+  open = ({ page }) => ({ records: [RECORD], more: true, ...(page && { asked: false }) })
+  const more = (page) => meteor.call('images.search', person, { query: 'lighthouse', page, open: true })
+  assert.equal((await more(0)).items.length, 1)
+  assert.equal(seen.charged.length, 1)
+  assert.equal((await more(1)).items.length, 1)
+  assert.equal(seen.charged.length, 1, '"More pictures" from what is here')
+  Meteor.settings = { public: {}, ...KEYS }
+  google = () => ({ error: { message: 'Quota exceeded' } })
+  open = () => ({ records: [RECORD], more: false, asked: false })
+  await at('2026-12-28T12:00:00Z', () => meteor.call('images.search', person, { query: 'lighthouse' }))
+  assert.deepEqual([seen.google.length, seen.charged.length], [1, 2])
+})
+
 test('Google\'s end on a server with neither switch: a sentence for whoever still asks, and Google is not asked', async () => {
   Meteor.settings = { public: {}, ...GOOGLE }
   for (const iso of ['2027-01-01T00:00:00Z', '2027-03-01T00:00:00Z']) await at(iso, async () => {

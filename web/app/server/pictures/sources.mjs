@@ -144,7 +144,10 @@ const met = {
   key: 'met', labeled: true, kept: true, plurals: true, hosts: ['collectionapi.metmuseum.org'],
   async search(q, ctx, { read = MET_READ } = {}) {
     const found = await ctx.json(`${MET_SEARCH}?${query({ q, tags: 'true', hasImages: 'true', offset: 0, limit: read })}`, this.hosts)
-    const ids = (found?.objectIDs ?? []).filter(Number.isInteger).slice(0, read)
+    const ids = [found?.objectIDs ?? []].flat().filter(Number.isInteger).slice(0, read)
+    // nothing there is said as { total: 0, objectIDs: null }; by an answer that makes no sense no word is remembered (search.mjs tell)
+    const said = found?.objectIDs
+    if (!ids.length) return Object.assign([], !(Array.isArray(said) ? !said.length : said === null && found.total === 0) && { unclear: true })
     const works = []
     let refused = null
     for (let i = 0; i < ids.length && !refused; i += 2) {

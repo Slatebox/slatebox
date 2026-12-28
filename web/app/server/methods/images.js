@@ -107,11 +107,12 @@ export async function searchPictures(opts) {
   if ((opts?.open === true || careful) && source === 'google') source = 'open'
   const limit = Math.min(Math.max(Number(opts?.limit) || 9, 1), 10)
   const page = Math.min(Math.max(Number(opts?.page) || 0, 0), 9)
-  // counted once something was found, once for the whole search however many were asked; the collections bill nobody
+  // counted once something was found, once for the whole search however many were asked, and not where nobody was (asked: false: the
+  // answers were here); the collections bill nobody
   const counted = { ref: `search_${Random.id()}`, kind: 'imageSearch', costMicros: FIXED_PRICES.imageSearch, model: 'open-pictures' }
   const museums = (signal) => inWords(() => openPictures.search({
     signal, query, page, limit, careful, strict: opts?.strict === true, thumbnails: opts?.thumbnails === true, who: opts?.who, ...(opts?.withinMs && { withinMs: opts.withinMs }),
-  })).then((found) => ({ ...asItems(found), billed: false }))
+  })).then((found) => ({ ...asItems(found), billed: false, ...(found.asked === false && { asked: false }) }))
   const ask = source !== 'google' ? async () => {
     const from = Date.now()
     let answer
@@ -127,9 +128,10 @@ export async function searchPictures(opts) {
     if (from === 'first') counted.model = 'google-cse'
     // how long each took, and never what was searched for
     console.info(`Picture search: Google ${ms.first === null ? 'did not answer in time' : `${ms.first} ms`}, museums ${ms.second === null ? 'gave no answer' : `${ms.second} ms`}, shown: ${from === 'first' ? 'Google' : 'museums'}`)
-    return answer
+    // Google was asked, whoever answered
+    return { ...answer, asked: true }
   }
-  const { billed, ...found } = await chargeMade(counted, ask, { usable: hasPictures })
+  const { billed, asked, ...found } = await chargeMade(counted, ask, { usable: (answer) => hasPictures(answer) && answer.asked !== false })
   return found
 }
 
@@ -482,8 +484,8 @@ export async function picturesOpen({ userId, shareId }) {
   const keys = carefulPicturesNow() ? null : await googleKeys()
   if (!carefulPicturesNow() && !(keys?.apiKey && keys?.engineKey && Date.now() < GOOGLE_PICTURES_END)) return false
   if (await agentPicturesRefusal({ userId, shareId })) return false
-  // the open collections are never a guest's, also on a server that counts nothing
-  if (carefulPicturesNow() && (await mayAsk(userId)).guest) return false
+  // never a guest's, also on a server that counts nothing
+  if ((await mayAsk(userId)).guest) return false
   return fixedUseOpen({ kind: 'imageSearch', costMicros: FIXED_PRICES.imageSearch })
 }
 

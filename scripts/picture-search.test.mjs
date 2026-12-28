@@ -576,6 +576,8 @@ test('no plural once more than half of The Met\'s minute is used, or nobody can 
   assert.deepEqual(await asks('palm tree', free), ['palm tree', 'palm trees'])
   assert.deepEqual(await asks('wolf', free), ['wolf', 'wolves'])
   for (const query of ['cats', 'glass', '花', '1920']) assert.deepEqual(await asks(query, free), [query])
+  // a last word with a capital may be somebody's name; a phone writes the first word of anything with one
+  assert.deepEqual([await asks('Maria Lopez', free), await asks('palm Tree', free), await asks('Dog', free)], [['Maria Lopez'], ['palm Tree'], ['Dog', 'dogs']])
   // it is a second ask that found nothing, never a second ask where something was found
   assert.deepEqual(await asks('dogs', free), ['dogs'])
 })
@@ -838,4 +840,63 @@ test('one picture kept by two museums, or two leaves of one story, stand once on
   assert.deepEqual(page('windmill', [of('a', 'The Windmill', 'Rembrandt van Rijn')], [of('b', 'The Windmill', 'Rembrandt (Rembrandt van Rijn)'), of('c', 'The Windmill', 'Jules Dupré')]), ['a', 'c'])
   assert.deepEqual(page('owl', [of('a', 'Nushirwan Listens to the Owls (recto): Persian Verses', ''), of('b', 'Nushirwan Listens to the Owls (recto); the Story of his Minister from a Khamsa', ''), of('c', 'Owls: Two Studies', ''), of('d', 'Owls on a Branch', '')]), ['a', 'c', 'd'])
   assert.deepEqual(page('horse', [of('a', 'Racing Scenes: A Horse Arriving', 'Carle Vernet'), of('b', 'Racing Scenes: The Jockey Mounting the Horse', 'Carle Vernet')]), ['a', 'b'])
+})
+
+// museum-reader, 2026-12-28: "country road" lost four of five, "market street" both of its streets.
+test('words a title says side by side are what was asked for, not somebody\'s name', async () => {
+  const { shows } = await import('../web/app/server/pictures/words.mjs')
+  const step = (wish, title, more = {}) => shows(searchWords(wish), { title, labels: [], kind: 'picture', ...more }).step
+  for (const [wish, title] of [['country road', 'Women on a Country Road'], ['market street', 'View in South Market Street, Boston'], ['saint george', 'Saint George and the Dragon'], ['George Washington', 'Portrait of George Washington'], ['portrait of a woman', 'Portrait of a Woman'], ['portrait', 'Portrait of a Woman'],
+    ['woman', 'Portrait of a Woman'], ['dog', 'Portrait of a Lady with a Dog'], ['old man', 'Portrait of an Old Man'], ['king', 'Portrait of King Charles'], ['village', 'Village Street']]) assert.equal(step(wish, title), 1, wish)
+  for (const [wish, title] of [['rose', 'Miss Rose'], ['church', 'Church Street'], ['cloud', 'Saint-Cloud'], ['fox', 'Portrait of Charles Fox'], ['rose', 'Bookplate of A. Rose']]) assert.equal(step(wish, title), 4, title)
+})
+
+test('of two titles that say all words, the one that says them side by side comes first', async () => {
+  const w = world({ aic: [aicWork(1, 'David Garrick as King Lear', { subject_titles: ['kings', 'david'] }), aicWork(2, 'King David Kneeling in Penitence', { term_titles: [] })] })
+  assert.deepEqual((await w.search.search({ query: 'king david', thumbnails: false })).records.map((r) => r.id), ['aic:2', 'aic:1'])
+})
+
+const ofDogs = (from, count, more) => Array.from({ length: count }, (_, i) => aicWork(from + i, `${from < 20 ? 'Morning' : 'Evening'} ${i} at ${['noon', 'home', 'sea', 'work', 'play', 'rest', 'dawn', 'dusk', 'war', 'school'][i]}`, { artist_title: `Painter ${from + i}`, classification_titles: ['painting'], artwork_type_title: 'Painting', term_titles: [], ...more }))
+test('the first page is full where enough pictures here show it, the surest first; things still wait', async () => {
+  const many = Array.from({ length: 14 }, (_, i) => `label ${i}`)
+  const sure = ofDogs(1, 4, { subject_titles: ['dogs'] }), somewhere = ofDogs(20, 5, { subject_titles: ['dogs', ...many] })
+  const bowls = [cmaWork(40, 'Dog Bowl', { type: 'Ceramic' }), cmaWork(41, 'Dog Jar', { type: 'Ceramic' })]
+  const page = async (works) => { const { records, more } = await world(works).search.search({ query: 'dog', limit: 6, thumbnails: false }); return [records.map((r) => Number(r.id.split(':')[1])), more] }
+  assert.deepEqual(await page({ aic: [...somewhere, ...sure], cma: bowls }), [[1, 2, 3, 4, 20, 21], true])
+  assert.deepEqual(await page({ aic: [...somewhere.slice(0, 1), ...sure], cma: bowls }), [[1, 2, 3, 4, 20], true], 'rather few than bowls')
+  // the next sheets of one set make it full, the same picture again never does
+  const plates = ['one', 'two', 'three', 'one'].map((name, i) => aicWork(60 + i, `Dog Racing on the Village Green, Plate ${name}`, { artist_title: 'One Maker', subject_titles: ['dogs'] }))
+  assert.deepEqual(await page({ aic: [...sure.slice(0, 1), ...plates], cma: bowls }), [[60, 1, 61, 62], true])
+  assert.deepEqual(await page({ aic: [sure[0], ...somewhere], cma: bowls }), [[1, 20, 21, 22, 23, 24], true])
+})
+
+test('a search says when no collection was asked for it: its answers were here', async () => {
+  const works = { aic: ofDogs(1, 9, { subject_titles: ['dogs'] }), met: dogs }
+  const w = world(works)
+  const search = async (page) => { const { asked } = await w.search.search({ query: 'dog', limit: 6, page }); return asked }
+  assert.deepEqual([await search(0), await search(1), await search(0)], [undefined, false, false], 'small pictures are no search')
+  w.tick(61 * 60_000)
+  assert.equal(await search(1), undefined, 'an hour later they are asked again')
+  // one left out is tried again beside a search, by a request nobody waits for
+  const down = world({ ...works, cma: [cmaWork(90, 'Dog')], fail: { 'api.artic.edu': 500 }, limits: { downAfter: 1 } })
+  const ask = async () => { const before = down.asked.length; const { asked } = await down.search.search({ query: 'dog', thumbnails: false }); await settle(); return [asked, down.asked.length > before] }
+  assert.deepEqual(await ask(), [undefined, true])
+  down.tick(10 * 60_000)
+  assert.deepEqual(await ask(), [false, true])
+  // two at once ask once, and that is a request for both
+  const two = world(works)
+  assert.deepEqual((await Promise.all([1, 2].map(() => two.search.search({ query: 'dog', thumbnails: false })))).map(({ asked }) => asked), [undefined, undefined])
+})
+
+test('an answer of The Met that makes no sense says nothing about the word for longer than an hour', async () => {
+  for (const [name, body, told] of [['empty', { total: 0, objectIDs: [] }, true], ['as it said it before', { total: 0, objectIDs: null }, true], ['null', null], ['a list', []], ['an error said with 200', { message: 'busy' }], ['words', { objectIDs: 'x' }], ['no numbers', { total: 3, objectIDs: [null, 'x', 1.5] }]]) {
+    const { rows, memory } = rowsOf()
+    const asked = []
+    const search = createPictureSearch({ memory, used: async () => 0, fetch: async (url) => { if (/metmuseum/.test(url)) asked.push(new URL(url).searchParams.get('q')); return { bytes: Buffer.from(JSON.stringify(/metmuseum/.test(url) ? body : { data: [] })) } } })
+    await search.search({ query: 'gnu', thumbnails: false })
+    await settle()
+    assert.deepEqual([asked, rows.has('met empty|gnu')], told ? [['gnu', 'gnus'], true] : [['gnu'], false], name)
+    await search.search({ query: 'gnu', thumbnails: false })
+    assert.equal(asked.length, told ? 2 : 1, `${name}: not asked again within the hour`)
+  }
 })

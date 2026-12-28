@@ -244,12 +244,14 @@ export function createPictureSearch(deps, given = PICTURE_SEARCH_LIMITS) {
     down.delete(key)
   }
 
-  const ctxOf = (source, signal) => ({
+  // went(): a request goes out
+  const ctxOf = (source, signal, went) => ({
     openverseToken: () => openverseToken(signal),
     async json(url, hosts, { bearer } = {}) {
       needed(signal)
       await count(source.key, limits.perMinute, limits.share[source.key])
       needed(signal)
+      went?.()
       const { bytes } = await heed(source.key, deps.fetch(url, { key: source.key, hosts, bearer, signal, maxBytes: 4 * 1024 * 1024, timeoutMs: limits.requestMs, accept: 'application/json' }))
       return JSON.parse(Buffer.from(bytes).toString('utf8'))
     },
@@ -260,10 +262,10 @@ export function createPictureSearch(deps, given = PICTURE_SEARCH_LIMITS) {
   const searched = (opts) => sources(opts).filter(({ key }) => !leftOut(key) && !leftOut(`${key} pictures`))
 
   // work(ctx). signal: ended when nobody needs the answer, which says nothing about the source.
-  async function ask(source, work, { signal } = {}) {
+  async function ask(source, work, { signal, went } = {}) {
     if (rests(source.key)) throw new Busy('resting')
     try {
-      const answer = await within(Promise.resolve().then(() => work(ctxOf(source, signal))), limits.sourceMs, 'took too long')
+      const answer = await within(Promise.resolve().then(() => work(ctxOf(source, signal, went))), limits.sourceMs, 'took too long')
       if (signal?.aborted && answer?.partial) return answer
       answered(source.key)
       if (answer?.partial) restFor(source.key, answer.partial)
@@ -312,14 +314,15 @@ export function createPictureSearch(deps, given = PICTURE_SEARCH_LIMITS) {
     const plural = inPlural(query)
     if (!plural || unsafeSearch(plural) || !(await halfLeft(source))) return []
     const found = await ask(source, (ctx) => source.search(plural, ctx, { read: MET_READ - 1 }), { signal })
-    if (!found.partial) tell(source, words, found.length ? 'plural' : 'none')
+    if (!found.partial && !found.unclear) tell(source, words, found.length ? 'plural' : 'none')
     return found
   }
 
   // One source's records for the words: kept for an hour, asked once however many people wait for it. later: what the same words in the plural
   // bring, where they found nothing as they are.
-  // signal: this one waits no longer. The request ends when nobody else does either.
-  function recordsFrom(source, query, words, signal) {
+  // signal: this one waits no longer. The request ends when nobody else does either. went(): a request went out for it, its own or one it
+  // waits for with others; never called when the answer was here.
+  function recordsFrom(source, query, words, signal, went) {
     const key = `${source.key}|${words.join(' ')}`
     const had = answers.get(key)
     if (had) return Promise.resolve(had)
@@ -334,13 +337,16 @@ export function createPictureSearch(deps, given = PICTURE_SEARCH_LIMITS) {
         if (memory) Promise.resolve(memory.set(key, records)).catch(() => {})
         return records
       }
+      const one = { stop, waiting: 0, asked: false, told: new Set() }
+      // (tryAgain has no signal: nobody waits for that request, and it is nobody's)
       const load = async (until) => {
+        const went = until && (() => { one.asked = true; for (const tellThem of one.told) tellThem() })
         const told = source.plurals ? await toldOf(source, words) : undefined
         if (told === 'none') return keep([])
         const plural = told === 'plural' ? inPlural(query) : null
-        const found = await ask(source, (ctx) => source.search(plural ?? query, ctx), { signal: until })
+        const found = await ask(source, (ctx) => source.search(plural ?? query, ctx), { signal: until, went })
         const records = keep(found)
-        if (source.plurals && !told && !found.length && !found.partial) {
+        if (source.plurals && !told && !found.length && !found.partial && !found.unclear) {
           records.later = inThePlural(source, query, words, until).then((more) => (more.length ? keep(more) : records))
           records.later.catch(() => {})
         }
@@ -356,10 +362,12 @@ export function createPictureSearch(deps, given = PICTURE_SEARCH_LIMITS) {
       }).finally(() => { if (asking.get(key)?.work === work) asking.delete(key) })
       // nobody may be waiting for it any more
       work.catch(() => {})
-      asking.set(key, { work, stop, waiting: 0 })
+      asking.set(key, Object.assign(one, { work }))
     }
     const one = asking.get(key)
     one.waiting += 1
+    if (went) one.told.add(went)
+    if (one.asked) went?.()
     signal?.addEventListener('abort', () => {
       one.waiting -= 1
       if (one.waiting) return
@@ -371,7 +379,7 @@ export function createPictureSearch(deps, given = PICTURE_SEARCH_LIMITS) {
   }
 
   // Every record for the words, best first: photographs, then what surely shows it at the museums (words.mjs inOrder), and how many of
-  // them make the first page.
+  // them make the first page; asked: whether a request went out for it.
   async function gather(query, { strict, careful, enough, limit, until, signal }) {
     const words = searchWords(query)
     const lanes = new Map()
@@ -380,6 +388,7 @@ export function createPictureSearch(deps, given = PICTURE_SEARCH_LIMITS) {
     // those our own share of the minute left out: they have not failed
     let notAsked = 0
     const list = searched({ careful })
+    let wentOut = false
     const asked = careful ? undefined : askedKinds(query)
     // (other requests are answered between two pictures: an answer may hold fifty)
     const good = async (records) => {
@@ -395,7 +404,7 @@ export function createPictureSearch(deps, given = PICTURE_SEARCH_LIMITS) {
     const later = []
     let first
     const oneIsEnough = new Promise((resolve) => { first = resolve })
-    const all = Promise.all(list.map((source) => recordsFrom(source, query, words, signal).then(async (records) => {
+    const all = Promise.all(list.map((source) => recordsFrom(source, query, words, signal, () => { wentOut = true }).then(async (records) => {
       const lane = await good(records)
       lanes.set(source.key, lane)
       // it stands on this page only if it comes before the others are done, or if they have nothing
@@ -418,7 +427,7 @@ export function createPictureSearch(deps, given = PICTURE_SEARCH_LIMITS) {
     const records = [...photographs.records, ...museums.records]
     for (const record of records) seen.set(record.id, record)
     // where nobody looks first, and beside photographs, a page is a page
-    return { records, first: strict || careful || photographs.records.length ? limit : museums.first, missing }
+    return { records, first: strict || careful || photographs.records.length ? limit : museums.first, missing, asked: wentOut }
   }
 
   // picked: a person pressed this one, so a host that was slow a moment ago is tried again
@@ -486,8 +495,9 @@ export function createPictureSearch(deps, given = PICTURE_SEARCH_LIMITS) {
 
   return {
     /**
-     * → { records, more, notice? }: records as sources.mjs gives them, with `small` (a data: URL) when thumbnails are asked for.
+     * → { records, more, notice?, asked? }: records as sources.mjs gives them, with `small` (a data: URL) when thumbnails are asked for.
      * notice: words to show with them, what Openverse asks for or that they are a museum's.
+     * asked: false where no collection was asked: the answers were here (small pictures are no search).
      * strict: only pictures whose words say all of the search (for a picture nobody looks at first).
      * careful: only pictures their collection's labels vouch for (safety.mjs): nobody looks first.
      * signal: ends the search's requests when its answer is needed no more (another's request for the same words goes on).
@@ -501,7 +511,7 @@ export function createPictureSearch(deps, given = PICTURE_SEARCH_LIMITS) {
       if (!mayGoOut(query, { typed: true })) throw new PictureRefused('invalid', FEW_WORDS)
       if (signal?.aborted) throw new PicturesUnavailable(UNAVAILABLE)
       const until = Date.now() + Math.min(withinMs, limits.searchMs)
-      const { records: found, first: own, missing } = await gather(query, { strict, careful, enough: page * limit + 1, limit, until: thumbnails ? Math.min(until, Date.now() + limits.sourceMs) : until, signal })
+      const { records: found, first: own, missing, asked } = await gather(query, { strict, careful, enough: page * limit + 1, limit, until: thumbnails ? Math.min(until, Date.now() + limits.sourceMs) : until, signal })
       if (signal?.aborted) throw new PicturesUnavailable(UNAVAILABLE)
       const orderKey = `${searchWords(query).join(' ')}|${strict}|${careful}|${limit}`
       const before = page ? orders.get(orderKey) : null
@@ -525,7 +535,7 @@ export function createPictureSearch(deps, given = PICTURE_SEARCH_LIMITS) {
       // nothing found while a collection had not answered, or was not asked, is not "nothing"
       if (!all.length && missing) throw new PicturesUnavailable(missing)
       const photographs = shownFrom.some((record) => hostOf(record) === 'openverse')
-      return { records, more: all.length > to, ...(all.length && { notice: photographs ? OPENVERSE_NOTICE : MUSEUM_NOTICE }) }
+      return { records, more: all.length > to, ...(all.length && { notice: photographs ? OPENVERSE_NOTICE : MUSEUM_NOTICE }), ...(!asked && { asked: false }) }
     },
 
     /**

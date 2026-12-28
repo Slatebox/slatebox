@@ -31,6 +31,8 @@ export function inPlural(query) {
   const said = String(query ?? '').trim()
   const last = /\p{L}+$/u.exec(said)?.[0]
   const word = foldWords(last)
+  // "Maria Lopez" may be somebody ("Dog" is how a phone writes the first word of anything)
+  if (last !== said && CAPITAL.test(last)) return null
   if (!/^[a-z]{3,}$/.test(word) || stem(word) !== word || word.endsWith('s')) return null
   const many = ONE_TO_MANY.get(word) ?? (/.{2}man$/.test(word) && !NO_MAN.test(word) ? `${word.slice(0, -2)}en` : /[^aeiou]y$/.test(word) ? `${word.slice(0, -1)}ies` : /(?:x|z|ch|sh)$/.test(word) ? `${word}es` : `${word}s`)
   return `${said.slice(0, -last.length)}${many}`
@@ -118,8 +120,11 @@ const CALLED = 'mr|mrs|miss|ms|dr|sir|lady|lord|madame|mlle|mme|saint|st'
 // A page of a sketchbook is a few lines, or nothing one can see.
 const SKETCH_PAGE = /\b(?:sketch|scrap)book\b/i
 const PLACED = 'street|avenue|road|square|lane|row'
-const OF_SOMEBODY = /\b(?:portrait of|bookplate)\b/i
-const onlyName = (title, word) => OF_SOMEBODY.test(title) || new RegExp(`\\b(?:${CALLED}) ${word}s?\\b|\\b(?:mr|mrs|miss|dr) \\w+ ${word}s?\\b|\\b${word}s? (?:${PLACED})\\b`).test(foldWords(title))
+// "Portrait of a Woman" is a woman's, "Portrait of Charles Fox" no fox's
+const OF_SOMEBODY = /\b(?:portrait of(?! an? )|bookplate)\b/i
+// words that are what they say beside a name, or a street: "Portrait of King Charles", "Village Street"
+const NO_NAME = new Set(['portrait', 'king', 'queen', 'prince', 'princess', 'village', 'town', 'city', 'country', 'winter'])
+const onlyName = (title, word) => !NO_NAME.has(word) && (OF_SOMEBODY.test(title) || new RegExp(`\\b(?:${CALLED}) ${word}s?\\b|\\b(?:mr|mrs|miss|dr) \\w+ ${word}s?\\b|\\b${word}s? (?:${PLACED})\\b`).test(foldWords(title)))
 
 /**
  * How surely a picture shows what was asked, the best first (1 to 4), and within a step the more `sure`: named in the title, and by a second text:
@@ -133,10 +138,14 @@ export function shows(words, record, { things = asksForThing(words) } = {}) {
   const subject = has(labels)
   const written = has([said(record.alt)])
   const about = has([record.about])
-  const named = (word) => title(word) && (subject(word) || written(word) || !onlyName(record.title, word))
+  // (a title that says all of several words says what was asked for, not somebody's name: "Country Road", "Saint George")
+  const asked = words.length > 1 && words.every(title)
+  const named = (word) => title(word) && (subject(word) || written(word) || asked || !onlyName(record.title, word))
   if (!words.length || !words.every((word) => named(word) || subject(word) || written(word))) return { step: 4, sure: 0 }
-  // in the title, and said by a second text: 2 for each word
-  const sure = words.reduce((sum, word) => sum + (named(word) ? 1 + Number(subject(word) || written(word) || about(word)) : 0), 0)
+  // in the title, and said by a second text: 2 for each word; before those, titles that say the words side by side ("King David", not
+  // "David Garrick as King Lear"; nor what stands on the back: "Monks Dining (recto); Village Street (verso)")
+  const together = words.length > 1 && [record.title, ...(record.titles || [])].some((text) => ` ${stems(text.split(';')[0]).filter((word) => !EMPTY.has(word)).join(' ')} `.includes(` ${words.join(' ')} `))
+  const sure = words.reduce((sum, word) => sum + (named(word) ? 1 + Number(subject(word) || written(word) || about(word)) + (together ? 1.5 : 0) : 0), 0)
   if (record.kind === 'thing' && !things) return { step: 3, sure }
   const plainly = words.every((word) => named(word) || (subject(word) && labels.length <= FEW_LABELS))
   return { step: plainly && !SKETCH_PAGE.test(record.title) ? 1 : 2, sure }
@@ -153,15 +162,17 @@ const nearly = (record) => {
   return { by: foldWords(/\(([^()]+)\)/.exec(by)?.[1] ?? by), said: wordsOf(title), lead: wordsOf(title.split(/(?<=\)):|;| from an? /i)[0]) }
 }
 const shared = (a, b) => { const both = [...a].filter((word) => b.has(word)).length; return { both, share: both / (a.size + b.size - both || 1) } }
-const alike = (a, b) => {
-  if (a.by === b.by && shared(a.said, b.said).share >= 0.6) return true
-  const { both, share } = shared(a.lead, b.lead)
-  return share === 1 && both > 1
+// 2: the same picture again, 1: the next sheet of the same set, 0: another picture.
+const alike = (a, b, words) => {
+  const all = shared(a.said, b.said).share, start = shared(a.lead, b.lead)
+  if (a.by === b.by && all === 1) return 2
+  // ("Abraham Lincoln" by two makers are two pictures of whom was asked for)
+  if (start.share === 1 && start.both > 1 && ![...a.lead].every((word) => words.includes(word))) return 2
+  return Number(a.by === b.by && all >= 0.6)
 }
 
-// So many that surely show it are a page by themselves; with fewer, pictures that have it somewhere make it up to this many, and things
-// only where not even two pictures show it.
-const GOOD_FEW = 4
+// Things make a first page only where not even two pictures show it, and no more than this many.
+const FEW_THINGS = 4
 /**
  * The records of one search in the order they are shown, and how many of them the first page holds.
  * lanes: each collection's records, best first by its own count. They take turns within a step, so no one of them fills the page.
@@ -174,10 +185,15 @@ export function inOrder(words, lanes, limit) {
     const turns = judged.map((lane) => lane.filter((one) => one.step === step).sort((a, b) => b.sure - a.sure))
     for (let i = 0; turns.some((lane) => i < lane.length); i += 1) for (const lane of turns) if (lane[i]) ordered.push(lane[i])
   }
-  const first = []
-  const again = []
-  for (const one of ordered) (first.some((other) => alike(one.near, other.near)) ? again : first).push(one)
-  const upTo = (step) => first.filter((one) => one.step <= step).length
-  const page = upTo(1) >= GOOD_FEW ? upTo(1) : upTo(2) > 1 ? Math.min(upTo(2), GOOD_FEW) : upTo(3) ? Math.min(upTo(3), GOOD_FEW) : first.length + again.length
-  return { records: [...first, ...again].map(({ record }) => record), first: Math.min(limit, page) }
+  // The page is of different pictures. Where they are too few the next sheets of the same sets fill it; the same picture again never does.
+  const first = [], sheets = [], again = []
+  for (const one of ordered) {
+    const same = [...first, ...sheets].reduce((most, other) => Math.max(most, alike(one.near, other.near, words)), 0)
+    ;(!same ? first : same === 1 && one.step <= 2 ? sheets : again).push(one)
+  }
+  const pictures = [...first.filter((one) => one.step <= 2), ...sheets]
+  const others = first.filter((one) => one.step > 2)
+  const upToThings = pictures.length + others.filter((one) => one.step === 3).length
+  const page = pictures.length > 1 ? pictures.length : upToThings ? Math.min(upToThings, FEW_THINGS) : ordered.length
+  return { records: [...pictures, ...others, ...again].map(({ record }) => record), first: Math.min(limit, page) }
 }

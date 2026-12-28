@@ -79,8 +79,9 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Before a student is deleted, Slatebox says that their slates go for everyone,** also the notes classmates added, and how many there are.
 - **self-host:** once no company directory is connected any more, an administrator can turn an account on again in Admin.
 - **Find a picture shows what you asked for first.** Pictures whose title or subject names it come before ones that only mention it
-  somewhere, and paintings, prints and photographs come before objects, unless you ask for an object. There may be fewer pictures at
-  first, and **More pictures** brings the rest. Where The Met has nothing for "dog", it is asked for "dogs".
+  somewhere, and paintings, prints and photographs come before objects, unless you ask for an object. Where only a few show it, the
+  first page is short, and **More pictures** brings the rest. It counts as a search only when a collection has to be asked again. Where
+  The Met has nothing for "dog", it is asked for "dogs".
 
 #### Fixed
 
