@@ -44,7 +44,8 @@ const saved = (page, check) => page.evaluate(async ({ shareId, check }) => {
   const found = await window.Meteor.callAsync('slates.open', { shareId }).catch(() => null)
   const nodes = found?.slateBase?.nodes ?? []
   if (check.text) return nodes.some(n => n.options?.text === check.text)
-  if (check.gone) return nodes.length > 0 && !nodes.some(n => n.options?.id === check.gone)
+  // a slate whose only note was deleted has none left; an answer without its notes proves nothing
+  if (check.gone) return Array.isArray(found?.slateBase?.nodes) && !nodes.some(n => n.options?.id === check.gone)
   if (check.line) return nodes.some(n => n.options?.id === check.line[0] && (n.relationships?.associations || []).some(a => a.childId === check.line[1]))
   return false
 }, { shareId: shareIdOf(page), check })
