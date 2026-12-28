@@ -284,19 +284,22 @@ test('Select all takes the page of the filtered list; another choice lets go of 
   expect((await asked(page, 'slates.remove'))[0].slateIds.sort()).toEqual(shown.map((id) => `id${id.slice(1)}`).sort())
 })
 
-test('nothing moves while the page loads, once it has been open here', async ({ browser }) => {
-  const world = busy({ late: { 'slates.open': 150, 'slates.kinds': 600, 'personal.ideas.line': 900 } })
-  const page = await open(browser, 1440, world)
-  const at = await top(page)
-  await page.reload()
-  const seen = []
-  for (let i = 0; i < 30; i += 1) {
-    const y = await page.evaluate(() => document.querySelector('[data-slate-card], .MuiSkeleton-root')?.getBoundingClientRect().y ?? null)
-    if (y !== null) seen.push(Math.round(y))
-    await page.waitForTimeout(50)
-  }
-  expect([...new Set(seen)], 'where the first card stood').toEqual([Math.round(at)])
-})
+for (const width of [1440, 390]) {
+  test(`${width}px: nothing moves while the page loads, once it has been open here`, async ({ browser }) => {
+    const world = busy({ late: { 'slates.open': 150, 'slates.kinds': 600, 'personal.ideas.line': 900 } })
+    const page = await open(browser, width, world)
+    const at = await top(page)
+    await page.reload()
+    const seen = []
+    for (let i = 0; i < 30; i += 1) {
+      const y = await page.evaluate(() => document.querySelector('[data-slate-card], .MuiSkeleton-root')?.getBoundingClientRect().y ?? null)
+      if (y !== null && !seen.length) await shot(page, `loading-${width}`)
+      if (y !== null) seen.push(Math.round(y))
+      await page.waitForTimeout(50)
+    }
+    expect([...new Set(seen)], 'where the first card stood').toEqual([Math.round(at)])
+  })
+}
 
 test('Team slates: the same tags, no selecting', async ({ browser }) => {
   const page = await open(browser, 1440, busy(), { at: '/team' })

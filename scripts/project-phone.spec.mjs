@@ -120,6 +120,8 @@ const cutOff = (page, inside = 'main') => page.evaluate((where) => {
 const box = (page, selector) => page.locator(selector).first().boundingBox()
 const button = (page) => page.locator('[data-project-folder-button]')
 const panel = (page) => page.locator('[data-project-folder-panel]')
+// a slate on its card, by the button that is its name (the picture of a slate with nothing on it says the name too: ListPicture)
+const slateNamed = (page, name) => page.getByRole('button', { name, exact: true })
 const asked = (page, method) => page.evaluate((one) => window.asked.filter(([name]) => name === one).map(([, input]) => input), method)
 
 for (const width of [820, 390, 320]) {
@@ -154,7 +156,7 @@ for (const width of [820, 390, 320]) {
     await expect(panel(page)).toHaveCount(0)
     await expect(page).toHaveURL(`${ORIGIN}/projects/drive/labs`)
     await expect(button(page)).toHaveText('Folders: Labs')
-    await expect(page.getByText('Osmosis lab')).toBeVisible()
+    await expect(slateNamed(page, 'Osmosis lab')).toBeVisible()
     await expect(page.getByText('In the folder')).toHaveCount(0)
     await settled(page)
     await shot(page, `project-${width}-in-a-folder`)
@@ -479,34 +481,34 @@ for (const [who, guest] of [['a guest', true], ['someone signed in who is not a 
     const page = await open(browser, width, byLink({ guest }), { at: `/projects/drive?p=${KEY}` })
     await goTo(page, width, 'Labs')
     await expect(page).toHaveURL(`${ORIGIN}/projects/drive/labs?p=${KEY}`)
-    await expect(page.getByText('Lab 1', { exact: true })).toBeVisible()
+    await expect(slateNamed(page, 'Lab 1')).toBeVisible()
     await expect(missing(page)).toHaveCount(0)
     await shot(page, `by-link-${width}${guest ? '-guest' : ''}`)
     // a reload, and the address sent to someone else with the link's key in it
     await page.reload()
-    await expect(page.getByText('Lab 1', { exact: true })).toBeVisible()
+    await expect(slateNamed(page, 'Lab 1')).toBeVisible()
     // the second page stays in the folder
     await page.getByRole('button', { name: 'Go to page 2' }).click()
-    await expect(page.getByText('Lab 13', { exact: true })).toBeVisible()
+    await expect(slateNamed(page, 'Lab 13')).toBeVisible()
     // (the page is in the address since 2026-12-28, after the key: a reload stays on it)
     expect(place(page)).toBe(`/projects/drive/labs?p=${KEY}&page=2`)
     await page.getByRole('button', { name: 'Go to page 1' }).click()
-    await expect(page.getByText('Lab 1', { exact: true })).toBeVisible()
+    await expect(slateNamed(page, 'Lab 1')).toBeVisible()
     // a slate opens with the key, and Back is the folder again
-    await page.getByText('Lab 2', { exact: true }).click()
+    await slateNamed(page, 'Lab 2').click()
     await expect.poll(() => place(page)).toBe(`/canvas/l1?p=${KEY}`)
     await page.goBack()
-    await expect(page.getByText('Lab 1', { exact: true })).toBeVisible()
+    await expect(slateNamed(page, 'Lab 1')).toBeVisible()
     // a folder in the folder, then up by the breadcrumb (a phone: the panel's first row), then Back
     await goTo(page, width, 'Week 1')
-    await expect(page.getByText('Osmosis lab', { exact: true })).toBeVisible()
+    await expect(slateNamed(page, 'Osmosis lab')).toBeVisible()
     if (width >= 900) {
       await page.locator('[data-crumb="labs"]').click()
       await expect(page).toHaveURL(`${ORIGIN}/projects/drive/labs?p=${KEY}`)
       await page.locator('[data-crumb="drive"]').click()
     } else await goTo(page, width, 'Biology 1 · P3 · Fall 2026')
     await expect(page).toHaveURL(`${ORIGIN}/projects/drive?p=${KEY}`)
-    await expect(page.getByText('Lab notes', { exact: true })).toBeVisible()
+    await expect(slateNamed(page, 'Lab notes')).toBeVisible()
     await page.goBack()
     await expect(page.getByText(width >= 900 ? 'Lab 1' : 'Osmosis lab', { exact: true })).toBeVisible()
     await expect(missing(page)).toHaveCount(0)
@@ -524,7 +526,7 @@ for (const [who, guest] of [['a guest', true], ['someone signed in who is not a 
 for (const width of [1440, 390]) {
   test(`${width}px, by a link that lets people edit: no button that the server would refuse`, async ({ browser }) => {
     const page = await open(browser, width, byLink({ role: 'editor', recipes: true }), { at: `/projects/drive?p=${KEY}` })
-    await expect(page.getByText('Lab notes', { exact: true })).toBeVisible()
+    await expect(slateNamed(page, 'Lab notes')).toBeVisible()
     await expect(page.locator(PROJECT)).toHaveCount(0)
     // a slate's menu has the one thing an edit link lets them do
     expect(await menuOf(page, 'Lab notes')).toEqual(['Make a copy'])
@@ -540,7 +542,7 @@ for (const width of [1440, 390]) {
 for (const role of ['editor', 'owner']) {
   test(`a member who is ${role} of the project: Delete in the menu of someone else's slate only for the owner`, async ({ browser }) => {
     const page = await open(browser, 1440, small({ role, slates: [slate('a', 'Lab notes', 'drive', 'teacher'), slate('b', 'My own', 'drive', 'me')] }))
-    await expect(page.getByText('Lab notes', { exact: true })).toBeVisible()
+    await expect(slateNamed(page, 'Lab notes')).toBeVisible()
     expect((await menuOf(page, 'Lab notes')).includes('Delete')).toBe(role === 'owner')
     expect(await menuOf(page, 'My own')).toContain('Delete')
   })
@@ -550,7 +552,7 @@ test('by the link: folder tiles (the tree hidden) keep the key too', async ({ br
   const page = await open(browser, 1440, byLink({ view: { view: 'grid', sort: 'updated', dir: 'desc', tree: false } }), { at: `/projects/drive?p=${KEY}` })
   await page.locator('[data-folder-tile="labs"] a').click()
   await expect(page).toHaveURL(`${ORIGIN}/projects/drive/labs?p=${KEY}`)
-  await expect(page.getByText('Lab 1', { exact: true })).toBeVisible()
+  await expect(slateNamed(page, 'Lab 1')).toBeVisible()
 })
 
 test('by the link: once it is changed or turned off, the next step is refused', async ({ browser }) => {
