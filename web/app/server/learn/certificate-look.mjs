@@ -3,7 +3,7 @@
 // color and emblem; the engraved lines are drawn here from sine curves. Flat colors only, so paper, a black-and-white
 // printer and a PDF show what the screen shows. Pure: a record in, shapes out.
 import { EMBLEMS, emblemFor } from '../../imports/api/common/learn/badge-emblems.mjs'
-import { fitLines, plainLine, widthOf } from './certificate-type.mjs'
+import { fitLines, inkOf, leadOf, plainLine, shape, widthOf } from './certificate-type.mjs'
 
 // ─── Colors ────────────────────────────────────────────────────────────
 
@@ -132,9 +132,10 @@ export function badgeLook({ name, title = '', projectId = '', color, issuer = 'S
   const t = tones(color)
   const line = (role, text, y, size, paint, more) => ({ role, text, x: 200, y, size, color: paint, anchor: 'middle', ...more })
   const set = fitLines('title', plainLine(name) || 'Course badge', { width: 212, sizes: [34, 31, 28, 25, 22], most: 3 })
-  const step = set.size * 1.06
+  const step = set.size * leadOf('title', set.lines, 1.06)
   // emblem, name and issuer stand as one group in the middle of the round
-  const tall = 96 + 20 + set.lines.length * step + 26
+  const under = Math.max(32, inkOf(shape('title', set.lines.at(-1)).runs).down * set.size + 23)
+  const tall = 96 + 20 + set.lines.length * step + under - 6
   const top = 200 - tall / 2
   const first = top + 96 + 20 + set.size * 0.74
   const from = fitLines('strong', plainLine(issuer) || 'Slatebox', { width: 168, sizes: [15, 13, 11.5], most: 1 })
@@ -144,7 +145,7 @@ export function badgeLook({ name, title = '', projectId = '', color, issuer = 'S
       ...medalRound({ x: 200, y: 200, r: 198, color }),
       ...emblemShapes(emblemFor({ title, badge: plainLine(name), projectId }), { x: 200, y: top + 48, size: 96, color: t.gold, weight: 5.4 }),
       ...set.lines.map((text, i) => line('title', text, first + i * step, set.size, '#ffffff')),
-      line('strong', from.lines[0], first + (set.lines.length - 1) * step + 32, from.size, t.gold, { tracking: 0.04 }),
+      line('strong', from.lines[0], first + (set.lines.length - 1) * step + under, from.size, t.gold, { tracking: 0.04 }),
       ...(expired ? [{ d: 'M137 346h126a17 17 0 0 1 0 34h-126a17 17 0 0 1 0-34Z', fill: '#7a4b00', stroke: '#ffffff', width: 2 }, line('strong', 'Lapsed', 369, 17, '#ffffff')] : []),
     ],
   }
@@ -243,7 +244,9 @@ export function certificateLook(view, { paper = 'letter', code = null } = {}) {
   const from = FRAME + BAND + 48, until = medalY - medalR - 16
   const lay = (k) => {
     const set = []
-    const put = (role, lines, size, color, gap, more) => lines.forEach((text, i) => set.push({ role, text, size, color, gap: i ? size * 1.1 : gap, more }))
+    const put = (role, lines, size, color, gap, more) => lines.forEach((text, i) => set.push({ role, text, size, color, gap: i ? size * leadOf(role, lines, 1.1) : gap, more }))
+    // (tall letters and an emoji stand higher than others: they keep clear of the line above, and what follows of the deepest)
+    const over = (role, line, size, usual) => Math.max(usual, inkOf(shape(role, line).runs).up * size + 9 * k)
     const one = (role, value, options) => fitLines(role, value, { ...options, sizes: options.sizes.map((size) => size * k) })
     const by = one('strong', issuer, { width: 640, sizes: [20, 18, 16], most: 1 })
     put('strong', by.lines, by.size, t.quiet, by.size)
@@ -253,15 +256,15 @@ export function certificateLook(view, { paper = 'letter', code = null } = {}) {
     // the name: one line as large as it goes, or two when one would make it small
     const single = one('name', view.learner?.name || 'Someone', { width: W - 300, sizes: [90, 82, 74, 66, 60], most: 1 })
     const name = single.cut ? one('name', view.learner?.name, { width: W - 260, sizes: [58, 52, 46, 40], most: 2 }) : single
-    // (an emoji stands higher than a letter)
-    put('name', name.lines, name.size, t.ink, name.size * (name.lines.some((l) => /\p{Extended_Pictographic}/u.test(l)) ? 1.1 : 0.95) + 4 * k, { name: true })
-    set.push({ rule: true, gap: name.size * 0.36 })
+    put('name', name.lines, name.size, t.ink, over('name', name.lines[0], name.size, name.size * 0.95 + 4 * k), { name: true })
+    set.push({ rule: true, gap: name.size * Math.max(0.36, inkOf(shape('name', name.lines.at(-1)).runs).down + 0.05) })
     put('italic', ['finished the course'], 23 * k, t.quiet, 36 * k)
     const course = one('title', title, { width: W - 290, sizes: [42, 38, 34, 30], most: 2 })
-    put('title', course.lines, course.size, t.deep, course.size * 1.06)
-    if (learned.label) put('strong', [learned.label], 15 * k, t.ink, 38 * k)
+    put('title', course.lines, course.size, t.deep, over('title', course.lines[0], course.size, course.size * 1.06))
+    const foot = inkOf(shape('title', course.lines.at(-1)).runs).down * course.size + 14 * k // (what follows keeps clear of the deepest letters)
+    if (learned.label) put('strong', [learned.label], 15 * k, t.ink, Math.max(38 * k, foot + 11 * k))
     const said = learned.label ? { size: 16 * k, lines: topicLines(learned.topics, { width: 690, size: 16 * k, most: 3 }) } : one('text', learned.text, { width: 640, sizes: [16, 15, 14], most: 2 })
-    said.lines.forEach((l, i) => set.push({ role: 'text', text: l, size: said.size, color: t.quiet, gap: i ? said.size * 1.42 : (learned.label ? 25 : 36) * k }))
+    said.lines.forEach((l, i) => set.push({ role: 'text', text: l, size: said.size, color: t.quiet, gap: i ? said.size * leadOf('text', said.lines, 1.42) : learned.label ? 25 * k : Math.max(36 * k, foot + 12 * k) }))
     if (facts) put('strong', [facts], 15 * k, t.ink, 30 * k)
     return set
   }

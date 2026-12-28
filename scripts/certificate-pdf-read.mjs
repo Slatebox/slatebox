@@ -5,15 +5,18 @@ import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, PDFString, decod
 const hexText = (hex) => { let out = ''; for (let i = 0; i < hex.length; i += 4) out += String.fromCharCode(Number.parseInt(hex.slice(i, i + 4), 16)); return out }
 
 /** → { pages, size: [width, height], title, text (without its spaces), said: [words], links: [address] } */
-export async function pdfWords(bytes) {
+export async function pdfWords(bytes, which = 0) {
   const pdf = await PDFDocument.load(bytes, { updateMetadata: false })
-  const [page] = pdf.getPages()
+  const page = pdf.getPages()[which]
   const content = (ref) => { const stream = pdf.context.lookup(ref); return stream instanceof PDFRawStream ? Buffer.from(decodePDFRawStream(stream).decode()).toString('latin1') : '' }
   const maps = new Map()
-  const fonts = page.node.Resources().lookup(PDFName.of('Font'), PDFDict)
-  for (const [name, ref] of fonts.entries()) {
+  const fonts = page.node.Resources().lookup(PDFName.of('Font'))
+  for (const [name, ref] of fonts?.entries() ?? []) {
     const map = new Map()
-    const list = content(pdf.context.lookup(ref).get(PDFName.of('ToUnicode')))
+    const told = pdf.context.lookup(ref).get(PDFName.of('ToUnicode'))
+    // (a font every reader has: a byte for a letter)
+    if (!told) { maps.set(name.asString().slice(1), null); continue }
+    const list = content(told)
     for (const [, glyph, letters] of list.matchAll(/<([0-9A-Fa-f]{4})>\s*<([0-9A-Fa-f]+)>/g)) map.set(glyph.toUpperCase(), hexText(letters))
     maps.set(name.asString().slice(1), map)
   }
@@ -26,7 +29,8 @@ export async function pdfWords(bytes) {
   for (const [, name, hex] of drawn.matchAll(/\/(\S+) [\d.]+ Tf|<([0-9A-Fa-f]*)> Tj/g)) {
     if (name) { font = maps.get(name); now = name; continue }
     let run = ''
-    for (let i = 0; i < hex.length; i += 4) run += font?.get(hex.slice(i, i + 4).toUpperCase()) ?? '?'
+    if (font === null) run = Buffer.from(hex, 'hex').toString('latin1')
+    else for (let i = 0; i < hex.length; i += 4) run += font?.get(hex.slice(i, i + 4).toUpperCase()) ?? '?'
     if (now === 'Words') said.push(run)
     else text += run
   }
@@ -36,4 +40,15 @@ export async function pdfWords(bytes) {
     pages: pdf.getPageCount(), size: [width, height], title: pdf.getTitle(), text: text.replace(/\s+/g, ''), links,
     said,
   }
+}
+
+/** Every word of every page, seen and unseen, without spaces, in the order the file has them. */
+export async function drawnWords(bytes) {
+  let all = ''
+  for (let i = 0, pages = 1; i < pages; i += 1) {
+    const page = await pdfWords(bytes, i)
+    pages = page.pages
+    all += page.text + page.said.join('').replace(/\s+/g, '')
+  }
+  return all
 }

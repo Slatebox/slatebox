@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { breaksOf, familiesOf, hanLanguage, inColor, languageOf, lettersOf, mayRunWide, widthOfLetters } from '../web/app/server/common/letters.mjs'
+import { breaksOf, familiesOf, hanLanguage, inColor, isFromRight, languageOf, lettersOf, mayRunWide, widthOfLetters } from '../web/app/server/common/letters.mjs'
 import { renderInChild, renderSvgToPng } from '../web/app/server/common/render-svg.mjs'
 import { fontEnv, holderOf, rangesOf, serverLetters } from '../web/app/server/common/server-letters.mjs'
 import { exportDeckFile, exportSlateFile } from '../web/app/server/common/slate-export.mjs'
@@ -76,6 +76,17 @@ test('a line\'s pieces stand in the order a browser shows them', () => {
   assert.deepEqual(said('مرحبا 12:30 🎉 يوم'), ['يوم', ' ', '🎉', ' ', '12:30', ' ', 'مرحبا'])
   // no letter is lost, whatever the mix
   for (const line of ['a 🚀🚀 b', '✅ 計画 שלום (2) 🎉!', '🇯🇵', 'مساءً ✅ 5']) assert.deepEqual([...said(line).join('')].sort(), [...line].sort(), line)
+})
+
+test('a line written from the right begins there: other words, numbers and its end stand where such a reader finds them', () => {
+  const seen = (line) => visualPieces(line, { fromRight: true }).map((piece) => piece.emoji ?? (piece.space ? ' '.repeat(piece.space) : piece.text.replaceAll('\u200f', ''))).join('|')
+  assert.equal(seen('דנה כהן'), 'דנה כהן')
+  assert.equal(seen('דנה Cohen 2026'), 'Cohen 2026| |דנה')
+  assert.equal(seen('דנה עד 12/03.'), '.|12/03| |דנה עד')
+  assert.equal(seen('דנה 🎓 כהן…'), '…כהן| |🎓| |דנה'.replace('…כהן', 'כהן…'))
+  const line = linesToSet('<svg><text x="9" y="5" font-size="10" text-anchor="end" direction="rtl" data-room="90">דנה Ana</text></svg>').parts[1]
+  assert.deepEqual([line.anchor, line.style.direction, line.pieces.map((piece) => piece.text ?? piece.space)], ['start', undefined, ['Ana', 1, 'דנה']])
+  assert.deepEqual(['דנה Ana', '12 דנה', 'Ana דנה', '…', ''].map(isFromRight), [true, true, false, false, false])
 })
 
 test('only text whose every setting is known is taken apart; the rest stays as it was', () => {
@@ -364,6 +375,16 @@ test('the fonts, their rules, their license and the check name the same scripts'
     assert.ok(license.includes(script), `license: ${script}`)
     assert.ok(SAMPLES[script], `check: ${script}`)
   }
+  // the fonts change only when a commit says so: every package has its version
+  const packages = [...collect.matchAll(/font-noto(?:-[a-z]+)*(?:-\$\([^)]*\)\)?)?(\S*)/g)].filter(([all]) => !all.includes('/'))
+  assert.equal(packages.length, 6)
+  for (const [all, version] of packages) assert.match(version, /^=(\$noto|[\d_.a-z]+-r\d+)"?;?$/, all)
+  assert.match(collect, /^noto=[\d.]+-r\d+$/m)
+  // and every file is the one that was read, by its sha256, checked before anything goes on to the image
+  const files = read(`${letters}/files.sha256`).trim().split('\n').map((line) => line.match(/^[0-9a-f]{64} {2}(\S+)$/)?.[1])
+  const wanted = [...['NotoSans', ...scripts.map((script) => `NotoSans${script}`), 'NotoSansSymbols'].flatMap((name) => [`${name}-Regular.ttf`, `${name}-Bold.ttf`]), 'NotoSansCJK-Regular.ttc', 'NotoSansCJK-Bold.ttc', 'NotoColorEmoji.ttf', 'NotoSansSymbols2-Regular.ttf', 'NotoSansMath-Regular.ttf']
+  assert.deepEqual([...files].sort(), wanted.sort())
+  assert.ok(collect.indexOf('sha256sum -c') > collect.lastIndexOf('cp "$from'))
   assert.match(license, /SIL OPEN FONT LICENSE Version 1\.1/)
   const words = (text) => text.replace(/\s+/g, ' ').trim()
   assert.ok(words(license).endsWith(words(read('self-host/licenses/third-party/fonts-OFL-1.1.txt'))))

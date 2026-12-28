@@ -23,7 +23,9 @@ const SUBSETS = ['latin', 'latin-ext', 'vietnamese', 'greek', 'greek-ext', 'cyri
 const SPARE = Object.freeze({ 400: [['eb-garamond', 400], ['noto-sans', 400]], 500: [['eb-garamond', 500], ['noto-sans', 500]], 600: [['eb-garamond', 600], ['noto-sans', 600]] })
 
 let home
-const opened = new Map() // file → { font, bytes } or null
+// Two of each: `font` only shapes, `ink` only draws. fontkit keeps one glyph of each shape for as long as the server runs, and drawing
+// an Á makes an A that knows of no letter: in the font that shapes it would take the A out of every later paper.
+const opened = new Map() // file → { font, ink, bytes } or null
 function open(name, subset, weight, style) {
   home ??= fontHome() || ''
   const file = home && join(home, 'node_modules', '@fontsource', name, 'files', `${name}-${subset}-${weight}-${style}.woff`)
@@ -34,7 +36,7 @@ function open(name, subset, weight, style) {
       if (existsSync(file)) {
         const bytes = readFileSync(file)
         const font = fontkit.create(bytes)
-        made = { file, bytes, font, spaces: true }
+        made = { file, bytes, font, ink: fontkit.create(bytes), spaces: true }
         // (fontkit cannot read the empty letter at the end of some of these files: their spaces are left out of a PDF's words)
         try { font.layout(' ').advanceWidth } catch { made.spaces = false }
       }
@@ -59,10 +61,19 @@ function faceOf(role, code) {
 }
 
 // How wide letters no font here holds come out in the one that draws them, em: a quarter more for those that may run wide.
-const guess = (text) => widthOfLetters(text) * (mayRunWide(text) ? 1.25 : 1)
+const guess = (text) => widthOfLetters(text) * (mayRunWide(text.replaceAll('ー', '')) ? 1.25 : 1)
 
 /** A text on one line, as plain words: no line breaks, controls or unseen signs that turn a line round. */
 export const plainLine = (value) => String(value ?? '').toWellFormed().normalize('NFC').replace(/[\p{Cc}\u2028\u2029\u202a-\u202e\u2066-\u2069]/gu, ' ').replace(/\s+/g, ' ').trim()
+
+/**
+ * What of a word a glyph stands for, from `at` on; '' for one that adds to the glyph before it. The font's own list is asked, as
+ * one glyph can stand for several letters (Ω, Ohm); the glyph itself only where that list has none: letters joined in one (ffi).
+ */
+function textOf(font, glyph, word, at) {
+  const own = [...font.stringsForGlyph(glyph.id), String.fromCodePoint(...glyph.codePoints)].filter((text) => text && word.startsWith(text, at)).sort((a, b) => b.length - a.length)[0]
+  return own ?? (glyph.isMark ? '' : String.fromCodePoint(word.codePointAt(at) ?? 0x20))
+}
 
 const cached = new Map()
 /**
@@ -86,6 +97,8 @@ export function shape(role, value) {
     if (last && last.face === face) last.text += letter
     else parts.push({ face, text: letter })
   }
+  // letters whose width only the font that draws them knows: the whole line is left to it, so there is no gap beside them
+  if (parts.length > 1 && parts.some((part) => !part.face && mayRunWide(part.text.replaceAll('ー', '')))) parts.splice(0, parts.length, { face: null, text: line })
   // a space between letters no font holds and words of ours belongs to the words: at the end of the letters it would be lost
   for (const [i, part] of parts.entries()) {
     const next = parts[i + 1]
@@ -108,10 +121,11 @@ export function shape(role, value) {
         return [{ glyph: null, x: width - own, y: 0, own, text: ' ' }]
       }
       const laid = face.font.layout(word)
+      let told = 0
       return laid.glyphs.map((glyph, i) => {
-        const at = laid.positions[i]
+        const at = laid.positions[i], from = told
         width += at.xAdvance * scale
-        return { glyph, x: width - (at.xAdvance - at.xOffset) * scale, y: at.yOffset * scale, own: glyph.advanceWidth * scale, text: String.fromCodePoint(...glyph.codePoints) }
+        return { glyph: face.ink.getGlyph(glyph.id), x: width - (at.xAdvance - at.xOffset) * scale, y: at.yOffset * scale, own: glyph.advanceWidth * scale, text: (told += textOf(face.font, glyph, word, told).length, word.slice(from, told)) }
       })
     })
     return { face, text, x, width: width - x, glyphs }
@@ -128,16 +142,41 @@ export function widthOf(role, text, size, tracking = 0) {
   return (made.width + tracking * Math.max(0, made.letters - 1)) * size
 }
 
+// How far over and under its line the ink of a script goes in the server's fonts, em: the tallest marks and the deepest, measured in
+// drawings with the fonts the images carry (scripts/letters), a little more than either cut has.
+const INK = [[/\p{Script=Arabic}/u, 1.3, 0.43], [/[\p{Script=Thai}\p{Script=Lao}]/u, 1.18, 0.46], [/\p{Script=Myanmar}/u, 1.03, 0.55], [/[\p{Script=Khmer}\p{Script=Bengali}\p{Script=Tamil}\p{Script=Telugu}\p{Script=Kannada}\p{Script=Malayalam}\p{Script=Gujarati}\p{Script=Gurmukhi}\p{Script=Sinhala}\p{Script=Devanagari}]/u, 1, 0.53], [/\p{Extended_Pictographic}/u, 0.93, 0.23]]
+const boxes = new WeakMap()
+const boxOf = (glyph) => { if (!boxes.has(glyph)) boxes.set(glyph, glyph.bbox); return boxes.get(glyph) }
+/** How far over and under its line the ink of shaped runs goes, em. */
+export function inkOf(runs) {
+  let [up, down] = [0, 0]
+  for (const run of runs) {
+    if (!run.face) {
+      up = Math.max(up, 0.9, ...INK.filter(([script]) => script.test(run.text)).map(([, over]) => over))
+      down = Math.max(down, 0.25, ...INK.filter(([script]) => script.test(run.text)).map(([, , under]) => under))
+      continue
+    }
+    const scale = 1 / run.face.font.unitsPerEm
+    for (const { glyph, y } of run.glyphs) {
+      const box = glyph && boxOf(glyph)
+      if (box && Number.isFinite(box.maxY)) { up = Math.max(up, box.maxY * scale + y); down = Math.max(down, -box.minY * scale - y) }
+    }
+  }
+  return { up, down }
+}
+/** How far apart, in em, the lines of one text stand: as `usual`, or further where the ink of two would touch. */
+export const leadOf = (role, lines, usual) => lines.slice(1).reduce((most, line, i) => Math.max(most, inkOf(shape(role, lines[i]).runs).down + inkOf(shape(role, line).runs).up + 0.06), usual)
+
 // Thai, Lao, Khmer and Burmese are written without spaces, yet a line breaks only between their words.
 const JOINED_WORDS = /[\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u
 const wordsIn = new Intl.Segmenter('th', { granularity: 'word' })
 /** A line as the parts it may break between: [part, whether it goes on from the one before with no space]. */
-const pieces = (line) => line.split(' ').flatMap((word) => (JOINED_WORDS.test(word) ? Array.from(wordsIn.segment(word), (part) => part.segment) : breaksOf(word)).map((part, i) => [part, i > 0]))
+export const linePieces = (line) => line.split(' ').flatMap((word) => (JOINED_WORDS.test(word) ? Array.from(wordsIn.segment(word), (part) => part.segment) : breaksOf(word)).map((part, i) => [part, i > 0]))
 
 /** A text on at most `most` lines no wider than `width`, evenly broken, at the largest of `sizes` it fits; else at the smallest, ended with an ellipsis. */
 export function fitLines(role, value, { width, sizes, most = 2, tracking = 0 }) {
   const line = plainLine(value)
-  const parts = pieces(line)
+  const parts = linePieces(line)
   const lay = (size, wide) => {
     const lines = []
     let now = ''

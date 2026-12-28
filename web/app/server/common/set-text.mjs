@@ -55,14 +55,31 @@ const EMOJI = /[\p{Emoji_Presentation}\p{Regional_Indicator}\ufe0f\u20e3]/u
 /**
  * A line as pieces from left to right, [{ emoji } | { text } | { space: how many }], in the order a browser shows
  * them on a line that starts at the left: words read from right to left stand in that order around an emoji too.
+ * fromRight: on a line that starts at the right, where other words and numbers are what stands apart.
  */
-export function visualPieces(line) {
+export function visualPieces(line, { fromRight = false } = {}) {
   // Each letter: which way it goes (1 to the left), or null for one that goes with its neighbours.
   const letters = lettersOf(line).map((text) => {
     const emoji = inColor(text)
     return { text, emoji, way: emoji ? null : RIGHT_TO_LEFT.test(text) && !/^[\u0660-\u0669\u06f0-\u06f9]/.test(text) ? 1 : LETTER.test(text) ? 0 : null, number: !emoji && NUMBER.test(text) }
   })
-  if (letters.some((letter) => letter.way === 1)) {
+  if (fromRight) {
+    let strong = 1 // the way of the last word: a number after a Latin one goes on with it
+    for (const letter of letters) {
+      if (letter.way !== null) strong = letter.way
+      letter.after = strong
+      letter.way = letter.way === 1 ? 1 : letter.way === 0 || letter.number ? 2 : null
+    }
+    for (let i = 0; i < letters.length; i++) {
+      if (letters[i].way !== null) continue
+      let end = i
+      while (end < letters.length && letters[end].way === null) end += 1
+      const inside = end === i + 1 && letters[i - 1]?.number && letters[end]?.number && /[.,:/-]/.test(letters[i].text)
+      const way = letters[i - 1]?.way === 2 && letters[end]?.way === 2 && (inside || letters[i - 1].after === 0) ? 2 : 1
+      for (; i < end; i++) letters[i].way = way
+      i -= 1
+    }
+  } else if (letters.some((letter) => letter.way === 1)) {
     // A number goes on the way of the words before it, its own digits still left to right (level 2).
     let before = 0
     for (const letter of letters) {
@@ -126,7 +143,7 @@ function plain(value) {
 
 // A text is taken apart only when all that sets it is known here: anything else (a transform, a style, a class, a
 // path to follow) stays as it is.
-const KNOWN = new Set(['x', 'y', 'text-anchor', 'font-family', 'font-size', 'font-weight', 'font-style', 'letter-spacing', 'xml:lang', 'fill', 'fill-opacity', 'opacity', 'data-room'])
+const KNOWN = new Set(['x', 'y', 'text-anchor', 'font-family', 'font-size', 'font-weight', 'font-style', 'letter-spacing', 'xml:lang', 'fill', 'fill-opacity', 'opacity', 'data-room', 'direction'])
 const NUMERIC = /^-?\d+(\.\d+)?(px)?$/
 function attributes(source) {
   const out = {}
@@ -140,8 +157,9 @@ function attributes(source) {
 function lineOf(set, text) {
   if (!['x', 'y', 'font-size'].every((name) => NUMERIC.test(set[name] ?? '')) || !['letter-spacing', 'opacity', 'fill-opacity', 'data-room'].every((name) => set[name] === undefined || NUMERIC.test(set[name]))) return null
   if (set.fill === 'none' || !(parseFloat(set['font-size']) > 0)) return null
-  const { x, y, 'text-anchor': anchor = 'start', 'font-size': size, 'letter-spacing': spacing = '0', opacity, 'fill-opacity': fillOpacity, 'data-room': room, ...style } = set
-  return { x: parseFloat(x), y: parseFloat(y), size: parseFloat(size), anchor, spacing: parseFloat(spacing), opacity: opacity ?? null, fillOpacity: fillOpacity ?? null, room: room ? parseFloat(room) : null, style, pieces: visualPieces(text.replace(/\s+/g, ' ').trim()) }
+  const { x, y, 'text-anchor': anchor = 'start', 'font-size': size, 'letter-spacing': spacing = '0', opacity, 'fill-opacity': fillOpacity, 'data-room': room, direction, ...style } = set
+  const fromRight = direction === 'rtl' // (such a line starts at its right side)
+  return { x: parseFloat(x), y: parseFloat(y), size: parseFloat(size), anchor: fromRight ? { start: 'end', end: 'start' }[anchor] ?? anchor : anchor, spacing: parseFloat(spacing), opacity: opacity ?? null, fillOpacity: fillOpacity ?? null, room: room ? parseFloat(room) : null, style, pieces: visualPieces(text.replace(/\s+/g, ' ').trim(), { fromRight }) }
 }
 
 /**

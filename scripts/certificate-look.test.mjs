@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { badgeSvg, certificateLabel, certificatePdf, certificateSvg, paperFor, writtenDate } from '../web/app/server/learn/certificate-render.mjs'
 import { badgeLook, certificateLook, learnedOf, PAPERS } from '../web/app/server/learn/certificate-look.mjs'
-import { fitLines, shape, widthOf } from '../web/app/server/learn/certificate-type.mjs'
+import { fitLines, inkOf, shape, widthOf } from '../web/app/server/learn/certificate-type.mjs'
 import { COURSE_EMBLEMS, EMBLEMS, emblemFor } from '../web/app/imports/api/common/learn/badge-emblems.mjs'
 import { LIBRARY_COURSES } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
 import { slateSvg } from '../web/app/server/attestations/render.mjs'
@@ -148,6 +148,35 @@ test('the PDF: one page on the paper asked for, its words real text, its address
   const drawn = await certificatePdf(view({ learner: { name: '山田 花子' } }), { picture: async (run) => { asked.push(run.text); return { png, wide: 200, tall: 100 } } })
   assert.deepEqual(asked, ['山田 花子'])
   assert.ok((await pdfWords(drawn)).said.includes('山田 花子'))
+})
+
+test('no two lines touch, whatever marks stand over and under their letters, and none has a hole in it', () => {
+  const titles = ['พื้นฐานความปลอดภัยของข้อมูลและการป้องกันข้อมูลส่วนบุคคลสำหรับผู้เริ่มต้น', 'أساسيات حماية البيانات الشخصية وأمن المعلومات في مكان العمل للمبتدئين', 'कार्यस्थल पर डेटा सुरक्षा और व्यक्तिगत जानकारी की मूल बातें सबके लिए', 'AN TOÀN DỮ LIỆU VÀ BẢO VỆ THÔNG TIN CÁ NHÂN Ở NƠI LÀM VIỆC', '職場での個人データの取り扱いと AI Act 第4条の基本をチームで学ぶ入門コース', 'Handling personal data at work: GDPR and UK GDPR basics for teams']
+  for (const title of titles) {
+    const looks = [badgeLook({ name: title, title, issuer: 'Studio' }), ...['letter', 'a4'].map((paper) => certificateLook(view({ course: { projectId: 'p', title, version: 1 }, learner: { name: title.slice(0, 14) } }), { paper }))]
+    for (const look of looks) {
+      const column = words(look).filter((s) => s.anchor === 'middle' && s.x === look.width / 2).sort((a, b) => a.y - b.y)
+      assert.ok(column.length > 3)
+      for (const [i, s] of column.entries()) if (i) {
+        const [over, under] = [inkOf(shape(column[i - 1].role, column[i - 1].text).runs).down * column[i - 1].size, inkOf(shape(s.role, s.text).runs).up * s.size]
+        assert.ok(s.y - column[i - 1].y > over + under, `${column[i - 1].text} / ${s.text}: ${s.y - column[i - 1].y} for ${over + under}`)
+      }
+    }
+  }
+  // a line whose width only the server's fonts know is left to them whole; Chinese and Japanese are as wide as they are high
+  assert.deepEqual(['개인정보 기초: AI Act', 'データ保護と AI Act', 'สมชาย (Somchai)'].map((line) => shape('title', line).runs.length), [1, 2, 1])
+})
+
+test('a name keeps every letter in the PDF, whatever names were drawn before it', async () => {
+  // (the font library makes one letter of each shape and keeps it: the A it made as part of an Á belonged to no text)
+  for (const name of ['Ánna Örn Éva Čeněk Şule Żółć', 'ÁÉÍÓÚÝÑÇÄËÏÖÜÅÊÔÛÀÈÌÒÙĀĒĪŌŪĐŁŘŠŤŽ áéíóúýñçäëïöüåêôûàèìòùāēīōūđłřšťž', 'Ấ Ậ Ộ Ữ Ỹ', 'Йо Ї Ё', 'Ά Έ Ή ΐ']) {
+    certificateSvg(view({ learner: { name }, course: { projectId: 'p', title: name, version: 1 }, issuer: name, issuedBy: { name, library: false } }))
+    badgeSvg({ name, title: name, issuer: name })
+  }
+  for (const name of ['Anna Orn Eva Aaron', 'Quincy Zoller Yusuf', 'office affluent fjord', 'Иван Евгений', 'Αλέξανδρος Ηλίας', 'Ánna Örn']) {
+    const title = `${name} abcdefghijklmnopqrstuvwxyz`, { text } = await pdfWords(await certificatePdf(view({ learner: { name }, course: { projectId: 'p', title, version: 1 }, issuer: name, issuedBy: { name, library: false } })))
+    assert.equal(text.split(name.replaceAll(' ', '')).length - 1 >= 3, true, `${name}: ${text}`)
+  }
 })
 
 test('the certificate for the page is light, one picture with its words told, and safe with any name', () => {
