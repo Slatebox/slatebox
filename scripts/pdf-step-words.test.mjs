@@ -7,6 +7,7 @@ import sharp from 'sharp'
 import { PDFDocument, PDFName } from 'pdf-lib'
 import { wordsOnPage } from '../web/app/imports/api/common/export-words.mjs'
 import { exportDeckFile } from '../web/app/server/common/slate-export.mjs'
+import { renderSvgToPng } from '../web/app/server/common/render-svg.mjs'
 import { makeDeckFile } from '../web/app/server/actions/presentations.mjs'
 import { slidePage } from '../web/app/imports/ui/components/presentations/presentationCamera.mjs'
 import { wearStyle } from '../web/app/imports/ui/components/presentations/presentationBake.mjs'
@@ -20,11 +21,13 @@ const talk = (more = {}) => ({ _id: 'p', userId: 'u', name: 'Bees', stepWords: t
 /** How many pictures are on each page: the step's, and its words'. */
 const pictures = async (bytes) => (await PDFDocument.load(bytes)).getPages().map((page) => page.node.Resources().lookup(PDFName.of('XObject')).keys().length)
 const drawn = []
-// raw: the sheet that is only read, to see which words show; it is on no page
+// raw: the sheet that is only read, to see which words show; it is on no page, and drawn as the server draws it
 const sheets = () => drawn.filter(({ raw }) => !raw)
-const render = async (svg, { density: _density, raw = false } = {}) => {
+const render = async (svg, options = {}) => {
+  const raw = options.raw === true
   const { width, height } = /width="(?<width>[\d.]+)" height="(?<height>[\d.]+)"/.exec(svg).groups
   drawn.push({ svg, width: +width, height: +height, raw })
+  if (raw) return renderSvgToPng(svg, options)
   return { png: await sharp({ create: { width: Math.round(+width), height: Math.round(+height), channels: 3, background: '#fff' } }).jpeg().toBuffer(), width: +width, height: +height }
 }
 
