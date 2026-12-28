@@ -40,6 +40,7 @@ import { deleteSlatesForGood } from '../deleted-slates/meteor'
 import { markTouchedBy } from '../roster/student-marks-meteor'
 import { MAX_TEAMS, TEAM_LIMIT_MESSAGE, activeMemberships, joinUpdate, leaveUpdate, ownerSelector, withMembers } from '../teams/memberships.mjs'
 import { leftTeam, multiTeam } from '../teams/store'
+import { hiddenTeamFields } from '../teams/shown-team.mjs'
 import { singleton } from '../singleton'
 import { isBeingDeleted, isDeletionUnfinished, takeDeletion, whileDeleting } from '../teams/deleting-mark.mjs'
 import { GONE_TEAMS_EVERY_MS, createLeaveGoneTeams, putOutOfTeam } from '../teams/gone-teams.mjs'
@@ -176,7 +177,7 @@ method[CONSTANTS.methods.organizations.getCancellationImplications] = async func
 method[CONSTANTS.methods.organizations.get] = async () => {
   const user = await Meteor.userAsync()
   if (user?.orgId) {
-    return Organizations.findOneAsync({ _id: user.orgId })
+    return Organizations.findOneAsync({ _id: user.orgId, hidden: { $ne: true } }, { fields: hiddenTeamFields })
   }
   return null
 }

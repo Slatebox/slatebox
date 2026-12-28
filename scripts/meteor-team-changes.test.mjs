@@ -18,6 +18,8 @@ const { trash } = await import(`${app}/trash/meteor.js`)
 await import(`${app}/permissions.js`)
 await import(`${app}/methods/messages.js`)
 await import(`${app}/methods/slates.js`)
+await import(`${app}/methods/organizations.js`)
+await import(`${app}/publications.js`)
 const { publishedDeckOf } = await import(`${app}/methods/presentations.js`)
 const { canEditSlate } = await import(`${app}/common/slate-access.js`)
 
@@ -51,6 +53,25 @@ beforeEach(async () => {
   await db.slateAccess.insertOne(grant('EDIT'))
 })
 const loseAccess = () => db.slateAccess.deleteMany({ userId: 'lee' })
+
+// ---------- the team as its people are sent it ----------
+
+test('organizations.get answers with the team as its feed sends it', async () => {
+  const kept = {
+    planType: 'old', subscriptionId: 'sub_1', customerId: 'cus_1', invitationLease: { by: 'own' }, lastJoinAt: new Date(1),
+    business: { status: 'active', seats: 5, customerId: 'cus_2', subscriptionId: 'sub_2', itemId: 'si_1', priceId: 'price_1' },
+  }
+  await db.organizations.updateOne({ _id: 'A' }, { $set: kept })
+  for (const who of ['own', 'pat']) {
+    const got = await call(who, 'organizations.get')
+    assert.deepEqual(got, { _id: 'A', name: 'A', business: { status: 'active', seats: 5 } }, who)
+    assert.deepEqual([got], (await meteor.subscribe('organizations', { userId: who })).docs, who)
+  }
+  await db.organizations.updateOne({ _id: 'A' }, { $set: { hidden: true } })
+  assert.ok(!await call('own', 'organizations.get'))
+  await db.users.insertOne(person('solo', undefined, []))
+  assert.equal(await call('solo', 'organizations.get'), null)
+})
 
 // ---------- the trash ----------
 

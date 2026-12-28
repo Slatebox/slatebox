@@ -9,7 +9,7 @@ import { onlyKnown } from './common/known-answer.mjs'
 import { askingPerson } from './common/known-read'
 import { namedAccess, PERSON_FIELDS } from './sharing/named-access-meteor'
 import { slateAccessSelector } from './sharing/access-publication.mjs'
-import { PLAN_FIELDS } from './metering/migrations.mjs'
+import { hiddenTeamFields } from './teams/shown-team.mjs'
 import { appliesToCanvas, OPENED_BEFORE, runFields, runsSince } from '../imports/api/common/slate-operation-runs.mjs'
 import { readOpening } from './common/opening-note-meteor'
 import CONSTANTS from '../imports/api/common/constants'
@@ -391,8 +391,7 @@ Meteor.publish(
   }
 )
 
-// A person's own team. Old billing fields stay on the server until the cleanup step removes them.
-const hiddenTeamFields = Object.fromEntries([...PLAN_FIELDS, 'customerId', 'invitationLease', 'lastJoinAt', 'deletingAt', 'deletingBy', 'business.customerId', 'business.subscriptionId', 'business.itemId', 'business.priceId'].map(field => [field, 0]))
+// A person's own team.
 Meteor.publish(CONSTANTS.publications.organizations, async function () {
   const user = await askingPerson(this.userId)
   if (user?.orgId) await keepTeamOpen(this, user.orgId)
