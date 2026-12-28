@@ -105,6 +105,12 @@ function filled(most, at, cost) {
   return best.shot
 }
 
+/** Whether the picture behind words is busy: a side of something runs through them. Words that lie wholly on one thing are not. */
+export const busyBehind = (words, things) => words.some((w) => things.some((r) => {
+  const across = Math.min(r.right, w.right) - Math.max(r.left, w.left), down = Math.min(r.bottom, w.bottom) - Math.max(r.top, w.top), air = 0.08 * (w.bottom - w.top)
+  return across > air && down > air && !(r.left <= w.left && r.right >= w.right && r.top <= w.top && r.bottom >= w.bottom)
+}))
+
 const middleOf = (f) => ({ x: f.x + f.width / 2, y: f.y + f.height / 2 })
 /** The frame a scene set by hand is counted from: what the wide stage shows of what the step is about, before anybody moved it. */
 function onWide({ screen, angle, edge, fits }) {

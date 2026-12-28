@@ -4,7 +4,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-const { BY_HAND, bareIn, clearOfWords, closerFrame, costOf, cutAt, marginsIn, missedAt, placeOf, setEdge, setFrame, setOn, stageIn, standsIn, takenIn, thingsOf, topIn } = await import('../web/app/imports/ui/components/presentations/sceneFrame.mjs')
+const { BY_HAND, bareIn, busyBehind, clearOfWords, closerFrame, costOf, cutAt, marginsIn, missedAt, placeOf, setEdge, setFrame, setOn, stageIn, standsIn, takenIn, thingsOf, topIn } = await import('../web/app/imports/ui/components/presentations/sceneFrame.mjs')
 const { pointsIn } = await import('../web/app/imports/ui/components/presentations/liftMoves.mjs')
 
 const WIDE = { w: 960, h: 540 }, TALL = { w: 432, h: 768 }, SQUARE = { w: 540, h: 540 }, SHAPES = { WIDE, TALL, SQUARE }
@@ -148,4 +148,13 @@ test('words that somebody had in view count when they are gone, and are named wh
   assert.deepEqual([inside, gone, half].map((r) => missedAt(r, screen, 20)), [false, true, true])
   assert.equal(missedAt({ ...inside, left: 320, right: 410 }, screen, 20), false, 'a little of it at the edge is no loss')
   assert.equal(missedAt(gone, screen, 8), false, 'nobody read a word that small'); assert.equal(missedAt(inside, screen, 20, true), true)
+})
+
+test('the picture behind words is busy where a side of something runs through them, not where they stand on one thing or beside all', () => {
+  const words = { left: 100, right: 300, top: 100, bottom: 150 }, r = (left, top, right, bottom) => ({ left, top, right, bottom })
+  assert.ok(busyBehind([words], [r(250, 60, 400, 400)]), 'a tower under the end of a line')
+  assert.ok(busyBehind([words], [r(180, 110, 200, 140)]), 'a small thing in the middle')
+  assert.ok(!busyBehind([words], [r(0, 0, 500, 500)]), 'a floor under all of it')
+  assert.ok(!busyBehind([words], [r(301, 60, 400, 400), r(100, 148, 300, 400)]), 'beside, or just touching')
+  assert.ok(!busyBehind([], [r(0, 0, 9, 9)]))
 })

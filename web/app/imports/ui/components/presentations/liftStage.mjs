@@ -27,7 +27,7 @@ import { CULLED } from '../../common/viewCull.mjs'
 import { besideStep, clearOf, isTall } from './presentationCamera.mjs'
 import { holedNotes, withWords, wordsIn as textIn } from './presentationDim.mjs'
 import { LEAN_MOST, angleOf, areRows, asksScenes, captionIds, castOf, drawnSlate, drawnToScale, edgeIn, exactHeights, glideOf, groundIn, highIn, inkIn, inkOver, lookFor, moveOf, placed, readsAt, rectIn, roomBeside, slateParts, spaceOf, withoutPlates } from './liftMoves.mjs'
-import { BY_HAND, bareIn, clearOfWords, closerFrame, costOf, lostAt, missedAt, setEdge, placeOf, setFrame, setOn, stageIn, standsIn, takenIn, thingsOf, topIn, wholeAt } from './sceneFrame.mjs'
+import { BY_HAND, bareIn, busyBehind, clearOfWords, closerFrame, costOf, lostAt, missedAt, setEdge, placeOf, setFrame, setOn, stageIn, standsIn, takenIn, thingsOf, topIn, wholeAt } from './sceneFrame.mjs'
 
 /**
  * How long the 3D picture takes to cover the flat one it is drawn over, and to leave it. The two are the same picture, and
@@ -207,6 +207,9 @@ export function mountLift(stage) {
             return { far: stood.height, frame: at, at: ({ id, box }) => rectIn({ ...angle, frame: at }, screen, box, highIn(cast, id, box)) }
           },
         })
+        // (in a video's tall or square picture its words often have to stand on what the step shows)
+        plan.busy = Boolean(shape?.narrow) && busyBehind(words.filter((id) => isClear(parts.nodes.get(id))).map((id) => readIn(id, rest, screen)).filter(Boolean),
+          every.filter((id) => notes.boxes.get(id) && !cast.hidden.includes(id) && !cast.flat.includes(id) && !words.includes(id)).map((id) => boxAt({ ...angle, ...shot, frame }, screen, { box: notes.boxes.get(id), ...fromTo(id) })))
         const gone = new Set(aside), left = (ids) => ids?.filter((id) => !gone.has(id))
         // (words somebody misses in this shape: whole in the wide picture of a scene set by hand, or of what the step is about)
         plan.out = !shape?.narrow ? [] : (shot?.whole ?? texts).filter((id) => {
@@ -222,6 +225,13 @@ export function mountLift(stage) {
   }
   /** Where the notes that are a step's words are on a screen, as the step rests there. */
   const wordsIn = (words, rest, { h }) => { const k = h / rest.frame.height; return words.map((id) => notes.boxes.get(id)).filter(Boolean).map((b) => ({ left: (b.x - rest.frame.x) * k, top: (b.y - rest.frame.y) * k, right: (b.x + b.width - rest.frame.x) * k, bottom: (b.y + b.height - rest.frame.y) * k })) }
+  /** Where the letters of such a note are: its box is often much wider than they are. */
+  function readIn(id, rest, screen) {
+    const box = notes.boxes.get(id), text = box && textIn(parts.nodes.get(id), box)
+    if (!text) return null
+    const k = screen.h / rest.frame.height
+    return { left: (text.x - rest.frame.x) * k, top: (text.y - rest.frame.y) * k, right: (text.x + text.width - rest.frame.x) * k, bottom: (text.y + text.height - rest.frame.y) * k }
+  }
   /** Room for the page's controls and for the words, wherever the step has them. `lit`: the boxes of the notes the camera holds. */
   function margins(index, words, rest, lit) {
     const { w, h } = size()
@@ -298,6 +308,7 @@ export function mountLift(stage) {
       if (!made.has(el)) { const shell = el.cloneNode(false); shell.removeAttribute('id'); under(el.parentNode).append(shell); made.set(el, shell) }
       return made.get(el)
     }
+    const soft = edged && planOf(index).busy === true
     let foots = false, edgeColor = null
     // (a page that shades the ground behind them keeps their ink wherever it reads over some of what is there)
     const ends = space ? [space.top, space.low] : lit ? [lit.low, lit.high] : [], kept = (ink) => Boolean(own?.shade) && ends.some((color) => contrast(ink, color) >= 3)
@@ -330,6 +341,7 @@ export function mountLift(stage) {
         text.before(edge)
         if (lit) edgeColor = color
       }
+      if (soft && clear && !own?.shade) under(el.parentNode).prepend(softly(twin, space ? space.low : lit ? edgeIn(options.foregroundColor, lit) : plainColor(surface, 'transparent')))
       under(el.parentNode).append(twin)
       const b = notes.boxes.get(id)
       if (b && b.y + b.height / 2 > rest.frame.y + rest.frame.height * 0.66) foots = true
@@ -342,6 +354,21 @@ export function mountLift(stage) {
     layer.words = words
     return layer
   }
+  /** The same words as a soft ground for themselves: wide, faint strokes of `color`, one in the other, under all the letters. */
+  function softly(twin, color) {
+    const all = twin.cloneNode(false)
+    all.dataset.liftSoft = ''
+    for (const [width, strong] of SOFT) {
+      const one = twin.cloneNode(true)
+      one.querySelectorAll('[data-lift-edge]').forEach((el) => el.remove())
+      for (const part of one.querySelectorAll('text, tspan')) Object.assign(part.style, { fill: 'none', stroke: color, strokeWidth: `${width}em`, strokeLinejoin: 'round', strokeLinecap: 'round' })
+      const group = twin.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'g')
+      group.style.opacity = String(strong)
+      group.append(...one.childNodes)
+      all.append(group)
+    }
+    return all
+  }
   /** A soft dark behind words, instead of an edge round each letter: `boxes` on the slate, over the view `frame`. */
   function shadeUnder(svg, boxes, frame) {
     if (!boxes.length) return
@@ -353,13 +380,14 @@ export function mountLift(stage) {
       make('ellipse', { fill: `url(#${id})`, cx: tall ? frame.x + frame.width / 2 : l + wide * 0.35, cy: t + high / 2, rx: tall ? w * 0.95 * px : wide * 1.05 + 60 * more, ry: high * (tall ? 1.25 : 1.1) + 90 * more }))
   }
   let shades = 0
+  const SOFT = [[1.5, 0.16], [1.15, 0.22], [0.8, 0.32], [0.45, 0.6]]
   /** What a step's words stand on in 3D: { space, ground }, one of them or none. */
   const behindOf = (index) => { const { space, ground } = planOf(index); return hands && space ? { space } : { ground } }
   let spoken = null // { index, layer, at: the words and where they are, key: that and how they are drawn }
   const fade = (el, to, ms, delay = 0) => { el.style.transition = ms > 0 ? `opacity ${ms}ms linear ${delay}ms` : 'none'; if (ms > 0) void el.offsetWidth; el.style.opacity = String(to) }
   const veil = (ids, on) => ids.forEach((id) => { const el = stage.nodeEl(id); if (!el) return; el.style.visibility = on ? 'hidden' : ''; if (on) veiled.add(id); else veiled.delete(id) })
   const atOf = (index) => { const { words, rest } = planOf(index); return JSON.stringify([words, rest.wide, rest.roll]) }
-  const keyOf = (index) => { const { space = null, ground = null } = behindOf(index); return atOf(index) + JSON.stringify([space, ground]) }
+  const keyOf = (index) => { const { space = null, ground = null } = behindOf(index); return atOf(index) + JSON.stringify([space, ground, planOf(index).busy === true]) }
   /** From the words on screen to a step's: the old leave first, the new come once the slate is on its way. asFlat: as they are on the slate. */
   function speak(index, ms, asFlat = false) {
     const key = asFlat ? `flat ${atOf(index)}` : keyOf(index)
