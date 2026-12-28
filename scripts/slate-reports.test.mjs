@@ -74,7 +74,7 @@ function world({ on = true, config = {}, harmful = false } = {}) {
     settleFiles: async (input) => { told.files.push(input.slateId); if (failing.files instanceof Error) throw failing.files; return failing.files },
     tellAdministrators: async (row) => { if (failing.administrators) throw new Error('no mail'); told.administrators.push(row) },
     tellJoined: async (row) => { if (failing.joined) throw new Error('no mail'); told.joined.push(row) }, tellOwner: async (row) => told.owner.push(row), tellTeachers: async (row) => told.teachers.push(row),
-    picture: async () => '<svg/>', attached: () => ['https://files.example/2026/12/28/u_owner_a.png'], words: slateWords, log: { error() {} },
+    picture: async () => '<svg/>', attached: (slate, aside) => ({ files: [{ href: 'https://files.example/2026/12/28/u_owner_a.png', from: null }], more: 0, closed: aside.length, inside: 0 }), words: slateWords, log: { error() {} },
   })
   const who = (id) => ({ userId: id, kind: id.startsWith('g') ? 'guest' : 'user' })
   let n = 0
@@ -254,7 +254,7 @@ test('the administrators’ list names no reporter; only administrators read it'
   assert.deepEqual(list.cases[0].reports.map((row) => row.who).sort(), ['A guest', 'An account 13 months old'])
   const seen = await w.service.open(w.who('admin'), { slateId: 's1' })
   assert.equal(seen.svg, '<svg/>')
-  assert.deepEqual(seen.files, ['https://files.example/2026/12/28/u_owner_a.png'], 'its photos are not in the drawing: each opens by itself')
+  assert.deepEqual(seen.attached, { files: [{ href: 'https://files.example/2026/12/28/u_owner_a.png', from: null }], more: 0, closed: 0, inside: 0 }, 'its photos are not in the drawing: each opens by itself')
   assert.match(seen.words, /Hello/)
 })
 

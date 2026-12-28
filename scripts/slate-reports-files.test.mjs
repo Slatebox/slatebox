@@ -6,6 +6,7 @@ import { test } from 'node:test'
 import { createFileKeyReferences } from '../web/app/server/common/file-keys.mjs'
 import { createUploadRemoval } from '../web/app/server/common/upload-removal.mjs'
 import { AGAIN_FAILED_MS, AGAIN_USED_MS, createSlateFiles, ownDocuments } from '../web/app/server/slate-reports/files.mjs'
+import { FILES_SHOWN, attachedTo } from '../web/app/server/slate-reports/attached.mjs'
 import { purgeSelectors } from '../web/app/server/trash/core.mjs'
 import { heldKey, isHeldFileKey, servedFromStore } from '../web/app/server/common/stored-file-headers.mjs'
 import { isReference } from '../web/app/server/common/file-keys.mjs'
@@ -165,4 +166,20 @@ test('a file set aside has a random name the store’s own address never serves,
   assert.ok(isHeldFileKey(key))
   assert.equal(await servedFromStore(key, async () => ({ bytes: 'x' })), null)
   assert.equal(isReference('slateReportCases'), false)
+})
+
+test('what the drawing leaves out: a file kept here, a picture from another site by its name, one inside the slate, and those closed with it', () => {
+  const note = (image) => ({ options: { image } })
+  const slate = {
+    nodes: [note(url(pic(1))), note(url(pic(2))), note('https://pictures.example/a.png'), note('https://pictures.example/a.png'), note('data:image/png;base64,AAAA'), note('javascript:alert(1)'), note('/art/hill.svg'), note(''), { options: {} }, {}],
+    options: { containerStyle: { backgroundImage: 'url("https://sky.example/b.jpg")' } },
+  }
+  assert.deepEqual(attachedTo(slate, { base: BASE, aside: [pic(2)] }), {
+    files: [{ href: url(pic(1)), from: null }, { href: 'https://pictures.example/a.png', from: 'pictures.example' }, { href: 'https://sky.example/b.jpg', from: 'sky.example' }],
+    more: 0, closed: 1, inside: 1,
+  })
+  const none = { files: [], more: 0, closed: 0, inside: 0 }
+  for (const empty of [undefined, {}, { nodes: [], options: {} }]) assert.deepEqual(attachedTo(empty, { base: BASE }), none)
+  const many = attachedTo({ nodes: Array.from({ length: FILES_SHOWN + 5 }, (_, i) => note(`https://pictures.example/${i}.png`)) }, { base: BASE })
+  assert.deepEqual([many.files.length, many.more], [FILES_SHOWN, 5])
 })

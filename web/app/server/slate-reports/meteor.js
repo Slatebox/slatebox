@@ -29,7 +29,7 @@ import { moveStoredFile } from '../common/set-aside'
 import { heldKey } from '../common/stored-file-headers.mjs'
 import { slateSvgInTime } from '../common/slate-export.mjs'
 import { slatePicture } from '../common/slate-picture.mjs'
-import { uploadKeysIn } from '../common/upload-removal.mjs'
+import { attachedTo } from './attached.mjs'
 import { pictureBounds } from '../common/slate-export-svg.mjs'
 import { PUBLIC_MAIL_PROVIDERS } from '../education/domains.mjs'
 import { emailLogoUrl } from '../email/setup'
@@ -168,8 +168,8 @@ async function picture(slate) {
   return frame ? slateSvgInTime(view, { frame }, { deadline: Date.now() + 20_000, maxBytes: 4 * 1024 * 1024 }) : null
 }
 
-// The photos and files the slate names, by address: an administrator opens each one on its own.
-const attached = (slate) => [...uploadKeysIn(slate)].map((key) => `${storedFileBase()}/${key}`)
+// What the drawing leaves out: an administrator opens each photo and file on its own.
+const attached = (slate, aside) => attachedTo(slate, { base: storedFileBase(), aside })
 
 // What its owner published in the library from the slate: hidden with it, and only that comes back with it.
 const library = {

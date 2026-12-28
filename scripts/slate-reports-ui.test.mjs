@@ -179,7 +179,7 @@ test('the administrators’ tab: what is closed, who reported by kind, the pictu
   let cases = [caseRow]
   const api = {
     list: async ({ tab }) => ({ on: true, cases: tab === 'waiting' ? cases : [] }),
-    open: async () => ({ slateId: 's1', gone: false, svg: '<svg xmlns="http://www.w3.org/2000/svg"><script>1</script></svg>', files: ['https://files.example/a.png', 'https://files.example/b.pdf'], words: 'Hello\nhidden words' }),
+    open: async () => ({ slateId: 's1', gone: false, svg: '<svg xmlns="http://www.w3.org/2000/svg"><script>1</script></svg>', attached: { files: [{ href: 'https://files.example/a.png', from: null }, { href: 'https://pictures.example/b.png', from: 'pictures.example' }], more: 0, closed: 2, inside: 1 }, words: 'Hello\nhidden words' }),
     decide: async (input) => { decided.push(input); cases = []; return { action: input.action, suspended: input.action === 'suspend' } },
   }
   await render(h(ReportedSlates, { api }))
@@ -190,7 +190,9 @@ test('the administrators’ tab: what is closed, who reported by kind, the pictu
   assert.equal(document.querySelectorAll('[role="dialog"] script').length, 0)
   assert.match(document.querySelector('[role="dialog"] pre').textContent, /hidden words/)
   assert.deepEqual([...document.querySelectorAll('[data-reported-files] a')].map((a) => [a.textContent, a.getAttribute('href'), a.rel]),
-    [['File 1', 'https://files.example/a.png', 'noopener noreferrer'], ['File 2', 'https://files.example/b.pdf', 'noopener noreferrer']])
+    [['File 1', 'https://files.example/a.png', 'noopener noreferrer'], ['File 2, from pictures.example', 'https://pictures.example/b.png', 'noopener noreferrer']])
+  assert.match(document.querySelector('[data-reported-files]').textContent, /that site sees that somebody opened it.*2 are closed with the slate, and open again when you restore it.*1 picture is part of the slate itself/)
+  assert.equal(document.querySelectorAll('[data-reported-files] img').length, 0, 'nothing is fetched until it is chosen')
   await clear()
   await render(h(ReportedSlates, { api }))
   assert.equal(Boolean(button('Restore')), true)

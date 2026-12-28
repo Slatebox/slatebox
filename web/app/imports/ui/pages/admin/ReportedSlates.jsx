@@ -27,6 +27,29 @@ const DECIDED = { restore: 'Nothing wrong', remove: 'Removed', suspend: 'Removed
 const when = (iso) => (iso ? new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '')
 const failed = (error) => error?.reason || error?.message || 'That did not work. Try again in a moment.'
 
+const many = (n, one, more) => (n === 1 ? one : `${n} ${more}`)
+/** The photos and files on it, which the picture leaves out: each opens when it is chosen, never by itself. */
+function Attached({ files = [], more = 0, closed = 0, inside = 0 }) {
+  const elsewhere = files.some((file) => file.from)
+  const said = [
+    files.length > 0 && 'The picture above leaves them out. Each opens in a new tab.',
+    elsewhere && 'One from another site is fetched from there, so that site sees that somebody opened it.',
+    more > 0 && `${more} more aren’t listed.`,
+    closed > 0 && `${many(closed, '1 is', 'are')} closed with the slate, and ${closed === 1 ? 'opens' : 'open'} again when you restore it.`,
+    inside > 0 && `${many(inside, '1 picture is', 'pictures are')} part of the slate itself and can’t be opened from here.`,
+  ].filter(Boolean)
+  if (!said.length) return null
+  return (
+    <Box data-reported-files="">
+      <Typography variant="subtitle2" component="h3" sx={{ mb: 0.5 }}>Photos and files on it</Typography>
+      <Typography variant="body2" color="text.secondary">{said.join(' ')}</Typography>
+      {files.length > 0 && <Box component="ul" sx={{ m: 0, mt: 0.75, p: 0, listStyle: 'none', display: 'flex', flexWrap: 'wrap', columnGap: 2, rowGap: 0.5 }}>
+        {files.map((file, i) => <li key={file.href}><Link href={file.href} target="_blank" rel="noopener noreferrer">{`File ${i + 1}${file.from ? `, from ${file.from}` : ''}`}</Link></li>)}
+      </Box>}
+    </Box>
+  )
+}
+
 function LookDialog({ one, api, onClose }) {
   const [seen, setSeen] = useState(null)
   const [problem, setProblem] = useState('')
@@ -46,13 +69,7 @@ function LookDialog({ one, api, onClose }) {
         {seen?.svg && <Box component="img" alt={`The slate ${one.name}`} src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(seen.svg)}`}
           sx={{ width: '100%', maxHeight: 460, objectFit: 'contain', border: 1, borderColor: 'divider', borderRadius: 1, bgcolor: '#fff' }} />}
         {seen && !seen.gone && !seen.svg && <Typography color="text.secondary">There is nothing to draw on this slate.</Typography>}
-        {seen?.files?.length > 0 && <Box data-reported-files="">
-          <Typography variant="subtitle2" component="h3" sx={{ mb: 0.5 }}>Photos and files on it</Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>The picture above leaves them out. Each opens in a new tab.</Typography>
-          <Box component="ul" sx={{ m: 0, p: 0, listStyle: 'none', display: 'flex', flexWrap: 'wrap', columnGap: 2, rowGap: 0.5 }}>
-            {seen.files.map((address, i) => <li key={address}><Link href={address} target="_blank" rel="noopener noreferrer">{`File ${i + 1}`}</Link></li>)}
-          </Box>
-        </Box>}
+        {seen?.attached && <Attached {...seen.attached} />}
         {seen?.words && <Box>
           <Typography variant="subtitle2" component="h3" sx={{ mb: 0.5 }}>Every word on it, also what the picture does not show</Typography>
           <Box component="pre" tabIndex={0} aria-label="Every word on the slate" sx={{ m: 0, p: 1.5, maxHeight: 220, overflow: 'auto', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', font: 'inherit', fontSize: 14, border: 1, borderColor: 'divider', borderRadius: 1 }}>{seen.words}</Box>
