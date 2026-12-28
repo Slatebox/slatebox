@@ -12,7 +12,7 @@ import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
-import { builtinDecks, STILLS_DIR, STILLS_MANIFEST } from '../web/app/server/library/presentation-stills.mjs'
+import { builtinDecks, deckSource, STILLS_DIR, STILLS_MANIFEST } from '../web/app/server/library/presentation-stills.mjs'
 import { showcasePresentations } from '../web/app/server/library/showcase/presentations.mjs'
 import { BUILTIN_LINE, stillBandDocument } from '../web/app/server/library/presentation-og.mjs'
 import { loadFaces } from '../web/app/server/learn/course-og.mjs'
@@ -30,13 +30,17 @@ const only = new Set(args.filter((arg, i) => !arg.startsWith('--') && args[i - 1
 const executablePath = process.env.CHROME_PATH || undefined
 
 const decks = builtinDecks().filter((deck) => !only.size || only.has(deck.slug))
+const unknown = [...only].filter((slug) => !decks.some((deck) => deck.slug === slug))
+if (unknown.length) { console.error(`Not a presentation of ours: ${unknown.join(', ')}`); process.exit(1) }
 const manifestPath = join(privateDir, STILLS_MANIFEST)
 mkdirSync(join(privateDir, STILLS_DIR), { recursive: true })
 const manifest = existsSync(manifestPath) ? JSON.parse(readFileSync(manifestPath, 'utf8')) : {}
 const faces = loadFaces(join(here, '..', 'web', 'app', 'public', 'fonts'))
 const HIDE = '[data-made-with], [data-made-with-copy], .sb-presentation-controls, a[aria-label="Slatebox"], :has(> a[aria-label="Slatebox"]), .sbp-credit, [data-library-play-end] { visibility: hidden !important }'
 
-const browser = await chromium.launch({ executablePath, args: ['--enable-unsafe-swiftshader'] })
+// drawn by the graphics chip where there is one, as in a person's browser: 3D has its light and shadows then
+const CHIP = process.platform === 'darwin' ? ['--ignore-gpu-blocklist', '--use-angle=metal'] : ['--enable-unsafe-swiftshader']
+const browser = await chromium.launch({ executablePath, args: CHIP })
 let failed = 0
 for (const deck of decks) {
   const context = await browser.newContext({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 1 })
@@ -59,13 +63,15 @@ for (const deck of decks) {
       line: BUILTIN_LINE,
       accent: '#ffd166',
     }
-    // a showcase deck opens on its own title card (its style's title step): the band does not say the title twice
-    const slim = showcasePresentations.some((entry) => entry.slug === deck.slug)
+    // a showcase deck opens on its own title card (its style's title step), and so does every deck where the server has 3D
+    // on (library-decks/scene.mjs): the band does not say the title twice, nor lie over the opening's words
+    const in3D = await page.evaluate(() => window.__meteor_runtime_config__?.PUBLIC_SETTINGS?.solids?.on === true)
+    const slim = in3D || showcasePresentations.some((entry) => entry.slug === deck.slug)
     const band = Buffer.from(stillBandDocument(card, { faces, slim }))
-    const png = await sharp(shot).composite([{ input: band, top: 0, left: 0 }]).png({ palette: true, quality: 88, effort: 8 }).toBuffer()
+    const png = await sharp(shot).composite([{ input: band, top: 0, left: 0 }]).png({ palette: true, quality: 70, effort: 10, dither: 0.5 }).toBuffer()
     writeFileSync(join(privateDir, STILLS_DIR, `${deck.slug}.png`), png)
-    manifest[deck.slug] = { source: deck.source, title: deck.title }
-    console.log(`${deck.slug}: ${Math.round(png.length / 1024)} KB (${title})`)
+    manifest[deck.slug] = { source: deckSource(deck.slug, in3D), title: deck.title }
+    console.log(`${deck.slug}: ${Math.round(png.length / 1024)} KB (${title})${in3D ? ', told in 3D' : ''}`)
   } catch (error) {
     failed += 1
     console.error(`${deck.slug}: not captured: ${error.message}`)
