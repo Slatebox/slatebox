@@ -20,7 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Changed
+## [2.86.0] - 2026-12-28
+
+### Highlights
+
+#### Changed
 
 - **A deleted student's certificates are deleted too.** When a school deletes a student's account, the course certificates and badges the
   student earned go with it. The certificate's check link then says only that it no longer exists, and anyone who checks a downloaded badge
@@ -36,7 +40,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Before a student is deleted, Slatebox says that their slates go for everyone,** also the notes classmates added, and how many there are.
 - **self-host:** once no company directory is connected any more, an administrator can turn an account on again in Admin.
 
-### Fixed
+#### Fixed
 
 - **A shared quiz can be taken.** Somebody who opens its link reads the questions, turns them, and answers after one press, without an
   account. Before, the page showed a server's message instead. On a class's slate it says "Sign in to answer."
@@ -77,9 +81,61 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **In a quiz, two answers with the same words count the same.** When a question had two cards that read alike and belong in different
   columns, it could be graded wrong although each column had the right card.
 
-### Security
+#### Security
 
 - Security fixes: update as soon as you can.
+
+### Added
+
+- **start:** a new slate is talked through on every server whose agent can, unless it is turned off ([6f81d896](https://github.com/Slatebox/slatebox/commit/6f81d89693e6a74afcfa5097ec126fb99fb15be3))
+- **classes:** a teacher's own class lists end with the teacher's account ([2148fcce](https://github.com/Slatebox/slatebox/commit/2148fcce53fa492df23a90d3e81f74309367d8c4))
+- **admin:** a self-hosted server's administrator can turn an account on again once no directory is connected ([abc0d1a5](https://github.com/Slatebox/slatebox/commit/abc0d1a5fb7637dbe852c95911de20c6ee183ca2))
+- **classes:** before a student is deleted, the page says that their slates go for everyone ([c9dad70f](https://github.com/Slatebox/slatebox/commit/c9dad70fbdf5279074e9ec3bef8c5bcb34cc7922))
+- **learn:** a deleted student's certificates go too, unless they moved them to their own account ([c129a338](https://github.com/Slatebox/slatebox/commit/c129a33849c954087374e88a260ccad8a819bcbd))
+- **roster:** a list that ended is asked about once more before anything of it is deleted ([991b73a2](https://github.com/Slatebox/slatebox/commit/991b73a27e16924a391ea2add573657861274060))
+
+### Fixed
+
+- **slatebox:** install the signed 2.85.1 image ([c9db382c](https://github.com/Slatebox/slatebox/commit/c9db382c342e41463a0c2ee382f37fb94edc738d))
+- **boards:** a person's move of a card can be undone after other changes, past the rules for moving forward ([d4e8fe71](https://github.com/Slatebox/slatebox/commit/d4e8fe7127eff17f596b8b1fa45211734d6f21eb))
+- **start:** a team whose agent policy blocks the talk gets a board from its words, never a talk that refuses ([53eb2088](https://github.com/Slatebox/slatebox/commit/53eb208803f4f0a0fbc2b1815a9f3116884830e2))
+- **boards:** one kept change may hold a rule and cards: the rules first, the cards judged by them ([c5f36ae7](https://github.com/Slatebox/slatebox/commit/c5f36ae7e4155409dca1a319685af31153e81957))
+- **quiz:** a shared quiz can be read and answered by whoever opens its link ([07058eca](https://github.com/Slatebox/slatebox/commit/07058ecab349dd889e03cf4fdd8d97cde653a03d))
+- **present:** a quiz is presented one question at a time ([79d228c4](https://github.com/Slatebox/slatebox/commit/79d228c4c742b634435e8c1b6556197864e97a30))
+- **pictures:** the same words on a copy as wherever a slate cannot be told ([e10ee699](https://github.com/Slatebox/slatebox/commit/e10ee6993e340ebe6d9254eed238be45508ca37d))
+- **teams:** every way into a team is written only while the team stands ([675b1d4f](https://github.com/Slatebox/slatebox/commit/675b1d4f4bc42db0d48eb0d39c258cb0532966b1))
+- **teams:** a refused move or invitation leaves everything as it was ([c233978b](https://github.com/Slatebox/slatebox/commit/c233978bd76e0788854854fa186fe8e0602f8174))
+- **teams:** an accepted invitation is finished before it reads as finished ([25ba4bf0](https://github.com/Slatebox/slatebox/commit/25ba4bf0e0437d9dfb5a2432b3236cfc4716427b))
+- **quiz:** a visitor is offered to answer whichever board the quiz is, and hears nothing of a sign-in that ran out ([f24e0180](https://github.com/Slatebox/slatebox/commit/f24e018057ce0532b58b90c728f28ac80aed03ef))
+- **present:** the presenter is handed where a slate's boards stand ([d999e4ca](https://github.com/Slatebox/slatebox/commit/d999e4ca4842be456c38547d76017552e586772c))
+- **boards:** an undo of a card's move says when the page is offline, and the move stays there to undo ([a9564a86](https://github.com/Slatebox/slatebox/commit/a9564a86fd5ea6a0c99da3fed71e184d6d83ffdf))
+- **sign-in:** the sign-in page says that an account is turned off or its company's sign-on is gone, and a team's owner can use their passkey ([f4e3ff16](https://github.com/Slatebox/slatebox/commit/f4e3ff16bbc2f70d4806b734668f02c898f228e0))
+- **sign-in:** an account with certificates or class lists is never offered as an empty one to remove ([2daf1da3](https://github.com/Slatebox/slatebox/commit/2daf1da36fadedac9071398ead584e8ebbfb2c5d))
+- **admin:** an account is turned on again only while its team stands ([2c083b36](https://github.com/Slatebox/slatebox/commit/2c083b3695a9ea2e6208a2761184c839111f9a7d))
+- **quiz:** a shared quiz opens as every quiz does ([4f462fc9](https://github.com/Slatebox/slatebox/commit/4f462fc92617f81885268ec967e4dd9872c58cd4))
+- **quiz:** the grading says why, the board does not ([2f2fbd03](https://github.com/Slatebox/slatebox/commit/2f2fbd03c1f9c466842532d511c2cd8303faffdf))
+- **copy:** who a quiz keeps its explanations for, said as it is ([61010dfc](https://github.com/Slatebox/slatebox/commit/61010dfc1bf41768d4c2354c4d29fa15e83ef1aa))
+- **quiz:** a question on a line opens as every quiz does ([50ea852d](https://github.com/Slatebox/slatebox/commit/50ea852d785a6ff1833fd3211a24068a9b8e889c))
+- **library:** a timeline keeps its events on the line ([6b11e378](https://github.com/Slatebox/slatebox/commit/6b11e37811d90da5bec4c1c84def317d03db8f37))
+- **quiz:** a shared quiz opens as every quiz does, note kept back or not ([da084542](https://github.com/Slatebox/slatebox/commit/da0845424217dea9697b5a11035ec46d3f2c4882))
+- **embed:** a slate in another site's frame shows all of it, or scrolls ([a4b9a287](https://github.com/Slatebox/slatebox/commit/a4b9a287d7d5fef9d83c16212ff4278d0c46803c))
+- **embed:** the opening line stays until the first note can be seen ([199fa533](https://github.com/Slatebox/slatebox/commit/199fa5333fcad8f8d3ae04f24dc16f92c70663a1))
+- **embed:** a slate taller than its frame is in place from its first note ([21e47fd2](https://github.com/Slatebox/slatebox/commit/21e47fd2ce0b84363e27dffbca7b7c3864294e79))
+- **embed:** an opening line that breaks never takes the embedded slate with it ([881b456e](https://github.com/Slatebox/slatebox/commit/881b456e47005bb2af718252dafff7ebe7232898))
+- **export:** an older gradient keeps its angle and colors in files, pictures and the first view ([1e881088](https://github.com/Slatebox/slatebox/commit/1e881088bb0902aa7ed24d0df254c7080f759571))
+- **export:** an older slate's background is white in its picture, its PDF and its presentation, not black ([c0e4a2a8](https://github.com/Slatebox/slatebox/commit/c0e4a2a897b830576cc88f629a29b618959dd462))
+- **classes:** a list that goes on after all has its students in the team and their classes again ([bce027e2](https://github.com/Slatebox/slatebox/commit/bce027e22ebe573e5522d207e7134c168d16d1e4))
+- **learn:** a new quiz names its answer chips by their words ([126921fa](https://github.com/Slatebox/slatebox/commit/126921fabbfc94e3c20fe562102122ba8ddfb6a9))
+- **learn:** two answer chips of the same words are numbered by lot ([548ceb56](https://github.com/Slatebox/slatebox/commit/548ceb5600a14e4ae1de0ce59cf2a4e92ebeb2e6))
+- **learn:** numbered and dated chips lie in the tray in no order ([ec279a3a](https://github.com/Slatebox/slatebox/commit/ec279a3a8da355ee87960c2a8cda62d78370d20c))
+- **learn:** a course keeps the tray it was compiled with, and the chip tests ask what they mean ([ba65215f](https://github.com/Slatebox/slatebox/commit/ba65215f2127b68fade0bdcb3adcbc5da5fbd2f3))
+- **learn:** a course stored earlier still travels as a package, and two chips of the same words count alike ([b5eb8f78](https://github.com/Slatebox/slatebox/commit/b5eb8f788722837cd711feab80458acc67c91ac8))
+- **slates:** the boards' reader is brought in once ([08337925](https://github.com/Slatebox/slatebox/commit/083379255ef8b8e1eff7506af623fa4dcfefb132))
+- **quiz:** a slate with two quizzes asks its editor the question of the one in view ([b72ef02c](https://github.com/Slatebox/slatebox/commit/b72ef02c800e4bfa47c2582c9acba28188e947e3))
+- **embed:** a slate whose notes name no size is laid once, and the opening line goes with the first note ([6c1c484b](https://github.com/Slatebox/slatebox/commit/6c1c484bca4be900dd1508b14d4283aa5e1fca4f))
+- **quiz:** the question over the slate has its guard, as it had ([cc275df9](https://github.com/Slatebox/slatebox/commit/cc275df9f090a868fe27b2d69c5378d4a6cdc4f3))
+- **slates:** Security fixes: update as soon as you can. ([0f53b817](https://github.com/Slatebox/slatebox/commit/0f53b817cef8c58f40bb20f90ce9ed24e28d54b5))
+- **chat:** Security fixes: update as soon as you can. ([d37e1a7c](https://github.com/Slatebox/slatebox/commit/d37e1a7cffdc6ae414b55b00aaac8b22064db9da))
 
 ## [2.85.1] - 2026-12-28
 
@@ -7445,7 +7501,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.85.1...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.86.0...HEAD
+[2.86.0]: https://github.com/Slatebox/slatebox/compare/v2.85.1...v2.86.0
 [2.85.1]: https://github.com/Slatebox/slatebox/compare/v2.85.0...v2.85.1
 [2.85.0]: https://github.com/Slatebox/slatebox/compare/v2.84.1...v2.85.0
 [2.84.1]: https://github.com/Slatebox/slatebox/compare/v2.84.0...v2.84.1
