@@ -110,19 +110,52 @@ export function asLaid(text, right = RIGHT.test(/\p{L}/u.exec(text)?.[0] ?? ''))
 // mark of Hebrew is of its alphabet too: it is only ever taken as a mark, or a line of them would be tried in every way there is.)
 const LETTER = `(?![\\p{Nd}\\p{M}])${RIGHT.source}\\p{M}*`
 const STRETCH = new RegExp(`${LETTER}(?:\\s*${LETTER})*`, 'gu'), PLAIN = new RegExp(`^\\s*${LETTER}(?:\\s*${LETTER})*\\s*$`, 'u')
+const ENDS_SURE = /[\p{L}\p{Nd}]$/u
 /**
- * A line with words read from the right as poppler (pdftotext, readers on Linux) is told it, or null where the letters as they lie are
- * enough. That reader turns each stretch of such letters round by itself, and keeps the rest. The mark after a stretch shows nothing: without it the space or
- * sign that follows goes along to the wrong side. Nor does the one before a stretch that ends in a vowel mark, which then comes first:
- * without it that vowel is left behind.
+ * Words with some read from the right as poppler (pdftotext, readers on Linux) is told them, or null where the letters as they lie are
+ * enough. That reader turns each stretch of such letters round by itself, and keeps the rest; on a page of mostly such words (`right`) it
+ * takes the stretches from the right too. The marks between them show nothing: without them the space or sign beside a stretch goes along
+ * to the wrong side, and a vowel mark that ends one, and so comes first, is left behind.
  */
-export function toldInBoth(text) {
-  if (!RIGHT.test(text) || (PLAIN.test(text) && !/\p{M}$/u.test(text))) return null
-  return text.replace(STRETCH, (stretch, at) => {
-    const laid = Array.from(stretch).reverse().join('')
-    return `${/^\p{M}/u.test(laid) ? '\u200f' : ''}${laid}${at + stretch.length < text.length ? '\u200e' : ''}`
-  })
+export function toldInBoth(text, right = false) {
+  if (!RIGHT.test(text)) return right && !ENDS_SURE.test(text) && /\S/.test(text) ? `${text}\u200e` : null
+  if (PLAIN.test(text) && !/\p{M}$/u.test(text)) return null
+  const out = []
+  let from = 0
+  for (const { 0: stretch, index } of text.matchAll(STRETCH)) {
+    if (index > from) out.push(right ? `${text.slice(from, index)}\u200e` : text.slice(from, index))
+    const laid = Array.from(stretch).reverse().join(''), end = index + stretch.length
+    out.push(`${/^\p{M}/u.test(laid) ? '\u200f' : ''}${laid}${!right && end < text.length ? '\u200e' : ''}`)
+    from = end
+  }
+  if (from < text.length) out.push(right ? `\u200f${text.slice(from)}\u200e` : text.slice(from))
+  return right ? out.reverse().join('') : out.join('')
 }
+
+/**
+ * A line's runs as they lie, from the left → { read: the line as it is read, or null for one with no words from the right, or of one run;
+ * runs: what each run holds in the file }. In a line of only such words the first lies last. In one that also has others, each stretch of
+ * them does, and the signs at its ends go where the line has them; where such words begin it, every word stays where the picture shows it.
+ */
+function lineOf(line) {
+  const from = line.map((text) => RIGHT.test(text)), other = line.map((text) => OTHER.test(text))
+  if (line.length < 2 || !from.includes(true)) return { read: null, runs: line.map((text) => asLaid(text)) }
+  if (!other.includes(true)) return { read: line.toReversed().join(''), runs: line.map((text) => asLaid(text, true)) }
+  const read = []
+  for (let i = 0; i < line.length; i += 1) {
+    let to = i
+    if (from[i] && !other[i]) for (let k = i + 1; k < line.length && !other[k]; k += 1) if (from[k]) to = k
+    read.push(...line.slice(i, to + 1).reverse())
+    i = to
+  }
+  const said = read.join('')
+  if (RIGHT.test(/\p{L}/u.exec(said)?.[0] ?? '')) return { read: said, runs: line.map((text) => asLaid(text)) }
+  const signs = Array.from(asLaid(said, false))
+  return { read: said, runs: line.map((text, i) => signs.splice(0, i === line.length - 1 ? signs.length : Array.from(text).length).join('')) }
+}
+
+/** Whether most of the letters of these words are read from the right. */
+const mostRight = (words) => words.reduce((sum, { text }) => sum + [...String(text ?? '')].reduce((all, sign) => all + (RIGHT.test(sign) ? 1 : OTHER.test(sign) ? -1 : 0), 0), 0) > 0
 
 /** Which letter each number of the font stands for, for a program that reads the file. */
 export function letterTable(known) {
@@ -147,25 +180,38 @@ export function wordWriter(lib, pdf) {
   return {
     page(sheet, tall, { words = [], links = [] }) {
       const inside = (value, long) => Math.min(long - 0.5, Math.max(0.5, value)), wide = sheet.getWidth()
-      const ops = []
+      const ops = [], lines = []
       let next = null // where the last run ended: one that goes on from there is the same line, and is written as one
       for (const { text, x, y, width, height, size = height / 1.25, angle = 0 } of words) {
-        // (the font has 65,535 numbers: a file with more different letters than that keeps the ones it has)
-        const written = String(text ?? '').normalize('NFC'), told = toldInBoth(written)
-        const all = Array.from(asLaid(written)).filter((letter) => known.has(letter) || known.size < 65534)
-        if (!all.length || ![x, y, width, height, size, angle].every(Number.isFinite) || !(width > 0 && height > 0 && size > 0)) continue
+        const written = String(text ?? '').normalize('NFC')
+        if (!written || ![x, y, width, height, size, angle].every(Number.isFinite) || !(width > 0 && height > 0 && size > 0)) continue
         const turn = (angle * Math.PI) / 180, cos = Math.cos(turn), sin = Math.sin(turn), down = height * BASE
         const at = [cos, -sin, sin, cos, inside(x - sin * down, wide), inside(tall - (y + cos * down), tall)] // (a reader passes over letters that begin off the page: a word that stands on its foot is moved onto it)
-        const said = size * SAID, goesOn = next && next.angle === angle && Math.hypot(at[4] - next.x, at[5] - next.y) < size / 50
-        if (!goesOn) ops.push(lib.PDFOperator.of('Tm', at.map((value) => lib.PDFNumber.of(Math.round(value * 10000) / 10000))))
-        if (told) ops.push(lib.PDFOperator.of('BDC', [PDFName.of('Span'), context.obj({ ActualText: PDFHexString.fromText(told) })]))
-        ops.push(
-          lib.PDFOperator.of('Tz', [n((width * 100000) / (all.length * ONE * said))]),
-          lib.PDFOperator.of('Tf', [PDFName.of('Words'), n(said)]),
-          lib.PDFOperator.of('Tj', [PDFHexString.of(all.map((letter) => hex(numberOf(letter))).join(''))]),
-        )
-        if (told) ops.push(lib.PDFOperator.of('EMC'))
+        const goesOn = next && next.angle === angle && Math.hypot(at[4] - next.x, at[5] - next.y) < size / 50
+        if (!goesOn) lines.push([])
+        lines.at(-1).push({ written, at, width, said: size * SAID })
         next = { angle, x: at[4] + cos * width, y: at[5] - sin * width }
+      }
+      const right = words.length > 1 && mostRight(words) // (one name by itself says nothing of its page)
+      for (const line of lines) {
+        const laid = lineOf(line.map(({ written }) => written)), whole = laid.read === null ? null : toldInBoth(laid.read, right)
+        const tell = (told, write) => {
+          if (told) ops.push(lib.PDFOperator.of('BDC', [PDFName.of('Span'), context.obj({ ActualText: PDFHexString.fromText(told) })]))
+          write()
+          if (told) ops.push(lib.PDFOperator.of('EMC'))
+        }
+        ops.push(lib.PDFOperator.of('Tm', line[0].at.map((value) => lib.PDFNumber.of(Math.round(value * 10000) / 10000))))
+        tell(whole, () => {
+          for (const [i, { written, width, said }] of line.entries()) {
+            // (the font has 65,535 numbers: a file with more different letters than that keeps the ones it has)
+            const all = Array.from(laid.runs[i]).filter((letter) => known.has(letter) || known.size < 65534)
+            if (all.length) tell(whole === null ? toldInBoth(written, right) : null, () => ops.push(
+              lib.PDFOperator.of('Tz', [n((width * 100000) / (all.length * ONE * said))]),
+              lib.PDFOperator.of('Tf', [PDFName.of('Words'), n(said)]),
+              lib.PDFOperator.of('Tj', [PDFHexString.of(all.map((letter) => hex(numberOf(letter))).join(''))]),
+            ))
+          }
+        })
       }
       if (ops.length) {
         sheet.node.setFontDictionary(PDFName.of('Words'), ref)
