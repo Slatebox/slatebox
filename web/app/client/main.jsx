@@ -242,10 +242,11 @@ function AppWrapper() {
         }}
         open={message.visible}
         // stay: what it says is not said again (changes that could not be saved, with their download): closed only by its own buttons
-        onClose={(_event, reason) => { if (!message.stay || !reason) handleClose() }}
+        // holds: until what it waits for is over (whoever said it takes it away) or its button is pressed
+        onClose={(_event, reason) => { if (!(message.stay || message.holds) || !reason) handleClose() }}
         id="sbGlobalMessage"
         data-place={message.place || undefined}
-        autoHideDuration={message.stay ? null : message.autoHide || 10000}
+        autoHideDuration={message.stay || message.holds ? null : message.autoHide || 10000}
         sx={{
           position: 'fixed',
           zIndex: 10000,

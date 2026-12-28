@@ -144,17 +144,19 @@ export function createNotesClipboard({ engine, may, slateId = null, arrive = asy
       return keptOff(error)
     } finally { view.clearTimeout(late) }
   }
+  let slow = null // the wait that is said now: ends its words
   /** What a paste waits for. A wait of more than a moment is said, and can be called off. → what came, or null: called off, or the page was left. */
   async function waited(parts) {
-    let off, slow = false
-    const calledOff = new Promise((done) => { off = () => { slow = false; done(null); say(CALLED_OFF) } })
-    const timer = view.setTimeout(() => { if (!stopped) { slow = true; say(WAITING, 'info', { label: 'Cancel', run: off }) } }, slowAfter)
+    let off
+    const quiet = () => { if (slow === quiet) { slow = null; hush() } }
+    const calledOff = new Promise((done) => { off = () => { if (slow === quiet) slow = null; done(null); say(CALLED_OFF) } })
+    const timer = view.setTimeout(() => { if (!stopped) { slow = quiet; say(WAITING, 'info', { label: 'Cancel', run: off }) } }, slowAfter)
     try {
       const came = await Promise.race([Promise.all(parts), calledOff])
       return stopped ? null : came
     } finally {
       view.clearTimeout(timer)
-      if (slow && !stopped) hush()
+      quiet()
     }
   }
 
@@ -263,6 +265,7 @@ export function createNotesClipboard({ engine, may, slateId = null, arrive = asy
   return {
     stop() {
       stopped = true
+      slow?.()
       view.clearTimeout(waiting)
       view.removeEventListener('keydown', onKey, true)
       target.removeEventListener('copy', onCopy, true)

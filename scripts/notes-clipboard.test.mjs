@@ -1,6 +1,7 @@
 // Notes copied on one slate and pasted on another (imports/api/common/notes-clipboard.mjs): what goes on the clipboard, and
 // what is taken from one. A clipboard is somebody else's data, so most of this is about what is refused.
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { inkNote } from 'slateboxjs/operations'
 import {
@@ -265,7 +266,13 @@ test('a paste that waits says so and can be called off, and none is drawn on a p
   const off = await pasteOn(t, html, { arrive: after(50), slowAfter: 5, meanwhile: ({ shown }) => shown.action.run() })
   assert.deepEqual([off.told, off.drawn.length], [[WAITING, CALLED_OFF], 0])
   const left = await pasteOn(t, html, { arrive: after(50), slowAfter: 5, meanwhile: ({ layer }) => layer.stop() })
-  assert.deepEqual([left.told, left.drawn.length], [[WAITING], 0])
+  // its words go with the page they were said on
+  assert.deepEqual([left.told, left.drawn.length, left.hushed], [[WAITING], 0, 1])
+  // the app's own bar: a click beside it, Escape or time does not close words that hold
+  const [bar, says] = ['client/main.jsx', 'imports/ui/components/clipboard/NotesClipboard.jsx'].map((file) => readFileSync(new URL(`../web/app/${file}`, import.meta.url), 'utf8'))
+  assert.match(says, /action && \{ action, holds: true \}/)
+  assert.match(bar, /if \(!\(message\.stay \|\| message\.holds\) \|\| !reason\) handleClose\(\)/)
+  assert.match(bar, /autoHideDuration=\{message\.stay \|\| message\.holds \? null/)
 })
 
 test('what the server refused is said as that, and only a server out of reach is one', async (t) => {
