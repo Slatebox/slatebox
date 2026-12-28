@@ -118,7 +118,7 @@
     "test:shared-links": "node --import ./scripts/one-engine.mjs --import ./scripts/enterprise-resolve.mjs --test --test-concurrency=1 scripts/held-tools.test.mjs scripts/shared-links-hidden-deck.test.mjs scripts/shared-links-versions.test.mjs scripts/shared-links-design.test.mjs scripts/shared-links-quiz.test.mjs scripts/shared-links-files.test.mjs scripts/shared-links.test.mjs scripts/shared-links-actions.test.mjs scripts/shared-links-counting.test.mjs scripts/link-tools.test.mjs scripts/shared-links-life.test.mjs scripts/shared-link-page.test.mjs scripts/shared-links-share-window.test.mjs scripts/shared-links-app.test.mjs"
   },
   "devDependencies": {
-    "@playwright/test": "1.66.0",
+    "@playwright/test": "1.66.1",
     "jsdom": "^26.1.0",
     "typescript": "5.9.3"
   },
