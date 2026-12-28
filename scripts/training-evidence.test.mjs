@@ -327,12 +327,38 @@ test('a former admin reads, downloads and sends nothing of the team\'s reports, 
   t.memberIds.splice(t.memberIds.indexOf('dee'), 1)
   await assert.rejects(t.service.file(t.person('dee'), { reportId: report.reportId }), { status: 404 })
   // ana (still an admin) through her agent: the record says an agent made it; the ZIP stays with people
-  const made = await t.service.training(t.token('ana'), {})
+  const agent = { ...t.token('ana'), teamId: 't1' }
+  const made = await t.service.training(agent, {})
   assert.equal(made.report.madeBy, 'agent')
   const record = JSON.parse((await t.reports.get(made.report.reportId)).json)
   assert.deepEqual(record.madeBy, { kind: 'agent', agentId: 'tok-ana', name: 't' })
-  await assert.rejects(t.service.file(t.token('ana'), { reportId: made.report.reportId, format: 'zip' }), { status: 403, code: 'person_only' })
-  assert.match((await t.service.file(t.token('ana'), { reportId: made.report.reportId })).fileName, /\.pdf$/)
+  await assert.rejects(t.service.file(agent, { reportId: made.report.reportId, format: 'zip' }), { status: 403, code: 'person_only' })
+  assert.match((await t.service.file(agent, { reportId: made.report.reportId })).fileName, /\.pdf$/)
+})
+
+test('a token makes, lists, reads, sends and schedules the evidence of the team it was made in only', async () => {
+  const t = await trainingTeam()
+  const { report } = await t.service.training(t.person('dee'), {})
+  const { reportId } = report
+  const kept = async () => JSON.stringify([await t.reports.forOrg('t1'), await t.schedules.forOrg('t1')])
+  const before = await kept()
+  const refused = { status: 403, message: /^This token was not made in that team\./ }
+  for (const made of [{ teamId: 't2' }, { teamId: null }, {}]) {
+    const token = { ...t.token('ana'), ...made }
+    await assert.rejects(t.service.training(token, { orgId: 't1' }), refused)
+    await assert.rejects(t.service.training(token, {}), { status: 403, code: 'not_team_admin' }, 'its own team is not taken for another one')
+    await assert.rejects(t.service.list(token, { orgId: 't1' }), refused)
+    assert.deepEqual((await t.service.list(token, {})).reports, [])
+    await assert.rejects(t.service.file(token, { reportId }), { status: 404 })
+    assert.equal(await t.service.evidenceFor(token, reportId, { accept: ['application/pdf'] }), null)
+    await assert.rejects(t.service.send(token, { reportId, destination: 'sprinto' }), { status: 404 })
+    await assert.rejects(t.service.getSchedules(token, { orgId: 't1' }), refused)
+    await assert.rejects(t.service.setSchedule(token, { orgId: 't1', kind: 'training', destination: 'sprinto', target: 'mon_42' }), refused)
+  }
+  assert.equal(await kept(), before)
+  const own = { ...t.token('ana'), teamId: 't1' }
+  assert.deepEqual((await t.service.list(own, {})).reports.map((r) => r.reportId), [reportId])
+  assert.match((await t.service.file(own, { reportId })).fileName, /\.pdf$/)
 })
 
 test('send: through the compliance tools service, to the control the tool lists for a suggested one unless the admin names another', async () => {

@@ -25,6 +25,7 @@ import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
 import { canonicalJson } from '/server/attestations/canonical.mjs'
 import { needsLetters, paperLetters, pdfSafe, within } from '/server/common/paper-letters.mjs'
 import { csvOf } from '/imports/api/common/csv.mjs'
+import { TOKEN_NOT_THIS_TEAM, actsForTeam } from '/server/teams/named-team.mjs'
 
 export const TRAINING_CONTROLS = Object.freeze([
   Object.freeze({ framework: 'SOC 2', code: 'CC1.4', label: 'Commitment to competence: security awareness training' }),
@@ -467,20 +468,24 @@ export function createTrainingEvidence(deps) {
     if (!principal?.userId || principal.kind === 'guest' || principal.kind === 'visitor') throw fail(403, 'forbidden', 'Sign in as a team admin to do this.')
   }
   const isTeamAdmin = async (userId, orgId) => Boolean(orgId && (await deps.teamPerson(userId, orgId))?.isAdmin)
+  // the same for a caller: a token has its person's rights only in the team it was made in
+  const isAdminHere = async (principal, orgId) => actsForTeam(principal, orgId) && isTeamAdmin(principal.userId, orgId)
+  const adminTeamsOf = async (principal) => (deps.adminTeams ? await deps.adminTeams(principal.userId) : []).filter((orgId) => actsForTeam(principal, orgId))
   async function admin(principal, orgId) {
     person(principal)
     if (!ID.test(String(orgId || ''))) throw fail(404, 'not_found', 'There is no such team.')
     const p = await deps.teamPerson(principal.userId, orgId)
     if (!p) throw fail(404, 'not_found', 'There is no such team.')
+    if (!actsForTeam(principal, orgId)) throw fail(403, 'forbidden', TOKEN_NOT_THIS_TEAM)
     if (!p.isAdmin) throw fail(403, 'forbidden', 'Only your team\'s owner or admins can do this.')
     return p
   }
-  // The team a request is for: the one named, or the caller's only team where they are an admin.
+  // The team a request is for: the one named, or the caller's only team where they are an admin (a token's: its own).
   async function teamOf(principal, orgId) {
     if (orgId) return orgId
-    const mine = deps.adminTeams ? await deps.adminTeams(principal.userId) : []
+    const mine = await adminTeamsOf(principal)
     if (mine.length === 1) return mine[0]
-    if (!mine.length) throw fail(403, 'not_team_admin', 'Training evidence is for a team\'s owner or admins. You are not an admin of a team.')
+    if (!mine.length) throw fail(403, 'not_team_admin', 'Training evidence is for a team\'s owner or admins. ' + (principal.tokenId ? 'This token was not made in a team you are an admin of.' : 'You are not an admin of a team.'))
     throw fail(400, 'pick_team', 'You are an admin of more than one team. Say which (orgId).', { teams: mine })
   }
   async function signer(principal, role) {
@@ -529,7 +534,7 @@ export function createTrainingEvidence(deps) {
   // too while they still have access to its course (or always, for a course outside any team).
   async function mayRead(principal, doc) {
     if (!principal?.userId || principal.kind === 'guest' || principal.kind === 'visitor') return false
-    if (await isTeamAdmin(principal.userId, doc.orgId)) return true
+    if (await isAdminHere(principal, doc.orgId)) return true
     if (doc.kind !== 'exercise' || doc.signedBy?.userId !== principal.userId) return false
     if (!doc.orgId) return true
     return Boolean(await deps.roleFor?.(principal.userId, doc.projectId))
@@ -640,7 +645,7 @@ export function createTrainingEvidence(deps) {
     person(principal)
     const drive = ID.test(String(input.projectId || '')) ? await deps.drive(input.projectId) : null
     if (!drive?.course) throw fail(404, 'not_found', 'There is no such course, or you cannot see it.')
-    const isAdmin = await isTeamAdmin(principal.userId, drive.orgId)
+    const isAdmin = await isAdminHere(principal, drive.orgId)
     if (!isAdmin && !(await deps.roleFor?.(principal.userId, drive._id))) throw fail(404, 'not_found', 'There is no such course, or you cannot see it.')
     const step = (drive.course.path || []).find((s) => s.stepId === input.stepId)
     if (!step || step.kind !== 'exercise') throw fail(400, 'not_an_exercise', 'That step is not a group exercise.')
@@ -677,7 +682,7 @@ export function createTrainingEvidence(deps) {
       docs = await deps.reports.forOrg(input.orgId)
     } else {
       docs = [...((await deps.reports.forUser(principal.userId)) || [])]
-      for (const orgId of deps.adminTeams ? await deps.adminTeams(principal.userId) : []) docs.push(...((await deps.reports.forOrg(orgId)) || []))
+      for (const orgId of await adminTeamsOf(principal)) docs.push(...((await deps.reports.forOrg(orgId)) || []))
     }
     const out = []
     const seen = new Set()

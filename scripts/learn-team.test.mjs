@@ -96,6 +96,33 @@ test('a member\'s certificate as compliance evidence: its PDF for the team\'s ad
   registerEvidenceBundles(null)
 })
 
+test('a token reads and changes the learning of the team it was made in, not of another team its person is an admin of', async () => {
+  const t = await team()
+  await t.run(t.person('ana'), 'projects.share', { projectId: t.projectId, userId: 'ben', role: 'viewer' })
+  await t.read(t.person('ben'))
+  const { credential } = await t.submit(t.person('ben'), 2)
+  const input = { orgId: 't1', rules: [{ projectId: t.projectId, dueDays: 14 }] }
+  const refused = { status: 403, message: /^This token was not made in that team\./ }
+  // made in another team, in none, and before tokens kept their team
+  for (const made of [{ teamId: 't2' }, { teamId: null }, {}]) {
+    const token = { ...t.token('dee'), ...made }
+    await assert.rejects(t.service.report(token, { orgId: 't1' }), refused)
+    await assert.rejects(t.service.getRules(token, { orgId: 't1' }), refused)
+    await assert.rejects(t.service.setRules(token, input), refused)
+    assert.equal(await t.service.evidenceFor(token, credential.certificateId, { accept: ['application/pdf'] }), null)
+  }
+  assert.equal(t.rules.size, 0, 'nothing was kept')
+  // someone who is not in the team is not told that it exists
+  await assert.rejects(t.service.getRules({ ...t.token('eve'), teamId: 't2' }, { orgId: 't1' }), { status: 404 })
+  // the team's own token does it all; so does Ask Slatebox, which the person runs on the page
+  for (const principal of [{ ...t.token('dee'), teamId: 't1' }, { ...t.token('dee'), tokenId: 'session:1' }]) {
+    assert.equal((await t.service.setRules(principal, input)).rules.length, 1)
+    assert.equal((await t.service.getRules(principal, { orgId: 't1' })).rules.length, 1)
+    assert.equal((await t.service.report(principal, { orgId: 't1' })).courses.length, 1)
+    assert.ok(await t.service.evidenceFor(principal, credential.certificateId, { accept: ['application/pdf'] }))
+  }
+})
+
 test('the actions: team admins only, in the team toolset; registered from enterprise/ only', () => {
   const actions = teamLearningActions(() => ({}))
   assert.deepEqual(actions.map((a) => [a.id, a.tool.name, a.toolset]), [

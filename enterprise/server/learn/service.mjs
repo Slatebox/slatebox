@@ -12,6 +12,7 @@
 //              path (enterprise/server/evidence), for the team's admins: evidenceFor().
 // Pure: the stores and the app's learn services are passed in (meteor.js gives the real ones; the tests fakes).
 import { certificatePdf } from '/server/learn/certificate-render.mjs'
+import { TOKEN_NOT_THIS_TEAM, actsForTeam } from '/server/teams/named-team.mjs'
 
 export const RULE_LIMITS = Object.freeze({ rules: 50, dueDays: 365, remindDays: 90 })
 const DAY = 86_400_000
@@ -82,6 +83,7 @@ export function createTeamLearning(deps) {
     if (!ID.test(String(orgId || ''))) throw fail(404, 'not_found', 'There is no such team.')
     const person = await deps.teamPerson(principal.userId, orgId)
     if (!person) throw fail(404, 'not_found', 'There is no such team.')
+    if (!actsForTeam(principal, orgId)) throw fail(403, 'forbidden', TOKEN_NOT_THIS_TEAM)
     if (!person.isAdmin) throw fail(403, 'forbidden', 'Only your team\'s owner or admins can do this.')
     return person
   }
@@ -208,7 +210,7 @@ export function createTeamLearning(deps) {
       // (it is the student's own now) nor the one that moved away
       if (row.movedFrom || row.movedAway) return null
       const person = await deps.teamPerson(principal.userId, row.orgId)
-      if (!person?.isAdmin) return null
+      if (!person?.isAdmin || !actsForTeam(principal, row.orgId)) return null
       const view = deps.certificates.view(row)
       const slug = String(view.course.title).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'course'
       return {
