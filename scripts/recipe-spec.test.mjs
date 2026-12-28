@@ -141,6 +141,8 @@ test('the card is the spec, line by line', () => {
   assert.match(picked[3].text, /to #eng in Slack/)
   const builtinLines = describeSpec(RECIPE_TEMPLATES.find((t) => t.id === 'slack-digest').spec)
   assert.equal(builtinLines[0].text, 'Mondays 7:30 (your time zone)')
+  // the name a built-in recipe has in the code is for nobody who reads its card
+  for (const { spec } of RECIPE_TEMPLATES.filter((t) => t.spec.engine !== 'custom')) assert.ok(!describeSpec(spec).some((line) => line.text.includes(spec.engine)), spec.engine)
   const before = triage()
   const after = triage()
   after.read[0].filter.label = 'Urgent'

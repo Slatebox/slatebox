@@ -13,7 +13,7 @@ import { principalFromUser } from '../web/app/server/actions/principal.mjs'
 import { API_TOKEN_SCOPES } from '../web/app/server/api-token-core.mjs'
 import {
   authorLine, CATEGORY_CHIPS, FORMAT_CHIP, categoryChipsFor, chipAriaLabel, countLine, emptyCategory, facetScope, forkErrorText, galleryQuery, KIND_TABS, licenseLine, listInput, provenanceLine, readCopyRequest,
-  readGalleryQuery, usesLine, versionLine, dayMonthYear,
+  readGalleryQuery, usesLine, versionLine, monthDayYear,
 } from '../web/app/imports/ui/components/library/gallery/galleryCopy.mjs'
 import { libraryItemHead, librarySlugOf } from '../web/app/server/library/item-meta.mjs'
 import { libraryList } from '../web/app/server/actions/library-read.mjs'
@@ -262,8 +262,8 @@ test('the gallery\'s words: tabs, chips, author, provenance, uses, license, vers
   assert.match(licenseLine({ ...ours, origin: 'user', authorName: 'Ada Lee' }), /under CC BY 4\.0, crediting Ada Lee\.$/)
   assert.match(licenseLine({ ...ours, slug: 'swot-analysis' }), /under CC BY 4\.0, crediting Slatebox\.$/)
   // The version shown is the stored publishedVersion: what approval said, what the thread says, what a branch names.
-  assert.equal(versionLine({ publishedAt: '2026-11-23T12:00:00Z', publishedVersion: 1 }, { n: 1 }), 'Version 1 · published 23 Nov 2026')
-  assert.equal(versionLine({ publishedAt: '2026-11-23T12:00:00Z', publishedVersion: 3, publishedCount: 2 }, { n: 3 }), 'Version 3 · published 23 Nov 2026')
+  assert.equal(versionLine({ publishedAt: '2026-11-23T12:00:00Z', publishedVersion: 1 }, { n: 1 }), 'Version 1 · published Nov 23, 2026')
+  assert.equal(versionLine({ publishedAt: '2026-11-23T12:00:00Z', publishedVersion: 3, publishedCount: 2 }, { n: 3 }), 'Version 3 · published Nov 23, 2026')
   assert.equal(versionLine({ status: 'submitted' }), '')
   assert.deepEqual(readGalleryQuery('?kind=slate&category=plan&q=retro&sort=popular'), { kind: 'slate', category: 'plan', sort: 'popular', q: 'retro' })
   assert.deepEqual(readGalleryQuery('?kind=nope&category=all&sort=old'), { kind: null, category: null, sort: 'new', q: '' })
@@ -310,21 +310,21 @@ test('the nav names the library, for everyone, in place of community slates', ()
 
 // Boot TBT (2026-12-14): the item page's first render set up Intl's date data for its version line (about 60 ms of a
 // phone's main thread, 4x). The line is written by hand, the same words Intl writes.
-test('the version line writes its date without Intl, as en-GB writes it in UTC', () => {
+test('the version line writes its date without Intl, as en-US writes it in UTC (American dates in the library since 2026-12-28)', () => {
   const realDate = Date.prototype.toLocaleDateString
   const realFormat = Intl.DateTimeFormat
   const intl = { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }
-  const expected = (at) => realDate.call(new Date(at), 'en-GB', intl)
+  const expected = (at) => realDate.call(new Date(at), 'en-US', intl)
   try {
     Date.prototype.toLocaleDateString = () => { throw new Error('toLocaleDateString on the first render') }
     Intl.DateTimeFormat = function () { throw new Error('Intl.DateTimeFormat on the first render') }
-    assert.equal(versionLine({ publishedAt: '2026-11-23T12:00:00Z', publishedVersion: 2 }), 'Version 2 · published 23 Nov 2026')
+    assert.equal(versionLine({ publishedAt: '2026-11-23T12:00:00Z', publishedVersion: 2 }), 'Version 2 · published Nov 23, 2026')
     assert.equal(versionLine({ publishedAt: 'not a date', publishedVersion: 2 }), 'Version 2')
     const days = []
     for (let month = 0; month < 12; month += 1) days.push(Date.UTC(2026, month, 1), Date.UTC(2025, month, 28, 23, 59, 59), Date.UTC(1999, month, 9, 0, 0, 0))
     Date.prototype.toLocaleDateString = realDate
     Intl.DateTimeFormat = realFormat
-    for (const at of days) assert.equal(dayMonthYear(new Date(at)), expected(at), new Date(at).toISOString())
+    for (const at of days) assert.equal(monthDayYear(new Date(at)), expected(at), new Date(at).toISOString())
   } finally {
     Date.prototype.toLocaleDateString = realDate
     Intl.DateTimeFormat = realFormat

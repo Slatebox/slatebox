@@ -35,7 +35,7 @@ import { KIND_LABELS, liveText, sourceText, statusText, undeclaredNames } from '
 const mono = { fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: '0.8rem', lineHeight: 1.5 }
 const failure = (err, fallback) => err?.reason || err?.message || fallback
 const wrapOf = (variables) => Object.fromEntries(Object.entries(variables || {}).filter(([, d]) => d.wrap === 'data').map(([n]) => [n, 'data']))
-const when = (at) => (at ? new Date(at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '')
+const when = (at) => (at ? new Date(at).toLocaleString('en-US', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '')
 
 // A text area with line numbers beside it (prompts are long; the lint and the diff name lines).
 function BodyEditor({ value, onChange, undeclared }) {

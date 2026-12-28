@@ -177,6 +177,10 @@ test('the preview frame: the first step\'s notes, fitted to the box\'s shape; no
   const tall = frameRegion(notes, ['a'], { width: 400, height: 800 }, { pad: 0 })
   assert.deepEqual(tall, { x: 0, y: -50, width: 100, height: 200 })
   assert.equal(frameRegion(notes, ['zz'], { width: 10, height: 10 }), null)
+  // a control on the view's lower edge: the notes end above it (the zoom control covered a board's lower left corner)
+  const view = { width: 1000, height: 500 }, foot = 60, above = frameRegion(notes, ['a', 'b'], view, { pad: 0, foot }), end = Math.max(...notes.filter(({ id }) => 'ab'.includes(id)).map((n) => n.y + n.height))
+  assert.ok(Math.abs(above.width / above.height - 2) < 1e-9, 'still the view\'s shape')
+  assert.ok((end - above.y) * (view.height / above.height) <= view.height - foot + 1e-6)
   // every catalog deck that opens on a step (not an overview) frames notes its slate has
   for (const entry of CATALOG_DECKS) {
     const content = catalogDeckContent(entry, applyPlanToJSON)

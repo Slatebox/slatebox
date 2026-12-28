@@ -134,6 +134,11 @@ test('an infographic reads as a slate with the format chip "Infographic slate"',
   assert.equal(formatChip({ kind: 'slate' }), null)
   assert.equal(kindNameOf({ kind: 'infographic' }, KIND_NAMES), 'Slate')
   assert.equal(KIND_NAMES.infographic, 'Slate')
+  // a flyer or a card is a design to who reads the library; its kind stays slate
+  const flyer = { kind: 'slate', category: 'make', title: 'Bake sale' }
+  assert.deepEqual([kindNameOf(flyer, KIND_NAMES), kindNameOf({ ...flyer, category: 'plan' }, KIND_NAMES), kindNameOf({ ...flyer, format: 'infographic' }, KIND_NAMES)], ['Design', 'Slate', 'Slate'])
+  assert.equal(previewLabel(flyer), 'A picture of the design Bake sale')
+  assert.match(read('imports/ui/components/library/gallery/LibraryCard.jsx'), /label=\{kindNameOf\(item, KIND_NAMES\)\}/)
   assert.equal(previewLabel({ kind: 'slate', format: 'infographic', title: 'X' }), 'A picture of the infographic slate X')
   assert.match(presentationBadge({ kind: 'slate', format: 'infographic', title: 'X', slug: 'x', preview: { presentation: true, steps: 4 } }).ariaLabel, /^This infographic slate has a presentation of 4 steps$/)
   assert.match(read('imports/ui/components/library/gallery/LibraryCard.jsx'), /formatChip\(item\) && <Chip/)

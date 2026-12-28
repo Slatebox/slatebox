@@ -109,6 +109,14 @@ export default function LibraryLiveSlate({ itemId, content, title = '', height =
       if (!alive) return
       // the frame asked for (a presentation's first step) or the page a phone opens on, as large as the box allows; else
       // the whole slate
+      const fitWhole = slate.fitToContent?.bind(slate)
+      // in the full view the zoom control stands on the canvas: the whole slate ends above it (on a phone it is a slim
+      // column at the right edge), here and when somebody presses its Fit
+      const wholeAbove = (notes) => {
+        const control = canvas.querySelector('.slatebox-zoom-slider:not([data-compact])')?.getBoundingClientRect()
+        const foot = control?.height ? host.getBoundingClientRect().bottom - control.top + 8 : 0
+        return foot > 0 ? frameRegion(notes, notes.map(({ id }) => id), { width: host.clientWidth, height: host.clientHeight }, { pad: 0.02, foot }) : null
+      }
       const show = () => {
         const notes = (slate?.nodes?.allNodes || []).map((node) => {
           const o = node.options || {}
@@ -117,11 +125,13 @@ export default function LibraryLiveSlate({ itemId, content, title = '', height =
         // a slate that names the page it opens on shows that page in a box as narrow as a phone (open-on.mjs)
         const page = isPhoneView(host.clientWidth) && openOnRegion(json) ? [json.options.openOn] : null
         const region = frame ? frameRegion(notes, frame, { width: host.clientWidth, height: host.clientHeight })
-          : page && frameRegion(notes, page, { width: host.clientWidth, height: host.clientHeight })
+          : page ? frameRegion(notes, page, { width: host.clientWidth, height: host.clientHeight })
+          : fill && wholeAbove(notes)
         if (region && slate?.fitToWidth) slate.fitToWidth(region, 0, 8)
-        else slate?.fitToContent?.()
+        else fitWhole?.()
       }
       show()
+      if (fill) for (const engine of [slate, slate.v2]) if (engine?.fitToContent) engine.fitToContent = show
       canvas.style.visibility = ''
       unfocusable(canvas)
       // the engine behind the view, for checks that read the notes as drawn (never enumerable)

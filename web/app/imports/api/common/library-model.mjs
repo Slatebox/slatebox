@@ -21,6 +21,9 @@ export const READY_FIRST = 'ready'
 export const FORMAT_LABELS = Object.freeze({ infographic: 'Infographic slate' })
 /** An item's format, or null. */
 export const formatOf = (item) => (LIBRARY_FORMATS.includes(item?.format) ? item.format : null)
+
+/** A flyer, a card, a poster: a slate made to be printed or sent. People read "Design" for it; its kind stays slate. */
+export const isDesign = (item) => item?.kind === 'slate' && item.category === 'make' && !formatOf(item)
 /**
  * The version an item is served at when none is asked for: pinnedVersion (held while posters and share pictures still
  * show it), else the published version.

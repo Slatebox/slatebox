@@ -15,9 +15,10 @@ export function firstStepNotes(content) {
 /**
  * The region to show for `ids` among the drawn notes (each { id, x, y, width, height } in canvas units) in a view of
  * `view` ({ width, height } in pixels): their union box with `pad` of its size around it, widened or heightened to the
- * view's shape so the whole of it fits, centered. → { x, y, width, height } or null (none of them drawn).
+ * view's shape so the whole of it fits, centered. foot: pixels at the view's lower edge that a control stands on: the
+ * notes fit above them. → { x, y, width, height } or null (none of them drawn).
  */
-export function frameRegion(notes, ids, view, { pad = 0.06 } = {}) {
+export function frameRegion(notes, ids, view, { pad = 0.06, foot = 0 } = {}) {
   const wanted = new Set((ids || []).map(String))
   const found = (notes || []).filter((note) => wanted.has(String(note.id)) && Number.isFinite(note.x) && Number.isFinite(note.y))
   if (!found.length || !(view?.width > 0) || !(view?.height > 0)) return null
@@ -29,10 +30,11 @@ export function frameRegion(notes, ids, view, { pad = 0.06 } = {}) {
   x0 -= grow; y0 -= grow; x1 += grow; y1 += grow
   let width = Math.max(1, x1 - x0)
   let height = Math.max(1, y1 - y0)
-  const aspect = view.width / view.height
+  const clear = Math.max(view.height / 2, view.height - foot)
+  const aspect = view.width / clear
   const cx = (x0 + x1) / 2
   const cy = (y0 + y1) / 2
   if (width / height < aspect) width = height * aspect
   else height = width / aspect
-  return { x: cx - width / 2, y: cy - height / 2, width, height }
+  return { x: cx - width / 2, y: cy - height / 2, width, height: height * (view.height / clear) }
 }

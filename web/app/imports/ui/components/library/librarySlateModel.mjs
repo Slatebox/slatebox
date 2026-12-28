@@ -3,7 +3,7 @@
 // its sources, where Open a copy goes, and the words around them. An infographic is an ordinary slate: its "infographic"
 // is a format and a tag (search still finds it by that word), never a kind of its own. Pure, so node tests read it.
 import { publicSources, webAddress } from '../../../api/common/infographics/public-sources.mjs'
-import { FORMAT_LABELS, formatOf } from '../../../api/common/library-model.mjs'
+import { FORMAT_LABELS, formatOf, isDesign } from '../../../api/common/library-model.mjs'
 
 /** The kinds the item page and the full view draw live: every kind whose content is a slate. */
 export const LIVE_SLATE_KINDS = Object.freeze(['slate', 'presentation', 'infographic'])
@@ -15,8 +15,8 @@ export const isInfographicSlate = (item) => Boolean(item) && (formatOf(item) ===
 /** The chip beside the kind on a card and the item page: "Infographic slate", or null. */
 export const formatChip = (item) => (isInfographicSlate(item) ? FORMAT_LABELS.infographic : null)
 
-/** What the kind reads as: an infographic is a slate. */
-export const kindNameOf = (item, names = {}) => (item?.kind === 'infographic' ? (names.slate || 'Slate') : (names[item?.kind] || ''))
+/** What the kind reads as: an infographic is a slate, and a slate under Make & print is a design. */
+export const kindNameOf = (item, names = {}) => (isDesign(item) ? 'Design' : item?.kind === 'infographic' ? (names.slate || 'Slate') : (names[item?.kind] || ''))
 
 /** The item's own canvas address: the whole slate, full window, read-only. Nothing is made to show it. */
 export const fullViewPath = (item) => `/library/${encodeURIComponent(item?.slug || item?.id || '')}/slate`

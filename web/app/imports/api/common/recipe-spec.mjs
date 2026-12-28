@@ -595,7 +595,7 @@ export function describeSpec(spec, labels = {}) {
   const picked = (name) => (Array.isArray(labels[name]) ? labels[name].length > 0 : Boolean(labels[name]))
   if (spec.engine && spec.engine !== 'custom') {
     lines.push({ key: 'when', label: 'When', text: spec.preset?.cron && (BUILTIN_RECIPE_TRIGGERS[spec.engine] || []).some((t) => t.kind === 'schedule') ? `${cronWords(spec.preset.cron)} (your time zone)` : recipeRepeat(spec) || 'As its built-in recipe runs', slots: [] })
-    lines.push({ key: 'reads', label: 'Reads', text: `What you pick when you add it (${spec.engine})`, slots: [] })
+    lines.push({ key: 'reads', label: 'Reads', text: 'What you pick when you add it', slots: [] })
     lines.push({ key: 'keeps', label: 'Keeps', text: spec.preset?.component ? capital(boardWords(spec.preset.component)) : 'Its slates in your project', slots: [] })
     lines.push({ key: 'posts', label: 'Posts', text: 'Nothing, unless you allow it when you add it', slots: [] })
     return lines

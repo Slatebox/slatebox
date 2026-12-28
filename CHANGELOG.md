@@ -55,6 +55,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
   over **Text** and **Color** when a note filled the screen.
 - **Answers about a headline fit what you see.** "Center the headline" looks at the letters, and a color is said to be hard to read only when
   it is, on what the words really stand on.
+- **The library reads better.** Summaries end with a whole sentence, dates read "Dec 25, 2026", a flyer or a card is called a design,
+  and in a slate's full view the zoom control no longer covers the lower left corner of the board.
 
 ## [2.93.0] - 2026-12-30
 

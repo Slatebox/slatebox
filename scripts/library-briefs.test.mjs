@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { makeLibrary } from './library-test-stores.mjs'
-import { syncBriefs } from '../web/app/server/library/briefs.mjs'
+import { syncBriefs, wholeSentences } from '../web/app/server/library/briefs.mjs'
 import { buildPackage, canonicalDigest } from '../web/app/server/library/package.mjs'
 import { libraryPlayRow, playerCanPlay } from '../web/app/imports/ui/components/presentations/libraryPlay.mjs'
 
@@ -72,4 +72,27 @@ test('an edition with a field name this server does not store is left out', asyn
   e.signoff()
   await assert.rejects(e.sync, /does not store/)
   assert.equal(e.stores.versions.docs.length, 0)
+})
+
+test('a brief\'s summary ends with a whole sentence, also one kept before that rule', async () => {
+  const cut = 'JPL’s Dec 27, 2026 snapshot lists 8 approaches within 0.05 astronomical units of Earth from Dec 27, 2026 through Jan 2, 2027. The nearest listed pass is 2026 YP'
+  const whole = cut.slice(0, cut.indexOf(' The nearest'))
+  assert.equal(cut.length, 160)
+  assert.equal(wholeSentences(cut), whole)
+  assert.equal(wholeSentences(whole), whole)
+  assert.equal(wholeSentences('Two passes'), 'Two passes', 'a short line without a period is left alone')
+  const one = wholeSentences(`One sentence ${'that goes on and '.repeat(9)}`.slice(0, 160))
+  assert.ok(/\S…$/.test(one) && one.length <= 160 && wholeSentences(one) === one)
+  const e = edition()
+  e.pkg.item.summary = cut
+  e.signoff()
+  await e.sync()
+  assert.equal((await e.get()).item.summary, whole)
+  // kept from before, the same edition: mended at the next pass, then left alone
+  e.stores.items.docs[0].summary = cut
+  await e.sync()
+  assert.equal((await e.get()).item.summary, whole)
+  await e.sync()
+  assert.equal(e.reads(), 2)
+  assert.equal(e.stores.versions.docs.length, 1)
 })
