@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { matchChatIntent } from '../web/app/imports/api/common/chat-intents/index.mjs'
 import { musicFor } from '../web/app/imports/ui/components/presentations/video/source.mjs'
-import { SCORES } from '../web/app/imports/ui/components/presentations/sound/score.mjs'
+import { loadScore, SCORE_IDS } from '../web/app/imports/ui/components/presentations/sound/scores/index.mjs'
 import { PIECES } from '../web/app/imports/api/common/bank-pieces.mjs'
 
 test('words that ask for a video of this, and the shape they mean', () => {
@@ -21,13 +21,13 @@ test('words that ask for a video of this, and the shape they mean', () => {
 test('a video of anything else is not this', () => {
   for (const said of ['make a video about cats', 'add a video of a lighthouse', 'add a note that says make a video', 'draw a plan for our TikTok campaign', 'make a flowchart for making a video', 'make a short list of this', 'show the video column', 'make this shorter', 'put a film strip on the left', 'download as PDF', 'make a presentation of this']) assert.notEqual(matchChatIntent(said, {})?.intent, 'export.video', said)
 })
-test('a piece made with a model stays in Slatebox, and the one of ours that goes along is named', () => {
+test('a piece made with a model stays in Slatebox, and the one of ours that goes along is named', async () => {
   for (const piece of PIECES) {
     const { score, name, instead } = musicFor({ on: true, music: piece.by === 'made' ? 'bank' : 'own', piece: piece.id })
-    assert.ok(SCORES[score], `${piece.id} → ${score}`)
+    assert.ok(SCORE_IDS.includes(score) && await loadScore(score), `${piece.id} → ${score}`)
     assert.equal(instead, piece.by === 'made' ? piece.name : null)
     if (piece.by !== 'made') assert.equal(name, piece.name)
   }
   assert.deepEqual(musicFor({ on: true, music: 'made', made: { id: 'abc', name: 'Rain on tin' } }).instead, 'Rain on tin')
-  assert.ok(SCORES[musicFor(null).score])
+  assert.ok(SCORE_IDS.includes(musicFor(null).score))
 })

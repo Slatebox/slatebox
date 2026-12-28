@@ -136,8 +136,8 @@ test('the dialog shows every step in the shape that was chosen, what apps cover,
   assert.match(await tab.textContent('[data-video-size]'), /MP4, up to \d+ MB/)
   if (can.sound) {
     assert.match(await tab.textContent('[data-video-instead]'), /Sunrise.*in Slatebox only.*Morning walk/)
-    await tab.locator('[data-video-sheet] [role=combobox]').click()
-    assert.equal(await tab.locator('[role=option]').count(), 4)
+    await tab.locator('[data-video-sheet] [role=combobox]', { hasText: 'Morning walk' }).click()
+    assert.ok(await tab.locator('[role=option]').count() >= 14, 'every piece of ours')
     await tab.locator('[role=option]', { hasText: 'Low tide' }).click()
     await tab.waitForSelector('[data-video-make]:not([disabled])')
     assert.match(await tab.textContent('[data-video-instead]'), /gets “Low tide”/)
