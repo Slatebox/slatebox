@@ -1,1 +1,6 @@
-{}
+{
+  "firstSlate.create": "Takes more than before: words up to WORDS_MAX (6,000) where a 2.87.3 page sends at most 1,200. Every other field is the same.",
+  "firstSlate.open": "Takes more than before: words up to WORDS_MAX (6,000) where a 2.87.3 page sends at most 1,200, and files, which such a page never sends.",
+  "iconPacks.removeIcon": "It only says now what it always got: the pack's id as text and the icon's id as a number or text, which is what a 2.87.3 page sends (NodeShape.jsx removeIconFromPack).",
+  "openai.operationCompleted": "It only says now what it always got: the id this server made with Random.id() and gave the page, or none (SlateAIRunner.jsx)."
+}
