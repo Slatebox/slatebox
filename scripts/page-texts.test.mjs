@@ -10,7 +10,7 @@ import { elementsOf, matchInTag, replaceTags, tagHolds, tagsOf, withoutBetween, 
 import { charsetOf, createSiteReader, extractText, navLinks, pickLinks, robotsAllow } from '../web/app/server/common/site-reader.mjs'
 import { probeSummary } from '../web/app/server/common/site-guess.mjs'
 import { articleText, captionsText, checkPhraseOf, createResourceReader, creditOf, loginWalled, markdownText, paywalled } from '../web/app/server/learn/resource-reader.mjs'
-import { noteLabel } from '../web/app/imports/api/common/voting.mjs'
+import { noteLabel, VOTE_LIMITS } from '../web/app/imports/api/common/voting.mjs'
 import { plainWords } from '../web/app/imports/api/common/private-ideas.mjs'
 import { stepWords } from '../web/app/imports/api/common/presentation-quality.mjs'
 import { wordsOf } from '../web/app/imports/ui/components/presentations/presentationBake.mjs'
@@ -56,8 +56,10 @@ test('text is found the way the patterns say', () => {
     // a note's words, as the canvas's own features read them
     assert.equal(wordsOf(text), words(text), say)
     assert.equal(stepWords({ caption: text }), words(text).split(' ').filter(Boolean).length, say)
-    assert.equal(noteLabel({ options: { text } }), words(text).replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim(), say)
-    assert.equal(plainWords(text.replace(/&\w+;/g, ''), 1000), words(text.replace(/&\w+;/g, '').normalize('NFKC')), say)
+    // a vote's note and an idea are shown as text, so what looks like a tag is a person's own words and stays (typed-words.test.mjs)
+    const typed = (value) => value.replace(/\s+/g, ' ').trim(), named = typed(text.replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&'))
+    assert.equal(noteLabel({ options: { text } }), named.length > VOTE_LIMITS.label ? `${named.slice(0, VOTE_LIMITS.label - 1)}…` : named, say)
+    assert.equal(plainWords(text, 1000), typed(text.normalize('NFC')), say)
   }
 })
 
