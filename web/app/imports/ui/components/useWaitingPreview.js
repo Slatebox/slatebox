@@ -3,7 +3,7 @@
 // server/exec/held.mjs) and hands it back: by itself, and once more after the page was loaded again in this tab. It ends with the tab.
 import { useEffect, useRef } from 'react'
 import { Meteor } from 'meteor/meteor'
-import { WAITS_PREFIX, wordsCleared } from '../../api/common/clear-browser-storage.mjs'
+import { WAITS_PREFIX, mayKeepWords } from '../../api/common/clear-browser-storage.mjs'
 
 /** ask() of the server about `draft`; when the server has it no longer, it is handed back and asked once more. */
 export async function withPreview(shareId, draft, ask) {
@@ -53,7 +53,7 @@ export default function useWaitingPreview({ panel, shareId, draft, readNodes, fr
     // it stays with who it was made for: not written for somebody else, for nobody, or once their words were cleared (Sign out)
     const here = Meteor.userId()
     if (whose.current.draft !== draft) whose.current = { draft, id: here }
-    if (!here || whose.current.id !== here || wordsCleared(here)) return
+    if (whose.current.id !== here || !mayKeepWords(here)) return
     if (draft) { before.current = null; write(name, draft.seal && !draft.run ? draft : null) } else if (!before.current) write(name, null)
   }, [draft, name])
 }

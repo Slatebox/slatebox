@@ -9,7 +9,7 @@ import { bringOwed, owedTokens } from './guest-handover'
 import { forgetGuestsHere } from '../common/guest-owed.mjs'
 import { forgetPlace } from '../common/signin-place.mjs'
 import { forgetHeard } from '../common/heard-marks.mjs'
-import { CONVERSATIONS_GO, forgetAtSessionEnd, forgetWordsHere, hasConversations } from '../common/clear-browser-storage.mjs'
+import { CONVERSATIONS_GO, forgetAtSessionEnd, forgetNobodysWords, forgetWhoLeft, forgetWordsHere, hasConversations, noteGuest, wordsBack } from '../common/clear-browser-storage.mjs'
 import { forgetDrafts } from '../../ui/components/comment-drafts.mjs'
 import {
   afterLogout, clearSession, clearSignedOut, forgetMember, isSignedOut, markSignedOut, mayStartGuest, noAccountPath, noAccountTarget,
@@ -178,17 +178,32 @@ export function useMayStartGuest() {
   return mayStartGuest({ storage: storage(), navigationType, firstEntry: key === firstKey, documentNavigation: documentNavigation() })
 }
 
+// Their own Sign out, in another tab: what this tab holds of theirs goes too. (The words with no name in this browser went there;
+// by now they may be the next person's.)
+function leftElsewhere(id) {
+  if (!leftHere(id)) return
+  forgetDrafts()
+  forgetWordsHere({ local: storage(), session: tabStorage(), userId: id })
+  forgetWordsHere({ session: tabStorage(), everyone: true })
+}
+const forgetLeft = () => { forgetNobodysWords(storage()); forgetWhoLeft({ local: storage(), session: tabStorage() }) }
+
 Meteor.startup(() => {
+  // (a tab that slept, or was closed and opened again, while its person signed out)
+  forgetLeft()
+  // at once, not when this tab next asks who it is
+  window.addEventListener('storage', ({ key, newValue }) => { if (key === 'Meteor.loginToken' && !newValue) leftElsewhere(Meteor.userId()) })
   // Who is signed in here: a member is remembered, so that a session ending later is known to be theirs.
   Tracker.autorun(() => {
     const user = Meteor.user({ fields: { isAnonymous: 1, 'classroom.joining': 1 } })
     if (user) together = Boolean(user.classroom?.joining)
     if (!user || typeof user.isAnonymous !== 'boolean') return
-    if (user.isAnonymous) { memberId = null; forgetMember(storage()) } else { memberId = user._id; rememberMember(storage(), user._id) }
+    if (user.isAnonymous) { memberId = null; noteGuest(user._id); forgetMember(storage()) } else { memberId = user._id; rememberMember(storage(), user._id) }
   })
   Accounts.onLogin(() => clearSignedOut(storage()))
   // (a session taken up again is no sign that they are back: the sign-out in another tab may not be through)
   Accounts.onLogin((login) => { if (login?.type !== 'resume') cameBack(Meteor.userId()) })
+  Accounts.onLogin(() => wordsBack(Meteor.userId()))
   // someone else than who was here: the names of that person's slates go (own-slate-names.mjs), and their copies
   Accounts.onLogin(() => ownNames.keepOnlyFor(Meteor.userId()))
   Accounts.onLogin(() => sweepCopies())
@@ -200,8 +215,8 @@ Meteor.startup(() => {
     // nor a sign-in's answer kept here (browser-storage.mjs); a person's own words stay for them (their id is in the name)
     forgetAtSessionEnd({ local: storage(), session: tabStorage() })
     const id = Meteor.userId()
-    // (their own Sign out, in another tab; a session that only expired keeps its person's typed words)
-    if (leftHere(id)) forgetDrafts()
+    // (a session that only expired keeps its person's typed words)
+    leftElsewhere(id)
     const next = afterLogout({
       leaving, quiet, staying,
       memberInPage: Boolean(id && id === memberId),
@@ -217,6 +232,7 @@ Meteor.startup(() => {
   })
   // A signed-out page the browser kept and brought back with Back: start again from the sign-in page.
   window.addEventListener('pageshow', (event) => {
+    if (event.persisted) forgetLeft()
     if (event.persisted && isSignedOut(storage()) && !Meteor.userId() && !window.location.pathname.startsWith(SIGN_IN_PATH)) leave(SIGN_IN_PATH)
   })
 })

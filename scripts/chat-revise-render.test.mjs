@@ -352,6 +352,22 @@ for (const [where, View, given] of panels) {
     assert.deepEqual(kept(), [])
   })
 
+  test(`${where}: what was said is kept for who said it, under nobody's name when they leave, and not for who is here next`, async (t) => {
+    const at = await opened(t, 'whose'), talks = () => Object.keys(localStorage).filter((key) => /^(slatebox:native-chat|slatebox-(workshop|map)-studio):/.test(key)).map((key) => key.split(':').at(-2)).sort()
+    t.after(() => { globalThis.__meteor.userId = () => 'ada' })
+    await say('make the title blue')
+    await settle(() => talks().length === 1)
+    assert.deepEqual(talks(), ['ada'])
+    for (const next of [null, 'ben']) {
+      globalThis.__meteor.userId = () => next
+      localStorage.clear()
+      await at.again()
+      await say('make it red')
+      await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 60) }) })
+      assert.deepEqual(talks(), [], `signed in: ${next}`)
+    }
+  })
+
   test(`${where}: loaded again after the slate moved on, it says so and can be made again; one that is kept already is gone`, async (t) => {
     const at = await opened(t, 'moved', { seal: 'sealed' })
     await at.reload(async () => 'stale')

@@ -74,7 +74,7 @@ import { focusChatBox } from '../presence/agentDetailsFocus.mjs'
 import { lazyInside as lazy } from '../../common/guarded'
 import { plainColor } from '../../../api/common/svg-values.mjs'
 import { firstHearing } from '../../../api/common/workshop-notice.mjs'
-import { HISTORY_KEPT_HERE } from '../../../api/common/clear-browser-storage.mjs'
+import { HISTORY_KEPT_HERE, ownerOf, wordsBelong } from '../../../api/common/clear-browser-storage.mjs'
 
 // What stands in the tray under the message box: loaded the first time it is open.
 const PlayPreview = lazy(() => import('../PlayPreview.jsx'))
@@ -324,7 +324,11 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     })
     return () => { mounted.current = false }
   }, [map])
+  // (a page drawn once more after a Sign out keeps nothing, and nobody else's page keeps theirs)
+  const whose = useRef(null)
+  whose.current ??= ownerOf(Meteor.userId())
   useEffect(() => {
+    if (!wordsBelong(whose.current, Meteor.userId())) return
     try { keepRows(localStorage, storageKey, stored(history), 2 * TALK_KEPT) } catch { /* Private browsing can block storage. */ }
   }, [history, storageKey])
 

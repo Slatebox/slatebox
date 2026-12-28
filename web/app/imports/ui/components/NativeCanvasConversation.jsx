@@ -89,7 +89,7 @@ import {keysGoToCanvas,undoKeyOf} from '../../api/common/undo-after-keep.mjs'
 import {focusChatBox} from './presence/agentDetailsFocus.mjs'
 import { lazyInside as lazy } from '../common/guarded'
 import { plainColor } from '../../api/common/svg-values.mjs'
-import { HISTORY_KEPT_HERE } from '../../api/common/clear-browser-storage.mjs'
+import { HISTORY_KEPT_HERE, ownerOf, wordsBelong } from '../../api/common/clear-browser-storage.mjs'
 
 // The library (a view inside this conversation) and its cards: the library chunk, loaded on demand.
 // What stands in the tray under the message box: loaded the first time it is open.
@@ -198,6 +198,8 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   // The turn waiting for its answer (its "thinking" bubble goes if the person cancels).
   const pendingTurn=useRef(null)
   const historyKey = 'slatebox:native-chat:' + Meteor.userId() + ':' + shareId
+  const whose=useRef(null)
+  whose.current ??= ownerOf(Meteor.userId())
   const [history,setHistory] = useState(() => {
     try {
       const rows = JSON.parse(localStorage.getItem(historyKey) || '[]')
@@ -328,6 +330,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   function store(next) {
     historyNow.current=next
     setHistory(next)
+    if(!wordsBelong(whose.current,Meteor.userId())) return
     // (a preview does not outlive the page: its turn is kept as one that can be asked again)
     try {keepRows(localStorage,historyKey,next.filter(turn=>!turn.pending && !turn.waiting && !turn.either && !turn.answers).map(({signIn:_s,preview,...turn})=>preview ? {...turn,reply:PANE_WORDS.gone,gone:true} : turn).map(({next:_n,hint:_h,pending:_p,...turn})=>keptTurn(turn)))} catch {}
   }

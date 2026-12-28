@@ -3,6 +3,8 @@
 // the app keeps here, with whose it is and when it goes, is browser-storage.mjs, which no page loads:
 // scripts/browser-storage.test.mjs checks that these lists are exactly what that one says.
 
+import { allWhoLeft, leftHere } from './left-here.mjs'
+
 const name = (key, store) => Object.freeze({ key, store, prefix: /[:._-]$/.test(key) })
 /** The conversations with Slatebox kept in this browser (localStorage), one per person and slate. */
 export const CONVERSATION_PREFIXES = Object.freeze(['slatebox:native-chat:', 'slatebox-workshop-studio:', 'slatebox-map-studio:'])
@@ -30,12 +32,41 @@ const said = (value) => { try { const rows = JSON.parse(value); return Array.isA
 
 // Whose words were cleared since this page was opened: a sign-out takes a few seconds, and a panel still open must not write them again.
 const cleared = new Set()
-export const wordsCleared = (userId) => cleared.has(userId)
+/** They are here again on this page: their words are kept again. */
+export const wordsBack = (userId) => { if (!leftHere(userId)) cleared.delete(userId) }
+/** Whether this person's words may be written here now: somebody is signed in, and did not sign out, in this tab or another. */
+export const mayKeepWords = (userId) => Boolean(userId) && !cleared.has(userId) && !leftHere(userId)
+
+const guests = new Set()
+/** This id is a guest's: what they said goes along to the account they get on this page. */
+export const noteGuest = (userId) => { guests.add(userId) }
+/** Whose a conversation is, held by the panel that shows it. */
+export const ownerOf = (userId) => ({ id: userId ?? null })
+/** The id a panel keeps its conversation under now, or null: never under nobody's, nor under that of whoever is here next. */
+export function wordsBelong(whose, here) {
+  if (!mayKeepWords(here)) return null
+  if (whose.id && whose.id !== here && !(guests.has(whose.id) && mayKeepWords(whose.id))) return null
+  whose.id = here
+  return here
+}
 
 /** Whether this browser keeps any conversation with Slatebox for this person (for the sign-out window's line). */
 export function hasConversations(local, userId) {
   if (!local || !userId) return false
   return keysOf(local).some((key) => ownConversation(userId)(key) && said(read(local, key)))
+}
+
+/** Conversations an earlier release kept under nobody's name, as the page of somebody who signed out was drawn once more. → the names gone */
+export function forgetNobodysWords(local) {
+  const gone = keysOf(local).filter((key) => ownConversation('null')(key) || ownConversation('undefined')(key))
+  gone.forEach((key) => remove(local, key))
+  return gone
+}
+
+/** Who signed out here in another tab, or while this one slept, leaves nothing in this tab either (not the person who is signed in now). */
+export function forgetWhoLeft({ local = null, session = null } = {}) {
+  const here = read(local, 'Meteor.userId')
+  for (const userId of allWhoLeft()) if (userId !== here) forgetWordsHere({ local, session, userId })
 }
 
 /**
@@ -54,6 +85,7 @@ export function forgetWordsHere({ local = null, session = null, userId = null, e
     for (const prefix of DRAFT_PREFIXES) if (read(session, prefix + userId) !== null) drop(session, prefix + userId)
   }
   if (everyone) {
+    gone.push(...forgetNobodysWords(local))
     for (const entry of DEVICE_WORDS) {
       const storage = entry.store === 'local' ? local : entry.store === 'session' ? session : null
       for (const key of keysOf(storage)) if (entry.prefix ? key.startsWith(entry.key) : key === entry.key) drop(storage, key)

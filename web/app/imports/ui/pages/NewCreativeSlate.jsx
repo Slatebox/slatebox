@@ -212,7 +212,7 @@ function NewSlateFromRoute({fromBrief = false}) {
       }
       const budgetBrief = creation?.source === 'pilot-budget' && creation.brief
       const opening = starterMap?.brief || budgetBrief
-      if (opening) {
+      if (opening && Meteor.userId()) {
         const historyKey = (budgetBrief ? 'slatebox-workshop-studio:' : 'slatebox-map-studio:') + Meteor.userId() + ':' + shareId
         try {
           if (!localStorage.getItem(historyKey)) localStorage.setItem(historyKey, JSON.stringify([

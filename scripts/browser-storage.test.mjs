@@ -152,6 +152,8 @@ test('the sign-out wiring: own Sign out and a class card clear the words; a sess
   const here = client.split('export const signOutHere')[1].split('\n}\n')[0]
   assert.match(here, /if \(forget\) forgetWordsHere\(\{ local: storage\(\), session: tabStorage\(\), userId: id, everyone: true \}\)/)
   assert.doesNotMatch(client.split('Accounts.onLogout(')[1].split('\n  })\n')[0], /forgetWordsHere/, 'the server ending a session keeps them for that person')
+  // (their own Sign out in another tab is what leftElsewhere asks about first: scripts/sign-out-tabs.test.mjs)
+  assert.match(client.split('function leftElsewhere')[1].split('\n}\n')[0], /^\(id\) \{\n  if \(!leftHere\(id\)\) return\n/)
   const device = read('web/app/imports/api/client/offlineDevice.js')
   assert.match(device.split('async function forgetGoneAccount')[1].split('\n}\n')[0], /forgetWordsHere\(\{ local: browserStorage\('localStorage'\), session: browserStorage\('sessionStorage'\), userId \}\)/)
   // no click of its own: the window opens only for changes not saved yet, and then says it when there is something to lose
@@ -180,7 +182,7 @@ test('Ask Slatebox says beforehand, quietly, where its history is kept: both pan
   }
   for (const [path, line] of Object.entries(panels)) {
     const src = read(path)
-    assert.match(src, /import \{ HISTORY_KEPT_HERE \} from '(?:\.\.\/)+api\/common\/clear-browser-storage\.mjs'/, path)
+    assert.match(src, /import \{ HISTORY_KEPT_HERE\b[^}]*\} from '(?:\.\.\/)+api\/common\/clear-browser-storage\.mjs'/, path)
     assert.match(src, line, path)
     assert.equal(src.split('HISTORY_KEPT_HERE').length - 1, 2, `${path}: said once`)
   }

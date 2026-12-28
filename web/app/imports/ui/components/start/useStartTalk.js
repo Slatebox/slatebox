@@ -5,6 +5,7 @@ import { isGuestRefusal } from '../../../api/common/guest-save.mjs'
 import { isCreditRefusal } from '../PayNotice'
 import { AUTO_GO, START_LIMITS, START_TALK_WORDS, START_WORDS, planTurnLines, planTurnText, startHistoryFor } from '../../../api/common/start-interview.mjs'
 import useTalkAuto from './useTalkAuto'
+import { ownerOf, wordsBelong } from '../../../api/common/clear-browser-storage.mjs'
 import { readTalk, storeKey } from './keptTalk.mjs'
 import { PANE_WORDS, filesSent, keepRows, withLeftOut } from '../../../api/common/ask-pane.mjs'
 
@@ -18,7 +19,7 @@ const M = CONSTANTS.methods.start
 let counter = 0
 const newId = () => { counter += 1; return `talk-${Date.now().toString(36)}-${counter}` }
 
-const keepTalk = (shareId, rows) => { try { keepRows(localStorage, storeKey(shareId), rows) } catch { /* private browsing: the talk lasts this visit */ } }
+const keepTalk = (shareId, rows, whose) => { if (wordsBelong(whose, Meteor.userId())) try { keepRows(localStorage, storeKey(shareId), rows) } catch { /* private browsing: the talk lasts this visit */ } }
 
 const reasonOf = (error, fallback) => error?.reason || error?.message || fallback
 
@@ -28,6 +29,8 @@ export default function useStartTalk({ shareId, brief, onBuilt, typing = false }
   const [error, setError] = useState(null) // { code, message }
   const [refusal, setRefusal] = useState(null)
   const now = useRef(turns)
+  const whose = useRef(null)
+  whose.current ??= ownerOf(Meteor.userId())
   const sentFirst = useRef(false)
   // which turn is waited for (Stop: its answer is dropped), and the files it waits for first
   const turnNo = useRef(0)
@@ -35,7 +38,7 @@ export default function useStartTalk({ shareId, brief, onBuilt, typing = false }
   // growth tick 61: whether this talk is built (the countdowns never run again after it)
   const [built, setBuilt] = useState(false)
 
-  const store = useCallback((next) => { now.current = next; setTurns(next); keepTalk(shareId, next) }, [shareId])
+  const store = useCallback((next) => { now.current = next; setTurns(next); keepTalk(shareId, next, whose.current) }, [shareId])
   const plan = [...turns].reverse().find((turn) => turn.plan)?.plan ?? null
   const answers = turns.filter((turn) => turn.role === 'user').length
 

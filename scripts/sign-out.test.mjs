@@ -141,7 +141,7 @@ test('the account menu signs out to the sign-in page, not to My slates', () => {
   assert.match(client, /signOutHere = async \(\{ forget = false, asked = false, keep = false \} = \{\}\)/)
   const keeps = readdirSync(new URL('../web/app/imports/', import.meta.url), { recursive: true }).filter((file) => /\.(m?js|jsx)$/.test(file) && /signOutHere\(\{[^}]*keep/.test(readFileSync(new URL(`../web/app/imports/${file}`, import.meta.url), 'utf8')))
   assert.deepEqual(keeps, ['ui/lti/hand-on.mjs'])
-  assert.match(client, /if \(leftHere\(id\)\) forgetDrafts\(\)/)
+  assert.match(client, /function leftElsewhere\(id\) \{\n  if \(!leftHere\(id\)\) return\n  forgetDrafts\(\)\n[\s\S]*Accounts\.onLogout\([\s\S]*\n    leftElsewhere\(id\)\n/)
   // their other tabs are told first of all (left-here.test.mjs), and once they sign in again, not as a session is taken up again
   assert.match(client, /async function signOutNow\(\) \{\n\s+leaving = true\n[^\n]*\n\s+const id = deviceUserId\(\)\n[^\n]*\n\s+leavesHere\(id\)\n\s+stopKeeping\(\)/)
   assert.match(client, /Accounts\.onLogin\(\(login\) => \{ if \(login\?\.type !== 'resume'\) cameBack\(Meteor\.userId\(\)\) \}\)/)
