@@ -11,7 +11,7 @@ import { pathToFileURL } from 'node:url'
 // A board draft's renderer: the frame it draws in, and nothing else.
 registerHooks({ resolve(specifier, context, next) {
   if (specifier !== './workshop/boardRender' && specifier !== './boardRender') return next(specifier, context)
-  return { url: 'data:text/javascript,' + encodeURIComponent('export const KIT_KINDS = []; export const drawBoard = async (_engine, _workshop, { origin }) => ({ frame: { x: origin.x, y: origin.y, width: 700, height: 420 }, whenDrawn: async () => {}, destroy() {} })'), shortCircuit: true }
+  return { url: 'data:text/javascript,' + encodeURIComponent('export const KIT_KINDS = []; export const drawBoard = async (_engine, _workshop, { origin }) => ({ frame: { x: origin.x, y: origin.y, width: 700, height: 420 }, whenDrawn: async () => {}, destroy() {}, setLayout: (layout) => { globalThis.draftLayouts?.push(layout) } })'), shortCircuit: true }
 } })
 const { JSDOM } = await import(pathToFileURL(createRequire(new URL('../web/app/package.json', import.meta.url)).resolve('jsdom')).href)
 const win = new JSDOM('<!doctype html><body></body>', { url: 'http://localhost/canvas/x', pretendToBeVisual: true }).window
@@ -26,7 +26,10 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true
 const React = (await import('app:react')).default
 const { act } = await import('app:react')
 const { createRoot } = await import('app:react-dom/client')
-const { createLaneWorkshop } = await import('slateboxjs/workshops/model')
+const { createLaneWorkshop, studioBoard, workshopLanePlaces } = await import('slateboxjs/workshops/model')
+await import('slateboxjs/workshops/behaviour')
+const { catalogPreset } = await import('slateboxjs/catalog')
+const { columnLayout } = await import('../web/app/imports/api/common/workshop-look.mjs')
 const { default: usePreview } = await import('../web/app/imports/ui/components/useConversationPreview.js')
 const { rememberView, stayAtPreview, takeRememberedView, viewHeld } = await import('../web/app/imports/api/client/kept-view.mjs')
 
@@ -113,6 +116,28 @@ for (const [width, sizes] of Object.entries(SIZES)) for (const chat of ['open', 
       assert.deepEqual(engine.gaps(box).slice(0, 2), shown.slice(0, 2), 'and with the chat closed')
     }
   })
+
+test('on a phone a board waiting for Keep is laid out as the board Keep adds: as wide, a map’s steps one under the other', async (t) => {
+  t.after(() => { delete globalThis.draftLayouts })
+  for (const id of ['team-board', 'decision-path']) {
+    const workshop = studioBoard(catalogPreset(id))
+    for (const [width, height] of [[390, 402], [1096, 835]]) {
+      windowWidth = width
+      globalThis.draftLayouts = []
+      const engine = canvas(width, height)
+      bars(width, height)
+      const { show, discard } = await page(t, engine)
+      await show({ canvas: { workshop, origin: { x: 10040, y: 10040 } } })
+      const kept = workshopLanePlaces(workshop, { layout: columnLayout(width, workshop) }).width
+      if (width < 600) {
+        assert.equal(globalThis.draftLayouts.length, 1, id)
+        assert.equal(workshopLanePlaces(workshop, { layout: globalThis.draftLayouts[0] }).width, kept, id)
+        assert.ok(kept > 320 && kept < 360, `${id}: ${kept}`)
+      } else assert.deepEqual(globalThis.draftLayouts, [], 'a laptop’s draft is drawn once')
+      await discard()
+    }
+  }
+})
 
 test('on a phone the drawing is clear of Undo and the zoom control, not under them', async (t) => {
   windowWidth = 390

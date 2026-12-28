@@ -175,7 +175,7 @@ function nestSentence(board, text, actor) {
   // Where a card's name ends. It may hold "to" or "in" itself ("Move The warning went to an old inbox under Slow rollback"), and part
   // of a name is a name too ("The warning went"): of the breaks with a card before them, the one that says the names most fully.
   const near = (name, among) => Math.min(among.rank(name), among.rank(name.replace(/^the\s+/i, '')), 9)
-  const fullest = (breaks, after = () => 0) => breaks.map(one => [near(one[0], refs.cards) + after(one[1]), one]).sort(([a], [b]) => a - b)[0]?.[1] ?? []
+  const fullest = (breaks, after = () => 0) => breaks.map(one => [near(one[0], refs.cards) + after(one[1]), one]).sort(([a, [one]], [b, [other]]) => a - b || other.length - one.length)[0]?.[1] ?? []
   const place = ending => card(ending) ?? lane(ending) ?? card(ending.replace(/^the\s+/i, '')) ?? lane(ending.replace(/^the\s+/i, ''))
   if ((m = /^(?:move|put|drag)\s+(.+)$/i.exec(text))) {
     const [named, ending] = fullest(cuts(m[1], 'to|into|under|onto|in').filter(([before, after]) => card(before) && place(after)), after => Math.min(near(after, refs.cards), near(after, refs.lanes)))

@@ -53,6 +53,8 @@ const sameBoard = (a, b) => canonical({ ...a, cards: places(a.cards).sort((x, y)
 // What the rules say, without who set them or the revision: what a page may propose.
 const said = behaviour => canonical((behaviour?.rules ?? []).map(({ set: _set, ...rule }) => rule).sort((a, b) => a.id < b.id ? -1 : 1))
 const withoutRules = board => { const { behaviour: _behaviour, ...rest } = board; return rest }
+// A page opened before the look was kept on boards sends its copy without it: that is no change, and the record's stays.
+const withoutLook = board => { const { look: _look, ...rest } = withoutRules(board); return rest }
 
 // A change of the rules and of the rest, refused: which half it was.
 const rulesRefused = reason => `The rules could not be changed: ${reason} Nothing was saved.`
@@ -88,7 +90,7 @@ export function replaceWorkshop(stored, next, { undo = null, revision, current =
     const recorded = validateWorkshop(undo.workshop)
     let sent = null
     try { sent = validateWorkshop(next) } catch { /* not the Undo */ }
-    if (sent && sameBoard(withoutRules(recorded), withoutRules(sent)) && said(recorded.behaviour) === said(sent.behaviour)) {
+    if (sent && sameBoard(withoutLook(recorded), withoutLook(sent)) && said(recorded.behaviour) === said(sent.behaviour)) {
       return { workshop: validateWorkshop(restoreWorkshop(stored, recorded)), undone: true }
     }
   }

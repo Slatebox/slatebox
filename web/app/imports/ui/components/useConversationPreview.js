@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef } from 'react'
 import { compat } from 'slateboxjs'
 import { PREVIEW_CAPTION, READABLE_ZOOM, draftShownBox, previewArtwork, previewBoardOf, previewCaption, previewPlace, previewShown, previewView, previewWhole } from '../../api/common/conversation-preview.mjs'
 import { movedClear, overlaps, wholeView } from '../../api/common/fit-clear.mjs'
-import { workshopStyle } from '../../api/common/workshop-look.mjs'
+import { columnLayout, workshopStyle } from '../../api/common/workshop-look.mjs'
 import { PREVIEW_GONE, PREVIEW_SHOWN, holdView, keptHere, letGo, previewOnShow, sheetUnderCanvas } from '../../api/client/kept-view.mjs'
 import { overCanvas, previewCamera, releaseView, viewOf } from '../common/previewCamera.mjs'
 import { LOOK, lookAt } from '../common/beforeAfter.mjs'
@@ -265,6 +265,8 @@ function drawBoardDraft(engine, { workshop, origin }, preview, plainCards = fals
       const drawn = await drawBoard(engine, workshop, { how: 'draft', origin, width, style: workshopStyle(engine.freeNodes?.() ?? [], { plainCards }) })
       if (gone) { drawn.destroy(); return }
       board = drawn
+      // On a phone, the columns the board Keep adds has there (useWorkshopOnCanvas.js layoutFor); a board with a kit lays itself out.
+      if (width < 600 && !workshop.kind) board.setLayout(columnLayout(width, workshop))
       await board.whenDrawn()
       if (gone) return
       // Into view at a size that can be read, the dashed frame and its tag included; the person's view comes back after.

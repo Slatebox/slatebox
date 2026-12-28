@@ -4,7 +4,7 @@
 // vocabulary can't say gets the honest boundary answer; the 12-phrase test.
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { applyWorkshopEdits, validateWorkshop } from 'slateboxjs/workshops/model'
+import { applyWorkshopEdits, studioBoard, validateWorkshop } from 'slateboxjs/workshops/model'
 import { checkNestMove, nestKids, nestLegal, nestRoots, nestEmptyDrop } from 'slateboxjs/workshops/rules'
 import { catalogSamples as samples } from 'slateboxjs/workshops/samples'
 import 'slateboxjs/workshops/behaviour'
@@ -232,4 +232,30 @@ test('a card whose own name says “to” or “in” is moved and renamed by it
   assert.equal(after('Rename The warning went to an old inbox to Nobody read the warning', 'alert-inbox').label, 'Nobody read the warning')
   // part of a name still names the card
   assert.equal(after('Move The warning under 3 in 10 servers went back', 'alert-inbox').parentId, 'rollback')
+})
+
+test('of two cards that begin alike, the longer name is the one that is meant', () => {
+  const made = validateWorkshop(samples['incident-review']())
+  const names = { 'alert-inbox': 'Go', 'script-rollback': 'Go to market', rollback: 'Go to market in May' }
+  const board = validateWorkshop({ ...made, cards: made.cards.map(card => ({ ...card, label: names[card.id] ?? card.label })) })
+  const after = (text, id) => { const { workshop } = proposeLaneReply(board, text, null, null); assert.ok(workshop, text); return workshop.cards.find(card => card.id === id) }
+  assert.equal(after('Rename Go to market to Launch', 'script-rollback').label, 'Launch')
+  assert.equal(after('Rename Go to market to Launch', 'alert-inbox').label, 'Go')
+  assert.equal(after('Rename Go to Start', 'alert-inbox').label, 'Start')
+  assert.equal(after('Move Go to market to Not placed yet', 'script-rollback').laneId, 'parked')
+})
+
+test('an Undo sent by a page from before the look is still the Undo, and the board keeps its look', () => {
+  for (const id of ['sort-evidence', 'incident-review', 'discovery-tree']) {
+    const plain = validateWorkshop(samples[id]()), before = validateWorkshop(studioBoard(plain))
+    const gone = before.cards.find(card => !before.cards.some(other => other.parentId === card.id))
+    const after = validateWorkshop({ ...before, cards: before.cards.filter(card => card !== gone) })
+    const { look: _look, ...old } = before
+    const undone = replaceWorkshop(after, old, { undo: { revision: 5, by: 'me', workshop: before }, revision: 5, userId: 'me' })
+    assert.equal(undone.undone, true, id)
+    assert.equal(undone.workshop.look, 'studio')
+    assert.equal(undone.workshop.cards.length, before.cards.length)
+    // any other difference is still not the Undo
+    assert.notEqual(replaceWorkshop(after, { ...old, title: 'Something else' }, { undo: { revision: 5, by: 'me', workshop: before }, revision: 5, userId: 'me' }).undone, true)
+  }
 })

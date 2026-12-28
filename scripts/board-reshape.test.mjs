@@ -245,3 +245,9 @@ test('parity: an agent reshapes the same board with reshape_workshop, previews i
   const refine = app('server/actions/smart-components-draft.mjs')
   assert.match(refine, /kind: 'reshape_workshop', \.\.\.\(input\.boardId && \{ boardId \}\), reshape: turn\.reshape\.spec/)
 })
+
+test('a reshaped board keeps the look it was made in, and one made without it gets none', () => {
+  const plan = launchPlan()
+  assert.equal(reshapeWorkshop({ ...plan, look: 'studio' }, { as: 'lanes', lanes: ['Now', 'Next', 'Later'] }).workshop.look, 'studio')
+  assert.equal(reshapeWorkshop(plan, { as: 'lanes', lanes: ['Now', 'Next', 'Later'] }).workshop.look, undefined)
+})
