@@ -23,7 +23,7 @@ const explained = (slate) => slateBoards(slate).some((board) => holdsExplanation
 // Whose class its words are from (`classCopyFrom`) is told anew for the copy (classroom/outside-search.mjs copyMark).
 export const sourceOnly = ['_id', 'shareId', 'userId', 'orgId', 'created', 'lastSaved', 'revision', 'recentTouches', 'solidGone', 'roomTime',
   'sharingRevision', 'nativeConversationRevision', 'lastNativeCanvasProposal', 'livePresentation', 'archivedDate', 'library', 'projectId',
-  'formerOwnerId', 'heldOwnerId', 'held', 'classCopyFrom']
+  'formerOwnerId', 'heldOwnerId', 'held', 'wentWithClass', 'classCopyFrom']
 // The source's own sharing and search fields, and what belongs to its author's work on it: their own
 // words to the agent and the files they gave it (makers-words.mjs), the address of their slate above it (up), the
 // Google Doc it was last exported to with that export's rendered images, and the slate as it was before

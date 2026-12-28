@@ -7,6 +7,8 @@ import { canEditSlate, deckAuthorMayKeep, findSlate } from '../common/slate-acce
 import { checkCopies } from '../learn/check-copy-meteor.js'
 import { withShownAuthor } from '../common/outside-names-meteor'
 import { slateInArchive, slateProjectRoleOf } from '../projects/access-meteor'
+import { ENDED_CLASS_SHARING } from '../sharing/ended-class.mjs'
+import { goesWithEndedClass } from '../sharing/ended-class-meteor'
 import { PUBLISHED_ORDER, playingDeck, replacedDecks } from './published-deck.mjs'
 import { googlePicturesFirst, guestRefusal, openPicturesForDecks, openPicturesUnasked, ownPicturesOpen, pictureForDeck, refusePastCopies, searchGoogleThenOwn, searchOwnPictures, svgToPng, searchPictures } from './images'
 import { generateImagesFor } from './stabilityai'
@@ -621,6 +623,11 @@ async function withdrawVersion(query) {
   if (previous?.imageUrl) await discardSnapshot(previous, previous.imageUrl)
 }
 
+/** Every published deck of these slates (by share id) comes down with its picture, whoever published it: they go with an ended class. */
+export async function takeDownOn(shareIds) {
+  for (const { _id } of await SlatePresentations.find({ slateShareId: { $in: shareIds }, isPublished: true }, { fields: { _id: 1 } }).fetchAsync()) await withdrawVersion({ _id, isPublished: true })
+}
+
 // The decks another published one has taken the place of come down: each only as it was read, so one published again in the
 // meantime stays. Two people publishing at once each end here after their own is up, so the later one is what is left.
 async function withdrawReplaced(slateShareId, mayEdit) {
@@ -734,7 +741,7 @@ async function publishOnce(user, {
   // (sharing/sharing-refusal.mjs) asks first, so a student account (Slatebox Classes) publishes nothing.
   // Last term's class is refused by guardPresentation (canEditSlate). Unpublishing stays open.
   const account = await Meteor.users.findOneAsync({ _id: user._id }, { fields: { classroom: 1 } })
-  const refusal = sharingRefusal({ user: account, kind: 'publish' })
+  const refusal = sharingRefusal({ user: account, endedClass: await goesWithEndedClass(slateOf._id), kind: 'publish' })
   if (refusal) throw new Meteor.Error(refusal.code, refusal.message)
   check(leftOut, Match.Maybe([{ line: String, text: String }]))
   const own = await SlatePresentations.findOneAsync({ slateShareId, version, userId: author }, { fields: { [SAVE_MARK]: 1, [REWRITTEN]: 1 } }), mark = own?.[SAVE_MARK] ?? null
@@ -867,6 +874,11 @@ async function publishOnce(user, {
     }
   )
   if (!up) return null
+  // the slate's class was ended meanwhile: the end may have looked for published decks before this one was up
+  if (await goesWithEndedClass(slateOf._id)) {
+    await withdrawVersion({ _id: presentation._id, isPublished: true })
+    throw new Meteor.Error('class_ended', ENDED_CLASS_SHARING)
+  }
 
   // It is published: what fails from here on is no error to the person. An older version still marked is not played or listed
   // as published, and the next publish or unpublish takes it down.

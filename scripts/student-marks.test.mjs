@@ -106,7 +106,7 @@ test('every path that deletes an account marks first, before anything of the stu
 })
 
 test('the mark is in no answer: every read through the slates collection leaves it out, and the team export too', () => {
-  assert.deepEqual(slateReadOptions(undefined), { fields: { [STUDENT_TOUCHED]: 0, classCopy: 0, classCopyFrom: 0, heldOwnerId: 0, held: 0, kindMark: 0 } })
+  assert.deepEqual(slateReadOptions(undefined), { fields: { [STUDENT_TOUCHED]: 0, classCopy: 0, classCopyFrom: 0, heldOwnerId: 0, held: 0, wentWithClass: 0, kindMark: 0 } })
   assert.deepEqual(slateReadOptions({ fields: { name: 1 } }), { fields: { name: 1 } })
   const models = readFileSync(new URL('../web/app/imports/api/common/models.js', import.meta.url), 'utf8')
   assert.match(models, /Slates\[name\] = \(\.\.\.args\) => readSlates\(selectorOf\(args\), slateReadOptions\(args\[1\]\)\)/)

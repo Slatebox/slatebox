@@ -89,15 +89,18 @@ export async function configureGeneralLink(
  *   open   a Private slate becomes Unlisted, can view; a slate already Unlisted or Public is left as it is
  *   close  an Unlisted slate becomes Private again only while its link is still what open made (can view,
  *          no password or end date); a Public slate, or a link a person changed, is left as it is
+ * goesWithEndedClass(slateId): a slate that goes with a class its teacher ended is opened by no recipe (sharing/ended-class.mjs).
  * → whether the slate's sharing changed.
  */
-export async function recipeLinkSharing({ board, boards, grants, secrets = null, session }, { open, generateKey }) {
+export async function recipeLinkSharing({ board, boards, grants, secrets = null, session }, { open, generateKey, goesWithEndedClass = async () => false }) {
   if (!board?._id || !board.userId) return false
   const visibility = slateVisibility(board)
   const owner = { _id: board._id, userId: board.userId }
   if (open) {
-    if (visibility !== 'private') return false
+    if (visibility !== 'private' || (await goesWithEndedClass(board._id))) return false
     await configureGeneralLink({ board, boards, grants, owner, session, secrets }, { type: 'unlisted', permission: 'READ', generateKey })
+    // (its class was ended meanwhile: the end may have looked before this link stood)
+    if (await goesWithEndedClass(board._id)) await configureGeneralLink({ board: { ...board, options: { ...board.options, isUnlisted: true, isPrivate: false } }, boards, grants, owner, session, secrets }, { type: 'private', permission: 'READ', generateKey })
     return true
   }
   if (visibility !== 'unlisted') return false

@@ -2,6 +2,7 @@
 // code already holds (host.mjs), the claim of address invitations at sign-in, and the 'projects'
 // publication the sidebar and the project page read. Everything else is in core.mjs, tested without
 // Meteor (scripts/project-core.test.mjs).
+import { goesWithEndedClass, ofEndedClass } from '../sharing/ended-class-meteor'
 import { keepClassMark, keepClassMarksIn } from '../classroom/outside-search-meteor.js'
 import { Meteor } from 'meteor/meteor'
 import { Accounts } from 'meteor/accounts-base'
@@ -47,6 +48,8 @@ export const projectsCore = createProjectsCore({
   deleteOwnedSlate,
   keepClassMark,
   keepClassMarksIn,
+  goesWithEndedClass,
+  ofEndedClass,
   hooks: projectsHost.hooks,
   withTransaction: (action) =>
     MongoInternals.defaultRemoteCollectionDriver().mongo.client.withSession((session) => session.withTransaction(() => action(session))),

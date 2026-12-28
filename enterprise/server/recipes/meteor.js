@@ -42,6 +42,7 @@ import { slateBoards } from '/imports/api/common/slate-boards.mjs'
 import { firstNameOf } from '/imports/api/common/agent-label.mjs'
 import { AgentSuggestions, Messages, Organizations, Projects, SlateAccess, Slates } from '/imports/api/common/models'
 import { recipeLinkSharing } from '/server/methods/general-slate-link.mjs'
+import { goesWithEndedClass } from '/server/sharing/ended-class-meteor'
 import { SlateLinkSecrets } from '/server/link-protection/meteor'
 import { firstNameOf as emailFirstName } from '/server/email/templates.mjs'
 import { followRecipeOwners, recipeOwnerNames } from '/server/common/outside-names-meteor'
@@ -192,7 +193,7 @@ function slatesAdapter() {
       if (!board) return false
       const changed = await recipeLinkSharing(
         { board, boards: Slates.rawCollection(), grants: SlateAccess.rawCollection(), secrets: SlateLinkSecrets.rawCollection() },
-        { open: Boolean(open), generateKey: () => Random.id(8) },
+        { open: Boolean(open), generateKey: () => Random.id(8), goesWithEndedClass },
       )
       if (changed) await Slates.rawCollection().updateOne({ _id: slateId }, { $inc: { sharingRevision: 1 } })
       return changed

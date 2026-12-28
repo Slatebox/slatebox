@@ -31,7 +31,9 @@
 //   (forgetOwner). It goes on with the class as before; it is never given back, and goes with the class at last.
 // Runs without Meteor.
 
-export function createHeldSlates({ slates, slateTrash = null, slateAccess = null, presentations = null, projects, events = null, users = null, comments = null, endSharedLinks = null, now = () => new Date() }) {
+import { WENT_WITH_CLASS } from '../sharing/ended-class.mjs'
+
+export function createHeldSlates({ slates, slateTrash = null, slateAccess = null, presentations = null, projects, events = null, users = null, comments = null, endSharedLinks = null, linkSecrets = null, now = () => new Date() }) {
   const PRIVATE = { 'options.isPublic': false, 'options.isUnlisted': false, 'options.isPrivate': true }
 
   /** The slates of ownerId in the class project go to `to`, held; then what links they made on them stop. */
@@ -310,5 +312,23 @@ export function createHeldSlates({ slates, slateTrash = null, slateAccess = null
     return back
   }
 
-  return Object.freeze({ survey, settle, release, forgetOwner, markTouched, beforeClassDeleted, noStudentWrote })
+  /**
+   * These slates go with a class its teacher ended: each is marked so (sharing/ended-class.mjs) and private, and its link goes
+   * with its key, so an old address opens nothing, whatever is done with the slate later. Who is named on it stays. The trash
+   * on both sides of the slates: one that goes in or comes out meanwhile is found on one of them.
+   */
+  async function shut(ids, classId) {
+    for (const [stored, at] of [[slateTrash, 'slate.'], [slates, ''], [slateTrash, 'slate.']]) {
+      if (!stored) continue
+      const still = [{ [at + WENT_WITH_CLASS]: { $exists: false } }, { [`${at}options.isPublic`]: true }, { [`${at}options.isUnlisted`]: true }]
+      await stored.updateMany({ _id: { $in: ids }, $or: still }, {
+        $set: { [at + WENT_WITH_CLASS]: classId, [`${at}options.isPublic`]: false, [`${at}options.isUnlisted`]: false, [`${at}options.isPrivate`]: true },
+        ...(stored === slates && { $inc: { sharingRevision: 1 } }),
+      })
+    }
+    if (linkSecrets) await linkSecrets.deleteMany({ slateId: { $in: ids } })
+    if (slateAccess) await slateAccess.deleteMany({ slateId: { $in: ids }, userId: null })
+  }
+
+  return Object.freeze({ shut, survey, settle, release, forgetOwner, markTouched, beforeClassDeleted, noStudentWrote })
 }

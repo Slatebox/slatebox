@@ -36,6 +36,7 @@ import {
 import { openPublishChecks } from './open-publish.mjs'
 import { changedByHand } from '../../imports/api/common/kept-steps.mjs'
 import { CHECKING_WORDS, isPublicCourse, publicCourseShape } from '../../imports/api/common/learn/public-course-model.mjs'
+import { ENDED_CLASS_SHARING } from '../sharing/ended-class.mjs'
 import { sharingRefusal } from '../sharing/sharing-refusal.mjs'
 import { STUDENT_LOCKS, isStudentAccount } from '../../imports/api/common/classroom.mjs'
 import { recipeRepeat } from '../../imports/api/common/recipe-spec.mjs'
@@ -187,6 +188,8 @@ export function createLibraryCore(deps) {
     countCopy = async () => false,
     // Whether a copy is one of a class slate ({ shareId } → { classCopy: true } or {}, classroom/outside-search-meteor.js).
     classCopyMark = null,
+    // Whether the slate with this share id goes with a class its teacher ended (sharing/ended-class.mjs).
+    goesWithEndedClass = async () => false,
   } = deps
   const at = () => new Date(now())
   /** A slate's canvas address here. */
@@ -288,6 +291,26 @@ export function createLibraryCore(deps) {
     const row = { _id: newId(), itemId: item._id, at: at(), actor, type, ...extra }
     await events.insertOne(row)
     return row
+  }
+  // What was made from a slate that goes with an ended class is not in the library any more; the copies others made stay theirs.
+  async function takeOut(item) {
+    await items.updateOne({ _id: item._id }, { $set: { status: 'unpublished', reviewStatus: null, updatedAt: at() }, $unset: { pendingVersion: '', pendingMeta: '', ...REVIEW_LEFTOVERS } })
+    await log(item, 'unpublished', { kind: 'system', userId: null, name: 'Slatebox' }, { message: 'The class its slate goes with has ended.' })
+  }
+  /** slates: [{ shareId, ownItemsOf }], those that go with a class its teacher ended (sharing/close-for-all-meteor.js). A course is its teacher's and stays. */
+  async function takeOutOn(slates) {
+    const open = { $or: [{ status: { $in: ['published', 'hidden', 'submitted', 'in_review'] } }, { reviewStatus: { $in: ['submitted', 'in_review'] } }] }
+    for (const { shareId, ownItemsOf } of slates) {
+      for (const item of await items.find({ sourceShareId: shareId, kind: { $ne: 'course' }, ...open }).toArray()) if (!ownItemsOf || item.authorId !== ownItemsOf) await takeOut(item)
+    }
+  }
+  const madeFromEnded = async (item) => Boolean(item?.sourceShareId) && item.kind !== 'course' && Boolean(await goesWithEndedClass(item.sourceShareId))
+  const classEnded = () => fail(409, 'class_ended', ENDED_CLASS_SHARING)
+  // Asked again once it is out: the class may have ended meanwhile, and its end looked before this was there.
+  async function notOfEnded(item) {
+    if (!(await madeFromEnded(item))) return
+    await takeOut(item)
+    throw classEnded()
   }
   const authorActor = async (principal) => ({ kind: 'author', userId: principal.userId, name: await displayName(principal.userId) })
   const reviewerActor = async (principal) => ({ kind: 'reviewer', userId: principal.userId, name: await displayName(principal.userId) })
@@ -1192,6 +1215,7 @@ export function createLibraryCore(deps) {
     if ((item.kind === 'component' || item.kind === 'recipe') && !meta.category) throw fail(400, 'category_required', `Choose a category: ${LIBRARY_CATEGORIES.map(categoryLabel).join(', ')}.`, { field: 'category' })
     if (item.kind === 'integration' && !meta.category) throw fail(400, 'category_required', `Choose a category: ${INTEGRATION_CATEGORIES.map(categoryLabel).join(', ')}.`, { field: 'category' })
     checkSize(content)
+    if (await madeFromEnded(item)) throw classEnded()
     if (openKind) return openPublish(principal, { item, created, content, meta, note, actor })
     // Today's allowance is taken atomically, just before anything is written: parallel submits can't beat it.
     await spend(principal, 'submit')
@@ -1208,6 +1232,7 @@ export function createLibraryCore(deps) {
     // Sent by its owner: no longer the untouched copy a migration made (the queue's "From Community slates").
     await items.updateOne({ _id: item._id }, { $set: set, $unset: { draft: '', draftMeta: '', migrationPristine: '', ...(integrationFields && { reviewProbe: '' }), ...REVIEW_LEFTOVERS } })
     await log(item, 'submitted', actor, { version: version.n, ...(note && { message: note }) })
+    await notOfEnded(item)
     return { itemId: item._id, slug: item.slug, status: next.status, reviewStatus: next.reviewStatus, version: version.n }
   }
 
@@ -1242,6 +1267,7 @@ export function createLibraryCore(deps) {
     await items.updateOne({ _id: item._id }, { $set: set, $unset: { draft: '', draftMeta: '', pendingMeta: '', migrationPristine: '', ...(listed && { pendingVersion: '' }), ...REVIEW_LEFTOVERS } })
     await log(item, 'auto_published', actor, { version: version.n, message: listed ? 'Published to the library at once. Search engines and agents list it once an administrator indexes it.' : 'Published link only: it waits in review for the library.' })
     if (!listed) await log(item, 'catalog_requested', actor, { version: version.n, message: checks.notes.join(' ').slice(0, 2000) })
+    await notOfEnded(item)
     const words = listed
       ? 'Published. It is in the library under New now; search engines and agents list it once an administrator indexes it.'
       : 'Published link only for now: anyone with the link can open it, and it is in review for the library.'
@@ -1600,6 +1626,7 @@ export function createLibraryCore(deps) {
     await checkSourceStillPublic(item)
     const next = transition(item, 'review.approve', 'reviewer')
     if (!next) throw refused(item, 'approved')
+    if (await madeFromEnded(item)) throw classEnded()
     const message = readMessage(input.message, { required: false })
     const slate = item.kind === 'integration' || item.kind === 'recipe' ? null : await reviewSlate(item)
     const pending = item.pendingVersion ? await versionOf(item, item.pendingVersion) : null
@@ -1668,6 +1695,7 @@ export function createLibraryCore(deps) {
     const published = await items.findOne({ _id: item._id })
     if (integrationSet) await integrations()?.changed?.()
     if (item.kind === 'recipe') await recipes()?.changed?.()
+    await notOfEnded(item)
     await notify({ item: published, type: 'approved', message })
     return { itemId: item._id, status: 'published', publishedVersion: version.n, publishedCount, url: url(published) }
   }
@@ -1734,6 +1762,7 @@ export function createLibraryCore(deps) {
       if (item.status === 'hidden') return featureShape(item)
       Object.assign(set, { status: 'hidden', reviewStatus: 'reported', 'listing.indexable': false, 'listing.indexedBy': null, 'listing.hiddenAt': at() })
     }
+    if (action === 'restore' && (await madeFromEnded(item))) throw classEnded()
     if (action === 'restore') Object.assign(set, { status: 'published', reviewStatus: inReview ? 'submitted' : null, 'listing.hiddenAt': null })
     await items.updateOne({ _id: item._id }, { $set: set, ...(Object.keys(unset).length && { $unset: unset }) })
     await log(item, `listing_${action}`, actor, note ? { message: note } : {})
@@ -1785,7 +1814,7 @@ export function createLibraryCore(deps) {
 
   return {
     catalog: packaged.catalog, package: packaged.package, importPackage: packaged.importPackage, remoteCatalog: packaged.remoteCatalog, upstreamUpdate: packaged.upstreamUpdate,
-    isReviewer, list, get, stats, export: exportPage, mine, fork, addToProject, branch, canBuildDrafted, buildDrafted, saveDraft, saveMade, submit, withdraw, discard, comment, setAudience,
+    isReviewer, list, get, stats, export: exportPage, mine, fork, addToProject, branch, canBuildDrafted, buildDrafted, saveDraft, saveMade, submit, takeOutOn, withdraw, discard, comment, setAudience,
     review: {
       queue, open, refine, update, approve, feature,
       requestChanges: (principal, input) => decide(principal, input, 'review.requestChanges', 'changes_requested', 'sent back'),

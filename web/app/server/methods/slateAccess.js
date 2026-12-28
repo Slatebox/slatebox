@@ -9,6 +9,8 @@ import { MongoInternals } from 'meteor/mongo'
 import { Meteor } from 'meteor/meteor'
 import { audit } from '../audit/recorder.mjs'
 import { projectAccess, slateInArchive } from '../projects/access-meteor'
+import { ENDED_CLASS_SHARING, WENT_WITH_CLASS } from '../sharing/ended-class.mjs'
+import { goesWithEndedClass } from '../sharing/ended-class-meteor'
 import { SlateLinkSecrets } from '../link-protection/meteor'
 import { withMembers } from '../teams/memberships.mjs'
 import { sharingRefusal } from '../sharing/sharing-refusal.mjs'
@@ -76,7 +78,7 @@ async function refuseSharing(slateId, userId, kind) {
 async function sharingRefusalFor(slateId, userId, kind) {
   const board = await Slates.findOneAsync({ _id: slateId }, { fields: { _id: 1, projectId: 1 } })
   const user = await Meteor.users.findOneAsync({ _id: userId }, { fields: { classroom: 1 } })
-  return sharingRefusal({ user, board, inArchive: Boolean(board?.projectId) && await slateInArchive(board), kind })
+  return sharingRefusal({ user, board, inArchive: Boolean(board?.projectId) && await slateInArchive(board), endedClass: Boolean(board) && await goesWithEndedClass(board._id), kind })
 }
 
 async function changeSharing(slateId, userId, change) {
@@ -87,7 +89,7 @@ async function changeSharing(slateId, userId, change) {
     // Serialize changes across owner tabs, including first-time link initialization.
     const owner = { _id: slateId, userId }
     const board = await boards.findOneAndUpdate(owner, { $inc: { sharingRevision: 1 } }, {
-      session, includeResultMetadata: false, projection: { orgId: 1, options: 1 },
+      session, includeResultMetadata: false, projection: { orgId: 1, options: 1, [WENT_WITH_CLASS]: 1 },
     })
     if (!board) throw new Meteor.Error('unavailable', 'Only the owner can change sharing.')
     // A link made public or private loses its protection, and its password hash goes with it.
@@ -109,6 +111,8 @@ method[CONSTANTS.methods.slateAccess.configureLink] = async function ({ slateId,
   if (initialize && type !== 'private' && await sharingRefusalFor(slateId, this.userId, type === 'public' ? 'publish' : 'publicLink')) return undefined
   let link = null
   await changeSharing(slateId, ownerId, async store => {
+    // (asked above; the class may have ended since)
+    if (type !== 'private' && store.board[WENT_WITH_CLASS]) throw new Meteor.Error('class_ended', ENDED_CLASS_SHARING)
     link = await configureGeneralLink(store, { type, permission, initialize, generateKey: () => Random.id(8) })
   })
   // a link opened to others is a first share in the growth funnel (Slatebox Cloud only), with the control it came from

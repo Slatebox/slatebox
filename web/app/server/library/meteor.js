@@ -11,6 +11,7 @@ import {
 import CONSTANTS from '../../imports/api/common/constants'
 import { catalogSamples } from 'slateboxjs/workshops/samples'
 import { createLibraryCore } from './core.mjs'
+import { goesWithEndedClass } from '../sharing/ended-class-meteor'
 import { seedBuiltins, seedRecipeBuiltins } from './builtins.mjs'
 import { isCloudEdition } from '../../imports/api/common/edition.mjs'
 import { seedOnce } from '../startup-lease.mjs'
@@ -117,6 +118,10 @@ export function createAppLibrary(shared) {
     publishedPresentation: shared.publishedPresentation,
     copyPresentation: shared.copyPresentation,
     classCopyMark,
+    goesWithEndedClass: async (shareId) => {
+      const slate = await Slates.findOneAsync({ shareId }, { fields: { _id: 1 } })
+      return Boolean(slate) && goesWithEndedClass(slate._id)
+    },
     applyWorkshopOperations: shared.applyWorkshopOperations,
     refineWithAI,
     notify: notifyAuthor(shared.appOrigin || (() => Meteor.settings.public?.baseUrl || '')),

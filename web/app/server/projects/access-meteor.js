@@ -9,6 +9,7 @@ import { ProjectAccess, ProjectArrivals, Projects, SlateAccess, Slates } from '.
 import { createArrivals } from './arrivals.mjs'
 import { createProjectAccess } from './project-access.mjs'
 import { projectRoleToSlateRole } from './project-role.mjs'
+import { goesWithEndedClass } from '../sharing/ended-class-meteor'
 import { recipeHooks } from '../recipes-hooks.mjs'
 import { departedHolds } from '../roster/departed-meteor'
 import { staffReach } from '../roster/staff-reach-meteor'
@@ -38,7 +39,9 @@ export const projectAccess = createProjectAccess({
   users: Meteor.users.rawCollection(),
   isTeamAdmin: (userId, orgId) => AuthManager.userHasClaim(userId, [CONSTANTS.claims.admin._id], undefined, { inTeam: orgId }),
   // a Living architecture slate of a public repository opens read-only for anyone with its link
-  publicView: (board, drive) => recipeHooks.publicView(board, drive),
+  publicView: async (board, drive) => (drive?.roster?.classId && (await goesWithEndedClass(board._id)) ? null : recipeHooks.publicView(board, drive)),
+  // a slate that goes with a class its teacher ended opens to nobody by a link (sharing/ended-class.mjs)
+  shutToLinks: (board) => goesWithEndedClass(board._id),
   // a school class someone off its roster still holds: no role in it (roster/departed.mjs)
   heldDrives: (userId) => departedHolds.heldDrives(userId),
   // a school class's project: its owner's and a team admin's rights only for its present real teacher (roster/staff-reach.mjs)

@@ -14,6 +14,7 @@ import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
 import { loadSlateForCaller } from './slate-access.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
+import { ENDED_CLASS_SHARING } from '../sharing/ended-class.mjs'
 import { canvasEdit, refuseWhilePaused, showAgent } from './slate-operations.mjs'
 
 const AT_ONCE = 30
@@ -93,7 +94,14 @@ export const photoLinksStart = defineAction({
     const { deps, resource: slate } = ctx
     await refuseWhilePaused(principal, ctx)
     await mayMake(principal, deps)
+    const over = async () => Boolean(await deps.goesWithEndedClass?.(slate._id))
+    if (await over()) throw problem(409, 'class_ended', ENDED_CLASS_SHARING)
     await service(deps).start({ slateId: slate._id, userId: principal.userId })
+    // its class was ended meanwhile: the end may have looked for the link before this one stood
+    if (await over()) {
+      await service(deps).stop({ slateId: slate._id })
+      throw problem(409, 'class_ended', ENDED_CLASS_SHARING)
+    }
     return state(slate, deps)
   },
 })

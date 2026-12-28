@@ -14,7 +14,8 @@
 //                       being removed, and takes no more files
 // No Meteor: what it needs is passed in, so the tests run two servers over one database.
 import { problem } from '../actions/errors.mjs'
-import { ARCHIVE_SHARING, sharingRefusal } from '../sharing/sharing-refusal.mjs'
+import { ENDED_CLASS_SHARING } from '../sharing/ended-class.mjs'
+import { sharingRefusal } from '../sharing/sharing-refusal.mjs'
 import { projectCan } from '../../imports/api/common/project-roles.mjs'
 import { copyAllowed } from '../../imports/api/common/viewer-copy.mjs'
 import { AGENT_MADE_FIELD } from '../../imports/api/common/agent-made.mjs'
@@ -135,7 +136,7 @@ export function createSharedLinks({
     const found = wanted.length ? await users.find({ _id: { $in: wanted } }, { projection: PERSON }).toArray() : []
     return new Map(found.map((user) => [user._id, user]))
   }
-  const refusalFor = (user, board, archived) => sharingRefusal({ user, board, inArchive: archived, kind: 'publicLink' })
+  const refusalFor = (user, board, archived, endedClass = false) => sharingRefusal({ user, board, inArchive: archived, endedClass, kind: 'publicLink' })
 
   /** Why this may not be shared with a link by this person now, or null. The class and school rules come first. */
   async function refusal(principal, board) {
@@ -144,10 +145,9 @@ export function createSharedLinks({
     const people = await peopleOf([principal.userId, board.userId])
     const [me, owner] = [people.get(principal.userId), people.get(board.userId)]
     if (!me || !owner || me.isAnonymous || owner.isAnonymous) return problem(403, 'registration_required', LINK_WORDS.guest)
-    // (a slate that goes with an ended class is shared no more than one of a class of a past term)
-    const archived = Boolean(board.projectId) && Boolean((await inArchive(board)) || (await goesWithClass(board)))
+    const archived = Boolean(board.projectId) && Boolean(await inArchive(board)), endedClass = await goesWithClass(board)
     for (const user of [me, owner]) {
-      const said = refusalFor(user, board, archived)
+      const said = refusalFor(user, board, archived, endedClass)
       if (said) return problem(said.status, said.code, said.message)
     }
     if (board.options?.learn?.compiled) return problem(409, 'course_slate', LINK_WORDS.course)
@@ -416,9 +416,9 @@ export function createSharedLinks({
         throw problem(404, 'not_found', 'Slate not found or unavailable.')
       }
       // its class was ended meanwhile: the end may have looked for its links before this one stood
-      if (still.projectId && (await goesWithClass(still))) {
+      if (await goesWithClass(still)) {
         await close(row)
-        throw problem(409, 'read_only', ARCHIVE_SHARING)
+        throw problem(409, 'class_ended', ENDED_CLASS_SHARING)
       }
     }
     // what the address showed before goes, once the new version stands behind it

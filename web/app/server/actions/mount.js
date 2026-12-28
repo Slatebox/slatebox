@@ -209,6 +209,7 @@ export const deps = {
       appOrigin,
       // last term's class: no new invitation for its slates (a read-only archive)
       inArchive: slateInArchive,
+      goesWithEndedClass: rosters.goesWithEndedClass,
     }),
     createPrivateSlate: createPrivateSlateOperation({
       ...store,
@@ -356,6 +357,8 @@ export const deps = {
     teamTransfer,
     // teamScim.* (server/scim/admin.mjs): a team admin's SCIM tokens, group roles and departing members' recipient
     teamScim,
+    // a slate that goes with a class its teacher ended is opened to nobody new (sharing/ended-class.mjs)
+    goesWithEndedClass: rosters.goesWithEndedClass,
     // classes.* and rosters.* (server/roster/service.mjs): a teacher's classes and a district's school rosters
     rosters,
     // shapes.generate, shapes.list, shapes.searchIcons, shapes.apply (server/shapes)

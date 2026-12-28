@@ -32,6 +32,8 @@ export function createSlateInviteOperation({
   // (board) -> whether the slate sits in a read-only archive (last term's class, projects/access-meteor.js
   // slateInArchive): an invitation is never made for it, only withdrawn
   inArchive = null,
+  // (slateId) -> whether it goes with a class its teacher ended (sharing/ended-class.mjs): the same
+  goesWithEndedClass = async () => false,
   now = Date.now,
 }) {
   return async function manage({
@@ -99,6 +101,7 @@ export function createSlateInviteOperation({
           user: account,
           board,
           inArchive: Boolean(inArchive && board.projectId && (await inArchive(board))),
+          endedClass: await goesWithEndedClass(board._id),
           kind: 'publicLink',
         })
         if (refusal) throw problem(refusal.status, refusal.code, refusal.message)

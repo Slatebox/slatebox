@@ -45,6 +45,7 @@ import {
 import { privateSlateDocument } from '../private-slate-document.mjs'
 import { checkPlacement, PROJECT_ID } from './place.mjs'
 import { PROJECT_ITEM_FIELDS, PROJECT_ITEM_KINDS, projectItemKind } from '../../imports/api/common/project-items.mjs'
+import { ENDED_CLASS_SHARING } from '../sharing/ended-class.mjs'
 import { sharingRefusal } from '../sharing/sharing-refusal.mjs'
 import { forgetLeft } from './left-shares.mjs'
 import { shownName } from '../../imports/api/common/person-name.mjs'
@@ -188,6 +189,9 @@ export function createProjectsCore({
   keepClassMark = async () => {},
   // the same for all of a project about to be deleted (its folders' ids), what is in the trash included
   keepClassMarksIn = async () => {},
+  // whether a slate goes with a class its teacher ended, and whether a project is such a class's (sharing/ended-class.mjs)
+  goesWithEndedClass = async () => false,
+  ofEndedClass = async () => false,
   hooks = { deleted: [], accessLost: [], holds: [] },
   withTransaction = (fn) => fn(undefined),
   hasClaim = async () => false,
@@ -838,6 +842,8 @@ export function createProjectsCore({
       throw problem(409, 'course_step', `This slate is ${steps.length === 1 ? 'a step' : steps.length + ' steps'} of the course "${course.title}". Moving it out of the project takes ${steps.length === 1 ? 'that step' : 'those steps'} out of the course. Move it with removeCourseStep to go ahead.`,
         { details: { course: course.title, steps: steps.map((step) => ({ stepId: step.stepId, kind: step.kind, title: step.title || '' })) } })
     }
+    // (another project's people, and its link, would open it)
+    if (to && !sameDrive && (await goesWithEndedClass(slate._id))) throw problem(409, 'class_ended', ENDED_CLASS_SHARING)
     if (!sameDrive) await keepClassMark(slate._id, to)
     const result = await slates.updateOne({ _id: slate._id, projectId: from }, { $set: { projectId: to }, $inc: { sharingRevision: 1 } })
     if (result && result.matchedCount === 0) throw problem(409, 'slate_changed', 'The slate moved while this was asked. Retry.')
@@ -945,7 +951,7 @@ export function createProjectsCore({
     // the one sharing rule (sharing/sharing-refusal.mjs): a student account (Slatebox Classes) makes no links and
     // invites nobody; taking access away stays open. Last term's class is refused by withRole above.
     const refusal = input.link === 'none' || input.role === 'none' ? null
-      : sharingRefusal({ user: who.user, kind: input.link !== undefined ? 'publicLink' : 'outsideInvite' })
+      : sharingRefusal({ user: who.user, endedClass: await ofEndedClass(drive._id), kind: input.link !== undefined ? 'publicLink' : 'outsideInvite' })
     if (refusal) throw problem(refusal.status, refusal.code, refusal.message)
     const forms = ['userId', 'email', 'orgId', 'link'].filter((key) => input[key] !== undefined)
     if (forms.length !== 1) throw invalid('Share with one of: userId, email, orgId (a team), or link.')
@@ -1035,6 +1041,11 @@ export function createProjectsCore({
       await projects.updateOne({ _id: drive._id }, { $inc: { sharingRevision: 1 }, $set: { lastSaved: at }, ...(about && drive.leftShares && { $pull: { leftShares: { userId: about } } }) }, { session })
       if (narrowed) await askAgainIn([drive._id], { session })
     })
+    // the class was ended meanwhile: its end may have looked for links before this one stood
+    if (row && !row.userId && !row.orgId && (await ofEndedClass(drive._id))) {
+      await projectAccess.deleteOne({ _id: row._id })
+      throw problem(409, 'class_ended', ENDED_CLASS_SHARING)
+    }
     await record({ action, target: target(drive), ...orgOf(drive), details: { ...details, projectId: drive._id } })
     if (lost) await fire(hooks.accessLost, lost)
     const view = await accessView({ ...drive, sharingRevision: (drive.sharingRevision || 0) + 1 })

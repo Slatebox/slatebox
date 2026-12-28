@@ -48,6 +48,7 @@ import { heldPlan, leftLately, stopOf, tooMany, withHeld } from './stop.mjs'
 import { JOINING, JOINING_WORDS, createSameAfterAll } from './same-after-all.mjs'
 import { createHold } from './hold.mjs'
 import { createLateWrites } from './late-writes.mjs'
+import { WENT_WITH_CLASS } from '../sharing/ended-class.mjs'
 import { deletesAt, keepsDays, pastDue, rolloverDue, sweepDue, termCurrent, unsaid } from './retention.mjs'
 import { CLASS_ACCOUNT_FIELDS, CONFIRM_ADDRESS, OWN_ACCOUNT_CARD, OWN_ACCOUNT_SIGN_IN, classAccount } from './class-account.mjs'
 import { classLink, cardLink, hashOf, newClassCode, newSecret, normalizeCode, sameHash, showCode, validSecret } from './class-codes.mjs'
@@ -173,7 +174,7 @@ export function createRosterService({ stores: allStores, io: server }) {
     leftRowId: (row) => leftRowId(row), seatPeople: (...args) => seatPeople(...args), seatAfter: (...args) => seatAfter(...args), projectStands: (row) => projectStands(row),
     endKeptShares: (...args) => endKeptShares(...args), settleAccounts: (connection) => settleAccounts(connection), settleTeams: (...args) => settleTeams(...args),
   })
-  const heldSlatesNow = () => createHeldSlates({ slates, slateTrash: stores.slateTrash || null, slateAccess: stores.slateAccess || null, presentations: stores.presentations || null, projects, events: stores.slateEvents || null, comments: stores.comments || null, users, endSharedLinks: io.endSharedLinks || null, now: () => at() })
+  const heldSlatesNow = () => createHeldSlates({ slates, slateTrash: stores.slateTrash || null, slateAccess: stores.slateAccess || null, presentations: stores.presentations || null, projects, events: stores.slateEvents || null, comments: stores.comments || null, users, endSharedLinks: io.endSharedLinks || null, linkSecrets: stores.slateLinkSecrets || null, now: () => at() })
   // a course the teacher made from the class's project, when they end the class (kept-course.mjs)
   const keptCourse = createKeptCourse({ slates, slateTrash, projects, classes, identities, users, held: () => heldSlatesNow(), io, at: () => at() })
   const now = () => (io.now ? io.now() : Date.now())
@@ -3040,46 +3041,70 @@ export function createRosterService({ stores: allStores, io: server }) {
   }
   /**
    * Whether a slate in an ended class's project goes with the class: the teacher's own that the window named, a student's, and
-   * one a student wrote on. Any other goes back to its owner. slate: { _id, userId, revision, studentTouched }, or its row in the trash.
+   * one a student wrote on. Any other goes back to its owner. endedTrash: the teacher's that a student wrote on and that lay in
+   * the trash as the class ended: brought back it is theirs again, and shared no more than those that go. slate: { _id, userId, revision, studentTouched }, or its row in the trash.
    */
   async function goesWith(row, slate, { trashed = false, ownerOf = (userId) => users.findOne({ _id: userId }, { projection: { classroom: 1 } }) } = {}) {
-    if (!trashed && slate.userId === row.teacherUserId) return (row.endedWith || []).includes(slate._id)
+    if (!trashed && slate.userId === row.teacherUserId) return [...(row.endedWith || []), ...(row.endedTrash || [])].includes(slate._id)
     const owner = slate.userId ? await ownerOf(slate.userId) : null, { revision, studentTouched } = trashed ? slate.slate || {} : slate
     return !owner || isStudentAccount(owner) || !(await heldSlatesNow().noStudentWrote(slate._id, slate.userId, revision, studentTouched === true))
   }
   /**
-   * Whether the slate goes with a class its teacher has ended, from the moment the end begins: no link for anyone is made for
-   * it then (shared-links/core.mjs). Its project says whose class it is, as long as a slate of the class's lies in it.
+   * Whether the slate goes with a class its teacher has ended, from the moment the end begins: nothing opens it to people
+   * outside then (sharing/ended-class.mjs). Its own mark says so for good; before it has one, its project says whose class it is.
    */
   async function goesWithEndedClass(slateId) {
-    const slate = slates && await slates.findOne({ _id: slateId }, { projection: { _id: 1, userId: 1, projectId: 1, revision: 1, studentTouched: 1 } })
-    const project = slate?.projectId && await projects.findOne({ _id: slate.projectId }, { projection: { rootId: 1 } })
-    if (!project) return false
-    const classId = (await projects.findOne({ _id: project.rootId || project._id }, { projection: { 'roster.classId': 1 } }))?.roster?.classId
+    const slate = slates && await slates.findOne({ _id: slateId }, { projection: { _id: 1, userId: 1, projectId: 1, revision: 1, studentTouched: 1, [WENT_WITH_CLASS]: 1 } })
+    if (!slate) return false
+    if (slate[WENT_WITH_CLASS]) return true
+    const row = await endedClassAt(slate.projectId)
+    return Boolean(row) && goesWith(row, slate)
+  }
+  /** The class its teacher ended, or is ending, that this project (or the one this folder is in) belongs to, or null. */
+  async function endedClassAt(projectId) {
+    const project = projectId && await projects.findOne({ _id: projectId }, { projection: { rootId: 1 } })
+    const classId = project && (await projects.findOne({ _id: project.rootId || project._id }, { projection: { 'roster.classId': 1 } }))?.roster?.classId
     const row = classId ? await classes.findOne({ _id: classId }) : null
-    return Boolean(row) && Array.isArray(row.endedWith) && Boolean(row.ending || row.archivedAt) && goesWith(row, slate)
+    return row && Array.isArray(row.endedWith) && (row.ending || row.archivedAt) ? row : null
+  }
+  /** The teacher's slates in the class's trash that a student wrote on: endedTrash of a class that ends now. */
+  async function binnedThatGo(row) {
+    if (!slateTrash || !row.projectId) return []
+    const tree = [row.projectId, ...(await projects.find({ rootId: row.projectId }, { projection: { _id: 1 } }).toArray()).map((one) => one._id)]
+    const ids = []
+    for (const one of await slateTrash.find({ projectId: { $in: tree }, userId: row.teacherUserId }, { projection: { _id: 1, userId: 1, 'slate.revision': 1, 'slate.studentTouched': 1 } }).toArray()) if (await goesWith(row, one, { trashed: true })) ids.push(one._id)
+    return ids
   }
   /**
-   * The shared links of the slates that go with an ended class stop, whoever made them, those of slates in the trash too: a
+   * What anybody can open of the slates that go with an ended class stops: their own link and public setting, their shared
+   * links, whoever made them, and what was published from them (sharing/close-for-all-meteor.js). Those in the trash too: a
    * link opens by the slate's id, whatever project it is in. The teacher's own slates that stay theirs keep their links, a
    * slate no student wrote on of somebody with an account of their own does (it goes back to them when the project is
    * deleted), and so does a copy that is elsewhere. row: the class once the teacher's have left its project (keepTeachersWork).
    */
   async function endLinksOf(row) {
-    if (!io.endLinksOn || !slates || !row.projectId) return
+    if (!slates || !row.projectId) return
     const owners = new Map()
     const ownerOf = async (userId) => {
       if (!owners.has(userId)) owners.set(userId, await users.findOne({ _id: userId }, { projection: { classroom: 1 } }))
       return owners.get(userId)
     }
     const tree = [row.projectId, ...(await projects.find({ rootId: row.projectId }, { projection: { _id: 1 } }).toArray()).map((one) => one._id)]
-    const ids = []
+    const ids = [...(row.endedWith || []), ...(row.endedTrash || [])]
     for (const stored of [slates, slateTrash]) {
       if (!stored) continue
       const fields = { _id: 1, userId: 1, ...(stored === slateTrash ? { 'slate.revision': 1, 'slate.studentTouched': 1 } : { revision: 1, studentTouched: 1 }) }
       for (const one of await stored.find({ projectId: { $in: tree } }, { projection: fields }).toArray()) if (await goesWith(row, one, { trashed: stored === slateTrash, ownerOf })) ids.push(one._id)
     }
-    if (ids.length) await io.endLinksOn(ids)
+    const going = [...new Set(ids)]
+    if (!going.length) return
+    await heldSlatesNow().shut(going, row._id)
+    await io.endLinksOn?.(going)
+    if (!io.endPublicOn) return
+    const found = new Map()
+    for (const stored of [slates, slateTrash, slates]) for (const one of stored ? await stored.find({ _id: { $in: going } }, { projection: { _id: 1, shareId: 1, userId: 1 } }).toArray() : []) found.set(one._id, one)
+    // (what a colleague put in the library from their own slate is theirs)
+    await io.endPublicOn([...found.values()].map(({ _id, shareId, userId }) => ({ slateId: _id, shareId, ownItemsOf: userId === row.teacherUserId ? null : userId ?? null })))
   }
   /**
    * A teacher ends a class they typed: everyone in it is out at once, as each would be by hand (takeStudentOut), and the
@@ -3092,9 +3117,11 @@ export function createRosterService({ stores: allStores, io: server }) {
     if (!row.ending && !row.archivedAt) {
       if (titleOf(name) !== titleOf(row.name)) refuse(400, 'name_needed', `Type the class's name, ${row.name}, to end it.`)
       // what the window said is what ends: a student added or a slate written on since then is shown first
+      // (the trash first: a slate that comes out of it meanwhile is in one of the two)
+      const endedTrash = await binnedThatGo(row)
       const now = await endingOf(row)
       if (now.key !== key) refuse(409, 'class_changed', 'The class has changed since. Read what ends now, then end it.')
-      await classes.updateOne({ _id: row._id, archivedAt: null, ending: { $exists: false }, studentIds: row.studentIds || [] }, { $set: { ending: { by: principal.userId, at: at() }, endedWith: now.ids } })
+      await classes.updateOne({ _id: row._id, archivedAt: null, ending: { $exists: false }, studentIds: row.studentIds || [] }, { $set: { ending: { by: principal.userId, at: at() }, endedWith: now.ids, ...(endedTrash.length && { endedTrash }) } })
       if (!(await classes.countDocuments({ _id: row._id, $or: [{ ending: { $exists: true } }, { archivedAt: { $ne: null } }] }))) refuse(409, 'class_changed', 'The class has changed since. Read what ends now, then end it.')
     }
     const marked = await classes.findOne({ _id: row._id })
@@ -3106,6 +3133,8 @@ export function createRosterService({ stores: allStores, io: server }) {
     const ids = row.studentIds || []
     // a phone's seat in a live room is no account: it ends with the room, asked for before any slate leaves the class
     await io.endRoomsOn?.(await slatesIn(row))
+    // (one that comes out of the trash now leaves the class: marked first, or nothing would say so any more)
+    if (row.endedTrash?.length) await heldSlatesNow().shut(row.endedTrash, row._id)
     // the project's link and the invitations nobody took stop, before whoever has a slate open is asked again. The link of a
     // course the teacher made from the project is the course's: the class's rest moves out from under it (kept-course.mjs)
     if (row.projectId && !(await keptCourse.holdsCourse(row))) await closeProjectLinks(row.projectId)
@@ -3130,8 +3159,9 @@ export function createRosterService({ stores: allStores, io: server }) {
     const userIds = people.map((one) => one.userId)
     if (userIds.length) await settleTeams(connection._id, { only: userIds, byHand: true })
     for (const userId of userIds) if (row.orgId && !(await hasClassIn(userId, row.orgId))) await io.forgetLeft?.(userId, row.orgId)
-    // a link that was being made as the mark was set (share asks for the mark once more itself, shared-links/core.mjs)
+    // a link that was being made as the mark was set (whoever makes one asks for the mark once more themselves)
     await endLinksOf(rest)
+    if (projectId && !(await keptCourse.holdsCourse(rest))) await closeProjectLinks(projectId)
     // the mark goes last, and whoever takes it off writes the log's one line (two presses at the same moment)
     const last = await classes.updateOne({ _id: row._id, ending: { $exists: true } }, { $unset: { ending: '', outWithList: '' } })
     if (last.matchedCount) await record({ action: 'class.ended', orgId: row.orgId, actor: { kind: 'person', userId: by }, target: { type: 'project', id: projectId, name: row.name }, details: { count: ids.length } })
@@ -4095,7 +4125,7 @@ export function createRosterService({ stores: allStores, io: server }) {
   return Object.freeze({
     teacherGone, classesEndingWith,
     run, connectOneRoster, importCsv, syncNow, status, opensFromPortal, disconnect, setPolicy, setCertificateMoves, setSchoolBand, studentsOf, deleteStudent, exportAll, deletionConfirmation,
-    createClass, classEnding, endClass, goesWithEndedClass, readPhoto, listClasses, closeMoved, sameStudent, sameAfterAll, sameAfterAllOf, sameStaff, confirmRenamed, cardsPrinted, cardsNotPrinted, cardsSafe, confirmRemoval, confirmGone, putBack, unattendedRosters, missingDistricts, confirmDistricts, heldOwnLists, confirmOwnLists, rotateCode, cards, addStudents, removeStudent, setGroupWork, copyForward,
+    createClass, classEnding, endClass, goesWithEndedClass, ofEndedClass: async (projectId) => Boolean(await endedClassAt(projectId)), readPhoto, listClasses, closeMoved, sameStudent, sameAfterAll, sameAfterAllOf, sameStaff, confirmRenamed, cardsPrinted, cardsNotPrinted, cardsSafe, confirmRemoval, confirmGone, putBack, unattendedRosters, missingDistricts, confirmDistricts, heldOwnLists, confirmOwnLists, rotateCode, cards, addStudents, removeStudent, setGroupWork, copyForward,
     lookupCode, claimSeat, signInWithCard, cardName, signInRostered, linkAccount, schoolOf, upsertVendorDistrict, vendorDropped,
     dueForSync, sweep, teacherTeam,
     classView: (principal, classId) => classOf(principal, classId).then((row) => classView(row._id, principal.userId)),

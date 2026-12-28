@@ -36,7 +36,7 @@ const OWN_SHARING_FIELDS = { _id: 1, userId: 1, orgId: 1, 'options.isPublic': 1,
 /** Whether the drive is a read-only archive (last term's class). */
 export const isArchiveDrive = (drive) => drive?.lastTerm === true
 
-export function createProjectAccess({ projects, projectAccess, users, isTeamAdmin = async () => false, publicView = async () => null, heldDrives = async () => null, driveRight = async () => true, slateReach = async () => 'all', arrivals = null, slates = null, slateReaches = async () => new Map(), openAlone = async () => new Set() }) {
+export function createProjectAccess({ projects, projectAccess, users, isTeamAdmin = async () => false, publicView = async () => null, heldDrives = async () => null, driveRight = async () => true, slateReach = async () => 'all', arrivals = null, slates = null, slateReaches = async () => new Map(), openAlone = async () => new Set(), shutToLinks = async () => false }) {
   async function driveOf(projectId) {
     if (!isId(projectId)) return null
     const found = await projects.findOne({ _id: projectId }, { projection: DRIVE_FIELDS })
@@ -144,7 +144,9 @@ export function createProjectAccess({ projects, projectAccess, users, isTeamAdmi
   async function slateProjectRole(board, user, { linkKey: given = null, token = false, inPage = false, publicView: viaLink = true } = {}) {
     if (!board?.projectId) return null
     const drive = await driveOf(board.projectId)
-    const linkKey = inPage && !token ? await keyFor(drive, user, given) : given
+    let linkKey = inPage && !token ? await keyFor(drive, user, given) : given
+    // (a slate that goes with an ended class opens by no project's link: sharing/ended-class.mjs)
+    if (linkKey && !token && (await shutToLinks(board))) linkKey = null
     let role = await roleIn(drive, user, { linkKey, token })
     // someone else's slate: a school student's opens through the project only as far as the roster rule lets this person
     // (roster/staff-reach.mjs slateReach): owning or running the project or team gives nothing by itself there
@@ -268,7 +270,7 @@ export function createProjectAccess({ projects, projectAccess, users, isTeamAdmi
       if (!board?.projectId) return null
       const drive = await driveOf(board.projectId)
       const linkKey = inPage ? await keyFor(drive, user, given) : given
-      if (typeof linkKey !== 'string' || !linkKey) return null
+      if (typeof linkKey !== 'string' || !linkKey || (await shutToLinks(board))) return null
       const link = drive && await projectAccess.findOne({ projectId: drive._id, kind: 'link', accessKey: linkKey }, { projection: { role: 1 } })
       return link ? resolveProjectRole({ _id: drive._id }, null, [{ projectId: drive._id, kind: 'link', accessKey: linkKey, role: link.role }], { linkKey }) : null
     },

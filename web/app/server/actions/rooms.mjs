@@ -18,6 +18,7 @@ import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
 import { loadSlate } from './slate-access.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
+import { ENDED_CLASS_SHARING } from '../sharing/ended-class.mjs'
 import { visibleLiveSession } from '../methods/live-presentation.mjs'
 import { DEFAULT_MAX_SEATS, IDENTITIES, MAX_SEATS } from '../../imports/api/common/rooms/lifetime.mjs'
 import { POLL_OPTIONS, QUESTION_TEXT_MAX, OPTION_TEXT_MAX } from '../../imports/api/common/rooms/activity.mjs'
@@ -143,6 +144,8 @@ export const roomsOpen = defineAction({
     const t = now ? now() : Date.now()
     const live = visibleLiveSession(slate, t)
     const settings = input.settings || {}
+    const over = async () => Boolean(await deps.goesWithEndedClass?.(slate._id))
+    if (await over()) throw problem(409, 'class_ended', ENDED_CLASS_SHARING)
     const opened = await call(() =>
       roomsOf(deps).open({
         slate,
@@ -153,6 +156,11 @@ export const roomsOpen = defineAction({
         caption: input.caption ?? null,
         inPage: inPage === true,
       }))
+    // its class was ended meanwhile: the end may have looked for rooms before this one was open
+    if (await over()) {
+      await roomsOf(deps).end(opened.room.roomId, principal.userId)
+      throw problem(409, 'class_ended', ENDED_CLASS_SHARING)
+    }
     return opened
   },
 })

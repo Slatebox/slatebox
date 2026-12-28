@@ -97,6 +97,7 @@ const stores = {
   get runs() { return collection('rosterRuns') },
   get slateTrash() { return collection('slateTrash') },
   get slateAccess() { return collection('slateAccess') },
+  get slateLinkSecrets() { return collection('slateLinkSecrets') },
   get presentations() { return collection('slatePresentations') },
   // who saved each change of a slate (slate-save-core.mjs): a held slate its teacher made alone goes to their trash (held-slates.mjs)
   get slateEvents() { return collection('slateEvents') },
@@ -220,6 +221,8 @@ export const rosters = createRosterService({
     endRoomsOn: async (slateIds) => (await import('../rooms/meteor')).endRoomsOn(slateIds),
     // ...and so do the shared links of those that go with it
     endLinksOn: (slateIds) => sharedLinks.endOn(slateIds),
+    // ...and what was published from them (that side loads after the roster)
+    endPublicOn: async (slates) => (await import('../sharing/close-for-all-meteor')).closeForAll(slates),
     // a page still open on one of their sessions says why it ended (sso/index.js endedSessions)
     sessionsEndWith: async (userId, text) => (await import('../sso')).rememberSessionsEnd(userId, text),
     async returned(userId, orgId) {
