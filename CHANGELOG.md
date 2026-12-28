@@ -137,6 +137,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
   view goes to it when it's out of sight.
 - **Presentations say when picture search is off.** Where you can't search for pictures, **Add images** is gone and a line says why; a
   guest reads that signing in brings them. A picture's credit no longer goes under the player's buttons.
+- **When the picture collections don't answer, Ask Slatebox says only that.** It no longer asks you to press a picture that isn't there,
+  and on a phone you see why without scrolling.
 - **Photos has its icon in the + menu.**
 
 #### Security

@@ -56,12 +56,14 @@ export default function PicturesCard({ intent, shareId, onSettled }) {
     return () => { live.current = false }
   }, [])
 
-  // The conversation scrolled to this turn before its pictures came: on a phone they were all below what is in sight.
+  // The conversation scrolled to this turn before its pictures came: on a phone they were all below what is in sight. So was the line that
+  // says why there are none.
   const choices = useRef(null)
+  const none = !found.pictures.length
   useLayoutEffect(() => {
     const history = !found.page && choices.current?.closest('[data-conversation-history="bottom"]')
     if (history) history.scrollTop = newestTop(history) ?? history.scrollHeight
-  }, [found])
+  }, [found, none && said])
 
   const add = async (picture) => {
     if (busy) return
@@ -100,9 +102,9 @@ export default function PicturesCard({ intent, shareId, onSettled }) {
       )}
       <Box component="span" role="status" data-pictures-count="" sx={READ_OUT}>{found.pictures.length > 0 && busy !== 'search' ? foundLine(found.pictures.length) : ''}</Box>
       {busy && busy !== 'search' && <Typography variant="body2" color="text.secondary" role="status">Adding the picture…</Typography>}
-      {said && <Typography variant="body2" color="text.secondary" role="status" data-pictures-said="">{said}</Typography>}
+      {said && <Typography variant="body2" color="text.secondary" role="status" data-pictures-said="" {...(none && { ref: choices, 'data-turn-choices': '' })}>{said}</Typography>}
       {refused && <PayNotice refusal={refused.refusal} from="pictures" retry={refused.retry} inline />}
-      <Typography variant="caption" color="text.secondary">{OPEN_PICTURES_LINE} {NOTE_CREDIT_LINE}{found.notice ? ` ${found.notice}` : ''}</Typography>
+      <Typography variant="caption" color="text.secondary">{none ? '' : 'Press one to add it. '}{OPEN_PICTURES_LINE} {NOTE_CREDIT_LINE}{found.notice ? ` ${found.notice}` : ''}</Typography>
       {found.more && <Box><Button size="small" aria-disabled={Boolean(busy) || undefined} onClick={() => search(found.q, found.page + 1)}>More pictures</Button></Box>}
     </Box>
   )

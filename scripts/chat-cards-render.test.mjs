@@ -116,6 +116,7 @@ test('the Find a picture card shows what was asked for with its source and licen
   const { host, done } = await mount(h(PicturesCard, { intent, shareId: 's1', onSettled: (text) => settled.push(text) }))
   assert.deepEqual(calls, [{ name: 'pictures.search', args: { q: 'lighthouse', page: 0, shareId: 's1', previews: true } }])
   assert.equal(host.querySelector('[data-picture-id]').getAttribute('aria-label'), 'Add Lighthouse, Art Institute of Chicago, CC0 1.0')
+  assert.match(host.textContent, /Press one to add it\./)
   await click([...host.querySelectorAll('button')].find((b) => b.textContent === 'More pictures'))
   assert.deepEqual([...host.querySelectorAll('[data-picture-id]')].map((b) => b.dataset.pictureId), ['aic:1', 'aic:2'])
   await click(host.querySelector('[data-picture-id="aic:1"]'))
@@ -137,12 +138,23 @@ test('the Find a picture card shows what was asked for with its source and licen
   const place = win.Element.prototype.getBoundingClientRect
   win.Element.prototype.getBoundingClientRect = function () { return this.matches('[data-turn-choices]') ? { top: 150, height: 90 } : { top: 0, height: 0 } }
   Object.defineProperties(win.HTMLElement.prototype, { clientHeight: { configurable: true, get: () => 190 }, scrollHeight: { configurable: true, get: () => 600 } })
-  const area = await mount(h('div', { 'data-conversation-history': 'bottom' }, h('div', { 'data-chat-turn': 'slatebox' }, h(PicturesCard, { intent, shareId: 's1' }))))
+  const inPanel = () => mount(h('div', { 'data-conversation-history': 'bottom' }, h('div', { 'data-chat-turn': 'slatebox' }, h(PicturesCard, { intent, shareId: 's1' }))))
+  const area = await inPanel()
+  // and where there are none, to the words that say why: nothing found, or no answer
+  answers = { 'pictures.search': { pictures: [], more: false } }
+  const bareArea = await inPanel()
+  answers = { 'pictures.search': () => { throw Object.assign(new Error('x'), { reason: 'The picture collections did not answer just now.' }) } }
+  const downArea = await inPanel()
   win.Element.prototype.getBoundingClientRect = place
   delete win.HTMLElement.prototype.clientHeight
   delete win.HTMLElement.prototype.scrollHeight
   assert.equal(area.host.querySelector('[data-conversation-history]').scrollTop, 58)
   await area.done()
+  for (const one of [bareArea, downArea]) {
+    assert.equal(one.host.querySelector('[data-turn-choices]')?.dataset.picturesSaid, '')
+    assert.equal(one.host.querySelector('[data-conversation-history]').scrollTop, 58)
+    await one.done()
+  }
   // nothing found, and a failure: said calmly in words, with the search box still there
   answers = { 'pictures.search': { pictures: [], more: false } }
   const empty = await mount(h(PicturesCard, { intent, shareId: 's1' }))
@@ -152,6 +164,11 @@ test('the Find a picture card shows what was asked for with its source and licen
   answers = { 'pictures.search': () => { throw Object.assign(new Error('x'), { reason: 'The picture collections did not answer just now. Try again in a moment, or upload a picture.' }) } }
   const failed = await mount(h(PicturesCard, { intent, shareId: 's1' }))
   assert.match(failed.host.textContent, /did not answer just now/)
+  // no pictures: neither the card nor the words above it ask for a press on one
+  const { intentReply } = await import('../web/app/imports/api/common/chat-intents/index.mjs')
+  const { PICTURE_ROWS } = await import('../web/app/imports/api/common/chat-intents/pictures.mjs'), above = intentReply(intent, PICTURE_ROWS)
+  for (const words of [failed.host.textContent, above]) assert.doesNotMatch(words, /press/i)
+  assert.match(above, /lighthouse/)
   await failed.done()
 })
 

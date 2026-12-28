@@ -163,6 +163,7 @@ export const PICTURE_ROWS = Object.freeze([
     personOnly: true,
     personOnlyReason: 'Choosing a picture is by eye, so the person presses the one they want. An agent on the API calls pictures.search and slates.addPicture.',
     guestReason: 'Save your work first: finding pictures needs an account.',
-    reply: ({ query }) => (query ? `Public domain and CC0 pictures of ${query}. Press one to add it.` : 'Find a public domain or CC0 picture, and press it to add it.'),
+    // said before the search has an answer, and it stays: true also where nothing is found (the card says what to press)
+    reply: ({ query }) => (query ? `I looked for public domain and CC0 pictures of ${query}.` : 'Find a public domain or CC0 picture, and press it to add it.'),
   },
 ])
