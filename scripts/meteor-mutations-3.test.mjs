@@ -174,6 +174,8 @@ const MUTATIONS = [
   ['account-private-rows', 'server/account-data/private-rows.mjs', "['formerOwner', () => formerOwner(userId)],", ""],
   ['account-private-rows', 'server/account-data/private-rows.mjs', "await heldSlates.forgetOwner(userId),", ""],
   ['account-private-rows', 'server/roster/held-slates.mjs', "[slateTrash, 'slate.heldOwnerId'], ", ""],
+  // a course assigned to an address, by what the app hands the assignments
+  ['learn-assign-in-app', 'server/learn/meteor.js', '  accountAt: (...args) => projectsCore.accountAt(...args),\n', ''],
   ['join-while-deleting', 'server/teams/teams-core.mjs', 'await io.whileItStands(row.orgId, (session) => users.updateOne(selector, update.modifier, { session }))', 'await users.updateOne(selector, update.modifier)'],
   ['join-while-deleting', 'server/teams/deleting-mark.mjs', '{ _id: orgId, deletionBegunAt: null, $or', '{ _id: orgId, $or'],
   ['join-while-deleting', 'server/methods/organizations.js', 'stillInIt(await cancellationImplications(user)) || deleteTeamOnly', 'deleteTeamOnly'],

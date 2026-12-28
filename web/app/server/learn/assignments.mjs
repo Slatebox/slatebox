@@ -25,7 +25,7 @@ export const assignmentId = (projectId, assignee) => createHash('sha256').update
 /**
  * deps:
  *   collection     learnAssignments
- *   projectsCore   createProjectsCore (caller, withRole, share, stores.projectAccess, stores.users)
+ *   projectsCore   createProjectsCore (caller, withRole, share, accountAt, access, stores.projectAccess, stores.users)
  *   now()
  *   onAssigned({ who, drive, input, assignee, updated, dueAt }) → { emailed } | null   after an assignment is kept (the
  *                  course email, server/learn/assignment-mail.mjs); never fails the assignment

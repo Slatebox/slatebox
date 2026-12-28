@@ -109,6 +109,7 @@ const projects = {
   caller: (...args) => projectsCore.caller(...args),
   withRole: (...args) => projectsCore.withRole(...args),
   share: (...args) => projectsCore.share(...args),
+  accountAt: (...args) => projectsCore.accountAt(...args),
 }
 const teamIdsOf = async (userId) => activeMemberships(await Meteor.users.findOneAsync(userId, { fields: { orgId: 1, teams: 1 } })).map((m) => m.orgId)
 // The one email an assignment to an address sends (assignment-mail.mjs): its sends (kept a year: the stop link and the
