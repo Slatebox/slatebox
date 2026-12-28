@@ -37,6 +37,7 @@ import { plainColor } from '../../../api/common/svg-values.mjs'
 import { artOffer } from '../../../api/common/design-art/flag.mjs'
 import { drawingsHere } from '../../../api/common/design/parts.mjs'
 import { lazyInside as lazy } from '../../common/guarded'
+import { pageTeam } from '../../common/page-team'
 
 // Kinds of art, a design's own colors and hand, picture slots, and the person's drawings.
 const DesignDrawingPane = lazy(() => import('./DesignDrawingPane'))
@@ -264,7 +265,7 @@ export default function ShapeMaker({ open, onClose, onApply, target = 'new', fil
 
   async function toggleShare(shape) {
     try {
-      const next = await call('shapes.update', { id: shape.id, visibility: shape.visibility === 'team' ? 'private' : 'team' })
+      const next = await call('shapes.update', { id: shape.id, ...(shape.visibility === 'team' ? { visibility: 'private' } : { visibility: 'team', teamId: pageTeam() }) })
       setLibrary((rows) => rows.map((row) => (row.id === shape.id ? { ...row, ...next } : row)))
     } catch (error) {
       setProblem(error.reason || error.message)

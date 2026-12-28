@@ -22,6 +22,7 @@ import { LIMITS } from './format.mjs'
 import { ImportError } from './import-core.mjs'
 import { addressesOf } from './seats.mjs'
 import { emailInviteRefusal } from '../sharing/sharing-refusal.mjs'
+import { everyTeam } from '../teams/named-team.mjs'
 
 // A passphrase that is not plain ASCII cannot travel in a header as text: this header carries it
 // as base64url of its UTF-8 bytes (routes.mjs).
@@ -74,8 +75,8 @@ export function createTicketStore({ collection, now = Date.now, random = randomB
 // (sharing/sharing-refusal.mjs emailInviteRefusal, as users.invite and invite by email).
 export function createTeamTransfer({ exporter, importer, tickets, loadUser, isTeamAdmin, isServerAdmin, slatesShut = async () => false, mayOpen = async () => false, signer = null, instance, cloud = () => false, limits = LIMITS, moveLimits = MOVE_LIMITS, movesPerDay = MOVES_PER_DAY, audit = async () => {}, now = Date.now, log = () => {} }) {
   const auditRow = (entry) => Promise.resolve(audit(entry)).catch((error) => log('team move audit failed', { type: entry.type, error: error?.message }))
-  // inTeam(current): throws unless the caller asked for this team
-  async function teamAdmin(userId, { inTeam = () => {} } = {}) {
+  // inTeam(current): throws unless the caller asked for this team (teams/named-team.mjs)
+  async function teamAdmin(userId, { inTeam = everyTeam } = {}) {
     const user = userId && (await loadUser(userId))
     if (user && !user.isAnonymous) inTeam(user.orgId)
     // an export holds every slate of the team: none for an admin whose right does not reach some of them (a school
@@ -224,8 +225,9 @@ export function createTeamTransfer({ exporter, importer, tickets, loadUser, isTe
     throw refused(429, 'move_limit', `You can move a team here ${movesPerDay} times a day. Try again tomorrow.`)
   }
 
-  async function startMove(userId) {
+  async function startMove(userId, { inTeam = everyTeam } = {}) {
     const user = await mover(userId)
+    inTeam(user.orgId)
     const open = (await importer.listMoves(user._id)).find((row) => ['running', 'pending', 'confirming'].includes(row.state))
     if (open) throw refused(409, 'move_pending', `You have a move waiting (${open._id}). Confirm or discard it first.`)
     await underLimit(user)
@@ -288,7 +290,10 @@ export function createTeamTransfer({ exporter, importer, tickets, loadUser, isTe
   async function inviteMoved(userId, importId, { email = null } = {}) {
     const found = await ownMove(userId, importId)
     if (found.state !== 'confirmed') throw refused(409, 'not_confirmed', 'Confirm the move before inviting its people.')
-    refuseInviteMail(await loadUser(userId))
+    // an invitation gives a place in the team the move made or joined: from its owner, and while they are in it
+    const user = await mover(userId)
+    if ((user.orgId || null) !== (found.orgId || null)) throw refused(409, 'team_changed', 'You are in another team now. Switch back to the team you moved and try again.')
+    refuseInviteMail(user)
     const result = email ? await importer.inviteAddress(importId, email) : await importer.inviteRest(importId)
     await auditRow({ type: 'team-move-invited', userId, importId, ...(email ? { outcome: result.outcome } : { sent: result.invited?.sent ?? 0 }) })
     return result

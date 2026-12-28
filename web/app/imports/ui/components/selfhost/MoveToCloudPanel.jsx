@@ -11,6 +11,7 @@
 // The server does the work (server/selfhost-options).
 import React from 'react'
 import { Meteor } from 'meteor/meteor'
+import { pageTeam } from '../../common/page-team'
 import Dialog from '@mui/material/Dialog'
 import DialogContent from '@mui/material/DialogContent'
 import IconButton from '@mui/material/IconButton'
@@ -40,6 +41,10 @@ import { MOVE_ACTION, UPGRADE_WORDS } from '../../../api/common/selfhost-upgrade
 const UpgradeCheckout = React.lazy(() => import('./UpgradeCheckout'))
 
 const SKIPPED = ['was skipped', 'were skipped']
+const STOPPED = ['failed', 'needs_sign_in']
+// a stopped move that is not this person's to go on with here: of another team of theirs, or another administrator's
+const notOurs = (flow) => Boolean(flow && STOPPED.includes(flow.state) && (flow.otherTeam || flow.other))
+const startsNew = (flow) => !flow || flow.state === 'cancelled' || notOurs(flow)
 
 function Bullets({ items, icon = true }) {
   return (
@@ -113,7 +118,7 @@ function MoveCard({ status, pay = false }) {
   const upgrade = status?.upgrade || null
   const [paidNow, setPaidNow] = React.useState(false)
   const needsPay = Boolean(upgrade) && !upgrade.movePaid && !paidNow
-  const [paying, setPaying] = React.useState(Boolean(pay && needsPay && status?.teamAdmin && (!status?.move || status.move.state === 'cancelled')))
+  const [paying, setPaying] = React.useState(Boolean(pay && needsPay && status?.teamAdmin && startsNew(status?.move)))
   const [problem, setProblem] = React.useState('')
   const [busy, setBusy] = React.useState(false)
   const [invite, setInvite] = React.useState(true)
@@ -137,9 +142,9 @@ function MoveCard({ status, pay = false }) {
       setBusy(false)
     }
   }
-  const start = (options = {}) => call(() => (flow?._id && ['failed', 'needs_sign_in'].includes(flow.state)
-    ? Meteor.callAsync('selfhost.resumeMove', flow._id, options)
-    : Meteor.callAsync('selfhost.startMove', options)))
+  const start = (options = {}) => call(() => (flow?._id && STOPPED.includes(flow.state) && !notOurs(flow)
+    ? Meteor.callAsync('selfhost.resumeMove', flow._id, { ...options, teamId: pageTeam() })
+    : Meteor.callAsync('selfhost.startMove', { ...options, teamId: pageTeam() })))
   // Make it live usually needs no new sign-in; when it does (an hour passed), Open Slatebox Cloud opens it.
   const confirm = () => call(() => Meteor.callAsync('selfhost.confirmMove', flow._id, { invite }), { signsIn: false })
   const cancel = () => call(() => Meteor.callAsync('selfhost.cancel', flow._id), { signsIn: false })
@@ -233,7 +238,12 @@ function MoveCard({ status, pay = false }) {
               <FormControlLabel control={<Switch checked={banner} onChange={(e) => toggleBanner(e.target.checked)} inputProps={{ 'data-testid': 'moved-banner-toggle' }} />} label="Show everyone here a banner pointing to Slatebox Cloud" />
             </Box>
           )}
-          {flow && ['failed', 'needs_sign_in'].includes(state) && (
+          {notOurs(flow) && (
+            <Alert severity="info" data-testid="move-problem-elsewhere">
+              {flow.team?.name ? <>The move of <bdi>{flow.team.name}</bdi> stopped.</> : 'The move of another team stopped.'} {flow.failure?.message}
+            </Alert>
+          )}
+          {flow && STOPPED.includes(state) && !notOurs(flow) && (
             <Alert severity="warning" data-testid="move-problem"
               action={flow.failure?.code === 'move_pending'
                 ? <Button color="inherit" size="small" onClick={() => start({ replaceWaiting: true })}>Replace it</Button>
@@ -242,14 +252,14 @@ function MoveCard({ status, pay = false }) {
             </Alert>
           )}
           {problem && <Alert severity="warning">{problem}</Alert>}
-          {(!flow || ['cancelled'].includes(state)) && paying && (
+          {startsNew(flow) && paying && (
             <React.Suspense fallback={null}>
               <UpgradeCheckout kind="move" paired={Boolean(upgrade?.paired)} seats={team?.members || 1}
                 onPaid={() => { setPaidNow(true); setPaying(false); refreshSelfhostStatus(); start() }}
                 onCancel={(unsure) => { setPaying(false); setProblem(unsure ? `${UPGRADE_WORDS.canceled} ${UPGRADE_WORDS.unsure}` : UPGRADE_WORDS.canceled) }} />
             </React.Suspense>
           )}
-          {(!flow || ['cancelled'].includes(state)) && !paying && (
+          {startsNew(flow) && !paying && (
             <Button variant="contained" size="large" disabled={busy} onClick={() => (needsPay ? (setProblem(''), setPaying(true)) : start())} data-testid="start-move" data-pay-first={needsPay ? 'true' : 'false'} sx={primarySx}>
               {needsPay ? MOVE_ACTION : 'Move to Slatebox Cloud'}
             </Button>

@@ -6,7 +6,7 @@ import { beforeEach, test } from 'node:test'
 import { createClassLeaving } from '../web/app/server/classroom/class-leaving.mjs'
 import { createClassPeople } from '../web/app/server/classroom/class-people.mjs'
 import { createClassSlates } from '../web/app/server/classroom/class-slates.mjs'
-import { CLASS_SLATE_APPS_WORDS, NOT_THERE_WORDS, STUDENTS_WORDS_APPS_WORDS, createOutsideApps } from '../web/app/server/classroom/outside-apps.mjs'
+import { CLASS_SLATE_APPS_WORDS, CLASS_TEAM_APPS_WORDS, NOT_THERE_WORDS, STUDENTS_WORDS_APPS_WORDS, createOutsideApps } from '../web/app/server/classroom/outside-apps.mjs'
 import { createOutsideSearch } from '../web/app/server/classroom/outside-search.mjs'
 import { STUDENT_LOCKS } from '../web/app/imports/api/common/classroom.mjs'
 import { readOneRosterZip } from '../web/app/server/roster/oneroster-csv.mjs'
@@ -59,6 +59,7 @@ beforeEach(async () => {
     // somebody who once joined a class elsewhere with an account of their own
     joinedElsewhere: (userId) => stores.users.updateOne({ _id: userId }, { $push: { teams: { orgId: 'elsewhere', role: 'student' } } }),
     ask: (userId, where) => apps.refusal({ userId, where }),
+    askTeam: (userId, orgId) => apps.teamRefusal({ userId, orgId }),
   }
 })
 const inClass = async (externalId, id = externalId) => { const { projectId, orgId } = await w.classOf(externalId); return { projectId, orgId, at: await w.slate(id, { projectId, orgId }) } }
@@ -276,4 +277,17 @@ test('a class list that cannot be read makes nobody a teacher', async () => {
   await w.joinedElsewhere(teacher)
   w.stores.classes.findOne = async () => { throw new Error('not now') }
   await assert.rejects(w.ask(teacher, bio.at), /not now/)
+})
+
+test('an app for a whole team: in one that holds classes not for a student, unless they teach there; elsewhere for everyone but a student account', async () => {
+  const { orgId } = await w.classOf('k-bio-3')
+  const teacher = await w.accountOf('t1')
+  await w.users.insertOne({ _id: 'guest-teacher', profile: {}, emails: [], teams: [{ orgId }] })
+  await w.organizations.insertOne({ _id: 'plain', name: 'Plain' })
+  assert.deepEqual(await Promise.all([teacher, 'guest-teacher'].map((id) => w.askTeam(id, orgId))), [null, null], 'who joined no class')
+  for (const id of [teacher, 'guest-teacher']) await w.joinedElsewhere(id)
+  assert.deepEqual(await Promise.all([teacher, 'guest-teacher'].map((id) => w.askTeam(id, orgId))), [null, CLASS_TEAM_APPS_WORDS])
+  assert.equal(await w.askTeam('guest-teacher', 'plain'), null)
+  await w.users.insertOne({ _id: 'pupil', profile: {}, emails: [], classroom: { student: true } })
+  assert.equal(typeof await w.askTeam('pupil', 'plain'), 'string')
 })

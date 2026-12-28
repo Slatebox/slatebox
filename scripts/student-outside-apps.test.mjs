@@ -14,7 +14,7 @@ import { CLASS_SLATE_SLOTS, outsideAppsFor, outsideAppsTold, STUDENT_SLOTS } fro
 import { withoutCards } from '../web/app/imports/api/common/suggestion-view.mjs'
 
 const { db } = meteor
-const { findRow, outsideApps, appsHeld, appsRefusal, savesQuietly, outsideAppsOffered } = await import('../web/app/server/classroom/outside-apps-meteor.js')
+const { findRow, outsideApps, appsHeld, appsRefusal, savesQuietly, slatesRefused, outsideAppsOffered } = await import('../web/app/server/classroom/outside-apps-meteor.js')
 const enterprise = await import('../enterprise/server/index.js')
 const { sendFileToCanva } = await import('../web/app/server/canva/send.mjs')
 
@@ -323,6 +323,9 @@ test('in the background: what a student account has connected stands still, and 
   assert.deepEqual([await appsRefusal('sam'), await appsRefusal('joy'), await appsRefusal('tess')], [STUDENT_LOCKS.mcp, null, null])
   assert.equal(await outsideApps.refusal({ userId: 'joy', where: { projectId: 'class-1' } }), CLASS_SLATE_APPS_WORDS)
   assert.equal(await outsideApps.refusal({ userId: 'joy', where: { projectId: 'own' } }), null)
+  // the slates a recipe keeps, all in one question: two of different projects are no reason, one of a class is, in any place
+  assert.deepEqual(await Promise.all([[], ['s2'], ['s2', 'nowhere'], ['s2', 's1'], ['s1']].map((ids) => slatesRefused('joy', ids))), [null, null, null, CLASS_SLATE_APPS_WORDS, CLASS_SLATE_APPS_WORDS])
+  assert.deepEqual([await slatesRefused('tess', ['s1', 's2']), await slatesRefused('sam', ['s2'])], [null, STUDENT_LOCKS.mcp])
   // the token of a sign-in it once made is given to nobody
   const { createVault, HELD } = await import('../enterprise/server/credentials.mjs')
   const signedIn = (ownerId) => ({ ownerId, address: 'https://mcp.example/mcp', kind: 'oauth', status: 'active', access: 'sealed', expiresAt: null })

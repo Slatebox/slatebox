@@ -37,6 +37,7 @@ const shareRecipients = createShareRecipients({
   slates: Slates.rawCollection(),
   get identities() { return rosterCollection('rosterIdentities') },
   get classes() { return rosterCollection('rosterClasses') },
+  grants: SlateAccess.rawCollection(),
 })
 method[CONSTANTS.methods.slateAccess.recipients] = async function (slateId) {
   return shareRecipients(this.userId, slateId)
@@ -144,6 +145,10 @@ method[CONSTANTS.methods.slateAccess.configureMember] = async function ({ slateI
   }
   if (permission !== 'NONE') await refuseSharing(slateId, ownerId, 'outsideInvite')
   await changeSharing(slateId, ownerId, async ({ board, grants, session }) => {
+    const identity = { slateId, type: 'private', userId: memberId }
+    const ended = { endedAt: '', endedWhy: '', endedRole: '', endedUntil: '' }
+    // someone named here is taken off whichever team the owner is in now, or none
+    if (permission === 'NONE' && (await grants.updateOne(identity, { $set: { slateAccessPermissionId: permission }, $unset: ended }, { session })).matchedCount) return
     const users = Meteor.users.rawCollection()
     const account = await users.findOne({ _id: ownerId }, { projection: { orgId: 1 }, session })
     const orgId = account?.orgId
@@ -151,11 +156,10 @@ method[CONSTANTS.methods.slateAccess.configureMember] = async function ({ slateI
         !await users.findOne(withMembers(orgId, { _id: memberId }), { projection: { _id: 1 }, session })) {
       throw new Meteor.Error('unavailable', 'Choose a member of your team.')
     }
-    const identity = { slateId, type: 'private', userId: memberId }
     await grants.updateOne(identity, {
       // orgId: the team they are named through now; the name counts while they are in it (sharing/named-access.mjs)
       $set: { slateAccessPermissionId: permission, orgId },
-      $unset: { endedAt: '', endedWhy: '', endedRole: '', endedUntil: '' },
+      $unset: ended,
       $setOnInsert: { _id: 'private_' + memberId + '_' + slateId, owningUserId: ownerId, accessKey: Random.id(8) },
     }, { upsert: true, session })
   })

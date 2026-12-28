@@ -9,6 +9,7 @@ import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import CONSTANTS from '../../imports/api/common/constants'
 import { Organizations, Permissions, Slates } from '../../imports/api/common/models'
 import { createSlateLive, createTeamFromSlate, ensureFromSlateIndexes, FromSlateProblem, TEAMS_OFF } from './from-slate-core.mjs'
+import { namedTeam } from './named-team.mjs'
 import { isStaff } from '../metering/staff.mjs'
 import { growthStep } from '../growth/meteor'
 import { audit } from '../audit/recorder.mjs'
@@ -87,9 +88,9 @@ export const teamFromSlate = createTeamFromSlate({
     async teamName(orgId) {
       return (await Organizations.rawCollection().findOne({ _id: orgId }, { projection: { name: 1 } }))?.name || ''
     },
-    async createProject(principal, { name }) {
+    async createProject(principal, { name }, orgId) {
       const { projectsCore } = await import('../projects/meteor')
-      const made = await projectsCore.create(principal, { name })
+      const made = await projectsCore.create(principal, { name }, { inTeam: (current) => namedTeam(current, orgId, { here: true }) })
       return { projectId: made.projectId, name: made.name }
     },
     async moveSlate(principal, shareId, projectId) {

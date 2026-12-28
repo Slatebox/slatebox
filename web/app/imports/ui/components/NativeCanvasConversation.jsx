@@ -44,6 +44,7 @@ import {loadLibrary} from './library/libraryBus'
 import {canPlay,previewAsksForCards,previewCheck,KEEP_WHY,keepProblem,NOTHING_MADE,previewHeading,previewIsEmpty,previewKeepSentence,previewSaid,previewSaidLine,previewShownLine} from '../../api/common/conversation-preview.mjs'
 import SignInToAsk from './SignInToAsk'
 import {buttonsInSight} from '../common/newestTurn.mjs'
+import {pageTeam} from '../common/page-team.js'
 import {keepAskDraft,takeAskDraft} from '../../api/client/ask-draft.mjs'
 import {handNext} from '../pages/shellHandover.mjs'
 import {useAtom,useAtomValue,useSetAtom,useStore} from 'jotai'
@@ -674,7 +675,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       // nothing here yet: what is made may be on the slate at once, if the server finds it empty and theirs too
       const lands=!revising && canEdit && !stale && noNotes(asOf)
       const seen=lands || narrow || pageId || design.on || files?.length || revising ? {...(lands && {lands:Random.id()}),...(narrow && {narrow:true}),...(pageId && {pageId}),...(design.on && via==='canvasConversation' && {choose:true}),...(changed?.does && {does:changed.does}),...(files?.length && {files}),...(changes && {revise:revising.id})} : null
-      const res=withLeft(await withPreview(shareId,changes ? revising : null,()=>Meteor.callAsync(via+'.preview',shareId,drawing,aiHistory(),...(selection || seen ? [selection ?? null] : []),...(seen ? [seen] : []))))
+      const res=withLeft(await withPreview(shareId,changes ? revising : null,()=>Meteor.callAsync(via+'.preview',shareId,drawing,aiHistory(),...(via==='canvasConversation' ? [selection ?? null,seen,{teamId:pageTeam()}] : seen ? [selection ?? null,seen] : selection ? [selection] : []))))
       if(turn!==asked.current) return
       if(res.provider==='ai' || res.reply) checkAgentLeft()
       // designs or a drawing to choose, or a change to the page the agent named: landed as a press on its bar would

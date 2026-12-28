@@ -58,13 +58,14 @@ export function createRecipeWorld({ recipes = [], now = Date.UTC(2026, 10, 27, 1
   const sealer = { seal: (hookId, plain) => ({ hookId, plain: Buffer.from(plain).toString('base64') }), open: (hookId, sealed) => (sealed?.hookId === hookId ? Buffer.from(sealed.plain, 'base64').toString() : null) }
   // the built-ins a test brings, and recipes built from words (recipeId custom), as the server runs them
   const recipeFor = createRecipeFor([...recipes, custom])
-  const state = { serverOff: false, installEnabled: via === 'cloud', orgOff: new Set(), ownerPaused: new Set(), members: new Set() }
+  const state = { serverOff: false, installEnabled: via === 'cloud', orgOff: new Set(), ownerPaused: new Set(), members: new Set(), slatesClosed: () => null }
   const switches = {
     serverOff: async () => state.serverOff,
     installEnabled: async () => state.installEnabled,
     setInstallEnabled: async (on) => { state.installEnabled = on },
     orgRecipesOff: async (orgId) => state.orgOff.has(orgId),
     ownerPaused: async (userId) => state.ownerPaused.has(userId),
+    slatesRefused: async (userId, slateIds) => state.slatesClosed(userId, slateIds),
     isMember: async (userId, orgId) => state.members.has(`${userId}:${orgId}`),
     isTeamAdmin: async (userId, orgId) => state.members.has(`${userId}:${orgId}:admin`),
     setOwnerPaused: async (userId, paused) => { if (paused) state.ownerPaused.add(userId); else state.ownerPaused.delete(userId) },

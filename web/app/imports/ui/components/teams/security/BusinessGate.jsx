@@ -25,16 +25,16 @@ import { BUSINESS_GATE_SURFACE, businessPriceLine, gatePrompt } from './business
 
 // business.offer once per page view for every notice on it (Sign-in & security shows two): its prices are Stripe's.
 let offerAsked = null
-function useBusinessPrices(wanted) {
-  const [prices, setPrices] = React.useState(null)
+function useBusinessOffer(wanted) {
+  const [shown, setShown] = React.useState(null)
   React.useEffect(() => {
     let live = true
     if (!wanted) return () => { live = false }
     if (!offerAsked) offerAsked = Meteor.callAsync(CONSTANTS.methods.business.offer).catch(() => { offerAsked = null; return null })
-    offerAsked.then((offer) => { if (live) setPrices(offer?.onSale ? offer.prices : null) })
+    offerAsked.then((offer) => { if (live) setShown(offer?.onSale ? offer : null) })
     return () => { live = false }
   }, [wanted])
-  return prices
+  return shown
 }
 
 export function useBusinessAccess() {
@@ -67,14 +67,14 @@ export default function BusinessGateNotice({ gate = null }) {
   const prompt = gatePrompt(gate)
   usePromptShown(prompt?.moment, Boolean(prompt))
   const { open } = usePaySheet()
-  const prices = useBusinessPrices(gate?.action?.kind === 'sheet')
+  const offer = useBusinessOffer(gate?.action?.kind === 'sheet')
   if (!gate) return null
   const { action } = gate
   const chose = () => { if (prompt) reportPrompt(prompt.moment, 'clicked', prompt.offer) }
-  const price = action?.kind === 'sheet' ? businessPriceLine(prices) : null
+  const price = action?.kind === 'sheet' ? businessPriceLine(offer?.prices) : null
   let button = null
   if (action?.kind === 'sheet') {
-    const getBusiness = () => { chose(); open({ action: 'business', from: 'team', surface: BUSINESS_GATE_SURFACE, choice: { interval: 'month' } }) }
+    const getBusiness = () => { chose(); open({ action: 'business', teamId: offer?.teamId, from: 'team', surface: BUSINESS_GATE_SURFACE, choice: { interval: 'month' } }) }
     button = <Button onClick={getBusiness} onPointerEnter={prefetchPaySheet} variant="contained" size="small" disableElevation data-business-gate-action="sheet">{action.label}</Button>
   } else if (action?.kind === 'href') {
     button = <Button href={action.href} target="_blank" rel="noopener noreferrer" onClick={chose} variant="outlined" size="small" data-business-gate-action="href">{action.label}</Button>

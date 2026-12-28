@@ -88,7 +88,7 @@ test('the move: a declined card moves nothing', async ({ browser }) => {
   await payButton(panel(page)).click()
   await expect(panel(page).getByTestId('upgrade-checkout')).toContainText(/nothing moved/i, { timeout: 60000 })
   await expect(panel(page).getByTestId('move-flow')).toHaveAttribute('data-state', 'idle')
-  expect(await page.evaluate(() => window.Meteor.callAsync('selfhost.startMove', {}).then(() => 'started', (e) => e.error))).toBe('payment_required')
+  expect(await page.evaluate(() => window.Meteor.callAsync('selfhost.startMove', { teamId: window.Meteor.user().orgId }).then(() => 'started', (e) => e.error))).toBe('payment_required')
   await context.close()
 })
 

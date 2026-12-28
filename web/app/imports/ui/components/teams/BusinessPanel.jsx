@@ -50,7 +50,8 @@ export default function BusinessPanel() {
   useEffect(load, [stamp])
   if (!offer) return null
 
-  const { summary, manager, onSale } = offer
+  // teamId: the team this card is about, sent back with every change
+  const { teamId, summary, manager, onSale } = offer
   const pricing = <Link href={offer.pricingUrl || PRICING_URL} target="_blank" rel="noopener noreferrer">See pricing</Link>
   const talk = <Link href={offer.contactUrl || BUSINESS.contactUrl} target="_blank" rel="noopener noreferrer">{BUSINESS.contactLabel}</Link>
 
@@ -67,12 +68,12 @@ export default function BusinessPanel() {
       setBusy(false)
     }
   }
-  const portal = () => run(CONSTANTS.methods.business.portal, {}, out => { if (out?.url) window.location.assign(out.url) })
+  const portal = () => run(CONSTANTS.methods.business.portal, { teamId }, out => { if (out?.url) window.location.assign(out.url) })
   // a member of a Business team with their own live Pro: the team covers them once it ends (billableMember)
   const stopMyPro = () => run(CONSTANTS.methods.pro.renewal, { renew: false, attemptId: newAttempt() }, () => {
     setNote({ severity: 'success', text: 'Your Pro stops at the end of its period. The team covers you from then.' })
   })
-  const renewal = renew => run(CONSTANTS.methods.business.renewal, { renew, attemptId: newAttempt() }, () => {
+  const renewal = renew => run(CONSTANTS.methods.business.renewal, { renew, attemptId: newAttempt(), teamId }, () => {
     setNote({ severity: 'success', text: renew ? 'Business renews as before.' : 'Business stops at the end of this period. Your team keeps it until then.' })
   })
 
@@ -113,8 +114,8 @@ export default function BusinessPanel() {
     fine = <>{BUSINESS.summary} You pay for the {offer.members} {offer.members === 1 ? 'member who has' : 'members who have'} joined; invitations not yet accepted are not counted until they are, nor members with their own Slatebox Pro while it runs. {pricing}</>
     actions = (
       <>
-        <Button variant="contained" size="small" disableElevation onPointerEnter={prefetchPaySheet} onClick={() => open({ action: 'business', surface: 'team', choice: { interval: 'month' } })}>Get Business monthly</Button>
-        <Button variant="outlined" size="small" onPointerEnter={prefetchPaySheet} onClick={() => open({ action: 'business', surface: 'team', choice: { interval: 'year' } })}>Get Business yearly</Button>
+        <Button variant="contained" size="small" disableElevation onPointerEnter={prefetchPaySheet} onClick={() => open({ action: 'business', teamId, surface: 'team', choice: { interval: 'month' } })}>Get Business monthly</Button>
+        <Button variant="outlined" size="small" onPointerEnter={prefetchPaySheet} onClick={() => open({ action: 'business', teamId, surface: 'team', choice: { interval: 'year' } })}>Get Business yearly</Button>
       </>
     )
   } else if (onSale) {

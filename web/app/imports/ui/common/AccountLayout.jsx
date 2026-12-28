@@ -134,6 +134,15 @@ export function FinePrint({ children = null, sx = NO_SX, ...props }) {
   )
 }
 
+// Who answers, under the buttons of a sign-in someone approves (an app, a command), and the team it will act for.
+export function SignedInAs({ user = null, team = null, sx = NO_SX }) {
+  return (
+    <FinePrint data-signed-in-as="" sx={{ overflowWrap: 'anywhere', ...sx }}>
+      Signed in as {user?.emails?.[0]?.address || 'you'}{team ? <>, for {team.name ? <b><bdi>{team.name}</bdi></b> : 'your team'}</> : ''}.
+    </FinePrint>
+  )
+}
+
 // Detail grouped with the copy above it: a quiet tinted panel.
 export function AccountNote({ children = null, sx = NO_SX, ...props }) {
   return (

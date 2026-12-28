@@ -57,9 +57,8 @@ test('every chat surface shows the meter’s refusal with its ways on inside the
   assert.match(review, /<PayNotice refusal=\{turn\.refusal\} from="draft" retry=\{onAgain\} inline \/>/)
   assert.match(review, /onAgain=\{\(\) => ask\(turn\.ask\)\}/)
   assert.match(read('imports/ui/components/TranscriptionText.jsx'), /<PayNotice refusal=\{refusalForViewer\(m, Meteor\.userId\(\)\)\} from="draft" inline \/>/)
-  // The buttons open the one pay sheet (usePaySheet().open) on their pane, with the retry; the sheet is where a person pays.
+  // The buttons open the one pay sheet on their pane (pressed in scripts/pay-sheet-mount.test.mjs); the sheet is where a person pays.
   const notice = read('imports/ui/components/PayNotice.jsx')
-  assert.match(notice, /open\(\{ action: item\.action, wallet: item\.wallet, reason, retry, from, choice: item\.choice \}\)/)
   assert.doesNotMatch(notice, /callAsync|confirmPayment|pro\.confirm/)
 })
 

@@ -170,12 +170,26 @@ const MUTATIONS = [
   // both ways out of the team, kept names (studentsKeep) or not
   ['named-access', 'server/sharing/access-publication.mjs', '...(former.length && { _id: { $nin: former } })', ''],
   // whom the owner named on a public slate with no link row keeps the name's role (methods/slate-role.mjs)
-  ['named-access', "server/methods/slateAccess.js", "$unset: { endedAt: '', endedWhy: '', endedRole: '', endedUntil: '' },", ""],
+  ['named-access', 'server/methods/slateAccess.js', "const ended = { endedAt: '', endedWhy: '', endedRole: '', endedUntil: '' }", "const ended = { nothing: '' }"],
   // an account that ends: its id goes from what it handed over, before the trash is read and after (moves meanwhile)
   ['account-private-rows', 'server/account-data/private-rows.mjs', "await forget(collection('slateTrash'), 'slate.formerOwnerId'),\n      await forget(collection('slates'), 'formerOwnerId'),", "await forget(collection('slateTrash'), 'slate.formerOwnerId'),"],
   ['account-private-rows', 'server/account-data/private-rows.mjs', "{ $pull: { teamGrantsBefore: { ownerId: userId } } }", "{ $set: {} }"],
   ['account-private-rows', 'server/account-data/private-rows.mjs', "await forget(collection('libraryItems'), 'sourceOwnerId'),", ""],
   ['account-private-rows', 'server/roster/held-slates.mjs', "[slateTrash, 'heldOwnerId'], ", ""],
+  ['named-team', 'server/library/core.mjs', 'const orgId = inTeam(await orgOf(principal))', 'const orgId = await orgOf(principal)'],
+  ['named-team', 'server/shapes/meteor.js', "if (visibility === 'team') requireNamedTeam(who.teamId, teamId, { here: true })", ''],
+  ['named-team', 'server/actions/shapes.mjs', "if (input.visibility === 'team') namedTeamOf(principal, ctx, who.teamId, { here: true })", ''],
+  ['named-team', 'server/methods/iconPacks.js', "if (iconPack.visibility === 'org') requireNamedTeam(user.orgId, iconPack.teamId, { here: true })", ''],
+  ['named-team', 'server/teams/from-slate-core.mjs', 'let orgId = inTeam(owner.orgId)', 'let orgId = owner.orgId'],
+  ['named-team', 'server/actions/team-from-slate.mjs', ', inTeam: inTeamOf(principal, ctx, { here: true })', ''],
+  ['named-team', 'server/teams/named-team.mjs', "return namedTeam(current, principal.teamId, { here })", 'return current || null'],
+  ['named-team', 'server/methods/canvas-conversation.js', 'this.connection.id, shownTeam(page)), PANE_ACTIONS', 'this.connection.id), PANE_ACTIONS'],
+  ['named-team', 'server/methods/canvas-conversation.js', 'const principal = sessionPrincipal(this.userId, this.connection.id, shownTeam(page))', 'const principal = sessionPrincipal(this.userId, this.connection.id)'],
+  ['named-team', 'server/teams/from-slate-core.mjs', 'let orgId = inTeam(owner.orgId)', 'let orgId = team ? inTeam(owner.orgId) : owner.orgId'],
+  ['named-team', 'server/teams/from-slate-core.mjs', 'orgId = await io.makeTeam(owner, name)', 'const orgId = await io.makeTeam(owner, name)'],
+  ['named-team', 'server/projects/core.mjs', '    inTeam(who.user.orgId)\n', ''],
+  ['remove-member', 'server/methods/team-member-slates.js', '  shownTeam(self, shownTeamId)\n', "  if (shownTeamId) shownTeam(self, shownTeamId)\n"],
+  ['remove-member', 'server/methods/team-member-slates.js', 'const orgId = shownTeam(self, teamId)', 'const orgId = self?.orgId'],
 ]
 
 mutationSuites(MUTATIONS)

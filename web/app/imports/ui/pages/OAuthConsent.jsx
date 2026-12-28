@@ -16,7 +16,7 @@ import { tokenPermissions } from '../../api/common/token-permissions.mjs'
 import { privacySignal } from '../../api/common/growth.mjs'
 import { connectSignInCopy, connectTitle } from '../../api/common/oauth-connect-copy.mjs'
 import SocialSignIn, { useSocialProviders } from '../social/SocialSignIn'
-import { AccountActions, AccountNote, AccountPage, AccountPanel, AccountSection, FinePrint, SPACE } from '../common/AccountLayout'
+import { AccountActions, AccountNote, AccountPage, AccountPanel, AccountSection, FinePrint, SignedInAs, SPACE } from '../common/AccountLayout'
 
 // /oauth/consent?request=<id>: an MCP app (Claude, ChatGPT, an editor) asked to act as this
 // person on the hosted MCP endpoint. The server checked the app and where it returns; the person
@@ -27,14 +27,22 @@ import { AccountActions, AccountNote, AccountPage, AccountPanel, AccountSection,
 // permission it asked for (adding photos) is a box the person may untick.
 // request.update: an app already connected asks for more (Profile → Developer, "Update access"); the page
 // lists what it has and asks only for the new permissions, and answering goes back to Profile → Developer.
+// request.forTeam: such an app was connected while the person was in no team, and is asked about for their team now;
+// request.team.why: the team's own rule against it, said in place of an Allow.
+// The team it will act for is the one the server names with the request (request.team), shown and sent back with the
+// answer: this page is outside <App/>, where nothing else says which team the person is in.
 // Signed out (or a guest), the page is the sign-in step itself: it says what is being connected ("Connect
 // Slatebox to Claude") and offers Continue with Google / GitHub / Microsoft right here, coming back to this
 // page; email sign-in and Create an account return here too (?oauth=). oauth-connect-copy.mjs has the words.
 export default function OAuthConsent() {
   const [query] = useSearchParams()
   const requestId = query.get('request') || ''
-  const { user, loggingIn } = useTracker(() => ({ user: Meteor.user(), loggingIn: Meteor.loggingIn() }), [])
-  const [request, setRequest] = React.useState(undefined)
+  const { user, userId, loggingIn } = useTracker(() => ({ user: Meteor.user(), userId: Meteor.userId() || null, loggingIn: Meteor.loggingIn() }), [])
+  // What the server said of the request, and to whom: someone who signs in on this page asks again, for their own team.
+  const [told, setTold] = React.useState(null)
+  const asked = `${requestId} ${userId || ''}`
+  const request = told?.asked === asked ? told.found : undefined
+  const waits = loggingIn && !userId
   const [chosen, setChosen] = React.useState([])
   const [busy, setBusy] = React.useState(false)
   const [error, setError] = React.useState('')
@@ -44,24 +52,26 @@ export default function OAuthConsent() {
   const providers = useSocialProviders()
 
   React.useEffect(() => {
+    if (waits) return undefined
     let live = true
+    setError('')
     Meteor.callAsync(CONSTANTS.methods.oauth.describe, { requestId })
       .then((found) => {
         if (!live) return
-        setRequest(found)
+        setTold({ asked, found })
         setChosen(found ? found.scopes : [])
       })
       .catch((requestError) => live && setError(requestError.reason || requestError.message))
     return () => {
       live = false
     }
-  }, [requestId])
+  }, [asked, waits])
 
   const answer = async (allow) => {
     setBusy(true)
     setError('')
     try {
-      const decided = await Meteor.callAsync(CONSTANTS.methods.oauth.decide, { requestId, allow, scopes: chosen, quiet: privacySignal() })
+      const decided = await Meteor.callAsync(CONSTANTS.methods.oauth.decide, { requestId, allow, scopes: chosen, teamId: request.team && request.team.id, quiet: privacySignal() })
       window.location.assign(decided.redirectTo)
     } catch (requestError) {
       setError(requestError.reason || requestError.message)
@@ -108,6 +118,38 @@ export default function OAuthConsent() {
           <Button variant="contained" onClick={() => answer(false)} disabled={busy}>{request.update ? 'Go back' : `Go back to ${request.client.name}`}</Button>
         </AccountActions>
         <FinePrint sx={{ mt: SPACE.text }}>Signed in as {user.emails?.[0]?.address || user.profile?.firstName || 'you'}.</FinePrint>
+      </AccountSection>
+    )
+  } else if (request.forTeam) {
+    const team = request.team.name || 'your team'
+    const held = tokenPermissions.filter(({ scope }) => request.held.includes(scope))
+    body = (
+      <AccountSection title={`Let ${request.client.name} act for ${team}?`}>
+        <Typography>You connected it before you joined {team}.</Typography>
+        {request.team.why ? <Typography data-team-rule="">{request.team.why}</Typography> : (
+          <>
+            <Typography>
+              If you allow it, it can also do what is for the whole team: share things with everyone in {team}, and change the
+              team’s settings where you may. It keeps the permissions it has, and never does more than you may do yourself.
+            </Typography>
+            {held.length > 0 && (
+              <AccountNote>
+                <Typography variant="subtitle2">Its permissions</Typography>
+                <FinePrint>{held.map(({ label }) => label).join(' · ')}</FinePrint>
+              </AccountNote>
+            )}
+            <Typography>
+              From then on it works only while {team} is the team you are in, and stops if you leave it. You can disconnect it at
+              any time in Profile → Developer.
+            </Typography>
+          </>
+        )}
+        {error && <Alert severity="error">{error}</Alert>}
+        <AccountActions>
+          {!request.team.why && <Button variant="contained" onClick={() => answer(true)} disabled={busy}>Allow</Button>}
+          <Button variant="outlined" onClick={() => answer(false)} disabled={busy}>{request.team.why ? 'Go back' : 'Not now'}</Button>
+        </AccountActions>
+        <SignedInAs user={user} team={request.team} sx={{ mt: SPACE.text }} />
       </AccountSection>
     )
   } else if (request.update) {
@@ -162,7 +204,7 @@ export default function OAuthConsent() {
               Not now
             </Button>
           </AccountActions>
-          <FinePrint sx={{ mt: SPACE.text }}>Signed in as {user.emails?.[0]?.address || 'you'}.</FinePrint>
+          <SignedInAs user={user} team={request.team} sx={{ mt: SPACE.text }} />
         </AccountSection>
       </>
     )
@@ -225,7 +267,7 @@ export default function OAuthConsent() {
               Deny
             </Button>
           </AccountActions>
-          <FinePrint sx={{ mt: SPACE.text }}>Signed in as {user.emails?.[0]?.address || 'you'}.</FinePrint>
+          <SignedInAs user={user} team={request.team} sx={{ mt: SPACE.text }} />
         </AccountSection>
       </>
     )
@@ -283,7 +325,7 @@ export default function OAuthConsent() {
               Deny
             </Button>
           </AccountActions>
-          <FinePrint sx={{ mt: SPACE.text }}>Signed in as {user.emails?.[0]?.address || 'you'}.</FinePrint>
+          <SignedInAs user={user} team={request.team} sx={{ mt: SPACE.text }} />
         </AccountSection>
       </>
     )

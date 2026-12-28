@@ -127,7 +127,7 @@ async function setup(t, { settings: extra = {} } = {}) {
       ...(scope !== undefined && { scope }), ...(resource && { resource }),
     });
     if (started.status !== 302 || !requestIdOf(started.location)) return { started };
-    const decided = await core.decide({ requestId: requestIdOf(started.location), user: user(as), allow: true });
+    const decided = await core.decide({ requestId: requestIdOf(started.location), user: user(as), allow: true, teamId: null });
     const back = new URL(decided.redirectTo);
     const tokens = await tokenRequest({ grant_type: "authorization_code", client_id: clientId, code: back.searchParams.get("code"), code_verifier: verifier, redirect_uri: redirect });
     return { started, back, tokens: tokens.body, status: tokens.status };
@@ -321,7 +321,7 @@ test("the person may untick photos on the consent page: the viewer then reads on
   const started = await authorize({ response_type: "code", client_id: VIEWER_CLIENT_ID, redirect_uri: APP_REDIRECT, code_challenge: challenge, code_challenge_method: "S256", scope: "slates:read slates:add-photo" });
   const requestId = new URL(started.location, "https://x.test").searchParams.get("request");
   assert.deepEqual((await core.describeRequest(requestId)).scopes, ["slates:read", "slates:add-photo"]);
-  const decided = await core.decide({ requestId, user: user("owner"), allow: true, scopes: ["slates:read"] });
+  const decided = await core.decide({ requestId, user: user("owner"), allow: true, teamId: null, scopes: ["slates:read"] });
   const code = new URL(decided.redirectTo).searchParams.get("code");
   const tokens = await tokenRequest({ grant_type: "authorization_code", client_id: VIEWER_CLIENT_ID, code, code_verifier: verifier, redirect_uri: APP_REDIRECT });
   assert.equal(tokens.body.scope, "slates:read");

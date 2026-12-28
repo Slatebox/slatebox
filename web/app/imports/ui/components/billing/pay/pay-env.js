@@ -1,6 +1,7 @@
 import { Meteor } from 'meteor/meteor'
 import CONSTANTS from '../../../../api/common/constants'
 import { isStudentAccount } from '../../../../api/common/classroom.mjs'
+import { pageTeam } from '../../../common/page-team'
 
 // Where the sheet takes payments, and the server calls that make a payment session. The server
 // computes public.stripe.inApp at startup (pay-settings.mjs): false is today's redirect (the kill
@@ -24,13 +25,18 @@ export const paymentsHere = () => Meteor.settings.public.payments?.cloud === tru
 // or interval or an expired session. Session creation is idempotent per attempt on the server.
 export const newAttempt = () => (globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : null)
 
+/** The team the page has now (null: none): what a payment for "the team" is asked for, unless the surface that opened the sheet shows one. */
+export const teamHere = pageTeam
+
+// teamId: the team this payment is for, kept from when the sheet opened: the server takes it only while it is still the
+// person's current one (server/teams/named-team.mjs).
 /** → { ui:'elements', clientSecret, sessionId } | { ui:'hosted', url, sessionId } (the server decides). */
-export function makeSession({ action, wallet, choice, attemptId, ui }) {
+export function makeSession({ action, wallet, teamId, choice, attemptId, ui }) {
   if (action === 'pro') return Meteor.callAsync(CONSTANTS.methods.pro.checkout, { interval: choice?.interval === 'year' ? 'year' : 'month', ui, ...(attemptId && { attemptId }) })
-  if (action === 'topup') return Meteor.callAsync(CONSTANTS.methods.wallet.createTopUp, { amountCents: choice?.amountCents, wallet: wallet === 'team' ? 'team' : 'me', ui, ...(attemptId && { attemptId }) })
-  // a team's Slatebox Business: the team is the caller's own (server/methods/business.js). endPro: the
+  if (action === 'topup') return Meteor.callAsync(CONSTANTS.methods.wallet.createTopUp, { amountCents: choice?.amountCents, wallet: wallet === 'team' ? 'team' : 'me', ...(wallet === 'team' && { teamId }), ui, ...(attemptId && { attemptId }) })
+  // a team's Slatebox Business: teamId is the caller's own team (server/methods/business.js). endPro: the
   // caller's own live Pro ends with it (on unless they untick it; the server ignores it without live Pro)
-  if (action === 'business') return Meteor.callAsync(CONSTANTS.methods.business.checkout, { interval: choice?.interval === 'year' ? 'year' : 'month', ui, endPro: choice?.endPro !== false, ...(attemptId && { attemptId }) })
+  if (action === 'business') return Meteor.callAsync(CONSTANTS.methods.business.checkout, { interval: choice?.interval === 'year' ? 'year' : 'month', teamId, ui, endPro: choice?.endPro !== false, ...(attemptId && { attemptId }) })
   if (action === 'card') return Meteor.callAsync(CONSTANTS.methods.pro.cardSession, { ...(attemptId && { attemptId }) })
   return Promise.reject(Object.assign(new Error('nothing to pay'), { error: 'invalid', reason: 'There is nothing to pay for here.' }))
 }

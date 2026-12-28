@@ -140,7 +140,7 @@ for (const [where, View, given] of panels) {
   test(`${where}: the first drawing is on the slate at once: no Keep, no lock, Undo and Make it again under what it says`, async (t) => {
     await open(t, View, given, 'draw a flow from order to pay')
     await settle(() => button(LANDED_WORDS.undo))
-    assert.match(named('canvasConversation.preview')[0].at(-1)?.lands, /^[A-Za-z0-9]{17}$/, 'asked for on an empty slate, by a name of its own')
+    assert.match(named('canvasConversation.preview')[0][5]?.lands, /^[A-Za-z0-9]{17}$/, 'asked for on an empty slate, by a name of its own')
     assert.deepEqual(named('canvasConversation.land').map(([, ...at]) => at), [['share1', 'p1']])
     assert.equal(named('canvasConversation.keep').length, 0)
     assert.ok(!button('Keep changes') && !button('Discard'), 'nothing to decide')
@@ -183,7 +183,7 @@ for (const [where, View, given] of panels) {
     await settle(() => button(LANDED_WORDS.undo))
     assert.equal(named('canvasConversation.preview').length, 2)
     assert.equal(named('canvasConversation.preview')[1][2], named('canvasConversation.preview')[0][2], 'the same words')
-    assert.notEqual(named('canvasConversation.preview')[1].at(-1).lands, named('canvasConversation.preview')[0].at(-1).lands, 'and another request')
+    assert.notEqual(named('canvasConversation.preview')[1][5].lands, named('canvasConversation.preview')[0][5].lands, 'and another request')
     assert.deepEqual(steps, ['undo'], 'it was off already')
   })
 
@@ -266,7 +266,7 @@ for (const [where, View, given] of panels) {
     server.preview = () => drawn('p1', ['Order', 'Pay'], { lands: undefined })
     await act(async () => getDefaultStore().set(agentStarterRun, { nonce: Math.random(), shareId: 'share1', text: 'draw a flow from order to pay' }))
     await settle(() => button('Keep changes'))
-    assert.ok(!named('canvasConversation.preview')[0].at(-1)?.lands)
+    assert.ok(!named('canvasConversation.preview')[0][5]?.lands)
     assert.equal(named('canvasConversation.land').length, 0)
   })
 }

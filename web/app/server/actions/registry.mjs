@@ -481,7 +481,7 @@ export function createRegistry({
     return withAuditContext({ principal: caller || null, actionId: id, recorded: [], pending: [] }, (context) => runAction(context, caller, id, rawInput, options))
   }
 
-  async function runAction(context, caller, id, rawInput = {}, { idempotencyKey, projectKey = null, inPage = false, file = null, ownPage = false, asSeen = false, fence = null } = {}) {
+  async function runAction(context, caller, id, rawInput = {}, { idempotencyKey, projectKey = null, teamId, inPage = false, file = null, ownPage = false, asSeen = false, fence = null } = {}) {
     const action = byId.get(id)
     if (!action) throw problem(404, 'unknown_action', 'There is no such action.')
     const meta = {}
@@ -523,7 +523,7 @@ export function createRegistry({
         throw problem(400, 'invalid_request', invalid.message, { details: { field: invalid.path } })
       const key = readKey(action, mode, idempotencyKey)
       // fence(slate): asked of the slate in the very save (exec/landing.mjs); no caller from outside can hand one in
-      const ctx = { action, deps: fence ? { ...deps, saveCore: fencedCore(deps.saveCore, fence) } : deps, mode, now, idempotencyKey: key, projectKey, inPage, resource: null,
+      const ctx = { action, deps: fence ? { ...deps, saveCore: fencedCore(deps.saveCore, fence) } : deps, mode, now, idempotencyKey: key, projectKey, teamId, inPage, resource: null,
         // the fields the caller sent themselves, without the defaults filled in above
         given: Object.keys(given).filter((name) => given[name] !== undefined),
         // a file the person's own page sent beside the input, as bytes (diagram-import/road.mjs); nobody else can hand one in
@@ -589,6 +589,11 @@ export function createRegistry({
     } catch (error) {
       audit.discard(context)
       const actionError = toActionError(error, action.failure)
+      // a token made in no team, for the team its person is in now (teams/named-team.mjs): with that team's name and rule
+      if (actionError.inTeam && deps.teamOfApps) {
+        const team = await deps.teamOfApps({ userId: context.principal.userId, orgId: actionError.inTeam.orgId }).catch(() => null)
+        if (team) actionError.message = actionError.inTeam.say({ team: team.name, why: team.why })
+      }
       if (actionError.status >= 500 && actionError !== error) {
         try {
           logFailure(id, error)

@@ -208,7 +208,7 @@ test('the team\'s open payment pages are ended as its deletion begins, nobody el
   sessions.set('cs_4', { id: 'cs_4', status: 'open', metadata: { product: 'business', orgId: 'U' } })
   part = async () => {
     part = async () => {}
-    await assert.rejects(meteor.call('wallet.createTopUp', as('olga'), { amountCents: 1000, wallet: 'team' }), { error: 'closed', reason: 'This team is being deleted, so its balance cannot be topped up.' })
+    await assert.rejects(meteor.call('wallet.createTopUp', as('olga'), { amountCents: 1000, wallet: 'team', teamId: 'T' }), { error: 'closed', reason: 'This team is being deleted, so its balance cannot be topped up.' })
   }
   assert.equal((await remove()).success, true)
   assert.deepEqual([expired, made], [['cs_1', 'cs_3'], 0])

@@ -1,5 +1,6 @@
 import { defineAction } from './registry.mjs'
 import { connectionInput, requireLevelScope } from './ai-schemas.mjs'
+import { inTeamOf } from '../teams/named-team.mjs'
 
 // Test connection. It changes nothing (readOnly), but it reaches an outside address (openWorld)
 // and may carry a key, so it is a POST.
@@ -45,8 +46,8 @@ export default defineAction({
     required: ['ok', 'reachable', 'tools', 'message'],
   },
   precheck: (principal, input) => requireLevelScope(principal, input.level),
-  handler: async (principal, input, { deps }) => {
+  handler: async (principal, input, ctx) => {
     requireLevelScope(principal, input.level)
-    return deps.ai.check(principal.userId, input)
+    return ctx.deps.ai.check(principal.userId, input, { inTeam: inTeamOf(principal, ctx, { here: true }) })
   },
 })

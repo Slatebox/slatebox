@@ -94,7 +94,7 @@ for (const [name, view] of Object.entries(VIEWS)) test.describe(name, () => {
     // what a changed preview looks like, as this server makes one
     const other = await page.evaluate((id) => window.Meteor.callAsync('nativeCanvas.preview', id, 'Plan → Build → Test → Ship', []), shareId)
     for (const method of PREVIEWS) answers[method] = (...params) => {
-      const change = params.at(-1)?.revise
+      const change = params[4]?.revise
       if (!change) return undefined
       revised.push({ change, words: params[1] })
       if (/fail/.test(params[1])) return refuse('unavailable', 'The agent could not do that.')
@@ -156,7 +156,7 @@ for (const [name, view] of Object.entries(VIEWS)) test.describe(name, () => {
       await new Promise((done) => setTimeout(done, 400))
       await route.fulfill({ json: { result: { id: `att_${String(sent).padStart(24, 'a')}`, name: said.name, kind: 'document', type: 'application/pdf', size: 900 } } })
     })
-    const seen = await standIn(page, Object.fromEntries(PREVIEWS.map((method) => [method, (...params) => (params.at(-1)?.files ? { reply: 'It lists three services.' } : undefined)])))
+    const seen = await standIn(page, Object.fromEntries(PREVIEWS.map((method) => [method, (...params) => (params[4]?.files ? { reply: 'It lists three services.' } : undefined)])))
     await emptySlate(page)
     const clip = panel(page).locator('[data-attach]')
     expect(await inSight(clip)).toBe(true)
@@ -180,7 +180,7 @@ for (const [name, view] of Object.entries(VIEWS)) test.describe(name, () => {
     await shot(page, `${name}-9-asked`)
     await answers.first().click()
     await expect(panel(page).locator('[data-conversation]')).toContainText('It lists three services.', { timeout: 30000 })
-    expect(seen.asked.at(-1).params.at(-1).files).toEqual([`att_${'1'.padStart(24, 'a')}`])
+    expect(seen.asked.at(-1).params[4].files).toEqual([`att_${'1'.padStart(24, 'a')}`])
     // one that can't be read is said in words, and nothing goes up
     const before = sent
     await panel(page).locator('[data-attach-input]').setInputFiles([{ name: 'song.mp3', mimeType: 'audio/mpeg', buffer: Buffer.from('x') }])

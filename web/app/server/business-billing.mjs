@@ -20,6 +20,7 @@ import { educationActive } from '../imports/api/education/entitlement.mjs'
 import { isStaffMode } from '../imports/api/education/staff-mode.mjs'
 import { SHEET_INTEGRATION, attemptPart, checkUi, checkoutMinute, sessionAnswer, sessionUi } from './pay-attempt.mjs'
 import { cancelUnlinked, probeMetadata, reportUnlinked } from './unlinked-subscriptions.mjs'
+import { isMemberOf } from './teams/memberships.mjs'
 import { businessActive } from '../imports/api/business/membership.mjs'
 import { BUSINESS_PRICES } from '../imports/api/business/catalog.mjs'
 
@@ -516,7 +517,7 @@ export function unusedCredit(invoice) {
  * move is claimed on the person's account first (pro.moveToBusiness), the cancel and the credit
  * have idempotency keys, and a credit already on the team's account is never added twice.
  *
- * deps.proMove: { findUser(userId) → { _id, orgId, pro } | null,
+ * deps.proMove: { findUser(userId) → { _id, orgId, isOrgOwner, teams, pro } | null,
  *                 claim(userId, proSubscriptionId, record, { staleBefore }) → boolean (atomic: only one runs),
  *                 finish(userId, proSubscriptionId, fields) , syncPro(subscriptionId, userId) }
  * → { moved: boolean, reason?, creditCents? }
@@ -540,10 +541,10 @@ export async function moveBuyerPro(deps, sub) {
   }
   let move = record
   if (!resumed) {
-    // the buyer must still be in the team: one who left or was removed before Business came on keeps
+    // the buyer must still be in the team (whichever of their teams they are switched to): one who left or was removed before Business came on keeps
     // their Pro, and its unused time never goes to a team they are not in (a move already started
     // is finished: its Pro has ended)
-    if (user.orgId !== orgId) {
+    if (!isMemberOf(user, orgId)) {
       await store.audit({ type: 'pro-move-skipped', reason: 'not-in-team', orgId, userId, subscriptionId: sub.id, proSubscriptionId })
       return { moved: false, reason: 'not-in-team' }
     }

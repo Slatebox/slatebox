@@ -12,7 +12,7 @@ import { useNavigate } from '../../../router'
 import { allowance } from '../../../jotai/atoms'
 import { awaitsVerification, canClose } from './sheet-machine.mjs'
 import { businessBrings, liveIncluded, liveWaits, sheetHeader, tryNow, welcomeCopy } from './pay-copy.mjs'
-import { makeSession, newAttempt, payUi } from './pay-env'
+import { makeSession, newAttempt, payUi, teamHere } from './pay-env'
 import { CheckList, SheetBody, SheetFooter, SheetHeader, visuallyHidden } from './SheetParts'
 import ProPane from './ProPane'
 import BusinessPane from './BusinessPane'
@@ -70,13 +70,13 @@ export default function PaySheet({ state, dispatch }) {
   // a change (a quick change of mind makes one). The cleanup clears the timer, so a remount still makes one.
   useEffect(() => {
     if (state.stage !== 'preparing' || !state.request) return undefined
-    const { action, wallet } = state.request
+    const { action, wallet, teamId } = state.request
     const { attemptId, choice } = state
     const delay = state.quick ? 0 : 250
     let live = true
     const timer = setTimeout(async () => {
       try {
-        const answer = await makeSession({ action, wallet, choice, attemptId, ui: 'elements' })
+        const answer = await makeSession({ action, wallet, teamId, choice, attemptId, ui: 'elements' })
         if (live) dispatch({ type: 'session', attemptId, ...answer })
       } catch (err) {
         if (!live) return
@@ -129,7 +129,7 @@ export default function PaySheet({ state, dispatch }) {
   ) : null
   const choose = choice => dispatch({ type: 'change', choice, attemptId: newAttempt() })
   // the Business pane's team step made the team: the same choice again, with a new session for the team
-  const teamMade = () => dispatch({ type: 'change', choice: state.choice || { interval: 'month' }, attemptId: newAttempt() })
+  const teamMade = teamId => dispatch({ type: 'change', teamId, choice: state.choice || { interval: 'month' }, attemptId: newAttempt() })
   // the email is confirmed now: the payment the server refused for it, asked for again in this sheet
   const verified = () => { dispatch({ type: 'verified', attemptId: newAttempt() }); announce('Opening payment') }
   // Your Pro: open another pane (Get Pro, the card, Business for a team), and read meter.summary again after a change
@@ -138,7 +138,7 @@ export default function PaySheet({ state, dispatch }) {
     if (action === 'business') return { interval: summary?.proState?.interval === 'year' ? 'year' : 'month', endPro: true }
     return null
   }
-  const openPane = action => dispatch({ type: 'open', request: { action, from: action === 'card' ? 'manage' : 'profile', surface: 'manage' }, attemptId: newAttempt(), choice: paneChoice(action), inApp: payUi().inApp })
+  const openPane = action => dispatch({ type: 'open', request: { action, teamId: summary?.teamId || teamHere(), from: action === 'card' ? 'manage' : 'profile', surface: 'manage' }, attemptId: newAttempt(), choice: paneChoice(action), inApp: payUi().inApp })
   const refresh = async () => {
     const fresh = await Meteor.callAsync(CONSTANTS.methods.meter.summary).catch(() => null)
     if (fresh) setAllowance(fresh)

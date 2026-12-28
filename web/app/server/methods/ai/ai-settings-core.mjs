@@ -26,6 +26,7 @@ import { keyFingerprint } from '../../ai-control/keys.mjs'
 import { PROVIDER_PRESETS } from '../../ai-control/provider-presets.mjs'
 import { KEYS_AT_A_TIME } from '../../metering/key-box.mjs'
 import { withoutTrailingSlashes } from '../../../imports/api/common/trailing-slashes.mjs'
+import { everyTeam } from '../../teams/named-team.mjs'
 
 export { keyFingerprint }
 
@@ -264,12 +265,14 @@ export function createAISettings({
 
   // ---------- write ----------
   const ownOff = () => problem(403, 'forbidden', 'This server uses the AI its administrator set up. Own AI providers are turned off.')
-  async function authorize(user, level, { removeOnly = false } = {}) {
+  // inTeam(current): for a team's settings, throws unless the caller asked for this team (teams/named-team.mjs)
+  async function authorize(user, level, { removeOnly = false, inTeam = everyTeam } = {}) {
     if (level === 'me') {
       if (!removeOnly && !(await serverState()).ownProviders) throw ownOff()
       return ownerFor('me', user)
     }
     if (level === 'team') {
+      inTeam(user.orgId)
       if (!user.orgId) throw problem(403, 'forbidden', 'You are not in a team.')
       if (!(await isTeamAdmin(user))) throw problem(403, 'forbidden', 'Only a team admin can change the team\'s AI.')
       if (!removeOnly && !(await serverState()).ownProviders) throw ownOff()
@@ -374,12 +377,12 @@ export function createAISettings({
   }
   const actorFor = (userId, actor) => actor || { userId, principal: 'person', via: 'ddp' }
 
-  async function update(userId, input, { actor = null } = {}) {
+  async function update(userId, input, { actor = null, inTeam = everyTeam } = {}) {
     const user = await signedIn(userId)
     const level = input.level
     if (!RULE_LEVEL[level]) throw invalid('level is me, team or server.')
     const removeOnly = Boolean(input.remove?.length) && !input.connections?.length && !input.use && input.ownProviders === undefined
-    const owner = await authorize(user, level, { removeOnly })
+    const owner = await authorize(user, level, { removeOnly, inTeam })
     if (level === 'server' && (input.connections?.length || input.remove?.length || input.use)) throw invalid(`${ADMIN_PAGE} At the server level, ai.update only turns own AI on or off (ownProviders).`)
     if (input.ownProviders !== undefined && level !== 'server') throw invalid('ownProviders is a server setting.')
     if (input.connections?.length) takeSave(user._id)
@@ -434,11 +437,12 @@ export function createAISettings({
   }
 
   // ---------- Test connection (a person's or team's own) ----------
-  async function checkOne(userId, input) {
+  async function checkOne(userId, input, { inTeam = everyTeam } = {}) {
     const user = await signedIn(userId)
     const level = input.level || 'me'
     if (!RULE_LEVEL[level]) throw invalid('level is me, team or server.')
     if (level === 'server') throw invalid(`${ADMIN_PAGE} Test a key there (ai.keys.test).`)
+    if (level === 'team') inTeam(user.orgId)
     if (level === 'team' && !user.orgId) throw problem(403, 'forbidden', 'You are not in a team.')
     if (level === 'team' && !input.name && !(await isTeamAdmin(user))) throw problem(403, 'forbidden', 'Only a team admin can test a new connection for the team.')
     // an administrator turning own AI off also stops testing new endpoints from this server

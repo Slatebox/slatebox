@@ -34,7 +34,7 @@ const left = async (name) => (await db[name].find({}).toArray()).map((row) => ro
 const WAYS = {
   'their own delete': { more: {}, go: () => meteor.call('users.delete', { userId: 'sam', connection }) },
   // (removing someone from a team deletes only an account the invitation made, nobody ever signed in to and that owns nothing)
-  'an admin removes an invitation never accepted': { more: { orgId: 'team1', teams: [team], emails: [{ address: 'Sam@Example.com', verified: false }, { address: 'sam@work.example', verified: false }], neverUsed: { madeBy: 'invitation', orgId: 'team1', at: new Date(0) } }, go: () => meteor.call('organizations.removeMember', { userId: 'boss' }, 'sam') },
+  'an admin removes an invitation never accepted': { more: { orgId: 'team1', teams: [team], emails: [{ address: 'Sam@Example.com', verified: false }, { address: 'sam@work.example', verified: false }], neverUsed: { madeBy: 'invitation', orgId: 'team1', at: new Date(0) } }, go: () => meteor.call('organizations.removeMember', { userId: 'boss' }, 'sam', { teamId: 'team1' }) },
   // deleting the team keeps the account (1224); its own delete afterwards takes the copies
   'their team is deleted, then their own delete': { more: { orgId: 'team1', isOrgOwner: true, teams: [{ ...team, owner: true }] }, alone: true, go: async () => {
     assert.equal((await meteor.call('organizations.deleteTeam', { userId: 'sam', connection }, 'team1')).teamOnly, true)
@@ -102,7 +102,7 @@ for (const how of [undefined, { chatStays: true }]) {
 for (const [what, teams] of [['in another team too', [team, { orgId: 'team2' }]], ['in this team only', [team]]]) {
   test(`a member ${what} keeps their account, and everything kept for it`, async () => {
     await world({ more: { orgId: 'team1', teams } })
-    await meteor.call('organizations.removeMember', { userId: 'boss' }, 'sam')
+    await meteor.call('organizations.removeMember', { userId: 'boss' }, 'sam', { teamId: 'team1' })
     assert.ok(await db.users.findOne({ _id: 'sam' }))
     assert.equal((await left('outboundMail')).length, 6)
     assert.deepEqual([await left('growthPeople'), await left('personalizedTips')], [['other', 'sam', 'sams-guest'], ['other', 'sam']])

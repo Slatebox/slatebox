@@ -32,6 +32,7 @@ import { API_TOKEN_SCOPES, hashApiToken } from '../api-token-core.mjs'
 import { ClientHousekeepingError, UNUSED_CLIENT_DAYS, createClientHousekeeping } from './client-housekeeping.mjs'
 import { isStudentAccount, STUDENT_APP_ASKS } from '../../imports/api/common/classroom.mjs'
 import { withoutTrailingSlashes } from '../../imports/api/common/trailing-slashes.mjs'
+import { namedTeam } from '../teams/named-team.mjs'
 
 export const ACCESS_TOKEN_SECONDS = 60 * 60
 export const REFRESH_TOKEN_SECONDS = 30 * 24 * 60 * 60
@@ -165,8 +166,10 @@ const consentError = (code, message) => Object.assign(new Error(message), { code
 // secretHash, refreshSeconds, rotateRefresh } or null when it is off }.
 // offeredScopes: the scopes a token may hold on this server (the registry's neededScopes: no recipes:* or live:*
 // on a server without the enterprise code), read per request; the whole vocabulary when not given.
+// teamName(orgId) → what the consent page calls the person's team. teamRefusal({ userId, orgId }) → why an app connected before
+// this person joined that team may not be allowed for it (words), or null.
 // unusedClientDays: how long a registered client with no live connection is kept (client-housekeeping.mjs).
-export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTokens, users, origin, errors, firstParty = [], integrations = null, offeredScopes = () => API_TOKEN_SCOPES, onConnect = null, unusedClientDays = UNUSED_CLIENT_DAYS, now = Date.now, randomBytesImpl = randomBytes }) {
+export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTokens, users, origin, errors, firstParty = [], integrations = null, offeredScopes = () => API_TOKEN_SCOPES, onConnect = null, unusedClientDays = UNUSED_CLIENT_DAYS, teamName = async () => null, teamRefusal = async () => null, now = Date.now, randomBytesImpl = randomBytes }) {
   const urls = oauthUrls(origin)
   const random = (bytes) => randomBytesImpl(bytes)
   const seconds = () => Math.floor(now() / 1000)
@@ -316,11 +319,27 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
     return Boolean(account && !account.isAnonymous && !account.isDisabled && !isStudentAccount(account))
   }
 
-  // The team a new access token acts for: the person's current team when the app is connected
-  // (server/teams memberships.mjs tokenTeamRefusal), null for a person in no team.
+  // The team a new access token acts for: the person's current team as they allow the app (decide; kept in the code,
+  // so a change of team before the app takes the token changes nothing), null for a person in no team
+  // (server/teams memberships.mjs tokenTeamRefusal).
   async function currentTeam(userId) {
     const account = await users.findOneAsync({ _id: userId }, { fields: { orgId: 1 } })
     return typeof account?.orgId === 'string' && account.orgId ? account.orgId : null
+  }
+
+  const saysNoTeam = (row) => typeof row.orgId !== 'string' || !row.orgId
+
+  // The person's team for a connection made while they were in none: { id, name, why }, why being the team's rule against
+  // it (words), or null when they are in no team.
+  async function teamToAllow(userId) {
+    const team = await teamShown(userId)
+    return team && { ...team, why: (await teamRefusal({ userId, orgId: team.id })) || null }
+  }
+
+  // The team the consent page names, and sends back with a yes (decide): { id, name }, or null for a person in no team.
+  async function teamShown(userId) {
+    const id = await currentTeam(userId)
+    return id && { id, name: (await teamName(id)) || null }
   }
 
   const revokeWhere = (selector) => apiTokens.updateAsync({ ...selector, revokedAt: null }, { $set: { revokedAt: now() } })
@@ -435,6 +454,8 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
         throw new InvalidGrantError('The authorization code was already used.')
       }
       if (row.expiresAt <= now()) throw new InvalidGrantError('The authorization code has expired.')
+      // allowed on a server from before codes kept the team, minutes ago
+      if (row.orgId === undefined) throw new InvalidGrantError('Slatebox was updated while this app was connecting. Connect it again.')
       if (redirectUri !== undefined && redirectUri !== row.redirectUri) throw new InvalidGrantError('redirect_uri does not match the authorization request.')
       if (resource && !sameResource(resource.href, row.resource)) throw new InvalidTargetError(`This code is for ${row.resource}.`)
       if (!(await codes.updateAsync({ _id: codeHash, usedAt: null }, { $set: { usedAt: now() } }))) {
@@ -450,7 +471,7 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
       const access = stable ? stableAccess(integration, refresh.value, 0) : mint('sbo')
       const doc = {
         userId: row.userId,
-        orgId: await currentTeam(row.userId),
+        orgId: row.orgId,
         kind: 'oauth',
         name: (await clientsStore.getClient(client.client_id))?.client_name || 'An MCP app',
         clientId: client.client_id,
@@ -576,25 +597,28 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
     return UPDATE_SCOPES.filter((scope) => offered.includes(scope) && !held.includes(scope) && (row.resource !== urls.directoryResource || DIRECTORY_SCOPES.includes(scope)))
   }
 
-  // The person's connections that lack a default permission they may add: [{ id, name, missing }], for the
-  // "Update access" notice in Profile → Developer.
+  // The person's connections that lack a default permission they may add, or that were made while the person was in no
+  // team: [{ id, name, missing, team }], for the notices in Profile → Developer. team: teamToAllow, only on the latter.
   async function connectionsMissingAccess(userId) {
     if (typeof userId !== 'string' || !userId) return []
     const rows = await apiTokens.find({ userId, kind: 'oauth', revokedAt: null }).fetchAsync()
-    return rows
-      .filter((row) => row.refreshExpiresAt > now() && !reserved(row.clientId))
-      .map((row) => ({ id: row._id, name: row.name, missing: addableTo(row).filter((scope) => DEFAULT_SCOPES.includes(scope)) }))
-      .filter((row) => row.missing.length)
+    const mine = rows.filter((row) => row.refreshExpiresAt > now() && !reserved(row.clientId))
+    const team = mine.some(saysNoTeam) ? await teamToAllow(userId) : null
+    return mine
+      .map((row) => ({ id: row._id, name: row.name, missing: addableTo(row).filter((scope) => DEFAULT_SCOPES.includes(scope)), ...(team && saysNoTeam(row) && { team }) }))
+      .filter((row) => row.missing.length || row.team)
   }
 
   // Starts an update: a request the consent page shows (/oauth/consent?request=<id>), for the scopes asked
   // (none: the default ones it lacks), narrowed to what the connection may add. Nothing changes until the Allow.
-  async function requestUpdate({ user, connectionId, scopes }) {
+  // teamId: instead, for the team the page shows, a connection made while the person was in none.
+  async function requestUpdate({ user, connectionId, scopes, teamId }) {
     if (!user?._id) throw consentError('sign_in_required', 'Sign in to Slatebox to update an app.')
     if (user.isAnonymous) throw consentError('guest_account', 'Guest accounts cannot connect apps. Create an account or sign in first.')
     if (isStudentAccount(user)) throw consentError('classroom_blocked', STUDENT_APP_ASKS)
     const row = await connectionOf(user._id, connectionId)
     if (!row) throw consentError('not_connected', 'That app is not connected to your account. Connect it again from the app.')
+    if (teamId !== undefined) return askedOf(user, row, { scopes: [], forTeam: await allowedTeam(user._id, row, teamId) })
     const addable = addableTo(row)
     const asked = Array.isArray(scopes) && scopes.length ? addable.filter((scope) => scopes.includes(scope)) : addable.filter((scope) => DEFAULT_SCOPES.includes(scope))
     if (!asked.length) {
@@ -605,6 +629,20 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
         throw consentError('not_offered', `${row.name} can't be given that permission here.`)
       throw consentError('nothing_to_add', `${row.name} already has that access.`)
     }
+    return askedOf(user, row, { scopes: asked })
+  }
+
+  // The team this connection may be allowed for now, or a refusal: the one the page named, while it is the person's
+  // current one, the connection says none yet, and the team's own rule lets it.
+  async function allowedTeam(userId, row, teamId) {
+    const orgId = namedTeam(await currentTeam(userId), teamId, { refuse: consentError, here: true })
+    if (!orgId || !saysNoTeam(row)) throw consentError('nothing_to_add', `There is no team to allow ${row.name} for.`)
+    const why = await teamRefusal({ userId, orgId })
+    if (why) throw consentError('policy_blocked', why)
+    return orgId
+  }
+
+  async function askedOf(user, row, more) {
     const id = random(16).toString('hex')
     await requests.insertAsync({
       _id: id,
@@ -614,7 +652,7 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
       clientId: row.clientId,
       redirectUri: null,
       codeChallenge: null,
-      scopes: asked,
+      ...more,
       state: null,
       resource: row.resource,
       createdAt: now(),
@@ -630,19 +668,32 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
     if (!userId || request.ownerId !== userId) return null
     const row = await connectionOf(userId, request.tokenId)
     if (!row) return null
-    return { client: { name: row.name }, update: true, held: heldBy(row), scopes: request.scopes, expiresAt: request.expiresAt }
+    const team = request.forTeam ? await teamToAllow(userId) : null
+    // (in another team by now: this was asked for the one before)
+    if (request.forTeam && team?.id !== request.forTeam) return null
+    return { client: { name: row.name }, update: true, ...(team && { forTeam: true, team }), held: heldBy(row), scopes: request.scopes, expiresAt: request.expiresAt }
   }
 
   // Allow adds the chosen scopes to what the person granted and to the current access token, so the agent's next
   // call works; a refresh keeps them (grantedScopes). Deny changes nothing. Either way back to Profile → Developer.
-  async function decideUpdate(request, { user, allow, scopes }) {
+  async function decideUpdate(request, { user, allow, scopes, teamId }) {
     const notWaiting = () => consentError('not_pending', 'This request is no longer waiting. Start again from Profile → Developer.')
     if (request.ownerId !== user._id) throw notWaiting()
+    if (allow && request.forTeam) {
+      const row = await connectionOf(user._id, request.tokenId)
+      if (!row) throw consentError('not_connected', 'That app is no longer connected. Connect it again from the app.')
+      if ((await allowedTeam(user._id, row, teamId)) !== request.forTeam) throw notWaiting()
+    }
     const granted = Array.isArray(scopes) ? request.scopes.filter((scope) => scopes.includes(scope)) : request.scopes
-    if (allow && !granted.length) throw consentError('no_scopes', 'Choose at least one permission, or choose Not now.')
+    if (allow && !request.forTeam && !granted.length) throw consentError('no_scopes', 'Choose at least one permission, or choose Not now.')
     if (!(await requests.updateAsync({ _id: request._id, decidedAt: null }, { $set: { decidedAt: now(), userId: user._id, allowed: Boolean(allow) } }))) throw notWaiting()
     const back = updateAccessPath(request.tokenId).replace(/&update=/, '&updated=')
     if (!allow) return { redirectTo: '/profile?tab=developer' }
+    // from now on it acts for that team only (teams/memberships.mjs tokenTeamRefusal); one that got a team meanwhile keeps it
+    if (request.forTeam) {
+      await apiTokens.updateAsync({ _id: request.tokenId, userId: user._id, revokedAt: null, orgId: null }, { $set: { orgId: request.forTeam } })
+      return { redirectTo: back }
+    }
     // A refresh racing this rewrites the row (rotation): read it again and add to what it holds then.
     const add = async (tries) => {
       const row = await connectionOf(user._id, request.tokenId)
@@ -686,21 +737,25 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
         : { name: client.client_name, redirectHost },
       scopes: request.scopes,
       expiresAt: request.expiresAt,
+      // (not said to somebody who has not signed in: the page asks again once they have)
+      ...(userId && { team: await teamShown(userId) }),
     }
   }
 
   // The person's answer. user is the signed-in account (null when signed out). scopes, when
   // given, narrows the request; it never adds to it. Returns where to send the browser.
-  async function decide({ requestId, user, allow, scopes, quiet = false }) {
+  // teamId: the team the page showed as the person allowed the app (describeRequest): the connection acts for that one
+  async function decide({ requestId, user, allow, scopes, teamId, quiet = false }) {
     if (!user?._id) throw consentError('sign_in_required', 'Sign in to Slatebox to connect this app.')
     if (user.isAnonymous) throw consentError('guest_account', 'Guest accounts cannot connect apps. Create an account or sign in first.')
     // (a no is taken from a student account too: it sends the app its refusal)
     if (allow && isStudentAccount(user)) throw consentError('classroom_blocked', STUDENT_APP_ASKS)
     const request = await pending(requestId)
     if (!request) throw consentError('not_pending', 'This request is no longer waiting. Start connecting again from the app.')
-    if (request.kind === 'update') return decideUpdate(request, { user, allow, scopes })
+    if (request.kind === 'update') return decideUpdate(request, { user, allow, scopes, teamId })
     const granted = Array.isArray(scopes) ? request.scopes.filter((scope) => scopes.includes(scope)) : request.scopes
     if (allow && !granted.length) throw consentError('no_scopes', 'Choose at least one permission, or deny.')
+    const orgId = allow ? namedTeam(await currentTeam(user._id), teamId, { refuse: consentError, here: true }) : null
     if (allow && (await activeConnections(user._id)) >= CONNECTED_APP_LIMIT)
       throw consentError('too_many_apps', `You have ${CONNECTED_APP_LIMIT} connected apps. Disconnect one in Profile → Developer first.`)
     if (!(await requests.updateAsync({ _id: request._id, decidedAt: null }, { $set: { decidedAt: now(), userId: user._id, allowed: Boolean(allow) } })))
@@ -718,6 +773,7 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
       _id: hashApiToken(code),
       clientId: request.clientId,
       userId: user._id,
+      orgId,
       redirectUri: request.redirectUri,
       codeChallenge: request.codeChallenge,
       scopes: granted,

@@ -718,7 +718,7 @@ async function instance(t) {
   mountHttp(server, gatedRegistry(registry, gate), {
     express,
     authenticate: async (req) => (req.get("authorization") === "Bearer probe-token"
-      ? { kind: "agent", tokenId: "token", userId: "owner", scopes: ["slates:read", "slates:write", "slates:share", "slates:delete", "ai:settings", "team:export", "team:import", "library:review", "projects:read", "projects:write", "projects:share", "classes:read", "classes:write"] }
+      ? { kind: "agent", tokenId: "token", teamId: null, userId: "owner", scopes: ["slates:read", "slates:write", "slates:share", "slates:delete", "ai:settings", "team:export", "team:import", "library:review", "projects:read", "projects:write", "projects:share", "classes:read", "classes:write"] }
       : ((other) => (other ? { kind: "agent", tokenId: `t-${other.userId}`, ...other } : null))(OTHERS[String(req.get("authorization")).slice("Bearer ".length)])),
   });
   const listener = server.listen(0, "127.0.0.1");

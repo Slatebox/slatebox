@@ -161,7 +161,7 @@ test('a member reaches the team by each of them: a token, a role, a project and 
 })
 
 const by = { userId: 'owner' }
-const remove = (shown) => meteor.call('organizations.removeMember', by, 'person', shown && { teamId: 'A', ...shown })
+const remove = (shown) => meteor.call('organizations.removeMember', by, 'person', { teamId: 'A', ...shown })
 const off = () => scimService.patchUser('A', 'person', { Operations: [{ op: 'replace', path: 'active', value: false }] }, 'https://app.example/scim/v2')
 const WAYS = {
   'leaving': { way: () => teamsCore.leave('person', 'A') },
@@ -335,8 +335,8 @@ test('removing: the preview names who gets the slates and projects, and it is th
   await db.users.updateOne({ _id: 'owner' }, { $set: { profile: { firstName: 'Dana', lastName: 'Reed' } } })
   await db.users.updateOne({ _id: 'mate' }, { $set: { profile: { firstName: 'Mo' } } })
   await db.permissions.insertOne({ _id: 'p-mate', userId: 'mate', orgId: 'A', claimId: 'canRemoveUsers' })
-  assert.deepEqual(await meteor.call('organizations.removalPreview', { userId: 'mate' }, 'person'), { slateCount: 4, slatesTo: { id: 'owner', name: 'Dana Reed' }, account: 'kept', projects: ['theirs'] })
-  assert.deepEqual((await meteor.call('organizations.removalPreview', by, 'person')).slatesTo, { id: 'owner', name: 'Dana Reed', you: true })
+  assert.deepEqual(await meteor.call('organizations.removalPreview', { userId: 'mate' }, 'person', 'A'), { slateCount: 4, slatesTo: { id: 'owner', name: 'Dana Reed' }, account: 'kept', projects: ['theirs'] })
+  assert.deepEqual((await meteor.call('organizations.removalPreview', by, 'person', 'A')).slatesTo, { id: 'owner', name: 'Dana Reed', you: true })
 })
 
 test('removing: somebody else is the owner by now, or there is none: nothing is removed', async () => {
@@ -345,7 +345,7 @@ test('removing: somebody else is the owner by now, or there is none: nothing is 
   assert.equal(meteor.snapshot(), before)
   await db.users.updateOne({ _id: 'owner' }, { $set: { isOrgOwner: false, teams: [team('A')] } })
   const none = meteor.snapshot()
-  for (const ask of [() => meteor.call('organizations.removalPreview', by, 'person'), () => remove()]) await assert.rejects(ask, (error) => error.error === 'remove-denied' && /has no owner/.test(error.reason))
+  for (const ask of [() => meteor.call('organizations.removalPreview', by, 'person', 'A'), () => remove()]) await assert.rejects(ask, (error) => error.error === 'remove-denied' && /has no owner/.test(error.reason))
   assert.equal(meteor.snapshot(), none)
 })
 

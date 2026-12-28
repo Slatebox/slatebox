@@ -88,7 +88,7 @@ export function planOf(key, { host, keys = LICENSE_KEYS, now = Date.now() } = {}
  * @param {() => Promise<{ paired: boolean, client: { get, post } | null }>} deps.connection  Cloud Connect's pairing
  * @param {(userId: string) => Promise<boolean>} deps.isServerAdmin
  * @param {() => Promise<number>} deps.countSeats   serverSeats over this server's accounts
- * @param {(userId: string) => Promise<number>} deps.moveSeats   the members of the team being moved
+ * @param {(userId: string, teamId: string) => Promise<number>} deps.moveSeats   the members of the team being moved: teamId, the one the panel shows
  * @param {{ get: () => Promise<object|null>, set: (fields: object) => Promise<void> }} deps.store   one row
  * @param {string} deps.host   this server's host name (enterprise-license.mjs installHost)
  */
@@ -145,12 +145,12 @@ export function createUpgradeService({ connection, isServerAdmin, countSeats, mo
   }
 
   /** A checkout for the sheet: the people are counted here. → { clientSecret, sessionId, publishableKey, offer } | { covered } */
-  async function checkout(userId, { kind, interval, attemptId } = {}) {
+  async function checkout(userId, { kind, teamId, interval, attemptId } = {}) {
     await admin(userId)
     if (!['server', 'move'].includes(kind)) throw new UpgradeError('invalid_request', 'Ask for a server upgrade or a team move.')
     if (!['month', 'year'].includes(interval)) throw new UpgradeError('invalid_request', 'Pick monthly or yearly.')
     if (typeof attemptId !== 'string' || !UUID_V4.test(attemptId)) throw new UpgradeError('invalid_request', 'This payment cannot be started. Close it and try again.')
-    const seats = kind === 'server' ? await countSeats() : await moveSeats(userId)
+    const seats = kind === 'server' ? await countSeats() : await moveSeats(userId, teamId)
     const answer = await cloudCall((c) => c.post(CONNECT_PATHS.upgradeCheckout, { kind, interval, seats, attemptId }))
     // The Cloud team already has Business: nothing to pay, and the move may start.
     if (kind === 'move' && answer?.covered) await store.set({ move: { paidAt: now(), covered: true, seats } })

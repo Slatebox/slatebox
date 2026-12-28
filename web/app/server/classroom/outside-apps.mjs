@@ -13,6 +13,7 @@ import { isStudentAccount, isStudentAnywhere, STUDENT_LOCKS } from '../../import
 
 export const CLASS_SLATE_APPS_WORDS = 'Outside apps are off on class slates.'
 export const STUDENTS_WORDS_APPS_WORDS = 'Outside apps are off here: students may have written on this slate.'
+export const CLASS_TEAM_APPS_WORDS = 'In this team, outside apps are for its teachers only.'
 export const NOT_THERE_WORDS = 'That is not on this slate or in this project.'
 
 /**
@@ -26,6 +27,14 @@ export function createOutsideApps({ users, classSlates, classPeople, studentsWor
   return {
     /** Whether the account is a student's: nothing it has connected runs, in the background either. */
     student: async (userId) => isStudentAccount(await personOf(userId)),
+    /** Why an app this person has connected may not be allowed for a whole team (words for them), or null: rules 1, 2 and 4 for a team that holds classes. */
+    async teamRefusal({ userId, orgId }) {
+      const user = await personOf(userId)
+      if (isStudentAccount(user)) return STUDENT_LOCKS.mcp
+      if (!isStudentAnywhere(user) || !(await classSlates.classesTeam(orgId))) return null
+      const me = { userId, teams: user.teams || [], lists: await classPeople.listsOf(userId) }
+      return (await classPeople.roleAt(me, { orgId })) === 'teacher' ? null : CLASS_TEAM_APPS_WORDS
+    },
     /**
      * → the words that say why this person may not, or null.
      *   where   { shareId, slateId, projectId } what it is about, or a function that finds that (asked only when it matters);

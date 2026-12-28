@@ -198,6 +198,16 @@ test('a changed amount or interval prepares a new attempt; never while confirmin
   assert.equal(sheetReducer(confirming, { type: 'change', choice: { interval: 'year' }, attemptId: A2 }), confirming)
 })
 
+test('the team a payment is for stays the one the sheet was opened on, until a team is made or an account signed in to there', () => {
+  const opened = run([{ ...openPro, request: { action: 'business', teamId: 'A' } }, session])
+  const yearly = { type: 'change', choice: { interval: 'year' }, attemptId: A2 }
+  assert.equal(sheetReducer(opened, yearly).request.teamId, 'A')
+  assert.equal(sheetReducer(opened, { ...yearly, teamId: 'new' }).request.teamId, 'new')
+  const guest = run([{ ...openPro, request: { action: 'business', teamId: null }, guest: true }])
+  const signedIn = sheetReducer(guest, { type: 'signed-in', teamId: 'theirs', attemptId: A2 })
+  assert.deepEqual([signedIn.request.action, signedIn.request.teamId], ['business', 'theirs'])
+})
+
 test('a refusal while preparing blocks with the server\'s reason', () => {
   const s = run([openPro, { type: 'refused', attemptId: A1, code: 'unverified', reason: 'Confirm your email address first.' }])
   assert.equal(s.stage, 'blocked')

@@ -64,7 +64,7 @@ let first = null
 const answers = {
   'workshops.account': () => ({ canGenerate: true }),
   'canvasConversation.preview': async (...params) => {
-    const view = params.at(-1)
+    const view = params[4]
     if (!view?.revise) return first?.(...params) ?? preview('first', ['Plan', 'Ship'])
     revised.push([params[1], view.revise])
     if (failing) throw Object.assign(new Error('no'), { error: 'unavailable', reason: 'The agent could not do that.' })
@@ -247,7 +247,7 @@ for (const [where, View, given] of panels) {
     await settle(() => button('Keep changes'))
     return makes
   }
-  const speaks = (reply) => async (...params) => { revised.push([params[1], params.at(-1)?.revise]); return { id: 'q', mode: 'draw', format: 'drawing', provider: 'ai', reply, labels: [], links: 0, warnings: [], calls: [] } }
+  const speaks = (reply) => async (...params) => { revised.push([params[1], params[4]?.revise]); return { id: 'q', mode: 'draw', format: 'drawing', provider: 'ai', reply, labels: [], links: 0, warnings: [], calls: [] } }
 
   test(`${where}: "yes" to what Slatebox asked does what it offered; it never keeps the preview without it`, async (t) => {
     const makes = await opened(t, 'offer')
@@ -575,7 +575,7 @@ for (const [where, View, given] of panels) {
     t.after(async () => { first = null; await act(async () => root.unmount()); host.remove() })
     let gone = false
     first = (...params) => {
-      if (gone && params.at(-1)?.files) throw Object.assign(new Error('gone'), { error: 'file-gone', reason: 'That file is no longer kept.' })
+      if (gone && params[4]?.files) throw Object.assign(new Error('gone'), { error: 'file-gone', reason: 'That file is no longer kept.' })
       return { id: 'r', mode: 'draw', format: 'drawing', provider: 'ai', reply: 'The ninth, then?', files: [{ ...FILE, used: true, say: 'I read the first 30 of 61 pages.' }], labels: [], links: 0, warnings: [], calls: [] }
     }
     await act(async () => root.render(React.createElement(MemoryRouter, null, React.createElement(View, given))))
@@ -591,7 +591,7 @@ for (const [where, View, given] of panels) {
     gone = true
     await say('draw the ninth and no other one')
     await settle(() => named('canvasConversation.preview').length === 3)
-    assert.deepEqual(named('canvasConversation.preview').slice(1).map((params) => params.at(-1)?.files ?? null), [[FILE.id], null])
+    assert.deepEqual(named('canvasConversation.preview').slice(1).map((params) => params[5]?.files ?? null), [[FILE.id], null])
     await settle(() => words().split('The ninth, then').length === 3)
     assert.doesNotMatch(words(), /no longer kept/)
   })

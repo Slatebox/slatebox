@@ -176,7 +176,7 @@ test('signing in to ask returns to the slate, ready to send the request', () => 
 })
 
 // ---- Request to join ----
-function joinWorld({ sso = false, now = () => Date.parse('2026-12-02T12:00:00Z') } = {}) {
+function joinWorld({ admit = null, sso = false, now = () => Date.parse('2026-12-02T12:00:00Z') } = {}) {
   const requests = fakeCollection([])
   const users = fakeCollection([
     { _id: 'owner', orgId: 't1', isOrgOwner: true, emails: [{ address: 'o@acme.test' }] },
@@ -197,6 +197,7 @@ function joinWorld({ sso = false, now = () => Date.parse('2026-12-02T12:00:00Z')
       managersOf: async () => ['owner', 'admin'],
       requiresSso: async () => sso,
       admit: async (person, orgId) => {
+        if (admit) return admit(person, orgId)
         const done = await users.updateOne({ _id: person._id, orgId: null }, { $set: { orgId } })
         return done.modifiedCount === 1
       },
@@ -256,6 +257,35 @@ test('join: approving someone who joined another team meanwhile does not move th
   await w.users.updateOne({ _id: 'dev' }, { $set: { orgId: 't2' } })
   await assert.rejects(w.core.decide('owner', requestId, 'approve'), { code: 'other-team' })
   assert.equal((await w.users.findOne({ _id: 'dev' })).orgId, 't2')
+  const row = await w.requests.findOne({ _id: requestId })
+  assert.deepEqual([row.status, row.decidedBy], ['pending', undefined], 'the request still waits')
+  assert.ok(!w.audits.includes('member.joinApproved'))
+})
+
+test('join: of an approval and a denial at once, the first one counts and the person is in the team or not by it', async () => {
+  let w
+  let admitted = 0
+  // the denial comes while the approval is on its way: it finds the request answered
+  let late
+  w = joinWorld({ admit: async () => { admitted += 1; late = await w.core.decide('admin', asked, 'deny'); return true } })
+  const asked = (await w.core.request('dev', 't1')).requestId
+  assert.deepEqual(await w.core.decide('owner', asked, 'approve'), { status: 'approved' })
+  assert.deepEqual([admitted, late], [1, { status: 'approved' }])
+  assert.equal((await w.requests.findOne({ _id: asked })).status, 'approved')
+  assert.ok(!w.audits.includes('member.joinDenied'))
+  // the denial was written after the approval had read the request: nobody joins
+  const v = joinWorld({ admit: async () => { throw new Error('nobody may join') } })
+  const { requestId } = await v.core.request('dev', 't1')
+  const read = v.users.findOne
+  v.users.findOne = async (...args) => { v.users.findOne = read; await v.core.decide('admin', requestId, 'deny'); return read(...args) }
+  assert.deepEqual(await v.core.decide('owner', requestId, 'approve'), { status: 'denied' })
+})
+
+test('join: when letting the person in fails, the request waits again', async () => {
+  const w = joinWorld({ admit: async () => { throw new Error('the database is away') } })
+  const { requestId } = await w.core.request('dev', 't1')
+  await assert.rejects(w.core.decide('owner', requestId, 'approve'), /database is away/)
+  assert.equal((await w.requests.findOne({ _id: requestId })).status, 'pending')
 })
 
 test('join: a denied person waits before asking again; a day and a team are capped; managers can close asking', async () => {

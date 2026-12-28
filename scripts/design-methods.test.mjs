@@ -65,6 +65,16 @@ test('off (as it is by default), a design is drafted the way it was', async () =
   assert.ok(asked.length > 0 && asked.every((options) => options.feature === 'canvas'))
 })
 
+test('a phone-wide screen is told to the agent, so that the drawing keeps to its width; a wide one is asked as before', async () => {
+  const screen = async (view) => {
+    asked.length = 0
+    await assert.rejects(call('canvasConversation.preview', 'share1', REQUESTS.bakery, [], null, view))
+    return JSON.parse(asked[0].prompts.at(-1).content).screen
+  }
+  assert.match(await screen({ narrow: true }), /never in one long row/)
+  assert.equal(await screen(null), undefined)
+})
+
 test('the steps are below the design studio\'s own switch: with that off, their own turned on starts nothing', async () => {
   designs({ on: false, steps: { on: 'everyone' } })
   await assert.rejects(call('canvasConversation.preview', 'share1', REQUESTS.bakery))

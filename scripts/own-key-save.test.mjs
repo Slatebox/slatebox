@@ -45,7 +45,7 @@ Accounts._checkPasswordAsync = async (user, typed) => { // eslint-disable-line n
 }
 
 const as = (userId) => ({ userId, connection: { id: `c-${userId}`, clientAddress: '127.0.0.1' } })
-const save = (input, userId = 'ana') => meteor.call('keys.save', as(userId), { owner: 'me', provider: 'deepinfra', ...input })
+const save = (input, userId = 'ana') => meteor.call('keys.save', as(userId), { owner: 'me', provider: 'deepinfra', ...(input.owner === 'team' && { teamId: 'A' }), ...input })
 const said = async (input, userId) => {
   try { await save(input, userId); return null } catch (error) { assert.equal(error.error, 'invalid-key', error.message); return error.reason }
 }

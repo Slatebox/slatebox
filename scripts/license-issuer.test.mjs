@@ -184,7 +184,7 @@ test('the slatebox-server client: a license token works only on /licenses, its m
   assert.equal(shown.client, 'Your Slatebox server')
   assert.equal(shown.title, 'Unlock enterprise features')
   assert.match(shown.grants[0], /license key/)
-  const decided = await device.decide({ userCode: asked.user_code, user: { _id: 'ada' }, allow: true })
+  const decided = await device.decide({ userCode: asked.user_code, user: { _id: 'ada' }, allow: true, teamId: null })
   assert.ok(decided.grant, 'the page follows what came of it')
   const token = await device.poll({ clientId: 'slatebox-server', deviceCode: asked.device_code })
   assert.deepEqual([token.scope, token.expires_in], [LICENSE_SCOPE, 900])
@@ -196,7 +196,7 @@ test('the slatebox-server client: a license token works only on /licenses, its m
   assert.equal(await tokens.authenticateApiRequest(req), null, 'not /api/v1')
   // Its move purpose: the same scopes, one hour, bound to the move resource.
   const move = await device.authorize({ clientId: 'slatebox-server', scope: MOVE_SCOPES.join(' ') })
-  await device.decide({ userCode: move.user_code, user: { _id: 'ada' }, allow: true })
+  await device.decide({ userCode: move.user_code, user: { _id: 'ada' }, allow: true, teamId: null })
   const moveToken = await device.poll({ clientId: 'slatebox-server', deviceCode: move.device_code })
   assert.equal(moveToken.expires_in, 3600)
 })

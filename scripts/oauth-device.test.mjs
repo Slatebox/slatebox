@@ -112,7 +112,7 @@ test('the whole flow: pending, approve, one token for team addresses only, used 
   assert.equal(shown.region, 'US')
   assert.match(shown.cannot, /will not be able to read or change your slates/)
   // A team-address sign-in names its grant, so /device can follow what the command did with it.
-  assert.deepEqual(await w.device.decide({ userCode: code(answer), user: { _id: 'ada' }, allow: true }), { status: 'approved', grant: grant._id })
+  assert.deepEqual(await w.device.decide({ userCode: code(answer), user: { _id: 'ada' }, allow: true, teamId: null }), { status: 'approved', grant: grant._id })
   w.tick(5000)
   const token = await w.device.poll({ clientId: 'slatebox-cli', deviceCode: answer.device_code })
   assert.match(token.access_token, /^sbo_[0-9a-f]{8}_/)
@@ -133,7 +133,7 @@ test('the whole flow: pending, approve, one token for team addresses only, used 
 test('the token works only on its own resource: never on /mcp or /api/v1 actions', async () => {
   const w = world()
   const answer = await w.device.authorize({ clientId: 'slatebox-cli' })
-  await w.device.decide({ userCode: code(answer), user: { _id: 'ada' }, allow: true })
+  await w.device.decide({ userCode: code(answer), user: { _id: 'ada' }, allow: true, teamId: null })
   const { access_token: accessToken } = await w.device.poll({ clientId: 'slatebox-cli', deviceCode: answer.device_code })
   const service = createApiTokenService({ apiTokens: w.apiTokens, users: w.users, slates: collection(), slateAccess: collection(), now: w.now })
   const req = { headers: { authorization: `Bearer ${accessToken}` } }
@@ -165,9 +165,9 @@ test('slow_down, denied, expired, unknown clients and scopes', async () => {
   assert.equal(await errorOf(w.device.poll({ clientId: 'slatebox-cli', deviceCode: 'made-up' })), 'invalid_grant')
   // A guest or a signed-out page cannot approve; a disabled account's approval never issues.
   const another = await w.device.authorize({ clientId: 'slatebox-cli' })
-  assert.equal(await errorOf(w.device.decide({ userCode: code(another), user: null, allow: true })), 'sign_in_required')
-  assert.equal(await errorOf(w.device.decide({ userCode: code(another), user: { _id: 'guest', isAnonymous: true }, allow: true })), 'guest_account')
-  await w.device.decide({ userCode: code(another), user: { _id: 'gone' }, allow: true })
+  assert.equal(await errorOf(w.device.decide({ userCode: code(another), user: null, allow: true, teamId: null })), 'sign_in_required')
+  assert.equal(await errorOf(w.device.decide({ userCode: code(another), user: { _id: 'guest', isAnonymous: true }, allow: true, teamId: null })), 'guest_account')
+  await w.device.decide({ userCode: code(another), user: { _id: 'gone' }, allow: true, teamId: null })
   assert.equal(await errorOf(w.device.poll({ clientId: 'slatebox-cli', deviceCode: another.device_code })), 'invalid_grant')
 })
 
@@ -176,7 +176,7 @@ test('five wrong codes and entering codes stops, even a right one; the address l
   const answer = await w.device.authorize({ clientId: 'slatebox-cli' })
   for (let i = 0; i < 5; i += 1) assert.equal(await w.device.describe({ userCode: 'BBBB-BBBB', user: { _id: 'ada' } }), null)
   assert.equal(await errorOf(w.device.describe({ userCode: code(answer), user: { _id: 'ada' } })), 'too_many_attempts')
-  assert.equal(await errorOf(w.device.decide({ userCode: code(answer), user: { _id: 'ada' }, allow: true })), 'too_many_attempts')
+  assert.equal(await errorOf(w.device.decide({ userCode: code(answer), user: { _id: 'ada' }, allow: true, teamId: null })), 'too_many_attempts')
   const v = world()
   // a class or an office starts its command line at once from one address: 40 a minute
   assert.deepEqual(DEVICE_START_LIMITS.perAddress, [[40, 60_000], [300, 86_400_000]])
@@ -222,7 +222,7 @@ test('switched off (no team addresses here): every device address answers 404', 
     const pending = await fetch(`${origin}/oauth/token`, form({ grant_type: DEVICE_GRANT, client_id: 'slatebox-cli', device_code: answer.device_code }))
     assert.equal(pending.status, 400)
     assert.deepEqual(Object.keys(await pending.json()), ['error', 'error_description'])
-    await w.device.decide({ userCode: answer.user_code, user: { _id: 'ada' }, allow: true })
+    await w.device.decide({ userCode: answer.user_code, user: { _id: 'ada' }, allow: true, teamId: null })
     w.tick(6000)
     const issued = await fetch(`${origin}/oauth/token`, form({ grant_type: DEVICE_GRANT, client_id: 'slatebox-cli', device_code: answer.device_code }))
     assert.equal(issued.status, 200)
@@ -258,7 +258,7 @@ test('a move signs in for team:export and team:move: consent says "move your tea
   assert.equal(shown.grants.length, 2)
   for (const grant of shown.grants) assert.match(grant, /^move your team: /)
   assert.match(shown.cannot, /nothing else/)
-  await w.device.decide({ userCode: code(answer), user: { _id: 'ada' }, allow: true })
+  await w.device.decide({ userCode: code(answer), user: { _id: 'ada' }, allow: true, teamId: null })
   const token = await w.device.poll({ clientId: 'slatebox-cli', deviceCode: answer.device_code })
   assert.deepEqual([token.expires_in, token.scope, token.refresh_token], [3600, 'team:export team:move', undefined])
   const row = w.apiTokens.docs.at(-1)
@@ -311,7 +311,7 @@ test('signing in from an invitation to join a moved team returns to it, and only
 test('/device follows a team-address sign-in to its outcome: waiting, then done or refused with the reason', async () => {
   const w = world()
   const answer = await w.device.authorize({ clientId: 'slatebox-cli', label: 'tims-mbp' })
-  const decided = await w.device.decide({ userCode: code(answer), user: { _id: 'ada' }, allow: true })
+  const decided = await w.device.decide({ userCode: code(answer), user: { _id: 'ada' }, allow: true, teamId: null })
   assert.match(decided.grant, /^[a-f0-9]{32}$/)
   assert.deepEqual(await w.device.outcome({ grant: decided.grant, user: { _id: 'ada' } }), { state: 'waiting' })
   // Only the person who approved it sees it; anyone else gets what an unknown grant gets.
@@ -337,9 +337,9 @@ test('a denied or still-pending sign-in takes no outcome, a move names no grant,
   const deniedGrant = w.grants.docs[0]._id
   assert.equal(await w.device.report({ grantId: deniedGrant, userId: 'ada', ok: true, message: 'x' }), false)
   const move = await w.device.authorize({ clientId: 'slatebox-cli', scope: 'team:export team:move' })
-  assert.deepEqual(await w.device.decide({ userCode: code(move), user: { _id: 'ada' }, allow: true }), { status: 'approved' })
+  assert.deepEqual(await w.device.decide({ userCode: code(move), user: { _id: 'ada' }, allow: true, teamId: null }), { status: 'approved' })
   const quiet = await w.device.authorize({ clientId: 'slatebox-cli' })
-  const decided = await w.device.decide({ userCode: code(quiet), user: { _id: 'ada' }, allow: true })
+  const decided = await w.device.decide({ userCode: code(quiet), user: { _id: 'ada' }, allow: true, teamId: null })
   w.tick(11 * 60 * 1000)
   assert.deepEqual(await w.device.outcome({ grant: decided.grant, user: { _id: 'ada' } }), { state: 'unknown' })
 })
@@ -384,7 +384,7 @@ test('a diagrams sign-in: "Slatebox CLI" asks for the four scopes, and its 90-da
   assert.match(shown.cannot, /share a slate, delete a slate or invite anyone/)
   assert.match(shown.cannot, /never reads your prompts or code/)
   // No outcome to follow: the command itself says what came of it.
-  assert.deepEqual(await w.device.decide({ userCode: code(answer), user: { _id: 'ada' }, allow: true }), { status: 'approved' })
+  assert.deepEqual(await w.device.decide({ userCode: code(answer), user: { _id: 'ada' }, allow: true, teamId: null }), { status: 'approved' })
   const token = await w.device.poll({ clientId: 'slatebox-cli', deviceCode: answer.device_code })
   assert.match(token.access_token, /^sbo_[0-9a-f]{8}_/)
   assert.deepEqual([token.token_type, token.expires_in, token.scope, token.refresh_token], ['Bearer', 7_776_000, 'slates:read slates:write projects:read projects:write', undefined])
@@ -434,7 +434,7 @@ test('a diagrams token works on /api/v1 for exactly its six actions: anything el
   const origin = 'https://app.slatebox.test'
   const device = createDeviceFlow({ grants, apiTokens: exec.tokens, users: exec.users, origin, counter: memoryWindowCounter() })
   const answer = await device.authorize({ clientId: 'slatebox-cli', scope: DIAGRAMS_SCOPES.join(' '), label: 'box' })
-  await device.decide({ userCode: answer.user_code, user: { _id: 'owner' }, allow: true })
+  await device.decide({ userCode: answer.user_code, user: { _id: 'owner' }, allow: true, teamId: null })
   const { access_token: bearer } = await device.poll({ clientId: 'slatebox-cli', deviceCode: answer.device_code })
   const service = createApiTokenService({
     apiTokens: exec.tokens,
@@ -495,8 +495,35 @@ test('a student account cannot approve; its no reaches the command, which stops 
   assert.equal(await errorOf(w.device.poll({ clientId: 'slatebox-cli', deviceCode: answer.device_code })), 'access_denied')
   // approved, and a student's account before the command fetched its token: none
   const late = await w.device.authorize({ clientId: 'slatebox-cli', scope: DIAGRAMS_SCOPES.join(' '), label: 'box' })
-  await w.device.decide({ userCode: code(late), user: { _id: 'ada' }, allow: true })
+  await w.device.decide({ userCode: code(late), user: { _id: 'ada' }, allow: true, teamId: null })
   w.users.docs.find((user) => user._id === 'ada').classroom = { student: true }
   assert.equal(await errorOf(w.device.poll({ clientId: 'slatebox-cli', deviceCode: late.device_code })), 'invalid_grant')
+  assert.equal(w.apiTokens.docs.length, 0)
+})
+
+test('a sign-in approved for a team acts for that team, whichever the person is in by the time the command takes its token', async () => {
+  const w = world()
+  const ada = w.users.docs.find((one) => one._id === 'ada')
+  ada.orgId = 'A'
+  const answer = await w.device.authorize({ clientId: 'slatebox-cli', scope: 'team-addresses', label: 'box' })
+  const approve = (named) => w.device.decide({ userCode: code(answer), user: { _id: 'ada' }, allow: true, ...named })
+  assert.equal(await errorOf(approve({ teamId: 'B' })), 'team_switched')
+  assert.equal(await errorOf(approve({ teamId: null })), 'team_switched')
+  assert.equal(await errorOf(approve({})), 'team_not_named')
+  assert.equal(await errorOf(w.device.poll({ clientId: 'slatebox-cli', deviceCode: answer.device_code })), 'authorization_pending')
+  await approve({ teamId: 'A' })
+  ada.orgId = 'B'
+  w.tick(5000)
+  await w.device.poll({ clientId: 'slatebox-cli', deviceCode: answer.device_code })
+  assert.equal(w.apiTokens.docs.at(-1).orgId, 'A')
+})
+
+test('a sign-in approved without its team (an older server, minutes ago) gives no token: it is started again', async () => {
+  const w = world()
+  const answer = await w.device.authorize({ clientId: 'slatebox-cli', scope: 'team-addresses', label: 'box' })
+  await w.device.decide({ userCode: code(answer), user: { _id: 'ada' }, allow: true, teamId: null })
+  delete w.grants.docs[0].orgId
+  w.tick(5000)
+  await assert.rejects(w.device.poll({ clientId: 'slatebox-cli', deviceCode: answer.device_code }), { error: 'expired_token', message: 'Slatebox was updated during this sign-in. Start signing in again.' })
   assert.equal(w.apiTokens.docs.length, 0)
 })

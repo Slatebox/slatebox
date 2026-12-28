@@ -72,7 +72,7 @@ const MUTATIONS = [
   ['project-link-facilitation', 'server/voting/meteor.js', 'canCommentSlate(userId, slate, { inPage: true })', 'canCommentSlate(userId, slate)'],
   ['project-link-facilitation', 'server/methods/workshop-rooms.js', 'canReadSlate(userId, slate, { inPage: true })', 'canReadSlate(userId, slate)'],
   ['project-link-facilitation', 'server/actions/votes.mjs', "loadFor('run', { byProjectLink: false })", "loadFor('run')"],
-  ['project-link-facilitation', 'server/actions/ddp.mjs', 'projectKey, inPage: true }))', 'projectKey }))'],
+  ['project-link-facilitation', 'server/actions/ddp.mjs', 'projectKey, teamId, inPage: true }))', 'projectKey, teamId }))'],
   ['meteor-publications', 'server/publications.js', 'if (slate && await canReadTalk(this.userId, slate, { inPage: true })) {', 'if (slate) {'],
   // the managed slate's rows only for someone who may manage it (sharing/link-owner.js)
   ['meteor-publications', 'server/link-protection/live-recheck-meteor.js', 'if (!await linkOwnerFor(slateId, userId)) return false', ''],
@@ -189,6 +189,16 @@ const MUTATIONS = [
   ['account-private-rows', 'server/account-data/private-rows.mjs', "await forget(collection('slatePresentations'), 'sourceOwnerId'),", ""],
   ['account-private-rows', 'server/roster/held-slates.mjs', "await closeLinks(ownerId, { slates: live, trash: trashed.map((one) => one._id), since: new Map([...live, ...trashed].map((one) => [one._id, one.held?.at])) })", ""],
   ['account-private-rows', 'server/account-data/private-rows.mjs', "(await collection('slateAccess').updateMany({ owningUserId: userId }, { $set: { owningUserId: null } })).modifiedCount,", ""],
+  ['named-team', 'server/team-export/transfer.mjs', '    const user = await mover(userId)\n    inTeam(user.orgId)\n', '    const user = await mover(userId)\n'],
+  ['named-team-money', 'server/methods/business.js', '{ ...MEMBERSHIP_FIELDS, pro: 1 }', '{ orgId: 1, pro: 1 }'],
+  ['business-upgrade', 'server/business-billing.mjs', 'if (!isMemberOf(user, orgId)) {', 'if (user.orgId !== orgId) {'],
+  ['team-move', 'server/team-export/transfer.mjs', "if ((user.orgId || null) !== (found.orgId || null)) throw", 'if (false) throw'],
+  ['architecture-public', 'server/join-requests/core.mjs', "    if ((done?.modifiedCount ?? 1) === 0) return { status: (await requests.findOne({ _id: row._id }))?.status || status }\n", ''],
+  ['architecture-public', 'server/join-requests/core.mjs', 'await quietly(waitAgain); throw error', 'throw error'],
+  ['named-team', 'server/join-requests/meteor.js', 'MANAGER_CLAIMS, undefined, { inTeam: orgId }', 'MANAGER_CLAIMS'],
+  ['meteor-slate-access', 'server/methods/slateAccess.js', "if (permission === 'NONE' && (await", 'if (false && (await'],
+  ['meteor-slate-access', 'server/methods/slateAccess.js', '  grants: SlateAccess.rawCollection(),\n', ''],
+  ['meteor-slate-access', 'server/sharing/share-recipients.mjs', 'people.filter((one) => standingGrants(board, rows, one).some((row) => row.userId === one._id))', 'people'],
 ]
 
 mutationSuites(MUTATIONS)

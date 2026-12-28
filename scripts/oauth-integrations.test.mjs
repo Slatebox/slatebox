@@ -118,7 +118,7 @@ async function setup(t, { on = true, available = () => true, integration = "zapi
     if (started.status !== 302 || !requestIdOf(started.location)) return { started };
     const requestId = requestIdOf(started.location);
     const shown = await core.describeRequest(requestId);
-    const decided = await core.decide({ requestId, user: user(as), allow: true });
+    const decided = await core.decide({ requestId, user: user(as), allow: true, teamId: null });
     const back = new URL(decided.redirectTo);
     const tokens = await tokenRequest({
       grant_type: "authorization_code", code: back.searchParams.get("code"), redirect_uri: redirect, client_id: clientId,
@@ -353,7 +353,7 @@ test("self-registered clients still rotate their refresh tokens, and a reused on
   const registered = await core.provider.clientsStore.registerClient({ client_name: "An agent", redirect_uris: ["http://127.0.0.1:7777/callback"], token_endpoint_auth_method: "none" });
   const { verifier, challenge } = pkce();
   const started = await authorize({ response_type: "code", client_id: registered.client_id, redirect_uri: "http://127.0.0.1:7777/callback", code_challenge: challenge, code_challenge_method: "S256", scope: "slates:read" });
-  const decided = await core.decide({ requestId: new URL(started.location, origin).searchParams.get("request"), user: user("owner"), allow: true });
+  const decided = await core.decide({ requestId: new URL(started.location, origin).searchParams.get("request"), user: user("owner"), allow: true, teamId: null });
   const code = new URL(decided.redirectTo).searchParams.get("code");
   const first = (await tokenRequest({ grant_type: "authorization_code", client_id: registered.client_id, code, code_verifier: verifier, redirect_uri: "http://127.0.0.1:7777/callback" })).body;
   const next = (await tokenRequest({ grant_type: "refresh_token", client_id: registered.client_id, refresh_token: first.refresh_token })).body;

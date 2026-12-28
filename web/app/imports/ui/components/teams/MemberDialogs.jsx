@@ -211,7 +211,7 @@ export function RemoveMemberDialog({ member, teamId, teamName, onClose, say, wai
   )
 }
 
-export function AdvancedPermissionsDialog({ member, claims, claimIds, canEdit, onClose, say }) {
+export function AdvancedPermissionsDialog({ member, teamId, claims, claimIds, canEdit, onClose, say }) {
   const [busy, setBusy] = useState(null)
   // the switch moves at once; the server's rows take over when the call returns
   const [pending, setPending] = useState({})
@@ -223,7 +223,8 @@ export function AdvancedPermissionsDialog({ member, claims, claimIds, canEdit, o
     setPending({ [claim._id]: on })
     try {
       const done = await Meteor.callAsync(CONSTANTS.methods.users.changeRoles, {
-        users: [{ orgId: member.orgId, userId: member._id, claimIds: [claim._id], action: on ? 'add' : 'delete' }],
+        orgId: teamId ?? null,
+        users: [{ userId: member._id, claimIds: [claim._id], action: on ? 'add' : 'delete' }],
       })
       if (!done) say('You do not have permission to change roles.', 'error')
     } catch (err) {

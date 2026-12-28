@@ -532,12 +532,13 @@ test('the move route takes the archive and answers 201, then 200 with the first 
 test('the move actions: a token needs team:move, and none of them is bound into exec scripts', async () => {
   const sky = cloud()
   const registry = createAppRegistry({ deps: { teamTransfer: sky.transfer() } })
-  const agent = (userId, scopes) => ({ kind: 'agent', userId, tokenId: 'tok-' + userId, tokenName: 'CLI', scopes })
+  // teamId: the team the token was made in, null for a person in none (as api-token-core.mjs stores it)
+  const agent = (userId, scopes, teamId = null) => ({ kind: 'agent', userId, tokenId: 'tok-' + userId, tokenName: 'CLI', scopes, teamId })
   await assert.rejects(registry.run(agent(sky.alice, ['team:import', 'team:export']), 'teamMove.start', {}), { code: 'insufficient_scope' })
   const started = await registry.run(agent(sky.alice, ['team:move']), 'teamMove.start', {})
   assert.equal(started.body.into, 'new_team')
   assert.deepEqual((await registry.run(agent(sky.alice, ['team:move']), 'teamMove.list', {})).body, { moves: [] })
-  await assert.rejects(registry.run(agent(sky.erin, ['team:move']), 'teamMove.start', {}), { code: 'team_owner_required' })
+  await assert.rejects(registry.run(agent(sky.erin, ['team:move'], 'orgD0000000000001'), 'teamMove.start', {}), { code: 'team_owner_required' })
   assert.equal(registry.get('teamMove.confirm').confirm, true)
   assert.equal(registry.get('teamMove.discard').destructive, true)
   assert.ok(registry.scopes.includes('team:move'))
@@ -838,6 +839,15 @@ test('invitations later: the mover invites everyone not invited yet; an existing
 
   // Later: bob (has an account) is asked to join; carol's address was never verified.
   await assert.rejects(transfer.inviteMoved(sky.dana, result.importId), { status: 404 })
+  // only while the mover is in that team and owns it: not from another one, and not once they are a plain member
+  const alice = { ...(await sky.db.users.findOne({ _id: sky.alice })) }
+  for (const [change, refusal] of [[{ orgId: null, isOrgOwner: false }, { status: 409, code: 'team_changed' }], [{ isOrgOwner: false }, { status: 403, code: 'team_owner_required' }]]) {
+    await sky.db.users.updateOne({ _id: sky.alice }, { $set: change })
+    await assert.rejects(transfer.inviteMoved(sky.alice, result.importId), refusal)
+    await assert.rejects(transfer.inviteMoved(sky.alice, result.importId, { email: 'carol@acme.test' }), refusal)
+    await sky.db.users.updateOne({ _id: sky.alice }, { $set: { orgId: alice.orgId, isOrgOwner: alice.isOrgOwner } })
+  }
+  assert.deepEqual([sent.enrollments, sent.asked], [[], []])
   const later = await transfer.inviteMoved(sky.alice, result.importId)
   assert.deepEqual(later.invited, { sent: 0, needsConsent: [], mailDisabled: 0, unverified: ['carol@acme.test'], asked: ['bob@acme.test'] })
   assert.deepEqual(sent.asked.map((row) => [row.email, row.account]), [['bob@acme.test', bobCloud]])
@@ -1082,7 +1092,7 @@ test('a move sign-in\'s token reaches the move actions and nothing else', async 
   const { principalFromToken } = await import('../web/app/server/actions/principal.mjs')
   const { MOVE_ACTIONS } = await import('../web/app/server/oauth/device.mjs')
   const resource = 'https://app.slatebox.test/api/v1/team/moves'
-  const principal = principalFromToken({ token: { _id: 'tok', userId: sky.alice, kind: 'oauth', resource, scopes: ['team:export', 'team:move'], name: 'Slatebox installer' } }, { audiences: { [resource]: MOVE_ACTIONS } })
+  const principal = principalFromToken({ token: { _id: 'tok', userId: sky.alice, orgId: null, kind: 'oauth', resource, scopes: ['team:export', 'team:move'], name: 'Slatebox installer' } }, { audiences: { [resource]: MOVE_ACTIONS } })
   assert.deepEqual(principal.onlyActions, [...MOVE_ACTIONS])
   assert.equal((await registry.run(principal, 'teamMove.start', {})).body.into, 'new_team')
   await assert.rejects(registry.run(principal, 'slates.list', {}), { status: 403, code: 'token_not_for_this' })

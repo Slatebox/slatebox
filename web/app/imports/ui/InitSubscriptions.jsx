@@ -5,6 +5,7 @@ import { useTracker } from 'meteor/react-meteor-data'
 import CONSTANTS from '../api/common/constants'
 import { keptFeed } from './common/kept-feed-meteor'
 import { heldTeam, teamWatch } from './common/team-reload'
+import { pageShows } from './common/page-team'
 import { TEAM_PEOPLE } from '../api/common/team-people.mjs'
 
 export default function InitSubscriptions({ children }) {
@@ -25,6 +26,7 @@ export default function InitSubscriptions({ children }) {
       return
     }
     seen.current = step.seen
+    pageShows(step.seen)
   }, [userId, orgId, meReady])
 
   const team = React.useRef(null)

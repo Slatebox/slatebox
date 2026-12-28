@@ -19,7 +19,7 @@ const nothing = (specifier, parent) => {
 const TRACKER = 'data:text/javascript,' + encodeURIComponent('export const Tracker = { autorun: (fn) => { const c = { stop() {}, firstRun: true }; fn(c); return c }, nonreactive: (fn) => fn(), Dependency: class { depend() {} changed() {} } }')
 // The app's Meteor: what the test answers, and nothing for the rest.
 globalThis.__meteor = new Proxy({
-  isClient: true, isServer: false, startup() {}, userId: () => 'ada', user: () => ({ _id: 'ada', profile: { name: 'Ada' } }), settings: { public: {} },
+  isClient: true, isServer: false, startup() {}, userId: () => 'ada', user: () => ({ _id: 'ada', orgId: 'team-of-ada', profile: { name: 'Ada' } }), settings: { public: {} },
   callAsync: (...args) => globalThis.__paySheetTest.call(...args), subscribe: () => ({ ready: () => true, stop() {} }),
   status: () => ({ connected: true, status: 'connected' }), setTimeout, clearTimeout, setInterval, clearInterval, absoluteUrl: (path = '') => `http://localhost/${path}`,
   Error: class extends Error { constructor(error, reason) { super(reason || error); this.error = error; this.reason = reason } },
@@ -114,6 +114,7 @@ for (const [where, View, given] of panels) {
     assert.equal(asked().length, 1)
     assert.equal(asked()[0][2], FLYER)
     assert.equal(asked()[0][5]?.choose, true, 'there may be some to choose from')
+    assert.deepEqual(asked()[0][6], { teamId: 'team-of-ada' }, 'the team the page shows goes with it')
     assert.equal(button('Keep changes'), undefined)
     await settle(() => !box().disabled)
     assert.equal(box().value, FLYER, 'their words are back in the box')
@@ -146,6 +147,23 @@ for (const [where, View, given] of panels) {
     assert.equal(calls.filter(([name]) => name === 'canvasConversation.preview').at(-1)[2], FLYER)
   })
 }
+
+test('a phone-wide screen says so with the request; a wide one does not', async (t) => {
+  answers['canvasConversation.preview'] = () => drawn()
+  const wide = win.innerWidth
+  t.after(() => { win.innerWidth = wide })
+  const seen = async (width) => {
+    win.innerWidth = width
+    await t.test(`${width} wide`, async (one) => {
+      await open(one, Panel, panels[0][2])
+      await say(ORDERS)
+      await settle(() => asked().length === 1)
+    })
+    return asked()[0][5]?.narrow
+  }
+  assert.equal(await seen(390), true)
+  assert.equal(await seen(1440), undefined)
+})
 
 test('beside a board: a sentence about the board never asks for a design', async (t) => {
   answers['canvasConversation.preview'] = () => drawn()

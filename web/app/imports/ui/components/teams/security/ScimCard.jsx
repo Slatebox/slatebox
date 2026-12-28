@@ -13,6 +13,7 @@ import MenuItem from '@mui/material/MenuItem'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { MONO } from '../../../common/AccountLayout'
+import { callForTeam } from '../../../common/page-team'
 import { ROLE_CHOICES, scimCardState } from './scim-card-model.mjs'
 import BusinessGateNotice, { useBusinessAccess } from './BusinessGate'
 import { businessGate } from './business-gate-model.mjs'
@@ -69,7 +70,7 @@ export default function ScimCard({ noun = 'team' }) {
     setBusy(true)
     setError(null)
     try {
-      const answer = await Meteor.callAsync(name, input)
+      const answer = await callForTeam(name, input)
       if (after) after(answer)
       load()
     } catch (failure) {

@@ -13,6 +13,7 @@ import { useTracker } from 'meteor/react-meteor-data'
 import { registrationDetails } from '../jotai/atoms'
 import { cardSurface } from './cards/BalancedCard'
 import { CARD } from '../../api/common/card-tokens.mjs'
+import { callForTeam } from '../common/page-team'
 
 const errorWords = (error) => (typeof error?.reason === 'string' && error.reason) || (typeof error?.message === 'string' && error.message) || 'That did not work. Try again.'
 
@@ -50,7 +51,7 @@ export default function TogetherTeamCard({ shareId, data, focus = 'team', onDism
     setBusy(true)
     setProblem('')
     try {
-      const answer = await Meteor.callAsync(CONSTANTS.methods.team.fromSlate, { shareId, ...options })
+      const answer = await callForTeam(CONSTANTS.methods.team.fromSlate, { shareId, ...options })
       setResult(answer)
       onSettled?.(doneWords(answer))
     } catch (error) {

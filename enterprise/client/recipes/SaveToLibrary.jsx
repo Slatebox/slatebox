@@ -8,6 +8,7 @@ import { Meteor } from 'meteor/meteor'
 import Box from '@mui/material/Box'
 import Chip from '@mui/material/Chip'
 import Typography from '@mui/material/Typography'
+import { callForTeam } from '/imports/ui/common/page-team'
 import { AUDIENCE_CHOICES, recipeErrorWords } from './recipesModel.mjs'
 
 /** Save to library: who sees it. Saving keeps its spec only, never its picks, permissions or webhooks. */
@@ -19,7 +20,7 @@ export default function SaveToLibrary({ instanceId, spec = null, onSaved = () =>
     try {
       // saved (always private first), then shared: who sees it is library.setAudience, which the activity log records
       const saved = await Meteor.callAsync('library.saveDraft', { kind: 'recipe', ...(instanceId ? { instanceId } : { spec }) })
-      const out = audience === 'private' ? saved : { ...saved, ...(await Meteor.callAsync('library.setAudience', { itemId: saved.itemId, audience })) }
+      const out = audience === 'private' ? saved : { ...saved, ...(await callForTeam('library.setAudience', { itemId: saved.itemId, audience })) }
       setNote(audience === 'public' ? 'Sent for review. You will hear when it is in the library.' : audience === 'team' ? 'Shared with your team. They find it in the library under Recipes.' : 'Saved to your library.')
       onSaved(out)
     } catch (e) { setNote(recipeErrorWords(e)) } finally { setBusy(null) }

@@ -217,7 +217,7 @@ if (PHASE === 'selfhost') {
     await expect(panel(page)).toContainText('Closed. Nothing moved.')
     await expect(panel(page).getByTestId('move-flow')).toHaveAttribute('data-state', 'idle')
     // the server refuses a move before payment, whatever the browser does
-    const refused = await page.evaluate(() => window.Meteor.callAsync('selfhost.startMove', {}).then(() => 'started', (e) => e.error))
+    const refused = await page.evaluate(() => window.Meteor.callAsync('selfhost.startMove', { teamId: window.Meteor.user().orgId }).then(() => 'started', (e) => e.error))
     expect(refused).toBe('payment_required')
     // Paid (recorded as a confirmed payment records it: the stand-in Cloud has no Stripe), the move starts.
     execFileSync(MARK_PAID, [], { stdio: 'inherit' })

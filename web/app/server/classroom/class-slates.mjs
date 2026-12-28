@@ -39,6 +39,8 @@ export function createClassSlates({ users, slates, slateAccess, projects, organi
       return isStudentAccount(owner) || Boolean(await inClass(slate))
     },
     inClass: async (where) => Boolean(await inClass(where)),
+    /** Whether a team holds a teacher's classes. */
+    classesTeam: (orgId) => isClassesTeam({ organizations, ltiPlatforms }, orgId),
     inClassProject: async (projectId) => Boolean(await inClass({ projectId })),
     /** The class it is in: its project's id, or its classes team's; null for one in none, and where that is not one class. */
     placeOf: async (slate) => (await inClass(slate))?.place ?? null,

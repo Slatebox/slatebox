@@ -13,6 +13,7 @@ import Typography from '@mui/material/Typography'
 import Alert from '@mui/material/Alert'
 import CONSTANTS from '../../../api/common/constants'
 import { modelKeyLinks } from '../../../api/common/vendor-links.mjs'
+import { pageTeam } from '../../common/page-team'
 import VendorLinks from '../VendorLinks'
 import { plainInputAttrs, secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
 
@@ -44,7 +45,7 @@ export default function OwnKeys({ owner = 'me', onChange }) {
   const save = async () => {
     setError('')
     try {
-      await Meteor.callAsync(CONSTANTS.methods.keys.save, { owner, provider, key, ...(provider === 'openai-compatible' && { baseUrl, model }) })
+      await Meteor.callAsync(CONSTANTS.methods.keys.save, { owner, ...(owner === 'team' && { teamId: pageTeam() }), provider, key, ...(provider === 'openai-compatible' && { baseUrl, model }) })
       setAdding(null)
       await load()
       onChange?.()
@@ -53,7 +54,7 @@ export default function OwnKeys({ owner = 'me', onChange }) {
     }
   }
   const remove = async provider => {
-    await Meteor.callAsync(CONSTANTS.methods.keys.remove, { owner, provider })
+    await Meteor.callAsync(CONSTANTS.methods.keys.remove, { owner, ...(owner === 'team' && { teamId: pageTeam() }), provider })
     await load()
     onChange?.()
   }

@@ -1,5 +1,6 @@
 import { defineAction } from './registry.mjs'
 import { actorOf, connectionInput, level, requireLevelScope, settingsOutput, useInput } from './ai-schemas.mjs'
+import { inTeamOf } from '../teams/named-team.mjs'
 
 // Changing where AI requests go sends people's briefs and slates somewhere new, so exec holds it
 // for confirmation (confirm).
@@ -39,8 +40,8 @@ export default defineAction({
   },
   output: settingsOutput,
   precheck: (principal, input) => requireLevelScope(principal, input.level),
-  handler: async (principal, input, { deps }) => {
+  handler: async (principal, input, ctx) => {
     requireLevelScope(principal, input.level)
-    return deps.ai.update(principal.userId, input, { actor: actorOf(principal) })
+    return ctx.deps.ai.update(principal.userId, input, { actor: actorOf(principal), inTeam: inTeamOf(principal, ctx, { here: true }) })
   },
 })

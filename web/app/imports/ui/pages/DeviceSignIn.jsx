@@ -11,13 +11,15 @@ import CONSTANTS from '../../api/common/constants'
 import BrandBar from '../common/BrandBar'
 import { isStudentAccount, STUDENT_APP_ASKS } from '../../api/common/classroom.mjs'
 import { deviceCodeFromQuery } from '../../api/common/login-return.mjs'
-import { AccountActions, AccountNote, AccountPage, AccountPanel, AccountSection, FinePrint } from '../common/AccountLayout'
+import { AccountActions, AccountNote, AccountPage, AccountPanel, AccountSection, FinePrint, SignedInAs } from '../common/AccountLayout'
 
 // /device?code=XXXX-XXXX: the slatebox command on another computer (npx slatebox install) asked
 // to sign in as this person (server/oauth/device.mjs). The person types or confirms the code their
 // terminal shows, sees which computer asks, from where, and exactly what it gets, and approves or
 // denies. Nothing is sent back to a browser address: the command polls for its answer. A move
 // (`npx slatebox migrate --to cloud`, `import --from cloud`) asks under the title "Move your team".
+// The team the sign-in acts for is the one the server names with the request (request.team), shown and sent back with the
+// answer: this page is outside <App/>, where nothing else says which team the person is in.
 // For a team address the page then follows what the command did with the sign-in (device.mjs
 // outcome): "Claimed …", or the refusal and why (an unconfirmed email, a reserved name), never a
 // bare "Approved" for a claim that was refused.
@@ -52,7 +54,7 @@ export default function DeviceSignIn() {
     setBusy(true)
     setError('')
     try {
-      const decided = await Meteor.callAsync(CONSTANTS.methods.oauth.deviceDecide, { userCode: code, allow })
+      const decided = await Meteor.callAsync(CONSTANTS.methods.oauth.deviceDecide, { userCode: code, allow, teamId: request?.team && request.team.id })
       setDone(allow ? 'approved' : 'denied')
       if (allow && decided?.grant) setOutcome({ grant: decided.grant, state: 'waiting' })
     } catch (requestError) {
@@ -212,7 +214,7 @@ export default function DeviceSignIn() {
           <Button variant="contained" onClick={() => answer(true)} disabled={busy} data-testid="device-approve">Approve</Button>
           <Button variant="outlined" onClick={() => answer(false)} disabled={busy} data-testid="device-deny">Deny</Button>
         </AccountActions>
-        <FinePrint>Signed in as {user.emails?.[0]?.address || 'you'}.</FinePrint>
+        <SignedInAs user={user} team={request.team} />
       </AccountSection>
     )
   }

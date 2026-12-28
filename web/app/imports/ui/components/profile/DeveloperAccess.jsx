@@ -17,8 +17,9 @@ import Alert from '@mui/material/Alert'
 import ContentCopyIcon from '@mui/icons-material/ContentCopy'
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
 import CONSTANTS from '../../../api/common/constants'
+import { callForTeam } from '../../common/page-team'
 import { agentLabel, firstNameOf } from '../../../api/common/agent-label.mjs'
-import { missingAccessText, permissionLabel, tokenPermissions } from '../../../api/common/token-permissions.mjs'
+import { missingAccessText, noTeamText, permissionLabel, tokenPermissions } from '../../../api/common/token-permissions.mjs'
 import { CLAUDE_CONNECTOR_DIRECTORY, isSlateboxCloud } from '../../../api/common/mcp-install-links.mjs'
 import { AccountActions, AccountNote, AccountPanel, AccountSection, FinePrint, MONO, SPACE } from '../../common/AccountLayout'
 
@@ -43,7 +44,7 @@ export default function DeveloperAccess() {
   const [error, setError] = React.useState('')
   // What this instance says about itself: the same document GET /api/v1/instance serves.
   const [instance, setInstance] = React.useState(null)
-  // Connected apps that lack a default permission (oauth.needsAccess): id → the scopes they could add.
+  // Connected apps that lack a default permission, or were connected in no team (oauth.needsAccess): id → { missing, team }.
   const [needs, setNeeds] = React.useState({})
   // ?update=<connection>&allow=<scope>: the link a refusal handed the agent (registry lacksScopeText).
   // ?updated=<connection>: back from the consent page after Allow.
@@ -76,16 +77,17 @@ export default function DeveloperAccess() {
 
   React.useEffect(() => {
     Meteor.callAsync(CONSTANTS.methods.oauth.needsAccess)
-      .then((list) => setNeeds(Object.fromEntries((list || []).map((item) => [item.id, item.missing]))))
+      .then((list) => setNeeds(Object.fromEntries((list || []).map((item) => [item.id, item]))))
       .catch(() => setNeeds({}))
   }, [])
 
-  // "Update access": the consent page for the permissions the app lacks. Nothing changes until the person allows.
-  const updateAccess = React.useCallback(async (connectionId, scopesAsked) => {
+  // "Update access": the consent page for the permissions the app lacks, or for the team its row names. Nothing changes
+  // until the person allows.
+  const updateAccess = React.useCallback(async (connectionId, scopesAsked, teamId) => {
     setBusy(true)
     setError('')
     try {
-      const { consentPath } = await Meteor.callAsync(CONSTANTS.methods.oauth.updateAccess, { connectionId, ...(scopesAsked && { scopes: scopesAsked }) })
+      const { consentPath } = await Meteor.callAsync(CONSTANTS.methods.oauth.updateAccess, { connectionId, ...(scopesAsked && { scopes: scopesAsked }), ...(teamId && { teamId }) })
       window.location.assign(consentPath)
     } catch (requestError) {
       setError(requestError.reason || requestError.message)
@@ -105,13 +107,8 @@ export default function DeveloperAccess() {
     setBusy(true)
     setError('')
     try {
-      const created = await Meteor.callAsync(
-        CONSTANTS.methods.apiTokens.create,
-        {
-          name,
-          scopes,
-        }
-      )
+      // the token acts for the team this page shows
+      const created = await callForTeam(CONSTANTS.methods.apiTokens.create, { name, scopes })
       setScopes(['slates:read', 'slates:write'])
       setNewToken(created.token)
       await load()
@@ -297,7 +294,7 @@ export default function DeveloperAccess() {
         chose; disconnect one and its next request is refused.
       </FinePrint>
       {updated && <Alert severity="success">Access updated. Ask your agent to try again.</Alert>}
-      {apps.filter((token) => needs[token._id]?.length).map((token) => (
+      {apps.filter((token) => needs[token._id]?.missing.length).map((token) => (
         <Alert
           key={`needs-${token._id}`}
           severity="info"
@@ -307,9 +304,24 @@ export default function DeveloperAccess() {
             </Button>
           )}
         >
-          {missingAccessText(token.name, needs[token._id])}
+          {missingAccessText(token.name, needs[token._id].missing)}
         </Alert>
       ))}
+      {apps.filter((token) => needs[token._id]?.team).map((token) => {
+        const { team } = needs[token._id]
+        return (
+          <Alert key={`team-${token._id}`} severity="info" data-app-without-team={token._id}>
+            {noTeamText(token.name, team)}
+            {!team.why && (
+              // under the words, not beside them: a team's name may be long
+              <Button variant="outlined" size="small" onClick={() => updateAccess(token._id, undefined, team.id)} disabled={busy}
+                sx={{ display: 'block', mt: SPACE.text, textAlign: 'left', overflowWrap: 'anywhere' }}>
+                {`Allow for ${team.name || 'your team'}`}
+              </Button>
+            )}
+          </Alert>
+        )
+      })}
       <List disablePadding>
         {apps.map((token) => (
           <ListItem

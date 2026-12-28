@@ -39,6 +39,9 @@ const world = {
   reset() {
     this.guest = false
     this.nobody = false
+    this.team = undefined // the person's current team, where a case is about one
+    this.answers = { 'wallet.charges': [] } // more of the server's answers, by method
+    this.asked = [] // every call: [name, input]
     this.guestsMade = 0
     this.signin = { providers: [], passkeys: false, started: [], passkeyClicks: 0, emailAsked: [] }
     this.sessions = 0
@@ -73,7 +76,7 @@ globalThis.__paySheetTest = {
   makeGuest: async () => { world.guestsMade += 1; await wait(20); world.nobody = false; world.guest = true; rerunTrackers() },
   // a member whose email is confirmed: Business is paid only by one (teams/team-verify.mjs, arrival-team-verify.test.mjs)
   // world.guest: an anonymous account (account first: the sheet signs them in before any payment session)
-  user: () => (world.nobody ? null : world.guest ? { _id: 'u1', isAnonymous: true, emails: [] } : { _id: 'u1', isAnonymous: false, emails: [{ address: 'u1@example.com', verified: world.verified }] }),
+  user: () => (world.nobody ? null : world.guest ? { _id: 'u1', isAnonymous: true, emails: [] } : { _id: 'u1', isAnonymous: false, orgId: world.team, emails: [{ address: 'u1@example.com', verified: world.verified }] }),
   // the account step's sign-in (account-signin.js), as the test drives it
   get signin() {
     const s = world.signin
@@ -88,6 +91,8 @@ globalThis.__paySheetTest = {
   subscribe: () => ({ ready: () => world.accountReady }),
   watch(f) { world.watchers.add(f); return () => world.watchers.delete(f) },
   async call(name, args) {
+    world.asked.push([name, args])
+    if (name in world.answers) return world.answers[name]
     if (name.endsWith('checkout') || name.endsWith('createTopUp')) {
       world.counts.checkoutCalls.push(args)
       // a failure with no reason from the server (the network, a processor hiccup): a plain Error, no code
@@ -840,4 +845,150 @@ test('a visitor who opens /team?pay=business sees the price, then the sign-in, a
   await until(() => world.counts.checkoutCalls.length === 1, 'the session once they have an account')
   assert.equal(world.counts.checkoutCalls[0].interval, 'year')
   app.unmount()
+})
+
+// ---- The team a payment is for: the one the page shows. A person in several teams may have changed the current one in
+// another tab; the server takes the payment only while the team named is still theirs (scripts/named-team-money.test.mjs).
+const { default: Balance } = await import('../web/app/imports/ui/components/billing/Balance.jsx')
+const { default: BusinessPanel } = await import('../web/app/imports/ui/components/teams/BusinessPanel.jsx')
+const { default: BusinessGateNotice } = await import('../web/app/imports/ui/components/teams/security/BusinessGate.jsx')
+const { businessGate } = await import('../web/app/imports/ui/components/teams/security/business-gate-model.mjs')
+const press = (label) => {
+  const one = [...document.querySelectorAll('button')].find(b => b.textContent === label && !b.disabled)
+  assert.ok(one, `${label} is there`)
+  one.click()
+}
+const switchTeam = (team) => { world.team = team; rerunTrackers() }
+const checkoutTeams = () => world.counts.checkoutCalls.map(c => c.teamId)
+
+test('the sheet pays for the team it was opened on, also for the other interval and after a switch in another tab', async () => {
+  world.reset(); world.summaryMs = 0; phone = false
+  world.team = 'A'
+  world.offer = { ...businessOffer(), teamId: 'A' }
+  const app = await mountApp({ path: '/team' })
+  openSheet({ action: 'business', choice: { interval: 'month' } })
+  await until(paymentReady, 'the Payment Element')
+  switchTeam('B')
+  document.querySelector('input[type="radio"][value="year"]').click()
+  await until(() => world.counts.paymentCreated === 2 && stage() === 'ready', 'the yearly session')
+  assert.deepEqual(checkoutTeams(), ['A', 'A'])
+  app.unmount()
+})
+
+test('a team made in the sheet is the one the payment is for', async () => {
+  world.reset(); world.summaryMs = 0; phone = false
+  world.offer = businessOffer()
+  world.answers['organizations.create'] = 'new-team'
+  world.refuse = () => (world.counts.checkoutCalls.at(-1).teamId ? null : { error: 'business-no-team', reason: 'Name your team first.' })
+  const app = await mountApp({ path: '/profile' })
+  openSheet({ action: 'business', choice: { interval: 'year' } })
+  await until(() => document.querySelector('[data-business-team-name]'), 'the team step')
+  const field = document.querySelector('[data-business-team-name]')
+  Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype, 'value').set.call(field, 'Kites')
+  field.dispatchEvent(new win.Event('input', { bubbles: true }))
+  await wait(20)
+  document.querySelector('[data-business-team-make]').click()
+  await until(paymentReady, 'the Payment Element')
+  assert.deepEqual(world.asked.filter(([name]) => name === 'organizations.create').map(([, input]) => input), [{ name: 'Kites' }])
+  assert.deepEqual(world.counts.checkoutCalls.map(c => [c.teamId, c.interval]), [[null, 'year'], ['new-team', 'year']])
+  app.unmount()
+})
+
+test('a guest who signs in within the sheet pays for the team of the account they signed in to', async () => {
+  world.reset(); world.summaryMs = 0; phone = false
+  world.guest = true
+  world.signin.providers = [GOOGLE]
+  world.offer = businessOffer()
+  win.sessionStorage.clear()
+  const app = await mountApp({ path: '/team' })
+  try {
+    openSheet({ action: 'business', choice: { interval: 'month' } })
+    await until(() => document.querySelector('[data-pay-account-provider="google"]'), 'the account step')
+    document.querySelector('[data-pay-account-provider="google"]').click()
+    world.team = 'theirs'
+    becomeMember()
+    await until(paymentReady, 'the Payment Element')
+    assert.deepEqual(checkoutTeams(), ['theirs'])
+  } finally {
+    app.unmount()
+    win.sessionStorage.clear()
+  }
+})
+
+// Each screen that opens the sheet for the team, or changes what the team pays: drawn while the person is in A, pressed after a switch.
+const teamMeter = { teamId: 'A', teamAdmin: true, topUpsAvailable: true, emailVerified: true, teamBalanceCents: 900, teamRefundableCents: 900, topUpAmounts: [1000], marginPercent: 10 }
+const runsBusiness = (extra) => ({ ...businessOffer(), teamId: 'A', membersWithYou: 1, summary: { active: true, source: 'stripe', status: 'active', interval: 'month', members: 1, ...extra } })
+const SCREENS = {
+  'Top up, on the team balance': { chat: () => h(Balance, { wallet: 'team', summary: teamMeter }), label: 'Top up' },
+  'Get Business monthly, on the team page': { chat: () => h(BusinessPanel), label: 'Get Business monthly', interval: 'month' },
+  'Get Business yearly, on the team page': { chat: () => h(BusinessPanel), label: 'Get Business yearly', interval: 'year' },
+  'the way from Pro to Business, for a yearly Pro': { chat: () => h(ProPanel, { summary: { teamId: 'A', proAvailable: true, businessAvailable: true, proState: { status: 'active', active: true, interval: 'year' } } }), button: '[data-move-business]', interval: 'year', endPro: true },
+  'Get Slatebox Business, where single sign-on is off': {
+    chat: () => h(BusinessGateNotice, { gate: businessGate({ feature: 'sso', available: false, cloud: true, manager: true, billingHere: true }) }),
+    ready: () => BUSINESS_PRICE.test(document.querySelector('[data-business-gate-price]')?.textContent || ''), button: '[data-business-gate-action="sheet"]', interval: 'month',
+  },
+  'a balance, from a refused request': {
+    chat: () => h(PayNotice, { refusal: { code: 'ai-month', reason: 'Used up.', details: { pay: { action: 'topup', wallet: 'team' } } }, inline: true }),
+    answers: { 'meter.summary': { ...teamMeter, proState: { active: true } } }, button: '[data-pay-action="topup"]',
+  },
+}
+for (const [name, { chat, label, button, ready, interval, endPro, answers = {} }] of Object.entries(SCREENS)) {
+  test(`${name}: the payment is for the team the screen shows`, async () => {
+    world.reset(); world.summaryMs = 0; phone = false
+    world.team = 'A'
+    Object.assign(world.answers, answers)
+    world.offer = { ...businessOffer(), teamId: 'A' }
+    const app = await mountApp({ path: '/team', chat })
+    try {
+      const there = () => (button ? document.querySelector(button) : [...document.querySelectorAll('button')].find(b => b.textContent === label))
+      await until(() => there() && (!ready || ready()), 'the button')
+      await wait(50)
+      switchTeam('B')
+      await wait(50)
+      there().click()
+      await until(() => world.counts.checkoutCalls.length > 0, 'the payment session')
+      assert.deepEqual([...new Set(checkoutTeams())], ['A'])
+      if (interval) assert.equal(world.counts.checkoutCalls[0].interval, interval)
+      if (endPro) assert.equal(world.counts.checkoutCalls[0].endPro, true)
+    } finally {
+      app.unmount()
+    }
+  })
+}
+
+test('Top up, on the person\'s own balance: the payment is for that balance, and for no team', async () => {
+  world.reset(); world.summaryMs = 0; phone = false
+  world.team = 'A'
+  const app = await mountApp({ path: '/profile', chat: () => h(Balance, { wallet: 'me', summary: { topUpsAvailable: true, emailVerified: true, balanceCents: 900, refundableCents: 900, topUpAmounts: [1000], marginPercent: 10 } }) })
+  try {
+    await until(() => [...document.querySelectorAll('button')].some(b => b.textContent === 'Top up'), 'Top up')
+    press('Top up')
+    await until(() => world.counts.checkoutCalls.length > 0, 'the payment session')
+    const [{ wallet, teamId }] = world.counts.checkoutCalls
+    assert.deepEqual({ wallet, teamId: teamId ?? null }, { wallet: 'me', teamId: null })
+  } finally {
+    app.unmount()
+  }
+})
+
+test('Refund, Card and receipts, Stop renewing and Keep Business name the team their card shows', async () => {
+  const cases = [
+    [() => h(Balance, { wallet: 'team', summary: teamMeter }), ['Refund the team balance', 'Refund $9.00'], 'wallet.refund', { wallet: 'team', teamId: 'A' }],
+    [() => h(BusinessPanel), ['Card and receipts'], 'business.portal', { teamId: 'A' }],
+    [() => h(BusinessPanel), ['Stop renewing'], 'business.renewal', { renew: false, teamId: 'A' }],
+    [() => h(BusinessPanel), ['Keep Business'], 'business.renewal', { renew: true, teamId: 'A' }, { cancelAtPeriodEnd: true }],
+  ]
+  for (const [chat, labels, method, input, extra] of cases) {
+    world.reset(); world.summaryMs = 0; phone = false
+    world.team = 'A'
+    world.offer = runsBusiness(extra)
+    world.answers['wallet.refund'] = { refundedCents: 900 }
+    const app = await mountApp({ path: '/team', chat })
+    await until(() => [...document.querySelectorAll('button')].some(b => b.textContent === labels[0]), labels[0])
+    switchTeam('B')
+    for (const label of labels) { press(label); await wait(60) } // eslint-disable-line no-await-in-loop
+    const sent = world.asked.filter(([one]) => one === method).map(([, { attemptId, ...rest }]) => rest)
+    assert.deepEqual(sent, [input], method)
+    app.unmount()
+  }
 })

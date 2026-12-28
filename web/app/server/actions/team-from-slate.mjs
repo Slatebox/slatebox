@@ -10,6 +10,7 @@ import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { FromSlateProblem } from '../teams/from-slate-core.mjs'
+import { inTeamOf } from '../teams/named-team.mjs'
 
 const serviceOf = (deps) => {
   if (!deps.teamFromSlate) throw new Error('team.fromSlate: the actions need deps.teamFromSlate (server/teams/from-slate-meteor.js)')
@@ -116,13 +117,14 @@ export const teamFromSlate = defineAction({
     },
     required: ['shareId', 'mode', 'people'],
   },
-  async handler(principal, input, { deps, mode }) {
+  async handler(principal, input, ctx) {
+    const { deps, mode } = ctx
     const service = serviceOf(deps)
     const options = { team: input.team !== false, project: input.project === true }
     if (!options.team && !options.project) throw problem(400, 'invalid_request', 'Choose team, project or both.')
     try {
       if (mode === 'preview') return { ...(await service.plan(principal, input.shareId, options)), mode: 'preview' }
-      return { ...(await service.run(principal, input.shareId, options)), mode: 'save' }
+      return { ...(await service.run(principal, input.shareId, { ...options, inTeam: inTeamOf(principal, ctx, { here: true }) })), mode: 'save' }
     } catch (error) {
       return asProblem(error)
     }

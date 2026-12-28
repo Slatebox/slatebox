@@ -22,7 +22,7 @@ import { wallAccount } from './business-wall.mjs'
 import { VERIFY_WORDS, teamAllows } from './team-verify.mjs'
 import VerifyEmailPanel from './VerifyEmailPanel'
 
-export default function InvitePeopleDialog({ teamName, taken, own, onClose, onSent }) {
+export default function InvitePeopleDialog({ teamId, teamName, taken, own, onClose, onSent }) {
   const fullScreen = useMediaQuery(useTheme().breakpoints.down('sm'))
   const [text, setText] = useState('')
   const [list, setList] = useState([])
@@ -59,7 +59,8 @@ export default function InvitePeopleDialog({ teamName, taken, own, onClose, onSe
     setError('')
     try {
       const delivery = await Meteor.callAsync(CONSTANTS.methods.users.invite, {
-        orgId: Meteor.user().orgId,
+        // the team the dialog was opened on
+        orgId: teamId ?? null,
         // where it was sent from, for the growth funnel (growth.mjs INVITE_SOURCES)
         source: 'team-page',
         invites: people.map(({ email, firstName, lastName }) => ({ email, firstName: firstName.trim(), lastName: lastName.trim() })),

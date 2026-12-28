@@ -34,6 +34,7 @@ import cloneDeep from 'lodash.clonedeep'
 import { SHAPE_PICKER_WORDS } from '../../common/page-words.mjs'
 import { keptFeed } from '../../common/kept-feed-meteor'
 import confirmService from '../../common/confirm'
+import { pageTeam } from '../../common/page-team'
 import CONSTANTS from '../../../api/common/constants'
 import defaultShapes from './defaultShapes'
 
@@ -164,6 +165,7 @@ export default function NodeShape({
     const ip = {
       _id: isNew ? null : currentIconPackId,
       visibility: iconPackVisibility,
+      ...(isNew && iconPackVisibility === 'org' && { teamId: pageTeam() }),
       icons,
     }
     if (iconPackName && iconPackName !== '') {

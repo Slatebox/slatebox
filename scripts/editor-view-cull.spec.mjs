@@ -342,7 +342,7 @@ test('a collaborator (a second tab) edits and moves a set-aside note', async () 
 test("an agent's edit (a token's slates.applyOperations): suggested, kept, drawn", async () => {
   await home(page)
   const token = await page.evaluate(async () => {
-    try { return (await window.Package.meteor.Meteor.callAsync('apiTokens.create', { name: 'editor cull probe', scopes: ['slates:read', 'slates:write'] })).token } catch (e) { return 'refused:' + (e?.error || e?.message) }
+    try { return (await window.Package.meteor.Meteor.callAsync('apiTokens.create', { name: 'editor cull probe', scopes: ['slates:read', 'slates:write'] }, { teamId: window.Package.meteor.Meteor.user()?.orgId ?? null })).token } catch (e) { return 'refused:' + (e?.error || e?.message) }
   })
   test.skip(!String(token).startsWith('sbx_'), `no token for a guest here (${token})`)
   const before = await page.evaluate(() => window.slate.v2.nodes.allNodes.length)

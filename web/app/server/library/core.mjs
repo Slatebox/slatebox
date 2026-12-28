@@ -48,7 +48,7 @@ import { checkSize, contentHash, snapshotDeck, snapshotRecipe, snapshotSlate, sn
 import { libraryContentForReader } from '../../imports/api/common/makers-words.mjs'
 import { checkProposal, localRefinement } from './refine.mjs'
 import { personalDataChecks } from './refine-ai.mjs'
-import { actsForTeam } from '../teams/named-team.mjs'
+import { actsForTeam, everyTeam } from '../teams/named-team.mjs'
 import { checkAllowance, countUse, spendAllowance } from './uses.mjs'
 import { createLibraryPackages } from './package-import.mjs'
 import { unsafeKeyPath } from '../common/document-keys.mjs'
@@ -947,8 +947,9 @@ export function createLibraryCore(deps) {
    * project; it needs a team, and the team's admins can take it back), or public (sent for review, as
    * library.submit; the reviewed version is what everyone sees). Any kind. Team sharing writes a version of
    * what the item holds now, checked as a submission would be.
+   * inTeam: the check that the person's current team, as read here, is the one it was asked for (teams/named-team.mjs).
    */
-  async function setAudience(principal, input) {
+  async function setAudience(principal, input, { inTeam = everyTeam } = {}) {
     if (!LIBRARY_AUDIENCES.includes(input.audience)) throw fail(400, 'invalid_request', `audience is ${LIBRARY_AUDIENCES.join(', ')}.`, { field: 'audience' })
     const found = await findItem(input.itemId)
     if (!found) throw notFound()
@@ -971,7 +972,7 @@ export function createLibraryCore(deps) {
     }
     // A published item's next version reaches anyone only through review: team sharing never stands in for it.
     if (item.status === 'published') throw fail(409, 'invalid_transition', 'It is in the public library, so your team sees it already. Send changes for review to update it.')
-    const orgId = await orgOf(principal)
+    const orgId = inTeam(await orgOf(principal))
     if (!orgId) throw fail(409, 'no_team', 'You are not in a team yet. Keep it to yourself, or send it for review to share it with everyone.')
     let content = item.draft || (item.pendingVersion || item.publishedVersion || item.team?.version ? (await versionOf(item, item.pendingVersion ?? item.publishedVersion ?? item.team?.version))?.content : null)
     if (!content && item.sourceShareId) {

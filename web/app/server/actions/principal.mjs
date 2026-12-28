@@ -55,9 +55,10 @@ export function principalFromToken(authenticated, { audiences = null } = {}) {
     userId: token.userId,
     tokenId: token._id,
     tokenName: token.name,
-    scopes: [...(token.scopes || [])],
-    // the team the token was made in (null: none; absent on one from before tokens kept it): teams/named-team.mjs
+    // the team the token was made in (null: none; absent on one from before tokens kept it), for the actions on the
+    // person's current team (teams/named-team.mjs)
     ...(token.orgId !== undefined && { teamId: token.orgId }),
+    scopes: [...(token.scopes || [])],
     // A connected app's token (server/oauth): it can sign the person in again for more scopes.
     ...(token.kind === 'oauth' && { oauth: true }),
     // An outside app's connection: where the person updates its access (updateAccessUrl).

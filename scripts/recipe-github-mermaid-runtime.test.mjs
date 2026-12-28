@@ -1146,3 +1146,44 @@ test('the project index names what everybody in its project may open: a slate sh
   const notes = JSON.stringify(w.slates.notesOf(indexId))
   assert.ok(notes.includes('Open plan')); assert.ok(!notes.includes('Checkout flow') && !notes.includes(made.shareId))
 })
+
+test('a slate the rule for outside apps closes to somebody is neither picked for a recipe of theirs nor read by it, and nothing leaves', async () => {
+  const { w, gh, branchCommits } = setup()
+  const ana = w.person('ana')
+  const drive = w.projects.addDrive({ ownerId: 'ana', name: 'Payments' })
+  await gh.vendor.stores.installations.upsert('42', { account: 'acme', repos: [REPO], allRepos: false, suspended: false })
+  await gh.vendor.stores.installations.linkUser('42', 'ana')
+  const [open, other] = [await personSlate(w, drive), await personSlate(w, drive)]
+  const WORDS = 'Outside apps are off here: students may have written on this slate.'
+  const shut = (whom, slate) => { w.state.slatesClosed = (userId, ids) => (userId === whom && ids.includes(slate.slateId) ? WORDS : null) }
+  const said = { status: 403, code: 'classroom_blocked', message: `Checkout flow: ${WORDS}`, details: { pointer: '/maps/1/shareId' } }
+  const both = { repo: REPO, maps: [{ shareId: open.shareId, file: FILE }, { shareId: other.shareId, file: 'docs/architecture/other.mmd' }] }
+  const create = () => w.service.create(ana, drive, { recipeId: 'github-mermaid-sync', config: both, triggers: TRIGGERS })
+
+  // picking it
+  shut('ana', other)
+  await assert.rejects(create(), said)
+  shut('cy', other)
+  const id = (await create()).recipe.instanceId
+  shut('ana', other)
+  await assert.rejects(w.service.update(ana, id, { config: both }), said)
+
+  // closed after it was picked: the run says which one and why; no file, no pull request, no note on either slate
+  await w.service.grant(ana, id, { kind: 'github.pull_request', scope: SCOPE })
+  await w.service.activate(ana, id)
+  const writes = gh.github.writes().length, notes = JSON.stringify([open, other].map((slate) => w.slates.notesOf(slate.slateId)))
+  const [stopped] = await w.drain()
+  assert.equal(stopped.state, 'failed', why(stopped))
+  assert.ok(stopped.run.log.some((line) => line.msg === said.message), why(stopped))
+  assert.equal(gh.github.writes().length, writes)
+  assert.equal(JSON.stringify([open, other].map((slate) => w.slates.notesOf(slate.slateId))), notes)
+
+  // open again: it goes on, and asks for both slates in one question
+  const asked = []
+  w.state.slatesClosed = (userId, ids) => { asked.push([userId, ids.length]); return null }
+  await w.service.saveNow(ana, id)
+  const [done] = await w.drain()
+  assert.equal(done.state, 'done', why(done))
+  assert.equal(branchCommits().length, 1)
+  assert.deepEqual(asked, [['ana', 2]])
+})

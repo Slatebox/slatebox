@@ -49,6 +49,7 @@ import { emailLogoUrl } from '../email/setup'
 import { meterAlert } from '../email/templates.mjs'
 import { alertMessageId, deliverAlert } from '../admin-alerts.mjs'
 import { memberSelector, ownsTeam } from '../teams/memberships.mjs'
+import { requireNamedTeam } from '../teams/named-team-meteor'
 import { STAFF_ALERT_STAGES, STAFF_ALERT_TEXT, isStaff, staffAlertStage, staffCapValue, staffDomainsValue, staffMonthKey } from './staff.mjs'
 import { emailsOfUser, noKeyProblem, ownAddressProblem, pastedSecretProblem } from '/imports/api/common/pasted-secret.mjs'
 import { keyBoxProblem } from './key-box-meteor.js'
@@ -690,9 +691,11 @@ export function proSummaryFor(user, now = Date.now()) {
 
 // ---------- own keys ----------
 const OWN_KEYS_OFF = 'This server uses the AI its administrator set up. Own keys are turned off.'
-async function keyOwnerFor(user, owner, write) {
+// teamId: for a team's keys, the team the page shows (teams/named-team.mjs)
+async function keyOwnerFor(user, owner, write, teamId) {
   if (!user || user.isAnonymous) throw new Meteor.Error('sign-in', 'Sign in to manage your own keys.')
   if (owner === 'team') {
+    if (write) requireNamedTeam(user.orgId, teamId, { here: true })
     if (!user.orgId) throw new Meteor.Error('team', 'You are not in a team.')
     if (write && !await isTeamAdmin(user)) throw new Meteor.Error('team-admin', 'Only a team admin can change team keys.')
     return { ownerType: 'org', ownerId: user.orgId }
@@ -736,12 +739,12 @@ Meteor.methods({
     }
   },
   async 'keys.save'(input) {
-    check(input, { owner: Match.OneOf('me', 'team'), provider: String, key: Match.Maybe(String), baseUrl: Match.Maybe(String), model: Match.Maybe(String) })
+    check(input, { owner: Match.OneOf('me', 'team'), teamId: Match.Maybe(String), provider: String, key: Match.Maybe(String), baseUrl: Match.Maybe(String), model: Match.Maybe(String) })
     if (!VAULT) throw new Meteor.Error('unavailable', NOT_AVAILABLE)
     if (!await ownKeysAvailable()) throw new Meteor.Error('own-keys-off', OWN_KEYS_OFF)
     if (!PROVIDERS.includes(input.provider)) throw new Meteor.Error('invalid-key', 'Choose DeepInfra, your own model or Daily.')
     const user = await Meteor.userAsync()
-    const owner = await keyOwnerFor(user, input.owner, true)
+    const owner = await keyOwnerFor(user, input.owner, true, input.teamId)
     const secret = (input.key || '').trim()
     if (/[\r\n]/.test(secret) || secret.length > 400) throw new Meteor.Error('invalid-key', 'Paste the key on one line.')
     // never a sign-in a browser filled in (2026-12-06), checked before the key is tried with the provider
@@ -778,9 +781,9 @@ Meteor.methods({
     return describeKey(doc)
   },
   async 'keys.remove'(input) {
-    check(input, { owner: Match.OneOf('me', 'team'), provider: String })
+    check(input, { owner: Match.OneOf('me', 'team'), teamId: Match.Maybe(String), provider: String })
     const user = await Meteor.userAsync()
-    const owner = await keyOwnerFor(user, input.owner, true)
+    const owner = await keyOwnerFor(user, input.owner, true, input.teamId)
     await ProviderKeys.removeAsync({ ownerType: owner.ownerType, ownerId: owner.ownerId, provider: input.provider, name: { $exists: false } })
     await Audit.insertAsync({ type: 'own-key-removed', userId: user._id, ownerType: owner.ownerType, ownerId: owner.ownerId, provider: input.provider, created: Date.now() })
     return true
@@ -805,6 +808,8 @@ Meteor.methods({
     const educator = educatorNow(user, settings, now)
     return {
       metered: true,
+      // the team the team's figures are about (null: none): what the page sends back with a top-up or a refund
+      teamId: user.orgId || null,
       // a verified teacher or staff member: Pro's amounts free, their own key past them, never a payment
       ...(educator && { education: true }),
       // Slatebox staff: agent use is not metered like a customer's (staff.mjs)

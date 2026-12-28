@@ -33,9 +33,11 @@ await import('../web/app/server/methods/team-member-slates.js')
 ;(await import('../web/app/server/learn/student-certificates.mjs')).setCertificateEraser(async () => {})
 const { RemoveMemberDialog } = await import('../web/app/imports/ui/components/teams/MemberDialogs.jsx')
 
+const { TEAM_NOT_NAMED } = await import('../web/app/server/teams/named-team.mjs')
 const { db, Meteor } = meteor
 const as = (userId) => (name, ...args) => meteor.call(name, userId ? { userId } : {}, ...args)
-const preview = (userId, memberId) => as(userId)('organizations.removalPreview', memberId)
+const preview = (userId, memberId, teamId = 'A') => as(userId)('organizations.removalPreview', memberId, teamId)
+const removeOne = (userId, memberId, teamId = 'A') => as(userId)('organizations.removeMember', memberId, { teamId })
 // who gets the slates of someone removed from A: its owner
 const OWNER = { id: 'owner', name: 'owner Lee' }
 const team = (orgId, more = {}) => ({ orgId, owner: false, via: 'invite', ...more })
@@ -78,7 +80,7 @@ test('the preview says what removal then does, for every kind of member: account
   for (const [id, [, account]] of Object.entries(KINDS)) {
     const said = await preview('manager', id)
     assert.equal(said.account, account, id)
-    const removed = await as('manager')('organizations.removeMember', id)
+    const removed = await removeOne('manager', id)
     assert.equal(removed, said.slateCount, `${id}: the slates counted are the slates that go`)
     assert.deepEqual(said.slatesTo, OWNER, id)
     assert.equal(await db.slates.countDocuments({ userId: id, orgId: 'A' }), 0, `${id}: none stays theirs`)
@@ -103,7 +105,7 @@ test('not allowed: whoever may not remove a member learns nothing about them, in
     ['manager', 'outsider', /your team/], ['outsider', 'only', /your team/], ['manager', 'nobody', /your team/], [null, 'only', /your team/]]
   for (const [caller, member, words] of refused) {
     const errors = []
-    for (const name of ['organizations.removalPreview', 'organizations.removeMember']) await assert.rejects(as(caller)(name, member), (error) => { errors.push([error.error, error.reason]); return true }, `${caller} ${name} ${member}`)
+    for (const ask of [preview, removeOne]) await assert.rejects(ask(caller, member, caller === 'outsider' ? 'B' : 'A'), (error) => { errors.push([error.error, error.reason]); return true }, `${caller} ${ask.name} ${member}`)
     assert.match(errors[0][1], words, `${caller} on ${member}`)
     assert.deepEqual(errors[0], errors[1], 'the same refusal from both')
   }
@@ -135,7 +137,7 @@ test('more would go than the dialog said: refused before anything is deleted; to
   assert.ok(await db.users.findOne({ _id: 'both' }), 'their account stays')
 })
 
-test('the same or less than was shown goes ahead, and a call that says nothing is compared with nothing', async () => {
+test('the same or less than was shown goes ahead, and with the team alone nothing is compared', async () => {
   assert.equal(removalGrew(undefined, { slateCount: 9, account: 'deleted' }), false)
   for (const [shown, now, grew] of [[[2, 'kept'], [2, 'kept'], false], [[2, 'deleted'], [1, 'kept'], false], [[2, 'kept'], [0, 'deleted'], true], [[0, 'deleted'], [1, 'kept'], true]]) {
     const facts = ([slateCount, account]) => ({ slateCount, account })
@@ -144,7 +146,7 @@ test('the same or less than was shown goes ahead, and a call that says nothing i
   assert.equal(await removeShown({ teamId: 'A', slateCount: 5, account: 'deleted' }), 2, 'less than shown')
   assert.ok(await db.users.findOne({ _id: 'both' }))
   await leavesB()
-  assert.equal(await removeShown(undefined, 'manager', 'off'), 0)
+  assert.equal(await removeOne('manager', 'off'), 0)
   assert.ok(await db.users.findOne({ _id: 'off' }), 'their account stays')
   for (const bad of [{}, { slateCount: 1 }, { slateCount: '1', account: 'kept' }, { slateCount: { $gt: 0 }, account: 'kept' }, { slateCount: 1, account: 'gone' }, { slateCount: 1, account: 'kept', slatesTo: { $ne: null } }, { slateCount: 1, account: 'kept', fromANewerPage: 1 }, 'kept']) await assert.rejects(as('manager')('organizations.removeMember', 'only', bad), { error: 400 }, JSON.stringify(bad))
   assert.ok(await db.users.findOne({ _id: 'only' }))
@@ -158,16 +160,21 @@ test('the caller switched teams in another tab: neither the preview nor the remo
   await assert.rejects(as('outsider')('organizations.removalPreview', 'both', 'A'), refusal)
   await assert.rejects(removeShown({ teamId: 'A', slateCount: 2, account: 'kept' }, 'outsider'), refusal)
   assert.equal(meteor.snapshot(), before)
+  // a page from before the team was sent: refused in words, never done in the team they are in now
+  const unnamed = { error: 'remove-denied', reason: TEAM_NOT_NAMED }
+  for (const shown of [undefined, { slateCount: 2, account: 'kept' }]) await assert.rejects(as('manager')('organizations.removeMember', 'both', shown), unnamed)
+  for (const name of ['organizations.removalPreview', 'organizations.isMember']) await assert.rejects(as('manager')(name, 'both'), unnamed)
+  assert.equal(meteor.snapshot(), before)
   assert.deepEqual(await as('outsider')('organizations.removalPreview', 'both', 'B'), { slateCount: 1, slatesTo: { id: 'outsider', name: 'outsider Lee', you: true }, account: 'kept' })
   await assert.rejects(as('outsider')('organizations.removalPreview', 'both', { $ne: null }), { error: 400 })
 })
 
 test('an admin of the team is removed: what is open of it is asked again once the role is gone; for anyone else it is not', async () => {
   await db.permissions.insertOne({ _id: 'both-admin', userId: 'both', orgId: 'A', claimId: 'admin' })
-  await as('owner')('organizations.removeMember', 'both')
+  await removeOne('owner', 'both')
   assert.deepEqual(asked, [['A', 2]], 'two other admins stay')
   asked.length = 0
-  await as('owner')('organizations.removeMember', 'elsewhere')
+  await removeOne('owner', 'elsewhere')
   assert.deepEqual(asked, [])
 })
 
@@ -545,7 +552,7 @@ test('class slates a removed member only holds for someone who left a school ros
   const held = { classId: 'class1', projectId: 'drive1', connectionId: 'conn1', at: new Date(), options: { isPrivate: true } }
   await db.slates.insertOne({ _id: 'held1', userId: 'only', orgId: 'A', heldOwnerId: 'teacher-who-left', held, projectId: 'drive1', options: {} })
   assert.equal((await preview('manager', 'only')).slateCount, 1, 'only s4 is theirs')
-  await as('manager')('organizations.removeMember', 'only')
+  await removeOne('manager', 'only')
   assert.ok(await db.users.findOne({ _id: 'only' }), 'their account stays')
   assert.equal((await db.slates.findOne({ _id: 's4' }))?.userId, 'owner', 'their own slate in the team goes to its owner')
   const kept = await db.slates.findOne({ _id: 'held1' })

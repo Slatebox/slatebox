@@ -35,6 +35,7 @@ import {
   LARGE_TEXT_PX, effectiveStyle, paletteOf, presetFromColors, presetIsEmpty,
 } from './brandKit.mjs'
 import { keptFeed } from '../../common/kept-feed-meteor'
+import { pageTeam } from '../../common/page-team'
 import { Section, card } from './ui'
 import LogoField from './LogoField'
 import ColorsSection from './ColorsSection'
@@ -80,7 +81,7 @@ export default function BrandKitEditor() {
   }, [userId])
 
   const { ready, orgId, settings } = useTracker(() => {
-    const id = Meteor.user()?.orgId
+    const id = pageTeam() // a change still waiting to be saved goes to the team it was made for
     if (!id) return { ready: true, orgId: null, settings: [] }
     const ok = keptFeed(CONSTANTS.publications.organizationSettings)
     return { ready: ok, orgId: id, settings: ok ? OrganizationSettings.find({ orgId: id }).fetch() : [] }
@@ -121,7 +122,7 @@ export default function BrandKitEditor() {
     const clean = cleanPreset(value)
     const existing = latest.current.styleDoc
     if (presetIsEmpty(clean)) {
-      if (existing || newId.current) await call(CONSTANTS.methods.organizationSettings.deletePreset, { intentionId: DEFAULT_PRESET_QUERY.intentionId })
+      if (existing || newId.current) await call(CONSTANTS.methods.organizationSettings.deletePreset, { intentionId: DEFAULT_PRESET_QUERY.intentionId, orgId })
       newId.current = null
       return
     }

@@ -21,6 +21,7 @@ import { designAt, designDrawingOf, pageInView } from '../../../api/common/desig
 import { artRequest } from '../../../api/common/design-art/asks.mjs'
 import { placeArt, recolorArt } from '../../../api/common/design-art/plan.mjs'
 import { plainColor } from '../../../api/common/svg-values.mjs'
+import { pageTeam } from '../../common/page-team.js'
 import { visibleCenter } from '../node/addNote'
 import { freeSpot, noteBoxes } from '../node/freeSpot.mjs'
 import ColorInput from '../../common/ColorInput'
@@ -30,7 +31,7 @@ import DrawingWait from './DrawingWait'
 const MOST = 6
 const FAILED = 'That drawing did not come out. Try saying it more simply.'
 const said = (error) => error?.reason || error?.message || FAILED
-const run = (name, input) => Meteor.callAsync('designDrawings.run', name, input)
+const run = (name, input) => Meteor.callAsync('designDrawings.run', name, input, { teamId: pageTeam() })
 const shownAs = (drawing) => ({ ...drawing, svg: paintedSvg(drawing.svg, drawing.tokens) ?? drawing.svg })
 const checked = (list) => (list || []).filter((one) => sanitizeArtwork(one.svg).ok)
 const buttonSx = { minHeight: 40, flexShrink: 0, textTransform: 'none' }

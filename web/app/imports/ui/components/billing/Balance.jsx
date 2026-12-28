@@ -36,7 +36,7 @@ export default function Balance({ wallet, summary, onChange }) {
     setBusy(true)
     setMessage(null)
     try {
-      const { refundedCents } = await Meteor.callAsync(CONSTANTS.methods.wallet.refund, { wallet })
+      const { refundedCents } = await Meteor.callAsync(CONSTANTS.methods.wallet.refund, { wallet, ...(team && { teamId: summary.teamId }) })
       const closed = Math.max(0, cents - refundedCents)
       setMessage({ severity: 'info', text: `${dollars(refundedCents)} is on its way back to your card.${closed ? ` The other ${dollars(closed)} is no longer in the balance.` : ''}` })
       onChange?.()
@@ -55,7 +55,7 @@ export default function Balance({ wallet, summary, onChange }) {
       {canPay && (
         <AccountActions>
           {verified
-            ? <Button variant="contained" onPointerEnter={prefetchPaySheet} onClick={() => open({ action: 'topup', wallet })}>Top up</Button>
+            ? <Button variant="contained" onPointerEnter={prefetchPaySheet} onClick={() => open({ action: 'topup', wallet, ...(team && { teamId: summary.teamId }) })}>Top up</Button>
             : <Typography variant="body2">Confirm your email address to top up.</Typography>}
           {/* a refund needs no confirmed address: a balance can always go back */}
           {cents > 0 && <Button variant="outlined" disabled={busy} onClick={() => setConfirming(true)}>{team ? 'Refund the team balance' : 'Refund my balance'}</Button>}

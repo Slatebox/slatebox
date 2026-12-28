@@ -150,9 +150,5 @@ test('a phone-wide screen asks for a drawing that keeps to its width; a wide one
   assert.equal(wide.screen, undefined)
   const narrow = JSON.parse(chatPrompts({ board, shareId: 's1', message: ask, view: { narrow: true } }).at(-1).content)
   assert.match(narrow.screen, /mind map out round its central idea \(or its branches in two columns either side of it\), never in one long row/)
-  const chat = read('imports/ui/components/NativeCanvasConversation.jsx')
-  assert.match(chat, /const narrow=via==='canvasConversation' && typeof window!=='undefined' && window\.innerWidth<600/)
-  const method = read('server/methods/canvas-conversation.js')
-  assert.match(method, /'canvasConversation\.preview': held\.sealing\(KEY, landsWhenEmpty\(async function preview\(shareId, message, history = \[\], selection = null, view = null, lands = false\)/)
-  assert.match(method, /selection, view, model:/)
+  // from the page: scripts/design-beside-board-render.test.mjs; through the method: scripts/design-methods.test.mjs
 })

@@ -10,6 +10,7 @@ import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
 import { loadSlate } from './slate-access.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
+import { namedTeamOf } from '../teams/named-team.mjs'
 import { applyToCanvas, canvasEdit, refuseWhilePaused, showAgent } from './slate-operations.mjs'
 import { withOwnGhosts } from '../agents/suggestions.mjs'
 import { ALL_PACK_IDS, shapePlan } from '../shapes/shape-service.mjs'
@@ -571,8 +572,12 @@ export const drawingsUpdate = defineAction({
   },
   output: keptOut,
   tool: { name: 'update_drawing', title: 'Rename or share a drawing', description: 'Rename a kept drawing, or share it with the team.' },
-  async handler(principal, input, { deps }) {
-    const { svg: _svg, parts: _parts, ...kept } = plainKept(await service(deps).library.update(await shapePrincipal(principal, deps), input.id.slice(4), { name: input.title, visibility: input.visibility, restore: input.restore }))
+  async handler(principal, input, ctx) {
+    const { deps } = ctx
+    const who = await shapePrincipal(principal, deps)
+    // shared with the team: the one the token was made in
+    if (input.visibility === 'team') namedTeamOf(principal, ctx, who.teamId, { here: true })
+    const { svg: _svg, parts: _parts, ...kept } = plainKept(await service(deps).library.update(who, input.id.slice(4), { name: input.title, visibility: input.visibility, restore: input.restore }))
     return kept
   },
 })

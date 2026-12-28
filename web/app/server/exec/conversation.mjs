@@ -36,10 +36,13 @@ import { isPictureCredits } from '../../imports/api/common/picture-credit.mjs'
 
 const isCreditNote = (id) => isIconCredits(id) || isPictureCredits(id)
 
-export const sessionPrincipal = (userId, connectionId) => ({
+// teamId: the team the page shows, when it said (undefined otherwise). What acts on the person's team, such as sharing a
+// drawing with it, goes by that (teams/named-team.mjs).
+export const sessionPrincipal = (userId, connectionId, teamId) => ({
   kind: 'agent',
   userId,
   tokenId: 'session:' + connectionId,
+  ...(teamId !== undefined && { teamId }),
   tokenName: 'Slatebox conversation',
   scopes: ['slates:read', 'slates:write'],
   // Its canvas plans are written by a model: slates.applyOperations repairs the slips that have one

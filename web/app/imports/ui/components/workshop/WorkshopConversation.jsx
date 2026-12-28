@@ -55,6 +55,7 @@ import held from '../../../api/common/design/held.mjs'
 import { NO_TALK } from '../../../api/common/design/no-talk.mjs'
 import SignInToAsk from '../SignInToAsk'
 import { buttonsInSight } from '../../common/newestTurn.mjs'
+import { pageTeam } from '../../common/page-team.js'
 import { keepAskDraft, takeAskDraft } from '../../../api/client/ask-draft.mjs'
 import { handNext } from '../../pages/shellHandover.mjs'
 import { proposalWords, settlePreviewTurns } from '../../../api/common/preview-words.mjs'
@@ -409,7 +410,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     const draft = await viaAgent(withPreview(shareId, revise, () => Meteor.callAsync(via + '.preview', shareId, message, talkSent(turns, { lost: history.length >= 2 * TALK_KEPT }),
       // The board in focus is context for nativeCanvas only: canvasConversation takes a card, lane, line or notes
       // (chat-selection.mjs validSelection) and refused { kind: 'board' } with "Reload the conversation".
-      selected ? { kind: context.kind, label: selected.label.slice(0, 120) } : context?.kind === 'board' && via === 'nativeCanvas' ? { kind: 'board', label: model.title.slice(0, 120) } : null, ...(seen ? [seen] : []))))
+      selected ? { kind: context.kind, label: selected.label.slice(0, 120) } : context?.kind === 'board' && via === 'nativeCanvas' ? { kind: 'board', label: model.title.slice(0, 120) } : null, ...(via === 'canvasConversation' ? [seen, { teamId: pageTeam() }] : seen ? [seen] : []))))
     if (design.on && (draft.run || draft.action || draft.drawing?.on)) { const out = await design.take(draft, { turn: id, message }); return { design: { id, ...out, reply: withLeftOut(out.reply, draft.files) } } }
     // A question answered in words: nothing to keep.
     if (draft.reply) return { reply: withLeftOut(draft.reply, [...(draft.files ?? []), ...saidLeft(draft)]), ...(typeof draft.suggestion?.actionId === 'string' && { suggestion: draft.suggestion.actionId }) }

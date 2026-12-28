@@ -16,6 +16,7 @@ import { GENERATION_TTL_MS, SHAPE_FEATURE, ShapeProblem } from './shape-core.mjs
 import { createShapeService } from './shape-service.mjs'
 import { agentIconsRefusal, outsideSearchRefusal } from '../classroom/outside-search-meteor.js'
 import { ownsTeam } from '../common/team-person'
+import { requireNamedTeam } from '../teams/named-team-meteor'
 import { drawingTokens, holdToSize, triesAllowed } from './drawing-core.mjs'
 import { createIconSearch } from './icon-search.mjs'
 import { createNounProjectHttp } from './noun-project-http.mjs'
@@ -120,6 +121,13 @@ async function principalOf(refusal = 'Sign in to draw shapes with the agent.') {
   return { userId: user._id, teamId: user.orgId ?? null, teamAdmin: Boolean(user.orgId && (await ownsTeam(user._id, user.orgId))), isAnonymous: false }
 }
 
+// Who keeps a shape. Shared with the team, it is for the one the page shows (teams/named-team.mjs).
+async function keeperOf({ visibility, teamId }) {
+  const who = await principalOf()
+  if (visibility === 'team') requireNamedTeam(who.teamId, teamId, { here: true })
+  return who
+}
+
 // A refusal the person reads as it is; anything else is said plainly.
 function asMeteorError(error) {
   if (error instanceof Meteor.Error) return error
@@ -170,11 +178,12 @@ Meteor.methods({
       fillRule: Match.Maybe(Match.OneOf('nonzero', 'evenodd')),
       describe: Match.Maybe(String),
       visibility: Match.Maybe(Match.OneOf('private', 'team')),
+      teamId: Match.Maybe(String),
       source: Match.Maybe(Match.OneOf('generated', 'imported')),
       credit: Match.Maybe({ text: String, url: Match.Maybe(String) }),
     })
     const source = input.source === 'imported' ? 'imported' : 'generated'
-    return shapeService.library.save(await principalOf(), { ...input, source, credit: source === 'imported' ? input.credit : undefined })
+    return shapeService.library.save(await keeperOf(input), { ...input, source, credit: source === 'imported' ? input.credit : undefined })
   }),
   // The Noun Project's icons for some words, each one checked outline. Any account may search,
   // a guest's anonymous one included (keeping a shape needs a full account); a caller with no
@@ -186,8 +195,8 @@ Meteor.methods({
     return shapeService.icons.search({ userId: user._id, teamId: user.orgId ?? null, isAnonymous: Boolean(user.isAnonymous) }, input)
   }),
   'shapes.update': call(async (input) => {
-    check(input, { id: String, name: Match.Maybe(String), visibility: Match.Maybe(Match.OneOf('private', 'team')) })
-    return shapeService.library.update(await principalOf(), input.id, input)
+    check(input, { id: String, name: Match.Maybe(String), visibility: Match.Maybe(Match.OneOf('private', 'team')), teamId: Match.Maybe(String) })
+    return shapeService.library.update(await keeperOf(input), input.id, input)
   }),
   'shapes.remove': call(async (input) => {
     check(input, { id: String })

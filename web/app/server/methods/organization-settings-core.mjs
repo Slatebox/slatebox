@@ -5,6 +5,7 @@
 import { SETTING_TYPES, plainSetting } from '../../imports/api/common/team-style.mjs'
 import { inFileStore, uploaderOf } from '../common/upload-keys.mjs'
 import { isMemberOf } from '../teams/memberships.mjs'
+import { namedTeam } from '../teams/named-team.mjs'
 
 export const ADMINS_ONLY = 'Only team admins can change the brand kit.'
 
@@ -26,11 +27,12 @@ export const playerLogo = async (url, { base, orgId, viewer }) =>
  * refuse(code, reason) → the error to throw.
  */
 export function createOrganizationSettings({ settings, teamPerson, storedFileKey, refuse, now = () => new Date() }) {
+  // orgId: the team the page shows, which must still be the person's own (teams/named-team.mjs)
   async function admin(userId, orgId) {
     if (!userId) throw refuse('not-authorized', 'Sign in first.')
     const person = await teamPerson(userId)
     if (!person?.orgId) throw refuse('not-authorized', 'User does not belong to an organization')
-    if (orgId !== undefined && person.orgId !== orgId) throw refuse('not-authorized', 'Cannot modify settings for another organization')
+    namedTeam(person.orgId, orgId, { refuse })
     if (!person.isAdmin) throw refuse('not-authorized', ADMINS_ONLY)
     return person
   }
@@ -71,8 +73,8 @@ export function createOrganizationSettings({ settings, teamPerson, storedFileKey
     return input._id ?? id
   }
 
-  async function deletePreset(userId, { intentionId }) {
-    const { orgId } = await admin(userId)
+  async function deletePreset(userId, { intentionId, orgId: named }) {
+    const { orgId } = await admin(userId, named)
     const preset = await settings.findOneAsync({ orgId, intentionId, type: 'preset' })
     if (!preset) return
     if (await settings.removeAsync({ _id: preset._id, orgId }) !== 1) throw refuse('delete-failed', 'The style could not be removed. Try again.')

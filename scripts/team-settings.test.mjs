@@ -277,13 +277,8 @@ test('Get Slatebox Business on the notice opens the pay sheet over the page, cou
     assert.deepEqual(gatePrompt(businessGate({ feature, ...owner, billingHere: false })), { moment: `business-${feature}`, offer: 'business' }, 'Talk to us still counts')
   }
   const gate = app('imports/ui/components/teams/security/BusinessGate.jsx')
-  assert.match(gate, /if \(action\?\.kind === 'sheet'\) \{\n\s*const getBusiness = \(\) => \{ chose\(\); open\(\{ action: 'business', from: 'team', surface: BUSINESS_GATE_SURFACE, choice: \{ interval: 'month' \} \}\) \}/)
+  // the button opens the sheet for the team, and the price is the one the server read: scripts/pay-sheet-mount.test.mjs
   assert.doesNotMatch(gate, /RouterLink|kind === 'link'/, 'no path left that moves the owner away from the page')
-  // the price is Stripe's, read with business.offer, and only for a notice with the sheet
-  assert.match(gate, /const prices = useBusinessPrices\(gate\?\.action\?\.kind === 'sheet'\)/)
-  assert.match(gate, /Meteor\.callAsync\(CONSTANTS\.methods\.business\.offer\)/)
-  assert.match(gate, /setPrices\(offer\?\.onSale \? offer\.prices : null\)/)
-  assert.match(gate, /const price = action\?\.kind === 'sheet' \? businessPriceLine\(prices\) : null/)
   // and the setting is read again once Business is on, so the notice goes away after paying
   assert.match(gate, /active: Boolean\(business\) && businessActive\(\{ business \}\)/)
   assert.match(app('imports/ui/components/teams/security/SignInSecurity.jsx'), /\}, \[attempt, access\.active\]\)/)

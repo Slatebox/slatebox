@@ -5,6 +5,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { tokenTeamRefusal } from './teams/memberships.mjs'
 import { GRANT_FIELDS, PERSON_FIELDS, standingGrants } from './sharing/named-access.mjs'
 import { classroomRefusal } from '../imports/api/common/classroom.mjs'
+import { everyTeam } from './teams/named-team.mjs'
 
 // A scope exists only while an action needs it; each package adds the scope with its action.
 // ai:admin: on top of ai:settings, change or test a team's or this server's AI (the person must
@@ -66,7 +67,8 @@ export function createApiTokenService({
   now = Date.now,
   randomBytesImpl = randomBytes,
 }) {
-  async function createApiToken({ userId, name, scopes }) {
+  // inTeam(current): throws unless the caller asked for this team (teams/named-team.mjs)
+  async function createApiToken({ userId, name, scopes, inTeam = everyTeam }) {
     // the team the token acts for: the person's current team now, null in no team (tokenTeamRefusal)
     const owner = await users.findOneAsync({ _id: userId }, { fields: { orgId: 1, classroom: 1, rosterHolder: 1 } })
     // a school roster's holder account (roster/service.mjs holderAccount) is nobody: no token of any kind
@@ -74,13 +76,14 @@ export function createApiTokenService({
     // a student account (Slatebox Classes) makes no API, MCP or CLI token
     const classroom = classroomRefusal(owner, 'apiTokens')
     if (classroom) throw Object.assign(new Error(classroom), { status: 403, code: 'classroom_blocked' })
+    const orgId = inTeam(typeof owner?.orgId === 'string' && owner.orgId ? owner.orgId : null)
     const prefix = randomBytesImpl(4).toString('hex')
     const secret = randomBytesImpl(24).toString('base64url')
     const token = `sbx_${prefix}_${secret}`
     const createdAt = now()
     const doc = {
       userId,
-      orgId: typeof owner?.orgId === 'string' && owner.orgId ? owner.orgId : null,
+      orgId,
       name: `${name || 'Slatebox API'}`.trim().slice(0, 80),
       prefix,
       tokenHash: hashApiToken(token),

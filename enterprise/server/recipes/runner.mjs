@@ -215,12 +215,28 @@ export function createRunner(deps) {
     return listed.get(instance)
   }
 
+  // A slate the rule for outside apps closes to the person a recipe runs for (web/app/server/classroom/outside-apps.mjs: they
+  // are in a class, and the slate is a class's or keeps students' words) is not read: the run says so, and changes nothing. Asked
+  // for all the slates it keeps in one question, and for one by itself when that says no or the slate is not among them.
+  // (a recipe that sends words of the slates it made itself, read by role, asks this for them too; none does so now)
+  const openTo = new WeakMap()
+  async function mayRead(instance, hit) {
+    if (!openTo.has(instance)) openTo.set(instance, projectSlates(instance).then(async (all) => {
+      const ids = all.filter((s) => (instance.watchSlates || []).includes(s.shareId)).map((s) => s._id)
+      return new Set(ids.length && !(await switches.slatesRefused(instance.ownerId, ids)) ? ids : [])
+    }))
+    if ((await openTo.get(instance)).has(hit._id)) return
+    const words = await switches.slatesRefused(instance.ownerId, [hit._id])
+    if (words) throw Object.assign(new Error(`${hit.name || 'A slate'}: ${words}`), { status: 403, code: 'classroom_blocked', forPeople: true })
+  }
+
   /** A slate of the project a recipe reads by its shareId (ctx.slates.read({ shareId })): what it
    * holds, its revision, and the recipe's own notes on it (metaNoteIds: its legend, its conflicts). */
   async function readProjectSlate(instance, { shareId, legends = false } = {}) {
     if (typeof shareId !== 'string') return null
     const hit = (await projectSlates(instance)).find((s) => s.shareId === shareId)
     if (!hit) return null
+    await mayRead(instance, hit)
     const read = await slates.read(hit._id)
     if (!read) return null
     // legends: also the legend notes another recipe keeps there ("Synced from acme/api @ abc1234") and
@@ -240,6 +256,7 @@ export function createRunner(deps) {
   async function mappedTarget(instance, desired) {
     const hit = (await projectSlates(instance)).find((s) => s._id === desired.slateId)
     if (!hit || !(instance.watchSlates || []).includes(hit.shareId)) return null
+    await mayRead(instance, hit)
     const read = await slates.read(hit._id)
     return read ? { slateId: hit._id, roleKey: roleKeyOf(desired), ...read, shareId: read.shareId || hit.shareId, made: false, mapped: true } : null
   }

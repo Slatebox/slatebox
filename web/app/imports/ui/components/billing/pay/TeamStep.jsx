@@ -29,8 +29,8 @@ export default function TeamStep({ onMade, onClose }) {
     setBusy(true)
     setProblem(null)
     try {
-      await Meteor.callAsync(CONSTANTS.methods.organizations.create, { name: name.trim() })
-      onMade()
+      // the new team's id: the payment that follows is for this team
+      onMade(await Meteor.callAsync(CONSTANTS.methods.organizations.create, { name: name.trim() }))
     } catch (err) {
       setProblem(err?.reason || 'The team could not be made. Try again.')
       setBusy(false)

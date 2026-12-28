@@ -2,6 +2,7 @@
 // card the one way to change it (act: a teamSso.* method, whose answer is the new state).
 import React from 'react'
 import { Meteor } from 'meteor/meteor'
+import { callForTeam } from '../../../common/page-team'
 import Alert from '@mui/material/Alert'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
@@ -22,7 +23,7 @@ export default function SignInSecurity({ noun }) {
     // and again once the team's Business turns on, so a notice paid from here goes away
   }, [attempt, access.active])
   const act = React.useCallback(async (method, input) => {
-    const next = await Meteor.callAsync(method, input)
+    const next = await callForTeam(method, input)
     if (next?.connections) setView(next)
     return next
   }, [])

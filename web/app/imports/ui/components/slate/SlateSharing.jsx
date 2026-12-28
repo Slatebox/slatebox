@@ -50,6 +50,7 @@ import { publishKindFor } from '../library/libraryCopy.mjs'
 import { libraryInfographicsHere } from '../../../api/common/infographics/flag.mjs'
 import LinkProtection from './LinkProtection'
 import { isCourseSlate, protectedNote, whoOpens } from './link-who.mjs'
+import NamedOthers from './NamedOthers'
 import { CLASSROOM_WORDS, classroomShareUrl, slateClassroomLink } from '../../../api/common/education.mjs'
 import { EDUCATION_METHODS } from '../../../api/education/methods.mjs'
 import { educationActive } from '../../../api/education/entitlement.mjs'
@@ -206,7 +207,8 @@ export default function SlateSharing({ slate }) {
     }
     return () => { current = false }
   }, [slateId, openShareDialog])
-  const members = recipients || []
+  const members = (recipients || []).filter(one => !one.onlyTakeOff)
+  const others = (recipients || []).filter(one => one.onlyTakeOff)
   // who else opens the slate through its project (private-words.mjs): asked each time Share opens; undefined while it is asked
   const [reach, setReach] = useState(undefined)
   useEffect(() => {
@@ -448,21 +450,21 @@ export default function SlateSharing({ slate }) {
     setHeld(null)
   }
 
-  function isChecked(member, slateAccessPermissionId) {
-    const grant = slateAccess.find(sa => sa.type === 'private' && sa.userId === member._id)
-    return (grant?.slateAccessPermissionId || CONSTANTS.slateAccessPermissions.none.id) === slateAccessPermissionId
-  }
+  const grantOf = (id) => slateAccess.find(sa => sa.type === 'private' && sa.userId === id)?.slateAccessPermissionId || null
+  const isChecked = (member, slateAccessPermissionId) => (grantOf(member._id) || CONSTANTS.slateAccessPermissions.none.id) === slateAccessPermissionId
 
   async function handlePermission(member, slateAccessPermissionId) {
     setLinkError('')
-    if (!Meteor.status().connected) { setLinkError(CHOICE_WORDS.offline); return }
+    if (!Meteor.status().connected) { setLinkError(CHOICE_WORDS.offline); return false }
     setSavingMember(true)
     try {
       await Meteor.callAsync(CONSTANTS.methods.slateAccess.configureMember, {
         slateId, memberId: member._id, permission: slateAccessPermissionId,
       })
+      return true
     } catch (error) {
       setLinkError(error.reason || 'Could not update the team member’s access.')
+      return false
     } finally {
       setSavingMember(false)
     }
@@ -517,6 +519,9 @@ export default function SlateSharing({ slate }) {
       control={<Checkbox checked={alsoLink} disabled={savingLink} onChange={event => setAlsoLink(event.target.checked)} slotProps={{ input: { 'data-share-also-link': '' } }} />} />}
     <Button variant="outlined" disabled={savingLink} onClick={makeItPrivate}>Make private</Button>
   </Box>
+  // people named on the slate who are not in the team its owner is in now: listed in every form of the private choice
+  const namedOthers = others.length > 0 && <NamedOthers people={others} roleOf={grantOf} busy={savingMember}
+    onTakeOff={one => handlePermission(one, CONSTANTS.slateAccessPermissions.none.id)} />
   const getAccordionBorderStyle = (type) => {
     if (visibility !== type) {
       return {}
@@ -704,6 +709,7 @@ export default function SlateSharing({ slate }) {
                   </TableBody>
                 </Table>
               </TableContainer>}
+              {namedOthers}
             </AccordionDetails>
           </Accordion>
         )}
@@ -730,7 +736,7 @@ export default function SlateSharing({ slate }) {
                 </ListItem>
               </List>
             </AccordionSummary>
-            {visibility !== 'private' && <AccordionDetails>{makePrivate}</AccordionDetails>}
+            {(visibility !== 'private' || namedOthers) && <AccordionDetails>{visibility !== 'private' && makePrivate}{namedOthers}</AccordionDetails>}
           </Accordion>
         )}
         <Accordion

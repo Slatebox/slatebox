@@ -74,7 +74,7 @@ const teamA = async () => JSON.stringify([
   await db.slates.find({}).toArray(), await db.organizations.find({}).toArray(), await db.teamJoinRequests.find({}).toArray(),
 ])
 
-const role = { users: [{ userId: 'mia', claimIds: [claims.canViewUsers._id], action: 'add' }] }
+const role = { orgId: 'A', users: [{ userId: 'mia', claimIds: [claims.canViewUsers._id], action: 'add' }] }
 // [the call, what someone who has the right in team A gets by it]
 const CHANGES = {
   'a role given': [(by) => meteor.call(methods.users.changeRoles, as(by), role), async () => assert.ok(await db.permissions.findOne({ userId: 'mia', orgId: 'A', claimId: claims.canViewUsers._id }))],

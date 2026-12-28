@@ -224,7 +224,7 @@ test('the page has no kind selector: one slate style, saved as the default prese
   assert.match(page, /Fonts, note colors, background and the presentation bar for every slate\./)
   assert.match(page, /const styleDoc = defaultPreset\(settings\)/)
   assert.match(page, /\.\.\.DEFAULT_PRESET_QUERY, value: clean, orgId/)
-  assert.match(page, /deletePreset, \{ intentionId: DEFAULT_PRESET_QUERY\.intentionId \}/)
+  assert.match(page, /deletePreset, \{ intentionId: DEFAULT_PRESET_QUERY\.intentionId, orgId \}/)
   const kit = app('imports/ui/components/brand/brandKit.mjs')
   assert.doesNotMatch(kit, /typePresets/)
   assert.equal(brandUses({ typePresets: true }).find((u) => u.key === 'ai-slates').state, 'off', 'only the default style turns AI-made slates on')

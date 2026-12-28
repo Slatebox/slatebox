@@ -32,8 +32,8 @@ const { disableModifier } = await import('../web/app/server/scim/deprovision.mjs
 const { db, Accounts } = meteor
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
 const call = (name, ...args) => meteor.call(name, { userId: 'manager' }, ...args)
-const preview = (id) => call('organizations.removalPreview', id)
-const remove = (id) => call('organizations.removeMember', id)
+const preview = (id) => call('organizations.removalPreview', id, 'A')
+const remove = (id) => call('organizations.removeMember', id, { teamId: 'A' })
 const there = async (id) => Boolean(await db.users.findOne({ _id: id }))
 const mark = (madeBy, orgId = 'A') => unusedMark({ madeBy, orgId })
 const invited = (more = {}) => ({ _id: 'new', orgId: 'A', emails: [{ address: 'new@example.com', verified: false }], services: { password: { enroll: { token: 'x' } } }, teamEnrollmentSentAt: new Date(), neverUsed: mark('invitation'), ...more })

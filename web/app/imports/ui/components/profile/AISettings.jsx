@@ -18,6 +18,7 @@ import useMediaQuery from '@mui/material/useMediaQuery'
 import { useTheme } from '@mui/material/styles'
 import ExpandMore from '@mui/icons-material/ExpandMore'
 import CONSTANTS from '../../../api/common/constants'
+import { callForTeam } from '../../common/page-team'
 import { AI_SETTINGS_EVENT } from '../../../api/common/voice-client.mjs'
 import { AccountActions, AccountPanel, AccountSection, FinePrint, SPACE } from '../../common/AccountLayout'
 import { showChoosers } from './agent-status.mjs'
@@ -81,7 +82,7 @@ function ConnectionDialog({ open, level, initial, onClose, onSaved, hosted }) {
   const test = async () => {
     setBusy(true); setError(''); setResult(null)
     try {
-      setResult(await Meteor.callAsync(CONSTANTS.methods.ai.check, { level, connection: connection() }))
+      setResult(await callForTeam(CONSTANTS.methods.ai.check, { level, connection: connection() }))
     } catch (err) {
       setError(reason(err, 'The connection could not be tested.'))
     } finally { setBusy(false) }
@@ -185,7 +186,7 @@ export function Level({ settings, level, title = null, holder, editable, onChang
   const update = async (input) => {
     setError('')
     try {
-      onChange(await Meteor.callAsync(CONSTANTS.methods.ai.update, { level, ...input }))
+      onChange(await callForTeam(CONSTANTS.methods.ai.update, { level, ...input }))
       // an open conversation asks again whether voice is set up (useVoiceAvailable)
       window.dispatchEvent(new Event(AI_SETTINGS_EVENT))
     } catch (err) {
@@ -196,7 +197,7 @@ export function Level({ settings, level, title = null, holder, editable, onChang
   const check = async (name) => {
     setChecks((now) => ({ ...now, [name]: { message: 'Testing…' } }))
     try {
-      const result = await Meteor.callAsync(CONSTANTS.methods.ai.check, { level, name })
+      const result = await callForTeam(CONSTANTS.methods.ai.check, { level, name })
       setChecks((now) => ({ ...now, [name]: result }))
     } catch (err) {
       setChecks((now) => ({ ...now, [name]: { ok: false, message: reason(err, 'The connection could not be tested.') } }))
@@ -309,7 +310,7 @@ export default function AISettings() {
   if (!settings) return null
   const switchOwn = async (on) => {
     try {
-      setSettings(await Meteor.callAsync(CONSTANTS.methods.ai.update, { level: 'server', ownProviders: on ? 'on' : 'off' }))
+      setSettings(await callForTeam(CONSTANTS.methods.ai.update, { level: 'server', ownProviders: on ? 'on' : 'off' }))
       window.dispatchEvent(new Event(AI_SETTINGS_EVENT))
     } catch (err) {
       setError(reason(err, 'The change was not saved.'))

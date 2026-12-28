@@ -113,7 +113,7 @@ const openAccountMenu = async (page) => {
 test('two owners, each with a team and a token', async ({ browser }) => {
   for (const label of ['a', 'b']) {
     const person = await owner(browser, label)
-    person.token = (await call(person.page, 'apiTokens.create', { name: 'multi-team probe', scopes: ['slates:read', 'slates:write'] })).token
+    person.token = (await call(person.page, 'apiTokens.create', { name: 'multi-team probe', scopes: ['slates:read', 'slates:write'] }, { teamId: person.orgId })).token
     expect(person.token).toMatch(/^sbx_/)
   }
   people.a.slate = await slateBy(people.a, `Alpha ${run} -> Alpha done`)
@@ -213,7 +213,7 @@ test('A switches back from the account menu; the token works again; B\'s owner r
   await expect(a.page.locator('[data-team-page]')).toContainText(a.teamName)
   expect((await api(a, '/slates?scope=mine')).status, 'back in A: the token acts again').toBe(200)
 
-  await call(b.page, 'organizations.removeMember', a.id)
+  await call(b.page, 'organizations.removeMember', a.id, { teamId: b.orgId })
   await ready(a.page, '/team')
   expect((await me(a.page)).orgId).toBe(a.orgId)
   const mine = await call(a.page, 'teams.mine')
@@ -230,7 +230,7 @@ test('A switches back from the account menu; the token works again; B\'s owner r
 test.afterAll(async () => {
   const { a, b } = people
   // B removes A (if still there), then each owner deletes their team, and their account after it
-  if (b?.page && a?.id) await call(b.page, 'organizations.removeMember', a.id).catch(() => null)
+  if (b?.page && a?.id) await call(b.page, 'organizations.removeMember', a.id, { teamId: b.orgId }).catch(() => null)
   for (const person of [a, b].filter(Boolean)) {
     const page = person.page
     const left = await page.evaluate(() => window.Meteor.userId()).catch(() => null)

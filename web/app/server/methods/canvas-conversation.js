@@ -171,6 +171,7 @@ const fail = (error, { builder = false, design = null } = {}) => {
   if (error?.code === 'rate_limited' || error?.code === 'exec_busy') return new Meteor.Error('busy', 'Another change is being prepared. Try again shortly.')
   // a part of the studio this server has not turned on
   if (error?.code === 'not_available' && error.message) return new Meteor.Error('unavailable', error.message)
+  if (error?.code === 'team_switched' || error?.code === 'team_not_named') return new Meteor.Error(error.code, error.message)
   if (error?.status && error.status < 500 && error.message) return new Meteor.Error('invalid-turn', error.message)
   console.error('[canvasConversation]', error?.code || error?.message)
   return new Meteor.Error('unavailable', 'The change could not be prepared. Try again.')
@@ -327,16 +328,20 @@ async function drawingCare(call, { shareId, board, base, id, principal, message,
   return heldReply(id, does === 'share' ? `Your team can use “${one.title}” now.` : `“${one.title}” is yours alone again. Slates that use it keep it.`)
 }
 
+// The team a page says it shows: its id, null for a person in no team, undefined when it says none.
+const shownTeam = (page) => (page?.teamId === null || typeof page?.teamId === 'string' ? page.teamId : undefined)
+
 // The drawing pane's calls (DesignDrawingPane.jsx) are the same registry actions agents have, as this person.
 const PANE_ACTIONS = { create: 'drawings.create', list: 'drawings.list', update: 'drawings.update', remove: 'drawings.remove' }
 Meteor.methods({
-  async 'designDrawings.run'(name, input) {
+  // page: { teamId } the page shows (common/page-team.js): sharing a drawing with the team asks for it.
+  async 'designDrawings.run'(name, input, page = null) {
     this.unblock()
     if (!Object.hasOwn(PANE_ACTIONS, name) || !input || typeof input !== 'object' || Array.isArray(input)) throw new Meteor.Error('invalid-turn', 'Reload the page and try again.')
     const user = this.userId ? await Meteor.userAsync() : null
     if (!user || user.isAnonymous) throw new Meteor.Error('guest', GUEST_AGENT_REASON)
     try {
-      return (await registry.run(sessionPrincipal(this.userId, this.connection.id), PANE_ACTIONS[name], input)).body
+      return (await registry.run(sessionPrincipal(this.userId, this.connection.id, shownTeam(page)), PANE_ACTIONS[name], input)).body
     } catch (error) {
       throw fail(error)
     }
@@ -399,7 +404,7 @@ async function presented(slateShareId, userId) {
 // A preview that waits, changed in the person's words: the whole of it again, in place of the one shown. The old one is there, and can
 // be kept, until the new one is ready, and once after it as one step back (canvasConversation.unrevise).
 // rows: the files sent with these words, theirs and not read yet.
-async function revised(call, { board, shareId, message, history, selection, view, rows = [] }) {
+async function revised(call, { board, shareId, message, history, selection, view, page = null, rows = [] }) {
   const was = held.find(call.connection, KEY, view.revise), base = digest(board)
   if (!was) throw gone()
   if (!canRevise(was, { id: view.revise, uid: call.userId, boardId: board._id, base })) throw changed()
@@ -416,7 +421,7 @@ async function revised(call, { board, shareId, message, history, selection, view
     Object.assign(was, { id, before })
     return { ...shown, id, before: true }
   }
-  const principal = sessionPrincipal(call.userId, call.connection.id), waiting = waitingOf(was)
+  const principal = sessionPrincipal(call.userId, call.connection.id, shownTeam(page)), waiting = waitingOf(was)
   const problem = attached ? null : noteRequestProblem(message)
   if (problem) throw new Meteor.Error('invalid-turn', problem)
   // mayOpen: which addresses what is made from a file may open, asked again when it is kept; never the page's
@@ -596,8 +601,8 @@ async function waitsNow(call, { shareId, p }) {
 
 // `view.lands`: the page puts what is made for an empty slate of theirs on it at once (canvasConversation.land). The answer says
 // `lands` when it may; when the page went away meanwhile, it is on the slate all the same. Its value is the request's own name.
-const landsWhenEmpty = (preview) => async function previewOrLand(shareId, message, history, selection, view) {
-  const asked = [shareId, message, history, selection, view]
+const landsWhenEmpty = (preview) => async function previewOrLand(shareId, message, history, selection, view, page) {
+  const asked = [shareId, message, history, selection, view, page]
   if (!isRequestName(view?.lands) || view.revise || typeof message !== 'string') {
     if (this.userId) arrivals.leave({ userId: this.userId, shareId })
     return preview.apply(this, asked)
@@ -626,8 +631,9 @@ Meteor.methods({
   // by id: chat-selection.mjs), given to the model as context. `view`: { narrow: true } from a phone-wide screen, so
   // the drawing keeps to its width (exec-chat.mjs NARROW_SCREEN); pageId: the page of a design in view; revise: the id of the
   // preview these words are about; files: the ids of the files attached to this message (server/chat-files).
+  // `page`: { teamId } the page shows (common/page-team.js), for what is asked in the team's name.
   // lands: the server's own word (landing), never the page's.
-  'canvasConversation.preview': held.sealing(KEY, landsWhenEmpty(async function preview(shareId, message, history = [], selection = null, view = null, lands = false) {
+  'canvasConversation.preview': held.sealing(KEY, landsWhenEmpty(async function preview(shareId, message, history = [], selection = null, view = null, page = null, lands = false) {
     if (typeof message !== 'string' || !message.trim() || !fitsWords(message, MESSAGE_MAX)) throw new Meteor.Error('invalid-turn', `Write a request of up to ${WORDS_SAID} characters.`)
     if (!isTalk(history)) throw new Meteor.Error('invalid-turn', 'Reload the conversation and try again.')
     if (!validSelection(selection)) throw new Meteor.Error('invalid-turn', 'Reload the conversation and try again.')
@@ -639,7 +645,7 @@ Meteor.methods({
     const rows = await filesOfMessage(view?.files, { userId: this.userId, slateId: board._id })
     const attached = rows.length > 0
     // words about the preview that waits for Keep: they change that one
-    if (view?.revise) return revised(this, { board, shareId, message, history, selection, view, rows })
+    if (view?.revise) return revised(this, { board, shareId, message, history, selection, view, page, rows })
     const design = settledDesign(board, message)
     // a change to a page of a design that a sentence or a press already chose, and needs somebody to think of the words
     const does = designHere() ? view?.does ?? null : null
@@ -650,7 +656,7 @@ Meteor.methods({
     const base = digest(board), id = Random.id()
     // the slate is as it was asked about, or what is made can be put on it as it is now (canvasConversation.land)
     const still = async (writes) => { const now = await resolve(shareId, this.userId); return digest(now) === base || (lands && (Boolean(solePlan(writes)) || emptyForThem(now, this.userId, { message }))) }
-    const principal = sessionPrincipal(this.userId, this.connection.id)
+    const principal = sessionPrincipal(this.userId, this.connection.id, shownTeam(page))
     const { canGenerate } = await Meteor.callAsync('workshops.account')
     if (design && !canGenerate) throw new Meteor.Error(...refusalErrorArgs(await noAgentHere()))
     // "Put it on the slate", "Draw it here": what files are for with no agent asked. Anything else said with a file is the

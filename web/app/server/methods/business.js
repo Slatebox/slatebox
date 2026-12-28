@@ -24,7 +24,8 @@ import { alert, meterOn } from '../metering/meteor'
 import { paymentsOn, requireCloudLicense } from '../cloud-lock-meteor'
 import { classroomRefusal } from '../../imports/api/common/classroom.mjs'
 import { growthPay } from '../growth/meteor'
-import { memberSelector } from '../teams/memberships.mjs'
+import { MEMBERSHIP_FIELDS, memberSelector } from '../teams/memberships.mjs'
+import { requireNamedTeam } from '../teams/named-team-meteor'
 import { UNVERIFIED_REFUSALS, teamAllows } from '../../imports/ui/components/teams/team-verify.mjs'
 
 const orgs = () => Organizations.rawCollection()
@@ -79,7 +80,7 @@ let proSync = null
 export const setProSync = fn => { proSync = fn }
 const users = () => Meteor.users.rawCollection()
 export const proMoveStore = {
-  findUser: userId => users().findOne({ _id: userId }, { projection: { orgId: 1, pro: 1 } }),
+  findUser: userId => users().findOne({ _id: userId }, { projection: { ...MEMBERSHIP_FIELDS, pro: 1 } }),
   async claim(userId, proSubscriptionId, record, { staleBefore }) {
     const result = await users().updateOne({
       _id: userId,
@@ -180,12 +181,14 @@ const managed = async run => {
   }
 }
 
-async function teamMember() {
+// check: what the caller's own current team must pass before anything is read about it (teamManager)
+async function teamMember(check = () => {}) {
   const user = await Meteor.userAsync()
   if (!user || user.isAnonymous) throw new Meteor.Error('sign-in', 'Sign in to get Slatebox Business for your team.')
   // a student account (Slatebox Classes) is never offered Business, and never buys it
   const student = classroomRefusal(user, 'payments')
   if (student) throw new Meteor.Error('classroom_blocked', student)
+  check(user.orgId)
   if (!user.orgId) throw new Meteor.Error('business-no-team', BUSINESS_COPY.noTeam)
   const org = await Organizations.findOneAsync({ _id: user.orgId }, { fields: { business: 1, name: 1 } })
   if (!org) throw new Meteor.Error('business-no-team', BUSINESS_COPY.noTeam)
@@ -193,8 +196,9 @@ async function teamMember() {
   return { user, org, manager: mayManageBusiness({ user, admin }) }
 }
 
-async function teamManager() {
-  const who = await teamMember()
+// teamId: the team the page shows (null: none). Money moves only for that one (teams/named-team.mjs).
+async function teamManager(teamId) {
+  const who = await teamMember(current => requireNamedTeam(current, teamId))
   if (!who.manager) throw new Meteor.Error('business-not-admin', BUSINESS_COPY.notAdmin)
   return who
 }
@@ -234,7 +238,7 @@ Meteor.methods({
   },
 
   // The team page and the sheet: whether Business is sold here, the amounts Stripe has for it, the
-  // team's members and where the team stands. → { onSale, manager, members, prices, summary, contactUrl, pricingUrl }
+  // team's members and where the team stands. → { teamId, onSale, manager, members, prices, summary, contactUrl, pricingUrl }
   //
   // Also, for the caller: membersWithYou (the count if the caller's own Pro ends with this purchase),
   // pro (the caller's live Pro: { active, interval, cancelAtPeriodEnd, endsOn, creditCents, currency },
@@ -246,6 +250,8 @@ Meteor.methods({
     const summary = businessSummary(org)
     const live = proActive(user.pro)
     const base = {
+      // the team all of this is about: what the page sends back with a payment or a change
+      teamId: org._id,
       onSale: false, manager, members: await businessStore.countMembers(org._id), membersWithYou: await businessStore.countMembers(org._id, { include: user._id }),
       prices: [], summary, contactUrl: BUSINESS_CONTACT_URL, pricingUrl: PRICING_URL,
       pro: live ? { active: true, interval: user.pro.interval ?? null, cancelAtPeriodEnd: Boolean(user.pro.cancelAtPeriodEnd), endsOn: Number.isFinite(user.pro.currentPeriodEnd) ? new Date(user.pro.currentPeriodEnd).toISOString() : null, creditCents: null, currency: null } : null,
@@ -274,15 +280,16 @@ Meteor.methods({
   // ui 'elements' → { ui, clientSecret, sessionId }; 'hosted' → { ui, url, sessionId }. attemptId: the sheet's UUID v4.
   // endPro: the caller's own live Pro ends once Business is on, its unused time credited to the team
   // (business-billing.mjs moveBuyerPro). The Pro is the caller's own, read here: never an id from the browser.
-  async [CONSTANTS.methods.business.checkout]({ interval, ui = 'hosted', attemptId, endPro = false } = {}) {
+  async [CONSTANTS.methods.business.checkout]({ interval, ui = 'hosted', attemptId, endPro = false, teamId } = {}) {
     check(interval, Match.OneOf('month', 'year'))
     check(ui, Match.OneOf('elements', 'hosted'))
     check(attemptId, Match.Maybe(String))
     check(endPro, Boolean)
+    check(teamId, Match.Maybe(String))
     requireCloudLicense()
     if (!cloudReady()) throw new Meteor.Error('business-unavailable', BUSINESS_COPY.unavailable)
     if (!businessOnSale(Meteor.settings)) throw new Meteor.Error('business-not-on-sale', BUSINESS_COPY.notOnSale)
-    const { user, org } = await teamManager()
+    const { user, org } = await teamManager(teamId)
     // the buyer's own address confirmed first, unless they already pay for Pro with a card (teams/team-verify.mjs)
     if (!teamAllows(user.emails?.[0]?.verified === true ? 'member' : 'unverified', { proActive: proActive(user.pro) }).payBusiness) {
       throw new Meteor.Error('unverified', UNVERIFIED_REFUSALS.business)
@@ -333,20 +340,22 @@ Meteor.methods({
   },
 
   // "Stop renewing" (renew false) and "Keep Business" (renew true). attemptId: a UUID v4 per tap.
-  async [CONSTANTS.methods.business.renewal]({ renew, attemptId } = {}) {
+  async [CONSTANTS.methods.business.renewal]({ renew, attemptId, teamId } = {}) {
     check(renew, Boolean)
+    check(teamId, Match.Maybe(String))
     check(attemptId, Match.Maybe(String))
     requireCloudLicense()
     if (!cloudReady()) throw new Meteor.Error('business-unavailable', BUSINESS_COPY.unavailable)
-    const { org } = await teamManager()
+    const { org } = await teamManager(teamId)
     return managed(() => setBusinessRenewal(businessDeps(), { org, renew, attemptId }))
   },
 
   // Stripe's customer portal for the team's card and receipts (settings.stripe.businessPortalConfiguration, if set).
-  async [CONSTANTS.methods.business.portal]() {
+  async [CONSTANTS.methods.business.portal]({ teamId } = {}) {
+    check(teamId, Match.Maybe(String))
     requireCloudLicense()
     if (!cloudReady()) throw new Meteor.Error('business-unavailable', BUSINESS_COPY.unavailable)
-    const { org } = await teamManager()
+    const { org } = await teamManager(teamId)
     if (org.business?.source !== 'stripe' || !org.business.customerId) throw new Meteor.Error('business-none', BUSINESS_COPY.none)
     const configuration = Meteor.settings.stripe?.businessPortalConfiguration
     const session = await stripeClient().billingPortal.sessions.create({

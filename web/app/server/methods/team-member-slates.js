@@ -27,6 +27,7 @@ import { deleteSlatesForGood } from '../deleted-slates/meteor'
 import { markTouchedBy } from '../roster/student-marks-meteor'
 import { isStudentAccount } from '../../imports/api/common/classroom.mjs'
 import { asMemberOf, leaveUpdate, membershipsOf } from '../teams/memberships.mjs'
+import { namedTeam } from '../teams/named-team.mjs'
 import { handOverWork } from '../teams/hand-over-work-meteor'
 import { shownName } from '../../imports/api/common/person-name.mjs'
 import { releaseHeldSlates } from '../roster/held-slates-meteor.js'
@@ -57,13 +58,15 @@ async function leavingPerson(memberId, orgId) {
   return found ? { _id: memberId, orgId, isOrgOwner: false, isAdmin: false } : null
 }
 
+// The team the page shows is still theirs. A page shows the reason of 'remove-denied', one from before this too.
+const shownTeam = (self, teamId) => namedTeam(self?.orgId, teamId, { refuse: (_code, message) => new Meteor.Error('remove-denied', message) })
+
 // The team the caller may remove this member from; throws the refusal when they may not. shownTeamId: the
-// team the page shows (when it says): a removal acts on the caller's current team, which they may have
-// switched in another tab.
+// team the page shows. It goes ahead only while that is still the caller's current team, and not when no team is named.
 async function removalTeam(callerId, memberId, shownTeamId) {
   if (!callerId) throw new Meteor.Error('unavailable', 'Choose a member of your team.')
   const self = await teamPerson(callerId)
-  if (shownTeamId && self?.orgId !== shownTeamId) throw new Meteor.Error('remove-denied', 'You switched to another team. Close this and open the team page again.')
+  shownTeam(self, shownTeamId)
   const caller = self && { ...self, canRemove: await AuthManager.userHasClaim(callerId, [CONSTANTS.claims.canRemoveUsers._id], undefined, { inTeam: self.orgId ?? null }) }
   // the member as this team sees them, whichever team is their current one
   const member = self?.orgId ? await teamPerson(memberId, self.orgId) || await leavingPerson(memberId, self.orgId) : null
@@ -192,14 +195,15 @@ Meteor.methods({
   'organizations.isMember': async function isMember(memberId, teamId) {
     check(memberId, String)
     check(teamId, Match.Maybe(String))
-    const orgId = this.userId && (await teamPerson(this.userId))?.orgId
-    if (!orgId || (teamId && teamId !== orgId) || !await AuthManager.userHasClaim(this.userId, [CONSTANTS.claims.canRemoveUsers._id], undefined, { inTeam: orgId })) throw new Meteor.Error('remove-denied', 'You do not have permission to remove people.')
+    const self = this.userId ? await teamPerson(this.userId) : null
+    const orgId = shownTeam(self, teamId)
+    if (!orgId || !await AuthManager.userHasClaim(this.userId, [CONSTANTS.claims.canRemoveUsers._id], undefined, { inTeam: orgId })) throw new Meteor.Error('remove-denied', 'You do not have permission to remove people.')
     return { inTeam: Boolean(await Meteor.users.findOneAsync(memberOf(memberId, orgId), { fields: { _id: 1 } })) }
   },
-  // shown: what the person confirming was told (SHOWN); without it nothing is compared.
+  // shown: the team, and what the person confirming was told (SHOWN); with the team alone nothing else is compared.
   'organizations.removeMember': async function removeMember(memberId, shown) {
     check(memberId, String)
-    check(shown, Match.Maybe(SHOWN))
+    check(shown, Match.Maybe(Match.OneOf({ teamId: String }, SHOWN)))
     // a long removal holds up nothing else this page asks, organizations.isMember first of all
     this.unblock?.()
     const orgId = await removalTeam(this.userId, memberId, shown?.teamId)

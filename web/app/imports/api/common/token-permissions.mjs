@@ -36,3 +36,7 @@ export const permissionLabel = (scope) => tokenPermissions.find((item) => item.s
 const CANNOT = { 'slates:read': 'open your slates', 'slates:write': 'edit your slates', 'slates:share': 'invite people to your slates' }
 export const missingAccessText = (name, missing) =>
   `${name} can't ${missing.map((scope) => CANNOT[scope] || permissionLabel(scope).toLowerCase()).join(' or ')} yet. Update its access to allow it.`
+
+// One connected while its person was in no team, now that they are in one. why: the team's rule that keeps it from being allowed.
+export const noTeamText = (name, { name: team, why }) =>
+  `${name} was connected before you joined ${team || 'your team'}, so it can't share things with the team or change its settings.${why ? ` ${why}` : ''}`

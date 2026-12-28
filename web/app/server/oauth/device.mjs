@@ -30,6 +30,7 @@ import { isStudentAccount, STUDENT_APP_ASKS } from '../../imports/api/common/cla
 import { CONNECT_DATA_FLOWS, CONNECT_PATHS, CONNECT_SCOPE, SIGNING_KEY, cleanOrigin } from '../../imports/api/common/connect-protocol.mjs'
 import { HUB_WORDS } from '../../imports/api/common/connect-words.mjs'
 import { fingerprint } from '../cloud-connect/crypto.mjs'
+import { namedTeam } from '../teams/named-team.mjs'
 
 export const DEVICE_GRANT = 'urn:ietf:params:oauth:grant-type:device_code'
 // RFC 8628 §6.1: twenty consonants, no vowels (no words), no look-alikes.
@@ -278,6 +279,7 @@ export const OUTCOME_WAIT_MS = 10 * 60 * 1000
  * @param {string} options.origin      the app's own origin (the verification page and the token's resource)
  * @param {object} options.counter     createWindowCounter / memoryWindowCounter
  * @param {() => boolean} [options.enabled]  whether device sign-in is offered here at all
+ * @param {(orgId: string) => Promise<string|null>} [options.teamName]  what /device calls the person's team
  * @param {string} [options.pepper]    key for the requester's address hash (never the address itself)
  */
 export function createDeviceFlow({
@@ -291,6 +293,7 @@ export function createDeviceFlow({
   pepper = 'slatebox-device',
   // what /device adds for the person approving, by purpose (Cloud Connect: their team's name)
   context = async () => null,
+  teamName = async () => null,
   now = Date.now,
   randomBytesImpl = randomBytes,
   randomIntImpl = randomInt,
@@ -406,10 +409,12 @@ export function createDeviceFlow({
     await grants.updateAsync({ _id: grant._id }, { $set: { lastPolledAt: t } })
     if (grant.status === 'pending') throw new DeviceError('authorization_pending', 'Waiting for the person to approve.')
     if (grant.status !== 'approved') throw new DeviceError('invalid_grant', 'The device code is not valid.')
+    // approved on a server from before approvals kept the team, minutes ago
+    if (grant.orgId === undefined) throw new DeviceError('expired_token', 'Slatebox was updated during this sign-in. Start signing in again.')
     // Used once: only one poll flips approved to used.
     if (!(await grants.updateAsync({ _id: grant._id, status: 'approved' }, { $set: { status: 'used', usedAt: t } })))
       throw new DeviceError('invalid_grant', 'The device code was already used.')
-    const account = await users.findOneAsync({ _id: grant.userId }, { fields: { _id: 1, isAnonymous: 1, isDisabled: 1, orgId: 1, 'classroom.student': 1 } })
+    const account = await users.findOneAsync({ _id: grant.userId }, { fields: { _id: 1, isAnonymous: 1, isDisabled: 1, 'classroom.student': 1 } })
     if (!account || account.isAnonymous || account.isDisabled || isStudentAccount(account)) throw new DeviceError('invalid_grant', 'The account that approved this sign-in is not available.')
     const purpose = purposeOf(client, grant.purpose) || purposeForScopes(client, grant.scopes)?.[1]
     if (!purpose) throw new DeviceError('invalid_grant', 'The device code is not valid.')
@@ -418,8 +423,8 @@ export function createDeviceFlow({
     const expiresAt = t + purpose.tokenSeconds * 1000
     await apiTokens.insertAsync({
       userId: grant.userId,
-      // the team it acts for: the person's current team now (server/teams memberships.mjs tokenTeamRefusal)
-      orgId: typeof account.orgId === 'string' && account.orgId ? account.orgId : null,
+      // the team it acts for: the one the person approved it for (server/teams memberships.mjs tokenTeamRefusal)
+      orgId: grant.orgId,
       kind: 'oauth',
       name: `${purpose.tokenName || (purpose.title ? `${client.name}: ${purpose.title.toLowerCase()}` : client.name)}${grant.label ? ` on ${grant.label}` : ''}`,
       clientId,
@@ -460,6 +465,8 @@ export function createDeviceFlow({
     if (!no && isStudentAccount(user)) throw new DeviceError('classroom_blocked', STUDENT_APP_ASKS, 403)
   }
 
+  const currentTeam = async (userId) => (await users.findOneAsync({ _id: userId }, { fields: { orgId: 1 } }))?.orgId || null
+
   // What /device shows for a code: who asks, from where, and exactly what it gets. null when the
   // code is unknown, used or lapsed (the same answer for each).
   async function describe({ userCode, user }) {
@@ -472,6 +479,7 @@ export function createDeviceFlow({
     const client = clientFor(grant.clientId)
     const purpose = purposeOf(client, grant.purpose) || purposeForScopes(client, grant.scopes)?.[1]
     if (!client || !purpose) return null
+    const teamId = await currentTeam(user._id)
     return {
       client: purpose.clientName || client.name,
       ...(purpose.title && { title: purpose.title }),
@@ -482,11 +490,14 @@ export function createDeviceFlow({
       ...(purpose.shows && { shows: purpose.shows }),
       ...(grant.binding && { server: { origin: grant.binding.origin, fingerprint: signingKeyFingerprint(grant.binding.signingKey) } }),
       ...(purpose.binds && { approver: await context(grant.purpose, user) }),
+      // the team the page names, and sends back with a yes; null for a person in no team
+      team: teamId && { id: teamId, name: (await teamName(teamId)) || null },
       expiresAt: grant.expiresAt,
     }
   }
 
-  async function decide({ userCode, user, allow }) {
+  // teamId: the team the page showed as the person approved (describe): the sign-in acts for that one
+  async function decide({ userCode, user, allow, teamId }) {
     assertEnabled()
     signedIn(user, { no: !allow })
     const grant = await lookup(userCode, user._id)
@@ -497,7 +508,8 @@ export function createDeviceFlow({
         throw new DeviceError('too_many_apps', `You have ${CONNECTED_APP_LIMIT} connected apps. Disconnect one in Profile → Developer first.`)
     }
     const status = allow ? 'approved' : 'denied'
-    if (!(await grants.updateAsync({ _id: grant._id, status: 'pending' }, { $set: { status, userId: user._id, decidedAt: now() } })))
+    const orgId = allow ? namedTeam(await currentTeam(user._id), teamId, { refuse: (code, message) => new DeviceError(code, message, 409), here: true }) : null
+    if (!(await grants.updateAsync({ _id: grant._id, status: 'pending' }, { $set: { status, userId: user._id, orgId, decidedAt: now() } })))
       throw new DeviceError('not_pending', 'This code is no longer waiting. Start signing in again on your device.')
     const purpose = purposeOf(clientFor(grant.clientId), grant.purpose)
     // A purpose that reports its outcome: the page follows the grant to say what came of it.

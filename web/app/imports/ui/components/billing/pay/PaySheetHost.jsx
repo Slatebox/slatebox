@@ -7,7 +7,7 @@ import CONSTANTS from '../../../../api/common/constants'
 import { allowance, globalMessage, registrationDetails } from '../../../jotai/atoms'
 import { POLL_DELAYS_MS, initialSheet, sheetReducer } from './sheet-machine.mjs'
 import { PAY_PARAMS, payRequestFromQuery } from './pay-url.mjs'
-import { newAttempt, payUi, paymentsHere } from './pay-env'
+import { newAttempt, payUi, paymentsHere, teamHere } from './pay-env'
 import { BILLING_CONTACT_URL } from '../../../../api/common/contact.mjs'
 import { reportPay, useOfferLinkReport } from '../report-prompt'
 import { payTransitions } from './pay-funnel.mjs'
@@ -97,12 +97,14 @@ export function usePaySheet() {
     if (pending.owner === owner.current) { pending.retry = null; pending.owner = null }
   }, [])
   // surface: where it was opened, for the pay funnel (pay-funnel.mjs); from says it when not given
-  const open = useCallback(({ action, wallet = null, reason = '', retry = null, from = 'profile', surface = null, choice = null } = {}) => {
+  // teamId: the team the opening surface shows; else the one the page has (a first team is made without a reload, so a
+  // surface that knew of none may be behind). The sheet pays for that team only.
+  const open = useCallback(({ action, wallet = null, teamId = null, reason = '', retry = null, from = 'profile', surface = null, choice = null } = {}) => {
     if (!paymentsHere()) return
     pending.retry = typeof retry === 'function' ? retry : null
     pending.owner = pending.retry ? owner.current : null
     warmPayments()
-    dispatch({ type: 'open', request: { action, wallet: action === 'topup' ? wallet || 'me' : null, reason, from, ...(surface && { surface }) }, attemptId: newAttempt(), choice: choice || defaultChoice(action, summary), inApp: payUi().inApp, guest: guestHere() })
+    dispatch({ type: 'open', request: { action, wallet: action === 'topup' ? wallet || 'me' : null, teamId: teamId || teamHere(), reason, from, ...(surface && { surface }) }, attemptId: newAttempt(), choice: choice || defaultChoice(action, summary), inApp: payUi().inApp, guest: guestHere() })
   }, [dispatch, summary])
   return { open, prefetch: prefetchPaySheet }
 }
@@ -176,7 +178,7 @@ export default function PaySheetHost({ children = null }) {
     setQuery(next, { replace: true })
     warmPayments()
     if (asked.back) dispatch({ type: 'return', ...asked.back })
-    else dispatch({ type: 'open', request: { action: asked.open.action, wallet: asked.open.wallet, from: asked.open.from, reason: '', surface: asked.open.from === 'site' ? 'site' : 'link' }, attemptId: newAttempt(), choice: asked.open.choice || defaultChoice(asked.open.action, null), inApp: payUi().inApp, guest: account === 'guest' })
+    else dispatch({ type: 'open', request: { action: asked.open.action, wallet: asked.open.wallet, teamId: teamHere(), from: asked.open.from, reason: '', surface: asked.open.from === 'site' ? 'site' : 'link' }, attemptId: newAttempt(), choice: asked.open.choice || defaultChoice(asked.open.action, null), inApp: payUi().inApp, guest: account === 'guest' })
   }, [query, userId, account])
 
   // Account first: the guest is a member now. The sheet still on the account step (a popup, a passkey) goes on to the
@@ -187,14 +189,14 @@ export default function PaySheetHost({ children = null }) {
     if (state.stage === 'account') {
       dropPendingPay(tabStorage())
       warmPayments()
-      dispatch({ type: 'signed-in', attemptId: newAttempt() })
+      dispatch({ type: 'signed-in', teamId: teamHere(), attemptId: newAttempt() })
       return
     }
     if (state.stage !== 'closed') return
     const kept = takePendingPay(tabStorage())
     if (!kept || !paymentsHere()) return
     warmPayments()
-    dispatch({ type: 'open', request: { ...kept.request, reason: '' }, attemptId: newAttempt(), choice: kept.choice || defaultChoice(kept.request.action, null), inApp: payUi().inApp })
+    dispatch({ type: 'open', request: { ...kept.request, teamId: teamHere(), reason: '' }, attemptId: newAttempt(), choice: kept.choice || defaultChoice(kept.request.action, null), inApp: payUi().inApp })
   }, [account, state.stage])
 
   // Use email instead, then the account form closed with the person still a guest (they gave up on it): the kept choice

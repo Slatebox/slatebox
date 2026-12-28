@@ -84,10 +84,10 @@ export async function createTeamFor(user, teamName) {
     await Slates.updateAsync({ userId: user._id }, { $set: { orgId } }, { multi: true })
     // and their projects, the team's now too (server/projects)
     await projectsCore.ownerJoinedTeam(user._id, orgId)
-  } else {
-    // tokens made before act for the team they were made in, never the new one (server/teams)
-    await SlateApiTokens.rawCollection().updateMany({ userId: user._id, $or: [{ orgId: { $exists: false } }, { orgId: null }] }, { $set: { orgId: person.orgId } })
   }
+  // tokens that say no team act for the first one, like the slates; with a team already they were made in that one, and
+  // never act for the new one (server/teams)
+  await SlateApiTokens.rawCollection().updateMany({ userId: user._id, $or: [{ orgId: { $exists: false } }, { orgId: null }] }, { $set: { orgId: first ? orgId : person.orgId } })
   await Permissions.insertAsync({ userId: user._id, orgId, claimId: CONSTANTS.claims.admin._id })
   await audit.record({ action: 'team.created', orgId, actor: { kind: 'person', userId: user._id }, target: { type: 'team', id: orgId, name } })
   return orgId

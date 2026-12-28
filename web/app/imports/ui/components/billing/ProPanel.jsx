@@ -36,7 +36,7 @@ export default function ProPanel({ summary, onChange = noop }) {
   // the pay sheet: month or year chosen here is chosen there; Your Pro, or the card when its last payment failed
   const getPro = interval => open({ action: 'pro', choice: { interval } })
   // Business for a team, on the same interval as the person's Pro; their live Pro ends with it unless they untick it
-  const getBusiness = () => open({ action: 'business', choice: { interval: pro?.interval === 'year' ? 'year' : 'month', endPro: true } })
+  const getBusiness = () => open({ action: 'business', teamId: summary.teamId, choice: { interval: pro?.interval === 'year' ? 'year' : 'month', endPro: true } })
   const manage = () => open({ action: proPane(pro) })
 
   // the same date the pay sheet's Your Pro shows (billing-date.mjs)

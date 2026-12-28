@@ -20,6 +20,7 @@
 // get the card, and are never listed as people to add.
 import { presenceHash } from '../growth/together-core.mjs'
 import { TOGETHER_COPY } from '../../imports/api/common/together-card.mjs'
+import { everyTeam } from './named-team.mjs'
 import { namePart, shownName } from '../../imports/api/common/person-name.mjs'
 
 // a canvas takes a fresh room token about every 15 minutes while open (collaborators.refresh)
@@ -150,7 +151,7 @@ export const projectName = (slate) => String(slate?.options?.name || '').trim().
  *   invite({ orgId, user, invitedBy, slateId }) -> 'new' | 'renewed' | 'member',
  *   openInvitation({ userId, invitedBy, slateId }) -> { _id, orgId } | null,
  *   teamName(orgId) -> string,
- *   createProject(principal, { name }) -> { projectId, name }, moveSlate(principal, shareId, projectId),
+ *   createProject(principal, { name }, orgId) -> { projectId, name }: refused when they are not in that team any more, moveSlate(principal, shareId, projectId),
  *   funnel(ownerId, step) (never throws), now() }
  */
 export function createTeamFromSlate({ stores, io }) {
@@ -264,10 +265,12 @@ export function createTeamFromSlate({ stores, io }) {
   /**
    * Add everyone live to the owner's team (an invitation each: they join when they accept; a guest after signing up),
    * and/or start a project with this slate. → { people: [{ kind, name, state }], team, project }.
+   * inTeam(current): throws unless the caller asked for this team (teams/named-team.mjs). A new project is made in it too.
    */
-  async function run(principal, shareId, { team = true, project = false } = {}) {
+  async function run(principal, shareId, { team = true, project = false, inTeam = everyTeam } = {}) {
     const slate = await load(shareId)
     const owner = await ownerOf(principal, slate)
+    let orgId = inTeam(owner.orgId)
     const people = await peopleOn(slate)
     const result = { shareId: slate.shareId, count: people.length + 1, people: [], team: null, project: null }
     if (team) {
@@ -278,7 +281,7 @@ export function createTeamFromSlate({ stores, io }) {
       if (io.multi && !(await io.multi()) && people.some((person) => isKey(person.id))) throw new FromSlateProblem(409, 'teams_off', TEAMS_OFF)
       if (!current) {
         const name = defaultTeamName(owner)
-        const orgId = await io.makeTeam(owner, name)
+        orgId = await io.makeTeam(owner, name)
         current = { orgId, name, canInvite: true }
         made = true
       }
@@ -299,7 +302,7 @@ export function createTeamFromSlate({ stores, io }) {
       if (slate.projectId) {
         result.project = { projectId: String(slate.projectId), name: null, made: false }
       } else {
-        const made = await io.createProject(principal, { name: projectName(slate) })
+        const made = await io.createProject(principal, { name: projectName(slate) }, orgId)
         await io.moveSlate(principal, slate.shareId, made.projectId)
         result.project = { projectId: made.projectId, name: made.name, made: true }
       }

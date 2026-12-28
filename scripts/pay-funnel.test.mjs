@@ -250,7 +250,7 @@ test('shown and closed: once per pane, with where it was opened and how far the 
 
 test('every surface that opens Pro or Business says which, and the host reports through growth.pay', () => {
   assert.match(read('web/app/imports/ui/components/AccountMenu.jsx'), /paySheet\.open\(\{ action: pro\.action, from: 'profile', surface: 'menu' \}\)/)
-  assert.match(read('web/app/imports/ui/components/teams/BusinessPanel.jsx'), /open\(\{ action: 'business', surface: 'team', choice: \{ interval: 'month' \} \}\)/)
+  assert.match(read('web/app/imports/ui/components/teams/BusinessPanel.jsx'), /open\(\{ action: 'business', teamId, surface: 'team', choice: \{ interval: 'month' \} \}\)/)
   const host = read('web/app/imports/ui/components/billing/pay/PaySheetHost.jsx')
   assert.match(host, /surface: asked\.open\.from === 'site' \? 'site' : 'link'/)
   assert.match(host, /for \(const change of payTransitions\(prev, state\)\) \{\n\s*reportPay\(change\.step, change\)\n\s*if \(change\.step === 'closed' && change\.plan === 'pro' && account === 'member' && !change\.unsure\) proSheetClosed\(change\.stage\)/)

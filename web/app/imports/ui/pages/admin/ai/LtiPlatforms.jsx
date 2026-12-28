@@ -7,6 +7,7 @@ import Chip from '@mui/material/Chip'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { plainInputAttrs } from '/imports/ui/common/secretInput.mjs'
+import { callForTeam } from '/imports/ui/common/page-team'
 
 // Admin › Integration apps › LMSs (LTI 1.3): the learning management systems that open Slatebox
 // (Canvas, Moodle, Schoology, Blackboard Learn, D2L Brightspace, Sakai). An LMS that supports
@@ -66,7 +67,7 @@ function ManualForm({ onSaved, onCancel }) {
       const deploymentIds = form.deploymentIds.split(',').map((s) => s.trim()).filter(Boolean)
       const input = { ...form, deploymentIds }
       if (!input.name.trim()) delete input.name
-      await onSaved(await Meteor.callAsync('ltiPlatforms.save', input))
+      await onSaved(await callForTeam('ltiPlatforms.save', input))
     } catch (err) {
       setProblem(failure(err, 'The LMS could not be saved.'))
     } finally {
@@ -96,7 +97,7 @@ function PlatformRow({ platform, onChanged }) {
     setProblem('')
     try {
       const { id, name, issuer, clientId, deploymentIds, authLoginUrl, authTokenUrl, keysetUrl } = platform
-      onChanged(await Meteor.callAsync('ltiPlatforms.save', { id, name, issuer, clientId, deploymentIds, authLoginUrl, authTokenUrl, keysetUrl, enabled: !platform.enabled }))
+      onChanged(await callForTeam('ltiPlatforms.save', { id, name, issuer, clientId, deploymentIds, authLoginUrl, authTokenUrl, keysetUrl, enabled: !platform.enabled }))
     } catch (err) {
       setProblem(failure(err, 'That did not work.'))
     }
@@ -192,7 +193,7 @@ export default function LtiPlatforms() {
   const makeLink = async () => {
     setProblem('')
     try {
-      setLink(await Meteor.callAsync('ltiPlatforms.makeLink', {}))
+      setLink(await callForTeam('ltiPlatforms.makeLink', {}))
       await load()
     } catch (err) {
       setProblem(failure(err, 'The link could not be made.'))

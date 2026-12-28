@@ -46,7 +46,7 @@ const stubs = {
   'server/actions/mount': { deps, exec: { pool: null } },
   'server/actions/index.mjs': { createAppRegistry: () => world.registry },
   'server/actions/client-render.mjs': { renderExecTool: () => ({ exec: { name: 'exec', description: '', inputSchema: {} } }) },
-  'server/exec/meteor': { createMeteorExec: () => ({ gate: world.exec.gate, service: { ...world.exec.service, run: (asked) => { said.asked = asked.principal.asked; return world.exec.service.run(asked) } }, manifest: world.exec.manifest, store: { writeRun: async () => {} } }) },
+  'server/exec/meteor': { createMeteorExec: () => ({ gate: world.exec.gate, service: { ...world.exec.service, run: (asked) => { said.asked = asked.principal.asked; said.principal = asked.principal; return world.exec.service.run(asked) } }, manifest: world.exec.manifest, store: { writeRun: async () => {} } }) },
   'server/exec/conversation.mjs': conversation,
   'server/exec/held-meteor': held,
   'server/design/meteor': { startDesign: async () => null, designRuns: { kept: async () => null, saved: async () => {} } },
@@ -92,6 +92,17 @@ test('words said while a preview waits make the whole of it again: the agent is 
   assert.deepEqual(told.waitingPreview.made[0].input.plan.operations.map(({ text }) => text), ['Call the venue', 'Order the food'])
   await at.call('canvasConversation.keep', 'demo', shown.id)
   assert.deepEqual(at.demo.nodes.slice(-2).map((node) => node.options.text), ['Call the venue by Friday', 'Order the food'])
+})
+
+test('a preview and every change to it are asked in the team the page shows, and in none when it says none', async () => {
+  const at = sitting([draws('Call the venue'), draws('Call the venue by Friday'), draws('Call the venue today')])
+  at.shown = await at.call('canvasConversation.preview', 'demo', 'Draw the steps for our summer picnic', [], null, null, { teamId: 'T1' })
+  assert.equal(said.principal.teamId, 'T1')
+  said.principal = null
+  at.shown = await at.call('canvasConversation.preview', 'demo', 'put a deadline on it', [], null, { revise: at.shown.id }, { teamId: 'T1' })
+  assert.equal(said.principal.teamId, 'T1')
+  await change(at, 'make it today')
+  assert.equal(said.principal.teamId, undefined)
 })
 
 // what a person pastes is never cut: 6,000 characters with a fact near the start, one in the middle and one at the end

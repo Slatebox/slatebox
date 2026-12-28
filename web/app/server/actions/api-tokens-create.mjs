@@ -2,6 +2,7 @@ import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
 import { tokenRecord } from './token-schemas.mjs'
 import { ACTIVE_TOKEN_LIMIT, API_TOKEN_SCOPES } from '../api-token-core.mjs'
+import { inTeamOf } from '../teams/named-team.mjs'
 
 // Minting is for a signed-in person only. A token cannot make another token: a read token
 // could otherwise make a write token that outlives its own revocation.
@@ -30,7 +31,8 @@ export default defineAction({
     properties: { ...tokenRecord.properties, id: { type: 'string' }, token: { type: 'string' } },
     required: ['id', 'token', 'name', 'prefix', 'scopes', 'createdAt'],
   },
-  async handler(principal, input, { deps }) {
+  async handler(principal, input, ctx) {
+    const { deps } = ctx
     const offered = deps.tokenScopes?.()
     const unused = offered ? input.scopes.filter((scope) => !offered.includes(scope)) : []
     if (unused.length)
@@ -45,6 +47,7 @@ export default defineAction({
       userId: principal.userId,
       name: input.name,
       scopes: input.scopes,
+      inTeam: inTeamOf(principal, ctx, { here: true }),
     })
   },
 })

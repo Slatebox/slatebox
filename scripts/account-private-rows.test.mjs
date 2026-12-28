@@ -202,7 +202,7 @@ const WAYS = {
   'a member removed': async () => {
     await seed({ user: { orgId: 'T' } })
     await aStudentOfTheTeam()
-    await meteor.call('organizations.removeMember', as('teacher'), GOING)
+    await meteor.call('organizations.removeMember', as('teacher'), GOING, { teamId: 'T' })
   },
   // deleting a team keeps its owner's account (1224): the account goes by its own delete afterwards, which then works
   'a team deleted, then its owner\'s own delete': async () => {
@@ -489,7 +489,7 @@ test('the former owner\'s id stays while the account does: someone removed from 
   await seed({ user: { orgId: 'T', isOrgOwner: false, teams: [{ orgId: 'T', owner: false }] } })
   await db.users.insertOne(person('owner', { orgId: 'T', isOrgOwner: true, teams: [{ orgId: 'T', owner: true }] }))
   await db.permissions.insertOne({ _id: 'p', userId: 'owner', orgId: 'T', claimId: 'admin' })
-  await meteor.call('organizations.removeMember', as('owner'), GOING)
+  await meteor.call('organizations.removeMember', as('owner'), GOING, { teamId: 'T' })
   assert.ok(await db.users.findOne({ _id: GOING }))
   for (const _id of ['s-going', 'handed-going']) assert.equal((await db.slates.findOne({ _id })).formerOwnerId, GOING, _id)
   assert.equal((await db.projects.findOne({ _id: 'handed-going' })).formerOwnerId, GOING)
@@ -507,7 +507,7 @@ async function aMemberWhoWasAGuest() {
 
 test('a member removed: the chat lines they wrote on a teammate\'s slate as a guest stay, as the ones written signed in do; the guest\'s notifications go', async () => {
   await aMemberWhoWasAGuest()
-  await meteor.call('organizations.removeMember', as('teacher'), GOING)
+  await meteor.call('organizations.removeMember', as('teacher'), GOING, { teamId: 'T' })
   assert.equal(await db.users.findOne({ _id: GOING }), null, 'the account goes')
   assert.deepEqual(await ids('messages'), ['line-as-guest', 'line-signed-in', 'messages-guest-now', 'messages-guest-of-other', 'messages-other'])
   assert.equal(await db.users.findOne({ _id: 'guest' }), null, 'the guest goes')
@@ -519,11 +519,11 @@ test('a student is removed by their own teacher only: the team\'s owner, a teach
   const all = async () => JSON.stringify(await Promise.all(['users', 'slates', 'permissions', 'messages', 'rosterIdentities', 'accountLeftovers', ...Object.keys(OWN), 'libraryItems', 'libraryVersions', 'libraryEvents', 'aiContent', 'uploadRemovals'].map((name) => db[name].find({}).toArray())))
   const before = await all()
   for (const caller of ['owner', 'teacher-elsewhere', 'teacher-who-left']) {
-    await assert.rejects(meteor.call('organizations.removalPreview', as(caller), GOING), refusal, `${caller}: the window`)
-    await assert.rejects(meteor.call('organizations.removeMember', as(caller), GOING), refusal, `${caller}: the removal`)
+    await assert.rejects(meteor.call('organizations.removalPreview', as(caller), GOING, 'T'), refusal, `${caller}: the window`)
+    await assert.rejects(meteor.call('organizations.removeMember', as(caller), GOING, { teamId: 'T' }), refusal, `${caller}: the removal`)
     assert.equal(await all(), before, `${caller}: nothing changed`)
   }
-  assert.equal((await meteor.call('organizations.removalPreview', as('teacher'), GOING)).why, 'student', 'their own teacher is asked to confirm')
+  assert.equal((await meteor.call('organizations.removalPreview', as('teacher'), GOING, 'T')).why, 'student', 'their own teacher is asked to confirm')
 })
 
 test('their own delete: the chat lines they wrote go, signed in and as a guest', async () => {
@@ -536,7 +536,7 @@ test('their own delete: the chat lines they wrote go, signed in and as a guest',
 test('a member removed whose guest\'s step failed: the daily job finishes it the same way, the guest\'s chat lines kept', async () => {
   await aMemberWhoWasAGuest()
   failOnce('personalTiles', { of: 'guest' })
-  await quietly(() => meteor.call('organizations.removeMember', as('teacher'), GOING))
+  await quietly(() => meteor.call('organizations.removeMember', as('teacher'), GOING, { teamId: 'T' }))
   assert.deepEqual((await db.accountLeftovers.findOne({ _id: GOING })).parts, ['guestsChatStays'])
   await finishLeftovers()
   assert.equal(await db.users.findOne({ _id: 'guest' }), null)
@@ -593,7 +593,7 @@ test('a listener that fails when an account ends is told again by the daily job,
   await aMemberWhoWasAGuest()
   // their own (their guest's is told first, as the guest ends)
   Object.assign(flaky, { accountRemoved: 1, only: GOING })
-  await quietly(() => meteor.call('organizations.removeMember', as('teacher'), GOING))
+  await quietly(() => meteor.call('organizations.removeMember', as('teacher'), GOING, { teamId: 'T' }))
   assert.deepEqual((await db.accountLeftovers.findOne({ _id: GOING })).parts, ['hooksChatStays'])
   flaky.seen = []
   await finishLeftovers()

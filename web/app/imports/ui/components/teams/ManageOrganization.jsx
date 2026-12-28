@@ -310,7 +310,7 @@ export default function ManageOrganization() {
     return `${displayName(m)} ${m.emails?.[0]?.address || ''}`.toLowerCase().includes(q)
   })
 
-  const [inviting, setInviting] = useState(false)
+  const [inviting, setInviting] = useState(null) // the team shown as Invite people was pressed: { id, name }
   const [dialog, setDialog] = useState(null) // { kind: 'email' | 'remove' | 'advanced', member, team: the one shown as it opened }
   const [sending, setSending] = useState(null) // the member whose invitation is being sent again
 
@@ -319,7 +319,7 @@ export default function ManageOrganization() {
   async function resend(member) {
     setSending(member._id)
     try {
-      await Meteor.callAsync(CONSTANTS.methods.users.resendEnrollment, { users: [{ _id: member._id }] })
+      await Meteor.callAsync(CONSTANTS.methods.users.resendEnrollment, { orgId: org?._id ?? null, users: [{ _id: member._id }] })
       say(`Invitation sent again to ${member.emails[0].address}.`)
     } catch (error) {
       say(error.reason || 'Could not resend the invitation.', 'error')
@@ -333,7 +333,8 @@ export default function ManageOrganization() {
     if (!entries.length) return
     try {
       const done = await Meteor.callAsync(CONSTANTS.methods.users.changeRoles, {
-        users: entries.map((entry) => ({ orgId: member.orgId, userId: member._id, ...entry })),
+        orgId: org?._id ?? null,
+        users: entries.map((entry) => ({ userId: member._id, ...entry })),
       })
       if (!done) say('You do not have permission to change roles.', 'error')
     } catch (error) {
@@ -341,6 +342,7 @@ export default function ManageOrganization() {
     }
   }
 
+  const invite = () => setInviting({ id: org?._id, name: org?.name || '' })
   const onAction = (kind, member) => {
     if (kind === 'resend') resend(member)
     else setDialog({ kind, member, team: { id: org?._id, name: org?.name || '' } })
@@ -389,7 +391,7 @@ export default function ManageOrganization() {
             <Button component={RouterLink} to="/integrations" startIcon={<HubOutlinedIcon />} data-team-integrations="">Agents and integrations</Button>
           )}
           {viewer.canAdd && (
-            <Button variant="contained" startIcon={<PersonAddAlt1OutlinedIcon />} onClick={() => setInviting(true)}
+            <Button variant="contained" startIcon={<PersonAddAlt1OutlinedIcon />} onClick={invite}
               sx={{ display: { xs: 'none', sm: 'inline-flex' } }} data-team-invite="">Invite people</Button>
           )}
         </> : null}
@@ -464,7 +466,7 @@ export default function ManageOrganization() {
             <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, mb: viewer.canAdd ? 1.5 : 0 }}>
               Invite {nouns.people} to work on slates together. They show here as invited until they accept.
             </Typography>
-            {viewer.canAdd && <Button variant="outlined" startIcon={<PersonAddAlt1OutlinedIcon />} onClick={() => setInviting(true)}>Invite people</Button>}
+            {viewer.canAdd && <Button variant="outlined" startIcon={<PersonAddAlt1OutlinedIcon />} onClick={invite}>Invite people</Button>}
           </Box>
         )}
       </Box>
@@ -475,7 +477,7 @@ export default function ManageOrganization() {
           pb: 'calc(12px + env(safe-area-inset-bottom))', bgcolor: 'shell.background', borderTop: '1px solid', borderColor: 'shell.border',
           ...theme.applyStyles('dark', { bgcolor: 'background.default' }),
         })}>
-          <Button fullWidth size="large" variant="contained" startIcon={<PersonAddAlt1OutlinedIcon />} onClick={() => setInviting(true)} data-team-invite-sticky="">Invite people</Button>
+          <Button fullWidth size="large" variant="contained" startIcon={<PersonAddAlt1OutlinedIcon />} onClick={invite} data-team-invite-sticky="">Invite people</Button>
         </Box>
       )}
 
@@ -483,11 +485,12 @@ export default function ManageOrganization() {
 
       {inviting && (
         <InvitePeopleDialog
-          teamName={org?.name || ''}
+          teamId={inviting.id}
+          teamName={inviting.name}
           taken={people.map((m) => m.emails?.[0]?.address).filter(Boolean)}
           own={(Meteor.user()?.emails || []).map((e) => e.address)}
-          onClose={() => setInviting(false)}
-          onSent={(delivery) => { setInviting(false); say(delivery?.sent ? `${delivery.sent === 1 ? 'Invitation' : `${delivery.sent} invitations`} sent.` : 'These invitations were already sent.', 'success') }}
+          onClose={() => setInviting(null)}
+          onSent={(delivery) => { setInviting(null); say(delivery?.sent ? `${delivery.sent === 1 ? 'Invitation' : `${delivery.sent} invitations`} sent.` : 'These invitations were already sent.', 'success') }}
         />
       )}
       {dialog?.kind === 'email' && <ChangeEmailDialog member={dialog.member} onClose={() => setDialog(null)} say={say} />}
@@ -498,7 +501,7 @@ export default function ManageOrganization() {
           onClose={() => setDialog((now) => (now?.kind === 'remove' && now.member._id === dialog.member._id ? null : now))} />
       )}
       {dialog?.kind === 'advanced' && (
-        <AdvancedPermissionsDialog member={dialog.member} claims={claims.filter((c) => c._id !== SERVER_ADMIN || (claimsOf.get(dialog.member._id) || []).includes(SERVER_ADMIN))}
+        <AdvancedPermissionsDialog member={dialog.member} teamId={dialog.team.id} claims={claims.filter((c) => c._id !== SERVER_ADMIN || (claimsOf.get(dialog.member._id) || []).includes(SERVER_ADMIN))}
           claimIds={claimsOf.get(dialog.member._id) || []}
           canEdit={viewer.canEdit && (viewer.isAdmin || !(claimsOf.get(dialog.member._id) || []).includes(ADMIN))} onClose={() => setDialog(null)} say={say} />
       )}

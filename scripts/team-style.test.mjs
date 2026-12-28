@@ -98,16 +98,20 @@ test('the owner and an admin change the kit; a member, a guest, another team and
     assert.equal(await kit.save(who, { ...preset({ presentationMenuBgColorKey: '#445566' }) }), 'p1')
     assert.equal(docs.length, 1)
     assert.equal(docs[0].value.presentationMenuBgColorKey, '#445566')
-    await kit.deletePreset(who, { intentionId: 'default' })
+    for (const orgId of ['elsewhere', null]) await assert.rejects(kit.deletePreset(who, { intentionId: 'default', orgId }), { code: 'team_switched' })
+    await assert.rejects(kit.deletePreset(who, { intentionId: 'default' }), { code: 'team_not_named' })
+    assert.equal(docs.length, 1)
+    await kit.deletePreset(who, { intentionId: 'default', orgId: 'team' })
     assert.equal(docs.length, 0)
-    await kit.deletePreset(who, { intentionId: 'default' }) // (none left: nothing to do)
+    await kit.deletePreset(who, { intentionId: 'default', orgId: 'team' }) // (none left: nothing to do)
   }
   for (const who of [MEMBER, GUEST, OTHER, undefined, null, id('z')]) {
     const { docs, kit } = world([preset()])
-    await assert.rejects(kit.save(who, preset({ presentationMenuBgColorKey: '#000000' })), { code: 'not-authorized' })
-    await assert.rejects(kit.save(who, { type: 'color', orgId: 'team', value: { name: 'x', value: '#000000' } }), { code: 'not-authorized' })
-    if (who !== OTHER) await assert.rejects(kit.deletePreset(who, { intentionId: 'default' }), { code: 'not-authorized' })
-    else await kit.deletePreset(who, { intentionId: 'default' }) // their own team's, which has none
+    const refusal = { code: who === OTHER ? 'team_switched' : 'not-authorized' }
+    await assert.rejects(kit.save(who, preset({ presentationMenuBgColorKey: '#000000' })), refusal)
+    await assert.rejects(kit.save(who, { type: 'color', orgId: 'team', value: { name: 'x', value: '#000000' } }), refusal)
+    await assert.rejects(kit.deletePreset(who, { intentionId: 'default', orgId: 'team' }), refusal)
+    if (who === OTHER) await kit.deletePreset(who, { intentionId: 'default', orgId: 'elsewhere' }) // their own team's, which has none
     assert.deepEqual(docs, [preset()])
   }
   await assert.rejects(world().kit.save(MEMBER, preset()), { message: ADMINS_ONLY })

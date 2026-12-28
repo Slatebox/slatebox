@@ -32,7 +32,7 @@ export function usePayAction() {
     if (!pay) return null
     if (pay.action === 'again') return typeof retry === 'function' ? { label: pay.label, action: pay.action, run: retry } : null
     const reason = said ?? refusal.reason ?? ''
-    return { label: pay.label, action: pay.action, run: () => open({ action: pay.action, wallet: pay.wallet, reason, retry, from }) }
+    return { label: pay.label, action: pay.action, run: () => open({ action: pay.action, wallet: pay.wallet, teamId: summary?.teamId, reason, retry, from }) }
   }, [open, summary])
 }
 
@@ -55,7 +55,7 @@ function InlinePay({ refusal, from, retry, ownKey, keepReason: keepOwn, said }) 
   const chose = item => { if (agentLimit && offerOfPayAction(item.action)) reportPrompt('agent-limit', 'clicked', offerOfPayAction(item.action)) }
   const run = item => {
     chose(item)
-    if (item.action !== 'again') return open({ action: item.action, wallet: item.wallet, reason, retry, from, choice: item.choice })
+    if (item.action !== 'again') return open({ action: item.action, wallet: item.wallet, teamId: summary?.teamId, reason, retry, from, choice: item.choice })
     // Run by hand: the sheet's late confirmation must not run it again.
     dropPendingRetry()
     return retry?.()

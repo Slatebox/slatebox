@@ -57,7 +57,7 @@ export const COPY = Object.freeze({
 
 export const initialSheet = Object.freeze({
   stage: 'closed',
-  request: null, // { action, wallet, from, reason }
+  request: null, // { action, wallet, teamId, from, reason }; teamId: the team it pays for, kept from the open
   choice: null, // { interval } | { amountCents }
   attemptId: null,
   hosted: false, // in-app payments off: Pay leaves for the hosted page
@@ -132,6 +132,9 @@ const fresh = (state, patch) => ({ ...state, error: null, ...patch })
 // the words over a new form in a window where a payment has no answer
 const earlier = (state) => (state.unsure ? { kind: 'unknown', message: COPY.earlier(state.request?.action) } : null)
 
+// the account signed in to, or the team just made in the sheet: the payment is for that team from here on
+const forTeam = (state, { teamId }) => (teamId === undefined ? {} : { request: { ...state.request, teamId } })
+
 function open(state, { request, attemptId, choice = null, inApp = true, guest = false }) {
   const action = request?.action
   const base = { ...initialSheet, request: { wallet: null, from: 'profile', reason: '', ...request }, attemptId, choice }
@@ -199,12 +202,12 @@ export function sheetReducer(state = initialSheet, event = {}) {
     case 'signed-in':
       // the guest has an account now: on to the payment with the choice they made, at once, under a new attempt
       if (state.stage !== 'account' || !event.attemptId) return state
-      return fresh(state, { stage: state.hosted ? 'ready' : 'preparing', quick: true, retrying: false, attemptId: event.attemptId, session: null })
+      return fresh(state, { stage: state.hosted ? 'ready' : 'preparing', quick: true, retrying: false, attemptId: event.attemptId, session: null, ...forTeam(state, event) })
     case 'change':
       // before the account: only the choice changes (no session yet)
       if (state.stage === 'account') return { ...state, choice: event.choice }
       if (!['ready', 'preparing', 'retry', 'blocked'].includes(state.stage) || !state.request) return state
-      return fresh(state, { error: earlier(state), quick: false, retrying: false, stage: state.hosted ? 'ready' : 'preparing', choice: event.choice, attemptId: event.attemptId, session: state.hosted ? state.session : null, blocked: null, renewed: false })
+      return fresh(state, { error: earlier(state), quick: false, retrying: false, stage: state.hosted ? 'ready' : 'preparing', choice: event.choice, attemptId: event.attemptId, session: state.hosted ? state.session : null, blocked: null, renewed: false, ...forTeam(state, event) })
     case 'card-touched':
       // the card field is no longer empty: said once per pane, for the pay funnel only
       if (state.touched || !['ready', 'confirming'].includes(state.stage)) return state

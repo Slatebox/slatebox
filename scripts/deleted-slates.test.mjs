@@ -240,7 +240,7 @@ test('a removed teammate\'s slates are the owner\'s: a page of theirs still open
     { _id: 's1', shareId: 'share1', userId: 'both', orgId: 'A', options: {} },
     { _id: 's2', shareId: 'share2', userId: 'both', orgId: 'B', options: {} },
   ])
-  assert.equal(await meteor.call('organizations.removeMember', { userId: 'owner' }, 'both'), 1)
+  assert.equal(await meteor.call('organizations.removeMember', { userId: 'owner' }, 'both', { teamId: 'A' }), 1)
   const handed = await db.slates.findOne({ _id: 's1' })
   assert.equal(handed.userId, 'owner')
   assert.equal((await db.slates.findOne({ _id: 's2' })).userId, 'both', 'their slate in the other team stays')

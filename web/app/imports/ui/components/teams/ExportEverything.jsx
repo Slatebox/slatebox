@@ -2,13 +2,13 @@
 // archive (server/team-export). The server hands out a one-time address; the browser posts the
 // passphrase to it in a plain form, so the download streams to disk instead of into memory.
 import React from 'react'
-import { Meteor } from 'meteor/meteor'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { AccountActions, AccountPanel, AccountSection, FinePrint, SPACE } from '../../common/AccountLayout'
+import { callForTeam } from '../../common/page-team'
 import { secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
 import { STAYS_BEHIND } from '/imports/api/common/team-move-words.mjs'
 
@@ -54,7 +54,7 @@ export default function ExportEverything() {
     setBusy(true)
     setError(null)
     try {
-      const answer = await Meteor.callAsync('team.export', {})
+      const answer = await callForTeam('team.export', {})
       download(answer.downloadUrl, passphrase)
       setResult(answer)
       setPassphrase('')

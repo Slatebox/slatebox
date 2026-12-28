@@ -138,3 +138,51 @@ test('slateAccess.configureMember: nobody else hands out a role, and only to the
   const rows = await grantsOf('s1')
   assert.deepEqual(rows.map((row) => [row.userId, row.slateAccessPermissionId]), [['mate', 'READ']])
 })
+
+// ---- the owner sees and can take off everybody who opens the slate by name, whichever team they are in now ----
+const named = (slateId, userId, more = {}) => ({ _id: `private_${userId}_${slateId}`, slateId, type: 'private', userId, owningUserId: 'owner', slateAccessPermissionId: 'EDIT', accessKey: `k-${userId}`, ...more })
+const listed = async (slateId, by = 'owner') => (await meteor.call('slateAccess.recipients', { userId: by }, slateId)).map((row) => [row._id, row.onlyTakeOff === true])
+const takeOff = (slateId, memberId, by = 'owner') => meteor.call('slateAccess.configureMember', { userId: by }, { slateId, memberId, permission: 'NONE' })
+const levelOf = async (slateId, userId) => (await grantsOf(slateId)).find((row) => row.userId === userId)?.slateAccessPermissionId
+
+test('a slate in no team: someone named through a team stays listed and can be taken off after its owner switched or left', async () => {
+  await db.slates.insertOne({ _id: 's4', shareId: 'share-s4', userId: 'owner', options: { name: 'Mine', isPrivate: true } })
+  await meteor.call('slateAccess.configureMember', { userId: 'owner' }, { slateId: 's4', memberId: 'mate', permission: 'EDIT' })
+  assert.deepEqual((await listed('s4')).filter(([id]) => id === 'mate'), [['mate', false]], 'a teammate now: offered as ever')
+  for (const orgId of ['team2', null]) {
+    await db.users.updateOne({ _id: 'owner' }, { $set: { orgId } })
+    await db.slateAccess.updateOne({ slateId: 's4', userId: 'mate' }, { $set: { slateAccessPermissionId: 'EDIT' } })
+    assert.deepEqual((await listed('s4')).filter(([id]) => id === 'mate'), [['mate', true]], String(orgId))
+    // more access is still only for the team the owner is in
+    await assert.rejects(meteor.call('slateAccess.configureMember', { userId: 'owner' }, { slateId: 's4', memberId: 'mate', permission: 'READ' }), (error) => error.error === 'unavailable')
+    assert.equal(await levelOf('s4', 'mate'), 'EDIT')
+    await takeOff('s4', 'mate')
+    assert.equal(await levelOf('s4', 'mate'), 'NONE')
+    assert.deepEqual((await listed('s4')).filter(([id]) => id === 'mate'), [])
+  }
+})
+
+test('a slate of a team, its owner switched to another one: who is named there is listed and can be taken off', async () => {
+  await db.users.updateOne({ _id: 'owner' }, { $set: { orgId: 'team2', teams: [{ orgId: 'team1' }, { orgId: 'team2' }] } })
+  assert.deepEqual(await listed('s1'), [['mate', true]], 'nobody of the other team is offered')
+  await takeOff('s1', 'mate')
+  assert.equal(await levelOf('s1', 'mate'), 'NONE')
+})
+
+test('the list is the owner\'s, and holds only who has access now', async () => {
+  await db.users.updateOne({ _id: 'owner' }, { $set: { orgId: null } })
+  await db.slateAccess.insertMany([
+    named('s1', 'mate2', { slateAccessPermissionId: 'NONE' }),
+    named('s1', 'editor', { endedAt: new Date(), endedRole: 'EDIT' }),
+    named('s1', 'stranger'), // not in the slate's team: the name opens nothing
+  ])
+  assert.deepEqual(await listed('s1'), [['mate', true]])
+  for (const who of ['mate', 'mate2', 'stranger']) assert.deepEqual(await listed('s1', who), [])
+  // nobody else takes anybody off, and nobody themselves
+  for (const who of ['mate2', 'stranger']) await assert.rejects(takeOff('s1', 'mate', who), (error) => error.error === 'unavailable')
+  await assert.rejects(takeOff('s1', 'mate', 'mate'), (error) => error.error === 'invalid-member')
+  assert.equal(await levelOf('s1', 'mate'), 'READ')
+  // someone never named: nothing is written for them
+  await assert.rejects(takeOff('s1', 'manager'), (error) => error.error === 'unavailable')
+  assert.equal(await levelOf('s1', 'manager'), undefined)
+})

@@ -123,17 +123,29 @@ export function createJoinRequests({ requests, users, organizations, io, newId, 
     if (!row) refuse('not-found', 'That request is gone.')
     if (!(await io.isManager(userId, row.orgId))) refuse('forbidden', 'Only the team’s owner and admins answer requests to join.')
     if (row.status !== 'pending') return { status: row.status }
+    let joining = null
     if (decision === 'approve') {
       const person = await load(row.userId)
       if (!person || person.isAnonymous) {
         await requests.updateOne({ _id: row._id, status: 'pending' }, { $set: { status: 'withdrawn', decidedAt: new Date(now()), decidedBy: userId } })
         refuse('gone', 'That account no longer exists.')
       }
-      if (person.orgId !== row.orgId && !(await io.admit(person, row.orgId))) refuse('other-team', `${row.name || 'This person'} is in another team now. They need to leave it first.`)
+      joining = person.orgId === row.orgId ? null : person
     }
     const status = decision === 'approve' ? 'approved' : 'denied'
+    // the answer is written first, so that of two answers given at once only one counts; then the person joins
     const done = await requests.updateOne({ _id: row._id, status: 'pending' }, { $set: { status, decidedAt: new Date(now()), decidedBy: userId } })
     if ((done?.modifiedCount ?? 1) === 0) return { status: (await requests.findOne({ _id: row._id }))?.status || status }
+    if (joining) {
+      // nobody joined: the request waits again
+      const waitAgain = () => requests.updateOne({ _id: row._id, status: 'approved' }, { $set: { status: 'pending' }, $unset: { decidedAt: '', decidedBy: '' } })
+      let joined
+      try { joined = await io.admit(joining, row.orgId) } catch (error) { await quietly(waitAgain); throw error }
+      if (!joined) {
+        await waitAgain()
+        refuse('other-team', `${row.name || 'This person'} is in another team now. They need to leave it first.`)
+      }
+    }
     const entry = { orgId: row.orgId, actor: { kind: 'person', userId }, target: { type: 'person', id: row.userId, name: row.name }, details: { via: 'request' } }
     await quietly(() => io.audit(decision === 'approve' ? { action: 'member.joinApproved', ...entry } : { action: 'member.joinDenied', ...entry }))
     return { status }

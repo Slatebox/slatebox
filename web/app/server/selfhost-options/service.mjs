@@ -57,6 +57,12 @@ const cloudWords = (error) => (Object.hasOwn(CLOUD_WORDS, error.code) && CLOUD_W
 const signInEnded = (error) => error instanceof CloudError && (error.status === 401 || error.code === 'unauthorized' || error.code === 'invalid_token')
 const notOffered = (error) => error instanceof CloudError && ['invalid_client', 'invalid_scope', 'not_found', 'http_404', 'unauthorized_client'].includes(error.code)
 
+/** A step of a move under way goes on only in the move's own team: loading the page again would not help here, being in that team does. */
+export const stillIn = (teamId) => (current) => {
+  if (!teamId || current !== teamId) throw new MoveError('team_switched', 'You switched to another team on this server. Switch back, then try again.', 409)
+  return current
+}
+
 /** An in-memory flow store (tests, and the shape server/selfhost-options/meteor.js gives over Mongo). */
 export function memoryFlows() {
   const rows = new Map()
@@ -80,8 +86,8 @@ export function memoryFlows() {
  * @param {ReturnType<import('./cloud-client.mjs').createCloudClient>} deps.cloud
  * @param {ReturnType<typeof memoryFlows>} deps.flows
  * @param {(userId: string) => Promise<boolean>} deps.isServerAdmin
- * @param {(userId: string) => Promise<{ teamId: string, team: { name: string }, members: number, slates: number }>} deps.preflight
- *   the caller's team, or throws (not a team admin, no team): transfer.mjs startExport's checks
+ * @param {(userId: string, teamId: string) => Promise<{ teamId: string, team: { name: string }, members: number, slates: number }>} deps.preflight
+ *   the caller's team, or throws (another team than teamId, not a team admin, no team): transfer.mjs startExport's checks
  * @param {(userId: string, teamId: string, passphrase: string, onEnd: (end: object) => void) => Promise<import('node:stream').Readable>} deps.exportStream
  *   (this and the next two throw when teamId is not the person's current team)
  * @param {(userId: string, teamId: string, options: { ids?: string[], search?: string }) => Promise<{ slates: { _id: string, name: string }[], more: boolean }>} [deps.listSlates]
@@ -277,10 +283,6 @@ export function createMoveService({
         live.first = { ...live.first, teamId: await sameAccount(token, live.first) }
         await flows.set(flow._id, { first: live.first })
         await inTeam(live)
-      } else if (!live.teamId) {
-        // one started before moves kept their team
-        live.teamId = (await preflight(flow.userId)).teamId
-        await flows.set(flow._id, { teamId: live.teamId })
       }
       await flows.set(flow._id, { state: 'exporting', updatedAt: now(), progress: { bytes: 0 } })
       let ticket
@@ -416,13 +418,14 @@ export function createMoveService({
     await wentLive(flow)
   }
 
-  async function startMove(userId, { replaceWaiting = false } = {}) {
+  // teamId: the team the panel shows. The whole move is that team's, whichever is current by the time it is exported.
+  async function startMove(userId, { replaceWaiting = false, teamId } = {}) {
     await admin(userId)
-    const team = await preflight(userId)
+    const team = await preflight(userId, teamId)
     const latest = await flows.latest('move')
-    if (latest && (ACTIVE.includes(latest.state) || RESUMABLE.includes(latest.state)) && latest.userId === userId) {
+    if (latest && (ACTIVE.includes(latest.state) || (RESUMABLE.includes(latest.state) && (latest.teamId === undefined || latest.teamId === teamId))) && latest.userId === userId) {
       if (RESUMABLE.includes(latest.state) || (latest.state === 'signing_in' && latest.signIn?.expiresAt < now()) || (!running.has(latest._id) && latest.state !== 'review'))
-        return resumeMove(userId, latest._id, { replaceWaiting })
+        return resumeMove(userId, latest._id, { replaceWaiting, teamId })
       return view(latest)
     }
     if (latest && ACTIVE.includes(latest.state) && latest.userId !== userId)
@@ -445,12 +448,14 @@ export function createMoveService({
     return view(await flows.get(flow._id))
   }
 
-  async function resumeMove(userId, flowId, { replaceWaiting } = {}) {
+  async function resumeMove(userId, flowId, { replaceWaiting, teamId } = {}) {
     await admin(userId)
     const flow = await own(userId, flowId)
     if (flow.userId !== userId) throw new MoveError('not_found', 'There is no such step to follow.', 404)
     if (['moved', 'cancelled'].includes(flow.state) || running.has(flow._id)) return view(flow)
     if (replaceWaiting !== undefined) await flows.set(flow._id, { replaceWaiting: Boolean(replaceWaiting) })
+    // one started before moves kept their team: the one the panel shows now
+    if (flow.teamId === undefined && teamId) await flows.set(flow._id, { teamId })
     if (!secrets.get(flow._id)?.token) {
       await signIn(flow, { scope: MOVE_SCOPE, clients: [SERVER_CLIENT, CLI_CLIENT] })
     } else await flows.set(flow._id, { failure: null, updatedAt: now() })
@@ -609,7 +614,11 @@ export function createMoveService({
     follow,
     latest: async (userId) => {
       await admin(userId)
-      return view(await flows.latest('move'), userId)
+      const flow = await flows.latest('move')
+      const shown = view(flow, userId)
+      // one that stopped, of another team than the one they are in now: only that team's can go on (startMove)
+      const otherTeam = shown && RESUMABLE.includes(flow.state) && flow.teamId !== undefined && flow.teamId !== (await teamOf(userId))
+      return otherTeam ? { ...shown, otherTeam } : shown
     },
     // for tests: wait until no flow is running
     idle: async () => {

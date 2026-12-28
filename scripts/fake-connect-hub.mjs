@@ -143,6 +143,7 @@ export function mountFakeConnectHub({ app, origin, device, tokens, apiTokens, ac
       return {
         userId,
         binding: found.token.binding || null,
+        teamId: found.token.orgId ?? null,
         consume: async () => (await apiTokens.updateAsync({ _id: found.token._id, userId, revokedAt: null }, { $set: { revokedAt: now() } })) === 1,
         done: () => {},
       }
@@ -192,7 +193,7 @@ export async function startConnectCloud({ now = Date.now, account = { _id: 'clou
   })
   const origin = `http://127.0.0.1:${server.address().port}`
   const db = memoryDb()
-  await db.users.insertOne({ _id: account._id, emails: [{ address: account.email, verified: true }], profile: { firstName: account.firstName } })
+  await db.users.insertOne({ _id: account._id, orgId: TEAM.orgId, emails: [{ address: account.email, verified: true }], profile: { firstName: account.firstName } })
   const device = createDeviceFlow({
     grants: view(memoryCollection('grants')), apiTokens: view(db.apiTokens), users: view(db.users), origin, counter: memoryWindowCounter({ now }), enabled: () => true, now,
     context: async (purpose, user) => (purpose === 'connect' && user._id === account._id ? { team: TEAM.name, teamAdmin: true } : null),
@@ -205,7 +206,8 @@ export async function startConnectCloud({ now = Date.now, account = { _id: 'clou
     account,
     device,
     connect,
-    approve: (userCode, allow = true) => device.decide({ userCode, user: { _id: account._id }, allow }),
+    // the page /device names the team its person is in
+    approve: (userCode, allow = true) => device.decide({ userCode, user: { _id: account._id }, allow, teamId: TEAM.orgId }),
     close: () => new Promise((resolve) => server.close(() => resolve())),
   }
 }

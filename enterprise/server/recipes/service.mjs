@@ -178,14 +178,26 @@ export function createRecipeService(deps) {
   // A recipe built from words says its own watched slates and vendor match (from its slots); a built-in's come from its config.
   const watchOf = (entry, config) => (entry.watchSlates ? entry.watchSlates(config) : watchSlatesFor(entry.manifest, config))
   const matchOf = (entry, config) => (entry.matchFor ? entry.matchFor(config) : matchFor(entry.manifest, config))
-  // A sync map names only slates in the recipe's own project that the person it runs for may open (any other is refused by name).
+  // A sync map names only slates in the recipe's own project that the person it runs for may open (any other is refused by name),
+  // and none that the rule for outside apps closes to them (the runner asks again as it reads).
   async function checkWatched(entry, config, projectId, userId) {
     const watch = watchOf(entry, config)
     if (!watch.length) return watch
-    const inProject = new Set((await projects.listSlates(projectId, { folders: true, userId })).map((s) => s.shareId))
-    const outside = watch.findIndex((id) => !inProject.has(id))
-    const listOf = (config.maps || []).some((m) => m?.shareId === watch[outside]) ? 'maps' : 'followed'
-    if (outside >= 0) refuse(400, 'bad_config', 'Pick slates from this project.', { pointer: entry.watchSlates ? '/' : `/${listOf}/${(config[listOf] || []).findIndex((m) => m?.shareId === watch[outside])}/shareId` })
+    const listed = await projects.listSlates(projectId, { folders: true, userId })
+    const inProject = new Set(listed.map((s) => s.shareId))
+    const at = (shareId) => {
+      const listOf = (config.maps || []).some((m) => m?.shareId === shareId) ? 'maps' : 'followed'
+      return { pointer: entry.watchSlates ? '/' : `/${listOf}/${(config[listOf] || []).findIndex((m) => m?.shareId === shareId)}/shareId` }
+    }
+    const outside = watch.find((id) => !inProject.has(id))
+    if (outside !== undefined) refuse(400, 'bad_config', 'Pick slates from this project.', at(outside))
+    const picked = listed.filter((s) => watch.includes(s.shareId))
+    if (await switches.slatesRefused(userId, picked.map((s) => s._id))) {
+      for (const slate of picked) {
+        const words = await switches.slatesRefused(userId, [slate._id])
+        if (words) refuse(403, 'classroom_blocked', `${slate.name || 'A slate'}: ${words}`, at(slate.shareId))
+      }
+    }
     return watch
   }
 

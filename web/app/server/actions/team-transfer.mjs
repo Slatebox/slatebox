@@ -4,6 +4,7 @@
 // buttons, the CLI and exec scripts. A refusal from the core (status and code) reaches the caller
 // as an action error (errors.mjs toActionError).
 import { defineAction } from './registry.mjs'
+import { inTeamOf } from '../teams/named-team.mjs'
 
 const importId = { type: 'string', pattern: '^[A-Za-z0-9]{1,40}$' }
 const count = { type: 'object', properties: { created: { type: 'integer' }, skipped: { type: 'integer' } } }
@@ -128,7 +129,7 @@ export const teamExport = defineAction({
     required: ['downloadUrl', 'method', 'expiresAt'],
   },
   tool: { name: 'export_team', title: 'Export your team', description: 'For a team admin: get a one-time download address (15 minutes) for everything the team owns as one archive (slates, boards, comments, presentations, files, people and roles; never keys or token secrets), to move the team to another Slatebox server or keep a copy. The person agrees first.' },
-  handler: (principal, _input, { deps }) => deps.teamTransfer.startExport(principal.userId),
+  handler: (principal, _input, ctx) => ctx.deps.teamTransfer.startExport(principal.userId, { inTeam: inTeamOf(principal, ctx) }),
 })
 
 export const teamImportsStart = defineAction({
@@ -330,7 +331,8 @@ export const teamMoveStart = defineAction({
     required: ['uploadUrl', 'method', 'expiresAt', 'into'],
   },
   tool: { name: 'start_team_move', title: 'Move a team here', description: 'For a team owner, or someone in no team yet: get a one-time address (1 hour) to upload a team export from another Slatebox server. It waits as a pending move that only you see until you confirm it.' },
-  handler: (principal, _input, { deps }) => deps.teamTransfer.startMove(principal.userId),
+  // into the team the token was made in
+  handler: (principal, _input, ctx) => ctx.deps.teamTransfer.startMove(principal.userId, { inTeam: inTeamOf(principal, ctx) }),
 })
 
 export const teamMoveList = defineAction({

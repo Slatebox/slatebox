@@ -49,7 +49,7 @@ test('a balance tops up in the pay sheet, yours or the team\'s; the old dialog i
   assert.equal(existsSync(new URL('../web/app/imports/ui/components/billing/TopUpDialog.jsx', import.meta.url)), false)
   const balance = read('imports/ui/components/billing/Balance.jsx')
   assert.doesNotMatch(balance, /TopUpDialog/)
-  assert.match(balance, /open\(\{ action: 'topup', wallet \}\)/)
+  // Top up pressed, on either balance: scripts/pay-sheet-mount.test.mjs
   assert.match(balance, /<AccountActions>/)
   // the team settings page uses the same Balance
   assert.match(read('imports/ui/components/billing/TeamBalance.jsx'), /<Balance wallet="team"/)

@@ -131,6 +131,9 @@ export async function startFakeCloud({ port = 0, signer = testSigner(), trialDay
     instance: { origin, name: 'Slatebox Cloud (test)' },
   })
 
+  // the team the Cloud account is in, as the page /device names it
+  const teamNow = async () => (await db.users.findOne({ _id: account._id }))?.orgId ?? null
+
   // The stand-in consent page: the code, then Approve or Decline as the one Cloud account.
   app.get('/device', (req, res) => {
     const code = String(req.query.code || '').replace(/[^A-Za-z-]/g, '').slice(0, 12)
@@ -143,7 +146,7 @@ export async function startFakeCloud({ port = 0, signer = testSigner(), trialDay
   })
   app.post('/device/decide', express.urlencoded({ extended: false }), async (req, res) => {
     try {
-      const decided = await device.decide({ userCode: String(req.body.code || ''), user: { _id: account._id }, allow: req.body.allow === '1' })
+      const decided = await device.decide({ userCode: String(req.body.code || ''), user: { _id: account._id }, allow: req.body.allow === '1', teamId: await teamNow() })
       res.setHeader('Content-Type', 'text/html; charset=utf-8')
       res.end(`<!doctype html><title>Done</title><body style="font:16px system-ui;margin:48px"><h1 data-decided="${decided.status}">${decided.status === 'approved' ? 'Approved. You can close this tab.' : 'Declined.'}</h1></body>`)
     } catch (error) {
@@ -207,7 +210,7 @@ export async function startFakeCloud({ port = 0, signer = testSigner(), trialDay
 
   // What a person does on the real /device page, without the page (in-process tests).
   async function approve(userCode, allow = true) {
-    return device.decide({ userCode, user: { _id: account._id }, allow })
+    return device.decide({ userCode, user: { _id: account._id }, allow, teamId: await teamNow() })
   }
 
   return {

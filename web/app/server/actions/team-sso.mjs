@@ -3,6 +3,7 @@
 // server/sso/admin.mjs; deps.teamSso is that service, deps.teamPerson who the caller is in their team.
 import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
+import { namedTeamOf } from '../teams/named-team.mjs'
 
 const id = { type: 'string', pattern: '^[A-Za-z0-9]{1,40}$' }
 const domain = { type: 'string', minLength: 3, maxLength: 253 }
@@ -29,7 +30,13 @@ async function caller(principal, deps) {
   if (!person) throw problem(403, 'forbidden', 'Sign in first.')
   return person
 }
-const run = (name) => async (principal, input, { deps }) => deps.teamSso[name](await caller(principal, deps), input)
+// A change is for the team the page shows (teams/named-team.mjs): the same read of the person says which that is.
+async function callerIn(principal, ctx) {
+  const person = await caller(principal, ctx.deps)
+  namedTeamOf(principal, ctx, person.orgId)
+  return person
+}
+const run = (name) => async (principal, input, ctx) => ctx.deps.teamSso[name](await callerIn(principal, ctx), input)
 
 const common = { toolset: 'team', principals: ['person'], mounts: { ddp: true }, failure }
 // server/sso/admin.mjs records each change in the activity log itself (sso.*), with the domain or
@@ -166,8 +173,9 @@ const tryConnection = defineAction({
   successStatus: 200,
   input: { type: 'object', properties: { connectionId: id }, required: ['connectionId'], additionalProperties: false },
   output: { type: 'object', properties: { url: { type: 'string' } }, required: ['url'] },
-  async handler(principal, { connectionId }, { deps }) {
-    const person = await caller(principal, deps)
+  async handler(principal, { connectionId }, ctx) {
+    const { deps } = ctx
+    const person = await callerIn(principal, ctx)
     if (!person.isAdmin) throw problem(403, 'forbidden', 'Only team owners and admins can test sign-in.')
     const started = await deps.startSsoTry(person, connectionId)
     if (!started) throw problem(404, 'not_found', 'That connection is not in your team.')

@@ -184,6 +184,8 @@ export async function authenticateDevice(req) {
   const grantId = found.token.deviceGrantId ?? null
   return {
     userId,
+    // the team the approval was for (web/app/server/oauth/device.mjs)
+    teamId: found.token.orgId ?? null,
     binding: found.token.binding || null,
     consume: async () => (await SlateApiTokens.updateAsync({ _id: tokenId, userId, revokedAt: null }, { $set: { revokedAt: Date.now() } })) === 1,
     done: (outcome) => (grantId ? device.report({ grantId, userId, ...outcome }) : undefined),

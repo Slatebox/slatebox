@@ -3,6 +3,7 @@
 // gives which role, and who receives the slates of someone turned off. The teamScim.* actions
 // (server/actions/team-scim.mjs) call this; it is pure, with the store injected.
 import { problem } from '../actions/errors.mjs'
+import { everyTeam } from '../teams/named-team.mjs'
 import { ScimError } from './protocol.mjs'
 import { ACTIVE_SCIM_TOKENS } from './tokens.mjs'
 import { GROUP_ROLES, routableDomains } from './service.mjs'
@@ -18,16 +19,18 @@ const iso = (value) => (value ? new Date(value).toISOString() : null)
  * origin(): this server's address. onEvent(entry): names and ids only.
  */
 export function createTeamScimAdmin({ store, tokens, service, gate, origin, onEvent = () => {}, now = Date.now }) {
-  async function teamAdmin(userId) {
+  // inTeam(current): throws unless the caller asked for this team (teams/named-team.mjs)
+  async function teamAdmin(userId, inTeam = everyTeam) {
     const person = userId ? await store.teamPerson(userId) : null
+    if (person) inTeam(person.orgId)
     if (!person?.orgId) throw problem(404, 'no_team', 'You are not in a team.')
     if (!person.isAdmin) throw problem(403, 'team_admin_required', 'Only a team admin can manage SCIM.')
     const team = await store.team(person.orgId)
     if (!team) throw problem(404, 'no_team', 'Your team was not found.')
     return { person, team }
   }
-  async function changeable(userId) {
-    const found = await teamAdmin(userId)
+  async function changeable(userId, inTeam) {
+    const found = await teamAdmin(userId, inTeam)
     if (!gate(found.team)) throw problem(403, 'not_available', 'Single sign-on and SCIM are not available for this team.')
     return found
   }
@@ -64,8 +67,8 @@ export function createTeamScimAdmin({ store, tokens, service, gate, origin, onEv
     }
   }
 
-  async function createToken(userId, { name } = {}) {
-    const { person, team } = await changeable(userId)
+  async function createToken(userId, { name } = {}, inTeam) {
+    const { person, team } = await changeable(userId, inTeam)
     try {
       const made = await tokens.create({ orgId: team._id, userId: person._id, name })
       event({ action: 'scim.tokenCreated', orgId: team._id, userId: person._id, tokenId: made.id })
@@ -77,15 +80,15 @@ export function createTeamScimAdmin({ store, tokens, service, gate, origin, onEv
   }
 
   // Revoking stays open when the switch is off: a team can always cut a provider off.
-  async function revokeToken(userId, { tokenId }) {
-    const { person, team } = await teamAdmin(userId)
+  async function revokeToken(userId, { tokenId }, inTeam) {
+    const { person, team } = await teamAdmin(userId, inTeam)
     if (!(await tokens.revoke(team._id, tokenId))) throw problem(404, 'not_found', 'Token not found.')
     event({ action: 'scim.tokenRevoked', orgId: team._id, userId: person._id, tokenId })
     return { tokenId, revoked: true }
   }
 
-  async function mapGroup(userId, { groupId, role }) {
-    const { team } = await changeable(userId)
+  async function mapGroup(userId, { groupId, role }, inTeam) {
+    const { team } = await changeable(userId, inTeam)
     if (role !== null && !GROUP_ROLES.includes(role)) throw problem(400, 'invalid_request', 'A group maps to admin, member or nothing.')
     try {
       return await service.mapGroup(team._id, groupId, role)
@@ -95,8 +98,8 @@ export function createTeamScimAdmin({ store, tokens, service, gate, origin, onEv
     }
   }
 
-  async function setRecipient(userId, { recipientId }) {
-    const { person, team } = await changeable(userId)
+  async function setRecipient(userId, { recipientId }, inTeam) {
+    const { person, team } = await changeable(userId, inTeam)
     const recipients = await store.recipients(team._id)
     const chosen = recipients.find((candidate) => candidate._id === recipientId)
     if (!chosen) throw problem(400, 'invalid_request', 'Choose the owner or an admin of the team.')

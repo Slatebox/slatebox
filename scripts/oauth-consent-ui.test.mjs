@@ -125,13 +125,7 @@ test("adding photos has its own permission, in plain words, with the location pr
 test("Connected apps names an app missing a default permission, with one Update access button to the consent page", () => {
   assert.equal(missingAccessText("Claude", ["slates:share"]), "Claude can't invite people to your slates yet. Update its access to allow it.");
   assert.equal(missingAccessText("Cursor", ["slates:write", "slates:share"]), "Cursor can't edit your slates or invite people to your slates yet. Update its access to allow it.");
-  assert.match(developer, /Meteor\.callAsync\(CONSTANTS\.methods\.oauth\.needsAccess\)/);
-  assert.match(developer, /apps\.filter\(\(token\) => needs\[token\._id\]\?\.length\)/);
-  assert.match(developer, />\s*Update access\s*</);
-  assert.match(developer, /onClick=\{\(\) => updateAccess\(token\._id\)\}/);
-  // The button only starts the consent: it goes to the page the server names, never changes scopes itself.
-  assert.match(developer, /CONSTANTS\.methods\.oauth\.updateAccess, \{ connectionId/);
-  assert.match(developer, /window\.location\.assign\(consentPath\)/);
+  // (the button is pressed in scripts/named-team-pages.test.mjs)
   assert.doesNotMatch(developer, /apiTokens\.update|grantedScopes/);
 });
 

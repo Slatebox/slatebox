@@ -18,12 +18,13 @@ import { CLOUD_ORIGIN } from '../../imports/api/common/selfhost-options.mjs'
 import { installHost, installLicenseKeys } from '../enterprise-license.mjs'
 import { teamTransfer } from '../team-export/meteor'
 import { createCloudClient } from './cloud-client.mjs'
-import { createMoveService, MoveError } from './service.mjs'
+import { createMoveService, MoveError, stillIn } from './service.mjs'
 import { countServerSeats, createUpgradeService, UpgradeError } from './upgrade.mjs'
 import { upgradeOn } from '../../imports/api/common/selfhost-upgrade.mjs'
 import { connectHost } from '../cloud-connect/host.mjs'
 import { singleton } from '../singleton'
 import { departedHolds } from '../roster/departed-meteor.js'
+import { namedTeam } from '../teams/named-team.mjs'
 
 const MoveFlows = new Mongo.Collection('selfhostFlows')
 const MOVED_ROW = 'movedToCloud'
@@ -58,7 +59,7 @@ function upgradeNow() {
     },
     isServerAdmin,
     countSeats: () => countServerSeats({ users: Meteor.users.rawCollection(), projectAccess: ProjectAccess.rawCollection(), projects: Projects.rawCollection() }),
-    moveSeats: async (userId) => Math.max(1, Number((await teamTransfer.preflight(userId))?.members) || 1),
+    moveSeats: async (userId, teamId) => Math.max(1, Number((await teamTransfer.preflight(userId, { inTeam: named(teamId) }))?.members) || 1),
     store: {
       get: () => SystemSettings.findOneAsync({ _id: UPGRADE_ROW }),
       set: (fields) => SystemSettings.upsertAsync({ _id: UPGRADE_ROW }, { $set: fields }),
@@ -71,10 +72,8 @@ function upgradeNow() {
   return upgrade
 }
 
-// the team a step is for, checked on the read each step makes of the person
-const named = (teamId) => (current) => {
-  if (!teamId || current !== teamId) throw new MoveError('team_switched', 'You switched to another team on this server. Switch back, then try again.', 409)
-}
+// the team the panel shows, checked on the read each step makes of the person (teams/named-team.mjs)
+const named = (teamId) => (current) => namedTeam(current, teamId, { here: true })
 
 let service = null
 function serviceNow() {
@@ -84,15 +83,15 @@ function serviceNow() {
     cloud: createCloudClient({ origin: cloudOrigin(), userAgent: `slatebox-server (${host})` }),
     flows,
     isServerAdmin,
-    preflight: (userId) => teamTransfer.preflight(userId),
+    preflight: (userId, teamId) => teamTransfer.preflight(userId, { inTeam: named(teamId) }),
     async exportStream(userId, teamId, passphrase, onEnd) {
-      const issued = await teamTransfer.startExport(userId, { inTeam: named(teamId) })
+      const issued = await teamTransfer.startExport(userId, { inTeam: stillIn(teamId) })
       const ticket = new URL(issued.downloadUrl).pathname.split('/').pop()
       const { stream } = await teamTransfer.openExport(ticket, passphrase, { onEnd })
       return stream
     },
-    listSlates: (userId, teamId, options) => teamTransfer.listSlates(userId, { ...options, inTeam: named(teamId) }),
-    slatesStream: (userId, teamId, ids, passphrase, onEnd) => teamTransfer.openSlates(userId, ids, passphrase, { onEnd, inTeam: named(teamId) }),
+    listSlates: (userId, teamId, options) => teamTransfer.listSlates(userId, { ...options, inTeam: stillIn(teamId) }),
+    slatesStream: (userId, teamId, ids, passphrase, onEnd) => teamTransfer.openSlates(userId, ids, passphrase, { onEnd, inTeam: stillIn(teamId) }),
     teamOf: async (userId) => (await Meteor.users.findOneAsync({ _id: userId }, { fields: { orgId: 1 } }))?.orgId || null,
     teamsOfSlates: (ids) => Slates.rawCollection().distinct('orgId', { _id: { $in: ids } }),
     install: { label: Meteor.settings.public?.instanceName || host },
@@ -157,17 +156,17 @@ Meteor.methods({
     }
   }),
   'selfhost.startMove': asMeteor(async function startMove(options) {
-    check(options, Match.Maybe({ replaceWaiting: Match.Maybe(Boolean) }))
+    check(options, Match.Maybe({ replaceWaiting: Match.Maybe(Boolean), teamId: Match.Maybe(String) }))
     selfHosted()
     const user = await signedIn()
-    return serviceNow().startMove(user._id, { replaceWaiting: Boolean(options?.replaceWaiting) })
+    return serviceNow().startMove(user._id, { replaceWaiting: Boolean(options?.replaceWaiting), teamId: options?.teamId })
   }),
   'selfhost.resumeMove': asMeteor(async function resumeMove(id, options) {
     check(id, flowId)
-    check(options, Match.Maybe({ replaceWaiting: Match.Maybe(Boolean) }))
+    check(options, Match.Maybe({ replaceWaiting: Match.Maybe(Boolean), teamId: Match.Maybe(String) }))
     selfHosted()
     const user = await signedIn()
-    return serviceNow().resumeMove(user._id, id, { replaceWaiting: options?.replaceWaiting })
+    return serviceNow().resumeMove(user._id, id, { replaceWaiting: options?.replaceWaiting, teamId: options?.teamId })
   }),
   'selfhost.confirmMove': asMeteor(async function confirmMove(id, options) {
     check(id, flowId)
@@ -222,7 +221,7 @@ Meteor.methods({
     return upgradeNow().prices(user._id)
   }),
   'selfhost.upgradeCheckout': asMeteor(async function upgradeCheckout(options) {
-    check(options, { kind: Match.OneOf('server', 'move'), interval: Match.OneOf('month', 'year'), attemptId: String })
+    check(options, { kind: Match.OneOf('server', 'move'), teamId: Match.Maybe(String), interval: Match.OneOf('month', 'year'), attemptId: String })
     selfHosted()
     upgradeSwitch()
     const user = await signedIn()

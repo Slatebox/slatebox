@@ -86,6 +86,7 @@ import { releaseHeldSlates } from '../roster/held-slates-meteor.js'
 import { rosters } from '../roster/meteor'
 import { namePart, shownName, shownProfile } from '../../imports/api/common/person-name.mjs'
 import { nameInMail } from '../email/name-in-mail.mjs'
+import { requireNamedTeam } from '../teams/named-team-meteor'
 
 
 async function sendVerification(userId) {
@@ -485,9 +486,10 @@ async function sendTeamInvitation({ to, teamId, inviter }) {
 
 async function inviteTeam(opts = {}, resend) {
   const actor = await Meteor.userAsync()
-  const orgId = actor?.orgId
+  // the team the page shows, by id: never whichever team is current by the time this runs (teams/named-team.mjs)
+  const orgId = actor ? requireNamedTeam(actor.orgId, opts.orgId) : null
   const claimIds = [CONSTANTS.claims.canAddUsers._id, CONSTANTS.claims.admin._id]
-  if (!orgId || (opts.orgId && opts.orgId !== orgId) ||
+  if (!orgId ||
       !await Permissions.findOneAsync({ userId: actor._id, orgId, claimId: { $in: claimIds } }) ||
       await departedHolds.heldTeam(actor._id, orgId)) {
     throw new Meteor.Error('invite-denied', 'Only a team inviter can send enrollment email for this team.')
@@ -667,7 +669,10 @@ const CLAIM_WORDS = { admin: 'an admin', canViewUsers: 'sees the team', canEditU
 method[CONSTANTS.methods.users.changeRoles] = async function changeRoles(opts) {
   check(opts, Match.ObjectIncluding({ users: [Match.ObjectIncluding({ userId: String, claimIds: [String], action: Match.OneOf('add', 'delete') })] }))
   const user = this.userId && await Meteor.users.findOneAsync(this.userId, { fields: { orgId: 1 } })
-  if (!user?.orgId || !await AuthManager.userHasClaim(user._id, [CONSTANTS.claims.canEditUsers._id], undefined, { inTeam: user.orgId })) return false
+  if (!user) return false
+  // the team the page shows, by id (teams/named-team.mjs), and the caller's right in that same team
+  if (!requireNamedTeam(user.orgId, opts.orgId)) return false
+  if (!await AuthManager.userHasClaim(user._id, [CONSTANTS.claims.canEditUsers._id], undefined, { inTeam: user.orgId })) return false
   const caller = await teamPerson(user._id, user.orgId)
   if (!caller) return false
   for (const u of opts.users) {

@@ -2,6 +2,7 @@
 // who receives the slates of someone their company turns off. Person only: a SCIM token is made
 // and shown in the app, never by an agent. The work is in server/scim/admin.mjs.
 import { defineAction } from './registry.mjs'
+import { inTeamOf } from '../teams/named-team.mjs'
 
 const id = { type: 'string', pattern: '^[A-Za-z0-9]{1,40}$' }
 const token = {
@@ -66,7 +67,7 @@ export const teamScimCreateToken = defineAction({
     required: ['tokenId', 'token'],
   },
   audit: { action: 'scim.tokenCreated', target: (_input, output) => ({ type: 'token', id: output?.tokenId, name: output?.name }) },
-  handler: (principal, input, { deps }) => deps.teamScim.createToken(principal.userId, input),
+  handler: (principal, input, ctx) => ctx.deps.teamScim.createToken(principal.userId, input, inTeamOf(principal, ctx)),
 })
 
 export const teamScimRevokeToken = defineAction({
@@ -81,7 +82,7 @@ export const teamScimRevokeToken = defineAction({
   input: { type: 'object', properties: { tokenId: id }, required: ['tokenId'], additionalProperties: false },
   output: { type: 'object', properties: { tokenId: { type: 'string' }, revoked: { const: true } }, required: ['tokenId', 'revoked'] },
   audit: { action: 'scim.tokenRevoked', target: (input) => ({ type: 'token', id: input.tokenId }) },
-  handler: (principal, input, { deps }) => deps.teamScim.revokeToken(principal.userId, input),
+  handler: (principal, input, ctx) => ctx.deps.teamScim.revokeToken(principal.userId, input, inTeamOf(principal, ctx)),
 })
 
 export const teamScimMapGroup = defineAction({
@@ -99,7 +100,7 @@ export const teamScimMapGroup = defineAction({
   },
   output: { type: 'object', properties: { groupId: { type: 'string' }, role: { type: ['string', 'null'] } }, required: ['groupId'] },
   audit: { action: 'scim.groupMapped', target: (input) => ({ type: 'group', id: input.groupId }), details: (input) => ({ role: input.role || 'no role change' }) },
-  handler: (principal, input, { deps }) => deps.teamScim.mapGroup(principal.userId, input),
+  handler: (principal, input, ctx) => ctx.deps.teamScim.mapGroup(principal.userId, input, inTeamOf(principal, ctx)),
 })
 
 export const teamScimSetRecipient = defineAction({
@@ -112,7 +113,7 @@ export const teamScimSetRecipient = defineAction({
   input: { type: 'object', properties: { recipientId: id }, required: ['recipientId'], additionalProperties: false },
   output: { type: 'object', properties: { recipient: person }, required: ['recipient'] },
   audit: { action: 'scim.recipientSet', target: (_input, output) => ({ type: 'person', id: output?.recipient?.userId, name: output?.recipient?.name || output?.recipient?.email }) },
-  handler: (principal, input, { deps }) => deps.teamScim.setRecipient(principal.userId, input),
+  handler: (principal, input, ctx) => ctx.deps.teamScim.setRecipient(principal.userId, input, inTeamOf(principal, ctx)),
 })
 
 export default [teamScimGet, teamScimCreateToken, teamScimRevokeToken, teamScimMapGroup, teamScimSetRecipient]

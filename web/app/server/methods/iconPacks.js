@@ -7,6 +7,7 @@ import { Random } from 'meteor/random'
 import uniqBy from 'lodash.uniqby'
 import { IconPacks } from '../../imports/api/common/models'
 import CONSTANTS from '../../imports/api/common/constants'
+import { requireNamedTeam } from '../teams/named-team-meteor'
 
 const method = {}
 
@@ -82,11 +83,13 @@ method[CONSTANTS.methods.iconPacks.update] = async (iconPack) => {
   // A new pack comes with _id null (NodeShape's Create): inside an object Match.Maybe only lets a key be left out, so
   // null is said outright (r3 walk B5: Create answered 400 Match failed).
   const orNull = (pattern) => Match.Optional(Match.OneOf(null, pattern))
-  check(iconPack, Match.ObjectIncluding({ _id: orNull(String), icons: [Object], name: orNull(String), visibility: orNull(String) }))
+  check(iconPack, Match.ObjectIncluding({ _id: orNull(String), icons: [Object], name: orNull(String), visibility: orNull(String), teamId: orNull(String) }))
   const user = await Meteor.userAsync()
   if (user) {
     if (JSON.stringify(iconPack.icons).length > 5 * 1024 * 1024) throw new Meteor.Error('too-large', 'That icon pack is too large.')
     if (!iconPack._id) {
+      // for the team: the one the page shows
+      if (iconPack.visibility === 'org') requireNamedTeam(user.orgId, iconPack.teamId, { here: true })
       // Every account sees a public pack, so only a master user publishes one.
       const visibility = (iconPack.visibility === 'public' && user.isMasterUser === true) || (iconPack.visibility === 'org' && user.orgId) ? iconPack.visibility : 'private'
       await IconPacks.insertAsync({

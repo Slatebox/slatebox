@@ -10,6 +10,7 @@ import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
 import { requireAIControlAdmin } from './ai-control-get.mjs'
 import { actorOf } from '../audit/recorder.mjs'
+import { namedTeamOf } from '../teams/named-team.mjs'
 
 const id = { type: 'string', pattern: '^[A-Za-z0-9_-]{1,40}$' }
 const classId = { type: 'string', pattern: '^[A-Za-z0-9]{1,40}$', description: 'The class, as ltiClasses.list names it.' }
@@ -127,10 +128,13 @@ export const ltiPlatformsSave = defineAction({
     additionalProperties: false,
   },
   output: adminView,
-  handler: async (principal, input, { deps }) => {
+  handler: async (principal, input, ctx) => {
+    const { deps } = ctx
     await requireAIControlAdmin(principal, deps, 'register an LMS')
     const user = await deps.loadUser(principal.userId)
-    return service(deps).savePlatform({ actor: actorOf(principal), input, orgId: user?.orgId || null })
+    // a new one belongs to a team: the one the page shows. A change names the LMS, which keeps its team.
+    const orgId = input.id ? user?.orgId || null : namedTeamOf(principal, ctx, user?.orgId, { here: true })
+    return service(deps).savePlatform({ actor: actorOf(principal), input, orgId })
   },
 })
 
@@ -161,9 +165,11 @@ export const ltiPlatformsMakeLink = defineAction({
   successStatus: 200,
   input: { type: 'object', properties: {}, additionalProperties: false },
   output: { type: 'object', properties: { url: { type: 'string' }, expiresAt: { type: 'string' } }, required: ['url', 'expiresAt'] },
-  handler: async (principal, _input, { deps }) => {
+  handler: async (principal, _input, ctx) => {
+    const { deps } = ctx
     await requireAIControlAdmin(principal, deps, 'make an LMS registration link')
     const user = await deps.loadUser(principal.userId)
+    namedTeamOf(principal, ctx, user?.orgId, { here: true })
     if (!user?.orgId) throw problem(400, 'invalid_request', 'Join or make a team first: the LMS belongs to a team.')
     return service(deps).makeRegistrationLink({ actor: actorOf(principal), orgId: user.orgId })
   },

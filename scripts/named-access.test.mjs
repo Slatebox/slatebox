@@ -94,17 +94,17 @@ const NONE = Object.fromEntries(Object.keys(ALL).map((door) => [door, false]))
 
 const WAYS = {
   'leaves the team': () => teamsCore.leave('person', 'A'),
-  'removed by an admin, account kept': () => meteor.call('organizations.removeMember', { userId: 'owner' }, 'person'),
+  'removed by an admin, account kept': () => meteor.call('organizations.removeMember', { userId: 'owner' }, 'person', { teamId: 'A' }),
   // in no other team, the account stays too (1224)
   'removed by an admin, in no other team': async () => {
     await db.users.updateOne({ _id: 'person' }, { $set: { teams: [team('A')] } })
-    await meteor.call('organizations.removeMember', { userId: 'owner' }, 'person')
+    await meteor.call('organizations.removeMember', { userId: 'owner' }, 'person', { teamId: 'A' })
   },
   // the one account a removal still deletes besides a student's: the one its invitation made, nobody ever used and that owns nothing
   'removed by an admin, an invitation never accepted (account deleted)': async () => {
     await db.users.updateOne({ _id: 'person' }, { $set: { teams: [team('A')], emails: [{ address: 'person@a.example', verified: false }], services: {}, neverUsed: { madeBy: 'invitation', orgId: 'A', at: new Date(0) } } })
     await db.slateApiTokens.deleteMany({ userId: 'person' }) // a token would be a trace of use
-    await meteor.call('organizations.removeMember', { userId: 'owner' }, 'person')
+    await meteor.call('organizations.removeMember', { userId: 'owner' }, 'person', { teamId: 'A' })
   },
   'taken out by the company directory, in another team too': () => scimOff(),
   'taken out by the company directory, in no other team': async () => {
@@ -183,7 +183,7 @@ test('Slatebox Cloud: turned off by the company directory, then removed by an ad
   assert.equal((await meteor.call('slates.open', person, { shareId: 'share2' })).accessLevel, 'EDIT', 'before: the drive opens its slate')
   await scimOff('off')
   assert.equal((await account()).isDisabled, true, 'the directory turned the whole account off')
-  await meteor.call('organizations.removeMember', { userId: 'owner' }, 'person')
+  await meteor.call('organizations.removeMember', { userId: 'owner' }, 'person', { teamId: 'A' })
   const left = await account()
   assert.deepEqual([left.isDisabled, left.disabledBy, left.orgId, (left.teams || []).some((m) => m.orgId === 'A')], [undefined, undefined, undefined, false], 'on again, in no team')
   // they sign in again, as they now may
@@ -445,7 +445,7 @@ test('a removal by an admin that stops part way: nothing a school\'s roster ende
   const real = db.teamRemovals.insertOne
   db.teamRemovals.insertOne = async () => { throw new Error('server stopped') }
   try {
-    await assert.rejects(meteor.call('organizations.removeMember', { userId: 'owner' }, 'person'), /server stopped/)
+    await assert.rejects(meteor.call('organizations.removeMember', { userId: 'owner' }, 'person', { teamId: 'A' }), /server stopped/)
   } finally { db.teamRemovals.insertOne = real }
   assert.deepEqual(await kept(), [0, 0])
 })

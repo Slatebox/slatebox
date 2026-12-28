@@ -23,7 +23,7 @@ const PASSWORD = randomBytes(12).toString('hex')
 // from the change to the page saying so (a look every 1.5 s, the message, and the page's own question)
 const SOON = 8000
 const plain = (text) => String(text ?? '').replace(/<[^>]+>/g, '')
-const call = (page, name, args) => page.evaluate(([method, input]) => window.Meteor.callAsync(method, input), [name, args])
+const call = (page, name, ...args) => page.evaluate(([method, given]) => window.Meteor.callAsync(method, ...given), [name, args])
 const ready = (page) => page.waitForFunction(() => Boolean(window.slate?.v2?.addNode) && document.documentElement.classList.contains('sb-drawn'), null, { timeout: 90000 })
 const joined = (page) => page.waitForFunction(() => window.slate?.collab?.isCollabConnected?.(), null, { timeout: 40000 })
 const words = (nodes) => Object.fromEntries((nodes ?? []).map((note) => [note.options.id, plain(note.options.text)]))
@@ -665,7 +665,7 @@ async function thread(browser, way) {
       await call(ben.page, 'teams.accept', invitations[0]._id)
     }
     // an admin has the team's slates by their role alone: no project
-    const roles = (action) => call(ana.page, 'users.changeRoles', { users: [{ userId: ben.id, claimIds: [ADMIN_CLAIM], action }] })
+    const roles = (action) => call(ana.page, 'users.changeRoles', { orgId, users: [{ userId: ben.id, claimIds: [ADMIN_CLAIM], action }] })
     const byRole = way.includes('admin')
     if (byRole) await roles('add')
     else ({ projectId } = await call(ana.page, 'projects.create', { name: 'Access change' }))
@@ -673,7 +673,7 @@ async function thread(browser, way) {
     if (!inTeam || way.includes('still')) await call(ana.page, 'projects.share', { projectId, userId: ben.id, role: 'editor' })
     out = {
       'no longer an admin of the team': () => roles('delete'),
-      'removed from the team': () => call(ana.page, 'organizations.removeMember', ben.id),
+      'removed from the team': () => call(ana.page, 'organizations.removeMember', ben.id, { teamId: orgId }),
       // (in another tab of theirs: the switcher loads its own page again)
       'left the team': async () => { const tab = await ben.context.newPage(); await tab.goto(`${ORIGIN}/slates`); await tab.waitForFunction(() => Boolean(window.Meteor?.user?.()) && window.Meteor.status().connected); await tab.waitForTimeout(3000); await call(tab, 'teams.leave', orgId).catch((error) => { if (!/context|navigat/i.test(error.message)) throw error }) },
     }[way] ?? (() => confirmed(ana.page, 'projects.share', { projectId, userId: ben.id, role: 'none' }))

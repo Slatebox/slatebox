@@ -115,7 +115,7 @@ async function setup(t, { onConnect = null } = {}) {
       response_type: "code", client_id: client.client_id, redirect_uri: redirect, code_challenge: challenge,
       code_challenge_method: "S256", state: "s-1", scope, ...(resource && { resource }),
     });
-    const decided = await core.decide({ requestId: requestIdOf(started.location), user: user(as), allow: true, scopes: allowScopes, ...(quiet !== undefined && { quiet }) });
+    const decided = await core.decide({ requestId: requestIdOf(started.location), user: user(as), allow: true, teamId: null, scopes: allowScopes, ...(quiet !== undefined && { quiet }) });
     const code = new URL(decided.redirectTo).searchParams.get("code");
     const tokens = await tokenRequest({
       grant_type: "authorization_code", client_id: client.client_id, code, code_verifier: verifier, redirect_uri: redirect, ...(resource && { resource }),
@@ -328,14 +328,14 @@ test("the whole flow: consent as the person, a code bound to the client, tokens 
     scopes: ["slates:read", "slates:write"],
     expiresAt: START + REQUEST_SECONDS * 1000,
   });
-  const decided = await core.decide({ requestId: requestIdOf(started.location), user: user("owner"), allow: true });
+  const decided = await core.decide({ requestId: requestIdOf(started.location), user: user("owner"), allow: true, teamId: null });
   const back = new URL(decided.redirectTo);
   assert.equal(back.origin + back.pathname, "http://127.0.0.1:7777/callback");
   assert.equal(back.searchParams.get("state"), "xyz");
   assert.equal(back.searchParams.get("iss"), core.urls.issuer);
   assert.match(back.searchParams.get("code"), /^[A-Za-z0-9_-]{43}$/);
   // A decided request cannot be decided again.
-  await assert.rejects(core.decide({ requestId: requestIdOf(started.location), user: user("owner"), allow: true }), /no longer waiting/);
+  await assert.rejects(core.decide({ requestId: requestIdOf(started.location), user: user("owner"), allow: true, teamId: null }), /no longer waiting/);
 
   const { tokens, status } = await grant();
   assert.equal(status, 200);
@@ -419,7 +419,7 @@ test("PKCE: a request without S256 is refused to the client; a wrong verifier ge
 
   const { challenge } = pkce();
   const started = await authorize({ ...params, code_challenge: challenge, code_challenge_method: "S256" });
-  const { redirectTo } = await core.decide({ requestId: requestIdOf(started.location), user: user("owner"), allow: true });
+  const { redirectTo } = await core.decide({ requestId: requestIdOf(started.location), user: user("owner"), allow: true, teamId: null });
   const code = new URL(redirectTo).searchParams.get("code");
   const wrong = await tokenRequest({ grant_type: "authorization_code", client_id: client.client_id, code, code_verifier: pkce().verifier });
   assert.equal(wrong.status, 400);
@@ -446,7 +446,7 @@ test("redirects: an unregistered redirect_uri is refused without redirecting; a 
   // A loopback redirect may change only its port (RFC 8252).
   const otherPort = await authorize({ ...base, redirect_uri: "http://127.0.0.1:8888/callback" });
   assert.equal(otherPort.status, 302);
-  const { redirectTo } = await core.decide({ requestId: requestIdOf(otherPort.location), user: user("owner"), allow: true });
+  const { redirectTo } = await core.decide({ requestId: requestIdOf(otherPort.location), user: user("owner"), allow: true, teamId: null });
   assert.ok(redirectTo.startsWith("http://127.0.0.1:8888/callback?"));
   const code = new URL(redirectTo).searchParams.get("code");
   const mismatch = await tokenRequest({ grant_type: "authorization_code", client_id: client.client_id, code, code_verifier: verifier, redirect_uri: "http://127.0.0.1:7777/callback" });
@@ -466,7 +466,7 @@ test("a code works once, for its own client, within two minutes; a replay revoke
   const client = (await register()).body;
   const { verifier, challenge } = pkce();
   const started = await authorize({ response_type: "code", client_id: client.client_id, code_challenge: challenge, code_challenge_method: "S256" });
-  const code = new URL((await core.decide({ requestId: requestIdOf(started.location), user: user("owner"), allow: true })).redirectTo).searchParams.get("code");
+  const code = new URL((await core.decide({ requestId: requestIdOf(started.location), user: user("owner"), allow: true, teamId: null })).redirectTo).searchParams.get("code");
   const stolen = await tokenRequest({ grant_type: "authorization_code", client_id: other.client_id, code, code_verifier: verifier });
   assert.equal(stolen.body.error, "invalid_grant");
   tick(121);
@@ -507,11 +507,11 @@ test("guests and signed-out visitors cannot authorize; the request waits for a r
   const client = (await register()).body;
   const started = await authorize({ response_type: "code", client_id: client.client_id, code_challenge: pkce().challenge, code_challenge_method: "S256" });
   const requestId = requestIdOf(started.location);
-  await assert.rejects(core.decide({ requestId, user: user("guest"), allow: true }), (error) => error.code === "guest_account");
-  await assert.rejects(core.decide({ requestId, user: null, allow: true }), (error) => error.code === "sign_in_required");
+  await assert.rejects(core.decide({ requestId, user: user("guest"), allow: true, teamId: null }), (error) => error.code === "guest_account");
+  await assert.rejects(core.decide({ requestId, user: null, allow: true, teamId: null }), (error) => error.code === "sign_in_required");
   // A guest cannot even say no on the person's behalf.
   await assert.rejects(core.decide({ requestId, user: user("guest"), allow: false }), (error) => error.code === "guest_account");
-  const { redirectTo } = await core.decide({ requestId, user: user("owner"), allow: true });
+  const { redirectTo } = await core.decide({ requestId, user: user("owner"), allow: true, teamId: null });
   assert.ok(new URL(redirectTo).searchParams.get("code"));
 });
 
@@ -520,7 +520,7 @@ test("a consent request lapses after ten minutes; an unknown one is refused", as
   const client = (await register()).body;
   const started = await authorize({ response_type: "code", client_id: client.client_id, code_challenge: pkce().challenge, code_challenge_method: "S256" });
   tick(REQUEST_SECONDS + 1);
-  await assert.rejects(core.decide({ requestId: requestIdOf(started.location), user: user("owner"), allow: true }), /no longer waiting/);
+  await assert.rejects(core.decide({ requestId: requestIdOf(started.location), user: user("owner"), allow: true, teamId: null }), /no longer waiting/);
   assert.equal(await core.describeRequest(requestIdOf(started.location)), null);
   assert.equal(await core.describeRequest("0".repeat(32)), null);
   assert.equal(await core.describeRequest({ $ne: null }), null);
@@ -887,7 +887,7 @@ test("a client using client_secret_post must send its secret; a wrong one is inv
   const client = (await register({ token_endpoint_auth_method: "client_secret_post" })).body;
   const { verifier, challenge } = pkce();
   const started = await authorize({ response_type: "code", client_id: client.client_id, code_challenge: challenge, code_challenge_method: "S256" });
-  const code = new URL((await core.decide({ requestId: requestIdOf(started.location), user: user("owner"), allow: true })).redirectTo).searchParams.get("code");
+  const code = new URL((await core.decide({ requestId: requestIdOf(started.location), user: user("owner"), allow: true, teamId: null })).redirectTo).searchParams.get("code");
   const params = { grant_type: "authorization_code", client_id: client.client_id, code, code_verifier: verifier };
   assert.equal((await tokenRequest(params)).body.error, "invalid_client");
   assert.equal((await tokenRequest({ ...params, client_secret: "f".repeat(64) })).body.error, "invalid_client");
@@ -930,7 +930,7 @@ test("the MCP SDK's own OAuth client: discovers, registers, signs in through con
   assert.equal(consentAt.pathname, "/oauth/consent");
   assert.equal(saved.client.client_name, "SDK client");
   // The person signs in and allows it.
-  const { redirectTo } = await core.decide({ requestId: consentAt.searchParams.get("request"), user: user("owner"), allow: true });
+  const { redirectTo } = await core.decide({ requestId: consentAt.searchParams.get("request"), user: user("owner"), allow: true, teamId: null });
   const back = new URL(redirectTo);
   assert.equal(back.searchParams.get("state"), "sdk-state");
   await first.finishAuth(back.searchParams.get("code"));
@@ -1027,7 +1027,7 @@ test("the MCP SDK's own OAuth client connects to /mcp?tools=all: discovers its m
   await assert.rejects(new Client({ name: "sdk", version: "1" }).connect(first), UnauthorizedError);
   assert.equal(authorizeUrl.searchParams.get("resource"), `${origin}/mcp?tools=all`);
   assert.equal(consentAt.pathname, "/oauth/consent");
-  const { redirectTo } = await core.decide({ requestId: consentAt.searchParams.get("request"), user: user("owner"), allow: true });
+  const { redirectTo } = await core.decide({ requestId: consentAt.searchParams.get("request"), user: user("owner"), allow: true, teamId: null });
   await first.finishAuth(new URL(redirectTo).searchParams.get("code"));
   const client = new Client({ name: "sdk", version: "1" });
   await client.connect(new StreamableHTTPClientTransport(serverUrl, { authProvider: provider }));
@@ -1094,11 +1094,11 @@ test("Update access: lists connections missing a default, adds only what the per
   assert.equal(await core.describeRequest(requestId, { userId: "intruder" }), null);
   assert.equal(await core.describeRequest(requestId), null);
   world.users.docs.push({ _id: "intruder" });
-  await assert.rejects(core.decide({ requestId, user: user("intruder"), allow: true }), /no longer waiting/);
+  await assert.rejects(core.decide({ requestId, user: user("intruder"), allow: true, teamId: null }), /no longer waiting/);
   const shown = await core.describeRequest(requestId, { userId: "owner" });
   assert.deepEqual({ name: shown.client.name, update: shown.update, held: shown.held, scopes: shown.scopes }, { name: "Test Agent", update: true, held: ["slates:read", "slates:write"], scopes: ["slates:share"] });
   // A scope the request did not ask for is never added, even if the answer names it.
-  const { redirectTo } = await core.decide({ requestId, user: user("owner"), allow: true, scopes: ["slates:share", "ai:admin"] });
+  const { redirectTo } = await core.decide({ requestId, user: user("owner"), allow: true, teamId: null, scopes: ["slates:share", "ai:admin"] });
   assert.equal(redirectTo, `/profile?tab=developer&updated=${row._id}`);
   const after = connectionOf(world, tokens.access_token);
   assert.deepEqual([after.scopes, after.grantedScopes], [["slates:read", "slates:write", "slates:share"], ["slates:read", "slates:write", "slates:share"]]);
@@ -1110,7 +1110,7 @@ test("Update access: lists connections missing a default, adds only what the per
   const refreshed = await tokenRequest({ grant_type: "refresh_token", client_id: client.client_id, refresh_token: tokens.refresh_token });
   assert.match(refreshed.body.scope, /slates:share/);
   // Answered once only.
-  await assert.rejects(core.decide({ requestId, user: user("owner"), allow: true }), /no longer waiting/);
+  await assert.rejects(core.decide({ requestId, user: user("owner"), allow: true, teamId: null }), /no longer waiting/);
   await assert.rejects(core.requestUpdate({ user: user("owner"), connectionId: row._id }), /already has that access/);
 });
 
@@ -1135,7 +1135,7 @@ test("Update access: Not now changes nothing; deleting is asked only by name; gu
   // A connection ended before the Allow is not updated.
   const pendingId = new URLSearchParams((await core.requestUpdate({ user: user("owner"), connectionId: row._id })).consentPath.split("?")[1]).get("request");
   await revokeRequest({ client_id: client.client_id, token: tokens.access_token });
-  await assert.rejects(core.decide({ requestId: pendingId, user: user("owner"), allow: true }), /no longer waiting|no longer connected/);
+  await assert.rejects(core.decide({ requestId: pendingId, user: user("owner"), allow: true, teamId: null }), /no longer waiting|no longer connected/);
   assert.equal(connectionOf(world, tokens.access_token).scopes.includes("slates:share"), false);
   assert.deepEqual(await core.connectionsMissingAccess("owner"), []);
 });
@@ -1151,4 +1151,37 @@ test("Update access stays inside what /mcp/apps takes, and DIRECTORY_SCOPES is s
   assert.deepEqual(await core.connectionsMissingAccess("owner"), [{ id: row._id, name: "Test Agent", missing: ["slates:write", "slates:share"] }]);
   for (const scope of ["ai:admin", "projects:read", "team:export"])
     await assert.rejects(core.requestUpdate({ user: user("owner"), connectionId: row._id, scopes: [scope] }), /can.t be given that permission here/, scope);
+});
+
+test("an app allowed for a team acts for that team, whichever the person is in by the time it takes its token", async (t) => {
+  const { world, core, register, authorize, tokenRequest, requestIdOf, user } = await setup(t);
+  user("owner").orgId = "A";
+  const redirect = "http://127.0.0.1:7777/callback";
+  const client = (await register()).body;
+  const { verifier, challenge } = pkce();
+  const started = await authorize({ response_type: "code", client_id: client.client_id, redirect_uri: redirect, code_challenge: challenge, code_challenge_method: "S256", state: "s", scope: "slates:read", resource: core.urls.resource });
+  const answer = { requestId: requestIdOf(started.location), user: user("owner"), allow: true };
+  // the page shows another team than the person is in, or names none: nothing is allowed, and the request still waits
+  await assert.rejects(core.decide({ ...answer, teamId: "B" }), (error) => error.code === "team_switched");
+  await assert.rejects(core.decide({ ...answer, teamId: null }), (error) => error.code === "team_switched");
+  await assert.rejects(core.decide(answer), (error) => error.code === "team_not_named");
+  const { redirectTo } = await core.decide({ ...answer, teamId: "A" });
+  user("owner").orgId = "B";
+  const { body } = await tokenRequest({ grant_type: "authorization_code", client_id: client.client_id, code: new URL(redirectTo).searchParams.get("code"), code_verifier: verifier, redirect_uri: redirect, resource: core.urls.resource });
+  assert.equal(connectionOf(world, body.access_token).orgId, "A");
+});
+
+test("a yes kept without its team (an older server, minutes ago) gives no token: the app is connected again", async (t) => {
+  const { world, core, stores, register, authorize, tokenRequest, requestIdOf, user } = await setup(t);
+  const redirect = "http://127.0.0.1:7777/callback";
+  const client = (await register()).body;
+  const { verifier, challenge } = pkce();
+  const started = await authorize({ response_type: "code", client_id: client.client_id, redirect_uri: redirect, code_challenge: challenge, code_challenge_method: "S256", state: "s", scope: "slates:read", resource: core.urls.resource });
+  const { redirectTo } = await core.decide({ requestId: requestIdOf(started.location), user: user("owner"), allow: true, teamId: null });
+  for (const code of stores.codes.docs) delete code.orgId;
+  const before = world.tokens.docs.length;
+  const { status, body } = await tokenRequest({ grant_type: "authorization_code", client_id: client.client_id, code: new URL(redirectTo).searchParams.get("code"), code_verifier: verifier, redirect_uri: redirect, resource: core.urls.resource });
+  assert.equal(status, 400);
+  assert.deepEqual([body.error, body.error_description], ["invalid_grant", "Slatebox was updated while this app was connecting. Connect it again."]);
+  assert.equal(world.tokens.docs.length, before);
 });

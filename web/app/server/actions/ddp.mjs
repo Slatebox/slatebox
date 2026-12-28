@@ -28,6 +28,8 @@ export function ddpMethodsFor(registry, actions, { makeError, loadUser, scopes }
     // A second argument { idempotencyKey } (actions that take one): a method Meteor sends again after
     // a reconnect, or a Try again, is the same request, answered once (the registry's record). And { projectKey }: the
     // project link's key the page was opened with, for the actions that read ctx.projectKey (comments.*); never input.
+    // { teamId }: the team the page shows (null: none), for the actions on the person's current team (ctx.teamId,
+    // teams/named-team.mjs); never input, so the API and the tools, whose token names the team, need not send one.
     // inPage: a person's own page asks, so an action that reads ctx.inPage counts the project link they came by
     // (projects/arrivals.mjs). Nothing else sets it: a token, the agent and background work get the person's own right.
     methods[action.id] = async function callAction(input, options) {
@@ -35,10 +37,11 @@ export function ddpMethodsFor(registry, actions, { makeError, loadUser, scopes }
       const user = this.userId ? await loadUser(this.userId) : null
       const idempotencyKey = action.idempotency !== 'none' && typeof options?.idempotencyKey === 'string' ? options.idempotencyKey : undefined
       const projectKey = cleanProjectKey(options?.projectKey)
+      const teamId = typeof options?.teamId === 'string' || options?.teamId === null ? options.teamId : undefined
       try {
         // The activity log's door and address for what this call records (server/audit/recorder.mjs).
         const result = await withAuditContext({ via: 'app', address: this.connection?.clientAddress || null }, () =>
-          registry.run(principalFromUser(user, scopes), action.id, input ?? {}, { idempotencyKey, projectKey, inPage: true }))
+          registry.run(principalFromUser(user, scopes), action.id, input ?? {}, { idempotencyKey, projectKey, teamId, inPage: true }))
         return result.body
       } catch (error) {
         const failure = toActionError(error, action.failure)

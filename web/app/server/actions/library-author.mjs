@@ -4,6 +4,7 @@
 import { TABLETOPS } from '../../imports/api/common/learn/team-tabletops.mjs'
 import { defineAction } from './registry.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
+import { inTeamOf } from '../teams/named-team.mjs'
 import { audienceInput, integrationInputs, itemRef, kindInput, kindOrInfographicInput, messageInput, metaInputs, object, recipeInputs, statusOutput, versionInput } from './library-schemas.mjs'
 
 const write = { kind: 'write', toolset: 'library', idempotency: 'optional', replay: 'stored' }
@@ -123,7 +124,8 @@ export const librarySetAudience = defineAction({
   input: object({ itemId: itemRef, audience: audienceInput, note: { ...messageInput, description: 'public only: a note for the reviewer.' } }, ['itemId', 'audience']),
   output: statusOutput,
   tool: { name: 'library_set_audience', title: 'Choose who sees a library item', description: 'Keep a library item to yourself, share it with your team, or send it for review to share it with everyone. The person agrees first.' },
-  handler: (principal, input, { deps }) => deps.library.setAudience(principal, input),
+  // shared with the team: the one the page shows, or the one the token was made in
+  handler: (principal, input, ctx) => ctx.deps.library.setAudience(principal, input, { inTeam: inTeamOf(principal, ctx, { here: true }) }),
 })
 
 export const libraryWithdraw = defineAction({

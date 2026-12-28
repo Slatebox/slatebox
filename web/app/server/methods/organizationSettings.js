@@ -22,7 +22,7 @@ method[CONSTANTS.methods.organizationSettings.save] = async function save(settin
     _id: Match.Optional(String),
     type: Match.Optional(String),
     value: Match.Optional(Match.OneOf(null, Object)),
-    orgId: String,
+    orgId: Match.Maybe(String),
     uploadedAt: Match.Optional(Number),
     deleted: Match.Optional(Boolean),
     intentionId: Match.Optional(String),
@@ -108,7 +108,7 @@ method[CONSTANTS.methods.organizationSettings.getAll] =
   }
 
 method[CONSTANTS.methods.organizationSettings.deletePreset] = async function deleteOrgPreset(data) {
-  check(data, { intentionId: String })
+  check(data, { intentionId: String, orgId: Match.Maybe(String) })
   return kit.deletePreset(this.userId, data)
 }
 

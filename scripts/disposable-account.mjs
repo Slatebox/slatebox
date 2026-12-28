@@ -121,7 +121,7 @@ export function disposableAccount(origin, name, { connect = ddp, watch = guard }
   const password = randomBytes(24).toString('hex')
   let watching = null // set before the sign-up is sent: from there the account may exist, whatever the answer
   let connection = null
-  const mint = async (scopes) => (await connection.call('apiTokens.create', { name: `${name} probe`, scopes })).token
+  const mint = async (scopes) => (await connection.call('apiTokens.create', { name: `${name} probe`, scopes }, { teamId: null })).token
   return {
     email,
     async start(scopes) {

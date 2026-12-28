@@ -20,11 +20,12 @@ import { originalOf, pictureOnly, withOriginal } from '../web/app/imports/api/co
 import { importLeftOut, leftOutLine } from '../web/app/imports/api/common/import-left-out.mjs'
 import { createCloudClient, CloudError } from '../web/app/server/selfhost-options/cloud-client.mjs'
 import * as cloudClient from '../web/app/server/selfhost-options/cloud-client.mjs'
-import { createMoveService, memoryFlows, MoveError } from '../web/app/server/selfhost-options/service.mjs'
+import { createMoveService, memoryFlows, MoveError, stillIn } from '../web/app/server/selfhost-options/service.mjs'
 import { createTeamExporter } from '../web/app/server/team-export/export-core.mjs'
 import { createTeamImporter } from '../web/app/server/team-export/import-core.mjs'
 import { createTeamTransfer, createTicketStore, MOVES_PER_DAY } from '../web/app/server/team-export/transfer.mjs'
 import { classifyUpload } from '../web/app/server/common/upload-kinds.mjs'
+import { namedTeam } from '../web/app/server/teams/named-team.mjs'
 import { memoryDb } from './team-export-store.mjs'
 import { startFakeCloud, testSigner } from './fake-slatebox-cloud.mjs'
 
@@ -190,8 +191,8 @@ function sharedClock() {
   }
 }
 
-// (as selfhost-options/meteor.js names it)
-const named = (teamId) => (current) => { if (!teamId || current !== teamId) throw new MoveError('team_switched', 'You switched to another team on this server.', 409) }
+// as server/selfhost-options/meteor.js: the move is the team's the panel showed
+const named = (teamId) => (current) => namedTeam(current, teamId, { here: true })
 
 async function world(t, { cloudFetch, flows = memoryFlows() } = {}) {
   const clock = sharedClock()
@@ -204,13 +205,13 @@ async function world(t, { cloudFetch, flows = memoryFlows() } = {}) {
     cloud: createCloudClient({ origin: cloud.origin, ...(cloudFetch && { fetch: cloudFetch(cloud.origin) }) }),
     flows,
     isServerAdmin: async (userId) => admins.has(userId),
-    preflight: (userId) => self.transfer.preflight(userId),
+    preflight: (userId, teamId) => self.transfer.preflight(userId, { inTeam: named(teamId) }),
     async exportStream(userId, teamId, passphrase, onEnd) {
-      const issued = await self.transfer.startExport(userId, { inTeam: named(teamId) })
+      const issued = await self.transfer.startExport(userId, { inTeam: stillIn(teamId) })
       return (await self.transfer.openExport(new URL(issued.downloadUrl).pathname.split('/').pop(), passphrase, { onEnd })).stream
     },
-    listSlates: (userId, teamId, options) => self.transfer.listSlates(userId, { ...options, inTeam: named(teamId) }),
-    slatesStream: (userId, teamId, ids, passphrase, onEnd) => self.transfer.openSlates(userId, ids, passphrase, { onEnd, inTeam: named(teamId) }),
+    listSlates: (userId, teamId, options) => self.transfer.listSlates(userId, { ...options, inTeam: stillIn(teamId) }),
+    slatesStream: (userId, teamId, ids, passphrase, onEnd) => self.transfer.openSlates(userId, ids, passphrase, { onEnd, inTeam: stillIn(teamId) }),
     teamOf: async (userId) => (await self.db.users.findOne({ _id: userId }))?.orgId || null,
     teamsOfSlates: async (ids) => [...new Set(self.db.slates.docs().filter((slate) => ids.includes(slate._id)).map((slate) => slate.orgId))],
     install: { label: HOST },
@@ -233,7 +234,7 @@ async function world(t, { cloudFetch, flows = memoryFlows() } = {}) {
 test('cancel: a sign-in nobody will finish, and a move mid-upload (discarded, nothing goes live)', async (t) => {
   const w = await world(t)
   await assert.rejects(w.service.startMove('bob'), (error) => error instanceof MoveError && error.code === 'admin_required')
-  const started = await w.service.startMove('alice')
+  const started = await w.service.startMove('alice', { teamId: 'orgA' })
   const stopped = await w.service.cancel('alice', started._id)
   assert.deepEqual([stopped.state, stopped.signIn], ['cancelled', null])
   await w.service.idle()
@@ -250,7 +251,7 @@ test('cancel: a sign-in nobody will finish, and a move mid-upload (discarded, no
       return fetch(url, init)
     },
   })
-  const move = await m.service.startMove('alice')
+  const move = await m.service.startMove('alice', { teamId: 'orgA' })
   await m.cloud.approve(move.signIn.userCode)
   await m.until(move._id, ['uploading'])
   const cancelled = await m.service.cancel('alice', move._id)
@@ -261,7 +262,7 @@ test('cancel: a sign-in nobody will finish, and a move mid-upload (discarded, no
   assert.equal(held, 1)
   assert.equal(m.cloud.db.organizations.docs().filter((org) => !org.hidden).length, 0, 'nothing live on Cloud')
   // And it can start over.
-  assert.equal((await m.service.startMove('alice')).state, 'signing_in')
+  assert.equal((await m.service.startMove('alice', { teamId: 'orgA' })).state, 'signing_in')
 })
 
 // ------------------------------------------------------------------ the move
@@ -272,7 +273,7 @@ test('a move that left a slate out is no "everything arrived": it is named, with
   const w = await world(t)
   // a board Cloud can't read, on Bob's slate
   Object.assign(w.self.db.slates.rows.get('slateA2'), { creative: { model: { kind: 'workshop', version: 99, lanes: [], cards: [] }, revision: 1 } })
-  const started = await w.service.startMove('alice')
+  const started = await w.service.startMove('alice', { teamId: 'orgA' })
   await w.cloud.approve(started.signIn.userCode)
   const review = await w.until(started._id, ['review', 'failed'])
   assert.equal(review.state, 'review', JSON.stringify(review.failure))
@@ -292,7 +293,7 @@ test('a graded quiz moves without its answers: every slate came, and it is still
   const w = await world(t)
   const quiz = buildQuizBoard({ title: 'Check', mode: 'graded', questions: [{ type: 'single', prompt: 'Which one?', explain: 'Because.', choices: ['A river', 'A hill'], answer: 0 }] }).workshop
   Object.assign(w.self.db.slates.rows.get('slateA2'), { creative: { model: { kind: 'workshop', workshop: quiz }, revision: 1 } })
-  const started = await w.service.startMove('alice')
+  const started = await w.service.startMove('alice', { teamId: 'orgA' })
   await w.cloud.approve(started.signIn.userCode)
   const review = await w.until(started._id, ['review', 'failed'])
   assert.equal(review.state, 'review', JSON.stringify(review.failure))
@@ -306,7 +307,7 @@ test('the page says whose place becomes the mover\'s before Make it live, and af
   const w = await world(t)
   Object.assign(w.self.db.users.rows.get('bob'), { emails: [{ address: 'bob@acme.test', verified: false }] })
   w.admins.add('carl')
-  const started = await w.service.startMove('alice')
+  const started = await w.service.startMove('alice', { teamId: 'orgA' })
   await w.cloud.approve(started.signIn.userCode)
   const review = await w.until(started._id, ['review', 'failed'])
   assert.equal(review.state, 'review', JSON.stringify(review.failure))
@@ -331,10 +332,10 @@ test('the page says whose place becomes the mover\'s before Make it live, and af
 test('one click: the team moves to Cloud with every slate, counts checked, live only on the admin\'s yes', async (t) => {
   const w = await world(t)
   await assert.rejects(w.service.startMove('bob'), { code: 'admin_required' })
-  const started = await w.service.startMove('alice')
+  const started = await w.service.startMove('alice', { teamId: 'orgA' })
   assert.equal(started.state, 'signing_in')
   assert.deepEqual([started.team.name, started.members, started.slates], ['Acme', 2, 2])
-  assert.equal((await w.service.startMove('alice'))._id, started._id, 'one at a time: the same flow again')
+  assert.equal((await w.service.startMove('alice', { teamId: 'orgA' }))._id, started._id, 'one at a time: the same flow again')
   await w.cloud.approve(started.signIn.userCode)
   const review = await w.until(started._id, ['review', 'failed'])
   assert.equal(review.state, 'review', JSON.stringify(review.failure))
@@ -380,7 +381,7 @@ test('a sign-in poll that cannot reach Cloud once does not end the move: it keep
       return fetch(url, init)
     },
   })
-  const started = await w.service.startMove('alice')
+  const started = await w.service.startMove('alice', { teamId: 'orgA' })
   await new Promise((resolve) => setTimeout(resolve, 30))
   await w.cloud.approve(started.signIn.userCode)
   const review = await w.until(started._id, ['review', 'failed'])
@@ -391,7 +392,7 @@ test('a sign-in poll that cannot reach Cloud once does not end the move: it keep
 test('the move resumes after a restart from where it stopped, without uploading twice', async (t) => {
   const flows = memoryFlows()
   const w = await world(t, { flows })
-  const started = await w.service.startMove('alice')
+  const started = await w.service.startMove('alice', { teamId: 'orgA' })
   await w.cloud.approve(started.signIn.userCode)
   await w.until(started._id, ['review'])
   const imports = (await w.cloud.db.imports.find({}).toArray()).length
@@ -402,7 +403,7 @@ test('the move resumes after a restart from where it stopped, without uploading 
     cloud: createCloudClient({ origin: w.cloud.origin }),
     flows,
     isServerAdmin: async (userId) => userId === 'alice',
-    preflight: (userId) => w.self.transfer.preflight(userId),
+    preflight: (userId, teamId) => w.self.transfer.preflight(userId, { inTeam: named(teamId) }),
     exportStream: async () => assert.fail('nothing is exported again'),
     install: { label: HOST },
     sleep: w.clock.sleep,
@@ -435,18 +436,18 @@ test('the move resumes after a restart from where it stopped, without uploading 
 test('a move already waiting on Cloud is replaced only when asked; Cloud\'s daily limit in its own words', async (t) => {
   const w = await world(t)
   // First move: uploaded, left waiting.
-  const first = await w.service.startMove('alice')
+  const first = await w.service.startMove('alice', { teamId: 'orgA' })
   await w.cloud.approve(first.signIn.userCode)
   await w.until(first._id, ['review'])
   await w.flows.set(first._id, { state: 'cancelled' })
   // A second move finds the first waiting on Cloud.
-  const second = await w.service.startMove('alice')
+  const second = await w.service.startMove('alice', { teamId: 'orgA' })
   await w.cloud.approve(second.signIn.userCode)
   const blocked = await w.until(second._id, ['failed', 'review'])
   assert.deepEqual([blocked.state, blocked.failure.code], ['failed', 'move_pending'])
   assert.match(blocked.failure.message, /already waiting/)
   // Replace it: the waiting one is discarded on Cloud, and this one goes on.
-  const resumed = await w.service.startMove('alice', { replaceWaiting: true })
+  const resumed = await w.service.startMove('alice', { replaceWaiting: true, teamId: 'orgA' })
   assert.equal(resumed._id, second._id)
   await w.cloud.approve(resumed.signIn.userCode)
   assert.equal((await w.until(second._id, ['review', 'failed'])).state, 'review')
@@ -457,17 +458,43 @@ test('a move already waiting on Cloud is replaced only when asked; Cloud\'s dail
   await w.flows.set(second._id, { state: 'cancelled' })
   for (const row of await w.cloud.db.imports.find({}).toArray()) await w.cloud.db.imports.updateOne({ _id: row._id }, { $set: { state: 'discarded' } })
   await w.cloud.db.imports.insertOne({ _id: 'extra-move', state: 'discarded', move: { actorUserId: w.cloud.account._id }, createdAt: new Date(w.clock.now()) })
-  const third = await w.service.startMove('alice')
+  const third = await w.service.startMove('alice', { teamId: 'orgA' })
   await w.cloud.approve(third.signIn.userCode)
   const limited = await w.until(third._id, ['failed', 'review'])
   assert.deepEqual([limited.state, limited.failure.code], ['failed', 'move_limit'])
   assert.match(limited.failure.message, /3 times a day/)
 })
 
+test('a move is the team\'s it was started for: with another team current, nothing starts and nothing is sent', async (t) => {
+  const w = await world(t)
+  const inTeam = (orgId) => w.self.db.users.updateOne({ _id: 'alice' }, { $set: { orgId } })
+  await assert.rejects(w.service.startMove('alice', { teamId: 'orgB' }), { code: 'team_switched' })
+  await assert.rejects(w.service.startMove('alice'), { code: 'team_not_named' })
+  // started for A; by the time Cloud's sign-in is approved she is in B, which she runs too
+  const started = await w.service.startMove('alice', { teamId: 'orgA' })
+  await w.self.db.organizations.insertOne({ _id: 'orgB', name: 'Other' })
+  await w.self.db.permissions.insertOne({ _id: 'p4', userId: 'alice', orgId: 'orgB', claimId: 'admin' })
+  await inTeam('orgB')
+  await w.cloud.approve(started.signIn.userCode)
+  const stopped = await w.until(started._id, ['failed', 'review'])
+  assert.equal(stopped.state, 'failed')
+  assert.equal(stopped.failure.message, 'You switched to another team on this server. Switch back, then try again.')
+  assert.equal(w.cloud.db.organizations.docs().length, 0)
+  // the panel in B is told it is another team's; back in A it is hers to go on with
+  assert.equal((await w.service.latest('alice')).otherTeam, true)
+  await inTeam('orgA')
+  assert.equal('otherTeam' in await w.service.latest('alice'), false)
+  await inTeam('orgB')
+  // a new one for B is B's own, never the stopped one taken up again
+  const next = await w.service.startMove('alice', { teamId: 'orgB' })
+  assert.notEqual(next._id, started._id)
+  assert.equal(next.team.name, 'Other')
+})
+
 test('only a team admin who administers this server can move the team', async (t) => {
   const w = await world(t)
   await w.self.db.permissions.deleteMany({ _id: 'p1' })
-  await assert.rejects(w.service.startMove('alice'), { code: 'team_admin_required' })
+  await assert.rejects(w.service.startMove('alice', { teamId: 'orgA' }), { code: 'team_admin_required' })
 })
 
 // ------------------------------------------------------------------ slates again, after a move
@@ -478,7 +505,7 @@ async function movedWithout(t, setUp = () => {}, options) {
   const w = await world(t, options)
   w.self.db.slates.rows.get('slateA2').creative = structuredClone(broken)
   await setUp(w)
-  const started = await w.service.startMove('alice')
+  const started = await w.service.startMove('alice', { teamId: 'orgA' })
   await w.cloud.approve(started.signIn.userCode)
   await w.until(started._id, ['review'])
   await w.service.confirmMove('alice', started._id, { invite: false })
@@ -710,7 +737,7 @@ test('slates are sent again only from the team that moved: in another team of th
 test('a move is of the team it was started for, also when its administrator switches before it is packed', async (t) => {
   const w = await world(t)
   const switchTo = secondTeam(w)
-  const flow = await w.service.startMove('alice')
+  const flow = await w.service.startMove('alice', { teamId: 'orgA' })
   switchTo('orgB')
   await w.cloud.approve(flow.signIn.userCode)
   const stopped = await w.until(flow._id, ['review', 'failed'])
@@ -722,7 +749,7 @@ test('another administrator of the server sees that a team moves, without the si
   const w = await world(t)
   w.admins.add('bob')
   w.self.db.slates.rows.get('slateA2').creative = structuredClone(broken)
-  const started = await w.service.startMove('alice')
+  const started = await w.service.startMove('alice', { teamId: 'orgA' })
   assert.ok(started.signIn.userCode)
   for (const seen of [await w.service.latest('bob'), await w.service.follow('bob', started._id)]) assert.deepEqual([seen.state, seen.signIn, seen.other], ['signing_in', null, true])
   await w.cloud.approve(started.signIn.userCode)

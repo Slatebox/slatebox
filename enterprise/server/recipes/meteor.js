@@ -16,7 +16,7 @@
 import { Meteor } from 'meteor/meteor'
 import { singleton } from '/server/singleton'
 import { MEMBERSHIP_FIELDS, membershipsOf } from '/server/teams/memberships.mjs'
-import { appsHeld, classSlates, outsideApps, savesQuietly } from '/server/classroom/outside-apps-meteor'
+import { appsHeld, classSlates, outsideApps, savesQuietly, slatesRefused } from '/server/classroom/outside-apps-meteor'
 import { addReviewSource } from '/server/account-review/meteor'
 import { ensureDeclaredIndexes } from '/server/indexes/meteor'
 import RECIPE_INDEXES from '../indexes/recipes.mjs'
@@ -275,6 +275,8 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
       const user = await Meteor.users.findOneAsync({ _id: userId }, { fields: { 'profile.recipesPaused': 1, accountHold: 1, isDisabled: 1 } })
       return Boolean(user?.profile?.recipesPaused || user?.accountHold || user?.isDisabled === true || (await outsideApps.refusal({ userId, where: { projectId } })))
     },
+    // the same rule, for slates of a project a recipe reads by name: the words that say why one of them is closed to them, or null
+    slatesRefused,
     isMember: async (userId, orgId) => (await Meteor.users.findOneAsync({ _id: userId }, { fields: { orgId: 1 } }))?.orgId === orgId,
     isTeamAdmin: async (userId, orgId) => Boolean(await AuthManager.userHasClaim(userId, [CONSTANTS.claims.admin._id], undefined, { inTeam: orgId })),
     setOwnerPaused: (userId, paused) => Meteor.users.updateAsync({ _id: userId }, { $set: { 'profile.recipesPaused': Boolean(paused) } }),

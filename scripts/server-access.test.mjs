@@ -347,7 +347,7 @@ test('metering, wallet and key methods need a signed-in person; budget methods n
   for (const name of ["'keys.list'", "'keys.save'", "'keys.remove'", "'meter.summary'"]) {
     assert.match(body(meter, name), /Meteor\.userAsync\(\)/, name)
   }
-  assert.match(body(meter, "'keys.save'"), /keyOwnerFor\(user, input\.owner, true\)/)
+  assert.match(body(meter, "'keys.save'"), /keyOwnerFor\(user, input\.owner, true, input\.teamId\)/)
   assert.match(meter, /if \(!user \|\| user\.isAnonymous\) throw new Meteor\.Error\('sign-in'/)
   // Restated (AI control S2): the uberMensch check is the one helper, permissions.js isInstanceAdmin.
   assert.match(meter, /import \{ isInstanceAdmin \} from '\.\.\/permissions'/)
@@ -356,11 +356,8 @@ test('metering, wallet and key methods need a signed-in person; budget methods n
   for (const name of ["'meter.adminSummary'", "'meter.setBudget'"]) {
     assert.match(body(meter, name), /if \(!await isUberMensch\(/, name)
   }
-  for (const name of ['wallet.createTopUp', 'wallet.refund', 'wallet.charges']) {
-    assert.match(body(wallet, `[CONSTANTS.methods.${name}]`), /walletFor\(wallet, (true|false)\)/, name)
-  }
-  assert.match(wallet, /throw new Meteor\.Error\('sign-in', 'Sign in to use a balance\.'\)/)
-  assert.match(wallet, /throw new Meteor\.Error\('team-admin'/)
+  // the balance: pressed as a guest, signed out, and as a member who runs nothing, in scripts/named-team-money.test.mjs
+  assert.match(body(wallet, '[CONSTANTS.methods.wallet.charges]'), /walletFor\(wallet, false\)/)
   const daily = read('server/methods/daily.js')
   assert.doesNotMatch(daily, /generateAccessToken|daily\.createRoom/)
   assert.match(daily, /grant\.canStart/)

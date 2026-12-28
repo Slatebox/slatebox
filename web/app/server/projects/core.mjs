@@ -48,6 +48,7 @@ import { PROJECT_ITEM_FIELDS, PROJECT_ITEM_KINDS, projectItemKind } from '../../
 import { ENDED_CLASS_FULL, ENDED_CLASS_SHARING, WENT_WITH_CLASS } from '../sharing/ended-class.mjs'
 import { sharingRefusal } from '../sharing/sharing-refusal.mjs'
 import { forgetLeft } from './left-shares.mjs'
+import { everyTeam } from '../teams/named-team.mjs'
 import { shownName } from '../../imports/api/common/person-name.mjs'
 import { authorNameOf } from '../common/slate-authors.mjs'
 import { wordsPattern } from '../../imports/api/common/search-fold.mjs'
@@ -329,9 +330,11 @@ export function createProjectsCore({
 
   // managedBy (code only, never an action's input): a folder a recipe keeps, marked as it is made.
   // starter (code only): { kind } marks a new drive as a starter (see the top of this file).
-  async function create(principal, input = {}, { managedBy = null, starter = null } = {}) {
+  // inTeam(current) (code only): throws unless the new drive is asked for in this team (teams/named-team.mjs).
+  async function create(principal, input = {}, { managedBy = null, starter = null, inTeam = everyTeam } = {}) {
     const who = await caller(principal)
     registered(who)
+    inTeam(who.user.orgId)
     const name = cleanName(input.name, input.parentId ? 'folder' : 'project')
     const description = cleanDescription(input.description)
     const color = cleanColor(input.color)

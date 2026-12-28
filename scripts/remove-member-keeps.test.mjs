@@ -105,11 +105,11 @@ beforeEach(async () => {
 test('removing a member never deletes their account: every kind, the preview and the removal agree, counted before and after', async () => {
   for (const id of KEPT) {
     calls.length = 0
-    const preview = await as('manager')('organizations.removalPreview', id)
+    const preview = await as('manager')('organizations.removalPreview', id, 'A')
     // (this server is self-hosted: the one turned off stays off, and the window says so)
     assert.deepEqual(preview, { slateCount: 1, slatesTo: { id: 'owner', name: 'owner Lee' }, account: 'kept', ...(id === 'directoryOff' && { off: true }) }, id)
     const before = await counts()
-    assert.equal(await as('manager')('organizations.removeMember', id, { slateCount: 1, account: 'kept' }), 1, id)
+    assert.equal(await as('manager')('organizations.removeMember', id, { teamId: 'A', slateCount: 1, account: 'kept' }), 1, id)
     const after = await counts()
     console.log(`COUNTS ${id} | ${said(before, after)}`)
     const left = await db.users.findOne({ _id: id })
@@ -138,7 +138,7 @@ test('removing a member never deletes their account: every kind, the preview and
 
 test('with no other team they end as someone who never had one: no current team, not an owner, no memberships', async () => {
   for (const id of ['only', 'legacy', 'offHere']) {
-    await as('manager')('organizations.removeMember', id)
+    await as('manager')('organizations.removeMember', id, { teamId: 'A' })
     const left = await db.users.findOne({ _id: id })
     assert.equal(left.orgId, undefined, id)
     assert.equal(left.isOrgOwner, undefined, id)
@@ -147,14 +147,14 @@ test('with no other team they end as someone who never had one: no current team,
     assert.deepEqual(left.emails, KINDS[id].emails, `${id}: their address stays, so they sign in as before`)
   }
   // in another team: that one is their current team now
-  await as('manager')('organizations.removeMember', 'several')
+  await as('manager')('organizations.removeMember', 'several', { teamId: 'A' })
   assert.equal((await db.users.findOne({ _id: 'several' })).orgId, 'B')
 })
 
 test('a school-made student account is still deleted with its removal, and the preview says so', async () => {
-  assert.deepEqual(await as('teacher')('organizations.removalPreview', 'student'), { slateCount: 1, account: 'deleted', why: 'student' })
+  assert.deepEqual(await as('teacher')('organizations.removalPreview', 'student', 'A'), { slateCount: 1, account: 'deleted', why: 'student' })
   const before = await counts()
-  await as('teacher')('organizations.removeMember', 'student', { slateCount: 1, account: 'deleted' })
+  await as('teacher')('organizations.removeMember', 'student', { teamId: 'A', slateCount: 1, account: 'deleted' })
   console.log(`COUNTS student | ${said(before, await counts())}`)
   assert.equal(await db.users.findOne({ _id: 'student' }), null)
   for (const name of ['removeAccountRows', 'removePersonalData', 'personGone', 'purgeTrashOf']) assert.ok(calls.some(([called, who]) => called === name && who === 'student'), name)
@@ -162,7 +162,7 @@ test('a school-made student account is still deleted with its removal, and the p
 
 test('an older open page that still says the account is deleted: the removal goes through, as kept', async () => {
   const before = await counts()
-  assert.equal(await as('manager')('organizations.removeMember', 'only', { slateCount: 1, account: 'deleted' }), 1)
+  assert.equal(await as('manager')('organizations.removeMember', 'only', { teamId: 'A', slateCount: 1, account: 'deleted' }), 1)
   assert.ok(await db.users.findOne({ _id: 'only' }), 'kept, not deleted')
   assert.equal((await counts()).users, before.users)
   assert.equal(calls.some(([called]) => called === 'removeAccountRows'), false)
@@ -183,9 +183,9 @@ test('the rule in the code: only a student account or one the team made that nob
 test('an invitation never accepted (the account the team made, nobody ever got into it): deleted, and the preview says so', async () => {
   for (const id of NEVER_ACCEPTED) {
     calls.length = 0
-    assert.deepEqual(await as('manager')('organizations.removalPreview', id), { slateCount: 0, account: 'deleted', why: id === 'invited' ? 'invitation' : 'unused' }, id)
+    assert.deepEqual(await as('manager')('organizations.removalPreview', id, 'A'), { slateCount: 0, account: 'deleted', why: id === 'invited' ? 'invitation' : 'unused' }, id)
     const before = await counts()
-    await as('manager')('organizations.removeMember', id)
+    await as('manager')('organizations.removeMember', id, { teamId: 'A' })
     console.log(`COUNTS ${id} | ${said(before, await counts())}`)
     assert.equal(await db.users.findOne({ _id: id }), null, id)
     assert.ok(calls.some(([called, who]) => called === 'removeAccountRows' && who === id), id)
@@ -194,8 +194,8 @@ test('an invitation never accepted (the account the team made, nobody ever got i
 
 test('Slatebox Cloud: a directory account turned off by this team, in no other team: kept, out of the team, and turned on again (theirs, as one that never had a team)', async () => {
   cloud()
-  assert.deepEqual(await as('manager')('organizations.removalPreview', 'directoryOff'), { slateCount: 1, slatesTo: { id: 'owner', name: 'owner Lee' }, account: 'kept' }, 'nothing is said of it being off')
-  await as('manager')('organizations.removeMember', 'directoryOff')
+  assert.deepEqual(await as('manager')('organizations.removalPreview', 'directoryOff', 'A'), { slateCount: 1, slatesTo: { id: 'owner', name: 'owner Lee' }, account: 'kept' }, 'nothing is said of it being off')
+  await as('manager')('organizations.removeMember', 'directoryOff', { teamId: 'A' })
   const left = await db.users.findOne({ _id: 'directoryOff' })
   assert.ok(left)
   assert.equal(left.orgId, undefined)
@@ -204,11 +204,11 @@ test('Slatebox Cloud: a directory account turned off by this team, in no other t
   assert.deepEqual(left.services.sso, { issuer: 'sso:conn-1', subject: 'sub-1' }, 'a sign-on that is not this team\'s is kept')
   // one turned off by something else stays off
   await db.users.insertOne(person('offOther', 'A', [team('A')], { isDisabled: true, disabledBy: 'someone' }))
-  await as('manager')('organizations.removeMember', 'offOther')
+  await as('manager')('organizations.removeMember', 'offOther', { teamId: 'A' })
   assert.equal((await db.users.findOne({ _id: 'offOther' })).isDisabled, true)
   // one in another team too is not turned on by this team's removal
   await db.users.insertOne(person('offBoth', 'A', [team('A'), team('B')], { isDisabled: true, disabledBy: 'scim' }))
-  await as('manager')('organizations.removeMember', 'offBoth')
+  await as('manager')('organizations.removeMember', 'offBoth', { teamId: 'A' })
   assert.equal((await db.users.findOne({ _id: 'offBoth' })).isDisabled, true)
 })
 
@@ -219,7 +219,7 @@ test('Slatebox Cloud: linked to this team\'s single sign-on and turned off by it
     person('taken', 'A', [team('A')], { services: { sso: { connectionId: 'conn-A', subject: 's' }, resume: { loginTokens: [] } }, isDisabled: true, disabledBy: 'scim', disabledAt: new Date() }),
     person('takenByB', 'A', [team('A'), team('B')], { services: { sso: { connectionId: 'conn-B', subject: 's' } } }),
   ])
-  for (const id of ['taken', 'takenByB']) await as('manager')('organizations.removeMember', id)
+  for (const id of ['taken', 'takenByB']) await as('manager')('organizations.removeMember', id, { teamId: 'A' })
   const left = await db.users.findOne({ _id: 'taken' })
   assert.deepEqual([left.services.sso, left.isDisabled, left.disabledBy, left.orgId], [undefined, undefined, undefined, undefined])
   assert.equal(loginRefusal({ type: 'password', methodName: 'resetPassword', user: left }, {}), null)
@@ -231,8 +231,8 @@ test('a self-hosted server: an account its directory turned off stays off after 
   await db.ssoConnections.insertOne({ _id: 'conn-A', orgId: 'A' })
   await db.users.insertOne(person('taken', 'A', [team('A')], { services: { sso: { connectionId: 'conn-A', subject: 's' }, resume: { loginTokens: [] } }, isDisabled: true, disabledBy: 'scim', disabledAt: new Date() }))
   for (const id of ['directoryOff', 'taken']) {
-    assert.equal((await as('manager')('organizations.removalPreview', id)).off, true, id)
-    await as('manager')('organizations.removeMember', id)
+    assert.equal((await as('manager')('organizations.removalPreview', id, 'A')).off, true, id)
+    await as('manager')('organizations.removeMember', id, { teamId: 'A' })
     const left = await db.users.findOne({ _id: id })
     assert.deepEqual([left.orgId, left.teams?.length || 0, left.isDisabled, left.disabledBy], [undefined, 0, true, 'scim'], id)
     assert.ok(left.disabledAt, id)
@@ -251,7 +251,7 @@ async function aTeamOf(...people) {
 test('a self-hosted server pays for one person fewer after a removal, and for them again once they accept an invitation', async () => {
   await aTeamOf(person('bo', 'A', [team('A')]), person('cy', 'A', [team('A')]))
   assert.equal(await seats(), 3)
-  await as('owner')('organizations.removeMember', 'cy')
+  await as('owner')('organizations.removeMember', 'cy', { teamId: 'A' })
   assert.ok(await db.users.findOne({ _id: 'cy' }), 'the account stays')
   assert.equal(await seats(), 2)
   const { invitationId } = await teamsCore.invite({ orgId: 'A', user: await db.users.findOne({ _id: 'cy' }), invitedBy: 'owner' })
@@ -263,7 +263,7 @@ test('a self-hosted server pays for one person fewer after a removal, and for th
 test('someone its directory had turned off is not paid for before the removal, nor after it', async () => {
   await aTeamOf(person('bo', 'A', [team('A')]), person('cy', 'A', [team('A')], { isDisabled: true, disabledBy: 'scim', disabledAt: new Date() }))
   assert.equal(await seats(), 2)
-  await as('owner')('organizations.removeMember', 'cy')
+  await as('owner')('organizations.removeMember', 'cy', { teamId: 'A' })
   assert.ok(await db.users.findOne({ _id: 'cy' }), 'the account stays')
   assert.equal(await seats(), 2)
 })
@@ -271,7 +271,7 @@ test('someone its directory had turned off is not paid for before the removal, n
 test('an account that never had a team is counted as before; one in another team still is too', async () => {
   await aTeamOf(person('single', undefined, undefined), person('both', 'A', [team('A'), team('B')]))
   assert.equal(await seats(), 3)
-  await as('owner')('organizations.removeMember', 'both')
+  await as('owner')('organizations.removeMember', 'both', { teamId: 'A' })
   assert.equal(await seats(), 3)
 })
 
@@ -281,7 +281,7 @@ test('while not counted they open nothing of a team by name: a removal ends it a
     { _id: 'team-project', rootId: 'team-project', parentId: null, ownerId: 'owner', orgId: 'A', name: 'Posters' },
     { _id: 'own-project', rootId: 'own-project', parentId: null, ownerId: 'owner', orgId: null, name: 'Private' },
   ])
-  await as('owner')('organizations.removeMember', 'cy')
+  await as('owner')('organizations.removeMember', 'cy', { teamId: 'A' })
   const cy = await db.users.findOne({ _id: 'cy' })
   // a slate of the team with their name on it, whatever is left of the row
   const slate = { _id: 'team-slate', userId: 'owner', orgId: 'A', options: {} }

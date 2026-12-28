@@ -21,6 +21,7 @@ import { classroomRefusal } from '../../imports/api/common/classroom.mjs'
 import { growthTopUp } from '../growth/meteor'
 import { probeBuyer, probeMetadata } from '../unlinked-subscriptions.mjs'
 import { departedHolds } from '../roster/departed-meteor.js'
+import { requireNamedTeam } from '../teams/named-team-meteor'
 
 // Every Stripe call goes through this client, pinned to one API version (pay-settings.mjs
 // STRIPE_API_VERSION, or settings.stripe.apiVersion), the same one the browser's SDK uses. Only on
@@ -131,13 +132,15 @@ export const walletIo = {
   now: () => Date.now(),
 }
 
-async function walletFor(which, write) {
+// teamId: the team the page shows. A team's balance is topped up or refunded for that one only (teams/named-team.mjs).
+async function walletFor(which, write, teamId) {
   const user = await Meteor.userAsync()
   if (!user || user.isAnonymous) throw new Meteor.Error('sign-in', 'Sign in to use a balance.')
   // a student account (Slatebox Classes) tops up nothing
   const student = write ? classroomRefusal(user, 'payments') : null
   if (student) throw new Meteor.Error('classroom_blocked', student)
   if (which === 'team') {
+    if (write) requireNamedTeam(user.orgId, teamId)
     if (!user.orgId) throw new Meteor.Error('team', 'You are not in a team.')
     if (write && (!await Permissions.findOneAsync({ userId: user._id, orgId: user.orgId, claimId: CONSTANTS.claims.admin._id }) || await departedHolds.heldTeam(user._id, user.orgId))) {
       throw new Meteor.Error('team-admin', 'Only a team admin can top up or refund the team balance.')
@@ -267,13 +270,14 @@ Meteor.methods({
 
   // ui 'elements' (the pay sheet) → { ui, clientSecret, sessionId }; 'hosted', or the sheet switched
   // off (public.stripe.inApp false) → { ui:'hosted', url, sessionId }. attemptId: the sheet's UUID v4.
-  async [CONSTANTS.methods.wallet.createTopUp]({ amountCents, wallet = 'me', ui = 'hosted', attemptId } = {}) {
+  async [CONSTANTS.methods.wallet.createTopUp]({ amountCents, wallet = 'me', ui = 'hosted', attemptId, teamId } = {}) {
     check(amountCents, Match.Integer)
     check(wallet, Match.OneOf('me', 'team'))
     check(ui, Match.OneOf('elements', 'hosted'))
     check(attemptId, Match.Maybe(String))
+    check(teamId, Match.Maybe(String))
     requireMeter()
-    const { user, walletId } = await walletFor(wallet, true)
+    const { user, walletId } = await walletFor(wallet, true, teamId)
     if (!user.emails?.[0]?.verified) throw new Meteor.Error('unverified', 'Confirm your email address before you top up.')
     const settings = await meterSettings()
     try {
@@ -327,10 +331,11 @@ Meteor.methods({
     return { status: 'paid', amountCents: microsToCents(entry.amountMicros), balanceCents: microsToCents(wallet?.balanceMicros || 0) }
   },
 
-  async [CONSTANTS.methods.wallet.refund]({ wallet = 'me' } = {}) {
+  async [CONSTANTS.methods.wallet.refund]({ wallet = 'me', teamId } = {}) {
     check(wallet, Match.OneOf('me', 'team'))
+    check(teamId, Match.Maybe(String))
     requireMeter()
-    const { walletId } = await walletFor(wallet, true)
+    const { walletId } = await walletFor(wallet, true, teamId)
     try {
       const result = await refundBalance(walletId)
       return { refundedCents: result.refundedCents }

@@ -10,6 +10,7 @@
 // The words: imports/api/common/selfhost-upgrade.mjs.
 import React from 'react'
 import { Meteor } from 'meteor/meteor'
+import { pageTeam } from '../../common/page-team'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
@@ -112,7 +113,7 @@ export default function UpgradeCheckout({ kind, paired, seats, onPaid, onCancel 
     let live = true
     setSession(null)
     setError(unsure.current ? { message: UPGRADE_WORDS.earlier } : null)
-    Meteor.callAsync('selfhost.upgradeCheckout', { kind, interval, attemptId: attempt.current }).then(async (answer) => {
+    Meteor.callAsync('selfhost.upgradeCheckout', { kind, ...(kind === 'move' && { teamId: pageTeam() }), interval, attemptId: attempt.current }).then(async (answer) => {
       if (!live) return
       // the Cloud team already has Business: nothing to pay, the move may start
       if (answer?.covered) {

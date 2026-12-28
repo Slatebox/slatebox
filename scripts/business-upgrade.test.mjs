@@ -193,14 +193,7 @@ test('the checkout carries the buyer\'s own Pro id (read by the server) and keep
   await startBusinessCheckout(w.deps, { orgId: 'org1', userId: 'buyer', email: 'b@x.test', price: bizPrice('year'), interval: 'year', members: 2, baseUrl: 'https://app.example', ui: 'elements', attemptId: ATTEMPT, inApp: true, endPro: 'sub_pro', now: NOW })
   assert.equal(sessions[0].p.metadata.endPro, 'sub_pro')
   assert.match(sessions[0].o.idempotencyKey, /:end-pro$/)
-  // the method: a Boolean from the browser, the id from the caller's own account, only for live Pro, the buyer counted
-  const glue = read('server/methods/business.js')
-  assert.match(glue, /check\(endPro, Boolean\)/)
-  assert.match(glue, /const ending = endPro && proActive\(user\.pro\) && HELD_STATUSES\.has\(user\.pro\.status\) \? user\.pro\.subscriptionId : null/)
-  assert.match(glue, /countMembers\(org\._id, \{ include: ending \? user\._id : null \}\)/)
-  assert.match(glue, /const \{ user, org \} = await teamManager\(\)/, 'only an owner or admin checks out')
-  assert.match(glue, /customerId: org\.business\?\.customerId \?\? null/, 'the team\'s customer, never users.pro.customerId')
-  assert.doesNotMatch(glue, /customerId: user\.pro/)
+  // the method (the id from the caller's own account, the seats, the team's customer, who may buy): scripts/named-team-money.test.mjs
 })
 
 // ---------- the credit Stripe previews ----------
@@ -322,6 +315,18 @@ test('a buyer who left the team before Business came on keeps their Pro; its unu
   assert.equal(w.people.get('buyer').pro.status, 'active')
   assert.equal(w.people.get('buyer').pro.moveToBusiness, undefined, 'nothing claimed')
   assert.ok(w.calls.audits.some(a => a.type === 'pro-move-skipped' && a.reason === 'not-in-team'))
+  // still in the team, only switched to another one: the choice they made at checkout stands
+  const still = world()
+  Object.assign(still.people.get('buyer'), { orgId: 'org_other', teams: [{ orgId: 'org1' }, { orgId: 'org_other' }] })
+  still.subs.set('sub_biz', bizSub('sub_biz'))
+  assert.equal((await moveBuyerPro(still.deps, still.subs.get('sub_biz'))).moved, true)
+  assert.equal(still.calls.cancels.length, 1)
+  assert.equal(still.calls.balance.length, 1)
+  // a membership the team turned off is none
+  const off = world()
+  Object.assign(off.people.get('buyer'), { orgId: 'org_other', teams: [{ orgId: 'org1', disabled: true }, { orgId: 'org_other' }] })
+  off.subs.set('sub_biz', bizSub('sub_biz'))
+  assert.equal((await moveBuyerPro(off.deps, off.subs.get('sub_biz'))).reason, 'not-in-team')
   // a move already started (Pro ended, credit not yet written) is finished even so: never a Pro ended for nothing
   const w2 = world()
   w2.subs.set('sub_biz', bizSub('sub_biz'))
@@ -477,8 +482,7 @@ test('the screens: one path from Pro, the team step in the sheet, the choice on 
   assert.match(pane, /teamAllows\(wallAccount\(Meteor\.user\(\)\), \{ proActive: proPaid, cloud: Meteor\.settings\.public\?\.payments\?\.cloud === true \}\)\.payBusiness/)
   assert.match(pane, /if \(!canPay\) \{[\s\S]*?<VerifyEmailPanel lead=\{VERIFY_WORDS\.business\} \/>/)
   const panel = read('imports/ui/components/billing/ProPanel.jsx')
-  assert.match(panel, /open\(\{ action: 'business', choice: \{ interval: pro\?\.interval === 'year' \? 'year' : 'month', endPro: true \} \}\)/)
-  assert.match(panel, /data-move-business/)
+  // its button opens the sheet on Business, on the same interval, ending the Pro: pressed in scripts/pay-sheet-mount.test.mjs
   assert.doesNotMatch(panel, /Get it on your team page/, 'no more dead end')
   assert.doesNotMatch(panel, /shared AI and call pool/)
   assert.match(read('imports/ui/components/billing/pay/ManagePane.jsx'), /onOpen\('business'\)/)
@@ -490,7 +494,6 @@ test('the screens: one path from Pro, the team step in the sheet, the choice on 
   assert.match(pane, /const alone = Boolean\(offer\?\.pro\?\.active\) && offer\?\.members === offer\?\.membersWithYou/)
   assert.match(pane, /proMoveCopy\(offer\?\.pro, \{ [^}]*alone \}\)/)
   // the move reads the buyer's team (moveBuyerPro: not-in-team)
-  assert.match(read('server/methods/business.js'), /findUser: userId => users\(\)\.findOne\(\{ _id: userId \}, \{ projection: \{ orgId: 1, pro: 1 \} \}\)/)
   assert.match(team, /nor members with their own Slatebox Pro while it runs/)
   // the server: the preview only for an owner or admin about to buy; the team's credit only for them
   const glue = read('server/methods/business.js')

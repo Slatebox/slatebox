@@ -25,6 +25,9 @@ import { growthAgentDoor } from '../growth/meteor'
 import { singleton } from '../singleton'
 import { unusedClientDays } from './client-housekeeping.mjs'
 import { departedHolds } from '../roster/departed-meteor.js'
+import { agentPolicyRefusal } from '../agent-policy/hooks.mjs'
+import { outsideApps } from '../classroom/outside-search-meteor'
+import { MEMBERSHIP_FIELDS, isMemberOf } from '../teams/memberships.mjs'
 
 /* eslint-disable camelcase, no-undef */
 const load = createRequire(
@@ -46,6 +49,12 @@ const OAuthDeviceCounters = new Mongo.Collection('oauthDeviceCounters')
 
 export const appOrigin = () => Meteor.settings.public?.baseUrl || Meteor.absoluteUrl()
 
+// A team's own rule about outside apps, before one connected in no team may be allowed for it: its agent policy (read only: what an
+// app does for a team is a change), then the rule for teams that hold classes (classroom/outside-apps.mjs).
+const teamRefusal = async ({ userId, orgId }) =>
+  (await agentPolicyRefusal(userId, { feature: 'outsideClients', probe: true }))?.reason || outsideApps.teamRefusal({ userId, orgId })
+const teamName = async (orgId) => (await Organizations.findOneAsync({ _id: orgId }, { fields: { name: 1 } }))?.name || null
+
 export const oauth = createOAuthCore({
   clients: OAuthClients,
   requests: OAuthRequests,
@@ -55,6 +64,8 @@ export const oauth = createOAuthCore({
   users: Meteor.users,
   origin: appOrigin(),
   errors: load('@modelcontextprotocol/sdk/server/auth/errors.js'),
+  teamName,
+  teamRefusal,
   // The Slatebox viewer app (viewer.mjs): pre-registered, read only, settings.mobile.
   // It works only while phones are on (Admin › Phones, settings.mobile): mobile/phones.mjs.
   firstParty: [withPhonesSwitch(viewerClient(Meteor.settings), phonesOn)].filter(Boolean),
@@ -69,6 +80,9 @@ export const oauth = createOAuthCore({
 })
 // oauthClients.* (actions/oauth-clients.mjs): Admin's list of the registered agent apps, and removing an unused one
 deps.oauthClients = oauth.housekeeping
+// what a refused token is told of the team its person is in (actions/registry.mjs): nothing where they are not, or no longer
+deps.teamOfApps = async ({ userId, orgId }) =>
+  isMemberOf(await Meteor.users.findOneAsync({ _id: userId }, { fields: MEMBERSHIP_FIELDS }), orgId) ? { name: await teamName(orgId), why: await teamRefusal({ userId, orgId }) } : null
 
 // A coding agent's diagrams on every server. Offered only on Slatebox Cloud: team addresses where the claim service is set up, moves
 // (team:export and team:move for `slatebox migrate` / `import --from cloud`, and a self-hosted
@@ -79,6 +93,7 @@ export const device = createDeviceFlow({
   apiTokens: SlateApiTokens,
   users: Meteor.users,
   origin: appOrigin(),
+  teamName,
   counter: createWindowCounter({ collection: OAuthDeviceCounters.rawCollection() }),
   // connect: Slatebox Cloud Connect, only while settings.cloudConnect.enabled (off by default)
   // diagrams: a coding agent's diagrams (`npx slatebox-mcp connect`), on every server, Cloud or self-host
@@ -157,7 +172,8 @@ Meteor.methods({
     if (!REQUEST_ID.test(requestId)) return null
     return oauth.describeRequest(requestId, { userId: this.userId })
   },
-  // Profile → Developer: the person's connected apps that lack a default permission ([{ id, name, missing }]).
+  // Profile → Developer: the person's connected apps that lack a default permission, or were connected in no team
+  // ([{ id, name, missing, team }]).
   async [CONSTANTS.methods.oauth.needsAccess]() {
     const user = await currentUser(this.userId)
     if (!user || user.isAnonymous) return []
@@ -165,11 +181,13 @@ Meteor.methods({
   },
   // "Update access": a consent request for the permissions asked (none: the default ones it lacks); returns
   // { consentPath }, where the person allows or declines. Nothing changes until they allow.
-  async [CONSTANTS.methods.oauth.updateAccess]({ connectionId, scopes }) {
+  // teamId: for the team the page shows, one made while the person was in no team.
+  async [CONSTANTS.methods.oauth.updateAccess]({ connectionId, scopes, teamId }) {
     check(connectionId, String)
     check(scopes, Match.Maybe([String]))
+    check(teamId, Match.Maybe(String))
     try {
-      const { consentPath } = await oauth.requestUpdate({ user: await currentUser(this.userId), connectionId, scopes })
+      const { consentPath } = await oauth.requestUpdate({ user: await currentUser(this.userId), connectionId, scopes, ...(teamId && { teamId }) })
       return { consentPath }
     } catch (error) {
       if (error.code) throw new Meteor.Error(error.code, error.message)
@@ -179,13 +197,14 @@ Meteor.methods({
   // The person's answer: returns { redirectTo }, the address the browser goes to next.
   // quiet: the browser sends Do Not Track or Global Privacy Control (growth.mjs privacySignal), so the connection this
   // makes is not counted in the growth funnel (onConnect is skipped for its code).
-  async [CONSTANTS.methods.oauth.decide]({ requestId, allow, scopes, quiet = false }) {
+  async [CONSTANTS.methods.oauth.decide]({ requestId, allow, scopes, teamId, quiet = false }) {
     check(requestId, String)
     check(allow, Boolean)
     check(scopes, Match.Maybe([String]))
+    check(teamId, Match.Maybe(String))
     check(quiet, Boolean)
     try {
-      return await oauth.decide({ requestId, user: await currentUser(this.userId), allow, scopes, quiet })
+      return await oauth.decide({ requestId, user: await currentUser(this.userId), allow, scopes, teamId, quiet })
     } catch (error) {
       if (error.code) throw new Meteor.Error(error.code, error.message)
       throw error
@@ -196,10 +215,11 @@ Meteor.methods({
     check(userCode, String)
     return deviceCall(async () => device.describe({ userCode, user: await currentUser(this.userId) }))
   },
-  async [CONSTANTS.methods.oauth.deviceDecide]({ userCode, allow }) {
+  async [CONSTANTS.methods.oauth.deviceDecide]({ userCode, allow, teamId }) {
     check(userCode, String)
     check(allow, Boolean)
-    return deviceCall(async () => device.decide({ userCode, user: await currentUser(this.userId), allow }))
+    check(teamId, Match.Maybe(String))
+    return deviceCall(async () => device.decide({ userCode, user: await currentUser(this.userId), allow, teamId }))
   },
   // After "Approve": what the command did with it (a team address claimed, or refused and why).
   async [CONSTANTS.methods.oauth.deviceOutcome]({ grant }) {
