@@ -39,8 +39,9 @@ const publishedDeck = (slateShareId) => Meteor.callAsync(CONSTANTS.methods.prese
 // loadingLabel: what a screen reader hears while it loads (a library item says what it is: "Loading infographic")
 // ending({ replay }): what the bar shows on the deck's last step once the viewer gets there (a library item's next
 // step, LibraryNext.jsx LibraryPlayEnd); nothing by default.
+// own: a change of theirs that waits for Keep, played to themselves (PlayPreview.jsx): no mark, no way to somewhere else.
 // copyTo: a library deck's Copy this, beside "Made with Slatebox" (Present.jsx libraryCopyPath); none for a slate's own.
-export default function PresentPublishedSlate({ slateShareId, surfaceId = 'presentMain', load = publishedDeck, loadingLabel = 'Loading presentation', ending = null, copyTo = null }) {
+export default function PresentPublishedSlate({ slateShareId, surfaceId = 'presentMain', load = publishedDeck, loadingLabel = 'Loading presentation', ending = null, copyTo = null, own = false }) {
   const refMethods = useRef(null)
   const containerRef = useRef(null)
   const [curPresentation, setCurPresentation] = useAtom(currentPresentation)
@@ -170,6 +171,7 @@ export default function PresentPublishedSlate({ slateShareId, surfaceId = 'prese
     }
   }
 
+  if (unavailable && own) return <Box role="status" sx={{ mx: 'auto', mt: '18vh', maxWidth: 480, px: 2 }}><Typography variant="h4" component="h1">Nothing to play yet</Typography><Typography sx={{ mt: 1 }}>Go back and look at it on the slate.</Typography></Box>
   if (unavailable) return <Box sx={{ mx: 'auto', mt: '18vh', maxWidth: 480 }}>
     <Typography variant="h4" component="h1">Presentation unavailable</Typography>
     <Typography sx={{ mt: 1 }}>Ask the presenter for a published presentation link.</Typography>
@@ -321,9 +323,9 @@ export default function PresentPublishedSlate({ slateShareId, surfaceId = 'prese
       {!solidsHere() && !curPresentation.autoplayOnPublish && atLast && ending({ replay: () => refMethods.current?.handleRestart?.() })}
       {!(drawn && published) && !stageFailed && <PlayLoading label={loadingLabel} bg={PLAY_BG} ink={PLAY_INK} fixed={false} zIndex={12} />}
       {/* "Made with Slatebox" (made-with.mjs): a published presentation is shared with whoever opens it. */}
-      <MadeWithSlatebox surface={curPresentation.isEmbedded ? 'embed' : 'present'} show={Boolean(published) && (askShown || onePage)}
+      {!own && <MadeWithSlatebox surface={curPresentation.isEmbedded ? 'embed' : 'present'} show={Boolean(published) && (askShown || onePage)}
         placement={curPresentation.isEmbedded ? 'bottom-right' : 'present'} at={phone && !curPresentation.isEmbedded ? { right: 8, bottom: onePage ? 12 : 84 } : null}
-        tone="dark" zIndex={11} copyTo={copyTo} one={phone} />
+        tone="dark" zIndex={11} copyTo={copyTo} one={phone} />}
       <BasePresent
         ref={refMethods}
         containerRef={containerRef}
@@ -336,7 +338,7 @@ export default function PresentPublishedSlate({ slateShareId, surfaceId = 'prese
         showControls={!curPresentation.autoplayOnPublish && !onePage}
         pages={published?.pages ?? 0}
         captions={Boolean(curPresentation.deckLook?.stage)}
-        ending={atLast && solidsHere() ? ending({ replay: () => refMethods.current?.handleRestart?.() }) : null}
+        ending={own ? <></> : atLast && solidsHere() ? ending({ replay: () => refMethods.current?.handleRestart?.() }) : null}
         onReady={() => setDrawn(true)}
         onFailed={() => setStageFailed(true)}
         sound={soundHooks}

@@ -8,9 +8,10 @@
 //   piecesOf(t)         → the pieces between commas, colons, dashes, stops and new lines, each with where it stands
 // Pure. Every pattern here is bounded and the text is cut at LONGEST, so a hostile one costs no more than a plain one.
 import { daysIn } from './days.mjs'
+import { WORDS_MAX, fitsWords } from '../words-limit.mjs'
 
 /** The most of a request that is read. Longer ones are cut between two words, and Slatebox says so (starters.mjs toldOf). */
-export const LONGEST = 1200
+export const LONGEST = WORDS_MAX
 const KINDS = ['day', 'time', 'phone', 'email', 'site', 'price', 'street', 'number', 'short', 'quote']
 const BLOCK = 128, FIRST = 0xe000, STOP = '\uf8ff'
 export const signs = (...kinds) => `[${kinds.map((kind) => { const at = FIRST + KINDS.indexOf(kind) * BLOCK; return `\\u${at.toString(16)}-\\u${(at + BLOCK - 1).toString(16)}` }).join('')}]`
@@ -138,7 +139,7 @@ export function factsIn(text, now = new Date(), { listed = false } = {}) {
 /** What a page may not carry inside words that are read: signs of our own and marks nobody sees. */
 export const cleaned = (text) => {
   const whole = String(text ?? '').slice(0, LONGEST * 4).replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\ue000-\uf8ff\u200b\u2028\u2029\ufeff]/g, ' ')
-  if (whole.length <= LONGEST) return { whole, cut: false }
+  if (fitsWords(whole)) return { whole, cut: false }
   return { whole: whole.slice(0, LONGEST + 1).replace(/\S*$/u, '').trimEnd() || whole.slice(0, LONGEST), cut: true }
 }
 

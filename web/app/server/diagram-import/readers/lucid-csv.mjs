@@ -11,8 +11,8 @@ const MAX_ROWS = 20000
 const MAX_CELL = 1_000_000
 const MAX_CELLS = 10_000
 
-/** RFC 4180 rows, the empty ones left out; no more than one past `most`. */
-export function parseCsv(text, most = Infinity) {
+/** RFC 4180 rows, the empty ones left out; no more than one past `most`. separator: what stands between two cells. */
+export function parseCsv(text, most = Infinity, separator = ',') {
   const rows = []
   const add = (row) => {
     if (row.some((value) => value !== '')) rows.push(row)
@@ -31,7 +31,7 @@ export function parseCsv(text, most = Infinity) {
         } else quoted = false
       } else field += c
     } else if (c === '"') quoted = true
-    else if (c === ',') {
+    else if (c === separator) {
       row.push(field)
       field = ''
     } else if (c === '\n' || c === '\r') {

@@ -476,7 +476,7 @@ export function createRegistry({
     return withAuditContext({ principal: caller || null, actionId: id, recorded: [], pending: [] }, (context) => runAction(context, caller, id, rawInput, options))
   }
 
-  async function runAction(context, caller, id, rawInput = {}, { idempotencyKey, projectKey = null, inPage = false, file = null, ownPage = false } = {}) {
+  async function runAction(context, caller, id, rawInput = {}, { idempotencyKey, projectKey = null, inPage = false, file = null, ownPage = false, asSeen = false } = {}) {
     const action = byId.get(id)
     if (!action) throw problem(404, 'unknown_action', 'There is no such action.')
     const meta = {}
@@ -521,7 +521,7 @@ export function createRegistry({
         // a file the person's own page sent beside the input, as bytes (diagram-import/road.mjs); nobody else can hand one in
         ...(inPage && file && { file }),
         // a page this server laid out itself, being kept (exec/conversation.mjs): no caller from outside can say so
-        ...(ownPage && { ownPage }) }
+        ...(ownPage && { ownPage }), ...(asSeen && { asSeen }) }
       if (action.load) ctx.resource = await action.load(principal, input, ctx)
 
       const subject = principal.tokenId || principal.userId

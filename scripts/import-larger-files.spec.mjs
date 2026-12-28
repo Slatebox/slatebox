@@ -150,11 +150,13 @@ test('the same files through the built app: from Ask Slatebox to the plan, and a
     await tab.goto(`${origin}/new`)
     await tab.waitForFunction(() => window.Meteor?.loginWithToken, null, { timeout: 60000 })
     await tab.evaluate((resume) => new Promise((ok, no) => { window.Meteor.loginWithToken(resume, (error) => (error ? no(error) : ok())) }), token)
-    await tab.reload()
+    await tab.goto(`${origin}/new?empty=1`) // (their own slate at once, where designs are on too)
     const answers = []
     tab.on('response', (response) => { if (new URL(response.url()).pathname === '/sbupload/import') answers.push(response.status()) })
-    // a member's new slate opens with Ask Slatebox beside it
-    await tab.locator('[data-picture-to-diagram]').first().click({ timeout: 90000 })
+    // (Restated (chat that flows, 2026-12-26): Ask Slatebox takes files by its paperclip; this dialog opens from the slate menu)
+    await tab.getByRole('button', { name: 'Slate settings and actions', exact: true }).first().click({ timeout: 90000 })
+    await tab.getByRole('menuitem', { name: 'Import and export', exact: true }).click()
+    await tab.getByRole('menuitem', { name: /^Import a diagram/ }).click()
     await expect(tab.locator('[data-import-takes]')).toHaveText('Photos up to 80 MB, other files up to 20 MB.', { timeout: 30000 })
     const choose = (name, mimeType, buffer) => tab.locator('[data-import-file]').setInputFiles({ name, mimeType, buffer })
     const go = tab.locator('[data-import-go]')

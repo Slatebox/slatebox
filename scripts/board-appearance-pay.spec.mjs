@@ -112,7 +112,7 @@ test('a builder says how the board looks, with no AI call; Undo takes it back; a
   await expect(refusal.getByRole('button', { name: 'Add a balance' })).toBeVisible()
   await expect(refusal).toContainText('This needs Slatebox Pro or a balance.')
   // In the message itself, not a separate chip under the starters.
-  await expect(panel(page).locator('[aria-label="Starter messages"] [data-pay-action]')).toHaveCount(0)
+  await expect(panel(page).locator('[data-ask-tray] [data-pay-action], [data-composer-notice] [data-pay-action]')).toHaveCount(0)
   expect(aiRequests(), 'the meter refused before any AI request').toBe(asked)
   await shot(page, 'pay-01-refusal-in-message')
   await pro.click()

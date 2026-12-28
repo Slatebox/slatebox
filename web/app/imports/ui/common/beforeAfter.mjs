@@ -3,7 +3,7 @@
 export const LOOK = 'slatebox:look'
 export const lookAt = (at) => { window.dispatchEvent(new window.CustomEvent(LOOK, { detail: { at } })) }
 /** Whether a draft changes what is there, so that there is a before to look at. */
-export const hasBefore = (draft) => Boolean(draft?.canvas?.changed?.length || draft?.canvas?.gone?.length)
+export const hasBefore = (draft) => Boolean(draft?.canvas?.background || draft?.canvas?.changed?.length || draft?.canvas?.gone?.length || draft?.canvas?.lines?.length)
 /** The card's lists without what its lines (draft.what, api/common/what-changed.mjs) say already: → { labels, changes }. */
 export function besideWhat({ labels = [], changes = [], what } = {}) {
   if (!what?.length) return { labels, changes }

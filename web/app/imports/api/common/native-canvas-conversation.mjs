@@ -9,6 +9,7 @@ import {listPlaces,nativeBriefPaths,nativeSlateFromBrief,stickyOptions} from './
 import {workshopFromTeamBrief} from './team-map-brief.mjs'
 
 import {workshopFromLaneBrief} from './native-lane-brief.mjs'
+import {WORDS_SAID,MESSAGE_MAX,fitsWords} from './words-limit.mjs'
 
 const playWords = /\b(?:interactive|playable|play through)\b/i
 const existing = /\b(?:this|these|existing|current|it|my (?:drawing|diagram))\b/i
@@ -40,7 +41,7 @@ const drawingFirst = /^(?:please\s+)?(?:draw|redraw|diagram|map|chart|sketch|flo
 export const asksForRecipe = (message) => recipeByName.test(String(message ?? '').trim())
 export function isRecipeRequest(message) {
   const words = String(message ?? '').trim()
-  if (!words || words.length > 1200) return false
+  if (!words || !fitsWords(words, MESSAGE_MAX)) return false
   if (recipeByName.test(words) || savedSlate.test(words)) return true
   if (drawingFirst.test(words)) return false
   return recipeCadence.test(words) && (recipeSource.test(words) || slateNotesSource.test(words))
@@ -265,7 +266,7 @@ function extendDrawing(nodes,words,prefix,edge,top) {
 // on a builder slate (builder-freeform.mjs) is a board of lanes, drafted or started for it (`generated`).
 export function nativeCanvasDraft(board,message,requestId,generated,samples={},{kind=null}={}) {
   const words=typeof message==='string' ? message.trim():''
-  if(!words || words.length>1200 || !/^[a-zA-Z0-9]{17}$/.test(requestId)) throw new Error('Describe the change in up to 1,200 characters.')
+  if(!words || !fitsWords(words,MESSAGE_MAX) || !/^[a-zA-Z0-9]{17}$/.test(requestId)) throw new Error(`Describe the change in up to ${WORDS_SAID} characters.`)
   const mode=kind || nativeRequestKind(words)
   if(mode==='component') {
     // A library entry: its preset (lanes and rules, a decision path, or a business board's sample), named after the topic.

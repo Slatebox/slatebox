@@ -18,13 +18,17 @@ import { besideExisting, previewCanvasOf } from '../../imports/api/common/conver
 import { applyNewPlan } from '../common/apply-plan.mjs'
 import { stickyApply } from '../../imports/api/common/sticky-plan.mjs'
 import { drawingPlan, redrawPlan } from 'slateboxjs/draw'
-import { changedNotes, whatChanged } from '../../imports/api/common/what-changed.mjs'
+import { allChanged, changedNotes, groundChanged } from '../../imports/api/common/what-changed.mjs'
+import { partNames } from '../../imports/api/common/part-names.mjs'
+import { namedParts } from '../../imports/api/common/native-graph-draft.mjs'
 import { placeArt } from '../../imports/api/common/design-art/plan.mjs'
 import { wordsLost } from './words-lost.mjs'
 import { deriveKey, newExecId as defaultExecId } from './keys.mjs'
 import { execChat } from '../methods/ai/exec-chat.mjs'
 import { bracketDrawing, bracketWhy, placeholderDrawing, placeholderWhy, unbracketOperations } from '../../imports/api/common/draft-placeholders.mjs'
 import { readGiven } from './design-words.mjs'
+import { withinAddresses } from '../common/only-addresses.mjs'
+import { addressesTheyGave } from './addresses.mjs'
 import { designHere } from '../../imports/api/common/design/flag.mjs'
 import { createDesigns, designFrame, designPages, designProblem, designWarning, fitDesignPlan } from './design-draft.mjs'
 import { isCreditNote as isIconCredits } from '../../imports/api/common/vendor-icons/legend.mjs'
@@ -153,7 +157,8 @@ function slateAfter(board, writes, shareId) {
     for (const { method, input, body } of writes) {
       // an infographic made or changed on this slate (infographics.create, update) previews its operations the same way
       if (!PREVIEWED.includes(method) || input?.shareId !== shareId || !Array.isArray(body?.operations)) return null
-      slate = stickyApply(applyNewPlan)(slate, { message: body.message || 'Preview', operations: body.operations }, { requireMatches: false }).slate
+      // (what the person said goes with it, as with the save: a background is only taken from somebody who asked for one)
+      slate = stickyApply(applyNewPlan)(slate, { message: body.message || 'Preview', operations: body.operations }, { requireMatches: false, userMessage: input.userMessage || '' }).slate
     }
     return slate
   } catch {
@@ -164,38 +169,98 @@ function slateAfter(board, writes, shareId) {
 /** What the writes do to what is there, in one or two plain lines (what-changed.mjs); [] when they only add. */
 export const whatOfWrites = (board, writes, shareId) => {
   const slate = slateAfter(board, writes, shareId)
-  return slate ? whatChanged(board?.nodes, slate.nodes) : []
+  return slate ? allChanged({ options: board?.options, nodes: board?.nodes ?? [] }, slate) : []
 }
 
-/** More changed notes than this are told, not drawn: the slate as a whole is another one. */
-const CHANGED_MOST = 60
+/** Whether the writes leave the slate as it is (a row put in the row it is in): nothing to look at, and nothing to keep. */
+function changesNothing(board, writes, shareId) {
+  const slate = slateAfter(board, writes, shareId), said = (nodes) => JSON.stringify((nodes ?? []).map(({ options, relationships }) => [options, relationships?.associations ?? []]))
+  return Boolean(slate) && said(slate.nodes) === said(board?.nodes) && JSON.stringify(slate.options ?? {}) === JSON.stringify(board?.options ?? {})
+}
+
+// A preview's write as it is remembered for Keep: without the save's long answer, but with the operations the save read in the plan
+// (a model's slips put right), which is what was drawn: a change to that preview is compared with it.
+const remembered = ({ body, ...write }) => (Array.isArray(body?.operations) ? { ...write, drawn: { message: body.message, operations: body.operations } } : write)
+const replayed = (writes) => (writes ?? []).map((write) => (write.body ? write : { ...write, body: write.drawn ?? write.input?.plan }))
+/**
+ * What the newest words changed of a preview that waits: the slate with the one before against the slate with this one, so that
+ * “the border is gold now” is said of a page that is not on the slate yet too. A preview drawn anew under other ids is compared
+ * with the slate, as a first one is.
+ */
+export function whatSince(board, was, writes, shareId) {
+  const before = slateAfter(board, replayed(was), shareId), after = slateAfter(board, writes, shareId)
+  if (!before || !after) return whatOfWrites(board, writes, shareId)
+  const old = new Set((board?.nodes ?? []).map((node) => node.options?.id)), ids = new Set(after.nodes.map((node) => node.options?.id))
+  const made = before.nodes.filter((node) => !old.has(node.options?.id)), stay = made.filter((node) => ids.has(node.options?.id))
+  return made.length && stay.length < made.length / 2 ? whatOfWrites(board, writes, shareId) : allChanged(before, after)
+}
+
+const ASKS_CHANGE = /\b(?:make|change|turn|set|give|colou?r|paint|put|move|use|recolou?r|bring|get)\b/i
+const LEAVES = /\b(?:leave|keep|don['’]?t|do not|without|except|but not|instead of)\b[^.,;!?]{0,40}\b(?:border|title|heading|background)\b/i
+/**
+ * “Make the border gold” with a border there that was left as it is (another one was drawn round the page, 2026-12-27): in words
+ * for its one redraft, or null. Only for a part there is one of, asked for by its own name. before, after: the notes.
+ */
+export function partMissed(before, after, message) {
+  const said = String(message ?? '')
+  if (!ASKS_CHANGE.test(said) || LEAVES.test(said)) return null
+  if (!before || !after) return null
+  const names = partNames(before.map((node) => node.options)), touched = new Set(changedNotes(before, after).map(({ was }) => was.id))
+  for (const [name, word] of [['border', /\b(?:the|its|this|that|my|our) (?:\w+ )?border\b/i], ['title', /\b(?:the|its|this|that|my|our) (?:\w+ )?(?:title|headline|heading)\b/i]]) {
+    const ids = [...names].filter(([, one]) => one === name).map(([id]) => id)
+    if (ids.length === 1 && word.test(said) && !touched.has(ids[0])) return `they asked for a change to the ${name}, and the ${name} they see is the note with the id ${JSON.stringify(ids[0])}, which you left as it is. Change that note itself, and add nothing in its place`
+  }
+  return null
+}
+
+/** More changed notes than this are told, not drawn (`unseen`: how many), and the card says so (previewShownLine). */
+const CHANGED_MOST = 400
 
 // changed: what is there and gets another look, each drawn over the note it changes, so the slate can be seen as it would be and
-// as it is (BeforeAfter.jsx); gone: the notes it takes out. art: a drawing's own preview, which shows only that.
+// as it is (BeforeAfter.jsx); gone: the notes it takes out; lines: the lines that were there and will not be as they are, because an
+// end of theirs moves or goes or they look different, each as it will be (association) or null. art: a drawing's own preview, which
+// shows only that.
 export function canvasOfWrites(board, writes, shareId, { art = false } = {}) {
   const slate = slateAfter(board, writes, shareId)
   if (!slate) return null
   const before = new Map((board?.nodes || []).map((node) => [node.options?.id, node]))
   const nodes = slate.nodes.filter((node) => !before.has(node.options?.id))
   const links = []
-  // the notes a line starts or ends at: one of those that moves would leave its lines behind, so its move is told, not drawn
-  const lined = new Set()
+  const lineOf = (association) => association.id ?? association.childId
   for (const node of slate.nodes) {
-    const all = node.relationships?.associations || []
-    for (const association of all) { lined.add(node.options?.id); lined.add(association.childId) }
     const was = before.get(node.options?.id)
     if (!was) continue
-    const had = new Set((was.relationships?.associations || []).map((a) => a.id ?? a.childId))
-    for (const association of all) if (!had.has(association.id ?? association.childId)) links.push({ parentId: node.options.id, association })
+    const had = new Set((was.relationships?.associations || []).map(lineOf))
+    for (const association of node.relationships?.associations || []) if (!had.has(lineOf(association))) links.push({ parentId: node.options.id, association })
   }
   // a picture is its drawing and the colors it is painted with
   const picture = (options) => JSON.stringify([options.svgContent, options.artwork?.tokens])
-  const place = (o) => JSON.stringify([o.xPos, o.yPos, o.width, o.height, o.rotate?.rotationAngle ?? 0])
-  const all = changedNotes(board?.nodes, slate.nodes)
+  const all = changedNotes(board?.nodes, slate.nodes), many = !art && all.length > CHANGED_MOST
   const changed = art ? all.filter(({ was, now }) => now?.svgContent && picture(now) !== picture(was)).map(({ now }) => ({ options: now }))
-    : all.length > CHANGED_MOST ? [] : all.filter(({ was, now }) => now && !(lined.has(was.id) && place(was) !== place(now))).map(({ now }) => ({ options: now, asIs: true }))
-  const gone = art || all.length > CHANGED_MOST ? [] : all.filter(({ now }) => !now).map(({ was }) => was.id)
-  return nodes.length || links.length || changed.length || gone.length ? { nodes, links, ...(changed.length && { changed }), ...(gone.length && { gone }) } : null
+    : many ? [] : all.filter(({ now }) => now).map(({ now }) => ({ options: now, asIs: true }))
+  const gone = art || many ? [] : all.filter(({ now }) => !now).map(({ was }) => was.id)
+  const lines = art || many ? [] : linesThatChange(board, slate, all)
+  // the slate's own background, as it will be
+  const ground = !art && groundChanged(board, slate) && slate.options?.containerStyle
+  const drawn = { nodes, links, ...(changed.length && { changed }), ...(gone.length && { gone }), ...(lines.length && { lines }), ...(many && { unseen: all.length }), ...(ground && { background: slate.options.containerStyle }) }
+  return nodes.length || links.length || changed.length || gone.length || lines.length || many || ground ? drawn : null
+}
+
+// all: changedNotes. A line leaves from the edge of its notes, so it is another line once either of them stands elsewhere.
+function linesThatChange(board, slate, all) {
+  const place = (o) => JSON.stringify([o.xPos, o.yPos, o.width, o.height, o.rotate?.rotationAngle ?? 0])
+  const moves = new Set(all.filter(({ was, now }) => !now || place(was) !== place(now)).map(({ was }) => was.id))
+  const after = new Map(slate.nodes.map((node) => [node.options?.id, node]))
+  // (a plan writes the line's own note into it, and nothing more, where it was not said)
+  const same = (a, b) => [...new Set([...Object.keys(a), ...Object.keys(b)])].every((key) => key === 'parentId' || JSON.stringify(a[key] ?? null) === JSON.stringify(b[key] ?? null))
+  return (board?.nodes || []).flatMap((node) => {
+    const parentId = node.options?.id, next = after.get(parentId)?.relationships?.associations || []
+    return (node.relationships?.associations || []).flatMap((was) => {
+      const now = next.find((one) => (was.id == null ? one.childId === was.childId : one.id === was.id)) ?? null
+      if (now && !moves.has(parentId) && !moves.has(was.childId) && same(now, was)) return []
+      return [{ parentId, id: was.id ?? null, childId: was.childId, association: now && after.has(now.childId) ? now : null }]
+    })
+  })
 }
 
 /**
@@ -236,7 +301,7 @@ export function infographicPicker(writes, shareId) {
 // (exec-chat.mjs PICTURE_CHOICE), and the conversation draws the one.
 const NOT_IN_A_PROGRAM = Object.freeze({ 'drawings.create': 'A picture cannot be made here. Make the change as notes with slates.applyOperations.' })
 
-export function createCanvasConversation({ registry, gate, service, manifest, tool, newExecId = defaultExecId, presence = null }) {
+export function createCanvasConversation({ registry, gate, service, manifest, tool, newExecId = defaultExecId, presence = null, storedHere }) {
   // The reasons a script run would be held for, as warnings. The program's reads carry over:
   // what it read decides whether saving here puts content where more people can see it.
   async function warningsFor(principal, writes, readRank = null, shareId = null, board = null) {
@@ -271,17 +336,17 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
     }
   }
 
-  /** A plan Slatebox made itself, with no agent asked, previewed through the registry like every other plan. */
-  async function previewPlan({ principal, shareId, board, message, id, plan, labels, art = false }) {
+  /** A plan Slatebox made itself, with no agent asked, previewed through the registry like every other plan. labels: what is said of it, or it is read from the plan. */
+  async function previewPlan({ principal, shareId, board, message, id, plan, labels = null, art = false }) {
     const input = { shareId, plan, userMessage: message, expectedRevision: board.revision ?? 0 }
     const result = await registry.run(principal, 'slates.applyOperations', { ...input, mode: 'preview' })
     const writes = [{ n: 1, method: 'slates.applyOperations', input, body: result.body }]
     return {
-      id, mode: 'draw', format: 'drawing', provider: 'direct', labels, links: 0, changes: [], removed: [], what: whatOfWrites(board, writes, shareId),
+      id, mode: 'draw', format: 'drawing', provider: 'direct', ...(labels ? { labels, links: 0, changes: [], removed: [] } : describeWrites(board, writes)), what: whatOfWrites(board, writes, shareId),
       canvas: canvasOfWrites(board, writes, shareId, { art }),
       warnings: await warningsFor(principal, writes, null, shareId, board),
       calls: [{ n: 1, method: 'slates.applyOperations', mode: 'preview', ok: true, status: result.status }],
-      writes: writes.map(({ body: _body, ...write }) => write),
+      writes: writes.map(remembered),
       execId: newExecId(),
     }
   }
@@ -310,22 +375,44 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
     }
   }
 
+  /** The slate as it would be with a waiting preview's one plan on it. said: what they said for it. */
+  const withPlan = (board, plan, said = '') => stickyApply(applyNewPlan)(structuredClone({ ...board, nodes: board.nodes || [] }), { message: plan.message || 'Preview', operations: plan.operations }, { requireMatches: false, userMessage: said }).slate
+
+  /** More notes asked for as they stand ("add a note saying Bring chairs") while a preview waits: they join its one plan (waiting.mjs onePlan), with no agent asked. */
+  async function previewMore({ principal, shareId, board, message, id, first, before = '' }) {
+    const { plan } = draftToPlan(nativeCanvasDraft(withPlan(board, first, before), message, id))
+    return previewPlan({ principal, shareId, board, message: `${before}\n${message}`.trim(), id, plan: { ...plan, operations: [...first.operations, ...plan.operations] } })
+  }
+
   // picture: the agent may choose a picture instead of notes; then the answer is { picture: true }, for the caller to draw.
   // typed: what the person wrote themselves, for the searches that go by it (classroom/outside-search.mjs askedForIcon).
-  async function preview({ principal, shareId, board, message, typed = null, history = [], useAI, id, model, selection = null, view = null, picture = false, design: settled = null, actions = null }) {
+  // files: what is attached to the message, read (chat-files/prompt.mjs): data for the agent, and given as much as their words.
+  // fromFile: a preview changed further whose own message had a file.
+  // waiting: the preview that this message changes (waiting.mjs waitingOf): what is drafted takes its place, whole. was: its writes.
+  async function preview({ principal, shareId, board, message, typed = null, history = [], useAI, id, model, selection = null, view = null, picture = false, design: settled = null, actions = null, files = null, fromFile = false, waiting = null, was = null }) {
+    // What is made from a file opens only the addresses the person wrote, here and when it is kept, and its record keeps none of
+    // its words: with a file in this message or in one that goes along (history), or from a plan the agent wrote after reading
+    // one (start/interview-core.mjs).
+    const mayOpen = files || fromFile || board.options?.startTalk?.fromFiles || history.some((turn) => turn?.files) ? addressesTheyGave([message, waiting?.words, ...history.map((turn) => turn?.message)], storedHere) : null
+    const bounds = mayOpen ? { addresses: mayOpen, keepsWords: false } : {}
+    const said = waiting ? `${waiting.words}\n${message}` : message
+    const given = files?.words ? `${said}\n${files.words}` : said
     let writes
     let execId
     let provider = 'direct'
     let calls
     let readRank = null
     let canvas = null
+    let tell = ''
     // a contact or a price on a design that differs from theirs, or a price worked out, said above Keep (design-draft.mjs designWarning)
     let check = null
     if (useAI) {
       // a flyer, a menu, a card: drawn on its own page with their words (design-draft.mjs), when the agent says that is what
       // it makes. Never where a smart component is built (there a description is the board), nor while designs are off.
-      const designs = board.library?.mode === 'build' || !designHere() ? null : createDesigns({ message, board, history, settled })
-      let last = false
+      const designs = board.library?.mode === 'build' || !designHere() ? null : createDesigns({ message: said, board, history, settled, files })
+      let last = false, sentBack = false
+      // what they look at while a preview waits: the slate with that preview on it, whose parts have names too
+      const looked = waiting && was ? slateAfter(board, replayed(was), shareId) : null, parts = looked && namedParts(looked)
       const outcome = await execChat({
         model,
         manifest,
@@ -338,6 +425,8 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
         view,
         picture,
         actions,
+        files,
+        waiting: parts ? { ...waiting, data: { ...waiting.data, parts } } : waiting,
         // a drawing whose notes are placeholders ("placeholder" five times, "Goal 1/2/3") or leave bracketed blanks
         // ("Owners: Product [Name]", "[Metric 1]") is drafted again, once
         judge: async (drawn, design) => {
@@ -347,29 +436,33 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
           if (design) {
             await readGiven(design)
             const why = last ? null : designProblem(nodes, design)
-            if (why) console.warn(`[canvasConversation] design draft: ${why.slice(0, 300)}`) // eslint-disable-line no-console
+            if (why) console.warn(`[canvasConversation] design draft: ${mayOpen ? 'left out or changed what a file gives' : why.slice(0, 300)}`) // eslint-disable-line no-console
             return why && { why, check: 'designDraft', stands: true }
           }
-          const verdict = placeholderDrawing(nodes, { message })
+          // (drawn again once; what comes then stands)
+          const missed = last || sentBack ? null : partMissed(looked?.nodes ?? board.nodes ?? [], slateAfter(board, drawn, shareId)?.nodes, message)
+          if (missed) { sentBack = true; return { why: missed, check: 'partMissed', stands: true } }
+          const verdict = placeholderDrawing(nodes, { message: given })
           if (verdict) {
             console.warn(`[canvasConversation] placeholder draft: ${verdict.junk} of ${verdict.notes} notes`) // eslint-disable-line no-console
             return placeholderWhy(verdict)
           }
-          const blanks = bracketDrawing(nodes, { message })
+          const blanks = bracketDrawing(nodes, { message: given })
           if (blanks) console.warn(`[canvasConversation] bracketed blanks: ${blanks.blanks} in ${blanks.notes} notes`) // eslint-disable-line no-console
           return blanks ? bracketWhy(blanks) : null
         },
         designs,
         // the second draft still leaves bracketed blanks: they are said in plain words ("[Name]" → "Name to be decided")
-        repair: (drawn, design) => { last = true; return design ? drawn : unbracketWrites(drawn, shareId, message) },
+        repair: (drawn, design) => { last = true; return design ? drawn : unbracketWrites(drawn, shareId, given) },
         // wallMs: the conversation's own infographics.create program only (exec-chat.mjs INFOGRAPHIC_WALL_MS)
         run: (intent, code, options) =>
-          service.run({ principal: { ...principal, asked: { shareId, words: typed } }, surface: 'app', intent, code, mode: 'preview', writableShareIds: [shareId], refuses: NOT_IN_A_PROGRAM, ...(options?.wallMs && { wallMs: options.wallMs }) }),
+          service.run({ principal: { ...principal, asked: { shareId, words: typed, ...(waiting && { before: waiting.words }) } }, surface: 'app', intent, code, mode: 'preview', writableShareIds: [shareId], refuses: NOT_IN_A_PROGRAM, ...bounds, ...(options?.wallMs && { wallMs: options.wallMs }) }),
       })
       if (outcome.picture) return { picture: true }
       if (outcome.action) return { action: outcome.action }
       if (outcome.reply) return { id, mode: 'draw', format: 'drawing', provider: 'ai', reply: outcome.reply, labels: [], links: 0, changes: [], removed: [], warnings: [], calls: [], writes: [] }
       const { design } = outcome
+      tell = outcome.tell ?? ''
       writes = await designed({ principal, board, design, writes: outcome.writes })
       check = design ? designWarning(canvasOfWrites(board, writes, shareId)?.nodes ?? [], design) : null
       execId = outcome.result.execId
@@ -416,12 +509,15 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
       links,
       changes,
       removed,
-      what: whatOfWrites(board, writes, shareId),
+      what: was ? whatSince(board, was, writes, shareId) : whatOfWrites(board, writes, shareId),
+      ...(tell && { tell }),
       canvas,
+      ...(!canvas && writes.length > 0 && changesNothing(board, writes, shareId) && { nothing: true }),
       warnings: [...await warningsFor(principal, writes, readRank, shareId, board), ...(check ? [{ rule: 'design_check', words: check }] : [])],
       calls,
-      writes: writes.map(({ body: _body, ...write }) => write),
+      writes: writes.map(remembered),
       execId,
+      ...(mayOpen && { mayOpen }),
       ...(picker && { picker }),
     }
   }
@@ -429,18 +525,21 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
   // Keep saves as the person's agent: everyone on the slate sees "{first name}'s agent" do it,
   // with the plan the preview's script set (presence.plan is one of the writes), and then end.
   // ownPage: the writes are a design's page this server laid out and showed: saved as it was shown.
-  async function keep({ principal, writes, execId, ownPage = false }) {
+  // asSeen: the slate is the one the preview was made on, so a step that did nothing there (it takes away a line that is not there) does
+  // nothing here either, and is no reason to refuse the rest.
+  // mayOpen: the preview's own.
+  async function keep({ principal, writes, execId, ownPage = false, asSeen = false, mayOpen = null }) {
     const subject = principal.tokenId || principal.userId
     const saved = []
     let outcome = 'stopped'
     try {
       for (const write of writes) {
-        const result = await registry.run(
+        const result = await withinAddresses(mayOpen, () => registry.run(
           { ...principal, runId: execId },
           write.method,
           { ...write.input, mode: 'save' },
-          { idempotencyKey: deriveKey(subject, execId, write.n), ownPage }
-        )
+          { idempotencyKey: deriveKey(subject, execId, write.n), ownPage, asSeen }
+        ))
         saved.push({ n: write.n, method: write.method, status: result.status, replayed: Boolean(result.meta?.replayed), body: result.body })
       }
       outcome = 'done'
@@ -450,5 +549,5 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
     }
   }
 
-  return { preview, previewDrawing, previewPlan, keep }
+  return { preview, previewDrawing, previewMore, previewPlan, withPlan, keep }
 }

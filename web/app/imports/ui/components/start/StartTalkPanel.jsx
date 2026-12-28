@@ -5,7 +5,13 @@ import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
 import { BOARD_KIND_LABELS, PLAN_NOW, START_LIMITS, START_TALK_WORDS, START_WORDS, briefForBox, planTurnLines } from '../../../api/common/start-interview.mjs'
 import ConversationPanel, { ConversationComposer } from '../ConversationPanel'
-import ChatTurn, { ChatThinking } from '../ChatTurn'
+import ChatTurn, { ChatWait, Told } from '../ChatTurn'
+import { Answers } from '../PreviewCard'
+import { FileChip } from '../MessageFiles'
+import useChatFiles from '../useChatFiles'
+import useNextWords from '../useNextWords'
+import { PANE_WORDS } from '../../../api/common/ask-pane.mjs'
+import { HISTORY_KEPT_HERE } from '../../../api/common/clear-browser-storage.mjs'
 import PayNotice from '../PayNotice'
 import GuestSaveTurn from '../GuestSaveTurn'
 import { isGuestRefusal } from '../../../api/common/guest-save.mjs'
@@ -17,11 +23,12 @@ import { CARD } from '../../../api/common/card-tokens.mjs'
 // Ask Slatebox on a slate opened from the person's own words on /new (options.startTalk.state 'talk'): their words are
 // the first message, the agent asks a question or two (with answers to tap: a tap is their own words), reads a site they
 // named (the server writes what it read, never the model), and proposes a plan: a drawing, smart components, or a mix.
-// Build it builds it on this slate; then Canvas.jsx gives the panel back to Ask Slatebox, with this talk kept above it.
+// Build it builds it on this slate; then Canvas.jsx gives the panel back to Ask Slatebox, which goes on with this same talk (BeganTurns.jsx).
 // The bundle check greps data-start-talk-panel.
 const CHANGE = 'Change something: '
 
 function PlanCard({ plan, onBuild, onChange, busy }) {
+  // (its buttons are what there is to choose from, so the talk scrolls to them: newestTurn.mjs)
   return (
     <Box data-start-talk-plan="" sx={{ border: 1, borderColor: 'divider', borderRadius: `${CARD.radius}px`, bgcolor: 'background.paper', p: `${CARD.padDense}px`, display: 'flex', flexDirection: 'column', gap: 1, mt: 1 }}>
       <Typography component="h3" variant="subtitle1" sx={{ fontWeight: 700, overflowWrap: 'anywhere' }}>{plan.title}</Typography>
@@ -38,7 +45,7 @@ function PlanCard({ plan, onBuild, onChange, busy }) {
           </li>
         ))}
       </Box>
-      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+      <Box data-turn-choices="" sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
         <Button variant="contained" size="small" disableElevation onClick={onBuild} disabled={busy} data-start-talk-build="">{busy ? 'Building…' : 'Build it'}</Button>
         <Button size="small" onClick={onChange} disabled={busy} data-start-talk-change="">Change something</Button>
       </Box>
@@ -58,53 +65,55 @@ export default function StartTalkPanel({ shareId, startTalk, onClose, onBuilt })
   // sent (the talk is kept in this browser), a reload must NOT refill the box: that would hold the auto countdown and
   // let one Enter send the brief a second time. briefForBox decides from the turns already on record.
   const [text, setText] = useState(() => briefForBox({ brief, waits: Boolean(startTalk?.waits), turns: readTalk(shareId) }))
-  const { turns, plan, waiting, error, refusal, send, build, auto, hold, full } = useStartTalk({ shareId, brief: autoRun ? brief : '', onBuilt, typing: Boolean(text.trim()) })
+  const { turns, plan, waiting, waitsFor, error, refusal, send, stop, again, stopped, build, auto, hold, full } = useStartTalk({ shareId, brief: autoRun ? brief : '', onBuilt, typing: Boolean(text.trim()) })
   // typing holds what the talk would do by itself: their words go first
   const type = (value) => { if (String(value).trim()) hold(); setText(value) }
   const input = useRef(null)
   const lastPlan = turns.findLastIndex((turn) => turn.plan)
   const lastAsk = turns.findLastIndex((turn) => turn.role === 'assistant')
-  const submit = async (words = text) => {
-    const typed = words === text
+  const files = useChatFiles({ shareId, onOpen: hold })
+  // a question of Slatebox's waits, so a file with no words is the answer to it
+  const said = async (words, batch = null, typed = true) => {
+    const ok = await send(words.trim() || (batch ? PANE_WORDS.hereIs(batch.names) : ''), { batch })
+    if (!ok && typed) setText((now) => (now.trim() ? now : words))
+  }
+  const nextWords = useNextWords({ blocked: Boolean(waiting), refused: Boolean(refusal || error), send: said, setText, input })
+  const submit = (words = text) => {
+    const typed = words === text, batch = typed ? files.take() : null
+    if (!words.trim() && !batch) return
     if (typed) setText('')
-    const ok = await send(words)
-    if (!ok && typed) setText(words)
+    if (waiting) nextWords.hold(words, batch)
+    else said(words, batch, typed)
   }
   const outOfTurns = Boolean(refusal) && !plan
-  const busyHold = waiting ? { reason: waiting === 'build' ? START_TALK_WORDS.building : waiting === 'plan' ? START_WORDS.planning : START_TALK_WORDS.thinking } : null
+  const doing = !waiting ? null : waitsFor ? PANE_WORDS.waitsFor(waitsFor) : waiting === 'build' ? START_TALK_WORDS.building : waiting === 'plan' ? START_WORDS.planning : START_TALK_WORDS.thinking
   const composer = (
-    <ConversationComposer shareId={shareId} inputRef={input} value={text} onChange={type} onSubmit={() => submit()} hold={busyHold}
-      canSubmit={Boolean(text.trim()) && !waiting && !full} submitLabel="Send" maxLength={START_LIMITS.message}
-      placeholder={plan ? 'Say what to change, or build it' : 'Answer in your own words'}
-      error={error && error.code !== 'guest' ? error.message : ''}
-      starters={!waiting && !plan && turns.some((turn) => turn.role === 'assistant') ? (
-        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: .5, mb: .5 }}>
-          <Button size="small" onClick={() => send(PLAN_NOW, { planNow: true })} data-start-talk-plan-now="">Make the plan now</Button>
-        </Box>
-      ) : null} />
+    <ConversationComposer shareId={shareId} inputRef={input} value={text} onChange={type} onSubmit={() => submit()}
+      canSubmit={!full} files={files} onStop={waiting && waiting !== 'build' ? stop : null} maxLength={START_LIMITS.message}
+      placeholder={waiting ? PANE_WORDS.adding : plan ? PANE_WORDS.change : stopped ? PANE_WORDS.instead : PANE_WORDS.answer}
+      notice={full ? START_TALK_WORDS.full : null}
+      error={error && error.code !== 'guest' ? error.message : ''} />
   )
   return (
-    <ConversationPanel onClose={onClose} composer={composer} anchor="top">
-      <Box data-start-talk-panel="" component="ol" aria-label="The conversation" sx={{ listStyle: 'none', m: 0, p: 0 }}>
-        {/* their words from /new: the slate's first note, and the opening line of this talk — shown as sent only when it
+    <ConversationPanel onClose={onClose} composer={composer} room={plan && !waiting ? 'door' : 'talk'} onFiles={files.add}>
+      <Box data-start-talk-panel="" component="ol" aria-label="Conversation" data-conversation="" sx={{ listStyle: 'none', m: 0, p: 0 }}>
+        <Typography component="li" variant="caption" color="text.secondary" data-history-kept-here="" sx={{ display: 'block', textAlign: 'center', my: 1, '@media (max-width:999.98px) and (max-height:560px)': { display: 'none' } }}>{HISTORY_KEPT_HERE}</Typography>
+        {/* their words from /new: the opening line of this talk — shown as sent only when it
             ran at once (from our pages). Otherwise the words sit in the composer below, waiting for a click. */}
         {autoRun && !turns.some((turn) => turn.role === 'user') && brief && <ChatTurn who="you">{brief}</ChatTurn>}
         {turns.map((turn, index) => {
           if (turn.role === 'status') return <Box component="li" key={turn.id} role="status" data-start-talk-status="" sx={{ listStyle: 'none', my: .5, typography: 'caption', color: 'text.secondary', textAlign: 'center' }}>{turn.content}</Box>
           // an answer the page sent for them when a question's wait ran out: said as Slatebox's line, never as theirs
           if (turn.role === 'user' && turn.auto) return <Box component="li" key={turn.id} role="status" data-start-talk-status="" data-start-talk-went="" sx={{ listStyle: 'none', my: .5, typography: 'caption', color: 'text.secondary', textAlign: 'center' }}>{START_TALK_WORDS.autoWent}</Box>
-          if (turn.role === 'user') return <ChatTurn key={turn.id} who="you">{turn.content}</ChatTurn>
+          if (turn.role === 'user') return <ChatTurn key={turn.id} who="you">{turn.files?.length > 0 && <Box component="span" sx={{ display: 'flex', flexWrap: 'wrap', gap: .5, mb: .75 }}>{turn.files.map((file, i) => <FileChip key={i} name={file.name} />)}</Box>}{turn.content}</ChatTurn>
           const chips = index === lastAsk && !waiting && !turn.plan ? turn.suggestions || [] : []
           // a plan turn: Slatebox's own line, the card, then the agent's refining question as optional (planTurnLines)
           const lines = turn.plan ? planTurnLines(turn.plan) : null
           return (
             <ChatTurn key={turn.id} who="slatebox" after={(
               <>
-                {chips.length > 0 && (
-                  <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: .5, mt: .5 }} aria-label="Suggested answers">
-                    {chips.map((chip) => <Button key={chip} size="small" variant="outlined" data-start-talk-chip={chip} onClick={() => submit(chip)} sx={{ textTransform: 'none' }}>{chip}</Button>)}
-                  </Box>
-                )}
+                {(chips.length > 0 || (index === lastAsk && !plan)) && !waiting && !stopped && <Answers inSight items={[...chips.map((chip) => ({ label: chip, 'data-start-talk-chip': chip, onClick: () => submit(chip) })),
+                  ...(plan ? [] : [{ label: 'Make the plan now', 'data-start-talk-plan-now': '', onClick: () => send(PLAN_NOW, { planNow: true }) }])]} />}
                 {turn.plan && index === lastPlan && <PlanCard plan={turn.plan} busy={waiting === 'build'} onBuild={() => build()}
                   onChange={() => { hold(); setText(CHANGE); requestAnimationFrame(() => input.current?.focus()) }} />}
                 {auto && index === lastAsk && <AutoLine auto={auto} onHold={hold} />}
@@ -113,16 +122,15 @@ export default function StartTalkPanel({ shareId, startTalk, onClose, onBuilt })
             )}>{lines ? lines.lead : turn.content}</ChatTurn>
           )
         })}
-        {waiting && waiting !== 'build' && <Box component="li" role="status" data-start-talk-status="" sx={{ listStyle: 'none', my: .5, typography: 'caption', color: 'text.secondary', textAlign: 'center' }}>
-          {waiting === 'plan' ? START_WORDS.planning : START_TALK_WORDS.thinking}
-        </Box>}
-        {waiting && <ChatThinking />}
+        {stopped && !waiting && <Box component="li" sx={{ listStyle: 'none' }}><Answers label="Go on" items={[{ label: 'Try again', 'data-start-talk-retry': '', onClick: again }]} /></Box>}
+        {waiting && <ChatWait as="li" words={doing} />}
+        {nextWords.turn}
         {refusal && !waiting && (
           <ChatTurn who="slatebox">
             {/* a guest refused: the server put the job board their words name on the slate (details.fallback) */}
             {isGuestRefusal(refusal) ? <GuestSaveTurn reason={refusal.details?.fallback ? START_TALK_WORDS.guestBoard : refusal.reason || START_TALK_WORDS.outOfTurns} agentLimit={false} /> : <>
               <Typography variant="body2" sx={{ mb: .5 }}>{refusal.details?.fallback ? START_TALK_WORDS.guestBoard : outOfTurns ? START_TALK_WORDS.outOfTurns : refusal.reason}</Typography>
-              <PayNotice refusal={refusal} from="draft" retry={refusal.message ? () => send(refusal.message) : null} inline ownKey keepReason />
+              <PayNotice refusal={refusal} from="draft" retry={refusal.message ? () => send(refusal.message, { sent: refusal.files ?? null }) : null} inline ownKey keepReason />
             </>}
           </ChatTurn>
         )}
@@ -132,7 +140,7 @@ export default function StartTalkPanel({ shareId, startTalk, onClose, onBuilt })
             <Button size="small" variant="outlined" component={RouterLink} to="/signup" data-start-talk-signup="">Make an account</Button>
           </ChatTurn>
         )}
-        {/* the talk could not start: the person's words are saved on the canvas, and the usual ways on are here */}
+        {/* the talk could not start: the person's words are saved with the slate, and the usual ways on are here */}
         {(outOfTurns || (error && !turns.some((turn) => turn.role === 'assistant'))) && !waiting && (
           <Box component="li" sx={{ listStyle: 'none', display: 'flex', flexWrap: 'wrap', gap: .5, my: 1 }} aria-label="Other ways to start">
             {error && !outOfTurns && brief && <Button size="small" variant="contained" disableElevation onClick={() => send(brief)} data-start-talk-retry="">Try again</Button>}
@@ -141,23 +149,7 @@ export default function StartTalkPanel({ shareId, startTalk, onClose, onBuilt })
           </Box>
         )}
       </Box>
+      <Told>{turns.at(-1)?.role === 'assistant' ? turns.at(-1).plan ? `${START_TALK_WORDS.planLead} ${turns.at(-1).plan.title}` : turns.at(-1).content : ''}</Told>
     </ConversationPanel>
-  )
-}
-
-/**
- * The start conversation, kept above Ask Slatebox once its plan is built (read from this browser): folded to one line,
- * open to read it again. Nothing in it is sent anywhere.
- */
-export function StartTalkHistory({ shareId }) {
-  const [rows] = useState(() => readTalk(shareId).filter((turn) => turn.role !== 'status'))
-  if (!rows.length) return null
-  return (
-    <Box component="details" data-start-talk-history="" sx={{ my: 1, '& summary': { cursor: 'pointer', typography: 'body2', color: 'text.secondary' } }}>
-      <summary>How this slate started ({rows.filter((turn) => turn.role === 'user').length} answers)</summary>
-      <Box component="ol" sx={{ listStyle: 'none', m: 0, p: 0 }}>
-        {rows.map((turn) => <ChatTurn key={turn.id} who={turn.role === 'user' ? 'you' : 'slatebox'}>{turn.plan ? `Plan: ${turn.plan.title}. ${turn.plan.blurb}` : turn.content}</ChatTurn>)}
-      </Box>
-    </Box>
   )
 }

@@ -3,6 +3,7 @@
 import { ROBOTS_LIMITS, decodePage, extractText, navLinks, pickLinks, robotsAllow } from './page-text.mjs'
 import { probeSummary } from './site-guess.mjs'
 import { fileResource, pageResource } from '../learn/resource-text.mjs'
+import { readFileWords } from '../chat-files/words.mjs'
 
 const isHtml = (contentType) => contentType === 'text/html' || contentType === 'application/xhtml+xml'
 
@@ -34,4 +35,6 @@ export const PAGE_TASKS = Object.freeze({
   /** A page, or an attached file, as what a course is drafted from (learn/resource-text.mjs). */
   resource: pageResource,
   file: fileResource,
+  /** A file attached to a message: its words and tables (chat-files/words.mjs). */
+  attachment: readFileWords,
 })

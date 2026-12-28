@@ -49,6 +49,10 @@ export default [
   ['linkPhotos', { slateId: 1, createdAt: 1 }],
   ['linkPhotos', { linkId: 1 }],
   ['photoLinkCounts', { expiresAt: 1 }, { expireAfterSeconds: 0 }],
+  // files attached to a message (server/chat-files): a person's, a slate's, and what is past its time. No TTL: the file goes first.
+  ['chatFiles', { userId: 1 }],
+  ['chatFiles', { slateId: 1 }],
+  ['chatFiles', { expiresAt: 1 }],
   // team import and transfer (server/team-export)
   ['teamImportMap', { importId: 1, section: 1 }],
   ['teamImports', { state: 1, updatedAt: 1 }],

@@ -1,11 +1,11 @@
 // The start conversation, end to end on a deployed app (owner, 2026-12-02: "it should feed into a conversation on the
 // right hand side … that first note is the opening line to the conversation … this should have read k12.io and built
-// something meaningful and specific"). Typed words on /new open a slate with them as its first note and Ask Slatebox
+// something meaningful and specific"). Typed words on /new open an empty slate and Ask Slatebox
 // beside it, talking first: no To do / Doing board ever appears from free text.
 //   A "explanation for k12 architecture": the agent asks about k12.io with chips; tapping it reads the site (the server's
 //     "Read k12.io: N pages" line) and the reply names something from the site's own title; then a plan with a Drawing,
 //     Build it, and the drawing previewed and kept: notes, connectors, shapes or icons, a name from the site.
-//   B "help me": one open question with chips, nothing on the canvas but the note (until the question's wait runs out,
+//   B "help me": one open question with chips, nothing on the canvas (until the question's wait runs out,
 //     growth tick 61: its countdown shows under the question).
 //   C "track our hiring pipeline": a question with chips, then a plan with a Smart component, built into lanes.
 //   D a site that does not answer: the failure line, and the talk goes on.
@@ -14,7 +14,7 @@
 //   F (posture 12-11) a job card ("Run our week", or "Weekly board" where the design studio is on) opens its working
 //     board at once, with no agent: a node on the canvas within 3 s of the click, Doing holds 3, Ask Slatebox beside it
 //     offering to fit it, and no page load after /new.
-//   G (posture 12-11) typed words: their note within 3 s of Make it; whatever the agent does next (a question, a plan
+//   G (posture 12-11) typed words: their slate opens empty with the talk beside it; whatever the agent does next (a question, a plan
 //     built with Build it and kept, or, for a guest it refuses or a model that cannot answer, the job board their words
 //     name) lands in place: one navigation entry, and a window.__sbMark set before Build it survives Build it and Keep.
 //     Run it locally against a stub model with 5 s of latency to see the first change land while the model is slow.
@@ -60,14 +60,13 @@ async function start(page, words) {
   await box.fill(words)
   const opened = Date.now()
   await page.getByRole('button', { name: 'Make it' }).click()
-  // their note is on the canvas within 3 s of Make it (no agent turn first: posture 12-11)
-  await expect(page.locator('g[data-node-id]').first()).toBeVisible({ timeout: 3000 })
   await page.waitForURL(/\/canvas\/[A-Za-z0-9]+$/, { timeout: 30000 })
   expect(Date.now() - opened, 'the canvas opens at once, before any agent turn').toBeLessThan(15000)
   await expect(panel(page)).toBeVisible({ timeout: 20000 })
-  // their words: the first note on the canvas, and the first "you" bubble
-  await expect(page.locator('g[data-node-id]')).toHaveCount(1, { timeout: 20000 })
+  // Restated (chat that flows, 2026-12-26): their words are the first "you" bubble and nowhere on the slate
   await expect(panel(page).locator('[data-chat-turn="you"]').first()).toContainText(words)
+  await expect(page.locator('g[data-node-id]')).toHaveCount(0)
+  await expect(page.locator('[data-slate-welcome]')).toHaveCount(0)
   return shareKey(page)
 }
 const noKanban = async page => {
@@ -118,9 +117,9 @@ test('A: explanation for k12 architecture reads k12.io and builds a specific dra
     const labels = nodes.map(node => String(node.options?.text || '')).join('\n').toLowerCase()
     expect(labels).toMatch(/k12/)
     expect(slate.options.startTalk.state).toBe('built')
-    // Ask Slatebox is itself again, the talk kept above it
+    // Ask Slatebox is itself again, and the talk goes on in it as one list (Restated (chat that flows, 2026-12-26): no fold over it)
     await expect(panel(page)).toHaveCount(0)
-    await expect(page.locator('[data-start-talk-history]')).toBeVisible()
+    await expect(page.locator('[data-conversation] [data-chat-turn="you"]').first()).toContainText('explanation for k12 architecture')
   } finally {
     await remove(page)
   }
@@ -132,7 +131,7 @@ test('B: help me gets one open question with chips and nothing else on the canva
   try {
     await expect(lastAgent(page)).toContainText('?', { timeout: 30000 })
     expect(await panel(page).locator('[data-start-talk-chip]').count()).toBeGreaterThanOrEqual(2)
-    await expect(page.locator('g[data-node-id]')).toHaveCount(1)
+    await expect(page.locator('g[data-node-id]')).toHaveCount(0)
     // Restated (growth tick 61): the question waits a few seconds, and says so
     await expect(panel(page).locator('[data-start-talk-auto="plan"]')).toContainText(/I’ll make a first draft from what you said in \d+s/)
     await noKanban(page)

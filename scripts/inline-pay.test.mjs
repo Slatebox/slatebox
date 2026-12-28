@@ -49,10 +49,10 @@ test('every chat surface shows the meter’s refusal with its ways on inside the
   // (with Use your own key beside Pro and a balance where own keys are on: ownKey)
   assert.match(workshop, /<PayNotice refusal=\{payRefusal\} from="draft" retry=\{\(\) => submit\(payRefusal\.message\)\} inline ownKey \/>/)
   // In the refusing message itself (the turn's bubble), not a chip under the starters; a guest's turn carries Save your work there instead.
-  assert.match(workshop, /\{last && turn\.pay && payRefusal && !hold\s*\n[^\n]*\n\s*\? isGuestRefusal\(payRefusal\) \? <GuestSaveTurn reason=\{payRefusal\.reason\} agentLimit=\{isAgentLimitRefusal\(payRefusal\)\} \/>\n\s*: <PayNotice/)
+  assert.match(workshop, /\{last && turn\.pay && payRefusal && !busy\s*\n[^\n]*\n\s*\? isGuestRefusal\(payRefusal\) \? <GuestSaveTurn reason=\{payRefusal\.reason\} agentLimit=\{isAgentLimitRefusal\(payRefusal\)\} \/>\n\s*: <PayNotice/)
   assert.doesNotMatch(workshop, /extra=\{[\s\S]{0,200}<PayNotice/)
   const native = read('imports/ui/components/NativeCanvasConversation.jsx')
-  assert.match(native, /<ChatTurn who="slatebox" as="div">\{isGuestRefusal\(refusal\) \? <GuestSaveTurn reason=\{refusal\.reason\} agentLimit=\{isAgentLimitRefusal\(refusal\)\} \/>\n\s*: <PayNotice refusal=\{refusal\} from="draft" retry=\{\(\) => ask\(refusal\.message\)\} inline ownKey \/>\}<\/ChatTurn>/)
+  assert.match(native, /<ChatTurn who="slatebox" as="div">\{isGuestRefusal\(refusal\) \? <GuestSaveTurn reason=\{refusal\.reason\} agentLimit=\{isAgentLimitRefusal\(refusal\)\} \/>\n\s*: <PayNotice refusal=\{refusal\} from="draft" retry=\{\(\) => ask\(refusal\.message,\{shown:refusal\.shown\}\)\} inline ownKey \/>\}<\/ChatTurn>/)
   const review = read('imports/ui/components/library/review/ReviewPanel.jsx')
   assert.match(review, /<PayNotice refusal=\{turn\.refusal\} from="draft" retry=\{onAgain\} inline \/>/)
   assert.match(review, /onAgain=\{\(\) => ask\(turn\.ask\)\}/)
@@ -94,11 +94,11 @@ test('only the refusing turn carries the buttons, and "Run it now" drops the she
   const workshop = read('imports/ui/components/workshop/WorkshopConversation.jsx')
   // The refusal marks its own turn; a later turn ("Which board?", "what can it do?") is never replaced by the refusal.
   // the refused request's own turn (the agent's own example keeps its mark: growth tick 26, userTurn)
-  assert.match(workshop, /append\(userTurn\(message\), \{ role: 'assistant', content: err\.reason, \.\.\.\(pays && \{ pay: true \}\), \.\.\.\(signIn && \{ signIn: true \}\) \}\)/)
+  assert.match(workshop, /append\(userTurn\(said\), \{ role: 'assistant', content: err\.reason, \.\.\.\(pays && \{ pay: true \}\), \.\.\.\(signIn && \{ signIn: true \}\) \}\)/)
   assert.match(workshop, /\.\.\.\(pay === true && \{ pay: true \}\)/)
-  // On a phone the starters make way for the refusing message's buttons.
-  assert.match(workshop, /starters=\{design\.selected \|\| design\.choice \|\| making \|\| !hold && ownButtons\(history\.at\(-1\), payRefusal\) && isPhone\(\) \? null : /)
-  assert.match(workshop, /const ownButtons = \(turn, payRefusal\) => Boolean\(turn\?\.role === 'assistant' && \(\(turn\.pay && payRefusal\) \|\| turn\.choices\?\.length \|\| turn\.boards\?\.length\)\)/)
+  // Restated (chat that flows, 2026-12-26): the starters stand in the tray under the box, which is closed once a talk goes, so
+  // nothing has to make way for the message's own buttons on a phone.
+  assert.doesNotMatch(workshop, /starters=\{/)
   const notice = read('imports/ui/components/PayNotice.jsx')
   assert.match(notice, /dropPendingRetry\(\)\s*\n\s*return retry\?\.\(\)/)
   const host = read('imports/ui/components/billing/pay/PaySheetHost.jsx')

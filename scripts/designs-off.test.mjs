@@ -8,6 +8,7 @@ import { namedKind, planKindProblem } from '../web/app/imports/api/common/start-
 import { PLAN_TOOL_NAME } from '../web/app/imports/api/common/start-interview.mjs'
 import { createStartInterview, talkPlanParameters } from '../web/app/server/start/interview-core.mjs'
 import { createCanvasConversation, sessionPrincipal } from '../web/app/server/exec/conversation.mjs'
+import { withTell } from '../web/app/server/exec/tell.mjs'
 import { renderExecTool } from '../web/app/server/actions/client-render.mjs'
 import { EXEC_LIMITS } from '../web/app/server/exec/limits.mjs'
 import { makeExecWorld } from './exec-test-world.mjs'
@@ -60,7 +61,8 @@ test('Ask Slatebox is told of no designs, whatever a slate kept from when they w
     return asked[0]
   }
   const off = await ask()
-  assert.deepEqual(off.tool.parameters, tool.parameters)
+  // (what it says of its change is asked for in every conversation, designs or not: exec/tell.mjs)
+  assert.deepEqual(off.tool.parameters, withTell(tool).parameters)
   assert.doesNotMatch(JSON.stringify([off.system, off.prompts]), /newPage|design-page/)
   assert.ok('design' in (await withDesigns(ask)).tool.parameters.properties)
 

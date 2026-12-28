@@ -61,6 +61,8 @@ import { CARD } from '../../api/common/card-tokens.mjs'
 import { lazy } from '../common/guarded'
 import { designHere } from '../../api/common/design/flag.mjs'
 import { makeAtom } from '../jotai/make.mjs'
+import TooLong from '../components/TooLong'
+import { tooLongLine } from '../../api/common/words-limit.mjs'
 
 // Import a diagram from another tool: its own chunk, loaded when someone opens it.
 const ImportDiagramDialog = lazy(() => import('../components/slate/ImportDiagramDialog'))
@@ -104,7 +106,7 @@ const rowCardSx = { ...cardSx, width: '100%', flexDirection: 'row', alignItems: 
 const cardLine = { display: 'block', color: 'text.secondary', fontSize: { xs: 14, sm: 15 }, lineHeight: 1.45, mt: { xs: .25, sm: space.hair } }
 
 /** The words typed into the served page's field (new-shell.mjs) before the app took over, so none are lost (nor when Try again started the page over). */
-const shellWords = () => { try { return String(document.querySelector('#sb-new input[name="say"]')?.value || keptShellWords()).slice(0, 1200) } catch { return '' } }
+const shellWords = () => { try { return String(document.querySelector('#sb-new input[name="say"]')?.value || keptShellWords()) } catch { return '' } }
 
 /** The answer, kept in this browser: how they started, and what they made last ("What should we make?"). Never their words. */
 function keepStart(answer, make = null) {
@@ -194,7 +196,7 @@ export default function FirstSlate() {
   const requests = useRef(new Map())
   const ran = useRef(false)
   const legendId = useId()
-  const textId = useId()
+  const textId = useId(), long = tooLongLine(text)
   const moreId = useId()
   // The person's own tiles (start.tiles.list): a guest's too, once the guest exists.
   const [tiles, setTiles] = useState([])
@@ -226,7 +228,7 @@ export default function FirstSlate() {
       // The guest is made on the click: a visitor who leaves before choosing leaves nothing behind.
       // (each wait has a limit, start-wait.mjs: past it the error says so, and Try again names the same guest and request)
       if (!Meteor.userId()) await createAnonymousUser()
-      // their own words, talked through: the slate opens with them as its first note and the agent asks before it builds
+      // their own words, talked through: an empty slate opens with them in the talk, and the agent asks before it builds
       const shareId = answer.via === 'talk'
         ? await startWait('talk', () => Meteor.callAsync(CONSTANTS.methods.firstSlate.open, { ...(answer.job ? { job: answer.job } : { text: answer.text }), requestId: requests.current.get(key) }))
         : await startWait('first', () => Meteor.callAsync(CONSTANTS.methods.firstSlate.create, {
@@ -322,11 +324,11 @@ export default function FirstSlate() {
     navigate(to, { replace: true })
   }
   // Their own words: anything structured (a launch, pipeline or budget brief, columns, steps, a list) builds at once;
-  // anything else opens a slate with their words as its first note and a conversation with the agent beside it.
+  // anything else opens an empty slate and a conversation with the agent beside it, their words its first message.
   const submitText = event => {
     event?.preventDefault()
     const words = text.trim()
-    if (!words) return
+    if (!words || long) return
     create({ text: words, via: oneDoor && textRoute(words) === 'talk' ? 'talk' : 'text' })
   }
 
@@ -542,11 +544,12 @@ export default function FirstSlate() {
         <TextField id={textId} label="Tell Slatebox what you need" inputRef={box} value={text} autoFocus={fromLink} onChange={event => setText(event.target.value)} fullWidth multiline maxRows={4}
           placeholder="e.g. Plan a launch for day 20: Design 4 days, Build 8 days after Design, QA 3 days after Build"
           onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) submitText(event) }}
-          slotProps={{ htmlInput: { enterKeyHint: 'go', maxLength: 1200, 'data-first-text': '', ...(oneDoor && { 'data-start-talk': '' }) } }}
+          slotProps={{ htmlInput: { enterKeyHint: 'go', 'aria-invalid': long ? true : undefined, 'aria-describedby': long ? textId + '-long' : undefined, 'data-first-text': '', ...(oneDoor && { 'data-start-talk': '' }) } }}
           sx={{ '& .MuiInputBase-root': { minHeight: 56, borderRadius: 3 } }} />
-        <Button type="submit" variant="contained" disableElevation disabled={!text.trim()}
+        <Button type="submit" variant="contained" disableElevation disabled={!text.trim() || Boolean(long)}
           sx={{ minHeight: 56, px: 3, borderRadius: 7, textTransform: 'none', fontWeight: 700, fontSize: 16, flex: 'none', width: { xs: '100%', sm: 'auto' }, '&:focus-visible': ring }}>Make it</Button>
       </Box>
+      <Box sx={{ mt: long ? -space.block : 0, mb: long ? space.block : 0 }}><TooLong id={textId + '-long'} line={long} /></Box>
 
       {/* phone: the jobs right under their own words, as the served page draws them (startOrder); else the two tiles first */}
       {jobsFirst ? <>{mineBlock}{jobsBlock}{extrasBlock}{quickBlock}</> : <>{extrasBlock}{quickBlock}{mineBlock}{jobsBlock}</>}

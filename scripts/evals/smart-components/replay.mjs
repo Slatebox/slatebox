@@ -86,6 +86,8 @@ export async function startReplay(appRoot = new URL('../../../web/app/', import.
     'imports/api/common/workshopRooms': { WorkshopRooms: {} },
     'imports/api/common/constants': { default: {} },
     'imports/api/common/utils': { default: { isJSON: (item) => { try { const parsed = JSON.parse(typeof item === 'string' ? item : JSON.stringify(item)); return Boolean(parsed) && typeof parsed === 'object' } catch { return false } } } },
+    // nothing is attached to these requests
+    'server/chat-files/meteor': { filesOfMessage: async () => [] },
     'server/methods/creative-slates': {
       resolvePresentationSlate: async () => ({ canEdit: true, slateBase: state.slate }),
       resolveCreativeSlate: async () => ({ canEdit: true, slateBase: state.slate }),

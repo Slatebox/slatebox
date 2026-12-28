@@ -11,9 +11,10 @@ const gallery = {
   '& .MuiChip-label': { px: 1.5 },
   '@media (max-width:379px)': { gap: .5, '& .MuiChip-label': { px: .625 } },
 }
-const compact = { display: 'flex', flexWrap: 'nowrap', gap: .5, '& .MuiChip-label': { px: 1 } }
+// (larger text makes a chip taller and may take a second row)
+const compact = { display: 'flex', flexWrap: 'wrap', gap: .5, '& .MuiChip-root': { height: 'auto', minHeight: 24 }, '& .MuiChip-label': { px: 1 } }
 
-/** The filters over the choices: All, Boards, Designs, Talks, Courses (a filter with nothing on this server is left out). */
+/** The filters over the choices: All, Boards, Designs, Slides, Courses (a filter with nothing on this server is left out). */
 export default function MakeGroups({ group, onGroup, has, big = false }) {
   return <Box role="group" aria-label="Show" sx={big ? gallery : compact}>
     {GROUPS.filter(({ id }) => has(id)).map(({ id, label }) => <Chip key={id} label={label} clickable size={big ? 'medium' : 'small'} data-make-group={id} aria-pressed={group === id}

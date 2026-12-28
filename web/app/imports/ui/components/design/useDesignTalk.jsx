@@ -1,4 +1,5 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { withPreview } from '../useWaitingPreview'
 import { Meteor } from 'meteor/meteor'
 import { SlateOperations } from 'slateboxjs'
 import { useSetAtom } from 'jotai'
@@ -24,7 +25,7 @@ import { askCutOut } from './cutout/cutoutBus.mjs'
 import { conversationOpen, currentSlateName } from '../../jotai/atoms'
 import { askForSwap } from './swapBus'
 
-// Ask Slatebox's hold on designs: what is selected, as a tag and up to four sentences; what a sentence does (talk.mjs, fetched when
+// Ask Slatebox's hold on designs: what is selected, as a tag in the message box and up to four sentences for its tray; what a sentence does (talk.mjs, fetched when
 // the slate has a page or a design is asked for); and the cards under a reply. NativeCanvasConversation.jsx puts each in a slot it has.
 const loadTalk = () => import('./talk.mjs')
 const TakesCard = lazy(() => import('./TakesCard'))
@@ -71,6 +72,9 @@ export default function useDesignTalk({ shareId, slateNow, readNodes, selection,
   const key = near && !pressed.length ? `near ${near}` : ids.join()
   const tagged = useRef([])
 
+  // the drawing that waits on a page, as the server sealed it: handed back where it has it no longer (useWaitingPreview.js)
+  const drawn = useRef(null)
+  const told = async (id, ask) => { const answer = await withPreview(shareId, drawn.current?.id === id ? drawn.current : null, ask); if (answer?.seal) drawn.current = answer; return answer }
   const open = useCallback(async () => {
     if (talk.current) return talk.current
     const mod = lib_.current ?? (lib_.current = await loadTalk())
@@ -85,7 +89,7 @@ export default function useDesignTalk({ shareId, slateNow, readNodes, selection,
       can: { cutOut: cutOutHere() }, cutOut: askCutOut, phone: () => props.current.phone, made: () => props.current.made?.() ?? null,
       prepare: (plan) => SlateOperations.designReady?.(plan),
       kit: () => Meteor.callAsync('brand.get', {}).catch(() => ({ hasKit: false })),
-      call: (...args) => Meteor.callAsync(...args),
+      call: (method, ...args) => told(args[1], () => Meteor.callAsync(method, ...args)),
       watch: watchDesign, change: setState,
       // (once the reply it is said under is there, and nothing else is being asked)
       agent(message) { const go = () => { if (!talk.current) return; if (props.current.busy) setTimeout(go, 200); else props.current.onAgent?.(message) }; setTimeout(go, 100) },
@@ -125,7 +129,7 @@ export default function useDesignTalk({ shareId, slateNow, readNodes, selection,
       starters: () => import('../../../api/common/make/starters.mjs'),
       async keep(id, n) {
         const { onKeeping: keepingHere, onStay: stay, onKeep: keptHere } = props.current
-        const keeping = Meteor.callAsync('canvasConversation.keep', shareId, id, n)
+        const keeping = told(id, () => Meteor.callAsync('canvasConversation.keep', shareId, id, n))
         keepingHere?.(keeping)
         const kept = await keeping
         markAgentKept(shareId)
@@ -219,7 +223,7 @@ export default function useDesignTalk({ shareId, slateNow, readNodes, selection,
       if (!talk.current && !engineNow?.getAllNodes?.().some(({ options }) => onDesign(options))) return null
       return (await open()).answer(message, about)
     },
-    take: async (answered, about) => (await open()).take(answered, about),
+    take: async (answered, about) => { drawn.current = answered; return (await open()).take(answered, about) },
     refused: async (error, message, about) => (on && (readyFor(error) || error?.error === 'guest') ? (await open()).refused(error, message, about) : null),
     leave() { talk.current?.drop() },
     canvas: useMemo(() => (choice ? talk.current?.canvas() ?? null : null), [choice]),
@@ -228,20 +232,13 @@ export default function useDesignTalk({ shareId, slateNow, readNodes, selection,
     room: choice || selected ? 'talk' : null,
     placeholder: choice ? (['keep', 'drawing'].includes(choice.source) ? 'Say “do it”, or what to change' : choice.source === 'ops' ? 'The first one' : 'The second one, in green') : selected ? 'Say what to change' : null,
     /** What the button says: what is typed here changes the page at once, or picks one. Nothing is a preview then. */
-    submitLabel: choice ? 'Send' : selected ? 'Change it' : undefined,
     // (once it is being kept the button is off, not gone: the line over the message box keeps its height)
     hold: waiting ? { reason: designStepWords(choice.step), actions: null } : finishing ? { reason: designStepWords(choice.step), actions: <Button size="small" disabled={choice.step === 'keep'} onClick={() => talk.current?.enough()}>Keep it as it is</Button> } : null,
-    /** The sentences and the tag above the message box. card: a card stands under the newest reply, and on a phone it needs the room. */
-    above: (send, card = false) => (selected && !choice ? <Box data-design-about="" sx={{ display: 'grid', gap: 1.25, gridTemplateColumns: 'minmax(0, 1fr)',
-      // a phone held on its side: one row that goes by sideways, or nothing was left for what is said
-      '@media (max-height:500px) and (max-width:999.98px)': { display: 'flex', alignItems: 'center', overflowX: 'auto', scrollbarWidth: 'none', '& > *': { flex: 'none' } } }}>
-      {selected.sentences.length > 0 && !(phone && card) && <Box role="group" aria-label="Changes to try" sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, '@media (max-width:599.95px)': { flexWrap: 'nowrap', overflowX: 'auto', scrollbarWidth: 'none', mx: -2.5, px: 2.5 } }}>
-        {selected.sentences.map(({ label, ask }) => <Button key={label} size="small" variant="outlined" disabled={busy || working} data-design-sentence={ask} onClick={() => send(ask)}
-          sx={{ flex: 'none', borderRadius: 5, px: 1.25, py: 0.25, minHeight: 32, fontWeight: 400, textTransform: 'none', color: 'text.primary', borderColor: 'divider' }}>{label}</Button>)}
-      </Box>}
-      <Box sx={{ display: 'flex', minWidth: 0 }}><MakeTag data-design-tag={selected.kind} onClear={() => setWhole(key)} clearLabel="Ask about the whole slate"
-        art={selected.kind === 'words' ? <Letter /> : null} thumb={selected.small ? <Suspense fallback={null}><Small page={selected.small} /></Suspense> : null}>{selected.label}</MakeTag></Box>
-    </Box> : null),
+    /** Up to four sentences that change what is selected, for the tray under the message box: { thing: 'the newsletter', sentences: [{ label, ask }] }. */
+    changes: selected && !choice && selected.sentences.length ? { thing: thingWords(selected), sentences: selected.sentences } : null,
+    /** What is selected, as a tag in the message box: × and the next message is about the whole slate. */
+    tag: selected && !choice ? <MakeTag data-design-about="" data-design-tag={selected.kind} onClear={() => setWhole(key)} clearLabel="Ask about the whole slate"
+      art={selected.kind === 'words' ? <Letter /> : null} thumb={selected.small ? <Suspense fallback={null}><Small page={selected.small} /></Suspense> : null}>{selected.label}</MakeTag> : null,
     /** What stands under a reply that changed or offers a design. */
     under: (turnId) => {
       const mine = choice?.turn === turnId ? choice : null, done = last?.turn === turnId ? last : null
@@ -276,4 +273,6 @@ const looksOf = (engine, ids) => {
   return page ? JSON.stringify(engine.getAllNodes().map(({ options: o }) => o).filter((o) => o.id === page || o.pageId === page)
     .map((o) => [o.id, o.page, o.width, o.height, o.text, o.backgroundColor, o.foregroundColor, o.fontFamily, o.fontSize, o.image, o.imageCrop, o.image && o.shape, o.image && o.vectorPath, o.artwork?.tokens])) : ''
 }
+/** What is selected, as "Change …" says it. */
+const thingWords = ({ kind, label, page }) => ({ page: `the ${String(page?.name || 'page').toLowerCase()}`, words: 'these words', photo: 'the photo', drawing: 'the drawing' }[kind] ?? (kind === 'several' ? `these ${label}` : 'this note'))
 const Letter = () => <Box sx={{ width: '100%', height: '100%', display: 'grid', placeItems: 'center', fontFamily: 'Georgia, serif', fontSize: 18, fontWeight: 700 }}>T</Box>

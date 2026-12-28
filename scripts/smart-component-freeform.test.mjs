@@ -84,7 +84,7 @@ test("with no agent, the owner's description starts a native board from its word
 
 test("the drafting agent gets the person's words; how to make a component of them is the draft's own instructions and tool", () => {
   assert.equal(builderBrief(OWNER), OWNER);
-  assert.ok(builderBrief("y".repeat(1300)).length <= 1200);
+  assert.equal(builderBrief("y".repeat(6000)).length, 6000); // Restated (6,000 characters, 2026-12-26): a message that long goes whole
   // The component tool is the lanes tool with rules: capacity, allowedLaneIds, and one-step, path and archive.
   assert.equal(componentAuthorTool.name, "draft_workshop");
   assert.ok(componentAuthorTool.parameters.properties.lanes.items.properties.capacity);

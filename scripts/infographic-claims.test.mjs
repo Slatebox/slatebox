@@ -12,7 +12,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { claimBacked, dropUnbackedProductClaims, headerCells, productsIn, tidyComparisons, tidyTimelines, withIcons } from '../web/app/server/infographics/content.mjs'
-import { comparisonAsk, compareUrlsFor, namedProducts, requestedCounts } from '../web/app/server/infographics/compare.mjs'
+import { COMPARE_BASE, comparisonAsk, compareUrlsFor, namedProducts, requestedCounts } from '../web/app/server/infographics/compare.mjs'
 import { planAdvice, planInfographic, settlePlan } from '../web/app/server/infographics/pipeline.mjs'
 import { fitOperations } from '../web/app/server/infographics/fit.mjs'
 import { gatherSources } from '../web/app/server/infographics/sources.mjs'
@@ -87,7 +87,7 @@ test('2: a brief that names Slatebox or a compared product is grounded in slateb
   assert.deepEqual(args.groundUrls, ['https://slatebox.com/compare/excalidraw/', 'https://slatebox.com/compare/tldraw/'])
   assert.ok(sourceCharsOf(args) > sourceCharsOf({ brief: BRIEF }), 'the run is priced with the pages it reads')
   const read = []
-  const { sources, warnings } = await gatherSources(args, { readUrl: async (url) => { read.push(url); if (/excalidraw/.test(url)) throw new Error('down'); return { title: 'Slatebox vs tldraw', text: COMPARE_TLDRAW } } })
+  const { sources, warnings } = await gatherSources(args, { readUrl: async (url, options) => { read.push(url); assert.deepEqual(options, url.startsWith(COMPARE_BASE) ? { ours: true } : undefined); if (/excalidraw/.test(url)) throw new Error('down'); return { title: 'Slatebox vs tldraw', text: COMPARE_TLDRAW } } })
   assert.deepEqual(read, args.groundUrls)
   assert.deepEqual(sources.map((s) => [s.kind, s.ref ?? null]), [['person', 'the person who asked'], ['url', 'https://slatebox.com/compare/tldraw/']])
   assert.deepEqual(warnings, [], 'a compare page that cannot be read is not the person\'s problem')

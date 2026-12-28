@@ -300,7 +300,7 @@ test('Ask Slatebox answers the not-here reply after the intent cards, before the
   const libraryAt = src.indexOf('const lib=await libraryModule()')
   const previewAt = src.indexOf("Meteor.callAsync(via+'.preview'")
   assert.ok(intentAt > 0 && absentAt > intentAt && libraryAt > absentAt && previewAt > libraryAt, `${intentAt} ${absentAt} ${libraryAt} ${previewAt}`)
-  assert.match(src.slice(absentAt, libraryAt), /remember\(\{id,message,reply:absent\.say\}\)\s*return replyAnswer\(absent\.say\)/)
+  assert.match(src.slice(absentAt, libraryAt), /tell\(\{reply:absent\.say\}\)\s*return replyAnswer\(absent\.say\)/) // Restated (chat that flows, 2026-12-26): tell() is remember() with this turn's own words and files
   assert.match(src.slice(absentAt - 400, absentAt), /readNodes\(\)|const absent=/)
 })
 
@@ -437,5 +437,5 @@ test('Ask Slatebox reads intents after an @mention, feedback and add-to-project,
   assert.match(chat, /if\(!integrationsOpen\) return Promise\.resolve\(\[\]\)/)
   // the card is its own chunk, and a card that settles leaves its words as the turn's reply
   assert.match(chat, /const ChatIntentCard=lazy\(\(\)=>import\('\.\/chat-cards\/index'\)\)/)
-  assert.match(chat, /onSettled=\{said=>remember\(\{id:turn\.id,message:turn\.message,reply:said\}\)\}/)
+  assert.match(chat, /onSettled=\{said=>remember\(\{\.\.\.plain\(turn\),reply:said\}\)\}/) // Restated (chat that flows, 2026-12-26): the turn keeps its files too
 })

@@ -175,9 +175,10 @@ test('no text is slow, however strange, and a long one is cut at a word and said
     for (const starter of starters) wordStarter(starter, kind, said)
     assert.ok(performance.now() - from < 500, `${JSON.stringify(text.slice(0, 20))} drawn as ${kind}: ${Math.round(performance.now() - from)} ms`)
   }
-  const long = `Spring fair, June 5, 2 pm, Town Hall. ${'We will have cakes and games for everybody. '.repeat(40)}Bring 40 chairs`
+  // Restated (6,000 characters, 2026-12-26)
+  const long = `Spring fair, June 5, 2 pm, Town Hall. ${'We will have cakes and games for everybody. '.repeat(160)}Bring 40 chairs`
   const { said } = startersFit('flyer', long, now), made = wordStarter(await loadStarter('big-words'), 'flyer', said)
   assert.equal(said.cut, true)
-  assert.match(toldOf(made), /I read the first 1,200 characters\. What comes after them is not on it\./)
+  assert.match(toldOf(made), /I read the first 6,000 characters\. What comes after them is not on it\./)
   assert.doesNotMatch(toldOf(made), /Every word/)
 })

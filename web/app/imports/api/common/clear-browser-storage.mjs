@@ -8,9 +8,11 @@ const name = (key, store) => Object.freeze({ key, store, prefix: /[:._-]$/.test(
 export const CONVERSATION_PREFIXES = Object.freeze(['slatebox:native-chat:', 'slatebox-workshop-studio:', 'slatebox-map-studio:'])
 /** A person's workshop drafts from before (sessionStorage): prefix + userId. */
 export const DRAFT_PREFIXES = Object.freeze(['slatebox.workshop.v1.', 'slatebox.map.v1.', 'slatebox.map.import.v1.', 'slatebox.release.v1.'])
+/** The change that waits for Keep in this tab, one per person, slate and panel (sessionStorage): prefix + userId + ':' … */
+export const WAITS_PREFIX = 'slatebox:waits:'
 // Words with no person in their name, which go at every Sign out (forgetWordsHere): this browser's own.
 export const DEVICE_WORDS = Object.freeze([
-  name('slatebox:class-account', 'local'), name('slatebox-agent-sign-in', 'local'), name('slatebox:ask-draft', 'local'), name('slatebox.startTalk.', 'local'),
+  name('slatebox:class-account', 'local'), name('slatebox-agent-sign-in', 'local'), name('slatebox:ask-draft', 'local'), name(WAITS_PREFIX, 'session'), name('slatebox.startTalk.', 'local'),
   name('slatebox.keptAnswers', 'session'), name('slatebox.deletingTeam', 'session'), name('sb-slate-trail', 'session'), name('sb-slate-trail-links', 'session'),
 ])
 // What goes at any end of a session, the server's too, and no function of its own clears.
@@ -25,6 +27,10 @@ const read = (storage, key) => { try { return storage?.getItem(key) ?? null } ca
 const remove = (storage, key) => { try { storage?.removeItem(key) } catch { /* storage is blocked */ } }
 const ownConversation = (userId) => (key) => CONVERSATION_PREFIXES.some((prefix) => key.startsWith(`${prefix}${userId}:`))
 const said = (value) => { try { const rows = JSON.parse(value); return Array.isArray(rows) ? rows.length > 0 : Boolean(value) } catch { return Boolean(value) } }
+
+// Whose words were cleared since this page was opened: a sign-out takes a few seconds, and a panel still open must not write them again.
+const cleared = new Set()
+export const wordsCleared = (userId) => cleared.has(userId)
 
 /** Whether this browser keeps any conversation with Slatebox for this person (for the sign-out window's line). */
 export function hasConversations(local, userId) {
@@ -42,7 +48,9 @@ export function forgetWordsHere({ local = null, session = null, userId = null, e
   const gone = []
   const drop = (storage, key) => { remove(storage, key); gone.push(key) }
   if (userId) {
+    cleared.add(userId)
     for (const key of keysOf(local)) if (ownConversation(userId)(key)) drop(local, key)
+    for (const key of keysOf(session)) if (key.startsWith(`${WAITS_PREFIX}${userId}:`)) drop(session, key)
     for (const prefix of DRAFT_PREFIXES) if (read(session, prefix + userId) !== null) drop(session, prefix + userId)
   }
   if (everyone) {

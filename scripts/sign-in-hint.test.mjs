@@ -91,6 +91,8 @@ test("the controls over the canvas's foot are seen once the slate is drawn, neve
 
 test("a board's message box does not move when the check of editing access answers: its line waits for words to send", () => {
   const talk = read('imports/ui/components/workshop/WorkshopConversation.jsx')
-  assert.match(talk, /helperText=\{access === null && request\.trim\(\) \? 'Checking editing access\. You can type while you wait\.' : undefined\}/)
-  assert.match(talk, /canSubmit=\{Boolean\(request\.trim\(\)\) && !busy && !locked && access !== null\}/)
+  // Restated (chat that flows, 2026-12-26): the line stands under the box; what is sent before the answer waits as the person's next words.
+  assert.match(talk, /notice=\{access === null && request\.trim\(\) \? 'Checking editing access\. You can type while you wait\.'/)
+  assert.match(talk, /const blocked = Boolean\(doing\) \|\| busy \|\| locked \|\| access === null/)
+  assert.match(talk, /if \(blocked \|\| running\.current\) nextWords\.hold\(request, batch\)/)
 })

@@ -3,7 +3,7 @@
 const KEY = 'slatebox:ask-draft', LIFETIME_MS = 30 * 60 * 1000
 export function keepAskDraft(shareId, words, now = Date.now()) {
   const text = String(words ?? '').trim()
-  try { if (shareId && text) localStorage.setItem(KEY, JSON.stringify({ shareId, text: text.slice(0, 1200), at: now })) } catch { /* no storage: the words stay in the conversation */ }
+  try { if (shareId && text) localStorage.setItem(KEY, JSON.stringify({ shareId, text, at: now })) } catch { /* no storage: the words stay in the conversation */ }
 }
 /** Whether words wait for this slate: Ask Slatebox opens with them. */
 export function hasAskDraft(shareId, now = Date.now()) {

@@ -6,6 +6,7 @@ import { workshopStyle } from '../../api/common/workshop-look.mjs'
 import { PREVIEW_GONE, PREVIEW_SHOWN, holdView, keptHere, letGo, previewOnShow, sheetUnderCanvas } from '../../api/client/kept-view.mjs'
 import { overCanvas, previewCamera, releaseView, viewOf } from '../common/previewCamera.mjs'
 import { LOOK, lookAt } from '../common/beforeAfter.mjs'
+import { paintGround } from '../common/previewGround.mjs'
 import { drawBoard } from './workshop/boardRender'
 
 // A preview note is drawn but not part of the slate: nobody can select, move, edit, connect or
@@ -39,6 +40,15 @@ const fontsOf = notes => [...new Set(notes.filter(({ options: o }) => o.text && 
 export default function useConversationPreview(engine, preview, { plainCards = false } = {}) {
   const shown = useRef(null)
   useEffect(() => () => { if (engine) { releaseView(engine); letGo(engine) } }, [engine])
+  // The slate's own background, where the change touches it: the whole canvas is what is looked at, with other changes or alone.
+  const background = preview?.canvas?.background ?? null
+  useEffect(() => {
+    if (!engine || !background) return undefined
+    const paint = () => paintGround(engine, background), heard = ({ detail }) => paintGround(engine, detail.at === 'before' ? null : background)
+    paint()
+    window.addEventListener(LOOK, heard)
+    return () => { window.removeEventListener(LOOK, heard); paintGround(engine, null) }
+  }, [engine, background])
   useEffect(() => {
     if (!engine || !preview || typeof engine.setDragPolicy !== 'function') return undefined
     const existing = engine.freeNodes().map(({ id, options: o }) => ({ id, x: o.x, y: o.y, width: o.width, height: o.height }))
@@ -55,6 +65,7 @@ export default function useConversationPreview(engine, preview, { plainCards = f
       console.warn('The preview could not be drawn on the canvas.', err)
       return undefined
     }
+    // (a change of the background alone has no notes to draw)
     if (!artwork.bounds) return undefined
     // A proposal for a board already here (no canvas of its own, only that board's frame) is a change, not an addition,
     // and so are drawings painted anew.
@@ -99,11 +110,23 @@ export default function useConversationPreview(engine, preview, { plainCards = f
       }
     }
 
+    // the slate's own lines that are drawn again or go: out of sight while the change is on show, each with its words and handles
+    const unlined = new Set()
+    function ownLines() {
+      for (const { parentId, id, childId } of artwork.unlined ?? []) {
+        const line = engine.nodes.one(parentId)?.connector?.getConnections?.().find(c => (id == null ? c.target?.id === childId : c.id === id))?.connectable
+        const handles = [line?.sourceHandle, line?.targetHandle].flatMap(one => [one?.element, one?.glyph])
+        for (const part of [line?.connector, line?.hitArea, line?.label, line?.labelBg, ...handles]) if (part?.node) unlined.add(part.node)
+      }
+      return unlined
+    }
+
     function look() {
+      for (const part of ownLines()) if (before) part.style.removeProperty('visibility'); else part.style.visibility = 'hidden'
       for (const id of artwork.gone ?? []) { const node = engine.nodes.one(id)?.svgGroup?.node; if (node) covered.add(node) }
       for (const under of covered) if (before) under.style.removeProperty('opacity'); else under.style.opacity = '0'
       const parts = [...owned.values()].map(node => node.svgGroup)
-      for (const [id, holder] of linked) { const line = holder.connector?.getConnections?.().find(c => c.id === id)?.connectable; parts.push(line?.connector, line?.hitArea) }
+      for (const [id, holder] of linked) { const line = holder.connector?.getConnections?.().find(c => c.id === id)?.connectable; parts.push(line?.connector, line?.hitArea, line?.label, line?.labelBg) }
       for (const part of parts) if (part?.node) part.node.style.visibility = before ? 'hidden' : ''
     }
     // (a new preview starts with what it changes, whatever the last one was looked at as)
@@ -113,16 +136,17 @@ export default function useConversationPreview(engine, preview, { plainCards = f
 
     function connect() {
       engine.withPolicyAuthority(() => {
-        for (const { holderId, targetId, association } of artwork.links) {
+        for (const { holderId, targetId, association, asIs } of artwork.links) {
           if (linked.has(association.id)) continue
           const holder = owned.get(holderId), target = owned.get(targetId) ?? engine.nodes.one(targetId)
           if (!holder?.relationships || !target?.svgGroup) continue
           holder.relationships.addAssociation(target, compat.v1AssociationToV2(association))
           linked.set(association.id, holder)
           // Dashed like the preview's outlines, and as inert as its notes: no press selects,
-          // re-plugs or deletes it (the engine does this itself for a line between two governed notes).
+          // re-plugs or deletes it (the engine does this itself for a line between two governed notes). One that was
+          // there and only leaves from another place keeps its own look.
           const line = holder.connector?.getConnections?.().find(c => c.id === association.id)?.connectable
-          line?.connector?.attr?.({ 'stroke-dasharray': '8 6', 'pointer-events': 'none', 'data-governed': 'line' })
+          line?.connector?.attr?.({ ...(!asIs && { 'stroke-dasharray': '8 6' }), 'pointer-events': 'none', 'data-governed': 'line' })
           line?.hitArea?.attr?.({ 'pointer-events': 'none' })
         }
       })
@@ -206,6 +230,7 @@ export default function useConversationPreview(engine, preview, { plainCards = f
         for (const [id, node] of owned) if (engine.nodes.one(id) === node) engine.nodes.remove(id)
       })
       for (const under of covered) under.style.removeProperty('opacity')
+      for (const part of unlined) part.style.removeProperty('visibility')
       linked.clear()
       owned.clear()
       release()

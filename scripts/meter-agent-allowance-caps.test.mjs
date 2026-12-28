@@ -157,14 +157,15 @@ test('Ask Slatebox and the board conversations keep the allowance notice in sigh
   const panel = read('web/app/imports/ui/components/ConversationPanel.jsx')
   // pinned in the composer, above the message box, outside the scrolling conversation
   assert.match(panel, /export function ConversationComposer\(\{[^}]*notice = null/)
-  assert.ok(panel.indexOf('data-composer-notice') > -1 && panel.indexOf('data-composer-notice') < panel.indexOf('<TextField inputRef={inputRef}'))
+  // Restated (chat that flows, 2026-12-26): under the box instead of over it, as nothing stands between the talk and the box.
+  assert.ok(panel.indexOf('data-composer-notice') > panel.indexOf('<InputBase inputRef={inputRef}') && panel.indexOf('<InputBase inputRef={inputRef}') > -1)
   for (const [file, refused] of [['web/app/imports/ui/components/NativeCanvasConversation.jsx', 'refusal'], ['web/app/imports/ui/components/workshop/WorkshopConversation.jsx', 'payRefusal']]) {
     const ui = read(file)
-    assert.match(ui, new RegExp(`notice=\\{agentLeft && !${refused} \\? <Typography[^>]*data-agent-left=""`), file)
+    assert.match(ui, new RegExp(`notice=\\{[\\s\\S]{0,400}?agentLeft && !${refused} \\? <Typography[^>]*data-agent-left=""`), file)
     assert.equal(ui.match(/data-agent-left=""/g).length, 1, `${file}: only the pinned notice`)
   }
   // a refusal is brought into sight, even under the empty slate's board cards (read from the top)
   const ask = read('web/app/imports/ui/components/NativeCanvasConversation.jsx')
   assert.match(ask, /useEffect\(\(\) => \{ if\(refusal && !busy\) refusalRef\.current\?\.scrollIntoView\?\.\(\{block:'nearest'\}\) \}, \[refusal, busy\]\)/)
-  assert.match(ask, /<Box ref=\{refusalRef\} aria-label="Refused request"/)
+  assert.match(ask, /<Box component="li" ref=\{refusalRef\} aria-label="Refused request"/)
 })

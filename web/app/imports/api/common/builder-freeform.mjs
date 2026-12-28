@@ -10,6 +10,7 @@ import { validateWorkshop } from 'slateboxjs/workshops/model'
 import { nativeRequestKind } from './native-canvas-conversation.mjs'
 import { noteRequest, noteRequestProblem } from './note-requests.mjs'
 import { bracketBlanks, unbracketText } from './draft-placeholders.mjs'
+import { MESSAGE_MAX, fitsWords } from './words-limit.mjs'
 
 // A grid sheet's builder (builder-grid.mjs): plugged in where it loads, so a page that reads this module for
 // builderDescription never downloads the sheet's rules.
@@ -26,7 +27,7 @@ const words = (message) => (typeof message === 'string' ? message.replace(/\s+/g
 export function builderDescription(board, message) {
   if (board?.library?.mode !== 'build' || board.creative) return false
   const text = words(message)
-  if (!text || text.length > 1200 || /[→\n]|->/.test(String(message))) return false
+  if (!text || !fitsWords(text, MESSAGE_MAX) || /[→\n]|->/.test(String(message))) return false
   // A question is asked of the library ("what can I build?"), not built.
   if (/\?$/.test(text)) return false
   if (nativeRequestKind(text) !== 'draw' || noteRequest(text) || noteRequestProblem(text)) return false
@@ -38,12 +39,12 @@ export function builderDescription(board, message) {
 const UNSPACED = /[\u0E00-\u0E7F\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF]/
 
 /**
- * What the drafting agent is given: the person's words, at most 1,200 characters (workshops.draft's limit). How to
+ * What the drafting agent is given: the person's words, all of them (words-limit.mjs). How to
  * make a component of them (cards are the pieces people move, lanes where they go, limits and rules as behavior,
  * with worked examples) is the draft's own instructions (workshop.draft.component), an administrator's to edit.
  */
 export function builderBrief(message) {
-  return words(message).slice(0, 1200)
+  return words(message)
 }
 
 const PIECE_NOUNS = ['piece', 'tile', 'block', 'brick', 'part', 'module', 'component', 'shape', 'card', 'token', 'step', 'item']

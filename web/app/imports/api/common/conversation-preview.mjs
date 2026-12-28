@@ -1,5 +1,7 @@
 import { chromeScaleAt, chromeTagScaleAt, workshopToSlate } from 'slateboxjs/workshops/model'
 import { freeRegions, overlaps, panelsOn, sameView, toScreen } from './fit-clear.mjs'
+import { listWords } from './chat-words.mjs'
+import { PANE_WORDS } from './ask-pane.mjs'
 
 /*
  * What a conversation preview draws on the canvas, before anything is kept.
@@ -88,17 +90,13 @@ export const KIT_KINDS = ['launch-plan', 'hiring-plan', 'pipeline', 'budget', 'n
  * is a map's only; a plan's is its own; a board of columns takes notes.
  */
 /**
- * The heading of a drawing's preview, after "Preview · ": a library board or a board brief added beside
- * the boards, a first-run board rebuilt in place, an interactive route, or notes for the slate.
+ * The heading of a drawing's preview on a slate that holds a board: a library board or a board brief added beside
+ * the boards, a first-run board rebuilt in place, else what it is (previewHeading).
  */
 export function drawingHeading(drawing) {
   if (drawing.replace) return 'This board, rebuilt from your words'
   if (drawing.component || drawing.beside) return (drawing.title || 'A board') + ', beside the board'
-  if (drawing.mode === 'play') return 'Interactive route'
-  if (drawing.drawing) return drawing.drawing.change ? 'This drawing, changed' : 'A drawing for the slate'
-  const count = drawing.labels?.length ?? 0
-  if (!count) return 'A drawing for the slate'
-  return count === 1 ? '1 note for the slate' : count + ' notes for the slate'
+  return previewHeading(drawing)
 }
 
 export function previewKeepSentence(draft) {
@@ -120,8 +118,9 @@ export function previewKeepSentence(draft) {
  * @param style    the workshop note style, for a workshop draft
  * @returns { notes, links, bounds, page, change } where each note is a v1 note and each link is
  *   { holderId, targetId, association } (a v1 association held by a preview note), `page` is whether it is one thing to
- *   look at whole (a flyer, a menu, one note), not a drawing to read from its start, and `change` that it only changes
- *   what is there
+ *   look at whole (a flyer, a menu, one note), not a drawing to read from its start, `change` that it only changes
+ *   what is there, and `unlined` the slate's own lines that are out of sight meanwhile, because they are drawn again (a link
+ *   that is `asIs`: a line that was there, in its own look) or go
  */
 export function previewArtwork(canvas, existing = [], style = undefined) {
   const known = new Map(existing.map(note => [note.id, note]))
@@ -147,7 +146,7 @@ export function previewArtwork(canvas, existing = [], style = undefined) {
   // several pages side by side, to choose from: each its own dashed line, and its name in place of the caption
   const designs = Array.isArray(canvas.designs) && canvas.designs.length ? canvas.designs : null
   const shown = designs ?? (around ? [around] : null)
-  const fresh = new Set(source.map(node => node.options.id))
+  const fresh = new Set(source.map(node => node.options.id)), drawnOver = new Set(changed.map(({ over }) => over))
   const notes = source.map(node => ({
     options: { ...node.options, ...(shown ? {} : provisional), id: previewId(node.options.id), ...Object.fromEntries(['pageId', 'pageSet'].filter(key => fresh.has(node.options[key])).map(key => [key, previewId(node.options[key])])) },
     relationships: { associations: [] },
@@ -170,22 +169,28 @@ export function previewArtwork(canvas, existing = [], style = undefined) {
     }
     return holderId
   }
-  const add = (parentId, association) => {
+  // (a note that changes is drawn as it will be, maybe elsewhere: its lines leave from there)
+  const here = id => fresh.has(id) || drawnOver.has(id)
+  const add = (parentId, association, asIs = false) => {
     const childId = association.childId
-    const targetId = fresh.has(childId) ? previewId(childId) : known.has(childId) ? childId : null
-    const holderId = fresh.has(parentId) ? previewId(parentId) : known.has(parentId) ? over(parentId) : null
+    const targetId = here(childId) ? previewId(childId) : known.has(childId) ? childId : null
+    const holderId = here(parentId) ? previewId(parentId) : known.has(parentId) ? over(parentId) : null
     if (!targetId || !holderId) return
-    links.push({ holderId, targetId, association: { ...association, id: previewId(association.id ?? parentId + '->' + childId), parentId: holderId, childId: targetId } })
+    links.push({ holderId, targetId, ...(asIs && { asIs }), association: { ...association, id: previewId(association.id ?? parentId + '->' + childId), parentId: holderId, childId: targetId, ...(!asIs && { lineColor: accent, lineOpacity: 0.85 }) } })
   }
   for (const node of source) for (const association of node.relationships?.associations ?? []) add(node.options.id, association)
   for (const { parentId, association } of outside) add(parentId, association)
-  for (const link of links) Object.assign(link.association, { lineColor: accent, lineOpacity: 0.85 })
+  // the slate's own lines that will not be as they are
+  const lines = (canvas.lines ?? []).filter(({ parentId }) => known.has(parentId))
+  const fromHere = links.length
+  for (const { parentId, association } of lines) if (association) add(parentId, association, true)
+  const unlined = lines.map(({ parentId, id, childId }) => ({ parentId, id, childId }))
   const drawn = shown ? shown.map(one => ({ x: one.x - 10, y: one.y - 10, width: one.width + 20, height: one.height + 20 })) : [...notes.filter(note => !note.overlay).map(note => frame(note.options)), ...gone.map(id => { const { x, y, width, height } = known.get(id); return { x: finite(x), y: finite(y), width: finite(width), height: finite(height) } })]
   const bounds = boundsOf(drawn) ?? boundsOf(notes.map(note => frame(note.options)))
   // One of its notes is as large as all of it, or it has pages (design-draft.mjs PAGE_ID).
   const page = Boolean(designs) || drawn.some(f => f.x <= bounds.x + 1 && f.y <= bounds.y + 1 && f.x + f.width >= bounds.x + bounds.width - 1 && f.y + f.height >= bounds.y + bounds.height - 1) ||
     source.some(node => String(node.options.id).startsWith('design-page'))
-  return { notes, links, bounds, page, ...(names.length && { caption: names[0] }), ...(gone.length && { gone }), ...(changed.length + gone.length > 0 && !source.length && !links.length && { change: true }) }
+  return { notes, links, bounds, page, ...(names.length && { caption: names[0] }), ...(gone.length && { gone }), ...(unlined.length && { unlined }), ...(changed.length + gone.length + unlined.length > 0 && !source.length && !fromHere && { change: true }) }
 }
 
 /** The names over pages that wait to be chosen, and "Yours" over the one they were made from: as large as can be read with those pages in view. */
@@ -342,17 +347,43 @@ export function previewShown(whole, focus, view, { margin = 24, readable = READA
 }
 
 // ---- What the chat says of a preview (NativeCanvasConversation): pure, so the page and the tests read the same ----
-const BOARD_NAMES = { 'launch-plan': 'Launch plan', pipeline: 'Sales pipeline', budget: 'Budget', grid: 'Printable page' }
+const BOARD_NAMES = { 'launch-plan': 'A launch plan', 'hiring-plan': 'A hiring plan', pipeline: 'A sales pipeline', budget: 'A budget', grid: 'A printable page' }
 
-const drawings = (n) => (n === 1 ? '1 drawing' : `${n} drawings`)
+const counted = (n, word) => `${n} ${n === 1 ? word : word + 's'}`
+const LEN = 80
+const plainOf = (text) => String(text ?? '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
 
-/** Where to look, and what Keep does. A design's drawings painted anew (`repaints`) are changed, never added. */
-export function previewShownLine(draft) {
-  if (draft?.run) return 'Shown on the canvas as it will be. Nothing is added until you keep it.'
-  if (!draft?.repaints && draft?.what?.length && !draft.canvas?.nodes?.length) return draft.canvas ? 'Shown on the canvas as it would be. Nothing changes until you keep it.' : 'Nothing changes until you keep it.'
-  if (!draft?.repaints) return 'Shown on the canvas with dashed outlines. Nothing is added until you keep it.'
-  return `Shown on the canvas in ${draft.repaints === 1 ? 'its' : 'their'} new colors, with dashed outlines. Nothing changes until you keep it.`
+/** What a page says largest: the name a person would call it by ("January Sledding Tournament"); '' when nothing stands out. */
+function largestWords(draft) {
+  const words = (draft.canvas?.nodes ?? []).map(({ options: o }) => ({ text: plainOf(o?.text), size: Number(o?.fontSize) || 0 })).filter(({ text }) => text)
+  if (words.length < 2) return ''
+  const [first, second] = [...words].sort((a, b) => b.size - a.size)
+  return first.size > second.size && first.text.length <= LEN ? first.text : ''
 }
+
+/** Whether what is shown is more than one thing: "They are on the slate", not "It is". */
+const several = (draft) => Boolean(draft.repaints ? draft.repaints > 1 : !draft.drawing && !draft.run && !draft.component && draft.mode !== 'play' && !draft.links && !draft.canvas?.workshop && !draft.imported && draft.format !== 'design'
+  && ((draft.changes?.length ?? 0) + (draft.removed?.length ?? 0) > 1 || (draft.canvas?.nodes?.length ?? draft.labels?.length ?? 0) > 1))
+
+/** Whether a change can't be looked at before it is kept: more notes at once than are drawn, or nothing the page could draw. */
+const cannotShow = (draft) => Boolean(draft?.canvas?.unseen || (draft?.canvas === null && [draft.changes, draft.removed, draft.what, draft.labels].some((list) => list?.length > 0)))
+/**
+ * Where to look, and what to do with it: keep it, or say what to change (the message box takes that while it waits). `tell`: what the
+ * agent says of its change (server/exec/tell.mjs); `change`: a design or a picture changed by the person's words, in one sentence.
+ */
+export function previewShownLine(draft) {
+  const [it, are] = several(draft) ? ['them', 'They are'] : ['it', 'It is']
+  const then = `Keep ${it}, or tell me what to change.`
+  const said = asStop(draft?.change || draft?.tell || '')
+  if (cannotShow(draft)) return `${said ? `${said} ` : ''}I can’t show you this one on the slate before you keep it${draft.canvas?.unseen ? `: ${draft.canvas.unseen} notes change at once` : ''}. You can take it back afterwards. ${then}`
+  if (said) return `${said} ${then}`
+  // (what it does to what was there stands under it: PreviewChanges)
+  if (draft?.revised) return `${draft.what?.length ? 'Here it is with that change.' : 'Changed.'} ${then}`
+  if (draft?.mode === 'play' && !draft.component) return `Try it on the slate. ${then}`
+  if (draft?.repaints) return `${are} on the slate in ${draft.repaints === 1 ? 'its' : 'their'} new colors. ${then}`
+  return `${are} on the slate to look at. ${then}`
+}
+const asStop = (text) => (!String(text).trim() ? '' : /[.!?…。！？]["”’)]*$/.test(String(text).trim()) ? String(text).trim() : `${String(text).trim()}.`)
 
 /**
  * Whether a preview holds nothing at all: no note, line, board or picture, and no change. It is never offered to keep (Keep
@@ -360,28 +391,45 @@ export function previewShownLine(draft) {
  */
 export function previewIsEmpty(draft) {
   if (!draft || draft.reply || draft.run || draft.action || draft.component || draft.beside || draft.replace || draft.imported || draft.drawing || draft.picker || draft.repaints || draft.mode === 'play') return false
+  if (draft.nothing) return true
   const canvas = draft.canvas ?? {}
-  return !draft.links && !canvas.workshop && ![draft.labels, draft.changes, draft.removed, canvas.nodes, canvas.links, canvas.changed].some((list) => list?.length > 0)
+  return !draft.links && !canvas.workshop && !canvas.background && ![draft.labels, draft.changes, draft.removed, draft.what, canvas.nodes, canvas.links, canvas.changed, canvas.gone, canvas.lines].some((list) => list?.length > 0)
 }
-/** What Keep says of a preview that was made for the slate as it was before somebody changed it. */
-export const KEEP_GONE = 'Your slate changed after this preview, so nothing was added. Ask again and it is made for the slate as it is now.'
+/** Why a preview can't be kept, by what came back; it stays in the talk, and is made again with one press or in other words. */
+export const KEEP_WHY = Object.freeze({
+  stale: 'Your slate changed after this preview, so it is no longer shown.',
+  gone: 'I no longer have this one, so I can’t keep it. Your slate is as it was, and I can make it again.',
+  refused: 'The slate didn’t take this one, so nothing was added. I can make it again.',
+})
+/** Which of those an error of Keep is ('stale' | 'gone' | 'refused'), or null: anything else can simply be tried again. */
+export const keepProblem = (error) => (Object.hasOwn(KEEP_WHY, error?.error ?? '') ? error.error : null)
 export const NOTHING_MADE = 'Nothing came of that, so there is nothing to keep and your slate is as it was. Say it another way, or try again.'
 
-/**
- * The preview's heading: who made it (the agent, or Slatebox from the words) and what it is. A smart component
- * described on a builder slate (`smart`) is named as one, with its title.
- */
+/** The preview's heading: what it is, in the words a person would use. Never who made it, never a count of nothing. */
 export function previewHeading(draft) {
-  const who = draft.provider === 'ai' ? 'Agent preview' : 'Preview'
-  if (draft.repaints) return `${who} · ${drawings(draft.repaints)} in the design’s colors`
-  if (draft.smart) return `${who} · Smart component${draft.title ? ' · ' + draft.title : ''}`
-  if (draft.component) return `${who} · ${draft.title}`
-  if (draft.drawing) return `${who} · ${draft.drawing.change ? 'Changed drawing' : 'Drawing'}`
-  if (draft.format === 'design') return `${who} · ${draft.title ? draft.title[0].toUpperCase() + draft.title.slice(1) : 'Design'}`
-  const what = BOARD_NAMES[draft.format] ?? (draft.format === 'lanes' ? 'Workshop' : draft.mode === 'play' ? 'Interactive route' : 'Drawing')
-  const links = draft.format !== 'lanes' && !BOARD_NAMES[draft.format] ? ` · ${draft.links} ${draft.links === 1 ? 'connection' : 'connections'}` : ''
-  return `${who} · ${what}${links}`
+  if (draft.repaints) return `${counted(draft.repaints, 'drawing')} in the design’s colors`
+  if (draft.imported) return `${draft.imported.name || 'An imported drawing'}, as ${[draft.imported.notes && counted(draft.imported.notes, 'note'), draft.imported.lines && counted(draft.imported.lines, 'line')].filter(Boolean).join(' and ') || 'a drawing'}`
+  if (draft.format === 'design') {
+    const kind = plainOf(draft.title) || 'design', name = largestWords(draft)
+    return `${an(kind)}${name ? `: ${name}` : ''}`
+  }
+  if (draft.drawing) {
+    const name = plainOf(draft.labels?.[0])
+    if (draft.drawing.change) return `${name || 'The drawing'}, changed`
+    return name ? `A drawing: ${name}` : 'A drawing'
+  }
+  if (draft.smart || draft.component) return `A board${draft.title ? `: ${draft.title}` : ''}`
+  if (BOARD_NAMES[draft.format]) return `${BOARD_NAMES[draft.format]}${draft.title ? `: ${draft.title}` : ''}`
+  if (draft.format === 'lanes') return `A board${draft.labels?.length ? ` with ${listWords(draft.labels.slice(0, 6))}` : ''}`
+  if (draft.mode === 'play') return `A route you can play${draft.labels?.length ? `: ${draft.labels.length > 5 ? `${draft.labels[0]} to ${draft.labels.at(-1)}, ${draft.labels.length} steps` : draft.labels.join(' → ')}` : ''}`
+  const notes = draft.canvas?.nodes?.length ?? draft.labels?.length ?? 0, touched = (draft.changes?.length ?? 0) + (draft.canvas?.nodes?.length ? 0 : draft.canvas?.changed?.length && !draft.changes?.length ? draft.canvas.changed.length : 0)
+  if (notes && draft.links) return `A drawing with ${counted(notes, 'note')} and ${counted(draft.links, 'line')}`
+  if (notes) return counted(notes, 'note')
+  if (touched) return `Changes to ${counted(touched, 'note')}`
+  if (draft.removed?.length) return `Takes away ${counted(draft.removed.length, 'note')}`
+  return draft.links ? counted(draft.links, 'line') : 'A drawing'
 }
+const an = (kind) => { const low = /^[A-Z][a-z]/.test(kind) ? kind[0].toLowerCase() + kind.slice(1) : kind; return `${/^[aeiou]/i.test(low) ? 'An' : 'A'} ${low}` }
 
 /** The preview's sentence of what was made (the server's `said`), ending once with a full stop; null without one. */
 export function previewSaidLine(draft) {
@@ -396,4 +444,15 @@ export const previewCheck = (draft) => draft?.warnings?.find(({ rule }) => rule 
 /** Whether the preview asks for cards after Keep: only a board of lanes that comes with none. */
 export function previewAsksForCards(draft) {
   return draft.format === 'lanes' && !draft.component && !draft.canvas?.workshop?.cards?.length
+}
+
+/** What the talk remembers of a preview that is no longer its newest answer: what it was, and what was said of it. */
+export const previewSaid = (draft, heading = previewHeading(draft)) => [`${heading}.`, asStop(draft.tell || (draft.change && draft.change !== PANE_WORDS.undone ? draft.change : ''))].filter(Boolean).join(' ')
+
+/** Whether a waiting change can be played (ui/components/presentations/previewPlay.mjs): one of a slate somebody presents, or that is asked for as a presentation, or slides. */
+export function canPlay(draft) {
+  const canvas = draft?.canvas
+  if (!canvas || canvas.workshop || canvas.design || canvas.designs || canvas.unseen) return false
+  if (!canvas.background && ![canvas.nodes, canvas.changed, canvas.gone, canvas.lines].some((list) => list?.length > 0)) return false
+  return Boolean(draft.present || draft.presented || (canvas.nodes ?? []).filter(({ options }) => options?.page && typeof options.page === 'object').length > 1)
 }

@@ -15,6 +15,7 @@
 //   it is drafted by the agent (needsDrafting), never read as notes typed out, a board, a workshop, a recipe
 //   or a library entry (scripts/agent-starters.test.mjs checks each against those readers).
 // Plain data, shared by the page and the tests.
+import { MESSAGE_MAX, fitsWords } from './words-limit.mjs'
 
 export const STARTER_SEEN_PREFIX = 'slatebox:agent-starters:'
 export const starterSeenKey = (shareId) => STARTER_SEEN_PREFIX + shareId
@@ -179,7 +180,7 @@ const QUESTION = /^(?:what|why|how|which|who|whom|whose|when|where|is|are|was|we
 /** Whether a typed message asks the board for a change (an imperative, not a question). */
 export function asksForChange(message) {
   const words = String(message ?? '').trim().replace(/^["'“‘]+/, '')
-  if (!words || words.length > 1200) return false
+  if (!words || !fitsWords(words, MESSAGE_MAX)) return false
   // "Can you add …" asks for a change; a sentence ending with a question mark that is not one ("what if we …?") does not
   if (QUESTION.test(words)) return false
   if (/\?\s*$/.test(words) && !/^(?:please\s+)?(?:can|could|would|will)\s+you\b/i.test(words)) return false

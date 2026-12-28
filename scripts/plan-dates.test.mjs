@@ -69,5 +69,5 @@ test("the chat's library add dates the plan it previews, so Keep keeps that date
   const preview = readFileSync(new URL("../web/app/server/methods/native-conversation.js", import.meta.url), "utf8");
   assert.match(preview, /if\(draft\.component\) draft=\{\.\.\.draft,workshop:datedLaunchPlan\(draft\.workshop,message\)\}/);
   // Dated before the preview is stored: Keep saves p.draft.workshop, the board the preview showed.
-  assert.ok(preview.indexOf("datedLaunchPlan(draft.workshop,message)") < preview.indexOf("this.connection.slateboxNativeCanvasDraft={"));
+  assert.ok(preview.indexOf("datedLaunchPlan(draft.workshop,message)") < preview.indexOf("holding.hold(this.connection,KEY,{id,"));
 });

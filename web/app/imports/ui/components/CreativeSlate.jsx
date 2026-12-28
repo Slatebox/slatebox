@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react'
+import React, { Suspense, useRef, useState } from 'react'
 import { CreativeStates } from '../../api/client/creativeSlateStates'
 import { Meteor } from 'meteor/meteor'
 import createAnonymousUser from '../../api/client/createAnonymousUser'
@@ -10,10 +10,14 @@ import Typography from '@mui/material/Typography'
 import { creativeSlates } from '../../api/common/creativeSlates.mjs'
 import { guestRefusal } from '../../api/common/guest-refusal.mjs'
 
-import SceneConversation from './SceneConversation'
+import { lazyInside as lazy } from '../common/guarded'
 import MoonGallerySlate from './MoonGallerySlate'
 import DarkroomSlate from './DarkroomSlate'
 import OfflineHandoffSlate from './OfflineHandoffSlate'
+
+// Its message box is Ask Slatebox's own, which stays out of the canvas's chunk.
+const SceneConversation = lazy(() => import('./SceneConversation'))
+SceneConversation.what = 'The conversation'
 
 // The boards that fill the page themselves. A workshop is drawn on the slate's own canvas (Canvas.jsx).
 const boards = new Map([
@@ -85,10 +89,10 @@ export default function CreativeSlate({ shareId, readOnly = false, guestAdmitted
     {!editable && !state.canJoin && !readOnly && <Typography variant="body2" sx={{ mb: 1 }}>View only</Typography>}
     <Board onEditPrint={field=>setSelectedPrint({shareId,field})}
       value={currentPreview && currentPreview.revision===state.revision ? currentPreview.model : model} readOnly={!editable || saving || Boolean(currentPreview)} revision={state.revision} onChange={(next, baseRevision) => save(next, baseRevision)} onExitPresentation={onExitPresentation} />
-    {editable && !onExitPresentation && <SceneConversation key={shareId + ':' + (selectedPrint?.shareId===shareId ? selectedPrint.field : '')}
+    {editable && !onExitPresentation && <Suspense fallback={null}><SceneConversation key={shareId + ':' + (selectedPrint?.shareId===shareId ? selectedPrint.field : '')}
       model={model} config={config} revision={state.revision} saving={saving} preview={currentPreview}
       setPreview={proposal=>setScenePreview(proposal ? {...proposal,shareId} : null)}
-      selected={selectedPrint?.shareId===shareId ? selectedPrint.field : null} onClear={()=>setSelectedPrint(null)} save={save}/>}
+      selected={selectedPrint?.shareId===shareId ? selectedPrint.field : null} onClear={()=>setSelectedPrint(null)} save={save}/></Suspense>}
     {editable && undo?.shareId === shareId && undo.revision === state.revision &&
       <Button size="small" disabled={saving} onClick={() => save(undo.previous, undo.revision, true)}>
         Undo last change

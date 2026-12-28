@@ -30,6 +30,7 @@ import { checkContent } from '../../imports/api/common/infographics/model.mjs'
 import { themeById } from '../../imports/api/common/infographics/themes.mjs'
 import { infographicsConfig } from './config.mjs'
 import { InfographicError } from './pipeline.mjs'
+import { COMPARE_HOSTS } from './compare.mjs'
 import { HERO_QUALITY, HERO_WORDS } from './hero.mjs'
 import { capsFor, costWords, runEstimate } from './cost.mjs'
 import { snapshotHolder } from '../ai-control/index.mjs'
@@ -69,8 +70,8 @@ const routeOf = (userId, which) => resolveRequestConnection({ feature: REQUEST_F
 const priceOf = (chosen) => aiPrice(typeof chosen?.connection?.model === 'string' && chosen.connection.model.trim() ? chosen.connection.model : null, chosen?.scope === 'server' ? { provider: chosen.provider } : null)
 
 /** A page at a public https address, as text (the safe fetcher: public addresses, redirects checked, capped). */
-async function readUrl(url) {
-  const fetched = await safeFetch(url, { contentTypes: PAGE_TYPES, maxBytes: 1.5 * 1024 * 1024, timeoutMs: 10000, userAgent: SITE_USER_AGENT })
+async function readUrl(url, { ours = false } = {}) {
+  const fetched = await safeFetch(url, { ...(ours && { allowHosts: COMPARE_HOSTS }), contentTypes: PAGE_TYPES, maxBytes: 1.5 * 1024 * 1024, timeoutMs: 10000, userAgent: SITE_USER_AGENT })
   return readApart('words', { bytes: fetched.bytes, contentType: fetched.contentType })
 }
 

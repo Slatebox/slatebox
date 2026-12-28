@@ -1,0 +1,585 @@
+// A preview that waits is changed by words, in the page (rulings 3 and 5): the real panels of a plain slate and of a slate with
+// boards, with the server's answers stood in for. chat-revise.test.mjs has the server's half.
+import './pay-sheet-render-hooks.mjs'
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { absent } from './dom-assert.mjs'
+import { createRequire, registerHooks } from 'node:module'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+
+const app = fileURLToPath(new URL('../web/app', import.meta.url))
+// Meteor packages the render hooks have no stand-in for answer whatever is asked of them with nothing.
+const BARE = new Set(['meteor/meteor', 'meteor/react-meteor-data', 'meteor/mongo', 'meteor/tracker', 'meteor/random'])
+globalThis.__nothing = new Proxy(function () {}, { get: (_t, key) => (key === 'then' ? undefined : key === Symbol.toPrimitive ? () => '' : globalThis.__nothing), apply: () => globalThis.__nothing, construct: () => globalThis.__nothing })
+const nothing = (specifier, parent) => {
+  const source = parent?.startsWith('file:') ? readFileSync(fileURLToPath(parent), 'utf8') : ''
+  const names = [...source.matchAll(new RegExp(`import\\s*(?:\\w+\\s*,\\s*)?\\{([^}]*)\\}\\s*from\\s*['"]${specifier}['"]`, 'g'))].flatMap((m) => m[1].split(',').map((n) => n.trim().split(/\s+as\s+/)[0])).filter(Boolean)
+  return 'data:text/javascript,' + encodeURIComponent([...new Set(names)].map((n) => `export const ${n} = globalThis.__nothing;`).join('') + 'export default globalThis.__nothing;')
+}
+const TRACKER = 'data:text/javascript,' + encodeURIComponent('export const Tracker = { autorun: (fn) => { const c = { stop() {}, firstRun: true }; fn(c); return c }, nonreactive: (fn) => fn(), Dependency: class { depend() {} changed() {} } }')
+// The app's Meteor: what the test answers, and nothing for the rest.
+globalThis.__meteor = new Proxy({
+  isClient: true, isServer: false, startup() {}, userId: () => 'ada', user: () => ({ _id: 'ada', profile: { name: 'Ada' } }), settings: { public: {} },
+  callAsync: (...args) => globalThis.__paySheetTest.call(...args), subscribe: () => ({ ready: () => true, stop() {} }),
+  status: () => ({ connected: true, status: 'connected' }), setTimeout, clearTimeout, setInterval, clearInterval, absoluteUrl: (path = '') => `http://localhost/${path}`,
+  Error: class extends Error { constructor(error, reason) { super(reason || error); this.error = error; this.reason = reason } },
+}, { get: (target, key) => (key in target ? target[key] : globalThis.__nothing) })
+registerHooks({
+  resolve(specifier, context, next) {
+    if (specifier === 'meteor/meteor') return { url: 'data:text/javascript,export const Meteor = globalThis.__meteor', shortCircuit: true }
+    if (specifier === 'meteor/tracker') return { url: TRACKER, shortCircuit: true }
+    if (/^meteor\//.test(specifier) && !BARE.has(specifier)) return { url: nothing(specifier, context.parentURL), shortCircuit: true }
+    if (/\.css$/.test(specifier)) return { url: 'data:text/javascript,', shortCircuit: true }
+    if (specifier.startsWith('/imports/')) {
+      for (const ext of ['', '.mjs', '.js', '.jsx', '/index.jsx', '/index.js']) {
+        const file = app + specifier + ext
+        if (existsSync(file) && statSync(file).isFile()) return { url: pathToFileURL(file).href, shortCircuit: true }
+      }
+    }
+    return next(specifier, context)
+  },
+})
+const appRequire = createRequire(new URL('../web/app/package.json', import.meta.url))
+const { JSDOM } = await import(pathToFileURL(appRequire.resolve('jsdom')).href)
+const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/canvas/x', pretendToBeVisual: true })
+const win = dom.window
+for (const k of ['window', 'document', 'navigator', 'localStorage', 'sessionStorage', 'HTMLElement', 'Element', 'Node', 'SVGElement', 'DocumentFragment', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame', 'MouseEvent', 'Event', 'CustomEvent', 'KeyboardEvent', 'MutationObserver'])
+  Object.defineProperty(globalThis, k, { value: win[k], configurable: true, writable: true })
+win.matchMedia = (query) => ({ matches: false, media: query, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} })
+globalThis.matchMedia = win.matchMedia
+win.Element.prototype.scrollIntoView = () => {}
+globalThis.ResizeObserver = win.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} }
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+// Drawings are part of the design studio (design/parts.mjs): on here, as on a server that turned it on.
+process.env.SLATEBOX_DESIGN = '1'
+
+const calls = []
+const note = (id, text, x) => ({ options: { id, text, xPos: x, yPos: 0, width: 160, height: 80 } })
+const preview = (id, names, more = {}) => ({ id, mode: 'draw', format: 'notes', provider: 'ai', title: null, labels: names, links: 0, changes: [], removed: [], warnings: [], calls: [],
+  canvas: { nodes: names.map((name, i) => note('n' + i, name, i * 200)) }, ...more })
+let failing = false
+const revised = []
+let first = null
+const answers = {
+  'workshops.account': () => ({ canGenerate: true }),
+  'canvasConversation.preview': async (...params) => {
+    const view = params.at(-1)
+    if (!view?.revise) return first?.(...params) ?? preview('first', ['Plan', 'Ship'])
+    revised.push([params[1], view.revise])
+    if (failing) throw Object.assign(new Error('no'), { error: 'unavailable', reason: 'The agent could not do that.' })
+    return preview('second', ['Plan', 'Test', 'Ship'], { before: true, change: 'A test step stands before Ship' })
+  },
+  'canvasConversation.unrevise': async () => true,
+  'canvasConversation.keep': async () => ({ revisions: [], nativeConversationRevision: 2 }),
+}
+globalThis.__paySheetTest = {
+  settings: { public: {} }, userId: () => 'ada', user: () => ({ _id: 'ada', profile: { name: 'Ada' } }), subscribe: () => ({ ready: () => true }), watch: () => () => {},
+  call: async (name, ...args) => { calls.push([name, ...args]); return answers[name] ? answers[name](...args) : undefined },
+}
+const React = (await import('app:react')).default
+const { act } = await import('app:react')
+const { createRoot } = await import('app:react-dom/client')
+const { MemoryRouter } = await import('app:react-router')
+const { getDefaultStore } = await import('app:jotai')
+const { agentStarterRun, conversationHolds } = await import('../web/app/imports/ui/jotai/atoms.js')
+await import('../web/app/imports/ui/studioParts.js') // drawings are on: the studio's part is beside the page's (withStudio.mjs)
+const { default: Panel } = await import('../web/app/imports/ui/components/NativeCanvasConversation.jsx')
+
+const { default: BoardPanel } = await import('../web/app/imports/ui/components/workshop/WorkshopConversation.jsx')
+
+const { forgetWordsHere } = await import('../web/app/imports/api/common/clear-browser-storage.mjs')
+const settle = async (until) => {
+  for (let i = 0; i < 100; i++) {
+    await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 10) }) })
+    if (until()) return
+  }
+  assert.fail(`never came: ${until}\n${document.body.textContent.slice(0, 600)}`)
+}
+const button = (name) => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === name)
+
+const props = { shareId: 'share1', readNodes: () => '[]', onClose() {}, onKeep() {}, onKept() {}, onPreview() {} }
+// a board's own state, as the page holds it (useWorkshop): nothing selected, focused or previewed
+const { createLaneWorkshop, createWorkshopMap } = await import('slateboxjs/workshops/model')
+const map = { boardId: 'b1', model: createWorkshopMap(), revision: 1, preview: null, setPreview() {}, selection: null, clearSelection() {}, focus: false, save: async () => true, toCanvas: (p) => p, reshape: async () => true }
+const second = { ...map, boardId: 'b2', model: { ...createWorkshopMap(), title: 'Second' } }
+const panels = [
+  ['on a plain slate', Panel, { ...props, board: { _id: 's1', shareId: 'share1', nodes: [], options: {} } }],
+  ['beside boards', BoardPanel, { ...props, board: map, boards: [map, second], onChangeBoard() {} }],
+]
+const words = () => document.querySelector('[data-conversation]').textContent
+const say = async (text) => {
+  const box = document.querySelector('textarea[aria-label="Message Slatebox"]')
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(win.HTMLTextAreaElement.prototype, 'value').set.call(box, text)
+    box.dispatchEvent(new win.Event('input', { bubbles: true }))
+  })
+  await act(async () => { box.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })) })
+}
+const named = (name) => calls.filter(([called]) => called === name)
+
+for (const [where, View, given] of panels) {
+  test(`${where}: words change the preview that waits, a change that fails leaves it, one step back, and "keep it" is the button`, async (t) => {
+    calls.length = 0; revised.length = 0; failing = false; localStorage.clear()
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = createRoot(host)
+    t.after(async () => { await act(async () => root.unmount()); host.remove() })
+    await act(async () => root.render(React.createElement(MemoryRouter, null, React.createElement(View, given))))
+    await act(async () => getDefaultStore().set(agentStarterRun, { nonce: where, shareId: 'share1', text: 'draw a flow from plan to ship' }))
+    await settle(() => button('Keep changes'))
+    assert.equal(document.querySelectorAll('[data-preview-card]').length, 1)
+    assert.doesNotMatch(words(), /connection|Agent preview/)
+
+    await say('add a test step before Ship')
+    await settle(() => /A test step stands before Ship/.test(words()))
+    assert.deepEqual(revised, [['add a test step before Ship', 'first']])
+    assert.equal(document.querySelectorAll('[data-preview-card]').length, 1, 'one card, the newest')
+    assert.equal(words().split('add a test step before Ship').length, 2, 'said once, as typed')
+
+    failing = true
+    await say('make it round')
+    await settle(() => /still the one you saw/.test(words()))
+    assert.equal(button('Keep changes').disabled, false)
+    failing = false
+
+    await say('undo that')
+    await settle(() => named('canvasConversation.unrevise').length === 1)
+    await settle(() => /This is the one from before/.test(words()))
+    assert.equal(revised.length, 2, 'going back asks no agent')
+
+    const asked = named('canvasConversation.preview').length
+    await say('keep it')
+    await settle(() => named('canvasConversation.keep').length === 1)
+    await settle(() => !button('Keep changes'))
+    assert.equal(named('canvasConversation.preview').length, asked, 'a yes asks no agent')
+    assert.equal(named('canvasConversation.keep')[0][2], 'first', 'the one before the change')
+  })
+
+  test(`${where}: words still being written stay in the message box when the preview is kept or discarded with its button`, async (t) => {
+    localStorage.clear()
+    const box = () => document.querySelector('textarea[aria-label="Message Slatebox"]')
+    const write = (text) => act(async () => {
+      Object.getOwnPropertyDescriptor(win.HTMLTextAreaElement.prototype, 'value').set.call(box(), text)
+      box().dispatchEvent(new win.Event('input', { bubbles: true }))
+    })
+    for (const [i, way] of ['Keep changes', 'Discard preview'].entries()) {
+      calls.length = 0; revised.length = 0; failing = false
+      const host = document.createElement('div')
+      document.body.appendChild(host)
+      const root = createRoot(host)
+      t.after(async () => { await act(async () => root.unmount()); host.remove() })
+      await act(async () => root.render(React.createElement(MemoryRouter, null, React.createElement(View, given))))
+      await act(async () => getDefaultStore().set(agentStarterRun, { nonce: where + way, shareId: 'share1', text: 'draw a flow from plan to ship' }))
+      await settle(() => button('Keep changes'))
+      assert.equal(box().value, '', 'what was asked has left the box')
+      await write('and then a step for')
+      await act(async () => { button(way).dispatchEvent(new win.MouseEvent('click', { bubbles: true })) })
+      await settle(() => !button('Keep changes'))
+      if (!i) assert.equal(named('canvasConversation.keep').length, 1)
+      assert.equal(box().value, 'and then a step for', way)
+      await act(async () => root.unmount())
+      host.remove()
+    }
+  })
+
+  test(`${where}: while it is changed, the one shown is kept with one press, and the change that comes later adds nothing`, async (t) => {
+    calls.length = 0; revised.length = 0; failing = false; localStorage.clear()
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = createRoot(host), answer = answers['canvasConversation.preview']
+    let go
+    t.after(async () => { answers['canvasConversation.preview'] = answer; await act(async () => root.unmount()); host.remove() })
+    await act(async () => root.render(React.createElement(MemoryRouter, null, React.createElement(View, given))))
+    await act(async () => getDefaultStore().set(agentStarterRun, { nonce: where + 1, shareId: 'share1', text: 'draw a flow from plan to ship' }))
+    await settle(() => button('Keep changes'))
+    answers['canvasConversation.preview'] = async (...params) => { await new Promise((resolve) => { go = resolve }); return answer(...params) }
+    await say('add a test step before Ship')
+    await settle(() => go)
+    assert.deepEqual([button('Keep changes').disabled, button('Discard preview').disabled], [false, false])
+    await act(async () => { button('Keep changes').dispatchEvent(new win.MouseEvent('click', { bubbles: true })) })
+    await settle(() => named('canvasConversation.keep').length === 1 && !button('Keep changes'))
+    assert.equal(named('canvasConversation.keep')[0][2], 'first')
+    await act(async () => go())
+    await settle(() => true)
+    assert.ok(!button('Keep changes'), 'the late one is not shown')
+  })
+
+  test(`${where}: "discard it" is the button, and another thing asked for is said, not made on top`, async (t) => {
+    calls.length = 0; revised.length = 0; failing = false; localStorage.clear()
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = createRoot(host)
+    t.after(async () => { await act(async () => root.unmount()); host.remove() })
+    await act(async () => root.render(React.createElement(MemoryRouter, null, React.createElement(View, given))))
+    await act(async () => getDefaultStore().set(agentStarterRun, { nonce: where + 2, shareId: 'share1', text: 'draw a flow from plan to ship' }))
+    await settle(() => button('Keep changes'))
+    await say('now make a poster for the launch')
+    await settle(() => document.querySelector('[data-answers]'))
+    assert.deepEqual(revised, [])
+    assert.equal(document.querySelectorAll('[data-preview-card]').length, 1, 'it still waits')
+    assert.deepEqual([...document.querySelectorAll('[data-answers] button')].map((b) => b.textContent), ['Keep it and make the poster', 'Drop it and make the poster', 'Stay with this one'])
+    absent(document, '[data-keep-row]', 'one way to answer, never two rows that say nearly the same')
+    await say('never mind')
+    await settle(() => /Still this one, then/.test(words()))
+    assert.ok(button('Keep changes'))
+    await say('discard it')
+    await settle(() => !button('Keep changes'))
+    assert.equal(named('canvasConversation.preview').length, 1)
+    assert.equal(named('canvasConversation.keep').length, 0)
+  })
+}
+
+// A question of Slatebox's is what a yes answers, plain words press the buttons, and a Keep that can't be done loses nothing (2026-12-28).
+for (const [where, View, given] of panels) {
+  const opened = async (t, nonce, more = null) => {
+    calls.length = 0; revised.length = 0; failing = false; localStorage.clear(); sessionStorage.clear()
+    const was = { ...answers }, host = document.createElement('div'), makes = was['canvasConversation.preview'], sealed = async (...params) => ({ ...await makes(...params), ...more })
+    document.body.appendChild(host)
+    let root = createRoot(host)
+    t.after(async () => { for (const name of Object.keys(answers)) delete answers[name]; Object.assign(answers, was); await act(async () => root.unmount()); host.remove() })
+    if (more) answers['canvasConversation.preview'] = sealed
+    // the page loaded again in the same tab: nothing is left but what the browser keeps
+    makes.reload = async (bring) => { answers['canvasConversation.bring'] = bring; await act(async () => root.unmount()); root = createRoot(host); await act(async () => root.render(React.createElement(MemoryRouter, null, React.createElement(View, given)))) }
+    makes.again = async () => { await act(async () => root.render(React.createElement(MemoryRouter, null, React.createElement(View, { ...given })))) }
+    await act(async () => root.render(React.createElement(MemoryRouter, null, React.createElement(View, given))))
+    await act(async () => getDefaultStore().set(agentStarterRun, { nonce: where + nonce, shareId: 'share1', text: 'draw a flow from plan to ship' }))
+    await settle(() => button('Keep changes'))
+    return makes
+  }
+  const speaks = (reply) => async (...params) => { revised.push([params[1], params.at(-1)?.revise]); return { id: 'q', mode: 'draw', format: 'drawing', provider: 'ai', reply, labels: [], links: 0, warnings: [], calls: [] } }
+
+  test(`${where}: "yes" to what Slatebox asked does what it offered; it never keeps the preview without it`, async (t) => {
+    const makes = await opened(t, 'offer')
+    answers['canvasConversation.preview'] = speaks('The title is 40 now. I can make it bigger too. Shall I?')
+    await say('is the title easy to read?')
+    await settle(() => /Shall I\?/.test(words()))
+    answers['canvasConversation.preview'] = makes
+    await say('yes')
+    await settle(() => /A test step stands before Ship/.test(words()))
+    assert.equal(named('canvasConversation.keep').length, 0)
+    assert.deepEqual(revised.at(-1), ['Yes. You asked: “I can make it bigger too. Shall I?”', 'first'], 'with the question it answers')
+    assert.equal(words().includes('You asked:'), false, 'they said yes, and that is what is shown')
+    assert.ok(button('Keep changes'))
+    // now nothing is asked but whether to keep it
+    await say('yes')
+    await settle(() => named('canvasConversation.keep').length === 1)
+  })
+
+  test(`${where}: "no" to what Slatebox asked leaves the preview, and asks no agent`, async (t) => {
+    await opened(t, 'declined')
+    answers['canvasConversation.preview'] = speaks('I can make the title bigger too. Shall I?')
+    await say('is the title easy to read?')
+    await settle(() => /Shall I\?/.test(words()))
+    const asked = named('canvasConversation.preview').length
+    await say('no thanks')
+    await settle(() => words().includes('Still this one, then.'))
+    assert.ok(button('Keep changes'))
+    assert.deepEqual([named('canvasConversation.preview').length, named('canvasConversation.keep').length], [asked, 0])
+  })
+
+  for (const said of ['never mind', 'forget it', 'cancel']) test(`${where}: "${said}" to a question of Slatebox's is a no to that; the preview stays`, async (t) => {
+    await opened(t, 'asked ' + said)
+    answers['canvasConversation.preview'] = speaks('I can make the title bigger too. Shall I?')
+    await say('is the title easy to read?')
+    await settle(() => /Shall I\?/.test(words()))
+    await say(said)
+    await settle(() => words().includes('Still this one, then.'))
+    assert.ok(button('Keep changes'))
+  })
+
+  for (const said of ['never mind', 'stop', 'cancel that']) test(`${where}: "${said}" while it is being changed stops the change, and the one before still waits`, async (t) => {
+    const makes = await opened(t, 'during ' + said)
+    let go
+    answers['canvasConversation.preview'] = async (...params) => { await new Promise((resolve) => { go = resolve }); return makes(...params) }
+    await say('add a test step before Ship')
+    await settle(() => go)
+    await say(said)
+    await settle(() => words().includes('Stopped. It is still the one you saw.'))
+    await act(async () => { go(); await new Promise((resolve) => { setTimeout(resolve, 30) }) })
+    assert.ok(button('Keep changes'))
+    assert.doesNotMatch(words(), /A test step stands before Ship/)
+    answers['canvasConversation.preview'] = makes
+    await say('keep it')
+    await settle(() => named('canvasConversation.keep').length === 1)
+    assert.equal(named('canvasConversation.keep')[0][2], 'first')
+  })
+
+  test(`${where}: a server that has the preview no longer gets it back from the page, for Keep and for a change`, async (t) => {
+    await opened(t, 'brought', { seal: 'sealed' })
+    let has = false
+    const makes = answers['canvasConversation.preview'], needs = (answer) => async (...params) => { if (!has) throw Object.assign(new Error('x'), { error: 'gone' }); return answer(...params) }
+    Object.assign(answers, { 'canvasConversation.bring': async (_share, seal) => { has = seal === 'sealed'; return has && 'here' }, 'canvasConversation.preview': needs(makes), 'canvasConversation.keep': needs(answers['canvasConversation.keep']) })
+    await say('add a test step before Ship')
+    await settle(() => /A test step stands before Ship/.test(words()))
+    assert.deepEqual(revised.at(-1), ['add a test step before Ship', 'first'], 'changed, not made anew')
+    has = false
+    await say('keep it')
+    await settle(() => !button('Keep changes'))
+    assert.equal(named('canvasConversation.bring').length, 2)
+  })
+
+  test(`${where}: a page loaded again while it waits shows it again, and Keep keeps it`, async (t) => {
+    const at = await opened(t, 'loaded', { seal: 'sealed' })
+    await at.reload(async () => 'here')
+    await settle(() => button('Keep changes'))
+    assert.equal(document.querySelectorAll('[data-preview-card]').length, 1)
+    await say('keep it')
+    await settle(() => named('canvasConversation.keep').length === 1 && !button('Keep changes'))
+    await at.reload(async () => 'here')
+    await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 60) }) })
+    assert.equal(button('Keep changes'), undefined, 'and once kept it waits no more')
+  })
+
+  test(`${where}: signing out with a change that waits leaves none of it in the tab, whatever is drawn again meanwhile`, async (t) => {
+    const at = await opened(t, 'leaves', { seal: 'sealed' }), kept = () => Object.keys(sessionStorage).filter((key) => key.startsWith('slatebox:waits:'))
+    t.after(() => { globalThis.__meteor.userId = () => 'ada' })
+    assert.deepEqual(kept().map((key) => key.split(':')[2]), ['ada'])
+    // somebody signs in or out while it is on the screen: it is not theirs
+    for (const next of [null, 'ben']) {
+      globalThis.__meteor.userId = () => next
+      sessionStorage.clear()
+      await at.again()
+      assert.deepEqual(kept(), [])
+    }
+    // Sign out itself takes a few seconds, in which the person is still signed in
+    globalThis.__meteor.userId = () => where
+    await say('make it bigger')
+    await settle(() => kept().some((key) => key.includes(where)))
+    forgetWordsHere({ session: sessionStorage, local: localStorage, userId: where, everyone: true })
+    await say('and once more')
+    await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 60) }) })
+    assert.deepEqual(kept(), [])
+  })
+
+  test(`${where}: loaded again after the slate moved on, it says so and can be made again; one that is kept already is gone`, async (t) => {
+    const at = await opened(t, 'moved', { seal: 'sealed' })
+    await at.reload(async () => 'stale')
+    await settle(() => button('Make it again'))
+    assert.match(words(), /Your slate changed after this preview/)
+    await at.reload(async () => 'kept')
+    await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 60) }) })
+    assert.equal(button('Keep changes') ?? button('Make it again'), undefined)
+  })
+
+  for (const [said, kept] of [['accept', 1], ['save it', 1], ['decline', 0], ['never mind', 0], ['discard the changes', 0]]) test(`${where}: "${said}" ${kept ? 'keeps' : 'discards'} it, and no agent is asked`, async (t) => {
+    await opened(t, said)
+    const asked = named('canvasConversation.preview').length
+    await say(said)
+    await settle(() => !button('Keep changes'))
+    assert.deepEqual([named('canvasConversation.keep').length, named('canvasConversation.preview').length], [kept, asked])
+  })
+
+  for (const back of ['undo', 'bring it back', null]) test(`${where}: discarded, then ${back ? `"${back}"` : 'the button'} brings it back, to be kept`, async (t) => {
+    await opened(t, 'back ' + back)
+    const asked = named('canvasConversation.preview').length, press = (name) => act(async () => { button(name).dispatchEvent(new win.MouseEvent('click', { bubbles: true })) })
+    if (back) await say('never mind'); else await press('Discard preview')
+    await settle(() => !button('Keep changes') && button('Bring it back'))
+    if (back) await say(back); else await press('Bring it back')
+    await settle(() => button('Keep changes'))
+    assert.equal(button('Bring it back'), undefined)
+    assert.equal(document.querySelectorAll('[data-preview-card]').length, 1)
+    await say('keep it')
+    await settle(() => named('canvasConversation.keep').length === 1)
+    assert.deepEqual([named('canvasConversation.keep')[0][2], named('canvasConversation.preview').length], ['first', asked], 'the same one, and no agent asked')
+  })
+
+  for (const [error, why] of [['gone', /I no longer have this one/], ['refused', /didn’t take this one/], ['stale', /Your slate changed after this preview/]]) test(`${where}: a Keep that can't be done (${error}) says why, and what was shown is still there, to be made again`, async (t) => {
+    await opened(t, error)
+    answers['canvasConversation.keep'] = async () => { throw Object.assign(new Error('x'), { error, reason: 'x' }) }
+    await say('keep it')
+    await settle(() => button('Make it again'))
+    assert.match(words(), why)
+    if (error !== 'stale') assert.doesNotMatch(words(), /Your slate changed/)
+    assert.equal(document.querySelectorAll('[data-preview-card]').length, 1)
+    await act(async () => { button('Make it again').dispatchEvent(new win.MouseEvent('click', { bubbles: true })) })
+    await settle(() => button('Keep changes'))
+    assert.equal(named('canvasConversation.preview').at(-1)[2], 'draw a flow from plan to ship')
+  })
+}
+
+// Somebody who changes their mind while a preview waits: "Keep the newsletter first?" is answered by a yes or a no, typed or
+// pressed, and what they asked for is made next; words that waited to change a preview are theirs again when it is discarded.
+const THING = 'make a flyer for the bake sale'
+const openedWith = async (t, View, given, nonce) => {
+  calls.length = 0; revised.length = 0; failing = false; localStorage.clear()
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = createRoot(host)
+  t.after(async () => { await act(async () => root.unmount()); host.remove() })
+  const draw = (props) => act(async () => root.render(React.createElement(MemoryRouter, null, React.createElement(View, { ...given, ...props }))))
+  await draw()
+  await act(async () => getDefaultStore().set(agentStarterRun, { nonce, shareId: 'share1', text: 'draw a flow from plan to ship' }))
+  await settle(() => button('Keep changes'))
+  return { root, draw }
+}
+for (const [where, View, given] of panels) {
+  const waiting = (t, nonce, more = {}) => openedWith(t, View, { ...given, ...more }, where + nonce)
+  const press = (name) => act(async () => { button(name).dispatchEvent(new win.MouseEvent('click', { bubbles: true })) })
+  const ways = { 'a typed yes': [() => say('yes'), 1], 'a typed no': [() => say('no'), 0], 'Keep it': [() => press('Keep it and make the flyer'), 1], 'Drop it': [() => press('Drop it and make the flyer'), 0] }
+  for (const [name, [answer, kept]] of Object.entries(ways)) {
+    test(`${where}: another thing asked for while a preview waits is made after ${name}`, async (t) => {
+      await waiting(t, name)
+      await say(THING)
+      await settle(() => document.querySelector('[data-answers]'))
+      assert.equal(document.querySelector('textarea[aria-label="Message Slatebox"]').placeholder, 'Answer in your own words')
+      await answer()
+      await settle(() => named('canvasConversation.preview').length === 2)
+      assert.deepEqual(revised, [], 'it is no change to the one that waited')
+      assert.equal(named('canvasConversation.preview')[1][2], THING)
+      assert.equal(named('canvasConversation.keep').length, kept)
+      await settle(() => button('Keep changes'))
+      assert.equal(words().split(THING).length, 2, 'their words stand once: ' + words())
+    })
+  }
+  test(`${where}: words that waited to change a preview are in the box again when it is discarded, and nothing is sent`, async (t) => {
+    const answer = answers['canvasConversation.preview']
+    t.after(() => { answers['canvasConversation.preview'] = answer })
+    await waiting(t, 'next')
+    let go
+    answers['canvasConversation.preview'] = async (...params) => { await new Promise((resolve) => { go = resolve }); return answer(...params) }
+    await say('make it warmer')
+    await settle(() => go)
+    await say('and make it blue')
+    await settle(() => document.querySelector('[data-next-words]'))
+    const asked = named('canvasConversation.preview').length
+    await press('Discard preview')
+    await settle(() => !button('Keep changes'))
+    await act(async () => go())
+    await settle(() => true)
+    assert.equal(named('canvasConversation.preview').length, asked, 'sent, with nothing there to change')
+    assert.equal(document.querySelector('textarea[aria-label="Message Slatebox"]').value, 'and make it blue')
+    absent(document, '[data-next-words]')
+    assert.doesNotMatch(words(), /still the one you saw/, 'it is gone')
+  })
+  test(`${where}: closed with a preview waiting, its keys stand over the canvas, and Ask Slatebox says it holds something`, async (t) => {
+    const over = document.body.appendChild(document.createElement('div'))
+    t.after(() => over.remove())
+    let opened = 0
+    const { draw } = await waiting(t, 'closed')
+    absent(over, '[data-preview-bar]')
+    await draw({ canvasBar: over, away: true, onOpen: () => { opened += 1 } })
+    const bar = over.querySelector('[data-preview-bar]')
+    assert.deepEqual([...bar.querySelectorAll('button')].map((b) => b.textContent), ['Keep changes', 'Discard preview', 'Open Ask Slatebox'])
+    assert.equal(bar.querySelector('[role=status]').textContent, 'Proposed change on the canvas. It is not kept yet.')
+    await act(async () => { bar.querySelector('[data-preview-bar-open]').dispatchEvent(new win.MouseEvent('click', { bubbles: true })) })
+    assert.equal(opened, 1)
+    await act(async () => { bar.querySelector('button').dispatchEvent(new win.MouseEvent('click', { bubbles: true })) })
+    await settle(() => named('canvasConversation.keep').length === 1 && !over.querySelector('[data-preview-bar]'))
+    // words not sent yet hold it too
+    assert.equal(getDefaultStore().get(conversationHolds), false)
+    await act(async () => {
+      const box = document.querySelector('textarea[aria-label="Message Slatebox"]')
+      Object.getOwnPropertyDescriptor(win.HTMLTextAreaElement.prototype, 'value').set.call(box, 'and then')
+      box.dispatchEvent(new win.Event('input', { bubbles: true }))
+    })
+    assert.equal(getDefaultStore().get(conversationHolds), true)
+  })
+}
+
+test('beside one board too, another thing is the slate\'s own, however they begin', async (t) => {
+  // (a map somebody has named: one nobody has touched takes the first words as its own)
+  const plan = { ...map, model: { ...map.model, title: 'Spring plan' } }
+  await openedWith(t, BoardPanel, { ...panels[1][2], board: plan, boards: [plan] }, 'one board')
+  await say('actually ' + THING)
+  await settle(() => document.querySelector('[data-answers]'))
+  await say('yes')
+  await settle(() => named('canvasConversation.preview').length === 2)
+  assert.equal(named('canvasConversation.preview')[1][2], 'actually ' + THING)
+  await settle(() => button('Keep changes'))
+})
+for (const [where, View, given, made, kept] of [['a board that is kept brings another panel', Panel, panels[0][2], { mode: 'play' }, { kept: true }], ['a Keep that opens the page again', BoardPanel, panels[1][2], {}, {}]])
+  test(`${where}: what was asked for next is in the message box there`, async (t) => {
+    const was = answers['canvasConversation.keep']
+    t.after(() => { first = null; answers['canvasConversation.keep'] = was })
+    first = () => preview('first', ['Plan', 'Ship'], made)
+    answers['canvasConversation.keep'] = async () => kept
+    await openedWith(t, View, given, where)
+    await say(THING)
+    await settle(() => document.querySelector('[data-answers]'))
+    await say('yes')
+    await settle(() => named('canvasConversation.keep').length === 1 && localStorage.getItem('slatebox:ask-draft'))
+    assert.equal(JSON.parse(localStorage.getItem('slatebox:ask-draft')).text, THING)
+    assert.equal(named('canvasConversation.preview').length, 1, 'nothing is made in a panel that goes away')
+  })
+
+test('what was typed on the start page goes on in the message box: it has focus, except where a finger would bring up a keyboard', async (t) => {
+  const { makeAtom } = await import('../web/app/imports/ui/jotai/make.mjs')
+  const finger = win.matchMedia
+  t.after(() => { win.matchMedia = globalThis.matchMedia = finger })
+  for (const coarse of [true, false]) {
+    calls.length = 0; localStorage.clear()
+    win.matchMedia = globalThis.matchMedia = (query) => ({ ...finger(query), matches: coarse && /coarse/.test(query) })
+    const host = document.body.appendChild(document.createElement('div')), root = createRoot(host)
+    const gone = async () => { if (host.isConnected) { await act(async () => root.unmount()); host.remove() } }
+    t.after(gone)
+    getDefaultStore().set(makeAtom, { make: null, text: 'a newsletter for my church', via: 'page', at: Date.now() })
+    await act(async () => root.render(React.createElement(MemoryRouter, null, React.createElement(Panel, { ...panels[0][2], canEdit: true }))))
+    await settle(() => button('Keep changes'))
+    assert.equal(document.activeElement?.getAttribute('aria-label') ?? 'nothing', coarse ? 'nothing' : 'Message Slatebox')
+    await gone()
+  }
+})
+
+// A talk in which a file was sent (kept in this browser), and what is said after it.
+const FILE = { id: 'att_1', name: 'January events.docx', kind: 'document' }
+const KEPT = {
+  'on a plain slate': (reply) => localStorage.setItem('slatebox:native-chat:ada:share1', JSON.stringify([{ id: 't1', message: 'make a newsletter from this', reply, files: [FILE] }])),
+  'beside boards': (reply) => localStorage.setItem('slatebox-map-studio:ada:share1', JSON.stringify([{ role: 'user', content: 'make a newsletter from this', files: [FILE] }, { role: 'assistant', content: reply }])),
+}
+for (const [where, View, given] of panels) {
+  test(`${where}: the answer to a question about a file takes the file along, says what was left out, and the server is told a file is in the talk`, async (t) => {
+    calls.length = 0; revised.length = 0; failing = false; localStorage.clear()
+    KEPT[where]('Which of the two evenings?')
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = createRoot(host)
+    t.after(async () => { first = null; await act(async () => root.unmount()); host.remove() })
+    let gone = false
+    first = (...params) => {
+      if (gone && params.at(-1)?.files) throw Object.assign(new Error('gone'), { error: 'file-gone', reason: 'That file is no longer kept.' })
+      return { id: 'r', mode: 'draw', format: 'drawing', provider: 'ai', reply: 'The ninth, then?', files: [{ ...FILE, used: true, say: 'I read the first 30 of 61 pages.' }], labels: [], links: 0, warnings: [], calls: [] }
+    }
+    await act(async () => root.render(React.createElement(MemoryRouter, null, React.createElement(View, given))))
+    await settle(() => /Which of the two evenings/.test(words()))
+    await say('draw the first one with its times')
+    await settle(() => /The ninth, then/.test(words()))
+    assert.match(words(), /I read the first 30 of 61 pages\./)
+    const [, , , history, , view] = named('canvasConversation.preview')[0]
+    assert.deepEqual(view.files, [FILE.id])
+    assert.deepEqual(history.map(({ files }) => files), [true])
+    assert.equal(words().split(FILE.name).length, 2, 'its chip stands once, with the message it was sent with')
+    // a file that is no longer kept: the same words go without it, once
+    gone = true
+    await say('draw the ninth and no other one')
+    await settle(() => named('canvasConversation.preview').length === 3)
+    assert.deepEqual(named('canvasConversation.preview').slice(1).map((params) => params.at(-1)?.files ?? null), [[FILE.id], null])
+    await settle(() => words().split('The ninth, then').length === 3)
+    assert.doesNotMatch(words(), /no longer kept/)
+  })
+}
+
+test("a board's own change that waited is brought back after Discard, as it was, and Keep saves it", async (t) => {
+  calls.length = 0; localStorage.clear(); sessionStorage.clear()
+  const lanes = createLaneWorkshop({ title: 'Plan', lanes: [{ id: 'a', label: 'To do' }, { id: 'b', label: 'Done' }], cards: [] }), saved = []
+  function Held() {
+    const [preview, setPreview] = React.useState(null)
+    const one = { ...map, model: lanes, preview, setPreview, save: async (...of) => { saved.push(of); return true } }
+    return React.createElement(MemoryRouter, null, React.createElement(BoardPanel, { ...props, board: one, boards: [one], onChangeBoard() {} }))
+  }
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = createRoot(host)
+  t.after(async () => { await act(async () => root.unmount()); host.remove() })
+  await act(async () => root.render(React.createElement(Held)))
+  await say('add a card called Print the posters to To do')
+  await settle(() => button('Keep changes'))
+  await say('never mind')
+  await settle(() => button('Bring it back'))
+  await say('undo')
+  await settle(() => button('Keep changes'))
+  assert.match(words(), /Here it is again/)
+  await say('keep it')
+  await settle(() => saved.length === 1)
+  assert.match(JSON.stringify(saved[0]), /Print the posters/)
+})

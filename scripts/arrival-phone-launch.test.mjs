@@ -26,9 +26,12 @@ test('a launch-day welcome opens Ask Slatebox on a phone, on its first arrival o
 
 test('under the canvas the conversation keeps room for its first turns; the message box scrolls instead', () => {
   const panel = app('imports/ui/components/ConversationPanel.jsx')
-  assert.match(panel, /export const UNDER_CANVAS_HISTORY_MIN = 'min\(132px, 28dvh\)'/)
-  assert.match(panel, /data-conversation-history=\{anchor\} sx=\{\{[^}]*\[under\]:inline \? \{\} : \{minHeight:steady \? 0 : UNDER_CANVAS_HISTORY_MIN,flexBasis:0\}/, 'under the canvas the history grows from 0, so a long preview never squeezes Keep changes out of the message box')
-  assert.match(panel, /data-conversation-composer="" data-steady=\{steady \? '' : undefined\} sx=\{\{[\s\S]*?\[under\]:inline \? \{\} : \{flex:'0 1 auto',minHeight:0,overflowY:'auto'/)
+  // Restated (chat that flows, 2026-12-26): nothing but the box stands under the talk now, so the room it keeps is TALK_MIN on
+  // every width, and the panel's own height under the canvas is taken whole.
+  assert.match(panel, /const TALK_MIN = /)
+  assert.match(panel, /flex:'1 1 0',minHeight:TALK_MIN,/)
+  assert.match(panel, /data-conversation-history=\{anchor\} sx=\{\{flex:'1 1 0',minHeight:0,overflowY:'auto'/, 'the history grows from 0, so a long preview never pushes the message box out')
+  assert.match(panel, /data-conversation-composer="" sx=\{\{flex:'0 1 auto',minHeight:0,overflowY:'auto'/)
 })
 
 test('your own slate opens editing on a phone, until you tap Done on it; someone else\'s still opens in view mode', () => {

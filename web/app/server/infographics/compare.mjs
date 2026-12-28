@@ -25,6 +25,7 @@ export const COMPARE_PRODUCTS = Object.freeze([
 ])
 export const SLATEBOX = Object.freeze({ label: 'Slatebox', names: ['slatebox'] })
 export const COMPARE_BASE = 'https://slatebox.com/compare/'
+export const COMPARE_HOSTS = Object.freeze(['slatebox.com'])
 /** At most this many compare pages are read for one brief (each is a source of up to FACT_LIMITS.sourceChars). */
 export const COMPARE_PAGES_READ = 3
 

@@ -253,21 +253,21 @@ test('the owner\'s words end to end: a builder slate gets a smart component, nev
 
 test('the preview says what was made once: no doubled full stop, and no "add your cards" for a board that brings its pieces', async () => {
   const { preview } = await replay.turn(OWNER, [{ name: 'draft_grid', args: GOOD_GRID }])
-  // The heading names the agent (never "AI") and what was made: a smart component (the owner's words: a printable page).
-  assert.equal(previewHeading(preview), 'Agent preview · Smart component · Printable page kit')
+  // Restated (chat that flows, 2026-12-26): the card says in plain words what was made, whoever made it.
+  assert.equal(previewHeading(preview), 'A board: Printable page kit')
   const line = previewSaidLine(preview)
   assert.equal(line, preview.said)
   assert.doesNotMatch(line, /\.\.$/)
   assert.equal(previewAsksForCards(preview), false)
   // A starter is a preview made here; a board of lanes with no cards asks for them; a sentence without a stop gets one.
   const { preview: guest } = await replay.turn(OWNER, [], { as: 'guest' })
-  assert.equal(previewHeading(guest), 'Preview · Smart component · Printable page kit')
+  assert.equal(previewHeading(guest), 'A board: Printable page kit')
   const { preview: lanes } = await replay.turn(byId['terse-blocks'], [{ args: GOOD }])
-  assert.equal(previewHeading(lanes), 'Agent preview · Smart component · Snap-together printable kit')
+  assert.equal(previewHeading(lanes), 'A board: Snap-together printable kit')
   assert.equal(previewAsksForCards({ format: 'lanes', canvas: { workshop: { cards: [] } } }), true)
   assert.equal(previewSaidLine({ said: 'Added a retro' }), 'Keep this to add a retro.')
-  assert.equal(previewHeading({ provider: 'ai', format: 'lanes', mode: 'play' }), 'Agent preview · Workshop')
-  assert.equal(previewHeading({ provider: 'direct', format: 'map', mode: 'play', links: 1 }), 'Preview · Interactive route · 1 connection')
+  assert.equal(previewHeading({ provider: 'ai', format: 'lanes', mode: 'play' }), 'A board')
+  assert.equal(previewHeading({ provider: 'direct', format: 'map', mode: 'play', links: 1, labels: ['Start', 'End'] }), 'A route you can play: Start → End')
 })
 
 test('the quality gate: a card that is only a phrase the board says and a number or letter is a placeholder; a board needs behavior', () => {

@@ -62,8 +62,8 @@ export function drawBriefOf(plan) {
   const said = String(board.brief || '')
   const brief = (board.design ? said : said.replace(/[<>]/g, '')).trim()
   if (!brief) return null
-  if (board.kind === 'infographic') return (/^make an infographic\b/i.test(brief) ? brief : `Make an infographic: ${brief}`).slice(0, 1200)
-  return (/^draw\b/i.test(brief) ? brief : `Draw ${brief.charAt(0).toLowerCase()}${brief.slice(1)}`).slice(0, 1200)
+  if (board.kind === 'infographic') return (/^make an infographic\b/i.test(brief) ? brief : `Make an infographic: ${brief}`)
+  return (/^draw\b/i.test(brief) ? brief : `Draw ${brief.charAt(0).toLowerCase()}${brief.slice(1)}`)
 }
 
 /**

@@ -57,7 +57,7 @@ test('resolveFirstText agrees: a talked-through sentence is never a board of its
   assert.equal(headed.title, 'Kanban for the launch')
   assert.deepEqual(headed.board.cards.map((card) => card.label), ['design', 'build', 'ship'])
   assert.equal(resolveFirstText(PLACEHOLDER).route, 'brief')
-  // the k12 case: their words open the slate as its first note, for Ask Slatebox to read the site
+  // the k12 case: their words open an empty slate (2026-12-26), for Ask Slatebox to read the site
   const k12 = firstTextPlan('Explain how k12.io works, read their site')
   assert.equal(k12.board, null)
   assert.equal(k12.creationBrief, 'Explain how k12.io works, read their site')

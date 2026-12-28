@@ -86,7 +86,7 @@ test('a fact edit is read only on a slate whose notes carry facts; elsewhere "ch
   }
   // the slate's own Ask Slatebox says whether its notes carry facts
   const src = readFileSync(new URL('../web/app/imports/ui/components/NativeCanvasConversation.jsx', import.meta.url), 'utf8')
-  assert.match(src, /const factsHere=.*slateCarriesFacts\(window\.slate\?\.v2 \?\? window\.slate\) \|\| slateCarriesFacts\(board\)/)
+  assert.match(src, /const factsHere=.*slateCarriesFacts\(window\.slate\?\.v2 \?\? window\.slate\) \|\| \(!revising && slateCarriesFacts\(board\)\)/) // Restated (chat that flows, 2026-12-26): while a preview waits, the words are about the preview
   assert.ok(src.includes('matchFacilitationIntent(message,{factsHere})'))
 })
 

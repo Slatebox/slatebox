@@ -15,11 +15,11 @@ test('an integration tile keeps a long name inside itself: its column may shrink
   assert.doesNotMatch(name, /nowrap/)
 })
 
-test('Keep and Discard leave room for the message box\'s label, which rises 9px above its outline', () => {
+// Restated (chat that flows, 2026-12-26): Keep and Discard stand in the talk and the box has no label over it.
+test('Keep and Discard are not in the message box, and no label rises over the box\'s edge', () => {
   const panel = read('web/app/imports/ui/components/ConversationPanel.jsx')
-  const held = /\{held \? <Box ref=\{actions\} sx=\{\{([^}]*)\}\}/.exec(panel)?.[1]
-  const mb = Number(/mb:([\d.]+)/.exec(held)?.[1])
-  assert.ok(mb * 8 >= 16, `${mb * 8}px`)
+  assert.doesNotMatch(panel, /<TextField|<InputLabel/)
+  assert.match(read('web/app/imports/ui/components/PreviewCard.jsx'), /data-keep-row=""/)
 })
 
 test('billing and team settings say the agent, and claim nothing about the payment processor', () => {

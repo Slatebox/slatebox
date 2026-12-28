@@ -7,6 +7,7 @@
 import https from 'node:https'
 import dns from 'node:dns'
 import net from 'node:net'
+import { ONLY_THEIRS, mayOpen } from './only-addresses.mjs'
 
 export const DEFAULT_MAX_BYTES = 15 * 1024 * 1024
 const DEFAULT_TIMEOUT_MS = 15000
@@ -204,6 +205,8 @@ function requestOnce(url, { maxBytes, deadline, lookup, accept, userAgent, heade
 export async function safeFetch(raw, { maxBytes = DEFAULT_MAX_BYTES, timeoutMs = DEFAULT_TIMEOUT_MS, contentTypes, lookup = publicLookup(), accept, allowHosts, userAgent, headers, ca, bearer, signal } = {}) {
   const deadline = Date.now() + timeoutMs
   let url = checkUrl(raw, allowHosts)
+  // (a list of hosts is a service of our own choosing; any other address came with what was asked)
+  if (!Array.isArray(allowHosts) && !mayOpen(url.href)) throw new FetchRefused(ONLY_THEIRS)
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     const result = await requestOnce(url, { maxBytes, deadline, lookup, accept, userAgent, headers, ca, signal, ...(hop === 0 && bearer && { bearer }) })
     if (result.redirect) {

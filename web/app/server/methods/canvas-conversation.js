@@ -10,14 +10,17 @@
 // outside one. Everything else takes the direct path, with no model, no code and no runner.
 import { Meteor } from 'meteor/meteor'
 import { Random } from 'meteor/random'
-import { AIAudit, SlateAccess, Slates } from '../../imports/api/common/models'
-import { draftingRefusal, drawnAsTyped, drawsRequestAsNote, nativeRequestKind, needsDrafting, unrecordedWorkshopOrigin } from '../../imports/api/common/native-canvas-conversation.mjs'
+import { AIAudit, SlateAccess, SlatePresentations, Slates } from '../../imports/api/common/models'
+import { drawnAsTyped, drawsRequestAsNote, nativeRequestKind, needsDrafting, unrecordedWorkshopOrigin } from '../../imports/api/common/native-canvas-conversation.mjs'
 import { noteRequest, noteRequestProblem } from '../../imports/api/common/note-requests.mjs'
 import { plainRequest } from '../../imports/api/common/plain-requests.mjs'
 import { renderExecTool } from '../actions/client-render.mjs'
 import { createAppRegistry } from '../actions/index.mjs'
 import { deps, exec as apiExec, idempotency, limiter } from '../actions/mount'
 import { createMeteorExec } from '../exec/meteor'
+import { canRevise, onePlan, waitingOf } from '../exec/waiting.mjs'
+import { WAITS_MS } from '../exec/held.mjs'
+import { held } from '../exec/held-meteor'
 import { aiQualifies, boardDigest as digest, createCanvasConversation, sessionAuthorization, sessionPrincipal, TurnRefused } from '../exec/conversation.mjs'
 import { ChatUnavailable } from './ai/exec-chat.mjs'
 import { abortWords } from './ai/abort-words.mjs'
@@ -25,6 +28,7 @@ import settledDesign from '../../imports/api/common/design/settled.mjs'
 import { designOf, plainDesign } from '../../imports/api/common/design/request.mjs'
 import { designRuns, startDesign } from '../design/meteor'
 import { holds, placeOn } from '../design/runs.mjs'
+import { KEEP_WHY } from '../../imports/api/common/conversation-preview.mjs'
 import { designContext } from '../exec/design-draft.mjs'
 import { comesToNothing, createDesignActions, picturesFor } from '../exec/design-action.mjs'
 import { typedBy } from '../classroom/outside-search.mjs'
@@ -40,7 +44,13 @@ import req from './ai/req'
 import { resolveRequestConnection, surfaceOffFor } from './ai/ai-settings'
 import { markNothingMade, runAIAction } from '../metering/context.mjs'
 import { CANVAS_ASK_METER } from '../metering/canvas-ask.mjs'
-import { aiRefusal, canStartAI } from '../metering/meteor'
+import { canStartAI } from '../metering/meteor'
+import { noAgentFor } from './no-agent'
+import { withHeldFiles } from './ai/held-file.mjs'
+import { asMeteorError, filesOfMessage, filesRefusal, messageFiles } from '../chat-files/meteor'
+import { ChatFileError } from '../chat-files/kinds.mjs'
+import { placement } from '../chat-files/place.mjs'
+import { placeMessageFiles } from '../chat-files/place-meteor'
 import { refusalErrorArgs } from '../metering/refusal-pay.mjs'
 import { validSelection } from '../../imports/api/common/chat-selection.mjs'
 import { promptText } from '../ai-control/prompts/index.mjs'
@@ -55,6 +65,7 @@ import { designDrawing, drawingFrom } from '../shapes/design-drawing.mjs'
 import { GUEST_AGENT_REASON } from '../../imports/api/common/guest-save.mjs'
 import { ShapeProblem } from '../shapes/shape-core.mjs'
 import { takeCanvasDraftSlot, takePageChangeSlot } from './canvas-draft-slot.mjs'
+import { WORDS_SAID, MESSAGE_MAX, fitsWords } from '../../imports/api/common/words-limit.mjs'
 
 // In the app, a person opens a slate by its address, which may be an invitation key; the
 // session's own rule decides access (the same rule the conversation has always used).
@@ -80,6 +91,7 @@ const conversation = createCanvasConversation({
   manifest: inApp.manifest,
   tool: (({ name, description, inputSchema }) => ({ name, description, parameters: inputSchema }))(renderExecTool(inApp.manifest).exec),
   presence: deps.presence,
+  storedHere: deps.photoAllowed,
 })
 
 async function recordWorkshopOrigin(board, at, userId) {
@@ -93,6 +105,10 @@ async function recordWorkshopOrigin(board, at, userId) {
 }
 
 const changed = () => new Meteor.Error('stale', 'The drawing changed. Preview the request again.')
+// Keep of a preview nobody holds any more, or that its slate would not take as it is: the slate did not change, and it is not said to have.
+const gone = () => new Meteor.Error('gone', KEEP_WHY.gone)
+const refusedKeep = () => new Meteor.Error('refused', KEEP_WHY.refused)
+const KEY = 'slateboxCanvasPreview'
 /** The slate at an address, for whoever may change it; throws for anybody else. */
 export async function resolve(shareId, uid) {
   if (!uid || typeof shareId !== 'string' || !/^[A-Za-z0-9]{1,40}$/.test(shareId)) throw new Meteor.Error('unavailable')
@@ -120,7 +136,7 @@ export function modelFor(shareId, feature = 'canvas', userId = null) {
   // req chooses the model: the part's in Admin → AI control, or a person's own connection
   return async ({ system, prompts, tool }) => {
     const since = Date.now()
-    const turn = await req({
+    const turn = await withHeldFiles({
       feature, sdkChat: true, shareId,
       system, prompts, functions: [tool], function_call: { name: tool.name }, allowPlainText: true,
       maxResponseValidationRetries: 1,
@@ -130,7 +146,7 @@ export function modelFor(shareId, feature = 'canvas', userId = null) {
         const text = typeof message?.content === 'string' ? message.content : message?.content?.find?.(part => part.type === 'text')?.text
         return text?.trim() && text.length <= 1200 ? null : { code: 'invalid-exec-call', retryPrompt: promptText('exec.chat.retry') }
       },
-    })
+    }, req)
     // the administrator's own message when the part is turned off, or what a model they chose cannot do (abort-words.mjs)
     if (turn.abort) return { abort: true, ...(abortWords(turn) && { message: abortWords(turn) }) }
     const text = typeof turn.message?.content === 'string' ? turn.message.content : turn.message?.content?.find?.(part => part.type === 'text')?.text
@@ -142,6 +158,7 @@ export function modelFor(shareId, feature = 'canvas', userId = null) {
 // design: the design they asked for ("flyer"), whose failure is said without the model or its program.
 const fail = (error, { builder = false, design = null } = {}) => {
   if (error instanceof Meteor.Error) return error
+  if (error instanceof ChatFileError) return asMeteorError(error)
   if (error instanceof TurnRefused) return new Meteor.Error(error.code, error.message)
   // a drawing the shape feature refused, in its own words (the hourly limit is not a passing busy moment)
   if (error instanceof ShapeProblem) return new Meteor.Error(error.code === 'rate_limited' ? 'draft-unavailable' : 'invalid-turn', error.message)
@@ -235,8 +252,8 @@ async function drawnPreview(call, { shareId, board, base, id, principal, message
   call.connection.slateboxLastDrawing = { uid: call.userId, message, asked: asked + 1 }
   const { writes, execId, ...shown } = await conversation.previewDrawing({ principal, shareId, board, message, id, drawn })
   if (digest(await resolve(shareId, call.userId)) !== base) throw changed()
-  call.connection.slateboxCanvasPreview = { id, uid: call.userId, boardId: board._id, base, writes, execId, message, drawn, wanted, asked: asked + 1, picked: shown.drawing.picked, until: Date.now() + 600000,
-    workshopOrigin: unrecordedWorkshopOrigin(board) }
+  held.hold(call.connection, KEY, { id, uid: call.userId, boardId: board._id, base, writes, execId, message, drawn, wanted, asked: asked + 1, picked: shown.drawing.picked,
+    workshopOrigin: unrecordedWorkshopOrigin(board) })
   return shown
 }
 
@@ -252,11 +269,13 @@ async function ownDrawings(call, { shareId, board, base, id, principal, message,
   const candidates = drawings.map(({ id: candidateId, art: kind, ...drawing }) => ({ ...drawing, candidateId, ...(kind && { kind }) }))
   const drawn = { candidates, change: null, own: true, design: { noteId: design?.noteId ?? null, pageId: design?.pageId ?? null } }
   const { writes, execId, ...shown } = await conversation.previewDrawing({ principal, shareId, board, message, id, drawn })
-  call.connection.slateboxCanvasPreview = { id, uid: call.userId, boardId: board._id, base, writes, execId, message, drawn, wanted: { describe: q, change: null, colors: [], design: forDesign(board, drawn.design) }, asked: 0, picked: shown.drawing.picked, until: Date.now() + 600000,
-    workshopOrigin: unrecordedWorkshopOrigin(board) }
+  held.hold(call.connection, KEY, { id, uid: call.userId, boardId: board._id, base, writes, execId, message, drawn, wanted: { describe: q, change: null, colors: [], design: forDesign(board, drawn.design) }, asked: 0, picked: shown.drawing.picked,
+    workshopOrigin: unrecordedWorkshopOrigin(board) })
   return shown
 }
 
+// What the answer says of the files sent with a message: { files: [{ id, name, used, say? }] }.
+const told = (files) => (files?.files.length ? { files: files.files } : {})
 const heldReply = (id, reply) => ({ id, mode: 'draw', format: 'drawing', provider: 'direct', reply, labels: [], links: 0, warnings: [], calls: [] })
 const titled = (drawings) => drawings.map(({ title }) => `“${title}”`).join(', ')
 
@@ -277,7 +296,7 @@ async function drawingCare(call, { shareId, board, base, id, principal, message,
     const { writes, execId, ...drawn } = await conversation.previewPlan({ principal, shareId, board, message, id, plan, art: true, labels: titles })
     // its own words in the card and in the chat afterwards: nothing is added, and there are no connections to count
     const shown = { ...drawn, repaints: painted.size }
-    call.connection.slateboxCanvasPreview = { id, uid: call.userId, boardId: board._id, base, writes, execId, message, until: Date.now() + 600000, workshopOrigin: unrecordedWorkshopOrigin(board) }
+    held.hold(call.connection, KEY, { id, uid: call.userId, boardId: board._id, base, writes, execId, message, workshopOrigin: unrecordedWorkshopOrigin(board) })
     return shown
   }
   const asked = keptAsked(message)
@@ -327,48 +346,193 @@ Meteor.methods({
   },
 })
 
-// Why the agent cannot draw for this person: turned off, not set up, or their allowance is used. picture: a picture was asked for.
-async function noAgentHere({ picture = false } = {}) {
-  const user = await Meteor.userAsync(), selfHosted = Meteor.settings.public?.env === 'selfhost'
-  // a model connected in the settings or AI control counts too (canStartAI offers it to members): a guest is told to sign in
-  const aiOn = selfHosted && (Meteor.settings.selfHosted?.workshopAI === true || Boolean(user?.isAnonymous && await resolveRequestConnection({ feature: 'workshop', userId: user._id }).then((choice) => choice?.connection && !choice.error, () => false)))
-  return draftingRefusal({ selfHosted, aiOn, guest: Boolean(user?.isAnonymous), meter: await aiRefusal(user), picture, studio: designHere() })
+// Why the agent cannot draw for this person. picture: a picture was asked for.
+const noAgentHere = async (asked) => noAgentFor(await Meteor.userAsync(), asked)
+
+// Another take of the drawing previewed (change null), or the one shown changed in words. The new one joins the others.
+async function redrawn(call, { board, shareId, p, change }) {
+  const current = () => call.connection.slateboxCanvasPreview === p && !p.kept && p.until >= Date.now()
+  const user = await Meteor.userAsync()
+  if (!user || user.isAnonymous) throw new Meteor.Error('guest', GUEST_AGENT_REASON)
+  const off = await surfaceOffFor({ feature: 'shape', userId: call.userId })
+  if (off) throw new Meteor.Error('draft-unavailable', off.message)
+  p.drawing = true
+  try {
+    const shownNow = p.drawn.candidates.find((candidate) => candidate.candidateId === p.picked)
+    const more = change && p.drawn.design
+      ? await drawFor(user, { describe: change.trim(), change: null, colors: [], design: forDesign(board, { from: shownNow, ...p.drawn.design }) }, true, 0)
+      : change
+      ? await drawFor(user, { describe: change.trim(), change: { svg: shownNow.svg }, colors: [] }, true)
+      : await drawFor(user, p.wanted, true, p.asked)
+    const drawn = { ...p.drawn, candidates: [...p.drawn.candidates, ...more.candidates].slice(-MOST_TAKES) }
+    const picked = more.candidates[0].candidateId
+    const { writes, execId, ...shown } = await conversation.previewDrawing({ principal: sessionPrincipal(call.userId, call.connection.id), shareId, board, message: p.message, id: p.id, drawn, candidateId: picked })
+    if (!current() || digest(await resolve(shareId, call.userId)) !== p.base) throw changed()
+    Object.assign(p, { writes, execId, drawn, picked, asked: p.asked + (change ? 0 : 1) })
+    held.hold(call.connection, KEY, p)
+    return shown
+  } catch (error) {
+    throw fail(error)
+  } finally {
+    p.drawing = false
+  }
+}
+
+// The page of a design that only the preview holds so far: a picture added to it goes on that page.
+const pageOf = (there, board) => {
+  const had = new Set((board.nodes ?? []).map((node) => node?.options?.id))
+  return (there.nodes ?? []).find((node) => node?.options?.page && !had.has(node.options.id))?.options.id ?? null
+}
+
+// Whether they present this slate: what waits can then be played as it would be (conversation-preview.mjs canPlay).
+// (a look that fails takes nothing away: the preview is made and shown by then)
+async function presented(slateShareId, userId) {
+  try {
+    return await SlatePresentations.findOneAsync({ slateShareId, userId, viewpoints: { $type: 'array' } }, { fields: { _id: 1 } }) ? { presented: true } : null
+  } catch { return null }
+}
+
+// A preview that waits, changed in the person's words: the whole of it again, in place of the one shown. The old one is there, and can
+// be kept, until the new one is ready, and once after it as one step back (canvasConversation.unrevise).
+// rows: the files sent with these words, theirs and not read yet.
+async function revised(call, { board, shareId, message, history, selection, view, rows = [] }) {
+  const was = held.find(call.connection, KEY, view.revise), base = digest(board)
+  if (!was) throw gone()
+  if (!canRevise(was, { id: view.revise, uid: call.userId, boardId: board._id, base })) throw changed()
+  if (was.drawing) throw new Meteor.Error('busy', 'One change at a time. Try again when this one is done.')
+  was.until = Date.now() + WAITS_MS
+  const { canGenerate } = await Meteor.callAsync('workshops.account')
+  const refuse = async (asked) => { throw new Meteor.Error(...refusalErrorArgs(await noAgentHere(asked))) }
+  const before = { ...was, before: null, asking: null }, id = Random.id(), attached = rows.length > 0
+  // (a picture is drawn again from words alone: with a file beside them the agent makes the whole of it anew, below)
+  if (was.drawn && !attached) {
+    if (!canGenerate) await refuse({ picture: true })
+    if (!fitsWords(message, 600)) throw new Meteor.Error('invalid-turn', 'Say what to change in up to 600 characters.')
+    const shown = await redrawn(call, { board, shareId, p: was, change: message })
+    Object.assign(was, { id, before })
+    return { ...shown, id, before: true }
+  }
+  const principal = sessionPrincipal(call.userId, call.connection.id), waiting = waitingOf(was)
+  const problem = attached ? null : noteRequestProblem(message)
+  if (problem) throw new Meteor.Error('invalid-turn', problem)
+  // mayOpen: which addresses what is made from a file may open, asked again when it is kept; never the page's
+  const put = async ({ writes, execId, mayOpen = null, ...shown }) => {
+    if (digest(await resolve(shareId, call.userId)) !== base || call.connection.slateboxCanvasPreview !== was || was.kept || was.asking !== id) throw changed()
+    held.hold(call.connection, KEY, { ...before, ...(attached && { drawn: null, wanted: null, picked: null }), id, writes, execId, mayOpen, said: [...(was.said ?? [was.message]), message], before, workshopOrigin: unrecordedWorkshopOrigin(board) })
+    return { ...shown, before: true, ...await presented(shareId, call.userId) }
+  }
+  // The one shown can be kept, thrown away or changed in other words meanwhile: this connection's next call does not wait for this
+  // one, and only the last change asked for takes its place.
+  was.asking = id
+  call.unblock?.()
+  const stillThere = async () => { if (digest(await resolve(shareId, call.userId)) !== base) throw changed() }
+  try {
+    // notes asked for as they stand join what is there, with no agent asked
+    const first = !attached && noteRequest(message) ? onePlan(was.writes) : null
+    if (first) return await put({ ...await conversation.previewMore({ principal, shareId, board, message, id, first, before: waiting.words }), mayOpen: was.mayOpen })
+    // so does a picture to put on the slate as it is; anything else said with a file is the agent's
+    const joins = attached && placement(message, rows)?.pictures.length ? onePlan(was.writes) : null
+    if (joins) {
+      const there = conversation.withPlan(board, joins, waiting.words)
+      const placed = await placeMessageFiles({ rows, message, board: there, shareId, id, principal, userId: call.userId, pageId: view.pageId ?? pageOf(there, board), registry, deps, sessionAuthorize,
+        previewPlan: ({ plan }) => conversation.previewPlan({ principal, shareId, board, message: `${waiting.words}\n${message}`, id, plan: { ...plan, operations: [...joins.operations, ...plan.operations] } }) })
+      return await put({ ...placed.preview, mayOpen: was.mayOpen })
+    }
+    const unread = !canGenerate && attached ? await filesRefusal(await Meteor.userAsync()) : null
+    if (unread) throw unread
+    if (!canGenerate) await refuse()
+    const off = await surfaceOffFor({ feature: 'canvas', userId: call.userId })
+    if (off) throw new Meteor.Error('draft-unavailable', off.message)
+    let placeTaken = false
+    const draftPlace = async () => {
+      if (placeTaken) return
+      const slot = await takeCanvasDraftSlot(Meteor.users, call.userId)
+      if (!slot.ok) throw new Meteor.Error('busy', draftWaitWords(slot.retryAfterMs), { retryAfterMs: slot.retryAfterMs })
+      placeTaken = true
+    }
+    const changedBy = async (files) => {
+      const answer = await runAIAction(CANVAS_ASK_METER, async () => {
+        await draftPlace()
+        try {
+          const answer = await conversation.preview({ principal, shareId, board, message, typed: was.design ? null : message, history, useAI: true, id, design: was.design ?? null, selection, view, waiting, was: was.writes, files, fromFile: Boolean(was.mayOpen), model: modelFor(shareId, 'canvas', call.userId) })
+          // the slate moved on meanwhile (a teammate): nobody sees this one, the page asks again for the slate as it is, and that is the ask that counts
+          if (!answer.reply) await stillThere()
+          if (answer.nothing) markNothingMade()
+          return answer
+        } catch (error) {
+          if (error instanceof ChatUnavailable || error?.error === 'stale') markNothingMade()
+          throw error
+        }
+      })
+      // (their oldest changes no longer went along: said with the answer)
+      const left = waiting.left ? [{ rule: 'said_left', count: waiting.left }] : []
+      // a question answered in words: the preview stays as it is
+      if (answer.reply) return { id, mode: 'draw', format: 'drawing', provider: 'ai', reply: answer.reply, ...told(files), labels: [], links: 0, warnings: left, calls: [] }
+      if (files) await files.settle(answer.writes)
+      return await put({ ...answer, warnings: [...(answer.warnings ?? []), ...left], ...told(files) })
+    }
+    if (!attached) return await changedBy(null)
+    // read only now: allowed, not turned off, and with its place among the drafts
+    await draftPlace()
+    return await messageFiles.open(rows, call.userId, changedBy)
+  } catch (error) {
+    throw fail(error, { builder: board.library?.mode === 'build', design: was.design?.[0] ?? null })
+  }
 }
 
 Meteor.methods({
   // `selection` is what is selected on the canvas (a workshop's card or lane, a line, or plain notes
   // by id: chat-selection.mjs), given to the model as context. `view`: { narrow: true } from a phone-wide screen, so
-  // the drawing keeps to its width (exec-chat.mjs NARROW_SCREEN); pageId: the page of a design in view.
-  async 'canvasConversation.preview'(shareId, message, history = [], selection = null, view = null) {
-    if (typeof message !== 'string' || !message.trim() || message.length > 1200) throw new Meteor.Error('invalid-turn', 'Write a request of up to 1,200 characters.')
-    if (!Array.isArray(history) || history.length > 6 || history.some(turn => !turn || typeof turn.message !== 'string' || turn.message.length > 1200 || typeof turn.reply !== 'string' || turn.reply.length > 4000)) throw new Meteor.Error('invalid-turn', 'Reload the conversation and try again.')
+  // the drawing keeps to its width (exec-chat.mjs NARROW_SCREEN); pageId: the page of a design in view; revise: the id of the
+  // preview these words are about; files: the ids of the files attached to this message (server/chat-files).
+  'canvasConversation.preview': held.sealing(KEY, async function preview(shareId, message, history = [], selection = null, view = null) {
+    if (typeof message !== 'string' || !message.trim() || !fitsWords(message, MESSAGE_MAX)) throw new Meteor.Error('invalid-turn', `Write a request of up to ${WORDS_SAID} characters.`)
+    if (!Array.isArray(history) || history.length > 6 || history.some(turn => !turn || typeof turn.message !== 'string' || !fitsWords(turn.message, MESSAGE_MAX) || typeof turn.reply !== 'string' || turn.reply.length > 4000)) throw new Meteor.Error('invalid-turn', 'Reload the conversation and try again.')
     if (!validSelection(selection)) throw new Meteor.Error('invalid-turn', 'Reload the conversation and try again.')
-    if (view !== null && (typeof view !== 'object' || Array.isArray(view) || Object.keys(view).some(key => !['narrow', 'pageId', 'choose', 'does'].includes(key)) || ![true, undefined].includes(view.choose) || (view.does !== undefined && !actionOf(view.does)) || !['boolean', 'undefined'].includes(typeof view.narrow) || (view.pageId !== undefined && (typeof view.pageId !== 'string' || !view.pageId || view.pageId.length > 200)))) throw new Meteor.Error('invalid-turn', 'Reload the conversation and try again.')
+    if (view !== null && (typeof view !== 'object' || Array.isArray(view) || Object.keys(view).some(key => !['narrow', 'pageId', 'choose', 'does', 'revise', 'files'].includes(key)) || !(view.revise === undefined || /^[A-Za-z0-9]{17}$/.test(view.revise)) || ![true, undefined].includes(view.choose) || (view.does !== undefined && !actionOf(view.does)) || !['boolean', 'undefined'].includes(typeof view.narrow) || (view.pageId !== undefined && (typeof view.pageId !== 'string' || !view.pageId || view.pageId.length > 200)))) throw new Meteor.Error('invalid-turn', 'Reload the conversation and try again.')
     // the design the start conversation planned is drawn whatever its words are about ("a flyer: play Peter Pan"); what a
     // person writes here is read as any request, and the agent's answer says whether it makes a design
     const board = await resolve(shareId, this.userId)
+    // their files (whose they are and that they are here; nothing of them is read until the request may be answered)
+    const rows = await filesOfMessage(view?.files, { userId: this.userId, slateId: board._id })
+    const attached = rows.length > 0
+    // words about the preview that waits for Keep: they change that one
+    if (view?.revise) return revised(this, { board, shareId, message, history, selection, view, rows })
     const design = settledDesign(board, message)
     // a change to a page of a design that a sentence or a press already chose, and needs somebody to think of the words
     const does = designHere() ? view?.does ?? null : null
-    if (!design && !does && nativeRequestKind(message) !== 'draw') throw new Meteor.Error('invalid-turn', 'Ask for a drawing change here.')
+    if (!design && !does && !attached && nativeRequestKind(message) !== 'draw') throw new Meteor.Error('invalid-turn', 'Ask for a drawing change here.')
     // Too many notes at once, or markup in their words: say what to change.
-    const problem = design || does ? null : noteRequestProblem(message)
+    const problem = design || does || attached ? null : noteRequestProblem(message)
     if (problem) throw new Meteor.Error('invalid-turn', problem)
     const base = digest(board), id = Random.id()
     const principal = sessionPrincipal(this.userId, this.connection.id)
     const { canGenerate } = await Meteor.callAsync('workshops.account')
     if (design && !canGenerate) throw new Meteor.Error(...refusalErrorArgs(await noAgentHere()))
+    // "Put it on the slate", "Draw it here": what files are for with no agent asked. Anything else said with a file is the
+    // agent's: none of the readings by rule below knows what is in it.
+    if (attached && !design && !does) {
+      const placed = await placeMessageFiles({ rows, message, board, shareId, id, principal, userId: this.userId, pageId: view?.pageId ?? null, previewPlan: conversation.previewPlan, registry, deps, sessionAuthorize }).catch((error) => { throw fail(error) })
+      if (placed?.reply) return placed.reply
+      if (placed) {
+        const { writes, execId, ...shown } = placed.preview
+        if (digest(await resolve(shareId, this.userId)) !== base) throw changed()
+        held.hold(this.connection, KEY, { id, uid: this.userId, boardId: board._id, base, writes, execId, message, workshopOrigin: unrecordedWorkshopOrigin(board) })
+        return shown
+      }
+    }
+    if (attached && !canGenerate) throw await filesRefusal(await Meteor.userAsync()) ?? new Meteor.Error(...refusalErrorArgs(await noAgentHere()))
     // A plain request about the slate's lines (“connect sing to asfd”, “unpin the line ends”,
     // “detach this line from asfd”) is read as it stands, with no model, as notes asked for are.
-    const lines = design || does ? null : plainRequest(board, message, selection)
+    const lines = design || does || attached ? null : plainRequest(board, message, selection)
     if (lines?.problem) throw new Meteor.Error('invalid-turn', lines.problem)
     // the start's design is drawn as it was planned, never read as a picture or a request about drawings
     // a few words about what is there ("make it pop"), with a page of a design in view: the agent's, however short, and never a note of them
-    const change = !design && !does && !lines && designHere() && Boolean(view?.pageId) && asksChange(message)
-    const open = !design && !noteRequest(message) && !lines
+    const change = !design && !does && !attached && !lines && designHere() && Boolean(view?.pageId) && asksChange(message)
+    const open = !design && !attached && !noteRequest(message) && !lines
     const said = drawingsHere() && open ? drawingRead(message) : 'notes'
     // beside a design, what the words leave open is the agent's to say (asks.mjs drawsSomething)
-    const read = said === 'notes' && !design && !lines && drawingsHere() && drawsSomething(message) && designAt(board.nodes, { pageId: view?.pageId }) ? 'unsure' : said
+    const read = said === 'notes' && !design && !attached && !lines && drawingsHere() && drawsSomething(message) && designAt(board.nodes, { pageId: view?.pageId }) ? 'unsure' : said
     const wanted = open && !does ? drawingTurn(board, message, selection, view) : null
     const own = open && !does ? await ownDrawings(this, { shareId, board, base, id, principal, message, selection, view }).catch((error) => { throw fail(error) }) : null
     if (own) return own
@@ -399,7 +563,7 @@ Meteor.methods({
       }
     }
     if (does && !canGenerate) throw new Meteor.Error(...refusalErrorArgs(await noAgentHere()))
-    const useAI = design || does || change ? Boolean(canGenerate) : !noteRequest(message) && !lines && aiQualifies({ canGenerate, message, page: designHere() && Boolean(view?.pageId) && Boolean(designAt(board.nodes, { pageId: view.pageId })) })
+    const useAI = design || does || change || attached ? Boolean(canGenerate) : !noteRequest(message) && !lines && aiQualifies({ canGenerate, message, page: designHere() && Boolean(view?.pageId) && Boolean(designAt(board.nodes, { pageId: view.pageId })) })
     // "the third one", "yes": an answer, with nothing here to answer. Never a note of those words.
     if (!useAI && !design && !does && !lines && answersOnly(message)) return { id, mode: 'draw', format: 'drawing', provider: 'direct', reply: NOTHING_TO_PICK, labels: [], links: 0, changes: [], removed: [], warnings: [], calls: [] }
     // A part an administrator turned off says so in their words before the meter or the
@@ -408,19 +572,26 @@ Meteor.methods({
     if (off) throw new Meteor.Error('draft-unavailable', off.message)
     // asked before the turn is paid for, and only when the words leave it open
     const picture = useAI && read === 'unsure' && await canDraw(this.userId)
-    try {
+    // one place among today's drafts for this message, whichever way below makes it
+    let placeTaken = false
+    const draftPlace = async (take = takeCanvasDraftSlot) => {
+      if (placeTaken) return
+      const slot = await take(Meteor.users, this.userId)
+      if (!slot.ok) throw new Meteor.Error('busy', draftWaitWords(slot.retryAfterMs), { retryAfterMs: slot.retryAfterMs })
+      placeTaken = true
+    }
+    // files: what is attached, read, or null
+    const answered = async (files) => {
       // A design made in steps (server/design, off unless its switch says otherwise): started here, as a metered request of
       // its own, and followed by the page (designProgress) while it is made: one the start conversation settled, or a message
       // that is plainly a design and nothing else (any other is the agent's to say, below). Null: it is drafted below, as before.
-      const kind = design ? designOf(design) : open && !does ? plainDesign(message) ?? meant : null
-      if (useAI && kind) {
-        const asked = designContext(kind, message, board, new Date(), history)
+      // (its steps are told what a file says, not shown a picture: files they cannot be told whole are read below)
+      const kind = design ? designOf(design) : attached && !does ? plainDesign(message) : open && !does ? plainDesign(message) ?? meant : null
+      if (useAI && kind && (!files || files.brief)) {
+        const asked = designContext(kind, message, board, new Date(), history, files)
         const run = await startDesign({ id, user: await Meteor.userAsync(), board, shareId, message, design: asked, choose: view?.choose === true && designHere(),
-          slot: async () => {
-            const slot = await takeCanvasDraftSlot(Meteor.users, this.userId)
-            if (!slot.ok) throw new Meteor.Error('busy', draftWaitWords(slot.retryAfterMs), { retryAfterMs: slot.retryAfterMs })
-          } })
-        if (run) return { id, mode: 'draw', format: 'design', provider: 'ai', run: true, title: run.label, labels: [], links: 0, changes: [], removed: [], warnings: [], calls: [] }
+          slot: () => draftPlace() })
+        if (run) return { id, mode: 'draw', format: 'design', provider: 'ai', run: true, title: run.label, ...(files && { files: files.files }), labels: [], links: 0, changes: [], removed: [], warnings: [], calls: [] }
       }
       // a sentence that changes what is on the page in view, where that page is really on this slate; words that ask for something
       // to be thought up and drawn are a draft wherever they are said
@@ -432,27 +603,28 @@ Meteor.methods({
           // the welcome slate's three chips clicked in a row all draw. Past it, how long to wait, which the
           // conversation counts down and then asks again, a few times at most (NativeCanvasConversation).
           // A change to a page of a design is no draft, and has a count of its own.
-          const slot = await (ofPage ? takePageChangeSlot : takeCanvasDraftSlot)(Meteor.users, this.userId)
-          if (!slot.ok) throw new Meteor.Error('busy', draftWaitWords(slot.retryAfterMs), { retryAfterMs: slot.retryAfterMs })
+          await draftPlace(ofPage ? takePageChangeSlot : takeCanvasDraftSlot)
         }
         let chosen = false
         try {
-          const answer = await conversation.preview({ principal, shareId, board, message, typed: design ? null : message, history, useAI, id, design, selection, view, model: useAI ? modelFor(shareId, 'canvas', this.userId) : null,
+          const answer = await conversation.preview({ principal, shareId, board, message, typed: design ? null : message, history, useAI, id, design, selection, view, model: useAI ? modelFor(shareId, 'canvas', this.userId) : null, files,
             picture: picture && !does, actions: useAI && designHere() ? createDesignActions({ board, pageId: view?.pageId, selection, does }) : null })
           chosen = answer.picture === true
+          // (the slate moved on meanwhile: what was made for it is not shown, and not counted)
+          if (useAI && !chosen && !answer.reply && !answer.action && digest(await resolve(shareId, this.userId)) !== base) throw changed()
           // a picture search in words the agent chose is one nobody typed (outside-search.mjs unasked)
           const looksFor = picturesFor(answer.action), refusal = looksFor && !typedBy(message, looksFor) ? await agentPicturesRefusal({ userId: this.userId, shareId }) : null
           if (refusal) { markNothingMade(); return heldReply(id, refusal) }
-          if (useAI && answer.action && comesToNothing(answer.action, board.nodes)) markNothingMade()
+          if (useAI && (answer.nothing || (answer.action && comesToNothing(answer.action, board.nodes)))) markNothingMade()
           // the agent said it is a picture: drawn inside this same request, so the person's ask is counted once
           return chosen ? await drawnPreview(this, { shareId, board, base, id, principal, message, wanted: drawingTurn(board, message, null, view, true) }) : answer
         } catch (error) {
           // The agent could not turn the ask into a change (no draft, or one the check refused even after its
           // repair): the person got nothing, so the ask does not use one of their free requests (what it cost still
           // counts on their day's spend cap). metering/context.mjs markNothingMade.
-          if (useAI && error instanceof ChatUnavailable) markNothingMade()
-          // nor could the picture it chose be drawn (a slate changed meanwhile is not that)
-          else if (chosen && error?.error !== 'stale') markNothingMade()
+          if (useAI && (error instanceof ChatUnavailable || error?.error === 'stale')) markNothingMade()
+          // nor could the picture it chose be drawn
+          else if (chosen) markNothingMade()
           throw error
         }
       }
@@ -460,66 +632,74 @@ Meteor.methods({
       // draft and one repair (metering/canvas-ask.mjs).
       const result = useAI ? await runAIAction(CANVAS_ASK_METER, turn) : await turn()
       if (result.drawing) return result
-      if (result.action) return { id, mode: 'draw', format: 'design-action', provider: 'ai', action: result.action, labels: [], links: 0, changes: [], removed: [], warnings: [], calls: [] }
+      if (result.action) return { id, mode: 'draw', format: 'design-action', provider: 'ai', action: result.action, ...told(files), labels: [], links: 0, changes: [], removed: [], warnings: [], calls: [] }
       if (digest(await resolve(shareId, this.userId)) !== base) throw changed()
-      if (result.reply) return { id, mode: 'draw', format: 'drawing', provider: 'ai', reply: result.reply, labels: [], links: 0, warnings: [], calls: [] }
-      this.connection.slateboxCanvasPreview = { id, uid: this.userId, boardId: board._id, base, writes: result.writes, execId: result.execId, message, until: Date.now() + 600000,
-        workshopOrigin: unrecordedWorkshopOrigin(board) }
-      const { writes: _writes, execId: _execId, ...shown } = result
-      return shown
+      if (result.reply) return { id, mode: 'draw', format: 'drawing', provider: 'ai', reply: result.reply, ...told(files), labels: [], links: 0, warnings: [], calls: [] }
+      // a picture of theirs that it puts on the slate becomes an upload of theirs, at the address the agent was given
+      if (files) await files.settle(result.writes)
+      held.hold(this.connection, KEY, { id, uid: this.userId, boardId: board._id, base, writes: result.writes, execId: result.execId, mayOpen: result.mayOpen, message, ...(design && { design }),
+        workshopOrigin: unrecordedWorkshopOrigin(board) })
+      const { writes: _writes, execId: _execId, mayOpen: _mayOpen, ...shown } = result
+      return { ...shown, ...told(files), ...await presented(shareId, this.userId) }
+    }
+    try {
+      if (!attached) return await answered(null)
+      // read only now: allowed, not turned off, and with its place among the drafts
+      if (useAI) await draftPlace()
+      return await messageFiles.open(rows, this.userId, answered)
     } catch (error) {
       throw fail(error, { builder: board.library?.mode === 'build', design: design?.[0] ?? null })
     }
-  },
+  }),
 
   // Another of a drawing's candidates, in place of the one previewed: no agent is asked again.
-  async 'canvasConversation.pickDrawing'(shareId, id, candidateId) {
+  'canvasConversation.pickDrawing': held.sealing(KEY, async function pickDrawing(shareId, id, candidateId) {
     const board = await resolve(shareId, this.userId)
-    const p = this.connection.slateboxCanvasPreview
+    const p = held.find(this.connection, KEY, id)
+    if (!p) throw gone()
     if (typeof id !== 'string' || typeof candidateId !== 'string' || !p?.drawn || p.id !== id || p.uid !== this.userId || p.boardId !== board._id || p.kept || p.until < Date.now() || digest(board) !== p.base) throw changed()
     try {
       const { writes, execId, ...shown } = await conversation.previewDrawing({ principal: sessionPrincipal(this.userId, this.connection.id), shareId, board, message: p.message, id, drawn: p.drawn, candidateId })
       if (this.connection.slateboxCanvasPreview !== p || p.kept) throw changed()
       Object.assign(p, { writes, execId, picked: candidateId })
+      held.hold(this.connection, KEY, p)
       return shown
     } catch (error) {
       throw fail(error)
     }
-  },
+  }),
 
   // Another take of the drawing previewed (change null), or the one shown changed in words: one more request, counted
   // like the first. The new drawing joins the others and is the one previewed.
-  async 'canvasConversation.redraw'(shareId, id, change = null) {
+  'canvasConversation.redraw': held.sealing(KEY, async function redraw(shareId, id, change = null) {
     this.unblock()
     const board = await resolve(shareId, this.userId)
-    const p = this.connection.slateboxCanvasPreview
+    const p = held.find(this.connection, KEY, id)
+    if (!p) throw gone()
     const current = () => p?.drawn && this.connection.slateboxCanvasPreview === p && !p.kept && p.until >= Date.now()
     if (typeof id !== 'string' || !current() || p.id !== id || p.uid !== this.userId || p.boardId !== board._id || digest(board) !== p.base) throw changed()
     if (change !== null && (typeof change !== 'string' || !change.trim() || change.length > 600)) throw new Meteor.Error('invalid-turn', 'Say what to change in up to 600 characters.')
     if (p.drawing) throw new Meteor.Error('busy', 'One drawing at a time. Try again when this one is done.')
-    const user = await Meteor.userAsync()
-    if (!user || user.isAnonymous) throw new Meteor.Error('guest', GUEST_AGENT_REASON)
-    const off = await surfaceOffFor({ feature: 'shape', userId: this.userId })
-    if (off) throw new Meteor.Error('draft-unavailable', off.message)
-    p.drawing = true
-    try {
-      const shownNow = p.drawn.candidates.find((candidate) => candidate.candidateId === p.picked)
-      const more = change && p.drawn.design
-        ? await drawFor(user, { describe: change.trim(), change: null, colors: [], design: forDesign(board, { from: shownNow, ...p.drawn.design }) }, true, 0)
-        : change
-        ? await drawFor(user, { describe: change.trim(), change: { svg: shownNow.svg }, colors: [] }, true)
-        : await drawFor(user, p.wanted, true, p.asked)
-      const drawn = { ...p.drawn, candidates: [...p.drawn.candidates, ...more.candidates].slice(-MOST_TAKES) }
-      const picked = more.candidates[0].candidateId
-      const { writes, execId, ...shown } = await conversation.previewDrawing({ principal: sessionPrincipal(this.userId, this.connection.id), shareId, board, message: p.message, id, drawn, candidateId: picked })
-      if (!current() || digest(await resolve(shareId, this.userId)) !== p.base) throw changed()
-      Object.assign(p, { writes, execId, drawn, picked, asked: p.asked + (change ? 0 : 1), until: Date.now() + 600000 })
-      return shown
-    } catch (error) {
-      throw fail(error)
-    } finally {
-      p.drawing = false
-    }
+    return redrawn(this, { board, shareId, p, change })
+  }),
+
+  // The preview a page shows, handed back by it, sealed as it got it (server/exec/held.mjs): its connection was lost, or it was
+  // loaded again. → 'here' (it can be kept), 'stale' (the slate moved on), 'kept' (it is on the slate already), or false.
+  async 'canvasConversation.bring'(shareId, seal) {
+    const board = await resolve(shareId, this.userId)
+    if (!held.bring(this.connection, KEY, seal, { uid: this.userId, boardId: board._id })) return false
+    const p = this.connection[KEY]
+    return board.lastNativeCanvasProposal?.id === p.id ? 'kept' : digest(board) === p.base ? 'here' : 'stale'
+  },
+
+  // One step back from the last change to the preview (revised, above): no request is spent.
+  async 'canvasConversation.unrevise'(shareId, id) {
+    const board = await resolve(shareId, this.userId)
+    const p = held.find(this.connection, KEY, id)
+    if (!p) throw gone()
+    if (!p.before || p.drawing || !canRevise(p, { id, uid: this.userId, boardId: board._id, base: digest(board) })) throw changed()
+    held.hold(this.connection, KEY, { ...p.before, drawing: false })
+    return true
   },
 
   // A design being made in steps: how far it is, and the best version so far when `seen` (the last one the page drew) is
@@ -574,8 +754,12 @@ Meteor.methods({
     if (typeof id !== 'string' || !/^[A-Za-z0-9]{17}$/.test(id)) throw changed()
     // a design made in steps is on its run's own row, whichever server made it; anything else is this connection's preview
     const design = await designRuns.kept({ id, userId: this.userId, board, shareId, n, fresh: () => resolve(shareId, this.userId) })
-    const p = design ?? this.connection.slateboxCanvasPreview
-    if (!p || p.id !== id || p.uid !== this.userId || p.boardId !== board._id || (!design && p.until < Date.now())) throw changed()
+    const p = design ?? held.find(this.connection, KEY, id)
+    // kept already, and the answer never came (the connection was lost on the way): it is on the slate once, and this says so
+    const last = board.lastNativeCanvasProposal
+    if (!design && !p?.kept && last?.id === id && last.uid === this.userId) return Array.isArray(last.revisions) ? { revisions: last.revisions, nativeConversationRevision: board.nativeConversationRevision ?? 0 } : true
+    if (!p) throw gone()
+    if (p.id !== id || p.uid !== this.userId || p.boardId !== board._id) throw changed()
     // Another take or a change is on its way and already paid for: keeping now would leave it nowhere to go.
     if (p.drawing) throw new Meteor.Error('busy', 'The next drawing is still being made. Keep the one you want when it is done.')
     // A second Keep of the same preview replays the saved writes instead of saving again.
@@ -583,7 +767,7 @@ Meteor.methods({
     const principal = sessionPrincipal(this.userId, this.connection.id)
     let saved
     try {
-      saved = await conversation.keep({ principal, writes: p.writes, execId: p.execId, ownPage: Boolean(design) })
+      saved = await conversation.keep({ principal, writes: p.writes, execId: p.execId, ownPage: Boolean(design), asSeen: !design, mayOpen: p.mayOpen })
     } catch (error) {
       // The same Keep a moment ago is still saving: it stays the one that counts.
       if (design && error?.code === 'request_in_progress') throw new Meteor.Error('busy', DESIGN_LANDING)
@@ -593,7 +777,7 @@ Meteor.methods({
       else if (design) await designRuns.unkeep({ id, userId: this.userId, take: design.take }).catch(() => {})
       // The board moved on since the preview (a note it names is gone, or it changed under the save).
       if (!saved) {
-        if (error?.status >= 400 && error.status < 500 && !['rate_limited', 'forbidden', 'not_found'].includes(error.code)) throw changed()
+        if (error?.status >= 400 && error.status < 500 && !['rate_limited', 'forbidden', 'not_found'].includes(error.code)) throw digest(await resolve(shareId, this.userId)) === p.base ? refusedKeep() : changed()
         throw fail(error)
       }
     }

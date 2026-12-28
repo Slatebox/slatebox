@@ -374,7 +374,8 @@ test('Keep turns the proposal into the past tense; after Discard no turn claims 
   assert.match(body('function discard()'), /settlePreviewTurns\(prev, 'discarded'\)/)
   assert.match(src, /loadHistory\([^\n]*settlePreviewTurns\(turns, 'discarded'\)/)
   assert.match(src, /summary: words\.reply/)
-  assert.match(src, /content: words\.reply, \.\.\.\(proposal\.workshop && \{ pendingPreview: true/)
+  // Restated (chat that flows, 2026-12-26): a board that took the words as they stand answers too, so the person's own words are never said twice.
+  assert.match(src, /content: answered \? words\.reply : proposalWords\([^)]*\)\.reply, \.\.\.\(proposal\.workshop && \{ pendingPreview: true/)
 })
 
 // review 2026-12-12: the preview's tense change is the board's words only. A card's own name is the person's, quoted,

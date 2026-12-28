@@ -408,7 +408,8 @@ test('what the conversation says is plain, and a design is previewed as it will 
   assert.equal(designEndWords({ state: 'question', question: 'What day?' }), 'What day?')
   assert.match(designEndWords({ state: 'none', label: 'flyer' }), /couldn't finish the flyer/)
   assert.equal(keptReply({ format: 'design', title: 'flyer', labels: ['a'] }), 'Added the flyer. Every word and shape on it can be changed.')
-  assert.equal(previewHeading({ format: 'design', provider: 'ai', title: 'flyer' }), 'Agent preview · Flyer')
+  // Restated (chat that flows, 2026-12-26): the card says in plain words what was made.
+  assert.equal(previewHeading({ format: 'design', provider: 'ai', title: 'flyer' }), 'A flyer')
   const node = { options: { id: 'design-page', text: '', xPos: 100, yPos: 50, width: 400, height: 500, backgroundColor: '#c8372d', borderWidth: 0 }, relationships: { associations: [] } }
   const art = previewArtwork({ nodes: [node], links: [], design: { x: 100, y: 50, width: 400, height: 500 } })
   const page = art.notes.find((note) => note.options.id === 'preview-design-page')

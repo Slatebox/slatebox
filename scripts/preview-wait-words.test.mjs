@@ -9,20 +9,22 @@ import { PREVIEW_WAIT_STEPS, previewWaitWords } from '../web/app/imports/api/com
 const read = (path) => readFileSync(new URL(`../web/app/${path}`, import.meta.url), 'utf8')
 
 test('the words say what is happening, then that a big drawing takes longer, then how to stop', () => {
-  assert.equal(previewWaitWords(0), 'Preparing the preview…')
-  assert.equal(previewWaitWords(7999), 'Preparing the preview…')
-  assert.match(previewWaitWords(8000), /agent is drafting the notes and lines/)
+  assert.equal(previewWaitWords(0), 'Working on it…') // Restated (a human back and forth, 2026-12-27): no words of the machine room
+  assert.equal(previewWaitWords(7999), 'Working on it…')
+  assert.match(previewWaitWords(8000), /You can write the next thing meanwhile/)
   assert.match(previewWaitWords(30000), /up to a minute/)
-  assert.match(previewWaitWords(65000), /Cancel to stop/)
-  assert.equal(previewWaitWords(undefined), 'Preparing the preview…')
+  assert.match(previewWaitWords(65000), /Press Stop/) // Restated (chat that flows, 2026-12-26): the button in the box is called Stop
+  assert.equal(previewWaitWords(undefined), 'Working on it…')
   const said = [0, ...PREVIEW_WAIT_STEPS].map(previewWaitWords)
   assert.equal(new Set(said).size, said.length, 'each step says something new')
   for (const words of said) assert.doesNotMatch(words, /\bAI\b/, 'agent, not AI')
 })
 
-test('Ask Slatebox holds the box with the words for how long it has waited, not one fixed line', () => {
+test('Ask Slatebox says the words for how long it has waited, not one fixed line', () => {
   const chat = read('imports/ui/components/NativeCanvasConversation.jsx')
-  assert.match(chat, /busy==='asking' \? \{reason:previewWaitWords\(waited\)/)
-  assert.doesNotMatch(chat, /busy==='asking' \? \{reason:'Preparing the preview…'/)
+  // Restated (chat that flows, 2026-12-26): nothing holds the box any more; the words stand in the talk, as the turn being answered.
+  assert.match(chat, /const doing = [\s\S]{0,400}: previewWaitWords\)\(waited\)\)/)
+  assert.match(chat, /<ChatWait words=\{doing \|\| previewWaitWords\(waited\)\}/)
+  assert.doesNotMatch(chat, />Working on it…|reason:'Working on it…'/)
   assert.match(chat, /PREVIEW_WAIT_STEPS\.map\(ms=>setTimeout\(/)
 })

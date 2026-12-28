@@ -14,6 +14,8 @@
 import { randomUUID } from 'node:crypto'
 import { problem, ActionError, toActionError } from '../actions/errors.mjs'
 import { requestFingerprint } from '../actions/registry.mjs'
+import { ONLY_THEIRS, withinAddresses } from '../common/only-addresses.mjs'
+import { opensAnother } from './addresses.mjs'
 import { deriveKey, newConfirmationId as defaultConfirmationId, sha256 } from './keys.mjs'
 import { EXEC_LIMITS } from './limits.mjs'
 
@@ -138,6 +140,7 @@ export function createGate({
     confirmation = null,
     writableShareIds = null,
     refuses = null,
+    addresses = null,
   }) {
     return {
       execId,
@@ -151,6 +154,7 @@ export function createGate({
       confirmation, // {id, fingerprints, used: Set}
       writableShareIds,
       refuses, // { actionId: why }: what this run may not call, whatever the program looks like
+      addresses, // address → whether this run may have it opened (addresses.mjs addressesTheyGave), or null: any
       turnedAway: [], // the ids of those it called
       counters: { calls: 0, operations: 0, notesCreated: 0, rewrittenText: 0 },
       minReadRank: null,
@@ -291,6 +295,7 @@ export function createGate({
       ctx.turnedAway.push(action.id)
       return refuse(problem(403, 'not_here', ctx.refuses[action.id]))
     }
+    if (ctx.addresses && opensAnother(action.id, input, ctx.addresses)) return refuse(problem(403, 'not_here', ONLY_THEIRS))
     const write = action.kind === 'write'
     let given = { ...input }
     if (write && ctx.mode === 'preview') {
@@ -302,6 +307,10 @@ export function createGate({
         )
       given.mode = 'preview'
     }
+    // Words said while a change waits go with everything said for it (exec/conversation.mjs): a background asked for first is still
+    // asked for when "a bit smaller" comes after it.
+    const { asked } = ctx.principal
+    if (asked?.before && action.id === 'slates.applyOperations' && given.shareId === asked.shareId) given.userMessage = [asked.before, asked.words, given.userMessage].filter((said, i, all) => typeof said === 'string' && said && all.indexOf(said) === i).join('\n')
     const mode = write ? (given.mode === undefined ? 'save' : given.mode) : null
     // A call that changes no slate (changesNoSlate, such as drawing shape candidates) may run in
     // an in-app conversation; every other write is kept to the conversation's own slate.
@@ -355,7 +364,7 @@ export function createGate({
       // The call runs as the caller, marked with this run: what it saves shows on the slate as
       // this run's agent (server/presence/agentPresence.mjs).
       // execSurface: which runner (the sealed runner here, or 'local', the slatebox-mcp package's).
-      result = await registry.run({ ...ctx.principal, runId: ctx.execId, execSurface: ctx.surface }, action.id, given, runKey ? { idempotencyKey: runKey } : {})
+      result = await withinAddresses(ctx.addresses, () => registry.run({ ...ctx.principal, runId: ctx.execId, execSurface: ctx.surface }, action.id, given, runKey ? { idempotencyKey: runKey } : {}))
     } catch (error) {
       const failure = error instanceof ActionError ? error : toActionError(error)
       // A refusal from inside an open slate (a selector that matched nothing, a conflict) can

@@ -79,6 +79,7 @@ import {
   currentSlateAudioUrl,
   conversationOpen,
   conversationArrival,
+  conversationHolds,
   conversationMinimised,
   conversationAvailable,
   globalMessage,
@@ -104,6 +105,7 @@ import { sheetBackAfterDrop, watchNoteDrag } from '../../api/common/sheet-drag.m
 import JoinerKeepCard, { markJoinerEdit } from '../components/JoinerKeepCard'
 import SharedArrivalLine from '../components/SharedArrivalLine'
 import useCanvasTheme from '../common/useCanvasTheme'
+import { shownGround } from '../common/previewGround.mjs'
 import useDrillLinks from '../common/useDrillLinks'
 import { opensOnClick } from '../../api/common/drill-links.mjs'
 import useFitClear from '../common/useFitClear'
@@ -118,7 +120,7 @@ import { markTeammateKept } from '../../api/common/teammate-nudge.mjs'
 import ArchitectureViewerBar from '../components/ArchitectureViewerBar'
 import { readyPart } from '../common/ready-part.mjs'
 import Beside from '../common/Beside'
-import { Guarded, GuardedOpen, lazy, lazyInside } from '../common/guarded'
+import { Guarded, GuardedOpen, lazy } from '../common/guarded'
 import AskStopped from '../components/AskStopped'
 // Ask Slatebox loads when the page is idle (or when it opens first): a page that never opens it never waits for it.
 const loadNativeConversation = () => slicedImport(module, '../components/NativeCanvasConversation', () => import('../components/NativeCanvasConversation'))
@@ -162,8 +164,6 @@ import { cardsPredateLook } from '../../api/common/workshop-look.mjs'
 // A board's conversation (its lane, rule and map sentences) loads only on a slate that holds a board.
 // A slate opened from the person's own words on /new: Ask Slatebox is a conversation with the agent first (start/StartTalkPanel).
 const startTalk = readyPart(() => import('../components/start/StartTalkPanel'), React.lazy)
-const StartTalkHistory = lazyInside(() => import('../components/start/StartTalkPanel').then((m) => ({ default: m.StartTalkHistory })))
-StartTalkHistory.what = 'How this slate began'
 const loadWorkshopConversation = () => slicedImport(module, '../components/workshop/WorkshopConversation', () => import('../components/workshop/WorkshopConversation'))
 const workshopTalk = readyPart(loadWorkshopConversation, React.lazy)
 // Ask Slatebox is drawn in the same paint as what turns it on (Join to edit, a board arriving) when its chunk is here
@@ -217,6 +217,7 @@ import { designHere } from '../../api/common/photos/flag.mjs'
 import { cutOutHere } from '../../api/common/design/parts.mjs'
 import { loadPhotoLayer, wordsChanged } from '../components/photos/photoBus'
 import AskAboutNote from '../components/stylebar/AskAboutNote'
+import { canvasStep } from '../../api/common/undo-after-keep.mjs'
 import { outsideSearchTold } from '../components/stylebar/useOutsideSearch'
 import keepPictureCredits from '../../api/client/keepPictureCredits'
 import { outsideAppsTold } from '../../api/client/outside-apps.mjs'
@@ -575,7 +576,7 @@ export default function Canvas() {
     // nothing more to draw (its notes come as runs, SlateOperationListener): the revision its saves name moves
     holdRevision(drawingState.revision)
   }, [awaitingOwn, drawingState?.revision, drawingState?.holdsBoard])
-  // The start conversation's Build it: the talk is over (Ask Slatebox is its usual self, the talk kept above it), its
+  // The start conversation's Build it: the questions are over (Ask Slatebox goes on with the same talk), its
   // boards are drawn in place as they land, and its drawing's brief goes to Ask Slatebox in memory. No reload.
   // Built by the agent and kept: "Bring a teammate" may ask (teammate-nudge.mjs, growth tick 53).
   const startBuilt = (out) => {
@@ -586,7 +587,8 @@ export default function Canvas() {
       if (out.design) setNativeBoard(board => board && { ...board, options: { ...board.options, startTalk: { ...board.options?.startTalk, drawBrief: out.drawBrief, design: out.design } } })
       setNativeChatOpen(true)
       setChatMinimised(false)
-      setStartDraw({ shareId: id, text: out.drawBrief, nonce: Date.now() })
+      // (its words are the plan's, never shown as something the person said)
+      setStartDraw({ shareId: id, text: out.drawBrief, quiet: true, nonce: Date.now() })
     }
   }
   const [guestEditLink, setGuestEditLink] = React.useState(null)
@@ -814,7 +816,7 @@ export default function Canvas() {
   }
   // when this page asked for the slate it shows (0: drawn from the copy on this device, which may be older)
   const askedAt = React.useRef(0)
-  useCanvasTheme(canvasRef, () => (slate.current?.v2 ?? slate.current)?.options?.containerStyle)
+  useCanvasTheme(canvasRef, () => shownGround(slate.current?.v2 ?? slate.current))
   // The server ended the comments while the page is open: the project's link they came by was lowered, renewed or switched
   // off, or their role was. The open drawer then says so, and keeps showing the words they had typed.
   // (not when this page itself lets them go: another slate, or leaving)
@@ -2430,7 +2432,7 @@ export default function Canvas() {
   // (AskAfterSignIn). With designs off the page is as it was.
   const askAfterSignIn = Boolean(designHere() && boardLoaded && !canShowConversation && !Meteor.userId() && !asEmbed && !nativeBoard?.options?.isEmbedded && accessLevel.current.isEditable && (workshopSlate || !creativeKind))
   // A start conversation (firstSlate.open) is its owner's, and only while the switch is on (settings.public.start.textTalk):
-  // anyone else, or with it off, gets Ask Slatebox as usual, with the slate's first note as its brief.
+  // anyone else, or with it off, gets Ask Slatebox as usual, with the words it began with as its brief.
   const startTalking = nativeBoard?.options?.startTalk?.state === 'talk' && Meteor.settings.public?.start?.textTalk === true &&
     Boolean(Meteor.userId() && Meteor.userId() === nativeBoard?.userId)
   const phone = useMediaQuery('(max-width:599.95px)')
@@ -2718,12 +2720,15 @@ export default function Canvas() {
   // Closed by the person with a preview waiting (a board's proposal, or a drawing's draft): the conversation stays mounted,
   // out of sight, so its dashed outlines stay on the canvas with Keep and Discard over it (WorkshopConversation's
   // PreviewBar; growth tick 26: closing it hid Keep while the preview stayed). Held until it is opened again.
-  const previewWaiting = Boolean(workshopSlate && (drawingPreview || boards.some(board => board.preview)))
+  // (On a plain slate too; and with words or files not sent yet, or an answer on its way: ConversationComposer. The start talk goes on by
+  // itself after a while, so closed it is gone, and is there again from what was said.)
+  const talkHolds = useAtomValue(conversationHolds)
+  const previewWaiting = Boolean(drawingPreview || (talkHolds && !startTalking) || (workshopSlate && boards.some(board => board.preview)))
   const [heldForPreview, setHeldForPreview] = React.useState(false)
   const holdConversation = heldForPreview || (!nativeChatOpen && previewWaiting)
   React.useEffect(() => { if (nativeChatOpen) setHeldForPreview(false); else if (previewWaiting) setHeldForPreview(true) }, [nativeChatOpen, previewWaiting])
   React.useEffect(() => { setHeldForPreview(false) }, [id])
-  const conversationMounted = Boolean(canShowConversation && workshopSlate && (nativeChatOpen || askKept || holdConversation))
+  const conversationMounted = Boolean(canShowConversation && (nativeChatOpen || askKept || holdConversation))
   // Another slate: nothing is kept from this one.
   React.useEffect(() => { askKeptNow.current = false; setAskKept(false); setSlateOutput(null) }, [id])
   // A phone keeps the view to the slate itself: no call controls either, viewing or editing (the bar has no room).
@@ -2893,7 +2898,7 @@ export default function Canvas() {
             {/* An empty slate's welcome, in the middle of the canvas, until its first note or board. Not on a slate that
                 builds or reviews a smart component: its own bar says what to do first (the shapes in Ask Slatebox). */}
             <Beside again={id}>
-            <SlateWelcome slate={slate.current} canvasId={containerId} phone={phone} askOpen={conversationVisible} canPick={canShowConversation}
+            <SlateWelcome slate={slate.current} canvasId={containerId} asked={Boolean(nativeBoard?.options?.creationBrief || nativeBoard?.options?.startTalk)} phone={phone} askOpen={conversationVisible} canPick={canShowConversation}
               active={Boolean(boardLoaded && slate.current && !creativeKind && !overlayKind && !asEmbed && !proposing && !nativeBoard?.library?.mode &&
                 !viewOnly && !commentOnly)} />
             {/* The slate trail: the slates above this one and the slates it links to (nested-slate navigation). */}
@@ -3068,24 +3073,22 @@ export default function Canvas() {
                 if (kept === null) setAwaitingOwn(true)
               }} onClose={()=>setNativeChatOpen(false)} onPreview={setDrawingPreview} onStay={stayAtKept}
               selection={selectionFrame} slateNow={() => slate.current} readFrame={() => slate.current?.v2?.canvas?.viewbox?.()}
-              canvasBar={!conversationVisible ? canvasBody.current : null} onOpen={() => setNativeChatOpen(true)}
+              away={!nativeChatOpen && !askKept} canvasBar={!conversationVisible ? canvasBody.current : null} onOpen={() => setNativeChatOpen(true)}
               readNodes={()=>JSON.stringify(JSON.parse(slate.current.exportJSON()).nodes)} /></React.Suspense>
           : <React.Suspense fallback={<ConversationRoom />}><NativeCanvasConversation key={id} shareId={id} board={nativeBoard} library={libraryRequest}
               canEdit={!viewOnly && !commentOnly}
               isOwner={Boolean(viewer.userId && viewer.userId === (nativeBoard?.userId ?? slate.current?.userId))}
               mayEdit={Boolean(accessLevel.current.isEditable && phoneMode.offerEdit)} selection={selectionFrame} slateNow={() => slate.current}
-              about={<>
-                {/* the start conversation this slate began with, kept above Ask Slatebox once its plan is built */}
-                {nativeBoard?.options?.startTalk?.state === 'built' && <React.Suspense fallback={null}><StartTalkHistory shareId={id} /></React.Suspense>}
-                <AskAboutNote send={(ids, pkg) => updateNode([pkg], ids.map((nid) => slate.current?.v2?.getNode(nid)))} />
-              </>}
+              about={<AskAboutNote send={(ids, pkg) => updateNode([pkg], ids.map((nid) => slate.current?.v2?.getNode(nid)))} />}
               onClose={()=>setNativeChatOpen(false)}
+              away={!nativeChatOpen && !askKept} canvasBar={!conversationVisible ? canvasBody.current : null} onOpen={() => setNativeChatOpen(true)}
               onKeeping={asked=>{
                 setKeepingOwn(n=>n+1)
                 const over=()=>setTimeout(()=>setKeepingOwn(n=>n-1),400)
                 asked.then(over,over)
                 expectOwnRuns(slate.current, asked, kept=>kept?.revisions)
               }}
+              onCanvasKey={kind=>canvasStep(slate.current, kind, showTools)}
               onKeep={kept=>{
                 markOwnChange(id)
                 takeBoardName(kept?.name)

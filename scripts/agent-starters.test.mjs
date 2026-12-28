@@ -260,12 +260,14 @@ test('the page: guest only, once per slate (marked as shown), dismissible, insid
 
 test('both conversations send a picked starter as it stands, on this slate only, once', () => {
   const native = read('web/app/imports/ui/components/NativeCanvasConversation.jsx')
+  // Restated (chat that flows, 2026-12-26): `quiet` marks the page's own words (the plan's drawing), sent and never shown as the person's.
+  // Restated (files in a message, 2026-12-27): with the plan's drawing go the files of the talk it was planned in.
   // Restated (conversational parity U4 review, 2026-12-04): the starter is an agent's words, so it is asked as outside
   // words: a share/present card it opens runs nothing until the person presses it (share-present-cards.mjs openCard), and
   // a facilitation action it names waits on a Confirm card (U5 review, chat-intents/facilitation-run.mjs).
-  assert.match(native, /if\(!starterRun \|\| starterRun\.shareId!==shareId \|\| busy \|\| inFlight\.current \|\| draft\) return\n\s*setStarterRun\(null\)\n\s*setView\(null\)\n\s*ask\(starterRun\.text,\{to:'slatebox',outside:true\}\)/)
+  assert.match(native, /if\(!starterRun \|\| starterRun\.shareId!==shareId \|\| busy \|\| inFlight\.current \|\| draft\) return\n\s*setStarterRun\(null\)\n\s*setView\(null\)\n\s*[^\n]*\n\s*const sent=starterRun\.quiet===true \? filesSent\(began\) : \[\]\n\s*ask\(starterRun\.text,\{to:'slatebox',outside:true,quiet:starterRun\.quiet===true,\.\.\.\(sent\.length && \{attached:sent,shownFiles:true,along:true\}\)\}\)/)
   const workshop = read('web/app/imports/ui/components/workshop/WorkshopConversation.jsx')
-  assert.match(workshop, /if \(!starterRun \|\| starterRun\.shareId !== shareId \|\| access === null \|\| busy \|\| running\.current \|\| locked \|\| drawing \|\| boards\.some\(item => item\.preview\)\) return\n\s*setStarterRun\(null\)\n\s*setView\(null\)\n\s*starterAsk\.current = starterRun\.example \? \{ text: starterRun\.text\.trim\(\), kind: starterRun\.example, board: starterRun\.board \?\? null \} : null\n\s*submit\(starterRun\.text\)/)
+  assert.match(workshop, /if \(!starterRun \|\| starterRun\.shareId !== shareId \|\| access === null \|\| busy \|\| running\.current \|\| locked \|\| drawing \|\| boards\.some\(item => item\.preview\)\) return\n\s*setStarterRun\(null\)\n\s*setView\(null\)\n\s*starterAsk\.current = starterRun\.example \? \{ text: starterRun\.text\.trim\(\), kind: starterRun\.example, board: starterRun\.board \?\? null \} : null\n\s*[^\n]*\n\s*const sent = starterRun\.quiet === true \? filesSent\(began\) : \[\]\n\s*submit\(starterRun\.text, null, \{ quiet: starterRun\.quiet === true, \.\.\.\(sent\.length && \{ files: sent, shownFiles: true, along: true \}\) \}\)/)
   assert.match(read('web/app/imports/ui/jotai/atoms.js'), /export const agentStarterRun = atom\(null\)/)
 })
 
@@ -468,7 +470,7 @@ test('the example\'s preview: said as the agent\'s, asked beside Keep, and count
   const workshop = read('web/app/imports/ui/components/workshop/WorkshopConversation.jsx')
   // only the example's own answer is marked (its words, as sent), on a preview or a drawing
   assert.match(workshop, /const example = starterAsk\.current\?\.text === said \? starterAsk\.current\.kind : null\n\s*starterAsk\.current = null\n\s*if \(example && \(proposal\.drawing \|\| proposal\.workshop\)\) examplePreview\(shareId, example, 'shown'\)/)
-  assert.match(workshop, /if \(example && proposal\.drawing\) proposal\.drawing = \{ \.\.\.proposal\.drawing, example \}\n\s*if \(proposal\.drawing\) \{ setDrawing\(proposal\.drawing\)/)
+  assert.match(workshop, /if \(example && proposal\.drawing\) proposal\.drawing = \{ \.\.\.proposal\.drawing, example \}\n\s*if \(proposal\.drawing\) \{[\s\S]{0,500}?setDrawing\(\{ \.\.\.proposal\.drawing,/)
   assert.match(workshop, /\.\.\.\(example \? \{ example \} : \{\}\),/)
   // Keep and Discard, of a board change and of a drawing, say how it ended (a preview without one is not counted)
   assert.equal((workshop.match(/examplePreview\(shareId, preview\.example, 'kept'\)/g) || []).length, 2)
@@ -477,7 +479,8 @@ test('the example\'s preview: said as the agent\'s, asked beside Keep, and count
   assert.match(workshop, /function discard\(\) \{\n\s*const moving = preview\?\.override\n\s*examplePreview\(shareId, preview\?\.example, 'discarded'\)/)
   // beside Keep changes: the agent's example is asked about, not "write again"
   // (growth tick 60: the board's ready-made example is asked about as that)
-  assert.match(workshop, /const exampleKeepAsk = fallback => \(fallback \? STARTER_COPY\.fallbackKeep : STARTER_COPY\.autoKeep\)\nconst keepAsk = \(example, fallback = false\) => \(example \? exampleKeepAsk\(fallback\) : 'Keep or discard the preview to write again\.'\)/)
+  // Restated (chat that flows, 2026-12-26): the box is open while a preview waits, so any other preview says to keep it or say what to change.
+  assert.match(workshop, /const exampleKeepAsk = fallback => \(fallback \? STARTER_COPY\.fallbackKeep : STARTER_COPY\.autoKeep\)\nconst KEEP_OR_SAY = 'Keep it, or say what to change\.'\nconst keepAsk = \(example, fallback = false\) => \(example \? exampleKeepAsk\(fallback\) : KEEP_OR_SAY\)/)
   assert.match(workshop, /: keepAsk\(drawing\.example\),/)
   assert.match(workshop, /: keepAsk\(preview\.example, preview\.fallback\),/)
   // never kept by itself: nothing but a press of Keep changes (or "keep it" said aloud, which presses it) keeps it
@@ -494,29 +497,33 @@ test('the example\'s preview: said as the agent\'s, asked beside Keep, and count
 test('the example\'s request is the agent\'s turn, and its Keep and Discard stay over the canvas with Ask Slatebox closed', () => {
   const workshop = read('web/app/imports/ui/components/workshop/WorkshopConversation.jsx')
   // marked as the agent's when its words are the example's, in every turn the request makes (answers, refusals, drawings)
-  assert.match(workshop, /const byAgent = starterAsk\.current\?\.text === said\n\s*const userTurn = content => \(\{ role: 'user', content, \.\.\.\(byAgent && \{ example: true \}\) \}\)/)
+  // Restated (chat that flows, 2026-12-26): the turn also carries the files sent with it, and `quiet` for the page's own words.
+  assert.match(workshop, /const byAgent = starterAsk\.current\?\.text === said\n/)
+  assert.match(workshop, /const userTurn = content => \(\{ role: 'user', content: content === said && more\.shown \? more\.shown : content, \.\.\.\(byAgent && \{ example: true \}\),/)
   const submit = workshop.slice(workshop.indexOf('async function submit('), workshop.indexOf('// Leaving a proposal that is still being prepared'))
   assert.doesNotMatch(submit, /\{ role: 'user', content: (?:said|message) \}/)
   assert.ok((submit.match(/userTurn\((?:said|message)\)/g) || []).length >= 7)
-  assert.match(workshop, /const drawingAsk = drawing => \(\{ role: 'user', content: drawing\.message, \.\.\.\(drawing\.example && \{ example: true \}\) \}\)/)
   assert.doesNotMatch(workshop, /\{ role: 'user', content: drawing\.message \}/)
   // kept across reloads (local storage), and drawn as the agent's
   assert.match(workshop, /\.\.\.\(role === 'user' && example === true && \{ example: true \}\),/)
-  assert.match(workshop, /<ChatTurn who=\{turn\.example \? 'example' : 'you'\} key=\{index\}>/)
-  assert.match(workshop, /<ChatTurn who=\{drawing\.example \? 'example' : 'you'\} as="div">/)
+  // (one list: the turn that asked for a drawing is a turn like any other, and the one still being answered too)
+  assert.match(workshop, /<ChatTurn who=\{example \? 'example' : 'you'\} key=\{key\}/)
+  assert.match(workshop, /const going = sending && busy \? \{ content: sending\.said, example: sending\.example/)
   // what the agent is sent stays words only (role and content; an invited agent's answer as who was asked: agentHeard)
   assert.match(workshop, /const spoken = turns => turns\.map\(turn => \(\{ role: turn\.role, content: agentHeard\(turn\) \}\)\)/)
   // the bar: only while a preview or drawing waits and the conversation is out of sight, with the conversation's own buttons
-  assert.match(workshop, /const bar = canvasBar && hold && \(drawing \|\| preview\) \? createPortal\(<PreviewBar reason=\{previewBarReason\(hold\.reason, keepAsk\(null\), \(drawing \?\? preview\)\?\.example\)\} actions=\{hold\.actions\}/)
-  assert.equal((workshop.match(/return <>\{bar\}<ConversationPanel/g) || []).length, 2)
+  assert.match(workshop, /const bar = canvasBar && waits \? createPortal\(<PreviewBar reason=\{previewBarReason\(waits\.reason, KEEP_OR_SAY, \(drawing \?\? preview\)\?\.example\)\} actions=\{waits\.actions\}/)
+  assert.equal((workshop.match(/return <>\{bar\}\{played\}<ConversationPanel/g) || []).length, 2)
   const canvas = read('web/app/imports/ui/pages/Canvas.jsx')
   // closed with a preview waiting: still mounted (out of sight), so the preview and its Keep stay; held until opened again
-  assert.match(canvas, /const previewWaiting = Boolean\(workshopSlate && \(drawingPreview \|\| boards\.some\(board => board\.preview\)\)\)/)
+  // (on a plain slate too, and with words, files or an answer that would be lost with it)
+  assert.match(canvas, /const previewWaiting = Boolean\(drawingPreview \|\| \(talkHolds && !startTalking\) \|\| \(workshopSlate && boards\.some\(board => board\.preview\)\)\)/)
+  assert.match(canvas, /const conversationMounted = Boolean\(canShowConversation && \(nativeChatOpen \|\| askKept \|\| holdConversation\)\)/)
   assert.match(canvas, /const holdConversation = heldForPreview \|\| \(!nativeChatOpen && previewWaiting\)/)
   assert.match(canvas, /if \(nativeChatOpen\) setHeldForPreview\(false\); else if \(previewWaiting\) setHeldForPreview\(true\)/)
   assert.match(canvas, /React\.useEffect\(\(\) => \{ setHeldForPreview\(false\) \}, \[id\]\)/)
   assert.match(canvas, /\{canShowConversation && \(nativeChatOpen \|\| askKept \|\| conversationMounted\) && <div style=\{\{ display: nativeChatOpen && !minimised \? 'contents' : 'none' \}\}>/)
-  assert.match(canvas, /canvasBar=\{!conversationVisible \? canvasBody\.current : null\} onOpen=\{\(\) => setNativeChatOpen\(true\)\}/)
+  assert.equal((canvas.match(/away=\{!nativeChatOpen && !askKept\} canvasBar=\{!conversationVisible \? canvasBody\.current : null\} onOpen=\{\(\) => setNativeChatOpen\(true\)\}/g) || []).length, 2, 'a slate with boards and a plain one')
   // the workshop strip's own "Review proposal" line gives way to the bar (one notice, not two)
   assert.equal((canvas.match(/conversationOpen=\{conversationVisible \|\| conversationMounted\}/g) || []).length, 2)
   // never kept by itself
@@ -627,7 +634,9 @@ test('tick 55: the example\'s preview is counted as it shows, a lost abandoned i
   // worded apart from the message box's own Keep changes and Discard preview, which stay where they are
   assert.ok(!/keep changes/i.test(STARTER_COPY.autoKeepButton) && !/discard preview/i.test(STARTER_COPY.autoDiscardButton))
   const workshop = read('web/app/imports/ui/components/workshop/WorkshopConversation.jsx')
-  assert.match(workshop, /exampleActs\.current = \{ keep: \(\) => \(drawing \? keepDrawing\(\) : keepChanges\(\)\), discard: \(\) => \(drawing \? discardDrawing\(\) : discard\(\)\) \}/)
+  assert.match(workshop, /exampleActs\.current = \{ keep: \(\) => keepShown\(\), discard: \(\) => dropShown\(\) \}/)
+  assert.match(workshop, /async function keepShown\(\) \{\n[^\n]*await \(drawing \? keepDrawing\(\) : keepChanges\(\)\)/)
+  assert.match(workshop, /function dropShown\(\) \{\n[^\n]*drawing \? discardDrawing\(\) : discard\(\)/)
   assert.match(workshop, /const waitingExample = \(drawing \?\? preview\)\?\.example \?\? null/)
   assert.match(workshop, /setExampleDecision\(waitingExample \? \{ shareId, disabled: exampleBlocked,/)
   assert.match(workshop, /useEffect\(\(\) => \(\) => setExampleDecision\(null\), \[\]\)/)

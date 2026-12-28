@@ -78,20 +78,20 @@ test('past the burst the person reads a countdown, and the method says how long 
   assert.match(method, /const result = useAI \? await runAIAction\(CANVAS_ASK_METER, turn\) : await turn\(\)/)
   const chat = read('imports/ui/components/NativeCanvasConversation.jsx')
   assert.match(chat, /const wait=e\?\.error==='busy' \? Math\.min\(60000,Math\.floor\(Number\(e\.details\?\.retryAfterMs\)\|\|0\)\) : 0/)
-  assert.match(chat, /setDraftWait\(\{id,message,turn,outside,waits:waits\+1,until:Date\.now\(\)\+wait\}\)/)
+  assert.match(chat, /setDraftWait\(\{id,message,shown,turn,outside,quiet,attached:row\.files \?\? null,shownFiles:row\.shownFiles===true,waits:waits\+1,until:Date\.now\(\)\+wait\}\)/)
   assert.match(chat, /if\(asked\.current!==draftWait\.turn\) \{setDraftWait\(null\);return\}/)
-  assert.match(chat, /ask\(draftWait\.message,\{replace:draftWait\.id,outside:draftWait\.outside,waits:draftWait\.waits\}\)/)
+  assert.match(chat, /ask\(draftWait\.message,\{shown:draftWait\.shown,replace:draftWait\.id,outside:draftWait\.outside,waits:draftWait\.waits,/) // Restated (chat that flows, 2026-12-26): it waits with its files, and as it was typed
 })
 
 test('the auto-retry stops: a few waits in a row at most, and a newer request leaves no countdown frozen', async () => {
   assert.equal(DRAFT_WAIT_TRIES, 3)
   const chat = read('imports/ui/components/NativeCanvasConversation.jsx')
   // each automatic ask carries how many waits came before it; past DRAFT_WAIT_TRIES the turn fails with Try again
-  assert.match(chat, /async function ask\(message,\{[^}]*waits=0\}=\{\}\)/)
+  assert.match(chat, /async function ask\(message,\{[^}]*waits=0[^}]*\}=\{\}\)/)
   assert.match(chat, /if\(wait>0 && waits<DRAFT_WAIT_TRIES\) \{/)
-  assert.match(chat, /setDraftWait\(\{id,message,turn,outside,waits:waits\+1,until:Date\.now\(\)\+wait\}\)/)
+  assert.match(chat, /setDraftWait\(\{id,message,shown,turn,outside,quiet,attached:row\.files \?\? null,shownFiles:row\.shownFiles===true,waits:waits\+1,until:Date\.now\(\)\+wait\}\)/)
   // a waiting turn another request supersedes says so, with Try again (never sent by itself afterwards)
-  assert.match(chat, /historyNow\.current\.filter\(row=>row\.waiting && row\.id!==id\)\.forEach\(waiting=>remember\(\{id:waiting\.id,message:waiting\.message,reply:DRAFT_WAIT_GAVE_WAY,failed:true,next:\{kind:'retry'\}\}\)\)/)
+  assert.match(chat, /historyNow\.current\.filter\(row=>row\.waiting && row\.id!==id\)\.forEach\(waiting=>remember\(\{\.\.\.waiting,waiting:false,reply:DRAFT_WAIT_GAVE_WAY,failed:true,next:\{kind:'retry'\}\}\)\)/)
   assert.doesNotMatch(DRAFT_WAIT_GAVE_WAY, /[A-Z]{4,}/)
   // the slot never hands out a fourth inside the minute, however many asks come (other tabs, replicas): three a minute
   const users = usersOf({ _id: 'ana' })

@@ -67,7 +67,9 @@ test('a message for the slate itself (notes, a drawing, a question) goes to the 
   // The chat passes how the slate's conversation reads the message.
   const chat = readFileSync(new URL('../web/app/imports/ui/components/workshop/WorkshopConversation.jsx', import.meta.url), 'utf8')
   assert.match(chat, /pickBoard\(boards, said, chosen, nativeRequestKind\(said\)\)/)
-  assert.match(chat, /onSlate \? await drawOnSlate\(said\)/)
+  // Restated (chat that flows, 2026-12-26): how it is asked for is one function, which a waiting preview has its own ways in.
+  assert.match(chat, /: onSlate \? drawOnSlate\(text\) : propose\(text, target\)\)/)
+  assert.match(chat, /await ask\(onSlate \? said : message\)/)
 })
 
 test('the board chat adds a library entry beside the boards, and says "Add on a new slate" only at 8 boards', () => {

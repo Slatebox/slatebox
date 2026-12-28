@@ -233,7 +233,7 @@ for (const [name, view, how] of [['1440', desk, {}], ['1440-dark', desk, { dark:
     const real = window.Meteor.callAsync.bind(window.Meteor)
     window.changedNote = words.id
     window.Meteor.callAsync = async (method, ...args) => (/^(?:canvasConversation|nativeCanvas)\.preview$/.test(method) ? { id: args[2] ?? 'p1', mode: 'draw', format: 'drawing', provider: 'ai', labels: ['Moves or restyles 1 note'], links: 0, removed: [], warnings: [], calls: [],
-      changes: [{ id: words.id, before: words.text, after: 'Back in July' }], what: [`The heading says “Back in July” instead of “${words.text.replace(/\s+/g, ' ').replace(/\.$/, '')}”.`, 'The page gets other colors.'],
+      changes: [{ id: words.id, before: words.text, after: 'Back in July' }], what: [`The title says “Back in July” instead of “${words.text.replace(/\s+/g, ' ').replace(/\.$/, '')}”.`, 'The page gets other colors.'],
       canvas: { nodes: [], links: [], changed: [{ options: { ...paper, backgroundColor: '#ffd9a8' }, asIs: true }, { options: { ...words, text: 'Back in July' }, asIs: true }] } } : real(method, ...args))
   })
   const field = page.locator('form[aria-label="Message Slatebox"] textarea:not([aria-hidden])').first()
@@ -241,7 +241,7 @@ for (const [name, view, how] of [['1440', desk, {}], ['1440-dark', desk, { dark:
   await field.press('Enter')
   const look = page.locator('[data-before-after]').first()
   await expect(look).toBeVisible({ timeout: 30000 })
-  await expect(page.locator('[data-what-changed]')).toContainText('The heading says “Back in July”')
+  await expect(page.locator('[data-what-changed]')).toContainText('The title says “Back in July”')
   const old = await page.evaluate(() => window.changedNote)
   await expect.poll(() => hidden(page, old)).toBe(true)
   await shot(page, `30-after-${name}`)

@@ -45,7 +45,7 @@ function openingPage(engine, stored) {
 async function phoneBoardCamera(slate, stored) {
   // An empty slate where designs are on: nothing to frame yet. The engine would wait three seconds for its first notes and
   // fit all of them, over a page picked or added that soon and just shown (make/DoorCanvas.jsx, addPage.mjs).
-  if (designHere() && !stored?.creative && !stored?.nodes?.length && !stored?.options?.creationBrief) return () => {}
+  if (designHere() && !stored?.creative && !stored?.nodes?.length) return () => {}
   const model = stored?.creative?.model
   const workshop = model?.kind === 'workshop' ? model.workshop : null
   const engine = slate?.v2 ?? slate

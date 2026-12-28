@@ -3,7 +3,7 @@
 // driver collections, so they run on the real database and on the test doubles alike.
 //
 // execRuns: {_id: execId, subject, userId, tokenId, tokenName, surface, intent, codeSha256,
-//   code? (sealed runs only; secret input fields replaced, exec/redact.mjs), mode, execKeySha256, confirmId?, status, error?, calls:[...],
+//   code? (sealed runs only; secret input fields replaced, exec/redact.mjs; none, nor any other words, of a run made from an attached file), mode, execKeySha256, confirmId?, status, error?, calls:[...],
 //   counters:{calls, operations, notesCreated, rewrittenText}, minReadRank,
 //   heldId?, pending?:{<n>: method} (calls still running when a sealed run ended), startedAt,
 //   endedAt?, expiresAt}

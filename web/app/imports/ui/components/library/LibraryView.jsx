@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useNavigate } from '../../router'
 import Box from '@mui/material/Box'
@@ -12,7 +12,6 @@ import useMediaQuery from '@mui/material/useMediaQuery'
 import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import AddIcon from '@mui/icons-material/Add'
 import CallSplitIcon from '@mui/icons-material/CallSplit'
-import ChatTurn from '../ChatTurn'
 import { catalogGroups } from 'slateboxjs/catalog'
 import { catalogEntry, catalogSample, entryOfBoard, listedEntries, ownEntries, searchEntries, setLibraryItems, startersFor } from '../../../api/common/library.mjs'
 import libraryApi from '../../../api/client/library'
@@ -357,22 +356,20 @@ export default function LibraryView({ onBack, onAdd, onSay, onSend, onWhatCanItD
 }
 
 /**
- * The empty slate's first turn: "What are you working on?", its goals (start-goals.mjs: six, the rest behind More…),
+ * What stands in the tray on an empty slate, under Slatebox's first question (ask-pane.mjs firstWords): its goals (start-goals.mjs: six, the rest behind More…),
  * four cards and "See all". An ask goal (Make an infographic, Make a presentation, Build a course) opens the
  * conversation with its question (onAsk); nothing is made before the person answers.
  * infographics: whether infographics are on here (Make an infographic shows only then).
  */
-export function FirstTurn({ onAdd, onOpen, onBrowse, onGoal, onAsk = null, onSend = null, build = null, infographics = false, text = '', all = false, onPicture = null }) {
+export function FirstTurn({ onAdd, onOpen, onBrowse, onGoal, onAsk = null, onSend = null, build = null, infographics = false, text = '', all = false }) {
   const phone = useMediaQuery('(max-width:599.95px)')
   const navigate = useNavigate()
   const [more, setMore] = useState(false)
   if (build) return <BuildFirstTurn onSend={onSend ?? onGoal} />
   // "What should we make?" (designs on): the same question and choices as the start page
   const DOOR = designHere() ? held.ask?.DOOR : null
-  if (DOOR) return <Box component="section" aria-label="Opening message" sx={{ my: 1 }}>
-    <ChatTurn who="slatebox" as="div"><Typography variant="body2" component="span" sx={{ display: 'block', fontWeight: 600 }}>{DOOR.question}</Typography>
-      <Typography variant="body2" component="span" sx={{ display: 'block', color: 'text.secondary' }}>{DOOR.memberLine}</Typography></ChatTurn>
-    <React.Suspense fallback={<Box sx={{ minHeight: 300 }} />}><MakeDoor text={text} all={all} phone={phone} onAdd={onAdd} onAsk={onAsk} onPicture={onPicture} onBrowse={onBrowse} /></React.Suspense>
+  if (DOOR) return <Box component="section" aria-label="What to make">
+    <React.Suspense fallback={<Box sx={{ minHeight: 300 }} />}><MakeDoor text={text} all={all} phone={phone} onAdd={onAdd} onAsk={onAsk} onBrowse={onBrowse} /></React.Suspense>
   </Box>
   const firsts = ['retro', 'now-next-later', 'pros-cons', 'team-board'].map(catalogEntry).filter(Boolean)
   const goals = startGoals({ infographics })
@@ -385,33 +382,31 @@ export function FirstTurn({ onAdd, onOpen, onBrowse, onGoal, onAsk = null, onSen
     return undefined
   }
   const chip = goal => <Chip key={goal.id} label={goal.label} size="small" clickable variant="outlined" data-goal={goal.id} onClick={() => go(goal)} />
-  return <Box component="section" aria-label="Opening message" sx={{ my: 1 }}>
-    <ChatTurn who="slatebox" as="div" after={<Box role="group" aria-label="Goals" sx={{ display: 'flex', flexWrap: 'wrap', gap: .5 }}>
+  return <Box component="section" aria-label="What to make">
+    <Box role="group" aria-label="Goals" sx={{ display: 'flex', flexWrap: 'wrap', gap: .5 }}>
       {goals.shown.map(chip)}
       {more && goals.more.map(chip)}
       {goals.more.length > 0 && !more && <Chip label="More…" size="small" clickable variant="outlined" data-goal-more="" aria-expanded={false} onClick={() => setMore(true)} />}
-    </Box>}><Typography variant="body2" component="span" sx={{ display: 'block', fontWeight: 600 }}>What are you working on?</Typography>
-      <Typography variant="body2" component="span" sx={{ display: 'block', color: 'text.secondary' }}>Pick a goal, start from a board, or just say it.</Typography></ChatTurn>
+    </Box>
     <LibraryCards entries={firsts} onOpen={onOpen} onAdd={onAdd} label="Start with one of these" />
     <Button size="small" onClick={() => onBrowse({})}>See all {listedEntries().length}</Button>
   </Box>
 }
 
 /**
- * A builder slate's first turn (library spec §4.2): "What should this board do?" and five shapes, each a plain chat
+ * A builder slate's tray (library spec §4.2), under "What should this board do?": five shapes, each a plain chat
  * message, previewed and kept like any other. Typing a description works too.
  */
 function BuildFirstTurn({ onSend }) {
-  return <Box component="section" aria-label="Opening message" data-build-first-turn="" sx={{ my: 1 }}>
-    <ChatTurn who="slatebox" as="div" after={<Box role="group" aria-label="Shapes" sx={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: .75, mt: .5 }}>
+  return <Box component="section" aria-label="What to make" data-build-first-turn="">
+    <Box role="group" aria-label="Shapes" sx={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: .75 }}>
       {BUILD_SHAPES.map(shape => <ButtonBase key={shape.id} onClick={() => onSend(shape.message)} aria-label={shape.label + ': ' + shape.message} data-shape={shape.id}
         sx={{ display: 'flex', flexDirection: 'column', alignItems: 'stretch', gap: .5, p: .75, border: 1, borderColor: 'divider', borderRadius: 1.5, textAlign: 'left', minHeight: 44,
           transition: 'border-color .15s, transform .15s', '&:hover': { borderColor: 'primary.main', transform: 'translateY(-1px)' }, '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main' } }}>
         <ShapeGlyph kind={shape.makes} layout={shape.layout} />
         <Typography variant="body2" sx={{ fontWeight: 600 }}>{shape.label}</Typography>
       </ButtonBase>)}
-    </Box>}><Typography variant="body2" component="span" sx={{ display: 'block', fontWeight: 600 }}>What should this board do?</Typography>
-      <Typography variant="body2" component="span" sx={{ display: 'block', color: 'text.secondary' }}>Pick a shape to start from, or describe it. Every change shows first, and you keep what you like. Then drag the controls on the board to set how it behaves.</Typography></ChatTurn>
+    </Box>
   </Box>
 }
 

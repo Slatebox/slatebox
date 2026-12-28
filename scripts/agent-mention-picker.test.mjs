@@ -102,7 +102,8 @@ test('Ask Slatebox passes its agents to the picker; the scene chat does not rout
   assert.match(native, /const mentionInvite=inviteAvailable \? \{onInvite:\(\)=>requestInvite\(input\.current\)\} : integrationsOpen \? \{href:'\/integrations'\} : null/)
   assert.match(native, /const mentions=mentionList\.length \|\| mentionInvite \? /, 'no picker where there is no agent and no way to invite one')
   // an agent's chip puts "@Name " in the box, as picking it from the list does
-  assert.match(native, /data-mention-agent=\{a\.name\}[^\n]*onClick=\{\(\)=>suggest\(\{text:`@\$\{a\.name\} `\+withoutMention\(text,a\.name\)\}\)\}/)
+  // Restated (chat that flows, 2026-12-26): the agents stand in the tray under the box (Tools), picked the same way.
+  assert.match(native, /'data-mention-agent':a\.name,onClick:\(\)=>suggest\(\{text:`@\$\{a\.name\} `\+withoutMention\(text,a\.name\)\}\)/)
   assert.doesNotMatch(scene, /routeMessage|mentions=/)
 })
 
@@ -111,7 +112,7 @@ test('Ask Slatebox passes its agents to the picker; the scene chat does not rout
 // nor routed @name. It does both now, as the plain slate's does (this test said the opposite before the change).
 test('a board slate\'s Ask Slatebox routes @name and its chip\'s Ask in chat to the invited agent, with the picker and "Replying to"', () => {
   assert.match(workshop, /const mentionList = mentionItems\(agents, \{ replyingTo: replying\?\.agentId \?\? null \}\)/)
-  assert.match(workshop, /<ConversationComposer [^\n]*\n\s+mentions=\{mentionList\.length \? \{ items: mentionList, invite: null \} : null\}/)
+  assert.match(workshop, /<ConversationComposer [\s\S]{0,400}?mentions=\{mentionList\.length \? \{ items: mentionList, invite: null \} : null\}/)
   // Ask in chat: replying to that agent, the box focused, the request taken once
   assert.match(workshop, /const \[chatWith, setChatWith\] = useAtom\(openChatWithAtom\)\n\s+useEffect\(\(\) => \{\n\s+if \(!chatWith\?\.agentId\) return\n\s+setReplyingTo\(chatWith\.agentId\)\n\s+setChatWith\(null\)\n/)
   // and keeps it while the details' popover closes, with no gap on the page body (r2w3-1213 walk B: the old 600 ms retry
@@ -128,11 +129,11 @@ test('a board slate\'s Ask Slatebox routes @name and its chip\'s Ask in chat to 
   // the message goes to the agent before any board edit, drawing or routed card; the agent's own example never does
   const route = workshop.indexOf('const route = routeMessage(said, { agents, replyingTo })')
   assert.ok(route > 0 && route < workshop.indexOf('intentRouter.current.route(said'), 'routed to the agent before the intent router and the board')
-  assert.match(workshop, /if \(!chosenId && !byAgent && agents\.length\) \{/)
+  assert.match(workshop, /if \(!chosenId && !byAgent && !fresh && agents\.length\) \{/)
   assert.match(workshop, /if \(route\.kind === 'agent'\) return askAgent\(route, said, userTurn\)/)
   assert.match(workshop, /const result = await agent\.ask\(asking, \[\], \{ askId: 'turn-' \+ Date\.now\(\) \}\)\n\s+const reply = agentChatReply\(agent\.name, result\)/)
   assert.match(workshop, /if \(!agent\.canAsk\) \{ const reply = agent\.why \|\|/, 'only its inviter can ask it')
-  assert.match(workshop, /placeholder=\{design\.placeholder && !replying \? design\.placeholder : replying \? `Reply to \$\{replying\.name\}, or @Slatebox`/)
+  assert.match(workshop, /placeholder=\{replying \? `Reply to \$\{replying\.name\}, or @Slatebox`/)
   assert.match(workshop, /data-replying-to=\{replying\.name\}[\s\S]{0,600}data-replying-clear="" onClick=\{\(\) => setReplyingTo\(null\)\}/)
   // the agent's details close, so the conversation is in sight
   const corner = read('imports/ui/components/presence/CornerPresence.jsx')
@@ -198,9 +199,13 @@ test('a board slate\'s Ask Slatebox labels an invited agent\'s answer with the a
   assert.match(workshop, /: <ChatTurn who=\{turn\.agent \? 'agent' : 'slatebox'\} agent=\{turn\.agent \?\? null\} key=\{index\}/)
   assert.doesNotMatch(workshop, /: <ChatTurn who="slatebox" key=\{index\}/)
   assert.match(workshop, /\.\.\.\(role === 'assistant' && agentOfTurn\(agent\) && \{ agent: agentOfTurn\(agent\) \}\)/)
-  // the wait is the agent's ("Working on it…"), as on a plain slate
-  assert.match(workshop, /askingAgent\n\s+\? <ChatTurn who="agent" agent=\{askingAgent\}><Typography variant="body2" color="text\.secondary">Working on it…<\/Typography><\/ChatTurn>/)
-  assert.match(native, /turn\.agent \? <ChatTurn who="agent" agent=\{turn\.agent\} as="div"><Typography variant="body2" color="text\.secondary">Working on it…/)
+  // the wait is the agent's, as on a plain slate
+  // Restated (chat that flows, 2026-12-26): one turn says what is being done (ChatWait), under the agent's own name on both.
+  assert.match(workshop, /<ChatWait as="li" words=\{doing\} agent=\{asking \? askingAgent : null\}>/)
+  assert.match(workshop, /: askingAgent \? `\$\{askingAgent\.name\} is working…`/)
+  assert.match(native, /<ChatWait words=\{doing \|\| previewWaitWords\(waited\)\} agent=\{turn\.agent \?\? null\}>/)
+  const { ChatWait } = await import('../web/app/imports/ui/components/ChatTurn.jsx')
+  assert.match(renderToStaticMarkup(React.createElement(ChatWait, { words: 'Walk Ideas is working…', agent })), /data-chat-agent="Walk Ideas"/)
   // the board's AI and drawing calls hear an agent's answer as who was asked
   assert.match(workshop, /const spoken = turns => turns\.map\(turn => \(\{ role: turn\.role, content: agentHeard\(turn\) \}\)\)/)
   assert.match(workshop, /reply: agentHeard\(history\[i \+ 1\]\)\.slice\(0, 4000\)/)

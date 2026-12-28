@@ -8,7 +8,7 @@ import { LIMITS } from './voice-protocol.mjs'
 
 export const ANSWER_WORDS = Object.freeze({
   // the screen's own sentence under a preview (NativeCanvasConversation, WorkshopConversation)
-  shown: 'Shown on the canvas with dashed outlines. Nothing is added until you keep it.',
+  shown: 'It is on the slate to look at. Nothing is kept until you say so.',
   // the interview's own helper line under its message box
   interviewKeep: 'Nothing is kept until you choose Keep.',
 })

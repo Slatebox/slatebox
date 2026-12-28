@@ -10,12 +10,15 @@ const words = (text) => (typeof text === 'string' ? text : '').replace(/\s+/g, '
 const count = (text) => Math.max(text ? text.split(' ').length : 0, (text.match(WIDE)?.length ?? 0) / LETTERS_A_WORD)
 const short = (text) => Boolean(text) && text.length <= LONGEST && count(text) <= TITLE_WORDS
 
-/** The person's own words when they are short, else the agent's title, else the beginning of what the slate is about. */
+/**
+ * The agent's title, else what the slate is about when that is short, else the person's words when they are, else the
+ * beginning of what it is about. The title comes first: a request is never put on a slate as it was typed (2026-12-26).
+ */
 export function firstNoteWords({ asked, title, about } = {}) {
-  const own = [asked, title, about].map(words)
+  const own = [title, about, asked].map(words)
   const fits = own.find(short)
   if (fits) return fits
-  const longer = own[2] || own[1] || own[0]
+  const longer = own[1] || own[0] || own[2]
   const letters = [...longer.split(' ').slice(0, TITLE_WORDS).join(' ')].slice(0, LONGEST)
   while (count(letters.join('')) > TITLE_WORDS) letters.pop()
   const start = letters.join('').trim()

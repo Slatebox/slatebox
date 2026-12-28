@@ -18,7 +18,7 @@ const hostOf = (url) => {
 /**
  * input: { brief?, text?, textTitle?, urls?, groundUrls?, notes?: [{ id, text }], slate?: { shareId, name, nodes } }
  * (groundUrls: slatebox.com compare pages for the products the brief names, compare.mjs compareUrlsFor)
- * deps:  { readUrl(url) → { title?, text } } (throws or rejects when the page cannot be read)
+ * deps:  { readUrl(url, { ours }) → { title?, text } }  ours: one of the compare pages, not an address somebody gave (throws or rejects when the page cannot be read)
  * → { sources, warnings }  sources in the order given, the person's words first.
  */
 export async function gatherSources(input, deps = {}) {
@@ -49,7 +49,7 @@ export async function gatherSources(input, deps = {}) {
   for (const url of (input.groundUrls || []).slice(0, 3)) {
     if (!deps.readUrl) break
     try {
-      const page = await deps.readUrl(url)
+      const page = await deps.readUrl(url, { ours: true })
       if (tidy(page?.text)) add({ kind: 'url', ref: url, title: page.title || `Slatebox compared: ${hostOf(url)}`, text: page.text })
     } catch {
       // a compare page that cannot be read leaves the brief as it was: nothing is said about it to the person

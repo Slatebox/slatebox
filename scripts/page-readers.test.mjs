@@ -21,7 +21,7 @@ const plain = (value) => JSON.parse(JSON.stringify(value))
 test('private/page-reader/worker.cjs is made from the source as it is now (node scripts/page-worker.mjs --write)', () => {
   assert.equal(recorded(), stamp())
   assert.ok(sources().some((file) => file.endsWith('learn/resource-text.mjs')) && !sources().some((file) => file.includes('/enterprise/')))
-  assert.deepEqual([...new Set([...source.matchAll(/require\("([^"]+)"\)/g)].map((m) => m[1]))].sort(), ['node:crypto', 'node:worker_threads'], 'it opens no file, no address and no program')
+  assert.deepEqual([...new Set([...source.matchAll(/require\("([^"]+)"\)/g)].map((m) => m[1]))].sort(), ['node:crypto', 'node:worker_threads', 'node:zlib'], 'it opens no file, no address and no program (node:zlib: a Word file is unpacked here, from bytes to bytes)')
 })
 
 test('every page reads as it is recorded', () => {

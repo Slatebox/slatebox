@@ -11,6 +11,7 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import DrawingImage, { drawingTileSx } from './DrawingImage'
 import DrawingWait from './DrawingWait'
+import { withPreview } from '../useWaitingPreview'
 
 export default function DrawingPicks({ shareId, draft, disabled = false, onPicked, onDrawing }) {
   const [busy, setBusy] = React.useState(null) // 'pick' | 'draw'
@@ -24,7 +25,7 @@ export default function DrawingPicks({ shareId, draft, disabled = false, onPicke
     if (kind === 'draw') onDrawing?.(true)
     setProblem('')
     try {
-      onPicked(await Meteor.callAsync(method, shareId, draft.id, ...args))
+      onPicked(await withPreview(shareId, draft, () => Meteor.callAsync(method, shareId, draft.id, ...args)))
       if (kind === 'draw') setChange('')
     } catch (error) {
       setProblem(error.reason || error.message || 'That drawing could not be shown.')

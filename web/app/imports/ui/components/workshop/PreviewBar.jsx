@@ -9,7 +9,7 @@ import Paper from '@mui/material/Paper'
 import Typography from '@mui/material/Typography'
 import { CHECK_INK } from '../ConversationPanel'
 
-// Beside the message box a plain preview says "Keep or discard the preview to write again."; over the canvas, with
+// Beside Keep a plain preview says "Keep it, or say what to change."; over the canvas, with
 // the conversation out of sight, it says what is there instead. Any other line (saving, a teammate's change, the
 // agent's example's question) is the same in both places.
 export const PREVIEW_BAR = Object.freeze({
@@ -18,7 +18,7 @@ export const PREVIEW_BAR = Object.freeze({
   label: 'Proposed change',
 })
 
-/** The bar's line: the conversation's own reason, unless that is the message box's "write again" line. */
+/** The bar's line: the conversation's own reason, unless that is the line a plain preview has beside Keep. */
 export function previewBarReason(reason, writeAgain, example = null) {
   return reason === writeAgain && !example ? PREVIEW_BAR.plain : reason
 }

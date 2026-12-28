@@ -25,6 +25,8 @@ export default function useDraftWait(send) {
   }, [wait])
   return {
     left: wait ? left : 0,
+    /** The request that waits, as begin() was given it. */
+    request: wait?.request ?? null,
     drop: () => setWait(null),
     begin(error, waits, request) {
       const ms = error?.error === 'busy' ? Math.min(60000, Math.floor(Number(error.details?.retryAfterMs) || 0)) : 0

@@ -9,6 +9,7 @@ import { dayDoubt, eventful } from './read.mjs'
 import { FACT, TYPE } from './facts.mjs'
 import { saidOf } from './said.mjs'
 import { LOOK_NAMES, looksFor, looksOf, yourWords } from './your-words.mjs'
+import { WORDS_SAID } from '../words-limit.mjs'
 
 // (its own words are in the picture: "Space night" is no headline for a telescope evening, "Open day" none for a house on sale)
 // occasion: the one it is drawn for; who: the part it says largest, without which it says nothing; when: anything else it needs
@@ -363,7 +364,7 @@ export function toldOf({ filled, missing, added, left = [], doubt = null, unsure
   // each thing that is not on it is named, so nobody finds out at the printer's
   if (left.length) out.push(`I left off ${list(left.slice(0, 12).map(quoted))}${left.length > 12 ? ', and more after that' : ''}: say add ${quoted(left[0])} and I will.`)
   if (looks.length) out.push(`${list(looks.map(quoted))} ${looks.length > 1 ? 'are' : 'is'} about how it looks, so say it again once it is open.`)
-  if (cut) out.push('I read the first 1,200 characters. What comes after them is not on it.')
+  if (cut) out.push(`I read the first ${WORDS_SAID} characters. What comes after them is not on it.`)
   if (crowded.length) out.push(`On the page${crowded.length > 1 ? 's' : ''} ${list(crowded)} there is no room for all of it.`)
   if (sure.length) out.push(`You did not say ${list(sure)}, so ${sure.length > 1 ? 'they are' : 'it is'} not on there. Tell me and I will add ${sure.length > 1 ? 'them' : 'it'}.`)
   if (unsure.length) out.push(`I did not find ${list(unsure)} in your words.${left.length || sure.length ? '' : ` Tell me and I will add ${unsure.length > 1 ? 'them' : 'it'}.`}`)

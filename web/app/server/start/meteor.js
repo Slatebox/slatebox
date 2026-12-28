@@ -12,6 +12,8 @@ import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import { PersonalTiles, Slates } from '../../imports/api/common/models'
 import CONSTANTS from '../../imports/api/common/constants'
 import req from '../methods/ai/req'
+import { withHeldFiles } from '../methods/ai/held-file.mjs'
+import { messageFiles } from '../chat-files/meteor'
 import { resolveRequestConnection, surfaceOffFor } from '../methods/ai/ai-settings'
 import { draftForTile } from '../methods/workshops'
 import { runAIAction } from '../metering/context.mjs'
@@ -227,11 +229,22 @@ const interview = createStartInterview({
   lock: lockOn('startTurnAvailableAt', 60000),
   // the meter's own refusal (a Meteor.Error) reaches the page as it is, so the talk shows its way on (PayNotice)
   run: (userId, fn) => runAIAction({ feature: FEATURE, userId }, fn),
-  request: (opts) => req(opts),
+  request: (opts) => withHeldFiles(opts, req),
+  // files attached to a message: theirs, and of the talk's slate (none on the start page: bound at their first use on a slate)
+  files: {
+    async claim(user, shareId, ids) {
+      const slate = shareId ? (await resolvePresentationSlate(shareId, user._id))?.slateBase : null
+      return messageFiles.claim({ userId: user._id, slateId: slate?._id ?? null, ids })
+    },
+    open: messageFiles.open,
+  },
   siteReader,
   // slate mode: write access to the slate, and the plan kept on it (never taken back from the page)
   talk: {
     canWrite: async (user, shareId) => Boolean(await talkOf(user, shareId)),
+    // a file was read in this talk: what is made from its plan opens no address the person did not write (exec/addresses.mjs)
+    readsFiles: async (user, shareId) => { await setTalk(shareId, { fromFiles: true }) },
+    fromFiles: async (user, shareId) => (await talkOf(user, shareId))?.fromFiles === true,
     async savePlan(user, shareId, { plan, summary, turns }) {
       await setTalk(shareId, { plan, summary, planAt: new Date() })
       growthStep(user._id, 'start-plan')

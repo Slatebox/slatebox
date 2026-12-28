@@ -67,7 +67,8 @@ test('the retired Friday sample is not a source', () => {
 test('preserves pasted notes and rejects an incomplete or oversized brief', () => {
   assert.deepEqual(nativeSlateFromBrief('Support noticed timeouts\r\nCalls stayed connected').nodes.map(n => n.options.text),
     ['Support noticed timeouts', 'Calls stayed connected'])
-  for (const value of ['', ' '.repeat(20), 'x'.repeat(1201), 'unsafe<tag>']) assert.throws(() => read(value))
+  // Restated (6,000 characters, 2026-12-26)
+  for (const value of ['', ' '.repeat(20), 'x'.repeat(6001), 'unsafe<tag>']) assert.throws(() => read(value))
 })
 
 test('collaboration and budget examples use the same Create slate URL', async () => {

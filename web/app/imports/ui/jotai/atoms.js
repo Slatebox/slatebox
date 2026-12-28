@@ -12,6 +12,9 @@ export const conversationAvailable = atom(false)
 // canvas (sheet-drag.mjs): still open (what it holds is kept, a board stays in focus), out of sight.
 // Opening it in any way (the bar, "Ask about this", "Change this board", Review proposal) brings it back.
 export const conversationMinimised = atom(false)
+// Ask Slatebox holds something that would be lost with it: words or files not sent yet, or an answer on its way (ConversationComposer
+// says so). Closed then, it stays as it is, out of sight (Canvas.jsx).
+export const conversationHolds = atom(false)
 // The conversation a slate opened by itself as it loaded, until a tap or a close: { shownAt }, null
 // until it first shows. Its button opens it, not closes it, until then (conversation-toggle.mjs).
 export const conversationArrival = atom(null)

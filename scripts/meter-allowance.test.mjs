@@ -388,7 +388,7 @@ test('a For you build is metered under personal.build; every other board draft s
   assert.match(draft, /componentDraftCheck\(toolCall/)
   assert.match(draft, /gridDraftCheck\(toolCall/)
   // and its model request is board drafting's (the workshop.draft surface)
-  assert.match(draft, /req\(\{\n\s*feature: 'workshop',/)
+  assert.match(draft, /const send = [^\n]*withHeldFiles\(\{ \.\.\.request, sdkChat: true \}, req\) : req\n\s*const plan = await send\(\{\n\s*feature: 'workshop',/)
   // an ordinary board draft past nothing: the meter, never the personalization allowance (with the free agent
   // allowance turned off, as before 2026-11-30; with it on, the agent allowance's own count only)
   const w = await meterWorld({ person: fresh, settings: cloud({ agentAllowance: { ...DEFAULT_METERING.agentAllowance, memberPerDay: 0 } }) })

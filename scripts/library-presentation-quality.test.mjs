@@ -136,7 +136,7 @@ test('the page leads with Play, puts Play and Open a copy above the preview in o
   assert.match(player, /const atLast = ending && drawn && published && [^\n]*curPresentation\.currentView === curPresentation\.viewpoints\.length - 1\n/)
   // where 3D is not turned on it is where it was, over the stage
   assert.match(player, /\{!solidsHere\(\) && !curPresentation\.autoplayOnPublish && atLast && ending\(/)
-  assert.match(player, /ending=\{atLast && solidsHere\(\) \? ending\(/)
+  assert.match(player, /ending=\{own \? <><\/> : atLast && solidsHere\(\) \? ending\(/)
   // it is in the bar and closed until it is pressed: over the stage it covered the talk's closing words (2026-12-23)
   assert.match(app('imports/ui/components/presentations/BasePresent.jsx'), /\{ending\}/)
   const next = app('imports/ui/components/library/LibraryNext.jsx')

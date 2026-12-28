@@ -2,6 +2,8 @@
 // sends the ask to Ask Slatebox (Canvas.jsx onFollowLink); anywhere else (an export, another app) the same address opens
 // /new with the words filled in (first-slate-route.mjs linkedWords), so the link is never dead. Kept apart from the
 // welcome page so the canvas bundle takes only this. Pure.
+import { fitsWords } from './words-limit.mjs'
+
 const ASK_FLAG = 'ask'
 
 /** The link a chip carries for an ask. */
@@ -12,7 +14,8 @@ export function askLink(text, origin = 'https://app.slatebox.com') {
 
 /**
  * The ask a note's link carries, or null: a /new?say=…&ask=1 address on one of `origins` (slate-links.mjs
- * linkOrigins). The words are cut to Ask Slatebox's 1,200 characters, control characters dropped.
+ * linkOrigins). Control characters are dropped. More words than Ask Slatebox reads at once open the start page instead,
+ * whose box keeps them all and says how many are too many.
  */
 export function askOfLink(link, origins = []) {
   const data = typeof link === 'string' ? link : link?.show && link.type === 'url' ? link.data : null
@@ -23,7 +26,7 @@ export function askOfLink(link, origins = []) {
   const said = [...String(url.searchParams.get('say') || '')].map((ch) => {
     const code = ch.codePointAt(0)
     return code < 32 || code === 127 ? ' ' : ch
-  }).join('').replace(/\s+/g, ' ').trim().slice(0, 1200)
-  return said || null
+  }).join('').replace(/\s+/g, ' ').trim()
+  return said && fitsWords(said) ? said : null
 }
 

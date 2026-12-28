@@ -761,7 +761,7 @@ test('private API slate creation shares the app starter, rejects ownership overr
     { brief, kind: 'map', source: 'sign-in-outage' },
     { brief, kind: 'diagram', source: null },
     { brief, kind: 'diagram', source: 'pilot-budget' },
-    { brief: 'x'.repeat(1201), kind: 'diagram' },
+    { brief: 'x'.repeat(6001), kind: 'diagram' }, // Restated (6,000 characters, 2026-12-26)
     { brief: 'a\0b', kind: 'diagram' },
   ]) {
     await assert.rejects(run({ ...req, body: bad }), { status: 400 })

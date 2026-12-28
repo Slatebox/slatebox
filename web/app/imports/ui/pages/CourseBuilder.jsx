@@ -20,7 +20,7 @@ import Typography from '@mui/material/Typography'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import AutoAwesome from '@mui/icons-material/AutoAwesome'
 import createAnonymousUser from '../../api/client/createAnonymousUser'
-import { BUILDER_WORDS, RESOURCE_WORDS, draftFromQuery, resourcesFromQuery, topicFromQuery } from '../../api/common/learn/course-builder-ui.mjs'
+import { BUILDER_WORDS, draftFromQuery, resourcesFromQuery, topicFromQuery } from '../../api/common/learn/course-builder-ui.mjs'
 import { usePaySheet } from '../components/billing/pay/PaySheetHost'
 import { LIVE_WORDS, arrivingSection, liveFocus, regionChips, sectionRegions } from '../../api/common/learn/course-builder-slate.mjs'
 import ConversationPanel, { ConversationComposer } from '../components/ConversationPanel'
@@ -75,7 +75,6 @@ export default function CourseBuilder() {
   // Edit or Keep building on My courses reopens that build (?draft=<id>)
   const initialDraftId = useMemo(() => draftFromQuery(location.search), [])
   const paySheet = usePaySheet()
-  const fileRef = useRef(null)
   const build = useCourseBuild({ call, ensureUser: async () => { if (!Meteor.userId()) await createAnonymousUser() }, initialTopic, initialSlate: asked.slate || '', initialDraftId, reducedMotion: reduced() })
   // "Build it now" from Ask Slatebox: what it named is read straight away (nothing is built until the person confirms)
   useEffect(() => { if (asked.go && (asked.from || asked.slate)) build.send() }, [])
@@ -107,22 +106,16 @@ export default function CourseBuilder() {
   const hold = mode.mode === 'held' ? { reason: mode.reason, actions: null } : null
   const canSubmit = !build.busy && (mode.mode === 'angle' || (mode.mode === 'topic' && (build.attachments.length > 0 || Boolean(build.slate))) || ((mode.mode === 'topic' || mode.mode === 'revise' || mode.mode === 'talk') && build.value.trim().length > 0))
   // a file the person attaches is read here and sent with the message (the server reads and checks it)
-  const onFiles = async (event) => {
-    const files = [...(event.target.files || [])].slice(0, 5)
-    event.target.value = ''
-    for (const file of files) {
+  const addFiles = async (picked) => {
+    for (const file of picked.slice(0, 5)) {
       if (file.size > 2 * 1024 * 1024) { build.setNotice({ text: `${file.name} is larger than Slatebox reads (2 MB). Paste the part you want instead.`, tone: 'error' }); continue }
       try { build.attach({ name: file.name, base64: await readFileBase64(file) }) } catch { build.setNotice({ text: `Could not read ${file.name}.`, tone: 'error' }) }
     }
   }
-  const attachControls = mode.mode === 'topic' ? (
-    <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.75 }}>
-      <input ref={fileRef} type="file" accept={ATTACH_TYPES} multiple hidden onChange={onFiles} data-builder-file="" />
-      <Button size="small" onClick={() => fileRef.current?.click()} disabled={build.busy} data-builder-attach="" sx={{ textTransform: 'none' }}>{RESOURCE_WORDS.attach}</Button>
-      {build.slate && <Chip size="small" label="This slate" onDelete={() => build.setSlate('')} data-builder-attached="slate" />}
-      {build.attachments.map((f) => <Chip key={f.name} size="small" label={f.name} onDelete={() => build.unattach(f.name)} data-builder-attached={f.name} />)}
-    </Box>
-  ) : null
+  // (they stand in the message box as in every talk with Slatebox: ConversationComposer's files)
+  const attached = mode.mode === 'topic' ? { accept: ATTACH_TYPES, error: '', add: addFiles, remove: build.unattach,
+    items: build.attachments.map(({ name, base64 }) => ({ key: name, name, size: Math.floor(base64.length * 3 / 4), state: 'ready' })) } : null
+  const slateChip = mode.mode === 'topic' && build.slate ? <Chip key="slate" size="small" label="This slate" onDelete={() => build.setSlate('')} data-builder-attached="slate" /> : null
   const pendingTitle = build.previewing ? draft?.sections?.find((s) => s.sectionId === build.previewing)?.pending?.title : null
   // The live slate follows the conversation: the card pointed at, the part being revised, the change on the slate, the
   // part last changed, the part that just arrived (while they arrive one by one).
@@ -156,10 +149,10 @@ export default function CourseBuilder() {
     )
     : (
       <ConversationComposer shareId="course-builder" inputRef={inputRef} value={build.value} onChange={build.setValue} onSubmit={build.send}
-        hold={hold} canSubmit={canSubmit} submitLabel={mode.submitLabel || 'Send'} placeholder={mode.placeholder} maxLength={mode.maxLength}
-        helperText={mode.mode === 'revise' ? 'Say how it should change, in plain words.' : undefined}
-        extra={mode.mode === 'revise' ? <Button size="small" onClick={() => build.setTarget(null)} sx={{ textTransform: 'none' }}>Cancel</Button> : attachControls}
-        notice={busyDay ? <Alert severity="warning" sx={{ py: 0 }} data-builder-busy="">{busyDay}</Alert> : null} />
+        hold={hold} canSubmit={canSubmit} ready={canSubmit} sendLabel={mode.submitLabel || 'Send'} placeholder={mode.placeholder} maxLength={mode.maxLength}
+        chips={slateChip} files={attached}
+        after={mode.mode === 'revise' ? <Button size="small" onClick={() => build.setTarget(null)} sx={{ textTransform: 'none' }}>Cancel</Button> : null}
+        notice={busyDay ? <Alert severity="warning" sx={{ py: 0 }} data-builder-busy="">{busyDay}</Alert> : mode.mode === 'revise' ? 'Say how it should change, in plain words.' : null} />
     )
 
   return (
@@ -234,7 +227,7 @@ export default function CourseBuilder() {
           )}
         </Box>
         {panelOpen && (
-          <ConversationPanel title="Ask Slatebox" onClose={() => setPanelOpen(false)} composer={composer} anchor="bottom">
+          <ConversationPanel title="Ask Slatebox" onClose={() => setPanelOpen(false)} composer={composer} anchor="bottom" onFiles={attached?.add}>
             {build.notice && !build.notice.busy && <Alert severity={build.notice.tone === 'warn' ? 'warning' : 'error'} sx={{ my: 1 }} onClose={() => build.setNotice(null)} data-builder-notice="">{build.notice.text}</Alert>}
             <CourseBuilderTurns draft={draft} shown={build.shown} picks={build.picks} busy={build.busy} previewing={build.previewing} published={build.published}
               onPick={build.pick} onSkip={build.skip} onAction={build.act} onFix={build.fix} onPublish={() => setPublishing(true)} onImprove={build.improve} onFixMyself={build.fixMyself} onRetry={build.retry} onNew={build.reset} onFocusSection={setHovered}

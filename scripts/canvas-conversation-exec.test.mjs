@@ -355,7 +355,7 @@ test("a plan still refused after its repairs is one plain sentence, grouped, wit
   assert.equal(refused.code, "invalid_operation_plan");
   assert.deepEqual(refused.problems.map((g) => g.message), ["Operations 1–6: count must be an integer from 1 to 20."]);
   const words = chatUnavailableWords(refused);
-  assert.equal(words, `Slatebox's agent couldn't fit that onto the canvas: its draft left out how many notes to add in 6 places, even after it tried to fix it. Try saying it more simply, for example "add five notes about the launch", or ask for fewer notes at once.`);
+  assert.equal(words, `I couldn't fit that onto the canvas: my draft left out how many notes to add in 6 places, and trying again didn't help. Try saying it more simply, for example "add five notes about the launch", or ask for fewer notes at once.`);
   assert.doesNotMatch(words, /Operation \d/);
   assert.match(chatUnavailableWords(refused, { builder: true }), /start from one of the shapes\.$/);
   // The raw refusal (the logged dump, with no groups to hand) still never reaches a person as a list.
@@ -363,7 +363,7 @@ test("a plan still refused after its repairs is one plain sentence, grouped, wit
   assert.doesNotMatch(dump, /Operation \d/);
   assert.match(dump, /didn't follow the canvas's rules/);
   // Any other failure keeps the runner's words.
-  assert.match(chatUnavailableWords({ reason: "failed", message: "The note Budget is not on this slate." }), /^Slatebox couldn't make that change: The note Budget is not on this slate\. Try saying it another way\.$/);
+  assert.match(chatUnavailableWords({ reason: "failed", message: "The note Budget is not on this slate." }), /^I couldn't make that change: The note Budget is not on this slate\. Try saying it another way\.$/);
 });
 
 // ---- An architecture the conversation draws (architecture-look.mjs): role shapes and vendor icons, never plain rectangles ----

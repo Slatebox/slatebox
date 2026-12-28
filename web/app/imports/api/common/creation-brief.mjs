@@ -1,9 +1,9 @@
 // Reading a /new#brief=… link, with no engine (public routes, 2026-12-11): client/main.jsx decides where /new goes
-// (first-slate-route.mjs creationRoute) before any slate code has loaded, so this file imports nothing.
+// (first-slate-route.mjs creationRoute) before any slate code has loaded, so this file imports only the limit of the words.
 // native-diagram-brief.mjs builds the slate from it and re-exports these; its source boards must be the names here
 // (scripts/native-diagram-brief.test.mjs).
+import { WORDS_SAID, fitsWords } from './words-limit.mjs'
 
-export const maxBriefLength = 1200
 const invalidText = /[<>\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u
 const playableRequest = /^(?:create|build|make|draw) (?:me )?an? (?:interactive|playable) (?:map|flow|slate)\b/i
 
@@ -12,8 +12,8 @@ export const nativeDiagramSources = Object.freeze(['sign-in-outage', 'call-statu
 
 export function normalizeBrief(input) {
   const brief = typeof input === 'string' ? input.trim() : ''
-  if (!brief || brief.length > maxBriefLength || invalidText.test(brief.replaceAll('->', '→'))) {
-    throw new Error('Use a question or a few lines of steps, up to 1,200 characters.')
+  if (!brief || !fitsWords(brief) || invalidText.test(brief.replaceAll('->', '→'))) {
+    throw new Error(`Use a question or a few lines of steps, up to ${WORDS_SAID} characters.`)
   }
   return brief
 }

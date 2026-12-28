@@ -80,7 +80,7 @@ test('designs off: the sheet, its first color and its rows are as they were', as
 const { default: ConversationPanel, ConversationComposer } = await import('../web/app/imports/ui/components/ConversationPanel.jsx')
 async function talk({ hold = null } = {}) {
   const host = document.body.appendChild(document.createElement('div')), root = createRoot(host), input = { current: null }, h = React.createElement
-  const composer = h(ConversationComposer, { shareId: null, inputRef: input, value: '', onChange() {}, onSubmit() {}, canSubmit: false, hold, prompt: 'What should happen on this slate?', starters: h('button', { type: 'button' }, 'Check it'), extra: h('span', null, 'Add to this slate') })
+  const composer = h(ConversationComposer, { shareId: null, inputRef: input, value: '', onChange() {}, onSubmit() {}, canSubmit: false, hold, tray: { open: true, onToggle() {}, children: [h('button', { type: 'button', key: 'a' }, 'Check it'), h('span', { key: 'b' }, 'Add to this slate')] } })
   await act(async () => root.render(h(ConversationPanel, { onClose() {}, composer }, 'Hello')))
   return { panel: host.querySelector('aside'), input, form: host.querySelector('form'), done: async () => { await act(async () => root.unmount()); host.remove() } }
 }
@@ -91,8 +91,9 @@ test('Ask Slatebox on a phone: while words are typed the panel stands on the key
   const media = win.matchMedia; win.matchMedia = (query) => ({ ...media(query), matches: /max-width:999/.test(query) })
   const on = await talk()
   on.panel.getBoundingClientRect = () => ({ bottom: 784 - (parseFloat(on.panel.style.bottom) || 0) })
-  const around = on.form.querySelector('[data-composer-around]')
-  assert.ok(around.textContent.includes('Check it') && around.textContent.includes('Add to this slate') && !around.contains(on.input.current), 'the box and its button are not in what scrolls')
+  // Restated (chat that flows, 2026-12-26): what may be picked stands in the tray under the box, which scrolls by itself and is folded while words are typed.
+  const tray = on.form.querySelector('[data-ask-tray]')
+  assert.ok(tray.textContent.includes('Check it') && tray.textContent.includes('Add to this slate') && !tray.contains(on.input.current) && !tray.contains(on.form.querySelector('[data-ask-send]')), 'the box and its button are not in what scrolls')
   assert.equal(on.input.current.getAttribute('enterkeyhint'), 'send')
   const keys = async (height) => { view.height = height; await act(async () => { view.dispatchEvent(new win.Event('resize')); await new Promise((r) => setTimeout(r, 80)) }) }
   await act(async () => on.input.current.focus())
@@ -100,21 +101,23 @@ test('Ask Slatebox on a phone: while words are typed the panel stands on the key
   assert.equal(on.panel.style.bottom, '276px')
   assert.equal(on.panel.style.maxHeight, '424px')
   assert.equal(on.panel.hasAttribute('data-over-keyboard'), true)
+  absent(on.form, '[data-ask-tray]')
+  assert.ok(on.form.querySelector('[data-ask-send]'))
   await keys(508) // the same again: it stays
   assert.equal(on.panel.style.bottom, '276px')
   await keys(844)
   assert.equal(on.panel.style.bottom, '')
   assert.equal(on.panel.hasAttribute('data-over-keyboard'), false)
+  assert.ok(on.form.querySelector('[data-ask-tray]'), 'the tray is back with the keyboard gone')
   await on.done()
-  // designs off: nothing around, nothing moved
+  // designs off: the same box (Restated (chat that flows, 2026-12-26): every slate has the one box, and it stands on the keyboard with it)
   settings.public.design.on = false
   const off = await talk()
   off.panel.getBoundingClientRect = () => ({ bottom: 784 })
-  absent(off.form, '[data-composer-around]')
-  assert.equal(off.input.current.hasAttribute('enterkeyhint'), false)
+  assert.equal(off.input.current.getAttribute('enterkeyhint'), 'send')
   await act(async () => off.input.current.focus())
   await keys(508)
-  assert.deepEqual([off.panel.style.bottom, off.panel.style.maxHeight, off.panel.hasAttribute('data-over-keyboard')], ['', '', false])
+  assert.deepEqual([off.panel.style.bottom, off.panel.style.maxHeight, off.panel.hasAttribute('data-over-keyboard')], ['276px', '424px', true])
   await off.done()
   settings.public.design.on = true; win.matchMedia = media
 })

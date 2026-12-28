@@ -27,17 +27,20 @@ test('the message box carries the mic: a voice prop, offered only where voice is
   assert.match(panel, /const VoiceControl = lazy\(\(\) => import\('\.\.\/voice\/VoiceControl'\)\)/)
   assert.doesNotMatch(panel, /^import .*VoiceControl/m, 'never a static import: the first load stays small')
   assert.match(panel, /<VoiceControl surface=\{voice\.surface\} shareId=\{voice\.shareId \?\? null\} run=\{voice\.run\} status=\{voiceStatus\} \/>/)
-  // it stays while the box is held, so a preview can be kept by saying yes
-  assert.match(panel, /\(!held \|\| voiceOn \|\| designHere\(\)\) && <Box/)
-  assert.match(panel, /\{\(!held \|\| designHere\(\)\) && <Button type="submit"/)
+  // it stays whatever waits, so a preview can be kept by saying yes
+  // Restated (chat that flows, 2026-12-26): nothing hides the box's row any more.
+  assert.match(panel, /\{voiceOn && <Box data-composer-voice=""/)
 })
 
-test('Ask Slatebox on a drawing slate: the mic goes through its own submit; yes keeps, no discards, a held box says why', () => {
-  assert.match(native, /voice=\{\{surface:'voice\.chat',shareId,run:voiceRun\}\}/)
+test('Ask Slatebox on a drawing slate: the mic goes through its own submit; yes keeps, no discards, and while something is made it says what', () => {
+  assert.match(native, /voice=\{away \? null : \{surface:'voice\.chat',shareId,run:voiceRun\}\}/) // (closed with a preview waiting, the panel is still there, and does not listen)
   const run = native.slice(native.indexOf('async function voiceRun'), native.indexOf('const composer ='))
-  assert.match(run, /confirm==='keep'[\s\S]*await keep\(\)/)
-  assert.match(run, /confirm==='discard'[\s\S]*discard\(\)/)
-  assert.match(run, /if\(hold \|\| inFlight\.current\) return hold\?\.reason/)
+  // (the same as the buttons: what was asked for beside the preview is made next, chat-revise-render.test.mjs)
+  assert.match(run, /confirm==='keep'[\s\S]*await keepShown\(\)/)
+  assert.match(run, /confirm==='discard'[\s\S]*await dropShown\(\)[^\n]*ANSWER\.discarded/)
+  // Restated (chat that flows, 2026-12-26): a preview that waits takes what is said as a change to it.
+  assert.match(run, /if\(working \|\| inFlight\.current\) return doing \|\|/)
+  assert.match(run, /const pressed=answered\(said\)/)
   // Restated (conversational parity U4 review, 2026-12-04): what the voice agent asks is its words, not typed, so a
   // share/present card it opens runs nothing until the person presses it (share-present-cards.mjs openCard), and a
   // facilitation action it names waits on a Confirm card (U5 review, chat-intents/facilitation-run.mjs).
@@ -49,15 +52,17 @@ test('Ask Slatebox on a drawing slate: the mic goes through its own submit; yes 
 })
 
 test('Ask Slatebox on a board slate: the same, with Keep, Move anyway and the drawing beside the board', () => {
-  assert.match(workshop, /voice=\{\{ surface: 'voice\.chat', shareId, run: voiceRun \}\}/)
+  assert.match(workshop, /voice=\{away \? null : \{ surface: 'voice\.chat', shareId, run: voiceRun \}\}/)
   const run = workshop.slice(workshop.indexOf('async function voiceRun'), workshop.indexOf('const scenes ='))
-  assert.match(run, /if \(drawing\) return drawingStale \? [^\n]*await keepDrawing\(\)/)
-  assert.match(run, /if \(preview\) return stale \? [^\n]*await keepChanges\(\)/)
-  assert.match(run, /if \(drawing\) return discardDrawing\(\)/)
-  assert.match(run, /if \(preview\) return discard\(\)/)
+  assert.match(run, /if \(drawing\) return drawingStale \? [^\n]*await keepShown\(\)/)
+  assert.match(run, /if \(preview\) return stale \? [^\n]*await keepShown\(\)/)
+  assert.match(run, /return waits \? dropShown\(\) : ANSWER\.none/)
   assert.match(run, /await submit\(said\)/)
-  assert.match(run, /if \(typed\.trim\(\)\) setRequest\(typed\)/, 'what the person was typing stays in the box')
-  assert.match(workshop, /if \(proposal\.drawing\) \{ setDrawing\(proposal\.drawing\); return spokenDrawing\(proposal\.drawing\) \}/)
+  // Restated (chat that flows, 2026-12-26): only what the person sends themselves empties the box, so what they were typing stays in it.
+  const sent = workshop.slice(workshop.indexOf('async function submit('), workshop.indexOf('// Leaving a proposal that is still being prepared'))
+  assert.ok(sent.length > 1000)
+  assert.doesNotMatch(sent + run, /setRequest\(''\)/, 'what the person was typing stays in the box')
+  assert.match(workshop, /if \(proposal\.drawing\) \{[\s\S]{0,700}?return spokenDrawing\(proposal\.drawing\)\n/)
 })
 
 test('the interview: the mic on its message box; empty words begin, words answer, yes keeps the open chips, no skips them', () => {
@@ -172,7 +177,10 @@ test('a Keep that reloads the page lets voice say what was kept and carry on aft
 
 test('an answer the screen has no words for is a code, never an empty answer or words written for the model in the browser', () => {
   for (const [name, source] of Object.entries({ native, workshop, interview })) {
-    const run = source.slice(source.indexOf('voiceRun'), source.indexOf('const composer'))
+    // Restated (chat that flows, 2026-12-26): the function itself; more stands between it and the box now.
+    const from = source.search(/(?:async function|const) voiceRun/)
+    const run = source.slice(from, source.indexOf('\n  }\n', from))
+    assert.ok(run.length > 300, name)
     assert.doesNotMatch(run, /\?\? ''/, name)
     assert.doesNotMatch(run, /ANSWER_WORDS\.(noPreview|discarded|empty|nothingToKeep|skipped)/, name)
     assert.match(run, /ANSWER\.(none|busy|empty|discarded)/, name)

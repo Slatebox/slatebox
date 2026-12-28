@@ -36,7 +36,7 @@
 // keeps My slates and sees the redirect at most once.
 //
 // MIT, runs without Meteor; server/startup.js appends it to the body of /new and /start, and of /.
-import { FIRST_TEXT_LIMIT, JOBS, STORAGE_KEY, cardAnswer } from '../../imports/api/common/first-slate.mjs'
+import { JOBS, STORAGE_KEY, cardAnswer } from '../../imports/api/common/first-slate.mjs'
 import { LAUNCH_WELCOMES, START_SAVE_KEY, WELCOMED_KEY } from '../../imports/api/common/first-slate-route.mjs'
 import { ARRIVAL_TAGS, SIGNED_OUT_KEY } from '../../imports/api/common/sign-out.mjs'
 import { HOME_START_ATTR } from '../../imports/api/common/home-start.mjs'
@@ -313,7 +313,7 @@ function doorShellHtml({ home }) {
   return `${STYLE}${DOOR_STYLE}<main id="sb-new" hidden aria-labelledby="sb-new-title"><div class="sb-new-col">`
     + `<h1 id="sb-new-title">${esc(DOOR.question)}</h1><p class="sb-new-line">${esc(DOOR.line)}</p>`
     + `<form action="/new" method="get" data-new-say=""><label class="sb-new-vh" for="sb-new-say">${esc(DOOR.question)}</label>`
-    + `<input id="sb-new-say" name="say" type="text" required maxlength="${FIRST_TEXT_LIMIT}" enterkeyhint="go" autocomplete="off" placeholder="${esc(DOOR.hint)}">`
+    + `<input id="sb-new-say" name="say" type="text" required enterkeyhint="go" autocomplete="off" placeholder="${esc(DOOR.hint)}">`
     + `<button type="submit">${esc(DOOR.make)}</button></form>`
     + `<nav class="sb-new-groups" aria-label="Show">${groups}</nav><ul>${tiles}</ul></div></main>${newShellScript({ home, line: DOOR.line })}`
 }
@@ -326,7 +326,7 @@ export function newShellHtml({ home = false, door = designHere() } = {}) {
   return `${STYLE}<main id="sb-new" hidden aria-labelledby="sb-new-title"><div class="sb-new-col">`
     + `<h1 id="sb-new-title">${esc(NEW_SHELL_WORDS.title)}</h1><p class="sb-new-line">${esc(NEW_SHELL_WORDS.line)}</p>`
     + `<form action="/new" method="get" data-new-say=""><label class="sb-new-vh" for="sb-new-say">${esc(NEW_SHELL_WORDS.say)}</label>`
-    + `<input id="sb-new-say" name="say" type="text" required maxlength="${FIRST_TEXT_LIMIT}" enterkeyhint="go" autocomplete="off" placeholder="${esc(NEW_SHELL_WORDS.say)}">`
+    + `<input id="sb-new-say" name="say" type="text" required enterkeyhint="go" autocomplete="off" placeholder="${esc(NEW_SHELL_WORDS.say)}">`
     + `<button type="submit">${esc(NEW_SHELL_WORDS.make)}</button></form>`
     + `<h2>${esc(NEW_SHELL_WORDS.jobs)}</h2><ul>${jobs}</ul></div></main>${newShellScript({ home })}`
 }

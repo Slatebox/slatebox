@@ -136,6 +136,7 @@ export const ACCOUNT_DATA = Object.freeze({
   execLocks: row('one script at a time for a person', ['_id'], expires('a minute after (expiresAt)')),
   exportFiles: row('a file they exported', ['userId'], expires('15 minutes (expiresAt)')),
   mcpSlateViews: row('a slate shown in an agent app', ['userId'], expires('15 minutes (expiresAt)')),
+  chatFiles: row('a file attached to a message in Ask Slatebox: its name, kind, size and the key it is sealed with', ['userId'], goes('web/app/server/chat-files/meteor.js', 'chatFiles.forget({ userId })')),
   pendingChatCards: row('a card in Ask Slatebox waiting for them', ['userId'], ownRows()),
   infographicPlans: row('an infographic being planned', ['userId'], expires('30 minutes (expiresAt)')),
   infographicHeroUses: row('which opening picture a slate used', [], nobody()),

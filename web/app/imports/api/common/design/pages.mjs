@@ -5,6 +5,7 @@
 // background with its parts in its group: it reads as a page too (`plain`), and becomes a real one the first time something
 // changes it as a page (stampPage).
 import { designDrawingOf } from '../design-art/brief.mjs'
+import { partNames } from '../part-names.mjs'
 
 const num = (value) => (Number.isFinite(Number(value)) ? Number(value) : 0)
 export const boxOf = (o) => ({ x: num(o.x ?? o.xPos), y: num(o.y ?? o.yPos), width: num(o.width), height: num(o.height) })
@@ -115,8 +116,9 @@ export function readSelected(nodes, ids, pages = readPages(nodes)) {
 
 /** A page as the selection sends it to the agent: its size, its slots and its parts, by id. */
 export function pageFacts(page) {
+  const called = partNames([{ ...page.options, sbRole: 'background' }, ...page.parts]) // (a shape nobody named: the border, the oval behind the title)
   return { id: page.id, name: page.name, size: sizeWords(page.size), x: Math.round(page.box.x), y: Math.round(page.box.y), width: Math.round(page.box.width), height: Math.round(page.box.height),
-    parts: page.parts.slice(0, 40).map((o) => ({ id: o.id, kind: kindOf(o), ...(o.partName && { part: String(o.partName).slice(0, 40) }), ...(o.slot && { slot: o.slot }), ...(wordsOf(o) && { text: wordsOf(o).slice(0, 160) }) })) }
+    parts: page.parts.slice(0, 40).map((o) => ({ id: o.id, kind: kindOf(o), ...(o.partName ? { part: String(o.partName).slice(0, 40) } : called.has(o.id) && { part: called.get(o.id) }), ...(o.slot && { slot: o.slot }), ...(wordsOf(o) && { text: wordsOf(o).slice(0, 160) }) })) }
 }
 
 /** The fields that make a note a page of this size: the plan key `page`. */

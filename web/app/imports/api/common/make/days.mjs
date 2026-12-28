@@ -8,6 +8,7 @@
 //     named  a holiday with its date, "Christmas Eve, December 24": what goes on a page that does not say the holiday elsewhere
 //     other  the weekday they said, when the date falls on another one
 import { datesAsked } from '../design/request.mjs'
+import { WORDS_MAX } from '../words-limit.mjs'
 
 export const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
@@ -103,7 +104,7 @@ const BEFORE = new RegExp(`(?<![\\p{L}])(${DAY}|${THEIRS}|${SHORT}\\.?)(?:,\\s*|
 const AFTER = new RegExp(`^(?:,\\s*|\\s+)?\\(?(${DAY})(?!s|\\p{L}|,? ${DAY})\\)?`, 'iu')
 
 export function daysIn(text, now = new Date()) {
-  const words = String(text ?? '').slice(0, 1200)
+  const words = String(text ?? '').slice(0, WORDS_MAX)
   const found = monthDays(words, now), out = []
   let left = found.left
   for (const [said, y4, m4, d4, a, mark, b, y] of [...left.matchAll(NUMBERS)].map((match) => { match.push(match.index); return match }).slice(0, 12)) {

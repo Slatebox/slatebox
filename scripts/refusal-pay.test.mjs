@@ -207,7 +207,7 @@ test('the nine surfaces offer the action in place, each with its retry (§4.1)',
     assert.match(text, /<PayNotice refusal=\{(refusal|payRefusal)\} from="draft" retry=\{/, file)
   }
   // the canvas chat resends the refused turn; the workshop chat its message
-  assert.match(read('imports/ui/components/NativeCanvasConversation.jsx'), /retry=\{\(\) => ask\(refusal\.message\)\}/)
+  assert.match(read('imports/ui/components/NativeCanvasConversation.jsx'), /retry=\{\(\) => ask\(refusal\.message,\{shown:refusal\.shown\}\)\}/)
   assert.match(read('imports/ui/components/workshop/WorkshopConversation.jsx'), /retry=\{\(\) => submit\(payRefusal\.message\)\}/)
   // the slate's chat rows (the transcript): only the person refused sees the button
   assert.match(read('imports/ui/components/TranscriptionText.jsx'), /refusalForViewer\(m, Meteor\.userId\(\)\)/)

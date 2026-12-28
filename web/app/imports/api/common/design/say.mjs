@@ -23,6 +23,7 @@ import { MONTHS } from '../make/days.mjs'
 import { readMake } from '../make/read.mjs'
 import { photoShape, shapeOn } from './photo-shapes.mjs'
 import { daysIn, daysOn, meantOf, pairOn, pieceOn, placeOn, readFacts, same, saysSuch, timesIn, timesOn, typed } from './facts.mjs'
+import { MESSAGE_MAX, fitsWords } from '../words-limit.mjs'
 
 const re = (source, flags = 'iu') => new RegExp(`^(?:${source})$`, flags)
 const IT = '(?:it|this|that|these|those|them|this one|that one|these ones|(?:the|this|that|these|those) (?:selected )?(?:thing|things|note|notes))'
@@ -78,7 +79,7 @@ export const kindNamed = (said) => {
 }
 export function startAsk(text) {
   const words = String(text ?? '').normalize('NFKC').replace(/\s+/g, ' ').trim().replace(/^(?:please |(?:can|could|would) you (?:please )?|help me |let['’]?s |(?:hey|hi) slatebox,? )+/i, '')
-  if (!words || words.length > 1200 || NOT_FIRST.test(words)) return null
+  if (!words || !fitsWords(words, MESSAGE_MAX) || NOT_FIRST.test(words)) return null
   const match = START.exec(words)
   if (!match) return null
   const at = SURE.findIndex((_, i) => match.groups[`k${i}`] !== undefined)

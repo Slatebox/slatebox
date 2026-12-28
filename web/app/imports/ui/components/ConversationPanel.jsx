@@ -1,21 +1,32 @@
-import React, { Suspense, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import React, { Suspense, createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import IconButton from '@mui/material/IconButton'
+import InputBase from '@mui/material/InputBase'
 import Paper from '@mui/material/Paper'
 import Popper from '@mui/material/Popper'
-import TextField from '@mui/material/TextField'
 import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
 import useMediaQuery from '@mui/material/useMediaQuery'
+import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward'
+import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward'
 import CloseIcon from '@mui/icons-material/Close'
-import { newestTop, paysHere } from '../common/newestTurn.mjs'
+import StopIcon from '@mui/icons-material/Stop'
+import TuneIcon from '@mui/icons-material/Tune'
+import { newestTop } from '../common/newestTurn.mjs'
+import { keepWaysInSight } from '../common/waysInSight.mjs'
 import { BeforeChange, glide, glideOn, letGo, placesOf } from '../common/glide.mjs'
 import { useSetAtom } from 'jotai'
-import { conversationArrival, conversationIntroSlot } from '../jotai/atoms'
+import { conversationArrival, conversationHolds, conversationIntroSlot } from '../jotai/atoms'
 import { arrivalShown } from '../../api/common/conversation-toggle.mjs'
 import useVoiceAvailable from '../voice/useVoiceAvailable'
 import MentionList from './MentionList'
+import TooLong from './TooLong'
+import ReadableRed from '../common/ReadableRed'
+import { tooLongLine } from '../../api/common/words-limit.mjs'
+import MessageFiles, { DropHere, Paperclip } from './MessageFiles'
+import { notUp, pastedFiles } from './useChatFiles'
+import { PANE_WORDS } from '../../api/common/ask-pane.mjs'
 import { filterMentions, insertMention, mentionAt, nextMention } from '../../api/common/agent-mention.mjs'
 import { designHere } from '../../api/common/design/flag.mjs'
 import useKeyboardRoom from '../common/useKeyboardRoom'
@@ -25,35 +36,36 @@ import { lazyInside as lazy } from '../common/guarded'
 const VoiceControl = lazy(() => import('../voice/VoiceControl'))
 VoiceControl.what = 'Voice'
 
-// A short screen: a phone held sideways.
+// A short screen: a phone held sideways, or one with its keyboard up.
 const short = '@media (max-height:500px)'
-const tall = '@media (min-height:500.05px)'
-// Under the canvas (a phone, a narrow window): the conversation keeps room for its first turns and the message box
-// scrolls instead. The PH phone walk on PROD (2026-12-05, hn-journey/phone/out/28-ph-launch-ask.png) found the starters,
-// Add to this slate and the message box taking the whole panel, the history about 10px tall and the "Welcome,
-// Product Hunt" line hidden under them (arrival-friction-2).
+// A small phone upright.
+const small = '@media (max-width:479.98px) and (max-height:700px)'
+// Under the canvas: a phone, a narrow window.
 const under = '@media (max-width:999.98px)'
-export const UNDER_CANVAS_HISTORY_MIN = 'min(132px, 28dvh)'
-// With something to check pinned above Keep (`checking`), the conversation gives way to it.
-export const UNDER_CANVAS_CHECK_HISTORY_MIN = 'min(64px, 8dvh)'
+const wide = '@media (min-width:1000px)'
+// The talk keeps this much of the panel whatever stands under it (the tray gives way, and scrolls by itself).
+const TALK_MIN = 'min(104px, 16dvh)'
 // How much of the screen the panel may take under the canvas: 57% while talking; 38% while a preview is drawn on the
 // canvas (`previewRoom`), so what the agent made has room above the sheet (at 390x844 the canvas strip was 243px and a
 // big drawing placed below the welcome page was framed behind the sheet; the kc3/kc4 walks, 2026-12-06).
 export const UNDER_CANVAS_SHARE = '57dvh'
 export const UNDER_CANVAS_PREVIEW_SHARE = '38dvh'
-// On a phone, what the conversation is for may ask for its own room (`room`), as much as the screen has: 'door' the choices
-// of an empty slate, with nothing on the canvas to cover; 'talk' everything said after that. One height for all of it: when a
-// choice, a change and a plain reply each had their own, the page over it jumped with every reply (2026-12-24, 0.085 at 390).
-// The canvas keeps 130px whatever is asked.
+// On a phone the panel has one of two heights, as much as the screen has: 'talk' for all that is said, 'door' with the tray open.
+// The canvas keeps 130px whatever is asked, 90px on a small phone.
 export const UNDER_CANVAS_ROOM = { door: '576px', talk: '424px' }
-// 'talk': what stands over the message box leaves a reply and its buttons this much; why it waits, with Keep and Discard, comes first.
-const REPLY_ROOM = 104, REPLY_ROOM_HELD = 48
 
 /**
- * The ink of what to check on a drawing before it is kept (`hold.check`): the theme's warning orange, dark enough on a light panel to be read easily (its own is 3 to 1 on
+ * The ink of what to check on a drawing before it is kept: the theme's warning orange, dark enough on a light panel to be read easily (its own is 3 to 1 on
  * ours). `light` is also the ink on the bar over the canvas, whose ground is light amber in both modes.
  */
 export const CHECK_INK = Object.freeze({ light: '#a84300', dark: '#ffa726' })
+
+// Files with the next message take a line of the box, and what is said under it (a refused file) another: under the canvas the panel grows by them.
+const TOLD = '&:has([data-composer-said],[data-too-long])'
+const MORE = { '--ask-more': '0px', '&:has([data-attached])': { '--ask-more': '48px' }, [TOLD]: { '--ask-more': '28px' }, [`${TOLD}:has([data-attached])`]: { '--ask-more': '76px' } }
+
+// What the panel tells the message box in it: a phone's keyboard is up, so the tray is folded.
+const Folded = createContext(false)
 
 // A page that reloads to show what was kept asks the message box to take focus when it is back.
 const focusKey = 'slatebox:conversation-focus'
@@ -71,23 +83,23 @@ function takeFocusAfterReload(shareId) {
 /**
  * "Ask Slatebox", the one conversation a slate has: beside the canvas from 1000px wide, under it
  * below that. The header's "Ask Slatebox" toggle (the bottom bar's on a narrow screen) and this ×
- * both close it. The conversation scrolls; the message box (`composer`) stays at the foot of the
- * panel whatever the conversation holds.
+ * both close it. From top to bottom: the name, the talk (which scrolls), and straight under its last
+ * turn the message box (`composer`), with its tray under it. Nothing stands between the talk and the box.
  *
  * `anchor`: a conversation ('bottom') sits on the message box and grows up from it, as chat does,
- * and keeps its newest turn in sight (a reply taller than the area opens at the question it answers:
- * common/newestTurn.mjs). What is read from the top (the empty slate's first turn, the
- * library) is anchored at the 'top' and opens there, never scrolled to its foot.
+ * and keeps its newest turn in sight while the person is at the end of it; someone reading further up
+ * stays there and gets a "Newest" button (a reply taller than the area opens at the question it answers:
+ * common/newestTurn.mjs). What is read from the top (the library) is anchored at the 'top'.
  *
  * The same panel holds other talks with the agent away from a slate (the interview in Profile ›
  * About you): `title` names it, `inline` lays it in the page's column instead of beside a canvas,
  * and `returnFocus` is the control × gives focus back to (the one that opened it). `headingLevel`
  * puts its name under the page's own heading (h3 inside a section); inline, the name can take focus
  * (data-conversation-title), so the talk can be announced the moment it opens.
- * `room`: on a phone, how much of the screen this part of the talk takes (UNDER_CANVAS_ROOM); absent, the shares above.
- * `checking`: the message box's `hold` has something to check (`hold.check`), which stays in sight with Keep.
+ * `room`: on a phone, how much of the screen it takes (UNDER_CANVAS_ROOM); absent, the shares above.
+ * `onFiles`: takes files dropped on the panel or pasted into it, as the paperclip does.
  */
-export default function ConversationPanel({ onClose, children, composer, anchor = 'bottom', title = 'Ask Slatebox', inline = false, returnFocus = '[data-conversation-toggle]', headingLevel = 'h2', previewRoom = false, room = null, checking = false }) {
+export default function ConversationPanel({ onClose, children, composer, anchor = 'bottom', title = 'Ask Slatebox', inline = false, returnFocus = '[data-conversation-toggle]', headingLevel = 'h2', previewRoom = false, room = null, onFiles = null }) {
   const history = useRef(null)
   const panel = useRef(null)
   const grown = useRef(0)
@@ -111,59 +123,36 @@ export default function ConversationPanel({ onClose, children, composer, anchor 
     const release = () => { if (gliding.current === glide && letGo(turns.current)) { settle(true); history.current?.dispatchEvent(new window.Event('scroll')) } }
     if (glide) glide.onfinish = () => setTimeout(release)
   }
-  // While designs are spoken about, the message box keeps its place: what goes with it (the sentences to try, the tag, why it waits)
-  // stands on it, over the foot of the conversation, which ends above it. In the row it pushed the box's edge about with every reply.
-  const steady = designHere() && !inline && room === 'talk' && !previewRoom && !checking
-  const standing = useRef(null)
-  const makeRoom = () => {
-    const el = history.current, over = steady ? panel.current?.querySelector('[data-composer-around]') : null
-    if (!el) return
-    if (standing.current?.of !== over) {
-      standing.current?.watch?.disconnect()
-      if (standing.current) standing.current.of.style.maxHeight = ''
-      const watch = over && window.ResizeObserver ? new window.ResizeObserver(() => { makeRoom(); settle(false) }) : null
-      standing.current = over ? { of: over, watch } : null
-      watch?.observe(over)
-    }
-    if (!over) { if (el.style.marginBottom) el.style.marginBottom = ''; return }
-    const was = parseFloat(el.style.marginBottom) || 0, lies = window.getComputedStyle(over).position === 'absolute', top = el.scrollTop
-    over.style.maxHeight = lies ? `${Math.max(44, el.clientHeight + was - (over.dataset.composerAround ? REPLY_ROOM_HELD : REPLY_ROOM))}px` : ''
-    const height = lies ? over.offsetHeight : 0
-    if (height === was) return
-    el.style.marginBottom = height ? `${height}px` : ''
-    // the newest stays in sight over it, as when the conversation grows
-    if (anchor === 'bottom') el.scrollTop = newestTop(el) ?? el.scrollHeight
-    else el.scrollTop = top
-  }
-  useEffect(() => () => standing.current?.watch?.disconnect(), [])
+  // Where they read: someone who has scrolled up stays there, whatever comes, and "Newest" takes them down; for everybody else what
+  // was said last stays in sight as the box, the tray or a phone's keyboard take room (common/waysInSight.mjs).
+  const reader = useRef(null), yours = useRef(0), typed = useRef(false)
+  const [newer, setNewer] = useState(false)
+  const newestNow = () => { const el = history.current; if (el) el.scrollTop = newestTop(el) ?? el.scrollHeight }
+  const toNewest = () => (reader.current ? reader.current.place() : newestNow())
+  useLayoutEffect(() => {
+    const el = history.current
+    if (!el || anchor !== 'bottom') return undefined
+    // (sized: that height is seen to, so the next letter written does not scroll there again)
+    const one = reader.current = keepWaysInSight(el, { toNewest: newestNow, sized: () => { grown.current = el.scrollHeight }, atEnd: () => setNewer(false) })
+    return () => { one.stop(); reader.current = null }
+  }, [anchor])
   // A card under a reply (the ones to choose from, Undo) comes and grows after the panel is drawn: what was said glides then too.
   // Told of the change itself, before the page is painted; a new size is told after the browser has counted the jump.
   useEffect(() => {
-    if (!designHere() || anchor !== 'bottom' || !window.ResizeObserver || !window.MutationObserver) return undefined
-    const changed = new window.MutationObserver((changes) => { if (changes.some(({ target, type }) => target !== turns.current || type === 'childList')) settle(true) }), size = new window.ResizeObserver(() => settle(false))
+    if (anchor !== 'bottom' || !window.ResizeObserver || !window.MutationObserver) return undefined
+    const changed = new window.MutationObserver((changes) => { if (designHere() && changes.some(({ target, type }) => target !== turns.current || type === 'childList')) settle(true) })
+    const size = new window.ResizeObserver(() => { if (designHere()) settle(false) })
     changed.observe(turns.current, { childList: true, subtree: true, attributes: true, characterData: true })
     size.observe(history.current)
     return () => { changed.disconnect(); size.disconnect() }
   }, [anchor])
-  // Where designs are on, under the canvas: the message box and its button stay in sight (what goes with them scrolls), above
-  // a phone's keyboard too, where the panel stands on the keyboard and leaves its starters out.
-  const underRoom = designHere() && !inline
-  const keyboard = useKeyboardRoom(panel, underRoom && window.matchMedia?.(under.slice('@media '.length))?.matches === true)
+  // On a phone the panel stands on the keyboard while words are typed, with the box and its row in sight.
+  const keyboard = useKeyboardRoom(panel, !inline && window.matchMedia?.(under.slice('@media '.length))?.matches === true)
   // In sight: a conversation the slate opened by itself is here now (its button closes it after a moment).
   const setArrival = useSetAtom(conversationArrival)
   // A builder slate's first words (BuildBar) are drawn here, under the heading, rather than over the canvas.
   const setIntroSlot = useSetAtom(conversationIntroSlot)
   useLayoutEffect(() => { setArrival(arrival => arrivalShown(arrival, performance.now())) }, [])
-  // A refusal's second way on comes a moment later, once this person's meter is read: the buttons stay in sight as they come.
-  useEffect(() => {
-    const el = history.current
-    if (anchor !== 'bottom' || !el || typeof ResizeObserver === 'undefined') return undefined
-    const watch = new ResizeObserver(() => { if (paysHere(el)) el.scrollTop = el.scrollHeight })
-    for (const one of [el, el.firstElementChild]) watch.observe(one)
-    return () => watch.disconnect()
-  }, [anchor])
-  // The newest of the conversation is at its foot, just above the message box: keep it in sight
-  // as the conversation grows (and leave alone someone reading further up while nothing is added).
   const follow = () => {
     const el = history.current
     if (!el) return
@@ -173,108 +162,128 @@ export default function ConversationPanel({ onClose, children, composer, anchor 
       grown.current = -1
       return
     }
+    const letter = typed.current
+    typed.current = false
     if (el.scrollHeight === grown.current) return
     grown.current = el.scrollHeight
-    el.scrollTop = newestTop(el) ?? el.scrollHeight
+    // the person's own new message always comes into sight
+    const mine = el.querySelectorAll('[data-chat-turn=you]').length
+    if (mine > yours.current) reader.current?.back()
+    yours.current = mine
+    // a letter written moves nobody who has scrolled up, however little
+    if (letter && reader.current?.reads()) return
+    if (reader.current?.away()) { setNewer(true); return }
+    setNewer(false)
+    toNewest()
   }
   useLayoutEffect(() => {
     gliding.current?.cancel()
     letGo(turns.current)
-    makeRoom()
     follow()
     started(anchor === 'bottom' && designHere() ? glide(turns.current, stood.current) : null)
     stood.current = null
     if (designHere()) settle(false)
   })
-  const wide = '@media (min-width:1000px)'
   // Closed with ×: focus goes back to the "Ask Slatebox" button that opens it (the header's, or the
   // bar's on a narrow screen), not to the page.
   const close = () => {
     onClose()
     requestAnimationFrame(() => document.querySelector(returnFocus)?.focus())
   }
+  // Files dropped anywhere on the panel, or pasted into it, go with the next message.
+  const [over, setOver] = useState(false)
+  const holdsFiles = (event) => Boolean(onFiles) && [...(event.dataTransfer?.types ?? [])].includes('Files')
+  const drops = onFiles ? {
+    onDragEnter: (event) => { if (holdsFiles(event)) { event.preventDefault(); setOver(true) } },
+    onDragOver: (event) => { if (holdsFiles(event)) { event.preventDefault(); event.stopPropagation(); event.dataTransfer.dropEffect = 'copy' } },
+    onDragLeave: (event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOver(false) },
+    onDrop: (event) => { setOver(false); if (!holdsFiles(event)) return; event.preventDefault(); event.stopPropagation(); onFiles([...event.dataTransfer.files]) },
+    onPaste: (event) => {
+      const files = pastedFiles(event)
+      if (!files.length) return
+      event.preventDefault(); event.stopPropagation(); onFiles(files)
+    },
+  } : {}
   // In a page's column: as wide as the column, a bordered card of its own height, under nothing.
   const placed = inline ? {zIndex:'auto',width:'100%',height:'min(70dvh, 640px)',maxHeight:'none',border:1,borderColor:'divider',borderRadius:2,[wide]:{width:'100%'}} : {}
   const asked = !previewRoom && UNDER_CANVAS_ROOM[room]
-  const underHeight = `min(${asked || (previewRoom ? UNDER_CANVAS_PREVIEW_SHARE : UNDER_CANVAS_SHARE)}, max(130px, calc(100dvh - 250px - var(--sb-cookie-room, 0px))))`
-  // A phone held sideways: with nothing shown on the canvas to keep or check, the canvas keeps a strip and the conversation has the rest,
-  // or what is said, and a card to press in it, had 8px.
-  const sideways = previewRoom || checking ? underHeight : 'max(130px, calc(100dvh - 160px - var(--sb-cookie-room, 0px)))'
-  return <Paper ref={panel} component="aside" square={!inline} elevation={inline ? 0 : 3} aria-label={title} data-preview-room={previewRoom ? '' : undefined}
+  // (300px holds the head, three lines of the talk with Keep, and the box; text set larger takes more)
+  // The canvas keeps 130px over the bar; on a small phone 90px, so that a question and every answer to it are in sight together
+  const underHeight = (rest) => `min(calc(max(${asked || (previewRoom ? UNDER_CANVAS_PREVIEW_SHARE : UNDER_CANVAS_SHARE)}, 300px) + max(0px, (1rem - 16px) * 16) + var(--ask-more)), max(130px, calc(100dvh - ${rest} - var(--sb-cookie-room, 0px) + var(--ask-more))))`
+  // On a low screen (a phone held sideways) the canvas keeps 60px while they talk, so that a question with its answers, or Build it, is
+  // whole; and 100px while it shows a preview, but for what more there is in the box.
+  const lowHeight = `min(300px, max(130px, calc(100dvh - ${previewRoom ? '220px + min(40px, var(--ask-more))' : '180px'} - var(--sb-cookie-room, 0px))))`
+  return <ReadableRed><Paper ref={panel} component="aside" square={!inline} elevation={inline ? 0 : 3} aria-label={title} data-preview-room={previewRoom ? '' : undefined} onInputCapture={() => { typed.current = true }} {...drops}
     data-over-keyboard={keyboard ? '' : undefined} style={keyboard ? {bottom:keyboard.lift,maxHeight:keyboard.room} : undefined} sx={{position:'relative',zIndex:1200,flexShrink:0,boxSizing:'border-box',
     display:'flex',flexDirection:'column',minHeight:0,width:'auto',borderTop:1,borderColor:'divider',
-    // Under the canvas, it leaves the canvas at least 130px (after the header, the bar under it and an
-    // unanswered cookie notice), so what a preview draws can be seen before it is kept; but it keeps
-    // 130px itself, for the reason and Keep and Discard. A preview on the canvas gets more of the screen (previewRoom).
-    maxHeight:underHeight,
-    // Held sideways, it takes all of that, and the conversation gets what the message box leaves.
-    '@media (max-height:500px) and (max-width:999.98px)':{height:sideways,maxHeight:sideways},
-    // the room asked for is taken whole, so what is in it does not jump as it changes
-    ...(asked && {'@media (max-width:599.95px) and (min-height:500.05px)':{height:underHeight}}),
-    [wide]:{width:344,maxHeight:'none',borderTop:0},...placed}}>
-    <Box sx={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:1,flex:'none',px:2.5,pt:1.5,pb:.5,[wide]:{pt:2.5},[short]:{pt:.5,pb:0}}}>
-      <Typography component={headingLevel} variant="h6" tabIndex={inline ? -1 : undefined} data-conversation-title={inline ? '' : undefined} sx={inline ? {outline:'none'} : undefined}>{title}</Typography>
+    ...MORE,
+    // Under the canvas, it leaves the canvas at least 130px, 90px on a small phone (after the header, the bar under it and an
+    // unanswered cookie notice), so what a preview draws can be seen before it is kept. What it takes is
+    // taken whole, so what is in it does not jump as the talk grows.
+    [under]:inline ? {} : {height:underHeight('250px'),[small]:{height:underHeight('210px')},[short]:{height:lowHeight}},
+    [wide]:{width:344,borderTop:0},...placed}}>
+    <Box sx={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:1,flex:'none',px:2.5,pt:1,pb:.5,[wide]:{pt:2.25},[short]:inline ? {} : {position:'absolute',right:0,top:0,zIndex:3,p:.5,pr:1.5}}}>
+      <Typography component={headingLevel} variant="h6" tabIndex={inline ? -1 : undefined} data-conversation-title={inline ? '' : undefined} sx={inline ? {outline:'none'} : {[short]:{display:'none'}}}>{title}</Typography>
       <Tooltip title="Close"><IconButton aria-label="Close conversation" onClick={close} sx={{mr:-1}}><CloseIcon /></IconButton></Tooltip>
     </Box>
     {/* Under the canvas the first words give their room to the talk once the person has said something (2026-12-24: on a
         phone they left it 117px). They stay in the Builder sheet. */}
+    {/* Beside the canvas they give way to the message box, which ran out under the panel's lower edge in a low window (1024x768
+        with the cookie notice up, 2026-12-25): they scroll instead. With the tray open the two share what there is. */}
     <Box ref={setIntroSlot} data-conversation-intro="" sx={{flex:'none',px:2.5,'&:empty':{display:'none'},
-      [under]:{'&:has(~ [data-conversation-history] [data-chat-turn="you"])':{display:'none'}}}} />
-    {/* On a short screen the message box and its Keep and Discard come first; the conversation has what is left. */}
+      [wide]:{flex:'0 1000 auto',minHeight:0,overflowY:'auto',overscrollBehavior:'contain','&:has(~ * [data-ask-tray])':{flexShrink:1}},
+      [under]:{'&:has(~ * [data-conversation-history] [data-chat-turn="you"])':{display:'none'}}}} />
     {/* A column, so a short conversation can sit at its foot (an auto top margin, which never hides what overflows). */}
-    {/* Under the canvas it grows from nothing (flexBasis 0) down to its floor: with a long preview listed, a content-sized
-        history out-shrank the message box, which kept 55px and hid Keep changes behind the bar (PROD launch walk
-        2026-12-07, 390x844, the welcome's mind map). Now the box keeps its reason and Keep and Discard in sight. */}
-    {/* A refusal that asks for Pro or a balance is as tall as it needs to be there, up to the panel's own height. */}
-    <Box ref={history} data-conversation-history={anchor} sx={{flex:'1 1 auto',minHeight:0,overflowY:'auto',overscrollBehavior:'contain',px:2.5,
-      display:'flex',flexDirection:'column',[under]:inline ? {} : {minHeight:steady ? 0 : UNDER_CANVAS_HISTORY_MIN,flexBasis:0},...(checking && !inline && {[under]:{minHeight:UNDER_CANVAS_CHECK_HISTORY_MIN,flexBasis:0}}),[short]:{flexBasis:0,minHeight:0},
-      '&:has([data-inline-pay])':inline ? {} : {[under]:{flexBasis:'auto',flexShrink:1000}}}}>
-      <Box ref={turns} sx={{ mt: anchor === 'bottom' ? 'auto' : 0, flex: 'none', minWidth: 0 }}>{designHere() ? <BeforeChange read={() => placesOf(turns.current)} keep={(places) => { stood.current = places }}>{children}</BeforeChange> : children}</Box>
+    <Box sx={{position:'relative',flex:'1 1 0',minHeight:TALK_MIN,display:'flex',flexDirection:'column'}}>
+      <Box ref={history} data-conversation-history={anchor} sx={{flex:'1 1 0',minHeight:0,overflowY:'auto',overscrollBehavior:'contain',px:2.5,display:'flex',flexDirection:'column',[short]:inline ? {} : {pr:7}}}>
+        <Box ref={turns} sx={{ mt: anchor === 'bottom' ? 'auto' : 0, flex: 'none', minWidth: 0, pb: .5 }}>{designHere() ? <BeforeChange read={() => placesOf(turns.current)} keep={(places) => { stood.current = places }}>{children}</BeforeChange> : children}</Box>
+      </Box>
+      {newer && anchor === 'bottom' && <Button size="small" variant="contained" disableElevation data-conversation-newest="" startIcon={<ArrowDownwardIcon />}
+        onClick={() => { setNewer(false); toNewest() }}
+        // over Keep and Discard, which stand at the foot of the talk: it hides neither
+        style={{bottom:8 + (history.current?.querySelector('[data-keep-row]')?.parentElement.offsetHeight ?? 0)}}
+        sx={{position:'absolute',left:'50%',transform:'translateX(-50%)',zIndex:2}}>Newest</Button>}
     </Box>
-    {composer && <Box data-conversation-composer="" data-steady={steady ? '' : undefined} sx={{flex:'none',borderTop:1,borderColor:'divider',px:2.5,pt:1.5,pb:'max(12px, env(safe-area-inset-bottom))',[wide]:{pb:2},
-      [under]:inline ? {} : {flex:'0 1 auto',minHeight:0,overflowY:'auto',overscrollBehavior:'contain',...(underRoom && {display:'flex',flexDirection:'column','& > form':{display:'flex',flexDirection:'column',flex:'0 1 auto',minHeight:0,'& > *:not([data-composer-around])':{flex:'none'}}})},
-      // On a short screen (a phone held sideways) the message box scrolls rather than push the panel past its height.
-      [short]:{flex:'0 1 auto',minHeight:0,overflowY:'auto',pt:1,pb:'max(8px, env(safe-area-inset-bottom))',
-        // the box and its button are one row there
-        [under]:{'& > form':{display:'flex',flexFlow:'row wrap',alignItems:'flex-end',columnGap:1},'& > form > *':{flex:'1 1 100%'},'& > form > [data-composer-box]':{flex:'1 1 200px'},'& > form > [data-composer-send]':{flex:'0 1 auto'}}},
-      ...(steady && {[tall]:{position:'relative',flex:'none',overflowY:'visible'}})}}>{composer}</Box>}
-  </Paper>
-}
-
-/** What stands over the message box: nothing around it where designs are off. While designs are spoken about it stands on the box (`steady`, above). */
-const onTheBox = {[tall]:{'[data-steady] &':{position:'absolute',left:0,right:0,bottom:'100%',boxSizing:'border-box',m:0,px:2.5,pt:1.5,pb:0,borderTop:1,borderColor:'divider',bgcolor:'background.paper',backgroundImage:'var(--Paper-overlay)',overflowY:'auto'}}}
-function Around({ held, children }) {
-  if (!designHere()) return children
-  return <Box data-composer-around={held ? 'held' : ''} sx={held ? onTheBox : {...onTheBox,[under]:{flex:'0 1 auto',minHeight:0,overflowY:'auto',overscrollBehavior:'contain',mx:-1,px:1,mb:1,pb:.5,[short]:{mb:.5,pb:0},'[data-over-keyboard] &':{display:'none'}}}}>{children}</Box>
+    {/* The box is never pushed out: the talk gives way first, then the tray, which scrolls by itself. Where the box alone is taller
+        than what is left (a phone held sideways, very large text) this part scrolls. */}
+    {composer && <Folded.Provider value={Boolean(keyboard)}><Box data-conversation-composer="" sx={{flex:'0 1 auto',minHeight:0,overflowY:'auto',overscrollBehavior:'contain',display:'flex',flexDirection:'column',
+      px:1.5,pt:.5,pb:'max(12px, env(safe-area-inset-bottom))',[short]:{pb:'max(8px, env(safe-area-inset-bottom))'}}}>{composer}</Box></Folded.Provider>}
+    {over && <DropHere sx={{inset:8,p:2,borderRadius:3}} />}
+  </Paper></ReadableRed>
 }
 
 /**
- * The message box and what goes with it. While the conversation cannot take a message (a
- * preview waits for Keep or Discard, a preview is being prepared, a change is being saved) the
- * box stays where it is, disabled, with the reason beside it and the way out (`hold.actions`).
- * `hold.check`: what to check on a drawing before it is kept, right above them, never in the part that scrolls.
- * When that ends the box is enabled and takes focus again.
+ * The message box: one rounded card with everything about the NEXT message in it, and what may be picked in a tray under it.
+ * `chips` (who the reply is to, what is selected) and `files` stand in the card, over the words. In its row: the paperclip
+ * (`files`, useChatFiles), Tools (`tray`), the mic, Stop (`onStop`, while something is made) and Send.
+ *
+ * A person can always write. While the conversation cannot take a message yet (`canSubmit` false, or `hold`), what is sent
+ * waits in the box and goes the moment it can; typing again first takes it back.
+ *
+ * `tray` { open, onToggle(open), children, data? }: the Tools button and what it shows, straight after the box in the page's
+ * order. While a phone's keyboard is up it is folded: the two take turns, and the choice does not change by it.
+ *
+ * `ready`: it may be sent with nothing written (an answer picked, a file that is enough).
+ *
+ * Under the card: `error` (read out at once), else `notice` or `hold.reason` (politely), then `after` (a talk with no tray: its own few buttons).
  *
  * `voice` { surface, shareId?, run }: the mic, so the person can talk with the agent instead of
  * typing (voice.chat on a slate or board, voice.interview in About you). Shown only to people with
  * an account where voice is on and set up (useVoiceAvailable). What the agent asks Slatebox to do
  * goes through `run({ text, confirm })`, the surface's own submit (Preview and Keep as when typed),
- * and what it answers is what the agent says. It stays while the box is held, so a preview can be
- * kept by saying yes.
- *
- * `notice`: a short line pinned just above the box, in sight whatever the conversation holds or where it
- * is scrolled (few of today's free agent requests left, or none): it never lands out of view under a long
- * reply, a preview or the board cards.
+ * and what it answers is what the agent says. While it is on, its bar takes a row of its own.
  *
  * `mentions` { items, invite }: the @ picker, only where the conversation routes "@name" (Ask
  * Slatebox on a drawing slate). Typing "@" lists `items` (agent-mention.mjs mentionItems) whose names
  * start with what follows it; the arrows move, Enter or Tab puts "@Name " in the box (never sends),
  * Escape closes the list (not the panel). With no agents at all it says how to invite one (`invite`).
  */
-export function ConversationComposer({ shareId, inputRef, value, onChange, onSubmit, hold, canSubmit, submitLabel = 'Preview changes',
-  placeholder, helperText, maxLength, prompt, starters, error, extra, notice = null, mentions = null, voice = null }) {
-  const reasonId = useId()
+export function ConversationComposer({ shareId, inputRef, value, onChange, onSubmit, hold = null, canSubmit, onStop = null, sendLabel = 'Send',
+  ready = false, placeholder, maxLength, error, onKeyFirst = null, notice = null, after = null, chips = null, files = null, tray = null, mentions = null, voice = null }) {
+  const reasonId = useId(), longId = useId()
   const held = Boolean(hold)
+  // More words than one message holds: all of them stay in the box, it says how many are too many, and nothing is sent.
+  const tooLong = tooLongLine(value, maxLength)
   // A message sent before the conversation is ready (see the effect that sends it, below).
   const waiting = useRef(false)
   const listId = useId()
@@ -293,7 +302,7 @@ export function ConversationComposer({ shareId, inputRef, value, onChange, onSub
   }
   const choices = at ? filterMentions(mentionItemsList, at.query) : []
   const noAgents = Boolean(at) && !mentionItemsList.length && !/\s/.test(at.query) && Boolean(mentions?.invite)
-  const picking = Boolean(mentions) && Boolean(at) && !held && closedAt !== at.start && (choices.length > 0 || noAgents)
+  const picking = Boolean(mentions) && Boolean(at) && closedAt !== at.start && (choices.length > 0 || noAgents)
   const choiceKey = choices.map(item => item.key).join('|')
   useEffect(() => { setActive(nextMention(choices, -1, 1)) }, [choiceKey, at?.start])
   useEffect(() => { if (!at) setClosedAt(null) }, [at])
@@ -328,35 +337,14 @@ export function ConversationComposer({ shareId, inputRef, value, onChange, onSub
     return false
   }
   const { available: voiceOn, status: voiceStatus } = useVoiceAvailable(voice?.surface ?? null)
-  const isShort = useMediaQuery(short.slice('@media '.length))
-  const actions = useRef(null)
-  const reasonRef = useRef(null)
-  const wasHeld = useRef(held)
-  // Whether keyboard focus is in the message form. A control removed while focused (Cancel, when
-  // the preview arrives) fires no blur, so this still says where the person was.
-  const focusInForm = useRef(false)
-  // What holds the box changes too (preparing, then a preview to keep, then saving, or a preview
-  // the drawing has moved on from); each time, its controls change under the person's focus.
-  const holdReason = hold?.reason ?? null
-  useEffect(() => {
-    const was = wasHeld.current
-    wasHeld.current = held
-    if (!held) {
-      if (was) requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }))
-      return undefined
-    }
-    // The box is off. Someone whose focus was in the message form, on the box or on a control that
-    // has just gone or been turned off, lands on the way out instead of on nothing (with no way out
-    // to press yet, on the reason). Focus anywhere else is left where it is.
-    const frame = requestAnimationFrame(() => {
-      const el = document.activeElement
-      const lost = !el || el === document.body || !el.isConnected || el.disabled || el === inputRef.current
-      if (!focusInForm.current || !lost) return
-      const target = actions.current?.querySelector('button:not([disabled])') ?? reasonRef.current
-      target?.focus({ preventScroll: true })
-    })
-    return () => cancelAnimationFrame(frame)
-  }, [held, holdReason, inputRef])
+  const isShort = useMediaQuery(short.slice('@media '.length)), isUnder = useMediaQuery(under.slice('@media '.length))
+  const folded = useContext(Folded), trayId = useId()
+  const open = Boolean(tray?.open) && !folded
+  const toggleTray = () => {
+    // (the keyboard goes first: the tray stands in its place)
+    if (folded) inputRef.current?.blur()
+    tray.onToggle(!open)
+  }
   useEffect(() => {
     if (shareId && takeFocusAfterReload(shareId)) requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }))
   }, [shareId, inputRef])
@@ -364,59 +352,75 @@ export function ConversationComposer({ shareId, inputRef, value, onChange, onSub
   // still saving): it goes as soon as it is ready, never dropped with its words left in the box.
   // Typing again first takes it back; the next Enter sends what is there then (waiting, above).
   useEffect(() => {
-    if (!waiting.current || held || !canSubmit) return
+    if (!waiting.current || held || !canSubmit || tooLong) return
     waiting.current = false
     onSubmit()
   }, [canSubmit, held])
+  const filled = ready || Boolean(value?.trim()) || Boolean(files?.items.length)
+  // What would be lost if the panel were gone: the slate keeps it, out of sight, when it is closed (pages/Canvas.jsx).
+  const setHolds = useSetAtom(conversationHolds), holds = Boolean(shareId) && (filled || Boolean(onStop))
+  useEffect(() => { if (shareId) setHolds(holds) }, [holds, shareId])
+  useEffect(() => () => { if (shareId) setHolds(false) }, [shareId])
+  // A file that did not go up belongs to the message: it is never sent without it. Said when they try.
+  const failed = notUp(files?.items), [stuck, setStuck] = useState(false)
+  useEffect(() => { if (!failed) setStuck(false) }, [failed])
   const submit = event => {
     event.preventDefault()
-    if (held) return
-    if (canSubmit) onSubmit()
-    else if (value?.trim()) waiting.current = true
+    if (tooLong) return
+    if (failed) { setStuck(true); return }
+    if (!held && canSubmit) onSubmit()
+    else if (filled) waiting.current = true
   }
-  return <Box component="form" aria-label="Message Slatebox" onSubmit={submit}
-    onFocus={() => { focusInForm.current = true }}
-    onBlur={event => {
-      // Focus lost because its control was turned off or taken away is not the person leaving.
-      if (event.relatedTarget === null && (event.target.disabled || !event.target.isConnected)) return
-      if (!event.currentTarget.contains(event.relatedTarget)) focusInForm.current = false
-    }}>
-    {/* Where designs are on, what goes with the box scrolls by itself when there is no room for all of it, so the box and its button
-        are never pushed under the edge (a phone's half screen); and it is left out while a phone's keyboard is up. */}
-    {(held || prompt || starters || extra || notice || !designHere()) && <Around key={held ? 'held' : submitLabel} held={held}>
-    {/* 16px under Keep and Discard: the box's label rises about 9px above its outline and was drawn over them. */}
-    {held ? <Box ref={actions} sx={{display:'flex',flexWrap:'wrap',alignItems:'center',columnGap:1,rowGap:.5,mb:2}}>
-      {hold.check && <Typography data-preview-check="" role="note" aria-live="polite" variant="body2" sx={{color:theme=>CHECK_INK[theme.palette.mode],flex:'1 1 100%',minWidth:0,overflowWrap:'anywhere'}}>{hold.check}</Typography>}
-      <Typography id={reasonId} ref={reasonRef} tabIndex={-1} role="status" variant="body2" sx={{flex:'1 1 100%',fontWeight:600,outline:'none',...(hold.check && {[short]:{flex:'0 1 auto'}})}}>{hold.reason}</Typography>
-      {hold.actions}
-    </Box> : <Box sx={{[short]:{display:'none'}}}>
-      {prompt && <Typography variant="body2" sx={{fontWeight:600}}>{prompt}</Typography>}
-      {starters}
-    </Box>}
-    {/* 12px between what sits above the box ("Add to this slate", the selected object) and the box,
-        whose label rises about 8px above it (boards S1). */}
-    {extra && <Box data-composer-extra sx={{ mb: 1.5 }}>{extra}</Box>}
-    {notice && <Box data-composer-notice="" sx={{ mb: 1.5 }}>{notice}</Box>}
-    </Around>}
-    <Box ref={boxRef} data-composer-box="">
-    <TextField inputRef={inputRef} label="Message Slatebox" multiline minRows={isShort ? 1 : 2} maxRows={6} fullWidth size="small" value={value}
-      // On a short screen the box is left out while it is off, so the reason and Keep and Discard fit; under the canvas
-      // too when there is something to check.
-      sx={held ? {[short]:{display:'none'},...(hold.check && {[under]:{display:'none'}})} : undefined}
-      disabled={held} placeholder={placeholder} helperText={held ? undefined : helperText}
-      // The label always sits on the outline: a multiline box's label otherwise lies over its placeholder or its text.
-      // Its name is "Message Slatebox" whatever the placeholder says (the placeholder changes with the slate).
-      slotProps={{ htmlInput: { maxLength, 'aria-label': 'Message Slatebox', 'aria-describedby': held ? reasonId : undefined, enterKeyHint: designHere() ? 'send' : undefined,
-        // With the @ picker: the box is a combobox whose list is the agents to mention.
-        ...(mentions && { role: 'combobox', 'aria-autocomplete': 'list', 'aria-expanded': picking && choices.length > 0, 'aria-controls': picking ? listId : undefined,
-          'aria-activedescendant': picking && active >= 0 && choices[active] ? `${listId}-${active}` : undefined }) }, inputLabel: { shrink: true } }}
-      onChange={event => { waiting.current = false; onChange(event.target.value); readAt(event.target) }}
-      onSelect={event => readAt(event.target)}
-      onBlur={event => { if (!listRef.current?.contains(event.relatedTarget)) setAt(null) }}
-      onKeyDown={event => {
-        if (mentionKey(event)) return
-        if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.target.form?.requestSubmit() }
-      }} />
+  const [online, setOnline] = useState(() => globalThis.navigator?.onLine !== false)
+  useEffect(() => {
+    const told = () => setOnline(navigator.onLine !== false)
+    window.addEventListener('online', told); window.addEventListener('offline', told)
+    return () => { window.removeEventListener('online', told); window.removeEventListener('offline', told) }
+  }, [])
+  const said = !online ? OFFLINE : hold?.reason ?? null
+  return <Box component="form" aria-label="Message Slatebox" onSubmit={submit} sx={{display:'flex',flexDirection:'column',flex:'0 1 auto',minHeight:0,'& > *':{flex:'none'}}}>
+    <Box ref={boxRef} data-message-box="" sx={{border:1,borderColor:'divider',borderRadius:'18px',bgcolor:'background.paper',p:1,boxSizing:'border-box',
+      // a phone held sideways, or its keyboard up: the words and the keys share one line
+      [short]:{display:'flex',flexWrap:'wrap',alignItems:'center',p:.5,'& > [data-composer-chips]':{flex:'1 1 100%'},'& > .MuiInputBase-root':{flex:'1 1 180px',width:'auto'},'& > [data-composer-row]':{flex:'0 1 auto',mt:0}},
+      '&:focus-within':{borderColor:'primary.main',boxShadow:theme=>`0 0 0 1px ${theme.palette.primary.main}`}}}>
+      {(chips || files?.items.length > 0) && <Box role="list" aria-label="Goes with your message" data-composer-chips="" sx={{display:'flex',flexWrap:'wrap',gap:.75,mb:.75,maxHeight:136,overflowY:'auto',
+        [under]:{flexWrap:'nowrap',overflowX:'auto',overflowY:'hidden','& > *':{flex:'none',maxWidth:'84%'}}}}>
+        {React.Children.toArray(chips).map((chip, index) => <Box role="listitem" key={chip.key ?? index} sx={{minWidth:0,maxWidth:'100%'}}>{chip}</Box>)}
+        {files?.items.length > 0 && <MessageFiles files={files} inputRef={inputRef} />}
+      </Box>}
+      <InputBase inputRef={inputRef} multiline fullWidth minRows={isShort || isUnder ? 1 : 2} maxRows={isShort ? 2 : 6} value={value} placeholder={placeholder}
+        // 16px: an iPhone does not zoom into it
+        sx={{px:.75,py:.25,fontSize:'1rem',lineHeight:1.45,'& textarea::placeholder':{color:'text.secondary',opacity:1}}}
+        // Its name is "Message Slatebox" whatever the placeholder says (the placeholder changes with the slate).
+        inputProps={{ 'aria-label': 'Message Slatebox', 'aria-invalid': tooLong ? true : undefined, 'aria-describedby': tooLong ? longId : said || notice ? reasonId : undefined, enterKeyHint: 'send',
+          // With the @ picker: the box is a combobox whose list is the agents to mention.
+          ...(mentions && { role: 'combobox', 'aria-autocomplete': 'list', 'aria-expanded': picking && choices.length > 0, 'aria-controls': picking ? listId : undefined,
+            'aria-activedescendant': picking && active >= 0 && choices[active] ? `${listId}-${active}` : undefined }) }}
+        onChange={event => { waiting.current = false; onChange(event.target.value); readAt(event.target) }}
+        onSelect={event => readAt(event.target)}
+        onBlur={event => { if (!listRef.current?.contains(event.relatedTarget)) setAt(null) }}
+        onKeyDown={event => {
+          // a key the page takes before the box (Undo and Redo on the canvas right after a Keep: undo-after-keep.mjs)
+          if (onKeyFirst?.(event)) { event.preventDefault(); return }
+          if (mentionKey(event)) return
+          if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.target.form?.requestSubmit() }
+        }} />
+      <Box data-composer-row="" sx={{display:'flex',flexWrap:'wrap',alignItems:'center',gap:.25,mt:.25,
+        // while voice is on (or has something to say) it has a row of its own, over the rest
+        '& > [data-composer-voice]:has([data-voice-bar],[data-voice-note],[data-voice-closed],[data-voice-error],[data-voice-carry],[data-voice] > :nth-of-type(3))':{order:-1,flex:'1 1 100%'}}}>
+        {files && <Paperclip files={files} sx={key} />}
+        {tray && <Button size="small" startIcon={<TuneIcon />} aria-expanded={open} aria-controls={open ? trayId : undefined} data-ask-tools="" onClick={toggleTray}
+          sx={{minHeight:36,px:1.25,color:'text.primary',fontWeight:600,...(open && {bgcolor:'shell.selected',color:'shell.selectedInk','&:hover':{bgcolor:'shell.selected'}}),[under]:{minHeight:44}}}>Tools</Button>}
+        <Box sx={{flex:'1 1 0'}} />
+        {voiceOn && <Box data-composer-voice="" sx={{flex:'0 1 auto',minWidth:0}}>
+          <Suspense fallback={null}><VoiceControl surface={voice.surface} shareId={voice.shareId ?? null} run={voice.run} status={voiceStatus} /></Suspense>
+        </Box>}
+        {onStop && <Tooltip title="Stop"><IconButton aria-label="Stop" data-ask-stop="" onClick={onStop} sx={{...key,color:'text.primary',border:1,borderColor:'divider'}}><StopIcon sx={{fontSize:20}} /></IconButton></Tooltip>}
+        {/* while something is made and nothing is written, Stop has the place */}
+        {(!onStop || filled) && <Tooltip title={sendLabel}><span><IconButton type="submit" aria-label={sendLabel} data-ask-send="" disabled={!filled || !online || Boolean(tooLong)}
+          sx={{...key,ml:.5,bgcolor:'primary.main',color:'primary.contrastText','&:hover':{bgcolor:'primary.dark'},'&.Mui-disabled':{bgcolor:'action.disabledBackground'}}}><ArrowUpwardIcon sx={{fontSize:20}} /></IconButton></span></Tooltip>}
+      </Box>
+    </Box>
     {mentions && <Popper open={picking} anchorEl={boxRef.current} placement="top-start" sx={{ zIndex: 1300, width: boxRef.current?.offsetWidth || undefined }}
       modifiers={[{ name: 'flip', enabled: true }, { name: 'offset', options: { offset: [0, 4] } }]}>
       <div ref={listRef} role="presentation"
@@ -425,14 +429,16 @@ export function ConversationComposer({ shareId, inputRef, value, onChange, onSub
         <MentionList id={listId} items={choices} active={active} onPick={pick} onActive={setActive} invite={mentions.invite} />
       </div>
     </Popper>}
-    </Box>
-    {error && <Typography role="alert" color="error" variant="body2" sx={{mt:.5}}>{error}</Typography>}
-    {/* Where designs are on, the button waits with the box, so neither moves. */}
-    {(!held || voiceOn || designHere()) && <Box data-composer-send="" sx={{display:'flex',alignItems:'flex-start',justifyContent:'flex-end',gap:1,mt:.5}}>
-      {voiceOn && <Box data-composer-voice="" sx={{flex:'1 1 auto',minWidth:0}}>
-        <Suspense fallback={null}><VoiceControl surface={voice.surface} shareId={voice.shareId ?? null} run={voice.run} status={voiceStatus} /></Suspense>
-      </Box>}
-      {(!held || designHere()) && <Button type="submit" variant="contained" size="small" disabled={held || !canSubmit} sx={{flex:'none',...(designHere() && {[under]:{minHeight:44}})}}>{submitLabel}</Button>}
-    </Box>}
+    <TooLong id={longId} line={tooLong} />
+    {(error || files?.error || stuck) && <Typography role="alert" variant="body2" data-composer-said="" sx={{mt:.75,mx:1,color:'error.main'}}>{stuck && failed ? PANE_WORDS.fileFirst(failed) : error || files?.error}</Typography>}
+    {(said || notice) && <Box id={reasonId} data-composer-notice="" role={said ? 'status' : undefined} sx={{mt:.75,mx:1,typography:'body2',color:'text.secondary'}}>{said || notice}</Box>}
+    {after && <Box data-composer-after="" sx={{mt:.75,mx:.5}}>{after}</Box>}
+    {tray && open && <Box id={trayId} role="region" aria-label="Tools" data-ask-tray="" tabIndex={-1}
+      onKeyDown={event => { if (event.key === 'Escape' && !event.defaultPrevented) { event.preventDefault(); event.stopPropagation(); tray.onToggle(false); event.currentTarget.parentElement?.querySelector('[data-ask-tools]')?.focus() } }}
+      sx={{'&&':{flex:'0 1 auto'},minHeight:88,overflowY:'auto',overscrollBehavior:'contain',px:1,pt:1.5,pb:.5,outline:'none'}}>{tray.children}</Box>}
   </Box>
 }
+
+// A round key of the box's row: a finger's size on a phone.
+const key = { width: 36, height: 36, flex: 'none', color: 'text.primary', [under]: { width: 44, height: 44 } }
+export const OFFLINE = 'You’re offline. Your words stay here, and you can send them when you’re back.'

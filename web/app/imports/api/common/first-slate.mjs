@@ -1,5 +1,6 @@
 import { namedKind, namedKinds } from './start-kind.mjs'
 import { FIRST_TEXT_LIMIT, STORAGE_KEY, hasStarted } from './first-slate-stored.mjs'
+import { WORDS_SAID, fitsWords } from './words-limit.mjs'
 
 // The signed-out "Create slate" first run (/new with no hash): one question, eight jobs, a second
 // one-click question for five of them, an own-words row, and Skip. Each answer names one plan: the
@@ -281,7 +282,7 @@ const afterHeading = text => { const found = HEADING.exec(tidy(text)); return fo
  */
 export function resolveFirstText(input) {
   const text = tidy(input)
-  if (!text || text.length > FIRST_TEXT_LIMIT) throw new Error('Say it in up to 1,200 characters.')
+  if (!text || !fitsWords(text)) throw new Error(`Say it in up to ${WORDS_SAID} characters.`)
   const brief = text.replace(/(?<!\s)\s*\n\s*/g, ' ')
   if (BRIEF_OPENER.test(brief)) return { route: 'brief', key: 'text.brief', title: null, board: { kind: 'brief', brief, dated: /^(?:plan\s+a\s+launch|make\s+a\s+launch\s+plan)/i.test(brief) } }
   if (LANES_OPENER.test(brief)) return { route: 'lanes', key: 'text.lanes', title: null, board: { kind: 'lanes', brief } }
@@ -326,7 +327,7 @@ export function resolveFirstText(input) {
  * with (else the first line of `input`). No agent call; null otherwise.
  */
 export function keywordPlan(input, { orTeam = false, title = '' } = {}) {
-  const text = tidy(input).slice(0, FIRST_TEXT_LIMIT)
+  const text = tidy(input)
   const named = tidy(title) || text.split('\n')[0]
   const found = text ? KEYWORDS.find(([pattern]) => pattern.test(text)) : null
   const key = found?.[1] ?? (orTeam ? 'week.team' : null)
@@ -369,16 +370,6 @@ export function textRoute(input) {
   return itemsOf(text).length > 1 || (headingOf(text) && headedItems(text).length > 1) ? 'structured' : 'talk'
 }
 
-/** The note their own words make on a slate opened for a conversation: the slate's first note, a heading at the top left. */
-export const BRIEF_NOTE_ID = 'first-run-brief'
-export function briefNote(text) {
-  const words = tidy(text).slice(0, FIRST_TEXT_LIMIT)
-  const lines = Math.max(1, Math.ceil(words.length / 32))
-  return { options: { id: BRIEF_NOTE_ID, name: 'What this slate is for', text: words, xPos: 40, yPos: 40, width: 360,
-    height: Math.min(400, Math.round(lines * 22 * 1.4 + 36)), shapeHint: 'rectangle', backgroundColor: '#ffffff', foregroundColor: '#1f2a37',
-    borderColor: '#c9ced6', borderWidth: 1, fontSize: 20, fontWeight: 'bold' }, relationships: { associations: [] } }
-}
-
 // The first lane a lanes brief names ("Make a workshop with Ideas, Pilot and Done" → Ideas).
 const firstLaneOf = brief => (/\b(?:with|using)\s+(?:lanes?[: ]+)?(.+)$/i.exec(brief)?.[1] ?? 'To do').split(/\s*(?:,|\band\b)\s*/i)[0].trim()
 
@@ -388,7 +379,7 @@ const firstLaneOf = brief => (/\b(?:with|using)\s+(?:lanes?[: ]+)?(.+)$/i.exec(b
  */
 export function firstTextPlan(input) {
   const read = resolveFirstText(input)
-  const creationBrief = tidy(input).slice(0, FIRST_TEXT_LIMIT)
+  const creationBrief = tidy(input)
   if (read.route === 'keyword' && read.items) {
     // the roadmap of their items: the first is Now, the next three Next (it holds 3), the rest Later
     const plan = clone(PLANS[read.plan])

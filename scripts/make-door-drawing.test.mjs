@@ -32,12 +32,12 @@ const h = React.createElement
 const wait = (ms) => act(async () => { await new Promise((resolve) => { setTimeout(resolve, ms) }) })
 const QUESTION = 'What should we make?'
 
-async function emptySlate({ on }) {
+async function emptySlate({ on, asked = false }) {
   settings.public.design.on = on
   const store = createStore(), host = document.body.appendChild(document.createElement('div')), root = createRoot(host)
   const slate = { shareId: 's1', options: { id: 's1', name: 'Mine' }, v2: { getAllNodes: () => [] } }
-  await act(async () => root.render(h(Provider, { store }, h(MemoryRouter, null, h(SlateWelcome, { slate, canvasId: 'board', active: true })))))
-  for (let n = 0; n < 40 && !/Your slate is ready|What should we make/.test(host.textContent); n += 1) await wait(50)
+  await act(async () => root.render(h(Provider, { store }, h(MemoryRouter, null, h(SlateWelcome, { slate, canvasId: 'board', active: true, asked })))))
+  for (let n = 0; n < (asked ? 14 : 40) && !/Your slate is ready|What should we make/.test(host.textContent); n += 1) await wait(50)
   return { store, says: () => host.textContent, press: (label) => act(async () => [...host.querySelectorAll('button')].find((one) => one.textContent === label).click()),
     set: async (atom, value) => { await act(async () => store.set(atom, value)); await wait(20) }, done: () => act(async () => root.unmount()) }
 }
@@ -67,5 +67,19 @@ test('designs on: a design picked in the pane while the card says nothing came i
   await page.set(slateDrawing, { shareId: 's1', state: 'nothing', words: 'our onboarding', text: 'No drawing has arrived.' })
   await page.set(starterAtom, { starter: { title: 'Fall fair', pages: [] }, page: null, at: 1 })
   assert.equal(page.store.get(starterAtom), null, 'taken')
+  await page.done()
+})
+
+for (const on of [true, false]) test(`designs ${on ? 'on' : 'off'}: a slate a talk began has nothing over it, and still takes a design picked in the pane`, async () => {
+  const page = await emptySlate({ on, asked: true })
+  assert.equal(page.says(), '')
+  await page.set(slateDrawing, { shareId: 's1', state: 'nothing', words: '', text: 'No drawing has arrived.' })
+  assert.match(page.says(), /Nothing was drawn this time/, 'what came of a drawing is still said')
+  await page.set(slateDrawing, null)
+  assert.equal(page.says(), '')
+  if (on) {
+    await page.set(starterAtom, { starter: { title: 'Fall fair', pages: [] }, page: null, at: 1 })
+    assert.equal(page.store.get(starterAtom), null, 'taken')
+  }
   await page.done()
 })

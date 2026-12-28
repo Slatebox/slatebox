@@ -11,9 +11,10 @@ import CONSTANTS from '../../imports/api/common/constants'
 import { Slates } from '../../imports/api/common/models'
 import { deletedSlates } from '../deleted-slates/meteor'
 import { classCopyMark } from '../classroom/outside-search-meteor.js'
-import { runAIAction, showsAnswer } from '../metering/context.mjs'
+import { markNothingMade, runAIAction, showsAnswer } from '../metering/context.mjs'
 import { aiRefusal, canStartAI } from '../metering/meteor'
 import req from './ai/req'
+import { withHeldFiles } from './ai/held-file.mjs'
 import { abortWords, choseTheirModel } from './ai/abort-words.mjs'
 import { surfaceOffFor } from './ai/ai-settings'
 import { prepareConstraintProposal } from '../../imports/api/common/workshop-constraints.mjs'
@@ -31,6 +32,7 @@ import { readMoveLog, timeInLane, waitedLine } from '../workshop-move-log.mjs'
 import { MAIN_BOARD, boardIdPattern, slateAsBoard } from '../../imports/api/common/slate-boards.mjs'
 import { GUEST_AGENT_REASON } from '../../imports/api/common/guest-save.mjs'
 import { aiRefusalDetails } from '../metering/refusal-pay.mjs'
+import { WORDS_SAID, MESSAGE_MAX, fitsWords } from '../../imports/api/common/words-limit.mjs'
 
 // Anyone signed in may draft with AI. Who pays (own key, included amount (Pro credits) or balance) is the
 // meter's decision; on a server with no meter the operator's provider is used. A guest drafts only a start
@@ -68,7 +70,24 @@ export function chatForAgent({ userId, map, input }) {
   })
 }
 
-async function chatTurn(input, map, forUser = null) {
+/**
+ * One turn about a board that is only previewed so far (native-conversation.js, words said while it waits for Keep): as a board's own
+ * turn, the same instructions, checks, one-reply-at-a-time lock and meter, on the previewed board. files: what is attached to the
+ * message, read (server/chat-files/prompt.mjs filesForAgent), data beside it. Server only.
+ */
+export function chatOnPreview({ shareId, workshop, message, history, files = null, still = async () => {} }) {
+  const map = Boolean(workshop.lanes[0]?.station)
+  return runAIAction({ feature: map ? 'map-chat' : 'lane-chat', allOrNothing: true }, async () => {
+    const answer = await chatTurn({ shareId, revision: 0, message, history }, map, null, workshop, files)
+    // the slate moved on meanwhile: the page asks again for it as it is, and that is the ask that counts
+    if (answer.workshop) await still().catch((error) => { markNothingMade(); throw error })
+    return answer
+  })
+}
+
+// previewed: the board the turn is about, when it is on no slate yet
+// files: what is attached to the message, read, or null
+async function chatTurn(input, map, forUser = null, previewed = null, files = null) {
   // the tools, instructions and retry are prompts an administrator can edit (ai-control/prompts/workshop.mjs)
   const tool = map ? mapChatTool() : laneTool()
   const prepare = map ? prepareMapReply : prepareLaneReply
@@ -77,7 +96,7 @@ async function chatTurn(input, map, forUser = null) {
   const boardId = input?.boardId ?? MAIN_BOARD
   if (typeof shareId !== 'string' || !/^[a-zA-Z0-9]{1,40}$/.test(shareId) || typeof boardId !== 'string' || !boardIdPattern.test(boardId) ||
       !Number.isSafeInteger(revision) || revision < 0 || typeof message !== 'string' ||
-      !message.trim() || message.length > 1200) throw new Meteor.Error('invalid-turn', 'Check the message and reopen the board.')
+      !message.trim() || !fitsWords(message, MESSAGE_MAX)) throw new Meteor.Error('invalid-turn', 'Check the message and reopen the board.')
   let history
   try { history = mapChatHistory(input.history ?? []) }
   catch { throw new Meteor.Error('invalid-history', 'Reopen the conversation and try again.') }
@@ -88,6 +107,7 @@ async function chatTurn(input, map, forUser = null) {
   if (!await canGenerate(user)) throw new Meteor.Error('ai-unavailable', 'Ask your administrator to enable workshop generation for this instance.')
   let slateId = null
   const currentBoard = async () => {
+    if (previewed) return previewed
     const access = await resolveCreativeSlate(shareId, user._id)
     slateId = access?.slateBase?._id ?? null
     const state = access?.slateBase && slateAsBoard(access.slateBase, boardId)?.creative
@@ -116,12 +136,13 @@ async function chatTurn(input, map, forUser = null) {
   ] }, { $set: { mapChatAvailableAt: now + 180000 } })
   if (!acquired) throw new Meteor.Error('busy', 'Another map reply is being prepared. Try again shortly.')
   try {
-    const turn = await req({
+    const send = files?.parts.length ? (request) => withHeldFiles(request, req) : req
+    const turn = await send({
       // the board conversation's own surface (ai-control/catalogue.mjs: workshop, which follows chat)
       feature: map ? 'map-chat' : 'lane-chat', sdkChat: true, shareId,
       system: map ? mapChatInstructions() : laneInstructions(workshop),
       // what is already full on a lane board (boardFull, growth tick 60), so a proposal never lands where the rules refuse it
-      prompts: [...history, { role: 'user', content: JSON.stringify({ [map ? 'currentMap' : 'currentWorkshop']: workshop, ...(waited && { waited }), ...(full.length && { fullNow: full }), ...(selection && {selection}), message }) }],
+      prompts: [...history, { role: 'user', content: withFiles(JSON.stringify({ [map ? 'currentMap' : 'currentWorkshop']: workshop, ...(waited && { waited }), ...(full.length && { fullNow: full }), ...(selection && {selection}), message }), files) }],
       functions: [tool], allowPlainText: true, maxResponseValidationRetries: 1,
       validateResponse: ({ message: response, toolCall }) => {
         try {
@@ -167,14 +188,17 @@ async function chatTurn(input, map, forUser = null) {
 // { summary (what the person said in the talk), name (the board's name in the plan), why (the board's why), facts (their
 // About you lines, or none) }, and
 // `feature`, the meter key its build runs under (a guest's is start.build: a guest may draft only this).
-async function draftWorkshop(brief, format = 'lanes', currentDraft, forYou = null) {
+// files (server only): what is attached to the message the draft is asked for in (server/chat-files/prompt.mjs filesForAgent),
+// data beside the brief; asked for through draftFromFiles below.
+async function draftWorkshop(brief, format = 'lanes', currentDraft, forYou = null, files = null) {
   // 'component': a smart component described on a builder slate (builder-freeform.mjs), a board of plain lanes held
   // to the quality gate (workshop-component-draft.mjs)
   // 'grid': a printable page described on a builder slate (builder-grid.mjs), a grid sheet held to its own quality gate
   // (workshop-grid-draft.mjs)
   if (!['lanes', 'map', 'release-plan', 'component', 'grid'].includes(format)) throw new Meteor.Error('invalid-format', 'Choose a workshop format.')
-  if (typeof brief !== 'string' || brief.trim().length < 10 || brief.length > 1200) {
-    throw new Meteor.Error('invalid-brief', 'Describe the decision in 10 to 1,200 characters.')
+  // ("a retro" says enough when a file says the rest)
+  if (typeof brief !== 'string' || brief.trim().length < (files?.parts.length ? 1 : 10) || !fitsWords(brief, MESSAGE_MAX)) {
+    throw new Meteor.Error('invalid-brief', `Describe the decision in 10 to ${WORDS_SAID} characters.`)
   }
   if (forYou && (!['component', 'grid'].includes(format) || currentDraft !== undefined)) throw new Meteor.Error('invalid-format', 'Choose a workshop format.')
   const user = forYou ? forYou.user : await Meteor.userAsync()
@@ -225,13 +249,15 @@ async function draftWorkshop(brief, format = 'lanes', currentDraft, forYou = nul
   }[format]?.()
   const tool = special?.tool || { ...authorTool, description: promptText('tool.draft_workshop') }
   const parse = special?.parse || parseLaneDraft
-  const plan = await req({
+  // (pictures and PDFs are parts of their own, which only the SDK's way carries)
+  const send = files?.parts.length ? (request) => withHeldFiles({ ...request, sdkChat: true }, req) : req
+  const plan = await send({
     feature: 'workshop',
     // a For you draft names its person: it may run outside any Meteor method (an agent's token), where there is no caller
     ...(forYou && { userId: user._id }),
     // a For you brief is the agent's words from the person's facts and tools: it goes in as data (workshop.draft.personal says so)
     // (an agent's smartComponents.draft is the person's own request, sent as the board builder sends it)
-    prompts: [{ role: 'user', content: base ? JSON.stringify({ currentWorkshop: base, requestedChange: brief.trim() }) : forYou && !forYou.agent ? wrapData('brief', brief.trim()) : brief.trim() }],
+    prompts: [{ role: 'user', content: withFiles(base ? JSON.stringify({ currentWorkshop: base, requestedChange: brief.trim() }) : forYou && !forYou.agent ? wrapData('brief', brief.trim()) : brief.trim(), files) }],
     system: special?.instructions || promptText('workshop.draft.system'),
     functions: [tool], function_call: { name: tool.name },
     // A lane board or a component drafted with a model that now and then writes its call as text in its own markup
@@ -313,6 +339,15 @@ export function draftForAgent({ userId, brief, format }) {
     return draftWorkshop(brief, format, undefined, { user, agent: true })
   })
 }
+
+/**
+ * A board drafted from a message in Ask Slatebox and the files attached to it (methods/native-conversation.js), as
+ * workshops.draft drafts one from the message alone: the same person, switch, lock, checks and meter. Server only.
+ */
+export function draftFromFiles({ brief, format, files }) {
+  return runAIAction({ feature: 'workshop', allOrNothing: true }, () => draftWorkshop(brief, format, undefined, null, files))
+}
+const withFiles = (words, files) => (files?.parts.length ? [{ type: 'text', text: words }, ...files.parts] : words)
 
 /**
  * A start page tile (server/start/tiles-core.mjs): one board of its plan drafted for the person whose talk it came from,

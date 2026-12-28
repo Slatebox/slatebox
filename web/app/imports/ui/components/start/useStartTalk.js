@@ -5,25 +5,20 @@ import { isGuestRefusal } from '../../../api/common/guest-save.mjs'
 import { isCreditRefusal } from '../PayNotice'
 import { AUTO_GO, START_LIMITS, START_TALK_WORDS, START_WORDS, planTurnLines, planTurnText, startHistoryFor } from '../../../api/common/start-interview.mjs'
 import useTalkAuto from './useTalkAuto'
+import { readTalk, storeKey } from './keptTalk.mjs'
+import { PANE_WORDS, filesSent, keepRows, withLeftOut } from '../../../api/common/ask-pane.mjs'
+
+export { readTalk }
 
 // The start conversation on a new slate (slate mode of start.interview.turn): the person's words from /new are the
 // first message, sent once when the panel first opens; each answer after is one turn; the plan the agent proposes is
 // kept on the slate by the server, so Build it names only the slate (start.talk.build). The transcript is kept in this
 // browser (slatebox.startTalk.<shareId>), so a reload keeps the talk; the server never takes it back as its own words.
 const M = CONSTANTS.methods.start
-const storeKey = (shareId) => `slatebox.startTalk.${shareId}`
 let counter = 0
 const newId = () => { counter += 1; return `talk-${Date.now().toString(36)}-${counter}` }
 
-/** The kept talk: [{ id, role: 'user' | 'assistant' | 'status', content, suggestions?, plan?, auto? }] (auto: an answer
- * the page sent for the person when a question's wait ran out, growth tick 61). */
-export function readTalk(shareId) {
-  try {
-    const rows = JSON.parse(localStorage.getItem(storeKey(shareId)) || '[]')
-    return Array.isArray(rows) ? rows.filter((row) => row && ['user', 'assistant', 'status'].includes(row.role) && typeof row.content === 'string').slice(-40) : []
-  } catch { return [] }
-}
-const keepTalk = (shareId, rows) => { try { localStorage.setItem(storeKey(shareId), JSON.stringify(rows.slice(-40))) } catch { /* private browsing: the talk lasts this visit */ } }
+const keepTalk = (shareId, rows) => { try { keepRows(localStorage, storeKey(shareId), rows) } catch { /* private browsing: the talk lasts this visit */ } }
 
 const reasonOf = (error, fallback) => error?.reason || error?.message || fallback
 
@@ -34,6 +29,9 @@ export default function useStartTalk({ shareId, brief, onBuilt, typing = false }
   const [refusal, setRefusal] = useState(null)
   const now = useRef(turns)
   const sentFirst = useRef(false)
+  // which turn is waited for (Stop: its answer is dropped), and the files it waits for first
+  const turnNo = useRef(0)
+  const [waitsFor, setWaitsFor] = useState(null)
   // growth tick 61: whether this talk is built (the countdowns never run again after it)
   const [built, setBuilt] = useState(false)
 
@@ -41,19 +39,42 @@ export default function useStartTalk({ shareId, brief, onBuilt, typing = false }
   const plan = [...turns].reverse().find((turn) => turn.plan)?.plan ?? null
   const answers = turns.filter((turn) => turn.role === 'user').length
 
-  const send = useCallback(async (said, { planNow = false, auto = false } = {}) => {
+  // batch: the files sent with it (useChatFiles take). sent: files of this message that were sent already (Try again).
+  const send = useCallback(async (said, { planNow = false, auto = false, batch = null, sent = null } = {}) => {
     const words = String(said ?? '').trim()
     if (!words || waiting) return false
     // the history the server reads: the person's and the agent's turns only (status lines are the server's own, for the eye)
     const history = startHistoryFor(now.current.filter((turn) => turn.role !== 'status').map((turn) => ({ role: turn.role, content: turn.plan ? planTurnText(turn.plan) : turn.content })))
-    const mine = { id: newId(), role: 'user', content: words, ...(auto && { auto: true }) }
+    const mine = { id: newId(), role: 'user', content: words, ...(auto && { auto: true }), ...((batch?.files || sent) && { files: batch?.files ?? sent }) }
+    // the server remembers no file from one message to the next: every one of this talk goes along again
+    const before = filesSent(now.current)
+    const no = ++turnNo.current
     store([...now.current, mine])
     setError(null)
     setRefusal(null)
     const planning = planNow || Boolean(plan) || answers + 1 >= START_LIMITS.talkPlanBy
     setWaiting(planning ? 'plan' : 'ask')
     try {
-      const out = await Meteor.callAsync(M.interview.turn, { shareId, message: words, history, planNow })
+      let files = null
+      if (batch) {
+        if (!batch.done) setWaitsFor(batch.names)
+        files = await batch.ready().catch(() => null)
+        if (no !== turnNo.current) return true
+        setWaitsFor(null)
+        if (!files) {
+          batch.back()
+          store(now.current.filter((turn) => turn.id !== mine.id))
+          setError({ code: 'files', message: PANE_WORDS.notUploaded(...batch.missing()) })
+          return false
+        }
+        store(now.current.map((turn) => (turn.id === mine.id ? { ...turn, files: files.map(({ id, name, kind }) => ({ id, name, kind })) } : turn)))
+      }
+      const own = files ?? sent ?? [], along = filesSent([{ files: before }, { files: own }])
+      const turnWith = (list) => Meteor.callAsync(M.interview.turn, { shareId, message: words, history, planNow, ...(list.length > 0 && { files: list.map(({ id }) => id) }) })
+      // (one of an earlier message that is no longer kept is left out)
+      const out = await turnWith(along).catch((failure) => { if (failure?.error === 'file-gone' && along.length > own.length) return turnWith(own); throw failure })
+      // stopped meanwhile: what it says is dropped
+      if (no !== turnNo.current) return true
       const status = (out.siteStatus || []).filter((line) => typeof line === 'string' && line).map((line) => ({ id: newId(), role: 'status', content: line }))
       // the agent could not answer: the server put the job board their words name on this slate (the page draws it live);
       // Slatebox says so in its own words, and the talk goes on
@@ -61,20 +82,38 @@ export default function useStartTalk({ shareId, brief, onBuilt, typing = false }
         ? { id: newId(), role: 'assistant', content: START_TALK_WORDS.fallbackBoard.replace('{title}', out.plan?.title || 'your board'), fallback: true }
         : out.plan
         ? { id: newId(), role: 'assistant', content: planTurnLines(out.plan).lead, plan: out.plan }
-        : { id: newId(), role: 'assistant', content: out.reply, ...(Array.isArray(out.suggestions) && out.suggestions.length && { suggestions: out.suggestions.slice(0, 4) }) }
+        : { id: newId(), role: 'assistant', content: withLeftOut(out.reply, out.files), ...(Array.isArray(out.suggestions) && out.suggestions.length && { suggestions: out.suggestions.slice(0, 4) }) }
       store([...now.current, ...status, reply])
       return true
     } catch (requestError) {
-      // the turn that did not go is taken away (the first message stays on the canvas as the slate's note, and above the talk)
+      if (no !== turnNo.current) return true
+      // the turn that did not go is taken away (the first message stays above the talk)
+      const went = now.current.find((turn) => turn.id === mine.id)?.files?.filter(({ id }) => id) ?? []
+      // (its files are with the words again)
+      batch?.back()
       store(now.current.filter((turn) => turn.id !== mine.id))
       const code = requestError?.error
-      if (isCreditRefusal(code) || isGuestRefusal(requestError)) setRefusal({ error: code, reason: requestError.reason, details: requestError.details, message: words })
+      if (isCreditRefusal(code) || isGuestRefusal(requestError)) setRefusal({ error: code, reason: requestError.reason, details: requestError.details, message: words, ...(went.length && { files: went }) })
       else setError({ code, message: reasonOf(requestError, START_WORDS.failed) })
       return false
     } finally {
-      setWaiting(null)
+      if (no === turnNo.current) { setWaiting(null); setWaitsFor(null) }
     }
   }, [shareId, waiting, plan, answers, brief, store])
+
+  // Stop: what is being thought of is dropped, and their words stay said, to send again or to say another way.
+  const stop = useCallback(() => {
+    turnNo.current += 1
+    setWaiting(null)
+    setWaitsFor(null)
+    store([...now.current, { id: newId(), role: 'status', content: PANE_WORDS.stopped, stopped: true }])
+  }, [store])
+  const again = useCallback(() => {
+    const last = now.current.findLast((turn) => turn.role === 'user')
+    if (!last || waiting) return
+    store(now.current.filter((turn) => turn.id !== last.id && !turn.stopped))
+    send(last.content, { sent: last.files?.some(({ id }) => id) ? last.files : null })
+  }, [send, store, waiting])
 
   // The first message is their words from /new: sent once, when the talk has no turns yet.
   useEffect(() => {
@@ -113,5 +152,5 @@ export default function useStartTalk({ shareId, brief, onBuilt, typing = false }
     else build({ auto: true })
   } })
 
-  return { turns, plan, waiting, error, refusal, answers, send, build, auto, hold, full: answers >= START_LIMITS.talkAnswers }
+  return { turns, plan, waiting, waitsFor, error, refusal, answers, send, stop, again, stopped: turns.at(-1)?.stopped === true, build, auto, hold, full: answers >= START_LIMITS.talkAnswers }
 }

@@ -15,6 +15,7 @@ import { keptReply } from '../web/app/imports/api/common/chat-words.mjs'
 import { previewArtwork, previewHeading, previewShownLine } from '../web/app/imports/api/common/conversation-preview.mjs'
 import { previewAnswer } from '../web/app/imports/api/common/voice-answers.mjs'
 import { DRAWINGS_OFF } from '../web/app/imports/api/common/design/parts.mjs'
+import { heldPreviews } from './fakes/held-previews.mjs'
 import { makeExecWorld } from './exec-test-world.mjs'
 
 // Drawings are part of the design studio (design/parts.mjs): on here, as on a server that turned it on.
@@ -23,7 +24,7 @@ process.env.SLATEBOX_DESIGN = '1'
 const FOX = await readFile(new URL('./fixtures/drawings/fox.svg', import.meta.url), 'utf8')
 const appRoot = new URL('../web/app/', import.meta.url)
 const { pathname: appPath } = appRoot
-register(new URL('./ai-request-golden-hooks.mjs', import.meta.url), { data: { appRoot: appPath, targets: ['server/methods/canvas-conversation.js', 'server/shapes/meteor.js'] } })
+register(new URL('./ai-request-golden-hooks.mjs', import.meta.url), { data: { appRoot: appPath, targets: ['server/methods/canvas-conversation.js', 'server/methods/no-agent.js', 'server/shapes/meteor.js'] } })
 
 // What answers anything asked of it with itself: a module the code under test loads and never needs here.
 const nothing = new Proxy(function () {}, { get: (_t, key) => (key === 'then' ? undefined : key === Symbol.toPrimitive ? () => '' : nothing), apply: () => nothing, construct: () => nothing })
@@ -64,6 +65,7 @@ const stubs = {
   'server/actions/client-render.mjs': { renderExecTool: () => ({ exec: { name: 'exec', description: '', inputSchema: {} } }) },
   'server/exec/meteor': { createMeteorExec: () => ({ gate: world.exec.gate, service: world.exec.service, manifest: world.exec.manifest, store: { writeRun: async () => {} } }) },
   'server/exec/conversation.mjs': conversation,
+  'server/exec/held-meteor': heldPreviews(),
   // no design is made in steps here (design-methods.test.mjs), so every Keep is of this connection's preview
   'server/design/meteor': { startDesign: async () => null, designRuns: { kept: async () => null } },
   'server/methods/ai/exec-chat.mjs': { ChatUnavailable },
@@ -129,7 +131,7 @@ test('redraw is refused, with no drawing asked for: another person, another slat
   const wordy = await previewed()
   await assert.rejects(wordy.call('redraw', 'demo', wordy.shown.id, 'x'.repeat(601)), { error: 'invalid-turn', reason: 'Say what to change in up to 600 characters.' })
   await unasked(wordy.call('redraw', 'demo', wordy.shown.id, '  '), 'invalid-turn')
-  await unasked(wordy.call('redraw', 'demo', 'p0000000000000000'), 'stale')
+  await unasked(wordy.call('redraw', 'demo', 'p0000000000000000'), 'gone')
   assert.equal(said.asked.length, 1, 'only the preview asked')
   await wordy.call('redraw', 'demo', wordy.shown.id, 'x'.repeat(600))
   assert.equal(said.asked.length, 2)
@@ -355,7 +357,8 @@ test('design on: with a picture slot selected, the chat draws in its colors and 
   const { call, demo, text, slot, shapes } = await atDesign(t, 'scene-market')
   const shown = await call('preview', 'demo', 'draw a market at dusk that says "Open late"', [], slotPicked, { pageId: 'page' })
   assert.deepEqual([shown.canvas.changed.map((n) => n.options.id), shown.canvas.nodes.map((n) => n.options.text)], [['slot'], ['Open late']], 'the slot is shown filled')
-  assert.equal(previewShownLine(shown), 'Shown on the canvas with dashed outlines. Nothing is added until you keep it.')
+  // Restated (chat that flows, 2026-12-26): the card's line says what to do with it.
+  assert.equal(previewShownLine(shown), 'It is on the slate to look at. Keep it, or tell me what to change.')
   assert.match(text(), /#ffc229 is the main color/)
   assert.match(text(), /0 0 400 267/)
   assert.doesNotMatch(text(), /Open late/)
@@ -390,11 +393,11 @@ test('design on: the design’s new colors and the drawings someone keeps are lo
   assert.equal(painted.options.artwork.tokens.accent, '#7fd1ff')
   assert.equal(painted.options.svgContent, slot().svgContent)
   assert.deepEqual([painted.options.width, painted.options.height], [slot().width, slot().height])
-  const heading = 'Preview · 1 drawing in the design’s colors'
+  const heading = '1 drawing in the design’s colors'
   assert.equal(previewHeading(next), heading)
-  assert.equal(previewShownLine(next), 'Shown on the canvas in its new colors, with dashed outlines. Nothing changes until you keep it.')
+  assert.equal(previewShownLine(next), 'It is on the slate in its new colors. Keep it, or tell me what to change.')
   assert.equal(keptReply(next), `Gave 1 drawing the design’s colors: ${next.labels[0]}.`)
-  assert.equal(previewAnswer({ heading, shown: previewShownLine(next), repaints: true, labels: next.labels }), `Preview, 1 drawing in the design’s colors. ${previewShownLine(next)} It paints: ${next.labels[0]}.`)
+  assert.equal(previewAnswer({ heading, shown: previewShownLine(next), repaints: true, labels: next.labels }), `1 drawing in the design’s colors. ${previewShownLine(next)} It paints: ${next.labels[0]}.`)
   assert.equal(slot().artwork.tokens.accent, '#ffc229', 'a preview saves nothing')
   await call('keep', 'demo', next.id)
   assert.equal(slot().artwork.tokens.accent, '#7fd1ff')

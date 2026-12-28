@@ -1,0 +1,59 @@
+// A preview that waits for Keep. It is held by the connection it was made on, as before, and by nobody else on the server: the page
+// that shows it has it too, sealed (AES-256-GCM), and hands it back when its connection was lost or another server answers it
+// (`bring` in methods/canvas-conversation.js and native-conversation.js). So no plan of a person's is stored anywhere, and it ends
+// with their page. What is handed back is the very preview this app made, for that person and that slate, a day old at the most: it is
+// read by nobody else and cannot be changed. Whether it may still be kept is asked of the slate and of their rights, as every time.
+import { createCipheriv, createDecipheriv, createHmac, randomBytes } from 'node:crypto'
+import { deflateSync, inflateSync } from 'node:zlib'
+import { waitingFor } from './waiting.mjs'
+
+/** How long a preview waits. */
+export const WAITS_MS = 24 * 60 * 60_000
+/** A preview larger than this, sealed, stays with its connection alone (characters). */
+export const SEAL_MOST = 1_500_000
+const OPEN_MOST = 24 * 1024 * 1024, IV = 12, TAG = 16
+
+/** secret() → the text every server of this app shares (common/presence-secret.mjs). */
+export function createHeld({ secret, now = Date.now }) {
+  const keyFor = () => createHmac('sha256', String(secret())).update('a preview that waits for Keep').digest()
+  const whose = (key, { uid, boardId }) => Buffer.from(JSON.stringify([key, uid, boardId]))
+
+  /** Hold this one: the connection's newest preview of its kind (key). */
+  function hold(connection, key, p) {
+    p.until = now() + WAITS_MS
+    connection[key] = p
+    return p
+  }
+  /** The preview of this name on this connection, or undefined. */
+  function find(connection, key, id) {
+    const here = waitingFor(connection, key, id)
+    return here?.id === id ? here : undefined
+  }
+  /** What is shown of a preview, with the preview sealed in it (seal); an answer that is no preview of this connection's goes as it is. */
+  function sealed(connection, key, shown) {
+    const p = connection[key]
+    // (one made with a person's file stays here: the page writes nothing of a file down, and which addresses it may open cannot be)
+    if (!shown?.id || shown.reply || p?.id !== shown.id || [p, p.before].some((one) => one?.mayOpen || one?.ofFile)) return shown
+    const iv = randomBytes(IV), cipher = createCipheriv('aes-256-gcm', keyFor(), iv)
+    cipher.setAAD(whose(key, p))
+    const body = Buffer.concat([cipher.update(deflateSync(JSON.stringify({ ...p, drawing: false, asking: null }))), cipher.final()])
+    const seal = Buffer.concat([iv, cipher.getAuthTag(), body]).toString('base64')
+    return seal.length > SEAL_MOST ? shown : { ...shown, seal }
+  }
+  /** A sealed preview back on this connection. → whether it is there: false for one that is not theirs, not this slate's, changed or too old. */
+  function bring(connection, key, seal, { uid, boardId }) {
+    if (typeof seal !== 'string' || !uid || !boardId || seal.length > SEAL_MOST) return false
+    try {
+      const all = Buffer.from(seal, 'base64'), cipher = createDecipheriv('aes-256-gcm', keyFor(), all.subarray(0, IV), { authTagLength: TAG })
+      cipher.setAAD(whose(key, { uid, boardId }))
+      cipher.setAuthTag(all.subarray(IV, IV + TAG))
+      const p = JSON.parse(inflateSync(Buffer.concat([cipher.update(all.subarray(IV + TAG)), cipher.final()]), { maxOutputLength: OPEN_MOST }))
+      if (p.uid !== uid || p.boardId !== boardId || !(p.until >= now())) return false
+      connection[key] = p
+      return true
+    } catch { return false }
+  }
+  /** A method whose answer shows a preview, that preview sealed in it. */
+  const sealing = (key, run) => async function sealedAnswer(...args) { return sealed(this.connection, key, await run.apply(this, args)) }
+  return { hold, find, sealed, bring, sealing }
+}

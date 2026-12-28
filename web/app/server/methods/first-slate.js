@@ -7,7 +7,7 @@ import { Meteor } from 'meteor/meteor'
 import { check, Match } from 'meteor/check'
 import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import CONSTANTS from '../../imports/api/common/constants'
-import { FIRST_SLATE_VERSION, FIRST_TEXT_LIMIT, JOBS, briefNote, jobOpening, firstSlatePlan, firstTextPlan, keywordPlan, validWith, viaOfAnswer } from '../../imports/api/common/first-slate.mjs'
+import { FIRST_SLATE_VERSION, JOBS, jobOpening, firstSlatePlan, firstTextPlan, keywordPlan, validWith, viaOfAnswer } from '../../imports/api/common/first-slate.mjs'
 import { growthStep } from '../growth/meteor.js'
 import { WELCOME_KEYS } from '../../imports/api/common/first-slate-route.mjs'
 import { textTalk } from '../start/text-talk-meteor'
@@ -17,6 +17,8 @@ import { Slates } from '../../imports/api/common/models'
 import { designHere } from '../../imports/api/common/design/flag.mjs'
 import { makeOf } from '../../imports/api/common/make/list.mjs'
 import { madeNow } from '../made.mjs'
+import { fitsWords } from '../../imports/api/common/words-limit.mjs'
+import { filesOfMessage } from '../chat-files/meteor'
 
 // fallback: the start page's talk could not get an answer from the agent, so its words open the job board they name
 // (keywordPlan, the team board when none), as their own words would, with no agent call
@@ -42,7 +44,7 @@ Meteor.methods({
     check(answer, {
       job: Match.Optional(Match.OneOf(null, ...jobIds)),
       with: Match.Optional(Match.OneOf(null, Match.Where(value => typeof value === 'string' && value.length <= 20))),
-      text: Match.Optional(Match.OneOf(null, Match.Where(value => typeof value === 'string' && value.length <= FIRST_TEXT_LIMIT))),
+      text: Match.Optional(Match.OneOf(null, Match.Where(value => typeof value === 'string' && fitsWords(value)))),
       via: Match.OneOf(...VIA),
       requestId: Match.Where(value => typeof value === 'string' && /^[a-zA-Z0-9]{17}$/.test(value)),
       // a launch-day welcome (?ref=hn, ?ref=producthunt): its first line says hello (first-slate-starters.mjs)
@@ -79,21 +81,23 @@ Meteor.methods({
     await Meteor.users.updateAsync({ _id: user._id }, { $set: { ...made, 'profile.start': start } })
     return shareId
   },
-  // Their own words, talked through (start.textTalk on): a slate with their words as its first note and nothing else,
+  // Their own words, talked through (start.textTalk on): an empty slate named after their words,
   // and options.startTalk, so Ask Slatebox opens beside it as a conversation with the agent (server/start: slate mode).
   // No agent call here and nothing metered: the first turn is the page's, through start.interview.turn.
-  // A job tile, talked through (the same switch): { job } instead of { text }, the job's own title as the first note.
+  // A job tile, talked through (the same switch): { job } instead of { text }, the job's own title as the first message.
   // A #brief link in plain words (brief-talk.mjs briefTalkWords): { text, via: 'brief' }, counted apart, and a
   // person who already answered the first run keeps that answer.
   async [CONSTANTS.methods.firstSlate.open](answer) {
     check(answer, {
-      text: Match.Optional(Match.Where(value => typeof value === 'string' && value.trim().length > 0 && value.length <= FIRST_TEXT_LIMIT)),
+      text: Match.Optional(Match.Where(value => typeof value === 'string' && value.trim().length > 0 && fitsWords(value))),
       job: Match.Optional(Match.Where(value => typeof value === 'string' && JOBS.some(job => job.id === value))),
       requestId: Match.Where(value => typeof value === 'string' && /^[a-zA-Z0-9]{17}$/.test(value)),
       via: Match.Optional('brief'),
       // a #brief link whose words should NOT run at once: the person did not come from one of our own pages. Only the
       // page's brief path sets it (OpenBriefTalk); typed words and job tiles never do, so they always run at once.
       waits: Match.Optional(Boolean),
+      // the files attached to those words before there was a slate (server/chat-files): they go with this one from here on
+      files: Match.Optional([String]),
     })
     if (answer.via === 'brief' && answer.job) throw new Meteor.Error('invalid-answer', 'Say what this slate should do, in a few words.')
     if (Boolean(answer.text) === Boolean(answer.job)) throw new Meteor.Error('invalid-answer', 'Say what this slate should do, in a few words.')
@@ -102,14 +106,18 @@ Meteor.methods({
     if (!(await textTalk.forUser(user))) throw new Meteor.Error('turned-off', 'Talking a new slate through is off right now. Reload the page and try again.')
     if (!user) throw new Meteor.Error('sign-in', 'Open Slatebox again to start a slate.')
     // their words as typed: line breaks kept, control characters dropped ("<" and ">" stay: it is only ever shown as text)
-    const brief = (answer.job ? jobOpening(answer.job) : answer.text).replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim().slice(0, FIRST_TEXT_LIMIT)
+    const brief = (answer.job ? jobOpening(answer.job) : answer.text).replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim()
     if (!brief) throw new Meteor.Error('invalid-answer', 'Say what this slate should do, in a few words.')
     const title = brief.replace(/\s+/g, ' ').slice(0, 60)
     const content = {
       options: { name: title, creationBrief: brief, startTalk: { brief, state: 'talk', v: 1, ...(answer.via === 'brief' && answer.waits ? { waits: true } : {}) } },
-      nodes: [briefNote(brief)], nativeCanvasDrawing: true,
+      // empty: what they typed is said in the talk, never drawn on the slate (owner, 2026-12-26)
+      nodes: [], nativeCanvasDrawing: true,
     }
-    const shareId = await createWorkshopSlate(user, content, 'first-' + user._id + '-' + answer.requestId, 'first-run')
+    const slateId = 'first-' + user._id + '-' + answer.requestId
+    // (before the slate is made: one that is not here any more is said first, and asking again finds them on this slate)
+    if (answer.files?.length) await filesOfMessage(answer.files, { userId: user._id, slateId })
+    const shareId = await createWorkshopSlate(user, content, slateId, 'first-run')
     const start = { job: answer.job ?? null, with: null, via: 'talk', resolved: answer.job ? 'talk.' + answer.job : 'talk', at: new Date(), v: FIRST_SLATE_VERSION }
     if (answer.via !== 'brief' || !user.profile?.start) await Meteor.users.updateAsync({ _id: user._id }, { $set: { 'profile.start': start } })
     const kind = answer.job ? 'tile' : 'typed'

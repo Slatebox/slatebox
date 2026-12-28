@@ -57,12 +57,15 @@ function useEmpty(slate, canvasId, active) {
   return empty
 }
 
-export default function SlateWelcome({ slate, canvasId, active, phone = false, askOpen = false, canPick = true }) {
-  const empty = useEmpty(slate, canvasId, active)
+export default function SlateWelcome({ slate, canvasId, active, asked = false, phone = false, askOpen = false, canPick = true }) {
+  const nothingYet = useEmpty(slate, canvasId, active)
   const titleId = useId()
   // The agent was asked to draw here (ai/SlateAIRunner.jsx): the card says so while it works, and says when nothing came.
-  const asked = useAtomValue(slateDrawing)
-  const drawing = asked && asked.shareId === slate?.shareId ? asked : null
+  const running = useAtomValue(slateDrawing)
+  const drawing = running && running.shareId === slate?.shareId ? running : null
+  // `asked`: a talk began this slate (its person said what it is for). Slatebox answers in the talk, so the slate stays
+  // empty, with no question over it, until something is drawn (owner, 2026-12-26).
+  const empty = nothingYet && (!asked || Boolean(drawing))
   const setOnCard = useSetAtom(slateDrawingOnCard)
   const onCard = Boolean(empty && drawing)
   useEffect(() => {

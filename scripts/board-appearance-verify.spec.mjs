@@ -203,7 +203,7 @@ for (const size of [{ name: 'desktop', width: 1440, height: 900 }, { name: 'phon
     // In sight without scrolling, on a phone too (the starters wait while it is the newest turn).
     await expect(pro).toBeInViewport({ ratio: 1, timeout: 10000 })
     await expect(refusal.getByRole('button', { name: 'Add a balance' })).toBeInViewport({ ratio: 1 })
-    await expect(panel(page).locator('[aria-label="Starter messages"] [data-pay-action]')).toHaveCount(0)
+    await expect(panel(page).locator('[data-ask-tray] [data-pay-action], [data-composer-notice] [data-pay-action]')).toHaveCount(0)
     expect(aiRequests(), 'the meter refused before any AI request').toBe(asked)
     await shot(page, '11-refusal-in-message')
     await pro.click()

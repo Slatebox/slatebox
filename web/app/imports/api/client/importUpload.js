@@ -81,14 +81,14 @@ export const howFar = (sent, size) => (sent < size
  * slates.importDiagram with this file (prepareImportFile) and `input` beside it → its answer. A refusal is thrown as the method
  * throws it: error, reason, details. call(method, input): Meteor.callAsync, for a small file where the road is not there
  * (a server of the release before, during an update; a proxy in front of a server of one's own that takes less). onProgress hears howFar(...) as it goes out. signal: stops it (the server then lets go of it, and asks the agent
- * nothing it has not asked yet).
+ * nothing it has not asked yet). to, asked: another road of the same shape and the header `input` goes in (chatFiles.js).
  */
-export async function sendImport(file, input, { call = null, to = '/sbupload/import', headers = uploadHeaders, signal = null, onProgress = () => {}, fetcher = post } = {}) {
+export async function sendImport(file, input, { call = null, to = '/sbupload/import', asked = 'X-Slatebox-Import', headers = uploadHeaders, signal = null, onProgress = () => {}, fetcher = post } = {}) {
   let answer
   const stopped = () => { if (signal?.aborted) throw refusal({ error: 'canceled', reason: 'Canceled.' }) }
   stopped()
   try {
-    answer = await fetcher(to, { method: 'POST', headers: { ...headers(), 'Content-Type': 'application/octet-stream', 'X-Slatebox-Import': base64url(JSON.stringify(input)) }, body: file.body, signal, onSent: (sent) => onProgress(howFar(sent, file.body.size)) })
+    answer = await fetcher(to, { method: 'POST', headers: { ...headers(), 'Content-Type': 'application/octet-stream', [asked]: base64url(JSON.stringify(input)) }, body: file.body, signal, onSent: (sent) => onProgress(howFar(sent, file.body.size)) })
   } catch {
     stopped()
     throw refusal({ error: 'not_sent', reason: 'The file could not be sent. Check your connection and try again.' })

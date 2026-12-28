@@ -18,6 +18,7 @@ const HOOKED = {
   'agents/suggestions.mjs removeSuggestionsOn': ['agentSuggestions', 'agentSlateControls'],
   'voting/meteor.js': ['slateVotes'],
   'photos/meteor.js (with the files of the photos nobody put on the slate)': ['photoLinks', 'linkPhotos'],
+  'chat-files/meteor.js (with the sealed files; else gone within the day)': ['chatFiles'],
   'ideas/meteor.js': ['slateIdeas'],
   'learn/meteor.js': ['learnKeys', 'learnAttempts', 'learnSessions'],
   'rooms/meteor.js (the room ends; its rows go by TTL)': ['rooms', 'roomAsks', 'roomSeats', 'roomResponses', 'roomTallies', 'roomQuestions'],

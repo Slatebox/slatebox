@@ -7,6 +7,7 @@
 
 import { infographicsHere } from './infographics/flag.mjs'
 import { designHere } from './design/flag.mjs'
+import { MESSAGE_MAX } from './words-limit.mjs'
 
 /**
  * The kinds a person may name, each with the plan board that makes it: a drawing on the slate (slate) or a smart
@@ -130,7 +131,7 @@ export function kindTopic(text, kind) {
   return topic && topic !== rest ? topic : words
 }
 
-const MAX_BRIEF = 1200
+const MAX_BRIEF = MESSAGE_MAX
 const cut = (text, max) => (text.length > max ? `${text.slice(0, max - 1).replace(/\s+\S*$/, '')}…` : text)
 export const BOARD_NAME = { min: 3, max: 40 }
 const nameFor = (plan, kind) => {

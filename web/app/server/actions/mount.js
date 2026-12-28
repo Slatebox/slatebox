@@ -81,6 +81,7 @@ import { photoLinks } from '../photos/meteor'
 import { isStudentAccount } from '../../imports/api/common/classroom.mjs'
 import { fetchPublicImage } from '../common/safe-fetch.mjs'
 import { pictureReader } from '../diagram-import/reader-meteor'
+import { mountChatFiles } from '../chat-files/meteor'
 import { deleteStoredFile, storedFileKey } from '../common/fileStore'
 import { uploadKeyFor } from '../common/upload-keys.mjs'
 import { createAppLibrary, librarySync } from '../library/meteor'
@@ -634,6 +635,8 @@ export function mountActions(app) {
     signedInUser, registry: inApp, scopes: API_TOKEN_SCOPES, place: deps.importPlace,
     loadUser: (userId) => Meteor.users.findOneAsync({ _id: userId, isDisabled: { $ne: true } }, { fields: { _id: 1, isAnonymous: 1 } }),
   }))
+  // A file for the next message in Ask Slatebox (server/chat-files/road.mjs).
+  mountChatFiles(app, { signedInUser, place: deps.importPlace })
 }
 
 Meteor.startup(async () => {

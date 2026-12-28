@@ -3,7 +3,9 @@
 // the reading of their own words, about 35 KB minified with start-kind.mjs), which only the start page and the server
 // read, so no page downloads the plans before its own (perf/app-eager-headroom-1217). first-slate.mjs re-exports both.
 
-export const FIRST_TEXT_LIMIT = 1200
+import { WORDS_MAX } from './words-limit.mjs'
+
+export const FIRST_TEXT_LIMIT = WORDS_MAX
 export const STORAGE_KEY = 'slatebox.start'
 
 /** Whether this browser or account has answered (or skipped) the first run. */

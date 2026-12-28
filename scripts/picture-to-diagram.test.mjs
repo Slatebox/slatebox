@@ -486,8 +486,9 @@ test('Import a diagram offers pictures and documents, with the agent\'s plan fir
   assert.match(dialog, /data-import-plan=""/)
   assert.match(dialog, /One agent request/)
   assert.doesNotMatch(dialog, /\bAI\b/)
-  // Ask Slatebox opens it straight at a picture or document.
-  assert.match(read('web/app/imports/ui/components/NativeCanvasConversation.jsx'), /data-picture-to-diagram/)
+  // Restated (chat that flows, 2026-12-26): Ask Slatebox takes a picture or document by its paperclip (chat-flow.test.mjs); the New slate page
+  // still opens this dialog straight at one.
+  assert.match(read('web/app/imports/ui/components/NativeCanvasConversation.jsx'), /openPicture:\(\)=>openImport\('picture'\)/)
 })
 
 test('a Word file with tags that never end is read once from left to right', () => {

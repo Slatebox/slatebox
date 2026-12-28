@@ -56,6 +56,9 @@ test('someone back: an empty slate first, then the two kinds they made last, and
 test('the filters hold everything but what only typing finds: designs in three whole rows', () => {
   assert.equal(makesIn('designs', all).length, 12)
   assert.deepEqual(ids(makesIn('talks', all)), ['presentation', 'infographic'])
+  // a visitor does not know what a "talk" is, and all five names stand in one row of the tray
+  for (const { label } of GROUPS) assert.doesNotMatch(label, /talk/i)
+  assert.ok(GROUPS.map(({ label }) => label).join('').length <= 30)
   assert.deepEqual(ids(makesIn('designs', {})), [])
   assert.equal(makesIn('all', all).length, makesHere(all).filter((row) => !row.typed).length)
   assert.ok(!ids(makesIn('all', all)).includes('bookmark'))

@@ -1,3 +1,6 @@
+// An empty slate while the agent asks (feat/chat-flow-1226, 2026-12-26): the start talk is told the person's words are its first
+// message and the slate is empty (they are no note on it any more); that one sentence changed in start:talkFirst, :talkSite and
+// :talkPlan, here and in start-talk-designs.golden.json. Every other site kept its bytes.
 // The engine that has 3D (feat/solid-1221): a glow's place has its limits and a text line's color its kind (a note's least
 // size is still 20 while 3D is off), so exec:first, exec:fix and exec:noChange were captured again with
 // `node --import ./scripts/one-engine.mjs scripts/ai-request-golden.mjs --prompts`; the diff in each is those comments of

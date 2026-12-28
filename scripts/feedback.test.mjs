@@ -215,13 +215,13 @@ test('Ask Slatebox answers feedback with a card (Send, Edit, Dismiss, No, do it 
   assert.ok(feedbackTurn < chat.indexOf('const local=lib?.libraryTurn(message)'), 'before the library turn')
   assert.ok(feedbackTurn < chat.indexOf("Meteor.callAsync(via+'.preview'"), 'before any agent call')
   assert.match(chat, /attach:\{type:'feedback',draft\}/)
-  assert.match(chat, /onNotFeedback=\{busy \? null : \(\)=>ask\(turn\.message,\{replace:turn\.id,notFeedback:true\}\)\}/, 'asked again, for the slate')
+  assert.match(chat, /onNotFeedback=\{busy \? null : \(\)=>again\(turn,\{notFeedback:true\}\)\}/, 'asked again, for the slate')
   const card = app('imports/ui/components/feedback/FeedbackChatCard.jsx')
   for (const marker of ['data-feedback-card-send', 'data-feedback-card-edit', 'data-feedback-card-dismiss', 'data-feedback-card-not']) assert.ok(card.includes(marker), marker)
   assert.equal(FEEDBACK_WORDS.notFeedback, 'No, do it on the slate')
   // A workshop's chat shows the same card (never a dialog over the request), with the same way back to the slate.
   const workshop = app('imports/ui/components/workshop/WorkshopConversation.jsx')
-  assert.match(workshop, /if \(!notFeedback && !chosenId && isFeedbackRequest\(said\)\) \{/)
+  assert.match(workshop, /if \(!notFeedback && !chosenId && !batch && !waitsNow && isFeedbackRequest\(said\)\) \{/) // Restated (chat that flows, 2026-12-26): words with files, or about a preview, are for the agent
   assert.match(workshop, /\{turn\.feedback && <FeedbackChatCard /)
   assert.match(workshop, /submit\(words, null, \{ notFeedback: true \}\)/)
   assert.doesNotMatch(app('server/methods/native-conversation.js'), /feedback/, 'the drawing route never reads feedback')

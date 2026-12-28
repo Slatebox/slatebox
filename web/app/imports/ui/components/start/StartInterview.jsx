@@ -11,7 +11,12 @@ import { AUTO_GO, BOARD_KIND_LABELS, START_LIMITS, START_OPENING, START_TALK_WOR
 import { tileBuildWords } from '../../../api/common/personal-tiles.mjs'
 import { namesDrawing } from '../../../api/common/start-kind.mjs'
 import ConversationPanel, { ConversationComposer } from '../ConversationPanel'
-import ChatTurn, { ChatThinking } from '../ChatTurn'
+import ChatTurn, { ChatWait } from '../ChatTurn'
+import { Answers } from '../PreviewCard'
+import { FileChip } from '../MessageFiles'
+import useChatFiles from '../useChatFiles'
+import useNextWords from '../useNextWords'
+import { PANE_WORDS, filesSent, withLeftOut } from '../../../api/common/ask-pane.mjs'
 import PayNotice, { isCreditRefusal } from '../PayNotice'
 import { SPACE } from '../../common/AccountLayout'
 // the talk going on by itself (growth tick 61), as the start conversation on a slate does: the same countdowns and rules
@@ -95,18 +100,25 @@ export default function StartInterview({ onPlanned, onBuild, onClose, onDrawing 
   useEffect(() => { requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true })) }, [])
 
   const answers = turns.filter((turn) => turn.role === 'user').length
-  const send = async (said = message, planNow = false, { auto = false } = {}) => {
-    const words = String(said).trim()
-    const typed = !auto && said === message
+  // Stop: the answer to a turn before this one is dropped. waitsFor: the files a turn waits for first.
+  const turnNo = useRef(0), going = useRef(null)
+  const [waitsFor, setWaitsFor] = useState(null)
+  // batch: the files sent with it (useChatFiles take); with no words they are the answer to the question that waits
+  const send = async (said = message, planNow = false, { auto = false, batch = null } = {}) => {
+    const words = String(said).trim() || (batch ? PANE_WORDS.hereIs(batch.names) : '')
+    const typed = !auto && !planNow
     if (!words || waiting) return
     // a mind map is drawn on a slate, never planned as lanes and cards: the first answer that names a drawing opens one
-    if (onDrawing && !made && answers === 0 && !planNow && namesDrawing(words)) { onDrawing(words); return }
+    if (onDrawing && !made && answers === 0 && !planNow && !batch && namesDrawing(words)) { onDrawing(words); return }
     const history = startHistoryFor(turns.filter((turn) => !turn.local))
     // auto: the answer the page sent for them when a question's wait ran out (said on the page as Slatebox's line)
-    const mine = { id: newId(), role: 'user', content: words, ...(auto && { auto: true }) }
+    const mine = { id: newId(), role: 'user', content: words, ...(auto && { auto: true }), ...(batch && { files: batch.files }) }
+    // the server remembers no file from one message to the next: every one of this talk goes along again
+    const before = filesSent(turns)
+    const no = ++turnNo.current
+    going.current = batch
     if (firstAnswerAt.current === null) firstAnswerAt.current = Date.now()
     setTurns((all) => [...all, mine])
-    if (typed) setMessage('')
     setError(null)
     setRefusal(null)
     const planning = planNow || Boolean(made) || answers + 1 >= START_LIMITS.planBy
@@ -116,11 +128,25 @@ export default function StartInterview({ onPlanned, onBuild, onClose, onDrawing 
       // The guest is made on the first answer: a visitor who leaves before answering leaves nothing behind.
       if (!Meteor.userId()) await createAnonymousUser()
       // once a plan is kept, a turn changes that tile's plan (before it is built) instead of keeping another
-      const out = await Meteor.callAsync(M.interview.turn, { message: words, history, planNow, ...(made && { tileId: made.tile.id }) })
+      let files = null
+      if (batch) {
+        if (!batch.done) setWaitsFor(batch.names)
+        files = await batch.ready().catch(() => null)
+        if (no !== turnNo.current) return
+        setWaitsFor(null)
+        if (!files) throw new Error(PANE_WORDS.notUploaded(...batch.missing()))
+        const there = files.map(({ id, name, kind }) => ({ id, name, kind }))
+        setTurns((all) => all.map((turn) => (turn.id === mine.id ? { ...turn, files: there } : turn)))
+      }
+      const own = files ?? [], along = filesSent([{ files: before }, { files: own }])
+      const turnWith = (list) => Meteor.callAsync(M.interview.turn, { message: words, history, planNow, ...(made && { tileId: made.tile.id }), ...(list.length > 0 && { files: list.map(({ id }) => id) }) })
+      // (one of an earlier message that is no longer kept is left out)
+      const out = await turnWith(along).catch((failure) => { if (failure?.error === 'file-gone' && along.length > own.length) return turnWith(own); throw failure })
+      if (no !== turnNo.current) return
       // the agent could not answer (interview-core.mjs talkFallback): the job board their words name opens instead
       if (out.fallback) {
         if (!onFallback) throw new Error(START_WORDS.failed)
-        onFallback([...history.filter((turn) => turn.role === 'user').map((turn) => turn.content), words].filter((said) => said !== AUTO_GO).join('\n').slice(0, 1200))
+        onFallback([...history.filter((turn) => turn.role === 'user').map((turn) => turn.content), words].filter((said) => said !== AUTO_GO).join('\n').slice(0, START_LIMITS.message))
         return
       }
       if (out.plan) {
@@ -131,19 +157,31 @@ export default function StartInterview({ onPlanned, onBuild, onClose, onDrawing 
         onPlanned(out.tile)
         requestAnimationFrame(() => planRef.current?.focus())
       } else {
-        setTurns((all) => [...all, { id: newId(), role: 'assistant', content: out.reply }])
+        setTurns((all) => [...all, { id: newId(), role: 'assistant', content: withLeftOut(out.reply, out.files) }])
         setStatus('')
       }
     } catch (requestError) {
+      if (no !== turnNo.current) return
       // Their words come back to the box, and the turn that did not go is taken away.
       setTurns((all) => all.filter((turn) => turn.id !== mine.id))
-      if (typed) setMessage(words)
+      if (typed) setMessage((now) => (now.trim() ? now : said))
+      batch?.back()
       setStatus('')
       if (isCreditRefusal(requestError?.error)) setRefusal({ error: requestError.error, reason: requestError.reason, details: requestError.details, message: words })
       else setError({ code: requestError?.error, message: reason(requestError, START_WORDS.failed) })
     } finally {
-      setWaiting(null)
+      if (no === turnNo.current) { setWaiting(null); setWaitsFor(null) }
     }
+  }
+  // Stop: what is being thought of is dropped, and their words are back in the box.
+  const stop = () => {
+    turnNo.current += 1
+    const last = turns.at(-1)
+    if (last?.role === 'user') { setTurns((all) => all.filter((turn) => turn.id !== last.id)); if (!last.auto && last.content !== (going.current && PANE_WORDS.hereIs(going.current.names))) setMessage((now) => (now.trim() ? now : last.content)); going.current?.back() }
+    setWaiting(null)
+    setWaitsFor(null)
+    setStatus(PANE_WORDS.stopped)
+    requestAnimationFrame(() => inputRef.current?.focus())
   }
 
   // Start over: a new talk from the opening question. A plan already proposed stays under Yours.
@@ -172,7 +210,16 @@ export default function StartInterview({ onPlanned, onBuild, onClose, onDrawing 
   } })
   // typing holds what the talk would do by itself: their words go first
   const type = (value) => { if (String(value).trim()) hold(); setMessage(value) }
-  const busyHold = waiting ? { reason: waiting === 'plan' ? START_WORDS.planning : START_WORDS.thinking } : null
+  // (a file needs somebody to belong to: a visitor becomes a guest with the first one, as with a first answer)
+  const files = useChatFiles({ onOpen: hold, before: async () => { if (!Meteor.userId()) await createAnonymousUser() } })
+  const nextWords = useNextWords({ blocked: Boolean(waiting), refused: Boolean(refusal || error), send: (words, batch) => send(words, false, { batch }), setText: setMessage, input: inputRef })
+  const submit = () => {
+    const batch = files.take()
+    if (!message.trim() && !batch) return
+    setMessage('')
+    if (waiting) nextWords.hold(message, batch)
+    else send(message, false, { batch })
+  }
   const full = answers >= START_LIMITS.answers
   const lastPlan = turns.findLastIndex((turn) => turn.plan)
   const lastAsk = turns.findLastIndex((turn) => turn.role === 'assistant')
@@ -182,19 +229,13 @@ export default function StartInterview({ onPlanned, onBuild, onClose, onDrawing 
         inputRef={inputRef}
         value={message}
         onChange={type}
-        onSubmit={() => send()}
-        hold={busyHold}
-        canSubmit={Boolean(message.trim()) && !waiting && !full}
-        submitLabel="Send"
-        placeholder={made ? 'Say what to change' : 'Answer in your own words'}
-        helperText={full ? START_WORDS.done : made ? START_WORDS.revise : 'You can skip any question.'}
+        onSubmit={submit}
+        canSubmit={!full}
+        files={files}
+        onStop={waiting ? stop : null}
+        placeholder={waiting ? PANE_WORDS.adding : made ? PANE_WORDS.change : PANE_WORDS.answer}
+        notice={full ? START_WORDS.done : made ? START_WORDS.revise : 'You can skip any question.'}
         maxLength={START_LIMITS.message}
-        starters={!waiting && (made || answers >= 2) ? (
-          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: SPACE.tight, mb: SPACE.hair }}>
-            {!made && <Button size="small" onClick={() => send(PLAN_WORDS, true)} data-start-plan-now="">Make my plan now</Button>}
-            {made && <Button size="small" onClick={startOver} data-start-over="">Start over</Button>}
-          </Box>
-        ) : null}
         error={error?.message || ''}
       />
       {error?.code === 'guest' && (
@@ -206,11 +247,14 @@ export default function StartInterview({ onPlanned, onBuild, onClose, onDrawing 
 
   return (
     <Box data-start-interview="">
-      <ConversationPanel title="Talk it through with Slatebox" headingLevel="h1" inline returnFocus="[data-start-talk]" onClose={onClose} composer={composer}>
-        <Box component="ol" aria-label="The conversation" sx={{ m: 0, p: 0 }}>
+      <ConversationPanel title="Talk it through with Slatebox" headingLevel="h1" inline returnFocus="[data-start-talk]" onClose={onClose} composer={composer} onFiles={files.add}>
+        <Box component="ol" aria-label="Conversation" data-conversation="" sx={{ m: 0, p: 0 }}>
           {turns.map((turn, index) => {
-            // the countdown under the latest of Slatebox's turns: a question's wait, or the plan's countdown to Build it
+            // the countdown under the latest of Slatebox's turns: a question's wait, or the plan's countdown to Build it; and what may be pressed there
+            const newest = index === lastAsk && !waiting
             const autoLine = auto && index === lastAsk ? <AutoLine auto={auto} onHold={hold} /> : null
+            const ways = newest && made ? <Answers label="Other ways on" items={[{ label: 'Start over', 'data-start-over': '', onClick: startOver }]} />
+              : newest && answers >= 2 ? <Answers label="Other ways on" items={[{ label: 'Make my plan now', 'data-start-plan-now': '', onClick: () => send(PLAN_WORDS, true) }]} /> : null
             // an answer the page sent for them when a question's wait ran out: said as Slatebox's line, never as theirs
             if (turn.role === 'user' && turn.auto) return <Box component="li" key={turn.id} role="status" data-start-talk-went="" sx={{ listStyle: 'none', my: .5, typography: 'caption', color: 'text.secondary', textAlign: 'center' }}>{START_TALK_WORDS.autoWent}</Box>
             return turn.plan ? (
@@ -218,17 +262,18 @@ export default function StartInterview({ onPlanned, onBuild, onClose, onDrawing 
               <ChatTurn key={turn.id} who="slatebox" after={index === lastPlan && made ? (
                 <Box ref={planRef} tabIndex={-1} role="region" aria-label={`Your plan: ${made.plan.title}`} sx={{ outline: 'none' }}>
                   <PlanCard plan={made.plan} tile={made.tile} onBuild={(tile) => build(tile)} building={building === made.tile.id} />
-                  {autoLine}
+                  {autoLine}{ways}
                 </Box>
               ) : null}>{index === lastPlan ? 'Here is your plan.' : 'A plan, changed below.'}</ChatTurn>
-            ) : <ChatTurn key={turn.id} who={turn.role === 'user' ? 'you' : 'slatebox'} after={autoLine}>{turn.content}</ChatTurn>
+            ) : <ChatTurn key={turn.id} who={turn.role === 'user' ? 'you' : 'slatebox'} after={autoLine || ways ? <>{autoLine}{ways}</> : null}>{turn.files?.length > 0 && <Box component="span" sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, mb: 0.75 }}>{turn.files.map((file, i) => <FileChip key={i} name={file.name} />)}</Box>}{turn.content}</ChatTurn>
           })}
           {refusal && !waiting && (
             <ChatTurn who="slatebox">
               <PayNotice refusal={refusal} from="draft" retry={() => send(refusal.message)} inline ownKey keepReason />
             </ChatTurn>
           )}
-          {waiting && <ChatThinking />}
+          {waiting && <ChatWait as="li" words={waitsFor ? PANE_WORDS.waitsFor(waitsFor) : waiting === 'plan' ? START_WORDS.planning : START_WORDS.thinking} />}
+          {nextWords.turn}
         </Box>
         {error && !made && error.code === 'tiles-full' && <Alert severity="info" sx={{ my: SPACE.tight }}>{error.message}</Alert>}
         <Box role="status" aria-live="polite" sx={visuallyHidden}>{status}</Box>

@@ -14,9 +14,9 @@ export function shellBox(doc = globalThis.document) {
  * Words kept from before a reload ("Try again") go into the served box when it is empty, so they are taken over like typed
  * ones. → whether they were put back.
  */
-export function keepWords({ input }, words, most = 1200) {
+export function keepWords({ input }, words) {
   if (input.value || !words) return false
-  input.value = String(words).slice(0, most)
+  input.value = String(words)
   return true
 }
 
@@ -27,8 +27,8 @@ export function backInBox(read, kept) {
 }
 
 /** What the served box holds, where its cursor is, and whether the person is in it, mid-word in an input method, or sent it. */
-export function readShell({ shell, input }, doc = globalThis.document, most = 1200) {
-  const value = String(input.value || '').slice(0, most)
+export function readShell({ shell, input }, doc = globalThis.document) {
+  const value = String(input.value || '')
   const at = (n) => Math.min(Math.max(Number.isInteger(n) ? n : value.length, 0), value.length)
   return {
     value,

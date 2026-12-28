@@ -29,6 +29,7 @@ import { designHere } from '../../imports/api/common/design/flag.mjs'
 import { DESIGN_LABELS, designOf, designNamed, designRoom, opensDesign, plainDesign } from '../../imports/api/common/design/request.mjs'
 import { fitPlanToKind, namedKindOf, planKindProblem } from '../../imports/api/common/start-kind.mjs'
 import { designPlan } from '../../imports/api/common/design/start-plan.mjs'
+import { addressesWritten, onlyTheirAddresses } from '../exec/addresses.mjs'
 import { siteHostsFromTurns } from '../common/site-reader.mjs'
 import { chipFor, guessLines, nameCandidates, occasion } from '../common/site-guess.mjs'
 import { TILE_WORDS, validTileId } from '../../imports/api/common/personal-tiles.mjs'
@@ -37,6 +38,7 @@ import { abortWords } from '../methods/ai/abort-words.mjs'
 import { promptText } from '../ai-control/prompts/index.mjs'
 import { usSpellingTurn } from '../../imports/api/common/us-spelling.mjs'
 import { wrapData } from '../ai-control/render.mjs'
+import { fitsWords } from '../../imports/api/common/words-limit.mjs'
 
 // The ask tool's arguments. Its description is a registry prompt (tool.ask), built per call.
 export const ASK_PARAMETERS = Object.freeze({
@@ -160,7 +162,7 @@ export function guessTurn(turn, guesses) {
  * Slate mode's request: start.talk.system (with the site, as data), the talk with every turn wrapped as data, the
  * new message, and start.interview.first after the first message (or start.talk.plan when the plan is due).
  */
-export function talkRequest({ site = '', siteNote = '', guesses = [], history = [], message, planNow = false, text = promptText } = {}) {
+export function talkRequest({ site = '', siteNote = '', guesses = [], history = [], message, planNow = false, text = promptText, files = null, quiet = Boolean(files) } = {}) {
   const planOnly = mustPlan(history, planNow, { slateMode: true })
   // the kind they named (a mind map, an org chart, a kanban): a plan that builds something else is asked for again
   const named = kindAsked([...history, { role: 'user', content: message }])
@@ -175,7 +177,7 @@ export function talkRequest({ site = '', siteNote = '', guesses = [], history = 
     system: text('start.talk.system', talkValues({ site, siteNote, guesses: guessing ? guesses : [] })),
     prompts: [
       ...history.map(({ role, content }) => ({ role, content: role === 'user' ? answerData(content) : questionData(content) })),
-      { role: 'user', content: answerData(message) + (tail ? '\n\n' + tail : '') },
+      { role: 'user', content: withFiles(answerData(message) + (tail ? '\n\n' + tail : ''), files) },
     ],
     functions: planOnly ? [plan] : guessing ? [ask] : [ask, plan],
     ...(planOnly ? { function_call: { name: plan.name } } : guessing ? { function_call: { name: ask.name } } : { allowPlainText: true }),
@@ -189,8 +191,9 @@ export function talkRequest({ site = '', siteNote = '', guesses = [], history = 
         return null
       } catch (error) {
         const problem = typeof error?.message === 'string' ? error.message.slice(0, 400) : ''
-        // kept on the call's audit row: which check failed and the start of the answer, masked (rejection.mjs)
-        return { code: 'invalid-start-turn', retryPrompt: text('start.interview.retry', { planOnly, ...(problem && { problem }) }), rejected: rejectionOf({ check: problem, message: answer, toolCall }) }
+        // kept on the call's audit row: which check failed and the start of the answer, masked (rejection.mjs); quiet, only which
+        // check: an answer made from a file is not kept
+        return { code: 'invalid-start-turn', retryPrompt: text('start.interview.retry', { planOnly, ...(problem && { problem }) }), rejected: rejectionOf({ check: problem, ...(!quiet && { message: answer, toolCall }) }) }
       }
     },
   }
@@ -237,6 +240,8 @@ const textOf = (message) => (typeof message?.content === 'string' ? message.cont
 export const answerData = (words) => wrapData('answer', words)
 /** An earlier question as the request carries it: the page sent it back, so it is data too, never instructions. */
 export const questionData = (words) => wrapData('question', words)
+/** The turn's words, and after them the files attached to it (server/chat-files/prompt.mjs filesForAgent): data too. */
+const withFiles = (words, files) => (files?.parts.length ? [{ type: 'text', text: words }, ...files.parts] : words)
 
 /**
  * The request one turn sends: the system text (with what is known, as data), the talk so far with
@@ -244,7 +249,7 @@ export const questionData = (words) => wrapData('question', words)
  * answer; when the plan is due (planNow, or START_LIMITS.planBy answers), start.interview.plan
  * after it and propose_plan forced. `text` is the registry's promptText (a test run passes its own).
  */
-export function startRequest({ facts = '', tools = '', history = [], message, planNow = false, text = promptText } = {}) {
+export function startRequest({ facts = '', tools = '', history = [], message, planNow = false, text = promptText, files = null, quiet = Boolean(files) } = {}) {
   const planOnly = mustPlan(history, planNow)
   const { ask, plan } = startTools(text)
   const last = answerData(message) + (planOnly ? '\n\n' + text('start.interview.plan', { maxBoards: START_LIMITS.boards }) : '')
@@ -254,7 +259,7 @@ export function startRequest({ facts = '', tools = '', history = [], message, pl
     system: text('start.interview.system', startValues({ facts, tools })),
     prompts: [
       ...history.map(({ role, content }) => ({ role, content: role === 'user' ? answerData(content) : questionData(content) })),
-      { role: 'user', content: last },
+      { role: 'user', content: withFiles(last, files) },
     ],
     functions: planOnly ? [plan] : [ask, plan],
     ...(planOnly ? { function_call: { name: plan.name } } : { allowPlainText: true }),
@@ -266,8 +271,9 @@ export function startRequest({ facts = '', tools = '', history = [], message, pl
         return null
       } catch (error) {
         const problem = typeof error?.message === 'string' ? error.message.slice(0, 400) : ''
-        // kept on the call's audit row: which check failed and the start of the answer, masked (rejection.mjs)
-        return { code: 'invalid-start-turn', retryPrompt: text('start.interview.retry', { planOnly, ...(problem && { problem }) }), rejected: rejectionOf({ check: problem, message: answer, toolCall }) }
+        // kept on the call's audit row: which check failed and the start of the answer, masked (rejection.mjs); quiet, only which
+        // check: an answer made from a file is not kept
+        return { code: 'invalid-start-turn', retryPrompt: text('start.interview.retry', { planOnly, ...(problem && { problem }) }), rejected: rejectionOf({ check: problem, ...(!quiet && { message: answer, toolCall }) }) }
       }
     },
   }
@@ -307,6 +313,8 @@ export const offWords = (message) => (message && message !== DEFAULT_OFF && mess
  *   lock(userId) → release() | null                one turn at a time per person
  *   run(userId, fn)                                runAIAction({ feature: 'start.interview', userId }, fn)
  *   request(opts) → req()'s answer
+ *   files?: { claim(user, shareId | null, ids) → rows (theirs, and of this slate), open(rows, userId, work(files)) }: the files
+ *            attached to a message (input.files: ids), read only once the turn is allowed (server/chat-files)
  *   talk.fallback?(user, shareId, plan)            slate mode: the fallback board (talkFallback) added to the slate
  *   tiles: { full(userId) → boolean, revisable(principal, tileId) → throws unless the tile is theirs and not built yet,
  *            saveFromTalk(principal, { plan, summary, turns, tileId? }) → publicTile (tileId: that tile, revised) }
@@ -333,13 +341,14 @@ export function createStartInterview(deps) {
   async function talkTurn(principal, input) {
     const message = input?.message
     if (typeof input.shareId !== 'string' || !/^[A-Za-z0-9]{1,40}$/.test(input.shareId)) throw new StartError('not-found', 'This slate is unavailable.', 404)
-    if (typeof message !== 'string' || !message.trim() || message.length > START_LIMITS.message) throw new StartError('invalid-turn', START_WORDS.message)
+    if (typeof message !== 'string' || !message.trim() || !fitsWords(message, START_LIMITS.message)) throw new StartError('invalid-turn', START_WORDS.message)
     const history = checkStartHistory(input.history ?? [])
     if (history.filter((turn) => turn.role === 'user').length >= START_LIMITS.talkAnswers) throw new StartError('invalid-history', START_WORDS.done)
     const user = principal?.userId ? await deps.loadUser(principal.userId) : null
     if (!user) throw new StartError('sign-in', 'Open Slatebox again to talk it through.', 403)
     if (!deps.talk || !(await deps.talk.canWrite(user, input.shareId))) throw new StartError('not-found', 'This slate is unavailable.', 404)
     const planNow = input.planNow === true
+    const rows = await claimed(user, input.shareId, input.files)
     const off = await deps.surfaceOff(user._id)
     if (off) throw new StartError('turned-off', offWords(off.message), 403)
     if (await deps.modelMissing(user._id)) throw new StartError('no-model', START_WORDS.noModel, 409)
@@ -358,7 +367,8 @@ export function createStartInterview(deps) {
       // a guest out of agent turns still gets a working board from their words (never a one-note slate); the refusal
       // still says how to go on (save the account to keep tailoring it)
       // (a talk about a flyer is never answered with a task board)
-      const plan = user.isAnonymous && !aboutDesign(turns) ? await addFallback(user, input.shareId, turns, { orTeam: true }) : null
+      // (nor is one about a file, which no board made from the words alone would hold)
+      const plan = user.isAnonymous && !rows.length && !aboutDesign(turns) ? await addFallback(user, input.shareId, turns, { orTeam: true }) : null
       // the page says the board is there (START_TALK_WORDS.guestBoard) beside the way on
       if (plan && refusal && typeof refusal === 'object') refusal.details = { ...(refusal.details || {}), fallback: plan }
       throw refusal
@@ -367,9 +377,12 @@ export function createStartInterview(deps) {
     if (!release) throw new StartError('busy', START_WORDS.busy, 409)
     const siteStatus = []
     const sites = []
+    let told = {}
     try {
+      if (rows.length) await deps.talk.readsFiles(user, input.shareId)
       if (first) return await keepPlan(designPlan(theirs, first), words.slice(0, START_LIMITS.summary))
-      const turn = await deps.run(user._id, async () => {
+      const turn = await deps.run(user._id, () => reading(rows, user, async (files) => {
+        told = toldOf(files)
         // the sites the person named (their own turns only: a chip they tapped is their words), read or from the cache
         let site = ''
         const notes = []
@@ -395,7 +408,7 @@ export function createStartInterview(deps) {
             else if (SITE_NOTES[digest.reason]) notes.push(`${digest.host}: ${SITE_NOTES[digest.reason]}`)
           }
         }
-        const opts = talkRequest({ site: site.slice(0, 8000), siteNote: notes.join(' '), guesses, history, message: words, planNow, text })
+        const opts = talkRequest({ site: site.slice(0, 8000), siteNote: notes.join(' '), guesses, history, message: words, planNow, text, files, ...(await deps.talk.fromFiles?.(user, input.shareId) && { quiet: true }) })
         const answer = await deps.request({ ...opts, userId: user._id })
         if (fallsBack(answer) && !guesses.length) return FALLBACK
         if (answer?.abort) {
@@ -406,7 +419,7 @@ export function createStartInterview(deps) {
         }
         try {
           // US spelling in what the visitor sees and the boards are drafted from; their own and their site's words are kept
-          const keep = [...turns.filter((t) => t.role === 'user').map((t) => t.content), site, ...guesses.map((g) => `${g.host} ${g.title || ''} ${g.description || ''}`)].join('\n')
+          const keep = [...turns.filter((t) => t.role === 'user').map((t) => t.content), site, files?.words ?? '', ...guesses.map((g) => `${g.host} ${g.title || ''} ${g.description || ''}`)].join('\n')
           const turn = usSpellingTurn(readStartTurn({ toolCall: answer?.toolCall || null, text: textOf(answer?.message) }, { planOnly: mustPlan(history, planNow, { slateMode: true }), slateMode: true }), { keep })
           if (!guesses.length) return turn
           // the sites it found are offered whatever the model said: as chips, and named in the question
@@ -416,15 +429,15 @@ export function createStartInterview(deps) {
           if (guesses.length) return guessTurn({ question: '' }, guesses)
           return FALLBACK
         }
-      })
+      }))
       deps.talk.event?.(user, 'start-site', sites)
       if (turn === FALLBACK) {
         // the agent could not answer: the job board their words name, on this slate, instead of an error
-        const plan = aboutDesign(turns) ? null : await addFallback(user, input.shareId, turns)
+        const plan = rows.length || aboutDesign(turns) ? null : await addFallback(user, input.shareId, turns)
         if (!plan) throw new StartError('reply-unavailable', START_WORDS.failed, 409)
         return { fallback: 'job', plan, siteStatus }
       }
-      if (turn.kind === 'ask') return { reply: turn.question, ...(turn.suggestions && { suggestions: turn.suggestions }), siteStatus }
+      if (turn.kind === 'ask') return { reply: turn.question, ...(turn.suggestions && { suggestions: turn.suggestions }), siteStatus, ...told }
       const design = designOfPlan(turn.plan)
       // a design keeps their words; what the agent learned on a site they named goes under them
       const read = design && sites.find((site) => site.ok)
@@ -440,13 +453,25 @@ export function createStartInterview(deps) {
     }
 
     // the plan, kept on the slate; a design whose words are more than one page's brief holds is asked for shorter ones
-    async function keepPlan(plan, summary) {
+    async function keepPlan(made, summary) {
+      // what the agent wrote after reading a file, now or earlier in the talk, is sent on as their own words later: an address
+      // from the file stays in it as words, never as one to open
+      const plan = await deps.talk.fromFiles?.(user, input.shareId) ? onlyTheirAddresses(made, addressesWritten(turns.filter((turn) => turn.role === 'user').map((turn) => turn.content).join('\n'))) : made
       const long = plan.boards.find((board) => board.brief === null)
-      if (long) return { reply: talkWords('designLong', { kind: long.design[0], max: designRoom(designOf(long.design)).toLocaleString('en-US') }), siteStatus }
+      if (long) return { reply: talkWords('designLong', { kind: long.design[0], max: designRoom(designOf(long.design)).toLocaleString('en-US') }), siteStatus, ...told }
       await deps.talk.savePlan(user, input.shareId, { plan, summary, turns: history.filter((t) => t.role === 'user').length + 1 })
-      return { plan, siteStatus }
+      return { plan, siteStatus, ...told }
     }
   }
+
+  // The files of a message (their ids): their rows, before anything is spent; read in work(files), null with none.
+  async function claimed(user, shareId, ids) {
+    if (ids === undefined || ids === null || (Array.isArray(ids) && !ids.length)) return []
+    if (!deps.files) throw new StartError('invalid-turn', START_WORDS.message)
+    return deps.files.claim(user, shareId, ids)
+  }
+  const reading = (rows, user, work) => (rows.length ? deps.files.open(rows, user._id, work) : work(null))
+  const toldOf = (files) => (files?.files.length ? { files: files.files } : {})
 
   /** The fallback board (talkFallback) added to a talk's slate, or null when none fits or it could not be added. */
   async function addFallback(user, shareId, turns, { orTeam = false } = {}) {
@@ -468,7 +493,7 @@ export function createStartInterview(deps) {
     async turn(principal, input = {}) {
       if (input?.shareId !== undefined && input?.shareId !== null) return talkTurn(principal, input)
       const message = input?.message
-      if (typeof message !== 'string' || !message.trim() || message.length > START_LIMITS.message) throw new StartError('invalid-turn', START_WORDS.message)
+      if (typeof message !== 'string' || !message.trim() || !fitsWords(message, START_LIMITS.message)) throw new StartError('invalid-turn', START_WORDS.message)
       const history = checkStartHistory(input.history ?? [])
       if (history.filter((turn) => turn.role === 'user').length >= START_LIMITS.answers) throw new StartError('invalid-history', START_WORDS.done)
       const user = principal?.userId ? await deps.loadUser(principal.userId) : null
@@ -480,6 +505,7 @@ export function createStartInterview(deps) {
       // this talk ends with (any turn may end it). Both are said before any model is asked.
       if (tileId) await deps.tiles.revisable(principal, tileId)
       else if (await deps.tiles.full(user._id)) throw new StartError('tiles-full', TILE_WORDS.full, 409)
+      const rows = await claimed(user, null, input.files)
       const off = await deps.surfaceOff(user._id)
       if (off) throw new StartError('turned-off', offWords(off.message), 403)
       if (await deps.modelMissing(user._id)) throw new StartError('no-model', START_WORDS.noModel, 409)
@@ -488,9 +514,11 @@ export function createStartInterview(deps) {
       if (!release) throw new StartError('busy', START_WORDS.busy, 409)
       try {
         const words = message.trim()
-        const turn = await deps.run(user._id, async () => {
+        let told = {}
+        const turn = await deps.run(user._id, () => reading(rows, user, async (files) => {
+          told = toldOf(files)
           const { facts, tools } = await known(user)
-          const opts = startRequest({ facts, tools, history, message: words, planNow, text })
+          const opts = startRequest({ facts, tools, history, message: words, planNow, text, files })
           const answer = await deps.request({ ...opts, userId: user._id })
           if (fallsBack(answer)) return FALLBACK
           if (answer?.abort) {
@@ -500,23 +528,23 @@ export function createStartInterview(deps) {
             throw new StartError('reply-unavailable', START_WORDS.failed, 409)
           }
           try {
-            const keep = [...history.filter((t) => t.role === 'user').map((t) => t.content), words].join('\n')
+            const keep = [...history.filter((t) => t.role === 'user').map((t) => t.content), words, files?.words ?? ''].join('\n')
             return usSpellingTurn(readStartTurn({ toolCall: answer?.toolCall || null, text: textOf(answer?.message) }, { planOnly: mustPlan(history, planNow) }), { keep })
           } catch {
             return FALLBACK
           }
-        })
+        }))
         if (turn === FALLBACK) {
           // the agent could not answer: the page opens the job board their words name (firstSlate.create, via
           // 'fallback': no agent, nothing metered) instead of an error; with no job named, the error as before
-          const plan = talkFallback([...history, { role: 'user', content: words }])
+          const plan = rows.length ? null : talkFallback([...history, { role: 'user', content: words }])
           if (!plan) throw new StartError('reply-unavailable', START_WORDS.failed, 409)
           return { fallback: 'job', plan }
         }
-        if (turn.kind === 'ask') return { reply: turn.question }
+        if (turn.kind === 'ask') return { reply: turn.question, ...told }
         const turns = [...history, { role: 'user', content: words }]
         const tile = await deps.tiles.saveFromTalk(principal, { plan: turn.plan, summary: turn.summary, turns, ...(tileId && { tileId }) })
-        return { plan: turn.plan, tile }
+        return { plan: turn.plan, tile, ...told }
       } finally {
         await release()
       }

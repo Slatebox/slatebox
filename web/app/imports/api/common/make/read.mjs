@@ -11,6 +11,7 @@ import { datesAsked, sizeAsked } from '../design/request.mjs'
 import { SIZES, boxOf, saidSize, sizeOf } from '../design/sizes.mjs'
 import { DAYS, MONTHS, daysIn } from './days.mjs'
 import { DOOR, MAKE, makeOf } from './list.mjs'
+import { WORDS_MAX } from '../words-limit.mjs'
 
 const escaped = (words) => words.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '[ -]')
 const NAMES = MAKE.flatMap((row) => row.words.map((words) => ({ row, words }))).sort((a, b) => b.words.length - a.words.length)
@@ -108,7 +109,7 @@ const inUnits = ({ width, height, said }) => {
 }
 
 export function readMake(text, { tag = null, now = new Date() } = {}) {
-  const words = String(text ?? '').slice(0, 1200)
+  const words = String(text ?? '').slice(0, WORDS_MAX)
   const tagged = makeOf(tag)
   // ("Launch party for Falcon, Friday 29 January, 16:30" is a party with a day, and no plan of a launch)
   const plain = kindsIn(words), party = !tagged && plain.length === 1 && plain[0].id === 'ship' && /(?<!\p{L})launch party(?!\p{L})/iu.test(words) && dayIn(words, now) ? announced(words, now) : []

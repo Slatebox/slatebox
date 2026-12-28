@@ -74,9 +74,9 @@ async function run(name, login) {
     await page.waitForTimeout(1200)
     const lines = (await panel(page).innerText()).split('\n')
     out.said = lines.find((line) => /from your description/.test(line)) ?? null
-    out.heading = lines.find((line) => /preview · /i.test(line)) ?? null
-    // The agent, never "AI"; a smart component, named as one; a visitor told what signing in adds.
-    if (!/^(Agent preview|Preview) · Smart component/.test(out.heading ?? '')) throw new Error('the preview heading is ' + JSON.stringify(out.heading))
+    out.heading = await panel(page).locator('[data-preview-card] > :first-child').innerText().catch(() => null)
+    // Restated (chat that flows, 2026-12-26): said in plain words what was made; a visitor told what signing in adds.
+    if (!/^A board: /.test(out.heading ?? '')) throw new Error('the preview heading is ' + JSON.stringify(out.heading))
     if (!login && !/sign in and the agent drafts/.test(out.said ?? '')) throw new Error('the guest preview does not say signing in lets the agent draft it')
     out.steps.push('preview')
     await shot(page, `${name}-2-preview`)

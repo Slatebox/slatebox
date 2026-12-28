@@ -102,9 +102,11 @@ test('the canvas shows one notice, hidden from screen readers (they hear the eng
   assert.match(hook, /withShapeNotice\(/)
 })
 
-test('the message box keeps 12px clear of what sits above it', () => {
+test('what goes with a message stands in the box itself, clear of the words', () => {
   const panel = readFileSync(new URL('../web/app/imports/ui/components/ConversationPanel.jsx', import.meta.url), 'utf8')
-  assert.match(panel, /\{extra && <Box data-composer-extra sx=\{\{ mb: 1\.5 \}\}>\{extra\}<\/Box>\}/)
+  // Restated (chat that flows, 2026-12-26): nothing stands over the box. A selected card is a chip in it, over the words.
+  assert.doesNotMatch(panel, /data-composer-extra/)
+  assert.match(panel, /data-composer-chips="" sx=\{\{[^}]*mb:\.75/)
 })
 
 test('the server keeps a dropped diamond\'s shape and look on a pipeline\'s deal and a launch plan\'s task, and a stored board keeps them', () => {

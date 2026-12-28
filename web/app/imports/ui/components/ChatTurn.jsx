@@ -51,6 +51,8 @@ export const EXAMPLE_LABEL = 'Example'
 // What a screen reader hears first: whose turn it is.
 const SAID_BY = { you: 'You: ', example: 'Slatebox example: ' }
 const whoSaid = (who, agent) => SAID_BY[who] ?? (who === 'agent' && agent?.name ? `${agent.name}: ` : 'Slatebox: ')
+// Words are one size wherever they stand in a turn, also with something under them.
+const partsOf = (children) => React.Children.toArray(children?.type === React.Fragment ? children.props.children : children)
 export default function ChatTurn({ who, children, after = null, as = 'li', agent = null, ...rest }) {
   const you = who === 'you'
   const example = who === 'example'
@@ -62,9 +64,9 @@ export default function ChatTurn({ who, children, after = null, as = 'li', agent
         <Box component="span" sx={visuallyHidden}>{whoSaid(who, agent)}</Box>
         {example && <Typography variant="caption" component="span" aria-hidden="true" data-chat-example="" sx={{ display: 'block', fontWeight: 700, color: 'primary.main', lineHeight: 1.4 }}>{EXAMPLE_LABEL}</Typography>}
         {asAgent && <Typography variant="caption" component="span" aria-hidden="true" sx={{ display: 'block', fontWeight: 700, color: plainColor(agent.color, '#6d28d9'), lineHeight: 1.4 }}>{agent.name}</Typography>}
-        {typeof children === 'string'
-          ? <Typography variant="body2" component="span" sx={{ whiteSpace: 'pre-wrap', display: 'block', lineHeight: 1.5 }}>{children}</Typography>
-          : children}
+        {partsOf(children).map((one, i) => (typeof one === 'string'
+          ? <Typography key={i} variant="body2" component="span" sx={{ whiteSpace: 'pre-wrap', display: 'block', lineHeight: 1.5 }}>{one}</Typography>
+          : one))}
       </Box>
     </Box>
     {/* Under the bubble, lined up with it (the mark is 26px and the gap 8px: 34px). */}
@@ -74,14 +76,26 @@ export default function ChatTurn({ who, children, after = null, as = 'li', agent
 
 const bounce = keyframes`0%, 80%, 100% { opacity: .3; transform: translateY(0) } 40% { opacity: 1; transform: translateY(-3px) }`
 
+const Dots = () => <Box component="span" aria-hidden="true" sx={{ display: 'inline-flex', gap: SPACE.hair, alignItems: 'center', flex: 'none' }}>
+  {[0, 1, 2].map(i => <Box key={i} component="span" sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: 'text.secondary',
+    animation: `${bounce} 1.2s ${i * .15}s infinite ease-in-out`,
+    '@media (prefers-reduced-motion: reduce)': { animation: 'none', opacity: .6 } }} />)}
+</Box>
+
 /** Slatebox is working on an answer: three soft dots in its bubble. Still for reduced motion; the reason is said in the message form. */
 export function ChatThinking({ as = 'li' }) {
   return <Box component={as} aria-hidden="true" data-chat-thinking="" sx={{ display: 'flex', gap: SPACE.tight, alignItems: 'flex-start', my: SPACE.text, listStyle: 'none' }}>
     <Spark />
-    <Box sx={{ ...bubble(false), display: 'flex', gap: SPACE.hair, alignItems: 'center', py: SPACE.text }}>
-      {[0, 1, 2].map(i => <Box key={i} sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: 'text.secondary',
-        animation: `${bounce} 1.2s ${i * .15}s infinite ease-in-out`,
-        '@media (prefers-reduced-motion: reduce)': { animation: 'none', opacity: .6 } }} />)}
-    </Box>
+    <Box sx={{ ...bubble(false), display: 'flex', py: SPACE.text }}><Dots /></Box>
   </Box>
 }
+
+/** The same, saying what is being done: the one place it is said. children: a way on beside it ("Keep it as it is"). */
+export function ChatWait({ words, agent = null, children = null, as = 'div' }) {
+  return <Box data-chat-thinking=""><ChatTurn who={agent ? 'agent' : 'slatebox'} agent={agent} as={as} after={children}>
+    <Box component="span" sx={{ display: 'flex', gap: 1, alignItems: 'center' }}><Dots /><Typography component="span" variant="body2" role="status" data-wait-words="">{words}</Typography></Box>
+  </ChatTurn></Box>
+}
+
+/** The newest thing Slatebox said, read out politely, once (the list itself is not a live one: it would be read again with every change). */
+export const Told = ({ children }) => <Box role="status" data-told="" sx={visuallyHidden}>{children}</Box>

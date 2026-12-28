@@ -5,6 +5,7 @@
 // edit that board, so it answered "I can't" and offered a different board. Such a message is now drawn
 // beside the board by the slate's own conversation (canvasConversation.*), as on a slate with no board.
 // Pure: no Meteor, no engine, so the browser and node tests read the same function.
+import { MESSAGE_MAX, fitsWords } from './words-limit.mjs'
 
 // What a person asks for: a drawing of a kind no board here is, or notes.
 const drawingKinds = /\b(?:mind\s*-?\s*maps?|flow\s*-?\s*charts?|diagrams?|org(?:ani[sz]ation(?:al)?)?\s+charts?|concept\s+maps?|sequence\s+diagrams?|venn|fishbone|wireframes?|sketch(?:es)?)\b/i
@@ -83,7 +84,7 @@ export function talksAboutBoard(message, board) {
  */
 export function asksForDrawingKind(message, board) {
   const words = String(message ?? '').trim()
-  if (!words || words.length > 1200) return false
+  if (!words || !fitsWords(words, MESSAGE_MAX)) return false
   if (!(kindNamed(words) || comparison.test(words))) return false
   return !talksAboutBoard(words, board)
 }
@@ -95,7 +96,7 @@ export function asksForDrawingKind(message, board) {
  */
 export function asksForSlateDrawing(message, board) {
   const words = String(message ?? '').trim()
-  if (!words || words.length > 1200 || convert.test(words)) return false
+  if (!words || !fitsWords(words, MESSAGE_MAX) || convert.test(words)) return false
   if (brainstorm.test(words)) return true
   if (asksForDrawingKind(words, board)) return true
   // Asked the way people type a prompt, with no verb (launch rehearsal, growth tick 62: "Architecture diagram of our
@@ -118,7 +119,7 @@ export function asksForSlateDrawing(message, board) {
  */
 export function slateAskAfterRefusal(message, board) {
   const words = String(message ?? '').trim()
-  if (!words || words.length > 1200 || convert.test(words) || asksAboutBoard(words)) return false
+  if (!words || !fitsWords(words, MESSAGE_MAX) || convert.test(words) || asksAboutBoard(words)) return false
   if (namesBoardPart(words, board) || talksAboutBoard(words, board)) return false
   return words.split(/\s+/).length >= 3
 }

@@ -196,8 +196,8 @@ test('/new\'s shell draws its blocks in the app\'s phone order: their own words,
   for (const search of ['', '?ref=presentations', '?utm_source=x', '?ref=hn']) assert.deepEqual(startOrder({ search, phone: true }).slice(0, NEW_SHELL_ORDER.length), [...NEW_SHELL_ORDER], search)
   assert.deepEqual(startOrder({ search: '?ref=courses', phone: true }), ['say', 'extras', 'quick', 'jobs'])
   assert.deepEqual(startOrder({ search: '', phone: false }), ['say', 'extras', 'quick', 'jobs'])
-  // the form: the field the page fills from ?say= (never sent on its own), one line of up to the page's 1,200 characters
-  assert.match(main, /<input id="sb-new-say" name="say" type="text" required maxlength="1200" enterkeyhint="go" autocomplete="off" placeholder="Tell Slatebox what you need">/)
+  // the form: the field the page fills from ?say= (never sent on its own), one line, which cuts nothing: the page's own box says when it is too long
+  assert.match(main, /<input id="sb-new-say" name="say" type="text" required enterkeyhint="go" autocomplete="off" placeholder="Tell Slatebox what you need">/)
   assert.match(main, /<label class="sb-new-vh" for="sb-new-say">Tell Slatebox what you need<\/label>/)
   assert.equal(linkedWords('?say=Explain+how+k12.io+works'), 'Explain how k12.io works')
   assert.equal(creationRoute({ search: '?say=Explain+how+k12.io+works' }), 'first')

@@ -34,7 +34,7 @@ export const DOOR = Object.freeze({
   noDate: 'No date yet',
 })
 
-export const GROUPS = Object.freeze([['all', 'All'], ['boards', 'Boards'], ['designs', 'Designs'], ['talks', 'Talks'], ['courses', 'Courses']].map(([id, label]) => Object.freeze({ id, label })))
+export const GROUPS = Object.freeze([['all', 'All'], ['boards', 'Boards'], ['designs', 'Designs'], ['talks', 'Slides'], ['courses', 'Courses']].map(([id, label]) => Object.freeze({ id, label })))
 
 const EVENT = 'Who is it for, what day, and where?'
 export const MAKE = Object.freeze([

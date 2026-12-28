@@ -88,9 +88,9 @@ test('the app reads the served box as it is: its words, its cursor or selection,
   assert.ok(served)
   assert.deepEqual(readShell(served, doc), { value: 'plan a school fair', start: 5, end: 11, direction: 'backward', focused: true, composing: false, sent: false })
   assert.equal(readShell(served, { activeElement: null }).focused, false)
-  // a cursor the box does not say lands at the end, and the words keep to the page's limit
+  // a cursor the box does not say lands at the end, and the words come whole, however long (Restated, 2026-12-26: the box says when they are too many)
   const long = element({ value: 'x'.repeat(1300), selectionStart: null, selectionEnd: null })
-  assert.deepEqual([readShell({ shell, input: long }, doc, 1200).start, readShell({ shell, input: long }, doc, 1200).value.length], [1200, 1200])
+  assert.deepEqual([readShell({ shell, input: long }, doc).start, readShell({ shell, input: long }, doc).value.length], [1300, 1300])
   shell.hidden = true
   assert.equal(shellBox(doc), null, 'a hidden one is not taken over')
 })

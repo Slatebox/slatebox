@@ -261,13 +261,19 @@ test('what to check on a drawing is said beside Keep, on a slate with a board to
   const read = (path) => readFileSync(new URL('../web/app/imports/ui/components/' + path, import.meta.url), 'utf8')
   const native = read('NativeCanvasConversation.jsx'), board = read('workshop/WorkshopConversation.jsx')
   assert.match(native, /const check = draft && !stale \? previewCheck\(draft\) : ''/)
-  assert.equal(native.match(/,check,actions:<>/g).length, 2, 'with Keep and Discard, and with Yes and No')
+  // Restated (chat that flows, 2026-12-26): Keep and Discard, and Yes and No, stand in one row under the talk, and the line is in it.
+  assert.equal(native.match(/<KeepRow check=\{check\} /g).length, 1)
+  assert.match(native, /<KeepRow check=\{check\} [^\n]*>\s*\{keys\}\s*<\/KeepRow>/)
+  assert.match(native, /const keys = draft && \(removing \? <><Keep [^\n]*Yes, remove<\/Keep><Drop /)
+  assert.match(native, /<PreviewBar [^\n]*check=\{check\} actions=\{keys\}/, 'over the canvas too, with Ask Slatebox closed')
   assert.match(native, /draft\.warnings\?\.filter\(w=>w\.rule!=='design_check'\)/)
   assert.match(board, /check: drawingStale \? '' : previewCheck\(drawing\)/)
-  assert.match(board, /<PreviewBar [^\n]*check=\{hold\.check\}/)
+  assert.match(board, /<PreviewBar [^\n]*check=\{waits\.check\}/)
+  assert.match(board, /<KeepRow check=\{waits\.check\}/)
   assert.match(board, /warnings: \[previewCheck\(d\)\]\.filter\(Boolean\)/, 'and the voice says it')
   assert.match(board, /warnings: \[previewCheck\(d\)\]\.filter\(Boolean\)\.concat\(.*'words_lost'\)\.map\(warning => held\.ask\?\.wordsLostLine\(warning\) \?\? ''\)\)/, 'and the voice says it, and the words a preview takes away')
-  for (const [source, panels] of [[native, 2], [board, 2]]) assert.equal(source.match(/<ConversationPanel [^\n]*checking=\{Boolean\((?:check|hold\?\.check)\)\}/g).length, panels)
+  // the row stays at the foot of what scrolls, over the reply
+  assert.match(read('PreviewCard.jsx'), /position: 'sticky', bottom: 0,[^\n]*\n[^\n]*data-preview-check=""[^\n]*\n[\s\S]{0,200}?data-keep-row=""/)
 })
 
 test('beside the canvas (a desktop) and at a readable zoom, a preview is framed exactly as before', () => {
@@ -288,8 +294,9 @@ test('the phone gives a canvas preview room: the sheet shrinks while it is shown
   assert.match(panel, /export const UNDER_CANVAS_PREVIEW_SHARE = '38dvh'/)
   assert.match(panel, /previewRoom \? UNDER_CANVAS_PREVIEW_SHARE : UNDER_CANVAS_SHARE/)
   // Beside the canvas (1000px and wider) the panel is not capped at all: the desktop is unchanged.
-  assert.match(panel, /\[wide\]:\{width:344,maxHeight:'none',borderTop:0\}/)
-  assert.match(native, /<ConversationPanel [^>]*previewRoom=\{Boolean\(draft\?\.canvas && !stale\) \|\| roomKept\}/)
+  assert.match(panel, /\[wide\]:\{width:344,borderTop:0\}/) // Restated (chat that flows, 2026-12-26): only under the canvas is it given a height
+  assert.match(panel, /\[under\]:inline \? \{\} : \{height:underHeight\('250px'\),\[small\]:\{height:underHeight\('210px'\)\},\[short\]:\{height:lowHeight\}\}/) // (a small phone and one held sideways have their own height)
+  assert.match(native, /<ConversationPanel [^>]*previewRoom=\{!tray\.open && !last\?\.either && \(Boolean\(draft\?\.canvas && !stale\) \|\| roomKept\)\}/)
   assert.match(readFileSync(new URL('../web/app/imports/api/client/kept-view.mjs', import.meta.url), 'utf8'), /matchMedia\?\.\('\(max-width:999\.98px\)'\)/)
   assert.match(hook, /previewPlace\([^\n]*sheetUnder: sheetUnderCanvas\(\) \}\)/)
   assert.equal((hook.match(/camera\.show\(/g) || []).length, 2, 'a drawing and a board draft both')

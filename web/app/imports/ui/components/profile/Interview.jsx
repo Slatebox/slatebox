@@ -302,12 +302,11 @@ export default function Interview({ onKept = noop, onDone }) {
           onSubmit={() => send()}
           hold={hold}
           canSubmit={Boolean(message.trim()) && !waiting && turns.length > 0}
-          submitLabel="Send"
           placeholder="Answer in your own words"
-          helperText="You can skip any question. Nothing is kept until you choose Keep."
+          notice="You can skip any question. Nothing is kept until you choose Keep."
           maxLength={INTERVIEW_LIMITS.message}
-          starters={turns.length > 0 && !waiting ? (
-            <Button size="small" onClick={() => send(SKIP_WORDS)} sx={{ mb: SPACE.hair }} data-interview-skip-question="">Skip this question</Button>
+          after={turns.length > 0 && !waiting ? (
+            <Button size="small" onClick={() => send(SKIP_WORDS)} data-interview-skip-question="">Skip this question</Button>
           ) : null}
           error={startFailed ? '' : error}
         />

@@ -11,5 +11,5 @@ export async function designSlateContent({ make, starter: name, text = '', now =
   const { plans, open } = pagedPlans(one.starter, { first: one.page })
   let slate = { options: { name: starter.title, description: '' }, nodes: [] }
   for (const plan of plans) slate = applyPlanToJSON(slate, plan, { userMessage: `Put ${starter.title} on the slate as its background and words`, requireMatches: true }).slate
-  return { options: { ...slate.options, name: one.called, openOn: open, made: { make, starter: name, ...(one.filled && { text: String(text).trim().slice(0, 1200) }), told: toldOf(one) } }, nodes: slate.nodes, nativeCanvasDrawing: true }
+  return { options: { ...slate.options, name: one.called, openOn: open, made: { make, starter: name, ...(one.filled && { text: String(text).trim() }), told: toldOf(one) } }, nodes: slate.nodes, nativeCanvasDrawing: true }
 }

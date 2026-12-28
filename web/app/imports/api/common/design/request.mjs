@@ -14,6 +14,7 @@
 //   briefTurns(message)   those words again, out of such a brief
 //
 // Pure: no Meteor, no engine, and small, since the start page reads it in the browser.
+import { WORDS_MAX, MESSAGE_MAX, fitsWords } from '../words-limit.mjs'
 
 const IN = 96 // canvas units to an inch, as the printable sheet has it; a pixel is one unit
 const page = (width, height, said) => Object.freeze({ width, height, said })
@@ -350,7 +351,7 @@ export function designSpec(turns, design, now = new Date()) {
   }
 }
 
-const MAX_BRIEF = 1200
+const MAX_BRIEF = MESSAGE_MAX
 const oneSpace = (text) => String(text ?? '').replace(/[^\S\n]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
 const aLabel = (label) => `${/^[aeiou]/i.test(label) ? 'an' : 'a'} ${label}`
 /** "a flyer", "a flyer, a poster and an invitation". */
@@ -361,7 +362,7 @@ const LATER = '\n(Later words change earlier ones.)'
 const FROM = /\nFrom ([\w-]+(?:\.[\w-]+)+): ([^\n]*)$/
 
 /** How many characters of theirs a design's brief surely holds in one message, as a round number for them to read. */
-export const designRoom = (design) => Math.floor((MAX_BRIEF - designBrief([''], design).length) / 50) * 50
+export const designRoom = (design) => Math.min(WORDS_MAX, Math.floor((MAX_BRIEF - designBrief([''], design).length) / 50) * 50)
 
 /**
  * What Ask Slatebox is asked to draw: "Draw a flyer: " and everything they said, whole and in order, with one line that later
@@ -372,7 +373,7 @@ export function designBrief(turns, design, site = null) {
   const said = (Array.isArray(turns) ? turns : [turns]).map(oneSpace).filter(Boolean)
   const after = said.length > 1 ? LATER : ''
   const brief = `Draw ${designSaid(design)}: ${said.join('\nThen: ')}`
-  if (brief.length + after.length > MAX_BRIEF) return null
+  if (!fitsWords(brief + after, MAX_BRIEF)) return null
   const more = site?.says ? `\nFrom ${site.host}: ${oneSpace(site.says).replace(/\n/g, ' ')}` : ''
   return brief + more.slice(0, Math.max(0, MAX_BRIEF - brief.length - after.length)) + after
 }

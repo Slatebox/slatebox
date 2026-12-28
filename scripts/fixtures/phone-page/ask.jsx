@@ -14,17 +14,19 @@ import { conversationIntroSlot } from '@app/imports/ui/jotai/atoms.js'
 import ConversationPanel, { ConversationComposer } from '@app/imports/ui/components/ConversationPanel.jsx'
 import ChatTurn from '@app/imports/ui/components/ChatTurn.jsx'
 import PayNotice from '@app/imports/ui/components/PayNotice.jsx'
+import { glideOn, letGo } from '@app/imports/ui/common/glide.mjs'
 
 Meteor.settings.public.metered = true
 // what this person can buy comes a moment after the refusal, as it does from the server
 Meteor.callAsync = () => new Promise((done) => setTimeout(() => done({ emailVerified: true, proState: null, proAvailable: true, topUpsAvailable: true }), 250))
 const refusal = { code: 'pro', reason: 'Agents on Slatebox come with Slatebox Pro or a balance.', details: { pay: { action: 'pro', wallet: null } } }
 const earlier = window.world.earlier || []
+window.glide = { glideOn, letGo }
 
 function FirstWords() {
   const slot = useAtomValue(conversationIntroSlot)
   return slot && createPortal(<Box data-build-greeting="" sx={{ display: 'flex', mt: 1, mb: .5, pl: 2, pr: 1, py: 1.25, borderRadius: 2, bgcolor: 'action.hover' }}>
-    <Typography variant="body2" sx={{ pt: .5 }}>This is your copy of Retro. Say what to change, or edit the cards on the canvas. Category: Meetings.</Typography>
+    <Typography variant="body2" sx={{ pt: .5 }}>This is your copy of Retro. Say what to change, or edit the cards on the canvas. Category: Meetings.{window.world.long ? ' You can also ask for another lane, more cards, or another look.'.repeat(5) : ''}</Typography>
   </Box>, slot)
 }
 function Page() {

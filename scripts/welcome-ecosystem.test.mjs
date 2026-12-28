@@ -129,7 +129,7 @@ test('the canvas: a chip click asks Ask Slatebox, which opens beside the welcome
   assert.match(canvas, /askChipRef\.current = nativeBoard\?\.canConverse && id \?/)
   assert.match(canvas, /sBase\.options\?\.firstRun\?\.welcome\)/)
   const conversation = read('../web/app/imports/ui/components/NativeCanvasConversation.jsx')
-  assert.match(conversation, /!history\.length && board\.options\?\.firstRun\?\.welcome && <ChatTurn who="slatebox" as="div">\{firstRunGreeting\(board\.options\.firstRun\)\}<\/ChatTurn>/)
+  assert.match(conversation, /!talk && board\.options\?\.firstRun\?\.welcome && <ChatTurn who="slatebox">\{firstRunGreeting\(board\.options\.firstRun\)\}<\/ChatTurn>/)
   const page = read('../web/app/imports/ui/pages/FirstSlate.jsx')
   assert.match(page, /create\(\{ via: 'deeplink', welcome: welcome\.key \}\)/)
 })

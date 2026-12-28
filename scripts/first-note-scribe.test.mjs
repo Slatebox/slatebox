@@ -39,7 +39,9 @@ test('scribe on a slate without notes: one first note, and the agent is asked', 
 const LONG = 'I\'d like to create a diagram about a simple order fulfillment process flow with exactly four steps: Order, Pack, Ship, Invoice, connected in sequence.'
 test('the first note holds a short title, and the agent is still asked with all of it', async () => {
   const { firstNoteWords } = await import('../web/app/imports/api/common/first-note-words.mjs')
-  assert.equal(firstNoteWords({ asked: 'how tea is made', title: 'Tea', about: LONG }), 'how tea is made')
+  // Restated (chat that flows, 2026-12-26): the agent's title comes before the words as typed, however short those are
+  assert.equal(firstNoteWords({ asked: 'how tea is made', title: 'Tea', about: LONG }), 'Tea')
+  assert.equal(firstNoteWords({ asked: 'how tea is made', about: LONG }), 'how tea is made')
   assert.equal(firstNoteWords({ asked: LONG, title: 'Bestellung bis Rechnung', about: LONG }), 'Bestellung bis Rechnung')
   assert.equal(firstNoteWords({ asked: LONG, title: LONG, about: 'Order fulfillment' }), 'Order fulfillment')
   assert.equal(firstNoteWords({ asked: LONG, title: { a: 1 }, about: LONG }), 'I\'d like to create a diagram about a…')

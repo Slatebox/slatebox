@@ -38,7 +38,9 @@ export const nativeSlateStarters = new Map([
         nodes: [], creative: { model, revision: 0 },
       }
     }
-    return nativeFlowchartFromBrief(brief, source)
+    const drawn = nativeFlowchartFromBrief(brief, source)
+    // one question or request, no steps to draw: an empty slate. Ask Slatebox has the words (options.creationBrief).
+    return source === null && drawn.nodes.length === 1 ? { ...drawn, nodes: [] } : drawn
   }}],
   ['sign-in-outage', { source: signInOutage, readFragment: fragment => readNativeNotesFragment(signInOutage, fragment), maxLength: maxNativeNotesFragmentLength }],
   ['customer-file', { source: customerFile }],

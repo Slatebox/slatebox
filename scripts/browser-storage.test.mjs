@@ -172,9 +172,11 @@ test('the sign-out wiring: own Sign out and a class card clear the words; a sess
 
 test('Ask Slatebox says beforehand, quietly, where its history is kept: both panels, only when there is a history', () => {
   assert.equal(HISTORY_KEPT_HERE, 'Kept on this computer until you sign out.')
+  // Restated (chat that flows, 2026-12-26): the first line of the one list, once, before anything said (what was said on the start page too).
+  const LINE = /<Box component="ol" aria-label="Conversation"[^\n]*\n[^\n]*\n\s+\{talk && <Typography component="li" variant="caption" color="text\.secondary" data-history-kept-here="" .*>\{HISTORY_KEPT_HERE\}<\/Typography>\}/
   const panels = {
-    'web/app/imports/ui/components/NativeCanvasConversation.jsx': /\{history\.length>0 && <Typography variant="caption" color="text\.secondary" data-history-kept-here="" [^>]*>\{HISTORY_KEPT_HERE\}<\/Typography>\}\n\s+\{history\.length>0 && <Box component="ol" aria-label="Kept conversation"/,
-    'web/app/imports/ui/components/workshop/WorkshopConversation.jsx': /\{history\.length > 0 && <Typography variant="caption" color="text\.secondary" data-history-kept-here="" [^>]*>\{HISTORY_KEPT_HERE\}<\/Typography>\}\n\s+<Box component="ol" role="log" aria-label="Conversation"/,
+    'web/app/imports/ui/components/NativeCanvasConversation.jsx': LINE,
+    'web/app/imports/ui/components/workshop/WorkshopConversation.jsx': LINE,
   }
   for (const [path, line] of Object.entries(panels)) {
     const src = read(path)

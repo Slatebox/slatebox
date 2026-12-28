@@ -66,6 +66,7 @@ export const STAYS_BEHIND = Object.freeze({
   learnCertificateMoves: 'the closed account\'s own move; its certificates come along as they are, a moved one still moved',
   issuedCredentials: 'its certificate comes along', courseReports: 'a report, for whoever reviews it', courseSuggestions: 'an outline, made again when asked for', learnMailOptOuts: 'by address, and a student has none',
   aiAudit: 'service records', meterEvents: 'service records', meterTotals: 'service records', wallets: 'no student has one', walletLedger: 'no student has one', pendingChatCards: 'a question in a chat that has closed',
+  chatFiles: 'sent with a message, and gone within the day',
   slateOperationRuns: 'an agent\'s change, to be undone in its chat', growthPeople: 'service records', feedback: 'sent, as the closed account', outboundMail: 'a student has no address', huddleCalls: 'service records',
   ltiClasses: 'the school\'s; the next launch writes it', ltiGradeLinks: 'the school\'s; the next launch writes it',
 })

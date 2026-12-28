@@ -108,7 +108,7 @@ test('/new: a kanban of their list is their list, headed by their words before t
   assert.equal(read.title, 'Kanban for the launch')
   assert.deepEqual(read.board.cards.map((card) => card.label), ['design', 'build', 'test', 'ship'])
   assert.equal(textRoute('Kanban for the launch: design, build, test, ship'), 'structured')
-  // a mind map's words open a slate: the first note is what they typed, and no board is built
+  // a mind map's words open an empty slate (2026-12-26): what they typed is its brief, and no board is built
   const plan = firstTextPlan('A mind map for our team offsite: goals, agenda, budget, travel and activities')
   assert.equal(plan.board, null)
   assert.equal(plan.creationBrief, 'A mind map for our team offsite: goals, agenda, budget, travel and activities')
@@ -188,7 +188,8 @@ test('the start page’s talk opens a slate for a drawing it cannot plan as lane
   const page = app('imports/ui/pages/FirstSlate.jsx')
   const talk = app('imports/ui/components/start/StartInterview.jsx')
   assert.match(page, /<StartInterview[\s\S]{0,200}onDrawing=\{words => create\(\{ text: words, via:/)
-  assert.match(talk, /if \(onDrawing && !made && answers === 0 && !planNow && namesDrawing\(words\)\) \{ onDrawing\(words\); return \}/)
+  // Restated (chat that flows, 2026-12-26): not with files, which stay in the talk with their words.
+  assert.match(talk, /if \(onDrawing && !made && answers === 0 && !planNow && !batch && namesDrawing\(words\)\) \{ onDrawing\(words\); return \}/)
   // the talk on a new slate is told the same rule
   assert.match(promptText('start.talk.system', { maxBoards: 3, planBy: 3, icons: '', hasSite: false, hasSiteNote: false, hasGuesses: false }), /A kind they name wins over what the topic suggests/)
 })

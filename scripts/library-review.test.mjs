@@ -141,8 +141,8 @@ test('finding 10: the loops stop for reduced motion, and the strip and + menu sh
     assert.ok(existsSync(new URL('../web/app/' + still, import.meta.url)), still)
     assert.doesNotMatch(app(still), /animation|@keyframes/, still)
   }
-  // The strip, and the + menu's rows (their own lazy chunk, drawn by the desktop dock and the phone sheet).
-  for (const file of ['imports/ui/components/library/AddStrip.jsx', 'imports/ui/components/library/BoardsRows.jsx']) {
+  // The tray under the message box (Restated (chat that flows, 2026-12-26): it holds the strip's pictures), and the + menu's rows (their own lazy chunk, drawn by the desktop dock and the phone sheet).
+  for (const file of ['imports/ui/components/AskTools.jsx', 'imports/ui/components/library/BoardsRows.jsx']) {
     assert.match(app(file), /-still\.svg/, file)
   }
   for (const file of ['imports/ui/components/stylebar/AddTools.jsx', 'imports/ui/components/node/QuickNodeActions.jsx']) {

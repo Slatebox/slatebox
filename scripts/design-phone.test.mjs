@@ -60,10 +60,11 @@ test('a phone held on its side: the zoom buttons and Undo are in their corners, 
 
 test('a phone held on its side: the conversation has room for a card, and Swap keeps its two sides and what is pressed next in sight', () => {
   const panel = ui('components/ConversationPanel.jsx'), swap = inMedia(ui('components/design/swap.css'), '@media (max-height: 500px)')
-  assert.match(panel, /const sideways = previewRoom \|\| checking \? underHeight : 'max\(130px, calc\(100dvh - 160px /, 'the strip is for what is looked at, not for an empty canvas')
-  assert.match(panel, /'@media \(max-height:500px\) and \(max-width:999\.98px\)':\{height:sideways,maxHeight:sideways\}/)
-  assert.match(panel, /'& > form':\{display:'flex',flexFlow:'row wrap',alignItems:'flex-end',columnGap:1\},'& > form > \*':\{flex:'1 1 100%'\}/)
-  assert.match(panel, /'& > form > \[data-composer-box\]':\{flex:'1 1 200px'\},'& > form > \[data-composer-send\]':\{flex:'0 1 auto'\}/, 'the box and its button are one row')
+  // (chat that flows, 2026-12-27: the canvas keeps a strip while they talk and more of itself while it shows what waits, 300px at the most)
+  assert.match(panel, /const short = '@media \(max-height:500px\)'/)
+  assert.match(panel, /const lowHeight = `min\(300px, max\(130px, calc\(100dvh - \$\{previewRoom \? '220px \+ min\(40px, var\(--ask-more\)\)' : '180px'\} - /, 'the strip is for what is looked at, not for an empty canvas')
+  assert.match(panel, /\[short\]:\{height:lowHeight\}/)
+  assert.match(panel, /\[short\]:\{display:'flex',flexWrap:'wrap',alignItems:'center',[^\n]*'& > \.MuiInputBase-root':\{flex:'1 1 180px',width:'auto'\},'& > \[data-composer-row\]':\{flex:'0 1 auto',mt:0\}\}/, 'the box and its buttons are one row')
   assert.match(swap, /:is\(\.sb-swap-two, \.sb-swap-foot\) \{ position: sticky; top: 0;/)
   assert.match(ui('components/solid/solid-button.css'), /@media \(min-width: 600px\) \{ [^\n]*\[data-phone\]::before \{ display: none; \} \}/, 'no divider across a row of buttons')
 })

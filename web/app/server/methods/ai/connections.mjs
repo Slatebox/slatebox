@@ -44,12 +44,12 @@ export function choiceFeatureFor(feature) {
 }
 
 // Whether a request's prompts carry an image part (OpenAI image_url, or Anthropic image with a
-// base64 source). Text that merely mentions base64 does not count.
+// base64 source), or a document (a PDF: its pages are looked at, so it takes a model that sees). Text that merely mentions base64 does not count.
 export function carriesImages(prompts) {
   const seen = (value) => {
     if (!value || typeof value !== 'object') return false
     if (Array.isArray(value)) return value.some(seen)
-    if (value.type === 'image_url' || value.type === 'image' || value.type === 'input_image') return true
+    if (value.type === 'image_url' || value.type === 'image' || value.type === 'input_image' || value.type === 'document') return true
     return seen(value.content)
   }
   return seen(prompts || [])

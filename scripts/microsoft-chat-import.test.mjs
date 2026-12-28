@@ -245,5 +245,5 @@ test('the page wires it to the switch: the source only where it is on, the plain
   assert.match(client, /api\.fill\('chat\.importUnavailable', chatImportUnavailable\(\{ microsoftOn \}\)\)/)
   const chat = read('web/app/imports/ui/components/NativeCanvasConversation.jsx')
   assert.match(chat, /importUnavailable:enterpriseSlots\.get\('chat\.importUnavailable'\) \|\| \[\]/)
-  assert.match(chat, /if\(picked && !picked\.card && picked\.say\) \{\n\s+remember\(\{id,message,reply:picked\.say\}\)\n\s+return replyAnswer\(picked\.say\)/)
+  assert.match(chat, /if\(picked && !picked\.card && picked\.say\) \{\n\s+tell\(\{reply:picked\.say\}\)\n\s+return replyAnswer\(picked\.say\)/)
 })

@@ -63,7 +63,7 @@ function OpenBuilder({ itemId }) {
 
 /**
  * `/new#brief=<plain words>` (brief-talk.mjs briefTalkWords): the start conversation, as if the words were typed
- * on /new. firstSlate.open makes the slate (their words its first note, nothing metered); the canvas opens Ask
+ * on /new. firstSlate.open makes the slate (empty, named after their words, nothing metered); the canvas opens Ask
  * Slatebox, which sends the words as the first message at once (useStartTalk), so the agent answers within seconds and
  * builds a preview to keep. The same link opened again in this tab (a reload) names the same request: one slate.
  * With the switch off on the server, the brief draws as before (onOff).
@@ -124,7 +124,7 @@ export default function NewCreativeSlate(props) {
   // note instead, before any guest is made. Starters and boards open on a phone (phoneView.mjs, 2026-12-03).
   const phone = usePhoneView()
   const build = fromBrief ? readBuildHash(hash) : null
-  // A brief in plain words is talked through first (owner 2026-12-02: "the first note is the opening line to the conversation").
+  // A brief in plain words is talked through first (owner 2026-12-02), its words the first message and never a note (2026-12-26).
   const [drawBrief, setDrawBrief] = useState(false)
   const onOff = useCallback(() => setDrawBrief(true), [])
   const talkWords = fromBrief && !build && !drawBrief ? briefTalkWords(hash, { textTalk: Meteor.settings.public?.start?.textTalk === true }) : ''

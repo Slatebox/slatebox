@@ -101,8 +101,9 @@ test('a size is what they said of the piece, never a street, a sport or a price'
 
 test('a brief holds every word they gave, or they are asked to shorten them: none is cut', () => {
   const flyer = designOf('flyer')
-  assert.equal(designBrief([`a flyer for the cleanup. ${'Bring gloves and a rake. '.repeat(60)}Call 555-0164`], flyer), null)
-  assert.match(designBrief([`a flyer for the cleanup. ${'Bring gloves. '.repeat(40)}Call 555-0164`], flyer), /555-0164$/)
+  // Restated (6,000 characters, 2026-12-26): one message holds that many, where it held 1,200
+  assert.equal(designBrief([`a flyer for the cleanup. ${'Bring gloves and a rake. '.repeat(260)}Call 555-0164`], flyer), null)
+  assert.match(designBrief([`a flyer for the cleanup. ${'Bring gloves. '.repeat(400)}Call 555-0164`], flyer), /555-0164$/)
 })
 
 test('a company of two words is looked up; a person is not', () => {
@@ -236,15 +237,16 @@ test('asking to send an invitation opens the share card', () => {
 })
 
 test('words too long for a flyer are asked to be shortened, and only what they send then is used', async () => {
-  const history = [{ role: 'user', content: 'make me a flyer' }, { role: 'assistant', content: 'What is the flyer for?' }]
-  const long = `The street cleanup. ${'Bring gloves and a rake. '.repeat(46)}Thanks all. Call 555-0164`
+  // Restated (6,000 characters, 2026-12-26): one message holds that many now, so only words said over two turns are too long
+  const history = [{ role: 'user', content: `make me a flyer. ${'It is for our street. '.repeat(40)}` }, { role: 'assistant', content: 'What is the flyer for?' }]
+  const long = `The street cleanup. ${'Bring gloves and a rake. '.repeat(230)}Thanks all. Call 555-0164`
   const first = await talk({ answers: [answer(DESIGN('flyer'))] }).turn(long, { history })
   assert.equal(first.plan, undefined)
-  assert.match(first.reply, /1,150/)
+  assert.match(first.reply, /6,000/)
   // the length it names is one that fits, for every kind and for four at once
   for (const labels of [...DESIGN_LABELS.map((label) => [label]), ['gift certificate', 'business card', 'photo book page', 't-shirt design']]) {
     const design = designOf(labels), room = designRoom(design)
-    assert.ok(room >= 1050 && designBrief(['x'.repeat(room)], design), labels.join())
+    assert.ok(room >= 5950 && designBrief(['x'.repeat(room)], design), labels.join())
   }
   const { plan } = await talk({ answers: [answer(DESIGN('flyer'))] }).turn('cleanup, April 10 at 9, call 555-0164', { history: [...history, { role: 'user', content: long }, { role: 'assistant', content: first.reply }] })
   assert.equal(plan.boards[0].brief, 'Draw a flyer: cleanup, April 10 at 9, call 555-0164')
@@ -768,15 +770,15 @@ test('a picture that is not about the subject is left out of the page, and a fac
 
 test('the page draws the planned design before any card or answer reads its words', () => {
   const page = readFileSync(new URL('../web/app/imports/ui/components/NativeCanvasConversation.jsx', import.meta.url), 'utf8')
-  const ask = page.slice(page.indexOf('const settled=settledDesign(board,message)'), page.indexOf('const drawing=made ? made.draw : message'))
-  assert.match(ask, /^const settled=settledDesign\(board,message\)\n\s*if\(settled\) notFeedback=true/)
+  const ask = page.slice(page.indexOf('const settled=revising ? null : settledDesign(board,message)'), page.indexOf('const drawing=made ? made.draw : message'))
+  assert.match(ask, /^const settled=revising \? null : settledDesign\(board,message\)\n[\s\S]*?if\(settled \|\| direct\) notFeedback=true/) // Restated (chat that flows, 2026-12-26): files and a waiting preview step aside too
   assert.match(ask, /if\(!notFeedback && isFeedbackRequest\(message\)\)/)
   assert.match(ask, /const made=[^\n]*\|\| \(settled && \{draw:message\}\)\n/)
   // everything that reads the words after it steps aside for a drawing that is settled
   const readers = ask.split('\n').filter((line) => !/^\s*\/\//.test(line) && /(?:match\w+|route\w+|read\w+Request|needsVendors|notOnSlateReply|nativeRequestKind)\(message/.test(line))
   assert.ok(readers.length >= 8, `${readers.length} readers`)
-  assert.deepEqual(readers.filter((line) => !/\bmade \?|\bsettled \?|!made &&/.test(line)), [])
-  assert.match(ask, /if\(local && !made\)/)
+  assert.deepEqual(readers.filter((line) => !/\bmade (?:\|\| revising )?\?|\bsettled (?:\|\| withFiles )?\?|!made &&/.test(line)), [])
+  assert.match(ask, /if\(local && !made && !revising\)/)
 })
 
 test('the server draws a planned design whatever its words are, and tells the conversation which it is', async () => {

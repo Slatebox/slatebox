@@ -59,7 +59,7 @@ const TO_DO = /^(?:(?:can|could|would) (?:you|we)|please|let['’]?s|make|change
 // (what is said about the design, and not on it: "its $14", "he's turning 8 not 7", "title: Launch night")
 const ABOUT = /^(?:it|its|it['’]s|s?he|s?he['’]?s|that|that['’]?s|this is|sorry|wrong|oops|oh|actually|no,|not|don['’]?t|do not|keep|why|what|how|is|are|call it|title|headline|heading|(?:the |my |our |his |her |their )?(?:title|headline|heading|date|day|time|place|name)|ok|okay|thanks|(?:the )?(?:first|second|third|last|other|left|right|middle) one)(?![\p{L}])/iu
 // what asks for something else to be made: no change of a page
-const NO_CHANGE = /^Slatebox (?:couldn't turn that into a change|found nothing to change) on this slate/
+const NO_CHANGE = /^I (?:couldn't turn that into a change|found nothing to change) on this slate/
 const A_NEW_ONE = /^\s*(?:please\s+)?(?:make|create|build|draw|start|set up|give (?:me|us)|add)\s+(?:(?:me|us)\s+)?(?:an?|another|some)\s/i
 // ... or what another part of Slatebox answers
 const ELSEWHERE = /\?\s*$|^\s*(?:please\s+)?(?:import|export|share|invite|connect|present|download|how|what|who|where|why|when|open|show|help|feedback|plan|schedule|vote|find|search|save|send|sign)(?!\p{L})/iu
@@ -862,7 +862,7 @@ export function createDesignTalk(host) {
   /** A page's exact words in a message that asks for it another way. */
   function lookWords(page, feel) {
     const kind = startAsk(`make a ${page.name}`)?.label ?? 'poster', said = page.parts.map(wordsOf).filter(Boolean).map((text) => `“${text}”`)
-    return `Make ${/^[aeiou]/i.test(kind) ? 'an' : 'a'} ${kind}, ${sizeWords(page.size)}, ${/look/.test(feel) ? 'in another look' : feel}. It says exactly ${said.join(', ')}`.slice(0, 1200)
+    return `Make ${/^[aeiou]/i.test(kind) ? 'an' : 'a'} ${kind}, ${sizeWords(page.size)}, ${/look/.test(feel) ? 'in another look' : feel}. It says exactly ${said.join(', ')}`
   }
 
   /** What is said over the check and the files: which page it is, by its size, and that it was chosen here when nobody said which. */

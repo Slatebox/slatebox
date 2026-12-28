@@ -30,6 +30,8 @@ export async function phonePage(entry) {
     plugins: [{ name: 'the app without Meteor', setup(b) {
       // sign-in with a vendor is not on these pages: its two Meteor packages have no stand-in, so they are nothing here
       b.onLoad({ filter: /\/api\/client\/(microsoft|social)-signin\.js$/ }, async ({ path }) => ({ contents: readFileSync(path, 'utf8').replace(/^import \{ (OAuth|ServiceConfiguration) \} from .*$/gm, 'const $1 = {}'), loader: 'js' }))
+      // the payment window is not on these pages either: a pointer over Get Pro loads it ahead of time, and all of sign-in with it
+      b.onLoad({ filter: /\/billing\/pay\/PaySheet\.jsx$/ }, () => ({ contents: 'export default () => null', loader: 'js' }))
       b.onResolve({ filter: /^meteor\// }, () => ({ path: stubs }))
       b.onResolve({ filter: /^stylis\/dist\/umd/ }, () => ({ path: join(APP, 'node_modules/stylis/dist/umd/stylis.js') }))
       // one React for the page and the fixture: the app's
@@ -40,9 +42,9 @@ export async function phonePage(entry) {
   })
   const browser = await chromium.launch()
   return {
-    /** `world`: what the stand-in server answers from (window.world); `text`: the size of text people chose, 1 is usual. */
-    async open({ width = 390, height = 844, touch = true, world = {}, text = 1 } = {}) {
-      const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, reducedMotion: 'reduce' })
+    /** `world`: what the stand-in server answers from (window.world); `text`: the size of text people chose, 1 is usual; `motion`: things glide, as for someone who did not ask for less of it. */
+    async open({ width = 390, height = 844, touch = true, world = {}, text = 1, motion = false } = {}) {
+      const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, reducedMotion: motion ? 'no-preference' : 'reduce' })
       const page = await context.newPage()
       const errors = []
       page.on('pageerror', (error) => errors.push(error.message))

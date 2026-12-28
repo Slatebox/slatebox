@@ -7,16 +7,17 @@ import { test } from 'node:test'
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
 
-test('the conversation panel box carries aria-label "Message Slatebox" on the input itself, beside its visible label', () => {
+test('the conversation panel box carries aria-label "Message Slatebox" on the input itself', () => {
   const panel = read('web/app/imports/ui/components/ConversationPanel.jsx')
-  assert.match(panel, /<TextField inputRef=\{inputRef\} label="Message Slatebox"/)
-  assert.match(panel, /htmlInput: \{ maxLength, 'aria-label': 'Message Slatebox'/)
+  // Restated (chat that flows, 2026-12-26): the box is one card with its placeholder in it and no label over it; its name is on the input.
+  assert.match(panel, /<InputBase inputRef=\{inputRef\}/)
+  assert.match(panel, /inputProps=\{\{ 'aria-label': 'Message Slatebox'/) // (no maxLength since the box takes long words whole and says when they are too long)
   // the placeholder is the caller's and never stands in for the name
   assert.match(panel, /placeholder=\{placeholder\}/)
 })
 
 test('the scene conversation box has the same name', () => {
   const scene = read('web/app/imports/ui/components/SceneConversation.jsx')
-  assert.match(scene, /label="Message Slatebox"/)
-  assert.match(scene, /'aria-label':'Message Slatebox'/)
+  // Restated (chat that flows, 2026-12-26): it is the same box.
+  assert.match(scene, /<ConversationComposer /)
 })

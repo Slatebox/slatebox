@@ -143,6 +143,10 @@ export function createExecService({
     writableShareIds = null,
     // actions this run may not call, with why ({ actionId: words }): the server's own to set, like wallMs
     refuses = null,
+    // which web addresses it may have opened (addresses.mjs addressesTheyGave), and whether its record keeps its words (its code, what it
+    // says it is for, the text of its error): not when it was made from a file that is itself kept for a day. The server's own too.
+    addresses = null,
+    keepsWords = true,
     // a longer wall clock for one run, set only by the server for its own program (the conversation's
     // infographics.create: exec-chat.mjs); never read from a caller's input (actions/exec-run.mjs names its fields)
     wallMs = null,
@@ -166,7 +170,7 @@ export function createExecService({
         confirmation = { id: confirm, fingerprints: claimed.fingerprints || [], used: new Set() }
       }
       const ctx = gate.newContext({
-        execId, principal, surface, mode, execKey, codeSha256, intent, confirmation, writableShareIds, refuses,
+        execId, principal, surface, mode, execKey, codeSha256, intent, confirmation, writableShareIds, refuses, addresses,
       })
       // Every call the script starts is tracked until it settles, so a call still running when
       // the script ends is waited for (and listed), never lost from the answer or the record.
@@ -226,15 +230,15 @@ export function createExecService({
             tokenId: principal.tokenId || null,
             tokenName: principal.tokenName || null,
             surface,
-            intent: clip(intent, 200),
+            intent: keepsWords ? clip(intent, 200) : '',
             codeSha256,
             // The code that ran is codeSha256; the text kept has secret fields replaced.
-            code: redact(code),
+            ...(keepsWords && { code: redact(code) }),
             mode,
             execKeySha256: sha256(execKey),
             confirmId: confirm || null,
             status: output.status,
-            ...(output.error && { error: { code: output.error.code, message: clip(output.error.message, 500) } }),
+            ...(output.error && { error: { code: output.error.code, message: keepsWords ? clip(output.error.message, 500) : '' } }),
             calls: ctx.calls.slice(),
             pending: Object.fromEntries(stillPending.map(([seq, entry]) => [String(seq), entry.method])),
             counters: ctx.counters,

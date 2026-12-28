@@ -14,10 +14,11 @@ import { tidyText } from './personal-facts.mjs'
 import { sensitive, questionCount } from './interview.mjs'
 import { designHere } from './design/flag.mjs'
 import { infographicsHere } from './infographics/flag.mjs'
+import { WORDS_MAX, fitsWords } from './words-limit.mjs'
 
 export const START_LIMITS = Object.freeze({
   // what the person writes in one answer, and what the agent asks in one question
-  message: 1200,
+  message: WORDS_MAX,
   question: 400,
   // answers in one talk: from planBy the agent is asked for the plan, and no answer past `answers` is taken
   planBy: 6,
@@ -97,7 +98,7 @@ export class StartError extends Error {
   }
 }
 
-const said = (value, max) => typeof value === 'string' && value.trim().length > 0 && value.length <= max
+const said = (value, max) => typeof value === 'string' && value.trim().length > 0 && fitsWords(value, max)
 
 // What a plan may hold that the shared check (interview.mjs sensitive) reads as a person's own: a team's or a
 // group's numbers ("our income statement", "our savings target", "our debt and cash runway", "pay-per-click",
@@ -303,7 +304,7 @@ export const START_TALK_WORDS = Object.freeze({
   designLong: 'That is more than I can put on one {kind}. Send me the final words in one message of up to {max} characters, and I’ll use those.',
   guessOther: 'Something else',
   guessSkip: 'Skip',
-  outOfTurns: 'You’ve used today’s free agent turns. Everything on the canvas is saved.',
+  outOfTurns: 'You’ve used today’s free agent turns. Your words are saved here.',
   // a guest refused (out of turns, or at Build): the server put the job board their words name on the slate
   guestBoard: 'Here’s a board from what you said. Save your account to keep tailoring it.',
   // the agent could not answer (a junk answer twice, a timeout): the job board their words name instead of an error
@@ -326,6 +327,7 @@ export const START_TALK_WORDS = Object.freeze({
   autoBuild: 'Building it in {n}s. Type to change it first.',
   autoWent: 'You didn’t answer, so I went ahead with what you said. Tell me more any time.',
   autoHold: 'Not yet',
+  full: 'That is all I need to ask. Build it, and go on from there.',
 })
 
 /** How long the start conversation waits before it goes on by itself (growth tick 61), in seconds. */

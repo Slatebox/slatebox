@@ -2,6 +2,7 @@ import { addMapToken, applyMapObjectEdit } from '../../imports/api/common/map-ob
 import { addWorkshopBranch, validateWorkshop, workshopCandidate } from 'slateboxjs/workshops/model'
 import { moveAnywayProposal } from '../../imports/api/common/move-anyway.mjs'
 import { codePromptText, promptText } from '../ai-control/prompts/index.mjs'
+import { MESSAGE_MAX, fitsWords } from '../../imports/api/common/words-limit.mjs'
 
 const short = (maxLength = 80) => ({ type: 'string', minLength: 1, maxLength })
 const action = (type, fields) => ({
@@ -28,10 +29,10 @@ export const mapChangeTool = {
 export const mapChatTool = () => ({ ...mapChangeTool, description: promptText('tool.propose_map_edits') })
 /** The map chat's instructions (workshop.map.system). */
 export const mapChatInstructions = () => promptText('workshop.map.system')
-const text = (value, limit) => typeof value === 'string' && value.trim().length > 0 && value.length <= limit
+const text = (value, limit) => typeof value === 'string' && value.trim().length > 0 && fitsWords(value, limit)
 export function mapChatHistory(history) {
   if (!Array.isArray(history) || history.length > 12 || history.some(turn =>
-    !['user', 'assistant'].includes(turn?.role) || !text(turn.content, 1200))) throw new Error('Invalid conversation history.')
+    !['user', 'assistant'].includes(turn?.role) || !text(turn.content, turn.role === 'user' ? MESSAGE_MAX : 1200))) throw new Error('Invalid conversation history.')
   return history.map(({role, content}) => ({role, content}))
 }
 export function prepareMapReply(input, original) {

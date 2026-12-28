@@ -167,7 +167,8 @@ test('own words route first-match-wins', () => {
   assert.equal(route('Clean the garage').route, 'phrase')
   assert.equal(route('x'.repeat(80)).title.length <= 60, true)
   assert.throws(() => route(''))
-  assert.throws(() => route('x'.repeat(1201)))
+  assert.equal(route('x'.repeat(6000)).route, 'phrase') // Restated (6,000 characters, 2026-12-26)
+  assert.throws(() => route('x'.repeat(6001)))
   assert.equal(firstTextPlan('Sort our customer interview notes').creationBrief, 'Sort our customer interview notes')
 })
 
@@ -368,13 +369,14 @@ test('a preview says what Keep does: rebuilt in place, beside the board, or a ro
   assert.equal(drawingHeading({ mode: 'play', replace: true, labels: [] }), 'This board, rebuilt from your words')
   assert.equal(drawingHeading({ mode: 'play', beside: true, title: '$1.2M budget', labels: [] }), '$1.2M budget, beside the board')
   assert.equal(drawingHeading({ mode: 'play', component: 'retro', title: 'Retro', labels: [] }), 'Retro, beside the board')
-  assert.equal(drawingHeading({ mode: 'play', labels: ['A'] }), 'Interactive route')
-  assert.equal(drawingHeading({ labels: ['A'] }), '1 note for the slate')
+  // Restated (chat that flows, 2026-12-26): the card says in plain words what was made.
+  assert.equal(drawingHeading({ mode: 'play', labels: ['A', 'B'] }), 'A route you can play: A → B')
+  assert.equal(drawingHeading({ labels: ['A'] }), '1 note')
   assert.match(previewKeepSentence({ replace: true, canvas: { workshop: { kind: 'launch-plan', clock: { origin: '2026-11-30' } } } }), /rebuild this board/)
 })
 
 test('a ?say= link that ends in a space keeps one, so typing straight on starts a new word', async () => {
-  const { linkedWords, LINKED_WORDS_MAX } = await import('../web/app/imports/api/common/first-slate-route.mjs')
+  const { linkedWords } = await import('../web/app/imports/api/common/first-slate-route.mjs')
   // slatebox.com/product/infographics: "Make an infographic" opens /new?say=Make%20an%20infographic%20about%20; the
   // field was filled with "...about" and typing "how" gave "abouthow"
   const said = linkedWords('?say=Make%20an%20infographic%20about%20')
@@ -387,15 +389,13 @@ test('a ?say= link that ends in a space keeps one, so typing straight on starts 
   // leading space still goes; no trailing space means none is added; whitespace alone is still nothing
   assert.equal(linkedWords('?say=%20%20plan%20a%20retro'), 'plan a retro')
   assert.equal(linkedWords('?say=%20%20'), '')
-  // a link cut to the field's length gains no space it never asked for, and never runs past the field
-  const long = linkedWords('?say=' + 'x '.repeat(2000))
-  assert.ok(long.length <= LINKED_WORDS_MAX)
-  assert.ok(!long.endsWith(' '))
+  // a long link is not cut: the field holds all of it and says when it is too long (words-limit.mjs)
+  assert.equal(linkedWords('?say=' + 'x '.repeat(4000)), 'x '.repeat(4000))
 })
 
 test('a link that says what they want (?say=) opens the first run with their words filled in, never sent', async () => {
-  const { creationRoute, linkedWords, LINKED_WORDS_MAX } = await import('../web/app/imports/api/common/first-slate-route.mjs')
-  // the words: ?say=, else ?q=; trimmed; a line break stays, other control characters go; cut to the field's length
+  const { creationRoute, linkedWords } = await import('../web/app/imports/api/common/first-slate-route.mjs')
+  // the words: ?say=, else ?q=; trimmed; a line break stays, other control characters go; none are cut
   assert.equal(linkedWords('?say=plan%20our%20team%20retro'), 'plan our team retro')
   assert.equal(linkedWords('say=Plan+a+launch'), 'Plan a launch')
   assert.equal(linkedWords('?q=mind%20map%20of%20my%20thesis&utm_source=chatgpt.com'), 'mind map of my thesis')
@@ -404,8 +404,7 @@ test('a link that says what they want (?say=) opens the first run with their wor
   assert.equal(linkedWords('?say=%20%20'), '')
   assert.equal(linkedWords(''), '')
   assert.equal(linkedWords(), '')
-  assert.equal(linkedWords('?say=' + 'x'.repeat(5000)).length, LINKED_WORDS_MAX)
-  assert.equal(LINKED_WORDS_MAX, 1200)
+  assert.equal(linkedWords('?say=' + 'x'.repeat(7000)).length, 7000)
   // the route: the first run, even for a member or someone who answered before (their words are the point)
   assert.equal(creationRoute({ search: '?say=plan%20a%20retro' }), 'first')
   assert.equal(creationRoute({ search: '?say=plan%20a%20retro', member: true }), 'first')
@@ -471,8 +470,8 @@ test('launch-day welcome: Show HN and Product Hunt arrivals are greeted by name,
   // its first line on the slate says hello; every other first-run slate keeps the usual line
   assert.equal(firstRunGreeting({ welcome: 'hn' }), 'Welcome, Hacker News. This slate is live and yours, no sign-up needed. Try a starter, or just say what to change.')
   assert.match(firstRunGreeting({ welcome: 'producthunt' }), /^Welcome, Product Hunt\. /)
-  // the ecosystem page: a starter here fills the box (it does not draw by itself), so the line says to press Preview changes
-  assert.equal(firstRunGreeting({ welcome: 'hn', key: 'welcome.ecosystem' }), 'Welcome, Hacker News. This slate is live and yours, no sign-up needed. Click a chip on the page and the agent draws it beside the page, or pick a starter here and press Preview changes.')
+  // the ecosystem page: a starter here fills the box (it does not draw by itself), so the line says to press Send (Restated, chat that flows, 2026-12-26: the box's button is Send)
+  assert.equal(firstRunGreeting({ welcome: 'hn', key: 'welcome.ecosystem' }), 'Welcome, Hacker News. This slate is live and yours, no sign-up needed. Click a chip on the page and the agent draws it beside the page, or pick a starter here and press Send.')
   assert.equal(firstRunGreeting({ key: 'ship.team' }), FIRST_RUN_GREETING)
   assert.equal(firstRunGreeting({ welcome: 'other' }), FIRST_RUN_GREETING)
   assert.equal(firstRunGreeting(null), FIRST_RUN_GREETING)

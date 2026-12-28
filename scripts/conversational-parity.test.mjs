@@ -217,5 +217,5 @@ test('every chat on a slate (the slate\'s Ask Slatebox and a board\'s chat) read
   // a board's chat asks the router before its own edits and the board editor's agent
   const board = readFileSync(new URL('web/app/imports/ui/components/workshop/WorkshopConversation.jsx', root), 'utf8')
   const submit = board.slice(board.indexOf('async function submit('))
-  assert.ok(submit.indexOf('intentRouter.current.route(said') < submit.indexOf('await propose(message, target)'))
+  assert.ok(submit.indexOf('intentRouter.current.route(said') < submit.indexOf('propose(text, target)')) // Restated (chat that flows, 2026-12-26)
 })

@@ -106,7 +106,7 @@ test('the board chat reads the router after feedback and before the library, the
   const route = at('intentRouter.current.route(said, { board: model, boardOwns: boardReads')
   assert.ok(at('await loadGrammar()') < route, 'the board\'s sentences are loaded before routing')
   assert.ok(at('isFeedbackRequest(said)') < route, 'feedback first')
-  for (const later of ['lib?.catalogAddRequest(said)', 'pickBoard(boards, said', 'await drawOnSlate(said)', 'await propose(message, target)'])
+  for (const later of ['lib?.catalogAddRequest(said)', 'pickBoard(boards, said', 'drawOnSlate(text)', 'propose(text, target)']) // Restated (chat that flows, 2026-12-26): both stand in one `ask`
     assert.ok(route < at(later), `router before ${later}`)
   // its cards are the slate's own: the routed turn renders RoutedIntentCard, which uses Ask Slatebox's card modules
   assert.match(src, /<RoutedIntentCard routed=\{turn\.routed\}/)

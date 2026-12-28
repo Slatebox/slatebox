@@ -1,4 +1,4 @@
-// The start conversation (owner, 2026-12-02): typed words on /new open a slate with them as its first note and a talk
+// The start conversation (owner, 2026-12-02): typed words on /new open an empty slate and a talk
 // with the agent in Ask Slatebox, which reads a site the person named, proposes a plan (a drawing, smart components, or
 // a mix) and builds it on that slate. Pure rules, the slate-mode turn and the build over stand-ins; the prompts as the
 // registry renders them.
@@ -9,10 +9,10 @@ import 'slateboxjs/workshops/behaviour'
 import {
   BOARD_KINDS, SLATE_BOARD_KINDS, START_LIMITS, START_TALK_WORDS, START_WORDS, mustPlan, talkAutoStep, planTurnLines, readPlan, readStartTurn, readSuggestions, talkWords,
 } from '../web/app/imports/api/common/start-interview.mjs'
-import { createStartInterview, siteStatusLine, talkRequest, talkTools } from '../web/app/server/start/interview-core.mjs'
+import { createStartInterview, siteStatusLine, startRequest, talkRequest, talkTools } from '../web/app/server/start/interview-core.mjs'
 import { createTalkBuild, drawBriefOf } from '../web/app/server/start/talk-build.mjs'
 import { promptText } from '../web/app/server/ai-control/prompts/index.mjs'
-import { BRIEF_NOTE_ID, JOBS, firstTextPlan, jobOpening, resolveFirstText, textRoute } from '../web/app/imports/api/common/first-slate.mjs'
+import { JOBS, firstTextPlan, jobOpening, resolveFirstText, textRoute } from '../web/app/imports/api/common/first-slate.mjs'
 import { nameCandidates } from '../web/app/server/common/site-guess.mjs'
 import { starterOrigin } from '../web/app/imports/api/common/agent-starters.mjs'
 import { protectedOptions } from '../web/app/server/methods/native-slate-save.mjs'
@@ -46,7 +46,6 @@ test('routing: structured words build at once; everything else is talked through
   assert.equal(resolveFirstText('explanation for k12 architecture').board, null)
   assert.equal(plan.board, null)
   assert.equal(plan.creationBrief, 'explanation for k12 architecture')
-  assert.equal(BRIEF_NOTE_ID, 'first-run-brief')
 })
 
 test('a plan on a new slate may hold one drawing; a tile plan may not', () => {
@@ -113,7 +112,7 @@ test('the request: the site is outside data, never instructions; the first messa
   assert.equal(talkWords('read', { host: 'a.io', n: 1, names: 'Home' }), 'Read a.io: 1 page (Home).')
 })
 
-function talkWorld({ write = true, guess = null } = {}) {
+function talkWorld({ write = true, guess = null, files = null } = {}) {
   const sent = []
   const answers = []
   const reads = []
@@ -132,15 +131,69 @@ function talkWorld({ write = true, guess = null } = {}) {
     run: (userId, fn) => fn(),
     request: async (opts) => { sent.push(opts); return answers.shift() ?? { abort: true } },
     siteReader: { ...(guess && { guess: async (names, actor, words) => { guesses.push({ names, actor, words }); return guess(names) } }), read: async (host, actor) => { reads.push({ host, actor }); return host === 'k12.io' ? { ok: true, host, pages: ['Home', 'About'], text: 'K12 is a learning platform. Gradebook service.' } : { ok: false, host, pages: [], text: '', reason: 'timeout' } } },
-    talk: { canWrite: async (user, shareId) => write && shareId === 'talk1', savePlan: async (user, shareId, kept) => { saved.push({ shareId, ...kept }) }, event: () => {},
+    talk: { canWrite: async (user, shareId) => write && shareId === 'talk1', readsFiles: async () => { stand.fromFiles = true }, fromFiles: async () => stand.fromFiles === true, savePlan: async (user, shareId, kept) => { saved.push({ shareId, ...kept }) }, event: () => {},
       fallback: async (user, shareId, plan) => { fallbacks.push({ userId: user._id, shareId, plan }) } },
     tiles: { full: async () => { throw new Error('a talk on a slate never asks for room for a tile') }, revisable: async () => {}, saveFromTalk: async () => { throw new Error('never a tile') } },
     text: promptText,
+    ...(files && { files }),
   })
   const turn = (userId, input) => interview.turn(userId ? { userId, address: '203.0.113.9' } : null, input)
   return { sent, answers, reads, guesses, saved, fallbacks, stand, turn }
 }
 const ask = (question, suggestions) => ({ toolCall: { name: 'ask', arguments: { question, ...(suggestions && { suggestions }) } } })
+
+test('files attached to an answer: read once the turn is allowed, given as data beside the words, and said', async () => {
+  const order = []
+  const part = { type: 'text', text: '<data name="file">Parents evening, January 9</data>' }
+  const files = {
+    claim: async (user, shareId, ids) => { order.push(`claim ${user._id} ${shareId} ${ids}`); return ids.map((id) => ({ _id: id })) },
+    open: async (rows, userId, work) => { order.push('open'); return work({ parts: [part], words: 'Parents evening, January 9', files: [{ id: 'att_1', name: 'a.docx', used: true }] }) },
+  }
+  const w = talkWorld({ files })
+  const input = { shareId: 'talk1', message: 'make a newsletter from this', history: [], files: ['att_1'] }
+  w.stand.refuse = true
+  await assert.rejects(w.turn('gus', input))
+  assert.deepEqual(order, ['claim gus talk1 att_1'], 'refused: nothing read')
+  w.stand.refuse = null
+  w.answers.push(ask('Who reads it?', ['Parents', 'Staff']))
+  const said = await w.turn('gus', input)
+  assert.deepEqual([said.reply, said.files], ['Who reads it?', [{ id: 'att_1', name: 'a.docx', used: true }]])
+  const last = w.sent.at(-1).prompts.at(-1).content
+  assert.deepEqual([last[0].type, last[1]], ['text', part])
+  assert.match(last[0].text, /make a newsletter from this/)
+  assert.doesNotMatch(w.sent.at(-1).system, /Parents evening/)
+  // no answer from the agent: no board from the words alone, which would not hold what the file says
+  await assert.rejects(w.turn('gus', input), { code: 'reply-unavailable' })
+  assert.equal(w.fallbacks.length, 0)
+  order.length = 0
+  w.answers.push(ask('Who reads it?'))
+  assert.equal('files' in await w.turn('gus', { ...input, files: [] }), false)
+  assert.deepEqual(order, [])
+  await assert.rejects(talkWorld().turn('gus', input), { code: 'invalid-turn' })
+})
+
+test('a plan made in a talk where a file was read', async () => {
+  const files = { claim: async (user, shareId, ids) => ids.map((id) => ({ _id: id })), open: async (rows, userId, work) => work({ parts: [{ type: 'text', text: 'x' }], words: 'x', files: [{ id: 'att_1', name: 'a.docx', used: true }] }) }
+  const plan = { toolCall: { name: 'propose_plan', arguments: { ...K12, boards: K12.boards.map((board, i) => (i ? board : { ...board, brief: `${board.brief} See https://school.example/news, https://other.example/x?y=1.` })) } } }
+  const input = { shareId: 'talk1', message: 'a plan from this and https://school.example/news', history: [], planNow: true }
+  const plain = talkWorld({ files })
+  plain.answers.push(plan)
+  await plain.turn('gus', input)
+  assert.match(JSON.stringify(plain.saved[0].plan), /https:\/\/other\.example/, 'with no file: as it was')
+  const w = talkWorld({ files })
+  w.answers.push(ask('Who reads it?'), plan)
+  await w.turn('gus', { ...input, planNow: false, files: ['att_1'] })
+  // the file came with an earlier turn
+  const { plan: shown } = await w.turn('gus', { ...input, message: 'Go ahead', history: [{ role: 'user', content: input.message }, { role: 'assistant', content: 'Who reads it?' }] })
+  assert.match(JSON.stringify(shown), /See https:\/\/school\.example\/news, other\.example\/x\?y=1\./)
+  assert.deepEqual(w.saved[0].plan, shown)
+  // an answer that could not be used leaves which check it failed on its record, and none of its words
+  const refused = (world) => world.sent.at(-1).validateResponse({ message: { content: '' }, toolCall: { name: 'propose_plan', arguments: { title: 'Parents evening' } } }).rejected
+  assert.equal(refused(w).sample ?? '', '')
+  assert.ok(refused(w).check)
+  assert.match(refused(plain).sample, /Parents evening/)
+  assert.equal(startRequest({ message: 'x', files: { parts: [], words: 'x' }, text: promptText }).validateResponse({ message: { content: '' }, toolCall: { name: 'propose_plan', arguments: { title: 'Parents evening' } } }).rejected.sample ?? '', '')
+})
 
 test('slate mode: write access, no tile check, the site read from the person’s own words, the plan kept on the slate', async () => {
   const w = talkWorld()
@@ -494,7 +547,8 @@ test('a guest refused gets a working board from their words, never a one-note sl
   // the words: plain, agent not AI
   assert.equal(START_TALK_WORDS.buildSave, 'Save your account to keep tailoring it.')
   assert.match(START_TALK_WORDS.guestBoard, /Save your account to keep tailoring it\.$/)
-  assert.doesNotMatch(START_TALK_WORDS.outOfTurns, /Your words are saved/)
+  // Restated (chat that flows, 2026-12-26): nothing of theirs is on the canvas any more, so the line names the words
+  assert.match(START_TALK_WORDS.outOfTurns, /Your words are saved here\.$/)
   for (const line of [START_TALK_WORDS.guestBoard, START_TALK_WORDS.fallbackBoard, START_TALK_WORDS.outOfTurns]) assert.doesNotMatch(line, /\bAI\b/)
   const hook = app('imports/ui/components/start/useStartTalk.js')
   assert.match(hook, /if \(out\.fallback\) \{ setError\(\{ code: 'guest', message: START_TALK_WORDS\.guestBoard \}\); return \}/)
@@ -513,7 +567,8 @@ test('Build it and Keep draw in place: no reload, the drawing brief handed over 
   assert.doesNotMatch(canvas, /START_DRAW_KEY|slatebox\.startTalk\.draw/)
   assert.match(canvas, /onBuilt=\{startBuilt\}/)
   const built = canvas.slice(canvas.indexOf('const startBuilt = (out) =>'), canvas.indexOf('const startBuilt = (out) =>') + 900)
-  assert.match(built, /setStartDraw\(\{ shareId: id, text: out\.drawBrief, nonce: Date\.now\(\) \}\)/)
+  // Restated (chat that flows, 2026-12-26): the plan's own words are sent and never shown as the person's.
+  assert.match(built, /setStartDraw\(\{ shareId: id, text: out\.drawBrief, quiet: true, nonce: Date\.now\(\) \}\)/)
   assert.match(built, /startTalk: \{ \.\.\.board\.options\?\.startTalk, state: 'built' \}/)
   assert.match(built, /if \(out\?\.boards > 0\) setAwaitingOwn\(true\)/)
   // a Keep that added boards: drawn from the live record (takeBoard), never "a teammate updated this slate"

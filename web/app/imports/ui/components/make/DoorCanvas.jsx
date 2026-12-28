@@ -25,8 +25,10 @@ import { addNoteInView } from '../../common/newNote.mjs'
 import { showPage } from '../../common/showPage.mjs'
 import { CARD } from '../../../api/common/card-tokens.mjs'
 import MakeBox from './MakeBox'
+import useChatFiles, { notUp } from '../useChatFiles'
 import { MakeTiles } from './MakeTile'
 import useDoor from './useDoor.mjs'
+import { tooLongBy } from '../../../api/common/words-limit.mjs'
 
 /** A design picked in the pane, put on the slate once. */
 function useStarter(slate) {
@@ -96,8 +98,10 @@ function Card({ slate, canvasId, phone, canPick }) {
   // an empty slate was asked for with Ask Slatebox closed: this box is where they type next
   useEffect(() => { if (typesNext(make)) { setMake(null); inputRef.current?.focus() } }, [make?.at]) // eslint-disable-line react-hooks/exhaustive-deps
   const door = useDoor({ text, user, count: 6, across: 3 })
-  const hand = (make, words) => setMake({ make, text: words, via: 'card', at: Date.now() })
-  const pick = (row) => hand(row.id, BOARD_ENTRY[row.id] ? '' : text.trim())
+  const files = useChatFiles()
+  const hand = (make, words) => { const batch = files.take(); setMake({ make: batch ? null : make, text: words, via: 'card', at: Date.now(), ...(batch && { files: batch }) }) }
+  // (with a file that did not go up nothing is made: the box says so)
+  const pick = (row) => (notUp(files.items) ? inputRef.current?.form?.requestSubmit() : !BOARD_ENTRY[row.id] && tooLongBy(text) ? inputRef.current?.focus() : hand(row.id, BOARD_ENTRY[row.id] ? '' : text.trim()))
   return <Box data-slate-welcome="card" sx={{ ...layer, containerType: 'size', ...(phone && { p: 1.5 }) }}>
     {/* nothing to zoom and nothing to undo yet: on a phone those buttons would lie over the card */}
     {phone && <GlobalStyles styles={{ '.sb-undo-redo, .slatebox-zoom-slider': { visibility: 'hidden !important' } }} />}
@@ -105,7 +109,7 @@ function Card({ slate, canvasId, phone, canPick }) {
       borderRadius: '20px', border: 1, borderColor: 'divider', bgcolor: 'background.paper', color: 'text.primary', boxShadow: (theme) => (theme.palette.mode === 'dark' ? '0 18px 48px rgb(0 0 0 / 45%)' : '0 18px 48px rgb(25 53 41 / 12%)') }}>
       <Typography component="h2" sx={{ fontWeight: 800, fontSize: phone ? 22 : 28, letterSpacing: '-.025em', lineHeight: 1.15, mb: 1.5, textAlign: canPick ? 'left' : 'center' }}>{canPick ? DOOR.question : 'Your slate is ready'}</Typography>
       {canPick && <>
-        <MakeBox text={text} onText={setText} inputRef={inputRef} ready={Boolean(text.trim())} onSubmit={() => hand(door.kinds[0] ?? null, text.trim())} button={!phone} />
+        <MakeBox text={text} onText={setText} inputRef={inputRef} files={files} ready={Boolean(text.trim()) || files.items.length > 0} onSubmit={() => hand(door.kinds[0] ?? null, text.trim())} button={!phone} />
         <Box sx={{ mt: 1.5 }}><MakeTiles label={DOOR.question} rows={door.rows.filter(({ id }) => id !== 'empty').slice(0, 6)} on={door.kinds} last={door.last} dense cols="repeat(3, minmax(0, 1fr))" onPick={pick} /></Box>
       </>}
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: canPick ? 'space-between' : 'center', gap: 1, mt: 1.5 }}>

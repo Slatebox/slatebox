@@ -30,7 +30,8 @@ registerHooks({
 })
 
 const goals = await import('../web/app/imports/api/common/start-goals.mjs')
-const { START_GOALS, SHOWN_GOALS, startGoals, startGoal, goalMessage, infographicAsk, makeRequest, MAKES, listedMakes, DOC_QUESTIONS, GOAL_ANSWER_MAX } = goals
+const { START_GOALS, SHOWN_GOALS, startGoals, startGoal, goalMessage, infographicAsk, makeRequest, MAKES, listedMakes, DOC_QUESTIONS } = goals
+const { MESSAGE_MAX, WORDS_MAX } = await import('../web/app/imports/api/common/words-limit.mjs')
 const { matchChatIntent, intentReply } = await import('../web/app/imports/api/common/chat-intents/index.mjs')
 const { courseBuilderLink } = await import('../web/app/imports/api/common/chat-intents/course.mjs')
 const { matchSharePresent } = await import('../web/app/imports/api/common/chat-intents/share-present.mjs')
@@ -221,31 +222,35 @@ test('the conversation wires it: the question is Slatebox\'s turn, the answer go
   // (start-goals.mjs infographicStartChipOn; scripts/start-goals-infographic-gate.test.mjs).
   assert.match(view, /infographics=\{infographicsHere\(\) && infographicStartChipHere\(\)\}/)
   assert.match(view, /data-goal-asked=\{goal\.id\}/)
-  assert.match(view, /const said=goalMessage\(goal\.id,text\)/)
+  // Restated (chat that flows, 2026-12-26): the goal's words are sent, the person's own are shown.
+  assert.match(view, /const goes=goalMessage\(goal\.id,words\)\n\s*setGoal\(null\)\n\s*return ask\(goes,\{shown:words\}\)/)
   // Restated (designs by talking, 2026-12-22): a change to a page of a design is the design's own words first, so nothing else is made of it.
-  assert.match(view, /const made=changed \? \{draw:changed\.send \|\| message\} : board\.library\?\.mode==='build' \? null : makeRequest\(message,\{empty\}\)/, 'never on a board builder slate')
-  assert.match(view, /const via=made \? 'canvasConversation' : methodsFor\(message,board\)/, 'the words a person typed choose the path')
+  assert.match(view, /changed \? \{draw:changed\.send \|\| message\} : board\.library\?\.mode==='build' \? null : makeRequest\(message,\{empty\}\)/, 'never on a board builder slate')
+  assert.match(view, /const via=revising \? revising\.via : files\?\.length \? methodsFor\(message,board\) : made \? 'canvasConversation' : methodsFor\(message,board\)/, 'the words a person typed choose the path')
   assert.match(view, /if\(draft\.present\) remember\(\{id:'present-'\+draft\.id[^\n]*intent:'present\.create',params:draft\.present,typed:true/)
   assert.match(view, /present:\{brief:made\.brief,\.\.\.\(made\.style && \{style:made\.style\}\)/, 'its topic, and the style its words name')
-  // a document: a diagram (the agent reads it), an infographic (only where on) or a presentation
-  assert.match(view, /Turn a picture or document into/)
-  assert.match(view, /\{infographicsHere\(\) && infographicStartChipHere\(\) && <Button size="small" data-from-document-goal="infographic"/)
-  assert.match(view, /data-from-document-goal="presentation"/)
+  // Restated (chat that flows, 2026-12-26): a picture or a document comes by the paperclip, and what to make of it is asked in the talk
+  // (chat-flow.test.mjs has the answers); an infographic only where on.
+  assert.match(view, /fileQuestion\(batch\.files,\{charts:infographicsHere\(\) && infographicStartChipHere\(\)\}\)/)
+  assert.match(view, /<ConversationComposer [\s\S]{0,400}?files=\{files\}/)
 })
 
-test('answers the goals invite stay whole: a topic that says "course", a pasted document, the 1,200-character turn', () => {
+test('answers the goals invite stay whole: a topic that says "course", a pasted document, the longest one', () => {
   // a topic that only says the word is still a topic: it reaches the course builder, never a drawing
   for (const answer of ['Golf courses for beginners', 'how university courses are accredited'])
     assert.equal(matchChatIntent(goalMessage('course', answer))?.intent, 'courses.fromTopic', answer)
   assert.equal(goalMessage('course', 'build a course on onboarding'), 'build a course on onboarding', 'an ask said whole goes as typed')
-  // the box holds the words Slatebox adds: no answer it accepts makes a turn the server refuses (over 1,200)
-  const doc = ('Our plan covers hiring on time, budget for the team, and the roadmap of the product. ').repeat(20).slice(0, GOAL_ANSWER_MAX)
-  for (const id of ['infographic', 'presentation', 'course']) assert.ok(goalMessage(id, doc).length <= 1200, id)
-  assert.ok(goalMessage('infographic', 'x'.repeat(5000)).length <= 1200)
+  // a message holds the words Slatebox adds beside the longest answer: none the box accepts makes a turn the server refuses
+  const doc = ('Our plan covers hiring on time, budget for the team, and the roadmap of the product. ').repeat(80).slice(0, WORDS_MAX)
+  for (const id of ['infographic', 'presentation', 'course']) {
+    assert.ok(goalMessage(id, doc).endsWith(doc.trim()), id)
+    assert.ok(goalMessage(id, doc).length <= MESSAGE_MAX, id)
+  }
   // a pasted document is presented from its start, not from whatever followed its last "on" or "of"
   const made = makeRequest(goalMessage('presentation', doc), { empty: true })
   assert.equal(made?.kind, 'presentation')
   assert.ok(made.brief.startsWith('Our plan covers hiring'), made.brief.slice(0, 60))
   assert.ok(made.draw.includes('Our plan covers hiring'))
-  assert.ok(made.draw.length <= 1200, 'the drawing request is one turn')
+  assert.ok(made.draw.includes(doc.trim().slice(-200).replace(/[.\s]+$/, '')), 'to its last words')
+  assert.ok(made.draw.length <= MESSAGE_MAX, 'the drawing request is one turn')
 })

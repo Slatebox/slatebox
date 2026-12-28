@@ -309,7 +309,9 @@ test('with the design studio off the refusals are the ones from before it', asyn
   assert.equal(off({ selfHosted: true, aiOn: true, guest: true }), 'Drafting from a request is for signed-in members of this install. Sign in to use it.')
   assert.equal(off({ selfHosted: false }), 'AI drafting is not available just now. Try again in a moment.')
   assert.match(off({ selfHosted: true, picture: true }), /^Drawing a picture needs the agent/)
-  const method = readFileSync(new URL('../web/app/server/methods/canvas-conversation.js', import.meta.url), 'utf8')
+  // one answer, for a message and for a file attached to one: both ask no-agent.js
+  assert.match(readFileSync(new URL('../web/app/server/methods/canvas-conversation.js', import.meta.url), 'utf8'), /const noAgentHere = async \(asked\) => noAgentFor\(await Meteor\.userAsync\(\), asked\)/)
+  const method = readFileSync(new URL('../web/app/server/methods/no-agent.js', import.meta.url), 'utf8')
   assert.match(method, /draftingRefusal\(\{[^\n]*studio: designHere\(\) \}\)/)
 })
 
@@ -332,7 +334,10 @@ test('a described board with no AI is refused with the real reason, never drawn 
   const method = readFileSync(new URL('../web/app/server/methods/canvas-conversation.js', import.meta.url), 'utf8')
   const gate = method.indexOf("if (!canGenerate && !lines && (change || besidePage || wanted || read !== 'notes' || needsDrafting(message) || drawsRequestAsNote(message) || designNamed)) {")
   assert.ok(gate > 0, 'the no-AI gate covers a described board')
-  assert.ok(gate < method.indexOf('conversation.preview({'), 'refused before the direct path draws')
+  // Restated (chat that flows, 2026-12-26): a waiting preview changed by words has a call of its own, refused before it too.
+  const revise = method.indexOf('async function revised('), refused = method.indexOf('if (!canGenerate) await refuse()\n', revise)
+  assert.ok(revise > 0 && refused > revise && refused < method.indexOf('conversation.preview({', revise), 'and so is a change to a preview')
+  assert.ok(gate < method.lastIndexOf('conversation.preview({'), 'refused before the direct path draws')
   assert.match(method.slice(gate, gate + 600), /throw new Meteor\.Error\(\.\.\.refusalErrorArgs\(refusal\)\)/)
   // Beside a page of a design nothing that was only said becomes a note either; steps with arrows, and notes asked for, still do.
   const { drawnAsTyped } = await import('../web/app/imports/api/common/native-canvas-conversation.mjs')
@@ -340,5 +345,5 @@ test('a described board with no AI is refused with the real reason, never drawn 
   for (const message of ['Intake → Review → Reply', 'Intake -> Review', 'draw a flow from idea to launch', 'make a mind map of the venue']) assert.equal(drawnAsTyped(message), true, message)
   for (const message of ['Mia, Leo and Ana', 'we moved it because of the rain', 'noon', 'no date yet', 'add a chair', 'make it a story']) assert.equal(drawnAsTyped(message), false, message)
   // a guest where a model is connected is told to sign in, not that the server has none
-  assert.match(method, /const aiOn = selfHosted && \([^\n]*isAnonymous && await resolveRequestConnection\(\{ feature: 'workshop'/)
+  assert.match(readFileSync(new URL('../web/app/server/methods/no-agent.js', import.meta.url), 'utf8'), /const aiOn = selfHosted && \([^\n]*isAnonymous && await resolveRequestConnection\(\{ feature: 'workshop'/)
 })

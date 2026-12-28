@@ -24,10 +24,11 @@ test('with the gate off the first turn offers no infographic goal; with it on (a
   assert.ok(!ids({ infographics: false && infographicStartChipOn({ env: 'test' }) }).includes('infographic'), 'infographics off still hides it')
 })
 
-test('both infographic chips in the conversation read the gate', () => {
+test('the infographic goal of the conversation and the answer for a file both read the gate', () => {
   const page = readFileSync(new URL('../web/app/imports/ui/components/NativeCanvasConversation.jsx', import.meta.url), 'utf8')
   assert.match(page, /infographics=\{infographicsHere\(\) && infographicStartChipHere\(\)\}/, 'the first turn goals')
-  assert.match(page, /\{infographicsHere\(\) && infographicStartChipHere\(\) && <Button size="small" data-from-document-goal="infographic"/, 'Turn a document into an infographic')
+  // Restated (chat that flows, 2026-12-26): a document comes by the paperclip; an infographic of its numbers is offered under the same gate.
+  assert.match(page, /fileQuestion\(batch\.files,\{charts:infographicsHere\(\) && infographicStartChipHere\(\)\}\)/, 'what to do with a file')
 })
 
 // Restated (released 2026-12-06, owner/coordinator decision, train c11 t3, with fix/infographic-keep): the 8 built-in

@@ -43,7 +43,7 @@ function inputOf(req) {
 }
 
 /** The size it says; null when it says none (a proxy that sends it on in pieces). */
-function sizeOf(req) {
+export function sizeOf(req) {
   const said = req.get('content-length')
   if (said === undefined) return null
   const size = Number(said)
@@ -53,7 +53,7 @@ function sizeOf(req) {
 }
 
 /** The body: into one piece of memory of its size, or put together where it says none. */
-const bytesOf = (req, size) => new Promise((resolve, reject) => {
+export const bytesOf = (req, size) => new Promise((resolve, reject) => {
   const bytes = size === null ? null : Buffer.allocUnsafeSlow(size)
   const parts = []
   let at = 0
@@ -70,7 +70,7 @@ const bytesOf = (req, size) => new Promise((resolve, reject) => {
 })
 
 /** One answer, however long it takes: after quietMs its head and a space, then a space every beatMs, then its words. */
-function answering(req, res, { quietMs, beatMs }) {
+export function answering(req, res, { quietMs, beatMs } = IMPORT_ROAD) {
   let beat = null
   const quiet = setTimeout(() => {
     if (res.headersSent || res.destroyed) return

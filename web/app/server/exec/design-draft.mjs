@@ -62,20 +62,21 @@ function placeOn(board) {
 }
 
 /** The designs of one request: { settled, place, read }. `settled`: the kinds the start conversation's agent named (["flyer"]), or null. */
-export function createDesigns({ message, board = null, history = [], settled = null, now = new Date() }) {
-  const context = (labels) => { const design = designOf(labels); return design && { ...designContext(design, message, board, now, history), labels: [labels].flat() } }
+export function createDesigns({ message, board = null, history = [], settled = null, now = new Date(), files = null }) {
+  const context = (labels) => { const design = designOf(labels); return design && { ...designContext(design, message, board, now, history, files), labels: [labels].flat() } }
   const size = sizeAsked(message)
   return { settled: settled ? context(settled) : null, place: { ...placeOn(board), ...(size && { width: size.width, height: size.height }) }, read: context }
 }
 
 /** What a design's drawing keeps to: designSpec, their words turn by turn, its place. */
-export function designContext(design, message, board = null, now = new Date(), history = []) {
+// files: what is attached to the message ({ words, seen: the names of those only the agent can read, a picture or a PDF }): given too
+export function designContext(design, message, board = null, now = new Date(), history = [], files = null) {
   const { turns, site } = briefTurns(message)
   const spec = designSpec(turns, design, now)
   const { id, x, y } = placeOn(board)
   // what they said before, what their site says, and what the slate says already was given too
   const earlier = (history ?? []).map((turn) => turn?.message).filter((text) => typeof text === 'string')
-  const base = { ...spec, turns, words: turns.join('\n'), before: [...earlier, ...turns.slice(0, -1)].join('\n'), known: [site, ...earlier, ...(board?.nodes ?? []).map(wordsOf)].join('\n'), lines: LINES.test(message) }
+  const base = { ...spec, turns, words: turns.join('\n'), before: [...earlier, ...turns.slice(0, -1)].join('\n'), known: [site, ...earlier, ...(board?.nodes ?? []).map(wordsOf), ...(files?.words ? [files.words] : [])].join('\n'), ...(files?.seen?.length && { seen: files.seen }), lines: LINES.test(message) }
   if (!spec.pieces) return { ...base, page: { ...spec.page, id, x, y } }
   // a flyer, a poster and an invitation: a page for each, side by side
   let left = x
@@ -114,7 +115,7 @@ export function designProblem(nodes, design) {
 /** What to look at before they use it, in one plain line for the person, or null. */
 export function designWarning(nodes, design) {
   const { missing, added, worked, replaced } = exactCheck(design, drawnWords(nodes))
-  const told = [...(missing.length ? [`${missing.join(', ')} ${missing.length > 1 ? 'are' : 'is'} not on it`] : []), ...(added.length ? [`it shows ${added.join(', ')}, which you did not give`] : [])]
+  const told = [...(missing.length ? [`${missing.join(', ')} ${missing.length > 1 ? 'are' : 'is'} not on it`] : []), ...(added.length ? [`it shows ${added.join(', ')}, ${design.seen?.length ? `read from ${design.seen.join(' and ')}` : 'which you did not give'}`] : [])]
   return [...(told.length ? [`Check it before you use it: ${told.join('; ')}.`] : []), ...(worked.length ? [`Worked out: ${worked.join(', ')}${replaced.length ? ` (${replaced.join(', ')} not shown)` : ''}.`] : [])].join(' ') || null
 }
 

@@ -2,6 +2,9 @@
 // without the mention; null when the line does not mention it or asks nothing.
 const MENTION = /(^|[\s(])@slatebox\b[:,]?/i
 
+/** What an invited agent is asked at most, in characters: the box holds longer words back (words-limit.mjs). */
+export const AGENT_ASK_MAX = 1000
+
 export function slateboxRequest(text) {
   if (typeof text !== 'string' || !MENTION.test(text)) return null
   const request = text.replace(MENTION, '$1').replace(/\s+/g, ' ').trim().slice(0, 500)
@@ -46,7 +49,7 @@ export function mentionedAgent(text, agents) {
   const best = firstMatch(text, named.filter((agent) => agent.canAsk === true)) || firstMatch(text, named)
   if (!best) return null
   const request = (text.slice(0, best.start) + ' ' + text.slice(best.start + 1 + best.length).replace(/^[:,]/, ''))
-    .replace(/\s+/g, ' ').trim().slice(0, 1000)
+    .replace(/\s+/g, ' ').trim().slice(0, AGENT_ASK_MAX)
   return { agent: best.agent, request }
 }
 
@@ -179,7 +182,7 @@ export function routeMessage(message, { agents = [], replyingTo = null, to = nul
   const mention = mentionedAgent(text, agents)
   if (mention) return { kind: 'agent', agent: mention.agent, request: mention.request, replyingTo: askable(mention.agent) ? mention.agent.agentId : replyingTo }
   const current = replyingTo ? agents.find((a) => a.agentId === replyingTo && askable(a)) : null
-  if (current) return { kind: 'agent', agent: current, request: text.trim().slice(0, 1000), replyingTo: current.agentId }
+  if (current) return { kind: 'agent', agent: current, request: text.trim().slice(0, AGENT_ASK_MAX), replyingTo: current.agentId }
   const hinted = agentHint(text, agents)
   if (hinted) return { kind: 'hint', agent: hinted, replyingTo: null }
   return { kind: 'slatebox', replyingTo: null }

@@ -83,7 +83,7 @@ test('canvasConversation.preview meters an ask with CANVAS_ASK_METER and marks a
   const source = read('web/app/server/methods/canvas-conversation.js')
   assert.match(source, /runAIAction\(CANVAS_ASK_METER, turn\)/)
   assert.doesNotMatch(source, /runAIAction\(\{ feature: 'workshop' \}, turn\)/)
-  assert.match(source, /if \(useAI && error instanceof ChatUnavailable\) markNothingMade\(\)/)
+  assert.match(source, /if \(useAI && \(error instanceof ChatUnavailable \|\| error\?\.error === 'stale'\)\) markNothingMade\(\)/)
 })
 
 test('a new note\'s size written in its style is the note\'s own size (refused as written, drawn once mended)', () => {

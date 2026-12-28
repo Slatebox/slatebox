@@ -74,6 +74,8 @@ export const BROWSER_STORAGE = Object.freeze([
   e('slatebox:native-chat:', 'local', 'person', true, ['sign-out', 'gone'], { conversation: true }),
   e('slatebox-workshop-studio:', 'local', 'person', true, ['sign-out', 'gone'], { conversation: true }),
   e('slatebox-map-studio:', 'local', 'person', true, ['sign-out', 'gone'], { conversation: true }),
+  // the change that waits for Keep in this tab, sealed by the server, with what is shown of it (ui/components/useWaitingPreview.js)
+  e('slatebox:waits:', 'session', 'person', true, ['sign-out', 'gone', 'tab', 'expiry']),
   e('slatebox.workshop.v1.', 'session', 'person', true, ['sign-out', 'gone', 'tab'], { draft: true }),
   e('slatebox.map.v1.', 'session', 'person', true, ['sign-out', 'gone', 'tab'], { draft: true }),
   e('slatebox.map.import.v1.', 'session', 'person', true, ['sign-out', 'gone', 'tab'], { draft: true }),
@@ -156,6 +158,8 @@ export const BROWSER_STORAGE = Object.freeze([
   e('sb-classroom-strip-hidden', 'local', 'device', false, ['never']),
   e('slatebox.whatsNew.seen', 'local', 'device', false, ['never']),
   e('sb-cookie-notice', 'local', 'device', false, ['never']),
+  // whether the person keeps Ask Slatebox's Tools open or closed (ask-pane.mjs): 'open' or 'closed', on this device
+  e('slatebox:ask-tray', 'local', 'device', false, ['never']),
   e('slatebox:voice-mode', 'local', 'device', false, ['never']),
   e('slatebox:voice-mic-note', 'local', 'device', false, ['never']),
   e('slatebox:voice-carry', 'session', 'person', false, ['taken', 'expiry']),

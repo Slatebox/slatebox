@@ -99,9 +99,11 @@ function drawingReply(draft, labels) {
  */
 export function keptReply(draft, { addSay = null } = {}) {
   if (draft.format === 'design') return `Added the ${draft.title || 'design'}. Every word and shape on it can be changed.`
-  const labels = draft.labels ?? []
   // a change of what was there is said by what changed (what-changed.mjs), never as if notes had been drawn
-  if (draft.what?.length && !draft.repaints && !draft.said && !draft.canvas?.nodes?.length && (!draft.drawing || draft.drawing.change)) return `Done. ${draft.what.join(' ')}`
+  if (draft.what?.length && !draft.repaints && !draft.said && !draft.canvas?.nodes?.length && (!draft.drawing || draft.drawing.change)) return `Done. ${draft.what.join(' ')}${draft.tell ? ` ${stop(draft.tell)}` : ''}`
+  // (what the agent said of it while it waited, server/exec/tell.mjs: the talk keeps that)
+  if (draft.tell && !draft.canvas?.workshop && !draft.repaints && !draft.drawing) return `${stop(draft.tell)} It’s on your slate now.`
+  const labels = draft.labels ?? []
   if (draft.repaints) return stop(`Gave ${draft.repaints} ${plural(draft.repaints, 'drawing')} the design’s colors${labels.length ? `: ${labels.length > LISTED ? `${labels.slice(0, LISTED).join(', ')} and ${labels.length - LISTED} more` : listWords(labels)}` : ''}`)
   if (draft.drawing) return stop(draft.drawing.change ? `Changed the drawing: ${plainTitle(labels[0])}` : `Added a drawing: ${plainTitle(labels[0])}`)
   if (draft.component) return componentReply(draft, labels, addSay)
@@ -120,14 +122,14 @@ export function keptReply(draft, { addSay = null } = {}) {
 export function chatUnavailableWords(error, { builder = false, design = null } = {}) {
   // a flyer, a menu, a card: what happened and what to do, with nothing about programs, plans or models
   if (design) return `I couldn't finish the ${design} this time. Your words are still here: try again, or tell me in one line what it must say.`
-  if (error?.reason === 'placeholder') return 'Slatebox\'s agent drafted only placeholder notes for that, so nothing was added. Try again, or name what the notes should say, for example "web app, API, database, queue and workers".'
-  if (error?.reason === 'no_change') return 'Slatebox found nothing to change on this slate for that. Say what to add or change, for example "add three notes about the launch".'
+  if (error?.reason === 'placeholder') return 'I came up with only placeholder notes for that, so nothing was added. Tell me what the notes should say, for example "web app, API, database, queue and workers".'
+  if (error?.reason === 'no_change') return 'I found nothing to change on this slate for that. Say what to add or change, for example "add three notes about the launch".'
   if (error?.reason === 'failed' && planRefusal(error)) {
     const next = builder ? 'Try saying it more simply, or start from one of the shapes.' : 'Try saying it more simply, for example "add five notes about the launch", or ask for fewer notes at once.'
-    return `Slatebox's agent couldn't fit that onto the canvas: its draft ${draftProblem(error)}, even after it tried to fix it. ${next}`
+    return `I couldn't fit that onto the canvas: my draft ${draftProblem(error)}, and trying again didn't help. ${next}`
   }
-  if (error?.reason === 'failed' && error.message) return `Slatebox couldn't make that change: ${String(error.message).replace(/[.\s]+$/, '')}. Try saying it another way.`
-  return 'Slatebox couldn\'t turn that into a change on this slate. If it needs something from outside Slatebox, such as commits, issues or docs, ask an invited agent with @ and its name.'
+  if (error?.reason === 'failed' && error.message) return `I couldn't make that change: ${String(error.message).replace(/[.\s]+$/, '')}. Try saying it another way.`
+  return 'I couldn\'t turn that into a change on this slate. Try saying it another way. If it needs something from outside Slatebox, such as commits, issues or docs, ask an invited agent with @ and its name.'
 }
 
 // Whether a failure is a refused plan: its code, its grouped problems, or a message in the checker's words.
@@ -191,24 +193,24 @@ export const DRAFT_WAIT_GAVE_WAY = 'I didn\'t start this drawing: your newer req
 /**
  * When the words above the box change while a preview is drafted (canvasConversation.preview): an agent drawing takes
  * 15 to 60 s on the models Cloud runs (launch walk 2026-12-07: a URL shortener's architecture took 28 s, then 65 s),
- * and "Preparing the preview…" alone for a minute reads as stuck.
+ * and one line that never changes for a minute reads as stuck.
  */
 export const PREVIEW_WAIT_STEPS = Object.freeze([8000, 25000, 50000])
 
 /** The same while the agent draws a picture asked for in words (drawings.mjs drawingAsk). */
-export const drawingWaitWords = (ms) => ((Number(ms) || 0) < PREVIEW_WAIT_STEPS[2] ? 'Drawing it. This can take up to a minute.' : 'Still drawing. Cancel to stop, or ask for something simpler.')
+export const drawingWaitWords = (ms) => ((Number(ms) || 0) < PREVIEW_WAIT_STEPS[2] ? 'Drawing it. This can take up to a minute.' : 'Still drawing. Press Stop, or ask for something simpler.')
 
 /** Beside Keep while another take of a drawing, or a change to it, is being made: Keep waits for it. */
 export const REDRAWING_WORDS = 'Drawing the next one. Keep the one you want when it is done.'
 
 /** The same while the agent chooses between notes and a picture, and makes the one it chose (drawings.mjs drawingRead 'unsure'). */
-export const eitherWaitWords = (ms) => ((Number(ms) || 0) < PREVIEW_WAIT_STEPS[0] ? 'Preparing the preview…' : (Number(ms) || 0) < PREVIEW_WAIT_STEPS[2] ? 'Slatebox\'s agent is working on it. This can take a minute or two.' : 'Still working on it. Cancel to stop, or ask for something smaller.')
+export const eitherWaitWords = (ms) => ((Number(ms) || 0) < PREVIEW_WAIT_STEPS[0] ? 'Working on it…' : (Number(ms) || 0) < PREVIEW_WAIT_STEPS[2] ? 'Putting it together. This can take a minute or two.' : 'This is taking longer than usual. Press Stop, or ask for something smaller.')
 
 /** What Ask Slatebox says after ms of drafting a preview: what is happening, then that a big drawing takes longer. */
 export function previewWaitWords(ms) {
   const waited = Number(ms) || 0
-  if (waited < PREVIEW_WAIT_STEPS[0]) return 'Preparing the preview…'
-  if (waited < PREVIEW_WAIT_STEPS[1]) return 'Slatebox\'s agent is drafting the notes and lines…'
-  if (waited < PREVIEW_WAIT_STEPS[2]) return 'Still drafting. A bigger drawing can take up to a minute.'
-  return 'Still working on it. Cancel to stop, or ask for something smaller.'
+  if (waited < PREVIEW_WAIT_STEPS[0]) return 'Working on it…'
+  if (waited < PREVIEW_WAIT_STEPS[1]) return 'Putting it together. You can write the next thing meanwhile.'
+  if (waited < PREVIEW_WAIT_STEPS[2]) return 'Still at it. A bigger one can take up to a minute.'
+  return 'This is taking longer than usual. Press Stop, or ask for something smaller.'
 }

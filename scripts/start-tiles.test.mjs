@@ -348,12 +348,12 @@ test('the start page: the talk\'s card under their own words, then Yours, Made f
   assert.match(talk, /import ConversationPanel, \{ ConversationComposer \} from '\.\.\/ConversationPanel'/)
   assert.match(talk, /<ConversationComposer\n/)
   assert.match(talk, /if \(!Meteor\.userId\(\)\) await createAnonymousUser\(\)/)
-  assert.match(talk, /Meteor\.callAsync\(M\.interview\.turn, \{ message: words, history, planNow, \.\.\.\(made && \{ tileId: made\.tile\.id \}\) \}\)/)
+  assert.match(talk, /Meteor\.callAsync\(M\.interview\.turn, \{ message: words, history, planNow, \.\.\.\(made && \{ tileId: made\.tile\.id \}\), \.\.\.\(list\.length > 0 && \{ files: [^\n]*\}\) \}\)/)
   assert.match(talk, /content: START_OPENING, local: true/)
   assert.match(talk, /role="status" aria-live="polite"/)
   // the plan can be changed before it is built (the composer stays), or the talk started over; the visible title is the h1
   assert.match(talk, /const composer = \(\n/)
-  assert.match(talk, />Start over<\/Button>/)
+  assert.match(talk, /label: 'Start over', 'data-start-over': '', onClick: startOver/) // Restated (chat that flows, 2026-12-26): under the plan, where answers stand
   assert.match(talk, /content: planTurnText\(out\.plan\), plan: true/)
   assert.match(talk, /headingLevel="h1"/)
   assert.match(talk, /<strong>\{board\.name\}<\/strong>/)

@@ -1,6 +1,6 @@
 // What a pick on "What should we make?" hands to Ask Slatebox (NativeCanvasConversation.jsx), which reads it once and clears it:
 // { make: a row of make/list.mjs or null, text: their words, via: 'page' | 'card' | 'pane' | 'link', at: when, starter: { name,
-// told }?, box?: true: nothing to do there but type (an empty slate was asked for), so its message box takes focus } or null. at: a hand-off nobody read within two minutes is not run on a slate opened later.
+// told }?, files?: what goes with the words (useChatFiles take), box?: true: nothing to do there but type (an empty slate was asked for), so its message box takes focus } or null. at: a hand-off nobody read within two minutes is not run on a slate opened later.
 import { atom } from 'jotai'
 
 export const makeAtom = atom(null)

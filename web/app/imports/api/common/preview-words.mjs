@@ -63,7 +63,8 @@ export function asProposal(result) {
 
 /**
  * The conversation once the waiting preview is settled: its turn (`pendingPreview`) says what happened.
- * `outcome` is 'kept' or 'discarded'. Other turns are unchanged.
+ * `outcome` is 'kept', 'discarded' or 'changed' (another preview stands in its place: what it says is no question any more).
+ * Other turns are unchanged.
  */
 export function settlePreviewTurns(turns, outcome) {
   let last = -1
@@ -74,6 +75,7 @@ export function settlePreviewTurns(turns, outcome) {
     const { pendingPreview: _pending, kept, ...rest } = turn
     // An older pending turn (its preview replaced by a newer one) was never kept.
     const asked = rest.content.replace(new RegExp(' ?' + KEEP_ASK.replace('?', '\\?') + '$'), '')
+    if (outcome === 'changed') return { ...rest, content: asked }
     if (i !== last || outcome !== 'kept') return { ...rest, content: asked + ' ' + DISCARDED }
     return { ...rest, content: kept || asked }
   })

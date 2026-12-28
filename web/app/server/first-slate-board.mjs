@@ -11,7 +11,7 @@ import { businessBoardFromBrief } from '../imports/api/common/business-board-bri
 import { workshopFromLaneBrief } from '../imports/api/common/native-lane-brief.mjs'
 import { nativeFlowchartFromBrief } from '../imports/api/common/native-diagram-brief.mjs'
 import { componentSet } from '../imports/api/common/component-add.mjs'
-import { FIRST_SLATE_VERSION, briefNote, launchNote } from '../imports/api/common/first-slate.mjs'
+import { FIRST_SLATE_VERSION, launchNote } from '../imports/api/common/first-slate.mjs'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { ECOSYSTEM_ASKS, ECOSYSTEM_KEY, ECOSYSTEM_TITLE, ECOSYSTEM_VERSION, ecosystemOperations } from '../imports/api/common/welcome-ecosystem.mjs'
 
@@ -118,8 +118,9 @@ export function howItWorksNote(lines, at = { x: 40, y: 40 }) {
 export function firstSlateContent(plan, { today } = {}) {
   const firstRun = { key: plan.key, job: plan.job ?? null, with: plan.with ?? null, starters: plan.starters, share: plan.share ?? null, v: FIRST_SLATE_VERSION }
   const brief = plan.creationBrief ? { creationBrief: plan.creationBrief } : {}
-  // No board (their words, read as nothing structured): the slate holds their words as its first note, nothing else.
-  if (!plan.board) return { options: { name: plan.title || 'Untitled slate', ...brief, firstRun }, nodes: [briefNote(plan.creationBrief || plan.title || '')], nativeCanvasDrawing: true }
+  // No board (their words, read as nothing structured): an empty slate named after them. The words are said in Ask Slatebox
+  // (options.creationBrief), never drawn on the slate (owner, 2026-12-26).
+  if (!plan.board) return { options: { name: plan.title || 'Untitled slate', ...brief, firstRun }, nodes: [], nativeCanvasDrawing: true }
   const note = howItWorksNote(plan.note)
   const workshop = firstWorkshop(plan, { today })
   if (!workshop) {

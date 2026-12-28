@@ -163,7 +163,9 @@ test("another take is its own counted request, asked for differently", async () 
   assert.deepEqual([another.candidates.length, another.charged, calls.length, runs.length], [1, true, 2, 2]);
   assert.notEqual(userText(calls[0]), userText(calls[1]));
   const chat = await readFile(new URL("../web/app/server/methods/canvas-conversation.js", import.meta.url), "utf8");
-  const redraw = chat.slice(chat.indexOf("async 'canvasConversation.redraw'"), chat.indexOf("async 'canvasConversation.keep'"));
+  // Restated (chat that flows, 2026-12-26): a drawing changed by words written while it waits takes the same way, so the checks stand in one function.
+  const redraw = chat.slice(chat.indexOf("async function redrawn("), chat.indexOf("Meteor.methods(", chat.indexOf("async function redrawn("))) + chat.slice(chat.indexOf("'canvasConversation.redraw': "), chat.indexOf("async 'canvasConversation.keep'"));
+  assert.match(redraw, /return (?:await )?redrawn\(this,/);
   assert.match(redraw, /isAnonymous\) throw new Meteor\.Error\('guest'/);
   assert.match(redraw, /surfaceOffFor\(\{ feature: 'shape'/);
   assert.match(redraw, /if \(p\.drawing\) throw/, "one at a time");
@@ -476,7 +478,8 @@ test("the chat previews a drawing as a real note, another take in its place, and
   const first = await conversation.previewDrawing({ principal, shareId: "demo", board: board(), message: "draw a rocket", id: "p1", drawn });
   assert.equal(first.canvas.nodes.length, 1);
   assert.match(first.canvas.nodes[0].options.svgContent, /Rocket/);
-  assert.deepEqual([previewHeading(first), drawingHeading(first), keptReply(first)], ["Agent preview · Drawing", "A drawing for the slate", "Added a drawing: Rocket."]);
+  // Restated (chat that flows, 2026-12-26): the card says in plain words what was made.
+  assert.deepEqual([previewHeading(first), drawingHeading(first), keptReply(first)], ["A drawing: Rocket", "A drawing: Rocket", "Added a drawing: Rocket."]);
   assert.equal(board().nodes.length, before, "a preview saves nothing");
   const second = await conversation.previewDrawing({ principal, shareId: "demo", board: board(), message: "draw a rocket", id: "p1", drawn, candidateId: "b" });
   assert.notEqual(second.execId, first.execId);
@@ -485,7 +488,7 @@ test("the chat previews a drawing as a real note, another take in its place, and
   const kept = board().nodes.at(-1).options;
   assert.match(kept.svgContent, /Sleeping fox/);
   const changed = await conversation.previewDrawing({ principal, shareId: "demo", board: board(), message: "make it a rocket", id: "p2", drawn: { candidates: [drawn.candidates[0]], change: { noteId: kept.id } } });
-  assert.equal(previewHeading(changed), "Agent preview · Changed drawing");
+  assert.equal(previewHeading(changed), "Rocket, changed");
   await conversation.keep({ principal, writes: changed.writes, execId: changed.execId });
   assert.equal(board().nodes.length, before + 1, "a change stays the same note");
   assert.match(board().nodes.at(-1).options.svgContent, /Rocket/);
@@ -494,8 +497,8 @@ test("the chat previews a drawing as a real note, another take in its place, and
 
 test("the chat route draws before it asks the canvas model, on the shape feature", async () => {
   const source = await readFile(new URL("../web/app/server/methods/canvas-conversation.js", import.meta.url), "utf8");
-  const preview = source.slice(source.indexOf("async function drawnPreview"), source.indexOf("async 'canvasConversation.pickDrawing'"));
-  const method = preview.slice(preview.indexOf("async 'canvasConversation.preview'"));
+  const preview = source.slice(source.indexOf("async function drawnPreview"), source.indexOf("'canvasConversation.pickDrawing': "));
+  const method = preview.slice(preview.indexOf("'canvasConversation.preview': "));
   assert.ok(method.indexOf("drawingTurn(") > 0 && method.indexOf("drawingTurn(") < method.indexOf("runAIAction("));
   assert.match(preview, /surfaceOffFor\(\{ feature: 'shape'/);
   for (const ask of ["draw me a rocket over a city at night", "draw a fox", "draw an owl", "draw a quokka", "make the sky purple", "give it a hat"])

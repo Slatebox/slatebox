@@ -375,7 +375,7 @@ export const rebasedWords = (message, expected, revision) =>
 // savedAtOnce: this action saves for an agent whose edits are only suggested too, so its undo does as well.
 // stepOf: an undo or redo (slates.undo/redo) names the edit it takes back or makes again (see slate-undo.mjs).
 // step(current): what that undo or redo does to the slate as stored (slate-undo-record.mjs stepPlan), in place of a plan.
-export async function applyToCanvas(principal, input, { deps, mode, now, idempotencyKey, resource: slate, attribution = null, onApplied = null, stepOf = null, recordWrite = false, source = stepOf ? 'undo' : 'operations', ownPage = false, classChecked = false, savedAtOnce = false, step = null }) {
+export async function applyToCanvas(principal, input, { deps, mode, now, idempotencyKey, resource: slate, attribution = null, onApplied = null, stepOf = null, recordWrite = false, source = stepOf ? 'undo' : 'operations', ownPage = false, asSeen = false, classChecked = false, savedAtOnce = false, step = null }) {
   const { plan, userMessage = '', expectedRevision } = input
   if (expectedRevision === undefined)
     throw problem(400, 'invalid_request', EXPECTED_REVISION_REQUIRED, { details: { field: 'expectedRevision' } })
@@ -388,7 +388,7 @@ export async function applyToCanvas(principal, input, { deps, mode, now, idempot
   if (!attribution && !stepOf) refuseWhileOff(plan)
   let taken = null
   const apply = (target) => {
-    if (!step) return applyPlanTo(deps, target, plan, userMessage, mode !== 'preview', { unset: Boolean(stepOf), back: Boolean(stepOf || attribution?.undo), kept: Boolean(attribution?.kept), asWas: Boolean(attribution || stepOf), ownPage })
+    if (!step) return applyPlanTo(deps, target, plan, userMessage, mode !== 'preview' && !(asSeen && (target.revision ?? 0) === expectedRevision), { unset: Boolean(stepOf), back: Boolean(stepOf || attribution?.undo), kept: Boolean(attribution?.kept), asWas: Boolean(attribution || stepOf), ownPage })
     taken = applyStep(deps, target, step(target), { message: plan.message, userMessage, direction: stepOf.undo ? 'undo' : 'redo' })
     return taken.result
   }

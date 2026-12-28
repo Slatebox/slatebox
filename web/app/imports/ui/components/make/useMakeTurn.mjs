@@ -7,10 +7,10 @@ import { BOARD_ENTRY, firstAsk, paneGoal } from '../../../api/common/make/pane.m
 
 /**
  * What the start page or the empty slate's card handed over, done once in Ask Slatebox as if it had been picked or typed there:
- * words are sent, a pick with none is asked its question, a board is shown to keep, a picture opens its reader.
+ * words are sent (with their files), a pick with none is asked its question, a board is shown to keep, a picture opens its reader.
  * → { all }: the card's See everything was pressed.
  */
-export default function useMakeTurn({ ready, askGoal, addEntry, openPicture, send, toBox }) {
+export default function useMakeTurn({ ready, askGoal, addEntry, openPicture, send, ask, toBox }) {
   const [make, setMake] = useAtom(makeAtom)
   const [all, setAll] = useState(false)
   useEffect(() => {
@@ -18,14 +18,18 @@ export default function useMakeTurn({ ready, askGoal, addEntry, openPicture, sen
     setMake(null)
     if (typesNext(make)) { toBox?.(); return }
     if (!handsOver(make)) return
+    // what was typed there goes on here: the message box has focus (a finger would bring up a phone's keyboard)
+    if ((make.files || String(make.text ?? '').trim()) && !globalThis.matchMedia?.('(pointer: coarse)')?.matches) toBox?.()
     const row = makeOf(make.make), words = String(make.text ?? '').trim()
     if (make.all) setAll(true)
+    // files, or words nobody read as a kind: sent as they are, as from the message box
+    else if (make.files && !(row && words)) ask(words, make.files)
     else if (row?.opens === 'picture') openPicture()
     else if (words) {
       // the page has asked already; the card has not
-      const missing = make.via === 'card' ? firstAsk(words, { on: true }) : null
+      const missing = !make.files && make.via === 'card' ? firstAsk(words, { on: true }) : null
       if (missing) askGoal(missing)
-      else send(makeMessage(row, words))
+      else send(makeMessage(row, words), words, make.files ?? null)
     } else if (row && BOARD_ENTRY[row.id]) addEntry(BOARD_ENTRY[row.id])
     else if (row) askGoal(paneGoal(row))
   }, [make?.at, ready]) // eslint-disable-line react-hooks/exhaustive-deps

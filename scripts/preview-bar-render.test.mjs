@@ -27,7 +27,7 @@ const { createRoot } = await import('app:react-dom/client')
 const { flushSync } = await import('app:react-dom')
 const { default: ChatTurn, EXAMPLE_LABEL } = await import('../web/app/imports/ui/components/ChatTurn.jsx')
 const { default: PreviewBar, PREVIEW_BAR, previewBarReason } = await import('../web/app/imports/ui/components/workshop/PreviewBar.jsx')
-const { ConversationComposer } = await import('../web/app/imports/ui/components/ConversationPanel.jsx')
+const { KeepRow } = await import('../web/app/imports/ui/components/PreviewCard.jsx')
 const { default: useDraftWait } = await import('../web/app/imports/ui/components/useDraftWait.js')
 const { DRAFT_WAIT_TRIES, draftWaitWords } = await import('../web/app/imports/api/common/chat-words.mjs')
 const { default: theme0 } = await import('../web/app/imports/ui/common/muiThemes.js')
@@ -118,15 +118,16 @@ test('what to check is easy to read: at least 4.5 to 1 on its ground, light and 
     at.done()
     return [ink, ground]
   }
-  const composer = h(ConversationComposer, { shareId: 's', inputRef: { current: null }, value: '', onChange() {}, onSubmit() {}, hold: { reason: 'Keep or discard the preview to write again.', check: 'Worked out: $39.', actions: null }, canSubmit: false })
-  for (const mode of ['light', 'dark']) for (const node of [composer, h(PreviewBar, { reason: PREVIEW_BAR.plain, actions: null, check: 'Worked out: $39.' })]) {
+  // Restated (chat that flows, 2026-12-26): Keep and what to check stand at the lower edge of the talk, right over the open box.
+  const beside = h(KeepRow, { check: 'Worked out: $39.' }, 'Keep changes')
+  for (const mode of ['light', 'dark']) for (const node of [beside, h(PreviewBar, { reason: PREVIEW_BAR.plain, actions: null, check: 'Worked out: $39.' })]) {
     const [ink, ground] = inkOf(node, mode)
     assert.ok(contrast(ink, ground) >= 4.5, `${mode}: ${ink} on ${ground} is ${contrast(ink, ground).toFixed(2)}`)
   }
 })
 
-test('the bar\'s line: what is on the canvas, in place of the message box\'s "write again"', () => {
-  const writeAgain = 'Keep or discard the preview to write again.'
+test('the bar\'s line: what is on the canvas, in place of the line beside Keep', () => {
+  const writeAgain = 'Keep it, or say what to change.'
   assert.equal(previewBarReason(writeAgain, writeAgain), 'Proposed change on the canvas. It is not kept yet.')
   assert.equal(previewBarReason('Saving the preview…', writeAgain), 'Saving the preview…')
   assert.equal(previewBarReason('The agent made this example for you. Keep it on your board?', writeAgain, 'auto-fill'), 'The agent made this example for you. Keep it on your board?')
@@ -163,6 +164,7 @@ test('a drawing past the burst, on a slate with a board: counted down, sent agai
   assert.equal(wait.begin({ error: 'busy' }, 0, ['a flyer', null]), 0, 'no time to wait out')
   flushSync(() => root.unmount())
   const board = readFileSync(new URL('../web/app/imports/ui/components/workshop/WorkshopConversation.jsx', import.meta.url), 'utf8')
-  assert.match(board, /draftWait\.begin\(err, waits, \[said, chosenId\]\)/)
-  assert.match(board, /draftWait\.left > 0 && !preview && !drawing \? \{ reason: draftWaitWords\(draftWait\.left\)/)
+  // Restated (chat that flows, 2026-12-26): its files wait with it, and the wait is said in the talk.
+  assert.match(board, /draftWait\.begin\(err, waits, \[said, chosenId, \{ \.\.\.more, batch: null, files: sentFiles \}\]\)/)
+  assert.match(board, /\(draftWait\.left > 0 \? draftWaitWords\(draftWait\.left\)/)
 })

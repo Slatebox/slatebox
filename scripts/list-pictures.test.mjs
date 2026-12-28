@@ -186,6 +186,22 @@ test('the list came again: only a slate saved since is drawn again, once its car
   } finally { delete globalThis.IntersectionObserver }
 })
 
+test('a slate with nothing on it yet shows its name on plain paper, and is drawn once it has a note', async () => {
+  const drawn = pictures()
+  const root = createRoot(document.body.appendChild(document.createElement('div')))
+  const show = (slates) => act(async () => { root.render(slates.map((slate, index) => React.createElement(ListPicture, { key: slate.shareId, slate, index }))) })
+  const talked = slate(1, { nodes: [] })
+  await show([talked, slate(2, { nodes: [], creative: { model: { kind: 'workshop' } } }), slate(3, { nodes: [], options: { id: 'id3', name: 'Untitled slate' } })])
+  await later(80)
+  assert.deepEqual([...document.querySelectorAll('[data-blank-slate]')].map((one) => one.textContent), ['Slate 1'], 'not a board’s, not one nobody named')
+  assert.equal(drawn.made.length, 2)
+  await show([slate(1, { lastSaved: 2 })])
+  await later(80)
+  assert.ok(!document.querySelector('[data-blank-slate]'))
+  assert.equal(drawn.made.length, 3)
+  await act(async () => root.unmount())
+})
+
 test('back at the tab the list is asked again: at most every 30 seconds, and never while the page is hidden', () => {
   const heard = new Set(), timers = new Map()
   let now = 1000, asked = 1000, asks = 0, turn = 0

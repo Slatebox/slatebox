@@ -1,0 +1,146 @@
+// The back and forth while a change waits (2026-12-27): what a whole message answers, what the agent says of its own change, and
+// what the talk remembers of it. What is drawn on the slate meanwhile: what-changed.test.mjs.
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { PANE_WORDS, askedLast, bringsBack, eitherAnswer, stopsIt, typedAnswer } from '../web/app/imports/api/common/ask-pane.mjs'
+import { canPlay, previewSaid, previewShownLine } from '../web/app/imports/api/common/conversation-preview.mjs'
+import { chatUnavailableWords, keptReply, previewWaitWords, eitherWaitWords } from '../web/app/imports/api/common/chat-words.mjs'
+import { TELL_MOST, tellOf, withTell } from '../web/app/server/exec/tell.mjs'
+import { previewPlayRow, slateWith } from '../web/app/imports/ui/components/presentations/previewPlay.mjs'
+import { publishedLook } from '../web/app/imports/ui/components/presentations/libraryPlay.mjs'
+import { pageDeck } from '../web/app/imports/ui/components/presentations/designPlay.mjs'
+import { canvasOfWrites } from '../web/app/server/exec/conversation.mjs'
+import { chatPrompts } from '../web/app/server/methods/ai/exec-chat.mjs'
+
+const waits = { waits: true, changed: true }
+
+test('a yes, a no and "go back" in a person’s own words are the buttons', () => {
+  for (const said of ['keep it', 'Yes, keep it.', 'Yeah, that’s it', 'use this one', 'Love it, keep it!', 'go with that', 'that’s perfect', 'ok keep it please']) assert.equal(typedAnswer(said, waits), 'keep', said)
+  for (const said of ['no thanks', 'discard it', 'throw it away', 'Don’t keep it', 'leave it as it was']) assert.equal(typedAnswer(said, waits), 'discard', said)
+  for (const said of ['undo', 'go back', 'Go back one step', 'the one before was better', 'no, go back to the one before', 'put it back how it was', 'the previous version please', 'I liked the last one better']) assert.equal(typedAnswer(said, waits), 'undo', said)
+  assert.equal(typedAnswer('go back', { waits: true }), 'first', 'no step back is said, not asked of the agent')
+})
+
+test('accept, apply and save keep; decline, reject and never mind discard; anything longer is a change', () => {
+  for (const said of ['accept', 'Accept it.', 'accept the changes', 'apply it', 'apply', 'save it', 'Yes, save it', 'ok apply the changes', 'keep the change', 'approve it']) assert.equal(typedAnswer(said, waits), 'keep', said)
+  for (const said of ['decline', 'decline it', 'discard the changes', 'Discard changes', 'never mind', 'Nevermind.', 'reject it', 'forget it', 'cancel', 'no, cancel that', 'scrap it']) assert.equal(typedAnswer(said, waits), 'discard', said)
+  for (const said of ['apply it to the other one too', 'save it as a PDF', 'accept the title but not the rest', 'cancel the second step', 'never mind the photo, make the title bigger', 'decline the invitation politely', 'forget the photo', 'save the date', 'drop the last step']) assert.equal(typedAnswer(said, waits), null, said)
+  assert.equal(eitherAnswer('never mind'), 'stay', 'said to "Keep the newsletter first?": the other thing is not made after all')
+})
+
+test('a bare yes or no answers what Slatebox asked last; "keep it" and a word of praise still keep', () => {
+  const asked = askedLast('It is the largest one now. I can make the title bigger too. Shall I?')
+  assert.equal(asked, 'I can make the title bigger too. Shall I?')
+  for (const said of ['yes', 'Yes please', 'sure', 'ok', 'do it', 'Go ahead!', 'yes, do that']) assert.equal(typedAnswer(said, { ...waits, asked }), 'offer', said)
+  for (const said of ['no', 'no thanks', 'not now', 'never mind', 'Nevermind.', 'forget it', 'cancel', 'cancel that']) assert.equal(typedAnswer(said, { ...waits, asked }), 'declined', said)
+  for (const said of ['keep it', 'yes, keep it', 'looks good', 'accept']) assert.equal(typedAnswer(said, { ...waits, asked }), 'keep', said)
+  assert.equal(typedAnswer('discard it', { ...waits, asked }), 'discard')
+  assert.equal(typedAnswer('yes', { ...waits, asked, removes: true }), 'keep', 'asked whether to remove: that is the question')
+  for (const said of ['The title is bigger now.', '', undefined, 'Shall we keep it?', 'Is it bigger? Yes, twice.', 'The steps stand in a row. Does that work better?']) assert.equal(askedLast(said), '', String(said))
+  assert.ok(askedLast(`${'a long sentence about it '.repeat(60)}. Shall I?`).length <= 400)
+})
+
+test('a change, a question or half a yes is never taken for a button', () => {
+  for (const said of ['bigger heading', 'no, the second step only', 'why did you move that?', 'keep the title but move the rest', 'yes but make it blue', 'go back to the blue one with the map', 'use it for the title', 'put it back on the left', 'ok', 'the last one is too small', 'it was better before the title moved']) assert.equal(typedAnswer(said, waits), null, said)
+  assert.equal(typedAnswer('keep it', {}), null, 'nothing waits')
+})
+
+test('a plain no throws nothing away: what would be right is asked', () => {
+  for (const said of ['no', 'Nope.', 'not like that', 'I don’t like it']) assert.equal(typedAnswer(said, waits), 'no', said)
+  assert.match(PANE_WORDS.whatInstead, /\?/)
+  assert.equal(typedAnswer('no', { waits: true, removes: true }), 'discard', 'asked whether to remove: a no')
+  assert.equal(eitherAnswer('no'), 'discard')
+  assert.equal(eitherAnswer('go back'), null)
+})
+
+test('the agent says what it changed and why, in the same call; machine words and empty ones never come through', () => {
+  const tool = { name: 'exec', parameters: { type: 'object', properties: { intent: {}, code: {} }, required: ['intent', 'code'] } }
+  assert.deepEqual(Object.keys(withTell(tool).parameters.properties), ['intent', 'code', 'tell'])
+  assert.deepEqual(withTell(tool).parameters.required, ['intent', 'code'], 'an answer without it still counts')
+  assert.equal(tool.parameters.properties.tell, undefined)
+  const good = 'I put the five steps in two rows, so each one can be read from the back of a room.'
+  assert.equal(tellOf(good), good)
+  assert.equal(tellOf(`Sure! **${good}** Let me know if you want more.`), good)
+  assert.equal(tellOf('I moved the notes to x: 400. The heading is larger now'), 'The heading is larger now.')
+  assert.equal(tellOf('Warming has reached about 1.2 degrees, so that comes first.'), 'Warming has reached about 1.2 degrees, so that comes first.')
+  assert.equal(tellOf('I called applyOperations with 12 operations.'), '')
+  assert.equal(tellOf('Your changes have been saved.'), '')
+  // the person's own subject may hold those words
+  const theater = 'The program for the theater evening now starts with the welcome.'
+  assert.equal(tellOf(theater, 'make a program for our theater evening'), theater)
+  assert.equal(tellOf('Each function of the kidney has its own note.', 'the functions of the kidney'), 'Each function of the kidney has its own note.')
+  assert.equal(tellOf('My program places the notes. The title leads now.', 'a poster for the bake sale'), 'The title leads now.')
+  for (const none of [null, 7, {}, '', '   ', '{"a":1}']) assert.equal(tellOf(none), '')
+  assert.ok(tellOf(`${'A plain sentence about it. '.repeat(40)}`).length <= TELL_MOST)
+})
+
+test('the card and the talk say it; after Keep the talk still knows', () => {
+  const draft = { canvas: { nodes: [], changed: [{ options: { id: 'a' } }] }, revised: true, what: ['5 notes move.'], tell: 'I put the steps in two rows, so each one can be read.' }
+  assert.equal(previewShownLine(draft), 'I put the steps in two rows, so each one can be read. Keep it, or tell me what to change.')
+  assert.equal(previewShownLine({ ...draft, tell: '' }), 'Here it is with that change. Keep it, or tell me what to change.')
+  assert.match(previewSaid(draft), /I put the steps in two rows/)
+  assert.equal(keptReply(draft), 'Done. 5 notes move. I put the steps in two rows, so each one can be read.')
+  assert.equal(keptReply({ ...draft, what: [] }), 'I put the steps in two rows, so each one can be read. It’s on your slate now.')
+})
+
+test('the agent is given the whole of the talk that is sent, not its last two turns', () => {
+  const history = ['the audience is ten years old', 'two', 'three', 'four'].map((message) => ({ message, reply: 'x'.repeat(5000) }))
+  const turns = chatPrompts({ board: { nodes: [] }, shareId: 's', message: 'shorter', history })
+  assert.equal(turns[0].content, 'the audience is ten years old')
+  assert.deepEqual(turns.filter(({ role }) => role === 'assistant').map(({ content }) => content.length), [600, 600, 4000, 4000])
+})
+
+test('what is said while something is made, or did not come out, is a person’s', () => {
+  const all = [0, 9000, 26000, 51000].flatMap((ms) => [previewWaitWords(ms), eitherWaitWords(ms)])
+    .concat([{}, { reason: 'placeholder' }, { reason: 'no_change' }, { reason: 'failed', message: 'No note is called Budget.' }].map((error) => chatUnavailableWords(error)))
+  for (const words of all) assert.doesNotMatch(words, /Slatebox's agent|[Pp]review|drafting|Slatebox (?:found|couldn)/, words)
+})
+
+const note = (id, x, y, more = {}, links = []) => ({ options: { id, text: `Point ${id}`, xPos: x, yPos: y, width: 220, height: 90, fontSize: 20, backgroundColor: '#ffffff', ...more }, relationships: { associations: links } })
+const deck = () => ({ options: { name: 'Warming' }, nodes: ['a', 'b', 'c', 'd', 'e'].map((id, i, all) => note(id, i * 300, 0, {}, all[i + 1] ? [{ id: `l${id}`, childId: all[i + 1] }] : [])) })
+const plan = (operations, report = {}) => [{ n: 1, method: 'slates.applyOperations', input: { shareId: 's' }, body: { operations, report } }]
+const move = (ids, changes) => ({ kind: 'update_nodes', target: { ids }, changes })
+
+test('a change to a presentation can be played before it is kept: the slate as it would be, step by step', () => {
+  const slate = deck(), canvas = canvasOfWrites(slate, plan([move(['d', 'e'], { y: 700 }), move(['a'], { text: 'It is getting warmer' }), { kind: 'delete_nodes', target: { ids: ['c'] } }]), 's')
+  const after = slateWith(JSON.stringify(slate), canvas)
+  assert.deepEqual(after.nodes.map(({ options }) => [options.id, options.yPos, options.text]), [['a', 0, 'It is getting warmer'], ['b', 0, 'Point b'], ['d', 700, 'Point d'], ['e', 700, 'Point e']])
+  assert.deepEqual(after.nodes.flatMap(({ relationships }) => relationships.associations.map(({ childId }) => childId)), ['b', 'e'], 'no line leads to a note that went')
+  assert.equal(slate.nodes.length, 5, 'the slate itself is not touched')
+  const kept = { name: 'Warming', viewpoints: [{ nodeIds: ['a'], narrative: 'First', duration: 4000 }, { nodeIds: ['d', 'e'], narrative: 'Then', duration: 4000 }] }
+  const row = previewPlayRow({ slateJSON: JSON.stringify(slate), canvas, kept })
+  const look = publishedLook(row)
+  assert.deepEqual(look.deck.steps.map(({ narrative }) => narrative), ['First', 'Then'], 'their own steps, not others')
+  assert.ok(look.deck.steps[1].box.y >= 600, 'the camera goes to where the notes would stand')
+})
+
+test('with no presentation kept yet its steps are made by rule, and slides go page by page', () => {
+  const made = previewPlayRow({ slateJSON: JSON.stringify({ options: {}, nodes: [] }), canvas: { nodes: deck().nodes, links: [] }, name: 'Warming' })
+  assert.ok(publishedLook(made).deck.steps.length >= 2)
+  const slides = [0, 1, 2].flatMap((i) => [note(`p${i}`, i * 1700, 0, { page: { size: 'wide' }, width: 1600, height: 900, text: '' }), note(`h${i}`, i * 1700 + 100, 100, { pageId: `p${i}` })])
+  const row = previewPlayRow({ slateJSON: JSON.stringify({ options: {}, nodes: [] }), canvas: { nodes: slides, links: [] } })
+  assert.ok(publishedLook(row))
+  assert.deepEqual(pageDeck(row).steps.map(({ nodeIds }) => nodeIds), [['p0', 'h0'], ['p1', 'h1'], ['p2', 'h2']])
+  assert.equal(previewPlayRow({ slateJSON: JSON.stringify({ nodes: [] }), canvas: { nodes: [], links: [] } }), null)
+})
+
+test('Play stands where there is a presentation, and nowhere else', () => {
+  const canvas = canvasOfWrites(deck(), plan([move(['b'], { y: 300 })]), 's')
+  assert.equal(canPlay({ canvas }), false, 'a slate nobody presents')
+  assert.equal(canPlay({ canvas, presented: true }), true)
+  assert.equal(canPlay({ canvas, present: { brief: 'bees' } }), true)
+  assert.equal(canPlay({ canvas: { nodes: [], unseen: 500 }, presented: true }), false)
+  assert.equal(canPlay({ canvas: { workshop: {} }, presented: true }), false)
+  assert.equal(canPlay({ canvas: null, presented: true }), false)
+  assert.equal(typedAnswer('play it', { waits: true, plays: true }), 'play')
+  assert.equal(typedAnswer('play it', { waits: true }), null)
+  assert.equal(typedAnswer('play some music under it', { waits: true, plays: true }), null)
+})
+
+test('words that stop a change, and words that bring back what was discarded, are those words alone', () => {
+  for (const said of ['stop', 'Stop it.', 'never mind', 'cancel', 'Cancel that please', 'forget it', 'no, stop']) assert.equal(stopsIt(said), true, said)
+  for (const said of ['stop the title from moving', 'never mind the photo', 'cancel the second step', 'forget the map', 'no']) assert.equal(stopsIt(said), false, said)
+  for (const said of ['bring it back', 'Bring that back, please.', 'oh wait, bring it back', 'put it back', 'I want it back']) assert.equal(bringsBack(said), true, said)
+  for (const said of ['undo', 'undo that', 'go back']) assert.deepEqual([bringsBack(said, true), bringsBack(said)], [true, false], `${said}: right after Discard only`)
+  for (const said of ['bring the title back to blue', 'draw a boomerang that comes back', 'put it back on the left']) assert.equal(bringsBack(said, true), false, said)
+})

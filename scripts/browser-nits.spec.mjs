@@ -2,7 +2,8 @@
 //   - Firefox: the zoom slider's handle was a gray circle 40px across, taller than the pill it sits in (main.css gave
 //     Firefox's handle a size and no color of its own);
 //   - Safari: in Ask Slatebox, "Browse" ran over the third picture of "Add to this slate" and past the panel's edge (the
-//     button gave up its width before the pictures did, library/AddStrip.jsx).
+//     button gave up its width before the pictures did). Restated (chat that flows, 2026-12-26): the three pictures stand in the tray
+//     under the message box (AskTools.jsx), with Browse all over them, right of the group's name.
 // A guest's new slate, removed at the end. On a local app or TEST only.
 //   cd scripts && SLATEBOX_ORIGIN=http://127.0.0.1:4751 npx playwright test browser-nits.spec.mjs
 //   (npx playwright install chromium firefox webkit, once; SLATEBOX_SHOTS=<folder> keeps the pictures)
@@ -67,12 +68,14 @@ for (const [name, type] of Object.entries({ chromium, firefox, webkit })) {
           await expect(pill.locator('.slatebox-zoom-label')).not.toHaveText('100%')
         }
 
-        // (the strip is under the message box once the slate holds something)
+        // (in the tray, once the slate holds something: Tools opens it)
         await page.waitForFunction(() => window.slate?.v2?.addNode, null, { timeout: 60000 })
         await page.evaluate(() => { window.slate.v2.addNode({ x: 40, y: 40, width: 160, height: 80, text: 'Plan the launch' }) })
         const strip = page.getByRole('group', { name: 'Add to this slate' })
-        const open = await strip.waitFor({ state: 'visible', timeout: 5000 }).then(() => true, () => false)
-        if (!open) await page.locator('[data-conversation-toggle]').first().click()
+        const tools = page.locator('[data-ask-tools]')
+        if (!await tools.waitFor({ state: 'visible', timeout: 5000 }).then(() => true, () => false)) await page.locator('[data-conversation-toggle]').first().click()
+        await expect(tools).toBeVisible({ timeout: 30000 })
+        if (await tools.getAttribute('aria-expanded') !== 'true') await tools.click()
         await expect(strip).toBeVisible({ timeout: 30000 })
         await page.waitForTimeout(600)
         const placed = await strip.evaluate((group) => {
@@ -81,11 +84,11 @@ for (const [name, type] of Object.entries({ chromium, firefox, webkit })) {
           words.selectNodeContents(browse)
           const [text, all] = [words.getBoundingClientRect(), group.getBoundingClientRect()]
           const pictures = [...group.querySelectorAll('img')].map((one) => one.parentElement.getBoundingClientRect())
-          return { pictures: pictures.length, gap: text.left - Math.max(...pictures.map((one) => one.right)), over: text.right - all.right, smallest: Math.min(...pictures.map((one) => one.width)) }
+          return { pictures: pictures.length, gap: Math.min(...pictures.map((one) => one.top)) - text.bottom, over: text.right - all.right, smallest: Math.min(...pictures.map((one) => one.width)) }
         })
         if (SHOTS) await page.screenshot({ path: `${SHOTS}/nits-${name}-${width}.png` })
         expect(placed.pictures).toBe(3)
-        expect(placed.gap, 'Browse, right of the last picture, in px').toBeGreaterThanOrEqual(3)
+        expect(placed.gap, 'Browse all, over the pictures, in px').toBeGreaterThanOrEqual(3)
         expect(placed.over, 'Browse, past the strip, in px').toBeLessThanOrEqual(0.5)
         expect(placed.smallest, 'a finger\'s width').toBeGreaterThanOrEqual(43.5)
       } finally {

@@ -127,7 +127,8 @@ test('#17 the conversation is anchored at its foot; the first turn and the libra
   assert.match(panel, /mt: anchor === 'bottom' \? 'auto' : 0/)
   assert.match(panel, /if \(anchor !== 'bottom'\)/)
   const native = ui('components/NativeCanvasConversation.jsx')
-  assert.match(native, /anchor=\{firstTurn \? 'top' : 'bottom'\}/)
+  // Restated (chat that flows, 2026-12-26): the first turn is a talk like any other, right over the box; only the library opens at its top.
+  assert.doesNotMatch(native, /anchor=\{firstTurn/)
   assert.match(native, /<ConversationPanel anchor="top"/)
   assert.match(native, /keptReply\(draft/)
   assert.doesNotMatch(native, /'Added ' \+ draft\.title/)
@@ -138,9 +139,10 @@ test('#17 the conversation is anchored at its foot; the first turn and the libra
   assert.match(turn, /visuallyHidden/)
   assert.match(turn, /prefers-reduced-motion/)
   for (const source of [native, workshop]) {
-    assert.match(source, /<ChatTurn who="you"/)
+    assert.match(source, /<ChatTurn who=(?:"you"|\{example \? 'example' : 'you'\})/)
     assert.match(source, /<ChatTurn who="slatebox"/)
-    assert.match(source, /<ChatThinking/)
+    // Restated (chat that flows, 2026-12-26): the wait says what is being done.
+    assert.match(source, /<ChatWait/)
   }
 })
 
@@ -163,12 +165,46 @@ test('#17 review: a reply taller than a phone\'s conversation opens at the quest
   assert.equal(newestTop(history(200, [['slatebox', 0, 280], ['you', 300, 40]])), null)
 })
 
+test('while the talk glides, the place it scrolls to is where the turns stand, not where they are drawn', () => {
+  const was = [globalThis.getComputedStyle, globalThis.DOMMatrixReadOnly]
+  try {
+    // drawn 185px higher, on its way down (the tray was closed)
+    globalThis.getComputedStyle = (box) => ({ transform: box.transform })
+    globalThis.DOMMatrixReadOnly = class { constructor(value) { this.m42 = Number(value) } }
+    const gliding = (by) => Object.assign(history(200, [['slatebox', by, 280], ['you', 300 + by, 40], ['slatebox', 350 + by, 60]]), { firstElementChild: { transform: String(by) } })
+    assert.equal(newestTop(Object.assign(gliding(-185), { scrollHeight: 410 })), null)
+    assert.equal(newestTop(Object.assign(gliding(185), { scrollHeight: 595 })), null)
+  } finally { [globalThis.getComputedStyle, globalThis.DOMMatrixReadOnly] = was }
+})
+
+test('over Keep and Discard a phone shows the answer itself where the question would push it out of sight', () => {
+  const kept = (clientHeight, height) => {
+    const el = history(clientHeight, [['you', 300, 40], ['slatebox', 350, height]])
+    const [you, reply] = el.querySelectorAll()
+    reply.getBoundingClientRect = () => ({ top: 350, height })
+    el.querySelectorAll = () => [you, reply]
+    el.querySelector = (what) => (what === '[data-keep-row]' ? { parentElement: { getBoundingClientRect: () => ({ height: 44 }) } } : null)
+    return newestTop(el)
+  }
+  // 150px of talk, 44 of them under the buttons: 56px are left beside the question, so the answer has the place
+  assert.equal(kept(150, 110), 342)
+  // room for the question and the answer's first lines: the question, as before
+  assert.equal(kept(180, 200), 292)
+})
+
+test('a press on a button in the talk is not reading further up, and the newest in sight takes the Newest button away', () => {
+  const panel = ui('components/ConversationPanel.jsx')
+  // Restated (2026-12-27): one watcher for all of it, common/waysInSight.mjs; what it does is in keep-place.test.mjs and phone-ask-pay.test.mjs
+  assert.match(ui('common/waysInSight.mjs'), /event\.type === 'pointerdown' \? event\.target === el/)
+  assert.match(panel, /setNewer\(false\)\n    toNewest\(\)/)
+})
+
 test('a reply with something to choose from opens at the choices, and at its question where both fit', () => {
   const withChoices = (clientHeight, top, height) => {
     const el = history(clientHeight, [['slatebox', 0, 280], ['you', 300, 40], ['slatebox', 350, 500]])
     const last = el.querySelectorAll()[2]
     // (the choices alone: buttons for Pro or a balance are asked for by another name)
-    last.querySelector = (selector) => (selector.includes('data-turn-choices') ? { getBoundingClientRect: () => ({ top, height }) } : null)
+    last.querySelectorAll = (selector) => (selector.includes('data-turn-choices') ? [{ getBoundingClientRect: () => ({ top, height }) }] : [])
     return newestTop(el)
   }
   // a phone: two rows of pictures at 460, 180px high, end at the foot of the 190px in sight
@@ -213,9 +249,13 @@ test('#6 review: Ask Slatebox\'s first turn follows the slate as it is now: the 
 
 test('#15 one way to browse at a time: no strip under the library or under the first turn\'s cards', () => {
   const native = ui('components/NativeCanvasConversation.jsx')
-  assert.match(native, /\{!view && !firstTurn && <AddStrip/)
+  // Restated (chat that flows, 2026-12-26): what may be added stands in the tray under the box, never over it.
+  assert.doesNotMatch(native, /<AddStrip/)
+  assert.match(native, /add=\{firstTurn \|\| goal \|\| view \? null :/)
+  assert.match(native, /tray=\{view \? null :/)
   const workshop = ui('components/workshop/WorkshopConversation.jsx')
-  assert.match(workshop, /\{!hold && !view && <AddStrip/)
+  assert.doesNotMatch(workshop, /<AddStrip/)
+  assert.match(workshop, /tray=\{view \? null :/)
 })
 
 test('#6 a new slate starts with no note; a designed welcome invites the first action', () => {

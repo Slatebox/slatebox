@@ -1,8 +1,9 @@
 import React, { Suspense, useEffect, useRef, useState } from 'react'
+import useWaitingPreview, { withPreview } from '../useWaitingPreview'
 import { createPortal } from 'react-dom'
 import PreviewBar, { previewBarReason } from './PreviewBar'
 import useDraftWait from '../useDraftWait'
-import { draftWaitWords } from '../../../api/common/chat-words.mjs'
+import { DRAFT_WAIT_GAVE_WAY, PREVIEW_WAIT_STEPS, REDRAWING_WORDS, draftWaitWords, drawingWaitWords, eitherWaitWords, previewWaitWords } from '../../../api/common/chat-words.mjs'
 import { moverName } from '../../../api/common/mover-name.mjs'
 import { undoWordsHere } from '../../../api/common/undo-redo-keys.mjs'
 import { Meteor } from 'meteor/meteor'
@@ -22,27 +23,33 @@ import { asksWhatElse, boardSuggestions, editingLabel, focusContext, focusPlaceh
 import PayNotice, { isCreditRefusal } from '../PayNotice'
 import GuestSaveTurn, { useRerunWhenSaved } from '../GuestSaveTurn'
 import BeforeAfter from '../BeforeAfter'
-import { besideWhat, hasBefore } from '../../common/beforeAfter.mjs'
+import { hasBefore } from '../../common/beforeAfter.mjs'
 import { TOLD } from '../design/tellChat.mjs'
 import { isGuestRefusal } from '../../../api/common/guest-save.mjs'
 import { isAgentLimitRefusal } from '../../../api/billing/next-step.mjs'
 import { nativeRequestKind } from '../../../api/common/native-canvas-conversation.mjs'
 import { asksForDrawingKind, asksForSlateDrawing, slateAskAfterRefusal, unaskedRename } from '../../../api/common/slate-ask.mjs'
 import { asksReshape } from '../../../api/common/board-reshape.mjs'
-import AddStrip, { AddShort } from '../library/AddStrip'
-import ChatTurn, { ChatThinking } from '../ChatTurn'
+import ChatTurn, { ChatWait, Told } from '../ChatTurn'
+import PreviewCard, { Answers, Drop, Keep, KeepRow, Play, PreviewChanges, UndoChange } from '../PreviewCard'
+import { FileChip } from '../MessageFiles'
+import useChatFiles, { joined } from '../useChatFiles'
+import useAskTray from '../useAskTray'
+import useNextWords from '../useNextWords'
+import BeganTurns, { useBegan } from '../start/BeganTurns'
+import { PANE_WORDS, TALK_KEPT, askedLast, askedWhatYouDo, eitherAnswer, filesAlong, filesSent, fitWhole, keepRows, bringsBack, otherThing, saidLeft, stopsIt, typedAnswer, wholeOf, withLeftOut } from '../../../api/common/ask-pane.mjs'
+import { fileQuestion, placesApart } from '../../../api/common/chat-files.mjs'
 import { drawingReadHere, mayBeDrawingHere } from '../../../api/common/drawings-here.mjs'
-import { REDRAWING_WORDS } from '../../../api/common/chat-words.mjs'
 import { loadLibrary } from '../library/libraryBus'
 import { pickBoard, whichBoard } from '../../../api/common/board-pick.mjs'
 import { MAX_BOARDS } from '../../../api/common/slate-boards.mjs'
 import BoardRules from './BoardRules'
-import { KEEP_GONE, NOTHING_MADE, drawingHeading, previewCheck, previewIsEmpty, previewKeepSentence } from '../../../api/common/conversation-preview.mjs'
+import { KEEP_WHY, NOTHING_MADE, canPlay, drawingHeading, keepProblem, previewCheck, previewIsEmpty, previewKeepSentence, previewSaid, previewShownLine } from '../../../api/common/conversation-preview.mjs'
 import held from '../../../api/common/design/held.mjs'
 import { NO_TALK } from '../../../api/common/design/no-talk.mjs'
 import SignInToAsk from '../SignInToAsk'
 import { buttonsInSight } from '../../common/newestTurn.mjs'
-import { takeAskDraft } from '../../../api/client/ask-draft.mjs'
+import { keepAskDraft, takeAskDraft } from '../../../api/client/ask-draft.mjs'
 import { proposalWords, settlePreviewTurns } from '../../../api/common/preview-words.mjs'
 import { ANSWER, previewAnswer, replyAnswer } from '../../../api/common/voice-answers.mjs'
 import { reloadPage } from '../../voice/voiceReload'
@@ -51,7 +58,7 @@ import { exampleFailed, examplePreview } from '../AgentStarters'
 import { STARTER_COPY, applyExampleFallback, changeRetryRequest, runExample, wordsOnlyChange } from '../../../api/common/agent-starters.mjs'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { agentStarterRun, askableAgentsAtom, exampleDecision, feedbackOpenAtom, openChatWithAtom } from '../../jotai/atoms'
-import { agentChatReply, agentErrorReply, agentHeard, agentOfTurn, mentionItems, routeMessage } from '../../../api/common/agent-mention.mjs'
+import { AGENT_ASK_MAX, agentChatReply, agentErrorReply, agentHeard, agentOfTurn, mentionItems, routeMessage } from '../../../api/common/agent-mention.mjs'
 import { FEEDBACK_WORDS, KINDS as FEEDBACK_KINDS, feedbackDraft, isFeedbackRequest } from '../../../api/common/feedback.mjs'
 import FeedbackChatCard from '../feedback/FeedbackChatCard'
 import { markAgentKept } from '../GuestSaveNudge'
@@ -69,6 +76,11 @@ import { plainColor } from '../../../api/common/svg-values.mjs'
 import { firstHearing } from '../../../api/common/workshop-notice.mjs'
 import { HISTORY_KEPT_HERE } from '../../../api/common/clear-browser-storage.mjs'
 
+// What stands in the tray under the message box: loaded the first time it is open.
+const PlayPreview = lazy(() => import('../PlayPreview.jsx'))
+PlayPreview.what = 'The presentation'
+const AskTools = lazy(() => import('../AskTools'))
+AskTools.what = 'Tools'
 const LibraryView = lazy(loadLibrary)
 LibraryView.what = 'The library'
 // A described drawing's takes to choose from, under its preview.
@@ -81,24 +93,23 @@ LibraryCards.what = 'The library'
 const BoardMoves = lazy(() => loadLibrary().then(m => ({ default: m.BoardMoves })))
 BoardMoves.what = "The board's moves"
 const libraryModule = () => import('../../../api/common/library.mjs')
-// On a phone the composer gives the conversation room once it has turns: the prompt line goes.
-/** Whether the newest turn carries buttons of its own to answer (the refusal's ways on, looks to choose from, which board). */
-const ownButtons = (turn, payRefusal) => Boolean(turn?.role === 'assistant' && ((turn.pay && payRefusal) || turn.choices?.length || turn.boards?.length))
-const isPhone = () => typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 600px)').matches
 // "Add a retro" typed on a slate that holds 8 boards (the most for now): the same question the Add buttons ask.
 // Designs beside the board (design/useDesignTalk.jsx, design/beside-board.mjs), handed in where the studio is on.
+// A preview does not outlive the page: its turn is kept as one that can be asked again; a question that waits goes with the page.
+const stored = turns => turns.filter(turn => !turn.answers && !turn.either).map(({ preview, ...turn }) => (preview ? { ...turn, content: PANE_WORDS.gone, retry: true } : turn))
+// Two proposals of the board's own words, one after the other: what the second changes in the rules follows what the first did.
+const bothDiffs = (a, b) => (a && b ? { ...b, from: a.from, lines: [...a.lines, ...b.lines] } : a || b)
 const NO_ASK = Object.freeze({ useDesignTalk: () => NO_TALK, besideBoard: () => null })
 /** What a design's answer is, as this conversation's turn: its cards stand under it (design), or an action's card does (routed). */
 const designTurn = (id, { reply, attach, failed }) => ({ role: 'assistant', id, content: reply || '', ...(attach?.type === 'design' ? { design: true } : attach ? { routed: attach } : {}), ...(failed && { retry: true }) })
 const newSlateTurnOf = (lib, id, said) => ({ ...lib.newSlateTurn(lib.catalogEntry(id)), opens: said })
 // A library entry on a slate that holds 8 boards opens on a new slate, with its add message as the
 // new slate's opening message. Below that it is added beside the boards here (boards S4a).
-// Beside Keep changes: the agent's own example is asked about as theirs to keep (growth tick 25); any other preview holds the box.
+// Beside Keep changes: the agent's own example is asked about as theirs to keep (growth tick 25); any other preview is kept, or changed by what is said next.
 // The board's ready-made example (growth tick 60) is asked about as that, never as one the agent made.
 const exampleKeepAsk = fallback => (fallback ? STARTER_COPY.fallbackKeep : STARTER_COPY.autoKeep)
-const keepAsk = (example, fallback = false) => (example ? exampleKeepAsk(fallback) : 'Keep or discard the preview to write again.')
-// The request a drawing answered, as a turn: the agent's own when it was its example (growth tick 26).
-const drawingAsk = drawing => ({ role: 'user', content: drawing.message, ...(drawing.example && { example: true }) })
+const KEEP_OR_SAY = 'Keep it, or say what to change.'
+const keepAsk = (example, fallback = false) => (example ? exampleKeepAsk(fallback) : KEEP_OR_SAY)
 // The app's own "start this as a new slate": a same-origin navigation, so there is no trusted referrer. Mark the exact
 // words (trimmed, as readCreationBrief will hand them to OpenBriefTalk) so they run at once this once; OpenBriefTalk
 // reads and removes the mark. Any other #brief load still waits.
@@ -112,7 +123,7 @@ function loadHistory(key, drawingKey, keep) {
     if (Array.isArray(saved)) return keep(saved.filter(turn => turn && ['user', 'assistant'].includes(turn.role) && typeof turn.content === 'string'))
     const drawn = JSON.parse(localStorage.getItem(drawingKey))
     if (Array.isArray(drawn)) return keep(drawn.filter(turn => typeof turn?.message === 'string' && typeof turn?.reply === 'string')
-      .flatMap(turn => [{ role: 'user', content: turn.message }, { role: 'assistant', content: turn.reply }]))
+      .flatMap(turn => [...(turn.message ? [{ role: 'user', content: turn.message, ...(turn.quiet && { quiet: true }), ...(turn.files && { files: turn.files, ...(turn.shownFiles && { shownFiles: true }) }) }] : []), { role: 'assistant', content: turn.reply }]))
   } catch { /* Local storage is optional. */ }
   return []
 }
@@ -135,11 +146,14 @@ function loadHistory(key, drawingKey, keep) {
 // `firstRun`: the slate's options.firstRun (the first run made it): its planned starters until the first message.
 // `creationBrief`: the words a slate was made from ("You asked for: …").
 // `canvasBar`: while the conversation is out of sight (closed with a preview waiting, or covered by the settings), the
-// element over the canvas where the preview's own Keep and Discard are drawn (PreviewBar); `onOpen` brings it back.
+// element over the canvas where the preview's own Keep and Discard are drawn (PreviewBar); `onOpen` brings it back. `away`: it was closed
+// (nobody talks with it then).
+const NO_NODES = () => ''
 export default function WorkshopConversation({ board: shown, boards: all, onChangeBoard, onKept, onKeeping = null, shareId, onClose, onPreview, onStay = null, readNodes, library = null, firstRun = null, creationBrief = null,
-  canvasBar = null, onOpen = null, selection: pressedOn = null, slateNow = null, readFrame = null }) {
+  canvasBar = null, away = false, onOpen = null, selection: pressedOn = null, slateNow = null, readFrame = null }) {
   const { useDesignTalk, besideBoard } = held.ask ?? NO_ASK
-  const talked = useRef(false)
+  // The talk this slate began with (its first words, what was asked, the plan): the beginning of this same conversation.
+  const began = useBegan(shareId)
   const boards = all?.length ? all : [shown]
   // The board a person picked for a message ("Which board?"), until another is focused or selected.
   const [picked, setPicked] = useState(null)
@@ -149,7 +163,11 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   const full = boards.length >= MAX_BOARDS
   const map = Boolean(model.lanes[0].station)
   const storageKey = (map ? 'slatebox-map-studio:' : 'slatebox-workshop-studio:') + Meteor.userId() + ':' + shareId
-  const keep = turns => turns.slice(map ? -8 : -10).map(({ role, content, catalog, opens, adds, boards: asked, again, choices, pay, feedback, example, routed, pendingPreview, kept, agent, id, design: ofDesign, retry, signIn }) => ({ role, content: content.slice(0, map ? 800 : 1000),
+  const keep = turns => turns.slice(-2 * TALK_KEPT).map(({ role, content, files, shownFiles, quiet, preview: shownHere, answers, batch, either, stopped, catalog, opens, adds, boards: asked, again, choices, pay, feedback, example, routed, pendingPreview, kept, agent, id, design: ofDesign, retry, signIn }) => ({ role, content: content.slice(0, map ? 800 : 1000),
+    // The files sent with it; words of the page's own (the plan's drawing), sent and never shown; the turn a preview stands in; a question
+    // of Slatebox's with answers to tap (its files wait with it); a preview that has to be answered first; a stop.
+    ...(Array.isArray(files) && { files: files.filter(f => typeof f?.name === 'string').slice(0, 10).map(f => ({ name: f.name.slice(0, 120), kind: String(f.kind || ''), ...(typeof f.id === 'string' && { id: f.id }) })), ...(shownFiles === true && { shownFiles: true }) }),
+    ...(quiet === true && { quiet: true }), ...(shownHere === true && { preview: true }), ...(answers && { answers, batch }), ...(either && { either }), ...(stopped === true && { stopped: true }),
     // A reply about a design: its own cards stand under it, found by its id; Try again, and Sign in, under the newest reply.
     ...(typeof id === 'string' && { id: id.slice(0, 40) }), ...(ofDesign === true && { design: true }), ...(retry === true && { retry: true }), ...(signIn === true && { signIn: true }),
     // An invited agent's answer: its turn carries its name and colour, as on a plain slate's Ask Slatebox (agentOfTurn).
@@ -174,7 +192,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       .map(item => ({ id: item.id, title: String(item.title ?? '').slice(0, 120) })), again: again.slice(0, 1000) }) }))
   // What Canvas AI is sent: the words of each turn only.
   // An agent's answer is heard as who was asked (agentHeard), never as Slatebox's own words.
-  const spoken = turns => turns.map(turn => ({ role: turn.role, content: agentHeard(turn) }))
+  const spoken = turns => turns.map(turn => ({ role: turn.role, content: agentHeard(turn) })).filter(turn => turn.content?.trim()).slice(map ? -8 : -10)
   // A preview does not outlive the page: a turn still waiting for Keep when it was left was never kept.
   const [history, setHistory] = useState(() => loadHistory(storageKey, 'slatebox:native-chat:' + Meteor.userId() + ':' + shareId, turns => keep(settlePreviewTurns(turns, 'discarded'))))
   const [request, setRequest] = useState(() => takeAskDraft(shareId))
@@ -189,15 +207,23 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   const [busy, setBusy] = useState(false)
   // A drawing proposal from the slate's own conversation: notes or steps to add beside the workshop.
   const [drawing, setDrawing] = useState(null)
+  // what was discarded last, as long as the page is here ({ drawing } or { preview, trail, turn, put })
+  const [dropped, setDropped] = useState(null)
   // The drawing whose next take or change is being made (DrawingPicks): Keep waits for it.
   const [redrawingId, setRedrawingId] = useState(null)
   const redrawing = Boolean(drawing) && redrawingId === drawing.id
+  // Of the board's own preview: what it was made of (`message`, `whole`), and the one before the last change said about it.
+  const [trail, setTrail] = useState(null)
+  useEffect(() => { if (!preview) setTrail(null) }, [Boolean(preview)])
+  // The message on its way: shown at once, whatever comes of it.
+  const [sending, setSending] = useState(null)
   // Drafting this request is past this month's included amount (or needs Slatebox Pro); the notice offers the way on.
   // A refusal the pay sheet answers (Get Pro, top up…), with the message it refused, to send again after.
   const [payRefusal, setPayRefusal] = useState(null)
   // A guest's refused request (kept as payRefusal, error 'guest') runs again, once, as soon as they save their work.
   useRerunWhenSaved(isGuestRefusal(payRefusal) ? payRefusal : null, pending => submit(pending.message))
   // The library view in place of the conversation, and "What can this do?" for this board.
+  const [playing, setPlaying] = useState(null)
   const [view, setView] = useState(null)
   const [moves, setMoves] = useState(null)
   // The board's sentences about its rules and its business fields (board-chat, with the rulebook) load
@@ -260,17 +286,23 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   // A drawing proposal is made against the slate's notes as they were when it was asked for. Once
   // they have moved on (a card traded onto the canvas, a note moved, renamed or deleted, here or by
   // a teammate) Keep would be refused, so it is not offered, and the preview leaves the canvas.
+  // (false, or why Keep can't take it: conversation-preview.mjs KEEP_WHY. It stays in the talk either way.)
   const [drawingStale, setDrawingStale] = useState(false)
   // While a Keep is saved, what it adds may reach this page before its answer does: that is no one else's change.
   const keepingDrawing = useRef(false)
   useEffect(() => {
     setDrawingStale(false)
     if (!drawing || !readNodes || drawing.before === undefined) return undefined
-    const check = () => { try { if (!keepingDrawing.current && readNodes() !== drawing.before) setDrawingStale(true) } catch { /* The slate is still loading. */ } }
+    const check = () => { try { if (!keepingDrawing.current && readNodes() !== drawing.before) setDrawingStale('stale') } catch { /* The slate is still loading. */ } }
     check()
     const timer = setInterval(check, 600)
     return () => clearInterval(timer)
   }, [drawing])
+  // The page was loaded again while it waited: it waits again, in its own turn.
+  useWaitingPreview({ panel: 'board', shareId, draft: drawing, readNodes: readNodes ?? NO_NODES, free: () => !drawing && !preview && !running.current, put: (kept, nodes) => {
+    setHistory(prev => (prev.some(turn => turn.role === 'assistant' && turn.id === kept.turn) ? keep(prev.map(turn => (turn.role === 'assistant' && turn.id === kept.turn ? { role: 'assistant', id: turn.id, content: '', preview: true } : turn))) : keep([...prev, { role: 'assistant', id: kept.turn, content: '', preview: true }])))
+    setDrawing({ ...kept, before: nodes })
+  } })
   // Designs beside the board, as on a slate of plain notes: what is selected, what a sentence does to it, the cards under its
   // reply. A page is spoken about without being pressed only while the talk is about designs: else the board is.
   const talkingDesign = Boolean(history.findLast(turn => turn.role === 'assistant')?.design)
@@ -278,7 +310,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     nearby: talkingDesign && !board.focus && !board.selection,
     onTurn: (id, said) => setHistory(prev => keep(prev.map(turn => (turn.role === 'assistant' && turn.id === id ? { ...turn, retry: false, content: said.reply || turn.content, ...(said.attach?.type === 'design' && { design: true, routed: null }) } : turn)))) })
   // A drawing proposal is drawn on the canvas while it waits for Keep or Discard.
-  useEffect(() => { onPreview?.(drawing?.canvas && !drawingStale ? { canvas: drawing.canvas } : design.canvas ? { canvas: design.canvas } : null) }, [drawing, drawingStale, design.canvas])
+  useEffect(() => { onPreview?.(drawing?.canvas && drawingStale !== 'stale' ? { canvas: drawing.canvas } : design.canvas ? { canvas: design.canvas } : null) }, [drawing, drawingStale, design.canvas])
   useEffect(() => () => onPreview?.(null), [])
 
   useEffect(() => {
@@ -293,7 +325,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     return () => { mounted.current = false }
   }, [map])
   useEffect(() => {
-    try { localStorage.setItem(storageKey, JSON.stringify(history)) } catch { /* Private browsing can block storage. */ }
+    try { keepRows(localStorage, storageKey, stored(history), 2 * TALK_KEPT) } catch { /* Private browsing can block storage. */ }
   }, [history, storageKey])
 
   const selected = selection && (selection.kind === 'lane' ? model.lanes : model.cards).find(item => item.id === selection.id)
@@ -332,28 +364,29 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   // The slate's own conversation: what a slate without a workshop does with a message.
   // Where designs are on, a design may be what it makes: made in steps, chosen and landed as on a slate of plain notes.
   // page: the words are about a design (the page in view goes along); does: what a sentence already chose to change on it;
-  // id: the turn the reply will be.
-  async function drawOnSlate(message, { page = false, does = null, id = 'turn-' + Date.now() } = {}) {
+  // id: the turn the reply will be. files: the ids of what was sent with the words. revise: the preview that waits, to be changed by them.
+  async function drawOnSlate(message, { page = false, does = null, id = 'turn-' + Date.now(), files = null, revise = null } = {}) {
     const turns = []
     for (let i = 0; i + 1 < history.length; i++) {
-      if (history[i].role === 'user' && history[i + 1].role === 'assistant') turns.push({ message: history[i].content, reply: agentHeard(history[i + 1]).slice(0, 4000) })
+      if (history[i].role === 'user' && history[i + 1].role === 'assistant' && history[i].content && !history[i + 1].answers && history[i + 1].content) turns.push({ ...(history[i].files?.length && { files: true }), message: history[i].content, reply: agentHeard(history[i + 1]).slice(0, 4000) })
     }
     // Notes and steps for the slate are drawn through exec (canvasConversation.*); an interactive
     // route keeps its own methods (nativeCanvas.*).
-    const via = page || nativeRequestKind(message) === 'draw' ? 'canvasConversation' : 'nativeCanvas'
-    const seen = design.on && via === 'canvasConversation' ? await seenHere({ page, does }) : null
+    const via = revise ? revise.via : page || files?.length || nativeRequestKind(message) === 'draw' ? 'canvasConversation' : 'nativeCanvas'
+    const about = { ...(design.on && via === 'canvasConversation' && await seenHere({ page, does })), ...(files?.length && { files }), ...(revise && { revise: revise.id }) }
+    const seen = Object.keys(about).length ? about : null
     let before
     try { before = readNodes?.() } catch { /* Checked again on Keep by the server. */ }
-    const draft = await viaAgent(Meteor.callAsync(via + '.preview', shareId, message, turns.slice(-6),
+    const draft = await viaAgent(withPreview(shareId, revise, () => Meteor.callAsync(via + '.preview', shareId, message, turns.slice(-6),
       // The board in focus is context for nativeCanvas only: canvasConversation takes a card, lane, line or notes
       // (chat-selection.mjs validSelection) and refused { kind: 'board' } with "Reload the conversation".
-      selected ? { kind: context.kind, label: selected.label.slice(0, 120) } : context?.kind === 'board' && via === 'nativeCanvas' ? { kind: 'board', label: model.title.slice(0, 120) } : null, ...(seen ? [seen] : [])))
-    if (design.on && (draft.run || draft.action || draft.drawing?.on)) return { design: { id, ...(await design.take(draft, { turn: id, message })) } }
+      selected ? { kind: context.kind, label: selected.label.slice(0, 120) } : context?.kind === 'board' && via === 'nativeCanvas' ? { kind: 'board', label: model.title.slice(0, 120) } : null, ...(seen ? [seen] : []))))
+    if (design.on && (draft.run || draft.action || draft.drawing?.on)) { const out = await design.take(draft, { turn: id, message }); return { design: { id, ...out, reply: withLeftOut(out.reply, draft.files) } } }
     // A question answered in words: nothing to keep.
-    if (draft.reply) return { reply: draft.reply }
+    if (draft.reply) return { reply: withLeftOut(draft.reply, [...(draft.files ?? []), ...saidLeft(draft)]), ...(typeof draft.suggestion?.actionId === 'string' && { suggestion: draft.suggestion.actionId }) }
     // Nothing in it: said plainly, never offered to keep.
     if (previewIsEmpty(draft)) return { nothing: true }
-    return { drawing: { ...draft, message, via, before } }
+    return { drawing: { ...draft, message: revise?.message ?? message, via, canUndo: draft.before === true, before } }
   }
 
   // What a design is made for: a phone's width, the page in view, and that there may be some to choose from.
@@ -479,7 +512,6 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   // An invited agent asked here: what it says is its turn, what it suggests lands on the slate as one group to keep or
   // discard there (as on a plain slate's Ask Slatebox). Only its inviter can ask it; a failure is its reply.
   async function askAgent({ agent, request: asking }, said, userTurn) {
-    setRequest('')
     if (!agent.canAsk) { const reply = agent.why || `Only ${agent.inviterName || 'the person who invited it'} can ask ${agent.name}.`; append(userTurn(said), { role: 'assistant', content: reply }); return replyAnswer(reply) }
     if (asking.length < 2) { const reply = `What should ${agent.name} do? Write it after @${agent.name}.`; append(userTurn(said), { role: 'assistant', content: reply }); return replyAnswer(reply) }
     running.current = true
@@ -506,16 +538,42 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   // `chosenId`: the board a person picked for this message from "Which board?" (it is for the slate, so never feedback).
   // `notFeedback`: asked again from a feedback card's "No, do it on the slate".
   // A drawing past the draft burst: counted down above the box, which keeps the request, and sent again when the time is up.
-  const draftWait = useDraftWait((said, chosenId, waits) => submit(said, chosenId, { notFeedback: true, waits }))
-  async function submit(again = null, chosenId = null, { notFeedback = false, waits = 0 } = {}) {
-    const said = (typeof again === 'string' ? again : request).trim()
-    if (!said || locked || running.current || boards.some(item => item.preview) || drawing || access === null) return undefined
+  const draftWait = useDraftWait((said, chosenId, more, waits) => submit(said, chosenId, { ...more, notFeedback: true, waits }))
+  // quiet: the words are the page's own (the plan's drawing), sent and never shown as something the person said. batch: the files sent
+  // with it (useChatFiles take). fresh: made anew, whatever waits. press: something picked, so with a preview waiting it is another
+  // thing, never words about the preview. While a preview waits, what is written changes it, and it can be kept until the new one is there.
+  const sendingNo = useRef(0)
+  const waitingWords = draftWait.left > 0 && draftWait.request ? { said: draftWait.request[0], more: draftWait.request[2] ?? {} } : null
+  async function submit(said, chosenId = null, more = {}) {
+    const words = said.trim()
+    if (!words || locked || running.current || access === null) return undefined
+    // A drawing still waiting out the draft burst gives way to this newer request: never a countdown left frozen.
+    if (waitingWords && !more.waits) append({ role: 'user', content: waitingWords.said, ...(waitingWords.more.quiet && { quiet: true }) }, { role: 'assistant', content: DRAFT_WAIT_GAVE_WAY })
     draftWait.drop()
+    const no = ++sendingNo.current
+    setSending({ said: more.shown ?? words, chosenId, more, example: starterAsk.current?.text === words })
+    setError('')
+    try { return await runWords(words, chosenId, more) } finally { if (sendingNo.current === no && mounted.current) setSending(null) }
+  }
+  async function runWords(said, chosenId, more) {
+    const { notFeedback = false, waits = 0, quiet = false, batch = null, fresh = false, press = false } = more
+    const waitsNow = fresh ? null : drawing ?? preview
     // The agent's own example (AgentStarters' auto run): its request is the agent's turn, never one the person typed.
     const byAgent = starterAsk.current?.text === said
-    const userTurn = content => ({ role: 'user', content, ...(byAgent && { example: true }) })
-    if (!notFeedback && !chosenId && isFeedbackRequest(said)) {
-      setRequest('')
+    let sentFiles = more.files ?? batch?.files ?? null
+    // (more.shown: what they said, where more than that is sent: a "yes" goes with the question it answers)
+    const userTurn = content => ({ role: 'user', content: content === said && more.shown ? more.shown : content, ...(byAgent && { example: true }), ...(quiet && { quiet }), ...(sentFiles && { files: sentFiles, ...(more.shownFiles && { shownFiles: true }) }) })
+    // Another thing asked for while a preview waits: what waits is decided first, their words wait with it.
+    const thing = waitsNow && (press || (batch && placesApart(said, batch.files)) ? 'go on' : drawing ? otherThing(said, [drawing.title, drawingHeading(drawing)].join(' ')) : null)
+    if (thing) {
+      append(userTurn(said), { role: 'assistant', content: PANE_WORDS.either('this'), either: { next: thing === 'go on' ? thing : 'make the ' + thing, said, chosenId, more: thing === 'go on' ? more : { ...more, apart: true } } })
+      return replyAnswer(PANE_WORDS.either('this'))
+    }
+    if (!waitsNow && !batch && askedWhatYouDo(said)) {
+      append(userTurn(said), { role: 'assistant', content: PANE_WORDS.can })
+      return replyAnswer(PANE_WORDS.can)
+    }
+    if (!notFeedback && !chosenId && !batch && !waitsNow && isFeedbackRequest(said)) {
       const draft = feedbackDraft(said)
       if (!draft.text) {
         const reply = 'Send feedback is open. Write it there.'
@@ -528,13 +586,38 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       return replyAnswer(reply)
     }
     // "@name …", or the agent the conversation is with: that invited agent answers here, as itself (askAgent).
-    if (!chosenId && !byAgent && agents.length) {
+    if (!chosenId && !byAgent && !fresh && agents.length) {
       const route = routeMessage(said, { agents, replyingTo })
       setReplyingTo(route.replyingTo)
+      if (route.kind === 'agent' && sentFiles) { append(userTurn(said), { role: 'assistant', content: PANE_WORDS.agentFiles(route.agent.name) }); return replyAnswer(PANE_WORDS.agentFiles(route.agent.name)) }
       if (route.kind === 'agent') return askAgent(route, said, userTurn)
     }
+    // Files: they have to be there first; what is done with them is the slate's own conversation's.
+    let fileIds = more.files?.map(file => file.id).filter(Boolean) ?? null
+    if (batch) {
+      const turn = ++asked.current
+      running.current = true
+      setBusy(true)
+      const there = await batch.ready().catch(() => null)
+      running.current = false
+      if (mounted.current) setBusy(false)
+      if (!mounted.current || turn !== asked.current) return undefined
+      if (!there) {
+        batch.back(chatFiles)
+        if (said !== PANE_WORDS.hereIs(batch.names)) setRequest(now => (now.trim() ? now : more.shown ?? said))
+        sentFiles = null
+        append(userTurn(said), { role: 'assistant', content: PANE_WORDS.notUploaded(...batch.missing()) })
+        return { text: PANE_WORDS.notUploaded(...batch.missing()), ok: false }
+      }
+      fileIds = there.map(file => file.id)
+      sentFiles = there.map(({ id, name, kind }) => ({ id, name, kind }))
+    }
+    // their words may be the answer to what was asked about a file, or speak of it: it goes along
+    const passed = fileIds || more.alone || chosenId || byAgent || press || quiet ? null : filesAlong(history.flatMap((turn, i) => (turn.role === 'assistant' ? [{ files: history[i - 1]?.role === 'user' ? history[i - 1].files : null, reply: turn.content }] : [])), said)
+    if (passed) { fileIds = passed.files.map(file => file.id); sentFiles = passed.files; more = { ...more, shownFiles: true } }
+    const withFiles = Boolean(fileIds?.length)
     // A design, beside the board: a new one, or what is said of the one there is (design/beside-board.mjs).
-    if (design.on && !chosenId && !byAgent) {
+    if (design.on && !chosenId && !byAgent && !withFiles && !waitsNow) {
       await loadGrammar()
       const about = besideBoard(said, { boards, reads: boardReads, choosing: Boolean(design.choice), selected: Boolean(design.selected), held: Boolean(focus || selection), talking: talkingDesign })
       if (about) {
@@ -545,34 +628,34 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     // Connect, import, export or download, share, present, rooms, Live, votes, facilitation: the card Ask Slatebox shows on a
     // plain slate, BEFORE any board edit or drawing ("connect PostHog" never drafts a card on the board). No agent call; only
     // the person's click on the card runs its registry action. A board's own print and PDF stay its own (route.mjs).
-    if (!chosenId) {
+    if (!chosenId && !withFiles && !fresh) {
       running.current = true
       try {
         // the board's own sentences first load, so a slate control the board reads itself ("turn on the grid") stays the board's
         await loadGrammar()
         const routed = await intentRouter.current.route(said, { board: model, boardOwns: boardReads, onSlate: slateAgentsForIntents(agents) })
         if (routed) {
-          setRequest('')
           const out = await intentRouter.current.answer(routed, { typed: !byAgent, session: cardHost.session, context: routedContext })
           if (!mounted.current) return undefined
           append(userTurn(said), { role: 'assistant', content: out.reply || 'Here it is.', ...(out.attach && { routed: out.attach }) })
           return replyAnswer(out.reply || 'Here it is.')
         }
       } catch (err) {
-        setError(err.reason || err.message || 'Could not open that. Try again.')
+        append(userTurn(said), { role: 'assistant', content: err.reason || err.message || 'Could not open that. Try again.', retry: true })
         return { text: err.reason || err.message || 'Could not open that. Try again.', ok: false }
       } finally { running.current = false }
     }
     // "Add a retro": a library entry, added beside the boards (no board to choose).
     const lib = await libraryModule().catch(() => null)
-    const add = lib?.catalogAddRequest(said)
-    if (add && full) { setRequest(''); const turn = newSlateTurnOf(lib, add.id, said); append(userTurn(said), { role: 'assistant', content: turn.content, opens: turn.opens }); return replyAnswer(turn.content) }
+    const add = withFiles || waitsNow ? null : lib?.catalogAddRequest(said)
+    if (add && full) { const turn = newSlateTurnOf(lib, add.id, said); append(userTurn(said), { role: 'assistant', content: turn.content, opens: turn.opens }); return replyAnswer(turn.content) }
     // Which board the message is about (focus, selection, named, the only one), or the chat asks.
+    const slateOnly = withFiles || Boolean(waitsNow)
     const chosen = chosenId ? boards.find(item => item.boardId === chosenId) : null
     // Notes, a drawing or a question for the slate itself goes to the slate: only a board change asks "Which board?".
-    const picking = add ? { board, message: said } : pickBoard(boards, said, chosen, nativeRequestKind(said))
+    // (what was asked for beside a preview that waited is a thing of its own: never a change to one of the boards)
+    const picking = add || slateOnly ? { board, message: said } : more.apart ? { slate: true, message: said } : pickBoard(boards, said, chosen, nativeRequestKind(said))
     if (picking.ask) {
-      setRequest('')
       append(userTurn(said), { role: 'assistant', content: whichBoard(picking.ask), boards: picking.ask.map(item => ({ id: item.boardId, title: item.model.title })), again: said })
       return replyAnswer(whichBoard(picking.ask))
     }
@@ -580,9 +663,9 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     const message = picking.message
     // A launch plan, pipeline or budget in their words is built by its readers (beside the board, or in place
     // of an untouched first-run board), never sent to the board's own sentences or an agent.
-    const onSlate = Boolean(add || picking.slate || nativeRequestKind(said) === 'board')
+    const onSlate = Boolean(add || withFiles || (waitsNow && drawing) || picking.slate || (!waitsNow && nativeRequestKind(said) === 'board'))
     if (chosen) setPicked(chosen.boardId)
-    if (!onSlate && target.focus && asksWhatElse(message)) { setRequest(''); whatCanItDo(message); return replyAnswer('Here is what this board can do. Tap a phrase to use it.') }
+    if (!onSlate && !waitsNow && target.focus && asksWhatElse(message)) { whatCanItDo(message); return replyAnswer('Here is what this board can do. Tap a phrase to use it.') }
     running.current = true
     const turn = ++asked.current
     setBusy(true)
@@ -592,15 +675,29 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     // The agent's own example (growth tick 60): asked once more on a refusal, no change or an error, then the board's
     // ready-made example, so it always ends in a preview (runExample).
     const byExample = byAgent ? starterAsk.current : null
-    const ask = text => (onSlate ? drawOnSlate(text) : propose(text, target))
+    // All that was said about a preview, to make it again from: never cut, and what no longer goes along is said (`left`).
+    const whole = waitsNow ? wholeOf(waitsNow === drawing ? drawing : trail, said) : said
+    let left = more.left ?? 0
+    const made = () => {
+      const all = fitWhole(whole)
+      if (!all) throw new Error(PANE_WORDS.tooMuch)
+      left = all.left
+      return all.text
+    }
+    // A preview on the slate is changed by the server; one that no longer fits the slate or is no longer held there, or a design made in steps, is made again from
+    // everything that was said. A board's own preview takes the sentence as the board itself would (changeProposal).
+    const revise = waitsNow && waitsNow === drawing && !drawingStale && !drawing.run ? drawing : null
+    const ask = text => (revise ? drawOnSlate(said, { files: fileIds, revise }).catch(err => { if (['stale', 'gone'].includes(err.error)) return drawOnSlate(made(), { files: fileIds }); throw err })
+      : withFiles || (waitsNow && drawing) ? drawOnSlate(waitsNow ? made() : said, { files: fileIds }) : waitsNow ? changeProposal(said, made)
+      : onSlate ? drawOnSlate(text) : propose(text, target))
     try {
       let proposal
       if (byExample) proposal = await exampleRun(byExample, ask, onSlate ? said : message, target)
-      else proposal = onSlate ? await drawOnSlate(said) : await propose(message, target)
+      else proposal = await ask(onSlate ? said : message)
       // A change the person typed that the board's agent answered in words only (audit t60: the reorg sandbox's "add two
       // made-up people, each under their manager" was explained, not drafted) is asked once more, plainly; its words stand
       // only when that try proposes nothing either. A question keeps its words (agent-starters.mjs wordsOnlyChange).
-      if (!byExample && !onSlate && !proposal.design && !proposal.nothing && mounted.current && turn === asked.current && wordsOnlyChange(message, proposal, { agent: askedAgent.current, model: target.model })) {
+      if (!byExample && !onSlate && !waitsNow && !proposal.design && !proposal.nothing && mounted.current && turn === asked.current && wordsOnlyChange(message, proposal, { agent: askedAgent.current, model: target.model })) {
         const again = await propose(changeRetryRequest(message), target).catch(() => null)
         if (again && (again.workshop || again.drawing) && !wordsOnlyChange(message, again, { agent: true, model: target.model })) proposal = again
       }
@@ -608,18 +705,29 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       if (askedAgent.current) checkAgentLeft()
       // Nothing came of it: said plainly, with their words back in the box. Never a preview to keep.
       if (proposal.nothing) {
-        append(userTurn(said), { role: 'assistant', content: NOTHING_MADE, retry: true })
-        setRequest(said)
+        append(userTurn(said), { role: 'assistant', content: waitsNow ? PANE_WORDS.notChanged(NOTHING_MADE) : NOTHING_MADE, retry: true })
+        setRequest(now => (now.trim() ? now : more.shown ?? said))
         return { text: NOTHING_MADE, ok: false }
       }
-      setRequest('')
+      if (left && proposal.drawing) proposal = { ...proposal, drawing: { ...proposal.drawing, warnings: [...(proposal.drawing.warnings ?? []), { rule: 'said_left', count: left }] } }
+      else if (left && proposal.reply && !proposal.workshop) proposal = { ...proposal, reply: withLeftOut(proposal.reply, [{ say: PANE_WORDS.changesLeft(left) }]) }
       if (proposal.design) { append(userTurn(said), designTurn(proposal.design.id, proposal.design)); return replyAnswer(proposal.design.reply) }
       // The agent's own example: its preview carries its kind, for the words beside Keep and the growth count.
       const example = starterAsk.current?.text === said ? starterAsk.current.kind : null
       starterAsk.current = null
       if (example && (proposal.drawing || proposal.workshop)) examplePreview(shareId, example, 'shown')
       if (example && proposal.drawing) proposal.drawing = { ...proposal.drawing, example }
-      if (proposal.drawing) { setDrawing(proposal.drawing); return spokenDrawing(proposal.drawing) }
+      if (proposal.drawing) {
+        // The preview is this turn's answer: its card stands in it. One it took the place of is named in its own turn.
+        const id = 'turn-' + Date.now()
+        settleWaiting('changed')
+        append(userTurn(said), { role: 'assistant', id, content: '', preview: true })
+        const was = waitsNow === drawing ? drawing : null
+        setDrawing({ ...proposal.drawing, turn: id, whole, ...(was && { revised: true, before: proposal.drawing.before ?? was.before, last: proposal.drawing.canUndo ? { ...was, last: null } : null }) })
+        if (preview) setPreview(null)
+        return spokenDrawing(proposal.drawing)
+      }
+      if (proposal.suggestion) revealSuggestion(shareId, proposal.suggestion)
       if (proposal.moves || proposal.catalog || proposal.opens || proposal.adds) {
         append(userTurn(said), { role: 'assistant', content: proposal.reply, ...(proposal.catalog && { catalog: proposal.catalog }), ...(proposal.opens && { opens: proposal.opens }),
           ...(proposal.adds && { adds: proposal.adds }) })
@@ -631,12 +739,16 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       // (the agent's own replies too), and the turn is rewritten when the person keeps or discards it (fun P1-1).
       const words = proposal.workshop && !proposal.override ? proposalWords(proposal.reply) : { reply: proposal.reply, kept: null }
       const kept = proposal.kept || words.kept
-      append(userTurn(said), ...(answered ? [{ role: 'assistant', content: words.reply, ...(proposal.workshop && { pendingPreview: true, ...(kept && { kept }) }) }] : []))
+      if (left && proposal.workshop) words.reply = withLeftOut(words.reply, [{ say: PANE_WORDS.changesLeft(left) }])
+      const change = proposal.workshop && waitsNow === preview ? preview : null
+      if (change) settleWaiting('changed')
+      append(userTurn(said), ...(answered || proposal.workshop ? [{ role: 'assistant', content: answered ? words.reply : proposalWords('Changed as you wrote it').reply, ...(proposal.workshop && { pendingPreview: true, ...(kept && { kept }) }) }] : []))
+      if (proposal.workshop) setTrail({ message: change ? trail?.message ?? said : said, whole, last: change ? { preview, trail } : null })
       // A grid sheet's "print page 2" or "export a PDF": the page's own print control runs it (GridPrintButton.jsx).
       if (proposal.action?.kind === 'print') window.dispatchEvent(new CustomEvent('slatebox:grid-print', { detail: { boardId: target.boardId, pages: proposal.action.pages, pdf: proposal.action.pdf } }))
       // A card proposed as an ordinary note (`toCanvas`) is taken off the lanes by the canvas itself on Keep.
       // The preview is the target board's: focus stays on it until Keep or Discard.
-      if (proposal.workshop) target.setPreview({ workshop: proposal.workshop, revision: proposal.revision ?? target.revision, summary: words.reply,
+      if (proposal.workshop) (change ? board : target).setPreview({ workshop: proposal.workshop, revision: proposal.revision ?? (change ? board : target).revision, summary: words.reply,
         ...(proposal.toCanvas ? { toCanvas: proposal.toCanvas } : {}), ...(proposal.diff ? { diff: proposal.diff } : {}), ...(example ? { example } : {}),
         // the board reshaped in place: Keep saves it again from what was asked (creativeSlates.reshape)
         ...(proposal.reshape ? { reshape: proposal.reshape } : {}),
@@ -649,11 +761,12 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       return replyAnswer(answered ? proposal.reply : '')
     } catch (err) {
       if (!mounted.current || turn !== asked.current) return undefined
-      const ms = draftWait.begin(err, waits, [said, chosenId])
+      // (one of an earlier message that is no longer kept is left out)
+      if (err.error === 'file-gone' && ((passed && !passed.named) || more.along)) { setTimeout(() => submit(said, chosenId, { ...more, files: null, along: false, shownFiles: false, alone: true }), 0); return undefined }
+      const ms = draftWait.begin(err, waits, [said, chosenId, { ...more, batch: null, files: sentFiles }])
       if (ms) return { text: draftWaitWords(ms), ok: false }
       // A look that could mean more than one ("make it pop"): two or three to choose from, as a turn, never a refusal.
       if (err.code === 'appearance-choices') {
-        setRequest('')
         append(userTurn(said), { role: 'assistant', content: err.message, choices: err.choices })
         return replyAnswer([err.message, ...(err.choices || []).map(item => item.label)].join(' '))
       }
@@ -662,13 +775,17 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       if (['sign-in', 'guest', 'drafting-off'].includes(err.error) || isCreditRefusal(err.error)) {
         // (told to sign in: the button is right there, and their words are back in the box)
         const signIn = Boolean(err.details?.signIn)
-        setRequest(signIn ? said : '')
+        if (signIn || waitsNow) setRequest(now => (now.trim() ? now : more.shown ?? said))
         // A guest's turn carries Save your work (GuestSaveTurn) in place of the pay buttons.
         const pays = isCreditRefusal(err.error) || err.details?.pay || isGuestRefusal(err)
         // The refusing turn is marked: only it carries the ways on, never a later turn ("Which board?", "what can it do?").
-        append(userTurn(message), { role: 'assistant', content: err.reason, ...(pays && { pay: true }), ...(signIn && { signIn: true }) })
+        append(userTurn(said), { role: 'assistant', content: err.reason, ...(pays && { pay: true }), ...(signIn && { signIn: true }) })
         setPayRefusal(pays ? { error: err.error, reason: err.reason, details: err.details, message } : null)
-      } else setError(err.reason || err.message || 'Could not prepare this change. Try again.')
+      } else {
+        const why = err.reason || err.message || 'Could not prepare this change. Try again.'
+        append(userTurn(said), { role: 'assistant', content: waitsNow ? PANE_WORDS.notChanged(why) : why, retry: true })
+        if (!byAgent) setRequest(now => (now.trim() ? now : more.shown ?? said))
+      }
       return { text: err.reason || err.message || 'Could not prepare this change. Try again.', ok: false }
     } finally { if (turn === asked.current) { running.current = false; if (mounted.current) setBusy(false) } }
   }
@@ -676,43 +793,37 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   // A design, new or already there, as on a slate of plain notes (NativeCanvasConversation ask): what the page reads by rule is
   // done at once, the rest goes to the agent with the page it is about. → what a voice session hears, or null when it is the
   // board's or another card's after all.
-  const echoed = useRef(null)
   async function askDesign(said, about, userTurn, waits, byAgent = false) {
-    const id = 'turn-' + Date.now(), turn = ++asked.current, typed = request
+    const id = 'turn-' + Date.now(), turn = ++asked.current
     running.current = true
     setBusy(true)
     setError('')
     setPayRefusal(null)
     const here = () => mounted.current && turn === asked.current
-    // Their words stand in the conversation while it is made, and are back in the box if it is stopped.
-    const echo = () => { echoed.current = { id, said }; setRequest(''); append({ ...userTurn(said), id }) }
-    const unecho = () => { if (!echoed.current) return; const { id: gone } = echoed.current; echoed.current = null; setHistory(prev => prev.filter(row => !(row.role === 'user' && row.id === gone))) }
-    const answer = (...turns) => { const told = Boolean(echoed.current); echoed.current = null; append(...(told ? [] : [{ ...userTurn(said), id }]), ...turns) }
+    const answer = (...turns) => append({ ...userTurn(said), id }, ...turns)
     try {
       const changed = byAgent ? { send: said } : await design.answer(said, { turn: id })
       if (!here()) return undefined
-      if (changed?.reply) { setRequest(''); answer(designTurn(id, changed)); return replyAnswer(changed.reply) }
+      if (changed?.reply) { answer(designTurn(id, changed)); return replyAnswer(changed.reply) }
       if (!changed) {
         // a card (Share, Download, Connect …) before a drawing, as everywhere; and what the board reads of itself is the board's
         if (about === 'talk' && boardReads(said)) return null
         const routed = await intentRouter.current.route(said, { board: model, boardOwns: boardReads, onSlate: slateAgentsForIntents(agents) })
         if (routed || !here()) return routed ? null : undefined
       }
-      echo()
       const res = await drawOnSlate(changed?.send || said, { page: true, does: changed?.does ?? null, id })
       if (!here()) return undefined
       checkAgentLeft()
       if (res.design) { answer(designTurn(id, res.design)); return replyAnswer(res.design.reply) }
       if (res.reply) { answer({ role: 'assistant', id, content: res.reply }); return replyAnswer(res.reply) }
       if (res.nothing) { answer({ role: 'assistant', id, content: NOTHING_MADE, retry: true }); setRequest(now => now.trim() ? now : said); return { text: NOTHING_MADE, ok: false } }
-      // the preview says their words itself
-      unecho()
-      setDrawing({ ...res.drawing, message: said })
+      answer({ role: 'assistant', id, content: '', preview: true })
+      setDrawing({ ...res.drawing, message: said, whole: said, turn: id })
       return spokenDrawing(res.drawing)
     } catch (err) {
       if (!here()) return undefined
-      const ms = draftWait.begin(err, waits, [said, null])
-      if (ms) { unecho(); setRequest(said); return { text: draftWaitWords(ms), ok: false } }
+      const ms = draftWait.begin(err, waits, [said, null, {}])
+      if (ms) { return { text: draftWaitWords(ms), ok: false } }
       const why = err.reason || err.message || 'Could not prepare this change. Try again.'
       const pays = isCreditRefusal(err.error) || err.details?.pay || isGuestRefusal(err), signIn = err.details?.signIn === true
       // no agent here: finished designs in their words, or how to do it by hand
@@ -722,19 +833,58 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       setPayRefusal(pays ? { error: err.error, reason: err.reason, details: err.details, message: said } : null)
       if (without?.keep || (signIn && !without)) setRequest(now => now.trim() ? now : said)
       return { text: without?.reply || why, ok: false }
-    } finally {
-      if (turn === asked.current) { running.current = false; if (mounted.current) setBusy(false) }
-      if (typed.trim() && typed.trim() !== said) setRequest(now => now.trim() ? now : typed)
-    }
+    } finally { if (turn === asked.current) { running.current = false; if (mounted.current) setBusy(false) } }
   }
 
-  // Leaving a proposal that is still being prepared: its answer, when it comes, is dropped.
-  function cancel() {
+  // Leaving a proposal that is still being prepared: its answer, when it comes, is dropped. gone: the one it was to change is discarded with it.
+  function cancel({ gone = false } = {}) {
     asked.current++
     design.leave()
-    if (echoed.current) { const { id, said } = echoed.current; echoed.current = null; setHistory(prev => prev.filter(row => !(row.role === 'user' && row.id === id))); setRequest(said) }
+    draftWait.drop()
     running.current = false
     setBusy(false)
+    // Its turn says so, with their words to send again.
+    const waiting = sending ?? waitingWords
+    if (waiting) append({ role: 'user', content: waiting.said, ...(waiting.example && { example: true }), ...(waiting.more?.quiet && { quiet: true }) }, { role: 'assistant', content: (drawing || preview) && !gone ? PANE_WORDS.stoppedChange : PANE_WORDS.stopped, retry: true, stopped: true })
+    sendingNo.current++
+    setSending(null)
+    requestAnimationFrame(() => input.current?.focus())
+  }
+  // Words about a board's preview: read as the board itself would, on what is shown; what the board cannot read goes to its agent, told
+  // from the start. A move the rules refuse, a card leaving the board and a reshaped board are asked for anew.
+  async function changeProposal(said, made) {
+    if (!preview.override && !preview.toCanvas && !preview.reshape && !stale) {
+      if (!map) await loadGrammar()
+      try {
+        const next = map ? proposeDirectMapEdit(preview.workshop, said, context ?? undefined) : proposeLaneReply(preview.workshop, said, context, actor)
+        if (next.workshop) return { ...next, revision: preview.revision, ...((preview.diff || next.diff) && { diff: bothDiffs(preview.diff, next.diff) }) }
+      } catch (err) { if (!access || !['not-understood', 'drawing'].includes(err.code)) throw err }
+    }
+    if (preview.override) return propose(said)
+    if (!access) return propose(made())
+    return viaAgent(Meteor.callAsync(map ? 'workshops.mapChat' : 'workshops.laneChat', { shareId, revision, message: made(), history: spoken(history), ...(context && { selection: context }), ...boardOf(board) }))
+  }
+  // A preview that another took the place of is named in the turn that made it.
+  const settleWaiting = outcome => setHistory(prev => keep(settlePreviewTurns(prev, outcome).map(turn => (turn.preview && drawing?.turn === turn.id ? { ...turn, preview: false, content: previewSaid(drawing, drawingHeading(drawing)) } : turn))))
+  // What a preview on the slate came to, in its own turn.
+  const settleDrawing = (content, more = {}) => setHistory(prev => (prev.some(turn => turn.preview && turn.id === drawing.turn) ? keep(prev.map(turn => (turn.role === 'assistant' && turn.id === drawing.turn ? { role: 'assistant', id: turn.id, content, ...more } : turn))) : keep([...prev, { role: 'assistant', content, ...more }])))
+  // One step back in a preview that was changed (no request is spent).
+  async function undoChange() {
+    if (running.current) return undefined
+    if (drawing?.last) {
+      running.current = true; setBusy(true)
+      try {
+        await withPreview(shareId, drawing, () => Meteor.callAsync(drawing.via + '.unrevise', shareId, drawing.id))
+        setDrawing(now => ({ ...now.last, turn: now.turn, before: now.before, revised: true, change: PANE_WORDS.undone, last: null }))
+        return replyAnswer(PANE_WORDS.undone)
+      } catch (err) { setError(err.reason || err.message); return { text: err.reason || err.message, ok: false } } finally { running.current = false; if (mounted.current) setBusy(false) }
+    }
+    if (!trail?.last) return undefined
+    settleWaiting('changed')
+    append({ role: 'assistant', content: proposalWords(PANE_WORDS.undone).reply, pendingPreview: true })
+    setPreview(trail.last.preview)
+    setTrail(trail.last.trail)
+    return replyAnswer(PANE_WORDS.undone)
   }
 
   async function keepChanges() {
@@ -790,7 +940,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     setBusy(true)
     setError('')
     try {
-      const keeping = Meteor.callAsync((drawing.via || 'nativeCanvas') + '.keep', shareId, drawing.id)
+      const keeping = withPreview(shareId, drawing, () => Meteor.callAsync((drawing.via || 'nativeCanvas') + '.keep', shareId, drawing.id))
       // The page hears of the Keep before it is saved: the change it saves is drawn there as its person's own step.
       onKeeping?.(keeping)
       const kept = await keeping
@@ -801,7 +951,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       if (drawing.component || drawing.beside || kept?.replaced) {
         const said = kept?.replaced ? 'Rebuilt the board from your words' + (drawing.said ? ' · ' + drawing.said.replace(/^Added an? [^·]+· /, '') : '')
           : drawing.beside ? drawing.said : 'Added ' + drawing.title + ' beside the board' + (drawing.rules?.length ? ' · ' + drawing.rules.join(' ') : '')
-        append(drawingAsk(drawing), { role: 'assistant', content: said })
+        settleDrawing(said)
         examplePreview(shareId, drawing.example, 'kept')
         onKept?.({ board: true, boardId: kept?.boardId, origin: kept?.origin, nativeConversationRevision: kept?.nativeConversationRevision, ...(kept?.name && { name: kept.name }), ...(kept?.note && { note: kept.note }) })
         onStay?.()
@@ -812,7 +962,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       }
       const count = drawing.labels.length
       const said = (drawing.drawing ? drawing.drawing.change ? 'Changed the drawing' : 'Added a drawing' : drawing.mode === 'play' ? 'Added a playable route' : count === 1 ? 'Added a note' : 'Added ' + count + ' notes') + ' · ' + drawing.labels.join(', ')
-      append(drawingAsk(drawing), { role: 'assistant', content: said })
+      settleDrawing(said)
       examplePreview(shareId, drawing.example, 'kept')
       if (Array.isArray(kept?.revisions)) {
         onKept?.({ revisions: kept.revisions, nativeConversationRevision: kept.nativeConversationRevision })
@@ -824,42 +974,70 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       }
       // The page opens again looking where it looks now.
       onStay?.({ reload: true })
+      // (what they asked for next, or words still being written, are in the box when it is back)
+      keepAskDraft(shareId, eitherAsked()?.said ?? input.current?.value)
       reloading = true
       // The turn is in local storage before the page reloads (after voice, if on, has said so).
       setTimeout(reloadPage, 50)
       return replyAnswer(said.replace(/ · /g, ': '))
     } catch (err) {
-      // it was made for the slate as it was, so Keep can never take it now: it goes, and the box is free to ask again
-      if (err?.error === 'stale' && mounted.current) { append(drawingAsk(drawing), { role: 'assistant', content: KEEP_GONE, retry: true }); setRequest(now => now.trim() ? now : drawing.message); setDrawing(null) }
+      // Keep can never take it now: its card says why, and stays, to be made again or changed in other words
+      const why = keepProblem(err)
+      if (why && mounted.current) setDrawingStale(why)
       else if (mounted.current) setError(err.reason || err.message || 'Could not add this to the slate. Try again.')
       running.current = false
       if (mounted.current) setBusy(false)
-      return { text: err.reason || err.message || 'Could not add this to the slate. Try again.', ok: false }
+      return { text: why ? KEEP_WHY[why] : err.reason || err.message || 'Could not add this to the slate. Try again.', ok: false }
     } finally { keepingDrawing.current = reloading }
   }
 
+  // "bring it back", or Undo right after Discard: what was discarded last waits again.
+  function bringBack(words = null) {
+    if (drawing || preview || !dropped || running.current) return undefined
+    const said = words === null ? [] : [{ role: 'user', content: words }]
+    setDropped(null)
+    setError('')
+    if (dropped.drawing) {
+      const id = 'turn-' + Date.now()
+      append(...said, { role: 'assistant', id, content: '', preview: true })
+      setDrawing({ ...dropped.drawing, turn: id })
+    } else {
+      append(...said, { role: 'assistant', content: PANE_WORDS.broughtBack, pendingPreview: true, ...(dropped.turn?.kept && { kept: dropped.turn.kept }) })
+      dropped.put(dropped.preview)
+      setTrail(dropped.trail)
+    }
+    requestAnimationFrame(() => input.current?.focus())
+    return replyAnswer(PANE_WORDS.broughtBack)
+  }
+  const backAgain = words => Boolean(dropped) && !waits && bringsBack(words, history.at(-1)?.content === PANE_WORDS.discarded)
+
   function discardDrawing() {
     examplePreview(shareId, drawing.example, 'discarded')
-    append(drawingAsk(drawing), { role: 'assistant', content: 'Discarded the preview.' })
+    settleDrawing(PANE_WORDS.discarded)
+    setDropped({ drawing })
     setDrawing(null)
     setError('')
+    // (words that waited to change it have nothing to change)
+    nextWords.giveBack()
     return ANSWER.discarded
   }
 
   function discard() {
     const moving = preview?.override
     examplePreview(shareId, preview?.example, 'discarded')
+    setDropped(moving || !preview ? null : { preview, trail, turn: history.findLast(turn => turn.pendingPreview), put: setPreview })
     setPreview(null)
     setError('')
-    const said = moving ? moving.card + ' stays where it was.' : 'Discarded the preview.'
+    nextWords.giveBack()
+    const said = moving ? moving.card + ' stays where it was.' : PANE_WORDS.discarded
     // the proposal's own turn is marked "(discarded)": no turn claims a change that was never made
     setHistory(prev => keep(settlePreviewTurns(prev, 'discarded')))
     append({ role: 'assistant', content: said })
     return replyAnswer(said)
   }
   // A drawing proposal as a voice session's agent hears it: what "Review proposed drawing" shows.
-  const spokenDrawing = d => previewAnswer({ heading: (d.provider === 'ai' ? 'Agent preview' : 'Preview') + ' · ' + drawingHeading(d),
-    warnings: [previewCheck(d)].filter(Boolean).concat((d.warnings || []).filter(warning => warning.rule === 'words_lost').map(warning => held.ask?.wordsLostLine(warning) ?? '')),
+  const spokenDrawing = d => previewAnswer({ heading: drawingHeading(d), shown: previewShownLine(d),
+    warnings: [previewCheck(d)].filter(Boolean).concat((d.warnings || []).filter(warning => warning.rule === 'words_lost').map(warning => held.ask?.wordsLostLine(warning) ?? '')).concat(saidLeft(d).map(({ say }) => say)),
     labels: d.component || d.beside || d.replace ? [] : d.labels || [],
     extra: [(d.component || d.mode === 'play') ? previewKeepSentence(d) : null].filter(Boolean) })
 
@@ -867,25 +1045,23 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   // "yes, keep it" presses Keep (Move anyway on a move the rules refuse), as the buttons above the box do.
   async function voiceRun({ text: said = '', confirm } = {}) {
     if (confirm === 'keep') {
-      if (drawing) return drawingStale ? { text: 'Your drawing changed after this preview. Discard it and ask again.', ok: false } : (await keepDrawing()) ?? hold?.reason ?? ANSWER.busy
-      if (preview) return stale ? (hold?.reason ? { text: hold.reason, ok: false } : ANSWER.busy) : (await keepChanges()) ?? ANSWER.busy
+      if (drawing) return drawingStale ? { text: `${KEEP_WHY[drawingStale]} Say what to change and it is made for the slate as it is now, or discard it.`, ok: false } : (await keepShown()) ?? ANSWER.busy
+      if (preview) return stale ? { text: `${waits.reason} Say what to change and it is made for the board as it is now, or discard it.`, ok: false } : (await keepShown()) ?? ANSWER.busy
       return ANSWER.none
     }
     if (confirm === 'discard') {
-      if (drawing) return discardDrawing()
-      if (preview) return discard()
-      return ANSWER.none
+      return waits ? dropShown() : ANSWER.none
     }
     if (!said.trim()) return ANSWER.empty
-    // A preview waiting (or being made) holds the box: the agent hears why, as the person reads it.
-    if (hold || running.current) return hold?.reason || 'Preparing the preview…'
+    // Something is being made: the agent hears what. A preview that waits takes the words as a change to it, or as its answer.
+    if (doing || running.current) return doing || 'Working on it…'
+    const pressed = answered(said)
+    if (pressed) return (await pressed) ?? ANSWER.busy
     if (locked) return 'Saving the preview…'
     if (access === null) return ANSWER.busy
     setView(null)
-    // What the person was typing stays in the box (submit empties it for its own message).
-    const typed = request
+    // (what the person was typing stays in the box)
     const out = await submit(said)
-    if (typed.trim()) setRequest(typed)
     // a request the board could not take just then (another board's preview waits): never nothing
     return out ?? ANSWER.busy
   }
@@ -893,37 +1069,134 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   const scenes = workshopPresentationLanes(model)
   const proposedScenes = preview && workshopPresentationLanes(preview.workshop)
   const orderChanged = Boolean(proposedScenes && scenes.some((scene, index) => scene.id !== proposedScenes[index]?.id))
-  const changeBoard = board.focusBoard
-    ? <Button size="small" data-board-change="" sx={{ textTransform: 'none' }} onClick={() => onChangeBoard ? onChangeBoard(board.boardId ?? 'main') : board.focusBoard()}>Change this board</Button>
-    : null
-  const starterButtons = starters.map(item => <Button size="small" key={item.text} sx={{ textAlign: 'left', textTransform: 'none' }}
-    onClick={() => focus && asksWhatElse(item.text) ? whatCanItDo(item.text) : suggest(item)}>{item.text}</Button>)
+  // What is being done, said once, in the talk (ChatWait), and to a voice session.
+  const [waited, setWaited] = useState(0)
+  useEffect(() => {
+    if (!busy) { setWaited(0); return undefined }
+    const steps = PREVIEW_WAIT_STEPS.map(ms => setTimeout(() => setWaited(ms), ms))
+    return () => steps.forEach(clearTimeout)
+  }, [busy])
+  const readingNow = busy && sending ? drawingReadHere(sending.said) : null
+  // (Keep is pressed or a step back is taken: said by the row's own keys, which are off)
+  const asking = busy && Boolean(sending)
+  const notThere = sending?.more.batch && !sending.more.batch.done && running.current ? sending.more.batch : null
+  const doing = design.hold?.reason ?? (draftWait.left > 0 ? draftWaitWords(draftWait.left)
+    : !asking ? null
+    : askingAgent ? `${askingAgent.name} is working…`
+    : notThere ? PANE_WORDS.waitsFor(notThere.names)
+    : drawing || preview ? PANE_WORDS.changing
+    : (readingNow === 'picture' ? drawingWaitWords : readingNow === 'unsure' ? eitherWaitWords : previewWaitWords)(waited))
 
-  const hold = design.hold && !preview && !drawing ? { ...design.hold, actions: design.hold.actions ?? <Button size="small" onClick={cancel}>Stop</Button> }
-    : busy && !preview && !drawing ? { reason: 'Preparing the preview…', actions: <Button size="small" onClick={cancel}>Cancel</Button> }
-    : draftWait.left > 0 && !preview && !drawing ? { reason: draftWaitWords(draftWait.left), actions: <Button size="small" onClick={draftWait.drop}>Cancel</Button> }
-    : drawing ? {
-      reason: busy ? 'Adding the preview to the slate…' : redrawing ? REDRAWING_WORDS : drawingStale ? 'Your drawing changed after this preview. Discard it and ask again.'
-        : keepAsk(drawing.example),
-      check: drawingStale ? '' : previewCheck(drawing),
-      actions: <>
-        <Button variant="contained" size="small" disabled={busy || drawingStale || redrawing} onClick={keepDrawing}>Keep changes</Button>
-        <Button size="small" disabled={busy} onClick={discardDrawing}>Discard preview</Button>
-        {hasBefore(drawing) && !drawingStale && <BeforeAfter disabled={busy} />}
-      </>,
+  // What waits to be kept: its keys, stuck to the lower edge of the talk, and over the canvas while Ask Slatebox is out of sight.
+  // (a drawing's next take, or a change to it, has to come first)
+  const drawingNext = redrawing || Boolean(drawing?.drawing && asking)
+  const undoStep = drawing ? drawing.last : trail?.last
+  // The drawing that waits, played as the presentation it would be (previewPlay.mjs). Another one meanwhile ends it.
+  const playable = Boolean(drawing && slateNow) && !drawingStale && canPlay(drawing)
+  const played = playable && playing === drawing.id && <Suspense fallback={null}><PlayPreview slate={slateNow()} shareId={shareId} draft={drawing} onClose={() => setPlaying(null)} /></Suspense>
+  const waits = drawing ? {
+    reason: busy && !asking ? 'Adding the preview to the slate…' : drawingNext ? REDRAWING_WORDS : drawingStale ? KEEP_WHY[drawingStale] : keepAsk(drawing.example),
+    check: drawingStale ? '' : previewCheck(drawing),
+    actions: <>
+      {drawingStale ? <Keep disabled={busy} data-make-again="" onClick={remake}>Make it again</Keep> : <Keep disabled={(busy && !asking) || drawingNext} onClick={() => { if (asking) cancel(); keepShown() }}>Keep changes</Keep>}
+      <Drop disabled={busy && !asking} onClick={() => { if (asking) cancel({ gone: true }); dropShown() }}>Discard preview</Drop>
+      {undoStep && <UndoChange disabled={busy} onClick={undoChange} />}
+      {hasBefore(drawing) && !drawingStale && <BeforeAfter disabled={busy && !asking} />}
+      {playable && <Play disabled={busy && !asking} onClick={() => setPlaying(drawing.id)} />}
+    </>,
+  } : preview ? {
+    reason: stale ? (map ? 'A teammate changed this map.' : 'A teammate changed the workshop.') : (busy && !asking) || locked ? 'Saving the preview…' : preview.override ? 'Move anyway?' : keepAsk(preview.example, preview.fallback),
+    actions: preview.override ? <>
+      <Keep data-move-anyway="" disabled={locked || busy || stale} onClick={keepShown}>Move anyway</Keep>
+      <Drop disabled={busy} onClick={dropShown}>Cancel</Drop>
+    </> : <>
+      {stale && trail ? <Keep disabled={busy} data-make-again="" onClick={remake}>Make it again</Keep> : <Keep disabled={locked || (busy && !asking) || stale} onClick={() => { if (asking) cancel(); keepShown() }}>Keep changes</Keep>}
+      <Drop disabled={busy && !asking} onClick={() => { if (asking) cancel({ gone: true }); dropShown() }}>Discard preview</Drop>
+      {undoStep && <UndoChange disabled={busy} onClick={undoChange} />}
+    </>,
+  } : null
+  // The slate has moved on since the preview was made: the same words again, for the slate as it is now.
+  function remake() {
+    const all = fitWhole(drawing ? drawing.whole || drawing.message : trail.whole)
+    if (!all) { setError(PANE_WORDS.tooMuch); return }
+    if (drawing) { settleDrawing(PANE_WORDS.gone); setDrawing(null) } else { setHistory(prev => keep(settlePreviewTurns(prev, 'discarded'))); setPreview(null) }
+    submit(all.text, null, { fresh: true, quiet: true, left: all.left })
+  }
+  // "keep it", "drop it", "undo that" and nothing more, while a preview waits: the button of that name, no request spent.
+  // "no" and nothing more: what is wrong with it is theirs to say, and nothing is thrown away for it.
+  function notThat(said, content = PANE_WORDS.whatInstead) {
+    append({ role: 'user', content: said }, { role: 'assistant', content })
+    requestAnimationFrame(() => input.current?.focus())
+    return replyAnswer(content)
+  }
+  // What Slatebox asked last while it waits (in the talk, or in the card's own words): a yes or a no answers that.
+  const askedNow = () => {
+    const newest = history.at(-1)
+    if (!waits || !newest || newest.role !== 'assistant' || newest.retry || newest.agent || newest.either || newest.pendingPreview) return ''
+    return askedLast(newest.preview ? drawing?.tell : newest.content)
+  }
+  const pressOf = words => (eitherAsked() ? eitherAnswer(words) : null) ?? typedAnswer(words, { asked: askedNow(), waits: Boolean(waits), changed: Boolean(undoStep), plays: playable })
+  // Another thing was asked for while a preview waits ("Keep this first?"): a yes, a no, or Keep and Discard themselves answer that,
+  // and what was asked for is made next.
+  const eitherAsked = () => (waits && history.at(-1)?.either) || null
+  async function keepShown() {
+    const next = eitherAsked(), kept = await (drawing ? keepDrawing() : keepChanges())
+    if (next && kept && kept.ok !== false) goOn(next)
+    return kept
+  }
+  // (what they asked for meanwhile is not made after all)
+  function stayWith() {
+    const asked = eitherAsked()
+    setHistory(prev => keep(prev.map(turn => (turn.either === asked ? { ...turn, either: undefined, content: PANE_WORDS.stays } : turn))))
+    requestAnimationFrame(() => input.current?.focus())
+    return replyAnswer(PANE_WORDS.stays)
+  }
+  function dropShown() {
+    const next = eitherAsked(), said = drawing ? discardDrawing() : discard()
+    if (next) goOn(next)
+    return said
+  }
+  function answered(said) {
+    if (backAgain(said)) return Promise.resolve(bringBack(said))
+    const press = pressOf(said)
+    if (press === 'keep' && !(drawing ? drawingStale : stale)) return keepShown()
+    if (press === 'offer') return submit(PANE_WORDS.yesTo(askedNow()), null, { shown: said })
+    if (press === 'declined') return Promise.resolve(notThat(said, PANE_WORDS.stays))
+    if (press === 'undo') return undoChange()
+    if (press === 'stay') return Promise.resolve(stayWith())
+    if (press === 'no') return Promise.resolve(notThat(said))
+    if (press === 'play') { setPlaying(drawing.id); return Promise.resolve(replyAnswer(PANE_WORDS.playing)) }
+    if (press === 'first') return Promise.resolve(notThat(said, PANE_WORDS.nothingBefore))
+    return press === 'discard' ? Promise.resolve(dropShown()) : null
+  }
+  // Slatebox has asked what to do with the files of a turn: the next words, or a tap, are the answer and take them along.
+  const askedFiles = history.at(-1)?.answers ? history.at(-1) : null
+  function send(said, sent = null) {
+    const words = said.trim(), batch = joined(askedFiles?.batch, sent)
+    if (askedFiles) setHistory(prev => keep(prev.map(turn => (turn.answers ? { ...turn, answers: undefined, batch: undefined } : turn))))
+    if (batch && !words) {
+      // a file is the answer to a question of Slatebox's that waits; else it is asked what to do with it, here, with no request spent
+      if (!askedFiles && !history.at(-1)?.either && /\?\s*$/.test(history.at(-1)?.content || '') && !waits) return submit(PANE_WORDS.hereIs(batch.names), null, { batch })
+      const { ask: question, answers } = fileQuestion(batch.files, { charts: false })
+      append({ role: 'user', content: '', files: sent.files }, { role: 'assistant', content: question, answers, batch })
+      return undefined
     }
-    : preview ? {
-      reason: stale ? (map ? 'A teammate changed this map. Discard this preview and ask again.' : 'A teammate changed the workshop. Discard this preview and ask again.')
-        : busy || locked ? 'Saving the preview…' : preview.override ? 'Choose Move anyway or Cancel, then write again.'
-        : keepAsk(preview.example, preview.fallback),
-      actions: preview.override ? <>
-        <Button variant="contained" size="small" data-move-anyway="" disabled={locked || busy || stale} onClick={keepChanges}>Move anyway</Button>
-        <Button size="small" disabled={busy} onClick={discard}>Cancel</Button>
-      </> : <>
-        <Button variant="contained" size="small" disabled={locked || busy || stale} onClick={keepChanges}>Keep changes</Button>
-        <Button size="small" disabled={busy} onClick={discard}>Discard preview</Button>
-      </>,
-    } : null
+    if (batch) return submit(words, null, { batch, ...(askedFiles && !sent && { shownFiles: true }) })
+    return answered(words) ?? submit(words)
+  }
+  const blocked = Boolean(doing) || busy || locked || access === null
+  const nextWords = useNextWords({ blocked, refused: Boolean(payRefusal), send, setText: setRequest, input })
+  const chatFiles = useChatFiles({ shareId })
+  const files = Meteor.userId() ? chatFiles : null
+  const typedSubmit = () => {
+    const batch = files?.take() ?? null
+    if (!request.trim() && !batch) return
+    tray.peek(false)
+    setRequest('')
+    if (asking && !batch && stopsIt(request)) { cancel(); return }
+    if (blocked || running.current) nextWords.hold(request, batch)
+    else send(request, batch)
+  }
   // An entry added here goes beside the boards on this slate: previewed, then kept. On a slate that holds
   // 8 boards (the most for now) it opens on a new slate, and the chat asks first.
   async function addEntry(entry) {
@@ -933,7 +1206,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     setView(null)
     if (!found) return
     if (full) { append(newSlateTurn(found)); return }
-    submit(found.addSay[0])
+    submit(found.addSay[0], null, { press: true })
   }
   // Leaving for a new slate never throws away a proposal waiting here.
   function openNewSlate(say) {
@@ -955,7 +1228,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   // presses as the buttons beside the message box; nothing is kept without one.
   const setExampleDecision = useSetAtom(exampleDecision)
   const exampleActs = useRef(null)
-  exampleActs.current = { keep: () => (drawing ? keepDrawing() : keepChanges()), discard: () => (drawing ? discardDrawing() : discard()) }
+  exampleActs.current = { keep: () => keepShown(), discard: () => dropShown() }
   const waitingExample = (drawing ?? preview)?.example ?? null
   const exampleBlocked = busy || (drawing ? drawingStale || redrawing : stale || locked)
   // the board's ready-made example in place of the agent's (growth tick 60): the note names it as such
@@ -969,7 +1242,9 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     setStarterRun(null)
     setView(null)
     starterAsk.current = starterRun.example ? { text: starterRun.text.trim(), kind: starterRun.example, board: starterRun.board ?? null } : null
-    submit(starterRun.text)
+    // what the talk planned from their files is drawn with them
+    const sent = starterRun.quiet === true ? filesSent(began) : []
+    submit(starterRun.text, null, { quiet: starterRun.quiet === true, ...(sent.length && { files: sent, shownFiles: true, along: true }) })
   }, [starterRun?.nonce, access, busy, locked, Boolean(drawing)])
   useEffect(() => {
     if (!library) return
@@ -978,72 +1253,135 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   }, [library?.nonce])
   // While a press under a reply is done ("Use this one") the starters stay away: they came for a moment, and moved everything said.
   const making = Boolean(design.working)
-  if (design.room || history.length || busy) talked.current = true
-  const composer = <ConversationComposer inputRef={input} value={request} onChange={setRequest} onSubmit={submit} hold={hold}
-    mentions={mentionList.length ? { items: mentionList, invite: null } : null}
-    // Few of today's free agent requests left (or none): pinned above the box, never scrolled out of sight.
-    notice={agentLeft && !payRefusal ? <Typography variant="body2" color="text.secondary" role="status" data-agent-left="">{agentLeft}</Typography> : null}
-    voice={{ surface: 'voice.chat', shareId, run: voiceRun }}
-    canSubmit={Boolean(request.trim()) && !busy && !locked && access !== null} maxLength={1000} error={error}
-    submitLabel={design.submitLabel}
-    placeholder={design.placeholder && !replying ? design.placeholder : replying ? `Reply to ${replying.name}, or @Slatebox` : focus ? focusPlaceholder(model, actor) : starters[0]?.text ?? (map ? 'First step → Next step' : 'Add a card called New idea')}
-    // Said once there are words to send: the answer is mostly there before the panel is read, and the line coming and going
-    // moved the message box under every board a computer opened (2026-12-19).
-    helperText={access === null && request.trim() ? 'Checking editing access. You can type while you wait.' : undefined}
-    prompt={(history.length && isPhone()) || design.selected || design.choice || making ? null : "What should happen on this slate?"}
-    extra={(!hold && !design.choice && design.above(value => submit(value), Boolean(history.at(-1)?.routed || history.at(-1)?.retry || history.at(-1)?.signIn))) || (focus || !hold || replying) && !design.choice && !making && <>
-      {/* Who the next message goes to, after "@name" or its chip's Ask in chat: × hands the conversation back to Slatebox. */}
-      {replying && <Box data-replying-to={replying.name} sx={{ display: 'inline-flex', alignItems: 'center', gap: .5, px: 1, py: .25, mb: .5, borderRadius: '12px', border: '1px solid', borderColor: plainColor(replying.color), typography: 'caption' }}>
-        <span>Replying to <b style={{ color: plainColor(replying.color) }}>{replying.name}</b></span>
-        <Box component="button" type="button" aria-label={`Stop replying to ${replying.name}`} data-replying-clear="" onClick={() => setReplyingTo(null)}
-          sx={{ border: 0, background: 'none', cursor: 'pointer', p: 0, lineHeight: 1, font: 'inherit', color: 'text.secondary' }}>×</Box>
-      </Box>}
-      {/* The board in focus stays named while a preview of it waits (focus is held until Keep or Discard). */}
-      {focus ? <Box aria-label="Board in focus" data-board-focus="" sx={{ display: 'flex', alignItems: 'center', gap: .5, mb: hold ? 0 : 1 }}>
-        <Typography role="status" variant="body2" sx={{ overflowWrap: 'anywhere', fontWeight: 600 }}>{editingLabel(model, selection)}</Typography>
-        <IconButton size="small" aria-label="Stop editing this board" title={board.focusLocked ? 'Keep or discard the preview first' : 'Stop editing this board'}
-          disabled={Boolean(board.focusLocked)} onClick={() => board.leaveFocus?.()}><Close fontSize="inherit" /></IconButton>
-      </Box> : !hold && selected && <Box aria-label="Selected object" sx={{ display: 'flex', alignItems: 'center', gap: .5, mb: 1 }}>
-        <Typography role="status" variant="body2" sx={{ overflowWrap: 'anywhere' }}>Selected {context.kind} · {selected.label}</Typography>
-        <IconButton size="small" aria-label="Clear selection" onClick={board.clearSelection}><Close fontSize="inherit" /></IconButton>
-      </Box>}
-      {!hold && !view && <AddStrip hasBoard onAdd={addEntry} onBrowse={() => browse()} compact={history.length > 0 || Boolean(moves)} />}
-    </>}
-    // On a phone the newest turn's own buttons (Pro and a balance, looks to choose from, which board) need the room: the
-    // starters wait until it is answered.
-    starters={design.selected || design.choice || making || !hold && ownButtons(history.at(-1), payRefusal) && isPhone() ? null : <Box role="group" aria-label="Starter messages" sx={{ display: 'flex', flexWrap: 'wrap', gap: .5, my: 1 }}>
-      {/* Where a phone (no hover, no gear) finds "Change this board": first, unless a lane or card is
-          selected, whose own phrases ("Make this 3 days") come first. */}
-      {!focus && !context && changeBoard}
-      {!moves && starterButtons}
-      {!focus && context && changeBoard}
-      {!focus && <Button size="small" sx={{ textTransform: 'none' }} onClick={() => whatCanItDo()}>What can this do?</Button>}<AddShort onBrowse={() => browse()} /></Box>} />
+  const broughtHere = Boolean(dropped) && !waits && !busy
+  const last = history.at(-1), talk = began.length > 0 || history.length > 0
+  const tray = useAskTray({ empty: false, talk, last: history.findLast(turn => turn.role === 'user')?.content ?? '', busy: blocked, waits: Boolean(waits || design.choice || last?.answers || last?.either || last?.boards || last?.choices) })
+  const askable = agents.filter(agent => agent.canAsk), change = design.changes
+  // Each starter puts its words in the box, as it did beside it.
+  const starterPicks = starters.map(item => ({ label: item.text, onClick: () => (focus && asksWhatElse(item.text) ? whatCanItDo(item.text) : suggest(item)) }))
+  const boardPicks = [...(board.focusBoard && !focus ? [{ label: 'Change this board', 'data-board-change': '', onClick: () => (onChangeBoard ? onChangeBoard(board.boardId ?? 'main') : board.focusBoard()) }] : []),
+    ...(focus ? [] : [{ label: 'What can this do?', onClick: () => { tray.peek(false); whatCanItDo() } }]),
+    ...(focus && !board.focusLocked ? [{ label: 'Stop editing this board', onClick: () => board.leaveFocus?.() }] : [])]
+  const tools = <Suspense fallback={null}><AskTools
+    groups={[
+      change && { label: `Change ${change.thing}`, picks: change.sentences.map(({ label, ask: words }) => ({ label, disabled: busy || making, 'data-design-sentence': words, onClick: () => send(words) })) },
+      // Where a phone (no hover, no gear) finds "Change this board": first, unless a lane or card is
+      // selected, whose own phrases ("Make this 3 days") come first.
+      !change && { label: 'This board', picks: focus || context ? [...starterPicks, ...boardPicks] : [...boardPicks, ...starterPicks] },
+    ]}
+    add={{ hasBoard: true, onAdd: addEntry, onBrowse: () => browse() }}
+    after={[{ label: 'Ask an agent', picks: askable.map(agent => ({ label: `@${agent.name}`, color: plainColor(agent.color), 'data-mention-agent': agent.name, onClick: () => suggest({ text: `@${agent.name} ${request.trimStart()}` }) })) }]} /></Suspense>
+  const chipBox = { display: 'inline-flex', alignItems: 'center', gap: .5, minHeight: 36, pl: 1.25, pr: .25, boxSizing: 'border-box', borderRadius: 2.5, border: '1px solid', borderColor: 'divider', typography: 'body2', overflowWrap: 'anywhere' }
+  const cross = { color: 'inherit', width: 32, height: 32 }
+  const chips = [
+    // Who the next message goes to, after "@name" or its chip's Ask in chat: × hands the conversation back to Slatebox.
+    replying && <Box key="replying" data-replying-to={replying.name} sx={{ ...chipBox, borderColor: plainColor(replying.color, 'divider') }}>
+      <span>Replying to <b style={{ color: plainColor(replying.color) }}>{replying.name}</b></span>
+      <IconButton size="small" aria-label={`Stop replying to ${replying.name}`} data-replying-clear="" onClick={() => setReplyingTo(null)} sx={cross}><Close sx={{ fontSize: 16 }} /></IconButton>
+    </Box>,
+    design.tag && React.cloneElement(design.tag, { key: 'about' }),
+    // The board in focus stays named while a preview of it waits (focus is held until Keep or Discard).
+    focus ? <Box key="focus" role="group" aria-label="Board in focus" data-board-focus="" sx={chipBox}>
+      <span>{editingLabel(model, selection)}</span>
+      <IconButton size="small" aria-label="Stop editing this board" title={board.focusLocked ? 'Keep or discard the preview first' : 'Stop editing this board'} disabled={Boolean(board.focusLocked)} onClick={() => board.leaveFocus?.()} sx={cross}><Close sx={{ fontSize: 16 }} /></IconButton>
+    </Box> : selected && !design.tag && <Box key="selected" role="group" aria-label="Selected object" sx={chipBox}>
+      <span>Selected {context.kind} · {selected.label}</span>
+      <IconButton size="small" aria-label="Clear selection" onClick={board.clearSelection} sx={cross}><Close sx={{ fontSize: 16 }} /></IconButton>
+    </Box>,
+  ].filter(Boolean)
+  // (an invited agent is asked in fewer words than Slatebox)
+  const toAgent = agents.length > 0 && routeMessage(request, { agents, replyingTo }).kind === 'agent'
+  const composer = <ConversationComposer shareId={shareId} inputRef={input} value={request} onChange={value => { setRequest(value); if (error) setError('') }} onSubmit={typedSubmit} canSubmit
+    onStop={doing ? cancel : null} chips={chips.length ? chips : null} files={files} mentions={mentionList.length ? { items: mentionList, invite: null } : null}
+    voice={away ? null : { surface: 'voice.chat', shareId, run: voiceRun }} maxLength={toAgent ? AGENT_ASK_MAX : undefined} error={error}
+    placeholder={replying ? `Reply to ${replying.name}, or @Slatebox` : design.placeholder ?? (waits ? (last?.either ? PANE_WORDS.answer : PANE_WORDS.change) : focus ? focusPlaceholder(model, actor) : last?.stopped ? PANE_WORDS.instead : last?.answers ? PANE_WORDS.answer
+      : starters[0]?.text ?? (map ? 'First step → Next step' : 'Add a card called New idea'))}
+    // Said once there are words to send: the answer is mostly there before the panel is read. Few of today's free agent requests left
+    // (or none) stands there too, never scrolled out of sight.
+    notice={access === null && request.trim() ? 'Checking editing access. You can type while you wait.'
+      : agentLeft && !payRefusal ? <Typography variant="body2" color="text.secondary" role="status" data-agent-left="">{agentLeft}</Typography> : null}
+    tray={view ? null : { open: tray.open, onToggle: tray.onToggle, children: tools }} />
   // Ask Slatebox closed with a preview waiting: its dashed outlines stay on the canvas, and so do Keep and Discard
   // (growth tick 26: closing the panel hid Keep while the preview stayed). The same buttons and words as beside the
   // message box; nothing is kept without a press of Keep changes.
-  const bar = canvasBar && hold && (drawing || preview) ? createPortal(<PreviewBar reason={previewBarReason(hold.reason, keepAsk(null), (drawing ?? preview)?.example)} actions={hold.actions} check={hold.check}
-    example={Boolean((drawing ?? preview)?.example)} onOpen={onOpen} />, canvasBar) : null
-  if (view) return <>{bar}<ConversationPanel anchor="top" onClose={onClose} composer={composer} checking={Boolean(hold?.check)}>
+  const bar = canvasBar && waits ? createPortal(<PreviewBar reason={previewBarReason(waits.reason, KEEP_OR_SAY, (drawing ?? preview)?.example)} actions={waits.actions} check={waits.check}
+    example={Boolean((drawing ?? preview)?.example)} onOpen={onOpen && (() => { onOpen(); requestAnimationFrame(() => input.current?.focus()) })} />, canvasBar) : null
+  const [after, setAfter] = useState(null)
+  // (said again where it is made: the question and their words before it have done their work)
+  const goOn = asked => {
+    setHistory(prev => { const at = prev.findLastIndex(turn => turn.either === asked); return at < 0 ? prev : keep(prev.filter((_turn, i) => i !== at && i !== at - 1)) })
+    setAfter({ said: asked.said, chosenId: asked.chosenId, more: asked.more })
+  }
+  useEffect(() => { if (!after || blocked || running.current || drawing || preview) return; setAfter(null); submit(after.said, after.chosenId, { ...after.more, fresh: true }) }, [after, blocked, drawing, preview])
+  if (view) return <>{bar}{played}<ConversationPanel anchor="top" onClose={onClose} composer={composer} onFiles={files?.add}>
     <Suspense fallback={<Typography variant="body2" sx={{ my: 2 }}>Opening the library…</Typography>}>
       <LibraryView start={view.start} board={model} hasBoard full={full} onBack={() => setView(null)} onAdd={addEntry} onSay={say}
         onSend={text => { setView(null); setRequest(text) }} onWhatCanItDo={() => whatCanItDo()} />
     </Suspense>
   </ConversationPanel></>
 
-  return <>{bar}<ConversationPanel room={design.on && talked.current ? 'talk' : null} onClose={onClose} composer={composer} checking={Boolean(hold?.check)}>
-    {history.length > 0 && <Typography variant="caption" color="text.secondary" data-history-kept-here="" sx={{ display: 'block', px: .5, mt: 1 }}>{HISTORY_KEPT_HERE}</Typography>}
-    <Box component="ol" role="log" aria-label="Conversation" sx={{ listStyle: 'none', p: 0, my: 1 }}>
+  // What the slate's own preview is, in the turn that asked for it.
+  const card = drawing && <PreviewCard label="Review proposed drawing" heading={drawingHeading(drawing)} what={drawingStale ? null : drawing.what} line={drawingStale ? KEEP_WHY[drawingStale] : previewShownLine(drawing)}>
+    {(drawing.component || drawing.beside || drawing.replace) && drawing.canvas?.workshop && <BoardRules workshop={drawing.canvas.workshop} />}
+    <PreviewChanges draft={drawing} />
+    {!drawingStale && drawing.warnings?.filter(warning => warning.rule === 'words_lost').map(warning => <Typography key={warning.rule} variant="body2" role="note" color="warning.main">{held.ask?.wordsLostLine(warning)}</Typography>)}
+    {!drawingStale && saidLeft(drawing).map(({ say }) => <Typography key={say} variant="body2" role="note" color="warning.main">{say}</Typography>)}
+    {drawing.drawing && !drawingStale && <Suspense fallback={null}><DrawingPicks shareId={shareId} draft={drawing} disabled={busy} onDrawing={on => setRedrawingId(id => (on ? drawing.id : id === drawing.id ? null : id))} onPicked={shown => setDrawing(d => d?.id === drawing.id ? { ...d, ...shown } : d)} /></Suspense>}
+    {/* What Keep does, in the board's own words: "play the route" is a map's only. */}
+    {!drawingStale && (drawing.component || drawing.mode === 'play') && previewKeepSentence(drawing) && <Typography variant="body2">{previewKeepSentence(drawing)}</Typography>}
+  </PreviewCard>
+  // A change to the board, shown on it: what its own words do not say already.
+  const boardCard = !drawing && preview && <Box role="group" aria-label={map ? 'Review proposed map' : 'Review proposed workshop'} data-preview-card="" sx={{ typography: 'body2' }}>
+    {stale ? <Typography variant="body2" sx={{ fontWeight: 700 }}>{waits.reason} The preview was made for the {map ? 'map' : 'board'} as it was.</Typography> : <>
+      {(preview.override || orderChanged) && <Typography variant="body2" sx={{ fontWeight: 700 }}>{preview.override ? 'Move anyway?' : 'Proposed presentation order'}</Typography>}
+      {/* The rule the move breaks, in the board's words: what "Move anyway" overrides. */}
+      {preview.override && <Typography variant="body2" data-move-anyway-rule="" sx={{ overflowWrap: 'anywhere' }}>{preview.override.sentence}</Typography>}
+      {preview.diff && <Box component="section" aria-label="Rules" sx={{ my: 1, fontFamily: 'monospace', fontSize: 13 }}>
+        <Typography variant="body2" sx={{ fontWeight: 600 }}>Rules (rev {preview.diff.from} → {preview.diff.to})</Typography>
+        {preview.diff.lines.map((line, i) => <Typography key={i + line} variant="body2" sx={{ fontFamily: 'inherit', whiteSpace: 'pre-wrap' }}>{line}</Typography>)}
+        <Typography variant="body2">{preview.diff.over.length ? 'Now: nothing moves. ' + preview.diff.over.join(' ') : 'Now: nothing moves.'}</Typography>
+      </Box>}
+      {orderChanged && <ol aria-label="Proposed presentation order">{proposedScenes.map(scene => <li key={scene.id}>{scene.label}</li>)}</ol>}
+    </>}
+  </Box>
+  // What waited for the preview to be decided goes now, with its files.
+  const boardTurn = boardCard ? history.findLastIndex(turn => turn.pendingPreview) : -1
+  const retry = () => {
+    const words = history.findLast(row => row.role === 'user')
+    if (!words) return
+    setRequest(now => (now.trim() === words.content ? '' : now))
+    // (what failed is asked again in its own place)
+    setHistory(prev => (prev.at(-2) === words ? prev.slice(0, -2) : prev))
+    submit(words.content, null, { ...(words.quiet && { quiet: true }), ...(words.files?.some(file => file.id) && { files: words.files, ...(words.shownFiles && { shownFiles: true }) }) })
+  }
+  const yourWords = ({ content, files, shownFiles, example, quiet }, key, li = {}) => { const sent = shownFiles ? null : files; return ((content && !quiet) || sent?.length ? <ChatTurn who={example ? 'example' : 'you'} key={key} {...li}>{sent?.length
+    ? <><Box component="span" sx={{ display: 'flex', flexWrap: 'wrap', gap: .5, mb: content ? .75 : 0 }}>{sent.map((file, i) => <FileChip key={i} name={file.name} />)}</Box>{!quiet && content && <Typography component="span" variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>{content}</Typography>}</>
+    : content}</ChatTurn> : null) }
+  const going = sending && busy ? { content: sending.said, example: sending.example, quiet: sending.more.quiet, files: sending.more.shownFiles ? null : sending.more.files ?? sending.more.batch?.files } : waitingWords && { content: waitingWords.said, quiet: waitingWords.more.quiet, files: waitingWords.more.files }
+
+  return <>{bar}{played}<ConversationPanel room={tray.open ? 'door' : 'talk'} onClose={onClose} composer={composer} onFiles={files?.add} previewRoom={Boolean(!tray.open && !last?.either && drawing?.canvas && !drawingStale)}>
+    <Box component="ol" aria-label="Conversation" data-conversation="" sx={{ listStyle: 'none', p: 0, m: 0, mt: 1 }}>
+      {/* Where these words are kept, once, before the first of them. */}
+      {talk && <Typography component="li" variant="caption" color="text.secondary" data-history-kept-here="" sx={{ display: 'block', textAlign: 'center', my: 1, '@media (max-width:999.98px) and (max-height:560px)': { display: 'none' } }}>{HISTORY_KEPT_HERE}</Typography>}
+      <BeganTurns turns={began} />
       {/* A first-run slate's welcome, until the first message. */}
-      {!history.length && creationBrief && <ChatTurn who="you">{'You asked for: ' + creationBrief}</ChatTurn>}
-      {!history.length && firstRun && <ChatTurn who="slatebox">{firstRunGreeting(firstRun)}</ChatTurn>}
+      {!talk && creationBrief && <ChatTurn who="slatebox">{PANE_WORDS.brief(creationBrief)}</ChatTurn>}
+      {!talk && (firstRun ? <ChatTurn who="slatebox">{firstRunGreeting(firstRun)}</ChatTurn> : !creationBrief && <ChatTurn who="slatebox" data-first-words="">{PANE_WORDS.slate}</ChatTurn>)}
       {history.map((turn, index) => {
         const last = index === history.length - 1
+        if (turn.preview && drawing?.turn === turn.id) return <ChatTurn who="slatebox" key={index}>{card}</ChatTurn>
         return turn.role === 'user'
-          ? <ChatTurn who={turn.example ? 'example' : 'you'} key={index}>{turn.content}</ChatTurn>
-          : <ChatTurn who={turn.agent ? 'agent' : 'slatebox'} agent={turn.agent ?? null} key={index} after={(turn.opens || turn.catalog || turn.feedback || turn.routed || turn.design || (last && (turn.retry || turn.signIn)) || (last && (turn.adds || turn.boards || turn.choices))) && <>
+          ? yourWords(turn, index)
+          : <ChatTurn who={turn.agent ? 'agent' : 'slatebox'} agent={turn.agent ?? null} key={index} after={(turn.opens || turn.catalog || turn.feedback || turn.routed || turn.design || (last && (turn.retry || turn.signIn || (broughtHere && turn.content === PANE_WORDS.discarded))) || (last && (turn.adds || turn.boards || turn.choices || turn.answers || turn.either))) && <>
+            {turn.answers && last && <Answers inSight items={turn.answers.map(({ label, message }) => ({ label, disabled: busy, onClick: () => send(message) }))} />}
+            {turn.either && last && waits && <Answers label="Which first" inSight items={[
+              { label: PANE_WORDS.keepAnd(turn.either.next), disabled: blocked || stale || drawingStale || redrawing, onClick: keepShown },
+              { label: PANE_WORDS.dropAnd(turn.either.next), disabled: busy, onClick: dropShown },
+              { label: PANE_WORDS.stay, disabled: busy, onClick: stayWith }]} />}
             {/* A reply about a design: the ones to choose from, or Undo and the way back to the others. */}
             {turn.design && design.under(turn.id)}
-            {last && turn.retry && !busy && <Button {...buttonsInSight()} size="small" variant="outlined" data-turn-next="retry" sx={{ textTransform: 'none' }} onClick={() => submit(history.findLast(row => row.role === 'user')?.content)}>Try again</Button>}
+            {last && broughtHere && turn.content === PANE_WORDS.discarded && !turn.preview && <Button {...buttonsInSight()} size="small" data-bring-back="" sx={{ textTransform: 'none' }} onClick={() => bringBack()}>{PANE_WORDS.bringBack}</Button>}
+            {last && turn.retry && !busy && <Button {...buttonsInSight()} size="small" variant="outlined" data-turn-next="retry" sx={{ textTransform: 'none' }} onClick={retry}>Try again</Button>}
             {last && turn.signIn && <Box {...buttonsInSight()}><SignInToAsk shareId={shareId} words={request.trim() || (history.findLast(row => row.role === 'user')?.content ?? '')} /></Box>}
             {/* A routed action's card: the same card Ask Slatebox shows on a plain slate (RoutedIntentCard). */}
             {turn.routed && <RoutedIntentCard routed={turn.routed} shareId={shareId} host={cardHost} context={routedContext}
@@ -1070,44 +1408,23 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
                 onClick={() => submit(turn.again, item.id)}>{item.title}</Button>)}
             </Box>}
             {turn.catalog && <Suspense fallback={null}><CatalogCards ids={turn.catalog} onAdd={addEntry} full={full} onOpen={entry => browse({ entry: entry.id })} /></Suspense>}
-          </>}>{last && turn.pay && payRefusal && !hold
+          </>}>{last && turn.pay && payRefusal && !busy
             // The refusal's ways on inside its own message: Pro or a balance, in the same pay sheet; the request runs again once paid.
             ? isGuestRefusal(payRefusal) ? <GuestSaveTurn reason={payRefusal.reason} agentLimit={isAgentLimitRefusal(payRefusal)} />
               : <PayNotice refusal={payRefusal} from="draft" retry={() => submit(payRefusal.message)} inline ownKey />
-            : turn.content}</ChatTurn>
+            : <>{turn.content}{index === boardTurn && boardCard}</>}</ChatTurn>
       })}
-      {busy && !preview && !drawing && (askingAgent
-        ? <ChatTurn who="agent" agent={askingAgent}><Typography variant="body2" color="text.secondary">Working on it…</Typography></ChatTurn>
-        : <><ChatThinking />{drawingReadHere(history.findLast(turn => turn.role === 'user')?.content) === 'picture' && <Suspense fallback={null}><DrawingWait /></Suspense>}</>)}
+      {boardCard && boardTurn < 0 && <ChatTurn who="slatebox">{boardCard}</ChatTurn>}
+      {going && yourWords(going, 'going')}
+      {doing && <ChatWait as="li" words={doing} agent={asking ? askingAgent : null}>{design.hold?.actions}</ChatWait>}
+      {readingNow === 'picture' && <Box component="li" sx={{ listStyle: 'none' }}><Suspense fallback={null}><DrawingWait /></Suspense></Box>}
+      {/* Their words, sent while something is being made: they go next. */}
+      {nextWords.turn}
+      {moves && <Box component="li" sx={{ listStyle: 'none' }}><Suspense fallback={null}><BoardMoves moves={moves} onSay={text => suggest({ text })} /></Suspense></Box>}
+      {/* (the answers to "Keep this first?" are its keys while that is asked) */}
+      {waits && (stale || drawingStale || !last?.either) && <KeepRow check={waits.check} note={drawingNext ? REDRAWING_WORDS : ''} label={preview?.override && !drawing ? 'Move anyway or cancel' : undefined}>{waits.actions}</KeepRow>}
     </Box>
-    {moves && <Suspense fallback={null}><BoardMoves moves={moves} onSay={text => suggest({ text })} /></Suspense>}
-    {drawing ? <Box aria-label="Review proposed drawing" aria-live="polite" sx={{ my: 1 }}>
-      <ChatTurn who={drawing.example ? 'example' : 'you'} as="div">{drawing.message}</ChatTurn>
-      <ChatTurn who="slatebox" as="div"><Box sx={{ typography: 'body2', '& ul': { my: .5, pl: 2.5 } }}>
-      <Typography variant="body2" sx={{ fontWeight: 700, mb: .5 }}>{drawing.provider === 'ai' ? 'Agent preview' : 'Preview'} · {drawingHeading(drawing)}</Typography>
-      <Typography variant="body2">{drawingStale ? 'Your drawing changed after this preview, so it is no longer shown. Discard it and ask again on the drawing as it is now.'
-        : 'Shown on the canvas with dashed outlines. Nothing is added until you keep it.'}</Typography>
-      {drawing.component || drawing.beside || drawing.replace ? drawing.canvas?.workshop && <BoardRules workshop={drawing.canvas.workshop} />
-        : <>{drawing.what?.length > 0 && <Typography variant="body2" data-what-changed="">{drawing.what.join(' ')}</Typography>}<ul>{besideWhat(drawing).labels.map((label, i) => <li key={i}>{label}</li>)}</ul></>}
-      {!drawingStale && drawing.warnings?.filter(warning => warning.rule === 'words_lost').map(warning => <Typography key={warning.rule} variant="body2" role="note" color="warning.main">{held.ask?.wordsLostLine(warning)}</Typography>)}
-      {drawing.drawing && !drawingStale && <Suspense fallback={null}><DrawingPicks shareId={shareId} draft={drawing} disabled={busy} onDrawing={on => setRedrawingId(id => (on ? drawing.id : id === drawing.id ? null : id))} onPicked={shown => setDrawing(d => d?.id === drawing.id ? { ...d, ...shown } : d)} /></Suspense>}
-      {/* What Keep does, in the board's own words: "play the route" is a map's only. */}
-      {!drawingStale && (drawing.component || drawing.mode === 'play') && previewKeepSentence(drawing) && <Typography variant="body2">{previewKeepSentence(drawing)}</Typography>}
-      </Box></ChatTurn>
-    </Box> : preview && <Box aria-label={map ? 'Review proposed map' : 'Review proposed workshop'} aria-live="polite" sx={{ my: 2 }}>
-      <Typography sx={{ fontWeight: 600 }}>{stale ? map ? 'A teammate changed this map.' : 'A teammate changed the workshop.' : preview.override ? 'Move anyway?' : orderChanged ? 'Proposed presentation order' : 'Proposed change · shown on the canvas'}</Typography>
-      {/* The rule the move breaks, in the board's words: what "Move anyway" overrides. */}
-      {!stale && preview.override && <Typography variant="body2" data-move-anyway-rule="" sx={{ overflowWrap: 'anywhere' }}>{preview.override.sentence}</Typography>}
-      {stale ? <Typography variant="body2">Discard this preview and ask again on the latest {map ? 'map' : 'workshop'}.</Typography> : <>
-        {!map && preview.summary !== history.at(-1)?.content && <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>{preview.summary}</Typography>}
-        {preview.diff && <Box component="section" aria-label="Rules" sx={{ my: 1, fontFamily: 'monospace', fontSize: 13 }}>
-          <Typography variant="body2" sx={{ fontWeight: 600 }}>Rules (rev {preview.diff.from} → {preview.diff.to})</Typography>
-          {preview.diff.lines.map(line => <Typography key={line} variant="body2" sx={{ fontFamily: 'inherit', whiteSpace: 'pre-wrap' }}>{line}</Typography>)}
-          <Typography variant="body2">{preview.diff.over.length ? 'Now: nothing moves. ' + preview.diff.over.join(' ') : 'Now: nothing moves.'}</Typography>
-        </Box>}
-        {orderChanged && <ol aria-label="Proposed presentation order">{proposedScenes.map(scene => <li key={scene.id}>{scene.label}</li>)}</ol>}
-      </>}
-    </Box>}
+    <Told>{waits ? drawing ? `${drawingHeading(drawing)}. ${previewShownLine(drawing)}` : last?.content ?? '' : last?.role === 'assistant' ? last.content : ''}</Told>
   </ConversationPanel></>
 }
 

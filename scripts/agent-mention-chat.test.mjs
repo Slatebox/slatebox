@@ -90,8 +90,8 @@ test('a question only an agent can answer, sent to Slatebox, names that agent; d
 test('a drawing request that brought no change says why, never "try again" alone', async () => {
   const { chatUnavailableWords } = await import('../web/app/imports/api/common/chat-words.mjs')
   assert.match(chatUnavailableWords({ reason: 'no_answer' }), /ask an invited agent with @/)
-  assert.match(chatUnavailableWords({ reason: 'no_change' }), /^Slatebox found nothing to change/)
-  assert.equal(chatUnavailableWords({ reason: 'failed', message: 'No note is called Budget.' }), 'Slatebox couldn\'t make that change: No note is called Budget. Try saying it another way.')
+  assert.match(chatUnavailableWords({ reason: 'no_change' }), /^I found nothing to change/)
+  assert.equal(chatUnavailableWords({ reason: 'failed', message: 'No note is called Budget.' }), 'I couldn\'t make that change: No note is called Budget. Try saying it another way.')
   assert.doesNotMatch(chatUnavailableWords({}), /Revise the request/)
 })
 
