@@ -34,7 +34,7 @@ import { createShareCards, liveBadgeSvg } from '../learn/badge-images.mjs'
  */
 export const BUDGET_EVERYONE = 1200
 /**
- * A certificate's page and files, a minute: PER_CERTIFICATE for one certificate from one address, PER_CLASS for all an
+ * A certificate's files, a minute: PER_CERTIFICATE for one certificate from one address, PER_CLASS for all an
  * address asks for. A school is one address: forty people who open their certificate and press PDF and picture twice ask
  * about 320 times. EVERYONE_CERTIFICATES for all addresses together: each ask is light, the drawing waits in its own
  * line (file-line.mjs).
@@ -87,9 +87,9 @@ const newNonce = () => randomBytes(18).toString('base64').replace(/[^A-Za-z0-9]/
 
 /**
  * deps: attestations (core.mjs createAttestations), addressOf(req), budget? (createBudget),
- * files? (file-line.mjs createFileLine), nonce?(), log?(message, detail), certificates? ({ publicRecord(id) → record | null, credentialFor(id) →
+ * files? (file-line.mjs createFileLine), nonce?(), log?(message, detail), certificates? ({ publicRecord(id) → record | null, fileRecord(id) → record | null, credentialFor(id) →
  * { record, credential } | null, forPicture(id) → { record, name } | null }: server/learn/certificates.mjs),
- * badgePng?(svg) → Buffer (render-svg), certificatePng?(svg) → Buffer (the whole certificate as a picture), sharePng?(svg) → Buffer (the share card's renderer), coverFor?(record) → the
+ * certificatePdf?(record, { paper }) → Buffer (its own when not given), badgePng?(svg) → Buffer (render-svg), certificatePng?(svg) → Buffer (the whole certificate as a picture), sharePng?(svg) → Buffer (the share card's renderer), coverFor?(record) → the
  * course's catalog card or null (the share card's cover art), faces? (course-og.mjs
  * loadFaces: loaded on the first card when not given), madeWith?() → whether a certificate's page shows "Made with
  * Slatebox" (made-with.mjs; a promise too; off when it fails), madeWithCloud? (false on a self-hosted server: the
@@ -98,11 +98,16 @@ const newNonce = () => randomBytes(18).toString('base64').replace(/[^A-Za-z0-9]/
 export function mountAttestationRoutes(app, deps) {
   const { attestations, addressOf } = deps
   const allowed = deps.budget || createBudget()
-  // a certificate's page and files: counted for the certificate, and far higher for the address (a class is one address)
+  // a certificate's files: counted for the certificate, and far higher for the address (a class is one address)
   const forClass = deps.budget || createBudget({ everyone: EVERYONE_CERTIFICATES })
   const allowedFor = (req) => forClass(addressOf(req), 1, PER_CLASS, { part: req.params.id, perPart: PER_CERTIFICATE })
+  // the page and the JSON say whether the course's whole chain checks out, and read it for that: they keep a public page's limit
+  const allowedChain = (req) => allowed(addressOf(req), 1, 120)
   const files = deps.files || createFileLine()
-  const drawnFor = (req, key, make) => files.get(createHash('sha256').update(key).digest('base64url'), make, { who: addressOf(req), left: () => req.aborted === true || req.socket?.destroyed === true })
+  const askerOf = (req) => ({ who: addressOf(req), left: () => req.aborted === true || req.socket?.destroyed === true })
+  const drawnFor = (req, key, make, more = {}) => files.get(createHash('sha256').update(key).digest('base64url'), make, { ...askerOf(req), ...more })
+  // not drawn now: too many wait, the one who asked has gone, or the address had its new files for this minute
+  const LATER = { busy: 503, gone: 503, often: 429 }
   // over the limit, or the line too long: a program reads when to ask again; a browser gets a page that asks again by itself
   const comeBack = (req, res, status) => {
     const page = /\btext\/html\b/.test(String(req.headers?.accept || ''))
@@ -117,12 +122,14 @@ export function mountAttestationRoutes(app, deps) {
   const log = deps.log || ((message, detail) => console.error(message, detail)) // eslint-disable-line no-console
   const visitor = (req) => principalFromVisitor(addressOf(req))
   const certificateOf = async (id) => (deps.certificates ? deps.certificates.publicRecord(id) : null)
+  // (for the files: the one record, without its course's chain)
+  const fileOf = async (id) => (deps.certificates ? deps.certificates.fileRecord(id) : null)
   // a certificate erased with its school account: /verify says it no longer exists (410), with no name and no course
   const erasedOf = async (id) => Boolean(deps.certificates?.erased && await deps.certificates.erased(id))
   // moved to its holder's own account: /verify says only that (410), with no link, no name and no course
   const movedOf = async (id) => Boolean(deps.certificates?.movedAway && await deps.certificates.movedAway(id))
   const badgeOf = (record) => badgeSvg({ name: record.badge?.name || record.course?.title, title: record.course?.title, projectId: record.course?.projectId, color: record.badge?.color, issuer: record.issuer, expired: record.expired })
-  const cards = deps.certificates?.forPicture && deps.sharePng ? createShareCards({ pictures: deps.certificates, render: (svg) => files.get(`share ${createHash('sha256').update(svg).digest('base64url')}`, () => deps.sharePng(svg)), coverFor: deps.coverFor, faces: deps.faces ?? null }) : null
+  const cards = deps.certificates?.forPicture && deps.sharePng ? createShareCards({ pictures: deps.certificates, render: (svg, asker) => files.get(`share ${createHash('sha256').update(svg).digest('base64url')}`, () => deps.sharePng(svg), asker), coverFor: deps.coverFor, faces: deps.faces ?? null }) : null
   // the live README badges, read again after a minute (a README shown often asks often: the record is read once a minute)
   const live = new Map()
   const LIVE_MS = 60_000
@@ -134,14 +141,14 @@ export function mountAttestationRoutes(app, deps) {
     if (!allowedFor(req)) return comeBack(req, res, 429)
     if (!cards) return res.status(404).type('text/plain').send('Not found.')
     try {
-      const found = await cards.card(req.params.id)
+      const found = await cards.card(req.params.id, askerOf(req))
       if (!found) return res.status(404).type('text/plain').send('There is no certificate with this id.')
       res.setHeader('Cache-Control', 'public, max-age=600')
       res.setHeader('ETag', found.etag)
       if (req.headers?.['if-none-match'] === found.etag) return res.status(304).end()
       return res.status(200).type('image/png').send(found.png)
     } catch (error) {
-      if (error?.code === 'busy' || error?.code === 'gone') return comeBack(req, res, 503)
+      if (Object.hasOwn(LATER, String(error?.code))) return comeBack(req, res, LATER[error.code])
       log('[learn] share card failed', error?.message)
       return res.status(500).type('text/plain').send('The picture could not be made. Try again shortly.')
     }
@@ -179,21 +186,21 @@ export function mountAttestationRoutes(app, deps) {
     if (!(ext === 'svg' || ext === 'pdf' || (ext === 'png' && deps.certificatePng))) return res.status(404).type('text/plain').send('Not found.')
     if (!allowedFor(req)) return comeBack(req, res, 429)
     try {
-      const record = await certificateOf(req.params.id)
+      const record = await fileOf(req.params.id)
       if (!record) return res.status(404).type('text/plain').send('There is no certificate with this id.')
       if (record.revoked) return res.status(410).type('text/plain').send('This certificate was revoked by its issuer.')
       const paper = Object.hasOwn(PAPERS, String(req.query?.paper)) ? req.query.paper : paperFor(req.headers?.['accept-language'])
       // (kept by all that stands on it; when its signature was last checked is not on it)
       const { credentialCheck: _checked, ...shown } = record
       const body = ext === 'svg' ? certificateSvg(record, { paper }) : await drawnFor(req, `certificate ${ext} ${paper} ${JSON.stringify(shown)}`,
-        () => (ext === 'pdf' ? certificatePdf(record, { paper }) : deps.certificatePng(certificateSvg(record, { paper }))))
+        () => (ext === 'pdf' ? (deps.certificatePdf ?? certificatePdf)(record, { paper }) : deps.certificatePng(certificateSvg(record, { paper }))), { pdf: ext === 'pdf' })
       res.setHeader('Cache-Control', 'private, max-age=300')
       res.setHeader('X-Robots-Tag', 'noindex')
       res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox")
       res.setHeader('Content-Disposition', `${ext === 'svg' ? 'inline' : 'attachment'}; filename="certificate-${record.certificateId}.${ext}"`)
       return res.status(200).type({ pdf: 'application/pdf', svg: 'image/svg+xml', png: 'image/png' }[ext]).send(body)
     } catch (error) {
-      if (error?.code === 'busy' || error?.code === 'gone') return comeBack(req, res, 503)
+      if (Object.hasOwn(LATER, String(error?.code))) return comeBack(req, res, LATER[error.code])
       log('[learn] certificate file failed', error?.message)
       return res.status(500).type('text/plain').send('The certificate could not be made. Try again shortly.')
     }
@@ -207,7 +214,7 @@ export function mountAttestationRoutes(app, deps) {
     if (!png && req.params.ext !== 'svg') return res.status(404).type('text/plain').send('Not found.')
     if (!allowedFor(req)) return comeBack(req, res, 429)
     try {
-      const record = await certificateOf(req.params.id)
+      const record = await fileOf(req.params.id)
       if (!record) return res.status(404).type('text/plain').send('There is no certificate with this id.')
       if (png && !deps.badgePng) return res.status(404).type('text/plain').send('Not found.')
       const svg = badgeOf(record)
@@ -218,7 +225,7 @@ export function mountAttestationRoutes(app, deps) {
       res.setHeader('Content-Disposition', `inline; filename="${name}"`)
       return res.status(200).type(png ? 'image/png' : 'image/svg+xml').send(body)
     } catch (error) {
-      if (error?.code === 'busy' || error?.code === 'gone') return comeBack(req, res, 503)
+      if (Object.hasOwn(LATER, String(error?.code))) return comeBack(req, res, LATER[error.code])
       log('[learn] badge failed', error?.message)
       return res.status(500).type('text/plain').send('The badge could not be made. Try again shortly.')
     }
@@ -244,7 +251,7 @@ export function mountAttestationRoutes(app, deps) {
       res.setHeader('Content-Disposition', `attachment; filename="${slug}-${record.certificateId}.${ext === 'json' ? 'json' : ext}"`)
       return res.status(200).type({ json: 'application/vc+ld+json', svg: 'image/svg+xml', png: 'image/png' }[ext]).send(body)
     } catch (error) {
-      if (error?.code === 'busy' || error?.code === 'gone') return comeBack(req, res, 503)
+      if (Object.hasOwn(LATER, String(error?.code))) return comeBack(req, res, LATER[error.code])
       log('[learn] credential download failed', error?.message)
       return res.status(500).type('text/plain').send('The file could not be made. Try again shortly.')
     }
@@ -254,7 +261,7 @@ export function mountAttestationRoutes(app, deps) {
   app.get('/verify/:id.json', async (req, res) => {
     res.setHeader('Cache-Control', 'no-store')
     res.setHeader('X-Content-Type-Options', 'nosniff')
-    if (!allowedFor(req)) return res.status(429).json({ error: { code: 'rate_limited', message: 'Too many requests. Try again in a minute.' } })
+    if (!allowedChain(req)) return res.status(429).json({ error: { code: 'rate_limited', message: 'Too many requests. Try again in a minute.' } })
     try {
       const certificate = await certificateOf(req.params.id)
       if (certificate) return res.status(200).json(certificate)
@@ -269,7 +276,7 @@ export function mountAttestationRoutes(app, deps) {
     }
   })
   app.get('/verify/:id', async (req, res) => {
-    if (!allowedFor(req)) return comeBack(req, res, 429)
+    if (!allowedChain(req)) return comeBack(req, res, 429)
     const nonce = nonceOf()
     try {
       const certificate = await certificateOf(req.params.id)

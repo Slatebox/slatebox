@@ -3,6 +3,7 @@
 // /verify/<id> (a tampered record shows); it lapses by recertMonths; managers assign a course (access given, an
 // address's invitation claimed at sign-in) and read the learners report, which nobody else may.
 // Through the real registry, projects core, learn stores and the verify routes over in-memory stores.
+import { certificateLook } from '../web/app/server/learn/certificate-look.mjs'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
@@ -171,6 +172,38 @@ test('the chain: verifyRecords passes; an edited or removed certificate fails /v
   assert.equal((await routesFor(t2)('/verify/:id.json', { id: first._id })).body.chainOk, false)
   t2.certCollection.rows.set(last._id, last)
   assert.equal((await routesFor(t2)('/verify/:id.json', { id: first._id })).body.chainOk, true)
+})
+
+test('a file reads its one certificate, never the course\'s chain; pages opened together share one reading, and the next reads afresh', async () => {
+  const t = await world()
+  for (const who of ['ben', 'cy', 'dee']) {
+    await t.run(t.person('ana'), 'projects.share', { projectId: t.projectId, userId: who, role: 'viewer' })
+    await t.read(t.person(who))
+    await t.submit(t.person(who), 2)
+  }
+  const rows = await t.store.all(t.projectId), id = rows[1]._id
+  const all = t.store.all
+  let read = 0
+  t.store.all = (...given) => { read += 1; return all(...given) }
+  const call = routesFor(t)
+  for (const ext of ['svg', 'pdf']) assert.equal((await call('/verify/:id/certificate.:ext', { id, ext })).statusCode, 200)
+  assert.equal((await call('/verify/:id/badge.:ext', { id, ext: 'svg' })).statusCode, 200)
+  assert.equal(read, 0)
+  const one = await t.learn.certificates.fileRecord(id)
+  assert.deepEqual([one.certificateId, one.chainOk, one.learner.name], [id, true, (await t.learn.certificates.publicRecord(id)).learner.name])
+  // (everything a file draws, 'verified by' too: a library course's certificate has that line from its record alone)
+  const drawn = (record) => certificateLook({ ...record, issuedBy: { ...record.issuedBy, library: true } })
+  const page = await t.learn.certificates.publicRecord(id)
+  assert.deepEqual(one, page)
+  assert.deepEqual(drawn(one), drawn(page))
+  assert.match(JSON.stringify(drawn(one)), /verified by/i)
+  read = 0
+  const together = await Promise.all(Array.from({ length: 20 }, () => call('/verify/:id.json', { id })))
+  assert.ok(together.every((res) => res.body.chainOk === true))
+  assert.ok(read < 20, `${read} readings for 20 at once`)
+  t.certCollection.rows.get(id).score = { score: 2, max: 2, percent: 1 }
+  assert.equal((await call('/verify/:id.json', { id })).body.chainOk, false, 'nothing of an earlier reading is kept')
+  assert.equal((await t.learn.certificates.fileRecord(id)).chainOk, false)
 })
 
 test('/verify/<id>.json, the page, the badge and the LinkedIn address', async () => {

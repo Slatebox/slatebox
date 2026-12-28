@@ -9,7 +9,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { routesFor, TEST_ISSUER, world } from './learn-test-world.mjs'
 import { pdfWords } from './certificate-pdf-read.mjs'
-import { certificatePdf } from '../web/app/server/learn/certificate-render.mjs'
+import { certificatePdf, certificateSvg } from '../web/app/server/learn/certificate-render.mjs'
+import { verifiedByOf } from '../web/app/server/learn/certificate-look.mjs'
 import { CERTIFICATE_POLICY, ISSUED_ON, credentialInput, heldOf, issuedOnNote, platformIssuerName, policyHeldMessage, registeredLabel, verifiedOrgName } from '../web/app/server/learn/certificates.mjs'
 import { claimAction } from '../web/app/imports/api/common/learn/course-play.mjs'
 import { shareLinks } from '../web/app/server/attestations/verify-page.mjs'
@@ -310,4 +311,28 @@ test('an author\'s credential signed by a self-hosted install says the install h
   assert.doesNotMatch(onInstall.author.description, /Issued on Slatebox\. Slatebox hosts/)
   const onCloud = credentialInput(row, user, { verifyUrl: 'https://app.slatebox.com/verify/r1', host: platformIssuerName({ cloud: true }) })
   assert.equal(onCloud.author.description, ISSUED_ON)
+})
+
+test('a certificate\'s files say who verified it exactly as its page does: for a library course, a team, a person, without a key, and never with a wrong signature', async () => {
+  const drawn = async (t, id) => {
+    const [file, page] = [await t.learn.certificates.fileRecord(id), await t.learn.certificates.publicRecord(id)]
+    const svgs = [file, page].map((record) => certificateSvg(record, { paper: 'letter' }))
+    assert.equal(svgs[0], svgs[1])
+    return { by: verifiedByOf(file), svg: svgs[0] }
+  }
+  const unsigned = { signing: false, issuer: SELF_HOST, platformIssuer: selfHostIssuer, completionRecords: () => true }
+  for (const [label, change, options, by] of [['library', library, {}, 'slatebox.test'], ['team', async () => {}, {}, 'slatebox.test'], ['person', personal, {}, 'slatebox.test'], ['library, no key', library, unsigned, 'app.example']]) {
+    const { t, rows } = await finish(change, options) // eslint-disable-line no-await-in-loop
+    const right = await drawn(t, rows[0]._id) // eslint-disable-line no-await-in-loop
+    assert.equal(right.by, by, label)
+    if (options.signing === false) continue // eslint-disable-line no-continue
+    // the stored signature is of other words: the page takes the line away, and so do the files
+    const [held] = await t.vcCollections.credentials.find({}).toArray() // eslint-disable-line no-await-in-loop
+    const broken = structuredClone(await t.credentials.getCredential(held._id)) // eslint-disable-line no-await-in-loop
+    const { getCredential } = t.credentials
+    t.credentials.getCredential = async () => ({ ...broken, name: 'Something else' })
+    const wrong = await drawn(t, rows[0]._id) // eslint-disable-line no-await-in-loop
+    t.credentials.getCredential = getCredential
+    if (label === 'library') { assert.equal(wrong.by, null); assert.notEqual(wrong.svg, right.svg) }
+  }
 })

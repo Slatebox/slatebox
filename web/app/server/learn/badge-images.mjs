@@ -148,7 +148,8 @@ export function createShareCards({ pictures, render, coverFor = async () => null
   const kept = new Map()
   const drawing = new Map()
   return {
-    async card(id) {
+    // asker: who it is drawn for, given on to render
+    async card(id, asker = {}) {
       // a card is kept an hour at most: one of a certificate erased since (or whose holder hid their name) leaves memory
       // on every server within it (it is never served again: each ask reads the record first)
       const old = now() - keepMs
@@ -164,7 +165,7 @@ export function createShareCards({ pictures, render, coverFor = async () => null
       if (kept.has(key)) return kept.get(key)
       if (drawing.has(key)) return drawing.get(key)
       const job = (async () => {
-        const out = { png: await render(svg), etag: `"sc-${key}"`, at: now() }
+        const out = { png: await render(svg, asker), etag: `"sc-${key}"`, at: now() }
         kept.set(key, out)
         if (kept.size > keep) kept.delete(kept.keys().next().value)
         return out

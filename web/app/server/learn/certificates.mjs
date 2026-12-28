@@ -568,11 +568,29 @@ export function createCertificates({ store, users, attempts, record = async () =
     return { ok: check.ok, revoked: check.revoked ?? null, signedBy: signerOf(issuerId), issuer: issuerId ?? null, key: check.key?.id ?? null, problems: check.problems }
   }
 
-  async function chainFor(row) {
-    const rows = await store.all(row.chainId)
-    const logged = lastIssued ? await lastIssued({ projectId: row.chainId, orgId: row.orgId ?? null }) : null
-    return verifyRecords(rows, { now: now(), logged })
+  /** A record with what its signed credential says and who vouches for it. chain: what was checked of the record itself. */
+  async function checkedView(row, chain) {
+    const out = { ...view(await shown(row), chain), credentialCheck: await credentialCheck(row) }
+    out.issuedBy = { ...out.issuedBy, verifiedBy: verifiedBy(out) }
+    return out
   }
+
+  // (those who ask while a course's chain is being read share that one reading; nothing of it is kept afterwards)
+  const chains = new Map()
+  function chainFor(row) {
+    const key = `${row.chainId} ${row.orgId ?? ''}`
+    if (!chains.has(key)) {
+      chains.set(key, (async () => {
+        const rows = await store.all(row.chainId)
+        const logged = lastIssued ? await lastIssued({ projectId: row.chainId, orgId: row.orgId ?? null }) : null
+        return verifyRecords(rows, { now: now(), logged })
+      })().finally(() => chains.delete(key)))
+    }
+    return chains.get(key)
+  }
+
+  /** A record on its own: its content is what was issued, and its link follows from it. Reads nothing. */
+  const standsAlone = (row) => ({ ok: recordHash(row) === row.entryHash && chainOf(row.previous, row.entryHash) === row.chain })
 
   /**
    * The certificate a learner earned for a course, issued now when they have earned one and hold none in force.
@@ -725,9 +743,18 @@ export function createCertificates({ store, users, attempts, record = async () =
       if (!CERTIFICATE_ID.test(String(id || ''))) return null
       const row = await store.byId(id)
       if (!row || row.kind !== 'certificate' || row.movedAway) return null
-      const out = { ...view(await shown(row), await chainFor(row)), credentialCheck: await credentialCheck(row) }
-      out.issuedBy = { ...out.issuedBy, verifiedBy: verifiedBy(out) }
-      return out
+      return checkedView(row, await chainFor(row))
+    },
+
+    /**
+     * A certificate by its id for the files made of it (the paper, the picture, the badge): that one row, checked on its own,
+     * never the rest of its course's chain. All else is as the page has it, 'verified by' too. However many a class downloads,
+     * each costs one read of its record.
+     */
+    async fileRecord(id) {
+      if (!CERTIFICATE_ID.test(String(id || ''))) return null
+      const row = await store.byId(id)
+      return !row || row.kind !== 'certificate' || row.movedAway ? null : checkedView(row, standsAlone(row))
     },
 
     /** A certificate's signed credential (the JSON), with its record, for the downloads on /verify; null when it has none. */
