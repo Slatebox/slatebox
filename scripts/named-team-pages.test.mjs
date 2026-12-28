@@ -240,6 +240,18 @@ test('an app connected in no team has one button, for the team its row names, al
   assert.deepEqual(sent('oauth.updateAccess').map(([, input]) => input), [{ connectionId: 'c1', teamId: 'A' }])
 })
 
+test('a token refused far down the page: the reason comes into view, each time', async (t) => {
+  const seen = []
+  win.HTMLElement.prototype.scrollIntoView = function () { seen.push(this.textContent) }
+  t.after(() => { delete win.HTMLElement.prototype.scrollIntoView })
+  world.answers = { 'apiTokens.list': { tokens: [] }, 'apiTokens.create': () => { throw Object.assign(new Error('refused'), { reason: 'Not now.' }) } }
+  await open(t, 'components/profile/DeveloperAccess.jsx', {}, { at: '/profile?tab=developer' })
+  assert.deepEqual(seen, [])
+  await click('Create token')
+  await click('Create token')
+  assert.deepEqual(seen, ['Not now.', 'Not now.'])
+})
+
 test('where the team\'s rule keeps it out, the row says so and has no button', async (t) => {
   await developer(t, [{ id: 'c1', name: 'Claude', missing: [], team: { id: 'A', name: 'Team A', why: 'Outside apps are for teachers here.' } }])
   assert.match(win.document.querySelector('[data-app-without-team=c1]').textContent, /Outside apps are for teachers here\.$/)

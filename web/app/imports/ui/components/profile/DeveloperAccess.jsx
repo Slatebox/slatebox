@@ -42,6 +42,9 @@ export default function DeveloperAccess() {
   useReleaseHold(newToken) // (shown once)
   const [busy, setBusy] = React.useState(false)
   const [error, setError] = React.useState('')
+  // The page is long, and its buttons are far below the line that says why one was refused.
+  const errorAt = React.useRef(null)
+  React.useEffect(() => { if (error) errorAt.current?.scrollIntoView?.({ block: 'center' }) }, [error])
   // What this instance says about itself: the same document GET /api/v1/instance serves.
   const [instance, setInstance] = React.useState(null)
   // Connected apps that lack a default permission, or were connected in no team (oauth.needsAccess): id → { missing, team }.
@@ -146,7 +149,7 @@ export default function DeveloperAccess() {
       </Typography>
 
       {error && (
-        <Alert severity="error">
+        <Alert ref={errorAt} severity="error">
           {error}
         </Alert>
       )}

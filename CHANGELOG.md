@@ -32,6 +32,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ### Fixed
 
+- **When Slatebox can't make an API token, you see why.** The reason stood at the top of the page, far above the button.
 - **Restoring a signed-off version leaves the questions people sent as they are now.** It brings none back that it left out, and takes none away.
 - **The code is in sight the moment you let people join.** After **Present ▾ › Let people join** the card with the QR code is drawn beside your
   notes, which was often off the screen. Now your screen shows the code large at once, at any zoom, with Ask Slatebox open, and over a
