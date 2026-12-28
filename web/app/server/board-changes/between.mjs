@@ -7,6 +7,8 @@
 import 'slateboxjs/workshops/rules'
 import { axisText, dayWords, isoAt, scheduleLaunch } from 'slateboxjs/workshops/rules'
 import { ruleSentence } from 'slateboxjs/workshops/behaviour'
+import { isGraded } from '../../imports/api/common/learn/check-taking.mjs'
+import { holdsExplanations } from '../common/quiet-boards.mjs'
 import { MAIN_BOARD, boardIdPattern } from '../../imports/api/common/slate-boards.mjs'
 
 /** The most changes one save is told with; what is over is counted (`more`). */
@@ -18,7 +20,18 @@ const cut = (text, most = LETTERS) => {
   const letters = Array.from(String(text ?? '').replace(/\s+/g, ' ').trim())
   return letters.length > most ? `${letters.slice(0, most - 1).join('').trimEnd()}…` : letters.join('')
 }
-const same = (a, b) => a === b || JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
+// (the order of an object's keys is no change, as the save core reads it)
+const sorted = (value) => (Array.isArray(value) ? value.map(sorted) : value && typeof value === 'object'
+  ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, sorted(value[key])])) : value)
+const json = (value) => JSON.stringify(value ?? null)
+const same = (a, b) => a === b || json(a) === json(b) || json(sorted(a)) === json(sorted(b))
+
+/**
+ * A board whose moves say where its answers lie: whoever may not edit the slate is sent it as everybody starts it
+ * (learn/check-copy.mjs), so its changes are not theirs to read either. An estimate counts without an answer rule too.
+ */
+export const tellsAnswers = (board) => Boolean(board && (isGraded(board) || holdsExplanations(board) || board.axis?.mode === 'estimate' ||
+  (Array.isArray(board.behaviour?.rules) && board.behaviour.rules.some((rule) => rule?.kind === 'answer'))))
 
 // ---- the boards a save leaves behind -------------------------------------------------------------
 
@@ -97,10 +110,11 @@ function details(board, was, next, old, card) {
   if (!same(old.points, card.points)) out.push({ did: 'points', from: String(old.points ?? 'nothing'), to: String(card.points ?? 'nothing') })
   if (!same(old.owner, card.owner)) out.push({ did: 'owner', from: ownerOf(was.board, old.owner), to: ownerOf(board, card.owner) })
   if (!same(old.dependsOn ?? [], card.dependsOn ?? [])) {
-    const names = (list, cards) => (list ?? []).map((id) => labelOf(cards.get(id)))
+    // (by id, too: a card that is deleted later is not named)
+    const names = (list, cards) => list.slice(0, 6).map((id) => ({ card: id, label: labelOf(cards.get(id)) }))
     const [had, has] = [old.dependsOn ?? [], card.dependsOn ?? []]
     const [gone, come] = [had.filter((id) => !has.includes(id)), has.filter((id) => !had.includes(id))]
-    out.push({ did: 'waits', ...(come.length && { to: cut(names(come, next.cards).join(', '), 120) }), ...(gone.length && { from: cut(names(gone, was.cards).join(', '), 120) }) })
+    out.push({ did: 'waits', ...(come.length && { on: names(come, next.cards) }), ...(gone.length && { off: names(gone, was.cards) }) })
   }
   const flags = (one) => Object.entries(one.fields ?? {}).filter(([, value]) => !Number.isFinite(value)).sort()
   if (!same(flags(old), flags(card))) out.push({ did: 'changed' })
@@ -113,6 +127,7 @@ function cardChanges(was, next) {
   const dates = [datesOf(was.board), datesOf(next.board)]
   const laneIn = (side, id) => cut(side.lanes.get(id)?.label)
   const dateIn = (k, id) => dates[k]?.get(id)
+  const under = (side, id) => (id ? { card: id, label: labelOf(side.cards.get(id)) } : null)
   let first = null // the first task moved in time by hand: what came along is told with it
   let along = 0
   for (const card of next.cards.values()) {
@@ -122,10 +137,12 @@ function cardChanges(was, next) {
       continue
     }
     const base = { card: card.id, label: labelOf(card) }
+    // (a name changed past what is shown of it reads the same twice: it is said without the names)
     if (labelOf(old) !== labelOf(card)) out.push({ did: 'renamed', ...base, from: labelOf(old) })
+    else if ((old.label ?? '') !== (card.label ?? '')) out.push({ did: 'reworded', ...base })
     const item = { did: 'moved', ...base }
     if (old.laneId !== card.laneId) Object.assign(item, { from: laneIn(was, old.laneId), to: laneIn(next, card.laneId) })
-    else if ((old.parentId ?? null) !== (card.parentId ?? null)) item.under = card.parentId ? labelOf(next.cards.get(card.parentId)) : ''
+    else if ((old.parentId ?? null) !== (card.parentId ?? null)) Object.assign(item, { under: under(next, card.parentId), over: under(was, old.parentId) })
     const [before, now] = [dateIn(0, card.id), dateIn(1, card.id)]
     const byHand = PLANS.includes(next.board.kind) ? ['lag', 'duration', 'dependsOn'].some((key) => !same(old[key], card[key])) || old.laneId !== card.laneId : true
     const shifted = before && now && before.at !== now.at
@@ -203,7 +220,11 @@ export function changesOfSave(slate, set) {
   if (!set || !Object.keys(set).some((path) => /^(creative|boards)(\.|$)/.test(path))) return null
   const [before, now] = [boardsOf(slate), boardsOf(after(slate, set))]
   const items = []
-  const on = (id, list) => { for (const item of list) items.push(id === MAIN_BOARD ? item : { ...item, board: id }) }
+  // (kept with the change: a board that is no quiz any more, or is gone, was one then)
+  const on = (id, list) => {
+    const quiet = tellsAnswers(before.get(id)) || tellsAnswers(now.get(id))
+    for (const item of list) items.push({ ...item, ...(id !== MAIN_BOARD && { board: id }), ...(quiet && { quiet: true }) })
+  }
   for (const [id, board] of now) on(id, before.has(id) ? boardItems(before.get(id), board) : [{ did: 'board-added', label: cut(board.title) }])
   for (const [id, board] of before) if (!now.has(id)) on(id, [{ did: 'board-removed', label: cut(board.title) }])
   if (!items.length) return null

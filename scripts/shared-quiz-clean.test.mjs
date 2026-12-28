@@ -434,3 +434,18 @@ test('the first prompt of a slate goes to whoever may edit it, and to a reader o
   await run('sue', 'learn.submit', { attemptId: start.attemptId })
   assert.deepEqual(await told('quiz'), { gus: false, sue: true, cara: false, eddy: true, owner: true }, 'answered')
 })
+
+test('who moved what: a teammate who may only look, and their agent, are told nothing of where the chips and the marker went', async () => {
+  await db.users.insertOne({ _id: 'tom', orgId: 'A', teams: [{ orgId: 'A', via: 'invite' }], isAnonymous: false, emails: [{ address: 'tom@x.example', verified: true }], profile: { firstName: 'Tom' } })
+  const { slateSaveCore } = await import('../web/app/server/slate-save.js')
+  const asked = { quiz: quiz('no'), line: { ...line(true), cards: [{ ...line(true).cards[0], at: 60000, range: [60000, 65000] }] } }
+  for (const [id, workshop] of Object.entries(asked)) {
+    await slateSaveCore.save({ slateId: id, actor: { kind: 'person', userId: 'owner' }, source: 'workshop', build: () => ({ set: { 'creative.model': { kind: 'workshop', version: 1, workshop } } }) })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    const read = (who, options) => registry.run(who, 'versions.list', { shareId: `share${id}` }, options).then(({ body }) => JSON.stringify(body), (error) => error.message)
+    for (const said of [await read(caller('tom'), { inPage: true }), await read(program('tom'), {}), await read(caller('sue'), { inPage: true })]) {
+      assert.ok(!/changes|chip|range|moved|60000/.test(said), `${id}: ${said}`)
+    }
+    assert.match(await read(caller('owner'), { inPage: true }), /You moved/, `${id}: whoever may edit it reads it`)
+  }
+})

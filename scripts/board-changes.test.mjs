@@ -5,12 +5,16 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { createRequire } from "node:module";
-import { boardItems, changesOfSave, MOST_ITEMS } from "../web/app/server/board-changes/between.mjs";
+import { boardItems, changesOfSave, MOST_ITEMS, tellsAnswers } from "../web/app/server/board-changes/between.mjs";
 import { createBoardChangeKeeper, createBoardChanges, savedBy } from "../web/app/server/board-changes/core.mjs";
 import { KEPT_DAYS, MOST_SAVES } from "../web/app/server/board-changes/limits.mjs";
-import { byDay, changeSentence, singleChanges, TOGETHER_MS } from "../web/app/imports/api/common/board-change-words.mjs";
+import { byDay, changeSentence, keptSince, singleChanges, TOGETHER_MS } from "../web/app/imports/api/common/board-change-words.mjs";
 import { createSlateSaveCore } from "../web/app/server/slate-save-core.mjs";
+import { createMemoryDb } from "./fakes/mongo-memory.mjs";
 import { createSlateVersions } from "../web/app/server/slate-versions/core.mjs";
+
+import { matchFacilitationIntent } from "../web/app/imports/api/common/chat-intents/facilitation-match.mjs";
+import { startIntent } from "../web/app/imports/api/common/chat-intents/facilitation-run.mjs";
 
 const appRequire = createRequire(new URL("../web/app/package.json", import.meta.url));
 const { goLiveSample } = appRequire("slateboxjs/workshops/rules");
@@ -66,6 +70,9 @@ test("a further board of the slate is told too, and a save beside the boards is 
   assert.deepEqual(items.map(({ did, board, card }) => [did, board, card]), [["renamed", "b2", "configure"]]);
   assert.equal(changesOfSave(slate, { nodes: [], "options.name": "x" }), null);
   assert.equal(changesOfSave(slate, { "creative.model": slate.creative.model }), null);
+  // another order of the keys is no change
+  const turned = (value) => (Array.isArray(value) ? value.map(turned) : value && typeof value === "object" ? Object.fromEntries(Object.entries(value).reverse().map(([k, v]) => [k, turned(v)])) : value);
+  assert.equal(changesOfSave(slate, { "creative.model": turned(slate.creative.model) }), null);
   // read, never written: the slate it was given stands as it was
   assert.equal(cardOf(slate.boards.b2.model.workshop, "configure").label, "Configure");
 });
@@ -123,21 +130,8 @@ test("the same person's moves of one card within a minute are one, and none when
 
 // ---- kept with the save, read by the team --------------------------------------------------------
 
-function memory() {
-  const rows = new Map();
-  const matches = (row, query) => row.slateId === query.slateId && (!query.at?.$gt || row.at > query.at.$gt) && (!query.at?.$lte || row.at <= query.at.$lte);
-  return {
-    rows,
-    collection: {
-      async replaceOne({ _id }, row) { rows.set(_id, { _id, ...structuredClone(row) }); },
-      find(query, { skip = 0, limit = Infinity } = {}) {
-        const found = [...rows.values()].filter((row) => matches(row, query)).sort((a, b) => b.at - a.at || b.revision - a.revision).slice(skip, skip + limit);
-        return { toArray: async () => structuredClone(found) };
-      },
-      async deleteMany(query) { for (const [id, row] of rows) if (matches(row, query)) rows.delete(id); },
-    },
-  };
-}
+const memory = () => { const db = createMemoryDb(); return db.boardChanges; };
+const stored = (rows) => rows.find({ slateId: "s1" }).toArray();
 
 const PEOPLE = {
   ada: { _id: "ada", orgId: "team", profile: { firstName: "Ada", lastName: "Byron" } },
@@ -151,10 +145,11 @@ const PEOPLE = {
 
 async function world({ now = () => Date.parse("2027-01-05T09:00:00Z") } = {}) {
   let clock = now();
-  const store = memory();
+  const rows = memory();
+  await rows.insertOne({ _id: "since", since: new Date("2026-12-28T10:00:00Z") });
   const people = structuredClone(PEOPLE);
   let slate = { _id: "s1", shareId: "golive", userId: "ada", orgId: "team", revision: 4, nodes: [], options: { name: "Go-live" }, creative: { revision: 1, model: { version: 1, kind: "workshop", workshop: plan() } } };
-  const keep = createBoardChangeKeeper({ rows: store.collection, now: () => clock, onError: (error) => { throw error; } });
+  const keep = createBoardChangeKeeper({ rows, now: () => clock, onError: (error) => { throw error; } });
   const kept = [];
   const core = createSlateSaveCore({
     slates: {
@@ -181,15 +176,15 @@ async function world({ now = () => Date.parse("2027-01-05T09:00:00Z") } = {}) {
     now: () => new Date(clock),
     onWrite: (change) => { kept.push(keep(change)); },
   });
-  const save = async (actor, change, source = "workshop") => {
+  const save = async (actor, change, source = "workshop", made = undefined) => {
     clock += 120_000;
     const model = structuredClone(slate.creative.model);
     change(model.workshop);
-    await core.save({ slateId: "s1", actor, source, build: () => ({ set: { "creative.model": model } }) });
+    await core.save({ slateId: "s1", actor, source, build: () => ({ set: { "creative.model": model }, ...(made && { made }) }) });
     await Promise.all(kept);
   };
   const changes = createBoardChanges({
-    rows: store.collection, now: () => clock,
+    rows, now: () => clock,
     findUsers: async (ids) => ids.map((id) => people[id]).filter(Boolean),
     guestName: () => "Teal Otter (guest)",
   });
@@ -197,7 +192,7 @@ async function world({ now = () => Date.parse("2027-01-05T09:00:00Z") } = {}) {
     snapshots: { find: async () => [], count: async () => 0, findOne: async () => null },
     projectRoleOf: async () => null, projectCan: () => false, saveCore: core, boardChanges: changes,
   });
-  return { store, people, save, changes, versions, slate: () => slate, later: (ms) => { clock += ms; } };
+  return { rows, people, save, changes, versions, slate: () => slate, later: (ms) => { clock += ms; } };
 }
 
 const person = (userId) => ({ kind: "person", userId });
@@ -228,9 +223,9 @@ test("the rows hold no name, no address and nothing else of a guest", async () =
   const w = await world();
   await w.save({ kind: "guest", userId: "guest", visitor: "visitor-7" }, (b) => { cardOf(b, "signoff").lag = 3; });
   await w.save({ kind: "agent", userId: "dana", tokenId: "t1", tokenName: "Dana's secret project bot" }, (b) => { cardOf(b, "train").label = "Train the team"; });
-  const text = JSON.stringify([...w.store.rows.values()]);
+  const text = JSON.stringify(await stored(w.rows));
   for (const word of ["Dana", "visitor", "Otter", "secret", "t1"]) assert.ok(!text.includes(word), word);
-  assert.deepEqual(savedBy({ kind: "agent", userId: "u", tokenId: "chat:1", tokenName: "x" }), { kind: "agent", userId: "u", agent: "Slatebox" });
+  
 });
 
 test("who reads it: the slate's team; never a guest, somebody outside, a student or nobody", async () => {
@@ -285,7 +280,9 @@ test("a card taken off since is told and leads nowhere; a board without a change
   assert.deepEqual((await w.versions.list(person("ada"), w.slate())).changes, []);
   await w.save(person("dana"), (b) => { cardOf(b, "signoff").label = "Signature"; });
   await w.save(person("dana"), (b) => { b.cards = b.cards.filter((card) => card.id !== "signoff"); });
-  assert.deepEqual((await w.changes.list(w.slate(), person("ada"))).changes.map((one) => one.here), [false, false]);
+  const { changes } = await w.changes.list(w.slate(), person("ada"));
+  assert.deepEqual(changes.map((one) => one.here), [false, false]);
+  assert.deepEqual(changes.map((one) => one.text), ["Dana Reyes took a card off the board (it was in Customer)", "Dana Reyes renamed a card that was deleted"], "its words are told no more");
   // versions.get and versions.restore stay as they were on a board
   await assert.rejects(w.versions.restore(person("ada"), w.slate(), { versionId: "x" }), { status: 409, code: "workshop_slate" });
 });
@@ -295,14 +292,15 @@ test("no growth without end: so many days, so many saves, and gone with the slat
   await w.save(person("dana"), (b) => { cardOf(b, "configure").label = "Set up"; });
   w.later((KEPT_DAYS + 1) * 86_400_000);
   assert.equal((await w.changes.list(w.slate(), person("ada"))).count, 0);
-  const store = memory();
-  const keep = createBoardChangeKeeper({ rows: store.collection, onError: (error) => { throw error; } });
+  const rows = memory();
+  const keep = createBoardChangeKeeper({ rows, onError: (error) => { throw error; } });
   const model = (workshop) => ({ version: 1, kind: "workshop", workshop });
   const [a, b] = [plan(), changed((board) => { cardOf(board, "configure").label = "Set up"; })];
-  for (let n = 1; n <= MOST_SAVES + 60; n += 1)
+  for (let n = 1; n <= MOST_SAVES + 60; n += 1) // (a revision here and there touches no board)
     await keep({ kind: "saved", slate: { _id: "s1", creative: { model: model(n % 2 ? a : b) } }, set: { "creative.model": model(n % 2 ? b : a) }, actor: person("dana"), source: "workshop", revision: n, at: new Date(n * 1000) });
-  assert.ok(store.rows.size <= MOST_SAVES + 20, String(store.rows.size));
-  assert.ok(store.rows.has(`s1:${MOST_SAVES + 60}`) && !store.rows.has("s1:1"), "the oldest go");
+  const left = await stored(rows);
+  assert.equal(left.length, MOST_SAVES, "the limit holds, on odd revisions too");
+  assert.ok(left.some((row) => row._id === `s1:${MOST_SAVES + 60}`) && !left.some((row) => row._id === "s1:1"), "the oldest go");
   const { default: indexes } = await import("../web/app/server/indexes/sweeps.mjs");
   assert.ok(indexes.some(([name, , options]) => name === "boardChanges" && options?.expireAfterSeconds === KEPT_DAYS * 86400));
   assert.match(readFileSync(new URL("../web/app/server/trash/core.mjs", import.meta.url), "utf8"), /collection: 'boardChanges', selector: \{ slateId: row\._id \}/);
@@ -319,8 +317,6 @@ test("a save never waits for it, and one that can't be kept fails no save", asyn
 });
 
 test("Ask Slatebox answers who moved what in the same sentences", async () => {
-  const { matchFacilitationIntent } = await import("../web/app/imports/api/common/chat-intents/facilitation-match.mjs");
-  const { startIntent } = await import("../web/app/imports/api/common/chat-intents/facilitation-run.mjs");
   const ask = (answer) => startIntent(matchFacilitationIntent("who moved what"), { shareId: "golive", now: () => new Date(2027, 0, 6, 9, 0), slate: { name: "Go-live", nodes: [] }, call: async () => answer });
   const one = { at: new Date(2027, 0, 5, 15, 4).toISOString(), text: "Dana moved “Sign-off” from Jan 20 to Jan 25" };
   assert.match((await ask({ versions: [], count: 0, changes: [one], changeCount: 1 })).reply, /\n- Dana moved “Sign-off” from Jan 20 to Jan 25, yesterday at 3:04 PM$/);
@@ -332,4 +328,200 @@ test("the days are the reader's: Today, Yesterday, then the date", () => {
   const at = (...parts) => new Date(...parts).toISOString();
   const days = byDay([{ at: at(2027, 0, 6, 8, 0) }, { at: at(2027, 0, 5, 23, 0) }, { at: at(2027, 0, 5, 1, 0) }, { at: at(2027, 0, 3, 1, 0) }], now);
   assert.deepEqual(days.map(({ day, changes }) => [day, changes.length]), [["Today", 1], ["Yesterday", 2], ["Jan 3", 1]]);
+});
+
+// ---- each thing the reader broke by hand without a red test (2026-12-28) ------------------------------------------
+
+test("who made it: what no person did is told as what it is, and keeps no account", async () => {
+  const cases = {
+    "cards:linear": ["linear", "From Linear: moved “Kickoff” from Us to Customer"],
+    "recipe:r1": ["recipe", "A recipe moved “Kickoff” from Us to Customer"],
+    "connector:slack:dana": ["slack", "From Slack: moved “Kickoff” from Us to Customer"],
+    "connector:google:dana": ["google", "From Google Drive: moved “Kickoff” from Us to Customer"],
+    "session:c1": ["slatebox", "Slatebox’s agent moved “Kickoff” from Us to Customer"],
+    "chat:c1": ["slatebox", "Slatebox’s agent moved “Kickoff” from Us to Customer"],
+    "agent:slatebox:t1": ["slatebox", "Slatebox’s agent moved “Kickoff” from Us to Customer"],
+    "agent:live:s1": ["slatebox", "Slatebox’s agent moved “Kickoff” from Us to Customer"],
+  };
+  for (const [tokenId, [source, sentence]] of Object.entries(cases)) {
+    const w = await world();
+    await w.save({ kind: "agent", userId: "dana", tokenId, tokenName: "Claude" }, (b) => { cardOf(b, "kickoff").laneId = "customer"; });
+    assert.deepEqual((await stored(w.rows))[0].by, { kind: "agent", source }, tokenId);
+    for (const who of ["ada", "dana"]) assert.deepEqual(texts(await w.changes.list(w.slate(), person(who))), [sentence], `${tokenId} read by ${who}`);
+  }
+  assert.deepEqual(savedBy({ kind: "agent", builtin: "recipe", userId: "u", tokenId: "x" }), { kind: "agent", source: "recipe" });
+  assert.deepEqual(savedBy({ kind: "agent", builtin: "slatebox", userId: "u" }), { kind: "agent", source: "slatebox" });
+});
+
+test("a quiz, an estimate and a check step: whoever may not edit is told of no such board, also one that was a quiz then", async () => {
+  const quiz = (lane) => ({ version: 1, title: "Guess", lanes: ["tray", "yes"].map((id) => ({ id, label: id })), cards: [{ id: "chip", label: "chip", laneId: lane }],
+    quiz: { mode: "practice", tray: "tray", questions: [{ qid: "q", prompt: "Well?", lanes: ["yes"], cards: ["chip"] }] },
+    behaviour: { version: 1, rev: 1, rules: [{ id: "a", kind: "answer", on: true, severity: "warn", questions: [{ qid: "q", type: "match", keyRef: "k" }] }] } });
+  const plain = (lane) => { const { quiz: _quiz, behaviour: _rules, ...board } = quiz(lane); return board; };
+  const guess = (lane) => ({ version: 1, kind: "axis", title: "How many?", axis: { scale: "linear", min: 0, max: 100, unit: "number", tick: 10, mode: "estimate" }, lanes: [{ id: "line", label: "Line" }, { id: "side", label: "Side" }], cards: [{ id: "chip", label: "My guess", laneId: lane, ...(lane === "line" && { at: 48 }) }] });
+  for (const board of [quiz("tray"), guess("side")]) assert.equal(tellsAnswers(board), true);
+  for (const board of [plain("tray"), plan()]) assert.equal(tellsAnswers(board), false);
+  const record = (workshop) => ({ revision: 1, model: { version: 1, kind: "workshop", workshop } });
+  const rows = memory(), keep = createBoardChangeKeeper({ rows });
+  const slate = { _id: "s1", shareId: "x", userId: "ada", orgId: "team", creative: record(plan()), boards: { b2: record(quiz("tray")), b3: record(guess("side")) } };
+  const at = new Date();
+  await keep({ kind: "saved", slate, set: { "boards.b2.model": record(quiz("yes")).model, "boards.b3.model": record(guess("line")).model, "creative.model": record(changed((b) => { cardOf(b, "configure").label = "Set up"; })).model }, actor: person("ada"), revision: 1, at });
+  const changes = (course = false) => createBoardChanges({ rows, findUsers: async (ids) => ids.map((id) => PEOPLE[id]).filter(Boolean), onCourse: async () => course });
+  const read = async (who, given, on = slate, course) => (await changes(course).list(on, person(who), given))?.changes.map((one) => one.text.replace(/ \(on .*/, "")) ?? null;
+  assert.deepEqual(await read("dana", {}), ["Ada Byron renamed “Configure” to “Set up”"]);
+  assert.equal((await read("dana", { canEdit: true })).length, 3);
+  assert.equal((await read("ada", { canEdit: true })).length, 3);
+  // no quiz any more, or no board at all: it was one when the chip was moved
+  assert.equal((await read("dana", {}, { ...slate, boards: { b2: record(plain("yes")) } })).length, 1);
+  assert.equal(await read("dana", {}, { ...slate, creative: record(quiz("yes")), boards: {} }), null, "nothing but a quiz: no history, and no word of it");
+  assert.equal(await read("dana", {}, slate, true), null, "a check step");
+  assert.equal((await read("dana", { canEdit: true }, slate, true)).length, 3);
+});
+
+test("a student on the slate reads none of it, and what cannot be told is a no", async () => {
+  const w = await world();
+  await w.save(person("dana"), (b) => { cardOf(b, "configure").label = "Set up"; });
+  const asked = [];
+  const changes = createBoardChanges({ rows: w.rows, findUsers: async () => [PEOPLE.ada], mayReadOthers: async (...given) => { asked.push(given); return false; } });
+  assert.equal(await changes.list(w.slate(), person("ada")), null);
+  assert.deepEqual([asked[0][0], asked[0][1]._id], ["ada", "s1"]);
+});
+
+test("the words of a deleted card are told nowhere: not of itself, not where another card or a rule names it", async () => {
+  const w = await world();
+  await w.save(person("dana"), (b) => { b.cards.push({ id: "secret", label: "Fire the vendor", laneId: "us", duration: 1 }); });
+  await w.save(person("dana"), (b) => { cardOf(b, "signoff").dependsOn = [...(cardOf(b, "signoff").dependsOn ?? []), "secret"]; });
+  assert.match(texts(await w.changes.list(w.slate(), person("ada")))[0], /made “Sign-off” wait on “Fire the vendor”/);
+  await w.save(person("dana"), (b) => { b.cards = b.cards.filter((card) => card.id !== "secret"); cardOf(b, "signoff").dependsOn = cardOf(b, "signoff").dependsOn.filter((id) => id !== "secret"); });
+  const out = JSON.stringify(await w.changes.list(w.slate(), person("ada")));
+  assert.ok(!out.includes("vendor"), out);
+  assert.match(out, /wait on a card that was deleted/);
+  assert.match(out, /added a card that was deleted to Us/);
+  // put back, it is a card of the board again
+  await w.save(person("dana"), (b) => { b.cards.push({ id: "secret", label: "Fire the vendor", laneId: "us", duration: 1 }); });
+  assert.match(texts(await w.changes.list(w.slate(), person("ada")))[0], /added “Fire the vendor”/);
+  // in a rule's sentence
+  await w.rows.insertOne({ _id: "s1:99", slateId: "s1", revision: 99, at: new Date("2027-01-05T10:00:00Z"), by: person("dana"), items: [{ did: "rule-added", to: "Old name stays in Us" }, { did: "removed", card: "gone", label: "Old name", from: "Us" }] });
+  w.later(3_600_000);
+  assert.ok(!JSON.stringify(await w.changes.list(w.slate(), person("ada"))).includes("Old name"));
+});
+
+test("since when: it is said, never that nobody changed the board", async () => {
+  const w = await world();
+  assert.equal((await w.versions.list(person("ada"), w.slate())).changesSince, "2026-12-28T10:00:00.000Z");
+  assert.equal(keptSince("2026-12-28T10:00:00.000Z"), "Kept since December 28.");
+  w.later(40 * 86_400_000);
+  const since = (await w.changes.list(w.slate(), person("ada"))).since;
+  assert.ok(Date.parse(since) > Date.parse("2027-01-10"), "past the 30 days, those");
+  const none = await startIntent(matchFacilitationIntent("who moved what"), { shareId: "g", slate: {}, call: async () => ({ versions: [], count: 0, changes: [], changeCount: 0, changesSince: "2026-12-28T10:00:00.000Z" }) });
+  assert.equal(none.reply, "No changes to show yet. Kept since December 28.");
+  const refused = await startIntent(matchFacilitationIntent("who moved what"), { shareId: "g", slate: {}, call: async () => { throw Object.assign(new Error("no"), { error: "workshop_slate" }); } });
+  assert.equal(refused.reply, "There are no board changes to show on this slate.");
+});
+
+test("a row in a transaction is written with it, and the limit is kept after it", async () => {
+  const calls = [], later = [];
+  const rows = memory();
+  const watched = new Proxy(rows, { get: (target, key) => (key === "replaceOne" ? (query, doc, options) => { calls.push(options); return target.replaceOne(query, doc, options); } : target[key].bind?.(target) ?? target[key]) });
+  const keep = createBoardChangeKeeper({ rows: watched, later: (fn, ms) => later.push([fn, ms]) });
+  const model = (workshop) => ({ version: 1, kind: "workshop", workshop });
+  const [a, b] = [plan(), changed((board) => { cardOf(board, "configure").label = "Set up"; })];
+  const session = { id: "tx" };
+  for (let n = 1; n <= MOST_SAVES + 5; n += 1) await keep({ kind: "saved", slate: { _id: "s1", creative: { model: model(n % 2 ? a : b) } }, set: { "creative.model": model(n % 2 ? b : a) }, actor: person("dana"), revision: n, at: new Date(n * 1000), session });
+  assert.ok(calls.every((options) => options.session === session && options.upsert === true));
+  assert.equal((await stored(rows)).length, MOST_SAVES + 5);
+  await later.at(-1)[0]();
+  assert.equal((await stored(rows)).length, MOST_SAVES);
+  assert.ok(later[0][1] >= 1000);
+});
+
+test("imports, moves of a slate and migrations are nobody's change of a card", async () => {
+  const w = await world();
+  for (const source of ["import", "move", "migration"]) await w.save(person("dana"), (b) => { cardOf(b, "configure").label += "x"; }, source);
+  assert.deepEqual(await stored(w.rows), []);
+});
+
+test("a change made without a connection stands at the time it was made, says so, and when it was saved", async () => {
+  const w = await world();
+  await w.save(person("dana"), (b) => { cardOf(b, "configure").label = "Set up"; }, "workshop", { waited: 3_600_000 });
+  const [one] = (await w.changes.list(w.slate(), person("ada"))).changes;
+  assert.equal(Date.parse(one.arrived) - Date.parse(one.at), 3_600_000);
+  assert.match(one.text, /; made without a connection$/);
+  // a wait that can't be true: the time is when it was saved, and that is said
+  await w.save(person("dana"), (b) => { cardOf(b, "configure").label = "Setup"; }, "workshop", { waited: -5 });
+  const [late] = (await w.changes.list(w.slate(), person("ada"))).changes;
+  assert.equal(late.arrived, late.at);
+  assert.match(late.text, /; made without a connection$/);
+  await w.save(person("dana"), (b) => { cardOf(b, "train").label = "Train them"; });
+  assert.equal((await w.changes.list(w.slate(), person("ada"))).changes[0].arrived, undefined);
+});
+
+test("the board is named on a slate of several, its card's note is in its own scope, and boards themselves are told", async () => {
+  const record = (workshop) => ({ revision: 1, model: { version: 1, kind: "workshop", workshop } });
+  const rows = memory(), keep = createBoardChangeKeeper({ rows });
+  const slate = { _id: "s1", userId: "ada", orgId: "team", creative: record(plan()), boards: { b2: record({ ...plan(), title: "Second plan" }) } };
+  const next = { ...changed((b) => { cardOf(b, "configure").label = "Set up"; }), title: "Second plan" };
+  await keep({ kind: "saved", slate, set: { "boards.b2.model": record(next).model }, actor: person("dana"), revision: 1, at: new Date() });
+  const changes = createBoardChanges({ rows, findUsers: async (ids) => ids.map((id) => PEOPLE[id]) });
+  const [one] = (await changes.list({ ...slate, boards: { b2: record(next) } }, person("ada"), { canEdit: true })).changes;
+  assert.equal(one.text, "Dana Reyes renamed “Configure” to “Set up” (on “Second plan”)");
+  assert.deepEqual([one.boardId, one.noteId, one.here], ["b2", "b2:card-configure", true]);
+  assert.deepEqual(changesOfSave(slate, { "boards.b3": record({ ...plan(), title: "Third" }) }).items, [{ did: "board-added", label: "Third", board: "b3" }]);
+  assert.deepEqual(changesOfSave(slate, { boards: {} }).items, [{ did: "board-removed", label: "Second plan", board: "b2" }]);
+});
+
+test("what did not go into the kept number is said, and a page holds at most 50", async () => {
+  const rows = memory(), keep = createBoardChangeKeeper({ rows });
+  const model = (workshop) => ({ version: 1, kind: "workshop", workshop });
+  const slate = { _id: "s1", userId: "ada", orgId: "team", creative: { model: model(plan()) } };
+  const many = changed((b) => { for (let n = 0; n < MOST_ITEMS + 7; n += 1) b.cards.push({ id: `x${n}`, label: `Task ${n}`, laneId: "us", duration: 1 }); });
+  for (const n of [1, 2]) await keep({ kind: "saved", slate, set: { "creative.model": model(many) }, actor: person("dana"), revision: n, at: new Date() });
+  const changes = createBoardChanges({ rows, findUsers: async (ids) => ids.map((id) => PEOPLE[id]) });
+  const out = await changes.list({ ...slate, creative: { model: model(many) } }, person("ada"), { limit: 500 });
+  assert.equal(out.changes.length, 50);
+  assert.equal(out.changes.filter((one) => one.text === "Dana Reyes made 7 more changes at the same time").length, 2, "each save says its own");
+  assert.equal(out.count, 2 * (MOST_ITEMS + 1));
+});
+
+test("long names, limits, shares, amounts and what waits on what", () => {
+  const { catalogSamples: samples } = appRequire("slateboxjs/workshops/samples");
+  const at = (name, after) => { const make = samples[name]; const a = typeof make === "function" ? make("2027-01-04") : structuredClone(make); const b = structuredClone(a); after(b); return said(a, b); };
+  const long = "Ask the customer for the list of everybody who signs in with a school account before Monday";
+  assert.match(said(plan(), changed((b) => { cardOf(b, "configure").label = long; }))[0], /^Dana renamed “Configure” to “Ask .{40,56}…”$/);
+  // a change past the letters shown
+  const both = [changed((b) => { cardOf(b, "configure").label = long; }), changed((b) => { cardOf(b, "configure").label = `${long} noon`; })];
+  assert.match(said(...both)[0], /^Dana changed the words of “Ask /);
+  assert.deepEqual(at("pipeline", (b) => { b.cards[0].amount += 500; }).length, 1);
+  assert.match(at("pipeline", (b) => { b.cards[0].amount = 1200; })[0], /^Dana changed the amount of “.+” from \$[\d,]+ to \$1,200$/);
+  assert.deepEqual(at("pipeline", (b) => { b.lanes[0].capacity = 3; }), ["Dana set the limit of “Lead” to 3"]);
+  assert.match(at("budget", (b) => { b.lanes[0].allocation = 1000; })[0], /^Dana changed what “Product” gets from \$[\d,]+ to \$1,000$/);
+  const waits = changed((b) => { cardOf(b, "configure").dependsOn = ["signoff"]; }), free = changed((b) => { cardOf(b, "configure").dependsOn = []; });
+  assert.match(said(free, waits)[0], /^Dana made “Configure” wait on “Sign-off”/);
+  assert.match(said(waits, free)[0], /^Dana took away that “Configure” waits on “Sign-off”/);
+});
+
+test("joined within a minute: a name tried twice, under one card and then another, and a card put back in between", () => {
+  const ada = { kind: "person", userId: "ada" };
+  const step = (id, at, item) => ({ id, at, by: ada, items: [item] });
+  const name = (from, label) => ({ did: "renamed", card: "c", from, label });
+  assert.deepEqual(singleChanges([step("1", 0, name("A", "B")), step("2", 9, name("B", "C"))]).map(({ item }) => [item.from, item.label]), [["A", "C"]]);
+  assert.deepEqual(singleChanges([step("1", 0, name("A", "B")), step("2", 9, name("B", "A"))]), []);
+  const [m, n] = [{ card: "m", label: "M" }, { card: "n", label: "N" }];
+  const under = (over, to) => ({ did: "moved", card: "c", label: "C", over, under: to });
+  const [one] = singleChanges([step("1", 0, under(n, m)), step("2", 9, under(m, null))]);
+  assert.equal(changeSentence("Ada", one.item), "Ada moved “C” to the top");
+  assert.deepEqual(singleChanges([step("1", 0, under(n, m)), step("2", 9, under(m, n))]), [], "back where it was");
+  const move = (was, now) => ({ did: "moved", card: "c", label: "C", from: was, to: now });
+  assert.equal(singleChanges([step("1", 0, move("A", "B")), step("2", 5, { did: "removed", card: "c", label: "C" }), step("3", 9, { did: "added", card: "c", label: "C" }), step("4", 12, move("B", "C"))]).length, 4);
+});
+
+test("the window asks anew when the reader's team changes, and a press shows the card on the canvas", () => {
+  const read = (file) => readFileSync(new URL(`../web/app/imports/ui/${file}`, import.meta.url), "utf8");
+  const page = read("components/slate/SlateSnapshots.jsx");
+  assert.match(page, /const team = useTracker\(\(\) => Meteor\.user\(\)\?\.orgId \?\? null, \[\]\)/);
+  assert.match(page, /\}, \[open, board, slate\?\.shareId, team\]\)/);
+  assert.match(page, /onShow=\{\(noteId\) => \{ closeSlateSnapshots\(\); onShowCard\(noteId\) \}\}/);
+  assert.match(read("pages/Canvas.jsx"), /onShowCard=\{\(noteId\) => focusNote\(slate\.current\?\.v2, noteId,/);
+  // a change that had to wait for a connection says how long
+  assert.match(read("components/workshop/useWorkshopOnCanvas.js"), /waits \? \[main \? null : boardId, \{ waited: Date\.now\(\) - at \}\] : onBoard/);
 });

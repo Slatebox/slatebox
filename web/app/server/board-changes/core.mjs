@@ -1,14 +1,18 @@
 // Who changed what on a slate's boards, and when ("what did he move yesterday?"): one row for each save that changed a
 // board, written after the save and never waited for by the person who made it. Without Meteor (meteor.js wires the stores).
 //
-// Kept: the account's id and kind and, for an agent, which program it is; never a name. Names are looked up when it is
+// Kept: who saved, by the account's id and kind, for an agent which program it is, and for what no person did (a sync with
+// Linear, a recipe, Slack, Google Drive, Slatebox's own agent) only that; never a name. Names are looked up when it is
 // read, so a deleted account leaves none and a new name is the one read. The cards' own words are the slate's: rows go
-// after KEPT_DAYS, past MOST_SAVES of a slate, and with the slate (trash/core.mjs purgeSelectors).
+// after KEPT_DAYS, past MOST_SAVES of a slate, and with the slate (trash/core.mjs purgeSelectors), and the words of a card
+// that is no longer on the board are not told.
 //
 // Read by those who see names on the slate: its team (common/slate-people.mjs seesTeamList) and an owner who is of the team or
 // has none, once they may open it. Asked anew at every read, so whoever leaves the team reads none of it from then on, on a
 // slate they made there either. Whoever has only a link, somebody it is shared with by name and a student read none of it.
-import { changeSentence, noteOfCard, singleChanges } from '../../imports/api/common/board-change-words.mjs'
+// Where a quiz's chips and an estimate's marker went says the answer: whoever may not edit the slate is told of no such
+// board, and of nothing on a check step of a course.
+import { changeSentence, DELETED, noteOfCard, singleChanges } from '../../imports/api/common/board-change-words.mjs'
 import { agentBrand } from '../../imports/api/common/agent-made.mjs'
 import { membershipRoleIn } from '../../imports/api/common/classroom.mjs'
 import { MAIN_BOARD, boardTitle, slateBoards } from '../../imports/api/common/slate-boards.mjs'
@@ -16,44 +20,69 @@ import { outsideName } from '../common/outside-names.mjs'
 import { isMemberOf } from '../teams/memberships.mjs'
 import { inSlateTeam } from '../common/slate-people.mjs'
 import { UNLOGGED_SOURCES } from '../audit/slate-entries.mjs'
-import { changesOfSave } from './between.mjs'
+import { changesOfSave, tellsAnswers } from './between.mjs'
 import { KEPT_DAYS, MOST_SAVES } from './limits.mjs'
 
 /** An account that is deleted, as the changes it made name it. */
 export const GONE = 'A former teammate'
 const inside = (name) => (name === GONE ? 'a former teammate' : name)
-/** The oldest rows past MOST_SAVES go at every such save of a slate, so a slate holds a few more at most. */
-const TRIM_EVERY = 20
+/** The row that says since when changes are kept on this server; it has no slate and no `at`, so no limit takes it. */
+export const SINCE = 'since'
+/** How long after a save in a transaction the rows past MOST_SAVES go: by then it is through, or taken back. */
+const AFTER_MS = 5000
 
-/** Who saved, as a row keeps it. */
+// What saved that is no person and nobody's own agent, by the id its saves carry (recipePrincipal, SYNC_TOKEN_ID, slack.mjs,
+// google.mjs, conversation.mjs, chat-actions/run.mjs, teammate.mjs, live/principal.mjs) → the name it is told under
+const SOURCES = [
+  ['linear', /^cards:linear$/, 'From Linear'],
+  ['slack', /^connector:slack:/, 'From Slack'],
+  ['google', /^connector:google:/, 'From Google Drive'],
+  ['recipe', /^recipe:/, 'A recipe'],
+  ['slatebox', /^(chat|session|agent:slatebox|agent:live):/, 'Slatebox’s agent'],
+]
+const SAID = Object.fromEntries(SOURCES.map(([id, , said]) => [id, said]))
+
+/** Who saved, as a row keeps it: { kind, userId } of a person or guest, { kind, userId, agent } of a person's own agent, { kind, source } of the rest. */
 export function savedBy(actor) {
   const kind = ['person', 'guest', 'agent'].includes(actor?.kind) ? actor.kind : 'person'
-  const by = { kind, userId: typeof actor?.userId === 'string' ? actor.userId : null }
-  if (kind !== 'agent') return by
+  const userId = typeof actor?.userId === 'string' ? actor.userId : null
+  if (kind !== 'agent') return { kind, userId }
   const token = typeof actor.tokenId === 'string' ? actor.tokenId : ''
-  const ours = actor.builtin === 'slatebox' || token.startsWith('chat:') || token.startsWith('agent:slatebox:')
-  return { ...by, agent: ours ? 'Slatebox' : agentBrand(actor.tokenName) }
+  const source = SOURCES.find(([, id]) => id.test(token))?.[0] ?? { recipe: 'recipe', slatebox: 'slatebox' }[actor.builtin]
+  return source ? { kind, source } : { kind, userId, agent: agentBrand(actor.tokenName) }
 }
 
+// A change made without a connection reaches the server later: the page says how long it waited (never when: its clock may be wrong).
+const LONGEST_WAIT = KEPT_DAYS * 86_400_000
+
 /**
- * → keep(change): told of every save (slate-save-core.mjs onWrite: { kind, slate, set, actor, source, revision, at, session }).
+ * → keep(change): told of every save (slate-save-core.mjs onWrite: { kind, slate, set, actor, source, revision, at, made, session }).
  * It never rejects. In a caller's transaction the row is written with it, so an edit that is taken back leaves none.
- *   rows: the boardChanges collection (raw)
+ * made: { waited: ms } of a change that waited for a connection.
+ *   rows: the boardChanges collection (raw); later(fn, ms): run it once, some time after
  */
-export function createBoardChangeKeeper({ rows, now = Date.now, onError = () => {} }) {
+export function createBoardChangeKeeper({ rows, now = Date.now, later = (fn, ms) => setTimeout(fn, ms).unref?.(), onError = () => {} }) {
+  /** Takes away what is past the newest MOST_SAVES of a slate. */
   async function trim(slateId) {
-    const [over] = await rows.find({ slateId }, { projection: { at: 1 }, sort: { at: -1 }, skip: MOST_SAVES, limit: 1 }).toArray()
-    if (over) await rows.deleteMany({ slateId, at: { $lte: over.at } })
+    const [over] = await rows.find({ slateId }, { projection: { at: 1, revision: 1 } }).sort({ at: -1, revision: -1 }).skip(MOST_SAVES).limit(1).toArray()
+    if (over) await rows.deleteMany({ slateId, $or: [{ at: { $lt: over.at } }, { at: over.at, revision: { $lte: over.revision } }] })
   }
-  return async function keep({ kind, slate, set, actor, source, revision, at, session }) {
+  const tidied = (slateId) => trim(slateId).catch((error) => onError(error, slateId))
+  return async function keep({ kind, slate, set, actor, source, revision, at, made, session }) {
     try {
       if (kind !== 'saved' || !slate?._id || UNLOGGED_SOURCES.includes(source)) return false
       const changed = changesOfSave(slate, set)
       if (!changed) return false
       const next = revision ?? (slate.revision ?? 0) + 1
-      const row = { slateId: slate._id, revision: next, at: new Date(at ?? now()), by: savedBy(actor), items: changed.items, ...(changed.more && { more: changed.more }) }
+      const arrived = new Date(at ?? now())
+      const known = Number.isFinite(made?.waited) && made.waited >= 0 && made.waited <= LONGEST_WAIT
+      const row = {
+        slateId: slate._id, revision: next, at: known ? new Date(arrived.getTime() - made.waited) : arrived, by: savedBy(actor), items: changed.items,
+        ...(changed.more && { more: changed.more }), ...(made && { arrived }),
+      }
       await rows.replaceOne({ _id: `${slate._id}:${next}` }, row, { upsert: true, ...(session && { session }) })
-      if (!session && next % TRIM_EVERY === 0) await trim(slate._id)
+      if (session) later(() => tidied(slate._id), AFTER_MS)
+      else await tidied(slate._id)
       return true
     } catch (error) {
       onError(error, slate?._id)
@@ -64,20 +93,22 @@ export function createBoardChangeKeeper({ rows, now = Date.now, onError = () => 
 
 /**
  * deps: { rows: the boardChanges collection (raw), findUsers(ids) → accounts (NAME_FIELDS and VIEWER_FIELDS),
- *   guestName(account, slate) → the name a guest has on that slate for everyone there, or '', now }
+ *   guestName(account, slate) → the name a guest has on that slate for everyone there, or '',
+ *   mayReadOthers(userId, slate) → false for a student on it, whichever account they have (slate-versions/emptied-for.mjs),
+ *   onCourse(slate) → whether it is a check step of its project's course (learn/check-copy.mjs), now }
  */
-export function createBoardChanges({ rows, findUsers, guestName = () => '', now = Date.now }) {
+export function createBoardChanges({ rows, findUsers, guestName = () => '', mayReadOthers = async () => true, onCourse = async () => false, now = Date.now }) {
   function nameOf(account, slate, by) {
     if (!account) return by.kind === 'guest' ? 'A guest' : GONE
     // (an account without a name is "Teammate": never the first part of its address; a student is said as classmates see them)
-    return account?.isAnonymous === true ? guestName(account, slate) || 'A guest' : outsideName(account, slate)
+    return account.isAnonymous === true ? guestName(account, slate) || 'A guest' : outsideName(account, slate)
   }
   function whoOf(by, accounts, slate, reader) {
-    const mine = by.userId && by.userId === reader.userId
+    if (by.source) return SAID[by.source] ?? 'Slatebox'
+    const mine = Boolean(by.userId) && by.userId === reader.userId && reader.kind === 'person'
     const name = nameOf(accounts.get(by.userId), slate, by)
-    if (by.kind !== 'agent') return mine && reader.kind === 'person' ? 'You' : name
-    const whose = mine && reader.kind === 'person' ? 'your agent' : `${inside(name)}’s agent`
-    if (by.agent === 'Slatebox') return `The Slatebox agent (for ${mine && reader.kind === 'person' ? 'you' : inside(name)})`
+    if (by.kind !== 'agent') return mine ? 'You' : name
+    const whose = mine ? 'your agent' : `${inside(name)}’s agent`
     return by.agent ? `${by.agent} (${whose})` : whose[0].toUpperCase() + whose.slice(1)
   }
 
@@ -88,35 +119,76 @@ export function createBoardChanges({ rows, findUsers, guestName = () => '', now 
     // (somebody who is a student in this team reads no classmate's moves, on a board of their own either)
     if (!inSlateTeam(account ?? null, slate) || account.isAnonymous === true || account.isDisabled === true || membershipRoleIn(account, slate.orgId) === 'student') return false
     // (who made the slate and left its team since is outside it)
-    return !slate.orgId || isMemberOf(account, slate.orgId)
+    if (slate.orgId && !isMemberOf(account, slate.orgId)) return false
+    return mayReadOthers(reader.userId, slate)
+  }
+
+  /** An item as it may be told now: a card that is on its board no more goes without its words, also where another change names it. */
+  function told(item, boards, lost) {
+    const at = item.board ?? MAIN_BOARD
+    const gone = (id) => !boards.get(at)?.cards.has(id)
+    const said = (one) => (one && gone(one.card) ? { card: one.card, gone: true } : one)
+    const out = { ...item }
+    if (item.card && gone(item.card)) {
+      out.gone = true
+      delete out.label
+      if (item.did === 'renamed') delete out.from
+    }
+    if ('under' in item) out.under = said(item.under)
+    if (item.on) out.on = item.on.map(said)
+    if (item.off) out.off = item.off.map(said)
+    if (item.did.startsWith('board-') && !boards.has(at)) { out.gone = true; delete out.label }
+    // (a rule's sentence may name a card)
+    if (item.did.startsWith('rule-')) for (const end of ['from', 'to']) if (out[end]) for (const words of lost) out[end] = out[end].split(words).join(DELETED)
+    return out
   }
 
   /**
-   * → null for who may not read it, else { count, changes: [{ changeId, at, who, by: person | guest | agent, text, cardId?,
-   * boardId?, noteId?, here }] }, newest first. noteId: the card's note on the canvas; here: whether the card is still on the board.
+   * → null for who may not read it, else { count, since, changes: [{ changeId, at, who, by: person | guest | agent, source?, text,
+   * cardId?, boardId?, noteId?, here, arrived? }] }, newest first. noteId: the card's note on the canvas; here: whether the card
+   * is still on the board; since: from when on changes are kept; arrived: when a change made without a connection was saved.
+   * canEdit: whether the reader may edit the slate.
    */
-  async function list(slate, reader, { skip = 0, limit = 20 } = {}) {
+  async function list(slate, reader, { skip = 0, limit = 20, canEdit = false } = {}) {
     if (!await reads(slate, reader)) return null
-    const since = new Date(now() - KEPT_DAYS * 86_400_000)
-    const saves = await rows.find({ slateId: slate._id, at: { $gt: since } }, { sort: { at: -1, revision: -1 }, limit: MOST_SAVES }).toArray()
-    const all = singleChanges(saves.reverse().map(({ _id, at, by, items, more }) => ({ id: _id, at: new Date(at).getTime(), by, items, more })))
+    const now_ = slateBoards(slate)
+    const boards = new Map(now_.map((board) => [board.id, { title: boardTitle(board), cards: new Set((board.model.workshop.cards ?? []).map((card) => card.id)) }]))
+    const secret = new Set(canEdit ? [] : now_.filter((board) => tellsAnswers(board.model.workshop)).map((board) => board.id))
+    if (!canEdit && (now_.every((board) => secret.has(board.id)) || await onCourse(slate))) return null
+    const mayTell = (item) => canEdit || (!item.quiet && !secret.has(item.board ?? MAIN_BOARD))
+
+    const oldest = now() - KEPT_DAYS * 86_400_000
+    const [begun, found] = await Promise.all([
+      rows.findOne({ _id: SINCE }),
+      rows.find({ slateId: slate._id, at: { $gt: new Date(oldest) } }).sort({ at: -1, revision: -1 }).limit(MOST_SAVES).toArray(),
+    ])
+    const since = Math.max(oldest, begun?.since ? new Date(begun.since).getTime() : 0, found.length === MOST_SAVES ? new Date(found.at(-1).at).getTime() : 0)
+    const saves = found.reverse().map(({ _id, at, by, items, more, arrived }) => ({
+      id: _id, at: new Date(at).getTime(), by, more, items: items.filter(mayTell).map((item) => (arrived ? { ...item, offline: new Date(arrived).toISOString() } : item)),
+    })).filter((save) => save.items.length)
+    // the words of the cards that are gone, longest first
+    const lost = [...new Set(saves.flatMap(({ items }) => items.filter((item) => item.card && !boards.get(item.board ?? MAIN_BOARD)?.cards.has(item.card))
+      .flatMap((item) => [item.label, item.did === 'renamed' ? item.from : null])))].filter((words) => words && words.length > 2).sort((a, b) => b.length - a.length)
+
+    const all = singleChanges(saves)
     const page = all.slice(Math.max(0, skip), Math.max(0, skip) + Math.min(Math.max(1, limit), 50))
     const ids = [...new Set(page.map(({ by }) => by.userId).filter(Boolean))]
     const accounts = new Map((ids.length ? await findUsers(ids) : []).map((user) => [user._id, user]))
-    const boards = new Map(slateBoards(slate).map((board) => [board.id, { title: boardTitle(board), cards: new Set((board.model.workshop.cards ?? []).map((card) => card.id)) }]))
     return {
       count: all.length,
+      since: new Date(since).toISOString(),
       changes: page.map(({ id, at, by, item, more }) => {
         const who = whoOf(by, accounts, slate, reader)
-        const base = { changeId: id, at: new Date(at).toISOString(), who, by: by.kind }
+        const base = { changeId: id, at: new Date(at).toISOString(), who, by: by.kind, ...(by.source && { source: by.source }) }
         if (!item) return { ...base, text: `${who} made ${more} more ${more === 1 ? 'change' : 'changes'} at the same time`, here: false }
         const boardId = item.board ?? MAIN_BOARD
         return {
           ...base,
-          text: changeSentence(who, item, { board: boards.size > 1 ? boards.get(boardId)?.title ?? '' : '' }),
+          text: changeSentence(who, told(item, boards, lost), { board: boards.size > 1 ? boards.get(boardId)?.title ?? '' : '' }),
           boardId,
           ...(item.card && { cardId: item.card, noteId: noteOfCard(item) }),
           here: Boolean(item.card && boards.get(boardId)?.cards.has(item.card)),
+          ...(item.offline && { arrived: item.offline }),
         }
       }),
     }

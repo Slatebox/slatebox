@@ -6,21 +6,27 @@ const from = (a) => (a ? ` from ${a}` : '')
 const to = (b) => (b ? ` to ${b}` : '')
 const tasks = (n) => (n === 1 ? '1 task that waits on it' : `${n} tasks that wait on it`)
 
+/** A card's name as it is said: its words, or that it was deleted (its words are not told any more). */
+export const DELETED = 'a card that was deleted'
+const card = (one) => (one?.gone ? DELETED : quoted(one?.label ?? 'a card'))
+const cards = (list = []) => list.map(card).join(', ')
+
 const SAY = {
   moved(i) {
     const ways = [...('to' in i ? [`from ${i.from || 'a column'} to ${i.to || 'a column'}`] : []), ...(i.was && i.now ? [`from ${i.was} to ${i.now}`] : i.now ? [`${'to' in i ? 'at' : 'to'} ${i.now}`] : i.was && !('to' in i) ? [`away from ${i.was}`] : [])]
-    const under = 'under' in i ? (i.under ? ` under ${quoted(i.under)}` : ' to the top') : ''
-    return `moved ${quoted(i.label)}${under}${ways.length ? ` ${ways.join(', ')}` : ''}`
+    const under = 'under' in i ? (i.under ? ` under ${card(i.under)}` : ' to the top') : ''
+    return `moved ${card(i)}${under}${ways.length ? ` ${ways.join(', ')}` : ''}`
   },
-  added: (i) => `added ${quoted(i.label)}${to(i.to)}${i.day ? `, ${i.day}` : ''}`,
-  removed: (i) => `took ${quoted(i.label)} off the board${i.from ? ` (it was in ${i.from})` : ''}`,
-  renamed: (i) => `renamed ${quoted(i.from)} to ${quoted(i.label)}`,
-  length: (i) => `changed how long ${quoted(i.label)} takes, from ${i.from} to ${i.to}`,
-  amount: (i) => `changed the amount of ${quoted(i.label)} from ${i.from} to ${i.to}`,
-  points: (i) => `changed the points of ${quoted(i.label)} from ${i.from} to ${i.to}`,
-  owner: (i) => `changed who owns ${quoted(i.label)} from ${i.from} to ${i.to}`,
-  waits: (i) => (i.to ? `made ${quoted(i.label)} wait on ${i.to}${i.from ? ` instead of ${i.from}` : ''}` : `took away that ${quoted(i.label)} waits on ${i.from || 'another task'}`),
-  changed: (i) => `changed ${quoted(i.label)}`,
+  added: (i) => `added ${card(i)}${to(i.to)}${i.day ? `, ${i.day}` : ''}`,
+  removed: (i) => `took ${i.gone ? 'a card' : card(i)} off the board${i.from ? ` (it was in ${i.from})` : ''}`,
+  renamed: (i) => (i.gone ? `renamed ${DELETED}` : `renamed ${quoted(i.from)} to ${quoted(i.label)}`),
+  reworded: (i) => `changed the words of ${card(i)}`,
+  length: (i) => `changed how long ${card(i)} takes, from ${i.from} to ${i.to}`,
+  amount: (i) => `changed the amount of ${card(i)} from ${i.from} to ${i.to}`,
+  points: (i) => `changed the points of ${card(i)} from ${i.from} to ${i.to}`,
+  owner: (i) => `changed who owns ${card(i)} from ${i.from} to ${i.to}`,
+  waits: (i) => (i.on?.length ? `made ${card(i)} wait on ${cards(i.on)}${i.off?.length ? ` instead of ${cards(i.off)}` : ''}` : `took away that ${card(i)} waits on ${i.off?.length ? cards(i.off) : 'another task'}`),
+  changed: (i) => `changed ${card(i)}`,
   'lane-added': (i) => `added the column ${quoted(i.to)}`,
   'lane-renamed': (i) => `renamed the column ${quoted(i.from)} to ${quoted(i.to)}`,
   'lane-removed': (i) => `took away the column ${quoted(i.from)}`,
@@ -35,16 +41,18 @@ const SAY = {
   line: (i) => `moved ${i.label || 'the last day'} from ${i.from} to ${i.to}`,
   start: (i) => `moved the first day from ${i.from} to ${i.to}`,
   numbers: () => 'changed the board’s numbers',
-  'board-added': (i) => `added the board ${quoted(i.label)}`,
-  'board-removed': (i) => `took the board ${quoted(i.label)} off the slate`,
+  'board-added': (i) => (i.gone ? 'added a board that was deleted' : `added the board ${quoted(i.label)}`),
+  'board-removed': (i) => (i.gone ? 'took a board off the slate' : `took the board ${quoted(i.label)} off the slate`),
 }
 
 /** One change as a sentence. who: "Dana", "You", "Claude (Dana’s agent)"; board: the board's name on a slate of several. */
 export function changeSentence(who, item, { board = '' } = {}) {
   const said = (SAY[item?.did] ?? SAY.changed)({ label: 'a card', ...item })
+  const late = item.offline ? '; made without a connection' : ''
   const more = item.along ? `; ${tasks(item.along)} moved along` : ''
   const where = board && !item.did.startsWith('board-') ? ` (on ${quoted(board)})` : ''
-  return `${who} ${said.replace(/\.$/, '')}${more}${where}`
+  // (something that came from another app is no person's doing: "From Linear: moved …")
+  return `${who}${/^From /.test(who) ? ':' : ''} ${said.replace(/\.$/, '')}${more}${late}${where}`
 }
 
 /** How close together two changes of one card by the same person are one: tried here, then there, is one move. */
@@ -62,6 +70,10 @@ function joined(a, b) {
     out[x] = y in a ? a[x] : b[x]
     if (out[x] === out[y]) { delete out[x]; delete out[y] }
   }
+  if ('under' in a || 'under' in b) {
+    out.over = 'under' in a ? a.over : b.over
+    if ((out.over?.card ?? null) === (out.under?.card ?? null)) { delete out.under; delete out.over }
+  }
   return PAIRS.some(([, y]) => y in out) || 'under' in out ? out : null
 }
 
@@ -77,8 +89,9 @@ export function singleChanges(saves, whoOf = (by) => JSON.stringify(by)) {
     const who = whoOf(save.by)
     save.items.forEach((item, k) => {
       const key = [item.did, item.board ?? '', item.card ?? item.label ?? ''].join('\n')
+      // a card added, taken off or put back is another start
+      if (item.did === 'added' || item.did === 'removed') for (const did of JOINS) open.delete([did, item.board ?? '', item.card].join('\n'))
       const last = JOINS.has(item.did) ? open.get(key) : null
-      // (a card added, taken off or put under another meanwhile is told on its own)
       if (last?.item && save.at - last.at <= TOGETHER_MS && last.who === who) {
         last.item = joined(last.item, item)
         last.at = save.at
@@ -97,6 +110,12 @@ export function singleChanges(saves, whoOf = (by) => JSON.stringify(by)) {
 
 /** The note a card is on the canvas: a slate's first board names it as it is, a further one in its own scope. */
 export const noteOfCard = (item) => (item?.card ? `${item.board ? `${item.board}:` : ''}card-${item.card}` : null)
+
+/** From when on changes are kept, as it is said under them: "Kept since December 28." */
+export const keptSince = (iso) => {
+  const at = new Date(iso ?? NaN)
+  return Number.isNaN(at.getTime()) ? 'Moves, new names and new rules show here.' : `Kept since ${at.toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}.`
+}
 
 /** Changes (newest first, `at` an ISO time) under their days as this reader's clock has them: Today, Yesterday, Dec 24. */
 export function byDay(changes, now = new Date()) {

@@ -20,6 +20,7 @@
 import { pressFactCard, startFact, startRelayout } from './infographic-facts.mjs'
 import { leftOutNotice } from '../left-out.mjs'
 import { hiddenNotice, unconfirmedNotice } from '../sign-off-words.mjs'
+import { keptSince } from '../board-change-words.mjs'
 import { KEEPER_RECIPE, namesKeeper } from '../sync-words.mjs'
 import { repoSyncWhere, syncedWhere } from './facilitation-words.mjs'
 import { searchFold } from '../search-fold.mjs'
@@ -442,14 +443,19 @@ export async function startIntent(found, ctx) {
         return { reply: `Resolved ${plural(count, 'comment')} on ${plural(notes.length, 'note')}.`, card: { kind: 'comments-resolved', notes } }
       }
       case 'versions.list': {
-        const out = await ctx.call('versions.list', { shareId: ctx.shareId, limit: 10 })
+        const NONE = { reply: 'There are no board changes to show on this slate.', card: null }
+        let out = null
+        try { out = await ctx.call('versions.list', { shareId: ctx.shareId, limit: 10 }) } catch (error) {
+          if (!p.changes || !['forbidden', 'workshop_slate'].includes(error?.error ?? error?.code)) throw error
+          return NONE
+        }
         const versions = out?.versions ?? []
         // a slate with boards says who changed what on them; its versions, if any, are asked for by name
         if (out?.changes && (p.changes || !versions.length)) {
-          if (!out.changes.length) return { reply: 'Nobody changed this board in the last 30 days.', card: null }
+          if (!out.changes.length) return { reply: `No changes to show yet. ${keptSince(out.changesSince)}`, card: null }
           return { reply: ['The latest changes, newest first:', ...out.changes.map((one) => `- ${one.text}, ${versionWords({ created: one.at }, now)}`)].join('\n'), card: null }
         }
-        if (p.changes) return { reply: 'There are no board changes to show on this slate.', card: null }
+        if (p.changes) return NONE
         if (!versions.length) return { reply: 'This slate has no earlier versions yet. A version is kept when you undo or redo, and when all or most of the notes are removed at once, for three days.', card: null }
         return { reply: 'Pick a version to restore. You are asked before anything changes.', card: { kind: 'versions', versions: versions.map((v) => ({ ...v, words: versionWords(v, now) })) } }
       }

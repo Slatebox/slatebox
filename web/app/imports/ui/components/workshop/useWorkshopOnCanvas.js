@@ -43,6 +43,9 @@ const lostRace = 'Someone else changed this workshop first. Your change was not 
 const DRAFTS = '[data-workshop-draft], [data-conversation-preview]'
 // The slate's first board; every further board has an id of its own (b2, b3…) and its own live record.
 const MAIN = 'main'
+// When each change was made, and whether there was no connection then: one that had to wait says for how long (creativeSlates.play)
+const madeAt = new WeakMap()
+const connectedAgain = () => new Promise(resolve => Tracker.autorun(run => { if (Meteor.status().connected) { run.stop(); resolve() } }))
 // One save at a time when the page gives no queue of its own.
 const alone = task => task()
 // A launch plan, a hiring plan, a sales pipeline or a budget: drawn and played by its kit, which brings its rules.
@@ -283,7 +286,13 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
       })
     }
     try {
-      const result = await serialRef.current(() => Meteor.callAsync('creativeSlates.play', shareId, changes, ...onBoard))
+      const result = await serialRef.current(async () => {
+        // Without a connection they wait here, not in Meteor's queue: how long they waited is known once they can go.
+        const { at, away } = madeAt.get(changes.at(-1)) ?? { at: Date.now(), away: false }
+        const waits = away || !Meteor.status().connected
+        if (waits) await connectedAgain()
+        return Meteor.callAsync('creativeSlates.play', shareId, changes, ...(waits ? [main ? null : boardId, { waited: Date.now() - at }] : onBoard))
+      })
       // The canvas hears the answer even when this board has been put away since: a trade
       // reaches collaborators only once it is saved, and the slate's drawing saves wait for it.
       if (live.current !== board) { settleTrades(result); tell(true); return }
@@ -440,6 +449,7 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
     const to = change.override && change.cardId ? overrideWords.current.get(change.cardId) : undefined
     if (to) overrideWords.current.delete(change.cardId)
     if (!drawingOwnsBoardChange(change)) steps.current.set(change, pendingStep(boardStepLabel([to ? { ...change, to } : change], known.current?.model.workshop)))
+    madeAt.set(change, { at: Date.now(), away: !Meteor.status().connected })
     queue.current.push(change)
   }
 

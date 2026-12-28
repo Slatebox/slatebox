@@ -24,7 +24,7 @@ export const VERSION_WORDS = Object.freeze({
   notFound: 'Slate not found or unavailable.',
   versionNotFound: 'That version was not found.',
   notManaged: 'Only the slate\'s owner, or a manager of its project, can see and restore its versions.',
-  workshop: 'A workshop slate keeps its history as its workshop\'s revisions; it has no versions to restore.',
+  workshop: 'This slate has a board, and no earlier version of its notes is kept, so there is nothing to put back.',
   broken: 'That version could not be read, so it cannot be restored.',
   noNotes: 'This version has no notes in it, and the slate has some, so it was not restored. Choose a version with notes. To empty the slate, delete its notes.',
   inTheApp: 'This version holds notes that were removed at once. A person puts them back in the app, where everybody who has the slate open sees them: open the slate, then Versions, then Recent.',
@@ -74,12 +74,13 @@ export function createSlateVersions({ snapshots, projectRoleOf, projectCan, save
     return (await readable([row]))[0]
   }
 
+  const history = ({ count, since, changes }) => ({ changeCount: count, changesSince: since, changes })
   // A slate with boards answers who changed what on them, too (`changes`, newest first, by the same skip and limit), to
-  // whoever sees names there; its versions only to who may put them back.
-  async function list(principal, slate, { skip = 0, limit = 20 } = {}) {
-    const changed = slate && hasWorkshop(slate) ? await boardChanges?.list(slate, principal, { skip, limit }) : null
+  // whoever sees names there (canEdit: whether they may edit the slate); its versions only to who may put them back.
+  async function list(principal, slate, { skip = 0, limit = 20, canEdit = false } = {}) {
+    const changed = slate && hasWorkshop(slate) ? await boardChanges?.list(slate, principal, { skip, limit, canEdit: canEdit || slate.userId === principal?.userId }) : null
     if (changed && !(await manages(slate, principal) && await snapshots.count(await own(principal, slate))))
-      return { shareId: slate.shareId, count: 0, versions: [], changeCount: changed.count, changes: changed.changes }
+      return { shareId: slate.shareId, count: 0, versions: [], ...history(changed) }
     await checked(principal, slate)
     const query = await own(principal, slate)
     const take = Math.min(Math.max(1, limit), VERSION_LIMITS.page)
@@ -88,7 +89,7 @@ export function createSlateVersions({ snapshots, projectRoleOf, projectCan, save
       shareId: slate.shareId,
       count,
       versions: rows.map((row) => ({ versionId: row._id, created: iso(row.created), notes: parseVersion(row)?.nodes.length ?? 0 })),
-      ...(changed && { changeCount: changed.count, changes: changed.changes }),
+      ...(changed && history(changed)),
     }
   }
 

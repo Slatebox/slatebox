@@ -257,7 +257,8 @@ Meteor.methods({
   // back). A refusal names the change refused (`at`), and `taken` when someone else made that
   // same trade first.
   // `boardId`: which board of the slate (its first, "main", when not given).
-  async 'creativeSlates.play'(shareId, input, boardId) {
+  // `how`: { waited: ms } of changes that waited for a connection before they were sent.
+  async 'creativeSlates.play'(shareId, input, boardId, how) {
     const boardKey = readBoardId(boardId)
     if (!this.userId || !validKey(shareId) || !boardKey) throw unavailable()
     const invalid = () => new Meteor.Error('invalid-model', 'That change could not be saved.')
@@ -323,7 +324,7 @@ Meteor.methods({
       // What "Undo last change" may put back on a launch plan, pipeline or budget: this board, for this
       // person, while nothing has changed since. A trade of a note and a card is undone on the canvas.
       const undo = drawing ? null : recordedUndo(before.workshop, revision + 1, this.userId)
-      if (await storeModel(slate, config, model, revision, this.userId, drawing, recorded, undo, access.slateBase)) {
+      if (await storeModel(slate, config, model, revision, this.userId, drawing, recorded, undo, access.slateBase, false, how?.waited === undefined ? null : { waited: Number(how.waited) })) {
         if (keys) await learn.keys.set(slate._id, boardKey, keys, { by: this.userId })
         await rememberInvitedEdit(this.userId, slate, shareId)
         // A warn rule let a card land: its sentence, for the board and the chat to say.
@@ -381,7 +382,7 @@ export async function reshapeSave({ userId, shareId, boardId, revision, input, i
 // note id (see tradesAfter). `undo`: the Undo this change records (workshop-replace.mjs), or null for none.
 // `undoing`: the change is itself an undo or a redo (board-moves.mjs).
 // On a slate of many boards the slate's counter for all of them goes up in the same write (slate-boards.mjs).
-async function storeModel(slate, config, model, revision, userId, drawing = null, trades = null, undo = null, stored = slate, undoing = false) {
+async function storeModel(slate, config, model, revision, userId, drawing = null, trades = null, undo = null, stored = slate, undoing = false, made = null) {
   const moved = model.kind === 'workshop' ? undoWithMoves(undo, slate.creative.undo?.moves, slate.creative.model?.workshop, model.workshop, userId, undoing) : undo
   const write = boardSaveWrite(slate, stored, { model, revision, drawing, trades, undo: moved })
   const conditions = { ...write.conditions, ...sharedSaveConditions(slate, userId) }
@@ -391,7 +392,7 @@ async function storeModel(slate, config, model, revision, userId, drawing = null
   try {
     const account = await Meteor.users.findOneAsync(userId, { fields: { isAnonymous: 1 } })
     await fencedSlateSaveCore.save({ slateId: slate._id, actor: { kind: account?.isAnonymous ? 'guest' : 'person', userId }, source: 'workshop', conditions,
-      build: () => ({ set, inc: write.inc }) })
+      build: () => ({ set, inc: write.inc, ...(made && { made }) }) })
     return true
   } catch (error) {
     if (error?.code === 'save_refused') return false

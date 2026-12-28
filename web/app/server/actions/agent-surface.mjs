@@ -234,6 +234,10 @@ export const derivedToolName = (id) =>
 // REST and the docs say it right, and the listed typed tool keeps its old words until the review closes. Method → [what the
 // action says now, what the listed tool still says]. scripts/held-tools.test.mjs names each; it goes when the wait does.
 export const HELD_WORDS = Object.freeze({
+  'versions.list': [
+    'On a slate with a board, versions holds only those kept before notes were removed, and changes says who changed what on the board and when, newest first, for the slate\'s team ({ at, who, text, cardId }, by the same skip and limit, with changeCount and changesSince; a quiz\'s or an estimate\'s only for whoever may edit the slate). 409 workshop_slate when there is neither.',
+    'On a workshop slate, only the versions kept before notes were removed; 409 workshop_slate while it has none (its history is its workshop\'s revisions).',
+  ],
   'slates.updateSettings': [
     'slates.issueInvite turns on its link, slates.revokeInvite turns it off, and its owner makes it public in its Share dialog.',
     'change it through sharing (security.set, slates.issueInvite).',
