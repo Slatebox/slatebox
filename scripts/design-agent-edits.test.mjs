@@ -27,6 +27,7 @@ const PERSON = { kind: 'person', userId: 'owner', tokenId: null, tokenName: null
 // What the studio's parts write on a slate: what an agent sends, given the world it is sent in.
 const LANDS = {
   'designs.start': () => ({ kind: 'poster', words: 'Bake sale Saturday' }),
+  'designs.resize': () => ({ sizes: ['post'], pageId: 'sale' }),
   'drawings.place': () => ({ candidateId: 'c1' }),
   'drawings.recolor': () => ({ colors: { accent: '#0a7d6c' } }),
   'shapes.apply': () => ({ ids: ['second'], shape: 'ellipse' }),
@@ -90,6 +91,9 @@ async function world(t) {
   const registry = createAppRegistry({ deps: w.deps, photoLinks: true, idempotency: w.idempotency })
   const slate = w.slate('demo')
   slate.nodes.push({ options: { id: 'cakes', xPos: 700, yPos: 100, width: 300, height: 200, shape: 'rectangle', text: '', svgContent: pancakes.svg, artwork: { drawing: { title: 'Pancakes' }, tokens: pancakes.tokens } }, relationships: { associations: [] } })
+  // a page of a design, for its other sizes
+  slate.nodes.push({ options: { id: 'sale', sbRole: 'background', xPos: 3000, yPos: 0, width: 480, height: 672, shape: 'rectangle', text: '', backgroundColor: '#ffffff', pageName: 'Flyer', page: { v: 1, unit: 'in', w: 5, h: 7 } }, relationships: { associations: [] } },
+    { options: { id: 'sale-title', pageId: 'sale', partName: 'Title', xPos: 3040, yPos: 80, width: 400, height: 90, shape: 'rectangle', text: 'Bake sale', fontSize: 60, backgroundColor: 'transparent', foregroundColor: '#111111' }, relationships: { associations: [] } })
   const link = await links.start({ slateId: slate._id, userId: 'owner' })
   for (let i = 1; i <= 2; i += 1) await links.add(link.token, { bytes: jpeg, visitor: `visitor-${String(i).padStart(12, '0')}`, address: '203.0.113.9' })
   touched.length = 0

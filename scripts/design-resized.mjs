@@ -48,19 +48,20 @@ export function placeFaults(was, now, faults = []) {
   const twin = new Map(was.parts.map((o, i) => [o.id, now.parts.filter(({ partName }) => partName !== 'Panel')[i]])), short = Math.min(now.box.width, now.box.height), scale = short / Math.min(was.box.width, was.box.height)
   const shapes = was.parts.filter((o) => ['drawing', 'note', 'photo'].includes(kindOf(o)))
   for (const [i, a] of shapes.entries()) for (const b of shapes.slice(i + 1)) if (touch(boxOf(a), boxOf(b), 0.5) && !touch(boxOf(twin.get(a.id)), boxOf(twin.get(b.id)), 1 + scale)) faults.push(`${a.partName} came loose from ${b.partName}`)
-  // a drawing that was cut by the edge of its page, and now ends in a straight line somewhere inside it
+  // a drawing that was cut by the edge of its page, and now ends in a straight line somewhere inside it (one that grows faint there does not)
+  const soft = (o, side) => String(o.svgContent ?? '').includes(`<mask id="soft-${side}-`)
   const panel = now.parts.find(({ partName }) => partName === 'Panel'), on = panel ? boxOf(panel) : now.box, half = short * 0.015
   for (const a of was.parts.filter((o) => kindOf(o) === 'drawing')) {
     const [b, c] = [boxOf(a), boxOf(twin.get(a.id))], grid = gridOf({ svg: a.svgContent, fit: a.artwork?.fit, align: a.artwork?.align }, b)
     // (a band drawn from side to side of its page stays one)
     for (const [start, long, one, two] of [['x', 'width', 'left', 'right'], ['y', 'height', 'top', 'bottom']]) {
       const spans = (box, page, by) => box[start] - page[start] <= by && page[start] + page[long] - box[start] - box[long] <= by
-      if ((grid?.ends[one] || grid?.ends[two]) && grid.ink[long] > 0.99 && spans(b, was.box, was.box.width * 0.012) && !spans(c, now.box, half) && !spans(c, on, half)) faults.push(`${a.partName} no longer reaches from side to side`)
+      if ((grid?.ends[one] || grid?.ends[two]) && grid.ink[long] > 0.99 && spans(b, was.box, was.box.width * 0.012) && !spans(c, now.box, half) && !spans(c, on, half) && !soft(twin.get(a.id), one) && !soft(twin.get(a.id), two)) faults.push(`${a.partName} no longer reaches from side to side`)
     }
     for (const [side, start, long] of [['left', 'x', 'width'], ['right', 'x', 'width'], ['top', 'y', 'height'], ['bottom', 'y', 'height']]) {
       if (!grid?.ends[side]) continue
       const far = side === 'right' || side === 'bottom', edge = (box) => box[start] + (far ? box[long] : 0), out = (box, page) => (far ? edge(box) - edge(page) : edge(page) - edge(box))
-      if (out(b, was.box) > -was.box.width * 0.012 && out(c, now.box) < -half && Math.abs(out(c, on)) > half) faults.push(`${a.partName} ends in a line inside the page (${side})`)
+      if (out(b, was.box) > -was.box.width * 0.012 && out(c, now.box) < -half && Math.abs(out(c, on)) > half && !soft(twin.get(a.id), side)) faults.push(`${a.partName} ends in a line inside the page (${side})`)
     }
   }
   const { at, notes } = drawnAs([{ options: now.options }, ...now.parts.map((options) => ({ options }))], now), old = drawnAs([{ options: was.options }, ...was.parts.map((options) => ({ options }))], was)

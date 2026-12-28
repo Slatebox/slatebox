@@ -24,7 +24,7 @@ const NOBODY = 'nobody signed in, or the slate\'s own link'
 const SILENT = {
   'web/app/server/actions/agent-tasks.mjs': [1, AGENT],
   'web/app/server/actions/comments.mjs': [1, AGENT],
-  'web/app/server/actions/designs.mjs': [3, AGENT],
+  'web/app/server/actions/designs.mjs': [4, AGENT],
   'web/app/server/actions/mount.js': [1, FILE],
   'web/app/server/actions/photo-links.mjs': [1, OWN],
   'web/app/server/actions/photos.mjs': [1, AGENT],

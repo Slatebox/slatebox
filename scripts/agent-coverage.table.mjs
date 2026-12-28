@@ -49,7 +49,7 @@ export const CAPABILITIES = Object.freeze({
   slates: { guide: 'conversation.md', actions: `
       get live view create applyOperations issueInvite revokeInvite updateSettings copy exportMermaid saveToCanva importMermaid importDiagram checkMove undo
       redo list delete addMedia addPhoto addPicture attest notesTo takeNotes editablePowerPoint` },
-  designs: { guide: 'designs-for-agents.md', actions: 'starters start check export' },
+  designs: { guide: 'designs-for-agents.md', actions: 'starters start resize check export' },
   solids: { guide: '3d-slates.md', actions: 'check export picture' },
   drawings: { guide: 'designs-for-agents.md', actions: 'create place list update remove recolor' },
   pictures: { guide: 'designs-for-agents.md', actions: 'search cutOut' },

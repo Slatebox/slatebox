@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { loadContent } from 'slateboxjs/design'
-import { UNKNOWN, cutTo, paintsAt, shapesOf } from '../web/app/imports/api/common/design/behind.mjs'
+import { UNKNOWN, cutTo, fadedSides, paintsAt, shapesOf } from '../web/app/imports/api/common/design/behind.mjs'
 import { matrixOf, pathRings } from '../web/app/imports/api/common/design/svg-points.mjs'
 import { act } from '../web/app/imports/api/common/design/act.mjs'
 import { SIZES, pageChange } from '../web/app/imports/api/common/design/sizes.mjs'
@@ -149,50 +149,43 @@ function under(page, at) {
   return out.every((hex) => /^#[0-9a-f]{6}$/i.test(hex)) ? out : null
 }
 
-test('a drawing that ends in a straight line inside a page of another shape ends there with a panel of its own shade', async () => {
-  const bare = [], shades = new Set()
-  let panels = 0
+test('a drawing cut by the edge of its page grows faint where that edge is gone: one ground runs through, no box in a second shade', async () => {
+  const bare = []
+  let faint = 0
   for (const [name, starter] of await everyDesign()) {
     let slate = { options: {}, nodes: [] }
     for (const plan of pagedPlans(starter).plans) slate = applyPlanToJSON(slate, plan).slate
-    for (const page of readPages(slate.nodes)) for (const id of ['square', 'wide', 'postcard']) {
+    for (const page of readPages(slate.nodes)) for (const id of ['square', 'wide', 'banner', 'postcard']) {
       const now = sized(slate, id, page.id)
       if (!now) continue
-      const panel = now.panel && boxOf(now.panel)
-      if (panel) {
-        panels += 1; shades.add(`${now.panel.backgroundColor} ${page.options.backgroundColor}`)
-        const card = now.parts.every((o) => boxOf(o).x >= panel.x - 1 && boxOf(o).x + boxOf(o).width <= panel.x + panel.width + 1)
-        // (the whole page on its panel, as a card, or the picture on it and the words beside it; a badge on the picture stays there)
-        if (!card) for (const [i, o] of now.parts.entries()) if (!/^#/.test(o.backgroundColor ?? '') && kindOf(o) === 'words' && !kindOf(page.parts[i]).startsWith('d')) assert.ok(lettersOf(o).x >= panel.x + panel.width - 1, `${name} ${o.id} ${id}: the words are beside it`)
-      }
+      assert.equal(now.panel, null, `${name} ${page.id} ${id}`)
       page.parts.forEach((o, i) => {
-        if (kindOf(o) !== 'drawing') return
-        const was = boxOf(o), is = boxOf(now.parts[i]), drawn = (paintsAt({ ...o.artwork, svg: o.svgContent }, was, [0.05, 0.2, 0.35, 0.5, 0.65, 0.8, 0.95].map((y) => [0.998, y]))?.some(Boolean) ?? true), ranOff = drawn && was.x + was.width >= page.box.x + page.box.width - 1, ends = is.x + is.width
-        if (ranOff && ends < now.box.x + now.box.width - 1 && !(panel && Math.abs(panel.x + panel.width - ends) < now.box.width * 0.02)) bare.push(`${name} ${page.id} ${o.id} ${id}`)
+        if (kindOf(o) !== 'drawing' || !now.parts[i]) return
+        const was = boxOf(o), is = boxOf(now.parts[i]), drawn = (paintsAt({ ...o.artwork, svg: o.svgContent }, was, [0.05, 0.2, 0.35, 0.5, 0.65, 0.8, 0.95].map((y) => [0.998, y]))?.some(Boolean) ?? true), ranOff = drawn && was.x + was.width >= page.box.x + page.box.width - 1
+        const soft = fadedSides(now.parts[i].svgContent)
+        if (soft.length) faint += 1
+        if (ranOff && is.x + is.width < now.box.x + now.box.width - 1 && !soft.includes('right')) bare.push(`${name} ${page.id} ${o.id} ${id}`)
       })
     }
   }
   assert.deepEqual(bare, [])
-  assert.ok(panels > 5)
-  for (const pair of shades) { const [panel, paper] = pair.split(' '); assert.ok(panel !== paper && contrast(panel, paper) < 1.6, pair) }
+  assert.ok(faint > 5)
 })
-test('a page in another shape again and again has one panel at most, at the edge the picture ends at, and none where it reaches both sides', async () => {
+test('a page in another shape again and again is faint only where it is cut now, and is itself again when it goes back', async () => {
   let slate = { options: {}, nodes: [] }
   for (const plan of pagedPlans(await loadStarter('reef-knot')).plans) slate = applyPlanToJSON(slate, plan).slate
+  const ropeOf = () => { const page = readPages(slate.nodes).find((one) => one.id === 'invitation_page'); return { page, o: page.parts.find((one) => kindOf(one) === 'drawing') } }, first = ropeOf().o.svgContent, seen = []
   let n = 0
-  const seen = []
-  for (const id of ['square', 'wide', 'story', 'square', 'wide', 'letter']) {
+  for (const id of ['square', 'wide', 'banner', 'story', 'square', 'wide', 'letter']) {
     const size = SIZES.find((one) => one.id === id), { ops } = act('size', { page: pageChange(size) }, { slate, target: { page: 'invitation_page' }, newId: () => `new-${n += 1}` })
     slate = applyPlanToJSON(slate, { message: 'Size', operations: ops }).slate
-    const page = readPages(slate.nodes).find((one) => one.id === 'invitation_page'), panels = page.parts.filter((o) => o.partName === 'Panel'), rope = boxOf(page.parts.find((o) => kindOf(o) === 'drawing'))
-    seen.push(panels.length)
-    if (!panels.length) { assert.ok(rope.x <= page.box.x + 1 && rope.x + rope.width >= page.box.x + page.box.width - 1, `${id}: from side to side`); continue }
-    assert.equal(panels.length, 1, id)
-    assert.equal(page.parts[0].id, panels[0].id, 'under everything on the page')
-    const panel = boxOf(panels[0])
-    assert.ok(Math.abs(panel.x + panel.width - rope.x - rope.width) < page.box.width * 0.02 && panel.y === page.box.y && Math.abs(panel.height - page.box.height) < 1, id)
+    const { page, o } = ropeOf(), rope = boxOf(o), soft = fadedSides(o.svgContent), across = rope.x <= page.box.x + 1 && rope.x + rope.width >= page.box.x + page.box.width - 1
+    assert.ok(!page.parts.some(({ partName }) => partName === 'Panel'), id)
+    assert.deepEqual(soft, across ? [] : ['right'], `${id}: ${across ? 'from side to side' : 'cut at its right'}`)
+    seen.push(soft.length)
   }
-  assert.ok(seen.includes(1) && seen.includes(0), seen.join())
+  assert.ok(seen.includes(1) && seen.at(-1) === 0, seen.join())
+  assert.equal(ropeOf().o.svgContent, first, 'the drawing as it was')
 })
 test('an arc written close together goes where the same arc written apart goes, in a short drawing and a long one', () => {
   for (const [close, apart] of [

@@ -27,6 +27,9 @@ shipped early. The next release is 2.0.0, which is above both lines.
   when it does not know it. It also works in German and Spanish, and together with other changes: "make it green and give me a story". Before,
   that sentence drew plain pages that had nothing to do with the design.
 - **A design takes a color set by its name** ("use the Pine colors"), and words like "at the bottom" are no longer printed on the page.
+- **Wide pages and small cards look designed.** A design made as a LinkedIn picture, a banner, a postcard or a business card stands on one
+  ground, without a box in a second shade beside the words. A picture keeps the side it ran off, a headline inside a drawing stays inside
+  it, and one over an awning uses the whole width. On paper no letters are smaller than 6 points: when a small card has no room for a line, it is left out and the reply names it.
 
 ### Changed
 

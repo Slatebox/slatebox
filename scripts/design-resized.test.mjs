@@ -10,7 +10,7 @@ import { boxOf, readPages } from '../web/app/imports/api/common/design/pages.mjs
 import { inkOf } from '../web/app/imports/api/common/design/room.mjs'
 import { SIZES, pageChange } from '../web/app/imports/api/common/design/sizes.mjs'
 import { starterNames } from '../web/app/imports/api/common/make/starters.mjs'
-import { KINDS, SAID, allPairs, designOn, drawnAs, placeFaults } from './design-resized.mjs'
+import { KINDS, SAID, allPairs, designOn, drawnAs, placeFaults, resized } from './design-resized.mjs'
 import { pageWords } from './design-starters-still.mjs'
 import { wordFaults } from './make-pages.mjs'
 
@@ -24,6 +24,9 @@ for (const kind of KINDS) for (const name of starterNames(kind)) test(`${name} a
     pages += 1
     assert.ok(now, `${was.name} “${text}” ${size.id}: ${faults}`)
     if (faults.length) bad.push(`${was.name} “${text.slice(0, 20)}” ${size.id}: ${faults.join('; ')}`)
+    // (one ground under it all, and on paper no letters smaller than 6 points)
+    if (now.parts.some(({ partName }) => partName === 'Panel')) bad.push(`${was.name} ${size.id}: a box in a second shade`)
+    if (now.size.unit !== 'px') for (const o of now.parts) if (String(o.text ?? '').trim() && Number(o.fontSize) < 7.9) bad.push(`${was.name} “${text.slice(0, 20)}” ${size.id}: ${o.partName} in ${(o.fontSize * 0.75).toFixed(1)} pt`)
   }
   assert.deepEqual(bad, [])
 })
@@ -104,4 +107,66 @@ test('small print stays large enough to read in a small size', async () => {
     assert.ok(least >= Math.min(8 * 0.5 * (96 / 72), was), `${id}: ${least}`)
     assert.ok(words.every((o) => inkOf(o).width > 0))
   }
+})
+
+const sizeOf = (id) => SIZES.find((one) => one.id === id), partOf = (one, name) => one.parts.find(({ partName }) => partName === name)
+test('a headline inside its drawing stays inside it in a wide shape: the open zipper', async () => {
+  const made = await designOn('flyer', 'unzipped', '')
+  for (const id of ['wide', 'banner', 'postcard', 'business-card-us', 'business-card-eu']) {
+    const { page: now } = resized(made, made.pages[0], sizeOf(id)), zipper = boxOf(partOf(now, 'Zipper')), head = inkOf(partOf(now, 'What')), middle = (head.x + head.width / 2 - now.box.x) / now.box.width
+    assert.ok(zipper.x <= now.box.x + 1 && zipper.x + zipper.width >= now.box.x + now.box.width - 1, `${id}: it opens over the whole page`)
+    assert.ok(middle > 0.25 && middle < 0.75, `${id}: ${middle}`)
+  }
+})
+test('a picture that ran off the right of its page stands at the right of a wide one, and is cut nowhere else', async () => {
+  for (const [kind, name, part] of [['flyer', 'empty-seat', null], ['post', 'first-bowls', 'Bowl']]) {
+    const made = await designOn(kind, name, ''), { page: now } = resized(made, made.pages[0], sizeOf('wide')), art = now.parts.filter((o) => o.svgContent && (!part || o.partName === part)).map(boxOf), head = now.parts.filter((o) => String(o.text ?? '').trim() && !o.svgContent).sort((a, b) => b.fontSize - a.fontSize)[0]
+    assert.ok(Math.max(...art.map((b) => b.x + b.width)) >= now.box.x + now.box.width - 1, name)
+    assert.ok(inkOf(head).x + inkOf(head).width < Math.min(...art.map((b) => b.x)) + 1, `${name}: the words are beside it`)
+    assert.ok(!now.parts.some((o) => /id="soft-/.test(o.svgContent ?? '')), name)
+  }
+})
+test('on a small card a short day stays on its line, and what has no room is left out and said', async () => {
+  const made = await designOn('flyer', 'gym-planets', ''), was = made.pages[0]
+  const on = (id, name) => {
+    const out = act('sizes', { sizes: [{ name, page: pageChange(sizeOf(id)) }] }, { slate: { nodes: made.nodes }, target: { page: was.id }, newId: (() => { let n = 0; return () => `${id}-${n += 1}` })() })
+    const now = readPages(applyPlanToJSON({ options: {}, nodes: structuredClone(made.nodes) }, { message: name, operations: out.ops }).slate.nodes).find((page) => page.id === out.pages[0])
+    return { say: out.say, now, gone: was.parts.filter((o) => String(o.text ?? '').trim() && !now.parts.some((one) => one.text === o.text)).map(({ text }) => text) }
+  }
+  // a business card holds every line, and the day is on one
+  const card = on('business-card-us', 'Business card'), day = partOf(card.now, 'Day')
+  assert.deepEqual(card.gone, [], card.say)
+  assert.doesNotMatch(card.say, /left out/)
+  assert.ok(inkOf(day).height < day.fontSize * 1.3, 'the day on one line')
+  // a sticker doesn't: the reply names what is gone, and what people need stays
+  const sticker = on('sticker', 'Sticker')
+  assert.ok(sticker.gone.length > 0 && sticker.gone.every((text) => sticker.say.includes(text.slice(0, 40))), `${sticker.say} / ${sticker.gone}`)
+  assert.match(sticker.say, /Too small to print with everything on it, so I left out “.+” on the sticker/)
+  for (const name of ['What', 'Day', 'Time', 'Place']) assert.ok(partOf(sticker.now, name), `${name} is on it`)
+  // the page it was made from keeps every line, and a story, which is no paper, leaves nothing out
+  assert.deepEqual(readPages(made.nodes)[0].parts.length, was.parts.length)
+  assert.equal(resized(made, was, sizeOf('story')).page.parts.length, was.parts.length)
+})
+test('on a business card the words are one list with one left edge: the day, its hours and the place follow each other', async () => {
+  const zipper = resized(...await (async () => { const made = await designOn('flyer', 'unzipped', ''); return [made, made.pages[0], sizeOf('business-card-us')] })()).page
+  const down = zipper.parts.filter((o) => String(o.text ?? '').trim() && !o.svgContent).sort((a, b) => inkOf(a).y - inkOf(b).y), at = (name) => down.findIndex(({ partName }) => partName === name)
+  assert.equal(at('Time'), at('Day') + 1, down.map(({ partName }) => partName).join(', '))
+  assert.equal(at('Place'), at('Time') + 1, down.map(({ partName }) => partName).join(', '))
+  const knot = await designOn('invitation', 'reef-knot', ''), card = resized(knot, knot.pages[0], sizeOf('business-card-us')).page, words = card.parts.filter((o) => String(o.text ?? '').trim() && !o.svgContent), edges = words.map((o) => inkOf(o).x)
+  assert.ok(knot.pages[0].parts.some(({ textXAlign }) => textXAlign === 'right'), 'on its own page some of them end at the right')
+  assert.deepEqual([...new Set(words.map(({ textXAlign }) => textXAlign))], ['left'])
+  assert.ok(Math.max(...edges) - Math.min(...edges) < 1, edges.join(', '))
+})
+test('over a band that runs from side to side a headline joins whole lines in a wide shape, and keeps them in a tall one', () => {
+  const awning = drawing('Awning', [0, 700, 1000, 80], '<rect width="100" height="100" fill="#cc4422"/>'), said = 'We open\nSaturday,\nMarch 6,\nat 9 am,\nFern Cafe'
+  const made = read({ ...awning, artwork: { ...awning.artwork, fit: 'none' } }, { ...line('Title', said, [60, 60, 700, 600], 100, '#111111'), lineHeight: 1.08 })
+  made.pages = [made.page]
+  for (const [id, rows] of [['wide', 3], ['banner', 2], ['story', 5]]) {
+    const { page: now } = resized(made, made.page, sizeOf(id)), title = partOf(now, 'Title')
+    assert.ok(title.text.split('\n').length <= rows, `${id}: ${title.text}`)
+    assert.equal(title.text.replaceAll('\n', ' '), said.replaceAll('\n', ' '), 'every word, in its order')
+    if (id === 'story') assert.equal(title.text, said)
+    else assert.ok(inkOf(title).width > now.box.width * 0.45, `${id}: ${inkOf(title).width / now.box.width}`)
+  }
+  assert.equal(partOf(made.page, 'Title').text, said, 'the page it was made from is as it was')
 })

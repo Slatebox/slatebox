@@ -47,7 +47,8 @@ function paintOf(value, token) {
 }
 
 /** The shapes of a drawing, the last drawn last: [{ rings, matrix, evenOdd, paint }], or null when it cannot be read. */
-export function shapesOf(svg) {
+export function shapesOf(drawing) {
+  const svg = unfaded(drawing)
   const out = [], lines = [], tints = [], stack = [{ at: IDENTITY, fill: '#000000', token: null, rule: null, faint: 1, cut: false, stroke: 'none', pen: null, thick: 1 }]
   let hidden = 0, view = null
   try {
@@ -128,4 +129,27 @@ export function cutTo({ svg, fit = 'meet', align = 'xMidYMid' }, { width, height
   const left = (width - view[2] * by) * ALIGN[ax], top = (height - view[3] * by) * ALIGN[ay]
   const box = [view[0] + (x * width - left) / by, view[1] + (y * height - top) / by, (w * width) / by, (h * height) / by].map((n) => Math.round(n * 100) / 100)
   return svg.replace(all, all.replace(/\sviewBox="[^"]*"/, ` viewBox="${box.join(' ')}"`))
+}
+const SOFT = /<defs>\s*<linearGradient id="soft-(left|right|top|bottom)-[\w-]+"[\s\S]*?<\/mask>\s*<\/defs>\s*<g mask="url\(#soft-[\w-]+\)">/
+/** The sides a drawing was made to grow faint at. */
+export const fadedSides = (svg) => [...String(svg ?? '').matchAll(new RegExp(SOFT, 'g'))].map(([, side]) => side)
+/** The drawing as it was before it grew faint at a side: whoever sets it anew decides anew. */
+export function unfaded(svg) {
+  let out = String(svg ?? '')
+  while (SOFT.test(out)) out = out.replace(SOFT, '').replace(/<\/g>\s*<\/svg>\s*$/, '</svg>')
+  return out
+}
+/** A drawing that grows faint towards some of its sides ({ right: 0.2 }: over the last fifth), on whatever ground it stands on. Null when it cannot be read. */
+export function fadedTo(svg, sides) {
+  const all = /<svg\b[^>]*>/.exec(svg)?.[0], [vx, vy, vw, vh] = shapesOf(svg)?.view ?? [], round = (n) => Math.round(n * 100) / 100
+  if (!all || !/\sviewBox="[^"]*"/.test(all) || !(vw > 0)) return null
+  // (names of their own: a slate may hold the same drawing twice)
+  let out = unfaded(svg)
+  for (const [side, share] of Object.entries(sides)) {
+    const id = `soft-${side}-${[vx, vy, vw, vh].map((n) => Math.abs(Math.round(n * 10)).toString(36)).join('')}-${(svg.match(/<mask id="soft-/g) ?? []).length}`, down = side === 'top' || side === 'bottom', first = side === 'left' || side === 'top'
+    const from = first ? share : 1 - share, [x1, x2, y1, y2] = down ? [0, 0, from, first ? 0 : 1] : [from, first ? 0 : 1, 0, 0], at = (x, y) => [round(vx + vw * x), round(vy + vh * y)], [[ax, ay], [bx, by]] = [at(x1, y1), at(x2, y2)]
+    const defs = `<defs><linearGradient id="${id}-g" gradientUnits="userSpaceOnUse" x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}"><stop offset="0" stop-color="white"/><stop offset="0.5" stop-color="white" stop-opacity="0.55"/><stop offset="1" stop-color="white" stop-opacity="0"/></linearGradient><mask id="${id}" maskUnits="userSpaceOnUse" x="${round(vx)}" y="${round(vy)}" width="${round(vw)}" height="${round(vh)}"><rect x="${round(vx)}" y="${round(vy)}" width="${round(vw)}" height="${round(vh)}" fill="url(#${id}-g)"/></mask></defs>`
+    out = out.replace(all, `${all}${defs}<g mask="url(#${id})">`).replace(/<\/svg>\s*$/, '</g></svg>')
+  }
+  return out
 }

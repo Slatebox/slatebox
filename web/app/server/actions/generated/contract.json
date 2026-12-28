@@ -76459,7 +76459,7 @@
     {
       "id": "designs.resize",
       "title": "Make a design in other sizes",
-      "description": "The same design in other sizes, each laid out again for its shape with all of its words, beside the page it was made from: what \"make a post, a story and an 18 x 24 poster of this too\" does in Ask Slatebox. Never draw another size yourself. sizes are said as people say them: \"post\", \"story\", \"reel cover\", \"square\", \"LinkedIn post\", \"poster\", \"18 x 24 in\", \"A3\", \"business card\", \"1080 x 1350 px\"; \"18 x 24 in poster\" gives the page its name. A size that is there already is not made twice (there names it). One save like slates.applyOperations; what one save had no room for is named in left: ask again for those. mode \"preview\" saves nothing.",
+      "description": "The same design in other sizes, each laid out again for its shape with its words, beside the page it was made from (a small printed card may have no room for every line: message says which one was left out): what \"make a post, a story and an 18 x 24 poster of this too\" does in Ask Slatebox. Never draw another size yourself. sizes are said as people say them: \"post\", \"story\", \"reel cover\", \"square\", \"LinkedIn post\", \"poster\", \"18 x 24 in\", \"A3\", \"business card\", \"1080 x 1350 px\"; \"18 x 24 in poster\" gives the page its name. A size that is there already is not made twice (there names it). One save like slates.applyOperations; what one save had no room for is named in left: ask again for those. mode \"preview\" saves nothing.",
       "action": "designs.resize",
       "toolset": "slates",
       "readOnly": false,

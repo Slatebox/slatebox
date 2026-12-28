@@ -13,7 +13,7 @@ import { contrast } from '../note-style.mjs'
 import { designDrawingOf } from '../design-art/brief.mjs'
 import { findFonts, fontNamed, goesWith } from './fonts/find.mjs'
 import { asLight, colorsOf, lightOf, lighter, paletteNamed, readableStill, repaint, threePalettes } from './palettes.mjs'
-import { cutTo } from './behind.mjs'
+import { cutTo, fadedSides, fadedTo, unfaded } from './behind.mjs'
 import { boxFor, insideBox, keepsSides, lying, mirrored, photoShape, reshaped, shapeOn, shapeValue, turnOf, turnedPart } from './photo-shapes.mjs'
 import { boxOf, isLogo, kindOf, optionsOf, readPages, setOf, sizesOf, spoken, sizeWords, stampPage, thingsSaid, wordAt, wordsOf } from './pages.mjs'
 import { differing } from './differ.mjs'
@@ -21,7 +21,7 @@ import { PANEL, VEIL, linesOn, partsChanged, pieceOf, sizeMark, sizesRenamed } f
 import { refit } from './refit.mjs'
 import { CONTACT, bareContacts, dayFirst, isDayFirst, pieceOn, capital, daysIn, daysOn, meantOf, pairOn, partIs, placeInside, placeOn, readFacts, isSite, replyAnew, replyOn, replyTo, same, sameKind, timeAnew, timesIn, timesOn } from './facts.mjs'
 import { gridOf, isPlain, stretchedTo } from './paint-grid.mjs'
-import { ON_A_PLATE, inkOf as lettersOf, lineOn, logosOn, lostIn, readsStill, roomSaid, safeOf, setterOf } from './room.mjs'
+import { ON_A_PLATE, inkOf as lettersOf, lineOn, logosOn, lostIn, readsStill, roomSaid, safeOf, foldsOf, setterOf } from './room.mjs'
 import { photosPlan } from '../photos/photos.mjs'
 import { alone } from './alone.mjs'
 import { writtenLike } from './heard.mjs'
@@ -83,64 +83,101 @@ function keptOn(size, at, { x, y, width, height }, was = { x: 0, y: 0 }) {
   const off = { x: round(was.x + x - now.x), y: round(was.y + y - now.y) }
   return now.x === x && now.y === y ? null : { ...now, textOffset: off }
 }
-/** A shade of the page's own color behind a picture that ends in a straight line inside the page: the line is the panel's edge then. */
-function panelOps(page, panel, at, newId, on, group) {
-  const paper = page.options.backgroundColor
-  if (!panel || !/^#[0-9a-f]{6}$/i.test(paper ?? '')) return []
-  const id = newId()
-  return [{ kind: 'add_nodes', count: 1, ids: [id], shape: 'rectangle', text: '', x: round(panel.x - page.box.x + at.x), y: round(panel.y - page.box.y + at.y), width: round(panel.width), height: round(panel.height),
-    style: { backgroundColor: lighter(paper, lightOf(paper) < 0.3 ? 0.05 : -0.06), borderWidth: 0, ...(group && { groupId: group }), design: { page: on, part: PANEL } } }, ...behind([id], { id: on })]
-}
 /** A note as refit.mjs reads it: what it is, where its letters or its paint are, and how its words are set at another size. */
-function partOf(o, page) {
+function partOf(o, page, print = false) {
   const box = boxOf(o), kind = kindOf(o), art = kind === 'drawing', words = wordsOf(o) && !filled(o), grid = art && !o.rotate?.rotationAngle ? gridOf({ svg: o.svgContent, fit: o.artwork?.fit, align: o.artwork?.align, tokens: o.artwork?.tokens }, box) : null
+  // (a side that grows faint is one the drawing was cut at)
+  const faint = art ? fadedSides(o.svgContent) : []
   return {
-    id: o.id, box, art, said: Boolean(wordsOf(o)), keeps: isLogo(o) || (kind === 'photo' && keepsSides(o)), stretch: (kind === 'photo' && !isLogo(o) && !keepsSides(o)) || (kind === 'note' && !o.svgContent), words: words ? (['left', 'right'].includes(o.textXAlign) ? o.textXAlign : 'middle') : null,
-    ...(words && { ink: lettersOf(o), set: setterOf(o), trims: !o.textBox, size: Number(o.fontSize) || 14, color: o.fontColor || o.foregroundColor }), ...(kind === 'note' && { fill: o.fillGradient ? null : o.backgroundColor }),
-    ...(grid && { grid, runsOff: grid.ends, ink: { x: box.x + box.width * grid.ink.x, y: box.y + box.height * grid.ink.y, width: box.width * grid.ink.width, height: box.height * grid.ink.height }, elastic: box.width > page.box.width * 0.95 && box.height > page.box.height * 0.95 && isPlain(o.svgContent) }),
+    id: o.id, box, art, said: Boolean(wordsOf(o)), ...(print && wordsOf(o) && { print: PRINT, letter: Number(o.fontSize) || 14 }), keeps: isLogo(o) || (kind === 'photo' && keepsSides(o)), stretch: (kind === 'photo' && !isLogo(o) && !keepsSides(o)) || (kind === 'note' && !o.svgContent), words: words ? (['left', 'right'].includes(o.textXAlign) ? o.textXAlign : 'middle') : null,
+    ...(words && { ink: lettersOf(o), set: setterOf(o), folds: () => foldsOf(o), ...(o.textXAlign !== 'left' && { left: setterOf({ ...o, textXAlign: 'left' }) }), trims: !o.textBox, size: Number(o.fontSize) || 14, color: o.fontColor || o.foregroundColor }), ...(kind === 'note' && { fill: o.fillGradient ? null : o.backgroundColor }),
+    ...(grid && { grid, runsOff: grid.ends, ink: { x: box.x + box.width * grid.ink.x, y: box.y + box.height * grid.ink.y, width: box.width * grid.ink.width, height: box.height * grid.ink.height }, elastic: box.width > page.box.width * 0.95 && box.height > page.box.height * 0.95 && isPlain(o.svgContent), ...(faint.length > 0 && { cutAt: Object.fromEntries(faint.map((side) => [side, true])) }) }),
   }
 }
 /** The least size words are set in on a page of this size while there is room: 8 points on paper, and as much of a screen. */
 const leastOn = ({ width, height, page }) => (page.unit === 'px' ? Math.sqrt(width * height) / 45 : 32 / 3)
+/** The least size of letters in print: 6 points. */
+const PRINT = 8
+const WHEN = /\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b|\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\b|\d\s?[ap]\.?m\b|\d:\d\d|o['’]clock/i
+/** The words a small page can do without, the least important first: never the headline, nor when and where it is. */
+function spare(page) {
+  const words = page.parts.filter((o) => wordsOf(o)), most = Math.max(...words.map((o) => Number(o.fontSize) || 0))
+  const needed = (o) => Number(o.fontSize) >= most * 0.9 || /^(?:day|date|time|place|where|when|opens|name|title|what|back)\b/i.test(o.partName ?? '') || (WHEN.test(wordsOf(o)) && !/\b(?:reply|rsvp|ask|tell|say yes|by)\b/i.test(wordsOf(o)))
+  const calls = (o) => Number(/\d{3}|@|\.\w{2,}\b/.test(wordsOf(o)))
+  // (who it is from goes after what is only told besides, and what somebody has to know to come goes last)
+  const from = (o) => Number(/^(?:shop|team|school|host|brand|by|from)\b/i.test(o.partName ?? '')), comes = (o) => Number(/\bfrom (?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|noon|\d)|\d+\s+(?:\S+\s+){1,3}(?:st|street|rd|road|ave|avenue|lane|ln|row|drive|dr|way|square|place|court)\b/i.test(wordsOf(o)))
+  return words.filter((o) => !needed(o)).sort((a, b) => comes(a) - comes(b) || calls(a) + from(a) - calls(b) - from(b) || Number(a.fontSize) - Number(b.fontSize) || b.yPos - a.yPos)
+}
 /** The sides on which a drawing ends in a straight line at the edge of its panel. */
-const cutAt = ({ grid, ink }, panel) => grid && { ...(grid.ends.right && Math.abs(ink.x + ink.width - panel.x - panel.width) < 2 && { right: true }), ...(grid.ends.left && Math.abs(ink.x - panel.x) < 2 && { left: true }) }
+const cutAt = ({ grid, ink }, panel) => grid && panel && { ...(grid.ends.right && Math.abs(ink.x + ink.width - panel.x - panel.width) < 2 && { right: true }), ...(grid.ends.left && Math.abs(ink.x - panel.x) < 2 && { left: true }) }
 /** The operations that give a page and its parts another size, at a place. ids: what each note is called there. */
 function resizeOps(page, size, at, newId, ids = (id) => id, group = page.options.groupId) {
-  const of = (list) => list.map((o) => partOf(o, page))
+  const of = (list) => list.map((o) => partOf(o, page, size.page.unit !== 'px'))
   // (a panel made for the shape it had is made again for this one, or goes along as what it is)
   const old = page.parts.filter((o) => o.partName === PANEL && !o.isLocked), rest = page.parts.filter((o) => !old.includes(o))
   const by = { paper: page.options.fillGradient ? null : page.options.backgroundColor, least: leastOn(size) }
   // (a design that stood on its panel as a card is that card's page; a picture cut at its panel's edge is cut there still)
   const was = old[0] && boxOf(old[0]), card = was && rest.length > 0 && rest.every((o) => { const b = boxOf(o); return b.x >= was.x - 2 && b.y >= was.y - 2 && b.x + b.width <= was.x + was.width + 2 && b.y + b.height <= was.y + was.height + 2 })
   const from = card ? was : { ...page.box }
-  let laid = refit(from, size, was && !card ? of(rest).map((one) => ({ ...one, cutAt: cutAt(one, was) })) : of(rest), by)
+  let laid = refit(from, size, was && !card ? of(rest).map((one) => ({ ...one, cutAt: { ...one.cutAt, ...cutAt(one, was) } })) : of(rest), by)
   const anew = laid.panel || !old.length || !laid.faults
   if (anew) page = { ...page, box: from, parts: rest } // eslint-disable-line no-param-reassign
   else laid = refit({ ...page.box }, size, of(page.parts), { ...by, split: false })
-  const { boxes, scale, moved, panel } = laid
+  // on paper no letters are smaller than print can show: what is least important is left out before that
+  let left = []
+  if (size.page.unit !== 'px' && (laid.wrong || laid.strays) && !(old.length && !anew)) {
+    const could = spare(page), worse = (one) => one.wrong * 2 + (one.strays ? 1 : 0)
+    // (as few as can be: one, then two of them, until the rest stands well)
+    for (let n = 1; n <= Math.min(could.length, 6) && worse(laid); n += 1) {
+      const without = could.slice(0, n), next = refit(page.box, size, of(page.parts.filter((o) => !without.includes(o))), by)
+      if (worse(next) < worse(laid)) { laid = next; left = without }
+    }
+    // (and none that would have fitted after all)
+    for (const one of [...left].reverse()) if (left.length > 1) {
+      const without = left.filter((o) => o !== one), next = refit(page.box, size, of(page.parts.filter((o) => !without.includes(o))), by)
+      if (worse(next) <= worse(laid)) { laid = next; left = without }
+    }
+    // (words that would still stand on each other: one of the two goes, never the headline nor the day)
+    const head = Math.max(...page.parts.map((o) => (wordsOf(o) ? Number(o.fontSize) || 0 : 0)))
+    for (const one of page.parts.filter((o) => laid.over.includes(o.id) && Number(o.fontSize) < head * 0.9 && !/^(?:day|date|time)\b/i.test(o.partName ?? '')).reverse()) {
+      const next = laid.over.length ? refit(page.box, size, of(page.parts.filter((o) => o !== one && !left.includes(o))), by) : laid
+      if (worse(next) < worse(laid)) { laid = next; left = [...left, one] }
+    }
+  }
+  if (left.length) page = { ...page, parts: page.parts.filter((o) => !left.includes(o)) } // eslint-disable-line no-param-reassign
+  const { boxes, scale, moved } = laid
+  // (a drawing cut at a side before, which does not reach the edge of its page there now either, is faint there still)
+  const cuts = new Map(of(page.parts).filter((one) => one.cutAt).map((one) => [one.id, one.cutAt]))
+  for (const box of boxes) if (cuts.has(box.id) && !box.soft) {
+    const x = box.x - page.box.x, y = box.y - page.box.y, open = { left: x > 1, top: y > 1, right: x + box.width < size.width - 1, bottom: y + box.height < size.height - 1 }, sides = Object.keys(cuts.get(box.id)).filter((side) => open[side])
+    if (sides.length) box.soft = Object.fromEntries(sides.map((side) => [side, 0.17]))
+  }
   const notes = new Map(page.parts.map((o) => [o.id, o])), inks = moved ? readableStill(page, boxes) : new Map()
   const sized = size.page
   return {
-    scale, moved,
+    scale, moved, left: left.map((o) => wordsOf(o).replace(/\s+/g, ' ')),
     ops: [
       update([ids(page.id)], { x: at.x, y: at.y, page: { ...sized, bleed: sized.unit === 'px' ? null : sized.unit === 'mm' ? 3 : 0.125, margin: null, safe: sized.unit === 'px' && sized.h / sized.w > 1.7 ? 'story' : null } }),
       ...boxes.map((box) => {
         const o = notes.get(box.id)
         const changes = { x: round(box.x - page.box.x + at.x), y: round(box.y - page.box.y + at.y), width: round(box.width), height: round(box.height) }
         if (wordsOf(o) && Number(o.fontSize)) { changes.fontSize = round(within(Number(o.fontSize) * box.scale, 4, 500)); Object.assign(changes, offsetBy(o, box.scale), o.textBox && keptOn(size, at, changes, offsetBy(o, box.scale)?.textOffset)) }
+        if (box.flush) changes.textXAlign = 'left'
+        if (box.text) changes.text = box.text
         if (inks.has(box.id)) changes.foregroundColor = inks.get(box.id)
         if (Number(o.borderWidth) > 0) changes.borderWidth = round(within(Number(o.borderWidth) * scale, 0.5, 100))
-        if (box.stretched) { const art = stretchedTo({ svg: o.svgContent, fit: o.artwork?.fit, align: o.artwork?.align }, boxOf(o), box, box.stretched); if (art) changes.artwork = { ...art, align: 'xMidYMid', ...(o.artwork?.tokens && { tokens: o.artwork.tokens }) } }
+        if (box.stretched) { const art = stretchedTo({ svg: unfaded(o.svgContent), fit: o.artwork?.fit, align: o.artwork?.align }, boxOf(o), box, box.stretched); if (art) changes.artwork = { ...art, align: 'xMidYMid', ...(o.artwork?.tokens && { tokens: o.artwork.tokens }) } }
         if (box.crop) { // the part of a drawing that would hang off the page is cut away; what cannot be cut hangs off it
-          const svg = cutTo({ svg: o.svgContent, fit: o.artwork?.fit, align: o.artwork?.align }, { width: box.width / box.crop[2], height: box.height / box.crop[3] }, box.crop)
+          const svg = cutTo({ svg: unfaded(o.svgContent), fit: o.artwork?.fit, align: o.artwork?.align }, { width: box.width / box.crop[2], height: box.height / box.crop[3] }, box.crop)
           if (svg) changes.artwork = { svg, fit: o.artwork?.fit ?? 'meet', align: o.artwork?.align ?? 'xMidYMid', ...(o.artwork?.tokens && { tokens: o.artwork.tokens }) }
           else [changes.x, changes.y, changes.width, changes.height] = [changes.x - (box.width / box.crop[2]) * box.crop[0], changes.y - (box.height / box.crop[3]) * box.crop[1], box.width / box.crop[2], box.height / box.crop[3]].map((n) => round(n))
         }
+        if (!changes.artwork && !box.soft && fadedSides(o.svgContent).length) changes.artwork = { svg: unfaded(o.svgContent), fit: o.artwork?.fit ?? 'meet', align: o.artwork?.align ?? 'xMidYMid', ...(o.artwork?.tokens && { tokens: o.artwork.tokens }) }
+        if (box.soft && o.svgContent) { const svg = fadedTo(changes.artwork?.svg ?? o.svgContent, box.soft); if (svg) changes.artwork = { fit: o.artwork?.fit ?? 'meet', align: o.artwork?.align ?? 'xMidYMid', ...(o.artwork?.tokens && { tokens: o.artwork.tokens }), ...changes.artwork, svg } }
         if (kindOf(o) === 'photo' && !isLogo(o)) { const crop = coverCrop(o, box), shape = reshaped(o, box); if (crop) changes.design = { crop }; if (shape) changes.shape = shape }
         return update([ids(box.id)], changes)
       }),
-      ...(anew && old.length ? [{ kind: 'delete_nodes', target: { ids: old.map((o) => ids(o.id)) } }] : []),
-      ...panelOps(page, panel, at, newId, ids(page.id), group),
+      ...((anew && old.length) || left.length ? [{ kind: 'delete_nodes', target: { ids: [...(anew ? old : []), ...left].map((o) => ids(o.id)) } }] : []),
     ],
   }
 }
@@ -545,7 +582,7 @@ const ACTS = {
     const laid = resizeOps(page, size, at, newId)
     if (input.name) laid.ops[0].changes.page = { ...laid.ops[0].changes.page, name: input.name }
     return { ops: [...stampPage(page), ...laid.ops, ...(input.name ? sizesRenamed(pages, page, input.name) : [])], pages: [page.id],
-      say: `${input.name ? `A ${input.name.toLowerCase()}, ` : ''}${sizeWords(size.page)}${input.name ? '' : ' now'}.${laid.moved ? ' The shape changed, so I laid the words out again.' : ''}${hits ? ' It stands beside your notes, where it has room.' : ''}`, ...(laid.moved && { lands: 'keep' }) }
+      say: `${input.name ? `A ${input.name.toLowerCase()}, ` : ''}${sizeWords(size.page)}${input.name ? '' : ' now'}.${laid.moved ? ' The shape changed, so I laid the words out again.' : ''}${hits ? ' It stands beside your notes, where it has room.' : ''}${laid.left.length ? ` I left out ${listed(laid.left.map(quoted), 'and')}: there is no room for ${laid.left.length > 1 ? 'them' : 'it'} in letters large enough to print. Undo brings ${laid.left.length > 1 ? 'them' : 'it'} back.` : ''}`, ...(laid.moved && { lands: 'keep' }) }
   },
   sizes({ input, page, pages, nodes, newId }) {
     if (input.unknown) return { ask: `How big is ${/^[aeiou]/i.test(input.unknown) ? 'an' : 'a'} ${input.unknown}? Say its size, like 5 x 7 in, and I make it with the rest.`, open: input }
@@ -561,7 +598,7 @@ const ACTS = {
     const set = page.set ?? page.id
     if (!page.set) ops.push(update([page.id], { page: { set: {} } }))
     let after = { ...page, box: { ...page.box } }
-    const taken = [...nodes]
+    const taken = [...nodes], less = []
     for (const [i, one] of wanted.entries()) {
       const size = inBox(one.page ?? asPage(one)), at = besidePage(taken, after, size)
       const ids = new Map([page.id, ...page.parts.map((o) => o.id)].map((id) => [id, newId()])), group = page.options.groupId ? newId() : undefined
@@ -577,9 +614,10 @@ const ACTS = {
       after = { ...after, box: { ...after.box, ...at, width: size.width, height: size.height } }
       taken.push({ options: { id: ids.get(page.id), xPos: at.x, yPos: at.y, width: size.width, height: size.height } })
       made.push(ids.get(page.id))
+      if (laid.left.length) less.push([one.name.toLowerCase(), laid.left])
     }
     const title = titleOn(page)
-    return { ops, pages: made, lands: 'keep', long: true, say: `${Cap(listed(wanted.map(a), 'and'))}${title ? ` of ${title}` : ''}, beside yours. ${already ? `${already}${now || `, so I left ${had.length > 1 ? 'those' : 'that'}`}. ` : ''}The first page stays as it is.` }
+    return { ops, pages: made, lands: 'keep', long: true, say: `${Cap(listed(wanted.map(a), 'and'))}${title ? ` of ${title}` : ''}, beside yours. ${less.length ? `Too small to print with everything on ${less.length > 1 ? 'them' : 'it'}, so I left out ${listed(less.map(([name, words]) => `${listed(words.map(quoted), 'and')} on the ${name}`), 'and')}. ` : ''}${already ? `${already}${now || `, so I left ${had.length > 1 ? 'those' : 'that'}`}. ` : ''}The first page stays as it is.` }
   },
   addPage({ input, page, pages, nodes, newId }) {
     if (input.about) return { agent: { does: 'addPage', about: input.about, back: input.back ?? false } }

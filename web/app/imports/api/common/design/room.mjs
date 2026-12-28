@@ -70,16 +70,31 @@ export function setterOf(o) {
   const across = 1 - 2 * (Number(o.textBox?.x) || 0), down = Number(o.textBox?.h) || 1
   const box = boxOf(o), size = Number(o.fontSize), room = Math.max(box.width * across - 14, 1), { rows: were, wide: most } = laidOf(o, room), wide = most * 1.03
   return (asked, most = Infinity, least = 0) => {
-    const fits = most / wide, narrow = asked > fits, whole = String(o.text).includes('\n')
+    const fits = most / wide, narrow = asked > fits, whole = String(o.text).includes('\n') || (were.length === 1 && String(o.text).trim().length <= 24) // (a day, a place, a name stays on its line)
     let scale = narrow && (whole || fits > asked * 0.72) ? Math.max(least, Math.min(asked, fits)) : asked
     // (one line more than there were, no tower of single words)
     while (narrow && !whole && scale > least && linesOf({ ...o, fontSize: size * scale }, most * 0.92).length > were.length + 1) scale = Math.max(least, scale * 0.93)
     // (the room a note keeps around its words is the same in every size: only the rest of it grows)
     const next = { ...o, fontSize: size * scale, ...(o.textOffset && { textOffset: { x: (Number(o.textOffset.x) || 0) * scale, y: (Number(o.textOffset.y) || 0) * scale } }) }
-    const again = scale > fits * 1.001 && !whole, width = (again ? most + 14 : room * scale + 14) / across, rows = again ? linesOf(next, most * 0.92).length : were.length
-    const height = (Math.max(1, box.height * down - 10) * scale + 10 + Math.max(0, rows - were.length) * highOf(next)) / down, ink = inkOf(next, { x: 0, y: 0, width, height })
-    return { scale, width: ink.width, height: ink.height, at: (x, y) => ({ x: x - ink.x, y: y - ink.y, width, height }) }
+    const again = scale > fits * 1.001 && !whole, width = (again ? most + 14 : room * scale + 14) / across, rows = again ? linesOf(next, most * 0.88).length : were.length
+    const height = (Math.max(1, box.height * down - 10) * scale + 10 + Math.max(0, rows - were.length) * highOf(next)) / down, ink = inkOf(next, { x: 0, y: 0, width, height }), full = again ? inkOf(next, { x: 0, y: 0, width: (most * 0.88 + 14) / across, height }) : ink // (letters a little wider than thought take one line more)
+    return { scale, width: ink.width, height: full.height, at: (x, y) => ({ x: x - ink.x, y: y - full.y, width, height, ...(again && { wraps: most * 0.88 + 14 }) }) } // (narrower than wraps, its lines break somewhere else)
   }
+}
+/** A headline of several lines in fewer, for a page with room beside it: whole lines joined, as even as can be. → [{ text, set }], the most lines first. */
+export function foldsOf(o) {
+  if (turned(o) || filled(o) || !(Number(o.fontSize) > 0)) return []
+  const box = boxOf(o), rows = linesOf(o, Math.max(box.width * (1 - 2 * (Number(o.textBox?.x) || 0)) - 14, 1)).map((row) => String(row).trim()).filter(Boolean), folds = []
+  if (rows.length < 2 || rows.length > 8) return []
+  const split = (from, parts) => (parts === 1 ? [[rows.slice(from).join(' ')]] : Array.from({ length: rows.length - from - parts + 1 }, (_, i) => split(from + i + 1, parts - 1).map((rest) => [rows.slice(from, from + i + 1).join(' '), ...rest])).flat())
+  for (let n = rows.length - 1; n >= 1; n -= 1) {
+    const widest = (lines) => Math.max(...lines.map((line) => wideOf(o, line))), ways = split(0, n), even = Math.min(...ways.map(widest)) * 1.12
+    // (among breaks that are nearly as even, the one that ends on the shortest line)
+    const text = ways.filter((lines) => widest(lines) <= even).sort((a, b) => wideOf(o, a.at(-1)) - wideOf(o, b.at(-1)))[0]
+    const high = box.height - (rows.length - n) * highOf(o), width = widest(text) * 1.06 + 14
+    folds.push({ text: text.join('\n'), set: setterOf({ ...o, text: text.join('\n'), width: width / (1 - 2 * (Number(o.textBox?.x) || 0)), height: Math.max(high, n * highOf(o)) }) })
+  }
+  return folds
 }
 const meets = (a, b, pad = 0) => a.x < b.x + b.width + pad && b.x < a.x + a.width + pad && a.y < b.y + b.height + pad && b.y < a.y + a.height + pad
 const across = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width
