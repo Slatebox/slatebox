@@ -43,6 +43,7 @@ import { chatReader, commentsReader, followReader } from './common/outside-names
 import { publishPeopleByRight, publishSlatePeople, SHOWN_FIELDS } from './common/slate-people.mjs'
 import { cleanProjectKey } from '../imports/api/common/project-link-key.mjs'
 import { checkCopies } from './learn/check-copy-meteor.js'
+import { waitsForNotes } from './learn/waits-for-notes.js'
 
 // Every one answers whoever asks: rows to follow, or this.ready(). A page that is back in a new session shows nothing new
 // until each of its subscriptions has answered, so one that returns null alone keeps it as it was for good
@@ -97,14 +98,6 @@ Meteor.publish(CONSTANTS.publications.tags, function ({ types } = {}) {
   this.ready()
   return null
 })
-
-/** Whether this person still waits for notes a quiz on this slate keeps back, as it is stored now; never whoever may edit it. */
-async function waitsForNotes(userId, slate) {
-  const boards = await Slates.findOneAsync({ _id: slate._id }, { fields: { creative: 1, boards: 1, projectId: 1 } })
-  if (!boards) return true
-  const account = userId ? await Meteor.users.findOneAsync(userId, { fields: { isAnonymous: 1 } }) : null
-  return Boolean(await checkCopies.hiddenFrom(boards, account, { canEdit: () => canEditSlate(userId, slate, { inPage: true }) }))
-}
 
 // Sends sub what query finds of agent rows on this slate, for as long as its person may read what is said there. The page
 // can't ask for a part of its request again as it does for a whole feed: rows that left because no answer came are given

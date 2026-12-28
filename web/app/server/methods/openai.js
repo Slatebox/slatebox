@@ -13,6 +13,7 @@ import { check, Match } from 'meteor/check'
 import { safeFetch } from '../common/safe-fetch.mjs'
 import { readStoredFile, storedFileBase } from '../common/fileStore'
 import { canEditSlate, canReadComments, findSlate } from '../common/slate-access'
+import { waitsForNotes } from '../learn/waits-for-notes.js'
 import { Random } from 'meteor/random'
 // import { Configuration, OpenAIApi } from 'openai'
 // import stringSimilarity from 'string-similarity'
@@ -1504,10 +1505,12 @@ method[CONSTANTS.methods.openai.deleteAIContent] = async function deleteAIConten
 }
 
 // The prompt a slate was first generated from, for a person who may read that slate (by its project's link: and its comments).
+// Not for one who still waits for notes a quiz on it keeps back (learn/waits-for-notes.js).
 method[CONSTANTS.methods.openai.fetchOriginalPrompt] = async (shareId) => {
   check(shareId, String)
   const user = await Meteor.userAsync()
   if (user && shareId && await canReadComments(user._id, await findSlate({ shareId }), { inPage: true })) {
+    if (await waitsForNotes(user._id, await findSlate({ shareId }))) return { empty: true }
     const searchOpts = {
       slateShareId: shareId,
       role: CONSTANTS.ai.role.coordinator,

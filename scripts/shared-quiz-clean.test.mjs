@@ -413,3 +413,24 @@ test('a graded timeline of several events: nobody who only reads it is sent wher
   }
   assert.deepEqual((await open('owner', 'events')).slateBase.creative, creative)
 })
+
+test('the first prompt of a slate goes to whoever may edit it, and to a reader once its notes are theirs', async () => {
+  await import('../web/app/server/methods/openai.js')
+  await db.projects.insertOne({ _id: 'drive', rootId: 'drive', parentId: null, ownerId: 'owner', orgId: null, name: 'Team' })
+  for (const [userId, role] of [['cara', 'commenter'], ['eddy', 'editor']]) {
+    await db.users.insertOne({ _id: userId, orgId: 'B', teams: [{ orgId: 'B', via: 'invite' }], isAnonymous: false, emails: [{ address: `${userId}@x.example`, verified: true }], profile: { firstName: userId } })
+    await db.projectAccess.insertOne({ _id: `p-${userId}`, projectId: 'drive', kind: 'user', role, userId })
+  }
+  for (const id of ['quiz', 'retro']) {
+    await db.slates.updateOne({ _id: id }, { $set: { projectId: 'drive' } })
+    await db.aiContent.insertOne({ _id: `first-${id}`, aid: `a-${id}`, userId: 'owner', slateShareId: `share${id}`, role: 'coordinator', state: 'pending', fullPrompt: [{ content: 's' }, { content: JSON.stringify({ mainPrompt: 'Quokka sales tripled' }) }] })
+  }
+  const told = async (id) => Object.fromEntries(await Promise.all(['gus', 'sue', 'cara', 'eddy', 'owner'].map(async (who) => [who, (await meteor.call('openai.fetchOriginalPrompt', as(who), `share${id}`)) === 'Quokka sales tripled'])))
+  assert.deepEqual(await told('quiz'), { gus: false, sue: false, cara: false, eddy: true, owner: true })
+  assert.deepEqual(await told('retro'), { gus: true, sue: true, cara: true, eddy: true, owner: true }, 'a board nobody waits on')
+  await run('owner', 'learn.setKey', { keys: { k1: { pairs: { chip: 'yes', chip2: 'no' } } } })
+  const start = await run('sue', 'learn.startAttempt', {})
+  await run('sue', 'learn.answer', { attemptId: start.attemptId, rev: start.rev, placements: [{ cardId: 'chip', laneId: 'yes', index: 0 }, { cardId: 'chip2', laneId: 'no', index: 0 }] })
+  await run('sue', 'learn.submit', { attemptId: start.attemptId })
+  assert.deepEqual(await told('quiz'), { gus: false, sue: true, cara: false, eddy: true, owner: true }, 'answered')
+})

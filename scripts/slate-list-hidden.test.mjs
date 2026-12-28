@@ -183,6 +183,18 @@ test('what a project keeps about its slates is told to a reader as their list is
   }
 })
 
+test('what a recipe offers to choose from is what that person\'s own list holds', async (t) => {
+  const { projectsHost } = await school(t), { readFileSync } = await import('node:fs')
+  // both pickers (the recipe's settings and its install) as enterprise/server/recipes/meteor.js has them, on the real rules
+  const pickers = [...readFileSync(new URL('../enterprise/server/recipes/meteor.js', import.meta.url), 'utf8').matchAll(/(?:options|pickerOptions): (async \(userId, picker, projectId\) => \{\n[\s\S]*?\n +\}),?\n/g)].map(([, source]) => new Function('projects', 'pickerOptionsFor', `return ${source}`)(projectsHost.api, async () => [])) // eslint-disable-line no-new-func
+  assert.equal(pickers.length, 2)
+  const ALL = ['colleague', 'inside', 'named', 'own', 'public', 'unlisted'], SHARED = ['colleague', 'named', 'public']
+  for (const offers of pickers) for (const [projectId, userId, want] of [['ordinary', 'mo', ALL], ['ordinary', 'olly', SHARED], ['ordinary', 'lee', SHARED], ['class', 'tess', ALL]]) {
+    const rows = await offers(userId, 'slates', projectId)
+    assert.deepEqual([rows.map((row) => row.label).sort(), rows.map((row) => row.value).sort()], [want, want.map((name) => `share-${projectId}-${name}`)], `${projectId}, ${userId}`)
+  }
+})
+
 test('a list everybody in a project reads has none of a student\'s own slates; a deleted slate opens for nobody it was shut for', async (t) => {
   const { projectsHost } = await school(t), names = async (id, options) => (await projectsHost.api.listSlates(id, options)).map((one) => one.name).sort()
   for (const [id, userId] of [['ordinary', 'mo'], ['ordinary', 'olly'], ['class', 'tess']]) assert.deepEqual(await names(id, { userId, forAll: true }), ['colleague', 'public'], `${id}, ${userId}`)
