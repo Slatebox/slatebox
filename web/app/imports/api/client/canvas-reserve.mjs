@@ -57,7 +57,7 @@ export function onlyWhole(canvas) {
   }
 }
 
-const docked = new Set()
+const docked = new Map() // element → whether it is quiet
 const listeners = new Set()
 const tell = () => { for (const listener of [...listeners]) listener() }
 
@@ -68,17 +68,17 @@ export const canvasReserve = {
    */
   add(element, { quiet = false } = {}) {
     if (!element) return () => {}
-    docked.add(element)
+    docked.set(element, quiet)
     if (!quiet) tell()
     return () => { if (docked.delete(element) && !quiet) tell() }
   },
-  /** The docked elements' boxes on screen (those shown). */
-  boxes() {
-    return [...docked].filter((el) => el.isConnected).map((el) => shownBox(el)).filter(Boolean)
+  /** The docked elements' boxes on screen (those shown). quiet: false leaves out the quiet ones: for a fit nobody asked for. */
+  boxes({ quiet = true } = {}) {
+    return [...docked.keys()].filter((el) => el.isConnected && (quiet || !docked.get(el))).map((el) => shownBox(el)).filter(Boolean)
   },
   /** Everything that lies over the canvas and can be seen: its tools and what is docked. In viewport px, as boxes(). */
-  taken() {
-    return [...[...document.querySelectorAll(over(...TOOLS))].map((el) => shownBox(el)).filter(Boolean), ...this.boxes()]
+  taken(which) {
+    return [...[...document.querySelectorAll(over(...TOOLS))].map((el) => shownBox(el)).filter(Boolean), ...this.boxes(which)]
   },
   /**
    * How many px of `element`'s lower edge are taken across its middle: by what lies under or over it as wide as half the

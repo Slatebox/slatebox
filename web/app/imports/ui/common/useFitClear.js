@@ -16,14 +16,15 @@ const viewOf = (v2) => {
   return vb && [vb.x, vb.y, vb.width, vb.height].every(Number.isFinite) ? { x: vb.x, y: vb.y, width: vb.width, height: vb.height } : null
 }
 
-/** Fit `v2`'s view clear of the docked panels, if they cover part of its notes now; `tools`: and of the canvas's tools, where it is small. */
-export function fitClear(v2, canvas, tools = false) {
+/** Fit `v2`'s view clear of the docked panels, if they cover part of its notes now; `tools`: and of the canvas's tools, where it is small.
+ * quiet: false when nobody asked for a fit: what comes and goes by itself (the bar for an agent's changes) moves nothing. */
+export function fitClear(v2, canvas, tools = false, { quiet = true } = {}) {
   const view = viewOf(v2)
   const box = canvas?.getBoundingClientRect?.()
   // A workshop board's chrome is part of what its fit shows: those slates keep the engine's fit.
   if (!view || !box || !(box.width > 0) || (v2.boardChromes?.size ?? 0) > 0) return view
   const small = isPhoneView(box.width) || smallCanvas(box.height)
-  const reserved = (tools && small ? canvasReserve.taken() : canvasReserve.boxes()).map((r) => ({ x: r.left - box.left, y: r.top - box.top, width: r.width, height: r.height }))
+  const reserved = (tools && small ? canvasReserve.taken({ quiet }) : canvasReserve.boxes({ quiet })).map((r) => ({ x: r.left - box.left, y: r.top - box.top, width: r.width, height: r.height }))
   const next = clearView({ content: contentOf(v2.nodes?.allNodes), view, size: { w: box.width, h: box.height }, reserved })
   if (!next) return view
   v2.canvas.viewbox(next.x, next.y, next.width, next.height)
@@ -55,9 +56,9 @@ export default function useFitClear(v2, canvas) {
     let frame = 0
     const off = canvasReserve.subscribe(() => {
       cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(() => { if (still()) fitted = fitClear(v2, canvas, asked) })
+      frame = requestAnimationFrame(() => { if (still()) fitted = fitClear(v2, canvas, asked, { quiet: false }) })
     })
-    if (canvasReserve.boxes().length && still()) fitted = fitClear(v2, canvas)
+    if (canvasReserve.boxes({ quiet: false }).length && still()) fitted = fitClear(v2, canvas, false, { quiet: false })
     return () => {
       off()
       canvas.removeEventListener('click', press, true)

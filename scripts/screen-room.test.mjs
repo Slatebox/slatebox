@@ -132,9 +132,9 @@ test('a row too long for any phone shows its start, clear of the bars; a compute
 
 test('wired: the fit somebody asks for, a drawing, a card being written, a note in 3D, a call, an added picture', () => {
   const fit = read('imports/ui/common/useFitClear.js')
-  assert.match(fit, /tools && small \? canvasReserve\.taken\(\) : canvasReserve\.boxes\(\)/)
+  assert.match(fit, /tools && small \? canvasReserve\.taken\(\{ quiet \}\) : canvasReserve\.boxes\(\{ quiet \}\)/)
   // the view a slate opens at is the one the server painted: only a press on Fit to screen keeps clear of the tools (phone-opening-view.test.mjs)
-  assert.match(fit, /if \(canvasReserve\.boxes\(\)\.length && still\(\)\) fitted = fitClear\(v2, canvas\)\n/)
+  assert.match(fit, /if \(canvasReserve\.boxes\(\{ quiet: false \}\)\.length && still\(\)\) fitted = fitClear\(v2, canvas, false, \{ quiet: false \}\)\n/)
   assert.match(read('imports/ui/components/workshop/laneAdd.mjs'), /canvasSeen\(host, page\.defaultView\)[^]{0,600}canvasReserve\.taken\(\)/)
   for (const path of ['components/solid/noteView.mjs', 'components/huddle/useWordsInSight.js', 'common/showAdded.mjs', 'components/AgentPresenceListener.jsx']) assert.match(read(`imports/ui/${path}`), /canvasSeen\(/, path)
 })

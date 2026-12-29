@@ -18,6 +18,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = false
 const { default: React } = await import('app:react')
 const { createRoot } = await import('app:react-dom/client')
 const { default: useFitClear } = await import('../web/app/imports/ui/common/useFitClear.js')
+const { canvasReserve } = await import('../web/app/imports/api/client/canvas-reserve.mjs')
 const { overlaps, toScreen } = await import('../web/app/imports/api/common/fit-clear.mjs')
 const wait = (ms) => new Promise((done) => { setTimeout(done, ms) })
 const at = (left, top, width, height) => ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top })
@@ -81,6 +82,23 @@ test('a press on Fit to screen keeps the notes clear of the tools, and what fits
     assert.deepEqual(tall.now(), tall.painted, 'a fit nobody pressed')
     document.body.replaceChildren()
   }
+})
+
+test('the bar that asks about an agent\'s changes moves nothing, not when the corner dock is measured again either; Fit to screen keeps clear of it', async (t) => {
+  const page = await opened(t, { width: 320, height: 448, notes: WIDE }), docked = (box) => { const el = document.body.appendChild(document.createElement('div')); el.getBoundingClientRect = () => box; el.getClientRects = () => [box]; return el }
+  const asks = at(12, 64 + 150, 246, 102), before = page.now(), clear = () => !overlaps(toScreen({ x: 0, y: 0, width: 1400, height: 320 }, page.now(), { w: 320, h: 448 }), { x: asks.left, y: asks.top - 64, width: asks.width, height: asks.height })
+  t.after(canvasReserve.add(docked(asks), { quiet: true }))
+  canvasReserve.changed(); await wait(40)
+  assert.deepEqual(page.now(), before, 'nobody pressed anything')
+  assert.equal(clear(), false)
+  page.press(); await wait(20)
+  assert.equal(clear(), true, 'pressed: clear of it')
+  const fitted = page.now(); canvasReserve.changed(); await wait(40)
+  assert.deepEqual(page.now(), fitted)
+  page.v2.fitToContent(); await wait(20)
+  // what stays docked does move an untouched view, as before
+  const chips = at(12, 64 + 150, 246, 102), off = canvasReserve.add(docked(chips)); t.after(off); await wait(40)
+  assert.equal(clear(), true)
 })
 
 test('the opening fit of a phone that edits is the engine\'s, or the page the slate opens on', () => {
