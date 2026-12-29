@@ -426,8 +426,52 @@ test('whatever the image service answers, the person reads plain words: no statu
         // a key of their own: which model it was, and where to look
         assert.equal(said.includes('image-x'), own, what)
         if (own && !refused) assert.match(said, /^image-x can't make pictures right now\. Check it in your AI settings, or try again later\.$/, what)
-        if (refused) assert.match(said, own ? /^image-x couldn't make a picture from those words\. Say it another way\.$/ : /^The picture couldn't be made from those words\. Say it another way\. Nothing was charged\.$/, what)
+        if (refused) assert.match(said, own ? (how === 'refused, plain' ? /^image-x didn't take this request\. Say it another way, or check the model in your AI settings\.$/ : /^image-x couldn't make a picture from those words\. Say it another way\.$/) : /^The picture couldn't be made from those words\. Say it another way\. Nothing was charged\.$/, what)
       }
     }
   }
+})
+
+test('an own key: only an answer about the words sends its owner to other words; any other refusal names the model\'s settings too', async () => {
+  const words = "image-x couldn't make a picture from those words. Say it another way."
+  const either = "image-x didn't take this request. Say it another way, or check the model in your AI settings."
+  const answers = [
+    [400, { error: { code: 'moderation_blocked', message: 'Your request was rejected by the safety system.' } }, words],
+    [400, { name: 'invalid_prompts', message: 'Invalid prompts detected' }, words],
+    [403, { name: 'content_moderation', errors: ['Your request was flagged.'] }, words],
+    [400, { error: { message: "Unknown parameter: 'response_format'" } }, either],
+    [400, { error: { message: "Invalid value: '256x256'" } }, either],
+    [400, { error: { message: "The model 'image-x' does not exist" } }, either],
+    [400, { error: { message: 'API key not valid' } }, either],
+    [422, null, either],
+  ]
+  for (const door of ['by hand', 'an infographic']) for (const [status, body, sentence] of answers) {
+    await fresh({ person: { included: false }, keys: { ai: true }, settings: { ...structuredClone(DEFAULT_METERING), ownKeys: true } })
+    chosen = { ...OPERATORS, own: true, scope: 'me' }
+    service = async () => json(body, status)
+    assert.deepEqual(await DOORS[door](), { got: false, said: sentence }, `${door}, ${status} ${JSON.stringify(body)}`)
+    // a team's: whoever is in the team reads who can look after it
+    chosen = { ...chosen, scope: 'team' }
+    const { said } = await DOORS[door]()
+    assert.equal(said, sentence.replace('check the model in your AI settings', 'ask a team admin to check the model'), `${door}, a team's, ${status}`)
+    // Slatebox's or the operator's: there is nothing for the person to check
+    await fresh()
+    chosen = OPERATORS
+    assert.equal((await DOORS[door]()).said, "The picture couldn't be made from those words. Say it another way. Nothing was charged.", `${door}, Slatebox's, ${status}`)
+  }
+  await fresh()
+  chosen = { ...OPERATORS, own: true, scope: 'team' }
+  service = async () => json({}, 503)
+  assert.equal((await DOORS['by hand']()).said, "image-x can't make pictures right now. Ask a team admin to check it, or try again later.")
+})
+
+test('the server\'s log says which model gave no picture and how the service named the reason, never the words somebody wrote', async () => {
+  const lines = []
+  await fresh()
+  chosen = OPERATORS
+  console.warn = (...parts) => lines.push(parts.join(' '))
+  service = async () => json({ error: { code: 'moderation_blocked', message: 'Rejected: "a lighthouse for Rosa"' } }, 400)
+  await DOORS['by hand']()
+  assert.equal(lines.filter((line) => /no picture/.test(line) && /image-x/.test(line) && /400/.test(line) && /moderation_blocked/.test(line)).length, 1, lines.join('\n'))
+  assert.doesNotMatch(lines.join('\n'), /Rosa/)
 })

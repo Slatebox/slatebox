@@ -51,11 +51,12 @@ export function imageUsage(json) {
  * refused: the service did not take what the person asked for, which counts toward their failures in a row (when-made.mjs);
  * outage: the service is out, or does not work as it is set up. Nobody's fault, and nobody waits for it.
  * billed: false when it answered with an error, which costs nothing (no answer at all may still be billed).
+ * aboutWords: the answer itself speaks of the words. code: how the service names the reason, for the server's log.
  */
 export class ImageConnectionError extends Error {
-  constructor(message, { made = false, refused = false, outage = false, billed = true } = {}) {
+  constructor(message, { made = false, refused = false, outage = false, billed = true, aboutWords = false, code = '' } = {}) {
     super(message)
-    Object.assign(this, { made, refused, outage, billed })
+    Object.assign(this, { made, refused, outage, billed, aboutWords, code })
   }
 }
 /** What a person reads while the image service is out: which one, and what it said, is in the server's log. */
@@ -63,6 +64,11 @@ export const PICTURES_OUT = "Pictures aren't available right now."
 // what an error answer says of itself: its name, code, type and words, wherever the service puts them
 const saidIn = (json) => [json?.name, json?.code, json?.type, json?.message, json?.error?.code, json?.error?.type, json?.error?.message, ...(Array.isArray(json?.errors) ? json.errors : [])].filter((one) => typeof one === 'string').join(' ')
 const ABOUT_THE_WORDS = /moderat|content[ _-]?(?:policy|filter)|safety (?:system|filter)|invalid[ _]prompts?|flagged/i
+/** What an error answer adds to its error: whether it speaks of the words, and its code (never its message, which may repeat them). */
+export const reasonIn = (json) => ({
+  aboutWords: ABOUT_THE_WORDS.test(saidIn(json)),
+  code: [json?.error?.code, json?.code, json?.name, json?.error?.type].filter((one) => typeof one === 'string' && /^[\w.-]{1,60}$/.test(one))[0] ?? '',
+})
 const ABOUT_THE_ACCOUNT = /billing|quota|insufficient[ _](?:balance|credits?|funds)|payment/i
 /**
  * An answer about the request itself: 400 or 422, unless it speaks of the account that asks (OpenAI answers 400 when its credit is
@@ -75,14 +81,17 @@ export const refusesRequest = (status, json = null) => {
 }
 /**
  * Why there is no picture, in plain words. What the service itself said (a status, "Invalid prompts detected") is for the
- * server's log, written here. Only when the words were refused is there something to change about them. ownModel: the model's
- * name on a person's own connection, whose owner can look after it; '' where the picture is Slatebox's or the operator's to make.
+ * server's log, written here with the model's name. Only when the words were refused is there something to change about them.
+ * own: 'me' or 'team' on a connection of the person's or their team's: it is named then, with who can look after it, and a refusal
+ * that doesn't speak of the words may as well be a wrong model or key. null where the picture is Slatebox's or the operator's to make.
  */
-export const whyNoPicture = ({ message, refused = false, outage = false }, ownModel = '') => {
-  const words = String(message ?? '').trim()
-  if (refused || outage) console.warn('[pictures] no picture:', words)
-  if (refused) return /another way/i.test(words) ? words : `${ownModel ? `${ownModel} couldn't make a picture` : "The picture couldn't be made"} from those words. Say it another way.`
-  if (outage) return ownModel ? `${ownModel} can't make pictures right now. Check it in your AI settings, or try again later.` : PICTURES_OUT
+export const whyNoPicture = ({ message, refused = false, outage = false, aboutWords = false, code = '' }, model = '', own = null) => {
+  const words = String(message ?? '').trim(), team = own === 'team'
+  if (refused || outage) console.warn('[pictures] no picture:', model, words, code)
+  if (refused && /another way/i.test(words)) return words
+  if (refused && own && !aboutWords) return `${model} didn't take this request. Say it another way, or ${team ? 'ask a team admin to check the model' : 'check the model in your AI settings'}.`
+  if (refused) return `${own ? `${model} couldn't make a picture` : "The picture couldn't be made"} from those words. Say it another way.`
+  if (outage) return own ? `${model} can't make pictures right now. ${team ? 'Ask a team admin to check it' : 'Check it in your AI settings'}, or try again later.` : PICTURES_OUT
   return words.replace(/([^.!?])$/, '$1.')
 }
 
@@ -147,7 +156,7 @@ export async function generateImages(connection, { prompt, width = 512, height =
     if (error.name === 'ResponseTooLarge') throw new ImageConnectionError(error.message, { outage: true })
     throw new ImageConnectionError(error.name === 'AbortError' ? 'The image endpoint did not answer in time.' : 'Slatebox could not reach the image endpoint.', { outage: true })
   }
-  if (!response.ok) throw new ImageConnectionError(`The image endpoint answered HTTP ${response.status}.`, { [refusesRequest(response.status, json) ? 'refused' : 'outage']: true, billed: false })
+  if (!response.ok) throw new ImageConnectionError(`The image endpoint answered HTTP ${response.status}.`, { [refusesRequest(response.status, json) ? 'refused' : 'outage']: true, billed: false, ...reasonIn(json) })
   const images = (json?.data || []).map((item) => item?.b64_json).filter((b64) => typeof b64 === 'string' && b64)
   if (!images.length) throw new ImageConnectionError('The image endpoint answered without an image.', { outage: true })
   // one image was asked for: an endpoint that sends more does not get more stored
