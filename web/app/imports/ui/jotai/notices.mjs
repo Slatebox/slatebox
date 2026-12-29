@@ -48,8 +48,8 @@ function step({ shown, line }, next) {
   const same = (one) => Boolean(one.visible) && about(one) === (next.settles ?? about(next))
   const others = line.filter((one) => !same(one))
   if (!shown.holds || !shown.visible || same(shown)) {
-    // (what has waited for its turn, or stays until it is closed and is overtaken by words, comes back after it)
-    const back = shown.visible && !same(shown) && (shown.turn || (next.holds && shown.stay))
+    // (what has waited for its turn, or stays or waits and is overtaken by words, comes back after it)
+    const back = shown.visible && !same(shown) && (shown.turn || (next.holds && (shown.stay || shown.waits)))
     return { shown: next, line: back ? [shown, ...others] : others }
   }
   const at = line.findIndex(same)

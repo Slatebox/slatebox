@@ -177,6 +177,24 @@ test('every notice that stays says that it holds words, or is listed as holding 
   assert.equal(used.size, NO_WORDS.length, 'every listed one is still there')
   assert.deepEqual(closes, ['web/app/client/main.jsx'], 'only the notice\'s own buttons close one that holds words')
 })
+test('a slow paste beside words: its notice goes when the paste is over, also from behind them, and comes back after them while it still runs', async () => {
+  const { nextNotice } = await import('../web/app/imports/ui/jotai/notices.mjs')
+  const [mine, waits, over, none] = [words('mine'), plain('Pasting', { waits: true, about: 'paste' }), { visible: false, takesBack: 'paste' }, { shown: { visible: false }, line: [] }]
+  const after = (...said) => said.reduce(nextNotice, none), seen = ({ shown, line }) => [shown.visible ? shown.text : null, line.map((one) => one.text)]
+  // the words were there first
+  assert.deepEqual(seen(after(mine, waits)), ['mine', ['Pasting']])
+  assert.deepEqual(seen(after(mine, waits, over)), ['mine', []])
+  assert.deepEqual(seen(after(mine, waits, over, { visible: false, closed: mine })), [null, []])
+  // the paste was: its Cancel is not lost while it runs
+  assert.deepEqual(seen(after(waits, mine)), ['mine', ['Pasting']])
+  assert.deepEqual(seen(after(waits, mine, { visible: false, closed: mine })), ['Pasting', []])
+  assert.deepEqual(seen(after(waits, mine, over)), ['mine', []])
+  // nothing of it is there: nothing else goes
+  assert.deepEqual(seen(after(mine, over)), ['mine', []])
+  assert.deepEqual([seen(after(waits, over)), seen(after(plain('Saved'), over))], [[null, []], ['Saved', []]])
+  const page = readFileSync(new URL('../web/app/imports/ui/components/clipboard/NotesClipboard.jsx', import.meta.url), 'utf8')
+  assert.match(page, /action, waits: true, about: 'paste'/); assert.match(page, /hush: \(\) => setMessage\(\{ visible: false, takesBack: 'paste' \}\)/)
+})
 test('a notice that stays is closed by its buttons, or after its while, which counts only while the window is in front', async () => {
   const { closesFor, nextNotice } = await import('../web/app/imports/ui/jotai/notices.mjs')
   const [stays, leaves] = [words('mine'), words('mine', { leaves: 20000 })]

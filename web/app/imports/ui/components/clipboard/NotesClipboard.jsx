@@ -3,7 +3,7 @@
 import React from 'react'
 import { useSetAtom } from 'jotai'
 import { globalMessage } from '../../jotai/atoms'
-import { WAITING, createNotesClipboard } from './copyLayer.mjs'
+import { createNotesClipboard } from './copyLayer.mjs'
 import { knowsFonts } from '../../../api/client/planFonts.mjs'
 import { loadDesign, loadPages } from 'slateboxjs'
 
@@ -20,8 +20,9 @@ export default function NotesClipboard({ slate, mayCopy = false, mayPaste = fals
     const layer = createNotesClipboard({
       engine, may: () => may.current, slateId: slate.options?.id, arrive: async (from) => may.current.arrive?.(from), designParts, knowsFonts,
       // (one with a button stays until the wait it speaks of is over or called off: closed by a click beside it, the paste would go on unseen)
-      say: (text, severity = 'info', action = null) => setMessage({ visible: true, text, severity, autoHide: 5000, ...(action && { action, waits: true }) }),
-      hush: () => setMessage((now) => (now.action?.label === 'Cancel' && now.text === WAITING ? { ...now, visible: false } : now)),
+      say: (text, severity = 'info', action = null) => setMessage({ visible: true, text, severity, autoHide: 5000, ...(action && { action, waits: true, about: 'paste' }) }),
+      // (also where it waits behind another notice)
+      hush: () => setMessage({ visible: false, takesBack: 'paste' }),
     })
     return layer.stop
   }, [engine, slate, setMessage])

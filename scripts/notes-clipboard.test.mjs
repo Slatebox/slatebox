@@ -7,6 +7,7 @@ import { inkNote } from 'slateboxjs/operations'
 import {
   boxOfNotes, CLIPBOARD_LIMITS, clipboardOf, movedTo, NOTES_ATTRIBUTE, packedIn, packNotes, pastedLine, readNotes, wordsOfNotes, COPIED_BY_A_LATER_ONE, NOT_READ, notReadLine,
 } from '../web/app/imports/api/common/notes-clipboard.mjs'
+import { closesFor } from '../web/app/imports/ui/jotai/notices.mjs'
 import { CALLED_OFF, createNotesClipboard, NOT_NOW, selectedNotes, WAITING } from '../web/app/imports/ui/components/clipboard/copyLayer.mjs'
 import { hideInFiles } from '../web/app/imports/ui/common/hiddenNotes.mjs'
 import { citeWithPicture, pictureCreditOf } from '../web/app/imports/api/common/picture-credit.mjs'
@@ -270,9 +271,11 @@ test('a paste that waits says so and can be called off, and none is drawn on a p
   assert.deepEqual([left.told, left.drawn.length, left.hushed], [[WAITING], 0, 1])
   // the app's own bar: a click beside it, Escape or time does not close words that hold
   const [bar, says] = ['client/main.jsx', 'imports/ui/components/clipboard/NotesClipboard.jsx'].map((file) => readFileSync(new URL(`../web/app/${file}`, import.meta.url), 'utf8'))
-  assert.match(says, /action && \{ action, holds: true \}/)
-  assert.match(bar, /if \(!\(message\.stay \|\| message\.holds\) \|\| !reason\) handleClose\(\)/)
-  assert.match(bar, /autoHideDuration=\{message\.stay \|\| message\.holds \? null/)
+  // Restated (2026-12-29): `holds` is for somebody's words alone, and what closes a notice is asked in one place (ui/jotai/notices.mjs)
+  assert.match(says, /action && \{ action, waits: true, about: 'paste' \}/)
+  assert.match(bar, /if \(closesFor\(message, reason, document\.hasFocus\(\)\)\) handleClose\(\)/)
+  assert.match(bar, /: message\.waits \? null :/)
+  assert.deepEqual([undefined, 'clickaway', 'escapeKeyDown', 'timeout'].map((reason) => closesFor({ waits: true }, reason, true)), [true, false, false, false])
 })
 
 test('what the server refused is said as that, and only a server out of reach is one', async (t) => {
