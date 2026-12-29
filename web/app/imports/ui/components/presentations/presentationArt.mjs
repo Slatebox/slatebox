@@ -2,6 +2,7 @@
 // image a presentation asks for (search and generation are tried first; see presentationImages).
 // Each is an SVG data URL a note uses as its image fill, so the deck always looks finished.
 import { rng } from './presentationPaths.mjs'
+import { contrastRatio } from './presentationDim.mjs'
 
 /** A stable number for a string (a seed). */
 export function hashText(text) {
@@ -130,18 +131,26 @@ function spotlight(r, [a, b], bg, w, h) {
 const KINDS = { spotlight, planet, sunburst, waves, terrain, grid, confetti, halftone, gradient: gradientField }
 export const ART_KINDS = Object.keys(KINDS)
 
+/** `color` made deeper, toward the picture's ground, until words in `ink` read on it (4.5 to 1); one they read on stays. */
+function under(ink, color, bg) {
+  const part = (hex, i) => parseInt(hex.slice(i, i + 2), 16)
+  let deep = color
+  for (let share = 0.02; share < 1 && contrastRatio(ink, deep) < 4.5; share += 0.02) deep = `#${[1, 3, 5].map((i) => Math.round(part(color, i) * (1 - share) + part(bg, i) * share).toString(16).padStart(2, '0')).join('')}`
+  return deep
+}
+
 /**
  * A picture for `seedText` (the image's query or the note it shows) in a style's palette: `kind`
  * is the style's art (planet, sunburst, waves, terrain, grid, confetti, halftone, gradient).
- * → an SVG data URL, 1200 by 800 unless sized.
+ * `ink`: words in this color stand on it, and read there. → an SVG data URL, 1200 by 800 unless sized.
  */
-export function artImage({ kind = 'gradient', palette = ['#ff4d8d', '#ffb627', '#3ddc97', '#4cc9f0'], bg = '#111', seedText = '', width = 1200, height = 800 } = {}) {
+export function artImage({ kind = 'gradient', palette = ['#ff4d8d', '#ffb627', '#3ddc97', '#4cc9f0'], bg = '#111', seedText = '', width = 1200, height = 800, ink = null } = {}) {
   const draw = KINDS[kind] || gradientField
   const base = palette.length >= 4 ? palette : [...palette, ...palette, ...palette, ...palette].slice(0, 4)
   // Each picture leads with a different colour of the palette, so a deck's pictures differ.
   const shift = hashText(seedText) % base.length
   const colors = [...base.slice(shift), ...base.slice(0, shift)]
-  const body = draw(rng(hashText(`${kind}:${seedText}`)), colors.map((c) => String(c).split('-')[0]), bg, width, height)
+  const body = draw(rng(hashText(`${kind}:${seedText}`)), colors.map((c) => String(c).split('-')[0]).map((c) => (ink ? under(ink, c, bg) : c)), bg, width, height)
   return svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMidYMid slice">${body}</svg>`)
 }
 

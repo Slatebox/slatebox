@@ -917,7 +917,7 @@ export function composeDeck(layout, rawDirection, { style: styleRef = null, bake
         fitFont(note.words || note.text, innerW * 0.92 - 14, innerH * 0.86, U * 2, look.fontFamily, 4, { weight: look.fontWeight || 'normal' }),
       ),
       ...(rotate ? { rotate: { rotationAngle: rotate } } : {}),
-      ...(image === 'art' ? { image: artImage({ kind: style.art, palette: style.palette, bg: style.bg, seedText: note.text, width: 800, height: 800 }), imageOrigWidth: width, imageOrigHeight: height, imageFit: 'cover' } : {}),
+      ...(image === 'art' ? { image: artImage({ kind: style.art, palette: style.palette, bg: style.bg, seedText: note.text, width: 800, height: 800, ink: look.fontColor }), imageOrigWidth: width, imageOrigHeight: height, imageFit: 'cover' } : {}),
     }
   })
   const lines = {}

@@ -5,6 +5,7 @@
 // the slate with the style on it. Pure: shared by the presenter and the server.
 import * as P from './presentationPaths.mjs'
 import { cleanBackgroundOverride } from './presentationBackground.mjs'
+import { contrastRatio } from './presentationDim.mjs'
 
 /** The marker that a build carries this module (checked against shipped bundles). */
 export const PRESENTATION_STYLES_MARKER = 'presentationStyles:v5'
@@ -17,6 +18,11 @@ const darkText = (hex) => {
 }
 const first = (color) => String(color).split('-')[0]
 const textOn = (fill, dark = '#0b1030', light = '#ffffff') => (darkText(first(fill)) ? dark : light)
+/** A note's words on its fill (both ends of a blend): the style's dark ink where that reads (4.5 to 1), else the one of the two that reads better. */
+const readsOn = (fill, dark, light = '#ffffff') => {
+  const least = (ink) => Math.min(...String(fill).split('-').map((color) => contrastRatio(ink, color)))
+  return least(dark) >= 4.5 || least(dark) >= least(light) ? dark : light
+}
 
 // Starfield, orbit rings: decoration that belongs to the whole canvas (shown on every step).
 function stars(box, unit, seed, count = 80, color = '#ffffff') {
@@ -55,7 +61,7 @@ export const STYLES = {
     skin(role, branch, palette) {
       const c = palette[branch % palette.length]
       if (role === 'root') return { grow: 1.9, vectorPath: P.blob(7, 0.1), backgroundColor: palette[4], image: 'art', fontFamily: 'Anton', fontScale: 0.44, fontColor: '#ffffff', filters: { text: 'dropShadow' } }
-      if (role === 'branch') return { vectorPath: P.blob(11 + branch, 0.12), backgroundColor: c, fontFamily: 'Space Grotesk', fontWeight: 'bold', fontScale: 0.38, fontColor: textOn(c) }
+      if (role === 'branch') return { vectorPath: P.blob(11 + branch, 0.12), backgroundColor: c, fontFamily: 'Space Grotesk', fontWeight: 'bold', fontScale: 0.38, fontColor: readsOn(c, '#0b1030') }
       return { vectorPath: P.pill, backgroundColor: '#141c4f', borderColor: c, borderWidth: 3, fontFamily: 'Space Grotesk', fontScale: 0.3, fontColor: '#eef1ff' }
     },
     line: (fromRole, branch, palette) => ({ lineColor: palette[branch % palette.length], lineWidth: fromRole === 'root' ? 7 : 3.5, lineOpacity: 0.75, lineCurviness: 0.45, showChildArrow: false }),
@@ -103,7 +109,7 @@ export const STYLES = {
     skin(role) {
       if (role === 'root') return { grow: 1.3, shape: 'circle', backgroundColor: '#d7ff3d', borderWidth: 0, fontFamily: 'Inter', fontWeight: 'bold', fontScale: 0.22, fontColor: '#000000' }
       if (role === 'branch') return { backgroundColor: 'transparent', borderWidth: 0, fontFamily: 'Inter', fontWeight: 'bold', fontScale: 0.42, fontColor: '#ffffff' }
-      return { backgroundColor: 'transparent', borderWidth: 0, fontFamily: 'Inter', fontScale: 0.32, fontColor: '#9aa0a8' }
+      return { backgroundColor: 'transparent', borderWidth: 0, fontFamily: 'Inter', fontScale: 0.32, fontColor: '#c4c9d1' }
     },
     line: (fromRole) => ({ lineColor: fromRole === 'root' ? '#d7ff3d' : '#3a3d44', lineWidth: fromRole === 'root' ? 3 : 1.5, lineCurviness: 0.25, showChildArrow: false }),
     kit: {
@@ -139,7 +145,7 @@ export const STYLES = {
     masks: ['torn', 'rect'],
     cover: true,
     skin(role) {
-      if (role === 'root') return { grow: 1.4, vectorPath: P.burst(30, 0.9, 2), backgroundColor: '#e4572e', borderWidth: 0, fontFamily: 'Fraunces', fontStyle: 'italic', fontScale: 0.25, fontColor: '#ffffff' }
+      if (role === 'root') return { grow: 1.4, vectorPath: P.burst(30, 0.9, 2), backgroundColor: '#e4572e', borderWidth: 0, fontFamily: 'Fraunces', fontStyle: 'italic', fontScale: 0.25, fontColor: '#1b1b1b' }
       if (role === 'branch') return { vectorPath: P.tab, backgroundColor: '#1b1b1b', fontFamily: 'Fraunces', fontScale: 0.4, fontColor: '#f3ede2' }
       return { backgroundColor: '#fffdf8', borderColor: '#1b1b1b', borderWidth: 1.5, fontFamily: 'Inter', fontScale: 0.28, fontColor: '#1b1b1b' }
     },
@@ -303,8 +309,8 @@ export const STYLES = {
     imagePrompt: 'A vintage travel-poster illustration',
     skin(role, branch, palette) {
       const c = palette[branch % palette.length]
-      if (role === 'root') return { grow: 1.5, vectorPath: P.pin, backgroundColor: '#e76f51', fontFamily: 'Abril Fatface', fontScale: 0.26, fontColor: '#ffffff', textOffset: { y: -10 } }
-      if (role === 'branch') return { vectorPath: P.flag, backgroundColor: c, fontFamily: 'Abril Fatface', fontScale: 0.36, fontColor: textOn(c, '#264653') }
+      if (role === 'root') return { grow: 1.5, vectorPath: P.pin, backgroundColor: '#e76f51', fontFamily: 'Abril Fatface', fontScale: 0.26, fontColor: '#14292f', textOffset: { y: -10 } }
+      if (role === 'branch') return { vectorPath: P.flag, backgroundColor: c, fontFamily: 'Abril Fatface', fontScale: 0.36, fontColor: readsOn(c, '#14292f') }
       return { vectorPath: P.ticket, backgroundColor: '#fffaf0', borderColor: c, borderWidth: 2, fontFamily: 'PT Sans', fontScale: 0.3, fontColor: '#264653' }
     },
     line: (fromRole, branch, palette) => ({ lineColor: palette[branch % palette.length], lineWidth: 4, lineDash: 'dashed', lineCurviness: 0.6, showChildArrow: false }),

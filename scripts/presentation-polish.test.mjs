@@ -10,10 +10,12 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
-import { layoutBoxes, litWithGround, slateNoteBoxes } from '../web/app/imports/ui/components/presentations/presentationDim.mjs'
+import { contrastRatio, layoutBoxes, litWithGround, slateNoteBoxes } from '../web/app/imports/ui/components/presentations/presentationDim.mjs'
 import { emphasis, stageSurface } from '../web/app/imports/ui/components/presentations/livePresenter.mjs'
 import { reconcileViewpoints } from '../web/app/imports/ui/components/presentations/buildFallbackPresentation.mjs'
-import { BAKED_DECK_VERSION, playsLook } from '../web/app/imports/ui/components/presentations/presentationBake.mjs'
+import { artImage } from '../web/app/imports/ui/components/presentations/presentationArt.mjs'
+import { STYLES } from '../web/app/imports/ui/components/presentations/presentationStyles.mjs'
+import { BAKED_DECK_VERSION, playsLook, wearStyle } from '../web/app/imports/ui/components/presentations/presentationBake.mjs'
 import { presentingPage } from '../web/app/imports/api/common/presenting.mjs'
 import { presentationName } from '../web/app/server/methods/presentationDeck.mjs'
 import { missingNotes, stageCopy } from '../web/app/imports/ui/components/presentations/stageCopy.mjs'
@@ -206,6 +208,31 @@ test('Exit shows a ring when the keys are on it, as the bar\'s buttons do', () =
   const frame = read('imports/ui/components/presentations/PresenterFrame.jsx')
   const exit = frame.slice(frame.indexOf('aria-label={exitLabel}'), frame.indexOf('{exitLabel}</Box>'))
   assert.match(exit, /'&:focus-visible': \{ outline: '2px solid currentColor'/)
+})
+
+test('the words of every note a style dresses read on its fill, 4.5 to 1, the center and the branches too; Stage\'s, thin and small on black, far more', () => {
+  for (const [id, style] of Object.entries(STYLES)) for (const role of ['root', 'branch', 'leaf']) for (let branch = 0; branch < style.palette.length; branch += 1) {
+    const skin = style.skin(role, branch, style.palette, 'a'), fill = skin.backgroundColor === 'transparent' ? style.bg : skin.backgroundColor
+    if (skin.image) continue // on a picture of its own (Voyage's center): the next test
+    for (const color of String(fill).split('-')) assert.ok(contrastRatio(skin.fontColor, color) >= 4.5, `${id}, ${role} ${branch}: ${skin.fontColor} on ${color}`)
+  }
+  assert.ok(contrastRatio(STYLES.stage.skin('leaf', 0, STYLES.stage.palette).fontColor, STYLES.stage.bg) >= 12)
+})
+
+test('Voyage\'s center: its words read on every color of its picture, whatever the note says; a picture without words keeps its colors', () => {
+  const looks = new Set()
+  for (const text of ['Launch plan', 'Help the bees', 'Our school garden', 'The year ahead', 'Bees', 'Sea trip', 'The new shop']) {
+    const around = [[100, 100], [1400, 100], [100, 900], [1400, 900]].map(([xPos, yPos], i) => ({ options: { id: `n${i}`, text: `Note ${i}`, xPos, yPos, width: 200, height: 100 } }))
+    const root = { options: { id: 'root', text, xPos: 720, yPos: 460, width: 260, height: 150 }, relationships: { associations: around.map(({ options: { id } }) => ({ id: `r-${id}`, parentId: 'root', childId: id })) } }
+    const worn = wearStyle(JSON.stringify({ options: { id: 's', name: text }, nodes: [root, ...around] }), 'voyage', { name: text }).slate
+    const { image, fontColor } = (typeof worn === 'string' ? JSON.parse(worn) : worn).nodes.find((node) => node.options.id === 'root').options
+    const colors = [...new Set(decodeURIComponent(image).match(/#[0-9a-f]{6}/g))]
+    assert.ok(colors.length >= 5, `${text}: a picture of several colors`); looks.add(colors.join())
+    for (const color of colors) assert.ok(contrastRatio(fontColor, color) >= 4.5, `${text}: ${fontColor} on ${color}`)
+  }
+  assert.ok(looks.size >= 4, 'each its own')
+  const bare = decodeURIComponent(artImage({ kind: 'planet', palette: STYLES.voyage.palette, bg: STYLES.voyage.bg, seedText: 'Bees' }))
+  assert.ok(STYLES.voyage.palette.filter((color) => bare.includes(color)).length >= 4)
 })
 
 test('presentations.update renames a presentation for its owner', () => {
