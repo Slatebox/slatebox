@@ -792,6 +792,17 @@ test('a file from an older server does not say who was turned off: the mover rea
   assert.equal(result.report.note, undefined, 'nobody was turned off, and the file says so')
 })
 
+test('what a move had to say when it went live is read later too, also once nobody waits', async () => {
+  const { sky, transfer, result, done, mover } = await withRoles({ into: true })
+  const said = 'Everybody who comes is a member of your team, without the role they had: Bob B (Admin), Carl C (Admin). You can give roles on the team page.'
+  assert.ok(done.seats.note.startsWith(said))
+  const read = async () => (await transfer.getMove(mover, result.importId)).seats
+  assert.deepEqual([(await read()).note.startsWith(said), (await read()).note.split(said).length], [true, 2], 'once')
+  const rest = await transfer.inviteMoved(mover, result.importId)
+  for (const seats of [rest.seats, await read()]) assert.deepEqual([seats.waiting, seats.note], [[], said])
+  assert.equal(sky.db.imports.docs().find((row) => row._id === result.importId).seats.note, done.seats.note, 'the answer of the confirm is kept as it was')
+})
+
 test('a team that moves as a new one keeps its roles', async () => {
   const { people, result, rolesOf, mover } = await withRoles({ into: false })
   assert.deepEqual(people, { bob: [...ROLES_THERE, 'canViewUsers'].sort(), carl: ROLES_THERE })

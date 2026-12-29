@@ -1287,6 +1287,8 @@ export function createTeamImporter({
   // asked is there only when someone was asked to join, turnedOff only when someone was turned off.
   const noneInvited = () => ({ sent: 0, needsConsent: [], mailDisabled: 0, unverified: [] })
   // Who still waits for their place in a live import, as it is now (seats.mjs).
+  // What the confirm had to say besides who waits (who left, what stays private, who had which role) stands before it.
+  const withSaid = (record, seats) => ({ ...seats, note: [record?.said, seats.note].filter(Boolean).join(' ') || null })
   async function waits(importId, orgId, invited, emails = []) {
     const rows = await db.users.find({ orgId, 'importPlaceholder.importId': importId }).toArray()
     return whoWaits(rows, { invited, mailHere: mailHere(), emails, now: now() })
@@ -1567,12 +1569,13 @@ export function createTeamImporter({
     // (who left meanwhile is no member, so there is no role to give them)
     const gone = new Set(plan.existing.filter((seat) => seat.left).map((seat) => seat.email))
     const roles = into && rolesWords(plan.roles?.filter((had) => !gone.has(had.email)))
-    if (roles) seats.note = [roles, seats.note].filter(Boolean).join(' ')
     const left = leftWords(plan.existing.filter((seat) => seat.left).map((seat) => `${seat.left} (${seat.email})`))
     const shut = privateWords((await get(importId)).stayPrivate)
-    if (left || shut) seats.note = [left, shut, seats.note].filter(Boolean).join(' ')
+    // kept beside the seats: who still waits is counted again whenever the move is read, and this stays true (withSaid)
+    const said = [left, shut, roles].filter(Boolean).join(' ')
+    Object.assign(seats, withSaid({ said }, seats))
     const library = await submitLibrary(importId)
-    await finish({ orgId: team, invited, seats, settings, library })
+    await finish({ orgId: team, invited, seats, settings, library, ...(said && { said }) })
     return { importId, state: 'confirmed', teamId: team, merged: Boolean(into), seats, settings, invited, library }
   }
 
@@ -1596,7 +1599,7 @@ export function createTeamImporter({
   /** Who waits for their place in a live import now: { waiting, note }. */
   async function whoStillWaits(importId, emails) {
     const record = await get(importId)
-    return record?.state === 'confirmed' ? waits(importId, record.orgId, record.invited || {}, emails) : null
+    return record?.state === 'confirmed' ? withSaid(record, await waits(importId, record.orgId, record.invited || {}, emails)) : null
   }
 
   // Invites the people of a confirmed import that nobody invited yet (the mover said "later").
@@ -1620,7 +1623,7 @@ export function createTeamImporter({
       ...(was.joined && { joined: was.joined }),
     }
     await db.imports.updateOne({ _id: importId }, { $set: { invited, updatedAt: new Date(now()) } })
-    return { importId, state: 'confirmed', invited, now: fresh, seats: await waits(importId, record.orgId, invited) }
+    return { importId, state: 'confirmed', invited, now: fresh, seats: withSaid(record, await waits(importId, record.orgId, invited)) }
   }
 
   /**
