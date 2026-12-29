@@ -202,10 +202,10 @@ export function fakeStorage(entries = new Map()) {
 
 /**
  * Runs the page's script against the served HTML. base: the server's origin (the script's fetches are relative);
- * path and hash: the address. → { document, window, calls (every fetch: url, method, headers, body), history,
+ * path and hash: the address. app: a fake Slatebox app bridge. → { document, window, calls (every fetch: url, method, headers, body), history,
  * close() }.
  */
-export function runPhonePage({ html, script, base, path, hash = '', storage = fakeStorage() }) {
+export function runPhonePage({ html, script, base, path, hash = '', storage = fakeStorage(), app = null }) {
   const document = {
     activeElement: null,
     visibilityState: 'visible',
@@ -233,6 +233,8 @@ export function runPhonePage({ html, script, base, path, hash = '', storage = fa
     TextDecoder: globalThis.TextDecoder,
     AbortController: globalThis.AbortController,
     addEventListener() {},
+    // app: stands in for the Slatebox app's WebView bridge (window.ReactNativeWebView), { postMessage(text) }.
+    ...(app && { ReactNativeWebView: app }),
   }
   const sandbox = {
     window,

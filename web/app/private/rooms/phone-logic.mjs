@@ -10,6 +10,8 @@
 //                       backoff (jittered reconnects)
 //   what to show        screenModel (view + my answer → the screen), inputOf, responseOf, answerText, mineOf
 //   checks and copy     checkAnswer, checkQuestion, checkNickname, sortQuestions, reactionAllowed, errorText
+//   the Slatebox app    appMoment (a question opened, results revealed: the app's haptics), appMessage (what the
+//                       page tells the app it runs in: never a token, an answer or a name)
 
 export const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 export const CODE_LENGTH = 6
@@ -284,6 +286,32 @@ export function screenModel({ view, mine = null, editing = false } = {}) {
     }
   }
   return { screen: 'closed', key: base + 'closed', heading, caption, mine: mine ? answerText(activity, mine) : null, text: 'Answers are closed. Look up at the screen.' }
+}
+
+// ── The Slatebox app ────────────────────────────────────────────────────────────────────────────────────────
+
+/** From one view to the next → 'open' (a question opened), 'revealed' (its results came in) or null. */
+export function appMoment(before, after) {
+  const next = after && after.activity
+  if (!next || (after && after.status === 'ended')) return null
+  const prev = before && before.activity
+  const sameActivity = prev && prev.id === next.id
+  if (next.status === 'open' && !(sameActivity && prev.status === 'open')) return 'open'
+  if (next.status === 'revealed' && !(sameActivity && prev.status === 'revealed')) return 'revealed'
+  return null
+}
+
+/**
+ * What the page tells the Slatebox app it runs in (a WebView), as JSON: the room's id and code (the app keeps its
+ * recent rooms), and moments. Never the seat token, an answer, a question or a name.
+ */
+export function appMessage(type, fields) {
+  const f = fields || {}
+  const out = { source: 'slatebox-room', type: String(type) }
+  if (typeof f.roomId === 'string') out.roomId = f.roomId
+  if (typeof f.code === 'string') out.code = f.code
+  if (f.moment === 'open' || f.moment === 'revealed') out.moment = f.moment
+  return JSON.stringify(out)
 }
 
 // ── Checks and copy ─────────────────────────────────────────────────────────────────────────────────────────

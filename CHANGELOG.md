@@ -20,6 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Added
+
+- **A live session tells the phone app what happens in it.** In the coming phone app the phone buzzes when a question opens or the results
+  come in, and a session that ended leaves the app's list.
+
 ### Changed
 
 - **Your agent can take back its own edit for three days.** After that it says that it is too late, and changes nothing. A page that was

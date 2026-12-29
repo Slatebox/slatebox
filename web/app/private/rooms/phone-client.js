@@ -2,6 +2,9 @@
 // nonce script (server/rooms/phone-page.mjs). Plain DOM: real buttons and form controls, one polite live region for
 // status changes, focus on each new screen's heading. It talks only to this server's /j/api, and keeps one thing:
 // the seat (readSeat/saveSeat), removed when it runs out, the room ends or the person leaves.
+//
+// In the Slatebox app (a WebView with window.ReactNativeWebView) the page also tells the app which room it is in
+// and when a question opens, results come in or the room ends (appMessage). The seat token never leaves the page.
 
 var API = '/j/api'
 var LOGIN_TOKEN_KEY = 'Meteor.loginToken'
@@ -184,6 +187,18 @@ function useRoom(info) {
   }
 }
 
+// ── The Slatebox app ────────────────────────────────────────────────────────────────────────────────────────
+
+function toApp(type, fields) {
+  var bridge = window.ReactNativeWebView
+  if (!bridge || typeof bridge.postMessage !== 'function') return
+  try {
+    bridge.postMessage(appMessage(type, fields))
+  } catch (e) {
+    /* the app is gone */
+  }
+}
+
 function join(loginToken) {
   busy(true)
   joinError.textContent = ''
@@ -332,6 +347,7 @@ function showName(view) {
 
 function showEnded() {
   stop()
+  toApp('ended', { roomId: state.roomId || undefined, code: state.code || undefined })
   dropSeat(store, state.code)
   state.token = null
   joinScreen.hidden = true
@@ -393,6 +409,7 @@ function enterRoom(view) {
   if (view) setView(view)
   else renderAnswer()
   follow()
+  toApp('room', { roomId: state.roomId, code: state.code })
 }
 
 function pickTab(tab) {
@@ -410,6 +427,8 @@ function setView(view) {
   // latest one received is the one shown.
   var old = state.view
   if (!old || !old.activity || !view.activity || old.activity.id !== view.activity.id) state.editing = false
+  var moment = old ? appMoment(old, view) : null
+  if (moment) toApp('moment', { roomId: state.roomId, moment: moment })
   state.view = view
   if (view.status === 'ended') return showEnded()
   renderAnswer()
