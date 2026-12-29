@@ -46,6 +46,8 @@ const TWO = {
   'he goes offline as he has written, and comes back first': (gap) => [s(3000, 'ana', 'offline'), s(1500, 'ben', 'writes', { id: 'c', to: 'his' }), s(gap % 50, 'ben', 'offline'), s(400, 'ana', 'writes', { id: 'c', to: 'hers' }), s(1000, 'ben', 'online'), s(3000, 'ana', 'online')],
   // (her page never has the room: it saves, and closes. His shows the room's words, and his next save of anything brings them along)
   'hers never reach the room, and he opens the slate again and moves another note; she comes back later': (gap) => [s(3000, 'ana', 'room away'), s(1500, 'ben', 'writes', { id: 'c', to: 'his' }), s(1500, 'ben', 'closes'), s(gap, 'ana', 'writes', { id: 'c', to: 'hers' }), s(4000, 'ana', 'closes'), s(5000, 'ben', 'open'), s(20000, 'ben', 'moves', { id: 'b' }), s(9000, 'ana', 'open')],
+  // (his words are stored and never reach the room, and his own page, opened again, brings hers along with its next save)
+  'his never reach the room, she had not read them, and his own page passes hers on as he opens the slate again': (gap) => [s(3000, 'ben', 'room away'), s(1500, 'ana', 'writes', { id: 'c', to: 'hers' }), s(gap, 'ben', 'writes', { id: 'c', to: 'his' }), s(4000, 'ben', 'closes'), s(5000, 'ben', 'open'), s(20000, 'ben', 'moves', { id: 'b' })],
   'the same, and hers are the older ones, on a slow line': (gap) => [s(3000, 'ana', 'room away'), s(10, 'ana', 'slow line', { n: 2500 }), s(1500, 'ana', 'writes', { id: 'c', to: 'hers' }), s(gap % 390, 'ben', 'writes', { id: 'c', to: 'his' }), s(1000, 'ben', 'closes'), s(9000, 'ana', 'closes'), s(5000, 'ben', 'open'), s(20000, 'ben', 'moves', { id: 'b' }), s(9000, 'ana', 'open')],
 }
 await warm(4)
@@ -60,6 +62,14 @@ if (!process.env.KINDS) for (const [how, of] of Object.entries(TWO)) for (const 
   const asked = out.told.filter(({ words }) => words.includes(lost)).map(({ user }) => user)
   assert.equal(asked.filter((user) => user === out.tally.words[0][0]).length, 1, 'told once')
   if (how === 'his page is there') assert.deepEqual(asked, [out.tally.words[0][0]], 'and nobody else, for his page has said that it asks')
+})
+// She had read his words and wrote over them while her page had no line to the room; it never heard of hers. Whoever opens the slate next
+// shows what is stored, and nobody is asked: nothing was written at the same time.
+for (const [name, more] of [['he only looks', []], ['he moves another note', [s(9000, 'ben', 'moves', { id: 'b' })]]]) test(`newer words that the room never had are shown by every page that opens the slate, ${name}`, async () => {
+  const out = await play({ seed: 1, start: ['ben', 'ana'], steps: [s(3000, 'ben', 'writes', { id: 'c', to: 'his' }), s(4000, 'ana', 'room away'), s(1500, 'ben', 'closes'), s(1500, 'ana', 'writes', { id: 'c', to: 'hers, newer' }), s(4000, 'ana', 'closes'), s(5000, 'ben', 'open'), ...more, s(9000, 'ana', 'open')] }, { diary: true })
+  assert.deepEqual([...new Set(Object.values(out.ends).map((all) => all['c text']))], ['hers, newer'])
+  assert.deepEqual(out.told.map(({ user, what, words }) => [user, what, words]), [])
+  assert.deepEqual([out.broke, out.undrawn].map((all) => all ?? null), [null, null])
 })
 for (const kind of Object.keys(KINDS)) if (!process.env.KINDS || process.env.KINDS.split('|').includes(kind)) test(`by chance, ${kind}: whoever loses the last words they typed hears of it`, async (t) => {
   const sum = { plays: 0, own: 0, seen: 0, back: 0, other: [], kept: [], nobody: [], stands: [], apart: [], broke: [] }

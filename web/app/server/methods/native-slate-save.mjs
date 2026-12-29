@@ -156,6 +156,8 @@ export async function saveNativeSlate({ slates, saveCore, replaced = null, resto
   let overKept = []
   // ... on the slate as it was, which is kept for whoever wrote them: a page that closes reads no answer (slate-versions/core.mjs keepFor).
   let under = null
+  // Words this page only passed others over are kept now: some may be this person's own, and the page asks (slates.open wordsGone).
+  let asksGone = false
   // `behind`: the version put back that this save was stored on and its page doesn't have (heard-changes.mjs).
   let behind = 0
   // `notTaken`: what that version changed, and this page had changed before it knew (restored-notes.mjs).
@@ -163,8 +165,8 @@ export async function saveNativeSlate({ slates, saveCore, replaced = null, resto
   // The slate's revision as this save left it, for a page that asks.
   let revisionNow = null
   let storedAs
-  const said = () => ({ ...(refused && { refused: refused.message }), ...(left.length && { left }), ...(apart.length && { apart }), ...(stood.length && { stood }), ...(over.length && { over }), ...(overKept.length && { overKept }), ...(behind && { behind }), ...(notTaken && { notTaken }), ...(revisionNow !== null && { revision: revisionNow, ...(storedAs !== undefined && { own: storedAs }) }) })
-  const answered = at => (refused || left.length || apart.length || stood.length || over.length || behind || revisionNow !== null ? { savedAt: at, ...said() } : at)
+  const said = () => ({ ...(refused && { refused: refused.message }), ...(left.length && { left }), ...(apart.length && { apart }), ...(stood.length && { stood }), ...(over.length && { over }), ...(overKept.length && { overKept }), ...(asksGone && { asksGone }), ...(behind && { behind }), ...(notTaken && { notTaken }), ...(revisionNow !== null && { revision: revisionNow, ...(storedAs !== undefined && { own: storedAs }) }) })
+  const answered = at => (refused || left.length || apart.length || stood.length || over.length || asksGone || behind || revisionNow !== null ? { savedAt: at, ...said() } : at)
   let board = await slates.findOne({ _id: id }, { projection })
   if (!board) {
     if (!user?._id || typeof snapshot.shareId !== 'string' || !snapshot.shareId) throw denied()
@@ -322,9 +324,11 @@ export async function saveNativeSlate({ slates, saveCore, replaced = null, resto
       } })
     refused = saved?.refused
     // (the save stands already; its answer waits a moment for this, and what is not known by then is not said)
-    // (and the words that others' went over, passed on by this page: kept for their writer too, and nothing of it is said here)
-    const [told, passed] = [over.map(({ options }) => options.id), saved?.repeated ? [] : weighed?.passed ?? []]
-    if ((told.length || passed.length) && saved?.saved && keepFor) overKept = (await inAMoment(keepFor(under, [...new Set([...told, ...passed])], user?._id ?? null))).filter((id) => told.includes(id))
+    if (over.length && saved?.saved && keepFor) overKept = await inAMoment(keepFor(under, over.map(({ options }) => options.id), user?._id ?? null))
+    // (and the words that others' went over, passed on by this page: kept for their writer too, also where that is this very person, who
+    // wrote them on a page whose line to the room was down. All that is said of it here: something was kept. The page asks what of it is theirs)
+    const passed = saved?.repeated ? [] : (weighed?.passed ?? []).filter((one) => !over.some(({ options }) => options.id === one))
+    if (passed.length && saved?.saved && keepFor) asksGone = (await inAMoment(keepFor(under, passed, null))).length > 0
     if (request.asksRevision === true && Number.isInteger(saved?.revision)) {
       revisionNow = saved.revision
       // (nothing stored now: that revision may be a teammate's. Of a save sent twice, the one it was taken as)

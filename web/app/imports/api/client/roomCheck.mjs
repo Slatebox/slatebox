@@ -38,7 +38,7 @@ const pause = ms => new Promise((resolve) => { setTimeout(resolve, ms) })
  *   drawn()  waited for once the room is drawn, before anything is asked
  * Resolves `done` once the page is right, or nothing can be learned; its saves go on saying what is still open.
  */
-export function checkRoom(slate, { exported, ask, typed, onStored = () => {}, drawn = async () => {}, again = ASK_AGAIN_MS }) {
+export function checkRoom(slate, { exported, ask, typed, writing = () => null, onStored = () => {}, drawn = async () => {}, again = ASK_AGAIN_MS }) {
   const engine = () => slate.v2 ?? slate
   const live = () => slate.collab ?? slate.v2?.collab
   let stopped = false
@@ -80,7 +80,8 @@ export function checkRoom(slate, { exported, ask, typed, onStored = () => {}, dr
     if (stopped) return
     await drawn()
     if (stopped) return
-    open = differing(slate.saveBase, exported(), typed())
+    // (words go with which writing of the room they are: stored ones whose writer had read it came after it, late-words.mjs wroteAfter)
+    open = differing(slate.saveBase, exported(), typed()).map((one) => { const at = one.path === 'options.text' && one.value !== 'null' ? writing(one.id, JSON.parse(one.value)) : null; return at ? { ...one, at } : one })
     for (let tries = 0; open.length && !stopped; tries += 1) {
       const answer = await ask(open).catch(() => undefined) // eslint-disable-line no-await-in-loop
       if (stopped) return

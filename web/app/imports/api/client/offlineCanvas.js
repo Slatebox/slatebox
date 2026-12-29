@@ -36,7 +36,7 @@ import { savesWaiting } from './connectionWatch'
 import { deviceSlates, deviceUserId, forgetOwnName, getOpenPage, hasIndexedDB, setLeavingAsks, setOpenPage, signingOut } from './offlineDevice'
 import { picturesGone } from './picturesGone.mjs'
 import { inTurn, putMineBack, replaceInOwnStep, restoredNotice } from './replaceSlate.mjs'
-import { readUpTo, roomTimeOf, drawnOn, drewRestored, drewSaves, exportForSave, gaveWords, lastWords, nameSave, overtakenDone, overtakenOn, ownOn, savedJson, sayOffered, sayUnder, unansweredFor, undoLeft, undoStays, whenLeftOut } from './saveSlateLite'
+import { readUpTo, roomTimeOf, roomWriting, drawnOn, drewRestored, drewSaves, exportForSave, gaveWords, lastWords, nameSave, overtakenDone, overtakenOn, ownOn, savedJson, sayOffered, sayUnder, unansweredFor, undoLeft, undoStays, whenLeftOut } from './saveSlateLite'
 import { dialogOpen } from '../common/dialog-open.mjs'
 import { namesOf } from '../common/heard-changes.mjs'
 import { stampsOf } from '../common/last-said.mjs'
@@ -521,6 +521,8 @@ export function followDrawing(key, slate, ignore = () => false) {
       placeOf(key).replaced?.(asks, false, keptAll(asks, kept))
     }, HEARD_MS)
   }
+  // Words that this page only passed others over may be this person's own, written where the live room never heard of them.
+  slate.asksGone = () => placeOf(key).askGone?.() // eslint-disable-line no-param-reassign
   // Notes this person deleted that the server did not have yet (a teammate had just added them): that save took nothing off, and the
   // teammate's, stored after it, brings the note. It is said once more a little later, if the note is still gone here then.
   const early = new Map() // note id -> when it is said again
@@ -764,6 +766,7 @@ export function watchRoom(key, slate, ask, reopen) {
     ask,
     drawn: () => dropStrayBubbles(slate, reopen, page => exportForSave(page).nodes ?? []),
     typed: () => editsOf(key).state.own,
+    writing: (id, words) => roomWriting(slate, id, words),
     onStored: (values) => { place.entries = place.entries.map(entry => (entry.unchecked ? { ...entry, slate: withValues(entry.slate, values) } : entry)) },
   })
   place.checked = done

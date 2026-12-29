@@ -796,6 +796,8 @@ function writingOf(slate, id, words, brought) {
   // (a teammate's words, saved from here: what this page heard is not what their writer had read)
   return isStamp(at) ? { at, ...(!isHere(slate, at[1]) && { second: true }) } : null
 }
+/** The live room's writing of these words in a note, [time, writer], or null. */
+export const roomWriting = (slate, id, words) => writingOf(slate, id, words, () => broughtBy(roomOf(slate)))?.at ?? null
 // Words the server said it has instead of a page's (`stood`), that this page did not show: note -> those words, as text.
 const unseen = new WeakMap()
 const notShown = (slate, stood) => {
@@ -1101,6 +1103,7 @@ const send = async (options) => {
   }
   if (early.length) slate.deletedEarly?.(early)
   if (Array.isArray(result?.over)) slate.wentOver?.(result.over, result.overKept)
+  if (result?.asksGone === true) slate.asksGone?.()
 
   return keepProof ? result : true
 }

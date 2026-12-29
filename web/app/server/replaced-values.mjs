@@ -7,6 +7,7 @@ import { createHmac, hkdfSync } from 'node:crypto'
 import { wroteWords } from './slate-save-core.mjs'
 import { propertiesOf, shortOf } from '../imports/api/common/slate-save-patch.mjs'
 import { CHECKED, checkedName, checkedOf, ROOM_LIMITS } from '../imports/api/common/room-check.mjs'
+import { wroteAfter } from './common/late-words.mjs'
 import { protectedOptions } from '../imports/api/common/protected-options.mjs'
 import { nears, withoutLinesTo } from '../imports/api/common/undone-notes.mjs'
 
@@ -111,7 +112,10 @@ export function createReplacedValues({ masterKey = null, runs = null, savesAfter
   /** What a page asks as it opens: `roomSays`, the values it shows that differ from what it loaded. Answers the stored ones to show instead. */
   async function storedInstead(slate, roomSays, gone = null) {
     const stored = valuesIn(slate)
-    return (gone ?? await among(slate, askedOf(roomSays))).flatMap(({ id, path, value }) => {
+    const asked = askedOf(roomSays), old = gone ?? await among(slate, asked)
+    // (and words whose newer ones the room never had: their writer's line to it was down, and a page has no other way to know)
+    const missed = asked.filter((one) => one.path === 'options.text' && wroteAfter(slate, one.id, one.at) && !old.some(({ id, path }) => id === one.id && path === one.path))
+    return [...old, ...missed].flatMap(({ id, path, value }) => {
       if (!stored.has(id)) return []
       const now = stored.get(id)[path] ?? 'null'
       return same(now, value) ? [] : [{ id, path, value: now }]

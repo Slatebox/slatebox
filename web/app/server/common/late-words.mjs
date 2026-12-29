@@ -50,6 +50,15 @@ const knownOf = (touches, id) => {
   const last = known(touches, id), self = last?.second ? saidSelf(touches, id, last.at) : null
   return self ? { ...last, heard: together(last.heard, self.heard), self: true } : last
 }
+/**
+ * Whether the words the slate holds in this note came after these (`at`: the live room's writing of the words a page shows): their
+ * writer had read them. The room missed the newer ones, and has nobody left to say them.
+ */
+export function wroteAfter(current, id, at) {
+  if (!isStamp(at)) return false
+  const theirs = knownOf(current?.recentTouches ?? [], id)
+  return Boolean(theirs) && !theirs.at.every((part, i) => part === at[i]) && hadRead(theirs, at)
+}
 /** Whether whoever wrote the words a save says (`said`: its request.wordsAt) had read the ones the slate holds there. `path`: one of theirs. */
 export function readStored(current, id, said, path = TEXT) {
   const mine = WORDS.includes(path) && said && typeof said === 'object' && Object.hasOwn(said, id) ? readTimes(said[id]) : null
