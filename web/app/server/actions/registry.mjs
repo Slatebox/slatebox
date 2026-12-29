@@ -10,6 +10,7 @@ import { validate } from './schema.mjs'
 import { principalFromVisitor } from './principal.mjs'
 import { audit as auditRecorder, withAuditContext } from '../audit/recorder.mjs'
 import { aboutOf, workOn, workOnNothing } from '../teams/working-on.mjs'
+import { waitsForTeam } from '../teams/named-team.mjs'
 import { slateTarget, specProblem } from '../audit/action-specs.mjs'
 import { APPS } from '../mcp/slate-view.mjs'
 import { agentPolicyRefusal, isOutsideClient, policyProblem } from '../agent-policy/hooks.mjs'
@@ -23,7 +24,7 @@ export const NO_CALLER = 'A valid Slatebox API token or sign-in is required.'
 // The slate an action loaded by something else than its id (a room's code): its rules hold as if it had been named.
 const aboutResource = (resource) => aboutOf({ shareId: resource?.shareId ?? resource?.slate?.shareId, slateId: resource?.slateId })
 // Every slate and project a call names: moving a slate into a project is a change in both.
-const namedPlaces = (input) => ['shareId', 'slateId', 'projectId'].map((key) => aboutOf({ [key]: input[key] })).filter(Boolean)
+const namedPlaces = (input) => [...['shareId', 'slateId', 'projectId'].map((key) => aboutOf({ [key]: input[key] })), aboutOf({ shareId: input.targetShareId })].filter(Boolean)
 const samePlace = (a, b) => Object.entries(a).every(([key, value]) => b?.[key] === value)
 
 export const CONTRACT_VERSION = '1.0'
@@ -491,6 +492,17 @@ export function createRegistry({
       workOn({ shareId, slateId, projectId }, () => runAction(context, caller, id, rawInput, options)))
   }
 
+  // A token whose person has another team open does nothing until they are back in its own: said with that team's name, before
+  // anything is read or kept. It counts toward the limit like any call, so a client that keeps asking is slowed.
+  async function refuseWaiting(principal, counted = false) {
+    if (!principal.waits) return
+    const limit = !counted && limiter ? await limiter.take(principal, {}) : null
+    if (limit && !limit.allowed) throw problem(429, 'rate_limited', 'Too many requests. Wait and retry.', { retryAfter: limit.resetSeconds })
+    const connected = principal.oauth === true
+    const team = deps.teamOfApps ? await deps.teamOfApps({ userId: principal.userId, orgId: principal.teamId }).catch(() => null) : null
+    throw problem(409, 'team_switched', waitsForTeam({ connected, team: team?.name }))
+  }
+
   async function runAction(context, caller, id, rawInput = {}, { idempotencyKey, projectKey = null, teamId, inPage = false, file = null, ownPage = false, asSeen = false, fence = null } = {}) {
     const action = byId.get(id)
     if (!action) throw problem(404, 'unknown_action', 'There is no such action.')
@@ -508,6 +520,7 @@ export function createRegistry({
             retryAfter: meta.rateLimit.resetSeconds,
           })
       }
+      await refuseWaiting(principal, true)
       // A plain object only: a borrowed prototype would let fields arrive without being declared.
       const proto = rawInput && typeof rawInput === 'object' ? Object.getPrototypeOf(rawInput) : undefined
       if (proto !== Object.prototype && proto !== null)
@@ -649,7 +662,9 @@ export function createRegistry({
   // the caller may not make at all. An input run would refuse is left to run.
   async function reaches(caller, id, rawInput = {}) {
     const action = byId.get(id)
-    if (!action?.load) return
+    if (!action) return
+    if (caller) await refuseWaiting(caller)
+    if (!action.load) return
     const principal = admit(action, caller)
     const { mode: _ignored, ...input } = rawInput && typeof rawInput === 'object' ? rawInput : {}
     for (const [name, schema] of Object.entries(action.input.properties))
@@ -665,6 +680,7 @@ export function createRegistry({
     if (!action) throw problem(404, 'unknown_action', 'There is no such action.')
     const principal = admit(action, caller)
     refuseGated(action)
+    await refuseWaiting(principal)
     if (action.load && action.mounts.http && pathParams(action.mounts.http.path).includes('shareId'))
       await action.load(principal, { ...params }, { action, deps, mode: 'save', now, idempotencyKey: null, resource: null })
   }
@@ -675,6 +691,7 @@ export function createRegistry({
     const action = byId.get(id)
     if (!action?.peek) return null
     const principal = admit(action, caller)
+    await refuseWaiting(principal, true) // (the run that follows counts it)
     refuseGated(action, principal, rawInput)
     const { mode: _ignored, ...input } = rawInput && typeof rawInput === 'object' ? rawInput : {}
     for (const [name, schema] of Object.entries(action.input.properties))

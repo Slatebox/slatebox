@@ -198,7 +198,7 @@ const shut = async () => {
   await db.projects.updateOne({ _id: 'pA' }, { $set: { members: [], rootId: 'pA', parentId: null, depth: 0, sharingRevision: 1 } })
 }
 const changesOfTokens = () => registry.list().filter((a) => a.kind === 'write' && !a.readOnly && a.toolset !== 'exec' && a.principals?.includes('agent'))
-const PLACES = { shareId: ['sharesheet', 'sharesheex'], slateId: ['sheet', 'sheex'], projectId: ['pA', 'pX'] }
+const PLACES = { shareId: ['sharesheet', 'sharesheex'], targetShareId: ['sharesheet', 'sharesheex'], slateId: ['sheet', 'sheex'], projectId: ['pA', 'pX'] }
 // a call's required fields, filled in as plainly as its schema asks
 const filled = (schema, key) => {
   if (schema?.enum) return schema.enum[0]
@@ -297,6 +297,32 @@ test('undoing a recipe\'s run is a change on its slates: every team of theirs is
   assert.deepEqual([await press(), undone, [...new Set(blocked)]], ['policy_blocked', 0, ['A/outsideClients']])
   await inB('C')
   assert.deepEqual([await press(), undone], ['done', 1])
+})
+
+test('a recipe\'s own id, its webhook\'s, permission\'s or waiting change\'s, and a slate a library item goes beside: that team is asked too', async () => {
+  const { recipeActions } = await import('../enterprise/server/recipes/actions.mjs')
+  const { createRegistry } = await import('../web/app/server/actions/registry.mjs')
+  const reached = []
+  const service = new Proxy({}, { get: (_, name) => async () => { if (name === 'placeOf') return { projectId: 'pA' }; reached.push(name); return {} } })
+  const scopes = [...new Set([...API_TOKEN_SCOPES, 'recipes:read', 'recipes:write', 'recipes:grant'])]
+  const recipes = createRegistry({ scopes, actions: recipeActions(() => service), deps, idempotency: null, limiter: null })
+  const NAMED = ['instanceId', 'hookId', 'grantId', 'cardId']
+  let asked = 0
+  for (const action of recipes.list().filter((one) => one.kind === 'write' && !one.readOnly && one.principals.includes('agent') && NAMED.some((key) => one.input.properties[key]))) {
+    for (const key of NAMED.filter((one) => action.input.properties[one])) for (const on of ['A', 'C']) {
+      await inB(on); reached.length = 0
+      const fields = action.input.properties
+      const input = { ...Object.fromEntries((action.input.required || []).map((name) => [name, filled(fields[name], name)])), [key]: 'x'.repeat(12), ...(fields.component && { component: 'cmp:web' }), ...(fields.projectId && { projectId: 'pB' }) }
+      const said = await recipes.run({ ...await token('bo', 'B'), scopes }, action.id, input).then(() => 'done', (e) => code(e))
+      assert.deepEqual([said, [...new Set(blocked)]], on === 'A' ? ['policy_blocked', ['A/outsideClients']] : ['done', []], `${action.id} ${key} ${on}`)
+      assert.equal(reached.length, on === 'A' ? 0 : 1, action.id)
+      asked += 1
+    }
+  }
+  assert.ok(asked >= 30, `${asked} asked`)
+  const beside = async (on) => { await inB(on); return registry.run(await token('bo', 'B'), 'library.fork', { itemId: 'nosuchitem1', targetShareId: 'sharesheet' }, PLAN_KEY()).then(() => 'done', (e) => code(e)) }
+  assert.deepEqual([await beside('A'), [...new Set(blocked)]], ['policy_blocked', ['A/outsideClients']])
+  assert.notEqual(await beside('C'), 'policy_blocked')
 })
 
 test('work on nothing in particular keeps the slate that was named around it, however deep', async () => {

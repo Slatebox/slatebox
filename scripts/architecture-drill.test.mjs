@@ -84,7 +84,7 @@ test('architecture.drill is one registry action (MCP tool, HTTP route, CLI and c
   assert.deepEqual(action.mounts.http, { method: 'POST', path: '/recipes/{instanceId}/architecture/drill', operationId: 'drillArchitecture' })
   assert.deepEqual(action.principals, ['person', 'agent'])
   const principal = { userId: 'ana' }
-  const answer = await action.handler(principal, { instanceId: 'i1', component: 'cmp:acme/platform:api:billing' })
+  const answer = await action.handler(principal, { instanceId: 'i1', component: 'cmp:acme/platform:api:billing' }, { mayChange: async () => {} })
   assert.deepEqual(answer, { status: 200, body: { runId: 'r1', state: 'queued' } })
   // the same call the app's own button makes
   assert.deepEqual(calls, [[principal, 'i1', { component: 'cmp:acme/platform:api:billing', reason: undefined }]])

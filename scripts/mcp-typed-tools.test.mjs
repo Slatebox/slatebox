@@ -218,9 +218,11 @@ const refusal = () => Object.assign(new Error('Not here.'), { status: 404, code:
 // A service that records the method each action called and with what, then refuses: the refusal reaching the
 // caller with its own code is the action's handler answering.
 function recordingService() {
-  const calls = []
-  const service = new Proxy({}, { get: (_, name) => typeof name === 'string' ? async (...args) => { calls.push([name, ...args]); throw refusal() } : undefined })
-  return { calls, service }
+  // placeOf: which team a recipe named by its own id is in, asked before the action itself (scripts/slate-team-rules.test.mjs); none here
+  const calls = [], places = []
+  const service = new Proxy({}, { get: (_, name) => name === 'placeOf' ? async (_who, input) => { places.push(input); return null }
+    : typeof name === 'string' ? async (...args) => { calls.push([name, ...args]); throw refusal() } : undefined })
+  return { calls, places, service }
 }
 
 async function apiWorld(t, principal) {
@@ -272,6 +274,7 @@ test('the 12 action ids no test named: each runs once, through /api/v1 where it 
     assert.ok(action, id)
     assert.deepEqual([action.mounts.http.method, '/api/v1' + action.mounts.http.path.replace(/\{(\w+)\}/g, (_, k) => ({ hookId: HOOK, runId: RUN, instanceId: INSTANCE, shareId: SHARE, noteId: NOTE })[k])], [method, '/api/v1' + path], id)
     recipes.calls.length = 0
+    recipes.places.length = 0
     const answer = await send(method, path, body)
     assert.equal(answer.status, 404, `${id}: ${JSON.stringify(answer.body)}`)
     assert.equal(answer.body?.error?.code ?? answer.body?.code, 'not_found', `${id}: ${JSON.stringify(answer.body)}`)
@@ -280,6 +283,9 @@ test('the 12 action ids no test named: each runs once, through /api/v1 where it 
     assert.equal(name, serviceMethod, id)
     assert.equal(principal.userId, 'owner', id)
     if (args) assert.deepEqual(rest.slice(0, args.length), args, id)
+    // (a read changes nothing, so no team is asked)
+    const own = method === 'GET' ? null : path.includes(HOOK) ? { hookId: HOOK } : path.includes(INSTANCE) ? { instanceId: INSTANCE } : null
+    assert.deepEqual(recipes.places, own ? [own] : [], `${id}: which team it is in`)
   }
   // recipes.preview takes a recipe and what it runs on in its body: an empty body is the action's own refusal
   recipes.calls.length = 0

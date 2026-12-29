@@ -687,7 +687,9 @@ export function mountActions(app) {
     authenticate: async (req) => {
       const integrations = await integrationClients.enabled()
       const audiences = apiAudiences({ origin: Meteor.settings.public?.baseUrl || Meteor.absoluteUrl(), viewer, integrations })
-      const principal = principalFromToken(await apiTokenService.authenticateApiRequest(req, { audience: Object.keys(audiences) }), { audiences })
+      const principal = principalFromToken(await apiTokenService.authenticateApiRequest(req, { audience: Object.keys(audiences), waiting: true }), { audiences })
+      // the phone app asks its person to sign in again, which gives it the team they have open
+      if (principal?.waits && principal.firstParty) return null
       // The phone app's token works only while phones are on: turning them off ends its access at the next request.
       return phonesGate(principal, phonesOn)
     },

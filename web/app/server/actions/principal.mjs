@@ -58,6 +58,8 @@ export function principalFromToken(authenticated, { audiences = null } = {}) {
     // the team the token was made in (null: none; absent on one from before tokens kept it), for the actions on the
     // person's current team (teams/named-team.mjs)
     ...(token.orgId !== undefined && { teamId: token.orgId }),
+    // its person has another team open: refused in words, before anything is read (registry.mjs refuseWaiting)
+    ...(authenticated.waits && { waits: true }),
     scopes: [...(token.scopes || [])],
     // A connected app's token (server/oauth): it can sign the person in again for more scopes.
     ...(token.kind === 'oauth' && { oauth: true }),

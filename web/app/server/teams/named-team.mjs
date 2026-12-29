@@ -25,6 +25,15 @@ export function noTeamYet({ app = false, connected = app, team = null, why = nul
 }
 
 /**
+ * What a token is told while its person has another team open. It never says that another one is: the team's admins may
+ * read what its agents were told.
+ */
+export function waitsForTeam({ connected = false, team = null } = {}) {
+  const name = team || 'the team it was made in'
+  return `This ${connected ? 'connection' : 'token'} works in ${name}. Open ${team || 'that team'} in Slatebox, then ask again.`
+}
+
+/**
  * current: the person's current team (users.orgId) as the caller has just read it: the action goes on with that same
  * read. named: the team the caller named; undefined when it named none. → the team, or null for a person in no team.
  * Throws refuse(code, message) otherwise. here: the page is not the team's.

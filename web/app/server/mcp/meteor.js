@@ -62,14 +62,14 @@ export function mountMcp(app) {
     manifest: listedManifest(exec.manifest, registry.turnedOn),
     tools: renderExecTool(listedManifest(exec.manifest, registry.turnedOn)),
     // A personal token, or a connected app's token issued for this endpoint (server/oauth).
-    authenticate: async (req) => principalFromToken(await apiTokenService.authenticateApiRequest(req, { audience: oauth.urls.resource })),
+    authenticate: async (req) => principalFromToken(await apiTokenService.authenticateApiRequest(req, { audience: oauth.urls.resource, waiting: true })),
     resourceMetadata: oauth.urls.resourceMetadata,
     // POST /mcp/apps, the directory profile (directory.mjs): typed slate tools only, for the Claude
     // and ChatGPT directories. A connected app's token for it, or for /mcp (a client that found
     // /mcp's metadata first), or a personal token; its own metadata names /mcp/apps.
     directory: {
       authenticate: async (req) =>
-        principalFromToken(await apiTokenService.authenticateApiRequest(req, { audience: [oauth.urls.directoryResource, oauth.urls.resource] })),
+        principalFromToken(await apiTokenService.authenticateApiRequest(req, { audience: [oauth.urls.directoryResource, oauth.urls.resource], waiting: true })),
       resourceMetadata: oauth.urls.directoryResourceMetadata,
     },
     appOrigin: Meteor.settings.public?.baseUrl || Meteor.absoluteUrl(),

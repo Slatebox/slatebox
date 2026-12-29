@@ -100,3 +100,18 @@ test('undoing a run asks for its project and every slate it saved, before anythi
   assert.deepEqual(asked, [{ projectId: (await r.row()).projectId }, ...new Set(run.changes.map((one) => one.slateId))].map((one) => (typeof one === 'string' ? { slateId: one } : one)))
   assert.deepEqual(await r.w.store.runs.findOne({ _id: run._id }), run, 'nothing went back')
 })
+
+test('where a recipe is, by its own id, its webhook\'s, permission\'s or waiting change\'s: said to who may open the project', async () => {
+  const { w, id } = await running()
+  const { projectId } = await w.store.instances.findOne({ _id: id })
+  await w.store.hooks.insertOne({ _id: 'hookofone', scope: { instanceId: id, projectId } })
+  await w.store.hooks.insertOne({ _id: 'hookofall', scope: { instanceId: null, projectId } })
+  await w.store.grants.insertOne({ _id: 'grant1', instanceId: id })
+  await w.store.cards.insertOne({ _id: 'card1', instanceId: id })
+  const names = [{ instanceId: id }, { hookId: 'hookofone' }, { hookId: 'hookofall' }, { grantId: 'grant1' }, { cardId: 'card1' }]
+  for (const name of names) {
+    assert.deepEqual(await w.service.placeOf(w.person('ana'), name), { projectId }, JSON.stringify(name))
+    assert.equal(await w.service.placeOf(w.person('eve'), name), null, `a stranger, ${JSON.stringify(name)}`)
+  }
+  for (const name of [{ instanceId: 'nobody' }, { hookId: 'nobody' }, { grantId: { $ne: 1 } }, {}]) assert.equal(await w.service.placeOf(w.person('ana'), name), null)
+})

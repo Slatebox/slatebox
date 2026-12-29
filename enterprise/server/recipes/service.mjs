@@ -856,6 +856,15 @@ export function createRecipeService(deps) {
       return { state, words, slates, stays, ...(until && { until }) }
     },
 
+    /** The project a recipe is in, by its id or that of its webhook, permission or waiting change; null for who may not open it. */
+    async placeOf(principal, { instanceId, hookId, grantId, cardId }) {
+      const byId = async (rows, id) => (typeof id === 'string' ? rows.findOne({ _id: id }) : null)
+      const hook = await byId(hooks, hookId)
+      const named = instanceId || hook?.scope.instanceId || (await byId(grants, grantId))?.instanceId || (await byId(cards, cardId))?.instanceId
+      const projectId = (await byId(instances, named))?.projectId || hook?.scope.projectId
+      return projectId && (await roleIn(principal, projectId)) ? { projectId } : null
+    },
+
     // mayChange(find): asked with all it changes (the recipe's project, every slate the run saved) before anything goes back
     async undoRun(principal, runId, { mayChange = async () => {} } = {}) {
       const run = await runToUndo(principal, runId)

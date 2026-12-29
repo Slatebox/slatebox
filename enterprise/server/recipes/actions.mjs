@@ -33,7 +33,12 @@ const notYet = () => {
 
 /** The actions, over a getter for the running recipes service (set at server start). */
 export function recipeActions(service) {
-  const call = (fn) => async (principal, input) => ({ status: 200, body: await fn(service(), principal, input) })
+  // A recipe, its webhook, its permission and its waiting change are named by ids of their own: the settings of the team
+  // whose project it is in are asked once that project is known.
+  const call = (fn) => async (principal, input, { mayChange }) => {
+    if (['instanceId', 'hookId', 'grantId', 'cardId'].some((key) => input[key])) await mayChange(() => service().placeOf(principal, input))
+    return { status: 200, body: await fn(service(), principal, input) }
+  }
   return [
     defineAction({
       ...recipesBase,

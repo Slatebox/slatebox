@@ -2,7 +2,7 @@ import { ownName, ownNameQuery, resolveSlateRole, slateVisibility } from './meth
 import { projectRoleToSlateRole } from './projects/project-role.mjs'
 /* eslint-disable no-underscore-dangle */
 import { createHash, randomBytes } from 'node:crypto'
-import { tokenTeamRefusal } from './teams/memberships.mjs'
+import { isMemberOf, tokenTeamRefusal } from './teams/memberships.mjs'
 import { GRANT_FIELDS, PERSON_FIELDS, standingGrants } from './sharing/named-access.mjs'
 import { classroomRefusal } from '../imports/api/common/classroom.mjs'
 import { everyTeam } from './teams/named-team.mjs'
@@ -110,7 +110,9 @@ export function createApiTokenService({
   // server/oauth) works only where it was issued for (audience: the /mcp resource, or on /api/v1
   // the resources of its first-party purposes, a list) and only until it expires; without an
   // audience it never authenticates.
-  async function authenticateApiRequest(req, { audience } = {}) {
+  // waiting: this door tells a token whose person has another team open that it waits for its own ({ waits: true }), and
+  // lets it do nothing (actions/registry.mjs). A door that does not ask gets nobody.
+  async function authenticateApiRequest(req, { audience, waiting = false } = {}) {
     const audiences = (Array.isArray(audience) ? audience : [audience]).filter((item) => typeof item === 'string' && item)
     const rawToken = extractBearerToken(req)
     if (!rawToken?.startsWith('sbx_') && !rawToken?.startsWith('sbo_')) return null
@@ -135,7 +137,7 @@ export function createApiTokenService({
     if (classroomRefusal(account, 'apiTokens')) return null
     // A token acts for the team it was made in, only while that is the person's current team, and
     // never once they have left it (server/teams): it never reads or writes another of their teams.
-    if (tokenTeamRefusal(token, account)) return null
+    if (tokenTeamRefusal(token, account)) return waiting && isMemberOf(account, token.orgId) ? { token, account, waits: true } : null
     await apiTokens.updateAsync(
       { _id: token._id },
       { $set: { lastUsedAt: now() } }

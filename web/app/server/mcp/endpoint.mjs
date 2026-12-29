@@ -442,7 +442,7 @@ export function createMcpHandler({
     // ?tools=core|all|off picks this connection's list (the directory profile has one list only).
     const asked = directory ? '' : requestedMode(req)
     if (asked === null) return rpcError(res, 400, -32602, `tools is ${TYPED_TOOLS_MODES.join(', ')}: /mcp?tools=all lists every typed tool.`)
-    const client = recordClient && principal.tokenId ? reportedClientName(req.body) : null
+    const client = recordClient && principal.tokenId && !principal.waits ? reportedClientName(req.body) : null
     if (client !== null) await Promise.resolve(recordClient(principal, client)).catch(() => {})
     const state = {}
     if (usage || sight) {

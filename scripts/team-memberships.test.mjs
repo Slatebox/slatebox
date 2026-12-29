@@ -785,7 +785,7 @@ test('what a team sees of its people follows membership: seats, member lists, re
   assert.match(scim, /userById: async \(orgId, id\) => seenBy\(orgId\)/)
   assert.match(scim, /async disableMembership\(userId, orgId\)/)
   assert.match(read('server/team-export/export-core.mjs'), /withMembers\(orgId, \{ isAnonymous: \{ \$ne: true \} \}\)/)
-  assert.match(read('server/api-token-core.mjs'), /if \(tokenTeamRefusal\(token, account\)\) return null/)
+  assert.match(read('server/api-token-core.mjs'), /if \(tokenTeamRefusal\(token, account\)\) return waiting && isMemberOf\(account, token\.orgId\) \? \{ token, account, waits: true \} : null/)
   for (const file of ['server/oauth/core.mjs', 'server/oauth/device.mjs']) assert.match(read(file), /orgId: /, `${file} pins a new access token to the current team`)
   // the methods are the caller's own and rate limited
   const methods = read('server/teams/meteor.js')

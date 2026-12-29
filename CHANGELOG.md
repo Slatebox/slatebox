@@ -54,6 +54,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
   and in a slate's full view the zoom control no longer covers the lower left corner of the board.
 - **Infographics are set better.** Headings no longer touch the edge above them, and the words are in the look's own typeface instead of
   Arial.
+- **A connected agent says which team to open.** An agent you connected in one team stopped with "sign in again" as soon as you opened
+  another of your teams. It now says which team it works in, so you open that team and go on, with the same connection.
 
 ## [2.93.0] - 2026-12-30
 
