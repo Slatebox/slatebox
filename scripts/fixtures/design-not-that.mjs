@@ -406,7 +406,7 @@ export const NOT_THAT = {
     ['rosa runs it now its pottery for kids not beginners', '“beginners” is “kids” now.', 'Pottery for beginners → Pottery for kids'],
     ['its text not call', '“Call” is “Text” now.', 'Call 555-0142 → Text 555-0142'],
     ['text 555-0142 not call', '“Call” is “Text” now.', 'Call 555-0142 → Text 555-0142'],
-    ['two things its 25 not 20 and call 555-0143 not 555-0142', null, ''],
+    ['two things its 25 not 20 and call 555-0143 not 555-0142', '“$20” is “$25” now. “555-0142” is “555-0143” now.', '$20 a person → $25 a person; Call 555-0142 → Call 555-0143'],
     ['its 25 not 20 and its 2 to 4 not 1 to 3', '“$20” is “$25” now. “1 to 3 pm” is “2 to 4 pm” now.', '1 to 3 pm → 2 to 4 pm; $20 a person → $25 a person'],
     ['its 555-0142 ext 4 not 555-0142', null, ''],
     ['its +1 555-0143 not 555-0142', null, ''],
