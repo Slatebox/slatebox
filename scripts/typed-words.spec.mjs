@@ -17,6 +17,20 @@ const texts = (page) => page.evaluate(() => Object.fromEntries(window.slate.v2.n
 const middle = async (page, id) => { const b = await page.locator(`#slateCanvas [data-node-id="${id}"]`).first().boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2] }
 const kept = (page) => page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('slatebox:typed:')).length)
 
+// (a session of its own for the same account, from a browser of its own: the one that signs out is over, whatever it traded)
+const signIn = (page, token) => page.evaluate((one) => new Promise((done, no) => { window.Meteor.loginWithToken(one, (error) => (error ? no(new Error(error.reason)) : done())) }), token)
+const secondSession = async (browser, page) => {
+  const token = await page.evaluate(() => localStorage.getItem('Meteor.loginToken'))
+  const context = await browser.newContext({ serviceWorkers: 'block' })
+  try {
+    const other = await context.newPage()
+    await other.goto(`${ORIGIN}/library?probe=1`)
+    await other.waitForFunction(() => window.Meteor?.status().connected, null, { timeout: 90000 })
+    await signIn(other, token)
+    return (await other.evaluate(() => window.Meteor.callAsync('getNewToken'))).token
+  } finally { await context.close() }
+}
+
 for (const width of [1440, 390]) test(`${width}: words of an open field outlive the page`, async ({ browser }) => {
   const touch = width === 390
   const context = await browser.newContext({ serviceWorkers: 'block', ...SIZES[width] })
@@ -44,7 +58,7 @@ for (const width of [1440, 390]) test(`${width}: words of an open field outlive 
     await page.close()
   }
   const first = await context.newPage()
-  let again = null // a second sign-in of the account, to remove it after the sign-out
+  let again = null, failed = null // again: a second sign-in of the account, to remove it after the sign-out
   try {
     await signUpDisposable(first, ORIGIN, 'typedwords')
     const node = (nid, text, x, y) => ({ options: { id: nid, text, xPos: x, yPos: y, width: 130, height: 90 }, relationships: { associations: [] } })
@@ -108,23 +122,30 @@ for (const width of [1440, 390]) test(`${width}: words of an open field outlive 
     await write(page, 'a', 'Nobody else reads this')
     await page.waitForTimeout(1300)
     expect(await kept(page)).toBe(1)
-    await dev.bringToFront()
-    again = (await dev.evaluate(() => window.Meteor.callAsync('getNewToken'))).token
-    await dev.evaluate(() => new Promise((done) => { window.Meteor.logout(() => done()) }))
-    await expect.poll(() => kept(dev), { timeout: 10000 }).toBe(0)
+    again = await secondSession(browser, page)
+    const out = await context.newPage()
+    await out.goto(`${ORIGIN}/`)
+    await out.getByRole('button', { name: /^Account, / }).first().click()
+    await out.getByRole('menuitem', { name: 'Sign out' }).click()
+    await out.waitForURL(/\/login/, { timeout: 30000 })
+    await expect.poll(() => kept(out), { timeout: 10000 }).toBe(0)
     await page.bringToFront()
     await page.waitForTimeout(2500)
     expect(await kept(page), 'the other tab writes none again').toBe(0)
     say(width, 'a sign-out takes them, in every tab')
-  } finally {
-    if (again) {
-      await first.goto(`${ORIGIN}/library?probe=1`)
-      await first.waitForFunction(() => window.Meteor?.status().connected, null, { timeout: 90000 })
-      await first.evaluate((token) => new Promise((done, no) => { window.Meteor.loginWithToken(token, (error) => (error ? no(new Error(error.reason)) : done())) }), again)
-    }
-    await removeDisposable(first)
+  } catch (error) { failed = error } finally {
+    // (what the cleanup says never hides what went wrong before it)
+    try {
+      if (again) {
+        await first.goto(`${ORIGIN}/library?probe=1`)
+        await first.waitForFunction(() => window.Meteor?.status().connected, null, { timeout: 90000 })
+        await signIn(first, again)
+      }
+      await removeDisposable(first)
+    } catch (error) { if (failed) say('an account stayed behind:', error.message); else failed = error }
     await context.close()
   }
+  if (failed) throw failed
 })
 
 // (the look at the field is once a second: on a slow phone, in a long note, it may not be felt. Measured from the

@@ -45,7 +45,7 @@ async function world(browser, width) {
     const slateId = hex(8), shareId = hex(5)
     const node = (id, text, x, y, joined = []) => ({ options: { id, text, xPos: x, yPos: y, width: 130, height: 90 }, relationships: { associations: joined.map((childId) => ({ id: `${id}-${childId}`, childId, lineColor: '#333', lineWidth: 2, showChildArrow: true })) } })
     await call(mara, 'slates.update', { slate: { shareId, options: { id: slateId, name: 'Gone', isPublic: false, isPrivate: true, isUnlisted: false }, nodes: [node('a', 'Alpha', 9000, 9000, ['b']), node('b', 'Bravo', 9000, 9200), node('c', 'Charlie', 9180, 9000)] } })
-    const { token } = await call(mara, 'apiTokens.create', { name: 'Release helper', scopes: ['slates:read', 'slates:write'] })
+    const { token } = await call(mara, 'apiTokens.create', { name: 'Release helper', scopes: ['slates:read', 'slates:write'] }, { teamId: await mara.evaluate(() => window.Meteor.user()?.orgId ?? null) })
     const { accessKey } = await call(mara, 'slateAccess.configureLink', { slateId, type: 'unlisted', permission: 'EDIT' })
     await ready(mara, shareId)
     await ready(ana, accessKey)

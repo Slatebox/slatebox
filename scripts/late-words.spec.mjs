@@ -34,7 +34,7 @@ async function world(browser, width) {
     const slateId = hex(8), shareId = hex(5)
     const node = (id, words, x, y) => ({ options: { id, text: words, xPos: x, yPos: y, width: 150, height: 90 }, relationships: { associations: [] } })
     await call(mara, 'slates.update', { slate: { shareId, options: { id: slateId, name: 'Late', isPublic: false, isPrivate: true, isUnlisted: false }, nodes: [node('a', 'The plan', 9000, 9000), node('b', 'Bravo', 9000, 9300), node('c', 'Charlie', 9000, 9600)] } })
-    const { token } = await call(mara, 'apiTokens.create', { name: 'Reader', scopes: ['slates:read'] })
+    const { token } = await call(mara, 'apiTokens.create', { name: 'Reader', scopes: ['slates:read'] }, { teamId: await mara.evaluate(() => window.Meteor.user()?.orgId ?? null) })
     const { accessKey } = await call(mara, 'slateAccess.configureLink', { slateId, type: 'unlisted', permission: 'EDIT' })
     const opens = async (page, key) => {
       await page.goto(`${ORIGIN}/canvas/${key}?probe=1`)
