@@ -19,7 +19,7 @@ test('the dock\'s order: the guest card nearest Undo/Redo, then the viewer card,
   // Restated (a slate an agent made opens readable, 2026-12-28): See the whole slate, over the chips that stay.
   // Restated (2026-12-27): "A teammate updated this slate" with Reload joined it above that; a card lay over its button.
   assert.deepEqual(Object.entries(DOCK_ORDER).sort((a, b) => a[1] - b[1]).map(([name]) => name), ['joinerKeep', 'guestSave', 'viewerCopy', 'together', 'ownSlate', 'teammate', 'live', 'recipes', 'source', 'whole', 'board', 'newer'])
-  assert.equal(new Set(Object.values(DOCK_ORDER)).size, 11)
+  assert.equal(new Set(Object.values(DOCK_ORDER)).size, 12)
 })
 
 test('dockReserve: from the canvas\'s foot to the dock\'s top, never under the Undo/Redo row', () => {
