@@ -43,9 +43,9 @@ const onScreen = (signal) => (document.hidden && !signal?.aborted ? new Promise(
 export async function openFilm({ deck: written, slateJSON, name = '', told: spoken = null, timetable = null, score = 'first-light', say = {}, shorter = false, loop = false }, shape, { closing: ends = true, signal = null } = {}) {
   const [piece] = await Promise.all([loadScore(score), facesReady()]) // (the faces are measured first)
   const notes = (typeof slateJSON === 'string' ? JSON.parse(slateJSON) : slateJSON)?.nodes ?? [], solid = solidsHere(), lay = laidFor({ deck: written, notes, told: spoken, timetable, solid, pen: document.createElement('canvas').getContext('2d'), say, loop }, shape)
-  const { page, by, narrow, lines, large, footOf, room, lifts } = lay, steps = lay.steps.map((step, k) => ({ ...step, lift: lifts[k] }))
-  const plan = timetable ? planOwn(timetable) : planOf({ steps, said: lines.map(({ said }) => said), score, piece, narrow, shorter, loop })
-  if (plan.problem) throw Object.assign(new Error(plan.problem), { said: plan.problem })
+  const { page, by, narrow, lines, reads, large, footOf, room, lifts } = lay, steps = lay.steps.map((step, k) => ({ ...step, lift: lifts[k] }))
+  const plan = timetable ? planOwn(timetable) : planOf({ steps, said: reads.map(({ said }) => said), looks: reads.map(({ look }) => look), score, piece, narrow, shorter, loop })
+  if (plan.problem) throw Object.assign(new Error(plan.problem), { said: plan.problem, fits: plan.fits })
   let closing = ends
   const film = readFilm(plan.timetable)
   const host = document.createElement('div')

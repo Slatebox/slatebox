@@ -7,7 +7,7 @@ import { isTall } from '../presentationCamera.mjs'
 /** Words smaller than this, in pixels of a film 1080 wide, are not read on a phone in the hand. */
 const READ = 25
 /** And where nothing better could be made, smaller than this is said to the one who makes the film. */
-const SMALL = 18
+export const SMALL = 18
 /** The most stops one step becomes. */
 const STOPS = 4
 /** Fewer letters than this are a heading, a number or a drawing: no stop of its own. */

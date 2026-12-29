@@ -9,7 +9,7 @@ import { creditIn, creditsToPost, shortCredits } from '../web/app/imports/ui/com
 import { creditText } from '../web/app/imports/api/common/picture-credit.mjs'
 import { gradientOf, layersOf, readLayer } from '../web/app/imports/ui/components/presentations/video/ground.mjs'
 import { mp4Of } from '../web/app/imports/ui/components/presentations/video/mp4.mjs'
-import { CLOSING, FPS, SHAPES, TOO_LONG, planOf, planOwn, sizeOf, standsFor, steadied } from '../web/app/imports/ui/components/presentations/video/plan.mjs'
+import { CLOSING, FPS, SHAPES, TOO_LONG, TOO_MANY, planOf, planOwn, sizeOf, standsFor, steadied } from '../web/app/imports/ui/components/presentations/video/plan.mjs'
 import { piecesOf } from '../web/app/imports/ui/components/presentations/timed/sound.mjs'
 import { laidFor } from '../web/app/imports/ui/components/presentations/video/room.mjs'
 import { lagOf } from '../web/app/imports/ui/components/presentations/video/sound.mjs'
@@ -66,7 +66,12 @@ test('a cut takes no time, a presentation without 3D has music too, and one that
   const flat = planOf({ steps: deck.map(({ lift: _, ...step }) => step), said })
   assert.ok(flat.moves.every(({ kind }) => kind === 'flight') && flat.music && flat.hits.length)
   const endless = planOf({ steps: Array.from({ length: 70 }, (_, k) => ({ sid: `s${k}`, box: box(k * 500, 0) })), said: Array(70).fill(Array(40).fill('word').join(' ')) })
-  assert.equal(endless.problem, TOO_LONG)
+  assert.deepEqual([endless.problem, endless.fits], [TOO_LONG, false], 'and a shorter one would be too long too')
+  const near = { steps: Array.from({ length: 40 }, (_, k) => ({ sid: `s${k}`, box: box(k * 500, 0) })), said: Array(40).fill(Array(20).fill('word').join(' ')) }
+  assert.deepEqual([planOf(near).problem, planOf(near).fits], [TOO_LONG, true])
+  assert.equal(planOf({ ...near, shorter: true }).problem, undefined, 'it does fit')
+  const many = planOf({ steps: Array.from({ length: 81 }, (_, k) => ({ sid: `s${k}`, box: box(k * 500, 0) })) })
+  assert.deepEqual([many.problem, many.fits], [TOO_MANY, false])
   assert.ok(planOf({ steps: [] }).problem)
   assert.ok(planOf({ steps: [deck[0]], said }).seconds > CLOSING)
 })
@@ -330,6 +335,38 @@ test('every piece of our own goes into a film with its own notes, and the film i
     assert.ok(piecesOf({ music }).size > 0)
   }
 })
+// ── what can't be read there is looked at ──
+const pen = { font: '', measureText: (text) => ({ width: String(text).length * 9 }) }
+/** Forty-eight cards, eight in each row: all of them at a look, some of them close by, and all of them once more. */
+const wall = Array.from({ length: 48 }, (_, k) => note(`w${k}`, (k % 8) * 300, Math.floor(k / 8) * 280, 280, 260, `${k} a card of five words`, 20))
+const onWall = (sid, ks, more = {}) => { const these = ks.map((k) => wall[k].options), ids = these.map(({ id }) => id); return { sid, nodeIds: ids, lit: ids, box: around(these.map(({ xPos: x, yPos: y, width, height }) => ({ x, y, width, height }))), camera: { fill: 0.9 }, layout: 'overview', duration: 5000, ...more } }
+const every = wall.map((_, k) => k), card = (k) => onWall(`c${k}`, [k], { duration: 1000 })
+const laid = (steps, shape = 'tall', told = null) => { const lay = laidFor({ deck: { steps }, notes: wall, told, pen, solid: false }, shape); return { ...lay, plan: (more) => planOf({ steps: lay.steps, said: lay.reads.map(({ said }) => said), looks: lay.reads.map(({ look }) => look), narrow: lay.narrow, ...more }) } }
+const standing = ({ timetable, closes }) => timetable.steps.map(({ to }, k) => (timetable.steps[k + 1]?.from ?? closes) - to)
+
+test('words too small to read in a shape take no time: such a step is looked at for 3 to 6 seconds, on the music, and the film goes on', () => {
+  const near = every.slice(0, 30).map(card), all = laid([near[0], onWall('all', every), ...near.slice(1), onWall('end', every)]), small = [1, 31]
+  assert.deepEqual(all.steps.map(({ sid }) => sid).filter((sid) => !/^c/.test(sid)), ['all', 'end'])
+  all.reads.forEach((one, k) => assert.deepEqual(one, small.includes(k) ? { said: '', look: 'seen' } : { said: all.lines[k].said, look: '' }))
+  const alone = [laid([card(0), onWall('all', every)]), laid([card(0), onWall('all', every), card(1)])]
+  for (const { reads } of alone) assert.equal(reads[1].look, 'only', 'its words are nowhere else')
+  for (const score of Object.keys(SCORES)) for (const shorter of [false, true]) {
+    const plan = all.plan({ score, shorter }), long = standing(plan), stroke = (60 / SCORES[score].bpm) * SCORES[score].strokes
+    long.forEach((stands, k) => assert.ok(small.includes(k) ? stands >= 2.998 && stands <= 6.002 : stands >= standsFor({ said: all.reads[k].said }, 0, shorter) - 0.002, `${score}: step ${k} stands ${stands}`))
+    for (const { lands } of plan.moves) { const n = (lands - plan.moves[0].lands) / stroke; assert.ok(Math.abs(n - Math.round(n)) < 0.02, `${score}: on its music`) }
+    for (const one of alone) { const stands = standing(one.plan({ score, shorter }))[1]; assert.ok(stands >= 3.998 && stands <= 6.002, `${score}: the only look at them is ${stands}`) }
+  }
+})
+
+test('a step whose time a person chose keeps it, what is said of a step is read, and a wide video has its words large enough', () => {
+  const chosen = laid([card(0), onWall('all', every, { duration: 9000, hand: ['time'] }), card(1)])
+  assert.equal(chosen.reads[1].look, 'only')
+  const stands = standing(chosen.plan())[1]; assert.ok(stands >= 9 - 1.25 - 0.01 && stands < 9.5, `${stands}`)
+  assert.deepEqual(laid([card(0), onWall('all', every)], 'tall', ['One', words]).reads[1], { said: words, look: '' })
+  // (six cards side by side: small on a phone in the hand, a page's own size on a computer)
+  assert.deepEqual(laid([onWall('row', every.slice(0, 6))], 'wide').reads.map(({ said, look }) => [said.split('; ').length, look]), [[6, '']])
+})
+
 test('steps whose words stay too small to read on a phone are named', () => {
   const tiny = note('tiny', 0, 0, 4000, 400, words, 20)
   assert.deepEqual(composed([row, { ...row, sid: 't', nodeIds: ['tiny'], box: box(0, 0, 4000, 400) }], [...cards, tiny], screen).small, [1])

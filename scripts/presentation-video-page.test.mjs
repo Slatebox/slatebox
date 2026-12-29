@@ -216,7 +216,7 @@ test('a presentation that takes longer to read than a video can be says so soon,
   assert.equal(await tab.locator('[data-video-shape]').count(), 3)
   await tab.locator('[data-video-sheet] button', { hasText: 'Close' }).click()
   await tab.waitForFunction(() => !document.querySelector('[data-video-sheet]'))
-  assert.match(await dialog(tab, 'wide', many(40, 20)), /5 minutes long at most/)
+  assert.match(await dialog(tab, 'wide', many(40, 20)), /5 minutes long at most.*A shorter one fits/)
   await tab.locator('[data-video-sheet] [role=combobox]', { hasText: 'Time to read every step' }).click()
   await tab.locator('[role=option]', { hasText: 'Shorter' }).click()
   await tab.waitForSelector('[data-video-make]:not([disabled])', { timeout: 60000 })

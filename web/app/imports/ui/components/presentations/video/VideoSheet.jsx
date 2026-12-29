@@ -20,7 +20,7 @@ import CloseIcon from '@mui/icons-material/Close'
 import PauseIcon from '@mui/icons-material/Pause'
 import PlayArrowIcon from '@mui/icons-material/PlayArrow'
 import { stepName } from '../presentationSteps.mjs'
-import { COVERED, FPS, SHAPES, TOO_LONG, sizeOf } from './plan.mjs'
+import { COVERED, FPS, SHAPES, TOO_LONG, TOO_MANY, sizeOf } from './plan.mjs'
 import { openFilm, soundOf, Stopped, whatItMakes } from './make.mjs'
 import { turn } from './sound.mjs'
 import { TO_TAKE } from './source.mjs'
@@ -112,7 +112,7 @@ export default function VideoSheet({ source, shape: asked = 'wide', nameFor = ()
   const [pace, setPace] = useState(''), [end, setEnd] = useState(''), [say, setSay] = useState(''), says = say || (shape === 'tall' ? 'panel top' : 'panel foot')
   const [speaks, setSpeaks] = useState(false) // whether anything is written over its pictures
   const [ready, setReady] = useState(null) // { seconds, flat, steps } of the film that is open
-  const [problem, setProblem] = useState(''), [playing, setPlaying] = useState(false), [second, setSecond] = useState(0)
+  const [problem, setProblem] = useState(''), [fits, setFits] = useState(false), [playing, setPlaying] = useState(false), [second, setSecond] = useState(0)
   const film = useRef(null), stage = useRef(null), run = useRef(0), audio = useRef(null), kept = useRef(false), at = useRef(0), closes = useRef(closing)
 
   useEffect(() => {
@@ -150,7 +150,7 @@ export default function VideoSheet({ source, shape: asked = 'wide', nameFor = ()
         stage.current?.replaceChildren(mine.canvas)
         setReady({ seconds: mine.seconds, flat: mine.flat, steps, small: mine.small, out: mine.out, from: mine.from, why: whyLong(mine.plan.asked, mine.plan.closes), credits: mine.credits })
         setSpeaks(mine.speaks)
-      } catch (error) { if (!(error instanceof Stopped) && !gone.signal.aborted) { console.error(error); setProblem(error.said ?? COULD_NOT) } }
+      } catch (error) { if (!(error instanceof Stopped) && !gone.signal.aborted) { console.error(error); setProblem(error.said ?? COULD_NOT); setFits(Boolean(error.fits)) } }
     })()
     return () => { gone.abort(); pause(); audio.current?.context.close(); audio.current = null; if (!kept.current) mine?.close(); film.current = null }
   }, [from, shape, score, pace, end, says, can === null, none])
@@ -208,7 +208,7 @@ export default function VideoSheet({ source, shape: asked = 'wide', nameFor = ()
   const here = ready ? ready.steps.findLastIndex((step) => step.second <= second + 0.6) : -1
   const size = sizeOf(SHAPES[shape]), stopped = none ? NO_VIDEO : problem
   // (too long as it is: another shape or a quicker pace may fit, so both stay there to choose)
-  const long = !none && problem === TOO_LONG && Boolean(from)
+  const long = !none && [TOO_LONG, TOO_MANY].includes(problem) && Boolean(from)
   return (
     <Dialog open onClose={onClose} maxWidth={stopped && !long ? 'sm' : 'md'} fullWidth aria-labelledby="sb-video-title" data-video-sheet="">
       <DialogTitle id="sb-video-title" sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', pr: 1.5, pb: 1 }}>
@@ -227,7 +227,7 @@ export default function VideoSheet({ source, shape: asked = 'wide', nameFor = ()
           </ToggleButtonGroup>
         )}
         {stopped && <Alert severity="info" data-video-problem="">{stopped}</Alert>}
-        {long && !from.timetable && <Pick label="Length" value={pace} options={LENGTHS} onChange={setPace} help={pace ? '' : 'A shorter one may fit.'} data-video-pace="" />}
+        {long && !from.timetable && <Pick label="Length" value={pace} options={LENGTHS} onChange={setPace} help={fits ? 'A shorter one fits.' : ''} data-video-pace="" />}
         {!stopped && (
           <>
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) 320px' }, columnGap: 3, rowGap: 1.5, alignItems: 'start' }}>

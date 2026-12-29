@@ -2,6 +2,12 @@
 const plain = (text) => String(text ?? '').replace(/<[^<>]*>/g, ' ').replace(/\s+/g, ' ').trim()
 const same = (text) => plain(text).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 
+/** The notes whose words are said of a step: its own, or without any what it is about. nodes: the slate's → [{ id, text }] */
+export function saidBy(step, nodes) {
+  const words = new Map((nodes ?? []).map(({ options }) => [String(options?.id), plain(options?.text)])), away = new Set((step.hide ?? []).map(String))
+  const seen = (ids) => [ids ?? []].flat().map(String).filter((id) => !away.has(id) && words.get(id)).map((id) => ({ id, text: words.get(id) })), own = seen(step.own)
+  return own.length ? own : seen(step.nodeIds)
+}
 /**
  * steps: the deck's; told: what is said of each step (viewpoints[].narrative), where the page is to show it, else null
  * nodes: the slate's notes → for each step { said: what a screen reader hears, written: whether it stands under the picture too }

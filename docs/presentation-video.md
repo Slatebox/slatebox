@@ -38,6 +38,8 @@ lays out itself end above it. A flat step with a tall layout of its own (`phone.
   as a whole, so that a still of any second shows a whole sentence or none.
 - **Length.** Nothing is on for less time than it takes to read, so a film can be longer than its steps ask for. The dialog says so, and
   offers **Shorter**: read more quickly, with quicker moves. Where a presentation is too long for a video, both stay there to choose.
+  Words that are too small to read in the shape chosen take no time (`reads` in `room.mjs`): such a step is looked at for 3 to 6 seconds,
+  a little longer where its words are readable at no other step (`LOOK` in `plan.mjs`). A step whose time a person chose keeps it.
 - **Ends.** On the last step, with the closing picture (2 seconds) or without it. Or **where it begins**: the first step comes once
   more, and the film ends as the camera gets there, so that it can play round and round. The mark is then small, in a corner.
 - In a tall or a square video the dialog says how many steps have words too small to read on a phone, and names the steps in 3D where
