@@ -14,6 +14,8 @@
 //   newId(), now(), audit(entry), membersChanged(orgId), endSessions(userId)
 //   leftTeam(userId, orgId, { until })       a membership the roster gave ends: what leaving a team does to its projects (again, when
 //                                 a stopped run repeats it). until: it may come back until then (LEFT_DAYS); so for endNamedAccess
+//   membershipTurnedOff(orgId, userId)    before a membership goes off: the team's single sign-on opens the account no more, for someone in
+//                                 other teams too (teams/leave-traces.mjs endPausedSignOn)
 //   askedAgain(orgId)             memberships of the team ended just now: whoever has a slate open of a project shared with the whole team
 //                                 is asked again. Once for everyone who left, never per person
 //   adminAskedAgain(orgId)        an admin of the team is out of it, or its teacher is off the roster: its slates open anywhere are asked again
@@ -441,6 +443,8 @@ export function createRosterService({ stores: allStores, io: server }) {
         mark = { orgId, admin }
         await markToAsk(connectionId, mark)
       }
+      // in other teams too: their own ways to sign in are theirs again (teams/leave-traces.mjs)
+      await io.membershipTurnedOff?.(orgId, userId)
       const update = membershipDisabledUpdate(user, orgId, true)
       // their teams changed meanwhile: read them again
       if (!(await users.updateOne(update.selector, update.modifier)).matchedCount) continue

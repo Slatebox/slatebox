@@ -30,6 +30,7 @@ import { mountScim } from './routes.mjs'
 import { audit, auditContext, withAuditContext } from '../audit/recorder.mjs'
 import { asMemberOf, memberSelector, membershipDisabledUpdate, ownerSelector } from '../teams/memberships.mjs'
 import { projectsCore } from '../projects/meteor'
+import { membershipTurnedOff } from '../teams/store'
 import { endTeamRoles } from '../teams/end-roles-meteor'
 import { namedAccess, ENDED } from '../sharing/named-access-meteor'
 import { handOverWork } from '../teams/hand-over-work-meteor'
@@ -170,6 +171,8 @@ const store = {
       // tokens made in the team act for it no more: before the membership goes off, and once more after, for one made meanwhile
       const endTokens = () => SlateApiTokens.rawCollection().updateMany({ userId, orgId, revokedAt: null }, { $set: { revokedAt: Date.now() } })
       await endTokens()
+      // before it goes off too: a run that stops here finds the membership on, and does it again
+      await membershipTurnedOff(orgId, userId)
       const user = await users().findOne({ _id: userId }, { projection: { orgId: 1, isOrgOwner: 1, teams: 1 } })
       const update = user && membershipDisabledUpdate(user, orgId, true)
       if (update) await users().updateOne(update.selector, update.modifier)

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { createMemoryDb } from './fakes/mongo-memory.mjs'
-import { endTeamSignOn, formerTeamOf, rememberTeam } from '../web/app/server/teams/leave-traces.mjs'
+import { endPausedSignOn, endTeamSignOn, formerTeamOf, rememberTeam } from '../web/app/server/teams/leave-traces.mjs'
 import { loginRefusal } from '../web/app/server/sso/policy.mjs'
 import { formerTeamMessage, noAccessFor } from '../web/app/imports/api/common/no-access.mjs'
 
@@ -37,6 +37,34 @@ test('another team\'s sign-on, the server\'s own, and an account with none stay 
     assert.equal(await endTeamSignOn(stores, { userId: 'lee', orgId: 'A' }), false)
     assert.deepEqual((await stores.users.findOne({ _id: 'lee' })).services, services)
   }
+})
+
+const linked = (connectionId) => ({ services: { sso: { connectionId, subject: 's' }, resume: { loginTokens: [] } } })
+const both = [{ orgId: 'A', via: 'invite' }, { orgId: 'B', via: 'invite' }]
+test('turned off in one team, on in another: the link of the first ends, and every way in works again', async () => {
+  const stores = await world({ orgId: 'B', teams: both, ...linked('conn-A') })
+  assert.equal(await endPausedSignOn(stores, { userId: 'lee', orgId: 'A' }), true)
+  const after = await stores.users.findOne({ _id: 'lee' })
+  assert.equal(after.services.sso, undefined)
+  assert.deepEqual([after.orgId, after.teams, after.formerTeams], ['B', both, undefined], 'nothing else of the account changes here')
+  for (const way of ways) assert.equal(loginRefusal({ ...way, user: after }, {}), null, way.type)
+})
+
+test('turned off in one team: the link stays with no other active team, for another team\'s sign-on, and for a school\'s student', async () => {
+  const cases = {
+    'their only team': { orgId: 'A', teams: [{ orgId: 'A', via: 'invite' }], ...linked('conn-A') },
+    'an account from before memberships': { orgId: 'A', ...linked('conn-A') },
+    'the other team turned them off too': { orgId: 'A', teams: [both[0], { ...both[1], disabled: true }], ...linked('conn-A') },
+    'linked to the other team': { orgId: 'B', teams: both, ...linked('conn-B') },
+    'the server\'s own sign-on': { orgId: 'B', teams: both, ...linked('keycloak') },
+    'a school-made student': { orgId: 'B', teams: both, classroom: { student: true }, ...linked('conn-A') },
+  }
+  for (const [what, user] of Object.entries(cases)) {
+    const stores = await world(user)
+    assert.equal(await endPausedSignOn(stores, { userId: 'lee', orgId: 'A' }), false, what)
+    assert.deepEqual((await stores.users.findOne({ _id: 'lee' })).services, user.services, what)
+  }
+  assert.equal(await endPausedSignOn(await world(), { userId: 'nobody', orgId: 'A' }), false)
 })
 
 test('a slate of a team they were in names the team, to them only', async () => {
@@ -72,4 +100,14 @@ test('leaving and being removed do both, before the membership ends', () => {
   assert.ok(removal.indexOf('await leftTeam(orgId, memberId)') > 0 && removal.indexOf('await leftTeam(orgId, memberId)') < removal.indexOf('leaveUpdate(removed, orgId)'))
   const store = read('server/teams/store.js')
   assert.match(store, /export async function leftTeam\(orgId, userId\) \{[\s\S]*?endTeamSignOn\([\s\S]*?rememberTeam\(/)
+})
+
+test('the directory and a school\'s roster end the link before the membership goes off', () => {
+  const directory = read('server/scim/meteor.js')
+  const off = directory.slice(directory.indexOf('async disableMembership(userId, orgId)'))
+  assert.ok(off.indexOf('await membershipTurnedOff(orgId, userId)') > 0 && off.indexOf('await membershipTurnedOff(orgId, userId)') < off.indexOf('membershipDisabledUpdate(user, orgId, true)'))
+  const roster = read('server/roster/service.mjs')
+  const leaves = roster.slice(roster.indexOf('async function leaveTeam('))
+  assert.ok(leaves.indexOf('await io.membershipTurnedOff?.(orgId, userId)') > 0 && leaves.indexOf('await io.membershipTurnedOff?.(orgId, userId)') < leaves.indexOf('membershipDisabledUpdate(user, orgId, true)'))
+  assert.match(read('server/roster/meteor.js'), /^    membershipTurnedOff,$/m)
 })

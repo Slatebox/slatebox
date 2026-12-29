@@ -14,7 +14,7 @@ import { whileItStands } from './deleting-mark.mjs'
 import { createRemovals } from './removals.mjs'
 import { MAX_TEAMS, MEMBERSHIP_FIELDS, activeMemberships, joinUpdate, leaveUpdate, membershipsOf, multiTeamOn, ownerSelector } from './memberships.mjs'
 import { isClassesTeam } from './classes-team.mjs'
-import { endTeamSignOn, rememberTeam } from './leave-traces.mjs'
+import { endPausedSignOn, endTeamSignOn, rememberTeam } from './leave-traces.mjs'
 import { isStudentAccount } from '../../imports/api/common/classroom.mjs'
 import { projectsCore } from '../projects/meteor'
 import { namedAccess, ENDED } from '../sharing/named-access-meteor'
@@ -113,6 +113,10 @@ export async function leftTeam(orgId, userId) {
   await endTeamSignOn({ users, ssoConnections: db().collection('ssoConnections') }, { userId, orgId })
   await rememberTeam({ users }, { userId, orgId })
 }
+
+/** A team turns someone's membership off while they stay in others, just before it goes off (leave-traces.mjs endPausedSignOn). */
+export const membershipTurnedOff = (orgId, userId) =>
+  endPausedSignOn({ users: Meteor.users.rawCollection(), ssoConnections: db().collection('ssoConnections') }, { userId, orgId })
 
 let switchRefusal = async () => null
 /** sso/index.js tells the core what "Require single sign-on" says about a switch (set at its start). */

@@ -19,6 +19,7 @@ import { classesAddStudents, rostersConnectOneRoster, rostersImportCsv } from '.
 import { readOneRosterZip } from '../web/app/server/roster/oneroster-csv.mjs'
 import { NEVER_STORED, RosterError } from '../web/app/server/roster/model.mjs'
 import { createProjectAccess } from '../web/app/server/projects/project-access.mjs'
+import { endPausedSignOn } from '../web/app/server/teams/leave-traces.mjs'
 import { byName, memoryCollection } from './fixtures/roster/memory-store.mjs'
 import { sampleZip, csv, USERS_11, ENROLLMENTS, CLASSES } from './fixtures/roster/oneroster-sample.mjs'
 
@@ -240,6 +241,31 @@ test('out of their last class in the team, a person leaves the team and what the
   assert.deepEqual(w.asked, [[orgId, [maya, min].sort()]])
   await w.service.importCsv(admin, { bytes: enrolled({ two: true, without: ['e2', 'e3', 'f2', 'f3'] }), connectionId })
   assert.equal(w.asked.length, 1, 'and not at every sync')
+})
+
+test('out of the team by the roster: the team\'s own sign-on lets go of whoever is in another team too, never of a student', async () => {
+  const w = world()
+  await seedSchoolAdmin(w)
+  const ssoConnections = memoryCollection()
+  await ssoConnections.insertOne({ _id: 'other-sso', orgId: 'club' })
+  const said = []
+  w.io.membershipTurnedOff = async (orgId, userId) => {
+    said.push([userId, orgId, (await membershipOf(w, userId, orgId)).disabled === true])
+    await endPausedSignOn({ users: w.stores.users, ssoConnections }, { userId, orgId })
+  }
+  const { connectionId } = await w.service.importCsv(admin, { bytes: enrolled(), scope: 'district' })
+  const { orgId } = await classRow(w, 'k-bio-3')
+  await ssoConnections.insertOne({ _id: 'school-sso', orgId })
+  const maya = (await identity(w, 'u1')).userId
+  const min = (await identity(w, 'a1')).userId
+  for (const userId of [maya, min]) {
+    await w.stores.users.updateOne({ _id: userId }, { $set: { services: { sso: { connectionId: 'school-sso' } } }, $push: { teams: { orgId: 'club', owner: false, via: 'invite' } } })
+  }
+  await w.service.importCsv(admin, { bytes: enrolled({ without: ['e2', 'e3'] }), connectionId })
+  assert.deepEqual(said.sort(), [[maya, orgId, false], [min, orgId, false]].sort(), 'asked while the membership is still on')
+  for (const userId of [maya, min]) assert.equal((await membershipOf(w, userId, orgId)).disabled, true)
+  assert.equal((await w.stores.users.findOne({ _id: min })).services.sso, undefined, 'the co-teacher signs in for their other team')
+  assert.equal((await w.stores.users.findOne({ _id: maya })).services.sso.connectionId, 'school-sso', 'a school-made student account is as it was')
 })
 
 test('a run that stops after the first of two is out still asks again for that one', async () => {

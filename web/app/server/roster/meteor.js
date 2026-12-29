@@ -28,6 +28,7 @@ import { actionEstimateMicros } from '../metering/prices.mjs'
 import { refusalDetails } from '../metering/refusal-pay.mjs'
 import { problem } from '../actions/errors.mjs'
 import { projectsCore } from '../projects/meteor'
+import { membershipTurnedOff } from '../teams/store'
 import { expireLeft, extendLeft } from '../projects/left-shares.mjs'
 import { generateSlateShareId } from '../methods/slates'
 import { slateSaveCore } from '../slate-save'
@@ -248,6 +249,7 @@ export const rosters = createRosterService({
     async leftTeam(userId, orgId, { until = null } = {}) {
       await projectsCore.personLeftTeam(userId, orgId, { keepDrives: true, keepUntil: until })
     },
+    membershipTurnedOff,
     askedAgain: (orgId) => projectsCore.teamAskedAgain(orgId),
     adminAskedAgain: (orgId) => projectsCore.adminAskedAgain(orgId),
     endSessions: (userId) => Meteor.users.updateAsync({ _id: userId }, { $set: { 'services.resume.loginTokens': [] } }),

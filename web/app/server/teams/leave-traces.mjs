@@ -1,7 +1,8 @@
 /* eslint-disable no-underscore-dangle */
 // What ends, and what is kept, on the account of someone who is out of a team (removed, or they left). Over the stores
 // given; no Meteor (scripts/leave-traces.test.mjs).
-import { membershipsOf } from './memberships.mjs'
+import { activeMemberships, membershipsOf } from './memberships.mjs'
+import { isStudentAccount } from '../../imports/api/common/classroom.mjs'
 
 const MOST = 50
 
@@ -19,6 +20,18 @@ export async function endTeamSignOn({ users, ssoConnections }, { userId, orgId }
   if (!await ssoConnections.findOne({ _id: connectionId, orgId }, { projection: { _id: 1 } })) return false
   const done = await users.updateOne({ _id: userId, 'services.sso.connectionId': connectionId }, { $unset: { 'services.sso': '' } })
   return done.matchedCount === 1
+}
+
+/**
+ * The team turns their membership off and the account stays on for their other teams (the company directory, a school's
+ * roster): the team's sign-on would refuse them, as someone of another team, and a linked account has no other way in. So
+ * the link ends here too. Turned on again, the company's sign-on links the account anew, by the rules of a first time.
+ * With no other active team it stays: that sign-on is their way in. A school-made student account is left as it is.
+ */
+export async function endPausedSignOn(stores, { userId, orgId }) {
+  const user = await stores.users.findOne({ _id: userId }, { projection: { orgId: 1, isOrgOwner: 1, teams: 1, 'classroom.student': 1 } })
+  if (!user || isStudentAccount(user) || !activeMemberships(user).some((m) => m.orgId !== orgId)) return false
+  return endTeamSignOn(stores, { userId, orgId })
 }
 
 /** They were in this team: what a slate of it says to them, and to nobody else (formerTeamOf). */

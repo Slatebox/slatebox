@@ -98,6 +98,12 @@ invitation from their account menu or the Team page. They come back as a new mem
 to the team's owner stay with the owner, and their role and slates that were shared with them by name don't come back. Where people can be in one team only, this
 works for anyone who is in no team.
 
+Someone in several teams can be turned off in one of them only, by its company directory or a school's roster. If that
+team's single sign-on signed them in, it no longer does. They sign in for their other teams with a new password, a passkey,
+Google, GitHub, Microsoft or an emailed link, unless one of those teams requires its own single sign-on: then only that one
+works. Turned on again, the company's sign-on works for them as at a first time: it needs an address in the company's
+verified domain that is still on their account. School-made student accounts keep the school's sign-on.
+
 An account that a company's directory turned off is turned on again on Slatebox Cloud when it leaves its last team. On a
 self-hosted server it stays off, and the dialog says so.
 
