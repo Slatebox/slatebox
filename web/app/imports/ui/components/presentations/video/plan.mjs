@@ -109,7 +109,7 @@ export function planOf({ steps, said = [], looks = [], score = 'first-light', pi
   const again = loop && steps.length > 2, { to: last, lands: landed } = laid.at.at(-1), ends = [bar, stroke].map((gap) => line(laid.over, gap, origin))
   // (the last chord rings on over the last step where no closing picture comes: then it is struck as the camera lands, and the look is over with it)
   const short = narrow && !again && steps.length > 1 && glance(steps.length - 1)
-  const closes = again ? last : short ? (closing ? latest(last + GLANCE.last, last + GLANCE.least, origin, [bar, stroke, beat]) ?? last + GLANCE.last : landed) : glance(steps.length - 1) && ends[0] - last > LOOK.most ? ends[1] : ends[0], seconds = Math.ceil((closes + (again ? 0 : CLOSING)) * FPS - 1e-6) / FPS
+  const closes = again ? last : short ? (closing ? latest(last + GLANCE.last, last + GLANCE.least, origin, [bar, stroke, beat]) ?? last + GLANCE.last : landed + Math.max(0, Math.ceil((last + GLANCE.least - CLOSING - landed) / beat - 1e-6)) * beat) : glance(steps.length - 1) && ends[0] - last > LOOK.most ? ends[1] : ends[0], seconds = Math.ceil((closes + (again ? 0 : CLOSING)) * FPS - 1e-6) / FPS
   if (seconds > TIMETABLE_MOST.seconds) return { problem: TOO_LONG, fits: !shorter && !planOf({ steps, said, looks, score, piece, narrow, shorter: true, loop, closing }).problem }
   const drift = (k) => {
     const stands = Math.max(0.001, (laid.at[k + 1]?.from ?? seconds) - laid.at[k].to), near = steps[k].lift ? [NEARER, NEARER_ALL] : [FLAT, FLAT_ALL]

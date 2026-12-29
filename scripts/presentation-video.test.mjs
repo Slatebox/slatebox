@@ -399,6 +399,29 @@ test('in a tall and a square video a board nobody can read there is on for 2.5 s
   }
 })
 
+test('what a lit step leaves to another one is on there, lit and large enough: no heading is lost between two steps', () => {
+  const late = [note('head', 0, -300, 1400, 100, 'Why orders ship late', 72), ...Array.from({ length: 15 }, (_, k) => note(`c${k}`, (k % 5) * 600, Math.floor(k / 5) * 400, 520, 320, `Card ${k}: ${words}`, 16))]
+  const whole = around(late.map(({ options: { xPos: x, yPos: y, width, height } }) => ({ x, y, width, height }))), lights = (sid, ...lit) => ({ sid, nodeIds: lit, lit, box: whole, camera: { fill: 0.9 }, layout: 'overview', duration: 4000 })
+  for (const shape of ['tall', 'square']) for (const deck of [[lights('a', 'head', 'c2'), lights('b', 'head', 'c1', 'c6')], [lights('a', 'head', 'c2'), lights('b', 'c1', 'c6')]]) {
+    const { steps } = laidFor({ deck: { steps: deck }, notes: late, pen, solid: false }, shape), { page, by } = SHAPES[shape], lit = (id) => steps.filter((step) => step.lit.includes(id))
+    for (const id of ['head', 'c1', 'c2', 'c6']) assert.ok(lit(id).length > 0, `${shape}: ${id} is lit`)
+    assert.ok(lit('head').some(({ phone: { box } }) => 72 * 0.88 * Math.min(page.w / box.width, page.h / box.height) * by >= 25), `${shape}: the heading can be read`)
+    assert.equal(lit('head').length, 1, `${shape}: and once`)
+    assert.deepEqual(steps[0].lit, ['head'], `${shape}: before what stands under it`)
+    assert.equal(new Set(steps.map(({ sid }) => sid)).size, steps.length)
+  }
+})
+
+test('a board that fills step by step is no board twice, and a slow last move is there before the film ends', () => {
+  const grows = boarded([onBoard('all', 'all', { hide: ['b17'] }), onBoard('more', 'all'), onBoard('one', ['b7'])], 'tall')
+  assert.deepEqual(grows.from, [0, 1, 2])
+  const slow = [onBoard('one', ['b7']), onBoard('end', 'all')]
+  for (const score of Object.keys(SCORES)) for (const ms of [undefined, 3000, 6000]) {
+    const plan = planOf({ steps: slow.map((step, k) => ({ ...step, lift: { on: true, turn: 0, tilt: 40, ...(k && ms && { glide: { ms } }) } })), said: ['One', ''], looks: ['', 'seen'], score, narrow: true, closing: false }), rest = plan.seconds - plan.timetable.steps.at(-1).to
+    assert.ok(rest >= 0.998 && rest <= 2.04, `${score}, ${ms}: it stands ${rest}`)
+  }
+})
+
 test('what somebody says or chose of such a step holds, a film that begins again shows it once, and a wide video stays as it is', () => {
   const chosen = boarded(plain.map((step, k) => (k === 1 ? { ...step, duration: 7000, hand: ['time'] } : step)), 'tall')
   assert.ok(chosen.from.includes(1)); assert.ok(standing(chosen.plan())[chosen.from.indexOf(1)] >= 7 - 1.25 - 0.01)
