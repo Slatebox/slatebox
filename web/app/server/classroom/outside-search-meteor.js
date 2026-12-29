@@ -58,6 +58,11 @@ export const agentIconsRefusal = (who) => rule.unasked({ ...who, icons: true })
 export const agentMakingRefusal = (who) => rule.unasked({ ...who, making: true })
 /** Whether this slate is a class's: a page with nobody signed in offers no guest account there. */
 export const classSlate = (shareId) => rule.ofClass(shareId)
+/** The same by the slate's own id, and in the trash. One that is gone may have been a class's; one that cannot be read throws. */
+export async function slateOfClass(slateId) {
+  const slate = (await classSlates.slateById(slateId)) || (await classSlates.inTrash(collection('slateTrash'), slateId))
+  return !slate || slate.classCopy === true || classSlates.onClassSlate(slate)
+}
 /** What a copy of this slate carries: { classCopy } (class-mark.mjs: true or 'unsure'), with classCopyFrom where that is known, or nothing. of: { slateId } or { shareId } */
 export const classCopyMark = rule.copyMark
 /** A slate that takes in what carries a mark carries it from then on (class-mark.mjs writeMark). */

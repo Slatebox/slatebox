@@ -90,6 +90,9 @@ const ANIMALS = ['Badger', 'Beaver', 'Dolphin', 'Falcon', 'Fox', 'Gecko', 'Heron
 
 /** A made-up nickname like "Swift Otter 42". pick(n) → an integer in [0, n). */
 export const generatedNickname = (pick = randomInt) => `${ADJECTIVES[pick(ADJECTIVES.length)]} ${ANIMALS[pick(ANIMALS.length)]} ${10 + pick(90)}`
+const MADE_UP = new RegExp(`^(${ADJECTIVES.join('|')}) (${ANIMALS.join('|')}) [1-9][0-9]$`)
+/** Whether a name is one generatedNickname makes. */
+export const isGeneratedNickname = (name) => MADE_UP.test(String(name ?? ''))
 
 /**
  * The name a new seat shows the host: null when anonymous or signed in (the account's own name is the host's

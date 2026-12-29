@@ -33,6 +33,10 @@ export function createClassSlates({ users, slates, slateAccess, projects, organi
       return grant ? slates.findOne({ _id: grant.slateId }, SLATE) : null
     },
     slateById: (id) => slates.findOne({ _id: id }, SLATE),
+    async inTrash(slateTrash, id) {
+      const row = await slateTrash.findOne({ _id: id }, { projection: { 'slate.nodes': 0 } })
+      return row && { ...row.slate, ...row }
+    },
     // A class's slate: a student's own, or one in a class.
     async onClassSlate(slate) {
       const owner = slate.userId && await users.findOne({ _id: slate.userId }, { projection: { 'classroom.student': 1 } })

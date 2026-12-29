@@ -14,6 +14,7 @@ import { isInstanceAdmin } from '../permissions'
 import { addRemovalHooks } from '../removal-hooks.mjs'
 import { canEditSlate, findSlate } from '../common/slate-access'
 import { visibleLiveSession } from '../methods/live-presentation.mjs'
+import { slateOfClass } from '../classroom/outside-search-meteor'
 import { createRooms } from './core.mjs'
 import { createRoomFeeds } from './feed.mjs'
 import { createRoomsRouter } from './http.mjs'
@@ -82,6 +83,7 @@ export const rooms = createRooms({
   sessionOf,
   // the right rooms.open asks for
   mayHost: async (room) => canEditSlate(room.hostUserId, await findSlate({ slateId: room.slateId }), { inPage: room.inPage === true }),
+  ofClass: slateOfClass,
   origin: () => String(Meteor.settings.public?.baseUrl || Meteor.absoluteUrl()).replace(/\/+$/, ''),
 })
 

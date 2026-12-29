@@ -26,7 +26,7 @@ import { canMoveQuestion, cleanQuestion, initialQuestionStatus, questionVisible 
 import { isReaction } from '../../imports/api/common/rooms/reactions.mjs'
 import { createRoomLimits } from '../../imports/api/common/rooms/limits.mjs'
 import { renewSeatToken, signSeatToken, verifySeatToken } from '../../imports/api/common/rooms/token.mjs'
-import { LEASE_MS, MAX_ROOM_MS, KEEP_AFTER_END_MS, dataExpiresAt, roomEnded, roomSettings, seatNickname } from '../../imports/api/common/rooms/lifetime.mjs'
+import { LEASE_MS, MAX_ROOM_MS, KEEP_AFTER_END_MS, dataExpiresAt, generatedNickname, isGeneratedNickname, roomEnded, roomSettings, seatNickname } from '../../imports/api/common/rooms/lifetime.mjs'
 import { plainWords } from '../../imports/api/common/private-ideas.mjs'
 
 export class RoomError extends Error {
@@ -76,6 +76,8 @@ function joinLink(origin, code, secret) {
  * serverKey: the key codes are hashed and tokens signed with (a string or Buffer), or an async function giving it.
  * guestsAllowed(): whether people without an account may join (Admin setting; default on). blocklist(): extra words.
  * mayHost(room): whether the room's host may still open one on its slate (the lifetime sweep asks).
+ * ofClass(slateId): whether the slate is a class's. A room on one is in classroom mode, whatever whoever opens it says; it
+ * throws when that cannot be read.
  * sessionOf(slateId): the slate's live presentation as visibleLiveSession gives it, or null (for the lifetime sweep).
  * origin(): the server's address, for join links.
  */
@@ -107,6 +109,7 @@ export function createRooms({
   blocklist = () => [],
   sessionOf = null,
   mayHost = null,
+  ofClass = null,
   origin = () => '',
 }) {
   const { rooms, seats, responses, tallies, questions } = collections || {}
@@ -134,6 +137,8 @@ export function createRooms({
   }
 
   const readRoom = (roomId) => (typeof roomId === 'string' && ROOM_ID.test(roomId) ? rooms.findOne({ _id: roomId }) : null)
+
+  const onClassSlate = async (slateId) => Boolean(ofClass && (await ofClass(slateId)))
 
   // ── Phones ────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -199,7 +204,7 @@ export function createRooms({
     const counted = docOf(await rooms.findOneAndUpdate(
       { _id: room._id, status: 'open', seatCount: { $lt: settings.maxSeats || 500 } },
       { $inc: { seatCount: 1, rev: 1 } },
-      { returnDocument: 'after', includeResultMetadata: false, projection: { seatCount: 1, status: 1 } },
+      { returnDocument: 'after', includeResultMetadata: false, projection: { seatCount: 1, status: 1, classroom: 1 } },
     ))
     if (!counted) {
       const again = await readRoom(room._id)
@@ -212,7 +217,7 @@ export function createRooms({
       roomId: room._id,
       kind: signedIn ? 'user' : 'anon',
       userId: signedIn ? String(userId) : null,
-      nickname: seatNickname({ identity: settings.identity, typed: nickname, classroom: room.classroom === true, blocklist: await blocklist() }),
+      nickname: seatNickname({ identity: settings.identity, typed: nickname, classroom: counted.classroom === true, blocklist: await blocklist() }),
       status: 'active',
       device: 'web',
       joinedAt: t,
@@ -432,7 +437,9 @@ export function createRooms({
     if (existing) refuse(409, 'room_open', 'This slate has a room open already. End it, or get a new code for it.', { roomId: existing._id })
     const t = at()
     const use = mode === 'workshop' ? 'workshop' : 'presentation'
-    const filled = roomSettings({ ...settings, use })
+    // asked of the slate, here where every way to open a room comes by
+    const classroom = settings.classroom === true || (await onClassSlate(slate._id).catch(() => refuse(503, 'try_again', 'This slate could not be read just now. Try again in a moment.')))
+    const filled = roomSettings({ ...settings, use, classroom })
     const room = {
       _id: newId(),
       slateId: slate._id,
@@ -512,22 +519,21 @@ export function createRooms({
     return { removed: true }
   }
 
+  const clearRoom = (roomId) => Promise.all([seats, responses, tallies, questions].map((c) => c.deleteMany({ roomId })))
+
   /** Ends a room: no more answers, no codes. Its data goes a day later, or at once in classroom mode. */
   async function endRoom(room, reason = 'host') {
     const t = at()
-    const until = expiry(dataExpiresAt(t, { classroom: room.classroom === true }))
+    const classroom = room.classroom === true || (await onClassSlate(room.slateId))
+    const until = expiry(dataExpiresAt(t, { classroom }))
     const ended = docOf(await rooms.findOneAndUpdate(
       { _id: room._id, status: { $ne: 'ended' } },
-      { $set: { status: 'ended', endedAt: t, endReason: reason, updatedAt: t, expiresAt: until }, $unset: { live: '', codeHash: '', linkSecretHash: '' }, $inc: { rev: 1 } },
+      { $set: { status: 'ended', endedAt: t, endReason: reason, updatedAt: t, expiresAt: until, classroom, classAsked: true }, $unset: { live: '', codeHash: '', linkSecretHash: '' }, $inc: { rev: 1 } },
       { returnDocument: 'after', includeResultMetadata: false },
     ))
     if (!ended) return null
-    const byRoom = { roomId: room._id }
-    if (room.classroom === true) {
-      await Promise.all([seats.deleteMany(byRoom), responses.deleteMany(byRoom), tallies.deleteMany(byRoom), questions.deleteMany(byRoom)])
-    } else {
-      await Promise.all([seats, responses, tallies, questions].map((c) => c.updateMany(byRoom, { $set: { expiresAt: until } })))
-    }
+    if (classroom) await clearRoom(room._id)
+    else await Promise.all([seats, responses, tallies, questions].map((c) => c.updateMany({ roomId: room._id }, { $set: { expiresAt: until } })))
     return ended
   }
 
@@ -819,15 +825,52 @@ export function createRooms({
   // ── Lifetime ──────────────────────────────────────────────────────────────────────────────────────────────
 
   /**
+   * A live room whose slate is a class's now, and which is not in classroom mode: the slate came into the class since, or the
+   * room is an older one. From now on it is: typed names give way to made-up ones, and questions shown
+   * without the host's look wait for it.
+   */
+  async function settleClass(room) {
+    if (room.classroom === true || !(await onClassSlate(room.slateId))) return room
+    const cover = async () => {
+      for (const seat of await seats.find({ roomId: room._id, nickname: { $ne: null } }, { projection: { nickname: 1 } }).toArray())
+        if (!isGeneratedNickname(seat.nickname)) await seats.updateOne({ _id: seat._id }, { $set: { nickname: generatedNickname() } })
+      if (room.settings?.moderated === false) await questions.updateMany({ roomId: room._id, status: 'shown' }, { $set: { status: 'pending' } })
+    }
+    // before, so that one stopped half way is done again; and after, for what came in meanwhile
+    await cover()
+    const after = docOf(await rooms.findOneAndUpdate(
+      { _id: room._id, live: true },
+      { $set: { classroom: true, 'settings.classroom': true, 'settings.moderated': true, 'settings.freeText': false, updatedAt: at() }, $inc: { rev: 1, questionRev: 1 } },
+      { returnDocument: 'after', includeResultMetadata: false },
+    ))
+    await cover()
+    return after || room
+  }
+
+  /** Ended rooms nobody asked about yet: a class's lose their data now, not a day later. */
+  async function settleEnded() {
+    if (!ofClass) return
+    for (const { _id, slateId } of await rooms.find({ status: 'ended', classroom: { $ne: true }, classAsked: { $ne: true } }, { projection: { slateId: 1 } }).toArray()) {
+      const classroom = await onClassSlate(slateId)
+      if (classroom) await clearRoom(_id)
+      await rooms.updateOne({ _id }, { $set: { classroom, classAsked: true } })
+    }
+  }
+
+  /**
    * Ends rooms whose time is up: a room following a live presentation 10 minutes after the presenter's lease
    * lapsed (or the session ended), any other one after 2 idle hours or 12 hours in all. And rooms whose host may no
-   * longer open one on the slate (mayHost). Every pod may run it.
+   * longer open one on the slate (mayHost). Rooms on a class's slate are put in classroom mode first. Every pod may run it.
    */
   async function sweep() {
     const t = at()
     const ended = []
     const live = await rooms.find({ live: true }, { projection: { codeHash: 0, linkSecretHash: 0 } }).toArray()
-    for (const room of live) {
+    // one that cannot be read now is asked about again at the next sweep; the others go on
+    let failed = null
+    const orElse = (value) => (error) => { failed ??= error; return value }
+    for (const found of live) {
+      const room = await settleClass(found).catch(orElse(found))
       let leaseAt = room.leaseAt
       if (room.sessionId && sessionOf) {
         const session = await sessionOf(room.slateId).catch(() => null)
@@ -839,8 +882,10 @@ export function createRooms({
       const { ended: over, reason } = roomEnded({ ...room, endedAt: null }, { session: { leaseAt }, now: t })
       // a check that fails (the database) ends nothing: the next sweep asks again
       const hosts = over || !mayHost || (await mayHost(room).catch(() => true))
-      if ((over || !hosts) && (await endRoom(room, over ? reason : 'access'))) ended.push(room._id)
+      if ((over || !hosts) && (await endRoom(room, over ? reason : 'access').catch(orElse(null)))) ended.push(room._id)
     }
+    await settleEnded().catch(orElse(null))
+    if (failed) throw failed
     return ended
   }
 
