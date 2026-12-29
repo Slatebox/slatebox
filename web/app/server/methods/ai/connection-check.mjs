@@ -5,6 +5,7 @@
 // refuses after it looked at the key and the model, so no picture is made or paid. One that makes pictures and may talk too
 // (tools not set) is asked both. The key is sent only to
 // the connection's own address and never appears in the answer.
+import { randomInt } from 'node:crypto'
 import { authFor, protocolOf, withQuery } from './connection-request.mjs'
 import { redactText } from '../../exec/redact.mjs'
 
@@ -84,21 +85,29 @@ function unreachableMessage(connection, result) {
 const paints = (connection) => connection.capabilities?.images === true
 const onlyPaints = (connection) => paints(connection) && connection.capabilities.tools === false
 
-const askForPicture = (connection, headers, { base, fetcher, timeoutMs, noKey = false }) => call(fetcher, noKey ? `${base}/images/generations` : urlFor(connection, `${base}/images/generations`), { method: 'POST', headers, body: JSON.stringify({ model: connection.model }) }, timeoutMs)
-const saidBy = ({ json }) => JSON.stringify([json?.error, json?.detail, json?.message])
+const askForPicture = (connection, { base, fetcher, timeoutMs }) => call(fetcher, urlFor(connection, `${base}/images/generations`), { method: 'POST', headers: headersFor(connection), body: JSON.stringify({ model: connection.model }) }, timeoutMs)
+// (some answer with a list of one)
+const saidBy = ({ json }) => { const said = Array.isArray(json) ? json[0] : json; return JSON.stringify([said?.error, said?.detail, said?.message]) }
 const asksWhat = (asked) => [400, 422].includes(asked.status) && /\bprompt\b/i.test(saidBy(asked))
 // (some services say so with 400)
 const refusesKey = (asked) => [401, 403].includes(asked.status) || (!asked.ok && !asksWhat(asked) && /\bapi[ _-]?key\b|\bcredentials?\b|\bunauthenticated\b|\bunauthori[sz]ed\b|\bauthentication\b/i.test(saidBy(asked)))
 const holdsPicture = ({ json }) => Array.isArray(json?.data) && json.data.some((one) => [one?.b64_json, one?.url].some((value) => typeof value === 'string' && value.length > 0))
 
+const KINDS = ['0123456789', 'abcdefghijklmnopqrstuvwxyz', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ']
+/** A key nobody has, as long as this one and with the same kinds of characters in the same places: nothing of the real one is in it. */
+export function madeUpKey(key) {
+  const other = (char) => { const kind = KINDS.find((one) => one.includes(char)); return kind ? kind.replace(char, '')[randomInt(kind.length - 1)] : char }
+  return Array.from(String(key), other).join('')
+}
+
 /**
  * The free question for a picture model: a picture, without saying of what. Only the refusal that was meant to happen (what is it to
  * show?) or a picture says that it works; whatever else comes back is said as it is. → { ok, message }
  */
-async function checkPictures(connection, { base, headers, fetcher, timeoutMs, listed }) {
+async function checkPictures(connection, { base, fetcher, timeoutMs, listed }) {
   const { model } = connection
   const toFind = `Make a picture to see whether ${model} works.`
-  const asked = await askForPicture(connection, headers, { base, fetcher, timeoutMs })
+  const asked = await askForPicture(connection, { base, fetcher, timeoutMs })
   if (asked.tooLarge) return { ok: false, message: `The image service's answer was too large to read. It may be a picture, which your provider may charge for. ${toFind}` }
   if (asked.status === null) return { ok: false, message: unreachableMessage(connection, asked) }
   if (refusesKey(asked)) return { ok: false, message: 'The endpoint did not accept the key.' }
@@ -113,11 +122,14 @@ async function checkPictures(connection, { base, headers, fetcher, timeoutMs, li
     if (asked.status === 400 || asked.status === 422) return { ok: false, message: `The image service turned the test down (HTTP ${asked.status}) without saying what was missing. ${toFind}` }
     return { ok: false, message: `The image service did not answer (HTTP ${asked.status}).` }
   }
-  // It may look at what is asked before it looks at the key. The same question without the key tells: a service that refuses that one
-  // has looked at the key of the first.
+  // It may look at what is asked before it looks at the key. The same question with a key nobody has tells: a service that refuses
+  // that one has looked at the key of the first.
   if (connection.apiKey) {
-    const bare = await askForPicture(connection, { 'Content-Type': 'application/json', Accept: 'application/json' }, { base, fetcher, timeoutMs, noKey: true })
-    if (!refusesKey(bare)) return { ok: false, message: 'The image service answers, but it did not look at the key. Make a picture to see whether the key works. No picture was made, so this test cost nothing.' }
+    const other = await askForPicture({ ...connection, apiKey: madeUpKey(connection.apiKey) }, { base, fetcher, timeoutMs })
+    if (!refusesKey(other)) {
+      const alike = asksWhat(other) || other.ok
+      return { ok: false, message: `The image service answers, but ${alike ? 'it answers a made-up key the same way, so your key could not be checked. Make a picture to see whether it works.' : 'your key could not be checked just now. Try again in a moment, or make a picture to see whether it works.'}${other.ok ? '' : ' No picture was made, so this test cost nothing.'}` }
+    }
   }
   // nor may it have looked at the model: only the list says for sure that it has this one
   const known = listed ? `${model} is among its models.` : listed === false ? `${model} is not in its model list: make a picture to see whether it works.` : `It lists no models: make a picture to see whether ${model} works.`
@@ -156,7 +168,7 @@ export async function checkConnection(connection, { fetch: fetcher, timeoutMs = 
     return out
   }
 
-  const asPainter = () => checkPictures(connection, { base, headers, fetcher, timeoutMs, listed: out.modelListed })
+  const asPainter = () => checkPictures(connection, { base, fetcher, timeoutMs, listed: out.modelListed })
   if (onlyPaints(connection)) return { ...out, ...await asPainter() }
 
   const chatUrl = urlFor(connection, isAnthropic(connection) ? `${base}/messages` : `${base}/chat/completions`)

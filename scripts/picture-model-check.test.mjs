@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import { checkResultText } from '../web/app/imports/ui/pages/admin/ai/catalog-view.mjs'
-import { checkConnection } from '../web/app/server/methods/ai/connection-check.mjs'
+import { checkConnection, madeUpKey } from '../web/app/server/methods/ai/connection-check.mjs'
 
 const KEY = 'secret-key-123456', NO_PROMPT = [400, { error: { message: "Missing required parameter: 'prompt'." } }]
 /** An image service: it knows the key and the model, has no chat, and makes a picture of whatever is described. */
@@ -35,7 +35,7 @@ test('a healthy model that only makes pictures is connected, is never asked to t
   ]) {
     const s = service(given), out = await s.check()
     assert.deepEqual([out.ok, out.message], [true, `Connected. ${known} ${FREE}`])
-    // (the second time without the key: refused, so the first one's was looked at)
+    // (the second time with a made-up key: refused, so the first one's was looked at)
     assert.deepEqual(s.seen.map(({ path }) => path), ['/models', '/images/generations', '/images/generations'])
     assert.deepEqual(s.seen[1].asked, { model: 'paint-1' }, 'nothing is described, so there is nothing to make')
   }
@@ -53,7 +53,7 @@ test('what is wrong with it is said: the key, the model, the address, the servic
 test('only the question back or a picture reads as connected: nothing else that comes back does', async () => {
   const said = async (given, more) => { const out = await service(given).check(more); assert.doesNotMatch(JSON.stringify(out), /secret-key/); return [out.ok, out.message] }
   const KEY_NO = [false, 'The endpoint did not accept the key.'], MAKE = 'Make a picture to see whether paint-1 works.'
-  assert.deepEqual(await said({ picture: [400, { error: { message: 'API key not valid. Please pass a valid API key.' } }] }), KEY_NO)
+  for (const body of [{ error: { message: 'API key not valid. Please pass a valid API key.' } }, [{ error: { message: 'API key not valid.' } }]]) assert.deepEqual(await said({ picture: [400, body] }), KEY_NO)
   for (const body of [{}, { error: { message: 'Billing hard limit has been reached' } }, { error: 'Bad Request' }]) {
     assert.deepEqual(await said({ picture: [400, body] }), [false, `The image service turned the test down (HTTP 400) without saying what was missing. ${MAKE}`])
   }
@@ -61,14 +61,50 @@ test('only the question back or a picture reads as connected: nothing else that 
   assert.deepEqual(await said({ picture: [200, { data: [{ url: 'https://x.example/1.png' }] }] }), [true, 'Connected. paint-1 made a picture though none was described. Your provider may charge for it.'])
 })
 
-test('a service that looks at the words before the key never vouches for the key', async () => {
-  const LOOK = `The image service answers, but it did not look at the key. Make a picture to see whether the key works. ${FREE}`
-  for (const apiKey of [KEY, 'wrong-key-wrong-key']) {
-    const out = await service({ bodyFirst: true }).check({ apiKey })
-    assert.deepEqual([out.ok, out.message], [false, LOOK])
+test('a wrong key never reads as connected: a made-up one is asked with too, and only a service that refuses that one has looked at the key', async () => {
+  const REFUSED = [401, { error: { message: 'Unauthorized' } }], BUSY = [429, { error: { message: 'Too many requests' } }]
+  const ALIKE = `The image service answers, but it answers a made-up key the same way, so your key could not be checked. Make a picture to see whether it works. ${FREE}`
+  const NOT_NOW = `The image service answers, but your key could not be checked just now. Try again in a moment, or make a picture to see whether it works. ${FREE}`
+  const FINE = `Connected. paint-1 is among its models. ${FREE}`
+  // door(key, n): what the image service says to the n-th question asked with this key
+  for (const [how, door, right, wrong] of [
+    ['it looks at the key first', (key) => (key === KEY ? NO_PROMPT : REFUSED), FINE, 'The endpoint did not accept the key.'],
+    ['a missing key is refused at once, a wrong one only after the words were read', (key) => (key ? NO_PROMPT : REFUSED), ALIKE, ALIKE],
+    ['it needs no key at all', () => NO_PROMPT, ALIKE, ALIKE],
+    ['it is busy the second time', (key, n) => (n === 1 ? NO_PROMPT : BUSY), NOT_NOW, NOT_NOW],
+    ['it is down the second time', (key, n) => (n === 1 ? NO_PROMPT : [503, {}]), NOT_NOW, NOT_NOW],
+    ['it does not answer the second time', (key, n) => (n === 1 ? NO_PROMPT : null), NOT_NOW, NOT_NOW],
+  ]) {
+    for (const [apiKey, said] of [[KEY, right], ['wrong-key-wrong-key', wrong]]) {
+      const asked = []
+      const fetch = async (url, { headers }) => {
+        if (url.endsWith('/models')) return new Response('{"data":[{"id":"paint-1"}]}')
+        const key = headers.Authorization?.replace('Bearer ', '') ?? ''
+        asked.push(key)
+        const answer = door(key, asked.length)
+        if (!answer) throw new Error('connection reset')
+        return new Response(JSON.stringify(answer[1]), { status: answer[0] })
+      }
+      const out = await checkConnection({ baseUrl: 'https://pictures.example/v1', model: 'paint-1', apiKey, capabilities: { images: true, tools: false } }, { fetch })
+      assert.deepEqual([out.ok, out.message], [said === FINE, said], `${how}, ${apiKey === KEY ? 'the right key' : 'a wrong key'}`)
+      for (const key of asked) assert.ok(!JSON.stringify(out).includes(key), 'neither key is in the answer')
+      if (asked.length > 1) assert.ok(asked[1] !== apiKey && asked[1].length === apiKey.length)
+    }
   }
   // no key is set, so there is none to vouch for (a server of one's own)
-  assert.equal((await service({ bodyFirst: true }).check({ apiKey: '' })).ok, true)
+  const own = service({ bodyFirst: true })
+  assert.equal((await own.check({ apiKey: '' })).ok, true)
+  assert.equal(own.seen.length, 2)
+})
+
+test('the made-up key has the shape of the real one and nothing of it, and is another each time', () => {
+  const key = 'ss-Soss_0sS0.0s'
+  for (let i = 0; i < 200; i += 1) {
+    const made = madeUpKey(key)
+    assert.match(made, /^[a-z]{2}-[A-Z][a-z]{3}_\d[a-z][A-Z]\d\.\d[a-z]$/)
+    for (let at = 0; at < key.length; at += 1) if (/[a-z0-9]/i.test(key[at])) assert.notEqual(made[at], key[at])
+  }
+  assert.notEqual(madeUpKey(key), madeUpKey(key))
 })
 
 test('an answer too large to read may be a picture that was paid for, and says so', async () => {
