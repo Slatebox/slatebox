@@ -412,6 +412,76 @@ test('what a lit step leaves to another one is on there, lit and large enough: n
   }
 })
 
+/** Boards and presentations of them by the dice, always the same ones for a seed: headings of every width, small print under the cards, steps that light a few, all, or the same again. */
+function dealt(seed) {
+  let r = seed * 7919 + 11; const rnd = () => (r = (r * 48271) % 2147483647) / 2147483647, pick = (some) => some[Math.floor(rnd() * some.length)], int = (a, b) => a + Math.floor(rnd() * (b - a + 1)), say = (n) => Array.from({ length: n }, () => pick(WORDS)).join(' ')
+  const cols = int(3, 7), rows = int(1, 4), full = cols * 600 - 80, print = rnd() < 0.5
+  const nodes = [note('top', 0, -300, pick([full, 1400, 3000]), 100, pick([say(3), say(6), 'November']), pick([36, 60, 90])), ...(rnd() < 0.6 ? [note('under', 0, -170, pick([full, 1400]), 50, say(int(2, 24)), pick([18, 24, 30]))] : []),
+    ...Array.from({ length: cols * rows }, (_, k) => note(`c${k}`, (k % cols) * 600, Math.floor(k / cols) * 480, 520, print ? 200 : 400, rnd() < 0.1 ? '' : say(int(1, 20)), pick([16, 20, 20, 28]))), ...(print ? Array.from({ length: cols * rows }, (_, k) => note(`p${k}`, (k % cols) * 600, Math.floor(k / cols) * 480 + 210, 520, 100, say(20), 9)) : [])]
+  const all = nodes.map(({ options }) => options), ids = all.map(({ id }) => id), about = (some) => around(some.map(({ xPos: x, yPos: y, width, height }) => ({ x, y, width, height }))), any = () => `c${int(0, cols * rows - 1)}`
+  let cards = [any()]
+  const steps = Array.from({ length: int(1, 7) }, (_, k) => {
+    const kind = pick(['all', 'all', 'some', 'some', 'wide', 'wide', 'wide', 'close', 'grows']); if (rnd() < 0.5) cards = [...new Set(Array.from({ length: int(1, 4) }, any))]
+    const lit = kind === 'all' || kind === 'grows' ? pick([ids, 'all']) : kind === 'close' ? [cards[0]] : [...(rnd() < 0.5 ? ['top'] : []), ...(rnd() < 0.4 && ids.includes('under') ? ['under'] : []), ...cards], these = lit === 'all' ? all : all.filter(({ id }) => lit.includes(id))
+    return { sid: `s${k}`, nodeIds: these.map(({ id }) => id), lit, box: about(kind === 'wide' ? all : these), camera: { fill: 0.9 }, layout: 'overview', duration: 4000, ...(kind === 'grows' && { hide: [any()] }) }
+  })
+  return { nodes, steps, loop: rnd() < 0.3, told: rnd() < 0.2 ? steps.map(() => (rnd() < 0.3 ? 'So it is.' : '')) : null }
+}
+const WORDS = 'we hold every invoice until somebody has looked at the reason and said yes before the end of the month'.split(' ')
+/** What such a film would get wrong: '' where it is right. */
+function wrongIn({ nodes, steps, loop, told }, shape) {
+  const problems = [], warn = console.error; let lay
+  console.error = (...said) => problems.push(`it fell back: ${said.map((one) => one?.message ?? one).join(' ')}`)
+  try { lay = laidFor({ deck: { steps }, notes: nodes, told, loop, pen, solid: false }, shape) } catch (error) { return `it throws: ${error.message}` } finally { console.error = warn }
+  const { page, by, clear } = SHAPES[shape], inside = (b, o) => o.xPos >= b.x - 2 && o.yPos >= b.y - 2 && o.xPos + o.width <= b.x + b.width + 2 && o.yPos + o.height <= b.y + b.height + 2
+  const seen = lay.steps.map((step) => { const b = step.phone?.box ?? step.box, away = (step.hide ?? []).map(String), scale = Math.min(page.w / b.width, (page.h - clear.top - clear.foot) / b.height) * 0.88 * by; return nodes.map(({ options }) => options).filter((o) => !away.includes(o.id) && (!Array.isArray(step.lit) || step.lit.includes(o.id)) && inside(b, o)).map((o) => ({ id: o.id, size: o.text ? o.fontSize * scale : 0 })) })
+  if (!lay.steps.length || lay.steps.length !== lay.from.length || lay.steps.length !== lay.reads.length) problems.push('steps and what they are of do not match')
+  seen.forEach((some, k) => { if (!some.length) problems.push(`step ${k} shows nothing`) })
+  if (new Set(lay.steps.map(({ sid }) => sid)).size !== lay.steps.length) problems.push('two steps of one name')
+  if (lay.from.some((k, i) => i && k < lay.from[i - 1] && !(loop && i === lay.from.length - 1))) problems.push('the steps are out of order')
+  // (what is lit in the deck is lit in the film, and as large as it can be where that is large enough to read)
+  if (shape !== 'wide') for (const id of ['top', 'under']) {
+    const own = nodes.find(({ options }) => options.id === id)?.options
+    // (a first step with forty notes or more is a map: a film begins with the title in its place)
+    if (!own || !steps.some(({ lit, hide, nodeIds }, k) => !(k === 0 && steps.length > 1 && nodeIds.length >= 40) && (lit === 'all' || lit.includes(id)) && !hide?.includes(id))) continue
+    const alone = own.fontSize * Math.min(page.w / own.width, (page.h - clear.top - clear.foot) / own.height) * 0.88 * by, best = Math.max(-1, ...seen.flat().filter((one) => one.id === id).map(({ size }) => size)), looks = lay.steps.filter(({ sid, lit }) => /\.with\d/.test(sid) && lit.includes(id)).length
+    const lights = steps.filter(({ lit }) => Array.isArray(lit) && lit.length < nodes.length / 3 && lit.includes(id)).length
+    if (best < 0) problems.push(`${id} is nowhere`); else if (lights === steps.length && alone >= 18 && best < 18) problems.push(`${id} could be read (${alone.toFixed(0)}) and is not (${best.toFixed(0)})`)
+    if (looks > 1) problems.push(`${id} has ${looks} looks of its own`)
+  }
+  const shown = new Set(seen.flat().map(({ id }) => id)), gone = shape === 'wide' ? [] : nodes.map(({ options }) => options).filter((o) => !shown.has(o.id) && steps.some(({ lit, hide, box: held }) => Array.isArray(lit) && lit.length < 10 && lit.includes(o.id) && !hide?.includes(o.id) && inside(held, o)))
+  if (gone.length) problems.push(`lit and nowhere: ${gone.map(({ id }) => id)}`)
+  const plan = planOf({ steps: lay.steps, said: lay.reads.map(({ said }) => said), looks: lay.reads.map(({ look }) => look), narrow: lay.narrow, loop })
+  if (plan.problem && plan.problem !== TOO_LONG) problems.push(plan.problem)
+  return problems.join('; ')
+}
+
+test('boards by the dice, in every shape: a film is laid out of each, no heading is lost, and no step is empty', () => {
+  const first = Number(process.env.BOARDS_FROM ?? 0), count = Number(process.env.BOARDS ?? 60), wrong = []
+  for (let seed = first; seed < first + count; seed += 1) { const one = dealt(seed); for (const shape of ['tall', 'square', 'wide']) { const said = wrongIn(one, shape); if (said) wrong.push(`${seed} ${shape}: ${said}`) } }
+  assert.equal(wrong.length, 0, `${wrong.length} of ${3 * count}: ${wrong.slice(0, 6).join(' | ')}`)
+})
+
+test('cards, and then their heading over the same cards: the heading comes before them; small print nobody lit says nothing about what can be read', () => {
+  const nodes = [note('head', 0, -300, 3000, 110, 'Why orders ship late', 72), ...Array.from({ length: 15 }, (_, k) => note(`c${k}`, (k % 5) * 600, Math.floor(k / 5) * 400, 520, 200, 'Refund form asks twice', 28)), ...Array.from({ length: 15 }, (_, k) => note(`p${k}`, (k % 5) * 600, Math.floor(k / 5) * 400 + 210, 520, 100, words.repeat(4), 9))]
+  const whole = around(nodes.map(({ options: { xPos: x, yPos: y, width, height } }) => ({ x, y, width, height }))), lights = (sid, ...lit) => ({ sid, nodeIds: lit, lit, box: whole, camera: { fill: 0.9 }, layout: 'overview', duration: 4000 })
+  for (const shape of ['tall', 'square']) assert.deepEqual(laidFor({ deck: { steps: [lights('a', 'c1', 'c6'), lights('b', 'head', 'c1', 'c6')] }, notes: nodes, pen, solid: false }, shape).steps.map(({ lit }) => lit.join()), ['c1,c6', 'head', 'c1,c6'])
+})
+
+test('a layout for tall or square that ever fails is made the plain way instead, and the log says so', () => {
+  const said = [], was = console.error, told = (broken) => new Proxy(plain.map(() => ''), { get: (all, key) => { if (key === '1' && broken.on) { broken.on = false; throw new Error('no such place') } return all[key] } })
+  console.error = (...some) => said.push(some.map(String).join(' '))
+  try {
+    for (const shape of ['tall', 'square']) {
+      said.length = 0
+      const { steps, from, reads } = boarded(plain, shape, { told: told({ on: true }) })
+      assert.equal(said.length, 1); assert.match(said[0], /plain layout.*no such place/)
+      assert.deepEqual([from, steps.length, reads.length], [[0, 1, 2, 3, 4], 5, 5], 'every step as it was, and none lost')
+      said.length = 0; boarded(plain, shape); assert.deepEqual(said, [])
+    }
+  } finally { console.error = was }
+})
+
 test('a board that fills step by step is no board twice, and a slow last move is there before the film ends', () => {
   const grows = boarded([onBoard('all', 'all', { hide: ['b17'] }), onBoard('more', 'all'), onBoard('one', ['b7'])], 'tall')
   assert.deepEqual(grows.from, [0, 1, 2])

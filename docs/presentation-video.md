@@ -41,8 +41,9 @@ lays out itself end above it. A flat step with a tall layout of its own (`phone.
   Words that are too small to read in the shape chosen take no time (`reads` in `room.mjs`). In a tall or a square video such a step, most
   often a whole board, is on for 2.5 seconds at most and for 2 at the end (`GLANCE` in `plan.mjs`), and the camera still lands on a beat.
   The same board twice in a row is shown once. Where a step lights a few notes on a board, the film goes to those at once, as large as they
-  can be read (`litStops` in `compose.mjs`). In a wide video such a step is looked at for 3 to 6 seconds (`LOOK`). A step whose time a person
+  can be read (`litStops` in `compose.mjs`). A heading or a line it leaves out there has a look of its own, unless another step of the film shows it. In a wide video such a step is looked at for 3 to 6 seconds (`LOOK`). A step whose time a person
   chose keeps it, and what is said of a step is read.
+  If laying the steps out together ever fails, each is laid out by itself (`plain`), and the browser's console says why.
 - **Ends.** On the last step, with the closing picture (2 seconds) or without it. Or **where it begins**: the first step comes once
   more, and the film ends as the camera gets there, so that it can play round and round. The mark is then small, in a corner.
 - In a tall or a square video the dialog says how many steps have words too small to read on a phone, and names the steps in 3D where

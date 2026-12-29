@@ -85,12 +85,12 @@ function readsAt(notes, box, { room, by }) {
   return Infinity
 }
 
-/** The stops of one step: lists of notes. One list where all of it can be read at once, or where nothing better can be made. brief: what a heading or a number alone is worth. */
-function stopsOf(notes, screen, brief = 0.4) {
+/** The stops of one step: lists of notes. One list where all of it can be read at once, or where nothing better can be made. brief: what a heading or a number alone is worth (1: as much as anything, and so is a drawing). over: more stops are worth it too where they alone make words as large as this. */
+function stopsOf(notes, screen, brief = 0.4, over = Infinity) {
   const all = inOrder(things(notes)), read = (group) => { const flat = group.flatMap((one) => one.notes); return readsAt(flat, around(group.map(({ box }) => box)), screen) }
   if (all.length < 2 || read(all) >= READ) return [notes]
   // (as few stops as let everything be read; and of those, the ones whose smallest words are largest)
-  const cost = (group) => { const said = group.reduce((sum, one) => sum + one.notes.reduce((n, { text }) => n + letters(text), 0), 0); return Math.min(READ, read(group)) * (said >= ALONE ? 1 : said ? brief : 0) }
+  const cost = (group) => { const said = group.reduce((sum, one) => sum + one.notes.reduce((n, { text }) => n + letters(text), 0), 0); return Math.min(READ, read(group)) * (said >= ALONE ? 1 : said ? brief : Math.floor(brief)) }
   let best = { least: cost(all), groups: [all] }
   for (let count = 2; count <= Math.min(STOPS, all.length); count += 1) {
     const cuts = (from, left) => {
@@ -103,7 +103,7 @@ function stopsOf(notes, screen, brief = 0.4) {
       return top
     }
     const found = cuts(0, count)
-    if (found.least > best.least * 1.25) best = found
+    if (found.least > best.least * 1.25 || (best.least < over && found.least >= over)) best = found
     if (best.least >= READ) break
   }
   return best.groups.map((group) => group.flatMap((one) => one.notes))
@@ -148,6 +148,7 @@ function closely({ phone, nodeIds, hide }, all) {
  * steps: the deck's; nodes: the slate's notes
  * screen: { page: { w, h }, room: { y, w, h }, by }: the film's page, how much of it a step has, in its pixels, and how many of the film's one of those is
  *   told(k): whether something is said of that step; loop: whether the first step comes once more after the last
+ *   plain: each step by itself: none is left out, and none leaves anything to another
  * → { steps, from, small }: the steps as they are played, which of the deck's each one is of, and which of those have words too small to read. A step in 3D stays as it is: there the
  *   camera finds its things itself, and its words have their place on a tall screen already.
  */
@@ -156,12 +157,12 @@ export function composed(steps, nodes, screen) {
   const textOf = (notes) => notes.map(({ text }) => text).filter(Boolean).join(' ')
   const owed = [] // (what the stops of a step left to others)
   const timed = (step) => Boolean(step.hand?.includes('time')), hiddenIn = (step) => new Set((step.hide ?? []).map(String))
-  /** Whether hardly anything of a flat step as it is laid out here can be read. */
-  function unread({ phone, box: held, hide, lift }) {
-    const box = phone?.box ?? held, away = new Set((hide ?? []).map(String))
+  /** Whether hardly anything a flat step lights, as it is laid out here, can be read. (What stands dark round it is not asked.) */
+  function unread({ phone, box: held, hide, lift, lit }) {
+    const box = phone?.box ?? held, away = new Set((hide ?? []).map(String)), on = Array.isArray(lit) ? new Set(lit.map(String)) : null
     if (lift || !box || Object.keys(phone?.place ?? {}).length) return false
     const size = Math.min((screen.room.w * FILL) / box.width, (screen.room.h * FILL) / box.height) * screen.by, sum = (some) => some.reduce((n, { text }) => n + letters(text), 0)
-    const said = all.filter((note) => letters(note.text) && !away.has(note.id) && holds(box, note.box, 0.02 * box.width))
+    const said = all.filter((note) => letters(note.text) && !away.has(note.id) && (!on || on.has(note.id)) && holds(box, note.box, 0.02 * box.width))
     return said.length > 0 && sum(said.filter(({ font }) => font * size < SMALL)) > UNREAD * sum(said)
   }
   const litIn = (step) => (step.lit === 'all' || !step.lit ? all.filter(({ id, box }) => !hiddenIn(step).has(id) && holds(step.phone?.box ?? step.box, box, 1)).map(({ id }) => id) : step.lit.map(String)).filter((id) => letters(all.find((note) => note.id === id)?.text ?? '')).sort().join()
@@ -173,18 +174,18 @@ export function composed(steps, nodes, screen) {
   }
   /**
    * What a step lights on a board, as stops that can be read, or null where there are none (or it lights most of it). left: what is too wide to be read
-   * here at any size, and a heading alone: each of them has a look of its own only where no step shows it in the end (`owed`).
+   * here at any size, and a heading or a drawing alone: each of them has a look of its own only where no step shows it in the end (`owed`).
    */
   function litStops(notes, step) {
     const lit = Array.isArray(step.lit) ? new Set(step.lit.map(String)) : null, away = hiddenIn(step), size = (some) => readsAt(some, around(some.map(({ box }) => box)), screen), said = (some) => letters(textOf(some))
-    if (!lit || !step.box || size(notes) >= SMALL) return null
+    if (screen.plain || !lit || !step.box || size(notes) >= SMALL) return null
     const on = all.filter((note) => letters(note.text) && !away.has(note.id) && holds(step.box, note.box))
     if (2 * on.filter(({ id }) => lit.has(id)).length > on.length) return null
     const wide = things(notes).filter((one) => size(one.notes) < SMALL).map((one) => one.notes), rest = notes.filter((note) => !wide.flat().includes(note))
     if (!said(rest)) return null
-    const stops = stopsOf(rest, screen, 1), long = stops.filter((some) => said(some) >= ALONE), full = long.length ? long : stops
+    const stops = stopsOf(rest, screen, 1, SMALL), long = stops.filter((some) => said(some) >= ALONE), full = long.length ? long : stops
     if (!stops.every((some) => size(some) >= SMALL)) return null
-    return { stops: full, left: [...wide, ...stops.filter((some) => !full.includes(some) && said(some))] }
+    return { stops: full, left: [...wide, ...stops.filter((some) => !full.includes(some)).flatMap((some) => things(some)).map((one) => one.notes)] }
   }
   /** Whether a step as it is played has this note lit in its picture; `least`: and its words as large as that. */
   function shows({ lit, lift, phone, box: held, hide }, note, least) {
@@ -192,17 +193,17 @@ export function composed(steps, nodes, screen) {
     if (lift || !box || Object.keys(phone?.place ?? {}).length || (hide ?? []).map(String).includes(note.id) || (Array.isArray(lit) && !lit.map(String).includes(note.id))) return false
     return holds(box, note.box) && note.font * Math.min((screen.room.w * FILL) / box.width, (screen.room.h * FILL) / box.height) * screen.by >= least
   }
-  /** One stop of step k: these notes, whole and as large as goes; what the picture's edge would cut is away. */
-  function stop(notes, step, k, { sid = step.sid, share = 1, part = false }) {
+  /** One stop of step k, at the end or before the stop `at`: these notes, whole and as large as goes; what the picture's edge would cut is away. */
+  function stop(notes, step, k, { sid = step.sid, share = 1, part = false }, at = out.length) {
     const ids = new Set(notes.map(({ id }) => id)), hidden = new Set((step.hide ?? []).map(String)), box = around(notes.map((note) => note.box)), scale = Math.min((screen.room.w * FILL) / box.width, (screen.room.h * FILL) / box.height)
     if (readsAt(notes, box, screen) < SMALL) small.add(k)
     const wide = (screen.page.w / scale) * 1.06, high = (screen.page.h / scale) * 1.06, middle = (screen.room.y + screen.room.h / 2) / screen.page.h
     const seen = { x: box.x + box.width / 2 - wide / 2, y: box.y + box.height / 2 - high * middle, width: wide, height: high }, away = cutBy(seen, box, ids, hidden, all), some = part || sid !== step.sid || step.lit === 'all'
-    out.push({
+    out.splice(at, 0, {
       ...step, sid, lit: [...ids], cut: onOthers(ids, box, all), box, hide: [...(step.hide ?? []), ...away], aside: [...(step.aside ?? []), ...away], duration: step.duration ? step.duration * share : step.duration,
       camera: { ...step.camera, cover: false, fill: FILL, roll: 0 }, phone: { box, fill: FILL, place: {} }, ...(some && { nodeIds: [...ids], own: (step.own ?? []).filter((id) => ids.has(String(id))) }),
     })
-    from.push(k)
+    from.splice(at, 0, k)
   }
   steps.forEach((step, k) => {
     const keep = (one) => { out.push(one); from.push(k) }
@@ -229,14 +230,14 @@ export function composed(steps, nodes, screen) {
   // (the same board twice in a row, and at the end of a film that begins with it again)
   const kept = (k) => [...hiddenIn(steps[from[k]])].sort().join(), twice = (a, b) => kept(a) === kept(b) && same(out[a], out[b])
   const spare = (k) => !screen.told?.(from[k]) && !timed(steps[from[k]])
-  for (let k = out.length - 1; k > 0; k -= 1) if (from[k] !== from[k - 1] && spare(k) && (twice(k - 1, k) || (screen.loop && k === out.length - 1 && k > 1 && twice(0, k)))) { small.delete(from[k]); out.splice(k, 1); from.splice(k, 1) }
+  if (!screen.plain) for (let k = out.length - 1; k > 0; k -= 1) if (from[k] !== from[k - 1] && spare(k) && (twice(k - 1, k) || (screen.loop && k === out.length - 1 && k > 1 && twice(0, k)))) { const [gone] = from.splice(k, 1); out.splice(k, 1); if (!from.includes(gone)) small.delete(gone) }
   // (asked of the steps as they are in the end: two of them could leave a heading to each other)
   for (const { notes, step, k, how } of owed) {
-    const words = notes.filter(({ text }) => letters(text)), least = readsAt(notes, around(notes.map(({ box }) => box)), screen) >= SMALL ? SMALL : 0
+    const said = notes.filter(({ text }) => letters(text)), words = said.length ? said : notes, least = said.length && readsAt(notes, around(notes.map(({ box }) => box)), screen) >= SMALL ? SMALL : 0
     if (words.every((note) => out.some((one) => shows(one, note, least)))) continue
-    stop(notes, step, k, how)
-    const [made] = out.splice(-1), first = from.indexOf(k), top = around(words.map(({ box }) => box)).y, at = top <= out[first].box.y ? first : from.lastIndexOf(k, -2) + 1
-    from.splice(-1); out.splice(at, 0, made); from.splice(at, 0, k)
+    // (before what stands under it; where nothing of its step is left, after the steps that come before that)
+    const first = from.indexOf(k), later = from.findIndex((one) => one > k), under = first >= 0 && around(words.map(({ box }) => box)).y <= out[first].box.y
+    stop(notes, step, k, how, under ? first : later < 0 ? out.length : later)
   }
   return { steps: out, from, small: [...small] }
 }

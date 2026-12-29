@@ -36,9 +36,14 @@ const LINE = 28
  *   deck: what the presenter plays; inset, words, covers: its setInset, setWords and setCovers (null: none); room: how much of the foot what is said takes
  *   footOf(text): how far over the picture's foot that ends; small: which of the deck's steps have words too small to read
  */
-export function laidFor({ deck: written, notes, told: spoken = null, timetable = null, solid = true, pen, say = {}, loop = false }, shape) {
+export function laidFor(given, shape) {
+  if (shape === 'wide' || given.timetable) return layOut(given, shape)
+  // (whatever goes wrong as the steps are looked at together, each of them by itself is a film too)
+  try { return layOut(given, shape) } catch (error) { console.error(`Video, ${shape}: the plain layout, because of an error:`, error); return layOut(given, shape, true) }
+}
+function layOut({ deck: written, notes, told: spoken = null, timetable = null, solid = true, pen, say = {}, loop = false }, shape, plain = false) {
   const { large = false, top = shape === 'tall' } = say, { page, by, clear } = SHAPES[shape], narrow = shape !== 'wide', { foot } = clear, scened = (step) => (solid ? liftedStep(step) : null)
-  const made = narrow && !timetable ? composed(written.steps.map((step) => ({ ...step, lift: scened(step) })), notes, { page, by, room: { y: clear.top, w: page.w, h: page.h - clear.top - foot }, told: (k) => Boolean(String(spoken?.[k] ?? '').trim()), loop }) : { steps: written.steps, from: written.steps.map((_, k) => k), small: [] }
+  const made = narrow && !timetable ? composed(written.steps.map((step) => ({ ...step, lift: scened(step) })), notes, { page, by, room: { y: clear.top, w: page.w, h: page.h - clear.top - foot }, told: (k) => Boolean(String(spoken?.[k] ?? '').trim()), loop, plain }) : { steps: written.steps, from: written.steps.map((_, k) => k), small: [] }
   const again = loop && !timetable && made.steps.length > 1 ? [{ ...made.steps[0], sid: 'again' }] : [], steps = [...made.steps, ...again], from = [...made.from, ...again.map(() => made.from[0])]
   const told = spoken ? from.map((k, i) => (from[i - 1] === k ? '' : spoken[k])) : null, lines = linesOf(steps, told, notes)
   const hasLine = (k) => Boolean(timetable?.captions) || lines[k].written, textOf = (k) => (!timetable?.captions && lines[k].written ? lines[k].said : ''), highOf = (text) => heightOfSaid(pen, text, page, large), air = airOfSaid(page, large)
