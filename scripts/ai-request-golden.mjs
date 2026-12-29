@@ -130,6 +130,7 @@ export async function recordCallSites(appRoot, { disabled = false, offFirst = fa
     const self = { userId: 'ana', connection: { id: 'conn1' } }
     return {
       draft: await said(() => methods['workshops.draft']('Choose a venue for the spring party with the team', 'lanes')),
+      // names no team: the method runs here, on stubs, and asks nothing for a team
       canvas: await said(() => methods['canvasConversation.preview'].call(self, 'share1', 'Suggest three names for a team retrospective board.', [], null)),
       asked: offAsked,
       expected: OFF_FIRST,

@@ -126,7 +126,7 @@ async function guest(base) {
 async function askOne(client, item, spent, limit) {
   if (item.where === 'slate') {
     const shareId = await client.slow('firstSlate.create', { text: 'Yard sale: price the tools, print the flyer, book the hall, thank the sponsors', via: 'text', requestId: id17() })
-    return { answer: await client.slow('canvasConversation.preview', shareId, item.text, [], null, null), turns: 1 }
+    return { answer: await client.slow('canvasConversation.preview', shareId, item.text, [], null, null, { teamId: null }), turns: 1 }
   }
   const history = historyOf(item)
   const shareId = await client.slow('firstSlate.open', { text: item.before?.[0] ?? item.text, requestId: id17() })

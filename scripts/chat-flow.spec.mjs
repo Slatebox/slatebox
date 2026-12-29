@@ -16,6 +16,7 @@ const VIEWS = {
   '390-dark': { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, colorScheme: 'dark' },
 }
 const STEPS = 'Plan → Build → Ship'
+// names no team: the page makes these calls itself, they are only watched and answered here
 const PREVIEWS = ['nativeCanvas.preview', 'canvasConversation.preview']
 const panel = (page) => page.locator('aside[aria-label="Ask Slatebox"]')
 const box = (page) => panel(page).getByRole('textbox', { name: 'Message Slatebox' }).or(panel(page).getByRole('combobox', { name: 'Message Slatebox' })).first()
