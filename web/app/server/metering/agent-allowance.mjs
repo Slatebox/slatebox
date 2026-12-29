@@ -270,6 +270,17 @@ export function agentUsedUpWords(tier, perDay, settings, level = 0, { proPaused 
   return `You've used today's ${requests(perDay)}. ${wayOn(tier, settings, level, proPaused)}`
 }
 
+/**
+ * The same for somebody whose next request is paid for. payer: what pays ("your balance"), or null where they can simply go
+ * on. ownKey: it is a key of their own or their team's, which pays tomorrow too. Only for that person: it says whose money there is.
+ */
+export function agentPaidOnWords({ tier, perDay, payer, ownKey = false, settings, level = 0 }) {
+  const used = `You've used today's ${requests(perDay)}.`
+  if (payer && ownKey) return `${used} ${payer[0].toUpperCase()}${payer.slice(1)} pays for what you ask.`
+  const more = tier === 'unconfirmed' ? agentPerDay('member', settings, level) - agentPerDay('unconfirmed', settings, level) : 0
+  return `${used} ${more > 0 ? `Confirm your email to get ${more} more today.` : 'They come back tomorrow.'} ${payer ? `Until then ${payer} pays.` : 'You can keep going now.'}`
+}
+
 // A shared cap has too little left for a dear request (an infographic) and enough for a drawing: nothing is used up.
 const SMALLER_WORKS = 'Smaller requests still work, and all of it comes back tomorrow.'
 const SHARED_PART_WORDS = Object.freeze({

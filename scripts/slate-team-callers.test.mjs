@@ -48,7 +48,8 @@ const HOW = {
   [`${W}learn/public-caps-meteor.js`]: { asks: 1, none: 'a public course being drafted' },
   [`${W}library/meteor.js`]: { asks: 4, none: 'a library component being drafted; on a slate the board chat names it (workshops.js)' },
   [`${W}metering/context.mjs`]: { asks: 1, none: 'the meter itself: it runs what the caller named' },
-  [`${W}metering/meteor.js`]: { asks: 4, none: 'the meter itself: it reads what the caller named' },
+  // the meter itself reads what the caller named; what is left today is asked about the slate the page is on
+  [`${W}metering/meteor.js`]: { asks: 5, here: 1 },
   [`${W}methods/ai/ai-settings.js`]: { asks: 1, none: 'the switch itself: it reads what the caller named' },
   [`${W}methods/ai/processConversation.js`]: { asks: 1, by: [`${W}methods/openai.js`] },
   [`${W}methods/ai/processScratch.js`]: { asks: 2, by: [`${W}methods/openai.js`] },

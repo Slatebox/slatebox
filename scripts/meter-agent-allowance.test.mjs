@@ -607,7 +607,7 @@ test('messages per state: what was free, what is left, then the way on; "agent",
   // Ask Slatebox and the lane and map conversations show the line too (useAgentLeft)
   for (const file of ['web/app/imports/ui/components/NativeCanvasConversation.jsx', 'web/app/imports/ui/components/workshop/WorkshopConversation.jsx']) {
     const ui = read(file)
-    assert.match(ui, /useAgentLeft\(\)/, file)
+    assert.match(ui, /useAgentLeft\(shareId\)/, file)
     assert.match(ui, /data-agent-left=""/, file)
   }
   assert.match(read('web/app/imports/ui/components/billing/useAgentLeft.js'), /summary\?\.low \? \[summary\.words, agentCountNote\(summary\)\]\.filter\(Boolean\)\.join\(' '\) : null/)

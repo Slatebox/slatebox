@@ -23,6 +23,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 ### Fixed
 
 - **A note a teammate has just written in stays when you take your drawing back,** on a slow connection too. It could stay on everyone's screen and be gone after a reload.
+- **You read what pays once today's free agent requests are used up.** With a balance of your own or your team's, the line under Ask Slatebox
+  names it, instead of telling you to get Slatebox Pro or a balance.
 
 ## [2.93.0] - 2026-12-30
 

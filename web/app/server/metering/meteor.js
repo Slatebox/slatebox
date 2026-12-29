@@ -35,7 +35,7 @@ import { NOT_AVAILABLE, describeKey, keyDocument, loadMasterKey, open as openKey
 import { minutesLeftFor, roomRequest, takeOut, tick, transcriptionAllowed } from './calls.mjs'
 import { runM1, runM2, runM4 } from './migrations.mjs'
 import { GUEST_FEATURES, allowanceUsage } from './allowance.mjs'
-import { AGENT_FEATURES, AGENT_FIELD, agentAddressKey, agentAllowanceSummary, agentTier, agentUsage, checkAgentAllowance, giveBackAgentHold } from './agent-allowance.mjs'
+import { AGENT_FEATURES, AGENT_FIELD, agentAddressKey, agentAllowanceSummary, agentPaidOnWords, agentTier, agentUsage, checkAgentAllowance, giveBackAgentHold } from './agent-allowance.mjs'
 import { BEAT_MS, createHoldLeases, sweepDeadHolds } from './hold-leases.mjs'
 import { createRefundRows, finishRefunds } from './refunds.mjs'
 import { giveBackOpen } from './open-charges.mjs'
@@ -56,6 +56,8 @@ import { alertMessageId, deliverAlert } from '../admin-alerts.mjs'
 import { asMemberOf, memberSelector, ownsTeam } from '../teams/memberships.mjs'
 import { seatTeams, slateTeamWords, tokenWords } from './paying-team.mjs'
 import { payerOf } from './paying-team-meteor.js'
+import { CANVAS_ASK_METER } from './canvas-ask.mjs'
+import { onSlates } from '../teams/working-on.mjs'
 import { requireNamedTeam } from '../teams/named-team-meteor'
 import { STAFF_ALERT_STAGES, STAFF_ALERT_TEXT, isStaff, staffAlertStage, staffCapValue, staffDomainsValue, staffMonthKey } from './staff.mjs'
 import { emailsOfUser, noKeyProblem, ownAddressProblem, pastedSecretProblem } from '/imports/api/common/pasted-secret.mjs'
@@ -798,6 +800,15 @@ async function listKeys(ownerType, ownerId) {
   return (await ProviderKeys.find({ ownerType, ownerId, name: { $exists: false } }, { fields: { cipher: 0 } }).fetchAsync()).map(describeKey)
 }
 
+Meteor.methods(onSlates({
+  // The free agent allowance for this person (a guest too), today: { tier, perDay, left, words }, or null
+  // with no meter, or for anyone with the included amount (Pro credits). Its first argument, if any, is the slate
+  // they are on, whose team may pay for what comes past it.
+  async 'meter.agentAllowance'() {
+    return agentAllowanceFor(await Meteor.userAsync())
+  },
+}))
+
 Meteor.methods({
   async 'keys.list'() {
     const user = await Meteor.userAsync()
@@ -997,12 +1008,6 @@ Meteor.methods({
     }
   },
 
-  // The free agent allowance for this person (a guest too), today: { tier, perDay, left, words }, or null
-  // with no meter, or for anyone with the included amount (Pro credits).
-  async 'meter.agentAllowance'() {
-    return agentAllowanceFor(await Meteor.userAsync())
-  },
-
   // What Slatebox Pro brings here, for anyone, a guest included (whose meter.summary is null): the pay sheet's
   // "what you get" rows, from the meter's own numbers (the same credits meter.summary gives a member). Nothing about
   // the person. null with no meter, where Pro is not sold, or where payments are not taken.
@@ -1152,11 +1157,24 @@ async function agentAllowanceToday({ person, usage, global, settings, now }) {
     MeterTotals.findOneAsync({ _id: `global:${day}` }, { fields }),
   ])
   const place = placeKey ? agentUsage(placeRow || {}) : null
-  return agentAllowanceSummary({
+  const summary = agentAllowanceSummary({
     person, usage, settings, level, noAddress: !placeKey, needMicros: ESTIMATES.generation,
     place: place && { uses: place.uses, micros: place.micros },
     cloudDay: { micros: (cloudRow?.agentMicros || 0) + (cloudRow?.agentHeldMicros || 0), guestMicros: (cloudRow?.agentGuestMicros || 0) + (cloudRow?.agentGuestHeldMicros || 0) },
   })
+  // the day's requests are used up, and the next one is paid for: said so, and nothing is offered to buy
+  if (summary.left > 0 || summary.paused || person.anonymous) return summary
+  const next = await routeFor({ user: await Meteor.users.findOneAsync({ _id: person.id }, userFields), kind: 'ai', ...CANVAS_ASK_METER, now })
+  if (!next.decision.ok) return summary
+  const { tier, perDay } = summary
+  return { ...summary, words: agentPaidOnWords({ tier, perDay, payer: await payerWords(next.decision), ownKey: next.decision.route === 'byok', settings, level }) }
+}
+// What pays for a request that may run, in words; null: what is included for them, as with a Business seat of another team.
+async function payerWords({ route: by, payer, keyOwner }) {
+  if (by !== 'balance' && by !== 'byok') return null
+  const [owner, what] = by === 'byok' ? [keyOwner, 'own key'] : [payer, 'balance']
+  if (owner.type !== 'org') return `your ${what}`
+  return `${(await Organizations.findOneAsync({ _id: owner.id }, { fields: { name: 1 } }))?.name || 'your team'}'s ${what}`
 }
 
 // Today's free agent allowance on Cloud (the global day row): spend, held, uses by tier, and the day's cap.

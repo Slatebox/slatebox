@@ -218,7 +218,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   const [access, setAccess] = useState(null)
   const [error, setError] = useState('')
   // Few of today's free agent requests left (or none): said under the conversation after the agent answers.
-  const [agentLeft, checkAgentLeft] = useAgentLeft()
+  const [agentLeft, checkAgentLeft] = useAgentLeft(shareId)
   const askedAgent = useRef(false)
   const viaAgent = (call) => { askedAgent.current = true; return call }
   const [busy, setBusy] = useState(false)

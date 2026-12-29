@@ -244,7 +244,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   // reload starts with Slatebox, so a message is never sent to an agent the person can't see chosen.
   const [replyingTo,setReplyingToState]=useState(null)
   // Few of today's free agent requests left (or none): said under the conversation after the agent answers.
-  const [agentLeft,checkAgentLeft]=useAgentLeft()
+  const [agentLeft,checkAgentLeft]=useAgentLeft(shareId)
   // A refusal (today's free agent requests used up, the network's too) is the newest thing said: brought into
   // sight in the conversation, even one read from the top (the empty slate's board cards above it).
   const refusalRef=useRef(null)
