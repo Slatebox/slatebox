@@ -126,9 +126,10 @@ test('scores go only to a caller that keeps the passphrase apart: an older comma
   await new Promise((resolve) => http.once('listening', resolve))
   t.after(() => new Promise((resolve) => http.close(resolve)))
   const base = `http://127.0.0.1:${http.address().port}`
-  const token = principalFromToken({ token: { _id: 't1', userId: ANN, name: 'CLI', scopes: ['team:export'] } })
+  const token = principalFromToken({ token: { _id: 't1', userId: ANN, orgId: ORG, name: 'CLI', scopes: ['team:export'] } })
   const person = principalFromUser({ _id: ANN }, ['team:export'])
-  const ask = (principal) => teamExport.handler(principal, {}, { deps: { teamTransfer: old.transfer } })
+  // a token carries the team it was made in, the page names the one it is open for
+  const ask = (principal) => teamExport.handler(principal, {}, { deps: { teamTransfer: old.transfer }, ...(principal === person && { teamId: ORG }) })
   const post = async (address, headers, body) => Buffer.from(await (await fetch(base + new URL(address).pathname, { method: 'POST', headers, body })).arrayBuffer())
   const header = { 'slatebox-export-passphrase': PASSPHRASE }
   const dir = tempDir('apart-')
