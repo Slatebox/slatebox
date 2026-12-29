@@ -20,6 +20,7 @@
 // nobody edits, comments or runs an agent on the team's slates this way.
 // Pure, apart from the instances store handed in.
 import { INFRA_PUBLIC_ROLES, PUBLIC_ROLES, publicViewMode, repoOpensByLink } from '/imports/api/common/architecture-public.mjs'
+import { byRoleKey } from './role-keys.mjs'
 
 export const ARCHITECTURE_RECIPE = 'github-architecture'
 // Living architecture: infrastructure has the same setting, on its own per-repository slates (owner 2026-12-06)
@@ -69,7 +70,7 @@ export function publicViewOf(instance, slateId, now = Date.now()) {
   const roles = LINK_ROLES[instance?.recipeId]
   if (!instance || !roles || !OPEN_STATES.has(instance.state)) return null
   if (typeof slateId !== 'string' || !slateId) return null
-  const entry = Object.entries(instance.slateMap || {}).find(([, id]) => id === slateId)
+  const entry = Object.entries(byRoleKey(instance.slateMap)).find(([, id]) => id === slateId)
   if (!entry || !roles.includes(roleKeyParts(entry[0]).role)) return null
   const repo = repoOfRoleKey(entry[0])
   if (!repo || !(instance.config?.repos || []).includes(repo)) return null
@@ -122,7 +123,7 @@ export function linkSharingPlan(instance, now = Date.now()) {
   const opened = instance.linkOpened && typeof instance.linkOpened === 'object' ? instance.linkOpened : {}
   const plan = []
   const seen = new Set()
-  for (const [roleKey, slateId] of Object.entries(instance.slateMap || {})) {
+  for (const [roleKey, slateId] of Object.entries(byRoleKey(instance.slateMap))) {
     if (typeof slateId !== 'string' || !slateId || seen.has(slateId)) continue
     if (!roles.includes(roleKeyParts(roleKey).role)) continue
     seen.add(slateId)

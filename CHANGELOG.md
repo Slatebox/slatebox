@@ -41,6 +41,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
   notes, which was often off the screen. Now your screen shows the code large at once, at any zoom, with Ask Slatebox open, and over a
   presentation with **Show join card here**. It stands where it covers least of your notes and goes when you close it, press anywhere else or
   go on to the next step. Nobody else's view moves.
+- **A recipe on a repository with a dot in its name keeps its own slates** instead of drawing new ones each time. The same goes for a
+  cluster made with Terraform. These slates open by link too, where the recipe's setting says so.
 
 ## [2.88.1] - 2026-12-29
 

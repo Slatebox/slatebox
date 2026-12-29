@@ -18,6 +18,7 @@ import { genericFilesFor, slateMapRows } from '../../recipes/github-mermaid-sync
 import { infraFilesFor } from '../../recipes/github-mermaid-sync/files-infra.mjs'
 import { sourcePaths } from '../../recipes/github-mermaid-sync/sources.mjs'
 import { shownPullRequest } from '/imports/api/common/pr-ready-words.mjs'
+import { byRoleKey } from './role-keys.mjs'
 
 export const KEEPER = 'github-mermaid-sync'
 const ARCHITECTURE = 'github-architecture'
@@ -95,10 +96,10 @@ export function createRepoSync(deps) {
     const shareIdOf = new Map(listed.map((s) => [s._id, s.shareId]))
     const names = new Map(listed.map((s) => [s.shareId, s.name]))
     const visible = new Map(listed.map((s) => [s.shareId, (s.slateVisibility ?? s.visibility) === 'public']))
-    if (block.layout === 'infra') return infraFilesFor({ repo, slateMap: instance.slateMap || {}, shareIdOf, folder: repoSync.folder, diagramFormat: repoSync.diagramFormat, pages: repoSync.pages, isPublic: (id) => visible.get(id) === true, names })
+    if (block.layout === 'infra') return infraFilesFor({ repo, slateMap: byRoleKey(instance.slateMap), shareIdOf, folder: repoSync.folder, diagramFormat: repoSync.diagramFormat, pages: repoSync.pages, isPublic: (id) => visible.get(id) === true, names })
     const outputs = new Map((manifest?.outputs || []).map((o) => [o.role, o]))
     const roles = Array.isArray(repoSync.include?.roles) ? repoSync.include.roles : null
-    const slates = slateMapRows(instance.slateMap || {})
+    const slates = slateMapRows(byRoleKey(instance.slateMap))
       .filter((r) => (r.role === 'status' ? repoSync.include?.status !== false : !roles || roles.includes(r.role)))
       .map((r) => ({ role: r.role, key: r.key, shareId: shareIdOf.get(r.slateId), output: outputs.get(r.role) || { role: r.role }, name: names.get(shareIdOf.get(r.slateId)), public: visible.get(shareIdOf.get(r.slateId)) === true }))
       .filter((r) => r.shareId)

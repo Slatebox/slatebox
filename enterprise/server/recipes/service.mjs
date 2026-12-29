@@ -46,6 +46,7 @@ import { renderSpecMd } from '/imports/api/common/architecture/spec-md.mjs'
 import { architectureSlateUrl } from '/imports/api/common/architecture-public.mjs'
 import { repoIsPrivate } from './public-view.mjs'
 import { createRepoSync } from './repo-sync.mjs'
+import { byRoleKey } from './role-keys.mjs'
 import { normalFolder, repoSyncBlock, repoSyncLine } from '../../common/recipes/repo-sync.mjs'
 import { recipePrincipal } from './principal.mjs'
 import { isKeeper, parentIdOf, recipeListName } from '../../common/recipes/sync-naming.mjs'
@@ -282,7 +283,7 @@ export function createRecipeService(deps) {
       config: shut.size ? withoutSlates(instance.config, shut) : instance.config, triggers: instance.triggers,
       nextRunAt: instance.nextDueAt ? new Date(instance.nextDueAt).toISOString() : null,
       lastRun: instance.lastRun ? { at: new Date(instance.lastRun.at).toISOString(), runId: instance.lastRun.runId, outcome: instance.lastRun.outcome, changed: instance.lastRun.changed ?? 0 } : null,
-      slates: Object.entries(instance.slateMap || {}).map(([role, slateId]) => ({ role, slateId })),
+      slates: Object.entries(byRoleKey(instance.slateMap)).map(([role, slateId]) => ({ role, slateId })),
       colorIndex: instance.colorIndex ?? 0, mine: instance.ownerId === viewerId, created: new Date(instance.created).toISOString(),
       ...(instance.companionOf && { companionOf: instance.companionOf }),
       ...(instance.spec && { spec: instance.spec, specHash: instance.specHash || specHash(instance.spec), card: describeSpec(instance.spec), ...(manifest && { configSchema: manifest.configSchema }) }),
@@ -1414,13 +1415,14 @@ export function createRecipeService(deps) {
         const manual = (companion.config?.maps || []).length
         const spec = (await store.ledger.findOne({ _id: `${arch._id}:spec:${repo}` }))?.data ?? null
         const folder = companion.config?.folder || COMPANION_FOLDER
-        const followed = followedFor({ repo, slateMap: arch.slateMap || {}, shareIdOf, spec, folder, format: companion.config?.format || 'mmd', room: Math.max(0, MAX_SLATES - manual) })
+        const archSlates = byRoleKey(arch.slateMap)
+        const followed = followedFor({ repo, slateMap: archSlates, shareIdOf, spec, folder, format: companion.config?.format || 'mmd', room: Math.max(0, MAX_SLATES - manual) })
         // SPEC.md: the architecture in words, linking to its System context slate
         // (each element links to the slate that draws it: the system to its System context, a container
         // to its Components; none without the app's address)
         // (the address carries ref=github-arch, and the repository when it is public, for the growth funnel)
         const slateOf = (roleKey) => {
-          const shareId = shareIdOf.get((arch.slateMap || {})[roleKey])
+          const shareId = shareIdOf.get(archSlates[roleKey])
           return shareId && origin() ? architectureSlateUrl(origin(), shareId, { repo, isPublic: repoIsPrivate(arch, repo) === false }) : null
         }
         const slateUrl = (key) => (key === `sys:${repo}` ? slateOf(`arch-context/${repo}`) : slateOf(`arch-components/${key}`))

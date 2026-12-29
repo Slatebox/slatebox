@@ -46,6 +46,7 @@ import { takesOwnership, touchedSince } from './ownership.mjs'
 import { targetLine } from './permissions.mjs'
 import { statusDesired, STATUS_LIMITS, STATUS_ROLE } from './status-slate.mjs'
 import { linkSharingPlan } from './public-view.mjs'
+import { asStored, byRoleKey, fromBefore, storedKey } from './role-keys.mjs'
 import { applyGraphPatch, applyOutputNotes, InterceptFailed } from './webhooks/intercept.mjs'
 
 export const EDITOR_ROLES = Object.freeze(['editor', 'manager', 'owner'])
@@ -114,6 +115,9 @@ export function createRunner(deps) {
   const { store, queue, clock = Date.now, recipeFor, projects, switches, vendors = new Map(), slates, presence = null, permissions, outbound, intercepts = null, complete, prompts = null, withAI = (_i, fn) => fn(), audit = async () => {}, notify = async () => {}, onPaused = async () => {}, firstName = async () => null, quarantine = (v) => v, origin = () => '', budgetOverrides = () => null, limits = RECIPE_LIMITS, claimUse = async () => true, reader = null } = deps
 
   const emitSafe = (event) => outbound?.emit(event).catch(() => [])
+
+  // The slate an instance keeps for a role (and the thing it is about).
+  const slateIdOf = (instance, role, key = '') => instance.slateMap?.[storedKey(key ? `${role}/${key}` : role)]
 
   async function setInstance(instanceId, set) {
     await store.instances.updateOne({ _id: instanceId }, { $set: { ...set, updated: new Date(clock()) }, $inc: { rev: 1 } })
@@ -308,7 +312,7 @@ export function createRunner(deps) {
     if (!keyedFolders(desired) || typeof projects.moveSlate !== 'function') return
     const hit = (await projectSlates(instance)).find((s) => s._id === slateId)
     if (!hit) return
-    let placed = instance.placedIn ? instance.placedIn[roleKey] : undefined
+    let placed = instance.placedIn ? instance.placedIn[storedKey(roleKey)] : undefined
     const wasNull = placed === null
     if (placed === null) {
       // a slate a person moved away and that is back in the recipe's own folder (an Auto-organize
@@ -324,8 +328,8 @@ export function createRunner(deps) {
       ours = Boolean(folder && folder.name === 'Modules' && folder.parentId === instance.projectId && !folder.managedBy)
     } else ours = hit.projectId === instance.projectId
     const setPlaced = async (value) => {
-      await store.instances.updateOne({ _id: instance._id }, { $set: { [`placedIn.${roleKey}`]: value } })
-      instance.placedIn = { ...(instance.placedIn || {}), [roleKey]: value }
+      await store.instances.updateOne({ _id: instance._id }, { $set: { [`placedIn.${storedKey(roleKey)}`]: value } })
+      instance.placedIn = { ...(instance.placedIn || {}), [storedKey(roleKey)]: value }
     }
     if (!ours) { await setPlaced(null); return }
     const target = await folderOf(instance, desired)
@@ -376,7 +380,7 @@ export function createRunner(deps) {
     const retired = new Set(manifest.retiredRoles || [])
     const drop = new Set(Array.isArray(desired.drop) ? desired.drop : [])
     const keep = new Set(desired.slates.map(roleKeyOf))
-    const gone = Object.entries(instance.slateMap || {}).filter(([roleKey]) => roleKey !== STATUS_ROLE && !keep.has(roleKey) && (retired.has(roleKey.split('/')[0]) || drop.has(roleKey)))
+    const gone = Object.entries(byRoleKey(instance.slateMap)).filter(([roleKey]) => roleKey !== STATUS_ROLE && !keep.has(roleKey) && (retired.has(roleKey.split('/')[0]) || drop.has(roleKey)))
     if (!gone.length || !projects.removeSlate) return
     let deleted = 0
     let forgot = 0
@@ -385,8 +389,8 @@ export function createRunner(deps) {
       if (read?.shareId && !(await projects.removeSlate(instance.ownerId, read.shareId).catch(() => false))) continue
       if (read?.shareId) deleted += 1
       forgot += 1
-      delete instance.slateMap[roleKey]
-      if (instance.placedIn) delete instance.placedIn[roleKey]
+      delete instance.slateMap[storedKey(roleKey)]
+      if (instance.placedIn) delete instance.placedIn[storedKey(roleKey)]
     }
     if (forgot) await store.instances.updateOne({ _id: instance._id }, { $set: { slateMap: { ...instance.slateMap }, placedIn: { ...(instance.placedIn || {}) } } })
     if (deleted) say('info', 'slates_retired', `Deleted ${deleted} ${deleted === 1 ? 'slate' : 'slates'} the recipe no longer draws (they wait in the trash for 30 days).`)
@@ -404,7 +408,7 @@ export function createRunner(deps) {
   async function slateFor(instance, desired, { create }) {
     if (desired.slateId) return mappedTarget(instance, desired)
     const roleKey = roleKeyOf(desired)
-    const known = instance.slateMap?.[roleKey]
+    const known = instance.slateMap?.[storedKey(roleKey)]
     if (known) {
       const read = await slates.read(known)
       if (read) {
@@ -415,9 +419,9 @@ export function createRunner(deps) {
     if (!create) return { slateId: null, roleKey, slate: { nodes: [] }, revision: 0, made: false }
     const parent = await folderOf(instance, desired)
     const made = await projects.createSlate(instance.ownerId, parent, { name: String(desired.name || 'Untitled').slice(0, 120), source: `recipe:${instance.recipeId}` })
-    await store.instances.updateOne({ _id: instance._id }, { $set: { [`slateMap.${roleKey}`]: made.slateId, ...(keyedFolders(desired) && { [`placedIn.${roleKey}`]: parent }) } })
-    instance.slateMap = { ...(instance.slateMap || {}), [roleKey]: made.slateId }
-    if (keyedFolders(desired)) instance.placedIn = { ...(instance.placedIn || {}), [roleKey]: parent }
+    await store.instances.updateOne({ _id: instance._id }, { $set: { [`slateMap.${storedKey(roleKey)}`]: made.slateId, ...(keyedFolders(desired) && { [`placedIn.${storedKey(roleKey)}`]: parent }) } })
+    instance.slateMap = { ...(instance.slateMap || {}), [storedKey(roleKey)]: made.slateId }
+    if (keyedFolders(desired)) instance.placedIn = { ...(instance.placedIn || {}), [storedKey(roleKey)]: parent }
     const read = await slates.read(made.slateId)
     return { slateId: made.slateId, roleKey, ...(read || { slate: { nodes: [] }, revision: made.revision, shareId: made.shareId }), made: true, fresh: true }
   }
@@ -589,7 +593,7 @@ export function createRunner(deps) {
    * Cards and lanes the recipe does not keep are left out. null when the slate is not made yet.
    */
   async function boardStateOf(instance, role, key = '') {
-    const slateId = instance.slateMap?.[key ? `${role}/${key}` : role]
+    const slateId = slateIdOf(instance, role, key)
     if (!slateId || !slates.board) return null
     const rows = await store.notes.find({ instanceId: instance._id, slateId, kind: { $in: ['card', 'lane'] } }).toArray()
     const out = []
@@ -751,7 +755,17 @@ export function createRunner(deps) {
     }
   }
 
+  // A row from before role-keys.mjs: its maps are stored again the way they are read now, once.
+  async function keepKeys(instance) {
+    const set = {}
+    for (const field of ['slateMap', 'placedIn']) if (fromBefore(instance[field])) set[field] = asStored(byRoleKey(instance[field]))
+    if (!Object.keys(set).length) return
+    await store.instances.updateOne({ _id: instance._id }, { $set: set })
+    Object.assign(instance, set)
+  }
+
   async function execute({ run, instance, manifest, recipe, signal, say, log, progress = { changes: [] }, refusedBy = null }) {
+    await keepKeys(instance)
     const budget = createBudget(budgetLimits(manifest.cost.class, budgetOverrides()))
     let partial = null
     const principal = recipePrincipal(instance, run._id, manifest)
@@ -765,7 +779,7 @@ export function createRunner(deps) {
       instance, run, manifest, signal, clock, budget, vendors: vendorSessions, ai, store, quarantine,
       readSlate: async (role, key = '') => {
         if (role && typeof role === 'object') return readProjectSlate(instance, role)
-        const id = instance.slateMap?.[key ? `${role}/${key}` : role]
+        const id = slateIdOf(instance, role, key)
         return id ? slates.read(id) : null
       },
       mermaid: (slateId, options) => slates.mermaid?.(slateId, options) ?? null,
@@ -773,7 +787,7 @@ export function createRunner(deps) {
       project: {
         // (forAll: what a recipe lists goes onto a slate the whole project reads)
         listSlates: async ({ folders = true } = {}) => (await projects.listSlates(instance.projectId, { folders, userId: instance.ownerId, forAll: true })).map(({ _id, shareId, name, lastSaved, projectId }) => ({ _id, shareId, name, lastSaved, projectId, url: `${origin()}/canvas/${shareId}` })),
-        recipes: async () => (await store.instances.find({ projectId: instance.projectId }, { limit: 100 }).toArray()).map((r) => ({ id: r._id, name: r.name, agentName: recipeFor(r)?.manifest?.agentName || r.name, slateMap: r.slateMap || {} })),
+        recipes: async () => (await store.instances.find({ projectId: instance.projectId }, { limit: 100 }).toArray()).map((r) => ({ id: r._id, name: r.name, agentName: recipeFor(r)?.manifest?.agentName || r.name, slateMap: byRoleKey(r.slateMap) })),
       },
     })
     let answer
@@ -822,7 +836,7 @@ export function createRunner(deps) {
       if (!link || typeof link === 'string') return link || null
       if (typeof link.url === 'string') return link.url
       if (link.slate?.role) {
-        const slateId = instance.slateMap?.[link.slate.key ? `${link.slate.role}/${link.slate.key}` : link.slate.role]
+        const slateId = slateIdOf(instance, link.slate.role, link.slate.key)
         if (!slateId) return null
         if (!shareIdOf.has(slateId)) shareIdOf.set(slateId, (await slates.read(slateId))?.shareId || null)
         return shareIdOf.get(slateId) ? `${origin()}/canvas/${shareIdOf.get(slateId)}` : null
@@ -916,7 +930,7 @@ export function createRunner(deps) {
       keptAny += done.kept || 0
       // Where the slate sits for nested-slate navigation: the slate above it and its level.
       if (slates.setPlace && done.slateId && (entryDesired.up || entryDesired.level)) {
-        const upId = entryDesired.up?.role ? instance.slateMap?.[entryDesired.up.key ? `${entryDesired.up.role}/${entryDesired.up.key}` : entryDesired.up.role] : null
+        const upId = entryDesired.up?.role ? slateIdOf(instance, entryDesired.up.role, entryDesired.up.key) : null
         const upShare = upId ? (shareIdOf.has(upId) ? shareIdOf.get(upId) : (await slates.read(upId))?.shareId || null) : null
         await slates.setPlace(done.slateId, { up: upShare, level: typeof entryDesired.level === 'string' ? entryDesired.level.slice(0, 40) : null })
           .catch((error) => say('warn', 'place_failed', `The slate's place in the trail could not be saved (${error?.message || 'error'}).`))
@@ -943,7 +957,7 @@ export function createRunner(deps) {
     // that slate's address (body.slateUrl), now that this run has made or kept the slate.
     const slateUrlOf = async (ref) => {
       if (!ref || typeof ref.role !== 'string') return null
-      const slateId = instance.slateMap?.[ref.key ? `${ref.role}/${ref.key}` : ref.role]
+      const slateId = slateIdOf(instance, ref.role, ref.key)
       const shareId = slateId ? (await slates.read(slateId))?.shareId : null
       return shareId && origin() ? `${origin()}/canvas/${shareId}` : null
     }
@@ -1037,7 +1051,7 @@ export function createRunner(deps) {
     const lastRun = await store.runs.findOne({ _id: run._id })
     try {
       const slateRows = []
-      for (const [roleKey, slateId] of Object.entries(fresh.slateMap || {})) {
+      for (const [roleKey, slateId] of Object.entries(byRoleKey(fresh.slateMap))) {
         if (roleKey === STATUS_ROLE) continue
         const read = await slates.read(slateId)
         if (read) slateRows.push({ name: read.name || roleKey, shareId: read.shareId })

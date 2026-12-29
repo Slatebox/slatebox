@@ -18,6 +18,7 @@ import { configFields, selectValue } from '../enterprise/client/recipes/recipesM
 import { INFRA_PUBLIC_ROLES } from '../web/app/imports/api/common/architecture-public.mjs'
 import { loadMasterKey } from '../web/app/server/metering/vault.mjs'
 import { createFakeGithub } from './fakes/github-api.mjs'
+import { byRoleKey, storedKey } from '../enterprise/server/recipes/role-keys.mjs'
 import { createRecipeWorld } from './fakes/recipe-world.mjs'
 
 const NOW = Date.UTC(2026, 11, 6, 12)
@@ -175,6 +176,72 @@ const CLOUD = { list: async ({ provider }) => ({ provider, ok: true, kinds: ['se
 ] }) }
 const FROM_A_CLOUD = /old-jumpbox|not running|Running, not in|Checked against/
 const drawnOf = (w, instance) => Object.entries(instance.slateMap).map(([roleKey, id]) => ({ role: roleKey.split('/')[0], says: JSON.stringify(w.projects.slates.get(id)) }))
+
+// a name may hold a dot: a repository's, and every cluster Terraform makes (its address: type.name)
+const DOTTED = 'acme/next.js'
+const TERRAFORM = { ...FILES, 'infra/cluster.tf': 'resource "digitalocean_kubernetes_cluster" "shop" {\n  name = "shop"\n  region = "nyc3"\n  version = "1.31"\n}\n' }
+const noDots = (row) => { for (const field of ['slateMap', 'placedIn']) for (const [key, value] of Object.entries(row[field] || {})) { assert.doesNotMatch(key, /[.$]/, field); assert.ok(value === null || typeof value === 'string', `${field} ${key}`) } }
+
+test('a repository with a dot in its name, and a cluster made by Terraform, keep their slates from run to run, and open by link', async () => {
+  const { w, drive, ana } = await setup({ more: [DOTTED], files: TERRAFORM })
+  const { recipe } = await w.service.create(ana, drive, { recipeId: 'github-infrastructure', config: { repos: [DOTTED, REPO], publicView: 'public-repos' } })
+  await w.service.activate(ana, recipe.instanceId)
+  await w.drain()
+  const first = await w.store.instances.findOne({ _id: recipe.instanceId })
+  const made = w.projects.slates.size
+  const keys = Object.keys(byRoleKey(first.slateMap))
+  assert.ok(keys.includes(`infra-overview/${DOTTED}`), keys.join())
+  assert.ok(keys.some((key) => /^infra-cluster\/.*digitalocean_kubernetes_cluster\.shop/.test(key)), keys.join())
+  noDots(first)
+  for (let run = 0; run < 2; run += 1) {
+    await w.service.runNow(ana, recipe.instanceId)
+    await w.drain()
+  }
+  const last = await w.store.instances.findOne({ _id: recipe.instanceId })
+  assert.equal(w.projects.slates.size, made, 'no run draws them anew')
+  assert.deepEqual(last.slateMap, first.slateMap)
+  // each repository's slates open by their link; the status slate stays with the team
+  for (const [key, id] of Object.entries(byRoleKey(last.slateMap))) assert.equal(w.projects.slates.get(id)?.sharing || 'private', opens(key) ? 'unlisted' : 'private', key)
+  // and the recipe's own list names them as they are called
+  const { recipe: shown } = await w.service.get(ana, recipe.instanceId)
+  assert.ok(shown.slates.some((s) => s.role === `infra-overview/${DOTTED}`))
+})
+
+test('a recipe stored before with a dot in a name finds its slates again, once and for good', async () => {
+  const { w, drive, ana } = await setup({ more: [DOTTED], files: TERRAFORM })
+  const { recipe } = await w.service.create(ana, drive, { recipeId: 'github-infrastructure', config: { repos: [DOTTED] } })
+  await w.service.activate(ana, recipe.instanceId)
+  await w.drain()
+  const { slateMap } = await w.store.instances.findOne({ _id: recipe.instanceId })
+  const made = w.projects.slates.size
+  // as it lay: every dot a step inward
+  const before = {}
+  for (const [key, id] of Object.entries(byRoleKey(slateMap))) {
+    const steps = key.split('.')
+    let at = before
+    for (const step of steps.slice(0, -1)) at = at[step] ||= {}
+    at[steps.at(-1)] = id
+  }
+  assert.notDeepEqual(before, slateMap)
+  await w.store.instances.updateOne({ _id: recipe.instanceId }, { $set: { slateMap: before } })
+  assert.deepEqual(byRoleKey(before), byRoleKey(slateMap))
+  await w.service.runNow(ana, recipe.instanceId)
+  await w.drain()
+  const after = await w.store.instances.findOne({ _id: recipe.instanceId })
+  assert.equal(w.projects.slates.size, made)
+  assert.deepEqual(byRoleKey(after.slateMap), byRoleKey(slateMap))
+  noDots(after)
+})
+
+test('a role key is stored without a dot or a dollar sign and read back as it was; one without them is stored as it is', () => {
+  for (const key of ['status', 'arch-context/acme/api', 'arch-components/ctr:acme/api:web']) assert.equal(storedKey(key), key)
+  for (const key of ['api/acme/next.js', 'infra-cluster/cl:acme/ops:digitalocean_kubernetes_cluster.shop', 'api/a%2Eb.c', 'x/$first.$second', '.']) {
+    assert.doesNotMatch(storedKey(key), /[.$]/)
+    assert.deepEqual(byRoleKey({ [storedKey(key)]: 'id' }), { [key]: 'id' })
+  }
+  assert.deepEqual(byRoleKey(undefined), {})
+  assert.deepEqual(byRoleKey({ 'arch-context/acme/api': null }), { 'arch-context/acme/api': null })
+})
 
 test('the overview, each cluster and How it ships are drawn from the repository alone, whatever the setting and however many repositories', async () => {
   for (const publicView of ['public-repos', 'all', 'none']) for (const more of [[], ['acme/web']]) {
