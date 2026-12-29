@@ -50,7 +50,7 @@ export const HOLDS_NONE = Object.freeze(`
   classroomImports classroomLinks classroomPosts collaboration collaborators connectCounters
   connectGrants connectHandoffs connectInstalls connectOAuthStates connectPendingRevokes connectSeen connectSignins
   connectState connectorCloudCatalog connectorOAuthApps courseRatings courseReports courseSuggestions
-  creativeSlateStates credentialKeys credentialStatusLists credentialStatusSlots deletedSlates educationDomains
+  creativeSlateStates credentialKeys credentialStatusLists credentialStatusSlots deletedSlates drawnQuestions educationDomains
   educationReviews educationVerifications enterpriseLicenseCounters enterpriseLicenses evidenceAccounts
   evidenceDeliveries featuredSlates feedback feedbackShots githubAppFlows githubAppSettings githubDeliveries
   githubInstallations googleDocLinks googleSlateFiles growthDays growthEvents growthPeople growthSignups
