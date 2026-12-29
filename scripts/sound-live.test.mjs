@@ -131,9 +131,15 @@ test('the page a person opens: mute is kept for the next visit, a refused sound 
   await still.close()
 })
 
+// A busy machine can starve the sound engine: its own clock then stands still, and what is heard comes that much later.
+// Measured: up to 10.5 ms in an ordinary move, 67.5 ms in the one that was starved (heard 92.6 ms late, 25.1 without the
+// stop). Such a move says nothing of the player, so another is made in its place: 30 ordinary ones are always measured,
+// at most STARVED may be replaced (sound that stands still again and again is a fault), and one that was starved may be late
+// by its stop and no more.
+const STOOD = 12, STARVED = 3
 test('live, 30 moves: each landing is heard 0 to 30 ms after the stage is there', { skip, timeout: 200000 }, async (t) => {
   const tab = await open()
-  const seen = await tab.evaluate(async () => {
+  const all = await tab.evaluate(async ([STOOD, STARVED]) => {
     const { room } = window
     await room.open(['ours'])
     const { node, kept } = await room.recorder(room.ctx), player = room.createPlayer({ ctx: room.ctx, out: node })
@@ -146,7 +152,8 @@ test('live, 30 moves: each landing is heard 0 to 30 ms after the stage is there'
     requestAnimationFrame(each)
     await window.start('system')
     const { LANDS } = room.grid, clock = room.pageClock(room.ctx)
-    for (let k = 0; k < 30; k += 1) {
+    const starved = () => out.filter(({ stopped }) => stopped > STOOD).length
+    for (let k = 0; k - starved() < 30 && starved() <= STARVED; k += 1) {
       const to = [1, 3][k % 2]
       drawn = []; kept.length = 0
       let began = 0
@@ -168,7 +175,11 @@ test('live, 30 moves: each landing is heard 0 to 30 ms after the stage is there'
     }
     on = false
     return { out, latency: [room.ctx.baseLatency, room.ctx.outputLatency] }
-  })
+  }, [STOOD, STARVED])
+  const starved = all.out.filter(({ stopped }) => stopped > STOOD), seen = { ...all, out: all.out.filter((one) => !starved.includes(one)) }
+  if (starved.length) t.diagnostic(`the machine held the sound up in ${starved.length}: ${JSON.stringify(starved)}`)
+  assert.ok(starved.length <= STARVED, `the sound stood still in ${starved.length} moves: ${JSON.stringify(starved)}`)
+  for (const one of starved) assert.ok(one.late >= 0 && one.late <= 30 + one.stopped && one.frame >= 0 && one.frame <= 30 + one.stopped && one.early < 0.01, JSON.stringify(one))
   const lates = seen.out.map(({ late }) => late).sort((a, b) => a - b), frames = seen.out.map(({ frame }) => frame).sort((a, b) => a - b)
   facts.live = { moves: seen.out.length, late: [lates[0], lates[15], lates[29]].map((v) => +v.toFixed(1)), early: Math.max(...seen.out.map(({ early }) => early)), stopped: seen.out.map(({ stopped }) => +stopped.toFixed(1)), afterFrame: [frames[0], frames[15], frames[29]].map((v) => +v.toFixed(1)), latency: seen.latency }
   t.diagnostic(JSON.stringify(facts.live))
