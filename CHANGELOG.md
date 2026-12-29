@@ -27,6 +27,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ### Fixed
 
+- The words on the colored notes of the Voyage, Editorial, Journey and Stage presentation styles are easy to read.
+- A presentation step on another slate that can't be opened says so on the stage. Before, nothing happened.
+- A photo refused because the server has too little free memory says that, and not to try again shortly.
+- A class made by hand tells every teacher who added it.
 - **A photo your agent suggested goes when its slate does.** Delete a slate for good and the photo is removed after three days, like the
   slate's other pictures. Before, it could take up to eight.
 
