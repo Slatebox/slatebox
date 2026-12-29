@@ -31,7 +31,7 @@ test.beforeAll(async ({ browser }) => {
   context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
   owner = await context.newPage()
   await signUpDisposable(owner, ORIGIN, 'agentslate')
-  token = (await call(owner, 'apiTokens.create', { name: 'agent slate probe', scopes: ['slates:read', 'slates:write'] })).token
+  token = (await call(owner, 'apiTokens.create', { name: 'agent slate probe', scopes: ['slates:read', 'slates:write'] }, { teamId: await owner.evaluate(() => window.Meteor.user()?.orgId ?? null) })).token
   await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'claude-code', version: '2.0' } })
   for (const [name, mermaid] of [['map', MAP], ['flow', FLOW]]) {
     made[name] = await rpc('tools/call', { name: 'import_mermaid', arguments: { name: `Agent ${name}`, mermaid } })
