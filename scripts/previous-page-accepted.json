@@ -1,3 +1,1 @@
-{
-  "teams.accept": "Takes one thing more, the key from the mail's link (key, null when left out). A page of the release before sends the invitation alone (TeamSwitcher.jsx, TogetherTeamCard.jsx) and joins as before; the key only comes from the invitation's own page, which such a page does not have."
-}
+{}
