@@ -16,6 +16,7 @@
 //                                 a stopped run repeats it). until: it may come back until then (LEFT_DAYS); so for endNamedAccess
 //   membershipTurnedOff(orgId, userId)    before a membership goes off: the team's single sign-on opens the account no more, for someone in
 //                                 other teams too (teams/leave-traces.mjs endPausedSignOn)
+//   membershipTurnedOn(userId)    once a membership is on: a team that had turned them off lets go of their sign-in, by the same rule
 //   askedAgain(orgId)             memberships of the team ended just now: whoever has a slate open of a project shared with the whole team
 //                                 is asked again. Once for everyone who left, never per person
 //   adminAskedAgain(orgId)        an admin of the team is out of it, or its teacher is off the roster: its slates open anywhere are asked again
@@ -310,6 +311,7 @@ export function createRosterService({ stores: allStores, io: server }) {
       if (!written) return false
       if (written.matchedCount) break
     }
+    await io.membershipTurnedOn?.(userId)
     if (permissions && !(await permissions.findOne({ userId, orgId, claimId: io.adminClaim }))) await permissions.insertOne({ _id: io.newId(), userId, orgId, claimId: io.adminClaim })
     return true
   }
@@ -373,6 +375,7 @@ export function createRosterService({ stores: allStores, io: server }) {
       const membership = membershipsOf(user).find((m) => m.orgId === orgId)
       if (membership && !membership.disabled) {
         // (asked again when it is on already: a run may have stopped in between)
+        await io.membershipTurnedOn?.(userId)
         if (byRoster) await io.returned?.(userId, orgId)
         return true
       }
@@ -383,6 +386,7 @@ export function createRosterService({ stores: allStores, io: server }) {
         const back = update && await writeMembership(orgId, update)
         if (update && !back) return null
         if (back?.matchedCount) {
+          await io.membershipTurnedOn?.(userId)
           if (byRoster) await io.returned?.(userId, orgId)
           return true
         }
@@ -393,6 +397,7 @@ export function createRosterService({ stores: allStores, io: server }) {
       const written = update && await writeMembership(orgId, update)
       if (update && !written) return null
       if (written?.matchedCount) {
+        await io.membershipTurnedOn?.(userId)
         await io.membersChanged?.(orgId)
         return true
       }

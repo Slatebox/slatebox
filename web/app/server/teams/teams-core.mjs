@@ -255,6 +255,7 @@ export function createTeamsCore({ stores, io }) {
       if (isMemberOf(user, row.orgId)) joined = true
     }
     if (!joined) throw new TeamError('busy', 'Your teams changed while joining. Try again.')
+    await io.membershipTurnedOn?.(userId)
     // tokens made before this second team act for the team they were made in, never the new one
     if (before) await apiTokens.updateMany({ userId, $or: [{ orgId: { $exists: false } }, { orgId: null }] }, { $set: { orgId: before } })
     await invitations.updateOne({ _id: row._id, status: 'pending' }, { $set: { status: 'accepted', acceptedAt: new Date(now()) } })

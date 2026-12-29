@@ -39,7 +39,7 @@ import { keepPublishedDecks } from './published-deck-meteor'
 import { deleteSlatesForGood } from '../deleted-slates/meteor'
 import { markTouchedBy } from '../roster/student-marks-meteor'
 import { MAX_TEAMS, TEAM_LIMIT_MESSAGE, activeMemberships, joinUpdate, leaveUpdate, ownerSelector, withMembers } from '../teams/memberships.mjs'
-import { leftTeam, multiTeam } from '../teams/store'
+import { leftTeam, membershipTurnedOn, multiTeam } from '../teams/store'
 import { hiddenTeamFields } from '../teams/shown-team.mjs'
 import { singleton } from '../singleton'
 import { isBeingDeleted, isDeletionUnfinished, takeDeletion, whileDeleting } from '../teams/deleting-mark.mjs'
@@ -80,6 +80,7 @@ export async function createTeamFor(user, teamName) {
     await Organizations.removeAsync({ _id: orgId })
     throw new Meteor.Error('team-busy', 'Your teams changed meanwhile. Try again.')
   }
+  await membershipTurnedOn(user._id)
   if (first) {
     await Slates.updateAsync({ userId: user._id }, { $set: { orgId } }, { multi: true })
     // and their projects, the team's now too (server/projects)

@@ -261,7 +261,7 @@ const PLACES = [
       'team-export/invite.mjs': 'invite',
       'team-export/meteor.js': 'askToJoin',
       'teams/end-roles.mjs': 'endRoles',
-      'teams/leave-traces.mjs': 'endPausedSignOn formerTeamOf',
+      'teams/leave-traces.mjs': 'endPausedSignOn endPausedSignOns formerTeamOf',
       'teams/turn-on-account.mjs': 'directoryTeamOf',
       'trash/meteor.js': 'teamsOwnedBy',
       'enterprise/server/learn/meteor.js': 'members adminTeams',

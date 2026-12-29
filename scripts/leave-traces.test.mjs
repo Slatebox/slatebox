@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { createMemoryDb } from './fakes/mongo-memory.mjs'
-import { endPausedSignOn, endTeamSignOn, formerTeamOf, rememberTeam } from '../web/app/server/teams/leave-traces.mjs'
+import { endPausedSignOn, endPausedSignOns, endTeamSignOn, formerTeamOf, rememberTeam } from '../web/app/server/teams/leave-traces.mjs'
 import { loginRefusal } from '../web/app/server/sso/policy.mjs'
 import { formerTeamMessage, noAccessFor } from '../web/app/imports/api/common/no-access.mjs'
 
@@ -67,6 +67,24 @@ test('turned off in one team: the link stays with no other active team, for anot
   assert.equal(await endPausedSignOn(await world(), { userId: 'nobody', orgId: 'A' }), false)
 })
 
+test('turned off in one team first, on in another only later: the link of the first ends then, by the same rules', async () => {
+  const off = { orgId: 'A', via: 'invite', disabled: true }
+  const cases = {
+    'on in the other team now': [{ orgId: 'B', teams: [off, both[1]], ...linked('conn-A') }, true],
+    'off in both': [{ orgId: 'A', teams: [off, { ...both[1], disabled: true }], ...linked('conn-A') }, false],
+    'on in both': [{ orgId: 'B', teams: both, ...linked('conn-A') }, false],
+    'linked to the team they are on in': [{ orgId: 'B', teams: [off, both[1]], ...linked('conn-B') }, false],
+    'a school-made student': [{ orgId: 'B', teams: [off, both[1]], classroom: { student: true }, ...linked('conn-A') }, false],
+    'no link': [{ orgId: 'B', teams: [off, both[1]] }, false],
+  }
+  for (const [what, [user, ends]] of Object.entries(cases)) {
+    const stores = await world(user)
+    assert.equal(await endPausedSignOns(stores, { userId: 'lee' }), ends, what)
+    assert.deepEqual((await stores.users.findOne({ _id: 'lee' })).services?.sso, ends ? undefined : user.services?.sso, what)
+  }
+  assert.equal(await endPausedSignOns(await world(), { userId: 'nobody' }), false)
+})
+
 test('a slate of a team they were in names the team, to them only', async () => {
   const stores = await world({ orgId: 'B' })
   const asks = (userId, shareId = 'share1') => formerTeamOf(stores, { userId, shareId })
@@ -110,4 +128,17 @@ test('the directory and a school\'s roster end the link before the membership go
   const leaves = roster.slice(roster.indexOf('async function leaveTeam('))
   assert.ok(leaves.indexOf('await io.membershipTurnedOff?.(orgId, userId)') > 0 && leaves.indexOf('await io.membershipTurnedOff?.(orgId, userId)') < leaves.indexOf('membershipDisabledUpdate(user, orgId, true)'))
   assert.match(read('server/roster/meteor.js'), /^    membershipTurnedOff,$/m)
+})
+
+test('wherever a membership goes on, it is asked once it is on: the directory, the roster, an invitation, a team of their own', () => {
+  const part = (file, from, to) => { const text = read(file), at = text.indexOf(from); assert.ok(at >= 0, from); return text.slice(at, text.indexOf(to, at + from.length)) }
+  const after = (text, write, times = 1) => { const at = text.indexOf(write); assert.ok(at >= 0, write); assert.equal(text.slice(at).split('membershipTurnedOn').length - 1, times, text.slice(0, 80)) }
+  after(part('server/scim/meteor.js', 'async enableMembership(', 'async disableMembership('), 'updateOne(update.selector')
+  after(part('server/teams/store.js', 'export async function joinAfterAll(', '\n}\n'), 'intoTeam(orgId')
+  after(part('server/teams/teams-core.mjs', 'async function accept(', 'async function decline('), 'joined = true')
+  after(part('server/methods/organizations.js', 'async function createTeamFor(', '\n}\n'), 'updateOne(join.selector')
+  after(part('server/roster/service.mjs', 'async function joinTeam(', '\n  }\n'), 'writeMembership(orgId, update)', 2)
+  after(part('server/roster/service.mjs', 'async function ownTeam(', '\n  }\n'), 'writeMembership(orgId, update)')
+  assert.match(read('server/roster/meteor.js'), /^    membershipTurnedOn,$/m)
+  assert.match(part('server/teams/store.js', 'createTeamsCore({', '\n}))'), /membershipTurnedOn/)
 })

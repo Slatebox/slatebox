@@ -34,6 +34,17 @@ export async function endPausedSignOn(stores, { userId, orgId }) {
   return endTeamSignOn(stores, { userId, orgId })
 }
 
+/**
+ * The other order: turned off in one team while no other was on, and on in another only now. Asked once that membership is
+ * on, with the same question for each team that has them off. → whether a link ended
+ */
+export async function endPausedSignOns(stores, { userId }) {
+  const user = await stores.users.findOne({ _id: userId }, { projection: { orgId: 1, isOrgOwner: 1, teams: 1 } })
+  let ended = false
+  for (const { orgId, disabled } of user ? membershipsOf(user) : []) if (disabled && await endPausedSignOn(stores, { userId, orgId })) ended = true // eslint-disable-line no-await-in-loop, no-restricted-syntax
+  return ended
+}
+
 /** They were in this team: what a slate of it says to them, and to nobody else (formerTeamOf). */
 export const rememberTeam = ({ users }, { userId, orgId, now = Date.now() }) =>
   users.updateOne({ _id: userId }, { $push: { formerTeams: { $each: [{ orgId, leftAt: new Date(now) }], $slice: -MOST } } })

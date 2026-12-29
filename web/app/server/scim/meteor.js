@@ -30,7 +30,7 @@ import { mountScim } from './routes.mjs'
 import { audit, auditContext, withAuditContext } from '../audit/recorder.mjs'
 import { asMemberOf, memberSelector, membershipDisabledUpdate, ownerSelector } from '../teams/memberships.mjs'
 import { projectsCore } from '../projects/meteor'
-import { membershipTurnedOff } from '../teams/store'
+import { membershipTurnedOff, membershipTurnedOn } from '../teams/store'
 import { endTeamRoles } from '../teams/end-roles-meteor'
 import { namedAccess, ENDED } from '../sharing/named-access-meteor'
 import { handOverWork } from '../teams/hand-over-work-meteor'
@@ -164,7 +164,9 @@ const store = {
     async enableMembership(userId, orgId) {
       const user = await users().findOne({ _id: userId }, { projection: { orgId: 1, isOrgOwner: 1, teams: 1 } })
       const update = user && membershipDisabledUpdate(user, orgId, false)
-      return !update || Boolean(await intoTeam(orgId, (session) => users().updateOne(update.selector, update.modifier, { session })))
+      if (update && !await intoTeam(orgId, (session) => users().updateOne(update.selector, update.modifier, { session }))) return false
+      await membershipTurnedOn(userId)
+      return true
     },
     // a person in other teams too: only this team's membership goes off (their other teams stay theirs)
     async disableMembership(userId, orgId) {

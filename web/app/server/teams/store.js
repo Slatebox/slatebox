@@ -14,7 +14,7 @@ import { whileItStands } from './deleting-mark.mjs'
 import { createRemovals } from './removals.mjs'
 import { MAX_TEAMS, MEMBERSHIP_FIELDS, activeMemberships, joinUpdate, leaveUpdate, membershipsOf, multiTeamOn, ownerSelector } from './memberships.mjs'
 import { isClassesTeam } from './classes-team.mjs'
-import { endPausedSignOn, endTeamSignOn, rememberTeam } from './leave-traces.mjs'
+import { endPausedSignOn, endPausedSignOns, endTeamSignOn, rememberTeam } from './leave-traces.mjs'
 import { isStudentAccount } from '../../imports/api/common/classroom.mjs'
 import { projectsCore } from '../projects/meteor'
 import { namedAccess, ENDED } from '../sharing/named-access-meteor'
@@ -59,7 +59,10 @@ export async function joinAfterAll(userId, orgId, { via }) {
   await namedAccess.membershipStarting(userId, orgId)
   const { selector, modifier } = joinUpdate(user, { orgId, via })
   const done = await intoTeam(orgId, (session) => users.updateOne({ ...selector, notYetIn: orgId }, { ...modifier, $unset: { notYetIn: '' } }, { session }))
-  if (done?.matchedCount) membersChanged(orgId)
+  if (done?.matchedCount) {
+    membersChanged(orgId)
+    await membershipTurnedOn(userId) // eslint-disable-line no-use-before-define
+  }
   return Boolean(done)
 }
 
@@ -118,6 +121,10 @@ export async function leftTeam(orgId, userId) {
 export const membershipTurnedOff = (orgId, userId) =>
   endPausedSignOn({ users: Meteor.users.rawCollection(), ssoConnections: db().collection('ssoConnections') }, { userId, orgId })
 
+/** A membership of theirs is on now, new or again: a team that had turned them off lets go of their sign-in (endPausedSignOns). */
+export const membershipTurnedOn = (userId) =>
+  endPausedSignOns({ users: Meteor.users.rawCollection(), ssoConnections: db().collection('ssoConnections') }, { userId })
+
 let switchRefusal = async () => null
 /** sso/index.js tells the core what "Require single sign-on" says about a switch (set at its start). */
 export function setSwitchRefusal(check) { switchRefusal = check }
@@ -145,6 +152,7 @@ const coreNow = () => core || (core = createTeamsCore({
     adminAskedAgain: projectsCore.adminAskedAgain,
     keepPublished: keepPublishedDecks,
     membershipStarting: namedAccess.membershipStarting,
+    membershipTurnedOn,
     whileItStands: intoTeam,
     newId: () => Random.id(),
     now: () => Date.now(),
