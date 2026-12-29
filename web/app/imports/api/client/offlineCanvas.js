@@ -1330,7 +1330,7 @@ export function saveUnsaved(key, { getSlate: pageSlate, save, look, askGone = nu
   // What a teammate changed that may not have been saved: this page shows what the slate has, and its person is asked once, on the
   // first page of this browser that knows of it. Used, it is this person's own change from there.
   const redrawn = (page, values) => withValues(page, values.map(({ id, path, was }) => ({ id, path, value: was })))
-  const shown = (slate, values, holds) => {
+  const drawnAs = (slate, values, holds) => {
     const notes = new Map(exportForSave(slate).nodes.map(note => [note?.options?.id, propertiesOf(note)]))
     return values.filter(one => notes.has(one.id) && (notes.get(one.id)[one.path] ?? 'null') === one[holds])
   }
@@ -1340,7 +1340,7 @@ export function saveUnsaved(key, { getSlate: pageSlate, save, look, askGone = nu
     run(slate)
   }
   const use = (values) => whenFree(getSlate(), async (slate) => {
-    const goes = shown(slate, values, 'was')
+    const goes = drawnAs(slate, values, 'was')
     if (!goes.length) { tell('usedNone', []); return }
     editsOf(key).takesOver(goes)
     await replaceInOwnStep(slate.v2 ?? slate, withValues(exportForSave(slate), goes), 'offline-changes')
@@ -1351,10 +1351,10 @@ export function saveUnsaved(key, { getSlate: pageSlate, save, look, askGone = nu
     whenFree(getSlate(), async (slate) => {
       const all = place.over
       place.over = []
-      const drawnHere = shown(slate, all, 'value')
+      const drawnHere = drawnAs(slate, all, 'value')
       const engine = slate.v2 ?? slate
       if (drawnHere.length) await engine.othersChange(() => engine.invoker.onSlateReplaced({ type: 'onSlateReplaced', data: { snapshot: JSON.stringify(redrawn(exportForSave(slate), drawnHere)) } }))
-      const asks = notAskedYet(shown(slate, all, 'was'), one => JSON.stringify([key, one.id, one.path, one.value]))
+      const asks = notAskedYet(drawnAs(slate, all, 'was'), one => JSON.stringify([key, one.id, one.path, one.value]))
       if (asks.length) tell('theirs', [], { values: asks, use: () => use(asks) })
     })
   }
