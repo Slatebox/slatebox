@@ -141,11 +141,13 @@ function world({ withTasks = true, withSuggestions = true } = {}) {
   const tasks = []
   const runs = []
   let t = 10_000
+  let ids = 1000
   const current = () => structuredClone(rows.docs.get('slate-1'))
   const saveCore = createSlateSaveCore({ slates: rows, events: memoryDriverCollection(), now: () => t })
   const saves = []
   const deps = {
-    ideas: createIdeas({ collection: memoryDriverCollection(), now: () => t }),
+    // (ids of digits alone: the tests look for names in whole answers, and a random id can hold "ben")
+    ideas: createIdeas({ collection: memoryDriverCollection(), now: () => t, newId: () => String(ids += 1) }),
     userName: async (id) => ({ ed: 'Ed', ben: 'Ben', cora: 'Cora', rita: 'Rita' })[id] || '',
     saveCore: { ...saveCore, save: (request) => { saves.push(request.actor?.userId); return saveCore.save(request) } },
     applySlateOperationPlanToJSON: applyPlanToJSON,
