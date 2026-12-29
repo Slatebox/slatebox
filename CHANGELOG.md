@@ -24,22 +24,35 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 - **A live session tells the phone app what happens in it.** In the coming phone app the phone buzzes when a question opens or the results
   come in, and a session that ended leaves the app's list.
-- **A small download no longer waits behind somebody's long one.** While a very large slate or a long presentation is being
-  made into a file, a PNG or PDF of an ordinary slate is made beside it.
-- **Team settings and the team page say the same number of people.** Whoever is invited and hasn't joined yet no longer counts in Team settings.
+- **Slates your agent makes are easy to read.** Claude Code, Codex and other agents now hear how to lay out a slate before they draw it,
+  and see a picture of it when they have: wide instead of tall, larger words, one color for each kind of note. A slate whose
+  words would be too small to read opens at its beginning, on a phone too, and **See the whole slate** in the corner shows
+  all of it. The slates you make yourself open as before.
+- **Boards come whole to an app that only shows a slate.** Reading a slate over the API takes a new option, `drawn`: it answers with the slate
+  as its canvas shows it, every board's columns and cards, a plan's days and a timeline's line included. The coming phone app draws a slate
+  from it. What `include=full` gives is unchanged.
 
 ### Changed
 
-- **Your agent can take back its own edit for three days.** After that it says that it is too late, and changes nothing. A page that was
-  away for longer than that reads the slate anew when it comes back.
 - **The trash says which presentations go with a slate:** those made from it, also by other people. Before a teacher deletes a student or
   ends a class, the window says how many go with the slates and names the teacher's own.
 
 ### Fixed
 
-- **Boards come whole to an app that only shows a slate.** Reading a slate over the API takes a new option, `drawn`: it answers with the slate
-  as its canvas shows it, every board's columns and cards, a plan's days and a timeline's line included. The coming phone app draws a slate
-  from it. What `include=full` gives is unchanged.
+- The words on the colored notes of the Voyage, Editorial, Journey and Stage presentation styles are easy to read.
+- A presentation step on another slate that can't be opened says so on the stage. Before, nothing happened.
+- A photo refused because the server has too little free memory says that, and not to try again shortly.
+- A class made by hand tells every teacher who added it.
+- **A badge's words stay clear of its ring.** A course name on three lines in Arabic or Thai pushed the drawing over it onto the badge's gold
+  ring, and a long school name under it ran across the ring in any language. Now the name takes the size at which the drawing, the name and
+  the issuer all fit inside. Badges that already fit look exactly as they did. The badge at its own link shows the new drawing by itself.
+- **A photo your agent suggested goes when its slate does.** Delete a slate for good and the photo is removed after three days, like the
+  slate's other pictures. Before, it could take up to eight.
+- **A small download no longer waits behind somebody's long one.** While a very large slate or a long presentation is being
+  made into a file, a PNG or PDF of an ordinary slate is made beside it.
+- **Team settings and the team page say the same number of people.** Whoever is invited and hasn't joined yet no longer counts in Team settings.
+- **A diagram you bring in is easier to follow.** Fewer lines run through notes, fewer labels lie over each other, and two lines that run in
+  opposite directions between the same notes are drawn as two.
 
 ### Security
 
