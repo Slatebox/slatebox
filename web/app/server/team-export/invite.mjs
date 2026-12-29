@@ -39,6 +39,9 @@ const signsIn = (services) => Object.entries(services || {}).some(([name, kept])
 })
 export const isOwnAccount = (user) => (user?.emails || []).some((own) => own?.verified === true) || signsIn(user?.services)
 
+/** Whether an imported person's invitation is open: the enrollment email went out and nobody claimed the place yet, or the invitation to join has not run out. */
+export const hasOpenInvitation = (user, at) => !isOwnAccount(user) && (Boolean(user?.emails?.length) || new Date(user?.importPlaceholder?.join?.expiresAt).valueOf() > at)
+
 /**
  * users: the driver's users collection. mailAvailable() → boolean. sendEnrollment(userId, email, { resultsToken }).
  * resultsLink(placeholder) (optional): the token of a link to the quiz results waiting for that person, or null
@@ -80,13 +83,13 @@ export function createPlaceholderInvite({ users, mailAvailable, sendEnrollment, 
     if (byLink && !(link && joinUrl)) return 'mail_disabled'
     // a link handed over already keeps working while the others are invited; asked for by address, that person gets a new one
     if (byLink && !confirmed && isOut(user.importPlaceholder.join)) return 'already_invited'
-    const others = await users.find({ _id: { $ne: user._id }, ...addressQuery(email) }, { projection: { _id: 1, isAnonymous: 1, importPlaceholder: 1, orgId: 1, teams: 1 } }).toArray()
+    const others = await users.find({ _id: { $ne: user._id }, ...addressQuery(email) }, { projection: { _id: 1, isAnonymous: 1, importPlaceholder: 1, orgId: 1, teams: 1, emails: 1, services: 1 } }).toArray()
     if (others.length) {
-      // One account has it: that person is asked to join. Two (letter case), or a placeholder, or someone turned off in this team: nobody is.
+      // One account has it: that person is asked to join. Two (letter case), or a placeholder nobody claimed, or someone turned off in this team: nobody is.
       // Only the mover's own team counts: an account turned off anywhere else is asked like any other, since the answer would tell
       // the mover about it. Accepting refuses it (acceptJoin).
       const offHere = membershipsOf(others[0]).some((place) => place.orgId === user.orgId && place.disabled)
-      const account = others.length === 1 && !others[0].isAnonymous && !others[0].importPlaceholder && !offHere ? others[0] : null
+      const account = others.length === 1 && !others[0].isAnonymous && (!others[0].importPlaceholder || isOwnAccount(others[0])) && !offHere ? others[0] : null
       if (byLink) return account ? { url: joinUrl(await invitation(user, account._id)) } : 'needs_consent'
       return askToJoin && account ? ask(user, account, email) : 'needs_consent'
     }

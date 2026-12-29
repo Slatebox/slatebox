@@ -613,7 +613,7 @@ test('no staff review, but at most MOVES_PER_DAY moves a day per person, each st
 
 // Cloud with real placeholder invitations (invite.mjs), mail on, and a way to ask an existing account to join.
 // mail: false is a server that sends no email.
-function cloudWithMail({ mail = true } = {}) {
+function cloudWithMail({ mail = true, now = Date.now } = {}) {
   const sky = cloud()
   const sent = { enrollments: [], asked: [] }
   const invite = createPlaceholderInvite({
@@ -622,8 +622,9 @@ function cloudWithMail({ mail = true } = {}) {
     sendEnrollment: async (userId, email) => sent.enrollments.push(email),
     askToJoin: async ({ email, token, account }) => sent.asked.push({ email, token, account: account._id }),
     joinUrl: (token) => `${sky.origin}/team-move/join?token=${token}`,
+    now,
   })
-  const transfer = sky.transfer({ importer: sky.importer({ invite, hashToken: hashJoinToken, mailHere: () => mail }) })
+  const transfer = sky.transfer({ importer: sky.importer({ invite, hashToken: hashJoinToken, mailHere: () => mail, now }) })
   return { sky, sent, transfer }
 }
 
@@ -661,6 +662,21 @@ test('people who are turned off come with their work and without a role, and the
     assert.deepEqual(sent.enrollments, ['bob@acme.test'])
     const later = await transfer.inviteMoved(sky.alice, result.importId)
     assert.deepEqual([later.invited.turnedOff || [], later.now.turnedOff || [], sent.enrollments.length], [[], [], 1], what)
+  }
+})
+
+test('a team counts who a move is paid for, and names who comes with their work and isn\'t', async () => {
+  const OLD = 'orgA0000000000001'
+  for (const [what, set] of [
+    ['their account', { isDisabled: true }],
+    ["their company's sign-in", { services: { sso: { revokedAt: new Date() } } }],
+    ['their place, in no other team', { orgId: null, teams: [{ orgId: OLD, disabled: true, owner: true }] }],
+  ]) {
+    const self = selfHosted()
+    const { seats: before } = await self.exporter.preflight(OLD)
+    await self.db.users.updateOne({ _id: self.bob }, { $set: set })
+    const summary = await self.exporter.preflight(OLD)
+    assert.deepEqual([summary.seats, summary.turnedOff], [before - 1, [{ name: 'Bob B', email: 'bob@acme.test' }]], what)
   }
 })
 
@@ -834,6 +850,7 @@ test('an address nobody confirmed gives nobody a seat by itself, neither a membe
   assert.deepEqual(whose(sky), { Roadmap: 'waits for alice@old.test', Notes: 'waits for alice@acme.test' })
 })
 
+const withoutAlice = (sky) => sky.db.users.rows.delete(sky.alice)
 const typedOnly = (address) => [{ address, verified: false }]
 const sure = (address) => [{ address, verified: true }]
 /** Whose each slate is on Cloud now: alice, bob, dana, or the place that waits. */
@@ -1064,6 +1081,88 @@ test('invitations later: the mover invites everyone not invited yet; an existing
 })
 
 // Someone who claimed the account a move made for them owns it, whatever address they have later.
+test('two people of the old team with one address: it gets one invitation at a time, and the work of both', async () => {
+  const self = selfHosted()
+  const twin = id17('b', 2)
+  self.put({ users: [{ _id: twin, orgId: self.A, emails: [{ address: 'BOB@acme.test', verified: true }], profile: { firstName: 'Bob', lastName: 'Again' } }] })
+  await self.db.slates.updateOne({ 'options.name': 'Roadmap' }, { $set: { userId: twin } })
+  const { sky, sent, transfer } = cloudWithMail()
+  await sky.db.users.updateOne({ _id: sky.bob }, { $set: { orgId: null } })
+  withoutAlice(sky)
+  const { result } = await move(sky, sky.dana, await exportTeam(self, self.alice), { transfer })
+  const confirmed = await transfer.confirmMove(sky.dana, result.importId, { invite: true })
+  assert.deepEqual([confirmed.invited.asked, sent.asked.length], [['bob@acme.test'], 1])
+  assert.deepEqual([(await transfer.inviteMoved(sky.dana, result.importId)).now.asked, sent.asked.length], [undefined, 1])
+  await transfer.joinMoved(sky.bob, sent.asked[0].token)
+  // the first is accepted: now the other can be
+  assert.deepEqual((await transfer.inviteMoved(sky.dana, result.importId)).now.asked, ['bob@acme.test'])
+  await transfer.joinMoved(sky.bob, sent.asked[1].token)
+  assert.deepEqual(sky.db.slates.docs().filter((slate) => slate.userId === sky.bob).map((slate) => slate.options.name).sort(), ['Notes', 'Roadmap'])
+})
+
+// Two people of the old team with bob's address, in this order: Bob, whose slate is Notes, and Again, whose slate is Roadmap.
+async function twoWithOneAddress({ first = {}, now } = {}) {
+  const self = selfHosted()
+  const twin = id17('b', 2)
+  self.put({ users: [{ _id: twin, orgId: self.A, emails: [{ address: 'BOB@acme.test', verified: true }], profile: { firstName: 'Bob', lastName: 'Again' } }] })
+  if (Object.keys(first).length) await self.db.users.updateOne({ _id: self.bob }, { $set: first })
+  await self.db.slates.updateOne({ 'options.name': 'Roadmap' }, { $set: { userId: twin } })
+  const { sky, sent, transfer } = cloudWithMail({ now })
+  withoutAlice(sky)
+  const { result } = await move(sky, sky.dana, await exportTeam(self, self.alice), { transfer })
+  const slatesOf = (userId) => sky.db.slates.docs().filter((slate) => slate.userId === userId).map((slate) => slate.options.name).sort()
+  return { sky, sent, transfer, importId: result.importId, slatesOf }
+}
+
+test('two people of the old team with one address and no account here: the second is invited once the first has a new account', async () => {
+  for (const byAddress of [false, true]) {
+    const { sky, sent, transfer, importId, slatesOf } = await twoWithOneAddress()
+    sky.db.users.rows.delete(sky.bob)
+    const again = () => transfer.inviteMoved(sky.dana, importId, byAddress ? { email: 'bob@acme.test' } : {})
+    const confirmed = await transfer.confirmMove(sky.dana, importId, { invite: true })
+    assert.deepEqual([confirmed.invited.sent, confirmed.invited.needsConsent, sent.enrollments, sent.asked], [1, [], ['bob@acme.test'], []])
+    // the first has not opened the email yet: no second one
+    const waiting = await again()
+    if (byAddress) assert.equal(waiting.outcome, 'already_invited')
+    else assert.deepEqual(waiting.now, { sent: 0, needsConsent: [], mailDisabled: 0, unverified: [] })
+    assert.deepEqual([sent.enrollments.length, sent.asked.length], [1, 0])
+    // opening it and choosing a password confirms the address
+    const claimed = sky.db.users.docs().find((user) => user.emails?.[0]?.address === 'bob@acme.test')
+    await sky.db.users.updateOne({ _id: claimed._id }, { $set: { emails: [{ address: 'bob@acme.test', verified: true }] } })
+    assert.deepEqual(slatesOf(claimed._id), ['Notes'])
+    const then = await again()
+    assert.deepEqual(byAddress ? then.outcome : then.now.asked, byAddress ? 'asked' : ['bob@acme.test'])
+    assert.deepEqual(sent.asked.map((row) => row.account), [claimed._id])
+    // again one at a time
+    await again()
+    assert.deepEqual([sent.enrollments.length, sent.asked.length], [1, 1])
+    await transfer.joinMoved(claimed._id, sent.asked[0].token)
+    assert.deepEqual(slatesOf(claimed._id), ['Notes', 'Roadmap'])
+    // nobody is left to invite
+    const last = await again()
+    if (byAddress) assert.equal(last.outcome, 'already_invited')
+    assert.equal(sent.asked.length, 1)
+  }
+})
+
+test('two people of the old team with one address: an invitation that ran out does not hold back the other person', async () => {
+  let at = Date.now()
+  const { sky, sent, transfer, importId, slatesOf } = await twoWithOneAddress({ first: { emails: [{ address: 'bob@acme.test', verified: false }] }, now: () => at })
+  await transfer.confirmMove(sky.dana, importId)
+  // Bob never confirmed the address on the old server; the mover checked it and invites it
+  assert.equal((await transfer.inviteMoved(sky.dana, importId, { email: 'bob@acme.test' })).outcome, 'asked')
+  assert.equal((await transfer.inviteMoved(sky.dana, importId)).now.asked, undefined)
+  at += 15 * 86400000
+  assert.deepEqual((await transfer.inviteMoved(sky.dana, importId)).now.asked, ['bob@acme.test'])
+  assert.equal((await transfer.inviteMoved(sky.dana, importId, { email: 'bob@acme.test' })).outcome, 'already_invited')
+  await transfer.joinMoved(sky.bob, sent.asked[1].token)
+  assert.deepEqual(slatesOf(sky.bob), ['Roadmap'])
+  // then the first can be asked again
+  assert.equal((await transfer.inviteMoved(sky.dana, importId, { email: 'bob@acme.test' })).outcome, 'asked')
+  await transfer.joinMoved(sky.bob, sent.asked[2].token)
+  assert.deepEqual(slatesOf(sky.bob), ['Notes', 'Roadmap'])
+})
+
 async function movedBob({ joining, intoTeam } = {}) {
   const self = selfHosted()
   const { sky, sent, transfer: usual } = cloudWithMail()

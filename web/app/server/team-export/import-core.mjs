@@ -50,7 +50,7 @@ import { withTimetable } from '../../imports/api/common/presentation-timetable.m
 import { PUBLISHED_AS } from '../../imports/api/common/presentation-private.mjs'
 import { markBrought } from '../methods/published-deck.mjs'
 import { ArchiveError } from './archive.mjs'
-import { confirmedQuery, isOwnAccount } from './invite.mjs'
+import { confirmedQuery, hasOpenInvitation, isOwnAccount } from './invite.mjs'
 import { turnedOffIn, withMembers } from '../teams/memberships.mjs'
 import { addressesOf as addressesOn, resultKey, RESULTS_A_PERSON } from './moved-results.mjs'
 import { encodeUseKeys } from '../methods/ai/connection-store.mjs'
@@ -491,6 +491,9 @@ export function createTeamImporter({
         await db.users.insertOne({ _id: ownerId, orgId, profile: { firstName: 'Imported', lastName: 'owner' }, emails: [], isOrgOwner: true, createdAt: new Date(now()), teamImportId: importId, importPlaceholder: { importId, email: null, sourceId: null } })
         report.people.push({ newId: ownerId, name: 'Imported owner', email: null, roles: [], owner: true, created: true })
       }
+      // one owner, whoever else the file calls one
+      for (const person of report.people) if (person.owner && person.newId !== ownerId) person.owner = false
+      await db.users.updateMany({ teamImportId: importId, isOrgOwner: true, _id: { $ne: ownerId } }, { $set: { isOrgOwner: false } })
       await db.organizations.updateOne({ _id: orgId }, { $set: { createdByUserId: ownerId } })
     }
 
@@ -826,17 +829,19 @@ export function createTeamImporter({
         if (!isPlain(d) || !slateCame(d.slateId)) return skip('links', d?._id, 'slate_missing')
         // (a link for everyone whose role can't be read is closed: closeLinks)
         const role = d.type === 'unlisted' && !d.userId && !ROLES.includes(d.role) ? 'NONE' : d.role
-        if (!VISIBILITY.includes(d.type) || !ROLES.includes(role)) return skip('links', d._id, 'invalid')
+        if (!VISIBILITY.includes(d.type)) return skip('links', d._id, 'invalid')
+        const member = d.userId ? members.get(d.userId) : null
+        const reason = !ROLES.includes(role) ? 'invalid' : d.userId && !member ? 'person_missing' : null
+        // How many entries an unlisted slate has is part of its rule (methods/slate-role.mjs), so one that can't come leaves
+        // its place there: for nobody, or with no role. It is listed as left out all the same.
+        if (reason && d.type !== 'unlisted') return skip('links', d._id, reason)
         // the slate's new owner's row, as sharing writes it (owningUserId, orgId): the Share window and the owner's lists read it
-        const grant = { _id: newId(), slateId: slateIds.get(d.slateId), owningUserId: slateOwners.get(d.slateId) || ownerId, orgId, type: d.type, slateAccessPermissionId: role, teamImportId: importId }
-        if (d.userId) {
-          const member = members.get(d.userId)
-          if (!member) return skip('links', d._id, 'person_missing')
-          grant.userId = member.newId
-        }
+        const grant = { _id: newId(), slateId: slateIds.get(d.slateId), owningUserId: slateOwners.get(d.slateId) || ownerId, orgId, type: d.type, slateAccessPermissionId: ROLES.includes(role) ? role : 'NONE', teamImportId: importId }
+        if (d.userId) grant.userId = member?.newId ?? newId()
         // A published link gets a new key: the source's link keeps pointing at the source.
         grant.accessKey = await newAccessKey()
         await db.slateAccess.insertOne(grant)
+        if (reason) return skip('links', d._id, reason)
         count('links')
       },
       async settings(d) {
@@ -1295,9 +1300,13 @@ export function createTeamImporter({
     const invited = noneInvited()
     if (!invite) return invited
     const into = (await get(importId))?.move?.intoOrgId
+    // an address gets one invitation at a time, however many people of the file have it: the next of them is invited once the one
+    // before has accepted, or let it run out
+    const invitees = new Set()
     for await (const user of db.users.find({ orgId, 'importPlaceholder.importId': importId })) {
       await leaveRoles(importId, user, into)
-      if (!user.importPlaceholder?.email) continue
+      const address = user.importPlaceholder?.email
+      if (!address || invitees.has(address)) continue
       let outcome = goingLive ? user.importPlaceholder.told : null
       if (!outcome) {
         if (goingLive && !isOwnAccount(user) && (user.emails?.length || user.importPlaceholder.join)) {
@@ -1308,6 +1317,7 @@ export function createTeamImporter({
         outcome = await invite(user, { link }).catch(() => 'failed')
         if (goingLive && ['sent', 'asked'].includes(outcome)) await db.users.updateOne({ _id: user._id, teamImportId: importId }, { $set: { 'importPlaceholder.told': outcome } })
       }
+      if (['sent', 'asked'].includes(outcome) || (outcome === 'already_invited' && hasOpenInvitation(user, now()))) invitees.add(address)
       if (outcome?.url) (invited.links ||= []).push({ email: user.importPlaceholder.email, link: outcome.url })
       else if (outcome === 'sent') invited.sent += 1
       else if (outcome === 'asked') (invited.asked ||= []).push(user.importPlaceholder.email)
@@ -1660,7 +1670,9 @@ export function createTeamImporter({
     if (record.state !== 'confirmed') throw new ImportError(409, 'not_confirmed', 'Confirm the import before inviting its people.')
     if (!invite) throw new ImportError(422, 'invite_unavailable', 'This server cannot invite people.')
     const address = typeof email === 'string' ? email.trim().toLowerCase() : ''
-    const user = address && (await db.users.findOne({ orgId: record.orgId, 'importPlaceholder.importId': importId, 'importPlaceholder.email': address }))
+    // several people of the file can have the address: the one whose invitation is open, else one who still has to be invited
+    const people = address ? await db.users.find({ orgId: record.orgId, 'importPlaceholder.importId': importId, 'importPlaceholder.email': address }).toArray() : []
+    const user = people.find((person) => hasOpenInvitation(person, now())) || people.find((person) => !isOwnAccount(person)) || people[0]
     if (!user) throw new ImportError(404, 'person_not_found', 'No one in this import has that address.')
     await leaveRoles(importId, user, record.move?.intoOrgId)
     const answer = await invite(user, { confirmed: true, link: true })

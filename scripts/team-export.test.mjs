@@ -8,7 +8,8 @@ import assert from 'node:assert/strict'
 import { projectWorld } from './project-test-stores.mjs'
 import { Buffer } from 'node:buffer'
 import { createRequire } from 'node:module'
-import { createHash, generateKeyPairSync } from 'node:crypto'
+import { createHash, generateKeyPairSync, randomBytes } from 'node:crypto'
+import http from 'node:http'
 import { gunzipSync, gzipSync } from 'node:zlib'
 import express from 'express'
 import { memoryCollection as teamCollection, memoryDb } from './team-export-store.mjs'
@@ -20,6 +21,7 @@ import { createTeamImporter, isPublicEndpoint } from '../web/app/server/team-exp
 import { createTeamTransfer, createTicketStore } from '../web/app/server/team-export/transfer.mjs'
 import { mountTeamTransfer } from '../web/app/server/team-export/routes.mjs'
 import { createPlaceholderInvite } from '../web/app/server/team-export/invite.mjs'
+import { resolveSlateRole } from '../web/app/server/methods/slate-role.mjs'
 import { classifyUpload } from '../web/app/server/common/upload-kinds.mjs'
 import { citeWithPicture, pictureCreditOf } from '../web/app/imports/api/common/picture-credit.mjs'
 import { originalOf, pictureOnly, withOriginal } from '../web/app/imports/api/common/design/cutout-address.mjs'
@@ -1164,6 +1166,54 @@ async function craft(records, options) {
   return collect(writeArchive((async function* () { yield* records })(), { head: { createdAt: 'now', source: { instance: 'https://evil.test' } }, ...options }))
 }
 
+test('an imported team has one owner, whoever else its file calls one', async () => {
+  const world = seed()
+  const importer = importerFor(world)
+  const person = (id, more) => ({ t: 'doc', s: 'members', d: { _id: id, email: id + '@acme.test', firstName: id, roles: [], ...more } })
+  for (const people of [[person('ann', { owner: true, roles: ['admin'] }), person('bob', { owner: true })], [person('cy'), person('ann', { owner: true }), person('bob', { owner: true, roles: ['admin'] })]]) {
+    const { report } = await importer.importArchive(readArchive(from(await craft([{ t: 'doc', s: 'team', d: { _id: 'orgX', name: 'Acme' } }, ...people, { t: 'doc', s: 'index', d: { slates: [] } }]))), { actorUserId: world.root })
+    assert.deepEqual(world.db.users.docs().filter((user) => user.orgId === report.team.id && user.isOrgOwner).map((user) => user.profile.firstName), ['ann'])
+    assert.deepEqual(report.people.filter((one) => one.owner).map((one) => one.name), ['ann'])
+    assert.equal(world.db.permissions.docs().filter((row) => row.orgId === report.team.id).length, 1, 'a role someone had stays')
+  }
+})
+
+test('sharing: everyone has the role on a moved slate that they had, whoever its entries name', async () => {
+  const source = seed()
+  const model = source.db.slates.docs().find((slate) => slate._id === 'slateA1')
+  const [alice, bob] = [model.userId, source.db.comments.docs().find((row) => row._id === 'c1').createdByUserId]
+  const sets = [[], [['READ']], [['EDIT']], [['READ', 'gone']], [['EDIT', 'gone']], [['NONE', 'gone']], [['READ', bob]], [['EDIT', bob]], [['READ'], ['EDIT', 'gone']], [['EDIT'], ['READ', 'gone']], [['EDIT'], ['READ', bob]], [['READ'], ['EDIT']], [['odd']], [['odd', 'gone']], [['odd', bob]]]
+  const cases = []
+  for (const type of ['private', 'unlisted', 'public']) for (const set of sets) {
+    const id = 'share' + cases.length
+    const slate = { ...structuredClone(model), _id: id, shareId: 'zz' + id, userId: alice, options: { id, name: 'About ' + id, isPrivate: type === 'private', isUnlisted: type === 'unlisted', isPublic: type === 'public' } }
+    const rows = set.map(([role, userId], i) => ({ _id: id + '-' + i, slateId: id, type, slateAccessPermissionId: role, accessKey: 'k' + id + i, ...(userId && { userId }) }))
+    await source.db.slates.insertOne(slate)
+    for (const row of rows) await source.db.slateAccess.insertOne(row)
+    cases.push({ id, type, set, slate, rows })
+  }
+  const to = { ...seed(), db: memoryDb() }
+  const importer = importerFor(to)
+  const { importId, report } = await importer.importArchive(readArchive(from((await exportBytes(source, model.orgId)).bytes)), { actorUserId: 'someoneElse' })
+  await importer.confirm(importId, { invite: false }) // public and unlisted again from here
+  const moved = to.db.slates.docs()
+  const seat = to.db.users.docs().find((user) => user.importPlaceholder?.sourceId === bob)
+  const was = source.db.users.docs().find((user) => user._id === bob)
+  for (const { id, type, set, slate, rows } of cases) {
+    const here = moved.find((other) => other.options.name === 'About ' + id)
+    const there = to.db.slateAccess.docs().filter((row) => row.slateId === here._id)
+    const people = [['a stranger', { _id: 'stranger' }, { _id: 'stranger' }], ['nobody signed in', null, null], ['a member', was, { ...seat, orgId: here.orgId }]]
+    // a public slate loses an entry with a role we don't know, and is then read by everyone (public-slate-read.test.mjs)
+    const everyone = type === 'public' && set.some(([role]) => role === 'odd') ? 'READ' : null
+    for (const [who, before, after] of people) assert.equal(resolveSlateRole(here, after, false, there), everyone ?? resolveSlateRole(slate, before, false, rows), `${who} on a ${type} slate with ${JSON.stringify(set)}`)
+    assert.ok(there.every((row) => !row.userId || row.userId === seat._id || !to.db.users.docs().some((user) => user._id === row.userId)))
+    assert.ok(there.every((row) => row.teamImportId === importId && row.userId !== 'gone'))
+  }
+  const left = report.skipped.filter((entry) => entry.section === 'links' && entry.id.startsWith('share'))
+  // (the link for everyone on an unlisted slate is listed with that slate: its link was not moved)
+  assert.equal(left.length, 3 * 8 - 1, 'each entry that names nobody who came, or has no role we know, is listed')
+})
+
 test('a hostile archive cannot choose ids, take over documents, smuggle secrets or grant server rights', async () => {
   const world = seed()
   const before = { slates: world.db.slates.docs(), users: world.db.users.docs(), orgs: world.db.organizations.docs(), grants: world.db.slateAccess.docs() }
@@ -1490,6 +1540,32 @@ test('the archive routes: download with a passphrase, upload the archive, get th
   const wrong = await fetch(local(second), { method: 'POST', headers: { 'content-type': 'application/octet-stream', 'slatebox-export-passphrase': 'not the right passphrase' }, body: archive })
   assert.equal(wrong.status, 422)
   assert.equal((await wrong.json()).error.code, 'passphrase_wrong')
+})
+
+test('the connection an archive came through answers the next request, whether the archive was taken or refused', async (t) => {
+  const app = express()
+  const transfer = { async receiveImport(_ticket, body, passphrase) { for await (const _line of readArchive(body, { passphrase })); return { state: 'pending' } } }
+  mountTeamTransfer(app, transfer, { express })
+  app.get('/next', (_req, res) => res.send('here'))
+  const server = app.listen(0, '127.0.0.1')
+  await new Promise((resolve) => server.once('listening', resolve))
+  const agent = new http.Agent({ keepAlive: true, maxSockets: 1 })
+  t.after(() => { agent.destroy(); return new Promise((resolve) => server.close(resolve)) })
+  const ask = (method, path, headers = {}, body = undefined) => new Promise((resolve, reject) => {
+    const req = http.request({ agent, host: '127.0.0.1', port: server.address().port, method, path, headers, timeout: 3000 }, (res) => {
+      res.resume().on('end', () => resolve(res.statusCode))
+    })
+    req.on('timeout', () => req.destroy(new Error('no answer'))).on('error', reject).end(body)
+  })
+  // large enough that a refusal comes before all of it was read
+  const lines = async function* () { for (let i = 0; i < 400; i += 1) yield { t: 'doc', s: 'slates', d: { _id: 's' + i, text: randomBytes(3000).toString('base64') } } }
+  const archive = await collect(writeArchive(lines(), { head: {}, passphrase: 'correct horse battery staple', logN: 14 }))
+  assert.ok(archive.length > 1000000)
+  for (const [passphrase, status] of [['correct horse battery staple', 201], ['not the right passphrase', 422]]) {
+    const headers = { 'content-type': 'application/octet-stream', 'content-length': archive.length, 'slatebox-export-passphrase': passphrase }
+    assert.equal(await ask('POST', '/team-transfer/import/' + 'a'.repeat(32), headers, archive), status)
+    assert.equal(await ask('GET', '/next').catch((error) => error.message), 200, `after a ${status}`)
+  }
 })
 
 test('every passphrase the export takes opens its archive through the import route', async (t) => {

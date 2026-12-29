@@ -80,15 +80,19 @@ export function mountTeamTransfer(app, transfer, { express }) {
     const type = String(req.get('content-type') || '').split(';')[0].trim().toLowerCase()
     if (type !== 'application/octet-stream')
       return sendError(res, { status: 415, code: 'unsupported_type', message: 'Send the archive as application/octet-stream.' })
+    // read so that stopping early (a refusal, or the end of the archive) leaves the connection open for the answer
+    const body = req.iterator({ destroyOnReturn: false })
     try {
-      const result = await receive(req.params.ticket, req, passphraseFromHeaders(req))
+      const result = await receive(req.params.ticket, body, passphraseFromHeaders(req))
       res.setHeader('Cache-Control', 'no-store')
       return res.status(result?.duplicate ? 200 : 201).json(result)
     } catch (error) {
-      // stop reading what is left of the upload
-      req.unpipe?.()
-      req.resume?.()
       return sendError(res, error)
+    } finally {
+      // what is left of the upload is read and dropped, or the next request on this connection never gets an answer.
+      // (Not until the reader has let go of it: it does nothing before that. The answer doesn't wait for it.)
+      const drop = () => req.resume()
+      body.return().then(drop, drop)
     }
   }
   app.post(TRANSFER_PATH + '/import/:ticket', upload((ticket, body, passphrase) => transfer.receiveImport(ticket, body, passphrase)))
