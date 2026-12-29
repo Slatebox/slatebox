@@ -11,7 +11,7 @@ Where the system keeps its data, and who reads and writes it.
 ```mermaid
 flowchart LR
   subgraph ga_eublbgxc7fo2["Database store [mongo]"]
-    ga_7kci45zpm54i["Collaboration and projects<br>14 collections"]
+    ga_7kci45zpm54i["Collaboration and projects<br>15 collections"]
     ga_flr6gjth64gi["Enterprise integrations<br>41 collections"]
     ga_hynvfngzriqp["Operations and metrics<br>10 collections"]
     ga_j6hfhqnwgyf5["Learning and classrooms<br>23 collections"]

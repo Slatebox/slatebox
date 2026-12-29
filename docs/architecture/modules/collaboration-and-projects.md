@@ -13,11 +13,11 @@ Manages user projects, collaborative rooms, voice communication relays, and work
 ```mermaid
 flowchart LR
   subgraph ga_sdldgrobz22a["Collaboration and projects"]
-    ga_3vqzdnpuku35["Voice<br>Voice sessions via external providers"]
-    ga_hj3ld4ucrw2u["Library<br>Shared boards, briefs, and components"]
-    ga_i5qsojihsyzw[/"Projects<br>User project creation and access"/]
-    ga_mbdy4qvvugob["Rooms<br>Collaborative rooms, asks, and seats"]
-    ga_n65hrkfy6kzr("Profile<br>Profile sources and archive import")
+    ga_3vqzdnpuku35["Voice<br>Voice communication relay sessions"]
+    ga_hj3ld4ucrw2u["Library<br>Shared boards, briefs and components"]
+    ga_i5qsojihsyzw[/"Projects<br>User project access and hosting"/]
+    ga_mbdy4qvvugob["Rooms<br>Collaborative rooms, questions and seats"]
+    ga_n65hrkfy6kzr("Profile<br>Profile sources and import handling")
     ga_nfcfosb4hhqn["Team export<br>Workspace export and import packages"]
   end
   ga_3vqzdnpuku35 -->|"uses"| ga_n65hrkfy6kzr
