@@ -409,6 +409,18 @@ test('a move that stopped goes on from its own team; in another one the panel sa
   assert.deepEqual(sent('selfhost.resumeMove').map(([, id, input]) => [id, input.teamId]), [['f1', 'A']])
   assert.equal(sent('selfhost.startMove').length, 0)
 })
+test('the move page says whom its number of people leaves out, paid for or not', async (t) => {
+  const team = { name: 'A', members: 3, slates: 1, notCharged: { count: 2, names: ['Bob B', 'cara@acme.test'] } }
+  const line = (name) => win.document.querySelector(`[data-testid=${name}]`)?.textContent ?? null
+  await open(t, 'components/selfhost/MoveToCloudPanel.jsx', { open: true, onClose() {}, status: { teamAdmin: true, team } })
+  assert.match(line('move-team'), /3 people/)
+  assert.equal(line('move-not-counted'), 'Turned off here, so not counted: Bob B, cara@acme.test.')
+  assert.equal(line('move-not-charged'), null, 'nothing is paid here')
+})
+test('the move page names nobody when its number is everybody', async (t) => {
+  await open(t, 'components/selfhost/MoveToCloudPanel.jsx', { open: true, onClose() {}, status: { teamAdmin: true, team: { name: 'A', members: 3, slates: 1, notCharged: { count: 0, names: [] } } } })
+  assert.equal(win.document.querySelector('[data-testid=move-not-counted]'), null)
+})
 for (const whose of [{ otherTeam: true }, { other: true }]) {
   test(`a stopped move that is ${Object.keys(whose)[0] === 'other' ? 'another administrator\'s' : 'another team\'s'}: said, and a new one can start`, async (t) => {
     await open(t, 'components/selfhost/MoveToCloudPanel.jsx', { open: true, onClose() {}, status: stopped(whose) })

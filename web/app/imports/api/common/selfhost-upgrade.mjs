@@ -17,6 +17,8 @@ export const INTERVALS = Object.freeze([
   Object.freeze({ id: 'year', label: 'Yearly', per: 'year' }),
 ])
 
+/** Whom a number of people leaves out: the first of them by name (upgrade.mjs notChargedOf), and how many more. */
+const turnedOffText = (not, { count = 0, names = [] } = {}) => (count ? `Turned off here, so not ${not}: ${names.join(', ')}${count > names.length ? ` and ${count - names.length} more` : ''}.` : '')
 /** How many people a purchase covers, said plainly. */
 export const seatsText = (seats) => `${seats} ${seats === 1 ? 'person' : 'people'}`
 
@@ -42,7 +44,9 @@ export const UPGRADE_WORDS = Object.freeze({
   allowance: 'A shared agent allowance for the team from Slatebox Cloud, pooled per person like Slatebox Business',
   seats: (seats) => `For the ${seatsText(seats)} on this server`,
   moveSeats: (seats) => `For the ${seatsText(seats)} moving`,
-  notCharged: ({ count = 0, names = [] } = {}) => (count ? `Turned off here, so not charged: ${names.join(', ')}${count > names.length ? ` and ${count - names.length} more` : ''}.` : ''),
+  notCharged: (people) => turnedOffText('charged', people),
+  // the same where nothing is paid: the number of people beside it leaves them out
+  notCounted: (people) => turnedOffText('counted', people),
   pair: 'First, approve this server on Slatebox Cloud. The payment opens right after.',
   paying: 'Pay below. Your card goes to Stripe, never to this server.',
   confirming: 'Checking the payment with Slatebox Cloud…',

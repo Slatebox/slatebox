@@ -183,6 +183,7 @@ function MoveCard({ status, pay = false }) {
         </Typography>
       )}
       {needsPay && !paying && team?.notCharged?.count > 0 && <Typography variant="body2" data-testid="move-not-charged" sx={{ color: 'text.secondary' }}>{UPGRADE_WORDS.notCharged(team.notCharged)}</Typography>}
+      {!needsPay && Number.isInteger(team?.slates) && team.notCharged?.count > 0 && <Typography variant="body2" data-testid="move-not-counted" sx={{ color: 'text.secondary' }}>{UPGRADE_WORDS.notCounted(team.notCharged)}</Typography>}
       {!status?.teamAdmin ? (
         <Alert severity="info">Only a team admin can move a team. You administer this server; ask your team admin, or move from an account that runs the team.</Alert>
       ) : (
