@@ -56,6 +56,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
   changes load, and Escape closes the window right after.
 - **One address that can't be invited no longer stops the whole list.** The other invitations go out, and the team page names each address
   that got none, with the reason.
+- **You see why a key wasn't removed or an icon pack wasn't made.** Before, nothing happened and no words said so.
 
 ## [2.88.1] - 2026-12-29
 

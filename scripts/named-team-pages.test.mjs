@@ -5,7 +5,7 @@
 // that client/main.jsx draws outside <App/> are drawn without it, for an account as it comes there: with no team field.
 import './pay-sheet-render-hooks.mjs'
 import assert from 'node:assert/strict'
-import { createRequire } from 'node:module'
+import { createRequire, registerHooks } from 'node:module'
 import { beforeEach, test } from 'node:test'
 import { pathToFileURL } from 'node:url'
 import { NAMED, flat } from './named-team.table.mjs'
@@ -203,6 +203,50 @@ test('a key of the person\'s own names no team', async (t) => {
   await open(t, 'components/billing/OwnKeys.jsx', { owner: 'me' })
   await click('Remove')
   assert.deepEqual(sent('keys.remove').map(([, input]) => input), [{ owner: 'me', provider: 'deepinfra' }])
+})
+
+// the shape pane keeps its own style cache, whose build of stylis the app's bundler reads by path
+registerHooks({
+  resolve: (specifier, context, next) => (specifier === 'stylis/dist/umd/stylis.js'
+    ? { url: new URL('../web/app/node_modules/stylis/dist/umd/stylis.js', import.meta.url).href, format: 'commonjs', shortCircuit: true } : next(specifier, context)),
+})
+const refused = () => { throw Object.assign(new Error('refused'), { error: 'team_switched', reason: 'You switched to another team. Load this page again.' }) }
+const warnings = () => all('[role=alert]').map((one) => one.textContent)
+
+test('a key that was not removed: the page says why, and the words go with the next try', async (t) => {
+  world.answers = { 'keys.list': { available: true, canEditTeam: true, personal: [], team: [{ provider: 'deepinfra', label: '…1234' }] }, 'keys.remove': refused }
+  await open(t, 'components/billing/OwnKeys.jsx', { owner: 'team' })
+  assert.deepEqual(warnings(), [])
+  await click('Remove')
+  assert.deepEqual(warnings(), ['You switched to another team. Load this page again.'])
+  world.answers['keys.remove'] = () => { throw new Error('the network') }
+  await click('Remove')
+  assert.deepEqual(warnings(), ['The key was not removed. Try again.'])
+  world.answers['keys.remove'] = true
+  await click('Remove')
+  assert.deepEqual(warnings(), [])
+})
+
+test('an icon pack that was not made: its window stays open and says why', async (t) => {
+  const { getDefaultStore } = await import('app:jotai')
+  const { getSVGCheckmarks, nodeShapeDetails, globalMessage } = await ui('jotai/atoms.js')
+  const store = getDefaultStore()
+  store.set(nodeShapeDetails, { ...store.get(nodeShapeDetails), shapeItems: [{ id: 'i1', path: 'M0 0L9 9', title: 'Heart', width: 9, height: 9 }], iconPackIconIds: [] })
+  store.set(getSVGCheckmarks, [{ id: 'i1' }])
+  t.after(() => store.set(getSVGCheckmarks, []))
+  world.answers = { 'iconPacks.update': refused }
+  await open(t, 'components/node/NodeShape.jsx', { iconDiscoveryMode: true, isMU: true, height: 400, onChange() {} })
+  await act(async () => win.document.querySelector('#slate-icon-packs').focus())
+  await type('#slate-icon-packs', 'Ours')
+  await settle()
+  await click(() => all('[role=option]').find((one) => one.textContent === 'Add "Ours"'))
+  await click('Add')
+  assert.deepEqual(warnings(), ['You switched to another team. Load this page again.'])
+  assert.equal(win.document.querySelector('#name').value, 'Ours', 'what was typed stays')
+  world.answers['iconPacks.update'] = null
+  await click('Add')
+  assert.deepEqual(warnings(), [])
+  assert.match(store.get(globalMessage).text, /^Successfully created the Ours icon pack/)
 })
 
 test('a style still waiting to be saved goes to the team it was chosen for', async (t) => {

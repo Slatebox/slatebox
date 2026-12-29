@@ -25,6 +25,7 @@ import DialogTitle from '@mui/material/DialogTitle'
 import DialogContent from '@mui/material/DialogContent'
 import DialogContentText from '@mui/material/DialogContentText'
 import DialogActions from '@mui/material/DialogActions'
+import Alert from '@mui/material/Alert'
 import Fade from '@mui/material/Fade'
 import Select from '@mui/material/Select'
 import MenuItem from '@mui/material/MenuItem'
@@ -145,8 +146,12 @@ export default function NodeShape({
     return ownPacksFirst(IconPacks.find({}, { sort: { name: 1 } }).fetch(), Meteor.userId())
   })
 
+  // why the new pack was not made, said in the dialog
+  const [iconPackError, setIconPackError] = React.useState('')
+
   const handleIconPackClose = () => {
     setIconPackName('')
+    setIconPackError('')
     toggleIconPackOpen(false)
   }
 
@@ -187,7 +192,14 @@ export default function NodeShape({
   const addIconPack = async (event) => {
     event.preventDefault()
     updateCurrentIconPackId(null)
-    const createPack = await updateOrCreateIconPack(true)
+    setIconPackError('')
+    let createPack
+    try {
+      createPack = await updateOrCreateIconPack(true)
+    } catch (error) {
+      setIconPackError(error?.reason || 'The icon pack was not made. Try again.')
+      return null
+    }
     setIconPackName('')
     toggleIconPackOpen(false)
     setSVGChecks([])
@@ -374,7 +386,13 @@ export default function NodeShape({
   }
 
   const addIconsToExistingPack = async () => {
-    const createPack = await updateOrCreateIconPack()
+    let createPack
+    try {
+      createPack = await updateOrCreateIconPack()
+    } catch (error) {
+      setGlobalMessage({ visible: true, isSnackBar: true, text: error?.reason || 'The icons were not added. Try again.', severity: 'warning', autoHide: 10000 })
+      return null
+    }
     setNodeShapeDetails({
       ...getNodeShapeDetails,
       iconPackIconIds: createPack.icons.map((ix) => ix.id),
@@ -863,6 +881,7 @@ export default function NodeShape({
                       )}
                     </Select>
                   </Box>
+                  {iconPackError && <Alert severity="warning" sx={{ m: 1 }}>{iconPackError}</Alert>}
                 </DialogContent>
                 <DialogActions>
                   <Button onClick={handleIconPackClose} color="secondary">

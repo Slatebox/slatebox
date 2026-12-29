@@ -42,6 +42,7 @@ export default function OwnKeys({ owner = 'me', onChange }) {
     setProvider(family === 'daily' ? 'daily' : 'deepinfra')
     setKey(''); setBaseUrl(''); setModel(''); setError('')
   }
+  const close = () => { setAdding(null); setError('') }
   const save = async () => {
     setError('')
     try {
@@ -54,9 +55,14 @@ export default function OwnKeys({ owner = 'me', onChange }) {
     }
   }
   const remove = async provider => {
-    await Meteor.callAsync(CONSTANTS.methods.keys.remove, { owner, ...(owner === 'team' && { teamId: pageTeam() }), provider })
-    await load()
-    onChange?.()
+    setError('')
+    try {
+      await Meteor.callAsync(CONSTANTS.methods.keys.remove, { owner, ...(owner === 'team' && { teamId: pageTeam() }), provider })
+      await load()
+      onChange?.()
+    } catch (err) {
+      setError(err.reason || 'The key was not removed. Try again.')
+    }
   }
 
   const row = (title, current, family, addLabel) => (
@@ -73,10 +79,11 @@ export default function OwnKeys({ owner = 'me', onChange }) {
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
       {row('AI', aiKey, 'ai', 'Add an AI key')}
       {row('Calls', dailyKey, 'daily', 'Add a Daily key')}
+      {error && !adding && <Alert severity="warning">{error}</Alert>}
       <Typography variant="body2" color="text.secondary">
         Optional and free to use: requests on your own key spend no Slatebox credits. To choose a connection for each feature, use {owner === 'team' ? 'the team settings\' AI tab' : 'the AI tab'}.
       </Typography>
-      <Dialog open={Boolean(adding)} onClose={() => setAdding(null)} maxWidth="sm" fullWidth>
+      <Dialog open={Boolean(adding)} onClose={close} maxWidth="sm" fullWidth>
         <DialogTitle>{adding === 'daily' ? 'Add a Daily key' : 'Add an AI key'}</DialogTitle>
         <DialogContent>
           {adding === 'ai' && (
@@ -100,7 +107,7 @@ export default function OwnKeys({ owner = 'me', onChange }) {
           {error && <Alert severity="warning" sx={{ mt: 1 }}>{error}</Alert>}
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setAdding(null)}>Cancel</Button>
+          <Button onClick={close}>Cancel</Button>
           <Button variant="contained" onClick={save}>Save key</Button>
         </DialogActions>
       </Dialog>
