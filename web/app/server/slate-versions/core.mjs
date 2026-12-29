@@ -18,14 +18,14 @@
 import { randomUUID } from 'node:crypto'
 import { leftOutOf } from '../../imports/api/common/left-out.mjs'
 import { hasWorkshop } from '../../imports/api/common/workshop-notes.mjs'
-import { cardIds, notesPutBack, withAnswersOf } from '../../imports/api/common/notes-back.mjs'
+import { cardIds, notesPutBack, withAnswersOf, withQuestionsOf } from '../../imports/api/common/notes-back.mjs'
 import { slateBoards } from '../../imports/api/common/slate-boards.mjs'
 import { MAKERS_WORDS, slateForReader } from '../../imports/api/common/makers-words.mjs'
 import { protectedOptions } from '../../imports/api/common/protected-options.mjs'
 import { canonicalSecurity } from '../../imports/api/common/security/model.mjs'
 import { NOTES_BACK_PLAN, RESTORE_PLAN, whatRestored } from '../../imports/api/common/restored-notes.mjs'
 import { restoreOf } from '../../imports/api/common/slate-save-patch.mjs'
-import { runExpiry } from '../../imports/api/common/slate-operation-runs.mjs'
+import { runKept } from '../../imports/api/common/slate-operation-runs.mjs'
 import { restoredMarker } from '../common/older-page-saves.mjs'
 import { sharedSaveConditions, validOptionKey } from '../methods/native-slate-save.mjs'
 import { wroteWords } from '../slate-save-core.mjs'
@@ -271,7 +271,7 @@ export function createSlateVersions({ snapshots, projectRoleOf, projectCan, save
       userMessage: '',
       ...replaced?.of(slate._id, before.nodes, after.nodes),
       createdAt: now(),
-      expiresAt: runExpiry(now()),
+      ...runKept(now()),
     })
   }
 
@@ -318,9 +318,9 @@ export function createSlateVersions({ snapshots, projectRoleOf, projectCan, save
           const here = current.nodes ?? []
           // (a page that left right after an undo kept such ones: keep.mjs emptyOver)
           if (!notesOnly && !version.nodes.length && hasNotes(current)) throw fail(409, 'empty_version', VERSION_WORDS.noNotes)
-          // (a version of the slate's own holds no answers people sent: those there now stay)
+          // (a version of the slate's own holds no answers people sent, a signed-off one not the questions: those there now stay)
           if (notesOnly) put = notesPutBack(here, version.nodes, row.gone ?? [], cardIds(slateBoards(current).map((one) => one.model.workshop)))
-          else if (row) put = withAnswersOf(here, version.nodes)
+          else put = (row ? withAnswersOf : withQuestionsOf)(here, version.nodes)
           set = { ...settingsOver(current), collabBaseline: restoredMarker(current, slate._id, now()) }
           // (this is what the save replaces, or it is not made: another one in between, and this is written anew. Beside a board nothing
           // is replaced, and nobody could open it)

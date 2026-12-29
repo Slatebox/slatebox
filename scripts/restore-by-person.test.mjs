@@ -1,5 +1,7 @@
 // A person puts a version back from the Versions panel: one statement to the server (versions.putBack), which writes the
 // version from its own store, keeps the slate as it was right before, and gives the restore its number (slate-versions/core.mjs).
+import { withoutWords } from '../web/app/server/edit-receipts.mjs'
+import { RUN_WORDS_MS } from '../web/app/imports/api/common/slate-operation-runs.mjs'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import './meteor-stubs.mjs' // (scripts/meteor-mutations.test.mjs takes guards out of what is loaded after it)
@@ -101,6 +103,14 @@ function makeWorld({ role = null, lands = null, people = null, classSlate = fals
 }
 const ID = 'restore-aaaaaaaaaa'
 
+test('a receipt without its words still says that a version was put back, and names no word of it', async () => {
+  const world = makeWorld()
+  await world.putBack('owner', { versionId: 'v1', restoreId: ID, differs: ['mine'] })
+  const [run] = world.runs, later = withoutWords(run)
+  assert.deepEqual([later.restored, later.plan], [run.restored, undefined])
+  assert.ok(Math.abs(run.wordsUntil - new Date(run.createdAt) - RUN_WORDS_MS) < 1000)
+  assert.doesNotMatch(JSON.stringify(later), /Then|Now|Added since/)
+})
 test('a version is put back by one statement: its number, what open pages are told, and the slate as it was', async () => {
   const world = makeWorld()
   const done = await world.putBack('owner', { versionId: 'v1', restoreId: ID, differs: ['mine'] })
@@ -252,6 +262,15 @@ test('an editor puts back a signed-off version, and then sees and may use the sl
   world.edits.delete('editor')
   await assert.rejects(world.list('editor'), { status: 403 })
   await assert.rejects(world.putBack('editor', { versionId: done.before, restoreId: `${ID}-5` }), { status: 403 })
+})
+
+test('a signed-off version was signed without the questions people sent from their phones: those on the slate now stay, results are the signed ones', async () => {
+  const world = makeWorld()
+  world.signed.asked = { shareId: 'demo', json: JSON.stringify({ format: 'slatebox.slate', slate: { options: { name: 'Signed' }, nodes: [note('a', 'Signed'), note('rqroom123-q1', 'Reworded, so signed')], security: {} } }) }
+  world.slate().nodes.push(note('rqroom123-q1', 'Reworded again'), note('rqroom123-q9', 'Asked since'))
+  await world.putBack('editor', { attestationId: 'asked', restoreId: ID })
+  assert.deepEqual(world.slate().nodes.map((one) => one.options.text), ['Signed', 'Reworded, so signed', 'Asked since'])
+  assert.ok(!world.runs[0].restored.removed.includes('rqroom123-q9'), 'no page is told that it went')
 })
 
 test('a signed-off version replaces the security properties, and the slate as it was brings them back', async () => {

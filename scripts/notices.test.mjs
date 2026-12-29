@@ -178,9 +178,13 @@ test('every notice that stays says that it holds words, or is listed as holding 
   assert.deepEqual(closes, ['web/app/client/main.jsx'], 'only the notice\'s own buttons close one that holds words')
 })
 test('a notice that stays is closed by its buttons, or after its while, which counts only while the window is in front', async () => {
-  const { closesFor } = await import('../web/app/imports/ui/jotai/notices.mjs')
+  const { closesFor, nextNotice } = await import('../web/app/imports/ui/jotai/notices.mjs')
   const [stays, leaves] = [words('mine'), words('mine', { leaves: 20000 })]
   const closes = (one) => [[undefined, false], ['timeout', true], ['timeout', false], ['clickaway', true], ['escapeKeyDown', true]].map(([reason, inFront]) => closesFor(one, reason, inFront))
   assert.deepEqual([closes(plain('a')), closes(stays), closes(leaves)], [[true, true, true, true, true], [true, false, false, false, false], [true, true, false, false, false]])
+  // one that speaks of something still going on: its button, or whoever said it
+  const waits = plain('Pasting', { waits: true })
+  assert.deepEqual(closes(waits), [true, false, false, false, false])
+  assert.equal(nextNotice({ shown: waits, line: [] }, { ...waits, visible: false }).shown.visible, false)
   assert.match(readFileSync(new URL('../web/app/client/main.jsx', import.meta.url), 'utf8'), /if \(closesFor\(message, reason, document\.hasFocus\(\)\)\) handleClose\(\)/)
 })

@@ -6,6 +6,7 @@
 //   settles  the older notice about this is no longer so, while what this one holds is not about it itself
 //   of     the account whose words it holds: they are not shown to another one who is signed in here, or signs in next
 //   takesBack  the notice about this is no longer so and goes, also where it holds words: they are on the slate again
+//   waits  it speaks of something still going on: whoever said it takes it away, or its own button. It holds no words
 //   left   that person signed out here themselves: it is not shown to anyone
 const WAITING = 3
 const about = (one) => one.about ?? (one.holds ? one : one.text)
@@ -23,7 +24,7 @@ export function nextNotice(state, next) {
  * Whether the notice closes now: by its own buttons (no `reason`) always. One that stays goes by nothing else, but for one that `leaves` after
  * a while, and that time counts only while the window is in front: nobody has read it before (it is counted again once they are back).
  */
-export const closesFor = (one, reason, inFront) => !one.stay || !reason || Boolean(one.leaves && reason === 'timeout' && inFront)
+export const closesFor = (one, reason, inFront) => !(one.stay || one.waits) || !reason || Boolean(one.leaves && reason === 'timeout' && inFront)
 const notFor = (one, by) => Boolean(one.holds && one.of && (one.left || (by && one.of !== by)))
 
 function step({ shown, line }, next) {
