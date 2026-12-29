@@ -22,7 +22,7 @@ const record = (model) => ({ model: { kind: 'workshop', workshop: model }, revis
 let slate = {
   shareId: 's1', options: { workshopOrigin: { x: 5000, y: 5000 } },
   creative: record(retro('Sprint 14 retro', ['Deploys went out daily', 'Two pages paged the wrong team', 'Move the on-call handover to Mondays'])),
-  boards: { b2: { ...record(retro('Launch week retro', ['Docs were ready first', 'Checkout copy came late'])), origin: { x: 6500, y: 5000 }, createdAt: new Date(2) } },
+  boards: { b2: { ...record(retro('Launch week retro', ['Docs were ready first', 'Checkout copy came late'])), origin: { x: 5520, y: 5000 }, createdAt: new Date(2) } },
 }
 const kept = new Map()
 const put = (write) => {
@@ -79,11 +79,6 @@ window.page = {
   slate: () => JSON.parse(JSON.stringify(slate)),
   undo: () => canvas.undoRedo.undo(),
   redo: () => canvas.undoRedo.redo(),
-  look(x, y, zoom) {
-    const { width, height } = canvas.v2.element.getBoundingClientRect()
-    canvas.v2.canvas.viewbox(x, y, width / zoom, height / zoom)
-    canvas.v2.frameViewChanged?.()
-  },
   /** Where a board's lanes end on the page: { left, top, right, bottom }. */
   box(id) {
     const all = [...document.querySelectorAll(id === 'main' ? '[data-node-id^="lane-"]' : '[data-node-id^="b2:lane-"]')].map((one) => one.getBoundingClientRect())
@@ -91,7 +86,7 @@ window.page = {
   },
 }
 async function start() {
-  canvas = await new Slatebox.slate({ id: 's1', name: 'Retros', container: 'slateCanvas', contextToolbar: 'host', viewPort: { allowDrag: true }, showZoom: false, showUndoRedo: true, showbirdsEye: false,
+  canvas = await new Slatebox.slate({ id: 's1', name: 'Retros', container: 'slateCanvas', contextToolbar: 'host', viewPort: { allowDrag: true }, showZoom: false, showUndoRedo: true, showbirdsEye: false }, {
     onSelectionFrame: (frame) => show({ frame }) }).init()
   await canvas.loadJSON(JSON.stringify({ options: { id: 's1', name: 'Retros', containerStyle: canvas.options.containerStyle }, nodes: [] }))
   show({})

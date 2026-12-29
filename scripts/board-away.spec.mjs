@@ -68,8 +68,8 @@ const drawn = (page) => page.evaluate(() => window.page.drawn())
 const slate = (page) => page.evaluate(() => window.page.slate())
 const shot = (page, name) => (SHOTS ? page.screenshot({ path: join(SHOTS, `${name}.png`) }) : null)
 const said = (page) => page.locator('[data-board-away]')
-/** Both boards in view on a laptop; the first one's left side on a phone. */
-const look = async (page, width) => { await page.evaluate((w) => window.page.look(w === 390 ? 4980 : 4900, 4880, w === 390 ? 0.6 : 0.36), width); await page.waitForTimeout(300) }
+/** (the board's own hook frames the first board once it is drawn; the second one stands beside it) */
+const look = (page) => page.waitForTimeout(600)
 /** The menu of a board: by the chip beside its gear on a laptop, on the bar of a column on a phone. */
 async function menu(page, width, id = 'main') {
   if (width === 390) { await page.locator('[data-node-id^="lane-"]').first().tap({ position: { x: 20, y: 10 } }); await page.locator('.sb-style-bar [data-board-more]').click() }
@@ -84,7 +84,7 @@ async function menu(page, width, id = 'main') {
 for (const width of [1440, 390]) {
   test(`at ${width}: the first board goes by its menu, the other stays, and Undo brings it back as it was`, async ({ browser }) => {
     const page = await open(browser, width)
-    await look(page, width)
+    await look(page)
     const was = await slate(page), before = await drawn(page)
     await menu(page, width)
     await page.waitForTimeout(350)
@@ -108,7 +108,7 @@ for (const width of [1440, 390]) {
 
 test('the Delete key with the board in focus, then the canvas’s own Undo and Redo', async ({ browser }) => {
   const page = await open(browser, 1440)
-  await look(page, 1440)
+  await look(page)
   const before = await drawn(page)
   await page.keyboard.press('Delete')
   expect(await drawn(page), 'no board in focus: the key does nothing').toEqual(before)
@@ -127,7 +127,7 @@ test('the Delete key with the board in focus, then the canvas’s own Undo and R
 
 test('a board others worked on asks once, saying how many cards; Keep it keeps it', async ({ browser }) => {
   const page = await open(browser, 1440, '?others=1')
-  await look(page, 1440)
+  await look(page)
   const before = await drawn(page)
   await menu(page, 1440)
   await page.locator('[data-board-delete]').click()
@@ -145,7 +145,7 @@ test('a board others worked on asks once, saying how many cards; Keep it keeps i
 
 test('where it isn’t theirs to delete, the menu says why, with no dead button', async ({ browser }) => {
   const page = await open(browser, 390, '?no=' + encodeURIComponent('Only whoever runs this class can delete this board.'))
-  await look(page, 390)
+  await look(page)
   await menu(page, 390)
   await expect(page.locator('[data-board-stays]')).toHaveText('Only whoever runs this class can delete this board.')
   await expect(page.locator('[data-board-delete]')).toHaveCount(0)
