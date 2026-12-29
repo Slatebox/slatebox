@@ -162,6 +162,22 @@ test('whether it is a class\'s cannot be read: no room opens, none ends as an or
   assert.equal((await db.rooms.findOne({ _id: room.roomId })).classroom, true)
 })
 
+test('a server that stops between the end of a room and its data, and a slate that cannot be read: the next look does the rest, for every other room too', async () => {
+  const cut = (await DOORS['the store itself']('teacher', { shareId: 's-lesson' })), marked = await unmarked('unit'), blind = await unmarked('by-sam', 'sam')
+  await rooms.join(await ways(cut)); for (const { code, k } of [marked, blind]) await rooms.join({ code, k, nickname: 'Maya' })
+  const real = db.roomSeats.deleteMany
+  db.roomSeats.deleteMany = async () => { throw new Error('stopped') }
+  try { await assert.rejects(rooms.end(cut.room.roomId, 'teacher'), /stopped/) } finally { db.roomSeats.deleteMany = real }
+  assert.ok(await left(cut.room.roomId) > 0)
+  for (const { roomId } of [blind, marked]) await db.rooms.updateOne({ _id: roomId }, { $set: { status: 'ended', classroom: false }, $unset: { live: '' } })
+  const find = db.slates.findOne
+  db.slates.findOne = async (query, ...more) => { if (query?._id === 'by-sam') throw new Error('no answer'); return find.call(db.slates, query, ...more) }
+  try { await assert.rejects(quiet(() => rooms.sweep()), /no answer/) } finally { db.slates.findOne = find }
+  assert.deepEqual([await left(cut.room.roomId), await left(marked.roomId), await left(blind.roomId)], [0, 0, 1])
+  await quiet(() => rooms.sweep())
+  assert.equal(await left(blind.roomId), 0)
+})
+
 test('every room is opened by the one store that asks, and the server gives it the rule', () => {
   const root = new URL('../', import.meta.url), found = { opens: [], writes: [], stores: [] }
   for (const dir of ['web/app/server', 'web/app/imports', 'enterprise']) for (const name of readdirSync(new URL(dir, root), { recursive: true })) {

@@ -528,12 +528,13 @@ export function createRooms({
     const until = expiry(dataExpiresAt(t, { classroom }))
     const ended = docOf(await rooms.findOneAndUpdate(
       { _id: room._id, status: { $ne: 'ended' } },
-      { $set: { status: 'ended', endedAt: t, endReason: reason, updatedAt: t, expiresAt: until, classroom, classAsked: true }, $unset: { live: '', codeHash: '', linkSecretHash: '' }, $inc: { rev: 1 } },
+      { $set: { status: 'ended', endedAt: t, endReason: reason, updatedAt: t, expiresAt: until, ...(classroom && { classroom }) }, $unset: { live: '', codeHash: '', linkSecretHash: '' }, $inc: { rev: 1 } },
       { returnDocument: 'after', includeResultMetadata: false },
     ))
     if (!ended) return null
-    if (classroom) await clearRoom(room._id)
+    if (ended.classroom === true) await clearRoom(room._id)
     else await Promise.all([seats, responses, tallies, questions].map((c) => c.updateMany({ roomId: room._id }, { $set: { expiresAt: until } })))
+    await rooms.updateOne({ _id: room._id }, { $set: { classAsked: true } })
     return ended
   }
 
@@ -847,14 +848,15 @@ export function createRooms({
     return after || room
   }
 
-  /** Ended rooms nobody asked about yet: a class's lose their data now, not a day later. */
-  async function settleEnded() {
+  /** Ended rooms not done with yet: a class's lose their data now, not a day later. One that fails is tried again at the next sweep. */
+  async function settleEnded(orElse) {
     if (!ofClass) return
-    for (const { _id, slateId } of await rooms.find({ status: 'ended', classroom: { $ne: true }, classAsked: { $ne: true } }, { projection: { slateId: 1 } }).toArray()) {
-      const classroom = await onClassSlate(slateId)
-      if (classroom) await clearRoom(_id)
-      await rooms.updateOne({ _id }, { $set: { classroom, classAsked: true } })
+    const settle = async (room) => {
+      const classroom = room.classroom === true || (await onClassSlate(room.slateId))
+      if (classroom) await clearRoom(room._id)
+      await rooms.updateOne({ _id: room._id }, { $set: { classAsked: true, ...(classroom && { classroom }) } })
     }
+    for (const room of await rooms.find({ status: 'ended', classAsked: { $ne: true } }, { projection: { slateId: 1, classroom: 1 } }).toArray()) await settle(room).catch(orElse(null))
   }
 
   /**
@@ -884,7 +886,7 @@ export function createRooms({
       const hosts = over || !mayHost || (await mayHost(room).catch(() => true))
       if ((over || !hosts) && (await endRoom(room, over ? reason : 'access').catch(orElse(null)))) ended.push(room._id)
     }
-    await settleEnded().catch(orElse(null))
+    await settleEnded(orElse).catch(orElse(null))
     if (failed) throw failed
     return ended
   }
