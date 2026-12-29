@@ -141,3 +141,16 @@ test('an evening, a sale or an opening names people and places, not a site to lo
   for (const said of ['explanation for k12 architecture', 'a launch plan for Stripe, March 3 at 10am', 'a roadmap for Figma by March 3', 'compare Stripe and Adyen by Friday 5pm', 'something for Juniper']) assert.equal(occasion(said), false, said)
   assert.deepEqual([nameCandidates('we open around 6ish'), nameCandidates('something for our fair, Oct 4')], [[], []])
 })
+
+test('a technology named as a part of what somebody runs is no company to look up', () => {
+  assert.deepEqual(nameCandidates('Map our web shop: app, API, PostgreSQL, a queue and the payment provider'), [])
+  assert.deepEqual(nameCandidates('Draw an AWS setup with EC2, RDS, Kafka and OAuth2'), [])
+  assert.deepEqual(nameCandidates('Draw our checkout: PostgreSQL, Redis and Stripe'), ['stripe'])
+  assert.deepEqual(nameCandidates('explanation for k12 architecture'), ['k12'])
+})
+
+test('a city or a country is where something happens, not a site to look up', () => {
+  assert.deepEqual(nameCandidates('Make a mind map of our team offsite in Lisbon'), [])
+  assert.deepEqual(nameCandidates('Plan a week in Japan with stops at Kyoto and Osaka'), [])
+  assert.deepEqual(nameCandidates('Compare Stripe and Adyen for our shop in Berlin'), ['stripe', 'adyen'])
+})

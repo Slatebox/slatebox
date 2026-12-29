@@ -123,6 +123,13 @@ test('words kept from before a reload go into an empty served box and are taken 
   assert.equal(readShell(typed, {}).value, 'typed again')
 })
 
+test('a message sent while the app draws is not put back into its box', () => {
+  const box = (sent) => ({ input: { value: '' }, shell: { hasAttribute: (name) => sent && name === 'data-sb-sent' } })
+  const sent = box(true), empty = box(false)
+  assert.deepEqual([keepWords(sent, 'plan our launch'), sent.input.value], [false, ''])
+  assert.deepEqual([keepWords(empty, 'plan our launch'), empty.input.value], [true, 'plan our launch'])
+})
+
 test('after Try again the person is back in the box with the cursor at the end of their words; someone who typed again keeps their own place', () => {
   const read = { value: 'plan our launch', start: 0, end: 0, direction: 'none', focused: false, composing: false, sent: null }
   assert.deepEqual(backInBox(read, true), { ...read, start: 15, end: 15, direction: 'none', focused: true })

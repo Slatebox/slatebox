@@ -125,7 +125,7 @@ function drawingReply(draft, labels) {
  */
 export function besideReply(draft, { board = '' } = {}) {
   const names = (draft.labels ?? []).map(noteName).filter(Boolean), count = (draft.labels ?? []).length || (draft.canvas?.nodes?.length ?? 0)
-  const what = draft.drawing ? (draft.drawing.change ? 'Changed the drawing' : 'Added a drawing') : draft.mode === 'play' ? 'Added a playable route' : count === 1 ? 'Added a note' : `Added ${count} notes`
+  const what = draft.drawing ? (draft.drawing.change ? 'Changed the drawing' : 'Added a drawing') : draft.mode === 'play' ? 'Added a playable route' : count === 1 ? 'Added a note' : count ? `Added ${count} notes` : 'It is on your slate'
   const near = board ? `It stands beside your board “${noteName(board)}”.` : ''
   if (!names.length) return [stop(what), near].filter(Boolean).join(' ')
   if (count <= LISTED) return near ? `${what} · ${stop(names.join(', '))} ${near}` : `${what} · ${names.join(', ')}`

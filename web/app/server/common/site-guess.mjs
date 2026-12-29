@@ -31,6 +31,24 @@ ui ux qa pm faq usa us uk eu nyc sf la mvp b2b b2c saas crm erp pdf csv sql html
 list outline summarize summary walk set setup organize run manage get want need like let lets think brainstorm
 idea ideas hi hello hey thanks okay ok yes`.split(/\s+/).filter(Boolean))
 
+// Technologies people name as the parts of what they run, not as a company to read about ("Map our web shop: app, API, PostgreSQL, a queue
+// and the payment provider" was asked "Did you mean postgresql.app …?", TEST 2026-12-29). A site named outright is still read.
+for (const part of `postgresql postgres mysql mariadb sqlite nosql redis memcached mongodb dynamodb cassandra elasticsearch opensearch kafka rabbitmq
+nginx apache kubernetes k8s docker terraform graphql grpc rest http https oauth oauth2 websocket websockets linux windows ios android java
+javascript typescript python golang kotlin swift nodejs react vue angular django rails laravel wordpress aws gcp azure ec2 s3 rds sqs sns ecs eks
+lambda cloudfront cdn dns vpn sso smtp etl cicd`.split(/\s+/)) COMMON.add(part)
+
+// Cities and countries: where something happens ("a mind map of our team offsite in Lisbon" was asked "Do you mean lisbon.com …, or lisbon.dev?").
+for (const place of `lisbon porto madrid barcelona seville valencia paris lyon marseille london manchester edinburgh glasgow dublin berlin munich hamburg cologne
+frankfurt vienna zurich geneva basel amsterdam rotterdam brussels antwerp copenhagen stockholm oslo helsinki reykjavik prague budapest warsaw krakow athens rome
+milan florence venice naples istanbul dubai cairo marrakech nairobi lagos johannesburg delhi mumbai bangalore bengaluru singapore bangkok hanoi jakarta bali manila
+tokyo kyoto osaka seoul beijing shanghai taipei sydney melbourne brisbane auckland toronto montreal vancouver ottawa chicago boston seattle portland denver austin
+dallas houston atlanta miami orlando nashville minneapolis detroit philadelphia washington baltimore phoenix oakland honolulu hawaii bogota medellin lima santiago
+havana spain portugal france germany austria switzerland italy greece turkey ireland scotland wales england britain netherlands belgium denmark sweden norway finland
+iceland poland hungary romania bulgaria croatia ukraine india china japan korea thailand vietnam indonesia philippines australia canada mexico brazil argentina chile
+colombia peru egypt morocco kenya nigeria ghana israel europe asia africa america texas california florida colorado oregon minnesota
+lissabon mailand rom wien prag berlin deutschland spanien italien`.split(/\s+/)) COMMON.add(place)
+
 // Places everyone knows, named as where something happens, not as the person's own brand to look up (PH phone walk on
 // PROD, 2026-12-06: "A launch plan for our Product Hunt launch next Tuesday" was answered "did you mean hunt.com …, or
 // hunt.io (Threat Hunting Platform)?"). Their words are left out before names are found; a site named outright is still read.
@@ -83,7 +101,7 @@ export function nameCandidates(words, max = GUESS_LIMITS.names) {
     const start = match.index + match[1].length
     const initial = !text.slice(0, start).trim() || /[.!?]\s*$/.test(text.slice(0, start))
     let distinctive = false
-    if (letters && digits && token.length >= 3) distinctive = true
+    if (letters && digits && token.length >= 3) distinctive = !COMMON.has(lower)
     else if (camel) distinctive = !COMMON.has(lower)
     else if (caps) distinctive = !COMMON.has(lower)
     else if (capitalized) distinctive = !initial && !COMMON.has(lower)

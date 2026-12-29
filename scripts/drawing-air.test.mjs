@@ -21,7 +21,7 @@ const PLAN = [
   add('stages', 0, 168, 970, 40, { shape: 'roundedrectangle' }), ...KIDS.map((id) => join('work', id)), ...KIDS.map((id) => join(id, 'stages')),
 ]
 const put = (operations, before = { options: {}, nodes: [] }) => {
-  const drawn = apply(operations, before), air = airOperations(drawn.nodes, new Set(before.nodes.map((n) => n.options.id)))
+  const drawn = apply(operations, before), { room, words } = airOperations(drawn.nodes, new Set(before.nodes.map((n) => n.options.id))), air = [...room, ...words]
   return { drawn, air, slate: apply([...operations, ...air], before) }
 }
 
@@ -41,6 +41,59 @@ test('a line of a wide row leaves from its foot, not from its far corner', () =>
     const [out, foot] = start(slate, id, 'stages')
     assert.ok(Math.abs(out - at(slate, id).x - 113) < 2 && Math.abs(foot - at(slate, id).y - at(slate, id).height) < 2, `${id} leaves at ${out}, ${foot}`)
   }
+})
+
+test('neighbors that a line joins stand 40 apart, and the bar over them stays as wide as they are', () => {
+  const steps = ['prepare', 'train', 'switch', 'after'], row = (y, name) => steps.map((id, i) => add(name + id, i * 248, y, 238, 170))
+  const { slate } = put([add('bar', 0, 0, 982, 40), ...row(100, ''), ...row(330, 'who-'), ...[0, 1, 2].map((i) => join(steps[i], steps[i + 1]))])
+  for (const i of [0, 1, 2]) { const [l, r] = [at(slate, steps[i]), at(slate, steps[i + 1])]; assert.equal(r.x - l.x - l.width, 40); assert.equal(l.width, 238) }
+  assert.deepEqual([at(slate, 'bar').x, at(slate, 'bar').width], [0, 982 + 90])
+  for (const id of steps) assert.equal(at(slate, `who-${id}`).x, at(slate, id).x, 'the row under it keeps its columns')
+})
+
+test('a drawing is not opened where that would tear a shape, make it a third wider, or push it onto what stands there', () => {
+  const pair = (more = []) => [add('a', 0, 0, 200, 80), add('b', 210, 0, 200, 80), join('a', 'b'), ...more]
+  assert.equal(at(put(pair()).slate, 'b').x, 240)
+  assert.equal(at(put(pair([add('round', 120, 200, 180, 180, { shape: 'ellipse' })])).slate, 'b').x, 210)
+  assert.equal(at(put(pair(), apply([add('old', 420, 0, 200, 80)])).slate, 'b').x, 210)
+  const tight = [0, 1, 2, 3, 4].map((i) => add(`n${i}`, i * 62, 0, 60, 60))
+  assert.equal(at(put([...tight, ...[0, 1, 2, 3].map((i) => join(`n${i}`, `n${i + 1}`))]).slate, 'n4').x, 248)
+})
+
+const path = (slate, from, to) => {
+  const line = slateLineLayout(slate).lines.find((l) => (l.from ?? l.parentId) === from && (l.to ?? l.childId) === to)
+  return [...String(line.d).matchAll(/(-?[\d.]+)[ ,](-?[\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])])
+}
+const long = (points) => points.slice(1).reduce((sum, [x, y], i) => sum + Math.hypot(x - points[i][0], y - points[i][1]), 0)
+
+test('the lines of a list under its heading go beside it, not behind the notes above', () => {
+  const list = ['art', 'ux', 'brand'], { slate } = put([add('other', -205, 0, 190, 52), add('dept', 0, 0, 190, 52), ...list.map((id, i) => add(id, 0, 72 + i * 46, 190, 36)), ...list.map((id) => join('dept', id))])
+  for (const id of ['ux', 'brand']) {
+    const points = path(slate, 'dept', id), art = at(slate, 'art')
+    assert.ok(points.every(([x, y]) => y <= art.y || y >= art.y + art.height || x <= art.x || x >= art.x + art.width), `${id}: ${JSON.stringify(points)}`)
+  }
+})
+
+// (the places of a real one: "Make a mind map of our team offsite in Lisbon", TEST 2026-12-29, on a phone)
+test('a mind map with lists on both sides keeps every list as even as it was drawn', () => {
+  const notes = [[320, 430, 260, 110], [20, 40, 260, 64], [20, 340, 260, 64], [20, 640, 260, 64], [620, 130, 260, 64], [620, 500, 260, 66], [20, 116, 260, 56], [20, 182, 260, 56], [20, 248, 260, 56], [20, 416, 260, 56], [20, 482, 260, 56], [20, 548, 260, 56], [20, 716, 260, 56], [20, 782, 260, 56], [20, 848, 260, 56], [620, 206, 260, 56], [620, 272, 260, 56], [620, 338, 260, 56], [620, 576, 260, 56], [620, 642, 260, 56], [620, 708, 260, 56]]
+  const lines = [[0, 1], [0, 2], [0, 3], [0, 4], [0, 5], [1, 6], [1, 7], [1, 8], [2, 9], [2, 10], [2, 11], [3, 12], [3, 13], [3, 14], [4, 15], [4, 16], [4, 17], [5, 18], [5, 19], [5, 20]]
+  const { slate } = put([...notes.map((n, i) => add(`n${i}`, ...n)), ...lines.map(([a, b]) => join(`n${a}`, `n${b}`))])
+  const heads = [...new Set(lines.map(([a]) => a))].filter((a) => lines.filter((line) => line[0] === a).length === 3)
+  assert.equal(heads.length, 5)
+  for (const head of heads) {
+    const list = lines.filter(([a]) => a === head).map(([, b]) => b)
+    for (const [i, b] of list.slice(1).entries()) assert.equal(at(slate, `n${b}`).y - at(slate, `n${list[i]}`).y, notes[b][1] - notes[list[i]][1], `n${head}`)
+  }
+})
+
+test('an org chart with a second row of people: no line goes round the whole drawing', () => {
+  const heads = [0, 1, 2].map((h) => add(`head${h}`, h * 520 + 110, 0, 280, 72)), people = [0, 1, 2].flatMap((h) => [0, 1, 2, 3, 4, 5].map((i) => add(`p${h}${i}`, h * 510 + (i % 3) * 170, 170 + Math.floor(i / 3) * 140, 160, 54)))
+  const { slate, drawn } = put([...heads, ...people, ...[0, 1, 2].map((h) => ({ kind: 'connect_nodes', from: { ids: [`head${h}`] }, to: { ids: [0, 1, 2, 3, 4, 5].map((i) => `p${h}${i}`) } })),
+    { kind: 'update_connections', from: { ids: ['head0', 'head1', 'head2'] }, to: { ids: people.map((op) => op.ids[0]) }, changes: { lineType: 'orthogonal' } }])
+  const longest = (one) => Math.max(...[0, 1, 2].flatMap((h) => [0, 1, 2, 3, 4, 5].map((i) => long(path(one, `head${h}`, `p${h}${i}`)))))
+  assert.ok(longest(drawn) > 1000, `was ${longest(drawn)}`)
+  assert.ok(longest(slate) < 800, `is ${longest(slate)}`)
 })
 
 test('words at an edge get air and stay inside; words in the middle and an offset of their own are left alone', () => {
@@ -69,7 +122,8 @@ const FIRST = { fontFamily: 'Inter', fontSize: 18, borderColor: '#e8c266', borde
 const three = (name, x, style) => [0, 1, 2].map((i) => add(name + i, x, i * 120, 300, 90, { style }))
 const beside = (operations, before) => {
   const ids = new Set(before.nodes.map((n) => n.options.id)), look = lookOperations(apply(operations, before).nodes, ids, operations)
-  return { look, slate: apply([...operations, ...look], before) }
+  const last = operations.findLastIndex((op) => op.kind === 'add_nodes') + 1
+  return { look, slate: apply([...operations.slice(0, last), ...look, ...operations.slice(last)], before) }
 }
 const seen = ({ fontFamily, fontSize, borderColor, borderWidth, textXAlign }) => ({ fontFamily, fontSize, borderColor, borderWidth, textXAlign })
 
@@ -90,4 +144,45 @@ test('other kinds keep their own look: a sticky, a note of another size, a drawi
   assert.deepEqual(beside([add('title', 360, 0, 900, 40)], before).look, [])
   assert.deepEqual(beside([...three('flow', 360, {}), join('flow0', 'flow1')], before).look, [])
   assert.deepEqual(beside(three('more', 360, {}), apply([add('only', 0, 0, 300, 90, { style: FIRST })])).look, [])
+})
+
+test('the color of words goes with its fill: never white words on a pale note, nor dark ones on a dark note', () => {
+  const dark = { ...FIRST, backgroundColor: '#12263f', foregroundColor: '#ffffff' }, pale = { ...FIRST, foregroundColor: '#222222' }
+  for (const [peers, own] of [[dark, '#fff4c2'], [pale, '#12263f']]) {
+    const operations = three('more', 360, { backgroundColor: own }), before = apply(three('day', 0, peers))
+    assert.equal(at(beside(operations, before).slate, 'more0').foregroundColor, at(apply(operations, before), 'more0').foregroundColor)
+  }
+  assert.equal(at(beside(three('more', 360, { backgroundColor: '#12263f' }), apply(three('day', 0, dark))).slate, 'more0').foregroundColor, '#ffffff')
+})
+
+test('what the plan sets in a later step stands too', () => {
+  const later = [...three('more', 360, {}), { kind: 'update_nodes', target: { ids: ['more0', 'more1'] }, changes: { borderColor: '#ff0000', fontSize: 30 } }]
+  const { slate } = beside(later, apply(three('day', 0, FIRST)))
+  assert.deepEqual([at(slate, 'more0').borderColor, at(slate, 'more0').fontSize, at(slate, 'more0').fontFamily], ['#ff0000', 30, 'Inter'])
+  assert.deepEqual([at(slate, 'more2').borderColor, at(slate, 'more2').fontSize], ['#e8c266', 18])
+})
+
+test('rows that nearly touch come apart as well, whatever stood between them', () => {
+  for (const gap of [0, 3, 4, 6, 20]) {
+    const top = { style: { textYAlign: 'top' } }, { slate } = put([add('a', 0, 0, 200, 80, top), add('b', 0, 80 + gap, 200, 80, top), join('a', 'b')])
+    assert.equal(at(slate, 'b').y - at(slate, 'a').height, 56, `from ${gap}`)
+  }
+})
+
+test('a note does not grow onto one that stands right under it', () => {
+  const { slate } = put([add('a', 0, 0, 200, 80, { style: { textYAlign: 'top' } })], apply([add('old', 0, 82, 200, 80)]))
+  assert.equal(at(slate, 'a').height, 80)
+})
+
+test('rows inside a frame come apart, and the frame grows round them', () => {
+  const { slate } = put([add('frame', -20, -20, 440, 220), add('a', 0, 0, 400, 80), add('b', 0, 100, 400, 80), join('a', 'b'), add('after', -20, 210, 440, 40)])
+  assert.deepEqual([at(slate, 'a').y, at(slate, 'b').y, at(slate, 'frame').y, at(slate, 'frame').height, at(slate, 'after').y], [0, 136, -20, 256, 246])
+})
+
+test('a rich drawing costs few operations: notes that change alike share one', () => {
+  const rows = [0, 1, 2, 3].flatMap((r) => [0, 1, 2, 3, 4, 5].map((c) => add(`n${r}${c}`, c * 240, r * 100, 200, 80, { style: { textXAlign: 'left' } })))
+  const lines = [0, 1, 2].flatMap((r) => [0, 1, 2, 3, 4, 5].map((c) => join(`n${r}${c}`, `n${r + 1}${c}`)))
+  const { air, slate } = put([...rows, ...lines])
+  assert.ok(rows.length + lines.length + air.length <= 50, `${air.length} more`)
+  assert.deepEqual([at(slate, 'n10').y, at(slate, 'n35').y, at(slate, 'n35').textOffset], [136, 408, { x: 4, y: 0 }])
 })

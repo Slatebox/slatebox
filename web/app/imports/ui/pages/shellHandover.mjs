@@ -16,10 +16,11 @@ export function shellBox(doc = globalThis.document) {
 
 /**
  * Words kept from before a reload ("Try again") go into the served box when it is empty, so they are taken over like typed
- * ones. → whether they were put back.
+ * ones. Never into a box that is empty because its message was just sent (Enter while the app drew: the sentence stood in Ask
+ * Slatebox a second time, ready to be sent again, TEST 2026-12-29). → whether they were put back.
  */
-export function keepWords({ input }, words) {
-  if (input.value || !words) return false
+export function keepWords({ shell, input }, words) {
+  if (input.value || !words || shell?.hasAttribute('data-sb-sent')) return false
   input.value = String(words)
   return true
 }

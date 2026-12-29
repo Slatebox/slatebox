@@ -56,8 +56,20 @@ test('a turn: the question and its chips, or every line of the plan, in US spell
   assert.deepEqual(bare.plan, { title: 't', blurb: 'b', icon: 'plan', boards: [] })
 })
 
-test('the start talk asks for American English and agent, not AI, in its system prompt', () => {
-  assert.match(CODE_PROMPTS['start.talk.system'].body, /Write in American English \(US spelling: color, center, favorite, organize\)\. Say 'agent', not 'AI', for Slatebox's assistant\./)
+// (2026-12-29: it asked for American English whatever the person wrote, and "Unser Umzug ins neue Büro" got an English board)
+test('the start talk answers in the person\'s language, and in English with US spelling and agent, not AI', () => {
+  const { body } = CODE_PROMPTS['start.talk.system']
+  assert.match(body, /Write in the language of their latest message: what you ask, the choices, the plan and every title in it\. Each brief says which language it is/)
+  assert.match(body, /In English, use US spelling \(color, center, favorite, organize\) and say 'agent', not 'AI', for Slatebox's assistant\./)
+  assert.doesNotMatch(body, /Write in American English/)
+})
+
+test('an answer in another language keeps its own spelling', () => {
+  const french = { kind: 'ask', question: 'Quel est le centre de votre projet ?', suggestions: ['Le centre', 'Le programme'] }
+  assert.deepEqual(usSpellingTurn(french), french)
+  const german = { kind: 'plan', summary: 'Der Umzug ins neue Büro.', plan: { title: 'Umzug', blurb: 'Aufgaben und Termine', icon: 'plan', boards: [{ kind: 'lanes', name: 'Programme', brief: 'Auf Deutsch: die Aufgaben für den Umzug, mit Programme und Terminen.', why: 'Wer macht was' }] } }
+  assert.deepEqual(usSpellingTurn(german), german)
+  assert.equal(usSpellingTurn({ kind: 'ask', question: 'Should the café be the centre of it?' }).question, 'Should the café be the center of it?')
 })
 
 test('the start conversation on a new slate: the visitor sees US spelling, and the slate keeps it; their own words stay', async () => {
@@ -97,5 +109,5 @@ test('the start conversation on a new slate: the visitor sees US spelling, and t
   assert.equal(saved[0].plan.boards[0].brief, second.plan.boards[0].brief)
   assert.equal(saved[0].plan.boards[0].why, 'You want a map of favorites.')
   assert.equal(saved[0].summary, 'An offsite for the Garden Centre team.')
-  assert.match(sent[0].system, /Write in American English/)
+  assert.match(sent[0].system, /In English, use US spelling/)
 })

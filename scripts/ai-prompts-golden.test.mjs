@@ -262,6 +262,8 @@
 // 2026-12-29, a new person's first drawing: the start talk's brief of an architecture names its levels in words (it said L1, L2, L3,
 // and those stood on people's notes), and the canvas conversation is told to put no codes before words and to draw notes added
 // beside others like them. Only those sentences were changed in the goldens; every other site kept its bytes.
+// The same day: the start talk and the drawing are in the language the person wrote in (a German sentence got an English board; the
+// talk's line asked for American English whatever they wrote).
 import test from 'node:test'
 // Figures nobody gave (TEST walk 2026-12-21): the canvas conversation, the lane chat and the lane and component drafts say
 // never to make up a figure, and the start talk's two plan tools say to promise only what a board holds. The sites that send

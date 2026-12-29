@@ -497,8 +497,30 @@ test("three more notes, asked for later, are kept in the look of the first three
     await conversation.keep({ principal, writes: preview.writes, execId: preview.execId });
   };
   await ask(day("first", 600, { fontFamily: "Inter", fontSize: 18, borderColor: "#e8c266", borderWidth: 2, textXAlign: "left" }), "Draft three short notes: what a bakery needs on its opening day", REQ);
+  const own = { kind: "update_nodes", target: { ids: ["third0"] }, changes: { borderColor: "#ff0000", fontSize: 30 } };
+  await ask(drawnBy([...[0, 1, 2].map((i) => ({ ...noteAt(`third${i}`, `third ${i}: something a bakery needs`, 1320, 400 + i * 120, 300, 90), shape: "rectangle" })), own]), "Draft three notes on the third day, the first with a red edge and large words", "C".repeat(17));
+  const third = noteById(world.slate("demo").nodes, "third0").options;
+  assert.deepEqual([third.borderColor, third.fontSize, third.fontFamily], ["#ff0000", 30, "Inter"], "what the plan sets later stands");
   await ask(day("second", 960, {}), "Draft three more short notes: what a bakery needs on its second day", "B".repeat(17));
   const look = (id) => { const o = noteById(world.slate("demo").nodes, id).options; return [o.fontFamily, o.fontSize, o.borderColor, o.borderWidth, o.textXAlign, o.textOffset]; };
   assert.deepEqual(look("first0"), ["Inter", 18, "#e8c266", 2, "left", { x: 4, y: 0 }]);
   for (const id of ["second0", "second1", "second2"]) assert.deepEqual(look(id), look("first0"));
+});
+
+test("a plan that is nearly full keeps the room for its rows, and lets the air beside words go", async (t) => {
+  const { world, conversation, principal } = setup(t);
+  // 47 operations: 24 notes in four rows, 18 lines, and five of the agent's own about its edges
+  const program = `const add = (id, x, y) => ({ kind: "add_nodes", count: 1, shape: "roundedrectangle", ids: [id], text: "Step " + id, x, y, width: 200, height: 80, style: { textXAlign: "left" } });
+    const rows = [0, 1, 2, 3], columns = [0, 1, 2, 3, 4, 5];
+    const operations = [...rows.flatMap((r) => columns.map((c) => add("n" + r + c, 600 + c * 240, 400 + r * 100))),
+      ...rows.slice(1).flatMap((r) => columns.map((c) => ({ kind: "connect_nodes", from: { ids: ["n" + (r - 1) + c] }, to: { ids: ["n" + r + c] } }))),
+      ...columns.slice(1).map((c) => ({ kind: "update_nodes", target: { ids: ["n0" + c] }, changes: { borderWidth: 2 } }))];
+    await slatebox.slates.applyOperations({ shareId: "demo", expectedRevision: 0, plan: { message: "Drew it.", operations } });`;
+  const preview = await conversation.preview({ principal, shareId: "demo", board: structuredClone(world.slate("demo")), message: "Draw the steps of our release, four rows of six", id: REQ, useAI: true, model: fakeModel(program) });
+  const plan = preview.writes[0].input.plan.operations;
+  assert.ok(plan.length > 47 && plan.length <= 50, `${plan.length} operations`);
+  await conversation.keep({ principal, writes: preview.writes, execId: preview.execId });
+  const kept = world.slate("demo").nodes;
+  assert.equal(placed(noteById(kept, "n10")).y - placed(noteById(kept, "n00")).y - 80, 56);
+  assert.ok(!noteById(kept, "n00").options.textOffset?.x);
 });

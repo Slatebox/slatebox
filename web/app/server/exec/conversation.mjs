@@ -33,6 +33,7 @@ import { withinAddresses } from '../common/only-addresses.mjs'
 import { addressesTheyGave } from './addresses.mjs'
 import { designHere } from '../../imports/api/common/design/flag.mjs'
 import { airOperations, lookOperations } from './drawing-air.mjs'
+import { PLAN_OPERATIONS } from '../infographics/land.mjs'
 import { createDesigns, designFrame, designPages, designProblem, designWarning, fitDesignPlan } from './design-draft.mjs'
 import { isCreditNote as isIconCredits } from '../../imports/api/common/vendor-icons/legend.mjs'
 import { isPictureCredits } from '../../imports/api/common/picture-credit.mjs'
@@ -429,9 +430,12 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
       const before = new Set((board?.nodes || []).map((node) => node.options?.id))
       // (as the save applies it: a role's shape may be larger than what the agent drew)
       const drawn = (operations) => slateAfter(board, [{ ...write, body: { ...write.body, operations } }], write.input.shareId)?.nodes ?? []
-      const own = write.body.operations, look = lookOperations(drawn(own), before, own)
-      const operations = [...own, ...look, ...airOperations(drawn([...own, ...look]), before)]
-      if (operations.length === own.length) return writes
+      const own = write.body.operations, last = own.findLastIndex((op) => op?.kind === 'add_nodes') + 1
+      const look = lookOperations(drawn(own), before, own), looked = [...own.slice(0, last), ...look, ...own.slice(last)]
+      const { room, words } = airOperations(drawn(looked), before)
+      // (a plan holds so many operations: what matters least is left out first)
+      const operations = [[...looked, ...room, ...words], [...looked, ...room], [...own, ...room]].find((all) => all.length <= PLAN_OPERATIONS)
+      if (!operations || operations.length === own.length) return writes
       const input = { ...write.input, plan: { ...write.input.plan, operations } }
       const { body } = await registry.run(principal, 'slates.applyOperations', { ...input, mode: 'preview' })
       return writes.map((one) => (one === write ? { ...write, input, body } : one))
