@@ -54,7 +54,7 @@ import { beginSamlSignIn, completeSamlSignIn, mongoSamlStore, spMetadata } from 
 import { createAnswerCount } from './saml-answers.mjs'
 import {
   OTHER_TEAM, SESSION_CHECK_CAP, SESSION_CHECK_ID, admitInvited, connectionIssuer, decideAccount, decideTeamAccount, isBreakGlass, joinTeamUpdate, linkModifier,
-  newUserDocument, revokeCredentials, revokedModifier, sessionCheckQuery, sessionCheckRecord, ssoIdentity, ssoService, teamIdentity, teamToJoin,
+  newUserDocument, revokeCredentials, sessionCheckQuery, sessionCheckRecord, settleSession, ssoIdentity, ssoService, teamIdentity, teamToJoin,
 } from './accounts.mjs'
 import {
   METHODS_CLOSED_UNDER_SSO_ONLY, REQUIRE_SSO_MESSAGE, SESSION_ENDED, SSO_LIMITS, SSO_ONLY_MESSAGE, closedPathUnderSsoOnly, loginRefusal, mayCreateUser,
@@ -897,16 +897,9 @@ async function checkSessions(checkSeconds) {
         outcome = await refreshSession({ config: await oidcConfig(connection), refreshToken: user.services.sso.refreshToken, fetch: providerFetch })
       } catch { /* the provider could not be asked: unknown */ }
     }
-    if (outcome.status === 'active') {
-      await Meteor.users.updateAsync({ _id: user._id }, { $set: { 'services.sso.refreshToken': outcome.refreshToken, 'services.sso.checkedAt': new Date() } })
-    } else if (outcome.status === 'revoked') {
+    if (await settleSession({ users: Meteor.users.rawCollection(), credentials }, user, outcome) === 'revoked') {
       revoked += 1
-      await Meteor.users.updateAsync({ _id: user._id }, revokedModifier())
-      await revokeCredentials(credentials, user._id)
       log(`account ${user._id} signed out: the identity provider refused its session; its API tokens are revoked; its passkeys are removed`)
-    } else {
-      // asked again in a later pass, not at once
-      await Meteor.users.updateAsync({ _id: user._id }, { $set: { 'services.sso.checkedAt': new Date() } })
     }
   }
   if (due > SESSION_CHECK_CAP && Date.now() - lastOverCapLog > 3600_000) {

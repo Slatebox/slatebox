@@ -144,6 +144,24 @@ export function sessionCheckQuery(now, checkSeconds) {
 }
 
 /**
+ * What the provider said of one of them (refreshSession), written on the account: only while it still has the session that was
+ * asked about. The question takes a moment, and the link may end meanwhile (teams/leave-traces.mjs) or be made anew: then its
+ * answer is about nothing any more, and a write would leave half a link that opens nothing and that nobody can end.
+ * users: raw. → 'active', 'revoked' (its tokens, sign-in links and passkeys end too) or 'unknown'; null: nothing was written
+ */
+export async function settleSession({ users, credentials }, user, outcome, now = Date.now()) {
+  const status = ['active', 'revoked'].includes(outcome?.status) ? outcome.status : 'unknown'
+  const update = status === 'revoked' ? revokedModifier(now)
+    // (unknown: asked again in a later pass, not at once)
+    : { $set: { ...(status === 'active' && { 'services.sso.refreshToken': outcome.refreshToken }), 'services.sso.checkedAt': new Date(now) } }
+  const { connectionId, refreshToken } = user.services.sso
+  const written = await users.updateOne({ _id: user._id, 'services.sso.refreshToken': refreshToken, 'services.sso.connectionId': connectionId ?? null }, update)
+  if (!written.matchedCount) return null
+  if (status === 'revoked') await revokeCredentials(credentials, user._id, now)
+  return status
+}
+
+/**
  * The user document handed to Accounts.insertUserDoc for a new SSO account (no password). With
  * orgId it is a Member of that team: no people claims, not the owner.
  */

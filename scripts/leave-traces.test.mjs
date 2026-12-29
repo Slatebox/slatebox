@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { createMemoryDb } from './fakes/mongo-memory.mjs'
 import { endPausedSignOn, endPausedSignOns, endTeamSignOn, formerTeamOf, rememberTeam } from '../web/app/server/teams/leave-traces.mjs'
+import { settleSession } from '../web/app/server/sso/accounts.mjs'
 import { loginRefusal } from '../web/app/server/sso/policy.mjs'
 import { formerTeamMessage, noAccessFor } from '../web/app/imports/api/common/no-access.mjs'
 
@@ -141,4 +142,36 @@ test('wherever a membership goes on, it is asked once it is on: the directory, t
   after(part('server/roster/service.mjs', 'async function ownTeam(', '\n  }\n'), 'writeMembership(orgId, update)')
   assert.match(read('server/roster/meteor.js'), /^    membershipTurnedOn,$/m)
   assert.match(part('server/teams/store.js', 'createTeamsCore({', '\n}))'), /membershipTurnedOn/)
+})
+
+test('the provider\'s answer comes after the link ended, or was made anew: it writes nothing, and every way in stays open', async () => {
+  const REVOKED = new Date('2026-12-01T00:00:00Z').getTime()
+  const answers = { active: { status: 'active', refreshToken: 'next' }, revoked: { status: 'revoked' }, unknown: { status: 'unknown' } }
+  for (const [what, outcome] of Object.entries(answers)) {
+    const removed = [], credentials = { apiTokens: { updateAsync: async () => removed.push('tokens') }, loginLinks: { removeAsync: async () => removed.push('links') }, apiLinks: { removeAsync: async () => removed.push('api') } }
+    const sso = { connectionId: 'conn-A', subject: 's', refreshToken: 'held', checkedAt: new Date(0) }
+    const stores = await world({ orgId: 'B', teams: [{ orgId: 'A', via: 'invite' }, both[1]], services: { sso, resume: { loginTokens: [{ hashedToken: 'x' }] } } })
+    const asked = await stores.users.findOne({ _id: 'lee' }), settle = () => settleSession({ users: stores.users, credentials }, asked, outcome, REVOKED)
+    // the team turns them off while its provider is asked
+    assert.equal(await endPausedSignOn(stores, { userId: 'lee', orgId: 'A' }), true)
+    const free = await stores.users.findOne({ _id: 'lee' })
+    assert.equal(await settle(), null, what)
+    assert.deepEqual([await stores.users.findOne({ _id: 'lee' }), removed], [free, []], what)
+    for (const way of ways) assert.equal(loginRefusal({ ...way, user: free }, {}), null, `${what}: ${way.type}`)
+    // linked anew meanwhile: the answer is not about that session
+    await stores.users.updateOne({ _id: 'lee' }, { $set: { 'services.sso': { ...sso, refreshToken: 'newer' } } })
+    assert.equal(await settle(), null, what)
+    // the session that was asked about
+    await stores.users.updateOne({ _id: 'lee' }, { $set: { 'services.sso': sso } })
+    assert.equal(await settle(), what)
+    const { sso: now, resume } = (await stores.users.findOne({ _id: 'lee' })).services
+    assert.deepEqual([now.connectionId, now.refreshToken, now.checkedAt.getTime(), now.revokedAt?.getTime(), resume.loginTokens.length, removed.length],
+      ['conn-A', { active: 'next', revoked: undefined, unknown: 'held' }[what], REVOKED, what === 'revoked' ? REVOKED : undefined, what === 'revoked' ? 0 : 1, what === 'revoked' ? 3 : 0], what)
+  }
+  // the server's own sign-on may have no connection written
+  const stores = await world({ services: { sso: { subject: 's', refreshToken: 'held' } } })
+  assert.equal(await settleSession({ users: stores.users, credentials: null }, await stores.users.findOne({ _id: 'lee' }), { status: 'unknown' }), 'unknown')
+  const index = read('server/sso/index.js'), check = index.slice(index.indexOf('async function checkSessions('), index.indexOf('async function sweepSessionLengths('))
+  assert.match(check, /await settleSession\(\{ users: Meteor\.users\.rawCollection\(\), credentials \}, user, outcome\)/)
+  assert.doesNotMatch(check, /users\.updateAsync/)
 })
