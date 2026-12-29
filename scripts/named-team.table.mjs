@@ -85,7 +85,7 @@ export const OTHERS = Object.freeze([
       shapes: 'apply remove', signoffs: 'request', slateAccess: 'configureLink configureMember linkGate setCopy unlockLink',
       slates: 'addMedia addPhoto addPicture applyOperations attest createSnapshot delete issueInvite open redo remove revokeInvite saveToCanva scale takeNotes translate undo update updateSettings workedOn',
       smartComponents: 'refine', suggestions: 'decide', team: 'togetherCard', timer: 'set', trail: 'setParent', trash: 'purge restore',
-      vanta: 'send', versions: 'restore', votes: 'cast clear reveal start summarize', walkthroughs: 'addAudio delete finish start',
+      vanta: 'send', versions: 'putBack restore', votes: 'cast clear reveal start summarize', walkthroughs: 'addAudio delete finish start',
       workshops: 'account laneChat mapChat move openRoom restore saveCanvas setMember undoReleaseMove',
       links: 'share turnOff',
       sharedLinks: 'setPictures',

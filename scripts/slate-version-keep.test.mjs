@@ -100,5 +100,5 @@ test("nothing of a slate that closed is handed over, the server asks too, and th
   assert.match(read("server/methods/slates.js"), /if \(emptyOver\(snapshot, slate\)\) return false\n\s*await keepVersion\(/);
   const panel = read("imports/ui/components/slate/SlateSnapshots.jsx");
   assert.match(panel, /holdsNoNotes\(snapshot\)\)\.map\(\(\{ _id \}\) => \[_id, 0\]\)/);
-  assert.match(panel, /if \(!emptiedOne && nothingIn\(version\)\) return/);
+  assert.match(panel, /if \(version\.kept !== 'emptied' && nothingIn\(version\)\) return/);
 });
