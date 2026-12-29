@@ -145,3 +145,13 @@ test('letters no font holds are said and never a box, and words past the limits 
   const slow = pictureFonts({ on: true, maxMs: 100, now: () => (clock += 60) })
   assert.throws(() => { for (const text of ['one', 'two', 'three']) slow.line({ text, size: 20, family: 'Oswald' }) }, { code: 'timeout' })
 })
+
+test('a space after a borrowed letter is a space, not an empty box: a name in Cyrillic, Greek or Vietnamese on a share picture', () => {
+  const faces = loadFaces()
+  const shapes = (text) => (textPath(faces.strong, { text, x: 0, y: 0, size: 32, fill: '#fff' }).match(/M/g) || []).length
+  for (const [first, last] of [['Нина', 'Орлова'], ['Μαρία', 'Παππά'], ['Thị', 'Minh'], ['Ada', 'Lovelace']]) {
+    assert.ok(shapes(first) && shapes(last), first)
+    assert.equal(shapes(`${first} ${last}`), shapes(first) + shapes(last), `${first} ${last}`)
+    assert.ok(measure(faces.strong, `${first} ${last}`, 32) > measure(faces.strong, first, 32) + measure(faces.strong, last, 32) + 4, 'and it is as wide as one')
+  }
+})

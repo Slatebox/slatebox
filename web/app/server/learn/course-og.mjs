@@ -77,8 +77,8 @@ function runsOf(fonts, text) {
   for (const letter of lettersOf(plainText(text))) {
     const has = (f) => [...letter].every((ch) => UNSEEN.test(ch) || f.hasGlyphForCodePoint(ch.codePointAt(0)))
     const last = out[out.length - 1]
-    // (a space goes with the words before it)
-    const font = letter === ' ' && last ? last.font : fonts.find(has) || [spareFont(letter.codePointAt(0))].find((f) => f && has(f)) || null
+    // (a space goes with the words before it, unless their font has none: a borrowed one holds its own script's letters only)
+    const font = letter === ' ' && last && (!last.font || has(last.font)) ? last.font : fonts.find(has) || [spareFont(letter.codePointAt(0))].find((f) => f && has(f)) || null
     if (last && last.font === font) last.text += letter
     else out.push({ font, text: letter })
   }
