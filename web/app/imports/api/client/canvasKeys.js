@@ -17,7 +17,7 @@
  */
 import { clearReturnedFocus, focusWasReturnedTo } from './focusReturn.mjs'
 
-const typing = [
+export const typing = [
   'input:not([type="button"]):not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"])' +
     ':not([type="file"]):not([type="submit"]):not([type="reset"]):not([type="image"])',
   'textarea', 'select', '[contenteditable]:not([contenteditable="false"])', '[role="textbox"]', '[role="searchbox"]',
@@ -26,7 +26,7 @@ const dialogs = '[role="dialog"], [role="alertdialog"], [aria-modal="true"]'
 // The side panels beside the canvas (Ask Slatebox, the slate settings) work with the keys themselves.
 const surfaces = dialogs + ', aside[aria-label="Ask Slatebox"], [aria-label="Conversation with Slatebox"], [role="complementary"][aria-label="Slate settings"]'
 // A menu, a list of choices or a picker that is on screen now, and the control that opened it.
-const openMenus = '.MuiPopover-root:not(.MuiModal-hidden), .MuiAutocomplete-popper, [aria-haspopup][aria-expanded="true"], [role="combobox"][aria-expanded="true"]'
+export const openMenus = '.MuiPopover-root:not(.MuiModal-hidden), .MuiAutocomplete-popper, [aria-haspopup][aria-expanded="true"], [role="combobox"][aria-expanded="true"]'
 // Controls that are worked with a press and have no use for the keys once pressed.
 const pressedControls = [
   'button', 'summary', '[role="button"]', '[role="tab"]', '[role="switch"]', '[role="checkbox"]', '[role="radio"]',

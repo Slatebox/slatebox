@@ -99,7 +99,9 @@ test('a page being shown is a view somebody asked for: no panel fits everything 
     assert.ok(seen.x <= 0 && seen.x + seen.width >= w && -seen.y * zoom >= 59.9, JSON.stringify(seen))
   }
   const hook = readFileSync(new URL('../web/app/imports/ui/common/useFitClear.js', import.meta.url), 'utf8')
-  assert.equal(hook.match(/still\(\)\) fitted = fitClear/g)?.length, 2, 'both later fits ask first')
+  // (both later fits go through settle, which asks first)
+  assert.match(hook, /const settle = \(\) => \{\n\s*clearTimeout\(later\)\n\s*if \(!still\(\)\) return\n/)
+  assert.deepEqual([hook.match(/requestAnimationFrame\(settle\)|\.length\) settle\(\)/g)?.length, hook.match(/fitted = fitClear\(/g)?.length], [2, 2], 'the pressed fit and settle')
   assert.match(hook, /!sameView\(now, v2\.pageView\)/)
 })
 

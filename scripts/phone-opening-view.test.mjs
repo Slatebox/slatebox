@@ -101,6 +101,45 @@ test('the bar that asks about an agent\'s changes moves nothing, not when the co
   assert.equal(clear(), true)
 })
 
+test('what docks at the edge fits an untouched view, but not while somebody types, holds a note, a line or a finger down, or has a menu open: once, afterwards', async (t) => {
+  const up = (box) => { const el = document.body.appendChild(document.createElement('div')); el.getBoundingClientRect = () => box; el.getClientRects = () => [box]; return el }
+  const chips = at(12, 64 + 150, 246, 102), send = (type, more = {}) => win.dispatchEvent(new win.Event(type, more))
+  const menu = () => document.body.appendChild(Object.assign(document.createElement('div'), { className: 'MuiPopover-root' }))
+  const field = (page) => { const el = page.canvas.appendChild(document.createElement('textarea')); el.focus(); return () => el.remove() }
+  const doing = {
+    'a note in hand': (page) => { page.v2.getSelectedNodes = () => [{}]; return () => { page.v2.getSelectedNodes = () => [] } },
+    'a line in hand': (page) => { page.v2.getSelectedLine = () => ({}); return () => { page.v2.getSelectedLine = () => null } },
+    'a finger down': () => { send('pointerdown'); return () => send('pointerup') },
+    'a menu open': () => { const el = menu(); return () => el.remove() },
+    'a note being written': field,
+  }
+  for (const [what, start] of Object.entries(doing)) for (const moved of [false, true]) {
+    const page = await opened(t, { width: 320, height: 448, notes: WIDE }), before = page.now(), stop = start(page), off = canvasReserve.add(up(chips))
+    await wait(60)
+    canvasReserve.changed(); await wait(60) // (more of them come meanwhile)
+    assert.deepEqual(page.now(), before, `${what}: it waits`)
+    if (moved) page.v2.canvas.viewbox(before.x + 90, before.y, before.width, before.height)
+    const own = page.now(), sets = []
+    const set = page.v2.canvas.viewbox; page.v2.canvas.viewbox = (...to) => { if (to.length) sets.push(to); return set(...to) }
+    stop(); await wait(500)
+    assert.equal(sets.length, moved ? 0 : 1, `${what}: ${moved ? 'a view they moved stays' : 'once, afterwards'}`)
+    if (moved) assert.deepEqual(page.now(), own)
+    canvasReserve.changed(); await wait(60)
+    assert.equal(sets.length, moved ? 0 : 1, `${what}: and no more`)
+    off(); await wait(20); document.body.replaceChildren()
+  }
+})
+
+test('typing: the view waits until the keys are quiet', async (t) => {
+  const page = await opened(t, { width: 320, height: 448, notes: WIDE }), before = page.now(), box = at(12, 64 + 150, 246, 102)
+  const el = document.body.appendChild(document.createElement('div')); el.getBoundingClientRect = () => box; el.getClientRects = () => [box]
+  win.dispatchEvent(new win.Event('keydown'))
+  t.after(canvasReserve.add(el)); await wait(400)
+  assert.deepEqual(page.now(), before)
+  await wait(2700)
+  assert.notDeepEqual(page.now(), before)
+})
+
 test('the opening fit of a phone that edits is the engine\'s, or the page the slate opens on', () => {
   const canvas = readFileSync(new URL('../web/app/imports/ui/pages/Canvas.jsx', import.meta.url), 'utf8')
   assert.match(canvas, /\(slate\.current\.phoneFrame \?\? \(\(\) => slate\.current\.v2\.fitToContent\?\.\(\)\)\)\(\)/)

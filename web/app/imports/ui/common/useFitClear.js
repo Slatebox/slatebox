@@ -7,6 +7,8 @@
 // edited: words there are only just large enough to read, and a last row under a tool is reached by a drag.
 import { useEffect } from 'react'
 import { canvasReserve, OVER } from '/imports/api/client/canvas-reserve.mjs'
+import { openMenus, typing } from '/imports/api/client/canvasKeys.js'
+import { handsBusy } from '/imports/api/client/hands.mjs'
 import { clearView, contentOf, sameView } from '/imports/api/common/fit-clear.mjs'
 import { isPhoneView } from '/imports/api/common/workshop-phone-view.mjs'
 import { smallCanvas } from '/imports/api/common/call-corner.mjs'
@@ -32,6 +34,11 @@ export function fitClear(v2, canvas, tools = false, { quiet = true } = {}) {
   return viewOf(v2)
 }
 
+/** Whether somebody is in the middle of something here: typing, a note or a line in hand, a finger or the mouse down, a menu open. */
+const atWork = (v2, canvas) => handsBusy() || v2.getSelectedNodes?.().length > 0 || Boolean(v2.getSelectedLine?.())
+  || (canvas.contains(document.activeElement) && document.activeElement.matches(typing)) || Boolean(document.querySelector(openMenus))
+const LOOK_AGAIN_MS = 300
+
 export default function useFitClear(v2, canvas) {
   useEffect(() => {
     if (!v2?.fitToContent || !canvas) return undefined
@@ -53,17 +60,25 @@ export default function useFitClear(v2, canvas) {
     canvas.addEventListener('click', press, true)
     window.addEventListener('click', after)
     const still = () => { const now = viewOf(v2); return sameView(now, fitted) && !sameView(now, v2.pageView) }
-    let frame = 0
+    let frame = 0, later = 0
+    // What docks at the edge moves a view nobody has moved, and never under somebody's hands: it waits, and fits once after.
+    const settle = () => {
+      clearTimeout(later)
+      if (!still()) return
+      if (atWork(v2, canvas)) later = setTimeout(settle, LOOK_AGAIN_MS)
+      else fitted = fitClear(v2, canvas, asked, { quiet: false })
+    }
     const off = canvasReserve.subscribe(() => {
       cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(() => { if (still()) fitted = fitClear(v2, canvas, asked, { quiet: false }) })
+      frame = requestAnimationFrame(settle)
     })
-    if (canvasReserve.boxes({ quiet: false }).length && still()) fitted = fitClear(v2, canvas, false, { quiet: false })
+    if (canvasReserve.boxes({ quiet: false }).length) settle()
     return () => {
       off()
       canvas.removeEventListener('click', press, true)
       window.removeEventListener('click', after)
       cancelAnimationFrame(frame)
+      clearTimeout(later)
       if (v2.fitToContent === fitClearOfPanels) {
         if (own) v2.fitToContent = own
         else delete v2.fitToContent
