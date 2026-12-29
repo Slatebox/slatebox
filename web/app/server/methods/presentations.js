@@ -1593,6 +1593,9 @@ async function toPlan(raw, stored) {
   return { ...sent, layout: wordless(sent.layout, undrawnOf((await hidingSlate(stored.shareId))?.nodes, hidden, [sent.layout])) }
 }
 
+// A slate too large for the agent: what the person already has, else the automatic plan and why.
+const tooLargeToPlan = async (args, user) => (await keptDeck(args, user, null)) ?? { automatic: true, viewpoints: [], reason: TOO_MANY_NOTES }
+
 // Present: the deck this person keeps, or a new plan. The layout is checked and capped before
 // anything else (presentationRequest.mjs): an empty slate is not planned or counted, a slate too
 // large for the AI opens what the person already has or gets the automatic plan, and two presses at once share one plan.
@@ -1609,7 +1612,7 @@ method[CONSTANTS.methods.presentations.analyze] = async function analyze(args) {
   check(args.asItPlays, Match.Maybe(Boolean))
   const stored = await guardPresentation(args.slate.shareId, user._id, { inPage: true })
   const { layout, count, tooMany } = await toPlan(args.presentationData, stored)
-  if (tooMany) return (await keptDeck(args, user, null)) ?? { automatic: true, viewpoints: [], reason: TOO_MANY_NOTES }
+  if (tooMany) return tooLargeToPlan(args, user)
   if (!count) return { empty: true, automatic: true, viewpoints: [], reason: EMPTY_SLATE }
   const kept = await keptDeck(args, user, layout)
   if (kept) return kept
