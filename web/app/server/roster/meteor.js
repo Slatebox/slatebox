@@ -35,6 +35,7 @@ import { copyDocument } from '../actions/slate-copy.mjs'
 import { classCopyMark, keepClassMark } from '../classroom/outside-search-meteor.js'
 import { purgeTrashOf } from '../trash/meteor'
 import { deleteSlatesForGood } from '../deleted-slates/meteor'
+import { holdPresentations } from '../methods/presentation-removal'
 import { removePersonalData } from '../profile/meteor'
 import { removeIntegrationsOfAccount } from '../integrations/meteor'
 import { forgetGrowthOf } from '../growth/meteor'
@@ -240,6 +241,8 @@ export const rosters = createRosterService({
     keepPublished: keepPublishedDecks,
     // the shared links of the class slates of a teacher who left (held-slates.mjs closeLinks)
     endSharedLinks: (held) => sharedLinks.endHeld(held),
+    // and the presentations of them they published, with their pictures
+    holdPresentations,
     // their grants on the team's drives end. The drives they made stay theirs: a student who changes class or teacher, or
     // whom a teacher takes off a list, never loses their own work to the team's owner
     async leftTeam(userId, orgId, { until = null } = {}) {

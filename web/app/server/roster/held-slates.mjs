@@ -31,9 +31,13 @@
 //   (forgetOwner). It goes on with the class as before; it is never given back, and goes with the class at last.
 // Runs without Meteor.
 
+import { HELD_DOWN } from '../methods/presentation-removal-core.mjs'
 import { WENT_WITH_CLASS } from '../sharing/ended-class.mjs'
 
-export function createHeldSlates({ slates, slateTrash = null, slateAccess = null, presentations = null, projects, events = null, users = null, comments = null, endSharedLinks = null, linkSecrets = null, now = () => new Date() }) {
+// holdPresentations(selector): the published ones come down with their pictures (methods/presentation-removal.js). Not given:
+// they come down alone.
+export function createHeldSlates({ slates, slateTrash = null, slateAccess = null, presentations = null, projects, events = null, users = null, comments = null, endSharedLinks = null, linkSecrets = null, now = () => new Date(), holdPresentations = null }) {
+  const takeDown = (selector) => (holdPresentations ? holdPresentations(selector) : presentations.updateMany({ ...selector, isPublished: true }, { $set: { ...HELD_DOWN } }))
   const PRIVATE = { 'options.isPublic': false, 'options.isUnlisted': false, 'options.isPrivate': true }
 
   /** The slates of ownerId in the class project go to `to`, held; then what links they made on them stop. */
@@ -71,7 +75,7 @@ export function createHeldSlates({ slates, slateTrash = null, slateAccess = null
     const over = (await endSharedLinks?.(all.map((slateId) => ({ slateId, ownerId, at: held.since.get(slateId) ?? null })))) || []
     if (over.length) await slates.updateMany({ _id: { $in: over }, heldOwnerId: ownerId }, { $set: { 'held.options.sharedLink': true } })
     const shareIds = held.slates.map((one) => one.shareId).filter(Boolean)
-    if (presentations && shareIds.length) await presentations.updateMany({ slateShareId: { $in: shareIds }, userId: ownerId, isPublished: true }, { $set: { isPublished: false, heldUnpublished: true } })
+    if (presentations && shareIds.length) await takeDown({ slateShareId: { $in: shareIds }, userId: ownerId })
   }
 
   /**
@@ -110,7 +114,7 @@ export function createHeldSlates({ slates, slateTrash = null, slateAccess = null
     const shareIds = new Map(rows.filter((one) => one.shareId && !one.trash).map((one) => [one.shareId, one._id]))
     if (presentations && shareIds.size) {
       for (const deck of await presentations.find({ slateShareId: { $in: [...shareIds.keys()] }, isPublished: true }, { projection: { userId: 1, slateShareId: 1 } }).toArray()) {
-        if (await gone(deck.userId, shareIds.get(deck.slateShareId))) await presentations.updateOne({ _id: deck._id, isPublished: true }, { $set: { isPublished: false, heldUnpublished: true } })
+        if (await gone(deck.userId, shareIds.get(deck.slateShareId))) await takeDown({ _id: deck._id })
       }
     }
   }

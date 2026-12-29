@@ -12,6 +12,8 @@ const removal = createPresentationRemoval({ rows: SlatePresentations.rawCollecti
 
 /** Takes a published version down. → its row as it was, or null. */
 export const withdrawPresentation = removal.withdraw
+/** Takes the published ones the selector finds down for good (a held class slate's); they stay. */
+export const holdPresentations = removal.hold
 /** Deletes presentations with their preview pictures. → how many went. */
 export const removePresentations = removal.remove
 /** The slates with these share ids go for good: every presentation made from them goes too, whoever made it. → how many went. */

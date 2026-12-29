@@ -11,6 +11,7 @@ import { deleteSlatesForGood } from '../deleted-slates/meteor'
 import { forgetGrowthOf } from '../growth/meteor'
 import { removeIntegrationsOfAccount } from '../integrations/meteor'
 import { removeAccountRows } from '../methods/account-rows'
+import { holdPresentations } from '../methods/presentation-removal'
 import { removePersonalData } from '../profile/meteor'
 import { projectsCore } from '../projects/meteor'
 import { addRemovalHooks, hookPart, removalHooks, setLeftovers } from '../removal-hooks.mjs'
@@ -34,7 +35,7 @@ setLeftovers(({ kind, userId, part, whole, ids, orgId }) => {
   return undefined
 })
 
-export const removePrivateRows = createPrivateRemoval({ collection, releaseUploadsOfDocs, leftovers })
+export const removePrivateRows = createPrivateRemoval({ collection, releaseUploadsOfDocs, leftovers, holdPresentations })
 
 addRemovalHooks({ accountRemoved: removePrivateRows })
 // what the growth funnel kept for the account (its source and steps), however it ends; read before the account goes

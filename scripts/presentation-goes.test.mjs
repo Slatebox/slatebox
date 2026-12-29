@@ -2,6 +2,7 @@
 // The app's own methods over the in-memory database (meteor-stubs.mjs) and a file store in memory.
 // Run: node --import ./scripts/one-engine.mjs --import ./scripts/enterprise-resolve.mjs --test scripts/presentation-goes.test.mjs
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { beforeEach, test } from 'node:test'
 import { meteor } from './meteor-stubs.mjs'
 
@@ -128,6 +129,27 @@ test('taken down while the store does not answer: gone on a later run', async ()
   storeFails = false
   await hourly()
   assert.deepEqual([...files], [])
+})
+
+test('a class slate held for somebody who left: what they and whoever holds it published of it comes down with its picture', async () => {
+  const { releaseHeldSlates } = await import('../web/app/server/roster/held-slates-meteor.js')
+  const { removePrivateRows } = await import('../web/app/server/account-data/meteor.js')
+  const LEE = idOf('lee')
+  await db.slates.insertOne({ _id: 'held', shareId: 's-held', userId: KIM, heldOwnerId: SAM, held: { classId: 'c', connectionId: 'x', at: new Date(0), options: {} }, options: { isPrivate: true } })
+  const at = { slateShareId: 's-held', publishedFor: 's-held' }
+  await published('kims', KIM, at); const sams = await published('sams', SAM, at), lees = await published('lees', LEE, at), apart = await published('apart', KIM)
+  const down = async (name) => { const { isPublished, heldUnpublished, imageUrl, snapshotGeneration } = await db.slatePresentations.findOne({ _id: idOf(name) }); return [isPublished, heldUnpublished, imageUrl, snapshotGeneration] }
+  // whoever holds it goes
+  await quiet(() => releaseHeldSlates(KIM)); await hourly()
+  assert.deepEqual(await down('kims'), [false, true, undefined, undefined])
+  assert.deepEqual([...files].sort(), [apart, lees, sams].sort())
+  // then the one it is held for
+  await quiet(() => removePrivateRows(SAM)); await hourly()
+  assert.deepEqual(await down('sams'), [false, true, undefined, undefined])
+  assert.deepEqual([...files].sort(), [apart, lees].sort())
+  // the school's roster does the same (roster/meteor.js hands it on)
+  assert.match(readFileSync(new URL('../web/app/server/roster/meteor.js', import.meta.url), 'utf8'), /\n    holdPresentations,\n/)
+  assert.match(readFileSync(new URL('../web/app/server/roster/service.mjs', import.meta.url), 'utf8'), /holdPresentations: io\.holdPresentations/)
 })
 
 test('a picture in the queue that a published presentation still shows stays', async () => {

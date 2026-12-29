@@ -6,6 +6,8 @@
 const BATCH = 20
 // how many rounds in a row may delete nothing before it is an error, tried again later by whoever asked
 const ROUNDS = 5
+// of a class slate held for somebody who left (roster/held-slates.mjs): nothing publishes it again
+export const HELD_DOWN = Object.freeze({ isPublished: false, heldUnpublished: true })
 const PUBLISHED = Object.freeze({ isPublished: '', publishedFor: '', publishedAt: '', snapshotGeneration: '', imageUrl: '', imageWidth: '', imageHeight: '' })
 
 /**
@@ -22,6 +24,17 @@ export function createPresentationRemoval({ rows, keyOf, queue, release = async 
    * one write. → the row as it was, or null when there was none to take down.
    */
   const withdraw = (query) => rows.findOneAndUpdate(query, { $unset: { ...PUBLISHED } }, { returnDocument: 'before', includeResultMetadata: false })
+
+  /** The published ones the selector finds come down for good, with their pictures; they themselves stay. Stopped part way, the next run finds the rest. */
+  async function hold(selector) {
+    const { isPublished: _own, ...rest } = PUBLISHED
+    for (const row of await rows.find({ ...selector, isPublished: true }, { projection: { imageUrl: 1 } }).toArray()) {
+      await queue(keysOf([row]))
+      const before = await rows.findOneAndUpdate({ _id: row._id, isPublished: true }, { $set: { ...HELD_DOWN }, $unset: { ...rest } }, { returnDocument: 'before', includeResultMetadata: false })
+      // (again: a run of the queue in between found it still shown, or it was drawn anew)
+      if (before) await queue(keysOf([before]))
+    }
+  }
 
   /** The presentations the selector finds are deleted. Stopped part way, the next run finds the rest. → how many went. */
   async function remove(selector) {
@@ -45,5 +58,5 @@ export function createPresentationRemoval({ rows, keyOf, queue, release = async 
     }
   }
 
-  return { withdraw, remove, keysOf }
+  return { withdraw, hold, remove, keysOf }
 }

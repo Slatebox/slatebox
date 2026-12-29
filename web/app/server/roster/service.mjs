@@ -175,7 +175,7 @@ export function createRosterService({ stores: allStores, io: server }) {
     leftRowId: (row) => leftRowId(row), seatPeople: (...args) => seatPeople(...args), seatAfter: (...args) => seatAfter(...args), projectStands: (row) => projectStands(row),
     endKeptShares: (...args) => endKeptShares(...args), settleAccounts: (connection) => settleAccounts(connection), settleTeams: (...args) => settleTeams(...args),
   })
-  const heldSlatesNow = () => createHeldSlates({ slates, slateTrash: stores.slateTrash || null, slateAccess: stores.slateAccess || null, presentations: stores.presentations || null, projects, events: stores.slateEvents || null, comments: stores.comments || null, users, endSharedLinks: io.endSharedLinks || null, linkSecrets: stores.slateLinkSecrets || null, now: () => at() })
+  const heldSlatesNow = () => createHeldSlates({ slates, slateTrash: stores.slateTrash || null, slateAccess: stores.slateAccess || null, presentations: stores.presentations || null, projects, events: stores.slateEvents || null, comments: stores.comments || null, users, endSharedLinks: io.endSharedLinks || null, linkSecrets: stores.slateLinkSecrets || null, now: () => at(), holdPresentations: io.holdPresentations || null })
   // a course the teacher made from the class's project, when they end the class (kept-course.mjs)
   const keptCourse = createKeptCourse({ slates, slateTrash, projects, classes, identities, users, held: () => heldSlatesNow(), io, at: () => at() })
   const now = () => (io.now ? io.now() : Date.now())

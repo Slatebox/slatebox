@@ -51,10 +51,10 @@ const PUBLIC_EVENTS = ['approved', 'published', 'auto_published']
 const BESIDE_ITEMS = ['libraryVersions', 'learnCoursePacks', 'libraryEvents']
 
 // leftovers: leftovers.mjs, where a part that failed is written down for the next run (none: it is only logged)
-export function createPrivateRemoval({ collection, releaseUploadsOfDocs, leftovers = null, log = console }) {
+export function createPrivateRemoval({ collection, releaseUploadsOfDocs, leftovers = null, log = console, holdPresentations = null }) {
   const idsOf = (rows) => rows.map((row) => row._id)
   const heldSlates = createHeldSlates({
-    slates: collection('slates'), slateTrash: collection('slateTrash'), slateAccess: collection('slateAccess'), presentations: collection('slatePresentations'), projects: collection('projects'),
+    slates: collection('slates'), slateTrash: collection('slateTrash'), slateAccess: collection('slateAccess'), presentations: collection('slatePresentations'), projects: collection('projects'), holdPresentations,
   })
   const read = (rows, selector, projection) => rows.find(selector, projection ? { projection } : {}).toArray()
 
