@@ -14,7 +14,7 @@ const SET_ON = Object.freeze({ w: 1152, h: 648, top: 64, bottom: 70, side: 0.05 
 /** In a scene set by hand, which keeps what its person had in view: what may be bare, and what more than that weighs against words cut. */
 export const BY_HAND = Object.freeze({ most: 0.37, weighs: 8, whole: true })
 const BARE = 0.34, CLOSER = 2.2, WIDER = 1.25
-const STEPS = 16, CUT = 0.3, HELD = 100
+const STEPS = 16, ROUNDS = 8, CUT = 0.3, HELD = 100
 
 /** The wide stage inside a screen: as large as goes in, in its middle. high: how many times higher the screen is than that. */
 export function stageIn({ w, h }) {
@@ -163,22 +163,22 @@ export function placeOf({ screen, frame, angle, edge, fits, shotAt }) {
   let at = { x: within((-2 * along(right)) / from.width, -1, 1), y: within((-2 * along(up)) / from.height, -1, 1) }
   const looks = from.width / frame.width
   // (how far in it comes hangs on how near it is: of a few, the one whose picture is as large as this one)
-  const nearest = () => {
-    let best = null
-    for (let i = 0; i <= STEPS; i += 1) {
-      const near = within(looks / stageIn(screen).high ** (i / STEPS), 0.5, 2.5), off = Math.abs(Math.log((near * shotAt({ near, ...at }).drawn) / looks))
-      if (!best || off < best.off - 0.01) best = { near, off }
+  // (how far in it comes hangs on how near it is, and what the step is about has its seat in this shape, so the picture doesn't go as far as
+  // the hand: a step nearer each time. Each look frames the whole scene, so there are few of them; from another start only where the first ends beside it.)
+  const begins = at
+  let best = null
+  for (const share of [0, 0.5, 1]) {
+    if (best?.off < 0.05) break
+    let near = within(looks / stageIn(screen).high ** share, 0.5, 2.5)
+    at = begins
+    for (let round = 0; round < ROUNDS; round += 1) {
+      const shot = shotAt({ near, ...at }), c = middleOf(shot.frame), left = [b.x - c.x, b.y - c.y], by = (axis) => axis[0] * left[0] + axis[1] * left[1]
+      const size = Math.abs(Math.log((near * shot.drawn) / looks)), off = Math.hypot(by(right), by(up)) / frame.width + size
+      if (!best || off < best.off) best = { off, near, ...at }
+      if (off < 0.004) break
+      at = { x: within(at.x - (2 * by(right)) / from.width, -1, 1), y: within(at.y - (2 * by(up)) / from.height, -1, 1) }
+      near = within(round < 4 ? looks / shot.drawn : Math.sqrt((near * looks) / shot.drawn), 0.5, 2.5)
     }
-    return best.near
-  }
-  let near = nearest(), best = null
-  // (what the step is about has its seat in this shape, so the picture doesn't go as far as the hand: a few steps nearer each time)
-  for (let round = 0; round < 8; round += 1) {
-    const c = middleOf(shotAt({ near, ...at }).frame), left = [b.x - c.x, b.y - c.y], by = (axis) => axis[0] * left[0] + axis[1] * left[1], off = Math.hypot(by(right), by(up)) / frame.width
-    if (!best || off < best.off) best = { off, near, ...at }
-    if (off < 0.002) break
-    at = { x: within(at.x - (2 * by(right)) / from.width, -1, 1), y: within(at.y - (2 * by(up)) / from.height, -1, 1) }
-    near = nearest()
   }
   return { near: best.near, x: best.x, y: best.y }
 }
