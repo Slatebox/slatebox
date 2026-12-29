@@ -9,6 +9,7 @@
    "resize",
    "setCovers",
    "setInset",
+   "setShape",
    "setWords",
    "slate",
    "view"
@@ -208,6 +209,7 @@
    "resize",
    "setCovers",
    "setInset",
+   "setShape",
    "setWords",
    "slate",
    "view"
