@@ -270,7 +270,6 @@ const PLACES = [
       'scim/service.mjs': 'userResource',
       'sso/index.js': 'teamAdminEmails waysAfterTeam teamSwitchRefusal teamAdmins teamMembers keepsOwnSignIn',
       'team-export/export-core.mjs': 'members',
-      'team-export/import-core.mjs': 'confirm confirmMove',
       'team-export/invite.mjs': 'invite',
       'team-export/meteor.js': 'askToJoin',
       'teams/end-roles.mjs': 'endRoles',
