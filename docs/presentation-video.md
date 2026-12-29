@@ -37,7 +37,7 @@ lays out itself end above it. A flat step with a tall layout of its own (`phone.
   the top, an upright flat step fills 90 % of the width of a phone and goes on down behind the apps' own words. They fade in and out
   as a whole, so that a still of any second shows a whole sentence or none.
 - **Length.** Nothing is on for less time than it takes to read, so a film can be longer than its steps ask for. The dialog says so, and
-  offers **Shorter**: read more quickly, with quicker moves.
+  offers **Shorter**: read more quickly, with quicker moves. Where a presentation is too long for a video, both stay there to choose.
 - **Ends.** On the last step, with the closing picture (2 seconds) or without it. Or **where it begins**: the first step comes once
   more, and the film ends as the camera gets there, so that it can play round and round. The mark is then small, in a corner.
 - In a tall or a square video the dialog says how many steps have words too small to read on a phone, and names the steps in 3D where
@@ -54,6 +54,12 @@ Nobody else does it, so the two show the same.
   higher (up to 4 in the engine, where 1 is the strongest in the editor), so the drawing keeps its look.
 - **A camera of Slatebox's own** fits what the step is about into the shape. While more than a third of the picture is bare ground it
   comes closer, up to 2.2 times. The drawing then grows downward, never up under the words over it, and no label of the step is cut.
+- **What a step names stays whole**, from the moment the camera lands until it leaves, in both kinds: that comes before a full
+  picture. Where the camera, going round a step, would lose something at an edge, it goes round the other way, less far, or only back
+  (`steadied` in `plan.mjs`). A floor or a plate that carries the rest may run off the picture (`thingsOf`). `scripts/film-whole.test.mjs`
+  goes through every presentation Slatebox has, in all three shapes, a quarter of a second at a time: what is whole in the wide one as
+  it lands is whole all the while in every shape.
+- Words at the foot of a square picture that would stand on something move the picture up, where there is room over it.
 
 **In the scene editor**, Wide, Tall and Square stand over the stage. Wide is the presentation as it is shown. Tall and Square are the
 video's own picture: laid out by `room.mjs`, framed by `sceneFrame.mjs`, with the words and, in Tall, what the apps cover
@@ -71,7 +77,7 @@ for one goes along. The dialog says so before anything is made, plays it in the 
 
 The dialog asks the browser itself. A browser that can't write H.264 is told so. One that writes no AAC (Firefox, and browsers on
 Linux) makes the picture without sound, and says so. Steps in 3D need a graphics card, as in Present; without one they are flat,
-and the dialog says so. A presentation that goes through more than one slate can't be a video yet. Five minutes is the most.
+and the dialog says so. A browser draws no 3D in a tab nobody sees: the dialog waits until it is seen again. A presentation that goes through more than one slate can't be a video yet. Five minutes is the most.
 
 ## Words on what the step shows
 

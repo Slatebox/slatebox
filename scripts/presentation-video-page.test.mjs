@@ -176,3 +176,64 @@ test('it goes on without its dialog, one at a time, and Stop leaves nothing', { 
   assert.equal(await tab.evaluate(() => window.hosts()), 0)
   await tab.close()
 })
+
+/** The same steps again and again: `each` seconds long, with that much said of them. */
+function many(count, words) {
+  const row = rowOf({ timetable: false }), flat = row.viewpoints.filter(({ lift }) => !lift)
+  return { ...row, viewpoints: Array.from({ length: count }, (_, k) => ({ ...flat[k % flat.length], sid: `m${k}`, duration: 1500, narrative: Array.from({ length: words }, (_, i) => `word${i}`).join(' ') })) }
+}
+/** The longest the page had no turn for anybody since this was asked, in ms. */
+const listen = (tab) => tab.evaluate(() => { let was = performance.now(); window.silent = 0; window.beats = setInterval(() => { const now = performance.now(); window.silent = Math.max(window.silent, now - was); was = now }, 10) })
+
+test('sixty steps: the page answers all the while the dialog gets ready, and Close ends it at once', { skip, timeout: 240000 }, async (t) => {
+  const tab = await site.page(), can = await tab.evaluate(() => window.can(1920, 1080))
+  if (!can.codec) { await tab.close(); t.skip('this browser writes no H.264: run it where Google Chrome is'); return }
+  await listen(tab)
+  const began = Date.now()
+  assert.equal(await dialog(tab, 'wide', many(60, 3)), null)
+  const silent = Math.round(await tab.evaluate(() => window.silent))
+  t.diagnostic(`ready after ${Date.now() - began} ms; the longest silence of the page ${silent} ms`)
+  assert.equal(await tab.locator('[data-video-steps] button').count(), 60)
+  assert.ok(silent < 1500, `silent for ${silent} ms`)
+  // another shape, and gone before that is ready
+  await tab.click('[data-video-shape=square]')
+  const pressed = Date.now()
+  await tab.click('[data-video-sheet] [aria-label=Close]')
+  await tab.waitForFunction(() => !document.querySelector('[data-video-sheet]') && window.hosts() === 0, null, { timeout: 5000 })
+  t.diagnostic(`closed after ${Date.now() - pressed} ms`)
+  await tab.close()
+})
+
+test('a presentation that takes longer to read than a video can be says so soon, and the page goes on answering', { skip, timeout: 120000 }, async () => {
+  const tab = await site.page()
+  await listen(tab)
+  const said = await dialog(tab, 'wide', many(40, 24))
+  if (/can't make a video/.test(said)) { await tab.close(); return }
+  assert.match(said, /5 minutes long at most.*Leave some of its steps out/)
+  assert.ok(await tab.evaluate(() => window.silent) < 1500)
+  assert.equal(await tab.evaluate(() => window.hosts()), 0)
+  // (what may make it fit stays there: another shape, and a quicker pace)
+  assert.equal(await tab.locator('[data-video-shape]').count(), 3)
+  await tab.locator('[data-video-sheet] button', { hasText: 'Close' }).click()
+  await tab.waitForFunction(() => !document.querySelector('[data-video-sheet]'))
+  assert.match(await dialog(tab, 'wide', many(40, 20)), /5 minutes long at most/)
+  await tab.locator('[data-video-sheet] [role=combobox]', { hasText: 'Time to read every step' }).click()
+  await tab.locator('[role=option]', { hasText: 'Shorter' }).click()
+  await tab.waitForSelector('[data-video-make]:not([disabled])', { timeout: 60000 })
+  assert.equal(await tab.locator('[data-video-problem]').count(), 0)
+  await tab.close()
+})
+
+test('opened in a tab nobody sees, 3D waits until it is seen, and is never said to be impossible', { skip, timeout: 180000 }, async (t) => {
+  const tab = await site.page(), can = await tab.evaluate(() => window.can(1080, 1080))
+  if (!can.codec) { await tab.close(); t.skip('this browser writes no H.264: run it where Google Chrome is'); return }
+  await tab.evaluate(() => { window.away = true; for (const [name, value] of [['hidden', true], ['visibilityState', 'hidden']]) Object.defineProperty(document, name, { configurable: true, get: () => (window.away ? value : name === 'hidden' ? false : 'visible') }) })
+  await tab.evaluate((row) => window.ask(row, 'square'), rowOf({ timetable: false }))
+  await tab.locator('[data-video-sheet]').waitFor()
+  await tab.waitForTimeout(3000)
+  assert.equal(await tab.locator('[data-video-make]:not([disabled])').count(), 0, 'it waits')
+  await tab.evaluate(() => { window.away = false; document.dispatchEvent(new Event('visibilitychange')) })
+  await tab.waitForSelector('[data-video-make]:not([disabled])', { timeout: 90000 })
+  assert.doesNotMatch(await tab.textContent('[data-video-sheet]'), /can.t (show|draw) 3D/)
+  await tab.close()
+})

@@ -20,8 +20,9 @@ import CloseIcon from '@mui/icons-material/Close'
 import PauseIcon from '@mui/icons-material/Pause'
 import PlayArrowIcon from '@mui/icons-material/PlayArrow'
 import { stepName } from '../presentationSteps.mjs'
-import { COVERED, FPS, SHAPES, sizeOf } from './plan.mjs'
+import { COVERED, FPS, SHAPES, TOO_LONG, sizeOf } from './plan.mjs'
 import { openFilm, soundOf, Stopped, whatItMakes } from './make.mjs'
+import { turn } from './sound.mjs'
 import { TO_TAKE } from './source.mjs'
 import { NO_SOUND, NO_VIDEO, sizeWords } from './support.mjs'
 
@@ -96,6 +97,7 @@ async function picturesOf(film, live) {
     await film.ready(second)
     pen.drawImage(film.canvas, 0, 0, small.width, small.height)
     out.push({ second, url: small.toDataURL('image/jpeg', 0.8) })
+    await turn() // (a press on Close, and the page behind it, come before the next one)
   }
   return out
 }
@@ -205,23 +207,29 @@ export default function VideoSheet({ source, shape: asked = 'wide', nameFor = ()
   const music = from && !from.timetable ? from.music : null, piece = music && TO_TAKE.find(({ id }) => id === (score ?? music.score)), heard = sound && can?.sound !== false
   const here = ready ? ready.steps.findLastIndex((step) => step.second <= second + 0.6) : -1
   const size = sizeOf(SHAPES[shape]), stopped = none ? NO_VIDEO : problem
+  // (too long as it is: another shape or a quicker pace may fit, so both stay there to choose)
+  const long = !none && problem === TOO_LONG && Boolean(from)
   return (
-    <Dialog open onClose={onClose} maxWidth={stopped ? 'sm' : 'md'} fullWidth aria-labelledby="sb-video-title" data-video-sheet="">
+    <Dialog open onClose={onClose} maxWidth={stopped && !long ? 'sm' : 'md'} fullWidth aria-labelledby="sb-video-title" data-video-sheet="">
       <DialogTitle id="sb-video-title" sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', pr: 1.5, pb: 1 }}>
         Make a video
         <IconButton aria-label="Close" onClick={onClose}><CloseIcon /></IconButton>
       </DialogTitle>
       <DialogContent sx={{ display: 'grid', gap: 1.5, pb: 1 }}>
-        {stopped ? <Alert severity="info" data-video-problem="">{stopped}</Alert> : (
+        {(!stopped || long) && (
+          <ToggleButtonGroup size="small" exclusive fullWidth value={shape} aria-label="Shape" onChange={(_, next) => next && setShape(next)} sx={{ '& .MuiToggleButton-root': { textTransform: 'none', display: 'block', py: 0.75, lineHeight: 1.35 } }}>
+            {Object.values(SHAPES).map(({ id, name, ratio, about }) => (
+              <ToggleButton key={id} value={id} data-video-shape={id}>
+                <Box component="span" sx={{ display: 'block', fontWeight: 700 }}>{name} {ratio}</Box>
+                <Box component="span" sx={{ display: { xs: 'none', sm: 'block' }, fontSize: 12 }}>{about}</Box>
+              </ToggleButton>
+            ))}
+          </ToggleButtonGroup>
+        )}
+        {stopped && <Alert severity="info" data-video-problem="">{stopped}</Alert>}
+        {long && !from.timetable && <Pick label="Length" value={pace} options={LENGTHS} onChange={setPace} help={pace ? '' : 'A shorter one may fit.'} data-video-pace="" />}
+        {!stopped && (
           <>
-            <ToggleButtonGroup size="small" exclusive fullWidth value={shape} aria-label="Shape" onChange={(_, next) => next && setShape(next)} sx={{ '& .MuiToggleButton-root': { textTransform: 'none', display: 'block', py: 0.75, lineHeight: 1.35 } }}>
-              {Object.values(SHAPES).map(({ id, name, ratio, about }) => (
-                <ToggleButton key={id} value={id} data-video-shape={id}>
-                  <Box component="span" sx={{ display: 'block', fontWeight: 700 }}>{name} {ratio}</Box>
-                  <Box component="span" sx={{ display: { xs: 'none', sm: 'block' }, fontSize: 12 }}>{about}</Box>
-                </ToggleButton>
-              ))}
-            </ToggleButtonGroup>
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) 320px' }, columnGap: 3, rowGap: 1.5, alignItems: 'start' }}>
               <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 1.5 }}>
                 <Box sx={{ position: 'relative', height: { xs: STAGE.xs + 16, sm: STAGE.sm + 24 }, display: 'grid', placeItems: 'center', borderRadius: 2, bgcolor: 'action.hover', overflow: 'hidden' }}>
