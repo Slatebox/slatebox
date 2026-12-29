@@ -2,6 +2,7 @@
 // a business brief read by the same readers as Ask Slatebox, a library preset or sample with its cards,
 // lanes, or typed steps. Nothing on it explains Slatebox (owner, 2026-12-28): the board says its own rules,
 // and Ask Slatebox the rest under "What can this do?" (board-says.mjs). Server only: it brings the boards' rules. Pure apart from `today`, which dates a plan from the next Monday.
+import { holdsManyBoards } from '../imports/api/common/slate-boards.mjs'
 import 'slateboxjs/workshops/behaviour'
 import { validateWorkshop } from 'slateboxjs/workshops/model'
 import { catalogPreset } from 'slateboxjs/catalog'
@@ -126,7 +127,7 @@ export function firstSlateContent(plan, { today } = {}) {
 export function firstRunReplace(slate, workshop) {
   const current = slate?.creative?.model?.kind === 'workshop' ? slate.creative.model.workshop : null
   if (!slate?.options?.firstRun || !current || slate.creative.revision !== 0 || !workshop?.kind || current.kind !== workshop.kind) return null
-  if (slate.boards && Object.keys(slate.boards).length) return null
+  if (holdsManyBoards(slate)) return null
   // (the look the board was made in stays its own: Workshop.look)
   const { look: _look, ...words } = workshop, look = current.look && { look: current.look }
   const kept = clearOfHolidays({ ...words, ...look, title: current.title,

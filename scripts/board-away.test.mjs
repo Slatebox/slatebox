@@ -2,6 +2,7 @@
 // boardBackSet), on the real save core with a collection in memory. And what every reader of a slate answers once its first
 // board, its second or its last one is gone: the same as for a slate that only ever had the boards that are left.
 // Run: node --import ./scripts/one-engine.mjs --test scripts/board-away.test.mjs
+import { firstRunReplace } from '../web/app/server/first-slate-board.mjs'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { catalogPreset } from 'slateboxjs/catalog'
@@ -380,4 +381,10 @@ test('in plain words: which board, or which of them, and never a card, a column 
   card.model.cards[0].label = 'Sprint retro'
   assert.equal(boardAwayAsked([retro, card], 'delete Sprint retro'), null, 'a card has that name: the board reads it')
   assert.equal(boardAwayAsked([retro, card], 'delete the Sprint retro board').board, retro)
+})
+
+test('a first slate whose second board was deleted has one board again: its brief rebuilds that one in place', () => {
+  const model = { ...validateWorkshop(catalogPreset('launch-plan', undefined, samples)), title: 'Spring launch' }, slate = { options: { firstRun: { kind: 'board' } }, creative: { model: { kind: 'workshop', workshop: model }, revision: 0 }, boards: { b2: { model: { kind: 'workshop', workshop: board('pros-cons', 'Build or buy') }, revision: 0 } } }
+  assert.equal(firstRunReplace(slate, model), null, 'two boards: it is added beside')
+  assert.equal(firstRunReplace({ ...slate, boards: { b2: null } }, model)?.title, 'Spring launch')
 })

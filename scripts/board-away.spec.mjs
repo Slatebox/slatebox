@@ -1,0 +1,153 @@
+// Deleting a board, in a real browser on the real engine with the app's own bar, menu, question, key and Undo, at 1440 and 390:
+// the board goes with everything on it, the other one stays as it is drawn, and one Undo brings it back as it was. No app is
+// needed: the page (fixtures/board-away) is bundled here. The server's part: board-away.test.mjs.
+//   npx playwright test -c scripts/playwright.config.mjs board-away.spec.mjs
+// Needs esbuild: the engine checkout's (web/app/node_modules/slateboxjs, or SLATEBOXJS_ROOT) or this repo's.
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
+import { basename, dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { expect, test } from '@playwright/test'
+
+const HERE = dirname(fileURLToPath(import.meta.url))
+const APP = resolve(HERE, '../web/app')
+const PAGE = join(HERE, 'fixtures/board-away')
+const ORIGIN = 'http://board-away.test'
+const SIZES = { 1440: [1440, 900], 390: [390, 844] }
+const SHOTS = process.env.SHOTS || null
+
+test.setTimeout(60000)
+test.use({ screenshot: 'only-on-failure' })
+
+let out = null
+test.beforeAll(async () => {
+  const roots = [process.env.SLATEBOXJS_ROOT, join(APP, 'node_modules/slateboxjs'), resolve(HERE, '..')].filter((one) => one && existsSync(join(one, 'package.json'))).map((one) => realpathSync(one))
+  const from = roots.map((one) => { try { return createRequire(join(one, 'package.json')).resolve('esbuild') } catch { return null } }).find(Boolean)
+  if (!from) throw new Error('board-away.spec needs esbuild: link an engine checkout with its packages installed, or name one in SLATEBOXJS_ROOT.')
+  const { build } = createRequire(import.meta.url)(from)
+  out = mkdtempSync(join(tmpdir(), 'board-away-'))
+  const stubs = join(PAGE, 'stubs.js')
+  await build({
+    entryPoints: [join(PAGE, 'page.jsx')], outdir: out, bundle: true, splitting: true, format: 'esm', jsx: 'automatic', loader: { '.js': 'jsx' }, logLevel: 'error',
+    define: { 'process.env.NODE_ENV': '"production"' }, nodePaths: [join(APP, 'node_modules')],
+    plugins: [{ name: 'the app without Meteor', setup(b) {
+      b.onResolve({ filter: /^meteor\// }, () => ({ path: stubs }))
+      b.onResolve({ filter: /(creativeSlateStates|createAnonymousUser|client\/learn|delight\/cheer)$/ }, () => ({ path: stubs }))
+      b.onResolve({ filter: /^stylis\/dist\/umd\/stylis\.js$/ }, () => ({ path: join(APP, 'node_modules/stylis/dist/umd/stylis.js') }))
+      // one React for the page, the bars and the engine: the app's
+      b.onResolve({ filter: /^react(-dom)?(\/|$)/ }, (one) => (one.pluginData === 'app' ? null : b.resolve(one.path, { resolveDir: APP, kind: one.kind, pluginData: 'app' })))
+      b.onResolve({ filter: /^@app\// }, (one) => ({ path: join(APP, one.path.slice(5)) }))
+      b.onResolve({ filter: /^\/imports\// }, (one) => b.resolve(`.${one.path}`, { resolveDir: APP, kind: one.kind }))
+    } }],
+  })
+})
+test.afterAll(() => { if (out) rmSync(out, { recursive: true, force: true }) })
+
+let broken = []
+test.beforeEach(() => { broken = [] })
+test.afterEach(() => { expect(broken, 'errors on the page').toEqual([]) })
+
+async function open(browser, width, query = '') {
+  const [w, h] = SIZES[width]
+  const context = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: width === 390 })
+  const page = await context.newPage()
+  page.on('pageerror', (error) => broken.push(error.message))
+  await page.route(`${ORIGIN}/**`, (route) => {
+    const { pathname } = new URL(route.request().url())
+    if (pathname === '/') return route.fulfill({ contentType: 'text/html', body: '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/page.css"><body style="margin:0"><div id="root"></div><script type="module" src="/page.js"></script>' })
+    const file = join(out, basename(pathname))
+    return existsSync(file) ? route.fulfill({ contentType: file.endsWith('.css') ? 'text/css' : 'text/javascript', body: readFileSync(file) }) : route.fulfill({ status: 404, body: '' })
+  })
+  await page.goto(`${ORIGIN}/${query}`)
+  await page.waitForFunction(() => window.page?.ready(), null, { timeout: 20000 })
+  await page.waitForTimeout(900) // (the first step of the undo history is the slate as it opened)
+  return page
+}
+const drawn = (page) => page.evaluate(() => window.page.drawn())
+const slate = (page) => page.evaluate(() => window.page.slate())
+const shot = (page, name) => (SHOTS ? page.screenshot({ path: join(SHOTS, `${name}.png`) }) : null)
+const said = (page) => page.locator('[data-board-away]')
+/** Both boards in view on a laptop; the first one's left side on a phone. */
+const look = async (page, width) => { await page.evaluate((w) => window.page.look(w === 390 ? 4980 : 4900, 4880, w === 390 ? 0.6 : 0.36), width); await page.waitForTimeout(300) }
+/** The menu of a board: by the chip beside its gear on a laptop, on the bar of a column on a phone. */
+async function menu(page, width, id = 'main') {
+  if (width === 390) { await page.locator('[data-node-id^="lane-"]').first().click({ position: { x: 20, y: 10 } }); await page.locator('.sb-style-bar [data-board-more]').click() }
+  else {
+    const box = await page.evaluate((one) => window.page.box(one), id)
+    await page.mouse.move((box.left + box.right) / 2, box.top + 8, { steps: 4 })
+    await page.locator('.sb-gears [data-board-more]').click()
+  }
+  await expect(page.locator('[role="menu"]')).toBeVisible()
+}
+
+for (const width of [1440, 390]) {
+  test(`at ${width}: the first board goes by its menu, the other stays, and Undo brings it back as it was`, async ({ browser }) => {
+    const page = await open(browser, width)
+    await look(page, width)
+    const was = await slate(page), before = await drawn(page)
+    await menu(page, width)
+    await page.waitForTimeout(350)
+    await shot(page, `menu-${width}`)
+    const paper = await page.locator('[role="menu"]').boundingBox()
+    expect(paper.x >= 0 && paper.x + paper.width <= SIZES[width][0], 'the menu is on the screen').toBe(true)
+    await page.locator('[data-board-delete]').click()
+    await expect(said(page)).toContainText('Deleted “Sprint 14 retro”.')
+    await expect.poll(() => drawn(page)).toEqual({ main: 0, b2: before.b2 })
+    await page.waitForTimeout(350)
+    await shot(page, `deleted-${width}`)
+    await page.locator('[data-board-undo]').click()
+    await expect.poll(() => drawn(page)).toEqual(before)
+    const back = await slate(page)
+    expect(back.creative.model).toEqual(was.creative.model)
+    expect(back.boards.b2).toEqual(was.boards.b2)
+    await expect(said(page)).toHaveCount(0)
+    await shot(page, `back-${width}`)
+  })
+}
+
+test('the Delete key with the board in focus, then the canvas’s own Undo and Redo', async ({ browser }) => {
+  const page = await open(browser, 1440)
+  await look(page, 1440)
+  const before = await drawn(page)
+  await page.keyboard.press('Delete')
+  expect(await drawn(page), 'no board in focus: the key does nothing').toEqual(before)
+  await page.evaluate(() => window.page.focus('b2'))
+  await expect.poll(() => page.evaluate(() => window.page.boards().find(({ focus }) => focus)?.boardId)).toBe('b2')
+  await page.waitForTimeout(700)
+  await shot(page, 'focus-1440')
+  await page.keyboard.press('Delete')
+  await expect.poll(() => drawn(page)).toEqual({ main: before.main, b2: 0 })
+  await page.evaluate(() => window.page.undo())
+  await expect.poll(() => drawn(page)).toEqual(before)
+  await page.evaluate(() => window.page.redo())
+  await expect.poll(() => drawn(page)).toEqual({ main: before.main, b2: 0 })
+})
+
+test('a board others worked on asks once, saying how many cards; Keep it keeps it', async ({ browser }) => {
+  const page = await open(browser, 1440, '?others=1')
+  await look(page, 1440)
+  const before = await drawn(page)
+  await menu(page, 1440)
+  await page.locator('[data-board-delete]').click()
+  await expect(page.getByRole('dialog')).toContainText('Its 3 cards go with it.')
+  await page.waitForTimeout(350)
+  await shot(page, 'asks-1440')
+  await page.getByRole('button', { name: 'Keep it' }).click()
+  await page.waitForTimeout(300)
+  expect(await drawn(page)).toEqual(before)
+  await menu(page, 1440)
+  await page.locator('[data-board-delete]').click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete board' }).click()
+  await expect.poll(() => drawn(page)).toEqual({ main: 0, b2: before.b2 })
+})
+
+test('where it isn’t theirs to delete, the menu says why, with no dead button', async ({ browser }) => {
+  const page = await open(browser, 390, '?no=' + encodeURIComponent('Only whoever runs this class can delete this board.'))
+  await look(page, 390)
+  await menu(page, 390)
+  await expect(page.locator('[data-board-stays]')).toHaveText('Only whoever runs this class can delete this board.')
+  await expect(page.locator('[data-board-delete]')).toHaveCount(0)
+  await page.waitForTimeout(350)
+  await shot(page, 'why-390')
+})
