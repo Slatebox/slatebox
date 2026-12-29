@@ -183,6 +183,20 @@ const wroteSince = (item, was, note, actions) => {
   return item.stands?.text !== now && !leftIn('text', item.nodeId, { text: now }, actions)
 }
 
+/**
+ * Whether this note only went along with its page, moved by an agent since the item was read: the page stands where an agent left it,
+ * and the note as far from it as it did then (or as an agent put it since). Moved by hand, the note or its page stands elsewhere.
+ */
+function carriedAlong(key, { nodeId, previous }, { options }, actions, notes) {
+  const page = PLACE.includes(key) && !options.page && notes.get(options.pageId)
+  if (!page || !page.options.page) return false
+  const [now, at] = [notes.get(nodeId), page].map((node) => writableNote(node)[key]), landed = actions.flatMap(({ items }) => items.filter(({ state }) => state === 'kept' || state === 'applied'))
+  if (!leftIn(key, options.pageId, { [key]: at }, actions)) return false
+  const was = [previous?.[key], ...landed.filter((one) => one.nodeId === nodeId).map(({ changes }) => changes?.[key])].filter(Number.isFinite)
+  const pageWas = landed.filter((one) => one.nodeId === options.pageId).map((one) => one.previous?.[key]).filter(Number.isFinite)
+  return was.some((mine) => pageWas.some((its) => alike(now - at, mine - its)))
+}
+
 const PLACE = ['x', 'y'], COLORS = ['backgroundColor', 'foregroundColor', 'borderColor', 'fillGradient']
 /** What fills a note, a plain color or a gradient over it: one thing to a person, so a change of either is compared with both. */
 export const FILL = ['backgroundColor', 'fillGradient']
@@ -193,13 +207,13 @@ const alike = (a, b) => (typeof a === 'number' && typeof b === 'number' ? Math.a
 /**
  * Whether where this item's note stands, or a color of it, is a person's own choice since the agent read it, as wroteSince says it
  * of words. What the item doesn't change is nobody's business here. (A note that went along with its page when the agent moved it has
- * a change of its own in that answer.)
+ * a change of its own in that answer, unless the answer puts it elsewhere on the page too: carriedAlong.)
  */
-function changedSince(item, keys, note, actions) {
+function changedSince(item, keys, note, actions, notes) {
   const named = keys.filter((key) => touches(item.changes, key) && item.previous && key in item.previous)
   if (!named.length) return false
   const now = writableNote(note)
-  const byAgent = (key) => (item.stands && key in item.stands && alike(item.stands[key], now[key])) || leftIn(key, item.nodeId, now, actions)
+  const byAgent = (key) => (item.stands && key in item.stands && alike(item.stands[key], now[key])) || leftIn(key, item.nodeId, now, actions) || carriedAlong(key, item, note, actions, notes)
   return named.some((key) => !alike(now[key], item.previous[key]) && !(item.changes[key] !== undefined && alike(now[key], item.changes[key])) && !byAgent(key))
 }
 
@@ -209,11 +223,11 @@ function changedSince(item, keys, note, actions) {
  */
 export function agentsStanding(nodes, actions) {
   const notes = nodesById(nodes)
-  return ({ kind, state, nodeId, changes }) => {
+  return ({ kind, state, nodeId, changes, previous }) => {
     const note = state === 'pending' && (kind === 'update' || kind === 'remove') && notes.get(nodeId)
     if (!note) return null
     const now = { ...writableNote(note), text: note.options.text ?? '' }
-    const stands = (kind === 'remove' ? ['text'] : ['text', ...PLACE, ...COLORS].filter((key) => touches(changes, key))).filter((key) => leftIn(key, nodeId, now, actions))
+    const stands = (kind === 'remove' ? ['text'] : ['text', ...PLACE, ...COLORS].filter((key) => touches(changes, key))).filter((key) => leftIn(key, nodeId, now, actions) || carriedAlong(key, { nodeId, previous }, note, actions, notes))
     return stands.length ? Object.fromEntries(stands.map((key) => [key, now[key] ?? null])) : null
   }
 }
@@ -230,8 +244,8 @@ function refusal(item, nodes, adding, pagesGoing, changes, actions, pagesStay) {
       if (!notes.has(item.nodeId)) return 'The note is no longer on the slate.'
       if (locked(item.nodeId) && item.changes?.locked !== false) return 'The note is locked. Unlock it first.'
       if (item.changes && 'text' in item.changes && wroteSince(item, item.previous?.text, notes.get(item.nodeId), actions)) return WORDS_STAY
-      if (changedSince(item, PLACE, notes.get(item.nodeId), actions)) return PLACE_STAYS
-      return changedSince(item, COLORS, notes.get(item.nodeId), actions) ? COLORS_STAY : null
+      if (changedSince(item, PLACE, notes.get(item.nodeId), actions, notes)) return PLACE_STAYS
+      return changedSince(item, COLORS, notes.get(item.nodeId), actions, notes) ? COLORS_STAY : null
     case 'remove': {
       const note = notes.get(item.nodeId)
       if (!note) return 'The note is no longer on the slate.'

@@ -10,7 +10,7 @@ import { readArt } from 'slateboxjs/art'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { withWholeLook } from '../web/app/imports/api/common/design-art/look.mjs'
 import { placeArt } from '../web/app/imports/api/common/design-art/plan.mjs'
-import { createSuggestionStore } from '../web/app/server/agents/suggestions.mjs'
+import { createSuggestionStore, pageActions } from '../web/app/server/agents/suggestions.mjs'
 import { memoryCollection, makeExecWorld } from './exec-test-world.mjs'
 import { memoryMongo } from './memory-mongo.mjs'
 
@@ -40,8 +40,9 @@ function world(t, on, { direct = false } = {}) {
   const w = makeExecWorld()
   t.after(() => w.close())
   let n = 0
+  const waiting = memoryCollection()
   if (!direct) w.deps.suggestions = createSuggestionStore({
-    collection: memoryCollection(), controls: memoryCollection(), identify: w.presence.identify,
+    collection: waiting, controls: memoryCollection(), identify: w.presence.identify,
     applyPlan: async () => { throw new Error('keep and undo pass their own save') }, findName: async () => 'Ada', newId: () => `s${++n}`,
   })
   const runs = memoryMongo()
@@ -57,7 +58,7 @@ function world(t, on, { direct = false } = {}) {
   const at = (id) => w.slate('demo').nodes.find((node) => node.options.id === id)?.options
   const seen = () => [at('set').look.name, at('head').foregroundColor, at('slot').artwork.tokens.accent, at('slot').artwork.tokens.ink]
   const edit = (who, operations) => w.registry.run(who, 'slates.applyOperations', { shareId: 'demo', expectedRevision: w.slate('demo').revision ?? 0, plan: { message: 'A cooler look', operations } })
-  return { w, at, seen, edit, agent: () => w.principalFor(['slates:read', 'slates:write']), ada: { kind: 'person', userId: 'owner', tokenId: null, tokenName: null, scopes: ['slates:read', 'slates:write'] } }
+  return { w, at, seen, edit, waiting, agent: () => w.principalFor(['slates:read', 'slates:write']), ada: { kind: 'person', userId: 'owner', tokenId: null, tokenName: null, scopes: ['slates:read', 'slates:write'] } }
 }
 const BEFORE = ['Warm', '#ffc229', '#ffc229', '#1c2458']
 const AFTER = ['Cool', '#7fd1ff', '#7fd1ff', '#2b1038']
@@ -122,6 +123,27 @@ test('on: a page and what is on it move as one choice, whichever of them is kept
   await decide({ decision: 'keep', actionId, itemIds: [of('slot')] })
   await decide({ decision: 'keep', actionId, itemIds: [of('head')] })
   assert.deepEqual([where(), at('slot').text], [[2000, 2300, 2100, 1000], 'A photo of the hall'])
+})
+
+// what a Keep of the page took along is the agent's work too; what a person moves since is theirs
+test('on: a note of a page the agent moved lands where the same answer puts it once the page is kept; moved by hand since, it stays', async (t) => {
+  for (const order of [['front', 'head'], [null]]) for (const by of [null, 'head', 'front']) {
+    const { w, at, edit, agent, ada, waiting } = world(t, true)
+    const answer = (await edit(await agent(), [{ kind: 'update_nodes', target: { ids: ['front'] }, changes: { x: 2000 } }, { kind: 'update_nodes', target: { ids: ['head'] }, changes: { x: 2300 } }])).body.suggestion
+    const press = async (id) => (await w.registry.run(ada, 'suggestions.decide', { shareId: 'demo', decision: 'keep', actionId: answer.actionId, ...(id && { itemIds: [answer.items.find((item) => item.nodeId === id).id] }) })).body
+    // as an open page is told of it: a note the page took along isn't somebody's own
+    const shown = async () => { const all = await waiting.find({}).toArray(); return pageActions(all, { canEdit: true, nodes: w.slate('demo').nodes, all }).flatMap(({ items }) => items).find((item) => item.nodeId === 'head') }
+    const first = await press(order[0])
+    assert.deepEqual(first.refused, [])
+    if (order[0] === 'front') assert.deepEqual([at('head').xPos, (await shown()).stands?.x], [2100, 2100], 'it went along')
+    if (by) for (const { options } of w.slates.find(({ shareId }) => shareId === 'demo').nodes) if (options.id === by || (by === 'front' && options.pageId === 'front')) options.xPos += 50
+    const before = at('head').xPos
+    if (order[1] && by) assert.equal((await shown()).stands?.x, undefined, 'somebody moved it since')
+    if (!order[1]) { assert.equal(before, by ? 2350 : 2300); continue }
+    const { refused } = await press(order[1])
+    if (!by) assert.deepEqual([at('head').xPos, at('front').xPos, refused], [2300, 2000, []])
+    else assert.deepEqual([at('head').xPos, refused.length], [before, 1], `${by} by hand`)
+  }
 })
 
 test('on: a page and what is on it are removed as one choice, whichever of them is kept or discarded, and an Undo brings all of it back', async (t) => {
