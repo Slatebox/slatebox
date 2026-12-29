@@ -365,6 +365,18 @@ test('words the page has seen every page show are never a writer\'s older ones: 
   assert.equal(takes([touch(1, [30, 8], [[7, 20]])]), false, 'read by who wrote after')
   assert.deepEqual([takes([touch(1, [5, 7]), touch(2, [15, 8])]), takes([touch(1, [30, 8], [[7, 10]])])], [true, true], 'another writer\'s over his newest: the room chose')
 })
+test('words that a page only passes on, over stored ones it never had, are named so that they are kept for their writer; read ones, the same ones and a writer\'s own save are not', () => {
+  const note = (text) => ({ options: { id: 'a', text }, relationships: { associations: [] } })
+  const passes = (more, text = 'his', at = [20, 8]) => weighWords({ nodes: [note('hers')], recentTouches: [{ revision: 1, properties: [['a', 'options.text']], words: [{ id: 'a', at, heard: [] }] }] },
+    { changed: [{ id: 'a', paths: ['options.text'], note: note(text) }] }, { a: { at: [10, 7], heard: [], over: printOf('hers'), second: true, ...more } })
+  const unread = passes({})
+  assert.deepEqual([unread.passed, unread.left, unread.apart], [['a'], [], []], 'the save is taken, and its page is told nothing')
+  assert.deepEqual(passes({ heard: [[8, 20]] }).passed, [], 'its page had them')
+  assert.deepEqual(passes({}, 'hers').passed, [], 'nothing goes')
+  assert.deepEqual(passes({}, 'his', [10, 7]).passed, [], 'the same writing')
+  assert.deepEqual(passes({ second: false }).passed, [], 'their writer\'s own save says it itself')
+  assert.deepEqual(weighWords({ nodes: [note('hers')] }, null, null).passed, [])
+})
 test('words the server only said it has count as unread, and a writer whose own save is in is told, whoever saved the same after it', () => {
   const note = (text) => ({ options: { id: 'a', text }, relationships: { associations: [] } })
   const touch = (revision, at, more = {}) => ({ revision, properties: [['a', 'options.text']], words: [{ id: 'a', at, heard: [], ...more }] })
