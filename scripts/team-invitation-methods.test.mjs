@@ -126,6 +126,26 @@ test('an account with two addresses: the mail goes to the typed one, its key joi
   assert.ok((await db.users.findOne({ _id: 'ben' })).teams.some((one) => one.orgId === 'P'))
 })
 
+test('no mail to somebody who blocked the inviter, the first time or sent again; the inviter is answered the same', async (t) => {
+  const was = globalThis.Meteor
+  t.after(() => { globalThis.Meteor = was })
+  globalThis.Meteor = { settings: { public: { slateReports: { on: true } } } }
+  const mails = []
+  t.mock.method(packages['meteor/email']?.Email || packages.email.Email, 'sendAsync', async (mail) => { mails.push(mail.to) })
+  const both = async () => {
+    await db.teamInvitations.deleteMany({})
+    const first = await answer(meteor.call('users.invite', as('olga'), { orgId: 'P', invites: [{ email: 'ben@home.invalid', firstName: 'Ben', lastName: 'Baker' }] }))
+    const row = await db.teamInvitations.findOne({ userId: 'ben' })
+    const again = await answer(meteor.call('teamInvitations.resend', as('olga'), { invitationId: row._id }))
+    return [first.value?.sent, again.value?.sent, row.status, first.error, again.error]
+  }
+  const usual = await both()
+  assert.deepEqual(mails.splice(0), ['ben@home.invalid', 'ben@home.invalid'])
+  await db.personBlocks.insertOne({ _id: 'ben:olga', by: 'ben', who: 'olga', at: new Date() })
+  assert.deepEqual(await both(), usual)
+  assert.deepEqual(mails, [])
+})
+
 test('teamInvitations.list, as the team page calls it: both kinds of row, the same shape', async () => {
   const rows = await listed('olga')
   assert.deepEqual(rows, [

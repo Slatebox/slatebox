@@ -615,7 +615,9 @@ function invitedRowsFor(invocation, actor) {
       renewInvitation: (orgId, id, actorId) => teamsCore.renew(orgId, id, actorId),
       // the same activity entry as a new address's resend (inviteTeam): one per row, of the same shape
       mailInvitation: async ({ to, orgId, invitationId }) => {
-        await sendTeamInvitation({ to, teamId: orgId, inviter: actor, invitationId })
+        // (not to someone kept apart from the inviter, as the first time; the inviter is answered the same)
+        const invited = await teamInvitations().findOne({ _id: invitationId, orgId }, { projection: { userId: 1 } })
+        if (!invited?.userId || !await apart(actor._id, invited.userId)) await sendTeamInvitation({ to, teamId: orgId, inviter: actor, invitationId })
         await audit.record({ action: 'member.invited', orgId, target: { type: 'team', id: orgId }, details: { count: 1, reason: 'resent' } })
       },
       // the same activity entry as a new address's removal (team-member-slates.js): the typed name and address, no slates
