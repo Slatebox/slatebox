@@ -81,9 +81,11 @@ test('H2: wallet.js refunds through the lock, and spending stops while a refund 
   const wallet = source('server/methods/wallet.js')
   assert.match(wallet, /refundBalanceOnce\(/)
   assert.match(wallet, /refunding: null/)
-  const meteor = source('server/metering/meteor.js')
-  // a debit never lands on a wallet that is being refunded
-  assert.match(meteor, /refunding: null/)
+  // a debit never lands on a wallet that is being refunded (its write moved to refunds.mjs, which the server's own io spreads)
+  const debit = source('server/metering/refunds.mjs').match(/async debitWallet\([\s\S]*?\n {4}\},\n/)[0]
+  assert.match(debit, /if \(wallet\.refunding\) return \{ debitedMicros: 0, exhausted: true, wallet \}/)
+  assert.match(debit, /_id: walletId, refunding: null, balanceMicros/)
+  assert.match(source('server/metering/meteor.js'), /\.\.\.createRefundRows\(/)
 })
 
 // The Stripe-facing io for handleWalletEvent with the conditional credit.

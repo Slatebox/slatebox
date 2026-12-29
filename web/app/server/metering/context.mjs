@@ -2,6 +2,7 @@
 // Every paid AI path runs inside runAIAction. req.js refuses to send anything when the
 // meter is on and no action is running, so a new code path cannot spend uncounted.
 import { ANSWER_LOST } from '../../imports/api/common/chat-words.mjs'
+import { randomUUID } from 'node:crypto'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { ownKeyCovers } from './policy.mjs'
 import { aiCostMicros } from './prices.mjs'
@@ -109,6 +110,9 @@ export function showsAnswer(error) {
 // whenMade: { keepMs, what? }: the person is charged only when what fn made is put on a slate (when-made.mjs): never when it
 // throws, and never when nobody used its result within keepMs. Whoever puts it there settles its bill (currentAIAction().bill).
 // what: the text it is made from, as a hash (unmade-limit.mjs pausedFor).
+// makes: { kind, ... }: what comes of it is saved after it has ended (a presentation), by whoever started it, who says when it is there
+// (delivered) or that it came to nothing (giveBackRequest). Until then its charges are noted as open (open-charges.mjs), so that they
+// come back when the server stops in between; kind says how to look whether it is there after all.
 // It is always a request of its own, with its own bill. Where it would have joined a running one that took a free request or
 // draft, it takes no further one (joined).
 export async function runAIAction(opts, fn) {
@@ -132,16 +136,21 @@ export async function runAIAction(opts, fn) {
   const alone = !running || running.finished
   const whole = opts.allOrNothing === true && !action.bill
   if (whole) action.whole = true
+  if (opts.untilShown === true) action.untilShown = true
+  if (opts.makes) action.makes = opts.makes
   if (whole && PAID.has(action.route)) action.waiting ??= []
   let ok = false
   try {
     const result = await storage.run(action, () => fn(action))
     if (whole && (result?.abort || action.nothing)) return said(result, await endWhole(action, false), alone)
     if (whole) await endWhole(action, true)
+    // (its answer is what it was for: its charges are closed right before that is handed over)
+    action.answered = whole
     ok = true
     return result
   } catch (error) {
     if (whole) saidIn(error, await endWhole(action, answers.has(error)), alone)
+    action.answered = whole && answers.has(error)
     throw error
   } finally {
     if (action.pending.size) {
@@ -150,6 +159,7 @@ export async function runAIAction(opts, fn) {
     } else {
       await close(action, ok)
     }
+    if (action.answered && !action.makes) await delivered(action)
   }
 }
 
@@ -208,8 +218,38 @@ export async function partMade() {
   action.partMade = true
   await workShown()
   if (!action.waiting) return
-  await settle(action, true)
+  await settle(action, true, { sure: true })
   action.waiting = []
+}
+
+/**
+ * What a request was for is there, and the person has it: its charges stay (open-charges.mjs). one: the request (its action), or what
+ * runSearches gave its fn. Never after it was given back.
+ */
+export async function delivered(one) {
+  if (!meterOn() || !one || one.gone || !one.opened?.length || typeof meter.delivered !== 'function') return
+  await meter.delivered(one.opened.splice(0)).catch(error => console.error('AI meter could not close charges', error.message)) // eslint-disable-line no-console
+}
+
+/** What the running request makes, known only now (opts.makes): said before its first charge. */
+export function nowMaking(makes) {
+  const action = currentAIAction()
+  if (meterOn() && action && !action.finished) action.makes = makes
+}
+
+/**
+ * What is saved of the running request carries its name, and that of the call that opened it, so that both are known to be there when
+ * its server stops: spread it into the row.
+ */
+export function paidStamp() {
+  const action = meterOn() ? currentAIAction() : null
+  return action ? { paidBy: action.actionId, ...(action.openedBy && { openedBy: action.openedBy }) } : {}
+}
+
+/** Something the running request makes is saved (one that shows its work as it goes). */
+export function workSaved() {
+  const action = currentAIAction()
+  if (action && !action.finished) action.saved = true
 }
 
 /** Something the running request made is there for the person: the free request it took stays taken, even when this server stops. */
@@ -227,6 +267,7 @@ export async function workShown() {
 export async function giveBackRequest(action) {
   if (!meterOn() || !action?.finished || !action.hold || typeof meter.giveBack !== 'function') return ''
   const paid = PAID.has(action.route) && action.refs?.length > 0
+  action.gone = true
   await meter.giveBack({ opening: action }).catch(error => console.error('AI meter could not give a request back', error.message)) // eslint-disable-line no-console
   return paid && !action.refs.length ? notCharged({ route: action.route }) : ''
 }
@@ -238,7 +279,8 @@ export async function giveBackRequest(action) {
  */
 export async function runSearches(opts, fn) {
   const around = currentAIAction()
-  const group = { action: null, joined: false, uses: [], entries: [], running: 0, back: false }
+  // id: what is saved with one of them carries it (paidBy); makes: their charges are open until delivered(group)
+  const group = { id: randomUUID(), action: null, joined: false, uses: [], entries: [], opened: [], makes: opts.makes ?? null, running: 0, back: false }
   return runAIAction(opts, (action) => {
     group.action = action
     group.joined = Boolean(action) && action === around
@@ -252,6 +294,7 @@ const groupOf = (action) => { const group = groups.getStore(); return group?.joi
 /** What runSearches gave its fn comes back: nobody got anything of those searches. One whose late work still runs is given back once that has ended. → whether nothing of it is charged now */
 export async function giveBackSearches(group) {
   if (!meterOn() || !group?.action) return true
+  group.gone = true
   if (group.joined) {
     group.back = true
     return giveBackJoined(group)
@@ -297,31 +340,43 @@ async function giveBackJoined({ action, uses, entries, running }) {
 // failed request does, and everything it cost the person comes back, the call that opened it included (nothing-made.mjs).
 async function close(action, ok) {
   await meter.finish(action, { ok: ok && action.emptyDrawing !== true })
-  if (action.emptyDrawing) await meter.giveBack?.({ action, opening: action.opening ?? null })
+  if (action.emptyDrawing) { await meter.giveBack?.({ action, opening: action.opening ?? null }); return }
+  // (a drawing of which nothing was seen to be saved stays open: whether it is there is looked up, open-charges.mjs)
+  if (!action.untilShown || !(action.makes ? action.saved : ok)) return
+  await delivered(action)
+  if (action.opening) await delivered(action.opening)
 }
 
-// The first call of a drawing (openai.welcome: which kind of slate), remembered until its drawing begins. In this server's
-// memory: the same page's next call reaches the same server, and one that doesn't only keeps this small charge.
+// The first call of a drawing (openai.welcome: which kind of slate) has a name of its own, which its answer gives to the page and the
+// page's next call, the drawing, carries. So the two share one fate, whatever the person draws after: a drawing that comes to nothing
+// gives back its own opening, and no other drawing keeps or returns it. It is remembered here until its drawing begins; its charge
+// stays open until something of that drawing is saved, on any server (paidStamp, open-charges.mjs).
 const OPENING_MS = 15 * 60_000
 const openings = new Map()
-const openingKey = ({ userId, shareId }) => `${userId}|${shareId}`
-export function rememberOpening(who) {
+// who: { userId, shareId }. → its name, for the page
+export function rememberOpening({ userId, shareId }) {
   const action = currentAIAction()
-  if (!meterOn() || !action) return
+  if (!meterOn() || !action) return null
   const now = Date.now()
-  for (const [key, one] of openings) if (one.until < now || openings.size > 5000) openings.delete(key)
-  openings.set(openingKey(who), { action, until: now + OPENING_MS })
+  for (const [id, one] of openings) if (one.until < now || openings.size > 5000) openings.delete(id)
+  openings.set(action.actionId, { action, userId, shareId, until: now + OPENING_MS })
+  return action.actionId
 }
-function takeOpening(who) {
-  const one = openings.get(openingKey(who))
-  openings.delete(openingKey(who))
-  return one && one.until >= Date.now() ? one.action : null
+// The opening of that name. No name (a page from before it): all this person's on that slate.
+function takeOpenings({ userId, shareId, id = null }) {
+  const mine = [...openings].filter(([name, one]) => (!id || name === id) && one.userId === userId && one.shareId === shareId)
+  for (const [name] of mine) openings.delete(name)
+  return mine.filter(([, one]) => one.until >= Date.now()).map(([, one]) => one.action)
 }
 
-// The running request is the drawing that call opened (only that one: a later request on the slate has no part in it).
-export function takeUpOpening(who) {
+// The running request is the drawing that the opening named id led to. One that names none can't be told from any other, so what
+// this person was charged for an opening on that slate goes back, however the drawing ends.
+export async function takeUpOpening({ userId, shareId, id = null }) {
   const action = currentAIAction()
-  const opening = meterOn() && action ? takeOpening(who) : null
+  if (!meterOn() || !action) return
+  if (!id) { await giveBackOpening({ userId, shareId }); return }
+  action.openedBy = id
+  const [opening] = takeOpenings({ userId, shareId, id })
   if (opening && opening !== action) action.opening = opening
 }
 
@@ -360,9 +415,9 @@ export async function mayTryAgain() {
 }
 
 // The drawing was refused before it started (the meter): the call that opened it made nothing either.
-export async function giveBackOpening(who) {
-  const opening = meterOn() ? takeOpening(who) : null
-  if (opening) await meter.giveBack?.({ opening })
+export async function giveBackOpening({ userId, shareId, id = null }) {
+  if (!meterOn()) return
+  for (const opening of takeOpenings({ userId, shareId, id })) await meter.giveBack?.({ opening }) // eslint-disable-line no-await-in-loop
 }
 
 // The running request turned out to be an agent request (routing a conversation message chose an edit):
@@ -464,11 +519,12 @@ export function holdCharges() {
   action.waiting ??= []
   return true
 }
-export const settleCharges = (made) => settle(currentAIAction(), made)
+export const settleCharges = (made) => settle(currentAIAction(), made, { sure: true })
 
 /** What a call costs, in micro-dollars. */
 export const costOf = (entry) => entry.costMicros ?? aiCostMicros({ model: entry.model, usage: entry.usage, connection: entry.connection ?? null, provider: entry.provider ?? null }).costMicros
-async function settle(action, made) {
+// sure: what they were for is there already, so none of them is noted as open
+async function settle(action, made, { sure = false } = {}) {
   const waiting = action?.waiting
   if (!waiting) return
   action.waiting = null
@@ -476,7 +532,7 @@ async function settle(action, made) {
   if (!made && action.hold?.agent) action.hold.nothingMade = true
   for (const entry of waiting) {
     try {
-      await meter.record(action, made ? entry : { ...entry, absorbed: true })
+      await meter.record(action, made ? { ...entry, ...(sure && { sure }) } : { ...entry, absorbed: true })
       // a search that was given back (giveBackSearches) while these were being written goes back now
       const refs = made && entry.back === true ? action.refs?.filter(({ ref }) => ref === entry.ref) ?? [] : []
       if (refs.length) {
@@ -544,6 +600,9 @@ export async function chargeMade(entry, make, { usable = Boolean } = {}) {
   // and has its money set aside before anything is sent.
   const own = countedAlone(action, entry.kind)
   const group = groupOf(action)
+  const searches = groups.getStore()
+  // (inside a request whose charges wait they are that one's)
+  const open = searches?.makes && searches.action === action && !(group && action.waiting) ? { open: { by: searches.id, what: searches.makes, list: searches.opened } } : {}
   // (at work from here on, not only once its money is set aside: giveBackSearches may ask meanwhile)
   if (group) group.running += 1
   let use = action
@@ -559,12 +618,12 @@ export async function chargeMade(entry, make, { usable = Boolean } = {}) {
     try { made = await make(use) } catch (error) { failed = error }
     if (!failed && usable(made) && use.waiting) {
       // (its request has nothing to show yet: this waits with the rest of it)
-      use.waiting.push(entry)
+      use.waiting.push(own || group ? entry : { ...entry, ...open })
       use.spentMicros = (use.spentMicros || 0) + costOf(entry)
       ok = true
       if (!own) group?.entries.push(entry)
     } else if (!failed && usable(made)) {
-      const { costMicros = 0 } = await meter.record(use, use.unpaid ? { ...entry, absorbed: true } : entry)
+      const { costMicros = 0 } = await meter.record(use, use.unpaid ? { ...entry, absorbed: true } : { ...entry, ...open })
       use.spentMicros = (use.spentMicros || 0) + costMicros
       ok = true
       if (!own) group?.entries.push(entry)

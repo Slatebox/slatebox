@@ -313,17 +313,18 @@ for (const worn of [false, true]) test(`the title and the ending taken out ${wor
 
 // The server's own function that keeps a picture found after the presentation was saved, as it stands in methods/presentations.js: it SAVES.
 test('a picture that comes in late is kept in the look, and the steps somebody changed stay as they are in what is saved', async () => {
-  const from = METHODS.match(/\nasync function keepLatePicture\(presentationId, hit\) \{[\s\S]*?\n\}\nasync function pictureKept\([\s\S]*?\n\}\n/)[0]
+  const from = METHODS.match(/\nasync function keepLatePicture\(presentationId, hit, paidBy = null\) \{[\s\S]*?\n\}\nasync function pictureKept\([\s\S]*?\n\}\n/)[0]
   const { asStored, saveDeck } = await import('../web/app/server/methods/presentations.js')
   const rows = { findOneAsync: (where, { fields }) => db.slatePresentations.findOne(where, { projection: fields }) }
   const hit = { url: 'https://example.com/late.jpg', query: 'shop', why: 'the shop', source: 'search' }
-  const uses = { isBakedDeck: bake.isBakedDeck, asStored, SlatePresentations: rows, carryImages, composeDeck, asKept, layoutIds, saveDeck, today: () => '2026-12-28', SAVE_MARK, SAVE_TRIES: 20, savePause: () => null }
+  const uses = { isBakedDeck: bake.isBakedDeck, asStored, SlatePresentations: rows, carryImages, composeDeck, asKept, layoutIds, saveDeck, today: () => '2026-12-28', SAVE_MARK, SAVE_TRIES: 20, savePause: () => null, paidWith: (_row, paidBy) => ({ paidBy }) }
   const late = new Function(...Object.keys(uses), `${from}; return keepLatePicture`)(...Object.values(uses))
   for (const worn of [false, true]) {
     await ready({ worn, direction: (one) => { one.steps[1] = { ...one.steps[1], layout: 'photo', image: { query: 'shop', why: 'the shop' } } } })
     const mine = await changeByHand()
-    await late('deck', hit)
+    await late('deck', hit, 'search-1')
     const row = await db.slatePresentations.findOne({})
+    assert.deepEqual(row.paidBy, ['search-1'], 'it carries the name of the search that paid for it')
     assert.ok(JSON.stringify(row.direction).includes('late.jpg'), 'THE SETUP IS WRONG: the picture was not kept')
     assert.deepEqual(said(row.viewpoints), mine); assert.deepEqual(said((await opened()).viewpoints), mine)
   }

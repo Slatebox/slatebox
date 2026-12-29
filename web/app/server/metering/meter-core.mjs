@@ -12,6 +12,8 @@ import { creditsForEducation } from './education.mjs'
 import { holdAllowance, peoplePerAddressOf } from './allowance.mjs'
 import { DEFAULT_AGENT_ALLOWANCE, SMALL_REQUEST_MICROS, agentAddressKey, countAgentUse, holdAgentAllowance, sharesGuestCount, AGENT_FIELD } from './agent-allowance.mjs'
 import { DEFAULT_ABSORBED, absorbedCapReached } from './absorbed.mjs'
+import { rowsOf } from './open-charges.mjs'
+import { REFUND_WAITS_MS } from './refunds.mjs'
 import { giveBackDrawing, giveBackTry, givenBackMost, takeLoss } from './nothing-made.mjs'
 import { billTerms } from './when-made.mjs'
 import { heldByPlans } from './waiting-plans.mjs'
@@ -278,6 +280,9 @@ export function createMeter({ enabled, io, settings: loadSettings, decide, crede
         model: entry.model, units: entry.usage?.totalTokens ?? 1, costMicros, now: at, settings,
         ...(absorbed && { absorbedFrom: action.route, unmade: entry.unmade === true }),
       }
+      // charged before what it is for is there: noted as open (open-charges.mjs), and closed by delivered()
+      const paid = route === 'free' || route === 'balance'
+      const open = paid && !action.bill && entry.sure !== true && io.closeCharges && (entry.open || action.whole || action.untilShown) ? entry.open ?? { by: action.actionId, what: action.makes ?? null } : null
       let out
       if (absorbed) action.bill?.unanswered()
       if (action.bill && !absorbed) {
@@ -285,10 +290,11 @@ export function createMeter({ enabled, io, settings: loadSettings, decide, crede
         const { event, amounts } = meterEvent(use)
         takeFromHold(action.hold, amounts)
         out = { duplicate: !await action.bill.record(event, amounts, action.hold) }
-      } else out = await recordUsage(io, { ...use, hold: action.hold })
+      } else out = await recordUsage(io, { ...use, hold: action.hold, ...(open && { open: { by: open.by, what: open.what ?? null } }) })
       // its server was frozen so long that its hold was given back (hold-leases.mjs): nothing more is sent for it
       if (action.hold?.freed) action.ceilingMicros = 0
       if (out.duplicate) return { costMicros: 0, absorbed }
+      if (open) (open.list ?? (action.opened ??= [])).push({ ref: entry.ref, rows: rowsOf({ route, payerType: action.payer.type, payerId: action.payer.id, month: monthKey(at), day: dayKey(at) }, action.hold?.keys) })
       await onSpend({ costMicros, route, kind, now: at })
       if (!absorbed && !action.bill) (action.refs ??= []).push({ ref: entry.ref, costMicros })
       return { costMicros, absorbed }
@@ -337,6 +343,18 @@ export function createMeter({ enabled, io, settings: loadSettings, decide, crede
       const settings = await loadSettings()
       const day = await io.get('counters', `global:${dayKey(now())}`)
       return absorbedCapReached({ absorbedMicros: day?.absorbedMicros || 0, dailyMicros: settings.absorbed?.dailyMicros ?? DEFAULT_ABSORBED.dailyMicros })
+    },
+    // What these charges were for is there: they stay (open-charges.mjs). When that can't be written this server tries again, and after
+    // it the call tick looks for itself.
+    async delivered(charges) {
+      if (!charges.length || !io.closeCharges) return
+      const rows = [...new Map(charges.flatMap((one) => one.rows).map((row) => [row.join(), row])).values()]
+      const close = () => io.closeCharges(charges.map(({ ref }) => ref), rows)
+      const again = (n) => (error) => {
+        if (n >= REFUND_WAITS_MS.length) { console.error('[meter] charges could not be closed: the call tick looks whether what they were for is there', error.message); return }
+        io.later?.(() => close().catch(again(n + 1)), REFUND_WAITS_MS[n])
+      }
+      await close().catch(again(0))
     },
     // A drawing that made nothing: its charges, and those of the call that opened it, become Slatebox's (nothing-made.mjs).
     async giveBack({ action = null, opening = null }) {

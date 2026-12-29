@@ -72,7 +72,7 @@ import { confirmWords, customEntryId, isCustomEntryId, isCustomServer, keepChoic
 import { createPlaceMemory, hiddenMemoryStore } from './place-memory.mjs'
 // The plan and layout words: the registry's (a version an administrator published, else the code's).
 import { promptText } from '/server/ai-control/prompts/index.mjs'
-import { giveBackRequest, markNothingMade } from '/server/metering/context.mjs'
+import { delivered, giveBackRequest, markNothingMade } from '/server/metering/context.mjs'
 import { refusalDetails } from '/server/metering/refusal-pay.mjs'
 import {
   checkArguments, checkLayout, checkPlan, checkWrites, excalidrawElements, fitArgs, itemsFromLayout, layoutTool, linksIn, PLAN_LIMITS, planPrompt, planTool, recipeHint, translatePrompt,
@@ -326,7 +326,7 @@ export function createConnectorService({
   fetch, // mcpFetch
   session, // { discover(address, fetch), callTool(address, fetch, { name, args, check }) }
   model, // async ({ feature, tool, system, user, userId, shareId }) -> the tool call's arguments (object), inside the metered request
-  metered = (fn) => fn(), // (fn, { userId, shareId }) runs fn inside one metered AI request (runAIAction)
+  metered = (fn) => fn(), // (fn, { userId, shareId, makes }) runs fn inside one metered AI request (runAIAction)
   applyOperations, // async (principal, { shareId, plan, expectedRevision }, mode) -> { status, body }: an agent's save is a suggestion (202, outcome suggested)
   access, // { forUser(shareId, userId) -> { slate, canRead, canEdit } | null, forToken(principal, shareId) -> same | null, reload(shareId) -> slate }
   firstName, // async (userId) -> string
@@ -1348,7 +1348,7 @@ export function createConnectorService({
         // Pictures come from the same answers the notes do: the last step's (an earlier step's search
         // thumbnails never land beside notes made from what came after).
         return { groups: trimmed.groups, say, entries, shown: finalStep || entries, left, proposals }
-      }, { userId: principal.userId, shareId: slate.shareId })
+      }, { userId: principal.userId, shareId: slate.shareId, makes: { kind: 'agentRun', slateId: slate._id, tokenId: agent.tokenId, runId, keys: `${runId}:` } })
       const left = [...new Set([...result.entries.flatMap((entry) => entry.result.left), ...(result.left || [])])]
       // Pictures the answer carried (image blocks, never an address fetched): cleaned and stored as
       // photos, one photo note each, in their own group before any action cards. Left out ones are said.
@@ -1376,8 +1376,13 @@ export function createConnectorService({
       const actions = []
       let saved = 0
       let dropped = 0
-      // Nothing of it reached the person: not on the slate, and no change made elsewhere. What it cost comes back.
-      const notPlaced = async () => (actions.length || saved || cards.some((card) => card.state === 'done') ? '' : giveBackRequest(paidFor))
+      // Nothing of it reached the person: not on the slate, and no change made elsewhere. What it cost comes back; when something
+      // did, it stays.
+      const notPlaced = async () => {
+        if (!actions.length && !saved && !cards.some((card) => card.state === 'done')) return giveBackRequest(paidFor)
+        await delivered(paidFor)
+        return ''
+      }
       // A person editing meanwhile moves the revision, so a refused save is tried once more against
       // the fresh slate before it is counted as not placed.
       const place = async (item) => {
@@ -1415,6 +1420,7 @@ export function createConnectorService({
         }
       }
       if (dropped) left.push(['The suggestion could not be placed: the slate changed while it was being made. Ask again to try it.', await notPlaced()].filter(Boolean).join(' '))
+      else await delivered(paidFor) // (it is on the slate, or its answer is words)
       // Nothing points at a picture whose note was not placed.
       if (!actions.length && !saved) await forgetPictures()
       const notes = groups.reduce((sum, group) => sum + group.notes.length, 0)

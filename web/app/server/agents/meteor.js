@@ -5,7 +5,7 @@
 import { Meteor } from 'meteor/meteor'
 import { Random } from 'meteor/random'
 import { Mongo } from 'meteor/mongo'
-import { AgentTasks, Comments, Messages, SlateApiTokens } from '../../imports/api/common/models'
+import { AgentSuggestions, AgentTasks, Comments, Messages, SlateApiTokens, SlateOperationRuns } from '../../imports/api/common/models'
 import CONSTANTS from '../../imports/api/common/constants'
 import { agentLabel, firstNameOf } from '../../imports/api/common/agent-label.mjs'
 import { noteRequest } from '../../imports/api/common/note-requests.mjs'
@@ -20,13 +20,18 @@ import { publishShownComments } from '../common/outside-names.mjs'
 import { followReader, tasksReader } from '../common/outside-names-meteor'
 import { modelFor } from '../methods/canvas-conversation'
 import { canStartAI } from '../metering/meteor'
-import { giveBackRequest, runAIAction } from '../metering/context.mjs'
+import { delivered, giveBackRequest, nowMaking, runAIAction } from '../metering/context.mjs'
+import { checkThereWith } from '../metering/open-charges.mjs'
 import { workOn } from '../teams/working-on.mjs'
+import { createRunThere, runKeys } from './run-there.mjs'
 import { OPEN_STATES, SLATEBOX_AGENT, createAgentTasks, publicTask } from './agentTasks.mjs'
 import { createTeammate } from './teammate.mjs'
 import { createDailyCap, createRunQueue, runLimits } from './queue.mjs'
 import { selfHosted } from '../../imports/api/common/own-keys.mjs'
 import { keepSlateReadable } from '../link-protection/live-recheck-meteor'
+
+// a task's or a connected app's answer that was charged, and may have been saved when its server stopped
+checkThereWith('agentRun', createRunThere({ runs: SlateOperationRuns.rawCollection(), suggestions: AgentSuggestions.rawCollection(), tasks: AgentTasks.rawCollection() }))
 
 export const agentTasks = createAgentTasks({ collection: AgentTasks.rawCollection(), newId: () => Random.id() })
 
@@ -85,7 +90,7 @@ export const teammate = createTeammate({
   },
   // AI for an account that may draft (on Cloud: Pro credits and top-ups, through the meter), for a
   // request that reads as prose; typed notes and lines are drawn directly, at no cost.
-  draft: ({ userId, text, board: given, paid = {} }, fn) => workOn({ slateId: given?._id }, async () => {
+  draft: ({ userId, text, board: given, paid = {}, run = null }, fn) => workOn({ slateId: given?._id }, async () => {
     const user = await Meteor.users.findOneAsync(userId)
     const board = given || { nodes: [] }
     const prose = !noteRequest(text) && !plainRequest(board, text, null) && aiQualifies({ canGenerate: await canStartAI(user), message: text })
@@ -93,10 +98,13 @@ export const teammate = createTeammate({
     return runAIAction({ feature: 'workshop', userId, allOrNothing: true }, async (action) => {
       const preview = await fn({ useAI: true, model: modelFor(null, 'agent') })
       paid.request = action
+      // (saved, or held for a yes, only after this: open until then, server/agents/run-there.mjs)
+      if (run) nowMaking({ kind: 'agentRun', ...run, keys: preview.execId ? runKeys(run.tokenId, preview.execId) : null })
       return preview
     })
   }),
   unmade: (paid) => giveBackRequest(paid.request),
+  made: (paid) => delivered(paid.request),
   // The answer goes where the task was asked: the note's comment thread.
   async reply({ task, text }) {
     if (!task.nodeId) return

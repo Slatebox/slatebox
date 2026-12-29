@@ -110,6 +110,7 @@ async function takeOver(io, { paid, counted, now, dailyMicros, trying = false })
   const noted = async () => { owed -= 1; if (!owed) await io.inc(everybody, { givenBackOpen: -1 }).catch(() => {}) }
   let last = Promise.resolve()
   const turn = (fn) => (last = last.then(fn))
+  for (const one of paid) one.gone = !trying
   await Promise.all(paid.flatMap((one) => one.refs.splice(0).map(async (charge) => {
     const out = await refundCharge(io, one, charge, now, { onMarked: noted, turn })
     cost += out.costMicros

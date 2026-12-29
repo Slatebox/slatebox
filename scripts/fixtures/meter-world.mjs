@@ -23,7 +23,7 @@ const tick = () => new Promise(resolve => setImmediate(resolve))
 // (newServer(fault) → { bills, coll }). clock: the moment the meter reads (the personalization allowance's UTC day); NOW unless a test moves it.
 export async function meterWorld({ keys = {}, wallet = null, globalMonth = 0, person = {}, address = null, settings = structuredClone(DEFAULT_METERING), clock = () => NOW, placeOf = undefined, team = null, madeCheck = undefined, fault = null, billClock = clock, makeError = undefined, billsNow = null, freeUsed = false } = {}) {
   const { createMeter } = await import('../../web/app/server/metering/meter-core.mjs')
-  const { guardsPass, debitWithRelease } = await import('../../web/app/server/metering/holds.mjs')
+  const { guardsPass } = await import('../../web/app/server/metering/holds.mjs')
   const stores = { counters: new Map(), wallets: new Map() }
   const events = new Map()
   const waiting = []
@@ -52,15 +52,7 @@ export async function meterWorld({ keys = {}, wallet = null, globalMonth = 0, pe
     // record.mjs
     async insertEvent(event) { await tick(); if (events.has(event.ref)) return false; events.set(event.ref, event); return true },
     async inc(key, fields) { await tick(); add('counters', key, fields) },
-    async debitWallet(walletId, chargeMicros, event, releaseChargeMicros = 0) {
-      await tick()
-      const w = stores.wallets.get(walletId) || { ...emptyWallet() }
-      const out = debitWithRelease(w, chargeMicros, releaseChargeMicros)
-      stores.wallets.set(walletId, out.wallet)
-      if (out.debitedMicros) rows.ledger.set('s' + event.ref, { _id: 's' + event.ref, walletId, type: 'spend', idempotencyKey: 'spend:' + event.ref, amountMicros: -out.debitedMicros, refundableDeltaMicros: out.refundableDeltaMicros })
-      return out
-    },
-    // a charge taken back, once, by the app's own rows (refunds.mjs), each call one database command; later: the tries a test runs itself
+    // the balance's writes, and a charge taken back, once, by the app's own rows (refunds.mjs), each call one database command; later: the tries a test runs itself
     ...createRefundRows({ coll: name => collWith(fault)(name) }),
     later: (fn, ms) => { waiting.push({ fn, ms }) },
   }
@@ -106,7 +98,8 @@ export async function meterWorld({ keys = {}, wallet = null, globalMonth = 0, pe
           const wrong = await fault?.(name, method, args)
           const out = await run()
           if (wrong?.after) throw wrong.after
-          if (wrong?.stop) return new Promise(() => {}) // written, and its server stopped
+          // written, and its server stopped: for good, or until a test lets it go on (stop: a promise)
+          if (wrong?.stop) await (wrong.stop.then ? wrong.stop : new Promise(() => {}))
           return out
         })()
       }

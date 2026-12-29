@@ -57,6 +57,7 @@ export default async function initAIConversation({
   aid,
   uploadedFiles,
   probe = null,
+  opening, // the welcome call that led here (openai.welcome's `opening`)
 }) {
   const aiPrompts = []
   let droppedPrompts = 0
@@ -472,6 +473,7 @@ export default async function initAIConversation({
       },
       prompt: aiPrompts,
       isOnCanvas: true,
+      opening,
     })
 
     if (abort) {

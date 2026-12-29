@@ -47,6 +47,9 @@ export default [
   ['meterHolds', { at: 1 }],
   // refunds that are noted and not through yet (metering/refunds.mjs), which the call tick looks for: only they are in it
   ['meterEvents', { 'backOpen.at': 1 }, { sparse: true }],
+  // charges whose thing isn't there yet (metering/open-charges.mjs), and presentations by the requests that paid for them
+  ['meterEvents', { 'open.at': 1 }, { sparse: true }],
+  ['slatePresentations', { paidBy: 1 }, { sparse: true }],
   // uploads waiting to be removed, by when they are due
   ['uploadRemovals', { dueAt: 1 }],
   // what agents suggested, by the slate (it goes with it) and by the file

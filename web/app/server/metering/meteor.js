@@ -25,7 +25,7 @@ import { recordUsage } from './record.mjs'
 import { absorbedAlerts, givenBackAlert } from './absorbed.mjs'
 import { emptyWallet, spendableMicros } from './ledger.mjs'
 import { createMeter } from './meter-core.mjs'
-import { debitWithRelease, guardFilter } from './holds.mjs'
+import { guardFilter } from './holds.mjs'
 import { METER_RATE_LIMITS, ddpRule } from './limits.mjs'
 import { noteDdpRefusals } from '../limit-refusals.mjs'
 import { addressBucket, bucketDdpLimits, connectionAddress, isProxyAddress } from './client-address.mjs'
@@ -38,6 +38,7 @@ import { GUEST_FEATURES, allowanceUsage } from './allowance.mjs'
 import { AGENT_FEATURES, AGENT_FIELD, agentAddressKey, agentAllowanceSummary, agentTier, agentUsage, checkAgentAllowance, giveBackAgentHold } from './agent-allowance.mjs'
 import { BEAT_MS, createHoldLeases, sweepDeadHolds } from './hold-leases.mjs'
 import { createRefundRows, finishRefunds } from './refunds.mjs'
+import { giveBackOpen } from './open-charges.mjs'
 import { createBills } from './when-made.mjs'
 import { growthPrompt, growthStep } from '../growth/meteor.js'
 import { aiSettings, auxCredential } from '../methods/ai/ai-settings'
@@ -487,28 +488,7 @@ const usageIo = {
   async add(store, key, fields, now = Date.now()) {
     await (store === 'wallets' ? Wallets : MeterTotals).rawCollection().updateOne({ _id: key }, { $inc: fields, $set: { updated: now } }, { upsert: store === 'counters' })
   },
-  async debitWallet(walletId, chargeMicros, event, releaseMicros = 0) {
-    for (let attempt = 0; attempt < 5; attempt++) {
-      const wallet = await Wallets.findOneAsync({ _id: walletId }) || { ...emptyWallet(), _id: walletId }
-      // a wallet being refunded is not debited: Slatebox carries that last moment
-      if (wallet.refunding) return { debitedMicros: 0, exhausted: true, wallet }
-      const out = debitWithRelease(wallet, chargeMicros, releaseMicros)
-      if (!out.debitedMicros && !releaseMicros) return out
-      const changed = await Wallets.rawCollection().updateOne(
-        { _id: walletId, refunding: null, balanceMicros: wallet.balanceMicros, refundableMicros: wallet.refundableMicros, heldMicros: wallet.heldMicros ?? null },
-        { $set: { balanceMicros: out.wallet.balanceMicros, refundableMicros: out.wallet.refundableMicros, heldMicros: out.wallet.heldMicros, updated: Date.now() } },
-      )
-      if (!changed.modifiedCount) continue
-      if (!out.debitedMicros) return out
-      await WalletLedger.rawCollection().insertOne({
-        _id: Random.id(), walletId, type: 'spend', idempotencyKey: 'spend:' + event.ref, amountMicros: -out.debitedMicros,
-        refundableDeltaMicros: out.refundableDeltaMicros, meterEventId: event.ref, note: `${event.kind} (${event.feature})`, created: Date.now(),
-      }).catch(error => { if (error?.code !== 11000) throw error })
-      return out
-    }
-    throw new Error('The balance changed while it was being charged.')
-  },
-  // a charge taken back, once, and finished whatever stops half way (refunds.mjs)
+  // the balance's own writes, and a charge taken back, once, and finished whatever stops half way (refunds.mjs)
   ...createRefundRows({ coll: name => BILL_ROWS[name].rawCollection() }),
   later: (fn, ms) => { setTimeout(() => { fn().catch(error => console.error('[meter] a refund could not be tried again', error.message)) }, ms).unref() },
 }
@@ -1296,7 +1276,9 @@ async function runTicks() {
   const now = Date.now()
   if (!await takeLease(now)) return
   await sweepStaleHolds(now).catch(error => console.error('stale hold sweep failed', error.message))
-  // refunds that a stopped server or a failed write left half way (refunds.mjs)
+  // charges whose server stopped before what they were for was there (open-charges.mjs), and refunds that a stopped server or a
+  // failed write left half way (refunds.mjs)
+  await giveBackOpen(usageIo, now).catch(error => console.error('open charges could not be looked at', error.message))
   await finishRefunds(usageIo, now).catch(error => console.error('refunds could not be finished', error.message))
   if (await HuddleCalls.findOneAsync({ state: 'open' }, { fields: { _id: 1 } })) {
     for (const call of await HuddleCalls.find({ state: 'open' }).fetchAsync()) {

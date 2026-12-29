@@ -41,7 +41,8 @@ import { asksForPages, composePagesDeck } from '../../imports/ui/components/pres
 import { designHere } from '../../imports/api/common/design/flag.mjs'
 import { workshopScenes } from '../../imports/ui/components/presentations/workshopScenes.mjs'
 import req from './ai/req'
-import { giveBackRequest, giveBackSearches, keepActionOpen, markNothingMade, runAIAction, runSearches } from '../metering/context.mjs'
+import { currentAIAction, delivered, giveBackRequest, giveBackSearches, keepActionOpen, markNothingMade, runAIAction, runSearches } from '../metering/context.mjs'
+import { checkThereWith } from '../metering/open-charges.mjs'
 import { workOn } from '../teams/working-on.mjs'
 import { resolveRequestConnection } from './ai/ai-settings'
 import { POINTS_OUTPUT_TOKENS, POINTS_TIME_LIMIT_MS, pointsEstimateMicros, pointsFunctions, pointsLooks, pointsOutline, pointsPrompts } from './presentationPoints.mjs'
@@ -323,8 +324,10 @@ export async function deckPictures(direction, { user, slateShareId, earlier = []
   // pictures were found, and none could be copied into Slatebox: nobody got one of them, so the searches aren't charged
   let request = null, copied = false
   const unused = () => { if (!copied) return giveBackSearches(request) }
+  // (one that came late: the searches stay charged once the presentation is there, and are open until then)
+  const settled = async () => (copied ? costs?.over.then((saved) => (saved ? delivered(request) : null)) : giveBackSearches(request))
   const late = new Set()
-  return runSearches({ feature: 'image-search', kind: 'imageSearch', estimateMicros, userId: user._id }, (group) => (request = group, costs?.searches.push(group), resolveDirectionImages(carried, {
+  return runSearches({ feature: 'image-search', kind: 'imageSearch', estimateMicros, userId: user._id, makes: PRESENTATION }, (group) => (request = group, costs?.searches.push(group), resolveDirectionImages(carried, {
     timeLimitMs,
     max: wanted,
     // Google's, and the open collections where the operator turned them on (methods/images.js); time is left for the copying
@@ -332,14 +335,14 @@ export async function deckPictures(direction, { user, slateShareId, earlier = []
       const given = { query, limit: 5, filter: LICENCE_FILTER, strict: true, careful: true, withinMs: searchMs }
       return own ? searchGoogleThenOwn(given) : searchPictures(given)
     },
-    copy: (link, item) => copyPicture(link, user._id, item).then((url) => { copied ||= Boolean(url); return url }),
+    copy: (link, item) => copyPicture(link, user._id, item).then((url) => { copied ||= Boolean(url); if (request) request.used = copied; return url }),
     generate,
     track: (pending) => { late.add(pending); pending.then(() => late.delete(pending)); return keepActionOpen(pending) },
     onLate,
   }))).then(async (made) => {
     // (one that is still being copied may come late)
     if (!late.size) await unused()
-    else Promise.all(late).then(unused).catch((error) => console.error('[pictures] a search could not be given back yet', error?.message))
+    else Promise.all(late).then(settled).catch((error) => console.error('[pictures] a search could not be given back yet', error?.message))
     return made
   }).catch((error) => {
     // nothing left for Google's: the free ones cost nothing
@@ -349,17 +352,23 @@ export async function deckPictures(direction, { user, slateShareId, earlier = []
   }).then(whole)
 }
 
+// What is charged before its presentation is saved is open until then (metering/open-charges.mjs): the presentation carries the names of
+// the requests that paid for it, written with it, so that it is known to be there when the server stops right after.
+const PRESENTATION = Object.freeze({ kind: 'presentation' })
+checkThereWith(PRESENTATION.kind, async ({ by }) => Boolean(await SlatePresentations.findOneAsync({ paidBy: by }, { fields: { _id: 1 } })))
+const paidWith = (row, names) => ({ paidBy: [...new Set([...(row?.paidBy ?? []), ...names, currentAIAction()?.actionId].filter(Boolean))].slice(-40) })
+
 // A picture that arrived after its deck was saved: kept in the deck (never an orphaned file). → whether it is in it now
-async function keepLatePicture(presentationId, hit) {
+async function keepLatePicture(presentationId, hit, paidBy = null) {
   for (let tries = 0; tries < SAVE_TRIES; tries += 1) {
-    const row = await SlatePresentations.findOneAsync({ _id: presentationId }, { fields: { direction: 1, style: 1, deck: 1, viewpoints: 1, viewpointsManuallyChanged: 1, presentationData: 1, imagesDay: 1, imagesFound: 1, [SAVE_MARK]: 1 } })
-    const kept = row ? await pictureKept(presentationId, await asStored(row), hit, row[SAVE_MARK] ?? null) : false
+    const row = await SlatePresentations.findOneAsync({ _id: presentationId }, { fields: { direction: 1, style: 1, deck: 1, viewpoints: 1, viewpointsManuallyChanged: 1, presentationData: 1, imagesDay: 1, imagesFound: 1, paidBy: 1, [SAVE_MARK]: 1 } })
+    const kept = row ? await pictureKept(presentationId, await asStored(row), hit, row[SAVE_MARK] ?? null, paidBy) : false
     if (kept !== null) return kept
     await savePause(tries)
   }
   return false
 }
-async function pictureKept(presentationId, row, hit, mark) {
+async function pictureKept(presentationId, row, hit, mark, paidBy) {
   // → whether it is in the deck now; null: another save came between (saveDeck), so the deck is read again
   if (!row.direction?.steps) return false
   const direction = carryImages(row.direction, [[hit]])
@@ -369,7 +378,7 @@ async function pictureKept(presentationId, row, hit, mark) {
   // (in a worn style its deck plays, and says whose each line is: those steps stay)
   const viewpoints = isBakedDeck(row.deck) ? null : asKept(row.viewpoints, composeDeck(layout, direction, { style: row.style }).steps, new Set(layoutIds(layout)), row.viewpointsManuallyChanged)
   const found = (row.imagesDay === today() ? Number(row.imagesFound) || 0 : 0) + 1
-  const saved = await saveDeck(presentationId, { direction, ...(viewpoints && { viewpoints }), imagesDay: today(), imagesFound: found }, mark)
+  const saved = await saveDeck(presentationId, { direction, ...(viewpoints && { viewpoints }), imagesDay: today(), imagesFound: found, ...paidWith(row, [paidBy]) }, mark)
   return saved === null ? null : Boolean(saved)
 }
 
@@ -1232,7 +1241,7 @@ const userNameOf = (user) => {
 }
 
 // What a new plan is made with, of the deck before it.
-const DECK_BEFORE = { [SAVE_MARK]: 1, version: 1, automatic: 1, isPublished: 1, viewpointsManuallyChanged: 1, direction: 1, imagesDay: 1, imagesFound: 1, presentationData: 1, viewpoints: 1, 'deck.style': 1, 'deck.steps.sid': 1, 'deck.steps.nodeIds': 1, 'deck.steps.lift': 1, 'deck.steps.layout': 1, 'deck.steps.deep': 1, 'deck.steps.narrative': 1, 'deck.version': 1, showNarrative: 1, hideMenuOnPublish: 1, autoplayOnPublish: 1, layoutKey: 1 }
+const DECK_BEFORE = { [SAVE_MARK]: 1, paidBy: 1, version: 1, automatic: 1, isPublished: 1, viewpointsManuallyChanged: 1, direction: 1, imagesDay: 1, imagesFound: 1, presentationData: 1, viewpoints: 1, 'deck.style': 1, 'deck.steps.sid': 1, 'deck.steps.nodeIds': 1, 'deck.steps.lift': 1, 'deck.steps.layout': 1, 'deck.steps.deep': 1, 'deck.steps.narrative': 1, 'deck.version': 1, showNarrative: 1, hideMenuOnPublish: 1, autoplayOnPublish: 1, layoutKey: 1 }
 // Plan the slate (or refine this person's plan) with the AI, and save the deck. `layout` is the
 // kept layout (presentationRequest.mjs): it is what the AI is sent and what its plan is checked
 // against. The AI's request is the only counted part (runAIAction): a plan it could not make is
@@ -1253,12 +1262,16 @@ async function analyzePresentation(args, user, stored, layout, counted, options)
     let request
     const planned = await counted(estimateMicros)((action) => { request = action; return fn(action) })
     paid.request = request
+    costs.request = request
     return planned
   }
   try {
     const kept = await planAndKeep(args, user, stored, layout, noted, options, costs)
     end(costs.saved)
     await settlePictures(costs)
+    // it is there (or, a preview, handed over): what it cost stays
+    await delivered(paid.request)
+    await Promise.all(costs.searches.map((group) => (group.used ? delivered(group) : null)))
     return kept
   } catch (error) {
     costs.saved = null
@@ -1453,7 +1466,7 @@ async function planAndKeep(args, user, stored, layout, counted, { brief = '', to
       costs,
       onLate: (hit) => {
         late = late.then(async (saved) => {
-          const kept = saved && await keepLatePicture(saved.id, hit).catch(() => false)
+          const kept = saved && await keepLatePicture(saved.id, hit, costs.searches.at(-1)?.id).catch(() => false)
           const bill = costs.pictures.get(hit.url)
           costs.pictures.delete(hit.url)
           if (bill) await settlePicture(bill, Boolean(kept))
@@ -1533,13 +1546,14 @@ async function planAndKeep(args, user, stored, layout, counted, { brief = '', to
   let presentationId
   let version
   let isSaved = !replace // whether this plan is what the presentation holds now: one that somebody changed meanwhile stays theirs
+  const paidBy = (row) => paidWith(row, [costs.request?.actionId, ...costs.searches.filter((group) => group.used).map(({ id }) => id)])
   if (replace) {
     presentationId = replace._id
     version = replace.version
     // (planning takes a while: a scene set on it meanwhile is in it too, and one edited by hand by now stays as it is)
     for (let was = replace; was && !inPlan.left;) {
       const saved = await SlatePresentations.updateAsync({ _id: was._id, [SAVE_MARK]: was[SAVE_MARK] ?? null }, {
-        $set: { [SAVE_MARK]: Random.id(), timestamp: Date.now(), presentationData, name, description, viewpoints: inPlan.viewpoints, direction: inPlan.direction, style, quality, automatic: true, planVersion: PLAN_VERSION, layoutKey, promptsKey: promptsKeyNow, updated: now, imagesDay: today(), imagesFound },
+        $set: { ...paidBy(was), [SAVE_MARK]: Random.id(), timestamp: Date.now(), presentationData, name, description, viewpoints: inPlan.viewpoints, direction: inPlan.direction, style, quality, automatic: true, planVersion: PLAN_VERSION, layoutKey, promptsKey: promptsKeyNow, updated: now, imagesDay: today(), imagesFound },
         // (a deck it kept is the camera a revert left, never a style somebody wore: reusableDeck keeps those)
         $unset: { [HELD_WORDS]: '', deck: '' },
       })
@@ -1566,6 +1580,7 @@ async function planAndKeep(args, user, stored, layout, counted, { brief = '', to
     }
     await openedRows.forgetSlates(slate) // (a blank slate with a presentation shows in My slates: server/slates-opened)
     presentationId = await SlatePresentations.insertAsync({
+      ...paidBy(),
       slateShareId: slate.shareId,
       timestamp: Date.now(),
       version,
@@ -1686,7 +1701,7 @@ method[CONSTANTS.methods.presentations.analyze] = async function analyze(args) {
   const kept = await keptDeck(args, user, layout)
   if (kept) return kept
   // The AI's request is counted like any other (its estimate worked out from its prompt).
-  const counted = (estimateMicros) => (fn) => runAIAction({ feature: 'presentation', estimateMicros, allOrNothing: true }, fn)
+  const counted = (estimateMicros) => (fn) => runAIAction({ feature: 'presentation', estimateMicros, allOrNothing: true, makes: PRESENTATION }, fn)
   return planFlight(`${user._id}:${args.slate.shareId}`, () => workOn(args.slate, () => analyzePresentation(args, user, stored, layout, counted, { inApp: true })), { refining: Boolean(args.refinementMessage) })
 }
 
@@ -1720,7 +1735,7 @@ export async function createPresentationFor({ userId, shareId, brief = '', style
       name: slate.options?.name,
     },
   }
-  const counted = (estimateMicros) => (fn) => runAIAction({ feature: 'presentation', estimateMicros, userId: user._id, allOrNothing: true }, fn)
+  const counted = (estimateMicros) => (fn) => runAIAction({ feature: 'presentation', estimateMicros, userId: user._id, allOrNothing: true, ...(!preview && { makes: PRESENTATION }) }, fn)
   // A draft has no address to share a flight on: two previews of different topics at once are two plans, never one
   // answer handed to both.
   const plan = () => workOn(args.slate, () => analyzePresentation(args, user, stored, layout, counted, { brief, topic, persist: !preview, keyed: false, inApp }))
@@ -1796,7 +1811,7 @@ method[CONSTANTS.methods.presentations.update] = async (args) => {
   try {
     for (let tries = 0; tries < SAVE_TRIES; tries += 1) {
       const got = await updateOnce(args, found)
-      if (got !== CHANGED_BETWEEN) return got
+      if (got !== CHANGED_BETWEEN) { await delivered(found.request); return got }
       await savePause(tries)
     }
     throw stillSaving()
@@ -2132,7 +2147,7 @@ async function updateOnce({
     const counted = async () => {
       if (found.refused) return null
       if (found.counted) return change(false)
-      const other = await workOn({ shareId: existingPresentation.slateShareId }, () => runSearches({ feature: 'image-search', kind: 'imageSearch', allOrNothing: true }, async (group) => {
+      const other = await workOn({ shareId: existingPresentation.slateShareId }, () => runSearches({ feature: 'image-search', kind: 'imageSearch', allOrNothing: true, makes: PRESENTATION }, async (group) => {
         found.request = group
         const other = await change(false)
         // (pictures were found, and none could be used: the search is not charged)
@@ -2151,7 +2166,7 @@ async function updateOnce({
       if (!pictured && mine) { await refusePastCopies(user._id); pictured = await change(true) }
     }
     if (!pictured) throw new Meteor.Error('picture-unavailable', picture.action === 'next' ? 'No other picture was found for this step. Try drawn art instead.' : 'That picture is no longer in this presentation.')
-    Object.assign(updateFields, pictured)
+    Object.assign(updateFields, pictured, found.request && !found.request.gone && paidWith(existingPresentation, [found.request.id]))
     // On the presentation alone: a deck of a style its slate no longer wears (or the camera a revert left) stops playing, the
     // steps just composed with the picture play instead. A deck the slate wears stays: the page wears the picture on it.
     if (isBakedDeck(existingPresentation.deck)) {

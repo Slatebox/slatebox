@@ -30,11 +30,16 @@ export function meterEvent({ ref, payer, actorId, kind, route, feature, model, u
 // never pauses anyone else's free use. Admin totals show both.
 // pool: a Business team's pool (pool.mjs) a call started on: its minutes count on the team's month.
 // absorbedFrom: on the 'absorbed' route, the route the request ran on (free, balance, ...), kept on the event.
+// open: what this use is for isn't there yet: { by, what } (open-charges.mjs). It is noted on the event before anything is taken.
 // unmade: a picture that was not made. The day counts it apart (picturesUnmadeMicros), never toward the ceiling past which
 // nobody's request is tried again (absorbed.mjs).
-export async function recordUsage(io, { payer, actorId, kind, route, feature, units, now, hold = null, pro = false, pool = null, absorbedFrom = null, unmade = false, ...use }) {
+export async function recordUsage(io, { payer, actorId, kind, route, feature, units, now, hold = null, pro = false, pool = null, absorbedFrom = null, unmade = false, open = null, ...use }) {
   const { event, amounts } = meterEvent({ payer, actorId, kind, route, feature, units, now, absorbedFrom, ...use })
   const { month, day } = event
+  if (open) {
+    const { month: monthRow, day: dayRow, global } = hold?.keys ?? {}
+    event.open = { at: now, by: open.by, ...(open.what && { what: open.what }), ...((pro === true || hold?.pro === true) && { pro: true }), ...(monthRow && dayRow && global && { keys: { month: monthRow, day: dayRow, global } }) }
+  }
   if (!await io.insertEvent(event)) return { duplicate: true }
   // an absorbed attempt is not the person's: nothing moves out of their hold
   let released = route === 'absorbed' ? 0 : takeFromHold(hold, amounts)
@@ -52,8 +57,10 @@ export async function recordUsage(io, { payer, actorId, kind, route, feature, un
     const own = ai ? amounts.costMicros : units
     // a hold is taken on the same keys it was set on, even across midnight
     const keys = hold?.keys || { day: `user:${payer.id}:${day}`, month: pool?.id ? `org:${pool.id}:${month}` : `user:${payer.id}:${month}`, global: `global:${month}` }
-    await io.inc(keys.month, { [MONTH_FIELD[kind]]: own, ...(released && { heldAiMicros: -released }) })
-    await io.inc(keys.day, { freeMicros: amounts.costMicros, ...(released && { heldMicros: -released }) })
+    // (one that is open: the row says that it took it, or that it came back already, and then nothing is counted)
+    const take = event.open && io.takeOnce ? (key, fields) => io.takeOnce(key, event.ref, fields, now) : async (key, fields) => { await io.inc(key, fields); return true }
+    if (!await take(keys.month, { [MONTH_FIELD[kind]]: own, ...(released && { heldAiMicros: -released }) })) return { duplicate: true }
+    if (!await take(keys.day, { freeMicros: amounts.costMicros, ...(released && { heldMicros: -released }) })) return { duplicate: true }
     if (onPro) {
       await io.inc(keys.global, { proMicros: amounts.costMicros, [`proByKind.${kind}`]: amounts.costMicros, ...(released && { heldProMicros: -released }) })
       await io.inc(`global:${day}`, { proMicros: amounts.costMicros })

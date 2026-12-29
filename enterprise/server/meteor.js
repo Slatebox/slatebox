@@ -854,7 +854,7 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
     // Integrations are free (owner, 2026-11-26), the agent work they run is not: the meter's refusal
     // (no credits left, no Pro on Cloud) reaches the person with its code, words and pay action.
     model: model(),
-    metered: (fn, { userId, shareId }) => workOn({ shareId }, () => runAIAction({ feature: 'connectors', userId, countsAsDraft: true, allOrNothing: true }, fn)).catch(meterRefusal),
+    metered: (fn, { userId, shareId, makes }) => workOn({ shareId }, () => runAIAction({ feature: 'connectors', userId, countsAsDraft: true, allOrNothing: true, makes }, fn)).catch(meterRefusal),
     applyOperations: agentSave,
     access: { forUser, forToken, reload: (shareId) => Slates.findOneAsync({ shareId }, { fields: { revision: 1 } }) },
     firstName: async (userId) => firstNameOf(await Meteor.users.findOneAsync(userId, { fields: { profile: 1, emails: 1 } })),

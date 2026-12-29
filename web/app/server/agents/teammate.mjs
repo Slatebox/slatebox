@@ -147,7 +147,8 @@ export function doneSummary(preview) {
  * userId): the slate if that account may edit it, else null. draft({ userId, shareId, text }, fn):
  * runs fn({ useAI, model }) inside the meter when the account may draft, else fn({ useAI: false }).
  *   paid: an object the metered request is written on ({ request }); unmade(paid): that request came to nothing after all (its
- *   change was not saved, or the task was canceled), so it costs the person nothing → the words that say so, or ''.
+ *   change was not saved, or the task was canceled), so it costs the person nothing → the words that say so, or ''. made(paid): it is
+ *   saved, answered or held for a yes; run: how to look for that when this server stops before it says so (run-there.mjs).
  * giveBack(userId, planIds, { canceled }): infographics planned for a task that was canceled will not be made (exec/conversation.mjs).
  * reply({ task, text }) answers where the task was asked; notify({ task, text }) tells the asker.
  */
@@ -160,6 +161,7 @@ export function createTeammate({
   presence = null,
   giveBack = async () => {},
   unmade = async () => '',
+  made = async () => {},
   reply = async () => {},
   notify = async () => {},
   // admit(task): null to go ahead, or the sentence that says why this run will not start (the
@@ -243,7 +245,7 @@ export function createTeammate({
       const paid = {}
       let preview
       try {
-        preview = await draft({ userId: claimed.assignedBy, shareId, text: claimed.text, board, paid }, ({ useAI, model }) =>
+        preview = await draft({ userId: claimed.assignedBy, shareId, text: claimed.text, board, paid, run: { taskId: claimed._id, slateId: claimed.slateId, tokenId: principal.tokenId, runId } }, ({ useAI, model }) =>
           conversation.preview({ principal, shareId, board, message: requestText(claimed, useAI), useAI, model, id: requestId() }))
       } catch (error) {
         await finishFailed(claimed, failText(error))
@@ -260,6 +262,7 @@ export function createTeammate({
       if (preview.reply) {
         // The model answered in words and changed nothing.
         const done = await tasks.finish(claimed.slateId, claimed._id, CLAIMANT, 'completed', String(preview.reply).slice(0, 400))
+        await made(paid)
         await report(done, preview.reply)
         outcome = 'done'
         return done
@@ -270,6 +273,7 @@ export function createTeammate({
           summary: `I would ${summary}.`,
           held: { writes: preview.writes, execId: preview.execId, removed: (preview.removed || []).map(({ id, text }) => ({ id, text })), touched: touchedState(board, preview.writes) },
         })
+        await made(paid)
         await step(principal, shareId, 1, 'skipped')
         await report(waiting, `Before I go on: I would ${summary}. Approve or cancel it in Agent tasks.`)
         outcome = 'done'
@@ -279,10 +283,11 @@ export function createTeammate({
       try {
         await save(principal, preview.writes, preview.execId)
       } catch (error) {
-        const free = error?.savedSome ? '' : await unmade(paid)
+        const free = error?.savedSome ? (await made(paid), '') : await unmade(paid)
         await finishFailed(claimed, [failText(error), free].filter(Boolean).join(' '))
         return tasks.load(claimed.slateId, claimed._id)
       }
+      await made(paid)
       await step(principal, shareId, 1, 'done')
       const summary = doneSummary(preview)
       const done = await tasks.finish(claimed.slateId, claimed._id, CLAIMANT, 'completed', claimed.draft ? `Suggested, to keep or discard: ${summary}`.slice(0, 400) : summary)

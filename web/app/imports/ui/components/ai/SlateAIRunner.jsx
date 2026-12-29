@@ -169,6 +169,7 @@ export default function SlateAIRunner({
         },
         aid: currentAIContext?.aid,
         uploadedFiles,
+        opening: resp.opening,
         // One-line transport probe: if a template journey aborts, this line
         // in the abort text says whether the template id survived the server
         // round-trip and whether the client load threw (and why).
@@ -181,14 +182,14 @@ export default function SlateAIRunner({
         // meter offers its way on (Get Pro, top up) and asks again after.
         const text = initResult.abortMessage ||
             'Slatebox could not start this request. Try again from Ask Slatebox.'
-        saidNothing(userMessage, text, { retry: () => draw(resp, userMessage), refusal: initResult.refusal })
+        saidNothing(userMessage, text, { retry: () => drawAgain(resp, userMessage), refusal: initResult.refusal })
         return
       }
       const { entireAIContext } = initResult
       // outstanding requqests will be set to false in AIContentListener.jsx
       setAIContext(entireAIContext)
       onAIContextReady?.(entireAIContext)
-      setDrawing({ shareId: slate.shareId, state: 'drawing', words: userMessage, aid: entireAIContext?.aid, firstNote: initResult.firstNote, ask, retry: () => draw(resp, userMessage) })
+      setDrawing({ shareId: slate.shareId, state: 'drawing', words: userMessage, aid: entireAIContext?.aid, firstNote: initResult.firstNote, ask, retry: () => drawAgain(resp, userMessage) })
     } else if (resp.slateTemplateId && !hasNotes(slate)) {
       // the user wants to see the template but maybe not use it yet...
       try {
@@ -208,17 +209,20 @@ export default function SlateAIRunner({
     }
   }
 
+  // The call that chose the kind of slate belongs to the first drawing alone: with that one it is paid, or goes back.
+  const drawAgain = (resp, words) => draw({ ...resp, opening: undefined }, words)
+
   // What the agent chose to make, drawn; a fault on the way is said, never left as a slate that stays empty.
   async function draw(resp, words) {
     const mine = tries.current
-    setDrawing({ shareId: slate.shareId, state: 'drawing', words, retry: () => draw(resp, words) })
+    setDrawing({ shareId: slate.shareId, state: 'drawing', words, retry: () => drawAgain(resp, words) })
     try {
       await handleWelcome(resp, words)
     } catch (fault) {
       // eslint-disable-next-line no-console
       console.error('The drawing could not be started', fault)
       if (mine !== tries.current) return
-      saidNothing(words, 'Slatebox could not start this drawing.', { retry: () => draw(resp, words) })
+      saidNothing(words, 'Slatebox could not start this drawing.', { retry: () => drawAgain(resp, words) })
     }
   }
 

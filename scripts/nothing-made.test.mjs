@@ -14,9 +14,10 @@ const who = { userId: 'u1', shareId: 's1' }
 let refs = 0
 const spend = (costMicros) => chargeProviderCall({ ref: `call-${refs++}`, costMicros, usage: { totalTokens: 10 }, model: 'm' })
 const settle = () => new Promise((resolve) => setTimeout(resolve, 40))
-const first = (at = who) => runAIAction({ feature: 'welcome' }, async () => { await spend(400); rememberOpening(at) })
+let opened = null // the first call's name, which the page's next call carries
+const first = (at = who) => runAIAction({ feature: 'welcome' }, async () => { await spend(400); opened = rememberOpening(at) })
 const drawing = (calls, { made, at = who }) => runAIAction({ feature: 'generation' }, async () => {
-  takeUpOpening(at)
+  await takeUpOpening({ ...at, id: opened })
   keepActionOpen((async () => { for (const cost of calls) await spend(cost); if (!made) markEmptyDrawing() })())
   return 'started'
 })
@@ -70,7 +71,7 @@ test('something drawn is charged whole, the answers before it that could not be 
 test('a drawing refused before it began gives the first call back, once', async () => {
   const w = await onBalance()
   await first()
-  await Promise.all([giveBackOpening(who), giveBackOpening(who)])
+  await Promise.all([giveBackOpening({ ...who, id: opened }), giveBackOpening({ ...who, id: opened })])
   await giveBackOpening(who)
   assert.equal(w.wallet().balanceMicros, 5_000_000)
   assert.equal(slateboxs(w), 400)
@@ -101,7 +102,7 @@ test('a drawing that stays empty costs nothing, however many there were today, t
 
 // The person pays for one answer, never for two tries.
 const twice = (one, two, { made = true, on = {}, at = who } = {}) => { let may = null; return runAIAction({ feature: 'generation', ...on }, async () => {
-  takeUpOpening(at); await spend(one); may = await mayTryAgain(); if (may) await spend(two); if (!may || !made) markEmptyDrawing() }).then(() => may) }
+  await takeUpOpening({ ...at, id: opened }); await spend(one); may = await mayTryAgain(); if (may) await spend(two); if (!may || !made) markEmptyDrawing() }).then(() => may) }
 const paidBy = (w) => 5_000_000 - w.wallet().balanceMicros
 
 test('a second try that draws: the first one goes back, the slate counts once', async () => {
@@ -221,7 +222,7 @@ test('the server: a charge is taken back by one conditional write, and the balan
   // (restated 2026-12-29: both moved to refunds.mjs, where refund-finished.test.mjs runs them, on a real database too)
   const rows = source('server/metering/refunds.mjs'), meteor = source('server/metering/meteor.js')
   assert.match(rows, /COUNTED = \['free', 'balance'\]/)
-  assert.match(rows, /updateOne\(\{ ref, route: from \}/)
+  assert.match(rows, /updateOne\(\{ ref, route: from, /)
   assert.match(rows, /idempotencyKey: 'giveback:' \+ ref/)
   // the server's own rows, the call tick that finishes what was left
   assert.match(meteor, /\.\.\.createRefundRows\(\{ coll: name => BILL_ROWS\[name\]\.rawCollection\(\) \}\)/)

@@ -219,7 +219,8 @@ test('the server plan is Present\'s: its permission check, its planner and the A
   const source = readFileSync(new URL('../web/app/server/methods/presentations.js', import.meta.url), 'utf8')
   const create = source.slice(source.indexOf('export async function createPresentationFor'), source.indexOf('method[CONSTANTS.methods.presentations.update]'))
   assert.match(create, /await guardPresentation\(shareId, user\._id\)/)
-  assert.match(create, /runAIAction\(\{ feature: 'presentation', estimateMicros, userId: user\._id, allOrNothing: true \}, fn\)/)
+  // (makes: one that is saved is charged as open until it is, metering/open-charges.mjs)
+  assert.match(create, /runAIAction\(\{ feature: 'presentation', estimateMicros, userId: user\._id, allOrNothing: true, \.\.\.\(!preview && \{ makes: PRESENTATION \}\) \}, fn\)/)
   assert.match(create, /analyzePresentation\(args, user, stored, layout, counted, \{ brief, topic, persist: !preview, keyed: false, inApp \}\)/)
   assert.match(create, /styleChange\(row, palette \? \{ id: style, overrides: \{ palette \} \} : \{ id: style \}\)/)
   // The model is chosen for that person: the presentation part's model in Admin → AI control (or their own AI).

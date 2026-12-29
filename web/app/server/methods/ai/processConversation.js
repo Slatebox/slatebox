@@ -22,7 +22,8 @@ import getNounPaths from './getNounPaths'
 import { agentPicturesRefusal } from '../../classroom/outside-search-meteor.js'
 import { UNASKED_CLASS_WORDS } from '../../classroom/outside-search.mjs'
 import { getNormalizedAssistantContent } from './provider.mjs'
-import { drewNothing, keepActionOpen, mayTryAgain, workShown } from '../../metering/context.mjs'
+import { drewNothing, keepActionOpen, mayTryAgain, paidStamp, workSaved, workShown } from '../../metering/context.mjs'
+import { checkThereWith } from '../../metering/open-charges.mjs'
 import {
   asksBack,
   drawsSomething,
@@ -41,6 +42,14 @@ import {
 import { holdsNote, markChanges, PARTLY, picksWordsOrPicture, readLists, shapeOf, wordsNotPictures } from './note-lists.mjs'
 import { outWords } from './abort-words.mjs'
 import { NO_PICTURES_GUEST_WORDS, NO_PICTURES_WORDS, SKIPPED_PICTURE_WORDS, asksForPictures, lastWords, skippedPictureLog, skippedPictureNotes } from './skipped-pictures.mjs'
+
+// What a drawing cost is open until something of it is saved (metering/open-charges.mjs). Its rows carry its request's name (paidStamp),
+// so that it is known to be there when the server stops right after.
+const savedWith = async (shareId, stamp) => Boolean(await AIContent.findOneAsync({ slateShareId: shareId, ...stamp }, { fields: { _id: 1 } })
+  || await Messages.findOneAsync({ slateShareId: shareId, type: CONSTANTS.messageTypes.chat, ...stamp }, { fields: { _id: 1 } }))
+checkThereWith('drawing', ({ by, what }) => savedWith(what.shareId, { paidBy: by }))
+// (the short call that opened it: what its own drawing saved names it, and no later drawing does)
+checkThereWith('opening', ({ by, what }) => savedWith(what.shareId, { openedBy: by }))
 
 const pendingErrors = {}
 let queuePostProcessing = null
@@ -80,7 +89,7 @@ async function saidNothing(aiOpts, { text: why, refusal, skynet = false, answere
     orgId: aiOpts.orgId,
     created: Date.now(),
     abort: true,
-    ...(answered && { answered: true }),
+    ...(answered && { answered: true, ...paidStamp() }),
     // the page that asked hears it too (its feed holds the agent's own rows): it says so where the drawing would be
     ...(!skynet && { aiDerived: true }),
     text,
@@ -225,6 +234,7 @@ async function converse(aiOpts, skynet) {
       defaultShaped: plain || !cleanNode.noun || !!aiOpts.defaultShapes,
       aiDerived: true,
       nouns,
+      ...paidStamp(),
     }
 
     if (
@@ -244,6 +254,7 @@ async function converse(aiOpts, skynet) {
     try {
       // console.log('inserting node for ai content', node)
       await AIContent.upsertAsync({ _id: node._id }, omit(node, '_id'))
+      workSaved()
       // await AIContent.insertAsync(node)
     } catch (err) {
       console.error(`Unable to insert aicontent: ${err}`)
@@ -634,13 +645,14 @@ async function converse(aiOpts, skynet) {
   // from here on something of it is there for the person
   await workShown()
   const tell = (text) => Messages.insertAsync({
+    ...paidStamp(),
     author: `Slatebox AI`,
     timestamp: new Date().valueOf(),
     slateShareId: aiOpts.shareId,
     userId: `ai`,
     text,
     type: CONSTANTS.messageTypes.chat,
-  })
+  }).then((id) => { workSaved(); return id })
   // a first drawing's words are shown once it is on the slate: what breaks off before is given back, words and all
   let words = null
   const nodeDetails = new Set()
