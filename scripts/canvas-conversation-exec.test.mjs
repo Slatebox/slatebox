@@ -462,6 +462,7 @@ test("the agent's rows are given room and their lines their sides, in the previe
     { kind: "connect_nodes", from: { ids: ["work"] }, to: { ids: ["w0", "w1", "w2"] } }]);
   const preview = await conversation.preview({ principal, shareId: "demo", board: structuredClone(world.slate("demo")), message: "Plan the move of our support team to a new help desk", id: REQ, useAI: true, model: fakeModel(program) });
   assert.equal(preview.writes.length, 1);
+  assert.deepEqual([preview.labels, preview.links], [["Workstreams", "Set up", "Move the data", "Train"], 3], "its new lines, given their sides, are no change to anything of theirs");
   const shown = preview.canvas.nodes.find((n) => n.options.id === "w0");
   assert.ok(placed(shown).y - 440 >= 56, `shown at ${placed(shown).y}`);
   await conversation.keep({ principal, writes: preview.writes, execId: preview.execId });
@@ -495,13 +496,15 @@ test("three more notes, asked for later, are kept in the look of the first three
   const ask = async (program, message, id) => {
     const preview = await conversation.preview({ principal, shareId: "demo", board: structuredClone(world.slate("demo")), message, id, useAI: true, model: fakeModel(program.replace("expectedRevision: 0", `expectedRevision: ${world.slate("demo").revision ?? 0}`)) });
     await conversation.keep({ principal, writes: preview.writes, execId: preview.execId });
+    return preview.writes[0].input.plan.operations;
   };
   await ask(day("first", 600, { fontFamily: "Inter", fontSize: 18, borderColor: "#e8c266", borderWidth: 2, textXAlign: "left" }), "Draft three short notes: what a bakery needs on its opening day", REQ);
   const own = { kind: "update_nodes", target: { ids: ["third0"] }, changes: { borderColor: "#ff0000", fontSize: 30 } };
   await ask(drawnBy([...[0, 1, 2].map((i) => ({ ...noteAt(`third${i}`, `third ${i}: something a bakery needs`, 1320, 400 + i * 120, 300, 90), shape: "rectangle" })), own]), "Draft three notes on the third day, the first with a red edge and large words", "C".repeat(17));
   const third = noteById(world.slate("demo").nodes, "third0").options;
   assert.deepEqual([third.borderColor, third.fontSize, third.fontFamily], ["#ff0000", 30, "Inter"], "what the plan sets later stands");
-  await ask(day("second", 960, {}), "Draft three more short notes: what a bakery needs on its second day", "B".repeat(17));
+  const second = await ask(day("second", 960, {}), "Draft three more short notes: what a bakery needs on its second day", "B".repeat(17));
+  assert.deepEqual(second.map((op) => [op.kind, op.style?.fontFamily]), Array(3).fill(["add_nodes", "Inter"]), "made in it, never drawn in another font first");
   const look = (id) => { const o = noteById(world.slate("demo").nodes, id).options; return [o.fontFamily, o.fontSize, o.borderColor, o.borderWidth, o.textXAlign, o.textOffset]; };
   assert.deepEqual(look("first0"), ["Inter", 18, "#e8c266", 2, "left", { x: 4, y: 0 }]);
   for (const id of ["second0", "second1", "second2"]) assert.deepEqual(look(id), look("first0"));

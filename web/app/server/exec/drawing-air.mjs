@@ -111,6 +111,24 @@ export function lookOperations(nodes, before, operations) {
 }
 
 /**
+ * The plan with that look (lookOperations): a new note is made in it, so it is never drawn in another font first and costs the plan no
+ * operation; notes made together that differ in it are given theirs right after the last of the added ones.
+ */
+export function withLook(operations, look) {
+  const of = new Map(), done = new Set()
+  for (const op of look) for (const id of op.target.ids) of.set(id, { ...of.get(id), ...op.changes })
+  const born = operations.map((op) => {
+    const changes = op?.kind === 'add_nodes' && op.ids?.length ? of.get(op.ids[0]) : null
+    if (!changes || (op.count ?? op.ids.length) !== op.ids.length || !op.ids.every((id) => JSON.stringify(of.get(id)) === JSON.stringify(changes))) return op
+    for (const id of op.ids) done.add(id)
+    return { ...op, style: { ...op.style, ...changes } }
+  })
+  const rest = look.map((op) => ({ ...op, target: { ...op.target, ids: op.target.ids.filter((id) => !done.has(id)) } })).filter((op) => op.target.ids.length)
+  const last = born.findLastIndex((op) => op?.kind === 'add_nodes') + 1
+  return [...born.slice(0, last), ...rest, ...born.slice(last)]
+}
+
+/**
  * nodes: the slate as the plan leaves it; before: the ids that were on it. → { room, words }: operations to go after the plan's own, for
  * where its notes and lines stand, and for the air beside its words (the first to go when a plan would become too long)
  */

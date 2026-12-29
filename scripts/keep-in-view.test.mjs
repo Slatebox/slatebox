@@ -97,6 +97,20 @@ async function previewOn(slate) {
   return { show, keep: () => keep(), leave }
 }
 
+test('kept, the lines are laid over the real frame once the preview is gone', async () => {
+  const slate = slateOf(DESKTOP), laid = []
+  const saved = MAP.canvas.nodes.map(({ options }) => `saved-${options.id}`)
+  slate.engine.keepLinesUnderNotes = () => laid.push([...slate.engine.freeNodes()].map((node) => node.id))
+  const page = await previewOn(slate)
+  await page.show(MAP)
+  page.keep()
+  slate.save(MAP.canvas)
+  laid.length = 0
+  await page.show(null)
+  assert.deepEqual(laid.at(-1), ['theirs', ...saved], 'the preview’s notes were gone by then')
+  await page.leave()
+})
+
 for (const [screen, width, start] of [['a desktop', 1440, DESKTOP], ['a phone', 390, PHONE]]) {
   for (const [name, drawing, box] of [['a flyer', FLYER, FLYER_BOX], ['a small map', MAP, MAP_BOX]]) {
     test(`${screen}: ${name} kept stays in view as its preview goes; Discard gives the view back`, async () => {

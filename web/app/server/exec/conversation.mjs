@@ -32,7 +32,7 @@ import { readGiven } from './design-words.mjs'
 import { withinAddresses } from '../common/only-addresses.mjs'
 import { addressesTheyGave } from './addresses.mjs'
 import { designHere } from '../../imports/api/common/design/flag.mjs'
-import { airOperations, lookOperations } from './drawing-air.mjs'
+import { airOperations, lookOperations, withLook } from './drawing-air.mjs'
 import { PLAN_OPERATIONS } from '../infographics/land.mjs'
 import { createDesigns, designFrame, designPages, designProblem, designWarning, fitDesignPlan } from './design-draft.mjs'
 import { isCreditNote as isIconCredits } from '../../imports/api/common/vendor-icons/legend.mjs'
@@ -143,6 +143,7 @@ export function describeWrites(board, writes) {
     if (plainText(after) === plainText(before.get(id))) changes.delete(id)
     else changes.set(id, { id, before: before.get(id), after })
   }
+  const drawn = new Set()
   let links = 0
   for (const { method, input, body } of writes) {
     // a slate may hold several infographics: which page this lays out again, by its title
@@ -164,7 +165,9 @@ export function describeWrites(board, writes) {
       if (before.has(id) && !created.has(id) && !isPictureCredits(id)) removed.set(id, { id, text: before.get(id) })
     for (const id of report.updated || []) if (before.has(id) && !isCreditNote(id)) restyled.add(id)
     links += (report.connected || []).length
-    for (const id of report.connectionsUpdated || []) linesChanged.add(id)
+    // a line drawn here and given its sides in the same go is one of the new ones, not a change to theirs
+    for (const id of report.connected || []) drawn.add(id)
+    for (const id of report.connectionsUpdated || []) if (!drawn.has(id)) linesChanged.add(id)
   }
   for (const id of [...changes.keys(), ...removed.keys()]) restyled.delete(id)
   if (restyled.size) labels.push(`Moves or restyles ${restyled.size} ${restyled.size === 1 ? 'note' : 'notes'}`)
@@ -430,12 +433,11 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
       const before = new Set((board?.nodes || []).map((node) => node.options?.id))
       // (as the save applies it: a role's shape may be larger than what the agent drew)
       const drawn = (operations) => slateAfter(board, [{ ...write, body: { ...write.body, operations } }], write.input.shareId)?.nodes ?? []
-      const own = write.body.operations, last = own.findLastIndex((op) => op?.kind === 'add_nodes') + 1
-      const look = lookOperations(drawn(own), before, own), looked = [...own.slice(0, last), ...look, ...own.slice(last)]
+      const own = write.body.operations, look = lookOperations(drawn(own), before, own), looked = withLook(own, look)
       const { room, words } = airOperations(drawn(looked), before)
       // (a plan holds so many operations: what matters least is left out first)
       const operations = [[...looked, ...room, ...words], [...looked, ...room], [...own, ...room]].find((all) => all.length <= PLAN_OPERATIONS)
-      if (!operations || operations.length === own.length) return writes
+      if (!operations || (operations.length === own.length && !look.length)) return writes
       const input = { ...write.input, plan: { ...write.input.plan, operations } }
       const { body } = await registry.run(principal, 'slates.applyOperations', { ...input, mode: 'preview' })
       return writes.map((one) => (one === write ? { ...write, input, body } : one))

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { slateLineLayout } from 'slateboxjs/lines'
-import { airOperations, lookOperations } from '../web/app/server/exec/drawing-air.mjs'
+import { airOperations, lookOperations, withLook } from '../web/app/server/exec/drawing-air.mjs'
 
 const add = (id, x, y, width, height, more = {}) => ({ kind: 'add_nodes', count: 1, shape: more.shape ?? 'rectangle', ids: [id], text: more.text ?? id, x, y, width, height, style: more.style ?? {} })
 const join = (from, to, style) => ({ kind: 'connect_nodes', from: { ids: [from] }, to: { ids: [to] }, ...(style && { style }) })
@@ -194,4 +194,16 @@ test('a color or a size the plan sets itself stays when it adds another note aft
   assert.deepEqual([at(slate, 'more2').borderColor, at(slate, 'more2').fontSize], ['#e8c266', 18])
   // (a step that names its notes in another way than by id: nothing is guessed)
   assert.deepEqual(lookOperations(apply([one, two], before).nodes, new Set(before.nodes.map((n) => n.options.id)), [one, two, { kind: 'update_nodes', target: { all: true }, changes: { fontSize: 30 } }]), [])
+})
+
+test('a new note is made in the look of the others; notes made together that differ in it get theirs after', () => {
+  const plan = [add('a', 0, 0, 200, 80, { style: { borderWidth: 3 } }), { ...add('b', 0, 0, 200, 80), count: 2, ids: ['b', 'c'] }, { ...add('d', 0, 0, 200, 80), count: 2, ids: ['d', 'e'] }, { kind: 'update_nodes', target: { ids: ['a'] }, changes: { width: 220 } }]
+  const look = [{ kind: 'update_nodes', target: { ids: ['a', 'b', 'c', 'd'] }, changes: { fontFamily: 'Inter' } }, { kind: 'update_nodes', target: { ids: ['a', 'e'] }, changes: { fontSize: 18 } }]
+  const made = withLook(plan, look)
+  assert.deepEqual(made[0].style, { borderWidth: 3, fontFamily: 'Inter', fontSize: 18 })
+  assert.deepEqual(made[1].style, { fontFamily: 'Inter' })
+  assert.deepEqual(made[2].style, {}, 'd and e differ')
+  assert.deepEqual(made.slice(3), [{ ...look[0], target: { ids: ['d'] } }, { ...look[1], target: { ids: ['e'] } }, plan[3]])
+  assert.deepEqual(plan[0].style, { borderWidth: 3 }, 'the plan it was given stays as it was')
+  assert.deepEqual(withLook(plan, []), plan)
 })

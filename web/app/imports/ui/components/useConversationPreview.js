@@ -233,6 +233,8 @@ export default function useConversationPreview(engine, preview, { plainCards = f
         for (const [id, holder] of linked) holder.relationships?.removeAssociation(id)
         for (const [id, node] of owned) if (engine.nodes.one(id) === node) engine.nodes.remove(id)
       })
+      // (kept, the real notes came in over the preview's: the lines, laid over its frame, would stay under the real one)
+      engine.keepLinesUnderNotes?.()
       for (const under of covered) under.style.removeProperty('opacity')
       for (const part of unlined) part.style.removeProperty('visibility')
       linked.clear()
