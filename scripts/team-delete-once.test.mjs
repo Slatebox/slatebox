@@ -229,3 +229,23 @@ test('Team settings while a deletion runs: nothing to press, and it asks again',
   assert.match(page, /if \(implications\?\.deletion !== 'running'\) return undefined\n\s+const again = setTimeout\(\(\) => setImplicationsTry\(\(n\) => n \+ 1\), 5000\)/)
   assert.match(page, /applyAsync\(CONSTANTS\.methods\.organizations\.deleteTeam, \[org\?\._id\], /)
 })
+
+test('Team settings counts the people the team page counts: whoever is invited and never got in is not one of them', async () => {
+  const { memberStatus, teamCounts } = await import('../web/app/imports/ui/components/teams/team-roles.mjs')
+  const mail = (address, verified) => [{ address, verified }]
+  await db.users.insertMany([
+    { _id: 'joined', orgId: 'T', emails: mail('joined@example.com', true) },
+    { _id: 'unconfirmed', orgId: 'T', emails: mail('unconfirmed@example.com', false), services: { password: { bcrypt: 'x' } } },
+    { _id: 'elsewhere', orgId: 'U', teams: [{ orgId: 'U' }, { orgId: 'T' }], emails: mail('elsewhere@example.com', true) },
+    { _id: 'off', orgId: 'T', isDisabled: true, emails: mail('off@example.com', true) },
+    { _id: 'invited', orgId: 'T', emails: mail('invited@example.com', false), services: { password: { enroll: { token: 't' } } } },
+    { _id: 'another', orgId: 'U', emails: mail('another@example.com', true) },
+  ])
+  const implications = await meteor.call('organizations.getCancellationImplications', olga)
+  assert.equal(implications.inTeam, 5)
+  assert.ok(implications.otherUsers >= 4, 'to delete the team, an invited person is still in the way')
+  assert.equal(memberStatus({ emails: mail('invited@example.com', false), isIn: false }).id, 'invited')
+  assert.equal(teamCounts([{ emails: mail('a@example.com', true) }, { emails: mail('b@example.com', false) }]).inTeam, 1)
+  const page = await (await import('node:fs/promises')).readFile(new URL('../web/app/imports/ui/pages/TeamSettings.jsx', import.meta.url), 'utf8')
+  assert.match(page, /const memberCount = implications\?\.inTeam \?\? null/)
+})

@@ -40,6 +40,8 @@ import { deleteSlatesForGood } from '../deleted-slates/meteor'
 import { markTouchedBy } from '../roster/student-marks-meteor'
 import { MAX_TEAMS, TEAM_LIMIT_MESSAGE, activeMemberships, joinUpdate, leaveUpdate, ownerSelector, withMembers } from '../teams/memberships.mjs'
 import { leftTeam, membershipTurnedOn, multiTeam } from '../teams/store'
+import { MEMBER_ROW_FIELDS, inTeam, memberRow } from '../teams/invited-rows.mjs'
+import { teamCounts } from '../../imports/ui/components/teams/team-roles.mjs'
 import { hiddenTeamFields } from '../teams/shown-team.mjs'
 import { singleton } from '../singleton'
 import { isBeingDeleted, isDeletionUnfinished, takeDeletion, whileDeleting } from '../teams/deleting-mark.mjs'
@@ -120,6 +122,8 @@ async function signInAfterTeam(userId, orgId) {
 async function cancellationImplications(user) {
   // the team's other members, whichever team is each one's current one (server/teams)
   const otherUsers = await Meteor.users.find(withMembers(user.orgId, { _id: { $ne: user._id } }), { fields: { _id: 1 } }).fetchAsync()
+  // how many people Team settings says there are: the team page's own number, so nobody who is invited and never got in
+  const everyone = await Meteor.users.find(inTeam(user.orgId), { fields: MEMBER_ROW_FIELDS }).fetchAsync()
   const otherSlates = await Slates.find({ userId: { $in: otherUsers.map((u) => u._id) } }).countAsync()
   // organizations.delete removes the owner's slates in the team (userId + orgId); any others are
   // counted apart, so Team settings can say they are not kept
@@ -151,6 +155,7 @@ async function cancellationImplications(user) {
   const signInAfter = signOn ? await signInAfterTeam(user._id, user.orgId) : null
   return {
     otherUsers: otherUsers.length,
+    inTeam: teamCounts(everyone.map((person) => ({ emails: person.emails, ...memberRow(person, user.orgId) }))).inTeam,
     // the classes they typed in this team that are still open: their students are members until the class ends
     openClasses: await MongoInternals.defaultRemoteCollectionDriver().mongo.db.collection('rosterClasses').countDocuments({ orgId: user.orgId, teacherUserId: user._id, source: 'manual', archivedAt: null }),
     otherTeams,

@@ -388,7 +388,7 @@ export default function TeamSettings() {
     document.getElementById(`team-settings-${active}`)?.focus({ preventScroll: !wide })
   }, [active, wide])
   const integrationsHere = enterpriseState(Meteor.settings).unlocked
-  const memberCount = implications ? implications.otherUsers + 1 : null
+  const memberCount = implications?.inTeam ?? null
   let role = 'Member'
   if (owner) role = 'Owner'
   else if (isTeamAdmin) role = 'Admin'

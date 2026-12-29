@@ -26,6 +26,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
   come in, and a session that ended leaves the app's list.
 - **A small download no longer waits behind somebody's long one.** While a very large slate or a long presentation is being
   made into a file, a PNG or PDF of an ordinary slate is made beside it.
+- **Team settings and the team page say the same number of people.** Whoever is invited and hasn't joined yet no longer counts in Team settings.
 
 ### Changed
 

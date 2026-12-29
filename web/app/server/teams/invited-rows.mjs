@@ -24,7 +24,7 @@
 // }
 
 import { shownProfile } from '../../imports/api/common/person-name.mjs'
-import { membershipsOf } from './memberships.mjs'
+import { asMemberOf, membershipsOf } from './memberships.mjs'
 import { SIGNED_IN } from './unused-account.mjs'
 
 export const EVEN_MS = 1200
@@ -69,7 +69,16 @@ export const GOT_IN_FIELDS = Object.freeze({
 export const gotIn = (user) => user?.emails?.[0]?.verified === true ||
   SIGNED_IN.some((path) => path.split('.').reduce((at, key) => at?.[key], user?.services) !== undefined)
 
-const inTeam = (orgId) => ({ $or: [{ orgId }, { 'teams.orgId': orgId }] })
+/** What memberRow reads of an account. */
+export const MEMBER_ROW_FIELDS = Object.freeze({ orgId: 1, isOrgOwner: 1, teams: 1, isDisabled: 1, ...GOT_IN_FIELDS })
+/** A person as a row of team orgId's page (publications.js teamPeople), and as Team settings counts them. */
+export function memberRow(user, orgId) {
+  const member = asMemberOf(user, orgId)
+  return { orgId, isOrgOwner: member?.isOrgOwner === true, isDisabled: user.isDisabled === true || member?.membershipDisabled === true, isIn: gotIn(user) }
+}
+
+/** The Mongo selector for everybody on team orgId's page, a membership it turned off included, whichever team is their current one. */
+export const inTeam = (orgId) => ({ $or: [{ orgId }, { 'teams.orgId': orgId }] })
 /** Users of orgId who are invited and never got in. */
 export const invitedSelector = (orgId) => ({ $and: [inTeam(orgId), NEVER_IN] })
 

@@ -34,8 +34,8 @@ import {
 import { templateCategories } from './bootstrap/template-categories.mjs'
 import { iconPacksSelector } from './icon-packs/visible.mjs'
 import AuthManager from '../imports/api/common/AuthManager'
-import { GOT_IN_FIELDS, gotIn } from './teams/invited-rows.mjs'
-import { asMemberOf, memberSelector } from './teams/memberships.mjs'
+import { MEMBER_ROW_FIELDS, inTeam, memberRow } from './teams/invited-rows.mjs'
+import { memberSelector } from './teams/memberships.mjs'
 import { TEAM_PEOPLE } from '../imports/api/common/team-people.mjs'
 import { publicationLimit } from './publication-limits.mjs'
 import { publishPeople } from './common/publish-people.mjs'
@@ -54,9 +54,6 @@ import { waitsForNotes } from './learn/waits-for-notes.js'
 // every selector has an index (server/indexes): scripts/publication-bounds.test.mjs and
 // scripts/publication-indexes.test.mjs keep both true.
 
-// Everyone in a team, a membership it turned off included (the team page says so), whichever team is
-// each one's current one (server/teams).
-const inTeam = (orgId) => ({ $or: [{ orgId }, { 'teams.orgId': orgId }] })
 // Who may see a team's people (canViewUsers), and the watch that ends such a list with that right or the team.
 const seesTeamPeople = (userId, orgId) => AuthManager.userHasClaim(userId, [CONSTANTS.claims.canViewUsers._id], undefined, { inTeam: orgId })
 // A refusal is watched too (want false): it ends once the right is there, and the page asks again (a role changed as taken
@@ -450,12 +447,9 @@ Meteor.publish(TEAM_PEOPLE, async function teamPeople() {
   }
   const orgId = user.orgId
   await keepTeamPeople(this, orgId)
-  const row = (doc) => {
-    const member = asMemberOf(doc, orgId)
-    return { orgId, isOrgOwner: member?.isOrgOwner === true, isDisabled: doc.isDisabled === true || member?.membershipDisabled === true, isIn: gotIn(doc) }
-  }
+  const row = (doc) => memberRow(doc, orgId)
   // bounded: one team's people, a few fields each; the row above is all that is sent
-  const handle = await Meteor.users.find(inTeam(orgId), { fields: { orgId: 1, isOrgOwner: 1, teams: 1, isDisabled: 1, ...GOT_IN_FIELDS } }).observeAsync({
+  const handle = await Meteor.users.find(inTeam(orgId), { fields: MEMBER_ROW_FIELDS }).observeAsync({
     added: (doc) => this.added(TEAM_PEOPLE, doc._id, row(doc)),
     changed: (doc) => this.changed(TEAM_PEOPLE, doc._id, row(doc)),
     removed: (doc) => this.removed(TEAM_PEOPLE, doc._id),
