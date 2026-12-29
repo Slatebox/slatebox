@@ -9,6 +9,7 @@
 // Pure: no Meteor, no DOM. scripts/first-view.test.mjs
 import { READABLE_LETTER, START_LETTER } from './finished-view.mjs'
 import { AGENT_MADE_FIELD } from './agent-made.mjs'
+import { slateBoards } from './slate-boards.mjs'
 
 const MARGIN = 50 // the engine's own fit leaves this much
 const EDGE = 28 // round its beginning on a small screen
@@ -71,7 +72,7 @@ export function stillShows(slate, view, canvas) {
 export function firstView(slate, canvas) {
   const options = slate?.options ?? {}
   if (typeof options[AGENT_MADE_FIELD] !== 'string' || !options[AGENT_MADE_FIELD]) return null
-  if (slate.creative?.model || options.openOn || options.made || !(canvas?.width > 1) || !(canvas?.height > 1)) return null
+  if (slateBoards(slate).length || options.openOn || options.made || !(canvas?.width > 1) || !(canvas?.height > 1)) return null
   const notes = notesOf(slate)
   const sizes = notes.filter((note) => note.letter).map((note) => note.letter)
   if (sizes.length < FEW) return null

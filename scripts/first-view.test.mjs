@@ -18,7 +18,10 @@ test('a slate whose words can be read whole opens whole; so do a person\'s own, 
   assert.equal(firstView({ options: {}, nodes: tall }, LAPTOP), null)
   assert.equal(firstView(made(tall, { openOn: 'n1' }), LAPTOP), null)
   assert.equal(firstView(made(tall, { made: { make: 'flyer' } }), LAPTOP), null)
-  assert.equal(firstView({ ...made(tall), creative: { model: { kind: 'workshop' } } }, LAPTOP), null)
+  const board = { kind: 'workshop', workshop: { title: 'Q1 bets', lanes: [], cards: [] } }
+  assert.equal(firstView({ ...made(tall), creative: { model: board } }, LAPTOP), null)
+  // (its first board deleted, another one still there)
+  assert.equal(firstView({ ...made(tall), creative: null, boards: { b2: { revision: 1, model: board, origin: { x: 0, y: 0 } } } }, LAPTOP), null)
   assert.equal(firstView(made(grid(1, 3)), PHONE), null)
   assert.equal(firstView(made(tall), { width: 0, height: 0 }), null)
 })
