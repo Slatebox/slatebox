@@ -34,9 +34,9 @@ export function fitClear(v2, canvas, tools = false, { quiet = true } = {}) {
   return viewOf(v2)
 }
 
-/** Whether somebody is in the middle of something here: typing, a note or a line in hand, a finger or the mouse down, a menu open. */
+/** Whether somebody is in the middle of something here: typing, a note or a line in hand, a finger or the mouse down, a menu open, an agent's changes to decide on. */
 const atWork = (v2, canvas) => handsBusy() || v2.getSelectedNodes?.().length > 0 || Boolean(v2.getSelectedLine?.())
-  || (canvas.contains(document.activeElement) && document.activeElement.matches(typing)) || Boolean(document.querySelector(openMenus))
+  || (canvas.contains(document.activeElement) && document.activeElement.matches(typing)) || Boolean(document.querySelector(`${openMenus}, [data-keep-bar]`))
 const LOOK_AGAIN_MS = 300
 
 export default function useFitClear(v2, canvas) {

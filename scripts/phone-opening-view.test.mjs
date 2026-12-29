@@ -101,7 +101,7 @@ test('the bar that asks about an agent\'s changes moves nothing, not when the co
   assert.equal(clear(), true)
 })
 
-test('what docks at the edge fits an untouched view, but not while somebody types, holds a note, a line or a finger down, or has a menu open: once, afterwards', async (t) => {
+test('what docks at the edge fits an untouched view, but not while somebody types, holds a note, a line or a finger down, has a menu open or is asked by the Keep bar: once, afterwards', async (t) => {
   const up = (box) => { const el = document.body.appendChild(document.createElement('div')); el.getBoundingClientRect = () => box; el.getClientRects = () => [box]; return el }
   const chips = at(12, 64 + 150, 246, 102), send = (type, more = {}) => win.dispatchEvent(new win.Event(type, more))
   const menu = () => document.body.appendChild(Object.assign(document.createElement('div'), { className: 'MuiPopover-root' }))
@@ -112,6 +112,7 @@ test('what docks at the edge fits an untouched view, but not while somebody type
     'a finger down': () => { send('pointerdown'); return () => send('pointerup') },
     'a menu open': () => { const el = menu(); return () => el.remove() },
     'a note being written': field,
+    'the bar asks about an agent\'s changes': (page) => { page.canvas.setAttribute('data-keep-bar', 'on'); return () => page.canvas.removeAttribute('data-keep-bar') },
   }
   for (const [what, start] of Object.entries(doing)) for (const moved of [false, true]) {
     const page = await opened(t, { width: 320, height: 448, notes: WIDE }), before = page.now(), stop = start(page), off = canvasReserve.add(up(chips))
