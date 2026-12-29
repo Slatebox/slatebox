@@ -387,6 +387,7 @@ const everyComponent = {
       workshop: ref('Workshop'),
       boards: { type: 'array', items: object, description: 'Every board on the slate, first (main) first: {id, title, kind, origin, revision} and the same read as workshop. Name one by its id (boardId) in a workshop operation; a slate of several boards requires it.' },
       document: { type: 'object', description: 'include=full: the slate as the engine loads it {options, nodes, shareId}.' },
+      drawing: { type: 'object', description: 'drawn=true: the slate as its canvas shows it {options, nodes, shareId}, its boards\' columns and cards among the notes. To look at, never to save: change a board through its own operations.' },
     },
     ['shareId', 'revision', 'name', 'description', 'url', 'embed', 'embedUrl', 'oembedUrl', 'access', 'brief', 'background', 'bounds', 'nodeCount', 'nodes', 'connections', 'nextCursor', 'comments', 'conversation']
   ),

@@ -19,10 +19,11 @@ export default defineAction({
   mounts: { http: { method: 'GET', path: '/slates/{shareId}', operationId: 'getSlate' } },
   input: {
     type: 'object',
-    properties: { shareId: shareIdInput, include: { type: 'string', enum: ['full', 'suggestions'] }, ...SELECTION_INPUT },
+    properties: { shareId: shareIdInput, include: { type: 'string', enum: ['full', 'suggestions'] }, drawn: { type: 'boolean', description: 'For an app that only shows the slate: true adds drawing.' }, ...SELECTION_INPUT },
     required: ['shareId'],
     additionalProperties: false,
   },
+  heldInputs: ['drawn'],
   output: ref('SlateRead'),
   load: loadSlate(false),
   tool: { name: 'get_slate', core: true, title: 'Read a slate', description: 'Read a slate (a diagram, mind map, plan or board): its notes, lines, boards, comments and revision. An edit names the revision it was made on (expectedRevision).' },

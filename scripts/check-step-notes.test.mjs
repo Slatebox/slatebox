@@ -152,7 +152,7 @@ const inside = (answer) => JSON.stringify(answer, function show(key, value) {
 // the files an answer gave the address of, as text; then they are gone
 const files = async () => { const rows = await db.exportFiles.find({}).toArray(); await db.exportFiles.deleteMany({}); return rows.map((row) => inside({ bytes: Buffer.from(row.bytes) })).join(' ') }
 test('nor does anything a learner\'s page can ask for answer with a word of it', async () => {
-  const more = { 'presentations.setLift': [{ want: 'on' }], 'solids.export': [{ format: 'step', mmPerUnit: 0.1 }, { format: 'glb' }], 'slates.get': [{}, { include: 'full' }, { q: 'quokka', match: 'contains' }, { ids: 'answer' }], 'comments.list': [{}, { noteId: 'answer' }], 'slates.exportMermaid': [{}, { canonical: true }, { styles: true }],
+  const more = { 'presentations.setLift': [{ want: 'on' }], 'solids.export': [{ format: 'step', mmPerUnit: 0.1 }, { format: 'glb' }], 'slates.get': [{}, { include: 'full' }, { drawn: true }, { q: 'quokka', match: 'contains' }, { ids: 'answer' }], 'comments.list': [{}, { noteId: 'answer' }], 'slates.exportMermaid': [{}, { canonical: true }, { styles: true }],
     'exports.slate': ['svg', 'mermaid', 'drawio', 'excalidraw'].map((format) => ({ format })), 'comments.add': [{ noteId: 'answer', text: 'hi' }], 'slates.addPhoto': [{ photo: 'data:image/png;base64,iVBORw0KGgo=' }], 'slates.checkMove': [{ card: 'chip', lane: 'yes' }], 'components.get': [{ id: 'main' }], 'infographics.export': [{ format: 'svg' }, { format: 'pptx' }] }
   // what only a slate with a history gives away: an agent's suggestion for the note, a vote that chose it, its security properties
   const said = 'Quokka sales tripled after the merger', editor = { kind: 'person', userId: 'editor', tokenId: null, tokenName: null, scopes: ['slates:read', 'slates:write'] }
@@ -356,7 +356,7 @@ test('nor do those that need an id: a learner is refused, or answered without a 
 
 test('nor does an agent, a list card, a search, a public slate\'s picture and first paint, or a sign-off', async () => {
   const agent = await agentOf('learner'), page = caller
-  for (const [id, input] of [['slates.get', { include: 'full' }], ['slates.exportMermaid', {}], ['comments.list', {}]]) {
+  for (const [id, input] of [['slates.get', { include: 'full' }], ['slates.get', { drawn: true, limit: 1 }], ['slates.exportMermaid', {}], ['comments.list', {}]]) {
     const { body } = await registry.run(agent, id, { shareId: 'sharequiz', ...input }, {})
     assert.ok(!says(body), id)
     assert.ok(id === 'comments.list' || JSON.stringify(body).includes('Your turn'), id)

@@ -64,6 +64,7 @@
         ],
         "queryParams": [
           "include",
+          "drawn",
           "fields",
           "ids",
           "within",
@@ -92,6 +93,10 @@
               "full",
               "suggestions"
             ]
+          },
+          "drawn": {
+            "type": "boolean",
+            "description": "For an app that only shows the slate: true adds drawing."
           },
           "fields": {
             "type": "string",
@@ -1333,6 +1338,10 @@
           "document": {
             "type": "object",
             "description": "include=full: the slate as the engine loads it {options, nodes, shareId}."
+          },
+          "drawing": {
+            "type": "object",
+            "description": "drawn=true: the slate as its canvas shows it {options, nodes, shareId}, its boards' columns and cards among the notes. To look at, never to save: change a board through its own operations."
           }
         },
         "required": [

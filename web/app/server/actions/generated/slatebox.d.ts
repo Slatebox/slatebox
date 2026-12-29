@@ -13636,6 +13636,8 @@ declare namespace slatebox.slates {
     /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
     shareId: string;
     include?: "full" | "suggestions";
+    /** For an app that only shows the slate: true adds drawing. */
+    drawn?: boolean;
     /** Comma-separated note keys to return (id always comes): any key a write sets, and image and comments. */
     fields?: string;
     /** Comma-separated note IDs: only these notes. */
@@ -16244,6 +16246,8 @@ interface SlateRead {
   boards?: Array<Record<string, unknown>>;
   /** include=full: the slate as the engine loads it {options, nodes, shareId}. */
   document?: Record<string, unknown>;
+  /** drawn=true: the slate as its canvas shows it {options, nodes, shareId}, its boards' columns and cards among the notes. To look at, never to save: change a board through its own operations. */
+  drawing?: Record<string, unknown>;
   [key: string]: unknown;
 }
 

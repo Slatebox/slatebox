@@ -24,6 +24,7 @@ import { leftOutOfRead, readerNotices } from './common/slate-for-reader.mjs'
 import { slateForReader } from '../imports/api/common/makers-words.mjs'
 import { solidsHere } from '../imports/api/common/solids/flag.mjs'
 import { space3dOf } from './common/solid-fields.mjs'
+import { drawnDocument } from './common/drawn-document.mjs'
 
 const LIST = /^[^,]+(,[^,]+)*$/
 export const SELECTION_INPUT = {
@@ -225,6 +226,8 @@ export function createSlateReader({ listComments, findPresentation, appOrigin, e
       })
     }
     if (input.include === 'full') body.document = toSlateDocument(whole)
+    // (a picture of the slate, never the slate: its boards' notes are the boards', and nothing takes it back)
+    if (input.drawn === true) body.drawing = drawnDocument(whole)
     return body
   }
 }

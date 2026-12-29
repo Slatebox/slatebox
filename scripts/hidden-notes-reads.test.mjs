@@ -90,7 +90,7 @@ async function readers() {
   ]
 }
 // what an action asks for beside the slate
-const MORE = { 'slates.get': [{}, { include: 'full' }, { q: 'quokka', match: 'contains' }, { ids: 'answer' }], 'comments.list': [{}, { noteId: 'answer' }], 'slates.exportMermaid': [{}, { canonical: true }, { styles: true }],
+const MORE = { 'slates.get': [{}, { include: 'full' }, { drawn: true }, { q: 'quokka', match: 'contains' }, { ids: 'answer' }], 'comments.list': [{}, { noteId: 'answer' }], 'slates.exportMermaid': [{}, { canonical: true }, { styles: true }],
   'exports.slate': [{ format: 'svg' }, { format: 'mermaid' }, { format: 'drawio' }, { format: 'excalidraw' }], 'comments.add': [{ noteId: 'answer', text: 'hi' }], 'votes.cast': [{ noteId: 'answer', dots: 1 }],
   'slates.checkMove': [{ cardId: 'chip', laneId: 'yes' }], 'components.get': [{ id: 'main' }] }
 const told = (value) => { const text = typeof value === 'string' ? value : JSON.stringify(value, (_k, v) => (Buffer.isBuffer(v) ? v.toString('utf8') : v)) ?? ''; return Object.entries(SECRET).filter(([, words]) => words.test(text)).map(([name]) => name) }
@@ -133,6 +133,15 @@ test('no action that takes a slate gives a reader the words a board still keeps 
   // (slates.view draws the slate as the canvas does: without them for everyone)
   assert.equal(editorsRead.has('slates.view'), false)
   for (const who of ['EDITOR\'s token', 'viewer\'s token']) assert.deepEqual((await ask(reader(who), 'slates.view')).body.warnings, [HELD], `${who} is told once`)
+  // (so is the drawing an app asks slates.get for: nobody's, an editor's and the owner's included, holds the note or a line to it)
+  const drew = []
+  for (const who of people) {
+    const { drawing } = (await ask(who, 'slates.get', { drawn: true })).body ?? {}
+    if (!drawing) continue
+    drew.push(who[0])
+    assert.deepEqual([told(drawing), drawing.nodes.some((node) => node.options.id === 'answer'), drawing.nodes.some((node) => node.options.id === 'card-chip')], [[], false, true], who[0])
+  }
+  for (const who of ['visitor, public slate', 'viewer\'s token', 'commenter\'s token', 'student\'s token', 'EDITOR\'s token', 'OWNER\'s token']) assert.ok(drew.includes(who) || !people.some(([name]) => name === who), `${who} was given no drawing`)
   for (const id of ['slates.get', 'slates.exportMermaid', 'comments.list', 'infographics.get', 'infographics.facts.get', 'security.get']) assert.ok(editorsRead.has(id), `${id} gave an editor nothing to compare with`)
   for (const who of ['visitor, public slate', 'viewer\'s token', 'commenter\'s token']) assert.ok(answered.has(`slates.get ${who}`), `${who} could not read at all`)
   // 3D is on where nobody turned it off (2026-12-25): it is asked here too, and answers without them

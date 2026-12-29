@@ -351,7 +351,7 @@ test('no learner-reachable payload carries an answer: the slate, slates.get, the
   await addRuleByChat(t, t.w, owner)
   await t.run(owner, 'learn.setKey', { keys: { 'k-q1': { lane: 'c2' } } })
   const reader = await t.w.principalFor(['slates:read'], 'other')
-  const read = await t.run(reader, 'slates.get', { include: 'full' })
+  const read = await t.run(reader, 'slates.get', { include: 'full', drawn: true })
   assert.ok(JSON.stringify(read).includes('"quiz"'), 'the check itself is readable')
   assert.doesNotMatch(JSON.stringify(read), LEAK)
   assert.doesNotMatch(JSON.stringify(t.slate()), LEAK, 'the stored slate (what the live document, exports, versions and snapshots are made from)')

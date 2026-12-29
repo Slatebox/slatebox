@@ -76,7 +76,7 @@ const waysTo = (who, id = 'quiz') => ({
   'the slate as it is opened': () => open(who, id),
   'its boards, as they change': () => boards(who, id),
   'the slate a step of a presentation opens': () => meteor.call('presentations.stepSlate', as(who), { shareId: `share${id}` }),
-  ...(who && who !== 'gus' && { 'a program\'s read of it': () => asProgram(who, 'slates.get', { shareId: `share${id}`, include: 'full' }), 'its Mermaid text': () => run(who, 'slates.exportMermaid', { shareId: `share${id}` }) }),
+  ...(who && who !== 'gus' && { 'a program\'s read of it': () => asProgram(who, 'slates.get', { shareId: `share${id}`, include: 'full', drawn: true }), 'its Mermaid text': () => run(who, 'slates.exportMermaid', { shareId: `share${id}` }) }),
 })
 test('each way a reader comes by the quiz sends it as it starts, without the words it keeps back', async () => {
   const gave = {}
@@ -89,6 +89,13 @@ test('each way a reader comes by the quiz sends it as it starts, without the wor
     }
   }
   assert.deepEqual(gave, {})
+})
+
+test('the drawing an app shows a reader has the chips in the tray, wherever its author tried them', async () => {
+  const { drawing } = await asProgram('sue', 'slates.get', { drawn: true }), at = (id) => drawing.nodes.find((node) => node.options.id === id).options
+  const chips = drawing.nodes.map((node) => node.options.id).filter((id) => /^card-chip/.test(id))
+  assert.ok(chips.length)
+  for (const id of chips) assert.ok(at(id).xPos >= at('column-tray').xPos && at(id).xPos < at('column-tray').xPos + at('column-tray').width, id)
 })
 
 test('a graded question on a line: each way sends it with no marker on it, without the words it keeps back', async () => {

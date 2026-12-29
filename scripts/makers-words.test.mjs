@@ -92,7 +92,7 @@ test('an agent reads and shows what its person may have: the brief is null for s
   const w = world(t)
   for (const [reader, may] of READERS) {
     const agent = await w.principalFor(undefined, reader)
-    for (const input of [{ shareId: 'words' }, { shareId: 'words', include: 'full' }]) {
+    for (const input of [{ shareId: 'words' }, { shareId: 'words', include: 'full' }, { shareId: 'words', drawn: true }]) {
       const { body } = await w.registry.run(agent, 'slates.get', input)
       assert.equal(says(body), may, `${reader} ${input.include ?? ''}`)
       assert.equal(body.brief, may ? MARK : null)

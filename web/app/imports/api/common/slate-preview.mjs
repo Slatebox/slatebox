@@ -9,11 +9,14 @@ import { slateBoards } from './slate-boards.mjs'
 // The result is a private copy. It is never saved.
 // `layout(workshop)`: the layout each board is drawn in (a phone's stacked lanes, for the server's first view of a public
 // slate: server/first-load/canvas-shell-board.mjs); left out, each board's own.
-export function slatePreview(slate, { layout } = {}) {
+// `boardNotes(workshop, { origin, style, scope, beside })`: another way to draw a board as notes (server/common/drawn-document.mjs: as
+// its canvas shows it); left out, the engine's plain columns.
+export function slatePreview(slate, { layout, boardNotes } = {}) {
   const preview = structuredClone(slate)
   preview.options = { ...preview.options }
   preview.options.containerStyle = { backgroundColor: '#ffffff', ...preview.options.containerStyle }
   preview.nodes = Array.isArray(preview.nodes) ? preview.nodes : []
+  const notesOf = (workshop, more) => boardNotes?.(workshop, more) ?? workshopToSlate(workshop, { native: true, ...more, ...(layout && { layout: layout(workshop) }) }).nodes
   const model = preview.creative?.model
   if (model?.kind === 'workshop' && model.workshop) {
     try {
@@ -24,11 +27,11 @@ export function slatePreview(slate, { layout } = {}) {
       const beside = own.map(node => node?.options?.id).filter(id => typeof id === 'string')
       // A slate made before the card look draws its cards as it did then (workshop-look.mjs cardsPredateLook).
       const style = workshopStyle(own, { plainCards: cardsPredateLook(slate) })
-      preview.nodes = [...own, ...workshopToSlate(model.workshop, { native: true, origin, style, beside, ...(layout && { layout: layout(model.workshop) }) }).nodes]
+      preview.nodes = [...own, ...notesOf(model.workshop, { origin, style, beside })]
       // A slate of many boards draws each further board where it sits, its notes named in its scope (b2:lane-…).
       for (const board of slateBoards(slate).slice(1)) {
         if (!board.origin) continue
-        try { preview.nodes.push(...workshopToSlate(board.model.workshop, { native: true, origin: board.origin, style, scope: board.id, ...(layout && { layout: layout(board.model.workshop) }) }).nodes) }
+        try { preview.nodes.push(...notesOf(board.model.workshop, { origin: board.origin, style, scope: board.id })) }
         catch { /* A board this build cannot draw is left off the card. */ }
       }
       preview.drawnFromModel = true

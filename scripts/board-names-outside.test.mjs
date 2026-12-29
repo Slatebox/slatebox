@@ -89,7 +89,7 @@ const DOORS = {
   },
   'an export or an agent\'s read of a public slate': async () => {
     await open({ isPublic: true, isPrivate: false })
-    return registry.run({ kind: 'agent', userId: 'eve', tokenId: 'token', scopes: SCOPES }, 'slates.get', { shareId: SHARE, include: 'full' })
+    return registry.run({ kind: 'agent', userId: 'eve', tokenId: 'token', scopes: SCOPES }, 'slates.get', { shareId: SHARE, include: 'full', drawn: true })
   },
   'a library version': async () => snapshotWorkshop((await stored()).creative.model.workshop),
 }
