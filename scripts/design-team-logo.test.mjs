@@ -178,6 +178,17 @@ test('"put our logo on it" puts it on every size at once, and says which one and
   assert.match((await w.ask('put our logo on it')).reply, /There is a logo on it already/)
   assert.equal(readPages(w.nodes()).find((one) => one.id === id).parts.filter((o) => o.image).length, 1)
 })
+test('the logo and another size in one sentence: it waits for one Keep, is on the new page too, and one undo takes both back', async () => {
+  const { w, id } = await talking(), pictures = () => readPages(w.nodes()).filter((page) => page.parts.some((o) => o.image === LOGO.url)).map(({ name }) => name), before = JSON.stringify(w.nodes()), names = () => readPages(w.nodes()).map(({ name }) => name), was = names()
+  const { reply } = await w.ask('put our logo on it and give me a story')
+  assert.match(reply, /Your logo is on .*story.*waits for your Keep\.$/is)
+  assert.equal(JSON.stringify(w.nodes()), before)
+  await w.ask('keep it')
+  assert.deepEqual(names(), [...was, 'Story'])
+  assert.ok(pictures().includes('Story') && pictures().includes(readPages(w.nodes()).find((page) => page.id === id).name), pictures().join(', '))
+  await w.ask('undo that')
+  assert.deepEqual([names(), pictures()], [was, []])
+})
 test('on a slate of another team the chat says why it did not come, offers the file, and nothing is on the page', async () => {
   const some = await talking({ logo: { otherTeam: true } }), before = JSON.stringify(some.w.nodes()), { reply, attach } = await some.w.ask('put our logo on it')
   assert.match(reply, /^This slate belongs to another team, so your team’s logo doesn’t go on it by itself\. Choose the picture file of your logo\./)

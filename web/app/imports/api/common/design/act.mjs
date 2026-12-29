@@ -846,7 +846,7 @@ const ACTS = {
   },
 
   findPicture: ({ input }) => ({ card: 'pictures', props: { query: input.query } }),
-  ownPhoto({ input, page, pages, nodes, logo }) {
+  ownPhoto({ input, page, pages, nodes, logo, newId }) {
     // (the design's own place for a logo, when it has one that is empty)
     const place = input.logo && page.parts.find((o) => o.slot === 'logo' && !o.isLocked)
     // the logo in their team's brand kit goes on at once, with which one it is; without one, or for another, they choose a file
@@ -860,9 +860,10 @@ const ACTS = {
       if (on.lost) return { need: 'logo' }
       // (squeezed in, it would spoil both: it is left off, and talk.mjs looks whether a smaller headline would make room)
       if (on.none) return { need: 'room', say: 'There is no quiet place for your logo here, so I left it off. Take something out, or make some words smaller, and say it again.' }
+      // (its picture is named here: what else a sentence asks for, another size of the page, speaks of it before it is on the slate)
       // (a page out of the library is made one the canvas knows, or the logo is not found on it the next time and stays when the page is moved)
       const stands = pages.filter(({ id }) => on.places.some((one) => one.page === id || (one.into.length && id === page.id)))
-      return { ops: [...stands.flatMap((one) => stampPage(one)), ...on.places.flatMap((one) => photosPlan([{ ...one.photo, alt: 'Logo' }], one).operations)], say: `${on.say} It is “${logo.name}” from your team’s brand kit.${logo.faint ? ' It may be hard to see on that color.' : ''} For another one, press Undo and say “choose a logo file”.` }
+      return { ops: [...stands.flatMap((one) => stampPage(one)), ...on.places.flatMap((one) => photosPlan([{ ...one.photo, alt: 'Logo' }], one).operations.map((op) => (op.kind === 'add_nodes' ? { ...op, ids: [newId()] } : op)))], say: `${on.say} It is “${logo.name}” from your team’s brand kit.${logo.faint ? ' It may be hard to see on that color.' : ''} For another one, press Undo and say “choose a logo file”.` }
     }
     return { card: 'photos', props: { page: page.id, ...(input.behind && { behind: true }), ...(input.logo && { logo: true }), ...(place && { note: place.id }) } }
   },
