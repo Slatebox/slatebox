@@ -76,7 +76,7 @@ test('a server with no calls says so; someone who cannot open the slate learns n
   assert.deepEqual([body.available, body.url], [false, null])
   assert.match(body.message, /administrator/)
   const w = world()
-  await assert.rejects(w.registry.run(agent('stranger'), 'huddle.link', { shareId: 'share1' }), (e) => e.status === 403)
+  await assert.rejects(w.registry.run(agent('stranger'), 'huddle.link', { shareId: 'share1' }), (e) => e.status === 404)
   await assert.rejects(w.registry.run(agent('owner'), 'huddle.link', { shareId: 'nope' }), (e) => e.status === 404)
   await assert.rejects(w.registry.run(agent('owner', []), 'huddle.link', { shareId: 'share1' }), (e) => e.code === 'insufficient_scope')
   assert.deepEqual(w.reads, [])

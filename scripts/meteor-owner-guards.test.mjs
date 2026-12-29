@@ -219,7 +219,7 @@ test('chatActions.run: a card button runs only the card actions; a card action o
   const before = withoutRateWindows()
   for (const who of [STRANGER, OWNER, null]) await assert.rejects(call('chatActions.run', who, 'slates.delete', { shareId: 'drawShare1' }, {}), { error: 'forbidden' })
   await assert.rejects(call('chatActions.run', null, 'presentations.live.start', { shareId: 'drawShare1' }, {}), { error: 'unauthorized' })
-  await assert.rejects(call('chatActions.run', STRANGER, 'presentations.live.start', { shareId: 'drawShare1' }, {}), { error: 'forbidden', reason: 'Slate not found or unavailable.' })
+  await assert.rejects(call('chatActions.run', STRANGER, 'presentations.live.start', { shareId: 'drawShare1' }, {}), { error: 'not_found', reason: 'Slate not found or unavailable.' })
   assert.equal(withoutRateWindows(), before)
   // the owner gets past the slate check (the action then answers for itself: here, no presentation to present)
   let ownerError = null

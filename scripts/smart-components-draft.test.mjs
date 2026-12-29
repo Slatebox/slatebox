@@ -243,7 +243,7 @@ test("refine refused: without slates:write (before any model is asked), on anoth
   const reader = await w.world.principalFor(["slates:read"], "owner");
   await assert.rejects(w.run(reader, "smartComponents.refine", { shareId: made.shareId, words: "Add X." }), (error) => error.status === 403 && error.code === "insufficient_scope");
   const stranger = await w.as("other");
-  await assert.rejects(stranger("smartComponents.refine", { shareId: made.shareId, words: "Add X." }), (error) => error.status === 403 && error.code === "forbidden");
+  await assert.rejects(stranger("smartComponents.refine", { shareId: made.shareId, words: "Add X." }), (error) => error.status === 404 && error.code === "not_found");
   await assert.rejects(w.world.registry.run({ kind: "guest", userId: "gus" }, "smartComponents.refine", { shareId: made.shareId, words: "Add X." }));
   assert.equal(w.chatted.length, 0, "no model asked for any of them");
   assert.deepEqual(w.world.slate(made.shareId).creative.model.workshop.lanes.map((lane) => lane.label), ["Applied", "Phone screen", "Onsite", "Offer"]);

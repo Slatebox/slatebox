@@ -3,15 +3,15 @@
 //
 //   look(shareId) -> { readable: true, name, level, up, notes?, inside? } for a slate the caller may open
 //                    (notes: how many notes it holds; inside: how many other slates its notes open; holds: slateHolds),
-//                    { readable: false } for one that exists but is not theirs to open,
-//                    { trash: true } for one in the caller's trash, null when there is none.
+//                    { trash: true } for one in the caller's trash, null for any other they can't open.
 //
 // The walk follows options.up at most TRAIL_DEPTH steps, stops on a cycle, and stops at the first
 // slate the caller cannot read: that slate is never named. A child the caller cannot read is
-// "Not shared with you" with no name; there is no request-access flow.
+// "Deleted, or not shared with you" with no name; there is no request-access flow.
 import { HOLDS, TRAIL_DEPTH, trailName } from '../../imports/api/common/slate-links.mjs'
 import { delightKindOf } from '../../imports/api/common/delight.mjs'
 import { slateBoards } from '../../imports/api/common/slate-boards.mjs'
+import { sameTime } from '../actions/slate-access.mjs'
 
 const SHARE_ID = /^[A-Za-z0-9_-]{4,64}$/
 export const validShareId = (id) => typeof id === 'string' && SHARE_ID.test(id)
@@ -55,20 +55,24 @@ export async function walkTrail(look, shareId, { depth = TRAIL_DEPTH } = {}) {
   return chain
 }
 
-/** What each linked slate is to the caller: open, not theirs, in their trash, or gone. At most 40. */
+// how many linked slates are looked up side by side
+const AT_ONCE = 10
+
+/** What each linked slate is to the caller: open, in their trash, or none they can open. At most 40. */
 export async function linkedSlates(look, shareIds) {
   const ids = [...new Set((Array.isArray(shareIds) ? shareIds : []).filter(validShareId))].slice(0, 40)
   const out = []
-  for (const shareId of ids) {
-    const at = await look(shareId)
+  const seen = []
+  for (let i = 0; i < ids.length; i += AT_ONCE) seen.push(...await Promise.all(ids.slice(i, i + AT_ONCE).map((id) => look(id))))
+  for (const [i, shareId] of ids.entries()) {
+    const at = seen[i]
     if (at?.readable) {
       // how much is inside it, when the reader counted (the note's hint and its pile)
       const sizes = Object.fromEntries(['notes', 'inside'].filter((k) => Number.isInteger(at[k]) && at[k] >= 0).map((k) => [k, at[k]]))
       out.push({ shareId, state: 'open', name: at.name || '', level: at.level || null, ...sizes, ...(Object.hasOwn(HOLDS, at.holds ?? '') && { holds: at.holds }) })
     }
     else if (at?.trash) out.push({ shareId, state: 'trash' })
-    else if (at) out.push({ shareId, state: 'none' })
-    else out.push({ shareId, state: 'deleted' })
+    else out.push({ shareId, state: 'none' })
   }
   return out
 }
@@ -79,10 +83,13 @@ export async function linkedSlates(look, shareIds) {
  * public architecture slate was refused trail.get (it needs a session) and saw "Slate › Slate".
  */
 export async function trailAnswer(look, { shareId, links = [] } = {}) {
+  const began = performance.now()
   const trail = await walkTrail(look, shareId)
-  if (!trail.length) return { trail: [], links: [] }
   const named = (Array.isArray(links) ? links : []).filter((id) => typeof id === 'string')
-  return { trail, links: await linkedSlates(look, named) }
+  const linked = trail.length ? await linkedSlates(look, named) : []
+  // a slate they can't open takes as long as any other they can't (actions/slate-access.mjs)
+  if (!trail.length || linked.some(({ state }) => state === 'none')) await sameTime(began)
+  return { trail, links: linked }
 }
 
 /**

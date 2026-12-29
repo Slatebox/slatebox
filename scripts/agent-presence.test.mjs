@@ -261,7 +261,7 @@ test("a token that may only read the slate cannot put a pointer on it", async (t
   const reader = await world.principalFor(["slates:read"]);
   await assert.rejects(world.registry.run(reader, "presence.plan", { shareId: "demo", steps: ["Hi"] }), { code: "insufficient_scope" });
   const other = await world.principalFor(["slates:read", "slates:write"], "other");
-  await assert.rejects(world.registry.run(other, "presence.plan", { shareId: "demo", steps: ["Hi"] }), { status: 403 });
+  await assert.rejects(world.registry.run(other, "presence.plan", { shareId: "demo", steps: ["Hi"] }), { status: 404 });
   assert.equal(world.presenceRows.docs.size, 0);
 });
 

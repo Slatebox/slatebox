@@ -93,7 +93,7 @@ test('breadcrumbs for someone signed out: the trail names each slate (no "Slate 
   const answer = await trailAnswer(look, { shareId: 'CF8ZqBZB', links: ['hidden01', 'gone0001'] })
   assert.deepEqual(answer.trail.map(trailLabel), ['Overview — Slatebox', 'System context — Slatebox system', 'Containers — Slatebox system'])
   assert.ok(answer.trail.every((e) => trailLabel(e) !== 'Slate'))
-  assert.deepEqual(answer.links, [{ shareId: 'hidden01', state: 'none' }, { shareId: 'gone0001', state: 'deleted' }])
+  assert.deepEqual(answer.links, [{ shareId: 'hidden01', state: 'none' }, { shareId: 'gone0001', state: 'none' }])
   assert.deepEqual(await trailAnswer(look, { shareId: 'hidden01' }), { trail: [], links: [] })
   // the canvas asks trail.visitor when signed out (trail.get needs a session and refused it)
   assert.equal(CONSTANTS.methods.slates.trailVisitor, 'trail.visitor')

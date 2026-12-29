@@ -129,7 +129,7 @@ test('a preview plans and saves nothing: no id, no link', async () => {
 
 test('the Present button\'s rule: someone who may not edit cannot, a token without slates:write cannot, and nothing is planned', async () => {
   const { registry, agent, asked } = world()
-  await assert.rejects(registry.run(agent('ana'), 'presentations.create', { shareId: 'theirs' }), (error) => error.status === 403)
+  await assert.rejects(registry.run(agent('ana'), 'presentations.create', { shareId: 'theirs' }), (error) => error.status === 404)
   await assert.rejects(registry.run(agent('ana', ['slates:read']), 'presentations.create', { shareId: 'mine' }), { code: 'insufficient_scope' })
   await assert.rejects(registry.run(agent('ana'), 'presentations.create', { shareId: 'nope' }), (error) => error.status === 404)
   // The server's own check (canEditSlate, as Present) refusing is a 403 too.

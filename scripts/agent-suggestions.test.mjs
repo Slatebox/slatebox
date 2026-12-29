@@ -159,7 +159,7 @@ test("people who may edit keep or discard right on the ghost; readers, other peo
   // Someone who cannot edit the slate: refused, by the session rule and by the token rule.
   await assert.rejects(decide(w, person("other"), { decision: "keep", actionId }), { status: 404 });
   const theirs = await w.principalFor(["slates:read", "slates:write"], "other");
-  await assert.rejects(decide(w, theirs, { decision: "discard", actionId }), { status: 403 });
+  await assert.rejects(decide(w, theirs, { decision: "discard", actionId }), { status: 404 });
   w.slate("demo").options.isPublic = true;
   await assert.rejects(decide(w, person("other"), { decision: "keep", actionId }), { status: 403, code: "edit_role_required" });
   const reader = await w.principalFor(["slates:read"]);

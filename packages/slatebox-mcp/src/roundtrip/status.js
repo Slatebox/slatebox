@@ -80,7 +80,7 @@ export async function status(argv, io = {}) {
   out.push(`  Pending:   ${report.pending}`);
   out.push(slates.length ? "  Slates:" : "  Slates:    none yet (they appear when your agent writes a ```mermaid block)");
   for (const s of slates) {
-    out.push(`    ${s.key}  ${s.url ?? "(not drawn)"}  ${s.kind ?? ""}${s.syncable ? "" : " (drawn once per change)"}  ${s.syncedAt ? `synced ${s.syncedAt}` : ""}${s.lastError ? `  last error ${s.lastError}` : ""}${s.deletedByOwner ? "  deleted on Slatebox: not redrawn" : ""}`);
+    out.push(`    ${s.key}  ${s.url ?? "(not drawn)"}  ${s.kind ?? ""}${s.syncable ? "" : " (drawn once per change)"}  ${s.syncedAt ? `synced ${s.syncedAt}` : ""}${s.lastError ? `  last error ${s.lastError}` : ""}${s.deletedByOwner ? "  deleted, or not shared with you any more: not redrawn" : ""}`);
     if (s.previous.length) out.push(`      earlier slates for this key: ${s.previous.length}`);
   }
   io.stdout.write(out.join("\n") + "\n");

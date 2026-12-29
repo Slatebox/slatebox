@@ -187,14 +187,16 @@ const count = (n, one, many) => `${n} ${n === 1 ? one : many}`
 /** What a slate holds besides notes (slates.trail's `holds`), as the label over a linked note says it. */
 export const HOLDS = Object.freeze({ course: 'a course', quiz: 'a quiz', poll: 'a poll', board: 'a board' })
 
+/** A linked slate this person can't open. */
+export const NO_LINKED_SLATE = 'Deleted, or not shared with you'
+
 /**
  * The words shown by a note that opens another slate, on hover and focus: "Components · API — 14 notes,
  * 3 slates inside ›", "Safety check — a quiz ›". Never "0 notes": a slate can hold what is no note. `entry`:
  * slates.trail's answer for the slate; `text`: the note's link words.
  */
 export function drillHint(entry, text = '') {
-  if (entry?.state === 'none') return 'Not shared with you'
-  if (entry?.state === 'deleted') return 'This slate was deleted.'
+  if (entry?.state === 'none') return NO_LINKED_SLATE
   if (entry?.state === 'trash') return 'This slate is in the trash.'
   const name = trailLabel({ name: entry?.name || text, level: entry?.level }) || 'Linked slate'
   const parts = []

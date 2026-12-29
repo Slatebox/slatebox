@@ -8,8 +8,7 @@ import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
 import { refuseWhilePaused } from './slate-operations.mjs'
 import { splitRun } from '../common/run-plan.mjs'
-import { tokenLike } from './principal.mjs'
-import { slateForPage, slateForRead } from './slate-access.mjs'
+import { slateForToken, slateForPage, slateForRead } from './slate-access.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { sharedSaveConditions } from '../methods/native-slate-save.mjs'
 import { privateSlateDocument } from '../private-slate-document.mjs'
@@ -67,9 +66,8 @@ const REPORT = {
 // person in the app as the canvas checks them.
 async function securitySlate(principal, shareId, { deps, inPage }, write) {
   if (principal.kind === 'agent') {
-    const { slate, authorized, access } = await deps.authorizeTokenForSlate(tokenLike(principal), shareId, write)
-    if (authorized) return slateForRead(slate, access, { deps }) // (its tables quote the notes)
-    throw slate ? problem(403, 'forbidden', 'Slate not found or unavailable.') : problem(404, 'not_found', 'Slate not found or unavailable.')
+    const { slate, access } = await slateForToken(principal, shareId, write, deps)
+    return slateForRead(slate, access, { deps }) // (its tables quote the notes)
   }
   const found = await deps.resolveSlateForUser(shareId, principal.userId, { inPage: inPage === true })
   if (!(write ? found?.canEdit : found?.canRead)) throw problem(404, 'not_found', 'Slate not found or unavailable.')

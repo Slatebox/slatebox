@@ -189,8 +189,8 @@ test("every surface: an agent asks, another lists, claims, notes and hands off; 
   assert.equal(assigned.length, 1, "handing to the Slatebox agent starts it");
   // Someone else's private slate: no listing, no asking (the slate's own rule, as for edits).
   const stranger = (await w.mint(undefined, "other")).token;
-  assert.equal((await call("/api/v1/slates/demo/agent-tasks", { token: stranger })).status, 403);
-  assert.equal((await call("/api/v1/slates/demo/agent-tasks", { token: stranger, method: "POST", body: { text: "Sort" } })).status, 403);
+  assert.equal((await call("/api/v1/slates/demo/agent-tasks", { token: stranger })).status, 404);
+  assert.equal((await call("/api/v1/slates/demo/agent-tasks", { token: stranger, method: "POST", body: { text: "Sort" } })).status, 404);
 });
 
 test("the panel's methods: a person asks (the Slatebox agent starts) and only an editor may; a guest cannot ask", async (t) => {

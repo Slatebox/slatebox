@@ -4,6 +4,7 @@ import { announced, answerUnread, bodyPlace, limitBytes } from './body-places.mj
 import { requestAddress, requestBucket } from '../metering/client-address.mjs'
 import { ActionError, errorBody, problem, requestFault } from './errors.mjs'
 import { pathParams } from './registry.mjs'
+import { refusalForHook } from './older-hook.mjs'
 import { buildOpenApi } from './openapi.mjs'
 import { buildServedClient } from './client-render.mjs'
 import { inClient, inReference } from './studio-gate.mjs'
@@ -129,7 +130,7 @@ export function publicHeaders(res, action) {
 /** What GET /api/v1 answers: where the API's description, the MCP server and the docs are. */
 export const API_INDEX = Object.freeze({ openapi: '/api/v1/openapi.json', mcp: '/mcp', docs: 'https://docs.slatebox.com' })
 
-export function mountHttp(app, registry, { express, authenticate, forwardedCount, onAgentCall = null, origin = null, withPlace = bodyPlace }) {
+export function mountHttp(app, registry, { express, authenticate, forwardedCount, onAgentCall = null, origin = null, withPlace = bodyPlace, trash = null }) {
   const router = express.Router()
   const openApi = buildOpenApi(registry) // a bad schema stops the server at start
   // The base URL answers what is here (claims P2-8, 2026-12-13): agents probe /api/v1 first, and it was a 404.
@@ -178,6 +179,7 @@ export function mountHttp(app, registry, { express, authenticate, forwardedCount
       // A public read's refusal is readable from another origin too (it is never cached).
       if (action.publicCache && !req.get('authorization')) res.setHeader('Access-Control-Allow-Origin', '*')
       let principal = null
+      const began = performance.now()
       try {
         principal = await authenticate(req)
         // A request that sends no credentials at all may read what a visitor may (a public
@@ -199,7 +201,7 @@ export function mountHttp(app, registry, { express, authenticate, forwardedCount
         if (error.unread) return next(error)
         setRateHeaders(res, error.meta?.rateLimit)
         if (error.meta?.execHeld) res.setHeader('Slatebox-Exec-Held', error.meta.execHeld)
-        return sendError(res, error)
+        return sendError(res, await refusalForHook(error, { req, principal, began, trash }))
       }
     })
     async function answer(principal, req, res) {

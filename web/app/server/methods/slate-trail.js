@@ -37,12 +37,10 @@ function lookFor(principal, { inPage = false } = {}) {
     if (agent) {
       const { slate, authorized, access } = await apiTokenService.authorizeTokenForSlate(tokenLike(principal), shareId, false).catch(() => ({}))
       if (slate && authorized) answer = seen(slate, Boolean(access?.canEdit))
-      else if (slate) answer = { readable: false }
     } else {
-      if (user === undefined) user = principal?.userId ? await Meteor.users.findOneAsync({ _id: principal.userId }) : null
-      const opened = await openSlateRole(slateOpenStores, shareId, user, { inPage }).catch(() => null)
+      user ??= Promise.resolve(principal?.userId ? Meteor.users.findOneAsync({ _id: principal.userId }) : null)
+      const opened = await openSlateRole(slateOpenStores, shareId, await user, { inPage }).catch(() => null)
       if (opened?.slate && opened.accessLevel && opened.accessLevel !== 'NONE') answer = seen(opened.slate, opened.accessLevel === 'EDIT')
-      else if (await Slates.findOneAsync({ shareId }, { fields: { _id: 1 } })) answer = { readable: false }
     }
     if (!answer && principal?.userId && !agent) {
       const trashed = await trash.lookup({ userId: principal.userId, kind: 'user' }, shareId).catch(() => null)

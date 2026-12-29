@@ -21,8 +21,12 @@ export const slateForRead = async (slate, access, { deps }) => (deps.checkCopies
 // byProjectLink: the action also takes the project link the page was opened with (ctx.projectKey, server/actions/ddp.mjs).
 export const loadSlateForCaller = (write, { byProjectLink = false } = {}) => async (principal, input, ctx) => {
   if (principal.kind !== 'person') return loadSlate(write)(principal, input, ctx)
+  const began = performance.now()
   const found = await ctx.deps.resolveSlateForUser(input.shareId, principal.userId, { projectKey: byProjectLink ? ctx.projectKey : null, inPage: byProjectLink && ctx.inPage === true })
-  if (!found?.slate || !found.canRead) throw problem(404, 'not_found', 'Slate not found or unavailable.')
+  if (!found?.slate || !found.canRead) {
+    await sameTime(began)
+    throw problem(...NOT_THERE)
+  }
   if (write && !found.canEdit) throw problem(403, 'forbidden', 'Slate not found or unavailable.')
   ctx.access = { canEdit: Boolean(found.canEdit), isOwner: found.slate.userId === principal.userId, role: found.canEdit ? 'EDIT' : found.role || 'VIEW', ...(found.canEdit && { cameBy: input.shareId }) }
   if (ctx.inPage !== true) return slateForRead(found.slate, ctx.access, ctx)
@@ -32,23 +36,31 @@ export const loadSlateForCaller = (write, { byProjectLink = false } = {}) => asy
 // What asks the Slatebox agent, asked by someone who has the slate open by a project's link and no right of their own on it.
 export const ownRightRequired = () => problem(403, 'own_right_required', 'Only people this project is shared with by name can ask Slatebox for this.')
 
+// How long a refusal takes at least: finding no slate is quicker than finding one and asking who may open it.
+export const SAME_ANSWER_MS = 150
+export const sameTime = (began, ms = SAME_ANSWER_MS) => new Promise((resolve) => setTimeout(resolve, Math.max(0, ms - (performance.now() - began))))
+const NOT_THERE = [404, 'not_found', 'Slate not found or unavailable.']
+
+/**
+ * The slate a caller may read, or write: { slate, access }. Refused, everybody reads one answer after the same time for a slate
+ * they can't open. Where they may read the slate and only not change it, 403.
+ */
+export async function slateForToken(principal, shareId, write, deps) {
+  const began = performance.now()
+  const { slate, authorized, access } = await deps.authorizeTokenForSlate(tokenLike(principal), shareId, write)
+  if (authorized) return { slate, access }
+  if (slate && access?.role) throw problem(403, 'forbidden', 'Slate not found or unavailable.')
+  await sameTime(began)
+  // A visitor reads public slates only, and is asked for a token for any other.
+  if (principal.kind === 'visitor') throw problem(401, 'unauthorized', 'A valid Slatebox API token is required.')
+  throw problem(...NOT_THERE)
+}
+
 export const loadSlate = (write) => async (principal, input, ctx) => {
-  const { slate, authorized, access } = await ctx.deps.authorizeTokenForSlate(
-    tokenLike(principal),
-    input.shareId,
-    write
-  )
-  if (authorized) {
-    ctx.access = access
-    ctx.stored = slate
-    return slateForRead(slate, access, ctx)
-  }
-  // A visitor reads public slates only, and learns nothing about any other.
-  if (principal.kind === 'visitor')
-    throw problem(401, 'unauthorized', 'A valid Slatebox API token is required.')
-  throw slate
-    ? problem(403, 'forbidden', 'Slate not found or unavailable.')
-    : problem(404, 'not_found', 'Slate not found or unavailable.')
+  const { slate, access } = await slateForToken(principal, input.shareId, write, ctx.deps)
+  ctx.access = access
+  ctx.stored = slate
+  return slateForRead(slate, access, ctx)
 }
 
 /**
@@ -58,12 +70,16 @@ export const loadSlate = (write) => async (principal, input, ctx) => {
  * (export-files.mjs); loadSlateForCaller says it too.
  */
 export const loadSlateForFile = async (principal, input, ctx) => {
+  const began = performance.now()
   try {
     return await loadSlate(false)(principal, input, ctx)
   } catch (refused) {
     if (principal.kind !== 'person' || ![403, 404].includes(refused?.status) || !ctx.deps.resolveSlateForUser) throw refused
     const found = await ctx.deps.resolveSlateForUser(input.shareId, principal.userId)
-    if (!found?.slate || !found.canEdit) throw refused
+    if (!found?.slate || !found.canEdit) {
+      await sameTime(began, 2 * SAME_ANSWER_MS)
+      throw refused
+    }
     ctx.access = { canEdit: true, isOwner: found.slate.userId === principal.userId, role: 'EDIT', cameBy: input.shareId }
     return slateForRead(found.slate, ctx.access, ctx)
   }

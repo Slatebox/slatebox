@@ -50,7 +50,7 @@ function world() {
     authorizeTokenForSlate: async (token, shareId, write) => {
       const access = await resolve(shareId, token.userId)
       const authorized = Boolean(access && (!write || access.canEdit))
-      return { slate: shareId === 'share1' ? slate : null, authorized, access }
+      return { slate: shareId === 'share1' ? slate : null, authorized, access: { role: access?.accessLevel || null, canEdit: Boolean(access?.canEdit) } }
     },
     latestPresentation: async (shareId, userId) => (userId === 'owner' ? deck : null),
     publishedPresentation: async () => null,

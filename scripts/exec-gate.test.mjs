@@ -228,5 +228,5 @@ test("every call is the caller's own: scope and slate access come from the regis
   assert.equal(denied.error.code, "insufficient_scope");
   const stranger = await world.principalFor(["slates:read", "slates:write"], "other");
   const theirs = gate.newContext({ execId: uuid(), principal: stranger, surface: "api", codeSha256: sha("c"), intent: "i" });
-  assert.equal((await gate.call(theirs, { seq: 1, method: "slates.get", input: { shareId: "demo" } })).error.code, "forbidden");
+  assert.equal((await gate.call(theirs, { seq: 1, method: "slates.get", input: { shareId: "demo" } })).error.code, "not_found");
 });

@@ -171,14 +171,14 @@ test('walkTrail: top first, stops at a cycle, the depth cap, and the first slate
   assert.deepEqual(await walkTrail(world(secret), '../etc'), [])
 })
 
-test('linkedSlates: open, not shared with you (no name), in the trash, deleted', async () => {
+test('linkedSlates: open, in the trash, or none they can open (no name)', async () => {
   const rows = { open1: { readable: true, name: 'Open', level: 'Components' }, shut1: { readable: false, name: 'Secret' }, bin01: { trash: true } }
   const got = await linkedSlates(world(rows), ['open1', 'shut1', 'bin01', 'gone1', 'open1', 'bad id!'])
   assert.deepEqual(got, [
     { shareId: 'open1', state: 'open', name: 'Open', level: 'Components' },
     { shareId: 'shut1', state: 'none' },
     { shareId: 'bin01', state: 'trash' },
-    { shareId: 'gone1', state: 'deleted' },
+    { shareId: 'gone1', state: 'none' },
   ])
 })
 
@@ -209,7 +209,7 @@ test('the app: the server keeps up and level (a page\'s save never sets them), a
   assert.match(canvas, /if \(t\.length < 2\) return\s+event\.preventDefault\(\)\s+event\.stopPropagation\(\)[\s\S]{0,260}!== \(slate\.current\?\.shareId \?\? id\)\) return\s+openSlateRef\.current\?\.\(t\[t\.length - 2\]\.shareId\)/)
   // the phone's sheet: the tap's own mouse events (on its backdrop, ~20 ms later) closed it at once
   assert.ok(canvas.includes('linkSheetAt.current = Date.now()') && canvas.includes('Date.now() - linkSheetAt.current >= SHEET_SETTLE_MS'), 'the sheet outlives the tap that opened it')
-  for (const words of ['aria-label="Slate trail"', 'Not shared with you', 'This slate was deleted.', 'This slate is in the trash.', 'Linked slates (', 'Back to ', '(Alt+↑)', '>Open<']) assert.ok(trail.includes(words), words)
+  for (const words of ['aria-label="Slate trail"', 'NO_LINKED_SLATE', 'This slate is in the trash.', 'Linked slates (', 'Back to ', '(Alt+↑)', '>Open<']) assert.ok(trail.includes(words), words)
   assert.ok(!/\bAI\b/.test(trail), 'agent, not AI')
 })
 

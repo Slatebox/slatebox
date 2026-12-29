@@ -273,7 +273,7 @@ test("comments: anyone who may open the slate reads, adds and resolves; only the
   assert.equal(comments.length, 0);
 
   await assert.rejects(registry.run(agent("ana"), "comments.add", { shareId: "pub", noteId: "nope", text: "x" }), { code: "not_found" });
-  await assert.rejects(registry.run(agent("ana"), "comments.list", { shareId: "priv" }), (error) => error.status === 403);
+  await assert.rejects(registry.run(agent("ana"), "comments.list", { shareId: "priv" }), (error) => error.status === 404);
   await assert.rejects(registry.run(agent("ana", ["slates:read"]), "comments.add", { shareId: "pub", noteId: "p1", text: "x" }), { code: "insufficient_scope" });
 });
 

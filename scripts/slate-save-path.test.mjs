@@ -223,8 +223,8 @@ test("an agent changes its person's slate settings over HTTP; a token without sl
   assert.equal(env.events.docs().at(-1).actor.kind, "agent", "saved as the agent, by the save core");
   // another person's agent: the token's slate rule refuses it, and nothing is saved
   const other = await patch("stranger", { aiConversation: { active: true } });
-  assert.equal(other.status, 403);
-  assert.equal(other.body.error.code, "forbidden");
+  assert.equal(other.status, 404);
+  assert.equal(other.body.error.code, "not_found");
   // a token without slates:write
   const reader = { kind: "agent", userId: "owner", tokenId: "token-reader", tokenName: "Reader", scopes: ["slates:read"] };
   await assert.rejects(env.registry.run(reader, "slates.updateSettings", { shareId: "share1", welcomeAid: "aid-9" }), (error) => error.status === 403 && error.code === "insufficient_scope");

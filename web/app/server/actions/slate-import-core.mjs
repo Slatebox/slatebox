@@ -3,7 +3,7 @@
 // the save, and one operation run per plan so open canvases draw the import as an agent's edit.
 import { problem } from './errors.mjs'
 import { splitRun } from '../common/run-plan.mjs'
-import { tokenLike } from './principal.mjs'
+import { slateForToken } from './slate-access.mjs'
 import { sharedSaveConditions } from '../methods/native-slate-save.mjs'
 import { privateSlateDocument } from '../private-slate-document.mjs'
 import { slatePreview } from '../../imports/api/common/slate-preview.mjs'
@@ -19,11 +19,7 @@ import { receiptWith, undoRecord } from './slate-undo-record.mjs'
 // a person in the app as the canvas checks them (resolveSlateForUser).
 // inPage: a page asks, so an edit link of the slate's project counts too.
 export async function editableSlate(principal, shareId, deps, { inPage = false } = {}) {
-  if (principal.kind === 'agent') {
-    const { slate, authorized } = await deps.authorizeTokenForSlate(tokenLike(principal), shareId, true)
-    if (authorized) return slate
-    throw slate ? problem(403, 'forbidden', 'Slate not found or unavailable.') : problem(404, 'not_found', 'Slate not found or unavailable.')
-  }
+  if (principal.kind === 'agent') return (await slateForToken(principal, shareId, true, deps)).slate
   const found = await deps.resolveSlateForUser(shareId, principal.userId, { inPage: inPage === true })
   if (!found?.canEdit) throw problem(404, 'not_found', 'Slate not found or unavailable.')
   return found.slate

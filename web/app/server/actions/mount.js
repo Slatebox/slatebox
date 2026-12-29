@@ -644,6 +644,8 @@ export function mountActions(app) {
     onAgentCall: countApiCall,
     // the served OpenAPI document's servers: this server's own address (self-hosted ones too)
     origin: () => Meteor.settings.public?.baseUrl || Meteor.absoluteUrl(),
+    // an older diagram hook hears of its person's own slate in the trash (older-hook.mjs)
+    trash,
   })
   // A public slate's Mermaid as plain text: /slates/<id>.mmd and .md.
   mountMermaidFiles(app, registry)

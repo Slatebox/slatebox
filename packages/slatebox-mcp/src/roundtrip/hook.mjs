@@ -47,7 +47,11 @@ function readVersion() {
   return "0.0.0";
 }
 export const VERSION = readVersion();
-export const USER_AGENT = `slatebox-mcp/${VERSION} roundtrip`;
+// "roundtrip/2": reads a 404 as "deleted, or not shared with you any more" and looks again later. The server answers a hook
+// without the 2 in the words it knows (web/app/server/actions/older-hook.mjs).
+export const USER_AGENT = `slatebox-mcp/${VERSION} roundtrip/2`;
+/** How long a slate that wasn't there is left alone at a prompt, before it is looked for again. */
+export const LOOK_AGAIN_MS = 10 * 60_000;
 
 // ---------------------------------------------------------------------------------------------
 // Mermaid in Markdown: a line-based CommonMark fence reader.
@@ -659,15 +663,17 @@ export async function stopWorker(job, { fetchImpl = globalThis.fetch, env = proc
 
 async function upsert({ origin, token, state, entry, w, fetchImpl, noTouched, root, onImport, onNoTouched }) {
   const sha = sha256(w.mermaid);
-  // A slate the owner deleted is not redrawn, unless the agent, told so, names it again with
-  // %% slate: <key> (as the note says to when the person asks for it back): then a new slate.
-  if (entry?.deletedByOwner && !(entry.deletedReported && w.named)) return { entry: {} };
+  // deletedByOwner: the slate was deleted, or isn't shared with this person any more (the server says the same of both). It is
+  // looked for again with every diagram and drawn on once it is there. It gets a new slate only when the agent, told so, names
+  // it with %% slate: <key> (as the note says to when the person asks for it back).
+  const gone = Boolean(entry?.shareId && entry.deletedByOwner);
   if (entry?.shareId && !entry.deletedByOwner && entry.sha === sha && !entry.lastError) return { entry: {} };
   const repoName = String(state.repoKey ?? "").split("/").pop() || "repo";
   const name = (state.names === "topic" ? w.topic : `${repoName} · ${w.topic}`).slice(0, 200);
   const idem = (shareId, revision) => "rt-" + sha256(`${state.repoKey}|${w.key}|${shareId ?? ""}|${revision ?? ""}|${sha}`);
   const signal = () => AbortSignal.timeout(8000);
-  const fail = (code, message) => ({ entry: { lastError: { code: code || "failed", message: String(message || "").slice(0, 300), at: nowIso() } } });
+  const back = gone && { deletedByOwner: false, deletedReported: false };
+  const fail = (code, message) => ({ entry: { ...back, lastError: { code: code || "failed", message: String(message || "").slice(0, 300), at: nowIso() } } });
   const transient = (status) => status === 429 || status >= 500;
 
   const create = async () => {
@@ -692,11 +698,18 @@ async function upsert({ origin, token, state, entry, w, fetchImpl, noTouched, ro
   };
 
   try {
-    if (!entry?.shareId || entry.deletedByOwner) return await create();
+    if (!entry?.shareId) return await create();
+    let looked = null;
+    if (gone) {
+      looked = await readSlate(origin, token, entry.shareId, { signal: signal(), fetchImpl });
+      if (looked.status === 404 || looked.status === 410) return entry.deletedReported && w.named ? await create() : { entry: { goneAt: nowIso() } };
+      if (transient(looked.status)) return { pending: w };
+      if (looked.status === 200 && entry.sha === sha && !entry.lastError) return { entry: back };
+    }
     const sameKind = entry.kind === w.kind;
     if (w.mode === "sync" && entry.syncable && sameKind) {
-      const read = await readSlate(origin, token, entry.shareId, { signal: signal(), fetchImpl });
-      if (read.status === 404 || read.status === 410) return { entry: { deletedByOwner: true, deletedReported: false, syncedAt: nowIso() } };
+      const read = looked ?? await readSlate(origin, token, entry.shareId, { signal: signal(), fetchImpl });
+      if (read.status === 404 || read.status === 410) return { entry: { deletedByOwner: true, deletedReported: false, goneAt: nowIso(), syncedAt: nowIso() } };
       if (read.status === 403) return fail("no_access", "You can no longer edit this slate on Slatebox.");
       if (transient(read.status)) return { pending: w };
       const fresh = read.status === 200 ? touchedSince(entry.snapshot, read.notes) : {};
@@ -708,7 +721,7 @@ async function upsert({ origin, token, state, entry, w, fetchImpl, noTouched, ro
         onNoTouched();
         r = await api(origin, token, "POST", "/slates/mermaid", { body, idempotencyKey: idem(entry.shareId, `${read.revision}-nt`), signal: signal(), fetchImpl });
       }
-      if (r.status === 404 || r.status === 410) return { entry: { deletedByOwner: true, deletedReported: false, syncedAt: nowIso() } };
+      if (r.status === 404 || r.status === 410) return { entry: { deletedByOwner: true, deletedReported: false, goneAt: nowIso(), syncedAt: nowIso() } };
       if (transient(r.status)) return { pending: w };
       if (r.status >= 300) { const e = errorOf(r.body); return fail(e.code, e.message); }
       onImport();
@@ -859,7 +872,8 @@ export async function userPromptSubmit(input, { harness, root, deps = {} }) {
   const signal = AbortSignal.timeout(UPS_DEADLINE_MS);
   const fetched = await Promise.all(keys.map(async (key) => {
     const entry = state.slates[key];
-    if (entry.deletedByOwner) return { key, entry, gone: true };
+    // told, and looked for a moment ago; one that isn't told yet is told without a look
+    if (entry.deletedByOwner && (!entry.deletedReported || Date.now() - Date.parse(entry.goneAt || 0) < LOOK_AGAIN_MS)) return { key, entry, gone: true };
     try {
       const [slate, comments] = await Promise.all([
         readSlate(state.origin, auth.token, entry.shareId, { signal, fetchImpl }),
@@ -870,16 +884,19 @@ export async function userPromptSubmit(input, { harness, root, deps = {} }) {
       return { key, entry, slate, comments: comments.status === 200 ? comments.body?.comments ?? [] : [] };
     } catch { return null; }
   }));
+  let looked = false;
   for (const f of fetched) {
     if (!f) continue;
     const { key, entry } = f;
     if (f.gone) {
+      if (f.fresh) { looked = true; updates[key] = { deletedByOwner: true, goneAt: nowIso() }; }
       if (!entry.deletedReported) {
-        sections.push({ key, url: entry.url, from: entry.digestRevision ?? entry.revision ?? 0, to: entry.digestRevision ?? entry.revision ?? 0, lines: [], note: `the owner deleted this slate: don't redraw it unless asked (then add %% slate: ${/^[a-z0-9-]{1,60}$/.test(key) ? key : "<name>"} to draw it on a new slate)` });
-        updates[key] = { deletedByOwner: true, deletedReported: true };
+        sections.push({ key, url: entry.url, from: entry.digestRevision ?? entry.revision ?? 0, to: entry.digestRevision ?? entry.revision ?? 0, lines: [], note: `deleted, or not shared with you any more: don't redraw it unless asked (then add %% slate: ${/^[a-z0-9-]{1,60}$/.test(key) ? key : "<name>"} to draw it on a new slate)` });
+        updates[key] = { ...updates[key], deletedByOwner: true, deletedReported: true };
       }
       continue;
     }
+    if (entry.deletedByOwner) looked = true; // it is there again
     const structural = ownerOnly(f.slate.access, state);
     const seen = new Set(entry.seenComments ?? []);
     const fresh = f.comments.filter((c) => c && c.yours === true && !seen.has(c.commentId) && (!entry.lastCommentAt || !c.created || c.created > entry.lastCommentAt));
@@ -888,6 +905,7 @@ export async function userPromptSubmit(input, { harness, root, deps = {} }) {
     sections.push({ key, url: entry.url, from: entry.digestRevision ?? entry.revision ?? 0, to: f.slate.revision, lines, note });
     const lastCommentAt = fresh.reduce((m, c) => (c.created && c.created > m ? c.created : m), entry.lastCommentAt ?? "");
     updates[key] = {
+      deletedByOwner: false, deletedReported: false,
       digestRevision: f.slate.revision,
       // snapshot (what the last diagram drew) stays: touched is measured from it at the next sync.
       ...(structural && { seen: { revision: f.slate.revision, notes: f.slate.notes } }),
@@ -897,7 +915,7 @@ export async function userPromptSubmit(input, { harness, root, deps = {} }) {
     };
   }
   const text = renderDigest(sections);
-  if (!text) return "";
+  if (!text && !looked) return "";
   updateState(root, (s) => {
     for (const [key, u] of Object.entries(updates)) if (s.slates?.[key]) s.slates[key] = { ...s.slates[key], ...u };
     if (s.sessions?.[sk]) s.sessions[sk].lastSeen = nowIso();

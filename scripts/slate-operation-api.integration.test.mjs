@@ -192,16 +192,17 @@ test("HTTP slate reads require scoped authentication and never cache data", asyn
   assert.equal(allowed.response.headers.get("cache-control"), "no-store");
 });
 
-test("HTTP authorization distinguishes forbidden and missing slates", async () => {
+test("HTTP authorization: a slate the token cannot open is not found", async () => {
   const forbidden = await request("/api/v1/slates/demo", {
     token: "forbidden",
   });
-  assert.equal(forbidden.response.status, 403);
-  assert.equal(forbidden.body.error.code, "forbidden");
+  assert.equal(forbidden.response.status, 404);
+  assert.equal(forbidden.body.error.code, "not_found");
 
   const missing = await request("/api/v1/slates/missing", { token: "owner" });
   assert.equal(missing.response.status, 404);
   assert.equal(missing.body.error.code, "not_found");
+  assert.equal(missing.body.error.message, forbidden.body.error.message);
 });
 
 // Restated (P02): dryRun became the registry's mode "preview".

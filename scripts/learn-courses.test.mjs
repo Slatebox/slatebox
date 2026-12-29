@@ -430,7 +430,7 @@ test('trail.get and trail.setParent: nested slates as actions (get_slate_trail, 
   assert.deepEqual(await t.run(t.person('ana'), 'trail.setParent', { shareId: 's-m1', parent: 's-ov' }), { ok: true, shareId: 's-m1', parent: 's-ov', mode: 'save' })
   const trail = await t.run(t.person('ben'), 'trail.get', { shareId: 's-m1', links: ['s-les', 's-eve1', 's-gone'] })
   assert.deepEqual(trail.trail.map((e) => e.shareId), ['s-ov', 's-m1'])
-  assert.deepEqual(trail.links.map((l) => [l.shareId, l.state]), [['s-les', 'open'], ['s-eve1', 'none'], ['s-gone', 'deleted']])
+  assert.deepEqual(trail.links.map((l) => [l.shareId, l.state]), [['s-les', 'open'], ['s-eve1', 'none'], ['s-gone', 'none']])
   assert.equal(trail.links[1].name, undefined, 'a slate not shared with you is never named')
   // a loop is refused; a viewer may not set a parent; a slate you may not open answers nothing
   await assert.rejects(t.run(t.person('ana'), 'trail.setParent', { shareId: 's-ov', parent: 's-m1' }), { status: 400, code: 'invalid-argument' })

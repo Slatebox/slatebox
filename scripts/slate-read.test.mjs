@@ -222,8 +222,8 @@ test("collab:see-visibility / collab:copy-address-as-visitor: a reader sees thei
   const owner = await call("/api/v1/slates/shared", { token: await world.mint() });
   assert.equal(owner.body.access.linkRole, "EDIT");
   assert.equal(owner.body.url, "https://app.example/canvas/shared");
-  // A stranger, who has no invitation on the account, is refused as before.
-  assert.equal((await call("/api/v1/slates/shared", { token: await world.mint("stranger") })).status, 403);
+  // A stranger, who has no invitation on the account, finds no slate there.
+  assert.equal((await call("/api/v1/slates/shared", { token: await world.mint("stranger") })).status, 404);
 });
 
 test("canvas:view-embedded: a public slate reads without a token, limited per address; nothing else does", async (t) => {

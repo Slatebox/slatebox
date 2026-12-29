@@ -6,7 +6,7 @@
 //     edits), arriving leaves the keyboard with the canvas (plain Enter edits an ordinary note), Alt+↑ back to
 //     L2 from the canvas and to L1 from the trail's Back button (before 2026-12-03 arriving parked the focus
 //     in the trail, where neither the trail's keys nor the engine's acted), the browser's Back; a cold open of
-//     L3 shows the whole trail; the other guest's slate shows "Not shared with you".
+//     L3 shows the whole trail; the other guest's slate shows "Deleted, or not shared with you".
 //  2. Cmd/Ctrl-click on a badge opens a new tab and this one stays.
 //  3. On a phone (390px, touch: a slate opens in view mode there) the trail collapses and a tapped linked note
 //     (not a "… ›" drill line, which opens on one tap) opens a sheet with Open (44px tall), which dives; then,
@@ -144,7 +144,7 @@ test('linked slates open in place, the trail goes back, and what you may not ope
 
   // the other guest's slate: listed, never named
   await trail(page).getByRole('button', { name: /Linked slates \(2\)/ }).click()
-  await expect(page.getByRole('menuitem', { name: 'Not shared with you' })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: 'Deleted, or not shared with you' })).toBeVisible()
   await expect(page.getByText('Secret plans')).toHaveCount(0)
   await page.keyboard.press('Escape')
 

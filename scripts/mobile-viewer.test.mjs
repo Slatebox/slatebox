@@ -468,11 +468,12 @@ test("slates.live: no access means nothing: someone else's slate, a made-up one,
   const { api, world } = await setup(t);
   const { token: otherToken } = await world.mint(["slates:read"], "other");
   const theirs = await api("/slates/demo/live", otherToken);
-  assert.equal(theirs.status, 403);
+  assert.equal(theirs.status, 404);
   assert.equal(theirs.body.token, undefined);
   assert.ok(!JSON.stringify(theirs.body).includes("wsUrl"));
   const madeUp = await api("/slates/no-such-slate/live", otherToken);
   assert.equal(madeUp.status, 404);
+  assert.deepEqual(madeUp.body, theirs.body, "one answer for both");
   assert.ok(!JSON.stringify(madeUp.body).includes("token\""));
   const visitor = await api("/slates/demo/live");
   assert.equal(visitor.status, 401);

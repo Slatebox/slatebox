@@ -14,7 +14,7 @@ import Drawer from '@mui/material/Drawer'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
 import CONSTANTS from '../../api/common/constants'
-import { childLinksOf, linkOrigins, linksAfterEdit, mergeTrail, stepTrail, trailLabel } from '../../api/common/slate-links.mjs'
+import { NO_LINKED_SLATE, childLinksOf, linkOrigins, linksAfterEdit, mergeTrail, stepTrail, trailLabel } from '../../api/common/slate-links.mjs'
 import useCanvasReserve from '../common/useCanvasReserve'
 
 const STACK_KEY = 'sb-slate-trail'
@@ -115,12 +115,10 @@ export function useSlateTrail({ shareId, v2 }) {
   return { ...state, origins, refreshLinks, notesChanged }
 }
 
-const NO_ACCESS = 'Not shared with you'
 const childWords = (link, status) => {
   const s = status.get(link.shareId)
   if (!s) return link.text || 'Slate'
-  if (s.state === 'none') return NO_ACCESS
-  if (s.state === 'deleted') return 'This slate was deleted.'
+  if (s.state === 'none') return NO_LINKED_SLATE
   if (s.state === 'trash') return 'This slate is in the trash.'
   return trailLabel({ name: s.name || link.text, level: s.level })
 }

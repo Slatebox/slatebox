@@ -43,10 +43,12 @@ test('by REST and in a script: no right, no question; with the right, the questi
   const { w, kept } = await world(t)
   const call = await w.serve(t)
   const held = () => w.collections.confirmations.docs.size
-  for (const [who, expected] of [['other', 403], ['owner', 409]]) {
+  for (const [who, answered] of [['other', 404], ['owner', 409]]) {
     const { token } = await w.mint(SCOPES, who)
     const principal = await w.principalFor(SCOPES, who)
     for (const [method, verb, path, input, body] of CALLS) {
+      // (a drawing of the team's is there for everyone in it: only taking it away is not theirs)
+      const expected = who === 'other' && method.startsWith('drawings.') ? 403 : answered
       const before = held()
       const answer = await call(path, { token, method: verb, body })
       assert.equal(answer.status, expected, `${who} ${method} by REST: ${JSON.stringify(answer.body)}`)

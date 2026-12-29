@@ -9,7 +9,7 @@ import path from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { startRoundtripHost } from "../fixtures/roundtrip-host.mjs";
-import { gate, NUDGE, readState, stopHook, writeJsonAtomic, statePath } from "../src/roundtrip/hook.mjs";
+import { gate, LOOK_AGAIN_MS, NUDGE, readState, stopHook, writeJsonAtomic, statePath } from "../src/roundtrip/hook.mjs";
 
 const SENTINEL = "SENTINEL-PROMPT-7f3";
 const cli = fileURLToPath(new URL("../src/cli.js", import.meta.url));
@@ -142,7 +142,7 @@ test("Stop draws the diagram on a slate in the project; the status line links to
   assert.equal(slate.projectId, s.projectId);
   assert.deepEqual(s.sessions["claude:11111111-2222-3333-4444-555555555555"].slates, ["cart"]);
   const post = posts().at(-1);
-  assert.match(post.headers["user-agent"], /^slatebox-mcp\/\S+ roundtrip$/);
+  assert.match(post.headers["user-agent"], /^slatebox-mcp\/\S+ roundtrip\/2$/);
   assert.match(post.headers["idempotency-key"], /^rt-[0-9a-f]{64}$/);
   const line = await run(hookPath(), ["statusline", "--slatebox-roundtrip"], { input: payload("claude-statusline") });
   assert.equal(line.stdout, `\x1b]8;;${host.origin}/canvas/${shareId}\x07slate ↗\x1b]8;;\x07\n`);
@@ -236,14 +236,14 @@ test("Codex: tilde fence with %% slate:, prints {} on Stop; stop_hook_active is 
   assert.equal(ups.code, 0);
 });
 
-test("a slate the owner deleted is said once and never redrawn", async () => {
+test("a slate that isn't there any more is said once and not redrawn", async () => {
   host.state.slates.delete(shareId);
   const n = posts().length;
   await hook("stop", "claude", "claude-stop", { patch: { last_assistant_message: "```mermaid\nflowchart LR\n  cart[Cart] --> pay[Pay]\n  pay --> refund[Refund]\n```" } });
   assert.equal(state().slates.cart.deletedByOwner, true);
   assert.equal(posts().length, n);
   const r = await hook("user-prompt-submit", "claude", "claude-user-prompt-submit");
-  assert.match(contextOf(r.stdout), /the owner deleted this slate/);
+  assert.match(contextOf(r.stdout), /deleted, or not shared with you any more: don't redraw it unless asked/);
   const again = await hook("user-prompt-submit", "claude", "claude-user-prompt-submit");
   assert.equal(contextOf(again.stdout), "");
   await hook("stop", "claude", "claude-stop", { patch: { last_assistant_message: "```mermaid\nflowchart LR\n  cart[Cart] --> pay[Pay]\n  pay --> refund2[Refund 2]\n```" } });
@@ -320,6 +320,45 @@ test("a deleted slate the agent names again with %% slate: is drawn on a new sla
   assert.equal(now.deletedByOwner, false);
   assert.notEqual(now.shareId, old.shareId);
   assert.ok(now.previous.includes(old.shareId));
+});
+
+test("a slate that is there again is drawn on again, after a diagram or at a prompt", async () => {
+  const key = "cart", at = state().slates[key].shareId, kept = host.state.slates.get(at);
+  const say = (last) => hook("stop", "claude", "claude-stop", { patch: { last_assistant_message: "```mermaid\nflowchart LR\n  cart[Cart] --> pay[Pay]\n" + last + "```" } });
+  const prompt = () => hook("user-prompt-submit", "claude", "claude-user-prompt-submit");
+  const set = (patch) => { const s = state(); writeJsonAtomic(statePath(repo), { ...s, slates: { ...s.slates, [key]: { ...s.slates[key], ...patch } } }); };
+  host.state.slates.delete(at);
+  await say("  pay --> away[Away]\n");
+  assert.match(contextOf((await prompt()).stdout), /not shared with you any more/);
+  assert.equal(state().slates[key].deletedReported, true);
+  // still away: another diagram looks, and draws nothing
+  let n = posts().length;
+  await say("  pay --> still[Still]\n");
+  assert.equal(posts().length, n);
+  // there again: the next diagram goes onto it
+  host.state.slates.set(at, kept);
+  await say("  pay --> again[Again]\n");
+  assert.equal(posts().length, n + 1);
+  assert.equal(state().slates[key].shareId, at);
+  assert.equal(state().slates[key].deletedByOwner, false);
+  assert.ok(kept.notes.has("again"));
+  // at a prompt it is looked for again after a while, not at once
+  set({ deletedByOwner: true, deletedReported: true, goneAt: new Date().toISOString() });
+  n = host.state.requests.length;
+  await prompt();
+  assert.ok(!host.state.requests.slice(n).some((r) => r.path.includes(at)));
+  assert.equal(state().slates[key].deletedByOwner, true);
+  set({ goneAt: new Date(Date.now() - LOOK_AGAIN_MS - 1000).toISOString() });
+  await prompt();
+  assert.equal(state().slates[key].deletedByOwner, false);
+  // and one that is still away then waits another while, and isn't said twice
+  host.state.slates.delete(at);
+  set({ deletedByOwner: true, deletedReported: true, goneAt: new Date(Date.now() - LOOK_AGAIN_MS - 1000).toISOString() });
+  assert.equal(contextOf((await prompt()).stdout), "");
+  assert.ok(Date.now() - Date.parse(state().slates[key].goneAt) < 60_000);
+  host.state.slates.set(at, kept);
+  set({ deletedByOwner: false, deletedReported: false });
+  await say("");
 });
 
 test("a new session that repeats an unchanged diagram still hears the person's edits", async () => {
