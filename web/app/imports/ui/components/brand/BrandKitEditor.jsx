@@ -4,7 +4,7 @@
 // need for its own sidebar link"). Left, the kit: logos, colors, and the one style every slate gets
 // (fonts, note colors, background, presentation bar: the default preset). Right, a live preview that
 // follows every edit. Under both, where the brand shows up today, and where it doesn't yet. Team
-// admins change it; everyone else in the team sees it read-only.
+// admins change it; everyone else in the team sees it as it is, with nothing to press (BrandKitView).
 //
 // It saves through the same calls as before (organizationSettings.save and .deletePreset, the
 // upload route and images.removeImage), with the same checks on the server. Changes save as they
@@ -41,6 +41,7 @@ import LogoField from './LogoField'
 import ColorsSection from './ColorsSection'
 import StyleSection from './StyleSection'
 import BrandPreview from './BrandPreview'
+import BrandKitView from './BrandKitView'
 import pullColors from './pullColors'
 
 const SAVE_DELAY = 600
@@ -262,6 +263,16 @@ export default function BrandKitEditor() {
     )
   }
 
+  // Who is not an admin gets no field; until the server's rows say who it is, neither page shows.
+  if (!editable) {
+    return admin === null || !ready ? <LinearProgress aria-label="Loading the brand kit" /> : (
+      <Box data-brand-read-only="" sx={{ display: 'grid', gap: 2, minWidth: 0 }}>
+        <Typography variant="body2" color="text.secondary">This is what your team uses now. Only team admins can change the brand kit.</Typography>
+        <BrandKitView palette={palette} logos={logos} style={style} phone={phone} />
+      </Box>
+    )
+  }
+
   const kit = (
     <Box sx={{ display: 'grid', gap: 2, minWidth: 0 }}>
       <Section id="logos" title="Logos" intro={LOGO_RULES}>
@@ -358,13 +369,8 @@ export default function BrandKitEditor() {
         <Typography variant="body2" color="text.secondary" sx={{ flex: 1, minWidth: 220 }}>
           Your logos, colors and fonts, and the one style every slate and presentation starts with.
         </Typography>
-        {editable && <SaveState state={saveState} onUndo={runUndo} canUndo={undo.length > 0} undoLabel={undo[undo.length - 1]?.label || ''} />}
+        <SaveState state={saveState} onUndo={runUndo} canUndo={undo.length > 0} undoLabel={undo[undo.length - 1]?.label || ''} />
       </Box>
-      {admin === false && (
-        <Box sx={card} data-brand-read-only="">
-          <Typography variant="body2">Only team admins can change the brand kit. This is what your team uses now.</Typography>
-        </Box>
-      )}
       {!ready && <LinearProgress aria-label="Loading the brand kit" />}
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1fr) minmax(320px, 400px)' }, gap: 2, alignItems: 'start' }}>
         {phone || !sideBySide ? <>{preview}{kit}</> : <>{kit}{preview}</>}

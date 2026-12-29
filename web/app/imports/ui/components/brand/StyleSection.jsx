@@ -19,7 +19,7 @@ import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import CONSTANTS from '../../../api/common/constants'
 import {
   BAR_TEXT_PX, BRAND_FONTS, SIZE_CHOICES, MIN_FONT_SIZE, MAX_FONT_SIZE, SLATEBOX_DEFAULTS,
-  backgroundKind, backgroundOf, backgroundValue, colorName, fontInfo, fontSize, inkOn, normalHex,
+  backgroundKind, backgroundOf, backgroundValue, fontInfo, fontSize, inkOn, namedColor, normalHex,
 } from './brandKit.mjs'
 import ColorInput from '../../common/ColorInput'
 import { ContrastBadge, Dot, Label } from './ui'
@@ -31,8 +31,7 @@ import { plainColor, plainFont } from '../../../api/common/svg-values.mjs'
  */
 export function ColorChoice({ value = null, palette, onChange, label, allowAuto = false, disabled = false, testId }) {
   const [anchor, setAnchor] = useState(null)
-  const plain = { '#ffffff': 'White', '#111111': 'Black', '#000000': 'Black' }
-  const name = value ? (palette.find((c) => c.value === value)?.name || plain[value] || colorName(value)) : 'Automatic'
+  const name = value ? namedColor(value, palette) : 'Automatic'
   const swatches = [...palette.map((c) => ({ value: c.value, name: c.name })), { value: '#ffffff', name: 'White' }, { value: '#111111', name: 'Black' }]
     .filter((s, i, all) => all.findIndex((o) => o.value === s.value) === i)
   const pick = (v) => { setAnchor(null); onChange(v) }

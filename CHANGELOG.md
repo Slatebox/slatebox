@@ -25,6 +25,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **A note a teammate has just written in stays when you take your drawing back,** on a slow connection too. It could stay on everyone's screen and be gone after a reload.
 - **You read what pays once today's free agent requests are used up.** With a balance of your own or your team's, the line under Ask Slatebox
   names it, instead of telling you to get Slatebox Pro or a balance.
+- **The Branding page is easy to read for everyone in the team.** Who can't change the brand kit sees its colors, logos, fonts and note colors, each beside
+  a picture of where it shows, without upload boxes and fields that only admins can use.
 
 ## [2.93.0] - 2026-12-30
 

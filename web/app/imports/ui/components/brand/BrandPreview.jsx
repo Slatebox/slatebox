@@ -55,14 +55,17 @@ function FittedTitle({ text, font, maxSize }) {
   )
 }
 
-function PresentationFrame({ style, logoUrl = null }) {
+/** mark: without a square logo, Slatebox's own stands in its place. */
+export function PresentationFrame({ style, logoUrl = null, mark = true }) {
   const heading = style.headings[0]
   return (
     <Box data-brand-preview-presentation="" sx={{ position: 'relative', aspectRatio: '16 / 9', borderRadius: '10px', overflow: 'hidden', border: '1px solid', borderColor: 'divider',
       background: plainBackground(style.backgroundColors.length > 1 ? `radial-gradient(circle, ${style.backgroundColors.join(', ')})` : style.background) }}>
-      <Box sx={{ position: 'absolute', top: 8, left: 8, width: 38, borderRadius: '4px', bgcolor: '#ffffff', opacity: 0.92, p: 0.25, display: 'flex' }}>
-        <Box component="img" src={logoUrl || '/images/sb_yellow_boxes.svg'} alt={logoUrl ? 'Your square logo' : 'The Slatebox mark (no square logo yet)'} sx={{ width: '100%' }} />
-      </Box>
+      {(logoUrl || mark) && (
+        <Box sx={{ position: 'absolute', top: 8, left: 8, width: 38, borderRadius: '4px', bgcolor: '#ffffff', opacity: 0.92, p: 0.25, display: 'flex' }}>
+          <Box component="img" src={logoUrl || '/images/sb_yellow_boxes.svg'} alt={logoUrl ? 'Your square logo' : 'The Slatebox mark (no square logo yet)'} sx={{ width: '100%' }} />
+        </Box>
+      )}
       <Box sx={{ position: 'absolute', inset: '18% 16% 30%', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '10px', bgcolor: plainColor(heading.backgroundColor), color: plainColor(heading.foregroundColor), px: 1 }}>
         <FittedTitle text="Quarterly roadmap" font={style.headingFont} maxSize={Math.min(style.headingSize * 1.6, 40)} />
       </Box>

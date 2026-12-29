@@ -129,6 +129,7 @@ const SAFE = {
   ],
   'a component\'s prop; plainColor and plainBackground check it where it is drawn': [
     'web/app/imports/ui/components/brand/BrandKitEditor.jsx | style | style | style',
+    'web/app/imports/ui/components/brand/BrandKitView.jsx | style | style | style',
     'web/app/imports/ui/components/brand/BrandPreview.jsx | style | style | style',
   ],
   'the preview canvas\'s own drawing, copied': [

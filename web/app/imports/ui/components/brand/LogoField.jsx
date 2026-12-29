@@ -19,6 +19,17 @@ const tile = (dark) => ({
   backgroundSize: '14px 14px', backgroundPosition: '0 0, 7px 7px',
 })
 
+/** The logo on a light and on a dark tile. */
+export function LogoTiles({ type, url, children = null }) {
+  return (
+    <Box sx={{ display: 'flex', gap: 1, position: 'relative' }}>
+      <Box sx={tile(false)}><Box component="img" src={url} alt={`${type.name} on light`} sx={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} /></Box>
+      <Box sx={tile(true)}><Box component="img" src={url} alt={`${type.name} on dark`} sx={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} /></Box>
+      {children}
+    </Box>
+  )
+}
+
 export default function LogoField({ type, logo = null, onUploaded, onRemove, disabled = false }) {
   const input = useRef(null)
   const [over, setOver] = useState(false)
@@ -57,9 +68,7 @@ export default function LogoField({ type, logo = null, onUploaded, onRemove, dis
         <Typography variant="caption" color="text.secondary">{type.use}</Typography>
       </Box>
       {logo?.url ? (
-        <Box sx={{ display: 'flex', gap: 1, position: 'relative' }}>
-          <Box sx={tile(false)}><Box component="img" src={logo.url} alt={`${type.name} on light`} sx={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} /></Box>
-          <Box sx={tile(true)}><Box component="img" src={logo.url} alt={`${type.name} on dark`} sx={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} /></Box>
+        <LogoTiles type={type} url={logo.url}>
           {!disabled && !confirming && (
             <IconButton size="small" aria-label={`Remove the ${type.name.toLowerCase()}`} title="Remove" onClick={() => setConfirming(true)} data-logo-remove={type.key}
               sx={(theme) => ({ position: 'absolute', top: 4, right: 4, bgcolor: 'rgba(255,255,255,.92)', border: '1px solid #e1e3d6', '&:hover': { bgcolor: '#fff' },
@@ -67,7 +76,7 @@ export default function LogoField({ type, logo = null, onUploaded, onRemove, dis
               <DeleteIcon fontSize="small" />
             </IconButton>
           )}
-        </Box>
+        </LogoTiles>
       ) : null}
       <Box
         role="button"

@@ -138,6 +138,28 @@ test('a page names the team it shows wherever it asks for the kit', () => {
   assert.deepEqual(asks.sort(), [['api/client/createSlate.js', true], ['api/client/createSlate.js', true], ['api/client/teamSlateStyle.js', true]])
 })
 
+test('only who manages the kit changes it: everybody else is refused by the server, and nothing of it changes', async () => {
+  const kit = async () => (await db.organizationSettings.find({}).toArray()).sort((a, b) => (a._id < b._id ? -1 : 1))
+  const TRIES = {
+    'a color changed': [`${M}save`, { _id: 'color', type: 'color', value: { name: 'Mine', value: '#000000', role: null }, orgId: 'A' }],
+    'a color added': [`${M}save`, { _id: 'new', type: 'color', value: { name: 'Mine', value: '#000000', role: null }, orgId: 'A' }],
+    'a logo taken out': [`${M}save`, { _id: 'logo', type: 'logo', value: { logoType: 'squareLogo', name: '', url: null }, deleted: true, orgId: 'A' }],
+    'the style reset': [`${M}deletePreset`, { intentionId: 'default', orgId: 'A' }],
+  }
+  for (const [kind, who] of Object.entries({ ...FULL, ...CLASS, ...NOBODY })) for (const [what, [name, input]] of Object.entries(TRIES)) {
+    await world(who)
+    const before = await kit()
+    await assert.rejects(async () => meteor.call(name, ctx(), input), (error) => ['not-authorized', 'team_switched'].includes(error.error), `${kind}: ${what}`)
+    assert.deepEqual(await kit(), before, `${kind}: ${what}`)
+  }
+  for (const [kind, who] of Object.entries(MANAGES)) for (const [what, [name, input]] of Object.entries(TRIES)) {
+    await world(who)
+    const before = await kit()
+    await meteor.call(name, ctx(), input)
+    assert.notDeepEqual(await kit(), before, `${kind}: ${what}`)
+  }
+})
+
 test('asked for nobody, the reads behind every team right answer nobody, never the first account there is', async () => {
   await world(MANAGES.owner)
   const { teamPerson } = await import('../web/app/server/common/team-person.js')

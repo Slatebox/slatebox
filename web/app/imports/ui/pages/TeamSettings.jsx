@@ -527,7 +527,7 @@ export default function TeamSettings() {
   } else if (active === 'branding') {
     panel = (
       <>
-        <SectionHeader id="branding" title="Branding" intro={`How the ${noun}'s slates and presentations look: the style new slates start with, the ${noun}'s logos and the colors of presentation mode.`} />
+        <SectionHeader id="branding" title="Branding" intro={adminChecked && !isTeamAdmin ? `How the ${noun}'s slates and presentations look.` : `How the ${noun}'s slates and presentations look: the style new slates start with, the ${noun}'s logos and the colors of presentation mode.`} />
         <React.Suspense fallback={<LinearProgress aria-label="Loading the brand kit" />}>
           <BrandKitEditor />
         </React.Suspense>

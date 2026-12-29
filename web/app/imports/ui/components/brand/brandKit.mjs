@@ -174,6 +174,10 @@ export function colorName(hex) {
   return `${tone}${name}`.replace(/^./, (c) => c.toUpperCase())
 }
 
+/** What a color is called: its name in the kit, black or white, or a name from its hue. */
+export const namedColor = (value, palette = []) => palette.find((c) => c.value === value)?.name
+  || { '#ffffff': 'White', '#111111': 'Black', '#000000': 'Black' }[value] || colorName(value)
+
 /**
  * Colors pulled from a logo, ready to add: the strongest few that the kit doesn't already hold (or
  * nearly hold), each named and given the role a kit would want (the first colorful one primary,
