@@ -20,7 +20,7 @@ import { outsideName } from '../common/outside-names.mjs'
 import { isMemberOf } from '../teams/memberships.mjs'
 import { inSlateTeam } from '../common/slate-people.mjs'
 import { UNLOGGED_SOURCES } from '../audit/slate-entries.mjs'
-import { changesOfSave, labelOf, tellsAnswers } from './between.mjs'
+import { BLANK, changesOfSave, labelOf, tellsAnswers } from './between.mjs'
 import { KEPT_DAYS, MOST_SAVES } from './limits.mjs'
 
 /** An account that is deleted, as the changes it made name it. */
@@ -96,55 +96,73 @@ export function createBoardChangeKeeper({ rows, later = (fn, ms) => setTimeout(f
  * Which card (or board) a kept change means, now that a card added by an agent or by chat may get the number of one that is gone:
  * each number's lives are counted. A life goes on only with the words it had last. With other words a new one begins, whether or not
  * the card was seen to go (a save is told with MOST_ITEMS changes, and what lay on a board that went is not told at all), or an
- * earlier one goes on that was left with just these words (Undo). In doubt an old change is so told as a deleted card's.
+ * earlier one goes on that was left with just these words (Undo). In doubt an old change is so told as a deleted card's. That a card has
+ * no words proves nothing: where one that had some may have gone since it was last told of, a blank one is another card.
  * saves: in the order they were saved, each { items }. → { saves: the same with a `life` on every card they name,
  *   now(board, card, words) → the life of the card that has this number today, by the words it has now }
  */
 export function cardLives(saves) {
   const lives = new Map()
-  const of = (key) => { if (!lives.has(key)) lives.set(key, { life: 0, last: 0, words: null, left: new Map() }); return lives.get(key) }
-  const goesOn = (key, words) => {
+  const of = (key) => { if (!lives.has(key)) lives.set(key, { life: 0, last: 0, words: null, left: new Map(), worded: false, gaps: '' }); return lives.get(key) }
+  // how often cards may have gone untold: in a save that says `more`, and with their board
+  let untold = 0
+  const boardGaps = new Map()
+  const gapsOf = (board) => `${untold}/${boardGaps.get(board) ?? 0}`
+  const hides = (one) => one.words === BLANK && one.worded
+  const isSame = (one, words, board) => one.words === words && !(hides(one) && (one.off || one.gaps !== gapsOf(board)))
+  const goesOn = (key, words, board = key) => {
     const one = of(key)
-    if (one.words !== null && one.words !== words) {
-      one.left.set(one.words, one.life)
+    if (one.words !== null && !isSame(one, words, board)) {
+      if (!hides(one)) one.left.set(one.words, one.life)
       one.life = one.left.get(words) ?? (one.last += 1)
+      one.worded = false
       // (it goes on: these words are its last no more, once it gets others)
       one.left.delete(words)
     }
     one.words = words
+    one.worded ||= words !== BLANK
+    one.off = false
+    one.gaps = gapsOf(board)
   }
   const boardOf = (item) => item.board ?? MAIN_BOARD
   const keyOf = (item, card = item.card) => `${boardOf(item)}\n${card}`
   const lifeOf = (board, life = '') => `${lives.get(board)?.life ?? 0}/${life}`
   const marked = saves.map((save) => {
     // each card's own change first: what else the save names it in has the words it had before it (over, off) or after it (under, on)
-    const before = new Map()
+    const before = new Map(), seen = new Set()
     const items = save.items.map((item) => {
       const board = boardOf(item)
       if (item.did === 'board-added') goesOn(board, item.label)
       if (item.did === 'board-removed') of(board).words = item.label
       if (item.did === 'title') of(board).words = item.to
+      if (item.did === 'board-added' || item.did === 'board-removed') boardGaps.set(board, (boardGaps.get(board) ?? 0) + 1)
       if (!item.card) return { ...item, life: lifeOf(board) }
       const key = keyOf(item)
       if (!before.has(key)) before.set(key, { ...of(key) })
-      goesOn(key, item.did === 'renamed' ? item.from : item.label)
-      of(key).words = item.label
+      seen.add(key)
+      if (item.did === 'added') of(key).off = true
+      goesOn(key, item.did === 'renamed' ? item.from : item.label, board)
+      Object.assign(of(key), { words: item.label, off: item.did === 'removed', worded: of(key).worded || item.label !== BLANK })
       return { ...item, life: lifeOf(board, of(key).life) }
     })
     const named = (item, one, earlier) => {
       if (!one?.card) return one
       const key = keyOf(item, one.card), was = earlier && before.get(key)
       if (was) return { ...one, life: lifeOf(boardOf(item), was.words === null || was.words === one.label ? was.life : 'unknown') }
-      goesOn(key, one.label)
+      seen.add(key)
+      goesOn(key, one.label, boardOf(item))
       return { ...one, life: lifeOf(boardOf(item), of(key).life) }
     }
-    return { ...save, items: items.map((item) => ({ ...item, ...('under' in item && { under: named(item, item.under) }), ...('over' in item && { over: named(item, item.over, true) }),
+    const out = { ...save, items: items.map((item) => ({ ...item, ...('under' in item && { under: named(item, item.under) }), ...('over' in item && { over: named(item, item.over, true) }),
       ...(item.on && { on: item.on.map((one) => named(item, one)) }), ...(item.off && { off: item.off.map((one) => named(item, one, true)) }) })) }
+    // (what the save itself names was there before and after it)
+    if (save.more) { untold += 1; for (const key of seen) of(key).gaps = gapsOf(key.split('\n')[0]) }
+    return out
   })
   const now = (board, card, words) => {
     const one = card ? lives.get(`${board}\n${card}`) : null
     if (!card || !one) return lifeOf(board, card ? 0 : '')
-    return lifeOf(board, words === undefined || one.words === words ? one.life : one.left.get(words) ?? 'unknown')
+    return lifeOf(board, words === undefined || isSame(one, words, board) ? one.life : one.left.get(words) ?? 'unknown')
   }
   return { saves: marked, now }
 }

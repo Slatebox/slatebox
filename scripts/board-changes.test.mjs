@@ -706,3 +706,54 @@ test("two cards of one number are never joined into one change, and a card named
   assert.notEqual(saves[0].items[0].life, today);
   assert.notEqual(now("main", card, "Something else"), today, "the words today are none it had");
 });
+
+test("no words prove nothing: a new blank card on the number of one that was wiped and taken off reads none of its words", async () => {
+  const wipe = (id) => (b) => { cardOf(b, id).label = ""; };
+  const told = async (w) => (await everyChange(w)).filter((one) => /Anna/.test(one.text)).length;
+  const w = await world();
+  await w.save(person("dana"), add("card-1", "Anna leaves"));
+  await w.save(person("dana"), wipe("card-1"));
+  assert.deepEqual([await told(w), (await everyChange(w)).every((one) => one.here)], [2, true], "wiped and still there: its own changes");
+  await w.save(person("dana"), off("card-1"));
+  await w.save({ kind: "agent", userId: "ada", tokenName: "Claude" }, add("card-1", ""));
+  assert.deepEqual([await told(w), (await everyChange(w)).map((one) => one.here)], [0, [true, false, false, false]]);
+  // and once the new one is used, and its words are wiped too
+  await w.save(person("dana"), (b) => { cardOf(b, "card-1").label = "Order the cake"; });
+  await w.save(person("dana"), wipe("card-1"));
+  assert.deepEqual([await told(w), (await everyChange(w)).map((one) => one.here)], [0, [true, true, true, false, false, false]]);
+
+  // cleared and filled again past what one save tells: neither the going nor the coming of the last card is told
+  const many = MOST_ITEMS + 20, big = await world();
+  await big.save(person("dana"), (b) => { b.cards = []; });
+  await big.save(person("dana"), add(`card-${many}`, "Anna leaves"));
+  await big.save(person("dana"), wipe(`card-${many}`));
+  await big.save(person("dana"), (b) => { const last = b.cards; b.cards = []; for (let i = 1; i < many; i += 1) add(`card-${i}`, `Task ${i}`)(b); b.cards.push(...last); });
+  assert.equal(await told(big), 0, "in doubt from here on");
+  await big.save(person("dana"), (b) => { cardOf(b, `card-${many}`).laneId = b.lanes[1].id; });
+  assert.equal((await everyChange(big))[0].here, true, "what is told of it now is its own");
+});
+
+test("Undo of a removed card that never had words brings its changes back; the first board's blank cards go with it", async () => {
+  const w = await world();
+  await w.save(person("dana"), add("card-1", ""));
+  await w.save(person("dana"), (b) => { cardOf(b, "card-1").laneId = b.lanes[1].id; });
+  const taken = structuredClone(cardOf(w.slate().creative.model.workshop, "card-1"));
+  await w.save(person("dana"), off("card-1"));
+  await w.save(person("dana"), (b) => { b.cards.push(taken); });
+  assert.deepEqual((await everyChange(w)).map((one) => [one.here, one.noteId]), Array(4).fill([true, "card-card-1"]));
+
+  const { saves, now } = cardLives([
+    { items: [{ did: "added", card: "a", label: "Anna leaves" }] },
+    { items: [{ did: "renamed", card: "a", label: "a card", from: "Anna leaves" }] },
+    { items: [{ did: "board-removed", label: "Retro" }] },
+    { items: [{ did: "board-added", label: "Retro" }] },
+  ]);
+  assert.notEqual(saves[0].items[0].life, now("main", "a", "a card"));
+
+  const one = (did, label, more = {}) => ({ items: [{ did, card: "a", label, ...more }] });
+  const wiped = [one("added", "Anna leaves"), one("renamed", "a card", { from: "Anna leaves" })];
+  const lives = (...then) => { const out = cardLives([...wiped, ...then]); return [out.saves.map((save) => save.items[0].life === out.now("main", "a", "a card"))]; };
+  assert.deepEqual(lives(one("added", "a card")), [[false, false, true]], "its going was never kept");
+  assert.deepEqual(lives({ ...one("moved", "a card"), more: 3 }), [[true, true, true]], "named by the save itself: it is there");
+  assert.deepEqual(lives(one("removed", "a card"), one("added", "a card"), one("removed", "a card"), one("added", "a card")), [[false, false, false, true, true, true]], "the new blank one, taken off and put back");
+});
