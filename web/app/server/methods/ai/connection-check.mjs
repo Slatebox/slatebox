@@ -94,10 +94,28 @@ const refusesKey = (asked) => [401, 403].includes(asked.status) || (!asked.ok &&
 const holdsPicture = ({ json }) => Array.isArray(json?.data) && json.data.some((one) => [one?.b64_json, one?.url].some((value) => typeof value === 'string' && value.length > 0))
 
 const KINDS = ['0123456789', 'abcdefghijklmnopqrstuvwxyz', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ']
-/** A key nobody has, as long as this one and with the same kinds of characters in the same places: nothing of the real one is in it. */
-export function madeUpKey(key) {
+// How every key of a service begins, as that service writes it in its own documentation (read 2026-12-29). A service that is not here
+// has none: for xAI, Groq and Fireworks AI no beginning was found written by the service itself.
+const KEYS_BEGIN = Object.freeze({
+  'api.openai.com': 'sk-',
+  'api.anthropic.com': 'sk-ant-',
+  'openrouter.ai': 'sk-or-v1-',
+  'generativelanguage.googleapis.com': 'AIza',
+})
+/** The beginning on that list for the service at this address, or '' */
+export function keysBegin(baseUrl) {
+  try { const { hostname } = new URL(baseUrl); return Object.hasOwn(KEYS_BEGIN, hostname) ? KEYS_BEGIN[hostname] : '' } catch { return '' }
+}
+
+/**
+ * A key nobody has, as long as this one and with the same kinds of characters in the same places. Nothing of the real one is in it:
+ * begin (keysBegin) is what every key of that service starts with, written here from the list and never cut out of the key, so that a
+ * service that looks at the shape first goes on to look at the key. A key that starts otherwise has nothing kept.
+ */
+export function madeUpKey(key, begin = '') {
   const other = (char) => { const kind = KINDS.find((one) => one.includes(char)); return kind ? kind.replace(char, '')[randomInt(kind.length - 1)] : char }
-  return Array.from(String(key), other).join('')
+  const real = String(key), start = begin && real.startsWith(begin) ? begin : ''
+  return start + Array.from(real.slice(start.length), other).join('')
 }
 
 /**
@@ -125,10 +143,10 @@ async function checkPictures(connection, { base, fetcher, timeoutMs, listed }) {
   // It may look at what is asked before it looks at the key. The same question with a key nobody has tells: a service that refuses
   // that one has looked at the key of the first.
   if (connection.apiKey) {
-    const other = await askForPicture({ ...connection, apiKey: madeUpKey(connection.apiKey) }, { base, fetcher, timeoutMs })
+    const other = await askForPicture({ ...connection, apiKey: madeUpKey(connection.apiKey, keysBegin(connection.baseUrl)) }, { base, fetcher, timeoutMs })
     if (!refusesKey(other)) {
       const alike = asksWhat(other) || other.ok
-      return { ok: false, message: `The image service answers, but ${alike ? 'it answers a made-up key the same way, so your key could not be checked. Make a picture to see whether it works.' : 'your key could not be checked just now. Try again in a moment, or make a picture to see whether it works.'}${other.ok ? '' : ' No picture was made, so this test cost nothing.'}` }
+      return { ok: false, message: `The image service answers, but ${alike ? 'it answers a made-up key the same way, so your key could not be checked. Make a picture to see whether it works.' : 'your key could not be checked just now. Try again in a moment, or make a picture to see whether it works.'}${other.ok || other.tooLarge ? '' : ' No picture was made, so this test cost nothing.'}` }
     }
   }
   // nor may it have looked at the model: only the list says for sure that it has this one

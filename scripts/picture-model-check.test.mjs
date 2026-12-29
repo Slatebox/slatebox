@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import { checkResultText } from '../web/app/imports/ui/pages/admin/ai/catalog-view.mjs'
-import { checkConnection, madeUpKey } from '../web/app/server/methods/ai/connection-check.mjs'
+import { checkConnection, keysBegin, madeUpKey } from '../web/app/server/methods/ai/connection-check.mjs'
 
 const KEY = 'secret-key-123456', NO_PROMPT = [400, { error: { message: "Missing required parameter: 'prompt'." } }]
 /** An image service: it knows the key and the model, has no chat, and makes a picture of whatever is described. */
@@ -107,11 +107,70 @@ test('the made-up key has the shape of the real one and nothing of it, and is an
   assert.notEqual(madeUpKey(key), madeUpKey(key))
 })
 
+// The beginning is a word everybody can read in the service's documentation. It is looked up by the address, never cut out of the key.
+const SERVICES = {
+  OpenAI: ['https://api.openai.com/v1', 'sk-', 'sk-proj-Ab3dEf6hIj9k'],
+  Anthropic: ['https://api.anthropic.com/v1', 'sk-ant-', 'sk-ant-api03-Ab3dEf6h'],
+  OpenRouter: ['https://openrouter.ai/api/v1', 'sk-or-v1-', 'sk-or-v1-0a1b2c3d4e5f'],
+  'Google Gemini': ['https://generativelanguage.googleapis.com/v1beta/openai', 'AIza', 'AIzaSyAb3dEf6hIj9kLm'],
+}
+/** The key sent the second time, to a service that refuses a key of the wrong shape at once and looks at the key itself last. */
+async function sentTo(baseUrl, apiKey, begin = '') {
+  const asked = []
+  const fetch = async (url, { headers }) => {
+    if (url.endsWith('/models')) return new Response('{"data":[{"id":"paint-1"}]}')
+    const key = headers.Authorization.replace('Bearer ', '')
+    asked.push(key)
+    const [status, json] = key.startsWith(begin) ? NO_PROMPT : [401, { error: { message: 'Unauthorized' } }]
+    return new Response(JSON.stringify(json), { status })
+  }
+  const out = await checkConnection({ baseUrl, model: 'paint-1', apiKey, capabilities: { images: true, tools: false } }, { fetch })
+  assert.equal(asked.length, 2)
+  return { out, sent: asked[1] }
+}
+const shape = (key) => key.replace(/[a-z]/g, 'a').replace(/[A-Z]/g, 'A').replace(/\d/g, '0')
+const keptOf = (sent, key) => [...key].filter((char, at) => /[a-z0-9]/i.test(char) && sent[at] === char).join('')
+
+for (const [name, [baseUrl, begin, key]] of Object.entries(SERVICES)) {
+  test(`${name}: the made-up key begins as every key there does, nothing else of the real one is sent, and a service that looks at the shape first does not read as connected`, async () => {
+    assert.equal(keysBegin(baseUrl), begin)
+    for (let i = 0; i < 50; i += 1) {
+      const { out, sent } = await sentTo(baseUrl, key, begin)
+      assert.ok(sent.startsWith(begin))
+      assert.equal(shape(sent.slice(begin.length)), shape(key.slice(begin.length)), 'as long, and of the same kinds')
+      assert.equal(keptOf(sent.slice(begin.length), key.slice(begin.length)), '')
+      assert.equal(out.ok, false)
+      assert.match(out.message, /it answers a made-up key the same way, so your key could not be checked/)
+      assert.ok(!JSON.stringify(out).includes(sent) && !JSON.stringify(out).includes(key))
+    }
+  })
+}
+
+test('a key whose beginning is not on the list leaves none of its letters in what is sent', async () => {
+  for (const [baseUrl, key] of [
+    // a service nobody wrote down, also one that only looks like one of the list
+    ['https://pictures.example/v1', 'sk-Ab3dEf6hIj9k'], ['https://api.openai.com.example/v1', 'sk-Ab3dEf6hIj9k'], ['https://api.x.ai/v1', 'xai-Ab3dEf6hIj9k'], ['https://constructor/v1', 'sk-Ab3dEf6hIj9k'],
+    // a listed service, and a key that begins otherwise there
+    ['https://api.openai.com/v1', 'team-Ab3dEf6hIj9k'], ['https://openrouter.ai/api/v1', 'sk-Ab3dEf6hIj9k'], ['https://generativelanguage.googleapis.com/v1beta/openai', 'AQ.Ab3dEf6hIj9k'],
+  ]) {
+    for (let i = 0; i < 50; i += 1) {
+      const { sent } = await sentTo(baseUrl, key)
+      assert.equal(keptOf(sent, key), '', baseUrl)
+      assert.equal(shape(sent), shape(key))
+    }
+  }
+})
+
 test('an answer too large to read may be a picture that was paid for, and says so', async () => {
   const fetch = async (url) => { if (url.endsWith('/models')) return new Response('{"data":[{"id":"paint-1"}]}'); throw Object.assign(new Error('The answer was too large.'), { name: 'ResponseTooLarge' }) }
   const out = await checkConnection({ baseUrl: 'https://pictures.example/v1', model: 'paint-1', apiKey: KEY, capabilities: { images: true, tools: false } }, { fetch })
   assert.equal(out.ok, false)
   assert.match(out.message, /too large to read. It may be a picture, which your provider may charge for/)
+  // the second time, with the made-up key: the key isn't checked, and nothing is said about the cost
+  let asked = 0
+  const second = async (url) => { if (url.endsWith('/models') || (asked += 1) > 1) return fetch(url); return new Response(JSON.stringify(NO_PROMPT[1]), { status: 400 }) }
+  assert.equal((await checkConnection({ baseUrl: 'https://pictures.example/v1', model: 'paint-1', apiKey: KEY, capabilities: { images: true, tools: false } }, { fetch: second })).message,
+    'The image service answers, but your key could not be checked just now. Try again in a moment, or make a picture to see whether it works.')
 })
 
 test('nobody has said whether it talks: it is asked to talk, and for a picture when it does not', async () => {

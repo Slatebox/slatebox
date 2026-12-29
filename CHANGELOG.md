@@ -113,7 +113,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
   stop because you had another one open.
 - **Video in a call that your team's balance pays for.** Turning on the camera in such a call said that video is not available.
 - **Testing a model that only makes pictures says whether it works.** **Test** in your AI settings and in Admin asked every model to talk, so a
-  healthy picture model read as broken. Now its image service is asked, no picture is made, and the test costs nothing.
+  healthy picture model read as broken. Now its image service is asked, no picture is made, and the test costs nothing. A wrong key is
+  told where the service can tell, and where it can't, the test says that your key could not be checked.
 
 ## [2.92.0] - 2026-12-30
 
