@@ -446,9 +446,11 @@ export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, no
     for (const batch of chunks(shareIds))
       for await (const chat of db.presentationChats.find({ slateShareId: { $in: batch } })) yield* small('presentationChats', chat, skipped)
     for (const batch of chunks(ids))
-      for await (const grant of db.slateAccess.find({ slateId: { $in: batch }, endedAt: null, ...(only && { userId: null }) }))
+      for await (const grant of db.slateAccess.find({ slateId: { $in: batch }, endedAt: null, ...(only && { $or: [{ userId: null }, { type: 'unlisted' }] }) }))
         // (a link with a password or an end date is stored as NONE: it arrives closed, and its guard never travels)
-        yield* small('links', { _id: grant._id, slateId: grant.slateId, type: grant.type, userId: grant.userId ?? null, role: grant.slateAccessPermissionId }, skipped)
+        // Slates sent alone name nobody. How many entries an unlisted slate has is part of its rule (methods/slate-role.mjs), so
+        // those that name a person go along without saying whom, and the importer keeps their place.
+        yield* small('links', { _id: grant._id, slateId: grant.slateId, type: grant.type, userId: only && grant.userId ? 'somebody' : grant.userId ?? null, role: grant.slateAccessPermissionId }, skipped)
     if (only) return // the team, its settings, connections and library are there already
     // a link anyone can open is this server's own address and copy (server/shared-links): it stays here, and the move says
     // how many there were. Named by its slate: the link's own id opens it.

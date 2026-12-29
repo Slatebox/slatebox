@@ -126,6 +126,45 @@ test('a slate sent once more by itself is closed the same way', async () => {
   assert.deepEqual(await doors(to, arrived(to).shareId, outsiders), [])
 })
 
+test('slates sent by themselves arrive with every kind of entry, as in a whole team', async () => {
+  const from = old({ isPrivate: true })
+  const generals = { none: null, read: ['READ'], edit: ['EDIT'], off: ['NONE'], guarded: ['NONE', password], odd: ['WHAT'] }
+  const names = { nobody: [], bobReads: [[BOB, 'READ']], bobEdits: [[BOB, 'EDIT']], bobNone: [[BOB, 'NONE']], bobOdd: [[BOB, 'WHAT']], goneEdits: [['gone', 'EDIT']], goneNone: [['gone', 'NONE']], goneOdd: [['gone', 'WHAT']], two: [[BOB, 'EDIT'], ['gone', 'READ']] }
+  const cases = []
+  for (const type of ['private', 'unlisted', 'public']) for (const [general, rule] of Object.entries(generals)) for (const [named, people] of Object.entries(names)) for (const as of ['private', type]) {
+    if (type === 'private' ? rule || cases.includes(`private-none-${named}-private`) : as === type && !people.length) continue
+    const key = [type, general, named, as].join('-')
+    const row = (n, more) => ({ _id: key + n, slateId: key, owningUserId: ANN, orgId: ORG, accessKey: key + n, userId: null, ...more })
+    from.put('slates', slate(key, ANN, { isPrivate: type === 'private', isUnlisted: type === 'unlisted', isPublic: type === 'public' }))
+    if (rule) from.put('slateAccess', row('all', { type, slateAccessPermissionId: rule[0], ...(rule[1] && { guard: rule[1] }) }))
+    people.forEach(([userId, role], n) => from.put('slateAccess', row(n, { type: as, userId, slateAccessPermissionId: role })))
+    cases.push(key)
+  }
+  const to = target()
+  to.put('organizations', { _id: id('t'), name: 'Mine' })
+  await to.db.users.updateOne({ _id: ANN }, { $set: { orgId: id('t'), isOrgOwner: true } })
+  to.put('permissions', { _id: 'mine', userId: ANN, orgId: id('t'), claimId: 'admin' })
+  const file = await downloadSlates(from, cases)
+  let text = ''
+  for await (const line of readArchive(Readable.from([file]), { passphrase: PASSPHRASE })) text += JSON.stringify(line)
+  assert.equal(text.includes(BOB) || text.includes('bob@acme.test') || text.includes('"gone"'), false, 'the file does not say who')
+  const { importId } = await upload(to, file)
+  await to.transfer.confirmMove(ANN, importId)
+  const unlike = []
+  for (const key of cases) {
+    const was = await doors(from, 'share-' + key, [...outsiders, ['bob', BOB]])
+    const here = to.db.slates.docs().find((row) => row.options.name === 'The ' + key)
+    const now = await doors(to, here.shareId, [...outsiders, ['bob', BOB_THERE]])
+    // (whom a public slate names opens it there like everyone)
+    const could = (door) => was.includes(door) || outsiders.some(([who]) => was.includes(door.replace(/^(a stranger|nobody|bob) /, who + ' ')))
+    const other = now.filter((door) => !could(door))
+    if (other.length) unlike.push(`${key}: ${other.join(', ')}`)
+    if (/-(none|read|edit)-nobody-/.test(key)) assert.deepEqual(now, was, key + ' opens as before')
+  }
+  assert.deepEqual(unlike, [])
+  assert.equal(to.db.slateAccess.docs().some((row) => row.userId && to.db.users.docs().some((user) => user._id === row.userId)), false, 'and gives nobody there a name on them')
+})
+
 test('a move an older server had read already is closed when it goes live', async () => {
   const to = target()
   const { importId } = await upload(to, await download(old({ isUnlisted: true }, link('READ'))))
