@@ -44,7 +44,7 @@ export async function openFilm({ deck: written, slateJSON, name = '', told: spok
   const [piece] = await Promise.all([loadScore(score), facesReady()]) // (the faces are measured first)
   const notes = (typeof slateJSON === 'string' ? JSON.parse(slateJSON) : slateJSON)?.nodes ?? [], solid = solidsHere(), lay = laidFor({ deck: written, notes, told: spoken, timetable, solid, pen: document.createElement('canvas').getContext('2d'), say, loop }, shape)
   const { page, by, narrow, lines, reads, large, footOf, room, lifts } = lay, steps = lay.steps.map((step, k) => ({ ...step, lift: lifts[k] }))
-  const plan = timetable ? planOwn(timetable) : planOf({ steps, said: reads.map(({ said }) => said), looks: reads.map(({ look }) => look), score, piece, narrow, shorter, loop })
+  const plan = timetable ? planOwn(timetable) : planOf({ steps, said: reads.map(({ said }) => said), looks: reads.map(({ look }) => look), score, piece, narrow, shorter, loop, closing: ends })
   if (plan.problem) throw Object.assign(new Error(plan.problem), { said: plan.problem, fits: plan.fits })
   let closing = ends
   const film = readFilm(plan.timetable)
@@ -106,7 +106,7 @@ export async function openFilm({ deck: written, slateJSON, name = '', told: spok
     return {
       canvas: painter.canvas, plan, shape, flat: lifted.length > 0 && !up, small: lay.small, from: lay.from, credits: creditsToPost(written.steps), out: up && narrow ? [...new Set(lifted.filter((k) => mounted.timed.out(k).length).map((k) => lay.from[k]))] : [], speaks: steps.some((_, k) => lines[k].written) || Boolean(timetable?.captions?.length),
       /** Where each step stands still enough to be looked at, in seconds. */
-      stops: film.steps.map(({ to }, k) => Math.min(k ? to + 0.5 : 0, (film.steps[k + 1]?.from ?? plan.closes) - 0.05)),
+      stops: film.steps.map(({ to }, k) => Math.max(k ? to : 0, Math.min(to + 0.5, (film.steps[k + 1]?.from ?? plan.closes) - 0.05) * Math.sign(k))),
       /** (one with a timetable of its own ends with it; any other lets the last chord ring, over the closing picture or the last step) */
       get seconds() { return timetable && !closing ? Math.ceil(plan.closes * FPS - 1e-6) / FPS : plan.seconds },
       setClosing(on) { closing = on },

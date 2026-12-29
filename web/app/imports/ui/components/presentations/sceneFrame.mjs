@@ -162,7 +162,6 @@ export function placeOf({ screen, frame, angle, edge, fits, shotAt }) {
   const along = (axis) => axis.reduce((sum, v, k) => sum + v * way[k], 0), within = (v, least, most) => Math.min(most, Math.max(least, v))
   let at = { x: within((-2 * along(right)) / from.width, -1, 1), y: within((-2 * along(up)) / from.height, -1, 1) }
   const looks = from.width / frame.width
-  // (how far in it comes hangs on how near it is: of a few, the one whose picture is as large as this one)
   // (how far in it comes hangs on how near it is, and what the step is about has its seat in this shape, so the picture doesn't go as far as
   // the hand: a step nearer each time. Each look frames the whole scene, so there are few of them; from another start only where the first ends beside it.)
   const begins = at

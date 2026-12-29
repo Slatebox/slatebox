@@ -18,6 +18,8 @@ const CARD = 1.3
 const TITLE = 8
 /** From here on a step that lights everything is a map: it is looked at, not read. */
 const MAP = 40
+/** So much of the letters of a picture too small to be read, and it is a look at the whole, not something to read. */
+const UNREAD = 2 / 3
 /** Air round a stop, as a part of its frame's shorter side. */
 const FILL = 0.88
 /** The same for a step its deck laid out for a phone. */
@@ -83,12 +85,12 @@ function readsAt(notes, box, { room, by }) {
   return Infinity
 }
 
-/** The stops of one step: lists of notes. One list where all of it can be read at once, or where nothing better can be made. */
-function stopsOf(notes, screen) {
+/** The stops of one step: lists of notes. One list where all of it can be read at once, or where nothing better can be made. brief: what a heading or a number alone is worth. */
+function stopsOf(notes, screen, brief = 0.4) {
   const all = inOrder(things(notes)), read = (group) => { const flat = group.flatMap((one) => one.notes); return readsAt(flat, around(group.map(({ box }) => box)), screen) }
   if (all.length < 2 || read(all) >= READ) return [notes]
   // (as few stops as let everything be read; and of those, the ones whose smallest words are largest)
-  const cost = (group) => { const said = group.reduce((sum, one) => sum + one.notes.reduce((n, { text }) => n + letters(text), 0), 0); return Math.min(READ, read(group)) * (said >= ALONE ? 1 : said ? 0.4 : 0) }
+  const cost = (group) => { const said = group.reduce((sum, one) => sum + one.notes.reduce((n, { text }) => n + letters(text), 0), 0); return Math.min(READ, read(group)) * (said >= ALONE ? 1 : said ? brief : 0) }
   let best = { least: cost(all), groups: [all] }
   for (let count = 2; count <= Math.min(STOPS, all.length); count += 1) {
     const cuts = (from, left) => {
@@ -145,18 +147,50 @@ function closely({ phone, nodeIds, hide }, all) {
 /**
  * steps: the deck's; nodes: the slate's notes
  * screen: { page: { w, h }, room: { y, w, h }, by }: the film's page, how much of it a step has, in its pixels, and how many of the film's one of those is
+ *   told(k): whether something is said of that step; loop: whether the first step comes once more after the last
  * → { steps, from, small }: the steps as they are played, which of the deck's each one is of, and which of those have words too small to read. A step in 3D stays as it is: there the
  *   camera finds its things itself, and its words have their place on a tall screen already.
  */
 export function composed(steps, nodes, screen) {
   const all = notesOf(nodes), out = [], from = [], small = new Set()
   const textOf = (notes) => notes.map(({ text }) => text).filter(Boolean).join(' ')
+  const timed = (step) => Boolean(step.hand?.includes('time')), hiddenIn = (step) => new Set((step.hide ?? []).map(String))
+  /** Whether hardly anything of a flat step as it is laid out here can be read. */
+  function unread({ phone, box: held, hide, lift }) {
+    const box = phone?.box ?? held, away = new Set((hide ?? []).map(String))
+    if (lift || !box || Object.keys(phone?.place ?? {}).length) return false
+    const size = Math.min((screen.room.w * FILL) / box.width, (screen.room.h * FILL) / box.height) * screen.by, sum = (some) => some.reduce((n, { text }) => n + letters(text), 0)
+    const said = all.filter((note) => letters(note.text) && !away.has(note.id) && holds(box, note.box, 0.02 * box.width))
+    return said.length > 0 && sum(said.filter(({ font }) => font * size < SMALL)) > UNREAD * sum(said)
+  }
+  const litIn = (step) => (step.lit === 'all' || !step.lit ? all.filter(({ id, box }) => !hiddenIn(step).has(id) && holds(step.phone?.box ?? step.box, box, 1)).map(({ id }) => id) : step.lit.map(String)).filter((id) => letters(all.find((note) => note.id === id)?.text ?? '')).sort().join()
+  /** Two looks at the same, at nothing that can be read: one is enough. */
+  function same(a, b) {
+    if (!unread(a) || !unread(b)) return false
+    const one = a.phone?.box ?? a.box, two = b.phone?.box ?? b.box, off = 0.05 * Math.max(one.width, two.width)
+    return holds(one, two, off) && holds(two, one, off) && litIn(a) === litIn(b)
+  }
+  /**
+   * What step k lights on a board, as stops that can be read, or null where there are none (or it lights most of it). What is too wide to be read
+   * here at any size is left to the step that shows it, and so is a heading alone that another one shows large enough.
+   */
+  function litStops(notes, step, k) {
+    const lit = Array.isArray(step.lit) ? new Set(step.lit.map(String)) : null, away = hiddenIn(step), size = (some) => readsAt(some, around(some.map(({ box }) => box)), screen), said = (some) => letters(textOf(some))
+    if (!lit || !step.box || size(notes) >= SMALL) return null
+    const on = all.filter((note) => letters(note.text) && !away.has(note.id) && holds(step.box, note.box))
+    if (2 * on.filter(({ id }) => lit.has(id)).length > on.length) return null
+    const shown = (note, least = 0) => steps.some((other, i) => i !== k && !other.lift && other.box && !hiddenIn(other).has(note.id) && holds(other.box, note.box) && size([{ ...note, box: other.box }]) >= least)
+    const wide = things(notes).filter((one) => size(one.notes) < SMALL).flatMap((one) => one.notes), rest = notes.filter((note) => !wide.includes(note))
+    if (!said(rest) || !wide.every((note) => shown(note))) return null
+    const stops = stopsOf(rest, screen, 1), full = stops.filter((some) => said(some) >= ALONE || !some.filter(({ text }) => letters(text)).every((note) => shown(note, SMALL)))
+    return stops.every((some) => size(some) >= SMALL) ? (full.length ? full : stops) : null
+  }
   /** One stop of step k: these notes, whole and as large as goes; what the picture's edge would cut is away. */
-  function stop(notes, step, k, { sid = step.sid, share = 1 }) {
+  function stop(notes, step, k, { sid = step.sid, share = 1, part = false }) {
     const ids = new Set(notes.map(({ id }) => id)), hidden = new Set((step.hide ?? []).map(String)), box = around(notes.map((note) => note.box)), scale = Math.min((screen.room.w * FILL) / box.width, (screen.room.h * FILL) / box.height)
     if (readsAt(notes, box, screen) < SMALL) small.add(k)
     const wide = (screen.page.w / scale) * 1.06, high = (screen.page.h / scale) * 1.06, middle = (screen.room.y + screen.room.h / 2) / screen.page.h
-    const seen = { x: box.x + box.width / 2 - wide / 2, y: box.y + box.height / 2 - high * middle, width: wide, height: high }, away = cutBy(seen, box, ids, hidden, all), some = sid !== step.sid || step.lit === 'all'
+    const seen = { x: box.x + box.width / 2 - wide / 2, y: box.y + box.height / 2 - high * middle, width: wide, height: high }, away = cutBy(seen, box, ids, hidden, all), some = part || sid !== step.sid || step.lit === 'all'
     out.push({
       ...step, sid, lit: [...ids], cut: onOthers(ids, box, all), box, hide: [...(step.hide ?? []), ...away], aside: [...(step.aside ?? []), ...away], duration: step.duration ? step.duration * share : step.duration,
       camera: { ...step.camera, cover: false, fill: FILL, roll: 0 }, phone: { box, fill: FILL, place: {} }, ...(some && { nodeIds: [...ids], own: (step.own ?? []).filter((id) => ids.has(String(id))) }),
@@ -181,8 +215,11 @@ export function composed(steps, nodes, screen) {
     if (!about.length || map) { if (map) small.add(k); keep({ ...step, camera: { ...step.camera, cover: false, fill: 0.94, roll: 0 }, phone: { box: about.length ? around(about.map(({ box }) => box)) : held ?? around(all.map(({ box }) => box)), fill: 0.94, place: {} } }); return }
     // (what is lit round them and lies in the frame belongs to them: a heading, a source; and so does what is written on one of them)
     const near = all.filter((note) => { const { id, box, text } = note; return !about.some((one) => one.id === id) && !hidden.has(id) && (inView(note) || (held && holds(held, box, 0.02 * held.width) && (!lit || lit.has(id))) || (text && about.some((one) => holds(one.box, box)))) })
-    const whole = wide ? withCards([...about, ...near], all.filter(({ id }) => lit.has(id) && !hidden.has(id))) : [...about, ...near], stops = stopsOf(whole, screen)
-    stops.forEach((notes, i) => stop(notes, step, k, stops.length > 1 ? { sid: `${step.sid ?? k}.${i}`, share: Math.max(0.2, letters(textOf(notes)) / Math.max(1, letters(textOf(stops.flat())))) } : {}))
+    const whole = wide ? withCards([...about, ...near], all.filter(({ id }) => lit.has(id) && !hidden.has(id))) : [...about, ...near], some = litStops(whole, step, k), stops = some ?? stopsOf(whole, screen), part = Boolean(some)
+    stops.forEach((notes, i) => stop(notes, step, k, stops.length > 1 ? { sid: `${step.sid ?? k}.${i}`, share: Math.max(0.2, letters(textOf(notes)) / Math.max(1, letters(textOf(stops.flat())))), part } : { part }))
   })
+  // (the same board twice in a row, and at the end of a film that begins with it again)
+  const spare = (k) => !screen.told?.(from[k]) && !timed(steps[from[k]])
+  for (let k = out.length - 1; k > 0; k -= 1) if (from[k] !== from[k - 1] && spare(k) && (same(out[k - 1], out[k]) || (screen.loop && k === out.length - 1 && k > 1 && same(out[0], out[k])))) { small.delete(from[k]); out.splice(k, 1); from.splice(k, 1) }
   return { steps: out, from, small: [...small] }
 }

@@ -38,10 +38,12 @@ const FLAT = 0.008, FLAT_ALL = 0.025
 /** After the last step: the last chord, with the closing picture over it when there is one, in seconds. */
 export const CLOSING = 2
 /**
- * What is too small to be read in this shape is looked at, not read: long enough to see what it is, then on to what can be read. seen: its words
+ * What is too small to be read in a wide film is looked at, not read: long enough to see what it is, then on to what can be read. seen: its words
  * are readable at another step; only: they are nowhere, so it stands a little longer. In seconds, and with the wait for the music never over `most`.
  */
 const LOOK = Object.freeze({ seen: 3, only: 4.4, most: 6 })
+/** The same in a tall or a square film, where that is a whole board on a phone: shorter still, and the last one shorter yet. On a beat, and never under `least`. */
+const GLANCE = Object.freeze({ most: 2.5, last: 2, least: 1 })
 const BAR = 4
 export const TOO_LONG = `A video can be ${TIMETABLE_MOST.seconds / 60} minutes long at most, and this presentation takes longer to read. Leave some of its steps out, and try again.`
 export const TOO_MANY = `A video can have ${TIMETABLE_MOST.steps} steps at most, and this one would have more. Leave some of them out, and try again.`
@@ -63,9 +65,10 @@ const shotOf = ({ box, lift }) => ({ frame: box, turn: lift?.turn ?? 0, tilt: li
  * steps: the deck's, as they are played (`lift` only on one that is seen in 3D); said: the words of each, to be read; looks: standsFor's `look` of each
  * score: a name in SCORES, or, with its notes in `piece` (scores/index.mjs loadScore), of any of ours; shorter: as short as it can be read; loop: the last step is the first one again, and the film ends as it gets there
  * → { timetable, seconds, moves: [{ step, kind, from, to, lands }], music: { score, piece, parts, phase } or null, hits, closes } or { problem, fits }
+ *   closing: whether a closing picture comes over the last chord; short: a last step nobody can read makes the film shorter without one
  *   fits: it is too long, and a shorter one would not be. closes: when the last step has been read, and the closing begins. phase: how far into its bars the music is at second 0.
  */
-export function planOf({ steps, said = [], looks = [], score = 'first-light', piece = SCORES[score] ?? SCORES['first-light'], narrow = false, shorter = false, loop = false }) {
+export function planOf({ steps, said = [], looks = [], score = 'first-light', piece = SCORES[score] ?? SCORES['first-light'], narrow = false, shorter = false, loop = false, closing = true }) {
   if (!steps.length) return { problem: 'This presentation has no steps yet.' }
   if (steps.length > TIMETABLE_MOST.steps) return { problem: TOO_MANY, fits: false }
   const beat = 60 / piece.bpm, bar = BAR * beat, stroke = beat * piece.strokes
@@ -83,13 +86,16 @@ export function planOf({ steps, said = [], looks = [], score = 'first-light', pi
   const needs = (k, move) => standsFor({ asked: (steps[k].duration || 0) / 1000, said: said[k], look: looks[k], set: Boolean(steps[k].hand?.includes('time')) }, move, shorter)
   /** Only looked at, at a time nobody chose. */
   const glance = (k) => Boolean(looks[k] && !said[k] && !steps[k].hand?.includes('time'))
+  /** The latest moment on the music that is no later than `most`: a stroke, or a beat where no stroke is late enough. */
+  const latest = (most, least, from, gaps) => gaps.map((gap) => from + Math.floor((most - from) / gap + 1e-6) * gap).find((t) => t >= least - 1e-6)
   const lay = (from) => {
     const out = [{ from: 0, to: 0, lands: 0 }]
     let stands = needs(0, 0)
     for (let k = 1; k < steps.length; k += 1) {
-      const { long, share } = ways[k], early = out[k - 1].to + stands + share * long
+      const { long, share } = ways[k], brief = narrow && glance(k - 1), early = out[k - 1].to + (brief ? GLANCE.most : stands) + share * long
       let lands = from === null && k === first ? early : line(early, stroke, from ?? 0)
-      if (glance(k - 1) && lands - early + stands > LOOK.most) lands -= stroke
+      if (brief && lands > early) lands = latest(early, early - GLANCE.most + GLANCE.least, from ?? 0, [stroke, beat]) ?? early
+      else if (glance(k - 1) && lands - early + stands > LOOK.most) lands -= stroke
       out.push({ from: lands - share * long, to: lands + (1 - share) * long, lands })
       stands = needs(k, long)
     }
@@ -100,8 +106,11 @@ export function planOf({ steps, said = [], looks = [], score = 'first-light', pi
   if (first < steps.length && Math.abs(laid.at[first].lands - origin) > 1e-6) { origin = laid.at[first].lands; laid = lay(origin) }
   // (a film that begins again has its first picture for its last: it ends the moment the camera is there)
   // (where a whole bar more would be too long to look at what can't be read, it ends on a stroke within one)
-  const again = loop && steps.length > 2, last = laid.at.at(-1).to, ends = [bar, stroke].map((gap) => line(laid.over, gap, origin)), closes = again ? last : glance(steps.length - 1) && ends[0] - last > LOOK.most ? ends[1] : ends[0], seconds = Math.ceil((closes + (again ? 0 : CLOSING)) * FPS - 1e-6) / FPS
-  if (seconds > TIMETABLE_MOST.seconds) return { problem: TOO_LONG, fits: !shorter && !planOf({ steps, said, looks, score, piece, narrow, shorter: true, loop }).problem }
+  const again = loop && steps.length > 2, { to: last, lands: landed } = laid.at.at(-1), ends = [bar, stroke].map((gap) => line(laid.over, gap, origin))
+  // (the last chord rings on over the last step where no closing picture comes: then it is struck as the camera lands, and the look is over with it)
+  const short = narrow && !again && steps.length > 1 && glance(steps.length - 1)
+  const closes = again ? last : short ? (closing ? latest(last + GLANCE.last, last + GLANCE.least, origin, [bar, stroke, beat]) ?? last + GLANCE.last : landed) : glance(steps.length - 1) && ends[0] - last > LOOK.most ? ends[1] : ends[0], seconds = Math.ceil((closes + (again ? 0 : CLOSING)) * FPS - 1e-6) / FPS
+  if (seconds > TIMETABLE_MOST.seconds) return { problem: TOO_LONG, fits: !shorter && !planOf({ steps, said, looks, score, piece, narrow, shorter: true, loop, closing }).problem }
   const drift = (k) => {
     const stands = Math.max(0.001, (laid.at[k + 1]?.from ?? seconds) - laid.at[k].to), near = steps[k].lift ? [NEARER, NEARER_ALL] : [FLAT, FLAT_ALL]
     const nearer = Math.min(near[0], near[1] / stands)
@@ -113,7 +122,7 @@ export function planOf({ steps, said = [], looks = [], score = 'first-light', pi
   const timetable = cleanTimetable({ v: 1, seconds, steps: laid.at.map(({ from, to }, k) => ({ step: names[k], from: Math.min(Math.max(0, from), end), to: Math.min(to, end), ...(ways[k]?.feel && { feel: ways[k].feel }), drift: drift(k) })) }, steps, { given: true })
   if (!timetable) return { problem: 'This presentation could not be laid out as a video.' }
   const moves = laid.at.slice(1).map((one, i) => ({ step: i + 1, kind: ways[i + 1].kind, long: ways[i + 1].long, ...one }))
-  return { timetable, seconds: timetable.seconds, moves, closes, again, asked: steps.reduce((sum, { duration }) => sum + (duration || 0) / 1000, 0), ...heard({ piece, score, moves, origin, closes, bar, again, lifts: ways.some((way) => way?.kind === 'lift') }) }
+  return { timetable, seconds: timetable.seconds, moves, closes, again, short, asked: steps.reduce((sum, { duration }) => sum + (duration || 0) / 1000, 0), ...heard({ piece, score, moves, origin, closes, bar, again, lifts: ways.some((way) => way?.kind === 'lift') }) }
 }
 
 /** Other ways to go on, tried one after the other: round as planned, the other way, half as far, or not at all; and nearer, or back. */

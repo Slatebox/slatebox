@@ -113,6 +113,7 @@ export default function VideoSheet({ source, shape: asked = 'wide', nameFor = ()
   const [speaks, setSpeaks] = useState(false) // whether anything is written over its pictures
   const [ready, setReady] = useState(null) // { seconds, flat, steps } of the film that is open
   const [problem, setProblem] = useState(''), [fits, setFits] = useState(false), [playing, setPlaying] = useState(false), [second, setSecond] = useState(0)
+  const [turn, setTurn] = useState(0) // (one more, where the closing picture changes how long the film is)
   const film = useRef(null), stage = useRef(null), run = useRef(0), audio = useRef(null), kept = useRef(false), at = useRef(0), closes = useRef(closing)
 
   useEffect(() => {
@@ -138,8 +139,10 @@ export default function VideoSheet({ source, shape: asked = 'wide', nameFor = ()
     setReady(null); setProblem(''); at.current = 0; setSecond(0)
     void (async () => {
       try {
-        mine = await openFilm({ ...from, score: score ?? from.music.score, shorter: pace === 'shorter', loop: end === 'again', say: { large: says.startsWith('large'), top: says.endsWith('top') } }, shape, { closing: closes.current, signal: gone.signal })
+        const ends = closes.current
+        mine = await openFilm({ ...from, score: score ?? from.music.score, shorter: pace === 'shorter', loop: end === 'again', say: { large: says.startsWith('large'), top: says.endsWith('top') } }, shape, { closing: ends, signal: gone.signal })
         if (gone.signal.aborted) { mine.close(); return }
+        if (closes.current !== ends) { if (mine.plan.short) { mine.close(); mine = null; setTurn((n) => n + 1); return } mine.setClosing(closes.current) }
         film.current = mine
         const steps = await picturesOf(mine, () => !gone.signal.aborted)
         if (gone.signal.aborted) return
@@ -153,11 +156,12 @@ export default function VideoSheet({ source, shape: asked = 'wide', nameFor = ()
       } catch (error) { if (!(error instanceof Stopped) && !gone.signal.aborted) { console.error(error); setProblem(error.said ?? COULD_NOT); setFits(Boolean(error.fits)) } }
     })()
     return () => { gone.abort(); pause(); audio.current?.context.close(); audio.current = null; if (!kept.current) mine?.close(); film.current = null }
-  }, [from, shape, score, pace, end, says, can === null, none])
+  }, [from, shape, score, pace, end, says, can === null, none, turn])
 
   useEffect(() => {
     closes.current = closing
     if (!film.current) return
+    if (film.current.plan.short) { setTurn((n) => n + 1); return }
     film.current.setClosing(closing)
     setReady((was) => was && { ...was, seconds: film.current.seconds })
     if (!playing) void film.current.ready(at.current)

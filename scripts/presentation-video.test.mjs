@@ -359,7 +359,7 @@ const every = wall.map((_, k) => k), card = (k) => onWall(`c${k}`, [k], { durati
 const laid = (steps, shape = 'tall', told = null) => { const lay = laidFor({ deck: { steps }, notes: wall, told, pen, solid: false }, shape); return { ...lay, plan: (more) => planOf({ steps: lay.steps, said: lay.reads.map(({ said }) => said), looks: lay.reads.map(({ look }) => look), narrow: lay.narrow, ...more }) } }
 const standing = ({ timetable, closes }) => timetable.steps.map(({ to }, k) => (timetable.steps[k + 1]?.from ?? closes) - to)
 
-test('words too small to read in a shape take no time: such a step is looked at for 3 to 6 seconds, on the music, and the film goes on', () => {
+test('words too small to read in a shape take no time: such a step is looked at for 2.5 seconds at most, on the music, and the film goes on', () => {
   const near = every.slice(0, 30).map(card), all = laid([near[0], onWall('all', every), ...near.slice(1), onWall('end', every)]), small = [1, 31]
   assert.deepEqual(all.steps.map(({ sid }) => sid).filter((sid) => !/^c/.test(sid)), ['all', 'end'])
   all.reads.forEach((one, k) => assert.deepEqual(one, small.includes(k) ? { said: '', look: 'seen' } : { said: all.lines[k].said, look: '' }))
@@ -367,10 +367,47 @@ test('words too small to read in a shape take no time: such a step is looked at 
   for (const { reads } of alone) assert.equal(reads[1].look, 'only', 'its words are nowhere else')
   for (const score of Object.keys(SCORES)) for (const shorter of [false, true]) {
     const plan = all.plan({ score, shorter }), long = standing(plan), stroke = (60 / SCORES[score].bpm) * SCORES[score].strokes
-    long.forEach((stands, k) => assert.ok(small.includes(k) ? stands >= 2.998 && stands <= 6.002 : stands >= standsFor({ said: all.reads[k].said }, 0, shorter) - 0.002, `${score}: step ${k} stands ${stands}`))
-    for (const { lands } of plan.moves) { const n = (lands - plan.moves[0].lands) / stroke; assert.ok(Math.abs(n - Math.round(n)) < 0.02, `${score}: on its music`) }
-    for (const one of alone) { const stands = standing(one.plan({ score, shorter }))[1]; assert.ok(stands >= 3.998 && stands <= 6.002, `${score}: the only look at them is ${stands}`) }
+    long.forEach((stands, k) => assert.ok(small.includes(k) ? stands >= 0.998 && stands <= 2.502 : stands >= standsFor({ said: all.reads[k].said }, 0, shorter) - 0.002, `${score}: step ${k} stands ${stands}`))
+    for (const { lands } of plan.moves) { const n = (lands - plan.moves[0].lands) / (stroke / 2); assert.ok(Math.abs(n - Math.round(n)) < 0.02, `${score}: on its beat`) }
+    for (const one of alone) { const stands = standing(one.plan({ score, shorter }))[1]; assert.ok(stands >= 0.998 && stands <= 2.502, `${score}: the only look at them is ${stands}`) }
   }
+})
+
+/** A board as people have them: a title, a line under it as wide as all of it, and eighteen cards in three rows. Its presentation begins with all of it twice, lights a few cards on it, comes close, and ends with all of it. */
+const board = [note('top', 0, -300, 3600, 90, 'Nobody gets the same invoice twice', 44), note('under', 0, -200, 3600, 40, 'What went wrong in December, what has been done since then, and what is left to do before January', 20), ...Array.from({ length: 18 }, (_, k) => note(`b${k}`, (k % 6) * 600, Math.floor(k / 6) * 480, 520, 400, `Card ${k}: ${words}`, 20))]
+const onBoard = (sid, names, more = {}) => { const these = board.map(({ options }) => options).filter(({ id }) => names === 'all' || names.includes(id)), ids = these.map(({ id }) => id); return { sid, nodeIds: ids, lit: ids, box: around(these.map(({ xPos: x, yPos: y, width, height }) => ({ x, y, width, height }))), camera: { fill: 0.9 }, layout: 'overview', duration: 4000, ...more } }
+const plain = [onBoard('all', 'all'), onBoard('again', 'all'), onBoard('some', ['top', 'under', 'b1', 'b2', 'b17']), onBoard('one', ['b7']), onBoard('end', 'all')]
+const boarded = (steps, shape, more = {}) => { const lay = laidFor({ deck: { steps }, notes: board, pen, solid: false, ...more }, shape); return { ...lay, plan: (how) => planOf({ steps: lay.steps, said: lay.reads.map(({ said }) => said), looks: lay.reads.map(({ look }) => look), narrow: lay.narrow, ...how }) } }
+
+test('in a tall and a square video a board nobody can read there is on for 2.5 seconds at most, and 2 at the end; what is lit on it is come to at once', () => {
+  for (const shape of ['tall', 'square']) {
+    const all = boarded(plain, shape), far = all.reads.map(({ look, said }, k) => (look && !said ? k : -1)).filter((k) => k >= 0)
+    assert.deepEqual(far, [0, all.steps.length - 1], `${shape}: all of it once at the start and once at the end`)
+    assert.equal(all.from.includes(1), false, 'the same picture twice is one')
+    const some = all.steps.filter((_, k) => all.from[k] === 2)
+    assert.deepEqual(some.flatMap(({ lit }) => lit).sort(), ['b1', 'b17', 'b2'], 'each lit card, and not the line nobody can read')
+    for (const { phone } of some) assert.ok(20 * Math.min(SHAPES[shape].page.w / phone.box.width, SHAPES[shape].page.h / phone.box.height) * SHAPES[shape].by >= 25, 'large enough to be read')
+    for (const score of Object.keys(SCORES)) for (const shorter of [false, true]) for (const closing of [true, false]) {
+      const plan = all.plan({ score, shorter, closing }), beat = 60 / SCORES[score].bpm, stands = standing(plan), about = `${shape}, ${score}${shorter ? ', shorter' : ''}${closing ? '' : ', no closing picture'}`
+      assert.ok(stands[0] >= 1 && stands[0] <= 2.502, `${about}: the start stands ${stands[0]}`)
+      const end = (closing ? plan.closes : plan.seconds) - plan.timetable.steps.at(-1).to
+      assert.ok(end >= 1 && end <= 2.002, `${about}: the end stands ${end}`)
+      for (const { lands } of plan.moves) { const n = (lands - plan.moves[0].lands) / beat; assert.ok(Math.abs(n - Math.round(n)) < 0.02, `${about}: on its beat`) }
+      const closes = (plan.closes - plan.moves[0].lands) / beat; assert.ok(Math.abs(closes - Math.round(closes)) < 0.02, `${about}: the last chord too`)
+      all.reads.forEach(({ said }, k) => assert.ok(!said || stands[k] >= standsFor({ said }, 0, shorter) - 0.002, `${about}: what can be read is read, step ${k}`))
+    }
+  }
+})
+
+test('what somebody says or chose of such a step holds, a film that begins again shows it once, and a wide video stays as it is', () => {
+  const chosen = boarded(plain.map((step, k) => (k === 1 ? { ...step, duration: 7000, hand: ['time'] } : step)), 'tall')
+  assert.ok(chosen.from.includes(1)); assert.ok(standing(chosen.plan())[chosen.from.indexOf(1)] >= 7 - 1.25 - 0.01)
+  assert.ok(boarded(plain, 'tall', { told: ['', words, '', '', ''] }).from.includes(1), 'its words are read')
+  const round = boarded(plain, 'tall', { loop: true })
+  assert.deepEqual(round.steps.filter((_, k) => round.reads[k].look).map(({ sid }) => sid), ['all', 'again'], 'the end is the beginning')
+  assert.deepEqual(boarded(plain, 'wide').from, [0, 1, 2, 3, 4])
+  // (nothing else shows that line: then it has a look of its own)
+  assert.ok(boarded([plain[2], plain[3]], 'tall').steps.some(({ lit }) => lit.includes('under')))
 })
 
 test('a step whose time a person chose keeps it, what is said of a step is read, and a wide video has its words large enough', () => {

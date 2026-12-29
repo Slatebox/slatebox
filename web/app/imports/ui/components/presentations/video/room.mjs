@@ -38,7 +38,7 @@ const LINE = 28
  */
 export function laidFor({ deck: written, notes, told: spoken = null, timetable = null, solid = true, pen, say = {}, loop = false }, shape) {
   const { large = false, top = shape === 'tall' } = say, { page, by, clear } = SHAPES[shape], narrow = shape !== 'wide', { foot } = clear, scened = (step) => (solid ? liftedStep(step) : null)
-  const made = narrow && !timetable ? composed(written.steps.map((step) => ({ ...step, lift: scened(step) })), notes, { page, by, room: { y: clear.top, w: page.w, h: page.h - clear.top - foot } }) : { steps: written.steps, from: written.steps.map((_, k) => k), small: [] }
+  const made = narrow && !timetable ? composed(written.steps.map((step) => ({ ...step, lift: scened(step) })), notes, { page, by, room: { y: clear.top, w: page.w, h: page.h - clear.top - foot }, told: (k) => Boolean(String(spoken?.[k] ?? '').trim()), loop }) : { steps: written.steps, from: written.steps.map((_, k) => k), small: [] }
   const again = loop && !timetable && made.steps.length > 1 ? [{ ...made.steps[0], sid: 'again' }] : [], steps = [...made.steps, ...again], from = [...made.from, ...again.map(() => made.from[0])]
   const told = spoken ? from.map((k, i) => (from[i - 1] === k ? '' : spoken[k])) : null, lines = linesOf(steps, told, notes)
   const hasLine = (k) => Boolean(timetable?.captions) || lines[k].written, textOf = (k) => (!timetable?.captions && lines[k].written ? lines[k].said : ''), highOf = (text) => heightOfSaid(pen, text, page, large), air = airOfSaid(page, large)
@@ -84,7 +84,9 @@ export function laidFor({ deck: written, notes, told: spoken = null, timetable =
   const reads = lines.map(({ said, written }, k) => {
     const not = seen[k].filter(({ small }) => small)
     if (written || !not.length) return { said, look: '' }
-    return { said: seen[k].filter(({ small }) => !small).slice(0, 8).map(({ text }) => text).join('; '), look: 2 * long(not.filter(({ id }) => !known.has(id))) > long(not) ? 'only' : 'seen' }
+    // (a title that can just be read over a board that can't is no reason to stay)
+    const whole = narrow && 3 * long(not) > 2 * long(seen[k])
+    return { said: whole ? '' : seen[k].filter(({ small }) => !small).slice(0, 8).map(({ text }) => text).join('; '), look: 2 * long(not.filter(({ id }) => !known.has(id))) > long(not) ? 'only' : 'seen' }
   })
   return {
     steps, from, lifts: steps.map(scened), lines, reads, narrow, page, by, room, large, small: made.small, deck: { ...written, steps: played },
