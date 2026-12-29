@@ -20,6 +20,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.88.0] - 2026-12-29
+
 ### Highlights
 
 - **Add cards right on a board.** "+ Add a card" stands under the cards of every column that takes one. Press it, or the free room in the
@@ -67,7 +69,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Closing Ask Slatebox loses nothing.** Close it to look at the slate: a preview that waits stays there, with Keep and Discard over
   the canvas, and what you were writing, your files and an answer on its way are there when you open it again.
 
-### Added
+#### Added
 
 - **Ask Slatebox knows "sign off this slate".** It knows "sign this board off" and "mark the slate as reviewed" too. It opens the sign-off card,
   and nothing is signed until you press Sign off.
@@ -85,7 +87,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
   team reads it, and so do your agents; someone who only has the link does not. Where a quiz's chips went is told only to whoever may edit it.
   Changes are kept for 30 days, up to the last 500 on a slate, from this release on.
 
-### Changed
+#### Changed
 
 - **Find your slates by what they are.** Tags over **My slates**, **Team slates** and a project's slates say what is there and how many:
   designs, presentations, smart components, courses, infographics, imported diagrams, 3D slates, those a recipe keeps, by the recipe's name,
@@ -183,7 +185,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **An SVG from Ask Slatebox or an agent's export holds up to 4,000 notes of a large slate,** where it stopped at 1,500. When the file
   would be too large or take too long with them, it is made with 1,500, as before. The file's notice says when notes are left out.
 
-### Fixed
+#### Fixed
 
 - **The cycle board from Linear asks for less at once.** Its request was over the limit Linear publishes, and Linear refuses those. It
   reads a cycle in smaller parts now, up to 600 issues as before.
@@ -284,9 +286,151 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **A design is downloaded in its own fonts, also when you press Download at once.** While a font was still on its way, the file could be
   drawn in another one, with words past the edge.
 
-### Security
+#### Security
 
 - Security fixes: update as soon as you can.
+
+### Added
+
+- **certificates:** a certificate worth framing, as a page, a PDF and a picture ([a1053fd3](https://github.com/Slatebox/slatebox/commit/a1053fd3560a4d5ab49a4f7252ebc065c2f26a4a))
+- **evidence:** sign-off papers and training reports show names in every script ([f206b283](https://github.com/Slatebox/slatebox/commit/f206b2834c6f8f03925323ba0dc6d98cb556356c))
+- **start:** the start page on the chat's Part A ([a3b9c5c9](https://github.com/Slatebox/slatebox/commit/a3b9c5c9dc6c43c82edf899674e09929b83d686c))
+- **chat:** a long paste goes whole, as something to read beside the person's own sentence ([4698acdb](https://github.com/Slatebox/slatebox/commit/4698acdb42acd27221f5a41a8776b558247dcd13))
+- **boards:** new boards wear the studio look, first picture included ([a5777c43](https://github.com/Slatebox/slatebox/commit/a5777c43b6001ffdc1171c0868b4f3480fb79b6a))
+- **library:** the first ten smart components tell a real piece of work ([7d4f2242](https://github.com/Slatebox/slatebox/commit/7d4f2242b977467cf75e82ae1f909c5e45c92759))
+- **library:** five more smart components tell a real piece of work ([c9fdfa28](https://github.com/Slatebox/slatebox/commit/c9fdfa28009d180461aa51cae96b60972ca1c063))
+- **boards:** a new board on a phone is shown at reading size ([fe2922cd](https://github.com/Slatebox/slatebox/commit/fe2922cda0753574547151307c647ef29dc7ccf2))
+- **boards:** the columns of a new board are as wide as the phone's screen leaves ([26a975df](https://github.com/Slatebox/slatebox/commit/26a975dff255f04bc5a1b04fe42f49379240f25f))
+- **start:** /new answers from the first second: pictures, presses, filters and messages are taken before the app is here ([095c31ee](https://github.com/Slatebox/slatebox/commit/095c31ee0ff0b661822552467755c5c8db050a34))
+- **start:** words sent on slatebox.com's home page start at once, and nothing moves when the app takes over ([1d3c6104](https://github.com/Slatebox/slatebox/commit/1d3c6104c40eb7499d9c54c86b3c1db826eeba68))
+- **chat:** what is asked for on an empty slate of one's own is saved at once, with Undo and Make it again ([74d234ce](https://github.com/Slatebox/slatebox/commit/74d234ce2a22433449cf230233efc8f83ab58026))
+- **courses:** lessons are read at reading size, a step at a time, on a computer and on a phone ([331a86ff](https://github.com/Slatebox/slatebox/commit/331a86ffb29d99f83ea3276bae82ea33228db759))
+- **boards:** see who moved what on a board, and when ([73966e4d](https://github.com/Slatebox/slatebox/commit/73966e4dab717e57787799223e511172d718d484))
+- **boards:** board changes end with the team, and a walk that reads and times them ([1ad77dd5](https://github.com/Slatebox/slatebox/commit/1ad77dd591d0456b4889418184e14907cb145f10))
+- **boards:** add cards right on the board, column by column ([ed51d81e](https://github.com/Slatebox/slatebox/commit/ed51d81e047272876937425598be2cedf1a029ab))
+- **design:** the PDF of a design's page holds its words and links ([d4c18cd1](https://github.com/Slatebox/slatebox/commit/d4c18cd1a3a49dab6dc852aa9c823c555665211e))
+- **export:** the PDF the server makes of a slate holds its words ([ea9495fb](https://github.com/Slatebox/slatebox/commit/ea9495fbee5ebbbc51cf3d732a6030a387bded51))
+- **export:** an agent's PDF of a design has its own pages at their true size ([8fdab2a5](https://github.com/Slatebox/slatebox/commit/8fdab2a5b6e683d7a8db1774cb18a147eb801a7a))
+- **export:** a PDF that took longer than 20 seconds says so ([0d60927d](https://github.com/Slatebox/slatebox/commit/0d60927d73993609cbea211515bbc6847f5e7c96))
+- **export:** a presentation's PDF and Export › PDF of a slate hold their words ([f3ff706f](https://github.com/Slatebox/slatebox/commit/f3ff706fefa7941fade8b478254deabc6e6b7e8a))
+- **export:** an SVG of a large slate holds up to 4,000 notes ([1887e41b](https://github.com/Slatebox/slatebox/commit/1887e41b6463e4931364fe5e82dc79ac70af124c))
+
+### Changed
+
+- **start:** the start page takes over once its own files are here, not after the canvas ([769f919d](https://github.com/Slatebox/slatebox/commit/769f919d0a3cf8f6b22d77773d5fe7e6ca3bd77c))
+- **start:** the enterprise chunk also waits for the slate opened from the start page ([9ff1bfd8](https://github.com/Slatebox/slatebox/commit/9ff1bfd868af629957bfaf04c8d8d0c7d303a0d5))
+- **start:** the slate's loading mark after an early press, and the start page first where designs are off ([e3364fd2](https://github.com/Slatebox/slatebox/commit/e3364fd24feb7494ac939a325d417eebb6cf239b))
+- **canvas:** the words of a page that did not load are fetched after the board, not before it ([15b5cf3f](https://github.com/Slatebox/slatebox/commit/15b5cf3fced40ed4407dc25d77dc377d0058fdcc))
+- **export:** the words of all pages of a file are looked for in one drawing ([90cd6254](https://github.com/Slatebox/slatebox/commit/90cd62540e0b5d9d6ca1d1faf7b862de5bd28e43))
+- **export:** a page's words are looked for with bars, not with their letters ([d4881b7a](https://github.com/Slatebox/slatebox/commit/d4881b7ad244fc4dfb00ceada116fd5b861a2195))
+- **export:** measuring words with the server's own fonts gives way to other requests ([9cb59d81](https://github.com/Slatebox/slatebox/commit/9cb59d81bc79f2403e8012c388f5292210375a85))
+
+### Fixed
+
+- **slatebox:** install the signed 2.87.3 image ([11809b8d](https://github.com/Slatebox/slatebox/commit/11809b8d710b9d7427df6b09e652261cdd0ac584))
+- **export:** draw Chinese, Arabic, emoji and more in the server's pictures and PDFs ([cd5fd323](https://github.com/Slatebox/slatebox/commit/cd5fd3239bd53fd5bb5e39b636b45267d149701b))
+- **files:** what a file cannot write is counted once, and only where there is any ([5aba030a](https://github.com/Slatebox/slatebox/commit/5aba030ac6f9d003e003c46b44f96e989b932107))
+- **export:** what a file shows is as wide as its notes, as before ([0986e796](https://github.com/Slatebox/slatebox/commit/0986e7967c37bc66f17d8f651fbdab35a3b571dd))
+- **certificates:** a PDF gives names back as they were typed, and no name reaches a picture's markup ([dc579a26](https://github.com/Slatebox/slatebox/commit/dc579a266b2c5d9b8f62ef9aaa83eb286361643f))
+- **certificates:** every paper keeps all its letters, whatever was drawn before it, and the fonts are pinned ([744e1902](https://github.com/Slatebox/slatebox/commit/744e1902043ca3ff1a131945ef4fd2c85a830132))
+- **certificates:** nothing lies under the seal, and brackets keep to their words in lines from the right ([307df70b](https://github.com/Slatebox/slatebox/commit/307df70ba109546e8ea5d67b17219838dcc3194f))
+- **certificates:** whole badge names, signs no picture can hold, and errors never kept ([15c25d21](https://github.com/Slatebox/slatebox/commit/15c25d21ba01c6bf484ff476327b9bc32d77b8e5))
+- **chat:** security hardening ([5c3844a2](https://github.com/Slatebox/slatebox/commit/5c3844a23eeb57f245f4f5711bbbf43ce5ca69a1))
+- **chat:** a preview says and lists the words it changes on arrows ([fb156bb9](https://github.com/Slatebox/slatebox/commit/fb156bb954fe1aa55b8b3f8d3651ba1330dbbfaa))
+- **chat:** a preview that can't be kept is read aloud as that; the page reader's stamp, a license line, and tests that name what is there ([25ebf67c](https://github.com/Slatebox/slatebox/commit/25ebf67c2a11e702dd27d0ebe48645d481948aa5))
+- **start:** Our plan opens a team's plan, and the weekly meeting no longer promises a guide it does not have ([1d72987b](https://github.com/Slatebox/slatebox/commit/1d72987ba3c30350f7dc4444731307a89b2f30a1))
+- **start:** a request that says what it wants in it opens the conversation, never a board of its commas ([f4a7e9cc](https://github.com/Slatebox/slatebox/commit/f4a7e9cc78df8841db1028c3bb24886631a92f2d))
+- **boards:** a page that shows a new board fetches what draws its look first ([2dda898b](https://github.com/Slatebox/slatebox/commit/2dda898b547483d4e1aecd255d867baefee5646c))
+- **chat:** on a tree, a card is moved and renamed by its whole name ([283f5b73](https://github.com/Slatebox/slatebox/commit/283f5b73c60e87ec35784c4a71c9505a4596ee7b))
+- **start:** a name with a list stays a list, a wedding day or an offsite asked for is talked through ([3c4c2d2e](https://github.com/Slatebox/slatebox/commit/3c4c2d2e9f03ee5eec909896bd25a740d139eb2c))
+- **chat:** only a text to be drawn is held to what stands in it; no file gets an invented fact ([28dcb399](https://github.com/Slatebox/slatebox/commit/28dcb399dcf98f67c020848fe5c5fe9132393019))
+- **boards:** a draft on a phone is laid out as the board Keep adds ([297877b0](https://github.com/Slatebox/slatebox/commit/297877b0c9017bdbca09a9be7a029b55fbc68a31))
+- **start:** criteria, chapters and stages are talked through, a list of things stays a list, in three languages ([5507c804](https://github.com/Slatebox/slatebox/commit/5507c8046c08a1fe289ae581f528d9c35272f9d2))
+- **start:** an address that names no choice picks nothing, and a message the app has taken is not given back ([a498a9dd](https://github.com/Slatebox/slatebox/commit/a498a9dd48691406c1ed86b417b0fb4bdfed8a93))
+- **start:** the points of a meeting that stands stay a list, the box needs no theme to know a phone ([dbd15416](https://github.com/Slatebox/slatebox/commit/dbd154164d64abf4068b52a479d98542b434e507))
+- **start:** what is missing for a choice pressed before the app was here is asked for in the conversation ([8d1428db](https://github.com/Slatebox/slatebox/commit/8d1428db7fca3c55b6888bfefb22facbc04b7374))
+- **rooms:** two rounds fill their box in large letters, and a presentation tells them apart ([46221ce2](https://github.com/Slatebox/slatebox/commit/46221ce2a08ad7c652f6229f037dcce3b9f53ec5))
+- **rooms:** an answer nobody gave has no bar, and the question stands clear and largest ([32ce8984](https://github.com/Slatebox/slatebox/commit/32ce89841e1822557b7f8fc31475a35dd17fcc0f))
+- **rooms:** the question keeps the same room on both sides, and wide letters get theirs ([4dcaa7f8](https://github.com/Slatebox/slatebox/commit/4dcaa7f80b9c7902bbc3c4af235a33614b009c25))
+- **rooms:** one round is drawn as two are, and a small count is saved with 3D off ([1853fc5d](https://github.com/Slatebox/slatebox/commit/1853fc5dfae9bf0d1938b4de81d42399b29adb2b))
+- **rooms:** the card is as tall as its question, and bars stand in the middle of their rows ([5751a1d9](https://github.com/Slatebox/slatebox/commit/5751a1d9b6aef4e7665189bd8e15864a69586b2a))
+- **team-move:** a moved person's place goes only to a confirmed address ([09ccf389](https://github.com/Slatebox/slatebox/commit/09ccf3896083209d9b3078a7389ccfe84dae2cd9))
+- **present:** asking for 3D always gets an answer ([c65310aa](https://github.com/Slatebox/slatebox/commit/c65310aaf24761dcd9cf717aed76c3cbb8b89522))
+- **certificates:** without a signing key the share card says what the page says ([20dfc388](https://github.com/Slatebox/slatebox/commit/20dfc388f1efb4c638931ed68d2863cc05f84bd0))
+- **sign-off:** the paper's words after an Arabic or Hebrew name of somebody who saved the slate keep their order ([ddbf6f2a](https://github.com/Slatebox/slatebox/commit/ddbf6f2a28413a6e3334113b9c7f016f44ff14a1))
+- **rooms:** a poll's bars take the style's strong accent where its first color is too pale ([0f0de2e7](https://github.com/Slatebox/slatebox/commit/0f0de2e71b529fd31d404b1332c4a164f92b8419))
+- **export:** words with vowel marks, and emoji of several signs, copy out of a PDF as they were written ([75dc50f8](https://github.com/Slatebox/slatebox/commit/75dc50f8f09f19c7a53fba92fc6180fa8b1caf88))
+- **canvas:** the label of a note that opens a slate is a button, and says what the slate holds ([11231527](https://github.com/Slatebox/slatebox/commit/11231527fe0fcb2b189dbe026347992987101f78))
+- **export:** commas, brackets, quotes and Latin names among Arabic and Hebrew words copy out of a PDF in their places ([ca15b669](https://github.com/Slatebox/slatebox/commit/ca15b6694a1e42f444d3426f85d95424778950eb))
+- **chat:** Security fixes: update as soon as you can. ([0815d84c](https://github.com/Slatebox/slatebox/commit/0815d84cb9338d85b5ffa4bffaafda22d5c854cf))
+- **learn:** Security fixes: update as soon as you can. ([4c921631](https://github.com/Slatebox/slatebox/commit/4c921631bd0267e48cd7b56ef1c115e96fc92140))
+- **team:** Security fixes: update as soon as you can. ([42d5811c](https://github.com/Slatebox/slatebox/commit/42d5811c0a0e8e355025d15597cfcd20d854f593))
+- **server:** Security fixes: update as soon as you can. ([52ea794c](https://github.com/Slatebox/slatebox/commit/52ea794c0df120ed3c7f3e0973bcf7ed913b8a01))
+- **3d:** a server that had said no to 3D in any words stays without it, and a small one says how to go on ([4118848b](https://github.com/Slatebox/slatebox/commit/4118848ba135b1ab0ad46b076bada9337175b465))
+- **canvas:** "How did you hear about Slatebox?" waits until the person has made something, one card at a time ([d5ab0098](https://github.com/Slatebox/slatebox/commit/d5ab0098410857f1469d5fe8b37a998eb9d02b65))
+- **canvas:** the question to a new account never comes while they type, and the tips card keeps its place ([8b9a5a22](https://github.com/Slatebox/slatebox/commit/8b9a5a22a94b0caff2d24c24368e7b586e7a85f5))
+- **certificates:** a whole class behind one address downloads its certificates at once ([c47be5ea](https://github.com/Slatebox/slatebox/commit/c47be5eaa5e9f73c7b42fc3e911fdb517b9ada96))
+- **certificates:** a certificate's file reads that one certificate, and one address cannot keep the server drawing ([c25fd53a](https://github.com/Slatebox/slatebox/commit/c25fd53ac4219c8b6e68be07548c7e00ee0b3a15))
+- **courses:** every source of a lesson is on its page, in reach of the Tab key and of a phone ([27f57bfd](https://github.com/Slatebox/slatebox/commit/27f57bfd016d1934b41060f2973d27f83450db03))
+- **courses:** on a phone a lesson of more pages says which page this is ([ef415b9c](https://github.com/Slatebox/slatebox/commit/ef415b9caa85fe7269cf6eed69c3250ed993088a))
+- **present:** a picture's credit is whole on a phone, its license too ([c1ac3562](https://github.com/Slatebox/slatebox/commit/c1ac35629472c05783b63ce3beb3aa11e0f326bc))
+- **present:** a step's own picture stays lit where a phone cuts its edge off ([22c262dc](https://github.com/Slatebox/slatebox/commit/22c262dccf32576957cd80e06e52c8bdc8aafd5f))
+- **pictures:** a guest reads what finding pictures takes, and a refused search says only why ([922e0932](https://github.com/Slatebox/slatebox/commit/922e09328b2fd3d12a9f6592c2e133380637cceb))
+- **present:** the credit of several pictures is one text, and the step's words make room for it ([406793d5](https://github.com/Slatebox/slatebox/commit/406793d5cc713326117615e1fdcb27bcb3fd8039))
+- **present:** Google is asked for public domain pictures alone ([58cc46de](https://github.com/Slatebox/slatebox/commit/58cc46de28eb67444ef5739638da130167074089))
+- **pictures:** the agent's drawings take public domain pictures alone from Google ([87f5f16e](https://github.com/Slatebox/slatebox/commit/87f5f16e61833f28130cd50382953c780a13cce2))
+- **pictures:** whoever picks a web picture reads whose it is first ([fc18a1a4](https://github.com/Slatebox/slatebox/commit/fc18a1a4c86ccbbfad2b0db6a5287b5f8951a0ed))
+- **boards:** the changes of a board name what no person did, and end with the right to edit where a quiz asks ([ab1f24e4](https://github.com/Slatebox/slatebox/commit/ab1f24e4534e965df1a8cb04c4e5f3984ac682c8))
+- **boards:** a whole board saved late says so too, and one rule for a board that asks ([bd4e7b29](https://github.com/Slatebox/slatebox/commit/bd4e7b2907f9abb848f7c06986070df8a71f13e9))
+- **boards:** columns made anew late say so, and an empty place among the cards stops no history ([6f53dc86](https://github.com/Slatebox/slatebox/commit/6f53dc86672904585b699bca63481acf7fdd50ef))
+- **courses:** a very long lesson keeps its last pages and its code ([9201692e](https://github.com/Slatebox/slatebox/commit/9201692e07f42cf66505e6383aa40cca8dbb5fdf))
+- **boards:** what you type on a new card is never lost ([8c8d9785](https://github.com/Slatebox/slatebox/commit/8c8d97859909a551b60b986c06da5a326bd3722e))
+- **chat:** the agent reads everything said since the last finished piece ([69dc20a1](https://github.com/Slatebox/slatebox/commit/69dc20a10a9dc2d935f921068547bb62816e79f9))
+- **export:** PNG and PDF downloads work on a build again, and the guard is back ([5745b2a2](https://github.com/Slatebox/slatebox/commit/5745b2a29987e55f6d6388df77f4fe3cad96c59e))
+- **boards:** adding a card reads well in the dark theme, and says no once ([a8e20bea](https://github.com/Slatebox/slatebox/commit/a8e20beaf54a660c0c8dfa8ed4f0bbb436a1271c))
+- **slates:** with 3D turned off on a server, no list of slates shows the 3D tag or filters by it ([0533b4b2](https://github.com/Slatebox/slatebox/commit/0533b4b2fa628dca624c695cb7a22de73eba4c4c))
+- **suggestions:** Keep saves what its person was shown, never what the agent changed since ([23262f2c](https://github.com/Slatebox/slatebox/commit/23262f2c6ec651151da6be70ef6280f3857e0899))
+- **slates:** a card's tag names one thing, and the walk of My slates asks what a page may ask ([c29c3321](https://github.com/Slatebox/slatebox/commit/c29c3321f1a58c012553c2f68f47681c12d49db0))
+- **design:** Security fixes: update as soon as you can. ([7ee4b4b2](https://github.com/Slatebox/slatebox/commit/7ee4b4b2ba54d7846712374f74ecd15970e7c400))
+- **design:** Security fixes: update as soon as you can. ([3154c67c](https://github.com/Slatebox/slatebox/commit/3154c67c0c2d7c376eb7b5f9a8c9b7a1f5b8659f))
+- **design:** Security fixes: update as soon as you can. ([fb402cef](https://github.com/Slatebox/slatebox/commit/fb402cef6eb3d8d61aa9e7175ee8748171b4a976))
+- **design:** Security fixes: update as soon as you can. ([4a318d74](https://github.com/Slatebox/slatebox/commit/4a318d748a46e7c68a3a2ddd5063000a36524775))
+- **design:** Security fixes: update as soon as you can. ([e82bf990](https://github.com/Slatebox/slatebox/commit/e82bf990f41be584bd920bf8c23a03000501ac53))
+- **3d:** Keep saves the version that is drawn, and waits while a newer one is ([23834a24](https://github.com/Slatebox/slatebox/commit/23834a24c8262a4d0a875e1840d6a5f2f05e4264))
+- **present:** in 3D a credited picture is drawn whole, and clear of its credit ([7f81756b](https://github.com/Slatebox/slatebox/commit/7f81756bf0d889d4351130a0ed6a3f9445b121cd))
+- **present:** one long credit has its room on a small phone too ([4a5d1f11](https://github.com/Slatebox/slatebox/commit/4a5d1f116330a97e826ed452995932709a72871d))
+- **linear:** the cycle board asks Linear for less at once, and a refused request says so ([5c9da497](https://github.com/Slatebox/slatebox/commit/5c9da497f2f8034790199fd7f1fca9035a8cb965))
+- **boards:** a new map in the studio look is still a new map: the first typed steps become it ([3da3a9dc](https://github.com/Slatebox/slatebox/commit/3da3a9dc047ee6d174b4b0777fd89802e764eb42))
+- **export:** an accent that stands alone is drawn from the font file that holds it ([2ee2a104](https://github.com/Slatebox/slatebox/commit/2ee2a104ffeb5b9ca8cc0e71e8e91f665e99a1d0))
+- **design:** Download waits for a page's own fonts ([76b7b88c](https://github.com/Slatebox/slatebox/commit/76b7b88cefeaa4705a3ba0277db1e0a64139ff33))
+- **export:** a presentation's file names only letters its pages show ([cbb83adc](https://github.com/Slatebox/slatebox/commit/cbb83adc6bbad65b9a54edf382cf7c14c55c68b1))
+- **export:** a file waits at most ten seconds for its words, all its pages together ([5bd9fd29](https://github.com/Slatebox/slatebox/commit/5bd9fd29ca30de7973f8fae7f738b4d7da6a31dd))
+- **export:** a loose note beside a design leaves its pages as they are, and the answer says what is not in the file ([f27b39f8](https://github.com/Slatebox/slatebox/commit/f27b39f873dda22e353a784b0fe6fad76b390778))
+- **export:** a download address that was turned off no longer says it has expired ([2b81740a](https://github.com/Slatebox/slatebox/commit/2b81740a733fbe41bc4e5acf67a707639e8869e7))
+- **export:** a slate of very many words has its file ([33d5114d](https://github.com/Slatebox/slatebox/commit/33d5114dd2ac966485eebb60d83b9dfb007e15be))
+- **export:** a PDF with pages whose words are only in the picture says which pages ([e1135442](https://github.com/Slatebox/slatebox/commit/e113544242d7089ccc5d8fd0f82b0fc9e4d8d54a))
+- **export:** a long file's words never hold the server ([9ad9930e](https://github.com/Slatebox/slatebox/commit/9ad9930ea897043c6c9841bc27267812d97e2767))
+- **export:** only words that can be seen on the page are in its PDF, on a slate of any size ([d94f3e2f](https://github.com/Slatebox/slatebox/commit/d94f3e2f30329df20427960c6f9d53ca78495474))
+- **export:** a covered part of a line without spaces, or of a long word, is not in the PDF ([fcc86f7e](https://github.com/Slatebox/slatebox/commit/fcc86f7ea23cb29a237cdd4741f0c9b1de18a05a))
+- **export:** a letter is in a PDF only when it is proven to be seen ([173c5efe](https://github.com/Slatebox/slatebox/commit/173c5efedc98033331ffa1a6095c35ea4cfd4bd3))
+- **export:** a PDF cut into sheets has every letter once, and names no page for its cuts ([053e47d6](https://github.com/Slatebox/slatebox/commit/053e47d67b57cb6fa5b55fa036668f3c2e8791e5))
+- **export:** a letter is in a PDF's words by its own ink ([eb9c7b33](https://github.com/Slatebox/slatebox/commit/eb9c7b3375a61cedb754ea7c5dea37fbbf56e283))
+- **export:** a drawing counts as soon as all of it is here ([586442d4](https://github.com/Slatebox/slatebox/commit/586442d45ddd8235e31fe02d21a2dc826f5a93d9))
+- **export:** letters stand in the file where the drawing puts them ([b04f7ac9](https://github.com/Slatebox/slatebox/commit/b04f7ac9200402c3cec641e063bf0b264885684b))
+- **export:** a slate's words are looked for in short steps, however they lie ([c8ab804b](https://github.com/Slatebox/slatebox/commit/c8ab804b95543491d3a5c0cdf571b4ea634440be))
+- **export:** each sign of a word is in a PDF only where the sign itself is seen ([f7872648](https://github.com/Slatebox/slatebox/commit/f78726485d63b70abc1d2bc1d5b46e7bd6034049))
+- **export:** a download says when a word or letter could be partly covered ([bb904058](https://github.com/Slatebox/slatebox/commit/bb904058d2f08bbe1f9c757b04281425af305f8d))
+- **export:** a thin letter under a card's edge counts for what shows of it ([52ecfeff](https://github.com/Slatebox/slatebox/commit/52ecfeffd59a98ccb58f9c6107c0004ccd54a863))
+- **export:** words of a PDF stand where the picture has them in a line with wide-set letters ([c4b9a0a4](https://github.com/Slatebox/slatebox/commit/c4b9a0a4287cbf34c197743534463bc6591bb716))
+- **export:** small words under a very large letter of another note stay out of a PDF ([b2172ca4](https://github.com/Slatebox/slatebox/commit/b2172ca486b631b6e67b3b582ed089d3fbe7131b))
+- **export:** words are looked for on the background their picture has, an older slate's gradient too ([37558b57](https://github.com/Slatebox/slatebox/commit/37558b57dc71179497461d232cb3b393dcc0222a))
+- **export:** words that fail never cost a PDF, and a note whose words cannot be read is named on its page ([15208091](https://github.com/Slatebox/slatebox/commit/15208091e968fae6d474827dd214c09b9f62b72e))
+- **export:** lines with Arabic or Hebrew words copy out of an export as they were written, signs and all ([9bb67540](https://github.com/Slatebox/slatebox/commit/9bb67540edf18d86518ba958d18f708597f45557))
+- **export:** a line of vowel marks is read at once, and a phone number beside Hebrew words keeps its order ([e3a33263](https://github.com/Slatebox/slatebox/commit/e3a332638a549f8b657aace500f7ee1c426e17dd))
+- **export:** a design page that says no size of its own is as large as it stands, and its PDF is made ([ca160c72](https://github.com/Slatebox/slatebox/commit/ca160c72628e4c40b1399f4383faa19c2ac9e36f))
+- **export:** a slate cut into tiles says so when its words could not be looked for ([1828dd3e](https://github.com/Slatebox/slatebox/commit/1828dd3ec8f8bc4a8762191a41857765ea56f560))
+- **uploads:** the pictures of a slate deleted for good are removed after three days ([dc2f0213](https://github.com/Slatebox/slatebox/commit/dc2f0213632ebafdf6368948d986b5cd7f786940))
+- **canvas:** a slate whose notes are still coming is not an empty one ([1fc66b5d](https://github.com/Slatebox/slatebox/commit/1fc66b5d97b297e6a26fe2cc0f57af045335c2fb))
 
 ## [2.87.3] - 2026-12-28
 
@@ -7943,7 +8087,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.87.3...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.88.0...HEAD
+[2.88.0]: https://github.com/Slatebox/slatebox/compare/v2.87.3...v2.88.0
 [2.87.3]: https://github.com/Slatebox/slatebox/compare/v2.87.2...v2.87.3
 [2.87.2]: https://github.com/Slatebox/slatebox/compare/v2.87.1...v2.87.2
 [2.87.1]: https://github.com/Slatebox/slatebox/compare/v2.87.0...v2.87.1
