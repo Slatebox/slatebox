@@ -10,6 +10,7 @@ import { readArt } from 'slateboxjs/art'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { withWholeLook } from '../web/app/imports/api/common/design-art/look.mjs'
 import { placeArt } from '../web/app/imports/api/common/design-art/plan.mjs'
+import { keptSlate } from '../web/app/imports/api/common/suggestion-keep.mjs'
 import { createSuggestionStore, pageActions } from '../web/app/server/agents/suggestions.mjs'
 import { memoryCollection, makeExecWorld } from './exec-test-world.mjs'
 import { memoryMongo } from './memory-mongo.mjs'
@@ -60,6 +61,7 @@ function world(t, on, { direct = false } = {}) {
   const edit = (who, operations) => w.registry.run(who, 'slates.applyOperations', { shareId: 'demo', expectedRevision: w.slate('demo').revision ?? 0, plan: { message: 'A cooler look', operations } })
   return { w, at, seen, edit, waiting, agent: () => w.principalFor(['slates:read', 'slates:write']), ada: { kind: 'person', userId: 'owner', tokenId: null, tokenName: null, scopes: ['slates:read', 'slates:write'] } }
 }
+const up = (id, changes) => ({ kind: 'update_nodes', target: { ids: [id] }, changes })
 const BEFORE = ['Warm', '#ffc229', '#ffc229', '#1c2458']
 const AFTER = ['Cool', '#7fd1ff', '#7fd1ff', '#2b1038']
 
@@ -144,6 +146,46 @@ test('on: a note of a page the agent moved lands where the same answer puts it o
     if (!by) assert.deepEqual([at('head').xPos, at('front').xPos, refused], [2300, 2000, []])
     else assert.deepEqual([at('head').xPos, refused.length], [before, 1], `${by} by hand`)
   }
+})
+
+// Keep is pressed on the page and on a note of it in any order, or once for both: where the notes stand, and where an Undo puts them, is the same
+const HEAD = { 'elsewhere on the page': { x: 2300, y: 500 }, 'along with it, with new words': { x: 2100, text: 'New words' }, 'further down only': { y: 700 } }
+for (const [what, changes] of Object.entries(HEAD)) test(`on: a page and a note of it (${what}) end in the same places whichever is kept first, are shown there in 3D, and go back in one Undo`, async (t) => {
+  const ends = []
+  for (const order of [['front', 'head'], ['head', 'front'], ['head', 'front', 'slot'], [null]]) {
+    const { w, at, edit, agent, ada, waiting } = world(t, true)
+    const places = () => ['front', 'head', 'slot', 'back'].map((id) => [at(id).xPos, at(id).yPos]), was = places(), words = at('head').text
+    const { actionId, items } = (await edit(await agent(), [up('front', { x: 2000, y: 50 }), up('head', changes)])).body.suggestion
+    const decide = async (input) => (await w.registry.run(ada, 'suggestions.decide', { shareId: 'demo', actionId, ...input })).body
+    for (const id of order) {
+      const all = await waiting.find({}).toArray(), slate = structuredClone(w.slate('demo')), told = JSON.parse(JSON.stringify(pageActions(all, { canEdit: true, nodes: slate.nodes, all })))
+      const mine = told.find((one) => one.actionId === actionId)
+      const itemIds = id && [items.find((item) => item.nodeId === id).id]
+      if (id && mine.items.find((item) => item.id === itemIds[0]).state !== 'pending') continue
+      const shown = keptSlate(slate, told, mine)
+      assert.deepEqual((await decide({ decision: 'keep', ...(id && { itemIds }) })).refused, [], `${order}: ${id}`)
+      // (the page in 3D shows all that waits: compared once nothing does)
+      if (!(await waiting.find({}).toArray()).some((one) => one.items.some((item) => item.state === 'pending'))) assert.deepEqual(['front', 'head', 'slot'].map((one) => { const { xPos, yPos } = shown.slate.nodes.find(({ options }) => options.id === one).options; return [xPos, yPos] }), places().slice(0, 3), `${order}: 3D shows what Keep stores`)
+    }
+    ends.push(places())
+    assert.deepEqual((await decide({ decision: 'undo' })).left, [])
+    assert.deepEqual([places(), at('head').text], [was, words], `${order}: and back`)
+  }
+  for (const end of ends) assert.deepEqual(end, ends[0])
+  assert.deepEqual(ends[0], [[2000, 50], [changes.x ?? 2100, changes.y ?? 110], [2100, 290], [1000, 0]])
+})
+
+test('on: a kept note taken elsewhere by hand goes along with its page as anything on it does; a locked one too; and more notes than one save takes keep their places', async (t) => {
+  const { w, at, edit, agent, ada } = world(t, true)
+  const demo = w.slates.find((slate) => slate.shareId === 'demo'), many = Array.from({ length: 60 }, (_, n) => `n${n}`)
+  for (const id of many) demo.nodes.push({ options: { ...structuredClone(at('head')), id, name: id, text: id, xPos: 100 + Number(id.slice(1)) }, relationships: { associations: [] } })
+  const { actionId, items } = (await edit(await agent(), [up('front', { x: 2000 }), up('head', { x: 2300 }), up('slot', { x: 2400 }), { kind: 'update_nodes', target: { ids: many }, changes: { y: 900 } }])).body.suggestion
+  const keep = async (ids) => (await w.registry.run(ada, 'suggestions.decide', { shareId: 'demo', decision: 'keep', actionId, itemIds: items.filter((item) => ids.includes(item.nodeId)).map(({ id }) => id) })).body
+  await keep(['head', 'slot', ...many])
+  at('head').xPos += 7; at('slot').isLocked = true
+  const { refused, revisions } = await keep(['front'])
+  assert.deepEqual([refused, revisions?.length ?? 2, at('front').xPos, at('head').xPos, at('slot').xPos], [[], 2, 2000, 4307, 4400])
+  assert.deepEqual(many.map((id) => [at(id).xPos, at(id).yPos]), many.map((_, n) => [2100 + n, 900]))
 })
 
 test('on: a page and what is on it are removed as one choice, whichever of them is kept or discarded, and an Undo brings all of it back', async (t) => {

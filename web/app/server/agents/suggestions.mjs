@@ -32,7 +32,7 @@ import { fieldsDiff, isMerged, mergeFields, realSizeSentence, space3dOf, stepFie
 import { withWholeLook } from '../../imports/api/common/design-art/look.mjs'
 import { cleanStepText } from '../../imports/api/common/agent-label.mjs'
 import { COLORS_STAY, PLACE_STAYS, WORDS_STAY } from '../../imports/api/common/suggestion-view.mjs'
-import { FILL, KEEP_OPS_PER_SAVE, addNoteOps, agentsStanding, changedLines, isOnPage, lineOps, lineStepOps, linesById, nodesById, pendingOf, planKeep, removeOps, settledLines, undrawable, unlinkOps, updateOps, withWholeLines, writableNote } from '../../imports/api/common/suggestion-keep.mjs'
+import { FILL, KEEP_OPS_PER_SAVE, addNoteOps, agentsStanding, changedLines, isOnPage, lineOps, lineStepOps, linesById, nodesById, pendingOf, placedBefore, planKeep, removeOps, settledLines, undrawable, unlinkOps, updateOps, withWholeLines, writableNote } from '../../imports/api/common/suggestion-keep.mjs'
 import { EXPIRY_SLACK_MS, uploadKeysIn } from '../common/upload-removal.mjs'
 import { pictureMadeSince } from '../infographics/hero.mjs'
 import { forgetsOnEnd } from '../connections/why.mjs'
@@ -466,10 +466,14 @@ export function publicAction(doc, { forEditor = false, shown = null } = {}) {
  * nodes: the slate's as this reader has them, so nothing is said that the note doesn't show them; all: every action, stored.
  */
 export function pageActions(actions, { canEdit, nodes, all }) {
-  const standing = agentsStanding(nodes ?? [], all)
+  const standing = agentsStanding(nodes ?? [], all), notes = nodesById(nodes ?? [])
   return actions.map((doc) => {
     const action = publicAction(doc, canEdit ? { forEditor: true } : { shown: nodes ?? [] }), stored = new Map(doc.items.map((item) => [item.id, item]))
-    return { ...action, items: action.items.map((item) => { const stands = standing(stored.get(item.id)); return stands ? { ...item, stands } : item }) }
+    const items = action.items.map((item) => {
+      const stands = standing(stored.get(item.id)), placed = item.state === 'pending' ? placedBefore(item, doc.items, notes) : []
+      return stands || placed.length ? { ...item, ...(stands && { stands }), ...(placed.length && { placed }) } : item
+    })
+    return { ...action, items }
   })
 }
 
@@ -918,7 +922,9 @@ export function createSuggestionStore({
       for (const part of batches) {
         try {
           const items = part.filter(({ entry }) => entry).map(({ entry }) => entry.item)
-          const message = items.length ? `Kept ${summarize(items)} from ${first.label}` : `${part.some(({ operations }) => operations.some((op) => op.changes?.order === 'front')) ? 'Brought the framed notes in front' : 'Put the page under its lines'}, from ${first.label}`
+          const orders = part.flatMap(({ operations }) => operations).map(({ changes }) => changes?.order)
+          const message = items.length ? `Kept ${summarize(items)} from ${first.label}`
+            : `${orders.includes('front') ? 'Brought the framed notes in front' : orders.includes('back') ? 'Put the page under its lines' : 'Kept the notes of a page in their places'}, from ${first.label}`
           const saved = await apply(principal, { ...slate, revision }, { message, operations: part.flatMap(({ operations }) => operations) }, {
             agentId: first.agentId, label: first.label, origin: first.origin, via: first.via, invitedBy: first.invitedBy, kept: true,
           })
@@ -1262,6 +1268,14 @@ export function createSuggestionStore({
           // Only the keys still as the agent left them go back; a key someone changed since stays.
           const current = writableNote(note)
           const back = { ...(ops[0]?.changes || {}) }
+          // (kept after its page: it goes back to where it stood before the page took it along, as the page goes back too)
+          const pageNow = notes.get(note.options.pageId), goes = pageNow && pageNow.options.isLocked !== true && !leave?.includes(note.options.pageId)
+          const page = goes ? items.find((one) => one.kind === 'update' && one.nodeId === note.options.pageId && one.undo[0]?.changes) : null
+          for (const key of page ? ['x', 'y'] : []) {
+            const [from, to, read] = [page.undo[0].changes[key], page.changes[key], item.previous?.[key]]
+            if (![from, to, read, back[key]].every(Number.isFinite) || !same(writableNote(pageNow)[key], to)) continue
+            if (Math.abs(back[key] - read) >= 1 && Math.abs(back[key] - (read + to - from)) < 1) back[key] = read
+          }
           for (const key of Object.keys(back)) {
             if (!Object.hasOwn(item.changes, key)) { // (a size its outline came with: undoOps)
               if (!back.shape || Math.abs(current[key] - back[key]) > 3) delete back[key]

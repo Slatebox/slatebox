@@ -232,6 +232,19 @@ export function agentsStanding(nodes, actions) {
   }
 }
 
+/**
+ * The notes on a page that already stand where this very answer puts them, kept before the page's own move: that move takes along
+ * what is on the page, and these are where they belong. item: the page's; items: its answer's. A page is told of them (`placed`),
+ * since what finished changes held is not sent to it.
+ */
+export function placedBefore(item, items, notes) {
+  const moves = ({ kind, changes }) => kind === 'update' && PLACE.some((key) => Number.isFinite(changes?.[key]))
+  if (!moves(item) || !notes.get(item.nodeId)?.options.page) return []
+  const stands = (id, changes) => { const now = writableNote(notes.get(id)); return PLACE.every((key) => changes[key] === undefined || alike(changes[key], now[key])) }
+  const ids = items.filter((one) => ['kept', 'applied'].includes(one.state) && moves(one) && notes.has(one.nodeId) && stands(one.nodeId, one.changes)).map(({ nodeId }) => nodeId)
+  return [...new Set([...ids, ...(item.placed ?? [])])].filter((id) => notes.has(id) && isOnPage(notes.get(id).options, item.nodeId))
+}
+
 // Whether an item can still land on the slate as it is now, and why not.
 function refusal(item, nodes, adding, pagesGoing, changes, actions, pagesStay) {
   const notes = nodesById(nodes)
@@ -297,7 +310,7 @@ const around = (outer, inner) => outer && inner && outer.width * outer.height > 
  * may see. Changes none of them. → {
  *   landing: [{ action, item }] what lands, in the order it lands, with what comes along;
  *   refused: [{ action, item, why }];
- *   batches: [[{ entry (null for the order of framed notes, of a page under its lines and of what is brought in front), operations }]] the saves, one after the other;
+ *   batches: [[{ entry (null for the order of framed notes, of a page under its lines and of what is brought in front, and for a note put back where it stands), operations }]] the saves, one after the other;
  *   onSlate: the ids of the notes there now;
  *   pagesGoing: the ids of the pages of a design that are taken away }
  */
@@ -452,6 +465,17 @@ export function planKeep(nodes, actions, picked) {
     if (was) batch.push({ entry: wasOf.get(entry.item.id), operations: [] })
     batch.push({ entry, operations })
     size += operations.length
+    // (the page takes them along, and each goes back to where it stands, in this save or, past what one takes, the next)
+    for (const id of placedBefore(entry.item, entry.action.items, notes)) {
+      if (size + 1 > KEEP_OPS_PER_SAVE) {
+        batches.push(batch)
+        batch = []
+        size = 0
+      }
+      const { x, y } = writableNote(notes.get(id))
+      batch.push({ entry: null, operations: updateOps(id, { x, y }) })
+      size += 1
+    }
   }
   if (batch.length) batches.push(batch)
   // The enclosed notes come in front, and a page under its lines, after the last save that adds a note (in it when it has room).
