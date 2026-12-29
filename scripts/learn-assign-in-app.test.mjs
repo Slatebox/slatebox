@@ -8,6 +8,15 @@ import { test } from 'node:test'
 import { meteor } from './meteor-stubs.mjs'
 
 meteor.Meteor.settings.public.baseUrl = 'https://slatebox.example'
+// confirming an address (below) stands on the sign-in modules; none of them says who a course is assigned to
+const same = async (user) => user
+const { Mongo } = await import('meteor/mongo')
+const kept = (name) => new Mongo.Collection(name)
+meteor.mock('server/social-signin/connect', { connectCore: {}, sessionOf: async () => ({}) })
+meteor.mock('server/sso/index', { teamSsoOnly: async () => false, withLiveLink: same })
+meteor.mock('server/passkeys/meteor', { Passkeys: kept('passkeys'), passkeys: {}, removePasskeysOf: async () => {} })
+meteor.mock('server/oauth/meteor', { OAuthCodes: kept('oauthCodes'), OAuthDeviceGrants: kept('oauthDeviceGrants'), OAuthRefreshFamily: kept('oauthRefreshFamily') })
+meteor.mock('server/account-review/meteor', { accountReview: { actsAlone: async () => null } })
 const { projectsCore } = await import('../web/app/server/projects/meteor.js')
 const { learn } = await import('../web/app/server/learn/meteor.js')
 const { db } = meteor
@@ -25,6 +34,18 @@ test('assigned to an address: the account that confirmed it, an account that has
   assert.deepEqual(await assignee('nobody@local.invalid'), { email: 'nobody@local.invalid' })
   assert.equal(await projectsCore.access.roleFor({ _id: 'ben' }, projectId), 'viewer')
   assert.equal(await projectsCore.access.roleFor({ _id: 'dan' }, projectId), null)
+})
+
+test('confirming the address: the course is theirs at once, not only at the next sign-in', async () => {
+  await import('../web/app/server/confirm-address/meteor.js')
+  const { confirmAddress } = await import('../web/app/server/confirm-address/host.mjs')
+  const { projectId } = await db.projects.findOne({ 'course.title': 'Safety' }).then((row) => ({ projectId: row._id }))
+  const held = async () => (await db.learnAssignments.find({ projectId }).toArray()).map((row) => row.assignee.userId ?? row.assignee.email).sort()
+  assert.deepEqual(await held(), ['ben', 'dan@local.invalid', 'nobody@local.invalid'])
+  await confirmAddress.vouched('dan', 'dan@local.invalid')
+  assert.equal((await db.users.findOne({ _id: 'dan' })).emails[0].verified, true)
+  assert.equal(await projectsCore.access.roleFor({ _id: 'dan' }, projectId), 'viewer')
+  assert.deepEqual(await held(), ['ben', 'dan', 'nobody@local.invalid'])
 })
 
 // server/learn/meteor.js writes by hand what it hands each part of the projects' core. [what is written there, its parts]

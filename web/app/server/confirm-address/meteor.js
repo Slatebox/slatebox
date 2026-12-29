@@ -17,6 +17,7 @@ import { accountReview } from '../account-review/meteor'
 import { addressChanging, addressDeclined, addressConfirmed as confirmedMail, firstNameOf, schoolOpens } from '../email/templates.mjs'
 import { emailLogoUrl } from '../email/setup'
 import { verificationMailAvailable } from '../instance/meteor'
+import { learn } from '../learn/meteor'
 import { mergePurchase } from '../methods/pro'
 import { VIEWER_CLIENT_ID, viewerClient } from '../oauth/viewer.mjs'
 import { OAuthCodes, OAuthDeviceGrants, OAuthRefreshFamily } from '../oauth/meteor'
@@ -136,6 +137,8 @@ const core = createConfirmAddress({
   async confirmed(userId) {
     const user = await Meteor.users.findOneAsync({ _id: userId }, { fields: { emails: 1, isAnonymous: 1 } })
     await projectsCore.claimInvites(user).catch((error) => log(`invitations of ${userId}: ${error?.message}`))
+    // the courses assigned to the address too, now and not only at the next sign-in (learn/meteor.js)
+    await learn.assignments.claim(user).catch((error) => log(`assignments of ${userId}: ${error?.message}`))
   },
   async tellKept(user, address) {
     if (!verificationMailAvailable()) return

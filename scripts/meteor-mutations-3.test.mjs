@@ -176,6 +176,7 @@ const MUTATIONS = [
   ['account-private-rows', 'server/roster/held-slates.mjs', "[slateTrash, 'slate.heldOwnerId'], ", ""],
   // a course assigned to an address, by what the app hands the assignments
   ['learn-assign-in-app', 'server/learn/meteor.js', '  accountAt: (...args) => projectsCore.accountAt(...args),\n', ''],
+  ['learn-assign-in-app', 'server/confirm-address/meteor.js', 'await learn.assignments.claim(user)', 'await Promise.resolve()'],
   // an invitation's mail: to the typed address, whose covered form anybody else sees, and its key joins
   ['team-invitation-methods', 'server/teams/meteor.js', 'teamsCore.accept(this.userId, invitationId, { key })', 'teamsCore.accept(this.userId, invitationId)'],
   ['team-invitation-methods', 'server/methods/users.js', 'sendTeamInvitation({ to: typed.email,', 'sendTeamInvitation({ to: user.emails[0].address,'],
