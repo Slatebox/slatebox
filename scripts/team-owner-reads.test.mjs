@@ -16,7 +16,7 @@ const KEPT = {
   'web/app/server/teams/unused-account.mjs': [1, "an owner's account is never one nobody used: a removal deletes less"],
   'web/app/server/team-guard.mjs': [2, 'reads teamPerson, already gated: refuses changes to an owner'],
   'web/app/server/migrations/team-memberships-001.mjs': [2, 'copies the flag into memberships'],
-  'web/app/server/publications.js': [1, 'publishes who owns a team, for the page to show'],
+  'web/app/server/teams/invited-rows.mjs': [1, 'a row of the team page: says who owns the team, for the page to show'],
   'web/app/server/instance/account-summary.mjs': [1, "shows an account's team to this server's administrator"],
   'web/app/server/scim/deprovision.mjs': [1, 'keeps an owner out of SCIM removal: refuses more'],
   'web/app/server/scim/service.mjs': [4, 'keeps an owner out of SCIM changes: refuses more'],

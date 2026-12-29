@@ -202,7 +202,8 @@ test("a guest deletes its own slate through slates.delete (and the web batch), n
   w.deps.deleteSlate = async (slate) => { deleted.push(slate.shareId); };
   const guest = (userId) => principalFromUser({ _id: userId, isAnonymous: true }, API_TOKEN_SCOPES);
   assert.equal(guest("owner").kind, "guest");
-  await assert.rejects(run(guest("visitor"), "slates.delete", { shareId: "demo" }), { status: 403 });
+  // (not told whether it is there: slate-access.mjs, one answer for a slate they can't open)
+  await assert.rejects(run(guest("visitor"), "slates.delete", { shareId: "demo" }), { status: 404 });
   assert.deepEqual(deleted, []);
   const gone = await run(guest("owner"), "slates.delete", { shareId: "demo" });
   assert.deepEqual([gone.shareId, gone.deleted], ["demo", true]);
