@@ -74,10 +74,10 @@ import {
 } from './hidden-decks.mjs'
 import { playerLogo } from './organization-settings-core.mjs'
 import { sharingRefusal } from '../sharing/sharing-refusal.mjs'
-import { freeWhenNothingMade, samePlan, saidOfChange, saidOfNone, stepOnScreen } from './presentationReply.mjs'
+import { freeWhenNothingMade, placeNow, samePlan, saidOfChange, saidOfNone, stepOnScreen } from './presentationReply.mjs'
 import { SCENE_PROBLEMS, saveScenes, saveSteps, wholeLists } from './presentationScenes.mjs'
 import { STEP_NOTES_MOST } from '../../imports/api/common/step-changes.mjs'
-import { draftedNotes, notesCarried, notesMoved, stepKey, withoutSpeakerNotes } from '../../imports/api/common/speaker-notes.mjs'
+import { draftedNotes, notesCarried, notesForSteps, notesMoved, stepKey, withoutSpeakerNotes } from '../../imports/api/common/speaker-notes.mjs'
 import { BEFORE_STYLE, GONE_STEPS, HELD_WORDS, ORIGINAL_NAMES, PUBLISHED_AS, REWRITTEN, SAVE_MARK } from '../../imports/api/common/presentation-private.mjs'
 import { shownVisibility } from '../../imports/api/common/shared-link.mjs'
 import { shownName } from '../../imports/api/common/person-name.mjs'
@@ -1255,7 +1255,7 @@ const userNameOf = (user) => {
 }
 
 // What a new plan is made with, of the deck before it.
-const DECK_BEFORE = { [SAVE_MARK]: 1, paidBy: 1, version: 1, automatic: 1, isPublished: 1, viewpointsManuallyChanged: 1, direction: 1, imagesDay: 1, imagesFound: 1, presentationData: 1, viewpoints: 1, 'deck.style': 1, 'deck.steps.sid': 1, 'deck.steps.nodeIds': 1, 'deck.steps.lift': 1, 'deck.steps.layout': 1, 'deck.steps.deep': 1, 'deck.steps.narrative': 1, 'deck.version': 1, showNarrative: 1, hideMenuOnPublish: 1, autoplayOnPublish: 1, layoutKey: 1 }
+const DECK_BEFORE = { [SAVE_MARK]: 1, paidBy: 1, version: 1, name: 1, description: 1, automatic: 1, isPublished: 1, viewpointsManuallyChanged: 1, direction: 1, imagesDay: 1, imagesFound: 1, presentationData: 1, viewpoints: 1, 'deck.style': 1, 'deck.steps.sid': 1, 'deck.steps.nodeIds': 1, 'deck.steps.lift': 1, 'deck.steps.layout': 1, 'deck.steps.deep': 1, 'deck.steps.narrative': 1, 'deck.version': 1, showNarrative: 1, hideMenuOnPublish: 1, autoplayOnPublish: 1, layoutKey: 1 }
 // What a day of requests that came to nothing may cost a person nothing (loaded only when somebody asks for a change).
 const dayOfTries = async () => (await import('../design/meteor')).freeTries
 
@@ -1348,6 +1348,16 @@ async function planAndKeep(args, user, stored, layout, counted, { brief = '', to
   }
 
   const stepsBefore = (latestDeck?.deck?.steps?.length ? latestDeck.deck.steps : latestDeck?.viewpoints) ?? []
+  // The step on the screen, as the newest version has it: the page may have an older one open, whose numbers are others. After a
+  // change of the slate the whole presentation is meant.
+  const renewed = refining && slateChanged === true
+  const stepMeant = async () => {
+    const { onStep, onVersion } = args
+    if (!refining || renewed || !latestDeck || !Number.isInteger(onStep) || !Number.isInteger(onVersion)) return null
+    if (onVersion === latestDeck.version) return stepOnScreen(stepsBefore, onStep)
+    const open = await SlatePresentations.findOneAsync({ slateShareId: slate.shareId, userId: user._id, version: onVersion, ...deck }, { fields: { viewpoints: 1, 'deck.steps.sid': 1, 'deck.steps.nodeIds': 1 } })
+    return stepOnScreen(stepsBefore, placeNow(stepsBefore, (open?.deck?.steps?.length ? open.deck.steps : open?.viewpoints)?.[onStep]))
+  }
   const prompts = presentationPrompts({ layout, scenes, isTemplate: Boolean(slate.isTemplate) })
   const intention = prompts.settingsFor(slate.intentionId)
   // A conversation keeps the system text it was planned with, so a refinement is planned as the plan
@@ -1366,7 +1376,7 @@ async function planAndKeep(args, user, stored, layout, counted, { brief = '', to
     content: [{
       type: 'text',
       // (the page may have written a line into it that a board hides by now)
-      text: prompts.refinement((forget ? refinementWithout(refinementMessage, forget.told) : String(refinementMessage)).slice(0, MAX_SAID_CHARS), slateChanged, stepOnScreen(stepsBefore, args.onStep)),
+      text: prompts.refinement((forget ? refinementWithout(refinementMessage, forget.told) : String(refinementMessage)).slice(0, MAX_SAID_CHARS), slateChanged, await stepMeant()),
     }],
   }
   const earlier = history.filter((row) => row.prompt).map((row) => row.prompt)
@@ -1392,7 +1402,7 @@ async function planAndKeep(args, user, stored, layout, counted, { brief = '', to
   const reqOpts = {
     system: systemPrompt,
     prompts: promptsToSend,
-    functions: planFunctions(undefined, { wish: pictureWishField(pictureWords), refining }),
+    functions: planFunctions(undefined, { wish: pictureWishField(pictureWords), refining, renewed }),
     function_call: { name: 'createPresentation' },
     feature: 'presentation',
     // Named, so a plan made outside a Meteor method (presentations.create) is the person's too.
@@ -1459,10 +1469,25 @@ async function planAndKeep(args, user, stored, layout, counted, { brief = '', to
     const made = { ...kept, ...oneTalk(kept, { fresh: true, wrote: true }) }
     return { ...made, from, left: before.filter(decided).length > scenes }
   }
+  const titled = (plan) => ({ name: String(plan?.name || '').trim() || `${slate.name || 'Slate'} presentation`, description: String(plan?.description || '').trim() })
+  const notesDrafted = (plan, inPlan) => draftedNotes(plan, layoutIds(layout), inPlan.viewpoints)
+  // A new version keeps what was written on the one before: each step still there takes its words along, stored words
+  // before the agent's fresh drafts, and words of a step that is gone stay kept (speaker-notes.mjs notesCarried). Read as
+  // they are stored, never from a copy cleaned for showing.
+  const notesWith = async (inPlan, drafted) => {
+    const row = await SlatePresentations.findOneAsync({ _id: latestDeck._id }, { fields: { viewpoints: 1, speakerNotes: 1, [HELD_WORDS]: 1 } })
+    const before = storedDeck(row, row?.[HELD_WORDS]) ?? {}
+    // (a board cleared since: what was written with its answers stays on the version before alone, as every word of it does)
+    const notesBefore = forget && before.speakerNotes?.length ? forget({ speakerNotes: before.speakerNotes }).speakerNotes : before.speakerNotes
+    return { before, notesBefore, notes: notesCarried(before.viewpoints, notesBefore, inPlan.viewpoints, drafted, { from: inPlan.from }) }
+  }
   // Whether the agent's plan is the one there already: no new version, and nothing charged (presentationReply.mjs). Not asked where
   // pictures were named: which are found for a plan shows only after it.
-  const asBefore = async (plan) => Boolean(latestDeck) && !namesPictures(pictureWords)
-    && samePlan(latestDeck, withScenesOf(latestDeck, await liftedOf(deckOf(plan, false), false)))
+  const asBefore = async (plan) => {
+    if (!latestDeck || namesPictures(pictureWords)) return false
+    const now = withScenesOf(latestDeck, await liftedOf(deckOf(plan, false), false)), { before, notesBefore, notes } = await notesWith(now, notesDrafted(plan, now))
+    return samePlan({ ...latestDeck, said: notesForSteps(before.viewpoints, notesBefore) }, { ...now, ...titled(plan), said: notesForSteps(now.viewpoints, notes) })
+  }
   const planned = graphic ? {
     plan: { name: slate.name, viewpoints: graphic.steps }, automatic: true, trivial: true,
   } : await planWithAI({
@@ -1482,6 +1507,7 @@ async function planAndKeep(args, user, stored, layout, counted, { brief = '', to
     refining,
     // (More steps and Fewer steps send words nobody typed: PresentSlate.jsx)
     typed: refining && !/^Please recreate the viewpoints for this presentation with /.test(String(refinementMessage)),
+    renewed,
     same: asBefore,
   }).catch((error) => {
     throw new Meteor.Error(error.error || 'analyze-presentation-failed', planFailureReason(error), error.details)
@@ -1547,10 +1573,9 @@ async function planAndKeep(args, user, stored, layout, counted, { brief = '', to
   let inPlan = withScenesOf(latestDeck, record)
   const { style, quality } = record, { viewpoints } = inPlan
   // The speaker notes the AI drafted with its plan, kept for the deck's steps (speaker-notes.mjs).
-  let speakerNotes = graphic ? graphic.speakerNotes : automatic ? [] : draftedNotes(plan, layoutIds(layout), viewpoints)
+  let speakerNotes = graphic ? graphic.speakerNotes : automatic ? [] : notesDrafted(plan, inPlan)
   const imagesFound = foundImages + (latestDeck?.imagesDay === today() ? Number(latestDeck.imagesFound) || 0 : 0)
-  const name = String(plan?.name || '').trim() || `${slate.name || 'Slate'} presentation`
-  const description = String(plan?.description || '').trim()
+  const { name, description } = titled(plan)
   // A new version made only because the one before wears a style somebody chose (else it would be planned over in place, its
   // settings kept with it): the presenter's settings of the version before come along.
   const dressedBefore = automatic && latestDeck && !reusableDeck(latestDeck) && reusableDeck({ ...latestDeck, deck: null }) ? latestDeck : {}
@@ -1607,16 +1632,7 @@ async function planAndKeep(args, user, stored, layout, counted, { brief = '', to
     }
   } else {
     version = (latestDeck?.version || 0) + 1
-    // A new version keeps what was written on the one before: each step still there takes its words along, stored words
-    // before the agent's fresh drafts, and words of a step that is gone stay kept (speaker-notes.mjs notesCarried). Read as
-    // they are stored, never from a copy cleaned for showing.
-    if (latestDeck) {
-      const row = await SlatePresentations.findOneAsync({ _id: latestDeck._id }, { fields: { viewpoints: 1, speakerNotes: 1, [HELD_WORDS]: 1 } })
-      const before = storedDeck(row, row?.[HELD_WORDS]) ?? {}
-      // (a board cleared since: what was written with its answers stays on the version before alone, as every word of it does)
-      const notesBefore = forget && before.speakerNotes?.length ? forget({ speakerNotes: before.speakerNotes }).speakerNotes : before.speakerNotes
-      speakerNotes = notesCarried(before.viewpoints, notesBefore, viewpoints, speakerNotes, { from: inPlan.from })
-    }
+    if (latestDeck) speakerNotes = (await notesWith(inPlan, speakerNotes)).notes // (what was written on the one before comes along)
     await openedRows.forgetSlates(slate) // (a blank slate with a presentation shows in My slates: server/slates-opened)
     presentationId = await SlatePresentations.insertAsync({
       ...paidBy(),

@@ -185,8 +185,9 @@ const imageSchemaWith = (text) => ({
  * overviews (the server adds their notes: the AI never lists every note twice). text(id) gives a
  * prompt's text: the published one for a request (planFunctions()), the built-in for PLAN_FUNCTIONS.
  * refining: somebody asked for a change, so it also says whether this plan makes it, in one sentence to them (presentationReply.mjs).
+ * renewed: the slate has changed, so there is always something to change, and only the sentence is asked for.
  */
-export function planFunctions(text = promptText, { solids = solidsHere(), wish = null, refining = false } = {}) {
+export function planFunctions(text = promptText, { solids = solidsHere(), wish = null, refining = false, renewed = false } = {}) {
   // (wish: the one question about the person's words on pictures, deck-pictures-asked.mjs pictureWishField; null asks nothing)
   const imageSchema = imageSchemaWith(text)
   return [
@@ -196,7 +197,7 @@ export function planFunctions(text = promptText, { solids = solidsHere(), wish =
     parameters: {
       type: 'object',
       properties: {
-        ...(refining && { changes: { type: 'boolean', description: text('tool.create-presentation.changes') } }),
+        ...(refining && !renewed && { changes: { type: 'boolean', description: text('tool.create-presentation.changes') } }),
         name: { type: 'string', description: 'A creative 5 words or less name for this presentation' },
         description: { type: 'string', description: 'Describe this presentation in 15 words or less' },
         opening: { type: 'string', description: `The opening narrative over the whole slate, ${NARRATIVE_WORDS} words or less` },
@@ -250,7 +251,7 @@ export function planFunctions(text = promptText, { solids = solidsHere(), wish =
         ...(wish && { pictureWish: wish }),
         ...(refining && { reply: { type: 'string', description: `${text('tool.create-presentation.reply')}, ${REPLY_WORDS} words or less` } }),
       },
-      required: ['name', 'description', 'opening', 'segments', 'closing', 'style', 'title', ...(refining ? ['changes', 'reply'] : [])],
+      required: ['name', 'description', 'opening', 'segments', 'closing', 'style', 'title', ...(refining && !renewed ? ['changes'] : []), ...(refining ? ['reply'] : [])],
     },
   },
   ]
@@ -390,9 +391,10 @@ function refusalFields(error) {
  * one or two notes is planned locally without a model request (`trivial`), and
  * nothing is sent or counted. Of a refinement, `same(plan)` says whether the plan is the one there is already: then, and where
  * the agent says itself that it changes nothing, there is no plan, only why: { unchanged: true, raw, cannot }.
+ * renewed: the slate has changed since, so its plan is always taken, the same or not: the presentation shows the slate as it is now.
  * → { plan: { name?, description?, viewpoints }, automatic, trivial?, reason?, response?, toolUse? }
  */
-export async function planWithAI({ run, request, layout, name = '', scenes = [], refining = false, typed = refining, same = null, timeLimitMs = PLAN_TIME_LIMIT_MS, racingLimitMs = PLAN_RACING_LIMIT_MS }) {
+export async function planWithAI({ run, request, layout, name = '', scenes = [], refining = false, typed = refining, renewed = false, same = null, timeLimitMs = PLAN_TIME_LIMIT_MS, racingLimitMs = PLAN_RACING_LIMIT_MS }) {
   if (!refining && layout && isTrivialLayout(layout)) {
     return { plan: buildFallbackPresentation(layout, name, { scenes }), automatic: true, trivial: true, reason: '' }
   }
@@ -409,7 +411,7 @@ export async function planWithAI({ run, request, layout, name = '', scenes = [],
       if (!response || response.abort) throw new Error(outWords(response, { words: typed }) || planFailureReason(response))
       const toolUse = response?.json?.content?.find?.((part) => part.type === 'tool_use')
       const raw = toolUse?.input || response?.json
-      if (refining && raw?.changes === false) return { unchanged: true, raw, cannot: true }
+      if (refining && !renewed && raw?.changes === false) return { unchanged: true, raw, cannot: true }
       const known = new Set()
       if (layout) {
         const visit = (nodes) => (nodes || []).forEach((node) => { known.add(String(node.nodeId)); visit(node.childrenNodes) })
@@ -422,7 +424,7 @@ export async function planWithAI({ run, request, layout, name = '', scenes = [],
       if (!plan.viewpoints?.length) throw new Error('The provider returned no viewpoints.')
       // The AI's art direction, made safe (a plan in the older shape is directed from its segments).
       plan.direction = normalizeDirection(raw, layout, { name })
-      if (refining && await same?.(plan)) return { unchanged: true, raw, cannot: false }
+      if (refining && !renewed && await same?.(plan)) return { unchanged: true, raw, cannot: false }
       return { plan, automatic: false, response, toolUse }
     })
   } catch (error) {

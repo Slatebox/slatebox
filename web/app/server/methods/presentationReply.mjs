@@ -1,5 +1,7 @@
 // What a refinement of a presentation is told beside the person's words, and what it answers (presentations.js): the step on
 // the screen, the agent's one sentence, and whether anything changed at all. Pure: no Meteor.
+import { stepKey } from '../../imports/api/common/speaker-notes.mjs'
+import { ownName, stepId } from '../../imports/api/common/step-ids.mjs'
 
 /** Said first wherever nothing came of it: the agent's own sentence may be in another language, or not plain enough. */
 export const NOTHING_CHANGED = 'Nothing was changed.'
@@ -14,6 +16,17 @@ const REPLY_MAX = 240, NOTES_MAX = 60
 export function stepOnScreen(steps, at) {
   const step = Number.isInteger(at) && at >= 0 ? steps?.[at] : null
   return step ? JSON.stringify({ step: at, of: steps.length - 1, layout: step.layout ?? 'group', notes: [step.nodeIds ?? []].flat().slice(0, NOTES_MAX).map(String) }) : null
+}
+
+/**
+ * Where a step of an older version is in the newest one: by its lasting name (one a step only has from its place
+ * says nothing), else as the one step there with the same notes.
+ * -1 where it is not, or more than one could be it: then no step is named at all.
+ */
+export function placeNow(steps, step) {
+  const only = (is) => { const at = (steps ?? []).findIndex(is); return at >= 0 && steps.findLastIndex(is) === at ? at : -1 }
+  const id = ownName(step) || /^_/.test(stepId(step)) ? stepId(step) : '', key = step ? stepKey(step) : '', named = id ? only((one) => stepId(one) === id) : -1
+  return named >= 0 || !key ? named : only((one) => stepKey(one) === key)
 }
 
 /** The agent's sentence to the person: one line, never longer than fits where it is shown. '' when it wrote none. */
@@ -34,9 +47,13 @@ function seen(value) {
     .map((key) => [key, PICTURE.has(key) ? Boolean(value[key]) : seen(value[key])])
     .filter(([, one]) => one !== undefined && one !== null && one !== '' && one !== false && !(Array.isArray(one) && !one.length)))
 }
-/** Whether two decks ({ viewpoints, direction }) play the same: steps, notes, words, times, layouts, scenes and style. */
+const all = ({ viewpoints, direction, name, description, said }) => JSON.stringify(seen([viewpoints, direction, String(name ?? '').trim(), String(description ?? '').trim(), said ?? []]))
+/**
+ * Whether two decks are the same to whoever has them: steps, notes, words, times, layouts, scenes and style ({ viewpoints,
+ * direction }), the name, the description, and what is said on each step ({ said }: its speaker notes, one text a step).
+ */
 export const samePlan = (before, after) => Boolean(before?.viewpoints?.length)
-  && JSON.stringify(seen([before.viewpoints, before.direction])) === JSON.stringify(seen([after.viewpoints, after.direction]))
+  && all(before) === all(after)
 
 class NothingMade extends Error { constructor(result) { super('nothing made'); this.result = result } }
 /**

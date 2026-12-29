@@ -5,8 +5,8 @@ import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 import { meteor } from './meteor-stubs.mjs'
 import { slateLayout } from '../web/app/server/methods/presentationLayout.mjs'
-import { planFunctions } from '../web/app/server/methods/presentationRequest.mjs'
-import { NOTHING_CHANGED, freeWhenNothingMade, replyOf, samePlan, stepOnScreen } from '../web/app/server/methods/presentationReply.mjs'
+import { planFunctions, sanitizeLayout } from '../web/app/server/methods/presentationRequest.mjs'
+import { NOTHING_CHANGED, freeWhenNothingMade, placeNow, replyOf, samePlan, stepOnScreen } from '../web/app/server/methods/presentationReply.mjs'
 
 const answers = [], tries = { left: true, added: 0 }
 let sent = []
@@ -43,11 +43,11 @@ test('the step on the screen goes along with the sentence, by its notes, and the
   const steps = (await decks())[0].viewpoints, at = steps.findIndex(({ nodeIds }) => [nodeIds].flat().join() === 'a,b')
   assert.ok(at > 0)
   answers.push(answer({ changes: true, reply: 'Step 2 stays twice as long.' }, 6000))
-  await ask({ refinementMessage: 'slower here', onStep: at })
+  await ask({ refinementMessage: 'slower here', onStep: at, onVersion: 1 })
   assert.ok(lastSaid().startsWith('slower here'))
   assert.match(lastSaid(), new RegExp(`"step":${at},"of":${steps.length - 1},"layout":"[a-zA-Z]+","notes":\\["a","b"\\]`))
   // none on the screen, one that is not there: nothing is made up
-  for (const onStep of [undefined, -1, 99]) { answers.push(answer({ changes: true, reply: 'x' }, 7000)); await ask({ refinementMessage: 'slower here', onStep }); assert.equal(lastSaid(), 'slower here') }
+  for (const onStep of [undefined, -1, 99]) { answers.push(answer({ changes: true, reply: 'x' }, 7000)); await ask({ refinementMessage: 'slower here', onStep, onVersion: (await decks()).length }); assert.equal(lastSaid(), 'slower here') }
 })
 
 test('what the agent changed is said in its own sentence, with a new version', async () => {
@@ -126,4 +126,65 @@ test('plans are compared by what is seen of them', () => {
 
 test('a call from an open page of before, without the step or with nothing in its place, is answered as it was', async () => {
   for (const onStep of [null, '2', 1.5]) { answers.push(answer({ changes: true, reply: 'x' }, 6000 + sent.length)); assert.equal((await ask({ refinementMessage: 'slower', onStep })).reply, 'x'); assert.equal(lastSaid(), 'slower') }
+})
+
+const seg = (a, b) => [{ nodeIds: ['a', 'b'], narrative: 'Why', duration: 3000, layout: 'group', ...a }, { nodeIds: ['c', 'd'], narrative: 'What next', duration: 3000, layout: 'group', ...b }]
+const notesOf = ({ speakerNotes }) => (speakerNotes ?? []).map(({ text }) => text)
+
+test('a new name, another description and speaker notes are changes too', async () => {
+  const wish = async (more) => { answers.push(answer({ changes: true, reply: 'Done.', ...more })); return ask({ refinementMessage: 'as I say' }) }
+  let got = await wish({ name: 'Winter launch' })
+  assert.equal(got.version, 2); assert.equal(got.reply, 'Done.'); assert.equal((await decks()).at(-1).name, 'Winter launch')
+  got = await wish({ name: 'Winter launch', description: 'All about it' })
+  assert.equal(got.version, 3); assert.equal((await decks()).at(-1).description, 'All about it')
+  const same = { name: 'Winter launch', description: 'All about it' }
+  got = await wish({ ...same, segments: seg({ speakerNotes: 'Say hello and explain why we launch.' }) })
+  assert.equal(got.version, 4); assert.deepEqual(notesOf((await decks()).at(-1)), ['Say hello and explain why we launch.'])
+  // words that are there stay the presenter's, so other ones for the same step are no change, and it says so
+  got = await wish({ ...same, segments: seg({ speakerNotes: 'Other words.' }) })
+  assert.equal(got.unchanged, true); assert.equal((await decks()).length, 4)
+  assert.equal((await wish(same)).unchanged, true)
+})
+
+test('after "your slate has changed" the presentation takes the slate as it is now, whatever the agent answers', async () => {
+  const kinds = [['moved', note('b', 'Goals', 900, 250)], ['colored', { ...note('b', 'Goals', 300, 0), options: { ...note('b', 'Goals', 300, 0).options, backgroundColor: '#ff0000' } }], ['reworded', note('b', 'Goals of 2027', 300, 0)]]
+  for (const [what, now] of kinds) for (const changes of [true, false]) {
+    const nodes = FOUR.map((one) => (one.options.id === 'b' ? now : one)), presentationData = JSON.stringify(slateLayout({ options: {}, nodes }).layout), before = (await decks()).length
+    await db.slates.updateOne({ _id: 's1' }, { $set: { nodes } })
+    answers.push(answer({ changes, reply: 'All of its notes are in it.' }))
+    const got = await ask({ refinementMessage: 'My slate has changed, so please plan fresh viewpoints from its notes as they are now.', slateChanged: true, onStep: 1, onVersion: before, presentationData })
+    const all = await decks(), last = all.at(-1)
+    assert.equal(got.unchanged, undefined, what); assert.equal(got.version, before + 1, what); assert.equal(got.reply, 'All of its notes are in it.')
+    assert.equal(all.length, before + 1); assert.equal(last.presentationData, JSON.stringify(sanitizeLayout(presentationData).layout), what)
+    // it is not asked whether there is anything to change, and no single step is named as the one meant
+    const { parameters } = sent.at(-1).functions[0]
+    assert.ok(!parameters.properties.changes && !parameters.required.includes('changes') && parameters.required.includes('reply'))
+    assert.doesNotMatch(lastSaid(), /On the screen as they say this/)
+  }
+})
+
+test('with an older version open the step said is the one seen there, never the newest one\'s of that number', async () => {
+  answers.push(answer({ changes: true, reply: 'The other way round.', segments: seg().reverse() })); await ask({ refinementMessage: 'the other way round' })
+  const [v1, v2] = await decks(), at = (row, ids) => row.viewpoints.findIndex(({ nodeIds }) => [nodeIds].flat().join() === ids), seen = at(v1, 'c,d'), now = at(v2, 'c,d')
+  assert.ok(seen > 0 && now > 0 && seen !== now)
+  const slower = async (more) => { answers.push(answer({ changes: false, reply: 'x' })); await ask({ refinementMessage: 'slower here', ...more }); return lastSaid() }
+  assert.match(await slower({ onStep: seen, onVersion: 1 }), new RegExp(`"step":${now},.*"notes":\\["c","d"\\]`))
+  assert.match(await slower({ onStep: seen, onVersion: 2 }), /"notes":\["a","b"\]/)
+  // a version that is not there or not said, and a step the newest one has no more: none is named
+  for (const onVersion of [undefined, null, 7, '1']) assert.equal(await slower({ onStep: seen, onVersion }), 'slower here')
+  answers.push(answer({ changes: true, reply: 'One step.', segments: seg().slice(0, 1) })); await ask({ refinementMessage: 'only the first' })
+  assert.ok(at((await decks()).at(-1), 'c,d') < 0)
+  assert.equal(await slower({ onStep: seen, onVersion: 1 }), 'slower here')
+  // by its lasting name first; a name that only counts places is none, and where two could be it, it is neither
+  const step = (sid, ...nodeIds) => ({ sid, nodeIds }), names = ['q1w2e3r4t5y6', '_title']
+  for (const name of names) assert.equal(placeNow([step('s0', 'a'), step(name, 'b')], step(name, 'a')), 1)
+  assert.equal(placeNow([step('s0', 'a'), step('s1', 'b')], step('s0', 'b')), 1)
+  assert.equal(placeNow([step('s0', 'a'), step('s1', 'a')], step('s0', 'a')), -1)
+  assert.equal(placeNow([step('s0', 'a')], undefined), -1)
+})
+
+test('where a part of the wish can be done, the agent is asked to do that part and to name the rest', () => {
+  const { changes, reply } = planFunctions(undefined, { solids: false, refining: true })[0].parameters.properties
+  assert.match(changes.description, /any part of it/); assert.match(changes.description, /false only when/)
+  assert.match(reply.description, /what of it cannot be done/)
 })

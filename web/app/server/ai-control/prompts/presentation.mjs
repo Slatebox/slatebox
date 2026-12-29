@@ -165,7 +165,7 @@ export default definePrompts([
     kind: 'tool-description',
     slot: 'changes',
     title: 'Presentation planning: whether a refinement changes anything',
-    body: 'Whether this plan does what they asked for. false when no field of this plan can do it, or it is so already: then leave the segments and every text but the reply empty. This plan cannot choose the side a step is seen from, how far it leans, how close it is, its light or what is behind it, move or animate a note, or change what stands on the slate. Never put something else in its place',
+    body: 'Whether this plan does what they asked for, or any part of it: do every part that can be done. false only when no field of this plan can do any of it, or all of it is so already: then leave the segments and every text but the reply empty. This plan cannot choose the side a step is seen from, how far it leans, how close it is, its light or what is behind it, move or animate a note, change speaker notes that are there already, or change what stands on the slate. Never put something else in its place',
   },
   {
     id: 'tool.create-presentation.reply',
@@ -173,7 +173,7 @@ export default definePrompts([
     kind: 'tool-description',
     slot: 'reply',
     title: 'Presentation planning: what a refinement answers the person',
-    body: 'One plain sentence to the person in the language they wrote in: what you changed and on which step, or that it cannot be done here and why. Only what this plan truly does. The side, closeness, light and background of a step in 3D are set by hand under Angle & light: say so when they ask for those. Nothing about cost, credits or what is free, also when asked: you do not know it',
+    body: 'One plain sentence to the person in the language they wrote in: what you changed and on which step, and what of it cannot be done here and why. Only what this plan truly does. The side, closeness, light and background of a step in 3D are set by hand under Angle & light: say so when they ask for those. Nothing about cost, credits or what is free, also when asked: you do not know it',
   },
   {
     id: 'tool.create-presentation.image-query',

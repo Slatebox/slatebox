@@ -950,8 +950,8 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
               autoplayOnPublish: curPresentation.autoplayOnPublish,
             },
             refinementMessage,
-            // (a talk with more or fewer steps is about all of them)
-            ...(!addMore && !addLess && stepSaidOn >= 0 && { onStep: stepSaidOn }),
+            // (a talk with more or fewer steps, or of a slate that has changed, is about all of them; the version: an older one may be open)
+            ...(!addMore && !addLess && !slateChanged && stepSaidOn >= 0 && currentVersion && { onStep: stepSaidOn, onVersion: currentVersion }),
             slateChanged,
             // The slate as it is drawn now: the refined plan is checked against it.
             presentationData: JSON.stringify(asPlanned(presentationData || curPresentation.presentationData)),
