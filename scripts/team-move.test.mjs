@@ -655,6 +655,19 @@ test('people who are turned off come with their work and without a role, and the
   }
 })
 
+test('the owner of the old team is turned off there: an admin moves the team, and the owner\'s place waits', async () => {
+  const { sky, done } = await moved({
+    there: async (self) => { await self.db.users.updateOne({ _id: self.alice }, { $set: { isDisabled: true } }); self.put({ permissions: [{ _id: 'p9', userId: self.bob, orgId: self.A, claimId: 'admin' }] }) },
+    here: async (cloudHere) => { await cloudHere.db.users.updateOne({ _id: cloudHere.alice }, { $set: { emails: [{ address: 'zoe@acme.test', verified: true }] } }) },
+    by: 'bob',
+  })
+  const owner = sky.db.slates.docs().find((slate) => slate.options.name === 'Roadmap').userId
+  assert.equal(sky.db.users.rows.get(owner).importPlaceholder?.email, 'alice@acme.test')
+  assert.equal(done.seats.mover, null)
+  assert.ok(done.seats.waiting.includes('Alice A (alice@acme.test): turned off in the old team, so not invited'), JSON.stringify(done.seats))
+  assert.deepEqual([sky.db.users.rows.get(sky.alice).orgId, sky.db.users.rows.get(sky.alice).isOrgOwner], [done.teamId, true], 'and the new team is the mover\'s')
+})
+
 test('someone who has left the old team is not in the file, and their slate goes to the mover', async () => {
   const self = selfHosted()
   await self.db.users.updateOne({ _id: self.bob }, { $set: { orgId: null, teams: [] } })

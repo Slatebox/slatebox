@@ -6,6 +6,7 @@
 // - The owner's place goes to a mover whose addresses stand in the file for nobody else: only somebody who may take the whole
 //   team out can move it, so an owner who has another address here still gets their own slates. A mover who does stand in the
 //   file as somebody else, by an address confirmed or only typed here, never gets it, and the owner is asked like everyone.
+//   An owner who was turned off there is somebody else than the mover for sure: that place waits.
 import { shownName } from '../../imports/api/common/person-name.mjs'
 import { CLAIM_WORDS, PEOPLE_CLAIMS, extraClaims, roleOf } from '../../imports/ui/components/teams/team-roles.mjs'
 
@@ -26,7 +27,7 @@ export function moverSeats(rows, emails = []) {
   const mine = rows.filter((row) => here.has(addressOf(row)))
   const sure = mine.filter((row) => confirmedThere(row) && here.get(addressOf(row)))
   if (sure.length) return { place: 'yours', seats: sure, name: shownName(sure[0]), says: 'Your slates from the old server come to your account.' }
-  const owners = rows.filter((row) => row.isOrgOwner) // which place came as the owner's: data of the move, nobody's right here
+  const owners = rows.filter((row) => row.isOrgOwner && !row.importPlaceholder?.turnedOff) // which place came as the owner's: data of the move, nobody's right here
   const owner = owners.find((row) => mine.includes(row)) || owners[0] || null
   if (owner && mine.every((row) => row === owner)) {
     if (mine.length) return { place: 'yours', seats: [owner], name: shownName(owner), says: 'Your slates from the old server come to your account.' }
