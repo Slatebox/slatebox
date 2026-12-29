@@ -69,6 +69,18 @@ function together(changes) {
   return [...byIds.values()].map((group) => ({ kind: 'update_nodes', target: { ids: group.ids }, changes: group.changes }))
 }
 
+/** What the plan's later steps set of a note's look, whatever comes after them: the names, or true where a step says its notes in another way than by id. */
+function saidLater(operations, id) {
+  const names = new Set()
+  for (const op of operations) {
+    if (op?.kind !== 'update_nodes' || !LOOK.some((key) => named(op.changes, key))) continue
+    if (!Array.isArray(op.target?.ids)) return true
+    if (op.target.ids.includes(id)) for (const key of LOOK) if (named(op.changes, key)) names.add(key)
+  }
+  return names
+}
+const named = (changes, key) => changes?.[key] !== undefined || (key === 'foregroundColor' && changes?.fontColor !== undefined)
+
 /**
  * Notes added beside notes of the same kind (boxes with words, about as large) take their font, size, edge and alignment: only what the
  * plan left out, which the engine had filled with its own (a second three notes beside the first three, TEST 2026-12-29). A drawing of its
@@ -90,8 +102,10 @@ export function lookOperations(nodes, before, operations) {
     // (one note alone is no manner yet: two that look the same are)
     const best = [...looks.values()].sort((a, b) => b.count - a.count)[0], own = said.get(node.options.id)
     if (!own || !best || best.count < 2) return []
+    const later = saidLater(operations, node.options.id)
+    if (later === true) return []
     const sameFill = best.fills.has(String(node.options.backgroundColor).toLowerCase())
-    const changes = Object.fromEntries(Object.entries(best.look).filter(([key]) => own[key] === undefined && (key !== 'foregroundColor' || sameFill)))
+    const changes = Object.fromEntries(Object.entries(best.look).filter(([key]) => own[key] === undefined && !later.has(key) && (key !== 'foregroundColor' || sameFill)))
     return Object.keys(changes).length ? [[node.options.id, changes]] : []
   }))
 }

@@ -12,15 +12,17 @@ import { usSpelling } from './architecture/spelling.mjs'
 // The agent answers in the person's language ("Unser Umzug ins neue Büro"), and words of another one are not English ones misspelled
 // (the French "centre", the German "Programme"). Told by the small words every sentence has.
 const ENGLISH = /\b(?:the|and|of|for|your|you|with|should|which|what|who|how|this|to|is|are)\b/gi
-const OTHER = /[äöüßñçœøåãõ¿¡]|\b(?:der|das|und|für|mit|ein|eine|ist|wer|wie|le|les|une|des|pour|avec|vos|votre|est|qui|el|los|las|una|para|con|por|del|il|gli|per|della|che|het|een|voor|van|os|uma|och|att)\b/gi
+const OTHER = /[äöüßñçœøåãõ¿¡]|\b(?:der|das|und|für|mit|ein|eine|ist|wer|wie|le|les|une|des|pour|avec|vos|votre|est|qui|el|una|para|con|por|del|il|gli|della|che|het|een|voor|os|uma|och|att)\b/gi
 const count = (text, pattern) => text.match(pattern)?.length ?? 0
-const inEnglish = (words) => { const text = words.filter(Boolean).join(' '); return count(text, OTHER) <= count(text, ENGLISH) }
+const lead = (text) => count(text, ENGLISH) - count(text, OTHER)
+/** Whether an answer is in English: more English words than others; where it is too short to say, as what the person wrote (said). */
+const inEnglish = (words, said) => (lead(words.filter(Boolean).join(' ')) || lead(String(said ?? ''))) > 0
 
 /** A start turn ({ kind: 'ask', question, suggestions? } or { kind: 'plan', plan, summary }) in US spelling, when it is in English. */
 export function usSpellingTurn(turn, { keep = '' } = {}) {
   if (!turn || typeof turn !== 'object') return turn
   const { plan: its } = turn
-  if (!inEnglish([turn.question, ...(turn.suggestions ?? []), turn.summary, its?.title, its?.blurb, ...(its?.boards ?? []).flatMap((board) => [board.name, board.brief, board.why])])) return turn
+  if (!inEnglish([turn.question, ...(turn.suggestions ?? []), turn.summary, its?.title, its?.blurb, ...(its?.boards ?? []).flatMap((board) => [board.name, board.brief, board.why])], keep)) return turn
   const us = (value) => usSpelling(value, { keep })
   if (turn.kind === 'ask') return { ...turn, question: us(turn.question), ...(turn.suggestions && { suggestions: turn.suggestions.map(us) }) }
   if (turn.kind !== 'plan' || !turn.plan) return turn

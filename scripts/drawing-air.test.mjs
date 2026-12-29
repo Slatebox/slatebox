@@ -186,3 +186,12 @@ test('a rich drawing costs few operations: notes that change alike share one', (
   assert.ok(rows.length + lines.length + air.length <= 50, `${air.length} more`)
   assert.deepEqual([at(slate, 'n10').y, at(slate, 'n35').y, at(slate, 'n35').textOffset], [136, 408, { x: 4, y: 0 }])
 })
+
+test('a color or a size the plan sets itself stays when it adds another note afterwards', () => {
+  const [one, two, last] = three('more', 360, {}), set = { kind: 'update_nodes', target: { ids: ['more0', 'more1'] }, changes: { borderColor: '#ff0000', fontSize: 30 } }
+  const before = apply(three('day', 0, FIRST)), { slate } = beside([one, two, set, last], before)
+  for (const id of ['more0', 'more1']) assert.deepEqual([at(slate, id).borderColor, at(slate, id).fontSize, at(slate, id).fontFamily], ['#ff0000', 30, 'Inter'], id)
+  assert.deepEqual([at(slate, 'more2').borderColor, at(slate, 'more2').fontSize], ['#e8c266', 18])
+  // (a step that names its notes in another way than by id: nothing is guessed)
+  assert.deepEqual(lookOperations(apply([one, two], before).nodes, new Set(before.nodes.map((n) => n.options.id)), [one, two, { kind: 'update_nodes', target: { all: true }, changes: { fontSize: 30 } }]), [])
+})

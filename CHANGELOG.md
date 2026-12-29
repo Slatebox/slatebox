@@ -20,6 +20,22 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Added
+
+- **Slatebox answers in your language.** Write in German, French or any other language, and the questions, the board and its cards come in that
+  language too. Ask for another one ("in English please") and you get that.
+
+### Fixed
+
+- A first drawing is easier to read: lines go round the notes instead of behind them, rows and neighbors have room for their arrows, words keep
+  off the edge, and notes you ask for later look like the ones beside them.
+- What you send on the start page no longer stands in the box a second time once your slate opens.
+- Slatebox no longer takes a city or a technology in your sentence for the name of a website.
+
+### Security
+
+- Security fixes: update as soon as you can.
+
 ## [2.98.1] - 2026-12-31
 
 ### Highlights

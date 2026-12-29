@@ -59,7 +59,7 @@ test('a turn: the question and its chips, or every line of the plan, in US spell
 // (2026-12-29: it asked for American English whatever the person wrote, and "Unser Umzug ins neue Büro" got an English board)
 test('the start talk answers in the person\'s language, and in English with US spelling and agent, not AI', () => {
   const { body } = CODE_PROMPTS['start.talk.system']
-  assert.match(body, /Write in the language of their latest message: what you ask, the choices, the plan and every title in it\. Each brief says which language it is/)
+  assert.match(body, /Write in the language the person writes in, or the one they ask for \("in English please"\): what you ask, the choices, the plan and every title in it\. A name or a word from another language in their sentence changes nothing\. Each brief says which language it is/)
   assert.match(body, /In English, use US spelling \(color, center, favorite, organize\) and say 'agent', not 'AI', for Slatebox's assistant\./)
   assert.doesNotMatch(body, /Write in American English/)
 })
@@ -69,6 +69,15 @@ test('an answer in another language keeps its own spelling', () => {
   assert.deepEqual(usSpellingTurn(french), french)
   const german = { kind: 'plan', summary: 'Der Umzug ins neue Büro.', plan: { title: 'Umzug', blurb: 'Aufgaben und Termine', icon: 'plan', boards: [{ kind: 'lanes', name: 'Programme', brief: 'Auf Deutsch: die Aufgaben für den Umzug, mit Programme und Terminen.', why: 'Wer macht was' }] } }
   assert.deepEqual(usSpellingTurn(german), german)
+  for (const [question, chip, said] of [['Quel centre choisir ?', 'Centre commercial', 'Un plan pour notre centre'], ['Quel programme ?', 'Centre commercial', ''], ['Welches Programme?', 'Centre Berlin', 'Plane den Umzug'],
+    ['Welk centre is het?', 'Centre', 'Maak een plan voor de verhuizing'], ['Jaki programme?', 'Centre', ''], ['どの centre ですか', 'Centre', '']]) {
+    assert.deepEqual(usSpellingTurn({ kind: 'ask', question, suggestions: [chip] }, { keep: said }), { kind: 'ask', question, suggestions: [chip] })
+  }
+  // (too short to tell by itself: as the person wrote)
+  assert.equal(usSpellingTurn({ kind: 'ask', question: 'Favourite colour?' }, { keep: 'Make a poster for the school fair' }).question, 'Favorite color?')
+  assert.equal(usSpellingTurn({ kind: 'ask', question: 'Which centre for São Paulo?' }, { keep: 'Plan our move to the new office in São Paulo' }).question, 'Which center for São Paulo?')
+  assert.equal(usSpellingTurn({ kind: 'ask', question: 'Van colour per driver?' }, { keep: 'Plan the routes for our vans' }).question, 'Van color per driver?')
+  assert.equal(usSpellingTurn({ kind: 'ask', question: 'Los Angeles and Las Vegas: one color per centre?' }).question, 'Los Angeles and Las Vegas: one color per center?')
   assert.equal(usSpellingTurn({ kind: 'ask', question: 'Should the café be the centre of it?' }).question, 'Should the café be the center of it?')
 })
 

@@ -154,3 +154,13 @@ test('a city or a country is where something happens, not a site to look up', ()
   assert.deepEqual(nameCandidates('Plan a week in Japan with stops at Kyoto and Osaka'), [])
   assert.deepEqual(nameCandidates('Compare Stripe and Adyen for our shop in Berlin'), ['stripe', 'adyen'])
 })
+
+test('a person or a company with a place in the name is told as before: the other word is not looked up either', () => {
+  for (const words of ['Interview plan for Sydney Miller', 'Onboarding for Austin Parker', 'A farewell card for Florence Baker', 'Plan a visit to Boston Dynamics', 'Notes on Boston Scientific',
+    'Read the Washington Post', 'Our trip with Air France', 'Order parts from Phoenix Contact', 'Move to Austin Energy', 'A chart of Texas Instruments', 'Applying to Chicago Booth']) assert.deepEqual(nameCandidates(words), [], words)
+})
+
+test('a technology that is a company too is looked up when the words are about the company', () => {
+  assert.deepEqual(nameCandidates('Explain how MongoDB makes money'), ['mongodb'])
+  assert.deepEqual(nameCandidates('Draw our pricing service with Redis and PostgreSQL'), [])
+})
