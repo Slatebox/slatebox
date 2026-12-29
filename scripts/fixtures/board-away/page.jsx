@@ -22,7 +22,7 @@ const record = (model) => ({ model: { kind: 'workshop', workshop: model }, revis
 let slate = {
   shareId: 's1', options: { workshopOrigin: { x: 5000, y: 5000 } },
   creative: record(retro('Sprint 14 retro', ['Deploys went out daily', 'Two pages paged the wrong team', 'Move the on-call handover to Mondays'])),
-  boards: { b2: { ...record(retro('Launch week retro', ['Docs were ready first', 'Checkout copy came late'])), origin: { x: 5000, y: 6400 }, createdAt: new Date(2) } },
+  boards: { b2: { ...record(retro('Launch week retro', ['Docs were ready first', 'Checkout copy came late'])), origin: { x: 6500, y: 5000 }, createdAt: new Date(2) } },
 }
 const kept = new Map()
 const put = (write) => {

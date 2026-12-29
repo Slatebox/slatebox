@@ -993,11 +993,11 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
           return null
         },
       })
-      laneAdd.current.draw(addsNow.current)
+      laneAdd.current.draw(addsNow.current, Boolean(focusRef.current))
     }).catch(err => console.warn('Adding a card on the board could not be loaded.', err))
     return () => { gone = true; laneAdd.current?.destroy(); laneAdd.current = null }
   }, [addsHere, controller, engine, boardKind])
-  useEffect(() => { laneAdd.current?.draw(addsNow.current) })
+  useEffect(() => { laneAdd.current?.draw(addsNow.current, Boolean(focusRef.current)) })
 
   // A save that did not go through is said once; it does not stay over the canvas.
   useEffect(() => {

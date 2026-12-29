@@ -34,7 +34,7 @@ const px = (n) => Math.round(n * 100) / 100
 /**
  * engine: the page's slate. board: the attached board. names: its notes' names (workshopNodeIds.of). look(made, layout): the
  * note the new card will be, so the empty card looks like it. add(laneId, label): adds it; why not, or null.
- * refuse(laneId, reason): says on the column why it takes no card. → { draw(show), giveBack(laneId, words, reason),
+ * refuse(laneId, reason): says on the column why it takes no card. → { draw(show, focused): focused, the board is the one in focus, giveBack(laneId, words, reason),
  * refused(laneId): the column says why it took no card, its button steps aside meanwhile, destroy() }
  */
 export function attachLaneAdd({ engine, board, names, kit = null, look, add, refuse }) {
@@ -67,12 +67,13 @@ export function attachLaneAdd({ engine, board, names, kit = null, look, add, ref
     const { backgroundColor, opacity } = noteOf(names.column(laneId))?.options ?? {}, ink = (opacity ?? 1) > 0.5 ? inkOn(backgroundColor) : null
     if (ink) { el.style.setProperty('--sb-add-ink', ink[0]); el.style.setProperty('--sb-add-ring', ink[1]) }
   }
-  function draw(show = on) {
+  function draw(show = on, focused = false) {
     on = show
+    layer.toggleAttribute('data-workshop-focused', focused)
     const now = JSON.stringify([on, board.origin, board.layout, board.value, open?.laneId ?? null])
     if (now === drawn && layer.parentNode === root) return
     drawn = now
-    const at = page.activeElement?.closest?.('[data-add-card]'), focused = layer.contains(at) ? at.getAttribute('data-add-card') : null
+    const at = page.activeElement?.closest?.('[data-add-card]'), held = layer.contains(at) ? at.getAttribute('data-add-card') : null
     slots = on ? cardSlots(board.value, board.layout, kit) : []
     layer.setAttribute('transform', `translate(${board.origin.x} ${board.origin.y})`)
     for (const old of layer.querySelectorAll('[data-add-card]')) old.remove()
@@ -89,7 +90,7 @@ export function attachLaneAdd({ engine, board, names, kit = null, look, add, ref
     // While a card is being written the layer stays where it is: moving it takes the focus from the card, and the rest of what
     // is typed would go nowhere. It is on top again once the card is closed.
     if (layer.parentNode !== root || (!open && root.lastChild !== layer)) root.append(layer)
-    if (focused) toButton(focused)
+    if (held) toButton(held)
     if (!closing) openBack()
   }
   /** The keyboard's place, once a card is closed: its column's button (a full column has none: the next one). */

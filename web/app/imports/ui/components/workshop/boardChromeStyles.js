@@ -11,6 +11,7 @@ const css = boardChromeStyles + `
 [data-board-chrome], [data-board-layer] { --slatebox-board-font: Manrope, system-ui, sans-serif; }
 [data-board-layer="focus-done-box"]:focus-visible { outline: 2px solid #1f4a3a; outline-offset: 2px; }
 [data-add-card] { cursor: pointer; outline: none; }
+.focusing [data-lane-add]:not([data-workshop-focused]) { opacity: .32; transition: opacity .2s ease; }
 [data-add-card] rect { fill: var(--sb-add-ink, var(--slatebox-board-chip-ink, #3d4b46)); fill-opacity: 0; }
 [data-add-card] text { fill: var(--sb-add-ink, var(--slatebox-board-chip-ink, #3d4b46)); font: 500 16px Manrope, system-ui, sans-serif; pointer-events: none; user-select: none; }
 [data-add-card]:hover rect { fill-opacity: 0.08; }

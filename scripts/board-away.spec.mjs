@@ -72,7 +72,7 @@ const said = (page) => page.locator('[data-board-away]')
 const look = async (page, width) => { await page.evaluate((w) => window.page.look(w === 390 ? 4980 : 4900, 4880, w === 390 ? 0.6 : 0.36), width); await page.waitForTimeout(300) }
 /** The menu of a board: by the chip beside its gear on a laptop, on the bar of a column on a phone. */
 async function menu(page, width, id = 'main') {
-  if (width === 390) { await page.locator('[data-node-id^="lane-"]').first().click({ position: { x: 20, y: 10 } }); await page.locator('.sb-style-bar [data-board-more]').click() }
+  if (width === 390) { await page.locator('[data-node-id^="lane-"]').first().tap({ position: { x: 20, y: 10 } }); await page.locator('.sb-style-bar [data-board-more]').click() }
   else {
     const box = await page.evaluate((one) => window.page.box(one), id)
     await page.mouse.move((box.left + box.right) / 2, box.top + 8, { steps: 4 })
@@ -116,6 +116,7 @@ test('the Delete key with the board in focus, then the canvas’s own Undo and R
   await expect.poll(() => page.evaluate(() => window.page.boards().find(({ focus }) => focus)?.boardId)).toBe('b2')
   await page.waitForTimeout(700)
   await shot(page, 'focus-1440')
+  expect(await page.evaluate(() => getComputedStyle(document.querySelector('[data-lane-add]:not([data-workshop-focused])')).opacity), 'the other board’s Add a card fades with it').toBe('0.32')
   await page.keyboard.press('Delete')
   await expect.poll(() => drawn(page)).toEqual({ main: before.main, b2: 0 })
   await page.evaluate(() => window.page.undo())
