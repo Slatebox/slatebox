@@ -66,7 +66,7 @@ const PLACES = [
       'web/app/imports/api/common/AuthManager.js': 'userHasClaim',
       'web/app/imports/api/common/architecture-public.mjs': 'viewerBarAnswer',
       'attestations/core.mjs': 'mayHaveAllFiles attest',
-      'design/team-logo.mjs': 'made', // (its method gives it one, checked)
+      'design/team-logo.mjs': 'made teamOf', // (its method gives it one, checked; a slate in no team goes with its owner's, which can only say no)
       'api-token-core.mjs': 'authenticateApiRequest',
       'teams/invited-rows.mjs': 'isMember rows which',
       'teams/memberships.mjs': 'tokenTeamRefusal',
