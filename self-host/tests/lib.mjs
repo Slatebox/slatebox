@@ -1,14 +1,17 @@
 // Helpers shared by the image tests. Every container, volume and network a
 // test creates carries the prefix below and is removed when the test ends.
 import { spawn } from 'node:child_process'
+import { linkSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { createServer } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 export const IMAGE = process.env.SLATEBOX_IMAGE
 if (!IMAGE) throw new Error('Set SLATEBOX_IMAGE to the image under test, for example the tag printed by build-image.sh')
 
 export const PREFIX = `slatebox-one-${process.env.SLATEBOX_TEST_RUN || process.pid}`
-const created = { containers: new Set(), volumes: new Set(), networks: new Set() }
+const created = { containers: new Set(), volumes: new Set(), networks: new Set(), ports: new Set() }
 let counter = 0
 
 /** Run docker and return { code, stdout, stderr }. A non-zero exit is a result, not an exception. */
@@ -55,37 +58,84 @@ export async function network() {
   return id
 }
 
-/** A free port in the range reserved for these tests. */
+const running = pid => {
+  try { process.kill(pid, 0); return true } catch (error) { return error.code === 'EPERM' }
+}
+
+/**
+ * Keep a port for this process: a file `<port>.<n>` that holds the process id, in one folder all test files share.
+ * linkSync() makes it whole or not at all, so of several processes only one gets it. When the process of the newest
+ * file is gone, `<port>.<n+1>` takes the port over. Returns the file, or null when somebody has the port.
+ */
+function reserve(port) {
+  const folder = join(tmpdir(), 'slatebox-one-ports')
+  mkdirSync(folder, { recursive: true })
+  const numbers = readdirSync(folder).filter(file => file.startsWith(`${port}.`)).map(file => Number(file.split('.')[1]))
+  const last = Math.max(0, ...numbers)
+  const file = n => join(folder, `${port}.${n}`)
+  const mine = join(folder, `new-${process.pid}-${port}`)
+  try {
+    if (last && running(Number(readFileSync(file(last), 'utf8')))) return null
+    writeFileSync(mine, String(process.pid))
+    linkSync(mine, file(last + 1))
+  } catch (error) {
+    if (error.code === 'EEXIST' || error.code === 'ENOENT') return null // taken, or given back, while we looked
+    throw error
+  } finally {
+    rmSync(mine, { force: true })
+  }
+  for (const n of numbers) rmSync(file(n), { force: true })
+  return file(last + 1)
+}
+
+/** A free port in the range reserved for these tests, kept for this process until cleanup() or its end. */
 export async function freePort() {
-  for (let attempt = 0; attempt < 200; attempt++) {
-    const port = 17000 + Math.floor(Math.random() * 1000)
+  const first = Math.floor(Math.random() * 1000)
+  for (let step = 0; step < 1000; step++) {
+    const port = 17000 + (first + step) % 1000
+    const kept = reserve(port)
+    if (!kept) continue
     const free = await new Promise(resolve => {
       const server = createServer()
       server.once('error', () => resolve(false))
       server.listen(port, '0.0.0.0', () => server.close(() => resolve(true)))
     })
-    if (free) return port
+    if (free) {
+      created.ports.add(kept)
+      return port
+    }
+    rmSync(kept, { force: true })
   }
   throw new Error('No free port between 17000 and 17999')
 }
 
 /**
  * Start a Slatebox container the way the documentation does, on a test port.
+ * freePort() keeps test files apart, but any other program can take the port before Docker binds it. Unless
+ * the test named the port, that container is removed and another port is tried, at most five times.
  * Returns { id, port, url, data }.
  */
 export async function start({ data, port, env = {}, args = [], image = IMAGE, publish, containerName } = {}) {
   data ||= await volume()
-  port ||= await freePort()
+  const named = Boolean(port || publish)
   const id = containerName || name('box')
-  const url = env.SLATEBOX_URL || `http://localhost:${port}`
-  // A test container never sends the anonymous install count (DO_NOT_TRACK: any image takes it).
-  const envArgs = Object.entries({ SLATEBOX_URL: url, DO_NOT_TRACK: '1', ...env })
-    .filter(([, value]) => value !== undefined)
-    .flatMap(([key, value]) => ['-e', `${key}=${value}`])
-  const ports = (publish || [`${port}:7070`]).flatMap(mapping => ['-p', mapping])
   created.containers.add(id)
-  await ok(['run', '-d', '--name', id, ...ports, '-v', `${data}:/data`, ...envArgs, ...args, image])
-  return { id, port, url, data }
+  for (let others = 0; ; others++) {
+    if (!named) port = await freePort() // never one we had before: those stay kept
+    const url = env.SLATEBOX_URL || `http://localhost:${port}`
+    // A test container never sends the anonymous install count (DO_NOT_TRACK: any image takes it).
+    const envArgs = Object.entries({ SLATEBOX_URL: url, DO_NOT_TRACK: '1', ...env })
+      .filter(([, value]) => value !== undefined)
+      .flatMap(([key, value]) => ['-e', `${key}=${value}`])
+    const ports = (publish || [`${port}:7070`]).flatMap(mapping => ['-p', mapping])
+    try {
+      await ok(['run', '-d', '--name', id, ...ports, '-v', `${data}:/data`, ...envArgs, ...args, image])
+      return { id, port, url, data }
+    } catch (error) {
+      if (named || others === 5 || !/port is already allocated/.test(error.message)) throw error
+      await ok(['rm', '-f', '-v', id])
+    }
+  }
 }
 
 /** Have cleanup() remove a container this test started by other means, before its networks. */
@@ -183,7 +233,8 @@ export async function cleanup() {
   for (const id of created.containers) await docker(['rm', '-f', '-v', id])
   for (const id of created.volumes) await docker(['volume', 'rm', '-f', id])
   for (const id of created.networks) await docker(['network', 'rm', id])
-  created.containers.clear(); created.volumes.clear(); created.networks.clear()
+  for (const file of created.ports) rmSync(file, { force: true })
+  created.containers.clear(); created.volumes.clear(); created.networks.clear(); created.ports.clear()
 }
 
 /** The secrets of a running installation, read from its volume for comparison only. Never print them. */
