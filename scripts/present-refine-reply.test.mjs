@@ -89,6 +89,16 @@ test('only a refinement is asked for its reply; an answer without one is told in
   assert.equal((await ask({ refinementMessage: 'slower' })).reply, 'The presentation is changed.')
 })
 
+test('no answer of ours speaks of cost, and the agent is told not to: past the free tries of a day it would not be true', async () => {
+  const COST = /\bfree\b|charg|cost|credit|paid|\bpay|\$/i, none = () => ({ json: { content: [{ type: 'tool_use', id: 't3', input: { changes: false, segments: [] } }] } })
+  for (const left of [true, false]) {
+    tries.left = left
+    for (const one of [none(), answer({ changes: true, reply: 'It has stars now.' })]) { answers.push(one); const { unchanged, reply } = await ask({ refinementMessage: 'stars' }); assert.equal(unchanged, true); assert.doesNotMatch(reply, COST) }
+  }
+  answers.push(answer({}, 6100)); assert.doesNotMatch((await ask({ refinementMessage: 'slower' })).reply, COST)
+  assert.match(planFunctions(undefined, { solids: false, refining: true })[0].parameters.properties.reply.description, /Nothing about cost/)
+})
+
 test('nothing made is charged nothing, a few times a day; made is charged', async () => {
   const run = async ({ result, fails, count = 0 }) => {
     const log = [], counted = async (fn) => { try { const got = await fn(); log.push('counted'); return got } catch (error) { log.push('given back'); throw error } }

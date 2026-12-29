@@ -173,7 +173,7 @@ export default definePrompts([
     kind: 'tool-description',
     slot: 'reply',
     title: 'Presentation planning: what a refinement answers the person',
-    body: 'One plain sentence to the person in the language they wrote in: what you changed and on which step, or that it cannot be done here and why. Only what this plan truly does. The side, closeness, light and background of a step in 3D are set by hand under Angle & light: say so when they ask for those',
+    body: 'One plain sentence to the person in the language they wrote in: what you changed and on which step, or that it cannot be done here and why. Only what this plan truly does. The side, closeness, light and background of a step in 3D are set by hand under Angle & light: say so when they ask for those. Nothing about cost, credits or what is free, also when asked: you do not know it',
   },
   {
     id: 'tool.create-presentation.image-query',
