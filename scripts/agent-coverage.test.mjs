@@ -319,6 +319,7 @@ test('fixture: Meteor.methods written any way is read, or named as unreadable; n
     "import { Meteor as M } from 'meteor/meteor'; M.methods({ 'zz.one'() {} })",
     "const M = Meteor; M.methods({ 'zz.one'() {} })",
     "let M; M = Meteor; const N = M; N.methods({ 'zz.one'() {} })",
+    "import { onSlates } from '../teams/working-on.mjs'; Meteor.methods(onSlates({ 'zz.one'() {} }))",
   ]) assert.deepEqual(reads(source), { names: ['zz.one'], unread: [] }, source)
   for (const source of [
     "import { bag } from './more.mjs'; Meteor.methods(bag)",
@@ -331,6 +332,9 @@ test('fixture: Meteor.methods written any way is read, or named as unreadable; n
     'const bag = {}; for (const name of names) bag[name] = 1; Meteor.methods(bag)',
     'const bag = {}; Meteor.methods(bag)',
     'Meteor.methods(makeMethods())',
+    "Meteor.methods(onSlates({ 'zz.one'() {} }))",
+    "import { onSlates } from './more.mjs'; Meteor.methods(onSlates({ 'zz.one'() {} }))",
+    "import { onSlates } from '../teams/working-on.mjs'; Meteor.methods(onSlates(more()))",
     "const { methods } = Meteor; methods({ 'zz.one'() {} })",
     "const define = Meteor.methods; define({ 'zz.one'() {} })",
     "Meteor.methods.call(Meteor, { 'zz.one'() {} })",

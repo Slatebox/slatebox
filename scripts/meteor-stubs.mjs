@@ -467,6 +467,8 @@ export const packages = {
   oauth: { OAuth },
   'service-configuration': { ServiceConfiguration },
   'ddp-rate-limiter': { DDPRateLimiter },
+  // the running call, with its connection (_CurrentMethodInvocation.get())
+  'ddp-client': { DDP: { _CurrentMethodInvocation: { get: () => current(), withValue: (store, fn) => invocation.run(store, fn) }, _CurrentPublicationInvocation: { get: () => null } } },
   ejson: { EJSON: { clone: (v) => structuredClone(v), stringify: JSON.stringify, parse: JSON.parse, equals: (a, b) => JSON.stringify(a) === JSON.stringify(b) } },
   tracker: { Tracker: { autorun: (fn) => { fn({}); return { stop() {} } }, nonreactive: (fn) => fn(), Dependency: class { depend() {} changed() {} } } },
   fetch: { fetch: (...args) => globalThis.fetch(...args) },

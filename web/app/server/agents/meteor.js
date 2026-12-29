@@ -21,6 +21,7 @@ import { followReader, tasksReader } from '../common/outside-names-meteor'
 import { modelFor } from '../methods/canvas-conversation'
 import { canStartAI } from '../metering/meteor'
 import { giveBackRequest, runAIAction } from '../metering/context.mjs'
+import { workOn } from '../teams/working-on.mjs'
 import { OPEN_STATES, SLATEBOX_AGENT, createAgentTasks, publicTask } from './agentTasks.mjs'
 import { createTeammate } from './teammate.mjs'
 import { createDailyCap, createRunQueue, runLimits } from './queue.mjs'
@@ -84,7 +85,7 @@ export const teammate = createTeammate({
   },
   // AI for an account that may draft (on Cloud: Pro credits and top-ups, through the meter), for a
   // request that reads as prose; typed notes and lines are drawn directly, at no cost.
-  async draft({ userId, text, board: given, paid = {} }, fn) {
+  draft: ({ userId, text, board: given, paid = {} }, fn) => workOn({ slateId: given?._id }, async () => {
     const user = await Meteor.users.findOneAsync(userId)
     const board = given || { nodes: [] }
     const prose = !noteRequest(text) && !plainRequest(board, text, null) && aiQualifies({ canGenerate: await canStartAI(user), message: text })
@@ -94,7 +95,7 @@ export const teammate = createTeammate({
       paid.request = action
       return preview
     })
-  },
+  }),
   unmade: (paid) => giveBackRequest(paid.request),
   // The answer goes where the task was asked: the note's comment thread.
   async reply({ task, text }) {

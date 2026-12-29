@@ -44,6 +44,8 @@ stand('server/pictures/meteor')
 stand('server/common/fileStore', { storedFileBase: () => 'https://files.test', storeFile: async (file) => storing(file) })
 stand('server/common/photo-clean.mjs', { cleanPhoto: async (bytes) => ({ bytes, type: 'image/png', ext: 'png', width: 512, height: 512 }) })
 stand('server/slate-save')
+// (whose team pays is slate-team-pays.test.mjs)
+stand('server/teams/opens-meteor.js', { workOnOpened: (_user, _shareId, fn) => fn() })
 
 const { default: CONSTANTS } = await import('../web/app/imports/api/common/constants.js')
 await import('../web/app/server/methods/stabilityai.js')

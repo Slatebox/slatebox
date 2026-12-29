@@ -31,6 +31,7 @@
 //   hasClaim          (userId, claimId, orgId) => Promise<boolean>   team claims (admin, canAddSlates), while they are in that team
 //   newId, generateKey (24 characters), generateShareId, now, appOrigin, teamName(orgId)
 //   confirmsAddresses() → whether this server mails confirmations of an address (confirm-address/given.mjs)
+import { standingIn } from '../teams/memberships.mjs'
 import { createHash } from 'node:crypto'
 import { problem } from '../actions/errors.mjs'
 import {
@@ -228,6 +229,8 @@ export function createProjectsCore({
     if (!principal?.userId) throw problem(401, 'unauthorized', 'Sign in to Slatebox to do this.')
     const user = await users.findOne({ _id: principal.userId }, { projection: { _id: 1, orgId: 1, isAnonymous: 1, profile: 1, emails: 1, classroom: 1 } })
     if (!user) throw notFound()
+    // work that goes on by itself in a team's project (api.mjs inItsTeam): the person in that team, whichever they have open
+    if (principal.inTeam) return { user: standingIn({ ...user, teams: (await users.findOne({ _id: user._id }, { projection: { teams: 1 } }))?.teams }, principal.inTeam), token: principal.kind === 'agent' }
     return { user, token: principal.kind === 'agent' }
   }
   const registered = (who) => {

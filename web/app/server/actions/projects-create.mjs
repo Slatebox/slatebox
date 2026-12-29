@@ -26,7 +26,9 @@ export default defineAction({
   },
   output: { type: 'object', properties: { ...projectOutput.properties, mode: { type: 'string' } }, required: projectOutput.required },
   tool: { name: 'create_project', title: 'Make a project or folder', description: 'Make a project (a shareable drive for slates) or a folder in one, and return its link.' },
-  async handler(principal, input, { deps }) {
+  async handler(principal, input, { deps, mayChange }) {
+    // a folder is a change of the project it goes into
+    await mayChange(async () => (input.parentId ? { projectId: (await projectsOf(deps).get(principal, input.parentId))?.projectId ?? input.parentId } : null))
     return projectsOf(deps).create(principal, input)
   },
 })

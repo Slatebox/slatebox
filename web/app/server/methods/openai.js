@@ -23,6 +23,7 @@ import { shortName } from '../../imports/api/common/short-name.mjs'
 import processConversation from './ai/processConversation'
 import req from './ai/req'
 import { countAgentRequest, drewNothing, giveBackOpening, keepActionOpen, markNothingMade, pinnedEngine, rememberOpening, runAIAction, takeUpOpening } from '../metering/context.mjs'
+import { workOn } from '../teams/working-on.mjs'
 import { refusalAnswer } from '../metering/refusal-pay.mjs'
 import { mayPostRefusal } from '../metering/refusal-notice.mjs'
 import { AGENT_LOW_NOTICE, agentLeftWords, agentUsedUpWords } from '../metering/agent-allowance.mjs'
@@ -76,7 +77,7 @@ import {
 // after the chat row is posted, instead of answering with it, so a caller that is not the app (a script
 // over DDP, an agent) can tell a refusal from an answer (openai.welcome).
 function metered({ refusalAsError = false, ...options }, handler) {
-  return async (args, ...rest) => {
+  return (args, ...rest) => workOn({ shareId: args?.shareId }, async () => {
     let began = false
     try {
       return await runAIAction(options, async (action) => {
@@ -103,7 +104,7 @@ function metered({ refusalAsError = false, ...options }, handler) {
       if (refusalAsError) throw error
       return answer
     }
-  }
+  })
 }
 
 // A request the free agent allowance paid for (server/metering/agent-allowance.mjs) that leaves few of

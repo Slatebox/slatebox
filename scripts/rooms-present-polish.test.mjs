@@ -71,7 +71,7 @@ test('B. presentations.analyze unblocks its connection before anything else', ()
   const head = source.slice(at, source.indexOf('\n}\n', at))
   // a function (an arrow has no `this`), and this.unblock() is its first statement, before any await
   assert.match(head, /^method\[CONSTANTS\.methods\.presentations\.analyze\] = async function [A-Za-z]*\(args\) \{\n {2}this\.unblock\(\)\n/)
-  assert.match(head, /planFlight\(`\$\{user\._id\}:\$\{args\.slate\.shareId\}`, \(\) => analyzePresentation\(.*\), \{ refining: Boolean\(args\.refinementMessage\) \}\)/)
+  assert.match(head, /planFlight\(`\$\{user\._id\}:\$\{args\.slate\.shareId\}`, \(\) => workOn\(args\.slate, \(\) => analyzePresentation\(.*\)\), \{ refining: Boolean\(args\.refinementMessage\) \}\)/)
 })
 
 // A Meteor DDP connection, as far as ordering goes: one method at a time, the next starting when the one before

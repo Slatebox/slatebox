@@ -883,7 +883,13 @@ export function createCourseBuilder({
     return mark
   }
 
-  return Object.freeze({ propose, list, apply, discard, undo, draftStep, revise, review, slates: courseSlates, exerciseOf, factsFor, view })
+  /** The project a suggestion is for, for somebody who may keep it: { projectId }, null in none yet. */
+  const projectOf = async (principal, suggestionId) => {
+    const { drive } = await load(principal, suggestionId)
+    return drive ? { projectId: drive._id } : null
+  }
+
+  return Object.freeze({ propose, list, projectOf, apply, discard, undo, draftStep, revise, review, slates: courseSlates, exerciseOf, factsFor, view })
 }
 
 // Drill-ins come right after their parent, the ones already there first (path order otherwise kept).

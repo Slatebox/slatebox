@@ -10,6 +10,16 @@ let shown = null
 export const pageShows = (seen) => { shown = seen }
 
 /**
+ * The server is told too, on every connection: what this page asks for without a slate is for the team it shows
+ * (server/teams/working-on-meteor.js). A page that could not say it goes by the current team, as before.
+ */
+export function tellTeam() {
+  if (!Meteor.userId() || Meteor.user()?.isAnonymous) return
+  const teamId = pageTeam()
+  if (teamId) Meteor.callAsync('teams.pageShows', teamId).catch(() => {})
+}
+
+/**
  * → the team's id, or null for a person in no team. A page keeps its team until it reloads; a first team is taken as it
  * comes, without a reload.
  */

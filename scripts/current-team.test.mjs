@@ -99,7 +99,6 @@ const PLACES = [
       'enterprise/server/live/meteor.js': 'isTeamAdmin',
       'enterprise/server/live/team-settings.mjs': 'role',
       'enterprise/server/live/transcripts.mjs': 'manages',
-      'enterprise/server/recipes/meteor.js': 'isMember',
     },
   },
   {
@@ -187,16 +186,25 @@ const PLACES = [
     },
   },
   {
+    why: 'Which team pays for a request, and whose settings hold, is worked out here: the slate\'s team where they are in it, else the one the page shows. From then on orgId is the team that pays.',
+    at: {
+      'metering/meteor.js': 'poolFor routeFor refusalFlags',
+      'metering/paying-team-meteor.js': 'payerOf',
+      'metering/paying-team.mjs': 'pageTeamOf payerTeam asPayer',
+      'teams/working-on-meteor.js': 'readThing rulingTeams',
+      'teams/working-on.mjs': 'aboutOf',
+    },
+  },
+  {
     why: 'What they use at this moment is paid by, counted for and written down for the team they are in at this moment.',
     at: {
-      'metering/meteor.js': 'poolFor routeFor',
       'methods/ai/processConversation.js': 'converse',
       'methods/ai/processScratch.js': 'processScratch',
       'methods/ai/processTemplateAugment.js': 'processTemplateAugment',
       'methods/ai/req.js': 'recordProviderTelemetry',
       'methods/design-swap.js': 'designSwap.start',
       'methods/openai.js': 'initUsage invokeTool continueConversation (top)',
-      'methods/presentations.js': 'analyzePresentation',
+      'methods/presentations.js': 'planAndKeep',
     },
   },
   {
@@ -231,6 +239,7 @@ const PLACES = [
     at: {
       'classroom/outside-search.mjs': 'refusal',
       'sound/facts.mjs': 'teamsOf',
+      'teams/opens-meteor.js': 'inProject',
     },
   },
   {

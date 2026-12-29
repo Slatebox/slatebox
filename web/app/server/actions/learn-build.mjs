@@ -160,7 +160,10 @@ export const learnBuildApply = defineAction({
   output: suggestionOutput,
   audit: { inside: 'the builder records learn.course_changed (server/learn/builder.mjs)' },
   tool: { name: 'apply_course_suggestion', title: 'Keep a course suggestion', description: 'Keep all or some of the agent\'s course outline, or a step\'s draft: it builds the course and its slates. Waits for the person\'s yes.', annotations: { destructiveHint: true } },
-  handler: (principal, input, { deps }) => run(() => builderOf(deps).apply(principal, input.suggestionId, { keep: input.keep ?? 'all' })),
+  handler: (principal, input, { deps, mayChange }) => run(async () => {
+    await mayChange(() => builderOf(deps).projectOf(principal, input.suggestionId))
+    return builderOf(deps).apply(principal, input.suggestionId, { keep: input.keep ?? 'all' })
+  }),
 })
 
 export const learnBuildUndo = defineAction({
@@ -182,7 +185,10 @@ export const learnBuildUndo = defineAction({
   output: suggestionOutput,
   audit: { action: 'learn.build_undone', target: (input, output) => ({ type: 'project', id: output?.projectId || input.suggestionId }), details: (_input, output) => ({ mode: output?.kind || 'outline', count: output?.undone?.removed ?? 0 }) },
   tool: { name: 'undo_course_suggestion', title: 'Undo a kept course suggestion', description: 'Take back a kept course outline or step draft, within 30 days, leaving anything someone changed since. Waits for the person\'s yes.', annotations: { destructiveHint: true } },
-  handler: (principal, input, { deps }) => run(() => builderOf(deps).undo(principal, input.suggestionId)),
+  handler: (principal, input, { deps, mayChange }) => run(async () => {
+    await mayChange(() => builderOf(deps).projectOf(principal, input.suggestionId))
+    return builderOf(deps).undo(principal, input.suggestionId)
+  }),
 })
 
 const stepInputs = { type: 'object', properties: { projectId: projectIdInput, stepId: stepIdInput }, required: ['projectId', 'stepId'], additionalProperties: false }

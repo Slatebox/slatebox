@@ -97,6 +97,13 @@ test('every AI entry point calls runAIAction', () => {
   }
 })
 
+test('a picture is made through makeImages alone, for the method and for a presentation', () => {
+  const text = source('server/methods/stabilityai.js')
+  assert.match(text, /method\[CONSTANTS\.methods\.stabilityai\.generate\] = async \(opts\) => \{\n[^\n]*check\([^\n]*\n\s+return generateImagesFor\(await Meteor\.userAsync\(\), opts\)\n\}/)
+  assert.match(text, /export const generateImagesFor = \(user, opts, how\) => workOnOpened\(user, opts\.slateShareId, \(\) => makeImages\(user, opts, how\)\)\n/)
+  assert.equal(text.match(/\bmakeImages\(/g).length, 2)
+})
+
 test('the set of files that call req is known, and each is reached only through a metered entry point', () => {
   const files = []
   const walk = dir => {

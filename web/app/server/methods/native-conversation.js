@@ -40,6 +40,7 @@ import {WORDS_SAID,MESSAGE_MAX,fitsWords} from '../../imports/api/common/words-l
 import {LEFT_OUT,TALK_SENT,asksBack,isDone,isTalk} from '../../imports/api/common/talk-sent.mjs'
 import {draftFromFiles} from './workshops'
 import {asMeteorError,filesOfMessage,filesRefusal,messageFiles} from '../chat-files/meteor'
+import { onSlates } from '../teams/working-on.mjs'
 
 // The slate's boards are part of what a preview was made against: a board added meanwhile (here or by a
 // teammate) moves where Keep would put this one, so it is asked again.
@@ -229,7 +230,7 @@ const landsWhenEmpty=preview=>async function previewOrLand(shareId,message,histo
 
 // Drawing requests run on exec (canvasConversation.*, canvas-conversation.js). These methods
 // keep the workshop and interactive-route requests until the registry has actions for them.
-Meteor.methods({
+Meteor.methods(onSlates({
   // `selection` is what is selected on the canvas (a workshop's card or lane, or the board in focus), given to drafting as context.
   // `view`: { revise }, the id of the board's preview these words are about; { files }, the ids of the files attached to this
   // message (server/chat-files): a board is then drafted from both.
@@ -411,4 +412,4 @@ Meteor.methods({
     const stored=await resolve(shareId,this.userId)
     return {boardId,nativeConversationRevision:stored.nativeConversationRevision??0,name:stored.options?.name??null}
   },
-})
+}))

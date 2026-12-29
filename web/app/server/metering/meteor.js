@@ -13,8 +13,8 @@ import {
 } from '../../imports/api/common/models'
 import { currentAIAction, installMeter } from './context.mjs'
 import { auditContext, viaOf } from '../audit/recorder.mjs'
-import { COPY, HOLDS, allowanceSummary, budgetLevel, creditsForShare, dayKey, fullUseMicros, meteringEnabled, monthKey, proCreditsInWords, proNeeded, proSwitchValue, refundableCents, resolveMetering } from './policy.mjs'
-import { routeWithPlans } from './waiting-plans.mjs'
+import { COPY, HOLDS, allowanceSummary, budgetLevel, creditsForShare, dayKey, fullUseMicros, meteringEnabled, monthKey, proCreditsInWords, proNeeded, proSwitchValue, refundableCents, resolveMetering, route } from './policy.mjs'
+import { WAITING_WORDS, routeWithPlans } from './waiting-plans.mjs'
 import { proPaused } from '../../imports/api/pro/buy-rule.mjs'
 import { proActive, proCreditShare, proExempt, proIncluded, proOnSale, proPastDue, proSummary } from '../pro-billing.mjs'
 import { creditsForEducation, educationOn, educatorFlags } from './education.mjs'
@@ -51,7 +51,9 @@ import { MEMBER_FIELDS, billableMembers } from '../business-billing.mjs'
 import { emailLogoUrl } from '../email/setup'
 import { meterAlert } from '../email/templates.mjs'
 import { alertMessageId, deliverAlert } from '../admin-alerts.mjs'
-import { memberSelector, ownsTeam } from '../teams/memberships.mjs'
+import { asMemberOf, memberSelector, ownsTeam } from '../teams/memberships.mjs'
+import { seatTeams, slateTeamWords, tokenWords } from './paying-team.mjs'
+import { payerOf } from './paying-team-meteor.js'
 import { requireNamedTeam } from '../teams/named-team-meteor'
 import { STAFF_ALERT_STAGES, STAFF_ALERT_TEXT, isStaff, staffAlertStage, staffCapValue, staffDomainsValue, staffMonthKey } from './staff.mjs'
 import { emailsOfUser, noKeyProblem, ownAddressProblem, pastedSecretProblem } from '/imports/api/common/pasted-secret.mjs'
@@ -192,7 +194,8 @@ async function refusalFlags(user, details = {}) {
     proAvailable: sold && proOnSale(settings),
     topUpsAvailable: sold,
     ownKeysAvailable: settings.ownKeys,
-    ...(details.wallet === 'team' && { teamAdmin: await isTeamAdmin(user) }),
+    // the pay sheet tops up the team they are in now, so it is offered only where that team is the one that pays here
+    ...(details.wallet === 'team' && { teamAdmin: (await payerOf(user)).orgId === (user?.orgId || null) && await isTeamAdmin(user) }),
   }
   // a verified teacher or staff member is offered their own key past the allowance, never a payment (education.mjs)
   return educatorNow(user, settings, Date.now()) ? educatorFlags(flags) : flags
@@ -285,7 +288,7 @@ const personOf = (user, settings, now = Date.now(), pool = null) => {
 export async function courseCapsPersonFor(user, feature = 'course-public-build', now = Date.now()) {
   if (!user) return null
   const settings = await meterSettings()
-  const pool = await poolFor(user, now)
+  const pool = await seatFor(user, now)
   const person = personOf(user, settings, now, pool)
   const scope = settings.ownKeys === true ? await ownAIScope(user, 'ai', feature) : null
   return { anonymous: person.anonymous, emailVerified: person.emailVerified, pro: person.pro === true || Boolean(pool), ownKey: Boolean(scope), ...(person.proPaused && { proPaused: true }) }
@@ -322,40 +325,101 @@ async function joinedMembers(orgId, now) {
   memberCounts.set(orgId, { count, until: now + 60_000 })
   return count
 }
-/** The Business pool this person draws on this month, or null (pool.mjs teamPool). */
+/** The Business pool of the team in user.orgId, or null (pool.mjs teamPool). */
 export async function poolFor(user, now = Date.now()) {
   if (!user || user.isAnonymous || !user.orgId) return null
-  const org = await Organizations.findOneAsync({ _id: user.orgId }, { fields: { business: 1 } })
+  return poolIn(user, await Organizations.findOneAsync({ _id: user.orgId }, { fields: { business: 1 } }), now)
+}
+async function poolIn(user, org, now) {
   if (!teamPool({ user, org, members: 1, now })) return null
   const paid = Number.isInteger(org.business.members) && org.business.members > 0
   return teamPool({ user, org, members: paid ? 1 : await joinedMembers(org._id, now), now })
+}
+/**
+ * The Business pools this person has a seat in, the one to draw on first (paying-team.mjs seatTeams): the team that pays
+ * here, the one the page shows, then as they joined them. A seat is theirs whichever team they are looking at.
+ */
+export async function seatPools(account, { orgId = null, here = null } = {}, now = Date.now()) {
+  if (!account || account.isAnonymous) return []
+  const teams = seatTeams(account, { orgId, here })
+  if (!teams.length) return []
+  const orgs = await Organizations.find({ _id: { $in: teams } }, { fields: { business: 1 } }).fetchAsync()
+  const pools = []
+  for (const team of teams) {
+    const pool = await poolIn(asMemberOf(account, team), orgs.find((org) => org._id === team), now)
+    if (pool) pools.push(pool)
+  }
+  return pools
+}
+/** The first of them for the request that is running, or null. */
+export async function seatFor(user, now = Date.now()) {
+  if (!user || user.isAnonymous) return null
+  const paid = await payerOf(user)
+  return (await seatPools(paid.account, paid, now))[0] ?? null
 }
 
 // Everything route() needs for one person and one kind of use.
 // allowanceTaken: the personalization allowance's hold was refused (meter-core.mjs), so it is not offered again.
 // planPaid: a paid plan's own feature (policy.mjs PLAN_PAID_FEATURES), set only by the server code that checked the plan.
-export async function routeFor({ user, kind, feature, estimateMicros, minutes, running, countsAsDraft, allowanceTaken = null, shortMicros, planPaid = false, inside = false, joined = false, now = Date.now() }) {
+// The team that may pay is the one the request is for (paying-team.mjs), never simply the current one.
+// call: a call that is running asks only what it began on, until it ends: its pool, or the balance that pays for its minutes
+// (recordCallMinutes charges that one, whatever has become of its slate or of its starter's teams since).
+export async function routeFor({ user: account, kind, feature, estimateMicros, minutes, running, countsAsDraft, allowanceTaken = null, shortMicros, planPaid = false, inside = false, joined = false, call = null, now = Date.now() }) {
   const settings = await meterSettings()
+  const paid = await payerOf(account)
+  // the account as the paying team sees it: every read of user.orgId below is that team
+  const { user } = paid
   const aiScope = await ownAIScope(user, kind, feature)
-  const pool = await poolFor(user, now)
-  const [usage, global, personalKeys, teamKeys, personal, team] = await Promise.all([
-    user ? usageFor(user._id, now, pool) : {},
+  const seats = call ? [] : await seatPools(paid.account, paid, now)
+  const onBalance = call?.route === 'balance' ? call.payer : null
+  const payTeam = onBalance?.type === 'org' ? onBalance.id : user?.orgId || null
+  const pools = call ? [call.pool ?? null] : [...seats]
+  // where the team they are looking at gives them no seat, a used-up pool elsewhere leaves them what everybody has free
+  if (!call && pools.length && !seats.some((one) => one.id === paid.here)) pools.push(null)
+  const [global, personalKeys, teamKeys, personal, team] = await Promise.all([
     globalTotals(now),
     user && !user.accountHold ? keyAvailability('user', user._id, aiScope, settings.ownKeys) : {},
     // a team's connection waits only for the owner who set it up, never for a member
     user?.orgId && !(user.accountHold && ownsTeam(user, user.orgId)) ? keyAvailability('org', user.orgId, aiScope, settings.ownKeys) : {},
     user ? walletState('user:' + user._id, now, settings) : null,
-    user?.orgId ? walletState('org:' + user.orgId, now, settings) : null,
+    payTeam ? walletState('org:' + payTeam, now, settings) : null,
   ])
-  // a staff account's requests are bounded by all staff's spend this month (staff.mjs)
-  if (user && isStaff(user, settings.staffDomains)) usage.staffMonthMicros = await staffMonthMicros(now)
-  // refused only because the person's infographics planned and not used hold what is left: said so (waiting-plans.mjs)
-  const decision = await routeWithPlans({
-    kind, person: personOf(user, settings, now, pool), teamId: user?.orgId || null, keys: { personal: personalKeys, team: teamKeys },
-    usage, wallets: { personal, team }, global, estimateMicros, minutes, running, countsAsDraft, feature, settings: meterSettingsFor(user, settings, now, pool), now,
+  const usageOn = async (pool) => ({
+    ...(user ? await usageFor(user._id, now, pool) : {}),
+    // a staff account's requests are bounded by all staff's spend this month (staff.mjs)
+    ...(user && isStaff(user, settings.staffDomains) && { staffMonthMicros: await staffMonthMicros(now) }),
+  })
+  const asked = (pool, usage, wallets, only = {}) => ({
+    kind, person: { ...personOf(user, settings, now, pool), ...only }, teamId: payTeam, keys: call ? {} : { personal: personalKeys, team: teamKeys },
+    usage, wallets, global, estimateMicros, minutes, running, countsAsDraft, feature, settings: meterSettingsFor(user, settings, now, pool), now,
     allowanceTaken, planPaid: planPaid === true, inside, joined,
-  }, () => bills.waitingOf(user._id).catch(() => []), { day: dayKey(now), month: monthKey(now), shortMicros })
-  return { decision, settings, usage, global, wallets: { personal, team } }
+  })
+  const decideOn = (...on) => route(asked(...on))
+  let pool = pools[0] ?? null
+  let usage = await usageOn(pool)
+  // a seat in more than one Business team: what is used up in one passes on to the next, before any balance is asked
+  for (const one of pools.length > 1 ? pools : []) {
+    const used = one === pool ? usage : await usageOn(one)
+    const alone = decideOn(one, used, {})
+    if (!alone.ok || alone.fellBackToVoice) continue
+    pool = one
+    usage = used
+    break
+  }
+  const wallets = { personal: onBalance?.type === 'org' ? null : personal, team: onBalance?.type === 'user' ? null : team }
+  // (a call on a balance: that balance or nothing, though its starter has something included left; refused, it reads as ever)
+  const onIt = onBalance ? decideOn(pool, usage, wallets, { included: false }) : null
+  // refused only because the person's infographics planned and not used hold what is left: said so (waiting-plans.mjs)
+  const decision = onIt?.ok ? onIt : await routeWithPlans(asked(pool, usage, wallets), () => bills.waitingOf(user._id).catch(() => []), { day: dayKey(now), month: monthKey(now), shortMicros })
+  if (!call && !decision.ok && paid.slateTeam && PAID_BY_BALANCE.has(decision.code) && decision.message !== WAITING_WORDS) decision.message = `${decision.message} ${await whyNotTheirs(user, paid, team)}`
+  const { orgId, here, slateTeam, why } = paid
+  return { decision, settings, usage, global, wallets, paid: { orgId, here, ...(slateTeam && { slateTeam, why }) } }
+}
+// The refusals a balance would have paid for: on a slate of another team of theirs than the open one, they read whose.
+const PAID_BY_BALANCE = new Set(['pro', 'pro-calls', 'pro-images', 'pro-voice', 'pro-past-due', 'ai-today', 'ai-month', 'ai-paused', 'calls-today', 'calls-month', 'calls-paused', 'video-stage', 'balance', 'frozen'])
+async function whyNotTheirs(user, { slateTeam, why }, wallet) {
+  const name = (await Organizations.findOneAsync({ _id: slateTeam }, { fields: { name: 1 } }))?.name || 'another team of yours'
+  return why === 'token' ? tokenWords(name) : slateTeamWords(name, wallet, await isTeamAdmin(user))
 }
 
 // The decrypted key for a byok action. Kept in memory for the request only. For AI it is the
@@ -635,8 +699,8 @@ installMeter(createMeter({
   async decide(opts) {
     const userId = opts.userId ?? Meteor.userId()
     const user = userId && await Meteor.users.findOneAsync(userId, userFields)
-    const { decision } = await routeFor({ user, kind: opts.kind, feature: opts.feature, estimateMicros: opts.estimateMicros, countsAsDraft: opts.countsAsDraft, allowanceTaken: opts.allowanceTaken ?? null, shortMicros: opts.shortMicros, planPaid: opts.planPaid === true, inside: opts.inside === true, joined: opts.joined === true })
-    return { decision, userId: user?._id ?? null, address: callerAddress() }
+    const { decision, paid } = await routeFor({ user, kind: opts.kind, feature: opts.feature, estimateMicros: opts.estimateMicros, countsAsDraft: opts.countsAsDraft, allowanceTaken: opts.allowanceTaken ?? null, shortMicros: opts.shortMicros, planPaid: opts.planPaid === true, inside: opts.inside === true, joined: opts.joined === true })
+    return { decision, userId: user?._id ?? null, address: callerAddress(), paidTeam: paid }
   },
   credentials: (keyOwner, feature, userId) => credentialsFor(keyOwner, 'ai', feature, userId),
   // a free agent request was taken (agent-allowance.mjs): the growth funnel's side steps, once per account
@@ -710,7 +774,7 @@ export async function includedThisMonth(user) {
   if (!user || user.isAnonymous || !meterOn()) return null
   const now = Date.now()
   const settings = await meterSettings()
-  const pool = await poolFor(user, now)
+  const pool = await seatFor(user, now)
   const [usage, global] = await Promise.all([usageFor(user._id, now, pool), globalTotals(now)])
   const personal = await walletState('user:' + user._id, now, settings)
   const team = user.orgId ? await walletState('org:' + user.orgId, now, settings) : null
@@ -845,7 +909,7 @@ Meteor.methods({
     if (!meterOn()) return { metered: false }
     const now = Date.now()
     const settings = await meterSettings()
-    const pool = await poolFor(user, now)
+    const pool = await seatFor(user, now)
     const [usage, global] = await Promise.all([usageFor(user._id, now, pool), globalTotals(now)])
     const personal = await walletState('user:' + user._id, now, settings)
     const team = user.orgId ? await walletState('org:' + user.orgId, now, settings) : null

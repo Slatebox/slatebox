@@ -12,6 +12,7 @@ import { Slates } from '../../imports/api/common/models'
 import { deletedSlates } from '../deleted-slates/meteor'
 import { classCopyMark } from '../classroom/outside-search-meteor.js'
 import { markNothingMade, runAIAction, showsAnswer } from '../metering/context.mjs'
+import { workOn } from '../teams/working-on.mjs'
 import { aiRefusal, canStartAI } from '../metering/meteor'
 import req from './ai/req'
 import { withHeldFiles } from './ai/held-file.mjs'
@@ -52,7 +53,7 @@ async function guestRefused(user, feature) {
 const NO_DRAFT = 'I couldn’t finish that this time. Your words are still here: try again, or say it in one or two shorter lines.'
 
 function workshopChatTurn(input, map) {
-  return runAIAction({ feature: map ? 'map-chat' : 'lane-chat', allOrNothing: true }, () => chatTurn(input, map))
+  return workOn({ shareId: input?.shareId }, () => runAIAction({ feature: map ? 'map-chat' : 'lane-chat', allOrNothing: true }, () => chatTurn(input, map)))
 }
 
 /**
@@ -63,11 +64,11 @@ function workshopChatTurn(input, map) {
  * so it names its person. Server only. → { reply, workshop (the proposed board) | null, override?, action? }
  */
 export function chatForAgent({ userId, map, input }) {
-  return runAIAction({ feature: map ? 'map-chat' : 'lane-chat', userId, allOrNothing: true }, async () => {
+  return workOn({ shareId: input?.shareId }, () => runAIAction({ feature: map ? 'map-chat' : 'lane-chat', userId, allOrNothing: true }, async () => {
     const user = userId ? await Meteor.users.findOneAsync({ _id: userId }) : null
     if (!user) throw new Meteor.Error('sign-in', 'Open Slatebox again to ask the agent.')
     return chatTurn(input, map, user)
-  })
+  }))
 }
 
 /**
@@ -364,9 +365,10 @@ export function draftForTile({ userId, brief, format, tile }) {
 }
 
 Meteor.methods({
-  async 'workshops.account'() {
+  // on: { shareId } the slate they would ask on, whose team may pay (left out by a page from before)
+  async 'workshops.account'(on = null) {
     const user = await Meteor.userAsync()
-    return { canGenerate: await canGenerate(user) }
+    return workOn(on, async () => ({ canGenerate: await canGenerate(user) }))
   },
 
   'workshops.mapChat'(input) { return workshopChatTurn(input, true) },

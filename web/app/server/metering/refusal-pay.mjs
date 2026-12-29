@@ -124,7 +124,7 @@ export function refusalAnswer(error, userId) {
  */
 export function videoRefusal({ decision, call, userId, noVideo }) {
   if (decision.ok && decision.kind === 'video') return decision.route === call.route ? null : { code: 'huddle-video', message: noVideo, pay: false }
-  if (call.payer.id !== userId) return { code: 'huddle-video', message: noVideo, pay: false }
+  if (call.starterId !== userId) return { code: 'huddle-video', message: noVideo, pay: false }
   return decision.ok
     ? { code: 'video-stage', message: decision.notice || noVideo, pay: true }
     : { code: decision.code, message: `${decision.message} The call carries on as voice.`, pay: true }

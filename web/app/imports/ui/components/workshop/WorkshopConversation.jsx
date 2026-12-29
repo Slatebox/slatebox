@@ -344,7 +344,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
 
   useEffect(() => {
     mounted.current = true
-    Meteor.callAsync('workshops.account').then(result => {
+    Meteor.callAsync('workshops.account', { shareId }).then(result => {
       if (mounted.current) setAccess(Boolean(result.canGenerate))
     }).catch(() => {
       if (!mounted.current) return

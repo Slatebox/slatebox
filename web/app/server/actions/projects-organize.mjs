@@ -158,7 +158,8 @@ export const projectsOrganizeApply = defineAction({
   output: proposalOutput,
   audit: { inside: 'the organizer records project.reorganized and each folder made (server/projects/organize.mjs)' },
   tool: { name: 'apply_project_organization', title: 'Keep a proposed folder tree', description: 'Keep all or some of an Auto-organize proposal: make its folders and move its slates. Waits for the person\'s yes.', annotations: { destructiveHint: true } },
-  async handler(principal, input, { deps }) {
+  async handler(principal, input, { deps, mayChange }) {
+    await mayChange(() => organizerOf(deps).projectOf(principal, input.proposalId))
     return organizerOf(deps).apply(principal, input.proposalId, { accept: input.accept ?? 'all' })
   },
 })
@@ -180,7 +181,8 @@ export const projectsOrganizeUndo = defineAction({
   output: proposalOutput,
   audit: { inside: 'the organizer records project.reorganize_undone (server/projects/organize.mjs)' },
   tool: { name: 'undo_project_organization', title: 'Undo an Auto-organize', description: 'Put back the slates a kept Auto-organize moved, within 30 days, and remove the folders it made if empty. Waits for the person\'s yes.', annotations: { destructiveHint: true } },
-  async handler(principal, input, { deps }) {
+  async handler(principal, input, { deps, mayChange }) {
+    await mayChange(() => organizerOf(deps).projectOf(principal, input.proposalId))
     return organizerOf(deps).undo(principal, input.proposalId)
   },
 })

@@ -856,8 +856,15 @@ export function createRecipeService(deps) {
       return { state, words, slates, stays, ...(until && { until }) }
     },
 
-    async undoRun(principal, runId) {
-      return runUndo.undo(principal, await runToUndo(principal, runId))
+    // mayChange(find): asked with all it changes (the recipe's project, every slate the run saved) before anything goes back
+    async undoRun(principal, runId, { mayChange = async () => {} } = {}) {
+      const run = await runToUndo(principal, runId)
+      await mayChange(async () => {
+        const { instance } = await instanceFor(principal, run.instanceId)
+        const slates = (await runUndo.look(principal, run)).state === 'hidden' ? [] : (run.changes || []).map((row) => row.slateId)
+        return [{ projectId: instance.projectId }, ...[...new Set(slates.filter(Boolean))].map((slateId) => ({ slateId }))]
+      })
+      return runUndo.undo(principal, run)
     },
 
     /** What an agent's person agrees to before it undoes a run (the exec gate's confirmation). */
@@ -1195,7 +1202,8 @@ export function createRecipeService(deps) {
       const rows = await instances.find({ ...(userId && { ownerId: userId }), ...(projectId && { projectId }), state: { $nin: ['blocked_access'] } }).toArray()
       let stopped = 0
       for (const instance of rows) {
-        const still = await projects.roleFor(instance.ownerId, instance.projectId)
+        // (asked in the project's own team: having another team open is not losing it)
+        const still = await (projects.roleInItsTeam || projects.roleFor)(instance.ownerId, instance.projectId)
         if (still && rank(still) >= rank('editor')) continue
         await runner.stopInstance(instance, 'blocked_access', 'access')
         stopped += 1

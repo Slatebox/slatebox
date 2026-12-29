@@ -17,6 +17,7 @@ import { renderSvgToPng } from '../common/render-svg.mjs'
 import { groundDrawn } from '../common/svg-ground.mjs'
 import { searchImagesForNote, PictureSearchRefused } from './note-image-search.mjs'
 import { chargeMade, fixedUseOpen, proNeededHere, runAIAction } from '../metering/context.mjs'
+import { workOnOpened } from '../teams/opens-meteor.js'
 import { FIXED_PRICES } from '../metering/prices.mjs'
 import { auxCredential } from './ai/ai-settings'
 import { redactText } from '../exec/redact.mjs'
@@ -427,7 +428,7 @@ method[CONSTANTS.methods.images.search] = async (opts) => {
   // a student's words never go to an outside search (classroom/outside-search.mjs), and nothing is counted
   await refusePictureSearch({ userId: user._id, shareId: opts.shareId })
   const how = { open: opts.open === true }
-  return await moreFromHere(user, opts, how) ?? runAIAction({ feature: 'image-search', kind: 'imageSearch' }, () => searchForNote(user, opts, how))
+  return await moreFromHere(user, opts, how) ?? workOnOpened(user, opts.shareId, () => runAIAction({ feature: 'image-search', kind: 'imageSearch' }, () => searchForNote(user, opts, how)))
 }
 
 // Whether a picture search is there to offer: a registered person who may search from this slate, on a server whose operator
@@ -479,7 +480,7 @@ export async function refusePastCopies(userId) {
 export async function searchPicturesFor(user, opts, { careful = false } = {}) {
   await refuseFor(careful)({ userId: user._id, shareId: opts.shareId ?? null })
   const how = { open: true, careful }
-  return await moreFromHere(user, opts, how) ?? runAIAction({ feature: 'image-search', kind: 'imageSearch', userId: user._id }, () => searchForNote(user, opts, how))
+  return await moreFromHere(user, opts, how) ?? workOnOpened(user, opts.shareId, () => runAIAction({ feature: 'image-search', kind: 'imageSearch', userId: user._id }, () => searchForNote(user, opts, how)))
 }
 
 // Whether a drawing may ask for searched pictures: there for an agent here (Google's while it lasts, the open collections only

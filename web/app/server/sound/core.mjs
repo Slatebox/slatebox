@@ -360,7 +360,7 @@ export function createSlateSound({ sounds, tracks, parts, uses, newId, now = () 
         seen = await place(slate, user, { id, wish, was, offs: locked.offs ?? 0 })
       }
       // the meter is asked first whether this person can have one, and charges only when the piece is on the slate
-      await (meter ? meter({ userId: user._id, ref: `music_${id}`, costMicros: MUSIC_COST_MICROS, model: using.model }, call) : call())
+      await (meter ? meter({ userId: user._id, slateId: slate._id, ref: `music_${id}`, costMicros: MUSIC_COST_MICROS, model: using.model }, call) : call())
       paid = true
       // from here on nothing takes it away again. The one before it stays its maker's ("Made before")
       try { await tidy(slate, user, id, open) } catch { log?.warn?.('[sound] an old copy stays') }

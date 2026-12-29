@@ -9,6 +9,7 @@ import { teamPerson } from '/server/common/team-person'
 import { teamSecurityOn } from '/imports/api/common/team-security.mjs'
 import { isCloudEdition } from '/imports/api/common/edition.mjs'
 import { setAgentPolicy } from '/server/agent-policy/hooks.mjs'
+import { rulingTeams } from '/server/teams/working-on-meteor.js'
 import { audit as activityLog, auditContext } from '/server/audit/recorder.mjs'
 import { createAgentPolicyService } from './service.mjs'
 
@@ -20,6 +21,7 @@ export function startAgentPolicy() {
     },
     teamPerson,
     orgOf: async (userId) => (await Meteor.users.findOneAsync(userId, { fields: { orgId: 1 } }))?.orgId || null,
+    teamsFor: rulingTeams,
     gateOn: async (orgId) => teamSecurityOn({ settings: Meteor.settings, org: await Organizations.findOneAsync({ _id: orgId }, { fields: { business: 1 } }) }),
     cloud: isCloudEdition(Meteor.settings),
     // Inside an action the entry names its caller (the person, or the token's agent); a model request made

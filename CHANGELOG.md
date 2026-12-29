@@ -101,6 +101,13 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **What you do while the agent draws stays.** A note you moved, a size you gave it and the view you chose are kept, and when the agent
   changes only a note's color or place, the note keeps its words.
 - **More words in the same conversation reach the agent after it has drawn.** With some models they never did.
+- **If you are in several teams, what you ask on a slate of one of them is paid for by that team.** It was the team you had open last, also
+  when you switched in another tab. Your own allowance, credits and balance still come first, and your seat in a Business team goes with you
+  to every slate. If the slate's team can't pay, the message names it. The same goes for its key and model, for calls, voice, pictures,
+  recipes and Slatebox Live. On a slate of a team you are not in, the team you have open pays, as before.
+- **A recipe keeps running when you look at another of your teams.** If you were in several teams, a recipe in one team's project could
+  stop because you had another one open.
+- **Video in a call that your team's balance pays for.** Turning on the camera in such a call said that video is not available.
 
 ## [2.92.0] - 2026-12-30
 

@@ -16,6 +16,7 @@ import { promptText } from '../ai-control/prompts/index.mjs'
 import { freeTries } from '../design/meteor'
 import { createSwapRuns } from '../design/swap-runs.mjs'
 import { holdCharges, runAIAction, settleCharges } from '../metering/context.mjs'
+import { onSlates } from '../teams/working-on.mjs'
 import { actionCeilingMicros, actionEstimateMicros } from '../metering/prices.mjs'
 import { designDrawing } from '../shapes/design-drawing.mjs'
 import { ShapeProblem } from '../shapes/shape-core.mjs'
@@ -55,7 +56,7 @@ const runs = createSwapRuns({
   },
 })
 
-Meteor.methods({
+Meteor.methods(onSlates({
   // Free for whoever may change the slate, a guest too. → [{ id, title, svg, tokens, fit, width, height }]
   async 'designSwap.ours'(shareId, noteId) {
     if (!designHere()) return []
@@ -92,6 +93,6 @@ Meteor.methods({
     if (!this.userId || typeof id !== 'string' || !ID.test(id)) throw new Meteor.Error('unavailable')
     return runs.stop({ id, userId: this.userId })
   },
-})
+}))
 
 DDPRateLimiter.addRule({ type: 'method', name: 'designSwap.start', connectionId: () => true }, 6, 60000)

@@ -84,7 +84,7 @@ export default function PicturePanel({ hasPicture, credit = null, canAsk = false
       const res = await Meteor.callAsync(CONSTANTS.methods.images.search, { query: q, page, shareId: slateHere(), ...(page > 0 && results.items.some((item) => item.id) && { open: true }) })
       setResults((prev) => ({ items: page === 0 ? res.items : withMore(prev.items, res.items), more: res.more, page, query: q, notice: res.notice || '' }))
       if (!res.items.length && page === 0) {
-        const draw = museums && canAsk && await Meteor.callAsync('workshops.account').then((account) => account?.canGenerate === true, () => false)
+        const draw = museums && canAsk && await Meteor.callAsync('workshops.account', { shareId: slateHere() }).then((account) => account?.canGenerate === true, () => false)
         setNone(museums ? nothingFound(q, { draw }) : NO_WEB_PICTURES)
       }
     } catch (err) {

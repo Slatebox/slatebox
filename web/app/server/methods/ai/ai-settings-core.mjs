@@ -50,6 +50,7 @@ const NO_SERVER_MODEL = 'No model is set for this part of Slatebox. An administr
  *            getUse(owner) → { use, ownProviders? }, setUse(owner, value) },
  *   master (vault master key or null), settings (Meteor.settings), hosted (boolean),
  *   loadUser(id), isAdmin(userId), isTeamAdmin(user),
+ *   asPayer?(user) → the account as the team that pays for the running request sees it (metering/paying-team.mjs),
  *   check(connection, rules) → Test connection result (connection-check.mjs through a guarded fetch),
  *   assertHost?(baseUrl, rules) → resolves when every address of the name is allowed,
  *   keyProblem?(userId, typed, provider, { model }) → why a typed key, or the model typed beside it, is not taken, in words for the person, or null
@@ -63,7 +64,7 @@ const NO_SERVER_MODEL = 'No model is set for this part of Slatebox. An administr
  * and setKeySource({ keyFor(provider), hasKey(provider) }) (keys.mjs).
  */
 export function createAISettings({
-  store, master, settings, hosted, loadUser, isAdmin, isTeamAdmin, check, assertHost = async () => {}, keyProblem = async () => null, now = Date.now,
+  store, master, settings, hosted, loadUser, asPayer = async (user) => user, isAdmin, isTeamAdmin, check, assertHost = async () => {}, keyProblem = async () => null, now = Date.now,
   checkLimit = { count: 20, windowMs: 10 * 60 * 1000 }, saveLimit = { count: 20, windowMs: 10 * 60 * 1000 }, audit = null,
 }) {
   const file = () => operatorConfig(settings)
@@ -576,7 +577,8 @@ export function createAISettings({
     if (control && control.enabled === false) {
       return { ref: 'disabled', scope: 'disabled', connection: null, own: false, feature: surface, rules: null, disabled: true, message: control.disabledMessage, surface }
     }
-    const user = userId ? await loadUser(userId) : null
+    const account = userId ? await loadUser(userId) : null
+    const user = account ? await asPayer(account) : null
     if (!useDefault && !useFallback) {
       const server = await serverState()
       const { person, team, meOwner, teamOwner } = await holders(user, server)

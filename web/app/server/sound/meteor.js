@@ -5,6 +5,7 @@ import { Meteor } from 'meteor/meteor'
 import { Mongo, MongoInternals } from 'meteor/mongo'
 import { Random } from 'meteor/random'
 import { runAIAction, chargeFixed } from '../metering/context.mjs'
+import { workOn } from '../teams/working-on.mjs'
 import { Organizations } from '../../imports/api/common/models'
 import { addRemovalHooks } from '../removal-hooks.mjs'
 import { staffReach } from '../roster/staff-reach-meteor'
@@ -26,7 +27,7 @@ const factsOf = createFacts({ accountOf, classOfProject: (projectId) => staffRea
 
 const charge = createMusicMeter({ runAIAction, chargeFixed, log: console })
 async function meter(order, make) {
-  try { return await charge(order, make) } catch (error) {
+  try { return await workOn(order, () => charge(order, make)) } catch (error) {
     if (error?.error === 'pro-images') throw new Meteor.Error('pro-images', 'Music from a description comes with Slatebox Pro or a balance. Slatebox\'s own music is free.', error.details)
     throw error
   }

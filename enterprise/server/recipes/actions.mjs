@@ -457,7 +457,8 @@ export function recipeActions(service) {
       audit: { inside: 'slates.undo records each slate it takes back (the save core)' },
       // an agent's person agrees first, shown what goes back and what stays (exec/gate.mjs assess)
       peek: (principal, input) => service().peekUndoRun(principal, input.runId),
-      handler: call((s, p, i) => s.undoRun(p, i.runId)),
+      // (it names a run: the settings of the teams whose slates it takes something back on are asked once those are known)
+      handler: async (principal, input, { mayChange }) => ({ status: 200, body: await service().undoRun(principal, input.runId, { mayChange }) }),
     }),
     defineAction({
       ...people,

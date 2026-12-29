@@ -34,8 +34,6 @@ import { Random } from 'meteor/random'
 import WebSocket from 'ws'
 import { MeterTotals, Organizations, Slates, SystemSettings } from '/imports/api/common/models'
 import { proHeld } from '/imports/api/pro/buy-rule.mjs'
-import { businessActive } from '/imports/api/business/membership.mjs'
-import { MEMBER_FIELDS, billableMembers } from '/server/business-billing.mjs'
 import { aiControl, isAIControlAdmin } from '/server/ai-control/index.mjs'
 import { LISTEN_PROTOCOLS } from '/server/ai-control/providers.mjs'
 import { addRemovalHooks } from '/server/removal-hooks.mjs'
@@ -76,7 +74,9 @@ import { openStream } from './stt/index.mjs'
 import { liveAudit } from './audit.mjs'
 import { createLiveOptOut } from './optout-route.mjs'
 import { proOnSale } from '/server/pro-billing.mjs'
-import { meterSettings } from '/server/metering/meteor.js'
+import { meterSettings, seatPools } from '/server/metering/meteor.js'
+import { workOn } from '/server/teams/working-on.mjs'
+import { payerOf } from '/server/metering/paying-team-meteor.js'
 import { paymentsOn } from '/server/cloud-lock-meteor.js'
 import { mayManageBusiness } from '/server/business-billing.mjs'
 import { growthStep } from '/server/growth/meteor.js'
@@ -140,7 +140,7 @@ Accounts.onLogin(async (attempt) => {
   } catch { /* signed in; Zoom asks for a code again next time */ }
 })
 Accounts.onLoginFailure((attempt) => pendingPairs.refused(attempt))
-const PERSON_FIELDS = { _id: 1, isAnonymous: 1, isDisabled: 1, emails: 1, orgId: 1, isOrgOwner: 1, pro: 1, profile: 1, liveListenOff: 1, 'classroom.student': 1, education: 1 }
+const PERSON_FIELDS = { _id: 1, isAnonymous: 1, isDisabled: 1, emails: 1, orgId: 1, isOrgOwner: 1, teams: 1, pro: 1, profile: 1, liveListenOff: 1, 'classroom.student': 1, education: 1 }
 const DAY_MS = 86400_000
 
 // A team's owner, or a member holding the team's admin claim, in their current team (the one rule: managesTeam).
@@ -178,12 +178,12 @@ const liveSlates = createLiveSlates({
 const foldAgent = ({ cloud, io }) => (session) => ({
   userId: session.starterId,
   text: (id, values) => promptText(id, values),
-  complete: (request) => runAIAction({ feature: LIVE_FEATURES.build, kind: 'ai', userId: session.starterId, countsAsDraft: false, planPaid: true }, async (action) => {
+  complete: (request) => workOn({ slateId: session.slateId }, () => runAIAction({ feature: LIVE_FEATURES.build, kind: 'ai', userId: session.starterId, countsAsDraft: false, planPaid: true }, async (action) => {
     const before = action?.spentMicros || 0
     const turn = await req(request)
     if (cloud && action) await spendBudget(io, { micros: (action.spentMicros || 0) - before }).catch(() => {})
     return turn
-  }),
+  })),
 })
 
 // The provider's socket: its key in a header, never the URL; its address looked up with the rules of
@@ -229,18 +229,19 @@ export async function startLiveGating({ settings, cloud, log = console, api = nu
   // per-pod: refreshes this server's own copy of the settings
   Meteor.setInterval(() => refresh().catch((error) => log.warn?.('[live] stored settings could not be read', error?.message)), REFRESH_MS)
 
-  async function person(userId) {
+  // slate: the one they would listen on, whose team's seat their hours come from first (metering/meteor.js seatPools)
+  async function person(userId, slate = null) {
     const user = await Meteor.users.findOneAsync({ _id: userId }, { fields: PERSON_FIELDS })
     if (!user) return { user: null }
     // free Slatebox Pro for teachers and staff (entitlement.mjs) counts only while the meter's education plan is on
     if (user.education && (await meterSettings()).education?.on === false) delete user.education
     const org = user.orgId ? await Organizations.findOneAsync({ _id: user.orgId }, { fields: { _id: 1, business: 1, live: 1 } }) : null
-    // the seats a team pays for: Stripe's quantity when bought in the app, else its joined members
-    let members = 1
-    if (org && businessActive(org) && !Number.isInteger(org.business?.members)) {
-      members = billableMembers(await Meteor.users.rawCollection().find({ orgId: org._id }, { projection: MEMBER_FIELDS }).toArray())
-    }
-    return { user, org, members }
+    // the seats a team pays for are counted where the meter counts them
+    const pools = await workOn(slate && { slateId: slate._id }, async () => {
+      const paid = await payerOf(user)
+      return seatPools(paid.account, paid)
+    })
+    return { user, org, pools }
   }
   const teamSwitches = createLiveSwitches({ teamOf, isTeamAdmin, config: () => current, appsRefusal: outsideApps.refusal })
   const status = createLiveStatus({

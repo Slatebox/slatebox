@@ -300,7 +300,7 @@ test('a course\'s exercise slate opens for the project link\'s holder with the k
 
 test('a board on a project link\'s slate (a course check, an exercise board) is read with the link\'s key too', () => {
   const server = source('server/methods/creative-slates.js')
-  assert.match(server, /resolvePresentationSlate\(shareId, userId, includeNative = true, projectKey = null, \{ inPage = false \} = \{\}\)/)
+  assert.match(server, /resolvePresentationSlate\(shareId, userId, includeNative = true, projectKey = null, \{ inPage = false, inItsTeam = false \} = \{\}\)/)
   assert.match(server, /getSlatesForUser\(\{ shareId, \.\.\.\(key && \{ projectKey: key \}\) \}, user, \{ inPage \}\)/)
   assert.match(server, /undefined, shareId, \{ projectKey: key, inPage \}\)\)/)
   assert.match(server, /Meteor\.publish\('creativeSlates\.state', function \(shareId, opts\) \{ return publishPresentationState\.call\(this, shareId, false, opts\) \}\)/)

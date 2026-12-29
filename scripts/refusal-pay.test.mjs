@@ -80,7 +80,7 @@ test('every server path in design §3.4 sends the pay action', () => {
   assert.doesNotMatch(daily, /throw new Meteor\.Error\(decision\.code, decision\.message\)/)
   // video on: the rules are videoRefusal's (tested below); only its pay answer reaches refusalError
   assert.match(daily, /const refused = videoRefusal\(\{ decision, call, userId: this\.userId, noVideo \}\)/)
-  assert.match(daily, /if \(refused\) throw refused\.pay \? await refusalError\(payer, refused\.code, refused\.message\) : new Meteor\.Error\(refused\.code, refused\.message\)/)
+  assert.match(daily, /if \(refused\) throw refused\.pay \? await workOn\(about, \(\) => refusalError\(starter, refused\.code, refused\.message\)\) : new Meteor\.Error\(refused\.code, refused\.message\)/)
 
   // picture search keeps the meter's error as it is (with its details)
   assert.match(read('server/methods/images.js'), /if \(err instanceof Meteor\.Error && err\.error !== 'Unable to search for images: '\) throw err/)
@@ -134,7 +134,7 @@ test('an AI method\'s refusal: the chat row names only the person refused, the a
 })
 
 test('turning video on: only the person who started the call is offered to pay, with the meter\'s own code', () => {
-  const call = { route: 'included', payer: { id: 'starter' } }
+  const call = { route: 'included', starterId: 'starter', payer: { type: 'org', id: 'team' } }
   const noVideo = 'Video is not available for this call. It carries on as voice.'
   const ask = (decision, userId = 'starter') => videoRefusal({ decision, call, userId, noVideo })
   // allowed on the same route: go ahead, for anyone

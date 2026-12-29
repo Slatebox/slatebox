@@ -9,6 +9,7 @@ import { AIChoices, Permissions, ProviderKeys } from '../../../imports/api/commo
 import { loadMasterKey } from '../../metering/vault.mjs'
 import { typedKeyProblem } from '../../metering/key-box-meteor.js'
 import { currentAIAction } from '../../metering/context.mjs'
+import { payerOf } from '../../metering/paying-team-meteor.js'
 import { createAISettings } from './ai-settings-core.mjs'
 import WebSocket from 'ws'
 import { MAX_CHECK_RESPONSE_BYTES, assertEndpointHost, connectionFetch, guardedLookup } from './endpoint-policy.mjs'
@@ -57,6 +58,8 @@ export const aiSettings = createAISettings({
   settings: Meteor.settings,
   hosted,
   loadUser: (id) => Meteor.users.findOneAsync(id, { fields: { orgId: 1, isAnonymous: 1, accountHold: 1, isOrgOwner: 1, teams: 1 } }),
+  // for a request: the account as the team that pays for it sees it, so a team's connection answers on that team's slates
+  asPayer: async (user) => (user ? (await payerOf(user)).user : user),
   isAdmin: isServerAdmin,
   isTeamAdmin: async (user) => Boolean(user?.orgId && await Permissions.findOneAsync({ userId: user._id, orgId: user.orgId, claimId: CONSTANTS.claims.admin._id }, { fields: { _id: 1 } }) && !(await departedHolds.heldTeam(user._id, user.orgId))),
   // a voice connection is tested by its socket's setup (server/voice/check.mjs), looked up with its level's rules

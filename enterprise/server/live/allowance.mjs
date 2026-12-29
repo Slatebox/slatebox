@@ -135,6 +135,26 @@ export async function admitSession(io, { allowance, config, cloud, now = Date.no
 }
 
 /**
+ * Whose hours a person listens on, now: the first of their Business seats (entitlement.mjs liveAccess, its pools in order)
+ * that has some left, else the first. live.open and live.status both ask this, so what the page says and what Start does are
+ * one answer. → { access, allowance, admitted (admitSession's answer) }
+ */
+export async function admitSeat(io, { access, pools = null, userId, config, cloud, now = Date.now(), running = false }) {
+  const on = async (one) => {
+    const allowance = allowanceFor({ access: one, userId, config, now })
+    return { access: one, allowance, admitted: await admitSession(io, { allowance, config, cloud, now, running }) }
+  }
+  const first = await on(access)
+  for (const pool of access.plan === 'business' && pools ? pools : []) {
+    if (first.admitted.ok || first.admitted.code !== 'allowance-used') break
+    if (pool.id === access.pool?.id) continue
+    const next = await on({ ...access, pool: { id: pool.id, members: pool.members } })
+    if (next.admitted.ok) return next
+  }
+  return first
+}
+
+/**
  * At each minute boundary of a running session (and at its start): close it under the 'all' hold,
  * else take the next minute.
  * → { ok: true, leftMinutes } | { ok: false, close: 'budget' | 'allowance' }

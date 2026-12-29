@@ -18,6 +18,7 @@ import { guardedLookup } from '../methods/ai/endpoint-policy.mjs'
 import { voicePrice } from '../metering/prices.mjs'
 import { aiRefusal } from '../metering/meteor'
 import { installedMeter } from '../metering/context.mjs'
+import { workOn } from '../teams/working-on.mjs'
 import { refusalErrorArgs } from '../metering/refusal-pay.mjs'
 import { canReadComments, findSlate } from '../common/slate-access'
 import { profileStore } from '../profile/meteor'
@@ -75,7 +76,7 @@ Meteor.methods({
   /** { surface: 'voice.chat' | 'voice.interview', slateId? | shareId? } → { ticket, expiresAt, path, v, surface } */
   async 'voice.open'(input) {
     try {
-      return await voice.open(this.userId, input)
+      return await workOn(input, () => voice.open(this.userId, input))
     } catch (error) {
       throw said(error)
     }
@@ -110,17 +111,18 @@ async function stillAllowed(binding) {
   if (!user || user.isAnonymous || !(user.services?.resume?.loginTokens || []).length) return false
   const refused = await voice.slateRefusal(binding)
   if (refused) return refused
-  return !(await surfaceOffFor({ feature: featuresOf(binding.surface).request, userId: binding.userId }))
+  return !(await workOn(binding, () => surfaceOffFor({ feature: featuresOf(binding.surface).request, userId: binding.userId })))
 }
 
 const sessionDeps = {
   connect: connectProvider,
   redeem: (ticket) => tickets.redeem(ticket),
-  prepare: (binding) => voice.prepare(binding, { protocolOf, priceOf: (connection) => voicePrice(connection.model, connection.prices ?? null) }),
+  prepare: (binding) => workOn(binding, () => voice.prepare(binding, { protocolOf, priceOf: (connection) => voicePrice(connection.model, connection.prices ?? null) })),
   meterFor: ({ binding, prepared, sessionId }) => {
     const meter = installedMeter()
     return createVoiceMeter({
-      meter, metered: Boolean(meter?.enabled()) && !prepared.own,
+      // a minute is asked for away from any method, so each says which slate the talk is about
+      meter: meter && { ...meter, begin: (opts) => workOn(binding, () => meter.begin(opts)) }, metered: Boolean(meter?.enabled()) && !prepared.own,
       userId: binding.userId, feature: featuresOf(binding.surface).meter, sessionId, model: prepared.model, price: prepared.price,
     })
   },

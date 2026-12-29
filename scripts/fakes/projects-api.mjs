@@ -6,7 +6,7 @@
 //   moveSlate(userId, shareId, projectId)  isRecipesPaused(projectId)  setRecipesPaused(userId, projectId, paused)
 //   onDeleted(fn)  ensureManagedFolder(userId, parentId, { key, name, instanceId, known })  folders(projectId)
 //   removeEmptyFolder(userId, folderId)  removeSlate(userId, shareId)
-// Test helpers (not part of A.6): addDrive, share, unshare, deleteDrive, slates (the made slates).
+// Test helpers (not part of A.6): addDrive, share, unshare, deleteDrive, slates (the made slates), elsewhere (who has another team open).
 const RANK = { none: 0, viewer: 1, commenter: 2, editor: 3, manager: 4, owner: 5 }
 
 export function createFakeProjectsApi({ onSlateCreated = () => {} } = {}) {
@@ -23,18 +23,21 @@ export function createFakeProjectsApi({ onSlateCreated = () => {} } = {}) {
     const p = projects.get(projectId)
     return p ? projects.get(p.rootId) : null
   }
-  async function roleFor(userId, projectId) {
+  const elsewhere = new Set() // people who have another of their teams open
+  async function roleInItsTeam(userId, projectId) {
     const drive = driveOf(projectId)
     if (!drive || !userId) return null
     if (drive.ownerId === userId) return 'owner'
     return roles.get(`${userId}:${drive._id}`) || null
   }
+  const roleFor = async (userId, projectId) => (elsewhere.has(userId) ? null : roleInItsTeam(userId, projectId))
   const atLeast = async (userId, projectId, role) => RANK[(await roleFor(userId, projectId)) || 'none'] >= RANK[role]
   const api = Object.freeze({
     async get(projectId) {
       return projects.get(projectId) ? { ...projects.get(projectId) } : null
     },
     roleFor,
+    roleInItsTeam,
     async listSlates(projectId, { folders = true, userId = null, forAll = false } = {}) {
       const ids = new Set([projectId])
       if (folders) for (const p of projects.values()) if (p.rootId === driveOf(projectId)?._id) ids.add(p._id)
@@ -118,6 +121,7 @@ export function createFakeProjectsApi({ onSlateCreated = () => {} } = {}) {
       projects.set(id, { _id: id, ownerId, orgId, rootId: id, parentId: null, depth: 0, name, description: '', color: null, recipesPaused: false, sharingRevision: 0 })
       return id
     },
+    elsewhere,
     share(driveId, userId, role) {
       roles.set(`${userId}:${driveId}`, role)
     },

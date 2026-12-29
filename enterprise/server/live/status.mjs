@@ -18,15 +18,15 @@
 //                        administrator named no Marketplace page (zoom.installUrl)
 //   now()
 import { liveAccess } from './entitlement.mjs'
-import { admitSession, allowanceFor, monthUsage } from './allowance.mjs'
+import { admitSeat, monthUsage } from './allowance.mjs'
 import { liveMessage } from '../../common/live/words.mjs'
 import { confirmedEmails, zoomFor } from '../../live/config.mjs'
 import { monthKey } from '/server/metering/policy.mjs'
 
 export function createLiveStatus({ config, cloud, settings = {}, person, io, listenReady = async () => true, canEdit = async () => true, gateOf = null, switches = async () => null, findSlate = async () => null, ownInstallUrl = async () => null, now = () => Date.now() }) {
-  async function accessOf(principal, at, cfg = config()) {
-    const { user = null, org = null, members = 1 } = (principal?.userId && (await person(principal.userId))) || {}
-    const ask = (who) => liveAccess({ settings, user: who, org, members, now: at, cloud, tryMinutes: cloud ? cfg.allowances?.tryMinutes ?? 0 : 0 })
+  async function accessOf(principal, at, cfg = config(), slate = null) {
+    const { user = null, org = null, members = 1, pools = null } = (principal?.userId && (await person(principal.userId, slate))) || {}
+    const ask = (who) => liveAccess({ settings, user: who, org, members, pools, now: at, cloud, tryMinutes: cloud ? cfg.allowances?.tryMinutes ?? 0 : 0 })
     const access = ask(user)
     // the paid plan that would have listening once the address is confirmed, by the same rule: never told to try it free
     let waiting = null
@@ -34,7 +34,7 @@ export function createLiveStatus({ config, cloud, settings = {}, person, io, lis
       const then = ask({ ...user, isAnonymous: false, emails: [{ ...user.emails?.[0], verified: true }] })
       if (then.on && then.plan !== 'try') waiting = then.plan
     }
-    return { access, user, org, waiting }
+    return { access, user, org, pools, waiting }
   }
 
   return {
@@ -67,7 +67,8 @@ export function createLiveStatus({ config, cloud, settings = {}, person, io, lis
         zoom = { rtms: false, panel: false, import: false, invite: 'off', installUrl: null }
         return say('turned-off')
       }
-      const { access, user, org, waiting } = await accessOf(principal, at, cfg)
+      const on = shareId ? await findSlate({ shareId }) : null
+      const { access: may, user, org, pools, waiting } = await accessOf(principal, at, cfg, on)
       zoom = zoomOf(user)
       const tryMinutes = cloud && cfg.allowances?.tryMinutes > 0 ? cfg.allowances.tryMinutes : null
       // the upgrade notice's one action (Cloud only: a self-hosted server never names a plan)
@@ -77,14 +78,16 @@ export function createLiveStatus({ config, cloud, settings = {}, person, io, lis
         const proMinutes = Number.isInteger(cfg.allowances?.proMinutesPerMonth) ? { proMinutes: cfg.allowances.proMinutesPerMonth } : {}
         return gate ? { gate: { manager: Boolean(gate.manager), onTeam: Boolean(gate.onTeam), proOnSale: Boolean(gate.proOnSale), ...proMinutes } } : {}
       }
-      if (!access.on) {
+      if (!may.on) {
+        const access = may
         if (waiting) return say(access.code, { plan: waiting })
         // a guest or an unconfirmed address is told the try that signing up (or confirming) opens
         if (tryMinutes && (access.code === 'needs-account' || access.code === 'needs-confirmed-email')) return say(access.code, { tryMinutes })
         const gate = cloud && access.code === 'needs-plan' ? await gateFor() : {}
         return say(access.code, { ...(access.lapsed && { lapsed: true }), ...gate })
       }
-      const allowance = allowanceFor({ access, userId: user._id, config: cfg, now: at })
+      // whose hours, as live.open takes them: the same question, so the page never says no where Start would work
+      const { access, allowance, admitted } = await admitSeat(io, { access: may, pools, userId: user._id, config: cfg, cloud, now: at })
       const usage = await monthUsage(io, allowance)
       const minutes = !usage.metered
         ? { minutesLeft: null, minutesPerMonth: null }
@@ -93,9 +96,8 @@ export function createLiveStatus({ config, cloud, settings = {}, person, io, lis
           : { minutesLeft: usage.minutesLeft, minutesPerMonth: usage.minutesPerMonth, ...(access.plan === 'business' && { pool: { members: access.pool.members, minutesUsed: usage.minutesUsed, yourMinutes: usage.yourMinutes } }) }
       const known = { plan: access.plan, ...minutes }
       if (shareId && !(await canEdit(principal, shareId, ctx))) return say('no-edit', known)
-      const off = await switches({ user, org, slate: shareId ? await findSlate({ shareId }) : null })
+      const off = await switches({ user, org, slate: on })
       if (off) return { ...say(off.code || 'turned-off', known), ...(off.message && { message: off.message }) }
-      const admitted = await admitSession(io, { allowance, config: cfg, cloud, now: at })
       // a free account's try used up: the paid plans' notice, with its one action (the honest upgrade moment)
       if (!admitted.ok) return say(admitted.code, { ...known, ...(cloud && access.plan === 'try' && admitted.code === 'allowance-used' ? await gateFor() : {}) })
       if (!(await listenReady())) return say('no-provider', known)
@@ -106,9 +108,10 @@ export function createLiveStatus({ config, cloud, settings = {}, person, io, lis
     async usage(principal) {
       const at = now()
       const cfg = config()
-      const { access, user } = await accessOf(principal, at, cfg)
-      if (!access.on) return { month: monthKey(at), plan: null, metered: false, code: access.code }
-      const usage = await monthUsage(io, allowanceFor({ access, userId: user._id, config: cfg, now: at }))
+      const { access: may, user, pools } = await accessOf(principal, at, cfg)
+      if (!may.on) return { month: monthKey(at), plan: null, metered: false, code: may.code }
+      const { access, allowance } = await admitSeat(io, { access: may, pools, userId: user._id, config: cfg, cloud, now: at })
+      const usage = await monthUsage(io, allowance)
       const { metered, plan, ...rest } = usage
       // a free account's one try: not a month's amount (it never comes back)
       if (plan === 'try') return { month: monthKey(at), plan, metered, ...rest, minutesPerMonth: null, tryMinutes: usage.minutesPerMonth }

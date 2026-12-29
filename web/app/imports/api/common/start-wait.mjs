@@ -114,7 +114,7 @@ const REPEATABLE = Object.freeze([
   'drawLink.keep', 'collaborators.init', 'connection.report', 'growth.visit', 'growth.drawLink',
   'architecturePublic.view', 'courses.catalog', 'google.status', 'invites.pendingEmail', 'live.zoom.importReady', 'madeWith.status',
   'organizationSettings.getByQuery', 'places.pending', 'places.suggested', 'recipes.notesOn', 'recipes.syncedOn',
-  'start.tiles.list', 'trail.get', 'walkthroughs.list', 'workshops.account',
+  'start.tiles.list', 'teams.pageShows', 'trail.get', 'walkthroughs.list', 'workshops.account',
 ])
 
 /**

@@ -33,6 +33,7 @@ import { presentationRights, resolvePresentationSlate } from '/server/methods/cr
 import { keepSlateReadable } from '/server/link-protection/live-recheck-meteor'
 import req from '/server/methods/ai/req'
 import { runAIAction } from '/server/metering/context.mjs'
+import { workOn } from '/server/teams/working-on.mjs'
 import { presence } from '/server/presence/meteor'
 import { firstNameOf, sanitizeClientName } from '/imports/api/common/agent-label.mjs'
 import { AIAgents, LibraryItems, Slates } from '/imports/api/common/models'
@@ -853,7 +854,7 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
     // Integrations are free (owner, 2026-11-26), the agent work they run is not: the meter's refusal
     // (no credits left, no Pro on Cloud) reaches the person with its code, words and pay action.
     model: model(),
-    metered: (fn, { userId }) => runAIAction({ feature: 'connectors', userId, countsAsDraft: true, allOrNothing: true }, fn).catch(meterRefusal),
+    metered: (fn, { userId, shareId }) => workOn({ shareId }, () => runAIAction({ feature: 'connectors', userId, countsAsDraft: true, allOrNothing: true }, fn)).catch(meterRefusal),
     applyOperations: agentSave,
     access: { forUser, forToken, reload: (shareId) => Slates.findOneAsync({ shareId }, { fields: { revision: 1 } }) },
     firstName: async (userId) => firstNameOf(await Meteor.users.findOneAsync(userId, { fields: { profile: 1, emails: 1 } })),

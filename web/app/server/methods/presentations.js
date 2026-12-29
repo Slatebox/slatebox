@@ -42,6 +42,7 @@ import { designHere } from '../../imports/api/common/design/flag.mjs'
 import { workshopScenes } from '../../imports/ui/components/presentations/workshopScenes.mjs'
 import req from './ai/req'
 import { giveBackRequest, giveBackSearches, keepActionOpen, markNothingMade, runAIAction, runSearches } from '../metering/context.mjs'
+import { workOn } from '../teams/working-on.mjs'
 import { resolveRequestConnection } from './ai/ai-settings'
 import { POINTS_OUTPUT_TOKENS, POINTS_TIME_LIMIT_MS, pointsEstimateMicros, pointsFunctions, pointsLooks, pointsOutline, pointsPrompts } from './presentationPoints.mjs'
 import {
@@ -1678,7 +1679,7 @@ method[CONSTANTS.methods.presentations.analyze] = async function analyze(args) {
   if (kept) return kept
   // The AI's request is counted like any other (its estimate worked out from its prompt).
   const counted = (estimateMicros) => (fn) => runAIAction({ feature: 'presentation', estimateMicros, allOrNothing: true }, fn)
-  return planFlight(`${user._id}:${args.slate.shareId}`, () => analyzePresentation(args, user, stored, layout, counted, { inApp: true }), { refining: Boolean(args.refinementMessage) })
+  return planFlight(`${user._id}:${args.slate.shareId}`, () => workOn(args.slate, () => analyzePresentation(args, user, stored, layout, counted, { inApp: true })), { refining: Boolean(args.refinementMessage) })
 }
 
 // presentations.create (the create_presentation tool, exec and the API): Present's plan, made on
@@ -1714,7 +1715,7 @@ export async function createPresentationFor({ userId, shareId, brief = '', style
   const counted = (estimateMicros) => (fn) => runAIAction({ feature: 'presentation', estimateMicros, userId: user._id, allOrNothing: true }, fn)
   // A draft has no address to share a flight on: two previews of different topics at once are two plans, never one
   // answer handed to both.
-  const plan = () => analyzePresentation(args, user, stored, layout, counted, { brief, topic, persist: !preview, keyed: false, inApp })
+  const plan = () => workOn(args.slate, () => analyzePresentation(args, user, stored, layout, counted, { brief, topic, persist: !preview, keyed: false, inApp }))
   const made = content ? await plan() : await singleFlight(`${user._id}:${slate.shareId}:create`, plan)
   let row = { _id: made.presentationId, version: made.version, name: made.name, isPublished: false,
     viewpoints: made.viewpoints, direction: made.direction, style: made.style, speakerNotes: made.speakerNotes || [], presentationData: layout, userId: user._id, quality: made.quality ?? null }
@@ -2123,13 +2124,13 @@ async function updateOnce({
     const counted = async () => {
       if (found.refused) return null
       if (found.counted) return change(false)
-      const other = await runSearches({ feature: 'image-search', kind: 'imageSearch', allOrNothing: true }, async (group) => {
+      const other = await workOn({ shareId: existingPresentation.slateShareId }, () => runSearches({ feature: 'image-search', kind: 'imageSearch', allOrNothing: true }, async (group) => {
         found.request = group
         const other = await change(false)
         // (pictures were found, and none could be used: the search is not charged)
         if (!other) markNothingMade()
         return other
-      }).catch((error) => { if (mine) { found.refused = true; return null } throw error })
+      })).catch((error) => { if (mine) { found.refused = true; return null } throw error })
       found.counted = !found.refused
       return other
     }

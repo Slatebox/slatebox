@@ -135,8 +135,10 @@ test('Profile → Credits shows the team\'s pool for a member', () => {
 
 test('the meter reads the pool for every included use: route, hold, calls and the summaries (source pins)', () => {
   const meteor = readFileSync(new URL('../web/app/server/metering/meteor.js', import.meta.url), 'utf8')
-  assert.match(meteor, /const pool = await poolFor\(user, now\)\n\s+const \[usage, global, personalKeys/)
-  assert.match(meteor, /person: personOf\(user, settings, now, pool\), teamId/)
+  // every pool of theirs, asked in order before the route is decided (which one first: slate-team-pays.test.mjs); a running call keeps its own
+  assert.match(meteor, /const seats = call \? \[\] : await seatPools\(paid\.account, paid, now\)/)
+  assert.match(meteor, /const pools = call \? \[call\.pool \?\? null\] : \[\.\.\.seats\]/)
+  assert.match(meteor, /person: \{ \.\.\.personOf\(user, settings, now, pool\), \.\.\.only \}, teamId/)
   assert.match(meteor, /pool: call\.pool \?\? null/)
   const core = readFileSync(new URL('../web/app/server/metering/meter-core.mjs', import.meta.url), 'utf8')
   assert.match(core, /monthCounter: poolMonthKey\(decision\.pool\.id, at\)/)

@@ -16,7 +16,7 @@
 import { Meteor } from 'meteor/meteor'
 import { Accounts } from 'meteor/accounts-base'
 import { singleton } from '/server/singleton'
-import { MEMBERSHIP_FIELDS, membershipsOf } from '/server/teams/memberships.mjs'
+import { MEMBERSHIP_FIELDS, isMemberOf, membershipsOf } from '/server/teams/memberships.mjs'
 import { appsHeld, classSlates, outsideApps, savesQuietly, slatesRefused } from '/server/classroom/outside-apps-meteor'
 import { addReviewSource } from '/server/account-review/meteor'
 import { ensureDeclaredIndexes } from '/server/indexes/meteor'
@@ -74,7 +74,8 @@ import { takenOn } from './ownership.mjs'
 import { mayUndoFor, undoAgentWork } from '/server/actions/agent-suggestions.mjs'
 import { createInstallService } from './install.mjs'
 import { setInstallReturn } from './install-return.mjs'
-import { createRecipeAI, recipeFeature, recipeRequest, runsWithoutAgent, withRecipeAI } from './metering.mjs'
+import { createRecipeAI, paidIn, recipeFeature, recipeRequest, runsWithoutAgent, withRecipeAI } from './metering.mjs'
+import { workOn } from '/server/teams/working-on.mjs'
 import { budgetLimits, createBudget } from './budgets.mjs'
 import { createDrafter, DRAFT_LIMITS, DRAFT_SCHEMA } from './draft.mjs'
 import { contentHash } from './reconcile.mjs'
@@ -106,7 +107,7 @@ const store = createRecipeStore((name) => collections[name].rawCollection())
 
 // The registry the recipe writes through: the app's own, with the owner's session rights on each slate.
 const registry = createAppRegistry({
-  deps: { ...deps, authorizeTokenForSlate: async (token, shareId, write = false) => sessionAuthorization(await resolvePresentationSlate(shareId, token.userId), token.userId, write) },
+  deps: { ...deps, authorizeTokenForSlate: async (token, shareId, write = false) => sessionAuthorization(await resolvePresentationSlate(shareId, token.userId, true, null, { inItsTeam: true }), token.userId, write) },
   idempotency,
   limiter: null, // a recipe's own budgets and run limits bound it (budgets.mjs, queue.mjs)
 })
@@ -286,7 +287,8 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     },
     // the same rule, for slates of a project a recipe reads by name: the words that say why one of them is closed to them, or null
     slatesRefused,
-    isMember: async (userId, orgId) => (await Meteor.users.findOneAsync({ _id: userId }, { fields: { orgId: 1 } }))?.orgId === orgId,
+    // in that team, whichever of their teams they have open: a recipe runs on when its owner looks at another one
+    isMember: async (userId, orgId) => isMemberOf(await Meteor.users.findOneAsync({ _id: userId }, { fields: MEMBERSHIP_FIELDS }), orgId),
     isTeamAdmin: async (userId, orgId) => Boolean(await AuthManager.userHasClaim(userId, [CONSTANTS.claims.admin._id], undefined, { inTeam: orgId })),
     setOwnerPaused: (userId, paused) => Meteor.users.updateAsync({ _id: userId }, { $set: { 'profile.recipesPaused': Boolean(paused) } }),
     setOrgRecipesOff: (orgId, off) => Organizations.updateAsync({ _id: orgId }, { $set: { recipesOff: Boolean(off) } }),
@@ -455,7 +457,7 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
   const reader = createRepoReader({ program: async () => (await import('./reading/generated/program.mjs')).default, log: (error) => console.warn('[recipes] reading', error.code, error.cause?.message || '') })
   runner = createRunner({
     reader,
-    store, queue, clock, recipeFor, projects, switches, vendors, slates: slatesAdapter(), presence, permissions, outbound, intercepts,
+    store, queue, clock, recipeFor, projects: projects.inItsTeam, switches, vendors, slates: slatesAdapter(), presence, permissions, outbound, intercepts,
     complete: completeWith(), prompts: RECIPE_PROMPTS, claimUse: () => countAgentRequest(), withAI: withRecipeAI(runAIAction, (instance) => recipeFor(instance)?.manifest || null, { showsAnswer }), audit, notify, onPaused: tellOwner, firstName, quarantine: wordsOnly, origin: appOrigin,
     budgetOverrides: () => Meteor.settings.selfHosted?.recipes?.budgets || null,
     onUnexpected: (error, where) => console.warn('[recipes] run failed', where.recipeId, where.runId, String(error?.stack || error).split('\n').slice(0, 6).join(' | ')),
@@ -476,7 +478,7 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
       const manifest = recipeFor(instance)?.manifest || null
       if (runsWithoutAgent(instance, manifest)) return true
       const user = await Meteor.users.findOneAsync(instance.ownerId, meterUserFields)
-      return Boolean(user) && !(await aiRefusal(user, recipeFeature(manifest)))
+      return Boolean(user) && !(await workOn(paidIn(instance), () => aiRefusal(user, recipeFeature(manifest))))
     },
   })
   // Slate saves, for the recipes that keep a slate in step with a file (slate_saved triggers).

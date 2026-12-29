@@ -48,6 +48,7 @@ import { drawingEdit, keptRevision } from './kept-drawing.mjs'
 import req from './ai/req'
 import { resolveRequestConnection, surfaceOffFor } from './ai/ai-settings'
 import { markNothingMade, runAIAction } from '../metering/context.mjs'
+import { onSlates } from '../teams/working-on.mjs'
 import { CANVAS_ASK_METER } from '../metering/canvas-ask.mjs'
 import { canStartAI } from '../metering/meteor'
 import { noAgentFor } from './no-agent'
@@ -681,7 +682,7 @@ const landsWhenEmpty = (preview) => async function previewOrLand(shareId, messag
   return p?.answer && !shown.lands ? notSent(p) : shown
 }
 
-Meteor.methods({
+Meteor.methods(onSlates({
   // `selection` is what is selected on the canvas (a workshop's card or lane, a line, or plain notes
   // by id: chat-selection.mjs), given to the model as context. `view`: { narrow: true } from a phone-wide screen, so
   // the drawing keeps to its width (exec-chat.mjs NARROW_SCREEN); pageId: the page of a design in view; revise: the id of the
@@ -1063,4 +1064,4 @@ Meteor.methods({
       throw error
     }
   },
-})
+}))

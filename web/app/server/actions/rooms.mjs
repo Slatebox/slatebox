@@ -189,7 +189,8 @@ const hostWrite = (id, title, description, path, operationId, toolName, run, ext
     // Taking someone out, or ending the room, is destructive (a host asks first); it still changes no slate.
     ...(extra.destructive && { destructive: true, changesNoSlate: false }),
     tool: { name: toolName, title, description: extra.toolDescription || description },
-    async handler(principal, input, { deps }) {
+    async handler(principal, input, { deps, mayChange }) {
+      await mayChange(() => call(() => roomsOf(deps).hostRoom(input.roomId, principal.userId)))
       const answer = await call(() => run(roomsOf(deps), input, principal.userId, deps))
       poke(deps, input.roomId)
       return answer
@@ -215,6 +216,7 @@ export const roomsRotateCode = defineAction({
   async handler(principal, input, ctx) {
     const { deps } = ctx
     const rooms = roomsOf(deps)
+    await ctx.mayChange(() => call(() => rooms.hostRoom(input.roomId, principal.userId)))
     const rotated = await call(() => rooms.rotateCode(input.roomId, principal.userId))
     poke(deps, input.roomId)
     const stored = await call(() => rooms.hostRoom(input.roomId, principal.userId))

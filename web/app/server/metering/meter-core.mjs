@@ -96,7 +96,7 @@ export function createMeter({ enabled, io, settings: loadSettings, decide, crede
       const settings = await loadSettings()
       const kind = opts.kind || 'ai'
       const estimateMicros = opts.estimateMicros ?? actionEstimateMicros(opts.feature) ?? ESTIMATES.workshop
-      const { decision, userId, address = null } = await decide({ ...opts, kind, estimateMicros })
+      const { decision, userId, address = null, paidTeam = null } = await decide({ ...opts, kind, estimateMicros })
       // makeError may be async: meteor.js adds the pay sheet's action for who was refused (refusal-pay.mjs)
       // allowance 'used-up': a free allowance ran out (limit: agent requests or personal, policy.mjs), so the refusal offers the next step
       // (free pictures are paused, and they have nothing else that pays: that is what they read)
@@ -117,6 +117,8 @@ export function createMeter({ enabled, io, settings: loadSettings, decide, crede
         // the most it may ever hold, however often it asks for more (raise)
         ...(Number.isFinite(opts.mostMicros) && { mostMicros: opts.mostMicros }),
         countsAsDraft: opts.countsAsDraft !== false, hold: null, finished: false,
+        // the team this request may be paid by, whatever it calls inside (paying-team.mjs)
+        ...(paidTeam && { paidTeam }),
       }
       const at = now()
       // Takes the request's hold: take(io) → hold. One charged only when something was made (opts.whenMade) opens its bill

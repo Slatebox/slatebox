@@ -349,6 +349,7 @@ export const OUTSIDE_THE_REGISTRY = Object.freeze([
   { kind: 'covered', by: 'links.share', methods: 'sharedLinks.setPictures', why: 'The pictures the page draws for a link its person has just made or brought up to date.' },
   { kind: 'covered', by: 'trail.get', methods: 'trail.visitor', why: 'The trail, for a visitor.' },
   { kind: 'covered', by: 'personal.ideas.list', methods: 'personal.ideas.line', why: 'The one line For you is on My slates: how many ideas wait, and the ideas once it is open.' },
+  { kind: 'page', methods: 'teams.pageShows', why: 'The page tells the server which team it shows, for what it asks without a slate. A token has its own team.' },
   { kind: 'page', methods: 'slates.movedHere', why: 'Where a pressed link goes: a slate of a team that moved here.' },
   { kind: 'covered', by: 'account.get', methods: 'meter.summary meter.agentAllowance', why: 'What is used and what is left.' },
   { kind: 'covered', by: 'education.verify', methods: 'education.status education.start education.confirm education.signIn education.classroomHint', why: 'A teacher\'s own proof; the confirming press is in their school mail.' },

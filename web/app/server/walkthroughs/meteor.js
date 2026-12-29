@@ -15,6 +15,7 @@ import { aiSettings } from '../methods/ai/ai-settings'
 import { connectionFetch } from '../methods/ai/endpoint-policy.mjs'
 import req from '../methods/ai/req'
 import { chargeProviderCall, markNothingMade, runAIAction } from '../metering/context.mjs'
+import { workOn } from '../teams/working-on.mjs'
 import { listenCostMicros, listenPrice } from '../metering/prices.mjs'
 import { createWalkthroughs } from './core.mjs'
 import { LISTEN_FEATURE, createWalkthroughProcessor } from './process.mjs'
@@ -61,7 +62,10 @@ export const walkthroughs = {
   ...store,
   /** Make the transcript, chapters and summary of a saved walkthrough, after the method has answered. */
   processLater(id) {
-    Meteor.defer(() => { processWalkthrough(id).catch(() => {}) })
+    Meteor.defer(async () => {
+      const doc = await SlateWalkthroughs.findOneAsync({ _id: id }, { fields: { slateId: 1 } }).catch(() => null)
+      await workOn(doc, () => processWalkthrough(id)).catch(() => {})
+    })
   },
 }
 

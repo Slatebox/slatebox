@@ -17,8 +17,8 @@ export default function TeamBalance() {
     <AccountPanel>
       <Typography>
         {summary.ownKeysAvailable
-          ? 'Team keys are optional and free to use. A request one of them serves spends no Slatebox credits, with or without Pro, for every member who has no key of their own. A team balance is used by every member after their own Pro credits, when they have no balance of their own.'
-          : 'A team balance is used by every member after their own Pro credits, when they have no balance of their own. Members without Pro use it too.'}
+          ? 'Team keys are optional and free to use. A request one of them serves spends no Slatebox credits, with or without Pro, for every member who has no key of their own. A team balance is used by every member after their own Pro credits, when they have no balance of their own. On a slate of another team they are in, that team pays.'
+          : 'A team balance is used by every member after their own Pro credits, when they have no balance of their own. Members without Pro use it too. On a slate of another team they are in, that team pays.'}
       </Typography>
       <Balance wallet="team" summary={summary} onChange={load} />
       {summary.ownKeysAvailable && (

@@ -34,6 +34,7 @@ import { decksWithoutHidden } from './hidden-decks.mjs'
 import { checkCopies } from '../learn/check-copy-meteor.js'
 import { MAIN_BOARD, recordsGone, boardIdPattern, boardRecordId, boardSaveWrite, boardRecords, boardsCounter, boardsCounterRecordId, slateAsBoard, slateAsCreative, slateBoards } from '../../imports/api/common/slate-boards.mjs'
 import { GRANT_FIELDS, PERSON_FIELDS } from '../sharing/named-access.mjs'
+import { standingIn } from '../teams/memberships.mjs'
 import { forgetNameShown, nameOnBoard, nameShownOnBoard } from '../roster/board-names-meteor'
 import { followReading } from '../link-protection/live-recheck-meteor'
 import { followSlate } from '../link-protection/slate-marks-meteor'
@@ -77,6 +78,13 @@ const mayEdit = async (user, accessLevel, slate, shareId, { projectKey: key, inP
   isLinkUnlocked,
 }, user, slate, undefined, shareId, { projectKey: key, inPage }))
 
+// The team of the project a slate is in, else the slate's own.
+async function teamOfSlate(shareId) {
+  const slate = await Slates.findOneAsync({ shareId }, { fields: { orgId: 1, projectId: 1 } })
+  const drive = slate?.projectId ? await projectAccess.driveOf(slate.projectId) : null
+  return drive?.orgId || slate?.orgId || null
+}
+
 /**
  * Whether resolvePresentationSlate opens the slate for a person, without the slate's notes: for what is open and asks again
  * (link-protection/live-recheck-meteor.js), asked as the person came (projectKey, inPage: resolvePresentationSlate). → { opens }
@@ -95,8 +103,11 @@ export async function presentationRights(shareId, userId, { projectKey = null, i
 // projectKey: a drive link's key the canvas was opened with (?p=<key>): a slate of a project shared by its
 // link opens for the link's holder at the link's role (server/common/slate-open-role.mjs). inPage: a person's own page
 // asks, so the link they came by before counts too (projects/arrivals.mjs).
-export async function resolvePresentationSlate(shareId, userId, includeNative = true, projectKey = null, { inPage = false } = {}) {
-  const user = userId && await Meteor.users.findOneAsync(userId, { fields: { ...PERSON_FIELDS, isMasterUser: 1 } })
+// inItsTeam: work that goes on by itself (a recipe's run): the person in the slate's own team while they are in it, whichever
+// of their teams they have open.
+export async function resolvePresentationSlate(shareId, userId, includeNative = true, projectKey = null, { inPage = false, inItsTeam = false } = {}) {
+  const person = userId && await Meteor.users.findOneAsync(userId, { fields: { ...PERSON_FIELDS, isMasterUser: 1 } })
+  const user = person && inItsTeam ? standingIn(person, await teamOfSlate(shareId)) : person
   const key = typeof projectKey === 'string' && projectKey.length <= 128 ? projectKey : null
   const access = await getSlatesForUser({ shareId, ...(key && { projectKey: key }) }, user, { inPage })
   if (!access?.slateBase || (!includeNative && !access.slateBase.creative) || !access.accessLevel) return null

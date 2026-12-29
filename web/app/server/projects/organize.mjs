@@ -749,7 +749,10 @@ export function createProjectOrganizer({ core, stores, request, run, estimateMic
     return toldTo(who, drive._id, view(await reorgs.findOne({ _id: row._id }), at))
   }
 
-  return Object.freeze({ propose, get, estimate, apply, undo, settle, view })
+  /** The project a proposal is for, for somebody who may keep it. → { projectId } */
+  const projectOf = async (principal, proposalId) => ({ projectId: (await load(principal, proposalId, 'createFolder')).drive._id })
+
+  return Object.freeze({ propose, get, projectOf, estimate, apply, undo, settle, view })
 }
 
 /** Whether role may ask for a proposal at all (the page's button). */

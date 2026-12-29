@@ -9,6 +9,7 @@ import { ActionError, problem, toActionError } from './errors.mjs'
 import { validate } from './schema.mjs'
 import { principalFromVisitor } from './principal.mjs'
 import { audit as auditRecorder, withAuditContext } from '../audit/recorder.mjs'
+import { aboutOf, workOn, workOnNothing } from '../teams/working-on.mjs'
 import { slateTarget, specProblem } from '../audit/action-specs.mjs'
 import { APPS } from '../mcp/slate-view.mjs'
 import { agentPolicyRefusal, isOutsideClient, policyProblem } from '../agent-policy/hooks.mjs'
@@ -18,6 +19,12 @@ export const fencedCore = (core, fence) => ({ ...core, save: (request) => core.s
 
 /** What a call with no token and nobody signed in is told: a program's words. A page says its own (ddp.mjs). */
 export const NO_CALLER = 'A valid Slatebox API token or sign-in is required.'
+
+// The slate an action loaded by something else than its id (a room's code): its rules hold as if it had been named.
+const aboutResource = (resource) => aboutOf({ shareId: resource?.shareId ?? resource?.slate?.shareId, slateId: resource?.slateId })
+// Every slate and project a call names: moving a slate into a project is a change in both.
+const namedPlaces = (input) => ['shareId', 'slateId', 'projectId'].map((key) => aboutOf({ [key]: input[key] })).filter(Boolean)
+const samePlace = (a, b) => Object.entries(a).every(([key, value]) => b?.[key] === value)
 
 export const CONTRACT_VERSION = '1.0'
 export const PRINCIPAL_KINDS = ['person', 'guest', 'agent', 'visitor']
@@ -478,7 +485,10 @@ export function createRegistry({
 
   // Every call runs in an activity log context: who calls, and what its writes recorded (audit.record).
   function run(caller, id, rawInput = {}, options = {}) {
-    return withAuditContext({ principal: caller || null, actionId: id, recorded: [], pending: [] }, (context) => runAction(context, caller, id, rawInput, options))
+    // what it asks of the agent is paid for by the team of the slate or project it names (metering/paying-team.mjs)
+    const { shareId, slateId, projectId } = rawInput && typeof rawInput === 'object' ? rawInput : {}
+    return withAuditContext({ principal: caller || null, actionId: id, recorded: [], pending: [] }, (context) =>
+      workOn({ shareId, slateId, projectId }, () => runAction(context, caller, id, rawInput, options)))
   }
 
   async function runAction(context, caller, id, rawInput = {}, { idempotencyKey, projectKey = null, teamId, inPage = false, file = null, ownPage = false, asSeen = false, fence = null } = {}) {
@@ -506,10 +516,13 @@ export function createRegistry({
       // A team's agent policy (server/agent-policy/hooks.mjs): an outside client (a member's token, through
       // the API, the CLI or MCP) may be kept to reading. A preview changes nothing; a script's calls are each
       // checked as their own action, so exec itself is not.
-      if (isOutsideClient(principal) && action.kind === 'write' && !action.readOnly && mode !== 'preview' && action.toolset !== 'exec') {
+      const changes = isOutsideClient(principal) && action.kind === 'write' && !action.readOnly && mode !== 'preview' && action.toolset !== 'exec'
+      const mayChange = async () => {
         const refusal = await agentPolicyRefusal(principal.userId, { feature: 'outsideClients', actionId: action.id })
         if (refusal) throw policyProblem(refusal)
       }
+      // Its own team first, whatever slate is named: nothing is said yet of a slate the caller may not read.
+      if (changes) await workOnNothing(mayChange)
       const { mode: _ignored, ...given } = rawInput
       // Declared defaults are filled in first, so a field left out and the same field sent
       // with its default are one request (for the idempotency comparison too).
@@ -531,6 +544,18 @@ export function createRegistry({
         // a page this server laid out itself, being kept (exec/conversation.mjs): no caller from outside can say so
         ...(ownPage && { ownPage }), ...(asSeen && { asSeen }) }
       if (action.load) ctx.resource = await action.load(principal, input, ctx)
+      // Now the rules of the teams it changes something in. A place the caller may not open is not asked for: the action
+      // says what it says of one that is not there, and that team hears nothing (deps.opensPlace, teams/opens-meteor.js).
+      if (changes) {
+        const found = aboutResource(ctx.resource)
+        if (found) await workOn(found, mayChange)
+        for (const place of namedPlaces(input)) {
+          if (found && samePlace(place, found)) continue
+          if (!deps.opensPlace || await deps.opensPlace(principal, place)) await workOn(place, mayChange)
+        }
+      }
+      // An action that names its slate or project by something else (a room, a proposal, a run) asks once it has found it.
+      ctx.mayChange = async (find) => { if (changes) for (const place of [await find()].flat()) if (place) await workOn(place, mayChange) }
 
       const subject = principal.tokenId || principal.userId
       let reserved = false

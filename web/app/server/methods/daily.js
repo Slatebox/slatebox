@@ -6,6 +6,7 @@ import { HuddleCalls } from '../../imports/api/common/models'
 import { huddleGrant } from './huddle-provider.mjs'
 import { CALL_COPY, CALL_LIMITS, admit, callRoomName, endCharge, roomRequest, seatOf, someoneLeft, startCall, tokenRequest, transcriptionAllowed, videoRoom } from '../metering/calls.mjs'
 import { callClient, credentialsFor, meterOn, recordCallMinutes, refusalError, routeFor, usageFor, meterSettings, settingsForUser, userFields } from '../metering/meteor'
+import { workOn } from '../teams/working-on.mjs'
 import { videoRefusal } from '../metering/refusal-pay.mjs'
 import { canReadComments, findSlate } from '../common/slate-access'
 import { keepSlateReadable } from '../link-protection/live-recheck-meteor'
@@ -59,9 +60,12 @@ async function openCall({ grant, user, mode, now }) {
   const kind = (mode || grant.defaultMode) === 'video' ? 'video' : 'voice'
   let decision = { ok: true, route: 'operator', kind, payer: { type: 'user', id: user._id } }
   if (meterOn()) {
-    ;({ decision } = await routeFor({ user, kind, feature: 'call', minutes: CALL_LIMITS.windowMinutes, now }))
-    // the refusal carries the pay sheet's action (Get Pro, top up) for the person starting the call
-    if (!decision.ok) throw await refusalError(user, decision.code, decision.message)
+    // the slate's team may pay for a call on it, as for anything asked there (metering/paying-team.mjs)
+    await workOn({ shareId: grant.shareId }, async () => {
+      ;({ decision } = await routeFor({ user, kind, feature: 'call', minutes: CALL_LIMITS.windowMinutes, now }))
+      // the refusal carries the pay sheet's action (Get Pro, top up) for the person starting the call
+      if (!decision.ok) throw await refusalError(user, decision.code, decision.message)
+    })
   }
   const callId = Random.id(16)
   const call = { ...startCall({ callId, shareId: grant.shareId, starterId: user._id, decision, now }), starterName: displayName(user), notice: decision.notice ?? null }
@@ -172,15 +176,16 @@ async function useVideo({ callId } = {}) {
   const now = Date.now()
   if (call.provider === 'slatebox') {
     // the same fields as every other route decision, freeStopped included
-    const payer = await Meteor.users.findOneAsync(call.payer.id, userFields)
-    const { decision } = await routeFor({ user: payer, kind: 'video', feature: 'call', minutes: CALL_LIMITS.windowMinutes * Math.max(2, call.participants.length), running: true, now })
+    const starter = await Meteor.users.findOneAsync(call.starterId, userFields)
+    // (call: its own payer is asked, also where that is a team's balance and the slate has gone to another team since)
+    const { decision } = await workOn(call, () => routeFor({ user: starter, kind: 'video', feature: 'call', minutes: CALL_LIMITS.windowMinutes * Math.max(2, call.participants.length), running: true, call, now }))
     const noVideo = 'Video is not available for this call. It carries on as voice.'
     // Someone who did not start the call is never offered to pay for its starter; a payer that
     // changed mid-call (the included amount to the balance) is not something a payment here fixes.
     // The starter gets the meter's own code (no Pro, video or calls used up, a low balance) with the
     // pay action (refusal-pay.mjs videoRefusal).
     const refused = videoRefusal({ decision, call, userId: this.userId, noVideo })
-    if (refused) throw refused.pay ? await refusalError(payer, refused.code, refused.message) : new Meteor.Error(refused.code, refused.message)
+    if (refused) throw refused.pay ? await workOn(call, () => refusalError(starter, refused.code, refused.message)) : new Meteor.Error(refused.code, refused.message)
   }
   const index = (call.videoSwitches || 0) + 1
   const roomName = callRoomName(call.shareId, call._id, '-video' + index)

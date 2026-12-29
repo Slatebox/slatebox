@@ -22,7 +22,7 @@ test('Listen to a call: Pro is for sale by the meter\'s own settings, not the ra
   const gateOf = live.slice(live.indexOf('async gateOf('), live.indexOf('async gateOf(') + 900)
   assert.match(gateOf, /proOnSale: paymentsOn\(\) && proOnSale\(await meterSettings\(\)\)/)
   assert.doesNotMatch(gateOf, /proOnSale\(settings\)/)
-  assert.match(live, /import \{ meterSettings \} from '\/server\/metering\/meteor\.js'/)
+  assert.match(live, /import \{ [^}]*\bmeterSettings\b[^}]*\} from '\/server\/metering\/meteor\.js'/)
   assert.match(live, /import \{ paymentsOn \} from '\/server\/cloud-lock-meteor\.js'/)
   // the same answer meter.summary gives as proAvailable
   assert.match(app('server/metering/meteor.js'), /proAvailable: paymentsOn\(\) && proOnSale\(settings\)/)

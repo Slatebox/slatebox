@@ -4,6 +4,7 @@
 //   Meteor.methods({ 'a.b'() {} })            the key itself
 //   Meteor.methods({ [NAMES.x]: ... })        a constant, in this file or in the one it is imported from
 //   const method = {}; method[NAMES.x] = ...  the same, filled in first (server/methods/*.js)
+//   Meteor.methods(onSlates({ 'a.b'() {} }))  the names inside, for onSlates of server/teams/working-on.mjs, which keeps them
 // Anything else is in `unread` as file:line, and the test fails on it: a bag that is imported, comes out of a function,
 // is exported, spread, copied or handed to other code (which may add to it), Meteor.methods under another name, Meteor
 // handed to other code, and .methods({...}) called on anything not known to be Meteor. (const M = Meteor is read.) Silence would
@@ -114,6 +115,10 @@ export function meteorMethods(root, instead = null) {
     const program = load(file)
     const meteor = new Set(['Meteor'])
     for (const top of program.body) if (top.type === 'ImportDeclaration' && top.source.value === 'meteor/meteor') for (const spec of top.specifiers) meteor.add(spec.local.name)
+    // onSlates as working-on.mjs exports it, and nothing else that goes by the name
+    const keepsNames = new Set(program.body.filter((top) => top.type === 'ImportDeclaration' && /\/teams\/working-on\.mjs$/.test(top.source.value))
+      .flatMap((top) => top.specifiers).filter((spec) => spec.imported?.name === 'onSlates').map((spec) => spec.local.name))
+    const inside = (node) => (node?.type === 'CallExpression' && node.callee.type === 'Identifier' && keepsNames.has(node.callee.name) && node.arguments.length === 1 ? node.arguments[0] : node)
     const isMeteor = (node) => (node?.type === 'Identifier' ? meteor.has(node.name) : /MemberExpression$/.test(node?.type ?? '') && keyOf(node) === 'Meteor')
     // const M = Meteor, and const N = M after it
     for (let size = 0; size !== meteor.size;) {
@@ -145,7 +150,7 @@ export function meteorMethods(root, instead = null) {
       if (parent.type === 'AssignmentExpression' && parent.left === node) return
       if (parent.type === 'VariableDeclarator' && parent.id.type === 'Identifier' && wraps(parent.id.name)) return
       const call = /CallExpression$/.test(parent.type) && parent.callee === node ? parent : null
-      const given = bare(call?.arguments[0])
+      const given = bare(inside(call?.arguments[0]))
       if (given?.type === 'ObjectExpression') readObject(given, file)
       else if (given?.type === 'Identifier') readBag(given.name, call, file)
       else unread.push(at(call ?? node, file))

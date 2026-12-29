@@ -28,7 +28,7 @@ import { BROWSER_SOURCES, LIVE_PATH, LIVE_PROTOCOL_VERSION } from '../../common/
 import { CLOSING_WORDS, liveMessage, liveWords } from '../../common/live/words.mjs'
 import { listenPrice } from '/server/metering/prices.mjs'
 import { liveAccess } from './entitlement.mjs'
-import { admitSession, allowanceFor } from './allowance.mjs'
+import { admitSeat } from './allowance.mjs'
 import { LISTEN_SURFACE } from './tickets.mjs'
 import { namePart, shownName } from '/imports/api/common/person-name.mjs'
 
@@ -109,7 +109,8 @@ export function nameOf(user) {
  * deps: {
  *   config()             liveConfig with the administrator's stored overrides, as it stands now
  *   cloud, settings      whether this is Slatebox Cloud; Meteor.settings
- *   person(userId)       → { user, org, members } (user null if none)
+ *   person(userId, slate) → { user, org, members, pools? } (user null if none; pools: the Business seats their hours may
+ *                        come from on this slate, in order: metering/meteor.js seatPools)
  *   io                   the usage counters (store.mjs)
  *   findSlate({ slateId } | { shareId }) → { _id, shareId, orgId } | null
  *   canEdit(userId, slate) → whether they may edit it
@@ -145,14 +146,13 @@ export function createLiveOpen(deps) {
   async function check(userId, slate, at, meetingLink = null, { running = false, importing = false } = {}) {
     const cfg = config()
     if (!cfg.enabled || cfg.on === false) return { refused: { code: 'turned-off' } }
-    const { user = null, org = null, members = 1 } = (userId && (await person(userId))) || {}
-    const access = liveAccess({ settings, user, org, members, now: at, cloud, tryMinutes: tryMinutesOf(cfg) })
-    if (!access.on) return { refused: { code: access.code, ...(access.lapsed && { lapsed: true }), ...(access.educationLapsed && { educationLapsed: true }) } }
-    if (!slate || !(await canEdit(user._id, slate))) return { refused: { code: 'no-edit', plan: access.plan } }
+    const { user = null, org = null, members = 1, pools = null } = (userId && (await person(userId, slate))) || {}
+    const may = liveAccess({ settings, user, org, members, pools, now: at, cloud, tryMinutes: tryMinutesOf(cfg) })
+    if (!may.on) return { refused: { code: may.code, ...(may.lapsed && { lapsed: true }), ...(may.educationLapsed && { educationLapsed: true }) } }
+    if (!slate || !(await canEdit(user._id, slate))) return { refused: { code: 'no-edit', plan: may.plan } }
     const off = await switches({ user, org, slate, ...(meetingLink && { meetingLink }), ...(importing && { importing }) })
-    if (off) return { refused: { code: off.code || 'turned-off', message: off.message, plan: access.plan } }
-    const allowance = allowanceFor({ access, userId: user._id, config: cfg, now: at })
-    const admitted = await admitSession(io, { allowance, config: cfg, cloud, now: at, running })
+    if (off) return { refused: { code: off.code || 'turned-off', message: off.message, plan: may.plan } }
+    const { access, allowance, admitted } = await admitSeat(io, { access: may, pools, userId: user._id, config: cfg, cloud, now: at, running })
     if (!admitted.ok) return { refused: { code: admitted.code, plan: access.plan } }
     return { user, org, access, allowance, slate }
   }
@@ -264,10 +264,10 @@ export function createLiveOpen(deps) {
     if (!(await signedIn(binding.userId))) return { reason: 'denied', message: CLOSING_WORDS.signedOut }
     const cfg = config()
     if (!cfg.enabled || cfg.on === false) return { reason: 'blocked', code: 'turned-off' }
-    const { user = null, org = null, members = 1 } = (await person(binding.userId)) || {}
-    const access = liveAccess({ settings, user, org, members, now: now(), cloud, tryMinutes: tryMinutesOf(cfg) })
-    if (!access.on) return { reason: 'plan', code: access.code, ...(access.lapsed && { lapsed: true }), ...(access.educationLapsed && { educationLapsed: true }) }
     const slate = await findSlate({ slateId: binding.slateId })
+    const { user = null, org = null, members = 1, pools = null } = (await person(binding.userId, slate)) || {}
+    const access = liveAccess({ settings, user, org, members, pools, now: now(), cloud, tryMinutes: tryMinutesOf(cfg) })
+    if (!access.on) return { reason: 'plan', code: access.code, ...(access.lapsed && { lapsed: true }), ...(access.educationLapsed && { educationLapsed: true }) }
     if (!slate || !(await canEdit(user._id, slate))) return { reason: 'blocked', code: 'no-edit' }
     const off = await switches({ user, org, slate })
     if (off) return { reason: REASON_OF[off.code] || 'blocked', code: off.code || 'turned-off', ...(off.message && { message: off.message }) }

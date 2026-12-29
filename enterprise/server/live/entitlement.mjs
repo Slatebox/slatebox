@@ -38,12 +38,14 @@ const refuse = (code, extra = {}) => ({ on: false, code, ...extra })
  * tryMinutes: liveConfig's allowances.tryMinutes. Above 0, a free account that would be told about the paid plans
  * gets its one try instead (plan 'try'; whether minutes are left is the allowance's, as for every plan), unless its
  * team's Business or its free access for teachers and staff has lapsed (those are told how to get it back).
+ * pools: the Business pools they have a seat in, the one to draw on first (metering/meteor.js seatPools): on a slate its
+ * own team's, else the seat they hold elsewhere. Left out: the team in user.orgId alone.
  * → { on: true, plan: 'self-host' | 'pro' | 'education' | 'try', pool: null }
  *   | { on: true, plan: 'business', pool: { id, members } }
  *   | { on: false, code, lapsed?, educationLapsed? } (lapsed: the person's team had Business and it has ended;
  *     educationLapsed: their free access for teachers and staff needs renewing)
  */
-export function liveAccess({ settings, user, org = null, now = Date.now(), members = 1, cloud = isCloudEdition(settings), educationOn = true, tryMinutes = 0 }) {
+export function liveAccess({ settings, user, org = null, now = Date.now(), members = 1, cloud = isCloudEdition(settings), educationOn = true, tryMinutes = 0, pools = null }) {
   if (!user?._id || user.isAnonymous === true || user.isDisabled === true) return refuse('needs-account')
   // a student account (Slatebox Classes) never has it, on any server, and is never offered it
   if (user.classroom?.student === true) return refuse('student')
@@ -52,7 +54,7 @@ export function liveAccess({ settings, user, org = null, now = Date.now(), membe
   if (proActive(user.pro, now)) return { on: true, plan: 'pro', pool: null }
   // paid Pro wins; an educator's minutes are their own, never a Business seat's (pool.mjs)
   if (educationOn !== false && educationActive(user.education, now)) return { on: true, plan: 'education', pool: null }
-  const pool = teamPool({ user, org, members, now })
+  const pool = pools ? pools[0] ?? null : teamPool({ user, org, members, now })
   if (pool) return { on: true, plan: 'business', pool: { id: pool.id, members: pool.members } }
   const mine = Boolean(user.orgId && org && org._id === user.orgId)
   const lapsed = mine && Boolean(org.business && typeof org.business === 'object') && !businessActive(org, now)

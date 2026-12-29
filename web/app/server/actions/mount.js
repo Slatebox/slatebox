@@ -118,6 +118,7 @@ import { projectOrganizer, projectsCore } from '../projects/meteor'
 import { teamFromSlate } from '../teams/from-slate-meteor'
 import { turnOnAccount } from '../teams/turn-on-account-meteor'
 import { projectAccess, slateInArchive } from '../projects/access-meteor'
+import { opensPlace } from '../teams/opens-meteor.js'
 import { checkPlacement } from '../projects/place.mjs'
 import { attestations, mountAttestationRoutes } from '../attestations/meteor'
 import { feedbackService } from '../feedback/meteor'
@@ -194,6 +195,7 @@ export const deps = {
       parentActive: viewParentActive({ apiTokens: SlateApiTokens, users: Meteor.users }),
     }),
     authorizeTokenForSlate: apiTokenService.authorizeTokenForSlate,
+    opensPlace,
     exportFiles,
     readSlate: createSlateReader({
       listComments: (slateId) =>

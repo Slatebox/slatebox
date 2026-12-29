@@ -26,6 +26,7 @@ import { createMessageFiles } from './message-files.mjs'
 import { attachRoad } from './road.mjs'
 import { chatFileRows } from './rows.mjs'
 import { drawSvg } from './svg-picture.mjs'
+import { workOn } from '../teams/working-on.mjs'
 
 const ChatFiles = new Mongo.Collection('chatFiles')
 const perHour = createHourlyLimit({ perHour: 120 })
@@ -64,7 +65,7 @@ async function mayAttach(userId, { name, shareId, size }) {
     slateId = access.slateBase._id
   }
   // A picture may be put on the slate, and a diagram drawn, with no agent; a student whose school has it off only the last.
-  const refused = await filesRefusal(user)
+  const refused = await workOn({ shareId }, () => filesRefusal(user))
   const withoutAgent = isStudentAccount(user) ? ['diagram'] : ['picture', 'drawing', 'diagram']
   const allowed = (kind) => { if (refused && !withoutAgent.includes(kind)) throw refused }
   if (refused && !needsNoAgent(name, withoutAgent)) throw refused

@@ -11,6 +11,7 @@
 // material it read as prompt and the instruction's values as values; the instruction comes first.
 // A refusal (no allowance left, the meter off for this person, a provider's no) makes ctx.ai.json
 // answer null: the run keeps its deterministic part and ends partial (ai_refused).
+import { workOn } from '/server/teams/working-on.mjs'
 import { BudgetExceeded } from './budgets.mjs'
 
 export const AI_FEATURE = 'recipes'
@@ -71,15 +72,18 @@ export const runsWithoutAgent = (instance, manifest) => (instance?.recipeId === 
  * A run that failed before it changed anything costs nothing (context.mjs allOrNothing). made(): whether it has saved
  * something by now: then it is charged, though it failed later.
  */
+/** A recipe works in its project, so that project's team may pay for it, while its owner is still a member there. */
+export const paidIn = (instance) => (instance?.projectId ? { projectId: instance.projectId } : { orgId: instance?.orgId })
+
 export const withRecipeAI = (runAIAction, manifestFor = () => null, { showsAnswer = (error) => error } = {}) => async (instance, fn, { made = () => false } = {}) => {
   const manifest = manifestFor(instance)
   if (runsWithoutAgent(instance, manifest)) return fn(null)
   let entered = false
   try {
-    return await runAIAction({ feature: recipeFeature(manifest), userId: instance.ownerId, detached: true, countsAsDraft: false, allOrNothing: true }, async (action) => {
+    return await workOn(paidIn(instance), () => runAIAction({ feature: recipeFeature(manifest), userId: instance.ownerId, detached: true, countsAsDraft: false, allOrNothing: true }, async (action) => {
       entered = true
       try { return await fn(action) } catch (error) { throw made() ? showsAnswer(error) : error }
-    })
+    }))
   } catch (error) {
     if (entered || !drawsWithoutAgent(manifest) || !meterRefusal(error)) throw error
     return fn({ refused: meterRefusal(error) })

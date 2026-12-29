@@ -60,6 +60,9 @@ export function membershipIn(user, orgId) {
   return (id && activeMemberships(user).find((m) => m.orgId === id)) || null
 }
 
+/** The account in orgId, whichever of their teams is open; as it is where they are not in that team (now). */
+export const standingIn = (user, orgId) => (membershipIn(user, orgId) ? asMemberOf(user, orgId) : user)
+
 export const isMemberOf = (user, orgId) => Boolean(membershipIn(user, orgId))
 
 /** Whether the person is turned off for orgId: the account, its place in that team, or by its company's sign-in. Needs isDisabled, teams, services.sso.revokedAt. */

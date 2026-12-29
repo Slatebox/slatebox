@@ -820,7 +820,7 @@ test('every place that has a picture made asks the rule first: a new one fails h
   const from = (text, start) => { assert.ok(text.includes(start), start); return text.slice(text.indexOf(start)) }
   const before = (text, rule, ...later) => { for (const word of later) assert.ok(text.indexOf(rule) > 0 && text.indexOf(rule) < text.indexOf(word), `${rule} comes before ${word}`) }
   before(from(source('web/app/server/methods/stabilityai.js'), 'async function imagesFromChoice('), 'await refuseOutsideSearch({', 'resolveRequestConnection(', 'imagePolicyRefusal(', 'generateImages(')
-  before(from(source('web/app/server/methods/stabilityai.js'), 'export async function generateImagesFor('), 'imagesFromChoice(', "auxCredential('stability')", 'stabilityai.endpoint')
+  before(from(source('web/app/server/methods/stabilityai.js'), 'async function makeImages('), 'imagesFromChoice(', "auxCredential('stability')", 'stabilityai.endpoint')
   before(from(source('web/app/server/infographics/meteor.js'), 'async function makePictureWith('), 'await agentMakingRefusal({', 'resolveRequestConnection(', "auxCredential('stability')", 'imagePolicyRefusal(', 'runAIAction(', 'generateImages(', 'stabilityPicture(')
 })
 

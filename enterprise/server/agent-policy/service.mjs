@@ -33,14 +33,16 @@ const outsideClient = (principal) => principal?.kind === 'agent' && Boolean(prin
  * deps: {
  *   store: { policyOf(orgId) → stored | null, save(orgId, policy, { by, at }) }
  *   teamPerson(userId) → { _id, orgId, isAdmin } | null
- *   orgOf(userId) → orgId | null
+ *   orgOf(userId) → orgId | null   the team they are in now
+ *   teamsFor?(userId | null, orgId) → [orgId]   whose rules hold for the request that is running: the slate's team's, for
+ *                              everybody who asks there (guests and people of other teams too), and the page's
  *   gateOn(orgId) → boolean   (team-security.mjs teamSecurityOn: Business on Cloud, always on a self-hosted server)
  *   cloud: boolean
  *   audit(entry, { userId }) → the activity log (agent.blocked, team.agentPolicyChanged)
  *   now?, cacheMs?, blockedEveryMs?
  * }
  */
-export function createAgentPolicyService({ store, teamPerson, orgOf, gateOn, cloud = false, audit = async () => {}, now = Date.now, cacheMs = 15_000, blockedEveryMs = 10 * 60_000 }) {
+export function createAgentPolicyService({ store, teamPerson, orgOf, teamsFor = async (_userId, orgId) => [orgId], gateOn, cloud = false, audit = async () => {}, now = Date.now, cacheMs = 15_000, blockedEveryMs = 10 * 60_000 }) {
   const policies = new Map() // orgId → { at, policy }
   const teams = new Map() // userId → { at, orgId }
   const recorded = new Map() // userId|rule|what → when its agent.blocked entry was last written
@@ -152,18 +154,24 @@ export function createAgentPolicyService({ store, teamPerson, orgOf, gateOn, clo
      * is logged: governance never silently disappears. Someone known to be in no team has no policy.
      */
     async refusal(userId, ask = {}) {
-      let orgId = null
+      let asked = null
       try {
-        orgId = await teamOf(userId)
-        if (!orgId) return null
-        const answer = decide(await policyFor(orgId), ask)
-        if (!answer) return null
-        await record(userId, orgId, answer, ask)
-        return answer
+        const current = userId ? await teamOf(userId) : null
+        // each of these teams' rules holds, so the strictest does; the refusal goes into the log of the team whose rule it was
+        for (const orgId of new Set((await teamsFor(userId || null, current)).filter(Boolean))) {
+          asked = orgId
+          const said = decide(await policyFor(orgId), ask)
+          if (!said) continue
+          // somebody who asks on another team's slate is not told it was their own team
+          const answer = orgId === current ? said : { ...said, reason: said.reason.replace(/^Your team\b/, 'The team of this slate') }
+          await record(userId, orgId, answer, ask)
+          return answer
+        }
+        return null
       } catch (error) {
-        console.error(`[agent-policy] the policy for ${orgId ? `team ${orgId}` : `person ${userId}`} could not be read; the request is stopped:`, error?.message || error) // eslint-disable-line no-console
+        console.error(`[agent-policy] the policy for ${asked ? `team ${asked}` : `person ${userId}`} could not be read; the request is stopped:`, error?.message || error) // eslint-disable-line no-console
         const answer = unreadableRefusal()
-        await record(userId, orgId, answer, ask)
+        await record(userId, asked, answer, ask)
         return answer
       }
     },

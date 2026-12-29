@@ -40,13 +40,15 @@ export function setAgentPolicy(next) {
 export const agentPolicyOn = () => Boolean(impl)
 
 /**
- * The team policy's answer for this person, or null. Never throws: a policy that cannot be read is
+ * The answer of the teams whose rules hold here, or null: the team of the slate the request is about (teams/working-on.mjs),
+ * whoever asks, and the team the person's page shows. Never throws: a policy that cannot be read is
  * logged and stops the request (fail closed, rule 'unreadable').
  */
 export async function agentPolicyRefusal(userId, ask = {}) {
-  if (!impl || typeof userId !== 'string' || !userId) return null
+  if (!impl) return null
   try {
-    const answer = await impl.refusal(userId, ask)
+    // nobody signed in is still held by the rules of the slate's team
+    const answer = await impl.refusal(typeof userId === 'string' && userId ? userId : null, ask)
     return answer && typeof answer.reason === 'string' ? { rule: String(answer.rule || 'policy'), reason: answer.reason } : null
   } catch (error) {
     console.error('[agent-policy] could not be read; the request is stopped:', error?.message || error) // eslint-disable-line no-console

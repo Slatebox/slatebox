@@ -26,6 +26,7 @@ import { singleton } from '../singleton'
 import { unusedClientDays } from './client-housekeeping.mjs'
 import { departedHolds } from '../roster/departed-meteor.js'
 import { agentPolicyRefusal } from '../agent-policy/hooks.mjs'
+import { workOn } from '../teams/working-on.mjs'
 import { outsideApps } from '../classroom/outside-search-meteor'
 import { MEMBERSHIP_FIELDS, isMemberOf } from '../teams/memberships.mjs'
 
@@ -52,7 +53,7 @@ export const appOrigin = () => Meteor.settings.public?.baseUrl || Meteor.absolut
 // A team's own rule about outside apps, before one connected in no team may be allowed for it: its agent policy (read only: what an
 // app does for a team is a change), then the rule for teams that hold classes (classroom/outside-apps.mjs).
 const teamRefusal = async ({ userId, orgId }) =>
-  (await agentPolicyRefusal(userId, { feature: 'outsideClients', probe: true }))?.reason || outsideApps.teamRefusal({ userId, orgId })
+  (await workOn({ orgId }, () => agentPolicyRefusal(userId, { feature: 'outsideClients', probe: true })))?.reason || outsideApps.teamRefusal({ userId, orgId })
 const teamName = async (orgId) => (await Organizations.findOneAsync({ _id: orgId }, { fields: { name: 1 } }))?.name || null
 
 export const oauth = createOAuthCore({

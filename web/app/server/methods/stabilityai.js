@@ -4,6 +4,7 @@ import { Random } from 'meteor/random'
 import { check, Match } from 'meteor/check'
 import { chargeMade, freeWords, runAIAction } from '../metering/context.mjs'
 import { bills } from '../metering/meteor'
+import { workOnOpened } from '../teams/opens-meteor.js'
 import { FIXED_PRICES } from '../metering/prices.mjs'
 import { aiProviders } from '../config/index.cjs'
 import { auxCredential } from './ai/ai-settings'
@@ -116,7 +117,9 @@ method[CONSTANTS.methods.stabilityai.generate] = async (opts) => {
 }
 
 // Generated images for a signed-in person (this method, a deck's pictures), each counted. unpaid: countedPicture's.
-export async function generateImagesFor(user, opts, { unpaid = null } = {}) {
+export const generateImagesFor = (user, opts, how) => workOnOpened(user, opts.slateShareId, () => makeImages(user, opts, how))
+
+async function makeImages(user, opts, { unpaid = null } = {}) {
   if (opts.prompts.length < 1 || opts.prompts.length > 2 || opts.prompts.some((p) => p.length > 2000)) {
     throw new Meteor.Error('invalid-prompt', 'Describe the image in one short prompt.')
   }
