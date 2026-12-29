@@ -100,7 +100,7 @@ async function twoAgents(t, first, second) {
     ids.push((await w.registry.run(agent, 'slates.applyOperations', { shareId: 's', expectedRevision: 0, plan: { message: 'As asked', operations: [changes ? change('spare', changes) : { kind: 'delete_nodes', target: { ids: ['spare'] } }] } })).body.suggestion.actionId)
   }
   const slate = () => structuredClone(w.slate('s'))
-  const as = async (canEdit) => { const all = await w.deps.suggestions.list('slate-s'); return JSON.parse(JSON.stringify(pageActions(all, { canEdit, nodes: slate().nodes, all }))) }
+  const as = async (canEdit) => { const all = await w.deps.suggestions.list('slate-s'); return JSON.parse(JSON.stringify(pageActions(all, { canEdit, slate: slate(), all }))) }
   const decide = async (decision, i) => (await w.registry.run(w.owner, 'suggestions.decide', { shareId: 's', decision, actionId: ids[i] })).body
   return { w, ids, slate, decide, page: () => as(true), viewer: () => as(false) }
 }

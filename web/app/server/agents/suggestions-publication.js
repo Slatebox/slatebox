@@ -13,7 +13,6 @@ import { resolvePresentationSlate } from '../methods/creative-slates'
 import { followReader } from '../common/outside-names-meteor'
 import { AgentSlateControls, suggestions } from './suggestions-meteor'
 import { pageActions, readerOf, shownTo, waitingPrints } from './suggestions.mjs'
-import { suggestedForReader } from '../common/slate-for-reader.mjs'
 import { checkCopies } from '../learn/check-copy-meteor.js'
 
 const COLLECTION = 'agentSuggestions'
@@ -26,7 +25,7 @@ async function read(shareId, userId) {
   const [all, set, mine, reader] = await Promise.all([suggestions.list(slate._id), suggestions.controlsOf(slate._id), suggestions.agentsOf(slate._id, userId), readerOf(suggestions, slate, userId)])
   // (a course's knowledge check: nothing suggested on a note this person still waits for)
   const { slate: seen } = await checkCopies.open(slate, userId ? await Meteor.users.findOneAsync(userId, { fields: { isAnonymous: 1 } }) : null, { canEdit: Boolean(access.canEdit) })
-  const actions = (await reader.actions(shownTo(all, userId))).map((action) => suggestedForReader(seen, action))
+  const actions = await reader.actions(shownTo(all, userId))
   const controls = reader.controls(set)
   // (of what is stored, before anything is left out for this reader: what the page's Keep sends back)
   const prints = new Map(access.canEdit ? all.map((doc) => [doc._id, waitingPrints(doc)]) : [])
@@ -37,7 +36,7 @@ async function read(shareId, userId) {
     rows: [
       // mine: this subscriber's own agents (they may let those edit directly); owner: the slate is theirs (any agent).
       { _id: CONTROLS_ID, paused: controls.paused, pausedBy: controls.pausedBy, modes: editDirectly ? controls.modes : {}, modeBy: editDirectly ? controls.modeBy : {}, editDirectly, mine, owner: Boolean(userId && slate.userId === userId) },
-      ...pageActions(actions, { canEdit: Boolean(access.canEdit), nodes: seen.nodes, all }).map((action) => ({ _id: action.actionId, ...action, ...(prints.get(action.actionId)?.length && { prints: prints.get(action.actionId) }) })),
+      ...pageActions(actions, { canEdit: Boolean(access.canEdit), slate: seen, all }).map((action) => ({ _id: action.actionId, ...action, ...(prints.get(action.actionId)?.length && { prints: prints.get(action.actionId) }) })),
     ],
   }
 }

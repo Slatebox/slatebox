@@ -33,6 +33,7 @@ import { withWholeLook } from '../../imports/api/common/design-art/look.mjs'
 import { cleanStepText } from '../../imports/api/common/agent-label.mjs'
 import { COLORS_STAY, PLACE_STAYS, WORDS_STAY } from '../../imports/api/common/suggestion-view.mjs'
 import { FILL, KEEP_OPS_PER_SAVE, addNoteOps, agentsStanding, changedLines, isOnPage, lineOps, lineStepOps, linesById, nodesById, pendingOf, placedBefore, planKeep, removeOps, settledLines, undrawable, unlinkOps, updateOps, withWholeLines, writableNote } from '../../imports/api/common/suggestion-keep.mjs'
+import { suggestedForReader } from '../common/slate-for-reader.mjs'
 import { EXPIRY_SLACK_MS, uploadKeysIn } from '../common/upload-removal.mjs'
 import { pictureMadeSince } from '../infographics/hero.mjs'
 import { forgetsOnEnd } from '../connections/why.mjs'
@@ -463,9 +464,10 @@ export function publicAction(doc, { forEditor = false, shown = null } = {}) {
 /**
  * The actions as a slate's page has them. A page plans a Keep itself to show it (3D), and what a finished change held is not sent;
  * so a waiting item says in `stands` which of its note's present words, place and colors an agent left there (agentsStanding).
- * nodes: the slate's as this reader has them, so nothing is said that the note doesn't show them; all: every action, stored.
+ * slate: as this reader has it (slateForReader), so nothing is said that it doesn't show them; all: every action, stored.
  */
-export function pageActions(actions, { canEdit, nodes, all }) {
+export function pageActions(actions, { canEdit, slate, all }) {
+  const { nodes } = slate ?? {}
   const standing = agentsStanding(nodes ?? [], all), notes = nodesById(nodes ?? [])
   return actions.map((doc) => {
     const action = publicAction(doc, canEdit ? { forEditor: true } : { shown: nodes ?? [] }), stored = new Map(doc.items.map((item) => [item.id, item]))
@@ -473,7 +475,8 @@ export function pageActions(actions, { canEdit, nodes, all }) {
       const stands = standing(stored.get(item.id)), placed = item.state === 'pending' ? placedBefore(item, doc.items, notes) : []
       return stands || placed.length ? { ...item, ...(stands && { stands }), ...(placed.length && { placed }) } : item
     })
-    return { ...action, items }
+    // (last: what was read of a changed line is known by both its halves, and one of them may be about a note that is held back)
+    return suggestedForReader(slate, { ...action, items })
   })
 }
 

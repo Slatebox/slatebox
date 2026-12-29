@@ -134,7 +134,7 @@ test('on: a note of a page the agent moved lands where the same answer puts it o
     const answer = (await edit(await agent(), [{ kind: 'update_nodes', target: { ids: ['front'] }, changes: { x: 2000 } }, { kind: 'update_nodes', target: { ids: ['head'] }, changes: { x: 2300 } }])).body.suggestion
     const press = async (id) => (await w.registry.run(ada, 'suggestions.decide', { shareId: 'demo', decision: 'keep', actionId: answer.actionId, ...(id && { itemIds: [answer.items.find((item) => item.nodeId === id).id] }) })).body
     // as an open page is told of it: a note the page took along isn't somebody's own
-    const shown = async () => { const all = await waiting.find({}).toArray(); return pageActions(all, { canEdit: true, nodes: w.slate('demo').nodes, all }).flatMap(({ items }) => items).find((item) => item.nodeId === 'head') }
+    const shown = async () => { const all = await waiting.find({}).toArray(); return pageActions(all, { canEdit: true, slate: w.slate('demo'), all }).flatMap(({ items }) => items).find((item) => item.nodeId === 'head') }
     const first = await press(order[0])
     assert.deepEqual(first.refused, [])
     if (order[0] === 'front') assert.deepEqual([at('head').xPos, (await shown()).stands?.x], [2100, 2100], 'it went along')
@@ -158,14 +158,14 @@ for (const [what, changes] of Object.entries(HEAD)) test(`on: a page and a note 
     const { actionId, items } = (await edit(await agent(), [up('front', { x: 2000, y: 50 }), up('head', changes)])).body.suggestion
     const decide = async (input) => (await w.registry.run(ada, 'suggestions.decide', { shareId: 'demo', actionId, ...input })).body
     for (const id of order) {
-      const all = await waiting.find({}).toArray(), slate = structuredClone(w.slate('demo')), told = JSON.parse(JSON.stringify(pageActions(all, { canEdit: true, nodes: slate.nodes, all })))
-      const mine = told.find((one) => one.actionId === actionId)
+      const all = await waiting.find({}).toArray(), slate = structuredClone(w.slate('demo')), told = [true, false].map((canEdit) => JSON.parse(JSON.stringify(pageActions(all, { canEdit, slate, all }))))
+      const mine = told[0].find((one) => one.actionId === actionId)
       const itemIds = id && [items.find((item) => item.nodeId === id).id]
       if (id && mine.items.find((item) => item.id === itemIds[0]).state !== 'pending') continue
-      const shown = keptSlate(slate, told, mine)
+      const shown = told.map((page) => keptSlate(slate, page, page.find((one) => one.actionId === actionId)))
       assert.deepEqual((await decide({ decision: 'keep', ...(id && { itemIds }) })).refused, [], `${order}: ${id}`)
       // (the page in 3D shows all that waits: compared once nothing does)
-      if (!(await waiting.find({}).toArray()).some((one) => one.items.some((item) => item.state === 'pending'))) assert.deepEqual(['front', 'head', 'slot'].map((one) => { const { xPos, yPos } = shown.slate.nodes.find(({ options }) => options.id === one).options; return [xPos, yPos] }), places().slice(0, 3), `${order}: 3D shows what Keep stores`)
+      if (!(await waiting.find({}).toArray()).some((one) => one.items.some((item) => item.state === 'pending'))) for (const { slate: seen } of shown) assert.deepEqual(['front', 'head', 'slot'].map((one) => { const { xPos, yPos } = seen.nodes.find(({ options }) => options.id === one).options; return [xPos, yPos] }), places().slice(0, 3), `${order}: 3D shows what Keep stores, to who may edit and who may not`)
     }
     ends.push(places())
     assert.deepEqual((await decide({ decision: 'undo' })).left, [])

@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { createSuggestionStore, addNoteOps, diffItems, publicAction, summarize, choreography, keepMsOf, SUGGESTION_LIMITS, shownTo, visibleTo, waitingPrints, withOwnGhosts } from "../web/app/server/agents/suggestions.mjs";
+import { createSuggestionStore, addNoteOps, diffItems, publicAction, summarize, choreography, keepMsOf, pageActions, SUGGESTION_LIMITS, shownTo, visibleTo, waitingPrints, withOwnGhosts } from "../web/app/server/agents/suggestions.mjs";
 import { WORDS_STAY, asSeen, wordsLeftOut } from "../web/app/imports/api/common/suggestion-view.mjs";
 import { lineOps, pendingOf, planKeep } from "../web/app/imports/api/common/suggestion-keep.mjs";
 import { drawingsLeft, TOO_MUCH } from "../web/app/server/common/plain-stored.mjs";
@@ -696,11 +696,27 @@ test("a note a board holds back is not in what waits; once it shows, it is", () 
   const node = (id, text) => ({ options: { id, text }, relationships: { associations: [] } });
   const slate = { options: {}, nodes: [node("held", "Words of before"), node("open", "Seen by all")] };
   const doc = { _id: "x", agentId: "k", label: "L", summary: "s", mode: "suggest", createdAt: new Date(0), items: [{ id: "i1", kind: "update", state: "pending", nodeId: "held", changes: { text: "New" }, previous: { text: "Words of before" } }] };
-  const readAs = (hidden) => { const seen = slateForReader(slate, { hidden: new Set(hidden) }); return publicAction(suggestedForReader(seen, doc), { shown: seen.nodes }); };
+  const readAs = (hidden) => pageActions([doc], { canEdit: false, slate: slateForReader(slate, { hidden: new Set(hidden) }), all: [doc] })[0];
   assert.deepEqual(readAs(["held"]).items, []);
   assert.equal(readAs([]).items[0].previous.text, "Words of before");
   // and by itself, for a reader who hasn't got the note
   assert.doesNotMatch(JSON.stringify(publicAction(doc, { shown: [node("open", "Seen by all")] })), /Words of before|New/);
+});
+
+test("the page, the list and the slate itself say the same of a line that goes to another note", () => {
+  const line = { id: "l", parentId: "a", childId: "b", label: "Words of the line", lineColor: "#111111" };
+  const node = (id, associations = []) => ({ options: { id, text: id }, relationships: { associations } });
+  const slate = { options: {}, nodes: [node("a", [line]), node("b"), node("c")] };
+  const doc = { _id: "x", agentId: "k", label: "L", summary: "s", mode: "suggest", createdAt: new Date(0), items: [
+    { id: "i1", kind: "unlink", state: "pending", parentId: "a", association: line },
+    { id: "i2", kind: "link", state: "pending", parentId: "a", association: { ...line, childId: "c", lineColor: "#ff0000" } },
+  ] };
+  for (const [hidden, items] of [[[], doc.items], [["b"], [{ ...doc.items[1], association: { id: "l", parentId: "a", childId: "c" } }]]]) {
+    const seen = slateForReader(slate, { hidden: new Set(hidden) });
+    const page = pageActions([doc], { canEdit: false, slate: seen, all: [doc] })[0];
+    assert.deepEqual(page, suggestedForReader(seen, publicAction(doc, { shown: seen.nodes })));
+    assert.deepEqual(page.items.map(({ kind, association }) => [kind, association]), items.map(({ kind, association }) => [kind, association]));
+  }
 });
 
 test("an agent that edits directly: its finished changes say what became of them, no more", async (t) => {
@@ -722,7 +738,7 @@ test("an agent that edits directly: its finished changes say what became of them
   assert.doesNotMatch(JSON.stringify(page), /Old words|Newer words/);
   assert.deepEqual(page.items.map((item) => item.changes?.text), [undefined, undefined, undefined, undefined, "Words left out"]);
   assert.deepEqual(wordsLeftOut([page]), [{ nodeId: "d", text: "Words left out" }]);
-  assert.match(readFileSync(new URL("../web/app/server/agents/suggestions-publication.js", import.meta.url), "utf8"), /pageActions\(actions, \{ canEdit: Boolean\(access\.canEdit\), nodes: seen\.nodes, all \}\)/);
+  assert.match(readFileSync(new URL("../web/app/server/agents/suggestions-publication.js", import.meta.url), "utf8"), /pageActions\(actions, \{ canEdit: Boolean\(access\.canEdit\), slate: seen, all \}\)/);
   assert.match(readFileSync(new URL("../web/app/server/agents/suggestions.mjs", import.meta.url), "utf8"), /publicAction\(doc, canEdit \? \{ forEditor: true \} : \{ shown: nodes \?\? \[\] \}\)/);
 });
 
