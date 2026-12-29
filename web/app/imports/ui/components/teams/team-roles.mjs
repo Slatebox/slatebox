@@ -103,8 +103,10 @@ export function roleChanges(claimIds, to) {
 }
 
 /**
- * A member's state on the team, from their published email: joined, invited, or brought by a team
- * import; or turned off (isDisabled: their company's identity provider turned them off over SCIM).
+ * A member's state on the team: in it, invited, or brought by a team import. In: somebody got in to the
+ * account (isIn, the team's row of them, server/teams/invited-rows.mjs gotIn), whether or not the address is
+ * confirmed: simply "Active" then, as for everybody. Or turned off (isDisabled: their company's identity provider
+ * turned them off over SCIM).
  * The team's owner made it, so is never "invited": an owner whose email is not confirmed yet (a new
  * sign-up may make the team at once, teams/team-verify.mjs) is active, and the label says the email waits.
  */
@@ -113,7 +115,7 @@ export function memberStatus(member) {
   const email = member?.emails?.[0]
   if (!email?.address) return { id: 'not-invited', label: 'Not invited yet' }
   if (!email.verified && member?.isOrgOwner === true) return { id: 'active', label: 'Active · email not confirmed yet' }
-  if (!email.verified) return { id: 'invited', label: 'Invited · not accepted yet' }
+  if (!email.verified && member?.isIn !== true) return { id: 'invited', label: 'Invited · not accepted yet' }
   return { id: 'active', label: 'Active' }
 }
 
@@ -130,20 +132,23 @@ export const invitationMember = (row) => ({
 
 /**
  * The team page's list: the invited rows stand in for the accounts new addresses got, so each person is there once.
- * The published list is live and the rows are read now and then: who got in meanwhile is shown as they are.
+ * The published list is live and the rows are read now and then: who got in meanwhile is shown as they are, once (an
+ * invitation's row has an id of its own, so the address says whose it was).
  */
 export function withInvited(people = [], rows = []) {
+  const lower = (address) => String(address || '').toLowerCase()
   const isIn = new Set(people.filter((person) => memberStatus(person).id !== 'invited').map((person) => person._id))
-  const shown = rows.filter((row) => !isIn.has(row.invitationId))
+  const active = new Set(people.filter((person) => memberStatus(person).id === 'active').map((person) => lower(person.emails[0].address)))
+  const shown = rows.filter((row) => !isIn.has(row.invitationId) && !active.has(lower(row.email)))
   const ids = new Set(shown.map((row) => row.invitationId))
   return [...people.filter((person) => !ids.has(person._id)), ...shown.map(invitationMember)]
 }
 
-/** How many are in the team, and how many invitations are open: somebody invited is not counted as in it. */
-export const teamCounts = (everyone) => ({
-  inTeam: everyone.filter((person) => !person.invitationId).length,
-  invited: everyone.filter((person) => memberStatus(person).id === 'invited').length,
-})
+/** How many are in the team, and how many are invited: each person is one of the two, as their row says. */
+export const teamCounts = (everyone) => {
+  const invited = everyone.filter((person) => memberStatus(person).id === 'invited').length
+  return { inTeam: everyone.length - invited, invited }
+}
 
 export const displayName = (member) => {
   const name = [member?.profile?.firstName, member?.profile?.lastName].map((s) => (s || '').trim()).filter(Boolean).join(' ')

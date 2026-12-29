@@ -34,6 +34,7 @@ import {
 import { templateCategories } from './bootstrap/template-categories.mjs'
 import { iconPacksSelector } from './icon-packs/visible.mjs'
 import AuthManager from '../imports/api/common/AuthManager'
+import { GOT_IN_FIELDS, gotIn } from './teams/invited-rows.mjs'
 import { asMemberOf, memberSelector } from './teams/memberships.mjs'
 import { TEAM_PEOPLE } from '../imports/api/common/team-people.mjs'
 import { publicationLimit } from './publication-limits.mjs'
@@ -431,7 +432,8 @@ Meteor.publish(CONSTANTS.publications.orgUsers, async function () {
 })
 
 // The people of the person's current team as the team sees them (server/teams memberships.mjs
-// asMemberOf): { _id, orgId (this team), isOrgOwner, isDisabled } in the client-only collection
+// asMemberOf): { _id, orgId (this team), isOrgOwner, isDisabled, isIn (whether anybody ever got in to
+// the account, a yes or no and nothing of how: teams/invited-rows.mjs gotIn) } in the client-only collection
 // teamPeople, one row per member, the person's own included; never which other teams they are in.
 // For whoever may see the team's people (canViewUsers), as orgUsers.
 Meteor.publish(TEAM_PEOPLE, async function teamPeople() {
@@ -445,10 +447,10 @@ Meteor.publish(TEAM_PEOPLE, async function teamPeople() {
   await keepTeamPeople(this, orgId)
   const row = (doc) => {
     const member = asMemberOf(doc, orgId)
-    return { orgId, isOrgOwner: member?.isOrgOwner === true, isDisabled: doc.isDisabled === true || member?.membershipDisabled === true }
+    return { orgId, isOrgOwner: member?.isOrgOwner === true, isDisabled: doc.isDisabled === true || member?.membershipDisabled === true, isIn: gotIn(doc) }
   }
-  // bounded: one team's people, four fields each
-  const handle = await Meteor.users.find(inTeam(orgId), { fields: { orgId: 1, isOrgOwner: 1, teams: 1, isDisabled: 1 } }).observeAsync({
+  // bounded: one team's people, a few fields each; the row above is all that is sent
+  const handle = await Meteor.users.find(inTeam(orgId), { fields: { orgId: 1, isOrgOwner: 1, teams: 1, isDisabled: 1, ...GOT_IN_FIELDS } }).observeAsync({
     added: (doc) => this.added(TEAM_PEOPLE, doc._id, row(doc)),
     changed: (doc) => this.changed(TEAM_PEOPLE, doc._id, row(doc)),
     removed: (doc) => this.removed(TEAM_PEOPLE, doc._id),

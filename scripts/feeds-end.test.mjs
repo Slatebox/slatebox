@@ -483,6 +483,23 @@ for (const [how, gap] of [['within 50 ms', 50], ['within 5 s', 5000]]) {
   })
 }
 
+test('the team\'s row of each person says whether somebody got in to the account, a yes or no, and follows it', async () => {
+  const account = (_id, more) => db.users.insertOne({ _id, orgId: 'team1', teams: [{ orgId: 'team1', owner: false }], profile: { firstName: _id }, emails: [{ address: `${_id}@work.invalid`, verified: false }], ...more })
+  await account('newcomer', { services: { password: { enroll: { token: 'secret-e' } } } })
+  await account('joined', { services: { password: { bcrypt: 'secret-b' } } })
+  const ana = page('ana', ['teamPeople'])
+  await ana.open()
+  const row = async (id) => { const { _collection, ...sent } = (await ana.pages.teamPeople.now()).find((one) => one._id === id); return sent }
+  assert.deepEqual(await row('joined'), { _id: 'joined', orgId: 'team1', isOrgOwner: false, isDisabled: false, isIn: true })
+  assert.deepEqual(await row('newcomer'), { _id: 'newcomer', orgId: 'team1', isOrgOwner: false, isDisabled: false, isIn: false })
+  assert.ok(!JSON.stringify(await ana.pages.teamPeople.now()).includes('secret'), 'nothing of how anybody signs in')
+  await db.users.updateOne({ _id: 'newcomer' }, { $set: { 'services.resume.loginTokens': [{ when: new Date(at), hashedToken: 'secret-h' }] } })
+  await heard()
+  assert.equal((await row('newcomer')).isIn, true, 'while the page is open')
+  ana.close()
+  for (const _id of ['newcomer', 'joined']) await db.users.deleteOne({ _id })
+})
+
 test('the right to see the team\'s people is given while the page is open: the lists come', async () => {
   await seesNot('ana')
   const ana = page('ana', PEOPLE_LISTS)

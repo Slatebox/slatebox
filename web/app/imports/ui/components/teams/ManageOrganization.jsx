@@ -293,7 +293,7 @@ export default function ManageOrganization() {
     const self = Meteor.user()
     const members = teamMembersOf(Meteor.users.find({ _id: { $in: rows.map((row) => row._id) } }).fetch(), rows, org._id)
     // before teamPeople arrives (or without canViewUsers): the person themselves, as their account says
-    if (self && !members.some((m) => m._id === self._id) && self.orgId === org._id) members.push(self)
+    if (self && !members.some((m) => m._id === self._id) && self.orgId === org._id) members.push({ ...self, isIn: true })
     return members
   }, [org?._id])
   // everyone invited and not in yet, a new address or an account invited to the team alike (teamInvitations.list,

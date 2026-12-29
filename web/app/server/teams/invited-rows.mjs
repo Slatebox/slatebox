@@ -54,6 +54,21 @@ export const NEVER_IN = Object.freeze({
   'classroom.student': { $ne: true },
 })
 
+/** What gotIn reads of an account: of each way in only whether it is there, for a password the stored hash (it has nothing else). */
+export const GOT_IN_FIELDS = Object.freeze({
+  emails: 1, 'services.resume.loginTokens.when': 1,
+  ...Object.fromEntries(SIGNED_IN.filter((path) => path !== 'resume.loginTokens.0').map((path) => [`services.${path.includes('.') ? path : `${path}.id`}`, 1])),
+})
+
+/**
+ * Whether anybody ever got in to this account: its address confirmed, or one of the ways in is there. A yes or no for the
+ * team page (publications.js teamPeople), the reading of NEVER_IN: an address alone says nothing, since somebody can join by
+ * the link in their mail before they confirm it. A no also for an account a directory, a school's roster or a team import
+ * made and nobody opened, which are no invited rows.
+ */
+export const gotIn = (user) => user?.emails?.[0]?.verified === true ||
+  SIGNED_IN.some((path) => path.split('.').reduce((at, key) => at?.[key], user?.services) !== undefined)
+
 const inTeam = (orgId) => ({ $or: [{ orgId }, { 'teams.orgId': orgId }] })
 /** Users of orgId who are invited and never got in. */
 export const invitedSelector = (orgId) => ({ $and: [inTeam(orgId), NEVER_IN] })

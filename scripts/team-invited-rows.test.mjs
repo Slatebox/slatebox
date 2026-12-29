@@ -7,7 +7,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { memoryCollection } from './team-export-store.mjs'
 import { createTeamsCore, INVITATION_DAYS, TAKEN_BACK } from '../web/app/server/teams/teams-core.mjs'
-import { EVEN_MS, ROW_GONE, createInvitedRows, invitedSelector } from '../web/app/server/teams/invited-rows.mjs'
+import { EVEN_MS, GOT_IN_FIELDS, ROW_GONE, createInvitedRows, gotIn, invitedSelector } from '../web/app/server/teams/invited-rows.mjs'
+import { teamMembersOf } from '../web/app/imports/api/common/team-people.mjs'
 import { matches } from './fakes/mongo-memory.mjs'
 import { deliverTeamInvitations } from '../web/app/server/methods/team-invitations.mjs'
 import { displayName, invitationMember, memberStatus, teamCounts, withInvited } from '../web/app/imports/ui/components/teams/team-roles.mjs'
@@ -15,6 +16,18 @@ import { TAKE_BACK_WORDS } from '../web/app/imports/ui/components/teams/remove-m
 
 const app = new URL('../web/app/', import.meta.url).pathname
 const read = (file) => readFileSync(app + file, 'utf8')
+/** What a read of these fields gives of a document. */
+function pick(doc, fields) {
+  const out = {}
+  for (const path of Object.keys(fields)) take(doc, out, path.split('.'))
+  return out
+}
+function take(from, to, [key, ...rest]) {
+  if (from?.[key] === undefined) return
+  if (!rest.length) to[key] = from[key]
+  else if (Array.isArray(from[key])) to[key] = from[key].map((one, i) => { const kept = to[key]?.[i] ?? {}; take(one, kept, rest); return kept })
+  else if (from[key] && typeof from[key] === 'object') { to[key] ??= {}; take(from[key], to[key], rest) }
+}
 const NOW = Date.UTC(2026, 11, 23, 12)
 const DAY = 24 * 60 * 60 * 1000
 const ID = 'Ab3dEf5hJk7mNp9qR' // a Meteor Random.id(): 17 of its unmistakable characters
@@ -112,7 +125,7 @@ test('the two invited rows, field by field: the same fields, of the same kinds, 
     assert.equal(member.invitationId, row._id)
   }
   // the heading: Ana is in the team, the two invited are not; somebody in it without a confirmed address still is
-  const ana = { _id: 'ana', emails: [{ address: 'ana@work.invalid', verified: true }] }, eve = { _id: 'eve', emails: [{ address: 'eve@work.invalid', verified: false }] }
+  const ana = { _id: 'ana', emails: [{ address: 'ana@work.invalid', verified: true }] }, eve = { _id: 'eve', isIn: true, emails: [{ address: 'eve@work.invalid', verified: false }] }
   assert.deepEqual(teamCounts(withInvited([ana], [ben, dora].map(said))), { inTeam: 1, invited: 2 })
   assert.equal(teamCounts(withInvited([ana, eve], [])).inTeam, 2)
   assert.deepEqual([displayName(invitationMember(said(ben))), displayName(invitationMember(said(dora)))], ['Ben Baker', 'Dora Diaz'])
@@ -122,6 +135,7 @@ test('a new address is such a row until somebody gets in to it', async () => {
   const w = world()
   const dora = await w.users.findOne({ _id: DORA })
   assert.equal(matches(dora, invitedSelector('P')), true)
+  assert.deepEqual([gotIn(dora), gotIn(pick(dora, GOT_IN_FIELDS))], [false, false])
   const olga = await w.users.findOne({ _id: 'olga' })
   assert.equal(matches(olga, invitedSelector('P')), false)
   // once in (a password set, a session, a sign-in service, an address they confirmed), a member as any other
@@ -136,9 +150,13 @@ test('a new address is such a row until somebody gets in to it', async () => {
       at[keys.at(-1)] = value
     }
     assert.equal(matches(signed, invitedSelector('P')), false, JSON.stringify(got))
+    assert.equal(gotIn(signed), true, `the page's yes/no: ${JSON.stringify(got)}`)
+    assert.equal(gotIn(pick(signed, GOT_IN_FIELDS)), true, `from the fields it reads: ${JSON.stringify(got)}`)
   }
   // a directory account or a student is never an invited row
   for (const more of [{ scim: { orgId: 'P' } }, { classroom: { student: true } }]) assert.equal(matches({ ...dora, ...more }, invitedSelector('P')), false)
+  // but nobody got in to those either: the page doesn't call them active
+  for (const more of [{ scim: { orgId: 'P' } }, { createdByRoster: true }, { classroom: { student: true } }]) assert.equal(gotIn({ ...dora, ...more }), false)
 })
 
 test('Resend invite and Take back: the same answers, the same errors, the same time for both kinds', async () => {
@@ -284,6 +302,40 @@ test('the page lists each person once, and who got in meanwhile as they are', as
   const inNow = { ...dora, emails: [{ address: 'dora@new.invalid', verified: true }] }
   assert.deepEqual(withInvited([olga, inNow], rows).map((one) => one._id), ['olga', DORA, `invitation:${ID}`])
   assert.deepEqual(withInvited([olga, dora], []).map((one) => one._id), ['olga', DORA], 'before the rows arrive')
+})
+
+// what the page holds of somebody: their account's row and the team's (teamPeople)
+const onPage = (account, row) => teamMembersOf([account], [{ _id: account._id, orgId: 'P', isOrgOwner: false, isDisabled: false, ...row }], 'P')[0]
+const unconfirmed = (id) => ({ _id: id, emails: [{ address: `${id}@work.invalid`, verified: false }], profile: { firstName: id } })
+
+test('somebody who is in is active and counted, whether or not their address is confirmed', () => {
+  const eve = onPage(unconfirmed('eve'), { isIn: true })
+  assert.equal(memberStatus(eve).id, 'active')
+  assert.deepEqual(teamCounts(withInvited([eve], [])), { inTeam: 1, invited: 0 })
+  // turned off, and without an address, as before
+  assert.equal(memberStatus(onPage(unconfirmed('eve'), { isIn: true, isDisabled: true })).id, 'off')
+  assert.equal(memberStatus(onPage({ _id: 'x', emails: [] }, { isIn: false })).id, 'not-invited')
+})
+
+test('nobody is shown as in who never got in: before the invited rows arrive, when they never come, and people no such row is made for', () => {
+  // a new address; somebody a team import brought with slates, or a roster or a directory made: rows() names none of the last three
+  for (const id of ['newcomer', 'imported', 'pupil', 'listed']) {
+    const one = onPage(unconfirmed(id), { isIn: false })
+    assert.deepEqual(memberStatus(one), { id: 'invited', label: 'Invited · not accepted yet' }, id)
+    assert.deepEqual(teamCounts(withInvited([one], [])), { inTeam: 0, invited: 1 }, id)
+  }
+  // a server of the release before says nothing of it: as that release showed it
+  assert.equal(memberStatus(onPage(unconfirmed('eve'), {})).id, 'invited')
+})
+
+test('once in, no invited row stands beside the person, an older answer read before they joined included', () => {
+  const eve = onPage(unconfirmed('eve'), { isIn: true })
+  // the invitation of an account that existed has an id of its own; the address is what the two have in common
+  const rows = [{ invitationId: ID, email: 'Eve@Work.invalid', firstName: 'Eve', lastName: '' }, { invitationId: DORA, email: 'dora@new.invalid', firstName: 'Dora', lastName: '' }]
+  assert.deepEqual(withInvited([eve], rows).map((one) => one._id), ['eve', `invitation:${DORA}`])
+  // not in: the row stands in for the account, once
+  const dora = onPage({ ...unconfirmed('dora'), _id: DORA }, { isIn: false })
+  assert.deepEqual(withInvited([dora], [rows[1]]).map((one) => one._id), [`invitation:${DORA}`])
 })
 
 test('the invitation goes out with what was typed: to the typed address, with the typed name', async () => {
