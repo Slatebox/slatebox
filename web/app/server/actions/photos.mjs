@@ -28,6 +28,9 @@ import { loadSlateForCaller } from './slate-access.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { canvasEdit, refuseWhilePaused, showAgent } from './slate-operations.mjs'
 
+// (it waited for memory, and nobody else's picture was in its way: trying again soon would not help)
+const NO_ROOM_TEXT = 'This server has too little free memory for this photo right now. A smaller one may work.'
+
 export const PHOTO_LIMITS = Object.freeze({
   // The photo as sent, before it is cleaned.
   maxBytes: 8 * 1024 * 1024,
@@ -180,7 +183,7 @@ export const slatesAddPhoto = defineAction({
         cleaned = await photos.clean(bytes ?? (await fetchedPhoto(input, deps)), { who: principal.userId })
       } catch (error) {
         if (same && error?.status === 503) photos.limit.mayComeAgain?.(same)
-        if (error?.name === 'PhotoRefused') throw problem(error.status, error.code, error.message, error.status === 503 ? { retryAfter: 5 } : {})
+        if (error?.name === 'PhotoRefused') throw problem(error.status, error.code, error.noRoom ? NO_ROOM_TEXT : error.message, error.status === 503 ? { retryAfter: 5 } : {})
         throw error
       }
       stored = await photos.store({ userId: principal.userId, bytes: cleaned.bytes, type: cleaned.type, ext: cleaned.ext, dryRun: preview })

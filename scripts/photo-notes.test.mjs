@@ -8,11 +8,14 @@
 //     person's screen, live on every open copy. The phone app's photos are the person's own edit;
 //     a personal token's are an agent's suggestion.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { crc32 as zlibCrc32 } from "node:zlib";
 import { cleanPhoto, photoKind, PHOTO_CLEAN_LIMITS } from "../web/app/server/common/photo-clean.mjs";
+import { MEMORY } from "../web/app/server/common/memory-room.mjs";
 import { dateFolder, uploadKey, uploadKeyFor } from "../web/app/server/common/upload-keys.mjs";
 import { createHourlyLimit } from "../web/app/server/media/media-lookup.mjs";
 import { addNoteOps, createSuggestionStore } from "../web/app/server/agents/suggestions.mjs";
@@ -452,6 +455,28 @@ test("a photo that finds the server busy counts once, however often it comes aga
   w.clock += 5 * 60 * 1000;
   assert.equal(await send(one, "photo-key-3"), 503, "counted again");
   assert.equal(await send(one, "photo-key-4"), 429);
+});
+
+test("a photo this server has no memory for is told so, not to try again shortly", { timeout: 30_000 }, async (t) => {
+  const before = MEMORY.at;
+  t.after(() => { MEMORY.at = before; });
+  const MB = 1024 * 1024;
+  MEMORY.at = mkdtempSync(join(tmpdir(), "memory-room-"));
+  for (const [name, said] of Object.entries({ max: 1536 * MB, current: 1300 * MB, stat: "anon 5\ninactive_file 0" })) writeFileSync(join(MEMORY.at, `memory.${name}`), `${said}\n`);
+  // (its first bytes are enough: 36 megapixels, stored in passes)
+  const head = Buffer.alloc(33);
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 0, 0, 0, 13]).copy(head);
+  head.write("IHDR", 12);
+  head.writeUInt32BE(6000, 16);
+  head.writeUInt32BE(6000, 20);
+  head.set([8, 6, 0, 0, 1], 24);
+  head.writeUInt32BE(zlibCrc32(head.subarray(12, 29)), 29);
+  const w = world(t);
+  await assert.rejects(add(w, person(), { photo: b64(head) }), (error) => {
+    assert.deepEqual([error.status, error.code, error.message], [503, "busy", "This server has too little free memory for this photo right now. A smaller one may work."]);
+    return true;
+  });
+  assert.equal(w.photos.stored.size, 0);
 });
 
 test("who may add: the slate's editors only, the same check as every other write", async (t) => {

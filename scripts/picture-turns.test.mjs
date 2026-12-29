@@ -91,6 +91,34 @@ test('one the server has no memory for holds up nobody, and is told so though ot
   assert.deepEqual(order, ['b', 'a'])
 })
 
+test('one that found no memory says whether another was being read', async () => {
+  const why = (error) => [error.code, !!error.noRoom]
+  const line = turns({ large: 60, spare: () => 50, checkMs: 5, aloneMs: 40, waitMs: 1000 })
+  const heavy = (who) => line({ who, need: 80 }, () => assert.fail('it never ran')).catch(why)
+  assert.deepEqual(await heavy('a'), ['busy', true], 'alone')
+  assert.deepEqual(await Promise.all(['a', 'b', 'c'].map(heavy)), Array(3).fill(['busy', true]), 'several, and none is read')
+  // another is being read until its wait is over
+  const one = turns({ large: 60, spare: () => 50, checkMs: 5, aloneMs: 40 })
+  let end
+  const reading = () => new Promise((done) => { end = done })
+  const first = one({ who: 'a', need: 10 }, reading)
+  assert.deepEqual(await one({ who: 'b', need: 80, waitMs: 30 }, () => assert.fail('it never ran')).catch(why), ['busy', false])
+  end()
+  await first
+  // another is read beside it when its time without room is over
+  const two = turns({ running: 2, large: 60, spare: () => 50, checkMs: 5, aloneMs: 60, waitMs: 1000 })
+  const from = Date.now()
+  const said = two({ who: 'b', need: 80 }, () => assert.fail('it never ran')).catch(why)
+  await later(20)
+  const other = two({ who: 'a', need: 10 }, reading)
+  await later(60)
+  await two({ who: 'c', need: 1 }, () => {}) // (whoever comes has the line looked at)
+  assert.deepEqual(await said, ['busy', false])
+  assert.ok(Date.now() - from < 900, 'not for having waited too long')
+  end()
+  await other
+})
+
 test('no more of one person at once than atOnce, and others go meanwhile', async () => {
   const line = turns({ running: 10, atOnce: 2 })
   let mine = 0, most = 0

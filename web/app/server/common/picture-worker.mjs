@@ -170,6 +170,6 @@ export async function drawPicture(bytes, { who, waitMs, timeoutMs = PICTURE_LIMI
     return await inTurn(0, 1)
   } catch (error) {
     if (error.alone) throw tooMuch()
-    throw error.code === 'busy' ? new PictureError('busy', error.message) : error.spent ? tooMuch() : error
+    throw error.code === 'busy' ? Object.assign(new PictureError('busy', error.message), { noRoom: !!error.noRoom }) : error.spent ? tooMuch() : error
   }
 }

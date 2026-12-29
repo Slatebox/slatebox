@@ -21,7 +21,7 @@ export class BusyError extends Error {
  * may take together; one that needs more even alone is refused, its error .alone. large: work that needs more than this never starts as it comes in, for others may be coming with it: it
  * waits checkMs, and then until the server really has that much left (spare, asked every checkMs):
  * others go meanwhile, and past aloneMs without room it is busy. One that would have none on a server at rest (atRest) is
- * refused at once, .alone.
+ * refused at once, .alone. noRoom on the error: the wait ended for want of memory, with nothing being read meanwhile.
  */
 export function turns({ running = 1, atOnce = Infinity, each = {}, all = {}, waitMs = 60_000, room = Infinity, copies = 1, large = Infinity, spare = spareBytes, checkMs = 200, aloneMs = 5000, atRest = () => Infinity, holdMs = 10_000 } = {}) {
   const lines = new Map() // who → what they have waiting, in order; the person whose turn comes next is first
@@ -49,7 +49,7 @@ export function turns({ running = 1, atOnce = Infinity, each = {}, all = {}, wai
     for (const [who, { waiting }] of [...lines]) for (const entry of [...waiting]) {
       if (entry.need <= large || entry.fresh || !fits(entry)) continue
       if (entry.need <= left()) entry.since = null
-      else if (Date.now() - (entry.since ??= Date.now()) >= aloneMs) leave(who, entry)
+      else if (Date.now() - (entry.since ??= Date.now()) >= aloneMs) leave(who, entry, { noRoom: free === running })
       else giveBack()
     }
   }
@@ -107,7 +107,7 @@ export function turns({ running = 1, atOnce = Infinity, each = {}, all = {}, wai
     if (now.get(who) > 1) now.set(who, now.get(who) - 1)
     else now.delete(who)
   }
-  function leave(who, entry) {
+  function leave(who, entry, why = {}) {
     const line = lines.get(who)
     const at = line ? line.waiting.indexOf(entry) : -1
     if (at < 0) return
@@ -117,7 +117,7 @@ export function turns({ running = 1, atOnce = Infinity, each = {}, all = {}, wai
     add(total, entry.size, -1)
     hand.files -= entry.size.bytes * copies
     clearTimeout(entry.timer)
-    entry.refuse(new BusyError())
+    entry.refuse(Object.assign(new BusyError(), why))
   }
 
   /**

@@ -75,7 +75,7 @@ export async function cleanPhoto(bytes, { limits = PHOTO_CLEAN_LIMITS, kinds = P
     const png = out.format === 'png'
     return { bytes: out.data, width: out.width, height: out.height, type: png ? 'image/png' : 'image/jpeg', ext: png ? 'png' : 'jpg' }
   } catch (error) {
-    if (error?.code === 'busy') throw new PhotoRefused(503, 'busy', 'Too many photos are being added right now. Try again shortly.')
+    if (error?.code === 'busy') throw Object.assign(new PhotoRefused(503, 'busy', 'Too many photos are being added right now. Try again shortly.'), { noRoom: !!error.noRoom })
     if (error?.code === 'too-many-pixels') throw new PhotoRefused(413, 'photo_too_large', error.stored ? 'That photo has too many pixels to read the way it is stored. Send a smaller one.' : 'That photo has too many pixels. Send one under 40 megapixels.')
     if (error?.code !== 'unreadable') throw new PhotoRefused(503, 'not_read', PHOTO_FAILED_TEXT)
     throw new PhotoRefused(415, 'unsupported_photo', `That photo could not be read. ${PHOTO_TYPE_TEXT}`)
