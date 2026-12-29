@@ -12,10 +12,11 @@ import executeSlateOperations from '../../../api/client/executeSlateOperations'
 import { useBottomTurn } from '../../../api/client/bottom-popups.mjs'
 import { differWords, differing, stillWords, wordings } from '../../../api/common/design/differ.mjs'
 import { readPages } from '../../../api/common/design/pages.mjs'
+import { plainError } from '../../../api/common/plain-error.mjs'
 import { PHOTO_CARD_MOVED, WORDS_CHANGED } from '../photos/photoBus'
 
 const pagesOf = (slate) => readPages((slate?.v2 ?? slate)?.nodes?.allNodes ?? [])
-const reason = (error) => error?.reason || error?.message || 'That did not work. Try again.'
+const reason = (error) => plainError(error, 'That did not work. Try again.')
 /** The lines said alike on every page, in one step to undo. */
 async function agree(slate, pageId, lineIds, text = null) {
   const [{ agreeing }, pages] = [await import('../../../api/common/design/act.mjs'), pagesOf(slate)], page = pages.find(({ id }) => id === pageId)

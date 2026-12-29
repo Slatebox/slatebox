@@ -797,7 +797,9 @@ const ACTS = {
       if (on.lost) return { need: 'logo' }
       // (squeezed in, it would spoil both: it is left off, and talk.mjs looks whether a smaller headline would make room)
       if (on.none) return { need: 'room', say: 'There is no quiet place for your logo here, so I left it off. Take something out, or make some words smaller, and say it again.' }
-      return { ops: on.places.flatMap((one) => photosPlan([{ ...one.photo, alt: 'Logo' }], one).operations), say: `${on.say} It is “${logo.name}” from your team’s brand kit.${logo.faint ? ' It may be hard to see on that color.' : ''} For another one, press Undo and say “choose a logo file”.` }
+      // (a page out of the library is made one the canvas knows, or the logo is not found on it the next time and stays when the page is moved)
+      const stands = pages.filter(({ id }) => on.places.some((one) => one.page === id || (one.into.length && id === page.id)))
+      return { ops: [...stands.flatMap((one) => stampPage(one)), ...on.places.flatMap((one) => photosPlan([{ ...one.photo, alt: 'Logo' }], one).operations)], say: `${on.say} It is “${logo.name}” from your team’s brand kit.${logo.faint ? ' It may be hard to see on that color.' : ''} For another one, press Undo and say “choose a logo file”.` }
     }
     return { card: 'photos', props: { page: page.id, ...(input.behind && { behind: true }), ...(input.logo && { logo: true }), ...(place && { note: place.id }) } }
   },

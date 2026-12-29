@@ -17,6 +17,7 @@ import { boxOf, kindOf, readSelected, setOf, readPages, sizeWords, stampPage, th
 import { sizesRenamed } from '../../../api/common/design/piece.mjs'
 import { SIZES, SIZE_GROUPS, UNIT_NAMES, saidSize, sizeNamed, typedSize } from '../../../api/common/design/sizes.mjs'
 import { PAGE_FORMATS, fileWords } from '../../../api/common/design/page-file.mjs'
+import { plainError } from '../../../api/common/plain-error.mjs'
 import { missingPicturesWords } from '../../common/slatePicture.mjs'
 import { inSight, showPage } from '../../common/showPage.mjs'
 import { selectPage } from '../../common/addPage.mjs'
@@ -35,7 +36,7 @@ import './page-bar.css'
 
 const PHONE_KEYS = ['size', 'look', 'download']
 const TITLES = { size: 'Page size', look: 'Look', download: 'Download', more: 'Page', name: 'Page name' }
-const reason = (error) => error?.reason || error?.message || 'That did not work. Try again.'
+const reason = (error) => plainError(error, 'That did not work. Try again.')
 
 /** A size as a small outline of the page. */
 const Outline = ({ w, h }) => { const k = 20 / Math.max(w, h); return <svg viewBox="0 0 24 24" aria-hidden className="sb-page-outline"><rect x={12 - (w * k) / 2} y={12 - (h * k) / 2} width={Math.max(3, w * k)} height={Math.max(3, h * k)} rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.5" /></svg> }

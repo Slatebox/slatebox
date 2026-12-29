@@ -16,6 +16,7 @@
 // state: { choice, last } · choice: { turn, source: 'ops'|'keep'|'run'|'ready'|'drawing', phase: 'making'|'choose'|'finishing', step, items,
 //   chosen, marked (the key of the one under the ring), asked: [{ words, on: keys, all }] what was said of them meanwhile, message, yours } · last: { turn, slider, undo, others }
 import { afterOps, canvasOf, keepShown, pageCopy, rowBeside, smallPage, takesBeside } from '../../../api/common/design/shown.mjs'
+import { plainError } from '../../../api/common/plain-error.mjs'
 import { byHand, matchDesignAction, runDesignAction, sentencesFor } from '../../../api/common/design/actions.mjs'
 import { boxOf, optionsOf, pageSized, readPages, readSelected, setOf, sizeWords, spoken, wordAt, wordsOf } from '../../../api/common/design/pages.mjs'
 import { asksChange, doorAsk, paletteWords, startAsk } from '../../../api/common/design/say.mjs'
@@ -75,6 +76,12 @@ const CARD_SAYS = { photos: 'Choose the photo.', pictures: 'These are free to us
 const eitherOf = (count) => { const said = NTH.slice(0, count).map((n) => `“the ${n} one”`); return `${said.slice(0, -1).join(', ')} or ${said.at(-1)}` }
 const several = (list) => (list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0])
 const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms) })
+
+// a plan that names a page, for host.prepare: with it the engine's design part comes
+const ON_A_PAGE = { operations: [{ kind: 'add_nodes', count: 1, style: { design: { page: 'page' } } }] }
+
+/** Offline, or a page from before a release. The conversation puts Try again under it. */
+export const NOT_HERE = 'I couldn’t load what this needs, so nothing changed. Check your connection and try again. If it happens again, reload the page.'
 
 export function createDesignTalk(host) {
   const memory = host.memory ?? {}
@@ -415,7 +422,7 @@ export function createDesignTalk(host) {
         if (now.canvas && now.n) setChoice({ ...choice, step: now.step, items: [{ ...choice.items[0], ...runItem(now, 0), name: choice.items[0].name, ...(choice.items[0].made && { nodes: choice.items[0].nodes, small: choice.items[0].small }) }] })
         else setChoice({ ...choice, step: now.step })
         const { turn: asked } = choice
-        if (!now.running) keepRun(choice.items[0], choice).then(({ reply }) => host.say(asked, reply), (error) => host.say(asked, words(error)))
+        if (!now.running) keepRun(choice.items[0], choice).then(({ reply }) => host.say(asked, reply), (error) => host.say(asked, plainError(error)))
         return
       }
       const phase = now.running && now.state !== 'choose' ? 'making' : 'choose'
@@ -423,7 +430,7 @@ export function createDesignTalk(host) {
       catchUp().catch(() => {})
       if (lands && !now.running && items.length === 1 && phase === 'choose') {
         landing = keepRun(items[0], choice, { byItself: true })
-        landing.then(({ reply }) => host.say(turn, reply), (error) => host.say(turn, words(error)))
+        landing.then(({ reply }) => host.say(turn, reply), (error) => host.say(turn, plainError(error)))
       } else if (items.length && phase === 'choose') host.say(turn, [extra, chooseWords(items), logo ? LOGO : ''].filter(Boolean).join(' '))
       if (!now.running) watch = null
     } })
@@ -477,7 +484,6 @@ export function createDesignTalk(host) {
     tell()
     return { reply: say, attach: { type: 'design' } }
   }
-  const words = (error) => error?.reason || error?.message || 'That could not be done. Try again.'
 
   /** One of them, chosen by a press, its number or its name. then: what else they said ("in green"), done right after. */
   async function pick(key, { turn = choice?.turn, then = null } = {}) {
@@ -934,14 +940,21 @@ export function createDesignTalk(host) {
     return { reply, attach: { type: 'intent', intent: { intent: `design.${name}`, card: CARD[name] ?? name, args } }, turn }
   }
 
+  // Many of these try a change out before it lands (afterOps: the day beside a date, what is shown to choose from), which takes the engine's
+  // design part. A design that was copied from the library has not fetched it (partSoon.mjs does, once the page is idle): every way in waits
+  // for it. Without it nothing is begun, so nothing changes and no agent is asked.
+  const first = (way) => async (...args) => {
+    try { await host.prepare?.(ON_A_PAGE) } catch (error) { console.warn('[designs] the design part did not come:', error?.message); throw new Error(NOT_HERE) }
+    return way(...args)
+  }
   return {
     /** What a page here was made from, as it is by now. */
     madeFor: (id) => madeHere.get(id) ?? null,
     /** The one under the ring, which “you choose” and “looks good” take. */
     mark: (key) => { if (choice) choice.marked = key },
-    answer, take, pick, more, undo, slide, others, ready, refused, drop: dropped, here,
+    answer: first(answer), take: first(take), pick: first(pick), more: first(more), ready: first(ready), refused: first(refused), undo, slide, others, drop: dropped, here,
     /** An action pressed on a bar that has something to choose, to wait for or to say. */
-    press: (id, input, target, turn) => doIt({ id, input, target }, here(), { turn, message: '' }),
+    press: first((id, input, target, turn) => doIt({ id, input, target }, here(), { turn, message: '' })),
     /** What the canvas draws of it, or null. */
     canvas: () => (choice?.items.length ? { ...canvasOf(choice.items, choice.phase === 'finishing' ? choice.items[0].key : null), ...(choice.yours && { yours: choice.yours }) } : null),
     /** "Keep it as it is", while one is being finished. */

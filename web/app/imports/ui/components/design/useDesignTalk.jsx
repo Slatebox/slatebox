@@ -20,6 +20,8 @@ import { PREVIEW_GONE, PREVIEW_SHOWN } from '../../../api/client/kept-view.mjs'
 import { inClear, showPage } from '../../common/showPage.mjs'
 import { boardNotes } from '../../common/boardNotes.mjs'
 import { pageMostSeen } from '../../../api/common/design/bar-place.mjs'
+import { plainError } from '../../../api/common/plain-error.mjs'
+import { partSoon } from './partSoon.mjs'
 import { useReleaseHold } from '../../../api/client/release-hold.mjs'
 import { lazyQuiet as lazy } from '../../common/guarded'
 import { pageTeam } from '../../common/page-team'
@@ -39,7 +41,6 @@ Small.what = 'The small picture'
 
 const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms) })
 const frame = () => new Promise((resolve) => { requestAnimationFrame(() => resolve()) })
-const said = (error) => error?.reason || error?.message || 'That could not be done. Try again.'
 // the last step on the slate that is open, for when Ask Slatebox is closed and opened again (talk.mjs memory)
 let kept = {}
 const memoryOf = (shareId) => (kept.shareId === shareId ? kept : (kept = { shareId, last: null }))
@@ -159,6 +160,7 @@ export default function useDesignTalk({ shareId, slateNow, readNodes, selection,
     return talk.current
   }, [shareId])
   useEffect(() => () => { talk.current?.close() }, [])
+  useEffect(() => (on ? partSoon({ nodes: () => props.current.slateNow?.()?.v2?.getAllNodes?.(), onDesign, fetch: () => SlateOperations.designReady?.() }) : undefined), [on, shareId])
   useEffect(() => {
     if (!on) return undefined
     const memory = memoryOf(shareId), wake = () => { open().then((now) => now.recall()) }
@@ -223,7 +225,7 @@ export default function useDesignTalk({ shareId, slateNow, readNodes, selection,
     try {
       const out = await work(talk.current)
       if (out?.reply) props.current.onTurn(out.turn ?? turn, { reply: out.reply, attach: { type: 'design' } })
-    } catch (error) { props.current.onTurn(turn, { reply: said(error), attach: { type: 'design' } }) } finally { setWorking(false) }
+    } catch (error) { props.current.onTurn(turn, { reply: plainError(error), attach: { type: 'design' } }) } finally { setWorking(false) }
   }
   const finishing = choice?.phase === 'finishing'
   const waiting = choice?.phase === 'making' && !choice.items.length // a design on its way, with nothing to look at yet

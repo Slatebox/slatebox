@@ -6,11 +6,12 @@ import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline'
 import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline'
 import executeSlateOperations from '../../../api/client/executeSlateOperations'
 import { waitsForPhoto } from '../../../api/common/design/empty-place.mjs'
+import { plainError } from '../../../api/common/plain-error.mjs'
 import { findingsOn } from './findings.mjs'
 
 // What the check found on a page, each with the press that puts it right (findings.mjs): under a message in Ask Slatebox, and in
 // the page bar's Download, so nobody hands a page over without having been told.
-const reason = (error) => error?.reason || error?.message || 'That did not work. Try again.'
+const reason = (error) => plainError(error, 'That did not work. Try again.')
 
 /** quiet: nothing at all when there is nothing to say (the Download panel); name: which page this is, among several. photos: false where an empty photo place is told of as the file is asked for (EmptyPhotoLine.jsx), so it is not said twice. */
 export default function PageFindings({ slate, pageId, quiet: calm = false, name = null, photos = true }) {

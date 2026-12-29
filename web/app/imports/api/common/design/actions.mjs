@@ -1,5 +1,6 @@
 // What the table of design actions (table.mjs) does with a sentence, a press or an agent's answer: one reading, one run, and what is
 // offered for what is selected. Loaded once a slate has a page or a design is asked for.
+import { readableFont } from '../offered-font.mjs'
 import { act } from './act.mjs'
 import { readAsk } from './say.mjs'
 import { nextPage } from './next-page.mjs'
@@ -12,12 +13,17 @@ export { DESIGN_ACTIONS, actionOf }
 /** The action a sentence plainly asks for: { id, input, target } or null, when the agent should read it (say.mjs). */
 export const matchDesignAction = (text, ctx) => readAsk(text, ctx)
 
+// (a new line takes the font of the words beside it: a design in the library has its fallbacks written in, and a plan takes a font's name)
+const named = (ops) => ops.map((op) => {
+  const at = ['style', 'changes'].find((key) => op[key]?.fontFamily)
+  return at ? { ...op, [at]: { ...op[at], fontFamily: readableFont(op[at].fontFamily) } } : op
+})
 /** One action on a slate, by the same call for a press, a sentence and an agent (act.mjs). `lands` is always said. */
 export function runDesignAction(id, input, ctx) {
   const known = actionOf(id)
   const out = known ? act(id, input ?? {}, ctx) : null
   if (!out) return null
-  return { ...out, id, lands: out.takes ? 'takes' : out.ops ? out.lands ?? 'now' : out.card ? 'card' : out.lands ?? known.lands }
+  return { ...out, ...(out.ops && { ops: named(out.ops) }), ...(out.plans && { plans: out.plans.map(named) }), ...(out.takes && { takes: out.takes.map((take) => (take.ops ? { ...take, ops: named(take.ops) } : take)) }), id, lands: out.takes ? 'takes' : out.ops ? out.lands ?? 'now' : out.card ? 'card' : out.lands ?? known.lands }
 }
 
 // ---- what is offered to press ----------------------------------------------------------------------------------------

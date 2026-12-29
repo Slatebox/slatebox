@@ -1,8 +1,9 @@
 // The Swap panel's state: what was there before beside what it could be, and which of the two the page shows. Every press is here
 // and nothing of the page is: what draws, asks and saves comes in as `host`, so the tests press the same buttons.
 import { SWAP_SAYS, SWAP_WORDS, swapBack, swapEnd, swapSaid } from '../../../api/common/design/swap.mjs'
+import { plainError } from '../../../api/common/plain-error.mjs'
 
-const said = (error) => error?.reason || error?.message || SWAP_SAYS.none
+const said = (error) => plainError(error, SWAP_SAYS.none)
 const WAIT = 1000
 /** More than this many misses in a row and the page stops asking. */
 const LOST = 8

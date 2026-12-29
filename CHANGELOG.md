@@ -46,6 +46,9 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ### Fixed
 
+- **A design from the library takes what you ask for the first time.** On one you had just copied, "add a line that says Doors open at 9",
+  "make it A5" and about one request in four ended in a technical message and changed nothing. They work now, and a new line takes the font of
+  the words beside it. When something can't be loaded you read that in plain words with **Try again**, and nothing changes.
 - **When Slatebox can't make an API token, you see why.** The reason stood at the top of the page, far above the button.
 - **Restoring a signed-off version leaves the questions people sent as they are now.** It brings none back that it left out, and takes none away.
 - **The code is in sight the moment you let people join.** After **Present ▾ › Let people join** the card with the QR code is drawn beside your

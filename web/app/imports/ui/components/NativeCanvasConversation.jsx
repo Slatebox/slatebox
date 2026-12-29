@@ -101,6 +101,7 @@ import {focusChatBox} from './presence/agentDetailsFocus.mjs'
 import { lazyInside as lazy } from '../common/guarded'
 import { plainColor } from '../../api/common/svg-values.mjs'
 import { HISTORY_KEPT_HERE, ownerOf, wordsBelong } from '../../api/common/clear-browser-storage.mjs'
+import { plainError } from '../../api/common/plain-error.mjs'
 
 // The library (a view inside this conversation) and its cards: the library chunk, loaded on demand.
 // What stands in the tray under the message box: loaded the first time it is open.
@@ -770,9 +771,9 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
           const signIn=Boolean(e.details?.signIn)
           if(signIn && !outside) setText(now=>now.trim() ? now : shown)
           if(revising && !outside) setText(now=>now.trim() ? now : shown)
-          tell({reply:revising ? PANE_WORDS.notChanged(e.reason || e.message || '') : e.reason || e.message || 'That did not work.',failed:true,...(signIn ? {signIn} : {next:{kind:'retry'}})})
+          tell({reply:revising ? PANE_WORDS.notChanged(plainError(e,'')) : plainError(e),failed:true,...(signIn ? {signIn} : {next:{kind:'retry'}})})
         }
-        return {text:e.reason || e.message || 'That did not work.',ok:false}
+        return {text:plainError(e),ok:false}
       }
     }
     finally {if(turn===asked.current) {inFlight.current=false;setBusy(null)}}
@@ -842,8 +843,8 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       // Keep can never take it now: its card says why, and stays, to be made again or changed in other words
       const why=keepProblem(e)
       if(why) {setStale(why);inFlight.current=false;setBusy(null);return {text:staleSaid(why),ok:false}}
-      setError(e.reason || e.message)
-      inFlight.current=false;setBusy(null);return {text:e.reason || e.message || 'That could not be kept.',ok:false}}
+      setError(plainError(e))
+      inFlight.current=false;setBusy(null);return {text:plainError(e,'That could not be kept.'),ok:false}}
     finally {keepAsked.current=false}
   }
   // What is on the slate now: said, and drawn here as the server saved it. byItself: nobody pressed Keep for it (land).
@@ -934,7 +935,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       await withPreview(shareId,draft,()=>Meteor.callAsync(draft.via+'.unrevise',shareId,draft.id))
       setDraft(d=>({...d.before,message:d.message,turn:d.turn,revised:true,change:PANE_WORDS.undone,before:null}))
       return replyAnswer(PANE_WORDS.undone)
-    } catch(e) {setError(e.reason || e.message);return {text:e.reason || e.message || 'That could not be undone.',ok:false}}
+    } catch(e) {setError(plainError(e));return {text:plainError(e,'That could not be undone.'),ok:false}}
     finally {inFlight.current=false;setBusy(null)}
   }
   // A preview as a voice session's agent hears it: what the screen shows under "Review the preview".

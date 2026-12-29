@@ -26,6 +26,7 @@ import { useReleaseHold } from '../../../api/client/release-hold.mjs'
 import { askForPhotos } from '../photos/photoBus'
 import { canCutOut } from '../../../api/common/design/cutout.mjs'
 import { cutOutHere } from '../../../api/common/design/parts.mjs'
+import { plainError } from '../../../api/common/plain-error.mjs'
 import { openCutOut } from './cutout/cutoutBus.mjs'
 import { deleteNotes } from '../stylebar/deleteNotes.mjs'
 import { SWAP_EVENT, swapAsked } from './swapBus'
@@ -45,7 +46,7 @@ CropBar.what = ShapeRow.what = 'Crop'
 const crops = new WeakMap()
 const cropOf = (v2) => { if (!crops.has(v2)) crops.set(v2, { was: null, gave: null, changing: false, last: null }); return crops.get(v2) }
 
-const reason = (error) => error?.reason || error?.message || 'That did not work. Try again.'
+const reason = (error) => plainError(error, 'That did not work. Try again.')
 
 export default function ThingBar({ slate, nodes, mode, layer, barRef, noteRect, phoneSheet, setPhoneSheet, onAsk, canAsk, onReady, fallback = null }) {
   const v2 = slate?.v2 ?? slate
