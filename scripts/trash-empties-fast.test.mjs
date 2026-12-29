@@ -354,6 +354,22 @@ test('a photo an agent suggested goes three days after its slate is deleted for 
   }
 })
 
+test('a photo no suggestion names any more waits no longer: one the agent replaced, one kept on the slate, and a deletion that stopped half way', async () => {
+  const { releaseUploads } = await import(`${app}/upload-removal.js`)
+  const DAY = 86_400_000, key = (n) => `2026/12/24/u_anaanaanaanaanaan_suggest000000000${n}.png`
+  meteor.resetDb()
+  await db.users.insertOne({ _id: 'ana', teams: [], profile: { firstName: 'Ana' } })
+  // the second photo was kept: it is a note, and the suggestion that brought it is no longer there
+  const slate = { _id: 'sug', shareId: 'sug-share', userId: 'ana', options: { name: 'S' }, nodes: [{ options: { id: 'n', image: `/files/${key(2)}` } }] }
+  await db.slates.insertOne(slate)
+  const from = Date.now()
+  for (const n of [1, 2]) await releaseUploads([key(n)], { notBefore: from + 8 * DAY, suggestedOn: 'sug' })
+  await real.put(slate)
+  await real.purgeAll(ana)
+  const due = (await db.uploadRemovals.find({}).toArray()).map((row) => [row._id.split(':')[0], row.key, Math.round((row.dueAt - from) / DAY * 10) / 10])
+  assert.deepEqual(due.sort(), [['gone', key(2), 3], ['suggested', key(1), 3], ['suggested', key(2), 3]])
+})
+
 test('the slates\' pictures are queued together before their rows go; when they can\'t be, the slate stays to be tried again', async () => {
   meteor.resetDb()
   await db.users.insertOne({ _id: 'ana', teams: [], profile: { firstName: 'Ana' } })

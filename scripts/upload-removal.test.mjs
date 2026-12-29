@@ -1028,10 +1028,10 @@ test("removing the suggestions of deleted slates releases the files they name, o
   w.clock.t += GRACE_MS;
   await w.removal.sweep();
   assert.deepEqual([...w.bucket.objects], [other]);
-  // nothing named: nothing released
+  // nothing named: told so, with no file, so that what was suggested there before waits no longer than the slate's pictures
   const none = [];
   await removeSuggestionsOn(["bobSlate"], { suggestions: memoryCollection(), controls, release: async (keys) => { none.push(keys); } });
-  assert.deepEqual(none, []);
+  assert.deepEqual(none, [[]]);
 });
 
 // ---- the indexed reference check (speed P1-2, 2026-12-14) ------------------------------------------------------------

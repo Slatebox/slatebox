@@ -234,7 +234,8 @@ export function withOwnGhosts(slate, actions) {
  * left to keep or undo on a slate that is gone, and a waiting photo's address would otherwise hold
  * its file in the store until the suggestion expired (upload-removal.mjs reads suggestions).
  * suggestions, controls: MongoDB driver collections (agentSuggestions, agentSlateControls).
- * release: optional (keys) -> the upload-removal queue. The files the removed suggestions name are
+ * release: optional (keys) -> the upload-removal queue, told also when they name none (what was suggested there before may
+ * still wait: a photo the agent replaced, a removal that stopped half way). The files the removed suggestions name are
  * released: a waiting photo was never on the slate, so the slate's own release does not name it, and
  * without this its file stays in the store with nothing pointing at it. A release that fails never
  * stops the removal (releaseUploads never throws).
@@ -249,7 +250,7 @@ export async function removeSuggestionsOn(slateIds, { suggestions, controls, rel
   }
   const result = await suggestions.deleteMany({ slateId: { $in: ids } })
   await controls.deleteMany({ _id: { $in: ids } })
-  if (keys.size) await release([...keys])
+  if (typeof release === 'function') await release([...keys])
   return { removed: result?.deletedCount || 0 }
 }
 
