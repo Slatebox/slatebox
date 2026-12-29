@@ -22,6 +22,8 @@ const sidesOf = ({ w, h }) => { const air = w * 0.05; return { all: [{ left: 0, 
 const NARROW = 0.85, LOW = 28, SIDES = 0.9
 /** A wide video is watched on a computer or a television too: words this high, in its own pixels, are read there. (A phone in the hand asks for more: SMALL.) */
 const SMALL_WIDE = 14
+/** In 3D in a tall video a step's own words grow until the smallest line of them is this high, or until their frame has the picture's width. */
+const LINE = 28
 
 /**
  * deck: as Present plays it; notes: the slate's; told: what is said of each step, or null; solid: whether 3D is shown here
@@ -54,8 +56,18 @@ export function laidFor({ deck: written, notes, told: spoken = null, timetable =
     const away = cutBy({ x: box.x + box.width / 2 - wide / 2, y: box.y - begins / scale, width: wide, height: page.h / scale }, box, new Set((step.lit ?? step.nodeIds ?? []).map(String)), hidden, all)
     return { ...step, hide: [...(step.hide ?? []), ...away], aside: [...(step.aside ?? []), ...away], camera: { ...step.camera, whole: true }, phone: { ...step.phone, fill: SIDES, box: { ...box, height: (below * SIDES) / scale } } }
   }
-  const filmed = (step, k) => (over[k] ? over[k] : laid(step) ? own(step) : hasLine(k) || narrow || step.camera?.cover ? step : { ...step, camera: { ...step.camera, whole: true, fill: (step.camera?.fill ?? 0.94) * AIR } })
+  // (their frame is fitted by its height, for the drawing has its room under them: that alone leaves a source under a title too small to read)
+  const larger = (step, k) => {
+    const { box, place } = step.phone ?? {}, own = (step.own ?? []).map((id) => all.find((note) => note.id === String(id))).filter((note) => note?.text && place?.[note.id])
+    if (!box || !own.length) return step
+    const scale = page.h / settledView(stepForScreen(step, page), { aspect: page.w / page.h, height: page.h, inset, over: heads[k], calm: true }).height
+    const grows = Math.min(LINE / (Math.min(...own.map(({ font }) => font)) * scale * by), page.w / (box.width * scale))
+    return grows > 1.01 ? { ...step, phone: { ...step.phone, box: { x: box.x + (box.width * (1 - 1 / grows)) / 2, y: box.y, width: box.width / grows, height: box.height / grows } } } : step
+  }
+  const filmed = (step, k) => (over[k] ? over[k] : laid(step) ? own(step) : shape === 'tall' && scened(step) ? larger(step, k) : hasLine(k) || narrow || step.camera?.cover ? step : { ...step, camera: { ...step.camera, whole: true, fill: (step.camera?.fill ?? 0.94) * AIR } })
   const heads = steps.map((step, k) => (laid(step) && !(top && hasLine(k)) ? HEAD : top ? headOf(k) : narrow ? clear.top : 0))
+  // (the camera keeps 70 clear by itself, for a bar that is not here)
+  const inset = Math.max(0, Math.round(Math.max(room, narrow ? foot : 0) - BARS))
   const least = narrow ? SMALL : SMALL_WIDE
   const played = steps.map(filmed), sizes = new Map(all.map((note) => [note.id, note])), seen = played.map((step, k) => (lines[k].written || timetable ? [] : saidBy(steps[k], notes).map((one) => ({ ...one, small: smallOn(step, one.id, k) }))))
   /** Whether a note's words are too small to read at a step. (In 3D as large as they can be there; a step's own words are its title, and laid out to be read.) */
@@ -77,8 +89,7 @@ export function laidFor({ deck: written, notes, told: spoken = null, timetable =
   return {
     steps, from, lifts: steps.map(scened), lines, reads, narrow, page, by, room, large, small: made.small, deck: { ...written, steps: played },
     footOf: (text) => (top ? page.h - clear.top - highOf(text) : foot),
-    // (the camera keeps 70 clear by itself, for a bar that is not here)
-    inset: Math.max(0, Math.round(Math.max(room, narrow ? foot : 0) - BARS)),
+    inset,
     // (in 3D a number beside the subject can lie across the edge of a narrow picture: half a word is worse than none, so it steps aside)
     covers: narrow ? sidesOf(page) : null, words: narrow || top ? heads : null,
   }

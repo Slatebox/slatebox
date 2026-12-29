@@ -12,6 +12,8 @@ import { drawnDeck } from '../web/app/server/library/catalog-decks.mjs'
 import { playerSlateCopy } from '../web/app/server/methods/presentationDeck.mjs'
 import { LIBRARY_TALKS } from '../web/app/imports/api/common/library-talks/index.mjs'
 import { CATALOG_DECKS } from '../web/app/imports/api/common/library-decks/index.mjs'
+import { settledView, stepForScreen } from '../web/app/imports/ui/components/presentations/presentationCamera.mjs'
+import { laidFor } from '../web/app/imports/ui/components/presentations/video/room.mjs'
 import { thingsOf } from '../web/app/imports/ui/components/presentations/sceneFrame.mjs'
 
 const OUT = process.env.FILM_WHOLE_OUT, SHAPES = ['wide', 'tall', 'square']
@@ -53,6 +55,24 @@ function tower() {
 const AIR = 0.004, isIn = (r) => r.left >= -AIR && r.right <= 1 + AIR && r.top >= -AIR && r.bottom <= 1 + AIR
 /** Steps that say themselves what a phone shows of them (kit.mjs phoneSee): that, and no more, is what a tall video of them is about. */
 const TALL = { 'what-we-grow-in-2027': { 1: /^bed-q[23]$/, 8: /^bed-q[23]$/ } }
+test('in 3D in a tall video a phone in the hand reads every line over the drawing: 28 pixels of 1080 at least, and none runs out of the picture', () => {
+  const pen = { font: '', measureText: (text) => ({ width: String(text).length * 9 }) }
+  let lines = 0
+  for (const entry of [...LIBRARY_TALKS, ...CATALOG_DECKS]) {
+    const { deck, slateJSON } = drawn(entry), notes = (typeof slateJSON === 'string' ? JSON.parse(slateJSON) : slateJSON).nodes, by = new Map(notes.map(({ options }) => [String(options.id), options]))
+    const { page, by: pixels, inset, words, steps, lifts, deck: { steps: played } } = laidFor({ deck, notes, told: null, pen }, 'tall')
+    for (const [k, step] of played.entries()) if (lifts[k]) {
+      const view = settledView(stepForScreen(step, page), { aspect: page.w / page.h, height: page.h, inset, over: words[k], calm: true })
+      for (const id of (steps[k].own ?? []).map(String).filter((one) => step.phone.place[one] && /\p{L}/u.test(by.get(one).text))) {
+        const { fontSize, width } = by.get(id), { x } = step.phone.place[id]; lines += 1
+        assert.ok((fontSize * page.h * pixels) / view.height >= 27.9, `${entry.slug}, step ${k}: ${by.get(id).text} is ${(fontSize * page.h * pixels) / view.height} high`)
+        assert.ok(x >= view.x - 1 && x + width <= view.x + view.width + 1, `${entry.slug}, step ${k}: ${by.get(id).text} runs out of the picture`)
+      }
+    }
+  }
+  assert.ok(lines >= 90, `${lines}`)
+})
+
 const skip = missing, told = []
 let site = null, tab = null
 before(async () => {
