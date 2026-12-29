@@ -2,9 +2,10 @@
 // lines, and the answer names it and who commented. A person's own Undo works as always and says it. (Before, the note went, and the comment stood on nothing.)
 // Run: node --import ./scripts/one-engine.mjs --test scripts/undo-comments.test.mjs
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { find, ids, letEditDirectly, lines, redo, sync, text, undo, without, world } from "./import-undo-world.mjs";
-import { commentsList, commentsResolve } from "../web/app/server/actions/comments.mjs";
+import { find, ids, letEditDirectly, lines, person, redo, sync, text, undo, without, world } from "./import-undo-world.mjs";
+import { commentsList, commentsRemove, commentsResolve } from "../web/app/server/actions/comments.mjs";
 import { slatesUndo } from "../web/app/server/actions/slate-undo.mjs";
 import { createNoteWordsKeeper } from "../web/app/server/common/note-words-kept.mjs";
 import { matchFacilitationIntent as matchChatIntent } from "../web/app/imports/api/common/chat-intents/facilitation-match.mjs";
@@ -16,7 +17,8 @@ async function commented(t, ...notes) {
   const w = world(t), rows = [];
   const on = { rows, add: (nodeId, more = {}) => rows.push({ nodeId, createdByUserId: "ben", createdByUserName: "Ben", text: "Why?", resolved: false, ...more }), clear: () => { rows.length = 0; } };
   notes.forEach((id) => on.add(id));
-  w.deps.comments = { list: async ({ slateId }) => (slateId === w.slate("demo")._id ? [...rows] : []) };
+  // (a reader's list is cut at 500, as there)
+  w.deps.comments = { list: async ({ slateId, unresolved, all = false }) => (slateId === w.slate("demo")._id ? rows.filter((row) => !unresolved || !row.resolved).slice(0, all ? undefined : 500) : []) };
   const agent = await w.principalFor(["slates:read", "slates:write"]);
   return { w, agent, on };
 }
@@ -132,32 +134,160 @@ const guess = (cards, notes = null) => ({ revision: 1, model: { kind: "workshop"
   behaviour: { version: 1, rev: 1, rules: notes ? [{ id: "r", kind: "reveal", on: true, severity: "warn", set: { by: "own", at: "2026-12-01T00:00:00.000Z", via: "canvas" }, after: "answer", notes }] : [] },
 } } });
 
-test("a comment keeps what its note said when a save takes the note away; phones' answers and a quiz leave nothing", async () => {
-  const told = [], on = ["gone", "bubble", "rr1234567-1", "stays"];
-  const keep = createNoteWordsKeeper({ comments: { distinct: async () => on, updateMany: async (which, change) => { told.push([which.nodeId, change.$set.noteWords]); } } });
-  const note = (id, text, more) => ({ options: { id, text, ...more } });
-  const slate = { _id: "s", nodes: [note("gone", "  Ask\nlegal "), note("bubble", "x", { isComment: true }), note("rr1234567-1", "My answer"), note("stays", "Here"), note("quiet", "No comment")] };
-  await keep({ kind: "saved", slate, set: { nodes: [note("stays", "Here")] } });
-  assert.deepEqual(told, [["gone", "Ask legal"]]);
-  await keep({ kind: "saved", slate, set: { name: "Other" } });
-  await keep({ kind: "saved", slate, set: { nodes: [note("stays", "Here")], creative: guess([{ id: "gone", label: "Ask legal", laneId: "tray" }]) } });
-  await keep({ kind: "saved", slate: { ...slate, creative: guess([], ["stays"]) }, set: { nodes: [] } });
-  assert.equal(told.length, 1, "nothing went; a note that became a card; a quiz");
+/** What the keeper asks of the comments' collection: distinct, and updateMany of one note's, unless a newer save wrote them ($not, $gt). */
+function commentRows(rows) {
+  return {
+    rows,
+    distinct: async (key, { slateId }) => [...new Set(rows.filter((row) => row.slateId === slateId).map((row) => row[key]))],
+    async updateMany({ slateId, nodeId, noteWordsAt }, { $set = {}, $unset = {} }) {
+      for (const row of rows.filter((one) => one.slateId === slateId && one.nodeId === nodeId && !(noteWordsAt && one.noteWordsAt > noteWordsAt.$not.$gt))) {
+        Object.assign(row, $set);
+        for (const key of Object.keys($unset)) delete row[key];
+      }
+    },
+  };
+}
+
+/** The comments as they are stored, and the slate's saves told to them, each a revision on: went(notes after) and who said what is kept. */
+async function told(...nodeIds) {
+  const comments = commentRows(nodeIds.map((nodeId) => ({ _id: `c-${nodeId}`, slateId: "s", nodeId, text: "Why?" })));
+  const keep = createNoteWordsKeeper({ comments, onError: (error) => { throw error; } });
+  let slate = { _id: "s", nodes: [] }, revision = 0;
+  const save = async (nodes, more = {}) => { const set = { nodes, ...more }; await keep({ kind: "saved", slate, set, revision: ++revision }); slate = { ...slate, ...set }; };
+  const words = async () => Object.fromEntries(comments.rows.filter((row) => "noteWords" in row).map((row) => [row.nodeId, row.noteWords]));
+  return { comments, keep, save, words, of: () => slate };
+}
+const noted = (id, text, more) => ({ options: { id, text, ...more } });
+
+test("a comment keeps what its note said when a save takes the note away; phones' answers, a card and a quiz leave nothing", async () => {
+  const { save, words } = await told("gone", "bubble", "rr1234567-1", "stays", "card");
+  const stays = noted("stays", "Here");
+  await save([noted("gone", "  Ask\nlegal "), noted("bubble", "x", { isComment: true }), noted("rr1234567-1", "My answer"), stays, noted("quiet", "No comment"), noted("card", "A card soon")]);
+  await save([stays], { creative: guess([{ id: "card", label: "A card soon", laneId: "tray" }]) });
+  assert.deepEqual(await words(), { gone: "Ask legal" });
+  await save([stays, noted("gone", "Again")], { creative: guess([], ["stays"]) });
+  await save([]);
+  assert.deepEqual(await words(), {}, "a board that keeps notes back leaves none");
 });
 
-test("the list says to a person that a comment's note was deleted, and what it said; an agent's answer is as it was", async () => {
-  const rows = [{ _id: "k1", nodeId: "gone", noteWords: "Ask legal", text: "Why?", createdByUserId: "ben", createdByUserName: "Ben" }, { _id: "k2", nodeId: "here", noteWords: "old", text: "Ok" }];
-  const deps = { comments: { list: async () => rows, left: async ({ nodeId }) => rows.filter((row) => row.nodeId === nodeId).length, resolve: async () => 1 } }, resource = { _id: "s", nodes: [{ options: { id: "here", text: "Here" } }] };
-  const read = async (kind) => (await commentsList.handler({ kind, userId: "ada" }, {}, { deps, resource })).comments;
-  const [first, second] = await read("person");
-  assert.deepEqual([first.noteGone, first.noteWords, "noteGone" in second, "noteWords" in second], [true, "Ask legal", false, false]);
-  assert.ok((await read("agent")).every((row) => !("noteGone" in row) && !("noteWords" in row)));
-  const [asCard] = (await commentsList.handler({ kind: "person", userId: "ada" }, {}, { deps, resource: { ...resource, creative: guess([{ id: "gone", label: "Ask legal", laneId: "tray" }]) } })).comments;
+test("the words go again as soon as the note is back, and one that is emptied and then deleted leaves none", async () => {
+  const { save, words } = await told("door");
+  await save([noted("door", "Door code 4471")]);
+  await save([]);
+  assert.deepEqual(await words(), { door: "Door code 4471" });
+  await save([noted("door", "Door code 4471")]);
+  assert.deepEqual(await words(), {}, "the note is back");
+  await save([noted("door", "")]);
+  await save([]);
+  assert.deepEqual(await words(), {}, "emptied, then deleted");
+});
+
+test("an older save told late writes over nothing a newer one said", async () => {
+  const { comments, keep, words } = await told("door");
+  const full = { _id: "s", nodes: [noted("door", "Door code 4471")] }, empty = { _id: "s", nodes: [noted("door", "")] };
+  await keep({ kind: "saved", slate: empty, set: { nodes: [] }, revision: 9 });
+  await keep({ kind: "saved", slate: full, set: { nodes: [] }, revision: 5 });
+  assert.deepEqual(await words(), {});
+  assert.equal(comments.rows[0].noteWordsAt, 9);
+});
+
+const GONE = { _id: "k1", nodeId: "gone", noteWords: "Ask legal", text: "Why?", createdByUserId: "ben", createdByUserName: "Ben" }, HERE = { _id: "k2", nodeId: "here", noteWords: "old", text: "Ok", createdByUserId: "ben" };
+function listed(more = {}) {
+  const rows = [GONE, HERE], removed = [];
+  const deps = { comments: { list: async () => rows, get: async ({ commentId }) => rows.find((row) => row._id === commentId), left: async ({ nodeId }) => rows.filter((row) => row.nodeId === nodeId).length, resolve: async () => 1, remove: async ({ commentId }) => { removed.push(commentId); return 1; } }, mayRemoveOthersComments: async () => false };
+  const resource = { _id: "s", shareId: "s", nodes: [{ options: { id: "here", text: "Here" } }], ...more };
+  const who = (kind, extra = {}) => ({ kind, userId: "ada", ...extra });
+  const read = async (principal, canEdit = true) => (await commentsList.handler(principal, {}, { deps, resource, access: { canEdit } })).comments;
+  const remove = (principal, commentId, canEdit = true) => commentsRemove.handler(principal, { commentId }, { deps, resource, access: { canEdit }, now: () => Date.now() });
+  return { rows, removed, deps, resource, who, read, remove };
+}
+
+test("whoever may edit the slate reads what a comment's deleted note said; everybody else only that it was deleted; an agent's answer is as it was", async () => {
+  const { deps, resource, who, read } = listed();
+  const [first, second] = await read(who("person"));
+  assert.deepEqual([first.noteGone, first.noteWords, first.removable, "noteGone" in second, "noteWords" in second, "removable" in second], [true, "Ask legal", true, false, false, false]);
+  const [looks] = await read(who("person"), false);
+  assert.deepEqual([looks.noteGone, "noteWords" in looks, "removable" in looks], [true, false, false]);
+  for (const other of [who("agent"), who("visitor"), who("person", { tokenId: "t" }), who("person", { runId: "r" }), who("person", { via: "exec" })])
+    assert.doesNotMatch(JSON.stringify(await read(other)), /noteGone|noteWords|removable|Ask legal/, JSON.stringify(other));
+  const [asCard] = await listed({ creative: guess([{ id: "gone", label: "Ask legal", laneId: "tray" }]) }).read(who("person"));
   assert.equal("noteGone" in asCard, false, "it is a card now");
   const close = (kind, noteId) => commentsResolve.handler({ kind, userId: "ada" }, { noteId, resolved: true }, { deps, resource });
   assert.equal((await close("person", "gone")).comments, 1);
   await assert.rejects(close("agent", "gone"), { status: 404 });
   await assert.rejects(close("person", "never"), { status: 404 });
-  const { card } = await startIntent(matchChatIntent("show comments"), { shareId: "s", slate: resource, call: async () => ({ comments: await read("person") }) });
-  assert.deepEqual(card.notes.map(({ noteText, gone }) => [noteText, gone]), [["Ask legal", true], ["Here", undefined]]);
+  const card = async (canEdit) => (await startIntent(matchChatIntent("show comments"), { shareId: "s", slate: resource, call: async () => ({ comments: await read(who("person"), canEdit) }) })).card;
+  assert.deepEqual((await card(true)).notes.map(({ noteText, gone, comments }) => [noteText, gone, comments[0].removable]), [["Ask legal", true, true], ["Here", undefined, undefined]]);
+  assert.deepEqual((await card(false)).notes.map(({ noteText, gone, comments }) => [noteText, gone, comments[0].removable]), [["A note", true, undefined], ["Here", undefined, undefined]]);
+});
+
+test("whoever may edit the slate removes a comment whose note was deleted, on the page; nobody else, and no other comment", async () => {
+  const { removed, who, remove } = listed();
+  const refused = { status: 403 };
+  await assert.rejects(remove(who("person"), "k1", false), refused);
+  await assert.rejects(remove(who("agent"), "k1"), refused);
+  await assert.rejects(remove(who("person", { tokenId: "t" }), "k1"), refused);
+  await assert.rejects(remove(who("person"), "k2"), refused, "its note is there");
+  await assert.rejects(listed({ creative: guess([{ id: "gone", label: "Ask legal", laneId: "tray" }]) }).remove(who("person"), "k1"), refused, "it is a card");
+  assert.deepEqual(removed, []);
+  assert.equal((await remove(who("person"), "k1")).removed, true);
+  assert.deepEqual(removed, ["k1"]);
+});
+
+const OWNER = { ...person };
+const decide = (w, who, decision, actionId) => w.registry.run(who, "suggestions.decide", { shareId: "demo", decision, actionId });
+
+test("an agent takes back what a person kept: the note somebody commented on stays with its line, and is named; its person's own Undo takes it", async (t) => {
+  for (const who of ["agent", "person"]) {
+    const { w, agent, on } = await commented(t);
+    const had = ids(w), [{ actionId }] = (await draw(w, agent, three)).body.suggestions;
+    await decide(w, OWNER, "keep", actionId);
+    const [plan, build] = ["Plan", "Build"].map((words) => named(w, words));
+    on.add(plan);
+    on.add(build);
+    const { body } = await decide(w, who === "agent" ? agent : OWNER, "undo", actionId);
+    if (who === "person") { assert.deepEqual([ids(w), body.left], [had, []]); continue; }
+    assert.deepEqual(ids(w).sort(), [...had, plan, build].sort());
+    assert.equal(find(w, plan).relationships.associations.length + find(w, build).relationships.associations.length, 1, "the line between them");
+    assert.deepEqual(body.left.map(({ reason }) => reason).sort(), ["A note at its end stays.", "Build stays: Ben commented on it.", "Plan stays: Ben commented on it."]);
+    assert.equal(body.undone.length, 2, "Ship and its line");
+    // once the comments are closed, the rest goes too
+    on.clear();
+    await decide(w, agent, "undo", actionId);
+    assert.deepEqual(ids(w), had);
+  }
+});
+
+test("a page an agent made stays while somebody's note with an open comment is on it, on both ways an agent takes its work back", async (t) => {
+  const was = process.env.SLATEBOX_DESIGN;
+  process.env.SLATEBOX_DESIGN = "1";
+  t.after(() => { if (was === undefined) delete process.env.SLATEBOX_DESIGN; else process.env.SLATEBOX_DESIGN = was; });
+  for (const direct of [true, false]) {
+    const { w, agent, on } = await commented(t);
+    if (direct) await letEditDirectly(w, agent);
+    const style = { page: { w: 800, h: 800, unit: "px", name: "P" } };
+    const operations = [{ kind: "add_nodes", count: 1, ids: ["sheet"], text: "", x: 4000, y: 4000, width: 800, height: 800, style }, { kind: "add_nodes", count: 1, ids: ["other"], text: "Else", x: 4300, y: 4300, width: 100, height: 60 }];
+    const { body: made } = await w.registry.run(agent, "slates.applyOperations", { shareId: "demo", expectedRevision: w.slate("demo").revision ?? 0, plan: { message: "A page", operations } });
+    if (!direct) await decide(w, OWNER, "keep", made.suggestion.actionId);
+    const mine = structuredClone(find(w, "other"));
+    Object.assign(mine.options, { id: "words", name: "words", text: "Ask legal", pageId: "sheet", yPos: 4100, y: 4100 });
+    w.slate("demo").nodes.push(mine);
+    on.add("words");
+    const { body } = direct ? await undo(w, agent) : await decide(w, agent, "undo", made.suggestion.actionId);
+    assert.deepEqual([Boolean(find(w, "sheet")), Boolean(find(w, "words")), Boolean(find(w, "other"))], [true, true, false], direct ? "undo_my_edit" : "decide_suggestions");
+    assert.deepEqual(body.left.map(({ reason }) => reason), [direct ? "a note on it has comments" : "Ask legal stays, and the page it is on: Ben commented on it."]);
+  }
+});
+
+test("a slate with more than 500 comments: the one that counts is found wherever it stands", async (t) => {
+  const { w, agent, on } = await commented(t);
+  await letEditDirectly(w, agent);
+  await draw(w, agent, three);
+  for (let n = 0; n < 501; n += 1) on.add("welcome", { _id: `m${n}` });
+  const build = named(w, "Build");
+  on.add(build);
+  await undo(w, agent);
+  assert.ok(find(w, build), "the comment after the 500th");
+  // the list the app itself asks (actions/mount.js) is cut at 500 for a reader, never for this
+  assert.match(readFileSync(new URL("../web/app/server/actions/mount.js", import.meta.url), "utf8"), /list: async \(\{[^}]*all = false \}\)[\s\S]{0,300}?\(!all && \{ limit: 500 \}\)/);
 });

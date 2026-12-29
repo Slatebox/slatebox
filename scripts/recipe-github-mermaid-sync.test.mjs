@@ -27,7 +27,7 @@ function world() {
   const store = { slate: apply({ shareId: 'svcmap', options: { name: 'Service map' }, nodes: [] }, drawn.plans), revision: 3 }
   const slates = {
     async read(which) {
-      return which?.shareId === 'svcmap' ? { slate: structuredClone(store.slate), revision: store.revision, slateId: 'slate-1', metaNoteIds: [] } : null
+      return which?.shareId === 'svcmap' ? { slate: structuredClone(store.slate), revision: store.revision, slateId: 'slate-1', metaNoteIds: [], ...(which.comments && { commented: store.commented }) } : null
     },
   }
   const client = createGithubClient({ fetch: github.fetch, installationId: '42', token: async () => 't' })
@@ -132,6 +132,24 @@ test('a merged edit to the file (relabel, new line) updates the slate in place: 
   // The person's note is on the canvas and not in the file: the file follows the canvas in the pull request.
   assert.equal(out.writes.length, 1)
   assert.match(out.writes[0].body.files[0].content, /\n {2}mine\["Ask payments first"\]\n/)
+})
+
+test('a note the file no longer has, with an open comment by a person, stays on the slate with its lines; the run says so', async () => {
+  for (const commented of [{ ledger: 'Ben commented on it' }, {}]) {
+    const w = world()
+    w.store.commented = commented
+    const first = await runOnce(w, { kind: 'manual' })
+    await performWrite(w.client, first.out.writes[0])
+    await runOnce(w, { kind: 'vendor', event: 'github.push', repo: REPO, after: mergeBranch(w), paths: [FILE] })
+    const repo = w.github.repos.get(REPO)
+    const text = repo.commits.get(repo.branches.get('main')).files.get(FILE)
+    const sha = w.github.commit(REPO, { changes: { [FILE]: text.split('\n').filter((line) => !/ledger/.test(line)).join('\n') }, message: 'Merge pull request #7 from acme/docs\n\nNo ledger' })
+    const { log } = await runOnce(w, { kind: 'vendor', event: 'github.push', repo: REPO, after: sha, paths: [FILE] })
+    const stays = Boolean(commented.ledger)
+    assert.equal(w.store.slate.nodes.some((n) => n.options.id === 'ledger'), stays)
+    assert.equal(/people have open comments on, so it stays on Service map/.test(JSON.stringify(log)), stays)
+    assert.doesNotMatch(JSON.stringify(log), /Ben/, 'no name in the log')
+  }
 })
 
 test('the same label changed on the canvas and in the file keeps the canvas label, with a conflict note and a line in the PR body', async () => {

@@ -365,8 +365,8 @@ Meteor.publish(CONSTANTS.publications.comments, async function (filter) {
   await keepSlateReadable(this, slate, { ...byLink, may: canReadComments })
   const query = { slateId: filter.slateId }
   if (filter.nodeId) query.nodeId = filter.nodeId
-  // (what a deleted note said is asked for with the list: comments.list)
-  const cursor = Comments.find(query, { fields: { noteWords: 0 }, sort: { timestamp: -1 }, limit: publicationLimit('comments', filter.limit) })
+  // (what a deleted note said is asked for with the list, which tells it to whoever may edit: comments.list)
+  const cursor = Comments.find(query, { fields: { noteWords: 0, noteWordsAt: 0 }, sort: { timestamp: -1 }, limit: publicationLimit('comments', filter.limit) })
   // A quiz: no comment on a note this person still waits for (learn/check-copy.mjs), asked as the page opens.
   const boards = await Slates.findOneAsync({ _id: slate._id }, { fields: { creative: 1, boards: 1, projectId: 1 } })
   const held = boards && await checkCopies.hiddenFrom(boards, await Meteor.users.findOneAsync(this.userId ?? '', { fields: { isAnonymous: 1 } }), { canEdit: () => canEditSlate(this.userId, slate, byLink) })

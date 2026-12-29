@@ -77,6 +77,8 @@ test('where a slate came from stays on it as what a file said', () => {
 test('comments, presentations and their chats keep the fields they are made with', () => {
   const comment = { text: 'Hi', timestamp: 5, nodeId: 'a', createdByUserName: 'Ana', read: false, resolved: true, priority: 5, fromAgent: true, mentionedTeamMembers: ['u'] }
   assert.deepEqual(read({ ...comment, _id: 'c', slateId: 's', createdByUserId: 'u', pinned: true }, 'comments'), { out: comment, left: { 'comments.pinned': 1 } })
+  // what a comment's deleted note said stays on this server: it isn't in the file, and nothing is said of it
+  assert.deepEqual(read({ ...comment, noteWords: 'Door code', noteWordsAt: 4 }, 'comments'), { out: comment, left: {} })
   const deck = {
     name: 'Talk', description: '', version: 2, timestamp: 5, created: new Date(5), updated: new Date(6), publishedAt: new Date(7), author: 'Ana', viewpoints: [], direction: { steps: [] }, style: { id: 'ink' }, deck: { version: 5, steps: [] },
     presentationData: '{}', slateJSON: '{}', speakerNotes: [], quality: {}, showNarrative: true, playOnHover: false, isEmbedded: false, automatic: false, imagesDay: '2026-12-22', imagesFound: 1, planVersion: 5, layoutKey: 'k', promptsKey: 'p',

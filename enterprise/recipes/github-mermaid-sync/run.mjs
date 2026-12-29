@@ -199,7 +199,7 @@ export default async function run(ctx) {
     // One slate, one file: a slate named twice, or two slates on one file, would write over each other.
     if (seen.has(map.shareId)) continue
     seen.add(map.shareId)
-    const got = await ctx.slates.read({ shareId: map.shareId, ...(map.role && { legends: true }) })
+    const got = await ctx.slates.read({ shareId: map.shareId, ...(map.role ? { legends: true } : { comments: true }) })
     if (!got?.slate) {
       ctx.log('warn', 'slate_missing', `the slate ${map.shareId} is not in this project`)
       continue
@@ -310,7 +310,8 @@ export default async function run(ctx) {
         } else {
           // A person's edit on top of a file Slatebox wrote (its header names which: an edit made on
           // the pull request's branch) is merged against that version; else against the last merge.
-          const { conflicts, plans, ...counts } = await reading.merge({ base: startedFrom(entry, theirsFile) || entry.base, ours, theirs, slate, direction: config.direction }, path)
+          const { conflicts, plans, stayed, ...counts } = await reading.merge({ base: startedFrom(entry, theirsFile) || entry.base, ours, theirs, slate, direction: config.direction, commented: got.commented ?? {} }, path)
+          if (stayed) ctx.log('info', 'comments_stay', `${path} no longer has ${stayed === 1 ? 'a note' : `${stayed} notes`} people have open comments on, so ${stayed === 1 ? 'it stays' : 'they stay'} on ${name}`)
           if (plans.length) {
             after = await applyAll(slate, plans, path)
             ctx.emit('mermaid.sync.imported', { file: path, slateId, ...counts })

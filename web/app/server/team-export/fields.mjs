@@ -38,7 +38,7 @@ const OPTIONS = {
 }
 
 const COMMENT = {
-  text: words, timestamp: moment, nodeId: text(200), noteWords: text(200), createdByUserName: text(400), read: flag, resolved: flag, priority: number, fromAgent: flag, mentionedTeamMembers: list,
+  text: words, timestamp: moment, nodeId: text(200), createdByUserName: text(400), read: flag, resolved: flag, priority: number, fromAgent: flag, mentionedTeamMembers: list,
 }
 
 const PRESENTATION = {
@@ -75,7 +75,8 @@ const OURS = {
     'pictureSearch']),
   options: new Set(['id', 'shareId', 'userId', 'orgId', 'isPrivate', 'isPublic', 'isUnlisted', 'searchName', 'searchText', 'searchDescription', 'accessKey', 'url_name', 'urlName',
     'container', 'instance', 'collabBaseline', 'isTemplate', 'templateApproved', 'isFeatured', 'isCommunity', 'isSharing', 'allowCollaboration']),
-  comments: new Set(['_id', 'slateId', 'createdByUserId']),
+  // (what a deleted note said is told on this server only, to whoever may edit its slate: common/note-words-kept.mjs)
+  comments: new Set(['_id', 'slateId', 'createdByUserId', 'noteWords', 'noteWordsAt']),
   presentations: new Set(['_id', 'slateShareId', 'userId', 'orgId', 'isPublic', 'isPublished', 'isFeatured', 'publishedFor', 'publishedAs', 'changesOf', 'quizzes', 'snapshotGeneration', 'sourceOwnerId', 'originalPresentationId', 'originalSlateShareId']),
   presentationChats: new Set(['_id', 'slateShareId', 'userId', 'presentationId']),
 }

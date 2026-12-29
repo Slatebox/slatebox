@@ -72,6 +72,7 @@ import { createTeller } from './sight.mjs'
 import { createRunUndo, slateForUndo } from './run-undo.mjs'
 import { takenOn } from './ownership.mjs'
 import { mayUndoFor, undoAgentWork } from '/server/actions/agent-suggestions.mjs'
+import { commentedNotes } from '/server/actions/slate-access.mjs'
 import { createInstallService } from './install.mjs'
 import { setInstallReturn } from './install-return.mjs'
 import { createRecipeAI, paidIn, recipeFeature, recipeRequest, runsWithoutAgent, withRecipeAI } from './metering.mjs'
@@ -123,6 +124,10 @@ function slatesAdapter() {
     async read(slateId) {
       const slate = await slateRow(slateId)
       return slate ? { slate: { nodes: slate.nodes || [] }, revision: slate.revision ?? 0, shareId: slate.shareId, name: slate.options?.name || 'Untitled slate' } : null
+    },
+    async commented(slateId, userId) {
+      const slate = await slateRow(slateId)
+      return slate ? Object.fromEntries(await commentedNotes(deps, slate, { userId })) : {}
     },
     async events(slateId, since) {
       return SlateEvents.rawCollection().find({ slateId, revision: { $gt: since ?? -1 } }, { sort: { revision: 1 }, limit: 2000, projection: { slateId: 1, revision: 1, actor: 1, properties: 1, moves: 1 } }).toArray()

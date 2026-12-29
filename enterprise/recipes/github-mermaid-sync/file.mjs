@@ -26,12 +26,13 @@ export function readDiagramFile(text) {
 
 /**
  * A file's edits brought to its slate: merged three ways (merge.mjs), and what that changes on the slate as plans.
- * base, ours, theirs: canonical graphs; slate: as it is now. → { conflicts, plans, added, changed, removed }
+ * base, ours, theirs: canonical graphs; slate: as it is now; commented: its notes with an open comment by
+ * a person, id → why (they stay when the file drops them: stayed counts them). → { conflicts, plans, added, changed, removed, stayed }
  */
-export function mergeDiagram({ base, ours, theirs, slate, direction }) {
+export function mergeDiagram({ base, ours, theirs, slate, direction, commented = {} }) {
   const { merged, conflicts } = mergeGraphs(base, ours, theirs)
-  const sync = syncPlans(merged, { current: slate, base: ours, direction })
-  return { conflicts, plans: sync.plans, added: sync.created.length, changed: sync.updated.length, removed: sync.deleted.length + sync.disconnected.length }
+  const sync = syncPlans(merged, { current: slate, base: ours, direction, commented })
+  return { conflicts, plans: sync.plans, added: sync.created.length, changed: sync.updated.length, removed: sync.deleted.length + sync.disconnected.length, stayed: sync.kept.filter((id) => Object.hasOwn(commented, id)).length }
 }
 
 // A link's address reads as "a long random code" to the word check (a slate's id, a Linear issue's

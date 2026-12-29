@@ -15,6 +15,7 @@ import { space3dOf } from '../common/solid-fields.mjs'
 import { fieldsDiff, isMerged, stepFields } from '../common/merged-fields.mjs'
 import { orderWith } from './slate-put-back.mjs'
 import { storedSize } from '../common/stored-size.mjs'
+import { isOnPage } from '../../imports/api/common/suggestion-keep.mjs'
 
 /** The most a receipt may take, stored, with what undo needs: MongoDB takes 16 MB, and an undo's own receipts hold it up to three times. */
 export const RECEIPT_MAX = 4 * 1024 * 1024
@@ -361,6 +362,8 @@ export function stepPlan(record, current, direction, { commented = null } = {}) 
       if (!same(now, from)) changedSince('note', id)
       else if (theirLineOn(id)) left.push({ kind: 'note', id, reason: 'connected since by someone else' })
       else if (commented?.has(id)) { stayed.add(id); left.push({ kind: 'note', id, reason: commented.get(id) }) }
+      // (a page takes along what is on it)
+      else if (commented?.size && node.options.page && [...commented.keys()].some((one) => isOnPage(notes.get(one)?.options ?? {}, id))) { stayed.add(id); left.push({ kind: 'note', id, reason: 'a note on it has comments' }) }
       else {
         // A locked note the step made (a style's decoration) is unlocked first: a plan removes no locked note.
         if (now.locked === true) updates.push({ kind: 'update_nodes', target: { ids: [id] }, changes: { locked: false } })

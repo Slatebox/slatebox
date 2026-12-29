@@ -13,7 +13,7 @@
 // The store and its rules: server/agents/suggestions.mjs.
 import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
-import { loadSlate, slateForPage } from './slate-access.mjs'
+import { commentedNotes, loadSlate, slateForPage } from './slate-access.mjs'
 import { suggestedForReader } from '../common/slate-for-reader.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { applyToCanvas } from './slate-operations.mjs'
@@ -95,8 +95,9 @@ export async function undoAgentWork(principal, choice, ctx) {
   if (await store.hiddenFrom?.(slate._id, choice.actionId, principal.userId)) throw problem(404, 'not_found', 'There is no such agent action on this slate.')
   const gate = !choice.dry && ctx.deps.suggestionGate ? await ctx.deps.suggestionGate(principal, slate, { decision: 'undo', actionId: choice.actionId }) : null
   const { actionId, keepChanged, leave, dry } = choice
-  const talked = keepChanged && ctx.deps.comments ? await ctx.deps.comments.list({ slateId: slate._id, slate, readerId: principal.userId }) : []
-  return store.undo(principal, dry && choice.slate ? { ...slate, nodes: choice.slate.nodes } : slate, { actionId, forPerson: true, keepChanged, keepNotes: talked.map((row) => row.nodeId), leave, dry, skip: gate?.skip || [] }, saverFor(ctx))
+  const talked = keepChanged && ctx.deps.comments ? await ctx.deps.comments.list({ slateId: slate._id, slate, readerId: principal.userId, all: true }) : []
+  const commented = principal.kind === 'agent' ? await commentedNotes(ctx.deps, slate, principal) : null
+  return store.undo(principal, dry && choice.slate ? { ...slate, nodes: choice.slate.nodes } : slate, { actionId, forPerson: true, keepChanged, keepNotes: talked.map((row) => row.nodeId), commented, leave, dry, skip: gate?.skip || [] }, saverFor(ctx))
 }
 
 const editDirectlyOn = (deps) => Boolean(deps.agentOptions?.editDirectly?.())
@@ -270,7 +271,9 @@ const decide = defineAction({
     const gate = deps.suggestionGate ? await deps.suggestionGate(principal, slate, { decision: input.decision, actionId: input.actionId, itemIds: input.itemIds }) : null
     const held = gate?.held?.length ? { held: gate.held } : {}
     if (input.decision === 'undo') {
-      const out = await store.undo(principal, slate, { actionId: input.actionId, skip: gate?.skip || [] }, saverFor(ctx))
+      // (an agent takes no note away that a person has an open comment on, as with slates.undo; a person's own Undo works as always)
+      const commented = principal.kind === 'agent' ? await commentedNotes(deps, slate, principal) : null
+      const out = await store.undo(principal, slate, { actionId: input.actionId, skip: gate?.skip || [], commented }, saverFor(ctx))
       return { ok: true, shareId: slate.shareId, ...out, left: [...(out.left || []), ...(gate?.left || [])] }
     }
     if (input.decision === 'discard') {

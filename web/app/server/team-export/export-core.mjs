@@ -440,7 +440,7 @@ export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, no
       for (const { stored, ...event } of events.reverse()) yield* small('events', event, skipped)
     }
     for (const batch of chunks(ids))
-      for await (const comment of db.comments.find({ slateId: { $in: batch } })) yield* small('comments', comment, skipped)
+      for await (const comment of db.comments.find({ slateId: { $in: batch } }, { projection: { noteWords: 0, noteWordsAt: 0 } })) yield* small('comments', comment, skipped)
     // a presentation that goes as two → the id of the one with the change
     const changeOf = new Map()
     for (const batch of chunks(shareIds))

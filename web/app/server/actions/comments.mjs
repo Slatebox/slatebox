@@ -9,7 +9,8 @@
 //   start               a comment on a new bubble, by the same right as add: the page's own ("Comment" in "+"), never a tool
 //   remove              your own comment; the Slatebox agent's replies, by anyone who may edit; anyone's, by a person who
 //                       holds "Remove comments" in the slate's team (deps.mayRemoveOthersComments), in the app only: a
-//                       token, a connected app or a script removes no more than its person's own. The last comment of a
+//                       token, a connected app or a script removes no more than its person's own; and one whose note was deleted, by a
+//                       person who may edit the slate, in the app only. The last comment of a
 //                       bubble its author started takes the bubble with it
 // "@Slatebox ..." in a comment asks the Slatebox agent here, on the server, whichever surface
 // posted it (the drawer, REST, MCP add_comment, exec).
@@ -111,6 +112,11 @@ const loadForReading = async (principal, input, ctx) => {
 const inTheApp = (principal) => principal.kind === 'person' && !principal.tokenId && !principal.runId && !principal.via
 
 const hasNote = (slate, id) => (slate.nodes || []).some((node) => node?.options?.id === id)
+/** Whether a comment's note was deleted, as this reader's slate shows it: one that became a card on a board was not, and one that is left out for them is not theirs to know. */
+function noteDeleted(slate) {
+  const cards = cardIds(slateBoards(slate).map((board) => board.model.workshop))
+  return (id) => !hasNote(slate, id) && !cards.has(id) && !leftOutOfRead(slate, id)
+}
 const noNote = () => problem(404, 'not_found', 'There is no note with that id on this slate.')
 
 export const commentsList = defineAction({
@@ -133,11 +139,12 @@ export const commentsList = defineAction({
   output: { type: 'object', properties: { comments: { type: 'array', items: comment } }, required: ['comments'] },
   load: loadForReading,
   tool: { name: 'list_comments', title: 'Read comments', description: 'Read the comments people left on a slate\'s notes, or on one note: the team\'s feedback on a diagram, plan or board.' },
-  async handler(principal, input, { deps, resource: slate }) {
+  async handler(principal, input, { deps, resource: slate, access }) {
     const rows = await deps.comments.list({ slateId: slate._id, slate, readerId: principal.userId, nodeId: input.noteId, unresolved: input.unresolved })
-    // (a person's page also hears that a comment's note was deleted, and what it said: common/note-words-kept.mjs. One that became a card was not)
-    const cards = principal.kind === 'person' ? cardIds(slateBoards(slate).map((board) => board.model.workshop)) : null
-    const gone = (row) => cards && !hasNote(slate, row.nodeId) && !cards.has(row.nodeId) && { noteGone: true, ...(row.noteWords && { noteWords: row.noteWords }) }
+    // A person's page also hears that a comment's note was deleted. What it said (common/note-words-kept.mjs) only whoever may
+    // edit the slate now: somebody took it off, perhaps on purpose. They may remove such a comment, too (comments.remove).
+    const deleted = inTheApp(principal) ? noteDeleted(slate) : () => false
+    const gone = (row) => deleted(row.nodeId) && { noteGone: true, ...(access?.canEdit && { removable: true, ...(row.noteWords && { noteWords: row.noteWords }) }) }
     return { comments: rows.filter((row) => !leftOutOfRead(slate, row.nodeId)).map((row) => ({ ...commentEntry(row, principal.userId), ...gone(row) })) }
   },
 })
@@ -365,7 +372,9 @@ export const commentsRemove = defineAction({
     if (!row) throw problem(404, 'not_found', 'There is no such comment on this slate.')
     const agentReply = row.fromAgent === true && row.createdByUserId === 'slatebox-agent'
     const own = row.createdByUserId === principal.userId || (agentReply && Boolean(access?.canEdit))
-    if (!own && !(inTheApp(principal) && await deps.mayRemoveOthersComments?.(principal.userId, slate)))
+    // (one whose note was deleted hangs on nothing: whoever may edit the slate takes it away)
+    const left = !own && inTheApp(principal) && Boolean(access?.canEdit) && noteDeleted(slate)(row.nodeId)
+    if (!own && !left && !(inTheApp(principal) && await deps.mayRemoveOthersComments?.(principal.userId, slate)))
       throw problem(403, 'forbidden', 'Only its author can remove a comment; the Slatebox agent\'s replies, whoever may edit the slate.')
     const removed = await deps.comments.remove({ slateId: slate._id, commentId: input.commentId })
     // whose it was, when it was not their own; never its words

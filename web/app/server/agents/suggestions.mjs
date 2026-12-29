@@ -496,6 +496,15 @@ export function waitingActions(actions = []) {
   }))
 }
 
+/** Why an undo leaves this note, in a sentence: somebody has an open comment on it, or on a note on it when it is a page (which takes along what is on it). Or null. */
+function talkedAbout(id, notes, commented) {
+  const options = notes.get(id)?.options
+  const on = commented.has(id) ? id : options?.page ? [...commented.keys()].find((one) => isOnPage(notes.get(one)?.options ?? {}, id)) : undefined
+  if (on === undefined) return null
+  const words = String(notes.get(on)?.options.text ?? '').replace(/\s+/g, ' ').trim().slice(0, 60)
+  return `${words || 'The note'} stays${on === id ? '' : ', and the page it is on'}: ${commented.get(on)}.`
+}
+
 /**
  * The suggestion store. collection: actions (MongoDB driver). controls: one row per slate
  * ({ paused, modes: { agentId: 'direct' } }). identify(principal, slate): the agent's name on the
@@ -1177,10 +1186,12 @@ export function createSuggestionStore({
    * keepChanged: a note the action added stays too once anybody changed it or drew a line to it, and so
    * does a line somebody changed. A recipe's Undo this run (enterprise/server/recipes/run-undo.mjs) asks for it.
    * keepNotes: ids of notes to leave where they are (they carry comments, which would go with them).
+   * commented: noteId → why it is not taken away (slate-access.mjs commentedNotes). It stays, with its page and its lines to
+   * notes that are still there.
    * leave: ids of notes to leave exactly as they are, added or changed (somebody made them theirs).
    * dry: nothing is saved; answers the operations it would save, and which items.
    */
-  async function undo(principal, slate, { actionId, skip = [], keepChanged = false, keepNotes = null, leave = null, forPerson = false, dry = false }, apply = applyPlan) {
+  async function undo(principal, slate, { actionId, skip = [], keepChanged = false, keepNotes = null, commented = null, leave = null, forPerson = false, dry = false }, apply = applyPlan) {
     const action = await collection.findOne({ _id: actionId, slateId: slate._id })
     if (!action || !visibleTo(action, principal.userId)) throw problem(404, 'not_found', 'There is no such agent action on this slate.')
     // An agent may take back its own work only, never another agent's or what a person kept of another's.
@@ -1227,6 +1238,9 @@ export function createSuggestionStore({
     const lineTurn = ({ id, kind }) => (changed.has(id) ? 1 : kind === 'link' ? 0 : kind === 'unlink' ? 2 : 3)
     const rest = items.filter(({ kind }) => kind !== 'remove').reverse().sort((a, b) => lineTurn(a) - lineTurn(b) || (a.kind === 'add' ? pageLast(a) : 0) - (b.kind === 'add' ? pageLast(b) : 0))
     const joined = ({ association, parentId }) => [association.parentId ?? parentId, association.childId].sort().join(' ')
+    const added = new Set(items.filter(({ kind, nodeId }) => kind === 'add' && notes.has(nodeId)).map(({ nodeId }) => nodeId))
+    const staying = new Map([...added].flatMap((id) => { const why = commented?.size ? talkedAbout(id, notes, commented) : null; return why ? [[id, why]] : [] }))
+    const staysAt = (id) => notes.has(id) && (!added.has(id) || staying.has(id))
     // Which two notes each line joins, as this undo goes on: where one line is, another the same way is not drawn.
     const way = (line) => `${line.parentId} ${line.childId}`
     const joins = new Map([...lines].map(([id, line]) => [id, way(line)]))
@@ -1260,6 +1274,7 @@ export function createSuggestionStore({
       if (item.kind === 'add' && !notes.has(item.nodeId)) why = 'The note is no longer on the slate.'
       else if (item.kind === 'add' && keepChanged && changedSince(item, notes.get(item.nodeId), lines, new Set(steps.map((done) => done.item?.association?.id))))
         why = 'Someone changed the note since.'
+      else if (item.kind === 'add' && staying.has(item.nodeId)) why = staying.get(item.nodeId)
       else if (item.kind === 'add' && keepNotes?.includes(item.nodeId)) why = 'The note has comments.'
       const isLocked = notes.get(item.nodeId)?.options?.isLocked === true
       if (item.kind === 'add' && isLocked) why = 'The note is locked. Unlock it first.'
@@ -1299,6 +1314,7 @@ export function createSuggestionStore({
       if ((item.kind === 'add' || item.kind === 'update') && leave?.includes(item.nodeId)) why = 'Someone keeps the note as it is.'
       if (item.kind === 'remove' && notes.has(item.nodeId)) why = 'A note with this id is on the slate again.'
       if (item.kind === 'link' && !lines.has(item.association.id)) why = 'The line is no longer on the slate.'
+      else if (item.kind === 'link' && [item.association.parentId ?? item.parentId, item.association.childId].some((id) => staying.has(id)) && [item.association.parentId ?? item.parentId, item.association.childId].every(staysAt)) why = 'A note at its end stays.'
       else if (item.kind === 'link' && keepChanged && !same(readConnector(lines.get(item.association.id)), readConnector(item.association))) why = 'Someone changed the line since.'
       if (item.kind === 'unlink' && (lines.has(item.association.id) || !notes.has(item.association.parentId ?? item.parentId) || !notes.has(item.association.childId)))
         why = 'The line or a note at its end changed since.'

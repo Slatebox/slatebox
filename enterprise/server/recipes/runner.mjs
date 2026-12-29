@@ -239,7 +239,7 @@ export function createRunner(deps) {
 
   /** A slate of the project a recipe reads by its shareId (ctx.slates.read({ shareId })): what it
    * holds, its revision, and the recipe's own notes on it (metaNoteIds: its legend, its conflicts). */
-  async function readProjectSlate(instance, { shareId, legends = false } = {}) {
+  async function readProjectSlate(instance, { shareId, legends = false, comments = false } = {}) {
     if (typeof shareId !== 'string') return null
     const hit = (await projectSlates(instance)).find((s) => s.shareId === shareId)
     if (!hit) return null
@@ -256,7 +256,9 @@ export function createRunner(deps) {
     const name = read.name ?? hit.name ?? 'Untitled slate'
     const captionNoteIds = rows.filter((r) => r.instanceId !== instance._id && r.key === 'card:box').map((r) => r.noteId)
     // public: whether anyone may read it now (Sync to GitHub holds a team-only slate back from a public repository)
-    return { slate: { ...read.slate, shareId, options: { ...(read.slate.options || {}), name } }, revision: read.revision, slateId: hit._id, shareId, name, metaNoteIds: rows.map((r) => r.noteId), captionNoteIds, public: (hit.slateVisibility ?? hit.visibility) === 'public' }
+    return { slate: { ...read.slate, shareId, options: { ...(read.slate.options || {}), name } }, revision: read.revision, slateId: hit._id, shareId, name, metaNoteIds: rows.map((r) => r.noteId), captionNoteIds, public: (hit.slateVisibility ?? hit.visibility) === 'public',
+      // comments: its notes with an open comment by a person, id → why (what a sync would take away stays: mermaid/sync.mjs)
+      ...(comments && slates.commented && { commented: await slates.commented(hit._id, instance.ownerId) }) }
   }
 
   /** The slate a mapped entry names, when it is in the project and in the instance's sync map; else null. */
