@@ -11,9 +11,10 @@ import { addWorkshopCard, validateWorkshop } from 'slateboxjs/workshops/model'
 import { createMemoryCollection } from './fakes/mongo-memory.mjs'
 import { createSlateSaveCore } from '../web/app/server/slate-save-core.mjs'
 import { AWAY_DAYS, awayRefusal, createBoardsAway } from '../web/app/server/boards-away/core.mjs'
-import { BOARD_AWAY_WORDS as SAID, addedToCopy, boardAwayAsk, cardNotesOf } from '../web/app/imports/api/common/board-away.mjs'
+import { BOARD_AWAY_WORDS as SAID, addedToCopy, awayStep, boardAwayAsk, cardNotesOf } from '../web/app/imports/api/common/board-away.mjs'
+import { boardAwayAsked } from '../web/app/imports/api/common/board-away-words.mjs'
 import { componentAddition } from '../web/app/imports/api/common/component-add.mjs'
-import { boardBackSet, boardOffSet, boardPlaceFree, boardRecords, boardsCounter, boardSaveWrite, counterWrite, emptyFirstPlace, firstBoard, nextBoardId, slateAsBoard, slateBoards, storedBoard } from '../web/app/imports/api/common/slate-boards.mjs'
+import { boardBackSet, boardOffSet, boardPlaceFree, boardRecords, boardSlots, boardsCounter, boardSaveWrite, counterWrite, emptyFirstPlace, firstBoard, nextBoardId, slateAsBoard, slateBoards, storedBoard } from '../web/app/imports/api/common/slate-boards.mjs'
 import { slatePreview } from '../web/app/imports/api/common/slate-preview.mjs'
 import { mermaidFormats } from '../web/app/imports/api/common/mermaid/export.mjs'
 import { boardToMarkdown } from '../web/app/imports/api/common/markdown/board-md.mjs'
@@ -21,6 +22,8 @@ import { storedKinds as slateKinds } from '../web/app/imports/api/common/slate-k
 import { hasWorkshop } from '../web/app/imports/api/common/workshop-notes.mjs'
 import { canvasShellBoard } from '../web/app/server/first-load/canvas-shell-board.mjs'
 import { createSlateReader } from '../web/app/server/slate-read.mjs'
+import { applyDeleteBoard } from '../web/app/server/actions/board-away-op.mjs'
+import { createSuggestionStore } from '../web/app/server/agents/suggestions.mjs'
 import { votableNotes } from '../web/app/server/voting/notes.mjs'
 import { checkMove } from '../web/app/server/actions/slate-check-move.mjs'
 import { changesOfSave } from '../web/app/server/board-changes/between.mjs'
@@ -265,4 +268,114 @@ test('the history says a board was taken off; its cards are named as comments na
   assert.equal(cardNotesOf(second)[0], `b2:card-${second.model.workshop.cards[0].id}`)
   assert.ok(purgeSelectors(was).some(({ collection, selector }) => collection === 'boardsAway' && selector.slateId === 's'))
   assert.equal(AWAY_DAYS, 30)
+})
+
+test('the other boards keep their places on the page, so none is drawn again', () => {
+  let at = boardSlots([], ['b2', 'b3', 'b4'])
+  assert.deepEqual(at, ['b2', 'b3', 'b4'])
+  at = boardSlots(at, ['b3', 'b4'])
+  assert.deepEqual(at, [null, 'b3', 'b4'])
+  assert.deepEqual(boardSlots(at, ['b3', 'b4', 'b5']), ['b5', 'b3', 'b4'])
+  assert.deepEqual(boardSlots(at, ['b2', 'b3', 'b4']), ['b2', 'b3', 'b4'], 'an Undo gives it its own back')
+  assert.equal(boardSlots([], ['b2', 'b3', 'b4', 'b5', 'b6', 'b7', 'b8', 'b9']).length, 7)
+})
+
+test('Undo and Redo of a delete, as the canvas asks for them: each does what it says once, and says why it can’t', async () => {
+  const did = [], fail = { with: null }
+  const call = async (method, ...args) => { if (fail.with) throw fail.with; did.push([method, ...args]); return { id: 'away2', boardId: 'b2' } }
+  const step = awayStep({ id: 'away1', boardId: 'b2' }, { call, off: () => did.push('off'), on: () => did.push('on') })
+  assert.deepEqual(await step.undo(), { ok: true })
+  assert.deepEqual(await step.undo(), { ok: false, message: null }, 'it is back already')
+  assert.deepEqual(await step.redo(), { ok: true })
+  assert.deepEqual(await step.undo(), { ok: true })
+  assert.deepEqual(did, [['boards.putBack', 'away1'], 'on', ['boards.delete', 'b2', true], 'off', ['boards.putBack', 'away2'], 'on'])
+  const again = awayStep({ id: 'away3', boardId: 'b2' }, { call, off() {}, on() {} })
+  fail.with = new Error('offline')
+  assert.deepEqual(await again.undo(), { ok: false, message: SAID.failed, keep: true }, 'the connection was away: it waits')
+  fail.with = { reason: SAID.late }
+  assert.deepEqual(await again.undo(), { ok: false, message: SAID.late })
+})
+
+// ---- by an agent ----
+
+async function withAgent(standing = {}) {
+  const at = await server({ others: true, standing })
+  let n = 0
+  const suggestions = createSuggestionStore({ collection: createMemoryCollection('suggestions'), controls: createMemoryCollection('controls'), newId: () => `s${++n}`, findName: async () => 'Ann',
+    identify: async () => ({ agentId: 'claude', label: 'Claude' }), applyPlan: async () => { throw new Error('no note changes here') }, boards: () => at.away })
+  const who = await suggestions.agentsOf('s', null).then(() => ({ agentId: 'claude', label: 'Claude' })), agent = { kind: 'agent', userId: 'ann', tokenId: 't' }, ann = { kind: 'person', userId: 'ann' }
+  const ask = async (kind, op = { boardId: 'main' }, mode = 'save') => applyDeleteBoard(agent, { plan: { message: 'The retro is over', operations: [{ kind: 'delete_board', ...op }] } }, { deps: { boardsAway: at.away, suggestions }, mode, resource: await at.slate() }, { kind, who })
+  return { ...at, suggestions, agent, ann, ask }
+}
+
+test('an agent asks for a board to go: it waits for a person, whose Keep deletes it and whose Undo brings it back', async () => {
+  const at = await withAgent(), was = await at.slate()
+  const { status, body } = await at.ask('suggest')
+  assert.deepEqual([status, body.outcome, body.report], [202, 'suggested', { boardId: 'main', title: 'Sprint retro', cards: was.creative.model.workshop.cards.length }])
+  assert.match(body.suggestion.alsoSets, /^Deletes the board “Sprint retro” with its \d+ cards\. Undo brings it back\.$/)
+  assert.deepEqual(await at.slate(), was, 'nothing of the slate changed')
+  assert.equal((await at.ask('suggest')).body.suggestion.actionId, body.suggestion.actionId, 'asked twice, it waits once')
+  const { actionId } = body.suggestion
+  await assert.rejects(at.suggestions.keep(at.agent, was, { actionId }), { code: 'people_only' })
+  const kept = await at.suggestions.keep(at.ann, await at.slate(), { actionId })
+  assert.deepEqual([kept.kept.length, kept.refused.length, kept.revisions], [1, 0, []])
+  assert.deepEqual(slateBoards(await at.slate()).map(({ id }) => id), ['b2'])
+  const [now] = await at.suggestions.list('s')
+  assert.deepEqual([now.items[0].state, now.items[0].decidedBy, now.summary], ['kept', 'Ann', 'the removal of the board “Sprint retro”'])
+  const { undone } = await at.suggestions.undo({ kind: 'person', userId: 'ben' }, await at.slate(), { actionId })
+  assert.equal(undone.length, 1, 'anybody who may change the slate')
+  assert.deepEqual((await at.slate()).creative.model, was.creative.model)
+})
+
+test('discarded, the board stays; kept once it is gone already, the suggestion says so', async () => {
+  const at = await withAgent()
+  const first = (await at.ask('suggest')).body.suggestion.actionId
+  await at.suggestions.discard(at.ann, await at.slate(), { actionId: first })
+  assert.equal(slateBoards(await at.slate()).length, 2)
+  const second = (await at.ask('suggest')).body.suggestion.actionId
+  await at.take('main', { sure: true })
+  const { kept, refused } = await at.suggestions.keep(at.ann, await at.slate(), { actionId: second })
+  assert.deepEqual([kept.length, refused[0].reason], [0, SAID.gone])
+})
+
+test('an agent let to edit directly deletes it at once, as one step anybody there can undo', async () => {
+  const at = await withAgent(), was = await at.slate()
+  const { status, body } = await at.ask('direct', { boardId: 'b2' })
+  assert.deepEqual([status, body.outcome], [201, 'saved'])
+  assert.deepEqual(slateBoards(await at.slate()).map(({ id }) => id), ['main'])
+  const [action] = await at.suggestions.list('s')
+  await at.suggestions.undo(at.ann, await at.slate(), { actionId: action._id })
+  assert.deepEqual((await at.slate()).boards.b2.model, was.boards.b2.model)
+})
+
+test('an agent is told no as its person would be, tries it first without a change, and names a board that is there', async () => {
+  const at = await withAgent({ ofClass: true })
+  await at.slates.updateOne({ _id: 's' }, { $set: { userId: 'teacher' } })
+  await assert.rejects(at.ask('suggest'), { status: 403, message: SAID.ofClass })
+  const free = await withAgent()
+  assert.equal((await free.ask('suggest', undefined, 'preview')).status, 200)
+  assert.equal((await free.suggestions.list('s')).length, 0)
+  await assert.rejects(free.ask('suggest', { boardId: 'b9' }), { status: 404 })
+  await assert.rejects(free.ask('suggest', { boardId: 'main', cards: 'all' }), { status: 400 })
+})
+
+test('in plain words: which board, or which of them, and never a card, a column or the slate', () => {
+  const page = (id, component, title, more = {}) => ({ boardId: id, model: board(component, title), ...more })
+  const retro = page('main', 'retro', 'Sprint retro'), buy = page('b2', 'pros-cons', 'Build or buy'), pair = [retro, buy]
+  for (const said of ['Delete this board', 'please remove the board', 'Can you get rid of this board from the slate?', 'take this board off the slate', 'trash the whole board', 'Delete the Sprint retro board',
+    'remove Sprint retro', 'delete the board called “Sprint retro”', 'throw away my board, please'])
+    assert.equal(boardAwayAsked([retro], said)?.board, retro, said)
+  for (const said of ['delete this card', 'delete the board members card', 'remove all cards from this board', 'clear the board', 'delete this slate', 'remove the first column from the board', 'delete the vote',
+    'don’t delete this board', 'how do I delete a board?', 'delete Sprint', 'remove the WIP limit', 'take a look at this board', 'Delete the lane Sprint retro'])
+    assert.equal(boardAwayAsked([retro], said), null, said)
+  assert.deepEqual(boardAwayAsked(pair, 'delete this board'), { ask: pair })
+  assert.equal(boardAwayAsked(pair, 'delete this board', buy).board, buy, 'picked for these words')
+  assert.equal(boardAwayAsked([retro, { ...buy, focus: 'b2' }], 'delete this board').board.boardId, 'b2')
+  assert.equal(boardAwayAsked(pair, 'remove the build or buy board').board, buy)
+  const twins = [retro, page('b2', 'retro', 'Sprint retro')]
+  assert.deepEqual(boardAwayAsked(twins, 'delete the Sprint retro board'), { ask: twins })
+  const card = structuredClone(buy)
+  card.model.cards[0].label = 'Sprint retro'
+  assert.equal(boardAwayAsked([retro, card], 'delete Sprint retro'), null, 'a card has that name: the board reads it')
+  assert.equal(boardAwayAsked([retro, card], 'delete the Sprint retro board').board, retro)
 })

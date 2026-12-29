@@ -24,6 +24,7 @@ export const suggestions = createSuggestionStore({
     throw new Error('suggestions: keep and undo save through the action that asked')
   },
   findName: async (userId) => firstNameOf(await Meteor.users.findOneAsync(userId, { fields: { profile: 1, emails: 1 } })),
+  boards: () => deps.boardsAway,
   newId: () => Random.id(17),
   // A suggested photo's file: removed once its suggestion is discarded or gone and nothing names it.
   release: releaseUploads,

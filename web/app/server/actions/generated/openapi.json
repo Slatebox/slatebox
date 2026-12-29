@@ -70316,6 +70316,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/AddComponentPlan"
+                      },
+                      {
+                        "$ref": "#/components/schemas/DeleteBoardPlan"
                       }
                     ]
                   },
@@ -93135,6 +93138,13 @@
                             ],
                             "description": "Card size."
                           },
+                          "size": {
+                            "enum": [
+                              "small",
+                              "wide"
+                            ],
+                            "description": "A 2 by 2 or a hiring plan: how much room it takes."
+                          },
                           "lane": {
                             "anyOf": [
                               {
@@ -94791,6 +94801,43 @@
           "operations"
         ],
         "description": "Add a library component (components.list) to this slate, the way the chat's Add does: its board goes beside the slate's notes and boards, covering none, and open pages draw it at once. The answer names its boardId (main for a slate's first board). A slate holds up to 8 boards; past that, 409 component_opens_new_slate. Preview to see the board and where it goes; saving requires an Idempotency-Key."
+      },
+      "DeleteBoardPlan": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "minLength": 1
+          },
+          "operations": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 1,
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "delete_board"
+                },
+                "boardId": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9]{1,12}$",
+                  "description": "The board to delete (slates.get boards[].id)."
+                }
+              },
+              "required": [
+                "kind",
+                "boardId"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "message",
+          "operations"
+        ],
+        "description": "Delete a whole board with its cards, their lines and its votes. It waits on the slate for a person to keep or discard, and Undo brings all of it back."
       },
       "PresentationOrderPlan": {
         "type": "object",

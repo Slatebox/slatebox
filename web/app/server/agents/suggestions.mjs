@@ -47,7 +47,8 @@ export const SUGGESTION_LIMITS = Object.freeze({
   folds: 20, // changes an agent made to its own waiting items that can be taken back one by one, on one action
   foldChars: 500000, // and the most of an action they may fill, as JSON
 })
-export const ITEM_KINDS = Object.freeze(['add', 'update', 'remove', 'link', 'unlink'])
+// board: a whole board to delete (suggestBoard): { boardId, title, cards }; away is its row in server/boards-away once it is off.
+export const ITEM_KINDS = Object.freeze(['add', 'update', 'remove', 'link', 'unlink', 'board'])
 
 // An agent whose answers carry another service's private text (Slack: a private channel, a direct
 // message) suggests to the person who asked only (principal.onlyOwnerSees, set by the host from the
@@ -159,6 +160,7 @@ export function summarize(items) {
   if (count('link')) parts.push(plural(count('link'), 'line'))
   if (changed) parts.push(plural(changed, 'line changed', 'lines changed'))
   if (count('unlink')) parts.push(plural(count('unlink'), 'line removed', 'lines removed'))
+  for (const { kind, title } of items) if (kind === 'board') parts.push(`the removal of the board “${title}”`)
   if (!parts.length) return 'nothing'
   return parts.length === 1 ? parts[0] : parts.slice(0, -1).join(', ') + ' and ' + parts.at(-1)
 }
@@ -197,6 +199,11 @@ function withHeldSize(settings, change) {
   return change ? [...others, { kind: 'update_slate', changes: { space3d: change } }] : others
 }
 const waits = (action) => action.items.some((item) => item.state === 'pending')
+/** What keeping a board's removal does, in words, or null: it has no ghost on the canvas. */
+const boardWaiting = ({ items }) => {
+  const board = items.find((item) => item.kind === 'board' && item.state === 'pending')
+  return board ? `Deletes the board “${board.title}”${board.cards ? ` with its ${plural(board.cards, 'card')}` : ''}. Undo brings it back.` : null
+}
 
 // ---- what an action brings in front ----------------------------------------------------------
 // Where a note lies among the others is no field of it, so an edit's `order` makes no item: what a server caller holds with
@@ -345,7 +352,7 @@ export async function removeSuggestionsOn(slateIds, { suggestions, controls, rel
 // ---- the store -------------------------------------------------------------------------------
 
 // card: an outside action's card ({ id, state }): the canvas draws Approve and Decline on it, never Keep all.
-const PUBLIC_ITEM_FIELDS = ['id', 'kind', 'state', 'nodeId', 'node', 'changes', 'previous', 'parentId', 'association', 'reason', 'decidedBy', 'card']
+const PUBLIC_ITEM_FIELDS = ['id', 'kind', 'state', 'nodeId', 'node', 'changes', 'previous', 'parentId', 'association', 'reason', 'decidedBy', 'card', 'boardId', 'title', 'cards']
 
 /** An action as a screen and an agent receive it: no account, token or run ids. */
 const sorted = (value) => (Array.isArray(value) ? value.map(sorted)
@@ -356,7 +363,7 @@ const printOf = (value) => createHash('sha256').update(JSON.stringify(sorted(val
  * with it under the action's id): an agent may change what waits, and a Keep saves only what its person was shown.
  */
 export const waitingPrints = (doc) => (waits(doc) ? [
-  ...doc.items.filter(({ state }) => state === 'pending').map(({ id, kind, nodeId, node, changes, parentId, association }) => `${id}.${printOf({ kind, nodeId, node, changes, parentId, association })}`),
+  ...doc.items.filter(({ state }) => state === 'pending').map(({ id, kind, nodeId, node, changes, parentId, association, boardId }) => `${id}.${printOf({ kind, nodeId, node, changes, parentId, association, ...(boardId && { boardId }) })}`),
   ...(doc.settings?.length && !doc.settingsApplied ? [`${doc._id}.${printOf(doc.settings)}`] : []),
 ] : [])
 /** Refuses a Keep of what these actions' items (ids) were not shown as. No list (a page from before it, a server's own call): nothing to compare. */
@@ -430,6 +437,7 @@ export function publicAction(doc, { forEditor = false, shown = null } = {}) {
     // What keeping it also does to the slate's real size, in words ("Also sets the real size: 0.1 mm per unit.").
     // space3d: the change itself, for a page that shows the slate as it would be kept (3D).
     ...(waits(doc) && heldSizeOf(doc) && { alsoSets: realSizeSentence(heldSizeOf(doc)), space3d: heldSizeOf(doc) }),
+    ...(boardWaiting(doc) && { alsoSets: boardWaiting(doc) }),
     // Shown only to the person who asked (onlyFor): their screen can say so.
     ...(doc.onlyFor && { onlyAsker: true }),
     items: (shown ? asShown(doc.items, shown) : doc.items).map((item) => {
@@ -483,6 +491,7 @@ export function createSuggestionStore({
   findName = async () => 'Someone',
   presenceOwners = async () => [],
   release = async () => {},
+  boards = () => null, // () -> the deleted boards' store (boards-away/core.mjs)
   now = () => new Date(),
   newId = () => createHash('sha256').update(String(Math.random()) + String(process.hrtime.bigint())).digest('hex').slice(0, 17),
 }) {
@@ -667,6 +676,29 @@ export function createSuggestionStore({
     throw problem(409, 'needs_direct_edit', NO_NOTES_FOR_SIZE)
   }
 
+  // A whole board an agent would delete, as an action of its own: nothing is taken off until a person keeps it. One waits per board.
+  async function suggestBoard(principal, slate, { board, message, identity }) {
+    const actions = await forSlate(slate._id)
+    const waiting = pendingOf(actions.filter(({ agentId }) => agentId === identity.agentId)).find(({ item }) => item.kind === 'board' && item.boardId === board.boardId)
+    const doc = waiting?.action ?? await fileBoard(principal, slate, { item: { state: 'pending', ...board }, message, identity, mode: 'suggest' })
+    return { summary: doc.summary, suggestion: publicAction(doc) }
+  }
+  /** One deleted by an agent let to edit directly: filed as its one undoable action. */
+  const boardApplied = (principal, slate, { board, away, revision, message, identity }) =>
+    fileBoard(principal, slate, { item: { state: 'applied', ...board, away, revision, undo: [{ kind: 'board' }], decidedAt: at() }, message, identity, mode: 'direct' })
+  async function fileBoard(principal, slate, { item, message, identity: who, mode }) {
+    const items = [{ id: newId(), kind: 'board', ...item }]
+    const doc = {
+      _id: newId(), slateId: slate._id, shareId: slate.shareId, agentId: who.agentId, ownerId: principal.userId, runId: principal.runId || null,
+      label: who.label, initial: who.initial, colorIndex: who.colorIndex, origin: who.origin ?? null, via: who.via ?? null,
+      invitedBy: who.invitedBy ?? null, iconUrl: who.iconUrl ?? null, message: cleanStepText(message) || null, summary: summarize(items), mode, items,
+      ...(principal.onlyOwnerSees === true && typeof principal.userId === 'string' && { onlyFor: principal.userId }),
+      createdAt: stamp(), updatedAt: at(), expiresAt: expiry(principal),
+    }
+    await collection.insertOne(doc)
+    return doc
+  }
+
   /** An agent allowed to edit directly saved: its save, filed as one action (one undo). */
   async function applied(principal, slate, { before, after, message, revision, identity }) {
     const who = identity || (await identify(principal, slate))
@@ -817,11 +849,18 @@ export function createSuggestionStore({
     const nodes = slate.nodes || []
     // What comes along with what was picked, what can no longer land, and the saves it takes (suggestion-keep.mjs: a page
     // that shows a suggestion before it is kept works it out with the same code).
-    const picked = withItsDesign(chosen(actions, choice), nodes)
+    const every = withItsDesign(chosen(actions, choice), nodes)
+    const boardsPicked = every.filter(({ item }) => item.kind === 'board'), picked = every.filter(({ item }) => item.kind !== 'board')
     // A person approves on the slate: no agent keeps suggestions, its own or another agent's
     // (otherwise one token, or a prompt-injected client, could save another agent's work unreviewed).
     if (principal.kind === 'agent')
       throw problem(403, 'people_only', 'Only a person on the slate keeps what agents suggest (or lets an agent edit directly).')
+    if (boardsPicked.length) {
+      const boardsDone = await keepBoards(principal, slate, boardsPicked, choice)
+      if (!picked.length) return boardsDone
+      const notes = await keep(principal, { ...slate, revision: boardsDone.revision }, { ...choice, itemIds: picked.map(({ item }) => item.id) }, apply)
+      return { ...notes, kept: [...boardsDone.kept, ...notes.kept], refused: [...boardsDone.refused, ...notes.refused] }
+    }
     if (!picked.length) return { kept: [], refused: [], revision: slate.revision ?? 0, revisions: [] }
     const { landing, refused, batches, onSlate, pagesGoing } = planKeep(nodes, actions, picked)
     // (a card was compared before its change outside Slatebox was approved, which writes on it: asShown)
@@ -937,7 +976,28 @@ export function createSuggestionStore({
     return { kept: savedLanding.map(({ action, item }) => ({ actionId: action._id, itemId: item.id })), refused: refused.map(({ action, item }) => ({ actionId: action._id, itemId: item.id, reason: item.reason })), revision, revisions }
   }
 
-  const pickDecision = (item) => Object.fromEntries(['association', 'state', 'reason', 'decidedAt', 'decidedBy', 'revision', 'undo', 'undoneBy'].filter((key) => item[key] !== undefined).map((key) => [key, item[key]]))
+  // Boards a person agreed to delete: each taken off as their own delete would (boards-away), kept there for Undo.
+  async function keepBoards(principal, slate, picked, choice) {
+    refuseUnseen(new Set(picked.map(({ action }) => action)), new Set(picked.map(({ item }) => item.id)), choice.seen)
+    const by = await decider(principal)
+    let revision = slate.revision ?? 0
+    for (const { item } of picked) {
+      try {
+        const gone = await boards().take({ slate, boardId: item.boardId, actor: principal, sure: true })
+        revision = gone.revision
+        Object.assign(item, { state: 'kept', away: gone.id, undo: [{ kind: 'board' }], decidedAt: at(), decidedBy: by.name, revision })
+      } catch (error) {
+        if (typeof error?.reason !== 'string') throw error
+        Object.assign(item, { state: 'refused', reason: error.reason, decidedAt: at() })
+      }
+    }
+    const mine = new Map(picked.map(({ item }) => [item.id, item]))
+    await settle(new Set(picked.map(({ action }) => action)), (item) => (mine.has(item.id) ? { ...item, ...pickDecision(mine.get(item.id)) } : item))
+    const named = (state) => picked.filter(({ item }) => item.state === state).map(({ action, item }) => ({ actionId: action._id, itemId: item.id, ...(item.reason && { reason: item.reason }) }))
+    return { kept: named('kept'), refused: named('refused'), revision, revisions: [] }
+  }
+
+  const pickDecision = (item) => Object.fromEntries(['association', 'state', 'reason', 'decidedAt', 'decidedBy', 'revision', 'undo', 'undoneBy', 'away'].filter((key) => item[key] !== undefined).map((key) => [key, item[key]]))
 
   /**
    * Writes decisions on actions without losing another person's: each action is written only if
@@ -1069,6 +1129,23 @@ export function createSuggestionStore({
     const items = undoable.filter((item) => !skipped.has(item.id))
     if (!items.length && undoable.length) return { actionId, undone: [], left: [], revision: slate.revision ?? 0 }
     if (!items.length) throw problem(409, 'nothing_to_undo', 'Nothing of this action is on the slate to undo.')
+    // (an action that deletes a board holds nothing else)
+    if (items.every(({ kind }) => kind === 'board')) {
+      if (dry) return { actionId, undone: items.map(({ id }) => id), kinds: items.map(({ kind }) => kind), left: [], operations: [], revision: slate.revision ?? 0 }
+      const { name } = await decider(principal), undone = [], left = []
+      let revision = slate.revision ?? 0
+      for (const item of items) {
+        try { revision = (await boards().back({ slate, id: item.away, actor: principal, anyone: true })).revision; undone.push(item.id) } catch (error) {
+          if (typeof error?.reason !== 'string') throw error
+          left.push({ itemId: item.id, reason: error.reason })
+        }
+      }
+      if (undone.length) {
+        await settle([action], (item) => (undone.includes(item.id) ? { ...item, state: 'undone', undoneBy: name, revision } : item))
+        await collection.updateOne({ _id: action._id }, { $set: { undoneAt: at(), undoneBy: name } })
+      }
+      return { actionId, undone, left, revision }
+    }
     const placed = action.settingsUndo?.placed ?? {}, { ops: placedOps, nodes } = placedBack(slate.nodes || [], placed)
     const notes = nodesById(nodes)
     const lines = linesById(nodes)
@@ -1306,5 +1383,5 @@ export function createSuggestionStore({
     await collection.createIndex({ slateId: 1, createdAt: 1 })
   }
 
-  return { suggest, applied, keep, discard, suggestedBy, takeBack, undo, retext, list, reader, hiddenFrom, asShown, ghostIds, controlsOf, modeOf, pause, setMode, agentsOf, maySetDirect, ensureIndexes, withOwnGhosts }
+  return { suggest, suggestBoard, boardApplied, applied, keep, discard, suggestedBy, takeBack, undo, retext, list, reader, hiddenFrom, asShown, ghostIds, controlsOf, modeOf, pause, setMode, agentsOf, maySetDirect, ensureIndexes, withOwnGhosts }
 }

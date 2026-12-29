@@ -20,6 +20,7 @@ import { ref, shareIdInput } from './slate-schemas.mjs'
 import { isWorkshopOperation } from '../workshop-operation-api.mjs'
 import { sharedSaveConditions } from '../methods/native-slate-save.mjs'
 import { applyAddComponent, isAddComponentPlan } from './component-add-op.mjs'
+import { applyDeleteBoard, isDeleteBoardPlan } from './board-away-op.mjs'
 import { splitRun } from '../common/run-plan.mjs'
 import { designKeysRefusal } from '../common/design-fields.mjs'
 import { runKept } from '../../imports/api/common/slate-operation-runs.mjs'
@@ -602,14 +603,14 @@ export async function suggestToCanvas(principal, input, ctx, who) {
 // wrong, what that kind takes and one example that passes. A form with two meanings is refused with the one fix.
 // A plan the canvas core checks is any plan that is not a workshop edit or a library component: one with a kind
 // the canvas does not have (add_text, move_nodes), no operations or a null operation is taught too, with the kinds.
-const toCanvasCore = (plan) => !isAddComponentPlan(plan) && !(Array.isArray(plan?.operations) && plan.operations.some((op) => isWorkshopOperation(op?.kind)))
+const toCanvasCore = (plan) => !isAddComponentPlan(plan) && !isDeleteBoardPlan(plan) && !(Array.isArray(plan?.operations) && plan.operations.some((op) => isWorkshopOperation(op?.kind)))
 
 function withGrammar(handler) {
   return async (principal, sent, ctx) => {
     const slate = ctx.resource
     // before the grammar, which would answer a key it does not know in words of its own
     if (toCanvasCore(sent.plan)) refuseWhileOff(sent.plan)
-    const input = isAddComponentPlan(sent.plan) ? sent : readGrammar(sent, slate)
+    const input = isAddComponentPlan(sent.plan) || isDeleteBoardPlan(sent.plan) ? sent : readGrammar(sent, slate)
     try {
       return await handler(principal, input, ctx)
     } catch (error) {
@@ -668,7 +669,7 @@ export default defineAction({
       plan: {
         type: 'object',
         'x-validated-by': 'handler',
-        oneOf: [ref('CanvasPlan'), ref('WorkshopEditsPlan'), ref('WorkshopUndoPlan'), ref('WorkshopMovePlan'), ref('PresentationOrderPlan'), ref('WorkshopLinePlan'), ref('WorkshopReshapePlan'), ref('MapAuthoringPlan'), ref('AddComponentPlan')],
+        oneOf: [ref('CanvasPlan'), ref('WorkshopEditsPlan'), ref('WorkshopUndoPlan'), ref('WorkshopMovePlan'), ref('PresentationOrderPlan'), ref('WorkshopLinePlan'), ref('WorkshopReshapePlan'), ref('MapAuthoringPlan'), ref('AddComponentPlan'), ref('DeleteBoardPlan')],
       },
     },
     required: ['shareId', 'plan'],
@@ -735,6 +736,7 @@ export default defineAction({
     let result
     // A library component: the board the chat's Add adds, placed beside the slate's notes.
     if (isAddComponentPlan(input.plan)) result = await applyAddComponent(principal, input, ctx)
+    else if (isDeleteBoardPlan(input.plan)) result = await applyDeleteBoard(principal, input, ctx, await canvasEditRoute(principal, ctx))
     else if (slate.creative?.model?.kind === 'workshop') {
       // A slate's drawing is the notes beside whatever it holds, and a workshop is drawn on that
       // same canvas: a canvas plan edits those notes, as the in-app conversation can; a workshop

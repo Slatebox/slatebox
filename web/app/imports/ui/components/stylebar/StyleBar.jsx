@@ -99,7 +99,7 @@ const smallMap = () => [...document.querySelectorAll('#slateCanvas .slateboxjs-b
  * `simple`: a touch phone (phoneView.mjs) gets the simple note bar (NoteBar).
  */
 export default function StyleBar({
-  slate, frame, editable, simple = false, conversation, author, updateNode, updateLine, onAsk, workshop, boards, tick, onBarTick, onChangeBoard: changeBoard,
+  slate, frame, editable, simple = false, conversation, author, updateNode, updateLine, onAsk, workshop, boards, tick, onBarTick, onChangeBoard: changeBoard, boardAway = null,
   onConnect = null, connectable = null,
   enteredGroup = null,
 }) {
@@ -403,7 +403,7 @@ export default function StyleBar({
           )}
           {what === 'board' && (
             <BoardBar title={workshop.model.title} lane={selectedLane.label} mode={mode} barRef={barRef}
-              onChangeBoard={onChangeBoard} onAsk={() => onAsk(nodes, { card: true })} />
+              onChangeBoard={onChangeBoard} onAsk={() => onAsk(nodes, { card: true })} board={workshop} away={boardAway} />
           )}
           {what === 'path' && (
             <BoardBar title={workshop.model.title} path={`${stepName(selectedPath.from)} to ${stepName(selectedPath.to)}`} mode={mode} barRef={barRef}
@@ -426,9 +426,9 @@ export default function StyleBar({
           )}
         </div>
       )}
-      {/* The gear over each board, on a laptop: "Change this board". */}
+      {/* The gear over each board, on a laptop: "Change this board", and the board's menu. */}
       {changeBoard && !phone && (boards?.length ? boards : workshop ? [workshop] : []).map((board) => board.ready && board.frame && (
-        <BoardGear key={board.boardId ?? 'main'} v2={v2} frame={board.frame} focused={Boolean(board.focus)} layer={layerRef.current}
+        <BoardGear key={board.boardId ?? 'main'} v2={v2} board={board} layer={layerRef.current} away={boardAway}
           onChangeBoard={() => changeBoard(board.boardId ?? 'main')} />
       ))}
     </div>

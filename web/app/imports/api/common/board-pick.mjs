@@ -50,7 +50,8 @@ export function boardInMessage(boards, message) {
   return found.length === 1 && found[0].rest ? found[0] : null
 }
 
-const politely = /^(?:(?:can|could|would|will) you\s+|please\s+|i(?:'|’)?d like (?:you to\s+)?|i (?:want|need) (?:you to\s+)?|we need\s+|let(?:'|’)?s\s+)*/i
+/** How a request may begin before it says what it asks for. */
+export const politely = /^(?:(?:can|could|would|will) you\s+|please\s+|i(?:'|’)?d like (?:you to\s+)?|i (?:want|need) (?:you to\s+)?|we need\s+|let(?:'|’)?s\s+)*/i
 // The things a board holds: a message about them (or put into them) is a change to a board.
 const boardThings = /\b(?:boards?|lanes?|columns?|cards?|stages?|stations?|tokens?|deals?|tasks?|swimlanes?|wip|limits?|rules?)\b/i
 // Something put into a part of a board, with no comma between: "… to the Doing lane".

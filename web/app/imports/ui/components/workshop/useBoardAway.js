@@ -1,0 +1,73 @@
+import React from 'react'
+import { Meteor } from 'meteor/meteor'
+import { useTheme } from '@mui/material/styles'
+import confirmService from '../../common/confirm'
+import { BOARD_AWAY_WORDS as SAID, awayStep, boardAwayAsk, boardAwayReply, boardAwaySaid } from '../../../api/common/board-away.mjs'
+
+const FIELDS = 'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="dialog"], [role="alertdialog"], [role="menu"]'
+
+/**
+ * Deleting a board from this page: its menu, the Delete key with the board in focus and no note chosen, and Undo.
+ *   call(method, ...args): the method on this slate; what the server tells of it meanwhile is this page's own (Canvas.jsx)
+ *   off(answer) / on(answer): the page goes on without the board, or with it again
+ *   current: the board the page speaks for, for the key
+ * → { may(): { [boardId]: null | why not }, remove(board) → what was said, said, clear(), undo() }
+ */
+export default function useBoardAway({ shareId, slate, enabled, current, call, off, on }) {
+  const theme = useTheme()
+  const [said, setSaid] = React.useState(null) // { words, step }
+  const busy = React.useRef(false)
+  const now = React.useRef(null)
+  now.current = { slate, call, off, on, current }
+  React.useEffect(() => { setSaid(null) }, [shareId])
+  const may = React.useCallback(() => Meteor.callAsync('boards.mayDelete', shareId).catch(() => ({})), [shareId])
+  const remove = React.useCallback(async (board) => {
+    const { boardId } = board ?? {}
+    if (!boardId || busy.current) return SAID.failed
+    busy.current = true
+    try {
+      let answer = await now.current.call('boards.delete', boardId, false)
+      if (answer.asks) {
+        const { title, words } = boardAwayAsk(answer.asks)
+        const yes = await confirmService.show({ theme, title, message: words,
+          actionItems: [{ key: 'delete', label: SAID.remove, return: true }, { key: 'keep', label: SAID.keep, return: false }] })
+        if (yes !== true) return SAID.stays
+        answer = await now.current.call('boards.delete', boardId, true)
+      }
+      const step = awayStep(answer, { call: (...args) => now.current.call(...args), off: (one) => now.current.off(one), on: (one) => now.current.on(one) })
+      now.current.off(answer)
+      now.current.slate()?.v2?.recordHostStep?.(step)
+      setSaid({ words: boardAwaySaid(answer), step })
+      return boardAwayReply(answer)
+    } catch (error) {
+      setSaid({ words: error?.reason || SAID.failed, step: null })
+      return error?.reason || SAID.failed
+    }
+    finally { busy.current = false }
+  }, [theme])
+  // The board in focus and nothing chosen on it: Delete is about the board.
+  React.useEffect(() => {
+    if (!enabled) return undefined
+    const key = (event) => {
+      if ((event.key !== 'Delete' && event.key !== 'Backspace') || event.repeat || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return
+      const board = now.current.current, v2 = now.current.slate()?.v2
+      if (!board?.focus || board.focusLocked || board.selection || !v2 || (v2.getSelectedNodes?.() ?? []).length || now.current.slate()?.getSelectedLine?.()) return
+      const at = event.target
+      if (at?.closest?.(FIELDS) || (at !== document.body && at !== document.documentElement && !v2.element?.contains(at))) return
+      event.preventDefault()
+      remove(board)
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [enabled, remove])
+  const undo = async () => {
+    const { step } = said
+    setSaid(null)
+    const history = now.current.slate()
+    // (the newest of their steps: the canvas's own Undo, so Redo has it too)
+    if (history?.undoRedoState?.()?.undoLabel === step.label) { history.undo(); return }
+    const done = await step.undo()
+    if (done.message) setSaid({ words: done.message, step: null })
+  }
+  return { may, remove, said, clear: () => setSaid(null), undo }
+}

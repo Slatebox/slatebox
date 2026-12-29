@@ -12,10 +12,12 @@ export const BOARD_AWAY_WORDS = Object.freeze({
   taken: 'Something else stands where that board was, so it stays off.',
   full: 'This slate holds as many boards as it can now, so the board stays off. Delete another one first.',
   late: 'That board was deleted too long ago to bring it back.',
+  waits: 'Keep or discard what waits here first, then ask again.',
+  stays: 'The board stays.',
   view: 'You can look at this slate, not change it.',
   ofClass: 'Only whoever runs this class can delete this board.',
   ofTeacher: 'This board came with your teacher’s slate, so it stays.',
-  failed: 'The board could not be deleted. Try again.',
+  failed: 'That did not work. Try again.',
 })
 
 const cards = (n) => (n === 1 ? '1 card' : `${n} cards`)
@@ -28,6 +30,7 @@ export const boardAwayAsk = ({ title, cards: n = 0 }) => ({
 })
 /** What is said once it is off. */
 export const boardAwaySaid = ({ title }) => `Deleted ${quoted(title)}.`
+export const boardAwayReply = (gone) => `${boardAwaySaid(gone)} Undo brings it back.`
 
 /**
  * Whether a board on a student's own copy of a class's slate is one they added themselves: it was put there after the copy was
@@ -40,3 +43,32 @@ export function addedToCopy(slate, board) {
 
 /** The canvas's names of a board's cards: how comments and dots name them. */
 export const cardNotesOf = (board) => (board?.model?.workshop?.cards ?? []).map((card) => `${board.id === MAIN_BOARD ? '' : board.id + ':'}card-${card.id}`)
+
+/**
+ * A deleted board as one step of the canvas's undo history (recordHostStep). gone: { id, boardId } as 'boards.delete' answered;
+ * call(method, ...args): a method on this slate; off(answer) and on(answer): the page takes the board off, or has it again.
+ */
+export function awayStep({ id, boardId }, { call, off, on }) {
+  let kept = id // null while the board is on the slate
+  // Refused by the server: the step can do nothing any more, unless only the connection was away.
+  const step = (work) => async () => {
+    try { return await work() } catch (error) { return { ok: false, message: error?.reason || BOARD_AWAY_WORDS.failed, ...(!error?.reason && { keep: true }) } }
+  }
+  return {
+    label: BOARD_AWAY_WORDS.label,
+    undo: step(async () => {
+      if (!kept) return { ok: false, message: null }
+      const answer = await call('boards.putBack', kept)
+      kept = null
+      on(answer)
+      return { ok: true }
+    }),
+    redo: step(async () => {
+      if (kept) return { ok: false, message: null }
+      const answer = await call('boards.delete', boardId, true)
+      kept = answer.id
+      off(answer)
+      return { ok: true }
+    }),
+  }
+}

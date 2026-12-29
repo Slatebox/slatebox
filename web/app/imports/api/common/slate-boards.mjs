@@ -144,8 +144,26 @@ export function counterWrite(slate) {
 export const nextBoardId = slate => 'b' + (Math.max(1, Number.isSafeInteger(slate?.boardSeq) ? slate.boardSeq : 1,
   ...further(slate).map(([id]) => order(id)).filter(Number.isFinite)) + 1)
 
+/** Boards sorted by when they were added: the first one, then b2, b3, … */
+export const boardOrder = id => (id === MAIN_BOARD ? 1 : order(id))
+
 /** Whether the next board added takes the first place: no board was ever given out there. */
 export const firstPlaceFree = slate => !slateBoards(slate).length && !Number.isSafeInteger(slate?.boardSeq)
+
+/**
+ * Where a page draws each further board: a place of its own for as long as the board is on the slate, so one that is deleted
+ * never makes the page draw the others again. was: the places as they were ([id | null]); ids: the further boards there are now.
+ */
+export function boardSlots(was, ids) {
+  const next = was.map(id => (ids.includes(id) ? id : null))
+  for (const id of ids) {
+    if (next.includes(id)) continue
+    const free = next.indexOf(null)
+    if (free < 0) next.push(id)
+    else next[free] = id
+  }
+  return next.slice(0, MAX_BOARDS - 1)
+}
 
 /** The gap between two boards side by side, in world units. */
 export const BOARD_GAP = 160

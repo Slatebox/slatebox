@@ -48,6 +48,8 @@ import { askedFirst } from '../../../api/common/pasted.mjs'
 import { drawingReadHere, mayBeDrawingHere } from '../../../api/common/drawings-here.mjs'
 import { loadLibrary } from '../library/libraryBus'
 import { pickBoard, whichBoard } from '../../../api/common/board-pick.mjs'
+import { boardAwayAsked } from '../../../api/common/board-away-words.mjs'
+import { BOARD_AWAY_WORDS } from '../../../api/common/board-away.mjs'
 import { MAX_BOARDS } from '../../../api/common/slate-boards.mjs'
 import BoardRules from './BoardRules'
 import { KEEP_WHY, NOTHING_MADE, canPlay, drawingHeading, keepProblem, previewCheck, previewIsEmpty, previewKeepSentence, previewSaid, previewShownLine } from '../../../api/common/conversation-preview.mjs'
@@ -166,7 +168,7 @@ function loadHistory(key, drawingKey, keep, { justMade = false } = {}) {
 // element over the canvas where the preview's own Keep and Discard are drawn (PreviewBar); `onOpen` brings it back. `away`: it was closed
 // (nobody talks with it then).
 const NO_NODES = () => ''
-export default function WorkshopConversation({ board: shown, boards: all, onChangeBoard, onKept, onKeeping = null, shareId, onClose, onPreview, onStay = null, readNodes, library = null, firstRun = null, isOwner = true, creationBrief = null,
+export default function WorkshopConversation({ board: shown, boards: all, onChangeBoard, onDeleteBoard = null, onKept, onKeeping = null, shareId, onClose, onPreview, onStay = null, readNodes, library = null, firstRun = null, isOwner = true, creationBrief = null,
   canvasBar = null, away = false, onOpen = null, onCanvasKey = null, selection: pressedOn = null, slateNow = null, readFrame = null }) {
   const { useDesignTalk, besideBoard } = held.ask ?? NO_ASK
   // The talk this slate began with (its first words, what was asked, the plan): the beginning of this same conversation.
@@ -630,6 +632,23 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       setReplyingTo(route.replyingTo)
       if (route.kind === 'agent' && sentFiles) { append(userTurn(said), { role: 'assistant', content: PANE_WORDS.agentFiles(route.agent.name) }); return replyAnswer(PANE_WORDS.agentFiles(route.agent.name)) }
       if (route.kind === 'agent') return askAgent(route, said, userTurn)
+    }
+    // "Delete this board": the page's own delete, as its menu does it (it asks first where others worked on it).
+    const away = onDeleteBoard && !byAgent && !batch && !fresh ? boardAwayAsked(boards, said, chosenId ? boards.find(item => item.boardId === chosenId) : null) : null
+    if (away && waitsNow) { append(userTurn(said), { role: 'assistant', content: BOARD_AWAY_WORDS.waits }); return replyAnswer(BOARD_AWAY_WORDS.waits) }
+    if (away?.ask) {
+      append(userTurn(said), { role: 'assistant', content: whichBoard(away.ask), boards: away.ask.map(item => ({ id: item.boardId, title: item.model.title })), again: said })
+      return replyAnswer(whichBoard(away.ask))
+    }
+    if (away) {
+      append(userTurn(said))
+      running.current = true
+      setBusy(true)
+      const reply = await onDeleteBoard(away.board).finally(() => { running.current = false })
+      if (!mounted.current) return undefined
+      setBusy(false)
+      append({ role: 'assistant', content: reply })
+      return replyAnswer(reply)
     }
     // Files: they have to be there first; what is done with them is the slate's own conversation's.
     let fileIds = more.files?.map(file => file.id).filter(Boolean) ?? null

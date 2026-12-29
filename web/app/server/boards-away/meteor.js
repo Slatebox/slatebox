@@ -12,7 +12,7 @@ import { classSlates } from '../classroom/outside-search-meteor.js'
 import { VIEWER_FIELDS } from '../common/slate-people.mjs'
 import { resolvePresentationSlate } from '../methods/creative-slates'
 import { rememberInvitedEdit } from '../methods/joined-slates'
-import { sharedSaveConditions } from '../methods/native-slate-save.mjs'
+import { deps } from '../actions/mount'
 import { slateProjectRoleOf } from '../projects/access-meteor'
 import { BoardChanges, slateSaveCore } from '../slate-save'
 import { createBoardsAway, isRefusal } from './core.mjs'
@@ -40,13 +40,15 @@ export const boardsAway = createBoardsAway({
   },
 })
 
+// an agent's delete_board, and a person's Keep of it (actions/board-away-op.mjs, agents/suggestions.mjs)
+deps.boardsAway = boardsAway
+
 // The slate at an address, for somebody whose page may change it.
 async function resolve(shareId, userId) {
   const access = userId && typeof shareId === 'string' && /^[A-Za-z0-9]{1,40}$/.test(shareId) ? await resolvePresentationSlate(shareId, userId, true, null, { inPage: true }) : null
   if (!access?.canEdit) throw new Meteor.Error('unavailable', SAID.view)
   return access.slateBase
 }
-const conditionsOf = (slate, userId) => ({ userId: slate.userId ?? null, orgId: slate.orgId ?? null, ...sharedSaveConditions(slate, userId) })
 const told = (error) => {
   if (isRefusal(error)) return new Meteor.Error(error.code, error.reason)
   if (error?.code === 'save_refused' || error?.code === 'slate_changed') return new Meteor.Error('stale', SAID.failed)
@@ -68,7 +70,7 @@ Meteor.methods({
     if (typeof boardId !== 'string' || !boardIdPattern.test(boardId) || typeof sure !== 'boolean') throw new Meteor.Error('invalid', SAID.failed)
     const slate = await resolve(shareId, this.userId)
     try {
-      const out = await boardsAway.take({ slate, boardId, sure, actor: { kind: 'person', userId: this.userId }, conditions: conditionsOf(slate, this.userId) })
+      const out = await boardsAway.take({ slate, boardId, sure, actor: { kind: 'person', userId: this.userId } })
       if (out.asks) return out
       await rememberInvitedEdit(this.userId, slate, shareId)
       return { ...out, ...await after(shareId, this.userId) }
@@ -79,7 +81,7 @@ Meteor.methods({
     if (typeof id !== 'string' || id.length > 40) throw new Meteor.Error('late', SAID.late)
     const slate = await resolve(shareId, this.userId)
     try {
-      const out = await boardsAway.back({ slate, id, actor: { kind: 'person', userId: this.userId }, conditions: conditionsOf(slate, this.userId) })
+      const out = await boardsAway.back({ slate, id, actor: { kind: 'person', userId: this.userId } })
       return { ...out, ...await after(shareId, this.userId) }
     } catch (error) { throw told(error) }
   },

@@ -8,6 +8,7 @@
 // The record is written before the slate is, so a server that stops in between leaves a row of no use and never a board that is
 // gone for good.
 import { BOARD_AWAY_WORDS as SAID, addedToCopy, cardNotesOf } from '../../imports/api/common/board-away.mjs'
+import { sharedSaveConditions } from '../methods/native-slate-save.mjs'
 import { boardBackSet, boardOffSet, boardPlaceFree, boardTitle, slateBoards, storedBoard } from '../../imports/api/common/slate-boards.mjs'
 
 /** How long a deleted board can be brought back (the index on `at` takes the row then: indexes/sweeps.mjs). */
@@ -30,6 +31,9 @@ export function awayRefusal({ slate, board, userId, student, ofClass, runs }) {
   return ofClass && !own && !runs ? SAID.ofClass : null
 }
 
+// What the right to change the slate rests on, held at the save too.
+const conditionsOf = (slate, { userId = null }) => ({ userId: slate.userId ?? null, orgId: slate.orgId ?? null, ...sharedSaveConditions(slate, userId) })
+
 /**
  * rows      the boardsAway collection (raw)
  * saveCore  the slate save core
@@ -50,10 +54,10 @@ export function createBoardsAway({ rows, saveCore, standing, othersIn, newId, no
       return Object.fromEntries(slateBoards(slate).map((board) => [board.id, awayRefusal({ slate, board, userId, ...is })]))
     },
     /**
-     * Takes a board off. sure: they were asked and said yes. conditions: what the caller's right to edit rests on.
-     * → { asks: { title, cards } } when others worked on it and nobody was asked yet, else { id, boardId, title }
+     * Takes a board off. sure: they were asked and said yes.
+     * → { asks: { title, cards } } when others worked on it and nobody was asked yet, else { id, boardId, title, revision }
      */
-    async take({ slate, boardId, actor, conditions = {}, sure = false, source = 'workshop' }) {
+    async take({ slate, boardId, actor, conditions = conditionsOf(slate, actor), sure = false, source = 'workshop' }) {
       const board = boardOn(slate, boardId)
       if (!board) throw refusal('gone', SAID.gone)
       const no = await mayNot(slate, board, actor.userId)
@@ -76,11 +80,11 @@ export function createBoardsAway({ rows, saveCore, standing, othersIn, newId, no
         })
       } catch (error) { await drop(); throw error }
       if (!saved.saved) { await drop(); throw refusal('gone', SAID.gone) }
-      return { id, boardId, title }
+      return { id, boardId, title, revision: saved.revision }
     },
-    /** Puts a board back as it was, for whoever took it off. → { boardId, title } */
-    async back({ slate, id, actor, conditions = {} }) {
-      const row = typeof id === 'string' ? await rows.findOne({ _id: id, slateId: slate._id, by: actor.userId ?? null }) : null
+    /** Puts a board back as it was, for whoever took it off (anyone: for anybody who may change the slate). → { boardId, title, revision } */
+    async back({ slate, id, actor, conditions = conditionsOf(slate, actor), anyone = false }) {
+      const row = typeof id === 'string' ? await rows.findOne({ _id: id, slateId: slate._id, ...(!anyone && { by: actor.userId ?? null }) }) : null
       if (!row) throw refusal('late', SAID.late)
       const { boardId, record, origin } = row
       let why = null
@@ -93,7 +97,7 @@ export function createBoardsAway({ rows, saveCore, standing, othersIn, newId, no
       })
       if (why || !saved.saved) throw refusal('taken', why ?? SAID.taken)
       await rows.deleteOne({ _id: id }).catch(() => {})
-      return { boardId, title: boardTitle(record) }
+      return { boardId, title: boardTitle(record), revision: saved.revision }
     },
   }
 }

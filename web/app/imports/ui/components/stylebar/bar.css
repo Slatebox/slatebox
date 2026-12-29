@@ -110,8 +110,8 @@
 .sb-btn.sb-ask:hover { filter: brightness(1.12); }
 
 /* The gear over a board (BoardGear): "Change this board", just above the board's top-right corner. */
+.sb-gears { position: absolute; display: flex; gap: 6px; }
 .sb-gear {
-  position: absolute;
   width: 32px;
   height: 32px;
   display: inline-flex;

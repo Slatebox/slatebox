@@ -13,6 +13,7 @@ import { useTracker } from 'meteor/react-meteor-data'
 import { useTheme } from '@mui/material/styles'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import Snackbar from '@mui/material/Snackbar'
+import Button from '@mui/material/Button'
 import Box from '@mui/material/Box'
 import React, { useEffect } from 'react'
 import Grid from '@mui/material/Grid2'
@@ -198,7 +199,7 @@ function ConversationRoom() {
 import { WorkshopOutcomes, WorkshopStatus } from '../components/workshop/WorkshopChrome'
 import GridPrintButton from '../components/workshop/GridPrintButton'
 import { workshopNamesSlate } from '../../api/common/workshop-notes.mjs'
-import { MAX_BOARDS, slateBoards } from '../../api/common/slate-boards.mjs'
+import { MAX_BOARDS, boardOrder, boardSlots, boardsCounterRecordId, firstBoard, slateBoards } from '../../api/common/slate-boards.mjs'
 import VotingBar, { voteSelection } from '../components/voting/VotingBar'
 import IdeasBar from '../components/ideas/IdeasBar'
 import SlateDrawer from '../components/SlateDrawer'
@@ -316,6 +317,8 @@ import { VERIFY_WORDS } from '../components/teams/team-verify.mjs'
 import { draftsOn } from '../components/comment-drafts.mjs'
 import { leavesOnce } from './leaves-once.mjs'
 import { agentMadeFor } from '../../api/common/agent-made.mjs'
+import { BOARD_AWAY_WORDS } from '../../api/common/board-away.mjs'
+import useBoardAway from '../components/workshop/useBoardAway'
 import { boardStep } from '../../api/common/landed.mjs'
 
 // The live-editing link (yjs, y-websocket), fetched at start (client/canvas-prefetch.js), runs in slices while the slate
@@ -536,6 +539,9 @@ export default function Canvas() {
   const anotherBoard = Boolean(nativeBoard?.creative && drawingState?.boards && drawingState.boards.some(board => !(nativeBoard.boardIds ?? ['main']).includes(board)))
   const boardArrived = Boolean(nativeBoard && (!nativeBoard.creative && drawingState?.holdsBoard || anotherBoard) &&
     drawingState.revision === (nativeBoard.nativeConversationRevision ?? 0) + 1)
+  // A board deleted on another page is the same one change: this page goes on without it (useWorkshopOnCanvas takes its notes off).
+  const boardLeft = Boolean(nativeBoard?.creative && !boardArrived && drawingState?.boards && nativeBoard.boardIds?.some(board => !drawingState.boards.includes(board)) &&
+    drawingState.revision === (nativeBoard.nativeConversationRevision ?? 0) + 1)
   // A Keep or a Build it on this page that added boards (add_component, a workshop edit): the page waits for the slate's
   // record to move and then draws what it holds in place (takeBoard), never a reload, and never "a teammate updated" it.
   const [awaitingOwn, setAwaitingOwn] = React.useState(false)
@@ -545,7 +551,7 @@ export default function Canvas() {
     if (slate.current) slate.current.nativeConversationRevision = nativeConversationRevision
     setNativeBoard(board => board && { ...board, nativeConversationRevision })
   }
-  const behind = Boolean(nativeBoard && drawingState && !keepingOwn && !boardArrived && !awaitingOwn && drawingState.revision > (nativeBoard.nativeConversationRevision ?? 0))
+  const behind = Boolean(nativeBoard && drawingState && !keepingOwn && !boardArrived && !boardLeft && !awaitingOwn && drawingState.revision > (nativeBoard.nativeConversationRevision ?? 0))
   const newerDrawing = useKeptElsewhere({
     slate: slate.current, state: behind ? drawingState : null, held: nativeBoard?.nativeConversationRevision ?? 0, loaded: loadedRevision.current,
     take: (revision) => {
@@ -568,7 +574,13 @@ export default function Canvas() {
     // A further board on a slate this page already draws boards on: only the revision its saves name moves.
     if (drawing.creativeKind === 'workshop') {
       drawing.nativeConversationRevision = nativeConversationRevision
-      setNativeBoard(board => board && { ...board, nativeConversationRevision, ...(boardIds && { boardIds }) })
+      // (the first board is there again after an Undo: where it stands comes with it)
+      const first = boardIds?.includes('main') && Number.isFinite(origin?.x) && Number.isFinite(origin?.y) ? { x: origin.x, y: origin.y } : null
+      setNativeBoard(board => {
+        const again = first && board?.boardIds && !board.boardIds.includes('main') ? first : null
+        if (again) drawing.workshopOrigin = again
+        return board && { ...board, nativeConversationRevision, ...(boardIds && { boardIds }), ...(again && { options: { ...board.options, workshopOrigin: again } }) }
+      })
       return true
     }
     if (drawing.creativeKind) return false
@@ -962,7 +974,7 @@ export default function Canvas() {
   function changeBoard(boardId = 'main') {
     setNativeChatOpen(true)
     const all = boardsRef.current ?? []
-    const target = all.find(board => board.boardId === boardId) ?? workshopRef.current
+    const target = all.find(board => board.boardId === boardId) ?? all[0] ?? workshopRef.current
     const held = all.find(board => board.focusLocked && board.focus)
     if (held && held !== target) return
     for (const board of all) if (board !== target && board.focus) board.leaveFocus?.()
@@ -1525,7 +1537,7 @@ export default function Canvas() {
     // A workshop's conversation starts open beside a wide canvas. On a phone the canvas keeps
     // the screen until the person asks, except for a map nobody has changed yet: that one is
     // authored through the conversation.
-    const authored = sBase.creative?.model?.kind === 'workshop' ? sBase.creative.model.workshop : null
+    const authored = firstBoard(sBase)?.model.workshop ?? null
     // Closed by the person before a reload, it stays closed (ask-closed.mjs); a link to a card that waits in it opens it all the same.
     const closedBefore = askWasClosed(id) && !isNew && !searchparams.get('card')
     const openConversation = closedBefore ? false : authored ? window.innerWidth >= 1000 || Boolean(authored.lanes?.[0]?.station && !sBase.creative.revision) || Boolean(sBase.options?.firstRun && !sBase.creative.revision)
@@ -2239,13 +2251,20 @@ export default function Canvas() {
   // Fetched as soon as the slate is known to hold a board, so its conversation opens at once.
   useEffect(() => { if (workshopSlate) workshopTalk.load().catch(() => { /* Fetched again when the conversation opens. */ }) }, [workshopSlate])
   const overlayKind = creativeKind && creativeKind !== 'workshop'
-  const workshopTitled = workshopSlate && workshopNamesSlate(nativeBoard)
   // Every board on the slate (boards S4a): its first ("main") and the further ones whose live records the
   // first board's subscription brings, in the order they were added.
-  const boardIds = useTracker(() => workshopSlate
-    ? ['main', ...CreativeStates.find({ shareId: id, boardId: { $ne: 'main' } }, { fields: { boardId: 1 } }).map(record => record.boardId)
-      .filter(boardId => typeof boardId === 'string').sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)))].slice(0, MAX_BOARDS)
+  const furtherIds = useTracker(() => workshopSlate
+    ? CreativeStates.find({ shareId: id, boardId: { $ne: 'main' } }, { fields: { boardId: 1 } }).map(record => record.boardId)
+      .filter(boardId => typeof boardId === 'string').sort((a, b) => Number(a.slice(1)) - Number(b.slice(1))).slice(0, MAX_BOARDS)
     : [], [workshopSlate, id])
+  // Its first board was deleted and others are still there (slate-boards.mjs): the page speaks for the first of those (`lead`).
+  const firstGone = useTracker(() => Boolean(workshopSlate && furtherIds.length && CreativeStates.findOne(boardsCounterRecordId(id), { fields: { _id: 1 } }) &&
+    !CreativeStates.findOne(id, { fields: { _id: 1 } })), [workshopSlate, id, furtherIds.join()])
+  // Each further board keeps its place here while it is on the slate: deleting one never draws another again.
+  const slots = React.useRef([])
+  slots.current = boardSlots(slots.current, furtherIds)
+  const boardIds = workshopSlate ? ['main', ...slots.current] : []
+  const workshopTitled = workshopSlate && !firstGone && workshopNamesSlate(nativeBoard)
   // One save queue for the page: the boards' saves go one after another, never racing each other.
   const saveQueue = React.useRef(Promise.resolve())
   const serial = React.useCallback(task => {
@@ -2257,8 +2276,8 @@ export default function Canvas() {
   const framer = React.useMemo(() => {
     let last = null
     try { last = localStorage.getItem('slatebox:last-board:' + id) } catch { /* Storage is optional. */ }
-    return last && boardIds.includes(last) ? last : 'main'
-  }, [id, boardIds.join()])
+    return last && boardIds.includes(last) && !(firstGone && last === 'main') ? last : firstGone ? furtherIds[0] : 'main'
+  }, [id, boardIds.join(), firstGone])
   // The room every board keeps, by id: a board's notes put beside it go past the others.
   const rooms = React.useRef({})
   const avoidFor = React.useCallback(boardId => () => Object.entries(rooms.current).filter(([other, box]) => other !== boardId && box).map(([, box]) => box), [])
@@ -2310,9 +2329,9 @@ export default function Canvas() {
   // still glow (ui/delight). Never in an embed, and only for the person whose board it is (a teammate opening an
   // unchanged first board later is not having their first board).
   const firstBoardMine = Boolean(nativeBoard?.userId && nativeBoard.userId === Meteor.userId())
-  const firstBoardDrawn = Boolean(boardLoaded && !asEmbed && firstBoardMine && (workshopSlate ? workshop.ready : !creativeKind))
+  const firstBoardDrawn = Boolean(boardLoaded && !asEmbed && firstBoardMine && (workshopSlate ? lead.ready : !creativeKind))
   const firstBoardModel = React.useRef(null)
-  firstBoardModel.current = workshopSlate ? workshop.model ?? null : null
+  firstBoardModel.current = workshopSlate ? lead.model ?? null : null
   useEffect(() => {
     if (!firstBoardDrawn || !firstBoardDue(nativeBoard)) return undefined
     const timer = setTimeout(() => {
@@ -2357,9 +2376,11 @@ export default function Canvas() {
   const board6 = useWorkshopOnCanvas({ ...boardOptions(boardIds[5]), check: furtherChecks[4].check })
   const board7 = useWorkshopOnCanvas({ ...boardOptions(boardIds[6]), check: furtherChecks[5].check })
   const board8 = useWorkshopOnCanvas({ ...boardOptions(boardIds[7]), check: furtherChecks[6].check })
-  const boards = workshopSlate ? [workshop, board2, board3, board4, board5, board6, board7, board8].filter((board, index) => boardIds[index] && board.active) : []
+  const boards = workshopSlate ? [workshop, board2, board3, board4, board5, board6, board7, board8].filter((board, index) => boardIds[index] && board.active && !(index === 0 && firstGone))
+    .sort((a, b) => boardOrder(a.boardId) - boardOrder(b.boardId)) : []
+  const lead = firstGone ? boards[0] ?? workshop : workshop
   for (const board of boards) rooms.current[board.boardId] = board.room
-  useEmbedFrame(boardLoaded && asEmbed && !overlayKind ? slate.current?.v2 : null, !workshopSlate || (boards.length === boardIds.length && boards.every((board) => board.ready || board.failure)))
+  useEmbedFrame(boardLoaded && asEmbed && !overlayKind ? slate.current?.v2 : null, !workshopSlate || (boards.length === furtherIds.length + (firstGone ? 0 : 1) && boards.every((board) => board.ready || board.failure)))
   const boardsRef = React.useRef(boards)
   boardsRef.current = boards
   // Drawn whole: the slate, and every board on it with its lanes, each having said which of its notes wait (hidesSettled);
@@ -2371,7 +2392,7 @@ export default function Canvas() {
   useEffect(() => () => setDrawnFor(null), [])
   // The board the page's chrome speaks for: the one in focus, or with a preview waiting, or with something
   // selected on it, or the first. Its status strip (saving, a refusal, Undo) and its outcomes.
-  const current = boards.find(board => board.focus) ?? boards.find(board => board.preview) ?? boards.find(board => board.selection) ?? workshop
+  const current = boards.find(board => board.focus) ?? boards.find(board => board.preview) ?? boards.find(board => board.selection) ?? lead
   // A board just added from this page's chat is brought into view once it is drawn.
   const [revealing, setRevealing] = React.useState(null)
   const arrived = revealing && boards.find(board => board.boardId === revealing && board.ready)
@@ -2381,9 +2402,9 @@ export default function Canvas() {
   // Joined, but the relay token is still the read one this screen opened with (the new one is on its way): the slate
   // is still view-only, so a note's press is held there too (the join itself does nothing then) and never pans.
   const [awaitingWrite, setAwaitingWrite] = React.useState(false)
-  const joinsOnPress = Boolean(workshopSlate && (workshop.canJoin || awaitingWrite) && !phoneView && !asEmbed)
+  const joinsOnPress = Boolean(workshopSlate && (lead.canJoin || awaitingWrite) && !phoneView && !asEmbed)
   const workshopJoin = React.useRef(null)
-  workshopJoin.current = workshop.join
+  workshopJoin.current = lead.join
   React.useEffect(() => {
     if (!joinsOnPress) return undefined
     return joinOnNotePress(canvasRef.current, () => workshopJoin.current?.())
@@ -2391,7 +2412,7 @@ export default function Canvas() {
   // The relay token this screen opened with was issued before they joined: a read token, which keeps the
   // canvas view-only (the engine's isReadOnly) whatever the board says. Once the board says they may edit,
   // a screen still holding a read token asks for a new one now (the engine's Collab.accessChanged).
-  const boardEditable = Boolean(workshopSlate && workshop.editable)
+  const boardEditable = Boolean(workshopSlate && lead.editable)
   boardWritable.current = boardEditable
   React.useEffect(() => {
     if (!boardEditable) return undefined
@@ -2421,7 +2442,7 @@ export default function Canvas() {
   // no longer open the slate, the page leaves it as it would have on arrival: its name and its
   // notes do not stay on screen. (A moment with nothing published, while a guest signs in, is
   // not that: the server still answers with the slate.)
-  const lostWorkshop = Boolean(workshopSlate && workshop.unavailable)
+  const lostWorkshop = Boolean(workshopSlate && !firstGone && workshop.unavailable)
   React.useEffect(() => {
     if (!lostWorkshop) return undefined
     let active = true
@@ -2429,7 +2450,9 @@ export default function Canvas() {
       let found
       const since = Date.now()
       try { found = await onceHandedOver(since, await openNow(), openNow) } catch { return }
-      if (!active || found?.slateBase) return
+      if (!active) return
+      // (its last board was deleted: the slate goes on without one)
+      if (found?.slateBase) { if (!found.slateBase.creative) dropBoard({ nativeConversationRevision: found.slateBase.nativeConversationRevision ?? 0, name: found.slateBase.options?.name }); return }
       if (found?.checking) {
         await wordsKept(id)
         if (active) leaveForChecking()
@@ -2442,17 +2465,17 @@ export default function Canvas() {
   }, [lostWorkshop, id])
   // Until a visitor has joined, a workshop slate is read-only for them: its cards and the notes beside it.
   // (a board says at once that a commenter was made an editor: the slate stays as it is until it was read again, onBack)
-  if (workshopSlate) accessLevel.current.isReadOnly = Boolean(grantedReadOnly.current || !workshop.editable || accessLevel.current.isCommentOnly)
+  if (workshopSlate) accessLevel.current.isReadOnly = Boolean(grantedReadOnly.current || !lead.editable || accessLevel.current.isCommentOnly)
   // A board still being drawn (its lanes and cards not on the canvas yet): read-only only for that moment, so it says
   // what is happening instead of "view mode" (phoneView.mjs phoneBannerSlate). A first build on a phone showed the typed
   // sentence and "Slates open in view mode here." for about 10 s before the board (TEST walk 2026-12-13, t+30s).
-  const boardSettling = Boolean(workshopSlate && !workshop.ready && !workshop.failure && !lostWorkshop)
+  const boardSettling = Boolean(workshopSlate && !lead.ready && !lead.failure && !lostWorkshop)
   // What the conversation proposes is drawn on the canvas until it is kept or discarded: a drawing's
   // draft in full, a workshop's proposal (drawn in place by the workshop) with the preview's caption.
   const [drawingPreview, setDrawingPreview] = React.useState(null)
   React.useEffect(() => { setDrawingPreview(null) }, [id])
   // A proposal is shown once it is drawn, so what it changes can be brought into view.
-  const previewed = boards.find(board => board.previewing) ?? workshop
+  const previewed = boards.find(board => board.previewing) ?? lead
   const workshopFrame = workshopSlate && previewed.previewing && previewed.changed !== undefined ? previewed.frame : null
   const workshopFocus = workshopFrame ? previewed.changed : null
   const workshopPreview = React.useMemo(() => workshopFrame ? { frame: workshopFrame, focus: workshopFocus } : null,
@@ -2479,12 +2502,22 @@ export default function Canvas() {
     setCreativeKind(null)
     takeBoardName(name || 'Untitled slate')
   }
+  const callOwn = async (method, ...args) => {
+    // (what the server tells of it meanwhile is this page's own, never a teammate's)
+    setKeepingOwn(n => n + 1)
+    try { return await Meteor.callAsync(method, id, ...args) } finally { setTimeout(() => setKeepingOwn(n => n - 1), 400) }
+  }
+  // The slate goes on without a board that was deleted: the others stay as they are drawn.
+  const boardGone = ({ nativeConversationRevision, name, boardIds: left }) => {
+    if (!left.length) { dropBoard({ nativeConversationRevision, name }); return }
+    if (!left.includes('main') && slate.current) slate.current.workshopOrigin = null
+    takeBoard({ nativeConversationRevision, boardIds: left })
+  }
+  useEffect(() => { if (boardLeft) boardGone({ nativeConversationRevision: drawingState.revision, name: slate.current?.options?.name, boardIds: drawingState.boards }) }, [boardLeft])
+  const canChangeBoards = Boolean(boardEditable && !phoneView && !asEmbed)
+  const boardAway = useBoardAway({ shareId: id, slate: () => slate.current, enabled: canChangeBoards, current, call: callOwn, off: boardGone, on: takeBoard })
   const boardLanded = (one) => slate.current?.v2?.recordHostStep?.(boardStep(one, {
-    call: async (method, ...args) => {
-      // (what the server tells of it meanwhile is this page's own, never a teammate's)
-      setKeepingOwn(n => n + 1)
-      try { return await Meteor.callAsync(method, id, ...args) } finally { setTimeout(() => setKeepingOwn(n => n - 1), 400) }
-    },
+    call: callOwn,
     off: dropBoard,
     on: (landed) => { takeBoardName(landed.name); takeBoard(landed) },
   }))
@@ -2534,11 +2567,11 @@ export default function Canvas() {
   // phone shows only while editing: the button is offered to them too, or a phone could never join (launch walk,
   // 2026-12-05: "Tap Edit to make changes" with no Edit and no Join to edit). Theirs says Join to edit and joins at once
   // (2026-12-21); the strip keeps its own for a join that failed.
-  const mayJoinBoard = Boolean(workshopSlate && workshop.canJoin && !asEmbed)
+  const mayJoinBoard = Boolean(workshopSlate && lead.canJoin && !asEmbed)
   const phoneMode = phoneCanvasMode({ phone: onPhone, editing: phoneEditing, readOnly: Boolean(accessLevel.current.isReadOnly) && !mayJoinBoard })
   const phoneModeControl = boardLoaded && !asEmbed && (phoneMode.offerEdit || phoneMode.offerDone)
     ? <PhoneModeButton editing={phoneMode.offerDone} onChange={setPhoneEditing}
-      onJoin={mayJoinBoard ? () => workshopJoin.current?.() : null} joining={Boolean(workshopSlate && workshop.joining)} /> : null
+      onJoin={mayJoinBoard ? () => workshopJoin.current?.() : null} joining={Boolean(workshopSlate && lead.joining)} /> : null
   // The phone banner speaks of view mode, so it shows only on this slate while this phone views it (growth tick 64):
   // not while editing, not on a course's step, and saying "Tap Edit" only where Edit is offered. Leaving the slate
   // takes it away (My slates, the pay sheet and a 404 have no slate, so no banner).
@@ -2560,7 +2593,7 @@ export default function Canvas() {
     handleNodeCreated(addNote(slate.current, { key: 'comment' }))
   }
   // Agent chat works in view mode too (the owner, 2026-12-01): what it proposes is kept through the conversation.
-  const canShowConversation = boardLoaded && (workshopSlate ? Boolean(workshop.editable && workshop.ready) : !creativeKind && nativeBoard.canConverse)
+  const canShowConversation = boardLoaded && (workshopSlate ? Boolean(lead.editable && lead.ready) : !creativeKind && nativeBoard.canConverse)
   // Somebody not signed in who may edit this slate by its link: in the conversation's place, that signing in brings it
   // (AskAfterSignIn). With designs off the page is as it was.
   const askAfterSignIn = Boolean(designHere() && boardLoaded && !canShowConversation && !Meteor.userId() && !asEmbed && !nativeBoard?.options?.isEmbedded && accessLevel.current.isEditable && (workshopSlate || !creativeKind))
@@ -2579,7 +2612,7 @@ export default function Canvas() {
   // waits for Keep or Discard: the board refuses moves then, and Keep stays in sight.
   const minimised = narrow && chatMinimised
   const conversationVisible = (canShowConversation || askAfterSignIn) && nativeChatOpen && !minimised
-  const proposing = Boolean(drawingPreview) || Boolean(workshopSlate && workshop.previewing)
+  const proposing = Boolean(drawingPreview) || Boolean(workshopSlate && lead.previewing)
   // A plain slate shows its minimap only while some of it is off screen (a workshop slate decides its own).
   useMinimapWhenNeeded(boardLoaded && !creativeKind && !asEmbed ? slate.current?.v2 : null, canvasRef.current, boardLoaded && !creativeKind && !asEmbed)
   useMapOffDesigns(boardLoaded && !asEmbed ? slate.current?.v2 : null, canvasRef.current, designHere() ? designsOnScreen : null, phone && Boolean(conversationVisible))
@@ -3034,7 +3067,7 @@ export default function Canvas() {
   return (
     <Grid container className={'sb-canvas-page' + (workshopSlate ? ' sb-workshop-page' : '')} style={{ ...gstyle, width: '100%' }}>
       <Grid size={12} sx={{ display: 'flex', height: '100%', minHeight: 0, flexDirection: 'column', '@media (min-width:1000px)': { flexDirection: 'row' } }}>
-        <div ref={canvasArea} data-creative-revision={workshopSlate && workshop.ready ? workshop.revision : undefined}
+        <div ref={canvasArea} data-creative-revision={workshopSlate && lead.ready ? lead.revision : undefined}
           style={{ position: 'relative', flex: '1 1 0', minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
           <div ref={canvasBody} style={{ position: 'relative', flex: '1 1 0', minWidth: 0, minHeight: 0, display: 'flex' }}>
             <div id={containerId} ref={canvasRef} style={{ position: 'relative', flex: '1 1 0', minWidth: 0, minHeight: 0, overflow: 'hidden',
@@ -3098,7 +3131,7 @@ export default function Canvas() {
                 conversation={canShowConversation} author={Boolean(Meteor.userId() && Meteor.userId() === nativeBoard?.userId)}
                 updateNode={updateNode} updateLine={updateLine} onAsk={askAbout} tick={barTick} enteredGroup={enteredGroup}
                 workshop={workshopSlate ? boards.find(board => board.selection) ?? current : null} boards={boards}
-                onChangeBoard={workshopSlate && canShowConversation ? changeBoard : null}
+                onChangeBoard={workshopSlate && canShowConversation ? changeBoard : null} boardAway={canChangeBoards ? boardAway : null}
                 onConnect={onPhone && barEditable ? startPhoneConnect : null} connectable={phoneConnectable} />
             )}
             </Beside>
@@ -3123,7 +3156,7 @@ export default function Canvas() {
               <InkTools engine={slate.current.v2} current={inkTool} phone={phone} open={drawAsked} onClosed={() => setDrawAsked(false)} />}
             </Guarded>
             <Guarded what="The board's status" again={id}>
-            {workshopSlate && workshop.active && !phone &&
+            {workshopSlate && lead.active && !phone &&
               <WorkshopStatus board={boards.find(board => board.error || board.saving || board.failure) ?? current} dock={!(narrow && conversationVisible)} conversationOpen={conversationVisible || conversationMounted} onReview={() => setNativeChatOpen(true)} viewing={phoneView} />}
             </Guarded>
             {/* A grid sheet's Print / Export PDF: this page or all pages, as its notes are drawn (gridPrint.js). */}
@@ -3168,7 +3201,7 @@ export default function Canvas() {
             <GridPrintButton key={board.boardId} docked board={board} engine={slate.current?.v2} />)}
           </Guarded>
           <Guarded what="The board's status" again={id}>
-          {workshopSlate && workshop.active && phone &&
+          {workshopSlate && lead.active && phone &&
             <WorkshopStatus docked board={boards.find(board => board.error || board.saving || board.failure) ?? current} conversationOpen={conversationVisible || conversationMounted} onReview={() => setNativeChatOpen(true)} viewing={phoneView} barSays={Boolean(phoneModeControl)} />}
           </Guarded>
           <Guarded what="The board's outcome" again={id}>
@@ -3184,7 +3217,12 @@ export default function Canvas() {
           </Guarded>
           {workshopSlate && (shaped => <Snackbar data-shape-notice key={shaped.shapeNotice?.key} open={Boolean(shaped.shapeNotice)} message={shaped.shapeNotice?.text}
             onClose={(_, reason) => { if (reason !== 'clickaway') shaped.clearShapeNotice?.() }} autoHideDuration={5000} aria-hidden="true"
-            anchorOrigin={{ vertical: phone ? 'top' : 'bottom', horizontal: 'center' }} sx={phone ? { top: '64px !important' } : undefined} />)(boards.find(board => board.shapeNotice) ?? workshop)}
+            anchorOrigin={{ vertical: phone ? 'top' : 'bottom', horizontal: 'center' }} sx={phone ? { top: '64px !important' } : undefined} />)(boards.find(board => board.shapeNotice) ?? lead)}
+          {/* A board this person deleted, or why it stays: Undo brings all of it back. */}
+          <Snackbar data-board-away="" open={Boolean(boardAway.said)} message={boardAway.said?.words} autoHideDuration={8000}
+            onClose={(_, reason) => { if (reason !== 'clickaway') boardAway.clear() }}
+            action={boardAway.said?.step ? <Button color="inherit" size="small" data-board-undo="" onClick={boardAway.undo}>{BOARD_AWAY_WORDS.undo}</Button> : null}
+            anchorOrigin={{ vertical: phone ? 'top' : 'bottom', horizontal: 'center' }} sx={phone ? { top: '64px !important' } : undefined} />
           {answersHidden.id === id && <React.Suspense fallback={null}><StillShownNotice again={id} shareId={id} times={answersHidden.times} phone={phone} /></React.Suspense>}
           {designHere() && showTools && barEditable && slate.current?.v2 && <React.Suspense fallback={null}><PhotoLayer key={id} slate={slate.current} body={canvasBody} phone={phone} updateNode={updateNode} /></React.Suspense>}
           {/* Who may copy the notes: who may edit the slate, and anyone where the slate itself may be copied (slates.copy). */}
@@ -3204,7 +3242,7 @@ export default function Canvas() {
               // the plan's boards are on the slate now: drawn in place, and the drawing (if any) asked for at once (startBuilt)
               onBuilt={startBuilt} /></React.Suspense>
           : workshopSlate
-          ? <React.Suspense fallback={<ConversationRoom />}><WorkshopConversation key={id} shareId={id} board={current} boards={boards} onChangeBoard={changeBoard} library={libraryRequest}
+          ? <React.Suspense fallback={<ConversationRoom />}><WorkshopConversation key={id} shareId={id} board={current} boards={boards} onChangeBoard={changeBoard} onDeleteBoard={canChangeBoards ? boardAway.remove : null} library={libraryRequest}
               isOwner={Boolean(viewer.userId && viewer.userId === (nativeBoard?.userId ?? slate.current?.userId))}
               firstRun={nativeBoard?.options?.firstRun ?? null} creationBrief={nativeBoard?.options?.firstRun ? nativeBoard.options.creationBrief ?? null : null}
               onKeeping={asked => expectOwnRuns(slate.current, asked, kept => kept?.revisions)}
@@ -3331,7 +3369,7 @@ export default function Canvas() {
                 row={{
                   shareId: slate.current.shareId ?? id,
                   options: { name: getCurrentSlateName, isPublic: getSlatePrivacy?.isPublic === true },
-                  creative: workshop?.model ? { model: { kind: 'workshop', workshop: workshop.model } } : undefined,
+                  creative: lead?.model ? { model: { kind: 'workshop', workshop: lead.model } } : undefined,
                 }}
                 canEdit={!viewOnly && !commentOnly}
                 onClose={(result) => {
@@ -3406,7 +3444,7 @@ export default function Canvas() {
           <Guarded what="Version history" again={snapshotOpen} onClose={() => setSnapshotOpen(false)}>
           <SlateSnapshots
             manage={Boolean(manageNow)}
-            boards={workshop?.model ? boards.map(board => board.model) : null}
+            boards={lead?.model ? boards.map(board => board.model) : null}
             canReview={Boolean(Meteor.user() && !Meteor.user().isAnonymous)}
             onShowCard={(noteId) => focusNote(slate.current?.v2, noteId, { reduced: reducedMotion(), pulse: (one) => pulseNote(canvasRef.current, one) })}
             slate={slate.current}

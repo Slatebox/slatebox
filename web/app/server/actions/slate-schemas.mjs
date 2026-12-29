@@ -164,6 +164,14 @@ const everyComponent = {
     description:
       'Add a library component (components.list) to this slate, the way the chat\'s Add does: its board goes beside the slate\'s notes and boards, covering none, and open pages draw it at once. The answer names its boardId (main for a slate\'s first board). A slate holds up to 8 boards; past that, 409 component_opens_new_slate. Preview to see the board and where it goes; saving requires an Idempotency-Key.',
   },
+  DeleteBoardPlan: {
+    ...onePlan({
+      ...record({ kind: { const: 'delete_board' }, boardId: { type: 'string', pattern: '^[a-z0-9]{1,12}$', description: 'The board to delete (slates.get boards[].id).' } }, ['kind', 'boardId']),
+      additionalProperties: false,
+    }),
+    description:
+      'Delete a whole board with its cards, their lines and its votes. It waits on the slate for a person to keep or discard, and Undo brings all of it back.',
+  },
   PresentationOrderPlan: onePlan({
     ...onBoard(record({ kind: { const: 'set_presentation_order' }, laneIds: sceneOrder, expectedRevision: revision })),
     additionalProperties: false,

@@ -1,5 +1,8 @@
 import React from 'react'
 import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined'
+import MoreHorizIcon from '@mui/icons-material/MoreHoriz'
+import { BOARD_AWAY_WORDS } from '../../../api/common/board-away.mjs'
+import BoardMenu from './BoardMenu'
 import { movesAsLayer } from '../../common/gpuCamera.mjs'
 
 // How far around the board the pointer still counts as over it (world units): the sides and foot,
@@ -18,12 +21,14 @@ export function inGearZone(frame, point) {
 /**
  * The gear over a board on a laptop: a small chip just above the board's top-right corner, shown
  * while the pointer is over the board (or the band above it, on the way to the chip), while the
- * pointer is on the chip itself. A board in focus has none: its frame's "Done" tag stands at that corner
- * and says what a person can do there. It goes 600ms after the pointer leaves, while a card is held, and on touch (a phone has the bar of a selected lane and the chat's
+ * pointer is on the chip itself. Beside it, the board's menu (BoardMenu: Delete board). A board in focus has no gear, since
+ * it is being changed already; its menu stays at that corner for as long as it is in focus. The gear goes 600ms after the pointer leaves, while a card is held, and on touch (a phone has the bar of a selected lane and the chat's
  * starter instead). HTML chrome over the board's native notes, in the style bar's layer, so it steps
  * aside during a pan or zoom as the bar does.
  */
-export default function BoardGear({ v2, frame, focused, layer, onChangeBoard }) {
+export default function BoardGear({ v2, board, layer, onChangeBoard, away = null }) {
+  const frame = board.frame, focused = Boolean(board.focus)
+  const [menuOpen, setMenuOpen] = React.useState(false)
   const [near, setNear] = React.useState(false)
   const [onChip, setOnChip] = React.useState(false)
   const [, setView] = React.useState(0)
@@ -69,18 +74,30 @@ export default function BoardGear({ v2, frame, focused, layer, onChangeBoard }) 
     }
   }, [v2])
 
-  if (focused || !frame || !layer || !v2?.worldToClient || !(near || onChip)) return null
+  const shown = focused ? Boolean(away) : near || onChip || menuOpen
+  if (!frame || !layer || !v2?.worldToClient || !shown) return null
   const box = layer.getBoundingClientRect()
   const corner = v2.worldToClient({ x: frame.x + frame.width, y: frame.y })
-  const left = Math.round(Math.min(corner.x - box.left - SIZE, box.width - SIZE - 4))
+  const width = away && !focused ? SIZE * 2 + 6 : SIZE
+  const left = Math.round(Math.min(corner.x - box.left - width, box.width - width - 4))
   const top = Math.round(Math.max(4, corner.y - box.top - 8 - SIZE))
   if (left < 0 || top > box.height - SIZE) return null
   return (
-    <button type="button" className="sb-gear" style={{ left, top }} aria-label="Change this board" title="Change this board"
-      data-board-gear="" onPointerEnter={() => { clearTimeout(leave.current); leave.current = null; setOnChip(true) }}
-      onPointerLeave={() => { setOnChip(false); if (!leave.current) leave.current = setTimeout(() => { leave.current = null; setNear(false) }, FADE) }}
-      onClick={onChangeBoard}>
-      <SettingsOutlinedIcon aria-hidden />
-    </button>
+    <div className="sb-gears" style={{ left, top }} onPointerEnter={() => { clearTimeout(leave.current); leave.current = null; setOnChip(true) }}
+      onPointerLeave={() => { setOnChip(false); if (!leave.current) leave.current = setTimeout(() => { leave.current = null; setNear(false) }, FADE) }}>
+      {away && (
+        <BoardMenu board={board} away={away} onOpen={setMenuOpen}>
+          {({ ref, onClick, open }) => (
+            <button ref={ref} type="button" className="sb-gear" aria-label={BOARD_AWAY_WORDS.menu} title={BOARD_AWAY_WORDS.menu} aria-haspopup="menu" aria-expanded={open}
+              data-board-more="" onClick={onClick}><MoreHorizIcon aria-hidden /></button>
+          )}
+        </BoardMenu>
+      )}
+      {!focused && (
+        <button type="button" className="sb-gear" aria-label="Change this board" title="Change this board" data-board-gear="" onClick={onChangeBoard}>
+          <SettingsOutlinedIcon aria-hidden />
+        </button>
+      )}
+    </div>
   )
 }

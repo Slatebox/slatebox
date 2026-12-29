@@ -105,7 +105,7 @@ const itemSchema = {
   type: 'object',
   properties: {
     id: { type: 'string' },
-    kind: { type: 'string', enum: ['add', 'update', 'remove', 'link', 'unlink'] },
+    kind: { type: 'string', enum: ['add', 'update', 'remove', 'link', 'unlink', 'board'] },
     state: { type: 'string', enum: ['pending', 'kept', 'discarded', 'applied', 'undone', 'refused'] },
     nodeId: { type: 'string' },
     node: { type: 'object', description: 'add: the note as it would be stored.' },
@@ -113,6 +113,9 @@ const itemSchema = {
     previous: { type: 'object', description: 'update: what those keys were.' },
     parentId: { type: 'string' },
     association: { type: 'object', description: 'link / unlink: the line.' },
+    boardId: { type: 'string', description: 'board: the board it deletes, with its title and how many cards it has.' },
+    title: { type: 'string' },
+    cards: { type: 'integer' },
     reason: { type: 'string', description: 'refused: why it could not be kept.' },
     decidedBy: { type: 'string', description: 'The first name of whoever kept or discarded it.' },
   },

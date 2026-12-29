@@ -13652,7 +13652,7 @@ declare namespace slatebox.slates {
     userMessage?: string;
     /** Required with a canvas plan: the slate revision you read (slates.get, GET /slates/{shareId}). The edit is refused with 409 slate_changed only if a note or setting it changes was changed after that revision; adding notes never conflicts. Leaving it out is refused with 400 invalid_request. Workshop and map edits carry their own expectedRevision in the plan, and send none here. (at least 0) */
     expectedRevision?: number;
-    plan: CanvasPlan | WorkshopEditsPlan | WorkshopUndoPlan | WorkshopMovePlan | PresentationOrderPlan | WorkshopLinePlan | WorkshopReshapePlan | MapAuthoringPlan | AddComponentPlan;
+    plan: CanvasPlan | WorkshopEditsPlan | WorkshopUndoPlan | WorkshopMovePlan | PresentationOrderPlan | WorkshopLinePlan | WorkshopReshapePlan | MapAuthoringPlan | AddComponentPlan | DeleteBoardPlan;
     /** preview returns what would change and saves nothing. (default "save") */
     mode?: "save" | "preview";
   }): Promise<({
@@ -16154,6 +16154,19 @@ interface CanvasPlan {
   }>;
 }
 
+/** Delete a whole board with its cards, their lines and its votes. It waits on the slate for a person to keep or discard, and Undo brings all of it back. */
+interface DeleteBoardPlan {
+  /** (at least 1 characters) */
+  message: string;
+  /** (1–1 items) */
+  operations: Array<{
+    kind: "delete_board";
+    /** The board to delete (slates.get boards[].id). */
+    boardId: string;
+  }>;
+  [key: string]: unknown;
+}
+
 interface DiagramSummary {
   name: string;
   description: string;
@@ -17295,6 +17308,8 @@ interface WorkshopEditsPlan {
       lines?: boolean;
       /** Card size. */
       density?: "normal" | "compact";
+      /** A 2 by 2 or a hiring plan: how much room it takes. */
+      size?: "small" | "wide";
       /** With color: the lane (on a 2 by 2, also a quadrant by name). */
       lane?: string | {
         /** (1–64 characters) */
