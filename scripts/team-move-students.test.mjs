@@ -169,7 +169,7 @@ test('nobody pays for a move that can\'t happen', async () => {
   const calls = []
   const upgrade = createUpgradeService({
     connection: async () => ({ paired: true, client: { post: async (path) => { calls.push(path); return {} }, get: async () => ({}) } }), isServerAdmin: async () => true, countSeats: async () => 1,
-    moveSeats: async () => (await exporterOf(w).preflight(w.team)).members, store: { get: async () => null, set: async () => {} }, host: 'test',
+    moveSeats: async () => exporterOf(w).preflight(w.team), store: { get: async () => null, set: async () => {} }, host: 'test',
   })
   await assert.rejects(upgrade.checkout('root', { kind: 'move', interval: 'month', attemptId: '3f2b1c9e-8d4a-4c1b-9a2e-5b6c7d8e9f01' }), STUDENTS)
   assert.deepEqual(calls, [])

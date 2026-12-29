@@ -182,6 +182,7 @@ function MoveCard({ status, pay = false }) {
           <b>{team.name}</b>{Number.isInteger(team.slates) ? `: ${plural(team.members, 'person', 'people')}, ${plural(team.slates, 'slate')}` : ''}
         </Typography>
       )}
+      {needsPay && !paying && team?.notCharged?.count > 0 && <Typography variant="body2" data-testid="move-not-charged" sx={{ color: 'text.secondary' }}>{UPGRADE_WORDS.notCharged(team.notCharged)}</Typography>}
       {!status?.teamAdmin ? (
         <Alert severity="info">Only a team admin can move a team. You administer this server; ask your team admin, or move from an account that runs the team.</Alert>
       ) : (
@@ -261,7 +262,7 @@ function MoveCard({ status, pay = false }) {
           {problem && <Alert severity="warning">{problem}</Alert>}
           {startsNew(flow) && paying && (
             <React.Suspense fallback={null}>
-              <UpgradeCheckout kind="move" paired={Boolean(upgrade?.paired)} seats={team?.members || 1}
+              <UpgradeCheckout kind="move" paired={Boolean(upgrade?.paired)} seats={team?.members || 1} notCharged={team?.notCharged}
                 onPaid={() => { setPaidNow(true); setPaying(false); refreshSelfhostStatus(); start() }}
                 onCancel={(unsure) => { setPaying(false); setProblem(unsure ? `${UPGRADE_WORDS.canceled} ${UPGRADE_WORDS.unsure}` : UPGRADE_WORDS.canceled) }} />
             </React.Suspense>

@@ -65,7 +65,7 @@ function world({ paired = true, answers = {}, seats = 7, moveSeats = 4 } = {}) {
     connection: async () => ({ paired, client }),
     isServerAdmin: async (userId) => userId === 'alice',
     countSeats: async () => seats,
-    moveSeats: async () => moveSeats,
+    moveSeats: async () => ({ seats: moveSeats, turnedOff: [] }),
     store: { get: async () => row.value, set: async (fields) => { row.value = { ...row.value, ...fields } } },
     host: HOST,
     keys: signer.keys,

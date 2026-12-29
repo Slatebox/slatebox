@@ -19,7 +19,7 @@ import { installHost, installLicenseKeys } from '../enterprise-license.mjs'
 import { teamTransfer } from '../team-export/meteor'
 import { createCloudClient } from './cloud-client.mjs'
 import { createMoveService, MoveError, stillIn } from './service.mjs'
-import { countServerSeats, createUpgradeService, UpgradeError } from './upgrade.mjs'
+import { countServerSeats, createUpgradeService, notChargedOf, UpgradeError } from './upgrade.mjs'
 import { upgradeOn } from '../../imports/api/common/selfhost-upgrade.mjs'
 import { connectHost } from '../cloud-connect/host.mjs'
 import { singleton } from '../singleton'
@@ -59,7 +59,10 @@ function upgradeNow() {
     },
     isServerAdmin,
     countSeats: () => countServerSeats({ users: Meteor.users.rawCollection(), projectAccess: ProjectAccess.rawCollection(), projects: Projects.rawCollection() }),
-    moveSeats: async (userId, teamId) => Math.max(1, Number((await teamTransfer.preflight(userId, { inTeam: named(teamId) }))?.members) || 1),
+    moveSeats: async (userId, teamId) => {
+      const { seats, turnedOff } = await teamTransfer.preflight(userId, { inTeam: named(teamId) })
+      return { seats: Math.max(1, seats), turnedOff }
+    },
     store: {
       get: () => SystemSettings.findOneAsync({ _id: UPGRADE_ROW }),
       set: (fields) => SystemSettings.upsertAsync({ _id: UPGRADE_ROW }, { $set: fields }),
@@ -146,7 +149,7 @@ Meteor.methods({
       ...base,
       serverAdmin: true,
       teamAdmin,
-      team: team ? { name: team.team?.name || org?.name || '', members: team.members, slates: team.slates, staysBehind: team.staysBehind ?? null } : org ? { name: org.name || '' } : null,
+      team: team ? { name: team.team?.name || org?.name || '', members: team.seats, notCharged: notChargedOf(team.turnedOff), slates: team.slates, staysBehind: team.staysBehind ?? null } : org ? { name: org.name || '' } : null,
       cloudOrigin: new URL(cloudOrigin()).origin,
       move: await serviceNow().latest(user._id),
       // the slates that move left out, by the names of those this person can open

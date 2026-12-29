@@ -13,6 +13,7 @@ import { LIMITS, NOT_IN_A_FILE, ROSTER_STAYS, STUDENTS_STAY, canonicalJson, cont
 import { MAX_ADDRESS, originalOf, pictureOnly } from '../../imports/api/common/design/cutout-address.mjs'
 import { decodeUseKeys } from '../methods/ai/connection-store.mjs'
 import { activeMemberships, asMemberOf, turnedOffIn, withMembers } from '../teams/memberships.mjs'
+import { shownName } from '../../imports/api/common/person-name.mjs'
 import { isClassesTeamDoc } from '../teams/classes-team.mjs'
 import { BEFORE_STYLE, HELD_WORDS, PRESENTATION_HIDDEN, PUBLISHED_AS, SLATE_HIDDEN } from '../../imports/api/common/presentation-private.mjs'
 import { markToTake, publishedAndChanged } from '../methods/published-deck.mjs'
@@ -219,6 +220,9 @@ export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, no
     return {
       team: { name: team.name || '' },
       members: people.filter((person) => !person.left).length,
+      // who a paid move is priced for (server/selfhost-options), and who comes with their work and isn't
+      seats: people.filter((person) => !person.turnedOff).length,
+      turnedOff: people.filter((person) => person.turnedOff).map((person) => ({ name: shownName(person), email: person.emails?.[0]?.address ?? null })),
       slates: await db.slates.countDocuments({ orgId }),
       // how many quizzes have answers: in the archive only when it is encrypted
       quizAnswers: await quizzesOn(orgId),

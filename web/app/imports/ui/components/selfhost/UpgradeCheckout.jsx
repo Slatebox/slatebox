@@ -23,6 +23,7 @@ import useMediaQuery from '@mui/material/useMediaQuery'
 import StripeCheckout from '../billing/pay/StripeCheckout'
 import { confirmOutcome } from '../billing/pay/sheet-machine.mjs'
 import { INTERVALS, UPGRADE_WORDS, moneyText, quantityLine } from '../../../api/common/selfhost-upgrade.mjs'
+import { refreshSelfhostStatus } from './useSelfhostStatus'
 
 const reasonOf = (error) => error?.reason || error?.message || 'Something went wrong. Try again.'
 // The attempt's UUID v4 (a plain-http server on a private network has no crypto.randomUUID).
@@ -68,9 +69,9 @@ function usePairing(needed) {
 }
 
 /**
- * @param {{ kind: 'server'|'move', paired: boolean, seats: number, onPaid: (answer: object) => void, onCancel: (unsure: boolean) => void }} props
+ * @param {{ kind: 'server'|'move', paired: boolean, seats: number, notCharged?: { count: number, names: string[] }, onPaid: (answer: object) => void, onCancel: (unsure: boolean) => void }} props
  */
-export default function UpgradeCheckout({ kind, paired, seats, onPaid, onCancel }) {
+export default function UpgradeCheckout({ kind, paired, seats, notCharged = null, onPaid, onCancel }) {
   const phone = useMediaQuery('(max-width:600px)')
   const { pairing, start: pair, problem: pairProblem } = usePairing(!paired)
   const ready = paired || pairing?.state === 'paired'
@@ -122,6 +123,8 @@ export default function UpgradeCheckout({ kind, paired, seats, onPaid, onCancel 
         return
       }
       setSession(answer)
+      // counted again just now: the page around this shows the same people
+      if (kind === 'move' && answer.seats !== seats) refreshSelfhostStatus()
     }, (e) => { if (live) setProblem(reasonOf(e)) })
     return () => { live = false }
   }, [ready, interval, round])
@@ -156,6 +159,7 @@ export default function UpgradeCheckout({ kind, paired, seats, onPaid, onCancel 
 
   const offer = session?.offer || prices?.find((p) => p.interval === interval) || null
   const count = session?.seats || seats
+  const free = kind === 'move' ? UPGRADE_WORDS.notCharged(session?.notCharged || notCharged || undefined) : ''
   const pay = {
     publishableKey: session?.publishableKey,
     onPay: () => { setError(null) },
@@ -183,6 +187,7 @@ export default function UpgradeCheckout({ kind, paired, seats, onPaid, onCancel 
       <Typography variant="body2" data-testid="upgrade-people" data-seats={count}>
         <b>{kind === 'server' ? UPGRADE_WORDS.seats(count) : UPGRADE_WORDS.moveSeats(count)}</b>
       </Typography>
+      {free && <Typography variant="body2" data-testid="upgrade-not-charged" sx={{ color: 'text.secondary' }}>{free}</Typography>}
       <ToggleButtonGroup exclusive size="small" value={interval} onChange={pickInterval} aria-label="Billing" data-testid="upgrade-interval">
         {INTERVALS.map((option) => {
           const price = prices?.find((p) => p.interval === option.id)

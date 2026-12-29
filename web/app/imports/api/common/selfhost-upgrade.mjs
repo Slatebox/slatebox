@@ -42,6 +42,7 @@ export const UPGRADE_WORDS = Object.freeze({
   allowance: 'A shared agent allowance for the team from Slatebox Cloud, pooled per person like Slatebox Business',
   seats: (seats) => `For the ${seatsText(seats)} on this server`,
   moveSeats: (seats) => `For the ${seatsText(seats)} moving`,
+  notCharged: ({ count = 0, names = [] } = {}) => (count ? `Turned off here, so not charged: ${names.join(', ')}${count > names.length ? ` and ${count - names.length} more` : ''}.` : ''),
   pair: 'First, approve this server on Slatebox Cloud. The payment opens right after.',
   paying: 'Pay below. Your card goes to Stripe, never to this server.',
   confirming: 'Checking the payment with Slatebox Cloud…',

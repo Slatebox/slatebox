@@ -56,16 +56,17 @@ async function world(t) {
     teamOf: async () => ({ name: 'Acme', email: 'alice@acme.test', userId: 'cloudAlice0000001', business: null }),
   })
   const row = { value: null }
+  const off = [] // who is turned off on this server
   const service = createUpgradeService({
     connection: async () => ({ paired: Boolean(await install.pairing.current()), client: install.pairing.client }),
     isServerAdmin: async (userId) => userId === ADMIN,
     countSeats: async () => 6,
-    moveSeats: async () => 6,
+    moveSeats: async () => ({ seats: 6 - off.length, turnedOff: off }),
     store: { get: async () => row.value, set: async (fields) => { row.value = { ...row.value, ...fields } } },
     host: 'slatebox.acme.internal',
     keys: signer.keys,
   })
-  return { cloud, install, hub, stripe, service, row }
+  return { cloud, install, hub, stripe, service, off, row }
 }
 
 test('unpaired, nothing is asked of Cloud; an unsigned request to the upgrade routes is refused', async (t) => {
@@ -115,6 +116,26 @@ test('the move pays first: no paid session, no move; paid, the move may start', 
   Object.assign(w.stripe.sessions.get(checkout.sessionId), { status: 'complete', payment_status: 'paid', subscription: 'sub_m' })
   assert.deepEqual(await w.service.confirm(ADMIN, { kind: 'move', sessionId: checkout.sessionId }), { paid: true, kind: 'move' })
   assert.equal(await w.service.movePaid(), true)
+})
+
+test('a move is paid for the people who aren\'t turned off: the number shown, the number charged and the number kept are one', async (t) => {
+  const w = await world(t)
+  await pair(w.install, w.cloud)
+  w.off.push({ name: 'Bob B', email: 'bob@acme.test' }, { name: '', email: 'cara@acme.test' })
+  const ask = { kind: 'move', interval: 'month', attemptId: ATTEMPT }
+  const shown = await w.service.checkout(ADMIN, ask)
+  const session = w.stripe.sessions.get(shown.sessionId)
+  assert.deepEqual([shown.seats, shown.offer.seats, session.params.line_items[0].quantity, session.metadata.moveSeats], [4, 4, 4, '4'])
+  assert.deepEqual(shown.notCharged, { count: 2, names: ['Bob B', 'cara@acme.test'] })
+  assert.ok(!/bob|cara/i.test(JSON.stringify(session)), 'who is turned off stays on this server')
+  // Bob is turned on before the payment: what is on the screen is still what is charged
+  w.off.shift()
+  Object.assign(session, { status: 'complete', payment_status: 'paid', subscription: 'sub_m' })
+  assert.equal((await w.service.confirm(ADMIN, { kind: 'move', sessionId: shown.sessionId })).paid, true)
+  assert.deepEqual([w.row.value.move.seats, session.params.line_items[0].quantity], [4, 4])
+  // a page opened after that counts again, and shows the new number before anything is paid
+  const next = await w.service.checkout(ADMIN, ask)
+  assert.deepEqual([next.seats, w.stripe.sessions.get(next.sessionId).params.line_items[0].quantity, next.notCharged.count], [5, 5, 1])
 })
 
 test('a team not on the Connect allow-list can still pair to buy the upgrade, and pairing alone turns no service on', async (t) => {

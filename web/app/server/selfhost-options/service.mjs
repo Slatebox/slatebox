@@ -86,7 +86,7 @@ export function memoryFlows() {
  * @param {ReturnType<import('./cloud-client.mjs').createCloudClient>} deps.cloud
  * @param {ReturnType<typeof memoryFlows>} deps.flows
  * @param {(userId: string) => Promise<boolean>} deps.isServerAdmin
- * @param {(userId: string, teamId: string) => Promise<{ teamId: string, team: { name: string }, members: number, slates: number }>} deps.preflight
+ * @param {(userId: string, teamId: string) => Promise<{ teamId: string, team: { name: string }, members: number, seats?: number, turnedOff?: object[], slates: number }>} deps.preflight
  *   the caller's team, or throws (another team than teamId, not a team admin, no team): transfer.mjs startExport's checks
  * @param {(userId: string, teamId: string, passphrase: string, onEnd: (end: object) => void) => Promise<import('node:stream').Readable>} deps.exportStream
  *   (this and the next two throw when teamId is not the person's current team)
@@ -440,7 +440,7 @@ export function createMoveService({
       throw new MoveError('move_running', 'Another administrator is moving a team from this server right now.', 409)
     // payment first: nothing is exported, signed in or sent before the seats are paid
     if (!(await paid(userId))) throw new MoveError('payment_required', 'Pay for everyone moving first. Nothing has moved.', 402)
-    const flow = { _id: newId(), kind: 'move', state: 'signing_in', userId, teamId: team.teamId, team: team.team, members: team.members, slates: team.slates, replaceWaiting, keys: { start: randomUUID(), confirm: randomUUID() }, createdAt: now(), updatedAt: now() }
+    const flow = { _id: newId(), kind: 'move', state: 'signing_in', userId, teamId: team.teamId, team: team.team, members: (team.seats ?? team.members) + (team.turnedOff?.length ?? 0), slates: team.slates, replaceWaiting, keys: { start: randomUUID(), confirm: randomUUID() }, createdAt: now(), updatedAt: now() }
     await flows.insert(flow)
     return begin(flow)
   }

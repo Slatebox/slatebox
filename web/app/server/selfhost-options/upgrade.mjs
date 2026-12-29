@@ -44,6 +44,9 @@ export function serverSeats(users, { inTeamProjects = new Set() } = {}) {
   return Math.max(1, counted.length)
 }
 
+/** The people a move brings and nobody pays for, as the page shows them: the first 20 by name, and how many in all. */
+export const notChargedOf = (people = []) => ({ count: people.length, names: people.slice(0, 20).map(({ name, email }) => name || email || 'someone without a name') })
+
 /** Whether this person was in a team (users.formerTeams, teams/leave-traces.mjs) and is in none now. */
 export const outOfTeams = (user) => Array.isArray(user?.formerTeams) && user.formerTeams.length > 0 && !membershipsOf(user).length
 
@@ -88,7 +91,8 @@ export function planOf(key, { host, keys = LICENSE_KEYS, now = Date.now() } = {}
  * @param {() => Promise<{ paired: boolean, client: { get, post } | null }>} deps.connection  Cloud Connect's pairing
  * @param {(userId: string) => Promise<boolean>} deps.isServerAdmin
  * @param {() => Promise<number>} deps.countSeats   serverSeats over this server's accounts
- * @param {(userId: string, teamId: string) => Promise<number>} deps.moveSeats   the members of the team being moved: teamId, the one the panel shows
+ * @param {(userId: string, teamId: string) => Promise<{ seats: number, turnedOff: object[] }>} deps.moveSeats   the team being moved (teamId, the one
+ *   the panel shows): how many are paid for, and who is turned off here and isn't
  * @param {{ get: () => Promise<object|null>, set: (fields: object) => Promise<void> }} deps.store   one row
  * @param {string} deps.host   this server's host name (enterprise-license.mjs installHost)
  */
@@ -150,11 +154,12 @@ export function createUpgradeService({ connection, isServerAdmin, countSeats, mo
     if (!['server', 'move'].includes(kind)) throw new UpgradeError('invalid_request', 'Ask for a server upgrade or a team move.')
     if (!['month', 'year'].includes(interval)) throw new UpgradeError('invalid_request', 'Pick monthly or yearly.')
     if (typeof attemptId !== 'string' || !UUID_V4.test(attemptId)) throw new UpgradeError('invalid_request', 'This payment cannot be started. Close it and try again.')
-    const seats = kind === 'server' ? await countSeats() : await moveSeats(userId, teamId)
+    const { seats, turnedOff = [] } = kind === 'server' ? { seats: await countSeats() } : await moveSeats(userId, teamId)
     const answer = await cloudCall((c) => c.post(CONNECT_PATHS.upgradeCheckout, { kind, interval, seats, attemptId }))
     // The Cloud team already has Business: nothing to pay, and the move may start.
     if (kind === 'move' && answer?.covered) await store.set({ move: { paidAt: now(), covered: true, seats } })
-    return { ...answer, seats }
+    // The number priced is the number shown, and what Stripe charges for: a checkout keeps the one it was made with.
+    return { ...answer, seats, ...(kind === 'move' && { notCharged: notChargedOf(turnedOff) }) }
   }
 
   /**
