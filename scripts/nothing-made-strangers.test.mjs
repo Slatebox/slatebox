@@ -6,14 +6,14 @@ import test, { afterEach } from 'node:test'
 import { meterWorld } from './fixtures/meter-world.mjs'
 import { absorbedCapReached, chargeMade, chargeProviderCall, installMeter, mayTryAgain, runAIAction } from '../web/app/server/metering/context.mjs'
 import { DEFAULT_METERING, dayKey } from '../web/app/server/metering/policy.mjs'
-import { DEFAULT_AGENT_ALLOWANCE } from '../web/app/server/metering/agent-allowance.mjs'
+import { AGENT_FIELD, DEFAULT_AGENT_ALLOWANCE } from '../web/app/server/metering/agent-allowance.mjs'
 import { LINE_SHARE } from '../web/app/server/metering/absorbed.mjs'
 import { KEEP_MS } from '../web/app/server/infographics/kept.mjs'
 import { FIXED_PRICES } from '../web/app/server/metering/prices.mjs'
 import { ImageConnectionError } from '../web/app/server/methods/ai/image-connection.mjs'
 
 const START = Date.UTC(2026, 10, 19, 0, 1), DAY = dayKey(START), RICH = 90_000_000, LINE = 10_000_000
-const settings = { ...structuredClone(DEFAULT_METERING), agentAllowance: { ...DEFAULT_AGENT_ALLOWANCE, memberPerDay: 0 } }
+const settings = structuredClone(DEFAULT_METERING)
 const { warn, error: loud } = console
 afterEach(() => { installMeter(null); Object.assign(console, { warn, error: loud }) })
 
@@ -22,7 +22,10 @@ async function world() {
   const at = { now: START }
   const w = await meterWorld({ person: { included: false }, settings, address: '203.0.113.9', clock: () => at.now, madeCheck: async () => false })
   let n = 0
-  const rich = (id) => { if (!w.stores.wallets.has(`user:${id}`)) w.stores.wallets.set(`user:${id}`, { balanceMicros: RICH, refundableMicros: 0 }) }
+  const rich = (id) => { if (!w.stores.wallets.has(`user:${id}`)) w.stores.wallets.set(`user:${id}`, { balanceMicros: RICH, refundableMicros: 0 })
+    // (their free requests of today are used up, so it is the balance that pays)
+    const today = `user:${id}:${dayKey(at.now)}`
+    w.stores.counters.set(today, { ...w.stores.counters.get(today), [AGENT_FIELD]: DEFAULT_AGENT_ALLOWANCE.memberPerDay }) }
   const pay = (costMicros) => chargeProviderCall({ ref: `x${n += 1}`, provider: 'p', model: 'm', usage: { totalTokens: 2 }, costMicros })
   const as = (userId, opts, fn) => { rich(userId); return runAIAction({ kind: 'ai', userId, estimateMicros: 25_000, ceilingMicros: 150_000, ...opts }, fn) }
   return {

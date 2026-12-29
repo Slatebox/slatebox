@@ -96,15 +96,14 @@ afterEach(() => installMeter(null))
 // ---------- the people ----------
 const GUEST = { anonymous: true, emailVerified: false, included: false }
 const MONEY = { balanceMicros: 9_000_000, refundableMicros: 4_000_000 }
-const noAllowance = { agentAllowance: { ...DEFAULT_AGENT_ALLOWANCE, memberPerDay: 0 } }
 const PAYERS = {
   guest: { person: GUEST },
   'unconfirmed member': { person: { emailVerified: false, included: false } },
   'confirmed member': { person: { included: false } },
   Pro: { person: { pro: true, included: true } },
   'Business pool': { person: { pro: true, included: true, pool: { id: 't1', members: 3 } } },
-  'own balance': { person: { included: false }, wallet: MONEY, settings: noAllowance },
-  'team wallet': { person: { included: false }, team: MONEY, settings: noAllowance },
+  'own balance': { person: { included: false }, wallet: MONEY, freeUsed: true },
+  'team wallet': { person: { included: false }, team: MONEY, freeUsed: true },
 }
 const FREE = ['guest', 'unconfirmed member', 'confirmed member']
 const BALANCES = ['own balance', 'team wallet']
@@ -125,7 +124,7 @@ let onAllowance = null
 /** One person, their slate and the actions. */
 async function start(payer, { settings = {}, keys = {}, meterOff = false } = {}) {
   const at = { now: NOW }
-  onAllowance = meterOff || keys.ai || payer?.person?.included !== false || payer.settings?.agentAllowance?.memberPerDay === 0 ? null : payer.person.emailVerified === false ? 'guest' : 'member'
+  onAllowance = meterOff || keys.ai || payer?.person?.included !== false || payer.freeUsed ? null : payer.person.emailVerified === false ? 'guest' : 'member'
   w = await meterWorld({ ...payer, keys, settings: settingsFor({ ...payer?.settings, ...settings }), address: ADDRESS, clock: () => at.now, madeCheck: (landing) => madeCheck(landing),
     // with the pay sheet's action, as the server's own refusals have (metering/meteor.js refusalError)
     makeError: (code, message) => new Meteor.Error(code, message, { pay: { action: 'none' } }) })
@@ -202,7 +201,7 @@ function charged() {
   return {
     micros: (day.agentMicros || 0) + (day.freeMicros || 0) - stays,
     month: (row(`user:u1:${monthKey(NOW)}`).aiMicros || 0) + (row(`org:t1:${monthKey(NOW)}`).aiMicros || 0),
-    uses: (day[AGENT_FIELD] || 0) + (day.aiActions || 0),
+    uses: (day[AGENT_FIELD] || 0) + (day.aiActions || 0) - w.freeBefore,
     network: place.reduce((sum, doc) => sum + (doc.agentMicros || 0), onAllowance === 'member' ? 0 : -stays), networkUses: place.reduce((sum, doc) => sum + (doc[AGENT_FIELD] || 0), 0),
     wallets: wallets.reduce((sum, wallet) => sum + MONEY.balanceMicros - wallet.balanceMicros, 0),
     refundable: wallets.reduce((sum, wallet) => sum + MONEY.refundableMicros - wallet.refundableMicros, 0),
@@ -1642,5 +1641,28 @@ test('before a look is placed the picker has words for what that uses, until it 
   for (const [payer, options] of [[PAYERS['own balance'], { keys: { ai: true } }], [PAYERS.guest, { meterOff: true }]]) {
     const s = await start(payer, options)
     assert.equal(await s.service.plans.placing((await s.create({ mode: 'preview' })).body.planId), '')
+  }
+})
+
+test('today\'s free requests are used up and there is a balance: an infographic asked for in Ask Slatebox is paid from it, never from free use', async (t) => {
+  const flag = process.env.SLATEBOX_INFOGRAPHICS
+  process.env.SLATEBOX_INFOGRAPHICS = '1'
+  t.after(() => { if (flag === undefined) delete process.env.SLATEBOX_INFOGRAPHICS; else process.env.SLATEBOX_INFOGRAPHICS = flag })
+  const perDay = DEFAULT_AGENT_ALLOWANCE.memberPerDay
+  const money = () => MONEY.balanceMicros - (w.wallet() ?? w.stores.wallets.get('org:t1')).balanceMicros
+  // (the last free one, where there is one left, is the ask's: an infographic priced whole is a second request)
+  for (const who of BALANCES) for (const used of [perDay, perDay - 1]) {
+    const s = await start(PAYERS[who])
+    w.stores.counters.set(`user:u1:${DAY}`, { [AGENT_FIELD]: used })
+    const turn = await turnOf(s, { message: 'Make an infographic about how our bakery bakes a croissant in 3 days' })
+    assert.equal(turn.error, null, `${who}, ${used}`)
+    await quiet(() => turn.keep())
+    const day = row(`user:u1:${DAY}`)
+    const made = [...w.events.values()].filter((event) => event.feature === 'infographic')
+    assert.ok(made.length > 0)
+    assert.deepEqual([...new Set(made.map((event) => event.route))], ['balance'], `${who}, ${used}`)
+    assert.equal(day[AGENT_FIELD], perDay, 'no free request beyond the day\'s')
+    assert.deepEqual([(day.agentMicros || 0) > 0, money() > 0], [used < perDay, true], `${who}, ${used}`)
+    assert.equal(day.agentHeldMicros || 0, 0)
   }
 })

@@ -109,8 +109,8 @@ export function showsAnswer(error) {
 // whenMade: { keepMs, what? }: the person is charged only when what fn made is put on a slate (when-made.mjs): never when it
 // throws, and never when nobody used its result within keepMs. Whoever puts it there settles its bill (currentAIAction().bill).
 // what: the text it is made from, as a hash (unmade-limit.mjs pausedFor).
-// It is always a request of its own, with its own bill. Where it would have joined the running one, it takes no further
-// free request or draft (joined).
+// It is always a request of its own, with its own bill. Where it would have joined a running one that took a free request or
+// draft, it takes no further one (joined).
 export async function runAIAction(opts, fn) {
   if (!meterOn()) return fn(null)
   const running = currentAIAction()
@@ -121,7 +121,8 @@ export async function runAIAction(opts, fn) {
   if (running && !running.finished && opts.apart !== true && !outgrows(running, opts)) {
     if (!opts.whenMade || !chargesPerson(running)) return fn(running)
     const left = Math.max(1, (running.ceilingMicros ?? 0) - (running.spentMicros || 0))
-    opts = { ...opts, countsAsDraft: false, joined: true, estimateMicros: Math.min(opts.estimateMicros ?? left, left) }
+    // (a running one on a balance took no free one: this one is asked about them like any other, so once they are used up the balance pays)
+    opts = { ...opts, ...(running.route !== 'balance' && { countsAsDraft: false, joined: true }), estimateMicros: Math.min(opts.estimateMicros ?? left, left) }
   }
   // within: the open request this one runs inside. What it still holds goes to this one while it runs (meter-core.mjs lend),
   // unless someone else pays for this one (apart).

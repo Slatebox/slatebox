@@ -145,8 +145,8 @@ picture = png
 
 /** One infographic asked for as this person, through the action's own planFor, then put on their slate: that is what charges
  * them (when-made.mjs; scripts/meter-when-made.test.mjs has every other ending). → { plan?, error?, spent, calls, w } */
-async function ask({ who = 'guest', input = { brief: BRIEF }, settings = cloud(), spentAlready = 0, usage = 'usual', scripted = {}, fallback = false, busy = [], outer = null, world = null, wallet = null, readUrl = null, size = {}, over = 1 } = {}) {
-  const w = world || await meterWorld({ ...PEOPLE[who], ...(wallet && { wallet }), settings, address: ADDRESS })
+async function ask({ who = 'guest', input = { brief: BRIEF }, settings = cloud(), spentAlready = 0, freeUsed = false, usage = 'usual', scripted = {}, fallback = false, busy = [], outer = null, world = null, wallet = null, readUrl = null, size = {}, over = 1 } = {}) {
+  const w = world || await meterWorld({ ...PEOPLE[who], ...(wallet && { wallet }), freeUsed, settings, address: ADDRESS })
   const dayRow = () => w.stores.counters.get(`user:u1:${dayKey(NOW)}`) || {}
   if (spentAlready) w.stores.counters.set(`user:u1:${dayKey(NOW)}`, { ...dayRow(), agentMicros: spentAlready })
   Object.assign(provider, { calls: [], usage, scripted, busy: new Set(busy), size: { ...USUAL, ...size }, over })
@@ -183,7 +183,7 @@ test('the numbers: a run usually costs about $0.22 and may cost $1.20, so holdin
   for (const [who, world] of Object.entries({
     ...PEOPLE,
     'Pro at $1 a day': { ...PEOPLE.Pro, settings: cloud({ perPersonMicrosPerDay: 1_000_000 }) },
-    'balance of $1': { ...PEOPLE['confirmed member'], settings: cloud({}, { memberPerDay: 0 }), wallet: { balanceMicros: 1_000_000, refundableMicros: 0 } },
+    'balance of $1': { ...PEOPLE['confirmed member'], freeUsed: true, wallet: { balanceMicros: 1_000_000, refundableMicros: 0 } },
     staff: { person: { staff: true } },
     'own key': { ...PEOPLE.guest, person: { included: false }, keys: { ai: true } },
   })) seen[who] = [await starts(before, world), await starts(now, world)]
@@ -324,7 +324,7 @@ test('Pro and a balance stay inside their hold too, and Pro keeps credits free f
   assert.equal(pro.error, undefined, pro.error?.message)
   assert.ok(pro.cost.micros <= estimateFor().ceilingMicros)
   assert.ok(estimateFor().ceilingMicros + cents(3) <= DEFAULT_METERING.free.aiMicrosPerMonth)
-  const balance = await ask({ who: 'confirmed member', usage: 'most', settings: cloud({}, { memberPerDay: 0 }), wallet: { balanceMicros: 300_000, refundableMicros: 0 } })
+  const balance = await ask({ who: 'confirmed member', usage: 'most', freeUsed: true, wallet: { balanceMicros: 300_000, refundableMicros: 0 } })
   assert.equal(balance.error, undefined, balance.error?.message)
   assert.ok(balance.w.wallet().balanceMicros >= 0 && balance.cost.micros * 1.05 <= 300_000, JSON.stringify(balance.w.wallet()))
   assert.equal(balance.w.wallet().heldMicros, 0)
@@ -446,7 +446,7 @@ test('the request around an infographic holds nothing while it runs, takes its s
       return { was, during, after: { ceiling: outer.ceilingMicros, spent: outer.spentMicros, held: held(), left: outer.hold.leftChargeMicros ?? outer.hold.leftMicros } }
     })
   }
-  const others = { guest: {}, Pro: { who: 'Pro' }, 'a balance': { who: 'confirmed member', settings: cloud({}, { memberPerDay: 0 }), wallet: { balanceMicros: 600_000, refundableMicros: 0 } } }
+  const others = { guest: {}, Pro: { who: 'Pro' }, 'a balance': { who: 'confirmed member', freeUsed: true, wallet: { balanceMicros: 600_000, refundableMicros: 0 } } }
   for (const [name, world] of Object.entries(others)) {
     const { was, during, after } = await run(0, world)
     assert.ok(was.held > 0, name)
@@ -627,7 +627,7 @@ test('a plan that had no drawing is never told its drawing was left out, though 
 })
 
 test('a run that made nothing charges nobody and says so, with what to do next; an own key hears nothing about our charging', async () => {
-  const balance = { who: 'confirmed member', settings: cloud({}, { memberPerDay: 0 }), wallet: { balanceMicros: 500_000, refundableMicros: 0 } }
+  const balance = { who: 'confirmed member', freeUsed: true, wallet: { balanceMicros: 500_000, refundableMicros: 0 } }
   const paid = await ask({ ...balance, size: { facts: 1500, plan: [7000, 2400] } })
   assert.equal(paid.error?.code, 'over_budget')
   assert.deepEqual([paid.w.wallet().balanceMicros, paid.w.wallet().heldMicros], [500_000, 0])

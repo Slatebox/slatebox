@@ -6,7 +6,7 @@ import test, { afterEach } from 'node:test'
 import { meterWorld } from './fixtures/meter-world.mjs'
 import { chargeProviderCall, installMeter, raiseAction, runAIAction } from '../web/app/server/metering/context.mjs'
 import { DEFAULT_METERING, budgetLevel, dayKey, monthKey } from '../web/app/server/metering/policy.mjs'
-import { DEFAULT_AGENT_ALLOWANCE } from '../web/app/server/metering/agent-allowance.mjs'
+import { AGENT_FIELD, DEFAULT_AGENT_ALLOWANCE } from '../web/app/server/metering/agent-allowance.mjs'
 import { givenBackMost } from '../web/app/server/metering/nothing-made.mjs'
 import { givenBackAlert } from '../web/app/server/metering/absorbed.mjs'
 import { DEFAULT_NOTHING_MADE, PAYER_MICROS } from '../web/app/server/metering/unmade-limit.mjs'
@@ -17,7 +17,8 @@ import { shownCharged } from '../web/app/server/infographics/budget.mjs'
 const START = Date.UTC(2026, 10, 19, 0, 1), LAST = Date.UTC(2026, 10, 19, 23, 50), DAY = dayKey(START), MONTH = monthKey(START)
 const ADDRESS = '203.0.113.9', COST = 200_000, RICH = 90_000_000
 const off = { ...structuredClone(DEFAULT_METERING), ownKeys: true }
-const paying = { ...off, agentAllowance: { ...DEFAULT_AGENT_ALLOWANCE, memberPerDay: 0 } }
+// their free requests of the day are used up (cloud below), so it is their balance that pays
+const paying = { ...off, usedUp: true }
 const { error: told } = console
 afterEach(() => { installMeter(null); console.error = told })
 
@@ -30,10 +31,11 @@ async function cloud(options) {
   let n = 0
   const plansOf = (server) => createKeptPlans({ plans: () => server.coll('plans'), bills: () => server.bills, made: async () => false, newId: () => `p${n++}`, now: () => at.now })
   const row = (key) => w.stores.counters.get(key) || {}
+  const usedUp = (id, key = `user:${id}:${dayKey(at.now)}`) => { if (options?.settings?.usedUp) w.stores.counters.set(key, { ...row(key), [AGENT_FIELD]: DEFAULT_AGENT_ALLOWANCE.memberPerDay }) }
   const it = Object.assign(w, {
     at, row, servers, plans: servers.map(plansOf), onServer: (server, fn) => on.run(servers[server], fn),
     /** 'failed' | a planId, or throws the refusal */
-    ask: (userId, { fails = false, server = 0 } = {}) => on.run(servers[server], () => runAIAction({ feature: 'infographic', kind: 'ai', userId, estimateMicros: 280_000, ceilingMicros: 450_000, fitsHold: true, whenMade: { keepMs: KEEP_MS, what: `t${n++}` } }, async (action) => {
+    ask: (userId, { fails = false, server = 0 } = {}) => usedUp(userId) ?? on.run(servers[server], () => runAIAction({ feature: 'infographic', kind: 'ai', userId, estimateMicros: 280_000, ceilingMicros: 450_000, fitsHold: true, whenMade: { keepMs: KEEP_MS, what: `t${n++}` } }, async (action) => {
       for (const costMicros of [70_000, 130_000]) await chargeProviderCall({ ref: `x${n++}`, provider: 'p', model: 'm', usage: { totalTokens: 2 }, costMicros })
       if (fails) throw new Error('unusable')
       return it.plans[server].put(userId, { title: 'Bread' }, { bill: action.bill?.id })

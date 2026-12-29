@@ -19,15 +19,14 @@ const DAY = dayKey(NOW), MONTH = monthKey(NOW)
 const MINUTE = 60_000
 const MARGIN = (micros) => Math.ceil(micros * (100 + DEFAULT_METERING.marginPercent) / 100)
 const MONEY = { balanceMicros: 900_000, refundableMicros: 400_000 }
-const noAllowance = { agentAllowance: { ...DEFAULT_AGENT_ALLOWANCE, memberPerDay: 0 } }
 const PAYERS = {
   guest: { person: { anonymous: true, emailVerified: false, included: false } },
   'unconfirmed member': { person: { emailVerified: false, included: false } },
   'confirmed member': { person: { included: false } },
   Pro: { person: { pro: true, included: true } },
   'Business pool': { person: { pro: true, included: true, pool: { id: 't1', members: 3 } } },
-  'own balance': { person: { included: false }, wallet: MONEY, settings: noAllowance },
-  'team wallet': { person: { included: false }, team: MONEY, settings: noAllowance },
+  'own balance': { person: { included: false }, wallet: MONEY, freeUsed: true },
+  'team wallet': { person: { included: false }, team: MONEY, freeUsed: true },
 }
 const settingsFor = (extra = {}) => ({
   ...structuredClone(DEFAULT_METERING), free: { ...DEFAULT_METERING.free, proRequiredFrom: 'now', perPersonMicrosPerDay: 3_000_000, aiMicrosPerMonth: 5_000_000 },
@@ -103,7 +102,7 @@ function charged(w) {
   const wallets = [...w.stores.wallets.values()].filter((wallet) => wallet.balanceMicros !== undefined)
   const rows = [...w.stores.counters.values(), ...w.stores.wallets.values()]
   return {
-    micros: (day.agentMicros || 0) + (day.freeMicros || 0) - stays, uses: (day[AGENT_FIELD] || 0) + (day.aiActions || 0),
+    micros: (day.agentMicros || 0) + (day.freeMicros || 0) - stays, uses: (day[AGENT_FIELD] || 0) + (day.aiActions || 0) - w.freeBefore,
     month: (row(w, `user:u1:${MONTH}`).aiMicros || 0) + (row(w, `org:t1:${MONTH}`).aiMicros || 0),
     network: places.reduce((n, place) => n + (place.agentMicros || 0), w.who === 'confirmed member' ? 0 : -stays), networkUses: places.reduce((n, place) => n + (place[AGENT_FIELD] || 0), 0),
     wallets: wallets.reduce((n, wallet) => n + MONEY.balanceMicros - wallet.balanceMicros, 0), refundable: wallets.reduce((n, wallet) => n + MONEY.refundableMicros - wallet.refundableMicros, 0),
@@ -987,7 +986,7 @@ test('refused only because plans nobody used hold what is left: the words say so
   const small = {
     'confirmed member': { agentAllowance: { ...DEFAULT_AGENT_ALLOWANCE, personMicrosPerDay: 200_000 } },
     Pro: { free: { ...DEFAULT_METERING.free, proRequiredFrom: 'now', perPersonMicrosPerDay: 200_000, aiMicrosPerMonth: 5_000_000 } },
-    'own balance': { ...noAllowance },
+    'own balance': {},
   }
   const start = () => runAIAction({ feature: 'infographic', kind: 'ai', userId: 'u1', estimateMicros: 120_000, whenMade: { keepMs: KEEP_MS } }, async () => { throw new Error('it started') }).catch((error) => error.message)
   for (const [who, settings] of Object.entries(small)) {

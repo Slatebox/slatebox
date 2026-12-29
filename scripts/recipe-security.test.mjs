@@ -235,6 +235,8 @@ test('its owner pays, and loses access after the run asked its agent: the recipe
   let act = null
   const { w, drive } = setup({ during: async () => act?.(), withAI: withRecipeAI(runAIAction, () => testGraph.manifest) })
   const paying = await meterWorld({ settings, wallet: { balanceMicros: START, refundableMicros: START, firstTopUpAt: NOW - 90 * 86_400_000 } })
+  const { wallets } = paying.stores
+  wallets.set('user:ben', wallets.get('user:u1')) // (the balance is his: he owns the recipe)
   w.projects.share(drive, 'ben', 'editor')
   const id = await turnedOn(w, drive, w.person('ben'))
   await w.drain()
@@ -248,7 +250,7 @@ test('its owner pays, and loses access after the run asked its agent: the recipe
   assert.deepEqual([out.state, out.run.skippedReason], ['skipped', 'blocked_access'])
   const row = await w.store.instances.findOne({ _id: id })
   assert.deepEqual([row.state, row.pausedReason], ['blocked_access', 'access'], 'and it does not run again')
-  assert.equal(paying.wallet().balanceMicros, START)
+  assert.deepEqual([wallets.get('user:ben').balanceMicros, [...paying.events.values()].filter((event) => event.ref.startsWith('recipe-')).map((event) => event.route)], [START, ['absorbed']])
 })
 
 test('a vendor\'s refusal is not logged as a change made', async () => {

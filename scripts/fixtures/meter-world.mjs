@@ -6,7 +6,7 @@ import { installMeter } from '../../web/app/server/metering/context.mjs'
 import { DEFAULT_METERING, dayKey, monthKey } from '../../web/app/server/metering/policy.mjs'
 import { emptyWallet } from '../../web/app/server/metering/ledger.mjs'
 import { allowanceUsage } from '../../web/app/server/metering/allowance.mjs'
-import { agentUsage } from '../../web/app/server/metering/agent-allowance.mjs'
+import { AGENT_FIELD, DEFAULT_AGENT_ALLOWANCE, agentUsage } from '../../web/app/server/metering/agent-allowance.mjs'
 import { createBills } from '../../web/app/server/metering/when-made.mjs'
 import { routeWithPlans } from '../../web/app/server/metering/waiting-plans.mjs'
 import { createMemoryCollection } from '../fakes/mongo-memory.mjs'
@@ -15,11 +15,12 @@ export const NOW = Date.UTC(2026, 10, 19, 12)
 const tick = () => new Promise(resolve => setImmediate(resolve))
 
 // placeOf: what an address's counts are kept under (address-store.mjs); its bucket unless a test says.
+// freeUsed: the free agent allowance is on, as on Slatebox Cloud, and the person's requests of today are used up (freeBefore: how many).
 // team: a wallet for the person's team (org:t1). bills: what is charged only when something was made (when-made.mjs), on the
 // same rows, each call one database command. fault(name, method): runs before each of them (it may throw, before or after
 // the write: { after: error }). billsNow(): the bills of the server the running request is on, when a test has several
 // (newServer(fault) → { bills, coll }). clock: the moment the meter reads (the personalization allowance's UTC day); NOW unless a test moves it.
-export async function meterWorld({ keys = {}, wallet = null, globalMonth = 0, person = {}, address = null, settings = structuredClone(DEFAULT_METERING), clock = () => NOW, placeOf = undefined, team = null, madeCheck = undefined, fault = null, billClock = clock, makeError = undefined, billsNow = null } = {}) {
+export async function meterWorld({ keys = {}, wallet = null, globalMonth = 0, person = {}, address = null, settings = structuredClone(DEFAULT_METERING), clock = () => NOW, placeOf = undefined, team = null, madeCheck = undefined, fault = null, billClock = clock, makeError = undefined, billsNow = null, freeUsed = false } = {}) {
   const { createMeter } = await import('../../web/app/server/metering/meter-core.mjs')
   const { guardsPass, debitWithRelease } = await import('../../web/app/server/metering/holds.mjs')
   const stores = { counters: new Map(), wallets: new Map() }
@@ -27,6 +28,8 @@ export async function meterWorld({ keys = {}, wallet = null, globalMonth = 0, pe
   const spends = new Map()
   if (wallet) stores.wallets.set('user:u1', { ...emptyWallet(), ...wallet })
   if (team) stores.wallets.set('org:t1', { ...emptyWallet(), ...team })
+  const freeBefore = freeUsed ? (settings.agentAllowance || DEFAULT_AGENT_ALLOWANCE).memberPerDay : 0
+  if (freeUsed) stores.counters.set(`user:u1:${dayKey(clock())}`, { [AGENT_FIELD]: freeBefore })
   stores.counters.set(`global:${monthKey(NOW)}`, { freeMicros: globalMonth })
   const add = (store, key, fields) => {
     const row = { ...(stores[store].get(key) || {}) }
@@ -169,5 +172,5 @@ export async function meterWorld({ keys = {}, wallet = null, globalMonth = 0, pe
     },
   })
   installMeter(meter)
-  return { meter, bills, newBills, newServer, plans: rows.plans, holds: rows.holds, ledger: rows.ledger, io, stores, events, usage, spent, global, settings, wallet: () => stores.wallets.get('user:u1'), paid: () => slateboxPaid }
+  return { meter, bills, freeBefore, newBills, newServer, plans: rows.plans, holds: rows.holds, ledger: rows.ledger, io, stores, events, usage, spent, global, settings, wallet: () => stores.wallets.get('user:u1'), paid: () => slateboxPaid }
 }
