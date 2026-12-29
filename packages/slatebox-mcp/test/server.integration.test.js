@@ -9,6 +9,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { methodsOfArea } from "../src/describe.js";
 import { loadGenerated } from "../src/generated.js";
 import { createSlateboxMcpServer, toolDefinitions } from "../src/server.js";
 import { createExec } from "../src/exec/index.js";
@@ -104,12 +105,13 @@ test("exec refuses input it does not declare, and unknown tools, before anything
 // Restated (the describe trim, 2026-12-04): no input gives a short index of areas (method names and titles); an area,
 // q or methods give the declarations. The content text is the same JSON as structuredContent (the MCP spec's
 // backwards-compatible form: a client that reads only the text still learns the client).
+// Restated (room in the index, 2026-12-28): every method is still named once, some in one string (methodsOfArea).
 test("describe gives an index of areas with rules and recipes, and slices declarations by area, name or query", async (t) => {
   const { client, requests } = await connected(t, ok);
   const reply = await client.callTool({ name: "describe", arguments: {} });
   const all = reply.structuredContent;
   assert.deepEqual(JSON.parse(reply.content[0].text), all);
-  assert.deepEqual(all.areas.flatMap((a) => Object.keys(a.methods)).sort(), [...generated.methods.keys()].sort());
+  assert.deepEqual(all.areas.flatMap((a) => methodsOfArea(a).map(([name]) => name)).sort(), [...generated.methods.keys()].sort());
   assert.ok(!all.areas.some((a) => a.area === "apiTokens"));
   assert.equal(all.recipes.length, 3);
   assert.equal(all.limits.callsPerScript, 64);
