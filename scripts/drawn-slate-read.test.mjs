@@ -11,6 +11,7 @@ import { createIdempotencyStore } from '../web/app/server/actions/idempotency.mj
 import { createRateLimiter } from '../web/app/server/actions/rate-limit.mjs'
 import { principalFromToken } from '../web/app/server/actions/principal.mjs'
 import { createSlateReader } from '../web/app/server/slate-read.mjs'
+import { boardPaint } from '../web/app/server/common/board-paint.mjs'
 import { memoryDriverCollection, memoryMeteorCollection, serve } from './action-test-stores.mjs'
 
 const requireApp = createRequire(new URL('../web/app/package.json', import.meta.url))
@@ -92,6 +93,22 @@ test('what the canvas paints beside a board comes too: its name, a timeline\'s l
   assert.deepEqual(Object.keys(painted).filter((name) => painted[name][0]).sort(), ['budget', 'hiring', 'launch', 'pipeline', 'timeline', 'tree'])
   assert.ok(painted.timeline[1] > 4 && painted.launch[1] > 4, JSON.stringify(painted))
   assert.equal('document' in globalThis, false, 'the painter\'s page is gone again')
+})
+
+test('of what a kit paints, the ends to pull at stay out, and a color or a path can never be markup', () => {
+  const bad = '#fff"/><script>alert(1)</script><path d="'
+  const kit = { layer: ({ canvas }) => ({ draw() {
+    const group = canvas.node.appendChild(document.createElementNS('', 'g'))
+    const paint = (name, attrs) => { const mark = document.createElementNS('', name); for (const [key, value] of Object.entries(attrs)) mark.setAttribute(key, value); group.appendChild(mark) }
+    paint('line', { x1: 10, y1: 10, x2: 90, y2: 10, stroke: bad })
+    paint('rect', { x: 400, y: 10, width: 8, height: 8, fill: '#123456', 'data-board-layer': 'grip-end' })
+    paint('path', { d: 'M 500 10 H 600', stroke: '#123456', 'data-board-layer': 'edge-a-b' })
+  } }) }
+  const [art, ...rest] = boardPaint(retro, { origin: { x: 0, y: 0 }, style: {}, size: { width: 700, height: 300 }, kit, columns: [] })
+  assert.deepEqual([art.options.id, rest.filter(({ options }) => options.svgContent).length], ['layer-art-1', 0])
+  assert.doesNotMatch(art.options.svgContent, /<script|#123456/)
+  assert.equal(art.options.svgContent.match(/<(?!\/)/g).length, 2, 'the drawing and its one line')
+  assert.ok(art.options.xPos + art.options.width < 100, 'no room is kept for what is left out')
 })
 
 test('several boards on one slate all come, each in its place and under names of its own', async (t) => {
