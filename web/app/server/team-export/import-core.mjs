@@ -76,6 +76,7 @@ export const PENDING_DAYS = 14
 // How long an accept that stopped halfway keeps others from taking the same seat.
 const SEAT_HELD_MS = 60_000
 
+const NOT_SAID_WHO_IS_OFF = "This file comes from an older server and doesn't say who was turned off there, so they would be invited like everyone else. If somebody was, update that server and export the team again before you go on."
 /** Who was turned off in the old team, by name and address: only the mover, or an administrator, reads this. */
 export const turnedOffNote = (people) => {
   const named = people.slice(0, 20).map(({ name, email }) => (name && email ? `${name} (${email})` : name || email || 'someone without a name'))
@@ -1162,6 +1163,8 @@ export function createTeamImporter({
     }
     const off = report.people.filter((person) => person.turnedOff)
     if (off.length) report.note = [report.note, turnedOffNote(off)].filter(Boolean).join(' ')
+    // (a file from before turnedOff was written says nothing of them, and that is not the same as nobody)
+    else if (head?.turnedOff !== true && report.people.filter((person) => !person.created).length > 1) report.note = [report.note, NOT_SAID_WHO_IS_OFF].filter(Boolean).join(' ')
     const waits = await db.imports.updateOne(
       { _id: importId, state: 'running' },
       {

@@ -302,6 +302,9 @@ The file is treated as hostile.
     owner is in it. It can be discarded only while nothing of it is live. When an error stopped it (`409 move_stopped`), it can
     be confirmed again at once.
 
+A file whose head has no `turnedOff: true` was made by an older server and doesn't say who was turned off. The report says so before
+a move goes live: update that server and export the team again if somebody was.
+
 **People you turned off** (their account, their place in the team, or by your company's sign-in) come with their work, in
 their name and without a role. No invitation goes to them, now or when you send the invitations again. The report names them,
 and you can invite each one yourself. Someone who has left the team altogether is not in the file: their slates go to the

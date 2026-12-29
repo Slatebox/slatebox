@@ -142,7 +142,7 @@ export function createTeamTransfer({ exporter, importer, tickets, loadUser, isTe
     const scores = Boolean(passphrase) && keptApart && team?.results > 0
     const noScores = !(team?.results > 0) ? 'none' : passphrase ? 'update_command' : 'needs_passphrase'
     const stream = writeArchive(exporter.records(record.orgId, { skipped, answers, scores }), {
-      head: { version: versionFor({ quizAnswers: answers, results: scores, heldWords: team?.heldWords > 0, guardedLinks: team?.guardedLinks > 0 }), results: scores ? 'included' : noScores, quizAnswers: answers ? 'included' : quizzes ? 'needs_passphrase' : 'none', createdAt: stamp, source: { instance: instance.origin, name: instance.name, team: team?.team?.name ?? '' }, encrypted: Boolean(passphrase), ...(exporter.classMarks && { classMarks: true }) },
+      head: { version: versionFor({ quizAnswers: answers, results: scores, heldWords: team?.heldWords > 0, guardedLinks: team?.guardedLinks > 0 }), results: scores ? 'included' : noScores, quizAnswers: answers ? 'included' : quizzes ? 'needs_passphrase' : 'none', createdAt: stamp, source: { instance: instance.origin, name: instance.name, team: team?.team?.name ?? '' }, encrypted: Boolean(passphrase), turnedOff: true, ...(exporter.classMarks && { classMarks: true }) },
       passphrase: passphrase || null,
       signer: typeof signer === 'function' ? signer() : signer,
       limits,

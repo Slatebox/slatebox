@@ -771,6 +771,27 @@ test('a team that moves into another: everybody who comes is a member there, and
   assert.equal(sky.db.permissions.docs().some((row) => !sky.db.organizations.rows.has(row.orgId) && row.orgId), false, 'and none is left of the team that went')
 })
 
+test('a file from an older server does not say who was turned off: the mover reads that before the move, and what to do', async () => {
+  const self = selfHosted()
+  const file = await exportTeam(self, self.alice)
+  const lines = []
+  let head = null
+  for await (const line of readArchive(from(file))) {
+    if (line.t === 'head') head = line
+    else if (line.t !== 'end') lines.push(line)
+  }
+  assert.equal(head.turnedOff, true)
+  const { turnedOff: _none, t: _t, ...older } = head
+  const SAYS = "This file comes from an older server and doesn't say who was turned off there, so they would be invited like everyone else. If somebody was, update that server and export the team again before you go on."
+  for (const [what, mark, said] of [['today', { turnedOff: true }, false], ['an older one', {}, true]]) {
+    const again = await collect(writeArchive((async function* () { yield* lines })(), { head: { ...older, ...mark } }))
+    const { result } = await move(cloud(), id17('x', 1), again)
+    assert.equal(Boolean(result.report.note?.includes(SAYS)), said, what)
+  }
+  const { result } = await move(cloud(), id17('x', 1), file)
+  assert.equal(result.report.note, undefined, 'nobody was turned off, and the file says so')
+})
+
 test('a team that moves as a new one keeps its roles', async () => {
   const { people, result, rolesOf, mover } = await withRoles({ into: false })
   assert.deepEqual(people, { bob: [...ROLES_THERE, 'canViewUsers'].sort(), carl: ROLES_THERE })
