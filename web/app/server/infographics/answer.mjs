@@ -2,6 +2,8 @@
 // (object or JSON text), an Anthropic tool_use block, or JSON in its text. Pure.
 import { textOf, toolCallOf } from '../ai-control/fixtures/answer.mjs'
 import { overWords } from './budget.mjs'
+import { outWords } from '../methods/ai/abort-words.mjs'
+import { agentOutWords } from '../../imports/api/common/agent-out-words.mjs'
 
 /** The code of a run that stopped because the money set aside for it could not cover its next call. */
 export const OVER_BUDGET = 'over_budget'
@@ -32,10 +34,9 @@ export function toolArgs(response, key) {
 // logged already: the person hears what it means.
 const PROVIDER_ERROR = /returned an error \(HTTP/
 const turnedDown = ({ abortMessage, failure }) => failure !== 'infra' && PROVIDER_ERROR.test(abortMessage || '')
-const wordsOf = ({ abortMessage, failure }) => {
-  if (!abortMessage) return 'The agent could not answer just now. Try again in a moment.'
-  if (!PROVIDER_ERROR.test(abortMessage)) return abortMessage
-  return !turnedDown({ abortMessage, failure }) ? 'The agent could not answer just now.' : 'The agent’s model turned this request down. Check the model and its key in AI settings, or ask your administrator.'
+const wordsOf = (response) => {
+  if (turnedDown(response)) return 'The agent’s model turned this request down. Check the model and its key in AI settings, or ask your administrator.'
+  return outWords(response, { words: false }) || response.abortMessage || agentOutWords({ words: false })
 }
 
 /** A response that stopped before the model answered (turned off, the meter's refusal): its words, else null. */

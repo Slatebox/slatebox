@@ -265,3 +265,10 @@ test('a new slate answered in words alone is told to the page that waits for a d
   await run({ firstDrawing: true, id: 'aid-2', aid: 'aid-2' })
   assert.equal((await said()).length, 1)
 })
+
+test('a drawing nobody answered is said as that: no provider, no status, and nothing to say another way', async () => {
+  answers.push({ abort: true, failure: 'infra', abortMessage: 'Sorry, I ran into a problem. x returned an error (HTTP 503).' })
+  await run({ firstDrawing: true })
+  const rows = await db.aiContent.find({ aid: 'aid-1', abort: true }).toArray()
+  assert.deepEqual(rows.map((row) => row.text), ["Slatebox couldn't answer just now. Your words are still here, so you can send them again in a moment."])
+})

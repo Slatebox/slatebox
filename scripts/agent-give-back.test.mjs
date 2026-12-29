@@ -269,3 +269,18 @@ test('work that ran on after the answer and made nothing gives its request back;
   await new Promise((resolve) => setTimeout(resolve, 40))
   assert.equal(day(w)[AGENT_FIELD], 1, 'given back')
 })
+
+test('boards: no answer through a fault of ours is said as that, with what it cost; the words were not the trouble', async () => {
+  await world()
+  const DOWN = { abort: true, failure: 'infra', abortMessage: 'Sorry, I ran into a problem. x returned an error (HTTP 503).' }
+  for (const kind of ['board draft', 'board draft, by the person\'s agent', 'board chat', 'board chat, by the person\'s agent']) {
+    answers = [DOWN]
+    const error = await quiet(() => KINDS[kind]().then(() => assert.fail(kind), (e) => e))
+    assert.match(error.reason, /^Slatebox couldn't answer just now\. Your words are still here, so you can send them again in a moment\./, kind)
+    assert.doesNotMatch(error.reason, /HTTP|another way|shorter lines/, kind)
+    // an answer nobody could use is another matter: its words stay as they were
+    answers = [FAILED]
+    const other = await quiet(() => KINDS[kind]().then(() => assert.fail(kind), (e) => e))
+    assert.doesNotMatch(other.reason, /couldn't answer just now/, kind)
+  }
+})

@@ -2,6 +2,8 @@
 // Went well, Change and Try, up to three cards each." rather than a log line ("Added Retro · Went
 // well holds 3. Change holds 3."). Pure, so the words are tested (scripts/first-minute.test.mjs).
 
+import { agentOutWords, SAYS_OUT } from './agent-out-words.mjs'
+
 const NUMBERS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']
 const numberWord = (n) => NUMBERS[n] ?? String(n)
 const plural = (n, word) => `${n === 1 ? word : `${word}s`}`
@@ -127,7 +129,7 @@ const WAITS = /^Slatebox couldn't make (?:this one|your last pictures)\./
 export const ANSWER_LOST = /\bthe answer to saving it was lost\b/i
 
 // What a drawing request that brought no change says (canvasConversation.preview): why, and what to
-// try, never a bare "try again". reason: no_change (its program changed nothing here), failed (with
+// try, never a bare "try again". reason: out (no answer came, through a fault of ours), no_change (its program changed nothing here), failed (with
 // the server's words), else no_answer. A failure of the program itself (program: "not a function", its time, its
 // memory) is never shown: the person reads that nothing was changed and what to do; the error is in the server's log.
 // A plan the agent drafted that still broke the canvas's rules after its repairs (`problems`, grouped by
@@ -137,11 +139,13 @@ export const ANSWER_LOST = /\bthe answer to saving it was lost\b/i
 // be on the slate all the same: then only the slate can tell.
 export function chatUnavailableWords(error, options) {
   const words = whyNoChange(error, options), free = error?.nothingCharged
-  return typeof free === 'string' && free && !SAYS_COST.test(words) && !ANSWER_LOST.test(words) ? `${words} ${free}` : words
+  return typeof free === 'string' && free && !SAYS_COST.test(words) && !ANSWER_LOST.test(words) && !ANSWER_LOST.test(error.message ?? '') ? `${words} ${free}` : words
 }
 const SAYS_COST = /\b(?:not charged|weren't charged|nothing was charged|didn't use any of)\b/i
 
 function whyNoChange(error, { builder = false, design = null } = {}) {
+  // no answer came, and the cause is ours (reason out, with the sentence as its message): said the same whatever was asked for
+  if (error?.reason === 'out') return SAYS_OUT.test(error.message ?? '') ? error.message : agentOutWords()
   // a flyer, a menu, a card: what happened and what to do, with nothing about programs, plans or models
   if (design) return `I couldn't finish the ${design} this time. Your words are still here: try again, or tell me in one line what it must say.`
   if (error?.reason === 'placeholder') return 'I came up with only placeholder notes for that, so nothing was added. Tell me what the notes should say, for example "web app, API, database, queue and workers".'
@@ -157,7 +161,7 @@ function whyNoChange(error, { builder = false, design = null } = {}) {
   if (error?.reason === 'failed' && error.message) {
     const said = String(error.message).replace(/[.\s]+$/, '')
     // it is there: only the answer to saving it was lost (server/infographics/budget.mjs failedWords)
-    if (MADE.test(said) || WAITS.test(said)) return `${said}.`
+    if (MADE.test(said) || WAITS.test(said) || SAYS_OUT.test(said)) return `${said}.`
     // words that say what to do next are left to it: "wait until tomorrow" and "try saying it another way" are not both true
     return `I couldn't make that change: ${said}.${SAYS_NEXT.test(said) ? '' : ' Try saying it another way.'}`
   }
@@ -202,11 +206,14 @@ export const designWordNotes = ({ ours = null, left = [], say = '' } = {}) => [
 /** Kept a second time while the first Keep is still saving. */
 export const DESIGN_LANDING = 'That design is being put on the slate now. Give it a moment.'
 
+// (server/design/steps.mjs: no answer came, the time was up, or the run itself broke)
+const OUT_OF_OURS = ['out', 'time', 'failed']
+
 /** What it says when none was made: they stopped it, it asks for what is missing, or it did not come out. */
 export function designEndWords({ state, reason, question, label = 'design' } = {}) {
   if (state === 'question' && question) return question
   if (reason === 'stopped') return 'Stopped. Nothing was added.'
-  return chatUnavailableWords(null, { design: label })
+  return chatUnavailableWords(OUT_OF_OURS.includes(reason) ? { reason: 'out' } : null, { design: label })
 }
 
 /**

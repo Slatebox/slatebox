@@ -26,7 +26,7 @@ import { arrivals, landing } from '../exec/landing-meteor'
 import { growthStep } from '../growth/meteor.js'
 import { aiQualifies, boardDigest as digest, createCanvasConversation, sessionAuthorization, sessionPrincipal, TurnRefused } from '../exec/conversation.mjs'
 import { ChatUnavailable } from './ai/exec-chat.mjs'
-import { abortWords } from './ai/abort-words.mjs'
+import { abortWords, agentOut, outWords } from './ai/abort-words.mjs'
 import settledDesign from '../../imports/api/common/design/settled.mjs'
 import { designOf, plainDesign } from '../../imports/api/common/design/request.mjs'
 import { designRuns, startDesign, teamLogo } from '../design/meteor'
@@ -184,7 +184,7 @@ export function modelFor(shareId, feature = 'canvas', userId = null) {
       },
     }, req)
     // the administrator's own message when the part is turned off, or what a model they chose cannot do (abort-words.mjs)
-    if (turn.abort) return { abort: true, ...(abortWords(turn) && { message: abortWords(turn) }) }
+    if (turn.abort) return { abort: true, ...(abortWords(turn) && { message: abortWords(turn) }), ...(agentOut(turn) && { out: outWords(turn) }) }
     const text = typeof turn.message?.content === 'string' ? turn.message.content : turn.message?.content?.find?.(part => part.type === 'text')?.text
     return { toolCall: turn.toolCall || null, text, rejected: (code, final) => rejectCall({ userId, shareId, feature, since }, code, final) }
   }

@@ -21,6 +21,7 @@ import { billIn, notCharged } from '../../infographics/budget.mjs'
 import { PLAN_REFUSALS } from '../../infographics/refusals.mjs'
 import { currentAIAction } from '../../metering/context.mjs'
 import { ANSWER_LOST, programWords, SERVER_FAILED_WORDS } from '../../../imports/api/common/chat-words.mjs'
+import { agentOutWords } from '../../../imports/api/common/agent-out-words.mjs'
 
 const CHAT_METHODS = ['slates.get', 'slates.applyOperations']
 // what the conversation may write besides a plan, where infographics are on (infographics/flag.mjs; the prompt names
@@ -121,7 +122,7 @@ const CALLS_MAKER = /\binfographics\s*\.\s*(?:create|update|plan)\b/
 // own slip (another slate, one that is not there, an address it may not open: gate.mjs, before anything runs) goes back to the model.
 const OWN_SLIPS = new Set(['out_of_scope', 'forbidden', 'not_found', 'not_here'])
 const makerStop = (call) => !OWN_SLIPS.has(call.code) && (infographicStop(call) || call.code === 'agent_unavailable')
-const NO_ANSWER = 'The agent could not answer just now. Try again in a moment.'
+const NO_ANSWER = agentOutWords({ words: false })
 
 /**
  * A 5xx in words for a person: the server's own sentence, or ours for a 500 (its words are for a program) and for a
@@ -351,7 +352,7 @@ async function drafted({ first, model, manifest, tool, shareId, board, message, 
   while (failures < attempts) {
     const turn = await model({ system, prompts, tool: asked })
     // a chosen model that cannot do this says so (model returns { abort, message })
-    if (!turn || turn.abort) throw Object.assign(new ChatUnavailable(turn?.message || 'The model could not prepare a change.'), { said: Boolean(turn?.message) })
+    if (!turn || turn.abort) throw new ChatUnavailable(turn?.message || turn?.out || 'The model could not prepare a change.', turn?.out ? 'out' : 'no_answer', { said: Boolean(turn?.message) })
     if (!turn.toolCall) {
       const text = typeof turn.text === 'string' ? turn.text.trim() : ''
       if (text && text.length <= 1200) return { reply: plainReply(text) }

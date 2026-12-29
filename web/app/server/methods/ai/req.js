@@ -344,7 +344,7 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
       // A request with a deadline (aiOpts.deadline, epoch ms) is not sent, retried or waited on
       // past it: whoever asked has stopped waiting.
       const left = aiOpts.deadline ? aiOpts.deadline - Date.now() : Infinity
-      if (left <= 0) return { abort: true, abortMessage: 'The request ran out of time.', fallbackBlocked: true, provider, model }
+      if (left <= 0) return { abort: true, abortMessage: 'The request ran out of time.', deadline: true, fallbackBlocked: true, provider, model }
       // the caller stopped waiting for this call (a hedge whose other call answered first): nothing more is sent
       if (aiOpts.signal?.aborted) return { abort: true, abortMessage: 'The request was cancelled.', cancelled: true, fallbackBlocked: true, provider, model }
       const abortController = new AbortController()
@@ -547,6 +547,8 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
         model,
         // 5xx, 429, 408, 402 (provider billing) or no answer: the service failed (a fallback for infra may answer)
         failure: providerFailureKind(responseStatus),
+        // which status it was, so that words about the request itself are told from an outage (abort-words.mjs turnedDown)
+        ...(providerFailureKind(responseStatus) === 'other' && { turnedDown: responseStatus }),
       }
     }
 

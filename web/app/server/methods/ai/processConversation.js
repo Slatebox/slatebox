@@ -39,6 +39,7 @@ import {
   withoutPictures,
 } from './generation-response.mjs'
 import { holdsNote, markChanges, PARTLY, picksWordsOrPicture, readLists, shapeOf, wordsNotPictures } from './note-lists.mjs'
+import { outWords } from './abort-words.mjs'
 import { NO_PICTURES_GUEST_WORDS, NO_PICTURES_WORDS, SKIPPED_PICTURE_WORDS, asksForPictures, lastWords, skippedPictureLog, skippedPictureNotes } from './skipped-pictures.mjs'
 
 const pendingErrors = {}
@@ -612,6 +613,7 @@ async function converse(aiOpts, skynet) {
   if (response.abort) {
     // (which model it was says nothing to someone who waits for a drawing)
     if (first && response.shape && !response.cut) response.abortMessage = UNUSABLE
+    else response.abortMessage = outWords(response, { words: !skynet }) || response.abortMessage
     await saidNothing(aiOpts, { text: response.abortMessage, refusal: response.refusal, skynet })
     return false
   }

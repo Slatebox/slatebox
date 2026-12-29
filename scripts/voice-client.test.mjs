@@ -150,7 +150,7 @@ test('stop ends the session as the person ended it; a failure says why in plain 
   const refused = run([{ type: 'start' }, { type: 'failed', error: { code: 'pro-voice', message: 'Talking with the agent comes with Slatebox Pro.', details: { pay: { action: 'pro' } } } }])
   assert.equal(refused.phase, 'ended')
   assert.deepEqual(refused.error, { code: 'pro-voice', message: 'Talking with the agent comes with Slatebox Pro.', details: { pay: { action: 'pro' } } })
-  assert.equal(run([{ type: 'failed', error: {} }]).error.message, START_WORDS.failed)
+  assert.equal(run([{ type: 'failed', error: {} }]).error.message, START_WORDS.failedCall)
   const again = voiceReducer(refused, { type: 'start' })
   assert.equal(again.phase, 'starting')
   assert.equal(again.error, null, 'a new start clears the last error')
@@ -161,7 +161,7 @@ test('a microphone that cannot be used is said plainly', () => {
   assert.equal(micError({ name: 'NotAllowedError' }), START_WORDS.micBlocked)
   assert.equal(micError({ name: 'NotFoundError' }), START_WORDS.micMissing)
   assert.equal(micError({ name: 'NotReadableError' }), START_WORDS.micBusy)
-  assert.equal(micError(new Error('x')), START_WORDS.failed)
+  assert.equal(micError(new Error('x')), START_WORDS.failedCall)
 })
 
 test('agent audio after an interrupt: that turn\'s frames still in flight, and older turns\', are dropped', () => {

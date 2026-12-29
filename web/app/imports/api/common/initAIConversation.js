@@ -224,7 +224,7 @@ export default async function initAIConversation({
     )
     return {
       abort: true,
-      abortMessage: 'Slatebox could not start this drawing. Try again, or say it another way.',
+      abortMessage: "Slatebox couldn't start this drawing just now. Try again in a moment.",
     }
   }
 

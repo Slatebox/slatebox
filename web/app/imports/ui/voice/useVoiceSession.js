@@ -145,7 +145,7 @@ export default function useVoiceSession({ surface, shareId = null, run }) {
             if (s.rate) s.audio.setRate(msg.inRate)
             else s.audio.start(msg.inRate)
           } catch {
-            fail(s, { code: 'mic', message: START_WORDS.failed })
+            fail(s, { code: 'mic', message: START_WORDS.failedCall })
             return
           }
           s.rate = msg.inRate
@@ -272,7 +272,7 @@ export default function useVoiceSession({ surface, shareId = null, run }) {
         try {
           opened = await Meteor.callAsync(M.open, surface === 'voice.chat' ? { surface, shareId } : { surface })
         } catch (error) {
-          fail(s, { code: error?.error || 'failed', message: error?.reason || START_WORDS.failed, ...(error?.details && { details: error.details }) })
+          fail(s, { code: error?.error || 'failed', message: error?.reason || START_WORDS.failedCall, ...(error?.details && { details: error.details }) })
           return
         }
         ticket = opened.ticket

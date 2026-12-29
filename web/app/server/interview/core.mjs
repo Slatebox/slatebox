@@ -18,6 +18,8 @@ import {
   INTERVIEW_LIMITS, INTERVIEW_SOURCE, InterviewError, checkHistory, factsToKeep, promptValues, proposedFacts, readAnswer, settingsRefusal, toolLines,
 } from '../../imports/api/common/interview.mjs'
 import { promptText } from '../ai-control/prompts/index.mjs'
+import { agentOutWords } from '../../imports/api/common/agent-out-words.mjs'
+import { outWords } from '../methods/ai/abort-words.mjs'
 
 export const REMEMBER_TOOL_NAME = 'remember'
 
@@ -92,7 +94,9 @@ export const WORDS = Object.freeze({
   off: 'Talks with the agent are off on this server.',
   noModel: 'No agent model is set up on this server yet, so the agent cannot talk right now. An administrator chooses one in Admin › AI.',
   busy: 'The agent is still answering. Try again in a moment.',
-  failed: 'The agent could not answer just now. Try again.',
+  failed: agentOutWords({ words: false }),
+  // the same once the person has typed something
+  failedSaid: agentOutWords(),
   message: `Write up to ${INTERVIEW_LIMITS.message.toLocaleString('en-US')} characters.`,
 })
 const DEFAULT_OFF = 'This feature is turned off by your administrator.'
@@ -156,13 +160,13 @@ export function createInterview(deps) {
           if (answer.disabled) throw new InterviewError('turned-off', offWords(answer.abortMessage))
           if (answer.unusable && !answer.chosenLabel) throw new InterviewError('no-model', WORDS.noModel)
           if ((answer.capability || answer.unusable) && answer.abortMessage) throw new InterviewError('reply-unavailable', answer.abortMessage)
-          throw new InterviewError('reply-unavailable', WORDS.failed)
+          throw new InterviewError('reply-unavailable', outWords(answer, { words: Boolean(message) }) || (message ? WORDS.failedSaid : WORDS.failed))
         }
         let read
         try {
           read = readAnswer({ toolCall: answer?.toolCall || null, text: textOf(answer?.message) }, { toolName: REMEMBER_TOOL_NAME })
         } catch {
-          throw new InterviewError('reply-unavailable', WORDS.failed)
+          throw new InterviewError('reply-unavailable', message ? WORDS.failedSaid : WORDS.failed)
         }
         // The first question proposes nothing: the person has not said anything yet.
         if (!message) return { reply: read.reply, proposed: [] }

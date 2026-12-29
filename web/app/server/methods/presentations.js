@@ -97,6 +97,7 @@ import { slateBoards } from '../../imports/api/common/slate-boards.mjs'
 import { sameCopy } from './same-copy.mjs'
 import { ownPhotosShown } from '../../imports/api/common/published-photos.mjs'
 import { waitsForPhoto } from '../../imports/api/common/design/empty-place.mjs'
+import { outWords } from './ai/abort-words.mjs'
 import { openedRows } from '../slates-opened/store'
 
 // The largest slate copy a published deck keeps for its live player (characters of JSON).
@@ -1389,6 +1390,8 @@ async function planAndKeep(args, user, stored, layout, counted, { brief = '', to
     name: slate.name,
     scenes,
     refining,
+    // (More steps and Fewer steps send words nobody typed: PresentSlate.jsx)
+    typed: refining && !/^Please recreate the viewpoints for this presentation with /.test(String(refinementMessage)),
   }).catch((error) => {
     throw new Meteor.Error(error.error || 'analyze-presentation-failed', planFailureReason(error), error.details)
   })
@@ -1770,7 +1773,7 @@ export async function planDeckPointsFor({ userId, topic, brief = '' }) {
       system, prompts, functions: pointsFunctions(undefined, { looks: solidsHere() }), function_call: { name: 'planPoints' }, feature: 'presentation',
       userId: user._id, maxTokens: POINTS_OUTPUT_TOKENS, deadline, timeoutMs: POINTS_TIME_LIMIT_MS,
     })
-    if (!response || response.abort) throw new Meteor.Error('points-unavailable', planFailureReason(response || {}))
+    if (!response || response.abort) throw new Meteor.Error('points-unavailable', outWords(response, { words: false }) || planFailureReason(response))
     const toolUse = response?.json?.content?.find?.((part) => part.type === 'tool_use')
     const answer = toolUse?.input || response?.json
     const outline = pointsOutline(answer)

@@ -219,5 +219,5 @@ test('a plan that took too long offers Try again in the presenter', () => {
   assert.match(src, /className="sb-presentation-plan-retry"/)
   assert.match(src, /planRetryable\(planNotice\)/)
   // only for a plan that was too slow or could not reach the model: a missing key is not fixed by trying again
-  assert.match(src, /const planRetryable = .*took too long\|could not be reached/)
+  assert.match(src, /const planRetryable = .*took too long\|could not be reached\|couldn't answer just now/)
 })

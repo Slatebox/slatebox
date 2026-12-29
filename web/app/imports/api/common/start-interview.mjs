@@ -15,6 +15,7 @@ import { sensitive, questionCount } from './interview.mjs'
 import { designHere } from './design/flag.mjs'
 import { infographicsHere } from './infographics/flag.mjs'
 import { WORDS_MAX, fitsWords } from './words-limit.mjs'
+import { agentOutWords } from './agent-out-words.mjs'
 
 export const START_LIMITS = Object.freeze({
   // what the person writes in one answer, and what the agent asks in one question
@@ -278,7 +279,9 @@ export const START_WORDS = Object.freeze({
   planning: 'Slatebox is putting your plan together…',
   message: `Write up to ${START_LIMITS.message.toLocaleString('en-US')} characters.`,
   busy: 'Slatebox is still answering. Try again in a moment.',
-  failed: 'Slatebox could not answer just now. Try again.',
+  failed: agentOutWords(),
+  // (nothing typed: the microphone, a call)
+  failedCall: agentOutWords({ words: false }),
   off: 'Talking it through with Slatebox is off on this server.',
   noModel: 'No agent model is set up on this server yet, so Slatebox cannot talk it through right now. An administrator chooses one in Admin › AI.',
   guestOnly: 'Save your account to talk it through with Slatebox on this server.',

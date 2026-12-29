@@ -309,3 +309,10 @@ test("the panel: a refusal for credits is the pay notice inside the agent's turn
     for (const line of policy.split("\n").filter((l) => l.trim().startsWith(`${name}:`))) assert.doesNotMatch(line, /\bAI\b/, line);
   }
 });
+
+test("no answer came: before anything was typed it says try again; after that, that the words are still there", async () => {
+  const down = { abort: true, failure: "infra", abortMessage: "x returned an error (HTTP 503)" };
+  const w = await makeWorld({ answers: [down, down] });
+  await rejects(w.interview.start("ada"), "reply-unavailable", /^Slatebox couldn't answer just now\. Try again in a moment\.$/);
+  await rejects(w.interview.turn("ada", { message: SAID, history: [{ role: "assistant", content: OPENING }] }), "reply-unavailable", /^Slatebox couldn't answer just now\. Your words are still here, so you can send them again in a moment\.$/);
+});

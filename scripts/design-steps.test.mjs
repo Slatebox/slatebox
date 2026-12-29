@@ -499,3 +499,17 @@ test('the walk\'s stand-in reads the two pictures of a comparison as they are se
   const better = async (pictures) => (await answerFor({ messages: [{ role: 'user', content: pictures }], tools: [{ type: 'function', function: { name: 'design_pick' } }] })).args.better
   assert.deepEqual([await better([plain, full]), await better([full, plain])], ['B', 'A'])
 })
+
+test('nobody answered: the run says that, not that their words were the trouble', async () => {
+  const down = () => ({ abort: true, failure: 'infra', abortMessage: 'x' })
+  for (const [how, overrides] of [
+    ['the idea', { idea: down }],
+    ['the idea, by an error', { idea: () => { throw new Error('socket hang up') } }],
+  ]) {
+    const { result, shown } = await make('bakery', { overrides, config: { looks: false } })
+    assert.deepEqual([result.state, result.reason, shown.length], ['none', 'out', 0], how)
+  }
+  // no drawing was answered: there is always one of type alone (idea.mjs), so they have a design, and nothing is said to have failed
+  const { result, shown } = await make('bakery', { overrides: { draw: down }, config: { looks: false } })
+  assert.deepEqual([result.state, result.reason, shown.length], ['made', null, 1])
+})

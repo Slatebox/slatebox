@@ -34,7 +34,7 @@ import { siteHostsFromTurns } from '../common/site-reader.mjs'
 import { chipFor, guessLines, nameCandidates, occasion } from '../common/site-guess.mjs'
 import { TILE_WORDS, validTileId } from '../../imports/api/common/personal-tiles.mjs'
 import { rejectionOf } from '../methods/ai/rejection.mjs'
-import { abortWords } from '../methods/ai/abort-words.mjs'
+import { abortWords, outWords } from '../methods/ai/abort-words.mjs'
 import { promptText } from '../ai-control/prompts/index.mjs'
 import { usSpellingTurn } from '../../imports/api/common/us-spelling.mjs'
 import { wrapData } from '../ai-control/render.mjs'
@@ -297,7 +297,7 @@ export function talkFallback(turns, { orTeam = false } = {}) {
 }
 
 // What run() hands back when the model failed and the talk may fall back (never the model's words)
-const FALLBACK = Object.freeze({ kind: 'fallback' })
+const FALLBACK = 'fallback'
 
 const DEFAULT_OFF = 'This feature is turned off by your administrator.'
 export const offWords = (message) => (message && message !== DEFAULT_OFF && message !== START_WORDS.off ? `${START_WORDS.off} ${message}` : START_WORDS.off)
@@ -324,7 +324,8 @@ export const offWords = (message) => (message && message !== DEFAULT_OFF && mess
  */
 export function createStartInterview(deps) {
   // no answer from the agent: the page goes on without it, and the turn costs nothing
-  const noAnswer = () => { deps.nothingMade?.(); return FALLBACK }
+  // words: what the person reads when no board can stand in, a model they chose by its name
+  const noAnswer = (answer) => { deps.nothingMade?.(); return { kind: FALLBACK, words: (answer && outWords(answer)) || START_WORDS.failed } }
   const text = deps.text || promptText
 
   async function known(user) {
@@ -413,12 +414,12 @@ export function createStartInterview(deps) {
         }
         const opts = talkRequest({ site: site.slice(0, 8000), siteNote: notes.join(' '), guesses, history, message: words, planNow, text, files, ...(await deps.talk.fromFiles?.(user, input.shareId) && { quiet: true }) })
         const answer = await deps.request({ ...opts, userId: user._id })
-        if (fallsBack(answer) && !guesses.length) return noAnswer()
+        if (fallsBack(answer) && !guesses.length) return noAnswer(answer)
         if (answer?.abort) {
           if (answer.disabled) throw new StartError('turned-off', offWords(answer.abortMessage), 403)
           if (answer.unusable && !answer.chosenLabel) throw new StartError('no-model', START_WORDS.noModel, 409)
           if (abortWords(answer)) throw new StartError('reply-unavailable', abortWords(answer), 409)
-          throw new StartError('reply-unavailable', START_WORDS.failed, 409)
+          throw new StartError('reply-unavailable', outWords(answer) || START_WORDS.failed, 409)
         }
         try {
           // US spelling in what the visitor sees and the boards are drafted from; their own and their site's words are kept
@@ -434,10 +435,10 @@ export function createStartInterview(deps) {
         }
       }))
       deps.talk.event?.(user, 'start-site', sites)
-      if (turn === FALLBACK) {
+      if (turn.kind === FALLBACK) {
         // the agent could not answer: the job board their words name, on this slate, instead of an error
         const plan = rows.length || aboutDesign(turns) ? null : await addFallback(user, input.shareId, turns)
-        if (!plan) throw new StartError('reply-unavailable', START_WORDS.failed, 409)
+        if (!plan) throw new StartError('reply-unavailable', turn.words, 409)
         return { fallback: 'job', plan, siteStatus }
       }
       if (turn.kind === 'ask') return { reply: turn.question, ...(turn.suggestions && { suggestions: turn.suggestions }), siteStatus, ...told }
@@ -523,12 +524,12 @@ export function createStartInterview(deps) {
           const { facts, tools } = await known(user)
           const opts = startRequest({ facts, tools, history, message: words, planNow, text, files })
           const answer = await deps.request({ ...opts, userId: user._id })
-          if (fallsBack(answer)) return noAnswer()
+          if (fallsBack(answer)) return noAnswer(answer)
           if (answer?.abort) {
             if (answer.disabled) throw new StartError('turned-off', offWords(answer.abortMessage), 403)
             if (answer.unusable && !answer.chosenLabel) throw new StartError('no-model', START_WORDS.noModel, 409)
             if (abortWords(answer)) throw new StartError('reply-unavailable', abortWords(answer), 409)
-            throw new StartError('reply-unavailable', START_WORDS.failed, 409)
+            throw new StartError('reply-unavailable', outWords(answer) || START_WORDS.failed, 409)
           }
           try {
             const keep = [...history.filter((t) => t.role === 'user').map((t) => t.content), words, files?.words ?? ''].join('\n')
@@ -537,11 +538,11 @@ export function createStartInterview(deps) {
             return noAnswer()
           }
         }))
-        if (turn === FALLBACK) {
+        if (turn.kind === FALLBACK) {
           // the agent could not answer: the page opens the job board their words name (firstSlate.create, via
           // 'fallback': no agent, nothing metered) instead of an error; with no job named, the error as before
           const plan = rows.length ? null : talkFallback([...history, { role: 'user', content: words }])
-          if (!plan) throw new StartError('reply-unavailable', START_WORDS.failed, 409)
+          if (!plan) throw new StartError('reply-unavailable', turn.words, 409)
           return { fallback: 'job', plan }
         }
         if (turn.kind === 'ask') return { reply: turn.question, ...told }

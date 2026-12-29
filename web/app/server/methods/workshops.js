@@ -16,7 +16,7 @@ import { workOn } from '../teams/working-on.mjs'
 import { aiRefusal, canStartAI } from '../metering/meteor'
 import req from './ai/req'
 import { withHeldFiles } from './ai/held-file.mjs'
-import { abortWords, choseTheirModel } from './ai/abort-words.mjs'
+import { abortWords, choseTheirModel, outWords } from './ai/abort-words.mjs'
 import { surfaceOffFor } from './ai/ai-settings'
 import { prepareConstraintProposal } from '../../imports/api/common/workshop-constraints.mjs'
 import { constraintTool, constraintInstructions } from './workshop-constraint-draft.mjs'
@@ -169,7 +169,7 @@ async function chatTurn(input, map, forUser = null, previewed = null, files = nu
       // The model called the tool; the change it proposed is one the board does not make. Said in the board's words,
       // which quote the agent's (a card it named): an answer, so the request counts.
       if (turn.rejected?.reason) throw showsAnswer(new Meteor.Error('reply-unavailable', 'That change could not be made: ' + turn.rejected.reason + ' Your board is still saved.'))
-      throw new Meteor.Error('reply-unavailable', 'The model could not prepare a reply. Your board is still saved.')
+      throw new Meteor.Error('reply-unavailable', outWords(turn) || 'The model could not prepare a reply. Your board is still saved.')
     }
     await currentBoard()
     if (turn.toolCall) return { ...prepare(turn.toolCall.arguments, workshop, selection), revision }
@@ -288,7 +288,7 @@ async function draftWorkshop(brief, format = 'lanes', currentDraft, forYou = nul
   })
   // a chosen model that cannot do this says so; a chosen model that failed is named, never replaced
   // (abort-words.mjs: only a model they chose is named to them; its capability, else that it gave no draft)
-  if (plan.abort) throw new Meteor.Error('draft-unavailable', abortWords(plan) || (choseTheirModel(plan)
+  if (plan.abort) throw new Meteor.Error('draft-unavailable', abortWords(plan) || outWords(plan, { words: !forYou || Boolean(forYou.agent) }) || (choseTheirModel(plan)
     ? `${plan.chosenLabel} could not return a usable draft. Check the model service and its tool-calling support, or choose another model in your AI settings.`
     : NO_DRAFT))
   return parse(plan.toolCall.arguments)

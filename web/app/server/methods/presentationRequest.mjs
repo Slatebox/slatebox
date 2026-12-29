@@ -19,6 +19,7 @@ import { LIFT_MOVES } from '../../imports/api/common/presentation-lift.mjs'
 import { codePromptText, promptRef, promptText } from '../ai-control/prompts/index.mjs'
 import { DETAIL_WORDS } from '../../imports/ui/components/presentations/presentationPushIns.mjs'
 import { deckWornStyle } from '../../imports/ui/components/presentations/presentationBake.mjs'
+import { outWords } from './ai/abort-words.mjs'
 
 /** The most notes a slate may have for the AI to plan it. A larger slate gets the automatic plan. */
 export const MAX_PLAN_NOTES = 300
@@ -385,7 +386,7 @@ function refusalFields(error) {
  * nothing is sent or counted.
  * → { plan: { name?, description?, viewpoints }, automatic, trivial?, reason?, response?, toolUse? }
  */
-export async function planWithAI({ run, request, layout, name = '', scenes = [], refining = false, timeLimitMs = PLAN_TIME_LIMIT_MS, racingLimitMs = PLAN_RACING_LIMIT_MS }) {
+export async function planWithAI({ run, request, layout, name = '', scenes = [], refining = false, typed = refining, timeLimitMs = PLAN_TIME_LIMIT_MS, racingLimitMs = PLAN_RACING_LIMIT_MS }) {
   if (!refining && layout && isTrivialLayout(layout)) {
     return { plan: buildFallbackPresentation(layout, name, { scenes }), automatic: true, trivial: true, reason: '' }
   }
@@ -399,7 +400,7 @@ export async function planWithAI({ run, request, layout, name = '', scenes = [],
         return request({ deadline: started + timeLimitMs, racingDeadline: started + racing, onRacing: () => extendTo?.(racing) })
       }, timeLimitMs)
       const response = await timed.result
-      if (response?.abort) throw new Error(planFailureReason(response))
+      if (!response || response.abort) throw new Error(outWords(response, { words: typed }) || planFailureReason(response))
       const toolUse = response?.json?.content?.find?.((part) => part.type === 'tool_use')
       const raw = toolUse?.input || response?.json
       const known = new Set()

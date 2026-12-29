@@ -583,3 +583,12 @@ test('Build it and Keep draw in place: no reload, the drawing brief handed over 
   assert.doesNotMatch(hook, /DRAW_KEY|localStorage\.setItem\(DRAW/)
   assert.match(hook, /onBuilt\?\.\(out\)/)
 })
+
+test('the agent gave no answer: their words are still there to send again; a model they chose is named', async () => {
+  const w = talkWorld(), down = { abort: true, failure: 'infra', abortMessage: 'x returned an error (HTTP 503)' }
+  const ask = (message) => w.turn('gus', { shareId: 'talk1', message, history: [] })
+  w.answers.push(down)
+  await assert.rejects(ask('hello there'), { code: 'reply-unavailable', message: "Slatebox couldn't answer just now. Your words are still here, so you can send them again in a moment." })
+  w.answers.push({ ...down, chosen: 'me:1', chosenLabel: 'My model' })
+  await assert.rejects(ask('hello there'), { message: /^My model couldn't answer just now\. Your words are still here/ })
+})

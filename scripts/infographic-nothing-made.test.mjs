@@ -829,9 +829,10 @@ test('"Try again in a minute." is said only when that may help: not where the fe
   }
 })
 
+// Restated 2026-12-29 (the lead: one shared sentence where no answer came): the first said "The agent could not answer just now."
 test('a provider\'s error is said in words for a person: no name, no status', async () => {
   for (const [failure, status, words] of [
-    ['infra', 500, 'The agent could not answer just now. Nothing was charged. Try again in a minute.'],
+    ['infra', 500, "Slatebox couldn't answer just now. Try again in a moment. Nothing was charged."],
     ['other', 401, 'The agent’s model turned this request down. Check the model and its key in AI settings, or ask your administrator. Nothing was charged.'],
   ]) {
     const s = await start(PAYERS['own balance'])

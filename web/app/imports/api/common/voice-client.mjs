@@ -71,7 +71,7 @@ export function micError(error) {
   if (name === 'NotAllowedError' || name === 'SecurityError') return START_WORDS.micBlocked
   if (name === 'NotFoundError' || name === 'OverconstrainedError') return START_WORDS.micMissing
   if (name === 'NotReadableError' || name === 'AbortError') return START_WORDS.micBusy
-  return START_WORDS.failed
+  return START_WORDS.failedCall
 }
 
 /** The reason that goes with a WebSocket close code, when the socket closed with no closing message. */
@@ -206,7 +206,7 @@ export function voiceReducer(state, event, now = 0) {
       return ended(state, { reason, message }, now)
     }
     case 'failed': {
-      const error = { code: event.error?.code || 'failed', message: event.error?.message || START_WORDS.failed, ...(event.error?.pay && { pay: event.error.pay }), ...(event.error?.details && { details: event.error.details }) }
+      const error = { code: event.error?.code || 'failed', message: event.error?.message || START_WORDS.failedCall, ...(event.error?.pay && { pay: event.error.pay }), ...(event.error?.details && { details: event.error.details }) }
       return { ...ended(state, null, now), error, announce: said(error.message, now) }
     }
     case 'stop':

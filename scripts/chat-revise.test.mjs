@@ -36,6 +36,7 @@ const stubs = {
   'meteor/mongo': { Mongo: { Collection: class { rawCollection() { return memory() } } } },
   'meteor/check': { check: () => {}, Match: nothing },
   'server/methods/ai/req': { default: async (options) => { said.reqs.push(options); const next = said.agent.shift(); await said.hold; if (next === undefined) return { abort: true }
+    if (next.abort) return next
     return next.text ? { message: { content: next.text } } : { toolCall: { name: 'exec', arguments: { intent: 'Draw it', code: next } } } } },
   'server/metering/context.mjs': { runAIAction: async (_options, fn) => { said.metered++; return fn() }, markNothingMade: () => { said.nothingMade++ }, requestSpent: () => 0, requestSpentUp: () => false, stoppedAtCeiling: () => false },
   'server/metering/meteor': { aiRefusal: async () => null, canStartAI: async () => true },
@@ -451,4 +452,14 @@ test('a change that leaves everything where it is is said to be nothing, never o
   at.shown = await at.call('canvasConversation.preview', 'demo', 'put them in a row please')
   assert.equal(previewIsEmpty(at.shown), true, JSON.stringify(at.shown).slice(0, 300))
   assert.deepEqual([said.metered, said.nothingMade], [1, 1])
+})
+
+test('the agent gave no answer: said as that, never as words to say another way; what a decision says is kept', async () => {
+  const out = "Slatebox couldn't answer just now. Your words are still here, so you can send them again in a moment."
+  for (const answer of [{ abort: true, failure: 'infra', abortMessage: 'x returned an error (HTTP 503)' }, { abort: true, failure: 'infra', deadline: true, abortMessage: 'too long' }, { abort: true }]) {
+    const at = sitting([answer])
+    await assert.rejects(at.call('canvasConversation.preview', 'demo', 'Draw the steps for our summer picnic'), (error) => { assert.deepEqual([error.error, error.reason], ['draft-unavailable', out]); return true })
+  }
+  const off = sitting([{ abort: true, disabled: true, abortMessage: 'Back on Monday.' }])
+  await assert.rejects(off.call('canvasConversation.preview', 'demo', 'Draw the steps for our summer picnic'), { reason: 'Back on Monday.' })
 })

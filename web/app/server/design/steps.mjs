@@ -30,6 +30,7 @@ import { wantsPhoto } from './route.mjs'
 import { spareIdea } from './shapes.mjs'
 import { checkWords, letDoubtsBe, mendWords, questionOf, takenOff } from './words.mjs'
 import { drawnThing, takeName } from '../../imports/api/common/design/take-names.mjs'
+import { agentOut } from '../methods/ai/abort-words.mjs'
 
 export const STEPS = Object.freeze(['idea', 'draw', 'look', 'finish', 'repair', 'done'])
 /** What is asked when their request can't be made into a design without something they left out. */
@@ -66,6 +67,7 @@ export async function makeDesign(deps, { design, config, routes, recent = [] }) 
   let shown = 0
   let over = null // why no more calls are sent: 'time' or 'refused'
   let short = false // a call did not fit under the ceiling
+  let lost = false // the last call got no answer, through no fault of theirs (abort-words.mjs agentOut)
   let missing = [] // names and notices of theirs that are on no version (words.mjs)
   let saying = '' // what the reply says of their words (words.mjs)
 
@@ -93,11 +95,12 @@ export async function makeDesign(deps, { design, config, routes, recent = [] }) 
     try {
       answer = await deps.ask(step, { ...request, maxTokens: taken.maxTokens }, { signal, timeoutMs: Math.max(1000, Math.min(config.callSeconds * 1000, most, left())) })
     } catch (error) {
-      answer = { abort: true, failure: error?.message?.slice(0, 120) || 'failed' }
+      answer = { abort: true, failure: 'infra', why: error?.message?.slice(0, 120) || 'failed' }
     }
     const micros = budget.settle(taken, answer?.usage)
-    log.push({ step, name, ms: now() - from, in: answer?.usage?.inputTokens ?? null, out: answer?.usage?.outputTokens ?? null, micros, ...(request.thinkLess && { less: true }), ...(answer?.abort && { failed: String(answer.cut ? 'cut off' : answer.failure || answer.code || 'no answer').slice(0, 60) }) })
+    log.push({ step, name, ms: now() - from, in: answer?.usage?.inputTokens ?? null, out: answer?.usage?.outputTokens ?? null, micros, ...(request.thinkLess && { less: true }), ...(answer?.abort && { failed: String(answer.cut ? 'cut off' : answer.why || answer.failure || answer.code || 'no answer').slice(0, 60) }) })
     stopped()
+    lost = agentOut(answer)
     if (!answer || answer.abort) {
       // the meter, an administrator or the request's own ceiling said no: nothing more is asked
       if (answer?.disabled || answer?.stop || answer?.unmetered) over = 'refused'
@@ -414,7 +417,7 @@ export async function makeDesign(deps, { design, config, routes, recent = [] }) 
     await progress('idea')
     const thought = await think()
     if (thought?.question) return end({ state: 'question', question: thought.question })
-    if (!thought) return end({ reason: over ?? (short && !budget.spent.calls ? 'money' : 'words') })
+    if (!thought) return end({ reason: over ?? (short && !budget.spent.calls ? 'money' : lost ? 'out' : 'words') })
     let found = await draft(thought)
     if (!found) return end({ reason: over ?? 'fit' })
     if (found.left) return end({ reason: 'unpicked' })
