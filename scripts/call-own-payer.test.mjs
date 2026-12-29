@@ -95,5 +95,6 @@ test('refused: only the one who started it reads what to do; the others that it 
   const starter = await video('ana')
   assert.match(starter.words, /The call carries on as voice\.$/)
   assert.notEqual(starter.code, 'huddle-video')
-  assert.ok(starter.pay, 'what to do')
+  // read from her own account: asked for the team that pays, she would be told to confirm an address that is confirmed
+  assert.deepEqual([starter.code, starter.pay?.action], ['calls-month', 'topup'], 'what to do')
 })
