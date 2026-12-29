@@ -42,11 +42,13 @@ export function moverSeats(rows, emails = []) {
   }
 }
 
-// The role somebody had in the old team, in the words of the team page.
+// The role somebody had in the old team, in the words of the team page: 'Admin', 'Custom: See the team list', 'Member: Create team slates'. '' for a
+// plain member.
 function roleThere({ owner, roles = [] }) {
   const role = roleOf({ isOrgOwner: owner === true, claimIds: roles })
   const claims = [...(role.id === 'custom' ? PEOPLE_CLAIMS.filter((id) => roles.includes(id)) : []), ...(['owner', 'admin'].includes(role.id) ? [] : extraClaims(roles))]
-  return [...(['member', 'custom'].includes(role.id) ? [] : [role.label]), ...claims.map((id) => CLAIM_WORDS[id]?.label || id)].join(', ')
+  if (role.id === 'member' && !claims.length) return ''
+  return [role.label, claims.map((id) => CLAIM_WORDS[id]?.label || id).join(', ')].filter(Boolean).join(': ')
 }
 /**
  * What the mover reads when a team moves into theirs: roles stay behind, and who had which. people: the report's (name, email,

@@ -918,7 +918,7 @@ test('who waits is always said: nobody invited, no address, or a file that says 
     'Nora N: no email address came along, so nobody can be invited',
     'Carol C (carol@acme.test): not invited yet',
   ])
-  assert.match(quiet.done.seats.note, /^These places wait, with their slates, until each person accepts an invitation\. Before you invite an address/)
+  assert.match(quiet.done.seats.note, /^Everybody who comes is a member of your team, without the role they had: Bob B \(Custom: See the team list\)\. You can give roles on the team page\. These places wait, with their slates, until each person accepts an invitation\. Before you invite an address/)
   assert.deepEqual([quiet.sent.enrollments, quiet.sent.asked], [[], []])
   const silent = await moved({ mover: 'dana', between: (sky) => sky.db.users.updateMany({ 'importPlaceholder.email': 'bob@acme.test' }, { $unset: { 'importPlaceholder.emailVerified': '' } }) })
   assert.deepEqual(whose(silent.sky), { Roadmap: 'dana', Notes: 'waits for bob@acme.test' })
