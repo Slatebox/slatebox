@@ -10,7 +10,8 @@ import {
   summarizeWorkshop,
   WorkshopOperationError,
 } from './workshop-operation-api.mjs'
-import { runExpiry } from '../imports/api/common/slate-operation-runs.mjs'
+import { doneBefore, pastWords } from './edit-receipts.mjs'
+import { runKept } from '../imports/api/common/slate-operation-runs.mjs'
 
 const invalid = (message) =>
   new WorkshopOperationError(400, 'invalid_request', message)
@@ -91,6 +92,7 @@ export function createPrivateSlateOperation({
           'slate_unavailable',
           'The slate created by this request is no longer available.'
         )
+      if (pastWords(receipt, now())) throw new WorkshopOperationError(409, 'idempotency_conflict', doneBefore(`It made ${new URL('/canvas/' + receipt.slateShareId, appOrigin()).href}`))
       return { status: 200, body: receipt.response }
     }
     try {
@@ -144,7 +146,7 @@ export function createPrivateSlateOperation({
             slateShareId: shareId,
             createMapFingerprint: intent,
             createdAt,
-            expiresAt: runExpiry(createdAt),
+            ...runKept(createdAt),
             response,
           },
           { session }

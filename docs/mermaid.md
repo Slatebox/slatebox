@@ -129,7 +129,7 @@ says so. Its lines are not locked:
 - The diagram adds a line that starts at a locked note: it is not drawn, and the answer says so. A new line that ends at
   a locked note is drawn.
 
-`undo_my_edit` (`slates.undo`) from the same connection takes a sync back in one step, for 90 days. The deleted notes and
+`undo_my_edit` (`slates.undo`) from the same connection takes a sync back in one step, for three days. The deleted notes and
 lines come back exactly as they were stored. What somebody changed since stays as they left it, and the answer
 lists it. When the last sync has nothing left to take back, the answer says so and nothing changes; the next undo takes
 back the edit before it.

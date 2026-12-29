@@ -19,7 +19,8 @@ import { sharedSaveConditions } from './methods/native-slate-save.mjs'
 import { readWorkshop } from './workshop-read.mjs'
 import { WORKSHOP_OPERATION_KINDS } from '../imports/api/common/slate-operation-runs.mjs'
 import { MAIN_BOARD, boardIdPattern, boardPaths, chooseBoard, counterWrite, slateAsBoard } from '../imports/api/common/slate-boards.mjs'
-import { runExpiry } from '../imports/api/common/slate-operation-runs.mjs'
+import { doneBefore, pastWords, UNDO_TOO_LATE } from './edit-receipts.mjs'
+import { runKept } from '../imports/api/common/slate-operation-runs.mjs'
 import { reshapeBoard, workshopReshapes } from '../imports/api/common/board-reshape.mjs'
 import { boardChange } from '../imports/api/common/agent-board-moves.mjs'
 import { withQuestionsInOrder } from '../imports/api/common/learn/check-taking.mjs'
@@ -544,6 +545,7 @@ export function createWorkshopOperations({
           'That key belongs to a different edit. Use a new key.'
         )
       }
+      if (pastWords(prior, now())) throw new WorkshopOperationError(409, 'idempotency_conflict', doneBefore())
       return { status: 200, body: prior.response }
     }
     // An undo names a saved workshop edit of this account on this slate. It puts back the board
@@ -552,8 +554,9 @@ export function createWorkshopOperations({
     const undoable = async (session) => {
       if (operation.kind !== 'undo_workshop_edit') return null
       const receipt = await runs.findOne({ _id: operation.receiptId }, { session })
-      if (!receipt || receipt.slateId !== slate._id || receipt.userId !== token.userId || !receipt.before || (receipt.boardId ?? MAIN_BOARD) !== boardId)
+      if (!receipt || receipt.slateId !== slate._id || receipt.userId !== token.userId || !(receipt.before || receipt.wordsGone) || (receipt.boardId ?? MAIN_BOARD) !== boardId)
         throw new WorkshopOperationError(404, 'not_found', 'There is no saved workshop edit of yours with that receiptId on this slate.')
+      if (pastWords(receipt, now())) throw new WorkshopOperationError(409, 'nothing_to_undo', UNDO_TOO_LATE)
       return receipt
     }
     function predict(receipt) {
@@ -680,7 +683,7 @@ export function createWorkshopOperations({
             // An undo names what it took back: that change is no longer one to tell of or to undo.
             ...(operation.kind === 'undo_workshop_edit' && { undoes: operation.receiptId }),
             createdAt: savedAt,
-            expiresAt: runExpiry(savedAt),
+            ...runKept(savedAt),
           },
           { session }
         )
@@ -707,8 +710,9 @@ export function createPersonWorkshopUndo({ slates, runs, saveCore, withTransacti
     if (typeof receiptId !== 'string' || !/^workshop-[0-9a-f]{64}$/.test(receiptId))
       throw new WorkshopOperationError(404, 'not_found', 'That change is no longer here to undo.')
     const receipt = await runs.findOne({ _id: receiptId })
-    if (!receipt || receipt.slateId !== stored._id || !receipt.before || receipt.undoes)
+    if (!receipt || receipt.slateId !== stored._id || !(receipt.before || receipt.wordsGone) || receipt.undoes)
       throw new WorkshopOperationError(404, 'not_found', 'That change is no longer here to undo.')
+    if (pastWords(receipt, now())) throw new WorkshopOperationError(409, 'nothing_to_undo', UNDO_TOO_LATE)
     const boardId = receipt.boardId ?? MAIN_BOARD
     const chosen = operationBoard(stored, boardId)
     const slate = slateAsBoard(stored, chosen.id)
@@ -759,7 +763,7 @@ export function createPersonWorkshopUndo({ slates, runs, saveCore, withTransacti
           userId,
           change: boardChange(board, next),
           createdAt: at,
-          expiresAt: runExpiry(at),
+          ...runKept(at),
         }, { session })
         return { revision: receipt.afterRevision + 1, undone: receiptId }
       })

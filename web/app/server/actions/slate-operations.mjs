@@ -22,7 +22,7 @@ import { sharedSaveConditions } from '../methods/native-slate-save.mjs'
 import { applyAddComponent, isAddComponentPlan } from './component-add-op.mjs'
 import { splitRun } from '../common/run-plan.mjs'
 import { designKeysRefusal } from '../common/design-fields.mjs'
-import { runExpiry } from '../../imports/api/common/slate-operation-runs.mjs'
+import { runKept } from '../../imports/api/common/slate-operation-runs.mjs'
 import { noteLeast } from '../../imports/api/common/solids/flag.mjs'
 import { fieldsDiff, realSizeSentence, solidsRefusal, space3dOf } from '../common/solid-fields.mjs'
 import { choreography, publicAction, withOwnGhosts } from '../agents/suggestions.mjs'
@@ -500,14 +500,14 @@ export async function applyToCanvas(principal, input, { deps, mode, now, idempot
     // an undo or redo names the edit it took back or made again, and is not an edit to undo itself
     ...(stepOf ? { stepOf } : {}),
     createdAt: now(),
-    expiresAt: runExpiry(now()),
+    ...runKept(now()),
     // slates.undo and slates.redo: an edit of the caller's own keeps what it changed
   }, undoable, savedAtOnce ? { savedAtOnce } : {}))
   for (const [index, part] of more.entries()) {
     const at = now() + index + 1
     await deps.operationRuns.insertAsync({
       userId: principal.userId, tokenId: principal.tokenId, slateId: slate._id, slateShareId: slate.shareId, idempotencyKey: null,
-      revision: saved.revision, ...part, userMessage, report: {}, stepOf, createdAt: at, expiresAt: runExpiry(at),
+      revision: saved.revision, ...part, userMessage, report: {}, stepOf, createdAt: at, ...runKept(at),
     })
   }
   if (onApplied) await onApplied({ before, after: result.slate, revision: saved.revision })

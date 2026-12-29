@@ -13,7 +13,7 @@ import { MAX_REFINEMENT_CHARS } from '../methods/presentationRequest.mjs'
 import { LAYOUTS } from '../../imports/ui/components/presentations/presentationCompose.mjs'
 import { wearDeckOnSlate, wornSlateSet } from '../methods/presentationDeck.mjs'
 import { sharedSaveConditions } from '../methods/native-slate-save.mjs'
-import { runExpiry } from '../../imports/api/common/slate-operation-runs.mjs'
+import { runKept } from '../../imports/api/common/slate-operation-runs.mjs'
 import { receiptWith, undoRecord } from './slate-undo-record.mjs'
 import { showAgent } from './slate-operations.mjs'
 import { picturedCaptions, playableDeck } from '../../imports/ui/components/presentations/presentationBake.mjs'
@@ -617,7 +617,7 @@ async function wearOnSlate(principal, ctx, row, directionOf, styleRef, { message
       userId: principal.userId, tokenId: principal.tokenId, slateId: slate._id, slateShareId: slate.shareId, idempotencyKey: null,
       revision: saved.revision, plan: { message, operations: [] }, userMessage: message, report: {},
       response: { ok: true, shareId: slate.shareId, revision: saved.revision, message, operations: [], report: {}, mode: 'save' },
-      ...deps.replaced?.of(slate._id, before?.nodes, worn.slate.nodes), createdAt: now, expiresAt: runExpiry(now),
+      ...deps.replaced?.of(slate._id, before?.nodes, worn.slate.nodes), createdAt: now, ...runKept(now),
     }, undoable))
   }
   if (extra.onApplied) await extra.onApplied({ before, after: worn.slate, revision: saved.revision })

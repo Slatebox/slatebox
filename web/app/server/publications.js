@@ -178,8 +178,8 @@ async function readFrom(call, shareId, slate, since, opts) {
   const has = Number.isInteger(since?.revision) && since.revision >= 0 ? since.revision : 0
   if (opened !== null && opened <= has) return { revision: opened }
   const missed = await SlateOperationRuns.find({ slateShareId: shareId, revision: { $gt: has, $lte: opened ?? now } },
-    { fields: { 'plan.operations.kind': 1 }, sort: { revision: 1 }, limit: 200 }).fetchAsync()
-  const behind = missed.length === 200 || missed.some(appliesToCanvas)
+    { fields: { 'plan.operations.kind': 1, wordsGone: 1 }, sort: { revision: 1 }, limit: 200 }).fetchAsync()
+  const behind = missed.length === 200 || missed.some((run) => run.wordsGone || appliesToCanvas(run))
   return opened === null || behind ? { error: { behind } } : { revision: opened }
 }
 
@@ -212,6 +212,11 @@ Meteor.publish(
     if (!canEdit) {
       from = await readFrom(this, shareId, slate, since, opts)
       if (from.error) { this.error(new Meteor.Error(OPENED_BEFORE, 'The slate is opened again.', from.error)); return undefined }
+    }
+    // An edit it lacks may be too old to be drawn from its receipt (server/edit-receipts.mjs): the page reads the slate anew.
+    if (await SlateOperationRuns.findOneAsync({ ...runsSince(shareId, from), wordsGone: true }, { fields: { _id: 1 } })) {
+      this.error(new Meteor.Error(OPENED_BEFORE, 'The slate is opened again.', { behind: true }))
+      return undefined
     }
     const runs = SlateOperationRuns.find(runsSince(shareId, from), { fields: runFields(canEdit) }) // bounded: one slate's runs after the revision the canvas loaded
     // Outside the slate's team: what to draw, without the edit's own line (it may name whose agent it came from). An edit

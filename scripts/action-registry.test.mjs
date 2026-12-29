@@ -10,7 +10,7 @@ import { buildOpenApi } from "../web/app/server/actions/openapi.mjs";
 import { buildContract } from "../web/app/server/actions/contract.mjs";
 import { renderClientFiles } from "../web/app/server/actions/client-render.mjs";
 import { mountDdp } from "../web/app/server/actions/ddp.mjs";
-import { OPERATION_RUN_TTL_MS, runExpiry } from "../web/app/imports/api/common/slate-operation-runs.mjs";
+import { OPERATION_RUN_TTL_MS, RUN_WORDS_MS, runKept } from "../web/app/imports/api/common/slate-operation-runs.mjs";
 import { IDEMPOTENCY_TTL_MS, createIdempotencyStore, ensureIdempotencyIndexes } from "../web/app/server/actions/idempotency.mjs";
 import { createRateLimiter } from "../web/app/server/actions/rate-limit.mjs";
 import { principalFromSeat, principalFromToken, principalFromUser } from "../web/app/server/actions/principal.mjs";
@@ -348,8 +348,8 @@ test("idempotency records expire 24 hours after they are written; replay works i
 // MongoDB drops it by its expiresAt; open canvases only ever need the last few.
 test("a saved canvas plan's run receipt expires 90 days after it is saved", async (t) => {
   assert.equal(OPERATION_RUN_TTL_MS, 90 * 24 * 3600_000);
-  assert.equal(runExpiry(1000).getTime(), 1000 + OPERATION_RUN_TTL_MS);
-  assert.equal(runExpiry(new Date(1000)).getTime(), 1000 + OPERATION_RUN_TTL_MS);
+  assert.equal(runKept(1000).expiresAt.getTime(), 1000 + OPERATION_RUN_TTL_MS);
+  assert.equal(runKept(new Date(1000)).expiresAt.getTime(), 1000 + OPERATION_RUN_TTL_MS);
   const call = await serve(t, world.build(), world.authenticate);
   const { token } = await world.mint();
   const saved = await call("/api/v1/slates/demo/operations", { token, key: "keep-90", method: "POST", body: { plan: addPlan, expectedRevision: world.slate.revision ?? 0 } });
@@ -357,6 +357,7 @@ test("a saved canvas plan's run receipt expires 90 days after it is saved", asyn
   const run = world.runs.at(-1);
   assert.ok(run.expiresAt instanceof Date);
   assert.equal(run.expiresAt.getTime(), new Date(run.createdAt).getTime() + OPERATION_RUN_TTL_MS);
+  assert.equal(run.wordsUntil.getTime(), new Date(run.createdAt).getTime() + RUN_WORDS_MS);
 });
 
 // Every edit through the API names the revision it was

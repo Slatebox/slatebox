@@ -79,6 +79,8 @@ import './methods/slates'
 import './methods/slate-trail'
 import './methods/workshops'
 import './methods/agent-board-moves'
+// what is kept of a saved edit, and for how long
+import './edit-receipts-meteor'
 import './methods/creative-slates'
 import './methods/first-slate'
 import './methods/draw-link'

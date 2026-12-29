@@ -22,6 +22,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ### Changed
 
+- **Your agent can take back its own edit for three days.** After that it says that it is too late, and changes nothing. A page that was
+  away for longer than that reads the slate anew when it comes back.
 - **The trash says which presentations go with a slate:** those made from it, also by other people. Before a teacher deletes a student or
   ends a class, the window says how many go with the slates and names the teacher's own.
 

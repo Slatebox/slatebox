@@ -9,7 +9,7 @@ import { privateSlateDocument } from '../private-slate-document.mjs'
 import { slatePreview } from '../../imports/api/common/slate-preview.mjs'
 import { importOrigin, lastNoteLook } from '../../imports/api/common/mermaid/index.mjs'
 import { leftOutOf } from '../../imports/api/common/left-out.mjs'
-import { runExpiry } from '../../imports/api/common/slate-operation-runs.mjs'
+import { runKept } from '../../imports/api/common/slate-operation-runs.mjs'
 import { noteLeast } from '../../imports/api/common/solids/flag.mjs'
 import { withOwnGhosts } from '../agents/suggestions.mjs'
 import { canvasEditRoute, refuseWhilePaused, suggestToCanvas } from './slate-operations.mjs'
@@ -165,7 +165,7 @@ export async function saveIntoSlate(principal, slate, plans, { deps, now, idempo
       userMessage,
       report,
       createdAt: at + index,
-      expiresAt: runExpiry(at + index),
+      ...runKept(at + index),
     }, index === result.applied.length - 1 ? undoable : null, savedAtOnce ? { savedAtOnce } : {}))
   }
   const skipped = result.applied.flatMap(({ report }) => (report.skipped ?? []).map(({ id, operation }) => ({ id, kind: report.operations?.[operation - 1]?.kind })))

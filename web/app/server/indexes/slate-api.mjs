@@ -7,8 +7,9 @@ export default [
   ['slateOperationRuns', { slateShareId: 1, revision: 1 }],
   // which runs replaced something on these notes (server/replaced-values.mjs among): most runs keep no such record
   ['slateOperationRuns', { slateShareId: 1, 'replaced.id': 1 }, { partialFilterExpression: { 'replaced.id': { $exists: true } } }],
-  // run receipts expire 90 days after they are saved (runExpiry)
+  // run receipts expire 90 days after they are saved, and their words are taken out after three (runKept, edit-receipts.mjs)
   ['slateOperationRuns', { expiresAt: 1 }, { expireAfterSeconds: 0 }],
+  ['slateOperationRuns', { wordsUntil: 1 }, { sparse: true }],
   ['slateOperationRuns', { tokenId: 1, idempotencyKey: 1 }, { unique: true, partialFilterExpression: { idempotencyKey: { $type: 'string' } } }],
   // the registered-client clean-up (server/oauth/client-housekeeping.mjs) asks for each registered client's
   // connections and waiting sign-ins, and walks the clients by age

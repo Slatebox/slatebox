@@ -13,7 +13,7 @@ import { slateForPage, slateForRead } from './slate-access.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { sharedSaveConditions } from '../methods/native-slate-save.mjs'
 import { privateSlateDocument } from '../private-slate-document.mjs'
-import { runExpiry } from '../../imports/api/common/slate-operation-runs.mjs'
+import { runKept } from '../../imports/api/common/slate-operation-runs.mjs'
 import {
   AT_REST, AUTH, CARRIES, DATA_CLASSES, ELEMENTS, IN_TRANSIT, PROTOCOLS, SECURITY_LIMITS,
   SecurityError, applySecurityPatch, canonicalSecurity, lineSummary, readSecurity, securityReport, slateParts,
@@ -98,7 +98,7 @@ async function recordRuns(deps, principal, slate, revision, applied, { idempoten
       report,
       ...(index === 0 && replaced),
       createdAt: at + index,
-      expiresAt: runExpiry(at + index),
+      ...runKept(at + index),
     })
   }
 }

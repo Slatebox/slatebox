@@ -22,14 +22,23 @@ export const BOARD_OPERATION_KINDS = Object.freeze(['add_component'])
 const workshopKinds = new Set([...WORKSHOP_OPERATION_KINDS, ...BOARD_OPERATION_KINDS])
 
 /**
- * How long a run receipt is kept (the plan, the words the person gave, the answer it replays, a
- * workshop edit's undo state): 90 days after it is saved. MongoDB drops it by its expiresAt (a TTL
- * index, server/startup.js). Open canvases only ever need the last few receipts.
+ * How long a run receipt is kept: 90 days after it is saved. MongoDB drops it by its expiresAt (a TTL
+ * index, server/indexes/slate-api.mjs). Open canvases only ever need the last few receipts.
  */
 export const OPERATION_RUN_TTL_MS = 90 * 24 * 3600_000
 
-/** The expiresAt a receipt saved at `createdAt` (a number or a Date) carries. */
-export const runExpiry = (createdAt) => new Date(new Date(createdAt).getTime() + OPERATION_RUN_TTL_MS)
+/**
+ * How long a receipt keeps the words in it: three days. Undo and redo read them, and so does a request sent again under the
+ * same key (the action registry answers those itself for a day). After that it holds ids, and nothing of what was
+ * written (server/edit-receipts.mjs).
+ */
+export const RUN_WORDS_MS = 3 * 24 * 3600_000
+
+/** Until when a receipt saved at `createdAt` (a number or a Date) is kept, and until when its words are. */
+export function runKept(createdAt) {
+  const at = new Date(createdAt).getTime()
+  return { expiresAt: new Date(at + OPERATION_RUN_TTL_MS), wordsUntil: new Date(at + RUN_WORDS_MS) }
+}
 
 /**
  * The plan a saved run made. One that names something a page opened before this version does not know is kept twice:

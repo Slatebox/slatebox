@@ -18,6 +18,7 @@ const PART_FIELDS = [
   ['messages', 'slateId'],
   ['pendingChatCards', 'slateId'],
   ['slateLinkUnlocks', 'slateId'],
+  ['slateOperationRuns', 'slateId'],
   ['workshopRooms', 'slateId'],
 ]
 

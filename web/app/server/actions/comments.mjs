@@ -22,7 +22,7 @@ import { shareIdInput } from './slate-schemas.mjs'
 import { slateboxRequest } from '../../imports/api/common/agent-mention.mjs'
 import { audit } from '../audit/recorder.mjs'
 import { addBubblePlan, bubbleOptions, removeBubblePlan } from '../../imports/api/common/comment-bubble.mjs'
-import { runExpiry } from '../../imports/api/common/slate-operation-runs.mjs'
+import { runKept } from '../../imports/api/common/slate-operation-runs.mjs'
 import { sharedSaveConditions } from '../methods/native-slate-save.mjs'
 import { TASK_LIMITS } from '../agents/agentTasks.mjs'
 import { leftOutOfRead } from '../common/slate-for-reader.mjs'
@@ -232,7 +232,7 @@ function saveBubble({ principal, deps, now, slate, build, plan, also = async () 
       userMessage: '',
       ...deps.replaced?.of(slate._id, saved.slate?.nodes, nodes),
       createdAt: now(),
-      expiresAt: runExpiry(now()),
+      ...runKept(now()),
     }, { session })
   })
 }

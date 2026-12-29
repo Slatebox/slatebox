@@ -4,7 +4,7 @@ import {
   generalGrantSelector,
   sharingVisibility,
 } from './methods/general-slate-link.mjs'
-import { runExpiry } from '../imports/api/common/slate-operation-runs.mjs'
+import { runKept } from '../imports/api/common/slate-operation-runs.mjs'
 import { sharingRefusal } from './sharing/sharing-refusal.mjs'
 
 const problem = (status, code, message) =>
@@ -252,7 +252,7 @@ export function createSlateInviteOperation({
           inviteFingerprint: fingerprint,
           inviteId: response.inviteId,
           createdAt: now(),
-          expiresAt: runExpiry(now()),
+          ...runKept(now()),
         },
         { session }
       )

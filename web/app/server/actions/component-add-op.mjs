@@ -9,7 +9,8 @@ import { workshopNodeIds } from 'slateboxjs/workshops/model'
 import { rulebook } from 'slateboxjs/workshops/model'
 import 'slateboxjs/workshops/behaviour'
 import { catalogSamples as samples } from 'slateboxjs/workshops/samples'
-import { runExpiry } from '../../imports/api/common/slate-operation-runs.mjs'
+import { doneBefore, pastWords } from '../edit-receipts.mjs'
+import { runKept } from '../../imports/api/common/slate-operation-runs.mjs'
 import { exampleSource, toolSource } from '../../imports/api/common/tool-boards.mjs'
 
 
@@ -95,6 +96,7 @@ export async function applyAddComponent(principal, input, { deps, mode, now, ide
   if (!idempotencyKey) throw problem(400, 'invalid_request', 'Set Idempotency-Key when adding a component.')
   const prior = await deps.operationRuns.findOneAsync({ tokenId: principal.tokenId, idempotencyKey })
   if (prior) {
+    if (prior.slateId === slate._id && pastWords(prior, now())) throw problem(409, 'idempotency_conflict', doneBefore())
     const was = prior.response?.operations?.[0]
     if ((op.library ? was?.library?.itemId === op.library.itemId : was?.component === op.component) && prior.slateId === slate._id) return { status: 200, body: prior.response }
     throw problem(409, 'idempotency_conflict', 'That key belongs to a different request. Use a new key.')
@@ -147,7 +149,7 @@ export async function applyAddComponent(principal, input, { deps, mode, now, ide
     report: response.report,
     response: { ...response, mode },
     createdAt: now(),
-    expiresAt: runExpiry(now()),
+    ...runKept(now()),
   })
   return { status: 201, body: response }
 }

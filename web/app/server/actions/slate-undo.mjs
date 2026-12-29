@@ -6,6 +6,7 @@ import { shareIdInput } from './slate-schemas.mjs'
 import { applyToCanvas, showAgent } from './slate-operations.mjs'
 import { changesSlate, restated, stepPlan, waits } from './slate-undo-record.mjs'
 import { chunkedApply } from '../infographics/land.mjs'
+import { pastWords, UNDO_TOO_LATE } from '../edit-receipts.mjs'
 
 // The caller's own: their account, and the token they call with (an agent's token is that agent's).
 const own = (principal, slate) => ({ slateId: slate._id, userId: principal.userId ?? null, tokenId: principal.tokenId ?? null })
@@ -117,7 +118,7 @@ function stepAction(direction) {
       const runs = ctx.deps.operationRuns
       const at = ctx.now()
       const target = undo ? await nextToUndo(runs, principal, slate, at) : await nextToRedo(runs, principal, slate, at)
-      if (!target) return null
+      if (!target || pastWords(target, at)) return null
       if (target.undoable.tooLarge) return { edit: target._id, removes: 0 }
       return { edit: target._id, removes: removals(stepPlan(target.undoable, slate, direction).rest) }
     },
@@ -133,6 +134,9 @@ function stepAction(direction) {
         const target = undo ? await nextToUndo(runs, principal, slate, at) : await nextToRedo(runs, principal, slate, at)
         if (!target) break
         const extra = allowed(target)
+        // What it changed is kept three days (edit-receipts.mjs). An older edit never goes in its place: it is older still.
+        if (pastWords(target, at))
+          throw problem(409, undo ? 'nothing_to_undo' : 'nothing_to_redo', undo ? UNDO_TOO_LATE : 'The edit you last took back was saved more than three days ago, so it is too late to make it again. Nothing was changed.', { details: { edit: target._id } })
         // Its receipt could not hold what it changed (slate-undo-record.mjs receiptWith). An older edit never goes in its place.
         if (target.undoable.tooLarge)
           throw problem(409, 'edit_too_large', 'Your last edit on this slate was too large to take back. Nothing was changed. If the slate has an earlier version, that can be restored instead (versions.list).', { details: { edit: target._id } })
