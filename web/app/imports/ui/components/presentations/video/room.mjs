@@ -64,7 +64,7 @@ export function laidFor({ deck: written, notes, told: spoken = null, timetable =
     const grows = Math.min(LINE / (Math.min(...own.map(({ font }) => font)) * scale * by), page.w / (box.width * scale))
     return grows > 1.01 ? { ...step, phone: { ...step.phone, box: { x: box.x + (box.width * (1 - 1 / grows)) / 2, y: box.y, width: box.width / grows, height: box.height / grows } } } : step
   }
-  const filmed = (step, k) => (over[k] ? over[k] : laid(step) ? own(step) : shape === 'tall' && scened(step) ? larger(step, k) : hasLine(k) || narrow || step.camera?.cover ? step : { ...step, camera: { ...step.camera, whole: true, fill: (step.camera?.fill ?? 0.94) * AIR } })
+  const filmed = (step, k) => (over[k] ? over[k] : laid(step) ? own(step) : shape === 'tall' && scened(step) ? larger(step, k) : hasLine(k) || narrow || step.camera?.cover ? step : { ...step, setOn: step.camera, camera: { ...step.camera, whole: true, fill: (step.camera?.fill ?? 0.94) * AIR } })
   const heads = steps.map((step, k) => (laid(step) && !(top && hasLine(k)) ? HEAD : top ? headOf(k) : narrow ? clear.top : 0))
   // (the camera keeps 70 clear by itself, for a bar that is not here)
   const inset = Math.max(0, Math.round(Math.max(room, narrow ? foot : 0) - BARS))

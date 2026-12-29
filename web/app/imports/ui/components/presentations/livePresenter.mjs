@@ -854,8 +854,9 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
     return { frame, wide: viewboxFor(cam, { w, h }, side), roll: cam.roll || 0 }
   }
   // (on: another screen it is asked for, which has nothing over it and is wide)
+  // (on: the stage a scene is set on, where the step has the camera it was written with, not a video's)
   const restFrame = (index, on = null) => {
-    const target = on ? stepTarget(played(index), { calm }) : targetFor(index), cam = cameraFor(target.bbox, on ?? size(), target)
+    const step = played(index), target = on ? stepTarget(step?.setOn ? { ...step, camera: step.setOn } : step, { calm }) : targetFor(index), cam = cameraFor(target.bbox, on ?? size(), target)
     return on ? { frame: viewboxFor(cam, on), roll: cam.roll || 0 } : flatFrame(cam)
   }
   const idle = () => new Promise((done) => { if (win0?.requestIdleCallback) win0.requestIdleCallback(done, { timeout: 400 }); else setTimeout(done, 50) })
@@ -867,7 +868,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
         root, roll, canvas, slate: asPlaced(), deck, notes, size, surface, dark: darkBackground(surface), reduced: prefersReduced, phone: isPhoneScreen(size()),
         times: { lift: LIFT_MS, move: LIFT_MOVE_MS, settle: LIFT_SETTLE_MS }, mountView, engine, nodeEl, sound,
         liftOf: (index) => lifts[index] || null, saidOf: (index) => said3d[index], levelsOf: (index) => emphasis(deckOnScreen(index, { clear: !lifts[index] }), index, ids, notes), coversOf, asideOf: (index) => framedStep(index).aside,
-        restOf: restFrame, shapeOf: () => shape, insetOf: (index) => (deck.steps[index]?.camera?.whole ? 0 : insetAt(index)), overOf: (index) => over[index] || 0, underOf: (index) => under[index] || 0, shown: () => ({ ...flatFrame(camera.current()), index: current, resting: !flying }),
+        restOf: restFrame, homeOf: (id) => homes.get(id) ?? null, shapeOf: () => shape, insetOf: (index) => (deck.steps[index]?.camera?.whole ? 0 : insetAt(index)), overOf: (index) => over[index] || 0, underOf: (index) => under[index] || 0, shown: () => ({ ...flatFrame(camera.current()), index: current, resting: !flying }),
         onFlat: (code) => { failed = code; placeNotes(); if (steady) steady.refit(); else if (current >= 0) void toFlat(current); told({ failed: code }) },
       })
       return solid

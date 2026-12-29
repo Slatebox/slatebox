@@ -4,7 +4,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-const { BY_HAND, bareIn, bodyIn, busyBehind, clearOfWords, closerFrame, costOf, cutAt, isRound, marginsIn, missedAt, placeOf, setEdge, setFrame, setOn, stageIn, standsIn, takenIn, thingsOf, topIn } = await import('../web/app/imports/ui/components/presentations/sceneFrame.mjs')
+const { BY_HAND, bareIn, bodyIn, busyBehind, clearOfWords, closerFrame, costOf, cutAt, fitted, isRound, marginsIn, missedAt, placeOf, seatOf, setEdge, setFrame, setOn, stageIn, standsIn, takenIn, thingsOf, topIn } = await import('../web/app/imports/ui/components/presentations/sceneFrame.mjs')
 const { pointsIn } = await import('../web/app/imports/ui/components/presentations/liftMoves.mjs')
 
 const WIDE = { w: 960, h: 540 }, TALL = { w: 432, h: 768 }, SQUARE = { w: 540, h: 540 }, SHAPES = { WIDE, TALL, SQUARE }
@@ -140,11 +140,60 @@ test('parts laid on one another are a tower: each is held, at its own height, an
   assert.ok(inIt(setIn(screen, lift, (shot) => costOf(fuller(shot), [], screen, BY_HAND, rects(shot)), angle)), 'and whole again once it is held')
 })
 
+/** The speaker's tower beside its words, as somebody set it close by: in the wide picture right of the middle, its top and its foot out of it. */
+const SPEAKER = { angle: { turn: -34, tilt: 68, lens: 0.35 }, box: { x: 640, y: 290, width: 320, height: 320 }, high: 700 }
+const seated = (screen, lift, { edge, words = [], side = 1, old = false, ease } = {}) => {
+  const { angle, box, high } = SPEAKER, by = { screen, angle, edge, fits: (to, m) => fits(to, m, screen), lift: { set: true, ...lift }, cost: none }, body = (shot) => bodyIn({ ...angle, ...shot }, screen, box, { low: 0, high })
+  const wide = setFrame(by), about = body(wide), seat = seatOf({ screen, about: body, wide, words, side }), shot = setFrame({ ...by, seat: old ? null : seat, cost: (one) => 1 - one.drawn / 9, ease })
+  return { about, seat, shot, at: body(shot), share: (r) => (Math.max(0, Math.min(r.right, screen.w) - Math.max(r.left, 0)) * Math.max(0, Math.min(r.bottom, screen.h) - Math.max(r.top, 0))) / ((r.right - r.left) * (r.bottom - r.top)) }
+}
+test('what a scene set by hand is about stays in every shape, however near and however far aside it was set', () => {
+  // (beside its words in the wide picture, so the hand's way is counted from there, in every shape)
+  const beside = { ...setEdge(), right: 620 }
+  let seats = 0, lost = 0
+  for (const [name, screen] of [['tall', TALL], ['square', SQUARE]]) for (const near of [0.6, 0.95, 1.4, 2.2, 3]) for (const x of [-0.6, -0.2, 0, 0.3, 0.56, 0.9]) for (const y of [-0.4, 0, 0.3]) for (const side of name === 'tall' ? [0.35, 1] : [1]) {
+    const { about, seat, shot, at, share } = seated(screen, { near, x, y }, { edge: beside, side }), old = seated(screen, { near, x, y }, { edge: beside, side, old: true })
+    if (!seat) continue // the wide picture looks at something else
+    seats += 1
+    if (old.share(old.at) < 0.9) lost += 1
+    const band = screen.h / stageIn(screen).high, inWide = { ...about, top: Math.max(about.top, (screen.h - band) / 2), bottom: Math.min(about.bottom, (screen.h + band) / 2) }
+    const most = about.right - about.left <= 0.94 * screen.w && about.bottom - about.top <= 0.97 * screen.h ? 1 : share(inWide) * ((inWide.bottom - inWide.top) / (about.bottom - about.top))
+    assert.ok(share(at) >= 0.9 * most, `${name}, near ${near}, ${x} ${y}: ${share(at).toFixed(2)} of ${most.toFixed(2)}, drawn in ${shot.drawn.toFixed(2)}`)
+  }
+  assert.ok(seats > 100 && lost > 20, `${seats} looked at, ${lost} of them cut without it`)
+})
+
+test('it stands beside the words of its step where there is room for it, and one it has not in view gets no seat', () => {
+  const words = [{ left: 120, right: 300, top: 120, bottom: 190 }], edge = { ...setEdge(), right: 620 }
+  const meets = (r) => words.some((w) => r.left < w.right && r.right > w.left && r.top < w.bottom && r.bottom > w.top)
+  for (const lift of [{ near: 0.95, x: 0.45, y: 0.5 }, { near: 1.2, y: 0.7 }]) assert.ok(!meets(seated(TALL, lift, { edge, words, side: 0.35 }).at), JSON.stringify(lift))
+  assert.equal(seatOf({ screen: TALL, about: () => ({ left: 900, right: 1000, top: 300, bottom: 500 }) }), null)
+  // what is larger than the picture stays as it was looked at
+  const wall = { left: -500, right: 900, top: 200, bottom: 600 }, still = seatOf({ screen: TALL, about: () => wall })(1, () => null)
+  assert.ok(Math.abs(still.x) < 1e-9 && Math.abs(still.y) < 1e-9)
+})
+
+test('where words would lie on it, the camera steps back until they are free, and no further', () => {
+  // (a square one: the words stand right of the middle, and close by the tower has no room beside them)
+  const words = [{ left: 296, right: 520, top: 225, bottom: 305 }], beside = { ...setEdge(), right: 620 }, meets = (r) => words.some((w) => r.left < w.right && r.right > w.left && r.top < w.bottom && r.bottom > w.top)
+  const near = seated(SQUARE, { near: 3.7, x: 0.56, y: 0.06 }, { edge: beside, words }), plain = seated(SQUARE, { near: 2.2, x: 0.56, y: 0.06 }, { edge: beside })
+  assert.ok(!meets(near.at), JSON.stringify(near.at)); assert.ok(near.shot.drawn < 1 && near.shot.drawn > 0.5, `${near.shot.drawn}`)
+  assert.ok(near.at.bottom - near.at.top > 0.4 * SQUARE.h, 'and it is still large'); assert.ok(plain.shot.drawn >= 1, 'without them it stays')
+})
+
+test('a fit that ended beside its room is looked at once more, and a good one stays as it is', () => {
+  const angle = { turn: 25, tilt: 42, lens: 2.84 }, screen = TALL, room = marginsIn(TALL, { top: 64, bottom: 70, left: 58, right: 527 }), box = { x: 100, y: 100, width: 700, height: 420 }, body = (shot) => bodyIn(shot, screen, box, { low: 0, high: 80 })
+  const inRoom = (frame) => { const r = body({ ...angle, frame }); return r.left > room.left - 5 && r.right < screen.w - room.right + 5 && r.top > room.top - 5 && r.bottom < screen.h - room.bottom + 5 && (r.right - r.left > 0.9 * (screen.w - room.left - room.right) || r.bottom - r.top > 0.9 * (screen.h - room.top - room.bottom)) }
+  const beside = { x: -2400, y: -900, width: 1546, height: 2748, z: 0 }
+  assert.ok(!inRoom(beside)); const once = fitted({ screen, angle, frame: beside, room, body }); assert.ok(inRoom(once), JSON.stringify(body({ ...angle, frame: once })))
+  assert.equal(fitted({ screen, angle, frame: once, room, body }), once)
+})
+
 test('the first hand on a camera of Slatebox\'s own finds the scene where that stood', () => {
   const angle = { turn: 20, tilt: 50, lens: 0.6 }
   for (const screen of [TALL, SQUARE]) for (const lift of [{ near: 1.4, x: 0.2, y: -0.3 }, { near: 0.8, x: -0.4, y: 0.1 }]) for (const s of [1, stageIn(screen).high ** 0.5]) {
     const by = { screen, angle, edge: setEdge(), fits: (to, m) => fits(to, m, screen) }, shot = setFrame({ ...by, lift: { set: true, ...lift }, cost: none, ease: () => s })
-    const at = placeOf({ ...by, frame: shot.frame, drawnAt: () => s })
+    const at = placeOf({ ...by, frame: shot.frame, shotAt: ({ near, x, y }) => setFrame({ ...by, lift: { set: true, near, x, y }, cost: none, ease: () => s }) })
     near(at.near, lift.near, 0.05 * lift.near, 'as near'); near(at.x, lift.x, 1e-6, 'x'); near(at.y, lift.y, 1e-6, 'y')
   }
 })

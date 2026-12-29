@@ -110,8 +110,8 @@ export async function openFilm({ deck: written, slateJSON, name = '', told: spok
       /** (one with a timetable of its own ends with it; any other lets the last chord ring, over the closing picture or the last step) */
       get seconds() { return timetable && !closing ? Math.ceil(plan.closes * FPS - 1e-6) / FPS : plan.seconds },
       setClosing(on) { closing = on },
-      /** What the step of that second is about, and where it stands on the picture, in shares of it (without painting it): [{ id, box, left, top, right, bottom }] */
-      stands(second) { put(second); return mounted.timed.stands().map((one) => ({ ...one, left: one.left / page.w, right: one.right / page.w, top: one.top / page.h, bottom: one.bottom / page.h })) },
+      /** What the step of that second is about, and where it stands on the picture, in shares of it (without painting it): [{ id, box, left, top, right, bottom }]. to: a step in 3D the camera is on its way to, instead. */
+      stands(second, to = null) { put(second); return (to === null ? mounted.timed.stands() : mounted.timed.stands(to, null)).map((one) => ({ ...one, left: one.left / page.w, right: one.right / page.w, top: one.top / page.h, bottom: one.bottom / page.h })) },
       show(second) { put(second); return draw(second) },
       async ready(second) { put(second); await painter.ready(); return draw(second) },
       close,

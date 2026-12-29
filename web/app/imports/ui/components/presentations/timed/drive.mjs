@@ -340,10 +340,10 @@ export function createDrive({ film: whole }) {
       warm: async (k) => Boolean(lift && liftOf(k) && await lift.warm(k)),
       /** Then: which of its notes with words can't be read in a tall or a square picture. */
       out: (k) => (lift && liftOf(k) ? lift.out(k) : []),
-      /** Where what step k is about stands on the screen, the camera gone on by `sway`: as it is now, or as it will be. [{ id, box, left, top, right, bottom }] */
+      /** Where what step k is about stands on the screen, the camera gone on by `sway`: as it is now, or as it will be. null, for one in 3D: on the camera's way to it. [{ id, box, left, top, right, bottom }] */
       stands(k = now.step, sway = now.sway) {
-        const { nodeIds = [], own: words = [], hide = [] } = deck.steps[k], away = new Set([...words, ...hide].map(String)), at = seenBy(k === now.step && sway === now.sway ? flatNow() : swayed(placeAt(k), sway[2]))
         if (solid(k)) return lift.stands(k, sway)
+        const { nodeIds = [], own: words = [], hide = [] } = deck.steps[k], away = new Set([...words, ...hide].map(String)), at = seenBy(k === now.step && sway === now.sway ? flatNow() : swayed(placeAt(k), sway[2]))
         return [nodeIds].flat().map(String).filter((id) => !away.has(id) && boxes.get(id)).map((id) => { const box = boxes.get(id), a = at(box.x, box.y), b = at(box.x + box.width, box.y + box.height); return { id, box, left: Math.min(a.x, b.x), top: Math.min(a.y, b.y), right: Math.max(a.x, b.x), bottom: Math.max(a.y, b.y) } })
       },
       now: () => now, solid: () => solid(now.step), aside: () => Boolean(aside(now.step)), has3D: () => Boolean(lift) && deck.steps.some((_step, k) => liftOf(k)),
