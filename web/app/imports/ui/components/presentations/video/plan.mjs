@@ -108,7 +108,9 @@ export function planOf({ steps, said = [], looks = [], score = 'first-light', pi
     return steps[k].lift ? [(k % 2 ? 1 : -1) * Math.min(ROUND, ROUND_ALL / stands) * (narrow ? NARROW : 1), 0, narrow ? -nearer * NARROW : nearer] : [0, 0, nearer]
   }
   const names = steps.map((step, k) => (typeof step.sid === 'string' && step.sid ? step.sid : String(k)))
-  const timetable = cleanTimetable({ v: 1, seconds, steps: laid.at.map(({ from, to }, k) => ({ step: names[k], from: Math.max(0, from), to, ...(ways[k]?.feel && { feel: ways[k].feel }), drift: drift(k) })) }, steps, { given: true })
+  // (a timetable keeps thousandths: a film that ends as its camera arrives must not arrive a third of one after its end)
+  const end = Math.round(seconds * 1000) / 1000
+  const timetable = cleanTimetable({ v: 1, seconds, steps: laid.at.map(({ from, to }, k) => ({ step: names[k], from: Math.min(Math.max(0, from), end), to: Math.min(to, end), ...(ways[k]?.feel && { feel: ways[k].feel }), drift: drift(k) })) }, steps, { given: true })
   if (!timetable) return { problem: 'This presentation could not be laid out as a video.' }
   const moves = laid.at.slice(1).map((one, i) => ({ step: i + 1, kind: ways[i + 1].kind, long: ways[i + 1].long, ...one }))
   return { timetable, seconds: timetable.seconds, moves, closes, again, asked: steps.reduce((sum, { duration }) => sum + (duration || 0) / 1000, 0), ...heard({ piece, score, moves, origin, closes, bar, again, lifts: ways.some((way) => way?.kind === 'lift') }) }

@@ -114,6 +114,21 @@ test('a shorter film is read more quickly and never not at all; a film that ends
   assert.equal(CLOSING, 2)
 })
 
+test('a film that ends where it begins is made whatever the second its camera arrives at: a third of one too', () => {
+  // (it may fly there, or cut: then it sets out at that same moment)
+  for (const glide of [{}, { cut: true }]) {
+    const steps = [...deck.slice(0, 3), { ...deck[0], sid: 'again', lift: lift(0, 40, { glide }) }]
+    let thirds = 0
+    for (const score of Object.keys(SCORES)) for (let ms = 3000; ms < 5000; ms += 3.7) {
+      const plan = planOf({ steps: steps.map((step) => ({ ...step, duration: ms })), score, loop: true })
+      assert.equal(plan.problem, undefined, `${score}, ${ms} ms a step, ${JSON.stringify(glide)}`)
+      assert.ok(plan.timetable.steps.at(-1).to <= plan.seconds)
+      if (plan.moves.at(-1).to > plan.seconds) thirds += 1
+    }
+    assert.ok(thirds, 'one of them arrives after the last thousandth')
+  }
+})
+
 test('the three shapes are 1080 lines, the short way', () => {
   assert.deepEqual(Object.values(SHAPES).map(sizeOf), [{ width: 1920, height: 1080 }, { width: 1080, height: 1920 }, { width: 1080, height: 1080 }])
 })
