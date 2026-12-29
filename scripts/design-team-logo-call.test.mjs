@@ -1,6 +1,7 @@
 // "Put our logo on it", as a page asks for it: the method is run as Meteor runs it (scripts/meteor-stubs.mjs) and reads the accounts, the
 // brand kit and the class rule of the server. Only the stored files are made up. What it does with them: design-team-logo.test.mjs.
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import test, { beforeEach } from 'node:test'
@@ -22,7 +23,8 @@ await import('../web/app/server/methods/canvas-conversation.js')
 const { db, Meteor } = meteor
 globalThis.Meteor = Meteor
 const on = (is) => { Meteor.settings.design = { on: is }; Meteor.settings.public.design = { on: is } }
-const logo = (userId, shareId = 'share1') => meteor.call('canvasConversation.teamLogo', { userId }, shareId)
+const TEAMS = { ana: 'acme', ben: 'other', guest: 'acme', lone: null }
+const logo = (userId, shareId = 'share1', how = { teamId: TEAMS[userId] }) => meteor.call('canvasConversation.teamLogo', { userId }, shareId, how)
 const slate = (id, more = {}) => db.slates.insertOne({ _id: id, shareId: `share${id.slice(1)}`, userId: 'ana', orgId: null, nodes: [], options: { name: 'Mine' }, revision: 0, ...more })
 
 beforeEach(async () => {
@@ -42,6 +44,17 @@ test('whoever has the slate open gets their own team\'s logo, a copy that is the
   assert.match(got.url, /\/u_ana_1\./)
   assert.deepEqual([got.width, got.height, read.map(([key]) => key), stored.length], [60, 24, ['acme.png'], 1])
 })
+test('it is the logo of the team the page shows: in another team since, or with none named, it is refused and nothing is read', async () => {
+  await db.users.updateOne({ _id: 'ana' }, { $set: { orgId: 'other' } })
+  await assert.rejects(logo('ana'), { error: 'team_switched' })
+  await assert.rejects(logo('ana', 'share1', { plate: true, teamId: 'acme' }), { error: 'team_switched' })
+  for (const how of [null, undefined, {}, { plate: true }]) await assert.rejects(meteor.call('canvasConversation.teamLogo', { userId: 'ana' }, 'share1', how), { error: 'team_not_named' })
+  assert.deepEqual([read, stored], [[], []])
+  assert.equal((await logo('ana', 'share1', { teamId: 'other' })).name, 'theirs.png')
+})
+test('the page names the team it shows, beside how it wants the logo', () => {
+  assert.match(readFileSync('imports/ui/components/design/useDesignTalk.jsx', 'utf8'), /callAsync\('canvasConversation\.teamLogo', shareId, \{ \.\.\.how, teamId: pageTeam\(\) \}\)/)
+})
 test('a kit with only a wide logo gives that one, and the square one goes first', async () => {
   await db.organizationSettings.insertOne({ _id: 'l3', orgId: 'acme', type: 'logo', value: { logoType: 'primaryLogo', name: 'wide.png', url: 'https://files.example/wide.png' } })
   assert.equal((await logo('ana')).name, 'acme.png')
@@ -60,9 +73,19 @@ test('a file with nothing to see in it gives none, and one of many MB is made sm
   assert.deepEqual([got.width, got.height, stored.length], [1200, 1200, 1])
 })
 test('on a plate, where they ask for one: drawn, cleaned and theirs', async () => {
-  const got = await meteor.call('canvasConversation.teamLogo', { userId: 'ana' }, 'share1', { plate: true })
+  const got = await logo('ana', 'share1', { plate: true, teamId: 'acme' })
   assert.deepEqual([got.plate, got.name, stored.length], [true, 'acme.png', 1])
   assert.ok(Math.abs(got.width / got.height - 74 / 38) < 0.05, `${got.width} x ${got.height}`)
+})
+test('who is in the team by a class alone, with an account of their own, gets none of its logo; a full member does', async () => {
+  const entry = (more) => ({ orgId: 'acme', via: 'roster', joinedAt: new Date(0), ...more })
+  for (const [_id, teams, more] of [['pupil', [entry({ role: 'student' })]], ['helper', [entry({ role: 'coteacher' })]], ['off', [entry({ disabled: true })]], ['away', [entry()], { isDisabled: true }], ['full', [entry({ via: 'invite' })]]]) {
+    await db.users.insertOne({ _id, orgId: 'acme', isAnonymous: false, emails: [], teams, ...more })
+    await slate(`d${_id}`, { userId: _id })
+    const got = await logo(_id, `share${_id}`, { teamId: 'acme' })
+    assert.equal(got?.name ?? null, _id === 'full' ? 'acme.png' : null, _id)
+  }
+  assert.equal(read.length, 1)
 })
 test('a slate they may not open, a guest, nobody, no team, or a server without designs: no logo, and no file is read', async () => {
   await assert.rejects(logo('ben'))

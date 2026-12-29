@@ -27,6 +27,7 @@ import { readStoredObject, storedFileKey } from '../common/fileStore'
 import { fetchPublicImage } from '../common/safe-fetch.mjs'
 import { drawPicture } from '../common/picture-worker.mjs'
 import { renderSvgToPng } from '../common/render-svg.mjs'
+import { VIEWER_FIELDS } from '../common/slate-people.mjs'
 import { photoStore } from '../photos/store'
 
 const DesignRuns = new Mongo.Collection('designRuns')
@@ -52,7 +53,7 @@ const ask = (step, request, { userId, signal, timeoutMs }) => req({ feature: FEA
 
 /** The logo in this person's own team's brand kit, as a photo of theirs, or null (team-logo.mjs). */
 export const teamLogo = createTeamLogo({
-  loadUser: (id) => Meteor.users.findOneAsync({ _id: id }, { fields: { orgId: 1, isAnonymous: 1, classroom: 1 } }),
+  loadUser: (id) => Meteor.users.findOneAsync({ _id: id }, { fields: VIEWER_FIELDS }),
   teamBrand: async (orgId) => { const kept = await OrganizationSettings.find({ orgId, type: 'logo' }).fetchAsync(); return { logo: currentLogo(kept, 'squareLogo') ?? currentLogo(kept, 'primaryLogo') } },
   classCopy: async (of) => Boolean((await classCopyMark(of)).classCopy),
   // (one from before logos were uploaded here is at an address of its own)

@@ -38,6 +38,12 @@ test('whoever asks gets their own team\'s logo, as a photo of their own', async 
   assert.deepEqual(await teamLogo({ userId: 'ana', slateId: 's' }), { ...LOGO, inks: [] })
   assert.deepEqual([done.teams, done.read, done.stored.map(({ userId }) => userId)], [['acme'], ['/a.png'], ['ana']])
 })
+test('a request from a page of another team than theirs now gets none, and reads no file', async () => {
+  const { teamLogo, done } = service()
+  for (const teamId of ['other', null]) assert.equal(await teamLogo({ userId: 'ana', slateId: 's', teamId }), null)
+  assert.deepEqual([done.teams, done.read, done.stored], [[], [], []])
+  assert.deepEqual(await teamLogo({ userId: 'ana', slateId: 's', teamId: 'acme' }), { ...LOGO, inks: [] })
+})
 test('nobody without a team or a logo, no guest and no student gets one, and none goes on a class slate: no file is read for them', async () => {
   const { teamLogo, done } = service({ ofClass: ['class'] })
   for (const who of [{ userId: 'ben', slateId: 's' }, { userId: 'lone', slateId: 's' }, { userId: 'guest', slateId: 's' }, { userId: 'sam', slateId: 's' }, { userId: 'nobody', slateId: 's' }, { userId: 'ana', slateId: 'class' }, { userId: 'ana' }, {}]) assert.equal(await teamLogo(who), null, JSON.stringify(who))

@@ -1,13 +1,14 @@
 // The logo in a team's brand kit, for the design of somebody who asked for "our logo" in words: read here, with the right of whoever asks
-// and never by their page. It is their own team's logo (the square one, else the wide one) and nobody else's; a guest has none, a student none, and a class slate gets none.
+// and never by their page. It is their own team's logo (the square one, else the wide one) and nobody else's; a guest has none, a student none (nor
+// whoever is in the team by a class alone), and a class slate gets none.
 // They get a copy of it that is a photo of their own (server/photos/store.js), so a design keeps its logo when the kit gets another one, and an
 // SVG is a picture every file made of the design can hold. Its see-through edges are cut off, and with it goes what it is painted in, so a page it
 // would be lost on is known (imports/api/common/design/room.mjs); then it is asked for on a plate. Whatever does not work is no logo: they choose a file, as before. Pure: the
 // accounts, the kit, the class rule, the files and the photo store are given (design/meteor.js).
 import { Buffer } from 'node:buffer'
 import { brandKitFrom } from '../../imports/api/common/brand-apply.mjs'
-import { isStudentAccount } from '../../imports/api/common/classroom.mjs'
 import { logoLook, plateOf } from '../../imports/api/common/design/logo-look.mjs'
+import { seesTeamList } from '../common/slate-people.mjs'
 
 /** The largest file a kit takes (server/sbImages.js), and the largest that is cleaned as it is: a larger one is drawn smaller first. */
 export const LOGO_BYTES = 20 * 1024 * 1024, CLEANED_BYTES = 3 * 1024 * 1024
@@ -25,7 +26,8 @@ export function cutOut({ bytes, type, width, height }, cut, inks = null) {
 /**
  * deps: { loadUser(id), teamBrand(orgId), classCopy({ slateId }) → whether it is a class slate, read(url) → its bytes or null,
  *   draw(svg, { density, who }) → { png, width, height }, smaller(bytes, who) → its bytes, no longer than LONG on a side, look(bytes, who) → { data, width, height }: its pixels, small, photos (photoStore), warn }
- * → teamLogo({ userId, slateId, plate }) → { name, url, width, height, inks, plate }, or null. plate: on one, for a page it would be lost on.
+ * → teamLogo({ userId, slateId, teamId?, plate }) → { name, url, width, height, inks, plate }, or null. plate: on one, for a page it would be lost on.
+ *   teamId: the team the page shows; in another team by now, they have none here.
  *   inks: the colors it is painted in; none for one with a ground of its own, and left out when it could not be read (logo-look.mjs)
  */
 export function createTeamLogo({ loadUser, teamBrand, classCopy, read, draw, smaller, look, photos, warn = console.warn }) {
@@ -33,10 +35,10 @@ export function createTeamLogo({ loadUser, teamBrand, classCopy, read, draw, sma
     const first = await draw(svg, { density: 72, who }), long = Math.max(first.width, first.height)
     return long >= LONG || !(long > 0) ? first.png : (await draw(svg, { density: Math.min(2400, Math.round((72 * LONG) / long)), who })).png
   }
-  async function made({ userId, slateId, plate }) {
+  async function made({ userId, slateId, teamId, plate }) {
     try {
       const user = userId && slateId ? await loadUser(userId) : null
-      if (!user?.orgId || user.isAnonymous || isStudentAccount(user) || await classCopy({ slateId })) return null
+      if (!user?.orgId || (teamId !== undefined && teamId !== user.orgId) || !seesTeamList(user, user.orgId) || await classCopy({ slateId })) return null
       const { logo } = brandKitFrom(await teamBrand(user.orgId))
       // (the hour's count first: past it no file is read)
       if (!logo || !photos.limit.take(userId)) return null
@@ -56,8 +58,8 @@ export function createTeamLogo({ loadUser, teamBrand, classCopy, read, draw, sma
   }
   // One of a person's at a time: each holds a whole file.
   const last = new Map() // userId → the one that is at work
-  return async function teamLogo({ userId, slateId, plate = false } = {}) {
-    const before = last.get(userId), now = (async () => { await before; return made({ userId, slateId, plate }) })()
+  return async function teamLogo({ userId, slateId, teamId, plate = false } = {}) {
+    const before = last.get(userId), now = (async () => { await before; return made({ userId, slateId, teamId, plate }) })()
     last.set(userId, now)
     try { return await now } finally { if (last.get(userId) === now) last.delete(userId) }
   }

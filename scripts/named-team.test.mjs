@@ -195,6 +195,8 @@ const PRESSES = {
   'iconPacks.update': [within('iconPacks.update'), { _id: null, visibility: 'org', name: 'Icons', icons: [{ id: 'i', name: 'i', path: 'M0 0h1v1z' }] }, () => count('iconPacks', { visibility: 'org', orgId: 'A' }), { here: true }],
   'designDrawings.run': [pane, { id: `lib:${FOX}`, visibility: 'team' }, SHARED_FOX, { here: true }],
   'canvasConversation.preview': [say, 'share my fox drawing with my team', SHARED_FOX, { here: true }],
+  // (which logo it reads: scripts/design-team-logo-call.test.mjs)
+  'canvasConversation.teamLogo': [beside('canvasConversation.teamLogo'), 'sharesheet', null, { here: true }],
   'team.fromSlate': [beside('team.fromSlate'), { shareId: 'sharesheet', team: true, project: false }, () => count('teamInvitations', { userId: 'di', orgId: 'A' }), { here: true }],
   'team.export': [beside('team.export'), {}, () => count('teamTransferTickets', { kind: 'export', orgId: 'A' })],
   'selfhost.startMove': [within('selfhost.startMove'), {}, async () => { await count('selfhostFlows', { teamId: 'A' }) }, { here: true }],

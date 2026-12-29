@@ -58,7 +58,6 @@ const PLACES = [
       'voice/meteor.js': 'loadUser',
       'enterprise/server/agent-policy/meteor.js': 'orgOf',
       'enterprise/server/live/meteor.js': 'user',
-      'design/meteor.js': 'loadUser',
     },
   },
   {
@@ -67,6 +66,7 @@ const PLACES = [
       'web/app/imports/api/common/AuthManager.js': 'userHasClaim',
       'web/app/imports/api/common/architecture-public.mjs': 'viewerBarAnswer',
       'attestations/core.mjs': 'mayHaveAllFiles attest',
+      'design/team-logo.mjs': 'made', // (its method gives it one, checked)
       'api-token-core.mjs': 'authenticateApiRequest',
       'teams/invited-rows.mjs': 'isMember rows which',
       'teams/memberships.mjs': 'tokenTeamRefusal',
@@ -182,7 +182,6 @@ const PLACES = [
       'actions/slate-diagram-import.mjs': 'drawOnto',
       'actions/slate-mermaid-import.mjs': 'importNew',
       'actions/slate-security.mjs': 'handler',
-      'design/team-logo.mjs': 'made', // (a copy of the logo, as a photo of the person's own)
       'methods/presentations.js': 'onItsBackground forPlayer',
     },
   },

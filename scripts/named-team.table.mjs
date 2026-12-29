@@ -24,7 +24,7 @@ export const NAMED = Object.freeze({
   },
   // scripts/named-team.test.mjs
   rights: {
-    ai: 'check update', apiTokens: 'create', canvasConversation: 'preview', designDrawings: 'run', iconPacks: 'update', keys: 'remove save', library: 'setAudience', ltiPlatforms: 'makeLink save', oauth: 'decide deviceDecide',
+    ai: 'check update', apiTokens: 'create', canvasConversation: 'preview teamLogo', designDrawings: 'run', iconPacks: 'update', keys: 'remove save', library: 'setAudience', ltiPlatforms: 'makeLink save', oauth: 'decide deviceDecide',
     organizationSettings: 'deletePreset save', selfhost: 'startMove upgradeCheckout', shapes: 'save update', team: 'export fromSlate',
     teamScim: 'createToken mapGroup revokeToken setRecipient',
     teamSso: 'addDomain checkDomain removeConnection removeDomain saveConnection setPolicy tryConnection',
@@ -94,7 +94,7 @@ export const OTHERS = Object.freeze([
   {
     why: 'It makes something new of the person\'s own (a slate, a draft, a message). It lands in the team they are in; nothing there is changed.',
     methods: {
-      canva: 'importDesign', canvasConversation: 'teamLogo', classes: 'create', courses: 'build.start', creativeSlates: 'create createGuest', designDrawings: 'keep',
+      canva: 'importDesign', classes: 'create', courses: 'build.start', creativeSlates: 'create createGuest', designDrawings: 'keep',
       designs: 'start', drawLink: 'keep', drawings: 'create', educatorStart: 'create', firstSlate: 'create open', google: 'importFile',
       infographics: 'create', learn: 'build.propose', library: 'fork saveDraft submit',
       live: 'open zoom.import zoom.prepare', microsoft: 'importFile', miro: 'importBoard', packages: 'import',

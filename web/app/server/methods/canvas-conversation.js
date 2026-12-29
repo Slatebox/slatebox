@@ -31,6 +31,7 @@ import settledDesign from '../../imports/api/common/design/settled.mjs'
 import { designOf, plainDesign } from '../../imports/api/common/design/request.mjs'
 import { designRuns, startDesign, teamLogo } from '../design/meteor'
 import { holds, placeOn } from '../design/runs.mjs'
+import { requireNamedTeam } from '../teams/named-team-meteor'
 import { KEEP_WHY } from '../../imports/api/common/conversation-preview.mjs'
 import { designContext } from '../exec/design-draft.mjs'
 import { comesToNothing, createDesignActions, picturesFor } from '../exec/design-action.mjs'
@@ -885,12 +886,14 @@ Meteor.methods({
     return answer
   },
   // "Put our logo on it": the logo in their team's brand kit, or null (they choose a file). A guest has none and a class slate gets none.
-  // how: { plate }: on a plate, where the page has the logo's own color.
+  // how: { teamId, plate }: the team the page shows (common/page-team.js), whose logo it is or none; on a plate, where the page has the logo's own color.
   async 'canvasConversation.teamLogo'(shareId, how = {}) {
-    if (!this.userId || !designHere()) return null
+    if (!this.userId) return null
     this.unblock()
+    const teamId = requireNamedTeam((await Meteor.users.findOneAsync(this.userId, { fields: { orgId: 1 } }))?.orgId, shownTeam(how), { here: true })
+    if (!designHere()) return null
     const board = await resolve(shareId, this.userId)
-    return teamLogo({ userId: this.userId, slateId: board._id, plate: how?.plate === true })
+    return teamLogo({ userId: this.userId, slateId: board._id, teamId, plate: how?.plate === true })
   },
   // Three more of what was asked for: a request of its own. like: the number of the one they are to be in the spirit of.
   async 'canvasConversation.designMore'(shareId, id, like = null) {
