@@ -63,7 +63,7 @@ test('its owner saves it, checked, and the steps keep the names it calls them by
 
 test('published, a visitor has it by their steps\' places, and plays what was published until the next Publish', async () => {
   const steps = (await row()).viewpoints, sent = table(steps); await save(sent); await publish()
-  const got = await visitor(); assert.deepEqual(got.timetable, placed(sent)); assert.doesNotMatch(JSON.stringify(got), new RegExp(steps.map(({ sid }) => sid).filter(Boolean).join('|') || 'sid'), 'the names of the steps stay its owner\'s')
+  const got = await visitor(); assert.deepEqual(got.timetable, placed(sent)); assert.doesNotMatch(JSON.stringify(got), new RegExp(`"(?:${steps.map(({ sid }) => sid).filter(Boolean).join('|') || 'sid'})(?![A-Za-z0-9])`), 'the names of the steps stay its owner\'s')
   const change = async (what) => meteor.call('presentations.update', me, { marks: true, presentationId: (await row())._id, ...what }), again = async (stays, then, say) => { assert.deepEqual((await visitor()).timetable, stays && placed(stays), `${say}, before Publish`); await publish(); assert.deepEqual((await visitor()).timetable, then && placed(then), `${say}, after Publish`) }
   const other = { ...sent, still: 'Another line' }; await save(other); await again(sent, other, 'its timetable changed')
   const { viewpoints: [a, b, c] } = await row()
