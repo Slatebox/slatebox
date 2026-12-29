@@ -8,7 +8,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import test from 'node:test'
-import { ROOT, check, compare, definedCalls, pageWords, previousRelease, stricter } from './previous-page.mjs'
+import { ROOT, acceptedHere, check, compare, definedCalls, judged, pageWords, previousRelease, stricter } from './previous-page.mjs'
+import { acceptedAfter } from './release.mjs'
 
 /** A small tree of its own: { path: code }. */
 function tree(t, files) {
@@ -91,6 +92,27 @@ test('the methods enterprise code adds as it loads are among those read', async 
   assert.ok(added.length > 5)
   const { calls } = definedCalls(ROOT)
   assert.deepEqual(added.filter((name) => !calls.has(`method ${name}`)), [])
+})
+
+test('an accepted finding lasts from its change to the release that carries it, and the next release takes it out', () => {
+  const found = [{ kind: 'look', name: 'teams.accept', why: 'x' }]
+  const judge = (accepted, from, all) => { const { findings, stale } = judged(all, acceptedHere(accepted, from)); return [findings.length, stale] }
+  // while it is being made, 2.88.0 live
+  const written = { 'teams.accept': 'a key more, left out by an older page' }
+  assert.deepEqual(judge(written, '2.88.0', found), [0, []])
+  assert.deepEqual(judge(written, '2.88.0', []), [0, ['teams.accept']], 'an entry that finds nothing still fails')
+  // 2.89.0 carries it: its own commit is compared with the release before
+  const carried = acceptedAfter(written, '2.89.0')
+  assert.deepEqual(carried, { 'teams.accept': { release: '2.89.0', why: written['teams.accept'] } })
+  assert.deepEqual(judge(carried, '2.88.0', found), [0, []])
+  assert.deepEqual(judge(carried, '2.88.0', []), [0, ['teams.accept']])
+  // what comes after it is compared with 2.89.0: the entry is no longer in the way, and excuses no new change of that call
+  assert.deepEqual(judge(carried, '2.89.0', []), [0, []])
+  assert.deepEqual(judge(carried, '2.89.0', found), [1, []])
+  // the next release takes it out and stamps what was written since
+  assert.deepEqual(acceptedAfter({ ...carried, 'slates.open': 'why' }, '2.90.0'), { 'slates.open': { release: '2.90.0', why: 'why' } })
+  assert.deepEqual(acceptedAfter(carried, '2.89.0'), carried, 'the same release again')
+  assert.deepEqual(acceptedAfter({}, '2.90.0'), {})
 })
 
 test('this server answers every call a page of the previous release makes', (t) => {

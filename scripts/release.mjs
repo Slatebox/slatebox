@@ -24,6 +24,7 @@
 // An app release writes self-host/sources.json (the engine and relay commits) into its
 // chore(release) commit, so the tag alone says what the self-host image is built from
 // (.github/workflows/selfhost-image.yml). Each commit must be on its repository's main.
+// It also stamps and clears scripts/previous-page-accepted.json (acceptedAfter), which only the release after a change needs.
 //
 // The last line printed on success is RELEASE_TAG=<tag> (the ship script reads it).
 
@@ -34,6 +35,7 @@ import path from 'node:path'
 
 const REPO_URL = 'https://github.com/Slatebox/slatebox'
 export const SOURCES_FILE = 'self-host/sources.json'
+export const ACCEPTED_FILE = 'scripts/previous-page-accepted.json'
 export const SOURCE_REPOS = Object.freeze({ engine: 'https://github.com/Slatebox/slateboxjs', relay: 'https://github.com/Slatebox/y-websocket' })
 const FULL_SHA = /^[0-9a-f]{40}$/
 const GIT_CLIFF_VERSION = '2.14.2'
@@ -375,6 +377,18 @@ export function sourcesText({ engine, relay }) {
   return `${JSON.stringify({ engine: { repo: SOURCE_REPOS.engine, commit: engine }, relay: { repo: SOURCE_REPOS.relay, commit: relay } }, null, 2)}\n`
 }
 
+/**
+ * scripts/previous-page-accepted.json after an app release: an entry written since the last one (plain words) is stamped with
+ * the version this release makes, { release, why }, and from then on it excuses only a page older than that. One stamped by an earlier
+ * release goes: the release before this one has that change already, so nobody needs it any more.
+ */
+export function acceptedAfter(accepted, version) {
+  return Object.fromEntries(Object.entries(accepted).flatMap(([name, entry]) => (
+    typeof entry === 'string' ? [[name, { release: version, why: entry }]] : compareSemver(entry.release, version) < 0 ? [] : [[name, entry]])))
+}
+/** Whether an entry is about a page of version `from`: plain words always, a stamped one for a page older than its release. */
+export const acceptedFor = (entry, from) => typeof entry === 'string' || compareSemver(from, entry.release) < 0
+
 /** Each pinned commit must be on its repository's default branch (main for the engine, master for the relay; a checkout to ask: --engine-dir / --relay-dir). */
 export function checkSourceCommits({ engine, relay, engineDir, relayDir, run = (dir, args) => spawnSync('git', ['-C', dir, ...args], { encoding: 'utf8' }) }) {
   for (const [name, sha, dir] of [['engine', engine, engineDir], ['relay', relay, relayDir]]) {
@@ -459,6 +473,10 @@ function release(name, spec, opts) {
   const writes = new Map([[changelogPath, after]])
   if (name === 'app') {
     writes.set(SOURCES_FILE, sourcesText({ engine: opts.engine, relay: opts.relay }))
+    if (existsSync(ACCEPTED_FILE)) {
+      const accepted = readJson(ACCEPTED_FILE), next = acceptedAfter(accepted, version)
+      if (jsonText(next) !== jsonText(accepted)) writes.set(ACCEPTED_FILE, jsonText(next))
+    }
     if (!opts.dryRun) checkSourceCommits({ engine: opts.engine, relay: opts.relay, engineDir: opts.engineDir, relayDir: opts.relayDir })
   }
   for (const vf of artifact.versionFiles) {

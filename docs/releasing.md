@@ -311,6 +311,10 @@ that this server no longer defines or takes less of (a few seconds; `npm run tes
 names, the actions' input schemas and the `check()` calls of plain methods. It cannot see a changed answer, nor a rule
 further inside the code: those stay with whoever writes the change.
 
+A change that is fine for such a page is written into `scripts/previous-page-accepted.json`, with why. Nobody has to take it
+out again: the app release that carries the change stamps the entry with its version, from then on it excuses only pages
+older than that release, and the next app release removes it.
+
 Before a ship, always pass the sha that is live where the ship goes. More releases ship than are tagged, and without
 `--from` it compares with the newest `v*` tag, so it would miss a call that only an untagged release had. It exits 0 when
 nothing is lost, 1 when something is, and 2 when it could not compare (the sha is not in this clone, or none was given).

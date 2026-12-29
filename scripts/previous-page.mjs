@@ -11,16 +11,18 @@
 // - stricter: an action's input schema refuses something it took;
 // - look: the check() of a plain method changed, or a subscription's. Only a person can say whether the old call still passes.
 // What it cannot see: a changed answer, and a rule inside the code a method calls. A finding that is fine is written down in
-// scripts/previous-page-accepted.json with why; an entry that finds nothing any more fails, so the list stays short.
+// scripts/previous-page-accepted.json with why; an entry that finds nothing any more fails, so the list stays short. The next app
+// release stamps the entry with its version ({ release, why }): it excuses pages older than that and no others, and the release
+// after it takes it out (scripts/release.mjs acceptedAfter).
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { ACCEPTED_FILE as ACCEPTED, acceptedFor } from './release.mjs'
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const ACCEPTED = 'scripts/previous-page-accepted.json'
 const SERVER = ['web/app/server', 'enterprise', 'web/app/imports']
 const PAGE = ['web/app/client', 'web/app/imports', 'enterprise/client', 'enterprise/common']
 // Where a call is defined under a name only the running server has. Each is read another way: the actions from their registry
@@ -262,16 +264,25 @@ export function previousRelease(root = ROOT) {
 }
 const surface = (root) => ({ ...definedCalls(root), actions: actionsOf(root) })
 
+/** The entries about a page of version `from`; one of a release that page already has excuses nothing. */
+export const acceptedHere = (accepted, from) => Object.fromEntries(Object.entries(accepted).filter(([, entry]) => acceptedFor(entry, from)))
+/** What stands: findings nobody accepted, and entries that find nothing. */
+export const judged = (all, accepted) => ({
+  findings: all.filter((one) => !Object.hasOwn(accepted, one.name)),
+  stale: Object.keys(accepted).filter((name) => !all.some((one) => one.name === name)),
+})
+
 export function check({ from = previousRelease(), root = ROOT } = {}) {
-  const { before, words } = withRelease(commitOf(from, root), (dir) => ({ before: surface(dir), words: pageWords(dir) }), { root })
+  const { before, words, version } = withRelease(commitOf(from, root), (dir) => ({
+    before: surface(dir), words: pageWords(dir), version: JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).version,
+  }), { root })
   const after = surface(root)
-  const accepted = JSON.parse(readFileSync(join(root, ACCEPTED), 'utf8'))
+  const accepted = acceptedHere(JSON.parse(readFileSync(join(root, ACCEPTED), 'utf8')), version)
   const all = compare(before, after, words)
   return {
     from, calls: [...before.calls.values()].filter((one) => words.has(one.name)).length + Object.keys(before.actions.actions).filter((name) => words.has(name)).length,
     unread: [...new Set([...before.unread, ...after.unread])],
-    findings: all.filter((one) => !accepted[one.name]),
-    stale: Object.keys(accepted).filter((name) => !all.some((one) => one.name === name)),
+    ...judged(all, accepted),
   }
 }
 
