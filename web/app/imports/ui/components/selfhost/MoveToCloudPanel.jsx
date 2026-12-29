@@ -100,7 +100,8 @@ function Verified({ flow, all }) {
 
 // Who still waits for their slates there, why, and how to invite each: the move is live, their places are not theirs yet.
 function Waits({ flow }) {
-  if (!flow.waits?.waiting?.length) return null
+  // (nobody waits, and there is something to know: who had which role)
+  if (!flow.waits?.waiting?.length) return flow.waits?.note ? <Alert severity="info" data-testid="move-note">{flow.waits.note}</Alert> : null
   return (
     <Alert severity="info" data-testid="move-waits">
       <b>Not everyone has their slates yet.</b> {flow.waits.note}
@@ -213,6 +214,7 @@ function MoveCard({ status, pay = false }) {
               <Verified flow={flow} all={!left && !finish?.quizzes} />
               {stays}
               {flow.yourPlace?.says && <Typography variant="body2" data-testid="move-your-place" data-place={flow.yourPlace.place}>{flow.yourPlace.says}</Typography>}
+              {flow.report?.note && <Typography variant="body2" data-testid="move-note" sx={{ overflowWrap: 'anywhere' }}>{flow.report.note}</Typography>}
               {flow.others > 0 && (
                 <FormControlLabel control={<Checkbox checked={invite} onChange={(e) => setInvite(e.target.checked)} />} label={`Invite the ${plural(flow.others, 'other member')} to sign in on Cloud now`} />
               )}

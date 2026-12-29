@@ -53,7 +53,7 @@ import { LEFT_OUT, leftOutOf } from '../../imports/api/common/left-out.mjs'
 import { LIBRARY_LICENSE, slugify, transition } from '../../imports/api/common/library-model.mjs'
 import { contentHash as libraryContentHash } from '../library/snapshot.mjs'
 import { shownName } from '../../imports/api/common/person-name.mjs'
-import { confirmedThere, moverSeats, whoWaits } from './seats.mjs'
+import { confirmedThere, addressesOf, moverSeats, rolesWords, whoWaits } from './seats.mjs'
 
 export const PENDING_DAYS = 14
 
@@ -933,6 +933,10 @@ export function createTeamImporter({
     if (moving?.intoOrgId) {
       const into = await db.organizations.findOne({ _id: moving.intoOrgId }, { projection: { name: 1 } })
       report.into = { id: moving.intoOrgId, name: shortText(into?.name, 120) }
+      const mover = await db.users.findOne({ _id: actorUserId }, { projection: { emails: 1 } })
+      const { seats } = moverSeats(await db.users.find({ orgId, 'importPlaceholder.importId': importId }).toArray(), addressesOf(mover))
+      const roles = rolesWords(report.people, seats)
+      if (roles) report.note = roles
     }
     const off = report.people.filter((person) => person.turnedOff)
     if (off.length) report.note = [report.note, turnedOffNote(off)].filter(Boolean).join(' ')
@@ -1158,7 +1162,9 @@ export function createTeamImporter({
 
     let settings = 'imported'
     if (into) {
-      for (const name of ['permissions', 'slates', 'presentations', 'slateAccess'])
+      // Roles stay behind: whoever ran the old team is a member of this one until its owner says otherwise (rolesWords).
+      await db.permissions.deleteMany({ teamImportId: importId, orgId: staging })
+      for (const name of ['slates', 'presentations', 'slateAccess'])
         await db[name].updateMany({ teamImportId: importId, orgId: staging }, { $set: { orgId: into } })
       // The team's own brand kit and agent choices win; the moved ones are left out.
       if (await db.orgSettings.findOne({ orgId: into, teamImportId: { $ne: importId } }, { projection: { _id: 1 } })) {
@@ -1196,6 +1202,8 @@ export function createTeamImporter({
 
     const invited = sendInvites ? await inviteAll(importId, team) : noneInvited()
     Object.assign(seats, await waits(importId, team, invited, actor.emails))
+    const roles = into && rolesWords(found.report?.people, taken)
+    if (roles) seats.note = [roles, seats.note].filter(Boolean).join(' ')
     const library = await submitLibrary(importId)
     await db.imports.updateOne({ _id: importId }, { $set: { state: 'confirmed', orgId: team, confirmedAt: new Date(now()), updatedAt: new Date(now()), invited, seats, settings, library } })
     return { importId, state: 'confirmed', teamId: team, merged: Boolean(into), seats, settings, invited, library }
@@ -1242,7 +1250,7 @@ export function createTeamImporter({
    * Someone who already had an account here accepts the invitation to join a moved (or imported)
    * team: signed in as the account the invitation was for, in no team or already in that team.
    * They take their placeholder's seat (its slates, comments and the rest); in no team, they join
-   * it with the placeholder's roles. Returns { importId, teamId, teamName }.
+   * it with the placeholder's roles, unless the team moved into another. Returns { importId, teamId, teamName }.
    */
   async function acceptJoin({ token, userId }) {
     if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{20,100}$/.test(token)) throw new ImportError(404, 'invitation_invalid', 'This invitation is used, expired or not valid.')
@@ -1265,7 +1273,8 @@ export function createTeamImporter({
     if (!(await intoTeam(team, () => true))) throw teamDeleting()
     await refuseSeatInUse(importId, placeholder._id)
     await takeSeat(importId, placeholder._id, userId, {
-      keepRoles: !user.orgId,
+      // (a team that moved into another left its roles behind)
+      keepRoles: !user.orgId && !record.move?.intoOrgId,
       before: async () => { if (!user.orgId) await joining(userId, team) },
       last: async () => { if (!user.orgId && !(await intoTeam(team, (session) => db.users.updateOne({ _id: userId }, { $set: { orgId: team } }, { session })))) throw teamDeleting() },
     })

@@ -41,6 +41,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
   another account, or too late, you read why you can't join with it.
 - The report of a team move has a heading for people who were turned off in the old team. They come with their work and without a
   role, and you choose whom to invite.
+- When you move a team into one you have, everybody who comes is a member of it. You read who had which role in the old team, and
+  give roles on the team page.
 
 ### Fixed
 

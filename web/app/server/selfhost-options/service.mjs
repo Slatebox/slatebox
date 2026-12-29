@@ -348,7 +348,7 @@ export function createMoveService({
         importId: result.importId,
         state: record.state === 'confirmed' ? 'moved' : 'review',
         progress: { bytes },
-        report: { team: record.report?.team?.name ?? live.team?.name ?? null, into: ticket.into || null, duplicate: Boolean(result.duplicate), ...(again && record.report?.into?.name && { intoName: record.report.into.name }) },
+        report: { team: record.report?.team?.name ?? live.team?.name ?? null, into: ticket.into || null, duplicate: Boolean(result.duplicate), ...(typeof record.report?.note === 'string' && { note: record.report.note }), ...(again && record.report?.into?.name && { intoName: record.report.into.name }) },
         verify: checked,
         others: Math.max(0, (record.report?.people || []).filter((person) => person.email && !person.turnedOff).length - 1),
         // whose place there becomes the mover's, in Cloud's own sentence: read before Make it live
@@ -406,7 +406,7 @@ export function createMoveService({
   }
 
   // who still waits for their place there, each with why, as Cloud says it (team-export/seats.mjs)
-  const whoWaits = (seats) => (seats?.waiting?.length ? { note: String(seats.note || ''), waiting: seats.waiting.filter((one) => typeof one === 'string') } : null)
+  const whoWaits = (seats) => (seats?.waiting?.length || seats?.note ? { note: String(seats.note || ''), waiting: (seats.waiting || []).filter((one) => typeof one === 'string') } : null)
 
   async function confirmSteps(flow, given) {
     const token = given || secrets.get(flow._id)?.token

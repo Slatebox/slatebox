@@ -229,6 +229,8 @@ server. Use it to move a team from your own server to Slatebox Cloud, or back
     address, if the source had verified it too. Any other seat keeps its slates and the rest, and
     waits until its person accepts an invitation. The team's own brand kit, agent choices and connection names are kept;
     the moved ones are used only where the team has none.
+  - Into a team, everybody who comes is a member: the roles of the old team stay behind. The report's `note` and `seats.note`
+    name who had which role, so the mover can give it on the team page. A move that makes a new team keeps the roles.
   - `seats.waiting` names everybody who waits, and why; `seats.note` says what that means. The
     command and Move to Slatebox Cloud show both, with the way to invite one address
     (`npx slatebox migrate invite <move id> --email <address> --to cloud`).

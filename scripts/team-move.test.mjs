@@ -699,6 +699,58 @@ test('the mover gets one answer for every account, and an account that is off ac
   }
 })
 
+/** Every role a team can give, held on the old server by two people: one new here, one with an account here in no team. */
+async function withRoles({ into }) {
+  const self = selfHosted()
+  const carl = id17('c', 1)
+  self.put({
+    users: [{ _id: carl, orgId: self.A, emails: [{ address: 'carl@acme.test', verified: true }], profile: { firstName: 'Carl', lastName: 'C' } }],
+    permissions: ROLES_THERE.flatMap((claimId) => [self.bob, carl].map((userId) => ({ _id: `r-${userId}-${claimId}`, userId, orgId: self.A, claimId }))),
+  })
+  const { sky, sent, transfer } = cloudWithMail()
+  sky.db.users.rows.delete(sky.bob)
+  const CARL = id17('w', 1)
+  sky.put({ users: [{ _id: CARL, emails: [{ address: 'carl@acme.test', verified: true }], profile: { firstName: 'Carl', lastName: 'Cloud' } }] })
+  const mover = into ? sky.dana : sky.alice
+  const { result } = await move(sky, mover, await exportTeam(self, self.alice), { transfer })
+  const before = sky.db.permissions.docs().filter((row) => !row.teamImportId)
+  const done = await transfer.confirmMove(mover, result.importId, { invite: true })
+  await transfer.joinMoved(CARL, sent.asked.find((row) => row.email === 'carl@acme.test').token)
+  const bob = sky.db.users.docs().find((user) => user.importPlaceholder?.email === 'bob@acme.test')._id
+  const rolesOf = (userId) => sky.db.permissions.docs().filter((row) => row.userId === userId && row.orgId === done.teamId).map((row) => row.claimId).sort()
+  return { sky, transfer, result, done, before, mover, people: { bob: rolesOf(bob), carl: rolesOf(CARL) }, rolesOf, CARL }
+}
+const ROLES_THERE = ['admin', 'canAddUsers', 'canEditUsers']
+
+test('a team that moves into another: everybody who comes is a member there, and the mover reads who had which role', async () => {
+  const { sky, result, done, before, people, rolesOf, CARL } = await withRoles({ into: true })
+  assert.deepEqual(people, { bob: [], carl: [] })
+  assert.deepEqual(sky.db.permissions.docs().filter((row) => row.orgId === sky.D), before.filter((row) => row.orgId === sky.D), 'the team has the roles it had')
+  assert.deepEqual([rolesOf(sky.dana), sky.db.users.rows.get(sky.dana).isOrgOwner, sky.db.users.rows.get(CARL).orgId], [['admin'], true, sky.D])
+  const said = 'Everybody who comes is a member of your team, without the role they had: Bob B (Admin), Carl C (Admin). You can give roles on the team page.'
+  assert.equal(result.report.note, said)
+  assert.ok(done.seats.note.startsWith(said), done.seats.note)
+  assert.equal(sky.db.permissions.docs().some((row) => !sky.db.organizations.rows.has(row.orgId) && row.orgId), false, 'and none is left of the team that went')
+})
+
+test('a team that moves as a new one keeps its roles', async () => {
+  const { people, result, rolesOf, mover } = await withRoles({ into: false })
+  assert.deepEqual(people, { bob: [...ROLES_THERE, 'canViewUsers'].sort(), carl: ROLES_THERE })
+  assert.deepEqual([rolesOf(mover), result.report.note], [['admin'], undefined])
+})
+
+test('an invitation from a move that went live before: whoever accepts is a member too', async () => {
+  const self = selfHosted()
+  const { sky, sent, transfer } = cloudWithMail()
+  await sky.db.users.updateOne({ _id: sky.bob }, { $set: { orgId: null } })
+  const { result } = await move(sky, sky.dana, await exportTeam(self, self.alice), { transfer })
+  await transfer.confirmMove(sky.dana, result.importId, { invite: true })
+  const place = sky.db.users.docs().find((user) => user.importPlaceholder)
+  sky.put({ permissions: [{ _id: 'older', userId: place._id, orgId: sky.D, claimId: 'admin', teamImportId: result.importId }] })
+  await transfer.joinMoved(sky.bob, sent.asked[0].token)
+  assert.deepEqual([sky.db.users.rows.get(sky.bob).orgId, sky.db.permissions.docs().filter((row) => row.orgId === sky.D).map((row) => row.userId).sort()], [sky.D, [sky.dana, sky.erin].sort()])
+})
+
 test('an address nobody confirmed gives nobody a seat by itself, neither a member nor the mover: it waits until that person accepts an invitation', async () => {
   const names = ['slates', 'presentations', 'comments', 'libraryItems', 'permissions', 'snapshots', 'slateAccess']
   /** Everything the import wrote that names this person. */

@@ -303,6 +303,22 @@ test('a graded quiz moves without its answers: every slate came, and it is still
   assert.equal(importLeftOut(review.verify), null, 'nothing was left out: the quiz is there')
 })
 
+test('a move into a team that is there: the page says who had which role, before and after', async (t) => {
+  const w = await world(t)
+  w.cloud.db.organizations.rows.set('cloudTeam00000001', { _id: 'cloudTeam00000001', name: 'Acme Cloud', createdOn: 1 })
+  await w.cloud.db.users.updateOne({ _id: w.cloud.account._id }, { $set: { orgId: 'cloudTeam00000001', isOrgOwner: true } })
+  await w.cloud.db.permissions.insertOne({ _id: 'cloudPerm00000001', userId: w.cloud.account._id, orgId: 'cloudTeam00000001', claimId: 'admin' })
+  await w.self.db.permissions.insertOne({ _id: 'bobsRole', userId: 'bob', orgId: 'orgA', claimId: 'admin' })
+  const started = await w.service.startMove('alice', { teamId: 'orgA' })
+  await w.cloud.approve(started.signIn.userCode)
+  const review = await w.until(started._id, ['review', 'failed'])
+  assert.deepEqual([review.state, review.report?.into], ['review', 'your_team'], JSON.stringify(review.failure))
+  assert.match(review.report.note, /^Everybody who comes is a member of your team, without the role they had: [^:]*\(Admin\)\. You can give roles on the team page\.$/)
+  await w.service.confirmMove('alice', started._id, { invite: false })
+  const moved = await w.until(started._id, ['moved', 'failed'])
+  assert.deepEqual([moved.state, moved.merged, moved.waits.note.startsWith(review.report.note)], ['moved', true, true])
+})
+
 test('the page says whose place becomes the mover\'s before Make it live, and afterwards who waits for theirs and why, to that administrator only', async (t) => {
   const w = await world(t)
   Object.assign(w.self.db.users.rows.get('bob'), { emails: [{ address: 'bob@acme.test', verified: false }] })

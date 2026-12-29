@@ -7,6 +7,7 @@
 //   team out can move it, so an owner who has another address here still gets their own slates. A mover who does stand in the
 //   file as somebody else, by an address confirmed or only typed here, never gets it, and the owner is asked like everyone.
 import { shownName } from '../../imports/api/common/person-name.mjs'
+import { CLAIM_WORDS, PEOPLE_CLAIMS, extraClaims, roleOf } from '../../imports/ui/components/teams/team-roles.mjs'
 
 const lower = (text) => (typeof text === 'string' ? text.trim().toLowerCase() : '')
 const addressOf = (row) => row?.importPlaceholder?.email || null
@@ -38,6 +39,24 @@ export function moverSeats(rows, emails = []) {
     place: 'waits', seats: [], name: shownName(other),
     says: `${why}, so the slates of ${shownName(other)} wait. Once the team is live, invite that address and accept the invitation to get them.`,
   }
+}
+
+// The role somebody had in the old team, in the words of the team page.
+function roleThere({ owner, roles = [] }) {
+  const role = roleOf({ isOrgOwner: owner === true, claimIds: roles })
+  const claims = [...(role.id === 'custom' ? PEOPLE_CLAIMS.filter((id) => roles.includes(id)) : []), ...(['owner', 'admin'].includes(role.id) ? [] : extraClaims(roles))]
+  return [...(['member', 'custom'].includes(role.id) ? [] : [role.label]), ...claims.map((id) => CLAIM_WORDS[id]?.label || id)].join(', ')
+}
+/**
+ * What the mover reads when a team moves into theirs: roles stay behind, and who had which. people: the report's (name, email,
+ * owner, roles). taken: the places the mover takes, who is not somebody to give a role to. Undefined when nobody had one.
+ */
+export function rolesWords(people, taken = []) {
+  const own = (person) => taken.some((row) => addressOf(row) === (person.email || null) && shownName(row) === (person.name || shownName({})))
+  const had = (people || []).filter((person) => !person.created && !own(person)).map((person) => ({ name: person.name || person.email || 'Someone without a name', role: roleThere(person) })).filter((one) => one.role)
+  if (!had.length) return undefined
+  const more = had.length > NAMED ? ` and ${had.length - NAMED} more` : ''
+  return `Everybody who comes is a member of your team, without the role they had: ${had.slice(0, NAMED).map((one) => `${one.name} (${one.role})`).join(', ')}${more}. You can give roles on the team page.`
 }
 
 const WHY = {
