@@ -5,6 +5,7 @@
 import { firstRunReplace } from '../web/app/server/first-slate-board.mjs'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { randomUUID } from 'node:crypto'
 import { catalogPreset } from 'slateboxjs/catalog'
 import 'slateboxjs/workshops/behaviour'
 import { catalogSamples as samples } from 'slateboxjs/workshops/samples'
@@ -27,6 +28,7 @@ import { applyDeleteBoard } from '../web/app/server/actions/board-away-op.mjs'
 import { createSuggestionStore } from '../web/app/server/agents/suggestions.mjs'
 import { votableNotes } from '../web/app/server/voting/notes.mjs'
 import { checkKeyRefs } from '../web/app/server/learn/check-board.mjs'
+import { makeExecWorld } from './exec-test-world.mjs'
 import { checkMove } from '../web/app/server/actions/slate-check-move.mjs'
 import { changesOfSave } from '../web/app/server/board-changes/between.mjs'
 import { purgeSelectors } from '../web/app/server/trash/core.mjs'
@@ -257,6 +259,13 @@ test('who may: in a class whoever runs it; on a student’s copy the teacher’s
   assert.equal(addedToCopy({}, own), false)
 })
 
+test('the server itself refuses them, whoever asks: the board stays and nothing is kept', async () => {
+  const at = await server({ standing: { student: true, ofClass: true } }), was = await at.slate()
+  for (const more of [{}, { sure: true }]) await assert.rejects(at.take('main', { ...more, actor: { kind: 'person', userId: 'sam' } }), { code: 'refused', reason: SAID.ofClass })
+  assert.deepEqual(await at.slate(), was)
+  assert.equal(await at.rows.countDocuments({}), 0)
+})
+
 test('a board added to a copy after it was made says when', () => {
   const copy = add({ ...bare(), created: new Date(1000) }, 'retro', 'Mine')
   assert.equal(addedToCopy(copy, slateBoards(copy)[0]), true)
@@ -360,6 +369,32 @@ test('an agent is told no as its person would be, tries it first without a chang
   assert.equal((await free.suggestions.list('s')).length, 0)
   await assert.rejects(free.ask('suggest', { boardId: 'b9' }), { status: 404 })
   await assert.rejects(free.ask('suggest', { boardId: 'main', cards: 'all' }), { status: 400 })
+})
+
+test('an agent that edits directly asks its person first, naming the board; on somebody else’s slate it says that too', async (t) => {
+  for (const [userId, rules] of [['owner', ['removes']], ['other', ['removes', 'others_notes']]]) {
+    const world = makeExecWorld({ grants: [{ slateId: 'slate-b', type: 'public', userId: 'owner', slateAccessPermissionId: 'EDIT' }] })
+    t.after(() => world.close())
+    world.slates.push({ ...two(), _id: 'slate-b', shareId: 'board', userId, orgId: null, lastSaved: 1000, options: { name: 'Q3', isPublic: true, isPrivate: false } })
+    world.deps.boardsAway = createBoardsAway({ rows: createMemoryCollection('boardsAway'), saveCore: world.deps.saveCore, newId: () => 'away1', othersIn: async () => true, standing: async () => ({ student: false, ofClass: false, runs: false }) })
+    const principal = await world.principalFor(['slates:read', 'slates:write']), { gate } = world.exec, was = structuredClone(world.slate('board'))
+    const run = (operation) => gate.call(gate.newContext({ execId: randomUUID(), principal, surface: 'api', codeSha256: 'a'.repeat(64), intent: 'test' }), { seq: 1, method: 'slates.applyOperations', input: { shareId: 'board', plan: { message: 'It is over', operations: [operation] } } })
+    const { error } = await run({ kind: 'delete_board', boardId: 'b2' }), cards = was.boards.b2.model.workshop.cards.length
+    assert.equal(error?.code, 'confirmation_required', userId)
+    assert.deepEqual(error.details.reasons.map(({ rule }) => rule), rules)
+    assert.equal(error.details.reasons[0].say, `Deletes the board “Build or buy” with its ${cards} cards.`)
+    if (rules[1]) assert.equal(error.details.reasons[1].count, cards)
+    assert.deepEqual(world.slate('board').boards, was.boards, 'nothing is gone yet')
+  }
+})
+
+test('the program the conversation’s own agent writes, and a task it was given, delete no board: they say who does', async () => {
+  const at = await withAgent()
+  for (const more of [{ modelPlans: true }, { builtin: 'slatebox' }]) for (const mode of ['preview', 'save']) {
+    const plan = { message: 'Done', operations: [{ kind: 'delete_board', boardId: 'main' }] }
+    await assert.rejects(applyDeleteBoard({ ...at.agent, ...more }, { plan }, { deps: { boardsAway: at.away, suggestions: at.suggestions }, mode, resource: await at.slate() }, { kind: 'save', who: null }), { status: 403, message: SAID.byPerson })
+  }
+  assert.equal(slateBoards(await at.slate()).length, 2)
 })
 
 test('in plain words: which board, or which of them, and never a card, a column or the slate', () => {

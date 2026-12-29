@@ -3,6 +3,7 @@
 // canvasEditRoute). Either way the board is kept for Undo (server/boards-away), and in a class only whoever runs it deletes one.
 import { problem } from './errors.mjs'
 import { boardSummary, slateBoards } from '../../imports/api/common/slate-boards.mjs'
+import { BOARD_AWAY_WORDS } from '../../imports/api/common/board-away.mjs'
 import { isRefusal } from '../boards-away/core.mjs'
 
 export const isDeleteBoardPlan = (plan) => Array.isArray(plan?.operations) && plan.operations.some((op) => op?.kind === 'delete_board')
@@ -19,6 +20,9 @@ function readPlan(plan, slate) {
 /** route: how this caller's edits land here (canvasEditRoute). */
 export async function applyDeleteBoard(principal, input, { deps, mode, resource: slate }, { kind, who }) {
   if (!deps.boardsAway) throw problem(400, 'invalid_operation_plan', 'This server deletes no boards.')
+  // What Slatebox's own agent writes for a conversation or a task is shown by its notes, which say nothing of a board, and its
+  // Keep has no Undo for one. In the conversation "delete this board" does it, asks first and can be undone.
+  if (principal.modelPlans || principal.builtin === 'slatebox') throw problem(403, 'not_here', BOARD_AWAY_WORDS.byPerson)
   const board = readPlan(input.plan, slate)
   const no = await deps.boardsAway.mayNot(slate, board, principal.userId)
   if (no) throw problem(403, 'forbidden', no)

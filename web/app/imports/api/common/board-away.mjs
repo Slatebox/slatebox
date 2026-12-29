@@ -17,6 +17,7 @@ export const BOARD_AWAY_WORDS = Object.freeze({
   view: 'You can look at this slate, not change it.',
   ofClass: 'Only whoever runs this class can delete this board.',
   ofTeacher: 'This board came with your teacher’s slate, so it stays.',
+  byPerson: 'A whole board is deleted by the person themselves: they say "delete this board" in Ask Slatebox, or choose Delete board in the board\'s menu. Tell them so.',
   failed: 'That did not work. Try again.',
 })
 
@@ -30,6 +31,8 @@ export const boardAwayAsk = ({ title, cards: n = 0 }) => ({
 })
 /** What is said once it is off. */
 export const boardAwaySaid = ({ title }) => `Deleted ${quoted(title)}.`
+/** What a person agrees to before an agent that edits directly takes a board off. */
+export const boardAwayAgreed = ({ title, cards: n = 0 }) => `Deletes the board ${quoted(title)}${n ? ` with its ${cards(n)}` : ''}.`
 export const boardAwayReply = (gone) => `${boardAwaySaid(gone)} Undo brings it back.`
 
 /**

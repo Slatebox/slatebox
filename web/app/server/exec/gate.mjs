@@ -13,6 +13,7 @@
 // with a key derived from the run's key and the call's place.
 import { randomUUID } from 'node:crypto'
 import { problem, ActionError, toActionError } from '../actions/errors.mjs'
+import { boardAwayAgreed } from '../../imports/api/common/board-away.mjs'
 import { requestFingerprint } from '../actions/registry.mjs'
 import { ONLY_THEIRS, withinAddresses } from '../common/only-addresses.mjs'
 import { opensAnother } from './addresses.mjs'
@@ -234,6 +235,9 @@ export function createGate({
     )
     if (deleted.length || disconnected.length || removedFromWorkshop)
       reasons.push({ rule: 'removes', shareId, count: deleted.length + disconnected.length + removedFromWorkshop })
+    // A whole board (delete_board): named, with its cards.
+    const boardGone = kinds.includes('delete_board') && report.boardId ? { title: report.title, cards: Number(report.cards) || 0 } : null
+    if (boardGone) reasons.push({ rule: 'removes', shareId, say: boardAwayAgreed(boardGone) })
     // A card moved past a board's rule (a move made anyway): the person agrees first, shown the rule it breaks.
     const overrides = Array.isArray(report.overrides) ? report.overrides : []
     if (overrides.length)
@@ -259,7 +263,7 @@ export function createGate({
       // On a workshop: every edit that changed something already there (a rename, a move, new
       // words, a picture), and everything taken away. Only adding something new is not theirs.
       const rewritten = (report.edits || []).filter((edit) => !ADDING_EDITS.has(edit?.kind) && edit?.changed !== false).length
-      const count = touched.size + disconnected.length + (report.connectionsUpdated || []).length + rewritten + removedFromWorkshop
+      const count = touched.size + disconnected.length + (report.connectionsUpdated || []).length + rewritten + removedFromWorkshop + (boardGone ? Math.max(1, boardGone.cards) : 0)
       if (count || authoring) reasons.push({ rule: 'others_notes', shareId, ...(count && { count }) })
     }
     if (audienceMatters) {
