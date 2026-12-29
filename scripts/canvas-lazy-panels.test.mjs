@@ -201,7 +201,7 @@ test('nothing in the canvas\'s corners moves as later parts arrive: the pill wai
   assert.match(pill, /const later = setTimeout\(\(\) => setPlaced\(true\), 3000\)/)
   // and the bar under the canvas, which comes with it, has its room measured in the same commit, not a frame later
   const canvas = read('imports/ui/pages/Canvas.jsx')
-  assert.match(canvas, /React\.useLayoutEffect\(\(\) => \{ placeCorner\.current\?\.\(\) \}, \[narrow, overlayKind, canShowConversation, showHuddle, addInBar, showTools, Boolean\(phoneModeControl\)\]\)/)
+  assert.match(canvas, /React\.useLayoutEffect\(\(\) => \{ placeCorner\.current\?\.\(\) \}, \[narrow, overlayKind, canShowConversation, showHuddle, addInBar, showTools, Boolean\(phoneModeControl\), boardLoaded\]\)/)
   // the canvas says when Undo and Redo will show: the same condition that mounts them
   assert.match(canvas, /\{showTools && slate\.current && <React\.Suspense fallback=\{null\}><UndoRedoControls /)
   assert.match(canvas, /part="CornerPresence"[^\n]*\n[^\n]*undoRedo=\{Boolean\(showTools\)\} \/>/)
