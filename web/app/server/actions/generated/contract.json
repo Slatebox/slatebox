@@ -47633,6 +47633,10 @@
                   "type": "string",
                   "description": "The reviewer's own statement that they made no changes. Theirs, not checked by Slatebox; it never makes ownChange no."
                 },
+                "notesHidden": {
+                  "type": "boolean",
+                  "description": "Whether a board on the slate hid notes from the person who signed off at that moment. Left out on older records: not known."
+                },
                 "entryHash": {
                   "type": "string",
                   "pattern": "^[0-9a-f]{64}$"
@@ -47925,6 +47929,10 @@
           "statement": {
             "type": "string",
             "description": "The reviewer's own statement that they made no changes. Theirs, not checked by Slatebox; it never makes ownChange no."
+          },
+          "notesHidden": {
+            "type": "boolean",
+            "description": "Whether a board on the slate hid notes from the person who signed off at that moment. Left out on older records: not known."
           },
           "entryHash": {
             "type": "string",

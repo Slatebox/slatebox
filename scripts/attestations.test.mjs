@@ -34,7 +34,7 @@ import { memoryCollection } from './sharing-test-stores.mjs'
 import { createDrawnQuestions, sealOf } from '../web/app/server/rooms/drawn-questions.mjs'
 import { createMemoryCollection } from './fakes/mongo-memory.mjs'
 import { withQuestionsOf } from '../web/app/imports/api/common/notes-back.mjs'
-import { questionsNotice, NO_CHANGES_FIRST, NO_CHANGES_SINCE_LAST, STATEMENT_NOTE, ownChangeWords, saversWords, unconfirmedNotice, selfReviewWarning, selfReviewTooltip, SELF_REVIEW_FIRST, SELF_REVIEW_SINCE_LAST, SELF_REVIEW_TOOLTIP_FIRST, SELF_REVIEW_TOOLTIP_SINCE_LAST } from '../web/app/imports/api/common/sign-off-words.mjs'
+import { HIDDEN_FROM_SIGNER, hiddenFromSigner, questionsNotice, NO_CHANGES_FIRST, NO_CHANGES_SINCE_LAST, STATEMENT_NOTE, ownChangeWords, saversWords, unconfirmedNotice, selfReviewWarning, selfReviewTooltip, SELF_REVIEW_FIRST, SELF_REVIEW_SINCE_LAST, SELF_REVIEW_TOOLTIP_FIRST, SELF_REVIEW_TOOLTIP_SINCE_LAST } from '../web/app/imports/api/common/sign-off-words.mjs'
 
 const sha = (text) => createHash('sha256').update(text).digest('hex')
 const note = (id, text, extra = {}) => ({ options: { id, text, xPos: 5000, yPos: 5000, width: 160, height: 80, ...extra }, relationships: { associations: [] } })
@@ -651,10 +651,12 @@ test('a sign-off with a Chinese name: its paper shows the name, and nothing that
   const parts = readZip((await w.core.bundleFor(person('ana'), attestation.attestationId)).bytes)
   const row = await w.store.byId(attestation.attestationId)
   // the sums as they were before a paper could show these letters: the slate, the record, its history, the text beside them, the chain
+  // (Restated: a record keeps now whether notes were hidden from its signer (notesHidden), so the record, its history and its
+  // own sum are new; the slate and the text beside them are what they were.)
   assert.deepEqual(['slate.json', 'record.json', 'review-history.json', 'README.txt'].map((name) => sha(parts.get(name)())).concat(row.contentHash, row.entryHash), [
-    '4f7c2970ac21fed0bb3f88e2fff5f5f9194f146946e23e49c4439c49f962a315', '48c7700c5dbd72f37a5452c4a30bca245dc77ad9b815e9ab18d4e0f2fd6d069c',
-    '0b17df279caf315dd7a92082157f474bb70ab62e35bc16b2d51c6da67adcf8f8', 'a1c699367a5ba681583201e709f7631fe95c8a14a01c13bdca5ee462dcaaca8f',
-    '4f7c2970ac21fed0bb3f88e2fff5f5f9194f146946e23e49c4439c49f962a315', '68bb06583674bef0123987900a3130db967e76e1c1202aa25b236c8169c8ff1a',
+    '4f7c2970ac21fed0bb3f88e2fff5f5f9194f146946e23e49c4439c49f962a315', '8e133018b6cec91545a8f9ecf138e92210a42ef9e74d9176fdbf57f361b8c117',
+    '86d1d04e1d3ad00de3d85658ee32e447cd06aa63c82a730a1344e3b1280fa3a9', 'a1c699367a5ba681583201e709f7631fe95c8a14a01c13bdca5ee462dcaaca8f',
+    '4f7c2970ac21fed0bb3f88e2fff5f5f9194f146946e23e49c4439c49f962a315', '70c80e2093976a8cda396dfe34fcf7123586d8c0d457dfebbc75f9083e8dda8c',
   ])
   const words = await drawnWords(parts.get('report.pdf')())
   for (const word of ['付款流程', '小明王', '退款✓', row.contentHash]) assert.ok(words.includes(word), `${word}: ${words}`)
@@ -1576,6 +1578,49 @@ test('a student whose account is deleted stays "A student" outside the team: on 
     assert.equal(seen[0].chainOk, true, what)
     if (!ownSlate) assert.equal((await w.core.get(person('ben'), { attestationId: id })).reviewer.name, 'Stella Pupilson')
   }
+})
+
+test('notes hidden from whoever signed: in the PDF, never of who can edit, and hidden in doubt; an outsider reads it of a student too', async () => {
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
+  for (const [heldBack, hid] of [[async () => true, true], [async () => { throw new Error('no answer') }, true], [async () => false, false]]) for (const [who, may] of [['ana', 'edit'], ['ben', 'read'], ['stu', 'read']]) {
+    const w = makeWorld()
+    w.users.set('stu', structuredClone(STELLA))
+    w.access.pub[who] = may
+    Object.assign(w.users.get(who), { orgId: w.slates.get('pub').orgId })
+    w.deps.heldBack = heldBack
+    const { attestation } = await w.core.attest(person(who), { shareId: 'pub', note: 'Checked.' }), expected = may === 'read' && hid
+    w.deps.heldBack = async () => hid
+    assert.deepEqual([attestation.notesHidden, Boolean(attestation.downloads)], [expected, !expected], who)
+    const pdf = (await pdfWords(await attestationPdf(attestation, { png, width: 1, height: 1 }))).join(' ')
+    assert.equal(pdf.includes(HIDDEN_FROM_SIGNER), expected, who)
+    assert.equal((await w.core.get(null, { attestationId: attestation.attestationId })).notesHidden, expected, who)
+    // changed or taken away later, the record's own hash no longer matches
+    const [row] = w.attestationsCol.rows
+    assert.equal(verifyRecords([row], { now: w.now?.() ?? Date.now() }).ok, true)
+    for (const reviewer of [{ ...row.reviewer, notesHidden: !expected }, { ...row.reviewer, notesHidden: undefined }]) assert.equal(verifyRecords([{ ...row, reviewer: JSON.parse(JSON.stringify(reviewer)) }]).ok, false)
+  }
+})
+
+test('Versions says it of a record whose signer had notes hidden from them, in the same words', () => {
+  assert.equal(hiddenFromSigner({ notesHidden: true }), HIDDEN_FROM_SIGNER)
+  for (const record of [{ notesHidden: false }, {}, null]) assert.equal(hiddenFromSigner(record), null)
+  assert.match(readFileSync(new URL('../web/app/imports/ui/components/slate/SignedOffVersions.jsx', import.meta.url), 'utf8'), /\{hiddenFromSigner\(item\) && <Typography[^>]*>\{hiddenFromSigner\(item\)\}<\/Typography>\}/)
+})
+
+test('on a public slate too, who signed with nothing hidden keeps the files of that version when a board is cleared later, and nobody with them', async () => {
+  const w = makeWorld()
+  let hides = false
+  w.deps.heldBack = async () => hides
+  const { attestation: { attestationId } } = await w.core.attest(person('ana'), { shareId: 'pub', note: 'Checked.' })
+  const from = async (who) => Object.fromEntries(new URL((await w.core.get(who, { attestationId })).downloads['picture.png']).searchParams)
+  const [signer, visitor] = [await from(person('ana')), await from({ kind: 'person', userId: null })]
+  const opens = async (asked) => { try { return Boolean((await w.core.download(attestationId, 'picture.png', asked)).bytes.length) } catch (error) { assert.equal(error.code, 'notes_hidden'); return false } }
+  assert.deepEqual([await opens(signer), await opens(visitor)], [true, true])
+  hides = true
+  assert.deepEqual([await opens(signer), await opens(visitor)], [true, false])
+  // once the slate is not theirs to open by themselves they are read as anybody
+  delete w.access.pub.ana
+  assert.equal(await opens(signer), false)
 })
 
 test('of a student who signed off, someone outside the team is given listed fields only: one added to the record later stays out', async () => {

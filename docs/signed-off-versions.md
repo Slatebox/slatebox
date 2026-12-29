@@ -96,6 +96,11 @@ The API and agents read the same answers: `ownChange` is `yes`, `no` or `unconfi
 `statement` holds the reviewer's words. `selfReview` is true only for `yes`; false does not mean no.
 The PDF, the check page and the evidence bundle say the same.
 
+A board can hide notes until it is answered. They are part of the version all the same, so **Mark as
+reviewed** says when some are still hidden. If they were hidden from the person who signed, the record
+says so (`notesHidden` in the API). People who can edit the slate see such notes marked, so nothing
+counts as hidden from them. Older records don't say it either way.
+
 ## Versions
 
 **Versions** (slate menu › **Versions and sign-off**) lists the signed-off versions, newest first. Everyone who can open

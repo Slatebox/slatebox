@@ -784,6 +784,8 @@ declare namespace slatebox.attestations {
     ownChange?: "yes" | "no" | "unconfirmed";
     /** The reviewer's own statement that they made no changes. Theirs, not checked by Slatebox; it never makes ownChange no. */
     statement?: string;
+    /** Whether a board on the slate hid notes from the person who signed off at that moment. Left out on older records: not known. */
+    notesHidden?: boolean;
     entryHash?: string;
     chain?: string;
     previous?: string;
@@ -895,6 +897,8 @@ declare namespace slatebox.attestations {
       ownChange?: "yes" | "no" | "unconfirmed";
       /** The reviewer's own statement that they made no changes. Theirs, not checked by Slatebox; it never makes ownChange no. */
       statement?: string;
+      /** Whether a board on the slate hid notes from the person who signed off at that moment. Left out on older records: not known. */
+      notesHidden?: boolean;
       entryHash?: string;
       chain?: string;
       previous?: string;

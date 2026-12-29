@@ -44,7 +44,7 @@ const MUTATIONS = [
   ['project-link-same-as-slate', 'server/actions/slate-access.mjs', 'inPage: byProjectLink && ctx.inPage === true', 'inPage: false'],
   ['project-link-same-as-slate', 'server/actions/slate-security.mjs', '{ inPage: inPage === true }', '{ inPage: true }'],
   ['project-link-same-as-slate', 'server/actions/slate-diagram-import.mjs', '  if (checked.byLink) throw ownRightRequired()\n', ''],
-  ['attestations', 'server/attestations/core.mjs', 'if (!row.slateDeleted && await heldBack({ canEdit: own?.canEdit === true, slate: { shareId: row.shareId } })) throw', 'if (false) throw'],
+  ['attestations', 'server/attestations/core.mjs', 'if (!row.slateDeleted && !sawItAll(own?.canRead ? by : null, row) && await heldBack({ canEdit: own?.canEdit === true, slate: { shareId: row.shareId } })) throw', 'if (false) throw'],
   ['project-link-same-as-slate', 'server/attestations/core.mjs', "${page ? '|page' : ''}", ''],
   ['project-link-same-as-slate', 'server/actions/slate-update-settings.mjs', 'inPage: ctx.inPage === true', 'inPage: false'],
   ['project-link-same-as-slate', 'server/vendor-icon-credits.js', ', true, null, { inPage: true }', ''],

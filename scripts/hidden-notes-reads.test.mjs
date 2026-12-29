@@ -299,6 +299,55 @@ test('who may sign a slate off reads before they do that its board still hides n
   try { assert.deepEqual([await says(), await asks()], [[null, null, null], undefined]) } finally { await seedAgain(); await db.pendingCards.deleteMany({}) }
 })
 
+test('a sign-off keeps whether notes were hidden from whoever signed: every record of it says so, and only who saw all of it keeps its files', async () => {
+  const { attestations } = await import('../web/app/server/attestations/meteor.js'), { verifyPage } = await import('../web/app/server/attestations/verify-page.mjs'), { readZip } = await import('../web/app/server/diagram-import/zip.mjs')
+  const SAID = 'Some notes were hidden from the person who signed when they signed.', shareId = 'share-named', people = ['owner', 'editor', 'viewer', 'talker']
+  const sign = async (who) => (await registry.run(person(who), 'slates.attest', { shareId, note: 'Checked against the plan' }, { inPage: true })).body.attestation
+  const answered = (laneId) => db.slates.updateOne({ _id: 'named' }, { $set: { 'creative.model.workshop.cards': board.cards.map((card) => ({ ...card, laneId })) } })
+  // every way to a version's files, for one person: the list, the record, its download address, Versions, evidence, the bundle
+  const ways = async (principal, attestationId, inPage = principal.kind === 'person') => {
+    const got = async (ask) => { try { return Boolean(await ask()) } catch (error) { assert.equal(error.code, 'notes_hidden'); return false } }
+    const listed = (await registry.run(principal, 'attestations.list', { shareId }, { inPage })).body.attestations.find((row) => row.attestationId === attestationId), record = await attestations.get(principal, { attestationId }, { inPage })
+    const load = () => { const at = new URL(record.downloads['slate.json'], 'https://x.example').searchParams; return attestations.download(attestationId, 'slate.json', { expires: at.get('expires'), sig: at.get('sig'), for: at.get('for') ?? '', page: at.get('page') ?? '' }) }
+    for (const one of [listed, record]) assert.equal(Boolean(one.filesNote), !one.downloads)
+    return [listed.downloads, record.downloads, record.downloads && await load(), await got(() => attestations.content(principal, attestationId, { inPage })), await got(() => attestations.contentFor(principal, attestationId, { inPage })), await got(() => attestations.bundleFor(principal, attestationId)), await got(() => attestations.evidenceFor(principal, attestationId, { accept: ['application/zip'] }))].map(Boolean)
+  }
+  await db.auditEvents.deleteMany({}) // (the tests before took their sign-offs away again, not the log's lines about them)
+  // (what is sent to another service, the last two, waits for whoever sends it while a board hides notes)
+  const every = [true, true, true, true, true, false, false], none = Array(7).fill(false), hashes = new Set()
+  try {
+    for (const who of people) {
+      const hid = ['viewer', 'talker'].includes(who), made = await sign(who), id = made.attestationId
+      assert.equal(made.notesHidden, hid, who); assert.equal(Boolean(made.downloads), !hid, who); hashes.add(made.contentHash)
+      assert.equal((await db.slateAttestations.findOne({ _id: id })).reviewer.notesHidden, hid)
+      // the record as anyone reads it, whole or its public part, the check page, and the evidence a compliance tool is sent
+      for (const reads of [person('editor'), await token('viewer'), person('eve'), { kind: 'person', userId: null }]) {
+        const record = await attestations.get(reads, { attestationId: id }, {})
+        assert.equal(record.notesHidden, hid, who); assert.equal(verifyPage(record, { nonce: 'n' }).includes(SAID), hid, who); assert.equal(record.chainOk, true)
+      }
+      await answered('yes')
+      const zip = readZip((await attestations.evidenceFor(person('owner'), id, { accept: ['application/zip'] })).bytes), text = (name) => [...zip].find(([file]) => file.endsWith(name))[1]().toString()
+      await answered('tray')
+      assert.equal(text('README.txt').includes(SAID), hid, who); assert.equal(JSON.parse(text('record.json')).notesHidden, hid, who)
+      assert.deepEqual([await ways(person(who), id), await ways(await token(who), id)], hid ? [none, none] : [every, every], who)
+    }
+    assert.equal(hashes.size, 1, 'the version\'s own hash knows nothing of it')
+    // answered: nothing is hidden from anybody. A viewer signs, then the board is cleared again
+    await answered('yes')
+    const seen = (await sign('viewer')).attestationId, theirs = (await sign('talker')).attestationId
+    for (const id of [seen, theirs]) assert.equal((await attestations.get(person('viewer'), { attestationId: id }, { inPage: true })).notesHidden, false)
+    await answered('tray')
+    assert.deepEqual(await ways(person('viewer'), seen), every); assert.deepEqual(await ways(await token('viewer'), seen), every)
+    // nobody else's version, nobody else, and not on a record from before the mark: it does not know
+    assert.deepEqual(await ways(person('viewer'), theirs), none); assert.deepEqual(await ways(person('talker'), seen), none)
+    const row = await db.slateAttestations.findOne({ _id: seen }), { notesHidden: _mark, ...before } = row.reviewer
+    await db.slateAttestations.updateOne({ _id: seen }, { $set: { reviewer: before } })
+    const old = await attestations.get(person('viewer'), { attestationId: seen }, { inPage: true })
+    assert.ok(!('notesHidden' in old) && !verifyPage(old, { nonce: 'n' }).includes(SAID)); assert.deepEqual(await ways(person('viewer'), seen), none)
+    assert.equal(old.chainOk, false, 'the record\'s hash covers the mark: taking it out shows')
+  } finally { await seedAgain(); await db.slateAttestations.deleteMany({}) }
+})
+
 test('a signed-off version opened by its id: whole for whoever can open the slate, its public part for a stranger', async () => {
   const sources = [{ url: 'https://example.org/plan', label: 'The plan' }]
   // (the one who signs is a second editor: the owner and the first one read somebody else's)

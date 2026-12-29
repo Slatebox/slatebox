@@ -25,7 +25,7 @@ import { saysMakersWords } from '../../imports/api/common/makers-words.mjs'
 import { authorNameOf } from '../common/slate-authors.mjs'
 import { inSlateTeam } from '../common/slate-people.mjs'
 import { isStudentAccount } from '../../imports/api/common/classroom.mjs'
-import { noChangesStatement, ownChangeLines, QUESTIONS_LEFT_OUT, questionsNotice, WITHOUT_QUESTIONS } from '../../imports/api/common/sign-off-words.mjs'
+import { hiddenFromSigner, noChangesStatement, ownChangeLines, QUESTIONS_LEFT_OUT, questionsNotice, WITHOUT_QUESTIONS } from '../../imports/api/common/sign-off-words.mjs'
 import { ownQuestions } from '../rooms/drawn-questions.mjs'
 import { waitingNotes } from '../../imports/api/common/waiting-notes.mjs'
 
@@ -95,7 +95,7 @@ export function retentionDays({ cloud, settings }) {
 
 // A student who signed off, as someone outside the slate's team reads them: only what is listed here, so a field added to
 // the reviewer later stays out until someone decides that it says nothing of who they are.
-const STUDENT_SHOWN = ['ownChange', 'statement']
+const STUDENT_SHOWN = ['ownChange', 'statement', 'notesHidden']
 export const studentReviewer = (reviewer) => ({ name: 'A student', ...Object.fromEntries(STUDENT_SHOWN.filter((key) => reviewer[key] !== undefined).map((key) => [key, reviewer[key]])) })
 
 // The fields a record's hash covers: what it says, nothing the store adds after.
@@ -317,6 +317,7 @@ export function createAttestations(deps) {
       selfReview: Boolean(row.selfReview),
       ...(row.reviewer?.ownChange && { ownChange: row.reviewer.ownChange }),
       ...(row.reviewer?.statement && { statement: row.reviewer.statement }),
+      ...(typeof row.reviewer?.notesHidden === 'boolean' && { notesHidden: row.reviewer.notesHidden }),
       entryHash: row.entryHash,
       chain: row.chain,
       previous: row.previous,
@@ -371,15 +372,18 @@ export function createAttestations(deps) {
 
   // The files are the slate whole. While a board hides notes from this reader, they are for whoever may edit it
   // (deps.heldBack), in the app's page as everywhere: a page shows such a note to nobody who only reads, and a file would.
-  // Who signed the version off makes no difference: anyone in the team who can read the slate may sign.
+  // Signing a version off does not open its files by itself: anyone in the team who can read the slate may sign (sawItAll).
   const heldBack = async (access) => !access.canEdit && await deps.heldBack(access.slate)
+  // Whoever signed a version off while nothing was hidden from them has seen all of it: its files stay theirs when a board is
+  // cleared later. Only a record that says so counts: an older one does not know.
+  const sawItAll = (userId, row) => Boolean(userId) && row.reviewer?.userId === userId && row.reviewer.notesHidden === false
 
   // Someone who can open the slate may have this version's files when they may have every
   // version's, or when the version is the slate as it is now.
   // → { files } or, where only a board that hides notes now stands in between, { waits } (view says so: WORDS.notesHidden)
   async function filesFor(principal, access, row) {
     const may = await mayHaveAllFiles(principal, access) || signedAsIs(access.slate)(row)
-    const waits = may && await heldBack(access)
+    const waits = may && !sawItAll(principal?.userId, row) && await heldBack(access)
     return { files: may && !waits, waits }
   }
 
@@ -476,6 +480,8 @@ export function createAttestations(deps) {
     if (leave && input.withoutQuestions !== true) throw problem(409, 'questions_left_out', WORDS.questionsLeftOut)
     if (canonical.bytes > CONTENT_MAX_BYTES) throw problem(413, 'payload_too_large', WORDS.tooLarge)
     const sources = sourcesOf(slate, input.sources || [])
+    // Whether a board hides notes from this person as they sign, by the slate that is frozen here. In doubt they were hidden.
+    const notesHidden = await heldBack(access).catch(() => true)
     for (let attempt = 0; attempt < 5; attempt += 1) {
       const last = await deps.store.lastForSlate(slate._id)
       const since = await changersSince(slate, last, user._id)
@@ -505,8 +511,8 @@ export function createAttestations(deps) {
         ...(leave && { leftOut: leave }),
         // Never an email address: the record's public page shows this name. ownChange (changersSince) and
         // the reviewer's own statement stand here, so the record's hash covers them, also on a server
-        // that does not know them yet. The statement is theirs: it never changes ownChange.
-        reviewer: { userId: user._id, name: authorNameOf(user), ownChange, ...(stated && { statement: noChangesStatement(seq) }) },
+        // that does not know them yet. The statement is theirs: it never changes ownChange. notesHidden stands here for the same reason.
+        reviewer: { userId: user._id, name: authorNameOf(user), ownChange, notesHidden, ...(stated && { statement: noChangesStatement(seq) }) },
         reviewedAt: at,
         note,
         sources,
@@ -537,8 +543,7 @@ export function createAttestations(deps) {
         details: { attestationId: row._id, hash: row.contentHash, revision: row.revision, selfReview: row.selfReview, ownChange, ...(row.reviewer.statement && { statedNoChanges: true }), seq: row.seq, chain: row.chain },
       })
       const [shown] = await shownRows([row], principal.userId, slate)
-      const waits = await heldBack(access)
-      return { ok: true, attestation: view(shown, { full: true, files: !waits, waits, by: principal.userId, page: inPage === true }) }
+      return { ok: true, attestation: view(shown, { full: true, files: !notesHidden, waits: notesHidden, by: principal.userId, page: inPage === true }) }
     }
     throw problem(409, 'slate_changed', 'Someone else signed off this slate at the same moment. Try again.')
   }
@@ -564,7 +569,8 @@ export function createAttestations(deps) {
     let room = LIST_READS_BYTES
     for (const [i, row] of newest.entries()) {
       const may = allFiles || asIs(row)
-      const files = may && !held
+      const waits = may && held && !sawItAll(principal?.userId, row)
+      const files = may && !waits
       let exact = canEdit || row.exactForAll === true || Boolean(principal.userId && row.reviewer?.userId === principal.userId)
       // the list is read without content: a version from before exactForAll is looked at for someone who may not have all of
       // it, the newest first and up to LIST_READS_BYTES of them; past that its own page offers the exact file (get)
@@ -572,7 +578,7 @@ export function createAttestations(deps) {
         room -= row.contentBytes
         exact = mayHaveExact({ ...row, content: (await deps.store.contentOf(row._id)) ?? null })
       }
-      shown.push(view(named[i], { full: true, files, waits: may && held, by: principal.userId, exact, page: inPage === true }))
+      shown.push(view(named[i], { full: true, files, waits, by: principal.userId, exact, page: inPage === true }))
     }
     // What a sign-off by this person would say about their own changes (Mark as reviewed offers their statement by it).
     const mine = principal?.kind === 'person' && principal.userId ? await changersSince(slate, latest, principal.userId) : null
@@ -646,6 +652,7 @@ export function createAttestations(deps) {
       `SHA-256 of slate.json: ${record.contentHash}`,
       `Check it: ${record.verifyUrl}`,
       ...ownChangeLines(record),
+      ...[hiddenFromSigner(record)].filter(Boolean),
       ...[questionsNotice(record)].filter(Boolean),
       '',
       ...(exact ? [] : [`slate.json is not in this copy. ${WORDS.editorsFile}`, 'Every other file is complete.', '']),
@@ -688,7 +695,7 @@ export function createAttestations(deps) {
       const own = user && user.isDisabled !== true ? await deps.resolveSlateForUser(row.shareId, by, { inPage: page === '1' }).catch(() => null) : null
       exact = mayHaveExact(row, { canEdit: own?.canEdit === true, userId: own?.canRead ? by : null })
       // (an address made before the board hid them opens nothing more than one asked for now)
-      if (!row.slateDeleted && await heldBack({ canEdit: own?.canEdit === true, slate: { shareId: row.shareId } })) throw problem(403, 'notes_hidden', WORDS.notesHidden)
+      if (!row.slateDeleted && !sawItAll(own?.canRead ? by : null, row) && await heldBack({ canEdit: own?.canEdit === true, slate: { shareId: row.shareId } })) throw problem(403, 'notes_hidden', WORDS.notesHidden)
     }
     return { bytes: await fileBytes(row, file, by, { exact }), type: FILES[file].type, fileName: fileName(row, file) }
   }

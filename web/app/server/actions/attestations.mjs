@@ -27,6 +27,7 @@ const record = {
     selfReview: { type: 'boolean', description: 'The save log names the person who signed off among those who changed the slate since its last sign-off. false does not prove they made no change: read ownChange.' },
     ownChange: { type: 'string', enum: ['yes', 'no', 'unconfirmed'], description: 'Whether the person who signed off also changed what is on the slate since its last sign-off (not who may open or copy it). no: certain. unconfirmed: the save log cannot tell, never read it as no. Absent on a record that does not say.' },
     statement: { type: 'string', description: 'The reviewer\'s own statement that they made no changes. Theirs, not checked by Slatebox; it never makes ownChange no.' },
+    notesHidden: { type: 'boolean', description: 'Whether a board on the slate hid notes from the person who signed off at that moment. Left out on older records: not known.' },
     entryHash: hash,
     chain: hash,
     previous: hash,

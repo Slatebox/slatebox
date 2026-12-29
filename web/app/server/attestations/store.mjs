@@ -5,7 +5,7 @@
 // sign-offs at once cannot both take the head of the chain.
 //
 //   slateAttestations { _id, slateId, shareId, orgId?, seq, revision, canonicalVersion, contentHash,
-//                       contentBytes, reviewer { userId, name, ownChange?, statement? }, reviewedAt, note, sources, selfReview,
+//                       contentBytes, reviewer { userId, name, ownChange?, statement?, notesHidden? }, reviewedAt, note, sources, selfReview,
 //                       changedBy, imported?, previous, entryHash, chain, name, content, expiresAt?,
 //                       slateDeleted?, recordVersion?, previousExpiresAt?, publicAtSignOff?, exactForAll?, byStudent?, placeHash? }
 //   attestationKeys   { _id: 'downloads', key }   the key download addresses are signed with

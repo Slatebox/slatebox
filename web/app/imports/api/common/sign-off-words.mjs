@@ -27,6 +27,11 @@ export const STILL_HIDDEN = "This slate still hides some notes. They're part of 
 /** For the slate as it would be signed now (attestations.list current): the sentence, or null. */
 export const hiddenNotice = (current) => (current?.hidesNotes ? STILL_HIDDEN : null)
 
+// What a record says when it was so for the person who signed. notesHidden: true or false on a record that knows, absent on an
+// older one, which says nothing either way.
+export const HIDDEN_FROM_SIGNER = 'Some notes were hidden from the person who signed when they signed.'
+export const hiddenFromSigner = (attestation) => (attestation?.notesHidden === true ? HIDDEN_FROM_SIGNER : null)
+
 // Questions people sent from their phones are left out of what is signed (server/attestations/canonical.mjs): the record
 // says how many. Said before someone signs, and wherever the record is shown.
 export const WITHOUT_QUESTIONS = 2

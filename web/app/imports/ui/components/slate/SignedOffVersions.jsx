@@ -20,7 +20,7 @@ import ContentCopy from '@mui/icons-material/ContentCopy'
 import EnterpriseSlot from '../../common/EnterpriseSlot'
 import ImportedFrom from './ImportedFrom'
 import ReasonHint from '../selfhost/ReasonHint'
-import { OWN_CHANGE_NO_CHIP, OWN_CHANGE_UNCONFIRMED_CHIP, STATEMENT_NOTE, ownChangeWords, questionsNotice, saversWords, selfReviewTooltip } from '/imports/api/common/sign-off-words.mjs'
+import { OWN_CHANGE_NO_CHIP, OWN_CHANGE_UNCONFIRMED_CHIP, STATEMENT_NOTE, hiddenFromSigner, ownChangeWords, questionsNotice, saversWords, selfReviewTooltip } from '/imports/api/common/sign-off-words.mjs'
 
 const when = (iso) => new Date(iso).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })
 
@@ -154,6 +154,7 @@ export default function SignedOffVersions({ shareId, open, canRestore, onRestore
               )}
               {canRestore && !item.slateDeleted && <Button size="small" onClick={() => restore(item.attestationId)}>Restore</Button>}
             </Stack>
+            {hiddenFromSigner(item) && <Typography variant="body2" sx={{ mt: 1 }} data-hidden-from-signer="">{hiddenFromSigner(item)}</Typography>}
             {item.filesNote && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>{item.filesNote}</Typography>}
             {item.downloads && !item.downloads['slate.json'] && (
               <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>The full file is available to people who can edit the slate.</Typography>
