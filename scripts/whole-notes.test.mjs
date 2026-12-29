@@ -96,13 +96,17 @@ test('the notes of one design go or stay together', () => {
 const cell = (c, r, more) => note(`t${c}${r}`, c * 220, r * 90, 200, 70, { letters: 20, ...more }), cells = [0, 1, 2].flatMap((c) => [0, 1, 2].map((r) => cell(c, r)))
 const first = { box: { x: 0, y: 0, width: 200, height: 250 } }
 
+// (another step has the whole table, so all of it is part of the presentation)
+const everything = { box: { x: 0, y: 0, width: 640, height: 250 } }
+const whole = (one, list) => list.filter((each) => !(one.step.hide ?? []).includes(each.id) && !one.out.has(each.id) && onPage(one.page, each) === 'whole').map(({ id }) => id).sort()
+
 test('a page steps back until the whole table is on it, when its words can still be read; else only the step\'s own part stays', () => {
-  const [near] = wholePages([first], cells, { pageOf })
+  const [near] = wholePages([first, everything], cells, { pageOf })
   assert.ok(cells.some((one) => onPage(pageOf(first), one) === 'cut'), 'the case is there')
   assert.ok(near.back && near.out.size === 0 && cells.every((one) => onPage(near.page, one) === 'whole'))
   assert.ok(20 / near.page.frame.height >= SMALLEST_LETTERS)
   assert.deepEqual([smallestOf(20, null), smallestOf(20, [{ fontSize: 9 }, null, { weight: 'bold' }])], [20, 9])
-  const small = cells.map((one) => ({ ...one, letters: 7 })), [far] = wholePages([first], small, { pageOf })
+  const small = cells.map((one) => ({ ...one, letters: 7 })), [far] = wholePages([first, everything], small, { pageOf })
   assert.equal(far.back, false)
   assert.deepEqual([...far.out].sort(), small.filter((one) => one.id[1] !== '0' && onPage(far.page, one) !== 'off').map(({ id }) => id).sort())
   // a cover fills its page from edge to edge: it does not step back
@@ -116,11 +120,25 @@ test('a note the step shows that is higher than its step knew (its words grew it
   assert.ok(pages.length === 1 && pages[0].back && pages[0].out.size === 0 && onPage(pages[0].page, grown) === 'whole')
 })
 
+test('a page that steps back brings nothing in that no step showed: that note alone is left out, not its group', () => {
+  // (the second column is mostly on the page, the third is off it and no other step has it)
+  const [one, ...more] = wholePages([first], cells, { pageOf })
+  assert.ok(one.back && more.length === 0)
+  assert.deepEqual(whole(one, cells), cells.filter(({ id }) => id[1] !== '2').map(({ id }) => id).sort())
+  // one that only peeked in, in the same group
+  const near = [cell(0, 0), cell(1, 0), note('peek', 0, 160, 200, 200, { letters: 20 })], of = { box: { x: 0, y: 0, width: 200, height: 70 } }, at = (step) => (step === of ? { frame: { x: -20, y: -20, width: 400, height: 225 }, roll: 0 } : pageOf(step))
+  assert.ok(partShown(at(of), near[1]) > 0.5 && partShown(at(of), near[2]) > 0 && partShown(at(of), near[2]) < 0.5, 'the case is there')
+  assert.deepEqual(whole(wholePages([of], near, { pageOf: at })[0], near), ['t00', 't10'])
+  // the ground a shown note lies on stays, however little of it is on the page
+  const shot = note('shot', -500, -500, 3000, 2000, { pictured: true })
+  assert.ok(!wholePages([first], [shot, cell(0, 0)], { pageOf })[0].out.has('shot'))
+})
+
 test('nothing is cut, but the last column stands beyond the page: that is no whole table either', () => {
   const beside = { box: { x: 0, y: 0, width: 200, height: 70 } }, at = (one) => (one === beside ? { frame: { x: -10, y: -90, width: 440, height: 247.5 }, roll: 0 } : pageOf(one))
   const wide = [cell(0, 0), cell(1, 0), cell(2, 0)], shown = wide.map((one) => onPage(at(beside), one))
   assert.deepEqual(shown, ['whole', 'whole', 'off'], 'the case is there')
-  const [one] = wholePages([beside], wide, { pageOf: at })
+  const [one] = wholePages([beside, everything], wide, { pageOf: at })
   assert.ok(one.back && wide.every((each) => onPage(one.page, each) === 'whole'))
 })
 
@@ -144,8 +162,7 @@ test('how much of a note a page shows', () => {
 })
 
 // the step shows its first column; the second stands `x` further, on a page that ends at 358
-const beside = (x) => cells.map((one) => ({ ...one, letters: 7, x: one.x + (one.id[1] === '0' ? 0 : x - 220) }))
-const whole = (one, list) => list.filter((each) => !(one.step.hide ?? []).includes(each.id) && !one.out.has(each.id) && onPage(one.page, each) === 'whole').map(({ id }) => id).sort()
+const beside = (x) => cells.map((one) => ({ ...one, letters: 5, x: one.x + (one.id[1] === '0' ? 0 : x - 220) }))
 
 test('a neighbor that only peeked in has no page: the presentation ends as its presenter ended it', () => {
   assert.equal(wholePages([first], beside(300), { pageOf }).length, 1)
@@ -184,19 +201,22 @@ function pagesCut(slate, steps) {
   const notes = notesOf(slate), x = Math.min(...notes.map((n) => n.x)), y = Math.min(...notes.map((n) => n.y)), lines = slate.nodes.flatMap(({ relationships }) => (relationships?.associations ?? []).map(({ parentId, childId }) => ({ from: parentId, to: childId })))
   const whole = { x, y, width: Math.max(...notes.map((n) => n.x + n.width)) - x, height: Math.max(...notes.map((n) => n.y + n.height)) - y }
   const flat = steps.filter(({ lift }) => !lift), pageOf = (one) => slidePage(one, whole), pages = wholePages(flat, notes, { pageOf, lines }), groups = groupsOf(notes, { lines, made: flat.map(({ own }) => own) })
-  const seen = { pages: flat.length, more: pages.length - flat.length, was: 0, half: [], part: [], lost: [], changed: 0, back: 0 }, stands = new Set(), once = new Set()
+  // (what no step showed at least half of is no part of the presentation: it stands on no page)
+  const half = (n) => flat.some((one) => !(one.hide ?? []).map(String).includes(n.id) && partShown(pageOf(one), n) >= 0.5)
+  const seen = { pages: flat.length, more: pages.length - flat.length, was: 0, half: [], part: [], lost: [], brought: [], changed: 0, back: 0 }, stands = new Set()
   for (const { step: one, page: made, out, back } of pages) {
     const hide = new Set((one.hide ?? []).map(String)), own = new Set([...(Array.isArray(one.lit) ? one.lit : []), ...(one.own ?? [])].map(String)), at = new Map(notes.map((n) => [n.id, hide.has(n.id) || out.has(n.id) ? 'off' : onPage(made, n)])), before = new Map(notes.map((n) => [n.id, hide.has(n.id) ? 'off' : onPage(pageOf(one), n)]))
     const framed = (n) => own.has(n.id) || (n.x >= one.box.x - 1 && n.y >= one.box.y - 1 && n.x + n.width <= one.box.x + one.box.width + 1 && n.y + n.height <= one.box.y + one.box.height + 1)
     if (out.size || back) seen.changed += 1
     if (back) seen.back += 1
     if (notes.some((n) => n.reads && before.get(n.id) === 'cut')) seen.was += 1
-    for (const n of notes) { if (at.get(n.id) === 'whole') stands.add(n.id); if (before.get(n.id) !== 'off') once.add(n.id) }
+    for (const n of notes) { if (at.get(n.id) === 'whole') stands.add(n.id) }
     // (a cover's picture fills its page from edge to edge: it is meant to)
     seen.half.push(...notes.filter((n) => n.reads && at.get(n.id) === 'cut' && !(one.camera.cover && n.role === 'image')).map(({ id }) => id))
-    for (const group of groups) { const all = notes.filter((n) => group.has(n.id) && !hide.has(n.id)), on = all.filter((n) => at.get(n.id) === 'whole'); if (on.length < all.length && on.some((n) => !framed(n))) seen.part.push(on.map(({ id }) => id).join(' ')) }
+    for (const group of groups) { const all = notes.filter((n) => group.has(n.id) && !hide.has(n.id) && (n.id.startsWith('sb-stage-') || half(n))), on = all.filter((n) => at.get(n.id) === 'whole'); if (on.length < all.length && on.some((n) => !framed(n))) seen.part.push(on.map(({ id }) => id).join(' ')) }
   }
-  seen.lost = notes.filter((n) => n.reads && !n.id.startsWith('sb-stage-') && once.has(n.id) && !stands.has(n.id)).map(({ id }) => id)
+  seen.brought = notes.filter((n) => n.reads && !n.id.startsWith('sb-stage-') && stands.has(n.id) && !half(n)).map(({ id }) => id)
+  seen.lost = notes.filter((n) => n.reads && !n.id.startsWith('sb-stage-') && half(n) && !stands.has(n.id)).map(({ id }) => id)
   return seen
 }
 
@@ -204,7 +224,7 @@ test('the library\'s own presentations cut none, and are as they were', () => {
   let pages = 0
   for (const content of [...CATALOG_DECKS.map((entry) => catalogDeckContent(entry, applyPlanToJSON)), ...showcasePresentations.map((entry) => showcaseContent(entry))]) {
     const { steps } = playableDeck({ deck: content.deck.deck, viewpoints: content.deck.viewpoints, slateJSON: content.slate }), seen = pagesCut(content.slate, steps)
-    assert.deepEqual([seen.was, seen.changed, seen.more, seen.part, seen.lost], [0, 0, 0, [], []], content.deck.name)
+    assert.deepEqual([seen.was, seen.changed, seen.more, seen.part, seen.lost, seen.brought], [0, 0, 0, [], [], []], content.deck.name)
     pages += seen.pages
   }
   assert.ok(pages > 150, `${pages}`)
@@ -216,12 +236,12 @@ const starters = () => [
 ]
 const worn = (slate, style, more = {}) => { const one = wearStyle(JSON.stringify(slate), style, more); return { ...one, slate: typeof one.slate === 'string' ? JSON.parse(one.slate) : one.slate } }
 
-for (const overview of [true, false]) test(`every board and plain slate we start people with, in every style${overview ? '' : ', its overview deleted'}: no half note, no part of a table, and no note without a page`, () => {
+for (const overview of [true, false]) test(`every board and plain slate we start people with, in every style${overview ? '' : ', its overview deleted'}: no half note, no part of a table, no note without a page, and none that no step showed`, () => {
   const all = { pages: 0, was: 0, back: 0, more: 0, bad: [] }
   for (const slate of starters()) for (const style of STYLE_IDS) {
     const { slate: dressed, deck } = worn(slate, style), seen = pagesCut(dressed, deck.steps.filter(({ layout }) => overview || layout !== 'overview'))
     for (const key of ['pages', 'was', 'back', 'more']) all[key] += seen[key]
-    all.bad.push(...['half', 'part', 'lost'].flatMap((key) => seen[key].map((id) => `${slate.options.name} in ${style}, ${key}: ${id}`)))
+    all.bad.push(...['half', 'part', 'lost', 'brought'].flatMap((key) => seen[key].map((id) => `${slate.options.name} in ${style}, ${key}: ${id}`)))
   }
   assert.ok(all.was > all.pages / 3 && all.back > 100, `the case is there: ${JSON.stringify({ ...all, bad: all.bad.length })}`)
   assert.equal(all.more > 0, !overview)

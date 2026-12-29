@@ -1222,7 +1222,8 @@ test('the pages of a file draw a note once, and each page is the picture it woul
   assert.ok(longer.read <= 6 * 60, `${longer.read} looks at the words of 60 notes for 24 pages`)
   assert.deepEqual(slides.pages, pages)
   const alone = []
-  for (const step of steps) { const own = []; await exportDeckFile(longSlate(60), [step], { render: async (svg, { raw }) => { if (raw) throw new Error('no looks here'); own.push(svg); return { png: await png1() } } }); alone.push(own[0]) }
+  // (drawn first, with nothing kept from another page; the other steps come along: which notes a page may show depends on them)
+  for (const step of steps) { const own = []; await exportDeckFile(longSlate(60), [step, ...steps.filter((other) => other !== step)], { render: async (svg, { raw }) => { if (raw) throw new Error('no looks here'); own.push(svg); return { png: await png1() } } }); alone.push(own[0]) }
   const drawn = (svg) => svg.slice(svg.indexOf('<g>'))
   assert.deepEqual(pages.slice(0, -1).map(drawn), alone.map(drawn))
 })

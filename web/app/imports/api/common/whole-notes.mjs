@@ -1,7 +1,7 @@
 // A page of a presentation's file shows whole notes, and whole groups. The stage dims the notes round a step, so one that ends at the
 // screen's edge is a neighbor there; on a page nothing is dimmed, half a note looked like a fault, and a table without its last column
 // like all there is. A page that would cut a neighbor steps back until its group (a board, a branch, notes that stand together) is on it
-// whole. Where words would get too small for that, the group is left out, all but what the step frames, with its lines. A note that is
+// whole, all of it that some step shows. Where words would get too small for that, the group is left out, all but what the step frames, with its lines. A note that is
 // then whole on no page has one at the end, when a step showed at least half of it: what only peeked in is no part of the presentation. What the step frames stays, and so do the shapes of a drawing (water, a floor, a street)
 // that run off a page. For the files a person makes (slatePdf.js) and the ones the server makes (slate-export.mjs).
 
@@ -147,9 +147,10 @@ function leftWith(seen, asked, stays) {
  * A step's page: { page, out: the ids of the notes it leaves out, back: whether it stepped back }. step: { box, lit?, own?, hide?, camera? };
  * notes: [{ id, x, y, width, height, turn?, reads, pictured?, letters?, chars?, down?, clear? }] in the order they are drawn, reads: it has words or a
  * picture, letters: how large its words are, chars: how many, down: where they stand ('top', 'middle', 'bottom'), clear: one sees through it;
- * pageOf(step): its page; top: the part of its height that words over it take; stay: it may not step back.
+ * pageOf(step): its page; top: the part of its height that words over it take; stay: it may not step back;
+ * unshown: the ids of notes no step shows (wholePages), which it leaves out alone, whatever their group does.
  */
-export function wholePage(step, notes, groups, { pageOf, top = 0, stay = false }) {
+export function wholePage(step, notes, groups, { pageOf, top = 0, stay = false, unshown = new Set() }) {
   const hidden = new Set((step.hide ?? []).map(String)), own = new Set([...litOf(step), ...(step.own ?? [])].map(String))
   const shown = notes.map((note, at) => ({ note, at, id: String(note.id) })).filter(({ note, id }) => !hidden.has(id) && note.width > 0 && note.height > 0)
   // (a step that frames nothing shows the whole slate)
@@ -158,13 +159,14 @@ export function wholePage(step, notes, groups, { pageOf, top = 0, stay = false }
   // What most of a note of the step lies on is its ground (a lane, a screenshot): it stays, whole or not.
   const grounds = new Set(shown.filter((one) => one.note.reads && !framed(one) && holdsAny(one, stays)).map(({ id }) => id)), isGround = (one) => grounds.has(one.id)
   const free = (one) => one.note.reads && !framed(one) && !isGround(one)
+  const alone = (one) => free(one) && unshown.has(one.id)
   const groupOf = new Map(groups.flatMap((group) => [...group].map((id) => [id, group])))
   const first = pageOf(step)
   if (!first) return null
   // Neighbors that are cut, or whole with only a part of their group: a table without its last column looks like all there is.
   const partOn = (page) => {
     const at = new Map(shown.map((one) => [one.id, onPage(page, one.note, top)]))
-    return shown.filter((one) => at.get(one.id) !== 'off' && (free(one) || isGround(one)) && (at.get(one.id) === 'cut' || [...(groupOf.get(one.id) ?? [])].some((id) => ofId.has(id) && at.get(id) !== 'whole' && !framed(ofId.get(id)))))
+    return shown.filter((one) => at.get(one.id) !== 'off' && (free(one) || isGround(one)) && !alone(one) && (at.get(one.id) === 'cut' || [...(groupOf.get(one.id) ?? [])].some((id) => ofId.has(id) && at.get(id) !== 'whole' && !framed(ofId.get(id)) && !alone(ofId.get(id)))))
   }
   const readable = (one, page) => !(one.note.letters > 0) || one.note.letters / page.frame.height >= SMALLEST_LETTERS
   // What can be read on the step's page stays readable, and the step's own words get no smaller where they are too small already.
@@ -188,17 +190,17 @@ export function wholePage(step, notes, groups, { pageOf, top = 0, stay = false }
   for (;;) {
     const next = partOn(page).find(({ id }) => !refused.has(groupOf.get(id)))
     if (!next) break
-    const group = groupOf.get(next.id) ?? new Set([next.id]), more = [...taken, ...[...group].map((id) => ofId.get(id)).filter(Boolean)]
+    const group = groupOf.get(next.id) ?? new Set([next.id]), more = [...taken, ...[...group].map((id) => ofId.get(id)).filter((one) => one && !alone(one))]
     if (!groupOf.has(next.id)) groupOf.set(next.id, group)
     const further = backFor(more)
     if (further) { page = further; taken = more } else refused.add(group)
   }
   // (what only came in as the page stepped back, too small to read, is not brought along)
-  if (page !== first) for (const one of shown) if (free(one) && !taken.some(({ id }) => id === one.id) && !readable(one, page) && onPage(page, one.note, top) !== 'off' && onPage(first, one.note, top) !== 'whole') { groupOf.set(one.id, groupOf.get(one.id) ?? new Set([one.id])); refused.add(groupOf.get(one.id)) }
+  if (page !== first) for (const one of shown) if (free(one) && !alone(one) && !taken.some(({ id }) => id === one.id) && !readable(one, page) && onPage(page, one.note, top) !== 'off' && onPage(first, one.note, top) !== 'whole') { groupOf.set(one.id, groupOf.get(one.id) ?? new Set([one.id])); refused.add(groupOf.get(one.id)) }
   const seen = shown.map((one) => ({ ...one, where: onPage(page, one.note, top) })).filter(({ where }) => where !== 'off')
   // (what stands whole on a ground that stays, stays on it)
   const onGround = (one) => one.where === 'whole' && seen.some((other) => isGround(other) && liesOn(one.note, other.note))
-  const asked = new Set(seen.filter((one) => refused.has(groupOf.get(one.id)) && free(one) && !onGround(one)).map(({ id }) => id))
+  const asked = new Set(seen.filter((one) => alone(one) || (refused.has(groupOf.get(one.id)) && free(one) && !onGround(one))).map(({ id }) => id))
   return { page, out: leftWith(seen, asked, (one) => framed(one) || isGround(one)), back: page !== first }
 }
 
@@ -215,26 +217,24 @@ function withCovered(notes, hidden) {
 /**
  * The pages of a file, one for each step that has one: [{ step, index, page, out }], and one more at the end when a note of the slate
  * stands whole on none of them though a step showed at least half of it (its index is that of no step). It has what the steps showed so,
- * and nothing else: what a presenter did not show is not brought out. pageOf(step, index), top(index): see wholePage. lines: [{ from, to }].
+ * and nothing else. What a presenter did not show is brought out by no page, also not by one that steps back. pageOf(step, index), top(index): see wholePage. lines: [{ from, to }].
  * A step with `lifted` is drawn in 3D: it does not step back, and shows what it lights.
  */
 export function wholePages(steps, notes, { pageOf, top = () => 0, lines = [], most = Infinity }) {
   const groups = groupsOf(notes, { lines, made: steps.map((step) => step.own) })
-  const pages = steps.map((step, index) => ({ step, index, ...wholePage(step, notes, groups, { pageOf: (one) => pageOf(one, index), top: top(index), stay: Boolean(step.lifted) }) })).filter(({ page }) => page)
   const made = new Set(steps.flatMap((step) => step.own ?? []).map(String)), slates = notes.filter((note) => note.reads && note.width > 0 && note.height > 0 && !made.has(String(note.id)) && !String(note.id).startsWith('sb-stage-'))
-  const hides = (step, id) => (step.hide ?? []).some((other) => String(other) === id)
-  // (on the stage: the step's own view, before its page stepped back)
-  const shows = ({ step, page, out, index }, note, whole) => {
-    const id = String(note.id)
-    if (hides(step, id)) return false
-    if (step.lifted && Array.isArray(step.lit) && step.lit.some((other) => String(other) === id)) return true
-    return whole ? !out.has(id) && onPage(page, note, top(index)) === 'whole' : partShown(pageOf(step, index), note, top(index)) >= 0.5 - 1e-6
-  }
-  const stood = new Set(slates.filter((note) => pages.some((one) => shows(one, note, true)))), shown = new Set(slates.filter((note) => pages.some((one) => shows(one, note, false))))
+  const hides = (step, id) => (step.hide ?? []).some((other) => String(other) === id), lights = (step, id) => step.lifted && litOf(step).some((other) => String(other) === id)
+  // What the presentation shows: a note that at least half of is on the stage at some step (the step's own view, before its page steps back).
+  const views = steps.map((step, index) => ({ step, view: pageOf(step, index), top: top(index) })).filter(({ view }) => view)
+  const shown = new Set(slates.filter((note) => views.some((one) => !hides(one.step, String(note.id)) && (lights(one.step, String(note.id)) || partShown(one.view, note, one.top) >= 0.5 - 1e-6))))
+  const unshown = new Set(slates.filter((note) => !shown.has(note)).map(({ id }) => String(id)))
+  const pages = steps.map((step, index) => ({ step, index, ...wholePage(step, notes, groups, { pageOf: (one) => pageOf(one, index), top: top(index), stay: Boolean(step.lifted), unshown }) })).filter(({ page }) => page)
+  const stands = ({ step, page, out, index }, note) => { const id = String(note.id); return !hides(step, id) && (lights(step, id) || (!out.has(id) && onPage(page, note, top(index)) === 'whole')) }
+  const stood = new Set(slates.filter((note) => pages.some((one) => stands(one, note))))
   if (pages.length >= most || ![...shown].some((note) => !stood.has(note))) return pages
   // (a note hidden on every step covered nothing on any)
   const always = notes.map(({ id }) => String(id)).filter((id) => made.has(id) || id.startsWith('sb-stage-') || steps.every((step) => hides(step, id)))
-  const kept = notes.filter(({ id }) => !always.includes(String(id))), hidden = withCovered(kept, slates.filter((note) => !shown.has(note)).map(({ id }) => String(id)).filter((id) => !always.includes(id)))
+  const kept = notes.filter(({ id }) => !always.includes(String(id))), hidden = withCovered(kept, [...unshown].filter((id) => !always.includes(id)))
   const on = [...shown].filter(({ id }) => !hidden.has(String(id)))
   if (!on.some((note) => !stood.has(note))) return pages
   const step = { box: around(on.map(levelBox)), camera: { fill: 0.92, roll: 0 }, hide: [...always, ...hidden] }
