@@ -67,10 +67,6 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **A diagram you bring in is easier to follow.** Fewer lines run through notes, fewer labels lie over each other, and two lines that run in
   opposite directions between the same notes are drawn as two.
 - In a class's session the panel says that typed questions are off.
-
-### Security
-
-- Security fixes: update as soon as you can.
 - **Photos are in the files you ask for in Ask Slatebox.** With the slate open, a PDF, PNG, SVG or set of slides from the Download
   card is now the same file Export makes. A design still comes as its own pages. If a file does leave something out, the card says what.
 - **Photos in editable PowerPoint files keep their shape.** A photo cropped by its note was stretched to fit it.
@@ -85,6 +81,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Text pasted from PowerPoint no longer breaks a download.** A hidden line-break character could stop an SVG or leave a PNG empty.
 - **The Export dialog lines up.** Its buttons end on one line and its two lists are the same height. A long file name stays inside
   Ask Slatebox's Download card.
+
+### Security
+
+- Security fixes: update as soon as you can.
 
 ## [2.89.0] - 2026-12-29
 
