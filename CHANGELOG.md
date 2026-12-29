@@ -36,6 +36,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 - **The trash says which presentations go with a slate:** those made from it, also by other people. Before a teacher deletes a student or
   ends a class, the window says how many go with the slates and names the teacher's own.
+- An agent can undo its own edit for three days after making it.
 
 ### Fixed
 
