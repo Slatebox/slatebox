@@ -20,7 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Added
+## [2.89.0] - 2026-12-29
+
+### Highlights
+
+#### Added
 
 - Copy notes from one slate and paste them into another.
 - **Your team's logo, by asking.** Say "put our logo on it" on a design, and the logo from your team's brand kit goes where each page has
@@ -32,7 +36,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
   you allow it, and asks you before it sends or takes back anything. The number of people at the top of the
   page no longer counts who is only invited, and everybody who joined shows as active.
 
-### Changed
+#### Changed
 
 - **Questions people send from their phones are no longer part of a signed-off version.** The results stay, as counts, and so does everything
   else a person can read on the slate, a question somebody wrote in too. "Mark as reviewed" says how many are left out before you sign, and so
@@ -45,7 +49,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - When you move a team into one you have, everybody who comes is a member of it. You read who had which role in the old team, and
   give roles on the team page.
 
-### Fixed
+#### Fixed
 
 - **A design from the library takes what you ask for the first time.** On one you had just copied, "add a line that says Doors open at 9",
   "make it A5" and about one request in four ended in a technical message and changed nothing. They work now, and a new line takes the font of
@@ -66,6 +70,57 @@ shipped early. The next release is 2.0.0, which is above both lines.
   that got none, with the reason.
 - **You see why a key wasn't removed or an icon pack wasn't made.** Before, nothing happened and no words said so.
 - **On a certificate's share picture, names in Cyrillic, Greek and Vietnamese keep the space between first and last name.**
+
+### Added
+
+- **sign-off:** questions people sent from their phones stay out of a signed-off version, and it says so before anyone signs ([c17a8530](https://github.com/Slatebox/slatebox/commit/c17a8530b34de125029fde67e63bee2b0b373131))
+- **canvas:** copy notes from one slate and paste them into another ([614eba36](https://github.com/Slatebox/slatebox/commit/614eba363b887885d8f3f606c58164adce7c20ce))
+- **design:** "put our logo on it" takes the one in the team's brand kit ([7a982882](https://github.com/Slatebox/slatebox/commit/7a98288277a792d69f6485f3137e695de5c0ceae))
+- **team:** everyone you invited shows on the team page until they answer, for people and their agents ([fcb2a037](https://github.com/Slatebox/slatebox/commit/fcb2a0371aebba565b994784ce6d60da8174fc97))
+- **team:** the link in an invitation opens that invitation, and one refused address no longer stops a list ([8fd6a80a](https://github.com/Slatebox/slatebox/commit/8fd6a80a7bfb18333d3d50d725e50a79cf04f433))
+- **team:** the invitation's page opens by the link in its mail ([5af38d66](https://github.com/Slatebox/slatebox/commit/5af38d663ea2075a6a674274f1fdde9e4f7d63e9))
+- **team-move:** the report has a heading for people who were turned off in the old team ([7216e908](https://github.com/Slatebox/slatebox/commit/7216e908c13b319b752fc57b6d3108a4c2677b3c))
+
+### Changed
+
+- **mcp:** room in describe's index: names without titles where the name says enough ([b35fae12](https://github.com/Slatebox/slatebox/commit/b35fae127d03edcf0d8d4575a875cbd4c6d440f0))
+- **mcp:** describe's index keeps the titles that say more than the name ([995c6347](https://github.com/Slatebox/slatebox/commit/995c6347d235a54a96003cb68c0dbf23b06d8c47))
+- **suggestions:** a waiting change speaks of its note as the slate shows it ([f288b53f](https://github.com/Slatebox/slatebox/commit/f288b53f934e485c0170b93d622fffa32e3ba2fd))
+- **team:** the index of the invitations' links is made once per build, with the others ([4f95cc05](https://github.com/Slatebox/slatebox/commit/4f95cc05e62833560075fb7aacf5653e522f8ae6))
+
+### Fixed
+
+- **certificates:** a certificate revoked, or a name hidden, while its file waits does not go out ([7332ee26](https://github.com/Slatebox/slatebox/commit/7332ee261f9429e72df03ca8c3e98dd8f484e51c))
+- **canvas:** a copy of notes leaves out what a board still hides, and carries a class's mark along ([3591c749](https://github.com/Slatebox/slatebox/commit/3591c749dce4b48ae89676b1d2d2924c01fabe29))
+- **canvas:** notes pasted by hand carry a class's mark too, as those copied by words do ([0b59a62b](https://github.com/Slatebox/slatebox/commit/0b59a62be6bcbb5edff3029091c60497ec4fbf3c))
+- **canvas:** a paste that waits says so and can be called off ([d8765150](https://github.com/Slatebox/slatebox/commit/d87651509b81be89bcb1d74fd7d627e07849bb6e))
+- **rooms:** the join code is in sight right after "Let people join" ([ee788106](https://github.com/Slatebox/slatebox/commit/ee788106cdff30d00bfc9735644484773b2aae9d))
+- **rooms:** the join code's window: white all round, a locked room, the keyboard ([2ee253d2](https://github.com/Slatebox/slatebox/commit/2ee253d243c4cc8f4f47c32ea5fd595f4a47e517))
+- **profile:** the reason a token can't be made comes into view ([6aa3bf2d](https://github.com/Slatebox/slatebox/commit/6aa3bf2d4ff719b3a9d6e649c38b36e30787e9f4))
+- **rooms:** the join code leaves the keyboard with whoever is typing, and keeps it after unlocking ([ae686e30](https://github.com/Slatebox/slatebox/commit/ae686e30a134b92773c613e17d1d0159ceb15114))
+- **design:** a team's logo is seen on every page, balanced and never on a figure ([fe015afe](https://github.com/Slatebox/slatebox/commit/fe015afe6db4b7344b58bf59b197dfcdaebea937))
+- **design:** a logo file picked by hand is seen on every page too ([ea9bcd7c](https://github.com/Slatebox/slatebox/commit/ea9bcd7c5c464bc76a94ef9eceb3f5dd5fd44a71))
+- **recipes:** a recipe on a repository with a dot in its name keeps its own slates ([a68ab156](https://github.com/Slatebox/slatebox/commit/a68ab1567a1c5a3e39f95f7b286fa6f001a1ff0b))
+- **boards:** Show more keeps the keyboard in the list of changes ([a7d5eec7](https://github.com/Slatebox/slatebox/commit/a7d5eec775714d111ff7e0046d770a2798e76d36))
+- **boards:** an old change opens no other card ([83299dc4](https://github.com/Slatebox/slatebox/commit/83299dc4b22bf11301888cf8a96f55166b684d7c))
+- **boards:** an old change is told as today's card only by the words the card has now ([d74b05c0](https://github.com/Slatebox/slatebox/commit/d74b05c0a0b031f244141feb8afc42606785a69b))
+- **tips:** the team's invitations have a demo in the feature library, as every agent action has ([02b084f7](https://github.com/Slatebox/slatebox/commit/02b084f75a9bc081cf6c2d8ba41bb024fd3622f4))
+- **team:** an invited person's name is read by the one rule for names ([944f4285](https://github.com/Slatebox/slatebox/commit/944f42856d5360242f240a46c673b765e0cebb17))
+- **team:** The words for the invitations' permission fit where they are read ([190c4a71](https://github.com/Slatebox/slatebox/commit/190c4a7108d2aab36bfb9b90ca0072fad151f11a))
+- **team:** The two dialogs of the team page have keys of their own ([09534909](https://github.com/Slatebox/slatebox/commit/09534909944ed3f80e91f1bd4687d90d30a7e1f4))
+- **teams:** people only invited are not counted as in the team ([1bae7fd5](https://github.com/Slatebox/slatebox/commit/1bae7fd55c95b1f5b3d642f07a836094bf78c20b))
+- **boards:** a card without words is no proof of being the same card ([54d14a9c](https://github.com/Slatebox/slatebox/commit/54d14a9ca40546e0fe86f67443d7569cd2c42169))
+- **learn:** a course assigned to an address is the person's when they confirm it ([fb48c745](https://github.com/Slatebox/slatebox/commit/fb48c7454c8ae7bb742295004f0f9c26a6cf4fdf))
+- **design:** "our logo" is the one of the team the page shows ([5ea767f9](https://github.com/Slatebox/slatebox/commit/5ea767f9aaa7d523ac8d9b8abc085ccbf1617dba))
+- **pages:** say why a key was not removed and why an icon pack was not made ([13901a66](https://github.com/Slatebox/slatebox/commit/13901a6682aacb03fe3f31e15c1e95d87bc0936e))
+- **exec:** describe finds the recipe's own sync first again ([11eb7882](https://github.com/Slatebox/slatebox/commit/11eb78828cdfcb0aadcdaddf0021263df0cd88f2))
+- **team-move:** roles stay behind when a team moves into another ([e894d8ef](https://github.com/Slatebox/slatebox/commit/e894d8ef8d9464c990fb41c101c151f283ae6497))
+- **team-move:** a place in a team that was there has no role of the old one ([4663e7f5](https://github.com/Slatebox/slatebox/commit/4663e7f57fb8d3df8821004e41f7cf55b25ac739))
+- **team-move:** the report names a role as the team page does ([22ceda04](https://github.com/Slatebox/slatebox/commit/22ceda043dee41c86e5e5e9a78c40899d9f345e1))
+- **team:** somebody who joined is active on the team page, whether or not their address is confirmed ([37917609](https://github.com/Slatebox/slatebox/commit/379176091ac34b35fd29cc9cb84f02688aa1799b))
+- **certificates:** a name in Cyrillic, Greek or Vietnamese keeps its space on a share picture ([efd90061](https://github.com/Slatebox/slatebox/commit/efd90061119b3fb473a89e18d4297f747650dea8))
+- **design:** what is said first to a design waits for the engine's design part ([ab7ed7c1](https://github.com/Slatebox/slatebox/commit/ab7ed7c1a191944a5f3de360bcce63be5daab173))
+- **design:** a slate of another team gets no logo of yours by itself ([2146ea9f](https://github.com/Slatebox/slatebox/commit/2146ea9fac7e6b51e7e789a600caa34f83291cb3))
 
 ## [2.88.1] - 2026-12-29
 
@@ -8173,7 +8228,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.88.1...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.89.0...HEAD
+[2.89.0]: https://github.com/Slatebox/slatebox/compare/v2.88.1...v2.89.0
 [2.88.1]: https://github.com/Slatebox/slatebox/compare/v2.88.0...v2.88.1
 [2.88.0]: https://github.com/Slatebox/slatebox/compare/v2.87.3...v2.88.0
 [2.87.3]: https://github.com/Slatebox/slatebox/compare/v2.87.2...v2.87.3
