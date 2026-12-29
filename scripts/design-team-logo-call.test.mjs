@@ -17,7 +17,7 @@ meteor.mock('server/common/fileStore', {
   storedFileBase: () => 'https://files.example', isStoredFileKey: () => true, storedFileKey: (url) => (String(url).startsWith('https://files.example/') ? String(url).slice(22) : null),
   readStoredObject: async (key, most) => { read.push([key, most]); return file }, readStoredFile: async () => null, readDatabaseFile: async () => null,
   newUploadKey: (userId, ext) => `u_${userId}_1.${ext}`, storeFile: async ({ key }) => { stored.push(key); return `https://files.example/${key}` },
-  storeSharedFile: async () => null, storeExport: async () => null, storeImage: async () => null, deleteStoredFile: async () => {}, storedFileCdn: () => null, listUploadsOf: async () => [], listUploadFolder: async () => [],
+  storeSharedFile: async () => null, storeExport: async () => null, storeImage: async () => null, deleteStoredFile: async () => {}, storedFileCdn: () => null, listUploadsOf: async () => [], listUploadFolder: async () => [], listPreviews: async () => [],
 })
 await import('../web/app/server/methods/canvas-conversation.js')
 const { db, Meteor } = meteor
