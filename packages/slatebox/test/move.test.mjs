@@ -27,7 +27,7 @@ const REPORT = {
 }
 
 // One fake server: the team export and move actions, and the two one-time addresses.
-function fakeServer(origin, token, { place = null, seats = {}, links = null, into = 'new_team', refuse = {}, pending = null, deviceScope = null } = {}) {
+function fakeServer(origin, token, { place = null, seats = {}, links = null, into = 'new_team', refuse = {}, pending = null, deviceScope = null, report = REPORT } = {}) {
   const state = { requests: [], uploaded: null, uploadPassphrase: null, downloadPassphrase: null, confirmed: null, discarded: [], moves: pending ? [pending] : [], deviceScope: null }
   const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
   state.handle = async (url, init = {}) => {
@@ -47,6 +47,7 @@ function fakeServer(origin, token, { place = null, seats = {}, links = null, int
       if (refuse[route]) return json(403, { error: { code: refuse[route], message: 'Refused.' } })
       if (route === 'POST /api/v1/team/export') return json(200, { downloadUrl: `https://internal.example/team-transfer/export/${'e'.repeat(43)}`, method: 'POST', expiresAt: 'x', team: { name: 'Acme' }, members: 2, slates: 2 })
       if (route === 'POST /api/v1/team/moves') {
+        if (state.moves.some((move) => move.state === 'confirming')) return json(409, { error: { code: 'move_pending', message: 'A move of yours stopped on its way live (OLD1). Confirm it again: it goes on from where it stopped.' } })
         if (state.moves.some((move) => move.state === 'pending')) return json(409, { error: { code: 'move_pending', message: 'You have a move waiting.' } })
         return json(200, { uploadUrl: `${origin}/team-transfer/move/${'m'.repeat(43)}`, method: 'POST', expiresAt: 'x', maxBytes: 2 ** 31, into })
       }
@@ -78,7 +79,7 @@ function fakeServer(origin, token, { place = null, seats = {}, links = null, int
     if (route === `POST /team-transfer/move/${'m'.repeat(43)}`) {
       state.uploaded = Buffer.from(await new Response(init.body).arrayBuffer())
       state.uploadPassphrase = Buffer.from(headers['slatebox-export-passphrase-base64'], 'base64url').toString('utf8')
-      return json(201, { importId: 'MOVE1', state: 'pending', report: REPORT, ...(place && { yourPlace: place }) })
+      return json(201, { importId: 'MOVE1', state: 'pending', report, ...(place && { yourPlace: place }) })
     }
     return json(404, { error: { code: 'unknown_route', message: route } })
   }
@@ -184,13 +185,14 @@ test('invitations: asked once at a terminal with yes by default, --no-invite and
 test('whose place becomes the mover\'s is said before the yes, and afterwards who waits, why and how to invite them', async () => {
   const env = { SLATEBOX_API_TOKEN: OWN_TOKEN, SLATEBOX_CLOUD_TOKEN: CLOUD_TOKEN }
   const place = { place: 'owner', name: 'Alice A', says: 'The slates of Alice A come to your account.' }
-  const seats = { waiting: ['Bob B (bob@acme.test): the old server never confirmed this address'], note: 'These places wait.' }
+  const seats = { waiting: ['Bob B (bob@acme.test): the old server never confirmed this address'], note: 'These places wait.', scoresWait: '1 quiz result that came for alice@acme.test waits.' }
   const w = world({ cloud: { place, seats } })
   const said = await run(w, ['migrate', '--to', 'cloud', '--from', OWN, '--no-invite'], { tty: true, input: 'y\nn\n', env })
   assert.match(said.stdout, /Your place: +The slates of Alice A come to your account\./)
   assert.equal(w.cloud.confirmed, null, 'read before anything is live')
   const done = await run(world({ cloud: { place, seats } }), ['migrate', '--to', 'cloud', '--from', OWN, '--yes'], { env })
   assert.equal(done.code, 0, done.stderr)
+  assert.match(done.stdout, /^1 quiz result that came for alice@acme\.test waits\.$/m)
   assert.match(done.stdout, /These places wait\.\n +Bob B \(bob@acme\.test\): the old server never confirmed this address\n.*slatebox migrate invite MOVE1 --email <address> --to cloud/)
 })
 
@@ -289,6 +291,30 @@ test('a move already waiting is discarded only with --replace-waiting', async ()
   const replaced = await run(w, ['migrate', '--to', 'cloud', '--from', OWN, '--yes', '--replace-waiting'], { env })
   assert.equal(replaced.code, 0, replaced.stderr)
   assert.deepEqual(w.cloud.discarded, ['OLD1'])
+})
+
+test('a move that stopped on its way live is finished, not replaced, and nothing new is sent before that', async () => {
+  const env = { SLATEBOX_API_TOKEN: OWN_TOKEN, SLATEBOX_CLOUD_TOKEN: CLOUD_TOKEN }
+  const half = { importId: 'OLD1', state: 'confirming', stopped: true, teamName: 'Acme' }
+  const w = world({ cloud: { pending: half } })
+  const asked = await run(w, ['migrate', '--to', 'cloud', '--from', OWN], { env })
+  assert.match(asked.stderr, /A move of Acme stopped on its way live on .*Finish it now\?/)
+  assert.equal(w.cloud.confirmed, null)
+  const finished = await run(w, ['migrate', '--to', 'cloud', '--from', OWN, '--yes', '--replace-waiting'], { env })
+  assert.deepEqual([w.cloud.confirmed, w.cloud.discarded, w.cloud.uploaded], [{ importId: 'OLD1', invite: false }, [], null])
+  assert.match(finished.stdout + finished.stderr, /Acme is live on .*The move from before is finished\. Nothing new was sent/s)
+  // one that is still at work is left alone
+  const busy = world({ cloud: { pending: { ...half, stopped: undefined } } })
+  const told = await run(busy, ['migrate', '--to', 'cloud', '--from', OWN, '--yes', '--replace-waiting'], { env })
+  assert.match(told.stderr, /going live on .* right now\. Wait a few minutes/)
+  assert.deepEqual([busy.cloud.confirmed, busy.cloud.discarded], [null, []])
+})
+
+test('the report names the slates whose link has to be made again', async () => {
+  const report = { ...REPORT, links: { rewritten: 0, closed: 2 }, slates: [{ name: 'Plan', linkClosed: true }, { name: 'Open' }, { name: 'Costs', linkClosed: true }] }
+  const w = world({ cloud: { report } })
+  const result = await run(w, ['migrate', '--to', 'cloud', '--from', OWN, '--yes'], { env: { SLATEBOX_API_TOKEN: OWN_TOKEN, SLATEBOX_CLOUD_TOKEN: CLOUD_TOKEN } })
+  assert.match(result.stdout + result.stderr, /2 slates arrive private: Plan, Costs\.\s+Each link had a password or an end date, or was turned off\. Make it again in the slate's Share window there\./)
 })
 
 test('export then import: a file in between, its passphrase from the environment', async () => {

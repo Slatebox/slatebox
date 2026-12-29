@@ -28,4 +28,6 @@ export default [
   ['slateTrash', { 'slate.heldOwnerId': 1 }, { sparse: true }],
   ['slatePresentations', { sourceOwnerId: 1 }, { sparse: true }],
   ['libraryItems', { sourceOwnerId: 1 }, { sparse: true }],
+  // the link to the quiz results waiting for an invited person (server/team-export/moved-results.mjs): opened without an account
+  ['users', { 'importPlaceholder.results.tokenHash': 1 }, { name: 'moved_results_link', sparse: true }],
 ]

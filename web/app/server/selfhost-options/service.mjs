@@ -139,7 +139,7 @@ export function createMoveService({
     const { userId: owner, teamId: _t, keys: _k, slateIds: _s, first: _f, sentAgain: _a, ...shown } = flow
     if (owner === userId) return shown
     const skipped = shown.verify?.skipped?.map(({ name: _n, ...row }) => row)
-    return { ...shown, other: true, signIn: null, yourPlace: null, waits: null, ...(skipped && { verify: { ...shown.verify, skipped } }) }
+    return { ...shown, other: true, signIn: null, yourPlace: null, waits: null, scoresWait: null, ...(skipped && { verify: { ...shown.verify, skipped } }) }
   }
 
   async function own(userId, flowId) {
@@ -267,7 +267,9 @@ export function createMoveService({
       ...(report?.warnings?.length && { warnings: report.warnings }),
       ...(report?.rulesSwitchedOff && { rulesSwitchedOff: report.rulesSwitchedOff }),
       ...(report?.quizzesWithoutAnswers && { quizzesWithoutAnswers: report.quizzesWithoutAnswers }),
-      ...(report?.links?.withKey && { links: { withKey: report.links.withKey } }),
+      ...(report?.quizAnswers && { quizAnswers: report.quizAnswers }),
+      ...(report?.results && { results: report.results }),
+      ...((report?.links?.withKey || report?.links?.closed) && { links: { ...(report.links.withKey && { withKey: report.links.withKey }), ...(report.links.closed && { closed: report.links.closed }) } }),
       ...(unfinished(report).length && { unfinished: unfinished(report) }),
     }
     return { ok: !importLeftOut(checked) && !toFinish(checked)?.quizzes, ...checked }
@@ -290,7 +292,10 @@ export function createMoveService({
         ticket = await cloud.startMove(token, live.keys.start)
       } catch (error) {
         if (error.code !== 'move_pending') throw error
-        const waiting = ((await cloud.listMoves(token)).moves || []).find((move) => ['pending', 'running'].includes(move.state))
+        const moves = (await cloud.listMoves(token)).moves || []
+        // one that is going live, or stopped on its way there, can't be replaced: Cloud says what can be done with it
+        if (moves.some((move) => move.state === 'confirming')) throw new MoveError('move_going_live', error.message, 409)
+        const waiting = moves.find((move) => ['pending', 'running'].includes(move.state))
         if (!waiting || !live.replaceWaiting) throw new MoveError('move_pending', `A move${waiting?.teamName ? ` of ${waiting.teamName}` : ''} is already waiting on Slatebox Cloud for that account. Replace it to start again, or finish it there.`, 409)
         await cloud.discardMove(token, waiting.importId)
         ticket = await cloud.startMove(token, randomUUID())
@@ -353,7 +358,7 @@ export function createMoveService({
         others: Math.max(0, (record.report?.people || []).filter((person) => person.email && !person.turnedOff).length - 1),
         // whose place there becomes the mover's, in Cloud's own sentence: read before Make it live
         yourPlace: !again && typeof record.yourPlace?.says === 'string' ? { place: record.yourPlace.place, says: record.yourPlace.says } : null,
-        ...(record.state === 'confirmed' && { waits: whoWaits(record.seats) }),
+        ...(record.state === 'confirmed' && { waits: whoWaits(record.seats), scoresWait: ownScores(record.seats) }),
         // (its administrator reads what was left out here; a move from before that is told by the notice)
         ...(!again && { told: true }),
         ...(record.state === 'confirmed' && { cloudUrl: cloud.origin + '/' }),
@@ -365,7 +370,7 @@ export function createMoveService({
     // Uploaded earlier (a resume after a new sign-in): Cloud says where it stands.
     const record = await cloud.getMove(token, live.importId)
     if (record.state === 'confirmed') {
-      await flows.set(flow._id, { state: 'moved', cloudUrl: cloud.origin + '/', waits: whoWaits(record.seats), updatedAt: now() })
+      await flows.set(flow._id, { state: 'moved', cloudUrl: cloud.origin + '/', waits: whoWaits(record.seats), scoresWait: ownScores(record.seats), updatedAt: now() })
       await wentLive(flow)
       return
     }
@@ -408,13 +413,16 @@ export function createMoveService({
   // who still waits for their place there, each with why, as Cloud says it (team-export/seats.mjs)
   const whoWaits = (seats) => (seats?.waiting?.length || seats?.note ? { note: String(seats.note || ''), waiting: (seats.waiting || []).filter((one) => typeof one === 'string') } : null)
 
+  // the mover's quiz results that wait for an address of theirs, in Cloud's own sentence
+  const ownScores = (seats) => (typeof seats?.scoresWait === 'string' ? seats.scoresWait : null)
+
   async function confirmSteps(flow, given) {
     const token = given || secrets.get(flow._id)?.token
     const live = await flows.get(flow._id)
     await flows.set(flow._id, { state: 'confirming', updatedAt: now() })
     const done = await cloud.confirmMove(token, live.importId, live.invite, live.keys.confirm)
     secrets.delete(flow._id)
-    await flows.set(flow._id, { state: 'moved', cloudUrl: cloud.origin + '/', invited: done?.invited || null, waits: whoWaits(done?.seats), merged: Boolean(done?.merged), updatedAt: now() })
+    await flows.set(flow._id, { state: 'moved', cloudUrl: cloud.origin + '/', invited: done?.invited || null, waits: whoWaits(done?.seats), scoresWait: ownScores(done?.seats), merged: Boolean(done?.merged), updatedAt: now() })
     await wentLive(flow)
   }
 

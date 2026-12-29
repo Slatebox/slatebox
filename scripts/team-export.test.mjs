@@ -13,7 +13,7 @@ import { gunzipSync, gzipSync } from 'node:zlib'
 import express from 'express'
 import { memoryCollection as teamCollection, memoryDb } from './team-export-store.mjs'
 import { readArchive, writeArchive } from '../web/app/server/team-export/archive.mjs'
-import { IDENTITY_FIELDS, LIMITS, NOT_IN_A_FILE, OPTION_FLAGS, OPTION_IDENTITY, SLATE_FLAGS, contentHash, matchesContentHash, switchRulesOff } from '../web/app/server/team-export/format.mjs'
+import { IDENTITY_FIELDS, LIMITS, NOT_IN_A_FILE, OPTION_FLAGS, OPTION_IDENTITY, SLATE_FLAGS, VERSION, contentHash, matchesContentHash, switchRulesOff } from '../web/app/server/team-export/format.mjs'
 import { asVisitorsPlay, changedSincePublished, keepsForVisitors, publishedNow } from '../web/app/server/methods/published-deck.mjs'
 import { createTeamExporter } from '../web/app/server/team-export/export-core.mjs'
 import { createTeamImporter, isPublicEndpoint } from '../web/app/server/team-export/import-core.mjs'
@@ -30,6 +30,7 @@ import { memoryCollection } from './sharing-test-stores.mjs'
 import { catalog } from 'slateboxjs/catalog'
 import { builtinContent } from '../web/app/server/library/builtins.mjs'
 import { createSlateSaveCore } from '../web/app/server/slate-save-core.mjs'
+import { storedDeck } from '../web/app/server/methods/hidden-decks.mjs'
 
 const appRequire = createRequire(new URL('../web/app/package.json', import.meta.url))
 appRequire('slateboxjs/workshops/behaviour')
@@ -286,9 +287,9 @@ test('the reader keeps to its limits: a gzip that expands too far and an over-lo
   await assert.rejects(lines(bomb, { limits: { ...LIMITS, totalBytes: 1024 * 1024 } }), { code: 'too_large' })
   const head = JSON.stringify({ t: 'head', format: 'slatebox-team-export', version: 2 })
   await assert.rejects(lines(gzipSync(Buffer.from(head + '\n' + 'x'.repeat(300000))), { limits: { ...LIMITS, lineBytes: 100000 } }), { code: 'too_large' })
-  await assert.rejects(lines(gzipSync(Buffer.from(JSON.stringify({ t: 'head', format: 'slatebox-team-export', version: 3 }) + '\n'))), { code: 'version_unknown' })
+  await assert.rejects(lines(gzipSync(Buffer.from(JSON.stringify({ t: 'head', format: 'slatebox-team-export', version: VERSION + 1 }) + '\n'))), { code: 'version_unknown' })
   // A newer archive than this server reads: update this server. Older than it reads: export again.
-  await assert.rejects(lines(gzipSync(Buffer.from(JSON.stringify({ t: 'head', format: 'slatebox-team-export', version: 3 }) + '\n'))), { message: /Update this server to the latest Slatebox, then import it again/ })
+  await assert.rejects(lines(gzipSync(Buffer.from(JSON.stringify({ t: 'head', format: 'slatebox-team-export', version: VERSION + 1 }) + '\n'))), { message: /Update this server to the latest Slatebox, then import it again/ })
   await assert.rejects(lines(gzipSync(Buffer.from(JSON.stringify({ t: 'head', format: 'slatebox-team-export', version: 1 }) + '\n'))), { code: 'version_too_old', message: /Export it again from an up-to-date server/ })
 })
 
@@ -1808,4 +1809,102 @@ test('an anchor locked on a line keeps its place after an import: a reader does 
   const after = validateWorkshop(held.workshop)
   assert.ok(!axisAnswerCards(after).includes(anchor.id))
   assert.equal(contentForCopy({ kind: 'component', workshop: after }).workshop.cards.find((card) => card.id === anchor.id).at, board.axis.min)
+})
+
+// ---- the lines a published talk keeps from its visitors -------------------------------------
+
+// Alice's talk while a board hides note n2: a visitor's row, and what only the server reads beside it (methods/hidden-decks.mjs).
+const HIDDEN = 'Quokka sales tripled'
+function heldTalk(world) {
+  const own = `2026/11/01/u_${world.alice}_${id17('f', 3)}.png`
+  world.files.set(own, Buffer.concat([PNG, Buffer.from('held')]))
+  const steps = (said) => [{ nodeIds: ['n1'], narrative: 'Your turn' }, { nodeIds: ['n2'], narrative: said }]
+  const layout = (said, more) => ({ nodes: [{ nodeId: 'n1', description: 'Ship it' }, { nodeId: 'n2', description: said, ...more }] })
+  Object.assign(world.db.presentations.rows.get('pr1'), {
+    viewpoints: steps(''), presentationData: layout(''),
+    heldWords: { ids: ['n2'], words: { viewpoints: steps(HIDDEN), presentationData: layout(HIDDEN, { image: `${CLOUD}/${own}` }) } },
+    beforeStyle: { id: 'look-1', style: null, direction: null, viewpoints: steps(HIDDEN), steps: steps(HIDDEN) },
+  })
+  return { steps, layout, own }
+}
+
+test('what a published talk keeps from its visitors travels in a section of its own, never in the talk', async () => {
+  const world = seed()
+  const { own } = heldTalk(world)
+  const { records } = await lines((await exportBytes(world, world.A)).bytes)
+  const of = (section) => records.filter((record) => record.t === 'doc' && record.s === section).map((record) => record.d)
+  assert.equal(JSON.stringify(of('presentations')).includes(HIDDEN), false, 'the talk itself is what a visitor reads')
+  for (const field of ['heldWords', 'beforeStyle']) assert.equal(field in of('presentations')[0], false, field)
+  assert.equal(of('heldWords').length, 1)
+  assert.deepEqual(Object.keys(of('heldWords')[0]), ['presentationId', 'heldWords', 'beforeStyle'])
+  assert.equal(of('heldWords')[0].presentationId, 'pr1')
+  const order = [...new Set(records.filter((record) => record.t === 'doc').map((record) => record.s))]
+  assert.equal(order[order.indexOf('presentations') + 1], 'heldWords')
+  assert.ok(records.some((record) => record.t === 'file' && record.d.url === `${CLOUD}/${own}`), 'a picture only those lines have comes too')
+})
+
+test('only a file with such lines is one an older server refuses; another team\'s are not counted', async () => {
+  const versionOf = async (change) => {
+    const w = transferWorld()
+    change(w)
+    const { downloadUrl } = await w.transfer.startExport(w.alice)
+    const { stream } = await w.transfer.openExport(downloadUrl.split('/').at(-1), 'a long passphrase')
+    return (await lines(await collect(stream), { passphrase: 'a long passphrase' })).records[0].version
+  }
+  assert.equal(await versionOf(() => {}), 2)
+  assert.equal(await versionOf(heldTalk), 5)
+  assert.equal(await versionOf((w) => { heldTalk(w); delete w.db.presentations.rows.get('pr1').heldWords }), 5, 'the look before a style alone')
+  assert.equal(await versionOf((w) => { heldTalk(w); w.db.presentations.rows.get('pr1').slateShareId = 'bbbb000001' }), 2)
+})
+
+test('a talk that moved keeps the lines from its visitors and has every word for its owner', async () => {
+  const world = seed()
+  const { steps, own } = heldTalk(world)
+  const { bytes } = await exportBytes(world, world.A)
+  const importer = importerFor(world)
+  const { importId, report } = await importer.importArchive(readArchive(from(bytes)), { actorUserId: world.root })
+  assert.deepEqual(report.sections.heldWords, { created: 1, skipped: 0 })
+  assert.equal(JSON.stringify(report).includes(HIDDEN), false, 'the report names no line')
+  await importer.confirm(importId, {})
+  const row = world.db.presentations.docs().find((one) => one.teamImportId === importId)
+  assert.equal(row.isPublished, true)
+  const { heldWords, beforeStyle, ...shown } = row
+  assert.equal(JSON.stringify(shown).includes(HIDDEN), false)
+  assert.deepEqual(heldWords.ids, ['n2'])
+  const whole = storedDeck(shown, heldWords)
+  assert.deepEqual(whole.viewpoints, steps(HIDDEN))
+  const { description, image } = whole.presentationData.nodes[1]
+  assert.equal(description, HIDDEN)
+  assert.ok(image.startsWith(CLOUD) && !image.includes(own), 'its picture is the one stored here')
+  assert.deepEqual(beforeStyle, { id: 'look-1', style: null, direction: null, viewpoints: steps(HIDDEN), steps: steps(HIDDEN) })
+})
+
+test('a file\'s held lines are taken only for a talk of the file, once, and only as fields of a talk', async () => {
+  const world = seed()
+  const talk = (id) => ({ t: 'doc', s: 'presentations', d: { _id: id, slateShareId: 'zzzz000001', name: 'Talk', isPublished: true } })
+  const held = (presentationId, heldWords, more = {}) => ({ t: 'doc', s: 'heldWords', d: { presentationId, ...(heldWords && { heldWords }), ...more } })
+  const fine = { ids: ['n2'], words: { name: HIDDEN } }
+  const bytes = await craft([
+    { t: 'doc', s: 'team', d: { _id: 'teamZ', name: 'Zed' } },
+    { t: 'doc', s: 'members', d: { _id: 'z1', email: 'z@zed.test', firstName: 'Zoe', roles: ['admin'], owner: true } },
+    { t: 'doc', s: 'index', d: { slates: [{ id: 'slateZ1', shareId: 'zzzz000001' }] } },
+    { t: 'doc', s: 'slates', d: { _id: 'slateZ1', shareId: 'zzzz000001', userId: 'z1', options: { name: 'Z' }, nodes: [] } },
+    ...['t1', 't2', 't3', 't4', 't5', 't6'].map(talk),
+    held('t1', { ids: ['n2'], words: { ...fine.words, isPublished: true, isPublic: true, userId: 'x', orgId: 'x', heldWords: fine, svg: '<svg/>', slateShareId: 'other' }, more: 1 }, { isPublic: true }),
+    held('t1', { ids: ['n2'], words: { name: 'again' } }),
+    held('pr1', fine), // a talk of this server, not of the file
+    held('t2', { ids: [{ other: 1 }], words: { name: 'x' } }),
+    held('t3', { ids: [], words: { name: 'x' } }),
+    held('t4', { ids: ['n2'], words: { isPublished: true } }),
+    held('t5', null, { beforeStyle: { id: ['look-1'], steps: [] } }),
+    held('t6', null),
+  ])
+  const { importId, report } = await importerFor(world).importArchive(readArchive(from(bytes)), { actorUserId: world.root })
+  assert.deepEqual(report.skipped.filter((row) => row.section === 'heldWords').map(({ id, reason }) => [id, reason]),
+    [['t1', 'duplicate'], ['pr1', 'presentation_missing'], ['t2', 'invalid'], ['t3', 'invalid'], ['t4', 'invalid'], ['t5', 'invalid'], ['t6', 'invalid']])
+  const rows = world.db.presentations.docs().filter((row) => row.teamImportId === importId)
+  assert.equal(rows.length, 6)
+  assert.deepEqual(rows.filter((row) => 'heldWords' in row || 'beforeStyle' in row).map((row) => row.heldWords), [fine])
+  for (const row of rows) assert.deepEqual([row.isPublished, row.isPublic, row.orgId === 'x'], [false, false, false])
+  assert.equal('heldWords' in world.db.presentations.rows.get('pr1'), false)
 })

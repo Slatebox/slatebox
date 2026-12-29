@@ -2,6 +2,7 @@ import { Meteor } from 'meteor/meteor'
 import { Accounts } from 'meteor/accounts-base'
 import { Email } from 'meteor/email'
 import { Organizations } from '../../imports/api/common/models'
+import { resultsLinkBeingSent } from '../team-export/moved-results-meteor'
 import { enrollAccount, firstNameOf, logoUrlFor, resetPassword, verifyEmail } from './templates.mjs'
 import { installTestAddressScreen } from './no-test-addresses.mjs'
 
@@ -46,7 +47,7 @@ export default async function setup() {
     resetPassword: async (user, url) => resetPassword({ firstName: firstNameOf(user), url, logoUrl: emailLogoUrl() }),
     // only org admins send enrollment emails
     enrollAccount: async (user, url) => enrollAccount({
-      firstName: firstNameOf(user), teamName: await teamNameOf(user), url, logoUrl: emailLogoUrl(),
+      firstName: firstNameOf(user), teamName: await teamNameOf(user), url, resultsUrl: resultsLinkBeingSent(), logoUrl: emailLogoUrl(),
     }),
   }
   // Accounts asks for the subject, then the text, then the HTML of one email: render it once

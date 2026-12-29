@@ -207,7 +207,7 @@ async function world(t, { cloudFetch, flows = memoryFlows() } = {}) {
     isServerAdmin: async (userId) => admins.has(userId),
     preflight: (userId, teamId) => self.transfer.preflight(userId, { inTeam: named(teamId) }),
     async exportStream(userId, teamId, passphrase, onEnd) {
-      const issued = await self.transfer.startExport(userId, { inTeam: stillIn(teamId) })
+      const issued = await self.transfer.startExport(userId, { inTeam: stillIn(teamId), apart: true })
       return (await self.transfer.openExport(new URL(issued.downloadUrl).pathname.split('/').pop(), passphrase, { onEnd })).stream
     },
     listSlates: (userId, teamId, options) => self.transfer.listSlates(userId, { ...options, inTeam: stillIn(teamId) }),
@@ -335,11 +335,17 @@ test('the page says whose place becomes the mover\'s before Make it live, and af
   assert.equal(moved.waits.waiting.length, 1)
   assert.match(moved.waits.waiting[0], /\(bob@acme\.test\): the old server never confirmed this address$/)
   assert.match(moved.waits.note, /^These places wait/)
+  assert.equal(moved.scoresWait, null, 'no quiz results here')
+  // and the sentence about the mover's own quiz results, as Cloud says it
+  await w.flows.set(started._id, { scoresWait: '1 quiz result waits.' })
+  assert.equal((await w.service.follow('alice', started._id)).scoresWait, '1 quiz result waits.')
   const other = await w.service.follow('carl', started._id)
-  assert.deepEqual([other.yourPlace, other.waits], [null, null])
+  assert.deepEqual([other.yourPlace, other.waits, other.scoresWait], [null, null, null])
   // the page shows both, and the way to invite one of them
   const page = readFileSync(new URL('../web/app/imports/ui/components/selfhost/MoveToCloudPanel.jsx', import.meta.url), 'utf8')
   const before = page.slice(page.indexOf("state === 'review' && ("), page.indexOf("state === 'moved' && ("))
+  assert.match(page.slice(page.indexOf("state === 'moved' && (")), /\{flow\.scoresWait && <Typography/)
+  assert.match(readFileSync(new URL('../web/app/server/selfhost-options/service.mjs', import.meta.url), 'utf8'), /scoresWait: ownScores\(done\?\.seats\), merged/)
   assert.ok(before.indexOf('flow.yourPlace.says') > 0 && before.indexOf('flow.yourPlace.says') < before.indexOf('move-confirm'))
   assert.match(page.slice(page.indexOf("state === 'moved' && (")), /<Waits flow=\{flow\} \/>/)
   assert.match(page, /npx slatebox migrate invite \{flow\.importId\} --email &lt;address&gt; --to cloud/)
@@ -505,6 +511,28 @@ test('a move is the team\'s it was started for: with another team current, nothi
   const next = await w.service.startMove('alice', { teamId: 'orgB' })
   assert.notEqual(next._id, started._id)
   assert.equal(next.team.name, 'Other')
+})
+
+test('a move that stopped on its way live on Cloud: another one is told what can be done with it, never offered to replace it, and its own page confirms it again', async (t) => {
+  const w = await world(t)
+  const first = await w.service.startMove('alice', { teamId: 'orgA' })
+  await w.cloud.approve(first.signIn.userCode)
+  await w.until(first._id, ['review'])
+  const { importId } = await w.flows.get(first._id)
+  const at = async (ago) => w.cloud.db.imports.updateOne({ _id: importId }, { $set: { state: 'confirming', updatedAt: new Date(w.clock.now() - ago) } })
+  await at(0)
+  await w.flows.set(first._id, { state: 'cancelled' })
+  const second = await w.service.startMove('alice', { teamId: 'orgA' })
+  await w.cloud.approve(second.signIn.userCode)
+  const blocked = await w.until(second._id, ['failed', 'review'])
+  assert.deepEqual([blocked.state, blocked.failure.code], ['failed', 'move_going_live'])
+  assert.match(blocked.failure.message, /going live right now .*Wait a few minutes/)
+  await w.flows.set(second._id, { state: 'cancelled' })
+  await at(3 * 60_000)
+  await w.flows.set(first._id, { state: 'review' })
+  await w.service.confirmMove('alice', first._id, { invite: false })
+  assert.equal((await w.until(first._id, ['moved', 'failed'])).state, 'moved')
+  assert.equal((await w.cloud.db.imports.findOne({ _id: importId })).state, 'confirmed')
 })
 
 test('only a team admin who administers this server can move the team', async (t) => {

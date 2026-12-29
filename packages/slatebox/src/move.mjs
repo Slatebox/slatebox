@@ -121,7 +121,7 @@ export function moveApi(ctx, server) {
       unauthorized: ' The access token is not valid there.',
       team_owner_required: ' Only the owner of your team there can move a team into it. Sign in as the owner, or as someone in no team yet.',
       team_admin_required: ' Only a team admin can export the team.',
-      move_pending: ' Run again with --replace-waiting to discard that move and start over.',
+      move_pending: / live /.test(error.message || '') ? '' : ' Run again with --replace-waiting to discard that move and start over.',
       move_limit: ' Moves into a server are limited per person per day.',
       // An older server than the archive: it says so in its own words, or (servers before this
       // message) only that it does not know a section or version.
@@ -289,8 +289,14 @@ function reportLines(report = {}, into) {
       lines.push('                 Ask an agent connected there for the answers, have it set them on the moved quiz, then switch the rules on as above.')
     }
   }
+  const closed = report.links?.closed || 0
+  if (closed) {
+    const names = (report.slates || []).filter((slate) => slate.linkClosed).map((slate) => slate.name || 'Untitled slate')
+    lines.push(`  Links to make: ${plural(closed, 'slate')} ${closed === 1 ? 'arrives' : 'arrive'} private${names.length ? `: ${names.slice(0, 10).join(', ')}${names.length > 10 ? ` and ${names.length - 10} more` : ''}` : ''}.`)
+    lines.push(`                 ${closed === 1 ? 'Its link' : 'Each link'} had a password or an end date, or was turned off. Make it again in the slate's Share window there.`)
+  }
   const scores = report.sections?.results?.created || 0
-  if (scores) lines.push(`  Quiz results:  ${scores} came. Each person sees their own once they accept their invitation`)
+  if (scores) lines.push(`  Quiz results:  ${scores} came. You see your own once the team is live, everybody else theirs once they accept their invitation`)
   else if (report.results === 'needs_passphrase') lines.push('  Quiz results:  left out, because the file has no passphrase')
   else if (report.results === 'update_command') lines.push('  Quiz results:  left out, because an older slatebox command made the file. Export again with this one to bring them along')
   for (const warning of report.warnings || []) lines.push(`  ${warning}`)
@@ -313,7 +319,18 @@ async function startMove(ctx, target) {
     return await api.startMove()
   } catch (error) {
     if (error.details?.code !== 'move_pending') throw error
-    const waiting = ((await api.listMoves()).moves || []).find((move) => ['pending', 'running'].includes(move.state))
+    const moves = (await api.listMoves()).moves || []
+    // One that stopped on its way live can only be finished: that is what is asked, and nothing new is sent before it.
+    const half = moves.find((move) => move.state === 'confirming')
+    if (half) {
+      if (!half.stopped) throw new InstallError(EXIT.PRECONDITION, `A move of ${half.teamName ?? 'a team'} is going live on ${target.label} right now. Wait a few minutes, then run this again.`)
+      if (!(await agree(ctx, `A move of ${half.teamName ?? 'a team'} stopped on its way live on ${target.label}. Finish it now?`))) throw error
+      const done = await api.confirmMove(half.importId, false)
+      ctx.out.step('confirm', 'ok', `${half.teamName ?? 'The team'} is live on ${target.label}${done.merged ? ', in the team you own' : ', and you are its owner'}`)
+      ctx.out.event({ event: 'done', to: target.base, ...done })
+      throw new InstallError(EXIT.CANCELLED, 'The move from before is finished. Nothing new was sent: run this again only to move another team.')
+    }
+    const waiting = moves.find((move) => ['pending', 'running'].includes(move.state))
     if (!waiting) throw error
     const replace = ctx.flags['replace-waiting'] || (ctx.interactive && !ctx.yes && (await ctx.prompt.confirm(`A move of ${waiting.teamName ?? 'a team'} is already waiting on ${target.label}. Discard it and start again?`, { default: false })))
     if (!replace) throw error
@@ -349,6 +366,7 @@ async function moveFileTo(ctx, target, path, passphrase, { started = null } = {}
   const invite = await askInvite(ctx, record.report)
   const done = await api.confirmMove(result.importId, invite)
   ctx.out.step('confirm', 'ok', `The team is live on ${target.label}${done.merged ? ', in the team you own' : ', and you are its owner'}`)
+  if (!ctx.json && done.seats?.scoresWait) ctx.out.say(done.seats.scoresWait)
   if (!ctx.json && done.seats?.note) {
     ctx.out.say(done.seats.note)
     for (const one of done.seats.waiting || []) ctx.out.say(`  ${one}`)

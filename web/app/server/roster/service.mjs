@@ -3975,6 +3975,8 @@ export function createRosterService({ stores: allStores, io: server }) {
       if ((connection.adminUserIds || []).includes(row.userId)) await connections.updateOne({ _id: connection._id }, { $pull: { adminUserIds: row.userId } })
       if (connection.ownerUserId === row.userId) await connections.updateOne({ _id: connection._id, ownerUserId: row.userId }, { $set: { ownerUserId: null } })
     }
+    // what they took as this school's student stays the school's: after this nothing else says that they were one (team-export/export-core.mjs)
+    if (kept && row.role === 'student' && row.userId && !row.tombstone) await io.markSchoolWork?.(row.userId)
     const removed = await identities.deleteOne({ _id: row._id })
     await forgetRoles(connection, row.externalId)
     // a row already gone was recorded by whoever took it, and a tombstone's student when they were deleted

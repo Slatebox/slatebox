@@ -52,8 +52,9 @@ export const MOVE_WHAT_YOU_GET = Object.freeze([
 ])
 
 export const MOVE_WHAT_MOVES = Object.freeze([
-  'Slates and boards, versions, comments and presentations',
+  'Slates and boards, quiz answers, versions, comments and presentations',
   'People (each invited to sign in on Cloud when you say so)',
+  'Each person\'s quiz scores (only they see them)',
   'Team settings and brand kit',
   'Files and pictures, and library items (to Cloud\'s review queue)',
 ])

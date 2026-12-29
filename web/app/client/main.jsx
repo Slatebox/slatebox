@@ -112,6 +112,7 @@ const Workshops = lazy(() => import('../imports/ui/pages/DecisionWorkshopPage.js
 const OpenTip = lazy(() => import('../imports/ui/pages/OpenTip'))
 const OAuthConsent = lazy(() => import('../imports/ui/pages/OAuthConsent'))
 const DeviceSignIn = lazy(() => import('../imports/ui/pages/DeviceSignIn'))
+const TeamMoveResults = lazy(() => import('../imports/ui/pages/TeamMoveResults'))
 const TeamMoveJoin = lazy(() => import('../imports/ui/pages/TeamMoveJoin'))
 // Slatebox Classes: a student joining with a class link or a sign-in card, and the end of a Clever or ClassLink sign-in
 const ClassJoin = lazy(() => import('../imports/ui/pages/ClassJoin'))
@@ -337,6 +338,7 @@ function AppWrapper() {
           <Route path="/oauth/consent" element={<OAuthConsent />} />
           <Route path="/device" element={<DeviceSignIn />} />
           <Route path="/team-move/join" element={<TeamMoveJoin />} />
+          <Route path="/team-move/results" element={<TeamMoveResults />} />
           <Route path="/sso/done" element={<SsoDone />} />
           {/* an LMS launch (server/lti): sign in, the content picker, a teacher's class */}
           <Route path="/lti/done" element={<LtiDone />} />

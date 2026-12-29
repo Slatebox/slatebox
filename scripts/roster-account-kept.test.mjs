@@ -59,7 +59,7 @@ async function district() {
     return all.get(name)
   }
   const stores = { collection, ...Object.fromEntries(STORES.map((name) => [name, collection(name)])) }
-  const w = { stores, collection, audit: [], logged: [], steps: [], queued: [], fail: () => {}, left: [], tick: (ms) => { clock += ms }, at: () => clock }
+  const w = { stores, collection, audit: [], logged: [], steps: [], queued: [], marked: [], fail: () => {}, left: [], tick: (ms) => { clock += ms }, at: () => clock }
   const io = {
     newId: () => `id${(ids += 1)}`,
     now: () => clock,
@@ -76,6 +76,7 @@ async function district() {
     },
     readers: { csv: (bytes) => readOneRosterZip(bytes) },
     endNamedAccess: async () => {}, membershipStarting: async () => {},
+    markSchoolWork: async (userId) => { w.marked.push([userId, Boolean(await stores.identities.findOne({ userId }))]) },
     deleteAccount: removalOver(collection, { steps: w.steps, queued: w.queued, fail: (...args) => w.fail(...args), partsLeft: async () => w.left }),
   }
   await stores.users.insertOne({ _id: admin.userId, profile: { firstName: 'Pat', lastName: 'Morgan' }, emails: [] })
@@ -141,6 +142,9 @@ for (const [name, leave] of [
     assert.ok(out.unlinked >= 1)
     assert.deepEqual(await w.holds(w.teacher), EVERYTHING)
     assert.equal(await w.row('t1'), null, 'the roster lets go of them')
+    // what they took as a student is marked as the school's before the row that says so goes (scores move with a team)
+    assert.deepEqual(w.marked.filter(([userId]) => userId === w.teacher), [[w.teacher, true]])
+    assert.equal(w.marked.length, 1, 'nobody whose account goes')
     assert.equal(w.steps.filter(([, userId]) => userId === w.teacher).length, 0)
     assert.equal(w.deletions().length, out.deletedAccounts, 'an entry for each account deleted, none for the one kept')
   })

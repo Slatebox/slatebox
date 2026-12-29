@@ -234,8 +234,11 @@ export function resetPassword({ firstName, url, logoUrl }) {
   })
 }
 
+// The person's quiz results came with their team: a link to see or delete them, whatever they answer to the invitation.
+const resultsCame = (url) => (url ? [['Your quiz results from the old server came too. ', { href: url, label: 'See or delete them' }, '. You don\'t need to accept for that. If you don\'t accept within 12 months of your first invitation, they are deleted from the new server. Anyone with this link can see and delete them, so don\'t forward it.']] : [])
+
 /** Accounts enrollAccount: a team invitation (the team page, or a team import's placeholder). */
-export function enrollAccount({ firstName, teamName, url, logoUrl }) {
+export function enrollAccount({ firstName, teamName, url, resultsUrl = null, logoUrl }) {
   // A team names itself: one line, and no web address (nameInMail).
   const team = typeof teamName === 'string' ? nameInMail(teamName) || null : null
   return renderEmail({
@@ -248,14 +251,14 @@ export function enrollAccount({ firstName, teamName, url, logoUrl }) {
       'Set your password to accept the invitation.',
     ],
     cta: { label: team ? `Join ${team}` : 'Join the team', shortLabel: 'Join the team', url, textLabel: 'Accept the invitation' },
-    after: ["Not expecting this? You can ignore this email and nothing will change."],
+    after: [...resultsCame(resultsUrl), "Not expecting this? You can ignore this email and nothing will change."],
     reason: 'You got this email because a team admin invited this address to Slatebox.',
     logoUrl,
   })
 }
 
 /** A team moved here, and this address already has an account: an invitation it accepts signed in. */
-export function joinMovedTeam({ firstName, teamName, url, days, logoUrl }) {
+export function joinMovedTeam({ firstName, teamName, url, days, resultsUrl = null, logoUrl }) {
   const team = typeof teamName === 'string' ? nameInMail(teamName) || null : null
   return renderEmail({
     subject: team ? `${team} moved: join it on Slatebox` : 'Your team moved: join it on Slatebox',
@@ -267,7 +270,7 @@ export function joinMovedTeam({ firstName, teamName, url, days, logoUrl }) {
       'Sign in with this account and accept, and the slates and comments you made there become yours here.',
     ],
     cta: { label: team ? `Join ${team}` : 'Join the team', shortLabel: 'Join the team', url, textLabel: 'Accept the invitation' },
-    after: [`The link works once, for ${days} days. Nothing changes in your account until you accept. Not expecting this? Ignore this email.`],
+    after: [...resultsCame(resultsUrl), `The link works once, for ${days} days. Nothing changes in your account until you accept. Not expecting this? Ignore this email.`],
     reason: 'You got this email because the person who moved your team asked to invite you.',
     logoUrl,
   })

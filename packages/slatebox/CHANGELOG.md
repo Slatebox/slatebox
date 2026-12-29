@@ -13,6 +13,11 @@ release's highlights.
 
 ## [Unreleased]
 
+### Fixed
+
+- `migrate` and `import` finish a move that stopped on its way live, instead of offering to discard it, and the report names the slates whose
+  link has to be made again.
+
 ## [0.9.32] - 2026-12-31
 
 ### Highlights

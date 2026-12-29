@@ -16,6 +16,10 @@ The answers are never on the board. Everyone who can open a slate can read its b
 `get_slate`, exports, the library, versions), so the answers live in a separate key store that only people who can
 edit the slate read. The engine refuses a board whose answer rule holds an answer.
 
+When a team moves to another server its answers move too, only in an encrypted file: see
+[Quiz answers](team-export.md#quiz-answers). People's scores move the same way, each to its own person only; what they answered
+stays: see [Quiz results](team-export.md#quiz-results).
+
 A learner's placements are theirs alone. The board everyone sees never moves when someone takes the check.
 
 ## Making one

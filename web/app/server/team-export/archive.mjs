@@ -30,7 +30,7 @@ import {
 } from 'node:crypto'
 import { PassThrough, Readable, Transform, pipeline } from 'node:stream'
 import { createGunzip, createGzip } from 'node:zlib'
-import { FORMAT, LIMITS, OLDEST_VERSION, UPDATE_THIS_SERVER, VERSION } from './format.mjs'
+import { ANSWERS_VERSION, RESULTS_VERSION, FORMAT, LIMITS, OLDEST_VERSION, UPDATE_THIS_SERVER, VERSION } from './format.mjs'
 
 export class ArchiveError extends Error {
   constructor(code, message) {
@@ -212,6 +212,7 @@ export function publicKeyFingerprint(publicKeyDer) {
  * The archive as a readable byte stream. records: an async iterable of line objects (no head and
  * no end: this adds both). signer: { privateKey, publicKey } KeyObjects (Ed25519), or null.
  * onEnd(summary) is called with the end line once it is written.
+ * head.version: format.mjs versionFor (the oldest when not given). Quiz answers are written only encrypted.
  */
 export function writeArchive(records, { head, passphrase = null, signer = null, limits = LIMITS, onEnd, logN } = {}) {
   checkPassphrase(passphrase, { writing: true })
@@ -229,9 +230,11 @@ export function writeArchive(records, { head, passphrase = null, signer = null, 
       count += 1
       return line
     }
-    yield emit({ t: 'head', format: FORMAT, version: VERSION, ...head })
+    yield emit({ t: 'head', format: FORMAT, version: OLDEST_VERSION, ...head })
     for await (const record of records) {
       const key = record.t === 'doc' ? record.s : record.t === 'file' ? 'files' : null
+      if (key === 'quizAnswers' && (!passphrase || !(head?.version >= ANSWERS_VERSION))) throw new Error('Quiz answers are written only in an encrypted archive that says it holds them.')
+      if (key === 'results' && (!passphrase || !(head?.version >= RESULTS_VERSION))) throw new Error('Quiz results are written only in an encrypted archive that says it holds them.')
       if (key) counts[key] = (counts[key] || 0) + 1
       yield emit(record)
     }
@@ -291,7 +294,9 @@ export async function* readArchive(source, { passphrase = null, limits = LIMITS 
   const digest = createHash('sha256')
   let total = 0
   let count = 0
-  let carry = Buffer.alloc(0)
+  // the line that isn't whole yet, in the pieces it came in: joined once, when it is
+  let carry = []
+  let held = 0
   let end = null
   let head = null
   const take = (lineBytes) => {
@@ -327,15 +332,20 @@ export async function* readArchive(source, { passphrase = null, limits = LIMITS 
     for await (const chunk of gunzip) {
       total += chunk.length
       if (total > limits.totalBytes) throw new ArchiveError('too_large', 'The archive is larger than an import may be.')
-      let data = carry.length ? Buffer.concat([carry, chunk]) : chunk
+      let data = chunk
       let at
       while ((at = data.indexOf(0x0a)) !== -1) {
-        const record = take(data.subarray(0, at))
+        const line = carry.length ? Buffer.concat([...carry, data.subarray(0, at)]) : data.subarray(0, at)
+        carry = []
+        held = 0
+        const record = take(line)
         data = data.subarray(at + 1)
         if (record) yield record
       }
-      if (data.length > limits.lineBytes) throw new ArchiveError('too_large', 'One line of the archive is too long.')
-      carry = Buffer.from(data)
+      if (!data.length) continue
+      carry.push(data)
+      held += data.length
+      if (held > limits.lineBytes) throw new ArchiveError('too_large', 'One line of the archive is too long.')
     }
     if (failure) throw failure
   } catch (error) {
@@ -347,7 +357,7 @@ export async function* readArchive(source, { passphrase = null, limits = LIMITS 
     gunzip.destroy()
   }
   if (carry.length) {
-    const record = take(carry)
+    const record = take(Buffer.concat(carry))
     if (record) yield record
   }
   if (!end) throw new ArchiveError('truncated', 'The archive ends early.')

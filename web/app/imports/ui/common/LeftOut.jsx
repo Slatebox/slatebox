@@ -37,13 +37,14 @@ function Unfinished({ part: { line, names, todo } }) {
   )
 }
 
-/** What came and still needs somebody (toFinish's answer): quizzes without answers are a warning, board rules and links with a key are to know. */
+/** What came and still needs somebody (toFinish's answer): quizzes without answers are a warning; board rules, links with a key and slates that lost their link are to know. */
 export function ToFinish({ finish }) {
   if (!finish) return null
   return (
     <Alert severity={finish.quizzes ? 'warning' : 'info'} data-testid="to-finish" sx={{ '& .MuiAlert-message': { minWidth: 0, flex: 1, display: 'grid', gap: 1 } }}>
       {finish.quizzes && <Unfinished part={finish.quizzes} />}
       {finish.rules && <Unfinished part={finish.rules} />}
+      {finish.closed && <Unfinished part={finish.closed} />}
       {finish.links && <Unfinished part={finish.links} />}
     </Alert>
   )

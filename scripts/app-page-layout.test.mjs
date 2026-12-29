@@ -67,6 +67,7 @@ const LAYOUT = {
   // outside the app's frame (client/main.jsx): pads 24px as the main area does, then AppPage
   TeamMoveJoin: ['pages/TeamMoveJoin.jsx'],
   TeamInvitation: ['pages/TeamInvitation.jsx'],
+  TeamMoveResults: ['pages/TeamMoveResults.jsx'],
 }
 
 // Routed pages that are not pages of the app's own: each says why.
@@ -148,8 +149,8 @@ test('AppPage: full width, the slates pages\' edge, one rhythm; maxWidth only wh
   assert.match(page, /component="h1"/)
   // the main area around every page pads 24px; AppPage's 8px makes the 32px edge
   assert.match(ui('components/MainPaper.jsx'), /p: isOnCanvas \|\| embeddedSlate \? 0 : 3/)
-  // outside the frame the join page pads the same 24px itself
-  assert.match(ui('pages/TeamMoveJoin.jsx'), /<Box sx=\{\{ p: 3 \}\}>\s*<AppPage/)
+  // outside the frame the pages of an invitation pad the same 24px themselves
+  for (const name of ['TeamMoveJoin', 'TeamMoveResults']) assert.match(ui(`pages/${name}.jsx`), /<Box sx=\{\{ p: 3 \}\}>\s*<AppPage/)
 })
 
 test('Manage team stretches its cards across the page like Team slates\' grid', () => {

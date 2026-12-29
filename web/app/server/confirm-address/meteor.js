@@ -27,6 +27,7 @@ import { projectsCore } from '../projects/meteor'
 import { connectCore, sessionOf } from '../social-signin/connect'
 import { revokeCredentials } from '../sso/accounts.mjs'
 import { teamSsoOnly, withLiveLink } from '../sso'
+import { movedResults } from '../team-export/moved-results-meteor'
 import { bindConfirmAddress } from './host.mjs'
 import { ConfirmError, createAddressChange, createConfirmAddress, hasPassword, lower } from './core.mjs'
 
@@ -139,6 +140,7 @@ const core = createConfirmAddress({
     await projectsCore.claimInvites(user).catch((error) => log(`invitations of ${userId}: ${error?.message}`))
     // the courses assigned to the address too, now and not only at the next sign-in (learn/meteor.js)
     await learn.assignments.claim(user).catch((error) => log(`assignments of ${userId}: ${error?.message}`))
+    await movedResults.addressConfirmed(userId).catch((error) => log(`moved quiz results of ${userId}: ${error?.message}`))
   },
   async tellKept(user, address) {
     if (!verificationMailAvailable()) return

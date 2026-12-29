@@ -18,7 +18,8 @@
 // administrators' audit (audit) and listed with the imports.
 import { createHash, randomBytes } from 'node:crypto'
 import { readArchive, writeArchive, checkPassphrase, MIN_PASSPHRASE } from './archive.mjs'
-import { LIMITS } from './format.mjs'
+import { LIMITS, versionFor } from './format.mjs'
+import { answersNeedPassphrase, resultsNeedPassphrase, RESULTS_OLDER_COMMAND } from '../../imports/api/common/team-move-words.mjs'
 import { ImportError } from './import-core.mjs'
 import { addressesOf } from './seats.mjs'
 import { emailInviteRefusal } from '../sharing/sharing-refusal.mjs'
@@ -27,6 +28,8 @@ import { everyTeam } from '../teams/named-team.mjs'
 // A passphrase that is not plain ASCII cannot travel in a header as text: this header carries it
 // as base64url of its UTF-8 bytes (routes.mjs).
 export const PASSPHRASE_HEADER_BASE64 = 'Slatebox-Export-Passphrase-Base64'
+// "apart": the caller does not keep the passphrase beside the file. Without it a file holds no quiz scores (startExport).
+export const PASSPHRASE_APART = 'Slatebox-Passphrase-Kept'
 export const EXPORT_TICKET_MS = 15 * 60 * 1000
 export const IMPORT_TICKET_MS = 60 * 60 * 1000
 export const MOVE_TICKET_MS = 60 * 60 * 1000
@@ -46,10 +49,10 @@ const refused = (status, code, message) => new ImportError(status, code, message
 
 export function createTicketStore({ collection, now = Date.now, random = randomBytes }) {
   return {
-    async issue({ kind, userId, orgId = null, ttlMs }) {
+    async issue({ kind, userId, orgId = null, ttlMs, more = {} }) {
       const ticket = random(32).toString('base64url')
       const expiresAt = new Date(now() + ttlMs)
-      await collection.insertOne({ _id: hashTicket(ticket), kind, userId, orgId, createdAt: new Date(now()), expiresAt, usedAt: null })
+      await collection.insertOne({ ...more, _id: hashTicket(ticket), kind, userId, orgId, createdAt: new Date(now()), expiresAt, usedAt: null })
       return { ticket, expiresAt }
     },
     // Single use: the first request that presents the ticket takes it.
@@ -68,12 +71,13 @@ export function createTicketStore({ collection, now = Date.now, random = randomB
  * exporter, importer: export-core and import-core. tickets: createTicketStore.
  * loadUser(id) → { _id, orgId, isAnonymous, isOrgOwner, emails } | null. isTeamAdmin(user) and isServerAdmin(userId) → boolean.
  * mayOpen(userId, slateId) → whether that person may open the slate now (listSlates, openSlates; nobody may without it).
+ * mayChange(userId, slateId) → whether they may change it: only then do its quiz answers go along (openSlates).
  * signer: { privateKey, publicKey } for the archive's signature, or a function giving it. instance: { origin, name }.
  * audit(entry): one row of the administrators' audit trail ({ type, userId, ... }); movesPerDay: the daily limit.
  */
 // cloud() → whether this is Slatebox Cloud: there a mover with no confirmed address has no invitations emailed
 // (sharing/sharing-refusal.mjs emailInviteRefusal, as users.invite and invite by email).
-export function createTeamTransfer({ exporter, importer, tickets, loadUser, isTeamAdmin, isServerAdmin, slatesShut = async () => false, mayOpen = async () => false, signer = null, instance, cloud = () => false, limits = LIMITS, moveLimits = MOVE_LIMITS, movesPerDay = MOVES_PER_DAY, audit = async () => {}, now = Date.now, log = () => {} }) {
+export function createTeamTransfer({ exporter, importer, tickets, loadUser, isTeamAdmin, isServerAdmin, slatesShut = async () => false, mayOpen = async () => false, mayChange = async () => false, signer = null, instance, cloud = () => false, limits = LIMITS, moveLimits = MOVE_LIMITS, movesPerDay = MOVES_PER_DAY, audit = async () => {}, now = Date.now, log = () => {} }) {
   const auditRow = (entry) => Promise.resolve(audit(entry)).catch((error) => log('team move audit failed', { type: entry.type, error: error?.message }))
   // inTeam(current): throws unless the caller asked for this team (teams/named-team.mjs)
   async function teamAdmin(userId, { inTeam = everyTeam } = {}) {
@@ -91,11 +95,14 @@ export function createTeamTransfer({ exporter, importer, tickets, loadUser, isTe
     if (!userId || !(await isServerAdmin(userId))) throw refused(403, 'admin_required', 'Only an administrator of this server can import a team.')
   }
 
-  async function startExport(userId, { inTeam } = {}) {
+  // apart: the passphrase never lies beside the file (the app's own page, where the person types it, and this server's own
+  // move). Everyone else says so with the download (PASSPHRASE_APART, which the slatebox command sends since it keeps the two
+  // apart), or people's quiz scores are left out: an older command writes the passphrase next to the file.
+  async function startExport(userId, { inTeam, apart = false } = {}) {
     const user = await teamAdmin(userId, { inTeam })
     const summary = await exporter.preflight(user.orgId)
     if (!summary) throw refused(404, 'no_team', 'Your team was not found.')
-    const { ticket, expiresAt } = await tickets.issue({ kind: 'export', userId: user._id, orgId: user.orgId, ttlMs: EXPORT_TICKET_MS })
+    const { ticket, expiresAt } = await tickets.issue({ kind: 'export', userId: user._id, orgId: user.orgId, ttlMs: EXPORT_TICKET_MS, ...(apart && { more: { apart: true } }) })
     log('team export issued', { userId: user._id, orgId: user.orgId })
     return {
       downloadUrl: new URL('/team-transfer/export/' + ticket, instance.origin).href,
@@ -104,6 +111,11 @@ export function createTeamTransfer({ exporter, importer, tickets, loadUser, isTe
       team: summary.team,
       members: summary.members,
       slates: summary.slates,
+      quizAnswers: summary.quizAnswers || 0,
+      ...(summary.quizAnswers > 0 && { quizAnswersNote: answersNeedPassphrase(summary.quizAnswers) }),
+      results: summary.results || 0,
+      ...(summary.results > 0 && { resultsNote: resultsNeedPassphrase(summary.results) + (apart ? '' : ` ${RESULTS_OLDER_COMMAND}`) }),
+      ...(summary.staysBehind && { staysBehind: summary.staysBehind }),
       passphrase: { minLength: MIN_PASSPHRASE, field: 'passphrase', header: 'Slatebox-Export-Passphrase', headerBase64: PASSPHRASE_HEADER_BASE64 },
       limits: summary.limits,
     }
@@ -113,7 +125,7 @@ export function createTeamTransfer({ exporter, importer, tickets, loadUser, isTe
   // who left the team, or lost the role, since asking gets nothing.
   // onEnd(end): told the archive's end record ({ lines, bytes, counts }) once it is written (a move
   // from this server compares the counts with what the receiving server made: server/selfhost-options).
-  async function openExport(ticket, passphrase, { onEnd = null } = {}) {
+  async function openExport(ticket, passphrase, { onEnd = null, apart = false } = {}) {
     const record = await tickets.redeem(ticket, 'export')
     if (!record) throw refused(404, 'ticket_invalid', 'This download address is used or expired. Ask for a new export.')
     const user = await teamAdmin(record.userId)
@@ -122,8 +134,15 @@ export function createTeamTransfer({ exporter, importer, tickets, loadUser, isTe
     const team = await exporter.preflight(record.orgId)
     const skipped = []
     const stamp = new Date(now()).toISOString()
-    const stream = writeArchive(exporter.records(record.orgId, { skipped }), {
-      head: { createdAt: stamp, source: { instance: instance.origin, name: instance.name, team: team?.team?.name ?? '' }, encrypted: Boolean(passphrase), ...(exporter.classMarks && { classMarks: true }) },
+    // Quiz answers go only in an encrypted archive; the head says when they were left out for want of a passphrase.
+    const quizzes = team?.quizAnswers || 0
+    const answers = Boolean(passphrase) && quizzes > 0
+    // People's quiz results: the same, and only for a caller that keeps the passphrase apart from the file (startExport).
+    const keptApart = record.apart === true || apart === true
+    const scores = Boolean(passphrase) && keptApart && team?.results > 0
+    const noScores = !(team?.results > 0) ? 'none' : passphrase ? 'update_command' : 'needs_passphrase'
+    const stream = writeArchive(exporter.records(record.orgId, { skipped, answers, scores }), {
+      head: { version: versionFor({ quizAnswers: answers, results: scores, heldWords: team?.heldWords > 0, guardedLinks: team?.guardedLinks > 0 }), results: scores ? 'included' : noScores, quizAnswers: answers ? 'included' : quizzes ? 'needs_passphrase' : 'none', createdAt: stamp, source: { instance: instance.origin, name: instance.name, team: team?.team?.name ?? '' }, encrypted: Boolean(passphrase), ...(exporter.classMarks && { classMarks: true }) },
       passphrase: passphrase || null,
       signer: typeof signer === 'function' ? signer() : signer,
       limits,
@@ -163,8 +182,15 @@ export function createTeamTransfer({ exporter, importer, tickets, loadUser, isTe
     const open = (await mine(user, await exporter.slatesOf(user.orgId, { ids: wanted }))).map((slate) => slate._id)
     if (!open.length) throw refused(409, 'no_slates', "None of these slates is one you can open now, so nothing was sent.")
     const team = await exporter.preflight(user.orgId)
-    return writeArchive(exporter.records(user.orgId, { only: { sender: user._id, ids: open, closed: wanted.filter((id) => !open.includes(id)) } }), {
-      head: { createdAt: new Date(now()).toISOString(), source: { instance: instance.origin, name: instance.name, team: team?.team?.name ?? '' }, encrypted: true, ...(exporter.classMarks && { classMarks: true }) },
+    // these slates' quiz answers come along (this file is always encrypted); people's scores don't, for nobody comes with it
+    // but only of slates they may change: whoever may only look at a quiz isn't shown its answers here either
+    const answersOf = []
+    for (const id of open) if (await mayChange(user._id, id)) answersOf.push(id)
+    const answers = await exporter.quizzesOn(user.orgId, answersOf) > 0
+    const held = await exporter.heldOn(user.orgId, open) > 0
+    const guarded = await exporter.guardedOn(user.orgId, open) > 0
+    return writeArchive(exporter.records(user.orgId, { only: { sender: user._id, ids: open, closed: wanted.filter((id) => !open.includes(id)), answersOf }, answers }), {
+      head: { version: versionFor({ quizAnswers: answers, heldWords: held, guardedLinks: guarded }), quizAnswers: answers ? 'included' : 'none', createdAt: new Date(now()).toISOString(), source: { instance: instance.origin, name: instance.name, team: team?.team?.name ?? '' }, encrypted: true, ...(exporter.classMarks && { classMarks: true }) },
       passphrase,
       signer: typeof signer === 'function' ? signer() : signer,
       limits,
@@ -228,8 +254,16 @@ export function createTeamTransfer({ exporter, importer, tickets, loadUser, isTe
   async function startMove(userId, { inTeam = everyTeam } = {}) {
     const user = await mover(userId)
     inTeam(user.orgId)
+    // an upload whose reading stopped halfway holds nobody up
+    for (const importId of await importer.clearStopped(user._id)) await auditRow({ type: 'team-move-discarded', userId: user._id, importId, why: 'upload stopped' })
     const open = (await importer.listMoves(user._id)).find((row) => ['running', 'pending', 'confirming'].includes(row.state))
-    if (open) throw refused(409, 'move_pending', `You have a move waiting (${open._id}). Confirm or discard it first.`)
+    if (open) throw refused(409, 'move_pending', {
+      running: `The file of a move of yours is still being read (${open._id}). Wait until that is done, or discard it first.`,
+      pending: `You have a move waiting (${open._id}). Confirm or discard it first.`,
+      confirming: importer.isStopped(open)
+        ? `A move of yours stopped on its way live (${open._id}). Confirm it again: it goes on from where it stopped.`
+        : `A move of yours is going live right now (${open._id}). Wait a few minutes, then look again.`,
+    }[open.state])
     await underLimit(user)
     const { ticket, expiresAt } = await tickets.issue({ kind: 'move', userId: user._id, orgId: user.orgId || null, ttlMs: MOVE_TICKET_MS })
     log('team move issued', { userId: user._id, orgId: user.orgId || null })
@@ -277,7 +311,12 @@ export function createTeamTransfer({ exporter, importer, tickets, loadUser, isTe
   async function confirmMove(userId, importId, { invite = false } = {}) {
     const found = await ownMove(userId, importId)
     const user = await mover(userId)
-    if ((user.orgId || null) !== (found.move.intoOrgId || null)) throw refused(409, 'team_changed', 'Your team changed since this move was uploaded. Discard it and move again.')
+    // (a new team's owner may be in it already, when it stopped on its way live)
+    const theirs = found.move.intoOrgId || (found.state === 'confirming' && user.orgId === found.orgId ? found.orgId : null)
+    if ((user.orgId || null) !== theirs)
+      throw refused(409, 'team_changed', await importer.mayDiscard(found)
+        ? 'Your team changed since this move was uploaded. Discard it and move again.'
+        : 'Your team changed since this move began to go live. Go back to the team it goes into, then confirm it again.')
     if (invite) refuseInviteMail(user)
     const result = await importer.confirmMove(importId, { actor: { userId: user._id, emails: addressesOf(user) }, invite })
     log('team move confirmed', { importId, by: user._id, merged: result.merged })
@@ -298,6 +337,9 @@ export function createTeamTransfer({ exporter, importer, tickets, loadUser, isTe
     await auditRow({ type: 'team-move-invited', userId, importId, ...(email ? { outcome: result.outcome } : { sent: result.invited?.sent ?? 0 }) })
     return result
   }
+
+  // Whether a move or an import stopped on its way, so that its page and its owner know to go on with it.
+  const withStopped = (row) => (importer.isStopped(row) ? { ...row, stopped: true } : row)
 
   const asAdmin = (fn) => async (userId, ...args) => {
     await serverAdmin(userId)
@@ -329,13 +371,13 @@ export function createTeamTransfer({ exporter, importer, tickets, loadUser, isTe
         const user = await loadUser(by)
         names.set(by, (Array.isArray(user?.emails) && user.emails[0]?.address) || by)
       }
-      return rows.map((row) => (row.move ? { ...row, movedBy: names.get(row.move.actorUserId) } : row))
+      return rows.map((row) => withStopped(row.move ? { ...row, movedBy: names.get(row.move.actorUserId) } : row))
     },
     async getImport(userId, importId) {
       await serverAdmin(userId)
       const found = await importer.get(importId)
       if (!found) throw refused(404, 'not_found', 'There is no such import.')
-      return found
+      return withStopped(found)
     },
     confirmImport: asAdmin((importId, options) => importer.confirm(importId, options)),
     inviteImported: asAdmin((importId, email) => importer.inviteAddress(importId, email)),
@@ -345,11 +387,11 @@ export function createTeamTransfer({ exporter, importer, tickets, loadUser, isTe
     confirmMove,
     inviteMoved,
     async getMove(userId, importId) {
-      return withPlace(await ownMove(userId, importId), importId, await loadUser(userId))
+      return withPlace(withStopped(await ownMove(userId, importId)), importId, await loadUser(userId))
     },
     async listMoves(userId) {
       if (!userId) throw refused(403, 'forbidden', 'Sign in to see your moves.')
-      return importer.listMoves(userId)
+      return (await importer.listMoves(userId)).map(withStopped)
     },
     // Someone with an account here accepts the invitation to join a moved team (import-core acceptJoin).
     async joinMoved(userId, token) {

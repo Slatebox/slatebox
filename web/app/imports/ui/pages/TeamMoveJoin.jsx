@@ -51,6 +51,7 @@ export default function TeamMoveJoin() {
     body = (
       <AccountSection title="You joined the team" data-testid="join-done">
         <Typography>{done.teamName ? `You are in ${done.teamName} now.` : 'You are in the team now.'} Your slates and comments from the old server are yours here.</Typography>
+        {done.scoresWait && <Typography data-testid="join-scores-wait">{done.scoresWait}</Typography>}
         <AccountActions>
           {/* A full load: the open session picks up its new team at once. */}
           <Button variant="contained" component="a" href="/">Open Slatebox</Button>

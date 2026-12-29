@@ -9,8 +9,8 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { AccountActions, AccountPanel, AccountSection, FinePrint, SPACE } from '../../common/AccountLayout'
 import { callForTeam } from '../../common/page-team'
+import { STAYS_BEHIND, resultsHere } from '/imports/api/common/team-move-words.mjs'
 import { secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
-import { STAYS_BEHIND } from '/imports/api/common/team-move-words.mjs'
 
 const MIN = 12
 // The server's rule (server/team-export/archive.mjs passphraseProblem): a passphrase that starts or
@@ -70,9 +70,9 @@ export default function ExportEverything() {
     <AccountPanel>
       <AccountSection title="Export your team" data-testid="export-everything">
         <Typography>
-          Download your team as one file: every slate with its boards and smart components, recent
-          versions, comments, presentations, uploaded files, people and their roles, sharing settings, team settings,
-          your team&apos;s AI connections and the names of your API tokens. Any Slatebox server can import it,
+          Download your team as one file: every slate with its boards and smart components, quiz answers, recent
+          versions, comments, presentations, uploaded files, people and their roles, their quiz scores, sharing settings, team settings,
+          your team&apos;s AI connections and the names of your API tokens. Any up-to-date Slatebox server can import it,
           including one you run yourself.
         </Typography>
         <Box data-testid="export-stays">
@@ -88,7 +88,9 @@ export default function ExportEverything() {
         </FinePrint>
         <FinePrint>
           The file is encrypted with a passphrase you choose. Keep it safe: without it nobody, including us, can open
-          the file.
+          the file. Quiz answers and people's quiz scores are put only in an encrypted file. People taking a quiz never see
+          its answers, and the new server shows a score only to the person it belongs to. Whoever has the file and its passphrase can
+          read everyone's quiz scores and the quiz answers.
         </FinePrint>
         <Box sx={{ display: 'grid', gap: SPACE.hair, pt: SPACE.tight, width: '100%', maxWidth: 480 }}>
           <TextField
@@ -122,6 +124,9 @@ export default function ExportEverything() {
             Your download of {result.team?.name} has started: {count(result.slates, 'slate', 'slates')} and{' '}
             {count(result.members, 'person', 'people')}. Large teams take a few minutes.
           </Alert>
+        )}
+        {result && resultsHere(result.staysBehind) && (
+          <Alert severity="info" data-testid="export-results">{resultsHere(result.staysBehind)}</Alert>
         )}
         {error && <Alert severity="error">{error}</Alert>}
       </AccountSection>

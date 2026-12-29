@@ -32,7 +32,8 @@ const justInvitedSchema = { ...invitedSchema, properties: {
 // Whose place the mover took, and who waits for theirs: one line each with why (team-export/seats.mjs).
 const seatsSchema = {
   type: 'object',
-  properties: { mover: { type: ['string', 'null'] }, matched: { type: 'array', items: { type: 'string' } }, waiting: { type: 'array', items: { type: 'string' } }, note: { type: ['string', 'null'] } },
+  properties: { mover: { type: ['string', 'null'] }, matched: { type: 'array', items: { type: 'string' } }, waiting: { type: 'array', items: { type: 'string' } }, note: { type: ['string', 'null'] },
+    scoresWait: { type: 'string', description: 'Quiz results that came for an address not confirmed on the mover\'s account: how many, and until when they wait. Read it to the person.' } },
 }
 const yourPlaceSchema = {
   type: 'object',
@@ -53,6 +54,7 @@ const importSummary = {
   properties: {
     importId: { type: 'string' },
     state: { type: 'string', enum: ['running', 'pending', 'confirming', 'confirmed', 'discarding', 'discarded', 'failed'] },
+    stopped: { type: 'boolean', description: 'Its server stopped in the middle. confirming: confirm it again, it goes on from where it stopped. running: discard it and upload the file again.' },
     teamId: { type: 'string' },
     teamName: { type: 'string' },
     createdAt: { type: 'string' },
@@ -68,7 +70,7 @@ const importSummary = {
 const report = {
   type: 'object',
   description:
-    'What the import made: the team, the source (instance, team, when, and whether a key this server knows signed it), counts per section with each skip and its reason, the people (placeholders until invited), the slates with their content hashes, the files, rewritten links, board rules switched off, model connections (without keys) and the tokens to make again.',
+    'What the import made: the team, the source (instance, team, when, and whether a key this server knows signed it), counts per section with each skip and its reason, the people (placeholders until invited), the slates with their content hashes, the files, rewritten links (links.closed: slates that arrived private because their link had a password or an end date, or was turned off; slates[].linkClosed marks each, and its link is made again here), board rules switched off, model connections (without keys) and the tokens to make again.',
   properties: {
     team: { type: 'object' },
     source: { type: 'object' },
@@ -78,6 +80,9 @@ const report = {
     files: { type: 'object' },
     links: { type: 'object' },
     rulesSwitchedOff: { type: 'integer' },
+    quizzesWithoutAnswers: { type: 'integer', description: 'Graded quizzes with no answer here for some question. quizAnswers says why.' },
+    quizAnswers: { type: 'string', enum: ['included', 'needs_passphrase', 'none'], description: 'included: the archive held the quizzes\' answers. needs_passphrase: it has no passphrase, so they were left out: export again with one. none: the source had none. Absent: an older server wrote the archive and left them out; read them there (learn.getKey) and set them here (learn.setKey).' },
+    results: { type: 'string', enum: ['included', 'needs_passphrase', 'update_command', 'none'], description: 'The same for people\'s quiz results. update_command: an older slatebox command made the file, so they were left out: update it and export again. Each waits for its person, who sees it after accepting the invitation.' },
     ai: { type: 'object' },
     tokens: { type: 'array', items: { type: 'object' } },
     skipped: { type: 'array', items: { type: 'object' } },
@@ -87,6 +92,7 @@ const report = {
 const summarize = (record) => ({
   importId: record._id,
   state: record.state,
+  ...(record.stopped && { stopped: true }),
   ...(record.orgId && { teamId: record.orgId }),
   ...(record.teamName && { teamName: record.teamName }),
   ...(record.createdAt && { createdAt: new Date(record.createdAt).toISOString() }),
@@ -123,13 +129,18 @@ export const teamExport = defineAction({
       team: { type: 'object', properties: { name: { type: 'string' } } },
       members: { type: 'integer' },
       slates: { type: 'integer' },
+      quizAnswers: { type: 'integer', description: 'How many quizzes have answers. The archive holds them only when it is downloaded with a passphrase.' },
+      quizAnswersNote: { type: 'string', description: 'Tell the person this when they export without a passphrase.' },
+      results: { type: 'integer', description: 'How many submitted quiz results can move. The archive holds them only when it is downloaded with a passphrase.' },
+      resultsNote: { type: 'string', description: 'Tell the person this when they export without a passphrase.' },
+      staysBehind: { type: 'object', properties: { results: { type: 'integer' } }, description: 'Never in the archive: how many submitted quiz results stay on this server (a guest\'s, or someone\'s not in the team).' },
       passphrase: { type: 'object' },
       limits: { type: 'object' },
     },
     required: ['downloadUrl', 'method', 'expiresAt'],
   },
   tool: { name: 'export_team', title: 'Export your team', description: 'For a team admin: get a one-time download address (15 minutes) for everything the team owns as one archive (slates, boards, comments, presentations, files, people and roles; never keys or token secrets), to move the team to another Slatebox server or keep a copy. The person agrees first.' },
-  handler: (principal, _input, ctx) => ctx.deps.teamTransfer.startExport(principal.userId, { inTeam: inTeamOf(principal, ctx) }),
+  handler: (principal, _input, ctx) => ctx.deps.teamTransfer.startExport(principal.userId, { inTeam: inTeamOf(principal, ctx), apart: principal.kind === 'person' }), // apart: the app's own page, where the person types the passphrase
 })
 
 export const teamImportsStart = defineAction({

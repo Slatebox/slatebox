@@ -9,12 +9,12 @@
 import { itemMark } from '../classroom/class-mark.mjs'
 import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
-import { LIMITS, NOT_IN_A_FILE, ROSTER_STAYS, STUDENTS_STAY, canonicalJson, contentHash, nameIn, scrubSecrets, uploadKey, urlsIn } from './format.mjs'
+import { LIMITS, NOT_IN_A_FILE, ROSTER_STAYS, STUDENTS_STAY, canonicalJson, contentHash, gradedBoards, nameIn, scrubSecrets, uploadKey, urlsIn } from './format.mjs'
 import { MAX_ADDRESS, originalOf, pictureOnly } from '../../imports/api/common/design/cutout-address.mjs'
 import { decodeUseKeys } from '../methods/ai/connection-store.mjs'
 import { activeMemberships, asMemberOf, turnedOffIn, withMembers } from '../teams/memberships.mjs'
 import { isClassesTeamDoc } from '../teams/classes-team.mjs'
-import { PRESENTATION_HIDDEN, PUBLISHED_AS, SLATE_HIDDEN } from '../../imports/api/common/presentation-private.mjs'
+import { BEFORE_STYLE, HELD_WORDS, PRESENTATION_HIDDEN, PUBLISHED_AS, SLATE_HIDDEN } from '../../imports/api/common/presentation-private.mjs'
 import { markToTake, publishedAndChanged } from '../methods/published-deck.mjs'
 import { wordsPattern } from '../../imports/api/common/search-fold.mjs'
 
@@ -64,7 +64,8 @@ export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, no
       Object.defineProperty(person, 'turnedOff', { value: turnedOffIn(row, orgId), enumerable: false })
       Object.defineProperty(person, 'left', { value: !known.has(row._id), enumerable: false })
       // in other teams too: only what they made in this team travels with it (never another team's)
-      return Object.defineProperty(person, 'otherTeams', { value: activeMemberships(row).some((m) => m.orgId !== orgId), enumerable: false })
+      Object.defineProperty(person, 'otherTeams', { value: activeMemberships(row).some((m) => m.orgId !== orgId), enumerable: false })
+      return person
     })
   }
 
@@ -81,16 +82,153 @@ export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, no
     if (await db.users.findOne({ $or: [{ $and: [here, { createdByRoster: true }] }, { teams: { $elemMatch: { orgId, role: 'coteacher' } } }] }, one)) refuse(ROSTER_STAYS)
   }
 
+  /**
+   * The answers of the team's quizzes, one { slateId, boardId, answers: { [name]: { [keyRef]: answer } } } for each that
+   * has any, by the name the store keeps them under (format.mjs gradedBoards): those its board still asks
+   * for, never one kept for a question that is gone. They are on no slate (server/learn/keys.mjs). only: these slates alone.
+   */
+  async function* quizAnswers(orgId, only = null) {
+    if (!db.learnKeys) return
+    const ids = (await db.slates.find({ orgId, ...(only && { _id: { $in: only } }) }, { projection: { _id: 1 } }).toArray()).map((slate) => slate._id)
+    for (const batch of chunks(ids))
+      for await (const row of db.learnKeys.find({ _id: { $in: batch } })) {
+        const slate = await db.slates.findOne({ _id: row._id, orgId }, { projection: { creative: 1, boards: 1 } })
+        for (const { boardId, names, keyRefs } of slate ? gradedBoards(slate) : []) {
+          const answers = {}
+          for (const name of names) {
+            const kept = row.boards?.[name] || {}
+            const keys = Object.fromEntries(keyRefs.filter((ref) => Object.hasOwn(kept, ref) && kept[ref]).map((ref) => [ref, kept[ref]]))
+            if (Object.keys(keys).length) answers[name] = keys
+          }
+          if (Object.keys(answers).length) yield { slateId: row._id, boardId, answers }
+        }
+      }
+  }
+
+  /**
+   * Whose results may move, of the people given: someone in the team with an address, who can accept them on the other server.
+   * Not someone turned off, who is not asked to join there; nor someone a school lists as a student, with whatever account:
+   * a student's results stay with their school's own records.
+   */
+  async function whoseResults(people) {
+    const may = new Set(people.filter((person) => !person.turnedOff && typeof person.emails?.[0]?.address === 'string').map((person) => person._id))
+    if (db.rosterIdentities)
+      for (const batch of chunks([...may]))
+        for (const row of await db.rosterIdentities.find({ userId: { $in: batch }, role: 'student' }, { projection: { userId: 1 } }).toArray()) may.delete(row.userId)
+    return may
+  }
+
+  /**
+   * The same for the scores people brought here from the server before (moved-results.mjs), once they are theirs: moved: where
+   * each first came from, so one that arrives twice is shown once. Those nobody accepted yet stay, with the people they wait for.
+   */
+  async function* movedBefore(orgId, people) {
+    if (!db.movedResults) return
+    const may = await whoseResults(people)
+    const ids = (await db.slates.find({ orgId }, { projection: { _id: 1 } }).toArray()).map((slate) => slate._id)
+    for (const batch of chunks(ids))
+      for await (const row of db.movedResults.find({ slateId: { $in: batch }, acceptedAt: { $ne: null } }))
+        if (may.has(row.userId))
+          yield { slateId: row.slateId, boardId: row.boardId, personId: row.userId, n: row.n, score: row.score, max: row.max, via: row.via, submittedAt: row.submittedAt ?? null, moved: { key: row.key ?? null, source: row.source ?? null } }
+  }
+  async function* everyResult(orgId, people) {
+    yield* results(orgId, people)
+    yield* movedBefore(orgId, people)
+  }
+
+  /**
+   * The submitted results of the team's quizzes that can move: one record each, for the people whoseResults names and the graded
+   * boards the slates still have. The score, never what the person answered: that is theirs alone here
+   * (server/learn/attempts.mjs), and the archive is its writer's to read.
+   */
+  async function* results(orgId, people) {
+    if (!db.learnAttempts) return
+    const may = await whoseResults(people)
+    const ids = (await db.slates.find({ orgId }, { projection: { _id: 1 } }).toArray()).map((slate) => slate._id)
+    const fields = { projection: { slateId: 1, boardId: 1, userId: 1, guestId: 1, n: 1, score: 1, max: 1, via: 1, submittedAt: 1, schoolStudent: 1 } }
+    for (const batch of chunks(ids)) {
+      const graded = new Map() // slate id -> the ids of its graded boards
+      for await (const row of db.learnAttempts.find({ slateId: { $in: batch }, state: 'submitted' }, fields)) {
+        // (taken by a student of a school that has since taken them off its list: roster/service.mjs)
+        if (row.guestId || row.schoolStudent === true || !may.has(row.userId)) continue
+        if (!graded.has(row.slateId)) {
+          const slate = await db.slates.findOne({ _id: row.slateId, orgId }, { projection: { creative: 1, boards: 1 } })
+          graded.set(row.slateId, new Set(slate ? gradedBoards(slate).map((board) => board.boardId) : []))
+        }
+        if (!graded.get(row.slateId).has(row.boardId)) continue
+        yield { slateId: row.slateId, boardId: row.boardId, personId: row.userId, n: row.n, score: row.score, max: row.max, via: row.via === 'agent' ? 'agent' : 'app', submittedAt: row.submittedAt ?? null }
+      }
+    }
+  }
+
+  /**
+   * What the server alone knows of the team's talks, one { presentationId, heldWords, beforeStyle } for each that has either:
+   * the lines a published talk keeps from its visitors while a board hides the note they come from, and its look before its
+   * first style (presentation-private.mjs). A section of its own, never fields of the talk (format.mjs VERSION). Encrypted
+   * or not: the talk's slate is in the same file, with the hidden note in full.
+   */
+  async function* heldWords(shareIds) {
+    for (const batch of chunks(shareIds))
+      for await (const row of db.presentations.find({ slateShareId: { $in: batch }, $or: [{ [HELD_WORDS]: { $exists: true } }, { [BEFORE_STYLE]: { $exists: true } }] }, { projection: { [HELD_WORDS]: 1, [BEFORE_STYLE]: 1 } }))
+        if (row[HELD_WORDS] || row[BEFORE_STYLE]) yield { presentationId: row._id, ...(row[HELD_WORDS] && { [HELD_WORDS]: row[HELD_WORDS] }), ...(row[BEFORE_STYLE] && { [BEFORE_STYLE]: row[BEFORE_STYLE] }) }
+  }
+
+  /** What every export leaves here, counted: the submitted quiz results that can't move (a guest's, a school's student's, or someone's turned off or not in the team). */
+  async function staysBehind(orgId, moving) {
+    const out = { results: 0 }
+    if (!db.learnAttempts) return out
+    const ids = (await db.slates.find({ orgId }, { projection: { _id: 1 } }).toArray()).map((slate) => slate._id)
+    for (const batch of chunks(ids)) {
+      out.results += await db.learnAttempts.countDocuments({ slateId: { $in: batch }, state: 'submitted' })
+      if (db.movedResults) out.results += await db.movedResults.countDocuments({ slateId: { $in: batch } })
+    }
+    return { results: Math.max(0, out.results - moving) }
+  }
+
+  /** How many quizzes on these slates of the team have answers (null: on all of them). */
+  async function quizzesOn(orgId, slateIds = null) {
+    let n = 0
+    for await (const _quiz of quizAnswers(orgId, slateIds)) n += 1
+    return n
+  }
+
+  /** How many talks of these slates of the team keep lines from their visitors (null: of all of them). */
+  async function heldOn(orgId, slateIds = null) {
+    const shares = (await db.slates.find({ orgId, ...(slateIds && { _id: { $in: slateIds } }) }, { projection: { shareId: 1 } }).toArray()).map((slate) => slate.shareId).filter(Boolean)
+    let n = 0
+    for await (const _talk of heldWords(shares)) n += 1
+    return n
+  }
+
+  /** How many links of these slates of the team have a password or an end date (null: of all of them). */
+  async function guardedOn(orgId, slateIds = null) {
+    const ids = slateIds || (await db.slates.find({ orgId }, { projection: { _id: 1 } }).toArray()).map((slate) => slate._id)
+    let n = 0
+    for (const batch of chunks(ids)) n += await db.slateAccess.countDocuments({ slateId: { $in: batch }, type: 'unlisted', userId: null, guard: { $exists: true, $ne: null } })
+    return n
+  }
+
   /** What an export of the team holds, by section, before it is written. */
   async function preflight(orgId) {
     const team = await db.organizations.findOne({ _id: orgId }, { projection: { _id: 1, name: 1 } })
     if (!team) return null
     await refuseStudents(orgId)
     const people = await members(orgId)
+    let scores = 0
+    for await (const _result of everyResult(orgId, people)) scores += 1
     return {
       team: { name: team.name || '' },
       members: people.filter((person) => !person.left).length,
       slates: await db.slates.countDocuments({ orgId }),
+      // how many quizzes have answers: in the archive only when it is encrypted
+      quizAnswers: await quizzesOn(orgId),
+      // how many quiz results can move: the same
+      results: scores,
+      // how many talks keep lines from their visitors: what makes the file a version 5 (transfer.mjs)
+      heldWords: await heldOn(orgId),
+      // and links with a password or an end date: the same
+      guardedLinks: await guardedOn(orgId),
+      staysBehind: await staysBehind(orgId, scores),
       limits: { totalBytes: limits.totalBytes, slateBytes: limits.slateBytes, fileBytes: limits.fileBytes },
     }
   }
@@ -108,11 +246,11 @@ export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, no
     return publishedAndChanged(row, mark, 1 + Math.max(0, ...theirs.map(({ version }) => Number(version) || 0)))
   }
 
-  function* small(section, doc, skipped) {
+  function* small(section, doc, skipped, id = doc._id) {
     const clean = scrubSecrets(doc)
     if (jsonBytes(clean) > limits.docBytes) {
-      skipped.push({ s: section, id: doc._id, reason: 'too_large' })
-      yield { t: 'skip', s: section, id: doc._id, reason: 'too_large', name: nameIn(section, doc) }
+      skipped.push({ s: section, id, reason: 'too_large' })
+      yield { t: 'skip', s: section, id, reason: 'too_large', name: nameIn(section, doc) }
       return
     }
     yield { t: 'doc', s: section, d: clean }
@@ -128,11 +266,14 @@ export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, no
 
   /**
    * The records of the team's archive, in order (an async generator).
-   * only: { sender, ids, closed } sends these slates alone, to somebody who has the team on the other side already: with their
+   * only: { sender, ids, closed, answersOf } sends these slates alone, to somebody who has the team on the other side already: with their
    * files, versions, comments, presentations and links, and nobody but the sender, so no one is added there. What others wrote
-   * keeps their name. closed: the asked-for slates the sender may not open now, said as left out.
+   * keeps their name. closed: the asked-for slates the sender may not open now, said as left out. answersOf: those of them they
+   * may change, whose quiz answers go along: whoever may only look reads no answers here either (learn.getKey).
+   * answers: the quizzes' answers too; scores: people's results (both only into an encrypted file, archive.mjs). With only there
+   * are no scores: the people they belong to are not in that file.
    */
-  async function* records(orgId, { skipped = [], only = null } = {}) {
+  async function* records(orgId, { skipped = [], only = null, answers = false, scores = false } = {}) {
     const team = await db.organizations.findOne({ _id: orgId })
     if (!team) return
     await refuseStudents(orgId)
@@ -209,6 +350,7 @@ export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, no
     if (!only) for await (const setting of db.orgSettings.find({ orgId })) take(setting)
     const deckShares = index.map((entry) => entry.shareId).filter(Boolean)
     for (const batch of chunks(deckShares)) for await (const deck of db.presentations.find({ slateShareId: { $in: batch } }, { projection: PRESENTATION_HIDDEN })) take({ ...deck, [PUBLISHED_AS]: await markOn(deck) })
+    for await (const held of heldWords(deckShares)) take(held)
     // a member in other teams too: their library items this team shares and their tokens made in it
     // only, never what they made for another of their teams (server/teams)
     const elsewhere = new Set(people.filter((person) => person.otherTeams).map((person) => person._id))
@@ -261,6 +403,22 @@ export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, no
       yield { t: 'doc', s: 'slates', d: doc, h: contentHash(doc, fileName) }
     }
 
+    if (answers) {
+      const left = new Set(skipped.filter((entry) => entry.s === 'slates').map((entry) => entry.id))
+      for await (const quiz of quizAnswers(orgId, only && only.answersOf)) {
+        // as they are: scrubSecrets would drop a chip whose id is a word like "password"
+        if (left.has(quiz.slateId) || !slateIds.has(quiz.slateId)) continue
+        if (jsonBytes(quiz) > limits.docBytes) {
+          skipped.push({ s: 'quizAnswers', id: quiz.slateId, reason: 'too_large' })
+          yield { t: 'skip', s: 'quizAnswers', id: quiz.slateId, reason: 'too_large' }
+        } else yield { t: 'doc', s: 'quizAnswers', d: quiz }
+      }
+    }
+    if (scores && !only) {
+      const left = new Set(skipped.filter((entry) => entry.s === 'slates').map((entry) => entry.id))
+      for await (const result of everyResult(orgId, people)) if (!left.has(result.slateId) && slateIds.has(result.slateId)) yield { t: 'doc', s: 'results', d: result }
+    }
+
     const ids = index.map((entry) => entry.id)
     const shareIds = index.map((entry) => entry.shareId).filter(Boolean)
     const since = new Date(now() - limits.eventDays * 86400000)
@@ -280,10 +438,12 @@ export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, no
       for await (const comment of db.comments.find({ slateId: { $in: batch } })) yield* small('comments', comment, skipped)
     for (const batch of chunks(shareIds))
       for await (const presentation of db.presentations.find({ slateShareId: { $in: batch } }, { projection: PRESENTATION_HIDDEN })) for (const one of await presentationsOf(presentation)) yield* small('presentations', one, skipped)
+    for await (const held of heldWords(shareIds)) yield* small('heldWords', held, skipped, held.presentationId)
     for (const batch of chunks(shareIds))
       for await (const chat of db.presentationChats.find({ slateShareId: { $in: batch } })) yield* small('presentationChats', chat, skipped)
     for (const batch of chunks(ids))
       for await (const grant of db.slateAccess.find({ slateId: { $in: batch }, endedAt: null, ...(only && { userId: null }) }))
+        // (a link with a password or an end date is stored as NONE: it arrives closed, and its guard never travels)
         yield* small('links', { _id: grant._id, slateId: grant.slateId, type: grant.type, userId: grant.userId ?? null, role: grant.slateAccessPermissionId }, skipped)
     if (only) return // the team, its settings, connections and library are there already
     // a link anyone can open is this server's own address and copy (server/shared-links): it stays here, and the move says
@@ -368,7 +528,7 @@ export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, no
     return out
   }
 
-  return { preflight, records, slatesOf, classMarks: Boolean(classCopyMark) }
+  return { preflight, quizzesOn, heldOn, guardedOn, records, slatesOf, classMarks: Boolean(classCopyMark) }
 }
 
 export const exportHash = (value) => createHash('sha256').update(canonicalJson(value)).digest('hex')

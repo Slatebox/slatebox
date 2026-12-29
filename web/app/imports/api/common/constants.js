@@ -325,6 +325,12 @@ const CONSTANTS = {
       confirm: 'signInMethods.confirm',
     },
     // Confirming an address, and what was on the account before (imports/api/common/confirm-address.mjs).
+    movedResults: {
+      mine: 'movedResults.mine',
+      remove: 'movedResults.remove',
+      byLink: 'movedResults.byLink',
+      removeByLink: 'movedResults.removeByLink',
+    },
     confirmAddress: {
       look: 'confirmAddress.look',
       confirm: 'confirmAddress.confirm',

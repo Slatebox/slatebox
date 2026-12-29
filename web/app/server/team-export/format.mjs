@@ -1,5 +1,5 @@
-// The team export format, version 2: what "Export everything" writes and what the importer
-// reads. One archive holds everything a team owns, as lines of JSON (NDJSON), gzipped and, when
+// The team export format, version 4: what "Export your team" writes and what the importer
+// reads. One archive holds a team, as lines of JSON (NDJSON), gzipped and, when
 // the person gives a passphrase, encrypted (archive.mjs). The format is open: docs/team-export.md
 // describes every line, and nothing here depends on Meteor.
 //
@@ -11,6 +11,10 @@
 //   {"t":"file","d":{...}} + {"t":"chunk"}... one per uploaded file the slates, brand kit, presentations
 //                                             and library items use, its bytes in chunks; once for each address they name it by
 //   {"t":"doc","s":"slates","d":{...},"h":…}  one per slate (boards and smart components included), with its content hash
+//   {"t":"doc","s":"quizAnswers","d":{...}}   one per quiz: the answers it is graded by, which no slate holds (server/learn/keys.mjs).
+//                                             Only in an encrypted archive, and what makes it version 3
+//   {"t":"doc","s":"results","d":{...}}       one per submitted quiz attempt of a person in the team: the score, never what they
+//                                             answered. Only in an encrypted archive.
 //   {"t":"doc","s":"versions","d":{...}}      recent saved versions of each slate
 //   {"t":"doc","s":"events","d":{...}}        the slates' recent event log
 //   {"t":"doc","s":"comments","d":{...}}
@@ -25,6 +29,9 @@
 //                                              (s sharedLinks: a link anyone can open, by its slate: it stays on its server)
 //   {"t":"end", ...}                          counts, the digest of every line before it and its signature
 //
+// Not in an archive: what people answered in a quiz (server/learn), and what else imports/api/common/team-move-words.mjs
+// STAYS_BEHIND names. The report counts the quizzes that arrive without answers.
+//
 // Never in an archive: passwords and their hashes, sessions and sign-in links, API, MCP and exec
 // token secrets or hashes, AI and call keys (or their ciphers), published-link keys, wallet,
 // meter and payment records. scrubSecrets removes any such field wherever it appears, and the
@@ -33,12 +40,21 @@ import { createHash } from 'node:crypto'
 import { slateBoards } from '../../imports/api/common/slate-boards.mjs'
 
 export const FORMAT = 'slatebox-team-export'
-// The version this server writes. It reads every version from OLDEST_VERSION up to it, so an
+// The newest version this server reads and writes. It reads every version from OLDEST_VERSION up to it, so an
 // archive from an older server imports here (but see MAY_HOLD_STUDENTS); one from a newer server is refused with
 // "update this server" (archive.mjs), as is a section this server does not know (import-core).
 // A change an older reader can skip safely (a new optional section) keeps the version.
-export const VERSION = 2
+// It writes the oldest version that holds what it writes (versionFor): 3 with quiz answers, 4 with people's results, 5 with
+// lines a published talk keeps from its visitors, or a link with a password or an end date (its slate must arrive private, and an
+// older server would open it). A server that can't read them must refuse, not drop them.
+// The rule for all of them: anything a page must not show travels in a section an older server refuses, never as an extra
+// field of a row, which an older server would store with the row and send to its pages.
+export const VERSION = 5
 export const OLDEST_VERSION = 2
+export const ANSWERS_VERSION = 3
+export const RESULTS_VERSION = 4
+export const HELD_VERSION = 5
+export const versionFor = ({ quizAnswers = false, results = false, heldWords = false, guardedLinks = false } = {}) => (heldWords || guardedLinks ? HELD_VERSION : results ? RESULTS_VERSION : quizAnswers ? ANSWERS_VERSION : OLDEST_VERSION)
 export const UPDATE_THIS_SERVER = 'This archive was written by a newer Slatebox than this server runs. Update this server to the latest Slatebox, then import it again.'
 
 // A team with student accounts, or accounts a school's roster made, is neither exported nor imported:
@@ -57,10 +73,13 @@ export const SECTIONS = Object.freeze([
   'index',
   'files',
   'slates',
+  'quizAnswers',
+  'results',
   'versions',
   'events',
   'comments',
   'presentations',
+  'heldWords',
   'presentationChats',
   'links',
   'settings',

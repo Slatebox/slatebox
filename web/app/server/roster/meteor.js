@@ -267,6 +267,7 @@ export const rosters = createRosterService({
     readers,
     readPhoto,
     deleteAccount,
+    markSchoolWork: (userId) => collection('learnAttempts').updateMany({ userId }, { $set: { schoolStudent: true } }),
     removeAgain: (userId) => deleteAccount(userId, { again: true }),
     markTouchedBy,
     log,

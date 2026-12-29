@@ -39,6 +39,7 @@ import { lazyQuiet } from '../common/guarded'
 import SignInSettings from '../components/profile/SignInSettings'
 import { ConfirmDialog } from '../components/profile/ConnectedSignIns'
 import { listSignInMethods } from '../../api/client/connect-signin'
+import MovedResults from '../components/profile/MovedResults'
 import EducationPane from '../components/profile/EducationPane'
 import Chip from '@mui/material/Chip'
 import { educationActive } from '../../api/education/entitlement.mjs'
@@ -438,6 +439,7 @@ export default function Profile() {
                   </Box>
                 </AccountSection>
               )}
+              <MovedResults />
               {user && !user?.orgId ? (
                 <AccountSection>
                   <Alert

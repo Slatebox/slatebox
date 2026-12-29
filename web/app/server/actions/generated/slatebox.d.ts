@@ -14581,6 +14581,19 @@ declare namespace slatebox.team {
     };
     members?: number;
     slates?: number;
+    /** How many quizzes have answers. The archive holds them only when it is downloaded with a passphrase. */
+    quizAnswers?: number;
+    /** Tell the person this when they export without a passphrase. */
+    quizAnswersNote?: string;
+    /** How many submitted quiz results can move. The archive holds them only when it is downloaded with a passphrase. */
+    results?: number;
+    /** Tell the person this when they export without a passphrase. */
+    resultsNote?: string;
+    /** Never in the archive: how many submitted quiz results stay on this server (a guest's, or someone's not in the team). */
+    staysBehind?: {
+      results?: number;
+      [key: string]: unknown;
+    };
     passphrase?: Record<string, unknown>;
     limits?: Record<string, unknown>;
     [key: string]: unknown;
@@ -14676,6 +14689,8 @@ declare namespace slatebox.teamImports {
   }): Promise<{
     importId: string;
     state: "running" | "pending" | "confirming" | "confirmed" | "discarding" | "discarded" | "failed";
+    /** Its server stopped in the middle. confirming: confirm it again, it goes on from where it stopped. running: discard it and upload the file again. */
+    stopped?: boolean;
     teamId?: string;
     teamName?: string;
     createdAt?: string;
@@ -14702,7 +14717,7 @@ declare namespace slatebox.teamImports {
     kind?: "move";
     /** Who moved it here (their address), for administrators. */
     movedBy?: string;
-    /** What the import made: the team, the source (instance, team, when, and whether a key this server knows signed it), counts per section with each skip and its reason, the people (placeholders until invited), the slates with their content hashes, the files, rewritten links, board rules switched off, model connections (without keys) and the tokens to make again. */
+    /** What the import made: the team, the source (instance, team, when, and whether a key this server knows signed it), counts per section with each skip and its reason, the people (placeholders until invited), the slates with their content hashes, the files, rewritten links (links.closed: slates that arrived private because their link had a password or an end date, or was turned off; slates[].linkClosed marks each, and its link is made again here), board rules switched off, model connections (without keys) and the tokens to make again. */
     report?: {
       team?: Record<string, unknown>;
       source?: Record<string, unknown>;
@@ -14716,6 +14731,12 @@ declare namespace slatebox.teamImports {
       files?: Record<string, unknown>;
       links?: Record<string, unknown>;
       rulesSwitchedOff?: number;
+      /** Graded quizzes with no answer here for some question. quizAnswers says why. */
+      quizzesWithoutAnswers?: number;
+      /** included: the archive held the quizzes' answers. needs_passphrase: it has no passphrase, so they were left out: export again with one. none: the source had none. Absent: an older server wrote the archive and left them out; read them there (learn.getKey) and set them here (learn.setKey). */
+      quizAnswers?: "included" | "needs_passphrase" | "none";
+      /** The same for people's quiz results. update_command: an older slatebox command made the file, so they were left out: update it and export again. Each waits for its person, who sees it after accepting the invitation. */
+      results?: "included" | "needs_passphrase" | "update_command" | "none";
       ai?: Record<string, unknown>;
       tokens?: Array<Record<string, unknown>>;
       skipped?: Array<Record<string, unknown>>;
@@ -14749,6 +14770,8 @@ declare namespace slatebox.teamImports {
     imports: Array<{
       importId: string;
       state: "running" | "pending" | "confirming" | "confirmed" | "discarding" | "discarded" | "failed";
+      /** Its server stopped in the middle. confirming: confirm it again, it goes on from where it stopped. running: discard it and upload the file again. */
+      stopped?: boolean;
       teamId?: string;
       teamName?: string;
       createdAt?: string;

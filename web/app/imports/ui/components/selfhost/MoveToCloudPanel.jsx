@@ -31,7 +31,7 @@ import CloudUploadOutlinedIcon from '@mui/icons-material/CloudUploadOutlined'
 import OpenInNewIcon from '@mui/icons-material/OpenInNew'
 import { COMPARE_LABEL, COMPARE_URL, FLOW_WORDS, FREE_HERE, MOVE_LABEL, MOVE_WHAT_CHANGES, MOVE_WHAT_MOVES, MOVE_WHAT_YOU_GET } from '../../../api/common/selfhost-options.mjs'
 import { importLeftOut, leftOutLine, toFinish } from '../../../api/common/import-left-out.mjs'
-import { STAYS_BEHIND } from '../../../api/common/team-move-words.mjs'
+import { STAYS_BEHIND, resultsHere, resultsMoved } from '../../../api/common/team-move-words.mjs'
 import LeftOut, { ToFinish } from '../../common/LeftOut'
 import { refreshSelfhostStatus } from './useSelfhostStatus'
 import { ACTIVE, cloudWindow, GOLD, INK, megabytes, plural, primarySx, reasonOf, SignInBox, Steps, useFlow } from './moveParts'
@@ -100,7 +100,7 @@ function Verified({ flow, all }) {
 
 // Who still waits for their slates there, why, and how to invite each: the move is live, their places are not theirs yet.
 function Waits({ flow }) {
-  // (nobody waits, and there is something to know: who had which role)
+  // (nobody waits, and there is something to know: who had which role, or whose slates came to the mover)
   if (!flow.waits?.waiting?.length) return flow.waits?.note ? <Alert severity="info" data-testid="move-note">{flow.waits.note}</Alert> : null
   return (
     <Alert severity="info" data-testid="move-waits">
@@ -164,6 +164,7 @@ function MoveCard({ status, pay = false }) {
     </Box>
   )
   const finish = toFinish(flow?.verify, 'on Slatebox Cloud')
+  const scores = resultsMoved(flow?.verify)
   const sentReport = { team: flow?.report?.team, importId: flow?.importId, ...flow?.verify }
   const movedTeam = flow?.report?.team || team?.name || 'Your team'
   return (
@@ -175,6 +176,7 @@ function MoveCard({ status, pay = false }) {
         <Box><Typography variant="overline" sx={{ fontWeight: 800 }}>What changes</Typography><Bullets items={MOVE_WHAT_CHANGES} icon={false} /></Box>
         {!['review', 'moved'].includes(state) && stays}
       </Box>
+      {resultsHere(team?.staysBehind) && <Typography variant="body2" data-testid="move-results">{resultsHere(team.staysBehind)}</Typography>}
       {team?.name && (
         <Typography variant="body2" data-testid="move-team">
           <b>{team.name}</b>{Number.isInteger(team.slates) ? `: ${plural(team.members, 'person', 'people')}, ${plural(team.slates, 'slate')}` : ''}
@@ -211,6 +213,7 @@ function MoveCard({ status, pay = false }) {
                 </LeftOut>
               ) : <Alert severity={finish?.quizzes ? 'info' : 'success'}>{finish?.quizzes ? '' : 'Everything arrived. '}{movedTeam} is on Slatebox Cloud, waiting: nobody sees it until you make it live.</Alert>}
               <ToFinish finish={finish} />
+              {scores && <Typography variant="body2" data-testid="move-scores">{scores}</Typography>}
               <Verified flow={flow} all={!left && !finish?.quizzes} />
               {stays}
               {flow.yourPlace?.says && <Typography variant="body2" data-testid="move-your-place" data-place={flow.yourPlace.place}>{flow.yourPlace.says}</Typography>}
@@ -234,6 +237,8 @@ function MoveCard({ status, pay = false }) {
               ) : <Alert severity={finish?.quizzes ? 'info' : 'success'}><b>{FLOW_WORDS.moved}.</b> This server keeps its copy, untouched, until you remove it.</Alert>}
               <ToFinish finish={finish} />
               <Waits flow={flow} />
+              {flow.scoresWait && <Typography variant="body2" data-testid="move-scores-wait">{flow.scoresWait}</Typography>}
+              {scores && <Typography variant="body2" data-testid="move-scores">{scores}</Typography>}
               <SendSlates left={status.left} />
               {stays}
               <Button variant="contained" href={flow.cloudUrl} target="_blank" rel="noopener" endIcon={<OpenInNewIcon />} data-testid="open-cloud-team" sx={{ bgcolor: INK, textTransform: 'none', fontWeight: 800 }}>Open your team on Slatebox Cloud</Button>

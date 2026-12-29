@@ -18,8 +18,11 @@ const NAMED = {
 }
 // and these only counted: they belong to something with a name, or have none to say
 const COUNTED = {
+  quizAnswers: ["quiz's answers", "quizzes' answers"],
+  results: ['quiz score', 'quiz scores'],
   versions: ['saved version', 'saved versions'],
   comments: ['comment', 'comments'],
+  heldWords: ["presentation's kept lines", "presentations' kept lines"],
   presentationChats: ['presentation conversation', 'presentation conversations'],
   links: ['sharing setting', 'sharing settings'],
   settings: ['team setting', 'team settings'],
@@ -71,7 +74,7 @@ function nameOf({ section, id, name }) {
  *   again: whether another try could bring some of it.
  */
 export function importLeftOut(report) {
-  const rows = (Array.isArray(report?.skipped) ? report.skipped : []).filter((row) => row && !NEVER_COMES.has(row.section))
+  const rows = (Array.isArray(report?.skipped) ? report.skipped : []).filter((row) => row && !NEVER_COMES.has(row.section) && !(row.section === 'results' && row.reason === 'update_command'))
   const amount = {}
   for (const { section } of rows) amount[section] = (amount[section] || 0) + 1
   for (const [section, count] of Object.entries(report?.sections || {})) {
@@ -104,20 +107,24 @@ export function importLeftOut(report) {
   }
 }
 
-/** The slates and library items of an import's report that came with rules switched off, or a quiz without its answers. */
-export const unfinished = (report) => [[report?.slates, ''], [report?.library, NAMED.library[2]]].flatMap(([rows, none]) => (Array.isArray(rows) ? rows : []).map((row) => ({ ...row, none }))).filter((row) => row?.rulesSwitchedOff || row?.quizzesWithoutAnswers)
-  .map((row) => ({ name: row.name || row.title || row.none, ...(row.rulesSwitchedOff && { rulesSwitchedOff: row.rulesSwitchedOff }), ...(row.quizzesWithoutAnswers && { quizzesWithoutAnswers: row.quizzesWithoutAnswers }) }))
+// (scores an older slatebox command left out are no count: resultsMoved says it in a sentence of its own, team-move-words.mjs)
+
+/** The slates and library items of an import's report that came with rules switched off, a quiz without its answers, or without their link. */
+export const unfinished = (report) => [[report?.slates, ''], [report?.library, NAMED.library[2]]].flatMap(([rows, none]) => (Array.isArray(rows) ? rows : []).map((row) => ({ ...row, none }))).filter((row) => row?.rulesSwitchedOff || row?.quizzesWithoutAnswers || row?.linkClosed)
+  .map((row) => ({ name: row.name || row.title || row.none, ...(row.rulesSwitchedOff && { rulesSwitchedOff: row.rulesSwitchedOff }), ...(row.quizzesWithoutAnswers && { quizzesWithoutAnswers: row.quizzesWithoutAnswers }), ...(row.linkClosed && { linkClosed: true }) }))
 
 /**
- * What came and still needs somebody, or null: quizzes without their answers (a file never holds them) and board rules, which
- * arrive switched off. And links with a key from a Share window: a file never holds one, so they still open the old server.
+ * What came and still needs somebody, or null: quizzes without their answers (report.quizAnswers says why) and board rules, which
+ * arrive switched off. Links with a key from a Share window: a file never holds one, so they still open the old server. And slates
+ * that arrived private because no file can hold their link's password or end date (import-core closeLinks).
  * report: an import's report, or a move's check with its `unfinished` rows; where: the server it came to.
- * → { quizzes, rules, links? }, each null or { line: said first, names: where, todo }
+ * → { quizzes, rules, links?, closed? }, each null or { line: said first, names: where, todo }
  */
 export function toFinish(report, where = 'here') {
   const { quizzesWithoutAnswers: quizzes = 0, rulesSwitchedOff: rules = 0 } = report || {}
   const keyed = report?.links?.withKey || 0
-  if (!quizzes && !rules && !keyed) return null
+  const closed = report?.links?.closed || 0
+  if (!quizzes && !rules && !keyed && !closed) return null
   const rows = Array.isArray(report.unfinished) ? report.unfinished : unfinished(report)
   const on = (field) => rows.filter((row) => row[field]).map((row) => `${row.name || 'Untitled slate'}${row[field] > 1 ? ` (${row[field]})` : ''}`)
   const one = quizzes === 1
@@ -125,7 +132,11 @@ export function toFinish(report, where = 'here') {
     quizzes: quizzes ? {
       line: `${plural(quizzes, ['quiz', 'quizzes'])} came without ${one ? 'its' : 'their'} answers, so ${one ? "it can't" : "they can't"} check what people answer yet`,
       names: on('quizzesWithoutAnswers'),
-      todo: `The answers are still in the team ${one ? 'it' : 'they'} came from. Ask an agent connected to that server for them, have it set them on the new slate, and type "${RULES_BACK_ON}" to Slatebox there. The agent needs someone who can edit both slates.`,
+      todo: report.quizAnswers === 'needs_passphrase'
+        ? `The file has no passphrase, so the answers stayed in the team ${one ? 'it' : 'they'} came from. To bring them, export that team again with a passphrase, discard this import and import the new file.`
+        : report.quizAnswers
+          ? `The team ${one ? 'it' : 'they'} came from had no answer for some questions, or one that didn't fit its question. Ask an agent connected here to set them, and type "${RULES_BACK_ON}" to Slatebox on the slate. The agent needs someone who can edit it.`
+          : `The answers are still in the team ${one ? 'it' : 'they'} came from. Ask an agent connected to that server for them, have it set them on the new slate, and type "${RULES_BACK_ON}" to Slatebox there. The agent needs someone who can edit both slates.`,
     } : null,
     rules: rules ? {
       line: `${plural(rules, ['board rule is', 'board rules are'])} switched off ${where}`,
@@ -137,6 +148,13 @@ export function toFinish(report, where = 'here') {
         line: `${plural(keyed, ['link', 'links'])} with a key still ${keyed === 1 ? 'opens' : 'open'} the old server`,
         names: [],
         todo: `Copy ${keyed === 1 ? 'it' : 'them'} again from the slate's Share window ${where}.`,
+      },
+    }),
+    ...(closed && {
+      closed: {
+        line: `${plural(closed, ['slate is', 'slates are'])} private ${where}, and ${closed === 1 ? 'its link was' : 'their links were'} not moved`,
+        names: on('linkClosed'),
+        todo: `${closed === 1 ? 'The link' : 'Each link'} had a password or an end date, or was turned off. Make it again in the slate's Share window ${where}, with its password or end date.`,
       },
     }),
   }

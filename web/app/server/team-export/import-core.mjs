@@ -35,6 +35,14 @@
 // by the same person returns the first move (archive digest), and nothing is written twice.
 // Every document the import writes carries teamImportId, so a discard (or a failed import)
 // removes exactly what it wrote.
+//
+// A server can stop in the middle of any of it. Whoever works on an import says so every BEAT_MS (its updatedAt); one that has
+// said nothing for STOPPED_MS has stopped:
+// - reading the file: it can be discarded at any time, and begun again. A reader that is still at work then stops by itself
+//   and removes what it wrote after that.
+// - going live (confirm, confirmMove): it is confirmed again and goes on from where it stopped, because every step finds what is
+//   still to do by itself, and what was decided at the start (whose place goes to whom) is kept with the import (plan). A new
+//   team is unhidden only once its owner is in it.
 import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
 import { unsafeKeyPath } from '../common/document-keys.mjs'
@@ -43,20 +51,25 @@ import { PUBLISHED_AS } from '../../imports/api/common/presentation-private.mjs'
 import { markBrought } from '../methods/published-deck.mjs'
 import { ArchiveError } from './archive.mjs'
 import { confirmedQuery, isOwnAccount } from './invite.mjs'
-import { turnedOffIn } from '../teams/memberships.mjs'
+import { turnedOffIn, withMembers } from '../teams/memberships.mjs'
+import { addressesOf as addressesOn, resultKey, RESULTS_A_PERSON } from './moved-results.mjs'
 import { encodeUseKeys } from '../methods/ai/connection-store.mjs'
 import { USE_KEYS } from '../methods/ai/connections.mjs'
 import { leftOut, listedFields, listedSlate } from './fields.mjs'
 import { originalOf, withOriginal } from '../../imports/api/common/design/cutout-address.mjs'
 import { ANY_CASE_URL, LIMITS, MAY_HOLD_STUDENTS, SECTIONS, UPDATE_THIS_SERVER, contentHash, gradedBoards, holdsBrokenBoard, matchesContentHash, mapStrings, mayBeStudent, nameIn, replaceUrls, switchRulesOff } from './format.mjs'
 import { SETTING_TYPES, plainSetting } from '../../imports/api/common/team-style.mjs'
+import { ATTEMPT_LIMIT } from '../learn/attempts.mjs'
+import { boardIdPattern, slateBoards } from '../../imports/api/common/slate-boards.mjs'
 import { DrawingUnreadable, drawingsLeft, newReading, plainDeckInTurns, plainSetInTurns, plainValueInTurns } from '../common/plain-stored.mjs'
 import { turns } from '../common/turns.mjs'
 import { LEFT_OUT, leftOutOf } from '../../imports/api/common/left-out.mjs'
 import { LIBRARY_LICENSE, slugify, transition } from '../../imports/api/common/library-model.mjs'
 import { contentHash as libraryContentHash } from '../library/snapshot.mjs'
 import { shownName } from '../../imports/api/common/person-name.mjs'
-import { confirmedThere, addressesOf, moverSeats, rolesWords, whoWaits } from './seats.mjs'
+import { confirmedThere, addressesOf, moverSeats, rolesHad, rolesWords, scoresWaitWords, leftWords, privateWords, whoWaits } from './seats.mjs'
+import { BEFORE_STYLE, HELD_WORDS } from '../../imports/api/common/presentation-private.mjs'
+import { SAID_FIELDS } from '../methods/hidden-decks.mjs'
 
 export const PENDING_DAYS = 14
 
@@ -69,6 +82,10 @@ export const turnedOffNote = (people) => {
   const rest = people.length - named.length
   return `Turned off in the old team, so not invited: ${named.join(', ')}${rest > 0 ? ` and ${rest} more` : ''}. Their work is in their name. You can invite them yourself.`
 }
+
+// How often work on an import says that it goes on, and after how long a silence it has stopped.
+const BEAT_MS = 20_000
+export const STOPPED_MS = 120_000
 
 export class ImportError extends Error {
   constructor(status, code, message) {
@@ -89,6 +106,7 @@ const MEMBER_FIELDS = new Set(['_id', 'email', 'emailVerified', 'firstName', 'la
 const MEMBER_BYTES = 16 * 1024
 const refuseStudents = () => { throw new ImportError(409, 'student_accounts', MAY_HOLD_STUDENTS) }
 const ROLES = ['NONE', 'READ', 'COMMENT', 'EDIT']
+const goneDiscarded = () => new ImportError(409, 'discarded', 'This upload was discarded while it was being read. Nothing of it was kept.')
 const VISIBILITY = ['private', 'unlisted', 'public']
 // Who owns a document and how it was imported are set by the importer, never read from a row.
 const ADMIN = 'admin' // CONSTANTS.claims.admin._id
@@ -154,6 +172,8 @@ const FILE_RETRY_MS = [2000, 10_000, 30_000]
  * knownSigners: fingerprints of signing keys this server trusts (its own), or a function giving them.
  * invite(user, { confirmed, link }) → 'sent' | 'needs_consent' | 'unverified' | 'mail_disabled' | 'already_invited' | { url }
  *     (invite.mjs; confirm with invite, and inviteAddress for an address the source had not verified).
+ * readAnswers(board, keys) → the answers of a quiz, checked against its board (the engine's readQuizKey), or it throws.
+ *     With db.learnKeys, the answers an archive brings are kept there, never on a slate (server/learn/keys.mjs).
  * libraryPreview(content) → the listing preview of a library item's content (optional).
  * db.libraryItems is optional: without it library items are skipped. With db.libraryVersions (and
  * db.libraryEvents), a confirm sends the imported items to this server's review queue.
@@ -174,6 +194,7 @@ export function createTeamImporter({
   storeFile,
   deleteFile = async () => {},
   validateBoard = null,
+  readAnswers = null,
   teamClaims,
   aiProviders,
   knownSigners = [],
@@ -192,14 +213,61 @@ export function createTeamImporter({
 }) {
   if (typeof home !== 'function') throw new Error('createTeamImporter needs home(), the address its slates are opened at')
   const teamDeleting = () => new ImportError(409, 'team_deleting', 'This team is being deleted, so nobody can join it.')
-  const TAGGED = ['organizations', 'users', 'permissions', 'slates', 'snapshots', 'comments', 'presentations', 'presentationChats', 'slateAccess', 'orgSettings', 'providerKeys', 'aiChoices', ...(db.libraryItems ? ['libraryItems'] : [])]
+  const TAGGED = [...(db.movedResults ? ['movedResults'] : []), 'organizations', 'users', 'permissions', 'slates', 'snapshots', 'comments', 'presentations', 'presentationChats', 'slateAccess', 'orgSettings', 'providerKeys', 'aiChoices', ...(db.libraryItems ? ['libraryItems'] : [])]
+
+  /** Whether nobody works on this import any more, though it says so: its server stopped, or its confirm gave up (halted). */
+  const isStopped = (record) => ['running', 'confirming'].includes(record?.state) && (record.halted === true || new Date(record.updatedAt || record.createdAt || 0).valueOf() < now() - STOPPED_MS)
+  // Says every BEAT_MS that work goes on, while the import is still as `at` says. lost(): it no longer is. → stop()
+  function beating(importId, at, lost = () => {}) {
+    const timer = setInterval(() => {
+      db.imports.updateOne({ _id: importId, ...at }, { $set: { updatedAt: new Date(now()) } }).then((done) => { if (!done.matchedCount) lost() }, () => {})
+    }, BEAT_MS)
+    timer.unref?.()
+    return () => clearInterval(timer)
+  }
+
+  /**
+   * A link for everyone that gives no role opens nothing where the file came from: it has a password or an end date, whose rule
+   * no file holds (link-protection/guard.mjs), or it was turned off. A file can't say which, so it does not come along, and an
+   * unlisted slate it belongs to stays private here; the people named on that slate keep their right on a private one.
+   * → the share ids of the slates that were unlisted. Also asked before a move goes live that an older server had read; then a
+   * slate that is live already, and a link that got its password here, are their owner's and stay as they are.
+   */
+  async function closeLinks(importId) {
+    const closed = []
+    for (const link of await db.slateAccess.find({ teamImportId: importId, type: 'unlisted', userId: null, slateAccessPermissionId: 'NONE', guard: { $exists: false } }).toArray()) {
+      const slate = await db.slates.findOne({ _id: link.slateId, teamImportId: importId }, { projection: { shareId: 1, importedVisibility: 1 } })
+      if (slate && !slate.importedVisibility) continue
+      if (slate?.importedVisibility.isUnlisted && !slate.importedVisibility.isPublic) {
+        for (const named of await db.slateAccess.find({ teamImportId: importId, slateId: slate._id, type: 'unlisted', userId: { $ne: null } }).toArray()) {
+          await db.slateAccess.deleteMany({ teamImportId: importId, slateId: slate._id, type: 'private', userId: named.userId })
+          await db.slateAccess.updateOne({ _id: named._id }, { $set: { type: 'private' } })
+        }
+        await db.slates.updateOne({ _id: slate._id }, { $set: { 'importedVisibility.isUnlisted': false } })
+        closed.push(slate.shareId)
+      }
+      await db.slateAccess.deleteMany({ _id: link._id, guard: { $exists: false } })
+    }
+    return closed
+  }
+  // The same, told in the report: how many, and which.
+  async function closeLinksIn(importId, report) {
+    const closed = new Set(await closeLinks(importId))
+    if (!closed.size || !report) return false
+    report.links = { ...report.links, closed: (report.links?.closed || 0) + closed.size }
+    for (const line of report.slates || []) if (closed.has(line.shareId)) line.linkClosed = true
+    return true
+  }
 
   async function removeWritten(importId) {
     const files = await db.importMap.find({ importId, section: 'files' }).toArray()
     for (const file of files) await deleteFile(file.newId).catch(() => {})
     const slates = await db.importMap.find({ importId, section: 'slates' }, { projection: { newId: 1 } }).toArray()
     const slateIds = slates.map((row) => row.newId)
-    for (let i = 0; i < slateIds.length; i += 500) await db.events.deleteMany({ slateId: { $in: slateIds.slice(i, i + 500) } })
+    for (let i = 0; i < slateIds.length; i += 500) {
+      await db.events.deleteMany({ slateId: { $in: slateIds.slice(i, i + 500) } })
+      await db.learnKeys?.deleteMany({ _id: { $in: slateIds.slice(i, i + 500) } })
+    }
     // the imported slates are deleted for good: recorded first (by the tag every one carries, and the map's ids)
     const tagged = await db.slates.find({ teamImportId: importId }, { projection: { _id: 1, shareId: 1 } }).toArray()
     const known = new Set(tagged.map((row) => row._id))
@@ -233,7 +301,11 @@ export function createTeamImporter({
     const fileUrls = new Map() // source url -> new url
     const stored = new Map() // a file's own source url, without what follows '?' or '#' -> { sha256, url } (no url: it was left out)
     const fileNames = new Map() // source url -> 'sbx-file:<sha256>'
+    const talks = new Map() // source presentation id -> new
     const done = new Set() // section:sourceId already taken
+    let results = 0 // how many quiz results the archive has listed
+    const scored = new Map() // and how many of each person: for one quiz, and in all
+    const unanswered = new Map() // 'new slate id/board id' -> { refs: the questions with no answer here yet, names: what its answers may be kept under, slate: its line in the report }
     const report = {
       team: null,
       source: null,
@@ -243,6 +315,7 @@ export function createTeamImporter({
       files: { created: 0, bytes: 0 },
       links: { rewritten: 0 },
       rulesSwitchedOff: 0,
+      // the graded quizzes with no answer here for some question: a quiz's answers are kept beside its slate (server/learn/keys.mjs)
       quizzesWithoutAnswers: 0,
       ai: { imported: [], skipped: [] },
       tokens: [],
@@ -470,7 +543,7 @@ export function createTeamImporter({
         })
         const roles = off ? [] : [...new Set(d.roles || [])]
         for (const claimId of roles) await db.permissions.insertOne({ _id: newId(), userId: id, orgId, claimId, teamImportId: importId })
-        members.set(d._id, { newId: id, name: `${firstName} ${lastName}`.trim() })
+        members.set(d._id, { newId: id, name: `${firstName} ${lastName}`.trim(), email })
         ids.set(d._id, id)
         await remember('members', d._id, id)
         report.people.push({ newId: id, name: `${firstName} ${lastName}`.trim(), email, ...(email && { emailVerified: d.emailVerified === true }), roles, owner: d.owner === true, ...(off && { turnedOff: true }) })
@@ -529,11 +602,89 @@ export function createTeamImporter({
         arrived.add(id).add(shareId)
         await remember('slates', d._id, id)
         report.rulesSwitchedOff += off
-        // a quiz's answers are kept beside its slate (server/learn/keys.mjs) and are not in the file
-        const unanswered = gradedBoards(row).length
-        report.quizzesWithoutAnswers += unanswered
-        if (report.slates.length < 2000) report.slates.push({ name: shortText(options.name, 200), shareId, contentHash: record.h ?? null, rulesSwitchedOff: off, ...(unanswered && { quizzesWithoutAnswers: unanswered }) })
+        const line = { name: shortText(options.name, 200), shareId, contentHash: record.h ?? null, rulesSwitchedOff: off }
+        for (const { boardId, names, keyRefs } of gradedBoards(row)) unanswered.set(id + '/' + boardId, { refs: new Set(keyRefs), names, slate: line })
+        if (report.slates.length < 2000) report.slates.push(line)
         count('slates')
+      },
+      // The answers of one quiz of a slate that came: each is read against its board as learn.setKey reads one, then kept
+      // apart from the slate. The report names the quiz, never an answer.
+      async quizAnswers(d) {
+        const reason = checkDoc('quizAnswers', d)
+        if (reason) return skip('quizAnswers', d?.slateId, reason)
+        if (!db.learnKeys || !readAnswers) return skip('quizAnswers', d.slateId, 'not_supported')
+        if (!isId(d.slateId) || typeof d.boardId !== 'string' || !boardIdPattern.test(d.boardId) || !isPlain(d.answers) || !Object.values(d.answers).every(isPlain)) return skip('quizAnswers', d.slateId, 'invalid')
+        const name = d.slateId + '/' + d.boardId
+        if (done.has('quizAnswers:' + name)) return skip('quizAnswers', name, 'duplicate')
+        done.add('quizAnswers:' + name)
+        const slateId = slateIds.get(d.slateId)
+        const waiting = unanswered.get(slateId + '/' + d.boardId)
+        if (!waiting) return skip('quizAnswers', name, 'quiz_missing')
+        const slate = await db.slates.findOne({ _id: slateId, teamImportId: importId }, { projection: { creative: 1, boards: 1 } })
+        const board = slateBoards(slate).find((entry) => entry.id === d.boardId)?.model.workshop
+        if (!board) return skip('quizAnswers', name, 'quiz_missing')
+        const set = {}
+        const refs = new Set()
+        let misfits = 0
+        for (const [name, keys] of Object.entries(rewrite(d.answers))) {
+          // only under a name this board goes by, never another board's
+          if (!waiting.names.includes(name)) { misfits += 1; continue }
+          const kept = {}
+          for (const [ref, answer] of Object.entries(keys)) {
+            // reading an answer costs time: only for a question this quiz asks
+            if (!waiting.refs.has(ref)) { misfits += 1; continue }
+            try {
+              Object.assign(kept, readAnswers(board, { [ref]: answer }))
+              refs.add(ref)
+            } catch {
+              misfits += 1
+            }
+          }
+          if (Object.keys(kept).length) set['boards.' + name] = kept
+        }
+        if (!refs.size) return skip('quizAnswers', name, 'answer_does_not_fit')
+        await db.learnKeys.updateOne(
+          { _id: slateId },
+          { $set: { ...set, updatedAt: new Date(now()), updatedBy: null }, $setOnInsert: { rev: 1 } },
+          { upsert: true }
+        )
+        for (const ref of refs) waiting.refs.delete(ref)
+        // kept, but not whole: listed, and still counted as a quiz with an answer to set
+        if (misfits && report.skipped.length < 1000) report.skipped.push({ section: 'quizAnswers', id: name, reason: 'answer_does_not_fit' })
+        count('quizAnswers')
+      },
+      // One quiz result of a person who came. It waits for that person (moved-results.mjs), and never counts as an attempt here.
+      async results(d) {
+        const reason = checkDoc('results', d)
+        if (reason) return skip('results', d?.slateId, reason)
+        if (!db.movedResults) return skip('results', d.slateId, 'not_supported')
+        const at = typeof d.submittedAt === 'string' ? Date.parse(d.submittedAt) : NaN
+        const whole = (value, from, to) => Number.isInteger(value) && value >= from && value <= to
+        if (!isId(d.slateId) || !isId(d.personId) || typeof d.boardId !== 'string' || !boardIdPattern.test(d.boardId) || !whole(d.max, 1, 10000) || !whole(d.score, 0, d.max) || !whole(d.n, 1, 1000) || !(at > 0 && at <= now() + 86400000))
+          return skip('results', d.slateId, 'invalid')
+        // the report stays after a result is deleted: it names the quiz, never the person or the attempt
+        const name = d.slateId + '/' + d.boardId
+        // one that had come to that server from another before (moved) keeps where it first came from
+        const moved = isPlain(d.moved) ? d.moved : null
+        const own = ['results:' + name, d.personId, d.n, moved?.key ?? Boolean(moved)].join('/')
+        if (done.has(own)) return skip('results', name, 'duplicate')
+        done.add(own)
+        if ((results += 1) > limits.docsPerSection) return skip('results', name, 'too_many')
+        // a quiz takes ATTEMPT_LIMIT attempts of one person; and all of a person's are read each time their profile opens
+        const [ofQuiz, ofPerson] = [['tries', name, d.personId, Boolean(moved)].join('/'), 'person/' + d.personId]
+        if ((scored.get(ofQuiz) || 0) >= ATTEMPT_LIMIT || (scored.get(ofPerson) || 0) >= RESULTS_A_PERSON) return skip('results', name, 'too_many')
+        for (const one of [ofQuiz, ofPerson]) scored.set(one, (scored.get(one) || 0) + 1)
+        const slateId = slateIds.get(d.slateId)
+        const quiz = unanswered.get(slateId + '/' + d.boardId)
+        if (!quiz) return skip('results', name, 'quiz_missing')
+        const person = members.get(d.personId)
+        // nobody without an address can be invited, so nobody could ever accept it
+        if (!person?.email) return skip('results', name, 'person_missing')
+        await db.movedResults.insertOne({
+          _id: newId(), teamImportId: importId, userId: person.newId, address: person.email, slateId, boardId: d.boardId, title: quiz.slate.name || null, n: d.n, score: d.score, max: d.max,
+          via: d.via === 'agent' ? 'agent' : 'app', submittedAt: new Date(at), source: shortText(moved ? moved.source : head?.source?.instance, 300) || null, key: resultKey(moved, head?.source?.instance, d), importedAt: new Date(now()), acceptedAt: null,
+        })
+        count('results')
       },
       async versions(d) {
         const reason = checkDoc('versions', d)
@@ -608,9 +759,11 @@ export function createTeamImporter({
         // that was kept says nothing of it.
         const kept = d.isPublished === true && isPlain(mark) && Array.isArray(mark.kept?.viewpoints) ? await asDeck(mark.kept) : null
         const published = toDate(publishedAt, null)
+        const id = newId()
+        if (isId(d._id)) talks.set(d._id, id)
         await db.presentations.insertOne({
           ...row,
-          _id: newId(),
+          _id: id,
           slateShareId: shareIds.get(d.slateShareId),
           userId: members.get(d.userId)?.newId || ownerId,
           orgId,
@@ -628,6 +781,39 @@ export function createTeamImporter({
         count('presentations')
         if (typeof d.changesOf === 'string' && d.isPublished !== true) report.warnings = [...new Set([...(report.warnings || []), cameAsTwo(nameIn('presentations', row))])].slice(0, 50)
       },
+      // What a talk that came keeps from its visitors, and its look before its first style: back where only this server reads
+      // them, each part as a talk's own field is taken. The words are in the talk again once their board is answered.
+      async heldWords(d) {
+        const reason = checkDoc('heldWords', d)
+        if (reason) return skip('heldWords', d?.presentationId, reason)
+        const id = isId(d.presentationId) ? talks.get(d.presentationId) : null
+        if (!id) return skip('heldWords', d.presentationId, 'presentation_missing')
+        if (done.has('heldWords:' + id)) return skip('heldWords', d.presentationId, 'duplicate')
+        done.add('heldWords:' + id)
+        const { [HELD_WORDS]: held, [BEFORE_STYLE]: before } = d
+        const noteIds = held?.ids
+        if (held !== undefined && !(isPlain(held) && isPlain(held.words) && Array.isArray(noteIds) && noteIds.length > 0 && noteIds.length <= limits.docsPerSection && noteIds.every((note) => typeof note === 'string' && note.length <= 200)))
+          return skip('heldWords', d.presentationId, 'invalid')
+        if (before !== undefined && !(isPlain(before) && typeof before.id === 'string' && before.id.length > 0 && before.id.length <= 200)) return skip('heldWords', d.presentationId, 'invalid')
+        const taken = async (fields) => {
+          const plain = await readable(reading((read) => plainDeckInTurns(rewrite(fields), read)))
+          return plain && listedFields('presentations', owned(plain), left.add)
+        }
+        const set = {}
+        if (held) {
+          const words = await taken(Object.fromEntries(SAID_FIELDS.filter((name) => Object.hasOwn(held.words, name)).map((name) => [name, held.words[name]])))
+          if (!words) return skip('heldWords', d.presentationId, 'drawing_unreadable')
+          if (Object.keys(words).length) set[HELD_WORDS] = { ids: [...noteIds], words }
+        }
+        if (before) {
+          const look = await taken({ style: before.style ?? null, direction: before.direction ?? null, viewpoints: before.viewpoints ?? null, deck: { steps: before.steps ?? null } })
+          if (!look) return skip('heldWords', d.presentationId, 'drawing_unreadable')
+          set[BEFORE_STYLE] = { id: before.id, style: look.style ?? null, direction: look.direction ?? null, viewpoints: look.viewpoints ?? null, steps: Array.isArray(look.deck?.steps) ? look.deck.steps : null }
+        }
+        if (!Object.keys(set).length) return skip('heldWords', d.presentationId, 'invalid')
+        await db.presentations.updateOne({ _id: id, teamImportId: importId }, { $set: set })
+        count('heldWords')
+      },
       async presentationChats(d) {
         const reason = checkDoc('presentationChats', d)
         if (reason) return skip('presentationChats', d?._id, reason)
@@ -638,9 +824,11 @@ export function createTeamImporter({
       },
       async links(d) {
         if (!isPlain(d) || !slateCame(d.slateId)) return skip('links', d?._id, 'slate_missing')
-        if (!VISIBILITY.includes(d.type) || !ROLES.includes(d.role)) return skip('links', d._id, 'invalid')
+        // (a link for everyone whose role can't be read is closed: closeLinks)
+        const role = d.type === 'unlisted' && !d.userId && !ROLES.includes(d.role) ? 'NONE' : d.role
+        if (!VISIBILITY.includes(d.type) || !ROLES.includes(role)) return skip('links', d._id, 'invalid')
         // the slate's new owner's row, as sharing writes it (owningUserId, orgId): the Share window and the owner's lists read it
-        const grant = { _id: newId(), slateId: slateIds.get(d.slateId), owningUserId: slateOwners.get(d.slateId) || ownerId, orgId, type: d.type, slateAccessPermissionId: d.role, teamImportId: importId }
+        const grant = { _id: newId(), slateId: slateIds.get(d.slateId), owningUserId: slateOwners.get(d.slateId) || ownerId, orgId, type: d.type, slateAccessPermissionId: role, teamImportId: importId }
         if (d.userId) {
           const member = members.get(d.userId)
           if (!member) return skip('links', d._id, 'person_missing')
@@ -868,9 +1056,12 @@ export function createTeamImporter({
     }
 
     const iterator = archive[Symbol.asyncIterator]()
+    let gone = false
+    const stopBeating = beating(importId, { state: 'running' }, () => { gone = true })
     try {
       for (;;) {
         const next = await iterator.next()
+        if (gone) throw goneDiscarded()
         if (next.done) {
           if (file) throw new ArchiveError('corrupt', 'A file in the archive is incomplete.')
           await settle()
@@ -879,6 +1070,7 @@ export function createTeamImporter({
           if (!report.team) throw new ImportError(422, 'team_missing', 'The archive has no team.')
           await settleOwner()
           await unlinkLeftOut()
+          await closeLinksIn(importId, report)
           if (keyed.size) report.links.withKey = keyed.size
           report.source = {
             instance: shortText(head?.source?.instance, 300),
@@ -919,13 +1111,15 @@ export function createTeamImporter({
       }
     } catch (error) {
       await removeWritten(importId)
+      await discarded(importId)
       await db.imports.updateOne(
-        { _id: importId },
+        { _id: importId, state: 'running' },
         { $set: { state: 'failed', updatedAt: new Date(now()), failure: { code: error.code || 'failed', message: String(error.message || '').slice(0, 300) } } }
       )
       if (error instanceof ArchiveError || error instanceof ImportError) throw error
       throw new ImportError(500, 'import_failed', 'The import failed. Nothing was kept.')
     } finally {
+      stopBeating()
       await iterator.return?.().catch(() => {})
     }
     const finishedAt = now()
@@ -938,6 +1132,17 @@ export function createTeamImporter({
         return { importId: earlier._id, state: earlier.state, report: earlier.report ?? null, duplicate: true }
       }
     }
+    for (const { refs, slate } of unanswered.values()) {
+      if (!refs.size) continue
+      report.quizzesWithoutAnswers += 1
+      slate.quizzesWithoutAnswers = (slate.quizzesWithoutAnswers || 0) + 1
+    }
+    // why, when some have none: 'needs_passphrase', 'included' or 'none' (the source had none); absent from an older server
+    if (['included', 'needs_passphrase', 'none'].includes(head?.quizAnswers)) report.quizAnswers = head.quizAnswers
+    // the same for people's results
+    if (['included', 'needs_passphrase', 'update_command', 'none'].includes(head?.results)) report.results = head.results
+    // (listed too, because an older command prints how many things were left out, and nothing about scores)
+    if (report.results === 'update_command') report.skipped.push({ section: 'results', reason: 'update_command' })
     // Never the source ids in what is returned: the map stays on the server.
     report.people = report.people.map(({ newId: _id, ...person }) => person)
     report.leftOut = left.list()
@@ -947,13 +1152,13 @@ export function createTeamImporter({
       report.into = { id: moving.intoOrgId, name: shortText(into?.name, 120) }
       const mover = await db.users.findOne({ _id: actorUserId }, { projection: { emails: 1 } })
       const { seats } = moverSeats(await db.users.find({ orgId, 'importPlaceholder.importId': importId }).toArray(), addressesOf(mover))
-      const roles = rolesWords(report.people, seats)
+      const roles = rolesWords(rolesHad(report.people, seats))
       if (roles) report.note = roles
     }
     const off = report.people.filter((person) => person.turnedOff)
     if (off.length) report.note = [report.note, turnedOffNote(off)].filter(Boolean).join(' ')
-    await db.imports.updateOne(
-      { _id: importId },
+    const waits = await db.imports.updateOne(
+      { _id: importId, state: 'running' },
       {
         $set: {
           state: 'pending',
@@ -967,6 +1172,12 @@ export function createTeamImporter({
         },
       }
     )
+    // discarded meanwhile: what was written since goes too
+    if (!waits.matchedCount) {
+      await removeWritten(importId)
+      await discarded(importId)
+      throw goneDiscarded()
+    }
     return { importId, state: 'pending', report }
   }
 
@@ -977,7 +1188,7 @@ export function createTeamImporter({
 
   async function list({ limit = 50 } = {}) {
     return db.imports
-      .find({ state: { $in: ['pending', 'confirmed', 'failed', 'running'] } }, { sort: { createdAt: -1 }, limit, projection: { report: 0 } })
+      .find({ state: { $in: ['pending', 'confirming', 'confirmed', 'failed', 'running'] } }, { sort: { createdAt: -1 }, limit, projection: { report: 0 } })
       .toArray()
   }
 
@@ -988,27 +1199,77 @@ export function createTeamImporter({
     if (team?.classroom?.classes === true || (found.report?.people || []).some(mayBeStudent)) refuseStudents()
   }
 
-  async function claim(importId, to) {
-    const result = await db.imports.updateOne({ _id: importId, state: 'pending' }, { $set: { state: to, updatedAt: new Date(now()) } })
-    if (!result.matchedCount && !result.modifiedCount) {
-      const found = await get(importId)
-      if (!found) throw new ImportError(404, 'not_found', 'There is no such import.')
-      throw new ImportError(409, 'not_pending', `This import is ${found.state}; only a pending import can be confirmed or discarded.`)
-    }
-    return get(importId)
+  // Why it can't be confirmed or discarded now, and what can be done.
+  async function notNow(importId) {
+    const found = await get(importId)
+    if (!found) return new ImportError(404, 'not_found', 'There is no such import.')
+    const it = found.move ? 'This move' : 'This import'
+    const why = {
+      running: isStopped(found)
+        ? `${it} stopped before its file was read to the end, so there is nothing to confirm. Discard it and upload the file again.`
+        : `The file of ${it.toLowerCase()} is still being read. Wait until that is done, or discard it.`,
+      confirming: isStopped(found)
+        ? `${it} stopped on its way live, and part of it is there already. Confirm it again: it goes on from where it stopped.`
+        : `${it} is going live right now. Wait a few minutes, then look again.`,
+      confirmed: `${it} is live already.`,
+      failed: `${it} failed, and nothing of it was kept. Upload the file again.`,
+    }[found.state] || `${it} was discarded. Upload the file again to start over.`
+    return new ImportError(409, 'not_pending', why)
   }
 
-  async function restoreVisibility(importId, orgId) {
-    for await (const slate of db.slates.find({ orgId, teamImportId: importId }, { projection: { _id: 1, importedVisibility: 1 } })) {
+  // Takes an import that waits, or whose confirm stopped, to go live. Until it is confirmed nobody else can take it.
+  // work(record, { keep, finish }): keep(plan) stores what this confirm decided, before it changes anything; a later one finds it
+  // in record.plan, and in record.inviting that the invitations were asked for. finish(fields): it is live. Refused or stopped by
+  // an error, the import can be confirmed again at once.
+  async function goLive(importId, sendInvites, work) {
+    const run = newId()
+    const taken = await db.imports.updateOne(
+      { _id: importId, $or: [{ state: 'pending' }, { state: 'confirming', halted: true }, { state: 'confirming', updatedAt: { $lt: new Date(now() - STOPPED_MS) } }] },
+      { $set: { state: 'confirming', run, updatedAt: new Date(now()), ...(sendInvites && { inviting: true }) }, $unset: { halted: 1 } }
+    )
+    if (!taken.matchedCount) throw await notNow(importId)
+    const mine = { _id: importId, state: 'confirming', run }
+    const stopBeating = beating(importId, { state: 'confirming', run })
+    try {
+      const record = await get(importId)
+      if (await closeLinksIn(importId, record.report)) await db.imports.updateOne(mine, { $set: { report: record.report } })
+      return await work(record, {
+        keep: async (plan) => { await db.imports.updateOne(mine, { $set: { plan } }) },
+        finish: async (fields) => { await db.imports.updateOne(mine, { $set: { state: 'confirmed', confirmedAt: new Date(now()), updatedAt: new Date(now()), ...fields }, $unset: { plan: 1, run: 1, inviting: 1 } }) },
+      })
+    } catch (error) {
+      if (error?.unchanged) await db.imports.updateOne(mine, { $set: { state: 'pending', updatedAt: new Date(now()) }, $unset: { plan: 1, run: 1, inviting: 1 } })
+      else await db.imports.updateOne(mine, { $set: { halted: true, updatedAt: new Date(now()) } })
+      if (error instanceof ImportError) throw error
+      throw Object.assign(new ImportError(409, 'move_stopped', 'It stopped before everything was live. Confirm it again: it goes on from where it stopped.'), { cause: error })
+    } finally {
+      stopBeating()
+    }
+  }
+
+  // What each slate and presentation was, given back once: a second time finds only those still to do. One whose owner has
+  // shared, published or closed it here since it arrived (a move that stood still) is as they set it, and stays so.
+  async function restoreVisibility(importId) {
+    const still = { teamImportId: importId, importedVisibility: { $exists: true } }
+    // (noted before anything is given back, so that it is known however often this stops)
+    const shut = []
+    for await (const slate of db.slates.find({ ...still, sharingRevision: { $exists: true } }, { projection: { importedVisibility: 1, options: 1 } })) {
+      const was = slate.importedVisibility || {}, is = slate.options || {}
+      if ((was.isPublic || was.isUnlisted) && !is.isPublic && !is.isUnlisted) shut.push(shortText(is.name, 200) || 'Untitled slate')
+    }
+    if (shut.length) await db.imports.updateOne({ _id: importId }, { $addToSet: { stayPrivate: { $each: shut.slice(0, 2000) } } })
+    for await (const slate of db.slates.find(still, { projection: { _id: 1, importedVisibility: 1 } })) {
       const was = slate.importedVisibility || {}
       await db.slates.updateOne(
-        { _id: slate._id },
+        { _id: slate._id, 'options.isPublic': { $ne: true }, 'options.isUnlisted': { $ne: true }, sharingRevision: { $exists: false } },
         { $set: { 'options.isPublic': was.isPublic === true, 'options.isUnlisted': was.isUnlisted === true, 'options.isPrivate': !was.isPublic && !was.isUnlisted }, $unset: { importedVisibility: 1 } }
       )
+      await db.slates.updateOne({ _id: slate._id, importedVisibility: { $exists: true } }, { $unset: { importedVisibility: 1 } })
     }
-    for await (const presentation of db.presentations.find({ orgId, teamImportId: importId }, { projection: { _id: 1, importedVisibility: 1 } })) {
+    for await (const presentation of db.presentations.find(still, { projection: { _id: 1, importedVisibility: 1 } })) {
       const was = presentation.importedVisibility || {}
-      await db.presentations.updateOne({ _id: presentation._id }, { $set: { isPublic: was.isPublic === true, isPublished: was.isPublished === true }, $unset: { importedVisibility: 1 } })
+      await db.presentations.updateOne({ _id: presentation._id, isPublic: { $ne: true }, isPublished: { $ne: true } }, { $set: { isPublic: was.isPublic === true, isPublished: was.isPublished === true }, $unset: { importedVisibility: 1 } })
+      await db.presentations.updateOne({ _id: presentation._id, importedVisibility: { $exists: true } }, { $unset: { importedVisibility: 1 } })
     }
   }
 
@@ -1023,19 +1284,30 @@ export function createTeamImporter({
     return whoWaits(rows, { invited, mailHere: mailHere(), emails, now: now() })
   }
   // link: on a server that sends no email, the answer has a link per person for the mover to hand over (invited.links; never stored).
+  // goingLive: the invitations of a confirm. Each email that went out is noted on its place, so a confirm that goes on where one
+  // stopped sends nobody a second one, and sends it to whoever was next when it stopped.
   // A place in a team that was there before the move has no role of the old one, also when an earlier Slatebox moved it in. What
   // the team's owner gave it here has no mark of the import, and stays.
   async function leaveRoles(importId, user, into) {
     if (into && !isOwnAccount(user)) await db.permissions.deleteMany({ teamImportId: importId, userId: user._id })
   }
-  async function inviteAll(importId, orgId, { link = false } = {}) {
+  async function inviteAll(importId, orgId, { link = false, goingLive = false } = {}) {
     const invited = noneInvited()
     if (!invite) return invited
     const into = (await get(importId))?.move?.intoOrgId
     for await (const user of db.users.find({ orgId, 'importPlaceholder.importId': importId })) {
       await leaveRoles(importId, user, into)
       if (!user.importPlaceholder?.email) continue
-      const outcome = await invite(user, { link }).catch(() => 'failed')
+      let outcome = goingLive ? user.importPlaceholder.told : null
+      if (!outcome) {
+        if (goingLive && !isOwnAccount(user) && (user.emails?.length || user.importPlaceholder.join)) {
+          await db.users.updateOne({ _id: user._id, teamImportId: importId }, { $set: { emails: [] }, $unset: { 'importPlaceholder.join': 1 } })
+          user.emails = []
+          delete user.importPlaceholder.join
+        }
+        outcome = await invite(user, { link }).catch(() => 'failed')
+        if (goingLive && ['sent', 'asked'].includes(outcome)) await db.users.updateOne({ _id: user._id, teamImportId: importId }, { $set: { 'importPlaceholder.told': outcome } })
+      }
       if (outcome?.url) (invited.links ||= []).push({ email: user.importPlaceholder.email, link: outcome.url })
       else if (outcome === 'sent') invited.sent += 1
       else if (outcome === 'asked') (invited.asked ||= []).push(user.importPlaceholder.email)
@@ -1049,9 +1321,11 @@ export function createTeamImporter({
 
   // Once the team is live, its library items wait in this server's review queue: each draft the
   // import wrote becomes its author's submission (version 1), as if they had pressed Submit.
+  // The item itself is written last and the rest under names of its own, so one that stopped halfway is submitted once.
   async function submitLibrary(importId) {
     const result = { submitted: 0 }
     if (!db.libraryItems || !db.libraryVersions) return result
+    const once = (writing) => writing.catch((error) => { if (error?.code !== 11000) throw error })
     for (const item of await db.libraryItems.find({ teamImportId: importId, status: 'draft' }).toArray()) {
       const next = transition(item, 'submit', 'author')
       if (!next || !isPlain(item.draft)) continue
@@ -1059,18 +1333,18 @@ export function createTeamImporter({
       const meta = { title: item.title, summary: item.summary, ...(item.description && { description: item.description }), ...(item.category && { category: item.category }), synonyms: item.synonyms || [] }
       const n = (item.versionCount || 0) + 1
       const content = item.draft
-      await db.libraryVersions.insertOne({
+      await once(db.libraryVersions.insertOne({
         _id: `${item._id}:${n}`, itemId: item._id, n, source: 'move', createdAt: at, createdBy: item.authorId ?? null, meta, content,
         contentHash: libraryContentHash(content), sizeBytes: Buffer.byteLength(JSON.stringify(content), 'utf8'),
-      })
+      }))
+      if (db.libraryEvents)
+        await once(db.libraryEvents.insertOne({ _id: `${item._id}:${n}:move`, itemId: item._id, at, actor: { kind: 'author', userId: item.authorId ?? null, name: item.authorName || '' }, type: 'submitted', version: n, message: 'Sent for review when the team moved here.' }))
       await db.libraryItems.updateOne(
         { _id: item._id },
         { $set: { status: next.status, reviewStatus: next.reviewStatus, pendingVersion: n, versionCount: n, submittedAt: at, updatedAt: at, lastMessage: { at, by: 'author', text: 'Sent for review when the team moved here.' } }, $unset: { draft: 1 } }
       )
-      if (db.libraryEvents)
-        await db.libraryEvents.insertOne({ _id: newId(), itemId: item._id, at, actor: { kind: 'author', userId: item.authorId ?? null, name: item.authorName || '' }, type: 'submitted', version: n, message: 'Sent for review when the team moved here.' })
-      result.submitted += 1
     }
+    result.submitted = await db.libraryItems.countDocuments({ teamImportId: importId, status: { $ne: 'draft' } })
     return result
   }
 
@@ -1079,16 +1353,17 @@ export function createTeamImporter({
     const found = await get(importId)
     if (found?.move) throw new ImportError(409, 'is_a_move', 'This import is a move: the person moving the team confirms it.')
     await refuseUnchecked(found)
-    const { orgId } = await claim(importId, 'confirming')
-    await restoreVisibility(importId, orgId)
-    await db.organizations.updateOne({ _id: orgId }, { $set: { 'teamImport.state': 'confirmed' }, $unset: { hidden: 1 } })
-    // Addresses the source had verified are invited; the others wait in invited.unverified until
-    // the administrator confirms each one (inviteAddress), since an archive edited by hand could
-    // list any address.
-    const invited = sendInvites ? await inviteAll(importId, orgId) : noneInvited()
-    const library = await submitLibrary(importId)
-    await db.imports.updateOne({ _id: importId }, { $set: { state: 'confirmed', confirmedAt: new Date(now()), updatedAt: new Date(now()), invited, library } })
-    return { importId, state: 'confirmed', teamId: orgId, invited, library }
+    return goLive(importId, sendInvites, async ({ orgId, inviting }, { finish }) => {
+      await restoreVisibility(importId)
+      await db.organizations.updateOne({ _id: orgId }, { $set: { 'teamImport.state': 'confirmed' }, $unset: { hidden: 1 } })
+      // Addresses the source had verified are invited; the others wait in invited.unverified until
+      // the administrator confirms each one (inviteAddress), since an archive edited by hand could
+      // list any address.
+      const invited = inviting ? await inviteAll(importId, orgId, { goingLive: true }) : noneInvited()
+      const library = await submitLibrary(importId)
+      await finish({ invited, library })
+      return { importId, state: 'confirmed', teamId: orgId, invited, library }
+    })
   }
 
   // A seat is handed over only while nobody else can miss it: its row is no account of its own (isOwnAccount) and owns no
@@ -1104,12 +1379,13 @@ export function createTeamImporter({
 
   // Takes the seat for one hand-over: only while its addresses and ways to sign in are still the ones just looked at, and
   // nobody else is taking it. From here on nobody can claim it: its address and the link of its enrollment email go.
-  // One that stopped halfway can be taken again after SEAT_HELD_MS.
-  async function holdSeat(importId, from) {
+  // One that stopped halfway can be taken again after SEAT_HELD_MS. alone: at once, for a team that is not live yet, where
+  // nobody can accept: only the confirm that goes on takes places there.
+  async function holdSeat(importId, from, alone) {
     const seat = await refuseSeatInUse(importId, from)
     const same = (field) => (seat[field] === undefined ? { $exists: false } : { $eq: seat[field] })
     const held = await db.users.updateOne(
-      { _id: from, teamImportId: importId, emails: same('emails'), services: same('services'), $or: [{ 'importPlaceholder.takenAt': { $exists: false } }, { 'importPlaceholder.takenAt': { $lt: new Date(now() - SEAT_HELD_MS) } }] },
+      { _id: from, teamImportId: importId, emails: same('emails'), services: same('services'), ...(!alone && { $or: [{ 'importPlaceholder.takenAt': { $exists: false } }, { 'importPlaceholder.takenAt': { $lt: new Date(now() - SEAT_HELD_MS) } }] }) },
       { $set: { emails: [], 'importPlaceholder.takenAt': new Date(now()) }, $unset: { 'services.password.enroll': '' } }
     )
     if (held.matchedCount) return
@@ -1120,19 +1396,42 @@ export function createTeamImporter({
   // Everything the import wrote that names placeholder `from` names `to` instead, and the
   // placeholder goes. Its roles go to `to` only when keepRoles (the mover of a new team);
   // someone already in the team keeps their own. before(): run once the seat is held, before anything is handed over.
+  // gone: the account the place was for, when it is not in the team any more: `to` gets the slates and what hangs off them, the
+  // rest names that account still, and their name on other people's slates goes.
   // last(): run once everything is, before the placeholder goes: stopped or refused until then, it can all be taken again.
-  async function takeSeat(importId, from, to, { keepRoles, before = async () => {}, last = async () => {} }) {
-    await holdSeat(importId, from)
+  // Quiz results go by the address each came for, whoever takes the seat: a confirmed one of theirs makes it theirs at once. Any
+  // other waits with their account until they confirm its address (moved-results.mjs), as long as it would have with the place.
+  async function takeSeat(importId, from, to, { keepRoles, gone = null, mailedTo = null, alone = false, before = async () => {}, last = async () => {} }) {
+    await holdSeat(importId, from, alone)
     // before the seat is theirs, so the names that come with the seat stay
     await before()
-    for (const name of ['slates', 'snapshots', 'presentations', 'presentationChats', 'slateAccess'])
-      await db[name].updateMany({ teamImportId: importId, userId: from }, { $set: { userId: to } })
+    const mine = { teamImportId: importId, userId: from }
+    const wrote = gone || to
+    if (db.movedResults) {
+      const { confirmed } = addressesOn(await db.users.findOne({ _id: wrote }, { projection: { emails: 1 } }))
+      await db.movedResults.updateMany({ ...mine, address: { $in: [...confirmed, ...(mailedTo ? [mailedTo] : [])] } }, { $set: { userId: wrote, acceptedAt: new Date(now()) } })
+      // none is deleted: they wait with this account for their address, unread, for as long as with the place (sweep)
+      await db.movedResults.updateMany(mine, { $set: { userId: wrote } })
+    }
+    if (gone) {
+      // (the slates last: stopped before that, it is still known what hangs off them)
+      const own = await db.slates.find(mine, { projection: { _id: 1, shareId: 1 } }).toArray()
+      const on = { slateId: { $in: own.map((slate) => slate._id) } }, shown = { slateShareId: { $in: own.map((slate) => slate.shareId) } }
+      for (const [name, where] of [['snapshots', on], ['presentations', shown], ['presentationChats', shown]]) {
+        await db[name].updateMany({ ...mine, ...where }, { $set: { userId: to } })
+        await db[name].updateMany(mine, { $set: { userId: gone } })
+      }
+      await db.slateAccess.deleteMany(mine)
+      await db.slates.updateMany(mine, { $set: { userId: to } })
+    } else
+      for (const name of ['slates', 'snapshots', 'presentations', 'presentationChats', 'slateAccess'])
+        await db[name].updateMany(mine, { $set: { userId: to } })
     // a slate's link rows are its owner's: they follow the slate
     await db.slateAccess.updateMany({ teamImportId: importId, owningUserId: from }, { $set: { owningUserId: to } })
-    await db.comments.updateMany({ teamImportId: importId, createdByUserId: from }, { $set: { createdByUserId: to } })
+    await db.comments.updateMany({ teamImportId: importId, createdByUserId: from }, { $set: { createdByUserId: wrote } })
     for (const comment of await db.comments.find({ teamImportId: importId, mentionedTeamMembers: from }, { projection: { _id: 1, mentionedTeamMembers: 1 } }).toArray())
-      await db.comments.updateOne({ _id: comment._id }, { $set: { mentionedTeamMembers: [...new Set(comment.mentionedTeamMembers.map((id) => (id === from ? to : id)))] } })
-    if (db.libraryItems) await db.libraryItems.updateMany({ teamImportId: importId, authorId: from }, { $set: { authorId: to } })
+      await db.comments.updateOne({ _id: comment._id }, { $set: { mentionedTeamMembers: [...new Set(comment.mentionedTeamMembers.map((id) => (id === from ? wrote : id)))] } })
+    if (db.libraryItems) await db.libraryItems.updateMany({ teamImportId: importId, authorId: from }, { $set: { authorId: wrote } })
     if (keepRoles)
       for (const row of await db.permissions.find({ teamImportId: importId, userId: from }).toArray()) {
         const has = await db.permissions.findOne({ userId: to, orgId: row.orgId, claimId: row.claimId })
@@ -1156,28 +1455,60 @@ export function createTeamImporter({
     if (!found) throw new ImportError(404, 'not_found', 'There is no such move.')
     if (!found.move) throw new ImportError(409, 'not_a_move', 'This import is not a move.')
     await refuseUnchecked(found)
-    const { orgId: staging, move } = await claim(importId, 'confirming')
-    const into = move.intoOrgId || null
-    const team = into || staging
-    const placeholders = await db.users.find({ orgId: staging, 'importPlaceholder.importId': importId }).toArray()
+    return goLive(importId, sendInvites, (record, steps) => confirmTaken(record, steps, actor))
+  }
+
+  // Whose place becomes whose, decided once and before anything changes: { mover, taken, existing: [{ from, to, email }] },
+  // and who had which role in the old team, when it goes into another (roles).
+  async function planMove({ _id: importId, move, report }, actor) {
+    // (in whichever team they are: a confirm from before plans were kept may have stopped after they had moved)
+    // One claimed from its email since then is an account of its own: nobody's place any more.
+    const placeholders = (await db.users.find({ teamImportId: importId, 'importPlaceholder.importId': importId }).toArray()).filter((row) => !isOwnAccount(row))
     // by address a place goes only where both servers confirmed it; every other one waits for its person (seats.mjs)
-    const { seats: taken } = moverSeats(placeholders, actor.emails)
-    const seats = { mover: taken.length ? shownName(taken[0]) : null, matched: [] }
+    let { seats: taken } = moverSeats(placeholders, actor.emails)
+    // such a confirm had handed a place over already, the mover's first: never the owner's on top of theirs
+    if (placeholders.length < (report?.people?.length || 0)) taken = taken.filter((row) => confirmedThere(row) && actor.emails.some((own) => own.verified && own.address === confirmedThere(row)))
     // People already in the team, found by that address in any letter case.
-    const existing = new Map()
-    if (into)
+    const existing = []
+    if (move.intoOrgId)
       for (const user of placeholders) {
         const address = confirmedThere(user)
         if (!address || taken.includes(user)) continue
-        const member = await db.users.findOne({ orgId: into, ...confirmedQuery(address) }, { projection: { _id: 1 } })
-        if (member) existing.set(user._id, member._id)
+        const member = await db.users.findOne({ orgId: move.intoOrgId, ...confirmedQuery(address) }, { projection: { _id: 1 } })
+        if (member) existing.push({ from: user._id, to: member._id, email: user.importPlaceholder.email })
       }
+    return { mover: taken.length ? shownName(taken[0]) : null, taken: taken.map((row) => row._id), existing, ...(move.intoOrgId && { roles: rolesHad(report?.people, taken) }) }
+  }
+
+  // Every step below can be stopped at any write and done again: it looks for what is left, never for where it was.
+  async function confirmTaken(record, { keep, finish }, actor) {
+    const { _id: importId, orgId, move } = record
+    const into = move.intoOrgId || null
+    // (the hidden team; with into, gone once everything is in the other)
+    const staging = orgId
+    const team = into || staging
+    const plan = record.plan || await planMove(record, actor)
+    if (!record.plan) await keep(plan)
     // the people first: refused, nothing has changed yet, and the move waits as before (confirmed later, or discarded)
-    if (into && !(await intoTeam(into, (session) => db.users.updateMany({ teamImportId: importId, orgId: staging }, { $set: { orgId: into } }, { session })))) {
-      await db.imports.updateOne({ _id: importId, state: 'confirming' }, { $set: { state: 'pending', updatedAt: new Date(now()) } })
-      throw teamDeleting()
+    if (into && !(await intoTeam(into, (session) => db.users.updateMany({ teamImportId: importId, orgId: staging }, { $set: { orgId: into } }, { session }))))
+      throw Object.assign(teamDeleting(), { unchanged: !(await db.users.findOne({ teamImportId: importId, orgId: into }, { projection: { _id: 1 } })) })
+
+    // then the places, while every slate is still private and a new team hidden
+    const seats = { mover: plan.mover, matched: [] }
+    for (const { from, to, keepRoles, email } of [...plan.taken.map((seat) => ({ from: seat, to: actor.userId, keepRoles: !into })), ...plan.existing.map((seat) => ({ ...seat, keepRoles: false }))]) {
+      const place = await db.users.findOne({ _id: from, teamImportId: importId }, { projection: { _id: 1, profile: 1 } })
+      // Planned before it stood still: whoever has left the team since, or has no account any more, gets nothing. Their slates are
+      // the mover's, as when somebody leaves a team, and everything else they made or scored stays theirs. Kept, so that it is said however often it stops.
+      const seat = email && plan.existing.find((one) => one.from === from)
+      if (seat && place && !seat.left && !(await db.users.findOne(withMembers(into, { _id: to }), { projection: { _id: 1 } }))) {
+        seat.left = shownName(place) || email
+        await keep(plan)
+      }
+      if (place) await takeSeat(importId, from, seat?.left ? actor.userId : to, { keepRoles, alone: true, gone: seat?.left ? to : null })
+      if (seat && !seat.left) seats.matched.push(email)
     }
-    await restoreVisibility(importId, staging)
+    // No place that waits is an owner's any more, in this team or in the one it joined.
+    await db.users.updateMany({ teamImportId: importId, orgId: team, isOrgOwner: true, 'importPlaceholder.importId': importId }, { $set: { isOrgOwner: false } })
 
     let settings = 'imported'
     if (into) {
@@ -1197,43 +1528,55 @@ export function createTeamImporter({
       }
       const choices = await db.aiChoices.findOne({ _id: 'org:' + staging })
       if (choices) {
-        await db.aiChoices.deleteMany({ _id: 'org:' + staging })
         if (!(await db.aiChoices.findOne({ _id: 'org:' + into }))) await db.aiChoices.insertOne({ ...choices, _id: 'org:' + into })
+        await db.aiChoices.deleteMany({ _id: 'org:' + staging })
       }
+      await restoreVisibility(importId)
       await db.organizations.deleteMany({ _id: staging, teamImportId: importId })
     } else {
+      // A new team is the mover's in their own right, as if they had made it: owner and admin, whosever place they took or didn't.
+      // In it before anybody can see it, and only from no team: they may have joined another since they were asked.
+      if (!(await db.permissions.findOne({ userId: actor.userId, orgId: staging, claimId: ADMIN })))
+        await db.permissions.insertOne({ _id: newId(), userId: actor.userId, orgId: staging, claimId: ADMIN, teamImportId: importId })
+      const joined = await db.users.updateOne({ _id: actor.userId, orgId: { $in: [null, '', staging] } }, { $set: { orgId: staging, isOrgOwner: true } })
+      if (!joined.matchedCount) throw new ImportError(409, 'team_changed', 'Your team changed since this move was uploaded. Discard it and move again.')
+      await restoreVisibility(importId)
       await db.organizations.updateOne({ _id: staging }, { $set: { 'teamImport.state': 'confirmed', createdByUserId: actor.userId }, $unset: { hidden: 1 } })
     }
 
-    for (const seat of taken) await takeSeat(importId, seat._id, actor.userId, { keepRoles: !into })
-    for (const [from, to] of existing) {
-      await takeSeat(importId, from, to, { keepRoles: false })
-      seats.matched.push(placeholders.find((user) => user._id === from)?.importPlaceholder?.email)
-    }
-    // A new team is the mover's in their own right, as if they had made it: owner and admin, whosever place they took or didn't.
-    // No place that waits is an owner's any more, in this team or in the one it joined.
-    if (!into) {
-      await db.users.updateOne({ _id: actor.userId }, { $set: { orgId: staging, isOrgOwner: true } })
-      if (!(await db.permissions.findOne({ userId: actor.userId, orgId: staging, claimId: ADMIN })))
-        await db.permissions.insertOne({ _id: newId(), userId: actor.userId, orgId: staging, claimId: ADMIN })
-    }
-    await db.users.updateMany({ teamImportId: importId, orgId: team, isOrgOwner: true, 'importPlaceholder.importId': importId }, { $set: { isOrgOwner: false } })
-
-    const invited = sendInvites ? await inviteAll(importId, team) : noneInvited()
+    // (said before they agreed too, moverPlace)
+    const scoresWait = await scoresWaiting(importId, actor.userId)
+    if (scoresWait) seats.scoresWait = scoresWait
+    const invited = record.inviting ? await inviteAll(importId, team, { goingLive: true }) : noneInvited()
     Object.assign(seats, await waits(importId, team, invited, actor.emails))
-    const roles = into && rolesWords(found.report?.people, taken)
+    // (who left meanwhile is no member, so there is no role to give them)
+    const gone = new Set(plan.existing.filter((seat) => seat.left).map((seat) => seat.email))
+    const roles = into && rolesWords(plan.roles?.filter((had) => !gone.has(had.email)))
     if (roles) seats.note = [roles, seats.note].filter(Boolean).join(' ')
+    const left = leftWords(plan.existing.filter((seat) => seat.left).map((seat) => `${seat.left} (${seat.email})`))
+    const shut = privateWords((await get(importId)).stayPrivate)
+    if (left || shut) seats.note = [left, shut, seats.note].filter(Boolean).join(' ')
     const library = await submitLibrary(importId)
-    await db.imports.updateOne({ _id: importId }, { $set: { state: 'confirmed', orgId: team, confirmedAt: new Date(now()), updatedAt: new Date(now()), invited, seats, settings, library } })
+    await finish({ orgId: team, invited, seats, settings, library })
     return { importId, state: 'confirmed', teamId: team, merged: Boolean(into), seats, settings, invited, library }
+  }
+
+  /** The sentence for quiz results that came for an address not confirmed on the account that has them or is about to (holder: a place or an account), or undefined. */
+  async function scoresWaiting(importId, holder, confirmed = []) {
+    const rows = db.movedResults ? await db.movedResults.find({ teamImportId: importId, userId: holder, acceptedAt: null }, { projection: { address: 1 } }).toArray() : []
+    const wait = rows.filter((row) => !confirmed.includes(row.address))
+    return scoresWaitWords(wait.length, wait[0]?.address)
   }
 
   /** What the mover of a waiting move reads before they agree: whose place becomes theirs. Null for anything else. */
   async function moverPlace(importId, emails) {
     const record = await get(importId)
     if (!record?.move || record.state !== 'pending') return null
-    const { place, name, says } = moverSeats(await db.users.find({ orgId: record.orgId, 'importPlaceholder.importId': importId }).toArray(), emails)
-    return says ? { place, name, says } : null
+    const { place, name, says, seats } = moverSeats(await db.users.find({ orgId: record.orgId, 'importPlaceholder.importId': importId }).toArray(), emails)
+    const confirmed = emails.filter((own) => own.verified).map((own) => own.address)
+    const scores = []
+    for (const seat of seats) scores.push(await scoresWaiting(importId, seat._id, confirmed))
+    return says ? { place, name, says: [says, ...scores.filter(Boolean)].join(' ') } : null
   }
   /** Who waits for their place in a live import now: { waiting, note }. */
   async function whoStillWaits(importId, emails) {
@@ -1294,13 +1637,16 @@ export function createTeamImporter({
     await takeSeat(importId, placeholder._id, userId, {
       // (a team that moved into another left its roles behind)
       keepRoles: !user.orgId && !record.move?.intoOrgId,
+      // accepted from that mailbox: what came for the address is theirs, whatever address their account has by now
+      mailedTo: join.mailed === true ? placeholder.importPlaceholder.email : null,
       before: async () => { if (!user.orgId) await joining(userId, team) },
       last: async () => { if (!user.orgId && !(await intoTeam(team, (session) => db.users.updateOne({ _id: userId }, { $set: { orgId: team } }, { session })))) throw teamDeleting() },
     })
     const email = placeholder.importPlaceholder.email
     await db.imports.updateOne({ _id: importId }, { $set: { updatedAt: new Date(now()), 'invited.asked': (record.invited?.asked || []).filter((other) => other !== email), 'invited.joined': [...new Set([...(record.invited?.joined || []), email])] } })
     const org = await db.organizations.findOne({ _id: team }, { projection: { name: 1 } })
-    return { importId, teamId: team, teamName: org?.name ?? record.teamName ?? null }
+    const scoresWait = await scoresWaiting(importId, userId)
+    return { importId, teamId: team, teamName: org?.name ?? record.teamName ?? null, ...(scoresWait && { scoresWait }) }
   }
 
   /**
@@ -1337,12 +1683,34 @@ export function createTeamImporter({
     return { importId, email: address, outcome, ...(answer?.url && { link: answer.url }) }
   }
 
+  /**
+   * Whether this import can be discarded now: one that waits or is being read always can. One whose confirm stopped can too while
+   * nothing of it is live: nothing had reached the mover's team yet, or that team is gone; a new team is still hidden and the
+   * mover not in it.
+   */
+  async function mayDiscard(record) {
+    if (['pending', 'running'].includes(record?.state)) return true
+    if (record?.state !== 'confirming' || !isStopped(record)) return false
+    const into = record.move?.intoOrgId
+    if (into) return !(await db.users.findOne({ teamImportId: record._id, orgId: into }, { projection: { _id: 1 } })) || !(await db.organizations.findOne({ _id: into }, { projection: { _id: 1 } }))
+    const team = await db.organizations.findOne({ _id: record.orgId }, { projection: { hidden: 1 } })
+    if (team && team.hidden !== true) return false
+    return !record.move || !(await db.users.findOne({ _id: record.move.actorUserId, orgId: record.orgId }, { projection: { _id: 1 } }))
+  }
+
   /** Deletes the hidden team and everything the import wrote. */
   async function discard(importId) {
-    await claim(importId, 'discarding')
+    const found = await get(importId)
+    if (!(await mayDiscard(found))) throw await notNow(importId)
+    const taken = await db.imports.updateOne({ _id: importId, state: found.state, ...(found.state === 'confirming' && { run: found.run ?? null, updatedAt: found.updatedAt }) }, { $set: { state: 'discarding', updatedAt: new Date(now()) } })
+    if (!taken.matchedCount) throw await notNow(importId)
     await removeWritten(importId)
-    await db.imports.updateOne({ _id: importId }, { $set: { state: 'discarded', updatedAt: new Date(now()) }, $unset: { report: 1 } })
+    // a reader still at work finds this, stops, removes what it wrote meanwhile and says so itself (importArchive; purge, if it can't)
+    if (found.state !== 'running' || isStopped(found)) await discarded(importId)
     return { importId, state: 'discarded' }
+  }
+  async function discarded(importId) {
+    await db.imports.updateOne({ _id: importId, state: 'discarding' }, { $set: { state: 'discarded', updatedAt: new Date(now()) }, $unset: { report: 1, plan: 1, run: 1, halted: 1, inviting: 1 } })
   }
 
   /** Discards pending imports nobody confirmed for PENDING_DAYS, and clears runs a crash left behind. */
@@ -1359,12 +1727,21 @@ export function createTeamImporter({
     }
     const stale = new Date(now() - 86400000)
     for (const record of await db.imports.find({ state: { $in: ['running', 'confirming', 'discarding'] }, updatedAt: { $lt: stale } }, { projection: { _id: 1, state: 1 } }).toArray()) {
-      if (record.state === 'confirming') continue // a confirm half done is finished by hand, never deleted
+      if (record.state === 'confirming') continue // a confirm half done is confirmed again, never deleted
       await removeWritten(record._id)
-      await db.imports.updateOne({ _id: record._id, state: record.state }, { $set: { state: 'failed', updatedAt: new Date(now()), failure: { code: 'stale', message: 'The import stopped before it finished.' } } })
+      if (record.state === 'discarding') await discarded(record._id)
+      else await db.imports.updateOne({ _id: record._id, state: record.state }, { $set: { state: 'failed', updatedAt: new Date(now()), failure: { code: 'stale', message: 'The import stopped before it finished.' } } })
       purged += 1
     }
     return { purged }
+  }
+
+  /** This person's uploads whose reading stopped halfway go, so that they can begin again. → the import ids */
+  async function clearStopped(actorUserId) {
+    const gone = []
+    for (const record of await db.imports.find({ 'move.actorUserId': actorUserId, state: 'running' }, { projection: { report: 0 } }).toArray())
+      if (isStopped(record)) { await discard(record._id); gone.push(record._id) }
+    return gone
   }
 
   // Moves this person started since `since` (every upload that became one, in any state).
@@ -1378,5 +1755,5 @@ export function createTeamImporter({
       .toArray()
   }
 
-  return { importArchive, get, list, listMoves, countMoves, confirm, confirmMove, inviteAddress, inviteRest, moverPlace, whoStillWaits, acceptJoin, discard, purge }
+  return { importArchive, get, list, listMoves, countMoves, confirm, confirmMove, inviteAddress, inviteRest, moverPlace, whoStillWaits, acceptJoin, discard, mayDiscard, clearStopped, isStopped, purge }
 }

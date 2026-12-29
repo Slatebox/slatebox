@@ -19,7 +19,7 @@ import Typography from '@mui/material/Typography'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import { useTheme } from '@mui/material/styles'
 import CONSTANTS from '../../../api/common/constants'
-import { CHANGED, PREVIEW_WAIT_MS, REMOVAL_WORDS, REMOVE_WAITS, TAKE_BACK_WORDS, accountLine, callOnce, handOverLines, isOpenInvitation, projectsLine, removalPlan, removalState, slatesLine } from './remove-member-model.mjs'
+import { CHANGED, PREVIEW_WAIT_MS, REMOVAL_WORDS, REMOVE_WAITS, TAKE_BACK_WORDS, accountLine, callOnce, handOverLines, isOpenInvitation, projectsLine, removalPlan, removalState, scoresLine, slatesLine } from './remove-member-model.mjs'
 import { ADMIN, SERVER_ADMIN, claimWords, displayName, roleOf, sortClaims } from './team-roles.mjs'
 
 const useFullScreen = () => useMediaQuery(useTheme().breakpoints.down('sm'))
@@ -190,6 +190,7 @@ export function RemoveMemberDialog({ member, teamId, teamName, onClose, say, wai
               {plan.slatesTo && handOverLines(plan, team).map((line) => <Typography key={line} variant="body2" sx={{ mt: 1.5, overflowWrap: 'anywhere' }} data-team-remove-goes-to="">{line}</Typography>)}
               {!plan.slatesTo && !isOpenInvitation(plan) && <Typography variant="body2" sx={{ mt: 1.5, overflowWrap: 'anywhere' }}>{slatesLine(plan.slateCount, team, plan.why)}</Typography>}
               {!plan.slatesTo && plan.projects && <Typography variant="body2" sx={{ mt: 1.5, overflowWrap: 'anywhere' }} data-team-remove-projects="">{projectsLine(plan.projects, team)}</Typography>}
+              {plan.scores > 0 && <Typography variant="body2" sx={{ mt: 1.5 }} data-team-remove-scores="">{scoresLine(plan.scores)}</Typography>}
               <Typography variant="body2" sx={{ mt: 1.5, overflowWrap: 'anywhere' }} data-team-remove-account={plan.account}>{accountLine(plan.account, team, plan.why, plan.off)}</Typography>
               {!plan.slatesTo && !isOpenInvitation(plan) && <Typography variant="body2" sx={{ mt: 1.5, fontWeight: 700 }}>This can&apos;t be undone.</Typography>}
             </>

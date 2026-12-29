@@ -85,7 +85,7 @@ function serviceNow() {
     isServerAdmin,
     preflight: (userId, teamId) => teamTransfer.preflight(userId, { inTeam: named(teamId) }),
     async exportStream(userId, teamId, passphrase, onEnd) {
-      const issued = await teamTransfer.startExport(userId, { inTeam: stillIn(teamId) })
+      const issued = await teamTransfer.startExport(userId, { inTeam: stillIn(teamId), apart: true }) // server to server: the passphrase is in no file
       const ticket = new URL(issued.downloadUrl).pathname.split('/').pop()
       const { stream } = await teamTransfer.openExport(ticket, passphrase, { onEnd })
       return stream
@@ -146,7 +146,7 @@ Meteor.methods({
       ...base,
       serverAdmin: true,
       teamAdmin,
-      team: team ? { name: team.team?.name || org?.name || '', members: team.members, slates: team.slates } : org ? { name: org.name || '' } : null,
+      team: team ? { name: team.team?.name || org?.name || '', members: team.members, slates: team.slates, staysBehind: team.staysBehind ?? null } : org ? { name: org.name || '' } : null,
       cloudOrigin: new URL(cloudOrigin()).origin,
       move: await serviceNow().latest(user._id),
       // the slates that move left out, by the names of those this person can open

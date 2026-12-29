@@ -13,7 +13,7 @@ import FormControlLabel from '@mui/material/FormControlLabel'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { AccountActions, AccountNote, AccountPanel, AccountSection, COLUMN_WIDTH, FinePrint, SPACE } from '../../common/AccountLayout'
-import { STAYS_BEHIND } from '/imports/api/common/team-move-words.mjs'
+import { STAYS_BEHIND, resultsMoved } from '/imports/api/common/team-move-words.mjs'
 import LeftOut, { ToFinish } from '../../common/LeftOut'
 import { importLeftOut, leftOutLine, toFinish } from '/imports/api/common/import-left-out.mjs'
 import { secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
@@ -31,10 +31,13 @@ const SECTION_NAMES = {
   members: 'People',
   files: 'Files',
   slates: 'Slates',
+  quizAnswers: 'Quizzes with their answers',
+  results: 'Quiz results',
   versions: 'Versions',
   events: 'Event log entries (the log starts again here)',
   comments: 'Comments',
   presentations: 'Presentations',
+  heldWords: 'Presentations with lines a board hides',
   presentationChats: 'Presentation conversations',
   links: 'Sharing settings',
   settings: 'Team settings',
@@ -52,6 +55,7 @@ const signedBy = (source) => {
 function Report({ report, state }) {
   if (!report) return null
   const left = importLeftOut(report)
+  const scores = resultsMoved(report)
   return (
     <Box data-testid="import-report" sx={{ display: 'grid', gap: SPACE.tight }}>
       <Typography variant="subtitle1">
@@ -66,6 +70,7 @@ function Report({ report, state }) {
         </LeftOut>
       )}
       <ToFinish finish={toFinish(report)} />
+      {scores && <Typography variant="body2" data-testid="import-results">{scores}</Typography>}
       <Box component="ul" sx={{ m: 0, pl: 3 }}>
         {Object.entries(report.sections || {}).map(([section, count]) => (
           <li key={section}>
@@ -123,6 +128,12 @@ function Report({ report, state }) {
       )}
     </Box>
   )
+}
+
+// one whose server stopped in the middle
+const STATES = {
+  running: 'stopped while the file was read',
+  confirming: 'stopped on its way live. Confirm it again: it goes on from where it stopped',
 }
 
 const OUTCOMES = {
@@ -236,7 +247,7 @@ export default function TeamImports() {
     setError(null)
     try {
       const found = await Meteor.callAsync('teamImports.get', { importId })
-      setOpen({ importId, report: found.report, state: found.state, invited: found.invited })
+      setOpen({ importId, report: found.report, state: found.state, stopped: found.stopped, invited: found.invited })
     } catch (failure) {
       setError(failure.reason || failure.message)
     }
@@ -248,7 +259,7 @@ export default function TeamImports() {
     try {
       const answer = await Meteor.callAsync(verb === 'confirm' ? 'teamImports.confirm' : 'teamImports.discard', verb === 'confirm' ? { importId, invite } : { importId })
       // A confirm with invitations stays open: it lists who was not invited and why.
-      setOpen(verb === 'confirm' && invite ? { ...open, state: 'confirmed', invited: answer.invited } : null)
+      setOpen(verb === 'confirm' && invite ? { ...open, state: 'confirmed', stopped: false, invited: answer.invited } : null)
       await refresh()
     } catch (failure) {
       setError(failure.reason || failure.message)
@@ -306,20 +317,22 @@ export default function TeamImports() {
         {open && (
           <AccountNote data-testid="import-open" sx={{ display: 'grid', gap: SPACE.text, mt: SPACE.tight }}>
             <Typography variant="h6" component="h3">
-              Import {open.state === 'pending' ? 'waiting for you' : open.state}
+              Import {STATES[open.state] && open.stopped ? STATES[open.state] : open.state === 'pending' ? 'waiting for you' : open.state}
             </Typography>
             <Report report={open.report} state={open.state} />
             {open.invited && <Invited invited={open.invited} last={open.lastInvite} busy={busy} onInvite={(email) => inviteChecked(open.importId, email)} />}
-            {open.state === 'pending' && (
+            {(open.state === 'pending' || (open.state === 'confirming' && open.stopped)) && (
               <>
                 <FormControlLabel control={<Checkbox checked={invite} onChange={(event) => setInvite(event.target.checked)} />} label="Invite the people by email" />
                 <AccountActions sx={{ pt: 0 }}>
                   <Button variant="contained" disabled={busy} onClick={() => decide(open.importId, 'confirm')} data-testid="import-confirm">
-                    Confirm
+                    {open.stopped ? 'Confirm again' : 'Confirm'}
                   </Button>
-                  <Button variant="outlined" color="error" disabled={busy} onClick={() => decide(open.importId, 'discard')} data-testid="import-discard">
-                    Discard
-                  </Button>
+                  {!open.stopped && (
+                    <Button variant="outlined" color="error" disabled={busy} onClick={() => decide(open.importId, 'discard')} data-testid="import-discard">
+                      Discard
+                    </Button>
+                  )}
                 </AccountActions>
               </>
             )}
@@ -331,11 +344,12 @@ export default function TeamImports() {
           <Box component="ul" sx={{ m: 0, pl: 3 }}>
             {imports.map((row) => (
               <li key={row.importId}>
-                {row.teamName || 'Unnamed team'}: {row.state}
+                {row.teamName || 'Unnamed team'}: {row.stopped ? STATES[row.state] : row.state}
                 {row.kind === 'move' ? ` (moved here by ${row.movedBy || 'its owner'}, no review needed)` : ''}
                 {row.expiresAt ? ` (discarded ${row.expiresAt.slice(0, 10)} unless confirmed)` : ''}
                 {row.failure ? ` (${row.failure.message})` : ''}{' '}
-                {['pending', 'confirmed'].includes(row.state) && (
+                {row.stopped && row.state === 'running' && !row.kind && <Button size="small" disabled={busy} onClick={() => decide(row.importId, 'discard')}>Discard</Button>}
+                {(['pending', 'confirmed'].includes(row.state) || (row.stopped && row.state === 'confirming' && !row.kind)) && (
                   <Button size="small" onClick={() => view(row.importId)}>
                     Report
                   </Button>

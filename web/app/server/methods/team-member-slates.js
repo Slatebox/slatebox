@@ -40,6 +40,7 @@ import { DISABLED_BY_SCIM, enableModifier } from '../scim/deprovision.mjs'
 import { isCloudEdition } from '../../imports/api/common/edition.mjs'
 import { eraseCertificatesWithAccount } from '../learn/student-certificates.mjs'
 import { PUT_OUT, endedBecause } from '../connections/why.mjs'
+import { movedResults } from '../team-export/moved-results-meteor'
 
 // A team member with canRemoveUsers removes another member, in one call. Never the owner, never yourself, and an admin only
 // by an admin (server/team-guard.mjs). The browser has no remove rule for accounts. An account belongs to its person:
@@ -155,6 +156,9 @@ async function outOfTeam({ orgId, memberId, by }) {
   // (only now are they out of the team: what they still have open of its projects asks again)
   await projectsCore.teamAskedAgain(orgId)
   membersChanged(orgId)
+  // quiz scores that waited for them to accept their place of a moved team go, as the dialog said (removalPreview scores).
+  // Before the removal counts as finished, so one that stops here is gone on with
+  await movedResults.takenOut(memberId)
   await Meteor.users.rawCollection().updateOne({ _id: memberId }, { $pull: { leavingTeams: { orgId } } })
   await removals().finish(record._id)
 }
@@ -170,7 +174,7 @@ Meteor.methods({
   // What removing this member does, before it is confirmed: { slateCount, slatesTo?: { id, name, you? } who gets their slates
   // and projects in the team (without it, a student's, they are deleted), account: 'kept' | 'deleted',
   // why?: of a deleted account (goesBecause), off?: a kept one that is turned off and stays so, projects?: the names of theirs in this team }. Only for someone who
-  // may remove them, and never which or how many other teams they are in.
+  // may remove them, and never which or how many other teams they are in. scores?: how many quiz scores from another server still wait for them to accept, which are deleted.
   'organizations.removalPreview': async function removalPreview(memberId, teamId) {
     check(memberId, String)
     check(teamId, Match.Maybe(String))
@@ -181,6 +185,7 @@ Meteor.methods({
     const why = await goesBecause(person, orgId)
     const projects = (await projectsOf(memberId, orgId)).map((drive) => drive.name || 'Untitled project')
     const to = why ? null : await takesOver(orgId)
+    const scores = await movedResults.waitingFor(memberId)
     return {
       slateCount: await Slates.find(slatesOf(memberId, orgId)).countAsync(),
       ...(to && { slatesTo: { ...to, ...(to.id === this.userId && { you: true }) } }),
@@ -189,6 +194,7 @@ Meteor.methods({
       // turned off, on the company's own server: a removal turns nothing on there
       ...(!why && person.isDisabled === true && !isCloudEdition(Meteor.settings) && { off: true }),
       ...(projects.length && { projects }),
+      ...(scores && { scores }),
     }
   },
   // Whether someone is (still) in the team, a membership it turned off included: what the Remove dialog asks when the

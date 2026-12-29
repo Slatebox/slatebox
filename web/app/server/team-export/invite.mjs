@@ -40,20 +40,23 @@ const signsIn = (services) => Object.entries(services || {}).some(([name, kept])
 export const isOwnAccount = (user) => (user?.emails || []).some((own) => own?.verified === true) || signsIn(user?.services)
 
 /**
- * users: the driver's users collection. mailAvailable() → boolean. sendEnrollment(userId, email).
- * askToJoin({ placeholder, account, email, token }) (optional): emails the account that already has
+ * users: the driver's users collection. mailAvailable() → boolean. sendEnrollment(userId, email, { resultsToken }).
+ * resultsLink(placeholder) (optional): the token of a link to the quiz results waiting for that person, or null
+ * (moved-results.mjs); both emails carry it (resultsToken).
+ * askToJoin({ placeholder, account, email, token, resultsToken }) (optional): emails the account that already has
  * the address an invitation to join, with the link that carries token.
  * joinUrl(token) (optional): the invitation's address, for link.
  * Returns invite(user, { confirmed, link }) → { url } | 'sent' | 'asked' | 'needs_consent' | 'unverified' |
  * 'turned_off' | 'mail_disabled' | 'already_invited' (also someone whose account is their own by now: isOwnAccount).
  */
-export function createPlaceholderInvite({ users, mailAvailable, sendEnrollment, askToJoin = null, joinUrl = null, now = Date.now, random = randomBytes }) {
+export function createPlaceholderInvite({ users, mailAvailable, sendEnrollment, askToJoin = null, joinUrl = null, resultsLink = async () => null, now = Date.now, random = randomBytes }) {
   // a new invitation for this place; the one before it, if any, ends
-  async function invitation(user, userId) {
+  // (mailed: only whoever reads the mail of that address can have the link, import-core takeSeat)
+  async function invitation(user, userId, mailed = false) {
     const token = random(32).toString('base64url')
     await users.updateOne(
       { _id: user._id },
-      { $set: { 'importPlaceholder.join': { userId, tokenHash: hashJoinToken(token), expiresAt: new Date(now() + JOIN_DAYS * 86400000), askedAt: new Date(now()) } } }
+      { $set: { 'importPlaceholder.join': { userId, tokenHash: hashJoinToken(token), expiresAt: new Date(now() + JOIN_DAYS * 86400000), askedAt: new Date(now()), ...(mailed && { mailed }) } } }
     )
     return token
   }
@@ -61,8 +64,8 @@ export function createPlaceholderInvite({ users, mailAvailable, sendEnrollment, 
   async function ask(user, account, email) {
     const { join } = user.importPlaceholder
     if (isOut(join) && join.userId === account._id) return 'already_invited'
-    const token = await invitation(user, account._id)
-    await askToJoin({ placeholder: user, account, email, token })
+    const token = await invitation(user, account._id, true)
+    await askToJoin({ placeholder: user, account, email, token, resultsToken: await resultsLink(user) })
     return 'asked'
   }
   return async function invite(user, { confirmed = false, link = false } = {}) {
@@ -94,7 +97,7 @@ export function createPlaceholderInvite({ users, mailAvailable, sendEnrollment, 
       await users.updateOne({ _id: user._id }, { $set: { emails: [] } })
       return 'needs_consent'
     }
-    await sendEnrollment(user._id, email)
+    await sendEnrollment(user._id, email, { resultsToken: await resultsLink(user) })
     return 'sent'
   }
 }

@@ -51,15 +51,39 @@ function roleThere({ owner, roles = [] }) {
   return [role.label, claims.map((id) => CLAIM_WORDS[id]?.label || id).join(', ')].filter(Boolean).join(': ')
 }
 /**
- * What the mover reads when a team moves into theirs: roles stay behind, and who had which. people: the report's (name, email,
- * owner, roles). taken: the places the mover takes, who is not somebody to give a role to. Undefined when nobody had one.
+ * Who had a role in the old team, and which: [{ name, email, role }]. people: the report's (name, email, owner, roles).
+ * taken: the places the mover takes, who is not somebody to give a role to.
  */
-export function rolesWords(people, taken = []) {
+export function rolesHad(people, taken = []) {
   const own = (person) => taken.some((row) => addressOf(row) === (person.email || null) && shownName(row) === (person.name || shownName({})))
-  const had = (people || []).filter((person) => !person.created && !own(person)).map((person) => ({ name: person.name || person.email || 'Someone without a name', role: roleThere(person) })).filter((one) => one.role)
-  if (!had.length) return undefined
+  return (people || []).filter((person) => !person.created && !own(person)).map((person) => ({ name: person.name || person.email || 'Someone without a name', email: person.email || null, role: roleThere(person) })).filter((one) => one.role)
+}
+/** What the mover reads when a team moves into theirs: roles stay behind, and who had which (rolesHad). Undefined for nobody. */
+export function rolesWords(had) {
+  if (!had?.length) return undefined
   const more = had.length > NAMED ? ` and ${had.length - NAMED} more` : ''
   return `Everybody who comes is a member of your team, without the role they had: ${had.slice(0, NAMED).map((one) => `${one.name} (${one.role})`).join(', ')}${more}. You can give roles on the team page.`
+}
+
+/** What whoever takes a place reads of quiz results that came for an address nobody confirmed on their account (moved-results.mjs); undefined for none. */
+export function scoresWaitWords(count, address) {
+  if (!count) return undefined
+  const one = count === 1
+  return `${count} quiz result${one ? '' : 's'} that came for ${address} wait${one ? 's' : ''} until that address is confirmed on your account. If it is not within 12 months, ${one ? 'it is' : 'they are'} deleted. Nobody else is shown ${one ? 'it' : 'them'}.`
+}
+
+/** What the mover reads of people who left the team, or closed their account, while the move stood still; undefined for none. */
+export function leftWords(people) {
+  if (!people.length) return undefined
+  const one = people.length === 1
+  return `${people.slice(0, NAMED).join(', ')}${people.length > NAMED ? ` and ${people.length - NAMED} more` : ''} ${one ? 'is' : 'are'} not in the team any more, so the slates that came for them are yours.`
+}
+
+/** What the mover reads of slates that were open where they came from and stay private: their sharing changed here before the team was live. */
+export function privateWords(names) {
+  if (!names?.length) return undefined
+  const one = names.length === 1
+  return `${one ? 'This slate stays' : 'These slates stay'} private, because ${one ? 'its' : 'their'} sharing changed here before the team was live: ${names.slice(0, NAMED).join(', ')}${names.length > NAMED ? ` and ${names.length - NAMED} more` : ''}. To open ${one ? 'it' : 'one'} again, use its Share window.`
 }
 
 const WHY = {

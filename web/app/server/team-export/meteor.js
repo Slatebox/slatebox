@@ -9,7 +9,7 @@ import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import { Random } from 'meteor/random'
 import { Accounts } from 'meteor/accounts-base'
 import { Email } from 'meteor/email'
-import { validateWorkshop } from 'slateboxjs/workshops/model'
+import { readQuizKey, validateWorkshop } from 'slateboxjs/workshops/model'
 import CONSTANTS from '../../imports/api/common/constants'
 import {
   AIChoices,
@@ -36,13 +36,14 @@ import { deleteStoredFile, readStoredObject, storeFile, storedFileBase } from '.
 import { CONNECTION_TYPES } from '../methods/ai/connections.mjs'
 import { enrollmentMailAvailable } from '../instance/meteor'
 import { publicKeyFingerprint } from './archive.mjs'
-import { canReadSlate, findSlate } from '../common/slate-access'
+import { canEditSlate, canReadSlate, findSlate } from '../common/slate-access'
 import { openSlateRole } from '../common/slate-open-role.mjs'
 import { createTeamExporter } from './export-core.mjs'
 import { createTeamImporter } from './import-core.mjs'
 import { namedAccess } from '../sharing/named-access-meteor'
 import { intoTeam } from '../teams/store'
 import { deletedSlates } from '../deleted-slates/meteor'
+import { MovedResults, movedResults, withResultsLink } from './moved-results-meteor'
 import { createPlaceholderInvite, hashJoinToken, JOIN_DAYS } from './invite.mjs'
 import { emailLogoUrl } from '../email/setup'
 import { firstNameOf, joinMovedTeam } from '../email/templates.mjs'
@@ -82,6 +83,13 @@ const db = {
   libraryEvents: raw(LibraryEvents),
   imports: raw(TeamImports),
   importMap: raw(TeamImportMap),
+  // the quizzes' answers, which travel only encrypted, and how many results stay here (read only) (server/learn)
+  learnKeys: Organizations.rawDatabase().collection('learnKeys'),
+  learnAttempts: Organizations.rawDatabase().collection('learnAttempts'),
+  // read only: who a school lists as a student (their scores stay)
+  rosterIdentities: Organizations.rawDatabase().collection('rosterIdentities'),
+  // the results that came with a moved team (moved-results.mjs)
+  movedResults: MovedResults.rawCollection(),
   // read only: whether the team has a school's LMS connected (teams/classes-team.mjs)
   ltiPlatforms: Organizations.rawDatabase().collection('ltiPlatforms'),
   // read only: how many links anyone can open stay behind (server/shared-links)
@@ -143,6 +151,8 @@ const teamClaims = Object.values(CONSTANTS.claims)
 
 // where someone with an account here accepts their invitation to a moved team (TeamMoveJoin.jsx)
 const joinUrl = (token) => new URL('/team-move/join?token=' + token, Meteor.settings.public.baseUrl || Meteor.absoluteUrl()).href
+// after the #: a browser never sends it, so no server or proxy writes it in its log
+const resultsPage = (token) => new URL('/team-move/results#token=' + token, Meteor.settings.public.baseUrl || Meteor.absoluteUrl()).href
 
 let knownSigners = []
 const importer = createTeamImporter({
@@ -163,6 +173,7 @@ const importer = createTeamImporter({
   },
   deleteFile: (key) => deleteStoredFile(key),
   validateBoard: validateWorkshop,
+  readAnswers: readQuizKey,
   libraryPreview: previewOf,
   teamClaims,
   aiProviders: Object.keys(CONNECTION_TYPES),
@@ -174,12 +185,13 @@ const importer = createTeamImporter({
   invite: createPlaceholderInvite({
     users: db.users,
     mailAvailable: enrollmentMailAvailable,
-    sendEnrollment: (userId, email) => Accounts.sendEnrollmentEmail(userId, email),
     joinUrl,
-    async askToJoin({ placeholder, account, email, token }) {
+    resultsLink: (placeholder) => movedResults.linkFor(placeholder),
+    sendEnrollment: (userId, email, { resultsToken }) => withResultsLink(resultsToken && resultsPage(resultsToken), () => Accounts.sendEnrollmentEmail(userId, email)),
+    async askToJoin({ placeholder, account, email, token, resultsToken }) {
       const org = await db.organizations.findOne({ _id: placeholder.orgId }, { projection: { name: 1 } })
       const who = await db.users.findOne({ _id: account._id }, { projection: { profile: 1 } })
-      const mail = joinMovedTeam({ firstName: firstNameOf(who), teamName: org?.name, url: joinUrl(token), days: JOIN_DAYS, logoUrl: emailLogoUrl() })
+      const mail = joinMovedTeam({ firstName: firstNameOf(who), teamName: org?.name, url: joinUrl(token), days: JOIN_DAYS, resultsUrl: resultsToken && resultsPage(resultsToken), logoUrl: emailLogoUrl() })
       await Email.sendAsync({ from: Meteor.settings.mailFrom || 'no-reply@slatebox.com', to: email, subject: mail.subject, html: mail.html, text: mail.text })
     },
   }),
@@ -205,6 +217,7 @@ export const teamTransfer = createTeamTransfer({
   slatesShut: async (userId, orgId) => Boolean(await staffReach.teamListExclusion(userId, orgId)),
   // the slates one may send once more after a move: those they can open now, by their own right
   mayOpen: async (userId, slateId) => canReadSlate(userId, await findSlate({ slateId })),
+  mayChange: async (userId, slateId) => canEditSlate(userId, await findSlate({ slateId })),
   // Slatebox Cloud emails a moved team's invitations only for a mover with a confirmed address
   cloud: () => Meteor.settings.public?.payments?.cloud === true,
   signer: () => transferSigner,

@@ -8,7 +8,7 @@ import { createRequire } from 'node:module'
 import test, { beforeEach } from 'node:test'
 import { meteor } from './meteor-stubs.mjs'
 import { React } from './jsx-render.mjs'
-import { CHANGED, accountLine, callOnce, handOverLines, projectsLine, removalPlan, removalState, slatesLine } from '../web/app/imports/ui/components/teams/remove-member-model.mjs'
+import { CHANGED, accountLine, callOnce, handOverLines, projectsLine, removalPlan, removalState, scoresLine, slatesLine } from '../web/app/imports/ui/components/teams/remove-member-model.mjs'
 import { removalGrew } from '../web/app/server/team-guard.mjs'
 import { none } from './dom-assert.mjs'
 
@@ -317,6 +317,8 @@ test('the projects of the team that go are named, a long list shortened', () => 
   assert.equal(projectsLine(['A', 'B', 'C'], 'Design'), 'Their 3 projects in Design are deleted too: “A”, “B” and “C”. Slates other people put in them stay with those people.')
   assert.match(projectsLine(['A', 'B', 'C', 'D', 'E', 'F'], 'Design'), /“E” and “F”\./)
   assert.match(projectsLine(['A', 'B', 'C', 'D', 'E', 'F', 'G'], 'Design'), /“D”, “E” and 2 more\./)
+  assert.deepEqual(removalPlan({ slateCount: 0, account: 'kept', scores: 2 }), { state: 'ready', slateCount: 0, account: 'kept', scores: 2 })
+  assert.deepEqual([scoresLine(1), scoresLine(2), scoresLine(undefined)], ['1 quiz score from the old server waits for them to accept their invitation. It is deleted.', '2 quiz scores from the old server wait for them to accept their invitation. They are deleted.', ''])
   assert.deepEqual(removalPlan({ slateCount: 0, account: 'kept', projects: ['A', '', 3], why: 'invitation' }), { state: 'ready', slateCount: 0, account: 'kept', projects: ['A'] })
 })
 
@@ -557,4 +559,18 @@ test('class slates a removed member only holds for someone who left a school ros
   assert.equal((await db.slates.findOne({ _id: 's4' }))?.userId, 'owner', 'their own slate in the team goes to its owner')
   const kept = await db.slates.findOne({ _id: 'held1' })
   assert.deepEqual([kept?.userId, kept?.heldOwnerId], ['rosterholder-conn1', 'teacher-who-left'])
+})
+
+test('quiz scores that wait for someone who never accepted are said before the removal, and go with it; an accepted one stays', async () => {
+  const rows = db.learnMovedResults
+  await rows.deleteMany({})
+  await db.users.insertOne({ _id: 'moved', orgId: 'A', teams: [team('A')], profile: { firstName: 'Bob' }, emails: [], importPlaceholder: { importId: 'i1', email: 'bob@example.com', results: { tokenHash: 'x', address: 'bob@example.com' } }, createdAt: new Date() })
+  await db.slates.insertOne({ _id: 'movedSlate', shareId: 'movedShare', userId: 'moved', orgId: 'A', options: { name: 'His' } })
+  await rows.insertMany([{ _id: 'r1', userId: 'moved', address: 'bob@example.com', acceptedAt: null }, { _id: 'r2', userId: 'moved', address: 'bob@example.com', acceptedAt: null }, { _id: 'r3', userId: 'only', address: 'o@example.com', acceptedAt: new Date() }])
+  assert.equal((await preview('owner', 'only')).scores, undefined)
+  assert.equal((await preview('owner', 'moved')).scores, 2)
+  await as('owner')('organizations.removeMember', 'moved')
+  await as('owner')('organizations.removeMember', 'only')
+  assert.deepEqual((await rows.find({}).toArray()).map((row) => row._id), ['r3'])
+  assert.equal((await db.users.findOne({ _id: 'moved' }))?.importPlaceholder?.results, undefined)
 })

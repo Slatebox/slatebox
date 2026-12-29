@@ -202,6 +202,7 @@ export const ACCOUNT_DATA = Object.freeze({
   // ---- courses and classes ----
   learnKeys: row('a course exercise\'s answers', ['updatedBy'], goes(LISTENER.learn, '{ updatedBy: userId }')),
   learnAttempts: row('their tries at an exercise', ['userId', 'guestId'], goes(LISTENER.learn, 'LearnAttempts.rawCollection().deleteMany({ $or: [{ userId }')),
+  learnMovedResults: row('quiz scores that came with their team from another server, and the address each came for', ['userId', 'address'], goes('web/app/server/team-export/moved-results-meteor.js', 'accountRemoved: (userId) => movedResults.accountRemoved(userId)')),
   learnProgress: row('how far they are in a course', ['userId', 'guestId'], goes(LISTENER.learn, 'progress.removeLearner(userId)')),
   learnEnrollments: row('courses they take', ['userId', 'guestId'], goes(LISTENER.learn, 'learn.enrollments.removeLearner(userId)')),
   learnResponses: row('their answers in a course', ['userId'], goes(LISTENER.learn, 'learn.enrollments.removeLearner(userId)')),

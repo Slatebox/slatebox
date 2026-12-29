@@ -10,6 +10,10 @@ export default [
   // a learner's attempts by slate, board and learner; progress by learner and by course
   ['learnAttempts', { slateId: 1, boardId: 1, learner: 1 }],
   ['learnAttempts', { guestId: 1 }, { sparse: true }],
+  // results that came with a moved team: a person's own, a slate's, and an import's (discarded together)
+  ['learnMovedResults', { userId: 1 }],
+  ['learnMovedResults', { slateId: 1 }],
+  ['learnMovedResults', { teamImportId: 1 }],
   ['learnProgress', { userId: 1 }, { sparse: true }],
   ['learnProgress', { guestId: 1 }, { sparse: true }],
   ['learnProgress', { projectId: 1 }],

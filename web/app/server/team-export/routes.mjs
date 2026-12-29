@@ -1,7 +1,8 @@
 // The two addresses an archive travels through (transfer.mjs issues them):
 //   POST /team-transfer/export/<ticket>  the archive, written while it downloads. A passphrase
 //        comes as a form field or JSON field "passphrase", or in a header; without one the archive
-//        is signed and checked but not encrypted.
+//        is signed and checked but not encrypted. Slatebox-Passphrase-Kept: apart says the passphrase is not kept
+//        beside the file; without it people's quiz scores are left out (the app's own page needs none).
 //   POST /team-transfer/import/<ticket>  the archive as the raw body (application/octet-stream),
 //        its passphrase in a header; answers with the import report.
 //   POST /team-transfer/move/<ticket>    the same, for a team's own owner moving it here (a move);
@@ -13,6 +14,7 @@
 // on another site can't use one it does not know.
 import { Buffer } from 'node:buffer'
 import { pipeline } from 'node:stream'
+import { PASSPHRASE_APART } from './transfer.mjs'
 
 export const TRANSFER_PATH = '/team-transfer'
 const TICKET = /^[A-Za-z0-9_-]{20,100}$/
@@ -56,7 +58,7 @@ export function mountTeamTransfer(app, transfer, { express }) {
     if (!TICKET.test(req.params.ticket)) return sendError(res, { status: 404, code: 'ticket_invalid', message: 'This download address is used or expired.' })
     let opened
     try {
-      opened = await transfer.openExport(req.params.ticket, passphraseOf(req))
+      opened = await transfer.openExport(req.params.ticket, passphraseOf(req), { apart: req.get(PASSPHRASE_APART) === 'apart' })
     } catch (error) {
       return sendError(res, error)
     }

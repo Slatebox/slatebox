@@ -1,16 +1,15 @@
-# Team export format (version 2)
+# Team export format (version 5)
 
 Team settings › Export your team writes one file: the team's slates with what hangs off them, its
 people, files and settings. It does not hold everything a team has (see
-[What stays behind](#what-stays-behind)). Any Slatebox server imports it (Admin tools › Import a team export, or the `teamImports.*` actions). The format
+[What stays behind](#what-stays-behind)). Any up-to-date Slatebox server imports it (Admin tools › Import a team export, or the `teamImports.*` actions). The format
 is open: this page describes every part of it. The code is `web/app/server/team-export/`.
 
 ## What stays behind
 
 No file holds these. They stay on the server the team came from, so keep it until you no longer need them:
 
-- The answers of quizzes, and what people answered in them.
-- Course progress and certificates.
+- What people answered in a quiz, their course progress and their certificates.
 - Projects and folders, and who they are shared with.
 - Recipes, integrations and synced cards.
 - Classes, class lists and assignments.
@@ -48,16 +47,19 @@ No file holds these. They stay on the server the team came from, so keep it unti
 
 | Line | Holds |
 |---|---|
-| `{"t":"head"}` | `format: "slatebox-team-export"`, `version: 2`, `createdAt`, `source {instance, name, team}`, `encrypted`, `classMarks` (true: a slate or library item with no `pictureSearch` may have pictures looked for by its words) |
+| `{"t":"head"}` | `format: "slatebox-team-export"`, `version` (5 when the file holds [lines a presentation keeps from its visitors](#lines-a-presentation-keeps-from-its-visitors) or a link with a password or an end date, 4 when it holds quiz results, 3 when it holds quiz answers, else 2), `results` and `quizAnswers` (`included`; `needs_passphrase`: left out because the file is not encrypted; `update_command` (`results` only): left out for an older `slatebox` command; `none`: there are none), `createdAt`, `source {instance, name, team}`, `encrypted`, `classMarks` (true: a slate or library item with no `pictureSearch` may have pictures looked for by its words) |
 | `{"t":"doc","s":"team"}` | `_id`, `name`, `createdOn`, `classes` (it holds a teacher's classes), `students: false` (checked: no student accounts) |
 | `{"t":"doc","s":"members"}` | one per person: `_id`, `email`, `emailVerified`, `firstName`, `lastName`, `owner`, `roles` (team claims), `createdAt` |
 | `{"t":"doc","s":"index"}` | `slates: [{id, shareId}]` for every slate that follows |
 | `{"t":"file"}` + `{"t":"chunk"}`… | an uploaded file the slates, the brand kit, the presentations or the library items use: `id`, `url`, `ext`, `size`, `sha256`; then its bytes as base64 in chunks of up to 512 KiB |
 | `{"t":"doc","s":"slates","h":…}` | a slate, with its boards, smart components and board rules; `h` is its content hash (below) |
+| `{"t":"doc","s":"results"}` | one submitted quiz attempt of a person in the team: `slateId`, `boardId`, `personId`, `n` (which attempt), `score`, `max`, `via`, `submittedAt`. Never what they answered. Only in an encrypted file |
+| `{"t":"doc","s":"quizAnswers"}` | the answers of one quiz: `slateId`, `boardId`, `answers {name: {keyRef: answer}}`. The name is the board's id, or the component's (`learn.componentId`) on a published course's slate. Only in an encrypted file |
 | `{"t":"doc","s":"versions"}` | up to 20 recent saved versions per slate; `snapshot` is the whole slate as it was, as one JSON string |
 | `{"t":"doc","s":"events"}` | up to 500 event-log rows per slate from the last 90 days |
 | `{"t":"doc","s":"comments"}` | comments on the slates |
 | `{"t":"doc","s":"presentations"}` | presentations of the slates; one published and changed since has `publishedAs`: `words`, and `kept`, what its visitors play. Where a line has no room for both, the change is a line of its own, published nowhere, with `changesOf` and a name that ends in "(latest changes)"; the import's report names it |
+| `{"t":"doc","s":"heldWords"}` | what one presentation keeps from its visitors: `presentationId`, `heldWords {ids, words}`, `beforeStyle {id, style, direction, viewpoints, steps}` |
 | `{"t":"doc","s":"presentationChats"}` | the conversations that made them |
 | `{"t":"doc","s":"links"}` | `slateId`, `type` (private, unlisted, public), `userId` (or null for the published link), `role` |
 | `{"t":"doc","s":"settings"}` | team settings such as branding |
@@ -95,6 +97,89 @@ Two kinds of address are replaced before hashing:
 
 So a slate whose files and links moved to new addresses still hashes the same.
 
+## Quiz answers
+
+The answers of a graded quiz are kept apart from its slate ([knowledge checks](knowledge-checks.md)): only people
+who may edit the slate can read them, never someone taking the quiz. They move with the team, and stay that private:
+
+- **Who.** Only a team admin who may export the whole team, as for every export.
+- **Only in an encrypted file.** Without a passphrase they are left out. `team.export` says how many quizzes that
+  affects (`quizAnswers`, `quizAnswersNote`), and the import report says why (`quizAnswers: "needs_passphrase"`). To
+  get them, export the team again with a passphrase.
+- **On arrival** each answer is read against its own question, then kept apart from the slate again. One that does not
+  fit is left out and listed (`answer_does_not_fit`). The report counts the quizzes that still need an answer
+  (`quizzesWithoutAnswers`, in all and for each slate) and never shows one. Discarding the import deletes the answers.
+- **Older servers.** A file with quiz answers is version 3. A server that reads only version 2 refuses it before it
+  writes anything, and asks to be updated first. A team with no quiz answers still gets a version 2 file.
+
+What a quiz holds back on the slate itself, a hidden note or the reason beside a question, is part of the slate and is in every
+file, encrypted or not. Slates that are sent again after a move bring their quiz answers too, but only of slates the sender may change, and never anybody's score.
+
+The quiz's rules arrive switched off, like every board's: open the slate and type "Turn the rules back on" to Slatebox.
+
+**When a file from an older server brings a quiz without its answers:**
+
+1. On the old server, ask an agent connected to Slatebox for the quiz's answers (`get_check_key`, `learn.getKey`).
+   It needs someone who can edit the slate.
+2. On the new server, ask your agent to set the same answers (`set_check_key`, `learn.setKey`).
+3. Open the slate there and type "Turn the rules back on" to Slatebox.
+
+### Quiz results
+
+The scores of people in the team move with it: the quiz, the score, which attempt it was and when. What a person
+answered stays on the old server, because it is theirs alone.
+
+The scores of a guest, of someone who was turned off and of someone a school's roster lists as a student stay on the old server too,
+whatever account they used. When a school's list lets go of a former student, 30 days after they left it, what they took until then
+stays too. Slatebox can't tell for a student whose list let go of them before this release. `team.export` counts what stays
+(`staysBehind`).
+
+Scores that came here with an earlier move go along when the team moves on, once their person accepted them, and still say which
+server they first came from. When the same team is moved twice, each score is shown once.
+
+- **Only in an encrypted file**, like quiz answers. `team.export` says how many can move (`results`, `resultsNote`), and the
+  import report says why none came (`results: "needs_passphrase"`). Such a file is version 4; an older server refuses it.
+- **Only when the passphrase is kept apart from the file.** `slatebox` 0.9.4 and older write it next to the file, so for them the
+  server leaves the scores out, moves everything else, and the import report says `results: "update_command"`. Newer versions
+  say `Slatebox-Passphrase-Kept: apart` when they download the file. A script that keeps the two apart may say the same. The
+  app's own export page and a move from the app need nothing.
+- **Only for the person they belong to.** Each result waits for the person it is about. They see it on their profile once they
+  accept the invitation with that address confirmed. The app shows it to nobody else: not the mover, an administrator or a slate's
+  editors. Whoever has the file and its passphrase can read everyone's quiz scores.
+  - Each result keeps the address it came for, and that address decides whose it is, whatever changes on the account later.
+  - Whoever accepts the emailed invitation has them, also when their account has another address by then: the invitation went to
+    the address they came for. A link handed over on a server without email proves no address, so there they wait.
+  - The mover gets the results for any address confirmed on their account. For another one (theirs but not confirmed, or the owner's
+    when they took the owner's place), none is deleted: the results wait with the mover's account until that address is confirmed on it, for
+    12 months at most, and nobody is shown them. How many is said before the move goes live (`yourPlace.says`) and after
+    (`seats.scoresWait`), and to somebody who joins by a link (`scoresWait`). A server that sends no email can't confirm an address:
+    there they go on waiting until it can.
+- **Theirs to delete.** On their profile, one by one or all at once. The invitation email links to a page that does the same
+  without an account, until they accept. Anyone with the link can use it. Its token is after the `#`, so no server log holds it,
+  and it is taken off the address bar. Deleting here changes nothing on the old server,
+  so a second move from there brings a deleted result again.
+- **Never more than a score.** The file could have been edited, so a moved result does not count as an attempt here, toward a
+  course or toward a certificate.
+- **Deleted after 12 months** when the person does not accept. The 12 months start with their first invitation, or with the move
+  when nobody invited them. A second invitation does not start them over.
+- They also go with the slate, with the account and when the import is discarded. Taking somebody out of the team before they
+  accept deletes theirs, and the dialog says so first.
+- **At most 200 for one quiz and 2,000 in all for one person.** The import report lists what was left out (`too_many`).
+
+## Lines a presentation keeps from its visitors
+
+A board can hide a note until somebody answers. While it does, a published presentation goes out without the lines that give that note
+away, and the server keeps those lines beside the presentation for its owner. They move in a section of their own (`heldWords`), one
+record for each presentation that has any:
+
+- **`heldWords`**: `ids`, the notes that were hidden, and `words`, the presentation's fields with every line.
+- **`beforeStyle`**: the presentation's look before its first style, which "Revert to original" brings back.
+- **On arrival** they are kept beside the presentation again, where no page reads them. Once no board hides the note any more, the owner
+  has every line back in the presentation. Visitors get them when the owner publishes the presentation again.
+- **Encrypted or not.** They are in a file without a passphrase too: the presentation's slate is in the same file, with the hidden note.
+- **Older servers.** Such a file is version 5. A server that reads only older versions refuses it before it writes anything, and
+  asks to be updated first. A team with no such presentation still gets the older version.
+
 ## Limits
 
 | What | Limit |
@@ -110,14 +195,18 @@ The reader enforces the same limits while it decompresses. A file that expands p
 
 ## Versions
 
-A server reads every version from the oldest it supports (2) up to the one it writes. A change an
-older reader can skip safely keeps the version. A file from a newer server, or with a section the
+A server reads every version from the oldest it supports (2) up to the newest it writes (5). It writes the oldest version
+that holds the team: 3 only with quiz answers, 4 only with quiz results, 5 only with lines a presentation keeps from its visitors. A
+change an older reader can skip safely keeps the version. A file from a newer server, or with a section the
 server does not know, is refused with "update this server to the latest Slatebox, then import it
 again" (`version_unknown`, `section_unknown`). A file older than the server reads is refused with
 `version_too_old`. Slatebox Cloud is updated first, so it reads files from any older server.
 
 Files exported by 2.71.0 up to 2.82.0 aren't read whole by servers older than 2.71.0: slates are left out. Update that
 server first, or export the team again with a newer one.
+
+**The rule for anything new:** what a page must not show travels in a section an older server refuses, never as an extra field
+of a row. An older server would store such a field with the row and send it to its pages.
 
 ## Teams with student accounts
 
@@ -157,10 +246,8 @@ The file is treated as hostile.
   - Board rules arrive switched off, and the report says how many. Two kinds stay on: a rule that
     hides notes until somebody answers, and one that locks cards in place. To switch a board's rules on,
     open its slate and type "Turn the rules back on" to Slatebox.
-  - The answers of a quiz are kept apart from its slate and are not in the file. The report says
-    how many quizzes arrived without them. Ask an agent on the old server for them (`learn.getKey`), have
-    it set them on the new slate (`learn.setKey`), and switch the rules on. It needs someone who can edit
-    both slates.
+  - A quiz's answers are kept apart from its slate ([Quiz answers](#quiz-answers)). The report says how many quizzes
+    arrived without them.
   - Links between imported slates open them on this server, and links to imported files its own copies.
     A link to a slate that was left out keeps its address, so it opens the slate on the server it came
     from. This holds for a slate's canvas, presentation and embed address, wherever it stands: a note's
@@ -173,6 +260,12 @@ The file is treated as hostile.
     address.
 - **Files** are checked by their first bytes, their size and their hash.
 - **Published links** get new keys.
+- **Links with a password or an end date** do not move, and neither does the password: the file holds only that the link gives
+  no role (`role: "NONE"`), as for a link that was turned off. A file can't say which it was, so an unlisted slate with such a
+  link arrives private. Its owner, the team's admins and the people named on it have it as before. The report counts them
+  (`links.closed`) and marks each slate (`slates[].linkClosed`), and the page names them: make the link again in the slate's
+  Share window, with its password or end date. A file with a password or an end date in it is version 5, so a server that would
+  open such a slate refuses it and asks to be updated first.
 - **AI connections** arrive without keys, and only when their address is public (HTTPS, not
   localhost, not a private or link-local address).
 - **Tokens** are never made. The report lists them to make again.
@@ -200,6 +293,14 @@ The file is treated as hostile.
     for whoever signs up with it. The address does not count as confirmed because of it.
   - People who are not invited stay placeholders. Team pages show them as "Not yet invited".
 - **Unconfirmed imports.** An import still pending after 14 days is discarded.
+- **A server that stops in the middle.** Work on an import says every 20 seconds that it goes on; after two minutes of silence
+  it has stopped (`stopped: true`).
+  - While the file is read (`running`): discard it at any time, or upload the file again once it has stopped. What it had
+    written is deleted.
+  - On its way live (`confirming`): confirm it again. It goes on from where it stopped and ends the same as in one go; nobody
+    is invited twice, except the one person whose email was on its way at that moment. A new team is visible only once its
+    owner is in it. It can be discarded only while nothing of it is live. When an error stopped it (`409 move_stopped`), it can
+    be confirmed again at once.
 
 **People you turned off** (their account, their place in the team, or by your company's sign-in) come with their work, in
 their name and without a role. No invitation goes to them, now or when you send the invitations again. The report names them,
@@ -292,7 +393,7 @@ Each address works once, only for the person it was issued to, and is stored by 
 
 - `POST /team-transfer/export/<ticket>`: the file.
   - The passphrase goes in the form or JSON field `passphrase`, or in a header (below).
-  - With no passphrase, the file is signed but not encrypted.
+  - With no passphrase, the file is signed but not encrypted, and holds no quiz answers or scores.
 - `POST /team-transfer/import/<ticket>`: send the file as `application/octet-stream`.
   - The passphrase goes in a header (below).
   - The answer is the import report.

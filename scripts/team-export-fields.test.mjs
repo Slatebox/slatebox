@@ -131,7 +131,9 @@ test('every setting the server stores on a slate is one an import takes, sets ag
 
 test('every name the server writes at the top of a slate is one an import takes, sets again, or refuses on purpose', () => {
   // who holds it here, the library's and the class's own marks, and what an agent already did: this server trusts them, so no file may say them
-  const refused = new Set(['library', 'classCopy', 'classCopyFrom', 'held', 'heldOwnerId', 'formerOwnerId', 'leftFrom', 'lastNativeCanvasProposal'])
+  const refused = new Set(['library', 'classCopy', 'classCopyFrom', 'held', 'heldOwnerId', 'formerOwnerId', 'leftFrom', 'lastNativeCanvasProposal',
+    // (what an import keeps until its team goes live; it takes this name out of every row of a file, import-core OWNERSHIP)
+    'importedVisibility'])
   const names = slateNamesWritten(new URL('../web/app/server/', import.meta.url))
   for (const known of ['nodes', 'options', 'lastSaved', 'projectId', 'previewHid', 'solidGone', 'roomTime']) assert.ok(names.has(known), `the search finds ${known}`)
   assert.deepEqual([...names].filter((name) => !decided('slates', name) && !refused.has(name)).sort(), [], `decide in server/team-export/fields.mjs what an import does with it. If it is this server's own and no part of what

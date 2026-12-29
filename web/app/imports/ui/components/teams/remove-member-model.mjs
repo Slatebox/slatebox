@@ -21,12 +21,12 @@ export const CHANGED = 'This changed while the dialog was open, so nothing was r
 
 /** The dialog's state from the answer or the error: ready with what goes, or failed with why. */
 export function removalPlan(answer, error) {
-  const { slateCount, slatesTo, account, why, off, projects } = answer || {}
+  const { slateCount, slatesTo, account, why, off, projects, scores } = answer || {}
   if (!error && Number.isInteger(slateCount) && slateCount >= 0 && ['kept', 'deleted'].includes(account)) {
     const names = Array.isArray(projects) ? projects.filter((name) => typeof name === 'string' && name) : []
     const to = typeof slatesTo?.id === 'string' && typeof slatesTo.name === 'string' && slatesTo.id && slatesTo.name
       ? { id: slatesTo.id, name: slatesTo.name, ...(slatesTo.you === true && { you: true }) } : null
-    return { state: 'ready', slateCount, ...(to && { slatesTo: to }), account, ...(account === 'deleted' && why && { why }), ...(account === 'kept' && off === true && { off }), ...(names.length && { projects: names }) }
+    return { state: 'ready', slateCount, ...(to && { slatesTo: to }), account, ...(account === 'deleted' && why && { why }), ...(account === 'kept' && off === true && { off }), ...(Number.isInteger(scores) && scores > 0 && { scores }), ...(names.length && { projects: names }) }
   }
   // the server's refusal says why; anything else (no connection, a server error) is not theirs to read
   return { state: 'failed', message: (error?.error === 'remove-denied' && error.reason) || UNREAD }
@@ -47,6 +47,9 @@ export function handOverLines({ slateCount, projects, slatesTo }, teamName) {
   lines.push(`If they come back to ${teamName}, ${one ? 'it stays' : 'these stay'} with ${to}.`)
   return lines
 }
+
+/** Quiz scores that came with a moved team and wait for someone who never accepted; '' for none. */
+export const scoresLine = (scores) => (scores > 0 ? `${counted(scores, 'quiz score', 'quiz scores')} from the old server ${scores === 1 ? 'waits' : 'wait'} for them to accept their invitation. ${scores === 1 ? 'It is' : 'They are'} deleted.` : '')
 
 /** why: of an account that is deleted. A student's slate goes for everyone, whoever worked on it (roster/student-removal.mjs). */
 export function slatesLine(slateCount, teamName, why) {
