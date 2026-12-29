@@ -1,4 +1,5 @@
-// How a brief of slatebox.com is played here (briefs.mjs). The site sends a slate and a camera stop for each of its cards. Seven are told
+// How the seven briefs in the library were made. The page of briefs and the reader of its list have retired; the seven stay in the library
+// as they were stored, and this stays as what they were made from. The site sent a slate and a camera stop for each of its cards. Seven are told
 // again here: three in 3D (library-talks/: BRIEF_TALKS), four on a board (library-decks/brief-boards.mjs), with their numbers drawn. One
 // takes the place of what the site sent only while that is the package its numbers were read from (its digest), and only where 3D is on.
 //

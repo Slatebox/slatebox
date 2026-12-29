@@ -1,6 +1,6 @@
 // A third region gets a front door: the brief of December 18, 2026, told in 3D. One database lies under everything; three
 // regions stand on it. Two have a door for applications, the third only watched; now its door opens too. The facts are the
-// brief's own (AWS, read December 18, 2026). briefs.mjs plays this in place of the site's package only while the package
+// brief's own (AWS, read December 18, 2026). brief-telling.mjs plays this in place of the site's package only while the package
 // is the one they were read from.
 import { ROLE_ICONS } from '../architecture/role-icons.mjs'
 import { talk } from './kit.mjs'

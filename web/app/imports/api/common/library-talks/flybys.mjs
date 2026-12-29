@@ -1,7 +1,7 @@
 // Earth flybys: the briefs of December 21 and 27, 2026, told in 3D. Distance is the whole point, so the slate is one fan with
 // Earth at its corner and the week's passes as far from it as JPL predicts, to scale; the week lies flat, rises as a
 // field that runs away into the dark, and comes back to the one pass that is nearest. The numbers are each
-// brief's own (NASA JPL, read on its date). briefs.mjs plays this in place of the site's package only while the
+// brief's own (NASA JPL, read on its date). brief-telling.mjs plays this in place of the site's package only while the
 // package is the one these numbers were read from.
 import { talk } from './kit.mjs'
 import { circ, poly, r1, rect } from './shapes.mjs'

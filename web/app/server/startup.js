@@ -51,7 +51,7 @@ import setup from './email/setup'
 import { installOutbox } from './email/outbox-meteor'
 import { storedFileBase } from './common/fileStore'
 import { onCreateUser } from './common/accounts'
-import { ensureLibraryIndexes, migrateCommunitySlates, retireLibraryReplaced, seedLibraryBuiltins, seedLibraryCatalogDecks, seedLibraryInfographics, seedLibrarySecurity, seedLibraryShowcase, seedLibrarySlatePack, startBriefPublisher } from './library/meteor'
+import { ensureLibraryIndexes, migrateCommunitySlates, retireLibraryReplaced, seedLibraryBuiltins, seedLibraryCatalogDecks, seedLibraryInfographics, seedLibrarySecurity, seedLibraryShowcase, seedLibrarySlatePack } from './library/meteor'
 import { SlateEvents, slateSaveCore } from './slate-save'
 import { projectAccess } from './projects/access-meteor'
 import { SLATE_CREATED_001, normalizeSlateCreated } from './migrations/slate-created-001.mjs'
@@ -873,7 +873,6 @@ Meteor.startup(async () => {
     const holder = `${process.env.HOSTNAME || 'server'}:${process.pid}`
     const lease = createStartupLease({ locks: MongoInternals.defaultRemoteCollectionDriver().mongo.db.collection('startupLeases'), holder, gone: goneHere() })
     const build = bundleBuild({ env: process.env, serverDir: globalThis.__meteor_bootstrap__?.serverDir, statSync, commit: Meteor.gitCommitHash }) || holder
-    startBriefPublisher(lease)
     const seeding = seedOnce({
       lease, name: 'library-seed', build: seedBuild(seedingOf(build), { starters: designStartersOn(process.env, Meteor.settings) }), seed: seedLibrary, // (the same build again when 3D or the starters go on or off)
       log: (what, error) => console.error('[library] seed lease', what, error?.message || ''),

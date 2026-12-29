@@ -69,7 +69,7 @@ export const LIBRARY_TALKS = Object.freeze([
   film(three, 'three-agents-one-slate', ['agents', 'planning', 'team', '3d'], 'How three agents stop undoing each other: each draws its part on one slate, a person moves one border and says who goes first. The slate shows every agent as a named pointer and turns away an edit of a note that has changed since the agent read it; it holds no agent to its part. The shop and Priya are made up. Open a copy and put your own agents on it.'),
 ])
 /**
- * Briefs of slatebox.com told in 3D (server/library/briefs.mjs): each takes the place of the site's own package while the
+ * Briefs of slatebox.com told in 3D (server/library/brief-telling.mjs): each takes the place of the site's own package while the
  * package is the one its numbers were read from (`digest`) and 3D is on; otherwise the package plays as it is.
  */
 const brief = (draw, slug, tags, description, digest) => Object.freeze({ ...entry(draw, slug, tags, description), digest })

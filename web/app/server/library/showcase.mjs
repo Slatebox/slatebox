@@ -89,9 +89,8 @@ export async function seedShowcase({ items, versions, events, newId, now = Date.
   return report
 }
 
-// Also used by Cloud's daily briefs. Only the complete bundled list above
-// retires missing titles. An incremental publication never unpublishes a deck.
-export async function seedPresentationEntries({ items, versions, events, newId, now = Date.now }, presentations) {
+// Only the complete bundled list above retires missing titles; this never unpublishes a deck.
+async function seedPresentationEntries({ items, versions, events, newId, now = Date.now }, presentations) {
   const report = { created: [], updated: [], unchanged: [], unpublished: [], skipped: [] }
   const at = () => new Date(now())
   for (const [index, entry] of presentations.entries()) {

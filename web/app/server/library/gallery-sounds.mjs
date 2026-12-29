@@ -61,7 +61,7 @@ export const GALLERY_SOUNDS = Object.freeze({
 /** A brief that came in after this version, and anything else of ours that has no row yet. */
 export const NEW_SOUND = Object.freeze(row('focus', 'morning-wire', 'paper'))
 
-/** The ids our own presentations are stored under (catalog-decks.mjs, showcase.mjs, briefs.mjs), and the slug behind each. */
+/** The ids our own presentations are stored under (catalog-decks.mjs, showcase.mjs; builtin-brief- by the reader of the briefs, retired), and the slug behind each. */
 const KINDS = [['builtin-deck-', ''], ['builtin-presentation-', ''], ['builtin-brief-', 'brief-']]
 export function gallerySlug(id) {
   const [start, slug] = KINDS.find(([one]) => typeof id === 'string' && id.startsWith(one)) ?? []
