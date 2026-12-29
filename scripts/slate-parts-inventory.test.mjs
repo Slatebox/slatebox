@@ -198,6 +198,7 @@ const NOT_BESIDE = {
   'the slate itself, what is remembered of it when it goes, and the list of opened ones': ['slates', 'slateTrash', 'deletedSlates', 'slatesOpened'],
   'written with a save, which the slate\'s own revision and touches tell': ['slateEvents', 'slateOperationRuns', 'slateSnapshots'],
   'who changed which card: a row comes only from a save that changed a board on a slate that is there already, never from making one (board-changes/core.mjs)': ['boardChanges'],
+  'a board that was deleted, for its Undo: a row comes only from the save that takes the board off, which changes the slate (boards-away/core.mjs)': ['boardsAway'],
   'sharing it changes the slate (sharingRevision, its settings)': ['slateAccess', 'slateLinkSecrets', 'slateLinkUnlocks', 'guestViews', 'slateJoinNotices'],
   'of a note or a board, which is on the slate': ['iconCreditLegends', 'syncedCards', 'recipeNotes', 'workshopRooms', 'learnKeys', 'learnAttempts', 'learnSessions'],
   'parts of a row that is in BESIDE: a room, a call listened to, a piece of music, a walkthrough, a connected agent, a link for anyone': ['roomSeats', 'roomResponses', 'roomTallies', 'roomQuestions', 'drawnQuestions',
