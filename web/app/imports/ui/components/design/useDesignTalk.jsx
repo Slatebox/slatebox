@@ -25,7 +25,7 @@ import { plainError } from '../../../api/common/plain-error.mjs'
 import { partSoon } from './partSoon.mjs'
 import { useReleaseHold } from '../../../api/client/release-hold.mjs'
 import { lazyQuiet as lazy } from '../../common/guarded'
-import { pageTeam } from '../../common/page-team'
+import { callForTeam, pageTeam } from '../../common/page-team'
 import { markAgentKept } from '../GuestSaveNudge'
 import MakeTag from '../make/MakeTag'
 import { askCutOut } from './cutout/cutoutBus.mjs'
@@ -96,7 +96,8 @@ export default function useDesignTalk({ shareId, slateNow, readNodes, selection,
       pageInView: () => props.current.near ?? mod.pageInView(nodes(), props.current.readFrame?.()),
       can: { cutOut: cutOutHere() }, cutOut: askCutOut, phone: () => props.current.phone, made: () => props.current.made?.() ?? null,
       prepare: (plan) => SlateOperations.designReady?.(plan),
-      kit: () => Meteor.callAsync('brand.get', {}).catch(() => ({ hasKit: false })),
+      // (of the team this page shows: with another one open by now that is said, never another team's colors)
+      kit: () => callForTeam('brand.get').catch((error) => (error?.error === 'team_switched' ? { refused: error.reason } : { hasKit: false })),
       logo: (how = {}) => Meteor.callAsync('canvasConversation.teamLogo', shareId, { ...how, teamId: pageTeam() }).catch(() => null),
       call: (method, ...args) => told(args[1], () => Meteor.callAsync(method, ...args)),
       watch: watchDesign, change: setState,

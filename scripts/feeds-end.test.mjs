@@ -113,6 +113,27 @@ for (const [how, notice] of [['heard', heard], ['with its notice lost', () => pa
   })
 }
 
+for (const [how, notice] of [['heard', heard], ['with its notice lost', () => pass(HALF_MINUTE)]]) {
+  test(`in the team by a class, then in full, and back, ${how}: the feed of its look is over each time, and asked again it is the other`, async () => {
+    await db.organizationSettings.insertOne({ _id: 'logo', orgId: 'team1', type: 'logo', value: { logoType: 'squareLogo', url: 'https://files.example/crest.png' } })
+    const as = (role) => db.users.updateOne({ _id: 'ana' }, { $set: { teams: [{ orgId: 'team1', ...(role && { role }) }] } })
+    const now = async (page) => (await page.organizationSettings.now()).map((row) => row._id).sort()
+    await as('coteacher')
+    let ana = await open('ana', ['organizationSettings'])
+    assert.deepEqual(await now(ana), ['set'])
+    for (const [role, rows] of [[null, ['logo', 'set']], ['student', ['set']]]) {
+      await pass(1000)
+      assert.deepEqual(ended(ana), [])
+      await as(role)
+      await notice()
+      assert.deepEqual(ended(ana), ['organizationSettings'])
+      ana = await open('ana', ['organizationSettings'])
+      assert.deepEqual(await now(ana), rows)
+    }
+    close(ana)
+  })
+}
+
 test('a person\'s place in their team is watched once, whatever they have open of it', async () => {
   const ana = await open('ana', TEAM_LISTS)
   assert.deepEqual([recheckSize().seats, recheckSize().watches], [1, 1])
@@ -150,6 +171,17 @@ async function askedWhile(names, change, ms) {
   assert.ok(failed > 1, 'it was asked, and more than once')
   return back
 }
+
+test('two pages of one person open at the same moment: while nothing can be read no list of the team ends on either', async () => {
+  const pages = await Promise.all([open('ana', TEAM_LISTS), open('ana', TEAM_LISTS)])
+  await pass(1000)
+  const back = await askedWhile(EVERY, () => touch('ana'), UNANSWERED_MS - 5000)
+  assert.deepEqual(pages.map(ended), [[], []], 'not known is not a no')
+  back()
+  await pass(5000)
+  assert.deepEqual(pages.map(ended), [[], []])
+  for (const page of pages) close(page)
+})
 
 for (const [what, names] of [['every read', EVERY], ['reading the person', ['users']], ['reading their claims', ['permissions']], ['reading the rosters', ['rosterIdentities']]]) {
   test(`${what} fails while someone's place in their team is asked about: no list of the team ends, and each ends with the right after it`, async () => {

@@ -15,6 +15,12 @@ export const SHOWN_FIELDS = Object.freeze({ 'profile.firstName': 1, 'profile.las
 export const seesTeamList = (user, orgId) => Boolean(user && user.isAnonymous !== true && user.isDisabled !== true &&
   !isStudentAccount(user) && isMemberOf(user, orgId) && seesTeamWide(user, orgId))
 
+/** How this person is in team orgId: 'full', 'class' (a student or a co-teacher of a class, Slatebox Classes), or null, a guest and an account turned off too. */
+export function placeInTeam(user, orgId) {
+  if (!orgId || !user || user.isAnonymous === true || user.isDisabled === true || !isMemberOf(user, orgId)) return null
+  return seesTeamList(user, orgId) ? 'full' : 'class'
+}
+
 /** Whether a slate's team is this person's own: a member as above, or its owner (never a student account). slate: { userId, orgId } */
 export const inSlateTeam = (user, slate) => seesTeamList(user, slate?.orgId) ||
   Boolean(user?._id && user._id === slate?.userId && !isStudentAccount(user))

@@ -13,12 +13,16 @@ async function known(read, otherwise) {
   }
 }
 
+// Meteor opens the driver with ignoreUndefined: a field that is undefined would be left out, and the query be answered for
+// everybody. Asked for nobody, these answer nobody.
+const asksAll = (query) => Object.values(query).includes(undefined)
+
 /** The row, or undefined when there is none. */
-export const readOne = (collection, query, fields) =>
-  known(async () => await collection.rawCollection().findOne(query, { projection: fields }) ?? undefined, undefined)
+export const readOne = async (collection, query, fields) => asksAll(query) ? undefined
+  : known(async () => await collection.rawCollection().findOne(query, { projection: fields }) ?? undefined, undefined)
 
 /** The rows, none when there are none. */
-export const readAll = (collection, query, fields) => known(() => collection.rawCollection().find(query, { projection: fields }).toArray(), [])
+export const readAll = async (collection, query, fields) => asksAll(query) ? [] : known(() => collection.rawCollection().find(query, { projection: fields }).toArray(), [])
 
 /** What ask answers, or null when a read in it failed: for a door that must tell "nothing there" from "not known". Within onlyKnown a failure stays one. */
 export async function knownOrNull(ask) {

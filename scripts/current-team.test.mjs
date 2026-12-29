@@ -134,7 +134,7 @@ const PLACES = [
       'methods/canvas-conversation.js': 'ownDrawings',
       'methods/iconPacks.js': 'visiblePacks get',
       'methods/nounProject.js': 'get',
-      'methods/organizationSettings.js': 'get getByQuery getAll',
+      'methods/organizationSettings.js': 'read',
       'methods/organizations.js': 'cancellationImplications getCancellationImplications get',
       'methods/presentations.js': 'playerChrome',
       'methods/pro.js': 'nudge',

@@ -6,6 +6,7 @@
 import { Meteor } from 'meteor/meteor'
 import executeSlateOperations from './executeSlateOperations'
 import { commentOptions } from '../../ui/components/comment-calls.mjs'
+import { callForTeam } from '../../ui/common/page-team'
 import { pageProjectKey } from './pageProjectKey'
 import { engineSettingChanges } from '../common/chat-intents/facilitation-words.mjs'
 
@@ -33,7 +34,8 @@ export function facilitationContext({ shareId, board, readNodes, readSelection, 
   return {
     shareId,
     typed,
-    call: (actionId, input) => Meteor.callAsync(actionId, input, ...commentOptions(actionId, pageProjectKey())),
+    // (the brand kit is that of the team this page shows)
+    call: (actionId, input) => (actionId === 'brand.apply' ? callForTeam(actionId, input) : Meteor.callAsync(actionId, input, ...commentOptions(actionId, pageProjectKey()))),
     // whether this person may remove other people's comments here (the drawer asks the same: CommentDrawer)
     removesOthers: async () => {
       const slateId = liveSlate()?.options?.id ?? board?._id

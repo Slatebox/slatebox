@@ -2,9 +2,11 @@ import { Meteor } from 'meteor/meteor'
 import { check, Match } from 'meteor/check'
 import CONSTANTS from '../../imports/api/common/constants'
 import { OrganizationSettings } from '../../imports/api/common/models'
-import { teamPerson } from '../common/team-person'
+import { managesTeam, teamPerson } from '../common/team-person'
 import { storedFileKey } from '../common/fileStore'
-import { createOrganizationSettings } from './organization-settings-core.mjs'
+import { namedTeam } from '../teams/named-team.mjs'
+import { VIEWER_FIELDS } from '../common/slate-people.mjs'
+import { createOrganizationSettings, kitRead } from './organization-settings-core.mjs'
 
 const method = {}
 
@@ -30,82 +32,38 @@ method[CONSTANTS.methods.organizationSettings.save] = async function save(settin
   return kit.save(this.userId, settingObject)
 }
 
-method[CONSTANTS.methods.organizationSettings.get] = async function get(
-  settingId
-) {
-  check(settingId, String)
-
-  if (!this.userId) {
-    throw new Meteor.Error('not-authorized')
-  }
-
-  const user = await Meteor.users.findOneAsync({ _id: this.userId })
-  if (!user || !user.orgId) {
-    throw new Meteor.Error(
-      'not-authorized',
-      'User does not belong to an organization'
-    )
-  }
-
-  const setting = await OrganizationSettings.findOneAsync({
-    _id: settingId,
-    orgId: user.orgId,
-  })
-  return setting
+// What the person signed in reads of the kit of the team they have open (kitRead); more narrows it. Refused in no team, and,
+// before anything of a kit is read, for a page that shows another team than that (shown: undefined for one that names none).
+async function read(userId, more = {}, shown = undefined) {
+  if (!userId) throw new Meteor.Error('not-authorized')
+  const user = await Meteor.users.findOneAsync({ _id: userId }, { fields: VIEWER_FIELDS })
+  if (shown !== undefined) namedTeam(user?.orgId, shown, { here: true, refuse: (code, message) => new Meteor.Error(code, message) })
+  const may = kitRead(user, user?.orgId, await managesTeam(userId, user?.orgId))
+  if (!may) throw new Meteor.Error('not-authorized', 'User does not belong to an organization')
+  return OrganizationSettings.find({ $and: [may.query, more] }, { ...(may.fields && { fields: may.fields }) }).fetchAsync()
 }
 
-method[CONSTANTS.methods.organizationSettings.getByQuery] =
-  async function getByQuery(args) {
-    check(args, {
-      type: Match.Optional(String),
-      intentionId: Match.Optional(String),
-    })
+method[CONSTANTS.methods.organizationSettings.get] = async function get(settingId) {
+  check(settingId, String)
+  return (await read(this.userId, { _id: settingId }))[0]
+}
 
-    if (!this.userId) {
-      throw new Meteor.Error('not-authorized')
-    }
+method[CONSTANTS.methods.organizationSettings.getByQuery] = async function getByQuery(args, page) {
+  check(args, {
+    type: Match.Optional(String),
+    intentionId: Match.Optional(String),
+  })
+  check(page, Match.Maybe({ teamId: Match.Optional(Match.OneOf(String, null)) })) // the team the page shows (ui/common/page-team.js callForTeam)
+  return read(this.userId, {
+    deleted: { $ne: true }, // removed items are left out
+    ...(args.type && { type: args.type }),
+    ...(args.intentionId && { intentionId: args.intentionId }),
+  }, page?.teamId)
+}
 
-    const user = await Meteor.users.findOneAsync({ _id: this.userId })
-    if (!user || !user.orgId) {
-      throw new Meteor.Error(
-        'not-authorized',
-        'User does not belong to an organization'
-      )
-    }
-
-    // Build the query object
-    const query = {
-      orgId: user.orgId,
-      deleted: { $ne: true }, // Typically exclude deleted settings
-    }
-    if (args.type) {
-      query.type = args.type
-    }
-    if (args.intentionId) {
-      query.intentionId = args.intentionId
-    }
-
-    // Fetch and return matching settings
-    const settings = await OrganizationSettings.find(query).fetchAsync()
-    return settings
-  }
-
-method[CONSTANTS.methods.organizationSettings.getAll] =
-  async function getAll() {
-    if (!this.userId) {
-      throw new Meteor.Error('not-authorized')
-    }
-
-    const user = await Meteor.users.findOneAsync({ _id: this.userId })
-    if (!user || !user.orgId) {
-      throw new Meteor.Error(
-        'not-authorized',
-        'User does not belong to an organization'
-      )
-    }
-
-    return OrganizationSettings.find({ orgId: user.orgId }).fetchAsync()
-  }
+method[CONSTANTS.methods.organizationSettings.getAll] = async function getAll() {
+  return read(this.userId)
+}
 
 method[CONSTANTS.methods.organizationSettings.deletePreset] = async function deleteOrgPreset(data) {
   check(data, { intentionId: String, orgId: Match.Maybe(String) })

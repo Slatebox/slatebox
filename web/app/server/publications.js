@@ -41,7 +41,9 @@ import { publicationLimit } from './publication-limits.mjs'
 import { publishPeople } from './common/publish-people.mjs'
 import { publishShownComments, SAVED_EDIT } from './common/outside-names.mjs'
 import { chatReader, commentsReader, followReader } from './common/outside-names-meteor'
-import { publishPeopleByRight, publishSlatePeople, SHOWN_FIELDS } from './common/slate-people.mjs'
+import { managesTeam } from './common/team-person'
+import { kitRead } from './methods/organization-settings-core.mjs'
+import { publishPeopleByRight, publishSlatePeople, SHOWN_FIELDS, VIEWER_FIELDS } from './common/slate-people.mjs'
 import { cleanProjectKey } from '../imports/api/common/project-link-key.mjs'
 import { checkCopies } from './learn/check-copy-meteor.js'
 import { waitsForNotes } from './learn/waits-for-notes.js'
@@ -534,11 +536,15 @@ Meteor.publish(CONSTANTS.publications.transcripts, async function (opts) {
   return null
 })
 
+const readsKit = async (userId, orgId, user = null) =>
+  kitRead(user ?? await askingPerson(userId, VIEWER_FIELDS), orgId, await managesTeam(userId, orgId))
 Meteor.publish('organizationSettings', async function () {
-  const user = await askingPerson(this.userId)
-  if (user && user.orgId) {
-    await keepTeamOpen(this, user.orgId)
-    return OrganizationSettings.find({ orgId: user.orgId }) // bounded: one team's settings
+  const user = await askingPerson(this.userId, VIEWER_FIELDS)
+  const may = await onlyKnown(() => readsKit(this.userId, user?.orgId, user))
+  if (may) {
+    // ends, and is asked again, when what they may read of it is another (made an admin, or a full member after a class)
+    await keepTeamOpen(this, user.orgId, { name: `reads its look (${may.as})`, right: async (userId, orgId) => (await readsKit(userId, orgId))?.as === may.as })
+    return OrganizationSettings.find(may.query, { ...(may.fields && { fields: may.fields }) }) // bounded: one team's settings
   }
   this.ready()
   return null

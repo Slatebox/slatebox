@@ -148,7 +148,7 @@ const MUTATIONS = [
   ['meteor-owner-guards', 'server/voice/meteor.js', "if (!this.userId) return { available: false, code: 'sign-in' }", ''],
   // a team's own feeds, and what shows the agents on a slate, end with their person's right
   ['feeds-end', 'server/publications.js', '  await keepTeamPeople(this, orgId)\n', ''],
-  ['feeds-end', 'server/publications.js', '    await keepTeamOpen(this, user.orgId)\n    return OrganizationSettings', '    return OrganizationSettings'],
+  ['feeds-end', 'server/publications.js', '    await keepTeamOpen(this, user.orgId, { name: `reads its look (${may.as})`, right: async (userId, orgId) => (await readsKit(userId, orgId))?.as === may.as })\n', ''],
   ['feeds-end', 'server/link-protection/live-recheck-meteor.js', '(!right || Boolean(await right(userId, orgId)))', 'true'],
   // a read that fails is never a no: each back to a read of Meteor's own, which answers that there is no row
   ['feeds-end', 'imports/api/common/AuthManager.js', 'const permissions = Meteor.isServer', 'const permissions = false'],

@@ -453,3 +453,10 @@ test('"delete the story" never takes the page that is selected, where there is n
     assert.match(reply, /There is no story here/, `${starter}, selected ${held}: ${ask}`)
   }
 })
+
+test('our brand, on a page that shows another team than the one open now: that is said, and nothing changes', async () => {
+  const said = 'You switched to another team. Load this page again.'
+  const w = await opened('reef-knot'), was = structuredClone(w.nodes()), talk = createDesignTalk({ ...w.host, memory: {}, kit: async () => ({ refused: said }) })
+  assert.equal((await talk.answer('use our brand', { turn: 'b1' })).reply, said)
+  assert.deepEqual(w.nodes(), was)
+})

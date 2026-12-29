@@ -9,6 +9,7 @@ import './stickyTyping.mjs'
 import saveSlateLite from './saveSlate'
 import { Organizations, OrganizationSettings } from '../common/models'
 import CONSTANTS from '../common/constants'
+import { callForTeam } from '../../ui/common/page-team'
 import { presetNoteStyle } from '../../ui/common/noteStyle.mjs'
 import { wearNoteStyle } from '../../ui/common/newNote.mjs'
 import { DEFAULT_PRESET_QUERY, defaultPreset as teamStyle } from '../common/brandSettings.mjs'
@@ -124,7 +125,7 @@ async function createSlate(
   if (!offline && Meteor.user() && Meteor.user().orgId) {
     // The team's one slate style: the brand kit's default preset (the newest one not removed).
     try {
-      const matchingSettings = await Meteor.callAsync(
+      const matchingSettings = await callForTeam(
         CONSTANTS.methods.organizationSettings.getByQuery,
         { ...DEFAULT_PRESET_QUERY }
       )
@@ -138,7 +139,7 @@ async function createSlate(
     // name itself is used when it can't be found).
     if (defaultPreset?.value?.categoryFont) {
       try {
-        const typography = await Meteor.callAsync(
+        const typography = await callForTeam(
           CONSTANTS.methods.organizationSettings.getByQuery,
           { type: 'typography' }
         )

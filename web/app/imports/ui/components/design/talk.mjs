@@ -320,7 +320,11 @@ export function createDesignTalk(host) {
   /** One action, read or pressed, on the slate as it is. */
   async function doIt(found, at, { turn, message }) {
     let out = await withLogo((logo, now) => { at = now ?? at; return roomMade(run(found.id, found.input, at, { ...found, logo }), { ...found, logo }, at) })
-    if (out?.need === 'brand') out = run(found.id, found.input, at, { ...found, kit: await host.kit() })
+    if (out?.need === 'brand') {
+      const kit = await host.kit()
+      if (kit?.refused) return { reply: kit.refused }
+      out = run(found.id, found.input, at, { ...found, kit })
+    }
     if (!out) return null
     const calendar = !found.named && out.ops?.length && message ? clashes(at.nodes, out.plans ?? [out.ops]) : null
     if (calendar) return { send: `${message} (${calendar})` }

@@ -1,13 +1,32 @@
 /* eslint-disable no-underscore-dangle */
-// A team's brand kit on the server (organizationSettings.js mounts it): everyone in the team reads it, its owner and
-// admins change it, and every value is kept only as its type allows (imports/api/common/team-style.mjs).
+// A team's brand kit on the server (organizationSettings.js mounts it): everyone in the team reads it (kitRead: who is there
+// by a class reads the colors, the fonts and the slate style, as their slates need them), its owner and admins change it, and every value is kept only as its type allows (imports/api/common/team-style.mjs).
 // No Meteor: its stores are handed in (scripts/team-style.test.mjs).
 import { SETTING_TYPES, plainSetting } from '../../imports/api/common/team-style.mjs'
+import { DEFAULT_PRESET_QUERY } from '../../imports/api/common/brandSettings.mjs'
+import { placeInTeam } from '../common/slate-people.mjs'
 import { inFileStore, uploaderOf } from '../common/upload-keys.mjs'
 import { isMemberOf } from '../teams/memberships.mjs'
 import { namedTeam } from '../teams/named-team.mjs'
 
 export const ADMINS_ONLY = 'Only team admins can change the brand kit.'
+
+// What a slate takes from the kit when it is made or drawn, and nothing else a row may hold.
+const LOOK = Object.freeze({ $or: [{ type: 'color' }, { type: 'typography' }, { ...DEFAULT_PRESET_QUERY }], deleted: { $ne: true } })
+const LOOK_FIELDS = Object.freeze(Object.fromEntries(['orgId', 'type', 'intentionId', 'createdAt', 'updatedAt', ...['name', 'value', 'role', 'background',
+  'categoryStyles', 'noteStyles', 'categoryFont', 'categoryFontSize', 'noteFont', 'noteFontSize', 'presentationMenuBgColorKey', 'presentationControlsColorKey'].map((key) => `value.${key}`)].map((key) => [key, 1])))
+
+/**
+ * What this person reads of team orgId's kit: { as, query, fields }, or null for who is not in it. A full member all that is in
+ * use; who manages it (its owner and admins) also what was taken out of it, which the brand kit page puts back; a student or a
+ * co-teacher of a class (Slatebox Classes) what gives a slate its look. user: read with VIEWER_FIELDS.
+ */
+export function kitRead(user, orgId, manages = false) {
+  const place = placeInTeam(user, orgId)
+  if (!place) return null
+  if (place === 'class') return { as: 'class', query: { orgId, ...LOOK }, fields: LOOK_FIELDS }
+  return manages ? { as: 'manager', query: { orgId } } : { as: 'full', query: { orgId, deleted: { $ne: true } } }
+}
 
 const ordinaryPicture = (url) => {
   const at = URL.canParse(url) ? new URL(url) : null

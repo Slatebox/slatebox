@@ -3,6 +3,8 @@
 // methods out. Everything below this file runs without Meteor and is tested that way.
 import { Buffer } from 'node:buffer'
 import { dirname } from 'node:path'
+import { VIEWER_FIELDS } from '../common/slate-people.mjs'
+import { kitRead } from '../methods/organization-settings-core.mjs'
 import { staffReach } from '../roster/staff-reach-meteor'
 import express from 'express'
 import { Meteor } from 'meteor/meteor'
@@ -603,8 +605,11 @@ deps.slateVersions = slateVersions
 // signoffs.request, evidence.request, pendingCards.* (server/pending-cards): an agent's card for its person to act on
 deps.pendingCards = createPendingCards({ collection: PendingChatCards.rawCollection(), appOrigin })
 // brand.get, brand.apply: the team's brand kit as its page keeps it (the colors, the logo in use, the one default preset)
-deps.teamBrand = async (orgId) => {
-  const settings = await OrganizationSettings.find({ orgId }).fetchAsync()
+// (what this person reads of it: methods/organization-settings-core.mjs kitRead)
+deps.teamBrand = async (orgId, userId) => {
+  const may = kitRead(await Meteor.users.findOneAsync({ _id: userId }, { fields: VIEWER_FIELDS }), orgId)
+  if (!may) return {}
+  const settings = await OrganizationSettings.find(may.query, { ...(may.fields && { fields: may.fields }) }).fetchAsync()
   const fonts = {}
   for (const setting of settings) if (setting?.type === 'typography' && setting.value?.name && setting.value.value) fonts[setting.value.name] = setting.value.value
   return { colors: settings.filter((s) => s?.type === 'color'), logo: currentLogo(settings, 'squareLogo'), preset: defaultPreset(settings), fonts }

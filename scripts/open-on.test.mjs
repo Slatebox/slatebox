@@ -45,6 +45,7 @@ const STAND_INS = {
   '../common/constants': standIn('export default { methods: {} }'),
   '../common/ai': standIn('export const createAINodes = async () => {}'),
   '../../ui/components/node/defaultShapes': standIn('export default []'),
+  '../../ui/common/page-team': standIn('export const callForTeam = async () => {}'),
   '../../ui/components/presentations/slateFaces.mjs': standIn('export const loadSlateFaces = async () => {}'),
 }
 registerHooks({

@@ -9,6 +9,7 @@ import { shareIdInput } from './slate-schemas.mjs'
 import { loadSlateForCaller } from './slate-access.mjs'
 import { applyToCanvas, canvasEdit } from './slate-operations.mjs'
 import { brandKitFrom, brandPlan, brandPlanWords } from '../../imports/api/common/brand-apply.mjs'
+import { namedTeam } from '../teams/named-team.mjs'
 
 const teamIdInput = { type: 'string', minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9_-]+$' }
 const pairOut = { type: ['object', 'null'], properties: { backgroundColor: { type: 'string' }, foregroundColor: { type: ['string', 'null'] } } }
@@ -27,13 +28,17 @@ const kitOut = {
   required: ['teamId', 'hasKit', 'colors', 'logo', 'style'],
 }
 
-// The caller's team kit: the team they belong to, never another (teamId, when given, must be theirs).
-async function kitFor(principal, teamId, deps) {
+// The caller's team kit: the team they belong to, never another (teamId, when given, must be theirs). A page says which team
+// it shows (ctx.teamId, and the page's session of Ask Slatebox): once they have another open, the kit of that one is not read.
+async function kitFor(principal, teamId, ctx) {
+  const { deps } = ctx
   const user = await deps.loadUser(principal.userId)
   const orgId = user?.orgId || null
   if (teamId && teamId !== orgId) throw problem(403, 'forbidden', 'You can read only your own team\'s brand kit.')
+  const shown = String(principal.tokenId ?? '').startsWith('session:') ? principal.teamId : principal.tokenId ? undefined : ctx.teamId
+  if (shown !== undefined) namedTeam(orgId, shown, { here: true })
   if (!orgId || !deps.teamBrand) return { teamId: orgId, ...brandKitFrom({}) }
-  return { teamId: orgId, ...brandKitFrom(await deps.teamBrand(orgId)) }
+  return { teamId: orgId, ...brandKitFrom(await deps.teamBrand(orgId, principal.userId)) }
 }
 
 export const brandGet = defineAction({
@@ -50,8 +55,8 @@ export const brandGet = defineAction({
   tool: { name: 'get_brand_kit', title: 'Read the brand kit', description: 'Read the person\'s team brand kit: its colors, logo and slate style, to make slates and presentations on brand.' },
   input: { type: 'object', properties: { teamId: teamIdInput }, additionalProperties: false },
   output: kitOut,
-  async handler(principal, input, { deps }) {
-    return kitFor(principal, input.teamId, deps)
+  async handler(principal, input, ctx) {
+    return kitFor(principal, input.teamId, ctx)
   },
 })
 
@@ -95,8 +100,8 @@ export const brandApply = defineAction({
   },
   load: loadSlateForCaller(true, { byProjectLink: true }),
   async handler(principal, input, ctx) {
-    const { deps, mode, resource: slate } = ctx
-    const kit = await kitFor(principal, null, deps)
+    const { mode, resource: slate } = ctx
+    const kit = await kitFor(principal, null, ctx)
     const plan = brandPlan(slate, kit)
     const base = { shareId: slate.shareId, operations: plan.operations, summary: plan.summary, words: brandPlanWords(plan.summary), reason: plan.reason }
     // A preview reads; it never saves (and a plan with nothing in it saves nothing either).

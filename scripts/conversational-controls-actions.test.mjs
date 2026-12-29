@@ -52,6 +52,25 @@ test("brand.get reads the caller's own team kit, never another team's", async (t
   assert.deepEqual([none.teamId, none.hasKit, none.style], [null, false, null]);
 });
 
+test("brand.get and brand.apply: a page that shows another team than the one open now is told so, and no kit is read", async (t) => {
+  const { w, person } = world(t);
+  const asked = [], kitOf = w.deps.teamBrand;
+  w.deps.teamBrand = async (...team) => { asked.push(team); return kitOf(...team); };
+  const session = (teamId) => ({ ...person(), kind: "agent", tokenId: "session:c1", ...(teamId !== undefined && { teamId }) });
+  const calls = [["brand.get", {}], ["brand.apply", { shareId: "demo", mode: "preview" }], ["brand.apply", { shareId: "demo", mode: "save" }]];
+  const before = JSON.stringify(w.slate("demo"));
+  for (const [id, input] of calls) for (const other of ["team-2", null]) {
+    for (const [who, options] of [[person(), { teamId: other }], [session(other), {}]]) {
+      await assert.rejects(w.registry.run(who, id, input, options), { status: 409, code: "team_switched", message: /You switched to another team/ }, `${id} ${other}`);
+    }
+  }
+  assert.deepEqual(asked, []);
+  assert.equal(JSON.stringify(w.slate("demo")), before);
+  // the team the page shows is the one open, or it names none (a page from before, the API, a tool)
+  for (const [id, input] of calls.slice(0, 2)) for (const [who, options] of [[person(), { teamId: "team-1" }], [person(), {}], [session("team-1"), {}], [session(), {}]]) await w.registry.run(who, id, input, options);
+  assert.deepEqual(asked, Array(8).fill(["team-1", "owner"]));
+});
+
 test("brand.apply: a preview answers the operations and saves nothing; save applies exactly them", async (t) => {
   const { w, person, run } = world(t);
   const before = structuredClone(w.slate("demo"));
