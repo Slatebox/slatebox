@@ -72,6 +72,7 @@ Details for every kind of data are in the [privacy policy](https://slatebox.com/
   to your own account and is deleted when you delete that account. The school can't revoke it once the class
   account is gone. Certificates that were not moved are deleted with the class account.
 - Anyone can delete their own slates in the app, except in a class from a past term, which is read-only.
+- Earlier versions of a slate can hold deleted content for up to three days.
 - Someone who is in no team and no class can delete their whole account in the app. For a student in
   a class, the teacher or the school does it, or we do when the school asks.
 - When a school ends its use of Slatebox, we delete its students' accounts and data from the live
