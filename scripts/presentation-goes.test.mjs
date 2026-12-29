@@ -35,6 +35,7 @@ await import('../web/app/server/methods/users.js')
 // (an account's certificates go first)
 await import('../web/app/server/learn/meteor.js')
 await import('../web/app/server/methods/presentations.js')
+const { publishedNow } = await import('../web/app/server/methods/published-deck.mjs')
 const { removeAccountRows } = await import('../web/app/server/methods/account-rows.js')
 const { FILE_KEYS_001 } = await import('../web/app/server/common/file-keys.mjs')
 const { createPreviewLook, previewOf } = await import('../web/app/server/common/upload-removal.mjs')
@@ -49,7 +50,7 @@ const previewKey = (id, generation = 'gen1') => `2026/12/20/present_${id}_${gene
 const published = async (name, userId, { generation = 'gen1', shown = generation, ...more } = {}) => {
   const _id = idOf(name), key = previewKey(_id, shown)
   files.add(key)
-  await db.slatePresentations.insertOne({ _id, userId, slateShareId: `s-${userId}`, name, version: 1, viewpoints: [{ nodeIds: ['one'] }], isPublished: true, publishedFor: `s-${userId}`, publishedAt: new Date(0), snapshotGeneration: generation, imageUrl: `${base}/${key}`, imageWidth: 600, imageHeight: 400, ...more })
+  await db.slatePresentations.insertOne({ _id, userId, slateShareId: `s-${userId}`, name, version: 1, viewpoints: [{ nodeIds: ['one'] }], isPublished: true, publishedFor: `s-${userId}`, publishedAt: new Date(0), snapshotGeneration: generation, publishedAs: publishedNow(generation), imageUrl: `${base}/${key}`, imageWidth: 600, imageHeight: 400, ...more })
   return key
 }
 /** What the hourly run does, once every wait in the queue is over. */
@@ -57,7 +58,7 @@ const hourly = (wait = true) => quiet(async () => { if (wait) await db.uploadRem
 const ids = async () => (await db.slatePresentations.find({}).toArray()).map((row) => row.name).sort()
 
 // everything a published version has that one taken down has not
-const UP = ['isPublished', 'publishedFor', 'publishedAt', 'snapshotGeneration', 'imageUrl', 'imageWidth', 'imageHeight']
+const UP = ['isPublished', 'publishedFor', 'publishedAt', 'snapshotGeneration', 'publishedAs', 'imageUrl', 'imageWidth', 'imageHeight']
 const upOn = async (name) => { const row = await db.slatePresentations.findOne({ _id: idOf(name) }); return UP.filter((field) => field in row) }
 const queued = async () => (await db.uploadRemovals.find({ _id: /^preview:/ }).toArray()).map((item) => item.key).sort()
 /** Runs `first` ahead of the next such write of a presentation. */
@@ -360,15 +361,17 @@ test('a picture drawn for a version that was taken down meanwhile does not stay,
   }
 })
 
-test('its look changed: the picture before is written down before the new one is drawn, and goes once the new one is shown', async () => {
+test('its look changed: visitors keep the picture they had until it is published again; then that one goes, and the new one is shown', async () => {
   const before = await again()
   await db.slatePresentations.updateOne({ _id: idOf('sams') }, { $set: { style: { id: 'editorial' }, direction: { title: 'Plan', style: { id: 'editorial' }, steps: [{ nodeIds: ['a'], layout: 'statement', headline: 'First' }] } } })
-  let first = null
-  onDraw = async () => { first = [await queued(), files.has(before), await shownNow()] }
-  await quiet(async () => {
-    await meteor.call('presentations.update', { userId: SAM }, { presentationId: idOf('sams'), style: { id: 'blueprint' }, marks: true })
-    await until(async () => (await shownNow()) !== before && !files.has(before), 'the new picture')
-  })
-  assert.deepEqual(first, [[before], true, before])
+  let drawn = 0
+  onDraw = async () => { drawn += 1 }
+  await quiet(() => meteor.call('presentations.update', { userId: SAM }, { presentationId: idOf('sams'), style: { id: 'blueprint' }, marks: true }))
+  await new Promise((resolve) => { setTimeout(resolve, 400) }) // (a card is drawn a tenth of a second after the call that needs it)
+  assert.deepEqual([drawn, await queued(), await shownNow(), [...files]], [0, [], before, [before]])
+  assert.equal((await db.slatePresentations.findOne({ _id: idOf('sams') })).style.id, 'blueprint')
+  await publish()
+  await until(async () => (await shownNow()) && files.has(await shownNow()), 'the new picture')
+  assert.notEqual(await shownNow(), before); assert.equal(drawn, 1)
   assert.deepEqual([...files], [await shownNow()])
 })
