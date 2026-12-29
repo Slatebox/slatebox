@@ -1,5 +1,5 @@
 // A comment whose note was taken away stays readable, and says what it was about: as a save takes notes away, the comments on
-// them keep what the note said (noteWords; comments.list tells it to whoever may edit the slate, while the note is gone). They keep it only
+// them keep what the note said (noteWords; comments.list tells it to who sees deleted notes in Versions, while the note is gone). They keep it only
 // that long: a note that is back takes the words off its comments again, and one that said nothing as it went leaves none, nor do
 // what people sent from their phones and a slate whose board keeps notes back until it is answered (a quiz). Without Meteor (slate-save.js wires it).
 import { isAnswersNote } from '../../imports/api/common/rooms/layout.mjs'

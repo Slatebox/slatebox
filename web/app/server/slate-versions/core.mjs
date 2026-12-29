@@ -34,6 +34,7 @@ import { SEARCH_FIELDS } from '../slate-search-fields.mjs'
 import { EMPTIED, versionsSeenBy } from './emptied.mjs'
 import { hasNotes } from './keep.mjs'
 import { withoutAnswers } from './erased.mjs'
+import { looksAfter } from './looks-after.mjs'
 
 /** `kept` on the version of the slate as it was right before a restore. */
 export const BEFORE = 'before'
@@ -95,7 +96,6 @@ const securityOf = (kept) => {
  *     words(query, limit): rows newest first without their snapshot; setWords(row, words) → whether the row still had the words it was read with, and has these now }
  *   mayHaveWords(userId, slate) → whether words that went are kept for this person there (words-for.mjs)
  *   projectRoleOf(slate, principal) → the caller's role in the slate's project (an agent's is its person's), or null
- *   projectCan(role, right) → boolean (imports/api/common/project-roles.mjs)
  *   saveCore: the slate save core
  *   emptiedFor(userId, slate) → whether this person is told of versions kept before the notes went (emptied-for.mjs)
  *   readable(rows) → the rows without what people erased since (erased.mjs)
@@ -107,13 +107,11 @@ const securityOf = (kept) => {
  *   saves(slateId, { before, since }) → the saves of the slate below that revision since then (ms; slateEvents: actor, notes, fields)
  * }
  */
-export function createSlateVersions({ snapshots, projectRoleOf, projectCan, saveCore, now = Date.now, runs = null, replaced = null, saves = async () => [], savedBy = async () => [], mayHaveWords = async () => false, boardChanges = null, readable = async (rows) => rows, emptiedFor = async () => true, onError = () => {} }) {
-  // The rule slates.createSnapshot uses: the slate's owner, or a manager or owner of its project.
-  async function manages(slate, principal) {
-    if (!principal?.userId || !slate) return false
-    if (slate.userId === principal.userId) return true
-    return Boolean(slate.projectId && projectCan(await projectRoleOf(slate, principal), 'snapshotSlates'))
-  }
+export function createSlateVersions({ snapshots, projectRoleOf, saveCore, now = Date.now, runs = null, replaced = null, saves = async () => [], savedBy = async () => [], mayHaveWords = async () => false, boardChanges = null, readable = async (rows) => rows, emptiedFor = async () => true, onError = () => {} }) {
+  // The rule slates.createSnapshot uses, too: the slate's owner, or a manager or owner of its project.
+  const manages = (slate, principal) => looksAfter(slate, principal?.userId, () => projectRoleOf(slate, principal))
+  /** Whether they may know what somebody else deleted from the slate: who sees the versions the server kept before notes went, and puts them back. */
+  const seesDeleted = async (principal, slate) => await manages(slate, principal) && Boolean(await emptiedFor(principal.userId, slate))
   // → which of their versions the person has here: a query, as the Versions panel lists them (slates.getSnapshots).
   // canEdit: whether they may edit the slate now.
   async function checked(principal, slate, canEdit = false) {
@@ -362,5 +360,5 @@ export function createSlateVersions({ snapshots, projectRoleOf, projectCan, save
     }
   }
 
-  return { list, get, keepFor, keptSince, wordsGone, wordsOf, wordsSaid, withWords, restore, manages }
+  return { list, get, keepFor, keptSince, wordsGone, wordsOf, wordsSaid, withWords, restore, manages, seesDeleted }
 }

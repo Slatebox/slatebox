@@ -3,7 +3,6 @@
 import { Meteor } from 'meteor/meteor'
 import { Comments, SlateOperationRuns, SlateSnapshots } from '../../imports/api/common/models'
 import { slateProjectRoleOf } from '../projects/access-meteor'
-import { projectCan } from '../../imports/api/common/project-roles.mjs'
 import { classSlates } from '../classroom/outside-search-meteor.js'
 import { VIEWER_FIELDS } from '../common/slate-people.mjs'
 import { SlateEvents, slateSaveCore } from '../slate-save'
@@ -46,7 +45,6 @@ export const slateVersions = createSlateVersions({
     const user = await Meteor.users.findOneAsync({ _id: principal.userId })
     return user ? slateProjectRoleOf(slate, user, { token: principal.kind === 'agent' }) : null
   },
-  projectCan,
   saveCore: slateSaveCore,
   runs: SlateOperationRuns.rawCollection(),
   replaced: replacedValues,

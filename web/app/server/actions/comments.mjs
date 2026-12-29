@@ -141,11 +141,14 @@ export const commentsList = defineAction({
   tool: { name: 'list_comments', title: 'Read comments', description: 'Read the comments people left on a slate\'s notes, or on one note: the team\'s feedback on a diagram, plan or board.' },
   async handler(principal, input, { deps, resource: slate, access }) {
     const rows = await deps.comments.list({ slateId: slate._id, slate, readerId: principal.userId, nodeId: input.noteId, unresolved: input.unresolved })
-    // A person's page also hears that a comment's note was deleted. What it said (common/note-words-kept.mjs) only whoever may
-    // edit the slate now: somebody took it off, perhaps on purpose. They may remove such a comment, too (comments.remove).
+    const seen = rows.filter((row) => !leftOutOfRead(slate, row.nodeId))
+    // A person's page also hears that a comment's note was deleted, and whoever may edit the slate may remove such a comment
+    // (comments.remove). What the note said (common/note-words-kept.mjs) hears only who sees deleted notes in Versions and may
+    // put them back: somebody took it off, perhaps on purpose.
     const deleted = inTheApp(principal) ? noteDeleted(slate) : () => false
-    const gone = (row) => deleted(row.nodeId) && { noteGone: true, ...(access?.canEdit && { removable: true, ...(row.noteWords && { noteWords: row.noteWords }) }) }
-    return { comments: rows.filter((row) => !leftOutOfRead(slate, row.nodeId)).map((row) => ({ ...commentEntry(row, principal.userId), ...gone(row) })) }
+    const tells = seen.some((row) => row.noteWords && deleted(row.nodeId)) && Boolean(await deps.slateVersions?.seesDeleted(principal, slate))
+    const gone = (row) => deleted(row.nodeId) && { noteGone: true, ...(access?.canEdit && { removable: true }), ...(tells && row.noteWords && { noteWords: row.noteWords }) }
+    return { comments: seen.map((row) => ({ ...commentEntry(row, principal.userId), ...gone(row) })) }
   },
 })
 

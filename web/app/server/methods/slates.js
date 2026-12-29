@@ -55,7 +55,7 @@ import { removeSlates } from './slates-remove.mjs'
 import { projectAccess, slateInArchive, slateLinkRoleOf, slateProjectRoleOf } from '../projects/access-meteor'
 import { checkPlacement } from '../projects/place.mjs'
 import { slateSort, slatesByOwnerName } from '../projects/core.mjs'
-import { projectCan } from '../../imports/api/common/project-roles.mjs'
+import { looksAfter } from '../slate-versions/looks-after.mjs'
 import { withAuthorNames } from '../common/slate-authors.mjs'
 import { isLinkUnlocked } from '../link-protection/meteor'
 import { apart, apartFrom as blockedFrom } from '../blocks/meteor'
@@ -494,8 +494,7 @@ method[CONSTANTS.methods.slates.workedOn] = async (shareId) => {
 }
 
 // Who keeps versions of a slate, and reads their own of it: its owner, and a manager or the owner of its project.
-const keepsVersions = async (slate, user) => Boolean(slate && user && (slate.userId === user._id ||
-  (slate.projectId && projectCan(await slateProjectRoleOf(slate, user), 'snapshotSlates'))))
+const keepsVersions = (slate, user) => looksAfter(slate, user?._id, () => slateProjectRoleOf(slate, user))
 
 method[CONSTANTS.methods.slates.createSnapshot] = async (opts) => {
   check(opts, Match.ObjectIncluding({ slateId: String, snapshot: String }))

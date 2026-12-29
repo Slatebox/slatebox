@@ -11,6 +11,7 @@ import { createNoteWordsKeeper } from "../web/app/server/common/note-words-kept.
 import { matchFacilitationIntent as matchChatIntent } from "../web/app/imports/api/common/chat-intents/facilitation-match.mjs";
 import { startIntent } from "../web/app/imports/api/common/chat-intents/facilitation-run.mjs";
 import { createUndoTalk, undoSaid } from "../web/app/imports/api/common/open-comments.mjs";
+import { createSlateVersions } from "../web/app/server/slate-versions/core.mjs";
 
 /** The world with an open comment by Ben on some notes: rows as they are stored, asked for as actions/mount.js asks. */
 async function commented(t, ...notes) {
@@ -194,7 +195,7 @@ test("an older save told late writes over nothing a newer one said", async () =>
 const GONE = { _id: "k1", nodeId: "gone", noteWords: "Ask legal", text: "Why?", createdByUserId: "ben", createdByUserName: "Ben" }, HERE = { _id: "k2", nodeId: "here", noteWords: "old", text: "Ok", createdByUserId: "ben" };
 function listed(more = {}) {
   const rows = [GONE, HERE], removed = [];
-  const deps = { comments: { list: async () => rows, get: async ({ commentId }) => rows.find((row) => row._id === commentId), left: async ({ nodeId }) => rows.filter((row) => row.nodeId === nodeId).length, resolve: async () => 1, remove: async ({ commentId }) => { removed.push(commentId); return 1; } }, mayRemoveOthersComments: async () => false };
+  const deps = { comments: { list: async () => rows, get: async ({ commentId }) => rows.find((row) => row._id === commentId), left: async ({ nodeId }) => rows.filter((row) => row.nodeId === nodeId).length, resolve: async () => 1, remove: async ({ commentId }) => { removed.push(commentId); return 1; } }, mayRemoveOthersComments: async () => false, slateVersions: { seesDeleted: async ({ userId }) => userId === "ada" } };
   const resource = { _id: "s", shareId: "s", nodes: [{ options: { id: "here", text: "Here" } }], ...more };
   const who = (kind, extra = {}) => ({ kind, userId: "ada", ...extra });
   const read = async (principal, canEdit = true) => (await commentsList.handler(principal, {}, { deps, resource, access: { canEdit } })).comments;
@@ -202,11 +203,13 @@ function listed(more = {}) {
   return { rows, removed, deps, resource, who, read, remove };
 }
 
-test("whoever may edit the slate reads what a comment's deleted note said; everybody else only that it was deleted; an agent's answer is as it was", async () => {
+test("who sees deleted notes in Versions reads what a comment's deleted note said; everybody else only that it was deleted; an agent's answer is as it was", async () => {
   const { deps, resource, who, read } = listed();
   const [first, second] = await read(who("person"));
   assert.deepEqual([first.noteGone, first.noteWords, first.removable, "noteGone" in second, "noteWords" in second, "removable" in second], [true, "Ask legal", true, false, false, false]);
-  const [looks] = await read(who("person"), false);
+  const [edits] = await read(who("person", { userId: "eve" }));
+  assert.deepEqual([edits.noteGone, "noteWords" in edits, edits.removable], [true, false, true], "somebody else who may edit removes it, and reads no words");
+  const [looks] = await read(who("person", { userId: "eve" }), false);
   assert.deepEqual([looks.noteGone, "noteWords" in looks, "removable" in looks], [true, false, false]);
   for (const other of [who("agent"), who("visitor"), who("person", { tokenId: "t" }), who("person", { runId: "r" }), who("person", { via: "exec" })])
     assert.doesNotMatch(JSON.stringify(await read(other)), /noteGone|noteWords|removable|Ask legal/, JSON.stringify(other));
@@ -216,9 +219,36 @@ test("whoever may edit the slate reads what a comment's deleted note said; every
   assert.equal((await close("person", "gone")).comments, 1);
   await assert.rejects(close("agent", "gone"), { status: 404 });
   await assert.rejects(close("person", "never"), { status: 404 });
-  const card = async (canEdit) => (await startIntent(matchChatIntent("show comments"), { shareId: "s", slate: resource, call: async () => ({ comments: await read(who("person"), canEdit) }) })).card;
+  const card = async (canEdit) => (await startIntent(matchChatIntent("show comments"), { shareId: "s", slate: resource, call: async () => ({ comments: await read(who("person", canEdit ? {} : { userId: "eve" }), canEdit) }) })).card;
   assert.deepEqual((await card(true)).notes.map(({ noteText, gone, comments }) => [noteText, gone, comments[0].removable]), [["Ask legal", true, true], ["Here", undefined, undefined]]);
   assert.deepEqual((await card(false)).notes.map(({ noteText, gone, comments }) => [noteText, gone, comments[0].removable]), [["A note", true, undefined], ["Here", undefined, undefined]]);
+});
+
+test("the words of a deleted note go to the very people who see it in Versions and put it back, whatever their right to edit", async () => {
+  const role = { max: "manager", olga: "owner", ed: "editor", com: "commenter", vic: "viewer" }, student = new Set(["sam"]);
+  const kept = { _id: "v1", slateId: "s", userId: null, kept: "emptied", gone: ["gone"], created: new Date(), snapshot: JSON.stringify({ options: {}, nodes: [{ options: { id: "gone", text: "Ask legal" } }] }) };
+  const asked = [];
+  const versions = createSlateVersions({
+    snapshots: { find: async (query) => ("kept" in query || query.userId?.$in?.includes(null) ? [kept] : []), count: async (query) => (query.userId?.$in?.includes(null) ? 1 : 0), findOne: async (query) => (query.userId?.$in?.includes(null) ? kept : null) },
+    projectRoleOf: async (_slate, { userId }) => { asked.push(userId); return role[userId] ?? null; }, emptiedFor: async (userId) => !student.has(userId),
+    saveCore: { save: async ({ build }) => { build({ nodes: [] }); return { revision: 2 }; } },
+  });
+  const told = async (userId, slate, canEdit = true) => {
+    const { deps, resource, who } = listed(slate); deps.slateVersions = versions;
+    const [row] = (await commentsList.handler(who("person", { userId }), {}, { deps, resource, access: { canEdit } })).comments;
+    assert.equal(row.noteGone, true);
+    const back = await versions.restore(who("person", { userId }), { ...resource, _id: "s" }, { versionId: "v1", emptied: true }).then(() => true, ({ code }) => { assert.match(code, /^(forbidden|version_not_found)$/); return false; });
+    assert.equal(row.noteWords === "Ask legal", back, `${userId}: the comment and Versions say the same`);
+    return back;
+  };
+  const inProject = { userId: "ada", projectId: "p" };
+  for (const [userId, sees] of [["ada", true], ["max", true], ["olga", true], ["ed", false], ["com", false], ["vic", false], ["link", false]]) for (const canEdit of [true, false]) assert.equal(await told(userId, inProject, canEdit), sees, userId);
+  assert.equal(await told("max", { userId: "ada" }), false, "a role in a project the slate is not in");
+  assert.equal(await told("sam", { userId: "sam" }), false, "a student is told of no kept notes, on a slate of their own neither");
+  asked.length = 0;
+  const quiet = listed(inProject); quiet.deps.slateVersions = versions; quiet.rows.shift();
+  await quiet.read(quiet.who("person", { userId: "ed" }));
+  assert.deepEqual(asked, [], "nobody's role is looked up where no note was deleted");
 });
 
 test("whoever may edit the slate removes a comment whose note was deleted, on the page; nobody else, and no other comment", async () => {

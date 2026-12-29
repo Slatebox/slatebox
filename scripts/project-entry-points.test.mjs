@@ -252,7 +252,11 @@ test('every Meteor wiring of the rule hands it the project input', () => {
 
 test('the owner-only slate actions a project\'s owner and managers may also take: snapshots, the slate\'s own link', () => {
   const slates = source('server/methods/slates.js')
-  assert.match(between(slates, 'const keepsVersions =', 'method[CONSTANTS.methods.slates.createSnapshot]'), /slate\.userId === user\._id \|\|\s+\(slate\.projectId && projectCan\(await slateProjectRoleOf\(slate, user\), 'snapshotSlates'\)\)/)
+  assert.match(between(slates, 'const keepsVersions =', 'method[CONSTANTS.methods.slates.createSnapshot]'), /= \(slate, user\) => looksAfter\(slate, user\?\._id, \(\) => slateProjectRoleOf\(slate, user\)\)\n/)
+  assert.match(source('server/slate-versions/looks-after.mjs'), /if \(slate\.userId === userId\) return true\n\s+return Boolean\(slate\.projectId && projectCan\(await roleIn\(slate\), 'snapshotSlates'\)\)/)
+  // the versions an agent or the panel reads, and what a comment tells of its deleted note, go by the same rule
+  assert.match(source('server/slate-versions/core.mjs'), /const manages = \(slate, principal\) => looksAfter\(slate, principal\?\.userId, \(\) => projectRoleOf\(slate, principal\)\)/)
+  assert.match(source('server/slate-versions/core.mjs'), /const seesDeleted = async \(principal, slate\) => await manages\(slate, principal\) && /)
   assert.match(between(slates, 'method[CONSTANTS.methods.slates.createSnapshot]', 'method[CONSTANTS.methods.slates.getSnapshots]'), /if \(!await keepsVersions\(slate, await Meteor\.userAsync\(\)\)\) return false/)
   // (who is listed which versions: scripts/meteor-team-changes.test.mjs runs slates.getSnapshots)
   const access = source('server/methods/slateAccess.js')
