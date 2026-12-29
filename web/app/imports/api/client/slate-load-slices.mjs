@@ -13,8 +13,6 @@
 // MIT, no Meteor, no React (scripts/canvas-cold.test.mjs).
 
 import { notePos } from 'slateboxjs/operations'
-import { MAKERS_WORDS } from '../common/makers-words.mjs'
-import { protectedOptions } from '../common/protected-options.mjs'
 
 /**
  * Notes made per piece, notes whose lines are drawn per piece, and how long a slice runs before the page gets the
@@ -185,18 +183,6 @@ export function drawRoomAtOnce(slate) {
     try { return onNodeRotated.call(invoker, pkg) } finally { if (node) delete node.setRotation }
   }
   slate.roomDrawnAtOnce = () => { delete invoker.onNodesMove; delete invoker.onNodeRotated; delete slate.roomDrawnAtOnce } // eslint-disable-line no-param-reassign
-}
-
-/**
- * A version is the whole slate as it was, but never which slate it is, who sees it or who may copy it (protectedOptions):
- * those names are left out, so each page that draws the version keeps its own of each, as the server does. The open slate's
- * marker stays too, and so do the maker's words (makers-words.mjs): the whole version is sent to the room, for everyone in
- * it, and an older one may hold them.
- */
-export function versionOnto(slate, json) {
-  const version = JSON.parse(json)
-  const options = Object.fromEntries(Object.entries(version.options ?? {}).filter(([key]) => !protectedOptions.has(key) && !MAKERS_WORDS.includes(key) && key !== 'collabBaseline'))
-  return { ...version, options: { ...options, id: slate.options?.id }, shareId: slate.shareId }
 }
 
 /**

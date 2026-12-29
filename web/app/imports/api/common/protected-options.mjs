@@ -1,5 +1,5 @@
 // The slate settings a page never decides: a save doesn't write them (server/methods/native-slate-save.mjs), and a version
-// put back doesn't bring them along (server/slate-versions/core.mjs, api/client/slate-load-slices.mjs versionOnto).
+// put back doesn't bring them along (server/slate-versions/core.mjs).
 
 // Flags of the retired template gallery, community list and featured presentations: the shared
 // library replaced them (server/library). A browser save never writes them, new slate or not.

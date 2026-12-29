@@ -52,6 +52,7 @@ const { act } = await import('app:react')
 const { default: PhotoLayer } = await import('../web/app/imports/ui/components/photos/PhotoLayer.jsx')
 const { default: LinkPhotos } = await import('../web/app/imports/ui/components/photos/LinkPhotos.jsx')
 const { default: NewerSlate } = await import('../web/app/imports/ui/components/NewerSlate.jsx')
+const { default: CanvasCornerDock } = await import('../web/app/imports/ui/components/CanvasCornerDock.jsx')
 const { useBottomTurn } = await import('../web/app/imports/api/client/bottom-popups.mjs')
 const { canvasOpened, isOwnRun } = await import('../web/app/imports/api/client/ownRuns.mjs')
 const h = React.createElement
@@ -133,6 +134,17 @@ test('someone else\'s change this page cannot draw is said of the slate, with th
   assert.ok(named(host, 'Reload').classList.contains('MuiButton-root'))
   await click(named(host, 'Reload'))
   assert.equal(reloads, 1)
+  await done()
+})
+
+test('on a slate it stands in the corner\'s stack, above the cards there, so none lies over its button', async () => {
+  const { CornerDockItem, DOCK_ORDER } = await import('../web/app/imports/ui/components/CanvasCornerDock.jsx')
+  const { host, done } = await mount(h(React.Fragment, null, h(CanvasCornerDock), h(NewerSlate, { onReload() {} }), h(CornerDockItem, { order: DOCK_ORDER.together }, h('p', null, 'a card'))))
+  const items = [...host.querySelectorAll('[data-corner-dock] > [data-corner-dock-item]')]
+  assert.equal(items.filter((one) => one.querySelector('[data-newer-slate]')).length, 1)
+  assert.equal(items.length, 2)
+  assert.equal(Math.max(...Object.values(DOCK_ORDER)), DOCK_ORDER.newer)
+  assert.ok(getComputedStyle(host.querySelector('[data-newer-slate]')).position !== 'fixed')
   await done()
 })
 

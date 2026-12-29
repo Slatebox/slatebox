@@ -68,7 +68,7 @@ test('a picture and the versions that show it', { skip: await mongoUnavailable()
     }
     const naming = (key = PICTURE) => at('slateSnapshots').find({}).toArray().then((list) => list.filter((row) => row.snapshot.includes(key)).length)
     const versions = createSlateVersions({
-      snapshots: { find: (query) => at('slateSnapshots').find(query).sort({ created: 1 }).toArray(), count: (query) => at('slateSnapshots').countDocuments(query), findOne: (query) => at('slateSnapshots').findOne(query) },
+      snapshots: { find: (query) => at('slateSnapshots').find(query).sort({ created: 1 }).toArray(), count: (query) => at('slateSnapshots').countDocuments(query), findOne: (query) => at('slateSnapshots').findOne(query), keep: (row) => at('slateSnapshots').replaceOne({ _id: row._id }, row, { upsert: true }), drop: (_id) => at('slateSnapshots').deleteOne({ _id }) },
       projectRoleOf: async () => null, projectCan: () => false, saveCore: core,
     })
     return { clock, files, removal, insert, save, pass, naming, versions }
@@ -82,7 +82,7 @@ test('a picture and the versions that show it', { skip: await mongoUnavailable()
     await w.pass(2 * DAY)
     assert.ok(w.files.has(PICTURE))
     const [version] = await at('slateSnapshots').find({}).toArray()
-    await w.versions.restore({ kind: 'person', userId: ANA }, await at('slates').findOne({ _id: 's1' }), { versionId: version._id, emptied: true })
+    await w.versions.restore({ kind: 'person', userId: ANA }, await at('slates').findOne({ _id: 's1' }), { versionId: version._id })
     assert.ok(JSON.stringify((await at('slates').findOne({ _id: 's1' })).nodes).includes(PICTURE), 'back on the slate, and its file is there')
     await w.pass(10 * DAY)
     assert.ok(w.files.has(PICTURE), 'on the slate again: it stays')

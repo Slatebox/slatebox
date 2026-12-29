@@ -68,7 +68,7 @@ const OURS = {
     // which hidden notes its picture was made without: this server's own word, so until it makes the picture again a slate that hides some shows none
     'previewHid', 'pictureQuizzes',
     // what this server knows of its own pages and saves: a room's clock, and the sizes an older page took away
-    'roomTime', 'solidGone',
+    'roomTime', 'solidGone', 'emptySaves',
     // what kinds of slate it is, worked out from it again as it is saved here (slate-save-core.mjs)
     'kindMark',
     // no pictures are looked for by its words unasked (import-core.mjs keeps it as this server does)

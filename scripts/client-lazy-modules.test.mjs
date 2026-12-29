@@ -77,6 +77,16 @@ test("the first load is the shell: neither the start page, the canvas, My Slates
   }
 });
 
+// The list of slates kept on this device is in the shell (sign-out, the menu), and needs to tell and lay a change
+// (save-diff.mjs). What only an open slate does with its saves comes with the canvas.
+test("the first load has the slates kept on the device, and none of an open slate's saving", () => {
+  for (const part of ["offline-slates.mjs", "save-diff.mjs"]) assert.ok(shell.files.has(join(app, "imports/api/common", part)), part + " is in the first load");
+  for (const part of ["common/slate-save-patch.mjs", "common/own-words.mjs", "common/restored-notes.mjs", "common/last-said.mjs", "client/saveSlateLite.js", "client/offlineCanvas.js"]) {
+    assert.ok(existsSync(join(app, "imports/api", part)), part + " exists");
+    assert.ok(!shell.files.has(join(app, "imports/api", part)), part + " is in the first load");
+  }
+});
+
 // /new's account entry for a member (components/start/StartAccountMenu.jsx, r5 walk): never in /new's first load nor
 // in the start page's own chunk; FirstSlate loads it with import() once the page draws.
 test("the start page's account entry loads with import(), never with /new's first bytes", () => {

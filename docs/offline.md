@@ -19,6 +19,13 @@ normal browser tab: nothing to install. It is free on Slatebox Cloud and on ever
   patch, `slate-save-patch.mjs`). A teammate's notes, words and moves made while you were offline stay. Where a teammate
   changed the very same thing of the same note meanwhile, the change saved last wins; when the slate's live room already
   shows theirs, theirs stays.
+- **Words go by who had read whom, not by whose save arrived last.** A save says when the words of a note were written and
+  what their writer had read by then, by the live room's own count and not by a clock. Words that a teammate had read before
+  writing on never come back over theirs, however late they arrive. Where two people wrote in one note without reading each
+  other, the slate keeps the words the live room shows. A page whose own person wrote is offered the others: **Copy my words**
+  or **Copy their words** (`server/common/late-words.mjs`). Not in every case: a page that is closed by then is told nothing,
+  nor is anyone where a third person has written in the note since. A page of an earlier release, or one without a live room, says nothing of this,
+  and its save is taken as it comes.
 
 ## When a change cannot be saved yet
 
@@ -86,6 +93,17 @@ Tokens and messages name the environment, and the relay keeps each one's rooms a
 made from `ROOT_URL`, so two servers share rooms only at the same address. `selfhost`, and `prod` at Slatebox Cloud's own address,
 are the main one. A server with no `settings.public.env`, or with `prod` at another address, says so in its log at start and
 keeps its rooms to itself.
+
+## When a note you are writing in is deleted
+
+- A teammate, their Undo or an agent deletes the note while you write in it: the field stays open with your words, and a line
+  beside the note says who deleted it. For everyone else it is gone, and no save of your page holds it.
+- **Keep mine** puts the note back with your words, for everybody, in one step of Undo. So does a press elsewhere, Enter, or
+  five seconds without a connection; then you go on writing. If you close the page, the words wait in your browser.
+- **Let it go** copies your words and lets the note go. If you typed nothing, the note just goes.
+- A card on a board goes the same way, with its lane or its board too. Kept, it is an ordinary note: past the board, or where
+  the card was if the board is gone. A learner's own answer is never put on the slate; the line offers **Copy my words**.
+- When your right to edit is taken back or the slate is deleted while you write, the notice offers **Copy my words** first.
 
 ## The connection notice
 
@@ -213,6 +231,7 @@ online, and is then removed as well.
 | Browser storage, worker registration, the held install offer | `web/app/imports/api/client/offlineDevice.js` |
 | The name shown before the app | `web/app/imports/api/common/own-slate-names.mjs`, `web/app/server/first-load/own-name-shell.mjs` |
 | Canvas wiring | `web/app/imports/api/client/offlineCanvas.js`, `Canvas.jsx` |
+| A deleted note somebody writes in | `web/app/imports/api/client/noteGone.js`, `NoteGone.jsx` |
 | Offline notice, On this device | `ConnectionStatus.jsx`, `DeviceSlates.jsx` |
 | When Help lists Install app | `web/app/imports/api/common/install-app.mjs`, `HelpMenu.jsx` |
 | Connection notice rules, its watch, saves | `web/app/imports/api/common/connection-notice.mjs`, `web/app/imports/api/client/connectionWatch.js` |

@@ -74,6 +74,19 @@ test('a marked slate is touched; so is one whose editor, commenter or named pers
   assert.notEqual((await w.slates.findOne({ _id: 'alone' })).held?.touched, true, 'alone stays untouched')
 })
 
+test('a change a student\'s page sent as a teammate\'s counts as the student\'s, and never as the owner\'s own work', async () => {
+  const w = world()
+  await w.slates.insertOne({ _id: 'passed', userId: 'jordan', revision: 1 })
+  await w.events.insertOne({ _id: 'passed:1', slateId: 'passed', actor: { kind: 'person', userId: 'noah', passedOn: true } })
+  await createStudentMarks(w)('noah')
+  assert.equal((await w.slates.findOne({ _id: 'passed' }))[STUDENT_TOUCHED], true)
+  const own = world()
+  await own.events.updateOne({ _id: 'alone:1' }, { $set: { actor: { kind: 'person', userId: 'jordan', passedOn: true } } })
+  await own.slates.updateOne({ _id: 'alone' }, { $set: { projectId: 'p', heldOwnerId: 'jordan' } })
+  await createHeldSlates({ ...own, projects: memoryCollection([{ _id: 'p' }]) }).markTouched('p')
+  assert.equal((await own.slates.findOne({ _id: 'alone' })).held?.touched, true, 'whose it was nobody knows')
+})
+
 test('without the mark, a deleted editor\'s or commenter\'s account counts as a student\'s', async () => {
   const w = world()
   await w.users.deleteOne({ _id: 'noah' })
@@ -106,7 +119,7 @@ test('every path that deletes an account marks first, before anything of the stu
 })
 
 test('the mark is in no answer: every read through the slates collection leaves it out, and the team export too', () => {
-  assert.deepEqual(slateReadOptions(undefined), { fields: { [STUDENT_TOUCHED]: 0, classCopy: 0, classCopyFrom: 0, heldOwnerId: 0, held: 0, wentWithClass: 0, kindMark: 0 } })
+  assert.deepEqual(slateReadOptions(undefined), { fields: { [STUDENT_TOUCHED]: 0, classCopy: 0, classCopyFrom: 0, heldOwnerId: 0, held: 0, wentWithClass: 0, kindMark: 0, emptySaves: 0 } })
   assert.deepEqual(slateReadOptions({ fields: { name: 1 } }), { fields: { name: 1 } })
   const models = readFileSync(new URL('../web/app/imports/api/common/models.js', import.meta.url), 'utf8')
   assert.match(models, /Slates\[name\] = \(\.\.\.args\) => readSlates\(selectorOf\(args\), slateReadOptions\(args\[1\]\)\)/)

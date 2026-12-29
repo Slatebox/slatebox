@@ -238,13 +238,32 @@ test('the canvas: kept slates open offline, edits are kept while offline, and sa
   assert.match(prep, /rememberLoaded\(\{ key: id, slateBase, accessLevel: accessLevel\.current, requiresTracking, asEmbed, isNew \}\)/)
   // Offline: from the kept copy, its next save measured from what the server last held.
   assert.match(canvas, /await loadSlate\(kept\.slateBase, false, false, true\)/)
-  assert.match(canvas, /slate\.current\.saveBase = kept\.saveBase/)
   assert.match(canvas, /keepWhileOffline\(id, \(\) => \(checkCopy\.current \? null : slate\.current\)\)/)
   assert.match(canvas, /rememberSaved\(id, slate\.current\)/)
   const create = app('imports/api/client/createSlate.js')
   assert.match(create, /if \(!offline\) await ensureDeps\(\)/, 'offline the account never loads: no waiting for it')
-  assert.match(app('imports/api/client/saveSlateLite.js'), /Object\.assign\(slate, \{ savedExport: exportedSlate \}\)/)
+  assert.match(app('imports/api/client/saveSlateLite.js'), /if \(!notTaken\) Object\.assign\(slate, \{ savedExport: exportedSlate, savedExportAt: madeAt \}\)/)
   assert.match(app('imports/ui/pages/MySlates.jsx'), /<DeviceSlates \/>/)
+})
+
+test('a slate opened from this device: once it is drawn, its save base is what was kept says of the page, before it follows the room', async () => {
+  const canvas = app('imports/ui/pages/Canvas.jsx')
+  const from = canvas.indexOf('async function prepKept() {')
+  const prepKept = canvas.slice(from, canvas.indexOf('\n    }\n', from) + 6)
+  const did = []
+  const slate = { current: null }
+  const kept = { access: 'edit', slateBase: { nodes: [] }, takes: ['save'], base: (drawn) => ({ kept: true, drawn }) }
+  const has = {
+    id: 'k', active: true, started: false, slate, accessLevel: {}, grantedReadOnly: {}, storedNotes: {}, openingNote: {}, askedAt: {},
+    openKept: async () => kept, Meteor: { status: () => ({ connected: false }) }, accountHere() {}, setCanManageSlate() {}, setPlainCards() {}, cardsPredateLook() {},
+    loadSlate: async (base) => { slate.current = { saveBase: 'as drawn' }; did.push(['drawn', base]) },
+    followRoom: () => did.push(['room', slate.current.saveBase]),
+    unsavedDrawn: (...args) => did.push(['settles', ...args]),
+  }
+  // (the page's own lines, run with stand-ins for what is around them)
+  await new Function('has', `with (has) { return (${prepKept})() }`)(has) // eslint-disable-line no-new-func
+  const base = { kept: true, drawn: 'as drawn' }
+  assert.deepEqual(did, [['drawn', kept.slateBase], ['room', base], ['settles', 'k', { saveBase: base }, kept.slateBase, ['save']]])
 })
 
 // Every file of the app's client code (the canvas page, the pages, the shell).

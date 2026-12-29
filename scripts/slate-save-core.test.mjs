@@ -482,6 +482,55 @@ test("changes that waited and were there already are recorded too, so that sent 
   assert.equal((await slates.findOne({ _id: "s1" })).revision, revision);
 });
 
+test("a save that changed nothing is known too when its page, whose line went down before the answer, sends it again: it does not undo an agent's edit", async () => {
+  const { slates, core } = setup();
+  await seed(core);
+  await theirs(core, "Same words");
+  const { revision } = await slates.findOne({ _id: "s1" });
+  assert.equal((await core.save(mineAs("plain-1", "Same words"))).saved, false);
+  assert.equal((await slates.findOne({ _id: "s1" })).revision, revision, "no revision for it");
+  await theirs(core, "The agent's words");
+  assert.equal((await core.save(mineAs("plain-1", "Same words"))).repeated, true);
+  assert.equal((await slates.findOne({ _id: "s1" })).nodes[0].options.text, "The agent's words");
+  // (that name of somebody else, and another save of the same person, are saves of their own)
+  assert.equal((await core.save({ ...mineAs("plain-1", "Another's"), actor: { kind: "person", userId: "somebody-else" } })).saved, true);
+  assert.equal((await core.save(mineAs("plain-2", "Same words"))).saved, true);
+  // and a slate remembers no more of them than of its touches
+  for (let i = 0; i < TOUCH_WINDOW + 5; i += 1) await core.save(mineAs(`more-${i}`, "Same words"));
+  assert.equal((await slates.findOne({ _id: "s1" })).emptySaves.length, TOUCH_WINDOW);
+});
+
+test("a save of which nothing was taken, for something else stands there, does not use up its name: another under it is weighed for itself", async () => {
+  const { slates, core } = setup();
+  await seed(core);
+  await theirs(core, "Theirs");
+  const stood = mineAs("typed-1", "Theirs");
+  assert.equal((await core.save({ ...stood, covers: ["typed-0"], build: async (current) => ({ ...(await stood.build(current)), stood: true }) })).saved, false);
+  const again = await core.save(mineAs("typed-1", "Mine"));
+  assert.deepEqual([again.saved, again.repeated], [true, undefined]);
+  assert.equal((await slates.findOne({ _id: "s1" })).nodes[0].options.text, "Mine");
+  assert.equal((await core.save(mineAs("typed-1", "Mine"))).repeated, true);
+});
+
+test("an empty save sent again does not go over a version put back meanwhile, and the slate works with a server that does not know its name", async () => {
+  const { slates, events, core, clock } = setup();
+  await seed(core);
+  await theirs(core, "Same words");
+  await core.save(mineAs("plain-1", "Same words"));
+  const { emptySaves } = await slates.findOne({ _id: "s1" });
+  assert.equal(emptySaves.length, 1);
+  await core.save({ slateId: "s1", actor: person, source: "restore", build: setNodes([note("a", "The version")]) });
+  assert.deepEqual((await slates.findOne({ _id: "s1" })).emptySaves, emptySaves, "a version neither brings nor takes them");
+  assert.equal((await core.save(mineAs("plain-1", "Same words"))).repeated, true);
+  assert.deepEqual((await slates.findOne({ _id: "s1" })).nodes.map((one) => one.options.text), ["The version"]);
+  // (a copy an older server made may carry them: they are the source's, so the copy takes the same person's save by that name)
+  await slates.insertOne({ ...(await slates.findOne({ _id: "s1" })), _id: "s2", shareId: "share2" });
+  assert.equal((await core.save({ ...mineAs("plain-1", "Mine on the copy"), slateId: "s2" })).saved, true);
+  // (a slate that never had any)
+  await slates.updateOne({ _id: "s1" }, { $set: { emptySaves: undefined } });
+  assert.equal((await createSlateSaveCore({ slates, events, now: () => clock.t++ }).save(mineAs("plain-2", "On"))).saved, true);
+});
+
 test("two app servers that get one save at the same moment take it once", async () => {
   const { slates, events, clock } = setup();
   const servers = [0, 1].map(() => createSlateSaveCore({ slates, events, now: () => clock.t++ }));
@@ -822,4 +871,15 @@ test("a copy of a note whose sheet is too large loses it, and the save says so, 
   const read = newReading();
   await plainSetInTurns({ nodes: [kept] }, { read, stored });
   assert.equal(drawingsLeft(read)?.message, undefined);
+});
+
+test("a teammate's change another person's page passed on is logged as saved by that person, and as not their own", async () => {
+  const { core, events } = setup();
+  await seed(core);
+  const save = () => core.save({ slateId: "s1", actor: { ...person, passesOn: true }, source: "autosave", saveId: "p1", kept: true, build: setNodes([note("a", "Ana's"), note("b", "Beta"), note("c", "Gamma")]) });
+  await save();
+  const { actor } = await events.findOne({ slateId: "s1", revision: 2 });
+  assert.deepEqual(actor, { kind: "person", userId: "owner", passedOn: true });
+  await save();
+  assert.equal(await events.findOne({ slateId: "s1", revision: 3 }), null, "sent twice, stored once");
 });

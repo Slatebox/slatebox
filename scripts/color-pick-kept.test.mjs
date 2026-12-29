@@ -10,7 +10,7 @@ import { meteor } from './meteor-stubs.mjs'
 import { pageAndNotes } from './fixtures/color-pick/notes.mjs'
 
 let runs = null
-const React = { useMemo: (make) => make(), useRef: (current) => ({ current }), useEffect: (run) => { run() } }
+const React = { useMemo: (make) => make(), useCallback: (run) => run, useRef: (current) => ({ current }), useEffect: (run) => { run() } }
 globalThis.__pickReact = React
 const LISTENER = '/imports/ui/components/SlateOperationListener.jsx'
 registerHooks({

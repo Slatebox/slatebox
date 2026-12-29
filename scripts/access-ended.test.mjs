@@ -272,3 +272,29 @@ test('given back while the slate is drawn again, with a change waiting: nothing 
   await new Promise((resolve) => { setImmediate(resolve) })
   assert.deepEqual([thrown, sent, kept.length], [[], [], 1])
 })
+
+test('given back, and what waited is saved: what this page kept of it goes, an open offer of what a version replaced stays', async (t) => {
+  clock(t)
+  const { default: CONSTANTS } = await import('../web/app/imports/api/common/constants.js')
+  const { RESTORED } = await import('../web/app/imports/api/common/offline-slates.mjs')
+  let answer = { slateBase: { options: {} }, accessLevel: CONSTANTS.slateAccessPermissions.read.id }
+  const [entries, taken, saves] = [[], [], []]
+  const { waits } = quiet
+  Object.assign(quiet, { waits: async () => entries, taken: async ({ saveId }) => { taken.push(saveId) } })
+  t.after(() => { quiet.waits = waits; delete quiet.taken })
+  const shown = { options: { id: 's', name: 'Plan' }, nodes: [note('a', 'A by Ben')] }
+  const { key, seen, slate, stop } = page(() => Promise.resolve(answer), { shown, save: async () => { saves.push(1) } })
+  t.after(stop)
+  editsOf(key).mine({ type: 'onNodeTextChanged', data: { id: 'a', text: 'A by Ben' } })
+  const live = { synced: true, applying: null, isReadOnlyRole: () => false, isCollabConnected: () => true, whenApplied: async () => {} }
+  Object.assign(slate, { collab: live, ownStep: (step) => step(), invoker: { onSlateReplaced() {} }, broadcast() {} })
+  kept.length = 0
+  seatSays(key, 'read')
+  await pass(5000)
+  const at = kept.at(-1).page
+  entries.push({ saveId: 'waited', page: at, refused: { reason: 'no access' } }, { saveId: 'offer', page: at, refused: { reason: RESTORED } }, { saveId: 'elsewhere', page: 'another', refused: { reason: 'no access' } })
+  answer = { slateBase: { options: {} }, accessLevel: CONSTANTS.slateAccessPermissions.edit.id }
+  seatSays(key, 'write')
+  await pass(20000)
+  assert.deepEqual([seen.writes, saves.length, taken], [true, 1, ['waited']])
+})

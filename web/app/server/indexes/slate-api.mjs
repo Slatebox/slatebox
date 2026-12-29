@@ -7,6 +7,8 @@ export default [
   ['slateOperationRuns', { slateShareId: 1, revision: 1 }],
   // which runs replaced something on these notes (server/replaced-values.mjs among): most runs keep no such record
   ['slateOperationRuns', { slateShareId: 1, 'replaced.id': 1 }, { partialFilterExpression: { 'replaced.id': { $exists: true } } }],
+  // what was put back since a page last had the slate (slate-versions/meteor.js restoredVersions): few runs are a restore
+  ['slateOperationRuns', { slateId: 1, 'restored.all': 1 }, { partialFilterExpression: { 'restored.all': { $exists: true } } }],
   // run receipts expire 90 days after they are saved, and their words are taken out after three (runKept, edit-receipts.mjs)
   ['slateOperationRuns', { expiresAt: 1 }, { expireAfterSeconds: 0 }],
   ['slateOperationRuns', { wordsUntil: 1 }, { sparse: true }],

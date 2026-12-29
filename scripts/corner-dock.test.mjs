@@ -13,11 +13,12 @@ const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf
 // Restated (Team from a shared slate, 2026-12-10): the worked-together card sits between the guest's card and Bring a teammate.
 // Restated (viewer-to-signup, 2026-12-13): a guest's Make this slate your own (on someone else's slate) right after the
 // guest's own save card, which never shows on the same slate.
-test('the dock\'s order: the guest card nearest Undo/Redo, then the viewer card, then the worked-together card, then Bring a teammate, then Listen, then the recipe row (Synced chip + Kept up to date), then a board\'s status', () => {
+test('the dock\'s order: the guest card nearest Undo/Redo, then the viewer card, then the worked-together card, then Bring a teammate, then Listen, then the recipe row (Synced chip + Kept up to date), then a board\'s status, then A teammate updated this slate', () => {
   // Restated (activation P5, 2026-12-14): Make your own slate on an untouched ready-made board, after the worked-together card.
   // Restated (owner's picture, 2026-12-24): a board's status joined the stack, at its top.
   // Restated (a slate an agent made opens readable, 2026-12-28): See the whole slate, over the chips that stay.
-  assert.deepEqual(Object.entries(DOCK_ORDER).sort((a, b) => a[1] - b[1]).map(([name]) => name), ['joinerKeep', 'guestSave', 'viewerCopy', 'together', 'ownSlate', 'teammate', 'live', 'recipes', 'source', 'whole', 'board'])
+  // Restated (2026-12-27): "A teammate updated this slate" with Reload joined it above that; a card lay over its button.
+  assert.deepEqual(Object.entries(DOCK_ORDER).sort((a, b) => a[1] - b[1]).map(([name]) => name), ['joinerKeep', 'guestSave', 'viewerCopy', 'together', 'ownSlate', 'teammate', 'live', 'recipes', 'source', 'whole', 'board', 'newer'])
   assert.equal(new Set(Object.values(DOCK_ORDER)).size, 11)
 })
 
@@ -83,7 +84,7 @@ test('every corner item renders into the dock in its place; none keeps its own f
 // under Listen to a call, and it stayed there for good. The boxes themselves are measured in corner-stack.spec.mjs.
 test('a board\'s status is in the stack, over the chips that stay; never empty, never there for good', async () => {
   const { BOARD_STATUS_PLACE } = await import('../web/app/imports/api/common/corner-dock.mjs')
-  assert.ok(DOCK_ORDER.board > Math.max(...Object.entries(DOCK_ORDER).filter(([name]) => name !== 'board').map(([, at]) => at)), 'it comes and goes: nothing under it moves')
+  assert.ok(DOCK_ORDER.board > Math.max(...Object.entries(DOCK_ORDER).filter(([name]) => !['board', 'newer'].includes(name)).map(([, at]) => at)), 'it comes and goes: nothing under it moves')
   const chrome = read('web/app/imports/ui/components/workshop/WorkshopChrome.jsx')
   const status = chrome.split('export function WorkshopStatus')[1].split('export function WorkshopOutcomes')[0]
   assert.doesNotMatch(status, /position: 'absolute'|bottom:|left:/, 'no place of its own')

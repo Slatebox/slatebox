@@ -122,7 +122,7 @@ test('answers taken off: no version made at an undo while they were there shows 
     assert.match(snapshot, /plain words/)
     assert.doesNotMatch(snapshot, /Anna/, 'not in the panel')
     assert.doesNotMatch(JSON.stringify(await slateVersions.get(OWNER, await now('s1'), { versionId: _id })), /Anna/, 'not opened')
-    await slateVersions.restore(OWNER, await now('s1'), { versionId: _id, emptied: true })
+    await slateVersions.restore(OWNER, await now('s1'), { versionId: _id })
     const { nodes } = await now('s1')
     assert.match(JSON.stringify(nodes), /plain words/)
     assert.doesNotMatch(JSON.stringify(nodes), /Anna/, 'not brought back')
@@ -147,7 +147,7 @@ test('a comment taken back: its bubble comes back with no version; the bubble of
   assert.deepEqual(shown.map((row) => row.kept ?? 'undo').sort(), ['emptied', 'undo'])
   for (const { _id, snapshot } of shown) {
     assert.deepEqual(idsOf(JSON.parse(snapshot).nodes), ['a', nodeId].sort())
-    await slateVersions.restore(OWNER, await now('s1'), { versionId: _id, emptied: true })
+    await slateVersions.restore(OWNER, await now('s1'), { versionId: _id })
     assert.deepEqual(idsOf((await now('s1')).nodes), ['a', nodeId].sort())
   }
 })
@@ -184,7 +184,7 @@ test('a class slate emptied: its teacher finds it in Versions; a student does no
     const panel = await meteor.call('slates.getSnapshots', as(userId), { slateId, skip: 0, limit: 10 })
     const [mine, board] = [{ kind: 'person', userId }, await now(slateId)]
     const [listed, opened] = await Promise.all([slateVersions.list(mine, board).then((one) => one.count, () => 0), slateVersions.get(mine, board, { versionId: `e-${slateId}` }).then(() => true, () => false)])
-    const back = await slateVersions.restore(mine, board, { versionId: `e-${slateId}`, emptied: true }).then(() => true, () => false)
+    const back = await slateVersions.restore(mine, board, { versionId: `e-${slateId}` }).then(() => true, () => false)
     return [panel.snaps?.length ?? 0, panel.count ?? 0, panel.emptied === true, listed, opened, back]
   }
   const [nothing, it] = [[0, 0, false, 0, false, false], [1, 1, true, 1, true, true]]

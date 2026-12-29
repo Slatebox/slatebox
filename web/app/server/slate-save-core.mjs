@@ -43,8 +43,22 @@ export const TOUCH_LIMIT = 256
 function compactTouch(revision, properties, fields) {
   if (properties.length <= TOUCH_LIMIT) return { revision, properties, fields }
   const notes = [...new Set(properties.map(([id]) => id))]
-  if (notes.length <= TOUCH_LIMIT) return { revision, properties: notes.map((id) => [id, '*']), fields }
-  return { revision, all: true, properties: [], fields }
+  // (of which of them the words changed: whoever moved very many wrote none of theirs)
+  const written = [...new Set(properties.filter(([, path]) => path === 'options.text' || path === '*').map(([id]) => id))]
+  const texts = written.length <= TOUCH_LIMIT ? { texts: written } : {}
+  if (notes.length <= TOUCH_LIMIT) return { revision, properties: notes.map((id) => [id, '*']), ...texts, fields }
+  return { revision, all: true, properties: [], ...texts, fields }
+}
+/** Whether the save this touch names changed the words of a note: true, false, or null where the touch can't say. */
+export function wroteWords(touch, id) {
+  if (Array.isArray(touch?.texts)) return touch.texts.includes(id)
+  if (touch?.all) return null
+  return Boolean(touch?.properties?.some(([one, path]) => one === id && (path === '*' || path === 'options.text')))
+}
+// (when the words this save changes were written: common/late-words.mjs)
+const wordsOf = (words, properties) => {
+  const kept = (words ?? []).filter(({ id }) => properties.some(([note, path]) => note === id && path === 'options.text'))
+  return kept.length ? { words: kept } : {}
 }
 const ATTEMPTS = 5
 // How long a save waits for the one before it on its slate, at most: past any reading's own limit, so only for one that
@@ -323,7 +337,9 @@ function checkConflict(current, expected, diff, later) {
 const readerOf = (actor, slateId) => (actor?.userId ? `person ${actor.userId}` : actor?.visitor ? `visitor ${json(actor.visitor)}` : `slate ${slateId}`)
 
 function actorRow(actor = {}) {
-  const row = { kind: actor.kind ?? 'person', userId: actor.userId ?? null }
+  // (passedOn: their page says that it is a teammate's change, which it can't prove. So they are who saved it, for a sign-off and for every
+  // rule about students, and whose words they are nobody knows)
+  const row = { kind: actor.kind ?? 'person', userId: actor.userId ?? null, ...(actor.passesOn && { passedOn: true }) }
   if (actor.tokenId) row.tokenId = actor.tokenId
   if (actor.tokenName) row.tokenName = actor.tokenName
   if (actor.visitor) row.visitor = actor.visitor
@@ -396,12 +412,12 @@ export function createSlateSaveCore({ slates, events, now = Date.now, onEventErr
   const nameOwner = (slateId, actor) =>
     createHash('sha256').update(JSON.stringify([slateId, actor?.userId ?? null, actor?.userId ? null : actor?.visitor ?? null])).digest('base64url').slice(0, 16)
 
-  // Whether the slate has taken this person's save by this name: among the touches it remembers and, for a save that
+  // Whether the slate has taken this person's save by this name: among the touches and the empty saves it remembers and, for a save that
   // may come long after the first (`kept`), in its event log. The log is read by its index, one slate, HISTORY_LIMIT
   // revisions back at most; no other save reads it.
   async function taken(current, slateId, actor, saveId, kept, options) {
     const by = nameOwner(slateId, actor)
-    if ((current.recentTouches || []).some((touch) => touch.savesBy === by && touch.saves?.includes(saveId))) return true
+    if ([...current.recentTouches || [], ...current.emptySaves || []].some((one) => one.savesBy === by && one.saves?.includes(saveId))) return true
     const revision = current.revision ?? 0
     if (!kept || revision <= TOUCH_WINDOW || typeof events.findOne !== 'function') return false
     const row = { slateId, revision: { $gt: revision - HISTORY_LIMIT }, saves: saveId, 'actor.userId': actor?.userId ?? null }
@@ -437,7 +453,8 @@ export function createSlateSaveCore({ slates, events, now = Date.now, onEventErr
    * @param request.actor   who saves: { kind: person | guest | agent, userId, tokenId?, tokenName?, visitor? }
    * @param request.source  which writer: autosave, operations, conversation, workshop, settings ...
    * @param request.conditions  selector fields the caller's authorization depends on
-   * @param request.build   (current) => { set, inc } | null. Called on each attempt with the stored slate.
+   * @param request.build   (current) => { set, inc, words?, stood? } | null. Called on each attempt with the stored slate.
+   *   stood: nothing of it was taken, for something else stands there: its name is not used up (another save under it may hold more)
    * @param request.expectedRevision  the slate.revision the caller read, when it names one
    * @param request.session  a MongoDB session when the caller writes other rows in one transaction
    * @param request.saveId  the caller's own name for this save, when it may arrive more than once (a browser's: its
@@ -457,7 +474,7 @@ export function createSlateSaveCore({ slates, events, now = Date.now, onEventErr
   // may hold what the line waits for. The slate's revision keeps it whole.)
   const save = (request) => (request.session ? saveNow(request) : oneAtATime(`save ${request.slateId}`, () => saveNow(request), { patience: LINE_MS }))
 
-  async function saveNow({ slateId, actor, source, conditions = {}, build, expectedRevision, session, saveId = null, covers = [], kept = false, classChecked = false }) {
+  async function saveNow({ slateId, actor, source, conditions = {}, build, expectedRevision, session, saveId = null, covers = [], kept = false, classChecked = false, stored = null }) {
     const options = session ? { session } : undefined
     if (expectedRevision !== undefined && (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0))
       throw new TypeError('expectedRevision must be a whole number of 0 or more')
@@ -490,11 +507,13 @@ export function createSlateSaveCore({ slates, events, now = Date.now, onEventErr
       const touchedSomething = notes.length > 0 || diff.fields.length > 0
       // (a save that may come again is recorded even when the slate already held its changes: else, sent again after
       // someone else's later change, it would be taken for a new one)
-      const mayComeAgain = saveId && (kept || saves.length > 1)
+      const mayComeAgain = saveId && !change.stood && (kept || saves.length > 1)
       if (!touchedSomething && !Object.keys(inc).length && !mayComeAgain) {
         // Nothing to log or count. The caller's conditions are still checked, atomically, by the
-        // one field such a save has always written: it is refused if they stopped holding.
-        const held = await slates.updateOne({ _id: slateId, ...conditions }, { $set: { lastSaved: now(), ...('roomTime' in set && { roomTime: set.roomTime }) } }, options)
+        // one field such a save has always written: it is refused if they stopped holding. Its name goes along: a page whose
+        // line went down before the answer sends it again, and its values are by then what an agent or a teammate has changed.
+        const held = await slates.updateOne({ _id: slateId, ...conditions }, { $set: { lastSaved: now(), ...('roomTime' in set && { roomTime: set.roomTime }) },
+          ...(saves.length && !change.stood && { $push: { emptySaves: { $each: [named], $slice: -TOUCH_WINDOW } } }) }, options)
         if (!held.matchedCount) throw new SlateSaveRefused()
         return answer({ revision, saved: false, notes: [], fields: [], slate: current })
       }
@@ -504,7 +523,7 @@ export function createSlateSaveCore({ slates, events, now = Date.now, onEventErr
 
       const next = revision + 1
       const at = now()
-      const touch = { ...compactTouch(next, diff.properties, diff.fields), ...named }
+      const touch = { ...compactTouch(next, diff.properties, diff.fields), ...wordsOf(change.words, diff.properties), ...named }
       const mark = markAfter(current, set)
       const update = {
         $set: { ...set, ...searchFieldsFor(current, set), ...(mark && { kindMark: mark }), lastSaved: at },
@@ -520,8 +539,11 @@ export function createSlateSaveCore({ slates, events, now = Date.now, onEventErr
         // The cards this save moved between lanes, with the row's time and who moved them. A board it can't read logs none.
         let moved = {}
         try { moved = moveAnnotation(current, set, actor?.userId ?? null) } catch { /* Not a board the log can read. */ }
+        // (`stored(properties, nodes)`: what the log keeps of the values this save wrote, replaced-values.mjs; null: nothing)
+        let wrote = null
+        try { wrote = stored?.(diff.properties, set.nodes ?? []) } catch { /* The save stands. */ }
         await append(
-          { _id: `${slateId}:${next}`, slateId, revision: next, at, source, ...(classChecked === true && { classChecked }), actor: actorRow(actor), notes, properties: diff.properties, fields: diff.fields, ...(saves.length && { saves }), ...moved },
+          { _id: `${slateId}:${next}`, slateId, revision: next, at, source, ...(classChecked === true && { classChecked }), actor: actorRow(actor), notes, properties: diff.properties, fields: diff.fields, ...(saves.length && { saves }), ...moved, ...(wrote && { stored: wrote }) },
           session
         )
         if (touchedSomething || Object.keys(inc).length) await told({ kind: 'saved', slate: current, set, actor, source, notes, fields: diff.fields, session, revision: next, at, made: change.made })
@@ -585,5 +607,5 @@ export function createSlateSaveCore({ slates, events, now = Date.now, onEventErr
     return { refused: drawingsLeft(read) }
   }
 
-  return { save, create, check }
+  return { save, create, check, nameOwner }
 }

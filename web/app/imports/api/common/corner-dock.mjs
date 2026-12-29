@@ -15,6 +15,7 @@ export const DOCK_ORDER = Object.freeze({
   source: 35, // where a made board's cards come from (BoardSourceCard): a tool's items, or examples to clear
   whole: 38, // "See the whole slate" while an agent's slate is shown at its beginning (SeeWholeSlate)
   board: 40, // a board's status (WorkshopStatus): saving, a refusal, a rule changed, Join to edit. It comes and goes: on top, so nothing under it moves
+  newer: 45, // "A teammate updated this slate" with Reload (NewerSlate): said once, above whatever stands there
 })
 
 // The growth cards (fun P2-7, posture 2026-12-11): on a phone two of them covered most of a 390px canvas. At most one

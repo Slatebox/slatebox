@@ -27,6 +27,12 @@ const MUTATIONS = [
   ['attestations-mongo', 'server/attestations/store.mjs', 'sealedWithPlace: async (id) => Boolean(', 'sealedWithPlace: async (id) => false && Boolean('],
   ['attestations-mongo', 'server/attestations/core.mjs', 'previous.contentHash === canonicalSlate(slate, { makersWords: true }).hash', 'previous.contentHash === canonicalSlate(slate).hash'],
   ['role-change', 'imports/api/client/offlineCanvas.js', '!mine.length && cards.length ? [cardsAlone(cards)] : withCards(mine[0], mine)', 'mine'],
+  ['restore-by-person', 'server/slate-versions/core.mjs', ' || (whole && MAKERS_WORDS.includes(key))', ''],
+  ['meteor-team-changes', 'server/methods/slates.js', ', userId: user._id, kept: BEFORE }', ', userId: user._id }'],
+  ['meteor-team-changes', 'server/methods/slates.js', "!answer?.slateBase || answer.accessLevel !== CONSTANTS.slateAccessPermissions.edit.id || !Number.isFinite(opts.putBackSince)", '!answer?.slateBase'],
+  ['restore-by-person', 'server/slate-versions/core.mjs', '(actor?.userId !== principal.userId || actor.passedOn === true) && (', '('],
+  ['restore-by-person', 'server/slate-versions/core.mjs', 'actor?.userId !== principal.userId || actor.passedOn === true', 'actor?.userId !== principal.userId'],
+  ['relay-seats', 'server/common/relay-seat-prints.mjs', '...COURSE_MARK_FIELDS,', "'options.learn.compiled': 1,"],
   // relay-seats: each field a way of losing access shows in, and what is told when it does
   ['relay-seats', 'server/common/relay-seat-prints.mjs', "find('projectAccess', 'projectId', roots, PROJECT_GRANT)", '[]'],
   ['relay-seats', 'server/common/relay-seats-meteor.js', "...(login && { 'services.resume.loginTokens.hashedToken': login })", ''],

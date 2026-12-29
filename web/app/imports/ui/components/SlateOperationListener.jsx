@@ -9,11 +9,12 @@ import { bubbleOfPlan } from '../../api/common/comment-bubble.mjs'
 import { knowsFonts } from '../../api/client/planFonts.mjs'
 import { drawPutBack } from '../../api/client/drawPutBack.mjs'
 import { waitForRun } from '../../api/client/waitForRun.mjs'
-import { appliesToCanvas, askWhileOpen, runPlan, runsSince } from '../../api/common/slate-operation-runs.mjs'
-import { exportForSave } from '../../api/client/saveSlateLite'
-import { foldIntoBase, foldOptionsIntoBase, optionsOfPlan, removedByRun } from '../../api/common/slate-save-patch.mjs'
-import { isOwnRun } from '../../api/client/ownRuns.mjs'
-import { runDrawn } from '../../api/client/keptElsewhere.mjs'
+import { appliesToCanvas, askWhileOpen, runPlan, runsSince, isRestore } from '../../api/common/slate-operation-runs.mjs'
+import { exportForSave, lacking, ownMeanwhile, drewRestored, overtakenDone, overtakenOn, ownOn, setAsideWhenOvertaken, tellRoom, whenBehind, whileDrawn } from '../../api/client/saveSlateLite'
+import { foldOptionsIntoBase, foldRun, optionsOfPlan, restoreOf } from '../../api/common/slate-save-patch.mjs'
+import { isOwnRun, isOwnVersion } from '../../api/client/ownRuns.mjs'
+import { takenDown } from '../../api/common/slate-closed.mjs'
+import { isOvertaken, restoreCame, runDrawn } from '../../api/client/keptElsewhere.mjs'
 
 // The notes as this page has them, by id, as text: to see what a run it drew changed.
 function notesAsText(slate) {
@@ -36,8 +37,14 @@ function canvasProgress(slate) {
 // projectKey: a project link's key this slate was opened with (?p=). page, opening: what the page called itself as it opened
 // the slate, and what the server told it then (server/common/opening-note.mjs). onBehind: this page lacks an edit it can only
 // get by reading the slate anew; onAnswered: it is sent the slate's edits. onRun: told the ids of the notes a run brought in and took
-// away, and, for a run of this page's own person, the notes it reworded ({ id, was, now }).
-export default function SlateOperationListener({ slate, revision = 0, projectKey = null, page = null, opening = null, onBehind = null, onAnswered = null, onRun = null }) {
+// away, and, for a run of this page's own person, the notes it reworded ({ id, was, now }), and the notes it moved that had
+// a place here not saved yet ({ id, x, y }). ask: what the server says of values
+// a run came for that were changed here meanwhile (keepNewer.mjs). onLacks: a note somebody works on is stored and not on this page.
+// reopen(standsOn): the slate as it is stored now (slates.open), for a version put back on the server; onRestored(patch, own): it is
+// drawn; what this page's person had changed there and not saved, or null; own: they put it back themselves, here.
+export default function SlateOperationListener({ slate, revision = 0, projectKey = null, page = null, opening = null, onBehind = null, onAnswered = null, onRun = null, ask = null, onLacks = null, reopen = null, onRestored = null }) {
+  const canvas = React.useRef({})
+  canvas.current = { reopen, onRestored, onRun }
   // The runs saved after the revision this canvas loaded, by the server's numbering: one saved
   // between loading the slate and starting to listen is drawn, one already in what was loaded is
   // not, whatever the browser's clock says.
@@ -68,8 +75,45 @@ export default function SlateOperationListener({ slate, revision = 0, projectKey
     })
   }, [slate.shareId, since, projectKey])
 
+  // A teammate's undo can take a note from this page that it did not take away, and one an agent took away here may be stored again.
   React.useEffect(() => {
-    const observer = SlateOperationRuns.find(runsSince(slate.shareId, since), { sort: { revision: 1, createdAt: 1 } }).observe({
+    const engine = slate.v2 ?? slate
+    engine.onDrew = () => { if (ask && onLacks && lacking(slate).length) import('../../api/client/keepNewer.mjs').then((keep) => keep.looksLacking(slate, ask, onLacks)).catch(() => {}) }
+    return () => { engine.onDrew = null }
+  }, [slate])
+
+  // `back`: its run says that only notes that had been removed came back (a reader's page is told by that alone)
+  const restore = React.useCallback(async (back = false) => {
+    // (few pages ever need it: it is no part of what a slate loads first)
+    const { drawRestored } = await import('../../api/client/drawRestored.mjs')
+    let notKept = null
+    const drawn = await drawRestored(slate, {
+      reopen: (standsOn) => canvas.current.reopen(standsOn), exported: exportForSave, ownOn, drawing: (...what) => whileDrawn(slate, ...what), overtaken: () => overtakenOn(slate),
+      drew: (one, ...what) => { overtakenDone(one); return drewRestored(one, ...what) }, tell: tellRoom,
+      offer: (patch) => { notKept = patch }, mine: (all) => isOwnVersion(slate, all), stopped: () => takenDown(slate),
+    })
+    if (!drawn) return
+    canvas.current.onRun?.(drawn.notes, drawn.removed, [], [])
+    canvas.current.onRestored?.(notKept, isOwnVersion(slate, restoreOf((slate.v2 ?? slate).options?.collabBaseline)), Boolean(drawn.notesBack || back))
+  }, [slate])
+  // A save says the slate stands on a version this page does not have. Its run is on its way, as a rule: the page reads the
+  // slate again where that does not come.
+  React.useEffect(() => {
+    let waits = null
+    const stop = whenBehind(slate, (all) => {
+      clearTimeout(waits)
+      waits = setTimeout(() => {
+        queue.current = queue.current.then(() => (overtakenOn(slate) || restoreOf((slate.v2 ?? slate).options?.collabBaseline) < all ? restore() : null))
+          .catch((error) => console.warn('A restored version was not drawn.', error?.message ?? error)) // eslint-disable-line no-console
+      }, 3000)
+    })
+    const putBack = setAsideWhenOvertaken(slate)
+    return () => { stop(); putBack(); clearTimeout(waits) }
+  }, [slate, restore])
+
+  React.useEffect(() => {
+    const edits = {
+      // (`later`: of a run drawn before, what was held back of it)
       added(run) {
         if (processed.current.has(run._id)) return
         processed.current.add(run._id)
@@ -77,6 +121,8 @@ export default function SlateOperationListener({ slate, revision = 0, projectKey
         if (told.all) told.has = told.newest
         // A workshop edit reaches this canvas through creativeSlates.state, not here.
         if (!appliesToCanvas(run)) return
+        const savedBefore = slate.savedExportAt
+        if (isRestore(run)) restoreCame(slate, run.revision)
         queue.current = queue.current.then(async () => {
           // A run is saved on the server already: what it draws here is what the server holds, so it
           // joins this page's save base (slate-save-patch.mjs) and the page's next save does not send
@@ -84,25 +130,47 @@ export default function SlateOperationListener({ slate, revision = 0, projectKey
           // A run this page's person caused (a Keep, an import) is a step of theirs, which they can undo;
           // anyone else's (an agent's, another page's) is not, and no undo of theirs takes it away.
           // A comment bubble someone started is nobody's step here: it goes when its comments do.
+          if (isRestore(run)) {
+            const notesBack = runPlan(run)?.operations?.[0]?.notesBack === true
+            if (!await isOwnRun(slate, run) && isOvertaken(slate, run.revision)) { told.version ||= !notesBack; return }
+            // (more than notes came back where a version before it was not drawn by itself)
+            const drawing = restore(notesBack && !told.version)
+            told.version = false
+            drawing.catch((error) => console.warn('A restored version was not drawn.', error?.message ?? error)) // eslint-disable-line no-console
+            await waitForRun(drawing, { progress: () => canvasProgress(slate), stallMs: 10000 })
+            slate.onRunDrawn?.()
+            return
+          }
           const bubble = bubbleOfPlan(runPlan(run))
           const own = !bubble && await isOwnRun(slate, run)
           // (a font from after this page was opened: the plan kept without it)
           const plan = await knowsFonts(runPlan(run)) ? runPlan(run) : run.plan
           if (!plan.operations.length && !run.putBack) return
+          // What somebody changes on this page stays theirs, also while this is drawn. Of what this edit changes too, that is
+          // held back until the server has said which is the newer. (A page that only looks on draws every edit as it comes.)
+          const keep = (slate.v2 ?? slate).isReadOnly?.() ? null : await import('../../api/client/keepNewer.mjs').catch(() => null)
+          let shown = run.later ? run.later() : plan
+          if (keep && ask && !bubble && !run.later) shown = await keep.holdBack({ slate, plan, own, ask, run, edits, queue }).catch(() => plan)
+          // (an undo's own drawing is not its plan: it leaves out the same. What was held back comes later, as a plan)
+          const putBack = run.putBack && !run.later ? keep?.lessHeld(slate, run.putBack, plan === shown && own) ?? run.putBack : null
+          if (!shown && !putBack) return
           // The page as it is right before the drawing (not before those waits, which can take seconds: what the person
           // changed meanwhile is theirs to save), and of its settings only those the run's plan changes (an
           // infographic's record, a background), so a setting the person changes while it is drawn is still sent.
           const before = slate.saveBase ? notesAsText(slate) : null
+          const keeping = keep && before && keep.folding(slate, plan)
+          const meanwhile = ownMeanwhile(slate)
           const settings = optionsOfPlan(plan)
           const settingsBefore = slate.saveBase && settings.size ? exportForSave(slate).options || {} : null
           let drawing
+          slate.noteGone?.by(run.agent?.name ?? null) // (whose deletion it is, for somebody who is writing in that note)
           try {
             // What an undo put back is drawn as it was stored, in place of its plan.
-            if (run.putBack) drawing = drawPutBack({ slate, putBack: run.putBack, as: own ? 'own' : 'others' })
+            if (putBack) drawing = drawPutBack({ slate, putBack, as: own ? 'own' : 'others' })
             else drawing = bubble ? drawBubble(slate, bubble) : executeSlateOperations({
               as: own ? 'own' : 'others',
               slate,
-              plan,
+              plan: shown,
               userMessage: run.userMessage || '',
               // A saved run's plan is already carried out: ids it names that
               // this canvas already holds were made by that run.
@@ -126,27 +194,34 @@ export default function SlateOperationListener({ slate, revision = 0, projectKey
             // eslint-disable-next-line no-console
             console.warn('A replayed slate operation run stopped drawing; drawing the next one.')
           }
+          slate.noteGone?.by(null)
+          const mine = meanwhile()
           slate.onRunDrawn?.() // 3D reads the slate again (SolidStage)
           if (before && slate.saveBase) {
             const after = exportForSave(slate).nodes || []
-            const removed = removedByRun(plan, [...before.values()].map((note) => JSON.parse(note)), after)
-            const drawn = after.filter((note) => before.get(note?.options?.id) !== JSON.stringify(note))
-            const added = drawn.map((note) => note?.options?.id).filter((one) => one && !slate.saveBase.notes.has(one))
-            foldIntoBase(slate.saveBase, drawn, removed)
+            // (`lines`: a save answered while the run waited to be drawn may have put the page's lines over the run's: they go
+            // again. A comment bubble is one note: whatever else differs by now is its person's own.)
+            const { drawn, were, added, removed, placed } = foldRun(slate.saveBase, { plan, before, after, mine, fold: keeping, lines: slate.savedExportAt === savedBefore, only: bubble?.id })
             const reworded = !own ? [] : drawn.flatMap(({ options: { id, text: now } }) => {
-              const was = before.has(id) ? JSON.parse(before.get(id)).options.text : now
+              const was = were.has(id) ? were.get(id).options.text : now
               return typeof now === 'string' && was !== now ? [{ id, was, now }] : []
             })
-            onRun?.(added, removed, reworded)
+            onRun?.(added.filter((one) => slate.saveBase.notes.has(one)), removed, reworded, placed)
           }
-          if (settingsBefore && slate.saveBase) foldOptionsIntoBase(slate.saveBase, settingsBefore, exportForSave(slate).options || {}, settings)
+          if (settingsBefore && slate.saveBase) {
+            const now = exportForSave(slate).options || {}
+            const fold = () => foldOptionsIntoBase(slate.saveBase, settingsBefore, now, settings)
+            fold()
+            keep?.foldAgain(slate, fold, settings)
+          }
           // All of it is on this page: a Keep on another page asks nothing more of this one (keptElsewhere.mjs).
           if (plan === runPlan(run) && outcome === 'finished') runDrawn(slate, run.revision)
         })
       },
-    })
-    return () => observer.stop()
-  }, [slate, since])
+    }
+    const observer = SlateOperationRuns.find(runsSince(slate.shareId, since), { sort: { revision: 1, createdAt: 1 } }).observe(edits)
+    return () => { edits.ended = true; observer.stop() }
+  }, [slate, since, restore])
 
   return null
 }

@@ -111,6 +111,45 @@ for (const width of [1440, 390]) test(`${width}: what is typed is everybody's at
   } finally { await removeDisposable(mara).catch(() => {}); await context.close() }
 })
 
+for (const width of [1440, 390]) test(`${width}: words, then at once a drag of the next note: two steps of Undo, the same on a second page`, async ({ browser }) => {
+  const touch = width === 390, context = await browser.newContext({ serviceWorkers: 'block', ...SIZES[width] }), mara = await context.newPage()
+  try {
+    await signUpDisposable(mara, ORIGIN, 'wordsundo')
+    const id = hex(8), shareId = hex(5)
+    const node = (nid, text, x, y) => ({ options: { id: nid, text, xPos: x, yPos: y, width: 130, height: 90 }, relationships: { associations: [] } })
+    await call(mara, 'slates.update', { slate: { shareId, options: { id, name: 'Two steps', isPublic: false, isPrivate: true, isUnlisted: false }, nodes: [node('a', 'Alpha', 9000, 9000), node('b', 'Bravo', 9000, 9200)] } })
+    await open(mara, shareId)
+    const dev = await context.newPage()
+    await open(dev, shareId)
+    await mara.bringToFront()
+    const stands = (page) => page.evaluate(() => Object.fromEntries(JSON.parse(window.slate.v2.exportJSON()).nodes.map(({ options }) => [options.id, [options.text, Math.round(options.xPos)]])))
+    const both = async (want, how) => { for (const page of [mara, dev]) await expect.poll(() => stands(page), { timeout: 10000, message: `${page === dev ? 'the second page' : 'her page'}, ${how}` }).toEqual(want) }
+    for (const round of [1, 2, 3]) {
+      const before = await stands(mara), words = `Round ${round} of the plan`
+      const [x, y] = await middle(mara, 'a')
+      if (touch) { await mara.touchscreen.tap(x, y); await mara.waitForTimeout(100); await mara.touchscreen.tap(x, y) } else await mara.mouse.dblclick(x, y)
+      await expect(field(mara)).toBeVisible()
+      await mara.keyboard.press('ControlOrMeta+a'); await mara.keyboard.type(words, { delay: 12 })
+      const [bx, by] = await middle(mara, 'b')
+      if (touch) {
+        const cdp = await context.newCDPSession(mara), at = (type, dx, dy) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: bx + dx, y: by + dy }] })
+        await at('touchStart', 0, 0); for (let n = 1; n <= 8; n += 1) { await at('touchMove', 6 * n, 5 * n); await mara.waitForTimeout(20) } await at('touchEnd')
+      } else { await mara.mouse.move(bx, by); await mara.mouse.down(); await mara.mouse.move(bx + 60, by + 40, { steps: 8 }); await mara.mouse.up() }
+      await mara.waitForTimeout(900)
+      const now = await stands(mara)
+      expect(now.a).toEqual([words, before.a[1]])
+      expect(now.b[1], 'the drag moved the next note').toBeGreaterThan(before.b[1] + 15)
+      await both(now, 'after the words and the drag')
+      const press = (name) => mara.getByRole('button', { name, exact: true }).first().click({ timeout: 8000 })
+      await press('Undo'); await both({ a: now.a, b: before.b }, 'one Undo: only the drag goes')
+      await press('Undo'); await both(before, 'two: the words')
+      await press('Redo'); await both({ a: now.a, b: before.b }, 'one Redo: the words')
+      await press('Redo'); await both(now, 'two: the drag')
+      say(width, `round ${round}`, 'words and drag are two steps, on both pages')
+    }
+  } finally { await removeDisposable(mara).catch(() => {}); await context.close() }
+})
+
 for (const [way, width] of [['Keep on the note', 1440], ['Keep all', 1440], ['Keep all', 390]]) test(`${width}: a person's words and an agent's older suggestion for the same note: ${way} leaves theirs and says so`, async ({ browser }) => {
   const context = await browser.newContext({ serviceWorkers: 'block', ...SIZES[width] }), mara = await context.newPage()
   try {

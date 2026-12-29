@@ -169,6 +169,59 @@ test('a slate taken down while the page waits for its room: nothing is sent, nob
   }
 })
 
+// What waits is kept with the save base it was made on. An agent's edit joins that base as it is drawn: the slate from before it
+// must not count as this person's change then, or the whole room is shown the old place again.
+test('an agent moves a note while words typed offline wait for the live room: the words go into the room, the old place does not', async () => {
+  const { openKept, unsavedDrawn } = await import('../web/app/imports/api/client/offlineCanvas.js')
+  const { foldIntoBase } = await import('../web/app/imports/api/common/slate-save-patch.mjs')
+  const p = await page()
+  let shown = JSON.parse(p.slate.exportJSON())
+  const before = JSON.stringify(shown)
+  p.close()
+  await settle()
+  const live = { synced: false, isCollabConnected: () => live.synced, whenApplied: async () => {} }
+  const room = []
+  const draw = ({ data }) => { shown = JSON.parse(data.snapshot) }
+  Object.assign(p.slate, { exportJSON: () => JSON.stringify(shown), collab: live, ownStep: (step) => step(), invoker: { onSlateReplaced: draw }, broadcast(type, { snapshot }) { room.push(JSON.parse(snapshot).nodes[0].options) } })
+  answer = async () => true
+  await deviceSlates.remember({ key: p.key, userId: 'ana', slate: JSON.parse(before), access: 'edit' })
+  assert.ok(await openKept(p.key))
+  const stops = [keepWhileOffline(p.key, () => p.slate), saveUnsaved(p.key, { getSlate: () => p.slate, save: p.save, look: async () => undefined, mayWrite: () => true, tell() {} })]
+  unsavedDrawn(p.key, p.slate, JSON.parse(before))
+  shown.nodes[0].options.text = 'typed offline'
+  await outage(2300)
+  // the agent's edit arrives and is drawn, then the room, which still holds the slate from before both
+  shown.nodes[0].options.xPos = 500
+  foldIntoBase(p.slate.saveBase, [{ options: { ...JSON.parse(before).nodes[0].options, xPos: 500 } }])
+  shown.nodes[0].options.text = 'hello'
+  connected()
+  live.synced = true
+  await pass(20000)
+  assert.deepEqual([shown.nodes[0].options.text, shown.nodes[0].options.xPos], ['typed offline', 500])
+  assert.deepEqual(room.map(({ text, xPos }) => [text, xPos]), [['typed offline', 500]])
+  stops.reverse().forEach((stop) => stop())
+})
+
+test('kept as the page closes, a teammate\'s old place in it: opened again, the page puts back the words of its person, not that place', async () => {
+  const { drewChange } = await import('../web/app/imports/api/client/saveSlateLite.js')
+  const { stillMine } = await import('../web/app/imports/api/common/offline-slates.mjs')
+  answer = () => new Promise(() => {})
+  const p = await page()
+  const stored = JSON.parse(p.slate.exportJSON())
+  const shown = JSON.parse(p.slate.exportJSON())
+  p.slate.exportJSON = () => JSON.stringify(shown)
+  shown.nodes[0].options.xPos = 900
+  drewChange(p.slate, { type: 'onNodesMove', data: { nodes: [{ id: 'a', x: 900, y: 1 }] } }, false)
+  await outage(2300)
+  assert.equal(stillMine(stored, await deviceSlates.waits(p.key, 'ana')), null)
+  shown.nodes[0].options.text = 'hers'
+  drewChange(p.slate, { type: 'onNodeTextChanged', data: { id: 'a', text: 'hers' } }, true)
+  await outage(2300)
+  const [{ options }] = stillMine(stored, await deviceSlates.waits(p.key, 'ana')).nodes
+  assert.deepEqual([options.text, options.xPos], ['hers', 1])
+  p.close()
+})
+
 test('a connection that looks open and answers nothing: kept a few seconds after the save, and let go once it is answered', async () => {
   const p = await page()
   let reply

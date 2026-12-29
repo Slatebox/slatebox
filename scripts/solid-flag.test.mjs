@@ -247,7 +247,8 @@ test('a page draws fullPlan where there is one, and is sent it', () => {
   for (const canEdit of [true, false]) assert.equal(runFields(canEdit).fullPlan, 1)
   const listener = app('imports/ui/components/SlateOperationListener.jsx')
   assert.match(listener, /const plan = await knowsFonts\(runPlan\(run\)\) \? runPlan\(run\) : run\.plan\n/)
-  assert.match(listener, /\n              plan,\n/)
+  assert.match(listener, /let shown = run\.later \? run\.later\(\) : plan\n/)
+  assert.match(listener, /\n              plan: shown,\n/)
   assert.equal(listener.split(/run\.plan\b/).length, 2, 'the other plan only for a page that does not have its font')
   // every place that saves a canvas plan's run splits it
   for (const file of ['slate-operations', 'slate-import-core', 'slate-security']) assert.match(app(`server/actions/${file}.mjs`), /\.\.\.splitRun\((?:result\.)?materializedPlan, (?:result\.slate|drawn)\)/, file)

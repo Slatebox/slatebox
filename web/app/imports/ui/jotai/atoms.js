@@ -1,5 +1,6 @@
 import { atom } from 'jotai'
 import CONSTANTS from '../../api/common/constants'
+import { nextNotice } from './notices.mjs'
 
 export const siteLocale = atom('en-US')
 
@@ -77,14 +78,15 @@ export const registrationDetails = atom({
   registrationMessage: 'Please register to continue using Slatebox.',
 })
 
-// global message
-export const globalMessage = atom({
-  visible: false,
-  title: '',
-  text: '',
-  severity: 'info',
-  autoHide: 10000,
-})
+// global message: whatever sets it goes through notices.mjs, so that no notice takes the place of one that holds someone's words
+const notices = atom({ shown: { visible: false, title: '', text: '', severity: 'info', autoHide: 10000 }, line: [] })
+export const globalMessage = atom(
+  (get) => get(notices).shown,
+  (get, set, next) => {
+    const state = get(notices)
+    set(notices, nextNotice(state, typeof next === 'function' ? next(state.shown) : next))
+  },
+)
 
 // how many slates a page of a list shows (what is chosen, searched for and which page: the address, slates/listAddress.js)
 export const slateFiltering = atom({

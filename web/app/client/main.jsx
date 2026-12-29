@@ -7,6 +7,7 @@ import './arch-pin'
 import 'slateboxjs/dist/slateboxjs.css'
 import React, { Suspense, lazy, startTransition, use, useEffect, useRef } from 'react'
 import { Meteor } from 'meteor/meteor'
+import { Accounts } from 'meteor/accounts-base'
 import { createRoot } from 'react-dom/client'
 import { Provider, useAtom } from 'jotai'
 import { BrowserRouter as Router, Navigate, Outlet, Routes, Route, useLocation } from '../imports/ui/router'
@@ -53,6 +54,8 @@ import '../imports/api/client/hostFonts.mjs'
 // Continue with Google / GitHub / Microsoft: its login hooks load with the page, before a redirect's login ends
 import { SocialSignInReturn } from '../imports/ui/social/SocialSignIn'
 import { globalMessage } from '../imports/ui/jotai/atoms'
+import { closesFor } from '../imports/ui/jotai/notices.mjs'
+import { followAccounts } from '../imports/ui/jotai/notices-of.mjs'
 import { handOffAfter, leaveServerHead, leaveServerTitle, markPageDrawn } from '../imports/api/client/page-drawn.mjs'
 import { authShellLost, dropAuthShell } from '../imports/api/common/auth-hand-off.mjs'
 import { leaveShell } from '../imports/ui/pages/shellHandover.mjs'
@@ -220,10 +223,12 @@ function AppWrapper() {
       window.removeEventListener('keydown', handleKeyPress) 
     }
   }, [mode, setMode])
+  useEffect(() => followAccounts({ Accounts, Meteor, set: setGlobalMessage }), [setGlobalMessage])
   const handleClose = () => {
     message.onClose?.()
     setGlobalMessage({
       visible: false,
+      closed: message,
       isSnackBar: true,
       text: '',
       severity: 'info',
@@ -234,6 +239,7 @@ function AppWrapper() {
   return (
     <>
       <Snackbar
+        key={message.turn ?? 0}
         // place 'course': a course being played keeps its title and bar along the top, so the toast sits bottom left
         // (above Back and Next on a phone) instead of over them (guestRegistration.mjs afterSavePlace)
         anchorOrigin={message.place === 'course' ? { vertical: 'bottom', horizontal: 'left' } : {
@@ -242,17 +248,21 @@ function AppWrapper() {
         }}
         open={message.visible}
         // stay: what it says is not said again (changes that could not be saved, with their download): closed only by its own buttons
-        // holds: until what it waits for is over (whoever said it takes it away) or its button is pressed
-        onClose={(_event, reason) => { if (!(message.stay || message.holds) || !reason) handleClose() }}
+        // waits: until what it waits for is over (whoever said it takes it away) or its button is pressed
+        // leaves: ... or after this long (ms), but never by a click beside it
+        onClose={(_event, reason) => { if (closesFor(message, reason, document.hasFocus())) handleClose() }}
         id="sbGlobalMessage"
         data-place={message.place || undefined}
-        autoHideDuration={message.stay || message.holds ? null : message.autoHide || 10000}
+        autoHideDuration={message.stay ? message.leaves ?? null : message.waits ? null : message.autoHide || 10000}
         sx={{
           position: 'fixed',
           zIndex: 10000,
           // under the header, never over its buttons (Huddle, Ask Slatebox, Share)
           ...(message.place !== 'course' && { top: { xs: 68, sm: 76 } }),
           ...(message.place === 'course' && { bottom: { xs: 80, sm: 24 }, maxWidth: { sm: 520 } }),
+          // (clear of the notes it is about: ui/common/clearOfNotes.mjs)
+          ...(message.at?.top !== undefined && { top: { xs: Number(message.at.top), sm: Number(message.at.top) } }),
+          ...(message.at?.bottom !== undefined && { top: { xs: 'auto', sm: 'auto' }, bottom: { xs: Number(message.at.bottom), sm: Number(message.at.bottom) } }),
         }}
       >
         {/* message.action: one way on, e.g. a refusal's "Top up" (PayNotice.jsx usePayAction) */}
@@ -276,12 +286,15 @@ function AppWrapper() {
           ) : (
             ''
           )}
+          {message.Body && <message.Body notice={message} close={handleClose} />}
           {/* stay: its ways on in a row under the words, the first one first */}
           {message.stay && (
-            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 1, ml: -0.75, '& .MuiButton-root': { minWidth: 0 } }}>
-              {[message.action, message.also].filter(Boolean).map((way) => (
-                <Button key={way.label} color="inherit" size="small" onClick={() => { handleClose(); way.run() }}>{way.label}</Button>
+            // (main: the first one is the button, the others are quiet beside it)
+            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 1, ...(message.main ? { '& .MuiButton-root': { minWidth: 0, minHeight: 36, px: 1.5 } } : { ml: -0.75, '& .MuiButton-root': { minWidth: 0 } }) }}>
+              {[message.action, message.also].filter(Boolean).map((way, i) => (
+                <Button key={way.label} color="inherit" size="small" {...(message.main && !i && { variant: 'contained', color: 'primary', disableElevation: true })} onClick={() => { handleClose(); way.run() }}>{way.label}</Button>
               ))}
+              {message.more && <Button color="inherit" size="small" onClick={() => { handleClose(); message.more.run() }}>{message.more.label}</Button>}
               <Button color="inherit" size="small" onClick={handleClose}>Close</Button>
             </Box>
           )}

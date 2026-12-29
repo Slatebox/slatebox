@@ -11,6 +11,7 @@ import test from 'node:test'
 import { saveNativeSlate } from '../web/app/server/methods/native-slate-save.mjs'
 import { createSlateSaveCore } from '../web/app/server/slate-save-core.mjs'
 import { followNotes, hearing } from '../web/app/imports/api/common/came-back.mjs'
+import { STOOD_MOST, whereStands } from '../web/app/server/replaced-values.mjs'
 import { applySavePatch, foldIntoBase, isUnsureMarker, removedByRun, saveBaseOf, savePatch, validSavePatch, withoutLost } from '../web/app/imports/api/common/slate-save-patch.mjs'
 
 const clone = value => structuredClone(value)
@@ -45,7 +46,7 @@ function store(doc) {
     guestViews: { findOne: async () => ({ _id: 'receipt' }) }, isTeamAdmin: async () => false,
     rememberInvitedEdit: async () => {}, recordGuestEdit: async () => false, now: 1700000000000,
   }
-  return { board, save: (user, request) => saveNativeSlate(deps, user, request) }
+  return { board, slates, deps, save: (user, request) => saveNativeSlate(deps, user, request) }
 }
 
 const owner = { _id: 'owner' }
@@ -71,7 +72,8 @@ function page(from, { follows = true } = {}) {
       options = { ...options, collabBaseline: marker }
       seen?.heard({ type: 'onSlateReplaced', data: { snapshot: JSON.stringify(exported(nodes, options)), ...more } }, own)
     },
-    edit(id, change) { nodes = nodes.map(n => (n.options.id === id ? change(clone(n)) : n)) },
+    // (`own` given: the page is told of it too, as this person's or a teammate's)
+    edit(id, change, own) { nodes = nodes.map(n => (n.options.id === id ? change(clone(n)) : n)); if (own !== undefined) seen?.heard({ type: 'onNodeTextChanged', data: { id } }, own) },
     add(n) { nodes.push(n); seen?.heard({ type: 'onNodeAdded', data: { id: n.options.id } }) },
     remove(id) { nodes = nodes.filter(n => n.options.id !== id); seen?.heard({ type: 'onNodeDeleted', data: { id } }) },
     reorder(ids) { nodes = ids.map(id => nodes.find(n => n.options.id === id)) },
@@ -388,6 +390,61 @@ test('a note somebody did take away goes with the next save of any page that saw
   })
 })
 
+// The page whose undo it is had the note once and lacks it since (an agent took it away, somebody's save brought it back): it still
+// names it as gone, though its step did not take it.
+test('a note only in the list of what is gone of a teammate\'s undo, not in what that undo did: no save takes it away', async (t) => {
+  const marker = { id: 'slate1', t: 2000, c: 7, k: 'new' }
+  const without = slateDoc().nodes.slice(0, 2)
+  const list = { own: false, removed: ['ship'], removedInFull: true, did: { added: [], removed: [], changed: [{ id: 'draft', keys: ['text'], lines: [] }] } }
+  const start = async (own) => {
+    const s = store(slateDoc()), mine = page(s.board)
+    if (own !== null) mine.edit('ship', (n) => ({ ...n, options: { ...n.options, text: 'Shipped' } }), own)
+    await mine.save(s, owner)
+    return { s, mine }
+  }
+  for (const [name, own, says] of [['she wrote on it', true, 'Shipped'], ['a teammate did', false, 'Shipped']]) await t.test(name, async () => {
+    const { s, mine } = await start(own)
+    mine.undo(without, marker, list)
+    mine.edit('review', (n) => ({ ...n, options: { ...n.options, text: 'Reviewed' } }))
+    await mine.save(s, owner)
+    assert.deepEqual([ids(s.board), text(s.board, 'ship'), text(s.board, 'review')], [['draft', 'review', 'ship'], says, 'Reviewed'])
+    await mine.save(s, owner)
+    assert.deepEqual(ids(s.board), ['draft', 'review', 'ship'])
+  })
+  await t.test('she put it back by an undo of hers', async () => {
+    const s = store(slateDoc()), mine = page(s.board)
+    mine.remove('ship')
+    await mine.save(s, owner)
+    mine.undo(slateDoc().nodes, { ...marker, t: 1500, k: 'back' }, { did: { added: ['ship'], removed: [], changed: [] } })
+    await mine.save(s, owner)
+    mine.undo(without, marker, list)
+    await mine.save(s, owner)
+    assert.deepEqual(ids(s.board), ['draft', 'review', 'ship'])
+  })
+  await t.test('she did, deleted it, and only an older undo brought it back: it goes', async () => {
+    const { s, mine } = await start(true)
+    mine.remove('ship')
+    await mine.save(s, owner)
+    mine.undo(slateDoc().nodes, { ...marker, t: 1500, k: 'old' }, { ...list, removed: [] })
+    await mine.save(s, owner)
+    mine.undo(without, marker, list)
+    await mine.save(s, owner)
+    assert.deepEqual(ids(s.board), ['draft', 'review'])
+  })
+  await t.test('nobody did: it goes, as whoever took it away meant', async () => {
+    const { s, mine } = await start(null)
+    mine.undo(without, marker, { ...list, did: { ...list.did, changed: [{ id: 'ship', keys: ['text'], lines: [] }] } })
+    await mine.save(s, owner)
+    assert.deepEqual(ids(s.board), ['draft', 'review'])
+  })
+  for (const [name, take] of [['the undo itself took it away', (mine) => mine.undo(without, marker, { ...list, did: { removed: ['ship'] } })], ['deleted after that', (mine) => { mine.remove('ship'); mine.undo(without, marker, list) }]]) await t.test(name, async () => {
+    const { s, mine } = await start(true)
+    take(mine)
+    await mine.save(s, owner)
+    assert.deepEqual(ids(s.board), ['draft', 'review'])
+  })
+})
+
 test('what came back is checked like the rest of a patch', () => {
   const empty = savePatch(saveBaseOf(exported([])), exported([]))
   const one = { note: note('x', 'X'), after: null, lines: [{ on: 'y', line: line('y', 'x') }] }
@@ -601,4 +658,195 @@ test('a first save makes a private slate at its own address, with the settings a
   assert.equal(made.length, 1)
   assert.equal(made[0].shareId, 'share')
   assert.deepEqual(made[0].options, { name: 'My slate', background: '#fff', id: 'mine', shareId: 'share', isPrivate: true, isUnlisted: false, isPublic: false })
+})
+
+test('what someone else changed on the page of a save is taken only where the slate holds what it was, and the answer says what stayed', async () => {
+  // Ben's page shows a teammate's words, changed from 'Review'; he moves a note himself.
+  const patch = () => {
+    const nodes = clone(slateDoc().nodes)
+    nodes[1].options.text = 'By a teammate'
+    nodes[2].options.xPos = 90
+    return { ...savePatch(saveBaseOf(exported(slateDoc().nodes)), exported(nodes)), where: [{ id: 'review', path: 'options.text', was: ['"Review"'] }] }
+  }
+  const request = () => ({ slate: { shareId: 'share1', nodes: [], options: { id: 'slate1' } }, patch: patch() })
+  const words = (board) => [board.nodes[1].options.text, board.nodes[2].options.xPos]
+  const free = store(slateDoc())
+  assert.equal((await free.save(owner, request())).stood, undefined)
+  assert.deepEqual(words(free.board), ['By a teammate', 90])
+  // an agent's words are stored between this save's reading of the slate and its writing: it reads again, and leaves them
+  const busy = store(slateDoc())
+  const write = busy.slates.updateOne
+  let tries = 0
+  busy.slates.updateOne = async (...given) => {
+    tries += 1
+    if (tries > 1) return write(...given)
+    busy.board.nodes[1].options.text = 'By an agent'
+    busy.board.revision += 1
+    return { matchedCount: 0 }
+  }
+  const answer = await busy.save(owner, request())
+  assert.ok(tries > 1)
+  assert.deepEqual(answer.stood, [{ id: 'review', path: 'options.text', value: '"By an agent"' }])
+  assert.deepEqual(words(busy.board), ['By an agent', 90])
+})
+
+test('the answer to a save says only what the slate holds where that save writes, and nothing of what no page decides', async () => {
+  const asked = [
+    ...['startTalk', 'up', 'accessKey', 'userId', 'learn', 'creationBrief', 'theme'].map((path) => ({ id: null, path, was: [] })),
+    { id: 'draft', path: 'options.text', was: [] }, { id: 'review', path: '*', was: [] }, { id: 'ship', path: 'options.xPos', was: [] },
+  ]
+  const doc = slateDoc()
+  Object.assign(doc.options, { startTalk: { v: 1, state: 'built', words: 'the owner only' }, up: { shareId: 'above' }, accessKey: 'secret', learn: { course: 'c' }, creationBrief: 'typed by the owner' })
+  for (const settings of [{}, { startTalk: { v: 1 }, up: null, accessKey: 'x', userId: 'guest', learn: null }]) {
+    const { board, save } = store(doc)
+    const before = clone(board.options)
+    const nodes = clone(doc.nodes)
+    nodes[2].options.xPos = 90
+    const patch = { ...savePatch(saveBaseOf(exported(doc.nodes)), exported(nodes)), where: asked }
+    Object.assign(patch.options, settings)
+    const answer = await save(owner, { slate: { shareId: 'share1', nodes: [], options: { id: 'slate1' } }, patch })
+    assert.deepEqual(answer.stood, [{ id: 'ship', path: 'options.xPos', value: '10' }])
+    for (const key of Object.keys(before)) assert.deepEqual(board.options[key], before[key], key)
+  }
+})
+
+test("a note deleted meanwhile: a teammate's older change of it leaves it deleted, this person's own brings it back whole, and the answer says which", async () => {
+  for (const own of [false, true]) {
+    const { board, save } = store({ ...slateDoc(), nodes: slateDoc().nodes.filter((one) => one.options.id !== 'review') })
+    const nodes = clone(slateDoc().nodes)
+    nodes[1].options.text = 'By a teammate'
+    if (own) nodes[1].options.xPos = 70
+    nodes[2].options.xPos = 90
+    const patch = { ...savePatch(saveBaseOf(exported(slateDoc().nodes)), exported(nodes)), where: [{ id: 'review', path: 'options.text', was: ['"Review"'] }] }
+    const answer = await save(owner, { slate: { shareId: 'share1', nodes: [], options: { id: 'slate1' } }, patch })
+    assert.deepEqual(board.nodes.map((one) => one.options.id).sort(), own ? ['draft', 'review', 'ship'] : ['draft', 'ship'])
+    assert.deepEqual(answer.stood, own ? undefined : [{ id: 'review', path: '*', value: 'null' }])
+    if (own) assert.deepEqual(board.nodes.find((one) => one.options.id === 'review').options, nodes[1].options)
+  }
+})
+
+test('the answer to a save names each thing once, whatever it is asked, and is never larger than its limit; what it leaves unsaid stays too', () => {
+  const empty = { v: 1, changed: [], added: [], removed: [], order: null, options: {} }
+  const long = 'x'.repeat(STOOD_MOST / 2)
+  const again = (one) => Array.from({ length: 500 }, () => one)
+  for (const [patch, current] of [
+    [{ ...empty, options: { description: 'z' }, where: again({ id: null, path: 'description', was: ['"y"'] }) }, { nodes: [], options: { description: long } }],
+    [{ ...empty, added: [note('big', 'z')], where: again({ id: 'big', path: '*', was: [] }) }, { nodes: [note('big', long)] }],
+    [{ ...empty, changed: [{ id: 'big', paths: ['options.text'], note: note('big', 'z') }], where: again({ id: 'big', path: 'options.text', was: ['"y"'] }) }, { nodes: [note('big', long)] }],
+    [{ ...empty, changed: [{ id: 'big', paths: ['options.text'], note: note('big', 'z') }], where: again({ id: 'big', path: 'options.text', was: ['"y"'] }) }, { nodes: [] }],
+  ]) {
+    assert.ok(validSavePatch(patch))
+    assert.equal(whereStands(patch, current).stood.length, 1)
+  }
+  const nodes = Array.from({ length: 50 }, (_, i) => note(`n${i}`, long))
+  const patch = { ...empty, changed: nodes.map(({ options: { id } }) => ({ id, paths: ['options.text'], note: note(id, 'z') })), where: nodes.map(({ options: { id } }) => ({ id, path: 'options.text', was: ['"y"'] })) }
+  const { stood, without } = whereStands(patch, { nodes })
+  assert.ok(stood.some((one) => one.value) && JSON.stringify(stood).length < STOOD_MOST * 1.1)
+  // (what did not fit is named all the same)
+  assert.deepEqual(stood.map((one) => one.id), nodes.map((one) => one.options.id))
+  assert.ok(stood.every((one) => (one.cut === true) !== (typeof one.value === 'string')))
+  assert.deepEqual(without(patch).changed, [])
+})
+
+test('each note is read once, however much is asked of it', () => {
+  let reads = 0
+  const big = note('big', 'x')
+  Object.defineProperty(big.options, 'text', { enumerable: true, get() { reads += 1; return 'stored' } })
+  const keys = Array.from({ length: 150 }, (_, i) => `options.k${i}`)
+  const patch = { changed: [{ id: 'big', paths: keys, note: note('big', 'z') }], added: [], removed: [], options: {}, where: keys.map((path) => ({ id: 'big', path, was: ['1'] })) }
+  whereStands(patch, { nodes: [big] })
+  assert.ok(reads > 0 && reads < 5, `${reads} times`)
+})
+
+test('the answer names the revision a save was stored as only where it was', async () => {
+  const { board, save } = store(slateDoc())
+  const change = (text) => exported(board.nodes.map((one) => (one.options.id === 'draft' ? note('draft', text) : one)))
+  const base = saveBaseOf({ options: board.options, nodes: board.nodes })
+  const send = (slate, saveId) => save(owner, { slate, patch: savePatch(base, slate), hasLocalEdit: true, saveId, asksRevision: true, knows: 1 })
+  const at = board.revision ?? 0
+  const hers = change('Ana')
+  const first = await send(hers, 'one-save-of-hers')
+  assert.deepEqual([first.revision, 'own' in first], [at + 1, false])
+  const ship = exported(board.nodes.map((one) => (one.options.id === 'ship' ? note('ship', 'Ben') : one)))
+  await save(owner, { slate: ship, patch: savePatch(saveBaseOf({ options: board.options, nodes: board.nodes }), ship), hasLocalEdit: true, saveId: 'one-save-of-his' })
+  const [again, idle] = [await send(hers, 'one-save-of-hers'), await send(hers, 'another-save-of-hers')]
+  assert.deepEqual([again.revision, again.own], [at + 2, at + 1])
+  assert.deepEqual([idle.revision, idle.own], [at + 2, null])
+})
+
+// What a save says its page knew of the words it goes over, and what the server makes of it.
+test('words a save goes over that its page did not know are named in the answer, and the slate as it was goes to who keeps it', async () => {
+  const { shortOf } = await import('../web/app/imports/api/common/slate-save-patch.mjs')
+  const known = (text) => shortOf(JSON.stringify(text))
+  const played = async ({ knew, mine = 'Ana', before = 'Ben', by = { _id: 'ben' }, failing = false, late = false, ids = ['draft'] }) => {
+    const { board, deps, save } = store({ ...slateDoc(), options: { ...slateDoc().options, isUnlisted: true } })
+    const kept = []
+    deps.keepFor = (...args) => { kept.push(args); if (failing) return Promise.reject(new Error('disk')); return Promise.resolve(late ? new Promise(() => {}) : ids) }
+    const base = saveBaseOf({ options: board.options, nodes: board.nodes })
+    const change = (text) => exported(board.nodes.map((one) => (one.options.id === 'draft' ? note('draft', text) : one)))
+    const theirs = change(before)
+    await save(by, { slate: theirs, patch: savePatch(base, theirs), routeKey: 'editkey', hasLocalEdit: true, saveId: 'one-save-of-theirs' })
+    kept.length = 0
+    const hers = change(mine)
+    const answer = await save(owner, { slate: hers, patch: savePatch(base, hers), hasLocalEdit: true, saveId: 'one-save-of-hers', asksRevision: true, knows: 1, ...(knew && { knew }) })
+    return { answer, kept, text: board.nodes[0].options.text }
+  }
+  const unseen = await played({ knew: [['draft', [known('Draft')]]] })
+  assert.equal(unseen.text, 'Ana')
+  assert.deepEqual(unseen.answer.overKept, ['draft'])
+  for (const how of [{ ids: [] }, { failing: true }, { late: true }]) { const { answer, text } = await played({ knew: [['draft', [known('Draft')]]], ...how }); assert.deepEqual([text, answer.over.length, answer.overKept], ['Ana', 1, undefined], JSON.stringify(how)) } // eslint-disable-line no-await-in-loop
+  assert.deepEqual(unseen.answer.over.map(({ options }) => [options.id, options.text]), [['draft', 'Ben']])
+  assert.deepEqual(unseen.kept.map(([slate, ids, saver]) => [slate.nodes[0].options.text, ids, saver]), [['Ben', ['draft'], 'owner']])
+  for (const [what, how] of Object.entries({
+    'she had read them': { knew: [['draft', [known('Ben')]]] },
+    'an older page, which says nothing': {},
+    'something else than a list': { knew: 'draft' },
+    'a list of something else': { knew: [['draft', 'Draft'], null, 7] },
+    'another note': { knew: [['ship', [known('Ship')]]] },
+    'her own': { knew: [['draft', [known('Draft')]]], by: owner },
+  })) {
+    const { answer, kept, text } = await played(how) // eslint-disable-line no-await-in-loop
+    assert.deepEqual([text, answer?.over ?? [], kept], ['Ana', [], []], what)
+  }
+})
+
+test('a line drawn from a note that is stored without any, while another note went from the page by itself: the save says the line, and not the note that went', () => {
+  const at = (id, relationships) => ({ options: { id, text: id, xPos: 0, yPos: 0 }, ...(relationships && { relationships }) })
+  const line = { id: 1, parentId: 'a', childId: 'b' }
+  const base = saveBaseOf({ options: {}, nodes: [at('a'), at('b'), at('gone')] })
+  const all = savePatch(base, { options: {}, nodes: [at('a', { associations: [line] }), at('b')] })
+  const patch = withoutLost(all, base, ['gone'])
+  assert.deepEqual([patch.changed.map(({ id, paths, note }) => [id, paths, note.relationships.associations]), patch.removed], [[['a', ['relationships'], [line]]], []])
+})
+
+test('a teammate\'s change goes over what this page\'s own saves put there meanwhile, on their way or taken; never over anybody else\'s', async () => {
+  const { overOwn } = await import('../web/app/imports/api/common/slate-save-patch.mjs')
+  const note = (text) => ({ options: { id: 'a', text }, relationships: { associations: [] } })
+  const patch = (text, where) => ({ changed: [{ id: 'a', paths: ['options.text'], note: note(text) }], added: [], removed: [], options: {}, ...(where && { where }) })
+  const theirs = [{ id: 'a', path: 'options.text', was: ['"first"'] }, { id: 'b', path: '*', was: [] }]
+  const [over, whole] = overOwn(theirs, [patch('mine'), patch('mine, longer')])
+  assert.deepEqual([over.was, whole], [['"first"', '"mine"', '"mine, longer"'], theirs[1]])
+  assert.equal(overOwn(theirs, Array.from({ length: 9 }, (_, i) => patch(`mine ${i}`)))[0].was.length, 5)
+  assert.equal(overOwn(theirs, [])[0], theirs[0])
+  // the page was away: only where nobody named it since, but for this person's own saves
+  const touch = (revision, savesBy) => ({ revision, properties: [['a', 'options.text']], fields: [], savesBy })
+  const stands = (by, stored = 'mine') => whereStands(patch('theirs', [{ ...over, unnamed: true, since: 1 }]), { revision: 2, nodes: [note(stored)], recentTouches: [touch(1, 'ana'), touch(2, by)] }, 'me').stood.length
+  assert.deepEqual([stands('me'), stands('ana'), stands('me', 'something newer')], [0, 1, 1])
+  // (and what others saved before this person's own last save of it is no doubt either)
+  const [theirsFirst, theirsLast] = [['ana', 'me'], ['me', 'ana']].map((names) => whereStands(patch('theirs', [{ ...over, unnamed: true, since: 1 }]), { revision: 3, nodes: [note('mine')], recentTouches: [touch(1, 'ana'), ...names.map((name, i) => touch(i + 2, name))] }, 'me').stood.length)
+  assert.deepEqual([theirsFirst, theirsLast], [0, 1])
+})
+test('the same writing sent once more says so, and what this page had put there; the server takes it over words its writer had read too, and over nothing else', async () => {
+  const { ownWhere } = await import('../web/app/imports/api/common/slate-save-patch.mjs')
+  const note = (text) => ({ options: { id: 'a', text }, relationships: { associations: [] } })
+  const patch = (text, where) => ({ changed: [{ id: 'a', paths: ['options.text'], note: note(text) }], added: [], removed: [], options: {}, ...(where && { where }) })
+  const base = saveBaseOf({ nodes: [note('first')], options: {} })
+  const own = [{ id: 'a', path: 'options.text', was: ['"first"'], own: true }]
+  const [again] = ownWhere(patch('mine'), base, [patch('mine')])
+  assert.deepEqual(again, { id: 'a', path: 'options.text', was: ['"first"', '"mine"'], own: true, again: true })
+  assert.equal(ownWhere(patch('mine'), base, [patch('mine', own)])[0].again, undefined, 'an undo sent once more is held to what it took back')
+  const stands = (one, read) => whereStands(patch('mine', [one]), { revision: 1, nodes: [note('somebody else')], recentTouches: [] }, 'me', false, () => read).stood.length
+  assert.deepEqual([stands(again, true), stands(again, false), stands({ ...again, again: undefined }, true)], [0, 1, 1])
+  assert.deepEqual(ownWhere(patch('first'), base, [patch('mine')]), [{ id: 'a', path: 'options.text', was: ['"first"', '"mine"'], own: true }], 'back to what was there')
+  assert.deepEqual(ownWhere(patch('mine'), base, [patch('mine'), patch('mine, longer')])[0].was, ['"first"', '"mine"', '"mine, longer"'])
 })

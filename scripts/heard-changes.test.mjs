@@ -327,3 +327,40 @@ test('a note that grows with its words after a teammate sized it is stored as hi
     assert.deepEqual([stored().text, stored().width, stored().height], ['w', 100, 40])
   }
 })
+
+// An undo made while the room is away is told with all this page changed since, under the undo's time (slateboxjs ownSteps.ts awayStep).
+// With an older time here, taking a deletion back on a version was older than the deletion the others had heard of: they left the
+// note out, said so, and it was deleted for good.
+test('what is told together with an undo, the room away, has the undo\'s time here too: taken back on a version, it is newer than what the others heard', () => {
+  const page = (...own) => {
+    const one = followHeard()
+    for (const pkg of own) one.mine(pkg)
+    one.restored(one.now(), new Set(['a']), [], 1, () => ({ all: 350, seen: 200 }))
+    return one.stamps().notes.a
+  }
+  const gone = { type: 'onNodeDeleted', data: { id: 'a' }, timestamp: 100, clientID: 1, away: 1 }
+  const undo = { type: 'onSlateReplaced', data: { action: 'undo', did: { added: [], removed: ['n'], changed: [], options: [] } }, timestamp: 300, clientID: 1, away: 1 }
+  assert.deepEqual(page(gone, undo), { '*': [300.5, 1, 350] })
+  assert.deepEqual(page(gone), { '*': [100.5, 1, 350] }, 'with no undo after it, it was told under its own time')
+  const here = { type: 'onNodesMove', data: { nodes: [{ id: 'z', x: 1, y: 1 }] }, timestamp: 150, clientID: 1 }
+  assert.deepEqual(page(gone, here, undo), { '*': [100.5, 1, 350] }, 'and so it was where the room had been back in between')
+  assert.deepEqual(page(gone, { ...undo, away: undefined })?.['*']?.[0] ?? 100.5, 100.5, 'or was there as the undo was made')
+})
+
+test('a teammate\'s whole slate is a teammate\'s from the moment it is drawn to the moment it is there', () => {
+  const page = followHeard()
+  const pkg = { type: 'onSlateReplaced', data: { did: { changed: [{ id: 'a', keys: ['text'] }], added: [], removed: [] } } }
+  const patch = patchTo([note('a', { text: 'theirs' }), b, c, d])
+  page.theirs(pkg)
+  assert.deepEqual(kept(patch, page.heard(patch)).changed, [])
+  // (a save made while it was drawn is answered: it did not have the slate yet)
+  page.saved(page.now())
+  assert.equal(page.heard(patch), null)
+  page.drew(pkg)
+  assert.deepEqual(kept(patch, page.heard(patch)).changed, [])
+  // one of this person's own is not made anybody else's by that
+  const own = followHeard()
+  own.mine(pkg)
+  own.drew(pkg)
+  assert.equal(own.heard(patch), null)
+})

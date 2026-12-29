@@ -9,6 +9,7 @@ import RedoIcon from '@mui/icons-material/Redo'
 import { undoRedoKeys } from '../../api/common/undo-redo-keys.mjs'
 import { CORNER_RAISED, DOCK_MOVE, UNDO_RISE_VAR } from '../../api/common/corner-dock.mjs'
 import { undoAway } from '../common/undo-away.mjs'
+import { UNDO_LEFT } from '../../api/common/undone-notes.mjs'
 
 const stop = (event) => event.stopPropagation()
 
@@ -33,6 +34,12 @@ export default function UndoRedoControls({ slate, narrow = false }) {
       if (text) setSaid({ key: Date.now(), text })
     })
   }, [slate])
+  // (a teammate's change that was on its way as this person pressed Undo: known a moment later)
+  React.useEffect(() => {
+    const left = ({ detail }) => { if (detail?.slate === slate || detail?.slate === engine) setSaid({ key: Date.now(), text: detail.text }) }
+    window.addEventListener(UNDO_LEFT, left)
+    return () => window.removeEventListener(UNDO_LEFT, left)
+  }, [slate, engine])
   // The pill sits in the bottom-left corner (a column on a phone), where the presence pill
   // (CornerPresence) would cover it: that starts right of where it ends (--sb-undo-redo-end, in the viewport).
   // The corner dock (CanvasCornerDock.jsx) stacks above it: how far its top rises above the canvas's foot

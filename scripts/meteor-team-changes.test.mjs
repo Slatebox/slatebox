@@ -227,6 +227,68 @@ test('the versions you kept of a slate are listed while you may keep versions of
   assert.deepEqual((await list('own')).snaps.map((row) => row._id), ['v2'])
 })
 
+test('words of theirs that went under a teammate\'s save: only for a member of the slate\'s team who may still edit it as they look, never on a class slate', async () => {
+  const words = (_id, userId) => ({ _id, slateId: 'plan', userId, kept: 'words', words: [{ id: 'a', text: `${userId} wrote this`, at: 1 }], snapshot: '{"nodes":[]}', created: new Date(1) })
+  await db.users.insertMany([
+    person('gus', null, [], { isAnonymous: true, profile: {} }),
+    person('stu', 'A', [team('A')], { classroom: { student: true } }),
+    person('out', 'B', [team('B')]),
+  ])
+  await db.slateAccess.insertMany(['gus', 'stu', 'out', 'pat'].map((userId) => ({ ...grant('EDIT'), _id: `g-${userId}`, userId, accessKey: `k-${userId}` })))
+  await db.slateSnapshots.insertMany(['lee', 'own', 'gus', 'stu', 'out'].map((userId) => words(`w-${userId}`, userId)))
+  const seen = async (userId) => {
+    const all = await call(userId, 'slates.getSnapshots', { slateId: 'plan', skip: 0, limit: 10 })
+    assert.equal((all.snaps ?? []).length, 0, 'not among the versions to click')
+    const { version } = await call(userId, 'slates.getSnapshots', { slateId: 'plan', versionId: `w-${userId}` })
+    return [(all.words ?? []).map((row) => row.words[0].text), Boolean(version)]
+  }
+  for (const userId of ['lee', 'own']) assert.deepEqual(await seen(userId), [[`${userId} wrote this`], true], userId)
+  // a guest with an account, a student, somebody of another team, and a teammate whose words these are not
+  for (const userId of ['gus', 'stu', 'out', 'pat']) assert.deepEqual(await seen(userId), [[], false], userId)
+  assert.equal((await call('pat', 'slates.getSnapshots', { slateId: 'plan', versionId: 'w-lee' })).version, null)
+  // nor a guest on a slate of their own
+  await db.slates.insertOne({ _id: 'guests', shareId: 'guests', userId: 'gus', nodes: [], options: { name: 'Guest', isUnlisted: true } })
+  await db.slateSnapshots.insertOne({ ...words('w-own-guest', 'gus'), slateId: 'guests' })
+  assert.deepEqual((await call('gus', 'slates.getSnapshots', { slateId: 'guests', skip: 0, limit: 10 })).words, [])
+  // may no longer edit it
+  await db.slateAccess.updateOne({ _id: 'g1' }, { $set: { slateAccessPermissionId: 'READ' } })
+  assert.deepEqual(await seen('lee'), [[], false])
+  await db.slateAccess.updateOne({ _id: 'g1' }, { $set: { slateAccessPermissionId: 'EDIT' } })
+  // it was moved into a class since
+  await db.projects.insertOne({ _id: 'class', orgId: 'A', userId: 'own', roster: { connectionId: 'c' } })
+  await db.slates.updateOne({ _id: 'plan' }, { $set: { projectId: 'class' } })
+  for (const userId of ['lee', 'own']) assert.deepEqual(await seen(userId), [[], false], userId)
+})
+
+test('someone who may only edit a slate is listed the slate as it was before each restore of theirs, and nothing once they may not', async () => {
+  const kept = (_id, userId, at, more = {}) => ({ _id, slateId: 'plan', userId, snapshot: '{"nodes":[]}', created: new Date(at), ...more })
+  await db.slateSnapshots.insertMany([
+    kept('own1', 'own', 1), kept('ownBefore', 'own', 2, { kept: 'before' }),
+    kept('lee1', 'lee', 3), kept('leeBefore', 'lee', 4, { kept: 'before' }),
+  ])
+  const list = async (userId) => { const got = await call(userId, 'slates.getSnapshots', { slateId: 'plan', skip: 0, limit: 10 }); return [got.count, (got.snaps ?? []).map((row) => row._id)] }
+  assert.deepEqual(await list('own'), [2, ['ownBefore', 'own1']])
+  assert.deepEqual(await list('lee'), [1, ['leeBefore']])
+  assert.deepEqual(await list('pat'), [undefined, []])
+  await db.slateAccess.updateOne({ _id: 'g1' }, { $set: { slateAccessPermissionId: 'READ' } })
+  assert.deepEqual(await list('lee'), [undefined, []])
+  assert.deepEqual(await call(null, 'slates.getSnapshots', { slateId: 'plan', skip: 0, limit: 10 }), [])
+})
+
+test('a page that opens the slate learns who put a version back since it last had it, only for someone who may edit it, and only that', async () => {
+  const restore = (_id, userId, all, more = {}) => ({ _id, slateId: 'plan', userId, createdAt: new Date(all), restored: { all, notes: ['a note'], removed: [], settings: [] }, ...more })
+  await db.slateOperationRuns.insertMany([restore('r1', 'own', 5), restore('r2', 'lee', 9), { _id: 'edit', slateId: 'plan', userId: 'own', createdAt: new Date(20) }])
+  const open = (userId, putBackSince) => call(userId, 'slates.open', { shareId: 'planShare', putBackSince })
+  assert.deepEqual(await open('own', 0), { putBack: { at: new Date(9), name: 'lee', agent: false } })
+  assert.equal((await open('lee', 0)).putBack.at.getTime(), 5, 'lee put back the last one')
+  assert.deepEqual([await open('own', 9), await open('lee', 5)], [{ putBack: null }, { putBack: null }])
+  assert.deepEqual([await open('own', { $gt: 0 }), await open('own', '0'), await open('own', null)], [null, null, null])
+  assert.equal(await open('pat', 0), null)
+  assert.equal(await open(null, 0), null)
+  await db.slateAccess.updateOne({ _id: 'g1' }, { $set: { slateAccessPermissionId: 'READ' } })
+  assert.equal(await open('lee', 0), null)
+})
+
 // ---------- published presentations ----------
 
 const slateRow = () => db.slates.findOne({ _id: 'plan' })

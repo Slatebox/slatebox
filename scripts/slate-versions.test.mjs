@@ -4,9 +4,9 @@
 // real registry and save core (the exec world) with the versions in memory. The slate's owner, or a
 // manager of its project, lists, reads and restores their own versions; an agent gets exactly what its
 // person gets. A restore replaces the notes, so it is destructive and held for a person's OK; an agent
-// restores only by the rules its edits meet. On a workshop slate only the versions kept before its notes were taken away
-// (scripts/slate-emptied-versions.test.mjs).
+// restores only by the rules its edits meet. Never on a workshop slate.
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { test } from "node:test";
 import { makeExecWorld } from "./exec-test-world.mjs";
 import { boundActions } from "../web/app/server/actions/exec-binding.mjs";
@@ -17,7 +17,7 @@ import { createAppRegistry } from "../web/app/server/actions/index.mjs";
 import { AUDIT_ACTIONS } from "../web/app/server/audit/events.mjs";
 import { isRestoredMarker, saveBaseOf, savePatch } from "../web/app/imports/api/common/slate-save-patch.mjs";
 import { saveNativeSlate } from "../web/app/server/methods/native-slate-save.mjs";
-import { LEFT_OUT } from "../web/app/imports/api/common/left-out.mjs";
+import { LEFT_OUT, REPLACED } from "../web/app/imports/api/common/left-out.mjs";
 import { createSlateVersions, VERSION_WORDS } from "../web/app/server/slate-versions/core.mjs";
 
 const note = (id, text) => ({ options: { id, text, xPos: 0, yPos: 0, width: 100, height: 60 }, relationships: { associations: [] } });
@@ -34,10 +34,11 @@ async function makeWorld(t, { role = null } = {}) {
     { _id: "vbad", slateId: "slate-1", userId: "owner", snapshot: "{not json", created: new Date("2026-11-28T10:00:00Z") },
   ];
   // (null in a query is also a field the row lacks, as MongoDB reads it)
-  const match = (query) => (row) => Object.entries(query).every(([key, value]) => (value?.$in ?? [value]).includes(row[key] ?? null));
+  const match = (query) => (row) => Object.entries(query).every(([key, value]) => (value && Object.hasOwn(value, "$ne") ? row[key] !== value.$ne : (value?.$in ?? [value]).includes(row[key] ?? null)));
   const roles = [];
   world.deps.slateVersions = createSlateVersions({
     snapshots: {
+      keep: async () => {}, drop: async () => {},
       find: async (query, { skip, limit }) => rows.filter(match(query)).sort((a, b) => b.created - a.created).slice(skip, skip + limit),
       count: async (query) => rows.filter(match(query)).length,
       findOne: async (query) => rows.find(match(query)) || null,
@@ -45,6 +46,7 @@ async function makeWorld(t, { role = null } = {}) {
     projectRoleOf: async (slate, principal) => { roles.push([slate.shareId, principal.kind, principal.userId]); return role; },
     projectCan: (r, right) => right === "snapshotSlates" && ["manager", "owner"].includes(r),
     saveCore: world.deps.saveCore,
+    saves: async () => world.justSaved ?? [],
   });
   // a person in the app opens slates as their session may
   world.deps.resolveSlateForUser = async (shareId, userId) => {
@@ -302,4 +304,29 @@ test("a restore says, once, when drawings of the version could not be kept; the 
   assert.deepEqual(back.warnings, [LEFT_OUT]);
   assert.deepEqual(w.world.slate("demo").nodes.map((n) => [n.options.text, n.options.svgContent]), [["Kept", undefined], ["Kept", undefined], ["Plain", undefined]]);
   assert.equal("warnings" in (await owner("versions.restore", { shareId: "demo", versionId: "v1" })), false, "nothing left out, nothing said");
+});
+
+test("an agent, and Ask Slatebox, are told in words when the version took the place of what someone else had just saved", async (t) => {
+  const w = await makeWorld(t);
+  const owner = await w.as("owner");
+  w.world.justSaved = [{ actor: { userId: "ana" }, notes: w.world.slate("demo").nodes.map((n) => n.options.id), fields: [] }];
+  const back = await owner("versions.restore", { shareId: "demo", versionId: "v1" });
+  assert.deepEqual(back.warnings, [REPLACED]);
+  assert.deepEqual(["others", "before", "all"].filter((key) => key in back), []);
+  assert.ok(!JSON.stringify(back).includes("ana"), "no name");
+});
+
+// Until every open page heard of what the server puts back, agents were told that a person has to do this one in the app
+// (409 put_back_in_the_app). Pages hear of it now, so that answer goes. (To do only while versions kept before notes went
+// are not in this code.)
+const kept = existsSync(new URL("../web/app/server/slate-versions/emptied.mjs", import.meta.url));
+test("an agent puts back notes that were removed at once: those come back, and what stands stays as it is", { todo: !kept && "once server/slate-versions/emptied.mjs is here" }, async (t) => {
+  const w = await makeWorld(t);
+  const now = structuredClone(w.world.slate("demo").nodes);
+  assert.ok(now.length > 0);
+  const then = now.map((one) => ({ ...one, options: { ...one.options, text: "as it was" } }));
+  w.rows.push({ _id: "ve", slateId: "slate-1", userId: "owner", kept: "emptied", gone: ["went1", "went2"], snapshot: JSON.stringify({ options: {}, nodes: [note("went1", "One"), ...then, note("went2", "Two")] }), created: new Date("2026-11-30T12:00:00Z") });
+  await (await w.as("owner"))("versions.restore", { shareId: "demo", versionId: "ve" });
+  const texts = (nodes) => nodes.map(({ options }) => [options.id, options.text]).sort();
+  assert.deepEqual(texts(w.world.slate("demo").nodes), texts([...now, note("went1", "One"), note("went2", "Two")]));
 });

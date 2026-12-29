@@ -30,6 +30,9 @@ import { recordNativeGuestEdit } from './kept-native-slate'
 import { canEditNativeSlate, projection as savedBy, saveNativeSlate } from './native-slate-save.mjs'
 import { slateSaveCore } from '../slate-save'
 import { replacedValues } from '../replaced-values-meteor'
+import { readableVersions, restoredVersions, slateVersions, toldOfEmptied } from '../slate-versions/meteor'
+import { putBackBy, restoredBetween } from '../slate-versions/restored.mjs'
+import { restoreOf } from '../../imports/api/common/slate-save-patch.mjs'
 import CONSTANTS from '../../imports/api/common/constants'
 import { classCopyMark, classSlate, markClassCopy, outsideSearchOffered, pictureSearchOffered } from '../classroom/outside-search-meteor.js'
 import { asksQuestions } from '../../imports/api/common/learn/check-taking.mjs'
@@ -39,12 +42,11 @@ import { proNeededHere } from '../metering/context.mjs'
 import { createNotesArrive } from '../classroom/notes-arrive.mjs'
 import { outsideAppsOffered } from '../classroom/outside-apps-meteor.js'
 import { boardEmbed } from '../../imports/api/common/slate-embed.mjs'
+import { BEFORE, versionsOf } from '../slate-versions/core.mjs'
 import { emptyOver, keepVersion } from '../slate-versions/keep.mjs'
 import { openAnswerFor } from '../../imports/api/common/makers-words.mjs'
-import { versionsSeenBy } from '../slate-versions/emptied.mjs'
 import { withoutAnswers } from '../slate-versions/erased.mjs'
 import { cardIds } from '../../imports/api/common/notes-back.mjs'
-import { readableVersions, toldOfEmptied } from '../slate-versions/meteor'
 import { hasWorkshop } from '../../imports/api/common/workshop-notes.mjs'
 import { audit, withAuditContext } from '../audit/recorder.mjs'
 import { principalFromUser } from '../actions/principal.mjs'
@@ -180,6 +182,8 @@ method[CONSTANTS.methods.slates.update] = async function updateSlate(sent) {
     slates: Slates.rawCollection(),
     saveCore: slateSaveCore,
     replaced: replacedValues,
+    restored: restoredVersions,
+    keepFor: slateVersions.keepFor,
     rememberInvitedEdit,
     recordGuestEdit: (...args) => recordNativeGuestEdit(this.connection, ...args),
     access: SlateAccess.rawCollection(),
@@ -234,10 +238,32 @@ method[CONSTANTS.methods.slates.open] = async function openSlates(opts) {
   }
   // A page that has it open asks which of the values its live room drew an agent's edit had replaced (replaced-values.mjs):
   // the same rule for who may ask, and only what is stored now for an answer.
-  if (opts?.roomSays !== undefined) return answer?.slateBase ? { stored: await replacedValues.storedInstead(answer.slateBase, opts.roomSays) } : null
+  // `since`: an agent's edit came to it late, and it asks what of that is still the newest.
+  if (opts?.roomSays !== undefined) return answer?.slateBase ? replacedValues.answer(answer.slateBase, opts.roomSays, opts.since === true, { mayEdit: answer.accessLevel === CONSTANTS.slateAccessPermissions.edit.id }) : null
+  // A page just opened asks who put a version back since it last showed the slate: for whoever may edit it, and never any words.
+  if (opts?.putBackSince !== undefined) {
+    if (!answer?.slateBase || answer.accessLevel !== CONSTANTS.slateAccessPermissions.edit.id || !Number.isFinite(opts.putBackSince)) return null
+    return { putBack: await putBackBy({ ...restoredVersions, keptSince: (viewer, slate, since) => slateVersions.keptSince({ kind: 'person', userId: viewer._id }, slate, since).catch(() => false) }, answer.slateBase, user, opts.putBackSince) }
+  }
   // opened with its project's link: remembered, so the page's other doors know how this person came (projects/arrivals.mjs)
   if (answer?.accessLevel && opts.projectKey) await projectAccess.arrive(user, answer.slateBase?.projectId, opts.projectKey)
   const theirs = openAnswerFor(answer, user?._id)
+  // A page that has it open says which restored version it stands on: what was put back since, by name, for those who may
+  // edit it (restored-notes.mjs). A reader's page takes the slate as it is.
+  if (Number.isFinite(opts?.standsOn) && theirs?.slateBase && theirs.accessLevel === CONSTANTS.slateAccessPermissions.edit.id) {
+    const restored = await restoredBetween(restoredVersions, theirs.slateBase._id ?? theirs.slateBase.options?.id, opts.standsOn, restoreOf(theirs.slateBase.options?.collabBaseline))
+    if (restored) theirs.restored = restored
+  }
+  // Words of this person's that went under somebody else's save, for whoever may edit it: said with the slate, and to a page that has it
+  // open and asks (client/offlineCanvas.js wordsWent)
+  // (`said`: they have answered about these)
+  if (opts?.page || opts?.wordsGone) {
+    const [who, mayEdit] = [{ kind: 'person', userId: user?._id }, user && theirs?.slateBase && theirs.accessLevel === CONSTANTS.slateAccessPermissions.edit.id]
+    if (mayEdit && opts.wordsGone?.said) await slateVersions.wordsSaid(who, answer.slateBase, opts.wordsGone.said)
+    const wordsGone = mayEdit && !opts.wordsGone?.said ? await slateVersions.wordsGone(who, answer.slateBase).catch(() => []) : []
+    if (opts.wordsGone) return { wordsGone }
+    if (wordsGone.length) theirs.wordsGone = wordsGone
+  }
   // whether this page has the picture and icon searches, and outside apps, to show, with its first answer, so none shows and then goes
   if (!opts?.shareId || !(theirs?.slateBase || theirs?.exists === false)) return theirs
   // from where this page follows the slate's saved edits (common/opening-note.mjs)
@@ -465,7 +491,7 @@ method[CONSTANTS.methods.slates.createSnapshot] = async (opts) => {
     const snapshot = withoutAnswers(opts.snapshot)
     if (emptyOver(snapshot, slate)) return false
     await keepVersion(opts.slateId, snapshot, {
-      last: async () => (await SlateSnapshots.findOneAsync({ slateId: opts.slateId, kept: null }, { sort: { created: -1 } }))?.snapshot,
+      last: async () => (await SlateSnapshots.findOneAsync({ slateId: opts.slateId, kept: { $in: [null, BEFORE] } }, { sort: { created: -1 } }))?.snapshot,
       insert: () => SlateSnapshots.insertAsync({
         slateId: opts.slateId,
         userId: Meteor.userId(),
@@ -482,12 +508,20 @@ method[CONSTANTS.methods.slates.createSnapshot] = async (opts) => {
 method[CONSTANTS.methods.slates.getSnapshots] = async (opts) => {
   check(opts, Match.ObjectIncluding({ slateId: String }))
   const user = await Meteor.userAsync()
-  const slate = user && await Slates.findOneAsync(opts.slateId, { fields: { userId: 1, orgId: 1, projectId: 1, shareId: 1, 'creative.model': 1, boards: 1 } })
-  if (user && await keepsVersions(slate, user)) {
-    const emptied = await toldOfEmptied(user._id, slate)
-    const q = versionsSeenBy(user._id, opts.slateId, hasWorkshop(slate), emptied)
+  const slate = user && await Slates.findOneAsync(opts.slateId)
+  // Someone who may only edit the slate has the versions of it as it was right before each restore of theirs, no others.
+  // And whoever is in its team and may edit it, words of theirs that a teammate's save went over (`words`; `versionId`: one of these
+  // with the slate as it was).
+  const all = await keepsVersions(slate, user)
+  const canEdit = Boolean(slate) && await canEditSlate(user._id, slate, { projectKey: opts.projectKey || null, inPage: true })
+  const person = { kind: user?.isAnonymous ? 'guest' : 'person', userId: user?._id }
+  if (typeof opts.versionId === 'string') return { version: await slateVersions.withWords(person, slate, opts.versionId, canEdit) }
+  const board = Boolean(slate) && hasWorkshop(slate)
+  if (all || (canEdit && !board)) {
+    const emptied = all && await toldOfEmptied(user._id, slate)
+    const q = all ? versionsOf(user._id, opts.slateId, board, emptied) : { slateId: opts.slateId, userId: user._id, kept: BEFORE }
     const cnt = await rawMongoSearch(SlateSnapshots, q, 'count')
-    const all = await rawMongoSearch(
+    const snaps = await rawMongoSearch(
       SlateSnapshots,
       q,
       'toArray',
@@ -496,7 +530,8 @@ method[CONSTANTS.methods.slates.getSnapshots] = async (opts) => {
       opts.limit
     )
     // (`board`, `cards`: the page may not have its boards yet: a note that is a card now does not come back)
-    return { count: cnt, snaps: await readableVersions(all), emptied, board: hasWorkshop(slate), cards: [...cardIds(slateBoards(slate).map((one) => one.model.workshop))] }
+    const cards = board ? [...cardIds(slateBoards(slate).map((one) => one.model.workshop))] : []
+    return { count: cnt, snaps: await readableVersions(snaps), words: await slateVersions.wordsOf(person, slate, canEdit), emptied, board, cards }
   }
   return []
 }

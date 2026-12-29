@@ -107,7 +107,7 @@ export function uploadKeysIn(value) {
 // and options.searchText (a lowercased copy of the notes' text, made from nodes, which are read). The
 // rest is read whole: a file may be named anywhere in a slate (a note's photo, a deck, a snapshot
 // kept as text), and a key not read here is never released.
-export const SLATE_FILES_PROJECTION = Object.freeze({ recentTouches: 0, 'options.searchText': 0 })
+export const SLATE_FILES_PROJECTION = Object.freeze({ recentTouches: 0, emptySaves: 0, 'options.searchText': 0 })
 export const SLATE_FILES_BATCH = 50
 const TRASH_FILES_BATCH = 10
 
@@ -145,7 +145,7 @@ export async function uploadKeysOfTrash(trash, rows, { breathe = () => new Promi
     else unread.push(row._id)
   }
   if (unread.length) {
-    const cursor = trash.find({ _id: { $in: unread } }, { projection: { 'slate.recentTouches': 0, 'slate.options.searchText': 0 }, batchSize: TRASH_FILES_BATCH })
+    const cursor = trash.find({ _id: { $in: unread } }, { projection: { 'slate.recentTouches': 0, 'slate.emptySaves': 0, 'slate.options.searchText': 0 }, batchSize: TRASH_FILES_BATCH })
     for await (const row of cursor) {
       uploadKeysIn(row.slate).forEach((key) => keys.add(key))
       await breathe()
@@ -155,7 +155,7 @@ export async function uploadKeysOfTrash(trash, rows, { breathe = () => new Promi
 }
 
 const readPath = (doc, path) => path.split('.').reduce((value, part) => (value == null ? undefined : value[part]), doc)
-const IGNORED_PATHS = new Set(['lastSaved', 'revision', 'recentTouches', 'solidGone', 'roomTime'])
+const IGNORED_PATHS = new Set(['lastSaved', 'revision', 'recentTouches', 'solidGone', 'roomTime', 'emptySaves'])
 
 /**
  * The upload keys a save stops using: named by the stored slate at a path the save's $set writes,

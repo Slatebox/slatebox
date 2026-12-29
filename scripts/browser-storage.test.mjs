@@ -8,8 +8,9 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { typedWords } from '../web/app/imports/api/common/typed-words.mjs'
 import { STILL_HERE, createHandOn, launchedHere } from '../web/app/imports/ui/lti/hand-on.mjs'
-import { BROWSER_STORAGE, CONVERSATION_PREFIXES, CONVERSATIONS_GO, DEVICE_WORDS, DRAFT_PREFIXES, HISTORY_KEPT_HERE, SESSION_END, forgetAtSessionEnd, forgetWordsHere, hasConversations } from '../web/app/imports/api/common/browser-storage.mjs'
+import { BROWSER_STORAGE, CONVERSATION_PREFIXES, CONVERSATIONS_GO, DEVICE_WORDS, DRAFT_PREFIXES, HISTORY_KEPT_HERE, SESSION_END, TYPED_PREFIX, forgetAtSessionEnd, forgetWordsHere, hasConversations } from '../web/app/imports/api/common/browser-storage.mjs'
 
 const ROOT = new URL('../', import.meta.url).pathname
 const read = (path) => readFileSync(join(ROOT, path), 'utf8')
@@ -32,7 +33,8 @@ test('what the page clears is what the list says, and no page loads the whole li
   const names = (entries) => entries.map(({ key, store, prefix }) => [key, store, prefix])
   assert.deepEqual(CONVERSATION_PREFIXES, BROWSER_STORAGE.filter((entry) => entry.conversation).map((entry) => entry.key))
   assert.deepEqual(DRAFT_PREFIXES, BROWSER_STORAGE.filter((entry) => entry.draft).map((entry) => entry.key))
-  assert.deepEqual(names(DEVICE_WORDS), names(BROWSER_STORAGE.filter((entry) => entry.words && entry.cleared.includes('sign-out') && !entry.by && !entry.conversation && !entry.draft)))
+  assert.deepEqual(names(DEVICE_WORDS), names(BROWSER_STORAGE.filter((entry) => entry.words && entry.cleared.includes('sign-out') && !entry.by && !entry.conversation && !entry.draft && !entry.typing)))
+  assert.deepEqual([TYPED_PREFIX], BROWSER_STORAGE.filter((entry) => entry.typing).map((entry) => entry.key))
   assert.deepEqual(names(SESSION_END), names(BROWSER_STORAGE.filter((entry) => entry.cleared.includes('session-end') && !entry.by)))
   assert.deepEqual(files.filter((path) => /from ['"][^'"]*\/browser-storage\.mjs['"]/.test(text.get(path))), [])
   assert.ok(files.filter((path) => /\/clear-browser-storage\.mjs['"]/.test(text.get(path))).includes('web/app/imports/api/client/signOut.js'))
@@ -80,8 +82,12 @@ test('the list is whole: each line says where, whose, words and when it goes, an
     if (entry.words) assert.ok(entry.cleared.includes('sign-out') || entry.cleared.includes('taken'), `${entry.key} holds words and stays`)
     // a person's words that stay after the server ended a session are theirs alone: their id is in the name
     if (entry.words && entry.whose === 'person' && !entry.cleared.includes('session-end') && !entry.cleared.includes('taken') && entry.store === 'local' && !entry.by)
-      assert.ok(entry.conversation, `${entry.key}: whose words, kept past a session's end`)
+      assert.ok(entry.conversation || entry.typing, `${entry.key}: whose words, kept past a session's end`)
   }
+  // (the words of an open text field: the person's id is the first thing in their name, and they are the only such line)
+  assert.deepEqual(BROWSER_STORAGE.filter((entry) => entry.typing).map((entry) => entry.key), ['slatebox:typed:'])
+  const store = memory({}); typedWords({ storage: store, userId: 'ana', slateId: 's1', page: 'p1' }).keep({ noteId: 'a', text: 'new', opened: 'old' })
+  assert.deepEqual([...store.map.keys()], ['slatebox:typed:ana:s1:p1:a'])
   // the conversations with Slatebox: three, per person (prefix + userId + ':' + shareId), gone at Sign out and with the account
   assert.deepEqual(CONVERSATION_PREFIXES, ['slatebox:native-chat:', 'slatebox-workshop-studio:', 'slatebox-map-studio:'])
   for (const prefix of CONVERSATION_PREFIXES) assert.ok(BROWSER_STORAGE.find((entry) => entry.key === prefix).cleared.includes('gone'))
@@ -131,6 +137,15 @@ test('Sign out: that person\'s conversations on every slate go, and the words ke
   assert.equal(gone.length, 10)
   assert.equal(hasConversations(local, 'ana'), false)
   assert.equal(hasConversations(local, 'ben'), true)
+})
+
+test('words of a field still open go with their person, never with another one', () => {
+  const kept = () => memory({ 'slatebox:typed:ana:s1:p1:a': '{}', 'slatebox:typed:anabel:s1:p1:a': '{}', 'slatebox:typed:ben:s1:p1:a': '{}' })
+  for (const everyone of [true, false]) {
+    const local = kept()
+    forgetWordsHere({ local, session: memory(), userId: 'ana', everyone })
+    assert.deepEqual([...local.map.keys()].sort(), ['slatebox:typed:anabel:s1:p1:a', 'slatebox:typed:ben:s1:p1:a'])
+  }
 })
 
 test('a deleted account: only that person\'s words; and an empty conversation is no conversation', () => {

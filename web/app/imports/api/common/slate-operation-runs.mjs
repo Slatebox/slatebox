@@ -47,6 +47,10 @@ export function runKept(createdAt) {
  */
 export const runPlan = (run) => run?.fullPlan ?? run?.plan
 
+/** The one operation of the run a restored version leaves (restored-notes.mjs). A page of an earlier release takes no plan with one it does not know. */
+export const RESTORE = 'restore_version'
+export const isRestore = (run) => runPlan(run)?.operations?.[0]?.kind === RESTORE
+
 /** Whether a saved run is a canvas plan the canvas applier should draw. */
 export function appliesToCanvas(run) {
   if (!run || typeof run._id !== 'string' || run._id.startsWith('workshop-')) return false
@@ -82,7 +86,8 @@ export function runFields(canEdit) {
     fullPlan: 1,
     revision: 1,
     createdAt: 1,
-    ...(canEdit ? { userMessage: 1, putBack: 1 } : {}),
+    // (whose change it is, for somebody writing in a note it takes away: client/noteGone.js)
+    ...(canEdit ? { userMessage: 1, putBack: 1, 'agent.name': 1 } : {}),
   }
 }
 

@@ -17,7 +17,7 @@ meteor.mock('imports/api/client/connectionWatch', { savesWaiting: () => false, t
 Object.assign(meteor.Meteor, { userId: () => 'ben', loggingIn: () => false, status: () => ({ connected: true }), user: () => ({}) })
 const listeners = { addEventListener() {}, removeEventListener() {} }
 Object.assign(globalThis, { window: globalThis, document: { ...listeners, querySelector: () => null, documentElement: { classList: { contains: () => false } } } }, listeners)
-const { editsOf, keepWhileOffline, openKept, saveUnsaved, seatSays, sendKept, unsavedNotice } = await import('../web/app/imports/api/client/offlineCanvas.js')
+const { editsOf, keepWhileOffline, openKept, placedAgain, saveUnsaved, seatSays, sendKept, unsavedNotice } = await import('../web/app/imports/api/client/offlineCanvas.js')
 const { leaveSaveOf, nameSave } = await import('../web/app/imports/api/client/saveSlateLite.js')
 const { PAGE_FIELDS, savePatch, saveBaseOf } = await import('../web/app/imports/api/common/slate-save-patch.mjs')
 const { saveNativeSlate } = await import('../web/app/server/methods/native-slate-save.mjs')
@@ -350,4 +350,19 @@ test('a copy of one\'s words says so when a picture of it is not kept any more, 
     await notice.action.run()
     assert.deepEqual([said.length, said[0].text, said[0].line2, said[0].severity], [1, 'Your words are in a new slate in My slates.', line2, 'success'])
   }
+})
+test('a run moved the note this person just moved: their page tells the room, for that note only, and only while it has the room', () => {
+  const told = []
+  const slate = { collab: { synced: true, collabMap: new Map(), writeToRoom: (pkg, name) => told.push([name, pkg]) } }
+  editsOf('placed').mine({ type: 'onNodesMove', data: { nodes: [{ id: 'a', x: 300, y: 40 }] } })
+  const placed = [{ id: 'a', x: 800, y: 0 }, { id: 'b', x: 1, y: 1 }] // (b: a teammate's move, their page tells it)
+  placedAgain('placed', placed, slate)
+  assert.deepEqual(told, [['placed:a', { type: 'onNodesMove', data: { dur: 0, nodes: [{ id: 'a', x: 800, y: 0 }] } }]])
+  slate.collab.synced = false
+  placedAgain('placed', placed, slate)
+  slate.collab.synced = true
+  // (words of theirs on it are no move, nor is a move from before a teammate's)
+  editsOf('worded').mine({ type: 'onNodeTextChanged', data: { id: 'a', text: 'mine' } })
+  placedAgain('worded', placed, slate)
+  assert.equal(told.length, 1)
 })

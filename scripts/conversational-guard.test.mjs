@@ -66,7 +66,7 @@ const NOT_AN_ACTION = Object.freeze({
 })
 // The person's own decision, on purpose never an agent's (and Ask Slatebox shows the same card to click).
 const PERSON_DECIDES = Object.freeze({
-  'attestations.restoreSecurity': 'putting back a signed-off version\'s security settings is the owner\'s own click',
+  'versions.putBack': 'the Versions panel\'s own Restore; in the conversation it is versions.restore, which has its row',
   'connectors.approve': 'approving an outside agent\'s change is the person\'s click on its card',
   'suggestions.decide': 'Keep or Discard on an agent\'s suggestions is the person\'s click (Ask Slatebox shows the same buttons)',
   'votes.cast': 'a vote is the person\'s own',
@@ -125,7 +125,7 @@ function slateUiWrites() {
   }
   const calls = new Map()
   for (const file of seen) {
-    for (const m of readFileSync(file, 'utf8').matchAll(/\b(?:Meteor\.(?:callAsync|call|apply)|callAction|runChatAction|call)\(\s*['"]([a-z][\w]*(?:\.[\w]+)+)['"]/g)) {
+    for (const m of readFileSync(file, 'utf8').matchAll(/\b(?:Meteor\.(?:callAsync|call|applyAsync|apply)|callAction|runChatAction|call)\(\s*['"]([a-z][\w]*(?:\.[\w]+)+)['"]/g)) {
       const action = actions.get(m[1])
       if (!action || action.kind !== 'write') continue
       if (!calls.has(m[1])) calls.set(m[1], new Set())

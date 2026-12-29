@@ -12,7 +12,7 @@ import { meteor } from './meteor-stubs.mjs'
 const kept = []
 let onTheirWay = false
 const device = { async keepPending(entry) { kept.push(entry); return true }, async refuse() { return [] }, async waits() { return [] }, async taken() {}, async saved() {} }
-meteor.mock('imports/api/client/offlineDevice', { setLeavingAsks() {}, deviceSlates: device, deviceUserId: () => 'ben', forgetOwnName() {}, getOpenPage: () => null, setOpenPage() {}, hasIndexedDB: () => true, signingOut: () => false })
+meteor.mock('imports/api/client/offlineDevice', { setLeavingAsks() {}, deviceSlates: device, deviceUserId: () => meteor.Meteor.userId(), forgetOwnName() {}, getOpenPage: () => null, setOpenPage() {}, hasIndexedDB: () => true, signingOut: () => false })
 meteor.mock('imports/api/client/connectionWatch', { savesWaiting: () => onTheirWay, trackSave: (save) => save, setWaitingCheck() {} })
 Object.assign(meteor.Meteor, { userId: () => 'ben', loggingIn: () => false, status: () => ({ connected: true }) })
 
@@ -31,12 +31,19 @@ for (const [side, size] of [['clientWidth', 800], ['clientHeight', 600]]) Object
 dom.window.HTMLCanvasElement.prototype.getContext = () => ({ font: '', measureText: (text) => ({ width: String(text).length * 7 }) })
 
 const { Slatebox } = await import('slateboxjs')
-const { editsOf, saveUnsaved, seatSays, unsavedNotice } = await import('../web/app/imports/api/client/offlineCanvas.js')
-const { exportForSave, rememberSaveBase } = await import('../web/app/imports/api/client/saveSlateLite.js')
+const { editsOf, followDrawing, rememberLoaded, saveUnsaved, seatSays, unsavedNotice, watchRoom } = await import('../web/app/imports/api/client/offlineCanvas.js')
+const { nextNotice } = await import('../web/app/imports/ui/jotai/notices.mjs')
+const { followNotes } = await import('../web/app/imports/api/common/came-back.mjs')
+const { drewChange, exportForSave, followSlate, rememberSaveBase } = await import('../web/app/imports/api/client/saveSlateLite.js')
 const { mirrorLoadedOptions } = await import('../web/app/imports/api/client/slate-load-slices.mjs')
 const { openAnswerFor } = await import('../web/app/imports/api/common/makers-words.mjs')
 const { NOT_FOR_READERS, slateAgain } = await import('../web/app/imports/api/common/role-change.mjs')
-const { applySavePatch, saveBaseOf, savePatch } = await import('../web/app/imports/api/common/slate-save-patch.mjs')
+const { applySavePatch, PAGE_FIELDS, propertiesOf, saveBaseOf, savePatch } = await import('../web/app/imports/api/common/slate-save-patch.mjs')
+const { leftToThem } = await import('../web/app/imports/api/common/own-words.mjs')
+const { default: saveSlate } = await import('../web/app/imports/api/client/saveSlateLite.js')
+const { saveNativeSlate } = await import('../web/app/server/methods/native-slate-save.mjs')
+const { createSlateSaveCore } = await import('../web/app/server/slate-save-core.mjs')
+const { createReplacedValues } = await import('../web/app/server/replaced-values.mjs')
 
 const copy = (value) => JSON.parse(JSON.stringify(value))
 const note = (id, text, xPos = 40) => ({ options: { id, text, xPos, yPos: 40, width: 120, height: 60 }, relationships: { associations: [] } })
@@ -169,6 +176,12 @@ for (const [from, room] of [['READ', true], ['COMMENT', false]]) {
     assert.equal(page.save().options.styleOriginal, undefined)
     assert.deepEqual(seen.told.map(({ what, first }) => [what, first]), [['back', true]])
     assert.equal(unsavedNotice('back', { first: true }).text, 'You can now edit this slate.')
+    const pressed = []
+    const replaced = (went) => unsavedNotice('replaced', { key: 'k', notes: [{ options: { id: 'a', text: 'her  words' } }], inVersions: true, went, use: () => pressed.push(went) })
+    assert.deepEqual([false, true].map((went) => { const { text, line2, action, also, stay } = replaced(went); action.run(); return [text, line2, action.label, also.label, stay] }), [
+      ['Someone had just written in the same note, and your words replaced theirs.', 'They wrote: “her words”', 'Use theirs', 'Keep mine', true],
+      ['Someone had just written in a note you deleted.', 'They wrote: “her words”', 'Put it back', 'Leave it deleted', true]])
+    assert.deepEqual(pressed, [false, true])
   })
 }
 
@@ -730,6 +743,410 @@ for (const from of ['READ', 'EDIT']) {
   })
 }
 
+// Ana wrote on b, and Ben's page drew it. She took it back while Ben's page could not hear of it. The slate holds what it held before
+// she wrote: by the value alone that could be a word of hers not stored yet. The saves that named it tell the two apart.
+for (const [what, { room, touches, stays }] of Object.entries({
+  'the room is lost': { room: false, touches: [2, 3], stays: false },
+  'he is in the room, and both her saves are in': { room: true, touches: [2, 3], stays: false },
+  'he is in the room, and her word is on its way to the slate': { room: true, touches: [], stays: true },
+})) {
+  test(`10c. a teammate's word, drawn here and taken back since (${what}): ${stays ? 'it stays, as hers' : 'the slate as it is stored, and nothing of it is saved'}`, async (t) => {
+    const page = await open(t, 'EDIT', { room: true })
+    const { slate, server, seen, at, key, link } = page
+    clock(t)
+    slate.readRevision = 1
+    followDrawing(key, slate)
+    const hers = { type: 'onNodeTextChanged', data: { id: 'b', text: 'B by Ana' }, clientID: 77, timestamp: Date.now() }
+    await slate.v2.collab.handleRemotePackage(hers)
+    editsOf(key).theirs(hers)
+    await pass(1000)
+    assert.equal(textOf(page.exported(), 'b'), 'B by Ana')
+    if (!room) link.connected = false
+    link.role = 'read'; server.role = 'READ'; seatSays(key, 'read')
+    await pass(1000)
+    Object.assign(server.slate, { revision: 1 + touches.length, recentTouches: touches.map((revision) => ({ revision, properties: [['b', 'options.text']], fields: [] })) })
+    link.role = 'write'; server.role = 'EDIT'; seatSays(key, 'write')
+    await pass(60000)
+    assert.deepEqual([seen.drawn, at.may], [1, true])
+    assert.equal(textOf(page.exported(), 'b'), stays ? 'B by Ana' : 'B')
+    if (!stays) assert.deepEqual([page.save()?.changed ?? [], server.saves.flatMap((one) => one.changed)], [[], []])
+  })
+}
+// What the page shows of a teammate's change is not what the slate holds, and nothing else tells it so: it looks once more a little later (looksOnce.mjs).
+const heardOfB = async ({ slate, key }, text) => {
+  const hers = { type: 'onNodeTextChanged', data: { id: 'b', text }, clientID: 77, timestamp: Date.now() }
+  await slate.v2.collab.handleRemotePackage(hers)
+  drewChange(slate, hers, false)
+}
+// (what this person changed, less what a teammate did)
+const ownBase = ({ slate, key, exported }) => leftToThem({ slate: exported(), saveBase: slate.saveBase, edits: editsOf(key).stateFor(slate.saveBase, slate.savedExportAt, slate.savedAnswerAt) }).saveBase
+// The server's own answer to a page that asks what is stored. `log`: the event log's rows of these saves.
+const log = []
+const replaced = createReplacedValues({ savesAfter: async (_slate, revision) => log.filter((row) => row.revision > revision && row.stored) })
+// (Ana saved b, saying `text`, as revision `revision`)
+const sheSaved = (server, revision, text) => {
+  Object.assign(server.slate, { revision, recentTouches: [...server.slate.recentTouches ?? [], { revision, properties: [['b', 'options.text']], fields: [] }] })
+  log.push({ revision, stored: replaced.storedOf(server.slate._id, Date.now(), [['b', 'options.text']], [{ options: { id: 'b', text } }]) })
+}
+const watched = (page) => {
+  const asked = []
+  log.length = 0
+  followDrawing(page.key, page.slate)
+  followSlate(page.slate, followNotes(page.exported().nodes.map((one) => one.options.id)))
+  Object.assign(page.slate.v2.collab, { joined: true, writeToRoom: (pkg) => { page.sent.push(pkg.type) } })
+  const stop = watchRoom(page.key, page.slate, async (values, now) => {
+    if (now !== true) return { stored: [] }
+    asked.push(values)
+    if (asked.length <= (page.unanswered ?? 0)) throw new Error('no answer')
+    return replaced.answer(page.server.slate, copy(values), true, { mayEdit: true })
+  }, async () => null)
+  return { asked, stop }
+}
+test('10d. read again just before a teammate\'s save was stored: the page draws the older words, and theirs as soon as they are stored', async (t) => {
+  const page = await open(t, 'EDIT', { room: true })
+  const { slate, server, seen, key, link } = page
+  clock(t)
+  const { asked, stop } = watched(page); t.after(stop)
+  slate.readRevision = 1
+  // (she undid her "B, first"; the slate has it still)
+  await heardOfB(page, 'B by Ana'); await heardOfB(page, 'B')
+  await pass(1000)
+  link.role = 'read'; server.role = 'READ'; seatSays(key, 'read')
+  await pass(1000)
+  server.slate.nodes.find((one) => one.options.id === 'b').options.text = 'B, first'
+  Object.assign(server.slate, { revision: 2, recentTouches: [{ revision: 2, properties: [['b', 'options.text']], fields: [] }] })
+  link.role = 'write'; server.role = 'EDIT'; seatSays(key, 'write')
+  await pass(2000)
+  assert.deepEqual([seen.drawn, textOf(page.exported(), 'b')], [1, 'B, first'])
+  // (nor by the first question: it asks again)
+  await pass(5000)
+  assert.deepEqual([asked.length, textOf(page.exported(), 'b')], [1, 'B, first'])
+  server.slate.nodes.find((one) => one.options.id === 'b').options.text = 'B'
+  sheSaved(server, 3, 'B')
+  await pass(8000)
+  assert.equal(textOf(page.exported(), 'b'), 'B')
+  await pass(300000)
+  assert.deepEqual([asked.length, page.save()?.changed ?? []], [2, []])
+})
+for (const [what, { meanwhile = async () => {}, unanswered = 0, came = true, shows, asks = 1, saves = 0 }] of Object.entries({
+  'the page still shows it': { shows: 'B, stored' },
+  'the server does not answer at first': { unanswered: 2, asks: 3, shows: 'B, stored' },
+  'this person has written there since': { meanwhile: async (page) => page.write('b', 'B, mine'), shows: 'B, mine', asks: 0, saves: 1 },
+  'a teammate has written there since': { meanwhile: (page) => heardOfB(page, 'B by Ana, later'), shows: 'B by Ana, later', asks: 0 },
+  'a version was put back since': { meanwhile: async ({ slate }) => { slate.saveBase.options.collabBaseline = JSON.stringify({ id: 's', t: Date.now(), c: 0, k: 'restored', all: Date.now() }) }, shows: 'B by Ana', asks: 0 },
+  'the slate holds something newer still by then': { meanwhile: async ({ server }) => { server.slate.nodes.find((one) => one.options.id === 'b').options.text = 'B, later still' }, shows: 'B, later still' },
+  'her own word is still on its way to the slate': { came: false, shows: 'B by Ana', asks: 2 },
+  'it is stored a little later': { came: false, meanwhile: async (page) => { await pass(6000); Object.assign(page.server.slate.nodes.find((one) => one.options.id === 'b').options, { text: 'B by Ana' }); sheSaved(page.server, 3, 'B by Ana') }, shows: 'B by Ana', asks: 2 },
+  'the slate holds the same by then': { meanwhile: async ({ server }) => { server.slate.nodes.find((one) => one.options.id === 'b').options.text = 'B by Ana' }, shows: 'B by Ana' },
+})) test(`10e. a save passed a teammate's words on, and the slate held others (${what})`, async (t) => {
+  const page = await open(t, 'EDIT', { room: true })
+  const { slate, server, sent } = page
+  clock(t)
+  Object.assign(page, { unanswered })
+  const { asked, stop } = watched(page); t.after(stop)
+  await heardOfB(page, 'B by Ana')
+  await pass(500)
+  if (came) sheSaved(server, 2, 'B by Ana')
+  server.slate.nodes.find((one) => one.options.id === 'b').options.text = 'B, stored'
+  const patch = savePatch(slate.saveBase, page.exported())
+  assert.deepEqual(patch.changed.map(({ id, paths }) => [id, paths]), [['b', ['options.text']]])
+  slate.savedAnswerAt = Date.now()
+  slate.notTaken([{ id: 'b', path: 'options.text', value: '"B, stored"' }], { ...patch, where: [{ id: 'b', path: 'options.text', was: ['"B"'] }] })
+  await pass(1000)
+  await meanwhile(page)
+  await pass(12000)
+  assert.deepEqual([textOf(page.exported(), 'b'), asked.length], [shows, asks])
+  // (nothing of it is told the room, and none of it is this person's to save)
+  assert.deepEqual([sent.filter((type) => type === 'onUndoneStays').length, savePatch(ownBase(page), page.exported()).changed.length], [0, saves])
+})
+/** The server's real save, on a slate in memory. `save(who, request)`; `core`: what an agent, an import and a restore save by */
+function realSaves(board) {
+  const get = (at, path) => path.split('.').reduce((v, k) => v?.[k], at)
+  const set = (at, path, value) => { const keys = path.split('.'); const last = keys.pop(); keys.reduce((v, k) => (v[k] ??= {}), at)[last] = value }
+  const match = (selector) => Object.entries(selector).every(([key, value]) => (get(board, key) ?? null) === (value ?? null))
+  const slates = {
+    findOne: async (selector) => (match(selector) ? copy(board) : null),
+    async updateOne(selector, update) {
+      if (!match(selector)) return { matchedCount: 0 }
+      for (const [path, value] of Object.entries(update.$set || {})) set(board, path, structuredClone(value))
+      for (const [path, value] of Object.entries(update.$inc || {})) set(board, path, (get(board, path) ?? 0) + value)
+      for (const [path, { $each, $slice }] of Object.entries(update.$push || {})) set(board, path, [...(get(board, path) || []), ...$each].slice($slice))
+      return { matchedCount: 1 }
+    },
+  }
+  const deps = {
+    slates, replaced, saveCore: createSlateSaveCore({ slates, events: { insertOne: async (row) => { log.push(row) } } }), denied: () => new Error('denied'),
+    access: { find: () => ({ toArray: async () => [{ slateId: board._id, type: 'unlisted', userId: null, accessKey: 'editkey', slateAccessPermissionId: 'EDIT' }] }) },
+    guestViews: { findOne: async () => ({ _id: 'receipt' }) }, isTeamAdmin: async () => false, rememberInvitedEdit: async () => {}, recordGuestEdit: async () => false, get now() { return Date.now() },
+  }
+  return { core: deps.saveCore, save: (who, request) => saveNativeSlate(deps, { _id: who, orgId: 'team', isAnonymous: false, teams: [{ orgId: 'team' }] }, copy(request)) }
+}
+/** Ben's page, in the room and watching it, saving through the server's real save. `theirs(who, text, from, more)`: a teammate's save of b, measured from `from`. */
+async function realPage(t) {
+  const page = await open(t, 'EDIT', { room: true })
+  const { slate, server, key } = page
+  clock(t)
+  const board = { _id: 's', ...copy(STORED), options: { ...copy(exportForSave(slate).options), isUnlisted: true }, nodes: copy(exportForSave(slate).nodes), orgId: 'team', revision: 1, recentTouches: [], lastSaved: new Date(0) }
+  Object.defineProperty(server, 'slate', { get: () => board, set() {} })
+  const { save, core } = realSaves(board)
+  const requests = []
+  const { callAsync } = meteor.Meteor
+  meteor.Meteor.callAsync = async (name, request) => { if (!request?.slate) return null; requests.push(request); return save('ben', { ...request, routeKey: STORED.shareId }) }
+  t.after(() => { meteor.Meteor.callAsync = callAsync })
+  slate.saveBase = saveBaseOf(board)
+  slate.readRevision = 1
+  slate.v2.collab.clientID = 5
+  const { asked, stop } = watched(page); t.after(stop)
+  const did = (id, change, type, data) => { change(slate.v2.nodes.one(id).options); const pkg = { type, data: data(slate.v2.nodes.one(id).options) }; editsOf(key).mine(pkg); drewChange(slate, pkg, true) }
+  return {
+    ...page, asked, core, save, board, requests, first: copy(board),
+    saves: () => saveSlate({ slate, routeKey: key, hasLocalEdit: true }),
+    moves: (id, x) => did(id, (o) => { o.xPos = x; if (o.x !== undefined) o.x = x }, 'onNodesMove', () => ({ nodes: [{ id, x, y: 40 }] })),
+    shapes: (id, shape) => did(id, (o) => { o.shape = shape }, 'onNodeShapeChanged', () => ({ id, shape })),
+    types: (id, more) => did(id, (o) => { o.text += more }, 'onNodeTextChanged', (o) => ({ id, text: o.text })),
+    theirs: (who, text, from = board, more = {}) => {
+      const now = copy(from); now.nodes.find((one) => one.options.id === 'b').options.text = text
+      return save(who, { slate: now, patch: savePatch(saveBaseOf(from), now), routeKey: STORED.shareId, fields: PAGE_FIELDS, roomTime: Date.now(), asksRevision: true, saveId: `${who}-${Date.now()}`, ...more })
+    },
+  }
+}
+// (offline-reviewer's case) The room keeps the last word said, the slate the last one saved. Ana's line to the server is away for a while.
+for (const late of [2000, 8000, 30000]) test(`10g. Cy and Ana write on b at once, his is stored and hers ${late / 1000} s later: a page that heard hers goes on showing it, and what is typed there goes onto it`, async (t) => {
+  const page = await realPage(t)
+  const { board, exported, requests } = page
+  await heardOfB(page, 'Ana')
+  await page.theirs('cy', 'Cy')
+  await pass(500)
+  page.moves('a', 77)
+  await page.saves()
+  assert.deepEqual([requests.length, textOf(board, 'b')], [1, 'Cy'])
+  const said = Date.now()
+  const seen = new Set()
+  while (Date.now() - said < late) { await pass(250); seen.add(textOf(exported(), 'b')) } // eslint-disable-line no-await-in-loop
+  await page.theirs('ana', 'Ana', page.first)
+  assert.equal(textOf(board, 'b'), 'Ana')
+  for (let i = 0; i < 60; i += 1) { await pass(250); seen.add(textOf(exported(), 'b')) } // eslint-disable-line no-await-in-loop
+  assert.deepEqual([...seen], ['Ana'], 'at no moment his')
+  page.types('b', '!')
+  await page.saves()
+  assert.deepEqual([textOf(exported(), 'b'), textOf(board, 'b')], ['Ana!', 'Ana!'])
+})
+test('10g. ... and where hers was stored first, and his went over it: his is drawn', async (t) => {
+  const page = await realPage(t)
+  await heardOfB(page, 'Ana')
+  await page.theirs('ana', 'Ana')
+  await page.theirs('cy', 'Cy')
+  page.moves('a', 77)
+  await page.saves()
+  assert.equal(textOf(page.exported(), 'b'), 'Ana')
+  await pass(8000)
+  assert.deepEqual([textOf(page.exported(), 'b'), textOf(page.board, 'b')], ['Cy', 'Cy'])
+})
+// What reaches the slate with nothing of the live room in it: the page keeps what it heard while it may still come, and asks five times in
+// all. The page that said it has closed by then and never saved it: what is stored is drawn, and nobody is told.
+const cores = (kind, source) => ({ core, board }) => core.save({ slateId: 's', actor: { kind, userId: 'cy' }, source, build: (current) => ({ set: { nodes: copy(current.nodes).map((one) => (one.options.id === 'b' ? { ...one, options: { ...one.options, text: 'Stored' } } : one)) } }) }).then(() => assert.equal(textOf(board, 'b'), 'Stored'))
+for (const [what, stores] of Object.entries({
+  'a page open since before this release': (page) => page.theirs('cy', 'Stored', page.board, { roomTime: undefined }),
+  'a page that says a time far ahead': (page) => page.theirs('cy', 'Stored', page.board, { roomTime: Date.now() * 2 }),
+  'somebody who says they heard her, and stored other words': (page) => page.theirs('cy', 'Stored', page.board, { roomTime: Date.now() + 1000 }),
+  'an agent': cores('agent', 'api'),
+  'an import': cores('person', 'import'),
+  'a recipe': cores('agent', 'recipe'),
+  'a version, from the server': cores('person', 'restore'),
+})) test(`10i. words stored by ${what}, and the one heard never comes: the page keeps the one heard for three minutes, then draws what is stored`, async (t) => {
+  const page = await realPage(t)
+  await heardOfB(page, 'Ana')
+  await stores(page)
+  page.moves('a', 77)
+  await page.saves()
+  await pass(180000)
+  assert.deepEqual([textOf(page.exported(), 'b'), page.asked.length], ['Ana', 4])
+  await pass(420000)
+  assert.deepEqual([textOf(page.exported(), 'b'), page.asked.length, page.requests.length], ['Stored', 5, 1])
+  await pass(600000)
+  assert.equal(page.asked.length, 5)
+  // (and what is typed there now goes onto the stored words)
+  page.types('b', '!')
+  await page.saves()
+  assert.equal(textOf(page.board, 'b'), 'Stored!')
+})
+for (const comes of [true, false]) test(`10o. the page that said a word is still in the room: it may save it yet, and is waited for ten minutes longer (${comes ? 'it does' : 'it never does'})`, async (t) => {
+  const page = await realPage(t)
+  const live = page.slate.v2.collab
+  live.getCollabUsers = () => [{ clientID: 77, userName: 'Ana' }]
+  await heardOfB(page, 'Ana')
+  await page.theirs('cy', 'Cy')
+  page.moves('a', 77)
+  await page.saves()
+  await pass(500000)
+  assert.equal(textOf(page.exported(), 'b'), 'Ana')
+  if (comes) await page.theirs('ana', 'Ana', page.first)
+  await pass(900000)
+  assert.deepEqual([textOf(page.exported(), 'b'), textOf(page.board, 'b')], comes ? ['Ana', 'Ana'] : ['Cy', 'Cy'])
+  const { length } = page.asked
+  assert.ok(length <= 10, `${length} questions`)
+  await pass(900000)
+  assert.equal(page.asked.length, length)
+})
+test('10p. ... and somebody has typed onto that word: it is theirs by now, saved with it, and nothing is drawn over it', async (t) => {
+  const page = await realPage(t)
+  await heardOfB(page, 'Ana')
+  await page.theirs('cy', 'Cy')
+  page.moves('a', 77)
+  await page.saves()
+  page.types('b', '!')
+  await page.saves()
+  await pass(900000)
+  assert.deepEqual([textOf(page.exported(), 'b'), textOf(page.board, 'b')], ['Ana!', 'Ana!'])
+})
+test('10i. ... and an agent\'s, after hers had come: the agent\'s are drawn', async (t) => {
+  const page = await realPage(t)
+  await heardOfB(page, 'Ana')
+  await page.theirs('ana', 'Ana')
+  await cores('agent', 'api')(page)
+  page.moves('a', 77)
+  await page.saves()
+  await pass(8000)
+  assert.equal(textOf(page.exported(), 'b'), 'Stored')
+})
+// (offline-reviewer's gap) her x is stored and Cy's word over it; before the page asks she says y, and x again, and her line is slow.
+test('10j. a word said again since is not taken for the one that came before', async (t) => {
+  const page = await realPage(t)
+  const { asked, exported } = page
+  await heardOfB(page, 'x'); await page.theirs('ana', 'x')
+  await page.theirs('cy', 'Cy')
+  page.moves('a', 77)
+  await page.saves()
+  await pass(3000)
+  await heardOfB(page, 'y'); await pass(300); await heardOfB(page, 'x')
+  await pass(12000)
+  assert.deepEqual([textOf(exported(), 'b'), asked.length > 0], ['x', true])
+  await page.theirs('ana', 'x')
+  await pass(300)
+  await page.theirs('cy', 'z')
+  await pass(300000)
+  assert.equal(textOf(exported(), 'b'), 'z')
+})
+test('10k. words typed on: the half that was heard is never stored by itself, the whole is, and drawn', async (t) => {
+  const page = await realPage(t)
+  await heardOfB(page, 'Ana wri')
+  await page.theirs('ana', 'Ana writes')
+  page.moves('a', 77)
+  await page.saves()
+  assert.equal(textOf(page.exported(), 'b'), 'Ana wri')
+  await pass(8000)
+  assert.deepEqual([textOf(page.exported(), 'b'), textOf(page.board, 'b')], ['Ana writes', 'Ana writes'])
+})
+test('10l. a page asleep for ten minutes: it asks as it wakes, and draws what is newer by then', async (t) => {
+  const page = await realPage(t)
+  await heardOfB(page, 'Ana')
+  await page.theirs('cy', 'Cy')
+  page.moves('a', 77)
+  await page.saves()
+  await pass(300)
+  await page.theirs('ana', 'Ana', page.first)
+  await page.theirs('cy', 'Cy, after her')
+  mock.timers.tick(600000)
+  await pass(1000)
+  assert.deepEqual([textOf(page.exported(), 'b'), page.asked.length], ['Cy, after her', 1])
+})
+// (round 968) Two move one note at once: hers, a moment older, is drawn over his here; her page has taken his, and that is what is stored.
+test('10n. an older change that crossed this person\'s newer one is drawn over it: the page asks for the newer, and shows it once it is stored', async (t) => {
+  const page = await realPage(t)
+  const { board, exported, slate } = page
+  const at = () => exported().nodes.find((one) => one.options.id === 'b').options.xPos
+  const before = Date.now()
+  await pass(250)
+  page.moves('b', 1002)
+  const hers = { type: 'onNodesMove', data: { nodes: [{ id: 'b', x: 1001, y: 40 }] }, clientID: 77, timestamp: before }
+  await slate.v2.collab.handleRemotePackage(hers); drewChange(slate, hers, false)
+  assert.equal(at(), 1001)
+  const now = copy(page.first); Object.assign(now.nodes.find((one) => one.options.id === 'b').options, { x: 1002, xPos: 1002 })
+  await page.save('ana', { slate: now, patch: savePatch(saveBaseOf(page.first), now), routeKey: STORED.shareId, fields: PAGE_FIELDS, roomTime: Date.now(), asksRevision: true, saveId: 'ana-place' })
+  await page.saves()
+  await pass(8000)
+  assert.deepEqual([at(), board.nodes.find((one) => one.options.id === 'b').options.xPos], [1002, 1002])
+})
+test('10n2. the same of a shape, which the room says by another name than the slate stores it under', async (t) => {
+  const page = await realPage(t)
+  const { board, exported, slate } = page
+  const shapeOf = (one) => one.options.shape ?? one.options.shapeHint
+  const at = () => shapeOf(exported().nodes.find((one) => one.options.id === 'b'))
+  const before = Date.now()
+  await pass(250)
+  page.shapes('b', 'ellipse')
+  const hers = { type: 'onNodeShapeChanged', data: { id: 'b', shape: 'diamond' }, clientID: 77, timestamp: before }
+  await slate.v2.collab.handleRemotePackage(hers); drewChange(slate, hers, false)
+  assert.equal(at(), 'diamond')
+  const now = copy(page.first); now.nodes.find((one) => one.options.id === 'b').options.shape = 'ellipse'
+  await page.save('ana', { slate: now, patch: savePatch(saveBaseOf(page.first), now), routeKey: STORED.shareId, fields: PAGE_FIELDS, roomTime: Date.now(), asksRevision: true, saveId: 'ana-shape' })
+  await page.saves()
+  await pass(8000)
+  assert.deepEqual([at(), shapeOf(board.nodes.find((one) => one.options.id === 'b'))], ['ellipse', 'ellipse'])
+})
+test('10m. twenty things to look at one after another are one look; and three hundred pages of a slate spread theirs', async (t) => {
+  const page = await realPage(t)
+  await heardOfB(page, 'Ana')
+  for (let i = 0; i < 20; i += 1) { await page.theirs('cy', `Cy ${i}`, page.board, { roomTime: undefined }); page.moves('a', 100 + i); await page.saves(); await pass(500) } // eslint-disable-line no-await-in-loop
+  await pass(600000)
+  assert.deepEqual([textOf(page.exported(), 'b'), page.asked.length <= 7], ['Cy 19', true], `${page.asked.length}`)
+  const { looksOnce } = await import('../web/app/imports/api/client/looksOnce.mjs')
+  const board = JSON.stringify({ options: {}, nodes: [note('b', 'Ana')] })
+  const at = []
+  const began = Date.now()
+  for (let i = 0; i < 300; i += 1) {
+    const looks = [{ id: 'b', path: 'options.text', value: '"Ana"', said: '"Ana"' }]
+    looksOnce({ exportJSON: () => board, saveBase: saveBaseOf(JSON.parse(board)) }, { more: () => looks.splice(0), heard: (all) => all.map((one) => ({ ...one, heard: 1 })), people: () => 300, stopped: () => false,
+      ask: async () => { at.push(Math.floor((Date.now() - began) / 1000)); return { now: [{ id: 'b', path: 'options.text', value: 'null' }] } } })
+  }
+  await pass(300000)
+  const most = Math.max(...Object.values(Object.groupBy(at, (second) => second)).map((all) => all.length))
+  assert.equal(at.length, 1500)
+  assert.ok(most <= 45, `${most} questions in one second`)
+})
+// (the lead's case) Ana wrote on b, took it back and wrote again; her third is on its way as Ben's page reads the slate again. Then he types there.
+test('10h. a teammate\'s third change of a note, not stored as the page was read again: what is typed after it goes onto her newest words', async (t) => {
+  const page = await realPage(t)
+  const { board, exported, link, server, key } = page
+  for (const text of ['B by Ana', 'B', 'B by Ana, again']) { await heardOfB(page, text); await pass(300) } // eslint-disable-line no-await-in-loop
+  link.role = 'read'; server.role = 'READ'; seatSays(key, 'read')
+  await pass(1000)
+  await page.theirs('ana', 'B by Ana'); await page.theirs('ana', 'B')
+  link.role = 'write'; server.role = 'EDIT'; seatSays(key, 'write')
+  await pass(3000)
+  assert.equal(textOf(exported(), 'b'), 'B by Ana, again')
+  await page.theirs('ana', 'B by Ana, again')
+  page.types('b', '!')
+  await page.saves()
+  await pass(20000)
+  assert.deepEqual([textOf(exported(), 'b'), textOf(board, 'b')], ['B by Ana, again!', 'B by Ana, again!'])
+})
+// (round 2933) The page's save base does not have a note a teammate just added, so nothing there said that it went.
+for (const [who, stays] of [['this person', false], ['a teammate', true]]) test(`10f. a teammate's new note, taken away by ${who} just before the right to edit went, and that right is back: ${stays ? 'it stays off the page, and that is not said for them' : 'it goes from the slate, too'}`, async (t) => {
+  const page = await open(t, 'EDIT', { room: true })
+  const { slate, server, seen, at, key, link } = page
+  clock(t)
+  const { stop } = watched(page); t.after(stop)
+  const added = note('n', 'New by Ana', 400)
+  const says = (pkg) => ({ clientID: 77, timestamp: Date.now(), ...pkg })
+  const live = slate.v2.collab
+  await live.handleRemotePackage(says({ type: 'onNodeAdded', data: { id: 'n', nodeOptions: added.options } }))
+  await pass(300)
+  assert.ok(page.exported().nodes.some((one) => one.options.id === 'n'))
+  server.slate.nodes.push(copy(added))
+  Object.assign(server.slate, { revision: 2, recentTouches: [{ revision: 2, properties: [['n', '*']], fields: [] }] })
+  const gone = says({ type: 'onNodeDeleted', data: { id: 'n' } })
+  if (stays) await live.handleRemotePackage(gone)
+  else { slate.v2.removeNode('n'); editsOf(key).mine({ type: 'onNodeDeleted', data: { id: 'n' } }) }
+  await pass(200)
+  assert.ok(!page.exported().nodes.some((one) => one.options.id === 'n'))
+  link.role = 'read'; server.role = 'READ'; seatSays(key, 'read')
+  await pass(1000)
+  link.role = 'write'; server.role = 'EDIT'; seatSays(key, 'write')
+  await pass(20000)
+  assert.deepEqual([seen.drawn, at.may], [1, true])
+  assert.deepEqual([page.exported(), server.slate].map(({ nodes }) => nodes.some((one) => one.options.id === 'n')), [false, stays])
+})
 test('11. notes that cannot be named one by one: the second drawing is of the page as it is by then', async (t) => {
   const page = await open(t, 'EDIT', { room: true })
   const { slate, server, seen, key, link } = page
@@ -750,4 +1167,99 @@ test('11. notes that cannot be named one by one: the second drawing is of the pa
   await pass(20000)
   assert.equal(seen.drawn, 2)
   assert.equal(textOf(page.exported(), 'b'), 'B by Ana, later')
+})
+
+// What is offered at a lost role is theirs, as it was then (owner's lead, 2026-12-28): never a note the board keeps back, nor what came after
+for (const how of ['by the live room', 'by an agent\'s run that is still being drawn']) test(`13. what arrives after the role is gone, ${how}, is in no copy, no download and not in Copy my words`, async (t) => {
+  const { copyOfWords } = await import('../web/app/imports/api/common/own-words.mjs')
+  const { waitingAsText } = await import('../web/app/imports/api/common/offline-slates.mjs')
+  const page = await open(t, 'EDIT')
+  const { slate, server, seen, key } = page
+  page.write('a', 'A by Ben')
+  slate.v2.nodes.one('c').editor.startInline()
+  document.querySelector('.sb-inline-editor').textContent = 'C, Ben is still writing'
+  // the server takes its time: meanwhile the slate goes on
+  let answerNow
+  server.wait = new Promise((resolve) => { answerNow = resolve })
+  server.role = 'READ'
+  seatSays(key, 'read')
+  await tick()
+  const room = how.startsWith('by the live')
+  await slate.v2.nodes.add(note('late', 'Late: the price is secret', 900).options)
+  slate.v2.nodes.one('b').options.text = 'Late: B reworded'
+  slate.v2.nodes.one('a').options.text = 'Late: A reworded'
+  slate.v2.nodes.one('a').options.link = { type: 'externalPage', data: 'https://late.example' }
+  if (room) {
+    editsOf(key).theirs({ type: 'onNodeAdded', data: { id: 'late', nodeOptions: { id: 'late', text: 'Late: the price is secret' } } })
+    for (const id of ['a', 'b']) editsOf(key).theirs({ type: 'onNodeTextChanged', data: { id, text: slate.v2.nodes.one(id).options.text } })
+  }
+  answerNow()
+  assert.ok(await settle(() => seen.told.length))
+  const [{ entries, writing, access }] = seen.told
+  assert.deepEqual([writing, access], ['C, Ben is still writing', 'read'])
+  const made = JSON.stringify(copyOfWords(entries, { id: 'n', shareId: 'n' })), file = waitingAsText(entries)
+  for (const [name, all] of [['the copy', made], ['the download', file]]) {
+    assert.match(all, /A by Ben/, name)
+    assert.match(all, /C, Ben is still writing/, name)
+    assert.doesNotMatch(all, /late/i, `${name}: ${all}`)
+  }
+  const notice = unsavedNotice('ended', { key, entries, access, writing })
+  assert.deepEqual([notice.main, notice.action.label, [notice.also, notice.more].map(({ label }) => label)], [true, 'Copy my words', ['Save a copy to My slates', 'Download']])
+  assert.equal(unsavedNotice('ended', { key, entries, access }).action.label, 'Save a copy to My slates', 'nobody was writing: as before')
+})
+
+test('words in a notice stay up whatever is said after it, until this opening of the slate can be edited again or they are closed', () => {
+  const entries = [{ slate: { options: {}, nodes: [note('a', 'only here', 0)] }, saveBase: saveBaseOf({ options: {}, nodes: [] }), at: 1 }]
+  const said = (...all) => all.reduce(nextNotice, { shown: { visible: false }, line: [] })
+  const texts = ({ shown, line }) => [shown, ...line].map((one) => one.text)
+  const of = (on) => (what, more) => unsavedNotice(what, { key: 'k', on, ...more })
+  const [first, later] = [of('k 1'), of('k 2')]
+  const ended = first('ended', { entries, access: 'read' }), refused = later('refused', { entries, why: 'part' })
+  assert.deepEqual([ended.holds, refused.holds, later('unmade', { entries, reason: 'No.' }).holds, first('back', { entries }).holds], [true, true, true, true])
+  assert.deepEqual(texts(said(ended, { visible: true, text: 'Link copied' })), ['You can now only view this slate.', 'Link copied'])
+  assert.deepEqual(texts(said(ended, first('ended', { entries, access: null }))), ['You no longer have access to this slate.'], 'the same words, said again: once')
+  assert.deepEqual(texts(said(ended, first('back', { saved: true }))), ['You can edit this slate again.'], 'their notes are saved: settled')
+  assert.deepEqual(texts(said(ended, later('back', { first: true }))), ['You can now only view this slate.', 'You can now edit this slate.'], 'another opening has not saved them')
+  assert.deepEqual(texts(said(ended, refused)).length, 2)
+  const card = first('back', { entries })
+  assert.deepEqual([texts(said(ended, card)).length, texts(said(ended, card, first('ended', { entries, access: 'read' }))).length], [1, 2], 'a card\'s words are in this notice alone: the next end of the right leaves them up')
+  assert.deepEqual(texts(said(refused, first('waiting', { kept: true }), first('saved'))), [refused.text, 'All changes saved.'], 'what is no longer so is not said later')
+})
+
+test('words held nowhere else in two notices: the browser asks before the page closes until both are answered', (t) => {
+  const on = new Set()
+  const { addEventListener, removeEventListener } = window
+  window.addEventListener = (type) => on.add(type)
+  window.removeEventListener = (type) => on.delete(type)
+  t.after(() => { Object.assign(window, { addEventListener, removeEventListener }) })
+  const entries = (text) => [{ slate: { options: {}, nodes: [note('a', text, 0)] }, saveBase: saveBaseOf({ options: {}, nodes: [] }), at: 1 }]
+  const asks = () => on.has('beforeunload')
+  const [ended, refused] = [unsavedNotice('ended', { key: 'k', entries: entries('one'), kept: false }), unsavedNotice('refused', { key: 'k', entries: entries('two'), kept: false })]
+  ended.onClose(); assert.equal(asks(), true, 'the second is still offered')
+  refused.onClose(); assert.equal(asks(), false)
+  unsavedNotice('ended', { key: 'k', entries: entries('one'), kept: false }); assert.equal(asks(), true)
+  unsavedNotice('back', { key: 'k', saved: true }); assert.equal(asks(), false, 'saved after all')
+})
+
+test('signed out before they are told: the words are still theirs, and the next one who signs in does not see them', async (t) => {
+  const was = { ...meteor.Meteor }
+  t.after(() => Object.assign(meteor.Meteor, { user: was.user, userId: was.userId }))
+  const here = (id, isAnonymous = false) => Object.assign(meteor.Meteor, { userId: () => id, user: () => (id ? { _id: id, isAnonymous } : null) })
+  const entries = [{ slate: { options: {}, nodes: [note('a', 'only here', 0)] }, saveBase: saveBaseOf({ options: {}, nodes: [] }), at: 1 }]
+  const ended = (key) => unsavedNotice('ended', { key, entries, kept: false })
+  const said = (...all) => all.reduce(nextNotice, { shown: { visible: false }, line: [] }).shown.visible
+  here('student-1'); rememberLoaded({ key: 'class', slate: { options: {}, nodes: [] } }); here(null)
+  assert.equal(ended('class').of, 'student-1')
+  assert.deepEqual([said({ by: 'student-1' }, ended('class')), said({ by: 'student-1' }, ended('class'), { by: 'student-2' })], [true, false])
+  here('student-2')
+  assert.equal(said({ by: 'student-2' }, ended('class')), false, 'told once the next one is here: not shown at all')
+  // signed out by themselves, and a guest came after them before it is told
+  const { cameBack, leavesHere } = await import('../web/app/imports/api/common/left-here.mjs')
+  leavesHere('student-1'); here('a-guest', true)
+  assert.equal(said({ by: 'nobody' }, { by: null }, ended('class')), false, 'nobody else is shown them')
+  cameBack('student-1')
+  assert.equal(said({ by: 'nobody' }, { by: null }, ended('class')), true, 'a session that only ended')
+  // a guest's own words go along with them into their account
+  here('guest', true); rememberLoaded({ key: 'guest', slate: { options: {}, nodes: [] } })
+  assert.equal(ended('guest').of, null)
 })

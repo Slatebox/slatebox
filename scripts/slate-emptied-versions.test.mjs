@@ -89,6 +89,7 @@ test('on a real MongoDB', { skip: mongoUnavailable() }, async (t) => {
     snapshots: {
       find: (query, { skip, limit }) => snapshots.find(query, { sort: { created: -1 }, skip, limit }).toArray(),
       count: (query) => snapshots.countDocuments(query), findOne: (query) => snapshots.findOne(query),
+      keep: (row) => snapshots.replaceOne({ _id: row._id }, row, { upsert: true }), drop: (_id) => snapshots.deleteOne({ _id }),
     },
   })
   const saveCore = world()
@@ -121,11 +122,7 @@ test('on a real MongoDB', { skip: mongoUnavailable() }, async (t) => {
     await assert.rejects(versions.list(manager, stored), { status: 403 })
     role.value = 'manager'
     for (const who of [owner, manager]) assert.deepEqual((await versions.list(who, stored)).versions.map((one) => one.notes), [3])
-    // (from outside the app nobody puts one of these back yet: open pages would not hear of it, and the notes would go again)
-    const before = await read(stored._id)
-    for (const who of [manager, { kind: 'agent', userId: manager.userId }]) await assert.rejects(versions.restore(who, stored, { versionId: row._id }), { status: 409, code: 'put_back_in_the_app' }) // eslint-disable-line no-await-in-loop
-    assert.deepEqual(await read(stored._id), before)
-    assert.equal((await versions.restore(manager, stored, { versionId: row._id, emptied: true })).notes, 3)
+    assert.equal((await versions.restore(manager, stored, { versionId: row._id })).notes, 3)
     assert.deepEqual(await texts('plain'), ['one', 'two', 'three'])
     assert.equal((await read('plain')).options.isPublic, true)
   })
@@ -170,9 +167,10 @@ test('on a real MongoDB', { skip: mongoUnavailable() }, async (t) => {
     const stored = await read('board')
     const { versions: list } = await versions.list(owner, stored)
     assert.deepEqual(list.map((one) => one.notes), [3], 'not the one an undo kept')
-    await versions.restore(owner, stored, { versionId: list[0].versionId, emptied: true })
+    await versions.restore(owner, stored, { versionId: list[0].versionId })
     const after = await read('board')
     assert.deepEqual([await texts('board'), after.creative, after.options.name], [['one', 'two', 'later'], moved, 'Renamed'])
+    assert.equal(await snapshots.countDocuments({ slateId: 'board', kept: 'before' }), 0, 'nothing was replaced, and nobody could open it')
     await assert.rejects(versions.restore(owner, after, { versionId: 'undo' }), { status: 404 })
   })
 
@@ -214,7 +212,7 @@ test('on a real MongoDB', { skip: mongoUnavailable() }, async (t) => {
     assert.equal(await kept, true)
     const rows = await snapshots.find({ slateId: 'burst' }).toArray()
     assert.deepEqual([rows.length, rows[0].gone.length, rows[0].created.valueOf()], [1, 201, clock - 5000])
-    await versions.restore(owner, await read('burst'), { versionId: rows[0]._id, emptied: true })
+    await versions.restore(owner, await read('burst'), { versionId: rows[0]._id })
     assert.equal((await read('burst')).nodes.length, 201)
     // half of them, and the other half right after: all of them
     await make('halves', many(10))
@@ -255,7 +253,7 @@ test('on a real MongoDB', { skip: mongoUnavailable() }, async (t) => {
       // (n6 was deleted by hand afterwards: it stays away)
       await slates.updateOne({ _id: id }, { $set: { nodes: newer, 'options.name': 'Renamed', ...(creative && { creative }) } })
       const [row] = await snapshots.find({ slateId: id }).toArray()
-      await versions.restore(owner, await read(id), { versionId: row._id, emptied: true })
+      await versions.restore(owner, await read(id), { versionId: row._id })
       const after = await read(id)
       assert.deepEqual(after.nodes.map((one) => one.options.id).sort(), notes.map((one) => one.options.id).filter((one) => one !== 'n6').sort(), id)
       assert.deepEqual(after.nodes.filter((one) => newer.some((each) => each.options.id === one.options.id)), newer, id)
@@ -280,7 +278,7 @@ test('on a real MongoDB', { skip: mongoUnavailable() }, async (t) => {
     await kept
     const row = await snapshots.findOne({ slateId: 'room' })
     assert.doesNotMatch(row.snapshot, /Ann/)
-    await versions.restore(owner, await read('room'), { versionId: row._id, emptied: true })
+    await versions.restore(owner, await read('room'), { versionId: row._id })
     assert.deepEqual(await texts('room'), ['one', 'Ann: yes'])
   })
 
@@ -335,8 +333,6 @@ test('the app keeps through its one save core, and its Versions panel reads the 
   const source = (path) => readFileSync(new URL(`../web/app/${path}`, import.meta.url), 'utf8')
   assert.match(source('server/slate-save.js'), /const logSlateWrite = \(change\) => \{[^}]*?\n {2}keepEmptied\(change\)\n/)
   assert.equal(source('server/slate-save.js').match(/onWrite: logSlateWrite,/g).length, 2)
-  assert.match(source('server/methods/slates.js'), /versionsSeenBy\(user\._id, opts\.slateId, hasWorkshop\(slate\), emptied\)/)
+  assert.match(source('server/methods/slates.js'), /all \? versionsOf\(user\._id, opts\.slateId, board, emptied\)/)
   assert.match(source('imports/ui/components/slate/SlateSnapshots.jsx'), /canRestore=\{manage && !board\}/)
-  // an editor who doesn't look after the slate is answered [], which has no list in it
-  assert.match(source('imports/ui/components/slate/SlateSnapshots.jsx'), /const allSnaps = getSnaps\.snaps \?\? \[\]/)
 })

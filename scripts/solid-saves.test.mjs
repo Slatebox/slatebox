@@ -136,6 +136,34 @@ test('which marker a patch leaves', () => {
   ]) assert.deepEqual(undoMarker(stored, own, 's1'), left, JSON.stringify([stored, own]))
 })
 
+test('a save of which nothing is taken leaves the marker: the slate is as it was', () => {
+  const restored = { id: 's1', t: 55, c: 0, k: 'restored_55', all: 55 }
+  for (const [stored, own, idle, left] of [
+    [R2, null, true, R2], [R2, null, false, null], [R2, R1, true, R2], [R2, R1, false, null], [null, null, true, null], [restored, R1, true, restored], [R1, R2, true, R2],
+  ]) assert.deepEqual(undoMarker(stored, own, 's1', { idle }), left, JSON.stringify([stored, own, idle]))
+})
+
+test('... a page closed before it heard of an undo, saved late: its teammate\'s older words are not taken, and the undo\'s marker stays', async () => {
+  const note = (id, text) => ({ options: { id, text, xPos: 0, yPos: 0 }, relationships: { associations: [] } })
+  const { open, stored, send } = await world({ nodes: [note('a', 'one'), note('b', 'two')] })
+  const says = (page, more) => send(clone({ slate: { ...page.slate, shareId: 'share1' }, fields: PAGE_FIELDS, patch: { ...savePatch(page.base, page.slate, []), ...more } }))
+  const [ana, late] = [open(), open()]
+  ana.note('b').options.text = 'Ana'
+  await ana.save()
+  late.note('b').options.text = 'Ana'
+  ana.note('b').options.text = 'two'
+  ana.slate.options.collabBaseline = R2
+  await ana.save()
+  assert.deepEqual(stored().options.collabBaseline, R2)
+  const where = [{ id: 'b', path: 'options.text', was: ['"nothing it holds"'], unnamed: true }]
+  await says(late, { theirs: true, where })
+  assert.deepEqual([stored().nodes.map((one) => one.options.text), stored().options.collabBaseline], [['one', 'two'], R2])
+  // (what it does change is a slate as it was before the undo: the marker goes)
+  late.note('a').options.text = 'mine'
+  await says(late, { where })
+  assert.deepEqual([stored().nodes.map((one) => one.options.text), stored().options.collabBaseline], [['mine', 'two'], null])
+})
+
 test('one rule for both kinds of page and both kinds of marker', () => {
   const now = 1000
   const all = { id: 's1', t: 55, c: 0, k: 'restored_55', all: 55, seen: 40 }
@@ -308,12 +336,12 @@ test('the page says what it keeps and which undo it has seen, in every save', ()
   assert.match(source, /fields: PAGE_FIELDS,/)
   assert.deepEqual(savePatch(saveBaseOf({ options: { collabBaseline: R1 }, nodes: [] }), { options: { collabBaseline: R1 }, nodes: [] }).marker, R1, 'changed or not')
   assert.match(source, /\.\.\.\(heard && \{ heard \}\),/)
-  assert.match(source, /drawnOn\(slate\)\?\.saved\(upTo \?\? 0, result\?\.behind\)/)
+  assert.match(source, /drawnOn\(slate\)\?\.saved\(upTo \?\? 0, result\?\.behind, leftOut\)/)
   const canvas = readFileSync(new URL('../web/app/imports/ui/pages/Canvas.jsx', import.meta.url), 'utf8')
   for (const [event, own] of [['onSlateChanged', true], ['onCollaboration', false]]) assert.match(canvas, new RegExp(`${event}: async \\(pkg[^]*?drewChange\\(slate\\.current, pkg, ${own}\\)`))
   // and a page that opens the slate writes later than its room had gone
   assert.match(readFileSync(new URL('../web/app/imports/api/client/createSlate.js', import.meta.url), 'utf8'), /collab\?\.sawTime\?\.\(loaded\.roomTime\)/)
-  assert.match(source, /roomTime: engine\.collab\?\.roomTime\?\.\(\)/)
+  assert.match(source, /roomTime: roomTimeOf\(slate\)/)
 })
 
 // ---------- new notes, versions, styles ----------
@@ -332,7 +360,7 @@ test('a version put back has its own real size and 3D fields, or none, and nothi
     const w = await world({ options: { space3d: SIZE, collabBaseline: R1 }, nodes: [note('hole', HOLE), note('b', HOLE)] })
     const version = { options: { id: 's1', name: 'Then', collabBaseline: R2, ...(size && { space3d: size }) }, nodes: [note('hole'), note('b', { solidThickness: 9 })] }
     const versions = createSlateVersions({
-      snapshots: { findOne: async () => ({ _id: 'v1', snapshot: JSON.stringify(version), created: new Date() }) },
+      snapshots: { keep: async () => {}, drop: async () => {}, findOne: async () => ({ _id: 'v1', snapshot: JSON.stringify(version), created: new Date() }) },
       projectRoleOf: async () => null, projectCan: () => false, saveCore: w.saveCore, now: () => 1000,
     })
     const open = w.open()
@@ -348,7 +376,7 @@ test('a version put back has its own real size and 3D fields, or none, and nothi
   }
   // a slate that never had a real size gains no key for one
   const w = await world({ nodes: [note('a')] })
-  const versions = createSlateVersions({ snapshots: { findOne: async () => ({ _id: 'v1', snapshot: JSON.stringify({ options: {}, nodes: [note('a')] }) }) }, projectRoleOf: async () => null, projectCan: () => false, saveCore: w.saveCore })
+  const versions = createSlateVersions({ snapshots: { keep: async () => {}, drop: async () => {}, findOne: async () => ({ _id: 'v1', snapshot: JSON.stringify({ options: {}, nodes: [note('a')] }) }) }, projectRoleOf: async () => null, projectCan: () => false, saveCore: w.saveCore })
   await versions.restore({ kind: 'person', userId: 'owner' }, clone(w.stored()), { versionId: 'v1' })
   assert.equal('space3d' in w.stored().options, false)
 })
@@ -357,7 +385,7 @@ test('a slate knows how far its room went from what its pages save, and a versio
   const w = await world({ nodes: [note('a')] })
   const restore = async (now) => {
     const versions = createSlateVersions({
-      snapshots: { findOne: async () => ({ _id: 'v1', snapshot: JSON.stringify({ options: {}, nodes: [note('a')] }), created: new Date() }) },
+      snapshots: { keep: async () => {}, drop: async () => {}, findOne: async () => ({ _id: 'v1', snapshot: JSON.stringify({ options: {}, nodes: [note('a')] }), created: new Date() }) },
       projectRoleOf: async () => null, projectCan: () => false, saveCore: w.saveCore, now: () => now,
     })
     await versions.restore({ kind: 'person', userId: 'owner' }, clone(w.stored()), { versionId: 'v1' })
@@ -420,7 +448,7 @@ test('a page open since before a restore stores what its person does, and none o
     }
     await mate.save()
     const versions = createSlateVersions({
-      snapshots: { findOne: async () => ({ _id: 'v1', snapshot: JSON.stringify({ options: { name: 'Then' }, nodes: ['a', 'b', 'c'].map((id) => note(id, { text: `${id} then` })) }), created: new Date() }) },
+      snapshots: { keep: async () => {}, drop: async () => {}, findOne: async () => ({ _id: 'v1', snapshot: JSON.stringify({ options: { name: 'Then' }, nodes: ['a', 'b', 'c'].map((id) => note(id, { text: `${id} then` })) }), created: new Date() }) },
       projectRoleOf: async () => null, projectCan: () => false, saveCore: w.saveCore,
     })
     await versions.restore({ kind: 'person', userId: 'owner' }, clone(w.stored()), { versionId: 'v1' })
@@ -448,7 +476,7 @@ test('a page open since before a restore stores what its person does, and none o
 
 /** An earlier version of w's slate put back: these notes and options. */
 const putBack = async (w, version) => createSlateVersions({
-  snapshots: { findOne: async () => ({ _id: 'v1', snapshot: JSON.stringify(version), created: new Date() }) }, projectRoleOf: async () => null, projectCan: () => false, saveCore: w.saveCore,
+  snapshots: { keep: async () => {}, drop: async () => {}, findOne: async () => ({ _id: 'v1', snapshot: JSON.stringify(version), created: new Date() }) }, projectRoleOf: async () => null, projectCan: () => false, saveCore: w.saveCore,
 }).restore({ kind: 'person', userId: 'owner' }, clone(w.stored()), { versionId: 'v1' })
 
 // One person's change of note a or of the slate: what it sets on a screen, and as the room and the page's follower have it.
@@ -567,7 +595,7 @@ test('such a page\'s own undo, redo and style are stored, for what they changed 
     page.note('d').options.text = 'by a teammate'
     page.follow.theirs({ type: 'onNodeTextChanged', data: { id: 'd' } })
     const versions = createSlateVersions({
-      snapshots: { findOne: async () => ({ _id: 'v1', snapshot: JSON.stringify({ options: { name: 'Then' }, nodes: ids.map((id) => note(id, { text: then[id] })) }), created: new Date() }) },
+      snapshots: { keep: async () => {}, drop: async () => {}, findOne: async () => ({ _id: 'v1', snapshot: JSON.stringify({ options: { name: 'Then' }, nodes: ids.map((id) => note(id, { text: then[id] })) }), created: new Date() }) },
       projectRoleOf: async () => null, projectCan: () => false, saveCore: w.saveCore,
     })
     await versions.restore({ kind: 'person', userId: 'owner' }, clone(w.stored()), { versionId: 'v1' })
@@ -636,7 +664,7 @@ test('a note moved or sized by such a page is in the store as its person has it,
   page.follow.mine({ type: 'onNodesMove', data: { nodes: [{ id: 'a' }] } })
   await page.save()
   const versions = createSlateVersions({
-    snapshots: { findOne: async () => ({ _id: 'v1', snapshot: JSON.stringify({ options: {}, nodes: ['a', 'b'].map((id) => note(id, { xPos: 10, yPos: 80 })) }), created: new Date() }) },
+    snapshots: { keep: async () => {}, drop: async () => {}, findOne: async () => ({ _id: 'v1', snapshot: JSON.stringify({ options: {}, nodes: ['a', 'b'].map((id) => note(id, { xPos: 10, yPos: 80 })) }), created: new Date() }) },
     projectRoleOf: async () => null, projectCan: () => false, saveCore: w.saveCore,
   })
   await versions.restore({ kind: 'person', userId: 'owner' }, clone(w.stored()), { versionId: 'v1' })

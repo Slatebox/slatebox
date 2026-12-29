@@ -18,38 +18,44 @@ import IconButton from '@mui/material/IconButton'
 import DialogContent from '@mui/material/DialogContent'
 import Dialog from '@mui/material/Dialog'
 import Alert from '@mui/material/Alert'
+import CircularProgress from '@mui/material/CircularProgress'
 import Skeleton from '@mui/material/Skeleton'
 import Tab from '@mui/material/Tab'
 import Tabs from '@mui/material/Tabs'
 import { useAtomValue, useSetAtom } from 'jotai'
+import ReplacedWords from './ReplacedWords'
 import SignedOffVersions from './SignedOffVersions'
 import BoardChanges, { readBoardChanges } from './BoardChanges'
-import { signOffCount, signOffDialog } from '../../jotai/atoms'
+import { globalMessage, signOffCount, signOffDialog } from '../../jotai/atoms'
 import { Slatebox } from 'slateboxjs'
 import '../../../api/client/stickyShape'
 import CONSTANTS from '../../../api/common/constants'
 import { followWebLink } from '../../../api/common/web-link.mjs'
-import { mirrorLoadedOptions, versionOnto } from '../../../api/client/slate-load-slices.mjs'
-import { cardIds, comingBack, holdsNoNotes, notesPutBack, withAnswersOf, withQuestionsOf } from '../../../api/common/notes-back.mjs'
-import { exportForSave } from '../../../api/client/saveSlateLite'
-import { replaceInOwnStep } from '../../../api/client/replaceSlate.mjs'
+import { mirrorLoadedOptions } from '../../../api/client/slate-load-slices.mjs'
+import { failedWords, putBack, replacedNotice, restoreDoor } from '../../../api/client/putBack.mjs'
+import { REPLACED_WORDS, noteWith } from '../../../api/common/replaced-words.mjs'
+import { DRAWING_LEFT, exportForSave, readVersion } from '../../../api/client/saveSlateLite'
+import { cardIds, comingBack, holdsNoNotes, notesPutBack, withAnswersOf } from '../../../api/common/notes-back.mjs'
 
 export default function SlateSnapshots({
   open,
   slate,
   onDialogClosed,
   onRestored,
-  mayEdit,
+  save,
+  projectKey = null,
   manage = false,
   // the workshops of a slate with a board, as far as the page has them: its only versions are those kept before notes went
   boards = null,
   canReview = false,
   // shows a card on the canvas by its note's id
   onShowCard = () => {},
+  putWordsBack = null,
 }) {
-  // Versions: the signed-off versions (everyone who can open the slate), and the versions kept in the last three days,
-  // when this person undid or redid and before a save took all or most of the notes away (the slate's owner and its
-  // project's managers, who can restore them).
+  // Versions: the signed-off versions (everyone who can open the slate), and the versions kept in the last three days: when
+  // this person undid or redid (the slate's owner and its project's managers), and the slate as it was right before each
+  // restore of theirs (whoever may edit it), words of theirs that a teammate's save went over (`words`), and the slate before a
+  // save took all or most of its notes away (whoever looks after the slate).
   const [tab, setTab] = React.useState('signed')
   const openSignOff = useSetAtom(signOffDialog)
   const reloadKey = useAtomValue(signOffCount)
@@ -57,13 +63,25 @@ export default function SlateSnapshots({
   const [isLoading, setLoading] = React.useState(true)
   const [snapshots, setSnapshots] = React.useState([])
   const [totalSnaps, setTotalSnaps] = React.useState(0)
+  const [snapPage, setSnapPage] = React.useState(0)
+  const [failed, setFailed] = React.useState('')
+  const [waits, setWaits] = React.useState(false)
+  const tell = useSetAtom(globalMessage)
+  const place = React.useRef(null) // (a new one each time the panel or its tab is opened)
+  useEffect(() => {
+    place.current = {}
+    return () => { place.current = null }
+  }, [open, tab])
+  const door = React.useRef(null)
+  door.current ??= restoreDoor({ waits: setWaits, where: () => place.current, tell })
+  const [words, setWords] = React.useState([])
   // whether this person is told of versions kept before the notes went (server/slate-versions/emptied-for.mjs); on a slate with a
   // board there are no others
   const [emptied, setEmptied] = React.useState(false)
   // whether the slate has a board, and its cards, as the server says it
   const [held, setHeld] = React.useState({ board: false, cards: [] })
   const board = Boolean(boards) || held.board
-  const recent = manage && (emptied || !board)
+  const recent = board ? manage && emptied : manage || totalSnaps > 0 || words.length > 0
   // who changed what on its boards ({ changes, total }): read each time the window opens, null for who may not read it
   const [changed, setChanged] = React.useState(null)
   // (asked anew when this person's team changes with the window open: who left it reads none of it)
@@ -78,29 +96,30 @@ export default function SlateSnapshots({
   const shown = (tab === 'recent' && !recent) || (tab === 'changes' && !changed) ? 'signed' : tab
   // how many notes each version kept before notes went brings back, counted as the list arrives
   const [counts, setCounts] = React.useState({})
-  const [snapPage, setSnapPage] = React.useState(0)
-  const [failed, setFailed] = React.useState('')
-  const restoring = React.useRef(false)
 
   async function get() {
-    if (open && manage) {
+    if (open) {
       const getSnaps = await Meteor.callAsync(
         CONSTANTS.methods.slates.getSnapshots,
         {
           slateId: slate?.options.id,
           skip: snapPage * snapsPerPage,
           limit: snapsPerPage,
+          ...(projectKey && { projectKey }),
         }
       )
+      // (someone who may only read is answered with nothing)
       setTotalSnaps(getSnaps.count ?? 0)
+      const allSnaps = getSnaps.snaps ?? []
+      setWords(getSnaps.words ?? [])
       setEmptied(getSnaps.emptied === true)
       setHeld({ board: getSnaps.board === true, cards: getSnaps.cards ?? [] })
-      const allSnaps = getSnaps.snaps ?? [] // (somebody who may only edit is given none)
-      setLoading(false)
       setCounts(countsOf(allSnaps, cardsOn(getSnaps.cards ?? [])))
+      setLoading(false)
       setSnapshots(allSnaps)
     } else {
       setSnapshots([])
+      setWords([])
     }
   }
 
@@ -166,38 +185,31 @@ export default function SlateSnapshots({
     )
   }
 
-  // One step of this person's own, as a style is: here, in the room for everyone who has the slate open, and in the next save.
-  // One at a time: true once it is drawn, false for a click while another is under way. The server is asked first whether they
-  // may still edit the slate: a version drawn without that would stand on this page alone.
-  const restore = async (doc, more) => {
-    if (restoring.current) return false
-    restoring.current = true
-    try {
-      // (asked once: a connection lost meanwhile is an answer too, never a version drawn minutes later)
-      const may = Meteor.status().connected ? await mayEdit().catch((error) => { if (error?.error !== 'invocation-failed') throw error; return null }) : null
-      if (may === null) throw new Error('You are offline. Restore this version once you are back online.')
-      if (!may) throw new Error('You can no longer edit this slate, so the version was not restored.')
-      await replaceInOwnStep(slate.v2, doc(), 'restored', [], more)
-      slate.restored = true // (once it is drawn: its save, a moment later, says what could not be kept: saveSlateLite.js)
-      mirrorLoadedOptions(slate, slate.v2)
-      onRestored()
-      return true
-    } finally {
-      restoring.current = false
-    }
-  }
-  // (kept before notes went: those come back, and nothing that stands is touched)
+  // `read` gives the version's own slate: a signed-off one is read from the server first, and that may fail too.
+  const restore = (which, read) => door.current(async () => {
+    const json = await read()
+    const answer = await putBack(slate, {
+      which,
+      version: JSON.parse(json),
+      save,
+      // (asked once: a connection lost meanwhile is an answer too, never a version put back minutes later)
+      send: (input) => Meteor.applyAsync('versions.putBack', [input, projectKey ? { projectKey } : {}], { noRetry: true, returnServerResultPromise: true }),
+      behind: (all) => readVersion(slate, all),
+      exported: () => exportForSave(slate),
+      connected: () => Meteor.status().connected,
+      newId: () => Random.id(32),
+    })
+    if (answer.warnings?.length) window.dispatchEvent(new CustomEvent(DRAWING_LEFT, { detail: answer.warnings[0] }))
+    mirrorLoadedOptions(slate, slate.v2)
+    onRestored(replacedNotice(answer))
+  })
+  // What the slate holds with the version put back, as the server makes it (server/slate-versions/core.mjs).
   const cardsOn = (theirs) => new Set([...theirs, ...cardIds(boards ?? [])])
   const cards = () => cardsOn(held.cards)
   const docOf = ({ snapshot, kept, gone }) => {
-    const now = exportForSave(slate)
-    if (kept === 'emptied') return { ...now, nodes: notesPutBack(now.nodes, JSON.parse(snapshot).nodes, gone ?? [], cards()) }
-    const doc = versionOnto(slate, snapshot)
-    return { ...doc, nodes: withAnswersOf(now.nodes, doc.nodes) }
-  }
-  const signedDocOf = (json) => {
-    const doc = versionOnto(slate, json)
-    return { ...doc, nodes: withQuestionsOf(exportForSave(slate).nodes, doc.nodes) }
+    const [now, version] = [exportForSave(slate), JSON.parse(snapshot)]
+    if (kept === 'emptied') return { ...now, nodes: notesPutBack(now.nodes, version.nodes, gone ?? [], cards()) }
+    return { ...version, nodes: withAnswersOf(now.nodes, version.nodes) }
   }
   /** What a version kept before notes went says of itself: how many of them come back. */
   const countOf = ({ snapshot, gone }, onBoards = cards()) => comingBack(exportForSave(slate).nodes, JSON.parse(snapshot).nodes, gone ?? [], onBoards).length
@@ -215,15 +227,40 @@ export default function SlateSnapshots({
   }
   const restoreRecent = async (version) => {
     setFailed('')
-    const emptiedOne = version.kept === 'emptied'
-    if (!emptiedOne && nothingIn(version)) return
+    if (version.kept !== 'emptied' && nothingIn(version)) return
     try {
       // (a teammate may have put them back since the list came)
-      if (emptiedOne && !countOf(version)) { setCounts((had) => ({ ...had, [version._id]: 0 })); return }
-      await restore(() => docOf(version), emptiedOne ? { notesBack: true } : {})
+      if (version.kept === 'emptied' && !countOf(version)) { setCounts((had) => ({ ...had, [version._id]: 0 })); return }
+      await restore({ versionId: version._id }, () => JSON.stringify(docOf(version)))
     } catch (error) {
-      setFailed(error.reason || error.message || 'This version could not be restored. Reload the page and try again.')
+      setFailed(failedWords(error))
     }
+  }
+
+  // The slate as it was right before words of theirs went, read when it is asked for.
+  const versionOf = async ({ _id }) => {
+    const { version } = await Meteor.callAsync(CONSTANTS.methods.slates.getSnapshots, { slateId: slate?.options.id, versionId: _id, ...(projectKey && { projectKey }) })
+    if (!version) throw new Error(REPLACED_WORDS.notRead)
+    return version.snapshot
+  }
+  const restoreWhole = async (row) => {
+    setFailed('')
+    try {
+      await restore({ versionId: row._id }, () => versionOf(row))
+    } catch (error) {
+      setFailed(failedWords(error))
+    }
+  }
+  // One of these texts into its note again. The panel closes: nothing is drawn on the slate while it is open.
+  const putBackWords = async (row, word) => {
+    const onSlate = (slate?.nodes?.allNodes ?? []).some((note) => note.options.id === word.id)
+    let note = null
+    try { note = noteWith(word, onSlate, onSlate ? null : JSON.parse(await versionOf(row))) } catch { return REPLACED_WORDS.notRead }
+    if (!note || !putWordsBack) return REPLACED_WORDS.gone
+    const cannot = () => tell({ visible: true, severity: 'warning', autoHide: 12000, text: REPLACED_WORDS.notNow })
+    if (!putWordsBack([note], () => tell({ visible: true, severity: 'success', autoHide: 12000, text: REPLACED_WORDS.back }), cannot)) return REPLACED_WORDS.notNow
+    closeSlateSnapshots()
+    return null
   }
 
   const closeSlateSnapshots = () => {
@@ -236,9 +273,8 @@ export default function SlateSnapshots({
   const aboutTab = () => {
     if (shown === 'changes') return 'Who changed what on the board in the last 30 days. Press a change to see its card.'
     if (shown === 'signed') return 'Versions someone reviewed and signed off. Free for everyone.'
-    if (!emptied) return 'A version is kept when you undo or redo, for three days. Click one to go back to it: changes made since are lost.'
     if (board) return 'A version is kept when all or most of the notes beside the board are removed at once, for three days. Click one to put those notes back.'
-    return 'A version is kept for three days when you undo or redo: click one to go back to it, and changes made since are lost. One is also kept when all or most of the notes are removed at once: click it to put those notes back.'
+    return `A version is kept for three days when you undo, redo or restore. Click one to go back to it: the slate as it is now is kept here too.${emptied ? ' One is also kept when all or most of the notes are removed at once: click it to put those notes back.' : ''}`
   }
 
   const DialogTitle = (props) => {
@@ -296,21 +332,24 @@ export default function SlateSnapshots({
             {changed && <Tab value="changes" label="Changes" />}
           </Tabs>
         )}
+        {waits && <Alert severity="info" role="status" icon={<CircularProgress size={20} />} sx={{ mx: 3, my: 2 }}>Restoring this version…</Alert>}
         {shown === 'changes' && <BoardChanges shareId={slate.shareId} first={changed} onRefused={() => setChanged(null)} onShow={(noteId) => { closeSlateSnapshots(); onShowCard(noteId) }} />}
         {shown === 'signed' && (
           <SignedOffVersions
+            busy={waits}
             open={open}
             shareId={slate?.shareId}
             canRestore={manage && !board}
             reloadKey={reloadKey}
-            onRestore={(json) => restore(() => signedDocOf(json))}
+            onRestore={restore}
             onMarkReviewed={canReview ? () => openSignOff('review') : undefined}
           />
         )}
         {shown === 'recent' && (
         <Container component="main" sx={{ margin: '5px' }}>
           {failed && <Alert severity="error" sx={{ mb: 2 }}>{failed}</Alert>}
-          {!isLoading && snapshots.length === 0 ? (
+          <ReplacedWords rows={words} busy={waits} onPut={putBackWords} onWhole={restoreWhole} />
+          {!isLoading && snapshots.length === 0 ? words.length === 0 && ( // eslint-disable-line no-nested-ternary
             <Box p={2} m={2}>
               No recent versions yet
             </Box>
@@ -335,7 +374,7 @@ export default function SlateSnapshots({
                     <ImageListItem
                       key={ssnap._id}
                       aria-disabled={nothingIn(ssnap) || undefined}
-                      sx={{ cursor: nothingIn(ssnap) ? 'default' : 'pointer', overflow: 'hidden' }}
+                      sx={{ cursor: waits ? 'progress' : nothingIn(ssnap) ? 'default' : 'pointer', overflow: 'hidden' }} // eslint-disable-line no-nested-ternary
                     >
                       <SlateSnap
                         off={nothingIn(ssnap)}

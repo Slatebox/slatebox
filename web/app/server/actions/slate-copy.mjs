@@ -21,7 +21,7 @@ const explained = (slate) => slateBoards(slate).some((board) => holdsExplanation
 // `projectId` (the project the source sits in) is the source's: a copy goes where its maker puts it.
 // So is who had the source before (`formerOwnerId`), or whom it is held for (roster/held-slates.mjs): a copy is its maker's.
 // Whose class its words are from (`classCopyFrom`) is told anew for the copy (classroom/outside-search.mjs copyMark).
-export const sourceOnly = ['_id', 'shareId', 'userId', 'orgId', 'created', 'lastSaved', 'revision', 'recentTouches', 'solidGone', 'roomTime',
+export const sourceOnly = ['_id', 'shareId', 'userId', 'orgId', 'created', 'lastSaved', 'revision', 'recentTouches', 'solidGone', 'roomTime', 'emptySaves',
   'sharingRevision', 'nativeConversationRevision', 'lastNativeCanvasProposal', 'livePresentation', 'archivedDate', 'library', 'projectId',
   'formerOwnerId', 'heldOwnerId', 'held', 'wentWithClass', 'classCopyFrom']
 // The source's own sharing and search fields, and what belongs to its author's work on it: their own

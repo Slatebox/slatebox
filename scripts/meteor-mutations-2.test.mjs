@@ -22,7 +22,7 @@ const MUTATIONS = [
   ['guest-id', 'server/methods/collaborators.js', 'visitor: guestIdOf(id, guestSecret) ?? undefined,', 'visitor: text(id),'],
   ['guest-id', 'imports/api/client/saveSlateLite.js', "|| !await letInAgain({ slateId: slate.options.id, guestCollaboratorId, guestSecret })) throw error", ') throw error'],
   // a sign-off: what its answer names, and a record from before a slate's place stood beside its content
-  ['panel-restore', 'imports/api/client/slate-load-slices.mjs', '!MAKERS_WORDS.includes(key) && ', ''],
+  ['restore-by-person', 'server/slate-versions/core.mjs', ' || (whole && MAKERS_WORDS.includes(key))', ''],
   // relay-seats: each field a way of losing access shows in, and what is told when it does
   ['relay-seats', 'server/common/relay-seat-prints.mjs', "find('slateAccess', 'slateId', slateIds, GRANT)", '[]'],
   ['relay-seats', 'server/common/relay-seats-meteor.js', 'isDisabled: { $ne: true }, ', ''],

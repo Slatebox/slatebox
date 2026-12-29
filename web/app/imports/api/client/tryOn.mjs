@@ -17,8 +17,8 @@ const TWICE = { fontColor: 'foregroundColor', svgContent: 'svgString' }
 const copy = (value) => (value && typeof value === 'object' ? JSON.parse(JSON.stringify(value)) : value)
 const same = (a, b) => a === b || (typeof a === 'object' && typeof b === 'object' && JSON.stringify(a) === JSON.stringify(b))
 
-/** What is tried on, while it shows: `without(the slate as JSON)` puts back in there what there was. */
-function showing(engine, without, on) {
+/** What is tried on, while it shows: `without(the slate as JSON)` puts back in there what there was. (noteGone.js: a note that is here only.) */
+export function showing(engine, without, on) {
   const { undoRedo } = engine
   if (!engine.triedOn) {
     engine.triedOn = new Set()

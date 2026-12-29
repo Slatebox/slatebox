@@ -69,6 +69,11 @@ export const BROWSER_STORAGE = Object.freeze([
   // which of Ask Slatebox's notices this tab has shown already (api/common/workshop-notice.mjs HEARD_KEY): marks, no words
   e('slatebox:heard', 'session', 'person', false, ['sign-out', 'session-end'], { by: 'forgetHeard' }),
 
+  // the last version put back that this browser showed a person of a slate (api/client/restoredAway.mjs): ids and a number, the newest 300
+  e('slatebox:restores', 'local', 'person', false, ['never']),
+  // which offers of words this browser has made already (asked-once.mjs): numbers made of them, never the words, the newest 200
+  e('slatebox:asked', 'local', 'device', false, ['never']),
+
   // the slates kept for offline use (offline-slates.mjs, offlineDevice.js) and the service worker's caches
   e('slatebox-offline', 'indexeddb', 'person', true, ['sign-out', 'session-end', 'gone'], { by: 'forgetDevice' }),
   e('MeteorDynamicImportCache', 'indexeddb', 'device', false, ['never'], { vendor: 'meteor' }),
@@ -82,6 +87,9 @@ export const BROWSER_STORAGE = Object.freeze([
   e('slatebox-map-studio:', 'local', 'person', true, ['sign-out', 'gone'], { conversation: true }),
   // the change that waits for Keep in this tab, sealed by the server, with what is shown of it (ui/components/useWaitingPreview.js)
   e('slatebox:waits:', 'session', 'person', true, ['sign-out', 'gone', 'tab', 'expiry']),
+  // the words of a note whose field is still open, for a page that goes away with it (typed-words.mjs): theirs alone, seven days
+  // (a visitor without an account: in the tab alone, sessionStorage)
+  e('slatebox:typed:', 'local', 'person', true, ['sign-out', 'gone', 'expiry'], { typing: true }),
   e('slatebox.workshop.v1.', 'session', 'person', true, ['sign-out', 'gone', 'tab'], { draft: true }),
   e('slatebox.map.v1.', 'session', 'person', true, ['sign-out', 'gone', 'tab'], { draft: true }),
   e('slatebox.map.import.v1.', 'session', 'person', true, ['sign-out', 'gone', 'tab'], { draft: true }),
@@ -92,6 +100,8 @@ export const BROWSER_STORAGE = Object.freeze([
   e('slatebox.ownBrief', 'session', 'device', true, ['taken']),
   e('sb.startWords', 'session', 'device', true, ['taken']),
   e('slatebox.keptAnswers', 'session', 'person', true, ['sign-out', 'expiry', 'tab']),
+  // words a notice on the canvas offers and nothing else holds, until they are answered (api/client/offered-here.mjs)
+  e('slatebox:offered', 'session', 'person', true, ['sign-out', 'taken', 'tab']),
   e('slatebox.afterReloadMessage', 'session', 'device', true, ['taken']),
   // which team a deletion whose answer never came was about: its name and whose it was, until the page has said how it ended
   // (ui/components/teams/delete-outcome.mjs). A session the server ended keeps it for that same person
@@ -199,4 +209,4 @@ export const BROWSER_STORAGE = Object.freeze([
 ])
 
 // The clearing, and its short lists, which must say what this list says (checked in scripts/browser-storage.test.mjs).
-export { CONVERSATION_PREFIXES, CONVERSATIONS_GO, DEVICE_WORDS, DRAFT_PREFIXES, HISTORY_KEPT_HERE, SESSION_END, forgetAtSessionEnd, forgetWordsHere, hasConversations } from './clear-browser-storage.mjs'
+export { CONVERSATION_PREFIXES, CONVERSATIONS_GO, DEVICE_WORDS, DRAFT_PREFIXES, HISTORY_KEPT_HERE, SESSION_END, TYPED_PREFIX, forgetAtSessionEnd, forgetWordsHere, hasConversations } from './clear-browser-storage.mjs'

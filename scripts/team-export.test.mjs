@@ -13,7 +13,7 @@ import { gunzipSync, gzipSync } from 'node:zlib'
 import express from 'express'
 import { memoryCollection as teamCollection, memoryDb } from './team-export-store.mjs'
 import { readArchive, writeArchive } from '../web/app/server/team-export/archive.mjs'
-import { IDENTITY_FIELDS, LIMITS, NOT_IN_A_FILE, OPTION_FLAGS, OPTION_IDENTITY, SLATE_FLAGS, contentHash, switchRulesOff } from '../web/app/server/team-export/format.mjs'
+import { IDENTITY_FIELDS, LIMITS, NOT_IN_A_FILE, OPTION_FLAGS, OPTION_IDENTITY, SLATE_FLAGS, contentHash, matchesContentHash, switchRulesOff } from '../web/app/server/team-export/format.mjs'
 import { createTeamExporter } from '../web/app/server/team-export/export-core.mjs'
 import { createTeamImporter, isPublicEndpoint } from '../web/app/server/team-export/import-core.mjs'
 import { createTeamTransfer, createTicketStore } from '../web/app/server/team-export/transfer.mjs'
@@ -339,6 +339,19 @@ test('an export holds everything the team owns and no secret', async () => {
   assert.deepEqual([...new Set(order)], ['team', 'members', 'index', 'slates', 'versions', 'events', 'comments', 'presentations', 'presentationChats', 'links', 'settings', 'ai', 'tokens'])
 })
 
+test('the names of saves that changed nothing are in no export, so an older install finds the slate as its check says; a file from a server of the release before, which wrote them, is read too', async () => {
+  const world = seed(), names = [{ saves: ['one'], savesBy: 'x' }]
+  const roadmap = async () => (await lines((await exportBytes(world, world.A)).bytes)).records.find((record) => record.s === 'slates' && record.d._id === 'slateA1')
+  const before = await roadmap()
+  await world.db.slates.updateOne({ _id: 'slateA1' }, { $set: { emptySaves: names } })
+  const after = await roadmap()
+  assert.deepEqual([after.h, 'emptySaves' in after.d], [before.h, false])
+  // (the release before: in the slate, and in the check)
+  const doc = { ...before.d, emptySaves: names }
+  assert.equal(matchesContentHash(doc, (url) => url, contentHash(doc)), true)
+  assert.notEqual(contentHash(doc), contentHash(before.d))
+})
+
 // A slate's hash as a server from before 2.71 counts it, copied from its format.mjs (projectId left out of the list too, as
 // before 2.2). Such servers run at people's own places and leave out each slate whose hash they don't find again, so this
 // copy never changes with the code.
@@ -365,6 +378,7 @@ test('a server from before a name was made takes every slate: the file holds non
   // every name a list here leaves out of the hash, so one added to a list later is in it as well
   for (const name of [...IDENTITY_FIELDS, ...SLATE_FLAGS]) full[name] ??= name === 'solidGone' ? [{ id: 'n9', solidKind: 'cut', solidDepth: 6 }] : 5
   for (const name of [...OPTION_IDENTITY, ...OPTION_FLAGS]) full.options[name] ??= 'x'
+  full.emptySaves = [{ saves: ['one'], savesBy: 'x' }]
   const { bytes } = await exportBytes(world, world.A)
   const { records } = await lines(bytes)
   const files = new Map(records.filter((record) => record.t === 'file').map((record) => [record.d.url, 'sbx-file:' + record.d.sha256]))
@@ -996,6 +1010,21 @@ test('confirm makes the team live and gives slates back their visibility; discar
   // The confirmed one is untouched.
   assert.equal(world.db.slates.docs().filter((slate) => slate.teamImportId === first.importId).length, 2)
   await assert.rejects(importer.discard('nope'), { code: 'not_found' })
+})
+
+test('words kept for one person alone are in no file, nor their versions; the team\'s other versions are', async () => {
+  const world = seed()
+  const row = (_id, more) => world.db.snapshots.rows.set(_id, { _id, slateId: 'slateA1', userId: world.alice, snapshot: JSON.stringify({ nodes: [], options: { name: `version ${_id}` } }), created: new Date(2000), ...more })
+  row('w1', { kept: 'words', words: [{ id: 'n1', text: 'only Alice sees this', at: 1 }] })
+  row('w2', { kept: 'words', userId: world.bob, words: [{ id: 'n1', text: 'only Bob sees this', at: 1 }] })
+  row('e1', { kept: 'emptied' })
+  row('e2', { kept: null })
+  const { bytes } = await exportBytes(world, world.A)
+  const rows = []
+  for await (const one of readArchive(from(bytes))) rows.push(one)
+  const all = JSON.stringify(rows)
+  assert.deepEqual(['version e1', 'version e2'].map((words) => all.includes(words)), [true, true])
+  assert.deepEqual(['only Alice', 'only Bob', 'version w1', 'version w2'].map((words) => all.includes(words)), [false, false, false, false])
 })
 
 test('an imported version names the new slate and its share link, never the source\'s', async () => {

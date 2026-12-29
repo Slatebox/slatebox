@@ -76,17 +76,17 @@ const order = (a, b) => a.t - b.t || a.c - b.c || (a.k === b.k || a.k === undefi
  *   back (`back`), what is stored may lack a note of it: the marker goes with the next save (unsureMarker).
  * - One the page only repeats is not put back after another page's save took it off: that save may have undone it in part.
  * - A page that has not seen the stored undo may have changed the slate as it was before: its save takes the marker off, and
- *   the next to open the slate draws the undo again.
+ *   the next to open the slate draws the undo again. Unless nothing of it was taken (`idle`): what is stored is as it was.
  * - What the marker says of a version put back (`all` and `seen`, restoredMarker below) stays, whatever a page says of its
  *   own: a page open since before the restore saves only what it changed, onto the version.
  *
  * A whole slate (`whole`) holds what its page's marker says and nothing else. No page makes a restored version's marker, nor
  * one with a time no clock could give, or another slate's: those are not stored.
  */
-export function undoMarker(stored, own, slateId, { now = Infinity, whole = false, changed = true, back = true } = {}) {
+export function undoMarker(stored, own, slateId, { now = Infinity, whole = false, changed = true, back = true, idle = false } = {}) {
   const was = ofSlate(stored, slateId) ? stored : null
   const restore = restoreOf(was) ? { all: restoreOf(was), ...(was.seen !== undefined && { seen: was.seen }) } : null
-  const kept = restore && !whole ? { ...was, ...restore } : null
+  const kept = idle ? was : restore && !whole ? { ...was, ...restore } : null // eslint-disable-line no-nested-ternary
   if (!ofSlate(own, slateId) || !markerInReach(own, now) || isUnsureMarker(own)) return kept
   const { all: _all, seen: _seen, ...mine } = own
   const at = was ? order(mine, was) : 1
@@ -130,7 +130,7 @@ export function patchOnto(stored, own, { patch, heard, fields }, known = (one) =
 
 /** A stamp some computer's clock could give: one far ahead of every clock would put all that people do next before it. */
 const FAR_AHEAD_MS = 366 * 24 * 60 * 60 * 1000
-const isTime = (value, now) => Number.isSafeInteger(value) && value >= 0 && value <= now + FAR_AHEAD_MS
+export const isTime = (value, now) => Number.isSafeInteger(value) && value >= 0 && value <= now + FAR_AHEAD_MS
 
 /**
  * What a page's save leaves the slate knowing of its room: { roomTime } where that changes, else {}. The latest stamp of

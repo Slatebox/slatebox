@@ -11,9 +11,27 @@
 // The properties are those the save core records and scopes conflicts by (slate-save-core.mjs):
 // each key of a note's options ("options.text") and each other key of the note ("relationships").
 
-export const PATCH_VERSION = 1
-// What one patch may carry. A page that changed more than this sends its whole slate instead.
-export const PATCH_LIMITS = Object.freeze({ notes: 5000, properties: 200, order: 20000 })
+import { isMarker, lineId, linesOf, markerOf, noteIdOf, PATCH_LIMITS, PATCH_VERSION, propertiesOf, restoreOf, saveBaseOf, text } from './save-diff.mjs'
+
+export { applySavePatch, baseCopy, isMarker, isRestoredMarker, linesOneByOne, newSaveName, PATCH_LIMITS, PATCH_VERSION, propertiesOf, readPath, RESTORED, restoreOf, saveBaseOf, savePatch, writePath } from './save-diff.mjs'
+
+/** What a save says others' changes may replace (own-words.mjs onlyWhere): values each, changes, and characters of one value. */
+export const WHERE_VALUES = 5
+export const WHERE_MOST = 20000
+/** A deletion that is sent later than this after it was made had to wait: the line was down, or the right to edit gone. */
+export const WAITED_MS = 5000
+const WHERE_LONG = 100
+const inOrder = value => (Array.isArray(value) ? value.map(inOrder) : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map(key => [key, inOrder(value[key])])) : value)
+/** A value (as text) short enough to send along to compare with: itself, or a fingerprint of a long one (a picture, a drawing). */
+export function shortOf(said) {
+  const all = JSON.stringify(inOrder(JSON.parse(said)))
+  if (all.length <= WHERE_LONG) return all
+  let [a, b] = [0xdeadbeef, 0x41c6ce57]
+  for (let i = 0; i < all.length; i += 1) { const code = all.charCodeAt(i); a = Math.imul(a ^ code, 2654435761); b = Math.imul(b ^ code, 1597334677) } // eslint-disable-line no-bitwise
+  return `#${all.length}:${(a >>> 0).toString(36)}${(b >>> 0).toString(36)}` // eslint-disable-line no-bitwise
+}
+/** For the words this patch replaces or takes away: [[note id, what its page knew of them]] (`knew(id)`: each shortened). A few notes' worth. */
+export const goesOver = (patch, knew) => [...(patch.changed ?? []).filter(({ paths }) => paths.includes('options.text')).map(({ id }) => id), ...patch.removed ?? []].slice(0, 50).map((id) => [id, knew(id)])
 
 /**
  * Which fields of a slate this page keeps, by number, said in every save (request.fields): 1 with 3D's, the engine's
@@ -22,57 +40,142 @@ export const PATCH_LIMITS = Object.freeze({ notes: 5000, properties: 200, order:
  */
 export const PAGE_FIELDS = 1
 
-/** A name for one save, so that a server that is sent it twice takes it once (server/slate-save-core.mjs). */
-export const newSaveName = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`
+// When something was last taken into a base as the server holds it: the note ids and the settings, each with a number that
+// only goes up. What a page noted of a teammate's change before that (own-words.mjs `drawn`) is no longer what is there, also
+// where the value is the same again.
+let steps = 0
+export const nextStep = () => { steps += 1; return steps }
+const folds = new WeakMap()
+export const foldsOf = (base) => folds.get(base) ?? { notes: new Map(), options: new Map() }
+const folded = (base, what, key) => { const all = foldsOf(base); all[what].set(key, nextStep()); folds.set(base, all) }
 
-const noteIdOf = note => (typeof note?.options?.id === 'string' && note.options.id ? note.options.id : null)
-const text = value => JSON.stringify(value ?? null)
-
-/** A note's properties, each as text: "options.text", "relationships" ... */
-export function propertiesOf(note) {
-  const out = {}
-  for (const [key, value] of Object.entries(note || {})) {
-    if (key === 'options' && value && typeof value === 'object' && !Array.isArray(value)) {
-      for (const [name, inner] of Object.entries(value)) out[`options.${name}`] = text(inner)
-    } else out[key] = text(value)
-  }
-  return out
-}
-
-/**
- * The base a page keeps: each note's properties as text, the order of its notes and its settings.
- * `exported` is the slate as the page exports it (slate.exportJSON()).
- */
-export function saveBaseOf(exported) {
-  const notes = new Map()
-  const order = []
-  for (const note of Array.isArray(exported?.nodes) ? exported.nodes : []) {
-    const id = noteIdOf(note)
-    if (id === null || notes.has(id)) continue
-    notes.set(id, propertiesOf(note))
-    order.push(id)
-  }
-  const options = {}
-  for (const [key, value] of Object.entries(exported?.options || {})) options[key] = text(value)
-  return { notes, order, options }
+// What such a change of the server's changed, note id -> path -> when it was drawn here: a teammate's change from before that is
+// older than what the server holds (own-words.mjs `stale`).
+const drawnAt = new WeakMap()
+export const drawnOf = (base) => drawnAt.get(base) ?? new Map()
+function changedBy(base, id, was = {}, now) {
+  const all = drawnOf(base)
+  const paths = all.get(id) ?? new Map()
+  for (const path of new Set([...Object.keys(was), ...Object.keys(now)])) if (was[path] !== now[path]) paths.set(path, Date.now())
+  drawnAt.set(base, all.set(id, paths))
 }
 
 /**
  * A base with these notes taken as the server now holds them (a run the page drew, not made), and without the notes that
  * run removed: the server holds them no longer, so an undo that brings one back is a note this page adds. Left in the
  * base, it looked stored already, was never sent, and was gone at the next load.
+ * `before`: the page's notes right before that drawing, by id. Of a note among them only what the drawing changed is taken:
+ * the rest may be the person's own change that is not saved yet. A note of theirs the server has not got stays one to add.
+ * `lines`: false when the server may not hold the lines as drawn. `mine`: what the person did while it was drawn (saidIn),
+ * which is theirs to save.
  */
-export function foldIntoBase(base, notes, removed = []) {
+export function foldIntoBase(base, notes, removed = [], before = new Map(), { lines = true, mine = new Map() } = {}) {
   if (!base) return base
   for (const note of notes) {
     const id = noteIdOf(note)
-    if (id === null) continue
-    if (!base.notes.has(id)) base.order.push(id)
-    base.notes.set(id, propertiesOf(note))
+    if (id === null || mine.get(id)?.added) continue
+    const held = base.notes.get(id)
+    let next = propertiesOf(note)
+    if (before.has(id)) {
+      if (!held) continue
+      const [was, now] = [propertiesOf(before.get(id)), next]
+      next = { ...held }
+      for (const path of broughtTo(was, now, mine.get(id))) {
+        // (a line of the person's among them stays one to send)
+        if (path === 'relationships') { if (lines) next[path] = linesDrawn(held[path], was[path], now[path]) } else if (path in now) next[path] = now[path]
+        else delete next[path]
+      }
+    }
+    if (!held) base.order.push(id)
+    changedBy(base, id, held, next)
+    base.notes.set(id, next)
+    // (with what was there before it known, field by field: what a teammate changed of the rest is still theirs)
+    if (before.has(id)) for (const path of new Set([...Object.keys(held), ...Object.keys(next)])) { if (held[path] !== next[path]) folded(base, 'notes', `${id} ${path}`) }
+    else folded(base, 'notes', id)
   }
+  removed.forEach(id => folded(base, 'notes', id))
   const gone = new Set(removed.filter(id => base.notes.delete(id)))
   if (gone.size) base.order = base.order.filter(id => !gone.has(id))
   return base
+}
+
+// Where a note is, is one thing: a move of it is never half someone's and half another's.
+const PLACE = ['options.xPos', 'options.yPos']
+const near = (a, b) => a === b || Math.abs(Number(a) - Number(b)) < 1
+/** The properties of a note a drawing changed (`was` to `now`), without those its person set meanwhile (`mine`, one note's of saidIn). */
+function broughtTo(was, now, mine = null) {
+  const own = (path) => Boolean(mine) && (path === 'relationships' ? mine.lines : mine.values.some((value) => near(value, now[path] ?? 'null')))
+  const paths = [...new Set([...Object.keys(was), ...Object.keys(now)])].filter((path) => was[path] !== now[path])
+  const [moved, rest] = [paths.filter((path) => PLACE.includes(path)), paths.filter((path) => !PLACE.includes(path))]
+  return [...rest.filter((path) => !own(path)), ...(moved.length && !moved.some(own) ? PLACE.filter((path) => path in was || path in now) : [])]
+}
+
+// The lines of a note in the base (`held`), with what a drawing changed of them (`was` to `now`); as they are where they can't be told apart.
+function linesDrawn(held, was, now) {
+  if (held === was) return now
+  const [has, before, after] = [held, was, now].map((one) => JSON.parse(one ?? 'null')?.associations ?? [])
+  if (![has, before, after].every((all) => Array.isArray(all) && all.every((line) => lineId(line) !== null))) return held
+  const [old, drawn] = [before, after].map((all) => new Map(all.map((line) => [line.id, line])))
+  const changed = after.filter((line) => text(old.get(line.id)) !== text(line))
+  const names = new Set(changed.map((line) => line.id))
+  const kept = has.filter((line) => !names.has(line.id) && (drawn.has(line.id) || !old.has(line.id)))
+  return text({ ...JSON.parse(held), associations: [...kept, ...changed] })
+}
+
+// (a drag sends the whole note along with its place: the rest of it is not what the person changed)
+const MOVES = ['x', 'y', 'xPos', 'yPos', 'rotationAngle', 'groupId']
+/**
+ * What changes this person made (`packages`, as the engine sends them) say of each note, by id: { values, the values set on it,
+ * as text; lines, whether its lines changed; added, whether they added it }.
+ */
+export function saidIn(packages) {
+  const said = new Map()
+  const of = (id) => { if (!said.has(id)) said.set(id, { values: [], lines: false, added: false }); return said.get(id) }
+  const walk = (data, on, type, depth = 0) => {
+    if (!data || typeof data !== 'object' || depth > 6) return
+    if (Array.isArray(data)) { data.forEach((one) => (typeof one === 'string' && !on.length ? of(one) : walk(one, on, type, depth + 1))); return }
+    const ids = [data.id, data.nodeId, ...(Array.isArray(data.nodeIds) ? data.nodeIds : [])].filter((id) => typeof id === 'string' && id)
+    const ends = [data.parentId, data.childId].filter((id) => typeof id === 'string' && id)
+    ends.forEach((id) => { of(id).lines = true })
+    const here = ids.length && !ends.length ? ids : on
+    here.forEach((id) => { if (type === 'onNodeAdded') of(id).added = true; if (/relationship|line/i.test(type)) of(id).lines = true })
+    for (const [key, value] of Object.entries(data)) {
+      if (['id', 'nodeId', 'nodeIds', 'dur'].includes(key) || value === undefined) continue
+      if (type !== 'onNodesMove' || MOVES.includes(key)) here.forEach((id) => of(id).values.push(JSON.stringify(value)))
+      walk(value, here, type, depth + 1)
+    }
+  }
+  for (const one of packages.flat()) if (one?.type) walk(one.data, [], one.type)
+  return said
+}
+
+/**
+ * A run the server holds was drawn on this page: what it brought joins the page's save base (foldIntoBase), and what its
+ * person changed and has not saved yet stays theirs to save. `before`, the notes right before the drawing (id -> note as text),
+ * `after`, those it holds now, `mine`, what the person did meanwhile (packages), `only`, the one note it is about.
+ * Answers the notes drawn, `were` (before, read), the ids it added and removed, and `placed`: the notes it moved whose place
+ * here was not saved yet ({ id, x, y }, where they are now). The live room still has them at the other place.
+ */
+export function foldRun(base, { plan, before, after, mine = [], lines = true, only = null, fold = null }) {
+  const were = new Map([...before].map(([id, note]) => [id, JSON.parse(note)]))
+  const removed = removedByRun(plan, [...were.values()], after)
+  const drawn = after.filter((note) => before.get(noteIdOf(note)) !== JSON.stringify(note) && (!only || noteIdOf(note) === only))
+  // A note this page did not know as stored, but the run names, is stored: a teammate's, come through the room.
+  const words = JSON.stringify(plan ?? null)
+  const theirs = new Map([...were].filter(([id]) => base.notes.has(id) || !words.includes(JSON.stringify(id))))
+  const said = saidIn(mine)
+  const added = drawn.map(noteIdOf).filter((id) => id && !base.notes.has(id) && !theirs.has(id) && !said.get(id)?.added)
+  const placed = drawn.flatMap((note) => {
+    const id = noteIdOf(note)
+    const held = base.notes.get(id)
+    if (!held || !were.has(id)) return []
+    const [was, now] = [propertiesOf(were.get(id)), propertiesOf(note)]
+    return PLACE.some((path) => held[path] !== was[path]) && PLACE.some((path) => was[path] !== now[path]) && broughtTo(was, now, said.get(id)).includes(PLACE[0])
+      ? [{ id, x: note.options.xPos, y: note.options.yPos }] : []
+  })
+  if (fold) fold(drawn, removed)
+  else foldIntoBase(base, drawn, removed, theirs, { lines, mine: said })
+  return { drawn, were, added, removed, placed }
 }
 
 /**
@@ -119,62 +222,9 @@ export function foldOptionsIntoBase(base, before = {}, after = {}, only = null) 
     if (was === now) continue
     if (now === undefined) delete base.options[key]
     else base.options[key] = now
+    folded(base, 'options', key)
   }
   return base
-}
-
-/**
- * What the page changed since its base: { v, changed: [{ id, paths, note }], added: [note],
- * removed: [id], order: [id] | null, options: { key: value }, marker }, or null when the page's notes
- * cannot be named one by one (a note without an id, two notes with one id), so the caller sends
- * its whole slate as before. `marker` is the undo marker the page's drawing holds (collabBaseline), changed or not: the
- * server takes the stored one off when a page does not say it holds it (native-slate-save.mjs). `changed[].note` is the whole note, kept by the server only when the
- * note is no longer stored (someone removed it after the page last knew).
- *
- * `cameBack`: the ids of the notes this page saw go and come back since its base (came-back.mjs), given by a page that
- * follows them. A patch that brings a new undo marker then holds them whole (`back`): the base has them, so nothing else
- * in the patch would say that they are there, and a teammate's save may have taken them off meanwhile. `over`: the marker of
- * the restored version the page's base holds, if any: a page open since before a restore must not put back what it removed.
- */
-export function savePatch(base, exported, cameBack = null) {
-  if (!base || !Array.isArray(exported?.nodes)) return null
-  const changed = []
-  const added = []
-  const seen = new Set()
-  const order = []
-  for (const note of exported.nodes) {
-    const id = noteIdOf(note)
-    if (id === null || seen.has(id)) return null
-    seen.add(id)
-    order.push(id)
-    const before = base.notes.get(id)
-    if (!before) {
-      added.push(note)
-      continue
-    }
-    const now = propertiesOf(note)
-    const paths = []
-    for (const path of new Set([...Object.keys(before), ...Object.keys(now)])) if (before[path] !== now[path]) paths.push(path)
-    if (paths.length) {
-      if (paths.length > PATCH_LIMITS.properties) return null
-      changed.push({ id, paths, note })
-    }
-  }
-  const removed = base.order.filter(id => !seen.has(id))
-  if (changed.length + added.length + removed.length > PATCH_LIMITS.notes || order.length > PATCH_LIMITS.order) return null
-  // A new order of the notes both hold (brought to front, sent back) is sent as the page's order.
-  const kept = new Set(order)
-  const was = base.order.filter(id => kept.has(id))
-  const is = order.filter(id => base.notes.has(id))
-  const reordered = was.length !== is.length || was.some((id, index) => id !== is[index])
-  const options = {}
-  for (const [key, value] of Object.entries(exported.options || {})) if (base.options[key] !== text(value)) options[key] = value
-  // A setting the page no longer has (a style taken off, the original it kept used up) is stored as none.
-  for (const key of Object.keys(base.options)) if (!Object.hasOwn(exported.options || {}, key) && base.options[key] !== text(null)) options[key] = null
-  const marker = exported.options?.collabBaseline
-  const back = cameBack && Object.hasOwn(options, 'collabBaseline') && isMarker(marker) ? backOf(exported.nodes, new Set(cameBack), order) : null
-  const over = back?.length ? markerOf(base) : null
-  return { v: PATCH_VERSION, changed, added, removed, order: reordered ? order : null, options, ...(isMarker(marker) && { marker }), ...(back && { back }), ...(restoreOf(over) > 0 && { over }) }
 }
 
 /** The patch, saying nothing of the notes that went from the page though nobody took them away (`lost`: came-back.mjs), nor of the lines to them. */
@@ -183,7 +233,8 @@ export function withoutLost(patch, base, lost) {
   const ids = new Set(lost)
   const changed = patch.changed.flatMap((one) => {
     if (!one.paths.includes('relationships')) return [one]
-    const { associations: was = [] } = JSON.parse(base.notes.get(one.id).relationships) ?? {}
+    // (a note may be stored without any)
+    const { associations: was = [] } = JSON.parse(base.notes.get(one.id)?.relationships ?? 'null') ?? {}
     const theirs = was.filter((line) => ids.has(line?.childId) || ids.has(line?.parentId))
     if (!theirs.length) return [one]
     const note = { ...one.note, relationships: { ...one.note.relationships, associations: [...linesOf(one.note), ...theirs] } }
@@ -194,17 +245,45 @@ export function withoutLost(patch, base, lost) {
   return { ...patch, changed, removed: patch.removed.filter((id) => !ids.has(id)) }
 }
 
-const markerOf = (base) => { try { return JSON.parse(base.options.collabBaseline ?? 'null') } catch { return null } }
+/** Which restore a slate, or the page it is open on, stands on: its number, 0 for none. (While one is being drawn the page has its number already: baseStandsOn says what its base is.) */
+export const standsOn = (slate) => restoreOf(slate?.options?.collabBaseline) // eslint-disable-line no-use-before-define
+/** Which restore the slate a base describes stands on. */
+export const baseStandsOn = (base) => restoreOf(base ? markerOf(base) : null) // eslint-disable-line no-use-before-define
 
-const linesOf = note => (Array.isArray(note?.relationships?.associations) ? note.relationships.associations : [])
-/** The notes that came back, as the page has them: { note, after: the note before it, lines: [{ on, line }] other notes hold to it }. */
-function backOf(nodes, ids, order) {
-  const lines = new Map([...ids].map(id => [id, []]))
-  if (ids.size) for (const note of nodes) for (const line of linesOf(note)) {
-    const on = noteIdOf(note)
-    for (const end of new Set([line?.childId, line?.parentId])) if (end !== on) lines.get(end)?.push({ on, line })
+/**
+ * The base after a save of `exported` was answered, where not all of it was written. `was`: the base it was sent against.
+ * `notTaken` (server: restored-notes.mjs) and `heard` (heard-changes.mjs, of a page that was behind): the server left these
+ * out, so they are as they were to this page, and its next save says them again. `now`: the page's base, when a restored
+ * version was drawn while the save was on its way: then only what that save changed of the other notes (not in `drawn`) joins it.
+ */
+export function baseAfter({ was, now, exported, patch, notTaken = null, heard = null, drawn = null }) {
+  const joins = Boolean(now && drawn)
+  const before = joins ? { notes: new Map(now.notes), options: { ...now.options }, order: now.order } : was
+  let base
+  if (joins) {
+    const said = new Set([...patch.changed.map(({ id }) => id), ...patch.added.map(noteIdOf)].filter(id => !drawn.has(id)))
+    base = foldIntoBase(now, exported.nodes.filter(note => said.has(noteIdOf(note))), patch.removed.filter(id => !drawn.has(id)))
+  } else base = saveBaseOf(exported)
+  if ((!notTaken && !heard) || !was) return base
+  const asBefore = (id) => {
+    if (before.notes.has(id)) { if (!base.notes.has(id)) base.order.push(id); base.notes.set(id, before.notes.get(id)) }
+    else { base.notes.delete(id); base.order = base.order.filter(one => one !== id) }
   }
-  return nodes.flatMap((note, index) => (ids.has(noteIdOf(note)) ? [{ note, after: order[index - 1] ?? null, lines: lines.get(noteIdOf(note)) }] : []))
+  for (const id of [...(joins ? [] : notTaken?.notes ?? []), ...(heard?.notes ?? [])]) if (!joins || !drawn.has(id)) asBefore(id)
+  for (const { id, paths } of heard?.paths ?? []) {
+    const [note, had] = [base.notes.get(id), before.notes.get(id)]
+    if (!note || !had || (joins && drawn.has(id))) continue
+    const next = { ...note }
+    for (const path of paths) { if (Object.hasOwn(had, path)) next[path] = had[path]; else delete next[path] }
+    base.notes.set(id, next)
+  }
+  if (joins) return base
+  if (heard?.order) base.order = [...before.order.filter(id => base.notes.has(id)), ...base.order.filter(id => !before.notes.has(id))]
+  for (const key of [...(notTaken?.settings ?? []), ...(heard?.settings ?? []), ...(notTaken ? ['collabBaseline'] : [])]) {
+    if (Object.hasOwn(was.options, key)) base.options[key] = was.options[key]
+    else delete base.options[key]
+  }
+  return base
 }
 
 /** `patch` without the notes `ids` (a Set) and without the lines that touch them: a trade the server may still refuse is not in it. */
@@ -224,9 +303,6 @@ const SAFE_KEY = key => typeof key === 'string' && key.length > 0 && key.length 
 const SAFE_PATH = path => typeof path === 'string' &&
   (path.startsWith('options.') ? SAFE_KEY(path.slice('options.'.length)) : SAFE_KEY(path))
 const isNote = note => note && typeof note === 'object' && !Array.isArray(note) && noteIdOf(note) !== null
-/** An undo marker as the engine writes it (slateboxjs Collab adoptBaseline): the slate, and the replacement's place in the room's order. */
-export const isMarker = marker => Boolean(marker) && typeof marker === 'object' && !Array.isArray(marker) && Number.isSafeInteger(marker.t) &&
-  Object.entries(marker).every(([key, value]) => ['id', 't', 'c', 'k', 'kept', 'all', 'seen'].includes(key) && (value === undefined || Number.isFinite(value) || (typeof value === 'string' && value.length <= 200)))
 /**
  * Whether a marker's time could come from a page. It is the writer's own clock, and one that runs ahead moves everyone's in
  * that room, so only a time no real clock has is turned away: no later undo or restore could take such a marker's place.
@@ -241,25 +317,22 @@ const UNSURE = '?'
 export const unsureMarker = marker => ({ ...marker, k: `${marker.k ?? ''}${UNSURE}` })
 export const isUnsureMarker = marker => typeof marker?.k === 'string' && marker.k.endsWith(UNSURE)
 const isPlain = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+// (own-words.mjs onlyWhere)
+const isWhere = list => Array.isArray(list) && list.length <= WHERE_MOST && list.every(one => isPlain(one) && (one.id === null || (typeof one.id === 'string' && one.id.length > 0 && one.id.length <= 200)) &&
+  (one.path === '*' ? one.id !== null : one.id === null ? SAFE_KEY(one.path) : SAFE_PATH(one.path)) && (one.unnamed === undefined || one.unnamed === true) && (one.own === undefined || one.own === true) && (one.again === undefined || one.again === true) && (one.waited === undefined || typeof one.waited === 'boolean') && (one.since === undefined || (Number.isSafeInteger(one.since) && one.since >= 0)) &&
+  Array.isArray(one.was) && one.was.length <= WHERE_VALUES && one.was.every(value => typeof value === 'string' && value.length <= WHERE_LONG))
 const isBack = list => Array.isArray(list) && list.length <= PATCH_LIMITS.notes && list.every(one => isPlain(one) && isNote(one.note) &&
   (one.after === null || (typeof one.after === 'string' && one.after.length <= 200)) && Array.isArray(one.lines) &&
   one.lines.length <= PATCH_LIMITS.notes && one.lines.every(held => isPlain(held) && typeof held.on === 'string' && isPlain(held.line)))
-/**
- * The marker of a slate the server put an earlier version back on (server/common/older-page-saves.mjs restoredMarker) has a
- * key of the server's own, `restored_` and its time. `all` names the restore, and stays on the markers of later undos; a
- * marker with the key alone, as an earlier release stored it, names its restore by its time. `seen`: how far the slate's
- * room had gone. The engine reads the same (slateboxjs collabShared.ts RESTORED, Restored).
- */
-export const RESTORED = 'restored_'
-export const isRestoredMarker = marker => isMarker(marker) && typeof marker.k === 'string' && marker.k.startsWith(RESTORED)
-/** Which restore a marker's slate is built on: a later one is higher, 0 is none. */
-export const restoreOf = marker => (Number.isFinite(marker?.all) ? marker.all : isRestoredMarker(marker) ? marker.t : 0)
 const ids = list => Array.isArray(list) && list.every(id => typeof id === 'string' && id.length > 0 && id.length <= 200)
 
 /** Whether a patch from a browser has the shape savePatch makes, within its limits. */
 export function validSavePatch(patch) {
   if (!patch || typeof patch !== 'object' || Array.isArray(patch) || patch.v !== PATCH_VERSION) return false
-  const { changed, added, removed, order, options, marker, back, over } = patch
+  const { changed, added, removed, order, options, marker, back, over, where, lines, theirs } = patch
+  if (theirs !== undefined && theirs !== true) return false
+  if (where !== undefined && !isWhere(where)) return false
+  if (lines !== undefined && !(Array.isArray(lines) && lines.length <= PATCH_LIMITS.notes && lines.every(one => isPlain(one) && typeof one.id === 'string' && ids(one.put) && ids(one.gone)))) return false
   if (marker !== undefined && !isMarker(marker)) return false
   if (back !== undefined && !isBack(back)) return false
   if (over !== undefined && !isMarker(over)) return false
@@ -273,78 +346,98 @@ export function validSavePatch(patch) {
     entry.paths.length <= PATCH_LIMITS.properties && entry.paths.every(SAFE_PATH))
 }
 
-export function readPath(note, path) {
-  if (path.startsWith('options.')) return [note.options && Object.hasOwn(note.options, path.slice(8)), note.options?.[path.slice(8)]]
-  return [Object.hasOwn(note, path), note[path]]
-}
-
-export function writePath(note, path, [present, value]) {
-  if (path.startsWith('options.')) {
-    const key = path.slice(8)
-    note.options = { ...(note.options || {}) }
-    if (present) note.options[key] = value
-    else delete note.options[key]
-    return
-  }
-  if (present) note[path] = value
-  else delete note[path]
-}
-
-const sameLine = (a, b) => (a?.id || b?.id ? a?.id === b?.id : a?.parentId === b?.parentId && a?.childId === b?.childId)
-/** The stored notes with those that came back on the page (`back`) and are no longer stored, where the page has them, and the lines to them. */
-export function withBack(stored, back) {
-  const notes = stored.map(note => note)
-  const held = new Set(stored.map(noteIdOf))
-  const missing = (back ?? []).filter(({ note }) => { const id = noteIdOf(note); const lacks = !held.has(id); held.add(id); return lacks })
-  if (!missing.length) return notes
-  for (const { note, after } of missing) {
-    const before = after === null ? -1 : notes.findIndex(one => noteIdOf(one) === after)
-    notes.splice(after !== null && before < 0 ? notes.length : before + 1, 0, note)
-  }
-  const at = new Map(notes.map((note, index) => [noteIdOf(note), index]))
-  for (const { on, line } of missing.flatMap(one => one.lines)) {
-    const index = at.get(on)
-    if (index === undefined || linesOf(notes[index]).some(one => sameLine(one, line))) continue
-    notes[index] = { ...notes[index], relationships: { ...(notes[index].relationships ?? {}), associations: [...linesOf(notes[index]), line] } }
-  }
-  return notes
+/** Whether a patch holds only what the page saw a teammate change, each thing with what was there before (own-words.mjs passedOn). */
+export function isPassedOn(patch) {
+  if (patch?.theirs !== true || patch.removed.length || patch.order || Object.keys(patch.options).length || patch.back || patch.over || patch.lines) return false
+  const says = new Set((patch.where ?? []).filter(one => !one.own).map(({ id, path }) => `${id} ${path}`))
+  return patch.changed.every(({ id, paths }) => paths.every(path => says.has(`${id} ${path}`))) && patch.added.every(note => says.has(`${noteIdOf(note)} *`))
 }
 
 /**
- * The notes to store: the stored notes with the page's patch applied. A property the page changed
- * takes the page's value; every other property, and every note the page did not change, stays as
- * stored. A note the page added is stored as the page has it. A note the page removed is removed.
- * A note the page changed that is no longer stored is kept as the page has it (nothing anyone wrote
- * is lost). A new order puts the notes it names in its order, then the notes it does not name (added
- * by others since) as they were stored. A note that came back on the page with an undo (`back`) and is no longer stored is
- * put back first, with its lines.
+ * The save base of a page while saves of it (`sent`, their patches, oldest first) have no answer yet: the server may hold what
+ * they say already, or never get it. Where the page went back to what the base has, an undo for one, the base with what they
+ * say in its place, so that the next save says that too. Everywhere else the base as it is: that save says it once more.
  */
-export function applySavePatch(stored, patch) {
-  const notes = withBack(Array.isArray(stored) ? stored : [], patch.back)
-  const at = new Map()
-  notes.forEach((note, index) => { const id = noteIdOf(note); if (id !== null && !at.has(id)) at.set(id, index) })
-  for (const { id, paths, note } of patch.changed) {
-    const index = at.get(id)
-    if (index === undefined) {
-      at.set(id, notes.length)
-      notes.push(note)
-      continue
+export function overSent(base, exported, sent) {
+  if (!base || !sent.length) return base
+  const next = { ...base, notes: new Map(base.notes), order: [...base.order], options: { ...base.options } }
+  const page = saveBaseOf(exported)
+  const lay = (held, now, said, path) => {
+    if (held[path] !== now[path] || said === held[path]) return
+    if (said === undefined) delete held[path]; else held[path] = said // eslint-disable-line no-param-reassign
+  }
+  for (const patch of sent) {
+    for (const { id, paths, note } of patch.changed) {
+      const now = page.notes.get(id)
+      if (!now || !next.notes.has(id)) continue
+      const held = { ...next.notes.get(id) }
+      const said = propertiesOf(note)
+      for (const path of paths) lay(held, now, said[path], path)
+      next.notes.set(id, held)
     }
-    const next = { ...notes[index] }
-    for (const path of paths) writePath(next, path, readPath(note, path))
-    notes[index] = next
+    for (const note of patch.added) {
+      const id = noteIdOf(note)
+      if (page.notes.has(id) || next.notes.has(id)) continue
+      next.notes.set(id, propertiesOf(note))
+      next.order.push(id)
+    }
+    for (const id of patch.removed) if (page.notes.has(id)) { next.notes.delete(id); next.order = next.order.filter(one => one !== id) }
+    for (const [key, value] of Object.entries(patch.options)) if (key !== 'collabBaseline') lay(next.options, page.options, value === null ? undefined : text(value), key)
+    if (patch.order) next.order = [...patch.order.filter(id => next.notes.has(id)), ...next.order.filter(id => !patch.order.includes(id))]
   }
-  for (const note of patch.added) {
-    const id = noteIdOf(note)
-    if (at.has(id)) notes[at.get(id)] = note
-    else { at.set(id, notes.length); notes.push(note) }
+  return next
+}
+const nameOf = (id, path) => JSON.stringify([id, path])
+// What each of those saves says, of a note's field or a setting: its name -> [value, ...], as text
+function sentSays(sent) {
+  const said = new Map()
+  const say = (id, path, value) => said.set(nameOf(id, path), [...said.get(nameOf(id, path)) ?? [], value ?? 'null'])
+  for (const one of sent) {
+    for (const { id, paths, note } of one.changed) { const holds = propertiesOf(note); for (const path of paths) say(id, path, holds[path]) }
+    for (const [key, value] of Object.entries(one.options)) say(null, key, text(value))
   }
-  const gone = new Set(patch.removed)
-  let result = gone.size ? notes.filter(note => !gone.has(noteIdOf(note))) : notes
-  if (patch.order) {
-    const rank = new Map(patch.order.map((id, index) => [id, index]))
-    const named = result.filter(note => rank.has(noteIdOf(note))).sort((a, b) => rank.get(noteIdOf(a)) - rank.get(noteIdOf(b)))
-    result = [...named, ...result.filter(note => !rank.has(noteIdOf(note)))]
+  return said
+}
+/**
+ * What others changed (`where`, own-words.mjs onlyWhere), over what this page's saves on their way say of the same as well: they are stored
+ * before this one, and the page has gone on from them to what it shows.
+ */
+export function overOwn(where, sent) {
+  if (!where.length || !sent.length) return where
+  const said = sentSays(sent)
+  return where.map((one) => {
+    const values = one.path === '*' ? null : said.get(nameOf(one.id, one.path))
+    const was = values && [...new Set([...one.was, ...values.map(shortOf)])]
+    return was ? { ...one, was: [...was.slice(0, 1), ...was.slice(1).slice(1 - WHERE_VALUES)] } : one
+  })
+}
+/**
+ * ...and what such a save goes over: where the page went back to what `base` has, each value those saves say, and the base's own.
+ * Anything else there came from someone after them, and stays (replaced-values.mjs whereStands). A redo, or any value those
+ * saves said before, the same: what this person saw of others there before is in `base` (own-words.mjs leftToThem). `where`:
+ * what others' changes go over already. Lines are not among it: they go one by one (linesOneByOne).
+ * What the last of those saves says already, and as this person's writing, is no going back but the same sent once more (a page that
+ * closes): `again`. Words then go over those their writer had read as well (replaced-values.mjs): they are in no save of this page.
+ */
+export function ownWhere(patch, base, sent, where = []) {
+  if (!base || !sent.length) return []
+  const name = nameOf
+  const said = sentSays(sent)
+  const has = new Set(where.map(({ id, path }) => name(id, path)))
+  const own = []
+  const again = (id, path, now) => {
+    const last = id !== null && said.get(name(id, path)).at(-1) === now && sent.findLast((one) => one.changed.some((note) => note.id === id && note.paths.includes(path)))
+    return Boolean(last) && !last.where?.some((one) => one.id === id && one.path === path)
   }
-  return result
+  const over = (id, path, now, before) => {
+    const values = said.get(name(id, path))
+    if (!values || (now !== before && !values.includes(now)) || path === 'relationships' || has.has(name(id, path))) return
+    own.push({ id, path, was: [...new Set([before, ...values.slice(1 - WHERE_VALUES)].map(shortOf))], own: true, ...(again(id, path, now) && { again: true }) })
+  }
+  for (const { id, paths, note } of patch.changed) {
+    const now = propertiesOf(note)
+    for (const path of paths) over(id, path, now[path] ?? 'null', base.notes.get(id)?.[path] ?? 'null')
+  }
+  for (const [key, value] of Object.entries(patch.options)) if (key !== 'collabBaseline') over(null, key, text(value), base.options[key] ?? 'null')
+  return own.slice(0, WHERE_MOST - where.length)
 }

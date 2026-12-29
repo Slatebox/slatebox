@@ -19,8 +19,8 @@ export default function NotesClipboard({ slate, mayCopy = false, mayPaste = fals
     if (!engine) return undefined
     const layer = createNotesClipboard({
       engine, may: () => may.current, slateId: slate.options?.id, arrive: async (from) => may.current.arrive?.(from), designParts, knowsFonts,
-      // (one with a button holds until the wait it speaks of is over or called off: closed by a click beside it, the paste would go on unseen)
-      say: (text, severity = 'info', action = null) => setMessage({ visible: true, text, severity, autoHide: 5000, ...(action && { action, holds: true }) }),
+      // (one with a button stays until the wait it speaks of is over or called off: closed by a click beside it, the paste would go on unseen)
+      say: (text, severity = 'info', action = null) => setMessage({ visible: true, text, severity, autoHide: 5000, ...(action && { action, waits: true }) }),
       hush: () => setMessage((now) => (now.action?.label === 'Cancel' && now.text === WAITING ? { ...now, visible: false } : now)),
     })
     return layer.stop

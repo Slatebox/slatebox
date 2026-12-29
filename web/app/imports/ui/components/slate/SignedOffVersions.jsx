@@ -2,8 +2,7 @@
 // with who signed it off, when, their note, the hash, a flag when the reviewer changed the slate
 // themselves, the public page that checks a file, and the files (JSON, picture, PDF, evidence
 // bundle; Send to compliance tool where enterprise code fills attestation.sendEvidence). Free for
-// everyone. Restore loads a signed-off version onto the canvas, with its security properties
-// (attestations.restoreSecurity).
+// everyone. Restore puts a signed-off version back, with its security properties (versions.putBack).
 import React, { useEffect, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import Alert from '@mui/material/Alert'
@@ -30,11 +29,12 @@ export function restorableSlate(json) {
   return JSON.stringify({ options: doc.slate.options || {}, nodes: doc.slate.nodes || [] })
 }
 
-export default function SignedOffVersions({ shareId, open, canRestore, onRestore, onMarkReviewed, reloadKey }) {
+export default function SignedOffVersions({ shareId, open, canRestore, busy = false, onRestore, onMarkReviewed, reloadKey }) {
   const [state, setState] = useState({ loading: true })
   const [copied, setCopied] = useState('')
   const [failed, setFailed] = useState('')
   const restoring = useRef(false)
+  const [waits, setWaits] = useState('')
   const failedAt = useRef(null)
   useEffect(() => { if (failed) failedAt.current?.scrollIntoView?.({ block: 'nearest' }) }, [failed])
 
@@ -50,18 +50,18 @@ export default function SignedOffVersions({ shareId, open, canRestore, onRestore
   }, [open, shareId, reloadKey])
 
   async function restore(id) {
-    if (restoring.current) return
+    if (restoring.current || busy) return
     restoring.current = true
+    setWaits(id)
     setFailed('')
     try {
-      const { json } = await Meteor.callAsync('attestations.content', { attestationId: id })
-      if (!await onRestore(restorableSlate(json))) return
-      // The canvas holds the notes and lines; the version's security properties are written on the server.
-      await Meteor.callAsync('attestations.restoreSecurity', { attestationId: id })
+      // (the server puts it back, with its security properties; what is read here says what it changes on this page)
+      await onRestore({ attestationId: id }, async () => restorableSlate((await Meteor.callAsync('attestations.content', { attestationId: id })).json))
     } catch (error) {
       setFailed(error.reason || error.message)
     } finally {
       restoring.current = false
+      setWaits('')
     }
   }
 
@@ -152,7 +152,7 @@ export default function SignedOffVersions({ shareId, open, canRestore, onRestore
                   {item.downloads['slate.json'] && <Button size="small" href={item.downloads['slate.json']}>JSON</Button>}
                 </>
               )}
-              {canRestore && !item.slateDeleted && <Button size="small" onClick={() => restore(item.attestationId)}>Restore</Button>}
+              {canRestore && !item.slateDeleted && <Button size="small" disabled={busy || Boolean(waits)} onClick={() => restore(item.attestationId)}>{waits === item.attestationId ? 'Restoring…' : 'Restore'}</Button>}
             </Stack>
             {hiddenFromSigner(item) && <Typography variant="body2" sx={{ mt: 1 }} data-hidden-from-signer="">{hiddenFromSigner(item)}</Typography>}
             {item.filesNote && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>{item.filesNote}</Typography>}

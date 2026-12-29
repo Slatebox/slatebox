@@ -251,9 +251,9 @@ export function createHeldSlates({ slates, slateTrash = null, slateAccess = null
   // marked: a student's account was deleted after they touched it (student-marks.mjs)
   async function madeAlone(slateId, ownerId, revision, marked = false, { orNamed = true } = {}) {
     if (marked || !ownerId || !events || !users || !comments) return false
-    const changes = await events.find({ slateId }, { projection: { 'actor.userId': 1 } }).toArray()
+    const changes = await events.find({ slateId }, { projection: { 'actor.userId': 1, 'actor.passedOn': 1 } }).toArray()
     if (changes.length < (revision || 0)) return false
-    const others = new Set(changes.map((one) => one.actor?.userId ?? null).filter((id) => id !== ownerId))
+    const others = new Set(changes.map((one) => (one.actor?.passedOn ? null : one.actor?.userId ?? null)).filter((id) => id !== ownerId))
     const named = slateAccess && orNamed ? (await slateAccess.find({ slateId, userId: { $ne: null } }, { projection: { userId: 1 } }).toArray()).map((one) => one.userId).filter((id) => id !== ownerId) : []
     const said = (await comments.find({ slateId }, { projection: { createdByUserId: 1 } }).toArray()).map((one) => one.createdByUserId ?? null).filter((id) => id !== ownerId)
     // a change or a comment by nobody we know (a guest) counts as a student's

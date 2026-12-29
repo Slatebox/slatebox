@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { Tracker } from 'meteor/tracker'
 import { useTracker } from 'meteor/react-meteor-data'
-import { attachWorkshop, revealRule, rulebookLoaded, validateWorkshop, workshopLanePlaces, workshopCandidate, workshopNodeIds, workshopOverrideCandidate, workshopRefusal, workshopReserve, workshopToSlate, workshopWithoutCardLines } from 'slateboxjs/workshops/model'
+import { attachWorkshop, revealRule, rulebookLoaded, validateWorkshop, workshopLanePlaces, workshopCandidate, workshopFreeSpot, workshopNodeIds, workshopOverrideCandidate, workshopRefusal, workshopReserve, workshopToSlate, workshopWithoutCardLines } from 'slateboxjs/workshops/model'
 import { CreativeStates, NativePresentationStates } from '../../../api/client/creativeSlateStates'
 import createAnonymousUser from '../../../api/client/createAnonymousUser'
 import { markOwnChange } from '../../common/ownChange.mjs'
@@ -259,7 +259,7 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
     // revision the server's copy wins: it stamps a rule's audit line and revision itself.
     if (latest.revision >= known.current.revision) known.current = { revision: latest.revision, model: latest.model }
     const wanted = drawnModel(known.current.model.workshop)
-    if (!same(board.value, wanted)) board.update(wanted)
+    if (!same(board.value, wanted)) { board.update(wanted); board.whenDrawn?.().then(() => engine.noteGone?.drawn(), () => { /* it is gone */ }) }
     refit.current?.()
     const refusal = turnedDown.current
     if (refusal) {
@@ -623,6 +623,11 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
       return undefined
     }
     live.current = board
+    engine.noteGone?.boards.set(boardId, (box) => {
+      const on = live.current === board ? board.frame ?? board.bounds : null, x = box.x + box.width / 2, y = box.y + box.height / 2
+      if (!on || x < on.x || x > on.x + on.width || y < on.y || y > on.y + on.height) return null
+      return workshopFreeSpot({ ...box, x: on.x + on.width + 32 }, avoidRef.current?.() ?? [], 1)
+    })
     setHidesSettled(false)
     boardDrawn(boardId, engine, board, () => live.current === board).catch((err) => console.warn('The board was not drawn; the notes it hides stay unseen, in 3D too.', err))
       .finally(() => { if (live.current === board) setHidesSettled(true) })
@@ -889,8 +894,12 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
       turnedDown.current = null
       shown.current = null
       // Its notes get their look back with it: only where the board itself is off the slate, never because the page may show it no more.
+      // (a board that is only drawn again takes nobody's words: what is written in a card is no deleted note then)
+      const drawnAgain = offTheSlate() ? null : engine.noteGone?.redraws()
       if (!offTheSlate()) unseenAgain(boardId, engine)
       try { board.destroy() } catch { /* The slate is already gone. */ }
+      drawnAgain?.()
+      engine.noteGone?.boards.delete(boardId)
       setController(null)
       setPreview(null)
       setSelection(null)

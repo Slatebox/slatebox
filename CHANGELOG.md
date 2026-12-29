@@ -244,6 +244,32 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 - **On a phone, every tool of a large note can be read.** Undo, Redo and who is here stand above the note's tools now. Before, they lay
   over **Text** and **Color** when a note filled the screen.
+- **Reload can be pressed when a teammate updated the slate.** The line that says so stands above the other cards in the corner. A card,
+  or on a phone the message box, could lie over its button.
+- Coming back online keeps what others added meanwhile.
+- A save never puts a teammate's older change back over a newer one.
+- An undo made on a slow connection is saved, also while the change before it is still being sent.
+- A note or a line somebody deleted stays deleted when another page still shows it. Whatever was written in such a note is offered back.
+- A note you move or change is saved, also when an agent changes the same note a moment later.
+- A note deleted a moment after a teammate added it stays deleted.
+- A teammate's last change is saved by the pages that saw it when their own page closed too early. Where that is not certain, you are asked once.
+- A notice that offers you words that could not be saved stays until you have used or closed it; other notices wait.
+- An earlier version you restore now stays, also when other people have the slate open.
+- An agent, and Ask Slatebox, can put back notes that were removed at once, from Versions. Before, only a person in the app could.
+- Undo leaves a note on the slate when a teammate has just changed it, and tells you so.
+- Words you write while your connection is away stay when a teammate undoes in the same note. If they reword or delete it before they could read yours, you are offered your words back.
+- When two people write in the same note at the same moment, the one whose words were replaced is asked whether to use them after all. If your words went over a teammate's that you had not seen, you can put theirs back. If you had closed the slate or were offline, you are asked when you are back.
+- Words of yours that a teammate's change replaced before they had seen them are in Versions for three days, for you alone: copy them, or put them back in the note. This is for members of the slate's team, and not on class slates.
+- **A slow connection no longer puts older words over newer ones.** When a change to a note's words reached the server after a teammate had
+  read them and written on, the older words were stored while everyone saw the newer ones. Now the newer ones stay. And where two of you
+  wrote in the same note without seeing each other's words, one of you is often offered the words that did not stay, one press away.
+- **A note somebody deletes while you write in it no longer takes your words along.** The field stays open and a line says who deleted the
+  note. Keep mine brings it back for everybody with your words, and one Undo takes it away again. Let it go copies your words. It works the
+  same when a teammate's Undo or an agent deletes the note, and for a card on a board. If you can no longer edit the slate, or it was
+  deleted, you can copy what you were writing.
+- **Words you were typing survive a closed tab, a crash or an empty battery.** The next time you open the slate they are back in the note,
+  with Undo. If somebody changed the note meanwhile, you see both and choose. The words are kept in your browser for you alone. They go
+  once they are saved, when you sign out, and after seven days.
 
 #### Security
 

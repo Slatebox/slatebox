@@ -3,11 +3,14 @@ import { GRANT_FIELDS } from '../sharing/named-access.mjs'
 import { openGuardedRows } from '../link-protection/guard.mjs'
 import { hasWorkshop, workshopNamesSlate } from '../../imports/api/common/workshop-notes.mjs'
 import { holdsManyBoards, slateBoards } from '../../imports/api/common/slate-boards.mjs'
-import { applySavePatch, PAGE_FIELDS, validSavePatch } from '../../imports/api/common/slate-save-patch.mjs'
+import { applySavePatch, isPassedOn, PAGE_FIELDS, validSavePatch, restoreOf, shortOf, WAITED_MS } from '../../imports/api/common/slate-save-patch.mjs'
 import { SAVE_NAMES } from '../slate-save-core.mjs'
-import { uncheckedPatch } from '../replaced-values.mjs'
+import { uncheckedPatch, whereStands, wordsUnder } from '../replaced-values.mjs'
+import { stillOther, withoutRestored } from '../../imports/api/common/restored-notes.mjs'
+import { restoredBetween } from '../slate-versions/restored.mjs'
 import { keepLines, linesDecided } from '../../imports/api/common/keep-lines.mjs'
-import { behindOf, keepSolids, patchOnto, roomKnown, undoMarker } from '../common/older-page-saves.mjs'
+import { readStored, weighWords } from '../common/late-words.mjs'
+import { behindOf, isTime, keepSolids, patchOnto, roomKnown, undoMarker } from '../common/older-page-saves.mjs'
 import { protectedOptions, retiredFlags } from '../../imports/api/common/protected-options.mjs'
 import { isReadersAi } from '../../imports/api/common/makers-words.mjs'
 
@@ -123,7 +126,14 @@ const saveNames = ({ saveId, covers, kept }) => (isSaveName(saveId)
 // wasDeleted({ id, shareId }) -> whether a slate deleted for good (server/deleted-slates) had that id
 // or share id: a page still open when its slate was deleted (an autosave, an offline save arriving
 // late) is refused, never makes the slate again.
-export async function saveNativeSlate({ slates, saveCore, replaced = null, access, guestViews, slateAdmin, projectRoleOf = null, isLinkUnlocked = null, inArchive = null, isTrashed = null, wasDeleted = null, placeSlate = null, rememberInvitedEdit, recordGuestEdit, denied, now = Date.now() }, user, request, attempt = 0) {
+const KEPT_WITHIN_MS = 1500
+async function inAMoment(kept) {
+  let timer
+  const late = new Promise((done) => { timer = setTimeout(done, KEPT_WITHIN_MS, []) })
+  try { return (await Promise.race([kept, late])) ?? [] } catch { return [] } finally { clearTimeout(timer) }
+}
+
+export async function saveNativeSlate({ slates, saveCore, replaced = null, restored = null, keepFor = null, access, guestViews, slateAdmin, projectRoleOf = null, isLinkUnlocked = null, inArchive = null, isTrashed = null, wasDeleted = null, placeSlate = null, rememberInvitedEdit, recordGuestEdit, denied, now = Date.now() }, user, request, attempt = 0) {
   const snapshot = request?.slate
   const id = snapshot?.options?.id
   if (typeof id !== 'string' || !id.length || !Array.isArray(snapshot.nodes)) throw denied()
@@ -134,12 +144,27 @@ export async function saveNativeSlate({ slates, saveCore, replaced = null, acces
   const options = Object.fromEntries(Object.entries(snapshot.options).filter(([key]) => validKey(key) && !retiredFlags.includes(key)))
   // A drawing that can't be read is left out of the save, and the page is told in words (plain-stored.mjs drawingsLeft).
   let refused = null
-  // `left`: the values it left out, older than an agent's edit (replaced-values.mjs).
+  // `left`: the values it left out, older than an agent's edit (replaced-values.mjs) or than words a teammate wrote who had read them;
+  // `apart`: words it replaced that its person had not read (both: common/late-words.mjs).
   let left = []
+  let apart = []
+  // What others changed on the page that this save did not take, with what the slate holds instead: the page is told.
+  let stood = []
+  // `over`: notes somebody else had just written in, whose words this save replaced or took away (replaced-values.mjs wordsUnder).
+  let over = []
+  // ... and those of them whose words are now kept for whoever wrote them (`overKept`: note ids); the page holds the others itself.
+  let overKept = []
+  // ... on the slate as it was, which is kept for whoever wrote them: a page that closes reads no answer (slate-versions/core.mjs keepFor).
+  let under = null
   // `behind`: the version put back that this save was stored on and its page doesn't have (heard-changes.mjs).
   let behind = 0
-  const said = () => ({ ...(refused && { refused: refused.message }), ...(left.length && { left }), ...(behind && { behind }) })
-  const answered = at => (refused || left.length || behind ? { savedAt: at, ...said() } : at)
+  // `notTaken`: what that version changed, and this page had changed before it knew (restored-notes.mjs).
+  let notTaken = null
+  // The slate's revision as this save left it, for a page that asks.
+  let revisionNow = null
+  let storedAs
+  const said = () => ({ ...(refused && { refused: refused.message }), ...(left.length && { left }), ...(apart.length && { apart }), ...(stood.length && { stood }), ...(over.length && { over }), ...(overKept.length && { overKept }), ...(behind && { behind }), ...(notTaken && { notTaken }), ...(revisionNow !== null && { revision: revisionNow, ...(storedAs !== undefined && { own: storedAs }) }) })
+  const answered = at => (refused || left.length || apart.length || stood.length || over.length || behind || revisionNow !== null ? { savedAt: at, ...said() } : at)
   let board = await slates.findOne({ _id: id }, { projection })
   if (!board) {
     if (!user?._id || typeof snapshot.shareId !== 'string' || !snapshot.shareId) throw denied()
@@ -217,7 +242,9 @@ export async function saveNativeSlate({ slates, saveCore, replaced = null, acces
   // not; a page of an earlier release says it with the whole slate it sends beside the patch.
   const newMarker = !patch || Object.hasOwn(patch.options, 'collabBaseline')
   const ownMarker = patch ? (newMarker ? patch.options.collabBaseline : patch.marker ?? options.collabBaseline) : options.collabBaseline
-  const markerFor = held => undoMarker(held, ownMarker, id, { now, whole: !patch, changed: newMarker, back: Boolean(patch?.back) })
+  // (`taken`: what of the patch goes onto the slate)
+  const isIdle = taken => Boolean(taken) && !(taken.changed.some(({ paths }) => paths.length) || taken.added.length || taken.removed.length || taken.order || taken.back?.length || Object.keys(taken.options).some(key => key !== 'collabBaseline'))
+  const markerFor = (held, taken) => undoMarker(held, ownMarker, id, { now, whole: !patch, changed: newMarker, back: Boolean(patch?.back), idle: isIdle(taken) })
   const fields = {}
   // The workshop's title names its slate. A canvas save holds whatever name the page loaded with.
   const named = workshopNamesSlate(board)
@@ -244,16 +271,45 @@ export async function saveNativeSlate({ slates, saveCore, replaced = null, acces
   // A page whose engine lacks the load guard may not remove every line of a slate it can't draw (keep-lines.mjs), on
   // the slate as the core reads it, on every attempt, before the core cleans anything.
   let linesKept = false
+  let weighed = null
+  const offers = Boolean(restored && patch && request.knowsRestores === true)
+  const putBackSince = (number) => restoredBetween(restored, id, Math.max(restoreOf(ownMarker), restoreOf(patch.over)), number)
   // A leave save has no notes: it says whether its page holds one it can't draw (one from a page before that does not).
   const pageHolds = patch && !snapshot.nodes.length && request.undrawn !== false ? null : snapshot.nodes
   try {
-    const saved = await saveCore.save({ slateId: id, actor: browserActor(user, request), source: 'autosave', conditions: holding, ...saveNames(request),
+    const saved = await saveCore.save({ slateId: id, actor: { ...browserActor(user, request), ...(patch && isPassedOn(patch) && { passesOn: true }) }, source: 'autosave', conditions: holding, ...saveNames(request),
+      ...(replaced?.storedOf && isTime(request.roomTime, now) && { stored: (properties, nodes) => replaced.storedOf(id, request.roomTime, properties, nodes) }),
       build: async (current) => {
         const held = current?.options?.collabBaseline
         // (a page that does not have the version someone put back gives only what its own person changed)
         // (and what it does not know yet to be older than an agent's edit is not in it)
-        const taken = patch && patchOnto(held, ownMarker, request, checked ? one => checked.without(current?.nodes, one) : undefined)
+        // (nor what someone else changed, over something newer than what they changed it from)
+        const by = saveCore.nameOwner?.(id, browserActor(user, request))
+        // (a save can wait in a line that was dead: what its page last knew of the room is as old as that)
+        const stands = whereStands(patch, current, by, isTime(request.roomTime, now) && now - request.roomTime > WAITED_MS, (one, path) => readStored(current, one, request.wordsAt, path))
+        ;({ stood } = stands)
+        const takes = undone => patchOnto(held, ownMarker, request, one => stands.without(checked ? checked.without(current?.nodes, one) : one, undone))
+        let taken = patch && takes(false)
         behind = patch ? behindOf(held, ownMarker, patch) : 0
+        // (and nothing of what the version changed: a page that knows of restores is told, reads the slate again and offers
+        // its person what they had. One of an earlier release could not say so, and saves it as it did.)
+        notTaken = null
+        if (behind && offers) {
+          const version = await putBackSince(behind)
+          ;({ patch: taken } = withoutRestored(taken, version))
+          // (what an undo of theirs took back is offered like the rest)
+          ;({ notTaken } = withoutRestored(takes(true), version))
+          notTaken = stillOther(notTaken, patch, current)
+          // (told once: what the version replaced is offered by its own answer)
+          stood = notTaken ? stood.filter(({ id, path }) => !(id === null ? notTaken.settings?.includes(path) : notTaken.notes.includes(id))) : stood
+        }
+        // (nor words older than those their writer had read: late-words.mjs)
+        weighed = weighWords(current, taken, request.wordsAt)
+        taken = weighed.patch
+        const knew = new Map(Array.isArray(request.knew) ? request.knew.filter((one) => Array.isArray(one?.[1])).slice(0, 50) : [])
+        over = taken && by && !notTaken && knew.size ? wordsUnder(taken, current, by, Number.isSafeInteger(request.knows) ? request.knows : null)
+          .filter(({ options: { id, text } }) => knew.has(id) && !knew.get(id).includes(shortOf(JSON.stringify(text)))) : []
+        under = current
         const drawn = await notesFor(current, taken)
         const kept = keepLines(current?.nodes, drawn, request.loadGuard, patch ? linesDecided(taken) : null, pageHolds)
         linesKept = Boolean(kept)
@@ -262,10 +318,24 @@ export async function saveNativeSlate({ slates, saveCore, replaced = null, acces
         const { 'options.ai': ai, ...rest } = settings
         // the state a reader's page was sent never replaces the documents and answers it was made from
         const made = ai !== undefined && !isReadersAi(ai, current?.options?.ai) && { 'options.ai': ai }
-        return { set: { nodes, ...(solidGone && { solidGone }), ...roomKnown(current, request, now), ...rest, ...made, 'options.collabBaseline': markerFor(held) } }
+        return { set: { nodes, ...(solidGone && { solidGone }), ...roomKnown(current, request, now), ...rest, ...made, 'options.collabBaseline': markerFor(held, taken) }, words: weighed.words, ...(stood.length > 0 && isIdle(taken) && { stood: true }) }
       } })
     refused = saved?.refused
-    left = checked?.left() ?? []
+    // (the save stands already; its answer waits a moment for this, and what is not known by then is not said)
+    if (over.length && saved?.saved && keepFor) overKept = await inAMoment(keepFor(under, over.map(({ options }) => options.id), user?._id ?? null))
+    if (request.asksRevision === true && Number.isInteger(saved?.revision)) {
+      revisionNow = saved.revision
+      // (nothing stored now: that revision may be a teammate's. Of a save sent twice, the one it was taken as)
+      if (saved.saved === false) storedAs = saved.repeated ? saved.slate?.recentTouches?.findLast((touch) => touch.saves?.includes(request.saveId))?.revision ?? null : null
+    }
+    // (a save sent twice is taken once, and the page that missed the first answer is told the same: nothing is written for it)
+    if (saved?.repeated && offers) {
+      behind = behindOf(board.options?.collabBaseline, ownMarker, patch)
+      notTaken = behind ? withoutRestored(patch, await putBackSince(behind)).notTaken : null
+      if (notTaken) notTaken = stillOther(notTaken, patch, await slates.findOne({ _id: id }, { projection: { nodes: 1, options: 1 } }))
+    }
+    left = [...checked?.left() ?? [], ...weighed?.left ?? []]
+    apart = saved?.repeated ? [] : (weighed?.apart ?? []).map((one) => (over.some(({ options }) => options.id === one.id) ? { ...one, told: true } : one))
     if (linesKept && !saved?.repeated) console.warn('Saves keep a slate\'s lines:', id) // eslint-disable-line no-console
   } catch (error) {
     if (error?.code !== 'save_refused') throw error
@@ -273,7 +343,7 @@ export async function saveNativeSlate({ slates, saveCore, replaced = null, acces
     const latest = revision !== undefined && await slates.findOne({ _id: id }, { projection })
     const moved = latest?.creative && ((latest.creative.revision ?? null) !== revision || (many && (latest.boardsRevision ?? null) !== (board.boardsRevision ?? null)))
     if (moved && attempt < 4) {
-      return saveNativeSlate({ slates, saveCore, replaced, access, guestViews, slateAdmin, projectRoleOf, isLinkUnlocked, inArchive, isTrashed, wasDeleted, placeSlate, rememberInvitedEdit, recordGuestEdit, denied, now }, user, request, attempt + 1)
+      return saveNativeSlate({ slates, saveCore, replaced, restored, keepFor, access, guestViews, slateAdmin, projectRoleOf, isLinkUnlocked, inArchive, isTrashed, wasDeleted, placeSlate, rememberInvitedEdit, recordGuestEdit, denied, now }, user, request, attempt + 1)
     }
     throw denied()
   }

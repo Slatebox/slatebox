@@ -19,6 +19,17 @@ export function runDrawn(slate, revision) {
   page.hear?.()
 }
 
+/**
+ * A version put back at `revision` came to this page. A page that slept hears of several at once, with agents' edits between them. Each
+ * is drawn as the slate is stored now, so the first would show the last, and an edit from between them would be drawn over that:
+ * only the last is drawn, after those edits (`isOvertaken`: a later one has come).
+ */
+export function restoreCame(slate, revision) { const page = of(slate); page.version = Math.max(page.version ?? 0, revision ?? 0) }
+export const isOvertaken = (slate, revision) => (of(slate).version ?? 0) > revision
+
+/** The revisions of the runs this page drew. */
+export const runsDrawn = (slate) => of(slate).drawn
+
 /** `hear` is called after each run drawn. Returns its end. */
 export function onRunsDrawn(slate, hear) {
   const page = of(slate)

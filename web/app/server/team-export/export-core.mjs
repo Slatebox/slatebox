@@ -251,14 +251,16 @@ export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, no
     const shareIds = index.map((entry) => entry.shareId).filter(Boolean)
     const since = new Date(now() - limits.eventDays * 86400000)
     for (const id of ids) {
-      const versions = await db.snapshots.find({ slateId: id }, { sort: { created: -1 }, limit: limits.versionsPerSlate }).toArray()
+      // (words kept for one person alone, slate-versions/core.mjs WORDS, are not the team's: no file holds them)
+      const versions = await db.snapshots.find({ slateId: id, kept: { $ne: 'words' } }, { sort: { created: -1 }, limit: limits.versionsPerSlate }).toArray()
       for (const version of versions.reverse()) yield* small('versions', version, skipped)
     }
     for (const id of ids) {
       const events = await db.events
         .find({ slateId: id, at: { $gte: since.valueOf() } }, { sort: { revision: -1 }, limit: limits.eventsPerSlate })
         .toArray()
-      for (const event of events.reverse()) yield* small('events', event, skipped)
+      // (`stored` is for the pages open at that moment: replaced-values.mjs)
+      for (const { stored, ...event } of events.reverse()) yield* small('events', event, skipped)
     }
     for (const batch of chunks(ids))
       for await (const comment of db.comments.find({ slateId: { $in: batch } })) yield* small('comments', comment, skipped)

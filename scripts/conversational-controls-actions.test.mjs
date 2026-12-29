@@ -180,6 +180,7 @@ test("Ask Slatebox's person calls: delete (owner only), comments, and restoring 
 
   w.deps.slateVersions = createSlateVersions({
     snapshots: {
+      keep: async () => {}, drop: async () => {},
       find: async () => [{ _id: "v1", slateId: "slate-3", userId: "owner", snapshot: JSON.stringify({ options: { name: "Then" }, nodes: [{ options: { id: "old", text: "Then" }, relationships: { associations: [] } }] }), created: new Date("2026-12-03T10:00:00Z") }],
       count: async () => 1,
       findOne: async (q) => (q._id === "v1" || q.slateId === "slate-3" ? { _id: "v1", slateId: "slate-3", userId: "owner", snapshot: JSON.stringify({ options: { name: "Then" }, nodes: [{ options: { id: "old", text: "Then" }, relationships: { associations: [] } }] }), created: new Date("2026-12-03T10:00:00Z") } : null),

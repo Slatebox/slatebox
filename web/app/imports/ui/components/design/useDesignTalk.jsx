@@ -17,6 +17,7 @@ import { watchDesign } from '../../../api/common/design/watch.mjs'
 import executeSlateOperations from '../../../api/client/executeSlateOperations'
 import { askForPhotos, PHOTO_WORDS_LATER } from '../photos/photoBus'
 import { PREVIEW_GONE, PREVIEW_SHOWN } from '../../../api/client/kept-view.mjs'
+import { asOwnStep } from '../../../api/client/replaceSlate.mjs'
 import { inClear, showPage } from '../../common/showPage.mjs'
 import { boardNotes } from '../../common/boardNotes.mjs'
 import { pageMostSeen } from '../../../api/common/design/bar-place.mjs'
@@ -106,8 +107,10 @@ export default function useDesignTalk({ shareId, slateNow, readNodes, selection,
         const slate = props.current.slateNow()
         const all = plans.map((operations) => ({ message: label, operations }))
         for (const plan of all) await SlateOperations.designReady?.(plan)
-        if (all.length === 1) return executeSlateOperations({ slate, plan: all[0], userMessage: label, as: 'own' })
-        return slate.v2.ownStep(async () => { for (const plan of all) await executeSlateOperations({ slate, plan, userMessage: label }) })
+        return asOwnStep(slate.v2, async () => {
+          if (all.length === 1) return executeSlateOperations({ slate, plan: all[0], userMessage: label, as: 'own' })
+          return slate.v2.ownStep(async () => { for (const plan of all) await executeSlateOperations({ slate, plan, userMessage: label }) })
+        })
       },
       undo: () => engine()?.undo?.(), canUndo: () => Boolean(engine()?.undoRedoState?.().canUndo), mark,
       // the history takes a change once it has been drawn, and words may still be measured again: until nothing moves

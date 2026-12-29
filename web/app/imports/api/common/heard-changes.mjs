@@ -13,6 +13,7 @@
 // and nothing a teammate does makes a change this page's person has not saved yet someone else's.
 //
 // MIT, runs without Meteor (scripts/heard-changes.test.mjs).
+import { followStamps, newer, stampsOf } from './last-said.mjs'
 import { notesNamed } from './own-words.mjs'
 
 const REPLACED = 'onSlateReplaced'
@@ -65,21 +66,96 @@ function setOnNote(type, data) {
 }
 const setOnSlate = (type, data) => (type === 'onSlateBackgroundColorChanged' ? ['containerStyle', ...(data?.style ? ['style'] : [])] : SLATE[type] ?? [EVERYTHING])
 
+/** What a change says of the slate, by name: { notes: id -> its properties, or EVERYTHING; settings }. Null: it does not say. */
+export function saidBy({ type, data }) {
+  if (type === REPLACED) {
+    if (!data?.did) return null
+    const notes = new Map(list(data.did.changed).map(({ id, keys, lines }) => [id, [...list(keys).map(pathOf), ...(list(lines).length ? [LINES] : [])]]))
+    for (const id of [...list(data.did.added), ...list(data.did.removed)]) notes.set(id, [EVERYTHING])
+    return { notes, settings: list(data.did.options) }
+  }
+  if (type.startsWith('onSlate')) return { notes: new Map(), settings: setOnSlate(type, data) }
+  const paths = setOnNote(type, data).map((path) => path.replace(/^~/, ''))
+  return { notes: new Map([...notesNamed(data), ...[data?.parentId, data?.childId].filter(isText)].map((id) => [id, paths])), settings: [] }
+}
+
+/** The same as names to look in (id -> its paths, a note that came or went with '*'), of a whole slate that doesn't say when what was done. */
+export function namesOf({ type, data }) {
+  if (type !== REPLACED || (data?.at && !data.did)) return undefined
+  return new Map([...saidBy({ type, data })?.notes ?? []].map(([id, paths]) => [id, new Set(paths)]))
+}
+
+/** What one message changed itself, with when, as `at` says it (last-said.mjs). */
+function ownStepOf(pkg) {
+  const { notes, settings } = saidBy(pkg) ?? { notes: [], settings: [] }
+  const stamps = (keys) => Object.fromEntries(keys.map((key) => [key, [pkg.timestamp, pkg.clientID]]))
+  return { notes: Object.fromEntries([...notes].map(([id, paths]) => [id, stamps(paths)])), settings: stamps(settings), ...(pkg.data?.did?.order && { order: true }) }
+}
+/**
+ * When each thing on a whole slate was last changed, as its page says; what an undo changed itself: with the undo. Null: it doesn't say.
+ * (`step`: what that undo changed itself, of a page that was away from the room. Its `did` is all since then, and a version it took back
+ * may be in neither: slateboxjs src/core/ownSteps.ts awayStep)
+ */
+export function toldBy(pkg) {
+  const at = pkg?.data?.at
+  if (!at || !pkg.data.did) return at ?? null
+  const step = ownStepOf(pkg)
+  if (pkg.data.step) {
+    const own = ownStepOf({ ...pkg, data: { ...pkg.data, did: pkg.data.step } })
+    for (const [id, map] of Object.entries(own.notes)) step.notes[id] = { ...step.notes[id], ...map }
+    Object.assign(step.settings, own.settings)
+  }
+  const notes = Object.entries(step.notes).map(([id, map]) => [id, Object.hasOwn(map, EVERYTHING) ? map : { ...at.notes?.[id], ...map }])
+  return { ...step, notes: { ...at.notes, ...Object.fromEntries(notes) }, settings: { ...at.settings, ...step.settings } }
+}
+// What is newer in a teammate's whole slate (`at`, last-said.mjs) than on this page (`has`), by name. The rest is as the page had it.
+function newerOf(at, has) {
+  const said = stampsOf(at)
+  const paths = Object.entries(at.notes ?? {}).map(([id, map]) => [id, Object.keys(map).filter((path) => newer(said.note(id, path), has.note(id, path)))])
+  return {
+    changed: paths.map(([id, all]) => ({ id, keys: all.filter((path) => path.startsWith('options.')).map((path) => path.slice(8)), lines: all.filter((path) => path === LINES) })),
+    added: paths.filter(([, all]) => all.includes(EVERYTHING)).map(([id]) => id), options: Object.keys(at.settings ?? {}).filter((key) => newer(said.setting(key), has.setting(key))),
+  }
+}
+
+
 /** Follows the changes one page draws, in order. `drawn`: (id) → the options of that note as the page has them now. */
 export function followHeard(drawn = null) {
   let count = 0
   let from = 0 // what is up to here was in a save that was answered
+  let sent = 0 // ... in a save at all
+  let before = 0 // ... that the server took before it put back a version this page doesn't have
   let on = 0 // the version put back that this page's saves were stored on, though it doesn't have it (saved)
   let stored = true // whether what they stored there (KEPT) counts as this person's still
   // notes: id -> what was changed of it, property -> when last (`any`: of any note, where the change names none); settings:
   // the same of the slate; order: when that last changed
-  const side = () => ({ notes: new Map(), any: {}, settings: {}, order: 0 })
+  // (`ever`: when each of these was last changed, saved or not; `done`: the same, less what the room only gave back: again)
+  const side = () => ({ notes: new Map(), any: {}, settings: {}, order: 0, ever: { notes: new Map(), settings: {}, all: 0 }, done: { notes: new Map(), settings: {} } })
   const [own, others] = [side(), side()]
+  const stamps = followStamps()
   const at = (keys) => Object.fromEntries(keys.map((key) => [key, count]))
   const left = new Map() // id -> sizes and letter colors as the last who set them left them, of others
+  // 'id path' -> the values this had here as text, the last one last: an old whole slate brings one of them, a change this page never heard of does not (`named`: when the last one came)
+  const past = {}
+  const had = (id, path, value, older) => {
+    const { named = count, ...was } = past[`${id} ${path}`] ?? {}
+    if (older && Object.values(was).includes(value)) return
+    const all = Object.values(was).filter((one) => one !== value)
+    past[`${id} ${path}`] = Object.assign((older ? [value, ...all] : [...all, value]).slice(-20), { named: older ? named : count })
+  }
+  // 'id path' -> the newest word of it, { stamp, value }, where an older one that crossed it was drawn over it
+  const tops = new Map()
+  const crossed = (id, path) => {
+    const [name, stamp] = [`${id} ${path}`, stamps.over(id, path)]
+    if (!stamp) tops.delete(name)
+    else if (newer(stamp, tops.get(name)?.stamp)) tops.set(name, { stamp, value: Object.entries(past[name] ?? {}).filter(([key]) => key !== 'named').at(-1)?.[1] })
+  }
   const mark = (who, id, paths) => {
     if (!paths.length) return
+    paths.forEach((path) => crossed(id, path))
     who.notes.set(id, { ...who.notes.get(id), ...at(paths) })
+    for (const { notes } of [who.ever, who.done]) notes.set(id, { ...notes.get(id), ...at(paths) })
+    paths.forEach((path) => had(id, path, JSON.stringify(drawn?.(id)?.[path.slice(8)] ?? null)))
     const set = who === others && drawn ? paths.filter((path) => ALONG_THE_WAY.has(path)) : []
     if (!set.length) return
     const now = drawn(id) ?? {}
@@ -91,26 +167,50 @@ export function followHeard(drawn = null) {
   // A whole slate, by the names of what it changed itself.
   const replaced = (who, did) => {
     if (who === others) who.any[EVERYTHING] = count
+    if (who === others && !did) who.ever.all = count
     for (const { id, keys, lines } of list(did?.changed)) mark(who, id, [...list(keys).map(pathOf), ...(list(lines).length ? [LINES] : [])])
     for (const id of [...list(did?.added), ...list(did?.removed)]) mark(who, id, [EVERYTHING])
     if (list(did?.removed).length) who.any[LINES] = count
     if (did?.order) who.order = count
-    Object.assign(who.settings, at(list(did?.options)))
+    for (const one of [who.settings, who.ever.settings, who.done.settings]) Object.assign(one, at(list(did?.options)))
   }
-  const add = (who, pkg) => {
+  // `again`: the room gives this page's own change back to it, on top of a whole slate. It is what its person did last, as
+  // they did it then, and nothing new to save.
+  const laid = new WeakMap() // a teammate's whole slate -> what it changed here
+  const add = (who, pkg, again = false) => {
+    if (again) {
+      const saved = { notes: new Map(who.notes), any: { ...who.any }, settings: { ...who.settings }, order: who.order, done: { notes: new Map(who.done.notes), settings: { ...who.done.settings } } }
+      add(who, pkg)
+      Object.assign(who, saved)
+      return
+    }
+    let old = false
     for (const { type, data } of packages(pkg)) {
       count += 1
-      if (type === REPLACED) { replaced(who, data?.did); continue }
-      if (type.startsWith('onSlate')) { Object.assign(who.settings, at(setOnSlate(type, data))); continue }
+      // (a teammate's page that has a version put back passes on what others did as well: `at` says when each was done)
+      const told = type === REPLACED && !(who === own && data?.did) && toldBy({ ...pkg, data })
+      const before = told ? stampsOf(stamps.at()) : null
+      if (told) old = stamps.told(told, count, sent) || old
+      // (with nothing said of it, one's own is the engine asking for one more save: slateboxjs src/core/collabRoom.ts rebuildFrom)
+      else if (who === others || data?.action !== 'superseded') stamps.said(saidBy({ type, data }), [pkg.timestamp ?? Date.now(), pkg.clientID ?? 0], count, pkg.away)
+      if (who === own && pkg.away && type === REPLACED && data?.did) stamps.together([pkg.timestamp, pkg.clientID])
+      if (type === REPLACED) {
+        const did = told ? newerOf(told, before) : data?.did
+        if (data && who === others) laid.set(data, did)
+        replaced(who, did)
+        continue
+      }
+      if (type.startsWith('onSlate')) { for (const one of [who.settings, who.ever.settings, who.done.settings]) Object.assign(one, at(setOnSlate(type, data))); continue }
       if (type === 'onLineColorChanged') { Object.assign(who.any, at([LINES, 'options.lineColor'])); who.settings.defaultLineColor = count; continue }
       if (ORDERS.has(type)) { who.order = count; continue }
       // (a line names the notes it joins)
       const ids = /^(add|remove)Relationship$/.test(type) ? new Set([data?.parentId, data?.childId].filter((id) => typeof id === 'string')) : notesNamed(data)
       for (const id of ids) mark(who, id, setOnNote(type, data))
-      if (!ids.size) who.any[EVERYTHING] = count
+      if (!ids.size) { who.any[EVERYTHING] = count; if (who === others) who.ever.all = count }
       // (any note's lines to it go with it)
       if (type === 'onNodeDeleted') who.any[LINES] = count
     }
+    return old
   }
   // whether someone may have changed any note, unnamed
   const whole = (who) => since(who.any[EVERYTHING])
@@ -136,22 +236,91 @@ export function followHeard(drawn = null) {
   return {
     /** A change by this page's person. */
     mine: (pkg) => add(own, pkg),
-    /** ... by anyone else, as the page drew it. */
+    /** ... which the room brought back to the page it was made on. */
+    again: (pkg) => add(own, pkg, true),
+    /** ... by anyone else, as the page drew it. Answers whether a save of this page's said something older of what it is told. */
     theirs: (pkg) => add(others, pkg),
-    /** Where a save made now stands: for `saved`, once it is answered. */
-    now: () => count,
+    /** ... a teammate's whole slate, told as its drawing began, is drawn: a save made meanwhile does not have it. Who was the last to change what stays. */
+    drew({ data }) {
+      if (!laid.has(data)) return
+      const kept = [others.ever, others.done].map(({ notes, settings, ...more }) => ({ ...more, notes: new Map(notes), settings: { ...settings } }))
+      count += 1
+      replaced(others, laid.get(data))
+      ;[others.ever, others.done] = kept
+    },
+    /** A value this had here (`older`: before those known already), and all of them. */
+    had,
+    past,
+    /** What came up to here was in a save that was answered. */
+    from: () => from,
+    /** What each side changed, and when last (mineAfter and theirsAfter in keepNewer.mjs). */
+    own,
+    others,
+    /**
+     * What its person was the last to change since the page opened, saved or not, as it is now (later changes don't move it):
+     * note(id, path), the note's own coming or going with no path; any(id): anything of it; setting(key).
+     */
+    theirOwn() {
+      const [mine, not] = [own, others].map(({ ever }) => ({ notes: new Map(ever.notes), settings: { ...ever.settings }, all: ever.all }))
+      const last = (one, path) => Math.max(one?.[path] ?? 0, one?.[EVERYTHING] ?? 0)
+      const note = (id, path = EVERYTHING) => last(mine.notes.get(id), path) > Math.max(last(not.notes.get(id), path), not.all)
+      return { note, any: (id) => Object.keys(mine.notes.get(id) ?? {}).some((path) => !path.startsWith(along('')) && note(id, path)), setting: (key) => last(mine.settings, key) > Math.max(last(not.settings, key), not.all) }
+    },
+    /** What was changed after that point (`now`), and not only given back by the room: the same questions. `anyone`: by whomever; else by its person, whatever anyone did to it since. */
+    since(at, anyone = false) {
+      const all = anyone ? [own, others] : [own]
+      const after = (one, key) => Math.max(one?.[key] ?? 0, one?.[EVERYTHING] ?? 0) > at
+      return {
+        note: (id, path = EVERYTHING) => all.some(({ done }) => after(done.notes.get(id), path)),
+        any: (id) => all.some(({ done }) => Object.values(done.notes.get(id) ?? {}).some((when) => when > at)),
+        setting: (key) => all.some(({ done }) => after(done.settings, key)),
+      }
+    },
+    /**
+     * An earlier version was drawn over these notes and settings (null: over all): what was done to them up to that point
+     * (`now`) is over. What this person changed elsewhere and has not saved is theirs as before, and so is what the version left
+     * as they had it (`stays(id, path)`, id null: a setting): a later one may take it.
+     */
+    restored(at, notes = null, settings = null, page = undefined, of = () => null, begun = at, stays = () => false) {
+      const later = (one) => Object.fromEntries(Object.entries(one).filter(([, when]) => when > at && when !== KEPT))
+      const over = (map) => {
+        for (const [id, one] of map) if (!notes || notes.has(id)) { const rest = later(one); if (Object.keys(rest).length) map.set(id, rest); else map.delete(id) }
+      }
+      const unset = (one) => { for (const [key, when] of Object.entries(one)) if ((!settings || settings.includes(key)) && (when <= at || when === KEPT)) delete one[key] }
+      const theirs = { notes: [...own.ever.notes].map(([id, one]) => [id, Object.entries(one).filter(([path]) => stays(id, path))]), settings: Object.entries(own.ever.settings).filter(([key]) => stays(null, key)) }
+      for (const who of [own, others]) for (const one of [who, who.ever, who.done]) { over(one.notes); unset(one.settings) }
+      for (const [id, one] of theirs.notes) if (one.length) own.ever.notes.set(id, { ...Object.fromEntries(one), ...own.ever.notes.get(id) })
+      Object.assign(own.ever.settings, { ...Object.fromEntries(theirs.settings), ...own.ever.settings })
+      return stamps.restored(at, notes, settings, page, of, before, begun)
+    },
+    /** When each thing on the page was last changed, by the room's stamps (last-said.mjs). */
+    stamps: () => stamps.at(),
+    /** The newest word of this of a note, { stamp, value as text }, where the page shows an older one that crossed it; undefined elsewhere. */
+    newest: (id, path) => tops.get(`${id} ${path}`),
+    /** Where a save made now (`sending`) stands: for `saved`, once it is answered. */
+    now: (sending = false) => { if (sending) sent = count; return count },
     /**
      * That save was answered. `behind`: the version put back that it was stored on and this page does not have. What it said
      * is stored there now, so what anyone changes of the same after it is no older than that version: until the next one is
-     * put back, this page saves it as ever.
+     * put back, this page saves it as ever. `leftOut`: what of it the server did not take, as heard() said it: that is still
+     * someone else's (its marks go on, just past this save).
      */
-    saved(upTo, behind = 0) {
+    saved(upTo, behind = 0, leftOut = null) {
       const turn = (which, to) => {
         for (const one of [...own.notes.values(), own.any, own.settings, own]) for (const key of Object.keys(one)) if (which(one[key])) one[key] = to
       }
       if (behind && behind !== on) { turn((when) => when === KEPT, 0); on = behind }
       if (behind) turn((when) => when > from && when <= upTo, KEPT)
       from = Math.max(from, upTo)
+      if (!behind) before = from
+      if (leftOut) {
+        const still = from + 0.5
+        const again = (id, keys) => others.notes.set(id, { ...others.notes.get(id), ...Object.fromEntries(keys.map((key) => [key, Math.max(others.notes.get(id)?.[key] ?? 0, still)])) })
+        for (const id of leftOut.notes) again(id, [EVERYTHING])
+        for (const { id, paths } of leftOut.paths) again(id, paths)
+        for (const key of leftOut.settings ?? []) others.settings[key] = Math.max(others.settings[key] ?? 0, still)
+        if (leftOut.order) others.order = Math.max(others.order, still)
+      }
       for (const { notes } of [own, others]) for (const [id, one] of notes) if (!lately(one)) notes.delete(id)
       for (const id of left.keys()) if (!others.notes.has(id)) left.delete(id)
     },
@@ -202,19 +371,4 @@ export const validHeard = (heard, patch) => isHeardOf(heard, patch) && (heard.th
 /** What of it goes for a slate that stands on the version put back at `restore`. */
 export const heardOn = (heard, restore) => (heard.then && heard.on === restore ? heard.then : heard)
 
-/** The patch with only what its page's person did. The undo marker is the server's to judge (undoMarker). */
-export function ownPatch(patch, heard) {
-  const notes = new Set(heard.notes)
-  const paths = new Map(heard.paths.map((one) => [one.id, new Set(one.paths)]))
-  return {
-    ...patch,
-    changed: patch.changed.filter(({ id }) => !notes.has(id))
-      .map((one) => (paths.has(one.id) ? { ...one, paths: one.paths.filter((path) => !paths.get(one.id).has(path)) } : one))
-      .filter((one) => one.paths.length),
-    added: patch.added.filter((note) => !notes.has(note.options.id)),
-    removed: patch.removed.filter((id) => !notes.has(id)),
-    ...(patch.back && { back: patch.back.filter(({ note }) => !notes.has(note.options.id)) }),
-    order: heard.order ? null : patch.order,
-    options: heard.settings ? Object.fromEntries(Object.entries(patch.options).filter(([key]) => !heard.settings.includes(key))) : patch.options,
-  }
-}
+export { ownPatch } from './own-patch.mjs'

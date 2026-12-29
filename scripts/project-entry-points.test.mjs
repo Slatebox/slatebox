@@ -254,7 +254,7 @@ test('the owner-only slate actions a project\'s owner and managers may also take
   const slates = source('server/methods/slates.js')
   assert.match(between(slates, 'const keepsVersions =', 'method[CONSTANTS.methods.slates.createSnapshot]'), /slate\.userId === user\._id \|\|\s+\(slate\.projectId && projectCan\(await slateProjectRoleOf\(slate, user\), 'snapshotSlates'\)\)/)
   assert.match(between(slates, 'method[CONSTANTS.methods.slates.createSnapshot]', 'method[CONSTANTS.methods.slates.getSnapshots]'), /if \(!await keepsVersions\(slate, await Meteor\.userAsync\(\)\)\) return false/)
-  assert.match(between(slates, 'method[CONSTANTS.methods.slates.getSnapshots]'), /if \(user && await keepsVersions\(/)
+  // (who is listed which versions: scripts/meteor-team-changes.test.mjs runs slates.getSnapshots)
   const access = source('server/methods/slateAccess.js')
   assert.match(between(source('server/sharing/link-owner.js'), 'export async function linkOwnerFor'), /projectCan\(await slateProjectRoleOf\(board, user\), 'share'\) \? board\.userId : null/)
   assert.match(between(access, 'method[CONSTANTS.methods.slateAccess.configureLink]', 'method[CONSTANTS.methods.slateAccess.configureMember]'), /const ownerId = await linkOwnerFor\(slateId, this\.userId\)[\s\S]*changeSharing\(slateId, ownerId/)

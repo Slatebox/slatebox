@@ -30,6 +30,12 @@ test('a copy does not say who had the source before, or whom it is held for', ()
   assert.deepEqual(['formerOwnerId', 'heldOwnerId', 'held'].filter((key) => key in copy), [])
 })
 
+test('neither a copy nor a library snapshot carries the names of the source\'s saves', () => {
+  const from = { ...source, emptySaves: [{ saves: ['one'], savesBy: 'x' }] }
+  const copy = copyDocument(from, { id: 'c1', shareId: 'c1s', user: { _id: 'eve', orgId: 't2' }, now: 1, placement: null })
+  assert.deepEqual([copy.emptySaves, snapshotSlate(from).emptySaves], [undefined, undefined])
+})
+
 test('a library snapshot never carries the author\'s project', () => {
   assert.equal(snapshotSlate(source).projectId, undefined)
 })

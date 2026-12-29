@@ -24,6 +24,10 @@ export async function roomJoined(live) {
   return true
 }
 
+// A note open for writing would close, and one the person is moving, sizing or turning be taken out of their hand
+// (`isDragging`, `_moving`, `_frameGestures`: private in slateboxjs src/core/Node.ts and Slate.ts).
+export const inHand = engine => Boolean(engine._moving) || ['resize', 'group-rotate'].some(hand => engine._frameGestures?.has(hand)) || (engine.nodes?.allNodes ?? []).some(node => node?.isDragging || node?.editor?.isInlineEditing?.())
+
 const pause = ms => new Promise((resolve) => { setTimeout(resolve, ms) })
 
 /**
@@ -51,7 +55,7 @@ export function checkRoom(slate, { exported, ask, typed, onStored = () => {}, dr
   const until = async (met) => { while (!stopped && !met()) await pause(100) } // eslint-disable-line no-await-in-loop
   // A note open for writing would close, and one the person is moving, sizing or turning be taken out of their hand
   // (`isDragging`, `_moving`, `_frameGestures`: private in slateboxjs src/core/Node.ts and Slate.ts).
-  const busy = () => Boolean(engine()._moving) || ['resize', 'group-rotate'].some(hand => engine()._frameGestures?.has(hand)) || (engine().nodes?.allNodes ?? []).some(node => node?.isDragging || node?.editor?.isInlineEditing?.())
+  const busy = () => inHand(engine())
 
   // Draws the stored values where the page still shows what was asked about: not in the room, no step of anyone's undo.
   async function draw(stored) {

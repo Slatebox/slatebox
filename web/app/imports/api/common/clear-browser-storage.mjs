@@ -10,12 +10,14 @@ const name = (key, store) => Object.freeze({ key, store, prefix: /[:._-]$/.test(
 export const CONVERSATION_PREFIXES = Object.freeze(['slatebox:native-chat:', 'slatebox-workshop-studio:', 'slatebox-map-studio:'])
 /** A person's workshop drafts from before (sessionStorage): prefix + userId. */
 export const DRAFT_PREFIXES = Object.freeze(['slatebox.workshop.v1.', 'slatebox.map.v1.', 'slatebox.map.import.v1.', 'slatebox.release.v1.'])
+/** The words of a note whose text field is still open (typed-words.mjs), one per person, slate, page and note: prefix + userId + ':' … */
+export const TYPED_PREFIX = 'slatebox:typed:'
 /** The change that waits for Keep in this tab, one per person, slate and panel (sessionStorage): prefix + userId + ':' … */
 export const WAITS_PREFIX = 'slatebox:waits:'
 // Words with no person in their name, which go at every Sign out (forgetWordsHere): this browser's own.
 export const DEVICE_WORDS = Object.freeze([
   name('slatebox:class-account', 'local'), name('slatebox-agent-sign-in', 'local'), name('slatebox:ask-draft', 'local'), name(WAITS_PREFIX, 'session'), name('slatebox.startTalk.', 'local'),
-  name('slatebox.keptAnswers', 'session'), name('slatebox.deletingTeam', 'session'), name('sb-slate-trail', 'session'), name('sb-slate-trail-links', 'session'),
+  name('slatebox.keptAnswers', 'session'), name('slatebox:offered', 'session'), name('slatebox.deletingTeam', 'session'), name('sb-slate-trail', 'session'), name('sb-slate-trail-links', 'session'),
 ])
 // What goes at any end of a session, the server's too, and no function of its own clears.
 export const SESSION_END = Object.freeze([name('slatebox:class-account', 'local'), name('slatebox-agent-sign-in', 'local'), name('slatebox:last-view', 'local')])
@@ -82,6 +84,7 @@ export function forgetWordsHere({ local = null, session = null, userId = null, e
     cleared.add(userId)
     for (const key of keysOf(local)) if (ownConversation(userId)(key)) drop(local, key)
     for (const key of keysOf(session)) if (key.startsWith(`${WAITS_PREFIX}${userId}:`)) drop(session, key)
+    for (const key of keysOf(local)) if (key.startsWith(`${TYPED_PREFIX}${userId}:`)) drop(local, key)
     for (const prefix of DRAFT_PREFIXES) if (read(session, prefix + userId) !== null) drop(session, prefix + userId)
   }
   if (everyone) {

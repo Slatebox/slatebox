@@ -20,6 +20,8 @@
  *             them, or what they show. They just added them, so a suggestion never lies over it
  *   sizes     a line of a design changed by hand, and its other sizes still say the old one (SizesCard.jsx): it is about the
  *             change they just made
+ *   typed     the words of a note whose field was open as the page went away are back, or somebody changed the note since
+ *             (TypedWords.jsx): what they typed comes before what an agent did
  *   agentMove an agent changed cards on a board this person has open (AgentBoardMoves.jsx): one quiet line, "Claude
  *             moved 'Book the hill' to Done", with Undo. It goes by itself; what the person did just now comes first
  *   proOffer  the note right after this person's own cancelled or refused Pro checkout (ProNudge.jsx): it answers what
@@ -41,7 +43,7 @@
  *   madeWith  the "Made with Slatebox · Make your own" mark (MadeWithSlatebox.jsx): the quietest, and the bar says the
  *             same thing
  */
-export const BOTTOM_POPUPS = Object.freeze(['stopped', 'feedback', 'release', 'inHand', 'photos', 'sizes', 'agentMove', 'proOffer', 'barInUse', 'saveCard', 'cookie', 'archBar', 'madeWith'])
+export const BOTTOM_POPUPS = Object.freeze(['stopped', 'feedback', 'release', 'inHand', 'photos', 'sizes', 'typed', 'agentMove', 'proOffer', 'barInUse', 'saveCard', 'cookie', 'archBar', 'madeWith'])
 
 // The cookie notice has a strip of its own under the canvas and never lies over a bar in it. Taken away for the bar, it gave the
 // strip back: the canvas grew at each press on something, under the finger.

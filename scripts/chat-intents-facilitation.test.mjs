@@ -1,7 +1,7 @@
 // Ask Slatebox's facilitation rows (conversational parity unit 5): every phrasing resolves to its intent and
 // registry action, drawing requests and look-alikes fall through to the drawing model, every row names its MCP
 // tool, and destructive actions never run without the person's Confirm.
-import { LEFT_OUT } from "../web/app/imports/api/common/left-out.mjs";
+import { LEFT_OUT, REPLACED } from "../web/app/imports/api/common/left-out.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { FACILITATION_ROUTER_ROWS as CHAT_INTENT_ROWS, matchFacilitationIntent as matchChatIntent } from "../web/app/imports/api/common/chat-intents/facilitation-match.mjs";
@@ -400,6 +400,7 @@ test("a restore confirmed in chat says when something of the version could not b
   const plain = await press({ ok: true });
   assert.match(plain, /^Restored the version from /);
   assert.equal(await press({ ok: true, warnings: [LEFT_OUT] }), `${plain} ${LEFT_OUT}`);
+  assert.equal(await press({ ok: true, warnings: [REPLACED, "for a program"] }), `${plain} Changes other people made just before were replaced. The slate as it was is in Versions.`);
 });
 
 test("the sign-off card says before the press that questions people sent stay out, also when they came onto the slate after it", async () => {

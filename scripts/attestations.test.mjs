@@ -512,6 +512,7 @@ for (const [title, saves, ownChange, revision] of [
   ['the log names the reviewer', [ANA, BEN], 'yes'],
   ["the log names the reviewer's agent", [{ kind: 'agent', userId: 'ben', tokenId: 't2' }], 'yes'],
   ['another person saved: their page may have carried the reviewer\'s change', [ANA], 'unconfirmed'],
+  ['their page passed on what it calls a teammate\'s change', [{ ...BEN, passedOn: true }], 'yes'],
   ['a guest with no account saved', [{ kind: 'guest', userId: null }], 'unconfirmed'],
   ['a guest with an account saved', [{ kind: 'guest', userId: 'gus' }], 'unconfirmed'],
   ['another person saved, and an agent', [ANAS_AGENT, ANA], 'unconfirmed'],

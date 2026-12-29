@@ -6,7 +6,7 @@ const pages = new WeakMap()
 
 function of(slate) {
   let own = pages.get(slate)
-  if (!own) pages.set(slate, (own = { pending: new Set(), revisions: new Set() }))
+  if (!own) pages.set(slate, (own = { pending: new Set(), revisions: new Map(), versions: new Set() }))
   return own
 }
 
@@ -18,7 +18,8 @@ function of(slate) {
 export function expectOwnRuns(slate, answer, revisionsOf = (value) => value) {
   if (!slate || !answer || typeof answer.then !== 'function') return answer
   const own = of(slate)
-  const add = (found) => { for (const revision of [].concat(found ?? [])) if (Number.isInteger(revision)) own.revisions.add(revision) }
+  const at = (slate.v2 ?? slate).changesSoFar?.() ?? 0
+  const add = (found) => { for (const revision of [].concat(found ?? [])) if (Number.isInteger(revision)) own.revisions.set(revision, at) }
   // A large Keep is saved in parts: one that failed after some of them names those in its error.
   const settled = Promise.resolve(answer).then((value) => add(revisionsOf(value)), (error) => add(error?.details?.details?.revisions))
   own.pending.add(settled)
@@ -36,6 +37,9 @@ export function canvasOpened(shareId, slate) {
 /** The slate drawn for `shareId` on this page, or null. */
 export const openCanvas = (shareId) => open.get(shareId) ?? null
 
+/** How far this page's changes went when its person asked for `run` (saveSlateLite.js drawnOn). */
+export const askedAt = (slate, run) => pages.get(slate)?.revisions.get(run.revision) ?? 0
+
 /** Whether `run` was saved by a request of this page's own (waits for any still unanswered). */
 export async function isOwnRun(slate, run) {
   if (!slate || !run) return false
@@ -44,3 +48,11 @@ export async function isOwnRun(slate, run) {
   while (own.pending.size) await Promise.all([...own.pending])
   return Number.isInteger(run.revision) && own.revisions.has(run.revision)
 }
+
+/** A version this page's person put back, by its number; and whether that one is (drawRestored.mjs). */
+export const ownVersion = (slate, all) => { of(slate).versions.add(all) }
+export const isOwnVersion = (slate, all) => Boolean(pages.get(slate)?.versions.has(all))
+/** What the page showed right before that version was drawn on it, and right after: { all, before, after }; { all } where it was there already. */
+export const ownVersionDrew = (slate, all) => (pages.get(slate)?.drew?.all === all ? pages.get(slate).drew : null)
+/** ({ all } alone says nothing new of a version that was drawn here.) */
+export const drewOwnVersion = (slate, drew) => { if (drew.before || !ownVersionDrew(slate, drew.all)) of(slate).drew = drew }

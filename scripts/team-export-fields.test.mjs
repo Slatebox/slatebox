@@ -55,6 +55,7 @@ test('a room\'s clock and the sizes an older page took away are this server\'s o
   const own = { roomTime: { at: 5 }, solidGone: { a: { thickness: 3 } } }
   assert.deepEqual(read(slate({}, own)), { out: slate(), left: {} })
   assert.deepEqual(slateContent(slate({}, own)), slateContent(slate()))
+  assert.deepEqual(read(slate({}, { emptySaves: [{ saves: ['a'], savesBy: 'b' }] })), { out: slate(), left: {} })
 })
 
 test('a field of the wrong shape is left out: a name that is an object, a counter that is words, a note that is no note', () => {

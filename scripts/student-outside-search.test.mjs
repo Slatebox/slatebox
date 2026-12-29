@@ -435,6 +435,12 @@ test('a search nobody typed: none on a class\'s slate, none where a student ever
     await save('s6', 3, who); assert.equal(await why('plain'), UNASKED_CLASS_WORDS, `edited by ${who}`); assert.equal(await why('invited-to-work'), UNASKED_CLASS_WORDS)
     await db.slateEvents.deleteOne({ _id: 's6:3' }); assert.equal(await why('plain'), null)
   }
+  // the same where the student's page calls the change a teammate's: the save core's own row
+  const core = createSlateSaveCore({ slates: db.slates, events: db.slateEvents }), { revision: before, ...plain } = await db.slates.findOne({ _id: 's6' })
+  await db.slates.updateOne({ _id: 's6' }, { $set: { revision: 2 } })
+  await core.save({ slateId: 's6', actor: { kind: 'person', userId: 'sam', passesOn: true }, source: 'autosave', build: () => ({ set: { 'options.passed': 1 } }) })
+  assert.equal(await why('plain'), UNASKED_CLASS_WORDS, 'passed on by a student'); await db.slateEvents.deleteOne({ _id: 's6:3' })
+  await db.slates.replaceOne({ _id: 's6' }, { ...plain, ...(before !== undefined && { revision: before }) }); assert.equal(await why('plain'), null)
   for (const mark of ['studentTouched', 'classCopy']) {
     await db.slates.updateOne({ _id: 's6' }, { $set: { [mark]: true } }); assert.equal(await why('plain'), UNASKED_CLASS_WORDS, mark)
     await db.slates.updateOne({ _id: 's6' }, { $unset: { [mark]: '' } })

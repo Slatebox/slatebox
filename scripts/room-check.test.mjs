@@ -40,6 +40,30 @@ test('a run\'s record keeps what it replaced as fingerprints: no words, other on
   assert.deepEqual(createReplacedValues({ runs: noRuns }).of('s1', before, after), {}, 'a server with no key keeps none')
 })
 
+test('whether a heard word has come to the slate: from what the log keeps of a save, for whoever may edit, and no words are in it', async () => {
+  for (const key of [masterKey, null]) {
+    const rows = []
+    const values = createReplacedValues({ masterKey: key, runs: noRuns, savesAfter: async (_id, after) => rows.filter(({ revision }) => revision > after) })
+    const saved = (revision, at, words, path = 'options.text') => rows.push({ revision, stored: values.storedOf('s1', at, [['a', path]], [note('a', words), note('b', 'Not of this save')]) })
+    const slate = { _id: 's1', revision: 3, nodes: [note('a', 'Cy')] }
+    const came = async (said, heard, more = { mayEdit: true }, of = slate) => Boolean((await values.answer(of, [{ ...text('a', said), heard }], true, more)).now?.[0].came)
+    saved(2, 1000, 'Ana'); saved(3, 1200, 'Cy')
+    assert.doesNotMatch(JSON.stringify(rows), /Ana|Cy|Not of/)
+    assert.equal(rows[0].stored.values.length, 1)
+    assert.deepEqual([await came('Ana', 900.5), await came('Ana', 1000), await came('Ana', 1001), await came('Dee', 900)], [true, true, false, false])
+    // (nobody but an editor is told; nor is anything said of a note this person doesn't get)
+    assert.deepEqual([await came('Ana', 900, {}), await came('Ana', 900, { mayEdit: true }, { ...slate, nodes: [note('b', 'B')] })], [false, false])
+    // typed on: what is there holds all of it, by a save made with it in its room
+    saved(4, 1500, 'Dee went on')
+    const on = { ...slate, revision: 4, nodes: [note('a', 'Dee went on')] }
+    assert.deepEqual([await came('Dee we', 1400, undefined, on), await came('Dee we', 1600, undefined, on), await came('', 1400, undefined, on)], [true, false, false])
+    // a new note names all of itself; a whole slate drawn at once names nothing; one from another slate is another print
+    assert.deepEqual(values.storedOf('s1', 1, [['a', '*']], [note('a', 'New')]).values.map((one) => one.split(' ')[1]).includes('options.text'), true)
+    assert.equal(values.storedOf('s1', 1, [...Array(200)].map((_, i) => [`n${i}`, '*']), [...Array(200)].map((_, i) => note(`n${i}`, 'x'))), null)
+    assert.notDeepEqual(values.storedOf('s2', 1000, [['a', 'options.text']], [note('a', 'Ana')]).values, rows[0].stored.values)
+  }
+})
+
 const unavailable = mongoUnavailable()
 test('what is asked and what is saved, on a real MongoDB', { skip: unavailable }, async (t) => {
   const { db, close } = await openDatabase('slatebox_room_check_')
@@ -351,6 +375,41 @@ const wait = (ms) => new Promise((done) => setTimeout(done, ms))
     dom.window.matchMedia = () => ({ matches: workerData.still, addEventListener() {}, removeEventListener() {} })
     const at = () => { const { options } = exported().nodes[0]; return [options.xPos, options.yPos, options.rotate?.rotationAngle ?? 0] }
     await slate.loadJSON(workerData.slate)
+    if (workerData.undoes) {
+      const { ownStepsWait } = await import(workerData.replaceSlate)
+      const engine = slate.v2, waits = () => ownStepsWait(engine), said = [waits()]
+      engine.nodes.one('a').options.text = 'changed'
+      engine.undoRedo.forceSnapshot()
+      const { broadcast } = engine
+      engine.broadcast = (type, data) => { if (type === 'onSlateReplaced') said.push(data.action, waits()); return broadcast.call(engine, type, data) }
+      const did = engine.undoRedo.undo()
+      said.push(Boolean(did), waits())
+      await engine.undoRedo.whenRestored()
+      await wait(0)
+      parentPort.postMessage({ said: [...said, waits(), exported().nodes[0].options.text] })
+      return
+    }
+    if (workerData.shares) {
+      const engine = slate.v2, ids = () => exported().nodes.map(({ options }) => options.id).sort().join('')
+      const whole = (change) => { const next = exported(); change(next.nodes); return () => engine.invoker.onSlateReplaced({ type: 'onSlateReplaced', data: { snapshot: JSON.stringify(next) } }) }
+      const said = []
+      engine.undoRedo.forceSnapshot()
+      engine.undoRedo.subscribe((state, outcome) => { if (outcome) said.push(outcome.message) })
+      const { broadcast } = engine
+      let first = null
+      engine.broadcast = (type, data) => { if (data?.action === 'undo') first = engine.undoRedo.live[0].nodes.map(({ options }) => options.id).sort().join(''); return broadcast.call(engine, type, data) }
+      for (const marked of [false, true]) {
+        await engine.ownStep(whole((nodes) => { const like = structuredClone(nodes[0]); Object.assign(like.options, { id: 'd', text: 'hers' }, marked && { changedSince: true }); nodes.push(like) }))
+        await engine.whenBuilt?.()
+        if (marked) await engine.othersChange(() => { delete engine.nodes.one('d').options.changedSince })
+        const did = engine.undoRedo.undo()
+        await engine.undoRedo.whenRestored()
+        await wait(0)
+        said.push([did, first, ids(), 'changedSince' in (engine.nodes.one('d')?.options ?? {})])
+      }
+      parentPort.postMessage({ said })
+      return
+    }
     slate.saveBase = saveBaseOf(exported())
     const stored = at()
     const engine = slate.v2
@@ -413,25 +472,42 @@ const wait = (ms) => new Promise((done) => setTimeout(done, ms))
 })()
 `
 
-for (const { still = false, late = false, hands = true, who = '' } of [{}, { hands: false, who: ', where nobody holds a note' }, { still: true, who: ', for someone who asked for less motion' }, { late: true, who: ', opened with no connection' }]) test(`the engine${who}: a note the room moved and turned is asked about where it stands, not somewhere on its way there`, async () => {
+const onEngine = async (how) => {
   const webPackage = fileURLToPath(new URL('../web/app/package.json', import.meta.url))
   let folder = dirname(createRequire(webPackage).resolve('slateboxjs'))
   while (!existsSync(join(folder, 'package.json'))) folder = dirname(folder)
   const of = (path) => new URL(`../web/app/imports/api/${path}`, import.meta.url).href
   const worker = new Worker(ENGINE_WORKER, { eval: true, workerData: {
-    still,
-    late,
-    hands,
+    ...how,
     webPackage,
     engineModule: join(folder, JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8')).module),
     slices: of('client/slate-load-slices.mjs'),
     roomCheck: of('client/roomCheck.mjs'),
+    replaceSlate: of('client/replaceSlate.mjs'),
     patch: of('common/slate-save-patch.mjs'),
     slate: JSON.stringify(doc(note('a', 'A', { xPos: 900, yPos: 800, width: 200, height: 90 }), note('b', 'B', { xPos: 600, yPos: 600, width: 200, height: 90 }), note('c', 'C', { xPos: 1200, yPos: 1200, width: 200, height: 90 }))),
   } })
   const said = await new Promise((resolve, reject) => { worker.once('message', resolve); worker.once('error', reject) })
   await worker.terminate()
   assert.equal(said.failed, undefined)
+  return said
+}
+
+// A restore waits for its person's own undo (putBack.mjs ownStepsWait) by a name that is private in the engine: another name, and it would wait for nothing.
+test('the engine the app uses says that an undo is under way from its press until the room is told', async () => {
+  const { said } = await onEngine({ undoes: true })
+  assert.deepEqual(said, [false, true, true, 'undo', true, false, 'A'])
+})
+
+// A note a restore brings, that a teammate has changed since, is told to the engine so (drawRestored.mjs), and an undo says in the room how
+// it knew the notes it takes away by a list that is private in the engine (saveSlateLite.js).
+test('the engine the app uses leaves a note of one\'s own step to whoever changed it since, and has the slate from before an undo at hand', async () => {
+  const { said } = await onEngine({ shares: true })
+  assert.deepEqual(said, [null, [true, 'abcd', 'abc', false], 'Someone else changed that since, so there was nothing of yours to take back there.', [true, 'abcd', 'abcd', false]])
+})
+
+for (const { still = false, late = false, hands = true, who = '' } of [{}, { hands: false, who: ', where nobody holds a note' }, { still: true, who: ', for someone who asked for less motion' }, { late: true, who: ', opened with no connection' }]) test(`the engine${who}: a note the room moved and turned is asked about where it stands, not somewhere on its way there`, async () => {
+  const said = await onEngine({ still, late, hands })
   const places = said.asked.filter(({ id, path }) => id === 'a' && /Pos$|width|height/.test(path)).map(({ path, value }) => `${path} ${value}`).sort()
   assert.deepEqual(places, ['options.height 120', 'options.width 300', 'options.xPos 40', 'options.yPos 50'])
   assert.equal(JSON.parse(said.asked.find(({ path }) => path === 'options.rotate').value).rotationAngle, 30)

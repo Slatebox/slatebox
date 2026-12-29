@@ -239,7 +239,7 @@ test("a slate removal reads slates without recentTouches and searchText, a batch
   const { keys, slateIds } = await uploadKeysOfSlates({ slates, suggestions }, { userId: ALICE });
   assert.deepEqual(slateIds, ["s1", "s2"]);
   assert.deepEqual(keys.sort(), [a, b, c].sort());
-  assert.deepEqual(slates.asked, [{ selector: { userId: ALICE }, options: { projection: { recentTouches: 0, "options.searchText": 0 }, batchSize: SLATE_FILES_BATCH } }]);
+  assert.deepEqual(slates.asked, [{ selector: { userId: ALICE }, options: { projection: { recentTouches: 0, emptySaves: 0, "options.searchText": 0 }, batchSize: SLATE_FILES_BATCH } }]);
   assert.deepEqual(suggestions.asked[0].options, { projection: { items: 1 }, batchSize: SLATE_FILES_BATCH });
   assert.ok(SLATE_FILES_BATCH > 0 && SLATE_FILES_BATCH <= 100);
   // an exclusion projection only: a file named anywhere else in a slate is still read

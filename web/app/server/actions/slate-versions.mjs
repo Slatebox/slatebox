@@ -11,8 +11,13 @@ import { problem } from './errors.mjs'
 import { loadSlate, loadSlateForCaller } from './slate-access.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { slateTarget } from '../audit/action-specs.mjs'
+import { REPLACED } from '../../imports/api/common/left-out.mjs'
+import { canonicalSecurity } from '../../imports/api/common/security/model.mjs'
 
 const versionIdInput = { type: 'string', minLength: 1, maxLength: 40, pattern: '^[A-Za-z0-9_-]+$', description: 'The version\'s id (versions.list).' }
+
+// (an error nobody foresaw may come after the version was stored)
+const NOT_KNOWN = 'Something went wrong while the version was being restored. Check the slate before you try again.'
 
 const serviceOf = (deps) => {
   if (!deps.slateVersions) throw problem(501, 'not_available', 'Versions are not available on this server.')
@@ -105,6 +110,8 @@ export const slatesVersionsGet = defineAction({
 export const slatesVersionsRestore = defineAction({
   id: 'versions.restore',
   title: 'Restore a version',
+  // (the lists agents are shown stay as they are while a directory reads them. In fact such a version brings back only its notes now, for an
+  // agent too, and `warnings` also tells of changes of others that were replaced: say so here afterward)
   description:
     'Put an earlier version back. The slate\'s notes and settings become what they were then, saved as one edit (the revision goes up and every open canvas shows it; the version kept before it stays in the list). The slate keeps its owner, team, sharing and visibility. It replaces the notes there now, so it waits for a person\'s OK. The same people as versions.list. An agent restores by the rules its edits meet: 423 agents_paused while people paused agents, 409 needs_direct_edit unless a person lets it edit directly. A version kept because notes were removed at once is put back by a person in the app: 409 put_back_in_the_app. 409 workshop_slate for a workshop slate that has no version.',
   toolset: 'signoffs',
@@ -133,12 +140,70 @@ export const slatesVersionsRestore = defineAction({
   },
   // slate.versionRestored, beside the save core's own slate.edited (server/audit/events.mjs)
   audit: { action: 'slate.versionRestored', target: slateTarget },
-  failure: { code: 'restore_failed', message: 'The version could not be restored. Try again.' },
+  failure: { code: 'restore_failed', message: NOT_KNOWN },
   load: loadSlateForCaller(true),
   async handler(principal, input, { deps, resource }) {
     await agentMay(principal, resource, deps)
-    return serviceOf(deps).restore(principal, resource, { versionId: input.versionId })
+    const { all: _all, before: _before, repeated: _repeated, others, ...answer } = await serviceOf(deps).restore(principal, resource, { versionId: input.versionId, canEdit: principal.kind !== 'agent' })
+    return others ? { ...answer, warnings: [...(answer.warnings ?? []), REPLACED] } : answer
   },
 })
 
-export default [slatesVersionsList, slatesVersionsGet, slatesVersionsRestore]
+// The Versions panel's Restore, for whoever may restore there: a recent version of theirs, or a signed-off one with its
+// security properties, by the rule that hands out its content (attestations.contentFor).
+export const slatesVersionsPutBack = defineAction({
+  id: 'versions.putBack',
+  title: 'Restore a version from the Versions panel',
+  description: 'Put a recent or a signed-off version back, for the person who pressed Restore. The slate as it was right before is kept as a version of theirs. Sent again with the same restoreId it counts once.',
+  toolset: 'slates',
+  kind: 'write',
+  destructive: true,
+  principals: ['person', 'guest'],
+  mounts: { ddp: true },
+  input: {
+    type: 'object',
+    properties: {
+      shareId: shareIdInput,
+      versionId: versionIdInput,
+      attestationId: { ...versionIdInput, description: 'A signed-off version (attestations.list), in place of versionId.' },
+      restoreId: { type: 'string', minLength: 16, maxLength: 80, pattern: '^[A-Za-z0-9_-]+$', description: 'The page\'s own name for this restore, new each time Restore is pressed.' },
+      differs: { type: 'array', maxItems: 20000, items: { type: 'string', maxLength: 200 }, description: 'The ids of the notes that look different from the version on that page.' },
+    },
+    required: ['shareId', 'restoreId'],
+    additionalProperties: false,
+  },
+  output: {
+    type: 'object',
+    properties: {
+      ok: { type: 'boolean' }, shareId: { type: 'string' }, versionId: { type: 'string' }, revision: { type: 'integer' }, notes: { type: 'integer' },
+      all: { type: 'number', description: 'The restore\'s number.' }, before: { type: 'string', description: 'The version of the slate as it was.' },
+      others: { type: 'boolean', description: 'It replaced something that someone else had saved in the seconds before.' },
+      notesBack: { type: 'boolean', description: 'Only notes that had been removed came back; nothing was replaced.' },
+      repeated: { type: 'boolean' }, warnings: { type: 'array', items: { type: 'string' } },
+    },
+    required: ['ok', 'shareId', 'revision', 'all'],
+  },
+  audit: { action: 'slate.versionRestored', target: slateTarget },
+  failure: { code: 'restore_failed', message: NOT_KNOWN },
+  async load(principal, input, ctx) {
+    const found = principal.userId ? await ctx.deps.resolveSlateForUser(input.shareId, principal.userId, { projectKey: ctx.projectKey, inPage: ctx.inPage === true }) : null
+    if (!found?.slate || !found.canRead) throw problem(404, 'not_found', 'Slate not found or unavailable.')
+    if (!found.canEdit) throw problem(403, 'forbidden', 'You can no longer edit this slate, so the version was not restored.')
+    return found.slate
+  },
+  async handler(principal, input, { deps, resource, inPage }) {
+    const { versionId, attestationId, restoreId, differs } = input
+    if (Boolean(versionId) === Boolean(attestationId)) throw problem(400, 'invalid_request', 'Name one version to restore.')
+    let signed = null
+    if (attestationId) {
+      const { json, shareId } = await deps.attestations.contentFor(principal, attestationId, { inPage })
+      if (shareId !== resource.shareId) throw problem(404, 'version_not_found', 'That version was not found.')
+      const { slate } = JSON.parse(json)
+      const { changed: _changed, ...security } = canonicalSecurity(slate?.security && typeof slate.security === 'object' ? slate.security : {})
+      signed = { options: slate?.options ?? {}, nodes: slate?.nodes ?? [], security }
+    }
+    return serviceOf(deps).restore(principal, resource, { versionId, signed, restoreId, differs, canEdit: true, whole: true })
+  },
+})
+
+export default [slatesVersionsList, slatesVersionsGet, slatesVersionsRestore, slatesVersionsPutBack]

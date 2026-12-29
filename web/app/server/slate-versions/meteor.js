@@ -1,13 +1,16 @@
 // The real stores behind slates.versions.* (server/slate-versions/core.mjs): the versions the canvas
 // keeps (SlateSnapshots, written by slates.createSnapshot), the project rule and the save core.
 import { Meteor } from 'meteor/meteor'
-import { Comments, SlateSnapshots } from '../../imports/api/common/models'
+import { Comments, SlateOperationRuns, SlateSnapshots } from '../../imports/api/common/models'
 import { slateProjectRoleOf } from '../projects/access-meteor'
-import { classSlates } from '../classroom/outside-search-meteor.js'
 import { projectCan } from '../../imports/api/common/project-roles.mjs'
-import { slateSaveCore } from '../slate-save'
+import { classSlates } from '../classroom/outside-search-meteor.js'
+import { VIEWER_FIELDS } from '../common/slate-people.mjs'
+import { SlateEvents, slateSaveCore } from '../slate-save'
+import { replacedValues } from '../replaced-values-meteor'
 import { createSlateVersions } from './core.mjs'
 import { boardChanges } from '../board-changes/meteor'
+import { wordsFor } from './words-for.mjs'
 import { emptiedFor } from './emptied-for.mjs'
 import { createVersionReader } from './erased.mjs'
 
@@ -22,7 +25,7 @@ export const readableVersions = createVersionReader({
 export const toldOfEmptied = emptiedFor({
   findUser: (id) => Meteor.users.findOneAsync({ _id: id }, { fields: { classroom: 1, teams: 1 } }),
   classSlates,
-  onError: (error, slateId) => console.error('not known who may see the kept versions', slateId, error?.message ?? error),
+  onError: (error, slateId) => console.error('not known who may see the kept versions', slateId, error?.message ?? error), // eslint-disable-line no-console
 })
 
 export const slateVersions = createSlateVersions({
@@ -33,6 +36,10 @@ export const slateVersions = createSlateVersions({
     find: (query, { skip, limit }) => raw().find(query, { sort: { created: -1 }, skip, limit }).toArray(),
     count: (query) => raw().countDocuments(query),
     findOne: (query) => raw().findOne(query),
+    keep: (row) => raw().replaceOne({ _id: row._id }, row, { upsert: true }),
+    drop: (_id) => raw().deleteOne({ _id }),
+    words: (query, limit) => raw().find(query, { projection: { created: 1, words: 1, turn: 1 }, sort: { created: -1 }, limit }).toArray(),
+    setWords: async ({ _id, turn = null }, words) => (await raw().updateOne({ _id, turn }, { $set: { words, turn: (turn ?? 0) + 1 } })).matchedCount > 0,
   },
   // an agent's token holds its person's project role, read as a token's (no drive link key)
   async projectRoleOf(slate, principal) {
@@ -41,4 +48,18 @@ export const slateVersions = createSlateVersions({
   },
   projectCan,
   saveCore: slateSaveCore,
+  runs: SlateOperationRuns.rawCollection(),
+  replaced: replacedValues,
+  // (by the index on slate and revision: as many as a slate can take in those seconds, newest first)
+  saves: (slateId, { before, since }) => SlateEvents.rawCollection().find({ slateId, revision: { $lt: before }, at: { $gte: since } }, { projection: { actor: 1, notes: 1, fields: 1 }, sort: { revision: -1 }, limit: 200 }).toArray(),
+  savedBy: async (slateId, revisions) => (await SlateEvents.rawCollection().find({ _id: { $in: revisions.map((one) => `${slateId}:${one}`) } }, { projection: { actor: 1 } }).toArray()).map(({ _id, actor }) => ({ revision: Number(_id.slice(slateId.length + 1)), actor })),
+  mayHaveWords: wordsFor({ findUser: (id) => Meteor.users.findOneAsync({ _id: id }, { fields: VIEWER_FIELDS }), classSlates }),
+  onError: (error, slateId) => console.error('Open pages were not told of a restored version', slateId, error?.message ?? error), // eslint-disable-line no-console
 })
+
+/** What was put back on a slate since a restore, for the save of a page that did not have it (methods/native-slate-save.mjs). */
+export const restoredVersions = {
+  since: async (slateId, number) => (await SlateOperationRuns.rawCollection().find({ slateId, 'restored.all': { $gt: number } }, { projection: { restored: 1 } }).toArray()).map((run) => run.restored),
+  last: async (slateId, number, userId) => (await SlateOperationRuns.rawCollection().find({ slateId, 'restored.all': { $gt: number }, 'restored.notesBack': { $ne: true }, userId: { $ne: userId } }, { projection: { userId: 1, tokenId: 1, createdAt: 1 }, sort: { 'restored.all': -1 }, limit: 1 }).toArray())[0] ?? null,
+  findUser: (id) => Meteor.users.findOneAsync({ _id: id }, { fields: { profile: 1, isAnonymous: 1, isDisabled: 1, classroom: 1, orgId: 1, isOrgOwner: 1, teams: 1 } }),
+}

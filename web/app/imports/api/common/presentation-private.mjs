@@ -25,7 +25,8 @@ export const presentationReadOptions = (options) => hiddenReadOptions(options, P
 // and that it is a copy of a class slate, and of which classes (classroom/outside-search.mjs classCopy, classCopyFrom),
 // and that it went with a class its teacher ended (server/sharing/ended-class.mjs),
 // and what kinds of slate it is, as the lists filter by them (slate-kinds.mjs)
-export const SLATE_HIDDEN = Object.freeze({ studentTouched: 0, classCopy: 0, classCopyFrom: 0, heldOwnerId: 0, held: 0, wentWithClass: 0, kindMark: 0 })
+// the names of saves that changed nothing (server/slate-save-core.mjs emptySaves): a file from here never has them, for an older install counts them into its check
+export const SLATE_HIDDEN = Object.freeze({ studentTouched: 0, classCopy: 0, classCopyFrom: 0, heldOwnerId: 0, held: 0, wentWithClass: 0, kindMark: 0, emptySaves: 0 })
 export const slateReadOptions = (options) => hiddenReadOptions(options, SLATE_HIDDEN)
 
 /** The same for any collection: hidden, the fields its rows keep for the server alone ({ name: 0 }). */

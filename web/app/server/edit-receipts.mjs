@@ -8,7 +8,7 @@ import { RUN_WORDS_MS } from '../imports/api/common/slate-operation-runs.mjs'
 
 /** The fields that stay: ids, numbers, fingerprints and times. A field that is not here goes. */
 export const STAYS = Object.freeze(['_id', 'userId', 'tokenId', 'slateId', 'slateShareId', 'boardId', 'idempotencyKey', 'workshopFingerprint', 'createMapFingerprint',
-  'inviteFingerprint', 'inviteId', 'revision', 'beforeRevision', 'afterRevision', 'stepOf', 'undoes', 'undoneBy', 'undoneAt', 'redoneAt', 'gone', 'savedAtOnce', 'claimedAt', 'replaced', 'createdAt', 'expiresAt'])
+  'inviteFingerprint', 'inviteId', 'revision', 'beforeRevision', 'afterRevision', 'stepOf', 'undoes', 'undoneBy', 'undoneAt', 'redoneAt', 'gone', 'savedAtOnce', 'claimedAt', 'replaced', 'restored', 'createdAt', 'expiresAt'])
 // An undo that began in time still writes to its edit's receipt as it ends: the words go a little after nobody may ask for them.
 export const ENDING_MS = 10 * 60_000
 const BATCH = 200

@@ -24,11 +24,12 @@ import { dailyCall, leavePageCall } from '../components/huddle/daily-call.mjs'
 import createSlate from '../../api/client/createSlate'
 import { mirrorLoadedOptions } from '../../api/client/slate-load-slices.mjs'
 import addMediaNote from '../../api/client/addMediaNote'
-import saveSlateLite, { DRAWING_LEFT, drewChange, followSlate, leaveKeyOf, leaveSaveOf, rememberSaveBase } from '../../api/client/saveSlateLite'
+import saveSlateLite, { DRAWING_LEFT, WORDS_APART, drewChange, followSlate, leaveKeyOf, leaveSaveOf, rememberSaveBase } from '../../api/client/saveSlateLite'
 import { followNotes, hearing } from '../../api/common/came-back.mjs'
 import { flushLeave, watchLeave } from '../../api/client/leaveSave'
 import { SLATE_CLOSED, takenDown } from '../../api/common/slate-closed.mjs'
 import { hiddenNotes } from '../common/hiddenNotes.mjs'
+import { clearOfNotes } from '../common/clearOfNotes.mjs'
 import { readsPlaces } from '../common/quietPlaces.mjs'
 import { getOpenPage } from '../../api/client/offlineDevice'
 import useKeptElsewhere from '../common/useKeptElsewhere'
@@ -36,13 +37,15 @@ import { createSettledWriter, fontsSettled, maySettle } from '../../api/common/s
 import { createFontNotice } from '../../api/common/font-notice.mjs'
 import { canvasProjectKey, presentationStateOpts } from '../common/canvasProjectKey.mjs'
 import { useBarsClearOfLearnStrips } from '../components/learn/learnStripsClear.mjs'
+import ReplacedList from '../components/slate/ReplacedList'
 import { learningFrom, recalledLearning } from '../../api/client/learn'
 import { drawReleased } from '../../api/client/drawReleased'
 import { sendEdit } from '../../api/client/photoSteps.mjs'
 // Slates kept on this device: opened with no connection, edits kept until the server has them (docs/offline.md).
 import {
-  drawWaiting, editsOf, keepWhileOffline, keptForGone, keptWords, openKept, placedHereNotice, rememberLoaded, rememberSaved, saveUnsaved, seatSays, sendKept, settleName,
-  someoneElses, takenAway, tookAway, unsavedDrawn, unsavedFailed, unsavedNotice, waitsHere, watchRoom, wordsKept, wordsSeen,
+  drawWaiting, editsOf, followDrawing, keepWhileOffline, keptForGone, keptWords, openKept, placedAgain, placedHereNotice, rememberLoaded, rememberSaved, saveUnsaved, seatSays, sendKept, settleName, backOffer, heldForThem, keptOffers, nothingToOffer, saveLeft,
+  putWordsBack, someoneElses, takenAway, tookAway, unsavedDrawn, unsavedFailed, unsavedNotice, waitsHere, watchRoom, wordsKept, wordsSeen,
+  wordsWent,
 } from '../../api/client/offlineCanvas'
 import { handedOver, refusalOf } from '../../api/common/offline-slates.mjs'
 import { carryOn, followSeat } from '../../api/client/liveSeat'
@@ -263,7 +266,7 @@ import StartStalled from '../components/StartStalled'
 import EmbedOpening from '../components/EmbedOpening'
 import { LARGE_SLATE } from '../../api/client/largeSlate'
 import { startWait, wasMadeHere } from '../../api/client/startWait'
-import { restoredSays, restoredSince } from '../../api/client/replaceSlate.mjs'
+import { restoredNotice, restoredSince } from '../../api/client/replaceSlate.mjs'
 import createAnonymousUser from '../../api/client/createAnonymousUser'
 import { guestByLink, openWithGuest } from '../../api/client/guest-by-link.mjs'
 import { onceHandedOver } from '../../api/client/coming-over.mjs'
@@ -327,7 +330,7 @@ const TRAIL_EDITS = new Set(['onNodeAdded', 'onNodeDeleted', 'onNodeLinkAdded', 
 
 const viewEvents = new Set(['onZoom', 'onCanvasMove', 'onMouseMoved', 'onCursorMoved', 'onPresenceChanged',
   'onFollowMeChanged', 'onSlateFollowMeChanged', 'onSlateHuddleChanged', 'onCollaborationUserCustomDataChanged',
-  'onSlateChanged'])
+  'onSlateChanged', 'onTakenBack'])
 
 // 2D | 3D in the zoom control, unless 3D is turned off (solids/flag.mjs); 3D itself comes when it is first asked for.
 const SolidButton = lazy(() => import('../components/solid/SolidButton'))
@@ -1194,7 +1197,7 @@ export default function Canvas() {
             if (slate.current && /^onNodes?(Added|Deleted|ImageChanged)$/.test(String(pkg?.type ?? ''))) contextuallySetSlate(slate.current)
             // An earlier version was restored on another page while this one was open: whoever was writing in a note it doesn't have sees why the note is gone.
             if (!asEmbed && restoredSince(pkg, askedAt.current)) {
-              setGlobalMessage({ visible: true, severity: 'info', autoHide: 8000, text: restoredSays(pkg) })
+              setGlobalMessage(restoredNotice())
             }
             break
           }
@@ -1507,6 +1510,7 @@ export default function Canvas() {
       : await startWait('draw', draw, { limitMs: DATA_MS, recover: null, gone: () => settledWriter.current !== settled, onStalled: () => setOpenStalled(true) })
 
     followSlate(slate.current, cameBack)
+    if (!asEmbed) followDrawing(id, slate.current, type => viewEvents.has(type))
     slate.current.nativeConversationRevision = sBase.nativeConversationRevision ?? 0
     // (saveSlateLite.js refuses such a page's save, whatever asks for one)
     slate.current.lacksNotes = Boolean(checkCopy.current)
@@ -1590,7 +1594,7 @@ export default function Canvas() {
     slate.current.orgId = sBase.orgId
     // What the server holds, as this page drew it: its saves send what changes from here (a page whose
     // relay drops then saves only its own edits). A slate this page just made has saved itself above.
-    if (!slate.current.saveBase && !isNew) rememberSaveBase(slate.current)
+    if (!slate.current.saveBase && !isNew) rememberSaveBase(slate.current, undefined, sBase.revision)
 
     contextuallySetSlate(slate.current)
 
@@ -1724,7 +1728,11 @@ export default function Canvas() {
   useEffect(() => () => outsideAppsTold(null), [id])
 
   // What this person may have of the slate, as the server says now
-  const openNow = () => Meteor.callAsync(CONSTANTS.methods.slates.open, fromHere({ shareId: id, page: pageName.current }))
+  const openNow = async (standsOn) => {
+    const answer = await Meteor.callAsync(CONSTANTS.methods.slates.open, fromHere({ shareId: id, page: pageName.current, ...(standsOn !== undefined && { standsOn }) }))
+    if (!asEmbed) wordsWent(id, answer?.wordsGone)
+    return answer
+  }
 
   const mayManageNow = () => Boolean(
     Meteor.userId() &&
@@ -1746,9 +1754,7 @@ export default function Canvas() {
       let isNew = false
       let slateBase = null
       askedAt.current = Date.now()
-      let getSlate = await startWait('open', () => Meteor.callAsync(CONSTANTS.methods.slates.open, fromHere({
-        shareId: id, page: pageName.current,
-      })), opening)
+      let getSlate = await startWait('open', () => openNow(), opening)
       if (!active) return
       // (a guest who just signed in: their slate may have been asked for before it was the account's)
       getSlate = await startWait('open', () => onceHandedOver(askedAt.current, getSlate, openNow), opening)
@@ -1776,6 +1782,7 @@ export default function Canvas() {
         } else if (kept.answer) getSlate = kept.answer
         setOpenStalled(false)
         drawOn = kept.waiting ?? null
+        if (kept.restored) keptOffers(id, kept.restored, noticeWays).forEach(setGlobalMessage)
         if (kept.refused) setGlobalMessage(unsavedNotice('refused', { key: id, entries: kept.entries, why: kept.refused, ...noticeWays }))
       }
       openingNote.current = getSlate?.opening ?? null
@@ -1869,6 +1876,7 @@ export default function Canvas() {
         if (active && !asEmbed && !checkCopy.current) unsavedDrawn(id, slate.current, slateBase)
       }
       if (active && !isNew && !checkCopy.current) followRoom()
+      if (active && !asEmbed && !checkCopy.current) shownRestores(askPutBack, () => !active)
     } // prep
 
     // The guest a project's link makes came after the slate had opened for viewing: what they may do now, without a reload.
@@ -1893,7 +1901,7 @@ export default function Canvas() {
     // What the live room holds from before an agent's edit is not what this page goes on with (roomCheck.mjs).
     function followRoom() {
       stopRoomWatch.current?.()
-      if (slate.current) stopRoomWatch.current = watchRoom(id, slate.current, (roomSays) => Meteor.callAsync(CONSTANTS.methods.slates.open, fromHere({ shareId: id, roomSays })),
+      if (slate.current) stopRoomWatch.current = watchRoom(id, slate.current, (roomSays, since) => Meteor.callAsync(CONSTANTS.methods.slates.open, fromHere({ shareId: id, roomSays, ...(since && { since }) })),
         () => Meteor.callAsync(CONSTANTS.methods.slates.open, fromHere({ shareId: id })))
     }
 
@@ -1913,8 +1921,8 @@ export default function Canvas() {
       openingNote.current = null
       askedAt.current = 0
       await loadSlate(kept.slateBase, false, false, true)
-      // Its next save sends what changed since the server last held it, not since this copy.
-      if (active && slate.current) slate.current.saveBase = kept.saveBase
+      // Its next save sends what changed since the server last held it, not since this copy, nor what the page filled in.
+      if (active && slate.current) slate.current.saveBase = kept.base(slate.current.saveBase)
       if (active) followRoom()
       if (active) unsavedDrawn(id, slate.current, kept.slateBase, kept.takes)
     }
@@ -1965,18 +1973,33 @@ export default function Canvas() {
   // What did not reach the server is saved as soon as it can be, for as long as the page is open.
   // what they had selected comes back with their right to edit (onBack)
   const selection = React.useRef(keptSelection())
-  const noticeWays = { show: setGlobalMessage, open: (shareId) => history(`/canvas/${shareId}`) }
+  const noticeWays = { list: ReplacedList, show: setGlobalMessage, open: (shareId) => history(`/canvas/${shareId}`) }
+  // Which restored version this browser has shown of the slate; one put back while it was not open is said (restoredAway.mjs).
+  const shownRestores = async (ask = null, gone = undefined) => {
+    const about = { storage: browserStorage('localStorage'), person: Meteor.userId(), slateId: id, marker: (slate.current?.v2 ?? slate.current)?.options?.collabBaseline }
+    const { restoredAway, showsRestore } = await import('../../api/client/restoredAway.mjs')
+    if (!ask) { showsRestore(about.storage, about.person, about.slateId, about.marker); return }
+    await restoredAway({ ...about, ask, gone, mayEdit: Boolean(accessLevel.current?.isEditable), show: (notice) => {
+      let up = false
+      setGlobalMessage((shown) => { up = !shown?.visible; return up ? notice : shown })
+      return up
+    } }).catch(() => {}) // (not known now: the next opening asks again)
+  }
+  const askPutBack = (putBackSince) => Meteor.callAsync(CONSTANTS.methods.slates.open, fromHere({ shareId: id, putBackSince }))
+  const saveMine = async () => {
+    if (!slate.current.saveBase && firstSave.current) { await firstSave.current(); rememberSaved(id, slate.current); return }
+    await saveSlateLite({ projectKey: projectKeyRef.current, hasLocalEdit: true, routeKey: id, type: null, slate: slate.current,
+      ...visitor.current })
+    rememberSaved(id, slate.current)
+  }
   useEffect(() => (asEmbed ? undefined : saveUnsaved(id, {
     getSlate: () => slate.current,
-    save: async () => {
-      if (!slate.current.saveBase && firstSave.current) { await firstSave.current(); rememberSaved(id, slate.current); return }
-      await saveSlateLite({ projectKey: projectKeyRef.current, hasLocalEdit: true, routeKey: id, type: null, slate: slate.current,
-        ...visitor.current })
-      rememberSaved(id, slate.current)
-    },
-    look: async () => { const since = Date.now(); return onceHandedOver(since, await openNow(), openNow) },
+    save: saveMine,
+    look: async (standsOn) => { const since = Date.now(), ask = () => openNow(standsOn); return onceHandedOver(since, await ask(), ask) },
+    askGone: (answered = true) => Meteor.callAsync(CONSTANTS.methods.slates.open, fromHere({ shareId: id, wordsGone: answered })),
     mayWrite: () => !checkCopy.current && !accessLevel.current?.isReadOnly && !accessLevel.current?.isCommentOnly,
-    tell: (what, entries, more) => setGlobalMessage(unsavedNotice(what, { key: id, entries, ...more, ...noticeWays })),
+    // (`on`: this opening of the slate, whose words a later one does not settle)
+    tell: ((on) => (what, entries, more) => setGlobalMessage(unsavedNotice(what, { key: id, on, entries, ...more, ...noticeWays })))(`${id} ${Date.now()}`),
     // someone who only viewed or commented: the server opens nothing for them now (or it is in the trash)
     onGone: (now) => {
       setHuddleEnabled(false)
@@ -2027,6 +2050,8 @@ export default function Canvas() {
       grantedReadOnly.current = false
       selection.current.back(slate.current?.v2)
       setCommentDrawer((was) => (was.open ? { ...was, canComment: true, canEdit: true, commentsHidden: false } : was))
+      // (a version put back while they could not edit)
+      if (!first) shownRestores(askPutBack)
       if (first && slate.current?.options?.ai) setAIContext({ ...slate.current.options.ai })
       const stored = now?.slateBase
       const nativeConversationRevision = stored?.nativeConversationRevision ?? 0
@@ -2912,8 +2937,14 @@ export default function Canvas() {
   }, [phoneConnect, selectionFrame, onPhone, barEditable]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const tell = ({ detail }) => setGlobalMessage({ visible: true, text: detail, severity: 'warning', autoHide: 12000 })
+    const offer = ({ detail: { ids, ...message } }) => setGlobalMessage({ ...message, ids, at: clearOfNotes(ids), of: Meteor.user()?.isAnonymous ? null : Meteor.userId() })
+    // (the phone's keyboard came or went)
+    const move = () => setGlobalMessage((now) => (now?.visible && now.ids ? { ...now, at: clearOfNotes(now.ids) } : now))
+    const view = window.visualViewport
+    view?.addEventListener('resize', move)
     window.addEventListener(DRAWING_LEFT, tell)
-    return () => window.removeEventListener(DRAWING_LEFT, tell)
+    window.addEventListener(WORDS_APART, offer)
+    return () => { window.removeEventListener(DRAWING_LEFT, tell); window.removeEventListener(WORDS_APART, offer); view?.removeEventListener('resize', move) }
   }, [setGlobalMessage])
   // Custom Shape with notes selected shapes them (one change, one undo step); with none, adds a note.
   const selectedOwnNotes = () => {
@@ -3340,11 +3371,13 @@ export default function Canvas() {
             onDialogClosed={(e) => {
               setSnapshotOpen(false)
             }}
-            mayEdit={async () => (await Meteor.applyAsync(CONSTANTS.methods.slates.open, [fromHere({ shareId: id })],
-              { noRetry: true, returnServerResultPromise: true }))?.accessLevel === CONSTANTS.slateAccessPermissions.edit.id}
-            onRestored={() => {
+            save={saveMine}
+            putWordsBack={(notes, done, cannot) => putWordsBack(id, notes, done, cannot)}
+            projectKey={projectKeyRef.current}
+            onRestored={(tell) => {
               contextuallySetSlate(slate.current)
               setSnapshotOpen(false)
+              if (tell) setGlobalMessage(tell)
             }}
           />
           </Guarded>
@@ -3366,10 +3399,14 @@ export default function Canvas() {
           {/* The AI listening to a huddle's call is in the huddle (HuddleIsland): Daily loads with the first huddle. */}
         </>
       )}
-      {slate.current && <SlateOperationListener slate={slate.current} revision={loadedRevision.current} projectKey={projectKeyRef.current} page={pageName.current} opening={openingNote.current} onBehind={readAnew} onAnswered={() => answered(id)} onRun={(added, removed, reworded) => { storedNotes.current?.ran(added, removed); tookAway(id, removed, slate.current); keptWords(reworded, slate.current) }} />}
+      {slate.current && <SlateOperationListener slate={slate.current} revision={loadedRevision.current} projectKey={projectKeyRef.current} page={pageName.current} opening={openingNote.current} onBehind={readAnew} onAnswered={() => answered(id)} ask={(roomSays) => Meteor.callAsync(CONSTANTS.methods.slates.open, fromHere({ shareId: id, roomSays, since: true }))} onRun={(added, removed, reworded, placed) => { storedNotes.current?.ran(added, removed); tookAway(id, removed, slate.current); keptWords(reworded, slate.current); placedAgain(id, placed, slate.current) }} onLacks={() => setFeedBehind(true)}
+        reopen={openNow}
+        onRestored={(notKept, own, notesBack) => { saveLeft(id); if (!asEmbed && !checkCopy.current && accessLevel.current?.isEditable) shownRestores(); if (!notKept) nothingToOffer(id); if (!asEmbed && !(own && !notKept) && !heldForThem(id, notKept, slate.current)) setGlobalMessage(notKept ? backOffer(id, notKept, { slate: slate.current, notesBack, ...noticeWays }) : restoredNotice(null, null, null, notesBack)) }} />}
       <Guarded what="Agents at work here" again={id}>
       {slate.current && <LaterPart load={loadPresence} part="AgentPresenceListener" slate={slate.current} canEdit={!viewOnly && !commentOnly} />}
       {/* an agent's change to a board's cards, told in one line with Undo (presence chunk, never the first load) */}
+      {slate.current && boardLoaded && !asEmbed && <LaterPart load={loadPresence} part="TypedWords" slate={slate.current} canEdit={!viewOnly && !commentOnly} phone={phone} />}
+      {slate.current && boardLoaded && !asEmbed && !viewOnly && !commentOnly && <LaterPart load={loadPresence} part="NoteGone" slate={slate.current} />}
       {slate.current && !viewOnly && !commentOnly && <LaterPart load={loadPresence} part="AgentBoardMoves" slate={slate.current} canEdit phone={phone} />}
       </Guarded>
       <Beside again={id}>

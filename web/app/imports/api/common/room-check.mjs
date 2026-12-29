@@ -18,6 +18,9 @@ const said = (text) => text !== undefined && text !== 'null'
 /** The name a property is looked at by. */
 export const checkedName = (path) => STORED_NAMES[path] ?? path
 
+/** The canvas's own name of a property stored under another, or undefined. */
+export const liveName = (path) => LIVE_NAMES[path]
+
 /** Of a note's properties (path -> value as text, propertiesOf), those looked at, each once, by its stored name. */
 export function checkedOf(properties) {
   const found = {}

@@ -2,8 +2,8 @@
 // others wrote (web/app/imports/api/common/own-words.mjs).
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { copyOfWords, followEdits, notesNamed, notesWritten, ownOnly } from '../web/app/imports/api/common/own-words.mjs'
-import { saveBaseOf } from '../web/app/imports/api/common/slate-save-patch.mjs'
+import { copyOfWords, followEdits, notesNamed, notesWritten, ownAt, ownOnly } from '../web/app/imports/api/common/own-words.mjs'
+import { foldIntoBase, saveBaseOf } from '../web/app/imports/api/common/slate-save-patch.mjs'
 import { waitingAsText } from '../web/app/imports/api/common/offline-slates.mjs'
 
 const note = (id, text, more = {}) => ({ options: { id, text, xPos: 1, ...more }, relationships: { associations: [] } })
@@ -43,6 +43,24 @@ test('someone else replaced the whole slate (an undo): only notes this person to
   edits.theirs({ type: 'onSlateReplaced', data: { snapshot: '{}' } })
   const own = ownOnly(page([note('a', 'A by me'), note('b', 'B, secret since'), note('c', 'C'), note('new', 'secret too')]), edits.state)
   assert.deepEqual(words(own), { a: 'A by me', b: 'B', c: 'C' })
+})
+
+test('theirs as it was at one moment: nothing drawn or stored by others after it, and nothing a save on its way still stored', () => {
+  const edits = followEdits(), saveBase = saveBaseOf(base)
+  for (const [id, text] of [['a', 'A by me'], ['b', 'B by me, on its way'], ['mine', 'New by me, on its way'], ['mine2', 'New by me']]) edits.mine({ type: id.startsWith('mine') ? 'onNodeAdded' : 'onNodeTextChanged', data: { id, text } })
+  edits.mine({ type: 'onNodeDeleted', data: { id: 'c' } })
+  const at = { options: { ...base.options }, nodes: [note('a', 'A by me'), note('b', 'B by me, on its way'), note('mine', 'New by me, on its way'), note('mine2', 'New by me')] }
+  const theirs = ownAt(at, saveBase, edits.state)
+  // the save on its way is taken: b, one new note and the deletion; an agent's run is drawn, and folded into the base
+  const later = saveBaseOf({ ...base, nodes: [note('a', 'A'), note('b', 'B by me, on its way'), note('mine', 'New by me, on its way')] })
+  foldIntoBase(later, [note('a', 'Late: A'), note('late', 'Late: the price')])
+  edits.mine({ type: 'onNodeTextChanged', data: { id: 'a', text: 'Late, not mine' } })
+  const own = theirs(later)
+  assert.deepEqual(notesWritten(own).map((one) => one.options.text), ['New by me', 'A by me'])
+  assert.doesNotMatch(JSON.stringify([own.slate, [...own.saveBase.notes]]), /Late/)
+  // and with none taken, all four are theirs still
+  const all = ownAt(at, saveBaseOf(base), edits.state)(saveBaseOf(base))
+  assert.deepEqual(notesWritten(all).map((one) => one.options.id).sort(), ['a', 'b', 'mine', 'mine2'])
 })
 
 test('the copy: a new private slate with the words, their places, and only the lines between them', () => {

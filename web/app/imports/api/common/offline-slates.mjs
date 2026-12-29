@@ -25,10 +25,13 @@
 // slate is gone), and then they stay here too, marked `refused`, until their person lets them go; any other answer, or none,
 // leaves them waiting.
 import { isStudentAccount } from './student-account.mjs'
-import { applySavePatch, newSaveName, propertiesOf, readPath, saveBaseOf, savePatch, writePath } from './slate-save-patch.mjs'
+import { applySavePatch, baseCopy, linesOneByOne, newSaveName, onlyNotTaken, propertiesOf, readPath, saveBaseOf, savePatch, writePath } from './save-diff.mjs'
 import { hasLoadGuard } from './load-guard.mjs'
+import { ownPatch } from './own-patch.mjs'
 
 export const RECENT_LIMIT = 12
+/** Why something was not taken: an earlier version of the slate was put back after it was written. */
+export const RESTORED = 'an earlier version was restored'
 export const ACCESS = Object.freeze(['edit', 'comment', 'read'])
 
 /**
@@ -113,10 +116,10 @@ export function withWaiting(slate, entry) {
 /**
  * The base of a page that draws `server` with `entries` on it (withWaiting, one after the other): `drawn` is the page's
  * own base, taken from what it drew, and whatever the entries changed is put back to what the server holds. The page's
- * next save then sends exactly those changes.
+ * next save then sends exactly those changes. (`server` may be a base already.)
  */
 export function baseBefore(drawn, server, entries) {
-  const held = saveBaseOf(server)
+  const held = server.notes instanceof Map ? server : saveBaseOf(server)
   const notes = new Map(drawn.notes)
   const options = { ...drawn.options }
   let { order } = drawn
@@ -137,6 +140,17 @@ export function baseBefore(drawn, server, entries) {
   const left = [...new Set([...order, ...notes.keys()])].filter(id => notes.has(id))
   return { notes, order: left, options }
 }
+
+/**
+ * The same for a page that opened offline: `held`, the base what waited here was made on. The copy on the device has not
+ * what the page fills in as it draws a note (its settings by default): measured from the copy alone, a page whose person
+ * changed nothing had changed every note. `held` as it is for changes that cannot be named one by one, or when nothing was drawn.
+ */
+const baseOfDrawn = (drawn, held, entries) => (drawn && entries.every(entry => savePatch(entry.saveBase, entry.slate)) ? baseBefore(drawn, held, entries) : held)
+
+// Whose the changes in what waits are (own-words.mjs), loaded when something waits: this file is in the app's first load. The
+// canvas loads it with itself, so a slate opened without a connection has it.
+const wordsOf = () => import('./own-words.mjs')
 
 /**
  * Whether this person had these words of this note before changing them in one of `entries`: the server has the change before
@@ -200,6 +214,7 @@ export const stillOld = (room, reworded, whole = null) => {
 /** The notes these changes took away. */
 export const takenBy = entries => entries.flatMap((entry) => {
   const stays = new Set((entry.slate?.nodes ?? []).map(note => note?.options?.id))
+  entry.stayed?.forEach(id => stays.add(id)) // (its deletion gave way: own-words.mjs withUndone)
   return [...(entry.saveBase?.notes?.keys?.() ?? [])].filter(id => !stays.has(id))
 })
 
@@ -235,8 +250,10 @@ export function stillMine(page, entries, { deleted = () => false } = {}) {
   const options = { ...page.options }
   let undone = false
   for (const entry of entries) {
-    const patch = savePatch(entry.saveBase, entry.slate)
-    if (!patch) continue
+    const all = savePatch(entry.saveBase, entry.slate)
+    if (!all) continue
+    // (what the page had only heard is not this person's to put back)
+    const patch = entry.heard ? ownPatch(all, entry.heard) : all
     const before = entry.saveBase.notes
     const drew = entry.drawn && new Map((entry.drawn.nodes ?? []).map(note => [note?.options?.id, note]))
     const drewAs = new Map()
@@ -512,20 +529,23 @@ export function offlineSlates({ backend, names = null, enabled = () => true, lef
     },
     /**
      * What opens a slate offline: the slate with what waits for it, else as the server last held it, with the base its
-     * next save is measured from. `takes` names what waited: the page has it now (keepPending, saved). Null when this
-     * person has none.
+     * next save is measured from: `saveBase`, or `base(drawn)` once the page has drawn it, from the page's own base. `takes`
+     * names what waited: the page has it now (keepPending, saved). Null when this person has none.
      */
     async open(key, userId) {
       const { kept, entries } = await waiting(key, userId)
-      const [first, ...later] = entries
+      const { ownOf } = entries.length ? await wordsOf() : {}
+      const [first, ...later] = entries.map(entry => ownOf(entry))
+      const on = first ? [first] : []
       if (!first && (!kept || !enabled())) return null
       const base = kept?.slate ?? first.slate
       const opened = {
         access: kept?.access ?? first.access ?? 'edit',
         slateBase: first ? { ...base, ...first.slate, options: { ...base.options, ...first.slate.options } } : base,
-        saveBase: first?.saveBase ?? saveBaseOf(base),
+        saveBase: first ? baseCopy(first.saveBase) : saveBaseOf(base),
         unsent: Boolean(first),
         takes: first ? [saveIdOf(first)] : [],
+        base: drawn => baseOfDrawn(drawn, opened.saveBase, on),
       }
       for (const entry of later) {
         const patch = savePatch(entry.saveBase, entry.slate)
@@ -535,6 +555,7 @@ export function offlineSlates({ backend, names = null, enabled = () => true, lef
         withBase(opened.saveBase, entry, patch)
         opened.slateBase = next
         opened.takes.push(saveIdOf(entry))
+        on.push(entry)
       }
       return opened
     },
@@ -546,10 +567,12 @@ export function offlineSlates({ backend, names = null, enabled = () => true, lef
      * may be out of date still (room-check.mjs), so the server looks as it is saved. `fields`: the page's list of fields
      * (PAGE_FIELDS), and `roomTime`, the room's changes it had: both are the page's that keeps it, not of the one that sends it.
      */
-    async keepPending({ key, userId, slate, saveBase, page = '', takes = [], access = null, saveId = newSaveName(), covers = [], edits = null, loadGuard = undefined, unchecked = null, fields = undefined, roomTime = undefined }) {
+    async keepPending({ key, userId, slate, saveBase, page = '', takes = [], access = null, saveId = newSaveName(), covers = [], edits = null, heard = null, loadGuard = undefined, unchecked = null, fields = undefined, roomTime = undefined }) {
       if (!key || !userId || !slate || !saveBase || left(userId)) return false
       const at = now()
       const copy = plain(slate)
+      // (the page goes on writing in its own while this waits: an agent's note drawn meanwhile, beside the slate from before it)
+      const base = baseCopy(saveBase)
       const kept = mine(await backend.get('slates', key), userId)
       if (!kept && !access) return false
       // (a server that keeps nothing: only what already waits here is followed, so that it is not saved as it was before)
@@ -559,7 +582,7 @@ export function offlineSlates({ backend, names = null, enabled = () => true, lef
         const drop = all.filter(entry => entry !== own && !entry.sent && mine(entry, userId) && takes.includes(saveIdOf(entry))).map(entry => entry.key)
         const free = !all.some(entry => entry.key === key && entry !== own && !drop.includes(key))
         const id = own?.key ?? (free ? key : `${key}#${page}`)
-        return { put: { key: id, of: key, page, userId, access: kept?.access ?? access, slate: copy, saveBase, at, saveId, whole: true, ...(covers.length && { covers }), ...(edits && { edits: structuredClone(edits) }), ...(hasLoadGuard(loadGuard) && { loadGuard }), ...(unchecked && { unchecked }), ...(fields && { fields, roomTime }) }, drop: drop.filter(one => one !== id) }
+        return { put: { key: id, of: key, page, userId, access: kept?.access ?? access, slate: copy, saveBase: base, at, saveId, whole: true, ...(covers.length && { covers }), ...(edits && { edits: structuredClone(edits) }), ...(heard && { heard }), ...(hasLoadGuard(loadGuard) && { loadGuard }), ...(unchecked && { unchecked }), ...(fields && { fields, roomTime }) }, drop: drop.filter(one => one !== id) }
       })
       try { await put() } catch {
         // No room left: the copies that can be loaded again make way for changes that cannot.
@@ -567,6 +590,24 @@ export function offlineSlates({ backend, names = null, enabled = () => true, lef
         await put()
       }
       return stays(userId)
+    },
+    /**
+     * What a version put back replaced of this person's: kept until they have it back or let it go (letGo), offered when the slate
+     * opens, and never sent by itself (flush). `id` names it; one with that name before goes. `early`: the page had not drawn
+     * that version yet, so whatever else it kept as it went holds the same and more.
+     */
+    async offer({ key, userId, id, page = '', slate, saveBase, access = null, edits = null, early = false }) {
+      if (!key || !userId || !slate || !saveBase || left(userId) || !enabled()) return false
+      const kept = mine(await backend.get('slates', key), userId)
+      if (!kept && !access) return false
+      const at = now()
+      const put = { key: `${key}#${id}`, of: key, page, userId, access: kept?.access ?? access, slate: plain(slate), saveBase, at, saveId: id, whole: true, ...(edits && { edits: structuredClone(edits) }), ...(early && { early }), refused: { reason: RESTORED, at } }
+      await backend.changePending(key, () => ({ put }))
+      return stays(userId)
+    },
+    /** ... they have it back, or closed the offer. */
+    async letGo(key, userId, id) {
+      await backend.changePending(key, all => ({ drop: all.filter(entry => mine(entry, userId) && entry.refused && saveIdOf(entry) === id).map(entry => entry.key) }))
     },
     /** What waits for this slate, the newest of it. */
     async pending(key, userId) {
@@ -597,26 +638,53 @@ export function offlineSlates({ backend, names = null, enabled = () => true, lef
      * `send(args)` saves (slates.update); `extra` joins its arguments (the slate's revision as the server
      * holds it now, read just before). A clear no (refusalOf) is not tried again by itself: the changes stay here, marked,
      * and `onRefused(entry)` is told, also of one that holds only some of the notes (isPart): that is never sent. Anything else
-     * rejects, and what waits goes on waiting.
+     * rejects, and what waits goes on waiting. What others left on the page is theirs and goes along only where their own save never arrived
+     * (onlyWhere), and one with nothing else in it goes. `stored`: the slate as the server holds it now: what an older page kept never goes over what was
+     * changed there since; that part stays here for its person, as an entry of its own (notOver).
      * One whose changes cannot be named one by one (more than PATCH_LIMITS.notes at once) is sent whole, like the page's own save
      * of that many: what others added meanwhile can go with it.
      * Resolves { sent, refused? }.
      */
-    async flush(key, userId, send, extra = {}, { onRefused = null } = {}) {
+    async flush(key, userId, send, extra = {}, { onRefused = null, onPassedOver = null, onWentOver = null, onUndoLeft = null, onStayed = null, stored = null } = {}) {
       const { entries } = await waiting(key, userId, { refused: true })
+      const { besidesUndone, knewSaved, leftToThem, notOver, onlyWhere, passedOn, passedOver, storedOf, undoStood, withUndone, wordsLeft } = entries.length ? await wordsOf() : {}
       let sent = false
       let refused = null
-      for (const entry of entries) {
+      for (const waits of entries) {
+        // (what a version replaced is its person's to put back, whole, and never goes by itself)
+        if (waits.refused?.reason === RESTORED && !waits.partial) {
+          refused = RESTORED
+          onRefused?.(waits)
+          if (!enabled()) await asRead(waits, { drop: [waits.key] }) // eslint-disable-line no-await-in-loop
+          continue
+        }
+        const { entry: sure, kept } = notOver(waits, stored)
+        const entry = leftToThem(sure)
         if (entry.partial) {
           onRefused?.(entry)
           // (with nothing in it to offer it goes)
           if (!enabled() || !changesContent(entry)) await asRead(entry, { drop: [entry.key] }) // eslint-disable-line no-await-in-loop
           continue
         }
-        const patch = savePatch(entry.saveBase, entry.slate)
+        if (kept) {
+          const part = { ...kept, of: slateOf(entry), key: `${slateOf(entry)}#${saveIdOf(entry)}-part`, saveId: `${saveIdOf(entry)}-part`, refused: { reason: 'part', at: entry.at } }
+          if (enabled() && kept.slate.nodes.length) await asRead(entry, { put: part }) // eslint-disable-line no-await-in-loop
+          onRefused?.(part)
+        }
+        // (with nothing of this person's own in it, what a teammate changed may still go, as theirs: their page may be gone)
+        const left = entry !== waits && !changedSince(entry.saveBase, entry.slate) ? passedOn(sure) : null
+        if (entry !== waits && !left && !changedSince(entry.saveBase, entry.slate)) { await asRead(entry, { drop: [entry.key] }); continue } // eslint-disable-line no-await-in-loop
+        // (what others changed goes along where their own save never arrived: own-words.mjs onlyWhere)
+        const along = leftToThem(sure, { along: true }).saveBase
+        const own = linesOneByOne(savePatch(along, entry.slate), along)
+        const where = own ? onlyWhere(own, sure.edits, { unnamed: true }) : []
+        // (and what an undo of theirs took back only where nobody else has saved the same since: withUndone)
+        const patch = left?.patch ?? withUndone(where.length ? own : linesOneByOne(savePatch(entry.saveBase, entry.slate), entry.saveBase), sure.edits, where)
+        const knew = patch ? knewSaved(patch, entry.saveBase) : []
+        let answer = null
         try {
           // eslint-disable-next-line no-await-in-loop
-          await send({ ...extra, slate: entry.slate, ...(patch && { patch }), routeKey: key, hasLocalEdit: true, saveId: saveIdOf(entry), ...(entry.covers && { covers: entry.covers }), ...(patch && entry.unchecked && { unchecked: entry.unchecked }), kept: true,
+          answer = await send({ ...extra, slate: entry.slate, knowsRestores: true, ...(patch && { patch }), ...(knew.length && { knew }), routeKey: key, hasLocalEdit: true, saveId: saveIdOf(entry), ...(entry.covers && { covers: entry.covers }), ...(patch && entry.unchecked && { unchecked: entry.unchecked }), kept: true,
             // (the page that kept it says whether its engine had the load guard, not the page that sends it: keep-lines.mjs)
             ...(hasLoadGuard(entry.loadGuard) && { loadGuard: entry.loadGuard }),
             // (one an older release kept has no list, and goes as an older page's save: the 3D it could not read stays as it is)
@@ -631,18 +699,42 @@ export function offlineSlates({ backend, names = null, enabled = () => true, lef
           continue
         }
         sent = true
+        // (what a teammate changed that may be saved or not: its person is asked, once)
+        const over = left && Array.isArray(answer?.stood) ? passedOver(patch, answer.stood, sure.edits) : []
+        if (over.length) onPassedOver?.(over)
+        if (Array.isArray(answer?.over) && answer.over.length) onWentOver?.(answer.over, answer.overKept)
+        // (words of theirs in a note that was deleted meanwhile: kept here for them, and told, once)
+        const words = Array.isArray(answer?.stood) ? wordsLeft(besidesUndone(patch), answer.stood) : []
+        if (Array.isArray(answer?.stood) && undoStood(patch, answer.stood).length) onUndoLeft?.()
+        const stayed = Array.isArray(answer?.stood) ? answer.stood.filter(({ id, path }) => path === '*' && patch?.removed.includes(id)).map(({ id }) => id) : []
+        if (stayed.length) onStayed?.()
+        if (words.length) {
+          const { name } = entry.slate.options ?? {}
+          const part = { ...entry, slate: { options: name ? { name } : {}, nodes: words }, partial: true, of: slateOf(entry), key: `${slateOf(entry)}#${saveIdOf(entry)}-left`, saveId: `${saveIdOf(entry)}-left`, refused: { reason: 'part', at: entry.at } }
+          if (enabled()) await asRead(entry, { put: part }) // eslint-disable-line no-await-in-loop
+          onRefused?.(part)
+        }
+        // An earlier version was put back since: what it replaced of this stays here for its person, and is
+        // theirs to have back; the rest was taken (restored-notes.mjs).
+        if (answer?.notTaken) {
+          const rest = { ...onlyNotTaken(entry, answer.notTaken), key: `${slateOf(entry)}#${saveIdOf(entry)}`, saveId: saveIdOf(entry), of: slateOf(entry), refused: { ...entry.refused, reason: RESTORED, at: now() } }
+          refused = RESTORED
+          onRefused?.(rest)
+          await asRead(entry, enabled() ? { put: rest, drop: entry.key === rest.key ? [] : [entry.key] } : { drop: [entry.key] }) // eslint-disable-line no-await-in-loop
+          continue
+        }
         // eslint-disable-next-line no-await-in-loop
-        await asRead(entry, enabled() ? marked(entry, { sent: now(), refused: undefined }) : { drop: [entry.key] })
+        await asRead(entry, enabled() ? marked(entry, { sent: now(), refused: undefined, ...(stayed.length && { stayed }), ...(patch && { stored: storedOf(patch, answer?.stood) }) }) : { drop: [entry.key] })
       }
       if (!enabled() && entries.length) await dropCopy(key)
       return { sent, ...(refused && { refused }) }
     },
     /** This person may not change this slate any more, or it is gone: what waits stays here, marked. Resolves it, oldest first.
-     * `downloaded`: they have a copy of it, and are not told again. */
-    async refuse(key, userId, reason, { downloaded = false } = {}) {
+     * `downloaded`: they have a copy of it, and are not told again (`ids`: which these were: what a version replaced is offered on its own). */
+    async refuse(key, userId, reason, { downloaded = false, ids = [] } = {}) {
       const { entries } = await waiting(key, userId, { refused: true })
       if (!enabled()) { await backend.changePending(key, all => ({ drop: all.filter(entry => mine(entry, userId)).map(entry => entry.key) })); await dropCopy(key); return entries }
-      for (const entry of entries) if (!entry.refused || downloaded) await asRead(entry, marked(entry, { refused: { reason, at: now(), ...entry.refused, ...(downloaded && { downloaded }) } })) // eslint-disable-line no-await-in-loop
+      for (const entry of entries) if (!entry.refused || (downloaded && (entry.refused.reason !== RESTORED || ids.includes(saveIdOf(entry))))) await asRead(entry, marked(entry, { refused: { reason, at: now(), ...entry.refused, ...(downloaded && { downloaded }) } })) // eslint-disable-line no-await-in-loop
       return entries
     },
     /** What waits for this slate, oldest first, with what the server took a moment ago (`sent`) and refused (`refused`). */

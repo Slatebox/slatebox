@@ -129,7 +129,7 @@ const NOT_ASKED = `
   infographics.facts.update infographics.fonts invites.email learn.answer learn.setKey learn.submit library.submit links.share photoLinks.place photoLinks.remove
   pictures.search presentations.notes.set presentations.soundPart projects.moveSlate rooms.ask rooms.removeAsk security.draw slates.addMedia slates.addPicture slates.attest slates.delete
   slates.takeNotes suggestions.decide timer.set
-  trail.setParent trash.purge versions.restore votes.cast votes.clear votes.start walkthroughs.addAudio walkthroughs.audio walkthroughs.delete
+  trail.setParent trash.purge versions.putBack versions.restore votes.cast votes.clear votes.start walkthroughs.addAudio walkthroughs.audio walkthroughs.delete
   walkthroughs.finish walkthroughs.get walkthroughs.start`.trim().split(/\s+/)
 // What this test asks and an editor's page gets no word from either, so a learner's silence proves nothing: it is refused without
 // more input or on this server, writes and answers without the slate's text, tells of people or money, or has its own test below
@@ -314,10 +314,25 @@ const WITH_IDS = {
   'designs.start': { kind: 'flyer' }, 'photoLinks.place': { photoIds: ['photo-1'] }, 'photoLinks.remove': { photoIds: ['photo-1'] },
   'slates.addMedia': { url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' }, 'slates.addPicture': { pictureId: 'picture-1' }, 'slates.attest': { note: 'Checked against the plan' }, 'slates.delete': {},
   'slates.takeNotes': { noteIds: ['intro', 'two', 'answer', 'cap'], to: 'sharetheirs' },
-  'suggestions.decide': { decision: 'discard', actionId: 's1' }, 'timer.set': { action: 'start', seconds: 60 }, 'trail.setParent': { parent: null }, 'trash.purge': {}, 'versions.restore': { versionId: 'v1' }, 'votes.cast': { noteId: 'answer' },
+  'suggestions.decide': { decision: 'discard', actionId: 's1' }, 'timer.set': { action: 'start', seconds: 60 }, 'trail.setParent': { parent: null }, 'trash.purge': {}, 'versions.restore': { versionId: 'v1' }, 'versions.putBack': { versionId: 'v1', restoreId: 'pressed-restore-0001' }, 'votes.cast': { noteId: 'answer' },
   'votes.clear': {}, 'votes.start': {}, 'walkthroughs.addAudio': { id: 'w1', index: 0, data: 'c291bmQ=' }, 'walkthroughs.audio': { id: 'w1', index: 0 }, 'walkthroughs.delete': { id: 'w1' },
   'walkthroughs.finish': { id: 'w1', durationMs: 1, marks: [{ step: 0, at: 0 }] }, 'walkthroughs.get': { id: 'w1' }, 'walkthroughs.start': { deck: { viewpoints: [{ nodeIds: ['answer'], narrative: 'x' }] }, type: 'audio/webm' },
 }
+test('nor what a page asks as it opens or follows a version put back: who takes the check is told no name of a note', async () => {
+  const marker = { id: 'quiz', t: 5000, c: 0, k: 'restored_5000', all: 5000 }
+  await db.slateOperationRuns.insertOne({ _id: 'r1', slateId: 'quiz', shareId: 'sharequiz', userId: 'owner', revision: 2, createdAt: new Date(), restored: { all: 5000, notes: ['answer'], removed: ['quokka'], settings: [] } })
+  await db.slates.updateOne({ _id: 'quiz' }, { $set: { 'options.collabBaseline': marker } })
+  try {
+    for (const [who, more] of [['learner', {}], ['learner', { learn: 'drive' }], ['other', {}], ['editor', { learn: 'drive' }]]) {
+      const [since, stands] = [await open(who, { ...more, putBackSince: 0 }), await open(who, { ...more, standsOn: 0 })]
+      assert.equal(since, null, who)
+      assert.ok(!says(stands) && !stands.restored, who)
+    }
+    // (the same for whoever makes the check, so there was something to keep back)
+    assert.deepEqual((await open('editor', { standsOn: 0 })).restored?.notes, ['answer'])
+    assert.ok((await open('editor', { putBackSince: 0 })).putBack)
+  } finally { await db.slateOperationRuns.deleteMany({}); await db.slates.updateOne({ _id: 'quiz' }, { $unset: { 'options.collabBaseline': '' } }) }
+})
 test('nor do those that need an id: a learner is refused, or answered without a word of it', async () => {
   assert.deepEqual(Object.keys(WITH_IDS).sort(), NOT_ASKED)
   const said = 'Quokka sales tripled after the merger', names = ['slates', 'comments', 'agentSuggestions', 'learnAttempts', 'slateWalkthroughs', 'slateWalkthroughAudio', 'agentTasks', 'slateVotes', 'slateAttestations', 'slateIdeas']
