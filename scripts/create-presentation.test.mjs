@@ -299,6 +299,13 @@ const without3D = (t) => {
   t.after(() => { if (was === undefined) delete process.env.SLATEBOX_3D; else process.env.SLATEBOX_3D = was })
 }
 
+test('drawn from an outline and not saved as a presentation: the answer says where the slate is, so nobody has it drawn twice', async () => {
+  const words = 'Slatebox could not save this presentation. Try again.'
+  const drawn = drawingWorld({ createPresentation: async () => { throw Object.assign(new Error(words), { error: 'presentation-not-saved', reason: words }) } })
+  await assert.rejects(drawn.registry.run(drawn.agent('ana'), 'presentations.create', { outline: 'Mix\nFold\nBake', topic: 'Croissants' }),
+    (error) => error.code === 'presentation_not_saved' && Boolean(error.details?.shareId) && error.details.url.includes(error.details.shareId))
+})
+
 test('an outline is drawn as a mind map on a new private slate of the caller\'s and presented, in one call', async (t) => {
   without3D(t)
   const { registry, agent, asked, byShareId } = drawingWorld()

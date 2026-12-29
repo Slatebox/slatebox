@@ -273,6 +273,7 @@ async function giveBackJoined({ action, uses, entries, running }) {
   // (the request may be charging them at this very moment: settle looks at this)
   for (const entry of taken) entry.back = true
   const mine = new Set(taken.map(({ ref }) => ref))
+  let stuck = false
   if (PAID.has(action.route) && !action.bill && mine.size) {
     // not charged yet (allOrNothing): it never is, and is Slatebox's own cost
     const waiting = action.waiting?.filter(({ ref }) => mine.has(ref)) ?? []
@@ -286,9 +287,10 @@ async function giveBackJoined({ action, uses, entries, running }) {
     if (refs.length) {
       action.refs = action.refs.filter(({ ref }) => !mine.has(ref))
       await meter.giveBack?.({ action: { ...action, refs, finished: false } }).catch((error) => console.error('AI meter could not give a search back', error.message))
+      stuck = refs.length > 0 // (nothing-made.mjs takes out of the list what is back)
     }
   }
-  return !running && !uses.some((use) => PAID.has(use.route) && use.refs?.length)
+  return !running && !stuck && !uses.some((use) => PAID.has(use.route) && use.refs?.length)
 }
 
 // A drawing on a new slate that came to nothing (known only after its method has answered: keepActionOpen) ends as a

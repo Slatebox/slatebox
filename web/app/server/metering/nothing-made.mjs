@@ -119,8 +119,12 @@ async function takeOver(io, { paid, counted, now, dailyMicros, trying = false })
     }
   }
   let cost = 0
-  // (taken out of the list first: a charge that went back is never counted again)
-  for (const one of paid) for (const { ref } of one.refs.splice(0)) cost += await takeBack(io, one, ref, now)
+  // (taken out of the list first: a charge that went back is never counted again; what did not go back is put on it again, so that
+  // nobody is told it did: context.mjs giveBackRequest)
+  for (const one of paid) {
+    const back = one.refs.splice(0)
+    try { while (back.length) { cost += await takeBack(io, one, back[0].ref, now); back.shift() } } finally { one.refs.push(...back) }
+  }
   const line = await lineShare(io, { person: paid[0].userId, address: paid[0].hold?.keys?.address, costMicros: cost, day: dayKey(now), now, dailyMicros })
   const more = line - (trying ? total : 0)
   await io.inc(everybody, { givenBackOpen: -1, ...(cost !== total && { givenBackMicros: cost - total }), ...(more && { absorbedMicros: more }) })

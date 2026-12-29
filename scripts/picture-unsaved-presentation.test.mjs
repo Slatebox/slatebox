@@ -8,7 +8,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import test, { afterEach, beforeEach } from 'node:test'
 import { NOW, meterWorld } from './fixtures/meter-world.mjs'
 import { DEFAULT_METERING } from '../web/app/server/metering/policy.mjs'
-import { chargeMade, chargeProviderCall, installMeter, runAIAction } from '../web/app/server/metering/context.mjs'
+import { chargeMade, chargeProviderCall, giveBackSearches, installMeter, runAIAction, runSearches } from '../web/app/server/metering/context.mjs'
 import { FIXED_PRICES } from '../web/app/server/metering/prices.mjs'
 
 const START = 5_000_000
@@ -108,6 +108,55 @@ test('it can\'t be saved, and Google had found its pictures: the searches come b
   await settled()
   assert.ok(searches > 0)
   assert.equal(paid() - before, 0)
+})
+
+// "Nothing was charged." is a promise: it is said once the money is back, never before
+for (const step of ['takeEventBack', 'creditBack']) {
+  test(`it can't be saved, and what it cost can't go back either (${step}): they read that it wasn't saved, and nothing about cost`, async () => {
+    const before = paid()
+    w.io[step] = async () => { throw new Error('the database was away') }
+    let told
+    await unsaved(() => present(WISH).then(() => assert.fail('it was saved'), (error) => { told = error }))
+    await settled()
+    assert.ok(paid() > before, 'the money is still gone')
+    assert.deepEqual([told.error, told.reason], ['presentation-not-saved', 'Slatebox could not save this presentation. Try again.'])
+  })
+}
+
+test('a search inside a request that goes on, whose refund fails, is not said to be back', async () => {
+  await runAIAction({ feature: 'generation', userId: 'u1', untilShown: true }, async () => {
+    let group
+    await runSearches({ kind: 'imageSearch', feature: 'image-search', userId: 'u1', estimateMicros: FIXED_PRICES.imageSearch }, async (one) => {
+      group = one
+      await chargeMade({ ref: 'a-search', kind: 'imageSearch', costMicros: FIXED_PRICES.imageSearch }, async () => ['one'])
+    })
+    assert.equal(w.events.get('a-search').route, 'balance')
+    const { takeEventBack } = w.io
+    w.io.takeEventBack = async () => { throw new Error('the database was away') }
+    assert.equal(await giveBackSearches(group), false)
+    w.io.takeEventBack = takeEventBack
+  })
+})
+
+test('it can\'t be saved on their own key, for staff, where nothing is metered, or inside a request that goes on: they read that it wasn\'t saved, and nothing about cost', async () => {
+  const settings = structuredClone(DEFAULT_METERING)
+  settings.free.aiMicrosPerMonth = 0
+  settings.ownKeys = true
+  const world = (more) => meterWorld({ settings, clock: () => NOW, wallet: { balanceMicros: START, refundableMicros: START, firstTopUpAt: NOW - 90 * 86_400_000 }, ...more })
+  const create = () => createPresentationFor({ userId: 'u1', shareId: 'coast', brief: 'the coast' })
+  const roads = {
+    'their own key': [{ keys: { ai: true } }, create],
+    staff: [{ person: { staff: true } }, create],
+    'inside a request that goes on': [{}, () => runAIAction({ feature: 'generation', userId: 'u1', untilShown: true }, create)],
+    'nothing is metered': [null, create],
+  }
+  for (const [road, [more, make]] of Object.entries(roads)) {
+    if (more) w = await world(more)
+    else installMeter(null)
+    let told
+    await unsaved(() => make().then(() => assert.fail('it was saved'), (error) => { told = error }))
+    assert.deepEqual([told.error, told.reason], ['presentation-not-saved', 'Slatebox could not save this presentation. Try again.'], road)
+  }
 })
 
 test('Google found pictures: one that is copied is charged for its searches; when none can be copied they are not, only what was made instead', async () => {

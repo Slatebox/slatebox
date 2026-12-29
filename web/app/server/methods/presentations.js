@@ -1244,9 +1244,9 @@ const DECK_BEFORE = { [SAVE_MARK]: 1, version: 1, automatic: 1, isPublished: 1, 
 // them included, and the person is told. Its pictures are charged once it is saved: those that are in it, and a late one when it is.
 async function analyzePresentation(args, user, stored, layout, counted, options) {
   const paid = {}
-  // pictures: address → bill, of each that was made; saved: { id, direction } once the presentation is; over: when it is known whether it is
+  // pictures: address → bill, of each that was made; saved: { id, direction } once the presentation is; planned: it is there to be saved; over: when it is known whether it is
   let end
-  const costs = { pictures: new Map(), searches: [], saved: null, over: new Promise((resolve) => { end = resolve }) }
+  const costs = { pictures: new Map(), searches: [], saved: null, planned: false, over: new Promise((resolve) => { end = resolve }) }
   // (kept once the request has ended well: one that failed was never charged)
   const noted = (estimateMicros) => async (fn) => {
     let request
@@ -1264,10 +1264,12 @@ async function analyzePresentation(args, user, stored, layout, counted, options)
     end(null)
     const nothing = await settlePictures(costs)
     const free = await giveBackRequest(paid.request)
-    // (a search that still runs is not back yet: nothing is said of it)
-    if (!free || !nothing) throw error
+    // what it cost is said only when all of it is back: not of a refund that failed, nor of a search that still runs. On their own
+    // key, for staff and inside a request that goes on nothing was theirs to pay, or that request's own answer says it.
+    const cost = nothing ? free : '', known = typeof error?.error === 'string'
+    if (!cost && (known || !costs.planned)) throw error
     console.error('a presentation was planned and could not be kept', error?.message)
-    throw new Meteor.Error(typeof error?.error === 'string' ? error.error : 'presentation-not-saved', `${error?.reason || 'Slatebox could not save this presentation. Try again.'} ${free}`, error?.details)
+    throw new Meteor.Error(known ? error.error : 'presentation-not-saved', [error?.reason || 'Slatebox could not save this presentation. Try again.', cost].filter(Boolean).join(' '), error?.details)
   }
 }
 
@@ -1395,6 +1397,7 @@ async function planAndKeep(args, user, stored, layout, counted, { brief = '', to
   if (!Array.isArray(plan?.viewpoints) || plan.viewpoints.length === 0) {
     throw new Meteor.Error('invalid-presentation-plan', 'There is nothing on this slate to present yet.')
   }
+  costs.planned = persist // (what goes wrong from here on is that it isn't saved)
   // The deck: the AI's art direction (or the local one when the AI could not plan), the
   // workshop's lanes first, composed in its style. Its pictures are searched for, else generated,
   // within a few seconds; a picture neither finds is the style's own art (a guest, no credits, no
