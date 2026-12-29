@@ -468,6 +468,20 @@ test('cards, and then their heading over the same cards: the heading comes befor
   for (const shape of ['tall', 'square']) assert.deepEqual(laidFor({ deck: { steps: [lights('a', 'c1', 'c6'), lights('b', 'head', 'c1', 'c6')] }, notes: nodes, pen, solid: false }, shape).steps.map(({ lit }) => lit.join()), ['c1,c6', 'head', 'c1,c6'])
 })
 
+test('a time a person chose is for the step as a whole, however many looks it has in a tall or square video', () => {
+  const nodes = [note('head', 0, -400, 1400, 110, 'Why orders ship late', 72), note('line', 0, -200, 2920, 40, 'Counted by hand in the four weeks before the holidays, every order that left later than promised', 24), ...Array.from({ length: 15 }, (_, k) => note(`c${k}`, (k % 5) * 600, Math.floor(k / 5) * 400, 520, 320, 'Refund form asks for the order number twice', 16))]
+  const box = around(nodes.map(({ options: { xPos: x, yPos: y, width, height } }) => ({ x, y, width, height }))), lights = (sid, hand, ...lit) => ({ sid, nodeIds: lit, lit, box, camera: { fill: 0.9 }, layout: 'overview', duration: 16000, hand })
+  for (const shape of ['tall', 'square']) {
+    const steps = [lights('a', ['time'], 'head', 'line', 'c1', 'c7'), lights('b', ['time'], 'c3')], { steps: played, from, reads } = laidFor({ deck: { steps }, notes: nodes, pen, solid: false }, shape), its = played.filter((_, k) => from[k] === 0)
+    assert.equal(its.length, 4, 'heading, line and two cards'); assert.ok(Math.abs(its.reduce((sum, { duration }) => sum + duration, 0) - 16000) < 1, `${its.map(({ duration }) => duration)}`)
+    const { timetable } = planOf({ steps: played, said: reads.map(({ said }) => said), looks: reads.map(({ look }) => look), narrow: true }), takes = timetable.steps[its.length].from - timetable.steps[0].from
+    assert.ok(takes > 14 && takes < 19, `${shape}: ${takes} seconds`)
+  }
+  const wrong = []
+  for (let seed = 0; seed < 40; seed += 1) { const { nodes: some, steps } = dealt(seed), timed = steps.map((step) => ({ ...step, hand: ['time'] })); for (const shape of ['tall', 'square']) { const { steps: played, from } = laidFor({ deck: { steps: timed }, notes: some, pen, solid: false }, shape); timed.forEach((step, k) => { if (played.reduce((sum, one, i) => sum + (from[i] === k ? one.duration : 0), 0) > step.duration + 1) wrong.push(`${seed} ${shape} ${k}`) }) } }
+  assert.deepEqual(wrong, [])
+})
+
 test('a layout for tall or square that ever fails is made the plain way instead, and the log says so', () => {
   const said = [], was = console.error, told = (broken) => new Proxy(plain.map(() => ''), { get: (all, key) => { if (key === '1' && broken.on) { broken.on = false; throw new Error('no such place') } return all[key] } })
   console.error = (...some) => said.push(some.map(String).join(' '))

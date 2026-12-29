@@ -239,5 +239,7 @@ export function composed(steps, nodes, screen) {
     const first = from.indexOf(k), later = from.findIndex((one) => one > k), under = first >= 0 && around(words.map(({ box }) => box)).y <= out[first].box.y
     stop(notes, step, k, how, under ? first : later < 0 ? out.length : later)
   }
-  return { steps: out, from, small: [...small] }
+  // (a time a person chose is for the step as a whole, however many looks it has here)
+  const share = steps.map((step, k) => (screen.plain || !timed(step) ? 1 : (step.duration || 0) / Math.max(step.duration || 1, out.reduce((sum, one, i) => sum + (from[i] === k ? one.duration || 0 : 0), 0))))
+  return { steps: out.map((one, i) => (share[from[i]] < 1 && one.duration ? { ...one, duration: one.duration * share[from[i]] } : one)), from, small: [...small] }
 }
