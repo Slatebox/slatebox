@@ -1305,8 +1305,10 @@ export function createTeamImporter({
     const into = (await get(importId))?.move?.intoOrgId
     // an address gets one invitation at a time, however many people of the file have it: the next of them is invited once the one
     // before has accepted, or let it run out
-    const invitees = new Set()
-    for await (const user of db.users.find({ orgId, 'importPlaceholder.importId': importId })) {
+    const people = await db.users.find({ orgId, 'importPlaceholder.importId': importId }).toArray()
+    // (a confirm that goes on asks its own notes below, `told`: what an earlier try left open is made anew)
+    const invitees = new Set(goingLive ? [] : people.filter((user) => hasOpenInvitation(user, now())).map((user) => user.importPlaceholder.email))
+    for (const user of people) {
       await leaveRoles(importId, user, into)
       const address = user.importPlaceholder?.email
       if (!address || invitees.has(address)) continue
@@ -1320,7 +1322,7 @@ export function createTeamImporter({
         outcome = await invite(user, { link }).catch(() => 'failed')
         if (goingLive && ['sent', 'asked'].includes(outcome)) await db.users.updateOne({ _id: user._id, teamImportId: importId }, { $set: { 'importPlaceholder.told': outcome } })
       }
-      if (['sent', 'asked'].includes(outcome) || (outcome === 'already_invited' && hasOpenInvitation(user, now()))) invitees.add(address)
+      if (['sent', 'asked'].includes(outcome)) invitees.add(address)
       if (outcome?.url) (invited.links ||= []).push({ email: user.importPlaceholder.email, link: outcome.url })
       else if (outcome === 'sent') invited.sent += 1
       else if (outcome === 'asked') (invited.asked ||= []).push(user.importPlaceholder.email)

@@ -1169,6 +1169,8 @@ test('two people of the old team with one address and no account here: the secon
 test('two people of the old team with one address: an invitation that ran out does not hold back the other person', async () => {
   let at = Date.now()
   const { sky, sent, transfer, importId, slatesOf } = await twoWithOneAddress({ first: { emails: [{ address: 'bob@acme.test', verified: false }] }, now: () => at })
+  // (in no team here: a member with the address would have the second one's place at the confirm)
+  await sky.db.users.updateOne({ _id: sky.bob }, { $set: { orgId: null } })
   await transfer.confirmMove(sky.dana, importId)
   // Bob never confirmed the address on the old server; the mover checked it and invites it
   assert.equal((await transfer.inviteMoved(sky.dana, importId, { email: 'bob@acme.test' })).outcome, 'asked')
