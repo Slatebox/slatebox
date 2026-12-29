@@ -64,6 +64,9 @@ const PLACES = [
   {
     why: 'It compares it with one team it was given (the thing\'s own, or the one asked for) and says no for any other; it never picks a team from it.',
     at: {
+      'web/app/imports/api/common/slate-reports/offer.mjs': 'offersReport',
+      'connections/meteor.js': 'isBack',
+      'slate-reports/meteor.js': 'sameTeam',
       'web/app/imports/api/common/AuthManager.js': 'userHasClaim',
       'web/app/imports/api/common/architecture-public.mjs': 'viewerBarAnswer',
       'attestations/core.mjs': 'mayHaveAllFiles attest',

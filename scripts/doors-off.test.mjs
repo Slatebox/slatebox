@@ -1,7 +1,7 @@
 // With none of the new settings, a server answers as it did before /mcp/google, HTTP Basic client sign-in, Meta's domain
 // check and the Google Cloud and Azure connections existed. The same requests go to every address that work touches, and
-// each answer (status, headers, body) is held to scripts/fixtures/doors-off.json, recorded by this file on release 2.88
-// as cad194b99, the main it joined.
+// each answer (status, headers, body) is held to scripts/fixtures/doors-off.json, recorded by this file on e158f745b,
+// the main it joined (since then the consent page says the team).
 // Run three ways: no settings at all, web/app/settings.example.json as it comes, and that file with empty tokens.
 //
 // What answers differently on purpose, whatever the settings, is listed in ON_PURPOSE with the answer it gives now.
@@ -178,7 +178,7 @@ async function answers(settings) {
       const { expiresAt, ...shown } = page;
       assert.ok(expiresAt);
       seen[`consent: ${name}`] = JSON.parse(plain(JSON.stringify(shown)));
-      return new URL((await door.core.decide({ requestId, user: owner, allow: true })).redirectTo).searchParams.get("code");
+      return new URL((await door.core.decide({ requestId, user: owner, allow: true, teamId: owner.orgId ?? null })).redirectTo).searchParams.get("code");
     };
     for (const who of Object.keys(RETURNS))
       for (const resource of [null, "/mcp", "/mcp/apps", "/mcp/google"])

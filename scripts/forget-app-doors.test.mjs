@@ -168,7 +168,7 @@ test('leaving a team, being removed from one with an account that stays: the app
 
 test('an admin removes a member whose account stays: the apps connected in that team', async () => {
   await db.slateApiTokens.updateOne({ _id: 'anaTwo' }, { $set: { orgId: 'B' } })
-  await meteor.call('organizations.removeMember', { userId: 'boss' }, { memberId: 'ana' }).catch(() => meteor.call('organizations.removeMember', { userId: 'boss' }, 'ana'))
+  await meteor.call('organizations.removeMember', { userId: 'boss' }, 'ana', { teamId: 'A' })
   assert.ok(await db.users.findOne({ _id: 'ana' }), 'the account stays: another team has it')
   await onlyTheseWent(['anaOne'], 'removed from a team', { waits: ['anaOne'] })
 })
@@ -177,7 +177,7 @@ test('an admin removes a member whose account goes with it (a school-made one): 
   await db.users.updateOne({ _id: 'ben' }, { $set: { classroom: { student: true } } })
   // the one who removes a student is staff on the same roster (roster/staff-reach.mjs)
   await db.rosterIdentities.insertMany([{ _id: 'r-ben', userId: 'ben', connectionId: 'school', role: 'student' }, { _id: 'r-boss', userId: 'boss', connectionId: 'school', role: 'teacher' }])
-  await meteor.call('organizations.removeMember', { userId: 'boss' }, 'ben')
+  await meteor.call('organizations.removeMember', { userId: 'boss' }, 'ben', { teamId: 'A' })
   assert.equal(Boolean(await db.users.findOne({ _id: 'ben' })), false)
   assert.equal(await db.slateApiTokens.countDocuments({ userId: 'ben' }), 0)
   await onlyTheseWent(['benOne', 'benTwo'], 'account removed by an admin')

@@ -153,7 +153,7 @@ export async function googleDoor(t, { google = true, basicAuth = true, rateLimit
     const to = new URL(started.headers.get("location"), origin);
     const requestId = to.searchParams.get("request");
     if (!requestId) return { refused: to.searchParams.get("error"), description: to.searchParams.get("error_description") };
-    const decided = await core.decide({ requestId, user: world.users.docs.find((doc) => doc._id === as), allow: true });
+    const decided = await core.decide({ requestId, user: world.users.docs.find((doc) => doc._id === as), allow: true, teamId: null });
     return { code: new URL(decided.redirectTo).searchParams.get("code"), verifier: prove.verifier, redirect };
   }
   const exchange = (signed, params = {}, headers = {}) =>
