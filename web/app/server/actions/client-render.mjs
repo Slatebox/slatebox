@@ -714,7 +714,7 @@ export const DRAWING_ADVICE =
   'For a slate as a whole (a note or two added to one take its sizes and colors): a person opens it whole, on a laptop, where 2400 units show at 58%. So draw it wide, about 16:9 (up to 2400 x 1350), never one tall column; only a narrow flow may run downward. Title 48 bold, at most 30 letters a line; headings 34 bold; notes 24 or more; line labels 20. Say what must be read or decided, a few words a note, at most 15 notes in a view; the rest goes in a second group far to the right or on another slate. Give each kind of note one filled color (light fill, dark words, a border of the same color), the same all over; a pale group behind notes that belong together. What is read first stands top left, 40 below the title; what waits for a yes is the largest and strongest. Leave 40 between notes and 100 between groups, and lead lines round notes, never through them. Number in reading order.'
 // The same in the index, which has little room: the few numbers that matter most, and where the rest is.
 export const DRAWING_BRIEF =
-  'Before you draw, read this whole in describe({ methods: ["slates.create"] }). In short: wide, about 16:9 (up to 2400 x 1350); title 48, notes 24 or more, at most 15; one filled color for each kind of note.'
+  'Before you draw, read this whole in describe({ methods: ["slates.create"] }). In short: wide, about 16:9 (up to 2400 x 1350); title 48, words in notes 24 or larger, at most 15 notes; one filled color for each kind.'
 const DRAWING_METHODS = new Set(['slates.create', 'slates.applyOperations', 'slates.importMermaid', 'slates.importDiagram'])
 
 // Whether a describe input asks for the instance descriptor (include ["instance"], or area "instance"): only then does
