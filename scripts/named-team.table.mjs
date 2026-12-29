@@ -61,7 +61,7 @@ export const OTHERS = Object.freeze([
   {
     why: 'It names the slate, project, recipe, meeting, class, course or other thing it changes. The right comes from that thing, which stays in its team.',
     methods: {
-      agentBoardMoves: 'undo', agentTasks: 'create update', agents: 'control', architecture: 'drill', attestations: 'restoreSecurity', boardSource: 'examples', brand: 'apply',
+      agentBoardMoves: 'undo', agentTasks: 'create update', agents: 'control', architecture: 'drill', attestations: 'restoreSecurity', boardSource: 'examples', boards: 'delete putBack', brand: 'apply',
       canvasConversation: 'designMore designPick designProgress designStop discard keep land leave pickDrawing redraw shown unrevise', cards: 'bind sync', chatActions: 'run',
       classes: 'addStudents cards cardsPrinted cardsSafe closeMoved copyForward end removeStudent rotateCode sameAfterAll sameStudent setGroupWork',
       classroom: 'importClass notesArrive post sendGrades', collaborators: 'init', comments: 'add remove removeForDeletedNote resolve saveOwn start',
@@ -169,6 +169,7 @@ export const OTHERS = Object.freeze([
       projects: 'openLinks waitsFor',
       canvasConversation: 'bring',
       slateReports: 'blocked closed forTeacher list may open waiting',
+      boards: 'mayDelete',
       nativeCanvas: 'bring',
       personal: 'ideas.line',
       sharedLinks: 'forPlayer',

@@ -470,7 +470,7 @@ test('the canvas wires Edit and Done into the bar under it, through the engine\'
   // The button follows what the sharing grants: a reader gets none.
   // Read-only gets no Edit, except a visitor on a board's edit link who may still join (they join from the board's
   // strip, which a phone shows only while editing).
-  assert.match(canvas, /const mayJoinBoard = Boolean\(workshopSlate && workshop\.canJoin && !asEmbed\)/)
+  assert.match(canvas, /const mayJoinBoard = Boolean\(workshopSlate && lead\.canJoin && !asEmbed\)/)
   assert.match(canvas, /const phoneMode = phoneCanvasMode\(\{ phone: onPhone, editing: phoneEditing, readOnly: Boolean\(accessLevel\.current\.isReadOnly\) && !mayJoinBoard \}\)/)
   assert.match(canvas, /<PhoneModeButton editing=\{phoneMode\.offerDone\} onChange=\{setPhoneEditing\}\n\s*onJoin=\{mayJoinBoard \? \(\) => workshopJoin\.current\?\.\(\) : null\} joining=/)
   assert.match(canvas, /\(canShowConversation \|\| askAfterSignIn \|\| showHuddle \|\| \(addInBar && showTools\) \|\| phoneModeControl\) &&\n\s*<CanvasBottomBar conversation=\{canShowConversation \|\| askAfterSignIn\} huddle=\{showHuddle\} mode=\{phoneModeControl\}/)
