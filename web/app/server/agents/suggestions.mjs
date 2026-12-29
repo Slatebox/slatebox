@@ -31,8 +31,8 @@ import { NULLABLE_NOTE_KEYS, STEP_KEYS } from '../actions/note-write.mjs'
 import { fieldsDiff, isMerged, mergeFields, realSizeSentence, space3dOf, stepFields } from '../common/solid-fields.mjs'
 import { withWholeLook } from '../../imports/api/common/design-art/look.mjs'
 import { cleanStepText } from '../../imports/api/common/agent-label.mjs'
-import { COLORS_STAY, PLACE_STAYS, WORDS_STAY } from '../../imports/api/common/suggestion-view.mjs'
-import { FILL, KEEP_OPS_PER_SAVE, addNoteOps, agentsStanding, changedLines, isOnPage, lineOps, lineStepOps, linesById, nodesById, pendingOf, placedBefore, planKeep, removeOps, settledLines, undrawable, unlinkOps, updateOps, withWholeLines, writableNote } from '../../imports/api/common/suggestion-keep.mjs'
+import { COLORS_STAY, PLACE_STAYS, WORDS_STAY, wholePlace } from '../../imports/api/common/suggestion-view.mjs'
+import { FILL, KEEP_OPS_PER_SAVE, PLACE, addNoteOps, agentsStanding, changedLines, isOnPage, lineOps, lineStepOps, linesById, nodesById, pendingOf, placedBefore, planKeep, removeOps, settledLines, undrawable, unlinkOps, updateOps, withWholeLines, writableNote } from '../../imports/api/common/suggestion-keep.mjs'
 import { suggestedForReader } from '../common/slate-for-reader.mjs'
 import { EXPIRY_SLACK_MS, uploadKeysIn } from '../common/upload-removal.mjs'
 import { pictureMadeSince } from '../infographics/hero.mjs'
@@ -111,6 +111,8 @@ export function noteChanges(before, after) {
   }
   // (the color under a gradient, or that there was no gradient, is part of what was read: suggestion-keep.mjs, FILL)
   if (FILL.some((key) => key in changes)) for (const key of FILL) if (!(key in previous)) previous[key] = a[key] ?? null
+  // (and so is the whole place, where a note moves along one axis only: PLACE)
+  if (PLACE.some((key) => key in changes)) for (const key of PLACE) if (!(key in previous)) previous[key] = a[key] ?? null
   return { changes, previous }
 }
 
@@ -381,8 +383,8 @@ function refuseUnseen(actions, ids, seen) {
 }
 
 // What a Keep left out because a person's newer words, place or colors stand in the note: the page offers it once more (wordsLeftOut).
-const offeredAgain = ({ kind, state, reason, changes }) => (kind !== 'update' || state !== 'refused' || !changes ? null
-  : reason === WORDS_STAY ? typeof changes.text === 'string' && { text: changes.text } : [PLACE_STAYS, COLORS_STAY].includes(reason) && changes)
+const offeredAgain = ({ kind, state, reason, changes, previous }) => (kind !== 'update' || state !== 'refused' || !changes ? null
+  : reason === WORDS_STAY ? typeof changes.text === 'string' && { text: changes.text } : [PLACE_STAYS, COLORS_STAY].includes(reason) && wholePlace({ changes, previous }))
 
 /**
  * What a waiting change says of the note or the line it changes, for a reader who may not edit: as much of it as the slate shows

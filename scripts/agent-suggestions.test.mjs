@@ -1668,6 +1668,36 @@ test("Keep never puts a note back where the agent wanted it, or in its color, on
   assert.equal(note("second").fillGradient.angle, 90);
 });
 
+test("a place is one thing: moved by hand along the other axis than the agent's, a note stays and it is said, and the agent's version is its whole place", async (t) => {
+  for (const [by, hand] of [[{ x: 8900 }, { yPos: 7880 }], [{ y: 8900 }, { xPos: 7880 }]]) {
+    const w = world();
+    t.after(() => w.close());
+    const agent = await w.principalFor(["slates:read", "slates:write"]);
+    await byAda(w, "second", { xPos: 8000, yPos: 8000 });
+    const at = () => { const { xPos, yPos } = w.slate("demo").nodes.find((n) => n.options.id === "second").options; return [xPos, yPos]; };
+    const made = await edit(w, agent, [change("second", by)]);
+    await byAda(w, "second", hand);
+    const stood = at(), all = () => w.rows.find({}).toArray();
+    const sent = pageActions(await all(), { canEdit: true, slate: w.slate("demo"), all: await all() });
+    assert.equal(planKeep(w.slate("demo").nodes, sent, pendingOf(sent)).refused[0]?.why, MOVED, "3D plans the same");
+    const { refused } = (await decide(w, person(), { decision: "keep", actionId: made.body.suggestion.actionId })).body;
+    assert.deepEqual([refused.map(({ reason }) => reason), at()], [[MOVED], stood], JSON.stringify(by));
+    const whole = [{ nodeId: "second", changes: { x: 8000, y: 8000, ...by } }];
+    assert.deepEqual(wordsLeftOut(sent, refused), whole, "as the page still had it");
+    assert.deepEqual(wordsLeftOut(pageActions(await all(), { canEdit: true, slate: w.slate("demo"), all: await all() })), whole, "as it is sent once decided");
+  }
+});
+
+test("two moves of one agent, each along one axis, both land, one after the other", async (t) => {
+  const w = world();
+  t.after(() => w.close());
+  const agent = await w.principalFor(["slates:read", "slates:write"]);
+  const [one, two] = [await edit(w, agent, [change("second", { x: 8900 })]), await edit(w, agent, [change("second", { y: 7700 })])];
+  for (const made of [one, two]) assert.deepEqual((await decide(w, person(), { decision: "keep", actionId: made.body.suggestion.actionId })).body.refused, []);
+  const { xPos, yPos } = w.slate("demo").nodes.find((n) => n.options.id === "second").options;
+  assert.deepEqual([xPos, yPos], [8900, 7700]);
+});
+
 test("what a person changed holds back only the same thing: other changes, the agent's own earlier ones and the very same change still land", async (t) => {
   const w = world();
   t.after(() => w.close());

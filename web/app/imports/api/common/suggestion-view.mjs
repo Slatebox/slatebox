@@ -102,8 +102,14 @@ export const decidedBefore = ({ decision }, out, action) => (decision !== 'keep'
 export const wordsLeftOut = (actions, refused = null) => (actions ?? []).flatMap((action) => (action?.items ?? []).flatMap((item) => {
   const why = refused ? refused.find((one) => one.actionId === action.actionId && one.itemId === item.id)?.reason : item.state === 'refused' && item.reason
   if (why === WORDS_STAY) return typeof item.changes?.text === 'string' ? [{ nodeId: item.nodeId, text: item.changes.text }] : []
-  return [PLACE_STAYS, COLORS_STAY].includes(why) && item.changes ? [{ nodeId: item.nodeId, changes: item.changes }] : []
+  return [PLACE_STAYS, COLORS_STAY].includes(why) && item.changes ? [{ nodeId: item.nodeId, changes: wholePlace(item) }] : []
 }))
+/** A change to a note with the whole place it means: moved along one axis only, the other is where the agent read it. */
+export function wholePlace({ changes, previous }) {
+  if (changes.x === undefined && changes.y === undefined) return changes
+  const other = ['x', 'y'].filter((key) => changes[key] === undefined && Number.isFinite(previous?.[key]))
+  return { ...changes, ...Object.fromEntries(other.map((key) => [key, previous[key]])) }
+}
 /** The button that uses it. */
 export const USE_WORDS = 'Use the agent’s words', USE_VERSION = 'Use the agent’s version'
 export const useWords = (left) => (left.every(({ text }) => text !== undefined) ? USE_WORDS : USE_VERSION)

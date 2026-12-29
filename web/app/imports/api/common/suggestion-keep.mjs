@@ -199,10 +199,12 @@ function carriedAlong(key, { nodeId, previous }, { options }, actions, notes) {
   return was.some((mine) => pageWas.some((its) => alike(now - at, mine - its)))
 }
 
-const PLACE = ['x', 'y'], COLORS = ['backgroundColor', 'foregroundColor', 'borderColor', 'fillGradient']
+/** Where a note stands: one thing to a person, so a move along one axis is compared with both. */
+export const PLACE = ['x', 'y']
+const COLORS = ['backgroundColor', 'foregroundColor', 'borderColor', 'fillGradient']
 /** What fills a note, a plain color or a gradient over it: one thing to a person, so a change of either is compared with both. */
 export const FILL = ['backgroundColor', 'fillGradient']
-const touches = (changes, key) => changes?.[key] !== undefined || (FILL.includes(key) && FILL.some((one) => changes?.[one] !== undefined))
+const touches = (changes, key) => changes?.[key] !== undefined || [FILL, PLACE].some((whole) => whole.includes(key) && whole.some((one) => changes?.[one] !== undefined))
 // (a color by hand may be written another way than an agent's: #ABC, #aabbcc)
 const plainColor = (value) => (typeof value === 'string' ? value.trim().toLowerCase().replace(/^#([0-9a-f])([0-9a-f])([0-9a-f])$/, '#$1$1$2$2$3$3') : value)
 const alike = (a, b) => (typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) < 1 : JSON.stringify(plainColor(a) ?? null) === JSON.stringify(plainColor(b) ?? null))
