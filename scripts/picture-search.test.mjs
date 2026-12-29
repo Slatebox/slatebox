@@ -530,6 +530,8 @@ test('a collection our own share left out did not fail, and is not said to have'
 const metAsks = (w) => w.asked.map(({ url }) => new URL(url)).filter((at) => at.hostname === 'collectionapi.metmuseum.org').map((at) => at.searchParams.get('q') ?? 'object')
 const dogs = Array.from({ length: 9 }, (_, i) => metWork(50 + i, `Hound ${i}`, { artistDisplayName: `Painter ${i}`, classification: 'Paintings', tags: [{ term: 'Dogs' }] }))
 const settle = () => new Promise((done) => { setTimeout(done, 30) })
+// work behind an answer: waited for by what it leaves, not by a time a busy machine may need longer than
+const until = async (done) => { for (let n = 0; n < 1000 && !done(); n += 1) await settle(); assert.ok(done(), 'the work behind the answer ended') }
 const rowsOf = () => { const rows = new Map(); return { rows, memory: { get: async (key) => (rows.has(key) ? JSON.parse(rows.get(key).text) : null), set: async (key, records, ms) => { rows.set(key, { text: JSON.stringify(records), ms }) } } } }
 
 test('a word The Met has nothing for is asked once more, in the plural: no more requests than a search that finds, and nobody waits for it', async () => {
@@ -537,8 +539,7 @@ test('a word The Met has nothing for is asked once more, in the plural: no more 
   const w = world({ aic: [aicWork(1, 'Dog'), aicWork(2, 'The Dog', { artist_title: 'Jan Boer' })], met: dogs, metFor: ['dogs'], used: async () => 0, memory, slow: (url) => (/metmuseum/.test(url) && !/q=dog&/.test(url) ? 10 : 0) })
   const first = await w.search.search({ query: 'dog', limit: 6 })
   assert.deepEqual(first.records.map((r) => r.id), ['aic:1', 'aic:2'], 'the others\' pictures do not wait')
-  await settle()
-  await settle()
+  await until(() => rows.get('met|dog')?.text.includes('met:54'))
   assert.deepEqual(metAsks(w), ['dog', 'dogs', ...Array(5).fill('object')], 'seven requests, as for a word it knows')
   const more = await w.search.search({ query: 'dog', limit: 6, page: 1 })
   assert.deepEqual(more.records.map((r) => r.id), ['met:50', 'met:51', 'met:52', 'met:53', 'met:54'], 'they are the next page; the first is not dealt anew')
