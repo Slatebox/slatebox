@@ -60,7 +60,7 @@ const step = (k, lift) => ({ nodeIds: [`n${k}`], narrative: `Words ${k}`, ...(li
 const pictured = () => [...document.querySelectorAll('.sb-scene-thumb')].map((el) => el.style.backgroundImage.replace(/^url\("?(?:data|blob):|"?\)$/g, ''))
 async function editor({ current = 1, board = null, answer = null, steps = null, engine = null, picture = async () => null, stills = null, ground = '#ffffff', own = 'day', chosen = [] } = {}) {
   const log = { drawn: [], saved: [], hand: [], closed: 0, asked: [], went: [] }
-  const scene = { open: async () => ({ free: true }), hold: async () => ({ turn: -20, tilt: 40, lens: 0.5, light: LIGHT }), hand: (to) => log.hand.push(to), rest() {}, raise: async () => true, jump: async (to) => { log.went.push(`back ${to}`) }, look: (auto) => (auto ? own : 'day'), picture, seen: () => ({ turn: -20, tilt: 40, lens: 0.5, light: LIGHT }) }
+  const scene = { open: async () => ({ free: true }), hold: async () => ({ turn: -20, tilt: 40, lens: 0.5, light: LIGHT }), hand: (to) => log.hand.push(to), rest() {}, standUp: async () => true, jump: async (to) => { log.went.push(`back ${to}`) }, look: (auto) => (auto ? own : 'day'), picture, seen: () => ({ turn: -20, tilt: 40, lens: 0.5, light: LIGHT }) }
   const player = { current: { stage: () => ({ scene: () => scene, goTo: async () => {} }), goTo: (k) => log.went.push(k) } }
   const frame = { current: document.createElement('div') }
   document.createElement('div').append(frame.current)

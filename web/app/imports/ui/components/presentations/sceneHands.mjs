@@ -33,7 +33,7 @@ export function sceneHands({ scene, index, lift, start, done, rest = null, wait 
     mine.by = by
     let at = own ? await stage.hold(by) : null
     if (!at) {
-      if (!(await stage.raise(by))) return null
+      if (!(await stage.standUp(by))) return null
       // (up once the flat picture is covered)
       for (let k = 0; !at && k < AT_MOST && index() === mine.step; k += 1) { await wait(TRY_MS); at = await stage.hold(by) }
     }

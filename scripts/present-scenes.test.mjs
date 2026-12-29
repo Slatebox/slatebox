@@ -161,7 +161,7 @@ seen('the hand: the view follows it, the words stay, it lands where it is told, 
     const took = performance.now() - began, end = scene.seen()
     // on a flat step: it rises, then the hand has it
     await window.player.goTo(3); await window.settled()
-    const raised = await scene.raise({ move: 'rise' })
+    const raised = await scene.standUp({ move: 'rise' })
     let held = null
     await window.until(() => { if (!held) void scene.hold({}).then((now) => { held ||= now }); return held })
     scene.hand({ turn: 30, tilt: 35 }); await window.wait(120)

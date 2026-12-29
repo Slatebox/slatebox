@@ -973,7 +973,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
       await through(index, { jump: true })
     },
     /** A flat step begins to rise under the hand. → whether it is in 3D now */
-    async raise(lift) {
+    async standUp(lift) {
       const index = current
       const layer = solid || await openSolid()
       if (!layer || failed || gone || current !== index) return false

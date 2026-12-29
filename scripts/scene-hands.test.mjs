@@ -13,7 +13,7 @@ function world({ lift = { move: 'follow' }, up = Boolean(lift) && !lift.off, sta
     hold: async () => (at.up ? { turn: at.up === 'raised' ? 0 : turn, tilt: at.up === 'raised' ? 0 : tilt, lens: 0.5, light: LIGHT } : null),
     hand: (to) => log.hand.push(to),
     rest: (to) => log.rest.push(to),
-    raise: async (by) => { log.raised.push(by); at.up = 'raised'; return true },
+    standUp: async (by) => { log.raised.push(by); at.up = 'raised'; return true },
     seen: () => (at.up ? { turn, tilt, lens: 0.5, light: LIGHT } : null),
   }
   const hands = sceneHands({ scene: () => scene, index: () => at.step, lift: () => at.lift, start: async () => start, done: (change) => log.done.push(change), wait: async () => {} })
