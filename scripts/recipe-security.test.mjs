@@ -13,14 +13,18 @@ import { signatureHeader } from '../enterprise/server/recipes/webhooks/sign.mjs'
 import { createPermissions, hardLimit } from '../enterprise/server/recipes/permissions.mjs'
 import { createVendor } from '../enterprise/server/recipes/vendors/github/index.mjs'
 import { memoryCollection } from '../enterprise/server/recipes/vendors/github/store.mjs'
+import { withRecipeAI } from '../enterprise/server/recipes/metering.mjs'
+import { chargeProviderCall, installMeter, runAIAction } from '../web/app/server/metering/context.mjs'
+import { DEFAULT_METERING } from '../web/app/server/metering/policy.mjs'
+import { NOW, meterWorld } from './fixtures/meter-world.mjs'
 import { loadMasterKey } from '../web/app/server/metering/vault.mjs'
 
 const recipe = { manifest: testGraph.manifest, run: testGraph.run }
 const GRAPH = { nodes: [{ key: 'web', text: 'web' }, { key: 'api', text: 'api' }], edges: [{ from: 'web', to: 'api' }], sha: 'abc1234' }
 
-function setup({ during = () => {} } = {}) {
+function setup({ during = () => {}, withAI } = {}) {
   const box = {}
-  const w = createRecipeWorld({ recipes: [recipe], vendors: { github: { tree: async () => { await during(box.w); return { ...GRAPH } } } } })
+  const w = createRecipeWorld({ recipes: [recipe], vendors: { github: { tree: async () => { await during(box.w); return { ...GRAPH } } } }, ...(withAI && { withAI }) })
   box.w = w
   const drive = w.projects.addDrive({ ownerId: 'ana', name: 'Platform' })
   return { w, drive, ana: w.person('ana') }
@@ -222,6 +226,29 @@ test('GitHub: a change goes only to a repository the person picked for the recip
   const write = { kind: 'github.pr_comment', target: { repo: 'acme/payroll', number: 1 }, body: { markdown: 'hi' }, key: 'k' }
   assert.deepEqual(await vendor.perform(write, { instance, grant: { scope: { repos: ['acme/payroll'] } } }), { refused: 'repo_not_picked' })
   assert.equal(calls, 0)
+})
+
+test('its owner pays, and loses access after the run asked its agent: the recipe itself is stopped, not only the run, and nothing is charged', async (t) => {
+  t.after(() => installMeter(null))
+  const START = 5_000_000, settings = structuredClone(DEFAULT_METERING)
+  settings.free.aiMicrosPerMonth = 0
+  let act = null
+  const { w, drive } = setup({ during: async () => act?.(), withAI: withRecipeAI(runAIAction, () => testGraph.manifest) })
+  const paying = await meterWorld({ settings, wallet: { balanceMicros: START, refundableMicros: START, firstTopUpAt: NOW - 90 * 86_400_000 } })
+  w.projects.share(drive, 'ben', 'editor')
+  const id = await turnedOn(w, drive, w.person('ben'))
+  await w.drain()
+  let asked = 0
+  act = async () => { asked += 1; await chargeProviderCall({ ref: `recipe-${asked}`, costMicros: 1_000, usage: { totalTokens: 10 }, model: 'm' }); w.projects.unshare(drive, 'ben') }
+  w.advance(60_000)
+  await w.store.instances.updateOne({ _id: id }, { $set: { state: 'active' } })
+  await w.queue.enqueue(await w.store.instances.findOne({ _id: id }), { kind: 'manual', by: 'ben' })
+  const [out] = await w.drain()
+  assert.equal(asked, 1, 'its agent was asked first')
+  assert.deepEqual([out.state, out.run.skippedReason], ['skipped', 'blocked_access'])
+  const row = await w.store.instances.findOne({ _id: id })
+  assert.deepEqual([row.state, row.pausedReason], ['blocked_access', 'access'], 'and it does not run again')
+  assert.equal(paying.wallet().balanceMicros, START)
 })
 
 test('a vendor\'s refusal is not logged as a change made', async () => {
