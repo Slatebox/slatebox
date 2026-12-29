@@ -1,4 +1,4 @@
-// The ways into 3D and back, of a size the canvas can hold before 3D's own code is here (ui/components/solid/wanted.mjs); page.mjs
+// The ways into 3D and back, of a size the canvas can hold before 3D's own code is here (ui/common/solidWanted.mjs); page.mjs
 // hands them on. Pure: no canvas, no Meteor, no engine.
 
 /** Where the page asks for 3D and says it is in it: ?view=3d. */

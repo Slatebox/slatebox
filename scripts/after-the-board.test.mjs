@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test, { mock } from 'node:test'
 import { afterTheBoard } from '../web/app/imports/api/client/after-the-board.mjs'
-import { solidWanted } from '../web/app/imports/ui/components/solid/wanted.mjs'
+import { solidWanted } from '../web/app/imports/ui/common/solidWanted.mjs'
 import { VIEW_EVENT } from '../web/app/imports/api/common/solids/view.mjs'
 
 const app = (path) => readFileSync(new URL('../web/app/imports/' + path, import.meta.url), 'utf8')
