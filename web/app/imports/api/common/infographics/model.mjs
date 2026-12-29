@@ -600,7 +600,7 @@ export function linkCredit(slate, url) {
 
 // ─── where an export crops ───────────────────────────────────────────
 
-const boxOfNote = (o) => ({ ...notePos(o, 0), width: Number(o.width) || 0, height: Number(o.height) || 0 })
+export const boxOfNote = (o) => ({ ...notePos(o, 0), width: Number(o.width) || 0, height: Number(o.height) || 0 })
 const overlapsBox = (a, b) => a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y
 const union = (boxes) => {
   if (!boxes.length) return null

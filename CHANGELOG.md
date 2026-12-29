@@ -20,6 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Changed
+
+- **A picture your agent makes for an infographic never covers its words.** A page without a place for one gets a strip of its own above
+  the heading, and callouts stay in front of a new picture.
+
 ### Fixed
 
 - **A note a teammate has just written in stays when you take your drawing back,** on a slow connection too. It could stay on everyone's screen and be gone after a reload.
