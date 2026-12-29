@@ -588,7 +588,7 @@ test('slice 1: no publication returns services.sso.refreshToken', async () => {
     }
     return -1
   }
-  let cursors = 0
+  let cursors = 0, rows = 0
   const publishing = files.filter(file => /Meteor\.publish\(|makePublication\(/.test(readFileSync(file, 'utf8')))
   assert.ok(publishing.some(file => file.endsWith('server/publications.js')), 'the scan finds the publications')
   for (const file of publishing) {
@@ -602,6 +602,9 @@ test('slice 1: no publication returns services.sso.refreshToken', async () => {
       if (/^\s*\.(countAsync|fetchAsync|forEachAsync|mapAsync|toArray|count|fetch)\(/.test(text.slice(close + 1))) continue
       cursors++
       const where = `${file.slice(root.length)}: ${args.replace(/\s+/g, ' ').slice(0, 120)}`
+      // the team page's people are watched, never handed on: each goes out as the row memberRow makes of it (checked below)
+      const watched = args === '(inTeam(orgId), { fields: MEMBER_ROW_FIELDS })' && /^\.observeAsync\(\{\n\s+added: \(doc\) => this\.added\(TEAM_PEOPLE, doc\._id, row\(doc\)\),\n\s+changed: \(doc\) => this\.changed\(TEAM_PEOPLE, doc\._id, row\(doc\)\),\n\s+removed: \(doc\) => this\.removed\(TEAM_PEOPLE, doc\._id\),\n\s+\}\)/.test(text.slice(close + 1))
+      if (watched) { assert.match(text, /const row = \(doc\) => memberRow\(doc, orgId\)\n/); rows++; continue }
       const fields = /(?:fields|projection)\s*:\s*\{([^}]*)\}/.exec(args)
       assert.ok(fields, `a users cursor in a publication file without a field whitelist: ${where}`)
       assert.doesNotMatch(fields[1], /services/, `a publication names services: ${where}`)
@@ -612,6 +615,11 @@ test('slice 1: no publication returns services.sso.refreshToken', async () => {
   const { SHOWN_FIELDS, VIEWER_FIELDS } = await import('../web/app/server/common/slate-people.mjs')
   for (const list of [SHOWN_FIELDS, VIEWER_FIELDS]) assert.ok(Object.entries(list).every(([field, on]) => on === 1 && !/services/.test(field)))
   assert.ok(cursors >= 3, `the scan finds the users publications (${cursors})`)
+  assert.equal(rows, 1, 'the team page\'s people are found')
+  const { MEMBER_ROW_FIELDS, memberRow } = await import('../web/app/server/teams/invited-rows.mjs')
+  assert.doesNotMatch(Object.keys(MEMBER_ROW_FIELDS).join(' '), /[tT]oken(?!s\.when)|secret/, 'nor is a token read for them')
+  assert.deepEqual(memberRow({ _id: 'u', orgId: 'T', isOrgOwner: true, emails: [{ address: 'u@example.com', verified: true }], services: { sso: { id: 'x', refreshToken: 'secret' } } }, 'T'),
+    { orgId: 'T', isOrgOwner: true, isDisabled: false, isIn: true }, 'a row says no more than this')
   // Meteor's default fields for the signed-in user stay as they are (profile, username, emails).
   for (const file of files) assert.doesNotMatch(readFileSync(file, 'utf8'), /defaultFieldSelector|setDefaultPublishFields/, file)
   assert.doesNotMatch(readFileSync(join(root, 'web/app/.meteor/packages'), 'utf8'), /^autopublish/m)

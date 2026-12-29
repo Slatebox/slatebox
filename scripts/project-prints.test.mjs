@@ -178,6 +178,21 @@ test('a student\'s own project, which their teacher sees as the team\'s admin: t
   assert.notEqual(print, reads)
 })
 
+test('a student\'s own project in their teacher\'s team: when the student\'s account is no longer a student\'s, that shows in it', async () => {
+  const w = school()
+  await w.db.users.insertMany([{ _id: 'a', orgId: 'T1', teams: [{ orgId: 'T1' }] }, { _id: 's', orgId: 'T1', teams: [], classroom: { student: true } }])
+  await w.db.permissions.insertOne({ _id: 'c', userId: 'a', orgId: 'T1', claimId: 'admin' })
+  await w.db.identities.insertMany([{ _id: 'i', userId: 'a', connectionId: 'r', role: 'teacher', archivedAt: null }, { _id: 'j', userId: 's', connectionId: 'r2', role: 'student', archivedAt: null }])
+  await w.db.projects.insertOne({ _id: 'p', rootId: 'p', parentId: null, ownerId: 's', orgId: 'T1' })
+  const seat = { userId: 'a', projectIds: ['p'] }
+  const look = async () => [await w.access.roleFor({ _id: 'a' }, 'p'), (await w.prints([seat])).get(seat)]
+  const [role, print] = await look()
+  await w.db.users.updateOne({ _id: 's' }, { $set: { classroom: { student: false } } })
+  const [now, reads] = await look()
+  assert.notEqual(role, now)
+  assert.notEqual(print, reads)
+})
+
 test('a grant of a project that is gone still lists it: when the grant goes, that shows', async () => {
   const w = school()
   await w.db.users.insertOne({ _id: 'a', orgId: null, teams: [] })

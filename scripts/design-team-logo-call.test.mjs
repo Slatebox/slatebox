@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 import test, { beforeEach } from 'node:test'
 import sharp from 'sharp'
 import { meteor } from './meteor-stubs.mjs'
+import { mulberry32 } from './seeded.mjs'
 
 process.chdir(join(fileURLToPath(new URL('..', import.meta.url)), 'web/app'))
 const PNG = await sharp({ create: { width: 60, height: 24, channels: 4, background: '#2b62b8' } }).png().toBuffer()
@@ -91,8 +92,8 @@ test('a file with nothing to see in it gives none, and one of many MB is made sm
   file = await sharp({ create: { width: 60, height: 24, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).png().toBuffer()
   assert.equal(await logo('ana'), null)
   assert.equal(stored.length, 0)
-  const side = 1800, noise = Buffer.allocUnsafe(side * side * 3)
-  for (let i = 0, n = 7; i < noise.length; i += 1) { n = (n * 1103515245 + 12345) & 0x7fffffff; noise[i] = n >> 16 }
+  const side = 1800, noise = Buffer.allocUnsafe(side * side * 3), next = mulberry32(7)
+  for (let i = 0; i < noise.length; i += 1) noise[i] = next() * 256
   file = await sharp(noise, { raw: { width: side, height: side, channels: 3 } }).png({ compressionLevel: 0 }).toBuffer()
   assert.ok(file.length > 8 * 1024 * 1024)
   const got = await logo('ana')
