@@ -178,7 +178,7 @@ async function makePictureWith(storePicture, principal, { prompt, width, height,
       console.error('[infographics] the image service is out:', model, error.message)
       return { refused: 'failed', status: 502, message: `${nothingMadeWords(PICTURES_OUT, { ...error.unmade, again: false })} Try again later.` }
     }
-    if (error instanceof ImageConnectionError) return { refused: 'failed', status: 502, message: nothingMadeWords(whyNoPicture(error, error.refused || error.outage ? model : ''), error.unmade || {}) }
+    if (error instanceof ImageConnectionError) return { refused: 'failed', status: 502, message: nothingMadeWords(whyNoPicture(error, chosen?.own ? model : ''), error.unmade || {}) }
     // (the picture was made but could not be read here)
     if (error?.name === 'PhotoRefused') return { refused: 'failed', status: error.status, message: nothingMadeWords(error.message, error.unmade || {}) }
     throw error

@@ -328,7 +328,7 @@ test('everybody\'s $5 is used up: somebody on free use waits for the next day, i
   assert.ok(counted.every(([, row]) => Object.values(row).every((value) => typeof value !== 'number' || value === 0 || value > NOW - 1)), JSON.stringify(counted))
 })
 
-test('an own key and an own server know none of it: no $5, no wait, and what their service said is said', async () => {
+test('an own key and an own server know none of it: no $5, no wait, and an own model is named with where to look', async () => {
   const { meterOn } = await import('../web/app/server/metering/context.mjs')
   for (const own of ['key', 'server']) {
     await fresh({ person: { included: false }, keys: { ai: true } })
@@ -348,7 +348,7 @@ test('an own key and an own server know none of it: no $5, no wait, and what the
     assert.equal(paid(), 0)
     service = async () => json({}, 503)
     const { said } = await DOORS['by hand']()
-    assert.match(said, own === 'key' ? /image-x: The image endpoint answered HTTP 503\./ : /^Pictures aren't available right now\. Try again later\.$/)
+    assert.match(said, own === 'key' ? /^image-x can't make pictures right now\. Check it in your AI settings, or try again later\.$/ : /^Pictures aren't available right now\. Try again later\.$/)
   }
 })
 
@@ -385,7 +385,7 @@ test('free use: a picture that is no use, or can\'t be stored, takes nothing of 
     const today = w.stores.counters.get(`user:u1:${DAY}`) || {}
     assert.equal(got, false, how)
     assert.match(said, /[^.]\. This didn't use any of today's free requests\./, how)
-    if (how === 'refused') assert.match(said, /Invalid prompts detected\. Say it another way\. This didn't use/)
+    if (how === 'refused') assert.match(said, /^The picture couldn't be made from those words\. Say it another way\. This didn't use/)
     assert.deepEqual([today.agentMicros || 0, today.agentHeldMicros || 0, today.allowance_agent || 0], [0, 0, 0], `${how}: ${said}`)
   }
   await free()
@@ -402,4 +402,32 @@ test('nobody else asks an image service: a new door has to come here', () => {
     if (/\b(?:generateImages|askImageService|generateImagesFor)\(/.test(code)) found.push(name)
   }
   assert.deepEqual(found.sort(), ['infographics/meteor.js', 'methods/ai/image-connection.mjs', 'methods/ai/image-service.mjs', 'methods/presentations.js', 'methods/stabilityai.js'])
+})
+
+test('whatever the image service answers, the person reads plain words: no status, no address, no file kinds, no name of a model that is not theirs', async () => {
+  const TECHNICAL = /HTTP|endpoint|\bAPI\b|JSON|PNG|JPEG|\b[45]\d\d\b|invalid[ _]prompts|safety system|undefined/i
+  const answersOf = (answers) => ({
+    'refused, plain': () => json({}, 400), 'refused, in its own words': () => json({ error: { code: 'moderation_blocked', message: 'Your request was rejected by the safety system.' }, message: 'Invalid prompts detected', name: 'invalid_prompts' }, 400),
+    'its key': () => json({ message: 'Unauthorized' }, 401), out: () => json({}, 503), 'no picture': () => json({}), 'not a picture': () => (answers.chosen ? json({ data: [{ b64_json: 'aGVsbG8gdGhlcmUgeW91IGFsbA==' }] }) : json({ artifacts: [{ base64: 'aGVsbG8gdGhlcmUgeW91IGFsbA==', finishReason: 'SUCCESS' }] })),
+    'no connection': () => { throw new Error('ECONNREFUSED') },
+  })
+  for (const own of [false, true]) for (const [via, answers] of Object.entries(VIA)) {
+    if (own && !answers.chosen) continue
+    for (const [how, answer] of Object.entries(answersOf(answers))) {
+      await fresh(own ? { person: { included: false }, keys: { ai: true }, settings: { ...structuredClone(DEFAULT_METERING), ownKeys: true } } : {})
+      chosen = own ? { ...OPERATORS, own: true, scope: 'user' } : answers.chosen
+      service = async () => answer()
+      for (const door of ['by hand', 'an infographic']) {
+        const { got, said } = await DOORS[door](), what = `${own ? 'own key, ' : ''}${door}, ${via}, ${how}: ${said}`
+        assert.equal(got, false, what)
+        assert.doesNotMatch(said, TECHNICAL, what)
+        const refused = how.startsWith('refused')
+        assert.equal(/another way/.test(said), refused, `only where the words were the trouble: ${what}`)
+        // a key of their own: which model it was, and where to look
+        assert.equal(said.includes('image-x'), own, what)
+        if (own && !refused) assert.match(said, /^image-x can't make pictures right now\. Check it in your AI settings, or try again later\.$/, what)
+        if (refused) assert.match(said, own ? /^image-x couldn't make a picture from those words\. Say it another way\.$/ : /^The picture couldn't be made from those words\. Say it another way\. Nothing was charged\.$/, what)
+      }
+    }
+  }
 })

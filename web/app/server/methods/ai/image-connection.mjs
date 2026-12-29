@@ -73,10 +73,17 @@ export const refusesRequest = (status, json = null) => {
   const said = saidIn(json)
   return status === 403 ? ABOUT_THE_WORDS.test(said) : (status === 400 || status === 422) && (ABOUT_THE_WORDS.test(said) || !ABOUT_THE_ACCOUNT.test(said))
 }
-/** Why there is no picture, as whole sentences. Only when the words were refused is there something to change about them. */
-export const whyNoPicture = ({ message, refused = false }, from = '') => {
-  const words = `${from ? `${from}: ` : ''}${String(message ?? '').trim().replace(/([^.!?])$/, '$1.')}`
-  return refused && !/another way/i.test(words) ? `${words} Say it another way.` : words
+/**
+ * Why there is no picture, in plain words. What the service itself said (a status, "Invalid prompts detected") is for the
+ * server's log, written here. Only when the words were refused is there something to change about them. ownModel: the model's
+ * name on a person's own connection, whose owner can look after it; '' where the picture is Slatebox's or the operator's to make.
+ */
+export const whyNoPicture = ({ message, refused = false, outage = false }, ownModel = '') => {
+  const words = String(message ?? '').trim()
+  if (refused || outage) console.warn('[pictures] no picture:', words)
+  if (refused) return /another way/i.test(words) ? words : `${ownModel ? `${ownModel} couldn't make a picture` : "The picture couldn't be made"} from those words. Say it another way.`
+  if (outage) return ownModel ? `${ownModel} can't make pictures right now. Check it in your AI settings, or try again later.` : PICTURES_OUT
+  return words.replace(/([^.!?])$/, '$1.')
 }
 
 /** How long a picture is waited for, its whole answer included. */

@@ -49,7 +49,7 @@ async function imagesFromChoice(user, opts, unpaid) {
   if (refused) return [{ error: true, message: refused.reason, code: refused.code }]
   if (!chosen?.connection) return null
   const ask = async () => (await generateImages(chosen.connection, { prompt: opts.prompts.join('\n'), width: side(opts.width), height: side(opts.height), quality: chosen.connection.imageQuality || null }, { fetch: guardedFetch(chosen.rules) }))[0]
-  const who = { user, model: chosen.connection.model || chosen.connection.name, named: true }
+  const who = { user, model: chosen.connection.model || chosen.connection.name }
   // the person's own connection costs Slatebox nothing; the operator's is counted like any generated image
   return chosen.own ? orWhyNot({ ...who, own: true }, () => storedPicture(user, ask)) : countedPicture(who, ask, unpaid)
 }
@@ -65,8 +65,8 @@ async function storedPicture(user, ask) {
   }
 }
 // The answer: [address], or a row that says why there is no picture. Any other error (the meter's refusal, a pause) keeps its way.
-// own: the person's own connection, so they read what it said, also when it is out.
-async function orWhyNot({ model, named = false, own = false }, make, free = () => '') {
+// own: the person's own connection, so they read which one it is, also when it is out.
+async function orWhyNot({ model, own = false }, make, free = () => '') {
   try {
     return [await make()]
   } catch (error) {
@@ -75,7 +75,7 @@ async function orWhyNot({ model, named = false, own = false }, make, free = () =
       console.error('[pictures] the image service is out:', model, error.message)
       return [{ error: true, message: [PICTURES_OUT, free(), 'Try again later.'].filter(Boolean).join(' ') }]
     }
-    return [{ error: true, message: [whyNoPicture(error, named && (error.refused || error.outage) ? model : ''), free()].filter(Boolean).join(' ') }]
+    return [{ error: true, message: [whyNoPicture(error, own ? model : ''), free()].filter(Boolean).join(' ') }]
   }
 }
 // How long a picture that is stored may take to be charged: a server that stops in between has charged nobody.
