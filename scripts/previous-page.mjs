@@ -135,8 +135,13 @@ export function definedCalls(root) {
   for (const path of SERVER.flatMap((dir) => walk(join(root, dir)))) {
     if (!/Meteor\.(methods|publish)\(|\.addMethods\(|makePublication\(/.test(readFileSync(path, 'utf8'))) continue
     const file = load(path)
+    // onSlates as teams/working-on.mjs exports it keeps every name and what each method takes: what is inside is read (as scripts/meteor-methods.mjs does)
+    const inside = (node, at) => {
+      const from = node?.type === 'CallExpression' && node.arguments.length === 1 ? at.imports.get(node.callee.name) : null
+      return from?.name === 'onSlates' && /\/teams\/working-on\.mjs$/.test(from.source) ? node.arguments[0] : node
+    }
     const object = (node, at = file, kind = 'method', depth = 0) => {
-      const held = value(node, at)
+      const held = value(inside(node, at), at)
       if (held?.node?.type !== 'ObjectExpression' || depth > 5) { unread.push(`${path.slice(root.length + 1)}: ${squash(file.code.slice(node.start, node.end)).slice(0, 60)}`); return }
       for (const one of held.node.properties) {
         if (one.type === 'SpreadElement') { object(one.argument, held.file, kind, depth + 1); continue }

@@ -49,6 +49,20 @@ test('every way the server names a call is read, constants and spreads followed;
   assert.equal(odd.unread.length, 2)
 })
 
+test('methods run as work on their slate (onSlates of teams/working-on.mjs) are read as before; the name alone is not believed', (t) => {
+  const at = (from, take = 'String') => tree(t, { ...base, 'web/app/server/teams/working-on.mjs': 'export const onSlates = (methods) => Object.fromEntries(Object.entries(methods))\n',
+    'web/app/server/methods/slates.js': `import { onSlates as on } from '${from}'\nMeteor.methods(on({ 'slates.redraw': async (id) => { check(id, ${take}) } }))\n` })
+  const { calls, unread } = definedCalls(at('../teams/working-on.mjs'))
+  assert.equal(calls.get('method slates.redraw')?.checks, 'check(id, String)')
+  assert.deepEqual(unread, [])
+  const other = definedCalls(at('./another.mjs'))
+  assert.equal(other.calls.has('method slates.redraw'), false)
+  assert.equal(other.unread.length, 1)
+  // and what such a method takes is still compared
+  const words = new Set(['slates.redraw'])
+  assert.deepEqual(compare(all(at('../teams/working-on.mjs')), all(at('../teams/working-on.mjs', 'Number')), words).map((one) => `${one.kind} ${one.name}`), ['look slates.redraw'])
+})
+
 test('a call the page has and the server lost, or whose check changed, is found; one the page never makes is not', (t) => {
   const old = tree(t, base)
   const words = pageWords(old)
