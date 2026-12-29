@@ -44,6 +44,9 @@ const TWO = {
   'his page is away by then, and comes back later': (gap) => [s(3000, 'ana', 'quiet'), s(1500, 'ben', 'writes', { id: 'c', to: 'his' }), s(1500, 'ben', 'quiet'), s(gap, 'ana', 'writes', { id: 'c', to: 'hers' }), s(4000, 'ana', 'online'), s(9000, 'ben', 'online')],
   'he has closed the slate by then, and opens it again': (gap) => [s(3000, 'ana', 'quiet'), s(1500, 'ben', 'writes', { id: 'c', to: 'his' }), s(1500, 'ben', 'closes'), s(gap, 'ana', 'writes', { id: 'c', to: 'hers' }), s(4000, 'ana', 'online'), s(9000, 'ben', 'open')],
   'he goes offline as he has written, and comes back first': (gap) => [s(3000, 'ana', 'offline'), s(1500, 'ben', 'writes', { id: 'c', to: 'his' }), s(gap % 50, 'ben', 'offline'), s(400, 'ana', 'writes', { id: 'c', to: 'hers' }), s(1000, 'ben', 'online'), s(3000, 'ana', 'online')],
+  // (her page never has the room: it saves, and closes. His shows the room's words, and his next save of anything brings them along)
+  'hers never reach the room, and he opens the slate again and moves another note; she comes back later': (gap) => [s(3000, 'ana', 'room away'), s(1500, 'ben', 'writes', { id: 'c', to: 'his' }), s(1500, 'ben', 'closes'), s(gap, 'ana', 'writes', { id: 'c', to: 'hers' }), s(4000, 'ana', 'closes'), s(5000, 'ben', 'open'), s(20000, 'ben', 'moves', { id: 'b' }), s(9000, 'ana', 'open')],
+  'the same, and hers are the older ones, on a slow line': (gap) => [s(3000, 'ana', 'room away'), s(10, 'ana', 'slow line', { n: 2500 }), s(1500, 'ana', 'writes', { id: 'c', to: 'hers' }), s(gap % 390, 'ben', 'writes', { id: 'c', to: 'his' }), s(1000, 'ben', 'closes'), s(9000, 'ana', 'closes'), s(5000, 'ben', 'open'), s(20000, 'ben', 'moves', { id: 'b' }), s(9000, 'ana', 'open')],
 }
 await warm(4)
 await play({ seed: 1, start: ['ben', 'ana'], steps: [] })

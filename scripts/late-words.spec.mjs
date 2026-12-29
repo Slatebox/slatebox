@@ -26,7 +26,10 @@ async function world(browser, width) {
   const contexts = [await browser.newContext({ serviceWorkers: 'block', ...SIZES[width], permissions: ['clipboard-read', 'clipboard-write'] }), await browser.newContext({ serviceWorkers: 'block', ...SIZES[1440] })]
   const [mara, ana] = [await contexts[0].newPage(), await contexts[1].newPage()]
   const close = async () => {
-    for (const page of [ana, mara]) if (!page.isClosed()) await removeDisposable(page).catch((error) => say('an account stayed behind:', error.message))
+    for (const page of [ana, mara]) if (!page.isClosed()) {
+      if (!page.url().startsWith('http')) await page.goto(`${ORIGIN}/library?probe=1`)
+      await removeDisposable(page).catch((error) => say('an account stayed behind:', error.message))
+    }
     for (const context of contexts) await context.close()
   }
   try {
@@ -59,7 +62,7 @@ async function world(browser, width) {
       const one = ((all.slate ?? all).nodes ?? (all.slate ?? all).items ?? []).find((n) => (n.options?.id ?? n.id) === 'a')
       return one ? one.options?.text ?? one.text : null
     }
-    return { mara, ana, stored, close, maraOpens: () => opens(mara, shareId) }
+    return { mara, ana, stored, close, maraOpens: () => opens(mara, shareId), anaOpens: () => opens(ana, accessKey) }
   } catch (error) { await close(); throw error }
 }
 const write = async (page, width, words) => {
@@ -90,57 +93,77 @@ for (const closes of [false, true]) test(`her older words arrive after his newer
   } finally { await w.close() }
 })
 
-for (const width of [1440, 390]) for (const high of [false, true]) test(`${width}: two write without seeing each other's words${high ? ', the note at the top' : ''}: one text everywhere, the other one press away, nothing covered`, async ({ browser }) => {
+const room = (page, how) => page.evaluate((what) => { const c = window.slate.v2.collab; (c.provider ?? c.wsProvider)[what]() }, how)
+const ASKED = 'their words replaced yours'
+// (whose words the room keeps of two that never met is not theirs to choose: played again, with the page opened anew, until Mara's went)
+const ROUNDS = 9
+
+for (const width of [1440, 390]) for (const high of [false, true]) test(`${width}: two write without seeing each other's words${high ? ', the note at the top' : ''}: one text everywhere, and whoever's went is asked, nothing covered`, async ({ browser }) => {
   const w = await world(browser, width), { mara, ana, stored } = w
+  let measured = false
   try {
-    if (high) { const b = await mara.locator('#slateCanvas [data-node-id="a"]').first().boundingBox(); await mara.evaluate((by) => window.slate.v2.panBy({ x: 0, y: by }), b.y - 110); await mara.waitForTimeout(600) }
-    await mara.evaluate(() => { const c = window.slate.v2.collab; (c.provider ?? c.wsProvider).disconnect() })
-    await write(ana, 1440, 'By Ana')
-    await expect.poll(stored, { timeout: 10000 }).toBe('By Ana')
-    await write(mara, width, 'By Mara')
-    await expect.poll(stored, { timeout: 15000 }).toBe('By Mara')
-    await mara.evaluate(() => { const c = window.slate.v2.collab; (c.provider ?? c.wsProvider).connect() })
-    await expect(notice(mara)).toBeVisible({ timeout: 40000 })
-    const kept = await text(ana), lost = kept === 'By Ana' ? 'By Mara' : 'By Ana'
-    for (const one of [() => text(mara), () => text(ana), stored]) await expect.poll(one, { timeout: 15000 }).toBe(kept)
-    await expect(notice(mara)).toContainText(kept === 'By Ana' ? 'their words are on it now' : 'Your words are on it')
-    await mara.waitForTimeout(500)
-    const [a, n] = [await notice(mara).boundingBox(), await mara.locator('#slateCanvas [data-node-id="a"]').first().boundingBox()]
-    if (SHOTS) await mara.screenshot({ path: `${SHOTS}/late-${width}${high ? '-high' : ''}.png` })
-    say(width, high, 'stays', kept, 'notice', JSON.stringify(a), 'note', JSON.stringify(n), JSON.stringify(await mara.evaluate(() => window.answers)))
-    expect(a.x >= 0 && a.x + a.width <= width && a.y >= 0 && a.y + a.height <= SIZES[width].viewport.height, 'all of it is on the page').toBe(true)
-    expect(a.x < n.x + n.width && a.x + a.width > n.x && a.y < n.y + n.height && a.y + a.height > n.y, 'it covers the note').toBe(false)
-    await notice(mara).getByRole('button', { name: kept === 'By Ana' ? 'Copy my words' : 'Copy their words' }).click()
-    expect(await mara.evaluate(() => navigator.clipboard.readText())).toBe(lost)
-    await expect(notice(mara)).toHaveCount(0)
+    for (let n = 1; n <= ROUNDS && !measured; n += 1) {
+      const [hers, theirs] = [`By Mara ${n}`, `By Ana ${n}`]
+      if (high) { const b = await mara.locator('#slateCanvas [data-node-id="a"]').first().boundingBox(); await mara.evaluate((by) => window.slate.v2.panBy({ x: 0, y: by }), b.y - 110); await mara.waitForTimeout(600) }
+      await room(mara, 'disconnect')
+      await write(ana, 1440, theirs); await expect.poll(stored, { timeout: 10000 }).toBe(theirs)
+      await write(mara, width, hers); await expect.poll(stored, { timeout: 15000 }).toBe(hers)
+      await room(mara, 'connect')
+      await expect.poll(async () => (await text(mara)) === (await text(ana)), { timeout: 20000 }).toBe(true)
+      const kept = await text(ana), lost = kept === theirs ? hers : theirs, [asked, other] = kept === theirs ? [mara, ana] : [ana, mara]
+      expect([hers, theirs]).toContain(kept)
+      await expect(notice(asked)).toContainText(ASKED, { timeout: 40000 }); await expect(notice(asked)).toContainText(lost)
+      await expect.poll(stored, { timeout: 15000 }).toBe(kept)
+      await expect(notice(other)).toHaveCount(0)
+      say(width, high, n, 'stays', kept, 'asked', asked === mara ? 'mara' : 'ana')
+      if (asked === ana) { await ana.bringToFront(); await notice(ana).getByRole('button', { name: 'Keep theirs' }).click(); await w.maraOpens(); continue }
+      measured = true
+      await mara.waitForTimeout(500)
+      const [a, b] = [await notice(mara).boundingBox(), await mara.locator('#slateCanvas [data-node-id="a"]').first().boundingBox()]
+      if (SHOTS) await mara.screenshot({ path: `${SHOTS}/late-${width}${high ? '-high' : ''}.png` })
+      say(width, high, 'notice', JSON.stringify(a), 'note', JSON.stringify(b))
+      expect(a.x >= 0 && a.x + a.width <= width && a.y >= 0 && a.y + a.height <= SIZES[width].viewport.height, 'all of it is on the page').toBe(true)
+      expect(a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y, 'it covers the note').toBe(false)
+      await notice(mara).getByRole('button', { name: 'Use mine' }).click()
+      for (const one of [() => text(mara), () => text(ana), stored]) await expect.poll(one, { timeout: 15000 }).toBe(hers)
+      await expect(notice(mara)).toHaveCount(0)
+    }
+    expect(measured, `Mara's words never went in ${ROUNDS} rounds`).toBe(true)
   } finally { await w.close() }
 })
 
 for (const width of [1440, 390]) test(`${width}: her words are replaced unread while she has the slate closed: she is asked when she opens it again, once`, async ({ browser }) => {
   const w = await world(browser, width), { mara, ana, stored } = w
+  let went = null
   try {
-    await ana.evaluate(() => { const c = window.slate.v2.collab; (c.provider ?? c.wsProvider).disconnect() })
-    await write(mara, width, 'By Mara')
-    await expect.poll(stored, { timeout: 15000 }).toBe('By Mara')
-    await mara.goto('about:blank')
-    await write(ana, 1440, 'By Ana')
-    await expect.poll(stored, { timeout: 15000 }).toBe('By Ana')
-    await ana.waitForTimeout(3000)
+    for (let n = 1; n <= ROUNDS && !went; n += 1) {
+      const [hers, theirs] = [`By Mara ${n}`, `By Ana ${n}`]
+      await room(ana, 'disconnect')
+      await write(mara, width, hers); await expect.poll(stored, { timeout: 15000 }).toBe(hers)
+      await mara.goto('about:blank')
+      await write(ana, 1440, theirs); await expect.poll(stored, { timeout: 15000 }).toBe(theirs)
+      await room(ana, 'connect'); await ana.waitForTimeout(6000)
+      say(width, 'reopened', n, 'stays', await text(ana))
+      if (await text(ana) === theirs) went = [hers, theirs]
+      else { await expect(notice(ana)).toContainText(theirs); await notice(ana).getByRole('button', { name: 'Keep theirs' }).click(); await w.anaOpens(); await w.maraOpens() }
+    }
+    expect(went, `Mara's words never went in ${ROUNDS} rounds`).not.toBe(null)
+    const [hers, theirs] = went
     await ana.goto('about:blank')
     await w.maraOpens()
     await expect(notice(mara)).toBeVisible({ timeout: 20000 })
-    await expect(notice(mara)).toContainText('By Mara')
-    expect(await text(mara)).toBe('By Ana')
+    await expect(notice(mara)).toContainText(hers)
+    expect(await text(mara)).toBe(theirs)
     await mara.waitForTimeout(500)
     if (SHOTS) await mara.screenshot({ path: `${SHOTS}/reopened-${width}.png` })
     const n = await notice(mara).boundingBox()
     expect(n.x >= 0 && n.x + n.width <= width && n.y >= 0 && n.y + n.height <= SIZES[width].viewport.height, 'all of it is on the page').toBe(true)
     say(width, 'reopened', (await notice(mara).innerText()).replace(/\s+/g, ' '))
     await notice(mara).getByRole('button', { name: 'Use mine' }).click()
-    await expect.poll(() => text(mara), { timeout: 10000 }).toBe('By Mara')
-    await expect.poll(stored, { timeout: 15000 }).toBe('By Mara')
+    await expect.poll(() => text(mara), { timeout: 10000 }).toBe(hers)
+    await expect.poll(stored, { timeout: 15000 }).toBe(hers)
     await w.maraOpens()
     await mara.waitForTimeout(8000)
-    expect([await text(mara), await notice(mara).count()]).toEqual(['By Mara', 0])
+    expect([await text(mara), await notice(mara).count()]).toEqual([hers, 0])
   } finally { await w.close() }
 })

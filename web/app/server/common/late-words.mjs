@@ -59,13 +59,14 @@ export function readStored(current, id, said, path = TEXT) {
 /**
  * `said`: the save's request.wordsAt, by note. → { patch: without the older words, left: [{ id, path, value }] the stored ones instead (as
  * text), apart: [{ id, words, at, only? }] what it replaces unread (only: 'shown', to be told only where every page shows them;
- * 'save', nobody is to be told: their writer's own save has still to say), words: what the slate remembers of those it takes }.
+ * 'save', nobody is to be told: their writer's own save has still to say), words: what the slate remembers of those it takes,
+ * passed: [id] of the notes where words that this page only passes on go over stored ones unread: no page may be left to say so }.
  */
 export function weighWords(current, patch, said) {
-  const none = { patch, left: [], apart: [], words: [] }
+  const none = { patch, left: [], apart: [], words: [], passed: [] }
   if (!patch || !said || typeof said !== 'object') return none
   const stored = new Map((current?.nodes ?? []).map((note) => [note?.options?.id, note]))
-  const [left, apart, words] = [[], [], []]
+  const [left, apart, words, passed] = [[], [], [], []]
   const master = loadMasterKey(), owner = ownerOf(current)
   const wordsIn = ({ sealed }) => { try { return open({ master, owner, cipher: sealed }) } catch { return null /* (the server has another key by now) */ } }
   let room = TEXTS_MOST
@@ -87,6 +88,7 @@ export function weighWords(current, patch, said) {
     let lost = same && mine.second ? theirs.lost : null
     if (mine.second) {
       if (!same && theirs && replaces) {
+        if (!heardThem) passed.push(id)
         if (master && is.length <= Math.min(TEXT_MOST, room)) { lost = { at: theirs.at, sealed: seal({ master, owner, plaintext: is }) }; room -= is.length }
       }
     } else if (same) {
@@ -98,5 +100,5 @@ export function weighWords(current, patch, said) {
     words.push({ id, at: mine.at, heard: same ? together(heard, theirs.heard) : heard, ...(second && { second }), ...(second && lost && { lost }) })
     return [one]
   })
-  return { patch: left.length ? { ...patch, changed } : patch, left, apart, words: words.length > NOTES_MOST ? [] : words }
+  return { patch: left.length ? { ...patch, changed } : patch, left, apart, words: words.length > NOTES_MOST ? [] : words, passed }
 }

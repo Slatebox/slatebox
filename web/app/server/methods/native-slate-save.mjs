@@ -322,7 +322,9 @@ export async function saveNativeSlate({ slates, saveCore, replaced = null, resto
       } })
     refused = saved?.refused
     // (the save stands already; its answer waits a moment for this, and what is not known by then is not said)
-    if (over.length && saved?.saved && keepFor) overKept = await inAMoment(keepFor(under, over.map(({ options }) => options.id), user?._id ?? null))
+    // (and the words that others' went over, passed on by this page: kept for their writer too, and nothing of it is said here)
+    const [told, passed] = [over.map(({ options }) => options.id), saved?.repeated ? [] : weighed?.passed ?? []]
+    if ((told.length || passed.length) && saved?.saved && keepFor) overKept = (await inAMoment(keepFor(under, [...new Set([...told, ...passed])], user?._id ?? null))).filter((id) => told.includes(id))
     if (request.asksRevision === true && Number.isInteger(saved?.revision)) {
       revisionNow = saved.revision
       // (nothing stored now: that revision may be a teammate's. Of a save sent twice, the one it was taken as)
