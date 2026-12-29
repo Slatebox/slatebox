@@ -14,6 +14,9 @@ import {
   absorbedCapReached,
   chargeMade, chargeProviderCall, chargedNothing, drewNothing, freeWords, giveBackRequest, giveBackSearches, installMeter, markEmptyDrawing, markNothingMade, partMade, runAIAction, runSearches, showsAnswer, workShown,
 } from '../web/app/server/metering/context.mjs'
+import { RunStopped } from '../enterprise/server/recipes/runner.mjs'
+import { chatUnavailableWords } from '../web/app/imports/api/common/chat-words.mjs'
+import { ChatUnavailable } from '../web/app/server/methods/ai/exec-chat.mjs'
 import { PROPOSE_TOOL_NAME, createProfileImport } from '../web/app/server/profile/import-core.mjs'
 import { createProfileSources } from '../web/app/server/profile/sources-core.mjs'
 import { toolSwitchKey } from '../web/app/imports/api/common/profile-sources.mjs'
@@ -130,6 +133,58 @@ test('an error of ours is given no words it does not have; whoever catches it ca
   assert.equal(broke.message, 'x is undefined')
   assert.equal(chargedNothing(broke), 'Nothing was charged.')
   assert.equal(chargedNothing(new Error('another')), '')
+})
+
+test('a change on the canvas that did not come keeps its cause, and says after it that it cost nothing', async () => {
+  const CAUSES = [
+    [new ChatUnavailable('x', 'no_change'), /^I found nothing to change on this slate for that\./],
+    [new ChatUnavailable('x', 'placeholder'), /^I came up with only placeholder notes for that/],
+    [new ChatUnavailable('The note "Launch" is not there.', 'failed'), /^I couldn't make that change: The note "Launch" is not there\./],
+    [new ChatUnavailable('x is not a function', 'failed', { program: true }), /^I made a mistake while drafting that change/],
+    [new ChatUnavailable('boom', 'failed', { server: true }), /^Something went wrong on our side/],
+    [new ChatUnavailable('x'), /^I couldn't turn that into a change on this slate\./],
+  ]
+  for (const [error, words] of CAUSES) {
+    const w = await onBalance(), { reason } = error
+    const got = await failing([1_000], error)
+    assert.equal(got.reason, reason, 'the cause is a code and stays one')
+    const said = chatUnavailableWords(got)
+    assert.match(said, words)
+    assert.ok(said.endsWith(' Nothing was charged.'), said)
+    assert.equal(said.split('Nothing was charged.').length, 2, 'said once')
+    assert.match(chatUnavailableWords(got, { design: 'flyer' }), /^I couldn't finish the flyer .* Nothing was charged\.$/)
+    assert.equal(paid(w), 0)
+  }
+  // words of its own (a model they chose that can't do this) are said as they are, then the same
+  await onBalance()
+  const own = await failing([1_000], new ChatUnavailable('My model cannot draw.', 'no_answer', { said: true }))
+  assert.equal(own.message, 'My model cannot draw. Nothing was charged.')
+  // an infographic inside it has spoken for itself, and one that may be on the slate is never said to cost nothing
+  for (const words of ['The infographic could not be made. The infographic was not charged. Try again in a minute.', 'It is on your slate, though the answer to saving it was lost. Reload the slate to see it.',
+    'The answer to saving it was lost, so look at your slate before you try again. If it is not there, the infographic was not charged.']) {
+    await onBalance()
+    assert.ok(!chatUnavailableWords(await failing([1_000], new ChatUnavailable(words, 'failed'))).includes('Nothing was charged.'), words)
+  }
+  // nobody would have been charged (an own key): no words about money
+  assert.equal(chatUnavailableWords(new ChatUnavailable('x', 'no_change')).includes('charged'), false)
+})
+
+test('a code in an error\'s reason is the same after the meter, whoever paid: causes are told apart by it', async () => {
+  const CODES = ['failed', 'no_change', 'placeholder', 'no_answer', 'blocked_access', 'not-there', 'E11000', 'tooLong']
+  for (const world of [() => onBalance(), () => meterWorld({}), () => meterWorld({ person: { included: false }, settings: { ...structuredClone(DEFAULT_METERING), free: { ...DEFAULT_METERING.free, proRequiredFrom: 'now' }, agentAllowance: { ...DEFAULT_AGENT_ALLOWANCE } } })]) {
+    for (const code of CODES) {
+      await world()
+      const got = await failing([1_000], Object.assign(new Error('It could not be done.'), { reason: code }))
+      assert.equal(got.reason, code)
+    }
+    // a recipe whose person lost access after it asked its agent: the runner blocks it by this very code (recipes/runner.mjs)
+    await world()
+    const stopped = await failing([1_000], new RunStopped('blocked_access'))
+    assert.deepEqual([stopped.reason, stopped.code], ['blocked_access', 'blocked_access'])
+  }
+  // words are words, with or without a code beside them
+  await onBalance()
+  assert.equal((await failing([1_000])).reason, 'The agent could not do it. Nothing was charged.')
 })
 
 test('what made nothing is never charged, however much of it there was today, theirs or anybody\'s', async () => {

@@ -1,6 +1,7 @@
 // The running AI action: who pays, by which route, and how much this request has spent.
 // Every paid AI path runs inside runAIAction. req.js refuses to send anything when the
 // meter is on and no action is running, so a new code path cannot spend uncounted.
+import { ANSWER_LOST } from '../../imports/api/common/chat-words.mjs'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { ownKeyCovers } from './policy.mjs'
 import { aiCostMicros } from './prices.mjs'
@@ -172,7 +173,8 @@ async function endWhole(action, made) {
   return action.hold?.ownServed ? '' : notCharged({ route: action.route })
 }
 // What the person reads of a request that made nothing: the answer's or the error's own words, then that it cost nothing.
-const adding = (words, free) => (free && typeof words === 'string' && words && !billIn(words) ? `${words.trim().replace(/([^.!?…])$/, '$1.')} ${free}` : words)
+// (not where the answer to saving an infographic was lost: it may be there, and then it was charged)
+const adding = (words, free) => (free && typeof words === 'string' && words && !billIn(words) && !ANSWER_LOST.test(words) ? `${words.trim().replace(/([^.!?…])$/, '$1.')} ${free}` : words)
 const said = (result, free, alone) => {
   const words = free && alone && result ? ['abortMessage', 'say', 'reply'].find((name) => typeof result[name] === 'string' && result[name]) : null
   return words ? { ...result, [words]: adding(result[words], free) } : result
@@ -182,7 +184,12 @@ function saidIn(error, free, alone) {
   // (an error of ours that says nothing to a person is given its words by whoever catches it: chargedNothing)
   uncharged.set(error, free)
   try {
-    if (typeof error.reason === 'string') {
+    // (a reason with no space in it is a code its catcher tells the causes apart by, not words: exec-chat.mjs ChatUnavailable. It stays as it
+    // is, and what it cost stands beside it for the words made from it: chat-words.mjs chatUnavailableWords)
+    if (typeof error.reason === 'string' && !/\s/.test(error.reason.trim())) {
+      error.nothingCharged = free
+      if ((error.said === true || error.code) && error.message) error.message = adding(error.message, free)
+    } else if (typeof error.reason === 'string') {
       const reason = adding(error.reason, free)
       if (error.message) error.message = error.message.replace(error.reason, reason)
       error.reason = reason

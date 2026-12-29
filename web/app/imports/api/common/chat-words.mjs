@@ -133,7 +133,15 @@ export const ANSWER_LOST = /\bthe answer to saving it was lost\b/i
 // A plan the agent drafted that still broke the canvas's rules after its repairs (`problems`, grouped by
 // exec-chat) is said in one plain sentence with what to try, never as the checker's list of operations.
 // `builder`: the slate is building a smart component, whose first turn offers shapes to start from.
-export function chatUnavailableWords(error, { builder = false, design = null } = {}) {
+// What it cost comes last (error.nothingCharged, server/metering/context.mjs), unless the words say so already, or say that it may
+// be on the slate all the same: then only the slate can tell.
+export function chatUnavailableWords(error, options) {
+  const words = whyNoChange(error, options), free = error?.nothingCharged
+  return typeof free === 'string' && free && !SAYS_COST.test(words) && !ANSWER_LOST.test(words) ? `${words} ${free}` : words
+}
+const SAYS_COST = /\b(?:not charged|weren't charged|nothing was charged|didn't use any of)\b/i
+
+function whyNoChange(error, { builder = false, design = null } = {}) {
   // a flyer, a menu, a card: what happened and what to do, with nothing about programs, plans or models
   if (design) return `I couldn't finish the ${design} this time. Your words are still here: try again, or tell me in one line what it must say.`
   if (error?.reason === 'placeholder') return 'I came up with only placeholder notes for that, so nothing was added. Tell me what the notes should say, for example "web app, API, database, queue and workers".'
