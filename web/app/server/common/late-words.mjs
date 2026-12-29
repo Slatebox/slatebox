@@ -20,6 +20,7 @@ import { hadRead, isStamp, printOf, readTimes, together } from '../../imports/ap
 const TEXT = 'options.text'
 const WORDS = [TEXT, `${TEXT}Lines`]
 // What the slate remembers stays small: of so many notes in one save, and so many letters of what they replaced.
+const PASSED_MOST = 50 // (as many as a person's answer takes, and as many as are kept together: slate-versions/core.mjs)
 const [NOTES_MOST, TEXT_MOST, TEXTS_MOST] = [64, 2000, 8000]
 const ownerOf = (slate) => ({ ownerType: 'slate', ownerId: String(slate?._id ?? ''), provider: 'words' })
 const textOf = (note) => readPath(note, TEXT)[1] ?? ''
@@ -88,7 +89,7 @@ export function weighWords(current, patch, said) {
     let lost = same && mine.second ? theirs.lost : null
     if (mine.second) {
       if (!same && theirs && replaces) {
-        if (!heardThem) passed.push(id)
+        if (!heardThem && passed.length < PASSED_MOST) passed.push(id)
         if (master && is.length <= Math.min(TEXT_MOST, room)) { lost = { at: theirs.at, sealed: seal({ master, owner, plaintext: is }) }; room -= is.length }
       }
     } else if (same) {

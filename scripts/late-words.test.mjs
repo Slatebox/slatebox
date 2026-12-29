@@ -376,6 +376,11 @@ test('words that a page only passes on, over stored ones it never had, are named
   assert.deepEqual(passes({}, 'his', [10, 7]).passed, [], 'the same writing')
   assert.deepEqual(passes({ second: false }).passed, [], 'their writer\'s own save says it itself')
   assert.deepEqual(weighWords({ nodes: [note('hers')] }, null, null).passed, [])
+  // (a page that passes on a whole slate: as many as can be kept and answered)
+  const many = Array.from({ length: 60 }, (_, i) => `n${i}`), of = (id, text) => ({ options: { id, text }, relationships: { associations: [] } })
+  const all = weighWords({ nodes: many.map((id) => of(id, 'hers')), recentTouches: [{ revision: 1, properties: many.map((id) => [id, 'options.text']), words: many.map((id) => ({ id, at: [20, 8], heard: [] })) }] },
+    { changed: many.map((id) => ({ id, paths: ['options.text'], note: of(id, 'his') })) }, Object.fromEntries(many.map((id) => [id, { at: [10, 7], heard: [], over: printOf('hers'), second: true }])))
+  assert.deepEqual([all.passed, all.patch.changed.length], [many.slice(0, 50), 60])
 })
 test('words the server only said it has count as unread, and a writer whose own save is in is told, whoever saved the same after it', () => {
   const note = (text) => ({ options: { id: 'a', text }, relationships: { associations: [] } })
