@@ -457,15 +457,15 @@ test('a board landed, a drawing was kept after it, and both are undone: the boar
   const after = await slate()
   assert.deepEqual([after.creative, after.options.name], [null, 'Untitled slate'])
   assert.equal(after.lastNativeCanvasProposal.board, undefined, 'what was kept last is still known, the board is not')
-  await assert.rejects(at.call('nativeCanvas.takeBack', 'share1', shown.id), ({ error, reason }) => error === 'stale' && /menu/.test(reason) && !/drawing changed/i.test(reason))
+  await assert.rejects(at.call('nativeCanvas.takeBack', 'share1', shown.id), ({ error, reason }) => error === 'gone' && reason === 'This board is off the slate already.')
 })
 
-test('another board beside the landed one: Undo leaves both, and says where to delete it', async () => {
+test('another board beside the landed one: Undo leaves both, and names no menu that is not there', async () => {
   const at = tab(), shown = await askBoard(at)
   await at.call('nativeCanvas.land', 'share1', shown.id)
   const second = await askBoard(at, 'Add a launch plan', null)
   assert.equal((await at.call('nativeCanvas.keep', 'share1', second.id)).boardId, 'b2')
-  const refused = ({ error, reason }) => error === 'stale' && /Delete it from its menu/.test(reason)
+  const refused = ({ error, reason }) => error === 'stale' && reason === 'Undo cannot take this board off any more.'
   await assert.rejects(at.call('nativeCanvas.takeBack', 'share1', shown.id), refused)
   // the same when the second came another way (an agent's), which leaves the mark as it was
   await set({ 'lastNativeCanvasProposal': { id: shown.id, uid: 'ana', boardId: 'main', landed: {} } })
@@ -480,7 +480,7 @@ test('Undo of a landed board says what is true: changed since, or off the slate 
   const drawing = await ask(at, 'Eat -> Sleep', null)
   await at.call('canvasConversation.keep', 'share1', drawing.id)
   await set({ 'creative.revision': 1 })
-  await assert.rejects(at.call('nativeCanvas.takeBack', 'share1', shown.id), { error: 'changed-since' })
+  await assert.rejects(at.call('nativeCanvas.takeBack', 'share1', shown.id), ({ error, reason }) => error === 'changed-since' && reason === 'Somebody changed this board, so it stays.')
   await set({ creative: null })
   await assert.rejects(at.call('nativeCanvas.takeBack', 'share1', shown.id), ({ error, reason }) => error === 'gone' && /off the slate already/.test(reason))
   assert.equal((await slate()).nodes.length, 2, 'the drawing stands')

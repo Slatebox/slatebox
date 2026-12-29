@@ -394,11 +394,12 @@ Meteor.methods(onSlates({
   // changed the board, taking it off would take their work with it.
   async 'nativeCanvas.takeBack'(shareId,id) {
     const board=await resolve(shareId,this.userId), latest=board.lastNativeCanvasProposal, last=landedBoard(latest)
+    const boards=slateBoards(board), mine=last?.id===id && last.uid===this.userId
+    if(typeof id==='string' && (mine ? !boards.some(item=>item.id===(last.boardId??MAIN_BOARD)) : !boards.length)) throw new Meteor.Error('gone','This board is off the slate already.')
     // (with another board beside it, it is one of theirs like any other: the slate would not be as it was before it)
-    if(typeof id!=='string' || last?.id!==id || last.uid!==this.userId || slateBoards(board).length>1) throw new Meteor.Error('stale','Undo cannot take this board off any more. Delete it from its menu if you no longer want it.')
+    if(typeof id!=='string' || !mine || boards.length>1) throw new Meteor.Error('stale','Undo cannot take this board off any more.')
     const boardId=last.boardId??MAIN_BOARD, untouched=slate=>slateBoards(slate).find(item=>item.id===boardId)?.revision===0
-    const refuse=()=>new Meteor.Error('changed-since','Somebody changed this board, so it stays. Delete it from its menu if you no longer want it.')
-    if(!slateBoards(board).some(item=>item.id===boardId)) throw new Meteor.Error('gone','This board is off the slate already.')
+    const refuse=()=>new Meteor.Error('changed-since','Somebody changed this board, so it stays.')
     if(!untouched(board)) throw refuse()
     try {
       await slateSaveCore.save({slateId:board._id,actor:{kind:'person',userId:this.userId},source:'undo',
