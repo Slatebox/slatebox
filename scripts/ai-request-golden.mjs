@@ -698,7 +698,7 @@ function presentationStubs(Meteor) {
     // a course's check is planned as every learner starts it (check-copy.mjs); this slate is no check
     'server/learn/check-copy-meteor': { checkCopies: { start: async (slate) => slate, startForEveryone: async (slate) => slate, keepsNotes: async () => false } },
     'server/methods/ai/ai-settings': { surfaceOffFor: async () => null, resolveRequestConnection: async () => null },
-    'server/metering/context.mjs': { runAIAction: (_opts, fn) => fn(), keepActionOpen: () => {} },
+    'server/metering/context.mjs': { runAIAction: (_opts, fn) => fn(), keepActionOpen: () => {}, holdCharges: () => false, settleCharges: async () => {}, absorbedCapReached: async () => false },
     'meteor/check': { check: () => {}, Match: anything() },
   }
 }

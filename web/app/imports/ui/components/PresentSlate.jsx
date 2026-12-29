@@ -901,8 +901,10 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
       if (both && !solidsHere()) { sayLift(done.words ?? 'Sound is off.', undoOf(done)); return }
       if (both) { await handleLiftAsk({ ...both.lift, typed: true, ...done }); return }
     }
+    // the step on the screen: "here" and "this step" mean it
+    const stepSaidOn = curPresentation.deckLook && !noStep ? Math.max(0, stepHere) : stepHere
     const { more, ...told } = (customPrompt && solidsHere() && (liftAsk(customPrompt, { presenting: true }) ?? liftUnsure(customPrompt))) || {}
-    const asked = told.want ? told : null, ask = asked && placed(asked, curPresentation.deckLook && !noStep ? Math.max(0, stepHere) : stepHere)
+    const asked = told.want ? told : null, ask = asked && placed(asked, stepSaidOn)
     if (asked && !more && (asked.left || ['scene', 'copy', 'add', 'auto', 'undo'].includes(asked.want) || (customPrompt.trim().split(/\s+/).length <= 9 && !/[.;\n]\s*\S/.test(customPrompt)))) { if (ask) await handleLiftAsk({ ...ask, typed: true, ...(asked.left && { left: asked.left }) }); else sayLift(sayWhich(asked)); return }
     // and "make the music warmer", "wooden transition sounds" change how it sounds
     if (customPrompt && talkSound && customPrompt.trim().split(/\s+/).length <= 40) {
@@ -948,6 +950,8 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
               autoplayOnPublish: curPresentation.autoplayOnPublish,
             },
             refinementMessage,
+            // (a talk with more or fewer steps is about all of them)
+            ...(!addMore && !addLess && stepSaidOn >= 0 && { onStep: stepSaidOn }),
             slateChanged,
             // The slate as it is drawn now: the refined plan is checked against it.
             presentationData: JSON.stringify(asPlanned(presentationData || curPresentation.presentationData)),
@@ -955,6 +959,15 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
         )
       } catch (err) {
         notice(`The presentation could not be refined: ${planFailureReason(err)}`, 7000)
+      }
+
+      // Nothing came of it: no new version, what is on the screen stays, and the page says so (server: presentationReply.mjs).
+      // What of the sentence the page does itself ("all of it in 3D, but leave my words") is done all the same.
+      if (result?.unchanged) {
+        if (next && solidsHere()) setLiftNext(next)
+        else sayAgent(result.reply)
+        setCurPresentation((prev) => ({ ...prev, isAnalyzing: false }))
+        return
       }
 
       const refined = result && curPresentation.deckLook && styledDeck(result, presentationData || curPresentation.presentationData)
@@ -975,10 +988,11 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
         // there any more is named. A talk whose 3D was chosen as a whole is planned anew without it, so it is asked for again,
         // around those; "make it flat" in the refine box does the opposite
         const was = solidsHere() ? curPresentation.viewpoints : [], lost = lostScenes(was, refined.viewpoints)
-        const words = sayLost(lost, currentVersion)
+        // (the agent's sentence on what it changed first)
+        const words = [result.reply, sayLost(lost, currentVersion)].filter(Boolean).join(' ')
         const again = next || againIn3D(was, refined.viewpoints)
         setLiftNext(solidsHere() && again ? { ...again, words } : null)
-        if (words && !again) sayLift(words)
+        if (words && !again) sayAgent(words)
       } else if (result) {
         setPlanNotice(null)
         const processedViewpoints = processViewpoints(
@@ -1014,7 +1028,9 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
           viewpoints: processedViewpoints,
         }))
         // (on a small talk's stage too, a refined talk that was in 3D is put in 3D again)
-        if (curPresentation.deckLook?.stage) setLiftNext(asked || (liftedSteps(curPresentation.viewpoints).length && !liftedSteps(processedViewpoints).length ? { want: 'on' } : null))
+        const again = curPresentation.deckLook?.stage ? asked || (liftedSteps(curPresentation.viewpoints).length && !liftedSteps(processedViewpoints).length ? { want: 'on' } : null) : null
+        if (curPresentation.deckLook?.stage) setLiftNext(again && { ...again, words: result.reply })
+        if (!again && result.reply) sayAgent(result.reply)
       }
       setCurPresentation((prev) => ({ ...prev, isAnalyzing: false }))
     }
@@ -1101,6 +1117,8 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
     void handleLiftAsk(liftNext)
   })
   const sayLift = (words, undo = null) => notice(words, 6000, undo)
+  // (a sentence of the agent's own is there as long as it takes to read)
+  const sayAgent = (words) => notice(words, Math.max(6000, words.length * 80))
   // Where this browser shows no 3D ('' where it does): whoever asks for it reads so, each time, and nothing is changed.
   const [liftDark, setLiftDark] = useState('')
   const liftAsked = useRef(false)

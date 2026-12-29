@@ -3,6 +3,7 @@
 // and the createPresentation tool. parses() checks the plan has segments of notes on the slate.
 import { PLAN_OUTPUT_TOKENS, PLAN_PART_VALUES, planFunctions, slateValues } from '../../methods/presentationRequest.mjs'
 import { toolCallOf, verdict } from './answer.mjs'
+import { stepOnScreen } from '../../methods/presentationReply.mjs'
 import { POINTS_OUTPUT_TOKENS, pointsFunctions, pointsOutline } from '../../methods/presentationPoints.mjs'
 
 export const LAYOUT = { nodes: [
@@ -25,7 +26,7 @@ const values = (extra = {}) => ({
   'presentation.slate': slateValues(LAYOUT),
   'presentation.user': async (render) => ({ slate: await render('presentation.slate'), isTemplate: Boolean(extra.template), hasScenes: false, scenes: '' }),
   'presentation.brief': async (render) => ({ request: await render('presentation.user'), brief: JSON.stringify(extra.brief || '') }),
-  'presentation.refine': async (render) => ({ message: extra.refine || '', slateChanged: true, slate: await render('presentation.slate') }),
+  'presentation.refine': async (render) => ({ message: extra.refine || '', slateChanged: true, slate: await render('presentation.slate'), onStep: true, here: stepOnScreen([{ layout: 'overview' }, { layout: 'group', nodeIds: ['n1', 'n2'] }], 1) }),
   // create_presentation from a one-line topic (presentations.js planDeckPointsFor): the topic and brief as JSON strings
   'presentation.points.user': { topic: JSON.stringify(extra.topic || ''), hasBrief: Boolean(extra.brief), brief: extra.brief ? JSON.stringify(extra.brief) : '' },
 })
@@ -65,11 +66,11 @@ export default {
       ? [init, { role: 'assistant', content: 'An earlier plan.' }, { role: 'user', content: [{ type: 'text', text: await render('presentation.refine') }] }]
       : [init]
     const texts = {}
-    for (const id of ['tool.create-presentation', 'tool.create-presentation.image-query', 'tool.create-presentation.image-prompt', 'tool.create-presentation.image-why']) texts[id] = await render(id)
+    for (const id of ['tool.create-presentation', 'tool.create-presentation.image-query', 'tool.create-presentation.image-prompt', 'tool.create-presentation.image-why', 'tool.create-presentation.changes', 'tool.create-presentation.reply']) texts[id] = await render(id)
     return {
       system: s.depth ? `${await render('presentation.system')} ${await render('presentation.depth')}` : await render(s.system || 'presentation.system'),
       prompts,
-      functions: planFunctions((id) => texts[id], { solids: Boolean(s.depth) }),
+      functions: planFunctions((id) => texts[id], { solids: Boolean(s.depth), refining: Boolean(s.refine) }),
       function_call: { name: 'createPresentation' },
       maxTokens: PLAN_OUTPUT_TOKENS,
     }

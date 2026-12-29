@@ -111,8 +111,9 @@ export default definePrompts([
     kind: 'user',
     slot: 'refine',
     title: 'Presentation planning: a refinement',
-    body: '{{message}}{{#slateChanged}} The slate is now: {{slate}}{{/slateChanged}}',
-    variables: { message: { type: 'string', required: true, source: 'user', untrusted: true }, slateChanged: server('boolean', false), slate: { type: 'string', required: false, source: 'slate', untrusted: true } },
+    // here: the step on the screen as the person said it, a JSON string of numbers and note ids (presentationReply.mjs stepOnScreen)
+    body: '{{message}}{{#slateChanged}} The slate is now: {{slate}}{{/slateChanged}}{{#onStep}} (On the screen as they say this: {{here}}. Steps are counted from 0. "Here", "this step", "this one" and words like them, in any language, mean that step alone: every other step stays as it is.){{/onStep}}',
+    variables: { message: { type: 'string', required: true, source: 'user', untrusted: true }, slateChanged: server('boolean', false), slate: { type: 'string', required: false, source: 'slate', untrusted: true }, onStep: server('boolean', false), here: { type: 'string', required: false, source: 'slate', untrusted: true } },
   },
   {
     id: 'presentation.points',
@@ -157,6 +158,22 @@ export default definePrompts([
     slot: 'tool',
     title: 'Presentation planning: the createPresentation tool',
     body: 'Plan the presentation as segments of related notes',
+  },
+  {
+    id: 'tool.create-presentation.changes',
+    surface: 'presentation',
+    kind: 'tool-description',
+    slot: 'changes',
+    title: 'Presentation planning: whether a refinement changes anything',
+    body: 'Whether this plan does what they asked for. false when no field of this plan can do it, or it is so already: then leave the segments and every text but the reply empty. This plan cannot choose the side a step is seen from, how far it leans, how close it is, its light or what is behind it, move or animate a note, or change what stands on the slate. Never put something else in its place',
+  },
+  {
+    id: 'tool.create-presentation.reply',
+    surface: 'presentation',
+    kind: 'tool-description',
+    slot: 'reply',
+    title: 'Presentation planning: what a refinement answers the person',
+    body: 'One plain sentence to the person in the language they wrote in: what you changed and on which step, or that it cannot be done here and why. Only what this plan truly does. The side, closeness, light and background of a step in 3D are set by hand under Angle & light: say so when they ask for those',
   },
   {
     id: 'tool.create-presentation.image-query',

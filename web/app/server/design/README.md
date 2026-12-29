@@ -130,7 +130,7 @@ and its bounds; a wrong one is ignored, with a line in the log.
 | `ceilingMicros` | 40000 | What one design may cost ($0.04) at the bound models' prices |
 | `seconds` | 170 | The longest a run goes on. What it has by then is what they get |
 | `calls`, `tokens` | 40, 400000 | The same limits where nothing is metered: an own key, a self-hosted server |
-| `freeMisses` | 5 | How many designs a day that came to nothing cost a person nothing |
+| `freeMisses` | 5 | How many designs a day that came to nothing cost a person nothing. One count with the drawings swapped and the changes to a presentation that changed nothing (`methods/presentationReply.mjs`) |
 | `ideaTokens`, `roughTokens`, `mainTokens`, `restTokens` | 7000, 9000, 16000, 8000 | The most one answer may hold, thinking included |
 | `lookTokens`, `repairTokens` | 1600, 2500 | The same for the looks |
 

@@ -119,6 +119,7 @@ export function sanitizeLayout(raw) {
 const NARRATIVE_WORDS = 15
 // Speaker notes are drafted with the plan, short, so the plan stays inside PLAN_OUTPUT_TOKENS.
 const NOTES_WORDS = 25
+const REPLY_WORDS = 25
 
 // The planning instructions are prompts an administrator can edit (server/ai-control/prompts/
 // presentation.mjs): how to plan segments, how to art-direct the deck, and one system prompt per kind
@@ -183,8 +184,9 @@ const imageSchemaWith = (text) => ({
  * The function the AI answers with: the plan's segments and the words for its opening and closing
  * overviews (the server adds their notes: the AI never lists every note twice). text(id) gives a
  * prompt's text: the published one for a request (planFunctions()), the built-in for PLAN_FUNCTIONS.
+ * refining: somebody asked for a change, so it also says whether this plan makes it, in one sentence to them (presentationReply.mjs).
  */
-export function planFunctions(text = promptText, { solids = solidsHere(), wish = null } = {}) {
+export function planFunctions(text = promptText, { solids = solidsHere(), wish = null, refining = false } = {}) {
   // (wish: the one question about the person's words on pictures, deck-pictures-asked.mjs pictureWishField; null asks nothing)
   const imageSchema = imageSchemaWith(text)
   return [
@@ -194,6 +196,7 @@ export function planFunctions(text = promptText, { solids = solidsHere(), wish =
     parameters: {
       type: 'object',
       properties: {
+        ...(refining && { changes: { type: 'boolean', description: text('tool.create-presentation.changes') } }),
         name: { type: 'string', description: 'A creative 5 words or less name for this presentation' },
         description: { type: 'string', description: 'Describe this presentation in 15 words or less' },
         opening: { type: 'string', description: `The opening narrative over the whole slate, ${NARRATIVE_WORDS} words or less` },
@@ -245,8 +248,9 @@ export function planFunctions(text = promptText, { solids = solidsHere(), wish =
         cta: { type: 'string', description: 'The call to action on the finale, 4 words or less' },
         cover: imageSchema,
         ...(wish && { pictureWish: wish }),
+        ...(refining && { reply: { type: 'string', description: `${text('tool.create-presentation.reply')}, ${REPLY_WORDS} words or less` } }),
       },
-      required: ['name', 'description', 'opening', 'segments', 'closing', 'style', 'title'],
+      required: ['name', 'description', 'opening', 'segments', 'closing', 'style', 'title', ...(refining ? ['changes', 'reply'] : [])],
     },
   },
   ]
@@ -292,7 +296,7 @@ export const slateForPrompt = (layout) => promptText('presentation.slate', slate
 /**
  * The prompts for planning this slate. `layout` is the kept layout (sanitizeLayout); the AI is
  * sent that, never the caller's payload. → { system, systemFor({ intentionId, isTemplate }),
- * systemRefFor(same), settingsFor(intentionId), user, withBrief(brief), refinement(message, slateChanged) }
+ * systemRefFor(same), settingsFor(intentionId), user, withBrief(brief), refinement(message, slateChanged, here) }
  */
 export function presentationPrompts({ layout, scenes = [], isTemplate = false }) {
   const systemId = ({ intentionId, isTemplate: template = false } = {}) => (template ? TEMPLATE_PROMPT : INTENTIONS[intentionId]?.prompt ?? ART_PROMPT)
@@ -310,7 +314,8 @@ export function presentationPrompts({ layout, scenes = [], isTemplate = false })
     user,
     // the presenter's own words, as a JSON string inside the request
     withBrief: (brief) => promptText('presentation.brief', { request: user, brief: JSON.stringify(brief) }),
-    refinement: (message, slateChanged = false) => promptText('presentation.refine', { message: String(message), slateChanged: Boolean(slateChanged), ...(slateChanged && { slate: slateForPrompt(layout) }) }),
+    // here: the step on the screen as they said it (presentationReply.mjs stepOnScreen), or null
+    refinement: (message, slateChanged = false, here = null) => promptText('presentation.refine', { message: String(message), slateChanged: Boolean(slateChanged), ...(slateChanged && { slate: slateForPrompt(layout) }), onStep: Boolean(here), ...(here && { here }) }),
   }
 }
 
@@ -383,10 +388,11 @@ function refusalFields(error) {
  * meter gives the plan back; the person then gets the grouped automatic plan and the reason (a
  * refusal by the meter is said the same way). A refinement that fails is an error. A slate of
  * one or two notes is planned locally without a model request (`trivial`), and
- * nothing is sent or counted.
+ * nothing is sent or counted. Of a refinement, `same(plan)` says whether the plan is the one there is already: then, and where
+ * the agent says itself that it changes nothing, there is no plan, only why: { unchanged: true, raw, cannot }.
  * → { plan: { name?, description?, viewpoints }, automatic, trivial?, reason?, response?, toolUse? }
  */
-export async function planWithAI({ run, request, layout, name = '', scenes = [], refining = false, typed = refining, timeLimitMs = PLAN_TIME_LIMIT_MS, racingLimitMs = PLAN_RACING_LIMIT_MS }) {
+export async function planWithAI({ run, request, layout, name = '', scenes = [], refining = false, typed = refining, same = null, timeLimitMs = PLAN_TIME_LIMIT_MS, racingLimitMs = PLAN_RACING_LIMIT_MS }) {
   if (!refining && layout && isTrivialLayout(layout)) {
     return { plan: buildFallbackPresentation(layout, name, { scenes }), automatic: true, trivial: true, reason: '' }
   }
@@ -403,6 +409,7 @@ export async function planWithAI({ run, request, layout, name = '', scenes = [],
       if (!response || response.abort) throw new Error(outWords(response, { words: typed }) || planFailureReason(response))
       const toolUse = response?.json?.content?.find?.((part) => part.type === 'tool_use')
       const raw = toolUse?.input || response?.json
+      if (refining && raw?.changes === false) return { unchanged: true, raw, cannot: true }
       const known = new Set()
       if (layout) {
         const visit = (nodes) => (nodes || []).forEach((node) => { known.add(String(node.nodeId)); visit(node.childrenNodes) })
@@ -415,6 +422,7 @@ export async function planWithAI({ run, request, layout, name = '', scenes = [],
       if (!plan.viewpoints?.length) throw new Error('The provider returned no viewpoints.')
       // The AI's art direction, made safe (a plan in the older shape is directed from its segments).
       plan.direction = normalizeDirection(raw, layout, { name })
+      if (refining && await same?.(plan)) return { unchanged: true, raw, cannot: false }
       return { plan, automatic: false, response, toolUse }
     })
   } catch (error) {

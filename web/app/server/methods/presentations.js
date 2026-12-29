@@ -42,7 +42,7 @@ import { asksForPages, composePagesDeck } from '../../imports/ui/components/pres
 import { designHere } from '../../imports/api/common/design/flag.mjs'
 import { workshopScenes } from '../../imports/ui/components/presentations/workshopScenes.mjs'
 import req from './ai/req'
-import { currentAIAction, delivered, giveBackRequest, giveBackSearches, keepActionOpen, markNothingMade, runAIAction, runSearches } from '../metering/context.mjs'
+import { absorbedCapReached, currentAIAction, delivered, giveBackRequest, giveBackSearches, holdCharges, keepActionOpen, markNothingMade, runAIAction, runSearches, settleCharges } from '../metering/context.mjs'
 import { checkThereWith } from '../metering/open-charges.mjs'
 import { workOn } from '../teams/working-on.mjs'
 import { resolveRequestConnection } from './ai/ai-settings'
@@ -74,6 +74,7 @@ import {
 } from './hidden-decks.mjs'
 import { playerLogo } from './organization-settings-core.mjs'
 import { sharingRefusal } from '../sharing/sharing-refusal.mjs'
+import { freeWhenNothingMade, samePlan, saidOfChange, saidOfNone, stepOnScreen } from './presentationReply.mjs'
 import { SCENE_PROBLEMS, saveScenes, saveSteps, wholeLists } from './presentationScenes.mjs'
 import { STEP_NOTES_MOST } from '../../imports/api/common/step-changes.mjs'
 import { draftedNotes, notesCarried, notesMoved, stepKey, withoutSpeakerNotes } from '../../imports/api/common/speaker-notes.mjs'
@@ -1255,6 +1256,9 @@ const userNameOf = (user) => {
 
 // What a new plan is made with, of the deck before it.
 const DECK_BEFORE = { [SAVE_MARK]: 1, paidBy: 1, version: 1, automatic: 1, isPublished: 1, viewpointsManuallyChanged: 1, direction: 1, imagesDay: 1, imagesFound: 1, presentationData: 1, viewpoints: 1, 'deck.style': 1, 'deck.steps.sid': 1, 'deck.steps.nodeIds': 1, 'deck.steps.lift': 1, 'deck.steps.layout': 1, 'deck.steps.deep': 1, 'deck.steps.narrative': 1, 'deck.version': 1, showNarrative: 1, hideMenuOnPublish: 1, autoplayOnPublish: 1, layoutKey: 1 }
+// What a day of requests that came to nothing may cost a person nothing (loaded only when somebody asks for a change).
+const dayOfTries = async () => (await import('../design/meteor')).freeTries
+
 // Plan the slate (or refine this person's plan) with the AI, and save the deck. `layout` is the
 // kept layout (presentationRequest.mjs): it is what the AI is sent and what its plan is checked
 // against. The AI's request is the only counted part (runAIAction): a plan it could not make is
@@ -1343,6 +1347,7 @@ async function planAndKeep(args, user, stored, layout, counted, { brief = '', to
     latestDeck = { ...latestDeck, ...forget({ direction: latestDeck.direction, viewpointsManuallyChanged: latestDeck.viewpointsManuallyChanged }) }
   }
 
+  const stepsBefore = (latestDeck?.deck?.steps?.length ? latestDeck.deck.steps : latestDeck?.viewpoints) ?? []
   const prompts = presentationPrompts({ layout, scenes, isTemplate: Boolean(slate.isTemplate) })
   const intention = prompts.settingsFor(slate.intentionId)
   // A conversation keeps the system text it was planned with, so a refinement is planned as the plan
@@ -1361,7 +1366,7 @@ async function planAndKeep(args, user, stored, layout, counted, { brief = '', to
     content: [{
       type: 'text',
       // (the page may have written a line into it that a board hides by now)
-      text: prompts.refinement((forget ? refinementWithout(refinementMessage, forget.told) : String(refinementMessage)).slice(0, MAX_SAID_CHARS), slateChanged),
+      text: prompts.refinement((forget ? refinementWithout(refinementMessage, forget.told) : String(refinementMessage)).slice(0, MAX_SAID_CHARS), slateChanged, stepOnScreen(stepsBefore, args.onStep)),
     }],
   }
   const earlier = history.filter((row) => row.prompt).map((row) => row.prompt)
@@ -1387,7 +1392,7 @@ async function planAndKeep(args, user, stored, layout, counted, { brief = '', to
   const reqOpts = {
     system: systemPrompt,
     prompts: promptsToSend,
-    functions: planFunctions(undefined, { wish: pictureWishField(pictureWords) }),
+    functions: planFunctions(undefined, { wish: pictureWishField(pictureWords), refining }),
     function_call: { name: 'createPresentation' },
     feature: 'presentation',
     // Named, so a plan made outside a Meteor method (presentations.create) is the person's too.
@@ -1407,13 +1412,64 @@ async function planAndKeep(args, user, stored, layout, counted, { brief = '', to
     const doc = await Slates.findOneAsync({ _id: stored._id }, { fields: { nodes: 1 } })
     graphic = doc ? composePagesDeck(doc) : null
   }
+  // The deck: the AI's art direction (or the local one when the AI could not plan), the
+  // workshop's lanes first, composed in its style. Its pictures are searched for, else generated,
+  // within a few seconds; a picture neither finds is the style's own art (a guest, no credits, no
+  // key, no network). The model and the image connections come from settings, never from here.
+  // A workshop (its lanes are drawn by the host) and a slate of one or two notes play over the
+  // slate's SVG. A workshop's plan gets the styled wrapper that keeps its lanes in the host's order
+  // (workshopDeck: a title, a push-in per lane, a pull-back, an ending, the style the slate wears);
+  // a slate of a note or two is kept as planned, with no style.
+  const styled = !graphic && !scenes.length && !isTrivialLayout(layout)
+  const deckOf = (plan, automatic) => {
+    const wrapped = scenes.length && !isTrivialLayout(layout) ? workshopDeck(plan.viewpoints, layout, { name: slate.name, scenes, style: stored?.options?.style }) : null
+    // The quality bar (presentation-quality.mjs): a styled deck that misses it is recomposed once with its failures as
+    // feedback; what still fails is kept with the deck as coaching (Ask Slatebox offers each, Keep or Discard), never a
+    // refusal. A plain plan is coached toward a styled deck.
+    let record = stampQuality({ viewpoints: plan.viewpoints, direction: null, style: null, quality: planQuality(plan.viewpoints, layout, { workshop: scenes.length > 0 }) })
+    if (styled) record = pushInDeckRecord({ layout, direction: automatic ? null : plan.direction, name: slate.name, scenes, recompose: true })
+    else if (wrapped) {
+      const worn = stored?.options?.style
+      record = stampQuality({ viewpoints: wrapped.viewpoints, direction: null, style: cleanStyleRef(worn?.id === wrapped.style ? worn : wrapped.style), quality: planQuality(wrapped.viewpoints, layout, { workshop: true, style: wrapped.style }) })
+    }
+    return record
+  }
+  const liftedOf = async (record, automatic) => {
+    // The steps the planner wants in 3D, held to what stands on the slate (liftPlan.mjs): the rest play flat. A design made only of
+    // pages is looked at page by page (designPlay.mjs), so 3D is there only where somebody asks for it: none of the planner's.
+    const slateDoc = !automatic && (designHere() || (solidsHere() && record.viewpoints.some(liftedStep)))
+      ? stored?.nodes ? stored : await Slates.findOneAsync({ _id: stored._id }, { fields: { nodes: 1, options: 1 } }) : null
+    const ofPages = designHere() && pagesInCopy({ nodes: slateDoc?.nodes }).length > 0, flat = (steps) => steps.map(({ lift: _planned, ...step }) => step)
+    if (ofPages) record = { ...record, viewpoints: flat(record.viewpoints), ...(record.direction?.steps && { direction: { ...record.direction, steps: flat(record.direction.steps) } }) }
+    else if (solidsHere() && record.viewpoints.some(liftedStep)) {
+      // (where somebody said step by step what is in 3D, other words for the talk raise no more of them, unless those are about 3D)
+      const asIs = saidStepByStep(stepsBefore) && !saysHow(refining ? typedWords(refinementMessage) : asked)
+      const deckPlayed = !asIs && slateDoc?.nodes && playableDeck({ deck: null, viewpoints: record.viewpoints, slateJSON: { options: slateDoc.options || {}, nodes: slateDoc.nodes } })
+      const lifts = asIs ? record.viewpoints.map((_step, step) => ({ step, lift: null })) : deckPlayed?.steps ? plannedLifts({ deck: deckPlayed, slate: slateDoc, boards: boardAreas(slateDoc) }) : turnLifts(record.viewpoints, false)
+      record = { ...record, ...withLifts({ viewpoints: record.viewpoints, direction: record.direction }, lifts) }
+    }
+    return record
+  }
+  // What somebody decided about a step (2D or 3D, its scene) stays on the step that shows the same notes; of a deck made
+  // without the agent, every scene, and the scenes added after its steps.
+  const withScenesOf = (row, record) => {
+    const before = (row?.deck?.steps?.length ? row.deck.steps : row?.viewpoints) ?? []
+    const { row: kept, scenes, from } = keptInPlan(before, { viewpoints: record.viewpoints, direction: record.direction }, { all: row?.automatic === true })
+    // (each step of it that is one of those before has its name, any other a new one)
+    const made = { ...kept, ...oneTalk(kept, { fresh: true, wrote: true }) }
+    return { ...made, from, left: before.filter(decided).length > scenes }
+  }
+  // Whether the agent's plan is the one there already: no new version, and nothing charged (presentationReply.mjs). Not asked where
+  // pictures were named: which are found for a plan shows only after it.
+  const asBefore = async (plan) => Boolean(latestDeck) && !namesPictures(pictureWords)
+    && samePlan(latestDeck, withScenesOf(latestDeck, await liftedOf(deckOf(plan, false), false)))
   const planned = graphic ? {
     plan: { name: slate.name, viewpoints: graphic.steps }, automatic: true, trivial: true,
   } : await planWithAI({
     // (asItPlays: the page keeps the sequence it plays now, and the agent is not asked)
     run: tooLong || asItPlays
       ? async () => { throw new Error(asItPlays ? 'Kept as it plays.' : TOO_MANY_NOTES) }
-      : counted(estimateMicros),
+      : refining ? freeWhenNothingMade(counted(estimateMicros), user._id, { hold: holdCharges, settle: settleCharges, tries: dayOfTries, overspent: absorbedCapReached }) : counted(estimateMicros),
     // the part's own model has until the plan's 30 s; a fallback it races (AI control) until 60 s, and the plan's
     // limit moves with it (presentationRequest.mjs PLAN_RACING_LIMIT_MS)
     request: ({ deadline, racingDeadline, onRacing } = {}) => req({
@@ -1426,34 +1482,18 @@ async function planAndKeep(args, user, stored, layout, counted, { brief = '', to
     refining,
     // (More steps and Fewer steps send words nobody typed: PresentSlate.jsx)
     typed: refining && !/^Please recreate the viewpoints for this presentation with /.test(String(refinementMessage)),
+    same: asBefore,
   }).catch((error) => {
     throw new Meteor.Error(error.error || 'analyze-presentation-failed', planFailureReason(error), error.details)
   })
 
+  if (planned.unchanged) return { unchanged: true, reply: saidOfNone(planned.raw, planned.cannot) }
   const { automatic, plan } = planned
   if (!Array.isArray(plan?.viewpoints) || plan.viewpoints.length === 0) {
     throw new Meteor.Error('invalid-presentation-plan', 'There is nothing on this slate to present yet.')
   }
   costs.planned = persist // (what goes wrong from here on is that it isn't saved)
-  // The deck: the AI's art direction (or the local one when the AI could not plan), the
-  // workshop's lanes first, composed in its style. Its pictures are searched for, else generated,
-  // within a few seconds; a picture neither finds is the style's own art (a guest, no credits, no
-  // key, no network). The model and the image connections come from settings, never from here.
-  // A workshop (its lanes are drawn by the host) and a slate of one or two notes play over the
-  // slate's SVG. A workshop's plan gets the styled wrapper that keeps its lanes in the host's order
-  // (workshopDeck: a title, a push-in per lane, a pull-back, an ending, the style the slate wears);
-  // a slate of a note or two is kept as planned, with no style.
-  const styled = !graphic && !scenes.length && !isTrivialLayout(layout)
-  const wrapped = scenes.length && !isTrivialLayout(layout) ? workshopDeck(plan.viewpoints, layout, { name: slate.name, scenes, style: stored?.options?.style }) : null
-  // The quality bar (presentation-quality.mjs): a styled deck that misses it is recomposed once with its failures as
-  // feedback; what still fails is kept with the deck as coaching (Ask Slatebox offers each, Keep or Discard), never a
-  // refusal. A plain plan is coached toward a styled deck.
-  let record = stampQuality({ viewpoints: plan.viewpoints, direction: null, style: null, quality: planQuality(plan.viewpoints, layout, { workshop: scenes.length > 0 }) })
-  if (styled) record = pushInDeckRecord({ layout, direction: automatic ? null : plan.direction, name: slate.name, scenes, recompose: true })
-  else if (wrapped) {
-    const worn = stored?.options?.style
-    record = stampQuality({ viewpoints: wrapped.viewpoints, direction: null, style: cleanStyleRef(worn?.id === wrapped.style ? worn : wrapped.style), quality: planQuality(wrapped.viewpoints, layout, { workshop: true, style: wrapped.style }) })
-  }
+  let record = deckOf(plan, automatic)
   // Pictures for every styled deck a signed-in person makes, the AI's or Slatebox's own: the
   // pictures this person's last deck found are reused; the rest are found within the time left.
   const imageTime = pictureTime(Date.now() - started)
@@ -1503,30 +1543,8 @@ async function planAndKeep(args, user, stored, layout, counted, { brief = '', to
       quality: { ...checked, ...(record.quality?.recomposed && { recomposed: true, feedback: record.quality.feedback }) },
     })
   }
-  const stepsBefore = (latestDeck?.deck?.steps?.length ? latestDeck.deck.steps : latestDeck?.viewpoints) ?? []
-  // The steps the planner wants in 3D, held to what stands on the slate (liftPlan.mjs): the rest play flat. A design made only of
-  // pages is looked at page by page (designPlay.mjs), so 3D is there only where somebody asks for it: none of the planner's.
-  const slateDoc = !automatic && (designHere() || (solidsHere() && record.viewpoints.some(liftedStep)))
-    ? stored?.nodes ? stored : await Slates.findOneAsync({ _id: stored._id }, { fields: { nodes: 1, options: 1 } }) : null
-  const ofPages = designHere() && pagesInCopy({ nodes: slateDoc?.nodes }).length > 0, flat = (steps) => steps.map(({ lift: _planned, ...step }) => step)
-  if (ofPages) record = { ...record, viewpoints: flat(record.viewpoints), ...(record.direction?.steps && { direction: { ...record.direction, steps: flat(record.direction.steps) } }) }
-  else if (solidsHere() && record.viewpoints.some(liftedStep)) {
-    // (where somebody said step by step what is in 3D, other words for the talk raise no more of them, unless those are about 3D)
-    const asIs = saidStepByStep(stepsBefore) && !saysHow(refining ? typedWords(refinementMessage) : asked)
-    const deckPlayed = !asIs && slateDoc?.nodes && playableDeck({ deck: null, viewpoints: record.viewpoints, slateJSON: { options: slateDoc.options || {}, nodes: slateDoc.nodes } })
-    const lifts = asIs ? record.viewpoints.map((_step, step) => ({ step, lift: null })) : deckPlayed?.steps ? plannedLifts({ deck: deckPlayed, slate: slateDoc, boards: boardAreas(slateDoc) }) : turnLifts(record.viewpoints, false)
-    record = { ...record, ...withLifts({ viewpoints: record.viewpoints, direction: record.direction }, lifts) }
-  }
-  // What somebody decided about a step (2D or 3D, its scene) stays on the step that shows the same notes; of a deck made
-  // without the agent, every scene, and the scenes added after its steps.
-  const withScenesOf = (row) => {
-    const before = (row?.deck?.steps?.length ? row.deck.steps : row?.viewpoints) ?? []
-    const { row: kept, scenes, from } = keptInPlan(before, { viewpoints: record.viewpoints, direction: record.direction }, { all: row?.automatic === true })
-    // (each step of it that is one of those before has its name, any other a new one)
-    const made = { ...kept, ...oneTalk(kept, { fresh: true, wrote: true }) }
-    return { ...made, from, left: before.filter(decided).length > scenes }
-  }
-  let inPlan = withScenesOf(latestDeck)
+  record = await liftedOf(record, automatic)
+  let inPlan = withScenesOf(latestDeck, record)
   const { style, quality } = record, { viewpoints } = inPlan
   // The speaker notes the AI drafted with its plan, kept for the deck's steps (speaker-notes.mjs).
   let speakerNotes = graphic ? graphic.speakerNotes : automatic ? [] : draftedNotes(plan, layoutIds(layout), viewpoints)
@@ -1585,7 +1603,7 @@ async function planAndKeep(args, user, stored, layout, counted, { brief = '', to
         break
       }
       was = reusableDeck(inOneList(await SlatePresentations.findOneAsync({ _id: replace._id }, { fields: DECK_BEFORE })))
-      if (was) inPlan = withScenesOf(was)
+      if (was) inPlan = withScenesOf(was, record)
     }
   } else {
     version = (latestDeck?.version || 0) + 1
@@ -1685,6 +1703,7 @@ async function planAndKeep(args, user, stored, layout, counted, { brief = '', to
     // a refusal by the meter says which, with the pay sheet's action (the banner offers it)
     ...(automatic && { reason: planned.reason, ...(planned.pay && { code: planned.code, pay: planned.pay }) }),
     ...(planned.trivial && { trivial: true }),
+    ...(refining && { reply: saidOfChange(plan) }),
     // words that speak of pictures, read as no wish for any, on a presentation without pictures: one line on how to get some
     // pictures asked for on steps that could not be told: never silence (PLACES_HINT)
     ...(persist && (pictureChoice.unplaced ? { picturesHint: PLACES_HINT } : pictureChoice.hint && !hasPictures(inPlan.direction) && { picturesHint: PICTURES_HINT })),
