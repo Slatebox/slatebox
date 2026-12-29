@@ -25,6 +25,8 @@
 .sb-keep-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* While the bar asks, the canvas's own Keep all and Discard all are out of the way: never two of them. */
 [data-keep-bar='on'] [data-suggestion-all] { display: none; }
+/* Held sideways, the small map that comes while the view moves would lie on Discard all. */
+@media (max-height: 599.95px) { [data-keep-bar='on'] .slateboxjs-birdseye { display: none; } }
 @media (prefers-reduced-motion: no-preference) {
   .sb-keep-bar[data-placed='yes'] { animation: sb-keep-in 140ms ease-out; }
   @keyframes sb-keep-in { from { opacity: 0; } }

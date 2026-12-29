@@ -327,6 +327,17 @@ html[data-sb-add-open] .slatebox-zoom-slider{visibility:hidden}
   #slateCanvas :is(.slatebox-zoom-slider,.sb-undo-redo) button{width:44px!important;height:44px!important}
   /* and none of it in the strip that is left over the conversation */
   body[data-talking] :is(.slatebox-zoom-slider,.sb-undo-redo,[data-corner-presence],.slateboxjs-birdseye){visibility:hidden}}
+/* The smallest phones are narrower than that on their side too: the same row, in the same order. Standing up, 200 px high, the tools had no room there. */
+@media(min-width:520px) and (max-width:599.95px) and (max-height:419.95px) and (pointer:coarse){
+  #slateCanvas .slatebox-zoom-slider{flex-direction:row!important;right:16px!important;bottom:15px!important;padding:2px 6px!important}
+  #slateCanvas .slatebox-zoom-slider>button:first-of-type{order:4}#slateCanvas .slatebox-zoom-slider>button:nth-of-type(2){order:3}
+  #slateCanvas .slatebox-zoom-slider>[aria-hidden]{order:2;width:1px!important;height:16px!important;margin:0 2px!important}
+  #slateCanvas .slatebox-zoom-slider>button:last-of-type{order:1}#slateCanvas .slatebox-zoom-label{order:5;min-width:38px;text-align:right}
+  #slateCanvas .slatebox-zoom-slider>.sb-solid-switch::before{display:none!important}
+  #slateCanvas .sb-undo-redo{flex-direction:row!important;left:16px!important;bottom:15px!important;padding:2px!important}
+  [data-corner-presence]{bottom:calc(var(--sb-canvas-bottom,0px) + var(--sb-board-footer,0px) + 21px)!important}
+  #slateCanvas :is(.slatebox-zoom-slider,.sb-undo-redo) button{width:44px!important;height:44px!important}
+  body[data-talking] :is(.slatebox-zoom-slider,.sb-undo-redo,[data-corner-presence],.slateboxjs-birdseye){visibility:hidden}}
 /* A note drawn with no fill (a text note) stays clear while it is presented: the presenter's highlight sets every
    shape's opacity, which would otherwise show its hidden white box. */
 .sb-presentation-camera [data-node-background-path][opacity="0"]{opacity:0!important}

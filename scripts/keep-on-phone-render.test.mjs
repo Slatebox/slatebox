@@ -122,6 +122,12 @@ test('the bar stands inside the screen and over nothing: at 390, at 320 and held
   const place = keepBarPlace(low), at = stands(place, 568, 200, 52)
   assert.equal(place.line, true)
   assert.ok(at.top >= 4 && at.right - at.left >= 400); for (const one of [low.zoom, ...low.foot]) assert.ok(apart(at, one))
+  // the same phone with its tools in one row along the foot, and while the cookie notice takes some of the height
+  for (const height of [200, 144]) {
+    const row = { width: 568, height, foot: [box(16, height - 65, 110, height - 15), box(118, height - 59, 227, height - 21)], zoom: box(319, height - 65, 552, height - 15) }
+    const at = stands(keepBarPlace(row), 568, height, 52)
+    assert.ok(at.top >= 4 && at.right - at.left >= 410, `${height}: a line over them`); for (const one of [row.zoom, ...row.foot]) assert.ok(apart(at, one))
+  }
   assert.equal(keepBarPlace({ width: 320, height: 200, foot: [box(12, 90, 58, 187)], zoom: box(266, 4, 308, 187) }), null, 'no room at all')
   assert.deepEqual(keepBarPlace({ width: 390, height: 724 }), { left: 12, right: 12, bottom: 12, line: false }, 'nothing else there')
 })

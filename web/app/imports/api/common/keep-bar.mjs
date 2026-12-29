@@ -41,13 +41,13 @@ const LOW = 300
  */
 export function keepBarPlace({ width, height, foot = [], zoom = null }) {
   const beside = zoom ? Math.max(EDGE, width - zoom.left + GAP) : EDGE
-  const line = width >= 600 || (height < LOW && width - beside - EDGE >= ONE_LINE)
+  // (upright the zoom bar is a column the bar stands beside; in a corner of its own it is a row, as Undo is)
+  const column = !zoom || zoom.bottom - zoom.top > zoom.right - zoom.left
+  const line = width >= 600 || (height < LOW && width - (column ? beside : EDGE) - EDGE >= ONE_LINE)
   if (line) {
     const left = Math.max(EDGE, ...foot.map((box) => box.right + GAP))
     if (width - beside - left >= ONE_LINE) return { left, right: beside, bottom: EDGE, line }
   }
-  // (upright the zoom bar is a column the bar stands beside; in a corner of its own it is a row, as Undo is)
-  const column = !zoom || zoom.bottom - zoom.top > zoom.right - zoom.left
   const right = column ? beside : EDGE
   const under = [...foot, ...(column ? [] : [zoom])].filter((box) => box.right > EDGE && box.left < width - right)
   const bottom = Math.round(Math.max(EDGE, ...under.map((box) => height - box.top + GAP)))

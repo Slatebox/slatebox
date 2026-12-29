@@ -8,6 +8,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { globSync, readFileSync } from 'node:fs'
 import { canvasReserve, canvasSeen, onlyWhole, over, OVER } from '../web/app/imports/api/client/canvas-reserve.mjs'
+import { cornerPlace } from '../web/app/imports/api/common/corner-model.mjs'
 import { overlaps, toScreen } from '../web/app/imports/api/common/fit-clear.mjs'
 import { previewPlace, READABLE_ZOOM, WHOLE_ZOOM } from '../web/app/imports/api/common/conversation-preview.mjs'
 
@@ -208,4 +209,15 @@ test('every name is one selector, and a wrong name is not passed over', () => {
   assert.equal(OVER.people, '[data-corner-presence]')
   assert.equal(new Set(Object.values(OVER)).size, Object.keys(OVER).length)
   for (const path of FILES) for (const [, names] of bare(read(path)).matchAll(/\bover\(((?:'\w+'(?:, )?)+)\)/g)) for (const name of names.match(/\w+/g)) assert.ok(OVER[name], `${path}: ${name}`)
+})
+
+test('the smallest phone held sideways has its tools in one row along the foot too: standing up they had no room there', () => {
+  const css = read('imports/ui/common/main.css'), at = css.indexOf('@media(min-width:520px) and (max-width:599.95px) and (max-height:419.95px) and (pointer:coarse){')
+  assert.ok(at > 0, 'a rule of its own')
+  const rule = css.slice(at, css.indexOf('}}', at))
+  assert.match(rule, /\.slatebox-zoom-slider\{[^}]*flex-direction:row!important/)
+  assert.match(rule, /\.sb-undo-redo\{[^}]*flex-direction:row!important/)
+  assert.match(rule, /button\{width:44px!important;height:44px!important\}/)
+  assert.ok(rule.includes(`[data-corner-presence]{bottom:${cornerPlace(false).bottom.replaceAll(', ', ',')}!important}`), 'who is here stands on that row, as on a wider phone')
+  assert.match(rule, /body\[data-talking\]/)
 })
