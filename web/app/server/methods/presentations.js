@@ -30,7 +30,7 @@ import {
   OrganizationSettings,
   SystemSettings,
 } from '../../imports/api/common/models'
-import { PLAN_VERSION, deckBehindSlate, isPagePlaceholder, isTrivialLayout, needsPlan, planFailureReason, planKey, planQuality, plannedFor, presentDeckFind, publishedBoardStyle, workshopDeck } from '../../imports/ui/components/presentations/presentationPlan.mjs'
+import { PLAN_VERSION, deckBehindSlate, isPagePlaceholder, isTrivialLayout, keptAsIs, needsPlan, planFailureReason, planKey, planQuality, plannedFor, presentDeckFind, publishedBoardStyle, workshopDeck } from '../../imports/ui/components/presentations/presentationPlan.mjs'
 import {
   EMPTY_SLATE, MAX_SAID_CHARS, TOO_MANY_NOTES,
   PLAN_HEDGE_MS, PLAN_OUTPUT_TOKENS, planEstimateMicros, planFunctions, planModels, planWithAI, presentationPrompts, planFlight, reusableDeck, sanitizeLayout, singleFlight,
@@ -1199,13 +1199,13 @@ method[CONSTANTS.methods.presentations.load] = async ({
 
 // The deck this person already has, when Present should open it as it is (a current AI plan of
 // the slate as it is now, a published deck, one they edited): opening it runs no model, so it is
-// not counted. Null when Present plans the slate (see needsPlan).
+// not counted. Null when Present plans the slate (see needsPlan). layout null: a slate too large to plan.
 async function keptDeck(args, user, layout) {
   if (args?.refinementMessage) return null
   // A slate that wears a style also sends its layout with the style's notes, which older plans were kept by.
   const drawn = typeof args?.drawnData === 'string' ? sanitizeLayout(args.drawnData).layout : null
   const current = await findDeck(args, user)
-  if (needsPlan(current, layout, { prompts: promptsKey('presentation'), drawn })) return null
+  if (layout ? needsPlan(current, layout, { prompts: promptsKey('presentation'), drawn }) : !keptAsIs(current)) return null
   const kept = await loadPresentation(args)
   // The Refine wand glows when the slate has changed since this kept deck was planned (deckBehindSlate).
   return kept && { ...kept, slateChanged: deckBehindSlate(current, layout, { drawn }) }
@@ -1595,7 +1595,7 @@ async function toPlan(raw, stored) {
 
 // Present: the deck this person keeps, or a new plan. The layout is checked and capped before
 // anything else (presentationRequest.mjs): an empty slate is not planned or counted, a slate too
-// large for the AI gets the automatic plan, and two presses at once share one plan.
+// large for the AI opens what the person already has or gets the automatic plan, and two presses at once share one plan.
 // A plan takes the AI up to half a minute: unblocked, so the presenter's other calls on this
 // connection (Join by phone's rooms.rotateCode and its badge code, End room) answer meanwhile.
 // Nothing sent after it waits on its answer: Present awaits it, and planFlight keeps one plan at a
@@ -1609,7 +1609,7 @@ method[CONSTANTS.methods.presentations.analyze] = async function analyze(args) {
   check(args.asItPlays, Match.Maybe(Boolean))
   const stored = await guardPresentation(args.slate.shareId, user._id, { inPage: true })
   const { layout, count, tooMany } = await toPlan(args.presentationData, stored)
-  if (tooMany) return { automatic: true, viewpoints: [], reason: TOO_MANY_NOTES }
+  if (tooMany) return (await keptDeck(args, user, null)) ?? { automatic: true, viewpoints: [], reason: TOO_MANY_NOTES }
   if (!count) return { empty: true, automatic: true, viewpoints: [], reason: EMPTY_SLATE }
   const kept = await keptDeck(args, user, layout)
   if (kept) return kept

@@ -640,6 +640,9 @@ export function isPagePlaceholder(deck) {
     deck.viewpoints?.length === 1 && !deck.framings[0].groupId)
 }
 
+/** Whether this deck opens as it is, whatever became of its slate: published, a copy of a library presentation, or changed by hand. */
+export const keptAsIs = (deck) => Boolean(deck?.viewpoints?.length && !deck.automatic && (deck.isPublished || deck.libraryCopy || changedByHand(deck)))
+
 /**
  * Whether Present plans this deck (the person's latest) again: a missing deck, an automatic one
  * (made while the AI was unavailable), one from the old one-note-per-step planner and a current
@@ -652,7 +655,7 @@ export function isPagePlaceholder(deck) {
 export function needsPlan(deck, layout = null, { prompts, drawn = null } = {}) {
   if (!deck?.viewpoints?.length) return true
   if (deck.automatic) return true
-  if (deck.isPublished || deck.libraryCopy || changedByHand(deck)) return false
+  if (keptAsIs(deck)) return false
   if (deck.planVersion !== PLAN_VERSION) return true
   // a plan made with other planning instructions (a prompt published or rolled back since): the
   // server passes the versions it plans with now ('' while every one is built in)

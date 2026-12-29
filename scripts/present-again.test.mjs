@@ -213,3 +213,22 @@ test('no agent: a style worn since is no other slate: the version there opens in
   await dressed(moved.map((one) => (one.options.id === 'a' ? { ...one, options: { ...one.options, text: 'Launch in May' } } : one)))
   assert.equal((await decks()).length, 2)
 })
+
+test('a slate too large to plan opens the presentation there is: a library copy, one published, one changed by hand', async () => {
+  const many = Array.from({ length: 301 }, (_, i) => note(`n${i}`, `Note ${i}`, (i % 20) * 200, Math.floor(i / 20) * 120))
+  await db.slates.updateOne({ _id: 's1' }, { $set: { nodes: many } })
+  const told = [{ nodeIds: ['n0'], narrative: 'The one that is told', duration: 4000 }, { nodeIds: ['n7'], narrative: 'And then this', duration: 4000 }]
+  const kept = async (more) => { await db.slatePresentations.deleteMany({}); await db.slatePresentations.insertOne({ _id: 'p1', slateShareId: 'four', userId: 'ana', version: 1, name: 'Told', viewpoints: told, ...more }); return press(many) }
+  for (const more of [{ libraryCopy: true }, { isPublished: true, automatic: false }, { viewpointsManuallyChanged: true, automatic: false }]) {
+    const opened = await kept(more), says = JSON.stringify(more)
+    assert.equal(opened.presentationId, 'p1', says)
+    assert.equal(opened.automatic, false, says)
+    assert.deepEqual(opened.viewpoints.map(({ narrative }) => narrative), ['The one that is told', 'And then this'], says)
+    assert.equal(opened.reason, undefined, says)
+  }
+  // nothing of the person's own to keep: said as before, and no agent is asked
+  for (const more of [{ automatic: true }, { automatic: false, planVersion: 1 }]) assert.match((await kept(more)).reason, /more than 300 notes/)
+  await db.slatePresentations.deleteMany({})
+  assert.match((await press(many)).reason, /more than 300 notes/)
+  assert.equal(sent.length, 0)
+})
