@@ -18,15 +18,20 @@ import { proposeLaneReply } from '../web/app/imports/api/common/lane-conversatio
 import { proposeDirectMapEdit } from '../web/app/imports/api/common/map-direct-edits.mjs'
 import { builtinContent } from '../web/app/server/library/builtins.mjs'
 import { componentAddition } from '../web/app/imports/api/common/component-add.mjs'
-import { TEAM_CARD, TEAM_CARD_ID } from './team-board-card.mjs'
+import { TEAM_CARD, TEAM_CARD_ID, TEAM_LANE, TEAM_LANES_BESIDE } from './team-board-card.mjs'
 
 const stories = Object.entries(COMPONENT_STORIES)
 const boardOf = id => catalogSample(id, catalogSamples)
 const say = (board, text) => board.lanes[0].station ? proposeDirectMapEdit(board, text) : proposeLaneReply(board, text, null, null)
 
-test('the card the browser specs take hold of is on the team board, among those still to do, and no spec names one by hand', () => {
-  const { cards } = builtinContent({ id: 'team-board' }).workshop
-  assert.equal(cards.find(card => card.id === TEAM_CARD_ID)?.laneId, 'todo')
+test('the card the browser specs take hold of is on the team board and may go to the columns beside it and back, and no spec names one by hand', () => {
+  const board = builtinContent({ id: 'team-board' }).workshop
+  assert.equal(board.cards.find(card => card.id === TEAM_CARD_ID)?.laneId, TEAM_LANE)
+  for (const lane of TEAM_LANES_BESIDE) {
+    const moved = model.workshopCandidate(board, TEAM_CARD_ID, lane)
+    assert.equal(moved?.cards.find(card => card.id === TEAM_CARD_ID)?.laneId, lane, `${TEAM_LANE} to ${lane}`)
+    assert.ok(model.workshopCandidate(moved, TEAM_CARD_ID, TEAM_LANE), `${lane} back to ${TEAM_LANE}`)
+  }
   assert.equal(TEAM_CARD, 'card-' + TEAM_CARD_ID)
   const specs = readdirSync(import.meta.dirname).filter(name => name.endsWith('.spec.mjs')).map(name => [name, readFileSync(join(import.meta.dirname, name), 'utf8')])
   assert.ok(specs.some(([, text]) => text.includes('TEAM_CARD')))

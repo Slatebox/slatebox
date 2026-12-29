@@ -5,7 +5,7 @@
 import { randomBytes } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 import { deleteDisposableAccounts } from './spec-cleanup.mjs'
-import { TEAM_CARD, TEAM_CARD_ID } from './team-board-card.mjs'
+import { TEAM_CARD, TEAM_CARD_ID, TEAM_LANE, TEAM_LANES_BESIDE } from './team-board-card.mjs'
 
 deleteDisposableAccounts(test)
 test.setTimeout(300000)
@@ -25,7 +25,7 @@ test('ten drags on a board of 24 cards', async ({ browser }) => {
   // the board as the server has it, then as full as a board can be
   const { revision, model } = await call(page, 'creativeSlates.play', shareId, [{ rename: { cardId: TEAM_CARD_ID, label: 'Check the import' } }])
   const { cards } = model.workshop
-  for (let n = cards.length; n < MOST; n += 1) cards.push({ id: `more-${n}`, label: `Customer ${n}: send the user list`, laneId: cards.find((card) => card.id === TEAM_CARD_ID).laneId })
+  for (let n = cards.length; n < MOST; n += 1) cards.push({ id: `more-${n}`, label: `Customer ${n}: send the user list`, laneId: TEAM_LANES_BESIDE[0] })
   await call(page, 'creativeSlates.save', shareId, revision, model)
   await page.goto(`${ORIGIN}/canvas/${shareId}?probe=1`)
   await page.waitForFunction(() => Boolean(window.slate?.v2?.nodes?.one?.('card-more-23')) && window.Meteor.status().connected, null, { timeout: 90000 })
@@ -46,7 +46,7 @@ test('ten drags on a board of 24 cards', async ({ browser }) => {
   const typical = []
   for (let k = 0; k < 10; k += 1) {
     const from = await center(page, TEAM_CARD)
-    const lane = await center(page, k % 2 ? 'column-todo' : 'column-doing').catch(() => null)
+    const lane = await center(page, 'column-' + (k % 2 ? TEAM_LANE : TEAM_LANES_BESIDE[0])).catch(() => null)
     expect(lane, 'the column is on the canvas').toBeTruthy()
     await page.evaluate(() => {
       const frames = []
