@@ -141,6 +141,9 @@ export async function putAgentWords(shareId, left) {
   const there = left.filter(({ nodeId }) => { const options = (slate?.v2 ?? slate)?.getNode?.(nodeId)?.options; return options && !options.isLocked })
   if (!there.length) return false
   const words = there.filter(({ changes }) => !changes), others = there.filter(({ changes }) => changes)
+  // (a page goes before the notes on it, which it would carry on)
+  const page = ({ nodeId }) => Boolean((slate.v2 ?? slate).getNode(nodeId).options.page)
+  others.sort((a, b) => page(b) - page(a))
   if (words.length) {
     nextStep(slate)
     sendEdit(slate, words.map(({ nodeId, text }) => ({ type: 'onNodeTextChanged', data: { id: nodeId, text } })))

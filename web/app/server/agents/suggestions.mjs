@@ -32,7 +32,7 @@ import { fieldsDiff, isMerged, mergeFields, realSizeSentence, space3dOf, stepFie
 import { withWholeLook } from '../../imports/api/common/design-art/look.mjs'
 import { cleanStepText } from '../../imports/api/common/agent-label.mjs'
 import { COLORS_STAY, PLACE_STAYS, WORDS_STAY } from '../../imports/api/common/suggestion-view.mjs'
-import { KEEP_OPS_PER_SAVE, addNoteOps, agentsStanding, changedLines, isOnPage, lineOps, lineStepOps, linesById, nodesById, pendingOf, planKeep, removeOps, settledLines, undrawable, unlinkOps, updateOps, withWholeLines, writableNote } from '../../imports/api/common/suggestion-keep.mjs'
+import { FILL, KEEP_OPS_PER_SAVE, addNoteOps, agentsStanding, changedLines, isOnPage, lineOps, lineStepOps, linesById, nodesById, pendingOf, planKeep, removeOps, settledLines, undrawable, unlinkOps, updateOps, withWholeLines, writableNote } from '../../imports/api/common/suggestion-keep.mjs'
 import { EXPIRY_SLACK_MS, uploadKeysIn } from '../common/upload-removal.mjs'
 import { pictureMadeSince } from '../infographics/hero.mjs'
 import { forgetsOnEnd } from '../connections/why.mjs'
@@ -108,6 +108,8 @@ export function noteChanges(before, after) {
     changes[key] = isMerged(key) ? fieldsDiff(a[key], b[key]) : off ? null : b[key]
     previous[key] = a[key]
   }
+  // (the color under a gradient, or that there was no gradient, is part of what was read: suggestion-keep.mjs, FILL)
+  if (FILL.some((key) => key in changes)) for (const key of FILL) if (!(key in previous)) previous[key] = a[key] ?? null
   return { changes, previous }
 }
 
@@ -925,7 +927,8 @@ export function createSuggestionStore({
         } catch (error) {
           const since = revisions.length ? null : await decidedMeanwhile(landing, error)
           if (since === 'all') return { kept: [], refused: [], revision: slate.revision ?? 0, revisions: [] }
-          failed = since ? problem(409, 'slate_changed', 'Somebody decided about some of this at the same moment. Look at what still waits, and press again.') : error
+          failed = since ? problem(409, 'slate_changed', 'Somebody decided about some of this at the same moment. Look at what still waits, and press again.')
+            : error?.code === 'slate_changed' ? problem(409, 'slate_changed', 'Somebody changed the slate at the same moment. Nothing is lost: press again.', { details: error.details }) : error
           break
         }
         for (const { entry } of part) if (entry) Object.assign(entry.item, { state: 'kept', decidedAt: at(), decidedBy: by.name, revision })

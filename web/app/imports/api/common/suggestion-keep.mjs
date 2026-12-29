@@ -184,6 +184,9 @@ const wroteSince = (item, was, note, actions) => {
 }
 
 const PLACE = ['x', 'y'], COLORS = ['backgroundColor', 'foregroundColor', 'borderColor', 'fillGradient']
+/** What fills a note, a plain color or a gradient over it: one thing to a person, so a change of either is compared with both. */
+export const FILL = ['backgroundColor', 'fillGradient']
+const touches = (changes, key) => changes?.[key] !== undefined || (FILL.includes(key) && FILL.some((one) => changes?.[one] !== undefined))
 // (a color by hand may be written another way than an agent's: #ABC, #aabbcc)
 const plainColor = (value) => (typeof value === 'string' ? value.trim().toLowerCase().replace(/^#([0-9a-f])([0-9a-f])([0-9a-f])$/, '#$1$1$2$2$3$3') : value)
 const alike = (a, b) => (typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) < 1 : JSON.stringify(plainColor(a) ?? null) === JSON.stringify(plainColor(b) ?? null))
@@ -193,11 +196,11 @@ const alike = (a, b) => (typeof a === 'number' && typeof b === 'number' ? Math.a
  * a change of its own in that answer.)
  */
 function changedSince(item, keys, note, actions) {
-  const named = keys.filter((key) => item.changes?.[key] !== undefined && item.previous && key in item.previous)
+  const named = keys.filter((key) => touches(item.changes, key) && item.previous && key in item.previous)
   if (!named.length) return false
   const now = writableNote(note)
   const byAgent = (key) => (item.stands && key in item.stands && alike(item.stands[key], now[key])) || leftIn(key, item.nodeId, now, actions)
-  return named.some((key) => !alike(now[key], item.previous[key]) && !alike(now[key], item.changes[key]) && !byAgent(key))
+  return named.some((key) => !alike(now[key], item.previous[key]) && !(item.changes[key] !== undefined && alike(now[key], item.changes[key])) && !byAgent(key))
 }
 
 /**
@@ -210,7 +213,7 @@ export function agentsStanding(nodes, actions) {
     const note = state === 'pending' && (kind === 'update' || kind === 'remove') && notes.get(nodeId)
     if (!note) return null
     const now = { ...writableNote(note), text: note.options.text ?? '' }
-    const stands = (kind === 'remove' ? ['text'] : ['text', ...PLACE, ...COLORS].filter((key) => changes?.[key] !== undefined)).filter((key) => leftIn(key, nodeId, now, actions))
+    const stands = (kind === 'remove' ? ['text'] : ['text', ...PLACE, ...COLORS].filter((key) => touches(changes, key))).filter((key) => leftIn(key, nodeId, now, actions))
     return stands.length ? Object.fromEntries(stands.map((key) => [key, now[key] ?? null])) : null
   }
 }
@@ -369,12 +372,17 @@ export function planKeep(nodes, actions, picked) {
     const note = item.kind === 'remove' && stored.get(item.nodeId)
     return note && isOnPage(note.options, id) && wroteSince(item, item.node?.options?.text, note, actions)
   })))
+  // A page whose own move can't land holds back the notes the same answer moves on it: they were placed for where the page would be.
+  // (A new note is not held back: a Keep offers a left-out change once more, never a left-out note.)
+  const moves = ({ item }) => item.kind === 'update' && PLACE.some((key) => item.changes?.[key] !== undefined)
+  const held = picked.filter((entry) => moves(entry) && pagesOnSlate.has(entry.item.nodeId)).map(({ action, item }) => ({ action, page: item.nodeId, why: refusal(item, nodes, adding, removing, false, actions, staying) })).filter(({ why }) => why)
+  const heldWith = (entry) => (held.length && moves(entry) ? held.find(({ action, page }) => action === entry.action && isOnPage(stored.get(entry.item.nodeId)?.options, page))?.why : undefined)
   const refused = []
   const landing = []
   for (const entry of picked) {
     if (halves.has(entry.item.id)) continue
     const was = wasOf.get(entry.item.id)
-    const why = left.has(entry.item.id) ? LINE_STAYS : refusal(entry.item, nodes, adding, removing, Boolean(was), actions, staying)
+    const why = left.has(entry.item.id) ? LINE_STAYS : refusal(entry.item, nodes, adding, removing, Boolean(was), actions, staying) ?? heldWith(entry)
     if (was) (why ? refused : landing).push({ ...was, ...(why && { why }) })
     if (why) {
       refused.push({ ...entry, why })

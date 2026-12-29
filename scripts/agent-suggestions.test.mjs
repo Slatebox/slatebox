@@ -1692,6 +1692,68 @@ test("a page an agent moved, once kept, holds back none of its other changes to 
   }
 });
 
+test("a page that stays where it is keeps the notes the agent moved with it: none lands beside its page", async (t) => {
+  const w = world();
+  t.after(() => w.close());
+  const agent = await w.principalFor(["slates:read", "slates:write"]);
+  const on = (id, extra) => { const made = structuredClone(w.slate("demo").nodes[1]); return { options: { ...made.options, id, name: id, ...extra }, relationships: { associations: [] } }; };
+  const page = { v: 1, preset: "custom", w: 800, h: 800, unit: "px", name: "P" };
+  w.slate("demo").nodes.push(on("words", { text: "On it", xPos: 4100, yPos: 4100, pageId: "page" }), on("page", { text: "", xPos: 4000, yPos: 4000, width: 800, height: 800, page }), on("free", { text: "Beside it", xPos: 100, yPos: 4100 }));
+  const at = () => ["page", "words", "free"].map((id) => w.slate("demo").nodes.find((n) => n.options.id === id).options.xPos);
+  const plan = [change("page", { x: 5000, backgroundColor: "#ffcc00" }), change("words", { x: 5200 }), change("free", { x: 900 })];
+  const made = await edit(w, agent, plan);
+  await byAda(w, "page", { backgroundColor: "#00aa55" });
+  const { body } = await decide(w, person(), { decision: "keep", actionId: made.body.suggestion.actionId });
+  assert.deepEqual(body.refused.map(({ reason }) => reason), [COLORED, COLORED]);
+  assert.deepEqual(at(), [4000, 4100, 900], "the page and its note stand as they stood; what is on no page lands");
+  // a color of the note alone is no move: it lands though the page stays
+  const again = await edit(w, agent, [change("page", { x: 6000, backgroundColor: "#ffcc00" }), change("words", { borderColor: "#123456" })]);
+  await byAda(w, "page", { backgroundColor: "#0055aa" });
+  assert.equal((await decide(w, person(), { decision: "keep", actionId: again.body.suggestion.actionId })).body.refused.length, 1);
+  assert.equal(w.slate("demo").nodes.find((n) => n.options.id === "words").options.borderColor, "#123456");
+  // nobody changed the page: it goes with its note
+  const whole = await edit(w, agent, plan);
+  assert.equal((await decide(w, person(), { decision: "keep", actionId: whole.body.suggestion.actionId })).body.refused.length, 0);
+  assert.deepEqual(at(), [5000, 5200, 900]);
+});
+
+test("a plain color and a gradient are one thing: an agent's gradient never covers a color a person chose since, nor its color a person's gradient", async (t) => {
+  const gradient = { type: "linear", angle: 0, stops: [{ offset: 0, color: "#ffffff" }, { offset: 1, color: "#00aa55" }] };
+  for (const [what, agents, persons, refused] of [
+    ["gradient over a newer color", { fillGradient: gradient }, { backgroundColor: "#00aa55" }, [COLORED]],
+    ["color over a newer gradient", { backgroundColor: "#ffcc00" }, { fillGradient: gradient }, [COLORED]],
+    ["gradient, and the border by hand", { fillGradient: gradient }, { borderColor: "#00aa55" }, []],
+    ["gradient, nothing by hand", { fillGradient: gradient }, {}, []],
+  ]) {
+    const w = world();
+    t.after(() => w.close());
+    const agent = await w.principalFor(["slates:read", "slates:write"]);
+    const made = await edit(w, agent, [change("second", agents)]);
+    await byAda(w, "second", persons);
+    const { body } = await decide(w, person(), { decision: "keep", actionId: made.body.suggestion.actionId });
+    assert.deepEqual(body.refused.map(({ reason }) => reason), refused, what);
+  }
+  // another agent's plain color, kept: a gradient made before it still lands
+  const w = world();
+  t.after(() => w.close());
+  const agent = await w.principalFor(["slates:read", "slates:write"]);
+  const [plain, faded] = [await edit(w, agent, [change("second", { backgroundColor: "#ffcc00" })]), await edit(w, await w.principalFor(["slates:read", "slates:write"]), [change("second", { fillGradient: gradient })])];
+  for (const made of [plain, faded]) assert.deepEqual((await decide(w, person(), { decision: "keep", actionId: made.body.suggestion.actionId })).body.refused, []);
+});
+
+test("a Keep while the slate is changed at the same moment says so in a person's words", async (t) => {
+  const w = world();
+  t.after(() => w.close());
+  const made = await edit(w, await w.principalFor(["slates:read", "slates:write"]), [change("second", { text: "Sharper" })]);
+  const save = w.saveCore.save;
+  w.saveCore.save = async (...input) => { w.saveCore.save = save; await byAda(w, "welcome", { xPos: 5 }); return save(...input); };
+  await assert.rejects(decide(w, person(), { decision: "keep", actionId: made.body.suggestion.actionId }), (error) => {
+    assert.deepEqual([error.status, error.code, error.message], [409, "slate_changed", "Somebody changed the slate at the same moment. Nothing is lost: press again."]);
+    return true;
+  });
+  assert.equal((await decide(w, person(), { decision: "keep", actionId: made.body.suggestion.actionId })).body.kept.length, 1);
+});
+
 test("two pages keep the same change at the same moment: it is saved once, and neither reads words meant for tools; what only one of them picked is said to be there still", async (t) => {
   const w = world();
   t.after(() => w.close());
