@@ -108,7 +108,7 @@ export const ACCOUNT_DATA = Object.freeze({
   slateWalkthroughAudio: row('a walkthrough\'s sound', ['walkthroughId'], goes('web/app/server/walkthroughs/meteor.js', 'store.removeAccount(userId)')),
   slateAttestations: row('a signed-off version of a slate, and who signed', ['signer.userId'], stays('a signed record others check; the slate\'s content in it goes with the slate')),
   attestationKeys: row('this server\'s signing keys', [], nobody()),
-  slatePresentations: row('presentations they made', ['userId', 'sourceOwnerId'], goes(LISTENER.accountRows, 'SlatePresentations.removeAsync(owner)')),
+  slatePresentations: row('presentations they made', ['userId', 'sourceOwnerId'], goes(LISTENER.accountRows, 'removePresentations(owner)')),
   slatePresentationConversations: row('the chat that made a presentation', ['userId'], goes(LISTENER.accountRows, 'SlatePresentationConversations.removeAsync(owner)')),
   featuredSlates: row('slates once shown to everyone', [], stays('public when it was written; nothing writes it any more')),
   archivedSlates: row('copies of slates once archived, with their owner\'s name and address', ['userId', 'archivedBy'], ownRows()),

@@ -5,16 +5,18 @@ import { finishSnapshot, ownedSnapshotKey } from '../web/app/server/common/prese
 const base = 'https://assets.example.invalid/assets'
 const key = '2026/11/18/present_V1_run2.png'
 
-test('cleanup accepts only this presentation and exact stored generation on its asset origin', () => {
-  assert.equal(ownedSnapshotKey(base + '/' + key, base + '/', 'V1', 'run2'), key)
-  for (const [url, id, generation] of [
-    [base + '/' + key, 'V2', 'run2'],
-    [base + '/' + key, 'V1', 'run1'],
-    [base + '/' + key, 'V1'],
-    [base + '/' + key + '?cache=1', 'V1', 'run2'],
-    [base + '/other/' + key, 'V1', 'run2'],
-    ['https://elsewhere.example.invalid/' + key, 'V1', 'run2'],
-  ]) assert.equal(ownedSnapshotKey(url, base, id, generation), null)
+// Restated: the generation is not asked for any more. A version whose look changed has a new generation while it still shows
+// the picture before.
+test('cleanup accepts only this presentation\'s own picture, of whichever generation, on its asset origin', () => {
+  assert.equal(ownedSnapshotKey(base + '/' + key, base + '/', 'V1'), key)
+  for (const [url, id] of [
+    [base + '/' + key, 'V2'],
+    [base + '/' + key, 'V'],
+    [base + '/2026/11/18/present_V1_two_run2.png', 'V1'],
+    [base + '/' + key + '?cache=1', 'V1'],
+    [base + '/other/' + key, 'V1'],
+    ['https://elsewhere.example.invalid/' + key, 'V1'],
+  ]) assert.equal(ownedSnapshotKey(url, base, id), null)
   for (const legacy of ['present_V1.png', '2026/09/12/present_V1.png']) {
     assert.equal(ownedSnapshotKey(base + '/' + legacy, base, 'V1'), legacy)
   }

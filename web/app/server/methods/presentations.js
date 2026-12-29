@@ -15,8 +15,10 @@ import { generateImagesFor } from './stabilityai'
 import { agentPicturesRefusal, refuseAgentPictures } from '../classroom/outside-search-meteor.js'
 import { fetchPublicImage } from '../common/safe-fetch.mjs'
 import { Random } from 'meteor/random'
-import { deleteStoredFile, storeFile, storedFileBase } from '../common/fileStore'
-import { finishSnapshot, ownedSnapshotKey } from '../common/presentationSnapshot.mjs'
+import { storeFile, storedFileBase } from '../common/fileStore'
+import { queuePreviews, removePreviewNow } from '../upload-removal'
+import { previewKeyOf, withdrawPresentation } from './presentation-removal'
+import { finishSnapshot } from '../common/presentationSnapshot.mjs'
 import { DEFAULT_PRESET_QUERY, currentLogo, defaultPreset } from '../../imports/api/common/brandSettings.mjs'
 import { shownContainerStyle } from '../../imports/api/common/slateBackground.mjs'
 import { barColors } from '../../imports/api/common/team-style.mjs'
@@ -574,6 +576,7 @@ method[CONSTANTS.methods.presentations.forPlayer] = async ({
  */
 async function renderShareCard(presentationId, generation, { look = null, rawSVG = null } = {}, replaces = null) {
   try {
+    if (replaces?.url) await previewGoes(presentationId, replaces.url)
     const card = look ? await ogCardReady({ direction: look.direction, style: look.style, fetchImage: (url) => fetchPublicImage(url, { maxBytes: MAX_PICTURE_BYTES, timeoutMs: 4000 }) }) : null
     if (!card && !rawSVG) return
     let kept = false
@@ -592,35 +595,35 @@ async function renderShareCard(presentationId, generation, { look = null, rawSVG
         kept = changed > 0
         return changed
       },
-      (url) => discardSnapshot({ _id: presentationId, snapshotGeneration: generation }, url)
+      (url) => discardSnapshot(presentationId, url)
     )
-    if (kept && replaces?.url) await discardSnapshot({ _id: presentationId, snapshotGeneration: replaces.generation }, replaces.url)
+    if (kept && replaces?.url) await discardSnapshot(presentationId, replaces.url)
   } catch {
     console.warn('Unable to finish a presentation snapshot')
   }
 }
 
-async function discardSnapshot(presentation, url) {
-  const key = ownedSnapshotKey(url, storedFileBase(), presentation._id, presentation.snapshotGeneration)
+// A preview about to be taken off its presentation: written down first, so it goes even when this server stops in between.
+// (an hour on it is looked at: one that is still shown then stays)
+async function previewGoes(presentationId, url) {
+  const key = previewKeyOf(url, presentationId)
+  if (key) await queuePreviews([key], { waitMs: 60 * 60 * 1000 }).catch(() => console.warn('Unable to queue a presentation snapshot'))
+}
+
+async function discardSnapshot(presentationId, url) {
+  const key = previewKeyOf(url, presentationId)
   if (!key) return
   // A previously remixed presentation may still use the same image.
   if (await SlatePresentations.findOneAsync({ isPublished: true, imageUrl: url }, { fields: { _id: 1 } })) return
-  try {
-    await deleteStoredFile(key)
-  } catch {
-    // Viewer access is independent of the storage provider's availability.
-    console.warn('Unable to remove a withdrawn presentation snapshot from storage')
-  }
+  await removePreviewNow(key)
 }
 
 async function withdrawVersion(query) {
+  const shown = await SlatePresentations.findOneAsync(query, { fields: { imageUrl: 1 } })
+  if (shown?.imageUrl) await previewGoes(shown._id, shown.imageUrl)
   // Atomically detach the image and invalidate every outstanding renderer for this version.
-  const previous = await SlatePresentations.rawCollection().findOneAndUpdate(
-    query,
-    { $unset: { isPublished: '', publishedFor: '', publishedAt: '', snapshotGeneration: '', imageUrl: '', imageWidth: '', imageHeight: '' } },
-    { returnDocument: 'before', includeResultMetadata: false }
-  )
-  if (previous?.imageUrl) await discardSnapshot(previous, previous.imageUrl)
+  const previous = await withdrawPresentation(query)
+  if (previous?.imageUrl) await discardSnapshot(previous._id, previous.imageUrl)
 }
 
 /** Every published deck of these slates (by share id) comes down with its picture, whoever published it: they go with an ended class. */
@@ -841,6 +844,7 @@ async function publishOnce(user, {
   const latest = await SlatePresentations.findOneAsync({ _id: presentation._id }, { fields: { viewpoints: 1, deck: 1 } }) ?? presentation
   const steps = Array.isArray(viewpoints) ? heldSteps(latest, viewpoints) : viewpoints
 
+  if (presentation.imageUrl) await previewGoes(presentation._id, presentation.imageUrl)
   // The new version goes up in one write, and only then does the one before come down: whoever opens the link in between, or
   // after a stop in between, gets the whole new one (PUBLISHED_ORDER).
   const up = await SlatePresentations.updateAsync(
@@ -885,7 +889,7 @@ async function publishOnce(user, {
   try {
     await withdrawReplaced(slateShareId, (userId) => canEditSlate(userId, slateOf))
     // the picture this version had, from when it was published before
-    if (presentation.imageUrl) await discardSnapshot(presentation, presentation.imageUrl)
+    if (presentation.imageUrl) await discardSnapshot(presentation._id, presentation.imageUrl)
   } catch {
     console.warn('Unable to take down the version of a presentation published before')
   }

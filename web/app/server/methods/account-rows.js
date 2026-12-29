@@ -9,9 +9,9 @@ import {
   SlateApiTokens,
   SlateOperationRuns,
   SlatePresentationConversations,
-  SlatePresentations,
 } from '../../imports/api/common/models'
 import { JoinedSlates } from './joined-slates'
+import { removePresentations } from './presentation-removal'
 import { removePasskeysOf } from '../passkeys/meteor'
 import { removalHooks } from '../removal-hooks.mjs'
 import { namedAccess } from '../sharing/named-access-meteor'
@@ -24,8 +24,8 @@ export async function removeAccountRows(userId, how = {}) {
   await namedAccess.accountGone(userId)
   await SlateApiTokens.removeAsync(owner)
   await SlateOperationRuns.removeAsync(owner)
-  // every presentation they made (a deck keeps a copy of the slate and its pictures) and its chat
-  await SlatePresentations.removeAsync(owner)
+  // every presentation they made (a deck keeps a copy of the slate and its pictures) with its preview picture, and its chat
+  await removePresentations(owner)
   await SlatePresentationConversations.removeAsync(owner)
   // their own AI connections, keys and choices
   await ProviderKeys.removeAsync({ ownerType: 'user', ownerId: userId })

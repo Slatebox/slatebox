@@ -13,6 +13,7 @@ import { adoptGuestLearning } from '../learn/adopt-guest'
 import { automatedFromHeaders, stepSource } from '../../imports/api/common/growth.mjs'
 import { Meteor } from 'meteor/meteor'
 import { Email } from 'meteor/email'
+import { removePresentations } from './presentation-removal'
 import { refundBalance } from './wallet'
 import { removeAccountAfterRefund } from '../wallet-stripe.mjs'
 import { endProForRemoval, PRO_END_FAILED } from './pro'
@@ -52,7 +53,6 @@ import {
   SlateAccess,
   SlateApiTokens,
   SlateOperationRuns,
-  SlatePresentations,
   SlatePresentationConversations,
   Audit,
   LoginLinks,
@@ -703,8 +703,8 @@ method[CONSTANTS.methods.users.delete] = async function removeOwnAccount() {
   // each recorded as deleted for good first: a page still open never makes one again
   await deleteSlatesForGood(owner)
   await SlateSnapshots.removeAsync(owner)
-  // every presentation they made (a deck keeps a copy of the slate and its pictures) and its chat
-  await SlatePresentations.removeAsync(owner)
+  // every presentation they made (a deck keeps a copy of the slate and its pictures) with its preview picture, and its chat
+  await removePresentations(owner)
   await SlatePresentationConversations.removeAsync(owner)
   // their projects by the project rule (others' slates go back to them), and their shares in others
   await projectsCore.personGone(user._id)

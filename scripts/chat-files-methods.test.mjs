@@ -39,6 +39,7 @@ meteor.mock('server/methods/ai/ai-settings', {
   hosted: true, isServerAdmin: async () => false, setAISettingsAudit() {}, surfaceOffFor: async () => off, auxCredential: async () => null, aiSettings: { setRouteSource() {}, setKeySource() {} }, guardedFetch: async () => { throw new Error('no network in this test') },
 })
 meteor.mock('server/common/fileStore', {
+  listPreviews: async () => [],
   storedFileBase: () => 'https://files.example.com', isStoredFileKey: () => true, storedFileKey: (url) => (String(url).startsWith('https://files.example.com/') ? url.slice(26) : null), storedFileCdn: () => null,
   storeFile: async ({ key, body }) => { store.set(key, body); return `https://files.example.com/${key}` }, storeExport: async () => {}, storeImage: async () => {}, storeSharedFile: async () => {},
   newUploadKey: (userId, ext) => uploadKey(userId, 'P'.repeat(17), ext), deleteStoredFile: async (key) => { store.delete(key) }, listUploadsOf: async () => [], listUploadFolder: async () => [],

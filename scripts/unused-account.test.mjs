@@ -16,7 +16,7 @@ meteor.mock('server/integrations/meteor', { removeIntegrationsOfAccount: nothing
 let meanwhile = nothing // what happens elsewhere between the check and the account's own delete
 meteor.mock('server/methods/account-rows', { removeAccountRows: async (id) => meanwhile(id) })
 meteor.mock('server/growth/meteor', { forgetGrowthOf: nothing })
-meteor.mock('server/upload-removal', { releaseUploadsOfSlates: nothing, removeUploadsOfAccount: nothing })
+meteor.mock('server/upload-removal', { releaseUploadsOfSlates: nothing, removeUploadsOfAccount: nothing, queuePreviews: nothing, removePreviewNow: nothing })
 meteor.mock('server/agents/suggestions-removal', { removeSuggestionsOfSlates: nothing, removeSuggestionsOfSlateIds: nothing })
 meteor.mock('server/projects/meteor', { projectsCore: { personLeftTeam: nothing, personGone: nothing, teamAskedAgain: nothing, adminAskedAgain: nothing } })
 meteor.mock('server/trash/meteor', { purgeTrashOf: nothing, handOverTrash: nothing })

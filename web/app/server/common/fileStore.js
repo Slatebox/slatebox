@@ -7,7 +7,7 @@ import { Meteor } from 'meteor/meteor'
 import { MongoInternals } from 'meteor/mongo'
 import { Random } from 'meteor/random'
 import { dateFolder, uploadKey } from './upload-keys.mjs'
-import { accountFileKeyFor, bucketUploadsOf } from './upload-removal.mjs'
+import { accountFileKeyFor, bucketUploadsOf, dayFoldersBetween } from './upload-removal.mjs'
 import { cdnDistributionOf } from './cdn-invalidation.mjs'
 import { createCloudFrontInvalidation, deleteS3Object, listS3Keys, openS3Object, putS3Object, readS3Object, s3ObjectExists } from './s3Utils'
 import { EXPORT_KIND, baseType, storedDisposition, isSharedFileKey } from './stored-file-headers.mjs'
@@ -159,6 +159,19 @@ export async function listUploadFolder(folder) {
   if (typeof folder !== 'string' || !/^\d{4}\/\d{2}\/\d{2}$/.test(folder)) return []
   if (inBucket()) return listS3Keys(`${folder}/u_`)
   const rows = await databaseFiles().find({ filename: new RegExp(`^${folder}/u_`) }, { projection: { filename: 1 } }).toArray()
+  return [...new Set(rows.map((row) => row.filename))]
+}
+
+// The keys of every stored preview picture of a presentation (<day>/present_...), for the daily look (upload-removal.mjs
+// createPreviewLook). A bucket is listed day by day, one after another; the database by the names it keeps.
+export async function listPreviews() {
+  if (inBucket()) {
+    const keys = []
+    // eslint-disable-next-line no-await-in-loop -- thousands of folders at once would throttle the bucket
+    for (const folder of dayFoldersBetween(FIRST_UPLOAD_DAY, Date.now(), dateFolder)) keys.push(...await listS3Keys(`${folder}/present_`))
+    return keys
+  }
+  const rows = await databaseFiles().find({ filename: /^\d{4}\/\d{2}\/\d{2}\/present_/ }, { projection: { filename: 1 } }).toArray()
   return [...new Set(rows.map((row) => row.filename))]
 }
 

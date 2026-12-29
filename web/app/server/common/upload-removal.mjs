@@ -23,6 +23,10 @@
 //     is deleted for good its suggestions go with it, and the file is due after the same three days as the
 //     slate's other pictures, or on its own date when that comes first. In the trash nothing changes.
 //
+// The preview picture of a published presentation (<YYYY>/<MM>/<DD>/present_<its id>_<generation>.png) names the
+// presentation, not the person, so nothing above finds it: whatever takes a presentation away, or draws its picture anew,
+// queues it (previews), and createPreviewLook counts those without a presentation.
+//
 // The orphan sweep (createOrphanSweep) finds photos stored before the suggestion path queued them:
 // it lists the stored photos, keeps every one a document names, and only reports the rest unless
 // asked to apply, when it queues them (the grace period and the reference check still run first).
@@ -68,6 +72,11 @@ export function accountFileKeyFor(key, userId) {
   const m = ACCOUNT_FILE.exec(key)
   return m && (m[1] ?? m[2]) === userId ? key : null
 }
+
+// A Random.id() presentation's preview, and what stands behind its id: a generation, or (long ago) a time.
+const PREVIEW_FILE = new RegExp(`^\\d{4}/\\d{2}/\\d{2}/present_(${ID})(?:_[A-Za-z0-9]{1,40})?\\.png$`)
+/** The id of the presentation whose preview picture the key names, else null. */
+export const previewOf = (key) => (typeof key === 'string' ? PREVIEW_FILE.exec(key)?.[1] ?? null : null)
 
 function textOf(value) {
   if (value === undefined || value === null) return ''
@@ -308,6 +317,15 @@ export function createUploadRemoval({ queue, files, isUsed, ready = async () => 
     if (slateIds.length) await queue.sooner(slateIds, dueAt)
   }
 
+  /**
+   * Preview pictures whose presentation goes or is drawn anew: removed on the next run, or on the first one after waitMs,
+   * unless a published presentation shows them then (isUsed).
+   */
+  async function previews(keys, { waitMs = 0 } = {}) {
+    const dueAt = now() + waitMs
+    await putAll([...new Set(keys)].map((key) => ({ _id: `preview:${key}`, kind: 'file', key, dueAt, attempts: 0 })))
+  }
+
   /** An account was removed: its uploads are removed on the next run (run it at once with sweep()). */
   async function accountRemoved({ userId, createdAt }) {
     if (typeof userId !== 'string' || !userId) return
@@ -432,7 +450,7 @@ export function createUploadRemoval({ queue, files, isUsed, ready = async () => 
     return { claimed: items.length }
   }
 
-  return { released, gone, accountRemoved, sweep }
+  return { released, gone, previews, accountRemoved, sweep }
 }
 
 // ---- the orphan sweep ------------------------------------------------------------------------
@@ -489,4 +507,38 @@ export function createOrphanSweep({ listFolder, isUsed, release, queued = async 
     return report
   }
   return { run }
+}
+
+// ---- the look for previews without a presentation ----------------------------------------------
+
+/** How old a preview must be before it is counted: past any that is being drawn or taken down now. */
+export const PREVIEW_MIN_AGE_MS = 2 * DAY_MS
+
+/**
+ * Preview pictures without a presentation. Writes numbers only,
+ * never a key, and removes nothing unless `remove` says so.
+ * @param deps.listPreviews () -> the keys of the stored previews
+ * @param deps.existing     (ids) -> Set of those a presentation still has
+ * @param deps.queue        (keys) -> queued for removal (createUploadRemoval previews)
+ * @param deps.remove       () -> whether they are to be removed: off unless whoever runs the server turned it on
+ */
+export function createPreviewLook({ listPreviews, existing, queue, remove = () => false, now = Date.now, log = () => {}, limit = 5000, page = 1000 }) {
+  return async function look() {
+    const before = now() - PREVIEW_MIN_AGE_MS
+    // (the day folder is the server's own day: PREVIEW_MIN_AGE_MS is far more than the hours between two)
+    const old = (await listPreviews()).filter((key) => previewOf(key) && Date.parse(`${key.slice(0, 10).replace(/\//g, '-')}T00:00:00Z`) < before)
+    const ids = [...new Set(old.map(previewOf))]
+    const there = new Set()
+    // eslint-disable-next-line no-await-in-loop -- one page after another keeps each query small
+    for (let i = 0; i < ids.length; i += page) for (const id of await existing(ids.slice(i, i + page))) there.add(id)
+    const left = old.filter((key) => !there.has(previewOf(key)))
+    const report = { previews: old.length, withoutPresentation: left.length, queued: 0 }
+    if (remove() === true && left.length) {
+      const batch = left.slice(0, limit)
+      await queue(batch)
+      report.queued = batch.length
+    }
+    log('previews without a presentation', report)
+    return report
+  }
 }

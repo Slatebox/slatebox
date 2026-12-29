@@ -24,7 +24,7 @@ meteor.mock('server/audit/recorder', { audit: { record: async (row) => { audited
 meteor.mock('server/audit/meteor', { personLabel: () => 'Person' })
 meteor.mock('server/integrations/meteor', { removeIntegrationsOfAccount: noop })
 meteor.mock('server/methods/account-rows', { removeAccountRows: async (id) => { gone.push(id) } })
-meteor.mock('server/upload-removal', { releaseUploadsOfSlates: noop, removeUploadsOfAccount: noop })
+meteor.mock('server/upload-removal', { releaseUploadsOfSlates: noop, removeUploadsOfAccount: noop, queuePreviews: noop, removePreviewNow: noop })
 meteor.mock('server/agents/suggestions-removal', { removeSuggestionsOfSlates: noop, removeSuggestionsOfSlateIds: noop })
 meteor.mock('server/projects/meteor', { projectsCore: { personLeftTeam: noop, personGone: noop, teamAskedAgain: noop, adminAskedAgain: async (orgId) => { asked.push([orgId, await meteor.db.permissions.countDocuments({ orgId, claimId: 'admin' })]) } } })
 meteor.mock('server/trash/meteor', { purgeTrashOf: noop, handOverTrash: async (...args) => { handed.push(args) } })

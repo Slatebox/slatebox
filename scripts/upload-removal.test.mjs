@@ -733,7 +733,7 @@ test("every account removal removes the account's tokens, presentations, AI keys
   const rows = app("server/methods/account-rows.js");
   for (const line of [
     "await JoinedSlates.removeAsync(userId)", "await SlateApiTokens.removeAsync(owner)", "await SlateOperationRuns.removeAsync(owner)",
-    "await SlatePresentations.removeAsync(owner)", "await SlatePresentationConversations.removeAsync(owner)",
+    "await removePresentations(owner)", "await SlatePresentationConversations.removeAsync(owner)",
     "await ProviderKeys.removeAsync({ ownerType: 'user', ownerId: userId })", "await AIChoices.removeAsync({ _id: 'user:' + userId })",
     "await removePasskeysOf(userId)",
   ]) assert.ok(rows.includes(line), line);
@@ -752,7 +752,7 @@ test("every account removal removes the account's tokens, presentations, AI keys
   assert.doesNotMatch(org, /removeAccountRows\(/);
   // users.delete keeps its own list: every presentation, not only a workshop's
   const users = app("server/methods/users.js");
-  assert.ok(users.includes("await SlatePresentations.removeAsync(owner)"));
+  assert.ok(users.includes("await removePresentations(owner)"));
   assert.ok(users.includes("await SlatePresentationConversations.removeAsync(owner)"));
 });
 
@@ -1248,7 +1248,9 @@ test("the backfill stamps every unstamped document and names a collection that f
   // the Meteor side: the check by fileKeys, the sweep gated on the backfill, the writes wrapped first thing
   const glue = app("server/upload-removal.js");
   assert.doesNotMatch(glue, /find\(\{\}|everyDocument|referencedKeys/);
-  assert.match(glue, /isUsed: fileKeyReferences\.isUsed,\n  ready: fileKeysReady,/);
+  // Restated: a presentation's preview picture is asked for by its address (scripts/presentation-goes.test.mjs), every other file here.
+  assert.match(glue, /\n  isUsed,\n  ready: fileKeysReady,/);
+  assert.match(glue, /const used = others\.size \? await fileKeyReferences\.isUsed\(others\) : new Set\(\)/);
   // only the long-address handler comes before them (long-address-meteor.js): it writes nothing
   assert.match(app("server/main.js"), /^import \{ Meteor \} from 'meteor\/meteor'\n((\/\/.*\n)*import '\.\/long-address-meteor'\n)?(\/\/.*\n)*import '\.\/file-keys-writes'\n/);
   assert.match(app("server/file-keys-writes.js"), /installFileKeysWrites\(MongoInternals\.NpmModules\.mongodb\.module\.Collection\.prototype\)/);

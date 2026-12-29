@@ -6,13 +6,13 @@ import { Meteor } from 'meteor/meteor'
 import { Mongo, MongoInternals } from 'meteor/mongo'
 import { singleton } from './singleton'
 import CONSTANTS from '../imports/api/common/constants'
-import { AgentSuggestions, Slates, SystemSettings } from '../imports/api/common/models'
-import { createOrphanSweep, createUploadRemoval, uploadKeysIn, uploadKeysOfSlates, uploadKeysOfTrash } from './common/upload-removal.mjs'
+import { AgentSuggestions, SlatePresentations, Slates, SystemSettings } from '../imports/api/common/models'
+import { createOrphanSweep, createPreviewLook, createUploadRemoval, previewOf, uploadKeysIn, uploadKeysOfSlates, uploadKeysOfTrash } from './common/upload-removal.mjs'
 import { createFileKeyReferences, FILE_KEYS_001, FILE_KEYS_INDEX, isReference, NOT_REFERENCES } from './common/file-keys.mjs'
 import { ensureIndexes } from './indexes/ensure.mjs'
 import { stampFileKeys } from './file-keys-writes'
 import { dateFolder } from './common/upload-keys.mjs'
-import { deleteStoredFile, listUploadFolder, listUploadsOf, storedFileCdn } from './common/fileStore'
+import { deleteStoredFile, listPreviews, listUploadFolder, listUploadsOf, storedFileBase, storedFileCdn } from './common/fileStore'
 import { createCdnInvalidator } from './common/cdn-invalidation.mjs'
 import { isInstanceAdmin } from './permissions'
 import { accountLeft, accountPartDone } from './removal-hooks.mjs'
@@ -90,10 +90,25 @@ if (Meteor.settings.aws?.imageBucket) {
   log(cdnConfig ? 'CDN invalidation on' : 'CDN invalidation off (no aws.cloudFrontDistributionId); cached copies expire within a day', {})
 }
 
+// The preview pictures a published presentation shows (its own, or one it was copied with long ago), by their address.
+async function previewsShown(keys) {
+  const base = storedFileBase()
+  const rows = await SlatePresentations.rawCollection().find({ isPublished: true, imageUrl: { $in: keys.map((key) => `${base}/${key}`) } }, { projection: { imageUrl: 1 } }).toArray()
+  return rows.map((row) => row.imageUrl.slice(base.length + 1))
+}
+
+// Previews are asked for by their address, every other file by the reference check.
+async function isUsed(keys) {
+  const previews = [...keys].filter(previewOf)
+  const others = previews.length ? new Set([...keys].filter((key) => !previewOf(key))) : keys
+  const used = others.size ? await fileKeyReferences.isUsed(others) : new Set()
+  return previews.length ? new Set([...used, ...await previewsShown(previews)]) : used
+}
+
 export const uploadRemoval = createUploadRemoval({
   queue,
   files: { listUploadsOf, remove: (key) => deleteStoredFile(key) },
-  isUsed: fileKeyReferences.isUsed,
+  isUsed,
   ready: fileKeysReady,
   cdn,
   log,
@@ -138,6 +153,19 @@ export async function removeUploadNow(key) {
     log('could not remove an upload now', { name: error?.name })
   }
   await releaseUploads([key])
+}
+
+/** Preview pictures of presentations that go, or are drawn anew (upload-removal.mjs previews). Throws when they could not be queued. */
+export const queuePreviews = (keys, options) => (keys?.length ? uploadRemoval.previews(keys, options) : Promise.resolve())
+
+/** One preview picture nothing shows any more: gone at once, the CDN's copy too; queued when the store did not answer. Never throws. */
+export async function removePreviewNow(key) {
+  try {
+    if (await deleteStoredFile(key) !== false) await cdn?.invalidate([key])
+  } catch (error) {
+    log('could not remove a preview now', { name: error?.name })
+    await queuePreviews([key]).catch((failed) => log('could not queue a preview', { name: failed?.name }))
+  }
 }
 
 /** The files documents show (what is removed with an account). Never throws. */
@@ -228,6 +256,15 @@ const orphanSweep = createOrphanSweep({
 })
 let sweepingOrphans = null
 
+// The previews without a presentation: counted, and removed only where settings.uploads.removeOldPreviews is true.
+const previewLook = createPreviewLook({
+  listPreviews,
+  existing: async (ids) => (await SlatePresentations.rawCollection().find({ _id: { $in: ids } }, { projection: { _id: 1 } }).toArray()).map((row) => row._id),
+  queue: (keys) => queuePreviews(keys),
+  remove: () => Meteor.settings.uploads?.removeOldPreviews === true,
+  log,
+})
+
 Meteor.methods({
   /**
    * The orphan photo sweep, for a server administrator: { apply, since } (since: a date, the first
@@ -251,4 +288,6 @@ Meteor.methods({
 // The queue's index is declared in server/indexes/sweeps.mjs. The hourly sweep runs on one server (singleton).
 Meteor.startup(() => {
   singleton('uploads.removal', 60 * 60 * 1000, sweepSoon, { firstAfterMs: 2 * 60 * 1000 })
+  // once a day: it lists a folder of the store for every day there is
+  singleton('uploads.previews', 24 * 60 * 60 * 1000, () => previewLook().catch((error) => log('the look for previews failed', { name: error?.name })), { firstAfterMs: 15 * 60 * 1000 })
 })
