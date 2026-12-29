@@ -179,10 +179,10 @@ export function composed(steps, nodes, screen) {
     if (!lit || !step.box || size(notes) >= SMALL) return null
     const on = all.filter((note) => letters(note.text) && !away.has(note.id) && holds(step.box, note.box))
     if (2 * on.filter(({ id }) => lit.has(id)).length > on.length) return null
-    const shown = (note, least = 0) => steps.some((other, i) => i !== k && !other.lift && other.box && !hiddenIn(other).has(note.id) && holds(other.box, note.box) && size([{ ...note, box: other.box }]) >= least)
+    const elsewhere = (note, least = 0) => steps.some((other, i) => i !== k && !other.lift && other.box && !hiddenIn(other).has(note.id) && holds(other.box, note.box) && size([{ ...note, box: other.box }]) >= least)
     const wide = things(notes).filter((one) => size(one.notes) < SMALL).flatMap((one) => one.notes), rest = notes.filter((note) => !wide.includes(note))
-    if (!said(rest) || !wide.every((note) => shown(note))) return null
-    const stops = stopsOf(rest, screen, 1), full = stops.filter((some) => said(some) >= ALONE || !some.filter(({ text }) => letters(text)).every((note) => shown(note, SMALL)))
+    if (!said(rest) || !wide.every((note) => elsewhere(note))) return null
+    const stops = stopsOf(rest, screen, 1), full = stops.filter((some) => said(some) >= ALONE || !some.filter(({ text }) => letters(text)).every((note) => elsewhere(note, SMALL)))
     return stops.every((some) => size(some) >= SMALL) ? (full.length ? full : stops) : null
   }
   /** One stop of step k: these notes, whole and as large as goes; what the picture's edge would cut is away. */
