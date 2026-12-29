@@ -53,19 +53,20 @@ function question(board, text) {
     if (!lines.length) return { reply: 'This board has no rules yet. Say “Let ' + board.lanes[1]?.label + ' hold 2” to add one.' }
     return { reply: 'How this board behaves:\n' + lines.map(line => '• ' + line).join('\n') }
   }
-  const m = /^why\s+(?:can(?:'|’|no)?t|won(?:'|’)t|doesn(?:'|’)t)\s+(?:i|we|it)\s+(?:move|drag|put)\s+(.+?)(?:\s+(?:to|into|in)\s+(.+?))?\??$/i.exec(text)
+  const m = /^why\s+(?:can(?:'|’|no)?t|won(?:'|’)t|doesn(?:'|’)t)\s+(?:i|we|it)\s+(?:move|drag|put)\s+(.+?)\??$/i.exec(text)
   if (!m || !rulebookLoaded()) return null
   const refs = workshopReferences(board)
-  const card = refs.cards.attempt(m[1])
+  // A card's own name may hold a "to" or an "in" ("Add prices in euros"): the words part where both sides are on the board.
+  const parts = [...m[1].matchAll(/\s+(?:to|into|in)\s+/gi)].map(cut => [refs.cards.attempt(m[1].slice(0, cut.index)), refs.lanes.attempt(m[1].slice(cut.index + cut[0].length))])
+  const [card, to] = parts.find(([a, b]) => a && b) ?? [refs.cards.attempt(m[1])]
   if (!card) return null
-  const lanes = m[2] ? [refs.lanes.attempt(m[2])].filter(Boolean) : board.lanes.filter(lane => lane.id !== card.laneId)
-  if (!lanes.length) return null
+  const lanes = to ? [to] : board.lanes.filter(lane => lane.id !== card.laneId)
   const answers = lanes.map(lane => {
     const verdict = rulebook().move(board, { id: card.id }, { id: lane.id })
-    if (!('refused' in verdict)) return m[2] ? card.label + ' can move to ' + lane.label + '.' : null
+    if (!('refused' in verdict)) return to ? card.label + ' can move to ' + lane.label + '.' : null
     const { sentence, set, nearest } = verdict.refused
     const who = set ? (set.via === 'preset' ? ' That rule came with the board.' : ' ' + set.by + ' set that rule' + (day(set.at) ? ' on ' + day(set.at) : '') + '.') : ''
-    return sentence + who + (nearest && m[2] ? ' ' + card.label + ' can go to ' + nearest + ' instead.' : '')
+    return sentence + who + (nearest && to ? ' ' + card.label + ' can go to ' + nearest + ' instead.' : '')
   }).filter(Boolean)
   return { reply: answers.length ? answers.join('\n') : card.label + ' can move to any column.' }
 }

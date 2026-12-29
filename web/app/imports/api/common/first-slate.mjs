@@ -458,10 +458,10 @@ export function firstTextPlan(input) {
   const read = resolveFirstText(input)
   const creationBrief = tidy(input)
   if (read.route === 'keyword' && read.items) {
-    // the roadmap of their items: the first is Now, the next three Next (it holds 3), the rest Later
+    // the roadmap of their items: the first is Now, the next two Next (it holds 3, and one place stays free for the first drag), the rest Later
     const plan = clone(PLANS[read.plan])
     const [now, ...rest] = read.items
-    plan.board.cards = [...cards('now', now), ...cards('next', ...rest.slice(0, 3)), ...cards('later', ...rest.slice(3))]
+    plan.board.cards = [...cards('now', now), ...cards('next', ...rest.slice(0, 2)), ...cards('later', ...rest.slice(2))]
     plan.starters = [edit('Add Faster search to Now', 'Faster search'), ...(rest[0] ? [edit('Move ' + rest[0] + ' to Now', rest[0])] : []), ADD_TEAM]
     return { ...plan, key: read.key, route: read.route, job: read.job, with: read.with, title: read.title, creationBrief }
   }

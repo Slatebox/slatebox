@@ -2,6 +2,8 @@
 // rule is seen at work. The library page, its card, its link picture and the copy it opens all show this board
 // (library.mjs catalogSample). A new board, and one added from the chat, starts nearly empty and never wears a story
 // (the engine's catalogPreset).
+// No column arrives full: the first card somebody drags must find room, and the limit speaks when they fill it
+// (first-drag.test.mjs asks each board's own rules).
 //
 // `lanes`: columns renamed, by id. `outcomes`: what a map's step says when one stands there. `cards`: [column id, words, more?], in the order they stand. `say`: what a person would
 // say to this very board; component-stories.test.mjs says each of them to it.
@@ -12,7 +14,7 @@ export const COMPONENT_STORIES = Object.freeze({
     title: 'Website team, this week',
     cards: [
       ['todo', 'Shrink the home page pictures'], ['todo', 'Add prices in euros'], ['todo', 'Fix the footer links on phones'],
-      ['doing', 'Rebuild the sign-up form'], ['doing', 'Move the blog to the new design'], ['doing', 'Test checkout on a slow phone'],
+      ['doing', 'Rebuild the sign-up form'], ['doing', 'Move the blog to the new design'],
       ['review', 'Friendlier “not found” page'], ['done', 'Update the cookie notice'], ['done', 'Renew the certificate'],
       ['wont', 'Autoplay video on the home page'],
     ],
@@ -21,7 +23,7 @@ export const COMPONENT_STORIES = Object.freeze({
   retro: {
     title: 'Retro: the spring release',
     cards: [
-      ['well', 'Release notes went out the same day'], ['well', 'New teammates paired from day one'], ['well', 'No late nights before launch'],
+      ['well', 'Release notes went out the same day'], ['well', 'No late nights before launch'],
       ['change', 'Tests take 40 minutes'], ['change', 'Two planning meetings on one day'],
       ['try', 'Split the slow tests in two'], ['try', 'One demo for both teams'],
     ],
@@ -71,19 +73,19 @@ export const COMPONENT_STORIES = Object.freeze({
   'now-next-later': {
     title: 'Mobile team: what comes first',
     cards: [['now', 'Sign in with a passkey'], ['now', 'Fix the crash on older phones'], ['next', 'Work without a connection'], ['next', 'Share a file from any screen'],
-      ['next', 'Bigger text in lists'], ['later', 'A tablet layout'], ['later', 'Widgets for the home screen']],
+      ['later', 'Bigger text in lists'], ['later', 'A tablet layout'], ['later', 'Widgets for the home screen']],
     say: [['Move a card', 'Move Work without a connection to Now'], ['Add a card', 'Add a card called Quieter notifications to Later'], ['Limit a column', 'Let Now hold 2'], ['Rename a column', 'Rename Later to Not this year']],
   },
   'must-should-could': {
     title: 'Booking page, first version',
-    cards: [['must', 'Pick a day and a time'], ['must', 'Pay by card'], ['must', 'A confirmation by email'], ['should', 'Move a booking yourself'], ['should', 'Reminder the day before'],
+    cards: [['must', 'Pick a day and a time'], ['must', 'Pay by card'], ['should', 'Move a booking yourself'], ['should', 'Reminder the day before'],
       ['could', 'Pick your room'], ['wont', 'Gift cards']],
     say: [['Move a card', 'Move Reminder the day before to Could'], ['Add a card', 'Add a card called Book for a group to Should'], ['Limit a column', 'Let Should hold 3'], ['Rename a column', 'Rename Could to If there is time']],
   },
   triage: {
     title: 'Support desk, Monday morning',
     cards: [['new', 'Export stops at 1,000 rows'], ['new', 'Wrong total on an invoice'], ['new', 'How do I add a teammate?'],
-      ['today', 'Sign-in email never arrives'], ['today', 'Search is slow since Friday'], ['today', 'Refund for a double charge'],
+      ['today', 'Sign-in email never arrives'], ['today', 'Refund for a double charge'],
       ['waiting', 'Blurry logo, screenshot asked for'], ['done', 'Password reset link fixed']],
     say: [['Move a card', 'Move Refund for a double charge to Done'], ['Add a card', 'Add a card called Cannot change my email to New'], ['Limit a column', 'Let Waiting hold 5'], ['Rename a column', 'Rename Waiting to Waiting for the customer']],
   },

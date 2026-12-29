@@ -28,15 +28,15 @@ test('(a) "X: a, b, c" naming a roadmap is the roadmap of a, b and c, never the 
   assert.equal(plan.title, 'A roadmap for Q1')
   assert.equal(plan.board.preset, 'now-next-later')
   assert.deepEqual(plan.board.cards, [
-    { lane: 'now', label: 'research' }, { lane: 'next', label: 'design' }, { lane: 'next', label: 'build' }, { lane: 'next', label: 'launch' },
+    { lane: 'now', label: 'research' }, { lane: 'next', label: 'design' }, { lane: 'next', label: 'build' }, { lane: 'later', label: 'launch' },
   ])
   // no card carries the heading, and no note tells how to use the board (owner 2026-12-27), so none calls their items examples
   assert.ok(plan.board.cards.every((card) => !card.label.includes(':')))
   assert.equal(plan.note, undefined)
   assert.ok(plan.starters.some((starter) => starter.text === 'Move design to Now'))
-  // Next holds 3: a longer list spills into Later
+  // Next holds 3 and opens with 2, so the first card somebody drags there finds room (first-drag.test.mjs): the rest is in Later
   const long = firstTextPlan('Roadmap: research, design, build, test, launch, measure')
-  assert.deepEqual(long.board.cards.map((card) => card.lane), ['now', 'next', 'next', 'next', 'later', 'later'])
+  assert.deepEqual(long.board.cards.map((card) => card.lane), ['now', 'next', 'next', 'later', 'later', 'later'])
   // a roadmap with no heading is talked through, never a board of its commas
   assert.equal(textRoute('Roadmap for Q1 with research, design, build and launch'), 'talk')
   assert.equal(generic(resolveFirstText('Roadmap for Q1 with research, design, build and launch')), false)

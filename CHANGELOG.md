@@ -32,6 +32,9 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - The lines inside a framed drawing show as soon as you keep it, not only once the slate is opened again.
 - What you send on the start page no longer stands in the box a second time once your slate opens.
 - Slatebox no longer takes a city or a technology in your sentence for the name of a website.
+- **The first card you drag finds room.** Five example boards in the library, and a roadmap made from your own list, opened with a column
+  already full, so the first move was refused. Each now has a free place there, and a full column still says why it takes no more. Asking
+  why a card can't move also works when the card's name has a "to" or an "in" in it.
 
 ### Security
 
