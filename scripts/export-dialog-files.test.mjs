@@ -8,6 +8,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
+import { none } from './dom-assert.mjs'
 
 const appRequire = createRequire(new URL('../web/app/package.json', import.meta.url))
 const sharp = appRequire('sharp')
@@ -165,7 +166,7 @@ test('what a file changed is cleared as soon as another file is made', async () 
     await click(d.q('[data-export-pptx]'))
     assert.match(d.q('[data-export-made]')?.textContent ?? '', /Saved the PowerPoint file.*Paper grain is left out/)
     await make(d)
-    assert.equal(d.q('[data-export-made]'), null, name)
+    none(d.q('[data-export-made]'), name)
     await d.done()
   }
 })
