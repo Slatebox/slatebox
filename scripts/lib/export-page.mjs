@@ -24,6 +24,7 @@ import { getDefaultStore } from 'jotai'
 import { Slate, Slatebox } from 'slateboxjs'
 import { attachWorkshop } from 'slateboxjs/workshops/model'
 import 'slateboxjs/workshops/behaviour'
+import { fontSheet } from '${APP}/imports/api/client/hostFonts.mjs'
 import { currentSlate } from '${UI}/jotai/atoms.js'
 import SlateExport from '${UI}/components/slate/SlateExport.jsx'
 import { placeDrawer } from '${UI}/components/slate/placeDraw.js'
@@ -35,6 +36,9 @@ import { loadLift } from '${UI}/components/presentations/liftLoader.mjs'
 import { publishedLook } from '${UI}/components/presentations/libraryPlay.mjs'
 import { previewFrame } from '${UI}/components/presentations/previewFrame.mjs'
 import FollowPresentation from '${UI}/components/presentations/FollowPresentation.jsx'
+
+// (by name: the app's package says its modules do nothing by themselves, so a bare import of this one is left out of the bundle)
+if (!globalThis.SLATEBOX_FONTS || !fontSheet('Bebas Neue')) throw new Error('the page has no fonts of the app')
 
 // slate: a stored one; boards: { id: { workshop, origin, drawn } }, saved as they are now; row: its talk, as presentations.forPlayer has it
 window.openSlate = async ({ slate: stored, boards, row }) => {
@@ -84,10 +88,10 @@ window.playTalk = async ({ row, step }) => {
 }
 window.isReady = true
 `
-const PAGE = `<!doctype html><html><head><meta charset="utf-8"><link rel="icon" href="data:,"><style>html,body{margin:0;background:#fff}#slate{width:900px;height:600px}#stage{position:fixed;inset:0;overflow:clip}#stage:empty{display:none}</style>
+const PAGE = `<!doctype html><html><head><meta charset="utf-8"><link rel="icon" href="data:,"><link rel="stylesheet" href="/fonts/fonts.css"><style>html,body{margin:0;background:#fff}#slate{width:900px;height:600px}#stage{position:fixed;inset:0;overflow:clip}#stage:empty{display:none}</style>
 <script>window.Meteor = { settings: { public: { env: 'cloud', solids: { on: true } } }, userId: () => null, user: () => null, callAsync: async (name) => (name === 'presentations.forPlayer' ? { presentations: window.row ? [window.row] : [], presentation: null } : null) }</script></head>
 <body><div id="slate"></div><div id="dialog"></div><div id="stage"></div><script type="module" src="/entry.js"></script></body></html>`
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm' }
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.woff2': 'font/woff2' }
 
 /** → { page(): a tab with window.openSlate, window.follow and window.playTalk, errors, graphics: the renderer's name, close() } */
 export async function openExportPage() {
@@ -101,8 +105,8 @@ export async function openExportPage() {
   const server = createServer((req, res) => {
     const path = decodeURIComponent(new URL(req.url, 'http://x').pathname)
     if (path === '/') { res.writeHead(200, { 'content-type': 'text/html' }); res.end(PAGE); return }
-    // (3D's worker and its kernel are the committed ones, at the page's own addresses)
-    const root = path.startsWith('/solid/') ? join(APP, 'public') : work, file = join(root, path)
+    // (3D's worker and its kernel are the committed ones, at the page's own addresses, and so are the fonts: none is asked of another host)
+    const root = /^\/(solid|fonts)\//.test(path) ? join(APP, 'public') : work, file = join(root, path)
     if (!file.startsWith(root) || !existsSync(file)) { res.writeHead(404); res.end(); return }
     res.writeHead(200, { 'content-type': TYPES[extname(file)] || 'application/octet-stream' })
     res.end(readFileSync(file))

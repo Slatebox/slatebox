@@ -10,6 +10,7 @@
 // All free, on every plan, with nothing added to the picture but, under a step that shows found pictures, their credit (creditedPage.mjs).
 import { withNativeInk } from '../../common/canvasTheme.mjs'
 import { fillGround, slatePictures, slatePng } from '../../common/slatePicture.mjs'
+import { lettersIn } from '../../common/slateLetters.mjs'
 import { lightPicture } from '../../common/smallPictures.mjs'
 import { wordsOnPage } from '../../../api/common/export-words.mjs'
 import { picturesToPptx } from '../../../api/common/export-pptx.mjs'
@@ -112,6 +113,7 @@ export const pageScale = (page) => {
  * between two of them and no other. wait: slatePictures's, for who waits for it. says: the pages without their words, or ''.
  */
 export async function slatePdfBytes(engine, { layout = 'fit', paper = 'letter', title = '', nodes = null, onPage = null, wait = null } = {}) {
+  await lettersIn(engine, nodes && new Set(nodes))
   const bounds = contentBounds(engine, nodes)
   if (!bounds) throw new Error('This slate has nothing to export yet.')
   const { pages, trueSize } = slatePages(bounds, { layout, paper })
@@ -204,6 +206,7 @@ async function wordsPng({ lines, size, leading, width, height }) {
 // (smallPictures.mjs), for a file that takes both kinds. words: the file's (pageWords.mjs fileWords), for a PDF: there a step's own words stand over its page too, and it is framed below them.
 async function deckPictures(engine, steps, onPage, { light = true, wait = null, words = null } = {}) {
   if (!steps.length) throw new Error('This slate has no presentation yet. Press Present to make one.')
+  await lettersIn(engine)
   const bounds = contentBounds(engine)
   const all = engine?.nodes?.allNodes ?? []
   const pictures = []

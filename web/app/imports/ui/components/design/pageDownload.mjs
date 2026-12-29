@@ -3,8 +3,7 @@
 import { slatePictures, slatePng } from '../../common/slatePicture.mjs'
 import { saveFile } from '../slate/slatePdf.js'
 import { fileWords } from './pageWords.mjs'
-import { loadSlateFaces } from '../presentations/slateFaces.mjs'
-import { fontsSettled } from '../../../api/common/settled-sizes.mjs'
+import { lettersIn } from '../../common/slateLetters.mjs'
 import { PAGE_FORMATS, fileNameOf, pagePixels, pagePoints, pageScale } from '../../../api/common/design/page-file.mjs'
 
 const FAILED = 'The picture could not be drawn. Try again.'
@@ -27,21 +26,12 @@ async function drawn(engine, page, { format, twice, pictures, onDrawing }) {
   return { blob: out, width, height }
 }
 
-const LETTERS_MS = 12000
-/** The fonts of these pages here and their lines broken in them: pressed while one was on its way, a page came out in another font, its words past its edge. */
-async function lettersIn(engine, pages) {
-  const ids = new Set(pages.flatMap((page) => [page.id, ...page.parts.map((part) => part.id)]))
-  const nodes = (engine.nodes?.allNodes ?? []).filter((node) => ids.has(node?.options?.id)).map(({ options }) => ({ options }))
-  await loadSlateFaces({ nodes }, { timeoutMs: LETTERS_MS })
-  await fontsSettled()
-}
-
 /** pages: readPages'; save(bytes, name, type): where each file goes. wait: slatePictures's, for who waits for it. → { files, missing, says } missing: photos that could not be read; says: the pages without their words, or ''. */
 export async function downloadPages(engine, pages, { format = 'png', twice = false, slateName = '', onPage = null, save = saveFile, wait = null } = {}) {
   const pictures = slatePictures({ pages: pages.length > 1, wait })
   const { type } = PAGE_FORMATS.find((one) => one.id === format)
   const sheets = [], words = format === 'pdf' ? fileWords(engine) : null
-  await lettersIn(engine, pages)
+  await lettersIn(engine, new Set(pages.flatMap((page) => [page.id, ...page.parts.map((part) => part.id)])))
   for (const [i, page] of pages.entries()) {
     onPage?.(i + 1, pages.length)
     let svg = ''

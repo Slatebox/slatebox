@@ -194,3 +194,22 @@ test('every file of a talk shows the credit of the pictures on a step under it, 
   assert.ok(read > 0, 'a step with pictures has words of its own')
   assert.deepEqual(site.errors, [])
 })
+
+test('a file asked for while its fonts are still on their way has the words it has once they are here', { skip, timeout: 120000 }, async (t) => {
+  // (the styles' own fonts are the page's, fonts.css, and written into every picture; any other is asked for as its note is drawn)
+  const made = talk(FOUND.article, 'editorial')
+  for (const { options } of made.slate.nodes) if (options.id === 'n0') options.fontFamily = 'Bebas Neue'
+  const tab = await site.page()
+  t.after(() => tab.context().close())
+  let held = 0
+  await tab.route('**/fonts/lib/**', async (route) => { held += 1; await new Promise((go) => setTimeout(go, 3000)); await route.continue() })
+  await tab.evaluate((all) => window.openSlate(all), { slate: made.slate, boards: {}, row: made.row })
+  const draw = async () => Promise.all((await tab.evaluate(() => window.pictures.steps())).map((text) => raw(Buffer.from(text, 'base64'))))
+  const early = await draw(), asked = held
+  await tab.waitForTimeout(8000)
+  const late = await draw()
+  assert.ok(asked > 0, 'its font was asked for')
+  assert.equal(early.length, made.deck.steps.length)
+  const off = early.map((page, i) => { let most = 0, changed = 0; page.data.forEach((value, k) => { const by = Math.abs(value - late[i].data[k]); if (by > 2) changed += 1; if (by > most) most = by }); return { most, changed } })
+  assert.ok(off.every(({ most, changed }, i) => most <= 96 && changed < early[i].data.length * 0.01), JSON.stringify(off))
+})
