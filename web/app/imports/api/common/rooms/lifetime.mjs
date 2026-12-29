@@ -19,6 +19,8 @@ export const SESSION_GRACE_MS = 10 * 60 * 1000
 export const MAX_ROOM_MS = 12 * 60 * 60 * 1000
 export const IDLE_ROOM_MS = 2 * 60 * 60 * 1000
 export const KEEP_AFTER_END_MS = 24 * 60 * 60 * 1000
+// A classroom room's own row, which holds nothing of the seats: long enough for the sweep to find the room again.
+export const KEEP_CLASS_ROOM_MS = 60 * 60 * 1000
 export const DEFAULT_MAX_SEATS = 500
 export const MAX_SEATS = 2000
 export const ROOM_USES = Object.freeze(['presentation', 'workshop'])

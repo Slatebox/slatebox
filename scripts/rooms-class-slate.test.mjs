@@ -178,6 +178,46 @@ test('a server that stops between the end of a room and its data, and a slate th
   assert.equal(await left(blind.roomId), 0)
 })
 
+const later = async (ms, fn) => { const real = Date.now; Date.now = () => real() + ms; try { return await quiet(fn) } finally { Date.now = real } }
+test('an end cut short, and an answer or a question that was on its way: the room is still there to find them by, and the sweep clears once more', async () => {
+  const opened = await DOORS['the store itself']('teacher', { shareId: 's-lesson', settings: { freeText: true } }), { roomId } = opened.room
+  await rooms.join(await ways(opened))
+  await rooms.end(roomId, 'teacher')
+  const row = await db.rooms.findOne({ _id: roomId })
+  assert.equal(row.expiresAt.getTime() - row.endedAt, 60 * 60 * 1000, 'the row, which holds none of their words, stays an hour')
+  // written after the clearing, by requests that had read the room before
+  const late = { roomId, expiresAt: new Date(Date.now() + 36 * 60 * 60 * 1000) }
+  await db.roomResponses.insertOne({ _id: 'late', ...late }); await db.roomQuestions.insertOne({ _id: 'late', text: 'Why?', status: 'pending', ...late })
+  await quiet(() => rooms.sweep())
+  assert.equal(await left(roomId), 0)
+  await db.roomResponses.insertOne({ _id: 'later', ...late })
+  await later(61_000, () => rooms.sweep())
+  assert.equal(await left(roomId), 0, 'a sweep right after the end is not the last one')
+  assert.equal((await db.rooms.findOne({ _id: roomId })).classAsked, true, 'then it is done with')
+  // the row's own time comes, and MongoDB takes what is left by its date: cut short before the clearing, their data has the end as its date
+  const cut = await DOORS['the store itself']('teacher', { shareId: 's-unit' })
+  await rooms.join(await ways(cut))
+  const real = db.roomSeats.deleteMany
+  db.roomSeats.deleteMany = async () => { throw new Error('stopped') }
+  try { await assert.rejects(rooms.end(cut.room.roomId, 'teacher'), /stopped/) } finally { db.roomSeats.deleteMany = real }
+  assert.ok((await db.roomSeats.findOne({ roomId: cut.room.roomId })).expiresAt <= Date.now())
+})
+
+test('a name typed, or a question shown, in the very moment a room is marked goes at the next sweep; what the teacher chose to show stays', async () => {
+  const room = await unmarked('lesson'), { token, seat } = await rooms.join({ code: room.code, k: room.k, nickname: 'Maya' })
+  const { id: chosen } = await rooms.ask(room.roomId, token, 'Shown by the teacher?')
+  await quiet(() => rooms.sweep())
+  await rooms.moderateQuestion(room.roomId, 'teacher', chosen, 'shown')
+  await db.roomSeats.updateOne({ _id: seat._id }, { $set: { nickname: 'Maya Rivera' } }) // (rename and ask, which had read the room before)
+  await db.roomQuestions.insertOne({ _id: 'late', roomId: room.roomId, text: 'Why?', status: 'shown', votes: 0, voters: [], at: Date.now() })
+  await quiet(() => rooms.sweep())
+  assert.ok(isGeneratedNickname((await db.roomSeats.findOne({ _id: seat._id })).nickname))
+  assert.deepEqual([(await db.roomQuestions.findOne({ _id: 'late' })).status, (await db.roomQuestions.findOne({ _id: chosen })).status], ['pending', 'shown'])
+  const { rev } = await db.rooms.findOne({ _id: room.roomId })
+  await quiet(() => rooms.sweep())
+  assert.equal((await db.rooms.findOne({ _id: room.roomId })).rev, rev, 'and then it is left alone')
+})
+
 test('every room is opened by the one store that asks, and the server gives it the rule', () => {
   const root = new URL('../', import.meta.url), found = { opens: [], writes: [], stores: [] }
   for (const dir of ['web/app/server', 'web/app/imports', 'enterprise']) for (const name of readdirSync(new URL(dir, root), { recursive: true })) {

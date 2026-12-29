@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { createRooms, responseId, tallyId } from '../web/app/server/rooms/core.mjs'
 import { createRoomFeeds, pollWatch } from '../web/app/server/rooms/feed.mjs'
 import { createRoomLimits } from '../web/app/imports/api/common/rooms/limits.mjs'
-import { KEEP_AFTER_END_MS, LEASE_MS, SESSION_GRACE_MS } from '../web/app/imports/api/common/rooms/lifetime.mjs'
+import { KEEP_AFTER_END_MS, KEEP_CLASS_ROOM_MS, LEASE_MS, SESSION_GRACE_MS } from '../web/app/imports/api/common/rooms/lifetime.mjs'
 import { createAppRegistry } from '../web/app/server/actions/index.mjs'
 import { principalFromUser } from '../web/app/server/actions/principal.mjs'
 import { API_TOKEN_SCOPES } from '../web/app/server/api-token-core.mjs'
@@ -253,7 +253,7 @@ test('TTL: every record carries expiresAt; ending moves it to a day after; class
   assert.equal((await k.rooms.ask(kid.room.roomId, seat.token, 'Why?')).status, 'pending')
   await k.rooms.end(kid.room.roomId, HOST)
   for (const name of ['seats', 'responses', 'tallies', 'questions']) assert.equal(k.collections[name].docs.size, 0, name)
-  assert.equal(k.collections.rooms.docs.get(kid.room.roomId).expiresAt.getTime(), k.clock.t)
+  assert.equal(k.collections.rooms.docs.get(kid.room.roomId).expiresAt.getTime(), k.clock.t + KEEP_CLASS_ROOM_MS, 'its row, without a word of theirs, an hour more: the sweep looks once more')
 })
 
 test('lifetime: a room following a live session ends 10 minutes after its lease lapses; others after 2 idle hours', async () => {

@@ -26,7 +26,7 @@ import { canMoveQuestion, cleanQuestion, initialQuestionStatus, questionVisible 
 import { isReaction } from '../../imports/api/common/rooms/reactions.mjs'
 import { createRoomLimits } from '../../imports/api/common/rooms/limits.mjs'
 import { renewSeatToken, signSeatToken, verifySeatToken } from '../../imports/api/common/rooms/token.mjs'
-import { LEASE_MS, MAX_ROOM_MS, KEEP_AFTER_END_MS, dataExpiresAt, generatedNickname, isGeneratedNickname, roomEnded, roomSettings, seatNickname } from '../../imports/api/common/rooms/lifetime.mjs'
+import { LEASE_MS, MAX_ROOM_MS, KEEP_AFTER_END_MS, KEEP_CLASS_ROOM_MS, dataExpiresAt, generatedNickname, isGeneratedNickname, roomEnded, roomSettings, seatNickname } from '../../imports/api/common/rooms/lifetime.mjs'
 import { plainWords } from '../../imports/api/common/private-ideas.mjs'
 
 export class RoomError extends Error {
@@ -52,6 +52,8 @@ const CODE_TRIES = 6
 const QUESTIONS_IN_VIEW = 50
 // A reveal's claim lapses after this, so a reveal that died mid-save does not hold the activity for good.
 export const REVEAL_CLAIM_MS = 30 * 1000
+// No request that read a room before it ended is still writing after this.
+const LAST_WRITE_MS = 60 * 1000
 export const ROOM_MODES = Object.freeze(['present', 'workshop'])
 
 const LIVE_STATUSES = ['open', 'locked']
@@ -521,20 +523,24 @@ export function createRooms({
 
   const clearRoom = (roomId) => Promise.all([seats, responses, tallies, questions].map((c) => c.deleteMany({ roomId })))
 
-  /** Ends a room: no more answers, no codes. Its data goes a day later, or at once in classroom mode. */
+  /**
+   * Ends a room: no more answers, no codes. Its data goes a day later, or at once in classroom mode, where only the room's row stays a
+   * while: the sweep finds the room by it and clears once more what was on its way (settleEnded).
+   */
   async function endRoom(room, reason = 'host') {
     const t = at()
     const classroom = room.classroom === true || (await onClassSlate(room.slateId))
-    const until = expiry(dataExpiresAt(t, { classroom }))
     const ended = docOf(await rooms.findOneAndUpdate(
       { _id: room._id, status: { $ne: 'ended' } },
-      { $set: { status: 'ended', endedAt: t, endReason: reason, updatedAt: t, expiresAt: until, ...(classroom && { classroom }) }, $unset: { live: '', codeHash: '', linkSecretHash: '' }, $inc: { rev: 1 } },
+      { $set: { status: 'ended', endedAt: t, endReason: reason, updatedAt: t, expiresAt: expiry(t + (classroom ? KEEP_CLASS_ROOM_MS : KEEP_AFTER_END_MS)), ...(classroom && { classroom }) }, $unset: { live: '', codeHash: '', linkSecretHash: '' }, $inc: { rev: 1 } },
       { returnDocument: 'after', includeResultMetadata: false },
     ))
     if (!ended) return null
+    // their date first, in classroom mode too: MongoDB takes them by it should this server stop before it clears them
+    const until = expiry(dataExpiresAt(t, { classroom: ended.classroom === true }))
+    await Promise.all([seats, responses, tallies, questions].map((c) => c.updateMany({ roomId: room._id }, { $set: { expiresAt: until } })))
     if (ended.classroom === true) await clearRoom(room._id)
-    else await Promise.all([seats, responses, tallies, questions].map((c) => c.updateMany({ roomId: room._id }, { $set: { expiresAt: until } })))
-    await rooms.updateOne({ _id: room._id }, { $set: { classAsked: true } })
+    else await rooms.updateOne({ _id: room._id }, { $set: { classAsked: true } })
     return ended
   }
 
@@ -828,35 +834,44 @@ export function createRooms({
   /**
    * A live room whose slate is a class's now, and which is not in classroom mode: the slate came into the class since, or the
    * room is an older one. From now on it is: typed names give way to made-up ones, and questions shown
-   * without the host's look wait for it.
+   * without the host's look wait for it. The next sweep looks once more (settleAgain), for what a phone sent in that very moment.
    */
   async function settleClass(room) {
-    if (room.classroom === true || !(await onClassSlate(room.slateId))) return room
+    const again = room.settleAgain === true
+    if (!again && (room.classroom === true || !(await onClassSlate(room.slateId)))) return room
     const cover = async () => {
       for (const seat of await seats.find({ roomId: room._id, nickname: { $ne: null } }, { projection: { nickname: 1 } }).toArray())
         if (!isGeneratedNickname(seat.nickname)) await seats.updateOne({ _id: seat._id }, { $set: { nickname: generatedNickname() } })
-      if (room.settings?.moderated === false) await questions.updateMany({ roomId: room._id, status: 'shown' }, { $set: { status: 'pending' } })
+      // (one the host has moved, they have looked at)
+      await questions.updateMany({ roomId: room._id, status: 'shown', movedAt: { $exists: false } }, { $set: { status: 'pending' } })
     }
     // before, so that one stopped half way is done again; and after, for what came in meanwhile
     await cover()
+    const change = again
+      ? { $unset: { settleAgain: '' }, $set: { updatedAt: at() } }
+      : { $set: { classroom: true, 'settings.classroom': true, 'settings.moderated': true, 'settings.freeText': false, settleAgain: true, updatedAt: at() } }
     const after = docOf(await rooms.findOneAndUpdate(
       { _id: room._id, live: true },
-      { $set: { classroom: true, 'settings.classroom': true, 'settings.moderated': true, 'settings.freeText': false, updatedAt: at() }, $inc: { rev: 1, questionRev: 1 } },
+      { ...change, $inc: { rev: 1, questionRev: 1 } },
       { returnDocument: 'after', includeResultMetadata: false },
     ))
-    await cover()
+    if (!again) await cover()
     return after || room
   }
 
-  /** Ended rooms not done with yet: a class's lose their data now, not a day later. One that fails is tried again at the next sweep. */
+  /**
+   * Ended rooms not done with yet: a class's lose their data now, and once more when no request from before the end
+   * can still be writing. One that fails is tried again at the next sweep.
+   */
   async function settleEnded(orElse) {
     if (!ofClass) return
     const settle = async (room) => {
       const classroom = room.classroom === true || (await onClassSlate(room.slateId))
       if (classroom) await clearRoom(room._id)
-      await rooms.updateOne({ _id: room._id }, { $set: { classAsked: true, ...(classroom && { classroom }) } })
+      const done = !classroom || at() - room.endedAt >= LAST_WRITE_MS
+      if (done || room.classroom !== classroom) await rooms.updateOne({ _id: room._id }, { $set: { ...(done && { classAsked: true }), ...(classroom && { classroom }) } })
     }
-    for (const room of await rooms.find({ status: 'ended', classAsked: { $ne: true } }, { projection: { slateId: 1, classroom: 1 } }).toArray()) await settle(room).catch(orElse(null))
+    for (const room of await rooms.find({ status: 'ended', classAsked: { $ne: true } }, { projection: { slateId: 1, classroom: 1, endedAt: 1 } }).toArray()) await settle(room).catch(orElse(null))
   }
 
   /**
