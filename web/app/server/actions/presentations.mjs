@@ -437,6 +437,8 @@ async function makeDeck(principal, input, { deps, mode, now }) {
   } catch (error) {
     if (error?.error === 'slate-denied') throw problem(403, 'forbidden', 'You need edit access to this slate to present it.')
     if (error?.error === 'sign_in') throw problem(401, 'sign_in', 'Sign in to present this slate.')
+    // (it was planned and could not be saved: the sentence is written for the person, and says what it cost)
+    if (error?.error === 'presentation-not-saved' && error.reason) throw problem(503, 'presentation_not_saved', error.reason)
     if (error?.error === 'invalid-presentation-plan') throw problem(409, 'conflict', 'There is nothing on this slate to present yet.', source?.shareId ? { details: { shareId: source.shareId, url: source.url } } : undefined)
     throw error
   }

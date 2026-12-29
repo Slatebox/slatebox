@@ -138,6 +138,16 @@ test('the Present button\'s rule: someone who may not edit cannot, a token witho
   assert.deepEqual(asked, [])
 })
 
+test('a presentation that was planned and could not be saved says so, with what it cost, and any other fault of the server stays undescribed', async () => {
+  const words = 'Slatebox could not save this presentation. Try again. Nothing was charged.'
+  const failing = (error) => { const { registry, agent } = world({ createPresentation: async () => { throw error } }); return registry.run(agent('ana'), 'presentations.create', { shareId: 'mine' }) }
+  // (as methods/presentations.js analyzePresentation throws it: a Meteor.Error, whose message carries its code in brackets)
+  await assert.rejects(failing(Object.assign(new Error(`${words} [presentation-not-saved]`), { errorType: 'Meteor.Error', error: 'presentation-not-saved', reason: words })),
+    (error) => error.status === 503 && error.code === 'presentation_not_saved' && error.message === words)
+  await assert.rejects(failing(Object.assign(new Error('E11000 duplicate key slatePresentations'), { code: 11000 })),
+    (error) => error.status === 500 && error.message === 'The request could not be completed.')
+})
+
 test('input is checked: a known style, a palette only with a style, a brief within the limit; an empty slate is refused', async () => {
   const { registry, agent, asked } = world()
   await assert.rejects(registry.run(agent('ana'), 'presentations.create', { shareId: 'mine', style: 'disco' }), { code: 'invalid_request' })

@@ -20,11 +20,11 @@ export async function askImageService({ endpoint, apiKey, prompts, width, height
   } catch (error) {
     throw new ImageConnectionError(error.name === 'AbortError' ? 'The image service did not answer in time.' : 'Slatebox could not reach the image service.', { outage: true })
   }
-  // The response carries the images as base64: only its outcome is logged.
-  const said = typeof json?.message === 'string' && json.message ? json.message.slice(0, 300) : null
-  console.log('stability answered', { status: response.status, images: json?.artifacts?.length ?? 0, message: said }) // eslint-disable-line no-console
+  // The response carries the images as base64, and its message may repeat the person's words: only its outcome and its code are logged.
+  const why = reasonIn(json)
+  console.log('stability answered', { status: response.status, images: json?.artifacts?.length ?? 0, code: why.code }) // eslint-disable-line no-console
   // {"id":"...","message":"Invalid prompts detected","name":"invalid_prompts"}
-  if (response.ok === false) throw refusesRequest(response.status, json) ? new ImageConnectionError(said || 'The image service did not take this request.', { refused: true, billed: false, ...reasonIn(json) }) : new ImageConnectionError(`The image service answered HTTP ${response.status}.`, { outage: true, billed: false, ...reasonIn(json) })
+  if (response.ok === false) throw refusesRequest(response.status, json) ? new ImageConnectionError('The image service did not take this request.', { refused: true, billed: false, ...why }) : new ImageConnectionError(`The image service answered HTTP ${response.status}.`, { outage: true, billed: false, ...why })
   // each: { base64, finishReason: 'SUCCESS' | 'CONTENT_FILTERED' | 'ERROR' }. A filtered one is there, and blurred.
   const all = (Array.isArray(json?.artifacts) ? json.artifacts : []).filter((one) => typeof one?.base64 === 'string' && one.base64)
   const good = all.find((one) => !one.finishReason || one.finishReason === 'SUCCESS')

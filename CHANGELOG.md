@@ -34,6 +34,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
   couldn't make isn't one of the build's revisions.
 - **When a picture can't be made, you read why in plain words.** Either the words were refused, and you can say it another way, or pictures
   aren't available right now. With a model of your own or your team's, it is named, and you read who can check it and where.
+  A presentation that couldn't be saved says so too, and that it cost you nothing.
 
 ### Fixed
 

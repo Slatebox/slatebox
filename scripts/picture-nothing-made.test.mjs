@@ -52,6 +52,8 @@ await import('../web/app/server/methods/stabilityai.js')
 const { deckPictures } = await import('../web/app/server/methods/presentations.js')
 const { createInfographicsService } = await import('../web/app/server/infographics/meteor.js')
 const { Meteor } = await import('meteor/meteor')
+const { askImageService } = await import('../web/app/server/methods/ai/image-service.mjs')
+const { whyNoPicture } = await import('../web/app/server/methods/ai/image-connection.mjs')
 await Meteor.users.insertAsync({ _id: 'u1', emails: [{ address: 'a@example.com', verified: true }] })
 const infographics = createInfographicsService({ storePicture: ({ bytes, ...file }) => storing({ body: bytes, ...file }).then((url) => ({ url, key: 'k' })) })
 
@@ -392,6 +394,16 @@ test('free use: a picture that is no use, or can\'t be stored, takes nothing of 
   service = async () => VIA['the built-in service'].good()
   assert.equal((await DOORS['an infographic']()).got, true)
   assert.ok(w.stores.counters.get(`user:u1:${DAY}`).agentMicros > 0, 'one that is made is counted')
+})
+
+test('the server\'s log says how the built-in service names its reason, never what it said: that may repeat the person\'s words', async (t) => {
+  const written = []
+  for (const how of ['log', 'warn']) t.mock.method(console, how, (...said) => written.push(JSON.stringify(said)))
+  const fetch = async () => json({ name: 'invalid_prompts', message: 'Invalid prompts detected: my secret garden' }, 400)
+  const error = await askImageService({ endpoint: 'https://pictures.invalid', apiKey: 'k', prompts: ['my secret garden'], width: 64, height: 64 }, { fetch }).then(() => null, (one) => one)
+  assert.equal(whyNoPicture(error, 'the service'), "The picture couldn't be made from those words. Say it another way.")
+  assert.ok(written.some((line) => line.includes('invalid_prompts')), written.join('\n'))
+  assert.doesNotMatch(written.join('\n'), /secret garden/)
 })
 
 test('nobody else asks an image service: a new door has to come here', () => {
