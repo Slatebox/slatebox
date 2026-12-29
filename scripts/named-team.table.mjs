@@ -64,7 +64,7 @@ export const OTHERS = Object.freeze([
       agentBoardMoves: 'undo', agentTasks: 'create update', agents: 'control', architecture: 'drill', attestations: 'restoreSecurity', boardSource: 'examples', brand: 'apply',
       canvasConversation: 'designMore designPick designProgress designStop keep land leave pickDrawing redraw unrevise', cards: 'bind sync', chatActions: 'run',
       classes: 'addStudents cards cardsPrinted cardsSafe closeMoved copyForward end removeStudent rotateCode sameAfterAll sameStudent setGroupWork',
-      classroom: 'importClass post sendGrades', collaborators: 'init', comments: 'add remove removeForDeletedNote resolve saveOwn start',
+      classroom: 'importClass notesArrive post sendGrades', collaborators: 'init', comments: 'add remove removeForDeletedNote resolve saveOwn start',
       connectors: 'approve call connect decline disconnect setActing',
       designSwap: 'start stop',
       courses: 'build.answer build.check build.component build.discard build.improve build.keep build.revise build.slates build.talk build.try fromSlate publish rate recallAnswer report resources.add setVisibility unpublish',
@@ -83,7 +83,7 @@ export const OTHERS = Object.freeze([
       rooms: 'ask closeActivity end lock moderateQuestion open openActivity removeAsk removeSeat reveal rotateCode showJoinCard unlock',
       rosters: 'confirmDistricts confirmGone confirmRemoval confirmRenamed putBack sameAfterAll sameStaff', security: 'set',
       shapes: 'apply remove', signoffs: 'request', slateAccess: 'configureLink configureMember linkGate setCopy unlockLink',
-      slates: 'addMedia addPhoto addPicture applyOperations attest createSnapshot delete issueInvite open redo remove revokeInvite saveToCanva scale translate undo update updateSettings workedOn',
+      slates: 'addMedia addPhoto addPicture applyOperations attest createSnapshot delete issueInvite open redo remove revokeInvite saveToCanva scale takeNotes translate undo update updateSettings workedOn',
       smartComponents: 'refine', suggestions: 'decide', team: 'togetherCard', timer: 'set', trail: 'setParent', trash: 'purge restore',
       vanta: 'send', versions: 'restore', votes: 'cast clear reveal start summarize', walkthroughs: 'addAudio delete finish start',
       workshops: 'account laneChat mapChat move openRoom restore saveCanvas setMember undoReleaseMove',
@@ -94,7 +94,7 @@ export const OTHERS = Object.freeze([
   {
     why: 'It makes something new of the person\'s own (a slate, a draft, a message). It lands in the team they are in; nothing there is changed.',
     methods: {
-      canva: 'importDesign', classes: 'create', courses: 'build.start', creativeSlates: 'create createGuest', designDrawings: 'keep',
+      canva: 'importDesign', canvasConversation: 'teamLogo', classes: 'create', courses: 'build.start', creativeSlates: 'create createGuest', designDrawings: 'keep',
       designs: 'start', drawLink: 'keep', drawings: 'create', educatorStart: 'create', firstSlate: 'create open', google: 'importFile',
       infographics: 'create', learn: 'build.propose', library: 'fork saveDraft submit',
       live: 'open zoom.import zoom.prepare', microsoft: 'importFile', miro: 'importBoard', packages: 'import',

@@ -58,6 +58,7 @@ const PLACES = [
       'voice/meteor.js': 'loadUser',
       'enterprise/server/agent-policy/meteor.js': 'orgOf',
       'enterprise/server/live/meteor.js': 'user',
+      'design/meteor.js': 'loadUser',
     },
   },
   {
@@ -119,6 +120,7 @@ const PLACES = [
       'actions/brand.mjs': 'kitFor',
       'actions/growth-prompt.mjs': 'refusal',
       'actions/slate-list.mjs': 'handler',
+      'actions/slate-take-notes.mjs': 'handler', // (slates.notesTo: the slates a name may mean, the team's among them)
       'audit/service.mjs': 'readerScope',
       'business-billing.mjs': 'mayManageBusiness',
       'classroom/outside-search.mjs': 'teamOff',
@@ -180,6 +182,7 @@ const PLACES = [
       'actions/slate-diagram-import.mjs': 'drawOnto',
       'actions/slate-mermaid-import.mjs': 'importNew',
       'actions/slate-security.mjs': 'handler',
+      'design/team-logo.mjs': 'made', // (a copy of the logo, as a photo of the person's own)
       'methods/presentations.js': 'onItsBackground forPlayer',
     },
   },
