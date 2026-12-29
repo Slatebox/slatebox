@@ -51,6 +51,7 @@ test('the record keeps ids only, for at least 90 days, by a TTL index declared w
   assert.equal(DELETED_SLATE_TTL_SECONDS, DELETED_SLATE_DAYS * 86400)
   assert.deepEqual(sweeps.filter(([name]) => name === 'deletedSlates'), [
     ['deletedSlates', { shareId: 1 }, { sparse: true }],
+    ['deletedSlates', { madeBy: 1 }, { sparse: true }],
     ['deletedSlates', { deletedAt: 1 }, { expireAfterSeconds: DELETED_SLATE_TTL_SECONDS }],
   ])
   // holds: by id or by share id, never by a query from a caller

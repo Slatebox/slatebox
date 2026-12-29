@@ -181,6 +181,60 @@ test('a request sent again after that is not done twice, and not answered with o
   assert.equal((await db.slates.findOne({ _id: 'plan' })).creative.revision, 2)
 })
 
+test('a slate made under a key and deleted for good is not made again by the same request, a day later or a month', async () => {
+  await person('ann')
+  const make = async (key = 'once') => { await db.apiIdempotencyRecords.deleteMany({}); return quiet(() => registry.run(agent('ann'), 'slates.create', { kind: 'diagram', brief: 'Quokka report -> Zanzibar response' }, { surface: 'http', idempotencyKey: key })) }
+  const unavailable = (error) => error.status === 410 && error.code === 'slate_unavailable'
+  const { shareId } = (await make()).body
+  await run('ann', 'slates.delete', { shareId })
+  await assert.rejects(make(), unavailable, 'in the trash')
+  await run('ann', 'trash.purge', { shareId })
+  assert.deepEqual(await receipts(), [])
+  await assert.rejects(make(), unavailable, 'gone for good')
+  // a purge done twice (its server stopped part way) forgets nothing
+  const { deletedSlates } = await import('../web/app/server/deleted-slates/meteor.js')
+  await deletedSlates.record(await db.deletedSlates.find({}).toArray())
+  await assert.rejects(make(), unavailable)
+  assert.equal(await db.slates.count({}), 0)
+  assert.doesNotMatch(JSON.stringify(await db.deletedSlates.find({}).toArray()), /once|token-ann|quokka/i, 'neither the key nor a word is kept')
+  assert.ok((await make('another')).body.shareId)
+})
+
+test('an edit saved while its slate is being deleted for good leaves no receipt; one whose slate is there or in the trash does', async () => {
+  await person('ann'); await slate('plan', 'ann'); await slate('waits', 'ann'); await slate('here', 'ann')
+  const { deletedSlates, deleteSlatesForGood } = await import('../web/app/server/deleted-slates/meteor.js')
+  const real = db.slateOperationRuns.insertOne
+  // (what happens to the slate between the save and its receipt)
+  const meanwhile = async (of, happens) => { db.slateOperationRuns.insertOne = async (row) => { await happens(); return real(row) }; try { return await takeAway(of, 'ann') } finally { db.slateOperationRuns.insertOne = real } }
+  saved(await meanwhile('plan', () => deleteSlatesForGood({ _id: 'plan' })))
+  saved(await meanwhile('waits', () => run('ann', 'slates.delete', { shareId: 's-waits' })))
+  saved(await meanwhile('here', async () => {}))
+  assert.deepEqual((await receipts()).map((row) => row.slateId).sort(), ['here', 'waits'])
+  assert.equal(await deletedSlates.holds({ id: 'plan' }), true)
+  // the look itself fails: the edit is saved all the same
+  await slate('two', 'ann')
+  const { findOne } = db.deletedSlates
+  db.deletedSlates.findOne = async () => { throw new Error('away') }
+  try { saved(await meanwhile('two', () => db.slates.deleteOne({ _id: 'two' }))) } finally { db.deletedSlates.findOne = findOne }
+  assert.equal((await receipts({ slateId: 'two' })).length, 1)
+})
+
+test('a slate put back from the trash while the look runs keeps its receipt', async () => {
+  const { createReceiptCheck } = await import('../web/app/server/edit-receipts.mjs')
+  let back = false; const gone = []
+  const look = (returns) => createReceiptCheck({
+    slates: { findOne: async () => (back ? { _id: 'plan' } : null) },
+    trash: { findOne: async () => { back = returns; return null } }, // (asked just after it left the trash)
+    runs: { deleteMany: async (query) => { gone.push(query) } },
+    recorded: async () => false,
+  })
+  assert.equal(await look(true)('plan'), false)
+  assert.deepEqual(gone, [])
+  back = false
+  assert.equal(await look(false)('plan'), true)
+  assert.deepEqual(gone, [{ slateId: 'plan' }])
+})
+
 test('the same for a slate made and a component added; a person\'s Undo of a board\'s change says that it is too late', async () => {
   await person('ann'); await slate('plan', 'ann', { creative: { revision: 1, model: { version: 1, kind: 'workshop', workshop: board() } } })
   const again = (id, input, key) => async () => { await db.apiIdempotencyRecords.deleteMany({}); return quiet(async () => registry.run(agent('ann'), id, typeof input === 'function' ? await input() : input, { surface: 'http', idempotencyKey: key })) }

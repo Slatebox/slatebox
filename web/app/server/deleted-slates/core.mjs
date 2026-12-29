@@ -7,6 +7,8 @@
 //   deleted   deletedSlates: one row per slate, { _id: the slate's id, shareId, deletedAt, projectId }
 //             projectId: the project it was in, only for one everybody there could open (not a school student's). Something
 //             that still speaks of the slate is told to somebody by it (deleted-slates/meteor.js deletedSlate)
+//             madeBy: the id of the receipt it was made with, where a request under a key made it (edit-receipts.mjs
+//             createReceiptId, a hash). The receipt goes with the slate, and the same request never makes it again (madeAndGone)
 //   users     the accounts, for that; without them no projectId is kept
 // Ids only: never a slate's name, owner or content. The rows go by a TTL index on deletedAt
 // (server/indexes/sweeps.mjs).
@@ -88,9 +90,10 @@ export function createDeletedSlates({ deleted, now = Date.now, parts = null, use
     const at = new Date(now())
     const makers = [...new Set(list.filter((row) => idOf(row.projectId)).map((row) => idOf(row.userId)).filter(Boolean))]
     const known = new Set(users && makers.length ? (await users.find({ _id: { $in: makers }, 'classroom.student': { $ne: true } }, { projection: { _id: 1 } }).toArray()).map((one) => one._id) : [])
+    const madeBy = new Map(parts ? (await parts('slateOperationRuns').find({ slateId: { $in: list.map((row) => row._id) }, createMapFingerprint: { $exists: true } }, { projection: { slateId: 1 } }).toArray()).map((one) => [one.slateId, one._id]) : [])
     // one write for them all; recorded again (a purge retried), a row only moves its date
     await deleted.bulkWrite(list.map((row) => ({
-      updateOne: { filter: { _id: row._id }, update: { $set: { deletedAt: at, ...(idOf(row.shareId) && { shareId: row.shareId }), ...(known.has(row.userId) && { projectId: row.projectId }) } }, upsert: true },
+      updateOne: { filter: { _id: row._id }, update: { $set: { deletedAt: at, ...(idOf(row.shareId) && { shareId: row.shareId }), ...(known.has(row.userId) && { projectId: row.projectId }), ...(madeBy.has(row._id) && { madeBy: madeBy.get(row._id) }) } }, upsert: true },
     })), { ordered: false })
     await onRecorded(list)
     return list.length
@@ -102,6 +105,9 @@ export function createDeletedSlates({ deleted, now = Date.now, parts = null, use
     if (!or.length) return false
     return Boolean(await deleted.findOne({ $or: or }, { projection: { _id: 1 } }))
   }
+
+  /** Whether the slate made with this receipt was deleted for good. */
+  const madeAndGone = async (receiptId) => Boolean(idOf(receiptId) && await deleted.findOne({ madeBy: receiptId }, { projection: { _id: 1 } }))
 
   /**
    * Deletes for good every slate the selector finds in `slates` (a raw collection: find, deleteMany),
@@ -129,5 +135,5 @@ export function createDeletedSlates({ deleted, now = Date.now, parts = null, use
     return removed
   }
 
-  return { record, holds, removeForGood, removeParts }
+  return { record, holds, madeAndGone, removeForGood, removeParts }
 }

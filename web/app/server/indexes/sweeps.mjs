@@ -40,6 +40,7 @@ export default [
   ['slateTrash', { 'slate.options.url_name': 1 }, { sparse: true }],
   // slates deleted for good (server/deleted-slates): ids only, by share id (holds), gone after DELETED_SLATE_DAYS
   ['deletedSlates', { shareId: 1 }, { sparse: true }],
+  ['deletedSlates', { madeBy: 1 }, { sparse: true }],
   ['deletedSlates', { deletedAt: 1 }, { expireAfterSeconds: DELETED_SLATE_TTL_SECONDS }],
   // uploads waiting to be removed, by when they are due
   ['uploadRemovals', { dueAt: 1 }],

@@ -10,7 +10,7 @@ import {
   summarizeWorkshop,
   WorkshopOperationError,
 } from './workshop-operation-api.mjs'
-import { doneBefore, pastWords } from './edit-receipts.mjs'
+import { createReceiptId, doneBefore, pastWords } from './edit-receipts.mjs'
 import { runKept } from '../imports/api/common/slate-operation-runs.mjs'
 
 const invalid = (message) =>
@@ -20,6 +20,13 @@ const conflict = () =>
     409,
     'idempotency_conflict',
     'This key belongs to another request.'
+  )
+
+const unavailable = () =>
+  new WorkshopOperationError(
+    410,
+    'slate_unavailable',
+    'The slate created by this request is no longer available.'
   )
 
 function readCreation(body) {
@@ -61,6 +68,8 @@ export function createPrivateSlateOperation({
   withTransaction,
   generateShareId,
   appOrigin,
+  // (receiptId) → whether the slate made with this receipt was deleted for good: its receipt went with it (deleted-slates/core.mjs)
+  madeAndGone = async () => false,
   now = Date.now,
 }) {
   // placement: where the slate goes, already checked by the action (server/projects/place.mjs):
@@ -76,7 +85,10 @@ export function createPrivateSlateOperation({
     const receiptKey = { tokenId: token._id, idempotencyKey: key }
     const replay = async (session) => {
       const receipt = await runs.findOne(receiptKey, { session })
-      if (!receipt) return null
+      if (!receipt) {
+        if (await madeAndGone(createReceiptId(token._id, key))) throw unavailable()
+        return null
+      }
       if (
         receipt.createMapFingerprint !== intent ||
         receipt.userId !== token.userId
@@ -87,11 +99,7 @@ export function createPrivateSlateOperation({
         { projection: { _id: 1 }, session }
       )
       if (!owned)
-        throw new WorkshopOperationError(
-          410,
-          'slate_unavailable',
-          'The slate created by this request is no longer available.'
-        )
+        throw unavailable()
       if (pastWords(receipt, now())) throw new WorkshopOperationError(409, 'idempotency_conflict', doneBefore(`It made ${new URL('/canvas/' + receipt.slateShareId, appOrigin()).href}`))
       return { status: 200, body: receipt.response }
     }
@@ -136,11 +144,7 @@ export function createPrivateSlateOperation({
         await runs.insertOne(
           {
             ...receiptKey,
-            _id:
-              'create-map-' +
-              createHash('sha256')
-                .update(JSON.stringify([token._id, key]))
-                .digest('hex'),
+            _id: createReceiptId(token._id, key),
             userId: user._id,
             slateId: row._id,
             slateShareId: shareId,

@@ -3,6 +3,7 @@
 // enough to refuse a request sent again, to number the slate's edits and to say that it is too late to undo one. The plan,
 // what the person asked for, what was there before and after, the answer and the change to a board's cards are gone.
 // Only a receipt that says until when (wordsUntil) is looked at. No Meteor here: edit-receipts-meteor.js runs it.
+import { createHash } from 'node:crypto'
 import { RUN_WORDS_MS } from '../imports/api/common/slate-operation-runs.mjs'
 
 /** The fields that stay: ids, numbers, fingerprints and times. A field that is not here goes. */
@@ -42,5 +43,23 @@ export function createEditReceipts({ runs, now = Date.now }) {
         if (rows.length < BATCH) return done
       }
     },
+  }
+}
+
+/** The id of the receipt for a slate made under a key: the record of deleted slates keeps it when the slate is gone (madeBy). */
+export const createReceiptId = (tokenId, key) => 'create-map-' + createHash('sha256').update(JSON.stringify([tokenId, key])).digest('hex')
+
+/**
+ * After a receipt is written: it goes again when its slate was deleted for good meanwhile (the slate's other receipts went
+ * then). slates, trash, runs: raw collections; recorded(slateId): whether that slate is recorded as deleted for good, which is
+ * done before anything of it goes. A slate put back from the trash between two of these looks is seen by the last. → whether it went
+ */
+export function createReceiptCheck({ runs, slates, trash, recorded }) {
+  const there = (rows, _id) => rows.findOne({ _id }, { projection: { _id: 1 } })
+  return async (slateId) => {
+    if (typeof slateId !== 'string' || await there(slates, slateId)) return false
+    if (!await recorded(slateId) && (await there(trash, slateId) || await there(slates, slateId))) return false
+    await runs.deleteMany({ slateId })
+    return true
   }
 }

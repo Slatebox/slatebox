@@ -117,6 +117,8 @@ import { growthPrompts } from '../growth/meteor'
 import { voting } from '../voting/meteor'
 import { linkProtection, SlateLinkSecrets } from '../link-protection/meteor'
 import { trash } from '../trash/meteor'
+import { receiptsOfEdits } from '../edit-receipts-meteor'
+import { deletedSlates } from '../deleted-slates/meteor'
 import { sharedLinkDeps } from '../shared-links/meteor'
 import { ideas } from '../ideas/meteor'
 import { checkCopies } from '../learn/check-copy-meteor.js'
@@ -218,9 +220,10 @@ export const deps = {
       users: Meteor.users.rawCollection(),
       generateShareId: generateSlateShareId,
       appOrigin,
+      madeAndGone: (receiptId) => deletedSlates.madeAndGone(receiptId),
     }),
     saveCore: slateSaveCore,
-    operationRuns: SlateOperationRuns,
+    operationRuns: receiptsOfEdits,
     // comments.start, and the bubble that goes with its last comment: slate, comment and run in one transaction
     bubbleRuns: SlateOperationRuns.rawCollection(),
     withTransaction: store.withTransaction,
