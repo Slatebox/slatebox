@@ -20,7 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Added
+## [2.90.0] - 2026-12-29
+
+### Highlights
+
+#### Added
 
 - **A live session tells the phone app what happens in it.** In the coming phone app the phone buzzes when a question opens or the results
   come in, and a session that ended leaves the app's list.
@@ -44,13 +48,13 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Ask for these files in words.** In Ask Slatebox, "a PowerPoint I can edit", "an SVG for design tools" or "a PDF on A2" opens
   the Download card on that file. Ask for the selected notes as a PDF, PNG or SVG the same way.
 
-### Changed
+#### Changed
 
 - **The trash says which presentations go with a slate:** those made from it, also by other people. Before a teacher deletes a student or
   ends a class, the window says how many go with the slates and names the teacher's own.
 - An agent can undo its own edit for three days after making it.
 
-### Fixed
+#### Fixed
 
 - The words on the colored notes of the Voyage, Editorial, Journey and Stage presentation styles are easy to read.
 - A presentation step on another slate that can't be opened says so on the stage. Before, nothing happened.
@@ -82,9 +86,47 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **The Export dialog lines up.** Its buttons end on one line and its two lists are the same height. A long file name stays inside
   Ask Slatebox's Download card.
 
-### Security
+#### Security
 
 - Security fixes: update as soon as you can.
+
+### Added
+
+- **sign-offs:** the record says whether notes were hidden from the person who signed ([ac67008e](https://github.com/Slatebox/slatebox/commit/ac67008eabac6a8a62293cbfee232de7d53fe9e6))
+- **agents:** an agent's edit can be undone for three days, and its receipt goes with the slate ([7ed424a6](https://github.com/Slatebox/slatebox/commit/7ed424a6abb3f81201ad66f66fe1abf206f153fd))
+- **slates:** a slate can be read as its canvas shows it, boards and all ([66c5fabf](https://github.com/Slatebox/slatebox/commit/66c5fabf11cd523c6b2208df1bf189a7d870ec6c))
+- **rooms:** the room's page tells the phone app what happens in it ([ebdea2bf](https://github.com/Slatebox/slatebox/commit/ebdea2bf7374e9506ddd6fa07584794ce7bb2c1f))
+- **agents:** an agent hears how to draw a slate, sees the one it drew, and a slate opens readable ([2a52f405](https://github.com/Slatebox/slatebox/commit/2a52f4053cd884077e83cc4ae521267d17d7cac8))
+- **export:** files people can keep editing ([f147d882](https://github.com/Slatebox/slatebox/commit/f147d88274245d750ca156814e6abf2c2c90ddda))
+
+### Fixed
+
+- **rooms:** a room's mode is read from its slate ([55f9377e](https://github.com/Slatebox/slatebox/commit/55f9377eb8c4792dc398b38e0936a679dcae8a0b))
+- **rooms:** the sweep finishes what an ended room left undone ([590a4c83](https://github.com/Slatebox/slatebox/commit/590a4c832fe84b3122841e76f60c5f86810d34b0))
+- **uploads:** a photo an agent suggested is removed three days after its slate is deleted for good ([5a65eb83](https://github.com/Slatebox/slatebox/commit/5a65eb837c52c33d887080e6a371c961b85c83e4))
+- **presentations:** one place for how a presentation goes ([e65ff696](https://github.com/Slatebox/slatebox/commit/e65ff6966449a8d7c8c364f74872be0572f20d15))
+- **presentations:** a presentation goes with the slate it was made from ([a361d826](https://github.com/Slatebox/slatebox/commit/a361d8262bfd8423270357c3d6044e37a6295df2))
+- **roster:** a held class slate's presentation comes down with its picture ([4187abf2](https://github.com/Slatebox/slatebox/commit/4187abf2851ac37e29c19222f8280bf898078caf))
+- **teams:** switched off in one team, a person signs in for their other teams again ([d75b5d9c](https://github.com/Slatebox/slatebox/commit/d75b5d9ce38bf46fa2c58e4e00099753cfdc636e))
+- **photos:** say when the server has too little free memory for a photo ([d4ae7570](https://github.com/Slatebox/slatebox/commit/d4ae7570d1849fcedc50c242973aa1c7bd33b176))
+- **classes:** a hand-made class says who added it to every teacher who reads it ([6dff218e](https://github.com/Slatebox/slatebox/commit/6dff218e9a3826a3d72a78addba2b32b6d27795a))
+- **present:** a step on a slate that can't be opened here says so on the stage ([e3c05743](https://github.com/Slatebox/slatebox/commit/e3c05743213de689ac16eb5a8d4527de3852235c))
+- **present:** the words on the notes of Voyage, Editorial, Journey and Stage can be read ([1ce5c8ca](https://github.com/Slatebox/slatebox/commit/1ce5c8ca0853663eaaaba4278389acf28f1eba4f))
+- **teams:** the same when the other team comes only later ([a653b5c3](https://github.com/Slatebox/slatebox/commit/a653b5c34cc063c1b4278ce11931d287ccb156c6))
+- **sign-in:** Security fixes: update as soon as you can. ([0a3b642c](https://github.com/Slatebox/slatebox/commit/0a3b642cdfbfdf9e3055edb2addbda80bbb5255f))
+- **teams:** asked once more after a membership is off; a class nobody's name can be said for has no label ([e637091a](https://github.com/Slatebox/slatebox/commit/e637091aee5692fbe9d548ea2c1ad2df9af23d2d))
+- **agents:** a slate made on request and deleted for good is not made again by the same request ([e0f870d9](https://github.com/Slatebox/slatebox/commit/e0f870d996d874ea57e032f3a3ffaa4bef09e9ba))
+- **export:** a small export no longer waits behind somebody else's long one ([8ecbd8b7](https://github.com/Slatebox/slatebox/commit/8ecbd8b7844db6612573c7f2d036b655df7f7b4f))
+- **certificates:** a badge's drawing, name and issuer stand clear inside its ring, in every alphabet and with a long school name ([d1484a87](https://github.com/Slatebox/slatebox/commit/d1484a87b5b2a5716251b8620bb1d831774be2b2))
+- **team:** Team settings counts people as the team page does ([e7c967aa](https://github.com/Slatebox/slatebox/commit/e7c967aa2f58808921ae5abf24d624ca734e4085))
+- **api:** one rule loads a slate for every caller, and the diagram hook looks again ([c8cf66c6](https://github.com/Slatebox/slatebox/commit/c8cf66c6d652bba9be8c2ce30a4af0467ab379be))
+- **agents:** describe's index says how to draw in short, and only the whole of it counts as heard ([f8190582](https://github.com/Slatebox/slatebox/commit/f81905825faaf63f9df0f17ca3eeeedbe06c752b))
+- **agents:** the short advice says letters of 24 and at most 15 notes, so neither is read for the other ([90e54cf6](https://github.com/Slatebox/slatebox/commit/90e54cf6b810f662a4426f94440acac7a3181611))
+- **diagrams:** an imported diagram keeps its lines off its notes, its labels apart and its opposite lines two ([21108536](https://github.com/Slatebox/slatebox/commit/2110853641006c4692a7a4328959005eaea984c8))
+- **rooms:** the sweep looks once more after a room ends or changes ([3de9dd26](https://github.com/Slatebox/slatebox/commit/3de9dd263bdd8e214238d89be79001092cf8e23c))
+- **rooms:** the room panel says when typed questions are off ([5d984a5d](https://github.com/Slatebox/slatebox/commit/5d984a5dbca77f747677e3694fee83f3b33ff95e))
+- **uploads:** a photo no suggestion names any more waits no longer than its slate's other pictures ([f5540e21](https://github.com/Slatebox/slatebox/commit/f5540e21acca62627631beb32e4852df044b4852))
+- **export:** words a drawing took the place of name nothing in an editable file ([5d8978b6](https://github.com/Slatebox/slatebox/commit/5d8978b66ee10899c9affe1a3935306e1dd067d2))
 
 ## [2.89.0] - 2026-12-29
 
@@ -8294,7 +8336,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.89.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.90.0...HEAD
+[2.90.0]: https://github.com/Slatebox/slatebox/compare/v2.89.0...v2.90.0
 [2.89.0]: https://github.com/Slatebox/slatebox/compare/v2.88.1...v2.89.0
 [2.88.1]: https://github.com/Slatebox/slatebox/compare/v2.88.0...v2.88.1
 [2.88.0]: https://github.com/Slatebox/slatebox/compare/v2.87.3...v2.88.0
