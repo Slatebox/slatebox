@@ -72,7 +72,6 @@ Meteor.startup(async () => {
     users.createIndex({ 'teams.orgId': 1 }, { sparse: true }),
     teamInvitations().createIndex({ userId: 1, status: 1, expiresAt: 1 }),
     teamInvitations().createIndex({ orgId: 1, userId: 1, status: 1 }),
-    teamInvitations().createIndex({ 'mailKeys.hash': 1 }, { sparse: true }),
   ]).catch((error) => console.error('[teams] index', error?.message)) // eslint-disable-line no-console
   // team-memberships-001: beside the start, never in its way; idempotent at every boot
   addTeamMemberships({ users, apiTokens: SlateApiTokens.rawCollection() })
