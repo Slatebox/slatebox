@@ -136,7 +136,10 @@ export function slateGraph(slate) {
   // A note with no words, no line and nothing inside it says nothing in a diagram (Mermaid would draw
   // its raw id): left out. A frame whose only member was such a note is a plain note again.
   const holders = findFrames(notes).members
-  notes = notes.filter((note) => note.text || touched.has(note.id) || holders.has(note.id))
+  const says = (note) => note.text || touched.has(note.id) || holders.has(note.id)
+  // (a drawing or a picture among them is something, though: a file that has no place for it says so, diagram-export/graph.mjs)
+  const pictures = notes.filter((note) => !says(note) && (kept[note.order].options.svgContent || kept[note.order].options.image)).length
+  notes = notes.filter(says)
   const byId = new Map(notes.map((note) => [note.id, note]))
   const lines = []
   const seen = new Set()
@@ -169,7 +172,7 @@ export function slateGraph(slate) {
   const dashed = lines.filter((line) => line.dashed).length
   if (dashed)
     warnings.push(`Mermaid has one broken-line style: ${dashed} dashed line${dashed === 1 ? ' is' : 's are'} written as dotted (-.->), and ${dashed === 1 ? 'comes' : 'come'} back dotted.`)
-  return { notes, lines, frames: findFrames(notes), warnings }
+  return { notes, lines, frames: findFrames(notes), warnings, pictures }
 }
 
 /**

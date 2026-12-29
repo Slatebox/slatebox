@@ -21,6 +21,7 @@ import { createMeteorExec } from '../exec/meteor'
 import { canRevise, onePlan, waitingOf } from '../exec/waiting.mjs'
 import { WAITS_MS } from '../exec/held.mjs'
 import { held } from '../exec/held-meteor'
+import { boardMark } from '../../imports/api/common/landed.mjs'
 import { emptyForThem, isRequestName, landedBefore, landsAlone, refusedAsFull, solePlan, stillEmpty } from '../exec/landing.mjs'
 import { arrivals, landing } from '../exec/landing-meteor'
 import { growthStep } from '../growth/meteor.js'
@@ -575,7 +576,7 @@ async function put(call, { shareId, board, id, p, design = null, fence = null })
   const revisions = edits.map(keptRevision).filter(Number.isInteger)
   if (!p.kept) {
     const mark = (query, more) => slates.updateOne({ _id: board._id, ...query }, {
-      $inc: { nativeConversationRevision: 1 }, $set: { lastNativeCanvasProposal: { id, uid: call.userId, ...(p.ask && { ask: p.ask }), ...more } },
+      $inc: { nativeConversationRevision: 1 }, $set: { lastNativeCanvasProposal: { id, uid: call.userId, ...(p.ask && { ask: p.ask }), ...boardMark(board.lastNativeCanvasProposal), ...more } },
     })
     const told = drawingOnly && revisions.length === edits.length &&
       await mark({ nativeConversationRevision: board.nativeConversationRevision ?? null }, { at: (board.nativeConversationRevision ?? 0) + 1, revisions })

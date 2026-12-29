@@ -110,6 +110,12 @@ export function draftingRefusal({selfHosted,aiOn=false,guest=false,meter=null,pi
   return {error:'drafting-off',reason:`${what} needs the agent, and it is not turned on for this install. Ask your administrator to turn it on.`}
 }
 
+/**
+ * Whether the agent is offered to this person as a press of its own ("Draft from this brief"). A guest has it only from the free
+ * allowance, which only a server with a meter gives (server/metering/meteor.js canStartAI): elsewhere the press would only refuse them.
+ */
+export const agentPressHere=({guest=false,metered=false})=>!guest || metered
+
 // The box a workshop on this slate fills, in world units, or null when it has none.
 function workshopBox(board) {
   const workshop=board.creative?.model?.kind==='workshop' ? board.creative.model.workshop : null

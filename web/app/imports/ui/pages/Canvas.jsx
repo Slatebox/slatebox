@@ -25,6 +25,7 @@ import { dailyCall, leavePageCall } from '../components/huddle/daily-call.mjs'
 import createSlate from '../../api/client/createSlate'
 import { mirrorLoadedOptions } from '../../api/client/slate-load-slices.mjs'
 import addMediaNote from '../../api/client/addMediaNote'
+import { nameSlate } from '../../api/client/nameSlate.mjs'
 import saveSlateLite, { DRAWING_LEFT, WORDS_APART, drewChange, followSlate, leaveKeyOf, leaveSaveOf, rememberSaveBase } from '../../api/client/saveSlateLite'
 import { followNotes, hearing } from '../../api/common/came-back.mjs'
 import { flushLeave, watchLeave } from '../../api/client/leaveSave'
@@ -2275,8 +2276,7 @@ export default function Canvas() {
     onTitle: (title, problem) => {
       if (!slate.current || (!problem && slate.current.options.name === title)) return
       clearTimeout(renameTimer.current)
-      slate.current.options.name = title
-      if (slate.current.v2?.options) slate.current.v2.options.name = title
+      nameSlate(slate.current, title)
       setSlateName(title)
       if (problem) setNameProblem(problem)
     },
@@ -2306,8 +2306,7 @@ export default function Canvas() {
   const takeBoardName = name => {
     if (typeof name !== 'string' || !name || !slate.current) return
     clearTimeout(renameTimer.current)
-    slate.current.options.name = name
-    if (slate.current.v2?.options) slate.current.v2.options.name = name
+    nameSlate(slate.current, name)
     setSlateName(name)
   }
   // The start conversation's Build it: the questions are over (Ask Slatebox goes on with the same talk), its

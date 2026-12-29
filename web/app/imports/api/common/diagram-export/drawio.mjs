@@ -103,5 +103,5 @@ export function slateToDrawio(slate, { shareId = slate?.shareId } = {}) {
     '</mxfile>',
     '',
   ].join('\n')
-  return { content, notes: diagram.notes.length, lines: diagram.lines.length, warnings: diagram.warnings }
+  return { content, notes: diagram.notes.length, lines: diagram.lines.length, warnings: diagram.warnings, pictures: diagram.pictures }
 }

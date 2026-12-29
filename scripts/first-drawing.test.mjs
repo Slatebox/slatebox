@@ -440,6 +440,52 @@ test('a board somebody changed is not taken back, nor one they kept themselves',
   await assert.rejects(at.call('nativeCanvas.takeBack', 'share1', kept.id), { error: 'stale' })
 })
 
+test('a board landed, a drawing was kept after it, and both are undone: the board goes too, and the slate has its name back', async () => {
+  const at = tab(), shown = await askBoard(at)
+  await at.call('nativeCanvas.land', 'share1', shown.id)
+  const named = (await slate()).options.name
+  for (const words of ['Eat -> Sleep', 'Wash -> Dry']) {
+    const drawing = await ask(at, words, null)
+    assert.notEqual(drawing.lands, true, 'beside a board it waits')
+    assert.ok(await at.call('canvasConversation.keep', 'share1', drawing.id))
+  }
+  const both = await slate()
+  assert.deepEqual([both.options.name, both.creative.model.kind, both.nodes.length], [named, 'workshop', 4])
+  await set({ nodes: [] }) // (the page's own Undo of the drawings, saved)
+  const back = await at.call('nativeCanvas.takeBack', 'share1', shown.id)
+  assert.deepEqual([back.boardId, back.name], ['main', 'Untitled slate'])
+  const after = await slate()
+  assert.deepEqual([after.creative, after.options.name], [null, 'Untitled slate'])
+  assert.equal(after.lastNativeCanvasProposal.board, undefined, 'what was kept last is still known, the board is not')
+  await assert.rejects(at.call('nativeCanvas.takeBack', 'share1', shown.id), ({ error, reason }) => error === 'stale' && /menu/.test(reason) && !/drawing changed/i.test(reason))
+})
+
+test('another board beside the landed one: Undo leaves both, and says where to delete it', async () => {
+  const at = tab(), shown = await askBoard(at)
+  await at.call('nativeCanvas.land', 'share1', shown.id)
+  const second = await askBoard(at, 'Add a launch plan', null)
+  assert.equal((await at.call('nativeCanvas.keep', 'share1', second.id)).boardId, 'b2')
+  const refused = ({ error, reason }) => error === 'stale' && /Delete it from its menu/.test(reason)
+  await assert.rejects(at.call('nativeCanvas.takeBack', 'share1', shown.id), refused)
+  // the same when the second came another way (an agent's), which leaves the mark as it was
+  await set({ 'lastNativeCanvasProposal': { id: shown.id, uid: 'ana', boardId: 'main', landed: {} } })
+  await assert.rejects(at.call('nativeCanvas.takeBack', 'share1', shown.id), refused)
+  const now = await slate()
+  assert.deepEqual([now.creative?.model.kind, now.boards?.b2?.model.kind], ['workshop', 'workshop'])
+})
+
+test('Undo of a landed board says what is true: changed since, or off the slate already', async () => {
+  const at = tab(), shown = await askBoard(at)
+  await at.call('nativeCanvas.land', 'share1', shown.id)
+  const drawing = await ask(at, 'Eat -> Sleep', null)
+  await at.call('canvasConversation.keep', 'share1', drawing.id)
+  await set({ 'creative.revision': 1 })
+  await assert.rejects(at.call('nativeCanvas.takeBack', 'share1', shown.id), { error: 'changed-since' })
+  await set({ creative: null })
+  await assert.rejects(at.call('nativeCanvas.takeBack', 'share1', shown.id), ({ error, reason }) => error === 'gone' && /off the slate already/.test(reason))
+  assert.equal((await slate()).nodes.length, 2, 'the drawing stands')
+})
+
 test('a note added meanwhile: the board waits, clear of the note; its tab closed: it is there', async () => {
   const at = tab(), shown = await askBoard(at)
   await set({ nodes: [note()], revision: 1 })

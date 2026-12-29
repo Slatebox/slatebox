@@ -243,3 +243,19 @@ test('what a file cannot hold is said: a line with a loose end, a picture, a sha
   ])
   assert.match(slateToExcalidraw(slate).warnings.at(-1), /^Excalidraw draws rectangles, ellipses and diamonds: 2 notes in other shapes are written as rectangles\.$/)
 })
+
+test('a drawing or a picture with no words has no place in these files: said once, and a slate of nothing else says what to save', () => {
+  const art = { options: { id: 'sun', xPos: 0, yPos: 0, width: 80, height: 80, svgContent: '<svg xmlns="http://www.w3.org/2000/svg"/>' } }
+  const photo = { options: { id: 'hall', xPos: 200, yPos: 0, width: 80, height: 80, image: 'https://example.com/hall.jpg' } }
+  const words = { options: { id: 'a', text: 'Book the hall', xPos: 400, yPos: 0, width: 200, height: 80 } }
+  const blank = { options: { id: 'b', text: '', xPos: 700, yPos: 0, width: 200, height: 80 } }
+  for (const format of ['drawio', 'excalidraw']) {
+    const says = (...nodes) => { try { return slateToDiagram({ nodes }, format).warnings } catch (error) { assert.ok(error instanceof DiagramExportError); return [error.code, Boolean(error.pictures), error.message] } }
+    assert.deepEqual(says(words, art), ['1 drawing or picture without words is left out: save the slate as an SVG or a PNG to keep it.'])
+    assert.deepEqual(says(words, art, photo), ['2 drawings or pictures without words are left out: save the slate as an SVG or a PNG to keep them.'])
+    assert.deepEqual(says(words, blank), [])
+    assert.deepEqual(says(art).slice(0, 2), ['diagram_empty', true])
+    assert.match(says(art)[2], format === 'drawio' ? /^draw\.io files hold notes and lines/ : /^Excalidraw files hold notes and lines/)
+    assert.deepEqual(says(blank).slice(0, 2), ['diagram_empty', false])
+  }
+})

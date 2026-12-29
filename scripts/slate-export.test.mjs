@@ -1116,7 +1116,8 @@ test('a reader the slate is shared with may download its diagram files; the form
 test('people: Export saves a draw.io or an Excalidraw file of the slate as it is, written in the browser, and notes the download', () => {
   const panel = app('imports/ui/components/slate/SlateExport.jsx')
   assert.match(panel, /import \{ slateToDiagram \} from '..\/..\/..\/api\/common\/diagram-export\/index\.mjs'/)
-  assert.match(panel, /slateToDiagram\(\{ \.\.\.withoutHidden\(slateJSONOf\(engine\(\)\), engine\(\)\), shareId: slate\?\.shareId \}, format\)/)
+  // Restated (2026-12-29): with the notes its boards draw, and without those a board still hides (scripts/export-board-files.test.mjs, hidden-answers.test.mjs).
+  assert.match(panel, /slateToDiagram\(\{ \.\.\.notesForFile\(engine\(\)\), shareId: slate\?\.shareId \}, format\)/)
   assert.match(panel, /noteDownload\(slate\?\.shareId, format\)/)
   // Restated (2026-12-01): the buttons sit in the "Open in another tool" card (ExportCards.jsx).
   // Restated (2026-12-04): they are the Diagram tools row's one menu.

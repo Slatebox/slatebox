@@ -11,7 +11,7 @@ export const MARGIN = 40
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 
 /**
- * { notes, lines, parent, warnings, name }: notes in drawing order, each with `box` moved to the
+ * { notes, lines, parent, warnings, pictures, name }: notes in drawing order, each with `box` moved to the
  * margin, `textOnly`, `noBorder`, `picture` and `depth` (how many frames hold it); lines with `dotted`.
  */
 export function diagramOf(slate) {
@@ -49,7 +49,8 @@ export function diagramOf(slate) {
   // Mermaid's own warning about dashed lines is not true of these files: they keep both styles.
   const warnings = graph.warnings.filter((w) => !/^Mermaid has one broken-line style/.test(w)).map((w) => w.replace(': Mermaid lines join two steps.', ': a line in this file joins two shapes.'))
   if (pictures) warnings.push(`${plural(pictures, 'note holds a picture: it is', 'notes hold a picture: they are')} written as a box with ${pictures === 1 ? 'its' : 'their'} words, without the picture.`)
-  return { notes, lines, parent, warnings, name: `${slate?.options?.name ?? ''}`.trim() }
+  if (graph.pictures) warnings.push(`${plural(graph.pictures, 'drawing or picture without words is', 'drawings or pictures without words are')} left out: save the slate as an SVG or a PNG to keep ${graph.pictures === 1 ? 'it' : 'them'}.`)
+  return { notes, lines, parent, warnings, pictures: graph.pictures, name: `${slate?.options?.name ?? ''}`.trim() }
 }
 
 /** Notes so that every frame comes before the notes it holds, and otherwise in drawing order. */

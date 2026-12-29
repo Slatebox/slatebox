@@ -28,6 +28,7 @@ import {canRevise} from '../exec/waiting.mjs'
 import {WAITS_MS} from '../exec/held.mjs'
 import {held as holding} from '../exec/held-meteor'
 import {sessionPrincipal} from '../exec/conversation.mjs'
+import {landedBoard} from '../../imports/api/common/landed.mjs'
 import {isRequestName,landedBefore,refusedAsFull,stillEmpty} from '../exec/landing.mjs'
 import {arrivals,landing} from '../exec/landing-meteor'
 import {growthStep} from '../growth/meteor.js'
@@ -392,18 +393,21 @@ Meteor.methods(onSlates({
   // Undo of a board that landed by itself: the slate is as it was before it. Only while it is as it landed: once anybody
   // changed the board, taking it off would take their work with it.
   async 'nativeCanvas.takeBack'(shareId,id) {
-    const board=await resolve(shareId,this.userId), last=board.lastNativeCanvasProposal
-    if(typeof id!=='string' || last?.id!==id || last.uid!==this.userId || !last.landed) throw changed()
+    const board=await resolve(shareId,this.userId), latest=board.lastNativeCanvasProposal, last=landedBoard(latest)
+    // (with another board beside it, it is one of theirs like any other: the slate would not be as it was before it)
+    if(typeof id!=='string' || last?.id!==id || last.uid!==this.userId || slateBoards(board).length>1) throw new Meteor.Error('stale','Undo cannot take this board off any more. Delete it from its menu if you no longer want it.')
     const boardId=last.boardId??MAIN_BOARD, untouched=slate=>slateBoards(slate).find(item=>item.id===boardId)?.revision===0
     const refuse=()=>new Meteor.Error('changed-since','Somebody changed this board, so it stays. Delete it from its menu if you no longer want it.')
+    if(!slateBoards(board).some(item=>item.id===boardId)) throw new Meteor.Error('gone','This board is off the slate already.')
     if(!untouched(board)) throw refuse()
     try {
       await slateSaveCore.save({slateId:board._id,actor:{kind:'person',userId:this.userId},source:'undo',
-        conditions:{userId:board.userId,orgId:board.orgId??null,'lastNativeCanvasProposal.id':id,...sharedSaveConditions(board,this.userId)},
+        conditions:{userId:board.userId,orgId:board.orgId??null,'lastNativeCanvasProposal.id':latest.id,...sharedSaveConditions(board,this.userId)},
         build:current=>{
-          if(!untouched(current)) throw Object.assign(new Error('changed'),{code:'save_refused'})
+          if(!untouched(current) || slateBoards(current).length>1) throw Object.assign(new Error('changed'),{code:'save_refused'})
           const name=last.landed.name!==undefined && current.options?.name===slateBoards(current).find(item=>item.id===boardId).model.workshop.title ? {'options.name':last.landed.name} : {}
-          return {set:{lastNativeCanvasProposal:null,...name,...(boardId===MAIN_BOARD ? {creative:null,'options.workshopOrigin':null} : {[`boards.${boardId}`]:null})},inc:{nativeConversationRevision:1}}
+          const {board:_b,...others}=latest
+          return {set:{lastNativeCanvasProposal:latest.id===id ? null : others,...name,...(boardId===MAIN_BOARD ? {creative:null,'options.workshopOrigin':null} : {[`boards.${boardId}`]:null})},inc:{nativeConversationRevision:1}}
         }})
     } catch(error) {
       if(error?.code==='save_refused') throw refuse()

@@ -15,6 +15,8 @@ export const DIAGRAM_MIME = Object.freeze({ drawio: 'application/vnd.jgraph.mxfi
 export const DIAGRAM_EXTENSION = Object.freeze({ drawio: 'drawio', excalidraw: 'excalidraw', mermaid: 'mmd' })
 export const DIAGRAM_LABEL = Object.freeze({ drawio: 'draw.io', excalidraw: 'Excalidraw', mermaid: 'Mermaid' })
 
+const NO_WORDS = (tool) => `${tool} files hold notes and lines, and this slate has only drawings or pictures. Save it as an SVG or a PNG.`
+
 export class DiagramExportError extends Error {
   constructor(code, message, status = 422) {
     super(message)
@@ -35,6 +37,7 @@ export function slateToDiagram(slate, format) {
     const written = slateToMermaid(slate, { format: 'auto' })
     out = { content: `${written.mermaid}\n`, notes: written.notes ?? 0, lines: written.lines ?? 0, warnings: written.warnings || [] }
   } else out = format === 'drawio' ? slateToDrawio(slate) : slateToExcalidraw(slate)
-  if (!out.notes) throw new DiagramExportError('diagram_empty', 'This slate has no notes to write as a diagram.')
-  return { format, mimeType: DIAGRAM_MIME[format], extension: DIAGRAM_EXTENSION[format], ...out }
+  const { pictures = 0, ...file } = out
+  if (!file.notes) throw Object.assign(new DiagramExportError('diagram_empty', pictures ? NO_WORDS(DIAGRAM_LABEL[format]) : 'This slate has no notes to write as a diagram.'), { pictures })
+  return { format, mimeType: DIAGRAM_MIME[format], extension: DIAGRAM_EXTENSION[format], ...file }
 }

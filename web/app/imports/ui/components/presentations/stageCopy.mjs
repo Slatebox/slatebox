@@ -2,13 +2,14 @@ import { hiddenNotes, withoutHidden } from '../../common/hiddenNotes.mjs'
 import { waitsForPhoto } from '../../../api/common/design/empty-place.mjs'
 import { playableDeck } from './presentationBake.mjs'
 import { forgetting } from './untold.mjs'
+import { everyNote } from '../../common/everyNote.mjs'
 
 // The copy of a slate the live stage plays (never saved back): every note on the canvas, the notes
 // a board draws (its lanes and cards) included. The saved document leaves those out (the engine's
 // isDerivedNode: a board redraws them from its own model), so a copy made for saving would show a
 // kept deck's board steps as empty space. → JSON string, or null.
 export function stageCopy(slate) {
-  return cleanCopy(copyOf(slate), slate)
+  return cleanCopy(everyNote(slate), slate)
 }
 /**
  * The last gate before the stage (BasePresent stageJSON): the copy it is given (JSON string, or null), whoever made it and
@@ -56,20 +57,6 @@ export function ledAgain(slate, deck) {
   const hidden = hiddenNotes(slate)
   return hidden.size ? forgetting((slate?.v2 ?? slate).nodes.allNodes, hidden)(deck) : deck
 }
-function copyOf(slate) {
-  const engine = slate?.v2 ?? slate
-  try {
-    if (typeof engine?.exportJSON === 'function' && typeof engine.isDerivedNode === 'function' && Array.isArray(engine.nodes?.allNodes)) {
-      // The engine's own export, asked to keep every note: the board's notes as they are drawn now.
-      const everyNote = Object.create(engine, { isDerivedNode: { value: () => false } })
-      return engine.exportJSON.call(everyNote, engine.nodes.allNodes)
-    }
-    return slate?.exportJSON?.() ?? null
-  } catch {
-    try { return slate?.exportJSON?.() ?? null } catch { return null }
-  }
-}
-
 /**
  * Waits until the engine draws every note of `ids` (a reveal's bars arriving over the relay), checking every `delay`
  * ms at most `tries` times while `alive()`. → true once it does, false when it gave up.

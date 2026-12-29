@@ -17,7 +17,7 @@ import {hasBefore} from '../common/beforeAfter.mjs'
 import {TOLD} from './design/tellChat.mjs'
 import {isGuestRefusal} from '../../api/common/guest-save.mjs'
 import {isAgentLimitRefusal} from '../../api/billing/next-step.mjs'
-import {canvasStarters,nativeRequestKind} from '../../api/common/native-canvas-conversation.mjs'
+import {agentPressHere,canvasStarters,nativeRequestKind} from '../../api/common/native-canvas-conversation.mjs'
 import {builderDescription} from '../../api/common/builder-freeform.mjs'
 import {agentLabel,firstNameOf} from '../../api/common/agent-label.mjs'
 import ChatTurn,{ChatWait,Told} from './ChatTurn'
@@ -1278,6 +1278,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       <BeganTurns turns={began} />
       {/* Somebody else's device: what the slate was asked for, and nothing said here yet. */}
       {!talk && !draft && brief && <ChatTurn who="slatebox" after={(drawnEmpty ?? !(board.nodes||[]).length) &&
+        agentPressHere({guest:Meteor.user()?.isAnonymous===true,metered:Meteor.settings.public?.metered===true}) &&
         <Answers items={[{label:'Draft from this brief',disabled:Boolean(busy),onClick:()=>ask(brief,{to:'slatebox',outside:true})}]} />}>{PANE_WORDS.brief(brief)}</ChatTurn>}
       {!talk && !goal && !draft && !brief && !board.options?.firstRun?.welcome && !board.options?.educatorStart && <ChatTurn who="slatebox" data-first-words="">{made?.told || (firstTurn ? (board.library?.mode==='build' ? PANE_WORDS.build : door ? `${door.question} ${door.memberLine}` : PANE_WORDS.first) : PANE_WORDS.slate)}</ChatTurn>}
       {firstTurn && goal && <Box component="li" aria-label="Opening message" data-goal-asked={goal.id} sx={{listStyle:'none'}}>

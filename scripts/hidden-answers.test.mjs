@@ -37,9 +37,9 @@ async function page(t) {
 
 test('hidden for all, seen by one person, answered for all: what the page\'s pictures and files hold', { timeout: 60000 }, async (t) => {
   const seen = await (await page(t)).evaluate(async () => {
-    const [{ Slate }, { attachWorkshop }, , { waitingOn }, { boardDrawn, hideInFiles, hiddenWords, unseenUntilDrawn, withoutHidden }, { forExport, slateSvg }] = await Promise.all([
+    const [{ Slate }, { attachWorkshop }, , { waitingOn }, { boardDrawn, hideInFiles, hiddenWords, unseenUntilDrawn, withoutHidden }, { forExport, slateSvg }, { notesForFile }] = await Promise.all([
       import('slateboxjs'), import('slateboxjs/workshops/model'), import('slateboxjs/workshops/behaviour'), import('/app/imports/api/common/waiting-notes.mjs'),
-      import('/app/imports/ui/common/hiddenNotes.mjs'), import('/app/imports/ui/common/slatePicture.mjs')])
+      import('/app/imports/ui/common/hiddenNotes.mjs'), import('/app/imports/ui/common/slatePicture.mjs'), import('/app/imports/ui/common/everyNote.mjs')])
     const note = (id, text, y) => ({ options: { id, text, xPos: 0, yPos: y, width: 200, height: 80 }, relationships: { associations: id === 'intro' ? [{ id: 'l', parentId: 'intro', childId: 'answer', label: 'Zebra' }] : [] } })
     const slate = new Slate(document.getElementById('slate'), {})
     await slate.loadJSON(JSON.stringify({ options: {}, nodes: [note('intro', 'Your turn', 0), note('answer', 'Forty-two', 200)] }))
@@ -51,7 +51,9 @@ test('hidden for all, seen by one person, answered for all: what the page\'s pic
     const look = async () => {
       const svg = await slateSvg(slate, {}), json = slate.exportJSON()
       const file = withoutHidden(typeof json === 'string' ? JSON.parse(json) : json, slate)
-      return { words: [svg.includes('Forty-two'), svg.includes('Your turn')], onScreen: onScreen(), said: hiddenWords(slate), file: file.nodes.map((n) => n.options.id), lines: file.nodes.flatMap((n) => n.relationships?.associations ?? []).length,
+      // (a draw.io or Excalidraw file: the board's own notes too, never the one that waits)
+      const diagram = JSON.stringify(notesForFile(slate))
+      return { words: [svg.includes('Forty-two'), svg.includes('Your turn')], onScreen: onScreen(), diagram: ['Your turn', 'Forty-two', 'Zebra', 'Chip'].map((said) => diagram.includes(said)), said: hiddenWords(slate), file: file.nodes.map((n) => n.options.id), lines: file.nodes.flatMap((n) => n.relationships?.associations ?? []).length,
         page: (await slateSvg(slate, { nodes: ['intro', 'answer'] })).includes('Forty-two'), chosen: (await slateSvg(slate, { nodes: ['answer'] }, { picked: true })).includes('Forty-two'),
         // (its line's label, in a copy of the note it starts from)
         label: forExport(() => { const out = slate.svg({ nodes: ['intro'] }); return typeof out === 'string' ? out : out.svg }, { slate, picked: ['intro'] }).includes('Zebra'),
@@ -89,10 +91,10 @@ test('hidden for all, seen by one person, answered for all: what the page\'s pic
     out.all = await look()
     return out
   })
-  const whole = { words: [true, true], page: true, chosen: true, label: true, said: '', file: ['intro', 'answer'], lines: 1, picked: true, kept: 'Forty-two', own: false }
-  const without = { ...whole, words: [false, true], page: false, label: false, said: '1 note stays hidden until its board is answered.', file: ['intro'], lines: 0 }
-  assert.deepEqual(seen.free, { ...whole, onScreen: 1 })
-  assert.deepEqual(seen.before, { ...without, onScreen: 1 }, 'no file made before the board is drawn has them either')
+  const whole = { words: [true, true], page: true, chosen: true, label: true, said: '', file: ['intro', 'answer'], lines: 1, picked: true, kept: 'Forty-two', own: false, diagram: [true, true, true, true] }
+  const without = { ...whole, diagram: [true, false, false, true], words: [false, true], page: false, label: false, said: '1 note stays hidden until its board is answered.', file: ['intro'], lines: 0 }
+  assert.deepEqual(seen.free, { ...whole, onScreen: 1, diagram: [true, true, true, false] }) // (its board is not drawn yet)
+  assert.deepEqual(seen.before, { ...without, onScreen: 1, diagram: [true, false, false, false] }, 'no file made before the board is drawn has them either')
   assert.deepEqual(seen.early, ['hidden 1', 'hidden 1', true, 'hidden 0', false, 'hidden', 'visible', 'visible'], 'and nothing is kept for the slate before')
   assert.deepEqual(seen.waiting, { ...without, onScreen: 0 })
   assert.deepEqual(seen.one, { ...without, onScreen: 1 }, 'what one person has earned stays theirs')
@@ -651,7 +653,7 @@ test('each board on the page says which of its notes wait, as it is saved; a not
   assert.equal(read('slate/SlateExport.jsx').match(/notShown\((?:said\?\.)?missing, picked\)/g).length, 1)
   assert.match(read('chat-cards/drawnDownload.js'), /nodes = picked && shownOf\(engine, picked\)\n\s*const kept = \[hiddenWords\(engine, picked\)\]/)
   assert.equal(read('chat-cards/drawnDownload.js').match(/gray\((?:made\.)?missing\)|, kept\)/g).length, 5, 'every file it saves says so')
-  assert.match(read('slate/SlateExport.jsx'), /slateToDiagram\(\{ \.\.\.withoutHidden\(/)
+  assert.match(read('slate/SlateExport.jsx'), /slateToDiagram\(\{ \.\.\.notesForFile\(engine\(\)\)/)
 })
 
 test('Revert to original in Present while a board hides an answer: neither the stage nor a step shows it, whatever becomes of the save', async () => {

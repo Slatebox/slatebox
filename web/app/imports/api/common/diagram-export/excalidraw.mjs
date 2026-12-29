@@ -184,5 +184,5 @@ export function slateToExcalidraw(slate) {
   const skipped = diagram.lines.length - written
   if (skipped) warnings.push(`${skipped} ${skipped === 1 ? 'line to or from an empty, invisible note is' : 'lines to or from empty, invisible notes are'} left out.`)
   const scene = { type: 'excalidraw', version: 2, source: 'https://slatebox.com', elements, appState: { gridSize: null, viewBackgroundColor: '#ffffff' }, files: {} }
-  return { content: JSON.stringify(scene, null, 2) + '\n', notes: shapes.size, lines: written, warnings }
+  return { content: JSON.stringify(scene, null, 2) + '\n', notes: shapes.size, lines: written, warnings, pictures: diagram.pictures }
 }

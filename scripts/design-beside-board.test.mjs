@@ -1,5 +1,6 @@
 // Ask Slatebox as one piece with the designs (2026-12-24): a design beside a board, a preview with nothing in it, a short answer
 // with nothing to answer, a guest told to sign in, and a page in the middle of a phone. Pure parts.
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { besideBoard, intoBoard } from '../web/app/imports/api/common/design/beside-board.mjs'
@@ -7,7 +8,7 @@ import { NOTHING_MADE, drawingHeading, previewIsEmpty } from '../web/app/imports
 import { answersOnly } from '../web/app/imports/api/common/short-answers.mjs'
 import { overDesign } from '../web/app/imports/api/common/corner-dock.mjs'
 import { hasAskDraft, keepAskDraft, takeAskDraft } from '../web/app/imports/api/client/ask-draft.mjs'
-import { draftingRefusal } from '../web/app/imports/api/common/native-canvas-conversation.mjs'
+import { agentPressHere, draftingRefusal } from '../web/app/imports/api/common/native-canvas-conversation.mjs'
 import { refusalErrorArgs } from '../web/app/server/metering/refusal-pay.mjs'
 import { inClear, showPage } from '../web/app/imports/ui/common/showPage.mjs'
 import { designsOnScreen } from '../web/app/imports/ui/common/designsOnScreen.mjs'
@@ -108,4 +109,10 @@ test('the pages on the screen, and nothing else', () => {
   const engine = { worldToClient: ({ x, y }) => ({ x: x * 2, y: y * 2 }), getAllNodes: () => [{ options: { id: 'n', xPos: 0, yPos: 0, width: 9, height: 9 } }, { options: { id: 'p', page: { size: 'a4' }, xPos: 10, yPos: 20, width: 100, height: 50 } }] }
   assert.deepEqual(designsOnScreen(engine), [{ left: 20, top: 40, right: 220, bottom: 140 }])
   assert.deepEqual(designsOnScreen(null), [])
+})
+
+test('Draft from this brief is offered to a guest only where guests have the agent: on a server with a meter', () => {
+  assert.deepEqual([[true, true], [true, false], [false, true], [false, false]].map(([guest, metered]) => agentPressHere({ guest, metered })), [true, false, true, true])
+  const pane = readFileSync(new URL('../web/app/imports/ui/components/NativeCanvasConversation.jsx', import.meta.url), 'utf8')
+  assert.match(pane, /agentPressHere\(\{guest:Meteor\.user\(\)\?\.isAnonymous===true,metered:Meteor\.settings\.public\?\.metered===true\}\) &&\s*<Answers items=\{\[\{label:'Draft from this brief'/)
 })

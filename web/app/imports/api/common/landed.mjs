@@ -33,6 +33,17 @@ export function boardStep({ id, seal = null }, { call, off, on }) {
   }
 }
 
+/**
+ * The mark of the board that landed on this slate by itself ({ id, uid, boardId, landed }), whatever was kept after it, or null.
+ * last: the slate's lastNativeCanvasProposal, which names what was kept last and carries that board's mark along (boardMark).
+ */
+export const landedBoard = (last) => {
+  const { id, uid, boardId, landed, board = null } = last ?? {}
+  return landed && boardId ? { id, uid, boardId, landed } : board
+}
+/** What the mark of the next thing kept there carries of it: { board } or {}. */
+export const boardMark = (last) => { const board = landedBoard(last); return board ? { board } : {} }
+
 const landed = new Map() // by share id, for as long as the page is open: the undo history it goes with ends with the page too
 export const landedOn = (shareId) => landed.get(shareId) ?? null
 /** one: { turn, id, via, kind ('drawing' | 'design' | 'board'), reply: what was said of it } */

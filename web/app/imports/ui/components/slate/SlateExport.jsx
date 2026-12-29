@@ -34,7 +34,8 @@ import EnterpriseSlot from '../../common/EnterpriseSlot'
 import noteDownload from '../../../api/client/noteDownload'
 import { exportFileName, SMALLER_TILES_NOTE } from '../../../api/common/export-layout.mjs'
 import { missingPicturesWords } from '../../common/slatePicture.mjs'
-import { ONLY_HIDDEN, hiddenWords, shownOf, withoutHidden } from '../../common/hiddenNotes.mjs'
+import { ONLY_HIDDEN, hiddenWords, shownOf } from '../../common/hiddenNotes.mjs'
+import { notesForFile } from '../../common/everyNote.mjs'
 import { contentBounds, deckPdfBytes, deckPptxBytes, drawableScale, drawnDataUrl, PNG_MAIL_BYTES, presentationSteps, saveFile, slatePdfBytes, smallerPngWords } from './slatePdf'
 import { copyTextLater } from '../../common/copyTextLater.mjs'
 import { slateToDiagram } from '../../../api/common/diagram-export/index.mjs'
@@ -163,19 +164,19 @@ export default function SlateExport({ onExport, slate: canvasSlate, editable = t
     }
   }
 
-  // A draw.io or Excalidraw file of the slate as it is now, saved at once (plain text, no drawing).
+  // A draw.io or Excalidraw file of the slate as it is now, its boards' lanes and cards too, saved at once (plain text, no drawing).
   const downloadDiagram = (format) => {
     if (busy || !engine()) return
     setMade(null)
     try {
-      const out = slateToDiagram({ ...withoutHidden(slateJSONOf(engine()), engine()), shareId: slate?.shareId }, format)
+      const out = slateToDiagram({ ...notesForFile(engine()), shareId: slate?.shareId }, format)
       saveFile(new TextEncoder().encode(out.content), fileName(out.extension), out.mimeType)
       noteDownload(slate?.shareId, format)
       const said = [...out.warnings, notShown()].join(' ').trim()
       if (said) msg(`Saved the ${format === 'drawio' ? 'draw.io' : 'Excalidraw'} file.`, said)
       else msg(`Saved the ${format === 'drawio' ? 'draw.io' : 'Excalidraw'} file.`)
     } catch (error) {
-      msg(error?.code === 'diagram_empty' ? 'Add a note first: there is nothing to save as a diagram yet.' : 'The file could not be made.')
+      msg(error?.code !== 'diagram_empty' ? 'The file could not be made.' : error.pictures ? error.message : 'Add a note first: there is nothing to save as a diagram yet.')
     }
   }
 
