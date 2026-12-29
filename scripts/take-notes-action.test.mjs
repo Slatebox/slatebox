@@ -184,6 +184,14 @@ test('the slates a name may mean: the one of that name first, never the one they
   assert.ok(!(await names()).includes(w.slate('demo').options.name))
 })
 
+test('of the team\'s slates only those they may edit are named', async (t) => {
+  const { w } = two(t, ({ w: world_, to }) => { for (const [shareId, name] of [['ours', 'Plan we edit'], ['seen', 'Plan we only see']]) world_.slates.push({ ...structuredClone(to), _id: shareId, shareId, userId: 'bo', options: { ...to.options, id: shareId, name } }) })
+  w.deps.loadUser = async (id) => ({ _id: id, orgId: 'acme' })
+  w.deps.listSlates = async ({ scope, orgId }) => (scope === 'team' && orgId === 'acme' ? ['ours', 'seen'].map((id) => w.slate(id)) : [])
+  w.deps.resolveSlateForUser = async (shareId) => { const slate = w.slate(shareId); return slate && { slate, canRead: true, canEdit: shareId !== 'seen' } }
+  assert.deepEqual((await w.registry.run(person, 'slates.notesTo', { shareId: 'demo', name: 'Plan' })).body.slates, [{ shareId: 'ours', name: 'Plan we edit' }])
+})
+
 test('a design goes whole: its parts are on the copy of the page', async (t) => {
   const { take, there } = two(t, ({ from }) => { from.nodes.push(note('page', 800, 0, { page: { w: 400, h: 300, unit: 'px' }, pageName: 'Cover', width: 400, height: 300 }), note('title', 820, 20, { pageId: 'page' })) })
   await take(['page', 'title'])

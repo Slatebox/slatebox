@@ -52,6 +52,20 @@ test('it is the logo of the team the page shows: in another team since, or with 
   assert.deepEqual([read, stored], [[], []])
   assert.equal((await logo('ana', 'share1', { teamId: 'other' })).name, 'theirs.png')
 })
+test('in another team by the time the kit is read, they get no logo, and never that team\'s', async (t) => {
+  // the first look at who they are is the one that asks whether this is still their team
+  const { findOneAsync } = Meteor.users
+  t.after(() => { delete Meteor.users.findOneAsync })
+  Meteor.users.findOneAsync = async function (...args) {
+    delete Meteor.users.findOneAsync
+    const user = await findOneAsync.apply(this, args)
+    await db.users.updateOne({ _id: 'ana' }, { $set: { orgId: 'other' } })
+    return user
+  }
+  assert.equal(await logo('ana'), null)
+  assert.equal((await db.users.findOne({ _id: 'ana' })).orgId, 'other', 'they changed teams in between')
+  assert.deepEqual([read, stored], [[], []])
+})
 test('the page names the team it shows, beside how it wants the logo', () => {
   assert.match(readFileSync('imports/ui/components/design/useDesignTalk.jsx', 'utf8'), /callAsync\('canvasConversation\.teamLogo', shareId, \{ \.\.\.how, teamId: pageTeam\(\) \}\)/)
 })

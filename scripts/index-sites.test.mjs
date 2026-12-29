@@ -150,3 +150,9 @@ test("a shared link's address finds its row by an index on accessKey (declared, 
   assert.equal(specs.length, 1)
   assert.deepEqual([specs[0].key, specs[0].name, specs[0].options.sparse, specs[0].options.unique], [{ accessKey: 1 }, 'slate_access_key', true, undefined])
 })
+
+test('the key in an invitation\'s mail is looked up through an index, and rows without one are not in it', () => {
+  const [spec, ...more] = ALL_INDEXES.map(toSpec).filter(({ collection, key }) => collection === 'teamInvitations' && Object.keys(key)[0] === 'mailKeys.hash')
+  assert.deepEqual([spec?.key, spec?.options.sparse, more.length], [{ 'mailKeys.hash': 1 }, true, 0])
+  assert.match(readFileSync(join(root, 'web/app/server/teams/teams-core.mjs'), 'utf8'), /findOne\(\{ 'mailKeys\.hash': hashOf\(key\) \}\)/, 'what asks by it')
+})
