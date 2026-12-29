@@ -3,7 +3,7 @@
 //   1. opens Ask Slatebox with the cookie notice still there: the zoom bar stands whole in the strip over it, or steps aside;
 //   2. asks for three steps: all three are on the screen and free, with the conversation open and once it is closed;
 //   3. presses Fit to screen on a slate with notes to every side: all of them are free;
-//   4. touches a note that fills the screen: each of its tools at the foot can be pressed, Delete too;
+//   4. touches a note that fills the screen: each of its tools at the foot can be pressed, Delete too, and those of a note with a picture;
 //   5. opens a tall slate of its own to edit it: it is as large as the canvas allows, whatever stands over it;
 //   6. writes a card that is too long, low on a board: the line that says so is free.
 // Against a running app: cd scripts && SLATEBOX_ORIGIN=http://localhost:18840 npx playwright test foot-on-phone.spec.mjs
@@ -17,6 +17,8 @@ deleteDisposableAccounts(test)
 const ORIGIN = process.env.SLATEBOX_ORIGIN || 'http://127.0.0.1:3911'
 const SHOTS = process.env.SLATEBOX_SHOTS
 test.setTimeout(240000)
+/** Notes a fault and goes on, so that one walk names them all. */
+const noted = expect.configure({ soft: true })
 
 const SIZES = { 390: [390, 844], 360: [360, 740], 320: [320, 640], sideways: [844, 390] }
 const TOOLS = '.slatebox-zoom-slider, .sb-undo-redo, [data-corner-presence]'
@@ -38,7 +40,50 @@ const look = (page, find) => page.evaluate(({ TOOLS, find }) => {
     out: things.filter((one) => one.left < canvas.left - 1 || one.right > canvas.right + 1 || one.top < canvas.top - 1 || one.bottom > canvas.bottom + 1).map(({ name }) => name) }
 }, { TOOLS, find })
 const free = async (page, find, what, count) => {
-  await expect.poll(async () => { const { under, out, things } = await look(page, find); return { under, out, count: things.length } }, { message: what, timeout: 15000 }).toEqual({ under: [], out: [], count })
+  await noted.poll(async () => { const { under, out, things } = await look(page, find); return { under, out, count: things.length } }, { message: what, timeout: 15000 }).toEqual({ under: [], out: [], count })
+}
+
+const hex = (n) => randomBytes(n).toString('hex')
+const note = (text, x, y, width, height, more = {}) => ({ options: { id: hex(4), text, xPos: x, yPos: y, width, height, shape: 'rectangle', vectorPath: 'rectangle', borderWidth: 0, backgroundColor: '#7c9cc4', fontColor: '#1b1b1b', fontSize: 28, ...more }, relationships: { associations: [] } })
+/** A fresh guest opens a slate of their own with these notes, to edit it. */
+async function ownSlate(page, name, nodes) {
+  await page.goto(`${ORIGIN}/new?empty=1`)
+  await page.waitForURL(/\/canvas\/[A-Za-z0-9]+/, { timeout: 90000 })
+  await page.waitForFunction(() => window.slate?.v2?.getAllNodes && window.Meteor?.userId?.(), null, { timeout: 60000 })
+  await gotIt(page)
+  const shareId = hex(5)
+  await page.evaluate((slate) => window.Meteor.callAsync('slates.update', { slate }), { shareId, options: { id: hex(10), name, containerStyle: { backgroundColor: '#ffffff' } }, nodes })
+  await page.goto(`${ORIGIN}/canvas/${shareId}`)
+  await page.waitForFunction((count) => window.slate?.v2?.nodes?.allNodes?.length === count, nodes.length, { timeout: 60000 })
+  const mode = page.locator('.sb-canvas-bar [data-phone-mode]').first()
+  if (await mode.count() && (await mode.textContent()) === 'Edit') await mode.tap()
+  await page.waitForTimeout(2000)
+}
+
+/** The note called `text` fills the screen, so its tools stand at the foot: each can be pressed at its left, its middle and its right. → their names */
+async function toolsAreFree(page, text, step, shot) {
+  await page.evaluate((text) => {
+    const { v2 } = window.slate, node = v2.nodes.allNodes.find((one) => one.options.text === text), at = node.svgGroup.node.getBoundingClientRect()
+    const area = document.querySelector('#slateCanvas').getBoundingClientRect(), a = v2.clientToWorld({ x: at.left, y: at.top }), b = v2.clientToWorld({ x: at.right, y: at.bottom })
+    const high = (b.y - a.y) / 1.3, wide = (high * area.width) / area.height
+    v2.canvas.viewbox((a.x + b.x - wide) / 2, (a.y + b.y - high) / 2, wide, high)
+    v2.frameViewChanged?.()
+  }, text)
+  await page.waitForTimeout(500)
+  const { canvas } = await look(page, { texts: [] }), bar = page.locator('.sb-style-bar[data-mode="phone"]')
+  await page.touchscreen.tap((canvas.left + canvas.right) / 2, (canvas.top + canvas.bottom) / 2)
+  await expect(bar).toBeVisible({ timeout: 10000 })
+  await page.waitForTimeout(900)
+  await shot(page, step)
+  const tools = await bar.locator('> button').evaluateAll((buttons) => buttons.map((button) => {
+    const { left, right, top, bottom, width } = button.getBoundingClientRect(), range = document.createRange()
+    range.selectNodeContents(button)
+    const words = range.getBoundingClientRect()
+    return { name: button.textContent, width: Math.round(width), cut: Math.max(left - words.left, words.right - right) > 0.6, covered: [left + 3, (left + right) / 2, right - 3].filter((x) => !button.contains(document.elementFromPoint(x, (top + bottom) / 2))).length }
+  }))
+  expect(tools.length, JSON.stringify(tools)).toBeGreaterThanOrEqual(5)
+  noted(tools.filter(({ covered, width, cut }) => covered || cut || width < 39), 'covered, cut, or too narrow for a finger').toEqual([])
+  return tools.map(({ name }) => name)
 }
 
 for (const [name, [width, height]] of Object.entries(SIZES)) test.describe(name, () => {
@@ -55,15 +100,18 @@ for (const [name, [width, height]] of Object.entries(SIZES)) test.describe(name,
     await page.waitForTimeout(1500)
     const strip = await look(page, { query: '.slatebox-zoom-slider' })
     await shot(page, '1-conversation-and-cookie-notice')
-    for (const tool of strip.tools) expect(tool.top >= strip.canvas.top - 1 && tool.bottom <= strip.canvas.bottom + 1, `${tool.name} stands whole in the strip: ${JSON.stringify(strip)}`).toBe(true)
+    for (const tool of strip.tools) noted(tool.top >= strip.canvas.top - 1 && tool.bottom <= strip.canvas.bottom + 1, `${tool.name} stands whole in the strip: ${JSON.stringify(strip)}`).toBe(true)
 
     await gotIt(page)
     await box(page).fill(STEPS.join(' → ')); await box(page).press('Enter')
     await page.waitForFunction((texts) => texts.every((text) => window.slate.v2.nodes.allNodes.some((node) => node.options.text === text)), STEPS, { timeout: 60000 })
     await page.waitForTimeout(1200)
     await shot(page, '2-drawing')
-    await free(page, { texts: STEPS }, 'the three steps, the conversation open', 3)
-    await panel(page).getByRole('button', { name: /^Close/ }).first().tap()
+    await free(page, { texts: STEPS }, 'the three steps as they are drawn', 3)
+    const drawn = await look(page, { texts: STEPS }), side = [Math.min(...drawn.things.map((one) => one.left)) - drawn.canvas.left, drawn.canvas.right - Math.max(...drawn.things.map((one) => one.right))]
+    noted(Math.abs(side[0] - side[1]), `they stand in the middle: ${side}`).toBeLessThanOrEqual(24)
+    // (a drawing too small to read above the conversation has the screen already: keptDrawing.mjs)
+    if (await panel(page).isVisible()) await panel(page).getByRole('button', { name: /^Close/ }).first().tap()
     await page.waitForTimeout(1200)
     await shot(page, '3-drawing-conversation-closed')
     await free(page, { texts: STEPS }, 'the three steps, the conversation closed', 3)
@@ -71,49 +119,21 @@ for (const [name, [width, height]] of Object.entries(SIZES)) test.describe(name,
     // notes in every corner of a large slate, then Fit
     await page.evaluate((texts) => {
       const at = [[0, 0], [700, 900], [0, 900]], { nodes } = window.slate.v2
-      nodes.moveNodes({ nodes: texts.map((text, i) => ({ id: nodes.allNodes.find((one) => one.options.text === text).options.id, x: at[i][0], y: at[i][1] })) })
+      nodes.moveNodes({ nodes: texts.map((text, i) => ({ id: nodes.allNodes.find((one) => one.options.text === text).options.id, x: at[i][0], y: at[i][1] })), dur: 0 })
     }, STEPS)
+    await page.waitForTimeout(300)
     const fit = page.locator('.slatebox-zoom-slider').getByRole('button', { name: 'Fit to screen' })
     await fit.tap()
     await page.waitForTimeout(800)
     await shot(page, '4-fit')
     await free(page, { texts: STEPS }, 'after Fit to screen', 3)
 
-    // a note that fills the screen has its tools at the foot: each can be pressed at its left, its middle and its right
-    await page.evaluate((text) => {
-      const { v2 } = window.slate, node = v2.nodes.allNodes.find((one) => one.options.text === text), at = node.svgGroup.node.getBoundingClientRect()
-      const area = document.querySelector('#slateCanvas').getBoundingClientRect(), a = v2.clientToWorld({ x: at.left, y: at.top }), b = v2.clientToWorld({ x: at.right, y: at.bottom })
-      const high = (b.y - a.y) / 1.3, wide = (high * area.width) / area.height
-      v2.canvas.viewbox((a.x + b.x - wide) / 2, (a.y + b.y - high) / 2, wide, high)
-      v2.frameViewChanged?.()
-    }, STEPS[1])
-    await page.waitForTimeout(500)
-    const { canvas } = await look(page, { texts: [] })
-    await page.touchscreen.tap((canvas.left + canvas.right) / 2, (canvas.top + canvas.bottom) / 2)
-    await expect(page.locator('.sb-style-bar[data-mode="phone"]')).toBeVisible({ timeout: 10000 })
-    await page.waitForTimeout(900)
-    await shot(page, '6-tools-of-a-large-note')
-    const tools = await page.locator('.sb-style-bar[data-mode="phone"] > button').evaluateAll((buttons) => buttons.map((button) => {
-      const { left, right, top, bottom, width } = button.getBoundingClientRect()
-      return { name: button.textContent, width: Math.round(width), covered: [left + 3, (left + right) / 2, right - 3].filter((x) => !button.contains(document.elementFromPoint(x, (top + bottom) / 2))).length }
-    }))
-    expect(tools.length, JSON.stringify(tools)).toBeGreaterThanOrEqual(5)
-    expect(tools.filter(({ covered, width }) => covered || width < 39), 'covered, or too narrow for a finger').toEqual([])
+    await toolsAreFree(page, STEPS[1], '6-tools-of-a-large-note', shot)
   })
 
   test('a tall slate that is edited opens as large as ever', async ({ page }) => {
-    await page.goto(`${ORIGIN}/new?empty=1`)
-    await page.waitForURL(/\/canvas\/[A-Za-z0-9]+/, { timeout: 90000 })
-    await page.waitForFunction(() => window.slate?.v2?.getAllNodes && window.Meteor?.userId?.(), null, { timeout: 60000 })
-    await gotIt(page)
-    const hex = (n) => randomBytes(n).toString('hex'), shareId = hex(5), names = ['Plan the week', 'Order the parts', 'Fit the pump', 'Call the client']
-    const nodes = names.map((id, i) => ({ options: { id, text: id, xPos: 100, yPos: 100 + i * 430, width: 700, height: 110, shape: 'rectangle', vectorPath: 'rectangle', borderWidth: 0, backgroundColor: '#7c9cc4', fontColor: '#1b1b1b', fontSize: 28 }, relationships: { associations: [] } }))
-    await page.evaluate((slate) => window.Meteor.callAsync('slates.update', { slate }), { shareId, options: { id: hex(10), name: 'Tall', containerStyle: { backgroundColor: '#ffffff' } }, nodes })
-    await page.goto(`${ORIGIN}/canvas/${shareId}`)
-    await page.waitForFunction(() => window.slate?.v2?.nodes?.allNodes?.length === 4, null, { timeout: 60000 })
-    const mode = page.locator('.sb-canvas-bar [data-phone-mode]').first()
-    if (await mode.count() && (await mode.textContent()) === 'Edit') await mode.tap()
-    await page.waitForTimeout(2000)
+    const names = ['Plan the week', 'Order the parts', 'Fit the pump', 'Call the client']
+    await ownSlate(page, 'Tall', names.map((text, i) => note(text, 100, 100 + i * 430, 700, 110)))
     await shot(page, '7-tall-slate-opened')
     const got = await page.evaluate(() => {
       const { v2 } = window.slate, all = v2.nodes.allNodes.map((node) => node.options), area = document.querySelector('#slateCanvas').getBoundingClientRect()
@@ -121,6 +141,13 @@ for (const [name, [width, height]] of Object.entries(SIZES)) test.describe(name,
       return { wide, high, zoom: v2.getZoom(), whole: Math.min(area.width / (wide + 100), area.height / (high + 100), 1) }
     })
     expect(got.zoom, JSON.stringify(got)).toBeGreaterThanOrEqual(got.whole * 0.99)
+  })
+
+  test('a note with a picture has one tool more', async ({ page }) => {
+    await page.route('**/files/foot.svg', (route) => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#246b45"/></svg>' }))
+    await ownSlate(page, 'Picture', [note('The pump room', 100, 100, 420, 420, { image: '/files/foot.svg' })])
+    const tools = await toolsAreFree(page, 'The pump room', '8-tools-of-a-picture', shot)
+    if (await studioOn(page)) expect(tools).toContain('Replace')
   })
 
   test('the line under a card that is too long', async ({ page }) => {

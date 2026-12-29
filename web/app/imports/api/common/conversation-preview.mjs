@@ -250,8 +250,8 @@ function pageNames(designs, yours) {
 
 /** The smallest scale at which a preview note's text can still be read (1 = 100%). */
 export const READABLE_ZOOM = 0.6
-/** On a phone a drawing that does not fit at that scale is still shown whole down to this one: three steps in a row, all of them. */
-export const WHOLE_ZOOM = 0.4
+/** On a phone a drawing that does not fit at that scale is still shown whole down to this one: three steps in a row, all of them, at 320 px too. */
+export const WHOLE_ZOOM = 0.34
 
 /**
  * Where the canvas should look to show a preview (`box`, world units, caption included), given
@@ -307,7 +307,8 @@ function previewCentered(art, box, view, { margin = 8, readable = READABLE_ZOOM 
  * `readable`: how small it may get; 0 for designs, which are looked at whole before they are read.
  * `sheetUnder` (a phone): what is cut off, or lies under a bar, at a size that can be read is shown whole a little smaller
  * (WHOLE_ZOOM), and where even that is too small its start stands clear of the bars: a third step was drawn beside the
- * screen, behind the zoom bar, and nobody saw that it was there (2026-12-28).
+ * screen, behind the zoom bar, and nobody saw that it was there (2026-12-28). Where the bars leave no room for either (320 px, the
+ * strip over Ask Slatebox), all of it is shown, its edge under a bar: kept, it is given the screen (keptDrawing.mjs).
  */
 export function previewPlace({ box, art = box, view, bars = [], center = false, sheetUnder = false, readable = READABLE_ZOOM }) {
   if (!box || !art || !view || !(view.width > 0) || !(view.height > 0) || !(view.zoom > 0)) return null
@@ -335,8 +336,11 @@ export function previewPlace({ box, art = box, view, bars = [], center = false, 
   if (!best && sheetUnder && readable > 0) {
     const on = toScreen(box, usual, size), cut = on.x < -0.5 || on.y < -0.5 || on.x + on.width > size.w + 0.5 || on.y + on.height > size.h + 0.5
     if (cut || panels.some(panel => overlaps(on, panel))) {
-      const whole = wholeView({ content: box, view, size, reserved: bars, margin: 8, maxZoom: Math.min(readable, view.zoom), again: true })
-      best = whole && zoomOf(whole) >= WHOLE_ZOOM ? whole : clearStart()
+      const wholeBeside = reserved => {
+        const whole = wholeView({ content: box, view, size, reserved, margin: 8, maxZoom: Math.min(readable, view.zoom), again: true })
+        return whole && zoomOf(whole) >= WHOLE_ZOOM ? whole : null
+      }
+      best = wholeBeside(bars) ?? clearStart() ?? wholeBeside([])
     }
   }
   // Its start, in the free part of the canvas that shows the most of it with nothing of it under a bar.

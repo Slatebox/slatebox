@@ -113,6 +113,12 @@ for (const [name, [w, h]] of Object.entries(PHONES)) test(`${name}: three steps 
   if ((w - 16) / box.width >= WHOLE_ZOOM) assert.ok(on.x >= 0 && on.x + on.width <= w && on.y >= 0 && on.y + on.height <= h && zoom >= WHOLE_ZOOM, JSON.stringify({ on, zoom }))
   else assert.ok(on.x >= 0 && zoom >= READABLE_ZOOM - 1e-9, `too long for ${w}: its start, at a size that can be read (${JSON.stringify(on)})`)
 })
+test('320 with Ask Slatebox open and no room beside the bars: still all three steps, not two', () => {
+  const { size, view, bars } = phone(320, 220), box = row(3), next = previewPlace({ box, view, bars, center: true, sheetUnder: true }), on = toScreen(box, next, size)
+  assert.equal(bars.length, 2)
+  assert.ok(on.x >= 0 && on.x + on.width <= 320 && on.y >= 0 && on.y + on.height <= 220, JSON.stringify(on))
+  assert.ok(size.w / next.width < READABLE_ZOOM, 'so small that Ask Slatebox gives it the screen once it is kept (keptDrawing.mjs)')
+})
 test('a row too long for any phone shows its start, clear of the bars; a computer keeps its own rule', () => {
   const { size, view, bars } = phone(390, 403), box = row(7), next = previewPlace({ box, view, bars, center: true, sheetUnder: true }), on = toScreen(box, next, size)
   assert.ok(Math.abs(size.w / next.width - READABLE_ZOOM) < 1e-9 && on.x >= 0 && on.x < 60, JSON.stringify(on))

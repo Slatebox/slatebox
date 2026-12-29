@@ -143,6 +143,13 @@ test('the row of people and agents counts at the width it comes back to when an 
   assert.deepEqual(overCanvas({ left: 0, top: 0 }).map((r) => r.width), [176, 80])
 })
 
+test('what nobody can see takes no room: a phone on its side hides its tools while Ask Slatebox is open, and the drawing stands in the middle', () => {
+  const hidden = { x: 120, y: 40, width: 108, height: 38, 'data-corner-presence': true, unseen: true }
+  canvasOf({ width: 844, height: 100, view: { x: 0, y: 0, width: 844, height: 100 }, over: [hidden, { x: 700, y: 40, width: 80, height: 38 }] })
+  globalThis.window.getComputedStyle = (el) => ({ visibility: el.hasAttribute('unseen') ? 'hidden' : 'visible' })
+  assert.deepEqual(overCanvas({ left: 0, top: 0 }).map((r) => r.x), [700])
+})
+
 test('wired: both conversations keep a drawing in place, the page keeps the view on it, and a board leaves it alone', () => {
   const canvas = read('pages/Canvas.jsx')
   assert.match(read('common/keptDrawing.mjs'), /const drawn = keepView\(\)/)

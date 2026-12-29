@@ -5,6 +5,7 @@
 // The view is moved at once, never glided, so reduced motion needs nothing of its own. A person who moves the view
 // themselves has it from then on.
 import { canvasReserve, over } from '../../api/client/canvas-reserve.mjs'
+import { shownBox } from '../../api/client/shown-box.mjs'
 
 /** On the canvas's element while a preview, or a drawing just kept, has the view: a board leaves it alone (useWorkshopOnCanvas.js). */
 export const VIEW_HELD = 'data-view-held'
@@ -28,12 +29,10 @@ export function viewOf(engine) {
 // back by itself: it counts at the width it comes back to, so that nothing has to move then.
 const ROW_WIDTH = 176
 
-/** The boxes that lie over the canvas now, in its own pixels. */
+/** The boxes that lie over the canvas now and can be seen, in its own pixels. */
 export function overCanvas(rect) {
-  const boxes = [...document.querySelectorAll(OVER_CANVAS)].filter((el) => !el.hasAttribute('data-no-room')).map((el) => {
-    const { left, top, width, height } = el.getBoundingClientRect()
-    return { left, top, height, width: width > 0 && el.hasAttribute('data-corner-presence') ? Math.max(width, ROW_WIDTH) : width }
-  }).concat(canvasReserve.boxes())
+  const boxes = [...document.querySelectorAll(OVER_CANVAS)].map((el) => [el, shownBox(el)]).filter(([, box]) => box)
+    .map(([el, { left, top, width, height }]) => ({ left, top, height, width: el.hasAttribute('data-corner-presence') ? Math.max(width, ROW_WIDTH) : width })).concat(canvasReserve.boxes())
   return boxes.filter((r) => r.width > 0 && r.height > 0).map((r) => ({ x: r.left - rect.left, y: r.top - rect.top, width: r.width, height: r.height }))
 }
 
