@@ -16,6 +16,8 @@ test('cleanup accepts only this presentation\'s own picture, of whichever genera
     [base + '/' + key + '?cache=1', 'V1'],
     [base + '/other/' + key, 'V1'],
     ['https://elsewhere.example.invalid/' + key, 'V1'],
+    // (an address as long as ours, so what follows it reads as a file of ours)
+    [base.replace('//assets.', '//copies.') + '/' + key, 'V1'],
   ]) assert.equal(ownedSnapshotKey(url, base, id), null)
   for (const legacy of ['present_V1.png', '2026/09/12/present_V1.png']) {
     assert.equal(ownedSnapshotKey(base + '/' + legacy, base, 'V1'), legacy)
