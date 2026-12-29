@@ -28,6 +28,7 @@ import { waitingIn } from '../../imports/api/common/hidden-copy.mjs'
 import { waitingNotes } from '../../imports/api/common/waiting-notes.mjs'
 import { displayText } from '../common/note-words.mjs'
 import { safeColor, slateViewModel } from '../mcp/slate-view.mjs'
+import { firstBoard } from '../../imports/api/common/slate-boards.mjs'
 import { slatePreview } from '../../imports/api/common/slate-preview.mjs'
 import { OPEN_ON_PAD, openOnRegion } from '../../imports/api/common/open-on.mjs'
 import { columnLayout, workshopOrigin } from '../../imports/api/common/workshop-look.mjs'
@@ -258,10 +259,11 @@ const PHONE_WIDTH = 360
  * the window's width (PanZoom.fitWidth, fitWidthView), relative to the area's top-left corner like the notes.
  */
 function phoneBoardOf(input, limits) {
-  const workshop = input.creative?.model?.workshop
+  // (the first board still on the slate: its first may be deleted, slate-boards.mjs)
+  const board = firstBoard(input), workshop = board?.model.workshop
   if (!workshop) return null
   try {
-    const origin = workshopOrigin(input.options, Array.isArray(input.nodes) ? input.nodes : [])
+    const origin = board.origin ?? workshopOrigin(input.options, Array.isArray(input.nodes) ? input.nodes : [])
     const framed = phoneBoardRegion(workshop, { origin, viewWidth: PHONE_WIDTH, columnLayout, model: engineModel })
     if (!framed) return null
     const { region, size, chromeOptions } = framed

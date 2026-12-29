@@ -83,6 +83,7 @@ export const ACCOUNT_DATA = Object.freeze({
   deletedSlates: row('ids of slates deleted for good, so none is made again', [], expires('365 days (deletedAt)')),
   slateSnapshots: row('versions of a slate, and who made each (one kept before a save took the notes away names nobody, and goes after three days or with the slate)', ['userId'], goes('web/app/server/methods/users.js', 'SlateSnapshots.removeAsync(owner)')),
   slateEvents: row('who saved a slate, and which cards moved', ['actor'], stays('a team\'s record of a slate; ' + IF_PART)),
+  boardsAway: row('a board deleted from a slate, kept so that Undo can bring it back, and who deleted it, by id', ['by'], expires('30 days after it was deleted (at); with the slate before that')),
   boardChanges: row('who changed which card on a slate\'s boards, by id: names are looked up when it is read, so an account that is gone is "A former teammate"', ['by.userId'], expires('30 days after the change (at); with the slate before that')),
   slateAccess: row('who a slate is shared with', ['userId', 'owningUserId', 'email'], goes(LISTENER.accountRows, 'namedAccess.accountGone(userId)')),
   // one on a slate that stays (another person's, or handed over) only stops naming them

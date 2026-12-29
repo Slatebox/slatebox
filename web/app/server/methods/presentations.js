@@ -95,7 +95,7 @@ import { plannedLifts } from '../../imports/ui/components/presentations/liftPlan
 import { boardAreas } from '../actions/beside-boards.mjs'
 import { hasOwnLook, smallSlate } from '../../imports/ui/components/presentations/smallTalk.mjs'
 import { pagesInCopy } from '../../imports/ui/components/presentations/designPlay.mjs'
-import { slateBoards } from '../../imports/api/common/slate-boards.mjs'
+import { firstBoard, slateBoards } from '../../imports/api/common/slate-boards.mjs'
 import { sameCopy } from './same-copy.mjs'
 import { ownPhotosShown } from '../../imports/api/common/published-photos.mjs'
 import { waitsForPhoto } from '../../imports/api/common/design/empty-place.mjs'
@@ -427,7 +427,7 @@ async function guardPublishing(shareId, userId) {
   return slate
 }
 
-const slateWorkshop = slate => slate?.creative?.model?.kind === 'workshop' ? slate.creative.model.workshop : null
+const slateWorkshop = slate => firstBoard(slate)?.model.workshop ?? null
 
 // A presentation row is a deck: it has the viewpoints a presenter plays.
 const deck = { viewpoints: { $type: 'array' } }

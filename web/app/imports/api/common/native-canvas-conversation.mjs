@@ -2,7 +2,7 @@ import {validateWorkshop,workshopLanePlaces} from 'slateboxjs/workshops/model'
 import {GUEST_AGENT_REASON} from './guest-save.mjs'
 import {noteRequest,noteRequestProblem} from './note-requests.mjs'
 import {workshopOrigin} from './workshop-look.mjs'
-import {slateBoards} from './slate-boards.mjs'
+import {MAIN_BOARD,slateBoards} from './slate-boards.mjs'
 import {designHere} from './design/flag.mjs'
 import {nextPage} from './design/next-page.mjs'
 import {listPlaces,nativeBriefPaths,nativeSlateFromBrief,stickyOptions} from './native-diagram-brief.mjs'
@@ -128,8 +128,8 @@ function workshopBox(board) {
 // Every board's box on a slate of many boards (its first board's as workshopBox has it): what new notes keep clear of.
 function boardBoxes(board) {
   const boxes=[workshopBox(board)]
-  for(const item of slateBoards(board).slice(1)) {
-    if(!item.origin) continue
+  for(const item of slateBoards(board)) {
+    if(item.id===MAIN_BOARD || !item.origin) continue
     try {const {width,height}=workshopLanePlaces(item.model.workshop);boxes.push({x:item.origin.x,y:item.origin.y,w:width,h:height})} catch {}
   }
   return boxes.filter(Boolean)

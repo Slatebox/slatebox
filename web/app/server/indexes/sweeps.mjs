@@ -2,6 +2,7 @@
 // moved from their Meteor.startup blocks. The sweeps themselves run on one server at a time (server/singleton.js).
 import { OFFER_TTL_DAYS } from '../mcp/share-offers.mjs'
 import { JOIN_NOTICE_TTL_DAYS } from '../presence/join-notice.mjs'
+import { AWAY_DAYS } from '../boards-away/core.mjs'
 import { KEPT_DAYS } from '../board-changes/limits.mjs'
 import { DELETED_SLATE_TTL_SECONDS } from '../deleted-slates/core.mjs'
 /** The collections that name stored files today (a slate, a snapshot, a deck, a library item, a suggestion, a logo, a shared link). */
@@ -26,6 +27,9 @@ export default [
   // who changed what on a slate's boards (server/board-changes): a slate's newest first, and gone after KEPT_DAYS
   ['boardChanges', { slateId: 1, at: -1 }],
   ['boardChanges', { at: 1 }, { expireAfterSeconds: KEPT_DAYS * 86400 }],
+  // boards deleted from a slate (server/boards-away): a slate's, and gone after AWAY_DAYS
+  ['boardsAway', { slateId: 1 }],
+  ['boardsAway', { at: 1 }, { expireAfterSeconds: AWAY_DAYS * 86400 }],
   // trash: a person's trash newest first, a drive's, what is due, by share id and by url name (trash.lookup)
   ['slateTrash', { userId: 1, trashedAt: -1 }],
   ['slateTrash', { projectId: 1 }],

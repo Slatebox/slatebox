@@ -17,7 +17,7 @@ import { workshopStarters } from '../imports/api/common/workshop-starters.mjs'
 import { boardCan } from '../imports/api/common/library.mjs'
 import { slateVisibility } from './methods/slate-role.mjs'
 import { summarizeWorkshop } from './workshop-operation-api.mjs'
-import { MAIN_BOARD, boardSummary, slateAsBoard, slateBoards } from '../imports/api/common/slate-boards.mjs'
+import { boardSummary, firstBoard, slateAsBoard, slateBoards } from '../imports/api/common/slate-boards.mjs'
 import { boardEmbed } from '../imports/api/common/slate-embed.mjs'
 import { designHere } from '../imports/api/common/design/flag.mjs'
 import { readableFont } from '../imports/api/common/offered-font.mjs'
@@ -210,22 +210,24 @@ export function createSlateReader({ listComments, findPresentation, appOrigin, e
     }
     const notices = readerNotices(slate)
     if (notices.length) body.warnings = notices
-    if (workshop) {
+    // The board a reader with no board id reads: the first one still on the slate (its first may be deleted: slate-boards.mjs).
+    const first = workshop ? firstBoard(slate) : null
+    if (first) {
       try {
-        body.workshop = summarizeWorkshop(slate, { now: now() })
+        body.workshop = summarizeWorkshop(slateAsBoard(slate, first.id), { now: now() })
       } catch {
         throw Object.assign(new Error('This saved workshop could not be read.'), { status: 422, code: 'invalid_workshop' })
       }
       // summarizeWorkshop has validated the model.
-      body.conversation.starters = workshopStarters(slate.creative.model.workshop)
+      body.conversation.starters = workshopStarters(first.model.workshop)
       // What this board takes, in plain words, each with a phrase that does it (the gear's "What else
       // can this board do?"): for an agent changing the board as a person in focus on it would.
-      body.workshop = { ...body.workshop, can: boardCan(slate.creative.model.workshop) }
+      body.workshop = { ...body.workshop, can: boardCan(first.model.workshop) }
       // Every board on the slate (main first), each read as workshop is: what a workshop operation names by boardId.
       body.boards = slateBoards(slate).map((board) => {
         const view = slateAsBoard(slate, board.id)
         let read
-        try { read = board.id === MAIN_BOARD ? body.workshop : { ...summarizeWorkshop(view, { now: now() }), can: boardCan(board.model.workshop) } }
+        try { read = board.id === first.id ? body.workshop : { ...summarizeWorkshop(view, { now: now() }), can: boardCan(board.model.workshop) } }
         catch { return { ...boardSummary(board), origin: board.origin, revision: board.revision ?? 0, unreadable: true } }
         return { ...boardSummary(board), origin: board.origin, ...read, revision: board.revision ?? 0 }
       })

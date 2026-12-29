@@ -16,4 +16,4 @@ export const listIsBare = ({ type, signedIn, answer, filtered = false, courseSla
   Boolean(type === 'mine' && signedIn && answer?.ok && answer.total === 0 && !filtered && !courseSlates)
 
 /** A slate with nothing on it: no note and no board (its card shows a drawn picture instead of an empty box). */
-export const isBlankSlate = (slate) => !slate?.nodes?.length && !slate?.creative?.model && !Object.keys(slate?.boards ?? {}).length
+export const isBlankSlate = (slate) => !slate?.nodes?.length && !slate?.creative?.model && !Object.values(slate?.boards ?? {}).some(Boolean)

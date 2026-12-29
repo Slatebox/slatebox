@@ -10,7 +10,7 @@ import { problem } from './errors.mjs'
 import { loadSlate } from './slate-access.mjs'
 import { boardIdInput, shareIdInput } from './slate-schemas.mjs'
 import applyOperations from './slate-operations.mjs'
-import { MAIN_BOARD, slateAsBoard } from '../../imports/api/common/slate-boards.mjs'
+import { MAIN_BOARD, firstBoard, slateAsBoard } from '../../imports/api/common/slate-boards.mjs'
 import { COMPONENT_DRAFT_KINDS, COMPONENT_DRAFT_LIMITS, QUIZ_LIMITS, REFINE_LIMITS } from '../library/component-draft.mjs'
 
 const serviceOf = (deps) => {
@@ -138,7 +138,7 @@ export const smartComponentsRefine = defineAction({
   tool: { name: 'refine_smart_component', title: 'Change a board in words', description: 'Change a smart component or board in plain words (add a lane, set a limit, add a drag rule, rename, move cards); the board answers and its change is saved by its own rules.' },
   async handler(principal, input, ctx) {
     const slate = ctx.resource
-    const boardId = input.boardId ?? MAIN_BOARD
+    const boardId = input.boardId ?? firstBoard(slate)?.id ?? MAIN_BOARD
     const board = slateAsBoard(slate, boardId)
     const workshop = board?.creative?.model?.kind === 'workshop' ? board.creative.model.workshop : null
     if (!workshop?.lanes?.length) throw problem(404, 'not_found', 'That slate has no board by that boardId for you (slates.get boards[]).')

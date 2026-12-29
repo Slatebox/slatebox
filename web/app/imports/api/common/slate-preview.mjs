@@ -1,6 +1,6 @@
 import { workshopToSlate } from 'slateboxjs/workshops/model'
 import { cardsPredateLook, workshopOrigin, workshopStyle } from './workshop-look.mjs'
-import { slateBoards } from './slate-boards.mjs'
+import { MAIN_BOARD, slateBoards } from './slate-boards.mjs'
 
 // A slate's notes with its boards' notes beside them, for readers that want words and places (the
 // server's slate read, the Mermaid import's "what is drawn now"). A workshop slate keeps its lanes and
@@ -17,19 +17,21 @@ export function slatePreview(slate, { layout, boardNotes } = {}) {
   preview.options.containerStyle = { backgroundColor: '#ffffff', ...preview.options.containerStyle }
   preview.nodes = Array.isArray(preview.nodes) ? preview.nodes : []
   const notesOf = (workshop, more) => boardNotes?.(workshop, more) ?? workshopToSlate(workshop, { native: true, ...more, ...(layout && { layout: layout(workshop) }) }).nodes
-  const model = preview.creative?.model
-  if (model?.kind === 'workshop' && model.workshop) {
+  const boards = slateBoards(slate)
+  if (boards.length) {
     try {
       // Every stored note is the slate's own. Where one already has a workshop note's name, the
       // workshop's note takes another id, as it does on the canvas.
       const own = preview.nodes
-      const origin = workshopOrigin(preview.options, own)
       const beside = own.map(node => node?.options?.id).filter(id => typeof id === 'string')
       // A slate made before the card look draws its cards as it did then (workshop-look.mjs cardsPredateLook).
       const style = workshopStyle(own, { plainCards: cardsPredateLook(slate) })
-      preview.nodes = [...own, ...notesOf(model.workshop, { origin, style, beside })]
+      // (the first board may be gone, with others still there: slate-boards.mjs)
+      const main = boards.find(board => board.id === MAIN_BOARD)?.model.workshop
+      preview.nodes = [...own, ...(main ? notesOf(main, { origin: workshopOrigin(preview.options, own), style, beside }) : [])]
       // A slate of many boards draws each further board where it sits, its notes named in its scope (b2:lane-…).
-      for (const board of slateBoards(slate).slice(1)) {
+      for (const board of boards) {
+        if (board.id === MAIN_BOARD) continue
         if (!board.origin) continue
         try { preview.nodes.push(...notesOf(board.model.workshop, { origin: board.origin, style, scope: board.id })) }
         catch { /* A board this build cannot draw is left off the card. */ }

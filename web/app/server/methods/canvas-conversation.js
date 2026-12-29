@@ -135,7 +135,7 @@ function onItsWay({ id, canvas, picker, warnings, files, tell }) {
 async function recordWorkshopOrigin(board, at, userId) {
   try {
     await slateSaveCore.save({ slateId: board._id, actor: { kind: 'person', userId }, source: 'conversation',
-      conditions: { userId: board.userId, orgId: board.orgId ?? null, 'creative.model.kind': 'workshop', 'options.workshopOrigin': null, ...sharedSaveConditions(board, userId) },
+      conditions: { userId: board.userId, orgId: board.orgId ?? null, 'creative.model.kind': 'workshop', 'creative.model.workshop': { $ne: null }, 'options.workshopOrigin': null, ...sharedSaveConditions(board, userId) },
       build: () => ({ set: { 'options.workshopOrigin': { x: at.x, y: at.y } } }) })
   } catch (error) {
     if (error?.code !== 'save_refused') throw error

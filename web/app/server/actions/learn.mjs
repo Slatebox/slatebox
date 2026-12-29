@@ -20,7 +20,7 @@ import { problem } from './errors.mjs'
 import { loadSlate } from './slate-access.mjs'
 import { boardIdInput, shareIdInput } from './slate-schemas.mjs'
 import { slateTarget } from '../audit/action-specs.mjs'
-import { MAIN_BOARD, slateAsBoard } from '../../imports/api/common/slate-boards.mjs'
+import { MAIN_BOARD, firstBoard, slateAsBoard } from '../../imports/api/common/slate-boards.mjs'
 import { forEqualWords } from '../../imports/api/common/learn/opaque-chips.mjs'
 import { scoreText } from '../../imports/api/common/learn/quiz.mjs'
 import { learnerOf } from '../learn/attempts.mjs'
@@ -71,7 +71,7 @@ const ROUND2_TYPES = new Set(['place', 'estimate', 'rank', 'tree', 'slot'])
  * keys: true (learn.setKey, learn.getKey) a round 2 board (an answer rule whose questions are place, estimate, rank,
  * tree or slot) counts too, quiz stages or none.
  */
-function checkOf(slate, boardId = MAIN_BOARD, { keys = false } = {}) {
+function checkOf(slate, boardId = firstBoard(slate)?.id ?? MAIN_BOARD, { keys = false } = {}) {
   const record = slateAsBoard(slate, boardId)
   const stored = record?.creative?.model?.kind === 'workshop' ? record.creative.model.workshop : null
   if (!stored) throw problem(404, 'not_found', 'That slate has no board by that boardId (slates.get boards[]).')

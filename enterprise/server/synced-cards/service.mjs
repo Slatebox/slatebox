@@ -278,6 +278,12 @@ export function createSyncedCards({ store, slates, linear, principalFor, audit =
     for (const row of rows) {
       const board = boards.get(row.boardId)
       const card = board?.cards.find((c) => c.id === row.cardId) || null
+      // Its board was deleted: nothing is written on either side, and the link stays for an Undo that brings the board back.
+      // (a board's id is never given to another one: slate-boards.mjs)
+      if (!board && !slateBoards(slate).some((b) => b.id === row.boardId)) {
+        out.push(shown(row, { outcome: 'board_away' }))
+        continue
+      }
       if (row.draft) {
         if (!card) {
           if (!input.dryRun) await store.bindings.remove(row._id)

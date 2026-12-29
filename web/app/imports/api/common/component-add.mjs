@@ -6,7 +6,7 @@ import { catalogEntry, catalogFits, catalogPreset, maxBoardsPerSlate } from 'sla
 import { buildAxisComponent, buildLearnComponent } from 'slateboxjs/workshops/rules'
 import { besideExisting } from './conversation-preview.mjs'
 import { datedLaunchPlan } from './plan-dates.mjs'
-import { MAIN_BOARD, besideBoards, boardBoxes, furtherBoardSet, mainOriginSet, nextBoardId, slateBoards } from './slate-boards.mjs'
+import { MAIN_BOARD, besideBoards, boardBoxes, firstPlaceFree, furtherBoardSet, mainOriginSet, nextBoardId, slateBoards } from './slate-boards.mjs'
 // Server only (the chat's Keep and exec): the room a board keeps needs the business boards' kits.
 import { boardRoom } from '../../../server/board-room.mjs'
 
@@ -146,10 +146,13 @@ export function componentAddition(slate, { component, topic, spec, workshop: res
 /** Where a new board goes on `slate` as it stands, its id there, and the fields that store it. */
 export function componentPlacing(slate, workshop, room = boardRoom) {
   const origin = componentPlace(slate?.nodes, slate, room)
-  if (!slateBoards(slate).length) return { origin, boardId: MAIN_BOARD, set: componentSet(workshop, origin) }
+  if (firstPlaceFree(slate)) return { origin, boardId: MAIN_BOARD, set: firstSet(componentSet(workshop, origin)) }
   const boardId = nextBoardId(slate)
   return { origin, boardId, set: { nativeCanvasDrawing: true, ...mainOriginSet(slate), ...furtherBoardSet(slate, boardId, studioBoard(workshop), origin) } }
 }
+
+// (when it was added is kept with it, as for every further board: board-away.mjs addedToCopy)
+const firstSet = (set, now = Date.now()) => ({ ...set, creative: { ...set.creative, createdAt: now } })
 
 /** Whether a slate's name is one nobody gave it: none, or the name a new slate starts with. */
 export const untitledSlateName = name => typeof name !== 'string' || !name.trim() || /^untitled( slate)?$/i.test(name.trim())

@@ -10,7 +10,13 @@
 // makes another board's preview stale. A slate of many boards also keeps one counter for all of them
 // (boardsRevision): the revision its note and card trades are recorded at, which the canvas's
 // collaborators and its autosave read. Both go up in the same write. A slate of one board has no such
-// field: its counter is creative.revision, as it always was.
+// field: its counter is creative.revision, as it always was. A slate that had many and has one again keeps the counter
+// (counterWrite): its trades are recorded at it.
+//
+// A deleted board (boardOffSet) leaves its id behind: no board gets it again, main included, since links and comments go
+// by it, and Undo (boardBackSet) puts the same board back under it. With the first board gone and others still there, its
+// place stays as an empty one: creative = { revision, model: { version: 1, kind: 'workshop' } }, no workshop. With no board
+// left, creative is null. boardSeq says that main was given out.
 
 import { workshopOrigin } from './workshop-look.mjs'
 
@@ -48,6 +54,15 @@ export function slateBoards(slate) {
 
 /** Whether a slate holds more than its first board. */
 export const holdsManyBoards = slate => further(slate).length > 0
+
+/** Whether the first board's place is an empty one: that board was deleted and others are still there. */
+export const emptyFirstPlace = slate => slate?.creative?.model?.kind === 'workshop' && !slate.creative.model.workshop
+
+/** The first board still on the slate, or null: `{ id, ... }` as slateBoards has it. For a reader that wants one board and no id. */
+export const firstBoard = slate => slateBoards(slate)[0] ?? null
+
+/** Whether the slate counts all its boards by a counter of their own: it holds many, or did. */
+export const countsBoards = slate => holdsManyBoards(slate) || Number.isSafeInteger(slate?.boardsRevision)
 
 /** The paths one board is stored under. */
 export function boardPaths(id = MAIN_BOARD) {
@@ -117,17 +132,20 @@ export function chooseBoard(slate, boardId) {
 export const boardsCounter = slate => slate?.boardsRevision ?? slate?.creative?.revision ?? 0
 
 /**
- * A write to one board raises the slate's counter for all boards too, on a slate of many: the field to
- * set and the condition that fences it (empty on a slate of one board, whose counter is the board's own).
+ * A write to one board raises the slate's counter for all boards too, on a slate that has one (countsBoards): the field to
+ * set and the condition that fences it (empty on a slate that only ever had one board, whose counter is the board's own).
  */
 export function counterWrite(slate) {
-  if (!holdsManyBoards(slate)) return { set: {}, conditions: {}, next: null }
+  if (!countsBoards(slate)) return { set: {}, conditions: {}, next: null }
   return { set: { boardsRevision: boardsCounter(slate) + 1 }, conditions: { boardsRevision: slate.boardsRevision ?? null }, next: boardsCounter(slate) + 1 }
 }
 
 /** The id the next board added to the slate takes (b2 for the second board, and never one used before). */
 export const nextBoardId = slate => 'b' + (Math.max(1, Number.isSafeInteger(slate?.boardSeq) ? slate.boardSeq : 1,
   ...further(slate).map(([id]) => order(id)).filter(Number.isFinite)) + 1)
+
+/** Whether the next board added takes the first place: no board was ever given out there. */
+export const firstPlaceFree = slate => !slateBoards(slate).length && !Number.isSafeInteger(slate?.boardSeq)
 
 /** The gap between two boards side by side, in world units. */
 export const BOARD_GAP = 160
@@ -183,6 +201,47 @@ export function furtherBoardSet(slate, id, workshop, origin, now = Date.now()) {
   return {
     [boardPaths(id).root]: { revision: 0, model: { version: 1, kind: 'workshop', workshop }, origin: { x: origin.x, y: origin.y }, createdAt: now },
     boardSeq: order(id),
+    boardsRevision: boardsCounter(slate) + 1,
+    ...(!slate?.creative && { creative: emptyPlace(0) }),
+  }
+}
+
+const emptyPlace = revision => ({ revision, model: { version: 1, kind: 'workshop' } })
+
+/** What is stored of one board, as it is stored: `{ record, origin }`, or null when the slate has no such board. */
+export function storedBoard(slate, id) {
+  if (!slateBoards(slate).some(board => board.id === id)) return null
+  return structuredClone(id === MAIN_BOARD ? { record: slate.creative, origin: slate.options?.workshopOrigin ?? null } : { record: slate.boards[id], origin: null })
+}
+
+/**
+ * The write that takes one board off the slate: the fields to set (see the top of this file). The caller fences it on that
+ * board's revision and keeps what storedBoard answered, for Undo. The empty place has a revision past the board's, so a
+ * page that still holds the board can't save over it.
+ */
+export function boardOffSet(slate, id) {
+  const others = slateBoards(slate).filter(board => board.id !== id)
+  const first = id === MAIN_BOARD
+  return {
+    ...(!first && { [boardPaths(id).root]: null }),
+    ...(first && { 'options.workshopOrigin': null }),
+    ...(!others.length ? { creative: null } : first && { creative: emptyPlace((slate.creative.revision ?? 0) + 1) }),
+    boardSeq: Math.max(1, order(nextBoardId(slate)) - 1),
+    boardsRevision: boardsCounter(slate) + 1,
+    ...((slate.lastNativeCanvasProposal?.boardId ?? MAIN_BOARD) === id && slate.lastNativeCanvasProposal && { lastNativeCanvasProposal: null }),
+  }
+}
+
+/** Whether the board `id` can go back where it was: nothing stands there, and the slate holds fewer than the most. */
+export const boardPlaceFree = (slate, id) => !slateBoards(slate).some(board => board.id === id) && slateBoards(slate).length < MAX_BOARDS &&
+  (id === MAIN_BOARD ? !slate.creative || emptyFirstPlace(slate) : !slate.boards?.[id] && (!slate.creative || slate.creative.model?.kind === 'workshop'))
+
+/** The write that puts a deleted board (`kept`, as storedBoard answered it) back where it was, at a revision of its own. */
+export function boardBackSet(slate, id, { record, origin }) {
+  const back = { ...record, revision: Math.max(record.revision ?? 0, (id === MAIN_BOARD ? slate.creative?.revision : null) ?? 0) + 1 }
+  return {
+    [boardPaths(id).root]: back,
+    ...(id === MAIN_BOARD ? { 'options.workshopOrigin': origin ?? workshopOrigin(null, []) } : !slate.creative && { creative: emptyPlace(0) }),
     boardsRevision: boardsCounter(slate) + 1,
   }
 }

@@ -2,7 +2,7 @@ import { ownName, ownNameQuery, resolveSlateRole, slateVisibility } from './slat
 import { GRANT_FIELDS } from '../sharing/named-access.mjs'
 import { openGuardedRows } from '../link-protection/guard.mjs'
 import { hasWorkshop, workshopNamesSlate } from '../../imports/api/common/workshop-notes.mjs'
-import { holdsManyBoards, slateBoards } from '../../imports/api/common/slate-boards.mjs'
+import { countsBoards, slateBoards } from '../../imports/api/common/slate-boards.mjs'
 import { applySavePatch, isPassedOn, PAGE_FIELDS, validSavePatch, restoreOf, shortOf, WAITED_MS } from '../../imports/api/common/slate-save-patch.mjs'
 import { SAVE_NAMES } from '../slate-save-core.mjs'
 import { uncheckedPatch, whereStands, wordsUnder } from '../replaced-values.mjs'
@@ -232,9 +232,9 @@ export async function saveNativeSlate({ slates, saveCore, replaced = null, resto
   // saved as creative.model by creativeSlates.save. A note and a card that traded places are as
   // the server recorded the trade (settleSavedTrades), and a trade saved meanwhile makes this
   // save again on what it left.
-  // On a slate of many boards every board's trades count (each note traded on one board only; the
+  // On a slate of many boards (or one that had many: slate-boards.mjs countsBoards) every board's trades count (each note traded on one board only; the
   // trades of all of them are recorded at the slate's counter for all its boards, slate-boards.mjs).
-  const many = holdsManyBoards(board)
+  const many = countsBoards(board)
   const trades = many ? Object.assign({}, ...slateBoards(board).map(item => item.trades ?? {})) : board.creative?.trades
   // The notes to store are made on the slate as the core reads it, on every attempt: a page that is
   // behind changes the notes it changed and leaves everyone else's as stored.

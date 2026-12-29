@@ -18,7 +18,7 @@ import {catalogSamples as samples} from 'slateboxjs/workshops/samples'
 import {catalogFits} from 'slateboxjs/catalog'
 import {boardNamesSlate,componentPlacing} from '../../imports/api/common/component-add.mjs'
 import {datedLaunchPlan} from '../../imports/api/common/plan-dates.mjs'
-import {MAIN_BOARD,MAX_BOARDS,slateBoards} from '../../imports/api/common/slate-boards.mjs'
+import {MAIN_BOARD,MAX_BOARDS,emptyFirstPlace,slateBoards} from '../../imports/api/common/slate-boards.mjs'
 import {firstRunReplace} from '../first-slate-board.mjs'
 import {worksOnLine} from '../../imports/api/common/first-slate.mjs'
 
@@ -117,7 +117,8 @@ const keptBefore=(board,id,uid)=>{
   const last=board.lastNativeCanvasProposal
   if(last?.id!==id || last.uid!==uid) return null
   const made=slateBoards(board).find(item=>item.id===(last.boardId??'main'))
-  return {kept:true,boardId:made?.id??'main',origin:made?.origin??board.options?.workshopOrigin??null,nativeConversationRevision:board.nativeConversationRevision??0}
+  if(!made) return null
+  return {kept:true,boardId:made.id,origin:made.origin??board.options?.workshopOrigin??null,nativeConversationRevision:board.nativeConversationRevision??0}
 }
 // A board a person kept, or one that lands by itself (lands: what must still hold of the slate as it is saved), put on the slate.
 async function put(call,{shareId,board,id,p,lands=null}) {
@@ -408,7 +409,7 @@ Meteor.methods(onSlates({
           if(!untouched(current) || slateBoards(current).length>1) throw Object.assign(new Error('changed'),{code:'save_refused'})
           const name=last.landed.name!==undefined && current.options?.name===slateBoards(current).find(item=>item.id===boardId).model.workshop.title ? {'options.name':last.landed.name} : {}
           const {board:_b,...others}=latest
-          return {set:{lastNativeCanvasProposal:latest.id===id ? null : others,...name,...(boardId===MAIN_BOARD ? {creative:null,'options.workshopOrigin':null} : {[`boards.${boardId}`]:null})},inc:{nativeConversationRevision:1}}
+          return {set:{lastNativeCanvasProposal:latest.id===id ? null : others,...name,...(boardId===MAIN_BOARD ? {creative:null,'options.workshopOrigin':null} : {[`boards.${boardId}`]:null,...(emptyFirstPlace(current) && {creative:null})})},inc:{nativeConversationRevision:1}}
         }})
     } catch(error) {
       if(error?.code==='save_refused') throw refuse()

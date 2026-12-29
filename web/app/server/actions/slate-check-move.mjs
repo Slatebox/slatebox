@@ -21,7 +21,7 @@ export function checkMove(stored, input) {
       throw problem(error.code === 'board_not_found' ? 404 : 400, error.code, error.message, { details: { boards: error.boards } })
     }
   }
-  const workshop = slate?.creative?.model?.kind === 'workshop' ? slate.creative.model.workshop : null
+  const workshop = slate?.creative?.model?.kind === 'workshop' ? slate.creative.model.workshop ?? null : null
   if (!workshop) throw problem(409, 'not_a_board', 'This slate holds no board.')
   const head = { revision: slate.creative.revision ?? 0, rev: workshop.behaviour?.rev ?? 0 }
   if (workshop.kind === 'nest') {
