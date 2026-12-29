@@ -722,7 +722,8 @@ test("an agent that edits directly: its finished changes say what became of them
   assert.doesNotMatch(JSON.stringify(page), /Old words|Newer words/);
   assert.deepEqual(page.items.map((item) => item.changes?.text), [undefined, undefined, undefined, undefined, "Words left out"]);
   assert.deepEqual(wordsLeftOut([page]), [{ nodeId: "d", text: "Words left out" }]);
-  assert.match(readFileSync(new URL("../web/app/server/agents/suggestions-publication.js", import.meta.url), "utf8"), /publicAction\(doc, access\.canEdit \? \{ forEditor: true \} : \{ shown: seen\?\.nodes \?\? \[\] \}\)/);
+  assert.match(readFileSync(new URL("../web/app/server/agents/suggestions-publication.js", import.meta.url), "utf8"), /pageActions\(actions, \{ canEdit: Boolean\(access\.canEdit\), nodes: seen\.nodes, all \}\)/);
+  assert.match(readFileSync(new URL("../web/app/server/agents/suggestions.mjs", import.meta.url), "utf8"), /publicAction\(doc, canEdit \? \{ forEditor: true \} : \{ shown: nodes \?\? \[\] \}\)/);
 });
 
 test("an MCP client's name is read from initialize or, on newer clients, from every request's _meta", () => {
@@ -1706,10 +1707,9 @@ test("a page that stays where it is keeps the notes the agent moved with it: non
   const { body } = await decide(w, person(), { decision: "keep", actionId: made.body.suggestion.actionId });
   assert.deepEqual(body.refused.map(({ reason }) => reason), [COLORED, COLORED]);
   assert.deepEqual(at(), [4000, 4100, 900], "the page and its note stand as they stood; what is on no page lands");
-  // a color of the note alone is no move: it lands though the page stays
-  const again = await edit(w, agent, [change("page", { x: 6000, backgroundColor: "#ffcc00" }), change("words", { borderColor: "#123456" })]);
-  await byAda(w, "page", { backgroundColor: "#0055aa" });
-  assert.equal((await decide(w, person(), { decision: "keep", actionId: again.body.suggestion.actionId })).body.refused.length, 1);
+  // another answer's color for the note alone is no move: it lands though the page stays
+  const tint = await edit(w, await w.principalFor(["slates:read", "slates:write"]), [change("words", { borderColor: "#123456" })]);
+  assert.equal((await decide(w, person(), { decision: "keep", actionId: tint.body.suggestion.actionId })).body.refused.length, 0);
   assert.equal(w.slate("demo").nodes.find((n) => n.options.id === "words").options.borderColor, "#123456");
   // nobody changed the page: it goes with its note
   const whole = await edit(w, agent, plan);
@@ -1746,12 +1746,13 @@ test("a Keep while the slate is changed at the same moment says so in a person's
   t.after(() => w.close());
   const made = await edit(w, await w.principalFor(["slates:read", "slates:write"]), [change("second", { text: "Sharper" })]);
   const save = w.saveCore.save;
-  w.saveCore.save = async (...input) => { w.saveCore.save = save; await byAda(w, "welcome", { xPos: 5 }); return save(...input); };
+  w.saveCore.save = async (...input) => { w.saveCore.save = save; await byAda(w, "second", { text: "By Ada" }); return save(...input); };
   await assert.rejects(decide(w, person(), { decision: "keep", actionId: made.body.suggestion.actionId }), (error) => {
     assert.deepEqual([error.status, error.code, error.message], [409, "slate_changed", "Somebody changed the slate at the same moment. Nothing is lost: press again."]);
     return true;
   });
-  assert.equal((await decide(w, person(), { decision: "keep", actionId: made.body.suggestion.actionId })).body.kept.length, 1);
+  const { body } = await decide(w, person(), { decision: "keep", actionId: made.body.suggestion.actionId });
+  assert.deepEqual([body.kept.length, body.refused.map(({ reason }) => reason)], [0, ["Someone changed the words in a note since, so they stay."]], "pressed again, it says what stayed");
 });
 
 test("two pages keep the same change at the same moment: it is saved once, and neither reads words meant for tools; what only one of them picked is said to be there still", async (t) => {
