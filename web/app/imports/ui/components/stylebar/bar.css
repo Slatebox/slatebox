@@ -329,6 +329,8 @@
    its Cancel (r2w2-1213 walk, TEST v2.28.0). Cancel is thumb-sized (44px), as every phone control. */
 .sb-line-tool-status[data-mode='phone'] { top: auto; bottom: 176px; border-radius: 16px; font-size: 12.5px; padding: 6px 6px 6px 12px; }
 .sb-line-tool-status[data-mode='phone'] .sb-line-tool-status__cancel { min-height: 44px; }
+/* A phone on its side has its tools in one row at the foot (main.css): over that row, or the chip went under the header. */
+@media (min-width: 520px) and (max-height: 419.95px) { .sb-line-tool-status[data-mode='phone'] { bottom: 73px; } }
 
 /* Notes a recipe keeps up to date (MaintainedBar): the notice on top, Open and Ask Slatebox under it. */
 /* (its anchor has no width, so without max-content the bar shrank to its longest word: a tall thin column) */

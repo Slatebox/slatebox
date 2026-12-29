@@ -12,6 +12,13 @@ const { default: CanvasBottomBar } = await load('imports/ui/components/CanvasBot
 const { default: PhoneModeButton } = await load('imports/ui/components/PhoneModeButton.jsx')
 const { default: AddIcon } = await import('app:@mui/icons-material/Add')
 const css = readFileSync(new URL('../web/app/imports/ui/components/stylebar/bar.css', import.meta.url), 'utf8')
+
+test('Connecting and its Cancel stand whole over the tools of the smallest phone on its side', () => {
+  const sideways = css.match(/@media \(min-width: 520px\) and \(max-height: 419\.95px\) \{ \.sb-line-tool-status\[data-mode='phone'\] \{ bottom: (\d+)px; \} \}/)
+  assert.ok(sideways && css.indexOf(sideways[0]) > css.indexOf("[data-mode='phone'] { top: auto; bottom: 176px"), 'after the upright rule')
+  // a canvas of 196 px at 568 by 320, a chip of 58, a row of tools that ends 65 over the foot
+  assert.ok(Number(sideways[1]) >= 65 + 8 && 196 - Number(sideways[1]) - 58 >= 8)
+})
 const { default: UndoRedoControls } = await load('imports/ui/components/UndoRedoControls.jsx')
 const { cornerPlace } = await load('imports/api/common/corner-model.mjs')
 const { raisedOverBar, besideZoom } = await load('imports/api/common/note-style.mjs')
