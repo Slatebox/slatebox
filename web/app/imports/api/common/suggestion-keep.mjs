@@ -71,6 +71,8 @@ export function addNoteOps(node) {
     const value = note[key]
     if (value !== null && value !== undefined && value !== '') changes[key] = value
   }
+  // (a new note is not locked: said all the same, the canvas unlocks it, which selects a note nobody picked)
+  if (changes.locked === false) delete changes.locked
   // Any other note that shows a picture gets it back with its words and shape.
   if (!add.photo && !add.media && note.photo) changes.photo = note.photo
   // A note whose picture is its whole face (a photo, or a video's poster): the add stores the fill the

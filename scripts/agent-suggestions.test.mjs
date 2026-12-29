@@ -692,6 +692,12 @@ test("a waiting change of a line says of it what the line still shows", () => {
   assert.deepEqual(publicAction(changed).items.map((item) => item.association), changed.items.map((item) => item.association));
 });
 
+test("a kept note is added as it is, and never unlocked: the canvas selects a note it unlocks", () => {
+  const ops = (more) => addNoteOps({ options: { id: "n", text: "Plan", xPos: 1, yPos: 2, width: 180, height: 90, shape: "rectangle", backgroundColor: "#dbeafe", ...more }, relationships: { associations: [] } });
+  for (const more of [{}, { isLocked: false }]) assert.ok(ops(more).every((op) => !("locked" in (op.changes ?? {}))), JSON.stringify(ops(more)));
+  assert.ok(ops({ isLocked: true }).some((op) => op.changes?.locked === true), "one that was locked is locked again");
+});
+
 test("a note a board holds back is not in what waits; once it shows, it is", () => {
   const node = (id, text) => ({ options: { id, text }, relationships: { associations: [] } });
   const slate = { options: {}, nodes: [node("held", "Words of before"), node("open", "Seen by all")] };
