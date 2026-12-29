@@ -1035,8 +1035,9 @@ it('someone who is no longer an admin of the team: its slates and its projects\'
     'scim/meteor.js: Permissions.removeAsync({ orgId, userId, claimId: { $in: clearedByAdmin() } })',
     // an import undone or matched: rows it made for people who have not come yet
     'team-export/import-core.mjs: permissions.deleteMany({ _id: row._id })',
-    'team-export/import-core.mjs: permissions.deleteMany({ teamImportId: importId, orgId: staging })',
+    'team-export/import-core.mjs: permissions.deleteMany({ teamImportId: importId })',
     'team-export/import-core.mjs: permissions.deleteMany({ teamImportId: importId, userId: from })',
+    'team-export/import-core.mjs: permissions.deleteMany({ teamImportId: importId, userId: user._id })',
     'teams/end-roles-meteor.js: Permissions.removeAsync(selector),',
     'teams/end-roles.mjs: permissions.deleteMany(selector)',
   ].sort())

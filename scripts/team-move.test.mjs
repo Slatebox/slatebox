@@ -764,6 +764,26 @@ test('an invitation from a move that went live before: whoever accepts is a memb
   assert.deepEqual([sky.db.users.rows.get(sky.bob).orgId, sky.db.permissions.docs().filter((row) => row.orgId === sky.D).map((row) => row.userId).sort()], [sky.D, [sky.dana, sky.erin].sort()])
 })
 
+test('a move that went live before: whoever has no account here yet is invited as a member, and keeps what the team\'s owner gave', async () => {
+  for (const byAddress of [false, true]) {
+    const self = selfHosted()
+    const { sky, sent, transfer } = cloudWithMail()
+    sky.db.users.rows.delete(sky.bob)
+    const { result } = await move(sky, sky.dana, await exportTeam(self, self.alice), { transfer })
+    await transfer.confirmMove(sky.dana, result.importId, { invite: false })
+    const place = sky.db.users.docs().find((user) => user.importPlaceholder?.email === 'bob@acme.test')._id
+    sky.put({ permissions: [{ _id: 'older', userId: place, orgId: sky.D, claimId: 'admin', teamImportId: result.importId }, { _id: 'given', userId: place, orgId: sky.D, claimId: 'canViewUsers' }] })
+    await transfer.inviteMoved(sky.dana, result.importId, byAddress ? { email: 'bob@acme.test' } : {})
+    assert.deepEqual(sent.enrollments, ['bob@acme.test'])
+    assert.deepEqual(sky.db.permissions.docs().filter((row) => row.userId === place).map((row) => row._id), ['given'], `by address: ${byAddress}`)
+    // by now it is an account of its own: its roles are its team's matter
+    await sky.db.users.updateOne({ _id: place }, { $set: { emails: [{ address: 'bob@acme.test', verified: true }] } })
+    sky.put({ permissions: [{ _id: 'later', userId: place, orgId: sky.D, claimId: 'admin', teamImportId: result.importId }] })
+    await transfer.inviteMoved(sky.dana, result.importId)
+    assert.equal(sky.db.permissions.docs().some((row) => row._id === 'later'), true)
+  }
+})
+
 test('an address nobody confirmed gives nobody a seat by itself, neither a member nor the mover: it waits until that person accepts an invitation', async () => {
   const names = ['slates', 'presentations', 'comments', 'libraryItems', 'permissions', 'snapshots', 'slateAccess']
   /** Everything the import wrote that names this person. */

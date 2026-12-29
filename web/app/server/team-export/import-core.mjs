@@ -1011,10 +1011,17 @@ export function createTeamImporter({
     return whoWaits(rows, { invited, mailHere: mailHere(), emails, now: now() })
   }
   // link: on a server that sends no email, the answer has a link per person for the mover to hand over (invited.links; never stored).
+  // A place in a team that was there before the move has no role of the old one, also when an earlier Slatebox moved it in. What
+  // the team's owner gave it here has no mark of the import, and stays.
+  async function leaveRoles(importId, user, into) {
+    if (into && !isOwnAccount(user)) await db.permissions.deleteMany({ teamImportId: importId, userId: user._id })
+  }
   async function inviteAll(importId, orgId, { link = false } = {}) {
     const invited = noneInvited()
     if (!invite) return invited
+    const into = (await get(importId))?.move?.intoOrgId
     for await (const user of db.users.find({ orgId, 'importPlaceholder.importId': importId })) {
+      await leaveRoles(importId, user, into)
       if (!user.importPlaceholder?.email) continue
       const outcome = await invite(user, { link }).catch(() => 'failed')
       if (outcome?.url) (invited.links ||= []).push({ email: user.importPlaceholder.email, link: outcome.url })
@@ -1163,7 +1170,7 @@ export function createTeamImporter({
     let settings = 'imported'
     if (into) {
       // Roles stay behind: whoever ran the old team is a member of this one until its owner says otherwise (rolesWords).
-      await db.permissions.deleteMany({ teamImportId: importId, orgId: staging })
+      await db.permissions.deleteMany({ teamImportId: importId })
       for (const name of ['slates', 'presentations', 'slateAccess'])
         await db[name].updateMany({ teamImportId: importId, orgId: staging }, { $set: { orgId: into } })
       // The team's own brand kit and agent choices win; the moved ones are left out.
@@ -1297,6 +1304,7 @@ export function createTeamImporter({
     const address = typeof email === 'string' ? email.trim().toLowerCase() : ''
     const user = address && (await db.users.findOne({ orgId: record.orgId, 'importPlaceholder.importId': importId, 'importPlaceholder.email': address }))
     if (!user) throw new ImportError(404, 'person_not_found', 'No one in this import has that address.')
+    await leaveRoles(importId, user, record.move?.intoOrgId)
     const answer = await invite(user, { confirmed: true, link: true })
     const outcome = answer?.url ? 'link' : answer
     const was = record.invited || {}
