@@ -35,7 +35,8 @@ import { mirrorLoadedOptions } from '../../../api/client/slate-load-slices.mjs'
 import { failedWords, putBack, replacedNotice, restoreDoor } from '../../../api/client/putBack.mjs'
 import { REPLACED_WORDS, noteWith } from '../../../api/common/replaced-words.mjs'
 import { DRAWING_LEFT, exportForSave, readVersion } from '../../../api/client/saveSlateLite'
-import { cardIds, comingBack, holdsNoNotes, notesPutBack, withAnswersOf } from '../../../api/common/notes-back.mjs'
+import { besidePutBack, cardIds, comingBack, holdsNoNotes, notesPutBack, withAnswersOf } from '../../../api/common/notes-back.mjs'
+import { keepsVersionsHere } from '../../../api/common/kept-versions-flag.mjs'
 
 export default function SlateSnapshots({
   open,
@@ -45,7 +46,7 @@ export default function SlateSnapshots({
   save,
   projectKey = null,
   manage = false,
-  // the workshops of a slate with a board, as far as the page has them: its only versions are those kept before notes went
+  // the workshops of a slate with a board, as far as the page has them: a version brings back what lies beside the board
   boards = null,
   canReview = false,
   // shows a card on the canvas by its note's id
@@ -54,8 +55,8 @@ export default function SlateSnapshots({
 }) {
   // Versions: the signed-off versions (everyone who can open the slate), and the versions kept in the last three days: when
   // this person undid or redid (the slate's owner and its project's managers), and the slate as it was right before each
-  // restore of theirs (whoever may edit it), words of theirs that a teammate's save went over (`words`), and the slate before a
-  // save took all or most of its notes away (whoever looks after the slate).
+  // restore of theirs (whoever may edit it), words of theirs that a teammate's save went over (`words`), and the slate while people
+  // work on it (unless the server's operator turned that off) and before a save took all or most of its notes away (whoever looks after the slate).
   const [tab, setTab] = React.useState('signed')
   const openSignOff = useSetAtom(signOffDialog)
   const reloadKey = useAtomValue(signOffCount)
@@ -75,13 +76,12 @@ export default function SlateSnapshots({
   const door = React.useRef(null)
   door.current ??= restoreDoor({ waits: setWaits, where: () => place.current, tell })
   const [words, setWords] = React.useState([])
-  // whether this person is told of versions kept before the notes went (server/slate-versions/emptied-for.mjs); on a slate with a
-  // board there are no others
+  // whether this person is told of the versions Slatebox keeps by itself (server/slate-versions/emptied-for.mjs)
   const [emptied, setEmptied] = React.useState(false)
   // whether the slate has a board, and its cards, as the server says it
   const [held, setHeld] = React.useState({ board: false, cards: [] })
   const board = Boolean(boards) || held.board
-  const recent = board ? manage && emptied : manage || totalSnaps > 0 || words.length > 0
+  const recent = board ? manage && (emptied || totalSnaps > 0) : manage || totalSnaps > 0 || words.length > 0
   // who changed what on its boards ({ changes, total }): read each time the window opens, null for who may not read it
   const [changed, setChanged] = React.useState(null)
   // (asked anew when this person's team changes with the window open: who left it reads none of it)
@@ -206,9 +206,10 @@ export default function SlateSnapshots({
   // What the slate holds with the version put back, as the server makes it (server/slate-versions/core.mjs).
   const cardsOn = (theirs) => new Set([...theirs, ...cardIds(boards ?? [])])
   const cards = () => cardsOn(held.cards)
-  const docOf = ({ snapshot, kept, gone }) => {
+  const docOf = ({ snapshot, kept, gone, cards: were }) => {
     const [now, version] = [exportForSave(slate), JSON.parse(snapshot)]
     if (kept === 'emptied') return { ...now, nodes: notesPutBack(now.nodes, version.nodes, gone ?? [], cards()) }
+    if (board) return { ...now, nodes: besidePutBack(now.nodes, version.nodes, cards(), new Set(were)) }
     return { ...version, nodes: withAnswersOf(now.nodes, version.nodes) }
   }
   /** What a version kept before notes went says of itself: how many of them come back. */
@@ -219,12 +220,13 @@ export default function SlateSnapshots({
   // (a version without a note has nothing to go back to: a page that left right after an undo kept such ones)
   ...versions.filter(({ kept, snapshot }) => kept !== 'emptied' && holdsNoNotes(snapshot)).map(({ _id }) => [_id, 0])])
   const nothingIn = ({ _id }) => counts[_id] === 0
-  const saysOf = (version) => {
+  const comesOf = (version) => {
     const count = counts[version._id] ?? null
     if (count === null) return ''
     if (!count) return version.kept === 'emptied' ? ' · its notes are all here' : ' · no notes in it'
     return count === 1 ? ' · 1 note comes back' : ` · ${count} notes come back`
   }
+  const saysOf = (version) => (version.kept === 'before' ? ' · Before the restore' : '') + comesOf(version)
   const restoreRecent = async (version) => {
     setFailed('')
     if (version.kept !== 'emptied' && nothingIn(version)) return
@@ -273,8 +275,10 @@ export default function SlateSnapshots({
   const aboutTab = () => {
     if (shown === 'changes') return 'Who changed what on the board in the last 30 days. Press a change to see its card.'
     if (shown === 'signed') return 'Versions someone reviewed and signed off. Free for everyone.'
-    if (board) return 'A version is kept when all or most of the notes beside the board are removed at once, for three days. Click one to put those notes back.'
-    return `A version is kept for three days when you undo, redo or restore. Click one to go back to it: the slate as it is now is kept here too.${emptied ? ' One is also kept when all or most of the notes are removed at once: click it to put those notes back.' : ''}`
+    const back = board ? 'Click one to go back to it: the notes beside the board become what they were then, and the board stays as it is.' : 'Click one to go back to it: the slate as it is now is kept here too.'
+    if (!emptied) return `A version is kept for three days when you undo, redo or restore. ${back}`
+    if (keepsVersionsHere()) return `Saved automatically while you work, for three days. ${back} One that says how many notes come back puts only those back.`
+    return `A version is kept for three days when you undo, redo or restore. ${back} One is also kept when all or most of the notes${board ? ' beside the board' : ''} are removed at once: click it to put those notes back.`
   }
 
   const DialogTitle = (props) => {

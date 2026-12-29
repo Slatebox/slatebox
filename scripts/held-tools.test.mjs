@@ -19,6 +19,7 @@ const { defineAction } = await import('../web/app/server/actions/registry.mjs')
 const { buildOpenApi } = await import('../web/app/server/actions/openapi.mjs')
 const { buildClientManifest, describeClient, instructionsFor, listedTools, renderDeclarations, renderExecTool } = await import('../web/app/server/actions/client-render.mjs')
 const { HELD_WORDS } = await import('../web/app/server/actions/agent-surface.mjs')
+const { withoutKeptVersions } = await import('../web/app/server/slate-versions/contract-words.mjs')
 const { directoryTools } = await import('../web/app/server/mcp/directory.mjs')
 const { mountMcp } = await import('../web/app/server/mcp/endpoint.mjs')
 const { listedTyped } = await import('../packages/slatebox-mcp/src/server.js')
@@ -62,7 +63,8 @@ test('a listed tool that keeps an old sentence is written by name, and every oth
   const { manifest, tools } = surfaces(enterpriseActions('cloud'), { infographics: true })
   for (const [id, [now, listed]] of Object.entries(HELD_WORDS)) {
     const method = manifest.methods.find(({ name }) => name === id)
-    assert.ok(method.summary.includes(now) && !(listed && method.summary.includes(listed)), `${id}: describe and REST say it right`)
+    // (a server that keeps versions by itself says that besides: scripts/slate-auto-versions.test.mjs)
+    assert.ok(withoutKeptVersions(id, method.summary).includes(now) && !(listed && method.summary.includes(listed)), `${id}: describe and REST say it right`)
     const { description } = tools.typed.find((tool) => tool.method === id)
     assert.ok(description.includes(listed) && !description.includes(now), `${id}: the list has not moved`)
   }

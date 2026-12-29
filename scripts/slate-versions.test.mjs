@@ -18,6 +18,7 @@ import { AUDIT_ACTIONS } from "../web/app/server/audit/events.mjs";
 import { isRestoredMarker, saveBaseOf, savePatch } from "../web/app/imports/api/common/slate-save-patch.mjs";
 import { saveNativeSlate } from "../web/app/server/methods/native-slate-save.mjs";
 import { LEFT_OUT, REPLACED } from "../web/app/imports/api/common/left-out.mjs";
+import { memoryMongo } from "./memory-mongo.mjs";
 import { createSlateVersions, VERSION_WORDS } from "../web/app/server/slate-versions/core.mjs";
 
 const note = (id, text) => ({ options: { id, text, xPos: 0, yPos: 0, width: 100, height: 60 }, relationships: { associations: [] } });
@@ -34,7 +35,7 @@ async function makeWorld(t, { role = null } = {}) {
     { _id: "vbad", slateId: "slate-1", userId: "owner", snapshot: "{not json", created: new Date("2026-11-28T10:00:00Z") },
   ];
   // (null in a query is also a field the row lacks, as MongoDB reads it)
-  const match = (query) => (row) => Object.entries(query).every(([key, value]) => (value && Object.hasOwn(value, "$ne") ? row[key] !== value.$ne : (value?.$in ?? [value]).includes(row[key] ?? null)));
+  const match = (query) => (row) => Object.entries(query).every(([key, value]) => (key === "$or" ? value.some((one) => match(one)(row)) : value && Object.hasOwn(value, "$ne") ? row[key] !== value.$ne : value?.$exists === false ? !(key in row) : (value?.$in ?? [value]).includes(row[key] ?? null)));
   const roles = [];
   world.deps.slateVersions = createSlateVersions({
     snapshots: {
@@ -46,6 +47,7 @@ async function makeWorld(t, { role = null } = {}) {
     projectRoleOf: async (slate, principal) => { roles.push([slate.shareId, principal.kind, principal.userId]); return role; },
     projectCan: (r, right) => right === "snapshotSlates" && ["manager", "owner"].includes(r),
     saveCore: world.deps.saveCore,
+    runs: { insertOne: (row) => world.deps.operationRuns.insertAsync(row) },
     saves: async () => world.justSaved ?? [],
   });
   // a person in the app opens slates as their session may
@@ -139,12 +141,36 @@ test("refused: no scope (403), not theirs (403/404), another person's version (4
   // panel's rule: another person's session is refused as their agent is)
   await assert.rejects(w.world.registry.run({ kind: "guest", userId: "g1", scopes: [] }, "versions.list", { shareId: "demo" }), { status: 403 });
   await assert.rejects(w.world.registry.run({ kind: "person", userId: "other", scopes: [...API_TOKEN_SCOPES] }, "versions.restore", { shareId: "demo", versionId: "v1" }), (error) => [403, 404].includes(error.status));
-  // a workshop slate's history is its workshop's revisions
+  // a slate with a board and no version: who changed what is told by its boards' changes
+  w.rows.splice(w.rows.findIndex((row) => row._id === "vw"), 1);
   await assert.rejects(owner("versions.list", { shareId: "workshop" }), { status: 409, code: "workshop_slate" });
   await assert.rejects(owner("versions.restore", { shareId: "workshop", versionId: "vw" }), { status: 409, code: "workshop_slate" });
   // an unreadable version is never restored over the slate
   await assert.rejects(owner("versions.restore", { shareId: "demo", versionId: "vbad" }), { status: 422, code: "version_unreadable" });
   assert.equal(w.world.slate("demo").nodes.length, 2, "nothing was saved by any refusal");
+});
+
+test("an agent takes its own restore back with slates.undo: the notes and the settings, less what somebody changed since", async (t) => {
+  const w = await makeWorld(t);
+  const owner = await w.as("owner");
+  const slate = () => w.world.slate("demo");
+  const name = slate().options.name;
+  // (the exec world's receipts are only written: slates.undo reads and marks them)
+  const runs = memoryMongo();
+  Object.assign(w.world.deps.operationRuns, {
+    insertAsync: (row) => runs.insertOne({ _id: `run-${runs.docs().length}`, ...row }),
+    findOneAsync: (query, options = {}) => runs.findOne(query, options),
+    updateAsync: (query, update) => runs.updateOne(query, update),
+  });
+  slate().nodes = [note("a", "An hour of work"), note("b", "More of it"), note("old1", "Reworded")];
+  const words = () => slate().nodes.map((one) => `${one.options.id}: ${one.options.text}`).sort();
+  const was = words();
+  await owner("versions.restore", { shareId: "demo", versionId: "v1" });
+  assert.deepEqual([words(), slate().options.name], [["old1: Then", "old2: Then too", "old3: And this"], "Demo then"]);
+  slate().nodes.find((one) => one.options.id === "old2").options.text = "Somebody's own";
+  const undone = await owner("slates.undo", { shareId: "demo" });
+  assert.deepEqual([words(), slate().options.name], [[...was, "old2: Somebody's own"].sort(), name]);
+  assert.deepEqual(undone.left.map((one) => one.id), ["old2"]);
 });
 
 test("a version without a note is not restored over a slate that has some, and one with notes goes over an empty slate", async (t) => {

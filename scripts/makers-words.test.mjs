@@ -420,7 +420,7 @@ test('version history: a slate’s versions are its owner’s and a project mana
   const slate = made({ projectId: 'p1' })
   const rows = [['v-owner', 'owner'], ['v-manager', 'manager']].map(([_id, userId]) => ({ _id, userId, slateId: slate._id, created: new Date(0),
     snapshot: JSON.stringify({ options: { ...(userId === 'owner' && words()), name: 'Then' }, nodes: slate.nodes }) }))
-  const match = (q) => (row) => Object.entries(q).every(([key, value]) => (value?.$ne ? row[key] !== value.$ne : (value?.$in ?? [value]).includes(row[key] ?? null)))
+  const match = (q) => (row) => Object.entries(q).every(([key, value]) => (key === '$or' ? value.some((one) => match(one)(row)) : value && Object.hasOwn(value, '$ne') ? row[key] !== value.$ne : value?.$exists === false ? !(key in row) : (value?.$in ?? [value]).includes(row[key] ?? null)))
   const versions = createSlateVersions({
     snapshots: { find: async (q) => rows.filter(match(q)), count: async (q) => rows.filter(match(q)).length, findOne: async (q) => rows.find(match(q)) ?? null },
     projectRoleOf: async (_slate, who) => ({ manager: 'manager', editor: 'editor' })[who.userId] ?? null, projectCan: (role) => role === 'manager', saveCore: {},

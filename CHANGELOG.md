@@ -28,6 +28,19 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 - **Slatebox answers in your language.** Write in German, French or any other language, and the questions, the board with its cards and
   the drawing beside it come in that language too. Ask for another one ("in English please") and you get that.
+- **A slate saves earlier versions by itself while you work on it.** Every ten minutes of work keeps the slate as it was: all of the last
+  three hours, then one an hour, for three days (fewer of a very large slate). Find them in the slate's menu under Versions, Recent, and
+  click one to go back to it. The slate's owner and its project's managers see them (for a student in a class, the teacher does); whoever
+  takes a slate over sees those from then on. A self-hosted server keeps none with `"slateVersions": false` in its settings, or
+  `"slateVersions": { "on": false }`.
+- **A restore can be taken back for three days.** What is on the slate is saved first, as "Before the restore", for whoever restored; up to
+  three of them stay, your first and your newest among them. If it can't be saved, nothing is restored.
+- **An agent takes its own restore back.** After an agent put an earlier version of a slate back, `slates.undo` brings back what was there,
+  for three days.
+- **Earlier versions of a slate with a board.** A version brings back the notes beside the board, and the board stays as it is. Changes
+  tells who moved what on it.
+- **`slates.undo` puts a slate's name back.** An agent that renamed a slate, or changed its description, grid, snapping or how notes grow
+  with their text, takes that back with its undo as it does with notes and lines.
 - **An app you gave less than it asked for stays connected.** When you untick a permission and the app repeats its whole list as it
   renews, it is given what you ticked and never more. Before, it was refused.
 - **Report a slate, off until you turn it on.** With `public.slateReports.on`, anyone who can open somebody else's slate can

@@ -7,11 +7,15 @@ import { classSlates } from '../classroom/outside-search-meteor.js'
 import { VIEWER_FIELDS } from '../common/slate-people.mjs'
 import { SlateEvents, slateSaveCore } from '../slate-save'
 import { replacedValues } from '../replaced-values-meteor'
-import { createSlateVersions } from './core.mjs'
+import { BEFORE, createSlateVersions } from './core.mjs'
 import { boardChanges } from '../board-changes/meteor'
 import { wordsFor } from './words-for.mjs'
 import { emptiedFor } from './emptied-for.mjs'
 import { createVersionReader } from './erased.mjs'
+import { createBeforeTrim } from './before.mjs'
+import { publishKeptVersions } from '../../imports/api/common/kept-versions-flag.mjs'
+
+publishKeptVersions(Meteor.settings)
 
 const raw = () => SlateSnapshots.rawCollection()
 
@@ -32,11 +36,12 @@ export const slateVersions = createSlateVersions({
   boardChanges,
   emptiedFor: toldOfEmptied,
   snapshots: {
-    find: (query, { skip, limit }) => raw().find(query, { sort: { created: -1 }, skip, limit }).toArray(),
+    find: (query, { skip, limit }) => raw().find(query, { sort: { created: -1 }, skip, limit, projection: { created: 1, notes: 1 } }).toArray(),
     count: (query) => raw().countDocuments(query),
     findOne: (query) => raw().findOne(query),
     keep: (row) => raw().replaceOne({ _id: row._id }, row, { upsert: true }),
     drop: (_id) => raw().deleteOne({ _id }),
+    trim: createBeforeTrim({ snapshots: raw(), kept: BEFORE }),
     words: (query, limit) => raw().find(query, { projection: { created: 1, words: 1, turn: 1 }, sort: { created: -1 }, limit }).toArray(),
     setWords: async ({ _id, turn = null }, words) => (await raw().updateOne({ _id, turn }, { $set: { words, turn: (turn ?? 0) + 1 } })).matchedCount > 0,
   },

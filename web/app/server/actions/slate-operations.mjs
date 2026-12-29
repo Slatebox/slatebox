@@ -376,9 +376,10 @@ export const rebasedWords = (message, expected, revision) =>
 // ('reveal', 'library', 'brand'), and so does an undo or redo (it puts back what was there, whoever made it), so a
 // sign-off never takes them for the caller's own work (server/attestations/core.mjs ownWorkOnly).
 // savedAtOnce: this action saves for an agent whose edits are only suggested too, so its undo does as well.
-// stepOf: an undo or redo (slates.undo/redo) names the edit it takes back or makes again (see slate-undo.mjs).
+// stepOf: an undo or redo (slates.undo/redo) names the edit it takes back or makes again (see slate-undo.mjs), and wordsUntil
+// when that edit's receipt loses its words: this one holds the same.
 // step(current): what that undo or redo does to the slate as stored (slate-undo-record.mjs stepPlan), in place of a plan.
-export async function applyToCanvas(principal, input, { deps, mode, now, idempotencyKey, resource: slate, attribution = null, onApplied = null, stepOf = null, recordWrite = false, source = stepOf ? 'undo' : 'operations', ownPage = false, asSeen = false, classChecked = false, savedAtOnce = false, step = null }) {
+export async function applyToCanvas(principal, input, { deps, mode, now, idempotencyKey, resource: slate, attribution = null, onApplied = null, stepOf = null, recordWrite = false, source = stepOf ? 'undo' : 'operations', ownPage = false, asSeen = false, classChecked = false, savedAtOnce = false, step = null, wordsUntil = null }) {
   const { plan, userMessage = '', expectedRevision } = input
   if (expectedRevision === undefined)
     throw problem(400, 'invalid_request', EXPECTED_REVISION_REQUIRED, { details: { field: 'expectedRevision' } })
@@ -507,18 +508,22 @@ export async function applyToCanvas(principal, input, { deps, mode, now, idempot
     ...(stepOf ? { stepOf } : {}),
     createdAt: now(),
     ...runKept(now()),
+    ...(wordsUntil && { wordsUntil }),
     // slates.undo and slates.redo: an edit of the caller's own keeps what it changed
   }, undoable, savedAtOnce ? { savedAtOnce } : {}))
   for (const [index, part] of more.entries()) {
     const at = now() + index + 1
     await deps.operationRuns.insertAsync({
       userId: principal.userId, tokenId: principal.tokenId, slateId: slate._id, slateShareId: slate.shareId, idempotencyKey: null,
-      revision: saved.revision, ...part, userMessage, report: {}, stepOf, createdAt: at, ...runKept(at),
+      revision: saved.revision, ...part, userMessage, report: {}, stepOf, createdAt: at, ...runKept(at), ...(wordsUntil && { wordsUntil }),
     })
   }
   if (onApplied) await onApplied({ before, after: result.slate, revision: saved.revision })
   return { status: 201, body: response }
 }
+
+/** The run of an earlier version an agent put back (slate-versions/core.mjs `receipt`), with what it changed: its slates.undo takes that back as any edit of its. */
+export const restoreReceipt = (run, before, after) => receiptWith(run, undoRecord(before, after, Object.keys({ ...SLATE_OPTION_PATHS, ...STEP_OPTION_PATHS })))
 
 // Slate settings are not suggested (there is no ghost of a background): a person changes them, or
 // an agent a person lets edit directly. One is held with the agent's notes: the slate's real size and 3D

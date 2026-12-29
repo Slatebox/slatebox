@@ -37,6 +37,20 @@ export function notesPutBack(now, version, gone, cards) {
   return withBack(now, missing)
 }
 
+/**
+ * The notes beside a slate's boards as a version had them. `cards`: what is a card now, which stays one; `were`: what was a card then, and
+ * stays where it is as a note now. A line stays where its ends are.
+ */
+export function besidePutBack(now, version, cards, were = new Set()) {
+  const then = new Set(version.map(idOf))
+  const notes = [...version.filter((note) => idOf(note) && !cards.has(idOf(note))), ...now.filter((note) => were.has(idOf(note)) && !then.has(idOf(note)) && !cards.has(idOf(note)))]
+  const there = new Set(notes.map(idOf))
+  // (an end this slate never had as a note is a card's, or a point's: the canvas knows)
+  const known = new Set([...then, ...now.map(idOf)])
+  const joins = (line) => [line?.childId, line?.parentId].every((id) => !id || there.has(id) || !known.has(id))
+  return withAnswersOf(now, notes.map((note) => (linesOf(note).every(joins) ? note : { ...note, relationships: { ...note.relationships, associations: linesOf(note).filter(joins) } })))
+}
+
 const NO_NOTES = /"nodes":\s*\[\s*\]/
 /** Whether a version's text is a slate without a single note. (Read whole only where it may be.) */
 export function holdsNoNotes(text) {

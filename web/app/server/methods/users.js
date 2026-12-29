@@ -723,6 +723,7 @@ method[CONSTANTS.methods.users.delete] = async function removeOwnAccount() {
   // each recorded as deleted for good first: a page still open never makes one again
   await deleteSlatesForGood(owner)
   await SlateSnapshots.removeAsync(owner)
+  await SlateSnapshots.removeAsync({ ownerId: user._id })
   // every presentation they made (a deck keeps a copy of the slate and its pictures) with its preview picture, and its chat
   await removePresentations(owner)
   await SlatePresentationConversations.removeAsync(owner)

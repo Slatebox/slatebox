@@ -6,19 +6,19 @@
 //
 // A version is the whole slate as it was. Putting one back keeps the open slate's own id, share
 // id, team, owner, sharing and visibility, saves through the
-// save core (one revision, one activity entry, every open canvas shows it) and is never offered on
-// a workshop slate, whose history is its workshop's revisions: there only the versions kept before a save took the notes
-// away (emptied.mjs) are listed. One of those put back, on any slate, brings back the notes that went and touches nothing else.
+// save core (one revision, one activity entry, every open canvas shows it). On a slate with a board it brings back what lies beside the
+// board, and touches nothing on it. The server keeps versions too: while people work (auto.mjs, unless that is turned off) and before a
+// save took the notes away (emptied.mjs). One of the latter put back, on any slate, brings back the notes that went and touches nothing else.
 //
 // Whoever puts one back, the slate as it was right before is kept first, as a version of theirs (`kept: 'before'`): no
-// restore without it. Someone who may only edit the slate (a signed-off version is theirs to put back) has just those.
+// restore without it, and before.mjs says how many stay. Someone who may only edit the slate (a signed-off version is theirs to put back) has just those.
 //
 // Words that went under a save whose page did not know them are kept for whoever wrote them (`kept: 'words'`, keepFor): the words,
 // and the slate as it was. For a member of the slate's team who may still edit it as they look (words-for.mjs), in the panel only.
 import { randomUUID } from 'node:crypto'
 import { leftOutOf } from '../../imports/api/common/left-out.mjs'
 import { hasWorkshop } from '../../imports/api/common/workshop-notes.mjs'
-import { cardIds, notesPutBack, withAnswersOf, withQuestionsOf } from '../../imports/api/common/notes-back.mjs'
+import { besidePutBack, cardIds, notesPutBack, withAnswersOf, withQuestionsOf } from '../../imports/api/common/notes-back.mjs'
 import { slateBoards } from '../../imports/api/common/slate-boards.mjs'
 import { MAKERS_WORDS, slateForReader } from '../../imports/api/common/makers-words.mjs'
 import { protectedOptions } from '../../imports/api/common/protected-options.mjs'
@@ -31,7 +31,7 @@ import { sharedSaveConditions, validOptionKey } from '../methods/native-slate-sa
 import { wroteWords } from '../slate-save-core.mjs'
 import { printOf } from '../../imports/api/common/word-times.mjs'
 import { SEARCH_FIELDS } from '../slate-search-fields.mjs'
-import { EMPTIED, versionsSeenBy } from './emptied.mjs'
+import { cardsThen, EMPTIED, notesIn, versionsSeenBy } from './emptied.mjs'
 import { hasNotes } from './keep.mjs'
 import { withoutAnswers } from './erased.mjs'
 import { looksAfter } from './looks-after.mjs'
@@ -42,11 +42,12 @@ export const BEFORE = 'before'
 export const WORDS = 'words'
 /**
  * The versions whoever looks after a slate has of it: theirs, but for those with `words` (their own list), and those kept before
- * its notes went (`emptied`: whether they may know of these). On a slate with a board, only the latter.
+ * its notes went and while people work (`told`: whether they may know of these).
  */
-export const versionsOf = (userId, slateId, board, emptied) => ({ kept: { $ne: WORDS }, ...versionsSeenBy(userId, slateId, board, emptied) })
+export const versionsOf = (userId, slate, told) => ({ kept: { $ne: WORDS }, ...versionsSeenBy(userId, slate, told) })
 
-export const VERSION_LIMITS = Object.freeze({ page: 50 })
+/** How many of a list come at once; `whole`: with their text (the panel's, slates.getSnapshots). */
+export const VERSION_LIMITS = Object.freeze({ page: 50, whole: 10 })
 export const VERSION_WORDS = Object.freeze({
   notFound: 'Slate not found or unavailable.',
   versionNotFound: 'That version was not found.',
@@ -91,8 +92,8 @@ const securityOf = (kept) => {
 
 /**
  * deps: {
- *   snapshots: { find(query, { skip, limit }) → rows newest first, count(query), findOne(query),
- *     keep(row): written, or written anew under its _id; drop(_id),
+ *   snapshots: { find(query, { skip, limit }) → rows newest first, without their text ({ created, notes }), count(query), findOne(query),
+ *     keep(row): written, or written anew under its _id; drop(_id); trim(slate): too many of those kept before a restore go (before.mjs),
  *     words(query, limit): rows newest first without their snapshot; setWords(row, words) → whether the row still had the words it was read with, and has these now }
  *   mayHaveWords(userId, slate) → whether words that went are kept for this person there (words-for.mjs)
  *   projectRoleOf(slate, principal) → the caller's role in the slate's project (an agent's is its person's), or null
@@ -119,7 +120,7 @@ export function createSlateVersions({ snapshots, projectRoleOf, saveCore, now = 
     const all = await manages(slate, principal)
     if (!all && !(canEdit === true && principal?.userId)) throw fail(403, 'forbidden', VERSION_WORDS.notManaged)
     const board = hasWorkshop(slate)
-    const theirs = all ? versionsOf(principal.userId, slate._id, board, await emptiedFor(principal.userId, slate)) : { slateId: slate._id, userId: principal.userId, kept: BEFORE }
+    const theirs = all ? versionsOf(principal.userId, slate, await emptiedFor(principal.userId, slate)) : { slateId: slate._id, userId: principal.userId, kept: BEFORE }
     if (board && !(all && await snapshots.count(theirs))) throw fail(409, 'workshop_slate', VERSION_WORDS.workshop)
     return theirs
   }
@@ -136,18 +137,19 @@ export function createSlateVersions({ snapshots, projectRoleOf, saveCore, now = 
   // whoever sees names there (canEdit: whether they may edit the slate); its versions only to who may put them back.
   async function list(principal, slate, { skip = 0, limit = 20, canEdit = false } = {}) {
     const changed = slate && hasWorkshop(slate) ? await boardChanges?.list(slate, principal, { skip, limit, canEdit }) : null
-    if (changed && !(await manages(slate, principal) && await snapshots.count(versionsOf(principal.userId, slate._id, true, await emptiedFor(principal.userId, slate)))))
+    if (changed && !(await manages(slate, principal) && await snapshots.count(versionsOf(principal.userId, slate, await emptiedFor(principal.userId, slate)))))
       return { shareId: slate.shareId, count: 0, versions: [], ...history(changed) }
     // (an agent's rights are its person's, but their own copies from before a restore are for them alone)
     const query = await checked(principal, slate, canEdit === true && principal?.kind !== 'agent')
     const take = Math.min(Math.max(1, limit), VERSION_LIMITS.page)
     const [count, rows] = await Promise.all([snapshots.count(query), snapshots.find(query, { skip: Math.max(0, skip), limit: take })])
-    return {
-      shareId: slate.shareId,
-      count,
-      versions: rows.map((row) => ({ versionId: row._id, created: iso(row.created), notes: parseVersion(row)?.nodes.length ?? 0 })),
-      ...(changed && history(changed)),
+    const versions = []
+    for (const row of rows) {
+      // (one that doesn't say how many notes it holds is read by itself, so a list never holds many versions at once)
+      const notes = row.notes ?? parseVersion(row.snapshot ? row : await snapshots.findOne({ _id: row._id }) ?? {})?.nodes.length ?? 0 // eslint-disable-line no-await-in-loop
+      versions.push({ versionId: row._id, created: iso(row.created), notes })
     }
+    return { shareId: slate.shareId, count, versions, ...(changed && history(changed)) }
   }
 
   async function get(principal, slate, { versionId }) {
@@ -255,8 +257,8 @@ export function createSlateVersions({ snapshots, projectRoleOf, saveCore, now = 
 
   // Open pages read the slate again, and a page that saves before it did is told what the version holds instead. What the
   // room still has of these notes is known to be older (replaced).
-  async function tell(principal, slate, revision, restored, before, after, { differs, plan }) {
-    await runs?.insertOne({
+  async function tell(principal, slate, revision, restored, before, after, { differs, plan, receipt }) {
+    await runs?.insertOne(receipt({
       _id: randomUUID(), // (text: a page takes no run with another kind of id)
       userId: principal.userId,
       tokenId: principal.tokenId ?? null,
@@ -270,13 +272,14 @@ export function createSlateVersions({ snapshots, projectRoleOf, saveCore, now = 
       ...replaced?.of(slate._id, before.nodes, after.nodes),
       createdAt: now(),
       ...runKept(now()),
-    })
+    }))
   }
 
   // versionId: one of theirs, or `signed`: a signed-off version's slate, read by its own rule (actions/slate-versions.mjs).
   // restoreId: the page's own name for this restore, which counts once. differs: the notes that looked different from the
   // version on the page it was pressed on. A page that put it back itself (`whole`) also loses the settings the version lacks.
-  async function restore(principal, slate, { versionId = null, signed = null, restoreId = null, differs = [], canEdit = false, whole = false }) {
+  // receipt(run, before, after) → the run as it is stored: an agent's with what its slates.undo takes back.
+  async function restore(principal, slate, { versionId = null, signed = null, restoreId = null, differs = [], canEdit = false, whole = false, receipt = (run) => run }) {
     const theirs = await checked(principal, slate, canEdit)
     const row = signed ? null : await find(theirs, versionId, () => hasWords(principal, slate, canEdit))
     const version = signed ?? parseVersion(row)
@@ -290,7 +293,8 @@ export function createSlateVersions({ snapshots, projectRoleOf, saveCore, now = 
     // that opens the slate draws none of them over the version. The slate's real size is the version's, or none.
     const kept = (key) => !validOptionKey(key) || protectedOptions.has(key) || key === 'collabBaseline' || (whole && MAKERS_WORDS.includes(key))
     const options = Object.fromEntries(Object.entries(version.options ?? {}).filter(([key]) => !kept(key)))
-    const settingsOver = (current) => (notesOnly ? {} : {
+    // (the settings of a slate with a board are the board's too, and notes that come back change none)
+    const settingsOver = (current) => (notesOnly || hasWorkshop(current) ? {} : {
       ...(current.options?.space3d && { space3d: null }),
       ...(whole && Object.fromEntries(Object.keys(current.options ?? {}).filter((key) => !kept(key) && !SEARCH_FIELDS.includes(key) && current.options[key] !== null).map((key) => [key, null]))),
       ...options,
@@ -311,20 +315,23 @@ export function createSlateVersions({ snapshots, projectRoleOf, saveCore, now = 
         build: async (current) => {
           // A slate that became a workshop since it was read is not restored over.
           const board = hasWorkshop(current)
-          if (board && !(notesOnly && hasWorkshop(slate))) throw fail(409, 'workshop_slate', VERSION_WORDS.workshop)
+          if (board ? signed || !hasWorkshop(slate) : hasWorkshop(slate) && !notesOnly) throw fail(409, 'workshop_slate', VERSION_WORDS.workshop)
           before = current
           const here = current.nodes ?? []
           // (a page that left right after an undo kept such ones: keep.mjs emptyOver)
           if (!notesOnly && !version.nodes.length && hasNotes(current)) throw fail(409, 'empty_version', VERSION_WORDS.noNotes)
           // (a version of the slate's own holds no answers people sent, a signed-off one not the questions: those there now stay)
-          if (notesOnly) put = notesPutBack(here, version.nodes, row.gone ?? [], cardIds(slateBoards(current).map((one) => one.model.workshop)))
+          const cards = cardIds(slateBoards(current).map((one) => one.model.workshop))
+          if (notesOnly) put = notesPutBack(here, version.nodes, row.gone ?? [], cards)
+          else if (board) put = besidePutBack(here, version.nodes, cards, new Set(row.cards))
           else put = (row ? withAnswersOf : withQuestionsOf)(here, version.nodes)
           set = { ...settingsOver(current), collabBaseline: restoredMarker(current, slate._id, now()) }
-          // (this is what the save replaces, or it is not made: another one in between, and this is written anew. Beside a board nothing
-          // is replaced, and nobody could open it)
+          // (this is what the save replaces, or it is not made: another one in between, and this is written anew. Notes that come back
+          // beside a board replace nothing)
           try {
-            wrote = !board
-            if (wrote) await snapshots.keep({ _id: beforeId, slateId: slate._id, userId: principal.userId, kept: BEFORE, snapshot: beforeText(current, Boolean(security)), created: new Date(now()) })
+            wrote = !(board && notesOnly)
+            const snapshot = wrote && beforeText(current, Boolean(security))
+            if (wrote) await snapshots.keep({ _id: beforeId, slateId: slate._id, userId: principal.userId, kept: BEFORE, snapshot, bytes: Buffer.byteLength(snapshot), notes: notesIn(current), ...cardsThen(current), created: new Date(now()) })
           } catch (error) {
             onError(error, slate._id)
             throw fail(503, 'version_not_kept', VERSION_WORDS.notKept)
@@ -332,18 +339,20 @@ export function createSlateVersions({ snapshots, projectRoleOf, saveCore, now = 
           return { set: {
             nodes: put,
             ...Object.fromEntries(Object.entries(set).map(([key, value]) => ['options.' + key, value])),
-            ...(security && { security: { ...security, changed: (current.revision ?? 0) + 1 } }),
+            ...(security && !board && { security: { ...security, changed: (current.revision ?? 0) + 1 } }),
           } }
         },
       })
       const answer = { ok: true, shareId: slate.shareId, ...(row && { versionId: row._id }), revision: saved.revision, notes: put.length }
+      if (wrote) await snapshots.trim?.(slate).catch((error) => onError(error, slate._id)) // (what is too many now goes with the next)
       if (saved.repeated) return { ...answer, repeated: true, all: restoreOf(saved.slate.options?.collabBaseline) }
       const [was, is] = [{ nodes: before.nodes ?? [], options: { ...before.options, collabBaseline: set.collabBaseline } }, { nodes: put, options: set }]
       const restored = { ...whatRestored({ ...set.collabBaseline, before: was, after: is }), ...(notesOnly && { notesBack: true }) }
       // (what a page has otherwise than the version is no reason to read a note again that only stands beside those that came back)
       const back = new Set(notesOnly ? restored.notes : [])
       const about = notesOnly ? { differs: differs.filter((id) => back.has(id)), plan: NOTES_BACK_PLAN } : { differs, plan: RESTORE_PLAN }
-      await tell(principal, slate, saved.revision, restored, was, is, about).catch((error) => onError(error, slate._id))
+      const after = { ...before, options: { ...before.options, ...set }, nodes: put }
+      await tell(principal, slate, saved.revision, restored, was, is, { ...about, receipt: (run) => receipt(run, before, after) }).catch((error) => onError(error, slate._id))
       // (words the version replaced are kept for whoever wrote them, unless it says them too)
       const says = new Map(is.nodes.map(({ options }) => [options?.id, String(options?.text ?? '')]))
       const over = [...restored.notes, ...restored.removed].filter((id) => { const text = String(was.nodes.find(({ options }) => options?.id === id)?.options.text ?? ''); return text.trim() && !says.get(id)?.includes(text) })

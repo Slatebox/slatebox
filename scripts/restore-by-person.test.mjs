@@ -51,6 +51,8 @@ function makeWorld({ role = null, lands = null, people = null, classSlate = fals
     { _id: 'm1', slateId: 'slate-1', userId: 'manager', snapshot: JSON.stringify({ options: { name: 'Then' }, nodes: [note('a', 'Then')] }), created: new Date(1000) },
   ]
   const match = (query) => (row) => Object.entries(query).every(([key, value]) => {
+    if (key === '$or') return value.some((one) => match(one)(row))
+    if (value && Object.hasOwn(value, '$exists')) return (key in row) === value.$exists
     if (value && Object.hasOwn(value, '$ne')) return row[key] !== value.$ne
     if (value && Object.hasOwn(value, '$gte')) return row[key] >= value.$gte
     return (value?.$in ?? [value]).includes(row[key] ?? null)

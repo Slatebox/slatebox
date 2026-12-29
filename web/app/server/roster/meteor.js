@@ -122,7 +122,8 @@ const deleteAccount = createStudentRemoval({
   releaseUploadsOfSlates,
   removeSuggestionsOfSlates,
   deleteSlatesForGood,
-  removeSnapshots: (owner) => SlateSnapshots.removeAsync(owner),
+  // (and those that say it was this account's slate: server/slate-versions/emptied.mjs placeOf)
+  removeSnapshots: async (owner) => { await SlateSnapshots.removeAsync(owner); await SlateSnapshots.removeAsync({ ownerId: owner.userId }) },
   personGone: (userId) => projectsCore.personGone(userId),
   purgeTrashOf,
   removeMessages: (owner) => Messages.removeAsync(owner),

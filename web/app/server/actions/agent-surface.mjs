@@ -15,6 +15,7 @@
 import { SLATEBOX_DESCRIPTION_SERVER } from '../../imports/api/common/slatebox-description.mjs'
 import { toolUiMeta, uiToolResult } from '../mcp/slate-view.mjs'
 import { quickRunLines, quickRunsForPerson } from './course-runs.mjs'
+import { withoutKeptVersions } from '../slate-versions/contract-words.mjs'
 
 export const CLIENT_DOCS_URL = 'https://docs.slatebox.com/developers/slateboxapi/exec/'
 
@@ -236,8 +237,12 @@ export const derivedToolName = (id) =>
 // action says now, what the listed tool still says]. scripts/held-tools.test.mjs names each; it goes when the wait does.
 export const HELD_WORDS = Object.freeze({
   'versions.list': [
-    'On a slate with a board, versions holds only those kept before notes were removed, and changes says who changed what on the board and when, newest first, for the slate\'s team ({ at, who, text, cardId }, by the same skip and limit, with changeCount and changesSince; a quiz\'s or an estimate\'s only for whoever may edit the slate). 409 workshop_slate when there is neither.',
-    'On a workshop slate, only the versions kept before notes were removed; 409 workshop_slate while it has none (its history is its workshop\'s revisions).',
+    'A slate\'s recent versions, newest first. A version is kept when somebody undoes or redoes on the canvas, before an earlier version is put back (up to three for each person), and when all or most of the notes are removed at once, for three days. For the slate\'s owner, or a manager or owner of its project; each sees the versions they made and those kept before notes were removed while the slate had the same owner and project, as the Versions panel shows them. Paged (skip, limit up to 50). 403 forbidden for anyone else. On a slate with a board, a version holds what lies beside the board, and changes says who changed what on the board and when, newest first, for the slate\'s team ({ at, who, text, cardId }, by the same skip and limit, with changeCount and changesSince; a quiz\'s or an estimate\'s only for whoever may edit the slate). 409 workshop_slate when there is neither.',
+    'A slate\'s recent versions, newest first. A version is kept when somebody undoes or redoes on the canvas, and when all or most of the notes are removed at once, for three days. For the slate\'s owner, or a manager or owner of its project; each sees the versions they made and those kept before notes were removed, as the Versions panel shows them. Paged (skip, limit up to 50). 403 forbidden for anyone else. On a workshop slate, only the versions kept before notes were removed; 409 workshop_slate while it has none (its history is its workshop\'s revisions).',
+  ],
+  'versions.restore': [
+    'The slate\'s notes and settings become what they were then, saved as one edit (the revision goes up and every open canvas shows it). What is on it now is kept as a version first, and nothing is restored where that can\'t be done (503 version_not_kept); slates.undo takes an agent\'s own restore back. On a slate with a board, the notes beside the board become what they were, and the board and the settings stay. A version kept because notes were removed at once brings back those notes alone. The slate keeps its owner, team, sharing and visibility. It replaces the notes there now, so it waits for a person\'s OK. The same people as versions.list. An agent restores by the rules its edits meet: 423 agents_paused while people paused agents, 409 needs_direct_edit unless a person lets it edit directly.',
+    'The slate\'s notes and settings become what they were then, saved as one edit (the revision goes up and every open canvas shows it; the version kept before it stays in the list). The slate keeps its owner, team, sharing and visibility. It replaces the notes there now, so it waits for a person\'s OK. The same people as versions.list. An agent restores by the rules its edits meet: 423 agents_paused while people paused agents, 409 needs_direct_edit unless a person lets it edit directly. A version kept because notes were removed at once is put back by a person in the app: 409 put_back_in_the_app.',
   ],
   'slates.updateSettings': [
     'slates.issueInvite turns on its link, slates.revokeInvite turns it off, and its owner makes it public in its Share dialog.',
@@ -274,7 +279,7 @@ export function typedToolFor(method, input) {
   // the reference paragraph is the method's summary alone: its catalog title ("Present", "List slates") is the tool's
   // title already, and as a lead-in it read as a stray label ("Present. Create a presentation ...")
   const [now, listed] = HELD_WORDS[method.name] ?? ['', '']
-  const full = `${tool.description}\n\n${method.summary.replace(now, listed)}`
+  const full = `${tool.description}\n\n${withoutKeptVersions(method.name, method.summary).replace(now, listed)}`
   const description =
     full.length <= TYPED_DESCRIPTION_BUDGET ? full : `${tool.description} The full reference is ${describePointer}.`
   const title = tool.title || method.title

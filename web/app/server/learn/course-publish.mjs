@@ -176,7 +176,7 @@ export function courseTourDeck(compiled, { itemId, version, shareIds }) {
  *                   (Slatebox Classes) is never made readable by address (sharing/sharing-refusal.mjs, kind publicLink),
  *                   whichever door asked; the doors refuse first in their own words. Without it nothing is checked here.
  */
-export function createCoursePublisher({ saveCore, slates, access, presentations, keys, boardChanges = null, receipts = null, generateShareId, applyPlan, validate = (w) => w, linkTo = null, newKey, loadUser = null, now = () => Date.now() }) {
+export function createCoursePublisher({ saveCore, slates, access, presentations, keys, boardChanges = null, receipts = null, snapshots = null, generateShareId, applyPlan, validate = (w) => w, linkTo = null, newKey, loadUser = null, now = () => Date.now() }) {
   if (!saveCore || !slates || !access || !presentations || !keys || !generateShareId || !applyPlan || !newKey) throw new Error('createCoursePublisher needs its stores')
 
   // the one sharing rule, for an owner whose slates would open to anyone holding the address
@@ -308,6 +308,7 @@ export function createCoursePublisher({ saveCore, slates, access, presentations,
     await slates.deleteMany({ _id: { $in: slateIds }, 'options.learn.compiled': true })
     await boardChanges?.deleteMany({ slateId: { $in: slateIds } })
     await receipts?.deleteMany({ slateId: { $in: slateIds } })
+    await snapshots?.deleteMany({ slateId: { $in: slateIds } })
     return rows.length - others.size
   }
 

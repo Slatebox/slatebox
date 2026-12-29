@@ -10,6 +10,7 @@ import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
 import { loadSlate, loadSlateForCaller } from './slate-access.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
+import { restoreReceipt } from './slate-operations.mjs'
 import { slateTarget } from '../audit/action-specs.mjs'
 import { REPLACED } from '../../imports/api/common/left-out.mjs'
 import { canonicalSecurity } from '../../imports/api/common/security/model.mjs'
@@ -53,7 +54,7 @@ export const slatesVersionsList = defineAction({
   id: 'versions.list',
   title: 'Recent versions',
   description:
-    'A slate\'s recent versions, newest first. A version is kept when somebody undoes or redoes on the canvas, and when all or most of the notes are removed at once, for three days. For the slate\'s owner, or a manager or owner of its project; each sees the versions they made and those kept before notes were removed, as the Versions panel shows them. Paged (skip, limit up to 50). 403 forbidden for anyone else. On a slate with a board, versions holds only those kept before notes were removed, and changes says who changed what on the board and when, newest first, for the slate\'s team ({ at, who, text, cardId }, by the same skip and limit, with changeCount and changesSince; a quiz\'s or an estimate\'s only for whoever may edit the slate). 409 workshop_slate when there is neither.',
+    'A slate\'s recent versions, newest first. A version is kept when somebody undoes or redoes on the canvas, before an earlier version is put back (up to three for each person), and when all or most of the notes are removed at once, for three days. For the slate\'s owner, or a manager or owner of its project; each sees the versions they made and those kept before notes were removed while the slate had the same owner and project, as the Versions panel shows them. Paged (skip, limit up to 50). 403 forbidden for anyone else. On a slate with a board, a version holds what lies beside the board, and changes says who changed what on the board and when, newest first, for the slate\'s team ({ at, who, text, cardId }, by the same skip and limit, with changeCount and changesSince; a quiz\'s or an estimate\'s only for whoever may edit the slate). 409 workshop_slate when there is neither.',
   // The Versions panel's other tab: a typed tool of its own, beside the sign-offs (client-render.mjs TOOL_ONLY_TOOLSETS).
   toolset: 'signoffs',
   kind: 'read',
@@ -110,10 +111,9 @@ export const slatesVersionsGet = defineAction({
 export const slatesVersionsRestore = defineAction({
   id: 'versions.restore',
   title: 'Restore a version',
-  // (the lists agents are shown stay as they are while a directory reads them. In fact such a version brings back only its notes now, for an
-  // agent too, and `warnings` also tells of changes of others that were replaced: say so here afterward)
+  // (the lists agents are shown stay as they are while a directory reads them: agent-surface.mjs HELD_WORDS)
   description:
-    'Put an earlier version back. The slate\'s notes and settings become what they were then, saved as one edit (the revision goes up and every open canvas shows it; the version kept before it stays in the list). The slate keeps its owner, team, sharing and visibility. It replaces the notes there now, so it waits for a person\'s OK. The same people as versions.list. An agent restores by the rules its edits meet: 423 agents_paused while people paused agents, 409 needs_direct_edit unless a person lets it edit directly. A version kept because notes were removed at once is put back by a person in the app: 409 put_back_in_the_app. 409 workshop_slate for a workshop slate that has no version.',
+    'Put an earlier version back. The slate\'s notes and settings become what they were then, saved as one edit (the revision goes up and every open canvas shows it). What is on it now is kept as a version first, and nothing is restored where that can\'t be done (503 version_not_kept); slates.undo takes an agent\'s own restore back. On a slate with a board, the notes beside the board become what they were, and the board and the settings stay. A version kept because notes were removed at once brings back those notes alone. The slate keeps its owner, team, sharing and visibility. It replaces the notes there now, so it waits for a person\'s OK. The same people as versions.list. An agent restores by the rules its edits meet: 423 agents_paused while people paused agents, 409 needs_direct_edit unless a person lets it edit directly. 409 workshop_slate for a workshop slate that has no version.',
   toolset: 'signoffs',
   kind: 'write',
   destructive: true,
@@ -144,7 +144,7 @@ export const slatesVersionsRestore = defineAction({
   load: loadSlateForCaller(true),
   async handler(principal, input, { deps, resource }) {
     await agentMay(principal, resource, deps)
-    const { all: _all, before: _before, repeated: _repeated, others, ...answer } = await serviceOf(deps).restore(principal, resource, { versionId: input.versionId, canEdit: principal.kind !== 'agent' })
+    const { all: _all, before: _before, repeated: _repeated, others, ...answer } = await serviceOf(deps).restore(principal, resource, { versionId: input.versionId, canEdit: principal.kind !== 'agent', ...(principal.kind === 'agent' && { receipt: restoreReceipt }) })
     return others ? { ...answer, warnings: [...(answer.warnings ?? []), REPLACED] } : answer
   },
 })

@@ -2,14 +2,16 @@
 // (server/indexes/sweeps.mjs), so whoever looks after the slate can put it back (core.mjs). Without Meteor
 // (server/slate-save.js wires the real stores and calls keep() after such a save is written).
 //
-// A kept version is the slate's, not a person's: it names nobody, everyone who may see the slate's versions sees it
+// A kept version is the slate's, not a person's: it says nobody made it, everyone who may see the slate's versions sees it
 // whoever took the notes away, and it goes with the slate when that is deleted for good (trash/core.mjs purgeSelectors).
+// It says whose slate it was then and in which project (placeOf): who takes the slate over later isn't shown what was there before.
 // A student is not told of them (emptied-for.mjs). It never holds what people sent from their phones (rooms: the results and the questions), so taking those off the
 // slate stays final. Nor its maker's own words to the agent (makers-words.mjs), which not everyone who sees the versions
 // may read. Keeping never holds up a save and never fails one.
 import { randomUUID } from 'node:crypto'
 import { inTurns } from '../common/turns.mjs'
 import { cardIds } from '../../imports/api/common/notes-back.mjs'
+import { slateBoards } from '../../imports/api/common/slate-boards.mjs'
 import { MAKERS_WORDS } from '../../imports/api/common/makers-words.mjs'
 import { protectedOptions } from '../../imports/api/common/protected-options.mjs'
 import { isAnswersNote } from '../../imports/api/common/rooms/layout.mjs'
@@ -20,11 +22,17 @@ export const EMPTIED = 'emptied'
 /** All the notes, or at least `least` of them and this share; one version of a slate in `everyMs`; `most` at a time, and `chars` of them together (one that joins two: `joined`). */
 export const EMPTIED_LIMITS = Object.freeze({ share: 0.5, least: 5, everyMs: 60_000, most: 50, chars: 40_000_000, joined: 8_000_000 })
 
-/** The versions a person sees of a slate they look after: their own, and those kept here (`emptied`: whether they may know of these,
- *  emptied-for.mjs). On a slate with a board, only these. */
-export const versionsSeenBy = (userId, slateId, board = false, emptied = true) => {
-  if (!emptied) return { slateId, userId, ...(board && { kept: EMPTIED }) }
-  return board ? { slateId, userId: null, kept: EMPTIED } : { slateId, userId: { $in: [userId, null] } }
+/** Whose a slate is and the project it is in, as a version kept by itself says it. */
+export const placeOf = (slate) => ({ ownerId: slate?.userId ?? null, projectId: slate?.projectId ?? null })
+
+/** The versions a person sees of a slate they look after ({ _id, userId, projectId }): their own, and those kept here and while people work
+ *  (auto.mjs), if they may know of these (`told`, emptied-for.mjs): the ones from while the slate was
+ *  the same person's and in the same project, and to its owner all from while it was theirs. (One without a place is from before a place was kept.) */
+export const versionsSeenBy = (userId, slate, told = true) => {
+  const slateId = slate._id
+  if (!told) return { slateId, userId }
+  return { slateId, $or: [{ userId }, { userId: null, ...placeOf(slate) }, ...(slate.userId === userId ? [{ userId: null, ownerId: userId }] : []),
+    { userId: null, kept: EMPTIED, ownerId: { $exists: false } }] }
 }
 
 // A comment bubble is no note of the slate's: it goes when the person who started it takes back their words (comments.remove).
@@ -62,6 +70,15 @@ export function tookMost({ kind, slate, set }) {
   gone = gone.filter((id) => !cards.has(id))
   return gone.length > 0 && (gone.length === before.size || (gone.length >= EMPTIED_LIMITS.least && gone.length >= before.size * EMPTIED_LIMITS.share))
 }
+
+/** The cards on a slate's boards as a version was kept, when it has some: putting it back leaves what was a card then (notes-back.mjs besidePutBack). */
+export const cardsThen = (slate) => {
+  const cards = [...cardIds(slateBoards(slate).map((board) => board.model.workshop))]
+  return cards.length ? { cards } : {}
+}
+
+/** How many notes a version of this slate holds: stored beside one kept while people work (auto.mjs), so a list need not read its text. */
+export const notesIn = (slate) => (slate?.nodes ?? []).filter((note) => note && !isAnswersNote(note.options?.id)).length
 
 /** The slate as a version holds it, note by note, as steps (imports/api/common/steps.mjs). `more`: notes from before, over its own. */
 export function* versionText(slate, more = []) {
@@ -104,7 +121,8 @@ export function createEmptiedKeeper({ snapshots, slates, seen = async () => true
   }
   async function keepNow(slate, gone) {
     const mine = { slateId: slate._id, userId: null, kept: EMPTIED }
-    const last = await snapshots.findOne(mine, { sort: { created: -1 } })
+    const place = placeOf(slate)
+    const last = await snapshots.findOne({ ...mine, ...place }, { sort: { created: -1 } })
     if (!await seen(slate)) return false
     if (last && now() - last.created.valueOf() < EMPTIED_LIMITS.everyMs) return joins(last, slate, gone)
     const snapshot = await inTurns(versionText(slate))
@@ -115,7 +133,7 @@ export function createEmptiedKeeper({ snapshots, slates, seen = async () => true
       return true
     }
     const insertedId = randomUUID()
-    await snapshots.insertOne({ _id: insertedId, slateId: slate._id, kept: EMPTIED, gone, chars: snapshot.length, snapshot, created: new Date(now()) })
+    await snapshots.insertOne({ _id: insertedId, slateId: slate._id, kept: EMPTIED, ...place, gone, chars: snapshot.length, snapshot, created: new Date(now()) })
     // deleted for good meanwhile: nothing of it stays
     if (!await slates.findOne({ _id: slate._id }, { projection: { _id: 1 } })) {
       await snapshots.deleteOne({ _id: insertedId })

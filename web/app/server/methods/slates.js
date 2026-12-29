@@ -42,7 +42,7 @@ import { proNeededHere } from '../metering/context.mjs'
 import { createNotesArrive } from '../classroom/notes-arrive.mjs'
 import { outsideAppsOffered } from '../classroom/outside-apps-meteor.js'
 import { boardEmbed } from '../../imports/api/common/slate-embed.mjs'
-import { BEFORE, versionsOf } from '../slate-versions/core.mjs'
+import { BEFORE, VERSION_LIMITS, versionsOf } from '../slate-versions/core.mjs'
 import { emptyOver, keepVersion } from '../slate-versions/keep.mjs'
 import { openAnswerFor } from '../../imports/api/common/makers-words.mjs'
 import { withoutAnswers } from '../slate-versions/erased.mjs'
@@ -520,7 +520,7 @@ method[CONSTANTS.methods.slates.createSnapshot] = async (opts) => {
 }
 
 method[CONSTANTS.methods.slates.getSnapshots] = async (opts) => {
-  check(opts, Match.ObjectIncluding({ slateId: String }))
+  check(opts, Match.ObjectIncluding({ slateId: String, skip: Match.Maybe(Match.Integer), limit: Match.Maybe(Match.Integer) }))
   const user = await Meteor.userAsync()
   const slate = user && await Slates.findOneAsync(opts.slateId)
   // Someone who may only edit the slate has the versions of it as it was right before each restore of theirs, no others.
@@ -533,19 +533,19 @@ method[CONSTANTS.methods.slates.getSnapshots] = async (opts) => {
   const board = Boolean(slate) && hasWorkshop(slate)
   if (all || (canEdit && !board)) {
     const emptied = all && await toldOfEmptied(user._id, slate)
-    const q = all ? versionsOf(user._id, opts.slateId, board, emptied) : { slateId: opts.slateId, userId: user._id, kept: BEFORE }
+    const q = all ? versionsOf(user._id, slate, emptied) : { slateId: opts.slateId, userId: user._id, kept: BEFORE }
     const cnt = await rawMongoSearch(SlateSnapshots, q, 'count')
     const snaps = await rawMongoSearch(
       SlateSnapshots,
       q,
       'toArray',
       'created',
-      opts.skip,
-      opts.limit
+      Math.max(0, opts.skip ?? 0),
+      Math.min(Math.max(0, opts.limit ?? 0) || VERSION_LIMITS.whole, VERSION_LIMITS.whole) // (each with its text: never all at once)
     )
     // (`board`, `cards`: the page may not have its boards yet: a note that is a card now does not come back)
     const cards = board ? [...cardIds(slateBoards(slate).map((one) => one.model.workshop))] : []
-    return { count: cnt, snaps: await readableVersions(snaps), words: await slateVersions.wordsOf(person, slate, canEdit), emptied, board, cards }
+    return { count: cnt, snaps: (await readableVersions(snaps)).map(({ ownerId: _owner, projectId: _project, print: _print, ...snap }) => snap), words: await slateVersions.wordsOf(person, slate, canEdit), emptied, board, cards }
   }
   return []
 }

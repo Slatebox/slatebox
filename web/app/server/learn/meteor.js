@@ -8,7 +8,7 @@ import { Mongo, MongoInternals } from 'meteor/mongo'
 import { Accounts } from 'meteor/accounts-base'
 import { Email } from 'meteor/email'
 import { Random } from 'meteor/random'
-import { LibraryEvents, LibraryItems, LibraryVersions, Organizations, Projects, SlateAccess, SlateOperationRuns, SlatePresentations, Slates } from '../../imports/api/common/models'
+import { LibraryEvents, LibraryItems, LibraryVersions, Organizations, Projects, SlateAccess, SlateOperationRuns, SlatePresentations, SlateSnapshots, Slates } from '../../imports/api/common/models'
 import { isCloudEdition } from '../../imports/api/common/edition.mjs'
 import { createMoveStore } from './certificate-move.mjs'
 import { addRemovalHooks } from '../removal-hooks.mjs'
@@ -379,6 +379,7 @@ export const coursePublisher = createCoursePublisher({
   keys,
   boardChanges: BoardChanges.rawCollection(),
   receipts: SlateOperationRuns.rawCollection(),
+  snapshots: SlateSnapshots.rawCollection(),
   // read when called: methods/slates.js loads its own dependencies
   generateShareId: async () => (await import('../methods/slates')).generateSlateShareId(),
   applyPlan: applyNewPlan,

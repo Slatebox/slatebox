@@ -18,6 +18,7 @@
 //    agent, a brief) never run anything by themselves: whatever would save at once waits on a Confirm card.
 
 import { pressFactCard, startFact, startRelayout } from './infographic-facts.mjs'
+import { keepsVersionsHere } from '../kept-versions-flag.mjs'
 import { LEFT_OUT, REPLACED } from '../left-out.mjs'
 import { hiddenNotice, unconfirmedNotice, questionsNotice, QUESTIONS_LEFT_OUT } from '../sign-off-words.mjs'
 import { keptSince } from '../board-change-words.mjs'
@@ -168,12 +169,15 @@ function versionWords(version, now) {
 }
 const startOfDay = (date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()
 
+// (who changed what on a board is told only where the slate has one: a version brings back what lies beside it)
+const versionsIn = (out) => (out?.versions ?? []).map((version) => (out.changes ? { ...version, board: true } : version))
+
 function restoreConfirm(ctx, version, now) {
   const when = versionWords(version, now)
   return {
     kind: 'confirm', intent: 'versions.restore', tone: 'danger',
     title: `Restore the version from ${when}?`,
-    words: `The slate's notes and settings go back to how they were ${when} (${plural(version.notes ?? 0, 'note')}). The version there now is kept in the list, so you can come back to it.`,
+    words: `${version.board ? 'The notes beside the board go back to how they were' : 'The slate\'s notes and settings go back to how they were'} ${when} (${plural(version.notes ?? 0, 'note')})${version.board ? ', and the board stays as it is' : ''}. The version there now is kept in the list, so you can come back to it.`,
     confirmLabel: 'Restore', action: { actionId: 'versions.restore', input: { shareId: ctx.shareId, versionId: version.versionId } },
     done: `Restored the version from ${when}.`,
   }
@@ -463,19 +467,21 @@ export async function startIntent(found, ctx) {
           if (!p.changes || !['forbidden', 'workshop_slate'].includes(error?.error ?? error?.code)) throw error
           return NONE
         }
-        const versions = out?.versions ?? []
+        const versions = versionsIn(out)
         // a slate with boards says who changed what on them; its versions, if any, are asked for by name
         if (out?.changes && (p.changes || !versions.length)) {
           if (!out.changes.length) return { reply: `No changes to show yet. ${keptSince(out.changesSince)}`, card: null }
           return { reply: ['The latest changes, newest first:', ...out.changes.map((one) => `- ${one.text}, ${versionWords({ created: one.at }, now)}`)].join('\n'), card: null }
         }
         if (p.changes) return NONE
-        if (!versions.length) return { reply: 'This slate has no earlier versions yet. A version is kept when you undo or redo, and when all or most of the notes are removed at once, for three days.', card: null }
+        if (!versions.length) return { reply: `This slate has no earlier versions yet. ${keepsVersionsHere()
+          ? 'Slatebox saves versions while a slate is worked on, for three days. In a class, the teacher sees them.'
+          : 'A version is kept when you undo or redo, and when all or most of the notes are removed at once, for three days.'}`, card: null }
         return { reply: 'Pick a version to restore. You are asked before anything changes.', card: { kind: 'versions', versions: versions.map((v) => ({ ...v, words: versionWords(v, now) })) } }
       }
       case 'versions.restore': {
         const out = await ctx.call('versions.list', { shareId: ctx.shareId, limit: 50 })
-        const versions = out?.versions ?? []
+        const versions = versionsIn(out)
         const yesterday = startOfDay(now) - DAY
         const pick = p.which === 'yesterday'
           ? versions.find((v) => { const t = startOfDay(new Date(v.created)); return t === yesterday })

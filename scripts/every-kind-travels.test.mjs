@@ -248,7 +248,6 @@ test('a copy, and a copy into a project', async () => {
 })
 
 test('an earlier version, put back', async () => {
-  await seed()
   const losses = {}
   for (const [name, one] of Object.entries(kinds)) {
     const held = slateContent(await db.slates.findOne({ _id: one.id }))
@@ -256,8 +255,8 @@ test('an earlier version, put back', async () => {
     await db.slates.updateOne({ _id: one.id }, { $set: { nodes: later } })
     const said = await ask(OWNER, 'versions.restore', { shareId: one.shareId, versionId: `v${Number(one.id.slice(5))}` }).catch((error) => error)
     const now = slateContent(await db.slates.findOne({ _id: one.id }))
-    // a slate that holds a component keeps no versions of it: it is refused, and nothing on it changes
-    if (one.slate.creative) { assert.equal(said.cause?.code, 'workshop_slate', name); losses[name] = lost({ ...held, nodes: later }, now); continue }
+    // a component stays as it is and what lies beside it comes back; with nothing beside it then, it is refused, and nothing changes
+    if (one.slate.creative && !one.slate.nodes.length) { assert.equal(said.cause?.code, 'empty_version', name); losses[name] = lost({ ...held, nodes: later }, now); continue }
     assert.equal(said.ok, true, `${name}: ${said.message}`)
     losses[name] = lost(held, now)
   }

@@ -54,7 +54,7 @@ test("both lists of versions ask the server, one at a time, and say when a versi
   assert.match(panel, /applyAsync\('versions\.putBack', \[input, projectKey \? \{ projectKey \} : \{\}\]/);
   assert.match(panel, /getSnapshots,[\s\S]{0,200}\.\.\.\(projectKey && \{ projectKey \}\)/);
   // someone who may only edit sees the list once there is something in it for them
-  assert.match(panel, /const recent = board \? manage && emptied : manage \|\| totalSnaps > 0 \|\| words\.length > 0\n/);
+  assert.match(panel, /const recent = board \? manage && \(emptied \|\| totalSnaps > 0\) : manage \|\| totalSnaps > 0 \|\| words\.length > 0\n/);
   assert.match(panel, /restoreRecent\(ssnap\)/);
   const signed = read("components/slate/SignedOffVersions.jsx");
   // a failed one leaves the list where it is, to try again; its security properties are the server's part

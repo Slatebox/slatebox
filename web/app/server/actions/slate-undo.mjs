@@ -194,6 +194,7 @@ function stepAction(direction) {
               ...long,
               mode: 'save',
               stepOf: { [direction]: target._id },
+              wordsUntil: target.wordsUntil ?? null,
               step: (current) => (made = stepPlan(target.undoable, current, direction, { commented })),
               async onApplied(change) {
                 undoable = restated(target.undoable, change.before, change.after, direction)

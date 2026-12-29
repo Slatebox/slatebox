@@ -105,6 +105,8 @@ function seed() {
     ],
     snapshots: [
       { _id: 'v1', slateId: 'slateA1', userId: alice, snapshot: JSON.stringify({ image: `${CLOUD}/${aliceFile}` }), created: new Date(1000) },
+      // (Slatebox saved this one by itself)
+      { _id: 'v-auto', slateId: 'slateA1', kept: 'auto', ownerId: alice, projectId: null, snapshot: JSON.stringify({ nodes: [] }), created: new Date(2000) },
       { _id: 'v2', slateId: 'slateB1', userId: carol, snapshot: 'beta version', created: new Date(1000) },
     ],
     events: [{ _id: 'slateA1:7', slateId: 'slateA1', revision: 7, at: Date.now() }],
@@ -318,7 +320,7 @@ test('an export holds everything the team owns and no secret', async () => {
   assert.deepEqual(of('team'), [{ _id: world.A, name: 'Acme', createdOn: 1, students: false }])
   assert.deepEqual(of('members').map((m) => [m.email, m.owner, m.roles]), [['alice@acme.test', true, ['admin']], ['bob@acme.test', false, ['canViewUsers']]])
   assert.deepEqual(of('slates').map((s) => s.options.name), ['Roadmap', 'Notes'])
-  assert.equal(of('versions').length, 1)
+  assert.deepEqual(of('versions').map((v) => v.kept ?? null), [null], 'those people made')
   assert.equal(of('events').length, 1)
   assert.deepEqual(of('comments').map((c) => c.text), ['Looks good'])
   assert.equal(of('presentations').length, 1)

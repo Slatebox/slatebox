@@ -3,6 +3,8 @@ import { createRegistry } from './registry.mjs'
 import { slateComponents, slateComponentsFor } from './slate-schemas.mjs'
 import { solidsHere } from '../../imports/api/common/solids/flag.mjs'
 import { designHere } from '../../imports/api/common/design/flag.mjs'
+import { keepsVersionsHere } from '../../imports/api/common/kept-versions-flag.mjs'
+import { withKeptVersions } from '../slate-versions/contract-words.mjs'
 import { API_TOKEN_SCOPES } from '../api-token-core.mjs'
 import slatesGet from './slate-get.mjs'
 import infographicActions from './infographics/index.mjs'
@@ -398,8 +400,10 @@ export const sharedLinksGate = (on) => {
   const isOn = typeof on === 'function' ? on : typeof on === 'boolean' ? () => on : sharedLinksHere
   return (action) => (['links.share', 'links.copy'].includes(action.id) && !isOn() ? { status: 501, code: 'not_available', message: SHARED_LINKS_OFF } : null)
 }
-export const createAppRegistry = ({ extraActions = [], infographics, rooms, microsoftImport, solids = solidsHere(), design, photoLinks, sharedLinks, sound = soundHere(), ...options } = {}) => {
+// keptVersions: whether this server keeps a slate's versions by itself (it does unless the settings say slateVersions: false): then versions.* say so.
+export const createAppRegistry = ({ extraActions = [], infographics, rooms, microsoftImport, solids = solidsHere(), design, photoLinks, sharedLinks, sound = soundHere(), keptVersions = keepsVersionsHere(), ...options } = {}) => {
   const served = sound ? actions : actions.filter((action) => !soundActions.includes(action))
+  const said = (list) => (keptVersions ? list.map(withKeptVersions) : list)
   const gates = [infographicsGate(infographics), roomsGate(rooms), microsoftImportGate(microsoftImport), studioGate(design), photoLinksGate(photoLinks), sharedLinksGate(sharedLinks)]
-  return createRegistry({ actions: [...(solids ? [...served, ...solidActions, presentationsLift] : served.map(withoutSolidPrompts).map(withoutSolidKind)), ...extraActions], components: slateComponentsFor({ solids, design: typeof design === 'function' ? design() : design ?? designHere() }), scopes: API_TOKEN_SCOPES, auditSpecs: ACTION_AUDIT, gate: (action, call) => gates.reduce((off, gate) => off || gate(action, call), null), ...options })
+  return createRegistry({ actions: [...said(solids ? [...served, ...solidActions, presentationsLift] : served.map(withoutSolidPrompts).map(withoutSolidKind)), ...extraActions], components: slateComponentsFor({ solids, design: typeof design === 'function' ? design() : design ?? designHere() }), scopes: API_TOKEN_SCOPES, auditSpecs: ACTION_AUDIT, gate: (action, call) => gates.reduce((off, gate) => off || gate(action, call), null), ...options })
 }

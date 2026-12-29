@@ -77,6 +77,10 @@
     "contact": "",
     "openverse": { "clientId": "", "clientSecret": "" }
   },
+  "slateVersions": {
+    "//": "Versions of a slate the server keeps by itself, for three days: as it was before the first save in every ten minutes of work, and before an earlier version is put back (up to three for each person). On unless on is false (or slateVersions itself is false); the versions an undo keeps, and the one kept before most of a slate's notes are removed, are there either way. Server only.",
+    "on": true
+  },
   "design": {
     "//": "The design studio, still being built: off unless on is true (or SLATEBOX_DESIGN=1 in the environment). It brings about sixty more fonts, found by feeling, in a note's More > Font, in Ask Slatebox and for agents (fonts.list, docs/fonts.md); pasting, dropping and picking your own photos onto a slate; drawings that wear a design's colors; and finished designs in the library that open as ordinary slates (docs/library.md; starters.on: false, or SLATEBOX_DESIGN_STARTERS=0, leaves those out). One part of it follows it unless it is left out: drawings, a picture described in words, in the custom shape pane, Ask Slatebox and for agents (drawings.on: false, or SLATEBOX_DESIGN_DRAWINGS=0). The museums' pictures have their own switch, pictureSearch.museums above; pictures.on: false, or SLATEBOX_DESIGN_PICTURES=0, keeps them off whatever that says. Cutting a photo out in the person's own browser needs files that are not in this image: cutout.dir (or SLATEBOX_CUTOUT_DIR) names their folder, and nothing of it shows until it does (docs/cut-out.md). photoLinks: a link where people without an account add photos for a slate, a second switch on top of it (or SLATEBOX_PHOTO_LINKS=1); perPersonDay, perLink, perLinkHour, perAddressDay, days and reportsToStop change its limits (30, 300, 100, 120, 30 and 3). Server only.",
     "on": false,

@@ -19,6 +19,7 @@ import { BEFORE_STYLE, HELD_WORDS, PRESENTATION_HIDDEN, PUBLISHED_AS, SLATE_HIDD
 import { withPageTouches } from '../../imports/api/common/touches.mjs'
 import { markToTake, publishedAndChanged } from '../methods/published-deck.mjs'
 import { wordsPattern } from '../../imports/api/common/search-fold.mjs'
+import { AUTO } from '../slate-versions/auto.mjs'
 
 const BATCH = 500
 // One file goes along under each address the team's slates name it by (a cut-out photo has two: with the photo it was made from
@@ -428,8 +429,9 @@ export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, no
     const shareIds = index.map((entry) => entry.shareId).filter(Boolean)
     const since = new Date(now() - limits.eventDays * 86400000)
     for (const id of ids) {
-      // (words kept for one person alone, slate-versions/core.mjs WORDS, are not the team's: no file holds them)
-      const versions = await db.snapshots.find({ slateId: id, kept: { $ne: 'words' } }, { sort: { created: -1 }, limit: limits.versionsPerSlate }).toArray()
+      // (words kept for one person alone, slate-versions/core.mjs WORDS, are not the team's: no file holds them. Those Slatebox saved by itself while people worked stay behind too:
+      // they would crowd out the ones people made, and count as the owner's own there)
+      const versions = await db.snapshots.find({ slateId: id, kept: { $nin: ['words', AUTO] } }, { sort: { created: -1 }, limit: limits.versionsPerSlate }).toArray()
       for (const version of versions.reverse()) yield* small('versions', version, skipped)
     }
     for (const id of ids) {

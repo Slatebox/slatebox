@@ -28,7 +28,8 @@ const deps = {
     { name: 'slates', move: reassign(Slates) },
     // which of them were only opened (server/slates-opened)
     { name: 'opened', move: (fromId, toId) => openedRows.handOver(fromId, toId) },
-    { name: 'snapshots', move: reassign(SlateSnapshots) },
+    // (a version kept by itself says whose slate it was: server/slate-versions/emptied.mjs placeOf)
+    { name: 'snapshots', move: async (fromId, toId) => await reassign(SlateSnapshots)(fromId, toId) + await reassign(SlateSnapshots, 'ownerId')(fromId, toId) },
     { name: 'presentations', move: reassign(SlatePresentations) },
     { name: 'presentationChats', move: reassign(SlatePresentationConversations) },
     { name: 'shares', move: reassign(SlateAccess, 'owningUserId') },

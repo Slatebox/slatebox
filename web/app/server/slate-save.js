@@ -7,7 +7,9 @@ import { createSlateSaveCore } from './slate-save-core.mjs'
 import { growthAgentSlateMade, growthFormatMade, growthMade, growthSaved, growthStep } from './growth/meteor'
 import { classSlates } from './classroom/outside-search-meteor.js'
 import { createEmptiedKeeper } from './slate-versions/emptied.mjs'
+import { createAutoKeeper } from './slate-versions/auto.mjs'
 import { emptiedSeen } from './slate-versions/emptied-for.mjs'
+import { keepsVersions } from '../imports/api/common/kept-versions-flag.mjs'
 import { isOutsideAgent } from './growth/adoption-core.mjs'
 import { agentMadeName, withAgentMade } from '../imports/api/common/agent-made.mjs'
 import { audit, auditContext, viaOf } from './audit/recorder.mjs'
@@ -21,11 +23,20 @@ import { createNoteWordsKeeper } from './common/note-words-kept.mjs'
 export const SlateEvents = new Mongo.Collection('slateEvents')
 
 // A save that took away all of a slate's notes, or most of them: the slate as it was stays as a version for three days.
+const seen = emptiedSeen({ findUser: (id) => Meteor.users.findOneAsync({ _id: id }, { fields: { classroom: 1, teams: 1 } }), classSlates })
 const keepEmptied = createEmptiedKeeper({
   snapshots: SlateSnapshots.rawCollection(),
   slates: Slates.rawCollection(),
-  seen: emptiedSeen({ findUser: (id) => Meteor.users.findOneAsync({ _id: id }, { fields: { classroom: 1, teams: 1 } }), classSlates }),
+  seen,
   onError: (error, slateId) => console.error('slate not kept before it was emptied', slateId, error?.message ?? error),
+})
+
+// And while a slate is worked on, it is kept as it was once in ten minutes, unless the operator turned that off (settings.slateVersions).
+const keepAuto = createAutoKeeper({
+  snapshots: SlateSnapshots.rawCollection(),
+  slates: Slates.rawCollection(),
+  seen,
+  onError: (error, slateId) => console.error('no version kept of a slate', slateId, error?.message ?? error),
 })
 
 // Who changed what on a slate's boards (server/board-changes): read in Versions, under Changes, and by agents (versions.list).
@@ -47,6 +58,7 @@ const keepNoteWords = createNoteWordsKeeper({
 const logSlateWrite = (change) => {
   // Not awaited either, and it never rejects.
   keepEmptied(change)
+  if (keepsVersions(Meteor.settings)) keepAuto(change)
   keepNoteWords(change)
   // (awaited only in a caller's transaction, whose write it is part of; it never rejects either)
   const noted = keepBoardChanges(change)
