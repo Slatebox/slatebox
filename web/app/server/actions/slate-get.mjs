@@ -36,6 +36,6 @@ export default defineAction({
       deps.suggestions.controlsOf(slate._id),
       readerOf(deps.suggestions, slate, _principal.userId),
     ])
-    return { ...body, suggestions: { paused: controls.paused, actions: (await reader.actions(shownTo(actions, _principal.userId))).map((action) => suggestedForReader(slate, publicAction(action))) } }
+    return { ...body, suggestions: { paused: controls.paused, actions: (await reader.actions(shownTo(actions, _principal.userId))).map((action) => suggestedForReader(slate, publicAction(action, { shown: access?.canEdit ? null : slate.nodes ?? [] }))) } }
   },
 })

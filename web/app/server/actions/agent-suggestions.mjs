@@ -174,7 +174,7 @@ const list = defineAction({
     required: ['shareId', 'paused', 'editDirectly', 'agents', 'actions'],
   },
   load: loadFor(false),
-  async handler(principal, input, { deps, resource: slate }) {
+  async handler(principal, input, { deps, resource: slate, access }) {
     const store = storeOf(deps)
     const [actions, controls, reader] = await Promise.all([store.list(slate._id), store.controlsOf(slate._id), readerOf(store, slate, principal.userId)])
     const shown = await reader.actions(shownTo(actions, principal.userId).filter((action) => !input.agentId || action.agentId === input.agentId))
@@ -185,7 +185,7 @@ const list = defineAction({
       agent.waiting += action.items.filter((item) => item.state === 'pending').length
       agents.set(action.agentId, agent)
     }
-    return { shareId: slate.shareId, paused: controls.paused, editDirectly: editDirectlyOn(deps), agents: [...agents.values()], actions: shown.map((action) => suggestedForReader(slate, publicAction(action))) }
+    return { shareId: slate.shareId, paused: controls.paused, editDirectly: editDirectlyOn(deps), agents: [...agents.values()], actions: shown.map((action) => suggestedForReader(slate, publicAction(action, { shown: access?.canEdit ? null : slate.nodes ?? [] }))) }
   },
 })
 

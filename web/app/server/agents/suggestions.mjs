@@ -284,8 +284,42 @@ function refuseUnseen(actions, ids, seen) {
 // The agent's words a Keep left out because newer ones stand in the note: the page offers them once more (wordsLeftOut).
 const wordsOffered = (item) => item.kind === 'update' && item.state === 'refused' && item.reason === WORDS_STAY && typeof item.changes?.text === 'string'
 
-/** forEditor: read by the page of somebody who may edit the slate (suggestions-publication.js); every other reader leaves it out. */
-export function publicAction(doc, { forEditor = false } = {}) {
+/**
+ * What a waiting change says of the note or the line it changes, for a reader who may not edit: as much of it as the slate shows
+ * them now. shown: that slate's notes, as they read it. A value that no longer stands is `false` (what plans a Keep on the page
+ * then knows that somebody changed it, suggestion-keep.mjs); of a note or a line that is gone nothing is said but its id.
+ */
+export function asShown(items, shown) {
+  const notes = nodesById(shown), lines = linesById(shown)
+  const was = new Map(changedLines(items).map((pair) => [pair.now, pair.was]))
+  const ends = ({ id, parentId, childId }) => ({ id, parentId, childId })
+  return items.map((item) => {
+    if (item.state !== 'pending') return item
+    if (item.kind === 'update' || item.kind === 'remove') {
+      const note = notes.get(item.nodeId)
+      if (item.kind === 'update') {
+        const now = note && writableNote(note)
+        return { ...item, ...(!note && { changes: {} }), previous: note ? Object.fromEntries(Object.entries(item.previous ?? {}).map(([key, value]) => [key, same(value, now[key]) ? value : false])) : {} }
+      }
+      const read = item.node?.options ?? {}, now = note?.options ?? {}
+      const options = Object.fromEntries(Object.entries(read).filter(([key, value]) => key in now && same(value, now[key])))
+      return { ...item, node: { options: { ...options, ...(note && !('text' in options) && 'text' in read && { text: false }) }, relationships: { associations: [] } } }
+    }
+    // (of a changed line, what the agent left as it was is what it read)
+    const read = item.kind === 'unlink' ? item.association : was.get(item)?.association
+    if (!read) return item
+    const now = lines.get(read.id)
+    if (!now) return { ...item, association: ends(item.association) }
+    const stands = ([key, value]) => (item.kind === 'link' && !same(value, read[key])) || same(value, now[key])
+    return { ...item, association: { ...Object.fromEntries(Object.entries(item.association).filter(stands)), ...ends(item.association) } }
+  })
+}
+
+/**
+ * forEditor: read by the page of somebody who may edit the slate (suggestions-publication.js); every other reader leaves it out.
+ * shown: the slate's notes as a reader has them who may not edit it (asShown); none for one who may.
+ */
+export function publicAction(doc, { forEditor = false, shown = null } = {}) {
   return {
     actionId: doc._id,
     agentId: doc.agentId,
@@ -309,7 +343,7 @@ export function publicAction(doc, { forEditor = false } = {}) {
     ...(waits(doc) && heldSizeOf(doc) && { alsoSets: realSizeSentence(heldSizeOf(doc)), space3d: heldSizeOf(doc) }),
     // Shown only to the person who asked (onlyFor): their screen can say so.
     ...(doc.onlyFor && { onlyAsker: true }),
-    items: doc.items.map((item) => {
+    items: (shown ? asShown(doc.items, shown) : doc.items).map((item) => {
       const out = {}
       for (const field of PUBLIC_ITEM_FIELDS) if (item[field] !== undefined) out[field] = item[field]
       // What a note or a line holds, held or would hold is only needed while the item waits. All of it stays stored, for Undo.

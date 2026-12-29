@@ -20,6 +20,7 @@ import { EXEC_LIMITS } from "../web/app/server/exec/limits.mjs";
 import { memoryCollection, makeExecWorld } from "./exec-test-world.mjs";
 import { memoryMongo } from "./memory-mongo.mjs";
 import { createOutsideSuggestions } from "../web/app/server/common/outside-names.mjs";
+import { slateForReader, suggestedForReader } from "../web/app/server/common/slate-for-reader.mjs";
 
 const appRequire = createRequire(new URL("../web/app/package.json", import.meta.url));
 const { readConnector, readNote, applyPlanToJSON } = await import(appRequire.resolve("slateboxjs/operations"));
@@ -575,6 +576,115 @@ test("an item says what it holds while it waits, and only what became of it afte
   }
 });
 
+// Every answer a reader who may not edit gets of what waits: the list for somebody signed in, and a read by their agent or by a visitor.
+async function readBy(w, actionId) {
+  const reader = await w.principalFor(["slates:read"], "other");
+  const visitor = { kind: "visitor", userId: null, tokenId: null, tokenName: null, scopes: ["slates:read"] };
+  const answers = [await list(w, person("other"))];
+  for (const who of [reader, visitor]) answers.push((await w.registry.run(who, "slates.get", { shareId: "demo", include: "suggestions" })).body.suggestions);
+  // the page's own rows are made the same way (suggestions-publication.js)
+  const page = publicAction(await w.rows.findOne({ _id: actionId }), { shown: w.slate("demo").nodes });
+  return [...answers.map(({ actions }) => actions.find((action) => action.actionId === actionId)), page];
+}
+const ownerReads = async (w, actionId) => {
+  const agent = await w.principalFor(["slates:read"]);
+  return [(await list(w)).actions, (await w.registry.run(agent, "slates.get", { shareId: "demo", include: "suggestions" })).body.suggestions.actions].map((actions) => actions.find((action) => action.actionId === actionId));
+};
+
+test("a waiting change says of its note what the note still shows; who may edit has all of it", async (t) => {
+  const PLANS = {
+    remove: [{ kind: "delete_nodes", target: { ids: ["second"] } }],
+    update: [{ kind: "update_nodes", target: { ids: ["second"] }, changes: { text: "Another text", x: 900, backgroundColor: "#ff0000" } }],
+  };
+  const read = (kind, item) => (kind === "remove" ? item.node.options.text : item.previous.text);
+  for (const [kind, operations] of Object.entries(PLANS)) {
+    const w = world();
+    t.after(() => w.close());
+    const slate = () => w.slate("demo");
+    slate().options.isPublic = true;
+    const note = () => slate().nodes.find((node) => node.options.id === "second");
+    note().options.text = "Words of before";
+    note().relationships = { associations: [{ id: "its-line", parentId: "second", childId: ids(w).find((id) => id !== "second"), label: "Words on its line" }] };
+    const agent = await w.principalFor(["slates:read", "slates:write"]);
+    const { actionId } = (await edit(w, agent, operations)).body.suggestion;
+    const itemOf = (action) => action.items.find((item) => item.kind === kind);
+    // as it stands: nothing is left out
+    for (const action of await readBy(w, actionId)) {
+      assert.equal(read(kind, itemOf(action)), "Words of before");
+      assert.doesNotMatch(JSON.stringify(action), /Words on its line/, "a line goes with its note, unsaid");
+    }
+    // a place or a color changed since: that alone is not said any more
+    if (kind === "update") {
+      const was = itemOf((await ownerReads(w, actionId))[0]).previous;
+      note().options.xPos += 40;
+      for (const action of await readBy(w, actionId)) {
+        const { previous, changes } = itemOf(action);
+        assert.deepEqual(previous, { ...was, x: false });
+        assert.equal(changes.x, 900);
+      }
+      note().options.xPos -= 40;
+    }
+    // other words, or none, written by hand
+    for (const words of ["Newer words", ""]) {
+      note().options.text = words;
+      for (const action of await readBy(w, actionId)) {
+        assert.doesNotMatch(JSON.stringify(action), /Words of before/, `${kind}: ${words}`);
+        assert.equal(read(kind, itemOf(action)), false);
+        if (kind === "update") assert.equal(itemOf(action).changes.text, "Another text");
+        // and what plans a Keep on the page (3D) finds what the server finds: these words stay
+        const plan = (one) => planKeep(slate().nodes, [one], pendingOf([one]));
+        assert.deepEqual(plan(action).landing.length, plan(publicAction(await w.rows.findOne({ _id: actionId }))).landing.length);
+        assert.equal(plan(action).landing.length, 0);
+      }
+      for (const action of await ownerReads(w, actionId)) assert.equal(read(kind, itemOf(action)), "Words of before");
+    }
+    // closed to them, and opened again
+    slate().options.isPublic = false;
+    await assert.rejects(list(w, person("other")), { status: 404 });
+    slate().options.isPublic = true;
+    for (const action of await readBy(w, actionId)) assert.doesNotMatch(JSON.stringify(action), /Words of before/);
+    // the note taken away by hand: only that something waited for it
+    slate().nodes = slate().nodes.filter((node) => node.options.id !== "second");
+    for (const action of await readBy(w, actionId)) {
+      const item = itemOf(action);
+      assert.deepEqual([item.state, item.nodeId], ["pending", "second"]);
+      assert.deepEqual(kind === "remove" ? item.node : [item.changes, item.previous], kind === "remove" ? { options: {}, relationships: { associations: [] } } : [{}, {}]);
+      assert.doesNotMatch(JSON.stringify(action), /Words of before|Another text/);
+      assert.equal(planKeep(slate().nodes, [action], pendingOf([action])).landing.length, 0);
+    }
+    for (const action of await ownerReads(w, actionId)) assert.equal(read(kind, itemOf(action)), "Words of before");
+    assert.match(JSON.stringify(await w.rows.findOne({ _id: actionId })), /Words of before/, "the store has it");
+  }
+});
+
+test("a waiting change of a line says of it what the line still shows", () => {
+  const line = { id: "l", parentId: "a", childId: "b", label: "Words of before", lineColor: "#111111" };
+  const doc = (items) => ({ _id: "x", agentId: "k", label: "L", summary: "s", mode: "suggest", createdAt: new Date(0), items });
+  const changed = doc([
+    { id: "i1", kind: "unlink", state: "pending", parentId: "a", association: line },
+    { id: "i2", kind: "link", state: "pending", parentId: "a", association: { ...line, lineColor: "#ff0000" } },
+    { id: "i3", kind: "link", state: "pending", parentId: "a", association: { id: "new", parentId: "a", childId: "c", label: "A new line" } },
+  ]);
+  const slate = (association) => [{ options: { id: "a" }, relationships: { associations: association ? [association] : [] } }, { options: { id: "b" } }, { options: { id: "c" } }];
+  const lines = (nodes) => publicAction(changed, { shown: nodes }).items.map((item) => item.association);
+  assert.deepEqual(lines(slate(line)), changed.items.map((item) => item.association), "as it stands");
+  assert.deepEqual(lines(slate({ ...line, label: "Newer" })), [{ id: "l", parentId: "a", childId: "b", lineColor: "#111111" }, { id: "l", parentId: "a", childId: "b", lineColor: "#ff0000" }, changed.items[2].association]);
+  const ends = { id: "l", parentId: "a", childId: "b" };
+  assert.deepEqual(lines(slate(null)), [ends, ends, changed.items[2].association]);
+  assert.deepEqual(publicAction(changed).items.map((item) => item.association), changed.items.map((item) => item.association));
+});
+
+test("a note a board holds back is not in what waits; once it shows, it is", () => {
+  const node = (id, text) => ({ options: { id, text }, relationships: { associations: [] } });
+  const slate = { options: {}, nodes: [node("held", "Words of before"), node("open", "Seen by all")] };
+  const doc = { _id: "x", agentId: "k", label: "L", summary: "s", mode: "suggest", createdAt: new Date(0), items: [{ id: "i1", kind: "update", state: "pending", nodeId: "held", changes: { text: "New" }, previous: { text: "Words of before" } }] };
+  const readAs = (hidden) => { const seen = slateForReader(slate, { hidden: new Set(hidden) }); return publicAction(suggestedForReader(seen, doc), { shown: seen.nodes }); };
+  assert.deepEqual(readAs(["held"]).items, []);
+  assert.equal(readAs([]).items[0].previous.text, "Words of before");
+  // and by itself, for a reader who hasn't got the note
+  assert.doesNotMatch(JSON.stringify(publicAction(doc, { shown: [node("open", "Seen by all")] })), /Words of before|New/);
+});
+
 test("an agent that edits directly: its finished changes say what became of them, no more", async (t) => {
   const items = [
     { id: "i1", kind: "remove", state: "applied", nodeId: "a", node: { options: { id: "a", text: "Old words" } }, undo: [{}] },
@@ -594,7 +704,7 @@ test("an agent that edits directly: its finished changes say what became of them
   assert.doesNotMatch(JSON.stringify(page), /Old words|Newer words/);
   assert.deepEqual(page.items.map((item) => item.changes?.text), [undefined, undefined, undefined, undefined, "Words left out"]);
   assert.deepEqual(wordsLeftOut([page]), [{ nodeId: "d", text: "Words left out" }]);
-  assert.match(readFileSync(new URL("../web/app/server/agents/suggestions-publication.js", import.meta.url), "utf8"), /publicAction\(doc, \{ forEditor: Boolean\(access\.canEdit\) \}\)/);
+  assert.match(readFileSync(new URL("../web/app/server/agents/suggestions-publication.js", import.meta.url), "utf8"), /publicAction\(doc, access\.canEdit \? \{ forEditor: true \} : \{ shown: seen\?\.nodes \?\? \[\] \}\)/);
 });
 
 test("an MCP client's name is read from initialize or, on newer clients, from every request's _meta", () => {
