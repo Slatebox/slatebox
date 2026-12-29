@@ -9,7 +9,7 @@ import { onlyKnown } from './common/known-answer.mjs'
 import { askingPerson } from './common/known-read'
 import { namedAccess, PERSON_FIELDS } from './sharing/named-access-meteor'
 import { slateAccessSelector } from './sharing/access-publication.mjs'
-import { hiddenTeamFields } from './teams/shown-team.mjs'
+import { teamFieldsFor } from './teams/shown-team.mjs'
 import { appliesToCanvas, OPENED_BEFORE, runFields, runsSince } from '../imports/api/common/slate-operation-runs.mjs'
 import { readOpening } from './common/opening-note-meteor'
 import CONSTANTS from '../imports/api/common/constants'
@@ -43,7 +43,7 @@ import { publishShownComments, SAVED_EDIT } from './common/outside-names.mjs'
 import { chatReader, commentsReader, followReader } from './common/outside-names-meteor'
 import { managesTeam } from './common/team-person'
 import { kitRead } from './methods/organization-settings-core.mjs'
-import { publishPeopleByRight, publishSlatePeople, SHOWN_FIELDS, VIEWER_FIELDS } from './common/slate-people.mjs'
+import { placeInTeam, publishPeopleByRight, publishSlatePeople, SHOWN_FIELDS, VIEWER_FIELDS } from './common/slate-people.mjs'
 import { cleanProjectKey } from '../imports/api/common/project-link-key.mjs'
 import { checkCopies } from './learn/check-copy-meteor.js'
 import { waitsForNotes } from './learn/waits-for-notes.js'
@@ -398,10 +398,12 @@ Meteor.publish(
 
 // A person's own team.
 Meteor.publish(CONSTANTS.publications.organizations, async function () {
-  const user = await askingPerson(this.userId)
-  if (user?.orgId) await keepTeamOpen(this, user.orgId)
+  const user = await askingPerson(this.userId, VIEWER_FIELDS)
+  const fields = teamFieldsFor(user, user?.orgId)
+  // (ends, and is asked again, when they are in it another way: a full member after a class, or the reverse)
+  if (fields) await keepTeamOpen(this, user.orgId, { name: `in it as ${placeInTeam(user, user.orgId)}`, right: async (userId, orgId) => teamFieldsFor(await askingPerson(userId, VIEWER_FIELDS), orgId) === fields })
   // A team import waiting for confirmation (hidden: true) is shown to no one (server/team-export).
-  if (user?.orgId) return Organizations.find({ _id: user.orgId, hidden: { $ne: true } }, { fields: hiddenTeamFields })
+  if (fields) return Organizations.find({ _id: user.orgId, hidden: { $ne: true } }, { fields })
   this.ready()
   return null
 })

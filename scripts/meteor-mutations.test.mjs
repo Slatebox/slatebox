@@ -128,8 +128,8 @@ const MUTATIONS = [
   ['meteor-publications', 'server/publications.js', 'return Slates.find({ _id: slateId, userId: Meteor.userId() })', 'return Slates.find({ _id: slateId })'],
   // aiContent (edges A3): an aid alone is not a key
   ['meteor-publications', 'server/publications.js', 'if (slate && await canReadComments(this.userId, slate, { inPage: true })) await showWhileReadable', 'await showWhileReadable'],
-  ['meteor-publications', 'server/publications.js', "{ fields: hiddenTeamFields })\n  this.ready()\n", "{ fields: hiddenTeamFields })\n"],
-  ['meteor-team-changes', 'server/methods/organizations.js', 'hidden: { $ne: true } }, { fields: hiddenTeamFields })', 'hidden: { $ne: true } })'],
+  ['meteor-publications', 'server/publications.js', "hidden: { $ne: true } }, { fields })\n  this.ready()\n", "hidden: { $ne: true } }, { fields })\n"],
+  ['meteor-team-changes', 'server/methods/organizations.js', 'hidden: { $ne: true } }, { fields }) : null', 'hidden: { $ne: true } }) : null'],
   // social-signin/connect.js and meteor.js
   ['meteor-social-signin', 'server/social-signin/connect.js', 'findOneAndUpdate({ _id: id, usedAt: { $exists: false } }', 'findOneAndUpdate({ _id: id }'],
   ['meteor-social-signin', 'server/social-signin/meteor.js', '    keepIdentityOnly(credential.serviceName, credential.serviceData)\n', '\n'],
@@ -166,7 +166,7 @@ const MUTATIONS = [
   ['meteor-owner-guards', 'server/methods/live-presentation.mjs', 'if (!access?.canEdit || !drawn) throw', 'if (!drawn) throw'],
   ['meteor-owner-guards', 'server/methods/workshop-rooms.js', 'const slate = await Slates.findOneAsync({ shareId, userId: this.userId }, { fields: { ...slateFields, workshop: 1 } })', 'const slate = await Slates.findOneAsync({ shareId }, { fields: { ...slateFields, workshop: 1 } })'],
   // a team's own feeds, and what shows the agents on a slate, end with their person's right
-  ['feeds-end', 'server/publications.js', 'if (user?.orgId) await keepTeamOpen(this, user.orgId)\n  // A team import', '// A team import'],
+  ['feeds-end', 'server/publications.js', '  if (fields) await keepTeamOpen(this, user.orgId, { name: `in it as ${placeInTeam(user, user.orgId)}`, right: async (userId, orgId) => teamFieldsFor(await askingPerson(userId, VIEWER_FIELDS), orgId) === fields })\n', ''],
   ['feeds-end', 'server/publications.js', '    // the team\'s packs are among them\n    if (user?.orgId) await keepTeamOpen(this, user.orgId)\n', ''],
   ['feeds-end', 'server/publications.js', '        askAgain(0)\n', ''],
   // a read that fails is never a no: each back to a read of Meteor's own, which answers that there is no row

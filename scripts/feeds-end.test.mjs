@@ -114,21 +114,24 @@ for (const [how, notice] of [['heard', heard], ['with its notice lost', () => pa
 }
 
 for (const [how, notice] of [['heard', heard], ['with its notice lost', () => pass(HALF_MINUTE)]]) {
-  test(`in the team by a class, then in full, and back, ${how}: the feed of its look is over each time, and asked again it is the other`, async () => {
+  test(`in the team by a class, then in full, and back, ${how}: the feeds of the team and of its look are over each time, and asked again they are the other`, async () => {
     await db.organizationSettings.insertOne({ _id: 'logo', orgId: 'team1', type: 'logo', value: { logoType: 'squareLogo', url: 'https://files.example/crest.png' } })
     const as = (role) => db.users.updateOne({ _id: 'ana' }, { $set: { teams: [{ orgId: 'team1', ...(role && { role }) }] } })
+    const BOTH = ['organizationSettings', 'organizations']
     const now = async (page) => (await page.organizationSettings.now()).map((row) => row._id).sort()
+    const record = async (page) => Object.keys((await page.organizations.now())[0]).filter((name) => !['_id', 'createdOn', 'name'].includes(name)).length > 0
+    await db.organizations.updateOne({ _id: 'team1' }, { $set: { members: 3 } })
     await as('coteacher')
-    let ana = await open('ana', ['organizationSettings'])
-    assert.deepEqual(await now(ana), ['set'])
+    let ana = await open('ana', BOTH)
+    assert.deepEqual([await now(ana), await record(ana)], [['set'], false])
     for (const [role, rows] of [[null, ['logo', 'set']], ['student', ['set']]]) {
       await pass(1000)
       assert.deepEqual(ended(ana), [])
       await as(role)
       await notice()
-      assert.deepEqual(ended(ana), ['organizationSettings'])
-      ana = await open('ana', ['organizationSettings'])
-      assert.deepEqual(await now(ana), rows)
+      assert.deepEqual(ended(ana).sort(), BOTH)
+      ana = await open('ana', BOTH)
+      assert.deepEqual([await now(ana), await record(ana)], [rows, role === null])
     }
     close(ana)
   })

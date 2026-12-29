@@ -42,7 +42,7 @@ import { MAX_TEAMS, TEAM_LIMIT_MESSAGE, activeMemberships, joinUpdate, leaveUpda
 import { leftTeam, membershipTurnedOn, multiTeam } from '../teams/store'
 import { MEMBER_ROW_FIELDS, inTeam, memberRow } from '../teams/invited-rows.mjs'
 import { teamCounts } from '../../imports/ui/components/teams/team-roles.mjs'
-import { hiddenTeamFields } from '../teams/shown-team.mjs'
+import { teamFieldsFor } from '../teams/shown-team.mjs'
 import { singleton } from '../singleton'
 import { isBeingDeleted, isDeletionUnfinished, takeDeletion, whileDeleting } from '../teams/deleting-mark.mjs'
 import { GONE_TEAMS_EVERY_MS, createLeaveGoneTeams, putOutOfTeam } from '../teams/gone-teams.mjs'
@@ -182,10 +182,8 @@ method[CONSTANTS.methods.organizations.getCancellationImplications] = async func
 
 method[CONSTANTS.methods.organizations.get] = async () => {
   const user = await Meteor.userAsync()
-  if (user?.orgId) {
-    return Organizations.findOneAsync({ _id: user.orgId, hidden: { $ne: true } }, { fields: hiddenTeamFields })
-  }
-  return null
+  const fields = teamFieldsFor(user, user?.orgId)
+  return fields ? Organizations.findOneAsync({ _id: user.orgId, hidden: { $ne: true } }, { fields }) : null
 }
 
 // who is in the way of a deletion: people still in the team, and their slates
