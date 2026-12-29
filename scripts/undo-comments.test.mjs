@@ -6,7 +6,6 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { find, ids, letEditDirectly, lines, person, redo, sync, text, undo, without, world } from "./import-undo-world.mjs";
 import { commentsList, commentsRemove, commentsResolve } from "../web/app/server/actions/comments.mjs";
-import { slatesUndo } from "../web/app/server/actions/slate-undo.mjs";
 import { createNoteWordsKeeper } from "../web/app/server/common/note-words-kept.mjs";
 import { matchFacilitationIntent as matchChatIntent } from "../web/app/imports/api/common/chat-intents/facilitation-match.mjs";
 import { startIntent } from "../web/app/imports/api/common/chat-intents/facilitation-run.mjs";
@@ -33,7 +32,8 @@ test("an import taken back: the note somebody commented on stays and is named, t
   const had = ids(w), hadLines = lines(w);
   await draw(w, agent, three);
   const build = named(w, "Build");
-  const peek = () => slatesUndo.peek(agent, { shareId: "demo" }, { deps: w.deps, resource: w.slate("demo"), now: () => Date.now() });
+  // (asked as the exec gate asks, with the clock of this world: an edit older than three days has nothing to say)
+  const peek = () => w.registry.peek(agent, "slates.undo", { shareId: "demo" });
   assert.deepEqual([(await peek()).removes, (await peek()).parts], [5, undefined], "three notes and two lines");
   on.add(build);
   assert.equal((await peek()).removes, 4);
