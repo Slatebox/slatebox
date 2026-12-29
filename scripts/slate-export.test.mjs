@@ -614,7 +614,8 @@ test('people: Export has PNG at 1x, 2x and 4x, a PDF of the slate (one page or t
   // sit behind Options and are remembered (exportOptions.mjs).
   const cards = app('imports/ui/components/slate/ExportCards.jsx')
   assert.match(cards, /options=\{\[\[1, '1x'\], \[2, '2x'\], \[4, '4x'\]\]\}/)
-  assert.match(panel, /onExport\('png', \{ scale, \.\.\.pictured, \.\.\.\(pngScale < 4 && \{ maxBytes: PNG_MAIL_BYTES \}\), wait: waiting\(\) \}, /)
+  // Restated (2026-12-29): the PNG and the SVG wait for the slate's fonts first (drawNow: slateLetters.mjs lettersIn).
+  assert.match(panel, /drawNow\('png', \{ scale, \.\.\.pictured, \.\.\.\(pngScale < 4 && \{ maxBytes: PNG_MAIL_BYTES \}\), wait: waiting\(\) \}, /)
   assert.match(cards, /\['fit', 'One page'\], \['tiled', 'Tiled, true size'\]/)
   assert.match(cards, /\['letter', 'Letter'\], \['a4', 'A4'\]/)
   assert.match(panel, /noteDownload\(slate\?\.shareId, 'pdf'\)/)
@@ -1207,7 +1208,8 @@ test('the pages of a file draw a note once, and each page is the picture it woul
     const render = async (svg, { raw }) => { if (raw) { looks += 1; throw new Error('no looks here') } pages.push(svg); return { png: await png1() } }
     const steps = Array.from({ length: count }, (_, i) => ({ box: { x: (i % 12) * 100, y: 0, width: 900, height: 500 }, fill: 0.9, hide: i % 2 ? ['n0'] : [] }))
     await exportDeckFile(picture, steps, { render, ...options })
-    assert.equal(pages.length, count)
+    // (the notes at the right edge are whole on no step's page: whole-notes.test.mjs has them on one more)
+    assert.equal(pages.length, count + 1)
     return { pages, steps, read, looks }
   }
   const slides = await made(12, { format: 'pptx', buildPptx: async () => new Uint8Array(1) })
@@ -1220,9 +1222,9 @@ test('the pages of a file draw a note once, and each page is the picture it woul
   assert.ok(longer.read <= 6 * 60, `${longer.read} looks at the words of 60 notes for 24 pages`)
   assert.deepEqual(slides.pages, pages)
   const alone = []
-  for (const step of steps) await exportDeckFile(longSlate(60), [step], { render: async (svg, { raw }) => { if (raw) throw new Error('no looks here'); alone.push(svg); return { png: await png1() } } })
+  for (const step of steps) { const own = []; await exportDeckFile(longSlate(60), [step], { render: async (svg, { raw }) => { if (raw) throw new Error('no looks here'); own.push(svg); return { png: await png1() } } }); alone.push(own[0]) }
   const drawn = (svg) => svg.slice(svg.indexOf('<g>'))
-  assert.deepEqual(pages.map(drawn), alone.map(drawn))
+  assert.deepEqual(pages.slice(0, -1).map(drawn), alone.map(drawn))
 })
 
 test('others are answered between the pages of a file too', async () => {

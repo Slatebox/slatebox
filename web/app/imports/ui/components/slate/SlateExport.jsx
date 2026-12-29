@@ -34,6 +34,7 @@ import EnterpriseSlot from '../../common/EnterpriseSlot'
 import noteDownload from '../../../api/client/noteDownload'
 import { exportFileName, SMALLER_TILES_NOTE } from '../../../api/common/export-layout.mjs'
 import { missingPicturesWords } from '../../common/slatePicture.mjs'
+import { fontsLateWords, lettersIn } from '../../common/slateLetters.mjs'
 import { ONLY_HIDDEN, hiddenWords, shownOf, withoutHidden } from '../../common/hiddenNotes.mjs'
 import { notesForFile } from '../../common/everyNote.mjs'
 import { contentBounds, deckPdfBytes, deckPptxBytes, drawableScale, drawnDataUrl, PNG_MAIL_BYTES, presentationSteps, saveFile, slatePdfBytes, smallerPngWords } from './slatePdf'
@@ -82,7 +83,7 @@ export default function SlateExport({ onExport, slate: canvasSlate, editable = t
   // While a file is being made, every one waits (and says how far it is).
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState('')
-  // Photos that take long to come: how many are in, and Cancel (exportPictures.mjs wait).
+  // Photos or fonts that take long to come: how many are in or which, and Cancel (exportPictures.mjs wait, slateLetters.mjs).
   const [photos, setPhotos] = useState(null)
   const canceling = useRef(null)
   const waiting = () => {
@@ -115,8 +116,14 @@ export default function SlateExport({ onExport, slate: canvasSlate, editable = t
   }
 
   const engine = () => canvasSlate?.v2 ?? canvasSlate
-  // What a saved file does not show: photos that could not be read, and notes a board still hides.
-  const notShown = (missing, ids) => [missingPicturesWords(missing), hiddenWords(engine(), ids)].filter(Boolean).join(' ')
+  // What a saved file does not show: photos that could not be read, fonts that did not come, and notes a board still hides.
+  const notShown = (missing, late, ids) => [missingPicturesWords(missing), fontsLateWords(late), hiddenWords(engine(), ids)].filter(Boolean).join(' ')
+  // The PNG and the SVG of the page's own maker, once the fonts of the notes in it are here. cb(made, { missing?, smaller?, late }).
+  const drawNow = async (type, opts, cb) => {
+    const late = engine() ? await lettersIn(engine(), opts?.nodes ? new Set(opts.nodes) : null, { wait: opts?.wait }) : []
+    const { wait, ...rest } = opts ?? {}
+    return onExport(type, type === 'png' ? opts : rest, (made, said) => cb?.(made, { ...said, late }))
+  }
   // The slate as saved ({ options, nodes }): the engine hands it back as JSON text.
   const slateJSONOf = (e) => {
     const json = e?.exportJSON?.()
@@ -153,7 +160,7 @@ export default function SlateExport({ onExport, slate: canvasSlate, editable = t
       saveFile(made.bytes, fileName('pdf', kind === 'deck' ? 'presentation' : ''), 'application/pdf')
       noteDownload(slate?.shareId, 'pdf')
       const saved = made.pages === 1 ? 'Saved the PDF (1 page).' : `Saved the PDF (${made.pages} pages).`
-      const gray = [notShown(made.missing), made.says].filter(Boolean).join(' ')
+      const gray = [notShown(made.missing, made.late), made.says].filter(Boolean).join(' ')
       if (made.trueSize === false) msg(SMALLER_TILES_NOTE, `${saved} ${gray}`.trim())
       else msg(saved, gray)
     } catch (error) {
@@ -237,7 +244,7 @@ export default function SlateExport({ onExport, slate: canvasSlate, editable = t
       const made = await deckPptxBytes(engine(), await stepsNow(), { title: slate?.options?.name || 'Presentation', onPage, wait: waiting() })
       saveFile(made.bytes, fileName('pptx', 'presentation'), PPTX_MIME)
       noteDownload(slate?.shareId, 'pptx')
-      msg(made.pages === 1 ? 'Saved the PowerPoint file (1 slide).' : `Saved the PowerPoint file (${made.pages} slides).`, notShown(made.missing))
+      msg(made.pages === 1 ? 'Saved the PowerPoint file (1 slide).' : `Saved the PowerPoint file (${made.pages} slides).`, notShown(made.missing, made.late))
     } catch (error) {
       msg(error?.canceled ? CANCELED : error?.message || 'The PowerPoint file could not be made.')
     } finally {
@@ -305,7 +312,7 @@ export default function SlateExport({ onExport, slate: canvasSlate, editable = t
     }
     const failed = (error) => finish() && msg(error?.canceled ? CANCELED : 'The PNG could not be made.')
     try {
-      Promise.resolve(onExport('png', { scale, ...pictured, ...(pngScale < 4 && { maxBytes: PNG_MAIL_BYTES }), wait: waiting() }, (dataUrl, said) => {
+      Promise.resolve(drawNow('png', { scale, ...pictured, ...(pngScale < 4 && { maxBytes: PNG_MAIL_BYTES }), wait: waiting() }, (dataUrl, said) => {
         finish()
         if (!drawnDataUrl(dataUrl)) {
           msg('The PNG could not be drawn at this size. Try a smaller size.')
@@ -317,7 +324,7 @@ export default function SlateExport({ onExport, slate: canvasSlate, editable = t
         if (said?.smaller) dl.download = fileName('png')
         dl.click()
         noteDownload(slate?.shareId, 'png')
-        const gray = notShown(said?.missing, picked)
+        const gray = notShown(said?.missing, said?.late, picked)
         if (said?.smaller) msg(smallerPngWords(said.smaller), gray)
         else if (scale < pngScale) msg(`This slate is too large for ${pngScale}x here. Saved it at ${scaleWord(scale)}.`, gray)
         else if (gray) msg('Saved the PNG.', gray)
@@ -327,26 +334,28 @@ export default function SlateExport({ onExport, slate: canvasSlate, editable = t
     }
   }
 
-  const downloadSvg = () => {
+  const downloadSvg = async () => {
     if (busy) return
     setMade(null)
-    const failed = () => msg('The SVG could not be made.')
+    setBusy(true)
+    setProgress('Making the SVG…')
     try {
-      Promise.resolve(onExport('svg', {}, (opts) => {
-        if (!opts?.svg) return failed()
-        const svgBlob = new Blob([opts.svg], {
-          type: 'image/svg+xml;charset=utf-8',
-        })
-        const svgUrl = URL.createObjectURL(svgBlob)
+      await drawNow('svg', { wait: waiting() }, (made, said) => {
+        if (!made?.svg) return msg('The SVG could not be made.')
+        const svgUrl = URL.createObjectURL(new Blob([made.svg], { type: 'image/svg+xml;charset=utf-8' }))
         const dl = document.createElement('a')
         dl.href = svgUrl
         dl.download = fileName('svg')
         dl.click()
         noteDownload(slate?.shareId, 'svg')
-        if (notShown()) msg('Saved the SVG.', notShown())
-      })).catch(failed)
-    } catch {
-      failed()
+        const gray = notShown(0, said.late)
+        if (gray) msg('Saved the SVG.', gray)
+      })
+    } catch (error) {
+      msg(error?.canceled ? CANCELED : 'The SVG could not be made.')
+    } finally {
+      setBusy(false)
+      setProgress('')
     }
   }
 
@@ -358,12 +367,14 @@ export default function SlateExport({ onExport, slate: canvasSlate, editable = t
     title: slate?.options?.name || 'Slate',
     pdf: { layout, paper },
     png: () => new Promise((resolve) => {
-      onExport('png', { base64: true }, (data, said) => {
-        if (said?.missing) msg(missingPicturesWords(said.missing))
+      drawNow('png', { base64: true }, (data, said) => {
+        const gray = [missingPicturesWords(said.missing), fontsLateWords(said.late)].filter(Boolean).join(' ')
+        if (gray) msg(gray)
         resolve(data)
       })
     }),
     onMissing: (count) => msg(missingPicturesWords(count)),
+    onLate: (names) => msg(fontsLateWords(names)),
   })
 
   return (
@@ -373,7 +384,7 @@ export default function SlateExport({ onExport, slate: canvasSlate, editable = t
       <InfographicExportCard
         slateJSON={() => slateJSONOf(engine())}
         shareId={slate?.shareId}
-        onExport={onExport}
+        onExport={drawNow}
         save={saveFile}
         say={msg}
         hidden={() => hiddenWords(engine())}

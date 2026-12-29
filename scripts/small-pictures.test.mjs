@@ -276,7 +276,7 @@ test('the dialog: 1x and 2x stay small enough to email and say what was saved; 4
   assert.equal(PNG_MAIL_BYTES, 15e6)
   assert.equal(smallerPngWords({ width: 4100, height: 3350, bytes: 14_200_000, full: 38_400_000 }), 'At this size the PNG is 38 MB, too large to email. Saved it at 4,100 × 3,350 pixels (14 MB). Choose 4x to save it however large it is.')
   const dialog = read('web/app/imports/ui/components/slate/SlateExport.jsx')
-  assert.match(dialog, /onExport\('png', \{ scale, .*\.\.\.\(pngScale < 4 && \{ maxBytes: PNG_MAIL_BYTES \}\)/)
+  assert.match(dialog, /drawNow\('png', \{ scale, .*\.\.\.\(pngScale < 4 && \{ maxBytes: PNG_MAIL_BYTES \}\)/)
   assert.match(dialog, /if \(said\?\.smaller\) msg\(smallerPngWords\(said\.smaller\), gray\)/)
   assert.match(dialog, /if \(said\?\.smaller\) dl\.download = fileName\('png'\)/, 'the file is named for a size only when it has it')
   assert.equal(dialog.match(/maxBytes/g).length, 1)

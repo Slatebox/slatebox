@@ -19,6 +19,7 @@ import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Typography from '@mui/material/Typography'
 import { PNG_SCALES, THEME_FONTS } from '../../../api/common/infographics/contract.mjs'
 import { missingPicturesWords } from '../../common/exportPictures.mjs'
+import { fontsLateWords } from '../../common/slateLetters.mjs'
 import useOutsideApps from '../../common/useOutsideApps'
 import PhotosComing, { usePhotoWait } from '../../common/PhotosComing.jsx'
 import { a11yOf, CANVA_LABELS, EXPORT_LABELS, exportNameOf, exportTitleOf, frameOf, pagesOf, recordOf, unapprovedFacts, usedFontsOf } from './infographic-export.mjs'
@@ -51,10 +52,10 @@ export default function InfographicExportCard({ slateJSON, shareId, onExport, sa
     }
   }
   // The engine draws: svg hands back the SVG text, png a data URL (Canvas.jsx onExport).
-  let missing = 0
+  let missing = 0, late = []
   const draw = (type, opts) => new Promise((resolve, reject) => {
     let done = false
-    const finish = (value, said) => { if (!done) { done = true; missing = said?.missing || 0; resolve(value) } }
+    const finish = (value, said) => { if (!done) { done = true; missing = said?.missing || 0; late = said?.late || []; resolve(value) } }
     Promise.resolve(onExport(type, opts, finish)).catch(reject)
   })
   const fonts = async () => {
@@ -70,7 +71,7 @@ export default function InfographicExportCard({ slateJSON, shareId, onExport, sa
     const svg = svgText(await draw('svg', design ? { frame, mode: 'designTools', wait: waiting() } : await portable()))
     if (!svg) throw new Error('The SVG could not be drawn.')
     save(new TextEncoder().encode(svg), exportNameOf(name, design ? 'svg-design' : 'svg'), 'image/svg+xml')
-    say(design ? 'Saved the SVG for design tools.' : 'Saved the SVG.', hidden() || undefined)
+    say(design ? 'Saved the SVG for design tools.' : 'Saved the SVG.', [fontsLateWords(late), hidden()].filter(Boolean).join(' ') || undefined)
   })
   const downloadPng = () => run('png', async () => {
     const dataUrl = await draw('png', { ...(await portable()), scale, wait: waiting() })
@@ -79,7 +80,7 @@ export default function InfographicExportCard({ slateJSON, shareId, onExport, sa
     a.href = dataUrl
     a.download = exportNameOf(name, 'png', scale)
     a.click()
-    say(`Saved the PNG (${scale}x).`, [missingPicturesWords(missing), hidden()].filter(Boolean).join(' ') || undefined)
+    say(`Saved the PNG (${scale}x).`, [missingPicturesWords(missing), fontsLateWords(late), hidden()].filter(Boolean).join(' ') || undefined)
   })
   const downloadPptx = () => run('pptx', async () => {
     const made = await Meteor.callAsync('infographics.export', { shareId, format: 'pptx' })

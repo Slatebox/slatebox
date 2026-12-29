@@ -162,9 +162,10 @@ test('photos that take long: the dialog says how many are in and offers Cancel; 
   const long = html({ photos: { got: 3, of: 12 } })
   assert.match(text(long), /Making the PNG… Still fetching photos: 3 of 12\. Cancel/)
   assert.match(/<button[^>]*data-export-cancel[^>]*>/.exec(long)[0], /^(?!.*disabled)/)
+  assert.match(text(html({ photos: { fonts: ['Lora'] } })), /Making the PNG… Still waiting for the font Lora\. Cancel/)
   const panel = read('web/app/imports/ui/components/slate/SlateExport.jsx')
   assert.match(panel, /onCancel=\{\(\) => canceling\.current\?\.abort\(\)\}/)
-  assert.equal(panel.match(/error\?\.canceled \? CANCELED/g).length, 3, 'the PNG, the PDF and the PowerPoint file')
+  assert.equal(panel.match(/error\?\.canceled \? CANCELED/g).length, 4, 'the PNG, the SVG, the PDF and the PowerPoint file')
   // the design SVG and its copy wait the same way
   assert.match(panel, /const done = await work\(waiting\(\)\)/)
   assert.equal(panel.match(/designSvg\(engine\(\), \{ wait \}\)/g).length, 2)

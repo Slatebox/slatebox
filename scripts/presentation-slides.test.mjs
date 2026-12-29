@@ -249,8 +249,8 @@ test('a PowerPoint file opened: one slide per step, each picture 16:9 at 2667 ×
     assert.deepEqual([meta.width, meta.height], [2667, 1500], `slide ${n}'s picture`)
     const notes = new TextDecoder().decode(files.get(`ppt/notesSlides/notesSlide${n}.xml`))
     assert.match(notes, new RegExp(`<a:t>${n === 4 ? 'A rolled step\\.' : `Say part ${n}\\.`}</a:t>`))
-    // Drawn from exactly the frame the player rests on: the same picture as that frame drawn alone.
-    const page = slidePage({ box: steps[n - 1].box, camera: steps[n - 1].camera, deep: steps[n - 1].deep })
+    // Drawn from exactly the frame the player rests on: the same picture as that frame drawn alone. (Slide 2's would cut its neighbor, a, so it goes on until the three notes stand whole on it, as large as they were: whole-notes.test.mjs.)
+    const page = slidePage({ box: n === 2 ? { x: 0, y: 0, width: 600, height: 400 } : steps[n - 1].box, camera: steps[n - 1].camera, deep: steps[n - 1].deep })
     const expected = slateSvg(picture, { frame: page.frame, width: 2667, height: 1500, roll: page.roll })
     assert.equal(drawn[n - 1], expected, `slide ${n} is the settled frame`)
   }

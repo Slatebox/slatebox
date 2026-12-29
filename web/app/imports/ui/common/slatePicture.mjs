@@ -137,9 +137,9 @@ export const notesOnly = (opts) => (opts?.frame && !opts.ownLines ? null : opts?
  * some notes only), the lines to any other note are left out the same way. The marks come off again
  * before the browser draws. So are the words of an empty place for a photo. Notes a board still hides are left out (hiddenNotes.mjs), but not when the person
  * picked the notes themselves (`picked`: their ids, or true). `lines: false` leaves
- * the slate's lines out too. Returns what `fn` returns.
+ * the slate's lines out too; `without`: the ids of notes this picture leaves out, with their lines. Returns what `fn` returns.
  */
-export function forExport(fn, { slate, picked = false, root = globalThis.document, lines = true, nodes = null } = {}) {
+export function forExport(fn, { slate, picked = false, root = globalThis.document, lines = true, nodes = null, without = null } = {}) {
   const marked = []
   const drawnLines = lines ? linesOutside(slate, nodes) : engineOf(slate)?.canvas?.node?.querySelectorAll?.('[data-source-node-id]') ?? []
   for (const el of [...liveOverlays(slate, root), ...drawnLines, ...placeWords(slate)]) {
@@ -153,7 +153,7 @@ export function forExport(fn, { slate, picked = false, root = globalThis.documen
   }
   const putBack = withoutPageEdges(slate)
   try {
-    return drawnInFull(() => (!picked ? leavingHiddenOut(copy, slate) : Array.isArray(picked) ? leavingHiddenOut(copy, slate, picked) : copy()), root)
+    return drawnInFull(() => (!picked ? leavingHiddenOut(copy, slate, [], without) : Array.isArray(picked) ? leavingHiddenOut(copy, slate, picked) : copy()), root)
   } finally {
     putBack()
     for (const el of marked) {
@@ -507,7 +507,7 @@ export async function slateSvg(slate, opts = {}, { doc, fetcher, picked } = {}) 
 /**
  * The slate as a PNG, in its own faces and without the live overlays: Slate.png's options
  * (scale, base64, asBinary, jpeg, alpha, frame, nodes, noBackground, backgroundOnly; and ownLines, see notesOnly), `lines: false` for a
- * picture without the slate's lines, and result (a data URL,
+ * picture without the slate's lines, `without`: the ids of notes it leaves out, and result (a data URL,
  * its base64, or a Blob; empty when it cannot be drawn), and the same callback, which also hears { missing }: how many
  * photos could not be read. pictures: slatePictures(), when this is one page of several; wait: slatePictures's, when it is
  * the only one. picked: as in slateSvg. Returns a promise, which fails only when it was canceled.
@@ -517,18 +517,18 @@ export async function slateSvg(slate, opts = {}, { doc, fetcher, picked } = {}) 
  */
 export async function slatePng(slate, options = {}, callback, { pictures, picked, onDrawing } = {}) {
   // (taken apart here: with { wait, ...opts } among the parameters, Meteor's compiler lost the callback after it)
-  const { lines = true, wait = null, ...opts } = options
+  const { lines = true, wait = null, without = null, ...opts } = options
   pictures ??= slatePictures({ wait })
   const engine = engineOf(slate)
   // Where no picture can be drawn here (no page: a test's stand-in engine, a worker), the engine's own.
-  if (typeof document === 'undefined' || typeof engine?.svg !== 'function') return forExport(() => engine.png(opts, callback), { slate: engine, picked, lines, nodes: notesOnly(opts) })
+  if (typeof document === 'undefined' || typeof engine?.svg !== 'function') return forExport(() => engine.png(opts, callback), { slate: engine, picked, lines, nodes: notesOnly(opts), without })
   await exportModesReady(opts)
   const empty = opts.asBinary ? new Blob() : ''
   let result = empty
   const fewer = {}
   try {
     // A PNG is sized by its viewBox and scale, never by a printed size (Slate.png's rule).
-    const drawn = forExport(() => engine.svg({ ...opts, size: undefined }), { slate: engine, picked, lines, nodes: notesOnly(opts) })
+    const drawn = forExport(() => engine.svg({ ...opts, size: undefined }), { slate: engine, picked, lines, nodes: notesOnly(opts), without })
     // (a browser draws nothing at all from an SVG with one character XML forbids)
     let svg = plainXml((typeof drawn === 'string' ? drawn : drawn?.svg) || '')
     if (svg) {

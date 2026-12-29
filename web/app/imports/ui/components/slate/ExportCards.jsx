@@ -11,7 +11,8 @@
 //     connected tool; nothing where enterprise code does not run or nothing is connected.
 //   3D and fabrication: the slate's notes as solids (solids: solid/SolidExport.jsx), across the full width; nothing where
 //     3D is not turned on.
-// Every button waits while a file is being made (busy), and a status line says how far it is.
+// Every button waits while a file is being made (busy), and a status line says how far it is, and what it waits for (photos: what
+// slatePictures's and lettersIn's onWait hear), with Cancel.
 // Props only, no Meteor: a test renders it.
 import React, { useEffect, useId, useRef, useState } from 'react'
 import Box from '@mui/material/Box'
@@ -29,6 +30,7 @@ import ArrowDropDownIcon from '@mui/icons-material/ArrowDropDown'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import MoreHorizIcon from '@mui/icons-material/MoreHoriz'
 import ExportCard from './ExportCard.jsx'
+import { fontsAwaitedWords } from '../../common/slateLetters.mjs'
 
 /** The PDF row's More menu: the presentation's PDF, said in plain words. */
 export const DECK_PDF_ITEM = Object.freeze({ primary: 'Presentation PDF', secondary: 'One page per slide of this slate\'s presentation' })
@@ -249,7 +251,7 @@ export default function ExportCards({
       </Box>
       {solids && <Box sx={{ mt: 2 }}>{solids}</Box>}
       <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1, minHeight: progress ? 32 : 0, mt: progress ? 2 : 0 }}>
-        <Typography variant="body2" role="status" aria-live="polite" data-export-progress="">{photos ? `${progress} Still fetching photos: ${photos.got} of ${photos.of}.` : progress}</Typography>
+        <Typography variant="body2" role="status" aria-live="polite" data-export-progress="">{!photos ? progress : photos.fonts ? `${progress} ${fontsAwaitedWords(photos.fonts)}` : `${progress} Still fetching photos: ${photos.got} of ${photos.of}.`}</Typography>
         {photos && <Button size="small" onClick={onCancel} data-export-cancel="">Cancel</Button>}
       </Box>
     </Box>

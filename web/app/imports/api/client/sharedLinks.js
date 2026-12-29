@@ -66,6 +66,8 @@ async function sendPictures(engine, { linkId, version, forms, leftOut = [] }, se
   if (!leftOut.length && !nodes.some((node) => node?.options?.image && !node.options.styleRole)) return false
   if (looksOf(engine) !== seen) return CHANGED
   const { slatePictures, slatePng, slateSvg, withPictures } = await import('../../ui/common/slatePicture.mjs')
+  // (kept with the link for good: with a font that did not come, the server's own pictures stay, which name the fonts they lack)
+  if ((await (await import('../../ui/common/slateLetters.mjs')).lettersIn(engine)).length) return false
   const pictures = slatePictures()
   const png = await slatePng(engine, { base64: false, scale: 2 }, undefined, { pictures })
   if (!/^data:image\/png;base64,/.test(png || '')) return false

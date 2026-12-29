@@ -261,6 +261,15 @@ test("a slate with effects the server cannot draw sends this browser's own pictu
     // what the link says of itself is read again once those pictures stand
     assert.equal(answer.link.leftOut, undefined, what)
   }
+  // a font that does not come: no picture in another one is kept with the link, the server's stay, and what they leave out is said
+  const { fonts } = document
+  Object.defineProperty(document, 'fonts', { configurable: true, value: { forEach: (each) => each({ family: 'Lora', status: 'error' }), load: () => Promise.reject(new Error('network')), ready: Promise.resolve() } })
+  try {
+    calls.length = 0
+    answers['links.share'] = () => ({ shareId: 'shareX', links: [], say: '', canShare: true, link: { ...link, leftOut: [SHADOWS] } })
+    const slate = [note({ elevation: 'e3', fontFamily: 'Lora' })], answer = await shareLink({ shareId: 'shareX', engine: { ...drawnOn(slate), nodes: { allNodes: slate } }, forms: ['view', 'png', 'svg'] })
+    assert.deepEqual([sentPictures(), answer.link.leftOut], [[], [SHADOWS]])
+  } finally { if (fonts) Object.defineProperty(document, 'fonts', { configurable: true, value: fonts }); else delete document.fonts }
   // with no slate open here only the server can draw, and the answer says what is left out
   calls.length = 0
   answers['links.share'] = () => ({ shareId: 'shareX', links: [], say: '', canShare: true, link: { ...link, leftOut: [SHADOWS] } })

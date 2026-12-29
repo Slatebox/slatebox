@@ -13,6 +13,7 @@ import { fillGround, slatePictures, slatePng } from '../../common/slatePicture.m
 import { lettersIn } from '../../common/slateLetters.mjs'
 import { lightPicture } from '../../common/smallPictures.mjs'
 import { wordsOnPage } from '../../../api/common/export-words.mjs'
+import { seenThrough, smallestOf, wholePages } from '../../../api/common/whole-notes.mjs'
 import { picturesToPptx } from '../../../api/common/export-pptx.mjs'
 import { notesForSteps } from '../../../api/common/speaker-notes.mjs'
 import { LARGE_PAPERS, slatePages, validBox } from '../../../api/common/export-layout.mjs'
@@ -113,7 +114,7 @@ export const pageScale = (page) => {
  * between two of them and no other. wait: slatePictures's, for who waits for it. says: the pages without their words, or ''.
  */
 export async function slatePdfBytes(engine, { layout = 'fit', paper = 'letter', title = '', nodes = null, onPage = null, wait = null } = {}) {
-  await lettersIn(engine, nodes && new Set(nodes))
+  const late = await lettersIn(engine, nodes && new Set(nodes), { wait })
   const bounds = contentBounds(engine, nodes)
   if (!bounds) throw new Error('This slate has nothing to export yet.')
   const { pages, trueSize } = slatePages(bounds, { layout, paper })
@@ -136,7 +137,7 @@ export async function slatePdfBytes(engine, { layout = 'fit', paper = 'letter', 
     if (!words.none) await framedPng(engine, whole, Math.min(1, 200 / Math.max(whole.width, whole.height)), nodes, photos, { ...keep, ...own }).catch((error) => { if (error?.canceled) throw error; drawing = '' })
     for (const [i, found] of (await words.onSheets(drawing, pages)).entries()) Object.assign(pictures[i], found)
   }
-  return { bytes: await words.fileOf(pictures, { title, date: new Date() }), pages: pages.length, trueSize, missing: photos.missing, says: words.says() }
+  return { bytes: await words.fileOf(pictures, { title, date: new Date() }), pages: pages.length, trueSize, missing: photos.missing, late, says: words.says() }
 }
 
 /**
@@ -175,6 +176,7 @@ export async function presentationSteps({ shareId, slateJSON, call }) {
     camera: step.camera || {},
     deep: Boolean(step.deep),
     hide: Array.isArray(step.hide) ? step.hide.map(String) : [],
+    lit: step.lit, own: step.own,
     kicker: String(points[i]?.kicker || ''),
     caption: String(points[i]?.narrative || ''),
     speakerNotes: said[i] || '',
@@ -202,24 +204,35 @@ async function wordsPng({ lines, size, leading, width, height }) {
   return new Uint8Array(await blob.arrayBuffer())
 }
 
+/** Where a note stands and how large its words are, for wholePages. */
+const placeOf = ({ id, options: o = {} }) => ({
+  id, x: Number(o.x ?? o.xPos), y: Number(o.y ?? o.yPos), width: Number(o.width), height: Number(o.height),
+  turn: Number(o.rotate?.rotationAngle ?? o.rotate) || 0, reads: Boolean(o.image || String(o.text ?? '').trim()), letters: String(o.text ?? '').trim() ? smallestOf(Number(o.fontSize) || 16, o.textLines) : 0,
+  chars: String(o.text ?? '').length, down: o.textYAlign, pictured: Boolean(o.image), clear: seenThrough({ picture: o.image, gradient: o.fillGradient, fill: o.backgroundColor, opacity: o.opacity }),
+})
+
+/** The slate's lines, by the notes they join. */
+const linesOf = (engine) => (engine?.nodes?.allNodes ?? []).flatMap((node) => (node.relationships?.associations ?? []).map(({ parentId, childId }) => ({ from: parentId, to: childId })))
+
 // Each step's page: its frame, drawn by the engine, with the step's words beside it. light: one still large may be a JPEG
 // (smallPictures.mjs), for a file that takes both kinds. words: the file's (pageWords.mjs fileWords), for a PDF: there a step's own words stand over its page too, and it is framed below them.
-async function deckPictures(engine, steps, onPage, { light = true, wait = null, words = null } = {}) {
+async function deckPictures(engine, steps, onPage, { light = true, wait = null, words = null, most = Infinity } = {}) {
   if (!steps.length) throw new Error('This slate has no presentation yet. Press Present to make one.')
-  await lettersIn(engine)
+  const late = await lettersIn(engine, null, { wait })
   const bounds = contentBounds(engine)
   const all = engine?.nodes?.allNodes ?? []
+  // Where the presenter's camera comes to rest on each step: the player's own frame, no pan, no zoom, stepped back where it would cut a group.
+  const overs = steps.map((step) => (words ? wordsOnPage(step.over) : null))
+  const pageOf = (step, i) => { const said = overs[i]; return slidePage({ box: step.box, camera: step.camera || { fill: step.fill }, deep: step.deep }, bounds, { over: said?.over }) }
+  const pages = wholePages(steps, all.map(placeOf), { pageOf, top: (i) => overs[i]?.part, lines: linesOf(engine), most })
   const pictures = []
   const photos = slatePictures({ pages: true, wait })
   const lifts = steps.find((step) => step.lifted)?.lifted
   const stills = lifts ? await import('../presentations/liftStills.mjs').then((m) => m.openLiftStills({ engine, ...lifts, slateJSON: cleanCopy(lifts.slateJSON, engine) })).catch(() => null) : null
   try {
-    for (const [i, step] of steps.entries()) {
-      onPage?.(i + 1, steps.length)
-      // Where the presenter's camera comes to rest on this step: the player's own frame, no pan, no zoom.
-      const said = words ? wordsOnPage(step.over) : null
-      const page = slidePage({ box: step.box, camera: step.camera || { fill: step.fill }, deep: step.deep }, bounds, { over: said?.over })
-      if (!page) continue
+    for (const [i, { step, index, page, out }] of pages.entries()) {
+      onPage?.(i + 1, pages.length)
+      const said = overs[index]
       const hidden = new Set(step.hide)
       const nodes = hidden.size ? all.filter((node) => !hidden.has(node.id)) : null
       const scale = pageScale(page)
@@ -230,7 +243,7 @@ async function deckPictures(engine, steps, onPage, { light = true, wait = null, 
         ground: () => draw(null, { backgroundOnly: true, lines: false }), words: (these) => draw(these, { alpha: true, noBackground: true, lines: false }),
       }).catch(() => null) : null
       let drawing = ''
-      const drawn = lifted || await draw(nodes, words ? { onDrawing: (svg) => { drawing = svg } } : undefined)
+      const drawn = lifted || await draw(nodes, { ...(out.size && { without: out }), ...(words && { onDrawing: (svg) => { drawing = svg } }) })
       const { png, foot, place, says } = await creditedPage(drawn, step.sources, { top: said?.part, size: page.size })
       // (the credit makes the step's picture smaller, and its letters go with it; its own rows can be selected and searched as they can)
       const read = words ? await words.on(drawing, place ? { ...page, place } : page) : {}
@@ -246,21 +259,21 @@ async function deckPictures(engine, steps, onPage, { light = true, wait = null, 
     stills?.close()
   }
   if (!pictures.length) throw new Error('This slate has nothing to export yet.')
-  return { pictures, missing: photos.missing }
+  return { pictures, missing: photos.missing, late }
 }
 
-/** The presentation as a PDF: one 16:9 page per step. */
+/** The presentation as a PDF: one 16:9 page per step (and one of the whole slate, when a note would be whole on none: wholePages). */
 export async function deckPdfBytes(engine, steps, { title = '', onPage = null, wait = null } = {}) {
   // (a step in 3D has its picture alone, and the file says so: its words stand where the camera sees them, not where the slate has them)
   const { fileWords } = await import('../design/pageWords.mjs'), words = fileWords(engine)
-  const { pictures, missing } = await deckPictures(engine, steps, onPage, { wait, words })
-  return { bytes: await words.fileOf(pictures, { title, date: new Date() }), pages: pictures.length, missing, says: words.says() }
+  const { pictures, missing, late } = await deckPictures(engine, steps, onPage, { wait, words })
+  return { bytes: await words.fileOf(pictures, { title, date: new Date() }), pages: pictures.length, missing, late, says: words.says() }
 }
 
 /** The presentation as a PowerPoint file: one 16:9 slide per step, its speaker notes on its notes page. */
 export async function deckPptxBytes(engine, steps, { title = '', onPage = null, wait = null } = {}) {
-  const { pictures, missing } = await deckPictures(engine, steps, onPage, { wait })
-  return { bytes: picturesToPptx(pictures, { title, date: new Date() }), pages: pictures.length, missing }
+  const { pictures, missing, late } = await deckPictures(engine, steps, onPage, { wait })
+  return { bytes: picturesToPptx(pictures, { title, date: new Date() }), pages: pictures.length, missing, late }
 }
 
 const dataUrlOf = (bytes) => {
@@ -272,11 +285,12 @@ const dataUrlOf = (bytes) => {
 /**
  * The presentation's slides as pictures for a tool that makes a deck of them (a place entry in Export or
  * the Present menu): one 16:9 picture per step (the same pages as the PDF and PowerPoint), each with a
- * title from its kicker or caption. At most `max` slides. onMissing(count) when photos could not be read.
+ * title from its kicker or caption. At most `max` slides. onMissing(count) when photos could not be read, onLate(names) when fonts did not come.
  */
-export async function deckSlideImages(engine, steps, { max = 30, onPage = null, onMissing = null } = {}) {
-  const { pictures, missing } = await deckPictures(engine, steps.slice(0, max), onPage, { light: false })
+export async function deckSlideImages(engine, steps, { max = 30, onPage = null, onMissing = null, onLate = null } = {}) {
+  const { pictures, missing, late } = await deckPictures(engine, steps.slice(0, max), onPage, { light: false, most: max })
   if (missing) onMissing?.(missing)
+  if (late.length) onLate?.(late)
   return pictures.map((picture, i) => ({
     title: String(picture.kicker || picture.caption || `Slide ${i + 1}`).replace(/\s+/g, ' ').trim().slice(0, 200),
     image: dataUrlOf(picture.png),

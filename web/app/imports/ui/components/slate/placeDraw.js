@@ -13,9 +13,9 @@ const pdfMaker = () => import('./slatePdf')
  *   slate()  the slate drawn on this page (the engine), or null while it is not drawn
  *   shareId, title, pdf ({ layout, paper }: the Export dialog's choices)
  *   png()    the host's own PNG drawing, when it has one (the Export dialog's)
- *   onMissing(count)  photos that could not be read, where the host has a place to say so
+ *   onMissing(count)  photos that could not be read, where the host has a place to say so; onLate(names): fonts that did not come
  */
-export function placeDrawer({ slate, shareId, title = 'Slate', pdf = {}, png = null, onMissing = null }) {
+export function placeDrawer({ slate, shareId, title = 'Slate', pdf = {}, png = null, onMissing = null, onLate = null }) {
   const engineOf = () => {
     const drawn = slate?.()
     return drawn?.v2 ?? drawn ?? null
@@ -28,7 +28,13 @@ export function placeDrawer({ slate, shareId, title = 'Slate', pdf = {}, png = n
     const engine = engineOf()
     if (!engine) throw new Error('The slate is not drawn yet.')
     if (format === 'png') {
-      const data = png ? await png() : await slatePng(slate(), { base64: true }, (_, { missing }) => { if (missing) onMissing?.(missing) })
+      let data = null
+      if (png) data = await png()
+      else {
+        const late = await (await import('../../common/slateLetters.mjs')).lettersIn(engine)
+        if (late.length) onLate?.(late)
+        data = await slatePng(slate(), { base64: true }, (_, { missing }) => { if (missing) onMissing?.(missing) })
+      }
       if (!data) throw new Error('The picture of the slate could not be drawn.')
       return data
     }
@@ -36,6 +42,7 @@ export function placeDrawer({ slate, shareId, title = 'Slate', pdf = {}, png = n
       const { slatePdfBytes } = await pdfMaker()
       const made = await slatePdfBytes(engine, { layout: pdf.layout || 'fit', paper: pdf.paper || 'letter', title })
       if (made.missing) onMissing?.(made.missing)
+      if (made.late.length) onLate?.(made.late)
       const bytes = made.bytes instanceof Uint8Array ? made.bytes : new Uint8Array(made.bytes)
       let text = ''
       for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
@@ -45,7 +52,7 @@ export function placeDrawer({ slate, shareId, title = 'Slate', pdf = {}, png = n
       const { deckSlideImages, presentationSteps } = await pdfMaker()
       const steps = await presentationSteps({ shareId, slateJSON: json(engine), call: (...args) => Meteor.callAsync(...args) })
       if (!steps.length) throw new Error('This slate has no presentation yet. Press Present to make one.')
-      return deckSlideImages(engine, steps, { onMissing })
+      return deckSlideImages(engine, steps, { onMissing, onLate })
     }
     return null
   }

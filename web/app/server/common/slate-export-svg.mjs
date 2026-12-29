@@ -417,13 +417,20 @@ function keep(drawn, item, made, picture) {
 }
 
 const drawnNotes = new WeakMap()
+const havingWords = new WeakMap()
+/** The notes of a picture that have words, and how many letters, looked for once. */
+export function notesWithWords(nodes) {
+  if (!havingWords.has(nodes)) havingWords.set(nodes, new Map(nodes.map((node) => [node, node.text?.length ?? 0]).filter(([, letters]) => letters)))
+  return havingWords.get(nodes)
+}
+
 // Past this many letters a picture holds each letter's outline once and places it (its words as outlines would be
 // more than the renderer reads).
 const MANY_LETTERS = 8000
 const many = new WeakMap()
 /** Whether a picture holds so many words that its letters are shared (see noteSvg). */
 export function sharesLetters(picture) {
-  if (!many.has(picture)) many.set(picture, [...(picture.nodes || []), ...(picture.lines || [])].reduce((sum, item) => sum + ((item.text || item.label)?.length || 0), 0) > MANY_LETTERS)
+  if (!many.has(picture)) many.set(picture, [...notesWithWords(picture.nodes || []).values(), ...(picture.lines || []).map((line) => (line.text || line.label)?.length || 0)].reduce((sum, letters) => sum + letters, 0) > MANY_LETTERS)
   return many.get(picture)
 }
 /** A picture with some of another's notes, or some of them silent, drawn as that one is: in its language, its letters shared or not. */

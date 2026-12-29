@@ -3,7 +3,7 @@
 import { slatePictures, slatePng } from '../../common/slatePicture.mjs'
 import { saveFile } from '../slate/slatePdf.js'
 import { fileWords } from './pageWords.mjs'
-import { lettersIn } from '../../common/slateLetters.mjs'
+import { fontsLateWords, lettersIn } from '../../common/slateLetters.mjs'
 import { PAGE_FORMATS, fileNameOf, pagePixels, pagePoints, pageScale } from '../../../api/common/design/page-file.mjs'
 
 const FAILED = 'The picture could not be drawn. Try again.'
@@ -26,12 +26,12 @@ async function drawn(engine, page, { format, twice, pictures, onDrawing }) {
   return { blob: out, width, height }
 }
 
-/** pages: readPages'; save(bytes, name, type): where each file goes. wait: slatePictures's, for who waits for it. → { files, missing, says } missing: photos that could not be read; says: the pages without their words, or ''. */
+/** pages: readPages'; save(bytes, name, type): where each file goes. wait: slatePictures's, for who waits for it. → { files, missing, says } missing: photos that could not be read; says: fonts that did not come and the pages without their words, or ''. */
 export async function downloadPages(engine, pages, { format = 'png', twice = false, slateName = '', onPage = null, save = saveFile, wait = null } = {}) {
   const pictures = slatePictures({ pages: pages.length > 1, wait })
   const { type } = PAGE_FORMATS.find((one) => one.id === format)
   const sheets = [], words = format === 'pdf' ? fileWords(engine) : null
-  await lettersIn(engine, new Set(pages.flatMap((page) => [page.id, ...page.parts.map((part) => part.id)])))
+  const late = await lettersIn(engine, new Set(pages.flatMap((page) => [page.id, ...page.parts.map((part) => part.id)])), { wait })
   for (const [i, page] of pages.entries()) {
     onPage?.(i + 1, pages.length)
     let svg = ''
@@ -41,5 +41,5 @@ export async function downloadPages(engine, pages, { format = 'png', twice = fal
     else save(bytes, fileNameOf(slateName, page, format), type)
   }
   if (words) save(await words.fileOf(sheets, { title: slateName, date: new Date() }), fileNameOf(slateName, pages[0], format, pages.length > 1), type)
-  return { files: format === 'pdf' ? 1 : pages.length, missing: pictures.missing, says: words?.says() ?? '' }
+  return { files: format === 'pdf' ? 1 : pages.length, missing: pictures.missing, says: [fontsLateWords(late), words?.says()].filter(Boolean).join(' ') }
 }

@@ -987,7 +987,7 @@ export function deckFileSteps(row, slate, { withNotes: ownNotes = false } = {}) 
   const { steps } = deckSummary(row, slate, { withNotes: ownNotes })
   const frames = framesOf(row, slate)
   const shown = picturedCaptions(row, slate)
-  return steps.map((step, i) => ({ ...step, captionAsText: !shown(i), over: row.stepWords === true && row.showNarrative !== false && !shown(i) ? step.caption : '', camera: frames[i]?.camera || { fill: step.fill }, deep: Boolean(frames[i]?.deep) }))
+  return steps.map((step, i) => ({ ...step, captionAsText: !shown(i), over: row.stepWords === true && row.showNarrative !== false && !shown(i) ? step.caption : '', ...(Array.isArray(frames[i]?.lit) && { lit: frames[i].lit.map(String) }), ...(Array.isArray(frames[i]?.own) && { own: frames[i].own.map(String) }), camera: frames[i]?.camera || { fill: step.fill }, deep: Boolean(frames[i]?.deep) }))
 }
 
 /**

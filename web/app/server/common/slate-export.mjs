@@ -7,13 +7,14 @@
 import { waitingWords } from '../../imports/api/common/waiting-words.mjs'
 import { renderSvgToPng, SvgRenderError, wordy } from './render-svg.mjs'
 import { wordsOnPage } from '../../imports/api/common/export-words.mjs'
+import { seenThrough, smallestOf, wholePages } from '../../imports/api/common/whole-notes.mjs'
 import { picturesAlone, picturesToPdf, speaks } from '../../imports/api/common/export-pdf.mjs'
 import { PPTX_MIME } from '../../imports/api/common/export-pptx.mjs'
 import { pptxInWorker, PptxWorkerError, PPTX_TIMEOUT_MS } from './pptx-worker.mjs'
 import { boxesMeet, exportFileName, PNG_SCALES, slatePages, SMALLER_TILES_NOTE } from '../../imports/api/common/export-layout.mjs'
 import { slidePage } from '../../imports/ui/components/presentations/presentationCamera.mjs'
 import { MOST_WORK, passesOver, textWork } from './set-text.mjs'
-import { labelLacks, lettersNote, lineGeometry, noteSvg, pictureBounds, slateSvgSteps, withLines, wordlessIn } from './slate-export-svg.mjs'
+import { labelLacks, lettersNote, lineGeometry, notesWithWords, noteSvg, pictureBounds, slateSvgSteps, withLines, wordlessIn } from './slate-export-svg.mjs'
 import { leftOutOf } from './left-out.mjs'
 import { fontsMissing } from './note-fonts.mjs'
 import { lighterWhenSlow } from './lighter-picture.mjs'
@@ -159,7 +160,7 @@ export async function warningsOf(picture, { svg = false } = {}) {
   if (picture?.truncated) out.push(`Only the first ${picture.nodes.length} notes are drawn.`)
   const pictures = (picture?.nodes || []).filter((node) => node.picture && !node.drawing).length
   if (pictures) out.push(`${pictures === 1 ? '1 note holds' : `${pictures} notes hold`} a picture: the export draws its note without the picture. Download from the slate in Slatebox to keep pictures.`)
-  const swapped = fontsMissing((picture?.nodes || []).filter((node) => node.text).map((node) => node.fontFamily))
+  const swapped = fontsMissing([...notesWithWords(picture?.nodes || []).keys()].map((node) => node.fontFamily))
   if (swapped.length) out.push(inRoboto(swapped))
   const letters = await lettersNote(picture, { svg })
   if (letters) out.push(letters)
@@ -402,7 +403,8 @@ const wordsPicture = ({ lines, size, leading, width, height }) => ({
 
 /**
  * A presentation's PDF or PowerPoint file: one 16:9 page (a slide) per step, each the frame the
- * presenter's camera comes to rest on. steps: [{ box, fill, camera?, deep?, hide, kicker?, caption?,
+ * presenter's camera comes to rest on (whole-notes.mjs: further back where that would cut a group; and one page more where a note
+ * would be whole on none). steps: [{ box, fill, camera?, deep?, hide, kicker?, caption?,
  * speakerNotes?, captionAsText? }] (deckSummary's, with the step's camera). pptx: each slide's notes page holds the
  * step's speakerNotes, and captionAsText puts its kicker and caption on the slide as real text (a
  * deck that wears no style: its pictures do not show them); a step may say so for itself. pdf: a step's `over`, the words a
@@ -418,14 +420,15 @@ export async function exportDeckFile(picture, steps, { format = 'pdf', captionAs
     const pages = []
     const hides = []
     const words = []
-    for (const step of steps) {
-      // The frame the presenter's camera comes to rest on (presentationCamera.mjs), not a crop of our own.
-      const over = format === 'pdf' ? wordsOnPage(step.over) : null
-      const page = slidePage({ box: step.box, camera: step.camera || { fill: step.fill }, deep: step.deep }, bounds, { over: over?.over })
-      if (!page) continue
+    const says = notesWithWords(picture.nodes)
+    const places = picture.nodes.map((node) => ({ id: node.id, x: node.x, y: node.y, width: node.w, height: node.h, turn: node.rotate, reads: says.has(node) || Boolean(node.picture), letters: says.has(node) ? smallestOf(node.fontSize, node.textLines) : 0, chars: says.get(node) ?? 0, down: node.alignY, pictured: Boolean(node.picture), clear: seenThrough(node) }))
+    // The frame the presenter's camera comes to rest on (presentationCamera.mjs), not a crop of our own, stepped back where it would cut a group.
+    const overs = steps.map((step) => (format === 'pdf' ? wordsOnPage(step.over) : null))
+    const pageOf = (step, i) => slidePage({ box: step.box, camera: step.camera || { fill: step.fill }, deep: step.deep }, bounds, { over: overs[i]?.over })
+    for (const { step, index, page, out } of wholePages(steps, places, { pageOf, top: (i) => overs[i]?.part, lines: picture.lines })) {
       pages.push(page)
-      hides.push(new Set(step.hide || []))
-      words.push({ kicker: step.kicker || '', caption: step.caption || '', notes: step.speakerNotes || '', captionAsText: step.captionAsText ?? captionAsText, over })
+      hides.push(new Set([...(step.hide || []), ...out]))
+      words.push({ kicker: step.kicker || '', caption: step.caption || '', notes: step.speakerNotes || '', captionAsText: step.captionAsText ?? captionAsText, over: overs[index] })
     }
     if (!pages.length) throw new ExportError(422, 'empty', 'This presentation has no steps to export.')
     const budgeted = withinPixelBudget(pages)

@@ -292,11 +292,12 @@ function withoutTheirParts(fn, slate, picked = []) {
 
 /**
  * Run fn, which copies the canvas at once, with those notes, their lines and their pictures marked as not for export (the engine's own marks).
- * picked: the ids of notes a person picked, which are drawn all the same.
+ * picked: the ids of notes a person picked, which are drawn all the same. without: the ids of more notes this one picture leaves out.
  */
-export function leavingHiddenOut(fn, slate, picked = []) {
+export function leavingHiddenOut(fn, slate, picked = [], without = []) {
   const engine = engineOf(slate), hidden = slate ? leftOut(slate) : new Set()
   for (const one of picked) hidden.delete(one?.id ?? one)
+  for (const id of without ?? []) hidden.add(id)
   if (!hidden.size) return fn()
   const own = Object.getOwnPropertyDescriptor(engine, 'governanceOf'), asked = engine.governanceOf
   engine.governanceOf = function (node) {

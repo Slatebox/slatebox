@@ -27,8 +27,9 @@ import { Slate, Slatebox } from 'slateboxjs'
 import { attachWorkshop } from 'slateboxjs/workshops/model'
 import 'slateboxjs/workshops/behaviour'
 import { fontSheet } from '${APP}/imports/api/client/hostFonts.mjs'
-import { currentSlate } from '${UI}/jotai/atoms.js'
+import { currentSlate, globalMessage } from '${UI}/jotai/atoms.js'
 import SlateExport from '${UI}/components/slate/SlateExport.jsx'
+import { creditedPage } from '${UI}/components/slate/creditedPage.mjs'
 import { placeDrawer } from '${UI}/components/slate/placeDraw.js'
 import { boardDrawn, hiddenNotes, hiddenSettled, hideInFiles, unseenUntilDrawn } from '${UI}/common/hiddenNotes.mjs'
 import { slatePng, slateSvg } from '${UI}/common/slatePicture.mjs'
@@ -67,9 +68,20 @@ window.openSlate = async ({ slate: stored, boards, row }) => {
     link: async () => { const hid = [...hiddenNotes(slate)], frame = slate.options.style && previewFrame(slate.nodes.allNodes.filter((node) => !hid.includes(node.options?.id))); let out; await slatePng(slate, { base64: true, ...(frame && { frame }) }, (data) => { out = data }); return [base64(out)] },
   }
   window.slateHere = slate
+  // what the page says of a file, and the drawing of a picture that leaves these notes out
+  window.said = () => { const { text, line2 } = getDefaultStore().get(globalMessage) || {}; return [text, line2].filter(Boolean).join(' ') }
+  window.drawingWithout = (ids) => new Promise((resolve) => { slatePng(slate, { without: new Set(ids), scale: 1 }, null, { onDrawing: resolve }) })
   // the boards saved anew while the page is open
   window.turnBoards = async (now) => { for (const [id, { workshop }] of Object.entries(now)) { saved[id] = { workshop }; live[id].update(workshop) }; hiddenSettled(slate); await new Promise((resolve) => setTimeout(resolve, 2500)) }
   return [...hiddenNotes(slate)].sort()
+}
+// a page with a credit under it: a ground of one color, with a bright drawing over a third of its lower edge. → the band's color, and the ground's
+window.bandBy = async (ground, drawing) => {
+  const canvas = Object.assign(document.createElement('canvas'), { width: 1600, height: 900 }), ink = canvas.getContext('2d', { willReadFrequently: true })
+  ink.fillStyle = ground; ink.fillRect(0, 0, 1600, 900); ink.fillStyle = drawing; ink.fillRect(500, 700, 530, 200)
+  const drawn = new Uint8Array(await (await new Promise((resolve) => canvas.toBlob(resolve))).arrayBuffer()), { png } = await creditedPage(drawn, 'Pictures: Dusk, Lucja. CC BY 4.0', { size: [960, 540] })
+  ink.drawImage(await createImageBitmap(new Blob([png])), 0, 0)
+  return [[2, 300], [800, 2]].map(([x, y]) => [...ink.getImageData(x, y, 1, 1).data.slice(0, 3)])
 }
 // somebody follows a live talk on that slate: deck, as slates.presentationState gives it to them (useLivePresentation.jsx)
 window.follow = async ({ deck, step }) => {

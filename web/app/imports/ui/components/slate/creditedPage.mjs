@@ -11,15 +11,16 @@ export const sourcesOf = (step) => stepCredit(step?.credits)
 const LETTERS = 0.02
 const ROW = 1.3
 
-// The middle color of the picture's edge: the page goes on in it around the smaller picture.
+// The color most of the picture's edge has: the page goes on in it around the smaller picture. (A star or a note at the edge is not in it:
+// their mean was a shade off a dark ground, a band to see.)
 function edgeColor(ink, width, height) {
-  const sum = [0, 0, 0]
+  const counts = [0, 1, 2].map(() => new Uint32Array(256))
   let count = 0
   for (const [x, y, w, h] of [[0, 0, width, 1], [0, height - 1, width, 1], [0, 0, 1, height], [width - 1, 0, 1, height]]) {
     const { data } = ink.getImageData(x, y, w, h)
-    for (let i = 0; i < data.length; i += 4) { sum[0] += data[i]; sum[1] += data[i + 1]; sum[2] += data[i + 2]; count += 1 }
+    for (let i = 0; i < data.length; i += 4) { counts[0][data[i]] += 1; counts[1][data[i + 1]] += 1; counts[2][data[i + 2]] += 1; count += 1 }
   }
-  return sum.map((part) => Math.round(part / count))
+  return counts.map((of) => { let at = 0; for (let seen = of[0]; seen * 2 < count; seen += of[at]) at += 1; return at })
 }
 const channel = (value) => { const part = value / 255; return part <= 0.03928 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4 }
 /** Black or white letters, whichever is read better on this color. */
