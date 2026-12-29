@@ -271,6 +271,9 @@ test('on a phone on its side the slate stays readable, with the panel beside it 
   for (const [width, height] of [[844, 390], [932, 430], [667, 375], [800, 500]]) {
     const { low, stage, bar, panel, total, strip, tools, tiny } = sceneLayout({ width, height }), at = `${width}x${height}`
     assert.deepEqual([low, total, strip, tools, tiny], [true, null, null, null, true], at)
+    // (nor a video's shapes: one chosen before is seen again once the phone stands upright)
+    const tall = sceneLayout({ width, height }, { w: 432, h: 768 })
+    assert.equal(tall.shapes, null, at); assert.deepEqual(tall.stage, stage, at)
     // half of the screen's width, or all that is left beside the panel; before it was a third
     assert.ok(stage.width >= Math.min(width * 0.5, width - panel.width - 36), `${at}: ${stage.width} wide`)
     assert.ok(panel.height >= height - 104, `${at}: a panel ${panel.height} high`)
