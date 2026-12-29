@@ -1,12 +1,15 @@
 // What nobody needs before a slate's notes are drawn never shares the line with them: the page that says "did not load" (2 KB, a
-// request of its own) came before the board on a slow phone (2026-12-28).
+// request of its own) and the 3D switch (24 KB) came before the board on a slow phone (2026-12-28).
 // Run: node --test scripts/after-the-board.test.mjs
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test, { mock } from 'node:test'
 import { afterTheBoard } from '../web/app/imports/api/client/after-the-board.mjs'
+import { solidWanted } from '../web/app/imports/ui/components/solid/wanted.mjs'
+import { VIEW_EVENT } from '../web/app/imports/api/common/solids/view.mjs'
 
 const app = (path) => readFileSync(new URL('../web/app/imports/' + path, import.meta.url), 'utf8')
+const turn = () => new Promise((resolve) => { setImmediate(resolve) })
 
 /** A slate's page as its code comes: `canvas` its empty SVG, `nodes` what the slate holds, `drawn` a note on the screen. */
 function page({ path = '/canvas/abc', search = '' } = {}) {
@@ -60,4 +63,32 @@ test('the pages ask for it this way alone', () => {
   // and a page that stops before that asks for its words at once
   assert.match(guarded, /if \(PageStopped\) return\n\s+authShellLost\(\)\n\s+this\.bring\(\)/)
   assert.equal(guarded.match(/bringPageStopped\(\)/g).length, 2)
+})
+
+test('3D asked for before its switch is here comes at once and is not lost', async () => {
+  const waits = () => { const p = page(), said = { come: false, off: 0 }; let board; solidWanted(p.win, (_win, run) => { board = run; return () => { said.off += 1 } }).then(() => { said.come = true }); return { ...p, said, board: () => board() } }
+  const key = { code: 'Digit3', shiftKey: true }
+  for (const [name, ask] of [['Shift+3', (p) => p.say('keydown', key)], ['Join in 3D, See it in 3D', (p) => p.say(VIEW_EVENT, { detail: '3d' })]]) {
+    const p = waits(); await turn()
+    assert.equal(p.said.come, false, name)
+    ask(p); await turn()
+    assert.deepEqual([p.said.come, p.said.off, p.win.location.search, p.on.size], [true, 1, '?view=3d', 0], name)
+  }
+  // what asks for no 3D leaves it where it is
+  for (const [name, type, event] of [['2D', VIEW_EVENT, { detail: '2d' }], ['a letter', 'keydown', { code: 'KeyA' }], ['typing #', 'keydown', { ...key, target: { closest: () => ({}) } }], ['a key somebody took', 'keydown', { ...key, defaultPrevented: true }]]) {
+    const p = waits(); p.say(type, event); await turn()
+    assert.deepEqual([p.said.come, p.win.location.search], [false, ''], name)
+    p.board(); await turn()
+    assert.deepEqual([p.said.come, p.win.location.search, p.on.size], [true, '', 0], `${name}, then the board`)
+  }
+  let asked = false
+  await solidWanted(page({ search: '?view=3d' }).win, () => { asked = true })
+  assert.equal(asked, false, 'a link that opens in 3D')
+})
+
+test('the canvas asks for the 3D switch this way alone, and holds nothing else of 3D', () => {
+  const canvas = app('ui/pages/Canvas.jsx')
+  assert.match(canvas, /^const SolidButton = lazy\(\(\) => solidWanted\(\)\.then\(\(\) => import\('\.\.\/components\/solid\/SolidButton'\)\)\)$/m)
+  assert.equal(canvas.match(/import\('\.\.\/components\/solid\/SolidButton'\)/g).length, 1)
+  assert.doesNotMatch(app('api/common/solids/view.mjs'), /^import /m)
 })

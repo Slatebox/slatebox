@@ -4,7 +4,7 @@
 // All the rest (SolidStage: the view, its engine, the cards) is fetched when a person first asks for 3D.
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { VIEW_EVENT, address3d, asks3d, viewKey } from '../../../api/common/solids/page.mjs'
+import { VIEW_EVENT, address3d, asks3d, typing, viewKey } from '../../../api/common/solids/view.mjs'
 import { lazy } from '../../common/guarded'
 import { engineBeside } from './beside.mjs'
 import './solid-button.css'
@@ -12,7 +12,6 @@ import './solid-button.css'
 const load = () => { engineBeside(); return import('./SolidStage') }
 const SolidStage = lazy(load)
 SolidStage.what = '3D'
-const typing = (el) => Boolean(el?.closest?.('input, textarea, select, [contenteditable=""], [contenteditable="true"], [role="dialog"], [role="menu"]'))
 const stop = (event) => event.stopPropagation()
 
 /** The zoom control the engine draws in the canvas, once it is there (it comes in a part of its own). */

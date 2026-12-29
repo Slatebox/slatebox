@@ -263,6 +263,7 @@ import SlateWelcome from '../components/SlateWelcome'
 import SeeWholeSlate from '../components/SeeWholeSlate'
 import { handsOver, makeAtom } from '../jotai/make.mjs'
 import SlateLoading from '../components/SlateLoading'
+import { solidWanted } from '../components/solid/wanted.mjs'
 import StartStalled from '../components/StartStalled'
 import EmbedOpening from '../components/EmbedOpening'
 import { LARGE_SLATE } from '../../api/client/largeSlate'
@@ -334,7 +335,7 @@ const viewEvents = new Set(['onZoom', 'onCanvasMove', 'onMouseMoved', 'onCursorM
   'onSlateChanged', 'onTakenBack'])
 
 // 2D | 3D in the zoom control, unless 3D is turned off (solids/flag.mjs); 3D itself comes when it is first asked for.
-const SolidButton = lazy(() => import('../components/solid/SolidButton'))
+const SolidButton = lazy(() => solidWanted().then(() => import('../components/solid/SolidButton')))
 SolidButton.what = '3D'
 // Mermaid's dialog (and the Mermaid code with it) loads only when someone opens it.
 const MermaidDialog = lazy(() => import('../components/slate/MermaidDialog'))

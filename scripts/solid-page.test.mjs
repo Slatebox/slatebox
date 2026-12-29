@@ -760,7 +760,7 @@ test('a camera that will not move does not keep anyone in 3D', async () => {
 test('the page holds the switch’s import and nothing else of 3D, and only where 3D is on', () => {
   const read = (path) => readFileSync(new URL('../web/app/imports/ui/' + path, import.meta.url), 'utf8')
   const canvasPage = read('pages/Canvas.jsx')
-  assert.match(canvasPage, /const SolidButton = lazy\(\(\) => import\('\.\.\/components\/solid\/SolidButton'\)\)\nSolidButton\.what = '3D'/)
+  assert.match(canvasPage, /const SolidButton = lazy\(\(\) => solidWanted\(\)\.then\(\(\) => import\('\.\.\/components\/solid\/SolidButton'\)\)\)\nSolidButton\.what = '3D'/)
   assert.match(canvasPage, /\{solidsHere\(\) && boardLoaded && [^\n]*\(\n\s*<React\.Suspense fallback=\{null\}>\n\s*<SolidButton /)
   const button = read('components/solid/SolidButton.jsx')
   assert.doesNotMatch(button, /from '(slateboxjs|\.\/SolidStage|\.\/here)/)

@@ -2,20 +2,7 @@
 // Pure: no canvas, no Meteor, no DOM. Lengths are slate units; `space` is { mmPerUnit, unit } as the engine's build has it.
 import { notePos } from 'slateboxjs/operations'
 
-/** Where the page asks for 3D and says it is in it: ?view=3d. */
-export const VIEW_PARAM = 'view'
-export const asks3d = (search) => new URLSearchParams(search || '').get(VIEW_PARAM) === '3d'
-/** The same address with ?view=3d put on it or taken off. */
-export function address3d(href, on) {
-  const url = new URL(href)
-  if (on) url.searchParams.set(VIEW_PARAM, '3d')
-  else url.searchParams.delete(VIEW_PARAM)
-  return url.pathname + url.search + url.hash
-}
-/** Anything on the page that opens 3D says so with this (a note's 3D panel, "Join in 3D", Ask Slatebox). detail: '3d' or '2d'. */
-export const VIEW_EVENT = 'slatebox:solid-view'
-
-export { viewKey } from './keys.mjs'
+export * from './view.mjs'
 
 // ── Changes ─────────────────────────────────────────────────────────────────────────────────────
 
