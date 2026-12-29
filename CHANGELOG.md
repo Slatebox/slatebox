@@ -20,6 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A photo your agent suggested goes when its slate does.** Delete a slate for good and the photo is removed after three days, like the
+  slate's other pictures. Before, it could take up to eight.
+
 ### Security
 
 - Security fixes: update as soon as you can.

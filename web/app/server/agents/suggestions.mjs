@@ -381,7 +381,7 @@ export function waitingActions(actions = []) {
  * slate (presence.identify). applyPlan(principal, slate, plan, message, attribution): saves engine
  * operations through the edit path and answers { revision }. findName(userId): a person's first name.
  * presenceOwners(slateId): [{ agentId, ownerId }] of the agents working on the slate now (presence),
- * so an agent that has not suggested anything yet still has a known owner. release(keys, { notBefore }):
+ * so an agent that has not suggested anything yet still has a known owner. release(keys, { notBefore, suggestedOn }):
  * the files the store stops naming, removed once the grace period and notBefore have passed and
  * nothing names them (upload-removal.mjs released); it never fails a suggestion.
  */
@@ -416,7 +416,7 @@ export function createSuggestionStore({
     if (!keys.size) return
     const expires = new Date(action.expiresAt ?? at()).getTime()
     try {
-      await release([...keys], { notBefore: (Number.isFinite(expires) ? expires : at().getTime()) + EXPIRY_SLACK_MS })
+      await release([...keys], { notBefore: (Number.isFinite(expires) ? expires : at().getTime()) + EXPIRY_SLACK_MS, suggestedOn: action.slateId })
     } catch {
       // never fails the caller
     }

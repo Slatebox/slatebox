@@ -42,6 +42,9 @@ export default [
   ['deletedSlates', { deletedAt: 1 }, { expireAfterSeconds: DELETED_SLATE_TTL_SECONDS }],
   // uploads waiting to be removed, by when they are due
   ['uploadRemovals', { dueAt: 1 }],
+  // what agents suggested, by the slate (it goes with it) and by the file
+  ['uploadRemovals', { suggestedOn: 1, key: 1 }, { sparse: true }],
+  ['uploadRemovals', { key: 1 }],
   // the upload-removal check (common/file-keys.mjs): the keys each document names, multikey. These are the collections
   // that hold pictures today; any other collection the check reads gets the same index the first time it is read.
   ...FILE_KEY_COLLECTIONS.map((name) => [name, { fileKeys: 1 }]),

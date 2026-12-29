@@ -71,6 +71,8 @@ function memoryQueue() {
     async done(item) { if (rows.get(item._id)?.dueAt === item.dueAt) rows.delete(item._id); },
     async later(item, change) { const row = rows.get(item._id); if (row?.dueAt === item.dueAt) Object.assign(row, change); },
     async waiting(keys) { return new Set(keys.filter((key) => rows.has(`file:${key}`))); },
+    async suggested(keys) { return new Set([...rows.values()].filter((row) => row.suggestedOn && keys.includes(row.key)).map((row) => row.key)); },
+    async sooner(slateIds, dueAt) { for (const row of rows.values()) if (slateIds.includes(row.suggestedOn)) row.dueAt = Math.min(row.dueAt, dueAt); },
   };
 }
 
@@ -390,6 +392,68 @@ test("a slate deleted for good never shortens the wait its picture has for anoth
   w.clock.t += 2 * GRACE_MS;
   await w.removal.sweep();
   assert.ok(w.bucket.objects.has(k), "the suggestion has not expired");
+});
+
+test("a photo suggested on a slate that is deleted for good goes with its other pictures: the earlier of the two dates, never a later one", async () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  for (const [age, goes] of [[0, 3], [2, 3], [7, 1]]) {
+    const k = key(ALICE, 4);
+    const w = world({ bucketKeys: [k] });
+    // suggested `age` days before the slate goes: due a day after the suggestion's seven
+    await w.removal.released([k], { notBefore: w.clock.t + 8 * DAY, suggestedOn: "s1" });
+    w.clock.t += age * DAY;
+    await w.removal.gone([k], ["s1"]);
+    w.clock.t += goes * DAY - 1;
+    await w.removal.sweep();
+    assert.ok(w.bucket.objects.has(k), `${age} days old: not before`);
+    w.clock.t += 1;
+    await w.removal.sweep();
+    assert.equal(w.bucket.objects.has(k), false, `${age} days old: goes ${goes} days later`);
+    w.clock.t += 9 * DAY;
+    await w.removal.sweep();
+    assert.equal(w.queue.rows.size, 0);
+  }
+});
+
+test("a photo suggested on a slate deleted for good stays while anything else names it or waits for it", async () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const k = key(ALICE, 4);
+  const suggested = async (docs) => {
+    const w = world({ bucketKeys: [k], docs });
+    await w.removal.released([k], { notBefore: w.clock.t + 8 * DAY, suggestedOn: "s1" });
+    return w;
+  };
+  // a note on another slate
+  const shown = await suggested({ slates: [{ _id: "s2", nodes: [photoNote("a", k)] }] });
+  await shown.removal.gone([k], ["s1"]);
+  shown.clock.t += 30 * DAY;
+  await shown.removal.sweep();
+  assert.ok(shown.bucket.objects.has(k));
+  // taken off another slate a moment ago: it can be undone for a week
+  const undo = await suggested();
+  await undo.removal.released([k]);
+  await undo.removal.gone([k], ["s1"]);
+  undo.clock.t += GRACE_MS - 1;
+  await undo.removal.sweep();
+  assert.ok(undo.bucket.objects.has(k), "its own wait goes on");
+  undo.clock.t += 1;
+  await undo.removal.sweep();
+  assert.equal(undo.bucket.objects.has(k), false);
+  // suggested on another slate too
+  const twice = await suggested();
+  await twice.removal.released([k], { notBefore: twice.clock.t + 8 * DAY, suggestedOn: "s2" });
+  await twice.removal.gone([k], ["s1"]);
+  assert.equal(twice.queue.rows.get(`suggested:s2:${k}`).dueAt, twice.clock.t + 8 * DAY, "that slate's wait is its own");
+  // the note a person kept, taken off its slate later: the suggestion's date never cuts the week in which it can be undone
+  const kept = await suggested();
+  kept.clock.t += 7.5 * DAY;
+  await kept.removal.released([k]);
+  kept.clock.t += DAY;
+  await kept.removal.sweep();
+  assert.ok(kept.bucket.objects.has(k), "still to be undone");
+  kept.clock.t += GRACE_MS;
+  await kept.removal.sweep();
+  assert.equal(kept.bucket.objects.has(k), false);
 });
 
 test("a slate deleted for good: when the queue or the check does not answer, nothing goes", async () => {
@@ -936,7 +1000,7 @@ test("every path that deletes slates removes their suggestions first", () => {
   assert.doesNotMatch(app("server/removal-hooks.mjs"), /^import /m);
   assert.doesNotMatch(app("server/upload-removal.js"), /from '\.\/(?:actions|agents|methods)\//);
   assert.ok(glue.indexOf("await removalHooks.slatesRemoved(ids)") > 0 && glue.indexOf("await removalHooks.slatesRemoved(ids)") < glue.indexOf("return removeSuggestionsOn("));
-  assert.match(glue, /return removeSuggestionsOn\(ids, \{ suggestions: AgentSuggestions\.rawCollection\(\), controls: controls\(\), release: releaseUploads \}\)/);
+  assert.match(glue, /return removeSuggestionsOn\(ids, \{ suggestions: AgentSuggestions\.rawCollection\(\), controls: controls\(\), release: \(keys\) => releaseSuggestedOn\(ids, keys\) \}\)/);
 });
 
 // Review 2026-11-28: a waiting photo suggestion was never on the slate, so deleting the slate

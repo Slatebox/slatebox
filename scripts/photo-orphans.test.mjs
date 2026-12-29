@@ -52,6 +52,9 @@ function memoryQueue() {
     },
     async done(item) { if (rows.get(item._id)?.dueAt === item.dueAt) rows.delete(item._id); },
     async later(item, change) { const row = rows.get(item._id); if (row?.dueAt === item.dueAt) Object.assign(row, change); },
+    async waiting(keys) { return new Set(keys.filter((key) => rows.has(`file:${key}`))); },
+    async suggested(keys) { return new Set([...rows.values()].filter((row) => row.suggestedOn && keys.includes(row.key)).map((row) => row.key)); },
+    async sooner(slateIds, dueAt) { for (const row of rows.values()) if (slateIds.includes(row.suggestedOn)) row.dueAt = Math.min(row.dueAt, dueAt); },
   };
 }
 
@@ -159,6 +162,7 @@ test("a photo nobody keeps or discards goes when its suggestion expires", async 
   const start = w.clock.t;
   const { key } = await suggestPhoto(w);
   assert.deepEqual(w.released.map((r) => r.keys), [[key]], "queued as it is suggested");
+  assert.equal(w.released[0].options.suggestedOn, w.slate("demo")._id, "for that slate, whose end is the end of this wait");
   // the suggestion still waits: its file is never removed while it does
   await at(w, start + KEEP_MS - 1);
   assert.ok(w.stored.has(key));
@@ -378,7 +382,7 @@ test("a run after one that hit the limit queues the next orphans, not the same o
 
 test("the app's sweep reads the removal queue for what already waits", () => {
   const glue = app("server/upload-removal.js");
-  assert.match(glue, /queued: queuedFiles,/);
+  assert.match(glue, /queued: async \(keys\) => new Set\(\[\.\.\.await queuedFiles\(keys\), \.\.\.await suggestedFiles\(keys\)\]\),/);
   assert.match(glue, /queueRows\(\)\.find\(\{ _id: \{ \$in: ids \} \}/);
 });
 

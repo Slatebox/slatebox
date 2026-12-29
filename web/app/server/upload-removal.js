@@ -75,6 +75,8 @@ const queue = {
   done: (item) => queueRows().deleteOne({ _id: item._id, dueAt: item.dueAt }),
   later: (item, { dueAt, attempts, failure }) => queueRows().updateOne({ _id: item._id, dueAt: item.dueAt }, { $set: { dueAt, attempts, failure } }),
   waiting: queuedFiles,
+  suggested: suggestedFiles,
+  sooner: (slateIds, dueAt) => queueRows().updateMany({ suggestedOn: { $in: slateIds } }, { $min: { dueAt } }),
 }
 
 const log = (message, details) => console.log(`[upload-removal] ${message}`, details)
@@ -112,11 +114,14 @@ function sweepSoon() {
   return running
 }
 
-/** Files a save, a deleted slate or a suggestion stopped using (notBefore: not checked before then). Never throws. */
+/** Files a save or a suggestion stopped using (notBefore: not checked before then; suggestedOn: the suggestion's slate). Never throws. */
 export function releaseUploads(keys, options) {
   if (!keys?.length) return Promise.resolve()
   return uploadRemoval.released(keys, options).catch((error) => log('could not queue released uploads', { name: error?.name }))
 }
+
+/** The files the suggestions on these slates name, as the slates are deleted for good and the suggestions with them. Never throws. */
+export const releaseSuggestedOn = (slateIds, keys) => uploadRemoval.gone(keys, slateIds).catch((error) => log('could not queue suggested uploads', { name: error?.name }))
 
 /**
  * One file a person took away on purpose (a photo added by link): gone at once, the CDN's copy too, when nothing names it.
@@ -201,13 +206,23 @@ async function queuedFiles(keys) {
   return found
 }
 
+// Which of these files wait on the queue now because an agent suggested them on some slate.
+async function suggestedFiles(keys) {
+  const found = new Set()
+  for (let i = 0; i < keys.length; i += 1000) {
+    // eslint-disable-next-line no-await-in-loop -- one page after another keeps each query small
+    await queueRows().find({ key: { $in: keys.slice(i, i + 1000) }, suggestedOn: { $exists: true } }, { projection: { key: 1 } }).forEach((row) => { found.add(row.key) })
+  }
+  return found
+}
+
 // The orphan sweep reads every day folder from the first upload day, unless asked to start later.
 const FIRST_UPLOAD_DAY = Date.UTC(2015, 0, 1)
 const orphanSweep = createOrphanSweep({
   listFolder: listUploadFolder,
   isUsed: fileKeyReferences.isUsed,
   release: (keys) => uploadRemoval.released(keys),
-  queued: queuedFiles,
+  queued: async (keys) => new Set([...await queuedFiles(keys), ...await suggestedFiles(keys)]),
   dateFolder,
   log,
 })

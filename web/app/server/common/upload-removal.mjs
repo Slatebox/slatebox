@@ -15,11 +15,13 @@
 //     3 days), a library item or an open suggestion that still names the file keeps it;
 //   - a slate is deleted for good: its files are looked at after three days (GONE_MS), as nothing brings that
 //     slate back. What anything still names is looked at again after the grace period, and a file that
-//     waits for another reason (the two above and below) keeps that wait;
+//     waits for another reason (a note deleted elsewhere, a suggestion on another slate) keeps that wait;
 //   - an agent suggests a photo (server/agents/suggestions.mjs): its file is queued as the suggestion
 //     is made, due a day after the suggestion expires, and again when a person discards it. Kept, it
 //     is a note on the slate, which keeps it; discarded, withdrawn or left to expire, nothing names it
-//     by then and it is removed.
+//     by then and it is removed. That wait is the slate's (a row of its own, suggestedOn): when the slate
+//     is deleted for good its suggestions go with it, and the file is due after the same three days as the
+//     slate's other pictures, or on its own date when that comes first. In the trash nothing changes.
 //
 // The orphan sweep (createOrphanSweep) finds photos stored before the suggestion path queued them:
 // it lists the stored photos, keeps every one a document names, and only reports the rest unless
@@ -256,8 +258,10 @@ export async function referencedKeys(documents, keys) {
 /**
  * @param {object} deps
  * @param deps.queue   { put(item), putFiles(items)?, claim({ at, limit, leaseMs }) -> items, done(item), later(item, { dueAt, attempts, failure }),
- *                     waiting(keys) -> Set of those released() queued that are still on the queue }
- *                     An item: { _id, kind: 'file' | 'account', gone?, key?, userId?, since?, dueAt, attempts }.
+ *                     waiting(keys) -> Set of those released() queued that are still on the queue,
+ *                     suggested(keys) -> Set of those still on it because they were suggested on some slate,
+ *                     sooner(slateIds, dueAt): what was suggested on these slates is due then, or earlier as it was }
+ *                     An item: { _id, kind: 'file' | 'account', gone?, suggestedOn?, key?, userId?, since?, dueAt, attempts }.
  *                     put of a file already queued keeps the later of the two waits, so a release
  *                     never brings a check before a suggestion that names the file has expired.
  *                     putFiles: put for many files at once, in one write.
@@ -278,12 +282,14 @@ export function createUploadRemoval({ queue, files, isUsed, ready = async () => 
   /**
    * Files a save, a deleted slate or a suggestion stopped using (or will): removed after the grace
    * period, and not before notBefore (a suggestion's expiry), if nothing names them then.
+   * suggestedOn: the slate they were suggested on, when that is the reason. A row of its own, so that wait can end with
+   * the slate (gone) and no other wait does.
    */
-  async function released(keys, { notBefore = 0 } = {}) {
+  async function released(keys, { notBefore = 0, suggestedOn = null } = {}) {
     const at = now()
     const dueAt = Math.max(at + graceMs, Number.isFinite(notBefore) ? notBefore : 0)
     // Released again: the grace period starts again (the queue keeps the later wait).
-    await putAll([...new Set(keys)].map((key) => ({ _id: `file:${key}`, kind: 'file', key, dueAt, attempts: 0 })))
+    await putAll([...new Set(keys)].map((key) => ({ ...(suggestedOn ? { _id: `suggested:${suggestedOn}:${key}`, suggestedOn } : { _id: `file:${key}` }), kind: 'file', key, dueAt, attempts: 0 })))
   }
 
   async function putAll(items) {
@@ -291,11 +297,15 @@ export function createUploadRemoval({ queue, files, isUsed, ready = async () => 
     else await Promise.all(items.map((item) => queue.put(item)))
   }
 
-  /** The files of slates deleted for good: removed after GONE_MS, if nothing names them then and they wait for nothing else. */
-  async function gone(keys) {
+  /**
+   * The files of slates deleted for good: removed after GONE_MS, if nothing names them then and they wait for nothing else.
+   * slateIds: those slates, when their suggestions go now too: what was suggested there waits no longer than that.
+   */
+  async function gone(keys, slateIds = []) {
     const dueAt = now() + GONE_MS
     // (a row of their own, so the wait of a file released for another reason is neither shortened nor started again)
     await putAll([...new Set(keys)].map((key) => ({ _id: `gone:${key}`, kind: 'file', gone: true, key, dueAt, attempts: 0 })))
+    if (slateIds.length) await queue.sooner(slateIds, dueAt)
   }
 
   /** An account was removed: its uploads are removed on the next run (run it at once with sweep()). */
@@ -342,12 +352,13 @@ export function createUploadRemoval({ queue, files, isUsed, ready = async () => 
     log('account uploads removed', { removed: removed.length, kept: kept.length })
   }
 
-  // waiting: the files that were released for another reason too, and wait for that.
-  async function runFiles(items, used, waiting) {
+  // waiting: the files that were released for another reason too, and wait for that. suggested: those that wait for a
+  // suggestion (one of those is the last to go: it waits for a release, never for another suggestion).
+  async function runFiles(items, used, waiting, suggested) {
     const removed = []
     for (const item of items) {
       try {
-        const keeps = used.has(item.key) || (item.gone && waiting.has(item.key))
+        const keeps = used.has(item.key) || ((item.gone || item.suggestedOn) && waiting.has(item.key)) || (item.gone && suggested.has(item.key))
         if (!keeps && (await files.remove(item.key)) !== false) removed.push(item.key)
         // Still named somewhere: kept. A later save or deletion that releases it queues it again. After a slate deleted
         // for good it may be another slate's version alone, which no save releases: looked at once more, as before.
@@ -390,11 +401,14 @@ export function createUploadRemoval({ queue, files, isUsed, ready = async () => 
     for (const { keys } of accounts) keys.forEach((key) => asked.add(key))
     let used
     let waiting = new Set()
+    let suggested = new Set()
     try {
       used = asked.size ? await isUsed(asked) : new Set()
       // (asked after the check: a save that takes a file off a slate queues it right after its write)
       const goneKeys = fileItems.filter((item) => item.gone).map((item) => item.key)
-      if (goneKeys.length) waiting = await queue.waiting(goneKeys)
+      const otherKeys = fileItems.filter((item) => item.gone || item.suggestedOn).map((item) => item.key)
+      if (otherKeys.length) waiting = await queue.waiting(otherKeys)
+      if (goneKeys.length) suggested = await queue.suggested(goneKeys)
     } catch (error) {
       // The reference check itself failed: every item waits and is tried again.
       for (const { item } of accounts) await failed(item, error)
@@ -410,7 +424,7 @@ export function createUploadRemoval({ queue, files, isUsed, ready = async () => 
     }
     if (fileItems.length) {
       try {
-        await runFiles(fileItems, used, waiting)
+        await runFiles(fileItems, used, waiting, suggested)
       } catch (error) {
         for (const item of fileItems) await failed(item, error)
       }

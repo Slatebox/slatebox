@@ -312,6 +312,48 @@ test('each slate has one entry in the activity log, also when a step had to run 
   assert.equal(await db.comments.countDocuments({}), 0)
 })
 
+test('a photo an agent suggested goes three days after its slate is deleted for good, by hand, by the clock and with the account; in the trash nothing changes', async () => {
+  const { removeSuggestionsOfSlates } = await import(`${app}/agents/suggestions-removal.js`)
+  const { deleteSlatesForGood } = await import(`${app}/deleted-slates/meteor.js`)
+  const { releaseUploads, releaseUploadsOfSlates } = await import(`${app}/upload-removal.js`)
+  const DAY = 86_400_000, key = (n) => `2026/12/24/u_anaanaanaanaanaan_suggest000000000${n}.png`
+  // how long after `from` the queue lets go of a picture: when the last row that names it is due
+  const waits = async (n, from) => Math.round((Math.max(...(await db.uploadRemovals.find({ key: key(n) }).toArray()).map((row) => row.dueAt)) - from) / DAY * 10) / 10
+  const DOORS = {
+    'by hand': async (slate) => { await real.put(slate); await real.purgeAll(ana) },
+    'by the clock': async (slate) => {
+      await real.put(slate)
+      assert.equal(await waits(1, Date.now()), 8, 'in the trash: as before')
+      assert.equal(await db.agentSuggestions.countDocuments({}), 1, 'in the trash: the suggestion waits')
+      await db.slateTrash.updateMany({}, { $set: { purgeAt: new Date(Date.now() - 1000) } })
+      await real.sweep()
+    },
+    'account, team, class': async (slate) => {
+      await releaseUploadsOfSlates({ _id: slate._id })
+      await removeSuggestionsOfSlates({ _id: slate._id })
+      await deleteSlatesForGood({ _id: slate._id })
+    },
+  }
+  for (const [door, press] of Object.entries(DOORS)) {
+    meteor.resetDb()
+    await db.users.insertOne({ _id: 'ana', teams: [], profile: { firstName: 'Ana' } })
+    const slate = { _id: 'sug', shareId: 'sug-share', userId: 'ana', options: { name: 'S' }, nodes: [] }
+    await db.slates.insertOne(slate)
+    const from = Date.now()
+    await db.agentSuggestions.insertOne({ _id: 'act', slateId: 'sug', expiresAt: new Date(from + 7 * DAY), items: [{ id: 'i', kind: 'add', state: 'pending', node: { options: { id: 'n', image: `/files/${key(1)}` } } }] })
+    // as the suggestion was made (agents/suggestions.mjs holdFiles), here and on a slate that stays
+    await releaseUploads([key(1)], { notBefore: from + 8 * DAY, suggestedOn: 'sug' })
+    await releaseUploads([key(2)], { notBefore: from + 8 * DAY, suggestedOn: 'stays' })
+    // and one with a reason of its own: somebody took it off another slate
+    await releaseUploads([key(3)], { notBefore: from + 8 * DAY, suggestedOn: 'sug' })
+    await releaseUploads([key(3)])
+    await press(slate)
+    assert.equal(await db.agentSuggestions.countDocuments({}), 0, `${door}: the suggestion goes with the slate`)
+    assert.equal(await db.slates.countDocuments({}) + await db.slateTrash.countDocuments({}), 0, `${door}: the slate is gone`)
+    assert.deepEqual([await waits(1, from), await waits(2, from), await waits(3, from)], [3, 8, 7], door)
+  }
+})
+
 test('the slates\' pictures are queued together before their rows go; when they can\'t be, the slate stays to be tried again', async () => {
   meteor.resetDb()
   await db.users.insertOne({ _id: 'ana', teams: [], profile: { firstName: 'Ana' } })

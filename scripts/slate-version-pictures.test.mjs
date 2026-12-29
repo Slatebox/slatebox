@@ -48,6 +48,8 @@ test('a picture and the versions that show it', { skip: await mongoUnavailable()
         done: (item) => rows.deleteOne({ _id: item._id, dueAt: item.dueAt }),
         later: (item, change) => rows.updateOne({ _id: item._id }, { $set: change }),
         waiting: async (keys) => new Set((await rows.find({ _id: { $in: keys.map((key) => `file:${key}`) } }).toArray()).map((row) => row.key)),
+        suggested: async (keys) => new Set((await rows.find({ key: { $in: keys }, suggestedOn: { $exists: true } }).toArray()).map((row) => row.key)),
+        sooner: (slateIds, dueAt) => rows.updateMany({ suggestedOn: { $in: slateIds } }, { $min: { dueAt } }),
       },
     })
     const given = { snapshots: at('slateSnapshots'), slates: at('slates'), now, onError: (error) => { throw error } }
