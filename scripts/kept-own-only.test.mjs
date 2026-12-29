@@ -1666,6 +1666,21 @@ test('a question about a teammate\'s words leaves by itself; this person\'s own 
   assert.deepEqual([twice.shown.text, twice.line], [line.text, []], 'the same line said twice is one')
   asks.stop()
 })
+test('a question names its notes, and to keep what somebody else wrote it can say what that is', () => {
+  const asks = asksToStay()
+  const of = question()
+  const asked = (ids, now) => { const one = of('mine', true, ids, false, { now }); one.onClose(); return [one.ids, one.line2, one.under] }
+  assert.deepEqual(asked(['b'], ['Ben\n wrote']), [['b'], 'You wrote: “mine”', 'They wrote: “Ben wrote”'])
+  assert.deepEqual(asked(['b', 'c'], ['Ben', 'Cy']), [['b', 'c'], 'You wrote: “mine” and 1 more', 'They wrote: “Ben” and 1 more'])
+  assert.equal(asked(['b'], [' '])[2], 'They emptied the note.')
+  // (the note is gone: nothing stands there)
+  assert.equal(asked(['b'], [])[2], undefined)
+  // their words went, and this person's are what is kept: they know them
+  const theirs = of('Ben', false, ['b'], true, { now: ['mine'] })
+  assert.deepEqual([theirs.ids, theirs.under], [['b'], undefined])
+  theirs.onClose()
+  asks.stop()
+})
 test('a note written over again before the first question is answered: one notice with both texts, oldest first, each to put back or copy by itself', async () => {
   const asks = asksToStay()
   const list = () => null
@@ -1768,6 +1783,7 @@ for (const [who, overKept, stays, guest] of [['a guest\'s, which nobody finds in
       assert.deepEqual(replacedOnes(page), [[{ b: 'Ben' }]])
       const notice = unsavedNotice('replaced', { key: page.key, ...page.questions.at(-1) })
       assert.deepEqual([notice.leaves === undefined, asks.now(), heldIn(store)], [stays, stays, stored ? [[false, ['b Ben']]] : []])
+      assert.deepEqual([notice.ids, page.questions.at(-1).now], [['b'], ['mine']])
       await page.close()
       // the tab is loaded anew
       const next = await open({ key: page.key, slate: held })

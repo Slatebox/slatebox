@@ -1388,6 +1388,8 @@ export function saveUnsaved(key, { getSlate: pageSlate, save, look, askGone = nu
     // (a note that just went may be back at once: whoever deleted it had to wait, and it stays for these words)
     if (late || (mine && !again && getSlate() && gone(notes).length)) setTimeout(asks, BACK_MS); else asks()
   }
+  // what the notes of these words say now
+  const sayNow = (words) => { const here = notesHere(); return [...new Set(words.map(({ options }) => options.id))].filter((id) => here.has(id)).map((id) => here.get(id).options.text ?? '') }
   const ask = (slate, notes, mine, kept, again) => {
     const here = notesHere()
     const { own } = stateNow(key, slate)
@@ -1401,7 +1403,7 @@ export function saveUnsaved(key, { getSlate: pageSlate, save, look, askGone = nu
     if (mine) sayOffered(slate, asks.map(note => [note.options.id, saidOf(note)]))
     const question = questionOf(key, asks, mine, kept)
     if (mine && askGone && Meteor.userId()) question.done = (texts) => { if (texts.length) askGone({ said: texts.map(({ note: { options: { id, text } } }) => [id, printOf(text)]) })?.catch?.(() => {}) }
-    const say = (words) => tell('replaced', [], { ...question.now(), question, went: gone(words).length === words.length, use: (some = words, atOnce = false) => {
+    const say = (words) => tell('replaced', [], { ...question.now(), question, now: sayNow(words), went: gone(words).length === words.length, use: (some = words, atOnce = false) => {
       if (atOnce && !mayWrite()) return false
       some.forEach(({ options: { id, text } }) => { slate.saidAgain?.(id, text); if (mine) gaveWords(slate, id, text) })
       asTheyWere(some, undefined, () => hold(key, `waits ${Random.id()}`, some, mine))
@@ -1697,6 +1699,8 @@ function questionOf(key, notes, mine, kept) {
   return question
 }
 const copied = async (text) => { try { await navigator.clipboard.writeText(text); return true } catch { return false } }
+// `ids`: the notice stands clear of these notes. `under`: what this person is asked to keep, for where it cannot (common/clearOfNotes.mjs).
+const underIt = ([first, ...more]) => (String(first).trim() ? `They wrote: ${saidIn(first)}${more.length ? ` and ${more.length} more` : ''}` : 'They emptied the note.')
 const replacedNotice = ({ notes, mine, inVersions, went, use, question, list, show }) => {
   const text = mine ? `Someone ${went ? 'just deleted a note you were writing in' : 'was writing in the same note, and their words replaced yours'}.` : `Someone had just written in ${went ? 'a note you deleted' : 'the same note, and your words replaced theirs'}.`
   const wrote = `${mine ? 'You' : 'They'} wrote:`
@@ -1739,7 +1743,7 @@ const PART_LEFT = Object.freeze({
  * a download, and it stays until it is answered. `access`: what the person may still do, for 'ended'. `why`: 'gone' when a
  * slate cannot be opened. `on`: the open page it is about: one page's words are not settled by another's. `show`: shows another of these; `open(shareId)`: goes to a slate.
  */
-export function unsavedNotice(what, { key, on = key, entries = [], why = null, kept = true, access = null, saved = false, first = false, broken = false, reason = '', writing = null, notKept = null, slate = null, about: whose = null, again = () => {}, show = () => {}, open = () => {}, values = [], notes = [], mine = false, inVersions = false, went = false, use = () => {}, question: given = null, list = null, putBack = null } = {}) {
+export function unsavedNotice(what, { key, on = key, entries = [], why = null, kept = true, access = null, saved = false, first = false, broken = false, reason = '', writing = null, notKept = null, slate = null, about: whose = null, again = () => {}, show = () => {}, open = () => {}, values = [], notes = [], mine = false, inVersions = false, went = false, use = () => {}, now = [], question: given = null, list = null, putBack = null } = {}) {
   // (words in a notice: ui/jotai/notices.mjs. To be able to edit again settles what was said when that ended: their notes are saved)
   const left = ownerLeft(placeOf(key))
   const holds = { holds: true, of: whoseWords(key), ...(left && { left }) }
@@ -1751,7 +1755,7 @@ export function unsavedNotice(what, { key, on = key, entries = [], why = null, k
     const said = replacedNotice({ ...question.now(), went, use, question, list, show })
     if (!said.leaves && !left && !notTheirs(placeOf(key))) { offered.add(question.about); question.holds() } else offered.delete(question.about)
     askBeforeLeaving()
-    const notice = { visible: true, severity: 'info', stay: true, ...holds, ...said, about: question.about, onClose: question.over }
+    const notice = { visible: true, severity: 'info', stay: true, ...holds, ...said, ids: [...new Set(question.now().notes.map(({ options }) => options.id))], ...(mine && now.length && { under: underIt(now) }), about: question.about, onClose: question.over }
     said.again = () => { offered.add(question.about); question.holds(); askBeforeLeaving(); return { ...notice, line2: 'Your browser did not let Slatebox copy. Copy them one by one.' } }
     return notice
   }

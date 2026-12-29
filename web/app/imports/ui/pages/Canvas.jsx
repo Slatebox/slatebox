@@ -29,7 +29,7 @@ import { followNotes, hearing } from '../../api/common/came-back.mjs'
 import { flushLeave, watchLeave } from '../../api/client/leaveSave'
 import { SLATE_CLOSED, takenDown } from '../../api/common/slate-closed.mjs'
 import { hiddenNotes } from '../common/hiddenNotes.mjs'
-import { clearOfNotes } from '../common/clearOfNotes.mjs'
+import { placed } from '../common/clearOfNotes.mjs'
 import { readsPlaces } from '../common/quietPlaces.mjs'
 import { getOpenPage } from '../../api/client/offlineDevice'
 import useKeptElsewhere from '../common/useKeptElsewhere'
@@ -1973,7 +1973,7 @@ export default function Canvas() {
   // What did not reach the server is saved as soon as it can be, for as long as the page is open.
   // what they had selected comes back with their right to edit (onBack)
   const selection = React.useRef(keptSelection())
-  const noticeWays = { list: ReplacedList, show: setGlobalMessage, open: (shareId) => history(`/canvas/${shareId}`) }
+  const noticeWays = { list: ReplacedList, show: (notice) => setGlobalMessage(placed(notice)), open: (shareId) => history(`/canvas/${shareId}`) }
   // Which restored version this browser has shown of the slate; one put back while it was not open is said (restoredAway.mjs).
   const shownRestores = async (ask = null, gone = undefined) => {
     const about = { storage: browserStorage('localStorage'), person: Meteor.userId(), slateId: id, marker: (slate.current?.v2 ?? slate.current)?.options?.collabBaseline }
@@ -1999,7 +1999,7 @@ export default function Canvas() {
     askGone: (answered = true) => Meteor.callAsync(CONSTANTS.methods.slates.open, fromHere({ shareId: id, wordsGone: answered })),
     mayWrite: () => !checkCopy.current && !accessLevel.current?.isReadOnly && !accessLevel.current?.isCommentOnly,
     // (`on`: this opening of the slate, whose words a later one does not settle)
-    tell: ((on) => (what, entries, more) => setGlobalMessage(unsavedNotice(what, { key: id, on, entries, ...more, ...noticeWays })))(`${id} ${Date.now()}`),
+    tell: ((on) => (what, entries, more) => setGlobalMessage(placed(unsavedNotice(what, { key: id, on, entries, ...more, ...noticeWays }))))(`${id} ${Date.now()}`),
     // someone who only viewed or commented: the server opens nothing for them now (or it is in the trash)
     onGone: (now) => {
       setHuddleEnabled(false)
@@ -2937,9 +2937,9 @@ export default function Canvas() {
   }, [phoneConnect, selectionFrame, onPhone, barEditable]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const tell = ({ detail }) => setGlobalMessage({ visible: true, text: detail, severity: 'warning', autoHide: 12000 })
-    const offer = ({ detail: { ids, ...message } }) => setGlobalMessage({ ...message, ids, at: clearOfNotes(ids), of: Meteor.user()?.isAnonymous ? null : Meteor.userId() })
+    const offer = ({ detail }) => setGlobalMessage(placed({ ...detail, of: Meteor.user()?.isAnonymous ? null : Meteor.userId() }))
     // (the phone's keyboard came or went)
-    const move = () => setGlobalMessage((now) => (now?.visible && now.ids ? { ...now, at: clearOfNotes(now.ids) } : now))
+    const move = () => setGlobalMessage(placed)
     const view = window.visualViewport
     view?.addEventListener('resize', move)
     window.addEventListener(DRAWING_LEFT, tell)

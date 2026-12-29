@@ -286,6 +286,8 @@ function AppWrapper() {
           ) : (
             ''
           )}
+          {/* (it covers the note it asks about: what stands there now) */}
+          {message.at?.covers && message.under && <><br />{message.under}</>}
           {message.Body && <message.Body notice={message} close={handleClose} />}
           {/* stay: its ways on in a row under the words, the first one first */}
           {message.stay && (

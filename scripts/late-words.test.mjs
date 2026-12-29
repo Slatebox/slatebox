@@ -306,6 +306,12 @@ test('the notice covers neither the note, nor the words being written, nor the k
   // beside a note at the top of a wide window
   assert.equal(noticePlace([note(20)], { width: 1440, height: 900, top: 0, bottom: 900 }), null)
   assert.deepEqual(noticePlace([{ left: 600, right: 800, top: 20, bottom: 100 }], { width: 1440, height: 900, top: 0, bottom: 900 }), { bottom: 8 })
+  // under the header, where it stands by itself, and not above that
+  assert.deepEqual(noticePlace([note(230, 40)], phone), { bottom: 8 })
+  // no free place: where it covers the least, and it says so
+  assert.deepEqual(noticePlace([note(100, 600)], phone), { bottom: 8, covers: true })
+  assert.deepEqual(noticePlace([note(200, 640)], phone), { covers: true })
+  assert.deepEqual(noticePlace([note(560, 100), note(720, 40)], { ...phone, top: 500, bottom: 844 }), { bottom: 8, covers: true })
 })
 
 test('a teammate\'s words saved from a third page prove nothing of what their writer had read: nobody\'s are left out for it', async (t) => {
