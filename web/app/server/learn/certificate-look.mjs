@@ -5,7 +5,7 @@
 import { EMBLEMS, emblemFor } from '../../imports/api/common/learn/badge-emblems.mjs'
 import { isFromRight } from '../common/letters.mjs'
 // (a name's and a title's every line goes the way the whole of it does: fromRight)
-import { fitLines, inkOf, leadOf, plainLine, shape, widthOf } from './certificate-type.mjs'
+import { fitLines, inkBoxes, inkOf, leadOf, plainLine, shape, widthOf } from './certificate-type.mjs'
 
 // ─── Colors ────────────────────────────────────────────────────────────
 
@@ -129,25 +129,57 @@ export function ribbonTails({ x, y, r, color }) {
   ]
 }
 
+// What stands in the round keeps 3.5 clear of its inner ring. An emblem's own lines keep within 46 of its middle, up where it stands.
+const ROOM = 1.98 * 70.25 - 3.5
+const EMBLEM_REACH = 46
+const NAME_SIZES = [34, 31, 28, 25, 22, 20, 18, 16]
+const ISSUER_SIZES = [15, 13, 11.5]
+/** How far from the middle of the badge the ink of its lines goes, each moved down by `by`. */
+function reachOf(lines) {
+  const corners = lines.flatMap(({ role, text, y, size, tracking = 0 }) => {
+    const half = widthOf(role, text, size, tracking) / 2
+    return inkBoxes(shape(role, text).runs, tracking).map(({ from, to, up, down }) => [Math.max(half - from * size, to * size - half), y - up * size - 200, y + down * size - 200])
+  })
+  return (by) => Math.max(0, ...corners.map(([x, high, low]) => Math.hypot(x, Math.max(Math.abs(high + by), Math.abs(low + by)))))
+}
+
+/** Emblem, name and issuer as one group in the middle of the round: the largest name that fits it, moved a little up or down where that is enough. */
+function badgeGroup(name, issuer) {
+  let best = null
+  const issuers = ISSUER_SIZES.map((_, i) => fitLines('strong', issuer, { width: 168, sizes: ISSUER_SIZES.slice(i), most: 1 }))
+  for (let i = 0; i < NAME_SIZES.length; i += 1) {
+    const set = fitLines('title', name, { width: 212, sizes: NAME_SIZES.slice(i), most: 3 })
+    i = NAME_SIZES.indexOf(set.size)
+    const step = set.size * leadOf('title', set.lines, 1.06)
+    const under = Math.max(32, inkOf(shape('title', set.lines.at(-1)).runs).down * set.size + 23)
+    const top = 200 - (96 + 20 + set.lines.length * step + under - 6) / 2
+    const first = top + 96 + 20 + set.size * 0.74
+    const names = set.lines.map((text, at) => ({ role: 'title', text, y: first + at * step, size: set.size }))
+    for (const from of issuers) {
+      const lines = [...names, { role: 'strong', text: from.lines[0], y: first + (set.lines.length - 1) * step + under, size: from.size, tracking: 0.04 }]
+      const reach = reachOf(lines)
+      for (let away = 0; away <= 32; away += 1) {
+        const by = away % 2 ? -(away + 1) / 2 : away / 2
+        const over = Math.max(reach(by), Math.abs(top + 48 + by - 200) + EMBLEM_REACH) - ROOM
+        if (!best || over < best.over) best = { over, top: top + by, lines: lines.map((one) => ({ ...one, y: one.y + by })) }
+        if (over <= 0) return best
+      }
+    }
+  }
+  return best
+}
+
 /** The round badge, 400 by 400: its rim, the course's emblem, its name, who issued it, and "Lapsed" across its foot once it has. */
 export function badgeLook({ name, title = '', projectId = '', color, issuer = 'Slatebox', expired = false } = {}) {
   const t = tones(color)
   const line = (role, text, y, size, paint, more) => ({ role, text, x: 200, y, size, color: paint, anchor: 'middle', ...more })
-  const set = fitLines('title', plainLine(name) || 'Course badge', { width: 212, sizes: [34, 31, 28, 25, 22, 20, 18, 16], most: 3 })
-  const step = set.size * leadOf('title', set.lines, 1.06)
-  // emblem, name and issuer stand as one group in the middle of the round
-  const under = Math.max(32, inkOf(shape('title', set.lines.at(-1)).runs).down * set.size + 23)
-  const tall = 96 + 20 + set.lines.length * step + under - 6
-  const top = 200 - tall / 2
-  const first = top + 96 + 20 + set.size * 0.74
-  const from = fitLines('strong', plainLine(issuer) || 'Slatebox', { width: 168, sizes: [15, 13, 11.5], most: 1 })
+  const { top, lines } = badgeGroup(plainLine(name) || 'Course badge', plainLine(issuer) || 'Slatebox')
   return {
     width: 400, height: 400, color: t.own,
     shapes: [
       ...medalRound({ x: 200, y: 200, r: 198, color }),
       ...emblemShapes(emblemFor({ title, badge: plainLine(name), projectId }), { x: 200, y: top + 48, size: 96, color: t.gold, weight: 5.4 }),
-      ...set.lines.map((text, i) => line('title', text, first + i * step, set.size, '#ffffff', { fromRight: isFromRight(name) })),
-      line('strong', from.lines[0], first + (set.lines.length - 1) * step + under, from.size, t.gold, { tracking: 0.04 }),
+      ...lines.map(({ role, text, y, size, tracking }) => (role === 'title' ? line(role, text, y, size, '#ffffff', { fromRight: isFromRight(name) }) : line(role, text, y, size, t.gold, { tracking }))),
       ...(expired ? [{ d: 'M137 346h126a17 17 0 0 1 0 34h-126a17 17 0 0 1 0-34Z', fill: '#7a4b00', stroke: '#ffffff', width: 2 }, line('strong', 'Lapsed', 369, 17, '#ffffff')] : []),
     ],
   }

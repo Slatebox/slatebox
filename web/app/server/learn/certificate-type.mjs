@@ -149,23 +149,26 @@ export function widthOf(role, text, size, tracking = 0) {
 const INK = [[/\p{Script=Arabic}/u, 1.3, 0.43], [/[\p{Script=Thai}\p{Script=Lao}]/u, 1.18, 0.46], [/\p{Script=Myanmar}/u, 1.03, 0.55], [/[\p{Script=Khmer}\p{Script=Bengali}\p{Script=Tamil}\p{Script=Telugu}\p{Script=Kannada}\p{Script=Malayalam}\p{Script=Gujarati}\p{Script=Gurmukhi}\p{Script=Sinhala}\p{Script=Devanagari}]/u, 1, 0.53], [/\p{Extended_Pictographic}/u, 0.93, 0.23]]
 const boxes = new WeakMap()
 const boxOf = (glyph) => { if (!boxes.has(glyph)) boxes.set(glyph, glyph.bbox); return boxes.get(glyph) }
-/** How far over and under its line the ink of shaped runs goes, em. */
-export function inkOf(runs) {
-  let [up, down] = [0, 0]
-  for (const run of runs) {
-    if (!run.face) {
-      up = Math.max(up, 0.9, ...INK.filter(([script]) => script.test(run.text)).map(([, over]) => over))
-      down = Math.max(down, 0.25, ...INK.filter(([script]) => script.test(run.text)).map(([, , under]) => under))
-      continue
-    }
-    const scale = 1 / run.face.font.unitsPerEm
-    for (const { glyph, y } of run.glyphs) {
-      const box = glyph && boxOf(glyph)
-      if (box && Number.isFinite(box.maxY)) { up = Math.max(up, box.maxY * scale + y); down = Math.max(down, -box.minY * scale - y) }
-    }
+/**
+ * The ink of shaped runs as boxes, em: { from, to } along the line, { up, down } over and under it. Letters no font here holds are one
+ * box. `tracking` (em) comes after each glyph, as shapesSvg draws it: Hindi has more glyphs than letters, so its lines end further on.
+ */
+export const inkBoxes = (runs, tracking = 0) => { let count = 0; return runs.flatMap((run) => {
+  if (!run.face) {
+    const own = INK.filter(([script]) => script.test(run.text))
+    const letters = lettersOf(run.text).length, from = run.x + count * tracking
+    count += letters
+    return [{ from, to: from + run.width + (letters - 1) * tracking, up: Math.max(0.9, ...own.map(([, over]) => over)), down: Math.max(0.25, ...own.map(([, , under]) => under)) }]
   }
-  return { up, down }
-}
+  const scale = 1 / run.face.font.unitsPerEm
+  return run.glyphs.flatMap(({ glyph, x: at, y }) => {
+    const box = glyph && boxOf(glyph), x = at + count * tracking
+    count += 1
+    return box && Number.isFinite(box.maxY) ? [{ from: x + box.minX * scale, to: x + box.maxX * scale, up: box.maxY * scale + y, down: -box.minY * scale - y }] : []
+  })
+}) }
+/** How far over and under its line the ink of shaped runs goes, em. */
+export const inkOf = (runs) => inkBoxes(runs).reduce((most, { up, down }) => ({ up: Math.max(most.up, up), down: Math.max(most.down, down) }), { up: 0, down: 0 })
 /** How far apart, in em, the lines of one text stand: as `usual`, or further where the ink of two would touch. */
 export const leadOf = (role, lines, usual) => lines.slice(1).reduce((most, line, i) => Math.max(most, inkOf(shape(role, lines[i]).runs).down + inkOf(shape(role, line).runs).up + 0.06), usual)
 

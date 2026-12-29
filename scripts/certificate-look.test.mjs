@@ -5,10 +5,11 @@
 //   - what a certificate claims is its record's: no more, and never a badge standard for a plain completion record
 //   - the files stay light, and the badge fits the limit its PNG is drawn under
 import assert from 'node:assert/strict'
+import { createRequire } from 'node:module'
 import { test } from 'node:test'
 import { badgeSvg, certificateLabel, certificatePdf, certificateSvg, paperFor, writtenDate } from '../web/app/server/learn/certificate-render.mjs'
 import { badgeLook, certificateLook, learnedOf, PAPERS } from '../web/app/server/learn/certificate-look.mjs'
-import { fitLines, inkOf, shape, widthOf } from '../web/app/server/learn/certificate-type.mjs'
+import { fitLines, inkBoxes, inkOf, leadOf, shape, widthOf } from '../web/app/server/learn/certificate-type.mjs'
 import { COURSE_EMBLEMS, EMBLEMS, emblemFor } from '../web/app/imports/api/common/learn/badge-emblems.mjs'
 import { LIBRARY_COURSES } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
 import { slateSvg } from '../web/app/server/attestations/render.mjs'
@@ -20,6 +21,8 @@ import { linesToSet } from '../web/app/server/common/set-text.mjs'
 import { renderSvgToPng } from '../web/app/server/common/render-svg.mjs'
 import { routesFor, world } from './learn-test-world.mjs'
 import { pdfWords } from './certificate-pdf-read.mjs'
+
+const sharp = createRequire(new URL('../web/app/package.json', import.meta.url))('sharp')
 
 const view = (more = {}) => ({
   kind: 'certificate', certificateId: '7Kq2mZx9Pb4RtW8cYd3LnFhs', learner: { name: 'Maya Okafor' },
@@ -234,6 +237,62 @@ test('a badge says its whole name in Khmer, and in Tamil and German words too lo
     for (const s of said) assert.ok(widthOf('title', s.text, s.size) <= 212, `${name}: ${s.size}`)
   }
   assert.ok(badgeLook({ name: 'ភាសាខ្មែរ' }).shapes.find((s) => s.role === 'title').size >= 28)
+})
+
+// The inner ring of the round lies 139 from its middle.
+const LONG_ISSUER = 'Westside Middle School, Department of Science and Technology'
+const BADGE_NAMES = ['Safety', 'Startup security decisions', 'Handling personal data at work', 'Handling personal data at work: GDPR and UK GDPR basics for teams', 'Datenschutzgrundverordnung', 'Основы защиты данных', 'Βασικές αρχές προστασίας δεδομένων', 'Bảo vệ dữ liệu cá nhân', 'डेटा सुरक्षा की मूल बातें', 'कार्यस्थल पर डेटा सुरक्षा और व्यक्तिगत जानकारी की मूल बातें सबके लिए']
+const SERVER_NAMES = ['データ保護の基本', '職場での個人データの取り扱いと AI Act 第4条の基本をチームで学ぶ入門コース', '数据保护基础', '개인정보 기초: AI Act', 'أساسيات حماية البيانات', 'أساسيات حماية البيانات الشخصية وأمن المعلومات في مكان العمل للمبتدئين', 'יסודות הגנת מידע', 'พื้นฐานความปลอดภัย', 'พื้นฐานความปลอดภัยของข้อมูลและการป้องกันข้อมูลส่วนบุคคลสำหรับผู้เริ่มต้น', 'កិច្ចការពារទិន្នន័យ', 'ကိုယ်ရေးအချက်အလက် ကာကွယ်ရေး', 'தகவல்பாதுகாப்பு', '🎓🎓🎓 🎓🎓🎓 🎓🎓🎓']
+
+test('emblem, name and issuer of a badge stand clear inside its ring, in every alphabet, with a long name and a long issuer', () => {
+  for (const name of [...BADGE_NAMES, ...SERVER_NAMES, ...LIBRARY_COURSES.map(({ course }) => course.badge.name)]) for (const issuer of ['Slatebox', 'Westside Middle School', LONG_ISSUER, name]) {
+    const look = badgeLook({ name, title: name, issuer })
+    const emblem = look.shapes.find((s) => s.scale === 0.96)
+    assert.ok(Math.abs(emblem.y + 48 - 200) + 46 < 136, `${name}, ${issuer}: the emblem`)
+    for (const s of words(look)) {
+      const wide = widthOf(s.role, s.text, s.size, s.tracking)
+      for (const { from, to, up, down } of inkBoxes(shape(s.role, s.text).runs, s.tracking)) for (const x of [from, to]) for (const y of [s.y - up * s.size, s.y + down * s.size]) {
+        assert.ok(Math.hypot(x * s.size - wide / 2, y - 200) < 136, `${name}, ${issuer}: ${s.text} at ${s.size}`)
+      }
+    }
+    assert.ok(words(look)[0].size >= 16)
+  }
+})
+
+test('the picture of a badge has nothing between its words or emblem and its ring', async () => {
+  // (an issuer in Hindi too: its line has more glyphs than letters, and is drawn wider for it)
+  const drawn = [...BADGE_NAMES.flatMap((name) => [LONG_ISSUER, name].map((issuer) => ({ name, title: name, issuer }))), ...LIBRARY_COURSES.map(({ course, slug }) => ({ name: course.badge.name, projectId: `lib:builtin-course-${slug}`, color: '#2b6cb0', expired: slug.length % 2 === 0 }))]
+  for (const one of drawn) {
+    const { png } = await renderSvgToPng(badgeSvg({ color: '#2b6cb0', ...one }), { density: 144 })
+    const { data, info } = await sharp(png).removeAlpha().raw().toBuffer({ resolveWithObject: true })
+    const k = info.width / 400
+    let [bright, seen] = [0, 0]
+    for (let turn = 0; turn < 3600; turn += 1) for (const r of [136.6, 137.2]) {
+      const a = (turn / 1800) * Math.PI, at = (Math.floor((200 + r * Math.sin(a)) * k) * info.width + Math.floor((200 + r * Math.cos(a)) * k)) * 3
+      seen += 1
+      if (Math.max(data[at], data[at + 1]) > 125) bright += 1
+    }
+    assert.equal(bright, 0, `${one.name}: ${bright} of ${seen} points beside the ring are not its ground`)
+  }
+})
+
+test('a badge whose name already stood clear is the badge it was, to the last point', () => {
+  // (how every badge was laid out before the ring was asked)
+  const before = ({ name, issuer = 'Slatebox' }) => {
+    const set = fitLines('title', name, { width: 212, sizes: [34, 31, 28, 25, 22, 20, 18, 16], most: 3 }), last = set.lines.length - 1
+    const step = set.size * leadOf('title', set.lines, 1.06), under = Math.max(32, inkOf(shape('title', set.lines[last]).runs).down * set.size + 23)
+    const top = 200 - (96 + 20 + set.lines.length * step + under - 6) / 2, first = top + 96 + 20 + set.size * 0.74
+    const from = fitLines('strong', issuer, { width: 168, sizes: [15, 13, 11.5], most: 1 })
+    return { emblem: top, lines: [...set.lines.map((text, i) => [text, 200, first + i * step, set.size]), [from.lines[0], 200, first + last * step + under, from.size]] }
+  }
+  const short = ['Safety', 'AI literacy', 'First week', 'Evals for LLM apps', 'データ保護', '数据保护基础', '개인정보 기초', 'יסודות הגנת מידע', 'أمن البيانات', 'सुरक्षा', 'ความปลอดภัย', 'Основы', 'Ασφάλεια', 'An toàn'].flatMap((name) => ['Slatebox', 'Studio', 'Ana Lee'].map((issuer) => ({ name, title: name, issuer })))
+  const ours = LIBRARY_COURSES.map(({ course, slug }) => ({ name: course.badge.name, projectId: `lib:builtin-course-${slug}`, color: course.badge.color }))
+  assert.equal(ours.length, 19)
+  for (const one of [...short, ...ours]) for (const expired of [false, true]) {
+    const look = badgeLook({ ...one, expired }), was = before(one)
+    assert.ok(Math.abs(look.shapes.find((s) => s.scale === 0.96).y - was.emblem) < 1e-9, one.name)
+    assert.deepEqual(words(look).filter((s) => s.text !== 'Lapsed').map((s) => [s.text, s.x, s.y, s.size]), was.lines, one.name)
+  }
 })
 
 test('a score with no topics over it stands clear of the title, however deep its letters go', () => {
