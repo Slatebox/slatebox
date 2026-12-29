@@ -64,3 +64,15 @@ test('a student sees no label when the teacher has no shown name (still never "A
   assert.ok(studentClass, 'the student is in the class')
   assert.ok(!studentClass.sourceLabel, 'no teacher name => no label (the chip hides), and never "Added by you"')
 })
+
+test('a teacher the class went to reads who added it, never "Added by you"', async () => {
+  const w = rosterWorld()
+  await w.stores.users.insertOne({ _id: 'teacher', profile: { firstName: 'Ada', lastName: 'Lovelace' }, emails: [{ address: 'ada@example.test', verified: true }] })
+  await w.stores.users.insertOne({ _id: 'next', profile: { firstName: 'Bea', lastName: 'Ruiz' }, emails: [{ address: 'bea@example.test', verified: true }] })
+  const { made } = await handMadeClassWithCards(w, 'teacher')
+  await w.stores.classes.updateOne({ _id: made.classId }, { $set: { teacherUserId: 'next' } })
+  const label = async () => (await w.service.listClasses(as('next'))).classes.find((c) => c.classId === made.classId).sourceLabel
+  assert.equal(await label(), 'Added by Ada Lovelace')
+  await w.stores.users.updateOne({ _id: 'teacher' }, { $set: { profile: {}, emails: [] } })
+  assert.equal(await label(), null, 'a teacher with no name: no label')
+})

@@ -2360,6 +2360,14 @@ export function createRosterService({ stores: allStores, io: server }) {
     return out
   }
 
+  /** Who made a class by hand, for whoever reads it: "Added by you" to that teacher alone, their name to the rest, or nothing. */
+  async function addedBy(userId, viewerId) {
+    if (userId && userId === viewerId) return SOURCE_LABELS.manual
+    const teacher = userId ? await users.findOne({ _id: userId }, { projection: { profile: 1, emails: 1, username: 1 } }) : null
+    const name = teacher ? shownName(teacher) : ''
+    return name ? `Added by ${name}` : null
+  }
+
   async function classView(classId, viewerId) {
     const row = await classes.findOne({ _id: classId })
     const connection = await connections.findOne({ _id: row.connectionId })
@@ -2380,7 +2388,7 @@ export function createRosterService({ stores: allStores, io: server }) {
       period: row.period || null,
       term: row.term ? { title: row.term.title, start: row.term.start, end: row.term.end } : null,
       source: row.source,
-      sourceLabel: SOURCE_LABELS[row.source] || 'SIS',
+      sourceLabel: row.source === 'manual' ? await addedBy(connection?.ownerUserId || row.teacherUserId, viewerId) : SOURCE_LABELS[row.source] || 'SIS',
       ageBand: row.ageBand || null,
       groupWork: row.groupWork === true,
       lastTerm: row.readOnly === true,
@@ -2446,11 +2454,7 @@ export function createRosterService({ stores: allStores, io: server }) {
       // (source 'manual') name the teacher when we can ("Added by <teacher>"), otherwise show nothing; the real roster
       // sources (Clever, ClassLink, SIS) keep their labels.
       let sourceLabel = SOURCE_LABELS[row.source]
-      if (row.source === 'manual') {
-        const teacher = row.teacherUserId ? await users.findOne({ _id: row.teacherUserId }, { projection: { profile: 1, emails: 1, username: 1 } }) : null
-        const name = teacher ? shownName(teacher) : ''
-        sourceLabel = name ? `Added by ${name}` : null
-      }
+      if (row.source === 'manual') sourceLabel = await addedBy(row.teacherUserId)
       out.push({ classId: row._id, projectId: row.projectId, name: row.name, sourceLabel, role: 'student', lastTerm: row.readOnly === true })
     }
     const seen = new Set()
