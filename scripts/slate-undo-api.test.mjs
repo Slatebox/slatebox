@@ -393,6 +393,28 @@ test("an icon's outline comes back though someone moved, colored or resized it s
   assert.deepEqual([now.text, now.xPos], ["Theirs", 640]);
 });
 
+test("where a note stands is one thing: moved since along either axis, it stays whole, and the rest goes back", async (t) => {
+  for (const [mine, theirs] of [["x", "y"], ["y", "x"]]) {
+    const env = await seeded(t);
+    const before = await optionsOf(env, "b");
+    await edit(env, "owner", { kind: "update_nodes", target: { ids: ["b"] }, changes: { [mine]: 700, text: "Mine" } });
+    await edit(env, "peer", { kind: "update_nodes", target: { ids: ["b"] }, changes: { [theirs]: 900 } });
+    const { left } = ok(await undo(env, "owner"));
+    assert.deepEqual(left.map(({ id, key }) => [id, key]), [["b", mine]], JSON.stringify(left));
+    assert.match(left[0].reason, /changed since/);
+    const now = await optionsOf(env, "b");
+    assert.deepEqual([now[mine + "Pos"], now[theirs + "Pos"], now.text], [700, 900, before.text]);
+  }
+  // Nobody moved it since: the place goes back, whatever else they changed.
+  const env = await seeded(t);
+  const before = await optionsOf(env, "b");
+  await edit(env, "owner", { kind: "update_nodes", target: { ids: ["b"] }, changes: { x: 700 } });
+  await edit(env, "peer", { kind: "update_nodes", target: { ids: ["b"] }, changes: { text: "Theirs" } });
+  assert.deepEqual(ok(await undo(env, "owner")).left, []);
+  const now = await optionsOf(env, "b");
+  assert.deepEqual([now.xPos, now.yPos, now.text], [before.xPos, before.yPos, "Theirs"]);
+});
+
 test("an outline someone else changed since stays, also where the two drawings share a name", async (t) => {
   const env = await seeded(t);
   await edit(env, "peer", shaped(ROCKET));

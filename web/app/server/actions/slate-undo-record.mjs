@@ -26,6 +26,9 @@ const outlineName = (shape) => `custom:${shape.name}`
 const nodesOf = (slate) => (Array.isArray(slate?.nodes) ? slate.nodes : [])
 const idOf = (node) => node?.options?.id
 const has = (object, key) => Object.hasOwn(object, key)
+// Where a note stands is one thing to a person: moved since along either axis, neither goes back.
+const PLACE = ['x', 'y']
+const movedSince = (now, from, to) => PLACE.some((key) => Number.isFinite(from[key]) && !same(now[key], from[key]) && !same(now[key], to[key]))
 const idsOf = (slate) => nodesOf(slate).map(idOf).filter((id) => typeof id === 'string')
 const linesOf = (node) => node?.relationships?.associations ?? []
 
@@ -373,7 +376,8 @@ export function stepPlan(record, current, direction, { commented = null } = {}) 
       if (!now) { changedSince('note', id); continue }
       const changes = {}
       if (part.change && untouched(part.change, toKey, node.options)) continue
-      if (part.change && untouched(part.change, fromKey, node.options)) {
+      const moved = PLACE.some((key) => !same(from[key], to[key])) && movedSince(now, from, to)
+      if (part.change && !moved && untouched(part.change, fromKey, node.options)) {
         // Nobody changed what the edit changed: its stored values go back as they were.
         if (now.locked === true && from.locked !== true) { left.push({ kind: 'note', id, reason: 'locked since' }); continue }
         const told = []
@@ -398,6 +402,7 @@ export function stepPlan(record, current, direction, { commented = null } = {}) 
           if (step.left.length) changedSince('note', id, key)
           continue
         }
+        if (moved && PLACE.includes(key)) { if (!same(now[key], to[key])) changedSince('note', id, key); continue }
         if (!same(now[key], from[key])) { if (!same(now[key], to[key])) changedSince('note', id, key); continue }
         // A value the note did not have before is taken off again where a plan can (null); else said, and left as it is.
         // (a picture that cannot be written back is undefined, not null: the one there now stays)
