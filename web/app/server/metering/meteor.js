@@ -37,7 +37,7 @@ import { runM1, runM2, runM4 } from './migrations.mjs'
 import { GUEST_FEATURES, allowanceUsage } from './allowance.mjs'
 import { AGENT_FEATURES, AGENT_FIELD, agentAddressKey, agentAllowanceSummary, agentTier, agentUsage, checkAgentAllowance, giveBackAgentHold } from './agent-allowance.mjs'
 import { BEAT_MS, createHoldLeases, sweepDeadHolds } from './hold-leases.mjs'
-import { REFUND_INDEXES, createRefundRows, finishRefunds } from './refunds.mjs'
+import { createRefundRows, finishRefunds } from './refunds.mjs'
 import { createBills } from './when-made.mjs'
 import { growthPrompt, growthStep } from '../growth/meteor.js'
 import { aiSettings, auxCredential } from '../methods/ai/ai-settings'
@@ -1345,8 +1345,6 @@ Meteor.startup(async () => {
     setMarker: id => SystemSettings.rawCollection().updateOne({ _id: id }, { $set: { done: Date.now() } }, { upsert: true }),
     ensureIndex: (collection, spec, options) => ({ users: Meteor.users })[collection].rawCollection().createIndex(spec, options || {}),
   }).catch(error => console.error('Slatebox Pro migration M4 failed', error.message))
-  // the refunds the call tick looks for every minute (refunds.mjs)
-  if (METERED) for (const [, spec, options] of REFUND_INDEXES) await MeterEvents.rawCollection().createIndex(spec, options).catch(error => console.error('the index of open refunds could not be made', error.message))
   // per-pod: each server marks the holds of the requests it is running, whether or not it ticks (hold-leases.mjs)
   Meteor.setInterval(() => { holdLeases.beat().catch(error => console.error('hold leases not marked', error.message)); bills.beat().catch(error => console.error('bills not marked', error.message)) }, BEAT_MS)
   // per-pod: the timer only; runTicks takes the meter-tick lease first (one server ticks the open calls)

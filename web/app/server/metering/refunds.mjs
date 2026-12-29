@@ -16,20 +16,25 @@ import { monthKey } from './policy.mjs'
 
 /** How long after it was marked a refund is left to the server that marked it. */
 export const REFUND_QUIET_MS = 60_000
-/** A row remembers this many refunds: far more than can be under way for one person at once. */
-export const REMEMBERED = 100
+/** A row remembers a refund for this long (a balance many people share has many), and no more than this many whatever happens. */
+export const REMEMBERED_MS = 7 * 86_400_000
+export const REMEMBERED = 5000
 /** When a charge that could not be marked is tried again. */
 export const REFUND_WAITS_MS = Object.freeze([1000, 5000, 30_000, 120_000, 300_000, 450_000])
-export const REFUND_INDEXES = Object.freeze([['meterEvents', { 'backOpen.at': 1 }, { sparse: true }]])
 
 const COUNTED = ['free', 'balance']
 const isDuplicate = (error) => error?.code === 11000
 
 export function createRefundRows({ coll }) {
+  const events = () => coll('events')
+  const ledger = () => coll('ledger')
   /** Changes a row once for this refund. → whether it was changed now */
   async function giveOnce(store, key, id, inc, now) {
     const { modifiedCount } = await coll(store).updateOne({ _id: key, 'gaveBack.id': { $ne: id } },
       { $inc: inc, $push: { gaveBack: { $each: [{ id, at: now }], $slice: -REMEMBERED } }, $set: { updated: now } })
+    // (what is long through is forgotten: a row stays small, and a failure here changes nothing)
+    const old = { at: { $lt: now - REMEMBERED_MS } }
+    if (modifiedCount) await coll(store).updateOne({ _id: key, 'gaveBack.at': old.at }, { $pull: { gaveBack: old } }).catch(() => {})
     return modifiedCount === 1
   }
   return {
@@ -42,30 +47,30 @@ export function createRefundRows({ coll }) {
     async takeEventBack(ref, now, { route = 'balance', ...about } = {}) {
       const by = randomUUID()
       for (const from of [route, ...COUNTED.filter((one) => one !== route)]) {
-        const { modifiedCount } = await coll('events').updateOne({ ref, route: from }, { $set: { absorbedFrom: from, route: 'absorbed', chargeMicros: 0, givenBack: now, backOpen: { at: now, by, ...about } } })
+        const { modifiedCount } = await events().updateOne({ ref, route: from }, { $set: { absorbedFrom: from, route: 'absorbed', chargeMicros: 0, givenBack: now, backOpen: { at: now, by, ...about } } })
         if (modifiedCount) break
       }
       // (marked before, by another try or by one whose answer was lost: that one is finished here too)
-      const event = await coll('events').findOne({ ref, backOpen: { $exists: true } })
+      const event = await events().findOne({ ref, backOpen: { $exists: true } })
       return event ? { ...event, fresh: event.backOpen.by === by } : null
     },
     // What that charge took from the balance goes back to it (and to what a refund to the card may take), then its line in the ledger.
     async creditBack({ ref }, now) {
-      const spent = await coll('ledger').findOne({ idempotencyKey: 'spend:' + ref })
-      if (!spent || await coll('ledger').findOne({ idempotencyKey: 'giveback:' + ref })) return
+      const spent = await ledger().findOne({ idempotencyKey: 'spend:' + ref })
+      if (!spent || await ledger().findOne({ idempotencyKey: 'giveback:' + ref })) return
       const amountMicros = -spent.amountMicros, refundableDeltaMicros = -(spent.refundableDeltaMicros || 0)
       await giveOnce('wallets', spent.walletId, ref, { balanceMicros: amountMicros, refundableMicros: refundableDeltaMicros }, now)
-      await coll('ledger').insertOne({
+      await ledger().insertOne({
         _id: 'giveback-' + ref, walletId: spent.walletId, type: 'giveback', idempotencyKey: 'giveback:' + ref, amountMicros, refundableDeltaMicros, meterEventId: ref, created: now,
       }).catch((error) => { if (!isDuplicate(error)) throw error })
     },
     /** Nothing is left to do for it. → whether this call was the one that said so */
     async backDone(ref) {
-      return (await coll('events').updateOne({ ref, backOpen: { $exists: true } }, { $unset: { backOpen: '' } })).modifiedCount === 1
+      return (await events().updateOne({ ref, backOpen: { $exists: true } }, { $unset: { backOpen: '' } })).modifiedCount === 1
     },
-    openBacks: (before, most) => coll('events').find({ 'backOpen.at': { $lt: before } }, { sort: { 'backOpen.at': 1 }, limit: most }).toArray(),
+    openBacks: (before, most) => events().find({ 'backOpen.at': { $lt: before } }, { sort: { 'backOpen.at': 1 }, limit: most }).toArray(),
     /** It failed once more: the others come first the next time. */
-    backLater: (ref, now) => coll('events').updateOne({ ref, backOpen: { $exists: true } }, { $set: { 'backOpen.at': now }, $inc: { 'backOpen.tries': 1 } }),
+    backLater: (ref, now) => events().updateOne({ ref, backOpen: { $exists: true } }, { $set: { 'backOpen.at': now }, $inc: { 'backOpen.tries': 1 } }),
   }
 }
 
@@ -92,9 +97,10 @@ export async function finishRefund(io, event, now) {
 
 /**
  * One charge ({ ref, costMicros }) of `action` goes back. → { costMicros: what became Slatebox's cost now, back: the person has
- * it, owed: it could not even be marked }. onMarked(): called when a charge that was owed is marked after all.
+ * it, owed: it could not even be marked }. onMarked(): called when a charge that was owed is marked after all. turn(fn): when the
+ * person's rows may be corrected (takeOver: one charge after another, so a balance many people share isn't fought over).
  */
-export async function refundCharge(io, action, { ref, costMicros }, now, onMarked = async () => {}) {
+export async function refundCharge(io, action, { ref, costMicros }, now, { onMarked = async () => {}, turn = (fn) => fn() } = {}) {
   const { pro, keys } = action.hold || {}
   const about = { route: action.route, ...(pro === true && { pro: true }), ...(keys?.day && keys?.month && keys?.global && { keys: { day: keys.day, month: keys.month, global: keys.global } }) }
   const owed = JSON.stringify({ person: action.userId ?? null, ref, costMicros })
@@ -112,7 +118,7 @@ export async function refundCharge(io, action, { ref, costMicros }, now, onMarke
       if (n >= REFUND_WAITS_MS.length) { console.error('[meter] a refund is owed and was not given back: it has to be done by hand', owed); return }
       io.later?.(async () => {
         try { event = await mark() } catch { next(n + 1); return }
-        if (event) await finish(event)
+        if (event) await turn(() => finish(event))
         await onMarked()
         console.warn('[meter] a refund that was owed is noted now', owed)
       }, REFUND_WAITS_MS[n])
@@ -121,7 +127,7 @@ export async function refundCharge(io, action, { ref, costMicros }, now, onMarke
     return { costMicros: 0, back: false, owed: true }
   }
   if (!event) return { costMicros: 0, back: true, owed: false }
-  return { costMicros: event.fresh ? event.costMicros : 0, back: await finish(event), owed: false }
+  return { costMicros: event.fresh ? event.costMicros : 0, back: await turn(() => finish(event)), owed: false }
 }
 
 /** What was marked and not finished (its server stopped, or a write failed) is finished now. → { done, failed } */

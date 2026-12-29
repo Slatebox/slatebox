@@ -45,6 +45,8 @@ export default [
   // what running free agent requests hold, by when their server last marked them (metering/hold-leases.mjs). No TTL: a
   // dead one's money must be given back before its row goes
   ['meterHolds', { at: 1 }],
+  // refunds that are noted and not through yet (metering/refunds.mjs), which the call tick looks for: only they are in it
+  ['meterEvents', { 'backOpen.at': 1 }, { sparse: true }],
   // uploads waiting to be removed, by when they are due
   ['uploadRemovals', { dueAt: 1 }],
   // what agents suggested, by the slate (it goes with it) and by the file

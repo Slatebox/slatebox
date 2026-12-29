@@ -313,8 +313,6 @@ for (const [who, payer] of Object.entries(PAYERS)) for (const inside of [false, 
       const total = made ? bill(who, cost + (inside ? ASK : 0), inside ? 2 : 1) : askBill
       // two debits, each rounded up on its own
       if (BALANCES.includes(who) && inside && made) for (const field of ['wallets', 'refundable', 'ledger']) total[field] = MARGIN(cost) + MARGIN(ASK)
-      // (the fixture's own wallet writes no ledger lines for the conversation's calls)
-      if (BALANCES.includes(who) && inside) total.ledger -= MARGIN(ASK)
       assert.deepEqual(charged(), total, label)
       cloudAddsUp({ unchargedMicros: made ? 0 : cost, label })
       endedOnce(who, { failed: !made && cost > 0 && !(seen && !inside), discarded: seen && !inside }, label)
@@ -377,7 +375,6 @@ for (const [who, payer] of Object.entries(PAYERS)) {
       const total = inside ? bill(who, ASK) : { ...NOTHING }
       // part of the ask, as it was: it takes no request of its own there
       if (made) for (const [field, n] of Object.entries(bill(who, cost, inside ? 0 : 1))) total[field] += n
-      if (BALANCES.includes(who) && inside) total.ledger -= MARGIN(ASK)
       assert.deepEqual(charged(), total, label)
       cloudAddsUp({ unchargedMicros: made ? 0 : cost, label })
       endedOnce(who, { failed: !made && !(seen && !inside), discarded: seen && !inside }, label)
@@ -1240,7 +1237,7 @@ test('every ending of an ask that made no infographic: one run, its own words wi
       const { error } = await begin(payer)
       assert.equal(error.message, [words(), uncharged(who, true), next].filter(Boolean).join(' '), label)
       const own = w.paid() - asked.length * COST
-      assert.deepEqual({ ...charged(), ledger: 0 }, { ...bill(who, own), ledger: 0 }, `${label}: only the ask, and nothing held`)
+      assert.deepEqual(charged(), bill(who, own), `${label}: only the ask, and nothing held`)
       assert.equal(row(`global:${DAY}`).unchargedMicros, asked.length * COST, label)
       const day = row(`user:u1:unmade:${DAY}`)
       assert.deepEqual([day.unmade, day.unmadeRunning || 0], [1, 0], `${label}: one failure`)
@@ -1276,7 +1273,7 @@ test('an ask past the day\'s free previews: one that fails is not charged and sa
     if (wrong) {
       assert.ok(turn.error.message.includes(uncharged(who, true)), `${label}: ${turn.error.message}`)
       assert.ok(!turn.error.message.includes(PAST), label)
-      assert.deepEqual({ ...charged(), ledger: 0 }, { ...bill(who, own), ledger: 0 }, `${label}: only the ask`)
+      assert.deepEqual(charged(), bill(who, own), `${label}: only the ask`)
       continue
     }
     assert.equal(turn.error, null, label)

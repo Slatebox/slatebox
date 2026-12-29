@@ -108,8 +108,10 @@ async function takeOver(io, { paid, counted, now, dailyMicros, trying = false })
   // nobody is told it is: context.mjs giveBackRequest. All at once: each is noted before any of them is worked on, refunds.mjs)
   let cost = 0, owed = 0
   const noted = async () => { owed -= 1; if (!owed) await io.inc(everybody, { givenBackOpen: -1 }).catch(() => {}) }
+  let last = Promise.resolve()
+  const turn = (fn) => (last = last.then(fn))
   await Promise.all(paid.flatMap((one) => one.refs.splice(0).map(async (charge) => {
-    const out = await refundCharge(io, one, charge, now, noted)
+    const out = await refundCharge(io, one, charge, now, { onMarked: noted, turn })
     cost += out.costMicros
     if (!out.back) one.refs.push(charge)
     if (out.owed) owed += 1

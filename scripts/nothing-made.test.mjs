@@ -223,9 +223,8 @@ test('the server: a charge is taken back by one conditional write, and the balan
   assert.match(rows, /COUNTED = \['free', 'balance'\]/)
   assert.match(rows, /updateOne\(\{ ref, route: from \}/)
   assert.match(rows, /idempotencyKey: 'giveback:' \+ ref/)
-  // the server's own rows, the call tick that finishes what was left, and its index
+  // the server's own rows, the call tick that finishes what was left
   assert.match(meteor, /\.\.\.createRefundRows\(\{ coll: name => BILL_ROWS\[name\]\.rawCollection\(\) \}\)/)
   assert.match(meteor, /await finishRefunds\(usageIo, now\)\.catch/)
-  assert.match(meteor, /of REFUND_INDEXES\) await MeterEvents\.rawCollection\(\)\.createIndex/)
   assert.match(source('server/methods/wallet.js'), /giveback: 'Given back: nothing was made'/)
 })

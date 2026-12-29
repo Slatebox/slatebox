@@ -5,9 +5,10 @@ import assert from 'node:assert/strict'
 import test, { afterEach, beforeEach } from 'node:test'
 import { NOW, meterWorld } from './fixtures/meter-world.mjs'
 import { mongoSkip, mongoUnavailable, openDatabase } from './rooms-mongo.mjs'
+import sweeps from '../web/app/server/indexes/sweeps.mjs'
 import { DEFAULT_METERING, dayKey, monthKey } from '../web/app/server/metering/policy.mjs'
 import { chargeProviderCall, giveBackRequest, installMeter, runAIAction } from '../web/app/server/metering/context.mjs'
-import { REFUND_INDEXES, REFUND_QUIET_MS, REFUND_WAITS_MS, createRefundRows, finishRefund, finishRefunds } from '../web/app/server/metering/refunds.mjs'
+import { REFUND_QUIET_MS, REMEMBERED_MS, REFUND_WAITS_MS, createRefundRows, finishRefund, finishRefunds } from '../web/app/server/metering/refunds.mjs'
 
 const START = 5_000_000, SAID = 'a letter to my doctor'
 const PAYERS = {
@@ -131,11 +132,35 @@ test('one that fails every time doesn\'t keep the others from being finished, an
   assert.ok(logged.some((line) => line.includes('"ref":"one"') && line.includes('"person":"u1"')))
 })
 
+test('a balance many people share: a refund whose server stopped half way is known after hundreds of others, and forgotten after days', async () => {
+  const one = await charged('a balance', (name, method) => (name === 'wallets' && method === 'updateOne' ? { stop: true } : null)), { w, at } = one
+  const paid = theirs(w)[0]
+  await within(giveBackRequest(one.request))
+  at.fault = null
+  assert.ok(theirs(w)[0] > paid, 'the balance has changed')
+  assert.deepEqual([open(w), lines(w)], [2, 0], 'and nothing says so but the row itself')
+  const [half] = w.wallet().gaveBack
+  for (let i = 0; i < 400; i += 1) await w.io.giveOnce('wallets', w.wallet()._id, `other-${i}`, { balanceMicros: 0 }, at.now)
+  assert.ok(w.wallet().gaveBack.some(({ id }) => id === half.id))
+  await later(one)
+  assert.deepEqual([theirs(w), open(w)], [NOTHING['a balance'], 0], 'once')
+  await w.io.giveOnce('wallets', w.wallet()._id, 'days later', { balanceMicros: 0 }, at.now + REMEMBERED_MS + 1)
+  assert.deepEqual(w.wallet().gaveBack.map(({ id }) => id), ['days later'])
+})
+
+test('the charges of one request are noted at once, and the balance is corrected for one after another', async () => {
+  let now = 0, most = 0
+  const one = await charged('a balance'), { w } = one, { creditBack } = w.io
+  w.io.creditBack = async (...args) => { now += 1; most = Math.max(most, now); try { return await creditBack(...args) } finally { now -= 1 } }
+  await giveBackRequest(one.request)
+  assert.deepEqual([most, theirs(w)], [1, NOTHING['a balance']])
+})
+
 test('in a real database: four servers mark and finish the same twenty refunds at once', { skip: mongoSkip(mongoUnavailable()) }, async (t) => {
   const { db, close } = await openDatabase('slatebox_refunds_')
   t.after(close)
   const coll = (name) => db.collection(name)
-  for (const [, spec, options] of REFUND_INDEXES) await coll('events').createIndex(spec, options)
+  for (const [, spec, options] of sweeps.filter(([name]) => name === 'meterEvents')) await coll('events').createIndex(spec, options)
   await coll('ledger').createIndex({ idempotencyKey: 1 }, { unique: true })
   await coll('events').createIndex({ ref: 1 }, { unique: true })
   await coll('wallets').insertOne({ _id: 'user:u1', balanceMicros: START - 20 * 1050, refundableMicros: START - 20 * 1050 })
