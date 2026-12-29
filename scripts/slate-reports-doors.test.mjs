@@ -157,15 +157,16 @@ test('only the trash, the reports and what is kept of the trash read a kept slat
 // (each asks only whether an id is taken, counts a person's own, moves or ends what is theirs, or restores a class's held
 // slates, except the reports (files.mjs deletes a removed slate's own files, and opens none): read these again before adding one. end-dates.mjs asks whether the id is still there, so that the
 // save log of a slate that is being checked stays; account-data asks whether an id is still there, and so does team-export (slateless-rows.mjs, by ids alone).
+// edit-receipts-meteor.js asks whether an id is still there, and upload-removal.js counts presentations without a slate.
 // outside-search-meteor.js marks what came from a class, on the row, and shows nothing (class-leaving.mjs). live-recheck-meteor.js
 // keeps an owner's own page open through the trash, never through a check: the test below)
 const READS_THE_TRASH = [
   'server/account-data/meteor.js', 'server/account-data/private-rows.mjs', 'server/classroom/outside-search-meteor.js',
-  'server/connections/end-dates.mjs', 'server/link-protection/live-recheck-meteor.js',
+  'server/connections/end-dates.mjs', 'server/edit-receipts-meteor.js', 'server/link-protection/live-recheck-meteor.js',
   'server/methods/draw-link.js', 'server/methods/guest-handover.js', 'server/methods/slates.js', 'server/projects/meteor.js',
   'server/roster/held-slates-meteor.js', 'server/roster/meteor.js', 'server/sharing/named-access-meteor.js',
   'server/slate-reports/files.mjs', 'server/slate-reports/meteor.js', 'server/social-signin/connect.js',
-  'server/team-export/meteor.js', 'server/trash/meteor.js',
+  'server/team-export/meteor.js', 'server/trash/meteor.js', 'server/upload-removal.js',
 ]
 
 test('an owner keeps their own page through the trash, and not while the slate is being checked', () => {
@@ -185,9 +186,13 @@ test('a published presentation outlives its slate: every place that looks one up
   assert.match(read('server/shared-links/meteor.js'), /const slate = await Slates\.findOneAsync\(\{ shareId \}, [^\n]*\n\s+return slate \? publishedDeckOf\(slate, options\) : null\n/)
   assert.match(read('server/methods/canvas-conversation.js'), /\{ fields: \{ _id: 1 \} \}\) \? \{ presented: true \} : null\n/)
   // (a held class slate's presentation is only taken back; the Slates page's kinds ask it of rows it read from the slates)
+  // what goes with a student or a class is said before the press: the presser's own titles and how many others made, and it opens none
+  const made = read('server/methods/presentations-made-from.mjs')
+  assert.match(made, /projection: \{ slateShareId: 1, userId: 1, name: 1, version: 1 \}/)
+  assert.match(made, /const names = made\.filter\(\(one\) => one\.userId === viewerId\)\.map\(\(one\) => one\.name\)\n\s+return \{ names, others: made\.length - names\.length \}/)
   // a new place that finds a published presentation by itself joins docs/slate-reports.md and this list
   const files = [...filesUnder('server'), ...filesUnder('../../enterprise/server')].filter((file) => /(SlatePresentations|presentations)(\.rawCollection\(\))?\.(find|findOne|findOneAsync)\([^;]{0,60}?slateShareId/s.test(read(file)) && !/^server\/(migrations|learn)\//.test(file))
-  assert.deepEqual(files.map((file) => relative(app, join(app, file))).sort(), ['server/actions/mount.js', 'server/lti/meteor.js', 'server/methods/canvas-conversation.js', 'server/methods/presentations.js', 'server/roster/held-slates.mjs', 'server/shared-links/meteor.js', 'server/slate-kinds/core.mjs', 'server/team-export/export-core.mjs'])
+  assert.deepEqual(files.map((file) => relative(app, join(app, file))).sort(), ['server/actions/mount.js', 'server/lti/meteor.js', 'server/methods/canvas-conversation.js', 'server/methods/presentations-made-from.mjs', 'server/methods/presentations.js', 'server/roster/held-slates.mjs', 'server/shared-links/meteor.js', 'server/slate-kinds/core.mjs', 'server/team-export/export-core.mjs'])
 })
 
 test('no tool, action or API path reports, blocks or decides: the served lists stay as they are', () => {

@@ -23,8 +23,9 @@ import { DRAFT_QUIET_MS, KEEPING_MS } from './why.mjs'
 export const FORGET_BATCH = 100
 /** A receipt this young may still be on its way to an open canvas: the first pass only empties it. */
 export const RECEIPT_REACHES_MS = 10 * 60_000
-/** What an open canvas draws a receipt with (slate-operation-runs.mjs runFields), and what finds the row again. */
-const RECEIPT_DRAWN = ['userId', 'tokenId', 'slateId', 'slateShareId', 'plan', 'revision', 'putBack', 'createdAt', 'expiresAt']
+/** What an open canvas draws a receipt with (slate-operation-runs.mjs runFields), what finds the row again, and which notes a
+ * restored version changed, by id: a page that has not read it yet saves by that (slate-versions/restored.mjs). */
+const RECEIPT_DRAWN = ['userId', 'tokenId', 'slateId', 'slateShareId', 'plan', 'revision', 'putBack', 'restored', 'createdAt', 'expiresAt']
 const AN_AGENT = 'An agent'
 const TASK_ENDED = 'The app that asked for this was disconnected.'
 

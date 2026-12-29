@@ -142,9 +142,13 @@ test('a receipt still on its way to an open canvas loses its words at once and g
   const { db, forget } = setup()
   const now = new Date()
   await leave(db, { tokenId: 'appA', userId: 'ana', at: now })
+  // a version it restored: a page that has not read it yet saves by which notes that changed (slate-versions/restored.mjs)
+  const restored = { all: 1, notes: ['n1'], removed: [], settings: [] }
+  await db.collection('slateOperationRuns').updateOne({ _id: 'run-appA' }, { $set: { restored } })
   await forget({ tokenId: 'appA', userId: 'ana' })
   const rows = await db.collection('slateOperationRuns').find({}).toArray()
   assert.deepEqual(rows.map((row) => row._id).sort(), ['ours-run-appA', 'run-appA'])
+  assert.deepEqual(rows.find((row) => row._id === 'run-appA').restored, restored)
   assert.equal(rows.some((row) => 'input' in row || 'undo' in row), false, 'nothing to undo with, none of its words')
   const task = await db.collection('agentTasks').findOne({ _id: 'ours-appA' })
   assert.deepEqual([task.status, task.text, task.log, task.claim], ['canceled', 'The app that asked for this was disconnected.', [], null])
