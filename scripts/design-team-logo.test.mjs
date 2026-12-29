@@ -44,6 +44,16 @@ test('a request from a page of another team than theirs now gets none, and reads
   assert.deepEqual([done.teams, done.read, done.stored], [[], [], []])
   assert.deepEqual(await teamLogo({ userId: 'ana', slateId: 's', teamId: 'acme' }), { ...LOGO, inks: [] })
 })
+test('a slate of another team than the one they are in gets none by itself, however it came to them, and no file is read', async () => {
+  const { teamLogo, done } = service(), on = (slate, how = {}) => teamLogo({ userId: 'ana', slateId: 's', slate, ...how })
+  // her own of the other team she is in; one somebody there shared with her; one in no team of somebody who is in another
+  for (const slate of [{ orgId: 'plain', userId: 'ana' }, { orgId: 'plain', userId: 'ben' }, { userId: 'ben' }]) for (const how of [{}, { plate: true }, { teamId: 'acme' }]) assert.deepEqual(await on(slate, how), { otherTeam: true })
+  assert.deepEqual([done.teams, done.read, done.stored], [[], [], []])
+  // who has no logo at all is told nothing about the slate
+  for (const userId of ['guest', 'sam', 'lone']) assert.equal(await teamLogo({ userId, slateId: 's', slate: { orgId: 'plain' } }), null, userId)
+  // of their team, or in no team and theirs, a colleague's, or of somebody in none
+  for (const slate of [{ orgId: 'acme', userId: 'ben' }, { userId: 'ana' }, { orgId: null, userId: 'sam' }, { userId: 'lone' }, undefined]) assert.equal((await on(slate)).name, 'acme.png', JSON.stringify(slate))
+})
 test('nobody without a team or a logo, no guest and no student gets one, and none goes on a class slate: no file is read for them', async () => {
   const { teamLogo, done } = service({ ofClass: ['class'] })
   for (const who of [{ userId: 'ben', slateId: 's' }, { userId: 'lone', slateId: 's' }, { userId: 'guest', slateId: 's' }, { userId: 'sam', slateId: 's' }, { userId: 'nobody', slateId: 's' }, { userId: 'ana', slateId: 'class' }, { userId: 'ana' }, {}]) assert.equal(await teamLogo(who), null, JSON.stringify(who))
@@ -167,6 +177,18 @@ test('"put our logo on it" puts it on every size at once, and says which one and
   for (const one of [page, ...sizesOf(pages, page)]) clear(one)
   assert.match((await w.ask('put our logo on it')).reply, /There is a logo on it already/)
   assert.equal(readPages(w.nodes()).find((one) => one.id === id).parts.filter((o) => o.image).length, 1)
+})
+test('on a slate of another team the chat says why it did not come, offers the file, and nothing is on the page', async () => {
+  const some = await talking({ logo: { otherTeam: true } }), before = JSON.stringify(some.w.nodes()), { reply, attach } = await some.w.ask('put our logo on it')
+  assert.match(reply, /^This slate belongs to another team, so your team’s logo doesn’t go on it by itself\. Choose the picture file of your logo\./)
+  assert.deepEqual([attach.intent.card, attach.intent.args.logo, some.read()], ['photos', true, 1])
+  assert.equal(JSON.stringify(some.w.nodes()), before)
+  // with none in their kit it is only asked for, as before
+  assert.match((await (await talking({ logo: null })).w.ask('put our logo on it')).reply, /^Choose the picture file of your logo\./)
+  // in another team by the time a plate is asked for: it is not taken for a picture
+  const later = await talking({ logo: { ...LOGO, inks: [{ color: '#ffffff', least: 3 }, { color: '#111111', least: 3 }] }, onPlate: { otherTeam: true } })
+  await later.w.ask('put our logo on it')
+  assert.equal(logoOn(readPages(later.w.nodes()).find((one) => one.id === later.id)).image, LOGO.url)
 })
 test('a logo of the page\'s own color goes where it is seen, else on a plate, and the reply says so', async () => {
   const at = async (some) => { const { reply } = await some.w.ask('put our logo on it'); return { reply, page: readPages(some.w.nodes()).find((one) => one.id === some.id) } }

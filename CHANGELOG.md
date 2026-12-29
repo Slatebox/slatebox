@@ -25,7 +25,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - Copy notes from one slate and paste them into another.
 - **Your team's logo, by asking.** Say "put our logo on it" on a design, and the logo from your team's brand kit goes where each page has
   room: the square one, or the wide one if that is all you have. The reply names the file it took, and "choose a logo file" takes another one.
-  That one and a file you pick yourself are placed where their colors are easy to see, or on a small plate where a page has no such place.
+  It is placed where its colors are easy to see, or on a small plate where a page has no such place, and so is a file you pick yourself. On a
+  slate that belongs to another team your team's logo doesn't come by itself: you choose the file.
 - **Everyone you invited shows on the team page until they answer,** also someone who already has a Slatebox account. "Resend invite" sends the
   invitation again, and "Take back invitation" ends it. The team sees only the name and address you typed. Your agent can do the same once
   you allow it, and asks you before it sends or takes back anything. The number of people at the top of the

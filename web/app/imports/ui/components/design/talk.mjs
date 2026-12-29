@@ -3,7 +3,7 @@
 // a slate has a page or a design is asked for (useDesignTalk.mjs). Pure: the slate, the server and the clock come in as `host`,
 // so scripts/design-pane.test.mjs runs all of it without a browser.
 //
-// host: { shareId, nodes() as stored, selected() → ids or null, pageInView() → id or null, can, kit() → the brand kit, logo() → the logo in it as a photo of theirs { name, url, width, height, inks }, or null (with { plate: true } on a plate),
+// host: { shareId, nodes() as stored, selected() → ids or null, pageInView() → id or null, can, kit() → the brand kit, logo() → the logo in it as a photo of theirs { name, url, width, height, inks }, { otherTeam: true } on a slate of another team, or null (with { plate: true } on a plate),
 //   apply(plans, label) one own step, undo(), canUndo(), mark() the slate as it is, to know whether it has changed since, settled(),
 //   named(name) the slate's name, or gives it another, called(name) names one nobody named,
 //   keep(id, n, label) saves a design of a run, look(box) brings a box into view, choose(id) selects a page, call(method, ...args), say(turnId, reply),
@@ -72,6 +72,7 @@ const LOGO = 'A simple mark. Have a lawyer check a name or mark before you regis
 const NTH = ['first', 'second', 'third']
 const CHANGED = 'Your slate has changed since. Use Undo on the canvas to step back.'
 const CARD = { check: 'design-check', download: 'design-file', photos: 'photos', pictures: 'pictures' }
+const OTHER_TEAM = 'This slate belongs to another team, so your team’s logo doesn’t go on it by itself.'
 const CARD_SAYS = { photos: 'Choose the photo.', pictures: 'These are free to use.' }
 const eitherOf = (count) => { const said = NTH.slice(0, count).map((n) => `“the ${n} one”`); return `${said.slice(0, -1).join(', ')} or ${said.at(-1)}` }
 const several = (list) => (list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0])
@@ -290,15 +291,19 @@ export function createDesignTalk(host) {
    * work(logo, at) → { need: 'logo' }, or what it came to. at: null the first time.
    */
   async function withLogo(work) {
-    let logo, at = null
+    let logo, at = null, why = ''
     for (;;) {
       const out = await work(logo, at)
-      if (out?.need !== 'logo') return out
-      if (logo === undefined) logo = await host.logo?.() ?? null
+      if (out?.need !== 'logo') return why && out?.card ? { ...out, why } : out
+      if (logo === undefined) {
+        logo = await host.logo?.() ?? null
+        // (a slate of another team than theirs: they choose the file, and are told why it did not come by itself)
+        if (logo?.otherTeam) { logo = null; why = OTHER_TEAM }
+      }
       else {
         // (a page has its colors: it comes on a plate, or as it is where none could be made)
         const plated = await host.logo({ plate: true })
-        logo = plated ? { ...logo, plated } : { ...logo, inks: undefined, faint: true }
+        logo = plated?.url ? { ...logo, plated } : { ...logo, inks: undefined, faint: true }
       }
       at = here()
     }
@@ -937,7 +942,7 @@ export function createDesignTalk(host) {
     }
     const args = Object.fromEntries(Object.entries(props).filter(([, value]) => ['string', 'number', 'boolean'].includes(typeof value)))
     const reply = ['check', 'download'].includes(name) ? handOver(name, args, pages, chose) : props.behind ? 'Choose the photo, then say “put it behind the words”.' : props.logo ? `Choose the picture file of your logo.${props.note ? '' : ` It lands where the page has room${logoAlso(pages, pages.find(({ id }) => id === props.page))}, and you can drag it anywhere.`}` : CARD_SAYS[name] ?? 'Here it is.'
-    return { reply, attach: { type: 'intent', intent: { intent: `design.${name}`, card: CARD[name] ?? name, args } }, turn }
+    return { reply: [out.why, reply].filter(Boolean).join(' '), attach: { type: 'intent', intent: { intent: `design.${name}`, card: CARD[name] ?? name, args } }, turn }
   }
 
   // Many of these try a change out before it lands (afterOps: the day beside a date, what is shown to choose from), which takes the engine's

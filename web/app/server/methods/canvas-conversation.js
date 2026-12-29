@@ -893,7 +893,7 @@ Meteor.methods({
     const teamId = requireNamedTeam((await Meteor.users.findOneAsync(this.userId, { fields: { orgId: 1 } }))?.orgId, shownTeam(how), { here: true })
     if (!designHere()) return null
     const board = await resolve(shareId, this.userId)
-    return teamLogo({ userId: this.userId, slateId: board._id, teamId, plate: how?.plate === true })
+    return teamLogo({ userId: this.userId, slateId: board._id, slate: { orgId: board.orgId, userId: board.userId }, teamId, plate: how?.plate === true })
   },
   // Three more of what was asked for: a request of its own. like: the number of the one they are to be in the spirit of.
   async 'canvasConversation.designMore'(shareId, id, like = null) {

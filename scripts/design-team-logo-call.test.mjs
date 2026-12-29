@@ -66,6 +66,18 @@ test('in another team by the time the kit is read, they get no logo, and never t
   assert.equal((await db.users.findOne({ _id: 'ana' })).orgId, 'other', 'they changed teams in between')
   assert.deepEqual([read, stored], [[], []])
 })
+test('the slate\'s own team decides: of the other team of whoever asks, or shared by somebody of one, it gets none, and no file is read', async () => {
+  await slate('d7', { orgId: 'other' })
+  await slate('d8', { orgId: 'acme' })
+  assert.deepEqual(await logo('ana', 'share7'), { otherTeam: true })
+  assert.deepEqual(await logo('ana', 'share7', { teamId: 'acme', plate: true }), { otherTeam: true })
+  assert.deepEqual([read, stored], [[], []])
+  assert.equal((await logo('ana', 'share8')).name, 'acme.png')
+  // she goes to the other team, and the page she had open loads again there
+  await db.users.updateOne({ _id: 'ana' }, { $set: { orgId: 'other' } })
+  assert.deepEqual(await logo('ana', 'share8', { teamId: 'other' }), { otherTeam: true })
+  assert.equal((await logo('ana', 'share7', { teamId: 'other' })).name, 'theirs.png')
+})
 test('the page names the team it shows, beside how it wants the logo', () => {
   assert.match(readFileSync('imports/ui/components/design/useDesignTalk.jsx', 'utf8'), /callAsync\('canvasConversation\.teamLogo', shareId, \{ \.\.\.how, teamId: pageTeam\(\) \}\)/)
 })
