@@ -741,7 +741,7 @@ test('the page reloads when the same person\'s current team changes, never for a
 test('deleting a team: the account stays, with the other teams if any, and the dialog says so and where the account goes', () => {
   const plan = deleteTeamState({ implications: { otherUsers: 0, otherSlates: 0, mySlates: 2, otherTeams: 1, ends: { balance: true, pro: true } }, owner: true, teamName: 'Alpha' })
   assert.equal(plan.state, 'ready')
-  assert.deepEqual(plan.removed, ['The team Alpha.', 'Your 2 slates in it, private ones too.'])
+  assert.deepEqual(plan.removed, ['The team Alpha.', 'Your 2 slates in it, private ones too, with the presentations made from them.'])
   assert.equal(plan.kept, 'Your account and your 1 other team stay as they are.')
   assert.equal(plan.account, 'To delete your account too, leave or delete your other team first, then choose Delete account in Profile.')
   assert.ok(!plan.first.some((line) => /Pro/.test(line)), 'Slatebox Pro is the person\'s, not the team\'s: it stays')

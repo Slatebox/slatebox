@@ -158,6 +158,13 @@ export async function removeUploadNow(key) {
 /** Preview pictures of presentations that go, or are drawn anew (upload-removal.mjs previews). Throws when they could not be queued. */
 export const queuePreviews = (keys, options) => (keys?.length ? uploadRemoval.previews(keys, options) : Promise.resolve())
 
+/** The files these documents show, which are being deleted for good: looked at in three days. Throws when that could not be written down. */
+export async function releaseUploadsOfGone(docs) {
+  const keys = new Set()
+  for (const doc of docs) uploadKeysIn(doc).forEach((key) => keys.add(key))
+  if (keys.size) await uploadRemoval.gone([...keys])
+}
+
 /** One preview picture nothing shows any more: gone at once, the CDN's copy too; queued when the store did not answer. Never throws. */
 export async function removePreviewNow(key) {
   try {
@@ -264,6 +271,20 @@ const previewLook = createPreviewLook({
   remove: () => Meteor.settings.uploads?.removeOldPreviews === true,
   log,
 })
+// And the presentations without a slate: counted only.
+async function countWithoutSlate() {
+  const db = database(), slates = db.collection('slates')
+  const shares = (await SlatePresentations.rawCollection().aggregate([{ $match: { 'learn.compiled': { $ne: true } } }, { $group: { _id: '$slateShareId', count: { $sum: 1 } } }]).toArray()).filter((one) => typeof one._id === 'string')
+  let left = 0
+  for (let i = 0; i < shares.length; i += 1000) {
+    const page = shares.slice(i, i + 1000), of = { shareId: { $in: page.map((one) => one._id) } }
+    const there = new Set()
+    // eslint-disable-next-line no-await-in-loop -- one page after another keeps each query small
+    for (const rows of [slates, db.collection('slateTrash'), slates]) for (const row of await rows.find(of, { projection: { shareId: 1 } }).toArray()) there.add(row.shareId)
+    for (const one of page) if (!there.has(one._id)) left += one.count
+  }
+  log('presentations without their slate', { presentations: shares.reduce((sum, one) => sum + one.count, 0), withoutSlate: left })
+}
 
 Meteor.methods({
   /**
@@ -289,5 +310,5 @@ Meteor.methods({
 Meteor.startup(() => {
   singleton('uploads.removal', 60 * 60 * 1000, sweepSoon, { firstAfterMs: 2 * 60 * 1000 })
   // once a day: it lists a folder of the store for every day there is
-  singleton('uploads.previews', 24 * 60 * 60 * 1000, () => previewLook().catch((error) => log('the look for previews failed', { name: error?.name })), { firstAfterMs: 15 * 60 * 1000 })
+  singleton('uploads.previews', 24 * 60 * 60 * 1000, () => previewLook().then(countWithoutSlate).catch((error) => log('the look for previews failed', { name: error?.name })), { firstAfterMs: 15 * 60 * 1000 })
 })

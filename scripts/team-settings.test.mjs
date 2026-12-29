@@ -63,7 +63,7 @@ test('danger zone: only the owner deletes, only once no one else is left, and th
   const ready = deleteTeamState({ implications: { otherUsers: 0, otherSlates: 0, mySlates: 3, ends }, owner: true, teamName: 'SBTEST' })
   assert.equal(ready.state, 'ready')
   // the team and the slates that go, counted, in advance; the account stays (2026-12-24), and they are told where it goes
-  assert.deepEqual(ready.removed, ['The team SBTEST.', 'Your 3 slates in it, private ones too.'])
+  assert.deepEqual(ready.removed, ['The team SBTEST.', 'Your 3 slates in it, private ones too, with the presentations made from them.'])
   assert.equal(ready.kept, 'Your account stays, and you are in no team afterwards.')
   assert.equal(ready.account, 'To delete your account too, choose Delete account in Profile afterwards.')
   assert.ok(ready.first.some((l) => /team balance goes back to the card/.test(l)))
@@ -86,7 +86,7 @@ test('danger zone: only the owner deletes, only once no one else is left, and th
   const none = deleteTeamState({ implications: { otherUsers: 0, otherSlates: 0, mySlates: 0 }, owner: true, teamName: 'SBTEST' })
   assert.deepEqual(none.removed, ['The team SBTEST.', 'None of your slates: you have none in it.'])
   const room = deleteTeamState({ implications: { otherUsers: 0, otherSlates: 0, mySlates: 1 }, owner: true, teamName: 'Room 4', noun: 'classroom', people: 'students' })
-  assert.deepEqual([room.removed, room.kept], [['The classroom Room 4.', 'Your 1 slate in it, private ones too.'], 'Your account stays, and you are in no classroom afterwards.'])
+  assert.deepEqual([room.removed, room.kept], [['The classroom Room 4.', 'Your 1 slate in it, private ones too, with the presentations made from it.'], 'Your account stays, and you are in no classroom afterwards.'])
   // the check failed: say so (the page offers a retry), never "checking" forever
   assert.equal(deleteTeamState({ implications: null, failed: true, owner: true, teamName: 'SBTEST' }).state, 'failed')
   // the window and its button name the team only
@@ -324,7 +324,7 @@ test('the Business card says single sign-on, SCIM and the activity log are part 
 })
 
 test('a teacher\'s own classes end only with their account, and only that dialog says so; deleting the team keeps both', () => {
-  assert.equal(CLASSES_END, 'Your classes end too: your students\' class accounts and their names are deleted 30 days after they leave the class. A slate a student owns is deleted for everyone then, also the notes classmates added.')
+  assert.equal(CLASSES_END, 'Your classes end too: your students\' class accounts and their names are deleted 30 days after they leave the class. A slate a student owns is deleted for everyone then, also the notes classmates added and the presentations made from it.')
   const ends = { balance: false, business: false, pro: false }
   // deleting a team never deletes the account (2026-12-24), so its classes do not end with it and the window does not say so
   for (const classesEnd of [0, 2]) {

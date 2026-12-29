@@ -62,7 +62,8 @@ const BRIEF = Object.freeze({ slate: 0 })
 /**
  * What goes with a slate deleted for good, as { collection, selector }: one field each, by the slate's id or its share
  * id. Every way a slate is deleted for good removes these (deleted-slates/core.mjs removeParts); what is not here is kept
- * for a reason (scripts/slate-parts-inventory.test.mjs). Presentations are kept.
+ * for a reason (scripts/slate-parts-inventory.test.mjs). The presentations made from it go there too, with their pictures
+ * (methods/presentation-removal.js); here is the chat that planned them.
  */
 export function purgeSelectors(row) {
   const out = [
@@ -98,6 +99,7 @@ export function purgeSelectors(row) {
   if (typeof row.shareId === 'string' && row.shareId) {
     out.push({ collection: 'messages', selector: { slateShareId: row.shareId } })
     out.push({ collection: 'transcripts', selector: { slateShareId: row.shareId } })
+    out.push({ collection: 'slatePresentationConversations', selector: { slateShareId: row.shareId } })
     // the agent's conversation on the slate, and the oldest collaboration rows (their slateId is the share id)
     out.push({ collection: 'aiContent', selector: { slateShareId: row.shareId } })
     out.push({ collection: 'collaboration', selector: { slateId: row.shareId } })

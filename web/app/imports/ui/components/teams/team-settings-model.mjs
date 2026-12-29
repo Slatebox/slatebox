@@ -84,7 +84,7 @@ const count = (n, one, many) => `${n} ${n === 1 ? one : many}`
  *   → { state: 'loading' | 'failed' | 'not-owner' | 'members-left' | 'deleting' | 'ready', lines, ... }
  */
 // A teacher's own classes nobody else runs end with their account (server/roster/service.mjs teacherGone)
-export const CLASSES_END = 'Your classes end too: your students\' class accounts and their names are deleted 30 days after they leave the class. A slate a student owns is deleted for everyone then, also the notes classmates added.'
+export const CLASSES_END = 'Your classes end too: your students\' class accounts and their names are deleted 30 days after they leave the class. A slate a student owns is deleted for everyone then, also the notes classmates added and the presentations made from it.'
 
 export function deleteTeamState({ implications, failed = false, owner, teamName, noun = 'team', people = 'members' }) {
   if (!implications) return failed ? { state: 'failed', lines: [] } : { state: 'loading', lines: [] }
@@ -117,7 +117,7 @@ export function deleteTeamState({ implications, failed = false, owner, teamName,
   const keptSlates = outside > 0 ? `, with your ${count(outside, 'slate', 'slates')} outside the ${noun}` : ''
   return {
     state: 'ready',
-    removed: [`The ${noun} ${teamName}.`, mine > 0 ? `Your ${count(mine, 'slate', 'slates')} in it, private ones too.` : 'None of your slates: you have none in it.'],
+    removed: [`The ${noun} ${teamName}.`, mine > 0 ? `Your ${count(mine, 'slate', 'slates')} in it, private ones too, with the presentations made from ${mine === 1 ? 'it' : 'them'}.` : 'None of your slates: you have none in it.'],
     kept: teams > 0
       ? `Your account and your ${count(teams, `other ${noun}`, `other ${noun}s`)} stay as they are${keptSlates}.`
       : `Your account stays${keptSlates}, and you are in no ${noun} afterwards.`,

@@ -108,16 +108,28 @@ export function rosterStudentLine({ grade = null, classes = [], archived = false
 export function studentSlatesLine(name, slates) {
   if (slates === 0) return `${name} owns no slates.`
   const which = !Number.isInteger(slates) ? 'Slates' : `The ${howMany(slates, 'slate', 'slates')}`
-  return `${which} ${name} owns ${slates === 1 ? 'is' : 'are'} deleted for everyone, also the notes classmates added.`
+  return `${which} ${name} owns ${slates === 1 ? 'is' : 'are'} deleted for everyone, also the notes classmates added and the presentations made from ${slates === 1 ? 'it' : 'them'}.`
+}
+/**
+ * The presentations others made from slates that go, which go with them: the titles of the reader's own, and how many are
+ * somebody else's. presentations: { names, others } as the server says it, or none. from: which slates. '' when there is none.
+ */
+export function presentationsLine(presentations, from) {
+  const names = presentations?.names || [], others = presentations?.others || 0
+  if (!names.length && !others) return ''
+  const theirs = `${howMany(others, 'presentation', 'presentations')} somebody else made from ${from} ${others === 1 ? 'goes' : 'go'} with them.`
+  if (!names.length) return theirs
+  const yours = `${howMany(names.length, 'presentation', 'presentations')} you made from ${from} ${names.length === 1 ? 'goes' : 'go'} with them: ${someOf(names)}.`
+  return others ? `${yours} So ${others === 1 ? 'does' : 'do'} ${others} somebody else made.` : yours
 }
 /** Where students are deleted 30 days after someone confirms: how many they own by then, nobody knows yet. */
-export const WORK_GOES_FOR_ALL = 'A slate a student owns is deleted for everyone then, also the notes classmates added.'
+export const WORK_GOES_FOR_ALL = 'A slate a student owns is deleted for everyone then, also the notes classmates added and the presentations made from it.'
 export const DISCONNECT_QUESTION = `Disconnect this roster? Its students lose access now, and their accounts, classes and work are deleted in 30 days, and so are the certificates and badges they earned. ${WORK_GOES_FOR_ALL} Teacher accounts stay.`
 /** A student taken out of a class the teacher typed. ownAccount: the account is their own, not one the class made. */
-export function removeFromClassQuestion(name, { ownAccount = false, joined = true } = {}) {
+export function removeFromClassQuestion(name, { ownAccount = false, joined = true, presentations = null } = {}) {
   if (ownAccount) return `Remove ${name} from this class? They lose access to it now. Their account and their slates stay.`
   if (!joined) return `Remove ${name} from this class? They have not joined it yet.`
-  return `Remove ${name} from this class? They lose access now, and their account and work are deleted in 30 days, and so are the certificates and badges they earned. A slate they own is deleted for everyone then, also the notes classmates added.`
+  return `Remove ${name} from this class? They lose access now, and their account and work are deleted in 30 days, and so are the certificates and badges they earned. A slate they own is deleted for everyone then, also the notes classmates added and the presentations made from it.${presentations ? ` ${presentationsLine(presentations, 'their slates')}` : ''}`
 }
 
 const listed = (names) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`)
@@ -137,12 +149,13 @@ function courseLines(course) {
   }
 }
 /** The lists the window's lines say only a part of, whole: what each Show all shows. */
-export const endClassAll = ({ slates, course } = {}) => [
+export const endClassAll = ({ slates, presentations, course } = {}) => [
   { what: 'slates', names: slates?.names || [] },
+  { what: 'presentations', names: presentations?.names || [] },
   { what: 'steps', names: course?.out || [] },
 ].filter(({ names }) => names.length > NAMES_SAID)
 /** The window before a teacher ends a class: what happens now, what in 30 days, and which of their own slates go. ending: classes.ending. */
-export function endClassLines({ students = 0, ownAccounts = [], slates = { count: 0, names: [] }, course = null }) {
+export function endClassLines({ students = 0, ownAccounts = [], slates = { count: 0, names: [] }, presentations = null, course = null }) {
   const one = students === 1
   const { count, names } = slates
   return {
@@ -155,6 +168,7 @@ export function endClassLines({ students = 0, ownAccounts = [], slates = { count
     slates: count > 0
       ? `${count === 1 ? 'One of your slates goes' : `${count} of your slates go`} with the class then, because a student wrote on ${count === 1 ? 'it' : 'them'} or may have: ${someOf(names)}. If you delete the team before then, ${count === 1 ? 'it goes' : 'they go'} at once. Your other slates in it move to My slates.`
       : `Your ${course ? 'other' : 'own'} slates in it stay yours: they move to My slates.`,
+    presentations: presentationsLine(presentations, 'slates that go with the class') || null,
     ...courseLines(course),
     last: 'This can\'t be undone.',
   }

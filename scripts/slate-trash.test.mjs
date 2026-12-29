@@ -315,7 +315,7 @@ test('delete for good removes chat by the share id too, and transcripts and vers
   assert.ok(has('transcripts', { slateShareId: 'share1' }))
   assert.ok(has('slateSnapshots', { slateId: 's1' }))
   for (const name of ['slateAccess', 'slateLinkSecrets', 'slateLinkUnlocks', 'comments', 'agentTasks']) assert.ok(has(name, { slateId: 's1' }), name)
-  // presentations are kept: none goes by this list
+  // presentations go in the same step, not by this list (deleted-slates/core.mjs removePresentations)
   assert.ok(!sel.some((row) => row.collection === 'slatePresentations'))
   assert.ok(!purgeSelectors({ _id: 's2', shareId: null }).some((row) => 'slateShareId' in row.selector), 'no share id: nothing by share id')
   // one field each, by the slate's id or its share id
@@ -325,7 +325,7 @@ test('delete for good removes chat by the share id too, and transcripts and vers
   // (restated 2026-12-24: a group of slates at once)
   assert.match(meteor, /await deletedSlates\.removeParts\(rows\)/)
   const deleted = await readFile(new URL('../web/app/server/deleted-slates/meteor.js', import.meta.url), 'utf8')
-  assert.match(deleted, /createDeletedSlates\(\{ deleted: DeletedSlates\.rawCollection\(\), parts: raw, users: raw\('users'\), onRecorded: \(rows\) => openedRows\.forgetSlates\(rows\) \}\)/)
+  assert.match(deleted, /createDeletedSlates\(\{ deleted: DeletedSlates\.rawCollection\(\), parts: raw, users: raw\('users'\), onRecorded: \(rows\) => openedRows\.forgetSlates\(rows\), removePresentations: removePresentationsMadeFrom \}\)/)
 })
 
 // Empty the trash (owner 2026-12-02: "should be able to delete all permanently up top"): one call

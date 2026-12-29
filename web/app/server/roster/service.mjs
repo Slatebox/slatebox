@@ -82,6 +82,7 @@ import { educationActive } from '../../imports/api/education/entitlement.mjs'
 import { isStudentAccount } from '../../imports/api/common/classroom.mjs'
 import { namePart, shownName } from '../../imports/api/common/person-name.mjs'
 import { ownSignInProblem } from '../metering/key-box.mjs'
+import { presentationsMadeFrom, presentationsSaid } from '../methods/presentations-made-from.mjs'
 
 export const PAST_TERM_REFUSAL = 'This class is from a past term. Copy it forward to add students.'
 export const PAST_TERM_JOIN_REFUSAL = 'This class is from a past term. Ask your teacher for this term\'s class code.'
@@ -2117,13 +2118,17 @@ export function createRosterService({ stores: allStores, io: server }) {
     const others = await afterAll.others(connection, shown.map(({ row }) => row))
     const accounts = new Map(shown.map(({ row }) => [row._id, [row.userId, ...(others.get(row._id) || [])].filter(Boolean)]))
     const owners = [...new Set([...accounts.values()].flat())]
-    const owned = new Map()
-    if (slates && owners.length) for (const { userId } of await slates.find({ userId: { $in: owners } }, { projection: { _id: 0, userId: 1 } }).toArray()) owned.set(userId, (owned.get(userId) || 0) + 1)
+    const owned = new Map(), ownerOf = await trashedOf(owners)
+    if (slates && owners.length) for (const { userId, shareId } of await slates.find({ userId: { $in: owners } }, { projection: { _id: 0, userId: 1, shareId: 1 } }).toArray()) { owned.set(userId, (owned.get(userId) || 0) + 1); ownerOf.set(shareId, userId) }
+    // and the presentations others made from them (a student's own are their work)
+    const made = await presentationsMadeFrom(stores.presentations, [...ownerOf.keys()])
+    const madeFor = (accountIds) => presentationsSaid(made.filter((one) => accountIds.includes(ownerOf.get(one.shareId)) && !accountIds.includes(one.userId)), principal.userId)
     return {
       total: found.length,
       students: shown.map(({ row, name }) => ({
         ...(accounts.get(row._id).length > 1 && { accounts: accounts.get(row._id).length }),
         ...(slates && { slates: accounts.get(row._id).reduce((sum, id) => sum + (owned.get(id) || 0), 0) }),
+        ...(madeFor(accounts.get(row._id)) && { presentations: madeFor(accounts.get(row._id)) }),
         studentId: row.externalId, name, grade: row.grade || null, archived: Boolean(row.archivedAt),
         // they may move their certificates to a personal account before they are deleted (the school's switch, 13 and over)
         // (only one who can still sign in: not dropped, an account made)
@@ -2332,6 +2337,25 @@ export function createRosterService({ stores: allStores, io: server }) {
     return out
   }
 
+  /** The slates these accounts have in the trash, which go for good with them too: Map(share id → account). */
+  async function trashedOf(userIds) {
+    if (!slateTrash || !userIds.length) return new Map()
+    return new Map((await slateTrash.find({ userId: { $in: userIds } }, { projection: { _id: 0, shareId: 1, userId: 1 } }).toArray()).map((one) => [one.shareId, one.userId]))
+  }
+  /** The presentations others made from each of these students' slates, as their teacher is told: Map(account → presentationsSaid), without those who have none. */
+  async function madeFromStudents(people, viewerId) {
+    const userIds = people.map((p) => p.userId), out = new Map()
+    if (!slates || !stores.presentations || !userIds.length) return out
+    const ownerOf = await trashedOf(userIds)
+    for (const { shareId, userId } of await slates.find({ userId: { $in: userIds } }, { projection: { _id: 0, shareId: 1, userId: 1 } }).toArray()) ownerOf.set(shareId, userId)
+    const made = await presentationsMadeFrom(stores.presentations, [...ownerOf.keys()])
+    for (const id of userIds) {
+      const said = presentationsSaid(made.filter((one) => ownerOf.get(one.shareId) === id && one.userId !== id), viewerId)
+      if (said) out.set(id, said)
+    }
+    return out
+  }
+
   async function classView(classId, viewerId) {
     const row = await classes.findOne({ _id: classId })
     const connection = await connections.findOne({ _id: row.connectionId })
@@ -2340,6 +2364,8 @@ export function createRosterService({ stores: allStores, io: server }) {
     // those said to be new, while it can be taken back, and what was in both accounts of one who was put together
     const here = [...people.values()].filter((p) => p.role === 'student')
     const [newOnes, joined] = connection ? [await afterAll.open(connection, here), await afterAll.kept(connection, here)] : [new Map(), new Map()]
+    // for its teacher, before they take a student out: the presentations others made from the student's slates go with them
+    const made = row.source === 'manual' && row.teacherUserId === viewerId ? await madeFromStudents(here.filter((p) => p.userId && !own.has(p._id)), viewerId) : new Map()
     const titles = new Map()
     for (const { courses } of joined.values()) for (const { key } of courses) if (!titles.has(key)) titles.set(key, await courseTitle(key))
     return {
@@ -2362,6 +2388,7 @@ export function createRosterService({ stores: allStores, io: server }) {
       students: (row.studentIds || []).map((id) => people.get(id)).filter((p) => p && !p.tombstone).map((p) => ({
         studentId: p.externalId, name: studentName(p), joined: Boolean(p.userId && p.claimedAt), hasCard: Boolean(p.cardHash) && !own.has(p._id), archived: Boolean(p.archivedAt),
         ...(own.has(p._id) && { ownAccount: true }),
+        ...(made.has(p.userId) && { presentations: made.get(p.userId) }),
         // its printed card stopped with a name that changed, and no other is printed yet
         ...(p.cardStopped && !p.cardHash && !p.claimedAt && !own.has(p._id) && !p.archivedAt && { cardStopped: true }),
         ...(p.wasNamed && !p.archivedAt && { wasNamed: studentName(p.wasNamed) }),
@@ -3002,14 +3029,26 @@ export function createRosterService({ stores: allStores, io: server }) {
     for (const slate of await teachersSlatesIn(row)) if (!(await heldSlatesNow().noStudentWrote(slate._id, row.teacherUserId, slate.revision, slate.studentTouched === true))) goes.push(slate)
     const ids = goes.map((one) => one._id)
     const course = await keptCourse.survey(row, ids)
+    const made = await presentationsGoing(row, ids, people.filter((one) => !own.has(one._id)).map((one) => one.userId).filter(Boolean))
     return {
       ids,
-      key: hashOf(io.codeKey, 'end-class', JSON.stringify([row._id, [...(row.studentIds || [])].sort(), ids, ...(course ? [course.key] : [])])),
+      key: hashOf(io.codeKey, 'end-class', JSON.stringify([row._id, [...(row.studentIds || [])].sort(), ids, ...(course ? [course.key] : []), ...(made.length ? [made.map((one) => [one.shareId, one.userId])] : [])])),
       students: people.length - own.size,
       ownAccounts: people.filter((one) => own.has(one._id)).map((one) => studentName(one)),
       slates: { count: goes.length, names: goes.map((one) => one.options?.name || 'Untitled slate') },
+      ...(made.length && { presentations: presentationsSaid(made, row.teacherUserId) }),
       ...(course && { course: course.said }),
     }
+  }
+  /**
+   * The presentations that go with the slates an ending class takes along: the teacher's that go (ids) and its students'. The
+   * students' own are their work. A colleague's slate in its project goes back to them (projects/core.mjs driveDeletion),
+   * and so do the presentations made from it.
+   */
+  async function presentationsGoing(row, ids, studentIds) {
+    if (!slates) return []
+    const going = await slates.find({ $or: [{ _id: { $in: ids } }, { userId: { $in: studentIds } }] }, { projection: { _id: 1, shareId: 1 } }).toArray()
+    return presentationsMadeFrom(stores.presentations, [...going.map((one) => one.shareId), ...(await trashedOf(studentIds)).keys()], { notBy: studentIds })
   }
   /** What the teacher reads before they end a class (classes.ending). */
   async function classEnding(principal, classId) {

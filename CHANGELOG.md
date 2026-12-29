@@ -20,6 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Changed
+
+- **The trash says which presentations go with a slate:** those made from it, also by other people. Before a teacher deletes a student or
+  ends a class, the window says how many go with the slates and names the teacher's own.
+
 ### Fixed
 
 - **A photo your agent suggested goes when its slate does.** Delete a slate for good and the photo is removed after three days, like the

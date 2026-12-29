@@ -17,7 +17,9 @@ const studentId = { type: 'string', minLength: 1, maxLength: 256 }
 const person = { type: 'object', properties: { first: { type: 'string', maxLength: 40 }, last: { type: 'string', maxLength: 40 } }, required: ['first'], additionalProperties: false }
 const people = { type: 'array', maxItems: 200, items: person, description: 'The students, each a first name and a last name (only the last initial is kept).' }
 const namesText = { type: 'string', maxLength: 20000, description: 'Names one a line ("First Last", "Last, First", or two columns), instead of or with people.' }
-const student = { type: 'object', properties: { studentId: { type: 'string' }, name: { type: 'string' }, joined: { type: 'boolean' }, hasCard: { type: 'boolean' }, archived: { type: 'boolean' } } }
+// the presentations others made from slates that go, which go with them: the titles of the reader's own, and how many are somebody else's
+const presentationsGo = { type: 'object', properties: { names: { type: 'array', items: { type: 'string' } }, others: { type: 'integer' } }, description: 'Presentations others made from slates that go: they go with them. names: the titles of your own; others: how many are somebody else\'s.' }
+const student = { type: 'object', properties: { studentId: { type: 'string' }, name: { type: 'string' }, joined: { type: 'boolean' }, hasCard: { type: 'boolean' }, archived: { type: 'boolean' }, presentations: presentationsGo } }
 const classOut = {
   type: 'object',
   properties: {
@@ -167,6 +169,7 @@ export const classesEnding = defineAction({
     properties: {
       classId: { type: 'string' }, name: { type: 'string' }, ended: { type: 'boolean' }, key: { type: 'string' }, students: { type: 'integer' }, ownAccounts: { type: 'array', items: { type: 'string' } },
       slates: { type: 'object', properties: { count: { type: 'integer' }, names: { type: 'array', items: { type: 'string' } } } },
+      presentations: presentationsGo,
       // a course the teacher made from the class's project: it stays theirs, less the steps that go (out); others: steps with somebody else's slate
       course: {
         type: 'object',
@@ -431,7 +434,7 @@ export const rostersStudents = defineAction({
     type: 'object',
     properties: {
       total: { type: 'integer' },
-      students: { type: 'array', items: { type: 'object', properties: { studentId: { type: 'string' }, name: { type: 'string' }, grade: { type: ['string', 'null'] }, classes: { type: 'array', items: { type: 'string' } }, archived: { type: 'boolean' }, accounts: { type: 'integer', description: 'Only for a student who has more than one account: how many go when they are deleted.' }, slates: { type: 'integer', description: 'How many slates they own, in all their accounts: these go with the student.' } }, required: ['studentId', 'name'] } },
+      students: { type: 'array', items: { type: 'object', properties: { studentId: { type: 'string' }, name: { type: 'string' }, grade: { type: ['string', 'null'] }, classes: { type: 'array', items: { type: 'string' } }, archived: { type: 'boolean' }, accounts: { type: 'integer', description: 'Only for a student who has more than one account: how many go when they are deleted.' }, slates: { type: 'integer', description: 'How many slates they own, in all their accounts: these go with the student.' }, presentations: presentationsGo }, required: ['studentId', 'name'] } },
     },
     required: ['total', 'students'],
   },

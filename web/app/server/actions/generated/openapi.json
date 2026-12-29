@@ -7368,6 +7368,21 @@
                                 },
                                 "archived": {
                                   "type": "boolean"
+                                },
+                                "presentations": {
+                                  "type": "object",
+                                  "properties": {
+                                    "names": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "others": {
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "description": "Presentations others made from slates that go: they go with them. names: the titles of your own; others: how many are somebody else's."
                                 }
                               }
                             }
@@ -7632,6 +7647,21 @@
                           },
                           "archived": {
                             "type": "boolean"
+                          },
+                          "presentations": {
+                            "type": "object",
+                            "properties": {
+                              "names": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "others": {
+                                "type": "integer"
+                              }
+                            },
+                            "description": "Presentations others made from slates that go: they go with them. names: the titles of your own; others: how many are somebody else's."
                           }
                         }
                       }
@@ -7923,6 +7953,21 @@
                           },
                           "archived": {
                             "type": "boolean"
+                          },
+                          "presentations": {
+                            "type": "object",
+                            "properties": {
+                              "names": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "others": {
+                                "type": "integer"
+                              }
+                            },
+                            "description": "Presentations others made from slates that go: they go with them. names: the titles of your own; others: how many are somebody else's."
                           }
                         }
                       }
@@ -8633,6 +8678,21 @@
                           },
                           "archived": {
                             "type": "boolean"
+                          },
+                          "presentations": {
+                            "type": "object",
+                            "properties": {
+                              "names": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "others": {
+                                "type": "integer"
+                              }
+                            },
+                            "description": "Presentations others made from slates that go: they go with them. names: the titles of your own; others: how many are somebody else's."
                           }
                         }
                       }
@@ -8872,6 +8932,21 @@
                           },
                           "archived": {
                             "type": "boolean"
+                          },
+                          "presentations": {
+                            "type": "object",
+                            "properties": {
+                              "names": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "others": {
+                                "type": "integer"
+                              }
+                            },
+                            "description": "Presentations others made from slates that go: they go with them. names: the titles of your own; others: how many are somebody else's."
                           }
                         }
                       }
@@ -9081,6 +9156,21 @@
                           },
                           "archived": {
                             "type": "boolean"
+                          },
+                          "presentations": {
+                            "type": "object",
+                            "properties": {
+                              "names": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "others": {
+                                "type": "integer"
+                              }
+                            },
+                            "description": "Presentations others made from slates that go: they go with them. names: the titles of your own; others: how many are somebody else's."
                           }
                         }
                       }

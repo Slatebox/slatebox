@@ -2,7 +2,7 @@
 // slate it had left out. Nobody can open them, and what deletes a slate never meets them, so they go with their team, and a
 // person's comments with their account. Everything of a slate that is here, or in the trash, stays with that slate.
 //
-// A presentation outlives its slate on purpose (trash/core.mjs purgeSelectors). So of those only an import's go, one that
+// A presentation may stand without its slate (upload-removal.js counts those). So of those only an import's go, one that
 // left slates out, when its slate never came: the import's report names every slate that did, and the slate isn't remembered
 // as deleted. A report that doesn't name them all (it stops at 2,000), or an import so old that deleted slates are forgotten,
 // says nothing, and its presentations stay. So does a copy: older ones kept the import's mark, on a slate the report never names.

@@ -51,9 +51,9 @@ export function handOverLines({ slateCount, projects, slatesTo }, teamName) {
 /** why: of an account that is deleted. A student's slate goes for everyone, whoever worked on it (roster/student-removal.mjs). */
 export function slatesLine(slateCount, teamName, why) {
   if (slateCount === 0) return `They own no slates in ${teamName}.`
-  if (why === 'student') return `The ${counted(slateCount, 'slate', 'slates')} they own in ${teamName} ${slateCount === 1 ? 'is' : 'are'} deleted for everyone, also the notes classmates added.`
-  if (slateCount === 1) return `The 1 slate they own in ${teamName} is deleted too.`
-  return `The ${slateCount} slates they own in ${teamName} are deleted too.`
+  if (why === 'student') return `The ${counted(slateCount, 'slate', 'slates')} they own in ${teamName} ${slateCount === 1 ? 'is' : 'are'} deleted for everyone, also the notes classmates added and the presentations made from ${slateCount === 1 ? 'it' : 'them'}.`
+  if (slateCount === 1) return `The 1 slate they own in ${teamName} is deleted too, with the presentations made from it.`
+  return `The ${slateCount} slates they own in ${teamName} are deleted too, with the presentations made from them.`
 }
 
 const NAMED = 5

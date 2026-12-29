@@ -2,7 +2,8 @@
 // that nothing names any more. Every way a presentation goes comes through here (presentation-removal.js holds the
 // collections). Runs without Meteor.
 
-const BATCH = 200
+// (whole rows are read, each with its copy of a slate)
+const BATCH = 20
 // how many rounds in a row may delete nothing before it is an error, tried again later by whoever asked
 const ROUNDS = 5
 const PUBLISHED = Object.freeze({ isPublished: '', publishedFor: '', publishedAt: '', snapshotGeneration: '', imageUrl: '', imageWidth: '', imageHeight: '' })
@@ -10,9 +11,10 @@ const PUBLISHED = Object.freeze({ isPublished: '', publishedFor: '', publishedAt
 /**
  * rows: the presentations (a raw collection); keyOf(imageUrl, id): the file of that presentation's own preview, or null;
  * queue(keys): the files are removed by the next run of the removal queue, unless a published presentation still shows them
- * (upload-removal.mjs previews). It throws when it could not write that down.
+ * (upload-removal.mjs previews). release(rows): the pictures they show, and the copies made for them, are looked at in three
+ * days and go when nothing else shows them. Both throw when they could not write that down.
  */
-export function createPresentationRemoval({ rows, keyOf, queue }) {
+export function createPresentationRemoval({ rows, keyOf, queue, release = async () => {} }) {
   const keysOf = (list) => [...new Set(list.map((row) => row?.imageUrl && keyOf(row.imageUrl, row._id)).filter(Boolean))]
 
   /**
@@ -26,8 +28,9 @@ export function createPresentationRemoval({ rows, keyOf, queue }) {
     let removed = 0
     let still = 0
     for (;;) {
-      const found = await rows.find(selector, { projection: { _id: 1, isPublished: 1, imageUrl: 1 }, limit: BATCH }).toArray()
+      const found = await rows.find(selector, { limit: BATCH }).toArray()
       if (!found.length) return removed
+      await release(found)
       await queue(keysOf(found))
       // (one drawn since they were read; and none is put on them from here on)
       const down = []

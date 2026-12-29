@@ -32,7 +32,7 @@ import Typography from '@mui/material/Typography'
 import AppPage from '../common/AppPage'
 import { signedInName } from '../classes/signed-in-name.mjs'
 import { qrSvg } from '../../api/common/qr-svg.mjs'
-import { JOINING_NOTE, bothTookNote, deleteBothNote, saidNewNote, CARD_STOPPED_LINE, LINK_RENAMED, renumberedStaffNote, sameStaffNote, CONFIRM_GONE_QUESTION, DISCONNECT_QUESTION, REMOVE_STOPPED_QUESTION, WORK_GOES_FOR_ALL, classNameTyped, endClassAll, endClassLines, endedNote, endsElsewhereNote, removeFromClassQuestion, studentSlatesLine, deletingNote, missingNote, partialNote, unplacedNote, unsureNote, waitingNote, removeStoppedLabel, stoppedNote, SCHOOL_AGES, movedNote, schoolAgesNote, unattendedNote, cardsBeforeNote, goneNote, notPrintedNote, printQuestion, printOpenNote, PRINT_OPEN_RELOAD, heldSlatesNote, namesWaitLine, namesWaitNote, renumberedNote, sameStudentNote, madePrivateNote, PRINT_BLOCKED, PRINT_STOPPED, teachersFullNote, LINK_KEY, classLine, copyTargets, itNote, linkQuestion, mayUseCode, noCodeNote, ownAccountNote, rosterStudentLine, schoolLink } from '../classes/school-signin.mjs'
+import { presentationsLine, JOINING_NOTE, bothTookNote, deleteBothNote, saidNewNote, CARD_STOPPED_LINE, LINK_RENAMED, renumberedStaffNote, sameStaffNote, CONFIRM_GONE_QUESTION, DISCONNECT_QUESTION, REMOVE_STOPPED_QUESTION, WORK_GOES_FOR_ALL, classNameTyped, endClassAll, endClassLines, endedNote, endsElsewhereNote, removeFromClassQuestion, studentSlatesLine, deletingNote, missingNote, partialNote, unplacedNote, unsureNote, waitingNote, removeStoppedLabel, stoppedNote, SCHOOL_AGES, movedNote, schoolAgesNote, unattendedNote, cardsBeforeNote, goneNote, notPrintedNote, printQuestion, printOpenNote, PRINT_OPEN_RELOAD, heldSlatesNote, namesWaitLine, namesWaitNote, renumberedNote, sameStudentNote, madePrivateNote, PRINT_BLOCKED, PRINT_STOPPED, teachersFullNote, LINK_KEY, classLine, copyTargets, itNote, linkQuestion, mayUseCode, noCodeNote, ownAccountNote, rosterStudentLine, schoolLink } from '../classes/school-signin.mjs'
 import { plainInputAttrs, secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
 
 const ATTEST = 'My school has authorized using Slatebox for my class.'
@@ -353,7 +353,7 @@ function EndClassDialog({ cls, onClose, onDone }) {
       <DialogContent data-end-class={cls.classId}>
         {problem && <Alert severity="warning" sx={{ mb: 2 }}>{problem}</Alert>}
         {!said && !problem && <CircularProgress size={20} />}
-        {lines && [lines.now, lines.links, lines.shared, lines.later, lines.own, lines.course, lines.steps, lines.others, lines.slates, lines.last].filter(Boolean).map((line) => <Typography key={line} variant="body2" sx={{ mb: 1 }}>{line}</Typography>)}
+        {lines && [lines.now, lines.links, lines.shared, lines.later, lines.own, lines.course, lines.steps, lines.others, lines.slates, lines.presentations, lines.last].filter(Boolean).map((line) => <Typography key={line} variant="body2" sx={{ mb: 1 }}>{line}</Typography>)}
         {said && endClassAll(said).map((list) => <ShowAll key={list.what} {...list} />)}
         {said && <TextField label="Type the class's name to end it" helperText={said.name} value={typed} onChange={(e) => setTyped(e.target.value)} fullWidth size="small" sx={{ mt: 1 }} disabled={busy} inputProps={plainInputAttrs} />}
       </DialogContent>
@@ -714,6 +714,8 @@ function DeleteStudentDialog({ connectionId, student, onClose, onDeleted }) {
         <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>{rosterStudentLine(student)}</Typography>
         <Typography variant="body2" sx={{ mb: 1 }}>{student.accounts > 1 ? deleteBothNote(student) : <>{student.name} loses access now, and their Slatebox class account, slates and answers are deleted, and so are the certificates and badges they earned. This can&apos;t be undone.</>}</Typography>
         <Typography variant="body2" sx={{ mb: 1 }} data-roster-delete-slates="">{studentSlatesLine(student.name, student.slates)}</Typography>
+        {student.presentations && <Typography variant="body2" sx={{ mb: 1 }} data-roster-delete-presentations="">{presentationsLine(student.presentations, 'their slates')}</Typography>}
+        {student.presentations && endClassAll(student).map((list) => <ShowAll key={list.what} {...list} />)}
         {student.mayMove && <Typography variant="body2" sx={{ mb: 1 }} data-roster-delete-move="">Before you delete, they can move their certificates to a personal account from My learning, on Projects.</Typography>}
         <Typography variant="body2">The next sync does not add them again, even if your roster still lists them.</Typography>
         {problem && <Alert severity="error" sx={{ mt: 2 }}>{problem}</Alert>}

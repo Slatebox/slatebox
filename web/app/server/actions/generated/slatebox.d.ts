@@ -1055,6 +1055,12 @@ declare namespace slatebox.classes {
       joined?: boolean;
       hasCard?: boolean;
       archived?: boolean;
+      /** Presentations others made from slates that go: they go with them. names: the titles of your own; others: how many are somebody else's. */
+      presentations?: {
+        names?: string[];
+        others?: number;
+        [key: string]: unknown;
+      };
       [key: string]: unknown;
     }>;
     studentCount?: number;
@@ -1196,6 +1202,12 @@ declare namespace slatebox.classes {
       joined?: boolean;
       hasCard?: boolean;
       archived?: boolean;
+      /** Presentations others made from slates that go: they go with them. names: the titles of your own; others: how many are somebody else's. */
+      presentations?: {
+        names?: string[];
+        others?: number;
+        [key: string]: unknown;
+      };
       [key: string]: unknown;
     }>;
     studentCount?: number;
@@ -1243,6 +1255,12 @@ declare namespace slatebox.classes {
       joined?: boolean;
       hasCard?: boolean;
       archived?: boolean;
+      /** Presentations others made from slates that go: they go with them. names: the titles of your own; others: how many are somebody else's. */
+      presentations?: {
+        names?: string[];
+        others?: number;
+        [key: string]: unknown;
+      };
       [key: string]: unknown;
     }>;
     studentCount?: number;
@@ -1289,6 +1307,12 @@ declare namespace slatebox.classes {
         joined?: boolean;
         hasCard?: boolean;
         archived?: boolean;
+        /** Presentations others made from slates that go: they go with them. names: the titles of your own; others: how many are somebody else's. */
+        presentations?: {
+          names?: string[];
+          others?: number;
+          [key: string]: unknown;
+        };
         [key: string]: unknown;
       }>;
       studentCount?: number;
@@ -1358,6 +1382,12 @@ declare namespace slatebox.classes {
       joined?: boolean;
       hasCard?: boolean;
       archived?: boolean;
+      /** Presentations others made from slates that go: they go with them. names: the titles of your own; others: how many are somebody else's. */
+      presentations?: {
+        names?: string[];
+        others?: number;
+        [key: string]: unknown;
+      };
       [key: string]: unknown;
     }>;
     studentCount?: number;
@@ -1417,6 +1447,12 @@ declare namespace slatebox.classes {
       joined?: boolean;
       hasCard?: boolean;
       archived?: boolean;
+      /** Presentations others made from slates that go: they go with them. names: the titles of your own; others: how many are somebody else's. */
+      presentations?: {
+        names?: string[];
+        others?: number;
+        [key: string]: unknown;
+      };
       [key: string]: unknown;
     }>;
     studentCount?: number;

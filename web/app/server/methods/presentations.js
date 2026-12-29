@@ -17,7 +17,7 @@ import { fetchPublicImage } from '../common/safe-fetch.mjs'
 import { Random } from 'meteor/random'
 import { storeFile, storedFileBase } from '../common/fileStore'
 import { queuePreviews, removePreviewNow } from '../upload-removal'
-import { previewKeyOf, withdrawPresentation } from './presentation-removal'
+import { keptWithItsSlate, previewKeyOf, withdrawPresentation } from './presentation-removal'
 import { finishSnapshot } from '../common/presentationSnapshot.mjs'
 import { DEFAULT_PRESET_QUERY, currentLogo, defaultPreset } from '../../imports/api/common/brandSettings.mjs'
 import { shownContainerStyle } from '../../imports/api/common/slateBackground.mjs'
@@ -1415,6 +1415,7 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
       [...sent, ...answer].map((prompt) => ({ ...conversation, version, prompt }))
     )
   }
+  if (!await keptWithItsSlate(slate.shareId)) throw new Meteor.Error('slate-denied', 'This slate was deleted meanwhile, so there is nothing to present.')
 
   return {
     presentationId,

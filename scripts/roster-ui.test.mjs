@@ -7,7 +7,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { DISCONNECT_QUESTION, classNameTyped, endClassAll, endClassLines, endedNote, endsElsewhereNote, removeFromClassQuestion, studentSlatesLine, deletingNote, missingNote, partialNote, unplacedNote, unsureNote, waitingNote, removeStoppedLabel, stoppedNote, classLine, copyTargets, itNote, newVerifier, readClassLink, readFragment, signInProblem, startUrl, SIGNIN_PROBLEMS } from '../web/app/imports/ui/classes/school-signin.mjs'
+import { presentationsLine, DISCONNECT_QUESTION, classNameTyped, endClassAll, endClassLines, endedNote, endsElsewhereNote, removeFromClassQuestion, studentSlatesLine, deletingNote, missingNote, partialNote, unplacedNote, unsureNote, waitingNote, removeStoppedLabel, stoppedNote, classLine, copyTargets, itNote, newVerifier, readClassLink, readFragment, signInProblem, startUrl, SIGNIN_PROBLEMS } from '../web/app/imports/ui/classes/school-signin.mjs'
 import { CLASSES_END } from '../web/app/imports/ui/components/teams/team-settings-model.mjs'
 import { createSchoolSignIn, redirectUriOf, schoolProviders } from '../web/app/server/roster/school-signin.mjs'
 import { cleverEnabled, isCleverEnabled, setCleverEnabled, setRosterVendorApps, rosterVendorApps } from '../web/app/server/roster/vendor-apps.mjs'
@@ -189,11 +189,11 @@ test('the delete question says what goes: the certificates and badges too (owner
 })
 
 test('every button that deletes a student, now or in 30 days, says that the slates they own go for everyone', () => {
-  assert.equal(studentSlatesLine('Maya R.', 3), 'The 3 slates Maya R. owns are deleted for everyone, also the notes classmates added.')
-  assert.equal(studentSlatesLine('Maya R.', 1), 'The 1 slate Maya R. owns is deleted for everyone, also the notes classmates added.')
+  assert.equal(studentSlatesLine('Maya R.', 3), 'The 3 slates Maya R. owns are deleted for everyone, also the notes classmates added and the presentations made from them.')
+  assert.equal(studentSlatesLine('Maya R.', 1), 'The 1 slate Maya R. owns is deleted for everyone, also the notes classmates added and the presentations made from it.')
   assert.equal(studentSlatesLine('Maya R.', 0), 'Maya R. owns no slates.')
-  assert.equal(studentSlatesLine('Maya R.'), 'Slates Maya R. owns are deleted for everyone, also the notes classmates added.', 'a server that does not say how many')
-  const words = /A slate (a student owns|they own) is deleted for everyone then, also the notes classmates added\./
+  assert.equal(studentSlatesLine('Maya R.'), 'Slates Maya R. owns are deleted for everyone, also the notes classmates added and the presentations made from them.', 'a server that does not say how many')
+  const words = /A slate (a student owns|they own) is deleted for everyone then, also the notes classmates added and the presentations made from it\./
   for (const said of [DISCONNECT_QUESTION, stoppedNote({ people: 1, of: 2 }).after, missingNote({ sourceLabel: 'ClassLink', count: 1, of: 2 }).after,
     waitingNote({ on: '2026-12-04T10:00:00Z', peopleCount: 1, people: ['Maya R'] }).after, removeFromClassQuestion('Maya R.', { joined: true })]) assert.match(said, words)
   // one student taken out, a roster disconnected (by its button, or as gone): the certificates go too, and it is said
@@ -206,6 +206,22 @@ test('every button that deletes a student, now or in 30 days, says that the slat
   const page = read('web/app/imports/ui/pages/Classes.jsx')
   assert.match(page, /window\.confirm\(removeFromClassQuestion\(s\.name, s\)\)\) run\(\(\) => Meteor\.callAsync\('classes\.removeStudent'/)
   assert.match(page, /window\.confirm\(disconnectWords\(row\)\)\) act\('disconnect'/)
+})
+
+test('the presentations that go are said before: how many, the titles of the reader\'s own, and only how many are somebody else\'s', () => {
+  assert.equal(presentationsLine(undefined, 'their slates'), '')
+  assert.equal(presentationsLine({ names: ['Essay'], others: 0 }, 'their slates'), '1 presentation you made from their slates goes with them: Essay.')
+  assert.equal(presentationsLine({ names: ['A', 'B'], others: 1 }, 'their slates'), '2 presentations you made from their slates go with them: A and B. So does 1 somebody else made.')
+  assert.equal(presentationsLine({ names: [], others: 2 }, 'their slates'), '2 presentations somebody else made from their slates go with them.')
+  const seven = { names: ['A', 'B', 'C', 'D', 'E', 'F', 'G'], others: 0 }
+  assert.match(endClassLines({ students: 2, presentations: seven }).presentations, /^7 presentations you made from slates that go with the class go with them: A, B, C, D, E and 2 more\.$/)
+  assert.deepEqual(endClassAll({ presentations: seven }), [{ what: 'presentations', names: seven.names }])
+  assert.equal(endClassLines({ students: 2 }).presentations, null)
+  assert.match(removeFromClassQuestion('Maya R.', { presentations: { names: ['Essay'], others: 0 } }), /1 presentation you made from their slates goes with them: Essay\.$/)
+  const page = read('web/app/imports/ui/pages/Classes.jsx')
+  assert.match(page, /presentationsLine\(student\.presentations, 'their slates'\)/)
+  assert.match(page, /lines\.slates, lines\.presentations, lines\.last/)
+  assert.match(read('web/app/imports/ui/pages/Trash.jsx'), /presentations made from it, also those other people made/)
 })
 
 test('a stopped sync: the card says how many people and which classes, that it is normal at the end of a term, that nothing happens until confirmed, and what confirming does', () => {

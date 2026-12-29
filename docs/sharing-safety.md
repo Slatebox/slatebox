@@ -69,6 +69,7 @@ away, and never makes a new slate there. Open **Trash** in the side menu:
 - **Delete all** (top of the Trash page, with the count) empties the trash after one confirm that
   names how many slates go. It deletes only the slates you could delete for good one by one, the same way.
 
+The presentations made from a slate wait in the trash with it and go with it, whoever made them.
 After 30 days a slate in the trash is deleted for good (an hourly job). Deleting an account or a team empties
 its trash at once.
 

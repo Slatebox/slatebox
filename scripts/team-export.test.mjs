@@ -468,7 +468,7 @@ test('rows of a slate that is nowhere go with their team, and a person\'s commen
   assert.deepEqual(team.left('snapshots'), STAY)
   assert.deepEqual(team.left('comments'), [...STAY, 'elsewhere', 'no slate said'].sort(), "another team's stay, and one that names no slate")
   assert.deepEqual(team.left('slateAccess'), [...STAY, 'other never', 'team here'].sort())
-  // a presentation outlives its slate on purpose: one of a deleted slate (also of one deleted before that was remembered: the
+  // only an import's go here: a presentation of a deleted slate (also of one deleted before that was remembered: the
   // report names it), one no import brought, and a copy, stay
   for (const name of ['presentations', 'presentationChats']) assert.deepEqual(team.left(name), ['binned', 'copy0', 'copy1', 'deleted', 'forgotten', 'here', 'own'], name)
   assert.equal(await team.rows.teamGone('org'), 0, 'told again: nothing more')

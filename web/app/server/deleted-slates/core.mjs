@@ -36,13 +36,14 @@ const idOf = (value) => (typeof value === 'string' && value ? value : null)
 // (anything written in between). Stopped part way, the slate is still there and the next run finishes it. The trash's
 // purge removes its own row last for the same reason.
 // onRecorded(rows): told of each batch once it is recorded (what is remembered of a blank slate goes: slates-opened).
-export function createDeletedSlates({ deleted, now = Date.now, parts = null, users = null, onRecorded = async () => {} }) {
+// removePresentations(shareIds): the presentations made from them, whoever made them (methods/presentation-removal.js).
+export function createDeletedSlates({ deleted, now = Date.now, parts = null, users = null, onRecorded = async () => {}, removePresentations = null }) {
   if (!deleted) throw new Error('createDeletedSlates needs its store')
 
   /**
    * What goes with slates deleted for good ({ _id, shareId, userId, slate }: slate, the document, when the selectors ask
-   * of it): their comments, chat, transcripts, sharing rows, versions, room and the rest purgeSelectors names. Other
-   * people's presentations and library items made from them stay. → how many rows went.
+   * of it): the presentations made from them, their comments, chat, transcripts, sharing rows, versions, room and the rest
+   * purgeSelectors names. Library items made from them stay. → how many rows went.
    */
   async function removeParts(rows) {
     if (!parts) return 0
@@ -65,6 +66,8 @@ export function createDeletedSlates({ deleted, now = Date.now, parts = null, use
     }
     // a few side by side: most of a delete is waiting for the database's answer. One that fails ends the others' lanes too
     let removed = 0
+    const shares = [...new Set((Array.isArray(rows) ? rows : [rows]).map((row) => idOf(row?._id) && idOf(row.shareId)).filter(Boolean))]
+    if (removePresentations) for (let i = 0; i < shares.length; i += PART_BATCH) removed += await removePresentations(shares.slice(i, i + PART_BATCH))
     let next = 0
     const lane = async () => {
       while (next < deletes.length) {

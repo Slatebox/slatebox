@@ -40,6 +40,8 @@ export const PRESENTATION_SLATE_INDEX = Object.freeze({ key: Object.freeze({ sla
 export default [
   ['slates', SLATE_KINDS_INDEX.key, { name: SLATE_KINDS_INDEX.name }],
   ['slatePresentations', PRESENTATION_SLATE_INDEX.key, { name: PRESENTATION_SLATE_INDEX.name }],
+  // the chat that planned them: read by its slate and person, and goes with its slate (trash/core.mjs purgeSelectors)
+  ['slatePresentationConversations', { slateShareId: 1, userId: 1 }, { name: 'presentation_chats_of_slate' }],
   ['slates', SLATE_URL_NAME_INDEX.key, { name: SLATE_URL_NAME_INDEX.name, sparse: true }],
   ['slates', SLATE_OPTIONS_ID_INDEX.key, { name: SLATE_OPTIONS_ID_INDEX.name }],
   ['slateAccess', SLATE_ACCESS_SLATE_INDEX.key, { name: SLATE_ACCESS_SLATE_INDEX.name }],

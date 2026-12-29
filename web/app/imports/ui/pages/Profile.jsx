@@ -226,7 +226,7 @@ export default function Profile() {
     if (!Meteor.user().orgId) {
       const deleteTitle = `Confirm Account Removal`
       const buttonLabel = `Yes, remove my account and delete all my slates.`
-      let deleteMessage = `Are you sure you want to remove your account and all your attached slates? This CANNOT be undone. Confirming below will remove your account and all your slates and log you out.`
+      let deleteMessage = `Are you sure you want to remove your account and all your attached slates? This CANNOT be undone. Confirming below will remove your account and all your slates, with the presentations made from them, and log you out.`
       // a teacher's own classes nobody else runs end with the account
       const classesEnd = await Meteor.callAsync(CONSTANTS.methods.users.classesEndWithAccount).catch(() => 0)
       if (classesEnd > 0) deleteMessage += ` ${CLASSES_END}`

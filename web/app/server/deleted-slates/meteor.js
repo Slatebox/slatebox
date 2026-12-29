@@ -8,6 +8,7 @@
 import { Mongo, MongoInternals } from 'meteor/mongo'
 import { Slates } from '../../imports/api/common/models'
 import { openedRows } from '../slates-opened/store'
+import { removePresentationsMadeFrom } from '../methods/presentation-removal'
 import { createDeletedSlates } from './core.mjs'
 import { removeSuggestionsOfSlateIds } from '../agents/suggestions-removal'
 
@@ -16,7 +17,7 @@ export const DeletedSlates = new Mongo.Collection('deletedSlates')
 
 const raw = (name) => MongoInternals.defaultRemoteCollectionDriver().mongo.db.collection(name)
 // (what is remembered of a slate a new-slate page made goes with it: server/slates-opened)
-export const deletedSlates = createDeletedSlates({ deleted: DeletedSlates.rawCollection(), parts: raw, users: raw('users'), onRecorded: (rows) => openedRows.forgetSlates(rows) })
+export const deletedSlates = createDeletedSlates({ deleted: DeletedSlates.rawCollection(), parts: raw, users: raw('users'), onRecorded: (rows) => openedRows.forgetSlates(rows), removePresentations: removePresentationsMadeFrom })
 
 /**
  * A slate that was deleted, as far as whom it was open to: { projectId, userId } in the trash, { projectId } deleted for good,

@@ -65,7 +65,7 @@ export default function Trash() {
     const sure = await confirmService.show({
       theme,
       title: `Delete ${row.name}?`,
-      message: 'Its notes, sharing, comments, chat and versions are deleted. This cannot be undone.',
+      message: 'Its notes, sharing, comments, chat and versions are deleted, and so are the presentations made from it, also those other people made. This cannot be undone.',
       actionItems: [{ key: 'delete', label: 'Delete', return: true }, { key: 'keep', label: 'Keep it', return: false }],
     })
     if (sure) start(() => trashPage.remove(row))
@@ -77,7 +77,7 @@ export default function Trash() {
     const sure = await confirmService.show({
       theme,
       title: `Delete ${slatesWord(count)}?`,
-      message: `All ${slatesWord(count)} in the trash are deleted, with their notes, sharing, comments, chat and versions. This cannot be undone.`,
+      message: `All ${slatesWord(count)} in the trash are deleted, with their notes, sharing, comments, chat and versions, and the presentations made from them, also those other people made. This cannot be undone.`,
       actionItems: [{ key: 'delete', label: `Delete ${slatesWord(count)}`, return: true }, { key: 'keep', label: 'Cancel', return: false }],
     })
     if (sure) start(() => trashPage.empty(count))

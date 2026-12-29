@@ -23,6 +23,7 @@ const HOOKED = {
   'photos/meteor.js (with the files of the photos nobody put on the slate)': ['photoLinks', 'linkPhotos'],
   'chat-files/meteor.js (with the sealed files; else gone within the day)': ['chatFiles'],
   'ideas/meteor.js': ['slateIdeas'],
+  'the presentations made from it, whoever made them, with their pictures (deleted-slates/core.mjs removePresentations, methods/presentation-removal.js); a course\'s tour goes with its course': ['slatePresentations'],
   'slates-opened (recorded as it goes: deleted-slates/meteor.js onRecorded, trash/meteor.js onTrashed)': ['slatesOpened'],
   'learn/meteor.js': ['learnKeys', 'learnAttempts', 'learnSessions'],
   'rooms/meteor.js (the room ends; its rows go by TTL)': ['rooms', 'roomAsks', 'roomSeats', 'roomResponses', 'roomTallies', 'roomQuestions', 'drawnQuestions'],
@@ -40,7 +41,6 @@ const KEPT = {
   'account email and tip history expires after 90 days or on account removal; links check ownership again': ['outboundMail', 'personalizedTips'],
   'archive access logs expire after 90 days, receipt replay tokens after an hour': ['outboundMailViews', 'outboundMailEvents'],
   'the slate itself, its trash row and the record of its deletion': ['slates', 'slateTrash', 'deletedSlates'],
-  'presentations and their planning chat: other people\'s are kept; a person\'s own go with their account (methods/users.js)': ['slatePresentations', 'slatePresentationConversations'],
   'metering and billing records: what was spent stays, the slate id only says where': ['huddleCalls', 'voiceSessions', 'meterEvents', 'meterTotals', 'stripeEvents', 'walletLedger', 'wallets', 'pricingTiers', 'unlinkedSubscriptions'],
   'ids and counts only, no content: they expire or mean nothing without the slate': ['infographicHeroUses', 'syncedCardBoards', 'agentShareOffers', 'growthTogether', 'growthAgentSlates', 'togetherCards', 'slateJoinNotices'],
   'a deleted account\'s id and the names of its parts still to go, no slate in it; gone once they are (account-data/leftovers.mjs)': ['accountLeftovers'],
@@ -198,7 +198,7 @@ const NOT_BESIDE = {
   'parts of a row that is in BESIDE: a room, a call listened to, a piece of music, a walkthrough, a connected agent, a link for anyone': ['roomSeats', 'roomResponses', 'roomTallies', 'roomQuestions', 'drawnQuestions',
     'liveNotes', 'liveTranscripts', 'liveLedger', 'liveReceipts', 'liveRoster', 'slateSoundParts', 'slateWalkthroughAudio', 'mcpOutsideActions', 'sharedLinkVersions'],
   'who is there now, or a hand-over between two pages, for minutes; a record of what was done': ['agentPresence', 'slateLive', 'placeHandoffs', 'auditEvents'],
-  'making one forgets the slate\'s opened row (rows.mjs forgetSlates)': ['slatePresentations'],
+  'making one forgets the slate\'s opened row (rows.mjs forgetSlates); the chat that planned it is written after it': ['slatePresentations', 'slatePresentationConversations'],
   'the oldest live edits: nothing writes them now': ['collaboration'],
 }
 const NAMES_SLATE = /^(?:slateId|slateShareId|shareId|boardId|watchSlates)$/
@@ -239,7 +239,8 @@ test('these collections go with the slate, or are kept for a reason', () => {
   for (const name of ['workshopRooms', 'slateEvents', 'boardChanges', 'pendingChatCards', 'guestViews', 'approvalRequests', 'aiContent', 'collaboration', 'mcpConnections', 'integrationSlateSettings', 'googleDocLinks', 'googleSlateFiles', 'syncedCards', 'recipeNotes', 'iconCreditLegends']) {
     assert.ok(purged.has(name), `${name} goes with the slate`)
   }
-  for (const name of ['slatePresentations', 'slatePresentationConversations', 'huddleCalls', 'infographicHeroUses', 'syncedCardBoards']) assert.ok(kept.has(name), `${name} is kept, with why`)
+  assert.ok(purged.has('slatePresentationConversations'), 'the chat that planned its presentations goes with it')
+  for (const name of ['huddleCalls', 'infographicHeroUses', 'syncedCardBoards']) assert.ok(kept.has(name), `${name} is kept, with why`)
 })
 
 test('each part goes by one field: the slate\'s id or its share id', () => {
@@ -250,7 +251,8 @@ test('each part goes by one field: the slate\'s id or its share id', () => {
   }
 })
 
-test('a student\'s account deleted: their slates take their parts, and a presentation a teacher made from one stays', async () => {
+// Restated: the rule here was wrong. A presentation is part of the slate it was made from, whoever made it, so it goes with the slate.
+test('a student\'s account deleted: their slates take their parts, and the presentations anybody made from them', async () => {
   const { memoryCollection } = await import('./sharing-test-stores.mjs')
   const { createDeletedSlates } = await import('../web/app/server/deleted-slates/core.mjs')
   const stores = new Map()
@@ -262,14 +264,23 @@ test('a student\'s account deleted: their slates take their parts, and a present
     ['slateEvents', { _id: 'eli-essay:1', slateId: 'eli-essay' }], ['boardChanges', { _id: 'eli-essay:2', slateId: 'eli-essay' }], ['workshopRooms', { _id: 'eli-share', slateId: 'eli-essay' }],
     ['slateAccess', { _id: 'a1', slateId: 'eli-essay', userId: 'maya' }], ['comments', { _id: 'c2', slateId: 'maya-essay', userId: 'eli' }],
   ]) await parts(name).insertOne(row)
-  const deleted = createDeletedSlates({ deleted: memoryCollection(), parts })
+  await parts('slatePresentations').insertOne({ _id: 'deck-maya', slateShareId: 'maya-share', userId: 'jordan', name: 'Maya\'s essay, presented' })
+  await parts('slatePresentations').insertOne({ _id: 'tour', slateShareId: 'eli-share', userId: 'jordan', learn: { compiled: true } })
+  await parts('slatePresentationConversations').insertOne({ _id: 'chat', slateShareId: 'eli-share', userId: 'jordan' })
+  const { madeFrom } = await import('../web/app/server/methods/presentations-made-from.mjs')
+  const { createPresentationRemoval } = await import('../web/app/server/methods/presentation-removal-core.mjs')
+  const removal = createPresentationRemoval({ rows: parts('slatePresentations'), keyOf: () => null, queue: async () => {} })
+  const deleted = createDeletedSlates({ deleted: memoryCollection(), parts, removePresentations: (shareIds) => removal.remove(madeFrom(shareIds)) })
   // the account's delete (roster/student-removal.mjs → deleted-slates/meteor.js deleteSlatesForGood)
   await deleted.removeForGood(slates, { userId: 'eli' })
   assert.equal(await slates.findOne({ _id: 'eli-essay' }), null)
   for (const name of ['comments', 'messages', 'slateEvents', 'boardChanges', 'workshopRooms', 'slateAccess']) {
     assert.equal((await parts(name).find({ $or: [{ slateId: 'eli-essay' }, { slateShareId: 'eli-share' }] }).toArray()).length, 0, `${name} of Eli's slate`)
   }
-  assert.ok(await parts('slatePresentations').findOne({ _id: 'deck-jordan' }), 'the teacher\'s presentation of Eli\'s slate is still there')
+  assert.equal(await parts('slatePresentations').findOne({ _id: 'deck-jordan' }), null, 'the teacher\'s presentation of Eli\'s slate goes with it')
+  assert.equal(await parts('slatePresentationConversations').findOne({ _id: 'chat' }), null, 'and the chat that planned it')
+  assert.ok(await parts('slatePresentations').findOne({ _id: 'deck-maya' }), 'one made from a classmate\'s slate stays')
+  assert.ok(await parts('slatePresentations').findOne({ _id: 'tour' }), 'a course\'s tour goes with its course')
   assert.ok(await parts('comments').findOne({ _id: 'c2' }), 'what Eli wrote on someone else\'s slate is not part of this')
   assert.ok(await slates.findOne({ _id: 'maya-essay' }))
 })

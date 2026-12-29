@@ -24,7 +24,7 @@ meteor.mock('server/audit/recorder', { audit: { record: async (row) => { audited
 meteor.mock('server/audit/meteor', { personLabel: () => 'Person' })
 meteor.mock('server/integrations/meteor', { removeIntegrationsOfAccount: noop })
 meteor.mock('server/methods/account-rows', { removeAccountRows: async (id) => { gone.push(id) } })
-meteor.mock('server/upload-removal', { releaseUploadsOfSlates: noop, removeUploadsOfAccount: noop, queuePreviews: noop, removePreviewNow: noop })
+meteor.mock('server/upload-removal', { releaseUploadsOfSlates: noop, removeUploadsOfAccount: noop, queuePreviews: noop, releaseUploadsOfGone: noop, removePreviewNow: noop })
 meteor.mock('server/agents/suggestions-removal', { removeSuggestionsOfSlates: noop, removeSuggestionsOfSlateIds: noop })
 meteor.mock('server/projects/meteor', { projectsCore: { personLeftTeam: noop, personGone: noop, teamAskedAgain: noop, adminAskedAgain: async (orgId) => { asked.push([orgId, await meteor.db.permissions.countDocuments({ orgId, claimId: 'admin' })]) } } })
 meteor.mock('server/trash/meteor', { purgeTrashOf: noop, handOverTrash: async (...args) => { handed.push(args) } })
@@ -185,8 +185,8 @@ test('an answer that is missing or incomplete is unread, never 0 slates', () => 
   assert.equal(slatesLine(0, 'Design'), 'They own no slates in Design.')
   assert.match(slatesLine(1, 'Design'), /^The 1 slate they own in Design is deleted/)
   // a student's: whoever worked on them
-  assert.equal(slatesLine(1, 'Design', 'student'), 'The 1 slate they own in Design is deleted for everyone, also the notes classmates added.')
-  assert.equal(slatesLine(3, 'Design', 'student'), 'The 3 slates they own in Design are deleted for everyone, also the notes classmates added.')
+  assert.equal(slatesLine(1, 'Design', 'student'), 'The 1 slate they own in Design is deleted for everyone, also the notes classmates added and the presentations made from it.')
+  assert.equal(slatesLine(3, 'Design', 'student'), 'The 3 slates they own in Design are deleted for everyone, also the notes classmates added and the presentations made from them.')
   assert.equal(slatesLine(0, 'Design', 'student'), 'They own no slates in Design.')
   assert.match(accountLine('deleted'), /permanently deleted/)
   assert.equal(accountLine('kept', 'Design'), 'Their Slatebox account stays, and so do the slates they made outside Design.')
@@ -338,7 +338,7 @@ test('the dialog on a server from before: it deletes, so the dialog says deleted
     sent.push([name, ...args])
     return name.endsWith('removalPreview') ? { slateCount: 1, account: 'kept', projects: ['Posters'] } : 1
   }, async (d) => {
-    assert.match(d.words(), /The 1 slate they own in Design is deleted too\.Their project “Posters” in Design is deleted too\..*This can't be undone\.$/)
+    assert.match(d.words(), /The 1 slate they own in Design is deleted too, with the presentations made from it\.Their project “Posters” in Design is deleted too\..*This can't be undone\.$/)
     await d.settle(() => d.remove().click())
   })
   assert.equal('slatesTo' in sent.at(-1)[2], false)

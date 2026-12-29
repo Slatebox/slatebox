@@ -45,7 +45,8 @@ Details for every kind of data are in the [privacy policy](https://slatebox.com/
   of the database that we made by hand, such as those from our server move in October 2026, are not on
   that schedule and do not roll off on their own. We confirm the deletion in writing on request.
 - A slate that belongs to the student is deleted for everyone, also when classmates worked on it and with what they
-  added. A slate that belongs to a teacher or a classmate stays.
+  added. The presentations anybody made from it are deleted with it. A slate that belongs to a teacher or a
+  classmate stays.
 - Some things stay after a student's account is deleted, because they are part of other people's work or of a
   record:
   - what the student added to slates that belong to someone else, their comments with their name included;
