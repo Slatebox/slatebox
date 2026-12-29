@@ -51,8 +51,6 @@ shipped early. The next release is 2.0.0, which is above both lines.
   names it, instead of telling you to get Slatebox Pro or a balance.
 - **The Branding page is easy to read for everyone in the team.** Who can't change the brand kit sees its colors, logos, fonts and note colors, each beside
   a picture of where it shows, without upload boxes and fields that only admins can use.
-- **On a phone, every tool of a large note can be read.** Undo, Redo and who is here stand above the note's tools now. Before, they lay
-  over **Text** and **Color** when a note filled the screen.
 - **Answers about a headline fit what you see.** "Center the headline" looks at the letters, and a color is said to be hard to read only when
   it is, on what the words really stand on.
 - **The library reads better.** Summaries end with a whole sentence, dates read "Dec 25, 2026", a flyer or a card is called a design,

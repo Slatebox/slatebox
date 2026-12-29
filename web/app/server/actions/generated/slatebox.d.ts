@@ -4050,7 +4050,7 @@ declare namespace slatebox.designs {
 }
 
 declare namespace slatebox.designs {
-  /** Download a design. A page of a design as a file at its exact size. The file is made on an open slate, where its fonts are drawn, so this answers with the link to open and what to press there (Download, on the page's bar: PNG, JPEG or PDF): give the person both. file is null until this server draws a page exactly as the screen does. A page of yours that is still a suggestion is downloaded once it is saved. exports.slate gives a PNG, PDF or SVG file of the whole slate at once, not of one page at its exact size, without photos, effects such as shadows, and what waits (wholeSlate says so). @scope slates:read */
+  /** Download a design. A page of a design as a file at its exact size. The file is made on an open slate, where its fonts are drawn, so this answers with the link to open and what to press there (Download, on the page's bar: PNG, JPEG or PDF): give the person both. file is null until this server draws a page exactly as the screen does. A page of yours that is still a suggestion is downloaded once it is saved. exports.slate gives a file you can fetch yourself: a PDF with one page for each page of the design, at its true size (send no layout or paper), or a PNG or SVG of the whole slate, without photos, effects such as shadows, and what waits (wholeSlate says so). @scope slates:read */
   function export_(input: {
     /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
     shareId: string;

@@ -5,6 +5,7 @@ import { test } from 'node:test'
 import { makeExecWorld, memoryCollection } from './exec-test-world.mjs'
 import { createSuggestionStore } from '../web/app/server/agents/suggestions.mjs'
 import { EXPORT_WORDS } from '../web/app/server/actions/designs.mjs'
+import { designSheets } from '../web/app/imports/api/common/design/page-file.mjs'
 
 const PERSON = { kind: 'person', userId: 'owner', tokenId: null, tokenName: null, scopes: ['slates:read', 'slates:write'] }
 const POSTER = { kind: 'poster', words: 'Bake sale Saturday' }
@@ -116,8 +117,13 @@ test('a page that waits is downloaded once it is kept, and exports.slate is name
   for (const { wholeSlate } of [waits, kept]) {
     assert.equal(wholeSlate.method, 'exports.slate')
     assert.ok(w.registry.list().some(({ id }) => id === wholeSlate.method), 'a method that is there')
-    for (const word of ['whole slate', 'photos', 'shadows', '15 minutes', 'waits']) assert.ok(wholeSlate.message.includes(word), word)
+    for (const word of ['whole slate', 'photos', 'shadows', '15 minutes', 'waits', 'one page for each page of the design', 'without layout or paper']) assert.ok(wholeSlate.message.includes(word), word)
   }
+  // what it says of the PDF is what the PDF is (page-file.mjs): the design's pages, or the whole slate where much else lies beside them
+  const { nodes } = w.slate('demo'), other = (n) => ({ options: { id: `beside${n}`, xPos: -4000, yPos: n * 200, width: 100, height: 100, text: 'Bring cups' } }), many = [...nodes, ...Array.from({ length: 60 }, (_, n) => other(n))]
+  assert.equal(designSheets(nodes).sheets.length, body.pages.length)
+  assert.deepEqual([designSheets(many).sheets, /whole slate/.test(designSheets(many).says)], [null, true])
+  assert.match(w.registry.list().find(({ id }) => id === 'designs.export').description, /a PDF with one page for each page of the design/)
 })
 
 test('with describe and exec alone: started, checked, put right and handed over in one script', async (t) => {

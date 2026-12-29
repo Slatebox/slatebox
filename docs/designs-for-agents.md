@@ -82,9 +82,11 @@ inside the photo, or its corners show nothing: at `rotate: 2` leave at least 0.0
 ## What to know before you promise something
 
 - **A file is made in the browser.** `designs.export` answers a link and what to press, and `file: null`. Give the person both. The
-  PDF is a picture at the page's real size, with no bleed and no cut lines. A page that still waits is downloaded once it is kept.
-- **For a file you can fetch yourself,** `exports.slate` gives a PNG, PDF or SVG at an address that lasts 15 minutes. It shows the
-  whole slate, not one page at its exact size, and leaves out photos, effects such as shadows, and what waits to be kept.
+  PDF has the page's real size and its words can be selected; it has no bleed and no cut lines. A page that still waits is downloaded once it is kept.
+- **For a file you can fetch yourself,** `exports.slate` gives a PDF, PNG or SVG at an address that lasts 15 minutes. Its PDF, asked for
+  without `layout` or `paper`, has one page for each page of the design, at its true size; with many other notes beside the design it
+  shows the whole slate, and `warnings` says which. A PNG or SVG shows the whole slate. All of them leave out photos, effects such as
+  shadows, and what waits to be kept.
 - **What you check may not be kept yet.** `includesWaiting` in the answer of `designs.check` and `designs.export` counts your own
   waiting changes on those pages, and `waiting: true` marks a page nobody has kept. `saved: true` looks only at what is on the slate.
 - **Tell the person what is missing.** Say `message` as it is, and never fill in a date, a price or a name they did not give.

@@ -42,7 +42,7 @@ export const KEEP_FIRST = 'Keep what waits on the slate first, then download thi
 const PRESS = 'Select the page, then Download on its bar.'
 const WHOLE_SLATE = Object.freeze({
   method: 'exports.slate',
-  message: 'exports.slate gives a PNG, PDF or SVG at an address that lasts 15 minutes. It shows the whole slate, not one page at its exact size, and leaves out photos, effects such as shadows, and what waits to be kept.',
+  message: 'exports.slate gives a PDF, PNG or SVG at an address that lasts 15 minutes. Its PDF, asked for without layout or paper, has one page for each page of the design, at its true size (with many other notes beside the design it shows the whole slate, and its warnings say which). A PNG or SVG shows the whole slate. All of them leave out photos, effects such as shadows, and what waits to be kept.',
 })
 
 const kindInput = { type: 'string', enum: KINDS_MADE, description: 'What is being made.' }
@@ -308,7 +308,7 @@ export const designsExport = defineAction({
   id: 'designs.export',
   title: 'Download a design',
   description:
-    'A page of a design as a file at its exact size. The file is made on an open slate, where its fonts are drawn, so this answers with the link to open and what to press there (Download, on the page\'s bar: PNG, JPEG or PDF): give the person both. file is null until this server draws a page exactly as the screen does. A page of yours that is still a suggestion is downloaded once it is saved. exports.slate gives a PNG, PDF or SVG file of the whole slate at once, not of one page at its exact size, without photos, effects such as shadows, and what waits (wholeSlate says so).',
+    'A page of a design as a file at its exact size. The file is made on an open slate, where its fonts are drawn, so this answers with the link to open and what to press there (Download, on the page\'s bar: PNG, JPEG or PDF): give the person both. file is null until this server draws a page exactly as the screen does. A page of yours that is still a suggestion is downloaded once it is saved. exports.slate gives a file you can fetch yourself: a PDF with one page for each page of the design, at its true size (send no layout or paper), or a PNG or SVG of the whole slate, without photos, effects such as shadows, and what waits (wholeSlate says so).',
   heldTool: true,
   words: `design poster flyer post page png jpeg jpg exact size`,
   tool: { name: 'export_design', title: 'Download a design', description: 'The link where a page of a design is downloaded at its exact size, as a PNG, JPEG or PDF.' },
