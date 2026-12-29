@@ -2,13 +2,13 @@
 // (first-slate-route.mjs creationRoute) before any slate code has loaded, so this file imports only the limit of the words.
 // native-diagram-brief.mjs builds the slate from it and re-exports these; its source boards must be the names here
 // (scripts/native-diagram-brief.test.mjs).
+import { nativeDiagramSources } from './creation-sources.mjs'
 import { WORDS_SAID, fitsWords } from './words-limit.mjs'
+
+export { nativeDiagramSources } from './creation-sources.mjs'
 
 const invalidText = /[<>\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u
 const playableRequest = /^(?:create|build|make|draw) (?:me )?an? (?:interactive|playable) (?:map|flow|slate)\b/i
-
-/** The ready boards a brief may name as its source (native-diagram-brief.mjs holds each board). */
-export const nativeDiagramSources = Object.freeze(['sign-in-outage', 'call-status', 'interview-notes'])
 
 export function normalizeBrief(input) {
   const brief = typeof input === 'string' ? input.trim() : ''

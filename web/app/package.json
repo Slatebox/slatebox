@@ -160,7 +160,8 @@
     "modern": false
   },
   "browser": {
-    "./imports/ui/router.js": "./imports/ui/router.browser.js"
+    "./imports/ui/router.js": "./imports/ui/router.browser.js",
+    "./imports/api/common/hidden-reads.mjs": "./imports/api/common/hidden-reads.browser.mjs"
   },
   "babel": {
     "plugins": [

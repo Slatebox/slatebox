@@ -36,7 +36,11 @@ for (const file of importers) {
 }
 
 test('the browser build of the app uses router.browser.js in place of router.js', () => {
-  assert.deepEqual(pkg.browser, { './imports/ui/router.js': './imports/ui/router.browser.js' })
+  // the whole list, by name: the other one is the server's own reads, empty in a browser (scripts/first-load-server-parts.test.mjs)
+  assert.deepEqual(pkg.browser, {
+    './imports/ui/router.js': './imports/ui/router.browser.js',
+    './imports/api/common/hidden-reads.mjs': './imports/api/common/hidden-reads.browser.mjs',
+  })
   assert.match(readFileSync(join(app, 'imports/ui/router.js'), 'utf8'), /^export \* from 'react-router'$/m)
   assert.equal(target, './router.vendor.mjs', 'router.browser.js re-exports the cut-down copy')
 })

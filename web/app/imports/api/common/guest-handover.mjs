@@ -49,11 +49,7 @@ export async function handOverGuest(deps, { memberId, guestToken, guestId = null
   return { moved, counts, from: guest._id }
 }
 
-// The page's words once it is done: nothing when there was nothing to bring.
-export function handedOverText(moved) {
-  if (!Number.isInteger(moved) || moved < 1) return null
-  return moved === 1 ? 'The slate you made as a guest is now in your account.' : `The ${moved} slates you made as a guest are now in your account.`
-}
+export { handedOverText } from './guest-handover-words.mjs'
 
 /**
  * What an account made during a guest's visit takes from the guest (sign-up attribution), or null: the

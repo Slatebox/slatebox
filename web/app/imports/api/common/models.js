@@ -1,6 +1,6 @@
 import { Meteor } from 'meteor/meteor'
 import { Mongo } from 'meteor/mongo'
-import { presentationReadOptions, slateReadOptions } from './presentation-private.mjs'
+import { presentationReadOptions, slateReadOptions } from './hidden-reads.mjs'
 
 const Organizations = new Mongo.Collection('organizations')
 const Collaboration = new Mongo.Collection('collaboration')

@@ -19,7 +19,7 @@ import Beside from './Beside'
 import PartStopped from './PartStopped'
 import { readyPart } from './ready-part.mjs'
 import { afterTheBoard } from '../../api/client/after-the-board.mjs'
-import { authShellLost } from '../../api/common/auth-hand-off.mjs'
+import { authShellLost } from '../../api/common/auth-shell-here.mjs'
 import { newerRelease, unreached } from '../../api/common/unreached.mjs'
 
 // Every part that could not be fetched is asked for again when the connection comes back, and on any one's Try again.

@@ -5,7 +5,7 @@
 // an item's page and /courses wait for their own page the same way (page-drawn.mjs).
 import { firstPage } from '../common/draw-hand-off.mjs'
 import { SLATE_CHUNKS } from '../common/slate-chunks.mjs'
-import { authShell } from '../common/auth-hand-off.mjs'
+import { authShell } from '../common/auth-shell-here.mjs'
 import { hasCourseShell, hasServerPage, pageDrawn } from './page-drawn.mjs'
 
 /** How long the enterprise chunk waits after a course's first stop is drawn, unless the learner acts first (ms). */

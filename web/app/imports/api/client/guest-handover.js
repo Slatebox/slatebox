@@ -12,7 +12,7 @@ import CONSTANTS from '../common/constants'
 import { comingOver } from './coming-over.mjs'
 import { deviceSlates, deviceUserId } from './offlineDevice'
 import { isMember } from '../common/account-kind.mjs'
-import { handedOverText } from '../common/guest-handover.mjs'
+import { handedOverText } from '../common/guest-handover-words.mjs'
 import { owe, owedTo, settleOwed, tidyOwed } from '../common/guest-owed.mjs'
 import { isSocialService, startedSession } from '../common/social-signin.mjs'
 

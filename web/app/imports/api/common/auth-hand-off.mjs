@@ -9,7 +9,10 @@
 // ...), at: the field or button that has focus, down: a press is under way, ime: letters are being composed, and lost():
 // says that the app did not come, with Try again. Nothing typed is kept there; the fields themselves hold it. MIT, no Meteor, no React (scripts/auth-shell.test.mjs).
 
-export const AUTH_SHELL_ID = 'sb-auth'
+import { authShell, dropAuthShell, letAppBeUsed } from './auth-shell-here.mjs'
+
+export { AUTH_SHELL_ID, authShell, authShellLost, dropAuthShell, setAsideAuthShell } from './auth-shell-here.mjs'
+
 /** How long the app's form waits under the first page for this server's ways to sign in, when nobody has pressed anything. */
 export const READY_WAIT_MS = 3000
 /** How long a press made early waits for its button in the app's form to be there and to work. */
@@ -39,28 +42,6 @@ export const APP_TARGETS = Object.freeze({
 })
 
 const find = (root, name) => (Object.hasOwn(APP_TARGETS, name || '') ? root?.querySelector?.(APP_TARGETS[name]) ?? null : null)
-
-/** The first page, while it is on the screen or put aside; null when this page came without one, or the app has taken over. */
-export const authShell = (doc = globalThis.document) => doc?.getElementById?.(AUTH_SHELL_ID) ?? null
-
-const letAppBeUsed = (doc) => doc?.getElementById?.('react-target')?.removeAttribute?.('inert')
-
-/** Takes the first page away: the person went elsewhere, or the app took over. */
-export function dropAuthShell(doc = globalThis.document) {
-  letAppBeUsed(doc)
-  authShell(doc)?.remove()
-}
-
-/** The app stopped before it could take over: the first page says so, with Try again (its form has nowhere to go). */
-export const authShellLost = (win = globalThis.window) => { if (authShell(win?.document)) win.sbAuth?.lost?.() }
-
-/** Hides the first page, keeping what was typed for the app's form: the app has something to say first (it could not load). */
-export function setAsideAuthShell(doc = globalThis.document) {
-  const shell = authShell(doc)
-  if (!shell) return
-  letAppBeUsed(doc)
-  shell.style.display = 'none'
-}
 
 // A value put in one of the app's fields as if typed: React hears the input event, whether it holds the value or not.
 function type(win, field, value) {

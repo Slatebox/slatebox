@@ -7,7 +7,7 @@ import Box from '@mui/material/Box'
 import StartStalled, { useStartWait } from './StartStalled'
 import { CODE_MS } from '../../api/common/start-wait.mjs'
 import SlateLoading from './SlateLoading'
-import { setAsideAuthShell } from '../../api/common/auth-hand-off.mjs'
+import { setAsideAuthShell } from '../../api/common/auth-shell-here.mjs'
 import { holdSplash } from '../../api/client/boot-splash.mjs'
 
 const FIRST = typeof window === 'undefined' ? '' : window.location.pathname

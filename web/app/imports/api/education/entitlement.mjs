@@ -12,29 +12,13 @@
 // Never read: the old per-person and team-wide certification flags (removed). A team
 // is never verified; each person is.
 
+import { at, educationActive } from './active.mjs'
+
+export { DAY_MS, EDUCATION_DEFAULTS, educationActive, educationEndsAt } from './active.mjs'
+
 export const EDUCATION_STATUSES = Object.freeze(['pending', 'review', 'verified', 'denied', 'revoked', 'lapsed'])
 export const EDUCATION_TRACKS = Object.freeze(['k12', 'higher-ed'])
 export const EDUCATION_SOURCES = Object.freeze(['email-link', 'google', 'microsoft', 'admin', 'staff'])
-export const EDUCATION_DEFAULTS = Object.freeze({ renewDays: 365, graceDays: 14, reminderDays: 30 })
-export const DAY_MS = 24 * 3600_000
-
-const at = (value) => {
-  if (value instanceof Date) return value.getTime()
-  return typeof value === 'number' && Number.isFinite(value) ? value : null
-}
-
-/** The moment education access ends: expiresAt plus the grace days. Null when it has none. */
-export function educationEndsAt(education, { graceDays = EDUCATION_DEFAULTS.graceDays } = {}) {
-  const expires = at(education?.expiresAt)
-  return expires === null ? null : expires + Math.max(0, Number(graceDays) || 0) * DAY_MS
-}
-
-/** Whether education access is on now: verified, and not past its renewal date plus the grace days. */
-export function educationActive(education, now = Date.now(), { graceDays = EDUCATION_DEFAULTS.graceDays } = {}) {
-  if (!education || typeof education !== 'object' || education.status !== 'verified') return false
-  const ends = educationEndsAt(education, { graceDays })
-  return ends !== null && now < ends
-}
 
 /** Whether it is past its renewal date but still in the grace days (the page asks to renew). */
 export function educationInGrace(education, now = Date.now(), options = {}) {

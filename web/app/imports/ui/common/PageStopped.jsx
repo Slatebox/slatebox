@@ -5,7 +5,7 @@ import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import EmptyState from '../components/EmptyState'
-import { authShellLost } from '../../api/common/auth-hand-off.mjs'
+import { authShellLost } from '../../api/common/auth-shell-here.mjs'
 
 /** When the code is asked for again by itself, in ms after each failure; then as often as the last. */
 export const AGAIN_MS = Object.freeze([2000, 5000, 15000, 30000])
