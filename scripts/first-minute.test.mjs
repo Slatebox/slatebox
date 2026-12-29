@@ -8,7 +8,7 @@ import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import { catalog } from 'slateboxjs/catalog'
 import { searchEntries, inGroup } from '../web/app/imports/api/common/library.mjs'
-import { keptReply, asSentence, listWords } from '../web/app/imports/api/common/chat-words.mjs'
+import { besideReply, keptReply, asSentence, listWords } from '../web/app/imports/api/common/chat-words.mjs'
 import { presetNoteStyle, dockNoteStyle, STICKY_NOTE } from '../web/app/imports/ui/common/noteStyle.mjs'
 import { addNoteAt, addNoteInView } from '../web/app/imports/ui/common/newNote.mjs'
 import { DEFAULT_NOTE } from '../web/app/imports/ui/common/canvasTheme.mjs'
@@ -106,6 +106,8 @@ test('#17 drawings, routes, workshops and business boards read as sentences too'
   assert.equal(keptReply({ format: 'map', mode: 'play', labels: ['Intake', 'Review', 'Send'], links: 2 }), 'Added a playable route: Intake → Review → Send.')
   assert.equal(keptReply({ format: 'map', labels: ['Intake', 'Review'], links: 1 }), 'Drew Intake → Review, with 1 connection.')
   assert.equal(keptReply({ format: 'map', labels: ['Idea'], links: 0 }), 'Drew Idea.')
+  // notes no line joins are a list, and a long note is named, never told whole
+  assert.equal(keptReply({ format: 'map', labels: ['Open early: fresh bakes, hot coffee, and the door unlocked on time', 'Staff ready\naprons on'], links: 0 }), 'Drew Open early: fresh bakes, hot coffee, and the door unlocked… and Staff ready.')
   assert.equal(keptReply({ format: 'lanes', labels: ['To do', 'Doing', 'Done'], capacities: [{ label: 'Doing', capacity: 2 }] }),
     'Added a board: To do, Doing and Done. Doing holds up to 2 cards.')
   // A board read from a person's own words keeps the server's words, made a sentence.
@@ -385,4 +387,21 @@ test('#6 a calm loading moment: the tile mark, centred, still for reduced motion
   assert.match(loading, /prefers-reduced-motion/)
   assert.match(ui('pages/GetStarted.jsx'), /<SlateLoading/)
   assert.doesNotMatch(ui('pages/GetStarted.jsx'), /<Typography role="status">Opening your slate…<\/Typography>/)
+})
+
+test('what was made beside a board is said in a sentence or two: a few short notes by name, more of them counted, never cut inside a word', () => {
+  const long = 'Who: 40-person support team\nAll agents move from the current help desk to the new help desk by March. Every agent trained and ready.'
+  assert.equal(besideReply({ labels: ['Welcome', 'This week', 'Bake sale'] }), 'Added 3 notes · Welcome, This week, Bake sale')
+  assert.equal(besideReply({ labels: [long] }), 'Added a note · Who: 40-person support team')
+  const many = besideReply({ labels: ['Migration plan, to March\n40 people', ...Array.from({ length: 12 }, () => long)] })
+  assert.equal(many, 'Added 13 notes · Migration plan, to March. Tell me what to change, or move any of them yourself.')
+  assert.equal(besideReply({ labels: ['Migration plan', ...Array.from({ length: 12 }, () => long)] }, { board: 'Help desk move' }), 'Added 13 notes · Migration plan. It stands beside your board “Help desk move”. Tell me what to change, or move any of them yourself.')
+  assert.equal(besideReply({ labels: ['Sun over a hill'], drawing: {} }, { board: 'Help desk move' }), 'Added a drawing · Sun over a hill. It stands beside your board “Help desk move”.')
+  const cut = besideReply({ labels: ['Every customer hears from us before the switch, during the switch and once more after it'] })
+  assert.ok(cut.length < 90 && / during the…$/.test(cut), cut)
+  assert.equal(besideReply({ labels: [], canvas: { nodes: [{}, {}] } }), 'Added 2 notes.')
+  assert.equal(besideReply({ labels: ['Sun over a hill'], drawing: {} }), 'Added a drawing · Sun over a hill')
+  assert.equal(besideReply({ labels: ['Start', 'End'], mode: 'play' }), 'Added a playable route · Start, End')
+  const pane = readFileSync(new URL('../web/app/imports/ui/components/workshop/WorkshopConversation.jsx', import.meta.url), 'utf8')
+  assert.equal(pane.match(/const said = besideReply\((?:made|drawing)\b/g).length, 2)
 })

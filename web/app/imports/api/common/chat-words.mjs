@@ -95,6 +95,15 @@ const DREW = {
   pt: (n, links) => `${n} ${n === 1 ? 'nota desenhada' : 'notas desenhadas'}${links ? `, com ${links} ${links === 1 ? 'conexão' : 'conexões'}` : ''}`,
 }
 
+// A note's words as its name: its first line, and no more of that than a line of the talk holds, cut between words.
+const NAME_MAX = 60
+function noteName(text) {
+  const line = String(text ?? '').split('\n').map((part) => part.replace(/\s+/g, ' ').trim()).find(Boolean) ?? ''
+  if (line.length <= NAME_MAX) return line
+  const cut = line.slice(0, NAME_MAX), at = cut.lastIndexOf(' ')
+  return `${(at > NAME_MAX / 2 ? cut.slice(0, at) : cut).replace(/[\s,;:–—-]+$/, '')}…`
+}
+
 function drawingReply(draft, labels) {
   // an infographic is named by its title, never listed note by note (its notes are its sections' words)
   const title = infographicTitle(draft)
@@ -105,8 +114,22 @@ function drawingReply(draft, labels) {
   const notes = Array.isArray(draft.canvas?.nodes) ? draft.canvas.nodes.length : 0
   const other = labels.length > LISTED ? DREW[replyLanguage(labels.join(' '))] : null
   if (other) return stop(other(labels.length, links))
-  const drew = labels.length > LISTED ? `${labels.length} notes` : labels.length ? labels.join(' → ') : notes ? `${notes} ${plural(notes, 'note')}` : 'it on the slate'
+  const drew = labels.length > LISTED ? `${labels.length} notes` : labels.length ? (links ? labels.map(noteName).join(' → ') : listWords(labels.map(noteName))) : notes ? `${notes} ${plural(notes, 'note')}` : 'it on the slate'
   return stop(`Drew ${drew}${links ? `, with ${links} ${plural(links, 'connection')}` : ''}`)
+}
+
+/**
+ * What is said of notes, a drawing or a route put beside a board: how much was made, and what it is called. A few short notes are
+ * named; more are counted, with the first one's words (a drawing's title stands there). Every note's whole text is on the slate.
+ * board: the title of the board made in the same go, which the view may not show: said, so nobody takes it for a leftover.
+ */
+export function besideReply(draft, { board = '' } = {}) {
+  const names = (draft.labels ?? []).map(noteName).filter(Boolean), count = (draft.labels ?? []).length || (draft.canvas?.nodes?.length ?? 0)
+  const what = draft.drawing ? (draft.drawing.change ? 'Changed the drawing' : 'Added a drawing') : draft.mode === 'play' ? 'Added a playable route' : count === 1 ? 'Added a note' : `Added ${count} notes`
+  const near = board ? `It stands beside your board “${noteName(board)}”.` : ''
+  if (!names.length) return [stop(what), near].filter(Boolean).join(' ')
+  if (count <= LISTED) return near ? `${what} · ${stop(names.join(', '))} ${near}` : `${what} · ${names.join(', ')}`
+  return [`${what} · ${stop(names[0])}`, near, 'Tell me what to change, or move any of them yourself.'].filter(Boolean).join(' ')
 }
 
 /**

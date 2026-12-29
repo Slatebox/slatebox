@@ -6,7 +6,7 @@ import { useReleaseHold } from '../../../api/client/release-hold.mjs'
 import { createPortal } from 'react-dom'
 import PreviewBar, { previewBarReason } from './PreviewBar'
 import useDraftWait from '../useDraftWait'
-import { keptReply, DRAFT_WAIT_GAVE_WAY, PREVIEW_WAIT_STEPS, REDRAWING_WORDS, draftWaitWords, drawingWaitWords, eitherWaitWords, previewWaitWords } from '../../../api/common/chat-words.mjs'
+import { keptReply, DRAFT_WAIT_GAVE_WAY, PREVIEW_WAIT_STEPS, REDRAWING_WORDS, besideReply, draftWaitWords, drawingWaitWords, eitherWaitWords, previewWaitWords } from '../../../api/common/chat-words.mjs'
 import { moverName } from '../../../api/common/mover-name.mjs'
 import { undoWordsHere } from '../../../api/common/undo-redo-keys.mjs'
 import { Meteor } from 'meteor/meteor'
@@ -985,8 +985,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     try {
       const { landed: on, waits } = await landNow({ shareId, draft: made, onKeeping })
       if (!on) { landed.over(); return { waits: { ...waits, before: readNodes?.() } } }
-      const count = made.labels.length
-      const said = made.counts ? keptReply(made) : (made.drawing ? 'Added a drawing' : count === 1 ? 'Added a note' : 'Added ' + count + ' notes') + ' · ' + made.labels.join(', ')
+      const said = made.counts ? keptReply(made) : besideReply(made, { board: boards[0]?.model?.title })
       append(words, { role: 'assistant', id, content: said })
       landed.put({ turn: id, id: made.id, via: made.via, kind: 'drawing', reply: said })
       onKept?.({ landed: true, id: made.id, ...(Array.isArray(on.revisions) && { revisions: on.revisions }), nativeConversationRevision: on.nativeConversationRevision })
@@ -1021,8 +1020,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
         setBusy(false)
         return replyAnswer(said.replace(/ · /g, ': '))
       }
-      const count = drawing.labels.length
-      const said = drawing.relaid ? keptReply(drawing) : (drawing.drawing ? drawing.drawing.change ? 'Changed the drawing' : 'Added a drawing' : drawing.mode === 'play' ? 'Added a playable route' : count === 1 ? 'Added a note' : 'Added ' + count + ' notes') + ' · ' + drawing.labels.join(', ')
+      const said = drawing.relaid ? keptReply(drawing) : besideReply(drawing)
       settleDrawing(said)
       examplePreview(shareId, drawing.example, 'kept')
       if (Array.isArray(kept?.revisions)) {

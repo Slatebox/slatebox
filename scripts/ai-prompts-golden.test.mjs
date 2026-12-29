@@ -258,6 +258,10 @@
 // registry and recorded new. learn.public:draft and :improve were recorded again; every other site kept its bytes.
 // The drawing an app shows (2026-12-29): slates.get's typing names its new optional input, drawn, so exec:first, :fix and
 // :noChange were recorded again, no prompt text changed; every other site kept its bytes.
+//
+// 2026-12-29, a new person's first drawing: the start talk's brief of an architecture names its levels in words (it said L1, L2, L3,
+// and those stood on people's notes), and the canvas conversation is told to put no codes before words and to draw notes added
+// beside others like them. Only those sentences were changed in the goldens; every other site kept its bytes.
 import test from 'node:test'
 // Figures nobody gave (TEST walk 2026-12-21): the canvas conversation, the lane chat and the lane and component drafts say
 // never to make up a figure, and the start talk's two plan tools say to promise only what a board holds. The sites that send

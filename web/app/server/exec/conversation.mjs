@@ -32,6 +32,7 @@ import { readGiven } from './design-words.mjs'
 import { withinAddresses } from '../common/only-addresses.mjs'
 import { addressesTheyGave } from './addresses.mjs'
 import { designHere } from '../../imports/api/common/design/flag.mjs'
+import { airOperations, lookOperations } from './drawing-air.mjs'
 import { createDesigns, designFrame, designPages, designProblem, designWarning, fitDesignPlan } from './design-draft.mjs'
 import { isCreditNote as isIconCredits } from '../../imports/api/common/vendor-icons/legend.mjs'
 import { isPictureCredits } from '../../imports/api/common/picture-credit.mjs'
@@ -419,6 +420,27 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
     }
   }
 
+  // A new drawing's writes in the look of the notes beside it, its rows, lines and words given room (drawing-air.mjs), previewed again as they will be saved; as the
+  // agent drew them where nothing needs it, or when that is refused.
+  async function aired({ principal, board, writes }) {
+    const plans = writes.filter((write) => write.method === 'slates.applyOperations'), [write] = plans
+    if (plans.length !== 1 || !Array.isArray(write.body?.operations) || !write.body.operations.some((op) => op?.kind === 'add_nodes')) return writes
+    try {
+      const before = new Set((board?.nodes || []).map((node) => node.options?.id))
+      // (as the save applies it: a role's shape may be larger than what the agent drew)
+      const drawn = (operations) => slateAfter(board, [{ ...write, body: { ...write.body, operations } }], write.input.shareId)?.nodes ?? []
+      const own = write.body.operations, look = lookOperations(drawn(own), before, own)
+      const operations = [...own, ...look, ...airOperations(drawn([...own, ...look]), before)]
+      if (operations.length === own.length) return writes
+      const input = { ...write.input, plan: { ...write.input.plan, operations } }
+      const { body } = await registry.run(principal, 'slates.applyOperations', { ...input, mode: 'preview' })
+      return writes.map((one) => (one === write ? { ...write, input, body } : one))
+    } catch (error) {
+      console.warn('[canvasConversation] drawing left as drawn:', error?.code || error?.message) // eslint-disable-line no-console
+      return writes
+    }
+  }
+
   /** The slate as it would be with a waiting preview's one plan on it. said: what they said for it. */
   const withPlan = (board, plan, said = '') => stickyApply(applyNewPlan)(structuredClone({ ...board, nodes: board.nodes || [] }), { message: plan.message || 'Preview', operations: plan.operations }, { requireMatches: false, userMessage: said }).slate
 
@@ -543,7 +565,7 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
       if (outcome.reply) return { id, mode: 'draw', format: 'drawing', provider: 'ai', reply: outcome.reply, labels: [], links: 0, changes: [], removed: [], warnings: [], calls: [], writes: [] }
       const { design } = outcome
       tell = outcome.tell ?? ''
-      writes = await designed({ principal, board, design, writes: outcome.writes })
+      writes = design ? await designed({ principal, board, design, writes: outcome.writes }) : await aired({ principal, board, writes: outcome.writes })
       check = design ? designWarning(canvasOfWrites(board, writes, shareId)?.nodes ?? [], design) : null
       execId = outcome.result.execId
       readRank = outcome.result.context?.minReadRank ?? null

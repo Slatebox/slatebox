@@ -450,3 +450,55 @@ test("a plain drawing, and a token's plan naming AWS services, are saved exactly
   assert.equal(result.body.operations.length, 2, "tokens, MCP and the API send plans as they are");
   assert.equal(result.body.operations[0].shape, "rectangle");
 });
+
+// A new person's first drawing (TEST 2026-12-29): put right by measuring before it is shown (server/exec/drawing-air.mjs), and kept as shown.
+const placed = (node) => ({ x: node.options.xPos ?? node.options.x, y: node.options.yPos ?? node.options.y, width: node.options.width, height: node.options.height });
+const drawnBy = (operations) => `await slatebox.slates.applyOperations({ shareId: "demo", expectedRevision: 0, plan: { message: "Drew it.", operations: ${JSON.stringify(operations)} } });`;
+const noteAt = (id, text, x, y, width, height, style = {}) => ({ kind: "add_nodes", count: 1, shape: "roundedrectangle", ids: [id], text, x, y, width, height, style });
+
+test("the agent's rows are given room and their lines their sides, in the preview and in what Keep saves", async (t) => {
+  const { world, conversation, principal } = setup(t);
+  const program = drawnBy([noteAt("work", "Workstreams", 600, 400, 960, 40), ...["Set up", "Move the data", "Train"].map((text, i) => noteAt(`w${i}`, text, 600 + i * 330, 460, 300, 88, { textXAlign: "left" })),
+    { kind: "connect_nodes", from: { ids: ["work"] }, to: { ids: ["w0", "w1", "w2"] } }]);
+  const preview = await conversation.preview({ principal, shareId: "demo", board: structuredClone(world.slate("demo")), message: "Plan the move of our support team to a new help desk", id: REQ, useAI: true, model: fakeModel(program) });
+  assert.equal(preview.writes.length, 1);
+  const shown = preview.canvas.nodes.find((n) => n.options.id === "w0");
+  assert.ok(placed(shown).y - 440 >= 56, `shown at ${placed(shown).y}`);
+  await conversation.keep({ principal, writes: preview.writes, execId: preview.execId });
+  const kept = world.slate("demo").nodes;
+  assert.deepEqual(placed(noteById(kept, "w0")), placed(shown), "kept as shown");
+  assert.deepEqual(noteById(kept, "w0").options.textOffset, { x: 4, y: 0 });
+  const line = noteById(kept, "work").relationships.associations.find((a) => a.childId === "w0");
+  assert.deepEqual([line.lineType, line.sourceAnchor, line.targetAnchor], ["orthogonal", { x: 0.5, y: 1 }, { x: 0.5, y: 0 }]);
+  assert.equal(noteById(kept, "work").relationships.associations.length, 3, "no line twice");
+});
+
+test("an architecture's icons go down with their notes, each once", async (t) => {
+  const { world, conversation, principal } = setup(t);
+  iconCreditStore(world);
+  const program = drawnBy([noteAt("top", "Our web shop on AWS", 600, 400, 960, 40), noteAt("fn", "Lambda", 600, 450, 220, 120), noteAt("db", "DynamoDB", 1200, 450, 220, 120),
+    { kind: "connect_nodes", from: { ids: ["top"] }, to: { ids: ["fn", "db"] } }]);
+  const preview = await conversation.preview({ principal, shareId: "demo", board: structuredClone(world.slate("demo")), message: "Draw an AWS architecture with Lambda and DynamoDB", id: REQ, useAI: true, model: fakeModel(program) });
+  await conversation.keep({ principal, writes: preview.writes, execId: preview.execId });
+  const kept = world.slate("demo").nodes;
+  for (const id of ["fn", "db"]) {
+    assert.equal(kept.filter((n) => n.options.id.startsWith(`${id}-icon`)).length, 1, id);
+    const note = placed(noteById(kept, id)), icon = placed(noteById(kept, `${id}-icon`)), top = placed(noteById(kept, "top"));
+    assert.ok(note.y - top.y - top.height >= 56, `${id} stands at ${note.y} under ${top.y + top.height}`);
+    assert.ok(icon.y >= note.y && icon.y + icon.height <= note.y + note.height && icon.x >= note.x && icon.x + icon.width <= note.x + note.width, "on its note");
+  }
+});
+
+test("three more notes, asked for later, are kept in the look of the first three", async (t) => {
+  const { world, conversation, principal } = setup(t);
+  const day = (name, x, style) => drawnBy([0, 1, 2].map((i) => ({ ...noteAt(name + i, `${name} ${i}: something a bakery needs`, x, 400 + i * 120, 300, 90, style), shape: "rectangle" })));
+  const ask = async (program, message, id) => {
+    const preview = await conversation.preview({ principal, shareId: "demo", board: structuredClone(world.slate("demo")), message, id, useAI: true, model: fakeModel(program.replace("expectedRevision: 0", `expectedRevision: ${world.slate("demo").revision ?? 0}`)) });
+    await conversation.keep({ principal, writes: preview.writes, execId: preview.execId });
+  };
+  await ask(day("first", 600, { fontFamily: "Inter", fontSize: 18, borderColor: "#e8c266", borderWidth: 2, textXAlign: "left" }), "Draft three short notes: what a bakery needs on its opening day", REQ);
+  await ask(day("second", 960, {}), "Draft three more short notes: what a bakery needs on its second day", "B".repeat(17));
+  const look = (id) => { const o = noteById(world.slate("demo").nodes, id).options; return [o.fontFamily, o.fontSize, o.borderColor, o.borderWidth, o.textXAlign, o.textOffset]; };
+  assert.deepEqual(look("first0"), ["Inter", 18, "#e8c266", 2, "left", { x: 4, y: 0 }]);
+  for (const id of ["second0", "second1", "second2"]) assert.deepEqual(look(id), look("first0"));
+});
