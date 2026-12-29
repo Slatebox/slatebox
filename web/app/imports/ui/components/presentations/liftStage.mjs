@@ -416,7 +416,8 @@ export function mountLift(stage) {
       make('ellipse', { fill: `url(#${id})`, cx: tall ? frame.x + frame.width / 2 : l + wide * 0.35, cy: t + high / 2, rx: tall ? w * 0.95 * px : wide * 1.05 + 60 * more, ry: high * (tall ? 1.25 : 1.1) + 90 * more }))
   }
   let shades = 0
-  const SOFT = [[1.5, 0.16], [1.15, 0.22], [0.8, 0.32], [0.45, 0.6]]
+  // (from 2.6 letters wide to under half of one, each so faint that what they add up to rises without an edge to be seen)
+  const SOFT = Array.from({ length: 14 }, (_, k) => { const thick = (n) => { const u = n / 14; return 0.78 * u * u * (3 - 2 * u) }; return [2.6 - (k * 2.2) / 13, 1 - (1 - thick(k + 1)) / (1 - thick(k))] })
   /** What a step's words stand on in 3D: { space, ground }, one of them or none. */
   const behindOf = (index) => { const { space, ground } = planOf(index); return hands && space ? { space } : { ground } }
   let spoken = null // { index, layer, at: the words and where they are, key: that and how they are drawn }
