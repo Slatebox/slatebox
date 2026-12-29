@@ -20,20 +20,44 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Changed
+## [2.88.1] - 2026-12-29
+
+### Highlights
+
+#### Changed
 
 - **On a phone, "Made with Slatebox" no longer lies over the card on a course's last page.**
 - **On a phone, a project's Share window fits the screen.** Everybody's role, **Invite** and the button that takes a person off are in sight,
   however long an address is.
 
-### Fixed
+#### Fixed
 
 - **On a phone, every tool of a large note can be read.** Undo, Redo and who is here stand above the note's tools now. Before, they lay
   over **Text** and **Color** when a note filled the screen.
 
-### Security
+#### Security
 
 - Security fixes: update as soon as you can.
+
+### Changed
+
+- **server:** whether this server sends mail is asked in a small file of its own ([16178155](https://github.com/Slatebox/slatebox/commit/16178155efc8deaff0831b9c3a364ec705f65917))
+- **recipes:** the infrastructure overview is drawn from its repository, the runtime map from the clouds ([eec48001](https://github.com/Slatebox/slatebox/commit/eec480010be06119bb7a3de44466f83945b9d9cd))
+- **suggestions:** an item carries its note while it waits, and its outcome after that ([9d3dc313](https://github.com/Slatebox/slatebox/commit/9d3dc313228b19d97138f742fd8035ccfbb66fe3))
+
+### Fixed
+
+- **lists:** every list people download is written in one place ([e5844821](https://github.com/Slatebox/slatebox/commit/e584482185af90c296267d6445247908b19fda84))
+- **recipes:** sheets and lists read a value the same way ([2216bfb6](https://github.com/Slatebox/slatebox/commit/2216bfb6e8c3f347508cc5e1ee3cd1d84677be00))
+- **teams:** every page works for the team it belongs to ([d9366e47](https://github.com/Slatebox/slatebox/commit/d9366e47baa4ededd2e1d2592bdf3d25cc3c4588))
+- **comments:** Security fixes: update as soon as you can. ([0cc0a950](https://github.com/Slatebox/slatebox/commit/0cc0a950c084a6cc2ce0d61d14ae8e15ba247e04))
+- **learn:** a team's learning goes by the team a request is for ([ad1f3a18](https://github.com/Slatebox/slatebox/commit/ad1f3a189dba86ff371125e9d6690ae548b9284d))
+- **canvas:** on a phone Undo and who's here stand over a note's tools, not on Text and Color ([895907d9](https://github.com/Slatebox/slatebox/commit/895907d90449039e9723a035a467fc72debacfa5))
+- **courses:** on a phone "Made with Slatebox" no longer lies over the card of a course's last page ([d5d33383](https://github.com/Slatebox/slatebox/commit/d5d33383a7aee72c827a3a7d730a258e95d768f8))
+- **team:** Security fixes: update as soon as you can. ([75ecbac1](https://github.com/Slatebox/slatebox/commit/75ecbac14f0aa387785df0b62d7c247911f14eda))
+- **projects:** a share by address goes by the project's own team ([42795ca3](https://github.com/Slatebox/slatebox/commit/42795ca3904f877e719a822d1eb0d03b68db0c7c))
+- **learn:** a course assigned to an address works in the running app ([a77fb852](https://github.com/Slatebox/slatebox/commit/a77fb8526d883eb3c56121bccc53ec06c980a63a))
+- **projects:** the Share window fits a phone ([c55515bb](https://github.com/Slatebox/slatebox/commit/c55515bbc0dc9a9867e88b22d687799c3fe414b1))
 
 ## [2.88.0] - 2026-12-29
 
@@ -8102,7 +8126,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.88.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.88.1...HEAD
+[2.88.1]: https://github.com/Slatebox/slatebox/compare/v2.88.0...v2.88.1
 [2.88.0]: https://github.com/Slatebox/slatebox/compare/v2.87.3...v2.88.0
 [2.87.3]: https://github.com/Slatebox/slatebox/compare/v2.87.2...v2.87.3
 [2.87.2]: https://github.com/Slatebox/slatebox/compare/v2.87.1...v2.87.2
