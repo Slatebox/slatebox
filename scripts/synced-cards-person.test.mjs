@@ -51,7 +51,7 @@ test('who may only look at the slate is still refused, a person and an agent ali
     const own = createAppRegistry({ deps: { ...w.deps, authorizeTokenForSlate: async (token, shareId, write = false) => sessionAuthorization(opened(role, false), token.userId, write) }, idempotency: w.idempotency, extraActions: [ownSaveAction(w.registry.get('slates.applyOperations'))] })
     const caller = { kind, userId: 'somebody', tokenId: kind === 'agent' ? 'connector:linear' : null, tokenName: null, scopes: ['slates:read', 'slates:write'], ...(kind === 'agent' && { agent: { name: 'Linear sync', onBehalfOf: 'somebody', colorIndex: 0 } }) }
     const plan = { message: 'Keep cards in step with Linear', operations: [{ kind: 'workshop_edits', boardId: 'main', edits: [{ kind: 'rename_lane', lane: { id: slate().creative.model.workshop.lanes[0].id }, label: 'Taken' }], expectedRevision: slate().creative.revision }] }
-    await assert.rejects(own.run(caller, OWN_SAVE, { shareId: 'workshop', plan, mode: 'save' }, { idempotencyKey: `no-${kind}-${role}` }), { status: 403 })
+    await assert.rejects(own.run(caller, OWN_SAVE, { shareId: 'workshop', plan, mode: 'save' }, { idempotencyKey: `no-${kind}-${role}` }), { status: role ? 403 : 404 }) // (who can't open it isn't told that it is there)
   }
   assert.equal(JSON.stringify(slate()), before)
 })
