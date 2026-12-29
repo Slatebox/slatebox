@@ -8,6 +8,7 @@ import { emptyWallet } from '../../web/app/server/metering/ledger.mjs'
 import { allowanceUsage } from '../../web/app/server/metering/allowance.mjs'
 import { AGENT_FIELD, DEFAULT_AGENT_ALLOWANCE, agentUsage } from '../../web/app/server/metering/agent-allowance.mjs'
 import { createBills } from '../../web/app/server/metering/when-made.mjs'
+import { createRefundRows } from '../../web/app/server/metering/refunds.mjs'
 import { routeWithPlans } from '../../web/app/server/metering/waiting-plans.mjs'
 import { createMemoryCollection } from '../fakes/mongo-memory.mjs'
 
@@ -25,7 +26,7 @@ export async function meterWorld({ keys = {}, wallet = null, globalMonth = 0, pe
   const { guardsPass, debitWithRelease } = await import('../../web/app/server/metering/holds.mjs')
   const stores = { counters: new Map(), wallets: new Map() }
   const events = new Map()
-  const spends = new Map()
+  const waiting = []
   if (wallet) stores.wallets.set('user:u1', { ...emptyWallet(), ...wallet })
   if (team) stores.wallets.set('org:t1', { ...emptyWallet(), ...team })
   const freeBefore = freeUsed ? (settings.agentAllowance || DEFAULT_AGENT_ALLOWANCE).memberPerDay : 0
@@ -56,25 +57,12 @@ export async function meterWorld({ keys = {}, wallet = null, globalMonth = 0, pe
       const w = stores.wallets.get(walletId) || { ...emptyWallet() }
       const out = debitWithRelease(w, chargeMicros, releaseChargeMicros)
       stores.wallets.set(walletId, out.wallet)
-      if (out.debitedMicros) spends.set(event.ref, { walletId, debitedMicros: out.debitedMicros, refundableDeltaMicros: out.refundableDeltaMicros })
+      if (out.debitedMicros) rows.ledger.set('s' + event.ref, { _id: 's' + event.ref, walletId, type: 'spend', idempotencyKey: 'spend:' + event.ref, amountMicros: -out.debitedMicros, refundableDeltaMicros: out.refundableDeltaMicros })
       return out
     },
-    // nothing-made.mjs: a charge taken back, once, as meteor.js does it
-    async takeEventBack(ref, now) {
-      await tick()
-      const event = events.get(ref)
-      if (!event || !['free', 'balance'].includes(event.route)) return null
-      events.set(ref, { ...event, absorbedFrom: event.route, route: 'absorbed', chargeMicros: 0, givenBack: now })
-      return event
-    },
-    async creditBack(event) {
-      await tick()
-      const spent = spends.get(event.ref)
-      if (!spent) return
-      spends.delete(event.ref)
-      const w = stores.wallets.get(spent.walletId)
-      stores.wallets.set(spent.walletId, { ...w, balanceMicros: w.balanceMicros + spent.debitedMicros, refundableMicros: w.refundableMicros - spent.refundableDeltaMicros })
-    },
+    // a charge taken back, once, by the app's own rows (refunds.mjs), each call one database command; later: the tries a test runs itself
+    ...createRefundRows({ coll: name => collWith(fault)(name) }),
+    later: (fn, ms) => { waiting.push({ fn, ms }) },
   }
   const counter = key => stores.counters.get(key) || {}
   const usage = (id = 'u1') => {
@@ -172,5 +160,5 @@ export async function meterWorld({ keys = {}, wallet = null, globalMonth = 0, pe
     },
   })
   installMeter(meter)
-  return { meter, bills, freeBefore, newBills, newServer, plans: rows.plans, holds: rows.holds, ledger: rows.ledger, io, stores, events, usage, spent, global, settings, wallet: () => stores.wallets.get('user:u1'), paid: () => slateboxPaid }
+  return { meter, bills, waiting, freeBefore, newBills, newServer, plans: rows.plans, holds: rows.holds, ledger: rows.ledger, io, stores, events, usage, spent, global, settings, wallet: () => stores.wallets.get('user:u1'), paid: () => slateboxPaid }
 }

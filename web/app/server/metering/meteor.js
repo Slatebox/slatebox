@@ -37,6 +37,7 @@ import { runM1, runM2, runM4 } from './migrations.mjs'
 import { GUEST_FEATURES, allowanceUsage } from './allowance.mjs'
 import { AGENT_FEATURES, AGENT_FIELD, agentAddressKey, agentAllowanceSummary, agentTier, agentUsage, checkAgentAllowance, giveBackAgentHold } from './agent-allowance.mjs'
 import { BEAT_MS, createHoldLeases, sweepDeadHolds } from './hold-leases.mjs'
+import { REFUND_INDEXES, createRefundRows, finishRefunds } from './refunds.mjs'
 import { createBills } from './when-made.mjs'
 import { growthPrompt, growthStep } from '../growth/meteor.js'
 import { aiSettings, auxCredential } from '../methods/ai/ai-settings'
@@ -507,30 +508,9 @@ const usageIo = {
     }
     throw new Error('The balance changed while it was being charged.')
   },
-  // nothing-made.mjs: a charge taken back, once. The event stays, as Slatebox's own cost; → it as it was, or null.
-  async takeEventBack(ref, now) {
-    return MeterEvents.rawCollection().findOneAndUpdate(
-      { ref, route: { $in: ['free', 'balance'] } },
-      [{ $set: { absorbedFrom: '$route', route: 'absorbed', chargeMicros: 0, givenBack: now } }],
-      { returnDocument: 'before' },
-    )
-  },
-  // What that charge took from the balance goes back to it (and to what a refund to the card may take), by its own ledger row.
-  async creditBack(event, now) {
-    const spent = await WalletLedger.findOneAsync({ idempotencyKey: 'spend:' + event.ref })
-    if (!spent) return
-    const amountMicros = -spent.amountMicros
-    const refundableDeltaMicros = -(spent.refundableDeltaMicros || 0)
-    try {
-      await WalletLedger.rawCollection().insertOne({
-        _id: Random.id(), walletId: spent.walletId, type: 'giveback', idempotencyKey: 'giveback:' + event.ref, amountMicros, refundableDeltaMicros, meterEventId: event.ref, created: now,
-      })
-    } catch (error) {
-      if (error?.code === 11000) return
-      throw error
-    }
-    await Wallets.rawCollection().updateOne({ _id: spent.walletId }, { $inc: { balanceMicros: amountMicros, refundableMicros: refundableDeltaMicros }, $set: { updated: now } })
-  },
+  // a charge taken back, once, and finished whatever stops half way (refunds.mjs)
+  ...createRefundRows({ coll: name => BILL_ROWS[name].rawCollection() }),
+  later: (fn, ms) => { setTimeout(() => { fn().catch(error => console.error('[meter] a refund could not be tried again', error.message)) }, ms).unref() },
 }
 
 // The meter's writes for Slatebox Cloud Connect's 'connect' route (enterprise/server/connect-hub/meter.mjs):
@@ -1316,6 +1296,8 @@ async function runTicks() {
   const now = Date.now()
   if (!await takeLease(now)) return
   await sweepStaleHolds(now).catch(error => console.error('stale hold sweep failed', error.message))
+  // refunds that a stopped server or a failed write left half way (refunds.mjs)
+  await finishRefunds(usageIo, now).catch(error => console.error('refunds could not be finished', error.message))
   if (await HuddleCalls.findOneAsync({ state: 'open' }, { fields: { _id: 1 } })) {
     for (const call of await HuddleCalls.find({ state: 'open' }).fetchAsync()) {
       await tickCall(call, now).catch(error => console.error('call tick failed', call._id, error.message))
@@ -1363,6 +1345,8 @@ Meteor.startup(async () => {
     setMarker: id => SystemSettings.rawCollection().updateOne({ _id: id }, { $set: { done: Date.now() } }, { upsert: true }),
     ensureIndex: (collection, spec, options) => ({ users: Meteor.users })[collection].rawCollection().createIndex(spec, options || {}),
   }).catch(error => console.error('Slatebox Pro migration M4 failed', error.message))
+  // the refunds the call tick looks for every minute (refunds.mjs)
+  if (METERED) for (const [, spec, options] of REFUND_INDEXES) await MeterEvents.rawCollection().createIndex(spec, options).catch(error => console.error('the index of open refunds could not be made', error.message))
   // per-pod: each server marks the holds of the requests it is running, whether or not it ticks (hold-leases.mjs)
   Meteor.setInterval(() => { holdLeases.beat().catch(error => console.error('hold leases not marked', error.message)); bills.beat().catch(error => console.error('bills not marked', error.message)) }, BEAT_MS)
   // per-pod: the timer only; runTicks takes the meter-tick lease first (one server ticks the open calls)

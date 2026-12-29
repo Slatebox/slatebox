@@ -218,8 +218,14 @@ test('administrators are told once a day when empty drawings have cost $3', asyn
 })
 
 test('the server: a charge is taken back by one conditional write, and the balance by its own ledger row', () => {
-  const meteor = source('server/metering/meteor.js')
-  assert.match(meteor, /\{ ref, route: \{ \$in: \['free', 'balance'\] \} \}/)
-  assert.match(meteor, /idempotencyKey: 'giveback:' \+ event\.ref/)
+  // (restated 2026-12-29: both moved to refunds.mjs, where refund-finished.test.mjs runs them, on a real database too)
+  const rows = source('server/metering/refunds.mjs'), meteor = source('server/metering/meteor.js')
+  assert.match(rows, /COUNTED = \['free', 'balance'\]/)
+  assert.match(rows, /updateOne\(\{ ref, route: from \}/)
+  assert.match(rows, /idempotencyKey: 'giveback:' \+ ref/)
+  // the server's own rows, the call tick that finishes what was left, and its index
+  assert.match(meteor, /\.\.\.createRefundRows\(\{ coll: name => BILL_ROWS\[name\]\.rawCollection\(\) \}\)/)
+  assert.match(meteor, /await finishRefunds\(usageIo, now\)\.catch/)
+  assert.match(meteor, /of REFUND_INDEXES\) await MeterEvents\.rawCollection\(\)\.createIndex/)
   assert.match(source('server/methods/wallet.js'), /giveback: 'Given back: nothing was made'/)
 })

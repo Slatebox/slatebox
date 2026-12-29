@@ -5,7 +5,8 @@
 // attempts (absorbed.mjs), whose daily ceiling doesn't grow for it, and only a person's share of it (lineShare). Something drawn, or the agent's own words shown: nothing
 // comes back. Pure: io is the Mongo glue in meteor.js, or a test double.
 import { DEFAULT_ABSORBED, lineShare } from './absorbed.mjs'
-import { dayKey, monthKey } from './policy.mjs'
+import { dayKey } from './policy.mjs'
+import { refundCharge } from './refunds.mjs'
 
 // Giving back never depends on a limit, for anybody: what stops is new requests. Past this much of a person's own that came to
 // nothing in a day they start no more of them (meter-core.mjs start, unmade-limit.mjs PAYER_MICROS), and are told so.
@@ -21,23 +22,6 @@ export const givenBackMost = (dailyMicros = DEFAULT_ABSORBED.dailyMicros) => Mat
 // The routes that cost the person something of their own. An allowance's cost is Slatebox's already and stays on the
 // person's day, which bounds asks that keep failing; their own key is theirs; the plan and staff routes charge nobody.
 const PAID = new Set(['free', 'balance'])
-
-/** One charged call of `action` ({ ref } of its event) taken back. → what it had cost Slatebox, or 0 (not theirs, or back already). */
-async function takeBack(io, action, ref, now) {
-  const event = await io.takeEventBack(ref, now)
-  if (!event) return 0
-  const { costMicros, kind, route, payerId, month, day } = event
-  if (route === 'free') {
-    const pro = action.hold?.pro === true
-    const keys = action.hold?.keys || { day: `user:${payerId}:${day}`, month: `user:${payerId}:${month}`, global: `global:${month}` }
-    await io.inc(keys.month, { aiMicros: -costMicros })
-    await io.inc(keys.day, { freeMicros: -costMicros })
-    await io.inc(keys.global, pro ? { proMicros: -costMicros, [`proByKind.${kind}`]: -costMicros } : { freeMicros: -costMicros, [`freeByKind.${kind}`]: -costMicros })
-    await io.inc(`global:${day}`, pro ? { proMicros: -costMicros } : { freeMicros: -costMicros })
-  } else await io.creditBack(event, now)
-  await io.inc(`global:${monthKey(now)}`, { absorbedMicros: costMicros, [`absorbedByKind.${kind}`]: costMicros, [`absorbedByRoute.${route}`]: costMicros })
-  return costMicros
-}
 
 /** A request that had ended well before it was known that nothing came of it: the use it took of the day comes back too. */
 async function useBack(io, hold, now) {
@@ -105,9 +89,11 @@ async function takeOver(io, { paid, counted, now, dailyMicros, trying = false })
   const theirs = { givenBack: counted ? 0 : 1, givenBackMicros: total }
   // (givenBackOpen: still 1 tomorrow when a stopping server left this one unfinished, meteor.js checkAlerts)
   const all = { givenBackMicros: total, givenBackOpen: 1 }
+  // (counted beside the refund, never before it: a server that stops now has noted it already)
+  let counts = null
   if (!trying) {
-    await io.inc(person, theirs)
-    await io.inc(everybody, all)
+    counts = Promise.all([io.inc(person, theirs), io.inc(everybody, all)])
+    counts.catch(() => {}) // (awaited below)
   } else {
     if (!await io.incIf('counters', person, theirs, [
       { sum: { givenBack: 1 }, max: SECOND_TRIES_PER_DAY - 1 },
@@ -118,15 +104,21 @@ async function takeOver(io, { paid, counted, now, dailyMicros, trying = false })
       return null
     }
   }
-  let cost = 0
-  // (taken out of the list first: a charge that went back is never counted again; what did not go back is put on it again, so that
-  // nobody is told it did: context.mjs giveBackRequest)
-  for (const one of paid) {
-    const back = one.refs.splice(0)
-    try { while (back.length) { cost += await takeBack(io, one, back[0].ref, now); back.shift() } } finally { one.refs.push(...back) }
-  }
+  // (taken out of the list first: a charge that went back is never counted again; what is not back is put on it again, so that
+  // nobody is told it is: context.mjs giveBackRequest. All at once: each is noted before any of them is worked on, refunds.mjs)
+  let cost = 0, owed = 0
+  const noted = async () => { owed -= 1; if (!owed) await io.inc(everybody, { givenBackOpen: -1 }).catch(() => {}) }
+  await Promise.all(paid.flatMap((one) => one.refs.splice(0).map(async (charge) => {
+    const out = await refundCharge(io, one, charge, now, noted)
+    cost += out.costMicros
+    if (!out.back) one.refs.push(charge)
+    if (out.owed) owed += 1
+  })))
+  await counts
   const line = await lineShare(io, { person: paid[0].userId, address: paid[0].hold?.keys?.address, costMicros: cost, day: dayKey(now), now, dailyMicros })
   const more = line - (trying ? total : 0)
-  await io.inc(everybody, { givenBackOpen: -1, ...(cost !== total && { givenBackMicros: cost - total }), ...(more && { absorbedMicros: more }) })
+  const open = owed > 0
+  await io.inc(everybody, { ...(!open && { givenBackOpen: -1 }), ...(cost !== total && { givenBackMicros: cost - total }), ...(more && { absorbedMicros: more }) })
+  if (open) throw new Error('a refund could not be noted yet')
   return cost
 }
