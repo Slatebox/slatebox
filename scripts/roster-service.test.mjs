@@ -262,7 +262,7 @@ test('out of the team by the roster: the team\'s own sign-on lets go of whoever 
     await w.stores.users.updateOne({ _id: userId }, { $set: { services: { sso: { connectionId: 'school-sso' } } }, $push: { teams: { orgId: 'club', owner: false, via: 'invite' } } })
   }
   await w.service.importCsv(admin, { bytes: enrolled({ without: ['e2', 'e3'] }), connectionId })
-  assert.deepEqual(said.sort(), [[maya, orgId, false], [min, orgId, false]].sort(), 'asked while the membership is still on')
+  assert.deepEqual([maya, min].map((id) => said.filter(([userId, team]) => userId === id && team === orgId).map(([, , off]) => off)), [[false, true], [false, true]], 'asked while the membership is still on, and once more after')
   for (const userId of [maya, min]) assert.equal((await membershipOf(w, userId, orgId)).disabled, true)
   assert.equal((await w.stores.users.findOne({ _id: min })).services.sso, undefined, 'the co-teacher signs in for their other team')
   assert.equal((await w.stores.users.findOne({ _id: maya })).services.sso.connectionId, 'school-sso', 'a school-made student account is as it was')

@@ -178,6 +178,8 @@ const store = {
       const user = await users().findOne({ _id: userId }, { projection: { orgId: 1, isOrgOwner: 1, teams: 1 } })
       const update = user && membershipDisabledUpdate(user, orgId, true)
       if (update) await users().updateOne(update.selector, update.modifier)
+      // (and once more: a sign-in through the team just before it went off linked the account again)
+      await membershipTurnedOff(orgId, userId)
       // off, not out: their names on its slates wait with the membership, and what they have open asks again
       await namedAccess.membershipPaused(userId, orgId)
       await endTokens()

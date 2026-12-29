@@ -14,7 +14,7 @@
 //   newId(), now(), audit(entry), membersChanged(orgId), endSessions(userId)
 //   leftTeam(userId, orgId, { until })       a membership the roster gave ends: what leaving a team does to its projects (again, when
 //                                 a stopped run repeats it). until: it may come back until then (LEFT_DAYS); so for endNamedAccess
-//   membershipTurnedOff(orgId, userId)    before a membership goes off: the team's single sign-on opens the account no more, for someone in
+//   membershipTurnedOff(orgId, userId)    before a membership goes off, and once more after: the team's single sign-on opens the account no more, for someone in
 //                                 other teams too (teams/leave-traces.mjs endPausedSignOn)
 //   membershipTurnedOn(userId)    once a membership is on: a team that had turned them off lets go of their sign-in, by the same rule
 //   askedAgain(orgId)             memberships of the team ended just now: whoever has a slate open of a project shared with the whole team
@@ -453,6 +453,8 @@ export function createRosterService({ stores: allStores, io: server }) {
       const update = membershipDisabledUpdate(user, orgId, true)
       // their teams changed meanwhile: read them again
       if (!(await users.updateOne(update.selector, update.modifier)).matchedCount) continue
+      // (and once more: a sign-in through the team just before it went off linked the account again)
+      await io.membershipTurnedOff?.(orgId, userId)
       // someone else's asking may have read the first mark while they were still in, and take it away: this one is new
       await markToAsk(connectionId, mark)
       if (keepShares) await users.updateOne({ _id: userId, 'teams.orgId': orgId }, { $set: { 'teams.$.keptNames': true } })
@@ -2385,6 +2387,8 @@ export function createRosterService({ stores: allStores, io: server }) {
     const made = row.source === 'manual' && row.teacherUserId === viewerId ? await madeFromStudents(here.filter((p) => p.userId && !own.has(p._id)), viewerId) : new Map()
     const titles = new Map()
     for (const { courses } of joined.values()) for (const { key } of courses) if (!titles.has(key)) titles.set(key, await courseTitle(key))
+    // (nobody's name to say: no label at all)
+    const label = row.source === 'manual' ? await addedBy(connection?.ownerUserId || row.teacherUserId, viewerId) : SOURCE_LABELS[row.source] || 'SIS'
     return {
       classId: row._id,
       projectId: row.projectId,
@@ -2393,7 +2397,7 @@ export function createRosterService({ stores: allStores, io: server }) {
       period: row.period || null,
       term: row.term ? { title: row.term.title, start: row.term.start, end: row.term.end } : null,
       source: row.source,
-      sourceLabel: row.source === 'manual' ? await addedBy(connection?.ownerUserId || row.teacherUserId, viewerId) : SOURCE_LABELS[row.source] || 'SIS',
+      ...(label && { sourceLabel: label }),
       ageBand: row.ageBand || null,
       groupWork: row.groupWork === true,
       lastTerm: row.readOnly === true,
@@ -2460,7 +2464,7 @@ export function createRosterService({ stores: allStores, io: server }) {
       // sources (Clever, ClassLink, SIS) keep their labels.
       let sourceLabel = SOURCE_LABELS[row.source]
       if (row.source === 'manual') sourceLabel = await addedBy(row.teacherUserId)
-      out.push({ classId: row._id, projectId: row.projectId, name: row.name, sourceLabel, role: 'student', lastTerm: row.readOnly === true })
+      out.push({ classId: row._id, projectId: row.projectId, name: row.name, ...(sourceLabel && { sourceLabel }), role: 'student', lastTerm: row.readOnly === true })
     }
     const seen = new Set()
     const teamsFull = mine.some((id) => id.teamsFull) && activeMemberships(user).length >= MAX_TEAMS

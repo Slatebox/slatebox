@@ -62,6 +62,7 @@ test('a student sees no label when the teacher has no shown name (still never "A
   const { userId: student } = await w.service.signInWithCard(parse(cards[0].link))
   const studentClass = (await w.service.listClasses(as(student))).classes.find((c) => c.classId === made.classId)
   assert.ok(studentClass, 'the student is in the class')
+  assert.equal('sourceLabel' in studentClass, false, 'the answer\'s shape knows a label as words, or none')
   assert.ok(!studentClass.sourceLabel, 'no teacher name => no label (the chip hides), and never "Added by you"')
 })
 
@@ -74,5 +75,5 @@ test('a teacher the class went to reads who added it, never "Added by you"', asy
   const label = async () => (await w.service.listClasses(as('next'))).classes.find((c) => c.classId === made.classId).sourceLabel
   assert.equal(await label(), 'Added by Ada Lovelace')
   await w.stores.users.updateOne({ _id: 'teacher' }, { $set: { profile: {}, emails: [] } })
-  assert.equal(await label(), null, 'a teacher with no name: no label')
+  assert.equal(await label(), undefined, 'a teacher with no name: no label')
 })
