@@ -99,6 +99,8 @@ test('a tool that does not stand whole in the strip over Ask Slatebox steps asid
   onlyWhole(null)
   assert.match(read('imports/ui/common/main.css'), /\[data-no-room\]\{visibility:hidden\}/)
   assert.match(read('imports/ui/pages/Canvas.jsx'), /'--sb-board-footer', [^\n]*\n\s*onlyWhole\(canvasBody\.current\)/)
+  // Undo goes up and down over a note's tools while the canvas keeps its size: it is looked at again then too.
+  assert.match(read('imports/ui/pages/Canvas.jsx'), /addEventListener\(CORNER_RAISED, place\)\n[^]{0,120}removeEventListener\(CORNER_RAISED, place\)/)
 })
 
 // ─── A new drawing on a phone ──────────────────────────────────────────

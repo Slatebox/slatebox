@@ -118,6 +118,7 @@ import { shownGround } from '../common/previewGround.mjs'
 import useDrillLinks from '../common/useDrillLinks'
 import { opensOnClick } from '../../api/common/drill-links.mjs'
 import useFitClear from '../common/useFitClear'
+import { CORNER_RAISED } from '../../api/common/corner-dock.mjs'
 import useFootTaken from '../common/useFootTaken'
 import useEmbedFrame from '../common/useEmbedFrame'
 import { canvasReserve, onlyWhole } from '../../api/client/canvas-reserve.mjs'
@@ -2973,8 +2974,9 @@ export default function Canvas() {
     watch.observe(area)
     if (canvasBody.current) watch.observe(canvasBody.current)
     addEventListener('resize', place)
+    addEventListener(CORNER_RAISED, place)
     return () => {
-      watch.disconnect(); removeEventListener('resize', place)
+      watch.disconnect(); removeEventListener('resize', place); removeEventListener(CORNER_RAISED, place)
       for (const name of ['--sb-canvas-right', '--sb-canvas-bottom', '--sb-board-footer']) root.removeProperty(name)
     }
   }, [])
