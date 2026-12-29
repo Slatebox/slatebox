@@ -2302,13 +2302,15 @@ export default function Canvas() {
         .then((now) => (now?.slateBase && checkCopy.current && slate.current ? drawReleased(slate.current, now.slateBase, checkCopy.current.had) : null))
         .catch((error) => console.warn('The notes of this check come when it is opened again.', error?.reason ?? error)) // eslint-disable-line no-console
     } }
-  const checkTaking = useComponentTaking({ ...checkOptions, learnStepKind: learnMode.place?.step.kind ?? null, passMark: learnMode.place?.step.passMark ?? null })
+  // (its slate's first board: where that was deleted, the first one still there, as the server reads it)
+  const checkBoard = firstGone && learnMode.projectId ? furtherIds[0] : 'main'
+  const checkTaking = useComponentTaking({ ...checkOptions, boardId: checkBoard, learnStepKind: learnMode.place?.step.kind ?? null, passMark: learnMode.place?.step.passMark ?? null })
   // The quizzes on its further boards, each taken for itself (a course's step is its slate's first board alone).
   const furtherChecks = useFurtherChecks(boardIds, { ...checkOptions, enabled: checkOptions.enabled && !learnMode.projectId })
   const checksTaken = [checkTaking, ...furtherChecks].filter((one) => one.taking)
   const workshop = useWorkshopOnCanvas({
     ...boardOptions('main'),
-    check: checkTaking.check,
+    check: checkBoard === 'main' ? checkTaking.check : null,
     engine: workshopSlate ? slate.current?.v2 : null, shareId: id, enabled: workshopSlate, embedded: Boolean(asEmbed || checkCopy.current),
     guestAdmitted: guestEditLink === id, namesSlate: workshopTitled,
     // The place is saved with the slate's next save, so notes put beside the workshop stay beside it.
@@ -2329,9 +2331,9 @@ export default function Canvas() {
   // still glow (ui/delight). Never in an embed, and only for the person whose board it is (a teammate opening an
   // unchanged first board later is not having their first board).
   const firstBoardMine = Boolean(nativeBoard?.userId && nativeBoard.userId === Meteor.userId())
-  const firstBoardDrawn = Boolean(boardLoaded && !asEmbed && firstBoardMine && (workshopSlate ? lead.ready : !creativeKind))
+  const firstBoardDrawn = Boolean(boardLoaded && !asEmbed && firstBoardMine && (workshopSlate ? workshop.ready : !creativeKind))
   const firstBoardModel = React.useRef(null)
-  firstBoardModel.current = workshopSlate ? lead.model ?? null : null
+  firstBoardModel.current = workshopSlate ? workshop.model ?? null : null
   useEffect(() => {
     if (!firstBoardDrawn || !firstBoardDue(nativeBoard)) return undefined
     const timer = setTimeout(() => {
@@ -2369,13 +2371,14 @@ export default function Canvas() {
     }
   }
   // The further boards: one hook each, in fixed slots (a slate holds up to 8 boards).
-  const board2 = useWorkshopOnCanvas({ ...boardOptions(boardIds[1]), check: furtherChecks[0].check })
-  const board3 = useWorkshopOnCanvas({ ...boardOptions(boardIds[2]), check: furtherChecks[1].check })
-  const board4 = useWorkshopOnCanvas({ ...boardOptions(boardIds[3]), check: furtherChecks[2].check })
-  const board5 = useWorkshopOnCanvas({ ...boardOptions(boardIds[4]), check: furtherChecks[3].check })
-  const board6 = useWorkshopOnCanvas({ ...boardOptions(boardIds[5]), check: furtherChecks[4].check })
-  const board7 = useWorkshopOnCanvas({ ...boardOptions(boardIds[6]), check: furtherChecks[5].check })
-  const board8 = useWorkshopOnCanvas({ ...boardOptions(boardIds[7]), check: furtherChecks[6].check })
+  const checkOn = (slot) => (checkBoard !== 'main' && boardIds[slot] === checkBoard ? checkTaking : furtherChecks[slot - 1]).check
+  const board2 = useWorkshopOnCanvas({ ...boardOptions(boardIds[1]), check: checkOn(1) })
+  const board3 = useWorkshopOnCanvas({ ...boardOptions(boardIds[2]), check: checkOn(2) })
+  const board4 = useWorkshopOnCanvas({ ...boardOptions(boardIds[3]), check: checkOn(3) })
+  const board5 = useWorkshopOnCanvas({ ...boardOptions(boardIds[4]), check: checkOn(4) })
+  const board6 = useWorkshopOnCanvas({ ...boardOptions(boardIds[5]), check: checkOn(5) })
+  const board7 = useWorkshopOnCanvas({ ...boardOptions(boardIds[6]), check: checkOn(6) })
+  const board8 = useWorkshopOnCanvas({ ...boardOptions(boardIds[7]), check: checkOn(7) })
   const boards = workshopSlate ? [workshop, board2, board3, board4, board5, board6, board7, board8].filter((board, index) => boardIds[index] && board.active && !(index === 0 && firstGone))
     .sort((a, b) => boardOrder(a.boardId) - boardOrder(b.boardId)) : []
   const lead = firstGone ? boards[0] ?? workshop : workshop
@@ -2497,6 +2500,8 @@ export default function Canvas() {
     if (!drawing) return
     drawing.creativeKind = null
     drawing.workshopOrigin = null
+    // (its board was gone a moment before the page heard why, and a board that can't be read is view-only: the slate is theirs to change again)
+    accessLevel.current.isReadOnly = Boolean(grantedReadOnly.current || accessLevel.current.isCommentOnly)
     drawing.nativeConversationRevision = nativeConversationRevision
     setNativeBoard(board => board && { ...board, creative: null, nativeConversationRevision, boardIds: [], options: { ...board.options, workshopOrigin: null } })
     setCreativeKind(null)

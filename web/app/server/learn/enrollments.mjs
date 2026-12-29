@@ -28,6 +28,7 @@
 // Copy course (library.fork, course-pack.mjs createCourseStarter) is the separate way to make a course of your own to
 // edit. Copies made by the old Start course keep working: their progress comes over into the enrollment the first time
 // the learner opens the course in the player (migratedFrom), and the copy stays the learner's own project.
+import { firstBoard } from '../../imports/api/common/slate-boards.mjs'
 import { deriveProgress, percentOf, passMarkOf, MOMENT_READ_SECONDS } from '../../imports/api/common/learn/course-model.mjs'
 import { ANSWER_KINDS, gradeAnswer, readAnswer, resultsSummary, scriptFromCourse } from '../../imports/api/common/learn/course-script.mjs'
 import { forEqualWords } from '../../imports/api/common/learn/opaque-chips.mjs'
@@ -83,7 +84,7 @@ export function libraryCourse(item, version) {
 /** The script a version plays: its own (seeded with it), else one made from its course. */
 export const versionScript = (version) => version.content.script || scriptFromCourse(version.content)
 
-const boardOf = (slate) => slate?.creative?.model?.workshop || null
+const boardOf = (slate) => firstBoard(slate)?.model.workshop || null
 
 /** The runs a player says it plays (course-quick.mjs asksQuick: ?run=quick; the full course otherwise). */
 export const COURSE_RUNS = Object.freeze(['quick', 'full'])

@@ -25,6 +25,7 @@ import { createSlateReader } from '../web/app/server/slate-read.mjs'
 import { applyDeleteBoard } from '../web/app/server/actions/board-away-op.mjs'
 import { createSuggestionStore } from '../web/app/server/agents/suggestions.mjs'
 import { votableNotes } from '../web/app/server/voting/notes.mjs'
+import { checkKeyRefs } from '../web/app/server/learn/check-board.mjs'
 import { checkMove } from '../web/app/server/actions/slate-check-move.mjs'
 import { changesOfSave } from '../web/app/server/board-changes/between.mjs'
 import { purgeSelectors } from '../web/app/server/trash/core.mjs'
@@ -139,6 +140,7 @@ const READERS = {
     const plain = (one) => one && { title: one.title, lanes: one.lanes, cards: one.cards, can: one.can }
     return { workshop: plain(workshop), boards: boards.map(plain), starters: conversation.starters }
   },
+  'a course’s check': (slate) => checkKeyRefs(slate),
   'the page’s records': (slate) => boardRecords({ slateBase: slate, canEdit: true }, 'share').slice(1).map(([, { model }]) => model.workshop.title),
 }
 const left = {

@@ -2,11 +2,12 @@
 // is saved. null when the board is not a knowledge check (or there is no such board). For courses (courses.mjs).
 import { validateWorkshop, quizAnswerRule } from 'slateboxjs/workshops/model'
 import 'slateboxjs/workshops/behaviour'
-import { slateAsBoard } from '../../imports/api/common/slate-boards.mjs'
+import { firstBoard, slateAsBoard } from '../../imports/api/common/slate-boards.mjs'
 
-export function checkKeyRefs(slate, boardId = 'main') {
+/** boardId: the slate's first board where none is named. */
+export function checkKeyRefs(slate, boardId = null) {
   try {
-    const record = slateAsBoard(slate, boardId)
+    const record = slateAsBoard(slate, boardId ?? firstBoard(slate)?.id)
     const stored = record?.creative?.model?.kind === 'workshop' ? record.creative.model.workshop : null
     if (!stored) return null
     const board = validateWorkshop(structuredClone(stored))
