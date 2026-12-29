@@ -204,7 +204,7 @@ export function createKeyStore({
   // A key as a connection a test can send: the provider's address, key style and the model asked.
   function connectionFor(provider, apiKey, model) {
     const p = providerOf(provider)
-    return { name: provider, type: provider, baseUrl: p.baseUrl, model: model ?? null, apiKey, capabilities: {}, ...(p.aux && { aux: true }) }
+    return { name: provider, type: provider, baseUrl: p.baseUrl, model: model ?? null, apiKey, capabilities: p.protocol === 'openai-images' ? { images: true, tools: false } : {}, ...(p.aux && { aux: true }) }
   }
 
   async function runTest(provider, apiKey, model) {

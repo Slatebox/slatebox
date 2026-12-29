@@ -355,7 +355,7 @@ export function createCatalogOps({
       const provider = snapshot().providers[model.provider]
       return { id, ...(await checkListen({ ...connection, protocol: listening, auth: provider.auth || null })) }
     }
-    return { id, ...(await check(connection)) }
+    return { id, ...(await check({ ...connection, capabilities: model.capabilities || {} })) }
   }
 
   /**

@@ -112,6 +112,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **A recipe keeps running when you look at another of your teams.** If you were in several teams, a recipe in one team's project could
   stop because you had another one open.
 - **Video in a call that your team's balance pays for.** Turning on the camera in such a call said that video is not available.
+- **Testing a model that only makes pictures says whether it works.** **Test** in your AI settings and in Admin asked every model to talk, so a
+  healthy picture model read as broken. Now its image service is asked, no picture is made, and the test costs nothing.
 
 ## [2.92.0] - 2026-12-30
 

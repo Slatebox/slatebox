@@ -62,7 +62,9 @@ export function checkResultText(result) {
   const parts = [`Works${typeof result.latencyMs === 'number' ? ` (${result.latencyMs} ms)` : ''}`]
   if (result.tools === 'yes') parts.push('tools work')
   else if (result.tools === 'no') parts.push('tools do not work')
-  return parts.join(', ')
+  // one that only makes pictures: what the test could not see is said (connection-check.mjs checkPictures)
+  const more = result.chat === 'failed' ? String(result.message || '').replace(/^Connected\.\s*/, '') : ''
+  return more ? `${parts.join(', ')}. ${more}` : parts.join(', ')
 }
 
 const dollars = (value) => (typeof value === 'number' ? `$${value}` : '–')

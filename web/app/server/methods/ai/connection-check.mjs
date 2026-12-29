@@ -1,6 +1,9 @@
 // "Test connection": can Slatebox reach this endpoint, does it accept the key, which models does
 // it list (where it lists them), does the chosen model answer, and does it call tools (which the
-// canvas features need). Two small requests at most, plus the model list. The key is sent only to
+// canvas features need). Two small requests at most, plus the model list. A model that only makes
+// pictures is not asked to talk: it is asked for a picture without saying of what, which the service
+// refuses after it looked at the key and the model, so no picture is made or paid. One that makes pictures and may talk too
+// (tools not set) is asked both. The key is sent only to
 // the connection's own address and never appears in the answer.
 import { authFor, protocolOf, withQuery } from './connection-request.mjs'
 import { redactText } from '../../exec/redact.mjs'
@@ -58,7 +61,7 @@ async function call(fetcher, url, init, timeoutMs) {
     } catch {}
     return { status: response.status, ok: response.ok, json }
   } catch (error) {
-    return { status: null, ok: false, json: null, error: error.name === 'AbortError' ? 'timeout' : (['EndpointRefused', 'ResponseTooLarge'].includes(error.name) ? redactText(error.message) : 'unreachable') }
+    return { status: null, ok: false, json: null, ...(error.name === 'ResponseTooLarge' && { tooLarge: true }), error: error.name === 'AbortError' ? 'timeout' : (['EndpointRefused', 'ResponseTooLarge'].includes(error.name) ? redactText(error.message) : 'unreachable') }
   } finally {
     clearTimeout(timer)
   }
@@ -75,6 +78,50 @@ function unreachableMessage(connection, result) {
     ? ' Inside the Slatebox container, localhost is the container itself: use host.docker.internal for a model on the host.'
     : ''
   return `Slatebox could not reach ${connection.baseUrl}. Check the address and that the model server is running.${hint}`
+}
+
+/** Whether the model is set to make pictures, and set (or not) to work on the canvas (its capabilities in the settings). */
+const paints = (connection) => connection.capabilities?.images === true
+const onlyPaints = (connection) => paints(connection) && connection.capabilities.tools === false
+
+const askForPicture = (connection, headers, { base, fetcher, timeoutMs, noKey = false }) => call(fetcher, noKey ? `${base}/images/generations` : urlFor(connection, `${base}/images/generations`), { method: 'POST', headers, body: JSON.stringify({ model: connection.model }) }, timeoutMs)
+const saidBy = ({ json }) => JSON.stringify([json?.error, json?.detail, json?.message])
+const asksWhat = (asked) => [400, 422].includes(asked.status) && /\bprompt\b/i.test(saidBy(asked))
+// (some services say so with 400)
+const refusesKey = (asked) => [401, 403].includes(asked.status) || (!asked.ok && !asksWhat(asked) && /\bapi[ _-]?key\b|\bcredentials?\b|\bunauthenticated\b|\bunauthori[sz]ed\b|\bauthentication\b/i.test(saidBy(asked)))
+const holdsPicture = ({ json }) => Array.isArray(json?.data) && json.data.some((one) => [one?.b64_json, one?.url].some((value) => typeof value === 'string' && value.length > 0))
+
+/**
+ * The free question for a picture model: a picture, without saying of what. Only the refusal that was meant to happen (what is it to
+ * show?) or a picture says that it works; whatever else comes back is said as it is. → { ok, message }
+ */
+async function checkPictures(connection, { base, headers, fetcher, timeoutMs, listed }) {
+  const { model } = connection
+  const toFind = `Make a picture to see whether ${model} works.`
+  const asked = await askForPicture(connection, headers, { base, fetcher, timeoutMs })
+  if (asked.tooLarge) return { ok: false, message: `The image service's answer was too large to read. It may be a picture, which your provider may charge for. ${toFind}` }
+  if (asked.status === null) return { ok: false, message: unreachableMessage(connection, asked) }
+  if (refusesKey(asked)) return { ok: false, message: 'The endpoint did not accept the key.' }
+  if (asked.ok && holdsPicture(asked)) return { ok: true, message: `Connected. ${model} made a picture though none was described. Your provider may charge for it.` }
+  if (asked.ok) return { ok: false, message: `The image service answered, but not with a picture. ${toFind}` }
+  if (!asksWhat(asked)) {
+    const said = saidBy(asked)
+    if ([400, 404, 422].includes(asked.status) && (said.includes(model) || /\bmodel\b/i.test(said))) {
+      return { ok: false, message: [`The image service does not know ${model}.`, listed === false && `${model} is not among the models it lists.`].filter(Boolean).join(' ') }
+    }
+    if (asked.status === 404 || asked.status === 405) return { ok: false, message: `There is no image service at ${connection.baseUrl}. Check the address.` }
+    if (asked.status === 400 || asked.status === 422) return { ok: false, message: `The image service turned the test down (HTTP ${asked.status}) without saying what was missing. ${toFind}` }
+    return { ok: false, message: `The image service did not answer (HTTP ${asked.status}).` }
+  }
+  // It may look at what is asked before it looks at the key. The same question without the key tells: a service that refuses that one
+  // has looked at the key of the first.
+  if (connection.apiKey) {
+    const bare = await askForPicture(connection, { 'Content-Type': 'application/json', Accept: 'application/json' }, { base, fetcher, timeoutMs, noKey: true })
+    if (!refusesKey(bare)) return { ok: false, message: 'The image service answers, but it did not look at the key. Make a picture to see whether the key works. No picture was made, so this test cost nothing.' }
+  }
+  // nor may it have looked at the model: only the list says for sure that it has this one
+  const known = listed ? `${model} is among its models.` : listed === false ? `${model} is not in its model list: make a picture to see whether it works.` : `It lists no models: make a picture to see whether ${model} works.`
+  return { ok: true, message: `Connected. ${known} No picture was made, so this test cost nothing.` }
 }
 
 /**
@@ -109,6 +156,9 @@ export async function checkConnection(connection, { fetch: fetcher, timeoutMs = 
     return out
   }
 
+  const asPainter = () => checkPictures(connection, { base, headers, fetcher, timeoutMs, listed: out.modelListed })
+  if (onlyPaints(connection)) return { ...out, ...await asPainter() }
+
   const chatUrl = urlFor(connection, isAnthropic(connection) ? `${base}/messages` : `${base}/chat/completions`)
   let probe = await call(fetcher, chatUrl, { method: 'POST', headers, body: JSON.stringify(chatBody(connection, true)) }, timeoutMs)
   if (probe.status === null) {
@@ -129,7 +179,10 @@ export async function checkConnection(connection, { fetch: fetcher, timeoutMs = 
   if (!probe.ok || !answered(connection, probe.json)) {
     const notServed = out.modelListed === false ? ` ${connection.model} is not among the models it lists.` : ''
     out.message = `The model did not answer (HTTP ${probe.status}).${notServed}`
-    return out
+    // set to make pictures, and nobody has said whether it talks: it may only make pictures
+    if (!paints(connection) || connection.capabilities.tools === true) return out
+    const painted = await asPainter()
+    return { ...out, ok: painted.ok, message: painted.ok ? painted.message : `${out.message} Asked for a picture: ${painted.message}` }
   }
   out.chat = 'ok'
   out.ok = true

@@ -1,0 +1,107 @@
+// "Test" for a model that makes pictures (server/methods/ai/connection-check.mjs): it was asked to talk, so a healthy one read as broken
+// (2026-12-29). It is asked for a picture without saying of what: the service checks the key and the model, refuses, and nothing is made.
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { readFileSync } from 'node:fs'
+import { checkResultText } from '../web/app/imports/ui/pages/admin/ai/catalog-view.mjs'
+import { checkConnection } from '../web/app/server/methods/ai/connection-check.mjs'
+
+const KEY = 'secret-key-123456', NO_PROMPT = [400, { error: { message: "Missing required parameter: 'prompt'." } }]
+/** An image service: it knows the key and the model, has no chat, and makes a picture of whatever is described. */
+function service({ models = ['paint-1'], listed = models, picture = null, bodyFirst = false, chat = null } = {}) {
+  const seen = []
+  const fetch = async (url, { method, headers, body }) => {
+    const path = new URL(url).pathname.replace('/v1', ''), asked = body ? JSON.parse(body) : null
+    seen.push({ path, method, asked })
+    const [status, json] = path === '/models' ? (listed ? [200, { data: listed.map((id) => ({ id })) }] : [404, {}])
+      : path === '/chat/completions' && chat ? chat : path !== '/images/generations' ? [404, { error: { message: 'Not found' } }]
+        : bodyFirst && !asked.prompt ? NO_PROMPT : headers.Authorization !== `Bearer ${KEY}` ? [401, { error: { message: `bad key ${headers.Authorization}` } }]
+          : picture ? picture
+            : !models.includes(asked.model) ? [404, { error: { message: `The model ${asked.model} does not exist.` } }]
+              : asked.prompt ? [200, { data: [{ b64_json: 'AAAA' }] }] : NO_PROMPT
+    return new Response(JSON.stringify(json), { status, headers: { 'content-type': 'application/json' } })
+  }
+  return { seen, check: (more = {}) => checkConnection({ name: 'x', type: 'openai-compatible', baseUrl: 'https://pictures.example/v1', model: 'paint-1', apiKey: KEY, capabilities: { images: true, tools: false }, ...more }, { fetch }) }
+}
+const FREE = 'No picture was made, so this test cost nothing.'
+
+test('a healthy model that only makes pictures is connected, is never asked to talk, and nothing is made', async () => {
+  // some services answer a request that lacks something with the whole of it
+  const REPEATS = [422, { detail: [{ type: 'missing', loc: ['body', 'prompt'], msg: 'Field required', input: { model: 'paint-1' } }] }]
+  for (const [known, given] of [
+    ['paint-1 is among its models.', {}], ['paint-1 is among its models.', { picture: REPEATS }],
+    ['It lists no models: make a picture to see whether paint-1 works.', { listed: null }],
+    ['paint-1 is not in its model list: make a picture to see whether it works.', { listed: ['other'] }],
+  ]) {
+    const s = service(given), out = await s.check()
+    assert.deepEqual([out.ok, out.message], [true, `Connected. ${known} ${FREE}`])
+    // (the second time without the key: refused, so the first one's was looked at)
+    assert.deepEqual(s.seen.map(({ path }) => path), ['/models', '/images/generations', '/images/generations'])
+    assert.deepEqual(s.seen[1].asked, { model: 'paint-1' }, 'nothing is described, so there is nothing to make')
+  }
+})
+
+test('what is wrong with it is said: the key, the model, the address, the service', async () => {
+  const said = async (given, more) => { const out = await service(given).check(more); assert.equal(out.ok, false); assert.doesNotMatch(JSON.stringify(out), /secret-key|wrong-key/); return out.message }
+  // a list anybody may read says nothing about the key
+  assert.equal(await said({}, { apiKey: 'wrong-key-wrong-key' }), 'The endpoint did not accept the key.')
+  assert.equal(await said({ models: ['paint-2'] }), 'The image service does not know paint-1. paint-1 is not among the models it lists.')
+  assert.equal(await said({ picture: [404, { detail: 'Not Found' }] }), 'There is no image service at https://pictures.example/v1. Check the address.')
+  assert.equal(await said({ picture: [503, {}] }), 'The image service did not answer (HTTP 503).')
+})
+
+test('only the question back or a picture reads as connected: nothing else that comes back does', async () => {
+  const said = async (given, more) => { const out = await service(given).check(more); assert.doesNotMatch(JSON.stringify(out), /secret-key/); return [out.ok, out.message] }
+  const KEY_NO = [false, 'The endpoint did not accept the key.'], MAKE = 'Make a picture to see whether paint-1 works.'
+  assert.deepEqual(await said({ picture: [400, { error: { message: 'API key not valid. Please pass a valid API key.' } }] }), KEY_NO)
+  for (const body of [{}, { error: { message: 'Billing hard limit has been reached' } }, { error: 'Bad Request' }]) {
+    assert.deepEqual(await said({ picture: [400, body] }), [false, `The image service turned the test down (HTTP 400) without saying what was missing. ${MAKE}`])
+  }
+  for (const body of [{}, { error: 'no' }, { data: [] }, { data: [{ b64_json: '' }] }, null]) assert.deepEqual(await said({ picture: [200, body] }), [false, `The image service answered, but not with a picture. ${MAKE}`])
+  assert.deepEqual(await said({ picture: [200, { data: [{ url: 'https://x.example/1.png' }] }] }), [true, 'Connected. paint-1 made a picture though none was described. Your provider may charge for it.'])
+})
+
+test('a service that looks at the words before the key never vouches for the key', async () => {
+  const LOOK = `The image service answers, but it did not look at the key. Make a picture to see whether the key works. ${FREE}`
+  for (const apiKey of [KEY, 'wrong-key-wrong-key']) {
+    const out = await service({ bodyFirst: true }).check({ apiKey })
+    assert.deepEqual([out.ok, out.message], [false, LOOK])
+  }
+  // no key is set, so there is none to vouch for (a server of one's own)
+  assert.equal((await service({ bodyFirst: true }).check({ apiKey: '' })).ok, true)
+})
+
+test('an answer too large to read may be a picture that was paid for, and says so', async () => {
+  const fetch = async (url) => { if (url.endsWith('/models')) return new Response('{"data":[{"id":"paint-1"}]}'); throw Object.assign(new Error('The answer was too large.'), { name: 'ResponseTooLarge' }) }
+  const out = await checkConnection({ baseUrl: 'https://pictures.example/v1', model: 'paint-1', apiKey: KEY, capabilities: { images: true, tools: false } }, { fetch })
+  assert.equal(out.ok, false)
+  assert.match(out.message, /too large to read. It may be a picture, which your provider may charge for/)
+})
+
+test('nobody has said whether it talks: it is asked to talk, and for a picture when it does not', async () => {
+  const talks = service({ chat: [200, { choices: [{ message: { tool_calls: [{}] } }] }] })
+  assert.deepEqual([(await talks.check({ capabilities: { images: true } })).tools, talks.seen.length], ['yes', 2])
+  const s = service(), out = await s.check({ capabilities: { images: true } })
+  assert.deepEqual([out.ok, out.chat, s.seen.slice(1, 3).map(({ path }) => path)], [true, 'failed', ['/chat/completions', '/images/generations']])
+  const bad = await service({ models: ['paint-2'] }).check({ capabilities: { images: true } })
+  assert.deepEqual([bad.ok, bad.message], [false, 'The model did not answer (HTTP 404). paint-1 is not among the models it lists. Asked for a picture: The image service does not know paint-1. paint-1 is not among the models it lists.'])
+})
+
+test('an administrator reads what the test could not see', async () => {
+  assert.equal(checkResultText({ ...await service({ listed: ['other'] }).check(), latencyMs: 80 }), `Works (80 ms). paint-1 is not in its model list: make a picture to see whether it works. ${FREE}`)
+  assert.equal(checkResultText({ ok: true, chat: 'ok', tools: 'yes', message: 'Connected.', latencyMs: 80 }), 'Works (80 ms), tools work')
+})
+
+test('one that talks too is asked to talk, as before', async () => {
+  for (const capabilities of [{ images: true, tools: true }, {}, undefined]) {
+    const s = service()
+    assert.match((await s.check({ capabilities })).message, /The model did not answer/)
+    assert.equal(s.seen[1].path, '/chat/completions')
+  }
+})
+
+test('AI control says what a model is set to do when it tests one', () => {
+  const read = (file) => readFileSync(new URL(`../web/app/server/ai-control/${file}`, import.meta.url), 'utf8')
+  assert.match(read('models.mjs'), /check\(\{ \.\.\.connection, capabilities: model\.capabilities \|\| \{\} \}\)/)
+  assert.match(read('keys.mjs'), /capabilities: p\.protocol === 'openai-images' \? \{ images: true, tools: false \} : \{\}/)
+})
