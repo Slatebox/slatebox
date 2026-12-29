@@ -8,7 +8,7 @@
 // - The address is written, then checked again the way Meteor checks a new account's address:
 //   if another account took it meanwhile, the write is undone.
 // - An address the source had not verified is invited only when the administrator confirmed
-//   that one address (confirmed: true).
+//   that one address (confirmed: true). The same for someone who was turned off, in the old team or here.
 // - With askToJoin, the account that already has the address is asked to join instead: a
 //   one-time invitation (14 days) it accepts while signed in (import-core acceptJoin). Its token
 //   is kept on the placeholder by hash only. Nobody joins a team without accepting.
@@ -17,6 +17,7 @@
 //   for the account that has the address, or for whoever signs up with it. The placeholder gets no
 //   address and no sign-in from it, and the address counts as confirmed nowhere.
 import { createHash, randomBytes } from 'node:crypto'
+import { membershipsOf, turnedOffIn } from '../teams/memberships.mjs'
 
 export const JOIN_DAYS = 14
 export const hashJoinToken = (token) => createHash('sha256').update(String(token)).digest('hex')
@@ -44,7 +45,7 @@ export const isOwnAccount = (user) => (user?.emails || []).some((own) => own?.ve
  * the address an invitation to join, with the link that carries token.
  * joinUrl(token) (optional): the invitation's address, for link.
  * Returns invite(user, { confirmed, link }) → { url } | 'sent' | 'asked' | 'needs_consent' | 'unverified' |
- * 'mail_disabled' | 'already_invited' (also someone whose account is their own by now: isOwnAccount).
+ * 'turned_off' | 'mail_disabled' | 'already_invited' (also someone whose account is their own by now: isOwnAccount).
  */
 export function createPlaceholderInvite({ users, mailAvailable, sendEnrollment, askToJoin = null, joinUrl = null, now = Date.now, random = randomBytes }) {
   // a new invitation for this place; the one before it, if any, ends
@@ -69,15 +70,20 @@ export function createPlaceholderInvite({ users, mailAvailable, sendEnrollment, 
     if (isOwnAccount(user)) return 'already_invited'
     const email = user?.importPlaceholder?.email
     if (!email) return 'needs_consent'
+    // (someone invited on purpose before is not listed again)
+    if (!confirmed && (user.importPlaceholder.turnedOff || turnedOffIn(user, user.orgId))) return user.emails?.length || user.importPlaceholder.join ? 'already_invited' : 'turned_off'
     if (user.importPlaceholder.emailVerified !== true && !confirmed) return 'unverified'
     const byLink = !mailAvailable()
     if (byLink && !(link && joinUrl)) return 'mail_disabled'
     // a link handed over already keeps working while the others are invited; asked for by address, that person gets a new one
     if (byLink && !confirmed && isOut(user.importPlaceholder.join)) return 'already_invited'
-    const others = await users.find({ _id: { $ne: user._id }, ...addressQuery(email) }, { projection: { _id: 1, isAnonymous: 1, importPlaceholder: 1 } }).toArray()
+    const others = await users.find({ _id: { $ne: user._id }, ...addressQuery(email) }, { projection: { _id: 1, isAnonymous: 1, importPlaceholder: 1, orgId: 1, teams: 1 } }).toArray()
     if (others.length) {
-      // One account has it: that person is asked to join. Two (letter case), or a placeholder: nobody is.
-      const account = others.length === 1 && !others[0].isAnonymous && !others[0].importPlaceholder ? others[0] : null
+      // One account has it: that person is asked to join. Two (letter case), or a placeholder, or someone turned off in this team: nobody is.
+      // Only the mover's own team counts: an account turned off anywhere else is asked like any other, since the answer would tell
+      // the mover about it. Accepting refuses it (acceptJoin).
+      const offHere = membershipsOf(others[0]).some((place) => place.orgId === user.orgId && place.disabled)
+      const account = others.length === 1 && !others[0].isAnonymous && !others[0].importPlaceholder && !offHere ? others[0] : null
       if (byLink) return account ? { url: joinUrl(await invitation(user, account._id)) } : 'needs_consent'
       return askToJoin && account ? ask(user, account, email) : 'needs_consent'
     }

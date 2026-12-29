@@ -40,6 +40,7 @@ import { createHash } from 'node:crypto'
 import { unsafeKeyPath } from '../common/document-keys.mjs'
 import { ArchiveError } from './archive.mjs'
 import { confirmedQuery, isOwnAccount } from './invite.mjs'
+import { turnedOffIn } from '../teams/memberships.mjs'
 import { encodeUseKeys } from '../methods/ai/connection-store.mjs'
 import { USE_KEYS } from '../methods/ai/connections.mjs'
 import { leftOut, listedFields, listedSlate } from './fields.mjs'
@@ -58,6 +59,13 @@ export const PENDING_DAYS = 14
 
 // How long an accept that stopped halfway keeps others from taking the same seat.
 const SEAT_HELD_MS = 60_000
+
+/** Who was turned off in the old team, by name and address: only the mover, or an administrator, reads this. */
+export const turnedOffNote = (people) => {
+  const named = people.slice(0, 20).map(({ name, email }) => (name && email ? `${name} (${email})` : name || email || 'someone without a name'))
+  const rest = people.length - named.length
+  return `Turned off in the old team, so not invited: ${named.join(', ')}${rest > 0 ? ` and ${rest} more` : ''}. Their work is in their name. You can invite them yourself.`
+}
 
 export class ImportError extends Error {
   constructor(status, code, message) {
@@ -408,6 +416,7 @@ export function createTeamImporter({
       await db.organizations.updateOne({ _id: orgId }, { $set: { createdByUserId: ownerId } })
     }
 
+    let turnedOff = new Set()
     const handlers = {
       async team(d) {
         if (report.team) throw new ImportError(422, 'corrupt', 'The archive has two teams.')
@@ -426,6 +435,7 @@ export function createTeamImporter({
           ...(d.pictureSearch === 'off' && { pictureSearch: 'off' }),
         })
         if (isId(d._id)) ids.set(d._id, orgId)
+        if (Array.isArray(d.turnedOff)) turnedOff = new Set(d.turnedOff.slice(0, limits.members).filter(isId))
         report.team = { id: orgId, name }
         count('team')
       },
@@ -442,6 +452,7 @@ export function createTeamImporter({
         const firstName = shortText(d.firstName, 100)
         const lastName = shortText(d.lastName, 100)
         const id = newId()
+        const off = turnedOff.has(d._id)
         await db.users.insertOne({
           _id: id,
           orgId,
@@ -450,14 +461,14 @@ export function createTeamImporter({
           isOrgOwner: d.owner === true,
           createdAt: new Date(now()),
           teamImportId: importId,
-          importPlaceholder: { importId, email, emailVerified: d.emailVerified === true, sourceId: d._id },
+          importPlaceholder: { importId, email, emailVerified: d.emailVerified === true && !off, sourceId: d._id, ...(off && { turnedOff: true }) },
         })
-        const roles = [...new Set(d.roles || [])]
+        const roles = off ? [] : [...new Set(d.roles || [])]
         for (const claimId of roles) await db.permissions.insertOne({ _id: newId(), userId: id, orgId, claimId, teamImportId: importId })
         members.set(d._id, { newId: id, name: `${firstName} ${lastName}`.trim() })
         ids.set(d._id, id)
         await remember('members', d._id, id)
-        report.people.push({ newId: id, name: `${firstName} ${lastName}`.trim(), email, ...(email && { emailVerified: d.emailVerified === true }), roles, owner: d.owner === true })
+        report.people.push({ newId: id, name: `${firstName} ${lastName}`.trim(), email, ...(email && { emailVerified: d.emailVerified === true }), roles, owner: d.owner === true, ...(off && { turnedOff: true }) })
         count('members')
       },
       async index(d) {
@@ -923,6 +934,8 @@ export function createTeamImporter({
       const into = await db.organizations.findOne({ _id: moving.intoOrgId }, { projection: { name: 1 } })
       report.into = { id: moving.intoOrgId, name: shortText(into?.name, 120) }
     }
+    const off = report.people.filter((person) => person.turnedOff)
+    if (off.length) report.note = [report.note, turnedOffNote(off)].filter(Boolean).join(' ')
     await db.imports.updateOne(
       { _id: importId },
       {
@@ -986,7 +999,7 @@ export function createTeamImporter({
   // Emails each placeholder of the import whose address the source had verified (invite.mjs): an
   // enrollment to claim the placeholder, or, when an account here already has the address, an
   // invitation to join that it accepts signed in (asked).
-  // asked is there only when someone was asked to join.
+  // asked is there only when someone was asked to join, turnedOff only when someone was turned off.
   const noneInvited = () => ({ sent: 0, needsConsent: [], mailDisabled: 0, unverified: [] })
   // Who still waits for their place in a live import, as it is now (seats.mjs).
   async function waits(importId, orgId, invited, emails = []) {
@@ -1006,6 +1019,7 @@ export function createTeamImporter({
       else if (outcome === 'needs_consent') invited.needsConsent.push(user.importPlaceholder.email)
       else if (outcome === 'mail_disabled') invited.mailDisabled += 1
       else if (outcome === 'unverified') invited.unverified.push(user.importPlaceholder.email)
+      else if (outcome === 'turned_off') (invited.turnedOff ||= []).push(user.importPlaceholder.email)
     }
     return invited
   }
@@ -1210,12 +1224,14 @@ export function createTeamImporter({
     const was = { ...noneInvited(), ...(record.invited || {}) }
     const union = (a, b) => [...new Set([...(a || []), ...(b || [])])]
     const asked = union(was.asked, fresh.asked)
+    const turnedOff = union(was.turnedOff, fresh.turnedOff)
     const invited = {
       sent: (was.sent || 0) + fresh.sent,
       needsConsent: union(was.needsConsent, fresh.needsConsent).filter((email) => !asked.includes(email)),
       mailDisabled: fresh.mailDisabled,
       unverified: union(was.unverified, fresh.unverified),
       ...(asked.length && { asked }),
+      ...(turnedOff.length && { turnedOff }),
       ...(was.joined && { joined: was.joined }),
     }
     await db.imports.updateOne({ _id: importId }, { $set: { invited, updatedAt: new Date(now()) } })
@@ -1242,6 +1258,7 @@ export function createTeamImporter({
     if (!record || record.state !== 'confirmed') throw new ImportError(409, 'not_confirmed', 'This team is not live yet.')
     const team = placeholder.orgId
     if (!user || user.isAnonymous) throw new ImportError(403, 'forbidden', 'Sign in to accept.')
+    if (turnedOffIn(user, team)) throw new ImportError(403, 'forbidden', 'Your place in this team is turned off. Ask an admin of the team to turn it on, then open the invitation again.')
     if (user.orgId && user.orgId !== team) throw new ImportError(409, 'in_another_team', 'You are in another team on this server. Leave it first, then open the invitation again.')
     // asked before the seat is held, and once more by the membership itself: that is the last write before the placeholder
     // goes, so someone who is not in the team yet accepts again, and whoever is in it has all of the place
@@ -1281,6 +1298,7 @@ export function createTeamImporter({
         $set: {
           updatedAt: new Date(now()),
           'invited.unverified': outcome === 'mail_disabled' ? was.unverified || [] : left,
+          ...(was.turnedOff && outcome !== 'mail_disabled' && { 'invited.turnedOff': was.turnedOff.filter((other) => other !== address) }),
           ...(outcome === 'sent' && { 'invited.sent': (was.sent || 0) + 1 }),
           ...(outcome === 'needs_consent' && { 'invited.needsConsent': [...new Set([...(was.needsConsent || []), address])] }),
           ...(outcome === 'asked' && { 'invited.asked': [...new Set([...(was.asked || []), address])], 'invited.needsConsent': (was.needsConsent || []).filter((other) => other !== address) }),

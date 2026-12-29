@@ -163,6 +163,21 @@ function Invited({ invited, last, busy, onInvite }) {
           </Box>
         </>
       )}
+      {invited.turnedOff?.length > 0 && (
+        <>
+          <FinePrint>These people were turned off in the old team, so they were not invited. Their work is in their name.</FinePrint>
+          <Box component="ul" sx={{ m: 0, pl: 3 }}>
+            {invited.turnedOff.map((email) => (
+              <li key={email}>
+                {email}{' '}
+                <Button size="small" disabled={busy} onClick={() => onInvite(email)} data-testid="import-invite-turned-off">
+                  Invite
+                </Button>
+              </li>
+            ))}
+          </Box>
+        </>
+      )}
       {last && (
         <FinePrint data-testid="import-invite-outcome">
           {last.email}: {OUTCOMES[last.outcome] || last.outcome}

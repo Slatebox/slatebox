@@ -41,6 +41,7 @@ export function moverSeats(rows, emails = []) {
 }
 
 const WHY = {
+  turned_off: 'turned off in the old team, so not invited',
   unverified: 'the old server never confirmed this address',
   taken: 'another account here already uses this address',
   no_mail: "this server can't send email, so an invitation link has to be handed over",
@@ -60,6 +61,7 @@ export function whoWaits(rows, { invited = {}, mailHere = true, emails = [], now
     if (!email) return 'no_address'
     // an invitation is out (invite.mjs): the address was written for the enrollment email, or an account here was asked
     if (row.emails?.length || new Date(row.importPlaceholder.join?.expiresAt || 0).valueOf() > now) return null
+    if (row.importPlaceholder.turnedOff) return 'turned_off'
     if (confirmedThere(row) === null) return 'unverified'
     if ((invited.needsConsent || []).includes(email)) return 'taken'
     return mailHere ? 'not_invited' : 'no_mail'

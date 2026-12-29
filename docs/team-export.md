@@ -193,12 +193,18 @@ The file is treated as hostile.
     letter case). That person has to agree to move.
   - `unverified`: addresses the source had not verified. An administrator checks each one and
     invites it with `teamImports.invite` (Admin tools shows a button per address).
+  - `turnedOff`: people who were turned off in the old team. Invite one the same way if you want them here.
   - `mailDisabled`: how many got nothing, because this server sends no email. An invitation asked
     for after the confirm (`teamMove.invite`, `teamImports.invite`) then answers with a `link`
     (14 days, once, stored by hash) to hand over. It works for the account that has the address, or
     for whoever signs up with it. The address does not count as confirmed because of it.
   - People who are not invited stay placeholders. Team pages show them as "Not yet invited".
 - **Unconfirmed imports.** An import still pending after 14 days is discarded.
+
+**People you turned off** (their account, their place in the team, or by your company's sign-in) come with their work, in
+their name and without a role. No invitation goes to them, now or when you send the invitations again. The report names them,
+and you can invite each one yourself. Someone who has left the team altogether is not in the file: their slates go to the
+team's owner. A file is a picture of the day it was made, so export again after you change who is in the team.
 
 ## Moves
 

@@ -39,6 +39,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **A course assigned to your address is yours the moment you confirm it.** Its due date shows at once. Before, it did after the next page load.
 - **The link in a team invitation opens that invitation.** Join and Decline stand on one page, after signing in if need be. Signed in with
   another account, or too late, you read why you can't join with it.
+- The report of a team move has a heading for people who were turned off in the old team. They come with their work and without a
+  role, and you choose whom to invite.
 
 ### Fixed
 

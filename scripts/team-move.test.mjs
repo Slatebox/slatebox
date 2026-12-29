@@ -618,6 +618,87 @@ function cloudWithMail({ mail = true } = {}) {
   return { sky, sent, transfer }
 }
 
+test('people who are turned off come with their work and without a role, and the mover picks whom to invite', async () => {
+  const OLD = 'orgA0000000000001'
+  const off = {
+    'their account': { set: { isDisabled: true }, members: 2 },
+    "their company's sign-in": { set: { services: { sso: { revokedAt: new Date() } } }, members: 2 },
+    'their place in the team': { set: { teams: [{ orgId: OLD, disabled: true }] }, members: 2 },
+    // turning a place off moves the current team away
+    'their place, in no other team': { set: { orgId: null, teams: [{ orgId: OLD, disabled: true, owner: true }] }, members: 1 },
+    'their place, now in another team': { set: { orgId: 'orgX0000000000001', teams: [{ orgId: OLD, disabled: true }, { orgId: 'orgX0000000000001' }] }, members: 1 },
+  }
+  const NOTE = 'Turned off in the old team, so not invited: Bob B (bob@acme.test). Their work is in their name. You can invite them yourself.'
+  for (const [what, { set, members }] of Object.entries(off)) {
+    const self = selfHosted()
+    await self.db.users.updateOne({ _id: self.bob }, { $set: set })
+    assert.equal((await self.exporter.preflight(OLD)).members, members, what + ': the people a move is paid for stay the same')
+    const { sky, sent, transfer } = cloudWithMail()
+    sky.db.users.rows.delete(sky.bob)
+    const bytes = await exportTeam(self, self.alice)
+    const { result } = await move(sky, sky.alice, bytes, { transfer })
+    assert.equal(result.report.skipped.some((entry) => entry.section === 'members'), false, what)
+    assert.equal(result.report.note, NOTE, what)
+    const { invited, seats } = await transfer.confirmMove(sky.alice, result.importId, { invite: true })
+    assert.deepEqual([invited.sent, invited.unverified, invited.turnedOff, seats.waiting, sent.enrollments], [0, [], ['bob@acme.test'], ['Bob B (bob@acme.test): turned off in the old team, so not invited'], []], what)
+    const seat = sky.db.users.docs().find((user) => user.importPlaceholder)
+    assert.equal(seat.isOrgOwner, false)
+    assert.equal(sky.db.slates.docs().find((slate) => slate.options.name === 'Notes').userId, seat._id, 'his slate waits in his name')
+    assert.deepEqual(sky.db.permissions.docs().filter((row) => row.userId === seat._id), [], 'and no role')
+    // the invitations again: still not him; asked for by address, he is invited, and is not listed after that
+    assert.deepEqual((await transfer.inviteMoved(sky.alice, result.importId)).invited.turnedOff, ['bob@acme.test'])
+    assert.deepEqual(sent.enrollments, [])
+    await transfer.inviteMoved(sky.alice, result.importId, { email: 'bob@acme.test' })
+    assert.deepEqual(sent.enrollments, ['bob@acme.test'])
+    const later = await transfer.inviteMoved(sky.alice, result.importId)
+    assert.deepEqual([later.invited.turnedOff || [], later.now.turnedOff || [], sent.enrollments.length], [[], [], 1], what)
+  }
+})
+
+test('someone who has left the old team is not in the file, and their slate goes to the mover', async () => {
+  const self = selfHosted()
+  await self.db.users.updateOne({ _id: self.bob }, { $set: { orgId: null, teams: [] } })
+  const { sky, sent, transfer } = cloudWithMail()
+  sky.db.users.rows.delete(sky.bob)
+  const { result } = await move(sky, sky.alice, await exportTeam(self, self.alice), { transfer })
+  await transfer.confirmMove(sky.alice, result.importId, { invite: true })
+  await transfer.inviteMoved(sky.alice, result.importId)
+  assert.deepEqual([sent.enrollments, sent.asked, sky.db.users.docs().filter((user) => user.importPlaceholder).length], [[], [], 0])
+  assert.equal(JSON.stringify(result.report).includes('bob@'), false)
+  assert.equal(sky.db.slates.docs().find((slate) => slate.options.name === 'Notes').userId, sky.alice)
+})
+
+test('people whose place in the new team is off: they are not asked to join until it is on again', async () => {
+  for (const already of [false, true]) {
+    const self = selfHosted()
+    const { sky, sent, transfer } = cloudWithMail()
+    const { result } = await move(sky, sky.alice, await exportTeam(self, self.alice), { transfer })
+    const turnOff = (teamId) => sky.db.users.updateOne({ _id: sky.bob }, { $set: { orgId: null, teams: [{ orgId: teamId, disabled: true }] } })
+    const staging = sky.db.users.docs().find((user) => user.importPlaceholder).orgId
+    if (!already) await turnOff(staging)
+    const { invited, teamId } = await transfer.confirmMove(sky.alice, result.importId, { invite: true })
+    if (!already) { assert.deepEqual([sent.asked, invited.needsConsent], [[], ['bob@acme.test']]); continue }
+    assert.equal(sent.asked.length, 1)
+    await turnOff(teamId)
+    await assert.rejects(transfer.joinMoved(sky.bob, sent.asked[0].token), { code: 'forbidden' })
+    assert.equal(sky.db.users.rows.get(sky.bob).orgId, null)
+  }
+})
+
+test('the mover gets one answer for every account, and an account that is off accepts once it is on', async () => {
+  const states = { active: {}, 'turned off': { isDisabled: true }, 'removed by its company': { services: { sso: { revokedAt: new Date() } } }, 'turned off in another team': { teams: [{ orgId: 'orgX0000000000001', disabled: true }] } }
+  for (const [what, fields] of Object.entries(states)) {
+    const self = selfHosted()
+    const { sky, sent, transfer } = cloudWithMail()
+    await sky.db.users.updateOne({ _id: sky.bob }, { $set: { orgId: null, ...fields } })
+    const { result } = await move(sky, sky.alice, await exportTeam(self, self.alice), { transfer })
+    const { invited } = await transfer.confirmMove(sky.alice, result.importId, { invite: true })
+    assert.deepEqual([invited.asked, invited.needsConsent, invited.turnedOff], [['bob@acme.test'], [], undefined], what)
+    if (what === 'turned off' || what === 'removed by its company') await assert.rejects(transfer.joinMoved(sky.bob, sent.asked[0].token), { status: 403 }, what)
+    else assert.ok(await transfer.joinMoved(sky.bob, sent.asked[0].token), what)
+  }
+})
+
 test('an address nobody confirmed gives nobody a seat by itself, neither a member nor the mover: it waits until that person accepts an invitation', async () => {
   const names = ['slates', 'presentations', 'comments', 'libraryItems', 'permissions', 'snapshots', 'slateAccess']
   /** Everything the import wrote that names this person. */

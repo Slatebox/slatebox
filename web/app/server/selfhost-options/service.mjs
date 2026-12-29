@@ -350,7 +350,7 @@ export function createMoveService({
         progress: { bytes },
         report: { team: record.report?.team?.name ?? live.team?.name ?? null, into: ticket.into || null, duplicate: Boolean(result.duplicate), ...(again && record.report?.into?.name && { intoName: record.report.into.name }) },
         verify: checked,
-        others: Math.max(0, (record.report?.people || []).filter((person) => person.email).length - 1),
+        others: Math.max(0, (record.report?.people || []).filter((person) => person.email && !person.turnedOff).length - 1),
         // whose place there becomes the mover's, in Cloud's own sentence: read before Make it live
         yourPlace: !again && typeof record.yourPlace?.says === 'string' ? { place: record.yourPlace.place, says: record.yourPlace.says } : null,
         ...(record.state === 'confirmed' && { waits: whoWaits(record.seats) }),

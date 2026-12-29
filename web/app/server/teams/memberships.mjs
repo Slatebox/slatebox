@@ -62,6 +62,10 @@ export function membershipIn(user, orgId) {
 
 export const isMemberOf = (user, orgId) => Boolean(membershipIn(user, orgId))
 
+/** Whether the person is turned off for orgId: the account, its place in that team, or by its company's sign-in. Needs isDisabled, teams, services.sso.revokedAt. */
+export const turnedOffIn = (user, orgId) =>
+  Boolean(user?.isDisabled || user?.services?.sso?.revokedAt) || membershipsOf(user).some((m) => m.orgId === text(orgId) && m.disabled)
+
 /** Whether the account owns orgId (an owner membership). */
 export const ownsTeam = (user, orgId) => membershipIn(user, orgId)?.owner === true
 

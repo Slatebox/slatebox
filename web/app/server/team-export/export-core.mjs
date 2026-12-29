@@ -12,7 +12,7 @@ import { createHash } from 'node:crypto'
 import { LIMITS, NOT_IN_A_FILE, ROSTER_STAYS, STUDENTS_STAY, canonicalJson, contentHash, nameIn, scrubSecrets, uploadKey, urlsIn } from './format.mjs'
 import { MAX_ADDRESS, originalOf, pictureOnly } from '../../imports/api/common/design/cutout-address.mjs'
 import { decodeUseKeys } from '../methods/ai/connection-store.mjs'
-import { activeMemberships, asMemberOf, withMembers } from '../teams/memberships.mjs'
+import { activeMemberships, asMemberOf, turnedOffIn, withMembers } from '../teams/memberships.mjs'
 import { isClassesTeamDoc } from '../teams/classes-team.mjs'
 import { PRESENTATION_HIDDEN, SLATE_HIDDEN } from '../../imports/api/common/presentation-private.mjs'
 import { wordsPattern } from '../../imports/api/common/search-fold.mjs'
@@ -44,13 +44,24 @@ export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, no
   const searchOff = async (of) => said((await classCopyMark?.(of))?.classCopy)
   const itemSearchOff = async (item) => said(await itemMark(item, classCopyMark))
   // the team's members, whichever team is each one's current one, as the team sees them (owner by
-  // their membership of it); never which other teams they are in (server/teams)
+  // their membership of it); never which other teams they are in (server/teams). turnedOff: turnedOffIn.
+  // Turning a membership off moves the account's current team away, so those people are found by that mark, and come only
+  // when they have work here (left: they are not counted as members). They are last: nobody turned off stands in for the owner.
   async function members(orgId) {
-    const rows = await db.users
-      .find(withMembers(orgId, { isAnonymous: { $ne: true } }), { projection: { _id: 1, emails: 1, profile: 1, isOrgOwner: 1, createdAt: 1, orgId: 1, teams: 1 } })
-      .toArray()
-    return rows.map((row) => {
-      const { teams: _teams, orgId: _current, membershipDisabled: _off, isDisabled: _disabled, ...person } = asMemberOf(row, orgId) || row
+    const fields = { projection: { _id: 1, emails: 1, profile: 1, isOrgOwner: 1, createdAt: 1, orgId: 1, teams: 1, isDisabled: 1, 'services.sso.revokedAt': 1 } }
+    const rows = await db.users.find(withMembers(orgId, { isAnonymous: { $ne: true } }), fields).toArray()
+    const known = new Set(rows.map((row) => row._id))
+    const off = (await db.users.find({ isAnonymous: { $ne: true }, teams: { $elemMatch: { orgId, disabled: true } } }, fields).toArray()).filter((row) => !known.has(row._id))
+    const busy = new Set()
+    for (const batch of chunks(off.map((row) => row._id)))
+      for (const name of ['slates', 'presentations'])
+        for await (const made of db[name].find({ orgId, userId: { $in: batch } }, { projection: { userId: 1 } })) busy.add(made.userId)
+    const left = off.filter((row) => busy.has(row._id)).slice(0, Math.max(0, limits.members - rows.length))
+    const last = (row) => Number(turnedOffIn(row, orgId))
+    return [...rows, ...left].sort((a, b) => last(a) - last(b)).map((row) => {
+      const { teams: _teams, orgId: _current, membershipDisabled: _off, isDisabled: _disabled, services: _services, ...person } = asMemberOf(row, orgId) || row
+      Object.defineProperty(person, 'turnedOff', { value: turnedOffIn(row, orgId), enumerable: false })
+      Object.defineProperty(person, 'left', { value: !known.has(row._id), enumerable: false })
       // in other teams too: only what they made in this team travels with it (never another team's)
       return Object.defineProperty(person, 'otherTeams', { value: activeMemberships(row).some((m) => m.orgId !== orgId), enumerable: false })
     })
@@ -77,7 +88,7 @@ export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, no
     const people = await members(orgId)
     return {
       team: { name: team.name || '' },
-      members: people.length,
+      members: people.filter((person) => !person.left).length,
       slates: await db.slates.countDocuments({ orgId }),
       limits: { totalBytes: limits.totalBytes, slateBytes: limits.slateBytes, fileBytes: limits.fileBytes },
     }
@@ -113,9 +124,10 @@ export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, no
     await refuseStudents(orgId)
     // classes: it holds a teacher's classes (teams/classes-team.mjs), so the imported team keeps students' work as this one does
     const classes = isClassesTeamDoc(team) || Boolean(await db.ltiPlatforms?.findOne({ orgId }, { projection: { _id: 1 } }))
-    yield { t: 'doc', s: 'team', d: { _id: team._id, name: String(team.name || '').slice(0, 120), createdOn: team.createdOn ?? null, ...(classes && { classes: true }), ...(team.pictureSearch === 'off' && { pictureSearch: 'off' }), students: false } }
-
     const people = await members(orgId)
+    const turnedOff = people.filter((person) => person.turnedOff).map((person) => person._id)
+    yield { t: 'doc', s: 'team', d: { _id: team._id, name: String(team.name || '').slice(0, 120), createdOn: team.createdOn ?? null, ...(classes && { classes: true }), ...(team.pictureSearch === 'off' && { pictureSearch: 'off' }), students: false, ...(turnedOff.length && { turnedOff }) } }
+
     if (people.length > limits.members) throw Object.assign(new Error('The team has more people than an export may hold.'), { status: 413, code: 'too_large' })
     const memberIds = people.map((person) => person._id)
     const memberSet = new Set(memberIds)
@@ -135,11 +147,13 @@ export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, no
         d: {
           _id: person._id,
           email: typeof email?.address === 'string' ? email.address : null,
-          emailVerified: Boolean(email?.verified),
+          // the team's turnedOff names who was turned off; a server that doesn't read it goes by this. A field of its own here
+          // would make such a server leave the whole person out.
+          emailVerified: Boolean(email?.verified) && !person.turnedOff,
           firstName: String(person.profile?.firstName ?? '').slice(0, 100),
           lastName: String(person.profile?.lastName ?? '').slice(0, 100),
-          owner: Boolean(only || person.isOrgOwner),
-          roles: only ? [] : roles.get(person._id) || [],
+          owner: Boolean(only || (person.isOrgOwner && !person.left)),
+          roles: only || person.turnedOff ? [] : roles.get(person._id) || [],
           createdAt: person.createdAt instanceof Date ? person.createdAt.toISOString() : person.createdAt ?? null,
         },
       }
