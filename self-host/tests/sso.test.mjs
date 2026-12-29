@@ -306,6 +306,8 @@ test('an account whose address Slatebox verified is linked; its password, sessio
     const token = await apiToken(bo.page)
     assert.equal(await apiRead(box.url, shareId, token), 200)
     await bo.page.evaluate(() => new Promise(resolve => window.Meteor.logout(resolve)))
+    // Signed out, the app leads him to the sign-in page by itself; the next step starts once that page is there.
+    await bo.page.waitForURL(url => url.pathname === '/login', { timeout: 60_000 })
     const call = await admin(box, adminPassword)
     await makeUser(call, { username: 'bob', email: 'Bo@Example.test', password: 'bo keycloak password 1' })
     await ssoSignIn(bo.page, box.url, 'bob', 'bo keycloak password 1')
