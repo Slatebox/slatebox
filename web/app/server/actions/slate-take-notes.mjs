@@ -73,7 +73,7 @@ const linesAmong = (nodes, ids) => nodes.flatMap((node) => (node.relationships?.
 export const takeNotes = defineAction({
   id: 'slates.takeNotes',
   title: 'Copy notes to another slate',
-  description: 'Copy notes of one slate, with the lines between them, onto another slate you may edit, in free space beside what is there. You need the rights to copy the slate they are on (slates.copy). They keep their looks, drawings, groups and depth; comments, votes and answers stay behind, and a card of a board arrives as a plain note. An agent copies 50 notes at a time, and a line between two of them counts as one more.',
+  description: 'Copy notes of one slate, with the lines between them, onto another slate you may edit, in free space beside what is there. You need the rights to copy the slate they are on (slates.copy). Their looks, drawings, groups and depth come along; comments, votes and answers stay behind, and a card of a board arrives as a plain note. An agent copies 50 notes at a time, and a line between two of them counts as one more.',
   toolset: 'slates',
   heldTool: true,
   words: 'copy paste notes shapes selection bring over reuse from another slate to another board between slates',
