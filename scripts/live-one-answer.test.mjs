@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { liveConfig } from '../enterprise/live/config.mjs'
-import { usageKeys } from '../enterprise/server/live/allowance.mjs'
+import { admitSeat, usageKeys } from '../enterprise/server/live/allowance.mjs'
 import { createLiveOpen } from '../enterprise/server/live/open.mjs'
 import { createLiveStatus } from '../enterprise/server/live/status.mjs'
 import { createLiveUsageIo } from '../enterprise/server/live/store.mjs'
@@ -54,6 +54,25 @@ test('the page and Start never say two things', async () => {
     asked += 1
   }
   assert.equal(asked, 40)
+})
+
+test('the next seat is looked at only when the hours of the one before are used up', async () => {
+  const ask = async ({ live = {}, used = [], spent = 0 }) => {
+    const io = createLiveUsageIo(createMemoryCollection('liveUsage'))
+    for (const team of used) await io.add(usageKeys.org(team, NOW), { milli: 1e12 }, NOW)
+    if (spent) await io.add(usageKeys.global(NOW), { micros: spent }, NOW)
+    const looked = []
+    const counted = { ...io, get: async (key) => { looked.push(key); return io.get(key) } }
+    const pools = ['A', 'B', 'C'].map((id) => ({ id, members: 2 }))
+    const { admitted, access } = await admitSeat(counted, { access: { on: true, plan: 'business', pool: pools[0] }, pools, userId: 'ana', config: liveConfig({ live }), cloud: true, now: NOW })
+    return { code: admitted.code ?? 'starts', seat: access.pool.id, budget: looked.filter((key) => key === usageKeys.global(NOW)).length, hours: looked.filter((key) => key.startsWith('live:org:')) }
+  }
+  const hours = (...teams) => teams.map((team) => usageKeys.org(team, NOW))
+  assert.deepEqual(await ask({ used: ['A'] }), { code: 'starts', seat: 'B', budget: 2, hours: hours('A', 'B') })
+  assert.deepEqual(await ask({}), { code: 'starts', seat: 'A', budget: 1, hours: hours('A') })
+  // refused for another reason, no other team's seat changes that: nothing more is asked
+  assert.deepEqual(await ask({ spent: 1e15 }), { code: 'budget', seat: 'A', budget: 1, hours: [] })
+  assert.deepEqual(await ask({ live: { allowances: { businessMinutesPerSeatPerMonth: 0 } } }), { code: 'allowance-off', seat: 'A', budget: 1, hours: [] })
 })
 
 test('nobody asks a seat\'s hours another way', () => {

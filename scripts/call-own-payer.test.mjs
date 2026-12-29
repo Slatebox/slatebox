@@ -81,6 +81,13 @@ test('a call on her own balance asks that one alone', async () => {
   assert.notEqual(await video(), 'video')
 })
 
+test('a team\'s empty balance is not made up for by the balance of the one who started the call', async () => {
+  await world({ payer: A, rich: ['ana'], used: true })
+  assert.notEqual(await video(), 'video', 'her own balance does not pay for a call of team A')
+  await world({ payer: A, rich: ['ana', 'A'], used: true })
+  assert.equal(await video(), 'video', 'with something on A\'s balance it goes on')
+})
+
 test('refused: only the one who started it reads what to do; the others that it carries on as voice', async () => {
   await world({ payer: A, rich: [], used: true })
   const others = await video('bo')

@@ -80,7 +80,7 @@ test('every server path in design §3.4 sends the pay action', () => {
   assert.doesNotMatch(daily, /throw new Meteor\.Error\(decision\.code, decision\.message\)/)
   // video on: the rules are videoRefusal's (tested below); only its pay answer reaches refusalError
   assert.match(daily, /const refused = videoRefusal\(\{ decision, call, userId: this\.userId, noVideo \}\)/)
-  assert.match(daily, /if \(refused\) throw refused\.pay \? await workOn\(about, \(\) => refusalError\(starter, refused\.code, refused\.message\)\) : new Meteor\.Error\(refused\.code, refused\.message\)/)
+  assert.match(daily, /if \(refused\) throw refused\.pay \? await workOn\(call, \(\) => refusalError\(starter, refused\.code, refused\.message\)\) : new Meteor\.Error\(refused\.code, refused\.message\)/)
 
   // picture search keeps the meter's error as it is (with its details)
   assert.match(read('server/methods/images.js'), /if \(err instanceof Meteor\.Error && err\.error !== 'Unable to search for images: '\) throw err/)
