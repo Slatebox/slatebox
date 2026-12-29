@@ -641,7 +641,7 @@ export function isPagePlaceholder(deck) {
 }
 
 /** Whether this deck opens as it is, whatever became of its slate: published, a copy of a library presentation, or changed by hand. */
-export const keptAsIs = (deck) => Boolean(deck?.viewpoints?.length && !deck.automatic && (deck.isPublished || deck.libraryCopy || changedByHand(deck)))
+const keptAsIs = (deck) => Boolean(deck?.viewpoints?.length && !deck.automatic && (deck.isPublished || deck.libraryCopy || changedByHand(deck)))
 
 /**
  * Whether Present plans this deck (the person's latest) again: a missing deck, an automatic one

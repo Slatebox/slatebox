@@ -31,7 +31,7 @@ import {
   OrganizationSettings,
   SystemSettings,
 } from '../../imports/api/common/models'
-import { PLAN_VERSION, deckBehindSlate, isPagePlaceholder, isTrivialLayout, keptAsIs, needsPlan, planFailureReason, planKey, planQuality, plannedFor, presentDeckFind, publishedBoardStyle, workshopDeck } from '../../imports/ui/components/presentations/presentationPlan.mjs'
+import { PLAN_VERSION, deckBehindSlate, isPagePlaceholder, isTrivialLayout, needsPlan, planFailureReason, planKey, planQuality, plannedFor, presentDeckFind, publishedBoardStyle, workshopDeck } from '../../imports/ui/components/presentations/presentationPlan.mjs'
 import {
   EMPTY_SLATE, MAX_SAID_CHARS, TOO_MANY_NOTES,
   PLAN_HEDGE_MS, PLAN_OUTPUT_TOKENS, planEstimateMicros, planFunctions, planModels, planWithAI, presentationPrompts, planFlight, reusableDeck, sanitizeLayout, singleFlight,
@@ -1236,13 +1236,14 @@ method[CONSTANTS.methods.presentations.load] = async ({
 
 // The deck this person already has, when Present should open it as it is (a current AI plan of
 // the slate as it is now, a published deck, one they edited): opening it runs no model, so it is
-// not counted. Null when Present plans the slate (see needsPlan). layout null: a slate too large to plan.
+// not counted. Null when Present plans the slate (see needsPlan). layout null: a slate too large to plan, where no new plan
+// can come: everything but an automatic sequence stays, also a plan the agent made while the slate was smaller.
 async function keptDeck(args, user, layout) {
   if (args?.refinementMessage) return null
   // A slate that wears a style also sends its layout with the style's notes, which older plans were kept by.
   const drawn = typeof args?.drawnData === 'string' ? sanitizeLayout(args.drawnData).layout : null
   const current = await findDeck(args, user)
-  if (layout ? needsPlan(current, layout, { prompts: promptsKey('presentation'), drawn }) : !keptAsIs(current)) return null
+  if (layout ? needsPlan(current, layout, { prompts: promptsKey('presentation'), drawn }) : !current?.viewpoints?.length || current.automatic) return null
   const kept = await loadPresentation(args)
   // The Refine wand glows when the slate has changed since this kept deck was planned (deckBehindSlate).
   return kept && { ...kept, slateChanged: deckBehindSlate(current, layout, { drawn }) }
@@ -1737,7 +1738,11 @@ async function toPlan(raw, stored) {
 }
 
 // A slate too large for the agent: what the person already has, else the automatic plan and why.
-const tooLargeToPlan = async (args, user) => (await keptDeck(args, user, null)) ?? { automatic: true, viewpoints: [], reason: TOO_MANY_NOTES }
+// (a refinement is refused in words: an answer without steps would take the place of the ones on the screen)
+const tooLargeToPlan = async (args, user) => {
+  if (args.refinementMessage) throw new Meteor.Error('presentation-too-large', TOO_MANY_NOTES)
+  return (await keptDeck(args, user, null)) ?? { automatic: true, viewpoints: [], reason: TOO_MANY_NOTES }
+}
 
 // Present: the deck this person keeps, or a new plan. The layout is checked and capped before
 // anything else (presentationRequest.mjs): an empty slate is not planned or counted, a slate too

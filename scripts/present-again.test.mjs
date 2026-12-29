@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 import { meteor } from './meteor-stubs.mjs'
 import { slateLayout } from '../web/app/server/methods/presentationLayout.mjs'
+import { PLAN_VERSION } from '../web/app/imports/ui/components/presentations/presentationPlan.mjs'
 import { goneNotes, keepNotes, notesCarried, notesForSteps, withNotes } from '../web/app/imports/api/common/speaker-notes.mjs'
 
 const answers = []
@@ -214,12 +215,12 @@ test('no agent: a style worn since is no other slate: the version there opens in
   assert.equal((await decks()).length, 2)
 })
 
-test('a slate too large to plan opens the presentation there is: a library copy, one published, one changed by hand', async () => {
+test('a slate too large to plan opens the presentation there is: a library copy, one published, one changed by hand, one an agent made while it was smaller', async () => {
   const many = Array.from({ length: 301 }, (_, i) => note(`n${i}`, `Note ${i}`, (i % 20) * 200, Math.floor(i / 20) * 120))
   await db.slates.updateOne({ _id: 's1' }, { $set: { nodes: many } })
   const told = [{ nodeIds: ['n0'], narrative: 'The one that is told', duration: 4000 }, { nodeIds: ['n7'], narrative: 'And then this', duration: 4000 }]
   const kept = async (more) => { await db.slatePresentations.deleteMany({}); await db.slatePresentations.insertOne({ _id: 'p1', slateShareId: 'four', userId: 'ana', version: 1, name: 'Told', viewpoints: told, ...more }); return press(many) }
-  for (const more of [{ libraryCopy: true }, { isPublished: true, automatic: false }, { viewpointsManuallyChanged: true, automatic: false }]) {
+  for (const more of [{ libraryCopy: true }, { isPublished: true, automatic: false }, { viewpointsManuallyChanged: true, automatic: false }, { automatic: false, planVersion: PLAN_VERSION, layoutKey: 'as it was with 290 notes' }, { automatic: false, planVersion: 1 }]) {
     const opened = await kept(more), says = JSON.stringify(more)
     assert.equal(opened.presentationId, 'p1', says)
     assert.equal(opened.automatic, false, says)
@@ -227,8 +228,20 @@ test('a slate too large to plan opens the presentation there is: a library copy,
     assert.equal(opened.reason, undefined, says)
   }
   // nothing of the person's own to keep: said as before, and no agent is asked
-  for (const more of [{ automatic: true }, { automatic: false, planVersion: 1 }]) assert.match((await kept(more)).reason, /more than 300 notes/)
+  assert.match((await kept({ automatic: true })).reason, /more than 300 notes/)
   await db.slatePresentations.deleteMany({})
   assert.match((await press(many)).reason, /more than 300 notes/)
+  assert.equal(sent.length, 0)
+})
+
+test('a slate that grew too large to plan: refining says why and leaves the presentation as it is', async () => {
+  const many = Array.from({ length: 301 }, (_, i) => note(`n${i}`, `Note ${i}`, (i % 20) * 200, Math.floor(i / 20) * 120))
+  await db.slates.updateOne({ _id: 's1' }, { $set: { nodes: many } })
+  await db.slatePresentations.deleteMany({})
+  await db.slatePresentations.insertOne({ _id: 'p1', slateShareId: 'four', userId: 'ana', version: 1, name: 'Told', automatic: false, planVersion: PLAN_VERSION, viewpoints: [{ nodeIds: ['n0'], narrative: 'The one that is told', duration: 4000 }] })
+  const before = JSON.stringify(await decks())
+  // (an answer without steps would take the place of the ones on the screen)
+  await assert.rejects(quiet(() => meteor.call('presentations.analyze', { userId: 'ana' }, { slate: { shareId: 'four', name: 'Launch' }, refinementMessage: 'make it shorter', presentationData: JSON.stringify(slateLayout({ options: {}, nodes: many }).layout) })), /more than 300 notes/)
+  assert.equal(JSON.stringify(await decks()), before)
   assert.equal(sent.length, 0)
 })
