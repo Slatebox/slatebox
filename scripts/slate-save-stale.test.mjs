@@ -850,3 +850,24 @@ test('the same writing sent once more says so, and what this page had put there;
   assert.deepEqual(ownWhere(patch('first'), base, [patch('mine')]), [{ id: 'a', path: 'options.text', was: ['"first"', '"mine"'], own: true }], 'back to what was there')
   assert.deepEqual(ownWhere(patch('mine'), base, [patch('mine'), patch('mine, longer')])[0].was, ['"first"', '"mine"', '"mine, longer"'])
 })
+test('the same writing sent once more, through the whole save: over a teammate\'s stored words its writer had read, never over words they had not', async () => {
+  const { printOf } = await import('../web/app/imports/api/common/word-times.mjs')
+  const { ownWhere } = await import('../web/app/imports/api/common/slate-save-patch.mjs')
+  const played = async (heard) => {
+    const { board, save } = store(slateDoc())
+    const base = saveBaseOf({ options: board.options, nodes: board.nodes })
+    const change = (text) => exported(slateDoc().nodes.map((one) => (one.options.id === 'draft' ? note('draft', text) : one)))
+    const [hers, theirs] = [change('Ana'), change('Ben')]
+    const first = savePatch(base, hers)
+    const says = (at, had) => ({ draft: { at, heard: had, over: printOf('Draft') } })
+    // (Ana's first save is never answered; Ben's page, which had not read hers, stores his words over them; hers sends the same words once more)
+    await save(owner, { slate: hers, patch: first, hasLocalEdit: true, saveId: 'one-save-of-hers', wordsAt: says([1699999999300, 1], []) })
+    await save({ _id: 'ben' }, { slate: theirs, patch: savePatch(base, theirs), routeKey: 'editkey', hasLocalEdit: true, saveId: 'one-save-of-theirs', wordsAt: says([1699999999200, 2], []) })
+    assert.equal(board.nodes[0].options.text, 'Ben')
+    const again = savePatch(base, hers)
+    const answer = await save(owner, { slate: hers, patch: { ...again, where: ownWhere(again, base, [first]) }, hasLocalEdit: true, saveId: 'the-same-once-more', asksRevision: true, wordsAt: says([1699999999300, 1], heard) })
+    return [board.nodes[0].options.text, answer.stood ?? []]
+  }
+  assert.deepEqual(await played([[2, 1699999999200]]), ['Ana', []])
+  assert.deepEqual(await played([]), ['Ben', [{ id: 'draft', path: 'options.text', value: '"Ben"' }]])
+})

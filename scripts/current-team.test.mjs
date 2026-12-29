@@ -51,6 +51,7 @@ const PLACES = [
       'selfhost-options/meteor.js': 'signedIn teamOf',
       'shapes/meteor.js': 'principalOf',
       'sharing/share-recipients.mjs': 'recipients',
+      'slate-versions/meteor.js': 'findUser',
       'sso/index.js': 'person',
       'teams/from-slate-meteor.js': 'team',
       'team-export/meteor.js': 'loadUser',
