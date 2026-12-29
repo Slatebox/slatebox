@@ -119,7 +119,7 @@ for (const [way, width] of [['Keep on the note', 1440], ['Keep all', 1440], ['Ke
     const node = (nid, text, x) => ({ options: { id: nid, text, xPos: x, yPos: 9000, width: 180, height: 110 }, relationships: { associations: [] } })
     await call(mara, 'slates.update', { slate: { shareId, options: { id, name: 'Kept', isPublic: false, isPrivate: true, isUnlisted: false }, nodes: [node('a', 'Alpha', 9000), node('b', 'Bravo', 9300)] } })
     await open(mara, shareId)
-    const { token } = await call(mara, 'apiTokens.create', { name: 'words probe', scopes: ['slates:read', 'slates:write'] })
+    const { token } = await call(mara, 'apiTokens.create', { name: 'words probe', scopes: ['slates:read', 'slates:write'] }, { teamId: await mara.evaluate(() => window.Meteor.user()?.orgId ?? null) })
     const headers = { authorization: `Bearer ${token}`, 'content-type': 'application/json' }
     const read = async () => (await mara.request.get(`${ORIGIN}/api/v1/slates/${shareId}`, { headers })).json()
     const now = await read()

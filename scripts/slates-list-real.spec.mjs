@@ -55,7 +55,7 @@ const call = (page, name, ...args) => page.evaluate(([n, a]) => window.Meteor.ca
   .catch((error) => { throw new Error(`${n}: ${error?.reason || error?.message || error?.error}`) }), [name, args])
 // designs.start and slates.create are the API's and an agent's, no method of a page: asked with a token of this person's own
 async function api(person, path, data) {
-  person.token ||= (await call(person.page, 'apiTokens.create', { name: 'slates walk', scopes: ['slates:read', 'slates:write'] })).token
+  person.token ||= (await call(person.page, 'apiTokens.create', { name: 'slates walk', scopes: ['slates:read', 'slates:write'] }, { teamId: await person.page.evaluate(() => window.Meteor.user()?.orgId ?? null) })).token
   const answer = await person.page.request.post(`${ORIGIN}/api/v1${path}`, { headers: { authorization: `Bearer ${person.token}`, 'content-type': 'application/json', 'idempotency-key': randomUUID() }, data })
   const got = await answer.json().catch(() => ({}))
   if (!answer.ok()) throw new Error(`${path}: ${answer.status()} ${JSON.stringify(got).slice(0, 300)}`)

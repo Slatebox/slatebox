@@ -23,7 +23,7 @@ async function runAsks(shareId, picture, work) {
     const started = Date.now()
     for (let tries = 0; !got && tries < 4; tries++) {
       try {
-        const answer = await Meteor.callAsync('canvasConversation.preview', shareId, ask)
+        const answer = await Meteor.callAsync('canvasConversation.preview', shareId, ask, [], null, null, { teamId: Meteor.user()?.orgId ?? null })
         got = answer.drawing ? 'picture' : answer.reply ? 'words' : 'notes'
         said = answer.reply || (answer.labels || []).slice(0, 4).join(' / ')
       } catch (error) {

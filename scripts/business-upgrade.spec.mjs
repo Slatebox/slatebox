@@ -232,7 +232,7 @@ test('C: a declined card leaves Pro and the team as they were; a visitor\'s link
     await expect(guest.locator('.pay-sheet')).toContainText('First, sign in')
     await expect(payButton(guest)).toHaveCount(0)
     expect(new URL(guest.url()).pathname).toBe('/team')
-    const refused = await call(guest, 'business.checkout', { interval: 'month', ui: 'elements', endPro: true })
+    const refused = await call(guest, 'business.checkout', { interval: 'month', ui: 'elements', endPro: true, teamId: null })
     expect(refused.thrown).toBe(true)
     expect(refused.error).toBe('sign-in')
   } finally {

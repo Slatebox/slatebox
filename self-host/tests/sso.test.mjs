@@ -83,6 +83,29 @@ async function standing(id, email) {
       serverAdmin: (await db.collection('permissions').countDocuments({ userId: user._id, claimId: 'uberMensch' })) > 0 }`))
 }
 
+/** example.test is a verified domain of the team's Keycloak connection, as the server administrator marks it on Team settings. */
+async function verifiedDomain(id, teamName) {
+  const team = JSON.parse(await database(id, `return (await db.collection('organizations').findOne({ name: ${JSON.stringify(teamName)} }))._id`))
+  await database(id, `return (await db.collection('ssoConnections').updateOne(
+    { orgId: ${JSON.stringify(team)}, managed: 'keycloak' },
+    { $set: { enabled: true }, $setOnInsert: { protocol: 'oidc', preset: 'oidc', label: 'Keycloak', createdAt: new Date() },
+      $addToSet: { domains: { domain: 'example.test', token: 'self-host', verifiedAt: new Date() } } },
+    { upsert: true })).acknowledged`)
+}
+
+/**
+ * An action for the team, asked as the app's own pages ask it: the team the page shows goes beside the input (web/app/
+ * imports/ui/common/page-team.js), and the server refuses one that names none. A refusal is told in its own words.
+ */
+async function callForTeam(page, method, input) {
+  // The account's first record says who it is; its team comes with the page's own subscription, as createdAt does.
+  await page.waitForFunction(() => window.Meteor?.user?.()?.createdAt, null, { timeout: 60_000 })
+  const said = await page.evaluate(([name, given]) => window.Meteor.callAsync(name, given, { teamId: window.Meteor.user()?.orgId ?? null })
+    .then(answer => ({ answer }), error => ({ refused: `${error?.error}: ${error?.reason || error?.message}` })), [method, input])
+  assert.equal(said.refused, undefined, `${method} is answered`)
+  return said.answer
+}
+
 /**
  * A SCIM client as the company's identity provider runs one against Slatebox's own /scim/v2: the
  * team's first admin makes the token in the app (teamScim.createToken), shown once. Before that,
@@ -90,12 +113,7 @@ async function standing(id, email) {
  * marks it on Team settings (a self-hosted server needs no DNS record).
  */
 async function scimClient(target, id) {
-  const team = JSON.parse(await database(id, `return (await db.collection('organizations').findOne({ name: ${JSON.stringify(FIRST_ADMIN.team)} }))._id`))
-  await database(id, `return (await db.collection('ssoConnections').updateOne(
-    { orgId: ${JSON.stringify(team)}, managed: 'keycloak' },
-    { $set: { enabled: true }, $setOnInsert: { protocol: 'oidc', preset: 'oidc', label: 'Keycloak', createdAt: new Date() },
-      $addToSet: { domains: { domain: 'example.test', token: 'self-host', verifiedAt: new Date() } } },
-    { upsert: true })).acknowledged`)
+  await verifiedDomain(id, FIRST_ADMIN.team)
   const admin = await person()
   let token
   try {
@@ -103,7 +121,7 @@ async function scimClient(target, id) {
     await admin.page.waitForFunction(() => window.Meteor?.loginWithPassword, null, { timeout: 60_000 })
     await admin.page.evaluate(([email, password]) => new Promise((resolve, reject) =>
       window.Meteor.loginWithPassword(email, password, error => (error ? reject(error) : resolve()))), [FIRST_ADMIN.email, FIRST_ADMIN.password])
-    token = (await admin.page.evaluate(() => window.Meteor.callAsync('teamScim.createToken', { name: 'company provider' }))).token
+    token = (await callForTeam(admin.page, 'teamScim.createToken', { name: 'company provider' })).token
   } finally {
     await admin.close()
   }
@@ -118,7 +136,7 @@ async function scimClient(target, id) {
 }
 
 /** An API token of the signed-in account, made the way the account page makes one. */
-const apiToken = page => page.evaluate(() => window.Meteor.callAsync('apiTokens.create', { name: 'test', scopes: ['slates:read', 'slates:write'] })).then(made => made.token)
+const apiToken = async page => (await callForTeam(page, 'apiTokens.create', { name: 'test', scopes: ['slates:read', 'slates:write'] })).token
 const apiRead = (url, shareId, token) => fetch(`${url}/api/v1/slates/${shareId}`, { headers: { authorization: `Bearer ${token}` } }).then(response => response.status)
 
 /**
@@ -587,6 +605,33 @@ test('SSO only: the first sign-in through the setup link makes the server admini
     await fay.close()
   }
   assert.deepEqual(await standing(strict.id, 'fay@example.test'), { team: 'Other team', owner: false, claims: [], serverAdmin: false })
+})
+
+test('signed in through Keycloak, "Create token" on the account page and on Sign-in & security each make a token that works', async () => {
+  await verifiedDomain(strictBox.id, 'Dee team')
+  const dee = await person()
+  try {
+    await ssoSignIn(dee.page, strictBox.url, 'dee', 'dee keycloak password 1')
+    await waitFor(() => signedInUser(dee.page), { timeout: 60, what: 'the SSO session' })
+    // The buttons themselves: the page names the team, nobody does it for it.
+    await dee.page.goto(`${strictBox.url}/profile?tab=developer`)
+    await dee.page.getByRole('button', { name: 'Create token', exact: true }).click({ timeout: 60_000 })
+    const token = await dee.page.getByRole('status').filter({ hasText: 'Copy this token now' }).locator('input').inputValue({ timeout: 30_000 })
+    assert.equal(await apiRead(strictBox.url, 'none', token), 404, 'the API knows the token (401 is what it says to one it does not)')
+
+    await dee.page.goto(`${strictBox.url}/team/settings?section=security`)
+    await dee.page.locator('[data-testid="scim-create"]').click({ timeout: 60_000 })
+    const directory = (await dee.page.locator('[data-testid="scim-token"]').innerText({ timeout: 30_000 })).trim()
+    assert.match(directory, /^sbscim_[0-9a-f]{8}_[A-Za-z0-9_-]{43}$/)
+    const people = await fetch(`${strictBox.url}/scim/v2/Users`, { headers: { authorization: `Bearer ${directory}` } })
+    assert.equal(people.status, 200, 'the directory token opens /scim/v2')
+    const made = JSON.parse(await database(strictBox.id, `
+      const user = await db.collection('users').findOne({ 'emails.address': 'dee@example.test' })
+      return [await db.collection('slateApiTokens').countDocuments({ userId: user._id, orgId: user.orgId }), await db.collection('scimTokens').countDocuments({ orgId: user.orgId })]`))
+    assert.deepEqual(made, [1, 1], 'both are for her team')
+  } finally {
+    await dee.close()
+  }
 })
 
 test('SSO only: no guest, no password, every page leads to "Sign in with SSO"', async () => {

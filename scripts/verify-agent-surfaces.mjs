@@ -36,7 +36,7 @@ let owner, share, mcp, docId, team, peerId
 const tokens=[]
 
 async function issue(name,scopes,actorPage=page) {
-  const issued=await actorPage.evaluate(({name,scopes})=>window.Meteor.callAsync('apiTokens.create',{name,scopes}),{name,scopes})
+  const issued=await actorPage.evaluate(({name,scopes})=>window.Meteor.callAsync('apiTokens.create',{name,scopes},{teamId:window.Meteor.user()?.orgId ?? null}),{name,scopes})
   assert(issued.id && issued.token)
   tokens.push({...issued,actorPage})
   return issued.token
