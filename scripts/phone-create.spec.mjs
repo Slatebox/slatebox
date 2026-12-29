@@ -21,6 +21,7 @@
 import { devices, expect, test } from '@playwright/test'
 import { deleteDisposableAccounts } from './spec-cleanup.mjs'
 import { boardCard, questions, studioOn } from './start-door.mjs'
+import { ARRIVAL_SETTLE_MS } from '../web/app/imports/api/common/conversation-toggle.mjs'
 
 deleteDisposableAccounts(test)
 
@@ -169,13 +170,18 @@ for (const [device, tag] of phones) {
     // A finger that pans from a board's rule control changes no rule (engine ruleControlsLayer: only a tap is a tap; a
     // second finger on a control is covered by the engine's unit test rule-control-stray-tap.test.ts).
     const rules = () => phone.locator('[data-rule-control]').evaluateAll(els => els.map(el => el.getAttribute('aria-label')).join('|'))
-    // A tap on a lane's name shows the board's controls.
+    // A tap on a lane's name shows the board's controls. The pan and the pinch may have left the names outside the screen,
+    // so the board is fitted to it first, as a person would.
+    await phone.locator('.slatebox-zoom-slider').getByRole('button', { name: 'Fit to screen' }).tap()
+    await phone.waitForTimeout(1200)
     const lane = await phone.evaluate(() => {
       const n = window.slate.v2.nodes.allNodes.find(o => /^lane-/.test(o.options?.id || ''))
       const r = n?.svgGroup.node.getBoundingClientRect()
       return r ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null
     })
-    if (lane) await phone.touchscreen.tap(lane.x, lane.y)
+    expect(lane, 'a lane\'s name on the slate').not.toBeNull()
+    expect(await phone.evaluate(({ x, y }) => Boolean(document.elementFromPoint(x, y)?.closest('#slateCanvas')), lane), 'the name can be tapped').toBe(true)
+    await phone.touchscreen.tap(lane.x, lane.y)
     await expect.poll(() => phone.locator('[data-rule-control^="capacity-"]').count(), { timeout: 10000 }).toBeGreaterThan(0)
     const control = await phone.evaluate(() => {
       const area = document.querySelector('#slateCanvas').getBoundingClientRect()
@@ -388,7 +394,12 @@ test('a desktop window, wide or narrow (a fine pointer), keeps the full tools', 
     } else {
       // A narrow desktop window: "+ Add" in the bar with every tool, as before.
       const chat = page.locator('aside[aria-label="Ask Slatebox"]')
-      if (await chat.isVisible().catch(() => false)) await page.locator('.sb-canvas-bar [data-conversation-toggle]').click()
+      // The slate opens its conversation by itself, and it lies over most of a narrow canvas. A press in the first 0.8 s it
+      // is in sight still means "open it" (conversation-toggle.mjs), so it is closed as a person does: seen, then pressed.
+      await expect(chat).toBeVisible({ timeout: 30000 })
+      await page.waitForTimeout(ARRIVAL_SETTLE_MS + 200)
+      await page.locator('.sb-canvas-bar [data-conversation-toggle]').click()
+      await expect(chat).toBeHidden()
       await page.locator('.sb-canvas-bar .sb-add').click()
       const sheet = page.locator('#sb-add-sheet')
       for (const name of ['Note', 'Line', 'Draw', 'Custom shape']) await expect(sheet.getByRole('button', { name, exact: true })).toBeVisible()

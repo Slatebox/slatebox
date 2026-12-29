@@ -8,6 +8,7 @@
 // Against test.slatebox.com, add ?probe=1 pages and the slatebox-probe user agent with SLATEBOX_PROBE=1.
 import { expect, test } from '@playwright/test'
 import { deleteDisposableAccounts } from './spec-cleanup.mjs'
+import { TEAM_CARD } from './team-board-card.mjs'
 
 deleteDisposableAccounts(test)
 test.setTimeout(300000)
@@ -68,7 +69,7 @@ for (const way of [{ name: 'mouse 1440', width: 1440, height: 900 }, { name: 'mo
     const made = await owner.evaluate(() => Meteor.callAsync('library.fork', { itemId: 'builtin-team-board' }))
     await owner.goto(ORIGIN + '/canvas/' + made.shareId + q).catch(() => {})
     await ready(owner)
-    await owner.waitForFunction(() => Boolean(window.slate.v2.nodes.one('card-example-2')), null, { timeout: 60000 })
+    await owner.waitForFunction((id) => Boolean(window.slate.v2.nodes.one(id)), TEAM_CARD, { timeout: 60000 })
     const slateId = await owner.evaluate(() => window.slate.v2.options.id)
     const { accessKey } = await owner.evaluate(id => Meteor.callAsync('slateAccess.configureLink', { slateId: id, type: 'unlisted', permission: 'EDIT' }), slateId)
 
@@ -78,7 +79,7 @@ for (const way of [{ name: 'mouse 1440', width: 1440, height: 900 }, { name: 'mo
     visitor.on('pageerror', e => errors.push(e.message))
     await visitor.goto(ORIGIN + '/canvas/' + accessKey + q)
     await ready(visitor)
-    await visitor.waitForFunction(() => Boolean(window.slate.v2.nodes.one('card-example-2')), null, { timeout: 60000 })
+    await visitor.waitForFunction((id) => Boolean(window.slate.v2.nodes.one(id)), TEAM_CARD, { timeout: 60000 })
     await expect(visitor.getByRole('button', { name: 'Join to edit' })).toBeVisible({ timeout: 30000 })
     expect(await visitor.evaluate(() => [window.Meteor.userId(), window.slate.v2.isReadOnly()])).toEqual([null, true])
     const drag = way.touch ? touchDrag : mouseDrag
@@ -92,7 +93,7 @@ for (const way of [{ name: 'mouse 1440', width: 1440, height: 900 }, { name: 'mo
 
     // A card grabbed before joining: the view stays put and the visitor joins.
     const still = await view(visitor)
-    const card = await centerOf(visitor, 'card-example-2')
+    const card = await centerOf(visitor, TEAM_CARD)
     await drag(visitor, card, { x: card.x + Math.min(200, way.width / 3), y: card.y + 10 })
     await expect.poll(() => visitor.evaluate(() => Boolean(window.Meteor.userId() && !window.slate.v2.isReadOnly())), { timeout: 30000 }).toBe(true)
     await expect(visitor.getByRole('button', { name: 'Join to edit' })).toHaveCount(0)
@@ -109,12 +110,12 @@ for (const way of [{ name: 'mouse 1440', width: 1440, height: 900 }, { name: 'mo
       await visitor.waitForTimeout(300)
     }
     const settled = await viewBox(visitor)
-    const from = await placeOf(visitor, 'card-example-2')
-    const grab = await centerOf(visitor, 'card-example-2')
+    const from = await placeOf(visitor, TEAM_CARD)
+    const grab = await centerOf(visitor, TEAM_CARD)
     const doing = await centerOf(visitor, 'column-doing')
     await drag(visitor, grab, doing)
-    await expect.poll(() => placeOf(visitor, 'card-example-2'), { timeout: 15000 }).not.toBe(from)
-    await expect.poll(() => placeOf(owner, 'card-example-2'), { timeout: 30000 }).not.toBe(from)
+    await expect.poll(() => placeOf(visitor, TEAM_CARD), { timeout: 15000 }).not.toBe(from)
+    await expect.poll(() => placeOf(owner, TEAM_CARD), { timeout: 30000 }).not.toBe(from)
     expect(await viewBox(visitor)).toBe(settled)
     expect(await viewBox(owner)).toBe(ownerView)
     expect(errors).toEqual([])

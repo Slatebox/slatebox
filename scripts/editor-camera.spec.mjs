@@ -3,6 +3,7 @@
 // fingers; 3D where the build has it (SOLID=1). On a local built app with its relay:
 //   cd scripts && SLATEBOX_ORIGIN=http://127.0.0.1:3911 npx playwright test -c playwright.config.mjs editor-camera.spec.mjs
 import { test, expect } from '@playwright/test'
+import { TEAM_CARD } from './team-board-card.mjs'
 const ORIGIN = process.env.SLATEBOX_ORIGIN || 'http://127.0.0.1:3911', ON = process.env.CAM !== 'off', OUT = process.env.OUT, SOLID = process.env.SOLID === '1'
 if (new URL(ORIGIN).hostname !== '127.0.0.1') throw new Error('a local app only')
 test.setTimeout(150_000)
@@ -267,7 +268,7 @@ test('a board: a card taken right after a pan lands in the column it is dropped 
     const rect = (id) => board.evaluate((id) => { const r = window.slate.v2.nodes.one(id).svgGroup.node.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } }, id)
     // (where the card stands on the slate, whatever the view: its column is the nearest one by its middle)
     const column = (id) => board.evaluate((id) => { const all = window.slate.v2.nodes.allNodes, o = window.slate.v2.nodes.one(id).options, cx = o.x + o.width / 2; return all.filter((n) => /^column-/.test(n.options.id)).map((n) => ({ id: n.options.id, d: Math.abs(n.options.x + n.options.width / 2 - cx) })).sort((a, b) => a.d - b.d)[0]?.id }, id)
-    const names = await board.evaluate(() => window.slate.v2.nodes.allNodes.map((n) => n.options.id).filter((id) => /^(column|card)-/.test(id))), card = 'card-example-2'
+    const names = await board.evaluate(() => window.slate.v2.nodes.allNodes.map((n) => n.options.id).filter((id) => /^(column|card)-/.test(id))), card = TEAM_CARD
     expect(names).toContain(card); const from = await column(card), columns = names.filter((n) => n.startsWith('column-')); expect(columns.length).toBeGreaterThan(1)
     const to = columns.find((c) => c !== from)
     await wheel(board, { dy: 8 }); const a = await rect(card), b = await rect(to)

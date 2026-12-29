@@ -10,6 +10,7 @@
 // Against test.slatebox.com, add ?probe=1 pages and the slatebox-probe user agent with SLATEBOX_PROBE=1.
 import { expect, test } from '@playwright/test'
 import { deleteDisposableAccounts } from './spec-cleanup.mjs'
+import { TEAM_CARD } from './team-board-card.mjs'
 
 deleteDisposableAccounts(test)
 test.setTimeout(300000)
@@ -68,7 +69,7 @@ async function ownersSlate(browser, { board }) {
     const made = await owner.evaluate(() => Meteor.callAsync('library.fork', { itemId: 'builtin-team-board' }))
     await owner.goto(ORIGIN + '/canvas/' + made.shareId + q).catch(() => {})
     await ready(owner)
-    await owner.waitForFunction(() => Boolean(window.slate.v2.nodes.one('card-example-2')), null, { timeout: 60000 })
+    await owner.waitForFunction((id) => Boolean(window.slate.v2.nodes.one(id)), TEAM_CARD, { timeout: 60000 })
   } else {
     // The slate is saved with its first note, so it can be shared.
     await addNote(owner)
@@ -92,7 +93,7 @@ async function visitorOn(browser, link, device) {
 test('a teammate who joins a smart board on its edit link edits live both ways, with no reload (1440)', async ({ browser }) => {
   const { owner, link } = await ownersSlate(browser, { board: true })
   const { visitor, errors } = await visitorOn(browser, link, desktop)
-  await visitor.waitForFunction(() => Boolean(window.slate.v2.nodes.one('card-example-2')), null, { timeout: 60000 })
+  await visitor.waitForFunction((id) => Boolean(window.slate.v2.nodes.one(id)), TEAM_CARD, { timeout: 60000 })
   await expect(visitor.getByRole('button', { name: 'Join to edit' })).toBeVisible({ timeout: 30000 })
   expect(await visitor.evaluate(() => window.Meteor.userId())).toBeNull()
 
@@ -121,7 +122,7 @@ test('a note added the moment Join to edit lands still reaches the owner live (1
 test('a teammate on a phone (one tap: Join to edit) edits a smart board live both ways (390)', async ({ browser }) => {
   const { owner, link } = await ownersSlate(browser, { board: true })
   const { visitor, errors } = await visitorOn(browser, link, phone)
-  await visitor.waitForFunction(() => Boolean(window.slate.v2.nodes.one('card-example-2')), null, { timeout: 60000 })
+  await visitor.waitForFunction((id) => Boolean(window.slate.v2.nodes.one(id)), TEAM_CARD, { timeout: 60000 })
   // A phone opens a shared slate in view mode: its one button says Join to edit, and joins.
   await expect(visitor.getByRole('button', { name: 'Join to edit' })).toBeVisible({ timeout: 30000 })
   await visitor.getByRole('button', { name: 'Join to edit' }).click()
@@ -138,7 +139,7 @@ test('a note added on a phone the moment Join to edit lands still reaches the ow
   // under a read role and sent nothing again once the write token landed. No wait for the new token here.
   const { owner, link } = await ownersSlate(browser, { board: true })
   const { visitor, errors } = await visitorOn(browser, link, phone)
-  await visitor.waitForFunction(() => Boolean(window.slate.v2.nodes.one('card-example-2')), null, { timeout: 60000 })
+  await visitor.waitForFunction((id) => Boolean(window.slate.v2.nodes.one(id)), TEAM_CARD, { timeout: 60000 })
   await expect.poll(() => visitor.evaluate(() => window.slate.v2.collab?.getRole?.()), { timeout: 30000 }).toBe('read')
   // The new token takes as long to come as it did on TEST (a phone on a real network): the screen's answer to the
   // join's ask is held for a moment, so the note is made while the role is still read. A local server answers in

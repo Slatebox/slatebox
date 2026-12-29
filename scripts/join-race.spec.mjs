@@ -21,6 +21,7 @@
 import { randomBytes } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 import { deleteDisposableAccounts } from './spec-cleanup.mjs'
+import { TEAM_CARD } from './team-board-card.mjs'
 
 deleteDisposableAccounts(test)
 test.setTimeout(240000)
@@ -99,7 +100,7 @@ async function ownersBoard(browser, kind) {
   const made = await owner.evaluate(() => window.Meteor.callAsync('library.fork', { itemId: 'builtin-team-board' }))
   await owner.goto(withProbe(ORIGIN + '/canvas/' + made.shareId))
   await ready(owner)
-  await owner.waitForFunction(() => Boolean(window.slate.v2.nodes.one('card-example-2')), null, { timeout: 60000 })
+  await owner.waitForFunction((id) => Boolean(window.slate.v2.nodes.one(id)), TEAM_CARD, { timeout: 60000 })
   const slateId = await owner.evaluate(() => window.slate.v2.options.id)
   const { accessKey } = await owner.evaluate(([id, type]) => window.Meteor.callAsync('slateAccess.configureLink', { slateId: id, type, permission: 'EDIT' }), [slateId, kind])
   expect(accessKey, `the ${kind} edit link's key`).toMatch(/^[A-Za-z0-9]+$/)
@@ -153,7 +154,7 @@ for (const kind of ['unlisted', 'public']) {
     const { errors, left } = watchPage(visitor, key)
     await visitor.goto(link)
     await ready(visitor)
-    await visitor.waitForFunction(() => Boolean(window.slate.v2.nodes.one('card-example-2')), null, { timeout: 60000 })
+    await visitor.waitForFunction((id) => Boolean(window.slate.v2.nodes.one(id)), TEAM_CARD, { timeout: 60000 })
     expect(await visitor.evaluate(() => window.Meteor.userId())).toBeNull()
     // View only until they join: no + dock yet.
     await expect(visitor.getByRole('button', { name: PLUS })).toHaveCount(0)

@@ -2,6 +2,8 @@
 // new boards left as empty as they were.
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import 'slateboxjs/workshops/rules'
 import 'slateboxjs/workshops/behaviour'
 import { catalog, catalogPreset } from 'slateboxjs/catalog'
@@ -16,10 +18,20 @@ import { proposeLaneReply } from '../web/app/imports/api/common/lane-conversatio
 import { proposeDirectMapEdit } from '../web/app/imports/api/common/map-direct-edits.mjs'
 import { builtinContent } from '../web/app/server/library/builtins.mjs'
 import { componentAddition } from '../web/app/imports/api/common/component-add.mjs'
+import { TEAM_CARD, TEAM_CARD_ID } from './team-board-card.mjs'
 
 const stories = Object.entries(COMPONENT_STORIES)
 const boardOf = id => catalogSample(id, catalogSamples)
 const say = (board, text) => board.lanes[0].station ? proposeDirectMapEdit(board, text) : proposeLaneReply(board, text, null, null)
+
+test('the card the browser specs take hold of is on the team board, among those still to do, and no spec names one by hand', () => {
+  const { cards } = builtinContent({ id: 'team-board' }).workshop
+  assert.equal(cards.find(card => card.id === TEAM_CARD_ID)?.laneId, 'todo')
+  assert.equal(TEAM_CARD, 'card-' + TEAM_CARD_ID)
+  const specs = readdirSync(import.meta.dirname).filter(name => name.endsWith('.spec.mjs')).map(name => [name, readFileSync(join(import.meta.dirname, name), 'utf8')])
+  assert.ok(specs.some(([, text]) => text.includes('TEAM_CARD')))
+  assert.deepEqual(specs.filter(([, text]) => /['"`](card-)?(example|story)-\d/.test(text)).map(([name]) => name), [])
+})
 
 test('every story is the board its component publishes, and a component of the catalogue', () => {
   for (const [id, story] of stories) {
