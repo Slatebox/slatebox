@@ -10,6 +10,8 @@ import { LIFT_WAIT_MS } from './livePresenter.mjs'
 // A deck without its steps' lifts, as text: two decks that differ only in what is shown in 3D are the same stage.
 const flatOf = (deck) => JSON.stringify(deck, (key, value) => (key === 'lift' ? undefined : value))
 
+const LINE = { position: 'absolute', top: 72, left: '50%', transform: 'translateX(-50%)', width: 'max-content', maxWidth: 'calc(100% - 32px)', boxSizing: 'border-box', textAlign: 'center', background: '#fff', color: '#111', padding: '8px 16px', borderRadius: 6, zIndex: 5 }
+
 /**
  * A deck played on a live SlateboxJS canvas of its own (see livePresenter): the slate as saved
  * (a worn style is on it as real notes) and the engine's camera flying between steps. Nothing is
@@ -45,11 +47,16 @@ const LiveStage = forwardRef(({ deck: asked, slateJSON, name = '', onReady, onFa
   wordsRef.current = words
   useEffect(() => { if (words) controller.current?.setWords(words) }, [words])
   const [failed, setFailed] = useState(false)
+  const [shut, setShut] = useState(false) // the step asked for is on a slate that did not open: the stage stays on the one before
 
   useImperativeHandle(ref, () => ({
     goTo: (index, options) => {
-      wanted.current = Math.max(0, index)
-      return controller.current?.goTo(wanted.current, options)
+      const at = Math.max(0, index)
+      wanted.current = at
+      setShut(false)
+      const going = controller.current?.goTo(at, options)
+      going?.catch?.((error) => { if (error?.name !== 'AbortError' && wanted.current === at) setShut(true) })
+      return going
     },
     index: () => controller.current?.index() ?? -1,
     canLift: () => controller.current?.canLift?.() ?? false,
@@ -127,8 +134,11 @@ const LiveStage = forwardRef(({ deck: asked, slateJSON, name = '', onReady, onFa
       }}
       style={{ position: 'absolute', inset: 0, overflow: 'clip' }}
     >
+      {shut && !failed && (
+        <div role="status" data-step-shut="" style={LINE}>This step is on another slate, which can&apos;t be opened here.</div>
+      )}
       {failed && (
-        <div role="alert" style={{ position: 'absolute', top: 72, left: '50%', transform: 'translateX(-50%)', background: '#fff', color: '#111', padding: '8px 16px', borderRadius: 6, zIndex: 5 }}>
+        <div role="alert" style={LINE}>
           This slate could not be drawn for the presentation. Close the presenter and try again.
         </div>
       )}
