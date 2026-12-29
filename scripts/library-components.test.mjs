@@ -213,5 +213,5 @@ test("the chat's Keep names an untitled slate after the board it keeps, in the s
   assert.match(app("imports/ui/components/workshop/WorkshopConversation.jsx"), /\.\.\.\(kept\?\.name && \{ name: kept\.name \}\)/);
   const canvas = app("imports/ui/pages/Canvas.jsx");
   assert.equal((canvas.match(/takeBoardName\(kept\?\.name\)/g) ?? []).length, 2);
-  assert.match(canvas, /const takeBoardName = name => \{[\s\S]*?slate\.current\.options\.name = name[\s\S]*?setSlateName\(name\)/);
+  assert.match(canvas, /const takeBoardName = name => \{[\s\S]*?nameSlate\(slate\.current, name\)[\s\S]*?setSlateName\(name\)/);
 });
