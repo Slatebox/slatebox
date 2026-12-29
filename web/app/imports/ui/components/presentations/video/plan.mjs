@@ -3,6 +3,7 @@
 // Every landing falls on a stroke of the music (sound/grid.mjs LANDS says where in a move it is seen to land), and nothing is ever
 // shorter than it takes to read. A presentation that has its own timetable keeps it, to the millisecond.
 import { cleanTimetable, TIMETABLE_MOST } from '../../../../api/common/presentation-timetable.mjs'
+import { thingsOf, wholeAt } from '../sceneFrame.mjs'
 import { landsAt, wayOf } from '../sound/grid.mjs'
 import { SCORES } from '../sound/score.mjs'
 
@@ -96,6 +97,19 @@ export function planOf({ steps, said = [], score = 'first-light', piece = SCORES
   if (!timetable) return { problem: 'This presentation could not be laid out as a video.' }
   const moves = laid.at.slice(1).map((one, i) => ({ step: i + 1, kind: ways[i + 1].kind, long: ways[i + 1].long, ...one }))
   return { timetable, seconds: timetable.seconds, moves, closes, again, asked: steps.reduce((sum, { duration }) => sum + (duration || 0) / 1000, 0), ...heard({ piece, score, moves, origin, closes, bar, again, lifts: ways.some((way) => way?.kind === 'lift') }) }
+}
+
+/** Other ways to go on, tried one after the other: round as planned, the other way, half as far, or not at all; and nearer, or back. */
+const GOES = [[1, 1], [-1, 1], [1, -1], [-1, -1], [0.5, -1], [-0.5, -1], [0, 1], [0, -1]]
+/**
+ * How the camera goes on while a step stands, so that nothing the step is about leaves the picture meanwhile. seconds: how long it stands
+ * stands(sway): what it is about, the camera gone on so far: [{ id, box, left, top, right, bottom }]; page: { w, h }
+ */
+export function steadied(drift, seconds, stands, page) {
+  const first = stands([0, 0, 0]), things = new Set(thingsOf(first.map(({ id, box }) => ({ id, ...box }))).map(({ id }) => id))
+  const held = first.filter((one) => things.has(one.id) && wholeAt(one, page)).map(({ id }) => id)
+  const holds = (to) => [0.5, 1].every((share) => { const at = new Map(stands(to.map((rate) => rate * seconds * share)).map((one) => [one.id, one])); return held.every((id) => wholeAt(at.get(id), page)) })
+  return GOES.map(([round, near]) => [drift[0] * round, drift[1], drift[2] * near]).find(holds) ?? [0, 0, 0]
 }
 
 /** What is heard: the music enters part by part as the film goes, and each move has its air and its landing. */

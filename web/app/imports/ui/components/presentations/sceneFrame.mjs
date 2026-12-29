@@ -48,6 +48,16 @@ export function topIn(shot, screen, { x, y, width, height }, high) {
   return { left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) }
 }
 
+const RING = Array.from({ length: 24 }, (_, k) => [Math.cos((k * Math.PI) / 12), Math.sin((k * Math.PI) / 12)])
+/** Whether a note's edge is one whole ellipse, by its name or as a path of two half ones. */
+export const isRound = ({ shape, vectorPath } = {}) => (vectorPath || shape) === 'ellipse' || /^M(\S+) (\S+)A(\S+) (\S+) 0 1 1 (\S+) (\S+)A\3 \4 0 1 1 \1 \2Z$/.test(vectorPath || '')
+/** Where all of a note is on a screen, from `low` to `high`. round: its edge is an ellipse, so its box's corners are no part of it. */
+export function bodyIn(shot, screen, { x, y, width, height }, { low, high, round = false }) {
+  const edge = round ? RING.map(([a, b]) => [x + (width * (1 + a)) / 2, y + (height * (1 + b)) / 2]) : [[x, y], [x + width, y], [x, y + height], [x + width, y + height]]
+  const at = pointsIn(shot, screen, (high > low ? [low, high] : [low]).flatMap((z) => edge.map(([a, b]) => [a, b, z]))), xs = at.map((p) => p.x), ys = at.map((p) => p.y)
+  return { left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) }
+}
+
 /** The nearest a thing is seen, as pointsIn's `ahead`; and a box's edges, by its corners' places: bit 1 across, 2 down, 4 up. */
 const NEAR = 0.02, EDGES = [0, 1, 2, 3, 4, 5, 6, 7].flatMap((a) => [1, 2, 4].filter((bit) => !(a & bit)).map((bit) => [a, a | bit]))
 /** How much of a picture is bare ground, 0 to 1. bodies: [{ box, low, high }], what stands on the slate, from how high to how high (low: 0 when left out); flat: [rect] on the screen (words). */
@@ -78,17 +88,20 @@ export function missedAt(r, { w, h }, type, gone = false) {
   return type >= READ * w && (gone || share(r.left, r.right, w) * share(r.top, r.bottom, h) < 1 - QUARTER)
 }
 /**
- * The things a step is about: its notes, without those that stand on another of them. None where one carries nearly all: that is a floor
- * or a plate, and a picture may end inside it. boxes: [{ x, y, width, height }]
+ * The things a step is about: its notes, without those that stand on another of them and are small beside it. Parts laid on one another,
+ * each about as large as the next, are a tower: all of them, for each stands at its own height. None where one is nearly all of it, carries
+ * others and none is as large: that is a floor or a plate, and a picture may end inside it. boxes: [{ x, y, width, height }]
  */
 export function thingsOf(boxes) {
   const on = (a, b) => a.x >= b.x - 1 && a.y >= b.y - 1 && a.x + a.width <= b.x + b.width + 1 && a.y + a.height <= b.y + b.height + 1, area = (b) => b.width * b.height
-  const out = boxes.filter((a, i) => !boxes.some((b, k) => k !== i && on(a, b) && (area(b) > area(a) || k < i)))
-  if (out.length < 2) return boxes.length > 1 ? [] : out
+  const out = boxes.filter((a) => !boxes.some((b) => b !== a && on(a, b) && area(a) < FLOOR * area(b)))
+  if (boxes.length < 2) return out
   const x = Math.min(...out.map((b) => b.x)), y = Math.min(...out.map((b) => b.y)), all = (Math.max(...out.map((b) => b.x + b.width)) - x) * (Math.max(...out.map((b) => b.y + b.height)) - y)
-  return out.some((b) => area(b) > FLOOR * all) ? [] : out
+  return out.some((b) => area(b) > FLOOR * all && boxes.some((a) => a !== b && on(a, b)) && !out.some((a) => a !== b && (on(a, b) || on(b, a)))) ? [] : out
 }
 const FLOOR = 0.7
+/** A video's camera goes on round a step while that stands, in degrees as far as this at the most in a tall or a square one (video/plan.mjs): what is held is held all that way. */
+export const SWINGS = Object.freeze([0, -6, 6])
 /** Whether all of a rectangle is in the picture. */
 export const wholeAt = (r, { w, h }) => r.left >= 0 && r.right <= w && r.top >= 0 && r.bottom <= h
 /** What a picture costs: the bare ground over what may be, and each of `words` (rectangles) that is cut (whole: or is not in it), and before all else each of `things` that is not whole. Nothing: a good one. */
@@ -170,10 +183,15 @@ export function closerFrame({ screen: { w, h }, frame, angle, about, cost }) {
 /**
  * The same camera, so much higher that no words of the step stand on what it is about: a ring round its labels may reach further up than
  * those. words: rectangles on the screen; rects(shot): of each thing in the light, on the screen. One larger than half of it is ground.
+ * Or so much lower, for words in the lower half that stand on the foot of a thing, where there is room over all of them.
  */
 export function clearOfWords({ screen: { w, h }, frame, angle, words, rects }) {
-  const lies = (r, word) => r.left < word.right && r.right > word.left && r.top < word.bottom + 0.012 * h && r.bottom > word.bottom && (r.right - r.left < 0.75 * w || r.bottom - r.top < 0.5 * h)
+  const small = (r) => r.right - r.left < 0.75 * w || r.bottom - r.top < 0.5 * h, onFoot = (r, word) => word.top > 0.5 * h && r.left < word.right && r.right > word.left && r.top < word.top && r.bottom > word.top - 0.012 * h && small(r)
+  const lies = (r, word) => r.left < word.right && r.right > word.left && r.top < word.bottom + 0.012 * h && r.bottom > word.bottom && small(r)
   let at = frame
+  const stood = rects({ ...angle, frame }), up = Math.max(0, ...stood.flatMap((r) => words.filter((word) => onFoot(r, word)).map((word) => r.bottom + 0.016 * h - word.top)))
+  const free = Math.min(h, ...stood.filter((r) => small(r) && r.right > 0 && r.left < w && r.bottom > 0).map((r) => r.top)) - 0.03 * h
+  if (up >= 1 && up <= free) at = placed(at, { y: (2 * up) / h }, angle)
   for (let round = 0; round < 3; round += 1) {
     const by = Math.max(0, ...rects({ ...angle, frame: at }).flatMap((r) => words.filter((word) => lies(r, word)).map((word) => word.bottom + 0.016 * h - r.top)))
     if (by < 1) return at

@@ -9,7 +9,7 @@ import { creditIn, creditsToPost, shortCredits } from '../web/app/imports/ui/com
 import { creditText } from '../web/app/imports/api/common/picture-credit.mjs'
 import { gradientOf, layersOf, readLayer } from '../web/app/imports/ui/components/presentations/video/ground.mjs'
 import { mp4Of } from '../web/app/imports/ui/components/presentations/video/mp4.mjs'
-import { CLOSING, FPS, SHAPES, TOO_LONG, planOf, planOwn, sizeOf, standsFor } from '../web/app/imports/ui/components/presentations/video/plan.mjs'
+import { CLOSING, FPS, SHAPES, TOO_LONG, planOf, planOwn, sizeOf, standsFor, steadied } from '../web/app/imports/ui/components/presentations/video/plan.mjs'
 import { piecesOf } from '../web/app/imports/ui/components/presentations/timed/sound.mjs'
 import { laidFor } from '../web/app/imports/ui/components/presentations/video/room.mjs'
 import { lagOf } from '../web/app/imports/ui/components/presentations/video/sound.mjs'
@@ -83,6 +83,18 @@ test('while a step stands, the camera goes less far round it in a tall film, whe
   const [wide, tall] = [false, true].map((narrow) => planOf({ steps: deck, said, narrow }).timetable.steps.map(({ drift = [0, 0, 0] }) => Math.abs(drift[0])))
   for (const [k, { drift }] of planOf({ steps: deck, said, narrow: true }).timetable.steps.entries()) if (deck[k].lift) assert.ok(drift[2] < 0, 'and back, never in')
   wide.forEach((turn, k) => assert.ok(deck[k].lift ? tall[k] > 0 && tall[k] < turn / 2 : tall[k] === 0 && turn === 0, `${k}: ${tall[k]} of ${turn}`))
+})
+
+test('the camera goes on another way, or back, where something a step is about would leave the picture meanwhile', () => {
+  const page = { w: 960, h: 540 }, drift = [2, 0, 0.01], gate = { id: 'gate', box: box(0, 0) }, far = { id: 'far', box: box(900, 0) }
+  // (each degree round moves everything ten to the right; nearer is larger, round the middle)
+  const stands = (places) => ([round, , nearer]) => places.map(([one, left, right]) => { const at = (x) => 480 + (x - 480) * Math.exp(nearer) + 10 * round; return { ...one, left: at(left), right: at(right), top: 200, bottom: 300 } })
+  assert.equal(steadied(drift, 4, stands([[gate, 300, 500]]), page)[0], 2, 'with room on both sides it is as planned')
+  const other = steadied(drift, 4, stands([[gate, 800, 940]]), page)
+  assert.equal(other[0], -2, 'the other way round')
+  const both = steadied(drift, 4, stands([[gate, 12, 100], [far, 860, 945]]), page)
+  for (const share of [0.5, 1]) for (const one of stands([[gate, 12, 100], [far, 860, 945]])(both.map((rate) => rate * 4 * share))) assert.ok(one.left >= 0 && one.right <= 960, `${one.id} ${one.left} to ${one.right}`)
+  assert.equal(steadied(drift, 4, stands([[gate, 900, 1200]]), page)[0], 2, 'what is cut as it lands was meant that way')
 })
 
 test('a shorter film is read more quickly and never not at all; a film that ends where it begins ends there', () => {

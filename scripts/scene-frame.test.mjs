@@ -4,7 +4,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-const { BY_HAND, bareIn, busyBehind, clearOfWords, closerFrame, costOf, cutAt, marginsIn, missedAt, placeOf, setEdge, setFrame, setOn, stageIn, standsIn, takenIn, thingsOf, topIn } = await import('../web/app/imports/ui/components/presentations/sceneFrame.mjs')
+const { BY_HAND, bareIn, bodyIn, busyBehind, clearOfWords, closerFrame, costOf, cutAt, isRound, marginsIn, missedAt, placeOf, setEdge, setFrame, setOn, stageIn, standsIn, takenIn, thingsOf, topIn } = await import('../web/app/imports/ui/components/presentations/sceneFrame.mjs')
 const { pointsIn } = await import('../web/app/imports/ui/components/presentations/liftMoves.mjs')
 
 const WIDE = { w: 960, h: 540 }, TALL = { w: 432, h: 768 }, SQUARE = { w: 540, h: 540 }, SHAPES = { WIDE, TALL, SQUARE }
@@ -121,7 +121,23 @@ test('a thing the step names is never cut to fill a picture; a floor that carrie
   const floor = { x: 0, y: 0, width: 1200, height: 800 }, table = { x: 200, y: 200, width: 200, height: 100 }
   assert.deepEqual(thingsOf([floor, table]), [])
   assert.deepEqual(thingsOf([floor, table, { x: 1210, y: 0, width: 100, height: 60 }]), [], 'a label beside it changes nothing')
-  assert.equal(thingsOf([print, { ...print }]).length, 0)
+  const beside = { x: 1210, y: 0, width: 100, height: 60 }
+  assert.deepEqual(thingsOf([floor, beside]), [floor, beside], 'with nothing named on it, it is what the step is about')
+})
+
+test('parts laid on one another are a tower: each is held, at its own height, and small ones on them are not', () => {
+  const part = (more) => ({ x: -4460, y: 280, width: 320, height: 320, ...more }), foot = part(), board = part({ x: -4456, y: 284, width: 312, height: 312 }), top = part(), chip = part({ x: -4344, y: 398, width: 88, height: 88 })
+  assert.deepEqual(thingsOf([foot, top]), [foot, top], 'the lowest and the highest, over the same ground')
+  assert.deepEqual(thingsOf([foot, board, chip, top]), [foot, board, top])
+  const beside = part({ x: -3900 })
+  assert.deepEqual(thingsOf([foot, top, beside]), [foot, top, beside], 'and with another thing beside it')
+  // a tall picture that would cut the tower to be full stays as far away as it takes
+  const angle = { turn: 26, tilt: 58, lens: 0.35 }, lift = { set: true, x: 0.45, y: -0.32 }, screen = TALL, tower = { x: 640, y: 290, width: 320, height: 320 }
+  const inIt = (shot) => [0, 300].every((high) => { const r = topIn({ ...angle, ...shot }, screen, tower, high); return r.left >= 0 && r.right <= screen.w && r.top >= 0 && r.bottom <= screen.h })
+  const rects = (shot) => thingsOf([tower, { ...tower }]).map((box, k) => topIn({ ...angle, ...shot }, screen, box, k * 300)), fuller = ({ frame }) => frame.height / 1e4
+  assert.ok(inIt(setIn(screen, lift, none, angle)), 'whole where the wide picture is')
+  assert.ok(!inIt(setIn(screen, lift, fuller, angle)), 'cut by a picture that only wants to be full')
+  assert.ok(inIt(setIn(screen, lift, (shot) => costOf(fuller(shot), [], screen, BY_HAND, rects(shot)), angle)), 'and whole again once it is held')
 })
 
 test('the first hand on a camera of Slatebox\'s own finds the scene where that stood', () => {
@@ -140,6 +156,11 @@ test('nothing in the light stands up behind the words of its step: the camera go
   assert.ok(topIn({ ...angle, frame: at }, screen, ring, 0).top >= 220, 'under them')
   assert.equal(clearOfWords({ screen, frame, angle, words, rects: rects({ ...ring, y: 300 }) }), frame, 'one that is free stays')
   assert.equal(clearOfWords({ screen, frame, angle, words, rects: rects({ x: -200, y: 0, width: 900, height: 900 }) }), frame, 'and what is as large as the picture is its ground')
+  // (words at the foot of a square one, on the label of a tower: the tower goes up, where there is room over it, and stays where there is none)
+  const square = { x: 0, y: 0, width: 540, height: 540, z: 0 }, foot = [{ left: 30, right: 250, top: 340, bottom: 420 }], label = { x: 150, y: 330, width: 200, height: 50 }, tower = { x: 180, y: 120, width: 120, height: 200 }
+  const both = (top) => (shot) => [topIn(shot, SQUARE, label, 0), topIn(shot, SQUARE, { ...tower, y: top }, 0)], up = clearOfWords({ screen: SQUARE, frame: square, angle, words: foot, rects: both(120) })
+  assert.ok(both(120)({ ...angle, frame: up })[0].bottom < 340, 'off the label'); assert.ok(both(120)({ ...angle, frame: up })[1].top > 0, 'and the tower is whole')
+  assert.equal(clearOfWords({ screen: SQUARE, frame: square, angle, words: foot, rects: both(20) }), square)
 })
 
 test('words that somebody had in view count when they are gone, and are named when they were large enough to read', () => {
@@ -157,4 +178,12 @@ test('the picture behind words is busy where a side of something runs through th
   assert.ok(!busyBehind([words], [r(0, 0, 500, 500)]), 'a floor under all of it')
   assert.ok(!busyBehind([words], [r(301, 60, 400, 400), r(100, 148, 300, 400)]), 'beside, or just touching')
   assert.ok(!busyBehind([], [r(0, 0, 9, 9)]))
+})
+
+test('a round thing turned on a corner takes the room it has, not that of its box', () => {
+  assert.ok(isRound({ vectorPath: 'M100 50A50 50 0 1 1 0 50A50 50 0 1 1 100 50Z' }) && isRound({ shape: 'ellipse' }))
+  for (const one of [undefined, {}, { shape: 'rectangle' }, { shape: 'ellipse', vectorPath: 'M0 0L100 0L100 100Z' }, { vectorPath: 'M100 50A50 50 0 1 1 0 50L100 50Z' }]) assert.equal(isRound(one), false)
+  const shot = { turn: 45, tilt: 0, lens: 0, frame: { x: 0, y: 0, width: 432, height: 768, z: 0 } }, box = { x: 116, y: 284, width: 200, height: 200 }
+  const [flat, round] = [false, true].map((is) => bodyIn(shot, TALL, box, { low: 0, high: 0, round: is }))
+  near(flat.right - flat.left, 200 * Math.SQRT2, 0.5, 'its box'); near(round.right - round.left, 200, 2, 'itself')
 })

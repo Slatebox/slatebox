@@ -14,7 +14,7 @@ import { closeOver, facesReady, markOver, saidOn, writeSaid } from './closing.mj
 import { creditsToPost, writeCredit } from './credit.mjs'
 import { mp4Of } from './mp4.mjs'
 import { createPainter } from './paint.mjs'
-import { CLOSING, FPS, SHAPES, planOf, planOwn, sizeOf } from './plan.mjs'
+import { CLOSING, FPS, SHAPES, planOf, planOwn, sizeOf, steadied } from './plan.mjs'
 import { laidFor } from './room.mjs'
 import { soundOf, soundTrack, turn } from './sound.mjs'
 import { videoAs, whatItMakes } from './support.mjs'
@@ -27,6 +27,11 @@ const WAITING = 4
 /** The page has its turn at least this often, in ms, so that it still answers. */
 const SLICE = 24
 const OPENS = 45000
+/** Once this tab is on screen: a browser draws no 3D for one that is not, and that says nothing of what it can do. */
+const onScreen = (signal) => (document.hidden && !signal?.aborted ? new Promise((done) => {
+  const look = () => { if (document.hidden && !signal?.aborted) return; document.removeEventListener('visibilitychange', look); signal?.removeEventListener('abort', look); done() }
+  document.addEventListener('visibilitychange', look); signal?.addEventListener('abort', look)
+}) : Promise.resolve())
 /**
  * film: { deck, slateJSON, name, told (what is said of each step, or null), timetable (its own, or null), score, say (room.mjs), shorter, loop (plan.mjs) }
  * shape: 'wide' | 'tall' | 'square'
@@ -63,10 +68,25 @@ export async function openFilm({ deck: written, slateJSON, name = '', told: spok
     if (lay.words) mounted.setWords(lay.words)
     const lifted = steps.map(({ lift }, k) => (lift ? k : -1)).filter((k) => k >= 0)
     mounted.timed.show(0)
-    let up = lifted.length > 0 && await mounted.timed.open(OPENS)
+    let up = false
+    if (lifted.length) {
+      let away = document.hidden
+      const left = () => { away ||= document.hidden }
+      document.addEventListener('visibilitychange', left)
+      try {
+        await onScreen(signal); live(); away = false
+        up = await mounted.timed.open(OPENS)
+        // (somebody who looked at another tab meanwhile: asked again once they are back)
+        if (!up && away) { await onScreen(signal); live(); up = await mounted.timed.open(OPENS) }
+      } finally { document.removeEventListener('visibilitychange', left) }
+    }
     live()
     // (each picture in 3D is made ready first: one that comes late would be left flat)
     if (up) for (const k of lifted) { await mounted.timed.warm(k); live() }
+    if (!timetable) for (const [k, step] of film.steps.entries()) {
+      if (step.drift) step.drift = steadied(step.drift, (film.steps[k + 1]?.from ?? plan.seconds) - step.to, (sway) => mounted.timed.stands(k, sway), page)
+      if (k % 8 === 7) { await turn(); live() }
+    }
     const root = host.querySelector('.sbp-host'), engine = root.sbpSlate
     painter = await createPainter({ root, engine, size: page, scale: by, camera: () => cam, solid: () => view?.frame() ?? null })
     live()
@@ -90,6 +110,8 @@ export async function openFilm({ deck: written, slateJSON, name = '', told: spok
       /** (one with a timetable of its own ends with it; any other lets the last chord ring, over the closing picture or the last step) */
       get seconds() { return timetable && !closing ? Math.ceil(plan.closes * FPS - 1e-6) / FPS : plan.seconds },
       setClosing(on) { closing = on },
+      /** What the step of that second is about, and where it stands on the picture, in shares of it (without painting it): [{ id, box, left, top, right, bottom }] */
+      stands(second) { put(second); return mounted.timed.stands().map((one) => ({ ...one, left: one.left / page.w, right: one.right / page.w, top: one.top / page.h, bottom: one.bottom / page.h })) },
       show(second) { put(second); return draw(second) },
       async ready(second) { put(second); await painter.ready(); return draw(second) },
       close,
