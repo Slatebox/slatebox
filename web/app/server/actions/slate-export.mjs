@@ -16,7 +16,7 @@ import { slateForFile } from './slate-view.mjs'
 import { waitingInText } from '../../imports/api/common/waiting-notes.mjs'
 import { audit } from '../audit/recorder.mjs'
 import { PICTURE_LIMITS, slatePicture, SVG_LIMITS } from '../common/slate-picture.mjs'
-import { EXPORT_BUDGET_MS, ExportError, exportLane, exportSlateFile, exportTurns, FILE_FORMATS, FORMATS, waitingWarnings } from '../common/slate-export.mjs'
+import { EXPORT_BUDGET_MS, ExportError, exportLane, exportSlateFile, exportTurns, FILE_FORMATS, FORMATS, isSmallExport, waitingWarnings } from '../common/slate-export.mjs'
 import { EXPORT_FILE_TYPES, ExportRoomError, exportFileUrl } from './export-files.mjs'
 import { exportFileName, LAYOUTS, PAPER_IDS, PNG_SCALES } from '../../imports/api/common/export-layout.mjs'
 import { DIAGRAM_FORMATS, DiagramExportError, slateToDiagram } from '../../imports/api/common/diagram-export/index.mjs'
@@ -84,9 +84,10 @@ export const EXPORTS_PER_HOUR = 60
 
 /**
  * Makes an export for a principal: room for another file, the hour's allowance, one export at a
- * time per person, and the time budget (exportLane); make(deadline) draws the file.
+ * time per person, and the time budget (exportLane); make(deadline) draws the file. slate, pages: what it draws, and its
+ * file's pages (a small one does not wait for somebody's long one). Without a slate it counts as long.
  */
-export async function runExport(principal, deps, make, { drawn = true } = {}) {
+export async function runExport(principal, deps, make, { drawn = true, slate = null, pages = 1 } = {}) {
   const userId = principal.userId
   try {
     await deps.exportFiles?.room?.(userId)
@@ -96,7 +97,7 @@ export async function runExport(principal, deps, make, { drawn = true } = {}) {
     }
     // A diagram file is text, written at once: it never waits for (or holds) the renderer's lane.
     if (!drawn) return await make(Infinity)
-    return await (deps.exportLane ?? exportLane).run(userId ?? principal.tokenId, make)
+    return await (deps.exportLane ?? exportLane).run(userId ?? principal.tokenId, make, { small: isSmallExport(slate, pages) })
   } catch (error) {
     throw exportProblem(error)
   }
@@ -115,6 +116,12 @@ export function addressOf(slate) {
   }
 }
 
+/** A design's own pages, where its PDF has those (makeSlateFile), or null. */
+const sheetsOfDesign = (slate, { format, layout, whole = false }) => (format === 'pdf' && !whole && layout !== 'tiled' && designHere() ? designSheets(slateForFile(slate).nodes) : null)
+
+/** How many pages makeSlateFile's file will have, for runExport: in tiles nobody knows before it is drawn, so as many as there can be. */
+export const pagesOfFile = (slate, how) => (how.format === 'pdf' && how.layout === 'tiled' ? Infinity : sheetsOfDesign(slate, how)?.sheets?.length ?? 1)
+
 /**
  * A slate's picture file, for every surface that makes one (export_slate, the Drive save, a Canva graphic, an
  * infographic's preview): drawn from slatePicture, so its drawings and warnings are in all of them alike.
@@ -129,7 +136,7 @@ export async function makeSlateFile(slate, { deadline = Date.now() + EXPORT_BUDG
     try { return await makeSlateFile(slate, { ...options, deadline: half, whole, limits: SVG_LIMITS, wide: false }) } catch (error) { if (!['too_large', 'too_slow'].includes(error?.code)) throw error }
   }
   const picture = await slatePicture(slateForFile(slate), limits, { pause: exportTurns({ deadline }) })
-  const design = options.format === 'pdf' && !whole && options.layout !== 'tiled' && designHere() ? designSheets(slateForFile(slate).nodes) : null
+  const design = sheetsOfDesign(slate, { ...options, whole })
   const made = await exportSlateFile(picture, { name: slate.options?.name, shareId: slate.shareId, date: savedDate(slate), deadline, linkOf: addressOf(slate), ...(design?.sheets && { sheets: design.sheets }), ...options })
   return design ? { ...made, warnings: [design.says, ...made.warnings] } : made
 }
@@ -234,18 +241,18 @@ export default defineAction({
         throw exportProblem(error)
       }
     }
+    const file = { format, layout: input.layout ?? 'fit', whole: given.includes('layout') || given.includes('paper') }
     const made = await runExport(principal, deps, (deadline) =>
       makeSlateFile(slate, {
-        format: input.format ?? 'pdf',
+        ...file,
         scale: input.scale ?? 2,
-        layout: input.layout ?? 'fit',
         paper: input.paper ?? 'letter',
-        whole: given.includes('layout') || given.includes('paper'),
         link: slateLink(deps, slate),
         wide: true,
         deadline,
         ...(deps.renderSvgToPng && { render: deps.renderSvgToPng }),
-      })
+      }),
+      { slate, pages: pagesOfFile(slate, file) }
     )
     try {
       return await deliverExport(principal, deps, slate, { ...made, warnings: [...made.warnings, ...readerNotices(slate)] }, input.format ?? 'pdf', access?.cameBy)

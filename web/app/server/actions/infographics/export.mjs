@@ -94,7 +94,7 @@ export const infographicsExport = defineAction({
     const format = input.format ?? 'pptx'
     let made
     try {
-      made = await runExport(principal, deps, (deadline) => exportInfographicFile(slate, { format, scale: input.scale ?? 2 }, { ...infographicDrawing(deps, deadline), link: slateLink(deps, slate) }))
+      made = await runExport(principal, deps, (deadline) => exportInfographicFile(slate, { format, scale: input.scale ?? 2 }, { ...infographicDrawing(deps, deadline), link: slateLink(deps, slate) }), { slate })
     } catch (error) {
       throw infographicProblem(error)
     }

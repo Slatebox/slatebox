@@ -976,7 +976,7 @@ export const presentationsExport = defineAction({
     const format = input.format ?? 'pdf'
     // The deck the browser's Download presentation takes: the newest one with steps.
     const row = await playedDeckOf(deps, slate.shareId, principal, slate, { withSteps: true })
-    const made = await runExport(principal, deps, (deadline) => makeDeckFile(principal, deps, slate, row, format, deadline))
+    const made = await runExport(principal, deps, (deadline) => makeDeckFile(principal, deps, slate, row, format, deadline), { slate, pages: row?.viewpoints?.length })
     try {
       return await deliverExport(principal, deps, slate, made, format, access?.cameBy)
     } catch (error) {

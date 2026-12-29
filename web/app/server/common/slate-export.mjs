@@ -444,29 +444,58 @@ export async function exportDeckFile(picture, steps, { format = 'pdf', captionAs
   }
 }
 
+// A slate past any of these takes long: notes, letters of their words, and letters of their JSON (photos and drawings kept in
+// the slate count there). And a file of more pages than this.
+const SMALL = Object.freeze({ notes: 400, words: 60_000, stored: 300_000, pages: 12 })
+
+/** Whether a slate's file of so many pages is soon made: only such an export may run beside another. No slate known: no. */
+export function isSmallExport(slate, pages = 1) {
+  if (!Array.isArray(slate?.nodes) || slate.nodes.length > SMALL.notes || pages > SMALL.pages) return false
+  let words = 0, stored = 0
+  return slate.nodes.every((node) => {
+    words += String(node?.options?.text ?? '').length
+    // (looked at first: a very long text is not written out only to be counted)
+    if (words > SMALL.words) return false
+    stored += (JSON.stringify(node) ?? '').length
+    return stored <= SMALL.stored
+  })
+}
+
 /**
  * Who is exporting right now, in this server: one export at a time per person (a second is told to
  * wait, 429), and at most maxRunning exports at once for everyone, so exports never take every turn
- * of the shared renderer (show_slate, share cards) at once. A waiting export waits inside its budget.
+ * of the shared renderer (show_slate, share cards) at once. Of those that may take long one runs at a time: the other place
+ * is for small ones, so nobody waits a minute for a small file. A waiting export waits inside its budget.
  */
-export function createExportLane({ maxRunning = 1, maxWaiting = 4, now = Date.now } = {}) {
+export function createExportLane({ maxRunning = 2, maxWaiting = 4, now = Date.now } = {}) {
   const people = new Set()
-  let running = 0
+  let running = 0, long = 0
   const waiting = []
-  const release = () => {
-    const next = waiting.shift()
-    if (next) next.go()
-    else running -= 1
+  const fits = (small) => running < maxRunning && (small || long === 0)
+  const begin = (small) => {
+    running += 1
+    if (!small) long += 1
   }
-  const turn = (deadline) => {
-    if (running < maxRunning) {
-      running += 1
+  const release = (small) => {
+    running -= 1
+    if (!small) long -= 1
+    // the first in line that may: a small one passes a long one that has to wait for another long one
+    const at = waiting.findIndex((entry) => fits(entry.small))
+    if (at < 0) return
+    const [next] = waiting.splice(at, 1)
+    begin(next.small)
+    next.go()
+  }
+  const turn = (deadline, small) => {
+    if (fits(small)) {
+      begin(small)
       return Promise.resolve()
     }
     const left = deadline - now()
     if (waiting.length >= maxWaiting || !(left > 0)) return Promise.reject(new ExportError(503, 'busy', 'Too many exports are being made right now. Try again shortly.'))
     return new Promise((resolve, reject) => {
       const entry = {
+        small,
         go: () => {
           clearTimeout(entry.timer)
           resolve()
@@ -484,17 +513,17 @@ export function createExportLane({ maxRunning = 1, maxWaiting = 4, now = Date.no
     get running() {
       return running
     },
-    /** fn(deadline) for key (the person), inside one budget from now. */
-    async run(key, fn, { budgetMs = EXPORT_BUDGET_MS } = {}) {
+    /** fn(deadline) for key (the person), inside one budget from now. small: isSmallExport of what is drawn. */
+    async run(key, fn, { budgetMs = EXPORT_BUDGET_MS, small = false } = {}) {
       if (people.has(key)) throw new ExportError(429, 'export_running', 'You have an export being made. Wait for it to finish, then try again.')
       people.add(key)
       try {
         const deadline = now() + budgetMs
-        await turn(deadline)
+        await turn(deadline, small)
         try {
           return await fn(deadline)
         } finally {
-          release()
+          release(small)
         }
       } finally {
         people.delete(key)

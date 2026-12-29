@@ -24,7 +24,7 @@ import { createIdempotencyStore } from '../web/app/server/actions/idempotency.mj
 import { principalFromToken, principalFromVisitor } from '../web/app/server/actions/principal.mjs'
 import { createApiTokenService } from '../web/app/server/api-token-core.mjs'
 import { createExportFiles, exportCanRead, EXPORT_FILE_TTL_MS, exportParentActive, hashTicket, MAX_LIVE_FILES, mountExportFiles } from '../web/app/server/actions/export-files.mjs'
-import { diagramFile, makeSlateFile, runExport } from '../web/app/server/actions/slate-export.mjs'
+import { diagramFile, makeSlateFile, pagesOfFile, runExport } from '../web/app/server/actions/slate-export.mjs'
 import { infographicDrawing } from '../web/app/server/actions/infographics/export.mjs'
 import { slatePicture } from '../web/app/server/common/slate-picture.mjs'
 import { makeDeckFile, playedDeckOf } from '../web/app/server/actions/presentations.mjs'
@@ -34,7 +34,7 @@ import { SvgRenderError } from '../web/app/server/common/render-svg.mjs'
 import { layoutOf, pictureBounds, slateSvg, withLines } from '../web/app/server/common/slate-export-svg.mjs'
 import { layoutNote, wrapWords } from '../web/app/server/common/note-words.mjs'
 import { slateLineLayout } from 'slateboxjs/lines'
-import { createExportLane, drawableScale, exportDeckFile, exportSlateFile, exportTurns, ExportError, MAX_FILE_BYTES, MAX_PICTURE_PIXELS, PDF_PIXEL_BUDGET, withinPixelBudget } from '../web/app/server/common/slate-export.mjs'
+import { createExportLane, isSmallExport, drawableScale, exportDeckFile, exportSlateFile, exportTurns, ExportError, MAX_FILE_BYTES, MAX_PICTURE_PIXELS, PDF_PIXEL_BUDGET, withinPixelBudget } from '../web/app/server/common/slate-export.mjs'
 import { picturesToPdf } from '../web/app/imports/api/common/export-pdf.mjs'
 import {
   DECK_PAGE, exportFileName, fitPage, MARGIN_PT, MAX_TILES, PAPERS, pageSize, slatePages, SMALLER_TILES_NOTE, tilePages,
@@ -788,6 +788,75 @@ test('one export at a time per person (429), and exports never take every turn o
   hold()
   await busy
   assert.equal(slowLane.running, 0)
+})
+
+test('a small export goes beside a long one; of the long ones one runs at a time, and nobody waits behind a waiting one', async () => {
+  const lane = createExportLane(), ran = [], ends = {}
+  const go = (who, small) => lane.run(who, () => { ran.push(who); return new Promise((done) => { ends[who] = done }) }, { small })
+  const turn = () => new Promise((done) => { setImmediate(done) })
+  const all = [go('long 1', false), go('long 2', undefined), go('small 1', true), go('small 2', true)]
+  await turn()
+  assert.deepEqual(ran, ['long 1', 'small 1'], 'a long one waits for a long one, two run at most')
+  ends['small 1'](); await turn()
+  assert.deepEqual(ran.slice(2), ['small 2'])
+  ends['small 2'](); await turn()
+  assert.deepEqual([ran.length, lane.running], [3, 1], 'the free place is not for a second long one')
+  ends['long 1'](); await turn()
+  assert.deepEqual(ran.slice(3), ['long 2'])
+  ends['long 2']()
+  await Promise.all(all)
+  assert.equal(lane.running, 0)
+  // one that gave up waiting, or failed, leaves its place to others
+  const kept = go('long 3', false)
+  await assert.rejects(lane.run('long 4', async () => 1, { budgetMs: 20 }), (e) => e.code === 'too_slow')
+  await assert.rejects(lane.run('small 3', async () => { throw new Error('no') }, { small: true }), /no/)
+  ends['long 3'](); await kept
+  assert.equal(await lane.run('long 5', async () => 5), 5)
+  assert.equal(lane.running, 0)
+})
+
+test('small is a slate of few notes, few words and little stored in it; what is not known is not small', async () => {
+  const slate = (count, options) => ({ nodes: Array.from({ length: count }, () => ({ options })) })
+  const cases = [[slate(0), true], [slate(400, { text: 'Ship it' }), true], [slate(401, { text: '' }), false], [slate(1, { text: 'a'.repeat(60_001) }), false], [slate(2, { text: 'a'.repeat(30_001) }), false],
+    [slate(1, { text: '', image: 'a'.repeat(300_001) }), false], [null, false], [{}, false]]
+  for (const [i, [one, small]] of cases.entries()) assert.equal(isSmallExport(one), small, `case ${i}`)
+  assert.deepEqual([isSmallExport(slate(3, { text: 'a' }), 12), isSmallExport(slate(3, { text: 'a' }), 13)], [true, false], 'a file of many pages')
+  const asked = []
+  const deps = { exportLane: { run: async (_who, _make, how) => { asked.push(how) } } }
+  for (const how of [{ slate: slate(3, { text: 'a' }) }, { slate: slate(500, { text: 'a' }) }, undefined]) await runExport({ userId: 'owner' }, deps, () => {}, how)
+  assert.deepEqual(asked, [{ small: true }, { small: false }, { small: false }])
+})
+
+test('a slate\'s own file asks as a small one; in tiles, as a presentation of many steps, or of a large slate, it does not', async (t) => {
+  const asked = [], lane = createExportLane()
+  world.deps.exportLane = { run: (who, make, how) => { asked.push(how.small); return lane.run(who, make, how) } }
+  const call = await serveAllWith(t, world.registry), { token } = await world.mint()
+  const deck = (steps) => world.decks.set('Plan1:owner', { name: 'Talk', viewpoints: Array.from({ length: steps }, (_, i) => ({ nodeIds: [slateRow().nodes[0].options.id], narrative: `Step ${i + 1}`, duration: 3000 })) })
+  const ask = async (path) => { const { status, body } = await call(`/api/v1/slates/Plan1/${path}`, token); assert.equal(status, 200, JSON.stringify(body)) }
+  await ask('export?format=png&scale=1')
+  await ask('export?format=pdf&layout=tiled')
+  deck(12); await ask('presentation/export?format=pdf')
+  deck(13); await ask('presentation/export?format=pdf')
+  world.slates[0].nodes[0].options.kept = 'a'.repeat(300_000)
+  await ask('export?format=png&scale=1')
+  assert.deepEqual(asked, [true, false, true, false, false])
+  assert.match(app('server/actions/infographics/export.mjs'), /runExport\(principal, deps, [^\n]*\{ slate \}\)/)
+  // what waits for Canva inside its turn, or may turn out to be a presentation, is no small one
+  assert.match(app('server/actions/infographics/canva.mjs'), /runExport\(principal, deps, [^\n]*svg: input\.svg \}\)\)\n/)
+  assert.match(app('server/actions/slate-canva.mjs'), /slate: format === 'graphic' \|\| recordOf\(slate\) \? slate : null,/)
+})
+
+test('a design\'s PDF counts by its pages; as a picture, or as the whole slate on one page, it is one', () => {
+  const page = (i) => ({ options: { id: `p${i}`, text: '', xPos: i * 1000, yPos: 0, width: 816, height: 1056, page: { size: 'letter' } } })
+  const design = { options: {}, nodes: Array.from({ length: 13 }, (_, i) => page(i)) }
+  const was = process.env.SLATEBOX_DESIGN
+  process.env.SLATEBOX_DESIGN = '1'
+  try {
+    const cases = [[{ format: 'pdf', layout: 'fit' }, 13], [{ format: 'pdf', layout: 'fit', whole: true }, 1], [{ format: 'png' }, 1], [{ format: 'pdf', layout: 'tiled' }, Infinity], [{ format: 'png', layout: 'tiled' }, 1]]
+    assert.deepEqual(cases.map(([how]) => pagesOfFile(design, how)), cases.map(([, pages]) => pages))
+    process.env.SLATEBOX_DESIGN = '0'
+    assert.equal(pagesOfFile(design, { format: 'pdf', layout: 'fit' }), 1, 'no design studio here: the whole slate')
+  } finally { if (was === undefined) delete process.env.SLATEBOX_DESIGN; else process.env.SLATEBOX_DESIGN = was }
 })
 
 test('one time budget per export: a slow renderer stops a tiled PDF when the budget is spent, not page by page for minutes', async () => {

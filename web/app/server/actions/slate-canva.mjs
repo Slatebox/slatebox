@@ -125,7 +125,10 @@ export const slatesSaveToCanva = defineAction({
     const format = input.format ?? 'design'
     let file
     try {
-      file = await runExport(principal, deps, (deadline) => canvaFileOf(principal, deps, slate, format, deadline))
+      file = await runExport(principal, deps, (deadline) => canvaFileOf(principal, deps, slate, format, deadline), {
+        // (else it may be a presentation of many steps, found only on the way)
+        slate: format === 'graphic' || recordOf(slate) ? slate : null,
+      })
     } catch (error) {
       if (error instanceof InfographicExportError) throw problem(error.status, error.code, error.message)
       throw exportProblem(error)

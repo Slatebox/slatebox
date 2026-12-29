@@ -43,7 +43,7 @@ import { librarySync } from '/server/library/package-meteor'
 import { setProfileIntegrations } from '/server/profile/integration-hooks.mjs'
 import { setAccountIntegrations } from '/server/integrations/account-removal.mjs'
 import { loadMasterKey } from '/server/metering/vault.mjs'
-import { makeSlateFile, runExport } from '/server/actions/slate-export.mjs'
+import { makeSlateFile, pagesOfFile, runExport } from '/server/actions/slate-export.mjs'
 import { publishShownComments } from '/server/common/outside-names.mjs'
 import { firstNamesReader, followReader } from '/server/common/outside-names-meteor'
 import { createMcpFetch } from './mcp-fetch.mjs'
@@ -649,7 +649,8 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
           paper: 'letter',
           deadline,
           ...(deps.renderSvgToPng && { render: deps.renderSvgToPng }),
-        })
+        }),
+        { slate, pages: pagesOfFile(slate, { format, layout: 'fit' }) }
       ),
     appOrigin,
     itemsFromLayout,
