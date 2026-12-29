@@ -211,3 +211,21 @@ test('it stands where it covers least of the notes in sight', () => {
     assert.equal(notes.reduce((sum, note) => sum + shared(box(at.left, at.top, at.width, at.height), note), 0), 0, `notes ${where}: ${JSON.stringify(at)}`)
   }
 })
+
+test('the room\'s panel in a class says that typed questions are off, and how people are named; in any other room, or with questions on, as before', async () => {
+  const said = async (room) => {
+    globalThis.__room = { status: 'open', seatCount: 2, ...room }
+    const page = await pressed()
+    try {
+      await act(async () => { document.querySelector('.sb-room-badge').click() }); await settle(1)
+      const heading = [...document.querySelectorAll('h3')].find((one) => one.textContent === 'Questions')
+      return heading.nextElementSibling.textContent
+    } finally { delete globalThis.__room; await page.close() }
+  }
+  const off = { freeText: false }
+  assert.equal(await said({ classroom: true, settings: { ...off, identity: 'nickname' } }), 'In a class\'s session, typed questions are off and names are made up.')
+  assert.equal(await said({ classroom: true, settings: { ...off, identity: 'anonymous' } }), 'In a class\'s session, typed questions are off.', 'nobody is named there at all')
+  assert.equal(await said({ classroom: true, settings: { ...off, identity: 'signedIn' } }), 'In a class\'s session, typed questions are off.')
+  assert.equal(await said({ classroom: true, settings: { freeText: true, identity: 'nickname' } }), 'No questions yet.')
+  for (const freeText of [true, false]) assert.equal(await said({ classroom: false, settings: { freeText, identity: 'nickname' } }), 'No questions yet.')
+})

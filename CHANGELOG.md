@@ -54,6 +54,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Team settings and the team page say the same number of people.** Whoever is invited and hasn't joined yet no longer counts in Team settings.
 - **A diagram you bring in is easier to follow.** Fewer lines run through notes, fewer labels lie over each other, and two lines that run in
   opposite directions between the same notes are drawn as two.
+- In a class's session the panel says that typed questions are off.
 
 ### Security
 

@@ -143,6 +143,13 @@ export function liveCount(room, tally) {
   return { responders, status, text: `${activity.round > 1 ? 'Asked again · ' : ''}${responders === 1 ? '1 answer' : `${responders} answers`} · ${status}` }
 }
 
+/** What the panel says above the questions ('' when there are some): in a class typed questions are off unless its teacher turned them on. */
+export function questionsLine(room, queue) {
+  const { freeText, identity } = room?.settings || {}
+  if (room?.classroom === true && freeText !== true) return `In a class's session, typed questions are off${identity === 'nickname' ? ' and names are made up' : ''}.`
+  return queue.length ? '' : 'No questions yet.'
+}
+
 /** The question queue, waiting ones first, then the most upvoted. */
 export function questionQueue(questions) {
   const rank = { pending: 0, shown: 1, answered: 2 }

@@ -27,7 +27,7 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import CloseIcon from '@mui/icons-material/Close'
 import { currentPresentation, openRoom, presenterWindowOpen, presentersOnScreen } from '../../jotai/atoms'
-import { ROOM_BADGE_RISE_VAR, answerArrived, arrivalAt, askForStep, askInPanel, asksInPanel, badgeAway, badgeBottom, badgeRise, badgeText, drawnOnSlate, floatsFor, isAskOf, lastRoundOf, liveCount, pressesFor, questionQueue, personLabel } from './room-chrome.mjs'
+import { ROOM_BADGE_RISE_VAR, answerArrived, arrivalAt, askForStep, askInPanel, asksInPanel, badgeAway, badgeBottom, badgeRise, badgeText, drawnOnSlate, floatsFor, isAskOf, lastRoundOf, liveCount, pressesFor, questionQueue, questionsLine, personLabel } from './room-chrome.mjs'
 import { rememberRoomCode, roomForPresenter } from './room-codes.mjs'
 import { HostRooms } from './host-rooms'
 import JoinCodeWindow from './JoinCodeWindow'
@@ -103,7 +103,7 @@ function RoomPanel({ open, onClose, room, tally, questions, code, busy, act, ask
   // every question the step shows (two polls framed together each get their own Open)
   const listed = asksInPanel(asks, view, steps)
   const activity = room?.activity
-  const queue = questionQueue(questions)
+  const queue = questionQueue(questions), line = questionsLine(room, queue)
   const named = room?.settings?.identity && room.settings.identity !== 'anonymous'
   useEffect(() => { if (open) onPeople() }, [open, room?.seatCount])
   return <Drawer anchor="right" open={open} onClose={onClose} sx={{ zIndex: OVER_FRAME + 1 }}
@@ -134,7 +134,7 @@ function RoomPanel({ open, onClose, room, tally, questions, code, busy, act, ask
     </Box>
     <Divider />
     <Typography component="h3" sx={{ fontWeight: 700, mt: 2 }}>Questions</Typography>
-    {!queue.length && <Typography variant="body2" sx={{ color: 'text.secondary' }}>No questions yet.</Typography>}
+    {line && <Typography variant="body2" sx={{ color: 'text.secondary' }}>{line}</Typography>}
     <Box component="ul" sx={{ listStyle: 'none', p: 0, m: 0 }}>
       {queue.map((q) => <Box component="li" key={q._id} sx={{ py: 1, borderBottom: 1, borderColor: 'divider' }}>
         <Typography variant="body2" sx={{ textDecoration: q.status === 'answered' ? 'line-through' : 'none' }}>{q.text}</Typography>
