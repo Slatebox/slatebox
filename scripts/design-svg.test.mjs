@@ -85,6 +85,16 @@ test('layers are named: a note by its words, a line and its arrowhead one group 
   assert.equal(live.canvas.node.querySelectorAll('pattern').length, 1)
 })
 
+test('words a drawing took the place of are no layer\'s name, nor a line\'s', async () => {
+  const live = canvas()
+  Object.assign(live.nodes.one('a').options, { text: 'wombat words', svgContent: '<svg viewBox="0 0 10 10"><path d="M0 0H10V10H0Z"/></svg>' })
+  document.querySelector('#ga text').remove()
+  const { svg } = await designSvg(live, {}, { engineModule })
+  assert.doesNotMatch(svg, /wombat/i)
+  const named = [...parse(svg).querySelectorAll('[id]')].map((el) => el.getAttribute('id'))
+  assert.ok(named.includes('Drawing') && named.includes('Drawing to Photo'), named.join(' | '))
+})
+
 test('a photo lies where the note shows it, clipped by the note\'s outline, under the note\'s border', async () => {
   const root = parse((await designSvg(canvas(), {}, { engineModule })).svg)
   const image = root.querySelector('image')

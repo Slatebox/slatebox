@@ -149,6 +149,22 @@ test('a note a board still hides is not in the file, nor in Google Slides made o
   assert.deepEqual([answered.shapes.some((s) => words(s) === 'Forty-two'), said(answered.made)], [true, []])
 })
 
+test('words a drawing took the place of are nowhere in the file: not in a name, a line\'s name or a warning', async () => {
+  const slate = (art) => {
+    const one = hardSlate(), [from, to] = one.nodes
+    from.relationships = { associations: [{ id: 'to-art', parentId: from.options.id, childId: 'drawn', showChildArrow: true, lineColor: '#475569', lineWidth: 3 }] }
+    one.nodes = [from, { ...to, options: { ...to.options, id: 'drawn', text: `wombat words ${'and more of them '.repeat(19000)}`, xPos: 1200, yPos: 0, image: undefined, ...(art ? { svgContent: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M0 0H10V10H0Z" fill="#f59e0b"/></svg>', artwork: { version: 1 } } : {}) }, relationships: { associations: [] } }]
+    return one
+  }
+  const plain = await read(slate(false)), drawn = await read(slate(true))
+  const holds = ({ files, made }) => [[...files].filter(([, bytes]) => /wombat/i.test(bytes.toString('utf8'))).map(([name]) => name), made.warnings.filter((w) => /wombat|letters/i.test(w)).length]
+  assert.ok(holds(plain)[0].includes('ppt/slides/slide1.xml') && holds(plain)[1] > 0, 'as a note\'s words they are found')
+  assert.deepEqual(holds(drawn), [[], 0])
+  const names = [...drawn.shapes, ...drawn.pictures, ...tags(drawn.slide, P, 'grpSp')].map(nameOf)
+  assert.ok(names.includes('Drawing'), names.join(' | '))
+  assert.ok(names.some((name) => /^Line .* to Drawing$/.test(name)), names.join(' | '))
+})
+
 test('Canva gets the same file', async () => {
   const slate = hardSlate()
   const canva = await canvaFileOf({ userId: 'owner' }, { latestPresentation: async () => null }, slate, 'design', Date.now() + 30000)

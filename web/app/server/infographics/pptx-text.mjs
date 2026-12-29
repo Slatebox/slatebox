@@ -254,6 +254,8 @@ export async function fittedWords(notes, { loose = 1, limits = FIT_LIMITS, pace 
     },
   }
   for (const o of notes) {
+    // (a drawing's note keeps old words that are neither shown nor in the file)
+    if (o?.svgContent || (o?.artwork && !o.image)) continue
     const out = {}
     try {
       if (pace.due()) await pace.rest()

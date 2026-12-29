@@ -128,7 +128,7 @@ export function photoFrom(bytes, { render, size, most = PHOTO_BYTES, book = phot
 
 /** What the person calls a photo's note: its first words, or its file's name. */
 function calledOf(o) {
-  const words = String(o.text ?? '').replace(/\s+/g, ' ').trim()
+  const words = (o.svgContent ? '' : String(o.text ?? '')).replace(/\s+/g, ' ').trim()
   if (words) return `The photo on "${words.length > 40 ? `${words.slice(0, 39).trimEnd()}…` : words}"`
   let file = ''
   try {

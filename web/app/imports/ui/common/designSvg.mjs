@@ -60,7 +60,8 @@ const elementOf = (thing) => {
   const el = thing?.node ?? thing
   return el && typeof el.setAttribute === 'function' ? el : null
 }
-const wordsOf = (node) => layerName(node?.options?.text, node?.options?.image ? 'Photo' : 'Note')
+// (a note given a drawing keeps its old words, which the canvas shows no more: they name nothing)
+const wordsOf = (node) => (node?.options?.svgContent ? 'Drawing' : layerName(node?.options?.text, node?.options?.image ? 'Photo' : 'Note'))
 
 /**
  * Mark the live notes and lines with their names, for the moment of the copy. Returns the function that

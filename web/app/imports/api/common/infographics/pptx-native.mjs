@@ -838,6 +838,9 @@ export function infographicPptxBuilder() {
     let pictureCount = 0
     const nodes = (Array.isArray(slate?.nodes) ? slate.nodes : []).map((n) => n?.options).filter((o) => o && o.id !== undefined && o.id !== null)
     const cs = slate?.options?.containerStyle || {}
+    // A note given a drawing keeps its old words, and the canvas shows them no more: no name or warning says them either.
+    const isDrawing = (o) => Boolean(o.svgContent || (!o.image && (o.artwork || Object.hasOwn(pictures, String(o.id)))))
+    const shownWords = (o) => (isDrawing(o) ? '' : String(o.text ?? ''))
     const drawn = []
     if (cs.backgroundGrain) warnings.add('Paper grain is left out: PowerPoint has no grain.')
     // The background's glows: soft radial shapes under everything.
@@ -877,7 +880,7 @@ export function infographicPptxBuilder() {
       const box = boxOf(o)
       if (!meets(box, frame)) continue
       if (isHidden(o)) continue
-      if (String(o.text ?? '').length > MAX_TEXT) warnings.add(`A note keeps its first ${MAX_TEXT.toLocaleString('en-US')} letters. The rest of its words are left out.`)
+      if (shownWords(o).length > MAX_TEXT) warnings.add(`A note keeps its first ${MAX_TEXT.toLocaleString('en-US')} letters. The rest of its words are left out.`)
       const x = X(box.x)
       const y = Y(box.y)
       const w = Math.max(1, E(box.w))
@@ -888,7 +891,7 @@ export function infographicPptxBuilder() {
       const role = typeof o.sbRole === 'string' ? o.sbRole : ''
       const section = o.sbPart && typeof o.sbPart.section === 'string' ? o.sbPart.section : null
       // The name PowerPoint's Selection pane lists: an infographic part by its role and id, a note by its words.
-      const label = xmlText(role ? `${role} ${o.id}` : String(o.text ?? '').replace(/\s+/g, ' ').trim().slice(0, 60) || `Note ${o.id}`, 120)
+      const label = xmlText(role ? `${role} ${o.id}` : shownWords(o).replace(/\s+/g, ' ').trim().slice(0, 60) || (isDrawing(o) ? 'Drawing' : `Note ${o.id}`), 120)
       const art = Object.hasOwn(pictures, String(o.id)) ? pictures[String(o.id)] : undefined
       const isPicture = Boolean(o.svgContent || o.artwork || o.image || art)
       const isPhoto = Boolean(o.image && !o.svgContent)
@@ -936,7 +939,7 @@ export function infographicPptxBuilder() {
     }
     // The lines: each an open path, its arrowheads and its label, as one group.
     const lineXml = []
-    const named = new Map(nodes.map((o) => [String(o.id), String(o.text ?? '').replace(/\s+/g, ' ').trim().slice(0, 40) || String(o.id)]))
+    const named = new Map(nodes.map((o) => [String(o.id), shownWords(o).replace(/\s+/g, ' ').trim().slice(0, 40) || (isDrawing(o) ? 'Drawing' : String(o.id))]))
     const dashOf = (dash) => (dash === 'dashed' ? 'dash' : dash === 'dotted' ? 'sysDot' : null)
     const triangle = (tip) => {
       const cos = Math.cos(num(tip.angle, 0))

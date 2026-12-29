@@ -497,6 +497,9 @@ test('past one limit for the whole file, in letters or in time, a note keeps its
   assert.equal(said[0], 'The words on "Betriebswerkbauunterbeamte 2" keep their own size and may run past their note: this slate has more text than one file can fit.')
   assert.equal(said.at(-1), 'The words on 2 more notes keep their own size, too.')
   assert.deepEqual(unfittedWarnings([]), [])
+  // a note whose words a drawing took the place of has none to fit: it is neither measured nor named
+  const drawn = await fittedWords(notes.slice(0, 3).map((o) => ({ ...o, svgContent: '<svg/>' })), { limits: { letters: 1, workMs: 1e9, turnMs: 12 } })
+  assert.deepEqual([drawn.fitted, drawn.unfitted], [{}, []])
   // words past what one note holds are said, not dropped in silence
   const { made } = await read(slateOf(note('n', 'word '.repeat(60_001), 0, 0, 400, 300)))
   assert.deepEqual(made.warnings, ['A note keeps its first 300,000 letters. The rest of its words are left out.'])
