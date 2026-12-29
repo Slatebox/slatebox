@@ -19,6 +19,7 @@ import {
 } from '../../api/common/agent-starters.mjs'
 import { agentStarterRun, conversationIntroSlot, conversationOpen, exampleDecision } from '../jotai/atoms'
 import useOnceDrawn from '../common/useOnceDrawn'
+import usePhoneView from '../common/usePhoneView'
 import { CORNER_CARD, CornerDockItem, DOCK_ORDER } from './CanvasCornerDock'
 
 const read = (key) => { try { return localStorage.getItem(key) } catch { return null } }
@@ -113,6 +114,7 @@ export default function AgentStarters({ shareId = null, slate = null, available 
   const user = useTracker(() => { const u = Meteor.user(); return u ? { id: u._id, guest: u.isAnonymous === true } : null }, [])
   const slot = useAtomValue(conversationIntroSlot)
   const setOpen = useSetAtom(conversationOpen)
+  const phoneView = usePhoneView() // (a phone on its side is wider than 600)
   const setRun = useSetAtom(agentStarterRun)
   const decision = useAtomValue(exampleDecision)
   const [shown, setShown] = useState(null)
@@ -152,7 +154,7 @@ export default function AgentStarters({ shareId = null, slate = null, available 
     return () => { for (const act of acts) window.removeEventListener(act, done, { capture: true }) }
   }, [waits, touched, shareId])
 
-  const phone = matches('(max-width: 600px)')
+  const phone = phoneView || matches('(max-width: 600px)')
   const live = listening()
   const place = starterPlace({ conversationOpen: open, minimised })
   const here = shown === shareId

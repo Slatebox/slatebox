@@ -362,3 +362,11 @@ test('a slate this person may not open says why and the way in: an invite link f
   assert.match(canvas, /title: told\.title,\n\s*message: withUnposted\(told\.message, unposted\),/)
   assert.doesNotMatch(canvas, /This slate is not accessible/)
 })
+
+test('a phone is a phone upright and on its side, for every card that stays away from one or has a small form there', () => {
+  for (const card of ['AgentStarters', 'GuestSaveNudge', 'TeammateNudge']) {
+    const page = read(`web/app/imports/ui/components/${card}.jsx`)
+    assert.match(page, /const phoneView = usePhoneView\(\)/, card)
+    assert.match(page, /const phone = phoneView \|\| matches\('\(max-width: 600px\)'\)/, card)
+  }
+})

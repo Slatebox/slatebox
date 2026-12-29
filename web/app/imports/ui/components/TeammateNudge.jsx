@@ -18,6 +18,7 @@ import { TEAMMATE_COPY, TEAMMATE_KEPT_EVENT, TEAMMATE_SEEN_KEY, agentMadeAway, a
 import { growthOn, privacySignal } from '../../api/common/growth.mjs'
 import { SEND_LABEL, canSendLink, sendLink } from '../../api/client/send-link.mjs'
 import useOnceDrawn from '../common/useOnceDrawn'
+import usePhoneView from '../common/usePhoneView'
 import { handsBusy, onHandsOff } from '../../api/client/hands.mjs'
 import { cardSurface } from './cards/BalancedCard'
 import { landedOn } from '../../api/common/landed.mjs'
@@ -69,6 +70,7 @@ export default function TeammateNudge() {
   const openShare = useSetAtom(isShareDialogOpen)
   const open = useAtomValue(conversationOpen)
   const minimised = useAtomValue(conversationMinimised)
+  const phoneView = usePhoneView()
   const [shown, setShown] = useState(false)
   const [away, setAway] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -121,7 +123,7 @@ export default function TeammateNudge() {
     return () => { window.removeEventListener('resize', again); window.removeEventListener(TEAMMATE_KEPT_EVENT, again) }
   }, [])
 
-  const phone = matches('(max-width: 600px)')
+  const phone = phoneView || matches('(max-width: 600px)') // (a phone on its side is wider than 600)
   const covered = (open && !minimised && !matches('(min-width: 1000px)')) || listening()
   const due = !shown && loaded ? teammateReason({
     own: Boolean(user?.id && slate.userId === user.id),

@@ -191,6 +191,14 @@ test('swipeDismisses: far enough and mostly down', () => {
   assert.equal(swipeDismisses(), false)
 })
 
+test('noteInHand: on a phone held sideways the card is as tall as upright, and a note under it is in hand', () => {
+  const box = (top, bottom) => ({ getBoundingClientRect: () => ({ top, bottom, width: 40, height: bottom - top }) })
+  const doc = (bar) => ({ activeElement: null, querySelector: (what) => (what === '[data-corner-dock]' ? box(200, 260) : null), querySelectorAll: () => [bar] })
+  // (the card reaches about 100 px up from the dock's foot at 260; 12 % of 390 would be 47)
+  assert.equal(noteInHand(doc(box(40, 65)), { innerWidth: 844, innerHeight: 390 }), true)
+  assert.equal(noteInHand(doc(box(20, 45)), { innerWidth: 844, innerHeight: 390 }), false)
+})
+
 test('noteInHand: a sheet open, a text box focused, or a selected note near the card\'s place; never the card\'s own email box', async () => {
   assert.equal(NOTE_REACH_PX, 96)
   const page = new JSDOM('<!doctype html><body></body>', { pretendToBeVisual: true }).window

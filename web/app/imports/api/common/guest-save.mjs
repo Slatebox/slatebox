@@ -409,7 +409,8 @@ export function noteInHand(doc = globalThis.document, view = doc?.defaultView) {
     const bars = [...(doc?.querySelectorAll?.(NOTE_BAR_SELECTOR) ?? [])]
     if (!bars.length) return false
     const dock = doc.querySelector?.('[data-corner-dock]')?.getBoundingClientRect?.()
-    const height = Number(view?.innerHeight) || 0
+    // (its share is of a screen held upright: on its side the card is as tall, the screen half as high)
+    const height = Math.max(Number(view?.innerHeight) || 0, Number(view?.innerWidth) || 0)
     // where the card would be is not known: out of its way
     if (!dock || !height || !(dock.bottom > 0)) return true
     const top = dock.bottom - height * PHONE_CARD_MAX_SHARE

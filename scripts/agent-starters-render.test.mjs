@@ -53,3 +53,24 @@ for (const listening of [false, true]) test(`the starters come on a guest's fill
     assert.ok(document.querySelector('[data-agent-starters="chip"]'), 'the card is there')
   } finally { await act(async () => root.unmount()); host.remove() } // (it looks again by an interval)
 })
+
+test('never on a phone, held upright or on its side; on a small window with a mouse they come', async () => {
+  const was = { matchMedia: win.matchMedia, width: win.innerWidth, height: win.innerHeight }
+  const comes = async ([width, height], coarse) => {
+    localStorage.clear()
+    const holds = (query) => /coarse/.test(query) ? coarse : /max-width: (\d+)px/.test(query) ? width <= Number(/max-width: (\d+)px/.exec(query)[1]) : width >= Number(/min-width: (\d+)px/.exec(query)?.[1] ?? Infinity)
+    Object.assign(win, { innerWidth: width, innerHeight: height, matchMedia: (query) => ({ ...was.matchMedia(query), matches: holds(query) }) })
+    globalThis.matchMedia = win.matchMedia
+    const host = document.body.appendChild(document.createElement('div')), root = createRoot(host)
+    try {
+      await act(async () => { root.render(h(Provider, { store: createStore() }, h(AgentStarters, { shareId: 'share1', slate, available: true }))) })
+      await act(async () => { win.dispatchEvent(new win.Event('resize')) })
+      return Boolean(document.querySelector('[data-agent-starters]'))
+    } finally { await act(async () => root.unmount()); host.remove() }
+  }
+  try {
+    for (const size of [[390, 844], [844, 390], [667, 375]]) assert.equal(await comes(size, true), false, `a phone, ${size}`)
+    assert.equal(await comes([844, 390], false), true, 'a low window with a mouse')
+    assert.equal(await comes([820, 1180], true), true, 'a tablet')
+  } finally { Object.assign(win, { innerWidth: was.width, innerHeight: was.height, matchMedia: was.matchMedia }); globalThis.matchMedia = was.matchMedia; win.dispatchEvent(new win.Event('resize')) }
+})

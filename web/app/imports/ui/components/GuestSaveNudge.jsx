@@ -319,7 +319,7 @@ export default function GuestSaveNudge() {
     }
   }, [])
 
-  const phone = matches('(max-width: 600px)')
+  const phone = phoneView || matches('(max-width: 600px)') // (a phone on its side is wider than 600)
   const screen = phone ? 'phone' : 'wide'
   // on a phone the card steps aside while a note is in hand where it would lie (a selected note near it, the text sheet,
   // the keyboard up): never over the note being changed
