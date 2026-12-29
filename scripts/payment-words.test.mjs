@@ -246,6 +246,8 @@ test('every other place with the sentence is one where Stripe has said no, or wh
     'web/app/server/metering/unmade-limit.mjs': 4,
     // a finished preview nobody came to look at: what it held went back when its wait was over (nothing-made-ceilings.test.mjs)
     'web/app/server/methods/canvas-conversation.js': 1,
+    // read, not said: how Ask Slatebox knows that words it was handed already tell what was not charged, so it never says it twice
+    'web/app/imports/api/common/chat-words.mjs': 2,
   }
   const said = {}
   const root = new URL('../', import.meta.url)

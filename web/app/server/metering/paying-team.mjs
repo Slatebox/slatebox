@@ -46,7 +46,7 @@ export function asPayer(user, orgId) {
   return (orgId && asMemberOf(user, orgId)) || { ...user, orgId: null, isOrgOwner: false }
 }
 
-/** The teams a person's Business seat is looked for in, in order: the paying one, the page's, then as they joined them. */
+/** The teams in which a Business seat of the person is looked for, in order: the paying one, the one of the page, then as they joined them. */
 export function seatTeams(user, { orgId = null, here = null } = {}) {
   const joined = activeMemberships(user)
     .map((one, at) => ({ orgId: one.orgId, at, joined: one.joinedAt ? new Date(one.joinedAt).getTime() || 0 : 0 }))
