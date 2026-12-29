@@ -491,6 +491,9 @@ export function diagramPlans(model, { existingIds = [], existingConnectorIds = [
 // along that side's outward normal, its handles 0.12 + 0.55 x curviness (0.3, the default) of the span, at
 // least 20 (slateboxjs svg.connectable geometry). sideRoutes samples the same curve.
 const FRAME_MOST = 5000 // a frame is drawn no wider or higher
+/** How far a drawing has to be made smaller to be seen whole on a laptop's screen (1440 by 835 of it is canvas). */
+const shownAt = ({ width, height }) => Math.max(width / 1440, height / 835)
+const BOXES = 3 // boxes over each other, in what faultsOf counts
 const SIDE_ROUTE_MARGIN = 8
 const SIDE_ROUTE_LEAST = 5 // when no side is clear by that much
 const SIDE_WORK = 4 // a note held against a curve, in checks of a straight line
@@ -534,13 +537,19 @@ function clearestLayout(drawing, diagram, frameOf, budget) {
   const look = (layout) => {
     // Room is worth a line off a note or a label, or two boxes apart, less so two lines drawn as one: a drawing much larger is not clearer.
     const [times, more] = usual && usual.all > usual.pairs ? [1.5, 600] : [1.25, 250]
-    if (usual && ['width', 'height'].some((side) => layout[side] > Math.max(usual.layout[side] * times, usual.layout[side] + more))) return
+    // (whole frames beside one filled in rows: a long row is low, so what counts is how large each shows on a screen)
+    const larger = layout.whole && !usual?.layout.whole
+      ? usual && shownAt(layout) > shownAt(usual.layout) * times
+      : usual && ['width', 'height'].some((side) => layout[side] > Math.max(usual.layout[side] * times, usual.layout[side] + more))
+    if (larger) return
     for (const careful of usual ? [true] : [false, true]) {
       if (careful && best === usual && layout === usual.layout && !usual.sides.size && !usual.pairs) continue // no line to route
       const one = careful ? judged(layout, true) : judged(layout, false, asUsual.sides)
       usual ??= one
       const better = !best || one.all < best.all || (one.all === best.all && one.area < best.area)
-      if (better && one.faults.every((n, kind) => n <= usual.faults[kind])) best = one
+      // (a frame cut off at its limit, with notes outside it, is worth more of another kind: fewer in all is enough)
+      const mends = one.faults[BOXES] < usual.faults[BOXES] && one.all < usual.all
+      if (better && (mends || one.faults.every((n, kind) => n <= usual.faults[kind]))) best = one
       if (!best.all) return
     }
   }

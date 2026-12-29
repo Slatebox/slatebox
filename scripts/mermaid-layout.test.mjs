@@ -560,3 +560,120 @@ test('the few of 120,000 random flowcharts that still have a fault', () => {
   const now = NOT_CLEAR.map(([seed, k]) => [seed, k, problems(draw(flowcharts(mulberry32(seed))[k])).length])
   assert.deepEqual(now, NOT_CLEAR)
 })
+
+// ─── A frame is as large as the engine's largest note, 5,000 by 5,000 ───
+const framesHold = (drawing) => {
+  for (const frame of [...drawing.boxes.values()].filter((box) => box.frame)) assert.ok(frame.width <= 5000 && frame.height <= 5000, `a frame of ${frame.width} by ${frame.height}`)
+  assert.deepEqual(problems(drawing).filter((words) => /^"[^]*" overlap$/.test(words)), [])
+}
+
+// Twelve parts of one package and ten lines, from a real architecture page: once the lines between them were given room the
+// frame no longer fitted, and its parts went into one row of 4,855 by 214 with 28 lines through them.
+test('a frame keeps its layers while its lines are given room: twelve parts are clear, not one long row', () => {
+  const parts = ['["+5 more folders"]', '["Shared core data<br>Shared agent and agent collections"]', '["Presentation view layers<br>Presentation art composition and export"]', '("Library slates<br>Canvas slate templates for meetings")', '["Vendor icons<br>Vendor icons legends and services"]', '[/"Architecture<br>Architecture element styling and evidence"/]', '("Rooms<br>Room activity layout and limits")', '("Diagram export<br>Export diagrams to drawing formats")', '("Markdown<br>Board and outline markdown rendering")', '["Billing<br>Payment routes and top-ups"]', '["Security<br>Security model sources and views"]', '("Library decks<br>Library deck templates and kits")']
+  const lines = [[1, 'uses', 0], [1, 'uses', 4], [1, 'calls', 5], [2, 'reads and writes', 1], [2, 'uses', 6], [3, 'calls', 5], [6, 'reads and writes', 1], [8, 'reads and writes', 1], [10, 'calls', 5], [11, 'calls', 5]]
+  const drawing = clean('the shared core', `flowchart LR\n  subgraph core["Shared core API"]\n${parts.map((shape, k) => `    p${k}${shape}`).join('\n')}\n  end\n${lines.map(([a, label, b]) => `  p${a} -->|"${label}"| p${b}`).join('\n')}`)
+  framesHold(drawing)
+  assert.ok(drawing.drawn.bounds.width < 4000, `${drawing.drawn.bounds.width} wide`)
+})
+
+// Small charts with frames in frames, long titles, other writings, lines to frames and lines both ways.
+function framed(random) {
+  const int = (a, b) => a + Math.floor(random() * (b - a + 1))
+  const pick = (list) => list[int(0, list.length - 1)]
+  const ids = Array.from({ length: int(3, 16) }, (_, k) => `n${k}`)
+  const out = [`flowchart ${pick(['TD', 'LR', 'RL', 'BT'])}`, ...ids.map((id) => `  ${id}["${pick(['Pay', 'Order received', 'Check the address with the customer', '在庫を確認する', 'Freigabe durch die Teamleitung'])} ${id}"]`)]
+  const left = [...ids]
+  const frames = []
+  const frame = (deep) => {
+    frames.push(`f${frames.length}`)
+    out.push(`  subgraph ${frames.at(-1)}["${pick(['Phase', 'What happens before the order is sent to the customer', '倉庫', 'Team'])} ${frames.length}"]`)
+    if (!int(0, 2)) out.push(`  direction ${pick(['TD', 'LR', 'RL', 'BT'])}`)
+    out.push(...left.splice(0, int(1, 6)).map((id) => `  ${id}`))
+    if (deep < 3 && left.length && !int(0, 2)) frame(deep + 1)
+    out.push('  end')
+  }
+  for (let k = int(1, 4); k > 0 && left.length; k -= 1) frame(1)
+  const labels = pick([0, 0.4, 1])
+  for (let k = int(ids.length - 1, ids.length * 2); k > 0; k -= 1) {
+    const among = int(0, 7) ? ids : [...ids, ...frames]
+    const [a, b] = [pick(among), pick(among)]
+    if (a === b) continue
+    out.push(`  ${a} -->${random() < labels ? `|"${pick(['yes', 'approved by the board of directors', '返品'])}"|` : ''} ${b}`)
+    if (!int(0, 4)) out.push(`  ${b} --> ${a}`)
+  }
+  return out.join('\n')
+}
+test('a chart of three to sixteen notes is always drawn: 600 with frames in frames, none refused, every frame holds its notes', seeded(5, (random) => {
+  const refused = []
+  for (let k = 0; k < 600; k += 1) {
+    const text = framed(random)
+    try { framesHold(draw(text)) } catch (error) { refused.push(`${error.message}\n${text}`) }
+  }
+  assert.deepEqual(refused.map((words) => words.split('\n')[0]), [], refused[0])
+}))
+
+// (one frame of this drawing is as wide as a frame can be: laid out with whole frames it had lines through notes)
+test('a drawing that is clear stays, also with a frame at its limit', () => {
+  clean('eleven steps in four frames', `flowchart TD
+  subgraph f0["Review and approve the request before it goes out"]
+    n0["Phase two"]
+    n1["Review and approve the request before it goes out"]
+    n2["Phase two"]
+  end
+  subgraph f1["Phase two"]
+    n3["Billing"]
+    n4("n4")
+  end
+  subgraph f2["Review and approve the request before it goes out"]
+    direction RL
+    n5["n5"]
+    subgraph f3["Phase two"]
+      direction TB
+      n6["n6"]
+      n7["n7"]
+    end
+  end
+  n8("n8")
+  n9["n9"]
+  n10["Billing"]
+  n4 -->|"asks for a review"| n4
+  n10 -->|"asks for a review"| n9
+  n9 --> n10
+  n0 -->|"asks for a review"| n3
+  n3 -->|"yes"| n0
+  n10 -->|"asks for a review"| n3
+  n5 -->|"no"| n6
+  n6 -->|"sends back with notes"| n5
+  n10 --> n3
+  n1 -->|"sends back with notes"| n4
+  n4 -->|"yes"| n1
+  n6 -->|"sends back with notes"| n10
+  n0 -->|"asks for a review"| n8
+  n3 -->|"sends back with notes"| n5
+  n5 -->|"no"| n3
+  n7 -->|"sends back with notes"| n3
+  n10 -->|"asks for a review"| n3
+  n4 -->|"no"| n0
+  n0 -->|"no"| n3
+  n2 -->|"yes"| n4
+  n4 -->|"asks for a review"| n2
+  n0 --> n9
+  n7 -->|"no"| n0
+  n0 -->|"sends back with notes"| n6
+  n1 --> n2`)
+})
+
+test('a frame leaves room for the frames around it: sixty notes with no lines, three frames deep', () => {
+  for (const direction of ['TD', 'LR']) {
+    const notes = Array.from({ length: 60 }, (_, k) => `  n${k}["Check the address ${k}"]`).join('\n')
+    const drawing = draw(`flowchart ${direction}\nsubgraph a["Company"]\nsubgraph b["Department"]\nsubgraph c["Team"]\n${notes}\nend\nend\nend`)
+    framesHold(drawing)
+    assert.equal(drawing.boxes.size, 63)
+  }
+})
+
+test('a subgraph that really holds too much is refused by its name, with what to do', () => {
+  const notes = Array.from({ length: 900 }, (_, k) => `  n${k}["Check the address with the customer ${k}"]`).join('\n')
+  assert.throws(() => draw(`flowchart TD\nsubgraph a["All orders"]\n${notes}\nend`), /The subgraph "All orders" holds more than fits in one frame \(5,000 by 5,000 on the slate\)\. Split it into smaller subgraphs\./)
+})

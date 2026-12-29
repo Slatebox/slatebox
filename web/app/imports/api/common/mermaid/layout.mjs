@@ -12,10 +12,11 @@
 //   - then the whole drawing is checked as the canvas will draw it, and a note (or frame) that a
 //     line or a label still runs into is moved aside in its own layer, its neighbours with it,
 //     until nothing is in the way (a bounded number of rounds).
-// A frame never grows past the engine's largest note: a frame too long for its layers is filled
-// in rows in reading order instead, and when even that cannot fit, the import is refused with the
-// frame's name. No recursion over notes or lines (only over frames, at most MERMAID_LIMITS.depth
-// deep).
+// A frame never grows past the engine's largest note, nor past what the frames around it can hold: one too long
+// for its layers from the start is filled in rows in reading order instead, and when even that cannot fit, the
+// import is refused with the frame's name. Where making room for lines would outgrow a frame that fitted, the diagram
+// is laid out once more with its frames whole: what overfills one is taken back, and room is made elsewhere.
+// No recursion over notes or lines (only over frames, at most MERMAID_LIMITS.depth deep).
 import { tooLarge } from './parse.mjs'
 
 const GAP_MAIN = 90 // between layers
@@ -23,8 +24,8 @@ const GAP_CROSS = 48 // between notes in a layer
 const PAD = 28 // inside a frame
 const PAD_TOP = 58 // inside a frame, under its title
 const FRAME_MAX = 5000 // the engine's largest note, so the largest frame
-const INNER_MAX_WIDTH = FRAME_MAX - PAD * 2
-const INNER_MAX_HEIGHT = FRAME_MAX - PAD - PAD_TOP
+/** The most a frame's notes may take, `depth` frames deep: each frame around them needs its own edges and title. */
+const innerMost = (depth) => ({ width: FRAME_MAX - depth * PAD * 2, height: FRAME_MAX - depth * (PAD + PAD_TOP) })
 const ROW_MAX = 4900 // a layer wider than this (notes side by side with no lines) wraps into rows
 const CLEAR = 14 // how far a line keeps from a note it does not join
 const LABEL_CLEAR = 10 // how far a label keeps from a note
@@ -47,7 +48,8 @@ export function spend(budget, work) {
   budget.clearing = all
 }
 // Other ways to lay a diagram out, tried while its drawing has a fault (layoutWays). room: how much further apart
-// notes start in a layer. free: a label takes a place that is free, not just the next one.
+// notes start in a layer. free: a label takes a place that is free, not just the next one. whole: a frame that fitted
+// keeps its layers, and never grows past its room.
 const FIRST_WAY = { room: 0, free: false }
 const OTHER_WAYS = [{ room: 0, free: true }, { room: 40, free: true }, { room: 90, free: true }, { room: 160, free: true }]
 const TOP = Symbol('top')
@@ -122,7 +124,7 @@ export function noteSize(text, shape = 'rectangle', letters = 20) {
  * nodes: [{id, width, height, order}], edges: [{from, to, label}], groups: [{id, title, members:
  * [ids of nodes and groups], direction, order}], direction: TB|BT|LR|RL.
  * Returns {nodes: Map id -> {x, y}, groups: Map id -> {x, y, width, height}, width, height,
- * labelAt: Map edge index -> place along the line for a label moved off the middle}
+ * labelAt: Map edge index -> place along the line for a label moved off the middle, whole: whether its frames were kept whole}
  * (top-left corners).
  * lowest: a plan's lowest place for a note (from the drawing's top edge): one that goes further down is refused once it is
  * first measured, before anything is moved aside.
@@ -135,22 +137,34 @@ export function layoutDiagram(diagram) {
  * the clearest round on the way to it, then roomier ones, while there is work left to spend. budget.work: what was
  * spent, the caller's own work on each way included. Throws SPENT when looking for a clearer one has cost too much. */
 export function* layoutWays(diagram, budget = { work: 0 }) {
-  const usual = layOut(diagram, FIRST_WAY, budget, WORK)
+  let usual
+  try { usual = layOut(diagram, FIRST_WAY, budget, WORK) } catch (error) {
+    if (!error.outgrown) throw error
+  }
+  usual ??= layOut(diagram, { ...FIRST_WAY, whole: true }, budget, WORK)
   yield usual.last
   const clearest = usual.clearest()
   if (clearest !== usual.last) yield clearest
-  for (const way of OTHER_WAYS) {
-    if (budget.work >= MORE_WORK) return
-    let other
-    try { other = layOut(diagram, way, budget, MORE_WORK) } catch (error) {
-      if (error === SPENT) throw error
-      continue // a roomier way may not fit; the usual one did
+  yield* others(OTHER_WAYS, MORE_WORK)
+  // (a frame lost its layers on the way: the same with every frame whole, on a budget of its own)
+  if (usual.outgrown && (budget.clearing ?? 0) < (budget.most ?? CLEARING) / 2) {
+    yield* others([FIRST_WAY, ...OTHER_WAYS].map((way) => ({ ...way, whole: true })), budget.work + MORE_WORK)
+  }
+
+  function* others(ways, most) {
+    for (const way of ways) {
+      if (budget.work >= most) return
+      let other
+      try { other = layOut(diagram, way, budget, most) } catch (error) {
+        if (error === SPENT) throw error
+        continue // a roomier way may not fit; the usual one did
+      }
+      yield other.clearest()
     }
-    yield other.clearest()
   }
 }
 
-function layOut({ nodes, edges, groups: given = [], direction = 'TB', lowest = Infinity }, { room, free }, budget, most) {
+function layOut({ nodes, edges, groups: given = [], direction = 'TB', lowest = Infinity }, { room, free, whole = false }, budget, most) {
   const gapCross = GAP_CROSS + room
   const labelled = once(labelSize)
   const titled = once(titleSize)
@@ -212,7 +226,7 @@ function layOut({ nodes, edges, groups: given = [], direction = 'TB', lowest = I
     const block = {
       id: blockId, key: keyOf(blockId), members, dir, horizontal, flip: dir === 'BT' || dir === 'RL',
       framed: blockId !== undefined, layers: [], cross: new Map(), gaps: [], extraGap: [], rows: false,
-      lines: [], lanes: new Map(), shift: 0,
+      lines: [], lanes: new Map(), shift: 0, still: false,
     }
     blocks.set(block.key, block)
     for (const member of members) {
@@ -280,11 +294,12 @@ function layOut({ nodes, edges, groups: given = [], direction = 'TB', lowest = I
   // Innermost blocks first, so a frame's size is known before its parent is measured.
   const depthOf = (block) => (block.id === undefined ? 0 : chainOf(block.id).length)
   const innermostFirst = [...blockList].sort((a, b) => depthOf(b) - depthOf(a))
+  for (const block of blockList) if (block.framed) block.most = innerMost(depthOf(block))
 
   // ─── Measure: positions inside each block, frame sizes, then absolute boxes ──────────────
   // Pack each layer (once its members' sizes are known), wrapping a layer too wide for a row.
   function pack(block) {
-    const rowMax = block.framed ? Math.min(ROW_MAX, block.horizontal ? INNER_MAX_HEIGHT : INNER_MAX_WIDTH) : ROW_MAX
+    const rowMax = block.framed ? Math.min(ROW_MAX, block.horizontal ? block.most.height : block.most.width) : ROW_MAX
     // A layer keeps every member that has a line on one row. Members with no lines that do not
     // fit beside them wait for rows of their own after the last layer, where no line crosses.
     const joined = new Set(block.chained.flat())
@@ -429,7 +444,7 @@ function layOut({ nodes, edges, groups: given = [], direction = 'TB', lowest = I
     let widthUsed = 0
     for (const id of block.members) {
       const { width, height } = sizeOf(id)
-      if (x > 0 && x + width > INNER_MAX_WIDTH) {
+      if (x > 0 && x + width > block.most.width) {
         y += rowHeight + gapCross
         x = 0
         rowHeight = 0
@@ -439,25 +454,32 @@ function layOut({ nodes, edges, groups: given = [], direction = 'TB', lowest = I
       widthUsed = Math.max(widthUsed, x - gapCross)
       rowHeight = Math.max(rowHeight, height)
     }
-    const heightUsed = y + rowHeight
-    if (widthUsed > INNER_MAX_WIDTH || heightUsed > INNER_MAX_HEIGHT) {
-      const group = groupById.get(block.id)
-      const name = `${group?.title ?? ''}`.trim() || `${block.id}`
-      throw tooLarge(
-        `The subgraph "${name}" holds more than fits in one frame (${FRAME_MAX.toLocaleString('en-US')} by ${FRAME_MAX.toLocaleString('en-US')} on the slate). Split it into smaller subgraphs.`
-      )
-    }
-    return { at, width: widthUsed, height: heightUsed }
+    return { at, width: widthUsed, height: y + rowHeight }
   }
 
-  function measure() {
+  const tooFull = (block) => {
+    const name = `${groupById.get(block.id)?.title ?? ''}`.trim() || `${block.id}`
+    const most = FRAME_MAX.toLocaleString('en-US')
+    return tooLarge(`The subgraph "${name}" holds more than fits in one frame (${most} by ${most} on the slate). Split it into smaller subgraphs.`)
+  }
+
+  let outgrown = false // whether a frame that fitted at first no longer did
+  // first: how the drawing starts. After that a whole frame may only grow within its room: { full: the block that would not fit any more }.
+  function measure(first = false) {
     frameSize = new Map()
     const inner = new Map()
     for (const block of innermostFirst) {
       let laid = block.rows ? rowsOf(block) : measureBlock(block)
-      if (block.framed && !block.rows && (laid.width > INNER_MAX_WIDTH || laid.height > INNER_MAX_HEIGHT)) {
-        block.rows = true
-        laid = rowsOf(block)
+      if (!first && block.framed && laid.width + block.shift > block.most.width) outgrown = true
+      const full = () => block.framed && (laid.width + (whole ? block.shift : 0) > block.most.width || laid.height > block.most.height)
+      if (full()) {
+        outgrown ||= !first
+        if (whole && !first) return { full: block }
+        if (!block.rows) {
+          block.rows = true
+          laid = rowsOf(block)
+        }
+        if (full()) throw Object.assign(tooFull(block), { outgrown })
       }
       inner.set(block.key, laid)
       if (block.framed) {
@@ -601,7 +623,7 @@ function layOut({ nodes, edges, groups: given = [], direction = 'TB', lowest = I
   /** Move `id` aside in its own layer, with the members beyond it on that side. */
   function push(id, side, amount) {
     const block = blockOf.get(id)
-    if (!block || block.rows) return false
+    if (!block || block.rows || block.still) return false
     const layer = block.layers.find((l) => l.includes(id))
     if (!layer) return false
     const k = layer.indexOf(id)
@@ -656,7 +678,7 @@ function layOut({ nodes, edges, groups: given = [], direction = 'TB', lowest = I
   const repeats = new Map()
   const sideOf = new Map()
   const swapped = new Set()
-  let drawn = measure()
+  let drawn = measure(true)
   checkHeight()
   let best = null // the clearest round so far
   for (let round = 0; round < ROUNDS && budget.work < most; round += 1) {
@@ -664,6 +686,7 @@ function layOut({ nodes, edges, groups: given = [], direction = 'TB', lowest = I
     if (!best || found.length < best.left) best = { left: found.length, drawn, places: drawnLines.map((line) => line.at) }
     if (!found.length) break
     const moved = new Set()
+    const before = new Map(blockList.filter((block) => whole && block.framed && !block.still).map((block) => [block, { cross: new Map(block.cross), layers: block.layers.map((layer) => [...layer]), extraGap: [...block.extraGap], shift: block.shift }]))
     for (const problem of found) {
       // A label in the way slides along its own line first; notes move only when that fails.
       if ((problem.kind === 'label' || problem.kind === 'labels' || problem.kind === 'own-label') && !moved.has(`label:${problem.line.index}`)) {
@@ -681,7 +704,7 @@ function layOut({ nodes, edges, groups: given = [], direction = 'TB', lowest = I
         const b = problem.line.to
         let block = blockOf.get(a)
         while (block && memberIn(block, b) === undefined) block = blockOf.get(block.id)
-        if (!block || block.rows) continue
+        if (!block || block.rows || block.still) continue
         const ia = block.layers.findIndex((l) => l.includes(memberIn(block, a)))
         const ib = block.layers.findIndex((l) => l.includes(memberIn(block, b)))
         if (ia < 0 || ib < 0 || ia === ib) continue
@@ -694,7 +717,7 @@ function layOut({ nodes, edges, groups: given = [], direction = 'TB', lowest = I
       if (problem.kind === 'title') {
         // A line into a frame across its title: move the frame's contents right of the title.
         const block = blocks.get(problem.id)
-        if (!block || moved.has(`title:${problem.id}`)) continue
+        if (!block || block.still || moved.has(`title:${problem.id}`)) continue
         moved.add(`title:${problem.id}`)
         // First time: the contents start right of the title, so a line from above passes beside
         // it. After that, a little more each time.
@@ -708,7 +731,7 @@ function layOut({ nodes, edges, groups: given = [], direction = 'TB', lowest = I
         const b = problem.line.to
         let block = blockOf.get(a)
         while (block && memberIn(block, b) === undefined) block = blockOf.get(block.id)
-        if (!block || block.rows) continue
+        if (!block || block.rows || block.still) continue
         const ia = block.layers.findIndex((l) => l.includes(memberIn(block, a)))
         const ib = block.layers.findIndex((l) => l.includes(memberIn(block, b)))
         if (ia < 0 || ib < 0 || ia === ib) continue
@@ -720,7 +743,7 @@ function layOut({ nodes, edges, groups: given = [], direction = 'TB', lowest = I
       }
       if (moved.has(problem.id)) continue
       const block = blockOf.get(problem.id)
-      if (!block || block.rows) continue
+      if (!block || block.rows || block.still) continue
       const box = drawn.boxes.get(problem.id)
       // The same thing in the way of the same line again: moving it aside along the layer did
       // not clear it, so it changes places with the line's end beside it in the layer instead.
@@ -801,17 +824,23 @@ function layOut({ nodes, edges, groups: given = [], direction = 'TB', lowest = I
       }
     }
     drawn = measure()
+    while (drawn.full) {
+      // This frame is as large as it can be: it and what is in it go back to where they were, and stay.
+      const within = descendantsOf.get(drawn.full.id)
+      for (const block of blockList) if (block === drawn.full || within.has(block.id)) Object.assign(block, before.get(block), { still: true })
+      drawn = measure()
+    }
   }
   checkHeight()
 
   // Where each line's label sits, by the line's place in `edges`, when not the middle.
   const laid = (from, places) => ({
-    nodes: from.nodes, groups: from.groups, width: from.width, height: from.height,
+    nodes: from.nodes, groups: from.groups, width: from.width, height: from.height, whole,
     labelAt: new Map(drawnLines.map((l, k) => [l, places[k]]).filter(([l, at]) => l.label && at !== 0.5).map(([l, at]) => [l.index, at])),
   })
   const last = laid(drawn, drawnLines.map((line) => line.at))
   counted = true
-  return { last, clearest: () => (best && best.left < findProblems(drawn).length ? laid(best.drawn, best.places) : last) }
+  return { last, outgrown, clearest: () => (best && best.left < findProblems(drawn).length ? laid(best.drawn, best.places) : last) }
 }
 
 // ─── Mind maps ─────────────────────────────────────────────────────────────────────────
