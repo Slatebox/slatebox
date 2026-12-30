@@ -128,11 +128,14 @@ test('the wiring: the canvas draws the learner\'s view, their moves go to learn.
   for (const marker of ['data-check-submit', 'data-check-again', 'data-check-next', 'data-check-prev', 'onClick={check.submit}', 'onClick={check.again}']) assert.ok(strip.includes(marker), marker)
   const canvas = ui('pages/Canvas.jsx')
   assert.match(canvas, /const checkOptions = \{ shareId: id, enabled: Boolean\(workshopSlate && !asEmbed\), engine: getCheckEngine,[^\n]*\s*(?:\/\/[^\n]*\s*)?onSubmitted: \(\) => \{\s*setChecksAnswered\(\(n\) => n \+ 1\)\s*if \(!checkCopy\.current/)
-  assert.match(canvas, /const checkTaking = useComponentTaking\(\{ \.\.\.checkOptions, learnStepKind: learnMode\.place\?\.step\.kind \?\? null, passMark: learnMode\.place\?\.step\.passMark \?\? null \}\)/)
-  assert.match(canvas, /check: checkTaking\.check,/)
+  assert.match(canvas, /const checkTaking = useComponentTaking\(\{ \.\.\.checkOptions, boardId: checkBoard, learnStepKind: learnMode\.place\?\.step\.kind \?\? null, passMark: learnMode\.place\?\.step\.passMark \?\? null \}\)/)
+  // Restated (deleting a board, 2026-12-30): a course's step asks the first board still on its slate, 'main' until that is deleted
+  assert.match(canvas, /const checkBoard = firstGone && learnMode\.projectId \? furtherIds\[0\] : 'main'/)
+  assert.match(canvas, /check: checkBoard === 'main' \? checkTaking\.check : null,/)
+  assert.match(canvas, /const checkOn = \(slot\) => \(checkBoard !== 'main' && boardIds\[slot\] === checkBoard \? checkTaking : furtherChecks\[slot - 1\]\)\.check/)
   // every further board is handed its own quiz, none in a course (its step is the slate's first board)
   assert.match(canvas, /const furtherChecks = useFurtherChecks\(boardIds, \{ \.\.\.checkOptions, enabled: checkOptions\.enabled && !learnMode\.projectId \}\)/)
-  for (let slot = 1; slot < 8; slot += 1) assert.ok(canvas.includes(`useWorkshopOnCanvas({ ...boardOptions(boardIds[${slot}]), check: furtherChecks[${slot - 1}].check })`), `board ${slot + 1}`)
+  for (let slot = 1; slot < 8; slot += 1) assert.ok(canvas.includes(`useWorkshopOnCanvas({ ...boardOptions(boardIds[${slot}]), check: checkOn(${slot}) })`), `board ${slot + 1}`)
   assert.match(canvas, /<LearnBar shareId=\{slate\.current\.shareId \?\? id\} mode=\{learnMode\} check=\{checkTaking\}/)
   // Restated (first load, 2026-12-06): the strip loads when a check is taken (CheckBar is null until then), still
   // outside a course step only.
