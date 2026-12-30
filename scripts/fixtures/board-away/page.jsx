@@ -33,7 +33,7 @@ const put = (write) => {
 const tell = () => { for (const id of ['main', 'b2']) { const board = slateBoards(slate).find((one) => one.id === id); set(boardRecordId('s1', id), board && { model: board.model, revision: board.revision, canEdit: true, origin: board.origin }) } }
 const after = () => ({ nativeConversationRevision: 1, name: 'Retros', boardIds: slateBoards(slate).map(({ id }) => id) })
 Object.assign(answers, {
-  state: () => ({ boards: slateBoards(slate).map(({ id }) => id) }),
+  state: () => ({ boards: slateBoards(slate).map(({ id }) => ({ id })) }),
   'boards.mayDelete': async () => Object.fromEntries(slateBoards(slate).map(({ id }) => [id, no])),
   'boards.delete': async (_, id, sure) => {
     const { title, cards } = slateBoards(slate).find((one) => one.id === id).model.workshop
