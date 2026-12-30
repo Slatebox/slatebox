@@ -22,6 +22,7 @@ import { isPhoneView } from '../../../api/common/workshop-phone-view.mjs'
 import { loadSlateInSlices } from '../../../api/client/slate-load-slices.mjs'
 import { followWebLink } from '../../../api/common/web-link.mjs'
 import { browserPause, runInSlices } from '../../../api/client/boot-slices.mjs'
+import { over } from '../../../api/client/canvas-reserve.mjs'
 
 const UNSEEN = { position: 'absolute', width: '1px', height: '1px', p: 0, m: '-1px', overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap', border: 0 }
 
@@ -133,7 +134,7 @@ export default function LibraryLiveSlate({ itemId, content, title = '', height =
       // in the full view the zoom control stands on the canvas: the whole slate ends above it (on a phone it is a slim
       // column at the right edge), here and when somebody presses its Fit
       const wholeAbove = (nodes) => {
-        const control = canvas.querySelector('.slatebox-zoom-slider:not([data-compact])')?.getBoundingClientRect()
+        const control = canvas.querySelector(`${over('zoom')}:not([data-compact])`)?.getBoundingClientRect()
         const foot = control?.height ? host.getBoundingClientRect().bottom - control.top + 8 : 0
         if (foot <= 0) return null
         const notes = placesOf(nodes)
