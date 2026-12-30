@@ -20,7 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Fixed
+## [2.95.0] - 2026-12-30
+
+### Highlights
+
+#### Fixed
 
 - **The pull request Slatebox keeps open stays one you can merge.** When your default branch took in files Slatebox wrote, or the last
   pull request was squashed and its branch kept, Sync to GitHub and Living architecture now bring the default branch in first, with an
@@ -33,9 +37,14 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Sheet-backed live board and Design doc to diagram can be set up.** A file picked from Google Drive wasn't taken, so neither
   could be turned on. It is now, and it stands there by its name, also when you come back and in the recipe's settings.
 
-### Security
+#### Security
 
 - Security fixes: update as soon as you can.
+
+### Fixed
+
+- **recipes:** setting up Living architecture goes on past Sync to GitHub ([fafdb23d](https://github.com/Slatebox/slatebox/commit/fafdb23d5dc6aa84cb15f7b852e4ff225f008074))
+- **recipes:** files picked from Google Drive are kept as each recipe asks for them ([aa603674](https://github.com/Slatebox/slatebox/commit/aa6036747e6cbc96923948b06fe957cf4dd5b9a3))
 
 ## [2.94.0] - 2026-12-30
 
@@ -8834,7 +8843,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.94.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.95.0...HEAD
+[2.95.0]: https://github.com/Slatebox/slatebox/compare/v2.94.0...v2.95.0
 [2.94.0]: https://github.com/Slatebox/slatebox/compare/v2.93.0...v2.94.0
 [2.93.0]: https://github.com/Slatebox/slatebox/compare/v2.92.0...v2.93.0
 [2.92.0]: https://github.com/Slatebox/slatebox/compare/v2.91.0...v2.92.0

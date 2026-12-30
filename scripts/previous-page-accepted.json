@@ -1,6 +1,1 @@
-{
-  "organizationSettings.getByQuery": {
-    "release": "2.94.0",
-    "why": "Takes one thing more, the team the page shows (page, undefined or null when left out). A page of the release before sends its query alone and gets the team it has open, as before."
-  }
-}
+{}
