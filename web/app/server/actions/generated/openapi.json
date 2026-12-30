@@ -93138,13 +93138,6 @@
                             ],
                             "description": "Card size."
                           },
-                          "size": {
-                            "enum": [
-                              "small",
-                              "wide"
-                            ],
-                            "description": "A 2 by 2 or a hiring plan: how much room it takes."
-                          },
                           "lane": {
                             "anyOf": [
                               {

@@ -17308,8 +17308,6 @@ interface WorkshopEditsPlan {
       lines?: boolean;
       /** Card size. */
       density?: "normal" | "compact";
-      /** A 2 by 2 or a hiring plan: how much room it takes. */
-      size?: "small" | "wide";
       /** With color: the lane (on a 2 by 2, also a quadrant by name). */
       lane?: string | {
         /** (1–64 characters) */

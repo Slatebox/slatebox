@@ -39,6 +39,7 @@ export const STAYS = Object.freeze({
   libraryItems: 'what the person published',
   sharedLinks: 'the person\'s own link to a view of their slate; says which program made it, no connection id',
   boardChanges: 'who changed what on a slate\'s boards: for an agent its account and which program, no connection id; goes by its own date',
+  boardsAway: 'a board somebody took off a slate, kept a while for Undo: the person\'s own work as it stood and who took it off, no connection id',
   personalFacts: 'what the person keeps about themselves; they remove each one in Profile',
 })
 
