@@ -189,17 +189,18 @@ test('an open page that is told it may not have the slate asks after the hand-ov
   assert.equal((await page)?.accessLevel, 'EDIT')
   // and a board that says it may not be had: the page leaves only when the slate is not theirs after it either
   const lost = async (id) => {
-    let left = false
-    await new AsyncFunction('Meteor', 'CONSTANTS', 'onceHandedOver', 'id', 'wordsKept', 'leaveWithoutAccess', `${withOpenNow}
+    let left = false, dropped = 0
+    await new AsyncFunction('Meteor', 'CONSTANTS', 'onceHandedOver', 'id', 'wordsKept', 'leaveWithoutAccess', 'dropBoard', `${withOpenNow}
       const active = true
-      ${part("      let found\n      const since", '    }, 600)')}`)(Meteor, CONSTANTS, onceHandedOver, id, async () => {}, () => { left = true })
-    return left
+      ${part("      let found\n      const since", '    }, 600)')}`)(Meteor, CONSTANTS, onceHandedOver, id, async () => {}, () => { left = true }, () => { dropped += 1 })
+    return { left, dropped }
   }
-  for (const [id, leaves] of [['mine', false], ['theirs', true]]) {
+  // (theirs still, and its board is gone: the page goes on without the board)
+  for (const [id, ends] of [['mine', { left: false, dropped: 1 }], ['theirs', { left: true, dropped: 0 }]]) {
     reset(); startedHere()
     user = { _id: 'm1', isAnonymous: false }
     const gone = lost(id)
     signedIn()
-    assert.equal(await gone, leaves, id)
+    assert.deepEqual(await gone, ends, id)
   }
 })
