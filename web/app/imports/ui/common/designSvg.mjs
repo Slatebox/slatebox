@@ -29,7 +29,7 @@ import { plainXml } from '../../api/common/plain-xml.mjs'
 import { plainColor } from '../../api/common/svg-values.mjs'
 import { hiddenWords } from './hiddenNotes.mjs'
 import { withoutOriginals } from '../../api/common/design/cutout-address.mjs'
-import { forExport, missingPicturesWords, notesOnly, slatePictures, withPictures } from './slatePicture.mjs'
+import { exportModesReady, forExport, missingPicturesWords, notesOnly, slatePictures, withPictures } from './slatePicture.mjs'
 
 const SVG_NS = 'http://www.w3.org/2000/svg'
 const XLINK_NS = 'http://www.w3.org/1999/xlink'
@@ -900,8 +900,9 @@ const PHOTO_SCALE = 4
  */
 export async function designSvg(slate, { wait = null, ...opts } = {}, { engineModule, redraw, look, pictures = slatePictures({ wait }) } = {}) {
   const engine = engineOf(slate)
+  // (first, and said in plain words where they do not come: slatePicture.mjs)
+  await exportModesReady({ mode: 'designTools' }, engineModule && { load: () => engineModule.loadExportModes })
   const module = engineModule ?? await import('slateboxjs').then((m) => m.ExportModule ?? m)
-  await module.loadExportModes?.()
   let effects = null
   let looks = null
   // The marks go on and off inside the one synchronous copy.

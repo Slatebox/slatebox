@@ -71,11 +71,23 @@ test('a file in a mode is asked for only where it goes through slatePicture.mjs,
   const app = join(dirname(fileURLToPath(import.meta.url)), '../web/app')
   const code = (dir) => readdirSync(join(app, dir), { recursive: true }).filter((f) => /\.(mjs|jsx?|tsx?)$/.test(f) && !f.includes('node_modules')).map((f) => join(dir, f))
   const asks = [...code('imports'), ...code('client'), ...code('server')].filter((f) => /\bmode: *['"`](portable|designTools)\b/.test(readFileSync(join(app, f), 'utf8')))
-  // A new place: send it through slateSvg or slatePng, which wait, and name it here.
-  assert.deepEqual(asks, ['imports/ui/components/infographics/InfographicExportCard.jsx'])
-  const card = readFileSync(join(app, asks[0]), 'utf8')
+  // A new place: send it through slateSvg or slatePng, which wait, and name it here. (designSvg.mjs draws the design file
+  // itself, and the dialog asks it straight: it waits on its own, as the test after this one tries.)
+  assert.deepEqual(asks, ['imports/ui/common/designSvg.mjs', 'imports/ui/components/infographics/InfographicExportCard.jsx'])
+  const card = readFileSync(join(app, asks[1]), 'utf8')
   assert.doesNotMatch(card, /\.(svg|png)\(|exportSVG/, 'the card draws nothing itself: it asks the canvas (onExport)')
   const canvas = readFileSync(join(app, 'imports/ui/pages/Canvas.jsx'), 'utf8')
   assert.match(canvas, /type === 'svg'\) return slateSvg\(s, opts\)/)
   assert.match(canvas, /type === 'png'\) return slatePng\(s, opts, cb\)/)
+})
+
+test('the dialog\'s own way to an SVG for design tools waits for the modes too, and says it where they cannot be fetched', async () => {
+  const { designSvg } = await import('../web/app/imports/ui/common/designSvg.mjs')
+  const order = [], slate = { nodes: { allNodes: [] } }
+  const engineModule = (fails) => ({ loadExportModes: async () => { await new Promise((ok) => setTimeout(ok, 20)); if (fails) throw new Error('Failed to fetch dynamically imported module'); order.push('modes') }, exportSVGReport: () => { order.push('drawn'); return null } })
+  await assert.rejects(designSvg(slate, {}, { engineModule: engineModule(false), pictures: {} }), /nothing to export yet/)
+  assert.deepEqual(order, ['modes', 'drawn'])
+  order.length = 0
+  await assert.rejects(designSvg(slate, {}, { engineModule: engineModule(true), pictures: {} }), (e) => e.reason === EXPORT_MODES_MISSING)
+  assert.deepEqual(order, [], 'nothing is drawn')
 })
