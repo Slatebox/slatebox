@@ -132,3 +132,9 @@ test('every shape a kind names for the notes it draws is a default shape', () =>
   assert.ok(named.includes('stickyNote'))
   for (const key of named) assert.ok(defaultShapes.some((s) => s.key === key), key)
 })
+
+test('no kind of slate puts a branch\'s words in an ellipse: it is as large as their box, and the corners stuck out', async () => {
+  const { default: adhoc } = await import('../web/app/imports/api/common/adhoc-kind.mjs')
+  const shapes = [...KINDS, adhoc()].map((kind) => kind.ai?.decisionTree?.inline?.defaultShapes?.category).filter(Boolean)
+  assert.deepEqual([shapes.length, [...new Set(shapes)]], [4, ['roundedRect']])
+})

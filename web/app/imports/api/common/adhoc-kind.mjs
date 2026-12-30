@@ -27,7 +27,7 @@ const ADHOC_KIND = Object.freeze({
           "rankdir": "TB"
         },
         "defaultShapes": {
-          "category": "circle",
+          "category": "roundedRect",
           "note": "stickyNote"
         },
         "autoOpenChat": true,

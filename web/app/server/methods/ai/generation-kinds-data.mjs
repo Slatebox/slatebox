@@ -165,7 +165,7 @@ export default [
           ],
           "defaultTechnicalInstructions": "Use varied fonts (Bangers, Graduate, IBM Plex Mono, Roboto Condensed, Nixie One, Caveat, Courier Prime, Indie Flower, Lemon, Permanent Marker). Given a {{baseColor}} background color, use a sophisticated color palette based on the color wheel principles: Either choose an analogous scheme (3-4 adjacent colors) creating smooth transitions between thoughts, or select a perfect triadic scheme using muted, sophisticated tones (reduce saturation to 60-70%). Each thought's supporting notes should use lighter tints (add 15-20% white) of their parent color. All colors should maintain consistent saturation and brightness levels. Test the full palette together before implementation to ensure visual harmony.",
           "defaultShapes": {
-            "category": "circle",
+            "category": "roundedRect",
             "note": "stickyNote"
           },
           "sentenceBatchSize": 1,
@@ -682,7 +682,7 @@ export default [
             "type": "any"
           },
           "defaultShapes": {
-            "category": "circle",
+            "category": "roundedRect",
             "note": "stickyNote"
           },
           "sentenceBatchSize": 1
@@ -875,7 +875,7 @@ export default [
           ],
           "defaultTechnicalInstructions": "Use varied fonts (Bangers, Graduate, IBM Plex Mono, Roboto Condensed, Nixie One, Caveat, Courier Prime, Indie Flower, Lemon, Permanent Marker). Given a {{baseColor}} background color, use a sophisticated color palette based on the color wheel principles: Either choose an analogous scheme (3-4 adjacent colors) creating smooth transitions between thoughts, or select a perfect triadic scheme using muted, sophisticated tones (reduce saturation to 60-70%). Each thought's supporting notes should use lighter tints (add 15-20% white) of their parent color. All colors should maintain consistent saturation and brightness levels. Test the full palette together before implementation to ensure visual harmony.",
           "defaultShapes": {
-            "category": "circle",
+            "category": "roundedRect",
             "note": "stickyNote"
           },
           "sentenceBatchSize": 1,
