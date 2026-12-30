@@ -81,7 +81,8 @@ for one goes along. The dialog says so before anything is made, plays it in the 
 
 ## Where it works
 
-The dialog asks the browser itself. A browser that can't write H.264 is told so. One that writes no AAC (Firefox, and browsers on
+The dialog asks the browser itself. A browser that can't write H.264 is told so. A browser lets a page do it at an `https://` address or on
+`http://localhost` only, so a server of your own at a plain `http://` address says that instead (`whyNoVideo` in `support.mjs`). One that writes no AAC (Firefox, and browsers on
 Linux) makes the picture without sound, and says so. Steps in 3D need a graphics card, as in Present; without one they are flat,
 and the dialog says so. A browser draws no 3D in a tab nobody sees: the dialog waits until it is seen again. A presentation that goes through more than one slate can't be a video yet. Five minutes is the most.
 

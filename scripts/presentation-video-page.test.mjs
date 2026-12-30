@@ -76,6 +76,12 @@ test('a browser that can\'t write H.264 says so in one sentence, and offers no b
   assert.match(await dialog(tab, 'wide'), /can't make a video.*Chrome, Edge or Safari/)
   assert.equal(await tab.locator('[data-video-make]').count(), 0)
   await tab.close()
+  // (at an address without https Chrome has no encoder either: the address is named, not a browser)
+  const plain = await site.page()
+  await plain.evaluate(() => { delete window.VideoEncoder; Object.defineProperty(window, 'isSecureContext', { value: false }) })
+  assert.match(await dialog(plain, 'wide'), /begins with https:\/\/\. This one does not\./)
+  assert.equal(await plain.locator('[data-video-make]').count(), 0)
+  await plain.close()
   if (!chrome) t.diagnostic('Google Chrome is not here: the files themselves were not looked at')
 })
 

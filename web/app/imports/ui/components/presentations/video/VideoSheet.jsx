@@ -24,7 +24,7 @@ import { COVERED, FPS, SHAPES, TOO_LONG, TOO_MANY, sizeOf } from './plan.mjs'
 import { openFilm, soundOf, Stopped, whatItMakes } from './make.mjs'
 import { turn } from './sound.mjs'
 import { TO_TAKE } from './source.mjs'
-import { NO_SOUND, NO_VIDEO, sizeWords } from './support.mjs'
+import { NO_SOUND, sizeWords, whyNoVideo } from './support.mjs'
 
 /** How high the preview is, on a phone and on anything wider. */
 const STAGE = { xs: 200, sm: 300 }
@@ -210,7 +210,7 @@ export default function VideoSheet({ source, shape: asked = 'wide', nameFor = ()
 
   const music = from && !from.timetable ? from.music : null, piece = music && TO_TAKE.find(({ id }) => id === (score ?? music.score)), heard = sound && can?.sound !== false
   const here = ready ? ready.steps.findLastIndex((step) => step.second <= second + 0.6) : -1
-  const size = sizeOf(SHAPES[shape]), stopped = none ? NO_VIDEO : problem
+  const size = sizeOf(SHAPES[shape]), stopped = none ? whyNoVideo() : problem
   // (too long as it is: another shape or a quicker pace may fit, so both stay there to choose)
   const long = !none && [TOO_LONG, TOO_MANY].includes(problem) && Boolean(from)
   return (

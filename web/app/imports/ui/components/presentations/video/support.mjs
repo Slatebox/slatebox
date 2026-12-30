@@ -9,6 +9,8 @@ export const videoAs = (codec, { width, height }, fps) => ({ codec, width, heigh
 /** How large a file gets, in MB, in words: the most the encoder may take. Most films are half of it. */
 export const sizeWords = (seconds) => `up to ${Math.max(1, Math.ceil((BITS + 192e3) * seconds / 8e6 / 5) * 5)} MB`
 export const NO_VIDEO = 'This browser can\'t make a video. Open this slate in Chrome, Edge or Safari on a computer, and it can be made there.'
+/** A browser gives no page without https (or localhost) its encoders: another browser would not help, another address does. */
+export const NOT_SECURE = 'Browsers make videos only at an address that begins with https://. This one does not. Whoever looks after this server can give it one.'
 export const NO_SOUND = 'This browser can make the picture, but not the sound. For a video with sound, open this slate in Chrome or Edge on a Mac or Windows computer, or in Safari 26.'
 
 /** → { codec: what the picture is made with, or null, sound: whether AAC can be made } */
@@ -19,3 +21,5 @@ export async function whatItMakes(size, fps, win = globalThis) {
   for (const one of CODECS) if (await can(win.VideoEncoder, videoAs(one, size, fps))) { codec = one; break }
   return { codec, sound: Boolean(codec) && typeof win.AudioEncoder !== 'undefined' && typeof win.AudioData !== 'undefined' && await can(win.AudioEncoder, AAC_AS) }
 }
+/** What to tell somebody for whom whatItMakes found no codec. */
+export const whyNoVideo = (win = globalThis) => (win.isSecureContext === false ? NOT_SECURE : NO_VIDEO)

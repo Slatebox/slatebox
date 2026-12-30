@@ -13,7 +13,7 @@ import { CLOSING, FPS, SHAPES, TOO_LONG, TOO_MANY, planOf, planOwn, sizeOf, stan
 import { piecesOf } from '../web/app/imports/ui/components/presentations/timed/sound.mjs'
 import { laidFor } from '../web/app/imports/ui/components/presentations/video/room.mjs'
 import { lagOf } from '../web/app/imports/ui/components/presentations/video/sound.mjs'
-import { videoAs, whatItMakes } from '../web/app/imports/ui/components/presentations/video/support.mjs'
+import { NO_VIDEO, NOT_SECURE, videoAs, whatItMakes, whyNoVideo } from '../web/app/imports/ui/components/presentations/video/support.mjs'
 import { SCORES } from '../web/app/imports/ui/components/presentations/sound/score.mjs'
 import { landsAt } from '../web/app/imports/ui/components/presentations/sound/grid.mjs'
 
@@ -300,6 +300,12 @@ test('a browser that writes no AAC makes the picture alone; one that writes no H
   assert.deepEqual(await whatItMakes(size, 30, { VideoEncoder: Yes, VideoFrame: 1 }), { codec: 'avc1.640028', sound: false })
   assert.deepEqual(await whatItMakes(size, 30, { VideoEncoder: No, VideoFrame: 1, AudioEncoder: Yes, AudioData: 1 }), { codec: null, sound: false })
   assert.deepEqual(await whatItMakes(size, 30, {}), { codec: null, sound: false })
+  // (a server at a plain http address: Chrome has no encoder there either, so it is not told to open Chrome)
+  assert.equal(whyNoVideo({ isSecureContext: false }), NOT_SECURE)
+  // (nor sent to an address that may not be there or opens nothing: no https one is promised, localhost is not named, as only its port 7070 answers)
+  assert.doesNotMatch(NOT_SECURE, /Chrome|Safari|localhost|\bopen\b/i)
+  assert.equal(whyNoVideo({ isSecureContext: true }), NO_VIDEO)
+  assert.match(readFileSync(new URL('../web/app/imports/ui/components/presentations/video/VideoSheet.jsx', import.meta.url), 'utf8'), /none \? whyNoVideo\(\) : problem/)
   assert.equal(videoAs('avc1.640028', size, 30).latencyMode, 'quality')
 })
 test('nothing made with a model gets into a file: the sound comes from our own code alone', () => {
