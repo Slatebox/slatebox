@@ -64,6 +64,24 @@ export function wizardPath(key, { i = null, project = null, words = null } = {})
 const X_PICKERS = Object.freeze({ 'slack.channel': 'channels', 'google.doc': 'files', 'google.sheet': 'files', 'slack.workspace': 'server' })
 /** A setting's picker: repos, channels, linear-teams, files, slates, slatemaps, server, or null. */
 export const pickerOf = (p) => (p && (p['x-slatebox-picker'] || X_PICKERS[p['x-picker']])) || null
+/** A file setting's ids, whatever it holds: ids, or files as Google's Picker gives them ({ id, name }). */
+export const fileIdsOf = (value) => (Array.isArray(value) ? value : value ? [value] : []).map((f) => (typeof f === 'string' ? f : f?.id)).filter((id) => typeof id === 'string' && id)
+/**
+ * What a file setting keeps, as its recipe asks for it: ids; the one id where it takes one; or, in a
+ * recipe built from words, the files themselves ({ id, name }).
+ */
+export function keptFiles(prop, value) {
+  if (value === null || value === undefined) return value
+  if (prop?.type !== 'array') return fileIdsOf(value)[0] ?? null
+  const ids = [...new Set(fileIdsOf(value))]
+  if (prop.items?.type !== 'object') return ids
+  const rows = [value].flat()
+  return ids.map((id) => rows.find((f) => f?.id === id) || { id })
+}
+/** Settings with their files as the recipe asks for them (a setup begun while the page still sent whole files goes on). */
+export const withFiles = (manifest, config) => Object.fromEntries(Object.entries(config || {}).map(([key, v]) => { const prop = manifest?.configSchema?.properties?.[key]; return [key, pickerOf(prop) === 'files' ? keptFiles(prop, v) : v] }).filter(([, v]) => v !== null))
+/** The ids of every file its settings name. */
+export const filesIn = (manifest, config) => [...new Set(Object.entries(config || {}).filter(([key]) => pickerOf(manifest?.configSchema?.properties?.[key]) === 'files').flatMap(([, v]) => fileIdsOf(v)))]
 // recipes.pickerOptions answers these; files come from Google's own Picker, in the page
 const LISTED = Object.freeze(['repos', 'channels', 'linear-teams', 'slates'])
 export const listedPicker = (picker) => (LISTED.includes(picker) ? picker : null)

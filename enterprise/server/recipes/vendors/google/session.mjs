@@ -15,7 +15,7 @@ import { spendVendorCall } from '../spend.mjs'
 
 export const GOOGLE_BASES = Object.freeze({ drive: 'https://www.googleapis.com', sheets: 'https://sheets.googleapis.com', docs: 'https://docs.googleapis.com' })
 export const GOOGLE_RECIPE_LIMITS = Object.freeze({ bytes: 4 * 1024 * 1024, rows: 2000, columns: 26, cellChars: 500 })
-const FILE_ID = /^[A-Za-z0-9_-]{10,128}$/
+export const FILE_ID = /^[A-Za-z0-9_-]{10,128}$/
 const DOC_FIELDS = 'title,revisionId,body(content(paragraph(elements(textRun(content)),paragraphStyle(namedStyleType,headingId)),table(tableRows(tableCells(content(paragraph(elements(textRun(content)))))))))'
 
 export class GoogleRecipeError extends Error {

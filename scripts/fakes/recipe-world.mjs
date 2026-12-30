@@ -27,7 +27,7 @@ import { createFakeSlates } from './recipe-slates.mjs'
 // what it is asked (or takes time: world.advance); else the ai list, in order.
 // repoCheck: Sync to GitHub's check of a repository (vendors/github repoCheck), for a test that sets GitHub's answers.
 // reader: runs the recipes that read a repository's files in a process of their own (server/recipes/reading/host.mjs).
-export function createRecipeWorld({ recipes = [], now = Date.UTC(2026, 10, 27, 12), via = 'cloud', vendors = {}, realVendors = {}, ai = [], saveLimits, withAI, answer = null, repoCheck = null, reader = null } = {}) {
+export function createRecipeWorld({ recipes = [], now = Date.UTC(2026, 10, 27, 12), via = 'cloud', vendors = {}, realVendors = {}, ai = [], saveLimits, withAI, answer = null, repoCheck = null, fileNames = null, reader = null } = {}) {
   const db = createMemoryDb()
   const store = createRecipeStore((name) => db[name])
   let at = now
@@ -146,6 +146,7 @@ export function createRecipeWorld({ recipes = [], now = Date.UTC(2026, 10, 27, 1
       resolveMatch: async (manifest, match, ownerId) => (vendorPlugins.get(manifest.integration)?.resolveMatch ? vendorPlugins.get(manifest.integration).resolveMatch(match, ownerId) : match),
       notify: async (u, m) => { notices.push({ to: u, ...m }) },
       ...(repoCheck && { repoCheck }),
+      ...(fileNames && { fileNames }),
     })
     const inbound = createInbound({ store, clock, sealer, hookAllowed, manifestFor: (instance) => recipeFor(instance)?.manifest, enqueue: (instance, trigger) => queue.enqueue(instance, trigger), isOn: async () => !state.serverOff && state.installEnabled })
     /** Claims and runs everything due on this pod. → the outcomes */

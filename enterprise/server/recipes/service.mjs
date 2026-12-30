@@ -47,6 +47,7 @@ import { architectureSlateUrl } from '/imports/api/common/architecture-public.mj
 import { repoIsPrivate } from './public-view.mjs'
 import { createRepoSync } from './repo-sync.mjs'
 import { byRoleKey } from './role-keys.mjs'
+import { filesIn } from '../../common/recipes/install-plan.mjs'
 import { normalFolder, repoSyncBlock, repoSyncLine } from '../../common/recipes/repo-sync.mjs'
 import { recipePrincipal } from './principal.mjs'
 import { isKeeper, parentIdOf, recipeListName } from '../../common/recipes/sync-naming.mjs'
@@ -417,8 +418,10 @@ export function createRecipeService(deps) {
       ])
       const live = [...own, ...viaSync]
       const sight = sightOf(principal.userId)
+      // its Google files by name, for the person it runs for (their own Google answers)
+      const files = instance.ownerId === principal.userId && deps.fileNames ? filesIn(manifestFor(instance), instance.config) : []
       return {
-        recipe: { ...(await publicInstance(instance, principal.userId, sight)), ...(repoSyncBlock(manifestFor(instance)).offered && { repoSync: await repoSync.repoSyncStatus(instance).catch(() => null) }) },
+        recipe: { ...(await publicInstance(instance, principal.userId, sight)), ...(files.length && { fileNames: await deps.fileNames(principal.userId, files).catch(() => ({})) }), ...(repoSyncBlock(manifestFor(instance)).offered && { repoSync: await repoSync.repoSyncStatus(instance).catch(() => null) }) },
         permissions: live.map((g) => ({ grantId: g._id, kind: g.kind, scope: g.scope, describe: g.describe, grantedAt: new Date(g.grantedAt).toISOString(), expiresAt: g.expiresAt ? new Date(g.expiresAt).toISOString() : null, ...(g.via && { via: g.via }) })),
         hooks: hookRows.map((row) => publicHook(row, { full: managing || row.ownerId === principal.userId })),
         // A waiting pull request carries its files, so they can be downloaded without the permission: for a reader who may

@@ -207,7 +207,7 @@ function RecipeDetails({ instance, title = null, manifest, canEdit, initial, onC
           {tab === 'runs' && <RecipeRunsTable instance={instance} canEdit={canEdit} />}
           {tab === 'settings' && (
             <Box sx={{ display: 'grid', gap: 2, maxWidth: 640 }}>
-              <ConfigForm schema={schema} recipeId={instance.recipeId} projectId={instance.projectId} value={config} onChange={setConfig} errors={errors} githubReady={githubReady(manifest)} hidden={instance.companionOf ? COMPANION_KEEPS : []} />
+              <ConfigForm schema={schema} recipeId={instance.recipeId} projectId={instance.projectId} value={config} onChange={setConfig} errors={errors} githubReady={githubReady(manifest)} hidden={instance.companionOf ? COMPANION_KEEPS : []} fileNames={got?.recipe?.fileNames} />
               {canSchedule && (
                 <Box sx={{ display: 'grid', gap: 1 }} data-recipe-schedule="">
                   <FormControlLabel control={<Switch checked={Boolean(cron)} onChange={(e) => setCron(e.target.checked ? (scheduled?.cron || manifest.triggers.find((t) => t.kind === 'schedule').cron) : null)} />} label="On a schedule" />

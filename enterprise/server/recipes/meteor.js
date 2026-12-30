@@ -513,6 +513,7 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     if (picker === 'infra-providers' && vendors.get('clouds')?.connections) return vendors.get('clouds').connections(userId)
     return []
   }
+  const fileNamesFor = async (userId, ids) => (vendors.get('google')?.fileNames ? vendors.get('google').fileNames(userId, ids) : {})
   const boards = slatesAdapter()
   const runUndo = createRunUndo({
     runs: store.runs, clock,
@@ -541,6 +542,7 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     namesFor,
     // a config picker's choices: the repositories the Slatebox GitHub App shows the person
     pickerOptions: (userId, _manifest, picker) => pickerOptionsFor(userId, picker),
+    fileNames: fileNamesFor,
     // Sync to GitHub's check of one repository (the Slatebox GitHub App's installations the person sees)
     repoCheck: async (userId, repo, options) => (vendors.get('github')?.repoCheck ? vendors.get('github').repoCheck(userId, repo, options) : null),
     // Living architecture: infrastructure's clouds: a pasted read-only key (Hetzner, Linode, Scaleway) or AWS's
@@ -627,6 +629,7 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
       if (picker === 'slates') return projectId ? (await projects.listSlates(projectId, { folders: true, userId })).slice(0, 500).map((row) => ({ value: row.shareId, label: row.name || 'Untitled slate' })) : []
       return pickerOptionsFor(userId, picker)
     },
+    fileNames: fileNamesFor,
     roleFor: (userId, projectId) => projects.roleFor(userId, projectId),
     projectName: async (projectId) => (await Projects.findOneAsync({ _id: projectId }, { fields: { name: 1 } }))?.name || null,
     // a starter project (web/app/server/projects/core.mjs): out of the person's list until Turn on keeps it,

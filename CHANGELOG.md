@@ -30,6 +30,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Setting up Living architecture goes on past Sync to GitHub.** Continue could stay gray there with "Pick one repository", and its
   settings showed a repository field with `@read` in it. Both now say what happens: each repository it reads keeps its diagrams,
   through one pull request you merge.
+- **Sheet-backed live board and Design doc to diagram can be set up.** A file picked from Google Drive wasn't taken, so neither
+  could be turned on. It is now, and it stands there by its name, also when you come back and in the recipe's settings.
 
 ## [2.94.0] - 2026-12-30
 

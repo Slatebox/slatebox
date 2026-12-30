@@ -49,8 +49,8 @@ const hookRecipe = {
   run: async () => ({ desired: { slates: [{ role: 'board', key: '', name: 'Posted', graph: { nodes: [{ key: 'a', text: 'a' }], edges: [], layout: 'layered' } }] }, summary: 'posted' }),
 }
 
-function setup({ connected = { github: true }, repos = ['acme/api', 'acme/web'], guests = [], custom = null, also = [] } = {}) {
-  const w = createRecipeWorld({ recipes: [wizard, hookRecipe], vendors: { github: { tree: async () => ({ sha: 's', nodes: [], edges: [] }) } } })
+function setup({ connected = { github: true }, repos = ['acme/api', 'acme/web'], guests = [], custom = null, also = [], fileNames } = {}) {
+  const w = createRecipeWorld({ recipes: [wizard, hookRecipe, ...also.filter((r) => r.run)], vendors: { google: {}, github: { tree: async () => ({ sha: 's', nodes: [], edges: [] }) } } })
   const made = []
   const forks = []
   // the starter projects the wizard made (web/app/server/projects/core.mjs), and the names of the person's projects
@@ -64,7 +64,7 @@ function setup({ connected = { github: true }, repos = ['acme/api', 'acme/web'],
     connected: async (_userId, vendor) => connected[vendor] === true,
     connectUrl: async (_userId, vendor, { installId }) => (vendor === 'github' ? `https://github.test/apps/slatebox/installations/new?state=${installId}` : null),
     pickerOptions: async (_userId, picker) => (picker === 'repos' ? repos.map((value) => ({ value, label: value })) : []),
-    roleFor: (userId, projectId) => (flags.roleDown ? Promise.reject(new Error('db down')) : w.projects.api.roleFor(userId, projectId)),
+    fileNames, roleFor: (userId, projectId) => (flags.roleDown ? Promise.reject(new Error('db down')) : w.projects.api.roleFor(userId, projectId)),
     projectName: async (projectId) => (await w.projects.api.get(projectId))?.name || null,
     createProject: async (principal, name) => { const id = w.projects.addDrive({ ownerId: principal.userId, name }); made.push(id); starters.add(id); names.push(name); return id },
     settleProject: async (projectId) => starters.delete(projectId),
@@ -135,6 +135,33 @@ test('Living architecture: the page can go on past Sync to GitHub with the choic
   const { install, ana } = setup({ also: [{ manifest: manifestFor('github-architecture') }] })
   const { repoSync } = await install.start(ana, { key: 'github-architecture' })
   assert.deepEqual([repoSync.on, repoSync.repo], [true, '@read'], 'on from the start, each repository it reads')
+})
+
+test('files from Google Drive: a setup keeps their ids as the recipe asks for them, and shows them by name', async () => {
+  const file = (n) => ({ id: `file_0123456789${n}`, name: `Plan ${n}`, mimeType: 'application/vnd.google-apps.document' })
+  const asked = []
+  const fileNames = async (userId, ids) => { asked.push(userId); return Object.fromEntries(ids.map((id) => [id, `Plan ${id.at(-1)}`])) }
+  for (const [key, picks, kept] of [
+    ['google-sheet-board', { fileId: file('a').id, template: 'kanban' }, { fileId: file('a').id, template: 'kanban' }],
+    ['google-sheet-board', { fileId: [file('a')], template: 'kanban' }, { fileId: file('a').id, template: 'kanban' }], // as an open page of before sends it
+    ['google-design-doc', { fileIds: [file('a').id, file('b'), file('b').id] }, { fileIds: [file('a').id, file('b').id] }],
+  ]) {
+    const { w, install, ana } = setup({ connected: { google: true }, also: [{ manifest: manifestFor(key), run: hookRecipe.run }], fileNames })
+    const { installId } = await install.start(ana, { key })
+    const view = await install.set(ana, { installId, patch: { picks } })
+    assert.deepEqual(view.picks, kept, key)
+    assert.equal(view.fileNames[file('a').id], 'Plan a')
+    assert.deepEqual((await install.get(ana, { installId })).fileNames, view.fileNames, 'and on coming back')
+    // a setup begun before kept whole files: it goes on with their ids
+    await w.store.installs.updateOne({ _id: installId }, { $set: { picks } })
+    assert.deepEqual((await install.get(ana, { installId })).picks, kept)
+    const shown = await install.preview(ana, { installId })
+    assert.deepEqual((await w.store.instances.findOne({ _id: shown.instanceId })).config[Object.keys(kept)[0]], Object.values(kept)[0], 'and on to the preview')
+    assert.ok(asked.every((who) => who === 'ana'))
+  }
+  const { install, ana } = setup({ connected: { google: true }, also: [{ manifest: manifestFor('google-design-doc') }], fileNames: async () => { throw new Error('Google is out') } })
+  const { installId } = await install.start(ana, { key: 'google-design-doc' })
+  assert.deepEqual((await install.set(ana, { installId, patch: { picks: { fileIds: [file('a').id] } } })).fileNames, {}, 'no names: the setup goes on')
 })
 
 test('more repositories than it takes: none ticked, Choose waits', async () => {

@@ -361,6 +361,7 @@ export function configFields(schema) {
       min: p.minimum ?? p.minItems ?? p.minLength ?? null,
       max: p.maximum ?? p.maxItems ?? p.maxLength ?? null,
       multiple: p.type === 'array',
+      ...(kind === 'files' && { schemaOf: p }),
       ...(kind === 'switches' && { switches: Object.entries(p.properties).map(([k, x]) => ({ key: k, label: x.title || SWITCH_WORDS[k] || humanize(k), default: x.default })) }),
       ...(kind === 'group' && { schema: { type: 'object', properties: p.properties, required: p.required || [] } }),
       ...(typeof p['x-slatebox-when'] === 'string' && { when: p['x-slatebox-when'] }),

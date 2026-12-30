@@ -21,6 +21,7 @@ import IconButton from '@mui/material/IconButton'
 import CloseIcon from '@mui/icons-material/Close'
 import { googleStatus } from '../GoogleIntegration'
 import { pickFiles, preloadGoogle } from '../google'
+import { fileIdsOf, keptFiles } from '../../common/recipes/install-plan.mjs'
 import { CRON_PRESETS, configFields, emptyPickerHint, selectValue, switchOn, validateCron } from './recipesModel.mjs'
 import { plainInputAttrs, secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
 
@@ -229,25 +230,33 @@ function PickerField({ field, recipeId, projectId = null, value, onChange, error
   )
 }
 
-function FilesField({ field, value, onChange, error }) {
+// The names of files picked since the page opened (the server names them after that: fileNames).
+const pickedNames = new Map()
+
+/** Files picked in Google's own window: the setting keeps what the recipe asks for (their ids), the page shows their names. */
+function FilesField({ field, value, onChange, error, names = null }) {
   const [note, setNote] = useState('')
   useEffect(() => { preloadGoogle({ picker: true }) }, [])
-  const files = Array.isArray(value) ? value : []
+  const ids = fileIdsOf(value)
+  const files = [value ?? []].flat()
+  const keep = (next) => onChange(keptFiles(field.schemaOf, next))
+  const nameOf = (id) => pickedNames.get(id) || names?.[id] || files.find((f) => f?.id === id)?.name || 'A file in Google Drive'
   async function choose() {
     setNote('')
     try {
       const status = await googleStatus()
       if (!status?.clientId) { setNote('Google is not set up on this server yet.'); return }
       const got = await pickFiles({ clientId: status.clientId, apiKey: status.apiKey, appId: status.appId, account: status.account || null, multiple: field.multiple })
-      if (got.length) onChange(field.multiple ? [...files.filter((f) => !got.some((g) => g.id === f.id)), ...got] : [got[0]])
+      for (const f of got) pickedNames.set(f.id, f.name)
+      if (got.length) keep(field.multiple ? [...files, ...got] : got)
     } catch (e) { setNote(e?.message || 'Google did not open. Try again.') }
   }
   return (
     <Box sx={{ display: 'grid', gap: 1 }}>
       <Typography variant="body2" fontWeight={650}>{field.label}{field.required ? ' *' : ''}</Typography>
       <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}>
-        {files.map((f) => <Chip key={f.id} label={f.name || f.id} onDelete={() => onChange(files.filter((x) => x.id !== f.id))} />)}
-        <Button variant="outlined" size="small" onClick={choose}>{files.length ? 'Choose more' : 'Choose from Google Drive'}</Button>
+        {ids.map((id) => <Chip key={id} label={nameOf(id)} onDelete={() => keep(files.filter((f) => (f?.id ?? f) !== id))} data-recipe-file={id} />)}
+        <Button variant="outlined" size="small" onClick={choose}>{!ids.length ? 'Choose from Google Drive' : field.multiple ? 'Choose more' : 'Choose another'}</Button>
       </Box>
       {(error || note || field.help) && <Typography variant="caption" color={error || note ? 'error' : 'text.secondary'}>{error || note || field.help}</Typography>}
     </Box>
@@ -278,7 +287,7 @@ export function CronField({ field, value, onChange, error }) {
   )
 }
 
-export default function ConfigForm({ schema, recipeId, projectId = null, value, onChange, errors = {}, githubReady = true, hidden = [] }) {
+export default function ConfigForm({ schema, recipeId, projectId = null, value, onChange, errors = {}, githubReady = true, hidden = [], fileNames = null }) {
   // hidden: settings Slatebox keeps for this recipe (a companion's repository, folder and branch); keepInRepo
   // is never shown: it became Sync to GitHub (RepoSyncSettings.jsx), migrated to instance.repoSync
   const fields = configFields(schema).filter((f) => !hidden.includes(f.key)).filter((f) => !RETIRED_SETTINGS.includes(f.key))
@@ -293,7 +302,7 @@ export default function ConfigForm({ schema, recipeId, projectId = null, value, 
         // slates of this project a recipe built from words reads or keeps (its slatemaps slots): ids
         if (f.kind === 'slates') return <PickerField key={f.key} field={f} recipeId={recipeId} projectId={projectId} value={v} onChange={(x) => set(f.key, x)} error={error} />
         if (f.kind === 'slatemaps') return <SlateMapsField key={f.key} field={f} recipeId={recipeId} projectId={projectId} value={v} onChange={(x) => set(f.key, x)} error={error} />
-        if (f.kind === 'files') return <FilesField key={f.key} field={f} value={v} onChange={(x) => set(f.key, x)} error={error} />
+        if (f.kind === 'files') return <FilesField key={f.key} field={f} value={v} onChange={(x) => set(f.key, x)} error={error} names={fileNames} />
         if (f.kind === 'cron') return <CronField key={f.key} field={f} value={v} onChange={(x) => set(f.key, x)} error={error} />
         if (f.kind === 'infra-providers') return <InfraProvidersField key={f.key} field={f} recipeId={recipeId} value={v} onChange={(x) => set(f.key, x)} error={error} />
         // settings folded under one heading, shown while the switch they belong to is on

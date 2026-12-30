@@ -26,7 +26,7 @@ import { RECIPES_OFF } from '../../common/recipes/words.mjs'
 import { isValidTimeZone } from '../../common/recipes/cron.mjs'
 import { describeSpec } from '/imports/api/common/recipe-spec.mjs'
 import { recipeTemplate } from '/imports/api/common/recipe-templates.mjs'
-import { INSTALL_ID, INSTALL_KEY, accessWords, currentStep, defaultOptions, defaultPicks, installBlock, installPlan, listedPicker, picksDone, pickerOf, triggersFor, vendorsFor, wizardPath, VENDOR_NAMES } from '../../common/recipes/install-plan.mjs'
+import { INSTALL_ID, INSTALL_KEY, accessWords, currentStep, defaultOptions, defaultPicks, filesIn, installBlock, installPlan, listedPicker, picksDone, pickerOf, triggersFor, vendorsFor, wizardPath, withFiles, VENDOR_NAMES } from '../../common/recipes/install-plan.mjs'
 import { RecipeRefused, defaultName } from './service.mjs'
 import { presetCreate } from './library.mjs'
 import { RETENTION } from './store.mjs'
@@ -61,6 +61,7 @@ const isOption = (v) => ['boolean', 'number', 'string'].includes(typeof v) || (v
  *   connected(userId, vendor) → boolean
  *   connectUrl(userId, vendor, { installId }) → GitHub's install screen carrying the install (or null)
  *   pickerOptions(userId, picker, projectId) → [{ value, label }]
+ *   fileNames(userId, ids) → { [id]: name }, the person's own Google files by their name now
  *   roleFor(userId, projectId), projectName(projectId)
  *   createProject(principal, name) → projectId   (a starter: hidden until settleProject, gone at discardProject)
  *   settleProject(projectId)                   the project is the person's now (Turn on)
@@ -76,7 +77,7 @@ const isOption = (v) => ['boolean', 'number', 'string'].includes(typeof v) || (v
  * }
  */
 export function createInstallService(deps) {
-  const { installs, service, recipeFor, catalog, switches, clock = Date.now, connected = async () => false, connectUrl = async () => null, pickerOptions = async () => [], roleFor, projectName = async () => null, createProject, libraryItem = async () => null, forkLibrary = null, slatesOf = async () => [], projectSlates = null, isGuest = async () => false, settleProject = async () => false, discardProject = async () => false, projectNames = async () => [], installedFor = async () => [] } = deps
+  const { installs, service, recipeFor, catalog, switches, clock = Date.now, connected = async () => false, connectUrl = async () => null, pickerOptions = async () => [], fileNames = async () => ({}), roleFor, projectName = async () => null, createProject, libraryItem = async () => null, forkLibrary = null, slatesOf = async () => [], projectSlates = null, isGuest = async () => false, settleProject = async () => false, discardProject = async () => false, projectNames = async () => [], installedFor = async () => [] } = deps
   const random = deps.random || randomBytes
   const builtinIds = () => new Set(catalog().map((m) => m.id))
   const now = () => new Date(clock())
@@ -98,6 +99,7 @@ export function createInstallService(deps) {
   async function load(principal, installId) {
     const doc = typeof installId === 'string' && INSTALL_ID.test(installId) ? await installs.findOne({ _id: installId }) : null
     if (!doc || doc.userId !== principal.userId || clock() - new Date(doc.updatedAt).getTime() > INSTALL_TTL_MS) refuse(404, 'not_found', GONE)
+    if (doc.picks) doc.picks = withFiles(manifestOf(doc), doc.picks)
     return doc
   }
   const save = async (doc, set) => {
@@ -182,6 +184,7 @@ export function createInstallService(deps) {
       connect.push({ vendor, name: VENDOR_NAMES[vendor] || vendor, connected: isConnected, access: accessWords(manifest, vendor), ...(url && { url }) })
     }
     const whereId = doc.projectId || doc.where?.projectId || null
+    const files = filesIn(manifest, doc.picks)
     return {
       installId: doc._id, key: doc.key, path: wizardPath(doc.key, { i: doc._id }),
       recipe: manifest
@@ -194,7 +197,7 @@ export function createInstallService(deps) {
         : null,
       draft: doc.recipeId === 'custom' ? { words: doc.draftWords || '', problems: doc.draftProblems || [] } : null,
       where: { projectId: whereId, projectName: whereId ? await Promise.resolve(projectName(whereId)).catch(() => null) : null, newName: doc.where?.newName || block?.projectName || null, locked: Boolean(doc.projectId) },
-      picks: doc.picks || {}, options: doc.options || {}, updates: doc.updates !== false, applyAuto: doc.applyAuto !== false,
+      picks: doc.picks || {}, ...(files.length && { fileNames: await Promise.resolve(fileNames(principal.userId, files)).catch(() => ({})) }), options: doc.options || {}, updates: doc.updates !== false, applyAuto: doc.applyAuto !== false,
       connect, plan, step: currentStep(plan),
       // Sync to GitHub (the sync step): off by default; Living architecture: code starts it on, each repository it reads
       repoSync: sync, syncSeen: Boolean(doc.syncSeen), ...(doc.repoSyncError && { repoSyncError: doc.repoSyncError }),
@@ -325,7 +328,7 @@ export function createInstallService(deps) {
           if (!block.picks.includes(key)) refuse(400, 'bad_config', 'This recipe has no such choice.', { pointer: `/${key}` })
           if (value !== null && !isPick(value)) refuse(400, 'bad_config', 'Choose from the list.', { pointer: `/${key}` })
         }
-        set.picks = Object.fromEntries(Object.entries({ ...(doc.picks || {}), ...picks }).filter(([, v]) => v !== null))
+        set.picks = withFiles(manifest, Object.fromEntries(Object.entries({ ...(doc.picks || {}), ...picks }).filter(([, v]) => v !== null)))
         if (size(set.picks) > MAX_PICKS) refuse(400, 'bad_config', 'That is too much to choose at once.')
       }
       if (patch.options !== undefined) {

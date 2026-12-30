@@ -7,7 +7,10 @@
 // Google has verified the spreadsheets scope (settings.connectors.google.verifiedScopes).
 import { beginsWithSign } from '/imports/api/common/csv.mjs'
 import { createDriveWatch } from './watch.mjs'
-import { createGoogleRecipeSession, GOOGLE_BASES, GoogleSignInNeeded } from './session.mjs'
+import { createGoogleRecipeSession, FILE_ID, GOOGLE_BASES, GoogleSignInNeeded } from './session.mjs'
+
+// How long a page waits for the names of the files it shows.
+const NAMES_WAIT_MS = 4000
 
 export const SPREADSHEETS_SCOPE = 'https://www.googleapis.com/auth/spreadsheets'
 const RANGE = /^'(?:[^']|'')+'![A-Z]{1,2}\d{1,6}(?::[A-Z]{1,2}\d{1,6})?$/
@@ -61,6 +64,7 @@ export function createVendor({ integrationOf, tokenFor, fetch, bases = GOOGLE_BA
       throw Object.assign(new Error('Google answered something unreadable'), { code: 'google_bad_answer' })
     }
   }
+  const named = new Map() // the person and the file → { name, until }
   const drive = createDriveWatch({ store: watch.store, api: ownerApi, bases, instances: watch.instances, trigger, secret: watch.secret, origin: watch.origin, log, now })
 
   return {
@@ -69,6 +73,29 @@ export function createVendor({ integrationOf, tokenFor, fetch, bases = GOOGLE_BA
     async session(instance, { signal = null, budget = null } = {}) {
       await signedIn(instance)
       return createGoogleRecipeSession({ userId: instance.ownerId, tokenFor, fetch, bases, budget, signal })
+    },
+
+    /** The names of a person's own files as Google has them now, kept ten minutes; one it does not answer for in time is left out. */
+    async fileNames(userId, ids) {
+      const out = {}
+      const signal = AbortSignal.timeout(NAMES_WAIT_MS)
+      const late = new Promise((resolve) => { signal.addEventListener('abort', resolve, { once: true }) })
+      const wanted = ids.filter((id) => FILE_ID.test(id)).slice(0, 20)
+      const known = (id) => { const row = named.get(`${userId} ${id}`); return row && row.until > now() ? row.name : null }
+      const ask = async () => {
+        if (wanted.some((id) => !known(id))) await signedIn({ ownerId: userId })
+        const google = createGoogleRecipeSession({ userId, tokenFor, fetch, bases, signal })
+        await Promise.all(wanted.map(async (id) => {
+          const name = known(id) || (await google.fileMeta(id).then((meta) => meta.name, () => null))
+          if (!name) return
+          out[id] = name
+          if (named.size > 2000) named.clear()
+          named.set(`${userId} ${id}`, { name, until: now() + 600000 })
+        }))
+      }
+      // (a sign-in that must be renewed first counts too: the page never waits longer)
+      await Promise.race([ask(), late])
+      return { ...out }
     },
 
     routes: () => [drive.route()],

@@ -11,7 +11,7 @@ import { checkGoogleHardLimits, SPREADSHEETS_SCOPE } from '../enterprise/server/
 import { channelToken, verifyChannelToken, WATCH_LIMITS, WATCH_PATH } from '../enterprise/server/recipes/vendors/google/watch.mjs'
 import { a1, columnLetter } from '../enterprise/server/recipes/vendors/google/session.mjs'
 import { countingBudget } from './fakes/recipe-lite-context.mjs'
-import { googleWorld } from './fakes/google-recipe-world.mjs'
+import { googleWorld, OWNER } from './fakes/google-recipe-world.mjs'
 
 const SHEET = 'sheet0123456789abc'
 const files = () => ({ [SHEET]: { name: 'Roster', mimeType: 'application/vnd.google-apps.spreadsheet', version: 7, tabs: { People: [['Name'], ['Ana']] } } })
@@ -68,6 +68,25 @@ test('watch: a channel per file on activate (its token an HMAC of its id); Googl
   await w.vendor.deactivated('g1')
   assert.equal(w.watchStore.channels._rows.size, 0)
   assert.equal(w.state.stops.length, 2)
+})
+
+test('file names: the person\'s own files by their name now, asked once in ten minutes; one Google does not answer for is left out', async () => {
+  const w = googleWorld({ files: files() })
+  const name = w.state.files[SHEET].name
+  assert.deepEqual(await w.vendor.fileNames(OWNER, [SHEET, 'gone_0123456789', 'no']), { [SHEET]: name })
+  assert.deepEqual(await w.vendor.fileNames(OWNER, [SHEET]), { [SHEET]: name })
+  assert.equal(w.state.calls['files.get'], 2, 'the sheet once, the missing one once, nothing for what is no id')
+  await assert.rejects(w.vendor.fileNames('somebody-else', [SHEET]), 'never another person\'s answer')
+  w.clock.at += 601000
+  w.state.files[SHEET].name = 'Renamed'
+  assert.deepEqual(await w.vendor.fileNames(OWNER, [SHEET]), { [SHEET]: 'Renamed' })
+})
+
+test('file names: a sign-in that takes for ever is not waited for', async (t) => {
+  t.mock.method(AbortSignal, 'timeout', () => { const c = new AbortController(); setTimeout(() => c.abort(), 20); return c.signal })
+  const w = googleWorld({ files: files() })
+  w.state.vault = new Promise(() => {})
+  assert.deepEqual(await w.vendor.fileNames(OWNER, [SHEET]), {})
 })
 
 test('poll: one files.get per file at its cadence; a trigger only when the version changed', async () => {

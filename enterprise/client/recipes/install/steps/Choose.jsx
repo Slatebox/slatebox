@@ -33,7 +33,7 @@ export default function Choose({ view, busy, set, refresh }) {
   }
   return (
     <Box sx={{ display: 'grid', gap: 2 }} data-install-choose="">
-      <ConfigForm schema={recipe.configSchema} recipeId={recipe.id} projectId={view.where?.projectId || null} value={value} onChange={setValue} errors={errors} hidden={hidden} githubReady={Boolean(github?.url)} />
+      <ConfigForm schema={recipe.configSchema} recipeId={recipe.id} projectId={view.where?.projectId || null} value={value} onChange={setValue} errors={errors} hidden={hidden} githubReady={Boolean(github?.url)} fileNames={view.fileNames} />
       {github?.url && (
         <Typography variant="body2">Not listed? <Button size="small" onClick={() => window.location.assign(github.url)} data-install-add-repos="">Add repos on GitHub</Button></Typography>
       )}
