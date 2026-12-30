@@ -65,6 +65,7 @@ import React from 'react'
 import { createRoot } from 'react-dom/client'
 import '${UI}/common/main.css'
 import { createTheme, ThemeProvider } from '@mui/material/styles'
+import { BrowserRouter } from '${UI}/router.browser.js'
 import PresentPublishedSlate from '${UI}/components/PresentPublishedSlate.jsx'
 import { playableDeck } from '${UI}/components/presentations/presentationBake.mjs'
 
@@ -90,7 +91,7 @@ window.open3 = ({ row, opensSlate = true, came = false, props = {} }) => {
   const answer = { presentation: { ...row, deck: row.deck ?? playableDeck({ viewpoints: row.viewpoints, slateJSON: row.slateJSON }) }, ...(row.timetable && { opensSlate }) }
   if (props.withEnd) props.ending = () => React.createElement('span', { id: 'its-end' }, 'More like it')
   root?.unmount(); root = createRoot(document.getElementById('page'))
-  root.render(React.createElement(ThemeProvider, { theme: createTheme({ palette: { mode: 'dark' } }) }, React.createElement(PresentPublishedSlate, { slateShareId: 'share', load: async () => answer, ...props })))
+  root.render(React.createElement(ThemeProvider, { theme: createTheme({ palette: { mode: 'dark' } }) }, React.createElement(BrowserRouter, null, React.createElement(PresentPublishedSlate, { slateShareId: 'share', load: async () => answer, ...props }))))
 }
 /** As a slate's own link opens it: the page asks the server (window.called: what for). sound: what the slate's own sound is. */
 window.openLink = ({ row, opensSlate = true, sound = null }) => {
@@ -98,7 +99,7 @@ window.openLink = ({ row, opensSlate = true, sound = null }) => {
   const answer = { presentation: { ...row, deck: row.deck ?? playableDeck({ viewpoints: row.viewpoints, slateJSON: row.slateJSON }) }, ...(row.timetable && { opensSlate }) }
   window.Meteor.callAsync = async (name) => { window.called.push(name); return name === 'presentations.forPlayer' ? answer : name === 'presentations.getSound' ? sound : null }
   root?.unmount(); root = createRoot(document.getElementById('page'))
-  root.render(React.createElement(ThemeProvider, { theme: createTheme({ palette: { mode: 'dark' } }) }, React.createElement(PresentPublishedSlate, { slateShareId: 'share' })))
+  root.render(React.createElement(ThemeProvider, { theme: createTheme({ palette: { mode: 'dark' } }) }, React.createElement(BrowserRouter, null, React.createElement(PresentPublishedSlate, { slateShareId: 'share' }))))
 }
 window.close3 = () => { root?.unmount(); root = null }
 /** The second on screen, as the time's own line has it. */
