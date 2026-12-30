@@ -473,7 +473,7 @@ export async function makeHero(context, input) {
   const theme = deps.themeById?.(record.styleId) || null
   let made
   try {
-    made = await deps.makePicture(principal, { prompt: heroPrompt(input.seen ?? record.content, theme), width: Math.round(box.w), height: Math.round(box.h), shareId: slate?.shareId })
+    made = await deps.makePicture(principal, { prompt: heroPrompt(input.seen ?? record.content, theme, box), width: Math.round(box.w), height: Math.round(box.h), shareId: slate?.shareId })
   } catch (error) {
     await giveBack()
     throw error

@@ -6,7 +6,7 @@ import test from 'node:test'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { boxOfNote, recordFromView, recordView } from '../web/app/imports/api/common/infographics/model.mjs'
 import assert from 'node:assert/strict'
-import { HERO_LABEL, HERO_WORDS, heroAllowed, heroBox, heroConcept, heroNotesOn, heroOperations, heroPrompt, modelWords, paletteWords } from '../web/app/server/infographics/hero.mjs'
+import { HERO_LABEL, HERO_WORDS, heroAllowed, heroBox, heroConcept, heroNotesOn, heroOperations, heroPrompt, heroShape, modelWords, paletteWords } from '../web/app/server/infographics/hero.mjs'
 import { makeHero } from '../web/app/server/infographics/pipeline.mjs'
 import { plansOf } from '../web/app/imports/api/common/infographics/compile.mjs'
 import { FIXTURES } from './infographic-compile-fixtures.mjs'
@@ -52,6 +52,25 @@ test('the cap: a first picture, then heroRegenerations more; off when the operat
   assert.equal(heroAllowed(record(), infographicsConfig({ infographics: { hero: false } })).refused, 'off')
   // the words: plain, and never about payment
   for (const words of [HERO_WORDS.cap(3), HERO_WORDS.off]) assert.doesNotMatch(words, /pay|credit|top.?up|\$|price/i)
+})
+
+test('the model is told which part of the picture its place shows, so nothing it draws is cut', () => {
+  assert.match(heroShape({ w: 1080, h: 270 }), /middle quarter of the picture's height is shown, as a wide strip: draw everything in one single row/)
+  assert.match(heroShape({ w: 1080, h: 384 }), /middle third of the picture's height/)
+  assert.match(heroShape({ w: 1080, h: 400 }), /middle half of the picture's height/)
+  assert.match(heroShape({ w: 1690, h: 300 }), /middle quarter/)
+  assert.match(heroShape({ w: 300, h: 1000 }), /middle third of the picture's width is shown/)
+  // never more than is really seen
+  const PART = { 'three quarters': 0.75, 'two thirds': 2 / 3, half: 0.5, third: 1 / 3, quarter: 0.25 }
+  for (let w = 200; w <= 2000; w += 37) for (const h of [270, 384, 540, 786, 1000]) {
+    const shape = w / h, drawn = shape >= 1.25 ? 1.5 : shape <= 0.8 ? 2 / 3 : 1, seen = Math.min(shape / drawn, drawn / shape), part = heroShape({ w, h }).match(/middle (.+?) of/)?.[1]
+    if (!part) assert.ok(seen > 0.92, `${w} x ${h}`)
+    else assert.ok(PART[part] <= seen + 0.001 || seen < 0.25, `${w} x ${h}: ${part} of ${seen.toFixed(2)}`)
+  }
+  // one that shows all of it, or no place, has nothing to say
+  for (const box of [{ w: 950, h: 640 }, { w: 700, h: 700 }, undefined, { w: 0, h: 10 }, { w: 10, h: 0 }]) assert.equal(heroShape(box), '')
+  assert.ok(heroPrompt(content, THEME, { w: 1080, h: 270 }).startsWith(heroPrompt(content, THEME)))
+  assert.deepEqual(capsPlaceholders(heroPrompt(content, THEME, { w: 1080, h: 270 })), [])
 })
 
 test('the picture\'s prompt: the concept and the theme\'s palette, and no text at all in the picture', () => {

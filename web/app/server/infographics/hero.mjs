@@ -48,8 +48,24 @@ export function paletteWords(theme) {
   return named.filter(([, hex]) => /^#[0-9a-fA-F]{6}$/.test(hex || '')).map(([name, hex]) => `${name} ${hex.toLowerCase()}`).join(', ')
 }
 
-/** The image model's prompt: the concept and the palette, no text in the picture (images.accent.hero). */
-export const heroPrompt = (content, theme) => promptText('images.accent.hero', { concept: heroConcept(content), palette: paletteWords(theme) })
+const PARTS = [[0.8, 'three quarters'], [0.7, 'two thirds'], [0.55, 'half'], [0.42, 'third'], [0, 'quarter']]
+/**
+ * What is seen of the picture. The model draws wide (3:2), tall (2:3) or square, whichever is nearest, and the page shows the middle of
+ * it: a strip four times as wide as it is tall lost the top and the bottom of everything drawn. So the model is told which part is seen.
+ */
+export function heroShape(box) {
+  const shape = box?.w / box?.h
+  if (!(shape > 0 && Number.isFinite(shape))) return ''
+  const drawn = shape >= 1.25 ? 1.5 : shape <= 0.8 ? 2 / 3 : 1, wide = shape > drawn, seen = wide ? drawn / shape : shape / drawn
+  if (seen > 0.92) return ''
+  const part = PARTS.find(([least]) => seen >= least)[1]
+  return wide
+    ? ` Only the middle ${part} of the picture's height is shown, as a wide strip: draw everything in one single row, left to right, whole inside that middle ${part}, with plain empty ground above and below it.`
+    : ` Only the middle ${part} of the picture's width is shown: draw everything whole inside that middle ${part}, with plain empty ground to the left and right of it.`
+}
+
+/** The image model's prompt: the concept and the palette, no text in the picture (images.accent.hero), and what of it is seen in its place. */
+export const heroPrompt = (content, theme, box) => promptText('images.accent.hero', { concept: heroConcept(content), palette: paletteWords(theme) }) + heroShape(box)
 
 /** The page's box as it is on the slate now, or null. */
 export function pageNow(slate, record) {
