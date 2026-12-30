@@ -20,10 +20,18 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.96.0] - 2026-12-30
+
+### Highlights
+
 If you run a Slatebox server, you can now turn on a dedicated connection for Google at
 `/mcp/google`. People can find a team diagram, draw a flowchart or mind map, and suggest edits
 on the same slate. The connection asks for permission to read and edit. It cannot share a slate
 or delete one. Google controls availability in its own products. See the [setup guide](docs/google-connected-apps.md).
+
+### Added
+
+- **mcp:** add a dedicated Google connector for reading and editing diagrams ([ccbc3d80](https://github.com/Slatebox/slatebox/commit/ccbc3d80e28d76fd632383b11a993fbba1252c1f))
 
 ## [2.95.0] - 2026-12-30
 
@@ -8848,7 +8856,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.95.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.96.0...HEAD
+[2.96.0]: https://github.com/Slatebox/slatebox/compare/v2.95.0...v2.96.0
 [2.95.0]: https://github.com/Slatebox/slatebox/compare/v2.94.0...v2.95.0
 [2.94.0]: https://github.com/Slatebox/slatebox/compare/v2.93.0...v2.94.0
 [2.93.0]: https://github.com/Slatebox/slatebox/compare/v2.92.0...v2.93.0
