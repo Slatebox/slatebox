@@ -440,9 +440,16 @@ export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, no
     }
     for (const batch of chunks(ids))
       for await (const comment of db.comments.find({ slateId: { $in: batch } })) yield* small('comments', comment, skipped)
+    // a presentation that goes as two → the id of the one with the change
+    const changeOf = new Map()
     for (const batch of chunks(shareIds))
-      for await (const presentation of db.presentations.find({ slateShareId: { $in: batch } }, { projection: PRESENTATION_HIDDEN })) for (const one of await presentationsOf(presentation)) yield* small('presentations', one, skipped)
-    for await (const held of heldWords(shareIds)) yield* small('heldWords', held, skipped, held.presentationId)
+      for await (const presentation of db.presentations.find({ slateShareId: { $in: batch } }, { projection: PRESENTATION_HIDDEN })) {
+        const sent = await presentationsOf(presentation)
+        if (sent.length > 1) changeOf.set(presentation._id, sent[1]._id)
+        for (const one of sent) yield* small('presentations', one, skipped)
+      }
+    // (what is kept from visitors is of the version as it stands now)
+    for await (const held of heldWords(shareIds)) { const presentationId = changeOf.get(held.presentationId) ?? held.presentationId; yield* small('heldWords', { ...held, presentationId }, skipped, presentationId) }
     for (const batch of chunks(shareIds))
       for await (const chat of db.presentationChats.find({ slateShareId: { $in: batch } })) yield* small('presentationChats', chat, skipped)
     for (const batch of chunks(ids))

@@ -1786,6 +1786,13 @@ test('a presentation too large for a file with both goes as two, and a change no
   assert.deepEqual([two.seen, two.told, two.named, two.owner, two.left], [[[was]], told, [], 1, []])
   assert.deepEqual(['publishedFor', 'publishedAs', 'changesOf'].filter((key) => key in two.rows[1]), [])
 
+  // the lines it keeps from visitors are of the version as it stands now: they go with the change, never beside what visitors play
+  const heldWords = { ids: ['a'], words: { viewpoints: [{ ...now, narrative: 'The answer is B' }] } }
+  const held = await move({ published: was, changed: now, more: { heldWords } })
+  assert.deepEqual(held.rows.map((row) => [row.name, row.heldWords?.words.viewpoints[0].narrative]), [['Review', undefined], ['Review (latest changes)', 'The answer is B']])
+  const heldBeside = await move({ published: was, changed: now, docBytes: LIMITS.docBytes, more: { heldWords } })
+  assert.deepEqual([heldBeside.rows.map((row) => row.heldWords?.words.viewpoints[0].narrative), heldBeside.seen], [['The answer is B'], [[was]]])
+
   const changedTooLarge = await move({ published: was, changed: long('n', 3000) })
   assert.deepEqual([changedTooLarge.rows.map(({ name }) => name), changedTooLarge.seen, changedTooLarge.named, changedTooLarge.told], [['Review'], [[was]], [['Review (latest changes)', 'left_out_by_export:too_large']], undefined])
   const publishedTooLarge = await move({ published: long('v', 3000), changed: now })
