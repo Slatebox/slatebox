@@ -23,7 +23,8 @@ const pointer = (w, id, x, y, name, color, b, s = 2.6) => {
 export function three() {
   const w = talk({ name: 'three', title: 'Three agents, one project, one slate', summary: 'Three agents write one price three ways, until they work on one slate and a person moves one border.', ground: G, ink: INK, font: 'Manrope', titleWeight: 700, form: 'slab', kickerColor: '#C23F20' })
   // a tower of the same line, written over and over
-  for (let i = 0; i < 12; i += 1) { const [x, y] = [-2300, 200], turn = [0, 9, -7][i % 3] + (i % 2 ? 3 : -2); w.path(`tower-${i}`, poly(rot(rect(x - 330, y - 210, 660, 420), x, y, turn)), { fill: WHO[i % 3][1], t: 54, b: i * 58, as: 'the price, written again', ...(i === 11 && { text: 'price', size: 170, weight: 700, color: '#FFFFFF' }) }) }
+  for (let i = 0; i < 12; i += 1) { const [x, y] = [-2300, 200], turn = [0, 9, -7][i % 3] + (i % 2 ? 3 : -2); w.path(`tower-${i}`, poly(rot(rect(x - 330, y - 210, 660, 420), x, y, turn)), { fill: WHO[i % 3][1], t: 54, b: i * 58, as: 'the price, written again' }) }
+  w.text('tower-says', -2600, 60, 600, 280, 'price', { size: 170, weight: 700, color: '#FFFFFF', b: 11 * 58 + 55 })
   // the morning
   TIMES.forEach(([who, at, says], i) => { const x = -2750 + i * 480
     w.path(`time-${i}`, poly(rect(x, 1500, 440, 380)), { fill: WHO[who][1], t: 60 + i * 95, as: `written at ${at}` })
@@ -68,18 +69,27 @@ export function three() {
   w.path('try', poly(rect(6000, 1700, 1560, 660)), { fill: WHITE, border: 7, line: CORAL, t: 18, as: 'what to ask' })
   w.text('try-t', 6080, 1770, 1400, 520, '“Read the slate first.\nDraw your part on it.\nWhere two parts meet,\nask me.”', { size: 104, weight: 700, color: '#C23F20', ax: 'left', b: 19 })
 
+  // the scenes lie in rows, in the order the story is told in, for somebody who opens the slate before the presentation
+  w.move(['tower-*'], 3220, 190)
+  w.move(['time-*'], 5620, -1370)
+  w.move(['cell-*'], 7500, -2860)
+  w.move(['board', 'board-*', 'was-*', 'now-*', 'box-*', 'price', 'agent-*', 'priya-*'], 1680, 2090)
+  w.move(['turn-*'], 2400, 2090)
+  w.move(['says', 'says-*'], -2110, 2670)
+  w.move(['one-*'], -1800, 4550)
+  w.move(['try', 'try-*'], 480, 2730)
   const G1 = { tower: ['tower-*'], time: ['time-*'], cell: ['cell-*'], base: ['board*', 'box-*', 'price*'], was: ['was-*'], now: ['now-*'], agents: ['agent-*'], priya: ['priya-*'], turn: ['turn-*'], says: ['says*'], one: ['one-*'], tries: ['try*'] }
   const only = (...keep) => ({ hide: Object.entries(G1).filter(([k]) => !keep.includes(k)).flatMap(([, g]) => g) })
-  const seat = (turn, tilt, near = 1, more = {}) => ({ set: true, exact: 'deck', look: 'day', turn, tilt, near, light: { from: 120, high: 50, strength: 1.1, warmth: 0.25 }, ...more })
-  w.step('title', { see: G1.tower, ...only('tower'), side: 'l', along: 'middle', lift: seat(-26, 66, 1), say: { words: '3 agents.\n1 project.\nThey undo\neach other.', size: 0.095 }, ms: 5000 })
+  const seat = (turn, tilt, near = 1, more = {}) => { const scene = { set: true, exact: 'deck', look: 'day', turn, tilt, near, light: { from: 120, high: 50, strength: 1.1, warmth: 0.25 }, ...more }; return { ...scene, auto: scene } } // the author's own scene, also what "Back to automatic" gives back
+  w.step('title', { aside: [-136, -6], see: G1.tower, ...only('tower'), side: 'l', along: 'middle', lift: seat(-26, 66, 1), say: { words: '3 agents.\n1 project.\nThey undo\neach other.', size: 0.095 }, ms: 5000 })
   w.step('morning', { see: G1.time, ...only('time'), side: 'l', along: 'middle', lift: seat(-20, 50, 1), say: { words: 'One price,\nwritten four\ntimes before\nlunch', size: 0.09 }, ms: 7000 })
   w.step('walls', { see: G1.cell, ...only('cell'), side: 'l', along: 'middle', lift: seat(16, 52, 1.04), say: { words: 'Nobody is wrong.\nNobody can see\nthe others.', size: 0.085 }, ms: 7000 })
-  w.step('slate', { see: G1.base, ...only('base', 'was', 'agents'), side: 'l', along: 'middle', hold: ['board'], lift: seat(-14, 44, 1.08), say: { kicker: 'In Slatebox', words: 'Priya asks all\nthree to draw\ntheir part on\none slate', size: 0.085 }, ms: 7500 })
-  w.step('meet', { see: ['board'], ...only('base', 'was'), side: 'l', along: 'middle', lift: seat(28, 50, 1.22), say: { words: 'Now it shows:\nall three hold\nthe price', size: 0.09 }, ms: 6000 })
-  w.step('border', { see: ['board'], ...only('base', 'now', 'priya'), side: 'l', along: 'middle', lift: seat(-22, 38, 1.2), say: { words: 'She moves\none border', note: 'The price is Catalog’s now.', size: 0.115 }, ms: 6000 })
+  w.step('slate', { aside: [-305, -896], see: G1.base, ...only('base', 'was', 'agents'), side: 'l', along: 'middle', hold: ['board'], lift: seat(-14, 44, 1.08), say: { kicker: 'In Slatebox', words: 'Priya asks all\nthree to draw\ntheir part on\none slate', size: 0.085 }, ms: 7500 })
+  w.step('meet', { aside: [-127, 87], see: ['board'], ...only('base', 'was'), side: 'l', along: 'middle', lift: seat(28, 50, 1.22), say: { words: 'Now it shows:\nall three hold\nthe price', size: 0.09 }, ms: 6000 })
+  w.step('border', { aside: [-95, 978], see: ['board'], ...only('base', 'now', 'priya'), side: 'l', along: 'middle', lift: seat(-22, 38, 1.2), say: { words: 'She moves\none border', note: 'The price is Catalog’s now.', size: 0.115 }, ms: 6000 })
   w.step('turns', { see: G1.turn, ...only('turn'), side: 'l', along: 'middle', lift: seat(22, 50, 1.1), say: { words: 'And says who\ngoes first', size: 0.1 }, ms: 5500 })
   w.step('again', { see: G1.says, ...only('says'), side: 'l', along: 'middle', lift: seat(-16, 34, 1), say: { words: 'One agent\nmissed that.\nSlatebox\nstops it.', size: 0.1 }, ms: 7500 })
-  w.step('one', { see: G1.one, ...only('one'), side: 'l', along: 'middle', lift: seat(-26, 66, 1), say: { words: 'One price.\nWritten once.', size: 0.12 }, ms: 6000 })
+  w.step('one', { aside: [-140, -9], see: G1.one, ...only('one'), side: 'l', along: 'middle', lift: seat(-26, 66, 1), say: { words: 'One price.\nWritten once.', size: 0.12 }, ms: 6000 })
   w.step('try', { see: G1.tries, ...only('tries'), side: 'l', along: 'middle', layout: 'finale', lift: seat(10, 26, 0.98), say: { kicker: 'Try it with yours', words: 'slatebox.com\n/films/3-agents', note: 'The shop and Priya are made up.', size: 0.085 }, ms: 7500 })
   return w
 }

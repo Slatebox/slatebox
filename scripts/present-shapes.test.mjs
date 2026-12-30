@@ -167,12 +167,15 @@ test('a plan from a stand-in answer lifts the steps where depth explains somethi
 // ---------- the eight talks ----------
 
 const TALKS = new Map(LIBRARY_TALKS.map((talk) => [talk.slug, talk.build(applyPlanToJSON)]))
+// two kinds, each with its own rule for how it is told; every other test here holds for both
+const FILMS = LIBRARY_TALKS.filter(({ told }) => told === 'film').map(({ slug }) => slug), EIGHT = LIBRARY_TALKS.map(({ slug }) => slug).filter((slug) => !FILMS.includes(slug))
 
-test('eight talks, seeded nowhere while 3D is off, and on every server where it is on; a held one on previews only', () => {
-  assert.equal(LIBRARY_TALKS.length, 8)
+test('eight talks and the films, seeded nowhere while 3D is off, and on every server where it is on; a held one on previews only', () => {
+  assert.deepEqual([...EIGHT].sort(), Object.keys(STEPS).sort(), 'one of the eight, or a film: there is no third kind')
+  assert.deepEqual([...FILMS].sort(), Object.keys(FILM_STEPS).sort())
   for (const env of ['test', 'prod', undefined]) assert.deepEqual(seededTalks(env, false), [], String(env))
-  assert.equal(seededTalks('test', true).length, 8)
-  assert.deepEqual([...HELD_TALKS], [])
+  assert.equal(seededTalks('test', true).length, LIBRARY_TALKS.length)
+  assert.deepEqual([...HELD_TALKS].sort(), [...FILMS].sort(), 'the films wait for their videos')
   for (const env of ['prod', 'production', 'selfhost', '', undefined]) assert.deepEqual(seededTalks(env, true).map(({ slug }) => slug), LIBRARY_TALKS.map(({ slug }) => slug).filter((slug) => !HELD_TALKS.has(slug)), String(env))
 })
 
@@ -186,6 +189,13 @@ const STEPS = {
   'forty-seven-minutes': 10,
   'three-plans-one-station': 10,
   'what-we-grow-in-2027': 9,
+}
+const FILM_STEPS = {
+  'can-i-merge-this': 9,
+  'one-door-sticks': 9,
+  'same-invoice-twice': 8,
+  'three-agents-one-slate': 10,
+  'where-does-our-data-go': 8,
 }
 
 test('a step in 3D is written shorter by the time the player gives its rise, and what is compared is seen from one place', () => {
@@ -203,14 +213,27 @@ test('a step in 3D is written shorter by the time the player gives its rise, and
   for (const { id, hide } of deck.steps.filter((one) => one.lift)) assert.equal(trucks.filter((truck) => !hide.includes(truck)).length, 1, id)
 })
 
-test('each talk opens flat, rises, comes back and ends flat, and every step says something', () => {
-  for (const [slug, { deck }] of TALKS) {
-    const up = liftedSteps(deck.steps), last = deck.steps.length - 1
+test('each of the eight opens flat, rises, comes back and ends flat, and every step says something', () => {
+  for (const slug of EIGHT) {
+    const { deck } = TALKS.get(slug), up = liftedSteps(deck.steps), last = deck.steps.length - 1
     assert.equal(deck.steps.length, STEPS[slug], slug)
     assert.ok(!up.includes(0) && !up.includes(last), `${slug} starts and ends flat`)
     assert.ok(up.length >= 3 && deck.steps.length - up.length >= 3, `${slug}: ${up.length} of ${deck.steps.length} in 3D`)
     assert.equal(deck.steps.every((step) => step.narrative && step.own.length), true, slug)
     assert.equal(new Set(deck.steps.map((step) => step.narrative)).size, deck.steps.length, slug)
+  }
+})
+
+// (its slate flat, for whoever opens a copy: words apart, letters that fit, nothing covered. Those tests are below, for every talk.)
+test('a film is in 3D from its first second to its last, every step says something new, and it ends with the address and the sentence to try', () => {
+  for (const slug of FILMS) {
+    const { slate, deck } = TALKS.get(slug), { nodes } = slateParts(slate), last = deck.steps.at(-1), said = (ids) => ids.map((id) => nodes.get(id).text || '')
+    assert.equal(deck.steps.length, FILM_STEPS[slug], slug)
+    assert.deepEqual(liftedSteps(deck.steps), deck.steps.map((_, i) => i), `${slug}: in 3D in every step`)
+    assert.equal(deck.steps.every((step) => step.narrative?.trim() && step.own.length), true, slug)
+    assert.equal(new Set(deck.steps.map((step) => step.narrative)).size, deck.steps.length, slug)
+    assert.match(said(last.own).join(' ').replace(/\n/g, ''), /slatebox\.com\/films\/[a-z0-9-]+/, `${slug}: the address`)
+    assert.ok(said(last.nodeIds.filter((id) => !last.own.includes(id) && !last.hide.includes(id))).some((text) => /^“[^”]{20,}[.?!]”$/.test(text)), `${slug}: the sentence to try`)
   }
 })
 

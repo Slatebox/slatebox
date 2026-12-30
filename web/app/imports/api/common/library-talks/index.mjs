@@ -1,4 +1,5 @@
-// The eight 3D talks: presentations that start flat, rise where depth says what the flat slate cannot, and end flat.
+// The eight 3D talks: presentations that start flat, rise where depth says what the flat slate cannot, and end flat. And the films
+// (`told: 'film'`): in 3D from the first second to the last, which holds the address and the sentence to try.
 // Each is a real slate (shapes, drawings and the words of every step are notes, drawn by the engine's applier) and a
 // deck (version 5) whose steps say when and how to rise (docs/3d.md). `npm run talks` (scripts/build-talks.mjs) builds
 // them again into files; server/library/catalog-decks.mjs seeds them as library presentations on every server where 3D is
@@ -36,6 +37,9 @@ const entry = (draw, slug, tags, description, sources = []) => {
   })
 }
 
+/** A presentation a video was exported from: a kind of its own, with checks of its own (scripts/present-shapes.test.mjs). */
+const film = (...told) => Object.freeze({ ...entry(...told), told: 'film' })
+
 export const LIBRARY_TALKS = Object.freeze([
   entry(trench, 'how-deep-is-the-ocean', ['ocean', 'science', 'lesson', '3d'], 'A science lesson: the Mariana Trench opens on the slate, one plate for every 1,000 meters, with what lives at each depth. It ends with the animals taken off the map for the class to put back.', [
     source('Constraining the maximum depth and location of the Challenger Deep', 'NOAA', 'https://repository.library.noaa.gov/view/noaa/33477'),
@@ -56,13 +60,13 @@ export const LIBRARY_TALKS = Object.freeze([
   entry(station, 'three-plans-one-station', ['research', 'wayfinding', 'architecture', '3d'], `A wayfinding study: three floor plans lift apart and the riders who got lost pile up on one stair. ${INVENTED}`),
   entry(garden, 'what-we-grow-in-2027', ['roadmap', 'planning', 'product', '3d'], `A roadmap as a garden: the beds are the quarters, and each stem is as tall as the people who asked. ${INVENTED}`),
   // The films (docs/presentation-video.md): each is the presentation its video was exported from, for the video's own link to open.
-  entry(merge, 'can-i-merge-this', ['code review', 'agents', 'architecture', '3d'], "A review of an agent's change: 32 files on one slate, each as high as the lines it changed, and the one question only a person asked. The change is Slatebox's own, from December 28, 2026: exports draw Chinese, Arabic, emoji and more. Its check was really run, with the fonts of the published image and with those before it. Dana and her question are made up. Open a copy and draw your own change on it.", [
+  film(merge, 'can-i-merge-this', ['code review', 'agents', 'architecture', '3d'], "A review of an agent's change: 32 files on one slate, each as high as the lines it changed, and the one question only a person asked. The change is Slatebox's own, from December 28, 2026: exports draw Chinese, Arabic, emoji and more. Its check was really run, with the fonts of the published image and with those before it. Dana and her question are made up. Open a copy and draw your own change on it.", [
     source('Letters no font of ours holds (32 files)', 'Slatebox', 'https://github.com/Slatebox/slatebox/commit/cd5fd3239b'),
   ]),
-  entry(dataflow, 'where-does-our-data-go', ['architecture', 'agents', 'data flow', '3d'], 'A customer asks where their data goes. An agent draws six parts and seven connections from the code, the slate marks eleven things code can’t show, and the people who know fill them in. The parts and the questions are what Slatebox really draws and asks for such a project; the company, Noor and the customer are made up. Open a copy and ask your agent to draw yours.'),
-  entry(invoice, 'same-invoice-twice', ['agents', 'planning', 'engineering', '3d'], 'An invoice run crashed, started again, and 1,140 customers got the same invoice twice. An agent draws its repair before it touches the code and asks the one thing it can’t know: hold an invoice that may have gone out? Late is fine, twice is not, says Mara, and that is what it builds. The shop, Mara and the customers are made up; the test with 49 crashes is real. Open a copy and have your own agent draw its repair on it.'),
-  entry(saturday, 'one-door-sticks', ['event', 'floor plan', 'accessibility', '3d'], 'The plan of a repair fair is a long email. An agent draws it as the hall, and the person who knows the hall says what no email says: one door sticks. The queue would stand on the wheelchair route, so she turns it; the agent counts five tables on one power box and shares them out. The fair, Ines and every number are made up. Open a copy and put your own event on it.'),
-  entry(three, 'three-agents-one-slate', ['agents', 'planning', 'team', '3d'], 'How three agents stop undoing each other: each draws its part on one slate, a person moves one border and says who goes first. The slate shows every agent as a named pointer and turns away an edit of a note that has changed since the agent read it; it holds no agent to its part. The shop and Priya are made up. Open a copy and put your own agents on it.'),
+  film(dataflow, 'where-does-our-data-go', ['architecture', 'agents', 'data flow', '3d'], 'A customer asks where their data goes. An agent draws six parts and seven connections from the code, the slate marks eleven things code can’t show, and the people who know fill them in. The parts and the questions are what Slatebox really draws and asks for such a project; the company, Noor and the customer are made up. Open a copy and ask your agent to draw yours.'),
+  film(invoice, 'same-invoice-twice', ['agents', 'planning', 'engineering', '3d'], 'An invoice run crashed, started again, and 1,140 customers got the same invoice twice. An agent draws its repair before it touches the code and asks the one thing it can’t know: hold an invoice that may have gone out? Late is fine, twice is not, says Mara, and that is what it builds. The shop, Mara and the customers are made up; the test with 49 crashes is real. Open a copy and have your own agent draw its repair on it.'),
+  film(saturday, 'one-door-sticks', ['event', 'floor plan', 'accessibility', '3d'], 'The plan of a repair fair is a long email. An agent draws it as the hall, and the person who knows the hall says what no email says: one door sticks. The queue would stand on the wheelchair route, so she turns it; the agent counts five tables on one power box and shares them out. The fair, Ines and every number are made up. Open a copy and put your own event on it.'),
+  film(three, 'three-agents-one-slate', ['agents', 'planning', 'team', '3d'], 'How three agents stop undoing each other: each draws its part on one slate, a person moves one border and says who goes first. The slate shows every agent as a named pointer and turns away an edit of a note that has changed since the agent read it; it holds no agent to its part. The shop and Priya are made up. Open a copy and put your own agents on it.'),
 ])
 /**
  * Briefs of slatebox.com told in 3D (server/library/briefs.mjs): each takes the place of the site's own package while the

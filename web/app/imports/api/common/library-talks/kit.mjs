@@ -62,6 +62,11 @@ export function talk({ name, title, summary, ground, ink = '#111111', font = 'In
       ids.push(id); boxes.set(id, { ...box, x: box.x + dx, y: box.y + dy })
       return id
     },
+    // drawn notes laid elsewhere on the slate, before the steps are told: the scenes of a story in the order it is told in
+    move(names, dx, dy) {
+      for (const op of ops) if (op.ids && matches(names, op.ids[0])) { op.x = r1(op.x + dx); op.y = r1(op.y + dy); const box = boxes.get(op.ids[0]); boxes.set(op.ids[0], { ...box, x: box.x + dx, y: box.y + dy }) }
+      return w
+    },
     link(from, to, { color = ink, width = 4, curve = 'straight', arrow = true } = {}) { ops.push({ kind: 'connect_nodes', from: { ids: [from] }, to: { ids: [to] }, style: { lineType: curve, lineColor: color, lineWidth: width, showChildArrow: arrow, showParentArrow: false } }) },
     step(id, step) {
       const { say } = step, own = []

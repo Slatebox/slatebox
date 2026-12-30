@@ -71,16 +71,25 @@ export function merge() {
   w.path('try', poly(rect(7200, 100, 1500, 560)), { fill: DEEP, border: 6, line: GOLD, t: 18, as: 'what to ask' })
   w.text('try-t', 7270, 160, 1360, 440, '“Draw this change on\na slate, each file as high\nas the lines it changed.”', { size: 104, weight: 700, color: GOLD, ax: 'left', b: 19 })
 
+  // the scenes lie in rows, in the order the story is told in, for somebody who opens the slate before the presentation
+  w.move(['pile-*'], 3970, 460)
+  w.move(['list-*'], 7100, -1500)
+  w.move(['slate-*', 'zone-*', 'file-*', 'agent-*', 'dana-*'], 1830, 2310)
+  w.move(['ask', 'ask-*', 'asks-*'], 2930, 2250)
+  w.move(['was-*'], 5270, 730)
+  w.move(['now-*'], -3620, 2650)
+  w.move(['found-*'], -2120, 2330)
+  w.move(['try', 'try-*'], 730, 4190)
   const P = { pile: ['pile-*'], list: ['list-*'], found: ['found-*'], fonts: ['zone-fonts', ...FILES.flatMap(([k], i) => (k === 'fonts' ? [`file-${i}`] : []))], map: ['slate-*', 'zone-fonts-t', ...['server', 'tests', 'build', 'docs'].map((k) => `zone-${k}*`), ...FILES.flatMap(([k], i) => (k === 'fonts' ? [] : [`file-${i}`]))], agent: ['agent-*'], dana: ['dana-*'], ask: ['ask*', 'asks-*'], was: ['was-*'], now: ['now-*'], tries: ['try*'] }
   const only = (...keep) => ({ hide: Object.entries(P).filter(([k]) => !keep.includes(k)).flatMap(([, g]) => g) })
-  const seat = (turn, tilt, near = 1, more = {}) => ({ set: true, exact: 'deck', look: 'dusk', turn, tilt, near, light: { from: 130, high: 46, strength: 1.3, warmth: 0.2 }, ...more })
-  w.step('title', { see: P.pile, ...only('pile'), side: 'l', along: 'middle', layout: 'title', lift: seat(-24, 64, 1.02), say: { kicker: 'A real change, December 28', words: 'My agent changed\n32 files.\nCan I merge this?', size: 0.105 }, ms: 4500 })
+  const seat = (turn, tilt, near = 1, more = {}) => { const scene = { set: true, exact: 'deck', look: 'dusk', turn, tilt, near, light: { from: 130, high: 46, strength: 1.3, warmth: 0.2 }, ...more }; return { ...scene, auto: scene } } // the author's own scene, also what "Back to automatic" gives back
+  w.step('title', { aside: [-137, -11], see: P.pile, ...only('pile'), side: 'l', along: 'middle', layout: 'title', lift: seat(-24, 64, 1.02), say: { kicker: 'A real change, December 28', words: 'My agent changed\n32 files.\nCan I merge this?', size: 0.105 }, ms: 4500 })
   w.step('list', { see: P.list, ...only('list'), side: 'l', along: 'middle', lift: seat(18, 34, 1.08), say: { words: 'A list says\nwhat changed.\nNot what matters.', size: 0.095 }, ms: 4800 })
-  w.step('map', { see: ['slate-page'], ...only('map', 'fonts', 'agent', 'dana'), side: 'l', along: 'middle', lift: seat(-16, 44, 1.1), say: { kicker: 'In Slatebox', words: 'Dana’s agent\ndraws it on\na slate', note: 'Higher means more lines.', size: 0.095 }, ms: 6000 })
-  w.step('thirty', { see: ['zone-fonts', 'dana-*'], ...only('fonts', 'dana'), side: 'l', along: 'middle', hold: ['zone-fonts', 'dana-*'], lift: seat(-24, 48, 1.05), say: { words: 'These 30 lines\npick the\nlanguages', size: 0.1 }, ms: 5000 })
-  w.step('ask', { see: P.ask, ...only('ask'), side: 'l', along: 'middle', hold: ['ask', 'ask-t', 'asks-*'], lift: seat(20, 40, 0.96), say: { words: 'So Dana asks\none question', size: 0.1 }, ms: 4800 })
+  w.step('map', { aside: [-90, -223], see: ['slate-page'], ...only('map', 'fonts', 'agent', 'dana'), side: 'l', along: 'middle', lift: seat(-16, 44, 1.1), say: { kicker: 'In Slatebox', words: 'Dana’s agent\ndraws it on\na slate', note: 'Higher means more lines.', size: 0.095 }, ms: 6000 })
+  w.step('thirty', { aside: [-2587, 688], see: ['zone-fonts', 'dana-*'], ...only('fonts', 'dana'), side: 'l', along: 'middle', hold: ['zone-fonts', 'dana-*'], lift: seat(-24, 48, 1.05), say: { words: 'These 30 lines\npick the\nlanguages', size: 0.1 }, ms: 5000 })
+  w.step('ask', { aside: [-123, -10], see: P.ask, ...only('ask'), side: 'l', along: 'middle', hold: ['ask', 'ask-t', 'asks-*'], lift: seat(20, 40, 0.96), say: { words: 'So Dana asks\none question', size: 0.1 }, ms: 4800 })
   w.step('was', { see: ['was-page'], ...only('was'), side: 'l', along: 'middle', lift: seat(-20, 44, 1.02), say: { kicker: 'Her agent draws 24 scripts', words: 'Old fonts:\nempty boxes\nin 20', size: 0.105 }, ms: 7000 })
-  w.step('now', { see: ['now-page'], ...only('now'), side: 'l', along: 'middle', lift: seat(20, 50, 1.08), say: { kicker: 'The fonts we ship now', words: 'All 24\nare drawn', note: '173 letters tested with release 2.93.0’s fonts.', size: 0.13 }, ms: 7000 })
+  w.step('now', { aside: [-175, -5], see: ['now-page'], ...only('now'), side: 'l', along: 'middle', lift: seat(20, 50, 1.08), say: { kicker: 'The fonts we ship now', words: 'All 24\nare drawn', note: '173 letters tested with release 2.93.0’s fonts.', size: 0.13 }, ms: 7000 })
   w.step('sixteen', { see: P.found, ...only('found'), side: 'l', along: 'middle', lift: seat(-14, 30, 1.08), say: { words: 'In the list, it was\nfile 16 of 32', size: 0.095 }, ms: 4600 })
   w.step('try', { see: P.tries, ...only('tries'), side: 'l', along: 'middle', layout: 'finale', lift: seat(10, 24, 0.98), say: { kicker: 'Try it on yours', words: 'slatebox.com\n/films/32-files', note: 'Dana and her question are made up.', size: 0.085 }, ms: 7000 })
   return w

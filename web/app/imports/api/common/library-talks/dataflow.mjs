@@ -45,7 +45,7 @@ export function dataflow() {
   for (const [id, x, y, kind] of PARTS) w.path(`part-${id}`, kind === 'store' ? cap(x, y, W, H) : poly(rect(x, y, W, H)), { fill: kind === 'store' ? SKY : WHITE, t: kind === 'store' ? 120 : 160, b: 10, as: id, text: id, size: 84, weight: 700, color: DARK })
   // eleven questions: one on each connection, one more on the first, one on each store
   const asks = [...LINES.map((line, i) => between(line, [0.3, 0.62, 0.62, 0.3, 0.3, 0.62, 0.62][i])), between(LINES[0], 0.78), ...['db', 'files', 'queue'].map((id) => [mid[id][0] + W / 2 - 24, mid[id][1] - H / 2 + 18])]
-  asks.forEach(([x, y], i) => w.path(`ask-${i}`, circ(x, y, 52), { fill: SUN, t: 60, b: i > 7 ? 132 : 60, as: `question ${i + 1}`, form: 'cylinder', text: '?', size: 70, weight: 700, color: DARK }))
+  asks.forEach(([x, y], i) => w.path(`ask-${i}`, circ(x, y, 52), { fill: SUN, t: 60, b: i > 7 ? 132 : 60, as: `question ${i + 1}`, form: 'cylinder', text: '?', size: 65, weight: 700, color: DARK }))
   // the same, answered
   asks.forEach(([x, y], i) => w.path(`told-${i}`, circ(x, y, 46), { fill: MINT, t: 40, b: i > 7 ? 132 : 40, as: `answer ${i + 1}`, form: 'cylinder' }))
   // outside: the two companies the team knows of
@@ -56,22 +56,28 @@ export function dataflow() {
   // one question, and who can answer it
   w.path('one', poly(rect(2760, 40, 1500, 420)), { fill: SUN, t: 30, as: 'a question' })
   w.text('one-t', 2850, 105, 1340, 290, 'db: say what data\nit holds.', { size: 122, weight: 700, color: DARK, ax: 'left', b: 31 })
-  w.path('one-a', poly(rect(3020, 540, 1240, 330)), { fill: MINT, t: 30, as: 'the answer', text: 'Names, emails,\nbookings', size: 112, weight: 700, color: DARK })
+  w.path('one-a', poly(rect(3020, 540, 1240, 330)), { fill: MINT, t: 30, as: 'the answer', text: 'Names, emails,\nbookings', size: 103, weight: 700, color: DARK })
   pointer(w, 'one-noor', 4020, 790, 'Noor', CORAL, 60, 3)
   // what to say to your own agent
   w.path('try', poly(rect(2760, 1300, 1560, 740)), { fill: DEEP, border: 6, line: SUN, t: 18, as: 'what to ask' })
   w.text('try-t', 2830, 1365, 1420, 610, '“Draw where our data\ngoes, from our code.\nMark what you\ncan’t see.”', { size: 118, weight: 700, color: SUN, ax: 'left', b: 19 })
 
+  // the scenes lie in rows, in the order the story is told in, for somebody who opens the slate before the presentation
+  w.move(['mail', 'mail-*'], 4250, 0)
+  w.move(['old-*'], 7670, -1490)
+  w.move(['floor', 'floor-*', 'agent-*', 'noor-*', 'line-*', 'part-*', 'ask-*', 'told-*', 'wall-*', 'out-*', 'way-*'], 1870, 1840)
+  w.move(['one', 'one-*'], 4920, 2140)
+  w.move(['try', 'try-*'], -1490, 3160)
   const P = { mail: ['mail*'], old: ['old-*'], base: ['floor*', 'line-*', 'part-*'], ask: ['ask-*'], told: ['told-*'], out: ['wall-*', 'out-*', 'way-*'], agent: ['agent-*'], noor: ['noor-*'], one: ['one*'], tries: ['try*'] }
   const only = (...keep) => ({ hide: Object.entries(P).filter(([k]) => !keep.includes(k)).flatMap(([, g]) => g) })
-  const seat = (turn, tilt, near = 1, more = {}) => ({ set: true, exact: 'deck', look: 'dusk', turn, tilt, near, light: { from: 130, high: 48, strength: 1.35, warmth: 0.1 }, ...more })
+  const seat = (turn, tilt, near = 1, more = {}) => { const scene = { set: true, exact: 'deck', look: 'dusk', turn, tilt, near, light: { from: 130, high: 48, strength: 1.35, warmth: 0.1 }, ...more }; return { ...scene, auto: scene } } // the author's own scene, also what "Back to automatic" gives back
   w.step('title', { see: P.mail, ...only('mail'), side: 'l', along: 'middle', layout: 'title', lift: seat(-18, 38, 1), say: { kicker: 'Tuesday, 9:12', words: 'Our biggest\ncustomer wants\nan answer', size: 0.095 }, ms: 5000 })
   w.step('old', { see: P.old, ...only('old'), side: 'l', along: 'middle', lift: seat(24, 62, 1), say: { words: 'We have a drawing.\nNobody trusts it.', size: 0.09 }, ms: 6000 })
-  w.step('code', { see: ['floor'], ...only('base', 'agent'), side: 'l', along: 'middle', lift: seat(-18, 46, 1.08), say: { kicker: 'In Slatebox', words: 'Her agent draws\nit again, from\nthe code', note: 'Six parts, seven connections.', size: 0.088 }, ms: 7000 })
-  w.step('asks', { see: ['floor'], ...only('base', 'ask', 'agent'), side: 'l', along: 'middle', lift: seat(20, 50, 1.08), say: { words: 'And asks what\ncode can’t\nshow', note: '11 questions.', size: 0.095 }, ms: 7000 })
+  w.step('code', { aside: [-97, -485], see: ['floor'], ...only('base', 'agent'), side: 'l', along: 'middle', lift: seat(-18, 46, 1.08), say: { kicker: 'In Slatebox', words: 'Her agent draws\nit again, from\nthe code', note: 'Six parts, seven connections.', size: 0.088 }, ms: 7000 })
+  w.step('asks', { aside: [-231, 537], see: ['floor'], ...only('base', 'ask', 'agent'), side: 'l', along: 'middle', lift: seat(20, 50, 1.08), say: { words: 'And asks what\ncode can’t\nshow', note: '11 questions.', size: 0.095 }, ms: 7000 })
   w.step('one', { see: P.one, ...only('one'), side: 'l', along: 'middle', lift: seat(-16, 36, 1), say: { words: 'Only people\nknow this', size: 0.115 }, ms: 6000 })
-  w.step('team', { see: ['floor', 'out-*'], ...only('base', 'told', 'out', 'noor'), side: 'l', along: 'middle', lift: seat(-22, 48, 1.1), say: { words: 'Noor’s team\nanswers all 11', note: 'And adds the two companies outside.', size: 0.092 }, ms: 7000 })
-  w.step('send', { see: ['floor', 'out-*'], ...only('base', 'told', 'out'), side: 'l', along: 'middle', lift: seat(14, 34, 1.1), say: { kicker: 'Thursday, 16:40', words: 'The customer\ngets the slate', size: 0.095 }, ms: 6000 })
+  w.step('team', { aside: [1905, 1328], see: ['floor', 'out-*'], ...only('base', 'told', 'out', 'noor'), side: 'l', along: 'middle', lift: seat(-22, 48, 1.1), say: { words: 'Noor’s team\nanswers all 11', note: 'And adds the two companies outside.', size: 0.092 }, ms: 7000 })
+  w.step('send', { aside: [4294, 1351], see: ['floor', 'out-*'], ...only('base', 'told', 'out'), side: 'l', along: 'middle', lift: seat(14, 34, 1.1), say: { kicker: 'Thursday, 16:40', words: 'The customer\ngets the slate', size: 0.095 }, ms: 6000 })
   w.step('try', { see: P.tries, ...only('tries'), side: 'l', along: 'middle', layout: 'finale', lift: seat(10, 26, 0.98), say: { kicker: 'Try it on yours', words: 'slatebox.com\n/films/data-flow', note: 'The company is made up.', size: 0.082 }, ms: 7500 })
   return w
 }
