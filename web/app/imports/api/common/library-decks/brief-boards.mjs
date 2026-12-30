@@ -18,7 +18,7 @@ function renewables() {
     { id: 'plans', move: 'pan', reason: 'detail', kicker: 'What governments plan', say: 'Add up national plans for 2030: near 8,300 gigawatts.' }, { id: 'forecast', move: 'pull', reason: 'compare', kicker: 'What the IEA forecasts', say: 'Deployment could reach almost 9,700 gigawatts.' }, { id: 'faster', move: 'pull', reason: 'compare', kicker: 'The faster case', say: 'In its faster case the IEA estimates capacity could exceed 10,400 gigawatts.' }] })
   b.place('gap', { l: [b.t('1,400 GW', 250, { color: '#6fe0a8', w: 1200, gap: 20 }), b.t('more than planned, about 17%', 84)], r: [b.over([block(b, wide(8300), 300, '#8fc7ff'), { ...block(b, wide(1400), 300, '#6fe0a8'), x: wide(8300) }], { w: 1000, h: 300 })], steps: [{ id: 'gap', move: 'push', reason: 'detail', roll: -2, kicker: 'The gap', say: '9,700 less 8,300 is about 1,400 gigawatts: roughly 17% more than the plans.' }] })
   b.place('one', { side: 'r', l: [b.t('Never add them up', 190)], r: [b.over(TOTALS.map(([, gw, , color], k) => ({ ...block(b, wide(gw) - 60, 200, color), x: k * 30, y: k * 130 })).reverse(), { w: 1000, h: 460 }), b.t('The same power plants, counted three ways', 74)], steps: [{ id: 'one-year', move: 'zoom', reason: 'connect', kicker: 'One year, three views', say: 'Put the three totals side by side and label their assumptions. Adding them counts the same capacity again.' }] })
-  close(b, 'The forecast is already ahead of the plans', 'Source: International Energy Agency, December 18, 2026')
+  close(b, 'The forecast is already ahead of the plans', 'Source: International Energy Agency,\nDecember 18, 2026')
   return [b, ['cover', 'plans', 'forecast', 'faster', 'gap', 'one-year', 'source']]
 }
 
