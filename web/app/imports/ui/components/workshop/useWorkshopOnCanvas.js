@@ -536,9 +536,8 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
   // The board as it was drawn here last, and whether it then went off the slate: back again as it was (Undo), it moves nobody's view.
   const went = useRef(null)
   useEffect(() => {
-    if (!taken) return
-    seenAgain(boardId, engine)
-    if (went.current) went.current.off = true
+    if (taken) seenAgain(boardId, engine)
+    if (taken && went.current) went.current.off = true
   }, [taken, engine, boardId])
   const ready = Boolean(engine && workshop && (!boardKind || kitsReady) && (!hasRules || rules || rulebookLoaded()))
   useEffect(() => {
