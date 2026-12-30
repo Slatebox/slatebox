@@ -675,3 +675,11 @@ test('long words the person wrote themselves stay as they are, and a page that s
     assert.deepEqual([asked, person, texts.length], [1, 1, 2])
   }
 })
+
+test('a branch gets an icon for a thing the agent names, none for the shape it is drawn in', async () => {
+  const names = `turn ${turns += 1}`
+  ANSWERS[names] = ['stop', split(respond({ categories: [['c1', 'Browser', 'laptop'], ['c2', 'Database', 'rectangle'], ['c3', 'Cache', ' Rounded rectangle'], ['c4', 'Title', undefined]].map(([id, words, noun]) => ({ ...N(id, words), noun })) }))]
+  await ask({ isConversation: { id: 'scribe' }, functions: [RESPOND], function_call: null, defaultShapes: { category: 'roundedRect', note: 'stickyNote' } }, names)
+  const rows = await db.aiContent.find({ nodeId: { $exists: true } }).toArray()
+  assert.deepEqual(rows.map((row) => [row.description, row.nouns.length]).sort(), [['Browser', 2], ['Cache', 1], ['Database', 1], ['Title', 1]])
+})

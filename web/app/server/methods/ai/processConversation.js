@@ -40,7 +40,7 @@ import {
   withoutPictures,
 } from './generation-response.mjs'
 import { briefNotes, withoutBriefNotes } from './brief-on-slate.mjs'
-import { holdsNote, markChanges, PARTLY, picksWordsOrPicture, readLists, shapeOf, wordsNotPictures } from './note-lists.mjs'
+import { holdsNote, markChanges, namesThing, PARTLY, picksWordsOrPicture, readLists, shapeOf, wordsNotPictures } from './note-lists.mjs'
 import { outWords } from './abort-words.mjs'
 import { NO_PICTURES_GUEST_WORDS, NO_PICTURES_WORDS, SKIPPED_PICTURE_WORDS, asksForPictures, lastWords, skippedPictureLog, skippedPictureNotes } from './skipped-pictures.mjs'
 
@@ -152,7 +152,7 @@ async function converse(aiOpts, skynet) {
       }
     }
     // add an icon for category nodes
-    if (pendingNode.noun && pendingNode.isCategory && aiOpts.defaultShapes) {
+    if (namesThing(pendingNode.noun) && pendingNode.isCategory && aiOpts.defaultShapes) {
       const iconPath = await getNounPaths(
         [pendingNode.noun],
         1,

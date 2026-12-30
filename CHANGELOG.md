@@ -159,6 +159,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **A drawing begins with one title.** The agent often wrote a second one, in the same or nearly the same words, right under the first.
 - **A drawing gives its slate a name.** A slate you haven't named yet takes the drawing's title, so you find it again among your slates.
 - **The words of a branch stay inside it.** Branches were ellipses, and longer words stuck out at the corners. They are rounded boxes now.
+- **No empty boxes in a drawing.** The agent sometimes named a plain shape where a picture goes, and a hollow box was drawn beside the note.
 
 ### Security
 

@@ -226,6 +226,9 @@ export const picksWordsOrPicture = (tools) => Array.isArray(tools) && tools.some
 
 // a shape, or what a note is for: neither a picture nor words to show
 const NO_PICTURE = /background|^(rounded[ _-]?)?(rectangle|square|box)$|^(title|subtitle|headline|heading|subheading|caption|label|text|body)$/i
+/** Whether a noun names a thing to draw as an icon: a shape is what the note is drawn in ("rectangle" came as a hollow box beside it). */
+export const namesThing = (noun) => typeof noun === 'string' && noun.trim() !== '' && !NO_PICTURE.test(noun.trim())
+
 /**
  * `noun` names a picture to draw a note as. Agents also write what the note is for there ("title", "slide background"), or
  * the note's own words ("HOW IT WORKS"), and each became an odd picture. Kept only as a plain name of a thing.
