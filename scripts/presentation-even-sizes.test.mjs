@@ -63,15 +63,21 @@ test('a slate that grows downward: the tickets side by side have one size', () =
   for (const row of rows.values()) assert.equal(new Set(row).size, 1, String(row))
   assert.equal(sizes(slate, 'branch').length, 1)
 })
-test('which tickets are read side by side: the flags tell, also when both ways make as many groups', () => {
+test('which tickets are read side by side: where they stand from their flag tells', () => {
   const at = (x, y, width = 260) => ({ x, y, width, height: 100 }), four = [0, 1, 2, 3]
   const tickets = four.flatMap((flag) => four.map((n) => [flag, n]))
   const sideways = ticketGroups(four.map((n) => at(0, n * 150)), tickets.map(([flag, n]) => at(400 + n * 330, flag * 150)))
   assert.deepEqual(sideways.map((group) => new Set(group.map((one) => one.x)).size), [1, 1, 1, 1])
   const downward = ticketGroups(four.map((n) => at(n * 330, 0)), tickets.map(([flag, n]) => at(flag * 330, 200 + n * 150)))
   assert.deepEqual(downward.map((group) => new Set(group.map((one) => one.y)).size), [1, 1, 1, 1])
-  // one flag does not tell: the fewest groups; and a narrow card belongs to a wide one's column, whichever comes first
-  assert.equal(ticketGroups([at(0, 0)], [at(400, 0), at(730, 0), at(1060, 0)]).length, 1)
+  const across = (groups, axis) => groups.map((group) => new Set(group.map((one) => one[axis])).size)
+  // one flag; and one flag on each side of the middle, its tickets stacked outside it
+  assert.deepEqual(across(ticketGroups([at(0, 0)], [at(400, 0), at(730, 0), at(1060, 0)]), 'x'), [1, 1, 1])
+  assert.deepEqual(across(ticketGroups([at(0, 0)], [at(0, 200), at(0, 350)]), 'y'), [1, 1])
+  assert.deepEqual(across(ticketGroups([at(0, 0), at(1200, 0)], [-400, 1600].flatMap((x) => [-225, -75, 75, 225].map((y) => at(x, y)))), 'x'), [1, 1])
+  // each flag 60 lower than the last: no rows, so the columns
+  assert.deepEqual(across(ticketGroups(four.map((n) => at(n * 330, n * 60)), four.flatMap((flag) => [0, 1, 2].map((n) => at(flag * 330, flag * 60 + 200 + n * 150)))), 'x'), [1, 1, 1, 1])
+  // a narrow card belongs to a wide one's column, whichever comes first
   assert.equal(ticketGroups([], [at(0, 0, 40), at(-150, 150, 400), at(-150, 300, 400)]).length, 1)
   assert.deepEqual(ticketGroups([], []), [])
 })

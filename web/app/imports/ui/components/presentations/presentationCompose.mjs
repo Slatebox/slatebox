@@ -877,16 +877,26 @@ function inLine(cards, start, size) {
 }
 
 /**
- * The small cards that are read side by side, as lists ({ x, y, width, height }): those under one another, or, when the
- * large cards stand beside one another and the slate grows downward, those in one row. Large cards that do not tell
- * (one, or none) leave it to whichever makes fewer groups.
+ * The small cards that are read side by side, as lists ({ x, y, width, height }): those under one another, or those in one
+ * row when the slate grows downward. Where they stand from the nearest large card tells: mostly beside it, or mostly under
+ * it. When they do not stand in line that way (more groups than one large card has small ones), it is the other way; with
+ * no large card, whichever makes fewer groups.
  */
 export function ticketGroups(flags, tickets) {
-  const ways = (cards) => [inLine(cards, 'x', 'width'), inLine(cards, 'y', 'height')]
-  const [flagColumns, flagRows] = ways(flags)
-  const [columns, rows] = ways(tickets)
-  const downward = flagColumns.length === flagRows.length ? rows.length < columns.length : flagRows.length < flagColumns.length
-  return downward ? rows : columns
+  const [columns, rows] = [inLine(tickets, 'x', 'width'), inLine(tickets, 'y', 'height')]
+  if (!flags.length) return rows.length < columns.length ? rows : columns
+  const centre = (one) => ['x', 'y'].map((axis, i) => (Number(one[axis]) || 0) + (Number(one[i ? 'height' : 'width']) || 0) / 2)
+  const own = flags.map(() => 0)
+  let beside = 0
+  for (const ticket of tickets) {
+    const [x, y] = centre(ticket)
+    const near = flags.map((flag, index) => { const [fx, fy] = centre(flag); return { index, dx: Math.abs(x - fx), dy: Math.abs(y - fy) } })
+      .sort((a, b) => Math.hypot(a.dx, a.dy) - Math.hypot(b.dx, b.dy))[0]
+    own[near.index] += 1
+    beside += near.dx >= near.dy ? 1 : -1
+  }
+  const [first, other] = beside >= 0 ? [columns, rows] : [rows, columns]
+  return first.length > Math.max(...own) ? other : first
 }
 
 /**

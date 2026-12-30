@@ -23,7 +23,7 @@
 // changed since (revertToOriginal).
 import { notePos } from 'slateboxjs/operations'
 import * as shapes from 'slateboxjs/shapes'
-import { composeDeck, deckQuality, engineTextHeight, evenSizes, fitNoteFont, frameBox, localDirection, normalizeDirection, pollLook, showsOn } from './presentationCompose.mjs'
+import { composeDeck, deckQuality, engineTextHeight, evenSizes, fitNoteFont, frameBox, localDirection, normalizeDirection, pollLook, showsOn, ticketGroups } from './presentationCompose.mjs'
 import { PRESENTATION_STYLES_MARKER, STYLES, STYLE_IDS, cleanStyleRef, darkText, resolveStyle, textOn } from './presentationStyles.mjs'
 import { withoutStyleMark } from '../../../api/common/style-mark.mjs'
 import { carried, hasHiddenLines, withoutMarks } from '../../../api/common/hidden-lines.mjs'
