@@ -9,6 +9,7 @@
 // Who gets what (slateForReader): the owner all of it; someone who may edit all but the talk, which is its owner's
 // (they get its state, which the page reads) and boardSource; anyone else none of it. A copy and a library version hold none.
 import { isUserSelectableTemplate } from './template-policy.mjs'
+import { withPageTouches } from './touches.mjs'
 
 export const MAKERS_WORDS = Object.freeze(['startTalk', 'creationBrief', 'briefSource', 'templatePrompt', 'welcomeAid', 'uploadedFiles', 'boardSource', 'ai'])
 
@@ -88,9 +89,9 @@ export function openAnswerFor(answer, userId) {
   if (!record(answer)) return answer
   const own = (slate) => Boolean(userId) && slate?.userId === userId
   // a list says who owns each slate, not who may edit it: another person's slate is listed as a reader has it
-  if (Array.isArray(answer.slates)) return { ...answer, slates: answer.slates.map((slate) => slateForReader(slate, { isOwner: own(slate) })) }
+  if (Array.isArray(answer.slates)) return { ...answer, slates: answer.slates.map((slate) => withPageTouches(slateForReader(slate, { isOwner: own(slate) }))) }
   if (!answer.slateBase) return answer
-  return { ...answer, slateBase: slateForReader(answer.slateBase, { isOwner: own(answer.slateBase), canEdit: answer.accessLevel === 'EDIT' }) }
+  return { ...answer, slateBase: withPageTouches(slateForReader(answer.slateBase, { isOwner: own(answer.slateBase), canEdit: answer.accessLevel === 'EDIT' })) }
 }
 
 /** A library version's content as anyone may have it: an older one is read without them too. */

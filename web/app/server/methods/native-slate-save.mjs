@@ -309,7 +309,7 @@ export async function saveNativeSlate({ slates, saveCore, replaced = null, resto
           stood = notTaken ? stood.filter(({ id, path }) => !(id === null ? notTaken.settings?.includes(path) : notTaken.notes.includes(id))) : stood
         }
         // (nor words older than those their writer had read: late-words.mjs)
-        weighed = weighWords(current, taken, request.wordsAt)
+        weighed = weighWords(current, taken, request.wordsAt, now)
         taken = weighed.patch
         const knew = new Map(Array.isArray(request.knew) ? request.knew.filter((one) => Array.isArray(one?.[1])).slice(0, 50) : [])
         over = taken && by && !notTaken && knew.size ? wordsUnder(taken, current, by, Number.isSafeInteger(request.knows) ? request.knows : null)

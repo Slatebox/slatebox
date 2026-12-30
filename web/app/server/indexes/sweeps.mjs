@@ -3,6 +3,7 @@
 import { OFFER_TTL_DAYS } from '../mcp/share-offers.mjs'
 import { JOIN_NOTICE_TTL_DAYS } from '../presence/join-notice.mjs'
 import { AWAY_DAYS } from '../boards-away/core.mjs'
+import { TOUCHES_AT } from '../common/touches-tidy.mjs'
 import { KEPT_DAYS } from '../board-changes/limits.mjs'
 import { DELETED_SLATE_TTL_SECONDS } from '../deleted-slates/core.mjs'
 /** The collections that name stored files today (a slate, a snapshot, a deck, a library item, a suggestion, a logo, a shared link). */
@@ -41,6 +42,9 @@ export default [
   // name a slate that way are in it.
   ...PART_FIELDS.map(([name, field]) => [name, { [field]: 1 }, { sparse: true }]),
   ['slateTrash', { shareId: 1 }],
+  // what slates remember of their last saves, looked at every hour (common/touches-tidy.mjs): only the few that hold any are in it
+  ['slates', { [TOUCHES_AT]: 1 }, { sparse: true }],
+  ['slateTrash', { [`slate.${TOUCHES_AT}`]: 1 }, { sparse: true }],
   ['slateTrash', { 'slate.options.url_name': 1 }, { sparse: true }],
   // slates deleted for good (server/deleted-slates): ids only, by share id (holds), gone after DELETED_SLATE_DAYS
   ['deletedSlates', { shareId: 1 }, { sparse: true }],

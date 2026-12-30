@@ -9,11 +9,12 @@
 // is answered with the words it replaced (`apart`), so that the page can offer them. What a writer had read, only their own page
 // can say. Where a teammate's page saves their words first, along with a change of its own (`second`), nobody is told yet: the slate
 // keeps the words that were replaced (`lost`), and the writer's own save is answered with them, if they had not read them. They are
-// sealed with the server's key, since a page that opens the slate is sent what it remembers; a server with no key keeps none.
+// sealed with the server's key, for a time (imports/api/common/touches.mjs); a server with no key keeps none.
 // Words nobody says anything of (an agent's, an earlier version put back, a page with no live room or of an earlier release) are
 // taken as they come.
 import { loadMasterKey, open, seal } from '../metering/vault.mjs'
 import { wroteWords } from '../slate-save-core.mjs'
+import { stillKept } from '../../imports/api/common/touches.mjs'
 import { readPath } from '../../imports/api/common/slate-save-patch.mjs'
 import { hadRead, isStamp, printOf, readTimes, together } from '../../imports/api/common/word-times.mjs'
 
@@ -71,8 +72,9 @@ export function readStored(current, id, said, path = TEXT) {
  * text), apart: [{ id, words, at, only? }] what it replaces unread (only: 'shown', to be told only where every page shows them;
  * 'save', nobody is to be told: their writer's own save has still to say), words: what the slate remembers of those it takes,
  * passed: [id] of the notes where words that this page only passes on go over stored ones unread: no page may be left to say so }.
+ * `now`: the server's time.
  */
-export function weighWords(current, patch, said) {
+export function weighWords(current, patch, said, now = Date.now()) {
   const none = { patch, left: [], apart: [], words: [], passed: [] }
   if (!patch || !said || typeof said !== 'object') return none
   const stored = new Map((current?.nodes ?? []).map((note) => [note?.options?.id, note]))
@@ -85,6 +87,7 @@ export function weighWords(current, patch, said) {
     const mine = paths.includes(TEXT) && Object.hasOwn(said, id) && stored.has(id) ? readTimes(said[id]) : null
     if (!mine) return [one]
     const theirs = knownOf(current.recentTouches ?? [], id), is = textOf(stored.get(id))
+    if (theirs && !stillKept(theirs.lost, now)) theirs.lost = null
     const same = theirs && theirs.at.every((part, i) => part === mine.at[i])
     const names = mine.over === printOf(is), over = names && !mine.unseen
     if (theirs && !same && ((mine.stays && saidNewer(current.recentTouches ?? [], id, mine.at)) || (!(mine.stays && names) && hadRead(theirs, mine.at)))) {
@@ -99,7 +102,7 @@ export function weighWords(current, patch, said) {
     if (mine.second) {
       if (!same && theirs && replaces) {
         if (!heardThem && passed.length < PASSED_MOST) passed.push(id)
-        if (master && is.length <= Math.min(TEXT_MOST, room)) { lost = { at: theirs.at, sealed: seal({ master, owner, plaintext: is }) }; room -= is.length }
+        if (master && is.length <= Math.min(TEXT_MOST, room)) { lost = { at: theirs.at, since: now, sealed: seal({ master, owner, plaintext: is }) }; room -= is.length }
       }
     } else if (same) {
       const was = theirs.lost && !hadRead(mine, theirs.lost.at) ? wordsIn(theirs.lost) : null

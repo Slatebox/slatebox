@@ -22,6 +22,7 @@
 // The write is one conditional update on the revision the core read, so the touch record and
 // the content change together; a concurrent save makes the core read again and rebuild.
 import { SAVE_KEEPS } from '../imports/api/common/save-keeps.mjs'
+import { tidyTouches } from '../imports/api/common/touches.mjs'
 import { createHash } from 'node:crypto'
 import { SEARCH_FIELDS, searchDescription, searchFieldsOf, searchName, searchText } from './slate-search-fields.mjs'
 import { moveAnnotation } from './workshop-move-log.mjs'
@@ -497,6 +498,7 @@ export function createSlateSaveCore({ slates, events, now = Date.now, onEventErr
       if (saveId && await taken(current, slateId, actor, saveId, kept, options)) return { revision, saved: false, repeated: true, notes: [], fields: [], slate: current }
       const change = await build(current)
       if (!change) return { revision, saved: false, notes: [], fields: [], slate: current }
+      const touches = tidyTouches(current.recentTouches, now())
       const sent = stripSearch(change.set || {})
       // (a version put back is as it was)
       if (sent['options.space3d'] && source !== 'restore') sent['options.space3d'] = keepLaterFields(current.options?.space3d, sent['options.space3d'])
@@ -515,6 +517,7 @@ export function createSlateSaveCore({ slates, events, now = Date.now, onEventErr
         const held = await slates.updateOne({ _id: slateId, ...conditions }, { $set: { lastSaved: now(), ...('roomTime' in set && { roomTime: set.roomTime }) },
           ...(saves.length && !change.stood && { $push: { emptySaves: { $each: [named], $slice: -TOUCH_WINDOW } } }) }, options)
         if (!held.matchedCount) throw new SlateSaveRefused()
+        if (touches !== current.recentTouches) await slates.updateOne({ _id: slateId, ...conditions, revision: current.revision ?? null }, { $set: { recentTouches: touches } }, options)
         return answer({ revision, saved: false, notes: [], fields: [], slate: current })
       }
 
@@ -525,10 +528,11 @@ export function createSlateSaveCore({ slates, events, now = Date.now, onEventErr
       const at = now()
       const touch = { ...compactTouch(next, diff.properties, diff.fields), ...wordsOf(change.words, diff.properties), ...named }
       const mark = markAfter(current, set)
+      // (the revision it is written on is the one read: the list may be written whole)
       const update = {
-        $set: { ...set, ...searchFieldsFor(current, set), ...(mark && { kindMark: mark }), lastSaved: at },
+        $set: { ...set, ...searchFieldsFor(current, set), ...(mark && { kindMark: mark }), lastSaved: at, ...(touches !== current.recentTouches && { recentTouches: [...touches, touch].slice(-TOUCH_WINDOW) }) },
         $inc: { ...inc, revision: 1 },
-        $push: { recentTouches: { $each: [touch], $slice: -TOUCH_WINDOW } },
+        ...(touches === current.recentTouches && { $push: { recentTouches: { $each: [touch], $slice: -TOUCH_WINDOW } } }),
       }
       const written = await slates.updateOne(
         { _id: slateId, ...conditions, revision: current.revision ?? null },

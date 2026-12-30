@@ -16,6 +16,7 @@ import { activeMemberships, asMemberOf, turnedOffIn, withMembers } from '../team
 import { shownName } from '../../imports/api/common/person-name.mjs'
 import { isClassesTeamDoc } from '../teams/classes-team.mjs'
 import { BEFORE_STYLE, HELD_WORDS, PRESENTATION_HIDDEN, PUBLISHED_AS, SLATE_HIDDEN } from '../../imports/api/common/presentation-private.mjs'
+import { withPageTouches } from '../../imports/api/common/touches.mjs'
 import { markToTake, publishedAndChanged } from '../methods/published-deck.mjs'
 import { wordsPattern } from '../../imports/api/common/search-fold.mjs'
 
@@ -396,7 +397,7 @@ export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, no
     for (const { id } of index) {
       const slate = await db.slates.findOne({ _id: id }, { projection: SLATE_HIDDEN })
       if (!slate) continue
-      const doc = scrubSecrets(slate)
+      const doc = scrubSecrets(withPageTouches(slate))
       for (const name of NOT_IN_A_FILE) delete doc[name]
       Object.assign(doc, await searchOff({ slateId: id }))
       if (jsonBytes(doc) > limits.slateBytes) {

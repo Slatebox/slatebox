@@ -301,7 +301,7 @@ Meteor.publish(CONSTANTS.publications.users.me, function () {
 Meteor.publish(CONSTANTS.publications.shareableSlate, async function (slateId) {
   const user = await Meteor.userAsync()
   if (user) {
-    return Slates.find({ _id: slateId, userId: Meteor.userId() })
+    return Slates.find({ _id: slateId, userId: Meteor.userId() }, { fields: { recentTouches: 0 } })
   }
   this.ready()
   return null
