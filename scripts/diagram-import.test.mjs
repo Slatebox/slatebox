@@ -259,8 +259,8 @@ test('Excalidraw: a drawing looks as it did: every size, width, dash, color, tur
     '1 embedded page is left out.',
     '2 hatched fills are drawn as a plain, lighter color.',
     '2 arrowheads of another kind are drawn as a plain arrowhead.',
-    "1 line with bends of its own takes Slatebox's own way between the two ends.",
-    '2 lines that touch no shape are drawn with the pen: they do not follow a shape you move.',
+    "2 lines with bends of their own take Slatebox's own way between the two ends.",
+    '2 lines that join no two things are drawn with the pen: they do not follow a shape you move.', "2 lines' words keep their size, but take a slate's own font and color.",
     'A group inside another group is one with the outer group here.',
     "Words in Excalidraw's hand-drawn font are set in Indie Flower.",
     'The hand-drawn wobble of outlines is left out: they are drawn as clean lines.',
@@ -280,13 +280,50 @@ test('Excalidraw: a drawing full of strokes keeps its shapes, takes the strokes 
   const stroke = (i) => ({ id: `s${i}`, type: 'freedraw', x: i, y: 50, strokeWidth: 1, points: Array.from({ length: 40 }, (_, k) => [k, k % 7]) })
   const model = readExcalidraw({ elements: [...Array.from({ length: 950 }, (_, i) => box(i)), ...Array.from({ length: 200 }, (_, i) => stroke(i))] })
   assert.deepEqual([model.notes.length, model.strokes.length], [950, 50])
-  assert.ok(model.warnings.includes('150 free-hand strokes are left out: the drawing holds more than a slate takes.'), model.warnings.join(' | '))
+  assert.ok(model.warnings.includes('150 pen strokes and loose lines are left out: the drawing holds more than a slate takes.'), model.warnings.join(' | '))
   assert.equal(readExcalidraw({ elements: [{ id: 'only', type: 'freedraw', x: 0, y: 0, points: [[0, 0], [30, 30]] }] }).strokes.length, 1)
   const alone = importFile({ fileName: 'ink.excalidraw', bytes: Buffer.from(JSON.stringify({ type: 'excalidraw', elements: [stroke(1)] })) })
   assert.equal(draw(alone.drawn).slate.nodes[0].options.ink.tool, 'pen', 'a drawing of strokes alone is a drawing')
   // Numbers no drawing has are read as none, never refused or drawn wild.
   const odd = readExcalidraw({ elements: [{ ...box(1), strokeWidth: 'x', opacity: 900, angle: null, fontSize: -4, groupIds: 'g' }, { id: 'a', type: 'arrow', x: 0, y: 0, points: [[0, 0], ['x', 1]] }, { id: 'f', type: 'freedraw', points: null }] })
   assert.deepEqual([odd.notes.length, odd.strokes.length, odd.lines.length], [1, 0, 0])
+})
+
+test('Excalidraw: small shapes, turned lines and strokes, long outlines and arrows to what is left out keep their look and place', () => {
+  const base = { angle: 0, strokeWidth: 2, opacity: 100, strokeColor: '#1e1e1e', backgroundColor: 'transparent', roughness: 0, groupIds: [] }
+  const read = (...elements) => draw(importFile({ fileName: 'small.excalidraw', bytes: Buffer.from(JSON.stringify({ type: 'excalidraw', elements: elements.map((el) => ({ ...base, ...el })) })) }).drawn)
+  // The file's own line is 2 px wide on a dot as on a box, and a dot grows around its own middle.
+  for (const type of ['rectangle', 'ellipse', 'diamond']) {
+    const { slate, drawn } = read({ id: 'far', type: 'rectangle', x: 0, y: 0, width: 100, height: 100 }, { id: 'dot', type, x: 200, y: 200, width: 8, height: 8 })
+    const [far, dot] = slate.nodes.map((n) => n.options)
+    assert.deepEqual([borderDrawn(dot), dot.width, dot.xPos + dot.width / 2 - far.xPos, dot.yPos + dot.height / 2 - far.yPos], [2, 20, 204, 204], type)
+    assert.ok(drawn.warnings.includes('1 thing smaller than 20 pixels is drawn 20 pixels large.'))
+  }
+  // Turned a quarter, 200 wide and flat stands upright, around the same middle.
+  for (const el of [{ type: 'freedraw', points: [[0, 0], [100, 10], [200, 0]] }, { type: 'line', points: [[0, 0], [200, 0]] }]) {
+    const { slate } = read({ id: 'far', type: 'rectangle', x: 0, y: 0, width: 100, height: 100 }, { id: 'turned', x: 300, y: 300, width: 200, height: 10, angle: Math.PI / 2, ...el })
+    const [far, stroke] = slate.nodes.map((n) => n.options)
+    assert.ok(stroke.height > 190 && stroke.width < 20, `${el.type} ${stroke.width} x ${stroke.height}`)
+    assert.ok(Math.abs(stroke.xPos + stroke.width / 2 - far.xPos - 400) < 6 && Math.abs(stroke.yPos + stroke.height / 2 - far.yPos - 302) < 6, el.type)
+  }
+  // A closed curve of many points goes the whole way round: its lowest and highest points, and its last quarter, are there.
+  for (const count of [12, 40, 279, 600]) {
+    const points = Array.from({ length: count + 1 }, (_, k) => [200 * Math.cos((2 * Math.PI * k) / count) - 200, 200 * Math.sin((2 * Math.PI * k) / count)])
+    const { slate } = read({ id: 'ring', type: 'line', x: 500, y: 500, width: 400, height: 400, roundness: { type: 2 }, points })
+    const [ring] = slate.nodes.map((n) => n.options)
+    const drawnPoints = [...ring.vectorPath.matchAll(/[ML]\s*([\d.]+)[ ,]([\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])])
+    assert.ok(Math.abs(ring.width - 400) < 6 && Math.abs(ring.height - 400) < 6, `${count}: ${ring.width} x ${ring.height}`)
+    const scale = Math.max(...drawnPoints.map(([px]) => px)) / 400
+    assert.ok(drawnPoints.some(([px, py]) => px > 320 * scale && py < 120 * scale), `${count}: the last quarter`)
+  }
+  // An arrow to something that stays out keeps its end where it was.
+  const { slate, drawn } = read({ id: 'a', type: 'rectangle', x: 0, y: 0, width: 100, height: 60 }, { id: 'web', type: 'embeddable', x: 400, y: 0, width: 100, height: 60 },
+    { id: 'to', type: 'arrow', x: 100, y: 30, width: 300, height: 0, points: [[0, 0], [300, 0]], startBinding: { elementId: 'a' }, endBinding: { elementId: 'web' }, link: 'https://example.com/' })
+  const line = slate.nodes[0].relationships.associations[0]
+  assert.deepEqual([line.targetPoint.x - slate.nodes[0].options.xPos, line.targetPoint.y - slate.nodes[0].options.yPos], [400, 30])
+  assert.deepEqual(drawn.warnings, ['1 embedded page is left out.', '1 link is left out: here a shape or words can hold one, a line, a stroke, a picture or a frame can not.'])
+  // A hundred long loose lines all come in.
+  assert.equal(read(...Array.from({ length: 300 }, (_, k) => ({ id: `l${k}`, type: 'line', x: 0, y: k * 10, width: 2000, height: 0, points: [[0, 0], [2000, 0]] }))).slate.nodes.length, 300)
 })
 
 test('Excalidraw: one wild mark never costs the whole drawing: every plan is one the engine takes', () => {

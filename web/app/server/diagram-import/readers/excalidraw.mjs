@@ -25,6 +25,9 @@ const WRAP_ROOM = 14
 // A frame's name stands inside it, its first letter 16 px from the left and 13 from the top, on a band of its own.
 const FRAME_NAME = { fontSize: 16, offset: { x: 11, y: 8 }, band: 44 }
 const PEN_SIZE = 4.25
+// The smallest and largest a note is drawn (graph.mjs).
+const SMALLEST = 20
+const LARGEST = 5000
 // What strokes may bring: a pen stroke holds up to 2,000 points, and all together stay a small part of a slate.
 const STROKE_LIMITS = { each: 2000, all: 60000 }
 
@@ -55,7 +58,6 @@ export function readExcalidraw(input) {
   if (!elements) refuse('This is not an Excalidraw drawing: it holds no elements. Export it from Excalidraw as a .excalidraw file.')
   const live = elements.filter((el) => el && typeof el === 'object' && typeof el.type === 'string' && !el.isDeleted)
   if (live.length > 20000) refuse('The drawing holds more than 20,000 elements; a slate holds up to 1,000 notes.', 'diagram_too_large')
-  const byId = new Map(live.map((el) => [String(el.id), el]))
   // Words bound to a shape or an arrow (containerId), by the element they sit in, and the first such words' own look.
   const bound = new Map()
   const boundLook = new Map()
@@ -77,10 +79,32 @@ export function readExcalidraw(input) {
   // The drawing's files (images), by id: { mimeType, dataURL }.
   const files = scene && typeof scene === 'object' && !Array.isArray(scene) && scene.files && typeof scene.files === 'object' ? scene.files : {}
   const pictures = pictureTaker()
+  // What will stand on the slate, for an arrow to end on: an arrow to anything else ends where it was drawn.
+  const taken = new Map()
+  const standing = new Set()
+  for (const el of live) {
+    const large = Math.abs(num(el.width)) > 0 && Math.abs(num(el.height)) > 0
+    if (el.type === 'image' && large) {
+      const file = el.fileId != null && Object.hasOwn(files, String(el.fileId)) ? files[String(el.fileId)] : null
+      const picture = typeof file?.dataURL === 'string' ? pictures.take({ dataUrl: file.dataURL }) : pictures.leaveOut('missing')
+      if (!picture.missing) taken.set(String(el.id), picture)
+    }
+    if (((listed(SHAPES, el.type) || el.type === 'frame' || el.type === 'magicframe') && large) || taken.has(String(el.id))
+      || (el.type === 'text' && !el.containerId && cleanText(el.originalText ?? el.text)) || (el.type === 'line' && !el.startBinding && !el.endBinding && closedOutline(el, flatPath(el)))) standing.add(String(el.id))
+  }
   const notes = []
   const lines = []
   const strokes = []
-  const told = { embeds: 0, unknown: 0, hatched: 0, heads: 0, bends: 0, loose: 0, looseDashed: 0, nested: 0, hand: false, crowded: 0 }
+  const told = { embeds: 0, unknown: 0, hatched: 0, heads: 0, bends: 0, loose: 0, looseDashed: 0, nested: 0, hand: false, crowded: 0, links: 0, fills: 0, lineWords: 0, under: 0, small: 0, large: 0, cropped: 0 }
+  // A note is 20 to 5,000 px each way: anything smaller or larger comes as near as it can, around its own middle.
+  const sized = (box) => {
+    const width = within(box.width, SMALLEST, LARGEST)
+    const height = within(box.height, SMALLEST, LARGEST)
+    if (width > box.width || height > box.height) told.small += 1
+    if (width < box.width || height < box.height) told.large += 1
+    return { x: box.x + (box.width - width) / 2, y: box.y + (box.height - height) / 2, width, height }
+  }
+  const unlinked = (el) => { if (safeLink(el.link)) told.links += 1 }
   let strokePoints = 0
   const pen = (stroke) => {
     if (strokes.length >= IMPORT_LIMITS.notes || strokePoints + stroke.points.length > STROKE_LIMITS.all) {
@@ -103,8 +127,9 @@ export function readExcalidraw(input) {
   }
   const wordsLook = (el) => {
     if (!el) return {}
-    if (listed(FONTS, el.fontFamily) === HAND) told.hand = true
-    const font = ours(el) ? null : listed(FONTS, el.fontFamily)
+    // Our own file says 2 for a slate's font; any other number was chosen in Excalidraw since.
+    const font = ours(el) && Number(el.fontFamily) === 2 ? null : listed(FONTS, el.fontFamily)
+    if (font === HAND) told.hand = true
     return {
       ...(Number(el.fontSize) > 0 && { fontSize: within(round(Number(el.fontSize)), 1, 500) }),
       ...(font && { fontFamily: font }),
@@ -123,6 +148,7 @@ export function readExcalidraw(input) {
   // A shape's fill as it looked: a hatched one lighter; one without a fill see-through where it lies over something, else white paper.
   const paper = (el, box) => {
     const own = fill(el.backgroundColor)
+    if (own) for (const s of strokes) if (!s.under && s.box.x < box.x + box.width && box.x < s.box.x + s.box.width && s.box.y < box.y + box.height && box.y < s.box.y + s.box.height) { s.under = true; told.under += 1 }
     if (own && listed(HATCHED, el.fillStyle)) told.hatched += 1
     if (own) return listed(HATCHED, el.fillStyle) ? tint(own, listed(HATCHED, el.fillStyle)) : own
     const over = (other) => !other.frame && box.x < other.x + other.width && other.x < box.x + box.width && box.y < other.y + other.height && other.y < box.y + box.height
@@ -137,7 +163,8 @@ export function readExcalidraw(input) {
     const height = Math.min(FAR, Math.abs(num(el.height)))
     if (listed(SHAPES, el.type)) {
       if (width <= 0 || height <= 0) continue
-      const background = paper(el, { x, y, width, height })
+      const box = sized({ x, y, width, height })
+      const background = paper(el, box)
       const stroke = color(el.strokeColor)
       const shape = el.type === 'rectangle' && el.roundness ? 'roundedrectangle' : listed(SHAPES, el.type)
       const words = bound.get(id) ?? cleanText(el.label?.text)
@@ -147,20 +174,21 @@ export function readExcalidraw(input) {
         key: id,
         text: words || '',
         shape,
-        x, y, width, height,
+        ...box,
         fill: background,
         stroke,
         ...(bare && { noBorder: true }),
         color: color(spoken?.strokeColor) ?? (fill(el.backgroundColor) ? textOn(background) : stroke && stroke !== '#1e1e1e' ? stroke : '#1e1e1e'),
         ...(safeLink(el.link) && { link: safeLink(el.link) }),
-        look: { ...borderLook(el, shape, width, height), ...(bare && { borderWidth: 0 }), ...turned(el), ...wordsLook(spoken) },
+        look: { ...borderLook(el, shape, box.width, box.height), ...(bare && { borderWidth: 0 }), ...turned(el), ...wordsLook(spoken) },
         ...groupOf(el),
       })
     } else if (el.type === 'frame' || el.type === 'magicframe') {
       if (width <= 0 || height <= 0) continue
       // Excalidraw writes a frame's name above it; here it stands inside, so a frame whose first shapes sit at its very top begins a little higher.
       const up = Math.max(0, Math.min(FRAME_NAME.band, y + FRAME_NAME.band - (frameTop.get(id) ?? Infinity)))
-      const box = { x, y: y - up, width, height: height + up }
+      const box = sized({ x, y: y - up, width, height: height + up })
+      unlinked(el)
       notes.push({
         key: id, text: cleanText(el.name) || 'Frame', ...box, frame: true, frameShape: 'roundedrectangle',
         slateStyle: {
@@ -177,17 +205,22 @@ export function readExcalidraw(input) {
       const left = ours(el) ? x : el.textAlign === 'right' ? x + width + WORDS_SIDE - wide : el.textAlign === 'center' ? x + width / 2 - wide / 2 : x - WORDS_SIDE
       // As tall as the engine asks for these words at least, or the canvas would make it taller as it opens.
       const tall = Math.max(height * (ours(el) ? 1 : 1.2) + (ours(el) ? 0 : WRAP_ROOM + 2), 30)
+      // A note turns about its own middle, which is not the words' own where the room is on one side: it is set so that the words stay in place.
+      const middle = { x: x + width / 2, y: y + height / 2 }
+      const at = turnedAbout({ x: left + wide / 2, y: ours(el) ? y + tall / 2 : middle.y }, middle, num(el.angle))
       notes.push({
-        key: id, text, shape: 'rectangle', x: left, y: ours(el) ? y : y + height / 2 - tall / 2, width: wide, height: tall, textOnly: true, color: color(el.strokeColor),
+        key: id, text, shape: 'rectangle', ...sized({ x: at.x - wide / 2, y: at.y - tall / 2, width: wide, height: tall }), textOnly: true, color: color(el.strokeColor),
         ...(safeLink(el.link) && { link: safeLink(el.link) }),
         look: { textXAlign: 'left', ...wordsLook(el), textYAlign: 'middle', ...turned(el) },
         ...groupOf(el),
       })
     } else if (el.type === 'arrow' || el.type === 'line') {
-      const end = (binding) => (binding?.elementId != null && byId.has(String(binding.elementId)) ? String(binding.elementId) : null)
+      const end = (binding) => (binding?.elementId != null && standing.has(String(binding.elementId)) ? String(binding.elementId) : null)
       const from = end(el.startBinding)
       const to = end(el.endBinding)
-      const path = pointsOf(el).map(([px, py]) => ({ x: place(x + px), y: place(y + py) }))
+      const flat = flatPath(el)
+      const path = turnedPath(flat, curved(el, flat), num(el.angle))
+      unlinked(el)
       const words = bound.get(id) ?? cleanText(el.label?.text)
       const spoken = boundLook.get(id)
       const startArrow = headed(el.startArrowhead)
@@ -197,9 +230,9 @@ export function readExcalidraw(input) {
       if ((from || to) && from !== to && (path.length > 1 || (from && to))) {
         const back = !from
         told.heads += [startArrow && el.startArrowhead, endArrow && el.endArrowhead].filter((kind) => kind && kind !== 'arrow').length
-        if (path.length > 2 && !el.elbowed) told.bends += 1
+        if (path.length > 2 && !ours(el)) told.bends += 1
+        if (words && spoken && !ours(el)) told.lineWords += 1
         const at = Number.isFinite(spoken?.labelPosition) ? within(spoken.labelPosition, 0.05, 0.95) : null
-        if (spoken && listed(FONTS, spoken.fontFamily) === HAND) told.hand = true
         lines.push({
           from: back ? to : from,
           // A line whose far end is on no shape keeps that end where it was drawn.
@@ -221,16 +254,18 @@ export function readExcalidraw(input) {
         continue
       }
       if (path.length < 2) continue
-      const outline = closedOutline(el, path)
+      const outline = closedOutline(el, flat)
       if (outline) {
+        const box = sized(outline.box)
         notes.push({
-          key: id, text: words || '', outline: outline.d, ...outline.box, fill: paper(el, outline.box), stroke: ink,
+          key: id, text: words || '', outline: outline.d, ...box, fill: paper(el, box), stroke: ink,
           ...(el.strokeColor === 'transparent' && { noBorder: true }), color: color(spoken?.strokeColor) ?? '#1e1e1e',
-          look: { ...borderLook(el, 'custom', outline.box.width, outline.box.height), ...(el.strokeColor === 'transparent' && { borderWidth: 0 }), ...turned(el), ...wordsLook(spoken) },
+          look: { ...borderLook(el, 'custom', box.width, box.height), ...(el.strokeColor === 'transparent' && { borderWidth: 0 }), ...turned(el), ...wordsLook(spoken) },
           ...groupOf(el),
         })
         continue
       }
+      if (fill(el.backgroundColor) && loops(path)) told.fills += 1
       const drawn = drawnLine(el, path, startArrow, endArrow)
       if (!pen({ key: id, points: drawn, box: boxOf(drawn), color: ink, size: Math.max(1, strokeOf(el)), ...(seen(el) < 1 && { opacity: seen(el) }), ...groupOf(el) })) continue
       told.loose += 1
@@ -244,11 +279,15 @@ export function readExcalidraw(input) {
       }
     } else if (el.type === 'image') {
       if (width <= 0 || height <= 0) continue
-      const file = el.fileId != null && Object.hasOwn(files, String(el.fileId)) ? files[String(el.fileId)] : null
-      const picture = typeof file?.dataURL === 'string' ? pictures.take({ dataUrl: file.dataURL }) : pictures.leaveOut('missing')
-      if (!picture.missing) notes.push({ key: id, picture, text: '', x, y, width, height, look: { ...turned(el), ...(seen(el) < 1 && { opacity: seen(el) }) }, ...groupOf(el) })
+      const picture = taken.get(id)
+      if (!picture) continue
+      if (el.crop) told.cropped += 1
+      unlinked(el)
+      notes.push({ key: id, picture, text: '', ...sized({ x, y, width, height }), look: { ...turned(el), ...(seen(el) < 1 && { opacity: seen(el) }) }, ...groupOf(el) })
     } else if (el.type === 'freedraw') {
       const drawn = penPoints(el, x, y)
+      unlinked(el)
+      if (fill(el.backgroundColor) && loops(drawn.map(([px, py]) => ({ x: px, y: py })))) told.fills += 1
       if (drawn.length) pen({ key: id, points: drawn, box: boxOf(drawn), color: color(el.strokeColor) ?? '#1e1e1e', size: within(round(strokeOf(el) * (el.strokeOptions?.variability === 'constant' ? 1.4 : PEN_SIZE)), 1, 64), ...(seen(el) < 1 && { opacity: seen(el) }), ...groupOf(el) })
     } else if (el.type === 'embeddable' || el.type === 'iframe') told.embeds += 1
     else if (el.type !== 'text' && el.type !== 'selection') told.unknown += 1
@@ -261,16 +300,48 @@ export function readExcalidraw(input) {
   const say = (n, one, many, rest) => n && warnings.push(`${plural(n, one, many)} ${rest}`)
   say(told.embeds, 'embedded page is', 'embedded pages are', 'left out.')
   say(told.unknown, 'element is', 'elements are', `of a kind Slatebox does not know and ${told.unknown === 1 ? 'is' : 'are'} left out.`)
-  say(told.crowded, 'free-hand stroke is', 'free-hand strokes are', 'left out: the drawing holds more than a slate takes.')
+  say(told.crowded, 'pen stroke or loose line is', 'pen strokes and loose lines are', 'left out: the drawing holds more than a slate takes.')
   say(told.hatched, 'hatched fill is', 'hatched fills are', 'drawn as a plain, lighter color.')
   say(told.heads, 'arrowhead of another kind is', 'arrowheads of another kind are', 'drawn as a plain arrowhead.')
   say(told.bends, 'line with bends of its own takes', 'lines with bends of their own take', "Slatebox's own way between the two ends.")
-  say(told.loose, 'line that touches no shape is', 'lines that touch no shape are', `drawn with the pen: ${told.loose === 1 ? 'it does' : 'they do'} not follow a shape you move${told.looseDashed ? `, and dashes there become a whole line (${told.looseDashed})` : ''}.`)
+  say(told.loose, 'line that joins no two things is', 'lines that join no two things are', `drawn with the pen: ${told.loose === 1 ? 'it does' : 'they do'} not follow a shape you move${told.looseDashed ? `, and dashes there become a whole line (${told.looseDashed})` : ''}.`)
+  say(told.lineWords, "line's words keep", "lines' words keep", "their size, but take a slate's own font and color.")
+  say(told.links, 'link is', 'links are', 'left out: here a shape or words can hold one, a line, a stroke, a picture or a frame can not.')
+  say(told.cropped, 'cropped picture is', 'cropped pictures are', 'shown whole.')
+  say(told.fills, 'closed stroke loses', 'closed strokes lose', `${told.fills === 1 ? 'its' : 'their'} fill.`)
+  say(told.under, 'stroke that lay under a filled shape is', 'strokes that lay under filled shapes are', 'drawn over it.')
+  say(told.small, 'thing smaller than 20 pixels is', 'things smaller than 20 pixels are', 'drawn 20 pixels large.')
+  say(told.large, 'thing larger than 5,000 pixels is', 'things larger than 5,000 pixels are', 'drawn 5,000 pixels large.')
   if (told.nested) warnings.push('A group inside another group is one with the outer group here.')
   if (told.hand) warnings.push(`Words in Excalidraw's hand-drawn font are set in ${HAND}.`)
   if (live.some((el) => el.type !== 'text' && num(el.roughness) > 0 && !/^(frame|magicframe|image|freedraw|embeddable|iframe)$/.test(el.type))) warnings.push('The hand-drawn wobble of outlines is left out: they are drawn as clean lines.')
-  return { type: 'graph', title: null, positioned: true, notes, lines, strokes, warnings }
+  return { type: 'graph', title: null, positioned: true, notes, lines, strokes: strokes.map(({ under, ...stroke }) => stroke), warnings }
 }
+
+/** A point turned about another, by an angle as Excalidraw writes it (radians, clockwise on the screen). */
+function turnedAbout(point, middle, angle) {
+  if (!angle) return point
+  const [sin, cos] = [Math.sin(angle), Math.cos(angle)]
+  const [dx, dy] = [point.x - middle.x, point.y - middle.y]
+  return { x: middle.x + dx * cos - dy * sin, y: middle.y + dx * sin + dy * cos }
+}
+
+/** A line's own points where they lie on the canvas before any turn. */
+const flatPath = (el) => pointsOf(el).map(([px, py]) => ({ x: place(place(el.x) + px), y: place(place(el.y) + py) }))
+
+/** Points turned about the middle of the box of what is drawn through them, as Excalidraw turns a line or a stroke. */
+function turnedPath(points, drawn, angle) {
+  if (!angle || !points.length) return points
+  const box = boxOf(drawn)
+  const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  return points.map((point) => turnedAbout(point, middle, angle))
+}
+
+/** At most this many of a list, evenly spread, its first and last always among them. */
+const spread = (list, most) => (list.length <= most ? list : Array.from({ length: most }, (_, k) => list[Math.round((k * (list.length - 1)) / (most - 1))]))
+
+/** Does a path end where it began (Excalidraw fills it then)? */
+const loops = (path) => path.length > 2 && Math.hypot(path[0].x - path.at(-1).x, path[0].y - path.at(-1).y) <= 8
 
 /** The box around points ([x, y] or {x, y}). */
 function boxOf(points) {
@@ -291,13 +362,9 @@ function penPoints(el, x, y) {
   const pressures = !el.simulatePressure && Array.isArray(el.pressures) && el.pressures.length >= points.length ? el.pressures : null
   // Without a pen's own pressure Excalidraw reckons one from the speed: a light hand, as drawn with a mouse.
   const light = el.simulatePressure || !pressures ? 0.25 : 0.5
-  const kept = Math.min(points.length, STROKE_LIMITS.each)
-  const out = []
-  for (let k = 0; k < kept; k += 1) {
-    const at = kept > 1 ? Math.round((k * (points.length - 1)) / (kept - 1)) : 0
-    out.push([round(place(x + points[at][0])), round(place(y + points[at][1])), pressures ? round(within(num(pressures[at], light), 0, 1)) : light])
-  }
-  return out
+  const all = points.map(([px, py]) => ({ x: x + px, y: y + py }))
+  const way = turnedPath(all, all, num(el.angle)).map((p, k) => [round(place(p.x)), round(place(p.y)), pressures ? round(within(num(pressures[k], light), 0, 1)) : light])
+  return spread(way, STROKE_LIMITS.each)
 }
 
 /** The point a share of the way along a path. */
@@ -330,14 +397,14 @@ function curved(el, path) {
 /** A line that ends where it began is a shape of its own (a polygon): its outline and box; null for any other line. */
 function closedOutline(el, path) {
   if (el.type !== 'line' || path.length < 4) return null
-  const [first, last] = [path[0], path.at(-1)]
-  if (!el.polygon && Math.hypot(first.x - last.x, first.y - last.y) > 8) return null
-  const drawn = curved(el, path.slice(0, 280))
+  if (!el.polygon && !loops(path)) return null
+  // An outline holds up to 300 steps: of a longer one every so-many-th point, never its first part alone.
+  const drawn = spread(curved(el, path), 290)
   const box = boxOf(drawn)
   const most = Math.max(box.width, box.height)
   if (!(box.width >= 2) || !(box.height >= 2)) return null
   const scale = Math.min(1, 5000 / most)
-  const d = `${drawn.slice(0, 290).map((p, k) => `${k ? 'L' : 'M'} ${round((p.x - box.x) * scale)} ${round((p.y - box.y) * scale)}`).join(' ')} Z`
+  const d = `${drawn.map((p, k) => `${k ? 'L' : 'M'} ${round((p.x - box.x) * scale)} ${round((p.y - box.y) * scale)}`).join(' ')} Z`
   return validateShapePath(d).ok ? { d, box } : null
 }
 
@@ -353,13 +420,18 @@ function drawnLine(el, path, startArrow, endArrow) {
   const start = startArrow ? sides(way[0], way[1]).flatMap((side) => [way[0], side]).concat([way[0]]) : []
   const end = endArrow ? sides(way.at(-1), way.at(-2)).flatMap((side) => [side, way.at(-1)]) : []
   const all = [...start, ...way, ...end]
-  // Points close together keep corners sharp: the pen smooths a stroke between its points.
+  // Points close together keep corners sharp: the pen smooths a stroke between its points. A long straight way needs them only near its ends.
   const step = Math.max(3, long / 600)
-  const out = []
+  const out = [[round(all[0].x), round(all[0].y), 0.5]]
   for (const [k, p] of all.entries()) {
+    if (!k) continue
     const before = all[k - 1]
-    const parts = before ? Math.max(1, Math.ceil(Math.hypot(p.x - before.x, p.y - before.y) / step)) : 1
-    for (let i = before ? 1 : parts; i <= parts; i += 1) out.push(before ? [round(before.x + ((p.x - before.x) * i) / parts), round(before.y + ((p.y - before.y) * i) / parts), 0.5] : [round(p.x), round(p.y), 0.5])
+    const length = Math.hypot(p.x - before.x, p.y - before.y)
+    for (let done = 0; done < length;) {
+      done = Math.min(length, done + (done >= 30 && length - done > 60 ? Math.min(40, length - done - 30) : step))
+      if (length - done < 0.5) done = length
+      out.push([round(before.x + ((p.x - before.x) * done) / length), round(before.y + ((p.y - before.y) * done) / length), 0.5])
+    }
   }
-  return out.slice(0, STROKE_LIMITS.each)
+  return spread(out, STROKE_LIMITS.each)
 }
