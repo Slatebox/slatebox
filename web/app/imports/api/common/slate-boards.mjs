@@ -19,22 +19,13 @@
 // left, creative is null. boardSeq says that main was given out.
 
 import { workshopOrigin } from './workshop-look.mjs'
+import { MAIN_BOARD, boardIdPattern, boardNumber as order, furtherBoards as further, isBoard } from './first-board.mjs'
 
-export const MAIN_BOARD = 'main'
+export { MAIN_BOARD, boardIdPattern }
 /** The most boards one slate holds, for now (the engine's maxBoardsPerSlate, owner 2026-11-22). */
 export const MAX_BOARDS = 8
-export const boardIdPattern = /^[a-z0-9]{1,12}$/
 
 const finite = value => Number.isFinite(value)
-const isBoard = record => record?.model?.kind === 'workshop' && Boolean(record.model.workshop)
-const order = id => Number(/^b(\d+)$/.exec(id)?.[1] ?? Infinity)
-
-/** The further boards a slate stores (boards.<id>), in the order they were added. */
-function further(slate) {
-  const stored = slate?.boards && typeof slate.boards === 'object' && !Array.isArray(slate.boards) ? slate.boards : {}
-  return Object.entries(stored).filter(([id, record]) => boardIdPattern.test(id) && id !== MAIN_BOARD && isBoard(record))
-    .sort(([a], [b]) => order(a) - order(b) || (a < b ? -1 : a > b ? 1 : 0))
-}
 
 /**
  * Every board on a slate, first board first: `{ id, revision, model, trades, undo, origin }`. A slate

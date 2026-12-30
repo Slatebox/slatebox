@@ -3,7 +3,7 @@
 // holds (a frame, a lane) becomes a subgraph of them; a workshop's lanes and cards become
 // subgraphs of cards; a mind map that is a tree becomes a mindmap; a launch plan can be a Gantt
 // chart; and any slate can be written as a class, state or ER diagram (export-kinds.mjs). Export needs no renderer: this is plain text work, safe on the server and the client.
-import { firstBoard } from '../slate-boards.mjs'
+import { firstWorkshop } from '../first-board.mjs'
 import { notePos } from 'slateboxjs/operations'
 import { MermaidError } from './parse.mjs'
 import { encodeLabel, idNamer, quoted } from './text.mjs'
@@ -322,7 +322,7 @@ function asTree(graph) {
   return reached.size === graph.notes.length ? { root: roots[0].id, children } : null
 }
 
-const workshopOf = (slate) => firstBoard(slate)?.model.workshop ?? null
+const workshopOf = firstWorkshop
 
 /** The formats a slate can be written as. */
 export function mermaidFormats(slate) {
