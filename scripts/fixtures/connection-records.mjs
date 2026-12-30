@@ -59,7 +59,7 @@ export const HOLDS_NONE = Object.freeze(`
   infographicPlans infraK8sConnections infraK8sInstallCodes infraK8sSnapshots installHostnames installPings
   installRegistrations installStats instanceIdentity integrationSlateSettings integrations issuedCredentials
   joinedSlateHistory joinedSlateRows learnAssignmentMail learnAssignments learnAttempts learnBuild learnCertificates
-  learnCoursePacks learnEnrollments learnEvidenceSchedules learnInFlight learnKeys learnMailOptOuts learnProgress
+  learnCoursePacks learnEnrollments learnEvidenceSchedules learnInFlight learnKeys learnMailOptOuts learnMovedResults learnProgress
   learnReminders learnResponses learnSessions learnTeamRules libraryCounters libraryEvents libraryVersions
   linearAccounts linearDeliveries liveLedger liveListening liveNotes liveReceipts liveRoster liveSeats liveSessions
   liveTickets liveTranscripts liveUsage liveZoomCodes liveZoomEvents liveZoomLinks liveZoomStreams loginLinks
