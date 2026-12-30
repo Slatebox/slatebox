@@ -5,6 +5,8 @@ import assert from 'node:assert/strict'
 import { defineRecipe, validateManifest, defaultTriggers, publicManifest, ManifestError } from '../enterprise/common/recipes/manifest.mjs'
 import { eventsFor, eventSchema, envelope, COMMON_EVENT_NAMES } from '../enterprise/common/recipes/events.mjs'
 import { CATALOG } from '../enterprise/common/recipes/catalog.mjs'
+import { repoSyncBlock } from '../enterprise/common/recipes/repo-sync.mjs'
+import { repoChoices } from '../enterprise/client/recipes/recipesModel.mjs'
 import { lastRunLine, runsFor } from '../enterprise/common/recipes/words.mjs'
 import { manifest as fixture } from './fixtures/recipes/test-graph.mjs'
 
@@ -24,6 +26,14 @@ test('a good manifest is frozen, with defaults filled in', () => {
   assert.deepEqual(defaultTriggers(m, 'Europe/Berlin'), [{ kind: 'schedule', cron: '0 3 * * *', tz: 'Europe/Berlin' }])
   assert.equal(publicManifest(fixture).writes[0].kind, 'github.pr_comment')
   assert.equal(typeof publicManifest(fixture).writes[0].describe, 'undefined', 'functions stay on the server')
+})
+
+test('a page knows how each recipe syncs to GitHub, exactly as the server does', () => {
+  for (const m of CATALOG) assert.deepEqual(repoSyncBlock(JSON.parse(JSON.stringify(publicManifest(m)))), repoSyncBlock(m), m.id)
+  const shown = (id) => publicManifest(CATALOG.find((m) => m.id === id))
+  assert.equal(repoSyncBlock(shown('github-architecture')).layout, 'c4')
+  assert.equal(repoChoices([], { perRepo: repoSyncBlock(shown('github-infrastructure')).perRepo })[0].label, 'Each repository it reads')
+  assert.equal(repoSyncBlock(shown('github-mermaid-sync')).offered, false)
 })
 
 test('each mistake is refused with a sentence', () => {

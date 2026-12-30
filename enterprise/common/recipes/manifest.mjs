@@ -218,6 +218,9 @@ export function defaultTriggers(manifest, tz = 'UTC') {
   }))
 }
 
+/** A recipe's own Sync to GitHub (or false), for every page that shows it: without it a page takes it for an ordinary recipe. */
+export const shownSync = (m) => (m.repoSync === undefined ? {} : { repoSync: m.repoSync && { ...m.repoSync } })
+
 /** What the catalog shows of a manifest (functions dropped). */
 export function publicManifest(m) {
   return {
@@ -229,5 +232,6 @@ export function publicManifest(m) {
     writes: m.writes.map((w) => ({ kind: w.kind, scopeSchema: w.scopeSchema })),
     events: [...m.events], intercepts: [...m.intercepts], cost: { ...m.cost },
     ...(m.install && { install: JSON.parse(JSON.stringify(m.install)) }),
+    ...shownSync(m),
   }
 }

@@ -97,7 +97,8 @@ export function RepoSyncFields({ manifest, name, value, onChange, check = null, 
   const normal = useMemo(() => normalizeRepoSync(value, manifest, { name }), [value, manifest, name])
   const choices = repoChoices(options || [], { perRepo: block.perRepo })
   const modes = repoSyncModeChoices(check?.defaultBranch || null)
-  const plan = useMemo(() => (on ? repoSyncPlan({ manifest, outputs: null, repoSync: normal.value }) : []), [on, manifest, normal.value])
+  // a recipe with files of its own (Living architecture) names them itself: the ordinary list would be wrong for it
+  const plan = useMemo(() => (on && block.layout === 'generic' ? repoSyncPlan({ manifest, outputs: null, repoSync: normal.value }) : []), [on, block.layout, manifest, normal.value])
   const fixes = repoCheckRows(check)
   const needsConfirm = needsPublicConfirm(value, check)
   // Living architecture: code writes where its pull request always went: nothing here to pick
@@ -112,7 +113,7 @@ export function RepoSyncFields({ manifest, name, value, onChange, check = null, 
   return (
     <Box sx={{ display: 'grid', gap: 1.5, minWidth: 0 }} data-repo-sync-fields={on ? 'on' : 'off'}>
       <Box>
-        <FormControlLabel control={<Switch checked={on} disabled={disabled} onChange={(e) => set({ on: e.target.checked })} inputProps={{ 'data-repo-sync-switch': '' }} />} label={REPO_SYNC_SWITCH} />
+        <FormControlLabel control={<Switch checked={on} disabled={disabled} onChange={(e) => set({ on: e.target.checked, ...(fixed && e.target.checked && { repo: EACH_READ_REPO }) })} inputProps={{ 'data-repo-sync-switch': '' }} />} label={REPO_SYNC_SWITCH} />
         <Typography variant="caption" color="text.secondary" component="div">{REPO_SYNC_HELP}</Typography>
       </Box>
       {on && fixed && (

@@ -9,6 +9,9 @@ import test from 'node:test'
 import { defineRecipe } from '../enterprise/common/recipes/manifest.mjs'
 import { createInstallService, INSTALL_TTL_MS, MAX_OPEN_INSTALLS, newInstallId } from '../enterprise/server/recipes/install.mjs'
 import { installReturn, setInstallReturn } from '../enterprise/server/recipes/install-return.mjs'
+import { manifestFor } from '../enterprise/common/recipes/catalog.mjs'
+import { repoSyncBlock } from '../enterprise/common/recipes/repo-sync.mjs'
+import { repoSyncBlocked } from '../enterprise/client/recipes/recipesModel.mjs'
 import { createRecipeWorld } from './fakes/recipe-world.mjs'
 
 const REPO = { type: 'string', pattern: '^[\\w.-]+/[\\w.-]+$' }
@@ -46,7 +49,7 @@ const hookRecipe = {
   run: async () => ({ desired: { slates: [{ role: 'board', key: '', name: 'Posted', graph: { nodes: [{ key: 'a', text: 'a' }], edges: [], layout: 'layered' } }] }, summary: 'posted' }),
 }
 
-function setup({ connected = { github: true }, repos = ['acme/api', 'acme/web'], guests = [], custom = null } = {}) {
+function setup({ connected = { github: true }, repos = ['acme/api', 'acme/web'], guests = [], custom = null, also = [] } = {}) {
   const w = createRecipeWorld({ recipes: [wizard, hookRecipe], vendors: { github: { tree: async () => ({ sha: 's', nodes: [], edges: [] }) } } })
   const made = []
   const forks = []
@@ -56,8 +59,8 @@ function setup({ connected = { github: true }, repos = ['acme/api', 'acme/web'],
   const flags = { roleDown: false }
   let bytes = 0
   const install = createInstallService({
-    installs: w.store.installs, service: w.service, recipeFor: (i) => [wizard, hookRecipe].find((r) => r.manifest.id === i.recipeId) || (i.recipeId === 'custom' ? custom : null),
-    catalog: () => [wizard.manifest, hookRecipe.manifest], switches: { serverOff: async () => w.state.serverOff, installEnabled: async () => w.state.installEnabled }, clock: w.clock,
+    installs: w.store.installs, service: w.service, recipeFor: (i) => [wizard, hookRecipe, ...also].find((r) => r.manifest.id === i.recipeId) || (i.recipeId === 'custom' ? custom : null),
+    catalog: () => [wizard, hookRecipe, ...also].map((r) => r.manifest), switches: { serverOff: async () => w.state.serverOff, installEnabled: async () => w.state.installEnabled }, clock: w.clock,
     connected: async (_userId, vendor) => connected[vendor] === true,
     connectUrl: async (_userId, vendor, { installId }) => (vendor === 'github' ? `https://github.test/apps/slatebox/installations/new?state=${installId}` : null),
     pickerOptions: async (_userId, picker) => (picker === 'repos' ? repos.map((value) => ({ value, label: value })) : []),
@@ -119,6 +122,19 @@ test('start: a built-in, ticked by its rules, with its presets; nothing is made 
   assert.equal(view.where.projectId, null)
   assert.deepEqual(made, [])
   assert.equal(await w.store.instances.countDocuments({}), 0)
+})
+
+test('Living architecture: the page can go on past Sync to GitHub with the choice the setup starts with', async () => {
+  for (const id of ['github-architecture', 'github-infrastructure']) {
+    const manifest = manifestFor(id)
+    const { install, ana } = setup({ also: [{ manifest }] })
+    const { recipe, repoSync } = JSON.parse(JSON.stringify(await install.start(ana, { key: id })))
+    assert.deepEqual(repoSyncBlock(recipe), repoSyncBlock(manifest), id)
+    assert.equal(repoSyncBlocked({ value: { ...repoSync, on: true, repo: '@read' }, manifest: recipe, name: recipe.label }), false, id)
+  }
+  const { install, ana } = setup({ also: [{ manifest: manifestFor('github-architecture') }] })
+  const { repoSync } = await install.start(ana, { key: 'github-architecture' })
+  assert.deepEqual([repoSync.on, repoSync.repo], [true, '@read'], 'on from the start, each repository it reads')
 })
 
 test('more repositories than it takes: none ticked, Choose waits', async () => {

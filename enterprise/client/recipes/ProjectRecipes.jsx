@@ -380,7 +380,8 @@ function InstanceCard({ instance: listed, shownName = null, manifest, role, onSe
       {/* its Sync to GitHub pull request: waiting for this person to review and merge it, or merged */}
       <PullRequestCall call={recipePullRequest(instance)} id={instance._id} />
       {creditsPaused(instance) && <Typography variant="body2" color="warning.main" data-recipe-credits-paused={instance._id}>{CREDITS_PAUSED_LINE}</Typography>}
-      {connectGithub(instance) && <Typography variant="body2" color="warning.main" data-recipe-connect-github={instance._id}>{connectGithub(instance)}</Typography>}
+      {/* paused, the line above says it already */}
+      {instance.state === 'active' && connectGithub(instance) && <Typography variant="body2" color="warning.main" data-recipe-connect-github={instance._id}>{connectGithub(instance)}</Typography>}
       {Number.isFinite(instance.tokensThisMonth) && instance.tokensThisMonth > 0 && (
         <Typography variant="caption" color="text.secondary">{formatTokens(instance.tokensThisMonth)} agent tokens this month</Typography>
       )}

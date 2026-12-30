@@ -17,6 +17,7 @@ import { React, renderToStaticMarkup } from './jsx-render.mjs'
 import { CATALOG, manifestFor } from '../enterprise/common/recipes/catalog.mjs'
 import { installPlan } from '../enterprise/common/recipes/install-plan.mjs'
 import { defaultRepoSync } from '../enterprise/common/recipes/repo-sync.mjs'
+import { publicManifest } from '../enterprise/common/recipes/manifest.mjs'
 import { customManifestOf } from '../enterprise/client/recipes/recipesModel.mjs'
 import { browserSkip } from './lib/test-skips.mjs'
 
@@ -100,6 +101,29 @@ test('turned on: repository, folder, how it writes, what goes there and the perm
   assert.match(html, /docs\/weekly-roadmap-from-linear\/README\.md, docs\/weekly-roadmap-from-linear\/manifest\.json/)
   assert.match(html, /Open one pull request in acme\/web from slatebox\/weekly-roadmap-from-linear, changing only docs\/weekly-roadmap-from-linear\//)
   assert.ok(!disabled(continueOf(html)))
+})
+
+test('Living architecture as a page gets it: nothing to pick, no raw words, Continue ready, and turned on again it writes where it reads', () => {
+  const arch = publicManifest(manifestFor('github-architecture'))
+  const value = { ...defaultRepoSync(arch, { name: arch.label }), on: true, repo: '@read' }
+  const html = step(arch, value)
+  assert.match(html, /Each repository it reads keeps its diagrams in docs\/architecture\/, through one pull request from slatebox\/architecture that you merge\./)
+  assert.doesNotMatch(html, /@read|data-repo-sync-repo|data-repo-sync-problem|data-repo-sync-mode=|arch-overview/)
+  assert.ok(!disabled(continueOf(html)))
+  // the switch itself: off to on brings the repositories with it
+  let changed = null
+  const find = (el) => { if (!el || typeof el !== 'object') return null; if (Array.isArray(el)) return el.map(find).find(Boolean) || null; return el.props?.inputProps && 'data-repo-sync-switch' in el.props.inputProps ? el : find(el.props?.control) || find(el.props?.children) }
+  let drawn = null
+  renderToStaticMarkup(h(() => { drawn = RepoSyncFields({ manifest: arch, name: arch.label, value: { ...value, on: false, repo: null }, onChange: (v) => { changed = v }, options: [] }); return null }))
+  find(drawn).props.onChange({ target: { checked: true } })
+  assert.deepEqual([changed.on, changed.repo], [true, '@read'])
+  assert.ok(!disabled(continueOf(step(arch, changed))))
+  // infrastructure: a repository can be picked, each it reads first, and no list of files it does not write
+  const infra = publicManifest(manifestFor('github-infrastructure'))
+  const other = step(infra, { ...defaultRepoSync(infra, { name: infra.label }), on: true, repo: '@read' })
+  assert.match(other, /value="Each repository it reads"/)
+  assert.doesNotMatch(other, /@read|data-repo-sync-problem|infra-overview/)
+  assert.ok(!disabled(continueOf(other)))
 })
 
 test('a public repository with slates only the team sees: Continue waits for the tick', () => {

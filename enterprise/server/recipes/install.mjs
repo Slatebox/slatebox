@@ -20,6 +20,7 @@
 // sign-in flow (signin.mjs returnTo); backFor / returnTo answer that address only for the install's
 // own person.
 import { defaultRepoSync, normalizeRepoSync, repoSyncBlock } from '../../common/recipes/repo-sync.mjs'
+import { shownSync } from '../../common/recipes/manifest.mjs'
 import { randomBytes } from 'node:crypto'
 import { RECIPES_OFF } from '../../common/recipes/words.mjs'
 import { isValidTimeZone } from '../../common/recipes/cron.mjs'
@@ -187,7 +188,7 @@ export function createInstallService(deps) {
         ? {
           id: manifest.id, label: doc.draftSpec?.name || manifest.label, summary: doc.draftSpec?.summary || manifest.summary || '', agentName: manifest.agentName,
           integration: manifest.integration, outputs: (manifest.outputs || []).map((o) => ({ role: o.role, name: o.name, kind: o.kind })), configSchema: manifest.configSchema,
-          inbound: triggersFor(manifest, true).some((t) => t.kind === 'inbound'), install: block,
+          inbound: triggersFor(manifest, true).some((t) => t.kind === 'inbound'), install: block, ...shownSync(manifest),
           ...(doc.draftSpec && { card: describeSpec(doc.draftSpec) }),
         }
         : null,
