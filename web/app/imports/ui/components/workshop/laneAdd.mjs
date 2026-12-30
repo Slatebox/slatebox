@@ -227,9 +227,11 @@ export function attachLaneAdd({ engine, board, names, kit = null, look, add, ref
   // ─── Presses ─────────────────────────────────────────────────────
 
   const within = (event) => event.target instanceof page.defaultView.Element && host.contains(event.target)
+  /** On the drawing itself: what lies over it (a bar that asks to keep or discard, the zoom buttons, Undo) stands in the canvas too, and its presses are its own. */
+  const bare = (event) => within(event) && (root.contains(event.target) || event.target.contains(root))
   /** The column whose free room (under its name) is at a press on the bare canvas, or null. */
   function roomAt(event) {
-    if (!on || !within(event) || inHand() || event.target.closest('[data-node-id], [data-connection-id], [data-lane-add], [role="button"], [data-rule-controls]')) return null
+    if (!on || !bare(event) || inHand() || event.target.closest('[data-node-id], [data-connection-id], [data-lane-add], [role="button"], [data-rule-controls]')) return null
     // With something else selected a press on the canvas lets it go, as anywhere on the slate (the card just written is done with).
     const lanes = new Set(board.value.lanes.map((lane) => names.lane(lane.id)))
     if (engine.getSelectedLine?.() || (engine.getSelectedNodes?.() ?? []).some((node) => !lanes.has(node.id) && node.id !== typed)) return null

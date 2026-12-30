@@ -282,6 +282,37 @@ test('on a phone the card being written stands above the keyboard; words stay wh
   assert.deepEqual(now.said, [], 'under the card, and not a second time behind it')
 })
 
+test('a press on what lies over a column is its own: no card opens under a bar, the zoom buttons or Undo, and the view stays', { timeout: 60000 }, async (t) => {
+  for (const phone of [true, false]) {
+    const { page, at, state } = await opened(t, { phone })
+    const press = (x, y) => (phone ? page.touchscreen.tap(x, y) : page.mouse.click(x, y))
+    for (const name of ['sb-keep-bar', 'slatebox-zoom-slider', 'sb-undo-redo']) {
+      const { x, y } = await at('room', 'todo')
+      const view = () => page.evaluate(() => { const { x, y, width, height } = window.slate.canvas.viewbox(); return [x, y, width, height] })
+      // over the column's free room: a button, and beside it words of the same bar
+      await page.evaluate(([name, x, y]) => {
+        window.pressed = 0
+        const over = Object.assign(document.createElement('section'), { className: name, id: 'over', innerHTML: '<button type="button" style="width:44px;height:44px;padding:0">Keep</button><span style="display:inline-block;width:60px;height:44px">1 change</span>' })
+        const host = window.slate.element.getBoundingClientRect()
+        over.style.cssText = `position:absolute;z-index:1000;left:${x - host.left - 22}px;top:${y - host.top - 22}px;width:110px;height:44px;display:flex`
+        over.querySelector('button').addEventListener('click', () => { window.pressed++ })
+        window.slate.element.append(over)
+      }, [name, x, y])
+      const was = await view()
+      for (const [what, dx] of [['its button', 0], ['its words', 50]]) {
+        await press(x + dx, y)
+        const { open, editing } = await state()
+        assert.deepEqual([open, editing, await page.evaluate(() => window.pressed), await view()], [null, null, 1, was], `${name}, ${what}, ${phone ? 'phone' : 'laptop'}`)
+      }
+      await page.evaluate(() => document.getElementById('over').remove())
+      // the same place with nothing over it still opens one
+      await press(x, y)
+      assert.equal((await state()).open?.focused, true, `${name}: the free room itself`)
+      await page.keyboard.press('Escape')
+    }
+  }
+})
+
 test('on a phone the line under a card that is too long ends clear of the zoom bar and of Undo', { timeout: 60000 }, async (t) => {
   const { page, press } = await opened(t, { phone: true })
   // the two as the app has them on a phone: 12 px in from the canvas's sides and its foot
