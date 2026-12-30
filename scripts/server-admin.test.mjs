@@ -456,7 +456,12 @@ test('the Overview says its numbers plainly', () => {
 test('/admin opens at the top: nothing on the page takes focus and scrolls past the Overview', () => {
   const page = read('imports/ui/pages/AdminTools.jsx')
   assert.doesNotMatch(page, /\bautoFocus\b/)
-  assert.ok(page.indexOf('<AdminOverview />') < page.indexOf('name="txtSearch"'), 'the Overview comes before the tools')
+  const overview = read('imports/ui/pages/admin/AdminOverview.jsx')
+  const directory = read('imports/ui/pages/admin/UserDirectory.jsx')
+  assert.ok(page.includes('<AdminOverview />') && page.indexOf('<AdminOverview />') < page.indexOf('>Tools</Typography>'), 'the Overview comes before the tools')
+  assert.doesNotMatch(page + overview, /name="txtSearch"|\bautoFocus\b/)
+  assert.match(overview, /directory && <UserDirectory/, 'the search field mounts only when opened')
+  assert.match(directory, /name="txtSearch"/)
 })
 
 test('the subscription table lines each number up under its heading (only the plan column is left-aligned)', () => {

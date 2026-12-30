@@ -21,6 +21,7 @@ import { foldUsage, usagePipelines } from './usage-core.mjs'
 import { agentSummary } from '../agent-reach/usage-core.mjs'
 import { agentUsageIo } from '../agent-reach/usage-meteor'
 import { selfHosted } from '../../imports/api/common/own-keys.mjs'
+import { visibleTeams } from './account-kind.mjs'
 import { peoplePipeline, foldPeople, providerPipeline } from './account-stats.mjs'
 
 const raw = (collection) => collection.rawCollection()
@@ -29,7 +30,8 @@ const LIVE = ['active', 'trialing', 'past_due']
 
 const io = {
   async people(now) {
-    return foldPeople(await users().aggregate(peoplePipeline(now)).toArray(), now)
+    const visibility = await visibleTeams(Organizations)
+    return foldPeople(await users().aggregate(peoplePipeline(now, visibility)).toArray(), now)
   },
   async providers() {
     const [counts] = await users().aggregate(providerPipeline()).toArray()

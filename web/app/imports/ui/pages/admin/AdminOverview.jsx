@@ -1,7 +1,7 @@
 // Admin › Overview: payments from Stripe (read only) and people, plans and agent usage from this
 // server's database, in cards (server/admin/dashboard-core.mjs builds it; admin.dashboard, for
 // administrators only, kept a minute). Each card shows its own problem; one failure never blanks
-// the page. People are shown by masked email only.
+// the page. Billing addresses stay masked. The directory loads separately, on demand.
 import React from 'react'
 import { Meteor } from 'meteor/meteor'
 import { Link as RouterLink } from '../../router'
@@ -15,6 +15,8 @@ import { Breakdown, MetricSwitch, Timeline, Track } from './AdminCharts'
 import { loadOverview } from './overview-loader.mjs'
 import Typography from '@mui/material/Typography'
 import OpenInNew from '@mui/icons-material/OpenInNew'
+import Search from '@mui/icons-material/Search'
+import UserDirectory from './UserDirectory'
 import Refresh from '@mui/icons-material/Refresh'
 import { AppPageHeader } from '../../common/AppPage'
 import CourseActivity from './CourseActivity'
@@ -244,26 +246,77 @@ function Agents({ data = null }) {
   )
 }
 
-function Signups({ daily }) {
+function PeopleTotals({ people }) {
+  if (!Number.isInteger(people?.verified7)) return <>
+    <Row label="Sign-ups, last 7 days" value={count(people?.signups7)} note={besides(people?.throwaway7)} />
+    <Row label="Sign-ups, last 30 days" value={count(people?.signups30)} note={besides(people?.throwaway30)} />
+  </>
+  const groups = [
+    ['Verified', people.verified7, people.verified30],
+    ['Unverified', people.signups7 - people.verified7, people.signups30 - people.verified30],
+    ['Test or disposable', people.throwaway7, people.throwaway30],
+    ['Total', people.signups7 + people.throwaway7, people.signups30 + people.throwaway30],
+  ]
+  return (
+    <Box component="table" aria-label="Rolling new account counts" sx={{
+      mt: 1, width: '100%', fontSize: 14, fontVariantNumeric: 'tabular-nums', borderCollapse: 'collapse',
+      '& th, & td': { textAlign: 'right', py: 0.65, pl: 1 },
+      '& th:first-of-type': { textAlign: 'left', pl: 0 },
+      '& th': { fontWeight: 600 }, '& thead': { color: 'text.secondary' },
+      '& tbody tr': { borderTop: 1, borderColor: 'divider' }, '& tr:last-child td': { fontWeight: 700 },
+    }}>
+      <thead><tr><th scope="col">New accounts</th><th scope="col">7 days</th><th scope="col">30 days</th></tr></thead>
+      <tbody>{groups.map(([title, week, month]) => <tr key={title}>
+        <th scope="row">{title}</th><td>{count(week)}</td><td>{count(month)}</td>
+      </tr>)}</tbody>
+    </Box>
+  )
+}
+
+function Signups({ daily, inspect }) {
   const [days, setDays] = React.useState(30)
+  const [view, setView] = React.useState('verified')
   if (!daily?.length) return null
-  const points = daily.slice(-days).map(row => ({
-    label:day(row.day).split(',')[0], detail:day(row.day), value:row.signups,
-    apart:row.throwaway, also:besides(row.throwaway),
-  }))
-  const apart = points.some(point => point.apart > 0)
+  // The old server may still be answering while a release rolls out.
+  const known = daily.every(item => Number.isInteger(item.verified))
+  const verified = known && view === 'verified'
+  const points = daily.slice(-days).map(item => {
+    const tests = item.throwaway || 0
+    const total = item.signups + tests
+    const label = day(item.day)
+    const parts = known ? [
+      verified ? null : `${count(item.verified)} verified`,
+      `${count(item.signups - item.verified)} unverified`,
+      `${count(tests)} test or disposable`,
+      verified ? `${count(total)} total` : null,
+    ].filter(Boolean) : []
+    return {
+      day: item.day, label: label.split(',')[0], detail: label,
+      value: verified ? item.verified : item.signups, apart: verified ? 0 : tests,
+      total: verified ? item.verified : total, also: parts.join(' · '),
+    }
+  })
+  const note = verified
+    ? 'By creation date in UTC, using current email status. Test and disposable addresses are counted separately.'
+    : 'Accounts created each UTC day. The lighter part shows test and disposable addresses.'
   return <Box sx={cardSx}>
-    <Timeline title="Daily signups" note={`New accounts by calendar day in UTC. Today is still in progress.${apart ? ' The pale part of a bar is throwaway or test mail addresses.' : ''}`}
-      points={points} unit="new accounts"
-      controls={<MetricSwitch label="Signup period" options={[[7,'7 days'],[30,'30 days']]} value={days} onChange={setDays} />} />
+    <Timeline key={days} title="Daily signups" note={known ? note : 'New accounts by calendar day in UTC.'}
+      points={points} unit={verified ? 'verified accounts' : 'accounts'}
+      onInspect={known ? point => inspect({ initialDay: point.day, initialKind: verified && point.value > 0 ? 'verified' : 'all' }) : null}
+      controls={<Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+        {known && <MetricSwitch label="Signup counts" options={[[ 'verified', 'Verified' ], [ 'all', 'All accounts' ]]} value={view} onChange={setView} />}
+        <MetricSwitch label="Signup period" options={[[7,'7 days'],[30,'30 days']]} value={days} onChange={setDays} />
+      </Box>} />
   </Box>
 }
 
 export default function AdminOverview() {
   const [state, setState] = React.useState({ loading:true, data:null, error:null })
+  const [directory, openDirectory] = React.useState(null)
   const revision = React.useRef(0)
   const load = React.useCallback((refresh = false) => {
-    const sequence = ++revision.current
+    revision.current += 1
+    const sequence = revision.current
     const userId = Meteor.userId()
     setState(s=>({ ...s, loading:true, error:null }))
     loadOverview(
@@ -272,7 +325,7 @@ export default function AdminOverview() {
   }, [])
   React.useEffect(() => {
     load(false)
-    return () => { revision.current++ }
+    return () => { revision.current += 1 }
   }, [load])
   const { data, loading, error } = state
 
@@ -282,8 +335,12 @@ export default function AdminOverview() {
         subtitle={data?.generatedAt
           ? `Account figures at ${new Date(data.generatedAt).toLocaleTimeString('en-US')} · ${loading ? 'Loading more figures…' : 'Cached for one minute'}`
           : 'Payments, accounts and usage on this server.'}
-        actions={<Button variant="outlined" startIcon={<Refresh />} onClick={() => load(true)} disabled={loading}>Refresh</Button>}
+        actions={<>
+          <Button variant="contained" disableElevation startIcon={<Search />} onClick={() => openDirectory({})}>Find users</Button>
+          <Button variant="outlined" startIcon={<Refresh />} onClick={() => load(true)} disabled={loading}>Refresh</Button>
+        </>}
       />
+      {directory && <UserDirectory {...directory} onClose={() => openDirectory(null)} />}
       {error && <Alert severity="error">{error}</Alert>}
       {!data && loading && <Box role="status">
         <Typography variant="body2" color="text.secondary" sx={{mb:1}}>Loading accounts and signups…</Typography>
@@ -291,15 +348,12 @@ export default function AdminOverview() {
       </Box>}
       {data && (
         <>
-          <Signups daily={data.people?.daily} />
+          <Signups daily={data.people?.daily} inspect={openDirectory} />
           <Box sx={{ display: 'grid', gap: 2 }}>
             <Box sx={grid}>
               <Card title="People" data={data.people}>
                 <Pair><Big value={count(data.people?.members)} label="accounts" /><Big value={count(data.people?.guests)} label="guests" /></Pair>
-                <Box sx={{ mt: 1 }}>
-                  <Row label="Sign-ups, last 7 days" value={count(data.people?.signups7)} note={besides(data.people?.throwaway7)} />
-                  <Row label="Sign-ups, last 30 days" value={count(data.people?.signups30)} note={besides(data.people?.throwaway30)} />
-                </Box>
+                <PeopleTotals people={data.people} />
               </Card>
               {!data.selfHosted && <Card title="Plans" data={data.plans}>
                 <Pair><Big value={count(data.plans?.pro?.active)} label="Pro people" /><Big value={count(data.plans?.business?.teams)} label="Business teams" /></Pair>

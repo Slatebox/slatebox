@@ -41,7 +41,7 @@ export function MetricSwitch({ label, options, value, onChange }) {
 export function Track({ percent, height = 7 }) {
   if (!Number.isFinite(percent)) return null
   return <Box aria-hidden sx={{ overflow:'hidden', borderRadius:'4px', bgcolor:'action.hover', height }}>
-    <Box sx={theme=>({ ...ink(theme), height:'100%', borderRadius:'inherit' })} style={{ width: Math.max(0,Math.min(100,percent))+'%' }} />
+    <Box sx={theme=>({ ...ink(theme), height:'100%', borderRadius:'inherit' })} style={{ width: `${Math.max(0,Math.min(100,percent))}%` }} />
   </Box>
 }
 
@@ -85,25 +85,40 @@ export function Breakdown({ title, note, rows, empty = 'No activity to show.' })
   </Box>
 }
 
-export function Timeline({ title, note, points, unit, controls, height = 145 }) {
+export function Timeline({ title, note, points, unit, controls, height = 145, onInspect = null }) {
   const [position, set] = React.useState(null)
   const [focused, focus] = React.useState(false)
   const index = Math.min(position ?? points.length-1, points.length-1)
   const selected = points[index]
   if (!selected) return <Typography variant="body2" color="text.secondary">No activity for this period.</Typography>
   const { ceiling, bars, aparts, labels } = periodScale(points)
-  const exact = bars[index] === null ? 'No data' : count(selected.value)
-  const noun = selected.value === 1 ? unit.replace(/s$/, '') : unit
+  const exact = bars[index] === null ? 'No data' : count(selected.total ?? selected.value)
+  const noun = (selected.total ?? selected.value) === 1 ? unit.replace(/s$/, '') : unit
   const text = `${selected.detail || selected.label} · ${exact} ${noun}${selected.also ? `, ${selected.also}` : ''}`
-  const pick = event => {
+  const pointIndex = event => {
     const { left, width } = event.currentTarget.getBoundingClientRect()
-    if (width > 0) set(Math.min(points.length-1, Math.max(0, Math.floor((event.clientX - left) / width * points.length))))
+    if (!width) return index
+    return Math.min(points.length - 1, Math.max(0, Math.floor((event.clientX - left) / width * points.length)))
+  }
+  const pick = event => set(pointIndex(event))
+  const keydown = event => {
+    if (onInspect && event.key === 'Enter') {
+      event.preventDefault()
+      onInspect(selected)
+      return
+    }
+    const next = pointAt(event.key, index, points.length)
+    if (next !== null) { event.preventDefault(); set(next) }
   }
   return <Box component="section" aria-label={title} data-admin-chart="timeline" sx={{ minWidth:0 }}>
     <ChartHeading title={title} note={note}>{controls}</ChartHeading>
     <Box sx={{ display:'flex', gap:1, alignItems:'baseline', mb:1.5, flexWrap:'wrap' }}>
       <Typography component="span" sx={{...numerals, fontWeight:750, letterSpacing:'-.03em', fontSize:24, lineHeight:1.15}}>{exact}</Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ flex:1, minWidth:0 }}>{noun}{selected.also && `, ${selected.also}`} · {selected.detail || selected.label}</Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ flex: '1 1 160px', minWidth: 0 }}>
+        {noun} · {selected.detail || selected.label}{selected.also && ` · ${selected.also}`}
+      </Typography>
+      {onInspect && <Button size="small" variant="outlined" onClick={() => onInspect(selected)}
+        aria-label={`View users for ${selected.detail}`}>View users</Button>}
     </Box>
     <Box sx={{ display:'grid', gridTemplateColumns:'auto minmax(0, 1fr)', gap:1.5 }}>
       <Box aria-hidden sx={{ display:'flex', flexDirection:'column', justifyContent:'space-between', height:height+16, mt:'-8px', textAlign:'right', color:'text.secondary', ...numerals, fontSize:12 }}>
@@ -112,18 +127,19 @@ export function Timeline({ title, note, points, unit, controls, height = 145 }) 
       <Box sx={{ minWidth:0 }}>
         <Box role="slider" tabIndex={0} aria-label={title} aria-valuemin={1} aria-valuemax={points.length}
           aria-valuenow={index+1} aria-valuetext={text} aria-orientation="horizontal"
-          onKeyDown={e=>{const j=pointAt(e.key,index,points.length); if(j !== null){e.preventDefault(); set(j)}}}
+          onKeyDown={keydown} aria-keyshortcuts={onInspect ? 'Enter' : undefined}
+          onClick={onInspect ? e => onInspect(e.detail ? points[pointIndex(e)] : selected) : undefined}
           onPointerDown={pick} onPointerMove={e=>{if(e.pointerType === 'mouse') pick(e)}}
-          onPointerLeave={e=>{if(!focused && e.pointerType==='mouse') set(null)}}
-          onFocus={()=>focus(true)} onBlur={()=>{focus(false);set(null)}}
-          sx={{ position:'relative', height, display:'flex', cursor:'crosshair', touchAction:'pan-y',
+          onPointerLeave={e=>{if(!onInspect && !focused && e.pointerType==='mouse') set(null)}}
+          onFocus={()=>focus(true)} onBlur={()=>{focus(false);if (!onInspect) set(null)}}
+          sx={{ position:'relative', height, display:'flex', cursor:onInspect ? 'pointer' : 'crosshair', touchAction:'pan-y',
             '&:focus-visible':{outline:'2px solid currentColor',outlineOffset:3} }}>
-          {[0,50,100].map(n=><Box aria-hidden key={n} sx={{position:'absolute', top:n+'%', left:0, right:0, borderTop:1, borderColor:'divider'}} />)}
-          {bars.map((percent,i)=><Box key={i} aria-hidden sx={{ flex:1, display:'flex', flexDirection:'column', justifyContent:'end', alignItems:'center', position:'relative', minWidth:0,
+          {[0,50,100].map(n=><Box aria-hidden key={n} sx={{position:'absolute', top:`${n}%`, left:0, right:0, borderTop:1, borderColor:'divider'}} />)}
+          {bars.map((percent,i)=><Box key={points[i].detail || points[i].label} aria-hidden sx={{ flex:1, display:'flex', flexDirection:'column', justifyContent:'end', alignItems:'center', position:'relative', minWidth:0,
             ...(index===i && {bgcolor:'action.hover',borderRadius:'5px 5px 0 0'}) }}>
-            {aparts[i] > 0 && <Box data-admin-apart="" style={{ height:aparts[i]+'%' }} sx={theme=>({
+            {aparts[i] > 0 && <Box data-admin-apart="" style={{ height:`${aparts[i]}%` }} sx={theme=>({
               width:'72%', maxWidth:54, borderRadius:'4px 4px 0 0', bgcolor:'#c3cfc3', ...theme.applyStyles('dark',{ bgcolor:'#50665b' }) })} />}
-            {percent !== null && <Box style={{ height:percent+'%' }} sx={theme=>({
+            {percent !== null && <Box style={{ height:`${percent}%` }} sx={theme=>({
               width:'72%', maxWidth:54, borderRadius:aparts[i] > 0 ? 0 : '4px 4px 0 0', bgcolor:index === i ? '#214e3e' : '#62a08a',
               ...theme.applyStyles('dark',{ bgcolor:index===i ? '#f7cb85' : '#73b49b' }),
               ...(index===i && percent>0 && {boxShadow:'inset 0 -3px #c67b27'}),
@@ -131,7 +147,7 @@ export function Timeline({ title, note, points, unit, controls, height = 145 }) 
           </Box>)}
         </Box>
         <Box aria-hidden sx={{display:'flex',justifyContent:'space-between',mt:0.8,color:'text.secondary',fontSize:12,...numerals}}>
-          {points.map((p,i)=>labels.has(i)?<span key={i}>{p.label}</span>:null)}
+          {points.map((p,i)=>labels.has(i)?<span key={p.detail || p.label}>{p.label}</span>:null)}
         </Box>
       </Box>
     </Box>

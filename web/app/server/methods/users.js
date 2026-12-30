@@ -32,6 +32,8 @@ import CONSTANTS from '../../imports/api/common/constants'
 import AuthManager from '../../imports/api/common/AuthManager'
 // The server administrator check (the uberMensch claim alone; no team needed)
 import { isInstanceAdmin } from '../permissions'
+import { visibleTeams } from '../admin/account-kind.mjs'
+import { accountPage, directoryPerson, readSearch } from '../admin/account-directory.mjs'
 import { TURNED_OFF_FIELDS, turnOnAccount } from '../teams/turn-on-account-meteor'
 import { teamPerson } from '../common/team-person'
 import { audit } from '../audit/recorder.mjs'
@@ -288,38 +290,32 @@ method[CONSTANTS.methods.users.resetPassword] = async (opts) => {
   return false
 }
 
-// only for uber admins
+// Keep the legacy array for open clients. The directory returns counts and one page on demand.
 method[CONSTANTS.methods.users.search] = async (opts) => {
-  if (
-    await isInstanceAdmin(Meteor.userId())
-  ) {
-    check(opts.search, String)
-    const re = { $regex: opts.search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' }
-    const andClause = [
-      {
-        $or: [
-          { 'profile.firstName': re },
-          { 'profile.lastName': re },
-          { 'emails.address': re },
-        ],
-      },
-    ]
-    // A team import waiting for confirmation is hidden: its placeholder people are not listed.
-    const hiddenTeams = await Organizations.find({ hidden: true }, { fields: { _id: 1 } }).fetchAsync()
-    if (hiddenTeams.length) andClause.push({ orgId: { $nin: hiddenTeams.map((team) => team._id) } })
-    const all = await Meteor.users
-      .find({
-        $and: andClause,
-      }, { fields: { profile: 1, emails: 1, createdAt: 1, ...TURNED_OFF_FIELDS } })
-      .fetchAsync()
-    const first = all.splice(0, 100)
-    // a turned-off account says so, with what can be done about it (self-hosted servers)
-    const off = await turnOnAccount.shown(first)
-    return first.map(({ _id, profile, emails, orgId, createdAt }) => ({
-      _id, emails, orgId, createdAt, ...(profile && { profile: shownProfile(profile) }), ...(off.has(_id) && { turnedOff: off.get(_id) }),
-    }))
+  if (!await isInstanceAdmin(Meteor.userId())) return null
+  check(opts, { search: String, directory: Match.Optional(Boolean), day: Match.Optional(String),
+    kind: Match.Optional(String), page: Match.Optional(Match.Integer) })
+  const search = readSearch(opts, await visibleTeams(Organizations))
+  if (!search) throw new Meteor.Error('invalid-search', 'Check the search and the date, then try again.')
+  const { query } = search
+  if (opts.directory) {
+    const { kinds, ...page } = await accountPage(Meteor.users.rawCollection(), search)
+    if (!kinds.size) return { ...page, rows: [] }
+    const users = await Meteor.users.find({ ...query, _id: { $in: [...kinds.keys()] } }, {
+      fields: { ...TURNED_OFF_FIELDS, 'profile.firstName': 1, 'profile.lastName': 1,
+        'emails.address': 1, 'emails.verified': 1, username: 1, createdAt: 1, createdByRoster: 1, neverUsed: 1, teamEnrollmentSentAt: 1 },
+      sort: { createdAt: -1, _id: 1 }, limit: page.pageSize,
+    }).fetchAsync()
+    const off = await turnOnAccount.shown(users)
+    return { ...page, rows: users.map(user => directoryPerson(user, kinds.get(user._id), off.get(user._id))) }
   }
-  return null
+  const first = await Meteor.users.find(query, {
+    fields: { profile: 1, emails: 1, createdAt: 1, ...TURNED_OFF_FIELDS }, limit: 100,
+  }).fetchAsync()
+  const off = await turnOnAccount.shown(first)
+  return first.map(({ _id, profile, emails, orgId, createdAt }) => ({
+    _id, emails, orgId, createdAt, ...(profile && { profile: shownProfile(profile) }), ...(off.has(_id) && { turnedOff: off.get(_id) }),
+  }))
 }
 
 // Admin tools: an address nobody confirmed, on an account whose person confirmed another one, taken off it. Where only the
@@ -792,6 +788,7 @@ method[CONSTANTS.methods.users.changeRoles] = async function changeRoles(opts) {
 
 // Who may ask how often: the methods that send mail or make accounts, per connection.
 const limited = [
+  [CONSTANTS.methods.users.search, 60, 60000],
   [CONSTANTS.methods.users.resetPassword, 5, 60000],
   [CONSTANTS.methods.users.generateSpecialUseLoginToken, 5, 60000],
   [CONSTANTS.methods.users.identify, 10, 60000],
