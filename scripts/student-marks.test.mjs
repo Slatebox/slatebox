@@ -125,5 +125,5 @@ test('the mark is in no answer: every read through the slates collection leaves 
   assert.match(models, /Slates\[name\] = \(\.\.\.args\) => readSlates\(selectorOf\(args\), slateReadOptions\(args\[1\]\)\)/)
   // the selector as it came: undefined finds nothing, as with Meteor's own
   assert.match(models, /const selectorOf = \(args\) => \(args\.length \? args\[0\] : \{\}\)/)
-  assert.match(read('team-export/export-core.mjs'), /db\.slates\.findOne\(\{ _id: id \}, \{ projection: SLATE_HIDDEN \}\)\n\s*if \(!slate\) continue\n\s*const doc = scrubSecrets\(slate\)/)
+  assert.match(read('team-export/export-core.mjs'), /db\.slates\.findOne\(\{ _id: id \}, \{ projection: SLATE_HIDDEN \}\)\n\s*if \(!slate\) continue\n\s*const doc = scrubSecrets\(withPageTouches\(slate\)\)/)
 })
