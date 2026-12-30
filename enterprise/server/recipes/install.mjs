@@ -197,7 +197,7 @@ export function createInstallService(deps) {
         : null,
       draft: doc.recipeId === 'custom' ? { words: doc.draftWords || '', problems: doc.draftProblems || [] } : null,
       where: { projectId: whereId, projectName: whereId ? await Promise.resolve(projectName(whereId)).catch(() => null) : null, newName: doc.where?.newName || block?.projectName || null, locked: Boolean(doc.projectId) },
-      picks: doc.picks || {}, ...(files.length && { fileNames: await Promise.resolve(fileNames(principal.userId, files)).catch(() => ({})) }), options: doc.options || {}, updates: doc.updates !== false, applyAuto: doc.applyAuto !== false,
+      picks: doc.picks || {}, ...(files.length && { fileNames: await Promise.resolve(fileNames(principal.userId, files)).catch(() => ({})) }), options: doc.options || {}, updates: doc.updates !== false, applyAuto: doc.applyAuto !== false, ...(doc.confirmPublic && { confirmPublic: true }), ...(doc.confirmDefaultBranch && { confirmDefaultBranch: true }),
       connect, plan, step: currentStep(plan),
       // Sync to GitHub (the sync step): off by default; Living architecture: code starts it on, each repository it reads
       repoSync: sync, syncSeen: Boolean(doc.syncSeen), ...(doc.repoSyncError && { repoSyncError: doc.repoSyncError }),
@@ -364,6 +364,9 @@ export function createInstallService(deps) {
         if (patch.confirmPublic !== undefined) set.confirmPublic = patch.confirmPublic === true
         if (patch.confirmDefaultBranch !== undefined) set.confirmDefaultBranch = patch.confirmDefaultBranch === true
       }
+      // the same where it writes to each repository it reads: other repositories picked, and the yes is asked for again
+      const read = (picks) => JSON.stringify([...(Array.isArray(picks?.repos) ? picks.repos : [])].sort())
+      if (set.picks && set.confirmPublic === undefined && doc.confirmPublic && syncOf(doc, manifest)?.repo === '@read' && read(set.picks) !== read(doc.picks)) Object.assign(set, { confirmPublic: false, syncSeen: false })
       if (set.picks || set.options || set.updates !== undefined || set.where) set.previewedAt = null
       if (Object.keys(set).length) await save(doc, set)
       return view(principal, doc)

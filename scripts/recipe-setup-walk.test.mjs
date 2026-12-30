@@ -277,6 +277,42 @@ for (const { manifest } of LISTED.filter((m) => repoSyncBlock(m.manifest).offere
   })
 }
 
+test('Living architecture: Sync to GitHub speaks of the repositories picked now, after a preview of others too', async () => {
+  const label = (step) => installPlan(RECIPE_MODULES.find((m) => m.manifest.id === 'github-architecture').manifest, { connected: {} }).find((s) => s.id === step).label
+  const named = []
+  let went = false
+  // a check as the server makes it: "each it reads" of a recipe that exists is what that recipe has kept
+  const open = (repo) => ({ repo, installed: true, canRead: true, canWrite: true, private: false, defaultBranch: 'main', sharesWith: [], publicWarning: { privateSlates: 0, fresh: true }, fix: null })
+  const answers = (s) => {
+    globalThis.__paySheetTest.call = async (name, input = {}) => {
+      if (name !== 'recipes.checkRepoSync') return s.call(name, input)
+      if (input.repo !== '@read') return open(input.repo)
+      const kept = await s.w.store.instances.findOne({ _id: input.instanceId }), repos = kept?.config?.repos || []
+      return { ...open('@read'), repos: repos.map(open), publicWarning: { privateSlates: 0, fresh: true, repos } }
+    }
+  }
+  const { row } = await walk('github-architecture', { on: {
+    [label('sync')]: async (page, s) => {
+      answers(s)
+      await settle(600)
+      named.push(words(page.one('[data-repo-sync-public]')).match(/acme\/\w+/g) || [])
+      const tick = page.one('[data-repo-sync-confirm-public]')
+      if (tick && !tick.checked) await press(tick)
+    },
+    [label('turnOn')]: async (page) => {
+      if (went) return
+      went = true
+      await press(page.all('[data-install-steps] button').find((b) => words(b).includes(label('choose'))))
+      const input = page.one('.MuiAutocomplete-root:has(.MuiChip-root) input')
+      await press(input.closest('.MuiAutocomplete-root').querySelector('.MuiChip-deleteIcon'))
+      await act(async () => { input.focus(); input.dispatchEvent(new win.MouseEvent('mousedown', { bubbles: true })); input.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })) })
+      await press([...win.document.querySelectorAll('[role="option"]')].find((o) => words(o) === 'acme/web'))
+    },
+  } })
+  assert.deepEqual(named, [['acme/api'], ['acme/web']], 'the step names what is picked')
+  assert.deepEqual([row.config.repos, row.repoSync?.on], [['acme/web'], true])
+})
+
 for (const template of RECIPE_TEMPLATES.filter((t) => t.spec.engine === 'custom')) {
   test(`${template.spec.name} (${template.id}, built from words): its set-up goes to its end`, async () => { await walk(template.id) })
 }

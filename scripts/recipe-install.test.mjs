@@ -164,6 +164,19 @@ test('files from Google Drive: a setup keeps their ids as the recipe asks for th
   assert.deepEqual((await install.set(ana, { installId, patch: { picks: { fileIds: [file('a').id] } } })).fileNames, {}, 'no names: the setup goes on')
 })
 
+test('Living architecture: other repositories picked later are checked again', async () => {
+  const { w, install, ana } = setup({ also: [{ manifest: manifestFor('github-architecture') }] })
+  const { installId, repoSync } = await install.start(ana, { key: 'github-architecture' })
+  const set = async (patch) => { const view = await install.set(ana, { installId, patch }); return { ...view, syncSeen: (await w.store.installs.findOne({ _id: installId })).syncSeen } }
+  await set({ picks: { repos: ['acme/api'] }, options: {} })
+  const yes = await set({ repoSync, syncSeen: true, confirmPublic: true })
+  assert.deepEqual([yes.confirmPublic, yes.syncSeen], [true, true])
+  const same = await set({ picks: { repos: ['acme/api'] } })
+  assert.deepEqual([same.confirmPublic, same.syncSeen], [true, true], 'the same ones: nothing asked twice')
+  const other = await set({ picks: { repos: ['acme/api', 'acme/web'] } })
+  assert.deepEqual([Boolean(other.confirmPublic), other.syncSeen, other.step], [false, false, 'sync'])
+})
+
 test('more repositories than it takes: none ticked, Choose waits', async () => {
   const { install, ana } = setup({ repos: ['a/1', 'a/2', 'a/3', 'a/4'] })
   const view = await install.start(ana, { key: 'test-wizard' })

@@ -1103,6 +1103,17 @@ export function repoCheckRows(check) {
   return rows.filter(Boolean)
 }
 
+/** The checks of each repository a recipe will read as one: the first thing to fix, by its repository, and every public one. */
+export function checkOfEach(checks) {
+  const wrong = checks.find((c) => c.fix)
+  const open = checks.filter((c) => c.installed !== false && c.private === false && c.publicWarning)
+  return {
+    repo: EACH_READ_REPO, installed: checks.every((c) => c.installed !== false), canRead: checks.every((c) => c.canRead !== false), canWrite: checks.every((c) => c.canWrite !== false), private: !open.length,
+    sharesWith: [], publicWarning: open.length ? { ...open[0].publicWarning, repos: open.map((c) => c.repo) } : null,
+    fix: wrong ? { ...wrong.fix, ...(checks.length > 1 && wrong.fix.words && { words: `${wrong.repo}: ${wrong.fix.words}` }) } : null,
+  }
+}
+
 /** "Shares pull request #86 with Living architecture: infrastructure", or ''. */
 export function sharesWithLine(sharesWith = [], pr = null) {
   const names = (sharesWith || []).map((s) => s?.name).filter(Boolean)

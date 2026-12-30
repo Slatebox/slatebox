@@ -29,7 +29,7 @@ import { replacedStraight } from '/imports/api/common/pr-ready-words.mjs'
 import recipesApi from './recipesApi'
 import { adminSetupLink } from './install/wizardModel.mjs'
 import {
-  PUBLIC_CONFIRM_LABEL, REPO_SYNC_HELP, REPO_SYNC_OFF_NOTE, REPO_SYNC_SWITCH, defaultBranchWarning, needsPublicConfirm, publicConfirmWords, recipeErrorWords,
+  PUBLIC_CONFIRM_LABEL, REPO_SYNC_HELP, checkOfEach, REPO_SYNC_OFF_NOTE, REPO_SYNC_SWITCH, defaultBranchWarning, needsPublicConfirm, publicConfirmWords, recipeErrorWords,
   repoCheckRows, repoChoices, repoSyncBlocked, repoSyncFix, repoSyncLastLine, repoSyncModeChoices, repoSyncPermission, repoSyncStateWords, sharesWithLine,
 } from './recipesModel.mjs'
 
@@ -47,22 +47,24 @@ function useRepoOptions(on) {
 }
 
 // The repository's own facts for what is filled in (recipes.checkRepoSync), asked again as they change.
-// "Each repository it reads" is checked too, once the recipe exists (each of its repositories: installed, public).
-// installId: the wizard's setup, so Connect GitHub comes back to the wizard.
-export function useRepoCheck(value, { instanceId = null, projectId = null, installId = null } = {}) {
+// "Each repository it reads" is checked too: in the setup one by one, those picked there (reads: the picks as they
+// are now); in Settings by the recipe itself. installId: the wizard's setup, so Connect GitHub comes back to the wizard.
+export function useRepoCheck(value, { instanceId = null, projectId = null, installId = null, reads = null } = {}) {
   const [check, setCheck] = useState(null)
   const timer = useRef(null)
-  const repo = value?.on && value.repo && (value.repo !== EACH_READ_REPO || instanceId) ? value.repo : null
+  const picked = value?.repo === EACH_READ_REPO ? [...new Set((reads || []).filter((r) => typeof r === 'string'))].join(' ') : ''
+  const repo = value?.on && value.repo && (value.repo !== EACH_READ_REPO || instanceId || picked) ? value.repo : null
   useEffect(() => {
     clearTimeout(timer.current)
     if (!repo) { setCheck(null); return undefined }
     let live = true
     timer.current = setTimeout(() => {
-      recipesApi.checkRepoSync({ repo, writeMode: value.mode || 'pull_request', ...(value.branch && { branch: value.branch }), ...(value.folder && { folder: value.folder }), ...(instanceId && { instanceId }), ...(projectId && { projectId }), ...(installId && { installId }) })
+      const ask = (repo) => recipesApi.checkRepoSync({ repo, writeMode: value.mode || 'pull_request', ...(value.branch && { branch: value.branch }), ...(value.folder && { folder: value.folder }), ...(instanceId && { instanceId }), ...(projectId && { projectId }), ...(installId && { installId }) })
+      ;(picked ? Promise.all(picked.split(' ').map(ask)).then(checkOfEach) : ask(repo))
         .then((c) => { if (live) setCheck(c || null) }, (e) => { if (live) setCheck({ repo, fix: repoSyncFix(e) || { code: 'check_failed', words: recipeErrorWords(e) } }) })
     }, 400)
     return () => { live = false; clearTimeout(timer.current) }
-  }, [repo, value?.mode, value?.branch, value?.folder, instanceId, projectId, installId])
+  }, [repo, picked, value?.mode, value?.branch, value?.folder, instanceId, projectId, installId])
   return check
 }
 

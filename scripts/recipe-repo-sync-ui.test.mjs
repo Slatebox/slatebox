@@ -18,7 +18,7 @@ import { CATALOG, manifestFor } from '../enterprise/common/recipes/catalog.mjs'
 import { installPlan } from '../enterprise/common/recipes/install-plan.mjs'
 import { defaultRepoSync } from '../enterprise/common/recipes/repo-sync.mjs'
 import { publicManifest } from '../enterprise/common/recipes/manifest.mjs'
-import { customManifestOf } from '../enterprise/client/recipes/recipesModel.mjs'
+import { checkOfEach, customManifestOf } from '../enterprise/client/recipes/recipesModel.mjs'
 import { browserSkip } from './lib/test-skips.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -124,6 +124,23 @@ test('Living architecture as a page gets it: nothing to pick, no raw words, Cont
   assert.match(other, /value="Each repository it reads"/)
   assert.doesNotMatch(other, /@read|data-repo-sync-problem|infra-overview/)
   assert.ok(!disabled(continueOf(other)))
+})
+
+test('each repository it reads: the public ones are named and asked about in the step, and what to fix says where', () => {
+  const arch = publicManifest(manifestFor('github-architecture'))
+  const value = { ...defaultRepoSync(arch, { name: arch.label }), on: true, repo: '@read' }
+  const open = (repo) => ({ ...fine, repo, private: false, publicWarning: { privateSlates: 0, fresh: true } })
+  const two = checkOfEach([open('acme/site'), { ...fine, repo: 'acme/api' }, open('acme/docs')])
+  const held = step(arch, value, { check: two })
+  assert.match(held, /acme\/site, acme\/docs is public|acme\/site, acme\/docs are public/)
+  assert.doesNotMatch(held, /acme\/api/)
+  assert.ok(disabled(continueOf(held)))
+  assert.ok(!disabled(continueOf(step(arch, value, { check: two, confirmed: true }))))
+  const none = checkOfEach([{ ...fine, repo: 'acme/api' }])
+  assert.deepEqual([none.private, none.publicWarning, none.fix], [true, null, null])
+  assert.ok(!disabled(continueOf(step(arch, value, { check: none }))))
+  const wrong = checkOfEach([{ ...fine, repo: 'acme/api' }, { ...fine, repo: 'acme/web', canWrite: false, fix: { code: 'app_cannot_write', words: 'The app may not write there.' } }])
+  assert.match(step(arch, value, { check: wrong }), /acme\/web: The app may not write there\./)
 })
 
 test('a public repository with slates only the team sees: Continue waits for the tick', () => {
