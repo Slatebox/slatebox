@@ -27,7 +27,7 @@ console.log = () => {}
 console.warn = () => {}
 
 // React, jotai and Meteor as small as this one component needs them
-const page = (globalThis.__drawnPage = { context: null, added: null, refs: [], at: 0, failed: [] })
+const page = (globalThis.__drawnPage = { context: null, added: null, refs: [], at: 0, failed: [], set: [] })
 const STAND_INS = `const page = globalThis.__drawnPage
 export const useRef = (value) => (page.refs[page.at++] ??= { current: value })
 export const useCallback = (run) => run, useEffect = () => {}
@@ -35,7 +35,7 @@ export default { useRef, useCallback, useEffect }
 export const atom = (init) => ({ init })
 export const useAtom = () => [page.context, (value) => { page.context = value }]
 export const useAtomValue = () => page.context ?? {}
-export const useSetAtom = () => () => {}
+export const useSetAtom = (one) => (value) => page.set.push([one, value])
 export const useStore = () => ({ get: () => null, set() {} })
 export const useTracker = (run) => { run() }
 export const Meteor = { subscribe() {}, callAsync: async () => null, isClient: true, settings: { public: {} } }
@@ -66,6 +66,7 @@ registerHooks({
 })
 const { Slatebox } = await import('slateboxjs')
 const { default: Listener } = await import(app + 'imports/ui/components/ai/AIContentListener.jsx')
+const { currentSlateName } = await import(app + 'imports/ui/jotai/atoms.js')
 
 const wait = (ms) => new Promise((done) => setTimeout(done, ms))
 const newSlate = () => new Slatebox.slate({ container: 'slateCanvas', id: 's1', name: 's1', viewPort: { allowDrag: true }, containerStyle: { backgroundColor: '#ffffff' } }, {}).init()
@@ -176,4 +177,17 @@ for (const kind of ['scribe', 'expert-collaborator']) test(`${kind}: laid out as
   const places = (list) => Object.fromEntries(Object.entries(list).map(([id, [x, y]]) => [id, [x, y]]))
   assert.deepEqual(places(where(slate)), places(all))
   assert.deepEqual(await reloaded(slate), where(slate))
+})
+
+test('a finished drawing names its slate by its title, and only a slate nobody has named', async () => {
+  const names = () => page.set.filter(([atom]) => atom === currentSlateName).map(([, value]) => value)
+  const titled = { asked: 'Draw the steps from an order to its delivery, please', title: 'Order to delivery' }
+  for (const [name, begun, gives] of [['Untitled slate', titled, ['Order to delivery']], ['', titled, ['Order to delivery']], ['Our warehouse', titled, []], ['Untitled slate', undefined, []]]) {
+    const { slate, draw } = await open('scribe')
+    slate.options.name = name
+    page.context.isConversation.intentionInitialData = { titled: begun }
+    page.set.length = 0
+    await draw(['pack', null, null, { description: 'Pack' }])
+    assert.deepEqual([...new Set(names())], gives, `${name} ${JSON.stringify(begun)}`)
+  }
 })

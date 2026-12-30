@@ -5,6 +5,7 @@ import { studioBoard, validateWorkshop } from 'slateboxjs/workshops/model'
 import { catalogEntry, catalogFits, catalogPreset, maxBoardsPerSlate } from 'slateboxjs/catalog'
 import { buildAxisComponent, buildLearnComponent } from 'slateboxjs/workshops/rules'
 import { besideExisting } from './conversation-preview.mjs'
+import { untitledSlateName } from './first-note-words.mjs'
 import { datedLaunchPlan } from './plan-dates.mjs'
 import { MAIN_BOARD, besideBoards, boardBoxes, firstPlaceFree, furtherBoardSet, mainOriginSet, nextBoardId, slateBoards } from './slate-boards.mjs'
 // Server only (the chat's Keep and exec): the room a board keeps needs the business boards' kits.
@@ -154,8 +155,7 @@ export function componentPlacing(slate, workshop, room = boardRoom) {
 // (when it was added is kept with it, as for every further board: board-away.mjs addedToCopy)
 const firstSet = (set, now = Date.now()) => ({ ...set, creative: { ...set.creative, createdAt: now } })
 
-/** Whether a slate's name is one nobody gave it: none, or the name a new slate starts with. */
-export const untitledSlateName = name => typeof name !== 'string' || !name.trim() || /^untitled( slate)?$/i.test(name.trim())
+export { untitledSlateName }
 
 /**
  * A board added to a slate nobody has named names the slate (a hiring plan kept from Ask Slatebox onto an

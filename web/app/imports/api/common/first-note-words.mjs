@@ -26,6 +26,7 @@ export function firstNoteWords({ asked, title, about } = {}) {
   return start && start !== longer ? `${start}…` : start
 }
 
+/** Whether a slate's name is one nobody gave it: none, or the name a new slate starts with. */
 export const untitledSlateName = name => typeof name !== 'string' || !name.trim() || /^untitled( slate)?$/i.test(name.trim())
 
 /**
@@ -40,6 +41,12 @@ export function headlineName(notes) {
   const line = large.sort((a, b) => a.y - b.y || a.x - b.x).map(({ text }) => text).join(' ')
   return short(line) ? line : ''
 }
+
+/**
+ * The name a finished drawing gives its slate: its title, and only while nobody has named the slate. '' for none.
+ * begun: what the drawing was started with, kept with the conversation (titled: SlateAIRunner.jsx).
+ */
+export const drawingNamesSlate = (name, begun) => (begun?.titled && untitledSlateName(name) ? firstNoteWords(begun.titled).slice(0, 100) : '')
 
 /** What the agent is told of the first note: without it the agent begins with a title of its own, and the slate has two. '' with no words on it. */
 export function titleStands(text) {

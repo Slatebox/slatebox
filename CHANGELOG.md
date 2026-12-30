@@ -157,6 +157,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **A drawing holds what it is about, never the agent's directions for it.** Asked for a simple diagram, the agent sometimes put its own working notes on the
   slate, in long notes about places, fonts and colors. It now works from them, and an answer that still holds them is asked for once more at no cost to you.
 - **A drawing begins with one title.** The agent often wrote a second one, in the same or nearly the same words, right under the first.
+- **A drawing gives its slate a name.** A slate you haven't named yet takes the drawing's title, so you find it again among your slates.
 
 ### Security
 

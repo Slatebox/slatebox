@@ -15,6 +15,7 @@ import {
   isCanvasAICustomActionsOpen,
   huddleEnabled,
   currentSlateAudioUrl,
+  currentSlateName,
   outstandingAIRequests,
   slateDrawing,
 } from '../../jotai/atoms'
@@ -29,6 +30,7 @@ import { finishedView } from '../../../api/common/finished-view.mjs'
 import { onceEach } from '../../../api/common/once-each.mjs'
 import { pictureCreditOperations } from '../../../api/common/picture-credit-note.mjs'
 import { drawnNotes } from '../../../api/common/drawn-layout.mjs'
+import { drawingNamesSlate } from '../../../api/common/first-note-words.mjs'
 import { watchView } from '../../common/view-moves.mjs'
 import { takeFirstNoteBack } from './first-note'
 
@@ -72,6 +74,7 @@ export default function AIContentListener({
   const setAllowance = useSetAtom(allowance)
   const [message, setGlobalMessage] = useAtom(globalMessage)
   const setOutstandingAIRequests = useSetAtom(outstandingAIRequests)
+  const setSlateName = useSetAtom(currentSlateName)
   const store = useStore()
 
   // Whether the person moved the view while notes arrive: the finished drawing then leaves it alone.
@@ -115,6 +118,9 @@ export default function AIContentListener({
         })
       }
       drawn.current.settled(notes, boxesOf(slate))
+      // (a slate nobody has named is called what is drawn on it; Canvas.jsx sends and keeps the name)
+      const name = drawingNamesSlate(slate?.options?.name, currentAIContext?.isConversation?.intentionInitialData)
+      if (name) setSlateName(name)
       // who made its pictures, where a license asks for the name
       const credits = pictureCreditOperations(slate?.nodes?.allNodes ?? [])
       if (credits.length) await executeSlateOperations({ slate, plan: { message: 'Named who made the pictures.', operations: credits }, as: 'own' })
