@@ -23,7 +23,7 @@
 // changed since (revertToOriginal).
 import { notePos } from 'slateboxjs/operations'
 import * as shapes from 'slateboxjs/shapes'
-import { composeDeck, deckQuality, engineTextHeight, evenSizes, fitNoteFont, frameBox, localDirection, normalizeDirection, pollLook, showsOn } from './presentationCompose.mjs'
+import { columnsOf, composeDeck, deckQuality, engineTextHeight, evenSizes, fitNoteFont, frameBox, localDirection, normalizeDirection, pollLook, showsOn } from './presentationCompose.mjs'
 import { PRESENTATION_STYLES_MARKER, STYLES, STYLE_IDS, cleanStyleRef, darkText, resolveStyle, textOn } from './presentationStyles.mjs'
 import { withoutStyleMark } from '../../../api/common/style-mark.mjs'
 import { carried, hasHiddenLines, withoutMarks } from '../../../api/common/hidden-lines.mjs'
@@ -1027,14 +1027,15 @@ export function fitSlateWords(json, measure) {
   if (!measure) return json
   // Notes the style gave one size keep one size (evenSizes); a size somebody chose is not among them.
   const even = STYLES[json.options?.style?.id]?.evenSizes
-  const alike = (name) => {
-    const list = even ? json.nodes.map((node) => node.options).filter((o) => o?.shapeRef?.name === name && !o.styleRole && Number(o.fontSize) > 0 && wordsOf(o.text)) : []
+  const cards = (name) => (even ? json.nodes.map((node) => node.options).filter((o) => o?.shapeRef?.name === name && !o.styleRole && Number(o.fontSize) > 0 && wordsOf(o.text)) : [])
+    .map((o) => ({ x: notePos(o, 0).x, width: num(o.width), get fontSize() { return o.fontSize }, set fontSize(size) { o.fontSize = size } }))
+  const alike = (list) => {
     const count = new Map()
-    list.forEach((o) => count.set(o.fontSize, (count.get(o.fontSize) || 0) + 1))
-    const usual = [...count].sort((a, b) => b[1] - a[1])[0]?.[0]
-    return list.filter((o) => o.fontSize === usual)
+    list.forEach((one) => count.set(one.fontSize, (count.get(one.fontSize) || 0) + 1))
+    const [usual, times] = [...count].sort((a, b) => b[1] - a[1])[0] || []
+    return times > 1 ? list.filter((one) => one.fontSize === usual) : []
   }
-  const [branches, leaves] = [alike('branch'), alike('leaf')]
+  const [branches, leaves] = [alike(cards('branch')), columnsOf(cards('leaf')).flatMap(alike)]
   json.nodes.forEach((node) => {
     const size = fitNoteFont(node.options, measure)
     if (size) node.options.fontSize = size

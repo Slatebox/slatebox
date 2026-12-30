@@ -863,11 +863,23 @@ export function fitNoteFont(options, measure) {
   return fitted < size - 0.05 ? fitted : null
 }
 
+/** Cards that stand under one another ({ x, width }), as lists: their middles are less than half a card apart. */
+export function columnsOf(cards) {
+  const middle = (one) => (Number(one.x) || 0) + (Number(one.width) || 0) / 2
+  const columns = []
+  for (const one of [...cards].sort((a, b) => middle(a) - middle(b))) {
+    const last = columns.at(-1)
+    if (last && middle(one) - middle(last[0]) < (Number(last[0].width) || 0) / 2) last.push(one)
+    else columns.push([one])
+  }
+  return columns
+}
+
 /**
- * Cards of one kind side by side say their words at one size: the smallest that fits them all. Each was fitted alone, so a
- * row of tickets jumped from 20 to 28. A card with far more words than the others (under 60% of their middle size) keeps its
- * own and does not pull them down. Small cards are never larger than the ones they hang on. Changes `fontSize` in place,
- * only ever down.
+ * All the large cards say their words at one size, and so does each column of the small ones ({ x, width, fontSize }): the
+ * smallest that fits them. Each was fitted alone, so the tickets under one another jumped from 20 to 28. A card with far
+ * more words than the others (under 60% of their middle size) keeps its own and does not pull them down. Small cards are
+ * never larger than the ones they hang on. Changes `fontSize` in place, only ever down.
  */
 export function evenSizes(branches, leaves) {
   const even = (list, most = Infinity) => {
@@ -879,7 +891,7 @@ export function evenSizes(branches, leaves) {
     return size
   }
   const flag = even(branches)
-  even(leaves, flag ?? Infinity)
+  columnsOf(leaves).forEach((column) => even(column, flag ?? Infinity))
 }
 
 /**
