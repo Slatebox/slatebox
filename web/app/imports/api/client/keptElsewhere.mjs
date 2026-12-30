@@ -7,15 +7,16 @@ const pages = new WeakMap()
 
 function of(slate) {
   let page = pages.get(slate)
-  if (!page) pages.set(slate, (page = { drawn: new Set(), keeps: new Map(), hear: null }))
+  if (!page) pages.set(slate, (page = { drawn: new Set(), own: new Set(), keeps: new Map(), hear: null }))
   return page
 }
 
-/** This page drew every note of the run the server saved at `revision`. */
-export function runDrawn(slate, revision) {
+/** This page drew every note of the run the server saved at `revision`. `own`: its person kept it in Ask Slatebox (a step of theirs here). */
+export function runDrawn(slate, revision, own = false) {
   if (!slate || !Number.isInteger(revision)) return
   const page = of(slate)
   page.drawn.add(revision)
+  if (own) page.own.add(revision)
   page.hear?.()
 }
 
@@ -29,6 +30,8 @@ export const isOvertaken = (slate, revision) => (of(slate).version ?? 0) > revis
 
 /** The revisions of the runs this page drew. */
 export const runsDrawn = (slate) => of(slate).drawn
+/** Those of them this page's person kept. Anybody else's may not be seen here yet: it can be held back, or come while an undo is drawn. */
+export const ownRunsDrawn = (slate) => of(slate).own
 
 /** `hear` is called after each run drawn. Returns its end. */
 export function onRunsDrawn(slate, hear) {

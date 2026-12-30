@@ -146,6 +146,18 @@ for (const [name, told, stays, his, steps] of [
   }
   assert.equal(out.left.length + out.said.filter((one) => one.what === 'undoLeft').length, told)
 })
+// (his page may not show it yet: it is asked about first, or comes while the Undo is drawn)
+for (const [lag, after, gap] of [[60, 60, 20], [60, 3000, 100], [600, 700, 700], [600, 3000, 1500], [1500, 3000, 1500]]) test(`an agent changes the words he has just written, ${gap} ms before his Undo (line ${lag}, ${after} ms after them): the agent's stand, and he is told`, { timeout: 60000, skip: only.length > 0 }, async () => {
+  const out = await play({ seed: SEED, start: ['ben', 'ana', 'cy'], steps: [...lines(lag), s(3000, 'ben', 'writes', { id: 'c', to: 'his' }), s(after, 'ana', 'agent', { n: 2, change: 'text' }), s(gap, 'ben', 'undo'), ...calm, ...twice()] })
+  assert.deepEqual([out.broke, out.undrawn].filter(Boolean), [])
+  for (const [who, all] of Object.entries(out.ends)) assert.match(all['c text'], /^agent/, `${who}: ${JSON.stringify(all)}`)
+  assert.equal(out.left.length + out.said.length, 1, 'told')
+})
+for (const after of [700, 3000]) test(`an agent writes in the note he added, just before his Undo of it (${after}): the note stays`, { timeout: 60000, skip: only.length > 0 }, async () => {
+  const out = await play({ seed: SEED, start: ['ben', 'ana', 'cy'], steps: [...lines(), s(3000, 'ben', 'adds'), s(after, 'ana', 'agent', { n: 3, change: 'text' }), s(20, 'ben', 'undo'), ...calm, ...twice()] })
+  assert.deepEqual([out.broke, out.undrawn].filter(Boolean), [])
+  for (const [who, all] of Object.entries(out.ends)) assert.ok(Object.values(all).some((value) => /^agent/.test(value)), `${who}: ${JSON.stringify(all)}`)
+})
 test('a change of a note\'s words he keeps in Ask Slatebox goes back with his Undo', { timeout: 60000, skip: only.length > 0 }, async () => {
   const out = await play({ seed: SEED, start: ['ben', 'ana', 'cy'], steps: [...lines(), s(3000, 'ben', 'agent', { n: 2, change: 'text', own: true }), undoes(), ...calm, ...twice()] })
   for (const [who, all] of Object.entries(out.ends)) assert.ok(!Object.values(all).some((value) => /^agent/.test(value)), `${who}: ${JSON.stringify(all)}`)

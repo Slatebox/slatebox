@@ -13,7 +13,7 @@ import { crossedBy, newerOnto } from '../common/restored-notes.mjs'
 import { followNotes } from '../common/came-back.mjs'
 import { LEFT_OUT } from '../common/left-out.mjs'
 import { followWords, hadRead, isStamp, printOf } from '../common/word-times.mjs'
-import { runsDrawn } from './keptElsewhere.mjs'
+import { ownRunsDrawn, runsDrawn } from './keptElsewhere.mjs'
 import { asSaid, besidesNewer, changedFrom, didLess, isAbout, saidValues, sawOf, stepsOf, stillUndone, THEIRS_SENTENCE, STAYED_SENTENCE, UNDO_LEFT, undoneWhere, VERSION_SENTENCE, withoutLinesTo, withThese } from '../common/undone-notes.mjs'
 import { trackSave } from './connectionWatch'
 import { letInAgain } from './letInAgain'
@@ -65,11 +65,11 @@ const knownRevision = (slate) => {
   return heard.length ? Math.max(slate.readRevision ?? 0, heard.at(-1).revision) : slate.readRevision
 }
 /**
- * The same, for what a step takes back: with the saves after that whose change this page has all the same, its own and the edits drawn
- * on it (`had`). A drawing kept in Ask Slatebox comes as such an edit, and is its person's own: the save that made it is nobody else's.
+ * The same, for what a step takes back: with the saves after that whose change this page has all the same (`had`): its own, and what its
+ * person kept in Ask Slatebox, which comes as an edit drawn here. The save that made that is nobody else's. An agent's own edit is somebody else's.
  */
 const knownNow = (slate) => {
-  const saves = new Set([...savedAs.get(slate) ?? [], ...runsDrawn(slate)])
+  const saves = new Set([...savedAs.get(slate) ?? [], ...ownRunsDrawn(slate)])
   let since = knownRevision(slate)
   if (!Number.isInteger(since)) return { since, had: [] }
   while (saves.has(since + 1)) since += 1

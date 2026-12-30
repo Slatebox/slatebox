@@ -221,7 +221,7 @@ export default function SlateOperationListener({ slate, revision = 0, projectKey
             keep?.foldAgain(slate, fold, settings)
           }
           // All of it is on this page: a Keep on another page asks nothing more of this one (keptElsewhere.mjs).
-          if (plan === runPlan(run) && outcome === 'finished') runDrawn(slate, run.revision)
+          if (plan === runPlan(run) && outcome === 'finished') runDrawn(slate, run.revision, own)
         })
       },
     }

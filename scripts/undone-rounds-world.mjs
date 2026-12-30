@@ -515,7 +515,7 @@ async function drawRun(page, slate, run) {
   const [baseThen, unsaved] = [slate.saveBase, before && lite.ownUnsaved ? lite.ownUnsaved(slate) : []]
   await slate[run.own === page.name ? 'ownStep' : 'othersChange'](() => { slate.beginRemoteApply(); try { (shown && shown !== run.plan ? packagesOf(slate, shown) : run.packages).forEach(pkg => slate.invoker[pkg.type](pkg)) } finally { slate.endRemoteApply() } })
   const mine = meanwhile?.()
-  if (!shown || shown === run.plan) page.code.kept.runDrawn(slate, run.revision)
+  if (!shown || shown === run.plan) page.code.kept.runDrawn(slate, run.revision, run.own === page.name)
   if (!before || !slate.saveBase || slate._destroyed) return
   const after = lite.exportForSave(slate).nodes
   if (page.code.patches.foldRun) {
