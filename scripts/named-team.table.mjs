@@ -66,7 +66,7 @@ export const OTHERS = Object.freeze([
       classes: 'addStudents cards cardsPrinted cardsSafe closeMoved copyForward end removeStudent rotateCode sameAfterAll sameStudent setGroupWork',
       classroom: 'importClass notesArrive post sendGrades', collaborators: 'init', comments: 'add remove removeForDeletedNote resolve saveOwn start',
       connectors: 'approve call connect decline disconnect setActing',
-      designSwap: 'start stop',
+      designs: 'resize', designSwap: 'start stop',
       courses: 'build.answer build.check build.component build.discard build.improve build.keep build.revise build.slates build.talk build.try fromSlate publish rate recallAnswer report resources.add setVisibility unpublish',
       creativeSlates: 'endPresentation movePresentation play reshape save startPresentation', drawings: 'place recolor remove',
       evidence: 'request send', google: 'attachFiles exportDoc exportEditableSlides exportSlides saveToDrive', ideas: 'add clear cluster reveal start',
