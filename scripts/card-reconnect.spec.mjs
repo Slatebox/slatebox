@@ -9,6 +9,9 @@
 //     "new card" error; the rescan note never appeared (this test logs the old page's words to show the cause).
 //  D. POINT 1 (re-scan) — scanning again in the SAME tab (the camera reopens /c/card/<id>#s=… over the page, which
 //     only changes the hash) picks up the new secret and signs the student in.
+//  B. BACK IN TIME — a card opened offline signs its student in within 5 s of the connection coming back (the page
+//     connects again at once on the browser's 'online', quick-reconnect.mjs): the page left as it is, and the page
+//     loaded again while offline and the card scanned again, still offline, as the page asks.
 //  C/E. POINT 2 — the sign-in is NEVER queued in Meteor while offline (Meteor would hold it with no time limit and
 //     send it on some much later reconnect). The page holds the secret in memory and sends it only once
 //     connected, within 2 minutes of the scan, checked on the CLOCK (a sleeping tablet stops timers). Past that it
@@ -33,6 +36,7 @@ import { holdLogin, installTestClock } from './hold-answer.mjs'
 const ORIGIN = process.env.SLATEBOX_ORIGIN || 'http://127.0.0.1:3911'
 const RUNS = 5
 const WINDOW_MS = 2 * 60 * 1000
+const BACK_MS = 5000
 const pw = () => ({ digest: createHash('sha256').update(randomBytes(16)).digest('hex'), algorithm: 'sha-256' })
 const toApp = (link) => link.replace(/^https?:\/\/[^/]+/, ORIGIN)
 const hashOf = (link) => new URL(link).hash // '#s=<secret>'
@@ -145,6 +149,41 @@ test('a fresh scan in the same tab after a secretless reload → /classes', asyn
     expect(await logins(p), 'exactly one login left the page on the re-scan').toBe(1)
   } finally { await p.close(); await ctx.close() }
 })
+
+// B — BACK IN TIME: the connection returns inside the window, and the student is in within 5 s without touching anything.
+for (const again of [false, true]) {
+  test(`back online → /classes within 5 s, ${again ? 'after a reload while offline and a new scan' : 'without a reload'}, 5 times`, async () => {
+    const times = []
+    for (let i = 0; i < RUNS; i += 1) {
+      const ctx = await browser.newContext()
+      await offline(ctx)
+      const p = await ctx.newPage()
+      try {
+        await p.goto(toApp(cards[0].link), { waitUntil: 'domcontentloaded' })
+        await settleOffline(p)
+        if (again) {
+          await p.reload({ waitUntil: 'domcontentloaded' })
+          await p.locator('[data-class-rescan]').waitFor({ timeout: 20000 }) // said offline too, not only once it is connected
+          await settleOffline(p)
+          expect(await userId(p), 'nobody is signed in by a page without a card').toBeNull()
+          await p.evaluate((h) => { window.location.hash = h }, hashOf(cards[0].link))
+        }
+        await p.locator('[data-class-join-offline]').waitFor({ timeout: 40000 }) // it waits with the card in hand
+        await expect(p.locator('[data-class-rescan]')).toHaveCount(0)
+        expect(await status(p), 'still offline until here').not.toBe('connected')
+        await spyLogins(p)
+        const t0 = Date.now()
+        await online(ctx, p)
+        await p.waitForURL(/\/classes/, { timeout: 60000 })
+        times.push(Date.now() - t0)
+        expect(await firstName(p), "signed in as THAT card's child (Ava)").toBe('Ava')
+        expect(await logins(p), 'exactly one login left the page').toBe(1)
+      } finally { await p.close(); await ctx.close() }
+    }
+    console.log(`[back in time${again ? ', scanned again' : ''}] online→/classes: ${times.join(', ')}ms (load ${os.loadavg().map((x) => x.toFixed(2)).join(' ')})`)
+    for (const ms of times) expect(ms, 'back online → /classes within 5 s').toBeLessThan(BACK_MS)
+  })
+}
 
 // C — POINT 2: offline past the 2 minute window, the page asks for a fresh scan; and coming back online AFTER that
 // sends no login and signs nobody in (so this would fail if the login had merely been queued). A virtual clock
