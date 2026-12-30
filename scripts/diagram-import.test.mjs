@@ -322,8 +322,12 @@ test('Excalidraw: small shapes, turned lines and strokes, long outlines and arro
   const line = slate.nodes[0].relationships.associations[0]
   assert.deepEqual([line.targetPoint.x - slate.nodes[0].options.xPos, line.targetPoint.y - slate.nodes[0].options.yPos], [400, 30])
   assert.deepEqual(drawn.warnings, ['1 embedded page is left out.', '1 link is left out: here a shape or words can hold one, a line, a stroke, a picture or a frame can not.'])
-  // A hundred long loose lines all come in.
+  // Three hundred long loose lines all come in.
   assert.equal(read(...Array.from({ length: 300 }, (_, k) => ({ id: `l${k}`, type: 'line', x: 0, y: k * 10, width: 2000, height: 0, points: [[0, 0], [2000, 0]] }))).slate.nodes.length, 300)
+  // Lines that swing between the far edges of the canvas take no longer than others: reading is one piece, and the server waits for it.
+  const began = performance.now()
+  read(...Array.from({ length: 400 }, (_, k) => ({ id: `z${k}`, type: 'line', x: 0, y: k, width: 9, height: 9, points: Array.from({ length: 250 }, (_, i) => [i % 2 ? 400000 : -400000, i]) })))
+  assert.ok(performance.now() - began < 5000, `${Math.round(performance.now() - began)} ms`)
 })
 
 test('Excalidraw: one wild mark never costs the whole drawing: every plan is one the engine takes', () => {

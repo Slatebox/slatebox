@@ -428,7 +428,7 @@ function drawnLine(el, path, startArrow, endArrow) {
     const before = all[k - 1]
     const length = Math.hypot(p.x - before.x, p.y - before.y)
     for (let done = 0; done < length;) {
-      done = Math.min(length, done + (done >= 30 && length - done > 60 ? Math.min(40, length - done - 30) : step))
+      done = Math.min(length, done + (done >= 30 && length - done > 60 ? Math.max(step, Math.min(40, length - done - 30)) : step))
       if (length - done < 0.5) done = length
       out.push([round(before.x + ((p.x - before.x) * done) / length), round(before.y + ((p.y - before.y) * done) / length), 0.5])
     }
