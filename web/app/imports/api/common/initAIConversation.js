@@ -9,6 +9,7 @@ import prepAISlate from './prepAISlate'
 import CONSTANTS from './constants'
 import { NOTE_FONT } from './note-look.mjs'
 import { firstNoteWords } from './first-note-words.mjs'
+import { noteLook } from '../../ui/components/ai/drawing.mjs'
 import defaultShapes from '../../ui/components/node/defaultShapes'
 import pathAtOrigin from '../../ui/components/node/pathAtOrigin'
 import parseTemplateIntoCategories from './parseTemplateIntoCategories'
@@ -58,6 +59,7 @@ export default async function initAIConversation({
   uploadedFiles,
   probe = null,
   opening, // the welcome call that led here (openai.welcome's `opening`)
+  begun = {}, // gets `firstNote` as it is made: a start that breaks off here has it to take back. overNotes: somebody's notes were here before
 }) {
   const aiPrompts = []
   let droppedPrompts = 0
@@ -334,8 +336,11 @@ export default async function initAIConversation({
             // (the only note there is: nothing to bring it in front of, and it is drawn a moment later, so asking threw)
             singleNode = new Slatebox.node(nopts)
             slate.nodes.add(singleNode)
-            firstNote = { id, text: nodeText }
-          } else if (intention._id !== 'adhoc') {
+            firstNote = begun.firstNote = { id, text: nodeText }
+            // (the engine gives it the height its words need, once: from then on a change is somebody's)
+            await singleNode.v2?.ready?.catch?.(() => {})
+            firstNote.look = noteLook(singleNode)
+          } else if (intention._id !== 'adhoc' && !begun.overNotes) {
             const textPkg = {
               type: 'onNodeTextChanged',
               data: {

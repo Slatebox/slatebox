@@ -64,7 +64,25 @@ test('the first note holds a short title, and the agent is still asked with all 
   // no border, rounded, as the notes the agent draws beside it
   assert.equal(notes[0].options.borderOpacity, 0)
   assert.equal(notes[0].options.vectorPath.includes('a3 3'), true)
-  assert.deepEqual(out.firstNote, { id: notes[0].options.id, text: 'Order fulfillment' })
+  assert.deepEqual([out.firstNote.id, out.firstNote.text], [notes[0].options.id, 'Order fulfillment'])
   assert.deepEqual(names, ['Scribe Session']) // the slate's own name is what it was
   assert.match(JSON.stringify(asked.at(-1)), /exactly four steps: Order, Pack, Ship, Invoice/)
+})
+
+test('a start that breaks off after the first note was made says which note, to take it back', async () => {
+  const notes = [], begun = {}, slate = { shareId: 's1', options: {}, nodes: { allNodes: notes, add: (note) => notes.push(note) }, collab: { exe() {} } }
+  await initAIConversation({ slate, begun, intention: structuredClone(KINDS.find((kind) => kind._id === 'scribe')), result: {
+    val: true, dedicated: true, idea: 'tea', idea_unchecked: 'tea', titled: { asked: 'draw tea', title: 'Tea' }, instructions: 'Tea', technicalInstructions: 'Notes', intentionId: 'scribe',
+  } })
+  assert.deepEqual([begun.firstNote.id, begun.firstNote.text, begun.firstNote.look], [notes[0].options.id, 'Tea', JSON.stringify(notes[0].options)])
+})
+
+test('a drawing over notes somebody wrote changes none of their words; a template loaded for it still gets its title', async () => {
+  for (const [overNotes, changed] of [[true, []], [false, ['onNodeTextChanged']]]) {
+    const sent = [], slate = { shareId: 's1', options: {}, nodes: { allNodes: [{ options: { id: 'mine', text: 'My own words', backgroundColor: '#fff' } }] }, collab: { exe: (pkg) => sent.push(...[pkg].flat().map((one) => one.type)) } }
+    await initAIConversation({ slate, begun: { overNotes }, intention: structuredClone(KINDS.find((kind) => kind._id === 'scribe')), result: {
+      val: true, dedicated: true, idea: 'tea', idea_unchecked: 'tea', titled: { asked: 'draw tea', title: 'Tea' }, instructions: 'Tea', technicalInstructions: 'Notes', intentionId: 'scribe',
+    } })
+    assert.deepEqual(sent.filter((type) => type === 'onNodeTextChanged'), changed)
+  }
 })

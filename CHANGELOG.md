@@ -42,6 +42,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ### Fixed
 
+- **A drawing that came to nothing leaves no note behind.** The title note the agent puts down first goes again, for everyone on the
+  slate, unless somebody has written in it, moved it or commented on it.
 - **One Undo takes back a whole drawing again.** After the agent drew something on your slate, Undo said that someone else had changed it, then took away only the arrows and left the notes. Now one Undo takes back all of it, and Redo brings all of it back.
 - **When you and a teammate write in the same note and you choose Use mine, your words are saved,** not only shown. The slate could keep
   your teammate's words, and yours were gone after a reload.

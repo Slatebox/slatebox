@@ -30,7 +30,7 @@ import { onceEach } from '../../../api/common/once-each.mjs'
 import { pictureCreditOperations } from '../../../api/common/picture-credit-note.mjs'
 import { drawnNotes } from '../../../api/common/drawn-layout.mjs'
 import { watchView } from '../../common/view-moves.mjs'
-import { asksPerson, noteOfNothing } from './drawing.mjs'
+import { takeFirstNoteBack } from './first-note'
 
 const boxesOf = (slate) => (slate?.nodes?.allNodes ?? []).map((n) => {
   const o = n?.v2?.options ?? n?.options ?? {}
@@ -254,8 +254,7 @@ export default function AIContentListener({
                   setCurrentAIContext(null)
                   const ended = { ...drawing, state: 'nothing', text: doc.text, answered: doc.answered === true, ...(doc.refusal && { refusal: doc.refusal }) }
                   store.set(slateDrawing, ended)
-                  const alone = asksPerson(ended) && noteOfNothing(ended, slate?.nodes?.allNodes)
-                  if (alone) slate.collab.exe({ type: 'onNodeDeleted', data: { id: alone } })
+                  await takeFirstNoteBack(ended, slate)
                 } else if (doc.abort && currentAIContext?.isConversation) {
                   // a later turn that came to nothing: the slate's chat has said it
                 } else if (doc.abort) {

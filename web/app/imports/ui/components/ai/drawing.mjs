@@ -14,11 +14,26 @@ export const asksPerson = (drawing) => drawing?.state === 'nothing' && drawing.a
 export const withAnswer = (drawing, answer) => `${drawing.words}\n${String(drawing.text).trim()} ${String(answer).trim()}`
 
 /**
- * The note a kind begins with, when the drawing ended in a question: it goes again, so that the question stands on an empty
- * slate. Only while it is the slate's one note and nobody changed its words. Its id, or null.
+ * The note a kind begins with, when nothing was drawn: it goes again, so that what is said about it stands on an empty slate.
+ * Only while it is the slate's one note and nobody touched it: its words, its place, its look (look: noteLook as it was made).
+ * Its id, or null.
  */
 export function noteOfNothing(drawing, notes) {
   const [only, ...more] = notes ?? []
   const made = drawing?.firstNote
-  return made && only && !more.length && only.options?.id === made.id && String(only.options.text ?? '').trim() === String(made.text ?? '').trim() ? made.id : null
+  return made && only && !more.length && only.options?.id === made.id && String(only.options.text ?? '').trim() === String(made.text ?? '').trim()
+    && (!made.look || noteLook(only) === made.look) ? made.id : null
+}
+
+/** All a note is, as one string. */
+export const noteLook = (note) => JSON.stringify(note?.v2?.options ?? note?.options ?? null)
+
+/**
+ * Takes that note off the slate: for everyone on it, and as stored (the room's exe draws a change on this page alone). Its
+ * person never made it, so it is no step of theirs: neither Undo nor Redo brings it back.
+ * inUse(id): somebody commented on it, or is writing in it (first-note.js).
+ */
+export async function takeNoteBack(drawing, slate, inUse = () => false) {
+  const id = noteOfNothing(drawing, slate?.nodes?.allNodes)
+  if (id && !inUse(id)) await slate.v2.othersChange(() => slate.v2.removeNode(id))
 }

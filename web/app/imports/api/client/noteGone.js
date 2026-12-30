@@ -16,7 +16,7 @@ const idOf = (note) => note?.options?.id ?? note?.id
 const notesIn = (data) => [data?.nodeOptions].flat().filter(Boolean)
 
 /** The slate's note somebody is writing in with words of their own: { node, draft }, or null. */
-function writtenIn(engine) {
+export function writtenIn(engine) {
   for (const node of engine.nodes?.allNodes ?? []) {
     const draft = node.editor?.draft?.()
     if (draft) return draft.text === (draft.since?.text ?? node.options?.text ?? '') ? null : { node, draft }

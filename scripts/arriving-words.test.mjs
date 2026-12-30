@@ -82,7 +82,7 @@ test('a drawing that is late is said on the slate, still drawn when it comes, an
   const [told, again] = late.split('retry: () => {')
   assert.match(told, /setDrawing\(\{ \.\.\.drawing, state: 'nothing', text: 'No drawing has arrived\.', $/)
   assert.doesNotMatch(told, /setAIContext|onAIContextReady/, 'the page goes on listening')
-  assert.match(again, /tries\.current \+= 1\s+setAIContext\(null\)\s+onAIContextReady\?\.\(null\)\s+drawing\.retry\(\)/, 'Try again lets go of it first')
+  assert.match(again, /tries\.current \+= 1\s+setAIContext\(null\)\s+onAIContextReady\?\.\(null\)\s+takeFirstNoteBack\(drawing, slate\)\s+drawing\.retry\(\)/, 'Try again lets go of it first')
   assert.equal(runner.match(/state: 'drawing'/g).length, runner.match(/state: 'drawing',.*retry: \(\) =>/g).length, 'each can be tried again')
   const listener = read('imports/ui/components/ai/AIContentListener.jsx')
   assert.match(listener, /else if \(doc\.nodeId && doc\.description\?\.trim\(\) !== ''\) \{\s+store\.set\(slateDrawing, null\)/, 'its first note takes the card away')
@@ -117,4 +117,48 @@ test('a question back is answered on its card, with the first words, as one requ
   assert.match(card, /drawing\.ask\(withAnswer\(drawing, answer\)\)/)
   assert.match(card, /const wayOn = undone && !asks \?/, 'no Try again beside it')
   assert.match(read('imports/ui/components/ai/SlateAIRunner.jsx'), /firstNote: initResult\.firstNote, ask, retry/)
+})
+
+// TEST, 2026-12-30: the note went from the page alone. The server still held it, so it refused the person's answer ("This
+// slate already has notes"), and after a reload the note was back. After a failed drawing it stayed in sight.
+test('a drawing that came to nothing leaves no note of its own, on the page and as stored, whatever way it ended', async () => {
+  const { noteLook, takeNoteBack } = await import('../web/app/imports/ui/components/ai/drawing.mjs')
+  const world = (notes) => {
+    const did = [], v2 = { othersChange: async (change) => { did.push('no step'); await change() }, removeNode: (id) => { did.push(id); notes.splice(notes.findIndex((n) => n.options.id === id), 1) } }
+    return { did, notes, slate: { nodes: { allNodes: notes }, v2 } }
+  }
+  const note = (id, text) => ({ options: { id, text } }), firstNote = { id: 'n1', text: 'Order\nPack' }
+  for (const ended of [{ answered: true, text: 'What should it show?', ask() {} }, { text: 'The answer could not be used.' }, { answered: true, text: 'Here is your plan.' }, { refusal: { code: 'x' }, text: 'No more today.' }]) {
+    const one = world([note('n1', 'Order\nPack')])
+    await takeNoteBack({ state: 'nothing', ...ended, firstNote }, one.slate)
+    assert.deepEqual([one.did, one.notes], [['no step', 'n1'], []], JSON.stringify(ended))
+  }
+  for (const notes of [[], [note('n1', 'my words')], [note('n1', 'Order\nPack'), note('n2', 'mine')]]) {
+    const one = world([...notes])
+    await takeNoteBack({ firstNote }, one.slate)
+    assert.deepEqual([one.did, one.notes], [[], notes], 'what a person wrote stays')
+  }
+  await takeNoteBack({ firstNote: undefined }, world([note('n1', 'Order\nPack')]).slate)
+  // nor does a note go that somebody moved or colored, commented on, or is writing in
+  const made = { ...note('n1', 'Order\nPack').options, xPos: 10, backgroundColor: '#fff' }, look = noteLook({ options: made })
+  const after = async (change, inUse) => { const one = world([{ options: { ...made, ...change } }]); await takeNoteBack({ firstNote: { ...firstNote, look } }, one.slate, inUse); return one.notes.length }
+  assert.deepEqual([await after({}), await after({ xPos: 40 }), await after({ backgroundColor: '#ff0' }), await after({}, (id) => id === 'n1'), await after({}, () => false)], [0, 1, 1, 1, 0])
+  const page = read('imports/ui/components/ai/first-note.js')
+  assert.match(page, /takeNoteBack\(drawing, slate,\s+\(id\) => Boolean\(Comments\.findOne\(\{ nodeId: id \}\)\) \|\| writtenIn\(slate\.v2\)\?\.node\.id === id\)/)
+  // every ending on the page goes this way
+  const listener = read('imports/ui/components/ai/AIContentListener.jsx')
+  assert.match(listener, /store\.set\(slateDrawing, ended\)\s+await takeFirstNoteBack\(ended, slate\)/)
+  const runner = read('imports/ui/components/ai/SlateAIRunner.jsx')
+  assert.match(runner, /const saidNothing = [\s\S]{0,200}takeFirstNoteBack\(\{ firstNote \}, slate\)/)
+  assert.match(runner, /refusal: initResult\.refusal, firstNote: begun\.firstNote \}/, 'a start that is refused')
+  assert.match(runner, /'Slatebox could not start this drawing\.', \{[^\n]*firstNote: begun\.firstNote \}/, 'a start that breaks off')
+  assert.match(runner, /takeFirstNoteBack\(drawing, slate\)\s+drawing\.retry\(\)/, 'one that never came, tried again')
+})
+
+test('the answer to a question draws, also while the note is still on its way off the server, and over notes of others', () => {
+  const runner = read('imports/ui/components/ai/SlateAIRunner.jsx')
+  assert.match(runner, /refused\?\.error === firstWordsRefused\[0\] && !again && !hasNotes\(slate\)\) \{[\s\S]{0,120}2000\)[\s\S]{0,60}ask\(words, true\)/, 'asked once more, never a third time')
+  assert.match(runner, /!asksPerson\(drawing\) \? drawingWayOn\(drawing, payAction\)\s+: \{ label: 'Answer', run: [^\n]*slatebox:open-canvas-conversation/)
+  assert.match(read('imports/ui/pages/Canvas.jsx'), /addEventListener\('slatebox:open-canvas-conversation',open\)/)
+  assert.match(runner, /begun\.overNotes = hasNotes\(slate\)[\s\S]*loadTemplateIntoSlate/, 'asked before a template brings its own notes')
 })

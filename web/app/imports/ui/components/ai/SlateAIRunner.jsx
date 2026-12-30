@@ -6,11 +6,12 @@ import Snackbar from '@mui/material/Snackbar'
 import Alert from '@mui/material/Alert'
 import Button from '@mui/material/Button'
 import { usePayAction } from '../PayNotice'
-import { drawingWayOn } from './drawing.mjs'
+import { asksPerson, drawingWayOn } from './drawing.mjs'
+import { takeFirstNoteBack } from './first-note'
 import SlateAudioPlayer from '../SlateAudioPlayer'
 import CONSTANTS from '../../../api/common/constants'
 import initAIConversation from '../../../api/common/initAIConversation'
-import { arrivingWords, hasNotes } from '../../../api/common/arriving-words.mjs'
+import { arrivingWords, firstWordsRefused, hasNotes } from '../../../api/common/arriving-words.mjs'
 import { claimPrompt } from '../../common/promptLatch'
 import executeSlateOperations from '../../../api/client/executeSlateOperations'
 import { summarizeSlate as summarizeSlateForAI } from 'slateboxjs/operations'
@@ -53,16 +54,18 @@ export default function SlateAIRunner({
   const [requestStatus, setRequestStatus] = React.useState(null)
 
   // Nothing was drawn: said where the drawing would be, the words kept, with a way to ask again (or the meter's own way on).
-  const saidNothing = (words, text, { retry, refusal } = {}) => {
+  // The note its kind began with (firstNote) goes again.
+  const saidNothing = (words, text, { retry, refusal, firstNote } = {}) => {
     setOutstandingAIRequests(false)
     setRequestStatus(null)
+    takeFirstNoteBack({ firstNote }, slate)
     setDrawing({ shareId: slate.shareId, state: 'nothing', words, text, retry, ...(refusal && { refusal }) })
   }
 
   // Try again after a drawing that never came: one that still comes then belongs to a try that was given up.
   const tries = React.useRef(0)
 
-  const handleWelcome = async (resp, userMessage = '') => {
+  const handleWelcome = async (resp, userMessage = '', begun = {}) => {
     const mine = tries.current
     if (resp?.operationPlan) {
       try {
@@ -100,6 +103,7 @@ export default function SlateAIRunner({
       return
     }
     if (resp?.intention) {
+      begun.overNotes = hasNotes(slate)
       let templateLoaded = true
       let templateLoadError = null
       // (never over notes: some can be there since the words were sent)
@@ -170,6 +174,7 @@ export default function SlateAIRunner({
         aid: currentAIContext?.aid,
         uploadedFiles,
         opening: resp.opening,
+        begun,
         // One-line transport probe: if a template journey aborts, this line
         // in the abort text says whether the template id survived the server
         // round-trip and whether the client load threw (and why).
@@ -182,7 +187,7 @@ export default function SlateAIRunner({
         // meter offers its way on (Get Pro, top up) and asks again after.
         const text = initResult.abortMessage ||
             'Slatebox could not start this request. Try again from Ask Slatebox.'
-        saidNothing(userMessage, text, { retry: () => drawAgain(resp, userMessage), refusal: initResult.refusal })
+        saidNothing(userMessage, text, { retry: () => drawAgain(resp, userMessage), refusal: initResult.refusal, firstNote: begun.firstNote })
         return
       }
       const { entireAIContext } = initResult
@@ -216,13 +221,14 @@ export default function SlateAIRunner({
   async function draw(resp, words) {
     const mine = tries.current
     setDrawing({ shareId: slate.shareId, state: 'drawing', words, retry: () => drawAgain(resp, words) })
+    const begun = {}
     try {
-      await handleWelcome(resp, words)
+      await handleWelcome(resp, words, begun)
     } catch (fault) {
       // eslint-disable-next-line no-console
       console.error('The drawing could not be started', fault)
       if (mine !== tries.current) return
-      saidNothing(words, 'Slatebox could not start this drawing.', { retry: () => drawAgain(resp, words) })
+      saidNothing(words, 'Slatebox could not start this drawing.', { retry: () => drawAgain(resp, words), firstNote: begun.firstNote })
     }
   }
 
@@ -238,6 +244,7 @@ export default function SlateAIRunner({
         tries.current += 1
         setAIContext(null)
         onAIContextReady?.(null)
+        takeFirstNoteBack(drawing, slate)
         drawing.retry()
       } })
     }, DRAWING_LIMIT_MS)
@@ -325,7 +332,7 @@ export default function SlateAIRunner({
     initWelcome()
   }, [slate])
 
-  async function ask(words) {
+  async function ask(words, again = false) {
     const mine = tries.current
     setOutstandingAIRequests(true)
     setRequestStatus('Understanding your request…')
@@ -349,6 +356,12 @@ export default function SlateAIRunner({
       }
     } catch (refused) {
       if (mine !== tries.current) return
+      // The slate is empty here: what went from it (the note of a drawing that came to nothing) is on its way to the server.
+      if (refused?.error === firstWordsRefused[0] && !again && !hasNotes(slate)) {
+        await new Promise((done) => { setTimeout(done, 2000) })
+        if (mine === tries.current) await ask(words, true)
+        return
+      }
       // The welcome turn throws a refusal (its code, its words, the pay sheet's action): the slate's
       // chat already says it; here it is said once more with its way on (save your work, Pro, a balance).
       saidNothing(words, refused?.reason || 'Slatebox could not start this request.', {
@@ -379,7 +392,9 @@ export default function SlateAIRunner({
   }, [slate, uploadedFiles])
 
   const undone = drawing?.state === 'nothing' && drawing.shareId === slate?.shareId
-  const wayOn = undone ? drawingWayOn(drawing, payAction) : null
+  // A question over notes (somebody wrote here meanwhile) is answered in Ask Slatebox, which has it: it draws beside them.
+  const wayOn = !undone ? null : !asksPerson(drawing) ? drawingWayOn(drawing, payAction)
+    : { label: 'Answer', run: () => { setDrawing(null); window.dispatchEvent(new Event('slatebox:open-canvas-conversation')) } }
   // The empty slate's card says it; the notice waits a moment for that card, so the two never show together.
   const [noCard, setNoCard] = React.useState(false)
   useEffect(() => {
