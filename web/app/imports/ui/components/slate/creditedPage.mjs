@@ -26,16 +26,9 @@ const channel = (value) => { const part = value / 255; return part <= 0.03928 ? 
 /** Black or white letters, whichever is read better on this color. */
 export const lettersOn = (rgb) => (0.2126 * channel(rgb[0]) + 0.7152 * channel(rgb[1]) + 0.0722 * channel(rgb[2]) > 0.179 ? '#000000' : '#ffffff')
 
-/** How a page's picture goes above its credit: its width and height are `part` of what they were, and it begins at `y`. What stood below `top`
- *  (the words over a page, export-words.mjs, end there) still does. All but `part` in the page's pixels. */
-export function pictureAbove(height, foot, top = 0) {
-  const part = (height - top - foot) / (height - top)
-  return { part, y: top * (1 - part) }
-}
-
-/** png: the step's page; top: the part of its height that words over it take; size: [width, height] of its page in points. → { png: the page with the credit under it, foot: the part of its height
- *  the credit takes, place: where the step's own picture stands now, says: the credit's rows as words of the page (pdf-words.mjs), both in points }; no credit: { png: the page as it was, foot: 0 }. */
-export async function creditedPage(png, credit, { top = 0, size: [wide, tall] }) {
+/** png: the step's picture; place: where it stands on its page, below its words when it has some; page: that page's height, both in points. → { png: the page with the credit under it, foot: the part of its height
+ *  the credit takes, place: where the step's own picture stands in it now, says: the credit's rows as words of the page (pdf-words.mjs), both in points }; no credit: { png: the page as it was, foot: 0 }. */
+export async function creditedPage(png, credit, { place: { x: left, y: above, width: wide, height: tall }, page = tall }) {
   if (!credit) return { png, foot: 0 }
   const picture = await createImageBitmap(new Blob([png], { type: 'image/png' }))
   const { width, height } = picture
@@ -46,17 +39,17 @@ export async function creditedPage(png, credit, { top = 0, size: [wide, tall] })
   ink.fillRect(0, 0, width, height)
   ink.drawImage(picture, 0, 0)
   const ground = edgeColor(ink, width, height)
-  const size = Math.max(1, height * LETTERS)
+  const size = Math.max(1, height * LETTERS * (page / tall))
   const font = `500 ${size}px Manrope, system-ui, sans-serif`
   await document.fonts?.load?.(font, credit).catch(() => {})
   ink.font = font
   const rows = creditRows(credit, width - 4 * size, (text) => ink.measureText(text).width)
   const foot = Math.min(height * 0.5, Math.ceil((rows.length * ROW + 1.2) * size))
-  const { part, y } = pictureAbove(height, foot, height * top)
+  const part = (height - foot) / height
   ink.fillStyle = `rgb(${ground.join(',')})`
   ink.fillRect(0, 0, width, height)
   ink.imageSmoothingQuality = 'high'
-  ink.drawImage(picture, (width - width * part) / 2, y, width * part, height * part)
+  ink.drawImage(picture, (width - width * part) / 2, 0, width * part, height * part)
   picture.close?.()
   ink.fillStyle = lettersOn(ground)
   ink.textAlign = 'center'
@@ -64,8 +57,8 @@ export async function creditedPage(png, credit, { top = 0, size: [wide, tall] })
   const middle = (at) => height - foot + (0.6 + (at + 0.5) * ROW) * size
   rows.forEach((row, at) => ink.fillText(row, width / 2, middle(at)))
   const across = wide / width, down = tall / height
-  const says = rows.map((text, at) => { const long = Math.min(width, ink.measureText(text).width); return { text, x: ((width - long) / 2) * across, y: (middle(at) - (ROW * size) / 2) * down, width: long * across, height: ROW * size * down, size: size * down } })
+  const says = rows.map((text, at) => { const long = Math.min(width, ink.measureText(text).width); return { text, x: left + ((width - long) / 2) * across, y: above + (middle(at) - (ROW * size) / 2) * down, width: long * across, height: ROW * size * down, size: size * down } })
   const blob = await new Promise((resolve) => { canvas.toBlob(resolve, 'image/png') })
   if (!blob?.size) throw new Error('The credit of this step\'s pictures could not be drawn.')
-  return { png: new Uint8Array(await blob.arrayBuffer()), foot: foot / height, says, place: { x: ((width - width * part) / 2) * across, y: y * down, width: width * part * across, height: height * part * down } }
+  return { png: new Uint8Array(await blob.arrayBuffer()), foot: foot / height, says, place: { x: left + ((width - width * part) / 2) * across, y: above, width: width * part * across, height: height * part * down } }
 }

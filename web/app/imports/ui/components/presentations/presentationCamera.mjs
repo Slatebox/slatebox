@@ -411,13 +411,18 @@ export function settledView(step, { aspect = 16 / 9, height = DECK_STAGE_HEIGHT,
 /**
  * A presentation step's page (a PDF page, a PowerPoint slide): its settled view on a 16:9 stage. A
  * step that frames nothing on the slate as it is now (its notes are gone) shows the whole slate,
- * `content`. Null when there is nothing to show. step: { box, camera?: { fill, cover, roll }, deep? }. over: the pixels the
- * step's words take from the stage's top (export-words.mjs).
+ * `content`. Null when there is nothing to show. step: { box, camera?: { fill, cover, roll }, deep? }. over: the pixels a strip
+ * with the step's words takes from the page's top (export-words.mjs): the picture stands below it, all that the screen shows
+ * from top to bottom, and a little more at both sides, so it is as wide as the page.
  */
 export function slidePage(step, content = null, { over = 0 } = {}) {
   const box = validBox(step?.box) ? step.box : validBox(content) ? content : null
   if (!box) return null
-  return deckPage(settledView({ ...step, box }, { aspect: DECK_ASPECT, over }))
+  const view = settledView({ ...step, box }, { aspect: DECK_ASPECT })
+  if (!(over > 0)) return deckPage(view)
+  const left = 1 - over / view.stage.h, width = view.width / left, wider = { ...view, x: view.x - (width - view.width) / 2, width }
+  const page = deckPage({ ...wider, bounds: rotatedBounds(wider, view.roll) }), [pw, ph] = page.size
+  return { ...page, place: { x: 0, y: ph * (1 - left), width: pw, height: ph * left } }
 }
 
 const sameBox = (a, b) => validBox(a) && validBox(b) && ['x', 'y', 'width', 'height'].every((k) => Math.abs(a[k] - b[k]) < 0.5)

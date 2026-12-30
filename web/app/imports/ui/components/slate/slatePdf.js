@@ -8,12 +8,14 @@
 //   each slide's notes page (api/common/export-pptx.mjs).
 //   PNG at 1x, 2x or 4x.
 // All free, on every plan, with nothing added to the picture but, under a step that shows found pictures, their credit (creditedPage.mjs).
+import { notePos } from 'slateboxjs/operations'
 import { withNativeInk } from '../../common/canvasTheme.mjs'
 import { fillGround, slatePictures, slatePng } from '../../common/slatePicture.mjs'
+import { hiddenNotes } from '../../common/hiddenNotes.mjs'
 import { lettersIn } from '../../common/slateLetters.mjs'
 import { lightPicture } from '../../common/smallPictures.mjs'
-import { wordsOnPage } from '../../../api/common/export-words.mjs'
-import { seenThrough, smallestOf, wholePages } from '../../../api/common/whole-notes.mjs'
+import { wordedPages } from '../../../api/common/export-words.mjs'
+import { seenThrough, smallestOf } from '../../../api/common/whole-notes.mjs'
 import { picturesToPptx } from '../../../api/common/export-pptx.mjs'
 import { notesForSteps } from '../../../api/common/speaker-notes.mjs'
 import { LARGE_PAPERS, slatePages, validBox } from '../../../api/common/export-layout.mjs'
@@ -189,15 +191,13 @@ export async function presentationSteps({ shareId, slateJSON, call }) {
   }))
 }
 
-/** The panel a step's words stand on over its page (export-words.mjs), as a PNG. */
-async function wordsPng({ lines, size, leading, width, height }) {
+/** The strip a step's words stand on above its picture (export-words.mjs), as a PNG. */
+async function wordsPng({ lines, size, leading, top, width, height, paper, ink: color, rule }) {
   const canvas = document.createElement('canvas'), ink = canvas.getContext('2d')
   Object.assign(canvas, { width: width * 1.5, height: height * 1.5 })
   ink.scale(1.5, 1.5)
-  ink.fillStyle = '#ffffff'
-  ink.fillRect(0, 0, width, height)
-  Object.assign(ink, { fillStyle: '#1f2328', font: `500 ${size}px Roboto, "Helvetica Neue", Arial, sans-serif`, textAlign: 'center', textBaseline: 'middle' })
-  const top = (height - lines.length * size * leading) / 2
+  for (const [fillStyle, y] of [[paper, 0], [rule, height - 2]]) { ink.fillStyle = fillStyle; ink.fillRect(0, y, width, height - y) }
+  Object.assign(ink, { fillStyle: color, font: `500 ${size}px Roboto, "Helvetica Neue", Arial, sans-serif`, textAlign: 'center', textBaseline: 'middle' })
   lines.forEach((line, i) => ink.fillText(line, width / 2, top + (i + 0.5) * size * leading, width))
   const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'))
   if (!blob?.size) throw new Error('The words of a step could not be drawn.')
@@ -214,25 +214,30 @@ const placeOf = ({ id, options: o = {} }) => ({
 /** The slate's lines, by the notes they join. */
 const linesOf = (engine) => (engine?.nodes?.allNodes ?? []).flatMap((node) => (node.relationships?.associations ?? []).map(({ parentId, childId }) => ({ from: parentId, to: childId })))
 
+/** The notes a page draws with their words, for wordsOver. */
+const shownNotes = (all, ...gone) => all.filter(({ id }) => !gone.some((ids) => ids.has(id))).map(({ options = {} }) => ({ ...notePos(options), text: options.text, w: options.width, h: options.height, fontSize: options.fontSize }))
+
 // Each step's page: its frame, drawn by the engine, with the step's words beside it. light: one still large may be a JPEG
-// (smallPictures.mjs), for a file that takes both kinds. words: the file's (pageWords.mjs fileWords), for a PDF: there a step's own words stand over its page too, and it is framed below them.
+// (smallPictures.mjs), for a file that takes both kinds. words: the file's (pageWords.mjs fileWords), for a PDF: there a step's own words stand on a strip above its picture.
 async function deckPictures(engine, steps, onPage, { light = true, wait = null, words = null, most = Infinity } = {}) {
   if (!steps.length) throw new Error('This slate has no presentation yet. Press Present to make one.')
   const late = await lettersIn(engine, null, { wait })
   const bounds = contentBounds(engine)
   const all = engine?.nodes?.allNodes ?? []
+  const unseen = new Set(hiddenNotes(engine))
   // Where the presenter's camera comes to rest on each step: the player's own frame, no pan, no zoom, stepped back where it would cut a group.
-  const overs = steps.map((step) => (words ? wordsOnPage(step.over) : null))
-  const pageOf = (step, i) => { const said = overs[i]; return slidePage({ box: step.box, camera: step.camera || { fill: step.fill }, deep: step.deep }, bounds, { over: said?.over }) }
-  const pages = wholePages(steps, all.map(placeOf), { pageOf, top: (i) => overs[i]?.part, lines: linesOf(engine), most })
+  const pages = wordedPages(steps, all.map(placeOf), {
+    frameOf: (step, over) => slidePage({ box: step.box, camera: step.camera || { fill: step.fill }, deep: step.deep }, bounds, { over }), lines: linesOf(engine), most,
+    // (in 3D a note's words lean with it, or stand behind another: there they are always said)
+    worded: Boolean(words), textsOf: (step, out) => (step.lifted ? [] : shownNotes(all, new Set(step.hide), unseen, out)), ground: engine.options?.containerStyle?.backgroundColor,
+  })
   const pictures = []
   const photos = slatePictures({ pages: true, wait })
   const lifts = steps.find((step) => step.lifted)?.lifted
   const stills = lifts ? await import('../presentations/liftStills.mjs').then((m) => m.openLiftStills({ engine, ...lifts, slateJSON: cleanCopy(lifts.slateJSON, engine) })).catch(() => null) : null
   try {
-    for (const [i, { step, index, page, out }] of pages.entries()) {
+    for (const [i, { step, page, out, said }] of pages.entries()) {
       onPage?.(i + 1, pages.length)
-      const said = overs[index]
       const hidden = new Set(step.hide)
       const nodes = hidden.size ? all.filter((node) => !hidden.has(node.id)) : null
       const scale = pageScale(page)
@@ -244,7 +249,7 @@ async function deckPictures(engine, steps, onPage, { light = true, wait = null, 
       }).catch(() => null) : null
       let drawing = ''
       const drawn = lifted || await draw(nodes, { ...(out.size && { without: out }), ...(words && { onDrawing: (svg) => { drawing = svg } }) })
-      const { png, foot, place, says } = await creditedPage(drawn, step.sources, { top: said?.part, size: page.size })
+      const { png, foot, place, says } = await creditedPage(drawn, step.sources, { place: page.place, page: page.size[1] })
       // (the credit makes the step's picture smaller, and its letters go with it; its own rows can be selected and searched as they can)
       const read = words ? await words.on(drawing, place ? { ...page, place } : page) : {}
       pictures.push({

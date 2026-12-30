@@ -6,8 +6,8 @@
 // footer and no mark of ours on any of them.
 import { waitingWords } from '../../imports/api/common/waiting-words.mjs'
 import { renderSvgToPng, SvgRenderError, wordy } from './render-svg.mjs'
-import { wordsOnPage } from '../../imports/api/common/export-words.mjs'
-import { seenThrough, smallestOf, wholePages } from '../../imports/api/common/whole-notes.mjs'
+import { wordedPages } from '../../imports/api/common/export-words.mjs'
+import { seenThrough, smallestOf } from '../../imports/api/common/whole-notes.mjs'
 import { picturesAlone, picturesToPdf, speaks } from '../../imports/api/common/export-pdf.mjs'
 import { PPTX_MIME } from '../../imports/api/common/export-pptx.mjs'
 import { pptxInWorker, PptxWorkerError, PPTX_TIMEOUT_MS } from './pptx-worker.mjs'
@@ -395,10 +395,10 @@ export async function exportSlateFile(picture, { format = 'pdf', scale = 2, layo
   }
 }
 
-// The panel a step's words stand on over its page (export-words.mjs), as a picture of one note: drawn as any note's words are.
-const wordsPicture = ({ lines, size, leading, width, height }) => ({
-  name: 'Words', background: '#ffffff', lines: [], frame: { x: 0, y: 0, width, height },
-  nodes: [{ id: 'words', x: 0, y: 0, w: width, h: height, shape: 'rectangle', fill: '#ffffff', strokeWidth: 0, text: lines.join('\n'), fontSize: size, lineHeight: leading, color: '#1f2328', fontFamily: 'Roboto', weight: 500, alignX: 'middle', alignY: 'middle' }],
+// The strip a step's words stand on above its picture (export-words.mjs), as a picture of one note: drawn as any note's words are.
+const wordsPicture = ({ lines, size, leading, top, width, height, paper, ink, rule }) => ({
+  name: 'Words', background: paper, lines: [], frame: { x: 0, y: 0, width, height },
+  nodes: [{ id: 'rule', x: 0, y: height - 2, w: width, h: 2, shape: 'rectangle', fill: rule, strokeWidth: 0, text: '' }, { id: 'words', x: 0, y: top, w: width, h: lines.length * size * leading, shape: 'rectangle', fill: paper, strokeWidth: 0, text: lines.join('\n'), fontSize: size, lineHeight: leading, color: ink, fontFamily: 'Roboto', weight: 500, alignX: 'middle', alignY: 'middle' }],
 })
 
 /**
@@ -408,7 +408,7 @@ const wordsPicture = ({ lines, size, leading, width, height }) => ({
  * speakerNotes?, captionAsText? }] (deckSummary's, with the step's camera). pptx: each slide's notes page holds the
  * step's speakerNotes, and captionAsText puts its kicker and caption on the slide as real text (a
  * deck that wears no style: its pictures do not show them); a step may say so for itself. pdf: a step's `over`, the words a
- * person reads over the stage, stands over its page. buildPptx: the PowerPoint builder (a worker
+ * person reads over the stage, stands on a strip above its picture. buildPptx: the PowerPoint builder (a worker
  * thread, pptx-worker.mjs; a test may pass its own).
  * → { bytes, mimeType, fileName, pages, width, height, warnings }
  */
@@ -423,12 +423,12 @@ export async function exportDeckFile(picture, steps, { format = 'pdf', captionAs
     const says = notesWithWords(picture.nodes)
     const places = picture.nodes.map((node) => ({ id: node.id, x: node.x, y: node.y, width: node.w, height: node.h, turn: node.rotate, reads: says.has(node) || Boolean(node.picture), letters: says.has(node) ? smallestOf(node.fontSize, node.textLines) : 0, chars: says.get(node) ?? 0, down: node.alignY, pictured: Boolean(node.picture), clear: seenThrough(node) }))
     // The frame the presenter's camera comes to rest on (presentationCamera.mjs), not a crop of our own, stepped back where it would cut a group.
-    const overs = steps.map((step) => (format === 'pdf' ? wordsOnPage(step.over) : null))
-    const pageOf = (step, i) => slidePage({ box: step.box, camera: step.camera || { fill: step.fill }, deep: step.deep }, bounds, { over: overs[i]?.over })
-    for (const { step, index, page, out } of wholePages(steps, places, { pageOf, top: (i) => overs[i]?.part, lines: picture.lines })) {
+    const frameOf = (step, over) => slidePage({ box: step.box, camera: step.camera || { fill: step.fill }, deep: step.deep }, bounds, { over })
+    const textsOf = (step, out) => picture.nodes.filter(({ id }) => !step.hide?.includes(id) && !out.has(String(id)))
+    for (const { step, page, out, said } of wordedPages(steps, places, { frameOf, worded: format === 'pdf', textsOf, ground: picture.background, lines: picture.lines })) {
       pages.push(page)
       hides.push(new Set([...(step.hide || []), ...out]))
-      words.push({ kicker: step.kicker || '', caption: step.caption || '', notes: step.speakerNotes || '', captionAsText: step.captionAsText ?? captionAsText, over: overs[index] })
+      words.push({ kicker: step.kicker || '', caption: step.caption || '', notes: step.speakerNotes || '', captionAsText: step.captionAsText ?? captionAsText, over: said })
     }
     if (!pages.length) throw new ExportError(422, 'empty', 'This presentation has no steps to export.')
     const budgeted = withinPixelBudget(pages)

@@ -6,8 +6,9 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { after, before, test } from 'node:test'
 import { wordsOnPage } from '../web/app/imports/api/common/export-words.mjs'
+import { slidePage } from '../web/app/imports/ui/components/presentations/presentationCamera.mjs'
 import { PICTURE_CREDITS_ID, citeWithPicture, creditRows, creditText, stepCredit } from '../web/app/imports/api/common/picture-credit.mjs'
-import { lettersOn, pictureAbove, sourcesOf } from '../web/app/imports/ui/components/slate/creditedPage.mjs'
+import { creditedPage, lettersOn, sourcesOf } from '../web/app/imports/ui/components/slate/creditedPage.mjs'
 import { wearStyle } from '../web/app/imports/ui/components/presentations/presentationBake.mjs'
 import { readZip } from '../web/app/server/diagram-import/zip.mjs'
 import { pictureSwitches } from '../web/app/server/pictures/choice.mjs'
@@ -65,20 +66,25 @@ test('the note that names the makers is on the slate, and on a step only where t
   assert.deepEqual(on({ slate: doc, deck: own.deck }), [true, own.deck.steps.length], 'a picture of the slate itself is named nowhere else')
 })
 
-test('a page with words over it and a credit under it: what stood below the words still does, and ends where the credit begins', () => {
-  const height = 1080, foots = [50, 110, 170]
-  for (const words of ['', 'Short.', 'The mill by the harbor in the evening, as three painters saw it. '.repeat(14)]) {
-    const said = wordsOnPage(words), top = height * (said?.part ?? 0)
-    assert.equal(Math.round(top), said?.over ?? 0, 'the part of the page the words take')
-    for (const foot of foots) {
-      const { part, y } = pictureAbove(height, foot, top), now = (was) => y + was * part
-      assert.ok(Math.abs(now(top) - top) < 1e-6 && Math.abs(now(height) - (height - foot)) < 1e-6, `${words.length} letters, foot ${foot}`)
-      assert.ok(part > 0.7 && part < 1 && y >= 0)
-    }
+test('a page with words above its picture and a credit under it: the picture is between them, and nothing lies over it', async (t) => {
+  const was = { document: globalThis.document, createImageBitmap: globalThis.createImageBitmap }
+  t.after(() => Object.assign(globalThis, was))
+  let drawn = null
+  globalThis.document = { createElement: () => ({ getContext: () => ({ fillRect() {}, fillText() {}, getImageData: () => ({ data: [255, 255, 255, 255] }), measureText: (text) => ({ width: text.length * 12 }), drawImage: (_, ...at) => { drawn = at } }), toBlob: (done) => done(new Blob(['page'])) }) }
+  for (const words of ['', 'Short.', 'The mill by the harbor in the evening, as three painters saw it. '.repeat(14)]) for (const credit of ['One line.', 'Pictures: Volcano at dusk, a very long name. '.repeat(12)]) {
+    const said = wordsOnPage(words), { place, size, frame } = slidePage({ box: { x: 0, y: 0, width: 400, height: 300 } }, null, { over: said?.over })
+    const pixels = { width: 1920, height: Math.round((1920 * frame.height) / frame.width) }
+    globalThis.createImageBitmap = async () => pixels
+    const made = await creditedPage(new Uint8Array(1), credit, { place, page: size[1] }), near = (a, b, why) => assert.ok(Math.abs(a - b) < 0.6, `${why}: ${a}, ${b}`)
+    near(made.place.y, place.y, 'it begins where it did, under the words')
+    assert.ok(!said || made.place.y >= said.place.y + said.place.height)
+    near(made.place.y + made.place.height, 540 - made.foot * place.height, 'and ends where the credit begins')
+    near(made.place.width / made.place.height, place.width / place.height, 'in its own shape'); near(made.place.x + made.place.width / 2, 480, 'in the middle')
+    near(drawn[3] / pixels.height, made.place.height / place.height, 'as it is drawn')
+    for (const row of made.says) assert.ok(row.y >= made.place.y + made.place.height - 0.6 && row.y + row.height <= 540.6, 'each row is on the page, under the picture')
+    near(made.says[0].size, 540 * 0.02, 'its letters are as large with words as without')
   }
-  assert.deepEqual(pictureAbove(1000, 100), { part: 0.9, y: 0 }, 'no words over it: from the top edge')
-  const file = readFileSync(new URL('../web/app/imports/ui/components/slate/slatePdf.js', import.meta.url), 'utf8')
-  assert.match(file, /creditedPage\(drawn, step\.sources, \{ top: said\?\.part, size: page\.size \}\)/, 'and the page is made with it')
+  assert.equal((await creditedPage(new Uint8Array(1), '', { place: slidePage({ box: { x: 0, y: 0, width: 4, height: 3 } }).place })).foot, 0)
 })
 
 let site = null

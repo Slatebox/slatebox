@@ -48,6 +48,9 @@ export function onPage({ frame, roll = 0 }, note, top = 0) {
   return apart ? 'off' : 'cut'
 }
 
+/** How high the whole page is, in the slate's units: its picture may be only a part of it, below a step's words (slidePage's place). */
+const highOf = ({ frame, place, size }) => frame.height * (place && size ? size[1] / place.height : 1)
+
 const holds = (outer, inner, slack = 1) => inner.x >= outer.x - slack && inner.y >= outer.y - slack && inner.x + inner.width <= outer.x + outer.width + slack && inner.y + inner.height <= outer.y + outer.height + slack
 
 const middleOf = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)] ?? 0
@@ -168,7 +171,7 @@ export function wholePage(step, notes, groups, { pageOf, top = 0, stay = false, 
     const at = new Map(shown.map((one) => [one.id, onPage(page, one.note, top)]))
     return shown.filter((one) => at.get(one.id) !== 'off' && (free(one) || isGround(one)) && !alone(one) && (at.get(one.id) === 'cut' || [...(groupOf.get(one.id) ?? [])].some((id) => ofId.has(id) && at.get(id) !== 'whole' && !framed(ofId.get(id)) && !alone(ofId.get(id)))))
   }
-  const readable = (one, page) => !(one.note.letters > 0) || one.note.letters / page.frame.height >= SMALLEST_LETTERS
+  const readable = (one, page) => !(one.note.letters > 0) || one.note.letters / highOf(page) >= SMALLEST_LETTERS
   // What can be read on the step's page stays readable, and the step's own words get no smaller where they are too small already.
   const words = shown.filter((one) => one.note.letters > 0 && onPage(first, one.note, top) === 'whole' && (readable(one, first) || framed(one)))
   /** The nearest page further back that has `more` whole, with all that was whole already; null when words would get too small. */
@@ -218,14 +221,15 @@ function withCovered(notes, hidden) {
  * The pages of a file, one for each step that has one: [{ step, index, page, out }], and one more at the end when a note of the slate
  * stands whole on none of them though a step showed at least half of it (its index is that of no step). It has what the steps showed so,
  * and nothing else. What a presenter did not show is brought out by no page, also not by one that steps back. pageOf(step, index), top(index): see wholePage. lines: [{ from, to }].
+ * viewOf(step, index): what the presenter shows of a step, where its page shows more than that (beside a strip of words).
  * A step with `lifted` is drawn in 3D: it does not step back, and shows what it lights.
  */
-export function wholePages(steps, notes, { pageOf, top = () => 0, lines = [], most = Infinity }) {
+export function wholePages(steps, notes, { pageOf, viewOf = pageOf, top = () => 0, lines = [], most = Infinity }) {
   const groups = groupsOf(notes, { lines, made: steps.map((step) => step.own) })
   const made = new Set(steps.flatMap((step) => step.own ?? []).map(String)), slates = notes.filter((note) => note.reads && note.width > 0 && note.height > 0 && !made.has(String(note.id)) && !String(note.id).startsWith('sb-stage-'))
   const hides = (step, id) => (step.hide ?? []).some((other) => String(other) === id), lights = (step, id) => step.lifted && litOf(step).some((other) => String(other) === id)
   // What the presentation shows: a note that at least half of is on the stage at some step (the step's own view, before its page steps back).
-  const views = steps.map((step, index) => ({ step, view: pageOf(step, index), top: top(index) })).filter(({ view }) => view)
+  const views = steps.map((step, index) => ({ step, view: viewOf(step, index), top: top(index) })).filter(({ view }) => view)
   const shown = new Set(slates.filter((note) => views.some((one) => !hides(one.step, String(note.id)) && (lights(one.step, String(note.id)) || partShown(one.view, note, one.top) >= 0.5 - 1e-6))))
   const unshown = new Set(slates.filter((note) => !shown.has(note)).map(({ id }) => String(id)))
   const pages = steps.map((step, index) => ({ step, index, ...wholePage(step, notes, groups, { pageOf: (one) => pageOf(one, index), top: top(index), stay: Boolean(step.lifted), unshown }) })).filter(({ page }) => page)

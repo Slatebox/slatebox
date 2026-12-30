@@ -207,6 +207,9 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **A board with a presentation has its video and its slides in Export.** On a slate that is one board, such as a new workshop,
   Export still said "Press Present to make slides too." after you had presented it. Now you can make the video there, save its
   slides, and send them with Save to. Asking for a video or for PowerPoint slides in the chat works for it too.
+- **In a presentation's PDF, a step's words no longer cover the slide.** They have a strip of their own above it, in your slate's
+  color, however long they are, and the slide shows all that you see when you present it. A slide that shows the same words
+  itself, such as a lane's name, has no strip.
 - When you start a slate with your own words, a website is read when you give its address or name it as one, such as "our company Hartwell".
 - A first request no longer ends on an empty slate when the kind of drawing planned for it can't be made. "Compare three apartments: rent, size, commute" now becomes a table to fill in.
 - "How our setup works: users, server, database" is drawn as a diagram with its parts joined, not as a board with the parts as tasks.

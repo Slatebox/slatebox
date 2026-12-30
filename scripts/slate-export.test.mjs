@@ -630,7 +630,8 @@ test('people: Export has PNG at 1x, 2x and 4x, a PDF of the slate (one page or t
   assert.equal(pdf.match(/await words\.fileOf\(pictures, /g)?.length, 2)
   assert.match(app('imports/ui/components/design/pageWords.mjs'), /await pdfOfPages\(sheets, meta\)/)
   assert.match(pdf, /slatePages\(bounds, \{ layout, paper \}\)/)
-  assert.match(pdf, /slidePage\(\{ box: step\.box, camera: step\.camera \|\| \{ fill: step\.fill \}, deep: step\.deep \}, bounds, \{ over: said\?\.over \}\)/)
+  assert.match(pdf, /slidePage\(\{ box: step\.box, camera: step\.camera \|\| \{ fill: step\.fill \}, deep: step\.deep \}, bounds, \{ over \}\)/)
+  assert.match(pdf, /for \(const \[i, \{ step, page, out, said \}\] of pages\.entries\(\)\)/)
   // The grid sheet's PDF takes the same path.
   const grid = app('imports/ui/components/workshop/gridPrint.js')
   assert.match(grid, /return picturesToPdf\(pagePictures, \{ title, date \}\)/)

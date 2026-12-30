@@ -87,7 +87,7 @@ window.openSlate = async ({ slate: stored, boards, row }) => {
 window.bandBy = async (ground, drawing) => {
   const canvas = Object.assign(document.createElement('canvas'), { width: 1600, height: 900 }), ink = canvas.getContext('2d', { willReadFrequently: true })
   ink.fillStyle = ground; ink.fillRect(0, 0, 1600, 900); ink.fillStyle = drawing; ink.fillRect(500, 700, 530, 200)
-  const drawn = new Uint8Array(await (await new Promise((resolve) => canvas.toBlob(resolve))).arrayBuffer()), { png } = await creditedPage(drawn, 'Pictures: Dusk, Lucja. CC BY 4.0', { size: [960, 540] })
+  const drawn = new Uint8Array(await (await new Promise((resolve) => canvas.toBlob(resolve))).arrayBuffer()), { png } = await creditedPage(drawn, 'Pictures: Dusk, Lucja. CC BY 4.0', { place: { x: 0, y: 0, width: 960, height: 540 } })
   ink.drawImage(await createImageBitmap(new Blob([png])), 0, 0)
   return [[2, 300], [800, 2]].map(([x, y]) => [...ink.getImageData(x, y, 1, 1).data.slice(0, 3)])
 }
