@@ -15,7 +15,7 @@ meteor.mock('server/common/s3Utils', { putS3Object: async () => {}, copyS3Object
 meteor.mock('server/ai-control', { snapshotHolder: { current: () => null } })
 meteor.mock('server/common/photo-clean', { PHOTO_CLEAN_LIMITS: { maxBytes: 1e6 }, PhotoRefused: class extends Error {}, photoKind: () => 'png', cleanPhoto: async (bytes) => ({ bytes, type: 'image/png', ext: 'png', width: 10, height: 10 }) })
 meteor.mock('server/methods/ai/req', { default: async (opts) => { sent.push(opts); return answers.shift() ?? { abort: true, abortMessage: 'no provider in this test' } } })
-meteor.mock('server/methods/ai/ai-settings', { auxCredential: async () => null, resolveRequestConnection: async () => null, surfaceOffFor: async () => null, guardedFetch: () => fetch })
+meteor.mock('server/methods/ai/ai-settings', { aiSettings: async () => null, auxCredential: async () => null, resolveRequestConnection: async () => null, surfaceOffFor: async () => null, guardedFetch: () => fetch })
 meteor.mock('server/design/meteor', { freeTries: { count: async () => (tries.left ? 0 : 5), add: async () => { tries.added += 1 }, most: () => 5 } })
 meteor.Meteor.settings = { public: { env: 'dev' }, aws: { imageBucket: 'pictures', cloudUrl: 'https://files.example' } }
 await import('../web/app/server/methods/presentations.js')
@@ -99,19 +99,19 @@ test('no answer of ours speaks of cost, and the agent is told not to: past the f
   assert.match(planFunctions(undefined, { solids: false, refining: true })[0].parameters.properties.reply.description, /Nothing about cost/)
 })
 
-test('nothing made is charged nothing, a few times a day; made is charged', async () => {
-  const run = async ({ result, fails, count = 0 }) => {
-    const log = [], counted = async (fn) => { try { const got = await fn(); log.push('counted'); return got } catch (error) { log.push('given back'); throw error } }
-    const deps = { hold: () => { log.push('held'); return true }, settle: async (made) => { log.push(made ? 'charged' : 'free') }, tries: async () => ({ count: async () => count, add: async () => { log.push('one free try') }, most: () => 5 }), overspent: async () => false }
-    const got = await freeWhenNothingMade(counted, 'ana', deps)(async () => { if (fails) throw new Error('no plan'); return result }).catch((error) => error.message)
+// (what each of these costs, on the real meter: picture-unsaved-presentation.test.mjs)
+test('nothing made is marked so, a few times a day; made, failed and past those times it is not', async () => {
+  const run = async ({ result, fails, count = 0, away = false }) => {
+    const log = [], day = { count: async () => { if (away) throw new Error('away'); return count }, add: async () => { log.push('one free try') }, most: () => 5 }
+    const got = await freeWhenNothingMade((fn) => fn(), 'ana', { nothingMade: () => log.push('nothing made'), tries: async () => day })(async () => { if (fails) throw new Error('no plan'); return result }).catch((error) => error.message)
     return { got, log }
   }
   const same = { unchanged: true, reply: 'x' }
-  assert.deepEqual(await run({ result: { plan: 1 } }), { got: { plan: 1 }, log: ['held', 'charged', 'counted'] })
-  assert.deepEqual(await run({ result: same }), { got: same, log: ['held', 'free', 'one free try', 'given back'] })
-  assert.deepEqual(await run({ fails: true }), { got: 'no plan', log: ['held', 'free', 'one free try', 'given back'] })
-  // past the day's free tries it counts as any request does
-  assert.deepEqual(await run({ result: same, count: 5 }), { got: same, log: ['counted'] })
+  assert.deepEqual(await run({ result: { plan: 1 } }), { got: { plan: 1 }, log: [] })
+  assert.deepEqual(await run({ result: same }), { got: same, log: ['nothing made', 'one free try'] })
+  assert.deepEqual(await run({ fails: true }), { got: 'no plan', log: [] })
+  assert.deepEqual(await run({ result: same, count: 5 }), { got: same, log: [] })
+  assert.deepEqual(await run({ result: same, away: true }), { got: same, log: [] })
 })
 
 test('plans are compared by what is seen of them', () => {

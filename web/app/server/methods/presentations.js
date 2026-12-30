@@ -42,7 +42,7 @@ import { asksForPages, composePagesDeck } from '../../imports/ui/components/pres
 import { designHere } from '../../imports/api/common/design/flag.mjs'
 import { workshopScenes } from '../../imports/ui/components/presentations/workshopScenes.mjs'
 import req from './ai/req'
-import { absorbedCapReached, currentAIAction, delivered, giveBackRequest, giveBackSearches, holdCharges, keepActionOpen, markNothingMade, runAIAction, runSearches, settleCharges } from '../metering/context.mjs'
+import { currentAIAction, delivered, giveBackRequest, giveBackSearches, keepActionOpen, markNothingMade, runAIAction, runSearches } from '../metering/context.mjs'
 import { checkThereWith } from '../metering/open-charges.mjs'
 import { workOn } from '../teams/working-on.mjs'
 import { resolveRequestConnection } from './ai/ai-settings'
@@ -1498,7 +1498,7 @@ async function planAndKeep(args, user, stored, layout, counted, { brief = '', to
     // (asItPlays: the page keeps the sequence it plays now, and the agent is not asked)
     run: tooLong || asItPlays
       ? async () => { throw new Error(asItPlays ? 'Kept as it plays.' : TOO_MANY_NOTES) }
-      : refining ? freeWhenNothingMade(counted(estimateMicros), user._id, { hold: holdCharges, settle: settleCharges, tries: dayOfTries, overspent: absorbedCapReached }) : counted(estimateMicros),
+      : refining ? freeWhenNothingMade(counted(estimateMicros), user._id, { nothingMade: markNothingMade, tries: dayOfTries }) : counted(estimateMicros),
     // the part's own model has until the plan's 30 s; a fallback it races (AI control) until 60 s, and the plan's
     // limit moves with it (presentationRequest.mjs PLAN_RACING_LIMIT_MS)
     request: ({ deadline, racingDeadline, onRacing } = {}) => req({

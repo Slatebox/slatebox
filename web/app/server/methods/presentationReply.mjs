@@ -67,25 +67,19 @@ export function saidOfWords(before, after) {
   return words ? `Only ${words} ${list.length > 1 || other('said') ? 'were' : 'was'} changed.` : null
 }
 
-class NothingMade extends Error { constructor(result) { super('nothing made'); this.result = result } }
 /**
- * The counted request of a refinement (runAIAction), which costs the person nothing where nothing came of it: its charges wait
- * until the plan is there and is another one than before; with none, Slatebox pays and the day's use goes back. The day has a
- * few of those (design/meteor.js freeTries, one count for everything somebody has made); past them it counts as any request.
- * deps: { hold(), settle(made), tries() → { count(userId), add(userId), most() }, overspent() }
+ * The counted request of a refinement (runAIAction allOrNothing: one that fails costs the person nothing, and what one costs is
+ * charged for good only once the presentation is saved). An answer that changes nothing is an answer all the same, and counts; the
+ * day has a few that don't (design/meteor.js freeTries, one count for everything somebody has made).
+ * deps: { nothingMade() (markNothingMade), tries() → { count(userId), add(userId), most() } }
  */
-export const freeWhenNothingMade = (counted, userId, { hold, settle, tries, overspent }) => (fn) => counted(async () => {
+export const freeWhenNothingMade = (counted, userId, { nothingMade, tries }) => (fn) => counted(async () => {
+  const result = await fn()
+  if (!result?.unchanged) return result
   const day = await tries().catch(() => null)
-  const free = day && await Promise.all([day.count(userId), overspent()]).then(([count, over]) => count < day.most() && !over, () => false)
-  if (!free || !hold()) return fn()
-  let made = false, result = null
-  try {
-    result = await fn()
-    made = !result?.unchanged
-  } finally {
-    await settle(made)
-    if (!made) await day.add(userId).catch(() => {})
+  if (day && await day.count(userId).then((count) => count < day.most(), () => false)) {
+    nothingMade()
+    await day.add(userId).catch(() => {})
   }
-  if (!made) throw new NothingMade(result)
   return result
-}).catch((error) => { if (error instanceof NothingMade) return error.result; throw error })
+})

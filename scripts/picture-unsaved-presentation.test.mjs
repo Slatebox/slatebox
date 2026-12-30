@@ -14,7 +14,8 @@ import { FIXED_PRICES } from '../web/app/server/metering/prices.mjs'
 const START = 5_000_000
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
 const FOUND = { link: 'https://example.org/a.jpg', title: 'A', displayLink: 'example.org', image: { width: 200, height: 100, thumbnailLink: 'https://example.org/t.jpg', contextLink: 'https://example.org' } }
-let w, made, searches, found, slow, plans, googleKey, copies, away, slowCopy
+let w, made, searches, found, slow, plans, googleKey, copies, away, slowCopy, says
+const tries = { today: 0 }, ASKED = 42_000 // (a plan's 40,000 and the balance's five percent)
 const reply = (body) => ({ ok: true, status: 200, headers: new Map(), json: async () => body, text: async () => JSON.stringify(body) })
 const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms) })
 meteor.mock('node-fetch', { default: async (url) => {
@@ -29,8 +30,9 @@ const stand = (key, given = {}) => {
   meteor.mock(key, { ...Object.fromEntries(names.map((name) => [name, () => null])), ...given })
 }
 meteor.mock('sharp', { default: () => { throw new Error('sharp is not loaded in this test') } })
-meteor.mock('server/common/s3Utils', { putS3Object: async () => {}, deleteS3Object() {}, listS3Keys() {}, readS3Object() {}, openS3Object() {}, s3ObjectExists() {}, createCloudFrontInvalidation() {} })
+meteor.mock('server/common/s3Utils', { putS3Object: async () => {}, copyS3Object() {}, deleteS3Object() {}, listS3Keys() {}, readS3Object() {}, openS3Object() {}, s3ObjectExists() {}, createCloudFrontInvalidation() {} })
 meteor.mock('server/pictures/meteor', { openPictures: { search: async () => ({ records: [], more: false }), articles: async () => new Map() }, keepPicture: async () => null, dropPicture: async () => {}, copiesLeft: async () => 60 })
+meteor.mock('server/design/meteor', { freeTries: { count: async () => tries.today, add: async () => { tries.today += 1 }, most: () => 5 } })
 meteor.mock('server/ai-control', { snapshotHolder: { current: () => null } })
 meteor.mock('server/common/photo-clean', { PHOTO_CLEAN_LIMITS: { maxBytes: 1e6 }, PhotoRefused: class extends Error {}, photoKind: () => 'png', cleanPhoto: async (bytes) => ({ bytes, type: 'image/png', ext: 'png', width: 10, height: 10 }) })
 const usage = { inputTokens: 9000, outputTokens: 3000, totalTokens: 12_000 }
@@ -50,7 +52,7 @@ const note = (id, text, x, y) => ({ options: { id, text, xPos: x, yPos: y, width
 const NOTES = [note('a', 'Lighthouse', 0, 0), note('b', 'Harbor', 300, 0), note('c', 'Volcano', 0, 300), note('d', 'Next steps', 300, 300)]
 const plan = () => ({ json: { content: [{ type: 'tool_use', id: 't1', input: {
   name: 'Coast', description: 'The coast', opening: 'All of it', closing: 'That is all', style: 'editorial', title: 'Our coast', cover: { query: 'lighthouse', prompt: 'a lighthouse', why: 'the topic' },
-  segments: [{ nodeIds: ['a', 'b'], narrative: 'Why', duration: 3000, layout: 'split', image: { query: 'harbor', prompt: 'a harbor', why: 'where it is' } }, { nodeIds: ['c', 'd'], narrative: 'What next', duration: 3000, layout: 'group' }],
+  segments: [{ nodeIds: ['a', 'b'], narrative: 'Why', duration: 3000, layout: 'split', image: { query: 'harbor', prompt: 'a harbor', why: 'where it is' } }, { nodeIds: ['c', 'd'], narrative: 'What next', duration: 3000, layout: 'group' }], ...says,
 } }] } })
 const layout = JSON.stringify({ nodes: NOTES.map(({ options: o }) => ({ nodeId: o.id, description: o.text, metrics: { rotation: 0, bbox: { x: o.xPos, y: o.yPos, width: 160, height: 80 } }, childrenNodes: [] })) })
 const present = (more = {}) => meteor.call('presentations.analyze', { userId: 'u1' }, { slate: { shareId: 'coast', name: 'Coast' }, presentationData: layout, ...more })
@@ -68,7 +70,7 @@ async function unsaved(fn, collections = [db.slatePresentations]) {
 const { log, warn, error: loud, info } = console
 beforeEach(async () => {
   Object.assign(console, { log() {}, warn() {}, error() {}, info() {} })
-  made = 0; searches = 0; plans = 0; found = false; googleKey = false; copies = true; away = false; slow = async () => {}; slowCopy = async () => {}
+  made = 0; searches = 0; plans = 0; found = false; googleKey = false; copies = true; away = false; slow = async () => {}; slowCopy = async () => {}; says = {}; tries.today = 0
   meteor.resetDb()
   await db.users.insertOne({ _id: 'u1', profile: { name: 'Ana' }, emails: [{ address: 'ana@example.com', verified: true }] })
   await db.slates.insertOne({ _id: 's1', shareId: 'coast', userId: 'u1', options: { id: 's1', name: 'Coast' }, nodes: NOTES })
@@ -99,6 +101,36 @@ for (const [how, google] of [['no search', false], ['with Google searches that f
     assert.equal(w.wallet().heldMicros || 0, 0)
   })
 }
+
+test('a change somebody asked for: what it cost is open until the new version is saved, and stays then', async () => {
+  const before = paid(), { insertOne } = db.slatePresentations, change = () => w.events.get(`plan-${plans}`)
+  let open
+  db.slatePresentations.insertOne = async function insert(...args) { open = change()?.open; return insertOne.apply(this, args) }
+  says = { changes: true, reply: 'It is bolder now.', title: 'OUR COAST' }
+  try { assert.equal((await present({ refinementMessage: 'Make it bolder' })).version, 2) } finally { db.slatePresentations.insertOne = insertOne }
+  await settled()
+  assert.ok(open, 'a server that stops before it is saved gives it back')
+  assert.equal(change().open, undefined)
+  assert.deepEqual([paid() - before, tries.today], [ASKED, 0])
+})
+
+test('an answer that changes nothing costs nothing, a few times a day, and then counts; one that fails never does', async () => {
+  const before = paid(), decks = () => db.slatePresentations.countDocuments({ slateShareId: 'coast' }), was = await decks()
+  says = { changes: false, reply: 'A note cannot drive off the slate.' }
+  for (let day = 1; day <= 5; day += 1) {
+    assert.equal((await present({ refinementMessage: 'Make it drive off' })).unchanged, true)
+    await settled()
+    assert.deepEqual([paid() - before, tries.today], [0, day])
+  }
+  const sixth = await present({ refinementMessage: 'Make it drive off' })
+  await settled()
+  assert.deepEqual([sixth.unchanged, paid() - before, tries.today], [true, ASKED, 5])
+  assert.equal(w.events.get(`plan-${plans}`).open, undefined, 'they have their answer')
+  away = true
+  await assert.rejects(present({ refinementMessage: 'Make it bolder' }))
+  await settled()
+  assert.deepEqual([paid() - before, tries.today, await decks(), w.wallet().heldMicros || 0], [ASKED, 5, was, 0])
+})
 
 test('it can\'t be saved, and Google had found its pictures: the searches come back too', async () => {
   googleKey = true
