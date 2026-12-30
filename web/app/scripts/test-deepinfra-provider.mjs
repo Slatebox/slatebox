@@ -25,6 +25,7 @@ import validateGenerationResponse, {
   normalizeGenerationParentIds,
   shouldAttachGenerationOrphansToMain,
 } from '../server/methods/ai/generation-response.mjs'
+import { PARTLY } from '../server/methods/ai/note-lists.mjs'
 
 // Which provider, model and key answer a feature is chosen in Admin → AI control (the built-in
 // model table, the provider and model resolution and the settings-file keys are gone); what stays
@@ -275,34 +276,22 @@ assert.equal(
   })?.code,
   'generationDuplicateNodeId'
 )
+// Restated 2026-12-30: these two were refused (generationParentReferencesInvalid, generationCategoriesInvalid) until an answer
+// was mended instead of thrown away (791ae4bbef, note-lists.mjs: a field that is not what it should be never costs the other
+// notes). The notes stay, with none of the odd parent, and that a list could not be read is kept for the chat to say.
+const oddParent = {
+  ...structuredClone(validGenerationToolCall.arguments),
+  notes: [{ ...validGenerationToolCall.arguments.notes[0], parentCategoryIds: [null] }],
+}
+assert.equal(validateGenerationResponse({ toolCall: { ...validGenerationToolCall, arguments: oddParent } }), null)
+assert.deepEqual(oddParent.notes, [{ ...validGenerationToolCall.arguments.notes[0], parentCategoryIds: [] }])
+const oddList = { ...structuredClone(validGenerationToolCall.arguments), categories: 'not-an-array' }
+assert.equal(validateGenerationResponse({ toolCall: { ...validGenerationToolCall, arguments: oddList } }), null)
+assert.deepEqual([oddList.categories, oddList.notes, oddList[PARTLY]], [[], validGenerationToolCall.arguments.notes, 'lists'])
+// where nothing else came, the unreadable list is refused as before
 assert.equal(
-  validateGenerationResponse({
-    toolCall: {
-      ...validGenerationToolCall,
-      arguments: {
-        ...validGenerationToolCall.arguments,
-        notes: [
-          {
-            ...validGenerationToolCall.arguments.notes[0],
-            parentCategoryIds: [null],
-          },
-        ],
-      },
-    },
-  })?.code,
-  'generationParentReferencesInvalid'
-)
-assert.equal(
-  validateGenerationResponse({
-    toolCall: {
-      ...validGenerationToolCall,
-      arguments: {
-        ...validGenerationToolCall.arguments,
-        categories: 'not-an-array',
-      },
-    },
-  })?.code,
-  'generationCategoriesInvalid'
+  validateGenerationResponse({ toolCall: { ...validGenerationToolCall, arguments: { ...oddList, categories: 'not-an-array', notes: [] } } })?.code,
+  'generationListsUnreadable'
 )
 assert.deepEqual(
   normalizeGenerationParentIds(
@@ -606,11 +595,23 @@ const aiContentListenerSource = await readFile(
 // RESTATED (P10): the retired layout service (layouts.calculate) is gone. AI
 // content is laid out by the engine's tree layout through the live applier,
 // which saves the move and sends it to everyone, as an agent's arrange_nodes is.
+// Restated 2026-12-30: which notes are laid out is worked out by drawnNotes now (791ae4bbef, drawn-layout.mjs: what comes with a
+// place keeps it, a person's own note is never moved); what it gives is still the layout an agent uses, through the same applier.
 assert.match(
   aiContentListenerSource,
-  /executeSlateOperations\(\{[\s\S]*?kind: 'arrange_nodes', target: \{ all: true \}, layout \}/,
-  'AI content must be laid out by the engine layout an agent uses'
+  /const operations = drawn\.current\.operations\(currentAIContext, notes, layout\)[\s\S]*?executeSlateOperations\(\{\s*slate,\s*plan: \{[^}]*?operations: operations\.slice\(/,
+  'AI content must be laid out by the operations drawnNotes gives, through the live applier'
 )
+{
+  const { drawnNotes } = await import('../imports/api/common/drawn-layout.mjs')
+  const drawn = drawnNotes(), context = { isConversation: {}, mainNodeId: 'main' }
+  for (const id of ['one', 'two']) drawn.add({ id, description: id }, context)
+  assert.deepEqual(
+    drawn.operations(context, ['main', 'one', 'two'].map((id) => ({ id, x: 0, y: 0, width: 100, height: 50 })), 'tree'),
+    [{ kind: 'arrange_nodes', target: { ids: ['main', 'one', 'two'] }, layout: 'tree' }],
+    'AI content must be laid out by the engine layout an agent uses'
+  )
+}
 assert.doesNotMatch(aiContentListenerSource, /layouts\.calculate/, 'AI content must not call the retired layout service')
 assert.match(
   aiContentListenerSource,

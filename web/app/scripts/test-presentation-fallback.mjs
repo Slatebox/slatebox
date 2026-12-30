@@ -53,7 +53,9 @@ const sortedIds = (viewpoint) => [...viewpoint.nodeIds].sort()
 assert.deepEqual(fallback.viewpoints.map(sortedIds), [
   ['child', 'first', 'later'], ['child', 'first'], ['later'], ['child', 'first', 'later'],
 ])
-assert.equal(fallback.viewpoints[1].narrative, 'First idea — with 1 related note')
+// Restated 2026-12-30: this read 'First idea — with 1 related note' until 2.92.0. A presentation adds no words of its own (order
+// of 2026-12-24; presentation-plan.test.mjs holds it for every kind of slate): how many notes stand beside one says nothing to a visitor.
+assert.equal(fallback.viewpoints[1].narrative, 'First idea', "a step's caption is its leading note's own words, and nothing about how many notes go with it")
 assert.equal(fallback.viewpoints[2].narrative, 'Later')
 assert.ok(fallback.viewpoints.every((viewpoint) => viewpoint.duration >= 2000))
 
