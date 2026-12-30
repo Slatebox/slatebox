@@ -180,7 +180,7 @@ test('a published presentation outlives its slate: every place that looks one up
   assert.match(read('../../enterprise/server/slack/preview.mjs'), /const slate = await openSlate\(id\), deck = slate \? await deckGivenOut\(await publishedDeckOf\(slate\)\) : null\n/)
   const player = read('server/methods/presentations.js')
   assert.match(player, /forPlayback && Meteor\.userId\(\) && \(slateDetails \|\| !await slateIsGone\(slateShareId\)\)/)
-  assert.match(player, /const presentations = await slateIsGone\(slateShareId\) \? \[\] : await decksAsHiddenNow\(await asStored\(await SlatePresentations\.find\(/)
+  assert.match(player, /const stored = await slateIsGone\(slateShareId\) \? \[\] : await asStored\(await SlatePresentations\.find\([\s\S]{0,140}?\.fetchAsync\(\)\), presentations = await decksAsHiddenNow\(stored, \{ marked: true \}\)\n/)
   assert.match(player, /if \(!user \|\| await slateIsGone\(slate\?\.shareId\)\) return null\n\s+return loadPresentation/)
   // a shared link opens the slate first, and is handed it; the agent's preview only asks whether there is a presentation at all
   assert.match(read('server/shared-links/meteor.js'), /const slate = await Slates\.findOneAsync\(\{ shareId \}, [^\n]*\n\s+return slate \? publishedDeckOf\(slate, options\) : null\n/)
