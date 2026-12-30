@@ -22,7 +22,7 @@ const about = (out) => out.attach.intent.args.page
 
 test('after a post and a story are kept, printing is about the page made for paper, and the reply says so and names its size', async () => {
   const { w, see, pages, named } = await open('flyer', 'unzipped')
-  assert.match((await w.ask('a post and a story of this')).reply, /^A post and a story of Open day, beside yours\./)
+  assert.match((await w.ask('a post and a story of this')).reply, /^A post and a story of “Open day”, beside yours\./)
   await w.ask('keep it')
   const post = named('Post')
   assert.equal(w.chosen.at(-1), post.id, 'the page that came is selected')
@@ -132,7 +132,7 @@ test('a kind of page the design has already is not made twice, and the others ar
   assert.equal((await w.ask('a story of this')).reply, 'There is a story of it already. Say “copy the story” for another one.')
   assert.equal(w.state().choice, null)
   const { reply } = await w.ask('a post, a story and a poster of this')
-  assert.match(reply, /^A post and a poster of Nell & Idris, beside yours\. There is a story of it already, so I left that\./)
+  assert.match(reply, /^A post and a poster of “Nell & Idris”, beside yours\. There is a story of it already, so I left that\./)
   assert.deepEqual(w.state().choice.items.map(({ name }) => name), ['Post', 'Poster'])
   await w.ask('keep it')
   assert.deepEqual(readPages(w.nodes()).map(({ name }) => name).sort(), ['Invitation', 'Post', 'Poster', 'Story'])
@@ -140,7 +140,7 @@ test('a kind of page the design has already is not made twice, and the others ar
 })
 test('a menu of many lines gets a post, a story and a poster too, as one step to undo', async () => {
   const { w, pages } = await open('menu', 'one-skewer'), before = w.nodes().length
-  assert.match((await w.ask('a post, a story and a poster of this')).reply, /^A post, a story and a poster of Ember Row, beside yours\./)
+  assert.match((await w.ask('a post, a story and a poster of this')).reply, /^A post, a story and a poster of “Ember Row”, beside yours\./)
   assert.equal(w.state().choice.items.length, 3)
   await w.ask('keep it')
   const now = readPages(w.nodes())

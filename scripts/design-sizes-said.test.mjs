@@ -74,7 +74,7 @@ test('what is no wish for other sizes stays what it was', () => {
 test('the sentence does what the button does: the same design for each size, one Keep, one step to undo', async () => {
   const w = await made('flyer', OPEN_DAY), was = w.names(), before = JSON.stringify(w.nodes()), from = w.first()
   const { reply } = await w.ask('Make a post, a story and an 18 x 24 poster of this too')
-  assert.equal(reply, 'A post and a story of Open day, beside yours. There is an 18 x 24 poster of it already, so I left that. The first page stays as it is. It waits for your Keep.')
+  assert.equal(reply, 'A post and a story of “Open day”, beside yours. There is an 18 x 24 poster of it already, so I left that. The first page stays as it is. It waits for your Keep.')
   assert.equal(JSON.stringify(w.nodes()), before, 'nothing is on the slate before Keep')
   assert.deepEqual(w.state().choice.items.map(({ name }) => name), ['Post', 'Story'])
   await w.ask('yes')
@@ -108,7 +108,7 @@ test('five subjects by five mixes: every size once, every word on its page', asy
 test('a size nobody knows is asked for once, and the answer makes all of them', async () => {
   const w = await made('flyer', OPEN_DAY), was = w.names()
   assert.equal((await w.ask('a banner and a tote bag of this')).reply, 'How big is a tote bag? Say its size, like 5 x 7 in, and I make it with the rest.')
-  assert.match((await w.ask('15 x 16 in')).reply, /^A banner and a tote bag of Open day, beside yours\./)
+  assert.match((await w.ask('15 x 16 in')).reply, /^A banner and a tote bag of “Open day”, beside yours\./)
   await w.ask('ja')
   assert.deepEqual(w.names(), [...was, 'Banner', 'Tote bag'])
   await w.ask('a banner and a zeppelin of this')
@@ -129,7 +129,7 @@ test('with a design selected among several, the sizes are of that one', async ()
 test('three things in one sentence: the changes first, then the story of the page as it is by then, one Keep and one undo', async () => {
   const w = await made('flyer', OPEN_DAY), was = w.names(), before = JSON.stringify(w.nodes())
   const { reply } = await w.ask('make it green, move it to October 9 and give me a story')
-  assert.match(reply, /^Green now\..*October 8 is October 9 now\..*A story of Open day, beside yours\..*waits for your Keep\.$/)
+  assert.match(reply, /^Green now\..*October 8 is October 9 now\..*A story of “Open day”, beside yours\..*waits for your Keep\.$/)
   assert.equal(JSON.stringify(w.nodes()), before)
   await w.ask('keep it')
   assert.deepEqual(w.names(), [...was, 'Story'])

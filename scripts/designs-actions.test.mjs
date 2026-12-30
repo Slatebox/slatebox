@@ -164,7 +164,7 @@ test('a connected agent makes the other sizes the same way: said in words, laid 
   assert.deepEqual(body.pages.map(({ name }) => name), ['Post', 'Story'])
   assert.deepEqual(body.pages[1].size, { w: 1080, h: 1920, unit: 'px', width: 1080, height: 1920 })
   assert.deepEqual([body.there, body.left], [['an 18 x 24 poster'], []])
-  assert.match(body.message, /^A post and a story of Open day, beside yours\./)
+  assert.match(body.message, /^A post and a story of “Open day”, beside yours\./)
   const slate = made.slate(shareId)
   assert.equal(pagesOf(slate).length, before + 2)
   assert.deepEqual(textOn(slate, body.pages[0].id).sort(), textOn(slate, pages[0].id).sort())

@@ -665,7 +665,7 @@ const ACTS = {
     }
     const title = titleOn(page), not = less.map(([one, why]) => `${Cap(a(one))} ${why}`).join(' '), names = less.map(([one]) => one.name.toLowerCase())
     if (!made.length) return { small: names, say: `${not} So I made ${less.length > 1 ? 'none' : 'no other page'}.${already ? ` ${already}${now}.` : ''}`, ...(stale.ops.length && { ops: stale.ops }) }
-    return { ops, pages: made, lands: 'keep', long: true, ...(less.length && { small: names }), say: `${Cap(listed(fit.map(a), 'and'))}${title ? ` of ${title}` : ''}, beside yours. ${less.length ? `${not} So I didn’t make ${less.length > 1 ? 'those' : 'that one'}. ` : ''}${already ? `${already}${now || `, so I left ${had.length > 1 ? 'those' : 'that'}`}. ` : ''}The first page stays as it is.` }
+    return { ops, pages: made, lands: 'keep', long: true, ...(less.length && { small: names }), say: `${Cap(listed(fit.map(a), 'and'))}${title ? ` of “${title}”` : ''}, beside yours. ${less.length ? `${not} So I didn’t make ${less.length > 1 ? 'those' : 'that one'}. ` : ''}${already ? `${already}${now || `, so I left ${had.length > 1 ? 'those' : 'that'}`}. ` : ''}The first page stays as it is.` }
   },
   addPage({ input, page, pages, nodes, newId }) {
     if (input.about) return { agent: { does: 'addPage', about: input.about, back: input.back ?? false } }
