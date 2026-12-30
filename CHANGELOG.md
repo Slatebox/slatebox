@@ -33,6 +33,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Sheet-backed live board and Design doc to diagram can be set up.** A file picked from Google Drive wasn't taken, so neither
   could be turned on. It is now, and it stands there by its name, also when you come back and in the recipe's settings.
 
+### Security
+
+- Security fixes: update as soon as you can.
+
 ## [2.94.0] - 2026-12-30
 
 ### Highlights
