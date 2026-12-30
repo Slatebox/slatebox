@@ -78,6 +78,7 @@ const LISTS = {
 /** Files with the same signs that make no list for a person. */
 const NOT_LISTS = {
   'web/app/imports/api/common/mermaid/export.mjs': 'writes a diagram as text',
+  'web/app/imports/api/common/suggestion-view.mjs': 'writes style rules for the page',
   'web/app/server/chat-files/kinds.mjs': 'reads files people attach',
   'web/app/server/profile/import-archive.mjs': 'reads an archive a person brings',
   'web/app/server/roster/oneroster-csv.mjs': 'reads a school\'s roster',
