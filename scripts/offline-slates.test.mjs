@@ -639,6 +639,25 @@ test('the live room puts back what was there before: the person\'s change is dra
   assert.equal(edited, null, 'a deleted note someone changed since stays')
 })
 
+test('a note of this person that lay under others goes back under them, and a teammate\'s note stays where it was laid', () => {
+  const ids = (one) => one && one.nodes.map((n) => n.options.id)
+  const mine = slate([note('new', 'new'), note('a', 'one'), note('b', 'two')])
+  const entry = { slate: mine, saveBase: saveBaseOf(twoNotes()) }
+  assert.deepEqual(savePatch(entry.saveBase, mine).placed, true)
+  // the room took it away, and a teammate had laid one between the two meanwhile
+  const page = slate([note('a', 'one'), note('theirs', 'theirs'), note('b', 'two')])
+  assert.deepEqual(ids(stillMine(page, [{ ...entry, drawn: mine }])), ['new', 'a', 'theirs', 'b'])
+  // the room has it on top of all others
+  const onTop = slate([...page.nodes, note('new', 'new')])
+  assert.deepEqual(ids(stillMine(onTop, [entry])), ['new', 'a', 'theirs', 'b'])
+  assert.equal(stillMine(stillMine(onTop, [entry]), [entry]), null, 'once')
+  // two of them, between a and b: what a teammate laid first, or between the two, keeps its place among the others
+  const two = { slate: slate([note('a', 'one'), note('x', 'x'), note('y', 'y'), note('b', 'two')]), saveBase: entry.saveBase }
+  const room = (...named) => slate(named.map((id) => [...two.slate.nodes, note('theirs', 'theirs')].find((n) => n.options.id === id)))
+  assert.deepEqual(ids(stillMine(room('theirs', 'a', 'b', 'x', 'y'), [two])), ['theirs', 'a', 'x', 'y', 'b'])
+  assert.deepEqual(ids(stillMine(room('a', 'theirs', 'b', 'x', 'y'), [two])), ['a', 'x', 'y', 'theirs', 'b'])
+})
+
 test('changes that cannot be saved can be read: the words of each note added, reworded and deleted', () => {
   const base = twoNotes()
   const text = waitingAsText([{ at: 0, saveBase: saveBaseOf(base), slate: slate([note('a', 'one, offline'), note('c', 'new')]) }])

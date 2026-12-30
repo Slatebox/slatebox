@@ -296,7 +296,10 @@ export function stillMine(page, entries, { deleted = () => false } = {}) {
       const drewOrder = !drew || same([...drew.keys()].filter(id => mine.includes(id)), mine.filter(id => drew.has(id)))
       if (drewOrder && !same(is, mine) && same(is.filter(id => was.includes(id)), was)) {
         undone = true
-        notes = applySavePatch(notes, { changed: [], added: [], removed: [], order: patch.order })
+        // (one that only says where the notes it adds lie moves those alone: a teammate's note is not lifted over them)
+        const placed = patch.placed ? new Set(patch.added.map(note => note.options.id)) : null
+        const own = note => Boolean(placed?.has(note?.options?.id))
+        notes = applySavePatch(notes.filter(note => !own(note)), { changed: [], added: notes.filter(own), removed: [], order: patch.order, ...(placed && { placed: true }) })
       }
     }
     for (const [key, value] of Object.entries(patch.options)) {
