@@ -168,7 +168,7 @@ export function drawnNotes() {
       })
       const { after: planned, strips } = makeRoom(right, wanting, (id) => isDrawn(id) && !moved.has(id)), changes = new Map()
       making = strips.map(({ at, by, note }) => {
-        const y = asked.get(note.id)?.yPos ?? note.y
+        const { yPos: y = note.y } = asked.get(note.id) ?? {}
         return { at: y + at - note.y, by, id: note.id, box: boxOf(note.id) ?? { ...note, y }, before: new Set(drawn), of: new Set(planned.filter((one, i) => one.y !== right[i].y || one.height !== right[i].height).map((one) => one.id)) }
       })
       planned.forEach((note, i) => {
