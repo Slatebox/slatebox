@@ -301,6 +301,7 @@ export const REPO_SYNC_ERRORS = Object.freeze({
   mode_conflict: { words: 'Another recipe already syncs to that branch another way. Pick the same way, or another branch.', fix: 'pickBranch' },
   protected_branch: { words: 'That branch is protected. Use a pull request instead, or pick another branch name.', fix: 'switchToPr' },
   branch_moved: { words: 'Someone rewrote the branch. Slatebox never forces it back. Pick a new branch or reset it on GitHub.', fix: 'pickBranch' },
+  saved_meanwhile: { words: 'Someone else saved at the same moment. Try again.', fix: null },
   not_ours: { words: 'A file there is one a person keeps. Pick another folder.', fix: 'pickFolder' },
   folder_taken: { words: 'Another recipe already keeps that folder in this repository. Pick another folder.', fix: 'pickFolder' },
   held: { words: 'Someone changed these files on the pull request branch. Slatebox leaves them as they are.', fix: 'link' },

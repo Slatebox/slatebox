@@ -13,7 +13,8 @@
 //                         always); fast-forward only (a moved branch is retried once, then branch_moved)
 // Hard limits no grant lifts (checkHardLimits, and again against GitHub's answers here):
 //   - never the default branch, never a protected branch, only refs/heads/slatebox/...
-//   - never merge, never delete, never force a branch back (a ref only moves forward)
+//   - never merge a pull request, never delete, never force a branch back (a ref only moves forward; the default
+//     branch may be brought INTO a slatebox/ branch, so its pull request stays one a person can merge: rejoin.mjs)
 //   - only the paths the grant names, never a path with .. or a leading /
 //   - only the repositories the grant names
 //   - a grant's branchPrefix that ends in / covers the branches under it; one that does not names
@@ -21,12 +22,12 @@
 //   - a recipe built from words (onlyOurs) never replaces a file on the default branch that Slatebox
 //     did not write: the file must not exist yet, or carry the "Kept by Slatebox" line
 import { matchAny } from '/imports/api/common/architecture/glob.mjs'
+import { branchStory, mergeable, rejoin, replacedLines, whose } from './rejoin.mjs'
 
 export const GITHUB_WRITE_KINDS = Object.freeze(['github.check_run', 'github.pr_comment', 'github.pull_request', 'github.commit'])
 export const BRANCH_PREFIX = 'slatebox/'
 export const COMMENT_MARKER = (marker) => `<!-- slatebox:${`${marker}`.replace(/[^\w:.#/-]/g, '')} -->`
-const TRAILER_KEY = 'Slatebox-Recipe-Run'
-const LIMITS = Object.freeze({ peopleCommits: 10, files: 40, fileBytes: 512 * 1024, commentChars: 60000, titleChars: 200, bodyChars: 60000 })
+const LIMITS = Object.freeze({ files: 40, fileBytes: 512 * 1024, commentChars: 60000, titleChars: 200, bodyChars: 60000 })
 
 const refused = (reason) => ({ decision: 'refused', reason })
 const branchOf = (ref) => `${ref ?? ''}`.replace(/^refs\/heads\//, '')
@@ -91,6 +92,18 @@ export function checkHardLimits(write, grant = null) {
   return null
 }
 
+/**
+ * The one rule, asked for a save's files the base's own text is under: those the branch (parent) has not
+ * changed itself, or all of them on a fresh start (parent null). → { there: path → id, says: path → whose }
+ */
+async function asked(client, repo, { changed, start, parent = null, rule }) {
+  const paths = changed.map((f) => f.path)
+  const there = await rule.story.at.ids(start, paths)
+  const here = parent && parent !== start ? await rule.story.at.ids(parent, paths) : there
+  for (const path of paths) if (here.get(path) !== there.get(path)) there.delete(path)
+  return { there, says: there.size ? await whose(client, repo, { ...rule, base: start, there }) : new Map() }
+}
+
 const clip = (text, n) => `${text ?? ''}`.slice(0, n)
 
 async function checkRun(client, write) {
@@ -122,7 +135,7 @@ async function prComment(client, write) {
   return { ref: String(made.id), created: true }
 }
 
-async function pullRequest(client, write, { onlyOurs = false } = {}) {
+async function pullRequest(client, write, { grant = null, onlyOurs = false } = {}) {
   const { repo } = write.target
   const branch = branchOf(write.target.branch)
   const info = await client.repo(repo)
@@ -149,66 +162,133 @@ async function pullRequest(client, write, { onlyOurs = false } = {}) {
   // The last pull request merged and none is open: the branch is behind the default branch (it holds
   // nothing the default branch lacks), so it moves forward to the default head before this commit.
   // Forward only: a branch that holds commits of its own is never moved back.
-  if (existing && !isOpen && write.body?.fastForward !== false && typeof client.compare === 'function') {
-    const behind = await client.compare(repo, info.default_branch, branch).catch(() => null)
-    if (behind && (behind.status === 'behind' || behind.status === 'identical')) {
-      const head = base || (await client.branch(repo, info.default_branch))
-      if (head?.commit?.sha && head.commit.sha !== parent) {
-        await client.updateRef(repo, branch, head.commit.sha)
-        parent = head.commit.sha
+  let apart = null // the base has commits this branch lacks, and the other way round
+  let settled = null // the merged pull request everything on this branch went in with (a squash leaves the branch apart)
+  let story = null // what the branch's own commits say (rejoin.mjs)
+  // a pull request a person pointed at another branch is compared with that one
+  const onto = (isOpen && open[0].base?.ref) || info.default_branch
+  let past = null
+  const closed = () => (past ||= client.closedPulls(repo, owner, branch))
+  let start = parent // the base's commit this save is held against
+  let fresh = !existing // everything starts from the base
+  if (existing) {
+    base = await client.branch(repo, onto)
+    const from = base?.commit?.sha
+    start = from || parent
+    const now = from && from !== parent ? await client.compare(repo, from, parent).catch((error) => (error?.status === 404 && !isOpen ? null : Promise.reject(error))) : null
+    if (now?.status === 'behind' && !isOpen) {
+      await moving(client.updateRef(repo, branch, from))
+      parent = from
+      fresh = true
+    } else if (now && now.status !== 'behind') {
+      story = branchStory(client, repo, { base: from, head: parent, closed, first: now.commits })
+      if (now.status === 'diverged' && now.met) {
+        apart = { base: from, met: now.met }
+        if (!isOpen) settled = (await closed()).find((p) => p.merged_at && p.head?.sha === parent && p.base?.ref === onto) || null
+        fresh = Boolean(settled)
       }
     }
   }
-  // Only files whose text differs from the branch head go in the commit.
+  story ||= branchStory(client, repo, { base: start, head: start, closed })
+  // Only files whose text differs from the branch head go in the commit (from what the default branch
+  // holds, when all this branch had is merged).
+  const against = settled ? apart.base : parent
   const differ = []
   for (const f of write.body.files) {
-    const now = await client.contents(repo, f.path, parent)
+    const now = await client.contents(repo, f.path, against)
     if (f.remove ? now !== null && now !== undefined : now !== f.content) differ.push(f)
   }
-  // A person's commit on the open pull request's branch is never written over: a file they changed
-  // there is held (left as they made it) until that pull request is merged or closed. The merge
-  // brings their edit back to the slate (the recipe's three-way merge), and the next export carries
-  // the canvas on top of it.
-  const touched = existing && isOpen && differ.length ? await peopleTouched(client, repo, info.default_branch, branch) : new Set()
-  const held = differ.filter((f) => touched.has(f.path) || touched.has('*')).map((f) => f.path)
-  const changed = differ.filter((f) => !held.includes(f.path))
-  const trailer = write.body.trailer ? `\n\n${clip(write.body.trailer, 200)}` : ''
-  let commitSha = parent
-  if (changed.length) {
-    const baseTree = (await client.commit(repo, parent)).tree.sha
-    const tree = await client.createTree(repo, { base_tree: baseTree, tree: changed.map((f) => (f.remove ? { path: f.path, mode: '100644', type: 'blob', sha: null } : { path: f.path, mode: '100644', type: 'blob', content: f.content })) })
-    const commit = await client.createCommit(repo, { message: `${clip(write.body.message || 'Update architecture diagrams', 200)}${trailer}`, tree: tree.sha, parents: [parent] })
-    commitSha = commit.sha
-    if (existing) await client.updateRef(repo, branch, commitSha)
-    else await client.createRef(repo, branch, commitSha)
+  // A person's commit on the pull request's branch is never written over: a file they changed there is
+  // held (left as they made it) until that pull request is merged or closed; so is one they changed on
+  // the kept branch since. The merge brings their edit back to the slate (the recipe's three-way merge),
+  // and the next export carries the canvas on top of it.
+  const theirs = differ.length ? await story.people() : new Set()
+  const held = differ.filter((f) => theirs.has(f.path) || theirs.has('*')).map((f) => f.path)
+  let changed = differ.filter((f) => !held.includes(f.path))
+  const paths = grant?.scope?.paths
+  const makes = [...(Array.isArray(write.body.keeps) ? write.body.keeps : []), ...(onlyOurs ? write.body.files.map((f) => f.path) : [])]
+  const rule = { story, isOurs, reads: write.body.reads || {}, oneWay: new Set(makes.filter((path) => !paths || matchAny(paths, path))) }
+  // What this branch has not changed is the base's own text: whose it is decides (rejoin.mjs, whose)
+  const replaced = new Set(existing && !fresh ? await story.replaced({ closedToo: !isOpen }) : [])
+  const { there, says } = await asked(client, repo, { changed, start, parent: fresh ? null : parent, rule })
+  if (!isOpen && replaced.size) {
+    const [on, here] = [await story.at.ids(start, replaced), await story.at.ids(parent, replaced)]
+    for (const path of [...replaced]) if (on.get(path) === here.get(path)) replaced.delete(path)
   }
+  let left = [...there.keys()].filter((path) => says.get(path) === 'person')
+  changed = changed.filter((f) => !left.includes(f.path))
+  const edited = [...there.keys()].filter((path) => says.get(path) === 'edited')
+  for (const path of edited) replaced.add(path)
+  const trailer = write.body.trailer ? `\n\n${clip(write.body.trailer, 200)}` : ''
+  const message = clip(write.body.message || 'Update architecture diagrams', 200)
+  const entry = (f) => (f.remove ? { path: f.path, mode: '100644', type: 'blob', sha: null } : { path: f.path, mode: '100644', type: 'blob', content: f.content })
+  let commitSha = null
+  /** One commit on the branch's head; with `also`, a merge of that commit. */
+  const commitOn = async (from, tree, { also = null, words = message, end = trailer } = {}) => {
+    const baseTree = (await client.commit(repo, from)).tree.sha
+    const made = await client.createTree(repo, { base_tree: baseTree, tree })
+    const commit = await client.createCommit(repo, { message: `${words}${end}`, tree: made.sha, parents: also ? [parent, also] : [parent] })
+    await moving(existing ? client.updateRef(repo, branch, commit.sha) : client.createRef(repo, branch, commit.sha))
+    commitSha = commit.sha
+  }
+  // The same files changed on the base: it is brought in, so the pull request can be merged (rejoin.mjs).
+  // Where a person's hand is in one, nothing is merged: the files go to the branch, and the answer names it.
+  let stuck = null
+  if (apart && (isOpen || changed.length)) {
+    try {
+      const joined = await rejoin(client, repo, { ...rule, ...apart, ...(settled && { met: parent }), head: parent, changed, isOpen })
+      if (joined.stuck) stuck = joined.stuck
+      else if (joined.both || settled) {
+        left = [...new Set([...left, ...joined.left])]
+        changed = changed.filter((f) => !left.includes(f.path))
+        if (isOpen || changed.length) {
+          const why = settled ? `Starts again from ${onto}, which holds what this branch had.` : `Brings in ${onto}, where the same files changed.`
+          await commitOn(apart.base, joined.tree, { also: apart.base, words: `${changed.length ? message : `Bring in ${onto}`}\n\n${why}`, end: `${trailer}${replacedLines([...new Set([...edited, ...joined.replaced])])}` })
+          for (const path of joined.replaced) replaced.add(path)
+        }
+      }
+    } catch (error) {
+      if (error?.moved || error?.code === 'rate_limited' || (error?.code !== 'too_many' && ![403, 404, 409, 422].includes(error?.status))) throw error
+      stuck = ['*']
+    }
+  }
+  if (changed.length && !commitSha) await commitOn(parent, changed.map(entry), { end: `${trailer}${replacedLines(edited)}` })
   const title = clip(write.body.title || 'Update architecture diagrams', LIMITS.titleChars)
-  const heldNote = held.length ? `\n\nNot written, because a person changed ${held.length === 1 ? 'it' : 'them'} on this branch (Slatebox never writes over a person's commit; merge or close this pull request and the slate follows):\n${held.map((p) => `- \`${p}\``).join('\n')}` : ''
-  const body = clip(`${write.body.body || ''}${heldNote}`, LIMITS.bodyChars)
+  const named = (paths) => paths.map((p) => `- \`${p}\``).join('\n')
+  const heldNote = held.length ? `\n\nNot written, because a person changed ${held.length === 1 ? 'it' : 'them'} on this branch (Slatebox never writes over a person's commit; merge or close this pull request and the slate follows):\n${named(held)}` : ''
+  const leftNote = left.length ? `\n\nLeft as on ${onto}, because somebody changed ${left.length === 1 ? 'it' : 'them'} there:\n${named(left)}` : ''
+  const replacedNote = replaced.size ? `\n\nSomebody had changed ${replaced.size === 1 ? 'this file' : 'these files'} on ${onto}. Merging puts Slatebox's newest text in place of that edit, so look before you merge:\n${named([...replaced])}` : ''
+  const notes = `${heldNote}${leftNote}${replacedNote}`
+  const body = `${clip(write.body.body, Math.max(0, LIMITS.bodyChars - notes.length))}${clip(notes, LIMITS.bodyChars)}`
   let number
   let opened = false
   if (isOpen) {
     number = open[0].number
     if (open[0].title !== title || open[0].body !== body) await client.updatePull(repo, number, { title, body })
-  } else if (changed.length) {
+  } else if (commitSha || (existing && !fresh && (await story.neverOffered()))) {
     // A pull request a person closed is not opened again for the same files: only for new changes.
-    const made = await client.createPull(repo, { title, head: branch, base: info.default_branch, body, maintainer_can_modify: true })
+    const made = await moving(client.createPull(repo, { title, head: branch, base: info.default_branch, body, maintainer_can_modify: true }))
     number = made.number
     opened = true
     const reviewers = (write.body.reviewers || []).filter((r) => /^[\w-]{1,39}$/.test(r)).slice(0, 10)
     if (reviewers.length) await client.requestReviewers(repo, number, reviewers)
   }
-  return { ref: number ? String(number) : null, commit: changed.length ? commitSha : null, files: changed.map((f) => f.path), opened, unchanged: !changed.length, ...(held.length && { held }) }
+  // git may still merge two edits of one file line by line: only what GitHub does not call mergeable is said
+  if (stuck && (!number || (await mergeable(client, repo, number)) === true)) stuck = null
+  return { ref: number ? String(number) : null, commit: commitSha, files: changed.map((f) => f.path), opened, unchanged: !commitSha, ...(held.length + left.length && { held: [...held, ...left] }), ...(stuck && { stuck }), ...(replaced.size && { replaced: [...replaced] }), ...((stuck || replaced.size) && { onto }) }
 }
 
 /** Whether GitHub refused a ref update because the branch moved (not a fast-forward). */
 const notFastForward = (error) => error?.status === 422
+/** A step GitHub refuses when somebody else saved in between: such an error says so (moved). */
+const moving = (step) => step.catch((error) => { throw notFastForward(error) ? Object.assign(error, { moved: true }) : error })
 
 /**
  * github.commit: the files Slatebox keeps, committed straight to one branch, no pull request. The
  * branch is made from the default head when it is missing. A person's commits on it are expected (no
- * hold): only files Slatebox keeps are written (missing, or carrying "Kept by Slatebox"), each commit's
- * parent is the branch's head, and a branch that moved while writing is tried once more against its
+ * hold): only files Slatebox keeps are written (missing, or carrying "Kept by Slatebox"), and of those only
+ * the ones the one rule gives it (rejoin.mjs, whose): a person's edit in one is held, or named where only
+ * Slatebox makes the file. Each commit's parent is the branch's head, and a branch that moved while writing is tried once more against its
  * new head, then refused (branch_moved). The default branch only with scope.defaultBranch; a
  * protected branch never.
  */
@@ -236,13 +316,19 @@ async function commitTo(client, write, { grant = null } = {}) {
       if (now !== null && now !== undefined && !isOurs(now)) return { refused: 'not_ours' }
       if (f.remove ? now !== null && now !== undefined : now !== f.content) differ.push(f)
     }
-    if (!differ.length) return { ref: null, commit: null, files: [], unchanged: true }
+    const paths = grant?.scope?.paths
+    const rule = { story: branchStory(client, repo, { base: parent, head: parent }), isOurs, reads: write.body.reads || {}, oneWay: new Set((write.body.keeps || []).filter((path) => !paths || matchAny(paths, path))) }
+    const { says } = await asked(client, repo, { changed: differ, start: parent, rule })
+    const [held, replaced] = ['person', 'edited'].map((who) => [...says].filter(([, said]) => said === who).map(([path]) => path))
+    const named = { ...(held.length && { held }), ...(replaced.length && { replaced, onto: branch }) }
+    differ.splice(0, differ.length, ...differ.filter((f) => !held.includes(f.path)))
+    if (!differ.length) return { ref: null, commit: null, files: [], unchanged: true, ...named }
     const baseTree = (await client.commit(repo, parent)).tree.sha
     const tree = await client.createTree(repo, { base_tree: baseTree, tree: differ.map((f) => (f.remove ? { path: f.path, mode: '100644', type: 'blob', sha: null } : { path: f.path, mode: '100644', type: 'blob', content: f.content })) })
-    const commit = await client.createCommit(repo, { message: `${clip(write.body.message || 'Update files kept by Slatebox', 200)}${trailer}`, tree: tree.sha, parents: [parent] })
+    const commit = await client.createCommit(repo, { message: `${clip(write.body.message || 'Update files kept by Slatebox', 200)}${trailer}${replacedLines(replaced)}`, tree: tree.sha, parents: [parent] })
     try {
       await client.updateRef(repo, branch, commit.sha)
-      return { ref: commit.sha, commit: commit.sha, files: differ.map((f) => f.path), branch }
+      return { ref: commit.sha, commit: commit.sha, files: differ.map((f) => f.path), branch, ...named }
     } catch (error) {
       if (!notFastForward(error) || attempt === 1) return notFastForward(error) ? { refused: 'branch_moved' } : Promise.reject(error)
     }
@@ -261,25 +347,6 @@ export function syncErrorCode(error) {
   return null
 }
 
-/** The paths people's commits changed on a branch since it left the default branch (commits without
- * the recipe trailer). '*' when there are too many of them to read one by one (everything held). */
-async function peopleTouched(client, repo, defaultBranch, branch) {
-  const ahead = await client.compare(repo, defaultBranch, branch)
-  const people = (ahead.commits || []).filter((c) => !new RegExp(`^${TRAILER_KEY}: \\S+$`, 'm').test(`${c.message}`))
-  if (!people.length) return new Set()
-  if (people.length > LIMITS.peopleCommits) return new Set(['*'])
-  const paths = new Set()
-  for (const c of people) {
-    if (!c.parent) return new Set(['*'])
-    const one = await client.compare(repo, c.parent, c.sha)
-    for (const f of one.files || []) {
-      paths.add(f.path)
-      if (f.previous) paths.add(f.previous)
-    }
-  }
-  return paths
-}
-
 /**
  * The write, done. Called only after the runtime's check said allow, or a person approved its card.
  * → { ref, ... } or { refused } (a hard limit GitHub's own answers showed)
@@ -291,8 +358,11 @@ export async function performWrite(client, write, { grant = null, onlyOurs = fal
   if (write.kind === 'github.pr_comment') return prComment(client, write)
   try {
     if (write.kind === 'github.commit') return await commitTo(client, write, { grant })
-    return await pullRequest(client, write, { onlyOurs: onlyOurs || write.body?.onlyOurs === true })
+    const ask = () => pullRequest(client, write, { grant, onlyOurs: onlyOurs || write.body?.onlyOurs === true })
+    // somebody else saved in between: once more from what is there now
+    return await ask().catch((error) => (error?.moved ? ask() : Promise.reject(error)))
   } catch (error) {
+    if (error?.moved) return { refused: 'saved_meanwhile' }
     // Sync to GitHub says what to fix; any other write fails as before
     const code = write.body?.sync ? syncErrorCode(error) : null
     if (code) return { refused: code }

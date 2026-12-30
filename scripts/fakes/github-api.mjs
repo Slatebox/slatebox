@@ -8,7 +8,13 @@ import { gzipSync } from 'node:zlib'
 import { createHash } from 'node:crypto'
 import { writeTarball } from '../../enterprise/server/recipes/vendors/github/tar.mjs'
 
+// who GitHub names for a commit an app made, and for a person's own
+const APP = { author: { login: 'slatebox[bot]', type: 'Bot' }, committer: { login: 'web-flow', type: 'User' } }
+const PERSON = { author: { login: 'zoe', type: 'User' }, committer: { login: 'zoe', type: 'User' } }
+const listed = (c) => ({ sha: c.sha, commit: { message: c.message }, parents: c.parents.map((p) => ({ sha: p })), author: c.by.author, committer: c.by.committer })
 const sha1 = (text) => createHash('sha1').update(text).digest('hex')
+/** A file's object id, as git names it. */
+export const blobSha = (text) => sha1(`blob ${Buffer.byteLength(text)}\0${text}`)
 
 export function createFakeGithub({ now = () => Date.parse('2026-11-27T12:00:00Z') } = {}) {
   const repos = new Map()
@@ -20,20 +26,21 @@ export function createFakeGithub({ now = () => Date.parse('2026-11-27T12:00:00Z'
     const root = sha || sha1(`${fullName}:root`)
     const repo = {
       fullName, defaultBranch, private: isPrivate,
-      commits: new Map([[root, { sha: root, files: new Map(Object.entries(files)), message, parents: [] }]]),
+      commits: new Map([[root, { sha: root, files: new Map(Object.entries(files)), message, parents: [], by: PERSON }]]),
       branches: new Map([[defaultBranch, root]]),
       protected: new Set([defaultBranch]),
       pulls: new Map(),
       comments: new Map(),
       checkRuns: [],
       trees: new Map(),
+      modes: new Map(), // path → mode, where it is not 100644
     }
     repos.set(fullName, repo)
     return root
   }
 
-  /** A new commit on a branch: the parent's files with changes (null deletes). → sha */
-  function commit(fullName, { branch, changes, message = 'Change', sha }) {
+  /** A new commit on a branch: the parent's files with changes (null deletes); a person's, or by: who GitHub names ('app'). → sha */
+  function commit(fullName, { branch, changes, message = 'Change', sha, alsoParent = null, by = PERSON }) {
     const repo = repos.get(fullName)
     const parent = repo.branches.get(branch ?? repo.defaultBranch)
     const files = new Map(repo.commits.get(parent).files)
@@ -42,7 +49,7 @@ export function createFakeGithub({ now = () => Date.parse('2026-11-27T12:00:00Z'
       else files.set(path, text)
     }
     const id = sha || sha1(`${parent}:${message}:${JSON.stringify(changes)}`)
-    repo.commits.set(id, { sha: id, files, message, parents: [parent] })
+    repo.commits.set(id, { sha: id, files, message, parents: [parent, ...(alsoParent ? [alsoParent] : [])], by: by === 'app' ? APP : by })
     repo.branches.set(branch ?? repo.defaultBranch, id)
     return id
   }
@@ -61,19 +68,61 @@ export function createFakeGithub({ now = () => Date.parse('2026-11-27T12:00:00Z'
     const b = repo.commits.get(head)?.files
     const files = []
     for (const [path, text] of b) {
-      if (!a.has(path)) files.push({ filename: path, status: 'added' })
-      else if (a.get(path) !== text) files.push({ filename: path, status: 'modified' })
+      if (!a.has(path)) files.push({ filename: path, status: 'added', sha: blobSha(text) })
+      else if (a.get(path) !== text) files.push({ filename: path, status: 'modified', sha: blobSha(text) })
     }
-    for (const path of a.keys()) if (!b.has(path)) files.push({ filename: path, status: 'removed' })
+    for (const path of a.keys()) if (!b.has(path)) files.push({ filename: path, status: 'removed', sha: blobSha(a.get(path)) })
     return files.sort((x, y) => (x.filename < y.filename ? -1 : 1))
   }
-  // base...head as GitHub answers it: the commits on head since the merge base (not since base itself)
+  // everything a commit holds: itself and all it comes from, over every parent
+  function holds(repo, sha) {
+    const seen = new Set()
+    const next = [sha]
+    while (next.length) {
+      const at = next.shift()
+      if (!at || seen.has(at)) continue
+      seen.add(at)
+      next.push(...(repo.commits.get(at)?.parents || []))
+    }
+    return seen
+  }
+  // base...head as GitHub answers it: the commits on head that base does not hold, oldest first
   function between(repo, base, head) {
-    const behind = new Set()
-    for (let at = base; at; at = repo.commits.get(at)?.parents[0]) behind.add(at)
-    const out = []
-    for (let at = head; at && !behind.has(at); at = repo.commits.get(at)?.parents[0]) out.unshift(repo.commits.get(at))
-    return out
+    const behind = holds(repo, base)
+    return [...holds(repo, head)].filter((sha) => !behind.has(sha)).reverse().map((sha) => repo.commits.get(sha))
+  }
+  // the commits a pull request holds: what its head had that its base did not, as it was when it closed
+  const pullCommits = (repo, pr) => between(repo, pr.base.sha, pr.state === 'open' ? repo.branches.get(pr.head.ref) : pr.head.sha)
+  // where the two last met
+  const mergeBase = (repo, base, head) => {
+    const both = holds(repo, base)
+    return [...holds(repo, head)].find((sha) => both.has(sha))
+  }
+  // git's three-way merge, file by file: the paths changed on both sides, each its own way
+  function conflicts(repo, base, head) {
+    const [was, a, b] = [mergeBase(repo, base, head), base, head].map((sha) => repo.commits.get(sha)?.files || new Map())
+    return [...new Set([...was.keys(), ...a.keys(), ...b.keys()])].filter((path) => a.get(path) !== was.get(path) && b.get(path) !== was.get(path) && a.get(path) !== b.get(path)).sort()
+  }
+  // a folder of a file map as git's tree: its id says what is in it
+  function folder(repo, files) {
+    const dirs = new Map()
+    const entries = []
+    for (const [path, text] of files) {
+      const cut = path.indexOf('/')
+      if (cut < 0) entries.push({ path, mode: repo.modes.get(text) || '100644', type: 'blob', sha: keepBlob(repo, text) })
+      else dirs.set(path.slice(0, cut), (dirs.get(path.slice(0, cut)) || new Map()).set(path.slice(cut + 1), text))
+    }
+    for (const [name, inside] of dirs) entries.push({ path: name, mode: '040000', type: 'tree', sha: folder(repo, inside).id })
+    entries.sort((x, y) => (x.path < y.path ? -1 : 1))
+    const id = sha1(JSON.stringify(entries))
+    folders.set(id, entries)
+    return { id, entries }
+  }
+  const folders = new Map()
+  const blobs = new Map()
+  const keepBlob = (repo, text) => {
+    blobs.set(blobSha(text), text)
+    return blobSha(text)
   }
   const resolveRef = (repo, ref) => (repo.commits.has(ref) ? ref : repo.branches.get(ref) ?? null)
 
@@ -109,10 +158,15 @@ export function createFakeGithub({ now = () => Date.parse('2026-11-27T12:00:00Z'
       const base = resolveRef(repo, m[1])
       const head = resolveRef(repo, m[2])
       if (!base || !head) return notFound()
-      const commits = between(repo, base, head)
+      const all = between(repo, base, head)
+      const met = mergeBase(repo, base, head)
+      const behindBy = between(repo, head, base).length
+      const size = Number(url.searchParams.get('per_page') || 250)
+      const page = Number(url.searchParams.get('page') || 1)
+      const commits = url.searchParams.has('per_page') ? all.slice((page - 1) * size, page * size) : all.slice(-250)
       // as GitHub compares (base...head, from where the two meet): head older than base is behind, with no files
-      if (!commits.length && base !== head) return json(200, { status: 'behind', ahead_by: 0, behind_by: between(repo, head, base).length, files: [], commits: [] })
-      return json(200, { status: commits.length ? 'ahead' : 'identical', ahead_by: commits.length, files: diff(repo, base, head), commits: commits.map((c) => ({ sha: c.sha, commit: { message: c.message }, parents: c.parents.map((p) => ({ sha: p })) })) })
+      const status = all.length ? (behindBy ? 'diverged' : 'ahead') : behindBy ? 'behind' : 'identical'
+      return json(200, { status, ahead_by: all.length, behind_by: behindBy, total_commits: all.length, merge_base_commit: { sha: met }, files: page > 1 ? [] : diff(repo, met, head), commits: commits.map(listed) })
     }
     if ((m = rest.match(/^\/contents\/(.+)$/))) {
       const ref = resolveRef(repo, url.searchParams.get('ref') || repo.defaultBranch)
@@ -143,13 +197,19 @@ export function createFakeGithub({ now = () => Date.parse('2026-11-27T12:00:00Z'
       const pr = repo.pulls.get(Number(m[1]))
       if (!pr) return notFound()
       const page = Number(url.searchParams.get('page') || 1)
-      const all = diff(repo, pr.base.sha, repo.branches.get(pr.head.ref) ?? pr.head.sha)
+      const all = pr.state === 'open' ? diff(repo, pr.base.sha, repo.branches.get(pr.head.ref) ?? pr.head.sha) : diff(repo, mergeBase(repo, pr.base.sha, pr.head.sha), pr.head.sha)
       return json(200, all.slice((page - 1) * 100, page * 100))
+    }
+    if ((m = rest.match(/^\/pulls\/(\d+)\/commits$/))) {
+      const pr = repo.pulls.get(Number(m[1]))
+      const page = Number(url.searchParams.get('page') || 1)
+      return pr ? json(200, pullCommits(repo, pr).slice(0, 250).slice((page - 1) * 100, page * 100).map(listed)) : notFound()
     }
     if ((m = rest.match(/^\/pulls\/(\d+)$/))) {
       const pr = repo.pulls.get(Number(m[1]))
       if (!pr) return notFound()
       if (pr.state === 'open' && repo.branches.has(pr.head.ref)) pr.head.sha = repo.branches.get(pr.head.ref)
+      if (pr.state === 'open') pr.mergeable = !conflicts(repo, repo.branches.get(pr.base.ref), pr.head.sha).length
       if (method === 'PATCH') {
         Object.assign(pr, body)
         return json(200, pr)
@@ -165,7 +225,8 @@ export function createFakeGithub({ now = () => Date.parse('2026-11-27T12:00:00Z'
         return json(201, pr)
       }
       const head = url.searchParams.get('head')?.split(':')[1]
-      return json(200, [...repo.pulls.values()].filter((p) => p.state === 'open' && (!head || p.head.ref === head)))
+      const state = url.searchParams.get('state') || 'open'
+      return json(200, [...repo.pulls.values()].filter((p) => p.state === state && (!head || p.head.ref === head)).reverse().slice(0, Number(url.searchParams.get('per_page') || 30)))
     }
     if ((m = rest.match(/^\/issues\/(\d+)\/comments$/))) {
       const list = repo.comments.get(Number(m[1])) || []
@@ -197,25 +258,43 @@ export function createFakeGithub({ now = () => Date.parse('2026-11-27T12:00:00Z'
       const sha = repo.branches.get(m[1])
       return sha ? json(200, { ref: `refs/heads/${m[1]}`, object: { sha, type: 'commit' } }) : notFound()
     }
+    if (rest === '/commits') {
+      // the commits that changed a file, newest first (git's own simplification: one that is a parent's is not listed)
+      const path = url.searchParams.get('path')
+      const at = (sha) => { const files = repo.commits.get(sha)?.files; return files?.get(path) ?? ([...(files || [])].filter(([p]) => p.startsWith(`${path}/`)).map((x) => x.join('\0')).sort().join('\0') || undefined) }
+      const said = [...holds(repo, url.searchParams.get('sha'))].map((sha) => repo.commits.get(sha)).filter((c) => (c.parents.length ? c.parents.every((p) => at(p) !== at(c.sha)) : at(c.sha) !== undefined))
+      return json(200, said.slice(0, Number(url.searchParams.get('per_page') || 30)).map(listed))
+    }
+    // the pull requests a commit came with: it is one of theirs, or the one GitHub made of them (a squash)
+    if ((m = rest.match(/^\/commits\/(\w+)\/pulls$/))) return json(200, [...repo.pulls.values()].filter((p) => p.squashed === m[1] || pullCommits(repo, p).some((c) => c.sha === m[1])))
     if ((m = rest.match(/^\/git\/commits\/(\w+)$/))) {
       const c = repo.commits.get(m[1])
       return c ? json(200, { sha: c.sha, tree: { sha: `tree-${c.sha}` }, message: c.message, parents: c.parents.map((sha) => ({ sha })) }) : notFound()
+    }
+    if ((m = rest.match(/^\/git\/trees\/([\w-]+)$/)) && method === 'GET') {
+      const root = m[1].startsWith('tree-') ? repo.commits.get(m[1].slice(5)) : null
+      const entries = root ? folder(repo, root.files).entries : folders.get(m[1])
+      return entries ? json(200, { sha: m[1], tree: entries, truncated: false }) : notFound()
     }
     if (rest === '/git/trees' && method === 'POST') {
       const base = repo.commits.get(`${body.base_tree}`.replace(/^tree-/, ''))
       const files = new Map(base.files)
       // as GitHub: an entry with sha null takes the file out
       for (const entry of body.tree) {
-        if (entry.sha === null && entry.content === undefined) files.delete(entry.path)
-        else files.set(entry.path, entry.content)
+        if (entry.sha === null && entry.content === undefined) {
+          if (!files.delete(entry.path)) return json(422, { message: 'GitRPC::BadObjectState' })
+        } else if (entry.sha) {
+          if (!blobs.has(entry.sha)) return json(422, { message: `tree.sha ${entry.sha} is not a valid blob` })
+          files.set(entry.path, blobs.get(entry.sha))
+        } else files.set(entry.path, entry.content)
       }
       const id = `t${ids++}`
       repo.trees.set(id, files)
       return json(201, { sha: id })
     }
     if (rest === '/git/commits' && method === 'POST') {
-      const id = sha1(`${body.tree}:${body.message}`)
-      repo.commits.set(id, { sha: id, files: repo.trees.get(body.tree), message: body.message, parents: body.parents })
+      const id = sha1(`${body.tree}:${body.message}:${body.parents}`)
+      repo.commits.set(id, { sha: id, files: repo.trees.get(body.tree) || new Map(repo.commits.get(`${body.tree}`.replace(/^tree-/, '')).files), message: body.message, parents: body.parents, by: APP })
       return json(201, { sha: id })
     }
     if (rest === '/git/refs' && method === 'POST') {
@@ -227,15 +306,7 @@ export function createFakeGithub({ now = () => Date.parse('2026-11-27T12:00:00Z'
     if ((m = rest.match(/^\/git\/refs\/heads\/(.+)$/)) && method === 'PATCH') {
       const current = repo.branches.get(m[1])
       // GitHub refuses a non-fast-forward without force.
-      let at = body.sha
-      let ok = false
-      while (at) {
-        if (at === current) {
-          ok = true
-          break
-        }
-        at = repo.commits.get(at)?.parents[0]
-      }
+      const ok = holds(repo, body.sha).has(current)
       if (!ok && !body.force) return json(422, { message: 'Update is not a fast forward' })
       repo.branches.set(m[1], body.sha)
       return json(200, { ref: `refs/heads/${m[1]}`, object: { sha: body.sha } })
@@ -255,6 +326,34 @@ export function createFakeGithub({ now = () => Date.parse('2026-11-27T12:00:00Z'
     const pr = repos.get(fullName).pulls.get(number)
     pr.state = 'closed'
     pr.merged = merged
+    pr.merged_at = merged ? new Date(now()).toISOString() : null
+    const repo = repos.get(fullName)
+    pr.head.sha = repo.branches.get(pr.head.ref) ?? pr.head.sha
+    // the base as it was just before
+    let tip = repo.branches.get(pr.base.ref)
+    while (tip && holds(repo, tip).has(pr.head.sha)) tip = repo.commits.get(tip).parents[0]
+    if (tip) pr.base.sha = tip
+  }
+
+  /** Squash and merge: the base gets the pull request's files as one commit of its own; the branch stays. */
+  function squash(fullName, number) {
+    const repo = repos.get(fullName)
+    const pr = repo.pulls.get(number)
+    const [base, head] = [repo.branches.get(pr.base.ref), repo.branches.get(pr.head.ref)]
+    if (conflicts(repo, base, head).length) throw new Error('This branch has conflicts that must be resolved')
+    const [was, now_] = [repo.commits.get(mergeBase(repo, base, head)).files, repo.commits.get(head).files]
+    const changes = {}
+    for (const path of new Set([...was.keys(), ...now_.keys()])) if (was.get(path) !== now_.get(path)) changes[path] = now_.get(path) ?? null
+    const own = between(repo, base, head)
+    closePull(fullName, number, { merged: true })
+    pr.squashed = commit(fullName, { branch: pr.base.ref, changes, message: [`${pr.title} (#${number})`, ...own.map((c) => `* ${c.message}`)].join('\n\n'), by: 'app' })
+  }
+
+  /** The files a pull request cannot be merged for ([]: GitHub shows the green button). */
+  const conflictsOf = (fullName, number) => {
+    const repo = repos.get(fullName)
+    const pr = repo.pulls.get(number)
+    return conflicts(repo, repo.branches.get(pr.base.ref), repo.branches.get(pr.head.ref))
   }
 
   return {
@@ -262,6 +361,8 @@ export function createFakeGithub({ now = () => Date.parse('2026-11-27T12:00:00Z'
     calls,
     people,
     closePull,
+    squash,
+    conflictsOf,
     repos,
     addRepo,
     commit,

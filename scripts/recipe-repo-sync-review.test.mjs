@@ -196,3 +196,15 @@ test('Living architecture: code removed keeps infrastructure\'s keeper (its sync
   assert.equal((await w.store.grants.findOne({ _id: 'g-code' })).revokedAt instanceof Date, true, 'code\'s permission goes')
   assert.ok(await w.store.grants.findOne({ instanceId: keeper._id, grantedFor: infra, revokedAt: null }), 'infrastructure\'s stays')
 })
+
+test('the last sync names what it left and what it went over, of every write the run made', async () => {
+  const { w, made, keepers } = repoSyncWorld()
+  const a = await made('ana', { name: 'A' })
+  await w.service.setRepoSync(w.person('ana'), a, { ...on('acme/web', 'docs/a/', { mode: 'default_branch' }), confirmDefaultBranch: true })
+  const [keeper] = await keepers()
+  const one = { kind: 'github.commit', target: 'acme/web', state: 'done', commit: 'c1' }
+  await w.store.runs.insertOne({ _id: 'last', instanceId: keeper._id, writes: [{ ...one, held: ['docs/a/x.md', 'docs/other/y.md'] }, { ...one, replaced: ['docs/a/README.md'], onto: 'main' }] })
+  await w.store.instances.updateOne({ _id: keeper._id }, { $set: { lastRun: { runId: 'last', at: new Date(), outcome: 'done' } } })
+  const { last } = await w.service.repoSyncStatus(w.person('ana'), a)
+  assert.deepEqual([last.held, last.replaced, last.onto], [[{ path: 'docs/a/x.md', why: 'person' }], ['docs/a/README.md'], 'main'])
+})

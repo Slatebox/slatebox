@@ -247,8 +247,12 @@ export function createPermissions({ store, clock = Date.now, audit = async () =>
     if (own && manifest?.events?.includes(own)) {
       await emit({ type: own, instance, run, manifest, data: { repo: String(write.target?.repo || '').slice(0, 200), number: Number.parseInt(ref, 10) || 0, files: (answer.files || []).map((f) => String(f).slice(0, 300)).slice(0, 40), ...(answer.commit && { commit: String(answer.commit).slice(0, 40) }) } }).catch(() => {})
     }
-    const held = Array.isArray(answer.held) && answer.held.length ? answer.held.map((p) => String(p).slice(0, 300)).slice(0, 40) : null
-    return { ref, ...(answer.commit && { commit: String(answer.commit).slice(0, 40) }), ...(held && { held }) }
+    const named = (paths) => (Array.isArray(paths) && paths.length ? paths.map((p) => String(p).slice(0, 300)).slice(0, 40) : null)
+    const held = named(answer.held)
+    const stuck = named(answer.stuck)
+    const replaced = named(answer.replaced)
+    const onto = typeof answer.onto === 'string' ? answer.onto.slice(0, 200) : null
+    return { ref, ...(answer.commit && { commit: String(answer.commit).slice(0, 40) }), ...(held && { held }), ...(stuck && { stuck }), ...(replaced && { replaced }), ...(onto && { onto }) }
   }
 
   /**
@@ -303,7 +307,7 @@ export function createPermissions({ store, clock = Date.now, audit = async () =>
         if (once) await cards.updateOne({ instanceId: instance._id, key: write.key, state: 'running' }, { $set: { state: 'failed', reason: String(error?.code || 'failed').slice(0, 60), updated: new Date(clock()) } }).catch(() => {})
         throw error
       }
-      const { ref, refused, commit, held } = made
+      const { ref, refused, commit, held, stuck, replaced, onto } = made
       if (refused) {
         if (once) await cards.updateOne({ instanceId: instance._id, key: write.key, state: 'running' }, { $set: { state: 'failed', reason: refused, updated: new Date(clock()) } })
         return { kind: write.kind, target: targetLine(write.target), state: 'refused', reason: refused }
@@ -314,7 +318,9 @@ export function createPermissions({ store, clock = Date.now, audit = async () =>
       // A write made once per key is remembered as made, so no later run makes it again.
       if (once) await cards.updateOne({ instanceId: instance._id, key: write.key, state: 'running' }, { $set: { state: 'done', ref: ref ?? null, updated: new Date(clock()) } })
       // held: files a person changed on the branch, left as they are (the vendor never writes over them)
-      return { kind: write.kind, target: targetLine(write.target), state: 'done', ...(ref && { ref }), ...(commit && { commit }), ...(held && { held }), ...(waiting && { waiting }) }
+      // stuck: files GitHub can't merge the pull request for, a person's to settle ('*': it did not say which)
+      // replaced: a person's edits on the base (onto) that the pull request puts Slatebox's newest text in place of
+      return { kind: write.kind, target: targetLine(write.target), state: 'done', ...(ref && { ref }), ...(commit && { commit }), ...(held && { held }), ...(stuck && { stuck }), ...(replaced && { replaced }), ...(onto && { onto }), ...(waiting && { waiting }) }
     }
     const card = await propose(instance, { ...write, body }, run)
     if (card.state === 'waiting') await emit({ type: 'approval.needed', instance, run, data: { cardId: card._id, kind: write.kind, target: targetLine(write.target) } }).catch(() => {})
@@ -352,6 +358,7 @@ export function createPermissions({ store, clock = Date.now, audit = async () =>
     }
     try {
       const { ref, refused } = await make(instance, write, { signal, via: 'card' })
+      if (refused === 'saved_meanwhile') throw Object.assign(new PermissionRefused(409, refused, REPO_SYNC_ERRORS[refused].words), { unwritten: true })
       if (WRITE_STOPS.includes(refused)) throw Object.assign(new PermissionRefused(403, refused, REPO_SYNC_ERRORS[refused].words), { unwritten: true })
       if (refused) {
         await cards.updateOne({ _id: cardId }, { $set: { state: 'failed', reason: refused } })

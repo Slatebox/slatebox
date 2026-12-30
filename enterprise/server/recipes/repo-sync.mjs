@@ -549,7 +549,10 @@ export function createRepoSync(deps) {
     let stopped = null
     if (keeper?.lastRun) {
       const run = await runs.findOne({ _id: keeper.lastRun.runId }).catch(() => null)
-      const write = (run?.writes || []).find((w) => w.kind === 'github.pull_request' || w.kind === 'github.commit') || null
+      const wrote = (run?.writes || []).filter((w) => w.kind === 'github.pull_request' || w.kind === 'github.commit')
+      const write = wrote[0] || null
+      // of every write (a run makes one for each 40 files)
+      const said = (key) => [...new Set(wrote.flatMap((w) => w[key] || []))].filter((path) => mine(path))
       const repo = keeper.config?.repo
       stopped = WRITE_STOPS.includes(write?.reason) ? { code: write.reason, ...REPO_SYNC_ERRORS[write.reason] } : null
       const lastSync = keeper.cursor?.lastSync || {}
@@ -563,8 +566,10 @@ export function createRepoSync(deps) {
         pr: write?.kind === 'github.pull_request' && write.ref ? { number: Number(write.ref), url: `https://github.com/${repo}/pull/${Number(write.ref)}`, state: keeper.pullRequest?.number === Number(write.ref) ? (keeper.pullRequest.state || 'open') : 'open' } : null,
         commit: write?.commit ? { sha: write.commit, url: `https://github.com/${repo}/commit/${write.commit}` } : null,
         written: stopped ? 0 : lastSync.files || 0,
-        held: [...(lastSync.held || []), ...((write?.held || []).map((path) => ({ path, why: 'person' })))].filter((h) => mine(h.path)),
-        waiting: (write?.waiting || []).filter(mine),
+        held: [...(lastSync.held || []).filter((h) => mine(h.path)), ...said('held').map((path) => ({ path, why: 'person' }))],
+        // straight to a branch: no pull request names the edits it went over
+        ...(write?.kind === 'github.commit' && said('replaced').length && { replaced: said('replaced'), onto: wrote.find((w) => w.onto)?.onto || null }),
+        waiting: said('waiting'),
         warnings: (lastSync.warnings || []).filter((w) => mine(`${w}`.split(':')[0])),
         error: failed || stopped || (heldPublic ? { code: 'confirm_public', words: `${repo} is public now. Confirm to keep syncing.`, fix: 'confirm' } : null),
       }

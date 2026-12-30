@@ -152,6 +152,8 @@ test('commit modes: github.commit to the named branch, or to the default branch 
   const direct = await runOnce(v, { kind: 'manual' }, config({ mode: 'default_branch', branch: 'main', defaultBranch: 'main' }))
   assert.equal(direct.out.writes[0].kind, 'github.commit')
   assert.deepEqual([direct.out.writes[0].target.branch, direct.out.writes[0].target.targetsDefaultBranch], ['refs/heads/main', true])
+  // it says which files only it makes: an edit there is named, not left
+  for (const { body } of [branch.out.writes[0], direct.out.writes[0]]) assert.deepEqual([body.files.filter((x) => !body.keeps.includes(x.path)), body.reads], [[], {}])
   // a keeper of Living architecture's or hand-mapped slates only stays a pull request whatever its mode says
   const legacy = await runOnce(world(), { kind: 'manual' }, { repo: REPO, maps: [{ shareId: 'S1', file: 'docs/x/map.mmd' }], mode: 'branch', branch: 'slatebox/architecture' })
   assert.equal(legacy.out.writes[0].kind, 'github.pull_request')

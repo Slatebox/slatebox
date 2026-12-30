@@ -25,6 +25,7 @@ import Switch from '@mui/material/Switch'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { EACH_READ_REPO, normalizeRepoSync, repoSyncBlock, repoSyncPlan } from '../../common/recipes/repo-sync.mjs'
+import { replacedStraight } from '/imports/api/common/pr-ready-words.mjs'
 import recipesApi from './recipesApi'
 import { adminSetupLink } from './install/wizardModel.mjs'
 import {
@@ -193,10 +194,11 @@ export function RepoSyncStatus({ view, projectId = null, onSwitchToPr = null, on
       {!last?.pr && last?.commit?.url && <Box><Button size="small" href={last.commit.url} target="_blank" rel="noopener" data-repo-sync-commit="">Open commit {String(last.commit.sha || '').slice(0, 7)}</Button></Box>}
       {(last?.held || []).map((h) => (
         <Box key={h.path} sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }} data-repo-sync-held="">
-          <Typography variant="caption" color="warning.main" component="div" sx={{ flex: '1 1 200px', minWidth: 0 }}>Held: {h.path}{h.why === 'secret' ? ' (it looks like it contains a secret)' : h.why ? ` (${h.why})` : ''}</Typography>
+          <Typography variant="caption" color="warning.main" component="div" sx={{ flex: '1 1 200px', minWidth: 0 }}>Held: {h.path}{h.why === 'secret' ? ' (it looks like it contains a secret)' : h.why === 'person' ? '. A person changed it on GitHub, so Slatebox leaves it as it is.' : h.why ? ` (${h.why})` : ''}</Typography>
           {h.why === 'secret' && onSyncAnyway && <Button size="small" variant="outlined" disabled={busy} onClick={() => onSyncAnyway(h.path)} data-repo-sync-anyway={h.path}>Sync it anyway</Button>}
         </Box>
       ))}
+      {last?.replaced?.length > 0 && <Typography variant="caption" color="warning.main" component="div" data-repo-sync-replaced="">{replacedStraight(last)}</Typography>}
       {(last?.waiting || []).length > 0 && <Typography variant="caption" color="text.secondary" component="div" data-repo-sync-waiting="">Waiting for permission: {last.waiting.join(', ')}</Typography>}
       {(last?.warnings || []).length > 0 && <Typography variant="caption" color="text.secondary" component="div">Not carried over: {last.warnings.join('; ')}</Typography>}
       {error && <FixRow row={error} projectId={projectId} onSwitchToPr={onSwitchToPr} />}

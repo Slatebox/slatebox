@@ -47,7 +47,7 @@ const { SyncStep } = await import('../enterprise/client/recipes/install/steps/Sy
 const { RepoSyncFields, RepoSyncStatus } = await import('../enterprise/client/recipes/RepoSyncSettings.jsx')
 const { default: RecipePermissions } = await import('../enterprise/client/recipes/RecipePermissions.jsx')
 const { RecipeHandOff } = await import('../enterprise/client/recipes/ChatRecipeCard.jsx')
-const { default: RepoSyncCard } = await import('../web/app/imports/ui/components/chat-cards/RepoSyncCard.jsx')
+const { default: RepoSyncCard, repoSyncStatusLines } = await import('../web/app/imports/ui/components/chat-cards/RepoSyncCard.jsx')
 Module._resolveFilename = resolve
 
 const h = React.createElement
@@ -157,6 +157,11 @@ test('Settings: what it syncs now, its pull request, held and waiting files, and
   assert.match(html, /Open pull request #86/)
   assert.match(html, /Held: docs\/architecture\/api\.mmd \(a person changed it\)/)
   assert.match(html, /Shares pull request #86 with Living architecture: infrastructure\./)
+  // straight to a branch: no pull request names the edits it went over, so the last sync does
+  const straight = { ...view, mode: 'default_branch', last: { ...view.last, pr: null, commit: { sha: 'abcdef123', url: 'https://github.com/x/y/commit/abcdef123' }, replaced: ['docs/roadmap/README.md'], onto: 'main' } }
+  const said = "Someone had changed docs/roadmap/README.md on main, and Slatebox's newest text took its place. Their version is in the file's history on GitHub."
+  assert.ok(renderToStaticMarkup(h(RepoSyncStatus, { view: straight })).replaceAll('&#x27;', "'").includes(said))
+  assert.ok(repoSyncStatusLines(straight).includes(said))
   assert.equal(renderToStaticMarkup(h(RepoSyncStatus, { view: { on: false, state: 'off' } })), '', 'off: nothing to say')
   // the section is in every recipe's Settings, its card says where it syncs, and Save to repo now follows the sync
   const tab = read('enterprise/client/recipes/ProjectRecipes.jsx')

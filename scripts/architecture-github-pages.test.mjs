@@ -176,7 +176,8 @@ async function keptInRepo() {
   let at = Date.UTC(2026, 11, 2, 12)
   const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
   const github = createFakeGithub({ now: () => at })
-  github.addRepo(REPO, { files: { ...BIG, 'docs/architecture/modules.mmd': 'flowchart LR\n  a --> b\n' } })
+  github.addRepo(REPO, { files: BIG })
+  github.commit(REPO, { changes: { 'docs/architecture/modules.mmd': 'flowchart LR\n  a --> b\n' }, message: 'Update architecture diagrams\n\nSlatebox-Recipe-Run: r0', by: 'app' })
   const collections = { installations: memoryCollection(), deliveries: memoryCollection(), appSettings: memoryCollection(), flows: memoryCollection() }
   const settings = { appId: '123', slug: 'slatebox', clientId: 'Iv1.abc', clientSecret: 'cs_test', privateKey: privateKey.export({ type: 'pkcs1', format: 'pem' }), webhookSecret: 'whsec_x' }
   const vendor = createVendor({ collections, master: loadMasterKey({ SLATEBOX_KEY_ENCRYPTION_KEY: randomBytes(32).toString('base64') }), settings: () => settings, fetch: github.fetch, now: () => at, origin: () => 'https://app.test', later: () => {} })

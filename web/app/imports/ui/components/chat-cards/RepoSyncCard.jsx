@@ -17,7 +17,7 @@ import MenuItem from '@mui/material/MenuItem'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import Link from '@mui/material/Link'
-import { pullRequestCall } from '../../../api/common/pr-ready-words.mjs'
+import { pullRequestCall, replacedStraight } from '../../../api/common/pr-ready-words.mjs'
 import { repoSyncWhere, syncedWhere } from '../../../api/common/chat-intents/facilitation-words.mjs'
 
 const frame = { border: 1, borderColor: 'divider', borderRadius: 2, p: 1.5, display: 'grid', gap: 1, mt: 0.5, minWidth: 0, overflowWrap: 'anywhere' }
@@ -40,6 +40,7 @@ export function repoSyncStatusLines(view) {
   const last = view.last
   if (last?.pr?.number) lines.push(`Pull request #${last.pr.number}${last.pr.state ? ` (${last.pr.state})` : ''}`)
   else if (last?.commit?.sha) lines.push(`Last commit ${String(last.commit.sha).slice(0, 7)}`)
+  if (last?.replaced?.length) lines.push(replacedStraight(last))
   if (last?.held?.length) lines.push(`${last.held.length} held: ${last.held.slice(0, 3).map((h) => h.path).join(', ')}`)
   if (last?.waiting?.length) lines.push(`${last.waiting.length} waiting for permission`)
   if (last?.error?.words) lines.push(last.error.words)

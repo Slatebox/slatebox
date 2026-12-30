@@ -388,6 +388,23 @@ test('a yes that cannot be written now keeps its card', async () => {
   assert.equal((await card()).state, 'done')
 })
 
+test('a yes while somebody else saves keeps its card, and says so', async () => {
+  const target = { repo: 'acme/api', branch: 'refs/heads/slatebox/docs' }
+  const PULL = { ...MARKS, manifest: { ...MARKS.manifest, writes: [{ ...IMPACT.manifest.writes[0], kind: 'github.pull_request' }] }, run: async (ctx) => ({ ...(await G1.run(ctx)), writes: [{ kind: 'github.pull_request', key: 'p', target, body: { title: 't', files: [{ path: 'docs/a.md', content: 'x' }] } }] }) }
+  const t = world({ recipes: [PULL] })
+  await t.connect('ana', 'ana-gh')
+  const id = await t.on(t.ana)
+  await t.w.drain()
+  const card = () => t.w.store.cards.findOne({ instanceId: id, kind: 'github.pull_request' })
+  const { _id } = await card()
+  const yes = () => t.w.service.decideWrite(t.ana, _id, 'approve')
+  Object.assign(t.net, { status: 422, when: (url) => /\/git\/refs/.test(url) })
+  await assert.rejects(yes(), { code: 'saved_meanwhile', message: REPO_SYNC_ERRORS.saved_meanwhile.words })
+  assert.equal((await card()).state, 'waiting')
+  Object.assign(t.net, { status: null, when: null })
+  assert.deepEqual([(await yes()).state, (await card()).state], ['done', 'done'])
+})
+
 test('said in the app only', () => {
   for (const reason of ['connect_github', 'repo_access']) {
     assert.ok(PAUSE_REASON_WORDS[reason])

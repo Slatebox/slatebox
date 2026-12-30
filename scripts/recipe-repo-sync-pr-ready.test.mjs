@@ -146,6 +146,44 @@ test('1. bell: never one per push; again only after new changes and more than a 
   assert.equal(reminderDue({ state: 'open', changedAt: 5, toldChangeAt: 1, toldAt: 0 }, REMIND_AFTER_MS), true)
 })
 
+test('2. a file somebody changed where the pull request goes: said in plain words everywhere, until it is settled', async () => {
+  const lead = 'Waiting for you: pull request #86 · '
+  const words = (pr) => waitingLine({ number: 86, repo: 'Slatebox/slatebox', ...pr })
+  const one = { stuck: ['docs/a.mmd'], onto: 'main' }
+  assert.equal(words(one), `${lead}Someone changed docs/a.mmd on main. Merge or close this pull request on GitHub; the next save starts a fresh one. ↗`)
+  assert.match(words({ stuck: ['docs/a.mmd', 'docs/b.mmd'] }), /Someone changed docs\/a\.mmd and docs\/b\.mmd on the default branch\./)
+  assert.match(words({ stuck: ['a/1', 'a/2', 'a/3', 'a/4'] }), /Someone changed a\/1, a\/2, a\/3 and 1 more file on/)
+  assert.match(words({ stuck: ['*'], onto: 'main' }), /The same files changed on main, so GitHub can't merge it as it is\. Merge or close/)
+  const put = { replaced: ['docs/SPEC.md'], onto: 'main' }
+  assert.equal(words(put), `${lead}Someone had changed docs/SPEC.md on main, and merging puts Slatebox's newest text in its place. Look before you merge. ↗`)
+  let pull = { state: 'open', mergeable: true, base: 'main' }
+  const w = world({ pull: () => pull })
+  const write = (extra) => ({ kind: 'github.pull_request', state: 'done', ref: '86', ...extra })
+  await w.run([write({ commit: 'c1' }), write(one)])
+  assert.equal(w.bell[0].text, 'Pull request #86 in Slatebox/slatebox: Someone changed docs/a.mmd on main. Merge or close this pull request on GitHub; the next save starts a fresh one.', 'the bell never says it is ready to merge')
+  const card = recipePullRequest(w.source())
+  assert.deepEqual([card.kind, card.text, card.url], ['waiting', words(one), 'https://github.com/Slatebox/slatebox/pull/86'])
+  assert.deepEqual(shownPullRequest(w.source().syncPullRequest).stuck, ['docs/a.mmd'])
+  // nothing to write: GitHub is asked, and a settled one is ready again
+  pull = { state: 'open', mergeable: null, base: 'main' }
+  await w.run([])
+  assert.deepEqual(w.keeper().pullRequest.stuck, ['docs/a.mmd'], 'GitHub has not worked it out: as it was')
+  pull = { ...pull, mergeable: true }
+  await w.run([])
+  assert.equal(recipePullRequest(w.source()).text, waitingLine({ number: 86 }))
+  // it got stuck while there was nothing to write
+  pull = { ...pull, mergeable: false }
+  await w.run([])
+  assert.equal(recipePullRequest(w.source()).text, words({ stuck: ['*'], onto: 'main' }))
+  // the next write brought main in, over somebody's edit of a file only Slatebox makes: said while it is open
+  await w.run([write({ commit: 'c2', ...put })])
+  pull = { ...pull, mergeable: true }
+  await w.run([])
+  assert.equal(recipePullRequest(w.source()).text, words(put))
+  await w.run(opened())
+  assert.equal(recipePullRequest(w.source()).text, waitingLine({ number: 86 }))
+})
+
 test('3. merged by webhook: Merged, the notification resolved, one notice, no call to action', async () => {
   const w = world()
   await w.run(opened())

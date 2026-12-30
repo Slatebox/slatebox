@@ -87,6 +87,9 @@ export function nextHop(trigger) {
 const roleKeyOf = (slate) => (slate.key ? `${slate.role}/${slate.key}` : slate.role)
 const validDesired = (desired) => desired && Array.isArray(desired.slates)
 
+// A write that was not made and stops nothing: its person may not write there now, or somebody else saved in between.
+const GOES_ON = Object.freeze([...WRITE_STOPS, 'saved_meanwhile'])
+
 /**
  * deps: { store, queue, clock, recipeFor(instance) → { manifest, run } (recipe-for.mjs), projects (A.6), switches, vendors (Map),
  *         slates (the app side: read, waiting, ghosts, events, apply, applyPreview, comment, paused, board,
@@ -100,7 +103,7 @@ const validDesired = (desired) => desired && Array.isArray(desired.slates)
 // Log lines whose words the run's person should see where the run is shown (the wizard, the recipe's card and
 // status), with the action that helps: out of agent credits (Add your own key / Top up) and a repository the
 // GitHub App cannot read (give it access). DOGFOOD-ARCH-2/3, 2026-12-05.
-export const NOTE_CODES = Object.freeze({ out_of_credits: 'credits', ai_allowance: 'credits', agent_refused: 'credits', repo_unreadable: 'github-access', person_cannot_write: 'github-write', connect_to_write: 'github-write', preview_time: 'preview', preview_first_pass: 'preview' })
+export const NOTE_CODES = Object.freeze({ out_of_credits: 'credits', ai_allowance: 'credits', agent_refused: 'credits', repo_unreadable: 'github-access', person_cannot_write: 'github-write', connect_to_write: 'github-write', saved_meanwhile: 'again', preview_time: 'preview', preview_first_pass: 'preview' })
 
 /** The note a run ends with: its first log line NOTE_CODES names, in words, or null. */
 export function runNote(log) {
@@ -981,7 +984,7 @@ export function createRunner(deps) {
         : null
       const done = await permissions.perform(instance, write, run, { signal, intercept })
       if (done) writes.push(done)
-      if (WRITE_STOPS.includes(done?.reason)) {
+      if (GOES_ON.includes(done?.reason)) {
         partial = partial || 'refused'
         const msg = `${write.target.repo}: ${REPO_SYNC_ERRORS[done.reason].words}`
         if (!log.some((l) => l.msg === msg)) say('warn', done.reason, msg)
@@ -1005,8 +1008,8 @@ export function createRunner(deps) {
     // remembered as written; files still waiting for permission are offered again next time.
     if (instance.recipeId === 'github-mermaid-sync' && (instance.config?.sources || []).length) {
       // where its person may not write now, it goes on and offers the files again: no failed sync
-      const stopped = writes.some((w) => WRITE_STOPS.includes(w.reason))
-      const refused = writes.find((w) => w.state === 'refused' && !WRITE_STOPS.includes(w.reason))
+      const stopped = writes.some((w) => GOES_ON.includes(w.reason))
+      const refused = writes.find((w) => w.state === 'refused' && !GOES_ON.includes(w.reason))
       if (refused) {
         const code = String(refused.reason || 'sync_refused').slice(0, 60)
         throw Object.assign(new Error(REPO_SYNC_ERRORS[code]?.words || 'GitHub refused the sync.'), { status: 409, code, forPeople: true })

@@ -28,8 +28,18 @@ export const PR_NOTICE_KIND = 'repo_sync_pr'
 /** The pull request a keeper's run wrote to: { number, changed } (changed: a commit went to it), or null. */
 export function pullRequestWrite(run) {
   const write = (run?.writes || []).find((w) => w?.kind === 'github.pull_request' && w.state === 'done' && Number(w.ref) > 0)
-  return write ? { number: Number(write.ref), changed: Boolean(write.commit) } : null
+  if (!write) return null
+  const all = run.writes.filter((w) => w?.kind === 'github.pull_request')
+  const named = (key) => [...new Set(all.flatMap((w) => (Array.isArray(w[key]) ? w[key] : [])))].slice(0, 40)
+  return { number: Number(write.ref), changed: Boolean(write.commit), ...(named('stuck').length && { stuck: named('stuck') }), ...(named('replaced').length && { replaced: named('replaced') }), ...(all.find((w) => w.onto) && { onto: all.find((w) => w.onto).onto }) }
 }
+
+/**
+ * The record with what a person should look at: stuck, the files GitHub can't merge it for ('*' when it did not
+ * say which), and replaced, somebody's edits on the base (onto) it puts Slatebox's newest text in place of.
+ */
+const withLook = ({ stuck: _s, replaced: _r, onto: _o, ...pr }, { stuck, replaced, onto } = {}) => ({ ...pr, ...(stuck?.length && { stuck }), ...(replaced?.length && { replaced }), ...((stuck?.length || replaced?.length) && onto && { onto }) })
+const lookOf = (pr) => `${pr.stuck}|${pr.replaced}|${pr.onto}`
 
 /** Whether a waiting pull request is due another notification now. */
 export function reminderDue(pr, now) {
@@ -45,7 +55,7 @@ const keyOf = (pr) => `${pr.repo}#${pr.number}`
  *   instances, runs          the recipe collections (store.instances, store.runs)
  *   messages: { insert(doc), update(selector, set) }   the bell (Messages, type system)
  *   notice(instanceId, ownerId, text)   one line in a recipe's status-slate chat (meteor.js notify)
- *   pullState(keeper, number) → { state: 'open' | 'merged' | 'closed', base, mergedAt } | null   (GitHub, read only)
+ *   pullState(keeper, number) → { state: 'open' | 'merged' | 'closed', base, mergedAt, mergeable } | null   (GitHub, read only)
  *   recipePath(instance) → the recipe in its project's Recipes tab
  *   canSee(userId, projectId) → whether the person may still see the keeper's project (projects.roleFor)
  *   clock
@@ -123,17 +133,22 @@ export function createPrWaiting(deps) {
       if (got && got.state !== 'open') {
         await settle(keeper, { merged: got.state === 'merged', base: got.base, mergedAt: got.mergedAt })
         pr = null
-      } else if (!wrote) return remindIfDue(keeper, pr)
+      } else if (!wrote) {
+        // nothing to write: what GitHub says of it now (it may have been settled there, or got stuck since)
+        const now_ = typeof got?.mergeable === 'boolean' ? withLook(pr, { ...pr, stuck: got.mergeable ? null : pr.stuck || ['*'], onto: got.base || pr.onto }) : pr
+        if (lookOf(now_) !== lookOf(pr)) await save(keeper, now_)
+        return remindIfDue(keeper, now_)
+      }
     }
     if (!wrote) return null
     if (!pr || pr.number !== wrote.number) {
-      const opened = { repo, number: wrote.number, state: 'open', openedAt: now, changedAt: now, toldAt: now, toldChangeAt: now, tells: 1 }
+      const opened = { repo, number: wrote.number, state: 'open', openedAt: now, changedAt: now, toldAt: now, toldChangeAt: now, tells: 1, ...withLook({}, wrote) }
       await save(keeper, opened)
       await tell(keeper, opened, 'opened')
       return opened
     }
-    const moved = wrote.changed ? { ...pr, changedAt: now } : pr
-    if (moved !== pr) await save(keeper, moved)
+    const moved = withLook(wrote.changed ? { ...pr, changedAt: now } : pr, wrote)
+    if (wrote.changed || lookOf(moved) !== lookOf(pr)) await save(keeper, moved)
     return remindIfDue(keeper, moved)
   }
 

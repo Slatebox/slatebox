@@ -517,6 +517,22 @@ test('a person\'s commit on the pull request\'s branch is never written over; on
   assert.ok(mainFile().includes('Payments service'))
 })
 
+test('a file a person changed on the branch and somebody on the default branch: Save to repo now names it on the run', async () => {
+  const env = setup()
+  const { w, gh, branchFile, repo } = env
+  const { slate, id } = await synced(env)
+  const theirs = branchFile().replace('"Payments"', '"Payments service"')
+  gh.github.commit(REPO, { branch: BRANCH, changes: { [FILE]: theirs }, message: 'Name the payments service' })
+  gh.github.commit(REPO, { changes: { [FILE]: branchFile().replace('"Payments service"', '"Pay"') }, message: 'Name it here' })
+  w.slates.personEdit(slate.slateId, [{ kind: 'add_nodes', count: 1, ids: ['fraud'], shape: 'rectangle', text: 'Fraud check', x: 0, y: 600 }], 'ana')
+  await w.service.saveNow(w.person('ana'), id, { shareId: slate.shareId })
+  const [now] = await w.drain()
+  assert.equal(now.state, 'done', why(now))
+  assert.deepEqual(now.run.writes.map((x) => [x.state, x.held, x.stuck]), [['done', [FILE], [FILE]]])
+  assert.equal(branchFile(), theirs)
+  assert.deepEqual(gh.github.conflictsOf(REPO, [...repo().pulls.keys()][0]), [FILE])
+})
+
 test('commit storms: a slate people never stop editing still goes out within the hour; slates due together are one run', async () => {
   const db = createMemoryDb()
   const store = createRecipeStore((name) => db[name])
@@ -616,7 +632,7 @@ test('a write refused is not remembered as made: the file it took out goes with 
   const { slate, id, ana } = await synced(env)
   // A Components file of an earlier export, still on the branch (Slatebox's own commit), now retired.
   const OLD = 'docs/architecture/c4/components/main-app-service.mmd'
-  gh.github.commit(REPO, { branch: BRANCH, changes: { [OLD]: '%% slatebox:old rev:4 hash:0000000000000000\nflowchart LR\n  card["Components: Main app service<br>As of acme/platform @ 6bc8c65<br>Up: Containers: Platform ›"]\n  a["Recipes<br>4 modules ›"]\n' }, message: 'Update architecture diagrams\n\nSlatebox-Recipe-Run: run0' })
+  gh.github.commit(REPO, { branch: BRANCH, changes: { [OLD]: '%% slatebox:old rev:4 hash:0000000000000000\nflowchart LR\n  card["Components: Main app service<br>As of acme/platform @ 6bc8c65<br>Up: Containers: Platform ›"]\n  a["Recipes<br>4 modules ›"]\n' }, message: 'Update architecture diagrams\n\nSlatebox-Recipe-Run: run0', by: 'app' })
   await w.store.instances.updateOne({ _id: id }, { $set: { 'config.retired': [OLD] } })
   // The write that takes it out is refused (as one pull request of more than 40 files was by the hard limit).
   const perform = w.permissions.perform
@@ -650,7 +666,7 @@ test('many retired files cost a few GitHub calls, not two each: Save to repo now
   for (let i = 0; i < 31; i += 1) retired.push(`docs/architecture/c4/modules/part-${i}.mmd`, `docs/architecture/modules/part-${i}.md`)
   const left = retired.slice(0, 8)
   const changes = Object.fromEntries(left.map((file) => [file, file.endsWith('.mmd') ? '%% slatebox:old rev:4 hash:0000000000000000\nflowchart LR\n  card["Components: Old<br>As of acme/platform @ 6bc8c65"]\n  a["Recipes<br>4 modules ›"]\n' : '<!-- Kept by Slatebox from the slate "Old". Edit the slate, not this file: the next sync replaces it. -->\n\n# Old\n']))
-  gh.github.commit(REPO, { branch: BRANCH, changes, message: 'Update architecture diagrams\n\nSlatebox-Recipe-Run: run0' })
+  gh.github.commit(REPO, { branch: BRANCH, changes, message: 'Update architecture diagrams\n\nSlatebox-Recipe-Run: run0', by: 'app' })
   await w.store.instances.updateOne({ _id: id }, { $set: { 'config.retired': retired, 'cursor.removed': Object.fromEntries(retired.map((file) => [file, true])) } })
   await w.service.saveNow(ana, id, { shareId: slate.shareId })
   const [saved] = await w.drain()

@@ -98,7 +98,7 @@ self-hosted install it uses the install's own GitHub App, which an admin sets up
 
 | Choice | What happens |
 |---|---|
-| **Pull request** (default) | Commits go to one branch (`slatebox/<recipe>`) and one open pull request is updated in place. You merge it. After it is merged, the branch moves forward to the default branch, never back. |
+| **Pull request** (default) | Commits go to one branch (`slatebox/<recipe>`) and one open pull request is updated in place. You merge it. After it is merged, the branch moves forward to the default branch, never back. If that branch takes in files Slatebox wrote, Slatebox brings it in with a merge commit, so you can still merge. If somebody edits a file there that only Slatebox makes (such as `SPEC.md`), its newest text goes on, and the pull request and the recipe's card name the file. Any other file a person changed there is theirs: nothing is merged, the card names it, and after you merge or close the pull request the next save starts a fresh one. |
 | **Commit to a branch** | Commits go straight to a branch you name, never the default one, with no pull request. Slatebox makes the branch if it is missing. Other people's commits on it are expected. |
 | **Commit to the default branch** | Asks you first: "Changes go straight to main with no review. Anyone watching main sees each update." A protected default branch is refused, with **Use a pull request instead**. |
 

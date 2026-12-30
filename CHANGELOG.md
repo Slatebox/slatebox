@@ -20,6 +20,14 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Fixed
+
+- **The pull request Slatebox keeps open stays one you can merge.** When your default branch took in files Slatebox wrote, or the last
+  pull request was squashed and its branch kept, Sync to GitHub and Living architecture now bring the default branch in first, with an
+  ordinary merge commit. A file a person changed is never written over in silence: the recipe's card names it and says what to do.
+  For a file only Slatebox makes, such as `SPEC.md`, its newest text goes on, and the pull request says somebody had changed it.
+- **Two saves at the same moment** no longer end in "GitHub answered 422." Slatebox tries once more, then says so in plain words.
+
 ## [2.94.0] - 2026-12-30
 
 ### Highlights

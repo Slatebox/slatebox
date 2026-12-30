@@ -91,6 +91,10 @@ const checkRepo = (repo) => {
   return repo
 }
 
+/** Whether an app made a commit through GitHub, which signs it with its own name (web-flow); anything else may be a person's. */
+const byApp = (c) => c.author?.type === 'Bot' && (c.committer?.login === 'web-flow' || c.committer?.type === 'Bot')
+const told = (c) => ({ sha: c.sha, message: `${c.commit?.message ?? ''}`.slice(0, 20000), parents: (c.parents || []).length, parent: c.parents?.[0]?.sha ?? null, from: (c.parents || []).map((p) => p.sha), byHand: !byApp(c) })
+
 /**
  * deps: { fetch, apiBase?, installationId, token() → string, refresh() → string, gate, budget?, signal?, now? }
  */
@@ -190,14 +194,16 @@ export function createGithubClient({ fetch = globalThis.fetch, apiBase = GITHUB_
      * compare base...head: files (up to 300) and commit messages. GitHub pages a compare's commits
      * oldest first, so the first page of 100 drops the newest of a bigger range; newest: true asks with
      * no paging at all, which GitHub answers with up to 250 commits ending at the newest (one call).
+     * page: the next 100 commits (the files come with the first page only).
      */
-    async compare(repo, base, head, { newest = false } = {}) {
-      const data = await call('GET', `/repos/${seg(checkRepo(repo))}/compare/${encodeURIComponent(base)}...${encodeURIComponent(head)}`, newest ? {} : { query: { per_page: 100 } })
+    async compare(repo, base, head, { newest = false, page = 1 } = {}) {
+      const data = await call('GET', `/repos/${seg(checkRepo(repo))}/compare/${encodeURIComponent(base)}...${encodeURIComponent(head)}`, newest ? {} : { query: { per_page: 100, ...(page > 1 && { page }) } })
       return {
         status: data.status,
+        met: data.merge_base_commit?.sha ?? null,
         truncated: (data.files || []).length >= GITHUB_LIMITS.compareFiles,
-        files: (data.files || []).map((f) => ({ path: f.filename, status: f.status, previous: f.previous_filename ?? null })),
-        commits: (data.commits || []).map((c) => ({ sha: c.sha, message: `${c.commit?.message ?? ''}`.slice(0, 2000), parents: (c.parents || []).length, parent: c.parents?.[0]?.sha ?? null })),
+        files: (data.files || []).map((f) => ({ path: f.filename, status: f.status, previous: f.previous_filename ?? null, sha: f.sha ?? null })),
+        commits: (data.commits || []).map(told),
       }
     },
     /** A file's text at a ref, or null when it is not there (or is not a file). */
@@ -235,19 +241,36 @@ export function createGithubClient({ fetch = globalThis.fetch, apiBase = GITHUB_
     },
     pullFiles: async (repo, number) =>
       paged(`/repos/${seg(checkRepo(repo))}/pulls/${Number(number)}/files`, {}, GITHUB_LIMITS.filePages).then((files) =>
-        files.map((f) => ({ path: f.filename, status: f.status, previous: f.previous_filename ?? null }))),
+        files.map((f) => ({ path: f.filename, status: f.status, previous: f.previous_filename ?? null, sha: f.sha ?? null }))),
+    /** The commits a pull request holds, oldest first (GitHub lists 250 at most). */
+    pullCommits: async (repo, number) => (await paged(`/repos/${seg(checkRepo(repo))}/pulls/${Number(number)}/commits`, {}, 3)).map(told),
+    /** The pull requests a commit came with. */
+    pullsOf: async (repo, sha) => call('GET', `/repos/${seg(checkRepo(repo))}/commits/${encodeURIComponent(sha)}/pulls`),
     issueComments: async (repo, number) => paged(`/repos/${seg(checkRepo(repo))}/issues/${Number(number)}/comments`, {}, GITHUB_LIMITS.commentPages),
     createComment: async (repo, number, body) => call('POST', `/repos/${seg(checkRepo(repo))}/issues/${Number(number)}/comments`, { body: { body } }),
     updateComment: async (repo, id, body) => call('PATCH', `/repos/${seg(checkRepo(repo))}/issues/comments/${Number(id)}`, { body: { body } }),
     createCheckRun: async (repo, run) => call('POST', `/repos/${seg(checkRepo(repo))}/check-runs`, { body: run }),
     ref: async (repo, branch) => call('GET', `/repos/${seg(checkRepo(repo))}/git/ref/heads/${seg(branch)}`, { allow404: true }),
     commit: async (repo, sha) => call('GET', `/repos/${seg(checkRepo(repo))}/git/commits/${encodeURIComponent(sha)}`),
+    /** One folder, by its id: [{ path (its name), mode, type: blob | tree | commit, sha }]. */
+    async tree(repo, id) {
+      const data = await call('GET', `/repos/${seg(checkRepo(repo))}/git/trees/${encodeURIComponent(id)}`)
+      if (data.truncated) throw Object.assign(new Error('This folder is too big to compare.'), { code: 'too_many' })
+      return (data.tree || []).map(({ path, mode, type, sha }) => ({ path, mode, type, sha }))
+    },
+    /** The last commits that changed a file (or anything in a folder), newest first, seen from a commit. */
+    async history(repo, path, sha) {
+      const data = await call('GET', `/repos/${seg(checkRepo(repo))}/commits`, { query: { path, sha, per_page: 10 } })
+      return (data || []).map(told)
+    },
     createTree: async (repo, tree) => call('POST', `/repos/${seg(checkRepo(repo))}/git/trees`, { body: tree }),
     createCommit: async (repo, commit) => call('POST', `/repos/${seg(checkRepo(repo))}/git/commits`, { body: commit }),
     createRef: async (repo, branch, sha) => call('POST', `/repos/${seg(checkRepo(repo))}/git/refs`, { body: { ref: `refs/heads/${branch}`, sha } }),
     // force is never sent: a branch only moves forward.
     updateRef: async (repo, branch, sha) => call('PATCH', `/repos/${seg(checkRepo(repo))}/git/refs/heads/${seg(branch)}`, { body: { sha, force: false } }),
     openPulls: async (repo, owner, branch) => call('GET', `/repos/${seg(checkRepo(repo))}/pulls`, { query: { head: `${owner}:${branch}`, state: 'open' } }),
+    /** The branch's last pull requests that are merged or closed, newest first. */
+    closedPulls: async (repo, owner, branch) => call('GET', `/repos/${seg(checkRepo(repo))}/pulls`, { query: { head: `${owner}:${branch}`, state: 'closed', sort: 'created', direction: 'desc', per_page: 10 } }),
     createPull: async (repo, pr) => call('POST', `/repos/${seg(checkRepo(repo))}/pulls`, { body: pr }),
     updatePull: async (repo, number, pr) => call('PATCH', `/repos/${seg(checkRepo(repo))}/pulls/${Number(number)}`, { body: pr }),
     requestReviewers: async (repo, number, reviewers) => call('POST', `/repos/${seg(checkRepo(repo))}/pulls/${Number(number)}/requested_reviewers`, { body: { reviewers } }),

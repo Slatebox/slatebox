@@ -113,8 +113,9 @@ test('a second run after the upgrade deletes nothing more', async () => {
 
 test('the companion\'s next pull request takes the old .mmd files out, once', async () => {
   const github = createFakeGithub()
-  const old = { 'docs/architecture/modules.mmd': 'flowchart LR\n  a --> b\n', 'docs/architecture/modules/server.mmd': 'flowchart LR\n  c --> d\n', 'docs/architecture/service-map.mmd': 'flowchart LR\n  e --> f\n', 'README.md': '# platform\n' }
-  github.addRepo(REPO, { files: old })
+  const old = { 'docs/architecture/modules.mmd': 'flowchart LR\n  a --> b\n', 'docs/architecture/modules/server.mmd': 'flowchart LR\n  c --> d\n', 'docs/architecture/service-map.mmd': 'flowchart LR\n  e --> f\n' }
+  github.addRepo(REPO, { files: { 'README.md': '# platform\n' } })
+  github.commit(REPO, { changes: old, message: 'Update architecture diagrams\n\nSlatebox-Recipe-Run: r0', by: 'app' })
   const config = { repo: REPO, folder: 'docs/architecture/', branch: 'slatebox/architecture', followed: [], retired: ['docs/architecture/modules.mmd', 'docs/architecture/modules/server.mmd', 'docs/architecture/service-map.mmd'] }
   const ledger = memoryLedger()
   const one = createTestContext({ github, config, cursor: {}, trigger: { kind: 'manual' }, slates: { read: async () => null }, ledger, now: () => Date.UTC(2026, 11, 1) })

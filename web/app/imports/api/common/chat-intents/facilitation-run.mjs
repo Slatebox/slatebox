@@ -21,6 +21,7 @@ import { pressFactCard, startFact, startRelayout } from './infographic-facts.mjs
 import { LEFT_OUT, REPLACED } from '../left-out.mjs'
 import { hiddenNotice, unconfirmedNotice, questionsNotice, QUESTIONS_LEFT_OUT } from '../sign-off-words.mjs'
 import { keptSince } from '../board-change-words.mjs'
+import { lookText } from '../pr-ready-words.mjs'
 import { KEEPER_RECIPE, namesKeeper } from '../sync-words.mjs'
 import { repoSyncWhere, syncedWhere } from './facilitation-words.mjs'
 import { searchFold } from '../search-fold.mjs'
@@ -574,7 +575,7 @@ export async function startIntent(found, ctx) {
         if (!waiting.length) return { reply: 'Nothing to merge. No pull request from Slatebox is waiting for you in this project.', card: null }
         const [first] = waiting
         const reply = waiting.length === 1
-          ? `Yes: pull request #${first.pullRequest.number} in ${first.pullRequest.repo} is waiting for you. Review and merge it on GitHub.`
+          ? lookText(first.pullRequest) ? `Yes: pull request #${first.pullRequest.number} in ${first.pullRequest.repo} is waiting for you. ${lookText(first.pullRequest)}` : `Yes: pull request #${first.pullRequest.number} in ${first.pullRequest.repo} is waiting for you. Review and merge it on GitHub.`
           : `Yes: ${waiting.length} pull requests are waiting for you. Review and merge them on GitHub.`
         return { reply, card: { kind: 'repo-sync', mode: 'waiting', instanceId: null, name: null, recipes: [], waiting } }
       }

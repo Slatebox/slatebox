@@ -189,6 +189,10 @@ export default async function run(ctx) {
     return true
   }
 
+  // What it keeps in the repository, for a pull request whose files change on the default branch too: the files
+  // that follow a slate one way, and those people edit on both sides with the commit each was last read at.
+  const oneWay = new Set()
+  const readAt = {}
   // The slates mapped by hand, then those it follows by role (Living architecture's, when its "Keep the
   // diagrams in the repo too" is on: each with its file already named, docs/architecture/modules.mmd).
   for (const map of [...(config.maps || []), ...(config.followed || []), ...sourceDiagramMaps(live)]) {
@@ -259,6 +263,7 @@ export default async function run(ctx) {
         lines.push(`- \`${path}\`: the slate as a ${DIAGRAM_LABEL[kind]} file (${out.notes} note${out.notes === 1 ? '' : 's'}, ${out.lines} line${out.lines === 1 ? '' : 's'})`)
         entry.proposed = [...entry.proposed.filter((h) => h !== hash), hash].slice(-KEEP_PROPOSED)
       }
+      if (map.role) oneWay.add(path)
       const { base, sent, ...small } = entry
       cursor.files[path] = { ...small, conflicts: [] }
       continue
@@ -382,6 +387,8 @@ export default async function run(ctx) {
       if (!same) entry.proposedRev = Math.max(0, Math.floor(Number(revision) || 0))
       entry.sent = { ...keepSent(entry.sent, entry.proposed.slice(-KEEP_SENT)), [out.hash]: graph }
     }
+    if (map.role) oneWay.add(path)
+    else readAt[path] = entry.commit ?? null
     const { base, sent, ...small } = entry
     await ctx.ledger.upsert([{ key: graphsKey(path), kind: 'graphs', data: { base, sent } }])
     cursor.files[path] = small
@@ -474,12 +481,15 @@ export default async function run(ctx) {
     // at most 40 files a commit: more go as further commits in the same run, each with the run's trailer
     // a recipe's own files never replace a person's file there (only files Slatebox keeps: onlyOursPaths)
     const owned = new Set(sources.flatMap((src) => [...sourcePaths(src), ...(src.retired || [])]))
+    for (const path of [...(config.documents || []).map((d) => d.file), ...(config.pages || []).map((p) => p.file).filter((p) => cursor.docs[p] !== PERSONS), ...(config.retired || []), ...owned]) oneWay.add(path)
+    for (const path of Object.keys(readAt)) oneWay.delete(path)
+    const whose = { keeps: [...oneWay], reads: readAt }
     for (let at = 0, part = 0; at < files.length; at += 40, part += 1) {
       const chunk = files.slice(at, at + 40)
       const guarded = chunk.map((f) => f.path).filter((p) => owned.has(p))
       const write = mode === 'pull_request'
-        ? { kind: 'github.pull_request', target: { repo: config.repo, branch: `refs/heads/${config.branch}` }, body: { files: chunk, title, message: title, body, trailer: `Slatebox-Recipe-Run: ${ctx.run.id}`, reviewers: config.reviewers, ...(sources.length && { sync: true }), ...(guarded.length && { onlyOursPaths: guarded }) } }
-        : { kind: 'github.commit', target: { repo: config.repo, branch: `refs/heads/${mode === 'default_branch' ? config.defaultBranch || config.branch : config.branch}`, ...(mode === 'default_branch' && { targetsDefaultBranch: true }) }, body: { files: chunk, message: title, trailer: `Slatebox-Recipe-Run: ${ctx.run.id}`, sync: true } }
+        ? { kind: 'github.pull_request', target: { repo: config.repo, branch: `refs/heads/${config.branch}` }, body: { files: chunk, title, message: title, body, trailer: `Slatebox-Recipe-Run: ${ctx.run.id}`, reviewers: config.reviewers, ...(sources.length && { sync: true }), ...(guarded.length && { onlyOursPaths: guarded }), ...whose } }
+        : { kind: 'github.commit', target: { repo: config.repo, branch: `refs/heads/${mode === 'default_branch' ? config.defaultBranch || config.branch : config.branch}`, ...(mode === 'default_branch' && { targetsDefaultBranch: true }) }, body: { files: chunk, message: title, trailer: `Slatebox-Recipe-Run: ${ctx.run.id}`, sync: true, ...whose } }
       writes.push({ ...write, key: part ? `mermaid-sync:${config.repo}:${part}` : `mermaid-sync:${config.repo}`, events: { opened: 'mermaid.sync.pr_opened', updated: 'mermaid.sync.pr_updated' } })
     }
   }
