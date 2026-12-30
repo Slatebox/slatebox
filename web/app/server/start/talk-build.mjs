@@ -7,6 +7,9 @@
 //     its smart components and printable pages are drafted (draftBoards, the tile build's own drafting, gated the
 //     same way), kept as the person's private library drafts and added to this slate beside what is there, as one
 //     metered build (start.build for a guest, personal.build signed in), metered only when there is such a board.
+//     A board that cannot be drafted while nothing is on the slate yet does not end the build: the plan's drawing goes
+//     ahead, or the board's own brief is drawn (drawBrief), with the names of what was not made (missing). The build it did
+//     not make is not counted. No first request ends on an empty slate.
 //     Its drawing is not drawn here: drawBrief goes back to the page, which asks Ask Slatebox to draw it
 //     (canvasConversation.preview, metered as any drawing), so the person sees it and Keeps it or not.
 // A guest the meter refuses at Build (today's free builds used, or no guest builds on this server) still gets a board:
@@ -69,6 +72,14 @@ export function drawBriefOf(plan) {
   return (/^draw\b/i.test(brief) ? brief : `Draw ${brief.charAt(0).toLowerCase()}${brief.slice(1)}`)
 }
 
+// What says that the agent did not come up with the board (draftBoards' gate; workshops.js draftForTile).
+const cannotDraft = (error) => ['weak_draft', 'draft_unavailable'].includes(String(error?.code ?? error?.error ?? '').replace(/-/g, '_'))
+/** A board's brief as the drawing of the same thing: its stages as columns of notes, its page as a list of notes. */
+const drawnInstead = (board) => {
+  const brief = String(board.brief || '').replace(/[<>]/g, '').trim()
+  return brief ? `Draw ${board.kind === 'grid' ? 'a page of notes with a heading for each part' : 'columns of notes, one column for each stage, every note in the column it belongs to'}: ${brief}` : null
+}
+
 /**
  * deps: {
  *   loadUser(userId) → { _id, isAnonymous? } | null
@@ -107,7 +118,8 @@ export function createTalkBuild(deps) {
     if (!talk) throw fail(404, 'not_found', 'This slate is unavailable.')
     const plan = talk.plan
     if (!plan?.boards?.length) throw fail(409, 'no_plan', 'There is no plan to build yet. Answer the question above, or ask for the plan.')
-    const drawBrief = drawBriefOf(plan)
+    let drawBrief = drawBriefOf(plan)
+    let missing = []
     const design = designHere() ? plan.boards.find((board) => board.design)?.design : null
     if (talk.state === 'built') return { boards: 0, drawBrief: null, built: true }
     const boards = plan.boards.filter((board) => board.kind === 'component' || board.kind === 'grid')
@@ -140,6 +152,14 @@ export function createTalkBuild(deps) {
             },
           })
         })
+      } catch (error) {
+        // (the agent's own failure only: a refusal, a slate that is full or gone, is said as it is)
+        if (added.length || !cannotDraft(error)) throw error
+        // the plan's drawing goes ahead without it, or the first board is drawn; what is not made is named to them
+        missing = (drawBrief ? boards : boards.slice(1)).map((board) => String(board.name || '').trim()).filter(Boolean)
+        drawBrief ||= drawnInstead(boards[0])
+        if (!drawBrief) throw error
+        console.warn('[start] the board could not be drafted, so it is drawn instead:', error.code ?? error.error) // eslint-disable-line no-console
       } finally {
         await release()
       }
@@ -154,7 +174,7 @@ export function createTalkBuild(deps) {
     const opened = talk.openedAt instanceof Date ? talk.openedAt.getTime() : Number(talk.openedAt)
     const kind = opened > 0 ? firstChangeKind('talk', auto === true ? 'auto' : 'press', now() - opened) : null
     if (kind) deps.event?.(user, 'first-change', kind)
-    return { boards: added.length, drawBrief, ...(design && { design }), ...(named === true && { name, namedFrom }) }
+    return { boards: added.length, drawBrief, ...(design && { design }), ...(missing.length && { missing }), ...(named === true && { name, namedFrom }) }
   }
 
   /** A guest refused at Build: the job board their words name, on this slate (once), and the way on. */

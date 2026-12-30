@@ -3,7 +3,7 @@ import { Meteor } from 'meteor/meteor'
 import CONSTANTS from '../../../api/common/constants'
 import { isGuestRefusal } from '../../../api/common/guest-save.mjs'
 import { isCreditRefusal } from '../PayNotice'
-import { AUTO_GO, START_LIMITS, START_TALK_WORDS, START_WORDS, planTurnLines, planTurnText, startHistoryFor } from '../../../api/common/start-interview.mjs'
+import { AUTO_GO, START_LIMITS, START_TALK_WORDS, START_WORDS, planTurnLines, planTurnText, startHistoryFor, talkWords } from '../../../api/common/start-interview.mjs'
 import useTalkAuto from './useTalkAuto'
 import { ownerOf, wordsBelong } from '../../../api/common/clear-browser-storage.mjs'
 import { readTalk, storeKey } from './keptTalk.mjs'
@@ -137,7 +137,7 @@ export default function useStartTalk({ shareId, brief, onBuilt, typing = false }
       setBuilt(true)
       // a guest the meter refused: the job board their words name is on the slate instead, and the way on is saving
       if (out.fallback) { setError({ code: 'guest', message: START_TALK_WORDS.guestBoard }); return }
-      store([...now.current, { id: newId(), role: 'status', content: out.drawBrief ? START_TALK_WORDS.drawing : START_TALK_WORDS.building }])
+      store([...now.current, { id: newId(), role: 'status', content: out.missing?.length ? talkWords('drawingWithout', { names: out.missing.join(', ') }) : out.drawBrief ? START_TALK_WORDS.drawing : START_TALK_WORDS.building }])
       // the boards are drawn in place as they land (Canvas.jsx); the drawing's brief goes to Ask Slatebox in memory
       onBuilt?.(out)
     } catch (requestError) {

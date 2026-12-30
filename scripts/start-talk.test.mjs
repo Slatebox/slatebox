@@ -307,7 +307,7 @@ test('slate mode refuses: another slate, no account, a failed site, the meter', 
   await assert.rejects(shut.turn('gus', { shareId: 'talk1', message: 'hi', history: [] }), { code: 'not-found' })
 })
 
-function buildWorld(plan, state = 'talk', { refuse = null, guest = true, busy = false, fallback = null, slate = { name: 'explanation for k12 architecture' } } = {}) {
+function buildWorld(plan, state = 'talk', { refuse = null, guest = true, busy = false, fallback = null, draftFails = null, slate = { name: 'explanation for k12 architecture' } } = {}) {
   const calls = { allowed: 0, runs: 0, drafted: [], added: [], set: [], events: [], fallbacks: [] }
   const talk = { brief: 'explanation for k12 architecture', state, v: 1, plan, summary: 'For new engineers.' }
   const build = createTalkBuild({
@@ -319,6 +319,8 @@ function buildWorld(plan, state = 'talk', { refuse = null, guest = true, busy = 
     run: (user, fn) => { calls.runs += 1; return fn() },
     draft: async (input) => {
       calls.drafted.push(input)
+      const failure = draftFails?.(calls.drafted.length)
+      if (failure) throw failure
       return parseComponentDraft({
         version: 1, title: 'Path',
         lanes: [{ id: 'todo', label: 'To do' }, { id: 'doing', label: 'Doing', capacity: 3 }, { id: 'done', label: 'Done' }],
@@ -411,6 +413,30 @@ test('the same call again while the first one builds gets that build, not anothe
   const both = await Promise.allSettled([refused.build(asked), refused.build(asked)])
   assert.deepEqual(both.map(({ reason }) => reason.code), ['ai-today', 'ai-today'])
   await assert.rejects(refused.build(asked), { code: 'ai-today' }); assert.equal(refused.calls.allowed, 2)
+})
+
+test('Build it: a board the agent cannot draft is drawn instead, so no first request ends on an empty slate', async () => {
+  const board = { kind: 'component', name: 'Move board', brief: 'Track our <b>move</b>: pack, carry, unpack', why: 'It moves.' }
+  const failed = (code, key = 'code') => () => Object.assign(new Error('no'), { [key]: code })
+  for (const draftFails of [failed('weak_draft'), failed('draft-unavailable', 'error')]) {
+    const world = buildWorld({ ...K12, boards: [board] }, 'talk', { draftFails })
+    const out = await world.build({ shareId: 'talk1' })
+    assert.equal(out.boards, 0)
+    assert.match(out.drawBrief, /^Draw columns of notes, .*: Track our bmove\/b: pack, carry, unpack$/)
+    assert.equal(world.talk.drawBrief, out.drawBrief)
+    assert.equal(world.talk.state, 'built')
+  }
+  // a board that did come, or a one after it that did not: what is there stands, and the failure is said as before
+  const second = buildWorld({ ...K12, boards: [board, board] }, 'talk', { draftFails: (n) => (n > 1 ? failed('weak_draft')() : null) })
+  second.calls.drafted.length = 0
+  await assert.rejects(second.build({ shareId: 'talk1' }))
+  assert.equal(second.talk.state, 'talk')
+  // the plan's own drawing goes ahead without the board, and says which part is not there
+  const beside = await buildWorld(K12, 'talk', { draftFails: failed('weak_draft') }).build({ shareId: 'talk1' })
+  assert.match(beside.drawBrief, /^Draw a living architecture of k12\.io/)
+  assert.deepEqual(beside.missing, [K12.boards.find(({ kind }) => kind === 'component').name])
+  // a refusal is never drawn round
+  await assert.rejects(buildWorld({ ...K12, boards: [board] }, 'talk', { draftFails: failed('ai-today', 'error') }).build({ shareId: 'talk1' }))
 })
 
 test('Build it: a drawing only meters no build; a mix drafts the component on this slate and returns the drawing', async () => {

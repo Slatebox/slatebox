@@ -839,6 +839,8 @@ Meteor.methods(onSlates({
         let chosen = false
         try {
           const answer = await conversation.preview({ principal, shareId, board, message, typed: design ? null : message, history, useAI, guest: () => isGuest(this.userId), id, design, selection, view, model: useAI ? modelFor(shareId, 'canvas', this.userId) : null, files,
+            // the plan's own drawing, on a slate with nothing on it yet: another kind when the one it chose cannot be made (exec-chat.mjs)
+            instead: !board.nodes?.length && Boolean(message.trim()) && board.options?.startTalk?.drawBrief === message.trim(),
             picture: picture && !does, actions: useAI && designHere() ? createDesignActions({ board, pageId: view?.pageId, selection, does }) : null })
           chosen = answer.picture === true
           // (the slate moved on meanwhile: what was made for it is not shown, and not counted)

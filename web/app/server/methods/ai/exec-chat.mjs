@@ -160,6 +160,13 @@ function makerRefusal(result, writes, direct) {
 export const INFOGRAPHIC_WALL_MS = 150000
 export const INFOGRAPHIC_ONLY = 'this is an infographic: make it with slatebox.infographics.create, never draw it as notes'
 
+// The first drawing of an empty slate, when the infographic planned for it cannot be made: the request goes on as a drawing, in the same turn.
+const AN_INFOGRAPHIC = /^\s*(?:make|create|draw)\s+(?:an?\s+)?(?:[\w-]+\s+){0,2}?infographic\b\s*(?:[:.,-]\s*)?(?:(?:about|of|for|that|which|on|comparing|showing)\s+)?/i
+export const DRAW_INSTEAD = 'their words give no facts for an infographic, so make the next best thing: draw it on the slate as notes with slates.applyOperations, never with infographics.create. ' +
+  'A comparison is a table: one column for each thing compared, one row for each point they name, and in every cell what goes there, in words of its own (Apartment A rent: ____), so they can fill it in. ' +
+  'Anything else is the drawing that explains it best. Never write a number they did not give. In tell, say in one sentence, in their language, that you drew this to fill in because there were no numbers yet'
+const notFor = (result) => result?.status !== 'completed' && (Object.hasOwn(PLAN_REFUSALS, result?.error?.code ?? '') || result?.error?.code === 'needs_approval')
+
 /** infographics.create's input for an ask: the person's words as the brief (and as text when they pasted more), the pages they named, the notes they selected. */
 // a link inside a text they pasted is read only when they say so ("make an infographic from this email and the page it links to: ...")
 const READ_LINKS = /\b(?:open|read|follow|use|visit|include|check)\b[^.:\n]{0,40}\b(?:links?|urls?|address(?:es)?|web ?pages?|pages?|web ?sites?|sites?)\b|\b(?:links?|pages?|web ?sites?|sites?)\s+(?:in|inside|it links?|linked)\b/i
@@ -313,6 +320,8 @@ function endOnMakerRefusal(result, writes, { asked, direct = false }) {
 //   the design carries to the judge.
 // A drawing the judge sends back that would still do (`stands`: it lacks a contact or a price) is what they get when the next
 // try draws nothing: words, a failure, no answer.
+// instead: the request is the first drawing of a slate that is still empty, in the kind the start conversation's agent chose. When the infographic it
+//   chose cannot be made (their words give no facts for one), the same request goes on as a drawing: no first request ends on an empty slate.
 export async function execChat(options) {
   const first = {}
   try {
@@ -324,7 +333,7 @@ export async function execChat(options) {
     return first.drawing
   }
 }
-async function drafted({ first, model, manifest, tool, shareId, board, message, history, selection = null, view = null, picture = false, run, attempts = 3, looks = 1, judge = null, redrafts = 1, repair = null, designs = null, actions = null, files = null, waiting = null, language = '' }) {
+async function drafted({ first, model, manifest, tool, shareId, board, message, history, selection = null, view = null, picture = false, run, attempts = 3, looks = 1, judge = null, redrafts = 1, repair = null, designs = null, actions = null, files = null, waiting = null, language = '', instead = false }) {
   const system = chatSystemPrompt(manifest, shareId, { designs })
   let prompts = chatPrompts({ board, shareId, message, history, selection, view, picture, designs, actions, files, waiting, language })
   let design = designs?.settled ?? null
@@ -341,7 +350,8 @@ async function drafted({ first, model, manifest, tool, shareId, board, message, 
   // (a poster may be one of facts or one to hang up: the agent says which)
   // (a change to a preview that waits is never a new one)
   const wanted = !waiting && !design && infographicsHere() && infographicAsk(message)
-  const infographic = wanted && !(designs && !infographicAsk(message.replace(/\bposters?\b/gi, '')))
+  let other = false
+  let infographic = wanted && !(designs && !infographicAsk(message.replace(/\bposters?\b/gi, '')))
   // (a picture or a PDF only the agent can read: it asks for the infographic with what it read there)
   if (infographic && !(files?.parts.length > 1)) {
     const input = infographicCall({ shareId, message, selection, files, language })
@@ -350,13 +360,19 @@ async function drafted({ first, model, manifest, tool, shareId, board, message, 
     last = await run(intent, code, { wallMs: INFOGRAPHIC_WALL_MS })
     const writes = writesTo(last, shareId)
     if (last.status === 'completed' && writes.length) return { result: last, writes }
-    endOnMakerRefusal(last, writes, { asked: true, direct: true })
+    other = instead && notFor(last)
+    if (!other) endOnMakerRefusal(last, writes, { asked: true, direct: true })
     if (last.status !== 'completed' && infographicStop(last.error))
       throw stopped(last.error)
+    // (asked again in words that ask for a drawing: nothing it reads still says to make an infographic)
+    if (other) {
+      infographic = false
+      prompts = chatPrompts({ board, shareId, message: message.replace(AN_INFOGRAPHIC, 'Draw '), history, selection, view, picture, designs, actions, files, waiting })
+    }
     prompts = [
       ...prompts,
-      { role: 'assistant', content: `exec ${JSON.stringify({ intent, code })}` },
-      { role: 'user', content: promptText('exec.chat.fix', { why: `${last.status !== 'completed' ? failureWhy(last.error) : 'it made no change to this slate'}; ${INFOGRAPHIC_ONLY}`, shareId: String(shareId) }) },
+      { role: 'assistant', content: `exec ${JSON.stringify(other ? { intent } : { intent, code })}` },
+      { role: 'user', content: promptText('exec.chat.fix', { why: other ? DRAW_INSTEAD : `${last.status !== 'completed' ? failureWhy(last.error) : 'it made no change to this slate'}; ${INFOGRAPHIC_ONLY}`, shareId: String(shareId) }) },
     ]
   }
   while (failures < attempts) {
@@ -382,7 +398,7 @@ async function drafted({ first, model, manifest, tool, shareId, board, message, 
     if (draws && !writes.length) return { picture: true }
     if (designs && !designs.settled) design = writes.some((write) => INFOGRAPHIC_METHODS.includes(write.method)) ? null : designs.read(args.design)
     if (design) design = { ...design, workedOut: [args.workedOut ?? []].flat().slice(0, 40).map((price) => String(price).slice(0, 40)) }
-    endOnMakerRefusal(last, writes, { asked: infographic })
+    if (!other) endOnMakerRefusal(last, writes, { asked: infographic })
     // a change in words that came to nothing is answered: nothing to keep, and asking again could be charged
     const same = last.status === 'completed' && !writes.length && last.context?.writes?.find(unchangedUpdate)
     if (same) throw new ChatUnavailable(same.body.message, 'no_change', { said: true })

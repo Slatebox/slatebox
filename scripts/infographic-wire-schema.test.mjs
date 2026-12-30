@@ -419,3 +419,48 @@ test('d: the Slatebox agent\'s task says the same: never "failed", never our own
   const refused = await finish(new ChatUnavailable(REFUSED.message, 'failed', { said: true, code: REFUSED.code }))
   assert.equal(refused.text, REFUSED.message)
 })
+
+// "Compare three apartments: rent, size, commute" on the start page (TEST, 2026-12-30, 2 of 2): the plan was an infographic, the words held no number for
+// one, and the person's first request ended on an empty slate. The plan's own drawing goes on as another kind; an infographic somebody asks for does not.
+const BRIEF = 'Make an infographic: Compare three apartments side by side: rent, size and commute.'
+const DREW = { status: 'completed', calls: [{ method: 'slates.applyOperations', ok: true, status: 200 }],
+  context: { writes: [{ method: 'slates.applyOperations', input: { shareId: 'board', plan: { message: 'm', operations: [] }, mode: 'preview' }, mode: 'preview', body: {} }] } }
+async function firstDrawing({ instead = true, first, then = [DREW] }) {
+  const asked = []
+  const runs = [first, ...then]
+  let ran = 0
+  return execChat({
+    model: async (request) => { asked.push(request.prompts); return { toolCall: { name: 'exec', arguments: { intent: 'i', code: 'return 1', tell: 'I drew a table to fill in.' } } } },
+    manifest: { methods: [], types: {}, rules: '', errorDeclaration: '' }, tool: {}, shareId: 'board', board: { nodes: [] }, message: BRIEF, history: [], instead,
+    run: async () => runs[Math.min(ran++, runs.length - 1)],
+  }).then((out) => ({ out, asked, ran }), (error) => ({ error, asked, ran }))
+}
+for (const error of [REFUSED, { ...REFUSED, code: 'plan_incomplete' }, { code: 'needs_approval', status: 409, message: '3 numbers have no source.' }]) {
+  test(`f: the first drawing of an empty slate is drawn another way when no infographic can be made (${error.code})`, async (t) => {
+    flagOn(t)
+    const { out, asked, ran, error: ended } = await firstDrawing({ first: { status: 'failed', calls: [], error } })
+    assert.equal(ended, undefined)
+    assert.deepEqual(out.writes.map((write) => write.method), ['slates.applyOperations'])
+    assert.equal(ran, 2)
+    const said = JSON.stringify(asked[0])
+    assert.match(said, /A comparison is a table/)
+    assert.match(said, /Draw Compare three apartments side by side/)
+    assert.doesNotMatch(said, /never draw it as notes|Make an infographic: Compare/)
+  })
+}
+test('f: an agent that asks for the infographic again is sent back, not ended', async (t) => {
+  flagOn(t)
+  const again = { status: 'failed', calls: [{ method: 'infographics.create', ok: false, code: 'plan_unusable' }], error: REFUSED }
+  const { out, ran } = await firstDrawing({ first: { status: 'failed', calls: [], error: REFUSED }, then: [again, DREW] })
+  assert.equal(out?.writes.length, 1)
+  assert.equal(ran, 3)
+})
+test('f: a refusal of the day\'s allowance still ends the turn, and an infographic asked for by a person is never drawn as notes', async (t) => {
+  flagOn(t)
+  const used = await firstDrawing({ first: { status: 'failed', calls: [], error: { code: 'ai-today', status: 429, message: 'Used up.' } } })
+  assert.ok(used.error)
+  assert.equal(used.asked.length, 0)
+  const theirs = await firstDrawing({ instead: false, first: { status: 'failed', calls: [], error: REFUSED } })
+  assert.equal(theirs.error?.code, 'plan_unusable')
+  assert.equal(theirs.asked.length, 0)
+})

@@ -318,6 +318,7 @@ export const START_TALK_WORDS = Object.freeze({
   needsAccount: 'Make an account to talk it through with the agent.',
   building: 'Building your slate…',
   drawing: 'Drawing your slate…',
+  drawingWithout: 'Drawing your slate… I couldn’t make this part: {names}. Ask for it here once the drawing is there.',
   buildSave: 'Save your account to keep tailoring it.',
   // a proposed plan's own line (growth tick 48): the plan comes first and Build it is the next step; the agent's refining
   // question (plan.next) follows the card as optional, never as the turn's words (a question there read as a step to

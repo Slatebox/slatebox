@@ -498,7 +498,7 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
   // files: what is attached to the message, read (chat-files/prompt.mjs): data for the agent, and given as much as their words.
   // fromFile: a preview changed further whose own message had a file.
   // waiting: the preview that this message changes (waiting.mjs waitingOf): what is drafted takes its place, whole. was: its writes.
-  async function drafted({ principal, shareId, board, message, typed = null, history = [], useAI, id, model, selection = null, view = null, picture = false, design: settled = null, actions = null, files = null, fromFile = false, waiting = null, was = null, guest = async () => false }, draft) {
+  async function drafted({ principal, shareId, board, message, typed = null, history = [], useAI, id, model, selection = null, view = null, picture = false, design: settled = null, actions = null, files = null, fromFile = false, waiting = null, was = null, instead = false, guest = async () => false }, draft) {
     // What is made from a file opens only the addresses the person wrote, here and when it is kept, and its record keeps none of
     // its words: with a file in this message or in one that goes along (history), or from a plan the agent wrote after reading
     // one (start/interview-core.mjs).
@@ -535,6 +535,7 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
         picture,
         actions,
         files,
+        instead,
         waiting: parts ? { ...waiting, data: { ...waiting.data, parts } } : waiting,
         // the drawing a talk's plan asked for is in that plan's language (a design keeps the person's own words)
         language: settled ? '' : drawingLanguage(board, message),
