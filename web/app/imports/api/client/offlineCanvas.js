@@ -1345,7 +1345,7 @@ export function saveUnsaved(key, { getSlate: pageSlate, save, look, askGone = nu
   const use = (values) => whenFree(getSlate(), async (slate) => {
     const goes = drawnAs(slate, values, 'was')
     if (!goes.length) { tell('usedNone', []); return }
-    editsOf(key).takesOver(goes)
+    editsOf(key).takesOver(goes, slate.saveBase)
     await replaceInOwnStep(slate.v2 ?? slate, withValues(exportForSave(slate), goes), 'offline-changes')
     if (!stopped && Meteor.status().connected) await save().catch(error => failed(error)) // eslint-disable-line no-use-before-define
   })
@@ -1366,8 +1366,8 @@ export function saveUnsaved(key, { getSlate: pageSlate, save, look, askGone = nu
   const gone = (notes) => { const here = notesHere(); return notes.filter(({ options }) => options.xPos !== undefined && !here.has(options.id)) }
   const asTheyWere = (notes, done = () => {}, cannot = () => {}) => whenFree(getSlate(), async (slate) => {
     const [here, lost] = [notesHere(), gone(notes)]
-    const values = notes.filter(({ options }) => here.has(options.id)).map(({ options }) => ({ id: options.id, path: 'options.text', value: JSON.stringify(options.text) }))
-    editsOf(key).takesOver(values)
+    const values = notes.filter(({ options }) => here.has(options.id)).map(({ options }) => ({ id: options.id, path: 'options.text', value: JSON.stringify(options.text), was: propertiesOf(here.get(options.id))['options.text'] ?? 'null' }))
+    editsOf(key).takesOver(values, slate.saveBase)
     const page = withValues(exportForSave(slate), values)
     const back = new Set(lost.map(({ options }) => options.id))
     await replaceInOwnStep(slate.v2 ?? slate, { ...page, nodes: [...page.nodes, ...lost.map(note => withoutLinesTo(note, id => !here.has(id) && !back.has(id)))] }, 'offline-changes')

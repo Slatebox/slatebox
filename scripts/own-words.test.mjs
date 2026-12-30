@@ -155,3 +155,20 @@ for (const [name, start] of [['two people', ['ben', 'ana']], ['two people and a 
     assert.equal(asked, 3)
   })
 }
+
+// She writes before the server has answered his save, on a slow line to the room: her words come later than that answer, and he answers the
+// question at once, before his page has saved anything more.
+for (const press of [100, 300]) test(`words a person takes back at once stay (${press} ms after the other's came)`, async () => {
+  const { play } = await import('./undone-rounds-world.mjs')
+  let asked = 0
+  for (let seed = 1; seed <= 40 && asked < 3; seed += 1) {
+    const steps = [step(1, 'ana', 'slow line', { n: 300 }), step(1, 'ana', 'slow room', { n: 4000 }), step(1, 'ben', 'slow line', { n: 150 }), step(1, 'ben', 'slow room', { n: 5 }), step(9000, 'ben', 'writes', { id: 'b', to: 'his' }), step(100, 'ana', 'writes', { id: 'b', to: 'hers' }),
+      step(4000 + press, 'ben', 'takes it'), step(2000, 'ana', 'closes'), step(9000, 'ben', 'look')]
+    const out = await play({ seed, start: ['ben', 'ana'], steps }, { diary: true }) // eslint-disable-line no-await-in-loop
+    // (asked for his own words, and in time for the press)
+    if (!offered(out) || !out.told.find(({ user, what }) => user === 'ben' && what === 'replaced').more.mine || out.ends.ben['b text'] !== 'his') continue // eslint-disable-line no-continue
+    asked += 1
+    assert.deepEqual(Object.fromEntries(Object.entries(out.ends).map(([where, all]) => [where, all['b text']])), Object.fromEntries(Object.keys(out.ends).map((where) => [where, 'his'])), `seed ${seed}`)
+  }
+  assert.equal(asked, 3)
+})

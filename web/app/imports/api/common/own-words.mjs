@@ -356,13 +356,15 @@ export function followEdits() {
     /** Whether this person was the last to move this note, of all the page heard. */
     movedLast: (id) => movedByMe.has(id),
     /**
-     * This person takes over what a teammate changed (`values`: [{ id, path, value }], what it is from here): theirs. Where the save base
-     * has that value already, what the teammate made of it stays known, or a save would have nothing to say of it.
+     * This person takes over what a teammate changed (`values`: [{ id, path, value, was }], what it is from here, and what the page shows of it
+     * now): theirs. Where the save base (`base`) has that value already, what stood in between is noted, or a save would have nothing to say of
+     * it: a teammate's save may have put theirs on the slate since, and this page can't tell.
      */
-    takesOver(values) {
-      for (const { id, path, value } of values) {
-        const [theirs, , held] = state.drawn.get(id)?.get(path) ?? []
-        if (value === undefined || held !== value || theirs === value) state.drawn.get(id)?.delete(path)
+    takesOver(values, base) {
+      for (const { id, path, value, was } of values) {
+        const paths = state.drawn.get(id)
+        if (value !== undefined && was !== undefined && was !== value && base?.notes.get(id)?.[path] === value) state.drawn.set(id, (paths ?? new Map()).set(path, [was, Date.now(), value, nextStep(), [value], false, false, Date.now()]))
+        else paths?.delete(path)
         if (PLACE.includes(path)) movedByMe.add(id)
       }
     },

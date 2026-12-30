@@ -145,6 +145,7 @@ export const warm = async (n) => { const all = []; for (let i = 0; i < n; i += 1
 
 // ---- Meteor's connection: calls one after the other, sent again after a drop, answers lost with it
 const fault = (error, reason) => Object.assign(new Error(reason), { error, reason })
+const roomOf = (page) => page.slowRoom ?? page.slow
 function call(page, method, args) {
   return new Promise((resolve, reject) => { page.calls.push({ method, args: sent(args), resolve, reject, went: null }); send(page) })
 }
@@ -218,7 +219,7 @@ class Line {
   constructor(url, room, doc) {
     Object.assign(this, { doc, page: tab, listeners: {}, synced: false, awareness: new Awareness(doc), epoch: 0, up: false })
     this.page.line = this
-    doc.on('update', (update, origin) => { if (origin !== this && this.up) { const { epoch } = this; at(this.page.slow, () => { if (epoch === this.epoch && this.mayWrite) Y.applyUpdate(world.room, update, this) }, null) } })
+    doc.on('update', (update, origin) => { if (origin !== this && this.up) { const { epoch } = this; at(roomOf(this.page), () => { if (epoch === this.epoch && this.mayWrite) Y.applyUpdate(world.room, update, this) }, null) } })
     this.join()
   }
 
@@ -227,7 +228,7 @@ class Line {
   tell(name, value) { as(this.page, () => (this.listeners[name] ?? []).forEach(run => run(value))) }
 
   // (a tab that sleeps hears it all as it wakes)
-  hear(update) { if (!this.up) return; const { epoch } = this; at(this.page.slow, () => { if (epoch === this.epoch && !this.gone) Y.applyUpdate(this.doc, update, this) }, this.page) }
+  hear(update) { if (!this.up) return; const { epoch } = this; at(roomOf(this.page), () => { if (epoch === this.epoch && !this.gone) Y.applyUpdate(this.doc, update, this) }, this.page) }
 
   join() {
     if (this.gone || this.up || this.page.net !== 'on' || this.page.roomAway) return
@@ -236,11 +237,11 @@ class Line {
     const { epoch, page } = this
     this.mayWrite = world.rights[page.user]
     const role = this.mayWrite ? 'write' : 'read'
-    at(page.slow, () => {
+    at(roomOf(page), () => {
       if (epoch !== this.epoch || this.gone) return
       if (page.slate?.collab) page.slate.collab.role = role
       this.tell('status', { status: 'connected' })
-      at(page.slow, () => {
+      at(roomOf(page), () => {
         if (epoch !== this.epoch || this.gone) return
         if (this.mayWrite) Y.applyUpdate(world.room, Y.encodeStateAsUpdate(this.doc), this)
         Y.applyUpdate(this.doc, Y.encodeStateAsUpdate(world.room), this)
@@ -624,6 +625,8 @@ async function step(one) {
   if (what === 'room away') { page.roomAway = true; page.line?.drop(); return }
   if (what === 'room back') { page.roomAway = false; page.line?.join(); return }
   if (what === 'slow line') { page.slow = n; return }
+  // (only its line to the live room: what it saves is at the server at once)
+  if (what === 'slow room') { page.slowRoom = n; return }
   if (what === 'saves after') { page.saveAfter = n; return }
   // (an agent's change reaches a page by another road than the room's, and waits there for the one before it to be drawn)
   if (what === 'late runs') { page.runsLate = n; return }
