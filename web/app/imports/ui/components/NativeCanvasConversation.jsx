@@ -28,7 +28,7 @@ import {FileChip} from './MessageFiles'
 import useChatFiles,{joined} from './useChatFiles'
 import useNextWords from './useNextWords'
 import useAskTray from './useAskTray'
-import BeganTurns,{useBegan} from './start/BeganTurns'
+import BeganTurns,{OpenPoint,openAtOnce,openPoint,useBegan,withOpenPoint} from './start/BeganTurns'
 import CloseIcon from '@mui/icons-material/Close'
 import IconButton from '@mui/material/IconButton'
 import {TALK_KEPT,talkSent} from '../../api/common/talk-sent.mjs'
@@ -320,7 +320,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   // server's answer, and Slatebox's AI must not take them as its own.
   const aiHistory=()=>talkSent(history.filter(turn=>!turn.pending && !turn.failed && !turn.waiting && !turn.answers && !turn.either && turn.message)
     // files: a file went with it, so what it says may be from that file (the server opens no address it was not given: exec/addresses.mjs)
-    .map(({id,message,sent,reply,agent,added,files})=>({...(files?.length && {files:true}),message:sent ?? message,reply:(agent ? agentSummary(agent.name,added) : id===draft?.turn ? previewSaid(draft) : reply)})),{lost:history.length>=TALK_KEPT})
+    .map(({id,message,sent,reply,agent,added,files,quiet})=>({...(files?.length && {files:true}),message:sent ?? message,reply:(agent ? agentSummary(agent.name,added) : id===draft?.turn ? previewSaid(draft) : quiet ? withOpenPoint(reply,began) : reply)})),{lost:history.length>=TALK_KEPT})
   // An agent's own thread: the person's last messages to it and what landed (counts), for a follow-up's context.
   const agentHistory=name=>history.filter(turn=>!turn.pending && !turn.failed && turn.agent && sameAgentName(turn.agent.name,name)).slice(-3).map(({message,added})=>({message:message.slice(0,1200),...(addedOf(added) && {added:addedOf(added)})}))
   // A preview is made against the drawing as it was asked about. Once the drawing has moved on
@@ -1411,6 +1411,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       {/* A teacher's first slate (/teach): what to do with it is said here, never on a note. */}
       {!talk && board.options?.educatorStart && <ChatTurn who="slatebox">{educatorWords(board.options.educatorStart, { rooms: roomsHere() })}</ChatTurn>}
       <BeganTurns turns={began} />
+      {openAtOnce(began) && !history.some(turn=>turn.quiet) && <ChatTurn who="slatebox"><OpenPoint words={openAtOnce(began)} /></ChatTurn>}
       {/* Somebody else's device: what the slate was asked for, and nothing said here yet. */}
       {!talk && !draft && brief && <ChatTurn who="slatebox" after={(drawnEmpty ?? !(board.nodes||[]).length) &&
         agentPressHere({guest:Meteor.user()?.isAnonymous===true,metered:Meteor.settings.public?.metered===true}) &&
@@ -1472,7 +1473,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
               {/* The person's words back in the box, to say it another way (never lost to a failed turn). */}
               <Button size="small" data-turn-next="edit" disabled={Boolean(busy)} onClick={()=>{setText(turn.message);requestAnimationFrame(()=>input.current?.focus())}}>Edit request</Button>
             </Box>
-            : null}>{turn.reply}{turn.signIn && turn===last && <Box {...buttonsInSight()} sx={{mt:1}}><SignInToAsk shareId={shareId} words={text.trim() || turn.message} /></Box>}</ChatTurn>}
+            : null}>{turn.reply}{turn.quiet && turn.reply && !turn.failed && !turn.waiting && turn.reply!==PANE_WORDS.discarded && <OpenPoint words={openPoint(began)} />}{turn.signIn && turn===last && <Box {...buttonsInSight()} sx={{mt:1}}><SignInToAsk shareId={shareId} words={text.trim() || turn.message} /></Box>}</ChatTurn>}
       </Box>})}
       {/* Something made that no turn waits for (a press under a reply, designs still coming): said here. */}
       {working && !pending && <ChatWait as="li" words={doing}>{design.hold?.actions}</ChatWait>}

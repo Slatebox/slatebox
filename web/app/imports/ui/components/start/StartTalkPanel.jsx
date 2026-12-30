@@ -3,7 +3,7 @@ import { Link as RouterLink } from '../../router'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
-import { BOARD_KIND_LABELS, PLAN_NOW, START_LIMITS, START_TALK_LONG_MS, START_TALK_WORDS, START_WORDS, briefForBox, planTurnLines, wentWith } from '../../../api/common/start-interview.mjs'
+import { BOARD_KIND_LABELS, EXAMPLE_NOW, PLAN_NOW, START_LIMITS, START_TALK_LONG_MS, START_TALK_WORDS, START_WORDS, briefForBox, planTurnLines, wentWith } from '../../../api/common/start-interview.mjs'
 import ConversationPanel, { ConversationComposer } from '../ConversationPanel'
 import ChatTurn, { ChatWait, Told } from '../ChatTurn'
 import { Answers } from '../PreviewCard'
@@ -65,7 +65,7 @@ export default function StartTalkPanel({ shareId, startTalk, onClose, onBuilt })
   // sent (the talk is kept in this browser), a reload must NOT refill the box: that would hold the auto countdown and
   // let one Enter send the brief a second time. briefForBox decides from the turns already on record.
   const [text, setText] = useState(() => briefForBox({ brief, waits: Boolean(startTalk?.waits), turns: readTalk(shareId) }))
-  const { turns, plan, waiting, waitsFor, error, refusal, send, stop, again, stopped, build, auto, hold, reach, full } = useStartTalk({ shareId, brief: autoRun ? brief : '', onBuilt, typing: Boolean(text.trim()) })
+  const { turns, plan, waiting, waitsFor, error, refusal, send, stop, again, stopped, build, auto, going, hold, reach, full } = useStartTalk({ shareId, brief: autoRun ? brief : '', onBuilt, typing: Boolean(text.trim()) })
   // typing holds what the talk would do by itself: their words go first
   const type = (value) => { if (String(value).trim()) hold(); setText(value) }
   const input = useRef(null)
@@ -85,6 +85,9 @@ export default function StartTalkPanel({ shareId, startTalk, onClose, onBuilt })
     if (waiting) nextWords.hold(words, batch)
     else said(words, batch, typed)
   }
+  // a question that waits: the box is theirs to answer in (not on a phone, where the keyboard would cover the question)
+  const asks = !waiting && turns.at(-1)?.waits === true ? turns.at(-1).id : null
+  useEffect(() => { if (asks && matchMedia('(pointer: fine)').matches) input.current?.focus({ preventScroll: true }) }, [asks])
   const outOfTurns = Boolean(refusal) && !plan
   const [long, setLong] = useState(false)
   useEffect(() => {
@@ -120,11 +123,13 @@ export default function StartTalkPanel({ shareId, startTalk, onClose, onBuilt })
             <ChatTurn key={turn.id} who="slatebox" {...(index === lastAsk && reach)} after={(
               <>
                 {(chips.length > 0 || (index === lastAsk && !plan)) && !waiting && !stopped && <Answers inSight items={[...chips.map((chip) => ({ label: chip, 'data-start-talk-chip': chip, onClick: () => submit(chip) })),
+                  ...(turn.waits && !chips.includes(START_TALK_WORDS.guessSkip) ? [{ label: START_TALK_WORDS.example, 'data-start-talk-example': '', onClick: () => send(EXAMPLE_NOW, { planNow: true }) }] : []),
                   ...(plan ? [] : [{ label: 'Make the plan now', 'data-start-talk-plan-now': '', onClick: () => send(PLAN_NOW, { planNow: true }) }])]} />}
                 {turn.plan && index === lastPlan && <PlanCard plan={turn.plan} busy={waiting === 'build'} onBuild={() => build()}
                   onChange={() => { hold(); setText(CHANGE); requestAnimationFrame(() => input.current?.focus()) }} />}
                 {auto && index === lastAsk && <AutoLine auto={auto} onHold={hold} />}
-                {lines?.refine && index === lastPlan && <Typography variant="body2" color="text.secondary" data-start-talk-refine="" sx={{ mt: .75, overflowWrap: 'anywhere' }}>{lines.refine}</Typography>}
+                {/* (while it builds itself nothing is asked: the open point is said once the drawing is there, OpenPoint in BeganTurns.jsx) */}
+                {lines?.refine && index === lastPlan && !going && waiting !== 'build' && <Typography variant="body2" color="text.secondary" data-start-talk-refine="" sx={{ mt: .75, overflowWrap: 'anywhere' }}>{lines.refine}</Typography>}
               </>
             )}>{lines ? lines.lead : turn.content}</ChatTurn>
           )

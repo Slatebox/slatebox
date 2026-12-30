@@ -89,6 +89,11 @@ export const DEFAULT_TILE_ICON = 'plan'
 export const START_OPENING = 'What do you want Slatebox to make? A board for your fantasy football league, your team’s launch calendar, a weekly review: anything.'
 
 export const ASK_TOOL_NAME = 'ask'
+/**
+ * What a question on a new slate may be asked for: the thing itself is not here. Such a question waits for its answer, for
+ * as long as it takes. Anything else is no reason to ask: the drawing is made at once, with what was taken said after it.
+ */
+export const ASK_FOR = Object.freeze(['the text or file', 'the list or its parts', 'the numbers', 'which one they mean', 'which site', 'what they want made'])
 export const PLAN_TOOL_NAME = 'propose_plan'
 
 export class StartError extends Error {
@@ -239,7 +244,7 @@ export function readStartTurn({ toolCall = null, text = '' } = {}, { planOnly = 
   if (!said(question, START_LIMITS.question)) throw new StartError('invalid-answer', `Ask one short question of up to ${START_LIMITS.question} characters.`)
   if (questionCount(question) > 1) throw new StartError('invalid-answer', 'Ask one question at a time, not two.')
   const suggestions = slateMode ? readSuggestions(args?.suggestions) : []
-  return { kind: 'ask', question, ...(suggestions.length && { suggestions }) }
+  return { kind: 'ask', question, ...(suggestions.length && { suggestions }), ...(slateMode && ASK_FOR.includes(args?.missing) && { missing: args.missing }) }
 }
 
 /**
@@ -350,6 +355,8 @@ export const START_TALK_WORDS = Object.freeze({
   autoBuild: 'Building it in {n}s. Type to change it first.',
   autoWent: 'I went with {what}. Change it any time.',
   autoHold: 'Not yet',
+  // under a question that waits for something of theirs (the email, the list, the numbers): the way on without it
+  example: 'Just draw an example',
   full: 'That is all I need to ask. Build it, and go on from there.',
 })
 
@@ -361,8 +368,20 @@ export const START_TALK_AUTO = Object.freeze({ askSeconds: 20, buildSeconds: 4 }
 export const AUTO_GO = 'Go ahead with what I said so far.'
 /** What the "make the plan now" button says for them (StartTalkPanel.jsx). */
 export const PLAN_NOW = 'That is enough. Make the plan.'
+/** What "Just draw an example" says for them, under a question that waits for something they do not have at hand. */
+export const EXAMPLE_NOW = 'Just draw an example.'
 /** Words the page sent for the person: they mean go on, and are never part of what they asked for. */
-export const isGoOn = (text) => [AUTO_GO, PLAN_NOW].includes(String(text ?? '').trim())
+export const isGoOn = (text) => [AUTO_GO, PLAN_NOW, EXAMPLE_NOW].includes(String(text ?? '').trim())
+
+// "Example" as a title may say it, in the languages people write in here.
+const SAYS_EXAMPLE = /ex[ae]mpl|beispiel|ejempl|esempi|voorbeeld|przykład|příklad|példa|exempel|eksempel|esimerk|örnek|пример|приклад|παράδειγμα|उदाहरण|مثال|דוגמ|例|サンプル|示例|范例|예시|예제|ví dụ|contoh/iu
+/** What a drawing made as an example is told, after its own brief: it says so on the slate. */
+export const EXAMPLE_NOTE = 'This is an example, not their own material: its heading says that it is an example, in the language of this brief, and the names and numbers in it are made up.'
+/** Whether a plan says by its title that it is an example. */
+export const saysExample = (plan) => SAYS_EXAMPLE.test(String(plan?.title ?? ''))
+/** The plan with every drawing's brief told that it is an example (a design keeps its words: it leaves a blank for what is not known). */
+export const asExample = (plan) => ({ ...plan, boards: plan.boards.map((board) => (board.kind === 'slate' && !board.design
+  ? { ...board, brief: `${board.brief.slice(0, START_LIMITS.brief - EXAMPLE_NOTE.length - 1).trim()} ${EXAMPLE_NOTE}` } : board)) })
 
 /**
  * The words a #brief slate that WAITS shows in the composer for one click — but only before the talk has begun. Once the
@@ -379,6 +398,7 @@ export const briefForBox = ({ brief = '', waits = false, turns = [] } = {}) =>
  * What the start conversation does next on its own (growth tick 61), or null: { kind: 'plan' | 'build', turnId, seconds }.
  * - A question (the latest turn is the agent's, with no plan) that nobody answers: the plan is asked for after
  *   askSeconds, once per talk (never after an earlier wait ran out), and never once the person reached for a question (touched).
+ * - A question that waits (turn.waits: the thing itself is missing, every question on a new slate): never. Asked is asked.
  * - A plan nobody has built yet: Build it after buildSeconds, at once when the plan came from a wait that ran out
  *   (the person already saw one countdown).
  * Never while a turn or a build is under way, after an error or a refusal (no retries that spend turns), once built,
@@ -397,7 +417,7 @@ export function talkAutoStep({ turns = [], waiting = null, error = null, refusal
   // nothing of theirs to go ahead with yet: the start page's own opening question waits for their first answer
   if (!spoken.some((turn) => turn.role === 'user')) return null
   if (last.plan) return { kind: 'build', turnId: last.id, seconds: spoken.at(-2)?.auto === true ? 0 : START_TALK_AUTO.buildSeconds }
-  if (touched || spoken.some((turn) => turn.auto === true)) return null
+  if (last.waits === true || touched || spoken.some((turn) => turn.auto === true)) return null
   return { kind: 'plan', turnId: last.id, seconds: START_TALK_AUTO.askSeconds }
 }
 

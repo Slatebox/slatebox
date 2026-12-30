@@ -3,11 +3,20 @@ import Box from '@mui/material/Box'
 import ChatTurn from '../ChatTurn'
 import { FileChip } from '../MessageFiles'
 import { readTalk } from './keptTalk.mjs'
+import { DRAWING_KINDS } from '../../../api/common/start-interview.mjs'
 
 /** The first turns of the talk on a slate opened from someone's own words: what they said and what was asked, as it was said. None on another device. */
 export function useBegan(shareId) {
   return useState(() => readTalk(shareId).filter((turn) => turn.role !== 'status' && !turn.auto))[0]
 }
+
+/** What the agent settled for them when it planned ("I took customers and the owner as users. Change it?"): said once the thing is there. */
+export const openPoint = (turns) => turns.findLast((turn) => turn.plan)?.plan.next || ''
+/** The same for a plan without a drawing, whose boards are there already. */
+export const openAtOnce = (turns) => (turns.findLast((turn) => turn.plan)?.plan.boards?.some(({ kind }) => DRAWING_KINDS.includes(kind)) ? '' : openPoint(turns))
+/** The reply to the plan's own drawing as the agent hears it later: with the open point said under it, so "only the customers" has its question. */
+export const withOpenPoint = (reply, turns) => [reply, openPoint(turns)].filter(Boolean).join(' ')
+export const OpenPoint = ({ words }) => (words ? <Box component="span" data-open-point="" sx={{ display: 'block', mt: .5 }}>{words}</Box> : null)
 
 /** Those turns, in the one list of the conversation. A plan that was built is one line that opens to the plan. */
 export default function BeganTurns({ turns }) {

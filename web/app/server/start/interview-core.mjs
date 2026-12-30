@@ -22,8 +22,9 @@ import { toolLines } from '../../imports/api/common/interview.mjs'
 import { personalizationOn } from '../../imports/api/common/personal-facts.mjs'
 import { keywordPlan } from '../../imports/api/common/first-slate.mjs'
 import {
-  ASK_TOOL_NAME, BOARD_KINDS, PLAN_TOOL_NAME, SLATE_BOARD_KINDS, slateBoardKinds, START_LIMITS, START_OPENING, START_TALK_WORDS, START_WORDS, StartError, TILE_ICON_IDS, checkStartHistory, iconLines, isGoOn, mustPlan, readStartTurn, talkWords,
+  ASK_FOR, ASK_TOOL_NAME, EXAMPLE_NOW, asExample, saysExample, BOARD_KINDS, PLAN_TOOL_NAME, SLATE_BOARD_KINDS, slateBoardKinds, START_LIMITS, START_OPENING, START_TALK_WORDS, START_WORDS, StartError, TILE_ICON_IDS, checkStartHistory, iconLines, isGoOn, mustPlan, readStartTurn, talkWords,
 } from '../../imports/api/common/start-interview.mjs'
+import { pointsAtMissing } from './missing.mjs'
 import { infographicsHere } from '../../imports/api/common/infographics/flag.mjs'
 import { designHere } from '../../imports/api/common/design/flag.mjs'
 import { DESIGN_LABELS, designNamed, designOf, designRoom, opensDesign, plainDesign } from '../../imports/api/common/design/request.mjs'
@@ -83,9 +84,10 @@ export const PLAN_PARAMETERS = Object.freeze({
 export const TALK_ASK_PARAMETERS = Object.freeze({
   type: 'object',
   additionalProperties: false,
-  required: ['question'],
+  required: ['question', 'missing'],
   properties: {
     question: { type: 'string', minLength: 1, maxLength: START_LIMITS.question },
+    missing: { type: 'string', enum: [...ASK_FOR, 'nothing'], description: 'What is not here and cannot be left out. Not who it is for, nor a detail you can settle: that is nothing, and then you do not ask.' },
     suggestions: { type: 'array', maxItems: START_LIMITS.suggestions, items: { type: 'string', minLength: 1, maxLength: START_LIMITS.suggestion } },
   },
 })
@@ -174,6 +176,13 @@ export function talkRequest({ site = '', siteNote = '', guesses = [], history = 
   const tail = planOnly ? text('start.talk.plan', { maxBoards: START_LIMITS.talkBoards, infographics: infographicsHere() }) : first ? text('start.interview.first') : ''
   // sites found for a name in their words: the first turn asks which one (ask only); a plan comes after a site is read
   const guessing = !planOnly && Array.isArray(guesses) && guesses.length > 0
+  // whether their own words point at something that is not here (missing.mjs): the server's say beside the agent's
+  const lacks = pointsAtMissing([...history, { role: 'user', content: message }], { files: Boolean(files) })
+  // asked for an example, or for the plan while the thing is missing: its title says so. This, a question about something that
+  // is not missing, and a plan for something that is, are sent back once, never twice: what comes then stands.
+  const example = madeAsExample(message, planNow && lacks)
+  let sentBack = false
+  const once = (words) => { if (!sentBack) { sentBack = true; throw new StartError('invalid-answer', words) } }
   return {
     feature: 'start.interview',
     sdkChat: true,
@@ -184,11 +193,15 @@ export function talkRequest({ site = '', siteNote = '', guesses = [], history = 
     ],
     functions: planOnly ? [plan] : guessing ? [ask] : [ask, plan],
     ...(planOnly ? { function_call: { name: plan.name } } : guessing ? { function_call: { name: ask.name } } : { allowPlainText: true }),
-    maxResponseValidationRetries: 1,
+    // (one more than elsewhere: a turn sent back for asking or planning too soon still has its one try to be put right)
+    maxResponseValidationRetries: 2,
     validateResponse: ({ message: answer, toolCall }) => {
       try {
         const turn = readStartTurn({ toolCall, text: textOf(answer) }, { planOnly, slateMode: true })
         if (guessing && turn.kind !== 'ask') throw new StartError('invalid-answer', `Call ${ASK_TOOL_NAME} and ask which site they mean.`)
+        if (turn.kind === 'ask' && !guessing && !(turn.missing && lacks)) once(`They gave enough to draw. Unless the thing itself is really not here, call ${PLAN_TOOL_NAME} now and put what you took in next.`)
+        if (turn.kind === 'plan' && !planOnly && lacks) once(`Their words point at something that is not here. Do not make it up: call ${ASK_TOOL_NAME} for exactly that. Only if you did not make up any of it, send the plan again.`)
+        if (turn.kind === 'plan' && example && !designOfPlan(turn.plan) && !saysExample(turn.plan)) once('Say in the title, in their language, that this is an example.')
         const misfit = turn.kind === 'plan' && !designOfPlan(turn.plan) ? planKindProblem(turn.plan, named) : null
         if (misfit) throw new StartError('invalid-answer', misfit)
         return null
@@ -229,6 +242,9 @@ const QUESTION = /[?？؟]\s*$|^\s*(?:how|what|why|when|where|who|which|is|are|d
 // The kind a talk names (a mind map, a kanban), for a plan that is no design. A first message that was plainly a design named
 // that design and nothing else.
 const kindAsked = (turns) => namedKindOf(designHere() ? turns.filter((turn) => !plainDesign(turn.content)) : turns)
+
+// A plan is an example when they pressed for one, or asked for the plan while what it is about is still not here.
+const madeAsExample = (message, lacking) => String(message ?? '').trim() === EXAMPLE_NOW || lacking
 
 /** The status line the server writes for a site it read, or could not (never the model's words). */
 export function siteStatusLine(digest) {
@@ -355,7 +371,7 @@ export function createStartInterview(deps) {
    * Slate mode: the conversation on a new slate (input.shareId), opened by firstSlate.open. Write access to the slate
    * instead of room for a tile; the sites the person named are read (deps.siteReader) before the model is asked; the
    * plan is kept on the slate (deps.talk.savePlan), never taken back from the browser.
-   * → { reply, suggestions?, siteStatus } | { plan, siteStatus }
+   * → { reply, waits?: true, suggestions?, siteStatus } | { plan, siteStatus }
    */
   async function talkTurn(principal, input) {
     const message = input?.message
@@ -402,7 +418,7 @@ export function createStartInterview(deps) {
     if (!release) throw new StartError('busy', START_WORDS.busy, 409)
     const siteStatus = []
     const sites = []
-    let told = {}
+    let told = {}, guessed = false
     try {
       if (rows.length) await deps.talk.readsFiles(user, input.shareId)
       // (a file they sent says what it is about)
@@ -422,6 +438,7 @@ export function createStartInterview(deps) {
           if (names.length) {
             const found = await deps.siteReader.guess(names, { userId: user._id, guest: Boolean(user.isAnonymous), address: principal?.address ?? null }, words)
             guesses = found?.sites || []
+            guessed = guesses.length > 0
             sites.push({ guessed: names, found: guesses.map((site) => site.host), capped: Boolean(found?.capped) })
           }
         }
@@ -468,7 +485,9 @@ export function createStartInterview(deps) {
         if (rows.length || !theirs.length || !asksForSomething(theirs.at(-1))) throw new StartError('reply-unavailable', turn.words, 409)
         return await keepPlan(wordsPlan(theirs), theirs.join('\n').slice(0, START_LIMITS.summary), { fromWords: true })
       }
-      if (turn.kind === 'ask') return { reply: turn.question, ...(turn.suggestions && { suggestions: turn.suggestions }), siteStatus, ...told }
+      // a question waits for good only for the site they mean, or when the agent AND their own words say that something is not
+      // here (missing.mjs). Any other keeps the old way on: the page goes ahead by itself after a while.
+      if (turn.kind === 'ask') return { reply: turn.question, ...((guessed || (turn.missing && pointsAtMissing(turns, { files: rows.length > 0 }))) && { waits: true }), ...(turn.suggestions && { suggestions: turn.suggestions }), siteStatus, ...told }
       const design = designOfPlan(turn.plan)
       // a design keeps their words; what the agent learned on a site they named goes under them
       const read = design && sites.find((site) => site.ok)
@@ -480,7 +499,8 @@ export function createStartInterview(deps) {
       const named = kindAsked(turns)
       const said = [...turns].reverse().find((t) => t.role === 'user' && namedKindOf([t]))?.content ?? words
       const { plan } = fitPlanToKind(turn.plan, named, said)
-      return await keepPlan({ ...plan, boards: plan.boards.map(({ design: _none, ...board }) => board) }, turn.summary)
+      const kept = { ...plan, boards: plan.boards.map(({ design: _none, ...board }) => board) }
+      return await keepPlan(madeAsExample(words, planNow && pointsAtMissing(turns, { files: rows.length > 0 })) ? asExample(kept) : kept, turn.summary)
     } finally {
       await release()
     }
@@ -492,7 +512,7 @@ export function createStartInterview(deps) {
       // from the file stays in it as words, never as one to open
       const plan = await deps.talk.fromFiles?.(user, input.shareId) ? onlyTheirAddresses(made, addressesWritten(turns.filter((turn) => turn.role === 'user').map((turn) => turn.content).join('\n'))) : made
       const long = plan.boards.find((board) => board.brief === null)
-      if (long) return { reply: talkWords('designLong', { kind: long.design[0], max: designRoom(designOf(long.design)).toLocaleString('en-US') }), siteStatus, ...told }
+      if (long) return { reply: talkWords('designLong', { kind: long.design[0], max: designRoom(designOf(long.design)).toLocaleString('en-US') }), waits: true, siteStatus, ...told }
       await deps.talk.savePlan(user, input.shareId, { plan, summary, turns: history.filter((t) => t.role === 'user').length + 1 })
       return { plan: fromWords ? { ...plan, fromWords } : plan, siteStatus, ...told }
     }

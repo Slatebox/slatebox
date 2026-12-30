@@ -8,7 +8,7 @@ import { talkAutoStep } from '../../../api/common/start-interview.mjs'
 // go(step) does the step: { kind: 'plan' | 'build', turnId, seconds }.
 // A question also stops for good, for the rest of the talk, once the person touches it, points at it or brings the keyboard
 // to it: `reach` is put on the question and on the box they answer in. The page focusing the box itself does not count.
-// Returns { auto: { kind, left } | null, hold, reach }.
+// Returns { auto: { kind, left } | null, going, hold, reach } (going: something is about to happen by itself, from the first moment).
 export default function useTalkAuto({ turns, waiting = null, error = null, refusal = null, built = false, typing = false, go }) {
   // the turn the person held (Not yet, Change something, typing): it waits for them
   const [held, setHeld] = useState(null)
@@ -45,5 +45,5 @@ export default function useTalkAuto({ turns, waiting = null, error = null, refus
       onFocus: (event) => { if (event.target.closest?.('button, a')) touch() },
     }
   }, [])
-  return { auto, hold, reach }
+  return { auto, going: Boolean(step), hold, reach }
 }

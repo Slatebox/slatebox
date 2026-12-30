@@ -83,7 +83,7 @@ test('suggested answers: four short lines at most, nothing sensitive, no markup'
     { kind: 'ask', question: 'Is this the K12 at k12.io?', suggestions: ['k12.io', 'k12.com'] })
   // the tile talk keeps its shape
   assert.deepEqual(readStartTurn(call({ question: 'How many teams?', suggestions: ['8'] })), { kind: 'ask', question: 'How many teams?' })
-  assert.deepEqual(Object.keys(talkTools(() => 'x').ask.parameters.properties), ['question', 'suggestions'])
+  assert.deepEqual(Object.keys(talkTools(() => 'x').ask.parameters.properties), ['question', 'missing', 'suggestions'])
   assert.deepEqual(talkTools(() => 'x').plan.parameters.properties.boards.items.properties.kind.enum, ['component', 'grid', 'slate', 'infographic'])
 })
 
