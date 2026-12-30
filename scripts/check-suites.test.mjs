@@ -17,6 +17,8 @@
 // 7. every node test line imports only the known starters, names its test files after --test, and no file twice;
 // 8. a root suite without enterprise-resolve reaches, through the files of scripts/, only packages a clean root has
 //    (2026-12-28: a reader of PDFs asked for the app's pdf-lib; linked packages hid it until the release machine ran it).
+// 9. a root suite whose files reach one of the app's root paths ('/server/...') loads enterprise-resolve, or the file never loads
+//    (2026-12-30: whole-requests.test.mjs ran no case by its suite's line; by hand everybody had given it the resolver).
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { existsSync, globSync, readFileSync } from 'node:fs'
@@ -172,6 +174,37 @@ test('the root suites ask only for packages a clean root has', () => {
     }
   assert.ok(files > 500, `only ${files} files looked at`)
   assert.deepEqual([...lacking].sort(), [], "ask web/app for its packages: createRequire(new URL('../web/app/package.json', import.meta.url))('…')")
+})
+
+/** The first of the app's root paths ('/server/...') that `file` reaches by its imports, as 'path in file', or null. An import(…) isn't counted. */
+export function rootPathReached(file, read, seen = new Map()) {
+  if (seen.has(file)) return seen.get(file)
+  seen.set(file, null)
+  for (const { moduleSpecifier } of ts.createSourceFile(file, read(file) ?? '', ts.ScriptTarget.Latest, false, ts.ScriptKind.JS).statements) {
+    const name = moduleSpecifier?.text
+    const found = !name ? null : /^\/(server|imports|client)\//.test(name) ? `${name} in ${file}` : name.startsWith('.') ? rootPathReached(join(dirname(file), name), read, seen) : null
+    if (found) {
+      seen.set(file, found)
+      return found
+    }
+  }
+  return null
+}
+
+test('a root suite that reaches the app\'s root paths loads the resolver for them', () => {
+  const read = (file) => (/\.(c|m)?js$/.test(file) && existsSync(join(root, file)) ? readFileSync(join(root, file), 'utf8') : null)
+  const seen = new Map(), lacking = []
+  for (const suite of suites.filter((one) => !one.name.startsWith('web/app ')))
+    for (const step of suite.steps) {
+      if (step.cwd !== root || !/^node\s/.test(step.text) || !/\s--test(\s|$)/.test(step.text) || step.text.includes('enterprise-resolve.mjs')) continue
+      for (const file of namedFiles(step.text).flatMap((token) => globSync(token, { cwd: root }))) {
+        const found = rootPathReached(file, read, seen)
+        if (found) lacking.push(`${suite.name}: ${file} reaches ${found}`)
+      }
+    }
+  assert.deepEqual(lacking, [], 'add --import ./scripts/enterprise-resolve.mjs to that suite: without it the file fails to load and runs no case')
+  const files = { 'a.mjs': "import './b.mjs'\n", 'b.mjs': "import { x } from '/server/x.mjs'\n", 'c.mjs': "const y = () => import('/server/x.mjs')\n" }
+  assert.deepEqual(['a.mjs', 'c.mjs'].map((file) => rootPathReached(file, (one) => files[one])), ['/server/x.mjs in b.mjs', null])
 })
 
 // A package test file that loads the app's server modules, and the bare slateboxjs imports in it.
