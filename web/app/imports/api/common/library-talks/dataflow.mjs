@@ -59,8 +59,8 @@ export function dataflow() {
   w.path('one-a', poly(rect(3560, 600, 1240, 330)), { fill: MINT, t: 30, as: 'the answer', text: 'Names, emails,\nbookings', size: 112, weight: 700, color: DARK })
   pointer(w, 'one-noor', 4560, 850, 'Noor', CORAL, 60, 3)
   // what to say to your own agent
-  w.path('try', poly(rect(5400, 100, 1560, 670)), { fill: DEEP, border: 6, line: SUN, t: 18, as: 'what to ask' })
-  w.text('try-t', 5470, 160, 1420, 600, '“Draw where our data\ngoes, from our code.\nMark what you\ncan’t see.”', { size: 118, weight: 700, color: SUN, ax: 'left', b: 19 })
+  w.path('try', poly(rect(5400, 100, 1560, 740)), { fill: DEEP, border: 6, line: SUN, t: 18, as: 'what to ask' })
+  w.text('try-t', 5470, 165, 1420, 610, '“Draw where our data\ngoes, from our code.\nMark what you\ncan’t see.”', { size: 118, weight: 700, color: SUN, ax: 'left', b: 19 })
 
   const P = { mail: ['mail*'], old: ['old-*'], base: ['floor*', 'line-*', 'part-*'], ask: ['ask-*'], told: ['told-*'], out: ['wall-*', 'out-*', 'way-*'], agent: ['agent-*'], noor: ['noor-*'], one: ['one*'], tries: ['try*'] }
   const only = (...keep) => ({ hide: Object.entries(P).filter(([k]) => !keep.includes(k)).flatMap(([, g]) => g) })

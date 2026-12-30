@@ -19,6 +19,8 @@ import { ownHome } from './ownhome.mjs'
 import { placed } from './placed.mjs'
 import { route } from './route.mjs'
 import { speaker } from './speaker.mjs'
+import { invoice } from './invoice.mjs'
+import { saturday } from './saturday.mjs'
 import { station } from './station.mjs'
 import { trials } from './trials.mjs'
 import { three } from './three.mjs'
@@ -58,6 +60,8 @@ export const LIBRARY_TALKS = Object.freeze([
     source('Letters no font of ours holds (32 files)', 'Slatebox', 'https://github.com/Slatebox/slatebox/commit/cd5fd3239b'),
   ]),
   entry(dataflow, 'where-does-our-data-go', ['architecture', 'agents', 'data flow', '3d'], 'A customer asks where their data goes. An agent draws six parts and seven connections from the code, the slate marks eleven things code can’t show, and the people who know fill them in. The parts and the questions are what Slatebox really draws and asks for such a project; the company, Noor and the customer are made up. Open a copy and ask your agent to draw yours.'),
+  entry(invoice, 'same-invoice-twice', ['agents', 'planning', 'engineering', '3d'], 'An invoice run crashed, started again, and 1,140 customers got the same invoice twice. An agent draws its repair before it touches the code and asks the one thing it can’t know: hold an invoice that may have gone out? Late is fine, twice is not, says Mara, and that is what it builds. The shop, Mara and the customers are made up; the test with 49 crashes is real. Open a copy and have your own agent draw its repair on it.'),
+  entry(saturday, 'one-door-sticks', ['event', 'floor plan', 'accessibility', '3d'], 'The plan of a repair fair is a long email. An agent draws it as the hall, and the person who knows the hall says what no email says: one door sticks. The queue would stand on the wheelchair route, so she turns it; the agent counts five tables on one power box and shares them out. The fair, Ines and every number are made up. Open a copy and put your own event on it.'),
   entry(three, 'three-agents-one-slate', ['agents', 'planning', 'team', '3d'], 'How three agents stop undoing each other: each draws its part on one slate, a person moves one border and says who goes first. The slate shows every agent as a named pointer and turns away an edit of a note that has changed since the agent read it; it holds no agent to its part. The shop and Priya are made up. Open a copy and put your own agents on it.'),
 ])
 /**
@@ -79,7 +83,7 @@ export const SHOWCASE_TALKS = Object.freeze([
   entry(() => placed(trials()), 'trial-research', ['research', 'survey', 'product', '3d'], 'A research readout: 212 survey answers lie about, are sorted, and stand up in three piles as tall as their counts, each with a quote. Use it to turn your own interview notes into a story. An illustrative example: the company, the people and every number in it are made up.'),
 ])
 /** Talks not shown to everyone yet: on previews only. */
-export const HELD_TALKS = Object.freeze(new Set(['can-i-merge-this', 'three-agents-one-slate', 'where-does-our-data-go']))
+export const HELD_TALKS = Object.freeze(new Set(['can-i-merge-this', 'three-agents-one-slate', 'where-does-our-data-go', 'one-door-sticks', 'same-invoice-twice']))
 
 /** The talks a server seeds: none where 3D is off; all of them on a preview, the ones nobody holds elsewhere. */
 export const seededTalks = (env, on = solidsHere()) => (on ? LIBRARY_TALKS.filter(({ slug }) => PREVIEW_ENVS.has(env) || !HELD_TALKS.has(slug)) : [])

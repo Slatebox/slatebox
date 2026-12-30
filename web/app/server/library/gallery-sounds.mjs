@@ -23,6 +23,8 @@ export const GALLERY_SOUNDS = Object.freeze({
   'can-i-merge-this': row('maps', 'first-light', 'paper'),
   'three-agents-one-slate': row('kitchen', 'morning-walk', 'wood'),
   'where-does-our-data-go': row('focus', 'low-tide', 'paper'),
+  'one-door-sticks': row('play', 'paper-lanterns', 'wood'),
+  'same-invoice-twice': row('confident', 'morning-wire', 'paper'),
   // the briefs
   'brief-earth-flybys-2026-12-27': row('cosmic', 'long-orbit', 'air'),
   'brief-earth-flybys-2026-12-21': row('cosmic', 'long-orbit', 'air'),
