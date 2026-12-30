@@ -63,5 +63,6 @@ test('no polling: the panel reads the atom; Canvas sets it again for a collabora
   assert.doesNotMatch(panel, /setInterval|setTimeout/)
   assert.match(readFileSync(new URL('../web/app/imports/ui/components/slate/SlateSettings.jsx', import.meta.url), 'utf8'), /<IconCredits slate=\{slate\} \/>/)
   const canvas = readFileSync(new URL('../web/app/imports/ui/pages/Canvas.jsx', import.meta.url), 'utf8')
-  assert.match(canvas, /if \(slate\.current && \/\^onNodes\?\(Added\|Deleted\|ImageChanged\)\$\/\.test\(String\(pkg\?\.type \?\? ''\)\)\) contextuallySetSlate\(slate\.current\)/)
+  assert.match(canvas, /drawTheirs\.current\(\/\^onNodes\?\(Added\|Deleted\|ImageChanged\)\$\/\.test\(String\(pkg\?\.type \?\? ''\)\)\)/)
+  assert.match(canvas, /drawTheirs\.current \?\?= gathered\(\(panels\) => \{\n\s*setBarTick\(\(t\) => t \+ 1\)\n\s*if \(panels && slate\.current\) contextuallySetSlate\(slate\.current\)\n/)
 })
