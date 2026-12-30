@@ -384,7 +384,7 @@ export async function applyToCanvas(principal, input, { deps, mode, now, idempot
   // An infographic's record (its facts, the person's approvals, the hero count) is written by the infographics
   // actions (recordWrite), a person's Keep of what they held (attribution.kept) or an undo; an agent's own
   // update_slate never writes it (it could approve its own numbers or reset the hero count).
-  if (principal.kind === 'agent' && !recordWrite && !attribution?.kept && !stepOf && (plan?.operations || []).some((op) => op?.kind === 'update_slate' && op.changes && Object.hasOwn(op.changes, 'infographic')))
+  if (principal.kind === 'agent' && !recordWrite && !attribution?.kept && !attribution?.undo && !stepOf && (plan?.operations || []).some((op) => op?.kind === 'update_slate' && op.changes && Object.hasOwn(op.changes, 'infographic')))
     throw problem(403, 'infographic_record', 'An infographic changes through infographics.update (update_infographic), not update_slate.')
   // (what was stored or suggested while 3D or the studio was on still goes back, or lands, with it off)
   if (!attribution && !stepOf) refuseWhileOff(plan)
@@ -555,8 +555,9 @@ export async function suggestToCanvas(principal, input, ctx, who) {
   // that still waits): null when the plan sets none, or sets what is there already.
   const wanted = settingOps.length ? space3dOf(applied.slate) : null
   const space3d = settingOps.length ? fieldsDiff(space3dOf(slate), wanted) : undefined
+  // input.front: the notes this plan brings in front of everything, done when a person keeps it (server callers only)
   // input.asked: what a server caller was asked for, so the same request finds what already waits (designs.start)
-  const { action, changedEarlier, heldSize } = await store.suggest(principal, slate, { base, after: applied.slate, message, identity: who, settings, space3d, asked: input.asked })
+  const { action, changedEarlier, heldSize } = await store.suggest(principal, slate, { base, after: applied.slate, message, identity: who, settings, front: input.front?.length ? input.front : null, space3d, asked: input.asked })
   // Shown only to the person who asked (action.onlyFor): its pointer, which every screen draws, says
   // neither the answer's words nor where its ghosts are.
   const onlyAsker = Boolean(action?.onlyFor)

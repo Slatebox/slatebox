@@ -7,7 +7,7 @@
 // "Agent-drawn image" label (hidden in Present) and an optional credit line ("Image made by <model>") are notes of
 // their own beside it. Pure: the caller makes and stores the picture.
 import { HERO_SHARE } from '../../imports/api/common/infographics/compile.mjs'
-import { boxOfNote, ownNotes } from '../../imports/api/common/infographics/model.mjs'
+import { boxOfNote, ownNotes, recordView } from '../../imports/api/common/infographics/model.mjs'
 import { promptText } from '../ai-control/prompts/index.mjs'
 
 export const HERO_LABEL = 'Agent-drawn image'
@@ -68,7 +68,7 @@ function emptyStrip(page, notes, margin) {
  * Where the hero goes: where the page has its hero section now (its own, or the drawing the compiler gave it), else a strip of
  * the page that is empty. A page with neither grows by a strip at its top, above the heading, so that nothing on it is covered
  * or moved; at its bottom when something else of the slate is right above it and nothing is below.
- * → { x, y, w, h, sectionId, page?: the page as it is then }
+ * → { x, y, w, h, sectionId, page?: the page as it is then, above: how far it grew above what it holds }
  */
 export function heroBox(record, slate = null) {
   const sections = record?.content?.sections || []
@@ -89,7 +89,7 @@ export function heroBox(record, slate = null) {
   const grown = h + margin
   const free = (y) => !boxes.some((box) => !meet(box, f) && meet(box, { x: f.x, y, w: f.w, h: grown }))
   const top = free(f.y - grown) || !free(f.y + f.h)
-  return { ...strip, y: top ? f.y - h : f.y + f.h, h, page: { x: f.x, y: top ? f.y - grown : f.y, w: f.w, h: f.h + grown, noteId: frame?.id ?? null } }
+  return { ...strip, y: top ? f.y - h : f.y + f.h, h, page: { x: f.x, y: top ? f.y - grown : f.y, w: f.w, h: f.h + grown, above: top ? grown : 0, noteId: frame?.id ?? null } }
 }
 
 /** The notes that stand in the hero's place and belong there (the callouts of a page point into its picture): they stay before a new picture. */
@@ -100,6 +100,17 @@ export function heroOver(slate, record, box, old = []) {
 
 /** The model as a person reads it in a credit line: the provider's model name, never a key or an address. */
 export const modelWords = (model) => String(model || 'an image model').replace(/[^\p{L}\p{N} ._/:-]/gu, '').slice(0, 80) || 'an image model'
+
+// The label sits in the picture's top right corner and the credit in its bottom left, inside the hero's own box, so neither
+// reaches the section the compiler placed below it. (about 6 units a character at 11: the credit's chip fits its words)
+const labelBox = (box) => ({ x: Math.round(box.x + box.w - 162), y: Math.round(box.y + 12), width: 150, height: 30 })
+const creditBox = (box, line) => ({ x: Math.round(box.x + 12), y: Math.round(box.y + box.h - 34), width: Math.round(Math.min(box.w - 24, 24 + line.length * 6)), height: 22 })
+
+/** What the record keeps of where a picture was put: its box, and how far the page grew above its heading for it (before: for the last one). */
+function placeOf(box, before = null) {
+  const grew = (before?.grew || 0) + (box.page?.above || 0)
+  return { box: { x: Math.round(box.x), y: Math.round(box.y), w: Math.round(box.w), h: Math.round(box.h) }, ...(grew > 0 && { grew }) }
+}
 
 /**
  * The operations that put the picture on the slate, and the record's hero. ids: { image, label, credit } new note
@@ -118,15 +129,89 @@ export function heroOperations({ record, photo, model, now, ids, old = [], credi
   if (box.page?.noteId) operations.push({ kind: 'update_nodes', target: { ids: [box.page.noteId] }, changes: { y: Math.round(box.page.y), height: Math.round(box.page.h) } })
   operations.push({ kind: 'add_nodes', count: 1, ids: [ids.image], photo: { url: photo.url, width: photo.width, height: photo.height, alt: '' }, x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.w), height: Math.round(box.h), style: { borderWidth: 0, role: 'hero', part: part(HERO_SLOTS.image) } })
   if (over.length) operations.push({ kind: 'update_nodes', target: { ids: over }, changes: { order: 'front' } })
-  // the label sits in the picture's top right corner and the credit in its bottom left, inside the hero's own box, so
-  // neither reaches the section the compiler placed below it
-  const chip = { w: 150, h: 30 }
-  operations.push({ kind: 'add_nodes', count: 1, ids: [ids.label], shape: 'roundedrectangle', text: HERO_LABEL, x: Math.round(box.x + box.w - chip.w - 12), y: Math.round(box.y + 12), width: chip.w, height: chip.h, style: { fontSize: 12, backgroundColor: paper, foregroundColor: ink, borderWidth: 0, role: 'badge', part: part(HERO_SLOTS.label) } })
+  operations.push({ kind: 'add_nodes', count: 1, ids: [ids.label], shape: 'roundedrectangle', text: HERO_LABEL, ...labelBox(box), style: { fontSize: 12, backgroundColor: paper, foregroundColor: ink, borderWidth: 0, role: 'badge', part: part(HERO_SLOTS.label) } })
   const line = `Image made by ${modelWords(model)}`
-  // about 6 units a character at 11: the chip fits its words
-  if (credit) operations.push({ kind: 'add_nodes', count: 1, ids: [ids.credit], shape: 'rectangle', text: line, x: Math.round(box.x + 12), y: Math.round(box.y + box.h - 22 - 12), width: Math.round(Math.min(box.w - 24, 24 + line.length * 6)), height: 22, style: { fontSize: 11, backgroundColor: paper, foregroundColor: muted, borderWidth: 0, textXAlign: 'left', role: 'source', part: part(HERO_SLOTS.credit) } })
-  const hero = { noteId: ids.image, mode: 'raster', accent: 'raster', model: modelWords(model), madeAt: new Date(now).toISOString(), regenerations: 0 }
+  if (credit) operations.push({ kind: 'add_nodes', count: 1, ids: [ids.credit], shape: 'rectangle', text: line, ...creditBox(box, line), style: { fontSize: 11, backgroundColor: paper, foregroundColor: muted, borderWidth: 0, textXAlign: 'left', role: 'source', part: part(HERO_SLOTS.credit) } })
+  const hero = { noteId: ids.image, mode: 'raster', accent: 'raster', model: modelWords(model), madeAt: new Date(now).toISOString(), regenerations: 0, ...placeOf(box, record.hero) }
   return { operations, hero }
+}
+
+/** The picture that was made for the infographic, while it is on the slate, with its label and its credit line. → ids, the picture's first; none when a person took it out */
+export function picturesNotes(slate, record) {
+  if (record?.hero?.mode !== 'raster' || !record.hero.noteId) return []
+  const notes = (slate?.nodes || []).map((node) => node?.options).filter((o) => o?.id)
+  const picture = notes.find((o) => o.id === record.hero.noteId)
+  if (!picture) return []
+  const own = ownNotes(slate, record)
+  const section = picture.sbPart?.section ?? heroBox(record).sectionId
+  return [picture.id, ...notes.filter((o) => o.sbPart?.section === section && [HERO_SLOTS.label, HERO_SLOTS.credit].includes(o.sbPart.slot) && own(o)).map((o) => o.id)]
+}
+
+const near = (a, b) => ['x', 'y', 'w', 'h'].every((side) => Math.abs(a[side] - b[side]) <= 2)
+
+/** Whether a person moved or resized the picture since it was put there. */
+function movedByHand(slate, record, picture, chips) {
+  const at = boxOf(picture), { box } = record.hero
+  if (box) {
+    // (the whole page moved, its picture with it: that is no move of the picture)
+    const page = slate.nodes.map((node) => node.options).find((o) => o?.id === record.frame?.noteId), was = record.frame?.box
+    const by = page && was ? { x: boxOf(page).x - was.x, y: boxOf(page).y - was.y } : { x: 0, y: 0 }
+    return !near(at, { ...box, x: box.x + by.x, y: box.y + by.y }) && !near(at, box)
+  }
+  // one from before its place was kept: its label tells, which was put in its corner
+  const label = chips.find((o) => o.sbPart.slot === HERO_SLOTS.label)
+  if (label) return Math.abs(boxOf(label).x - labelBox(at).x) > 2 || Math.abs(boxOf(label).y - labelBox(at).y) > 2
+  const order = slate.nodes.map((node) => node?.options?.id)
+  return order.indexOf(picture.id) > order.indexOf(record.frame?.noteId)
+}
+
+/**
+ * A page laid out again keeps the picture that was made for it (operations: compile.mjs relayout's, or update.mjs's; they say how the
+ * page is drawn again, and take out its old notes). The picture goes to its place on the new page (heroBox), or stays where a person put
+ * it, and is before the page either way, the callouts that point into it before the picture. One that a person took out stays out. With
+ * only some sections drawn again the page stays as it is, and so does its picture, unless it lies under the page. Nothing is made, so
+ * nothing is charged. → operations
+ */
+export function heroStays(slate, record, operations) {
+  if (record?.hero?.mode !== 'raster') return operations
+  const kept = picturesNotes(slate, record)
+  const whole = operations.some((op) => op.kind === 'add_nodes' && op.style?.part?.slot === 'backdrop')
+  const out = operations.map((op) => (op.kind === 'delete_nodes' ? { ...op, target: { ids: op.target.ids.filter((id) => !kept.includes(id)) } } : op)).filter((op) => op.kind !== 'delete_nodes' || op.target.ids.length)
+  // the slate as it is then
+  const gone = new Set(out.filter((op) => op.kind === 'delete_nodes').flatMap((op) => op.target.ids))
+  const before = (slate.nodes || []).map((node) => node?.options).filter((o) => o?.id)
+  const drawn = out.filter((op) => op.kind === 'add_nodes' && op.ids?.length === 1).map((op) => ({ id: op.ids[0], xPos: op.x, yPos: op.y, width: op.width, height: op.height, sbPart: op.style?.part, sbRole: op.style?.role }))
+  const saved = out.find((op) => op.kind === 'update_slate' && op.changes?.infographic)
+  const after = { options: { ...slate.options, ...(saved && { infographic: saved.changes.infographic }) }, nodes: [...before.filter((o) => !gone.has(o.id) && !kept.includes(o.id)), ...drawn].map((options) => ({ options })) }
+  const view = recordView(after) ?? record
+  // the record says where the picture and the page are then
+  const remember = (hero, page) => out.map((op) => {
+    if (op !== saved) return op
+    const { infographic } = op.changes, { provenance } = infographic
+    if (!provenance) return op
+    return { ...op, changes: { ...op.changes, infographic: { ...infographic, provenance: { ...provenance, hero, ...(page && { look: { ...provenance.look, box: page } }) } } } }
+  })
+  const { box: _box, grew: _grew, ...hero } = record.hero
+  if (!kept.length) return whole ? remember(hero, null) : remember(record.hero, record.frame?.box)
+  const picture = before.find((o) => o.id === kept[0]), chips = kept.slice(1).map((id) => before.find((o) => o.id === id))
+  const order = before.map((o) => o.id), under = order.indexOf(picture.id) < order.indexOf(record.frame?.noteId)
+  const taken = (sectionId) => drawn.filter((o) => o.sbPart?.section === sectionId && ['art', 'hero'].includes(o.sbRole)).map((o) => o.id)
+  const front = (ids) => (ids.length ? [{ kind: 'update_nodes', target: { ids }, changes: { order: 'front' } }] : [])
+  const without = (ids) => (ids.length ? [{ kind: 'delete_nodes', target: { ids } }] : [])
+  const { sectionId } = heroBox(view, after)
+  if (!whole && !under) return [...remember(record.hero, record.frame?.box), ...without(taken(sectionId))]
+  if (movedByHand(slate, record, picture, chips)) return [...remember(whole ? { ...hero, ...(record.hero.box && { box: record.hero.box }) } : record.hero, whole ? null : record.frame?.box), ...without(taken(sectionId)), ...front(kept)]
+  const box = heroBox(view, after)
+  const { page } = box
+  const put = (o, at) => ({ kind: 'update_nodes', target: { ids: [o.id] }, changes: { ...at, order: 'front' } })
+  return [
+    ...remember({ ...hero, ...placeOf(box, whole ? null : record.hero) }, page ? { x: page.x, y: page.y, w: page.w, h: page.h } : whole ? null : record.frame?.box),
+    ...without(taken(sectionId)),
+    ...(page?.noteId ? [{ kind: 'update_nodes', target: { ids: [page.noteId] }, changes: { y: Math.round(page.y), height: Math.round(page.h) } }] : []),
+    put(picture, { x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.w), height: Math.round(box.h) }),
+    ...front(heroOver(after, view, box, taken(sectionId))),
+    ...chips.map((o) => put(o, o.sbPart.slot === HERO_SLOTS.label ? labelBox(box) : creditBox(box, String(o.text ?? '')))),
+  ]
 }
 
 /**
@@ -138,6 +223,7 @@ export function heroNotesOn(slate, record) {
   const ids = new Set()
   const own = ownNotes(slate, record)
   if (record?.hero?.noteId) ids.add(record.hero.noteId)
+  for (const id of picturesNotes(slate, record)) ids.add(id)
   for (const node of slate?.nodes || []) {
     const part = node?.options?.sbPart
     if (!part || part.section !== sectionId || !own(node.options)) continue

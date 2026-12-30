@@ -14,10 +14,10 @@ import { agentFacts, needsApproval, speaksForPerson, withApprovals } from '../..
 import { patchFromWords } from '../../infographics/pipeline.mjs'
 import { notesIn, suggestOnSlate } from '../../infographics/land.mjs'
 import { notCharged } from '../../infographics/budget.mjs'
-import { HERO_SLOTS, heroBox } from '../../infographics/hero.mjs'
+import { heroStays, picturesNotes } from '../../infographics/hero.mjs'
 import { hashOf } from '../../../imports/api/common/infographics/model.mjs'
 import { landingOperations } from './create.mjs'
-import { placedNoteIds } from '../../../imports/api/common/infographics/compile.mjs'
+import { originOf, placedNoteIds } from '../../../imports/api/common/infographics/compile.mjs'
 import { TOOLSET, approveInput, askFor, configOf, contentInput, costOutput, insideAsk, landing, noInfographic, recordOf, run, sayingUncharged, serviceOf, shownWords } from './shared.mjs'
 
 const FAILURE = { code: 'infographic_update_failed', message: 'The infographic could not be changed. Retry with the same key.' }
@@ -31,11 +31,9 @@ const keptApprovals = (facts, before = []) => facts.map((f) => {
 
 /** The notes the infographic placed (its sections' and its page's, its own credit too), but a hero picture and its label and credit. */
 export function infographicNotes(slate, record) {
-  const picture = record.hero?.mode === 'raster' ? { noteId: record.hero.noteId, sectionId: heroBox(record).sectionId } : null
-  const ofPicture = (id, part) => Boolean(picture) && (id === picture.noteId || (part?.section === picture.sectionId && [HERO_SLOTS.label, HERO_SLOTS.credit].includes(part.slot)))
+  const pictures = new Set(picturesNotes(slate, record))
   const groups = Object.fromEntries(Object.entries(record.sections || {}).map(([id, sec]) => [id, sec.groupId]))
-  const byId = new Map((slate.nodes || []).map((n) => [String(n?.options?.id), n?.options || {}]))
-  return placedNoteIds(slate, record, null, groups).filter((id) => !ofPicture(id, byId.get(id)?.sbPart))
+  return placedNoteIds(slate, record, null, groups).filter((id) => !pictures.has(id))
 }
 
 /**
@@ -67,9 +65,6 @@ function changing(principal, input, { service, config, record }) {
     problemsOf: (content) => contentProblems(approved(content), { checkContent: service.checkContent, maxSections: config.maxSections }),
   }
 }
-
-/** The frame's top left, where the page is drawn again. */
-const originOf = (record) => ({ x: record.frame?.box?.x ?? 0, y: record.frame?.box?.y ?? 0 })
 
 export default defineAction({
   id: 'infographics.update',
@@ -180,7 +175,7 @@ async function reLayOut(principal, input, ctx, { service, slate, record, asked, 
   const gone = infographicNotes(slate, record)
   const builtAt = new Date(typeof ctx.now === 'function' ? ctx.now() : Date.now()).toISOString()
   const laid = landingOperations(compiled, { ...(record.hero && { hero: record.hero }), ...(record.prompts && { prompts: record.prompts }), ...(record.from && { from: record.from }), builtAt })
-  const operations = [...(gone.length ? [{ kind: 'delete_nodes', target: { ids: gone } }] : []), ...laid.operations]
+  const operations = heroStays(slate, record, [...(gone.length ? [{ kind: 'delete_nodes', target: { ids: gone } }] : []), ...laid.operations])
   const redrawn = all ? ['all'] : ['all', ...changed]
   const message = summary || 'Laid the infographic out again from its facts'
   // a plan that waits is used, and charged, only when it is named: content that looks like one is the caller's own

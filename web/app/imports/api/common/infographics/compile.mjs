@@ -1009,8 +1009,11 @@ export function compileVariants(content, options = {}) {
 // ─── re-lay out from facts (an agent's choice, always a suggestion) ────
 
 /** The compile options a slate's provenance (recordView) was built with. */
+/** The page's top left as the compiler laid it: without the strip it grew above its heading for a picture (server/infographics/hero.mjs). */
+export const originOf = (view) => ({ x: view.frame?.box?.x || 0, y: (view.frame?.box?.y || 0) + (view.hero?.grew || 0) })
+
 export function optionsOfRecord(view, extra = {}) {
-  return { styleId: view.styleId, layout: view.layout, frame: view.frame?.preset, origin: { x: view.frame?.box?.x || 0, y: view.frame?.box?.y || 0 }, seed: view.seed, prefix: view.prefix || undefined, ...extra }
+  return { styleId: view.styleId, layout: view.layout, frame: view.frame?.preset, origin: originOf(view), seed: view.seed, prefix: view.prefix || undefined, ...extra }
 }
 
 /**

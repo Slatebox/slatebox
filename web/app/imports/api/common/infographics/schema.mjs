@@ -181,6 +181,9 @@ const HERO_PROVENANCE = object({
   model: text(120),
   madeAt: text(40),
   regenerations: { type: 'integer', minimum: 0, maximum: 100 },
+  /** Where it was put (a re-layout leaves a picture that a person has moved since), and how far the page grew above its heading for it. */
+  box: BOX,
+  grew: { type: 'number', minimum: 0 },
 }, ['mode'])
 
 /**

@@ -83,7 +83,7 @@ test('the notes: the picture where the hero section is, its label, the credit li
   assert.equal(label.text, HERO_LABEL)
   assert.equal(label.text, 'Agent-drawn image')
   assert.equal(credit.text, 'Image made by gpt-image-2.6')
-  assert.deepEqual(hero, { noteId: 'i', mode: 'raster', accent: 'raster', model: 'gpt-image-2.6', madeAt: '2026-12-02T00:00:00.000Z', regenerations: 0 })
+  assert.deepEqual(hero, { noteId: 'i', mode: 'raster', accent: 'raster', model: 'gpt-image-2.6', madeAt: '2026-12-02T00:00:00.000Z', regenerations: 0, box: { x: 160, y: 260, w: 960, h: 520 } })
   const without = heroOperations({ record: record(), photo: { url: '/files/u_x.png', width: 1, height: 1 }, model: 'm', now: 0, ids: { image: 'i', label: 'l', credit: 'c' }, credit: false })
   assert.equal(without.operations.some((op) => op.ids?.[0] === 'c'), false)
 })
@@ -161,7 +161,7 @@ test('makeHero: one picture, placed with the record\'s hero; refusals keep their
   assert.deepEqual([asked[0].width, asked[0].height], [960, 520])
   assert.match(asked[0].prompt, /no text at all/)
   assert.deepEqual(out.operations[0], { kind: 'delete_nodes', target: { ids: ['old'] } })
-  assert.deepEqual(out.record.hero, { noteId: 'id1', mode: 'raster', accent: 'raster', model: 'gpt-image-2.6', madeAt: '2026-12-02T00:00:00.000Z', regenerations: 2 })
+  assert.deepEqual(out.record.hero, { noteId: 'id1', mode: 'raster', accent: 'raster', model: 'gpt-image-2.6', madeAt: '2026-12-02T00:00:00.000Z', regenerations: 2, box: { x: 160, y: 260, w: 960, h: 520 } })
   // stored as v2 provenance (inert), the hero kept in it
   assert.deepEqual(out.operations.at(-1), { kind: 'update_slate', changes: { infographic: recordFromView(out.record) } })
   assert.equal(out.operations.at(-1).changes.infographic.v, 2)

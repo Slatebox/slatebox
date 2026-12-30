@@ -23,7 +23,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 ### Changed
 
 - **A picture your agent makes for an infographic never covers its words.** A page without a place for one gets a strip of its own above
-  the heading, and callouts stay in front of a new picture.
+  the heading, and callouts stay in front of a new picture. Laying the page out again keeps the picture and makes no second one; one you
+  moved stays where you put it, and Undo brings back the page as it was.
 
 ### Fixed
 

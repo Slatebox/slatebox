@@ -25,7 +25,7 @@
 //
 // No Meteor here: the store takes a MongoDB driver collection (server/agents/suggestions-meteor.js).
 import { createHash } from 'node:crypto'
-import { notePos, readConnector } from 'slateboxjs/operations'
+import { applyPlanToJSON, notePos, readConnector } from 'slateboxjs/operations'
 import { problem } from '../actions/errors.mjs'
 import { NULLABLE_NOTE_KEYS, STEP_KEYS } from '../actions/note-write.mjs'
 import { fieldsDiff, isMerged, mergeFields, realSizeSentence, space3dOf, stepFields } from '../common/solid-fields.mjs'
@@ -194,6 +194,43 @@ function withHeldSize(settings, change) {
 }
 const waits = (action) => action.items.some((item) => item.state === 'pending')
 
+// ---- what an action brings in front ----------------------------------------------------------
+// Where a note lies among the others is no field of it, so an edit's `order` makes no item: what a server caller holds with
+// an action (`front`: ids) is brought in front of everything when a person keeps it (suggestion-keep.mjs), and goes back on Undo.
+
+/** The notes from the first of these on, as they lie: what an Undo needs. Null when these lie in front of the others already. */
+function orderBefore(nodes, front) {
+  const ids = (nodes || []).map(nodeIdOf), first = ids.findIndex((id) => front.includes(id))
+  if (first < 0) return null
+  return ids.slice(first).some((id) => !front.includes(id)) ? ids.slice(first) : null
+}
+
+/** The operations that lay these notes as they were (`was`: orderBefore's), while what was brought in front (`front`) still lies there; none once somebody laid them another way. */
+function orderBack(nodes, was, front) {
+  const known = new Set(was), now = (nodes || []).map(nodeIdOf).filter((id) => known.has(id)), there = new Set(now)
+  const then = was.filter((id) => there.has(id))
+  const kept = [...then.filter((id) => !front.includes(id)), ...then.filter((id) => front.includes(id))]
+  if (!same(now, kept) || same(now, then)) return []
+  // (the engine keeps the order notes have among themselves: one operation for each run)
+  const runs = []
+  for (const id of then) {
+    if (!runs.length || front.includes(runs.at(-1)[0]) !== front.includes(id)) runs.push([])
+    runs.at(-1).push(id)
+  }
+  return runs.map((ids) => ({ kind: 'update_nodes', target: { ids }, changes: { order: 'front' } }))
+}
+
+// The record of an infographic held with an action goes back on Undo too: what it says of the facts, the page and the picture is
+// of the page as it was.
+/** Whether the note's outline is the one this item brought: the engine fits an outline to its note as it stores it, so what is stored is never word for word what was sent. */
+function isOutlineOf(note, item) {
+  if (!item.changes.shape?.d) return false
+  const { slate } = applyPlanToJSON({ options: {}, nodes: [{ ...clone(note), relationships: { associations: [] } }] }, { message: 'Compare', operations: updateOps(item.nodeId, { shape: item.changes.shape, width: writableNote(note).width, height: writableNote(note).height }) }, { userMessage: '', requireMatches: true })
+  return same(writableNote(slate.nodes[0]).shape, writableNote(note).shape)
+}
+const onlyOrder = ({ kind, changes }) => kind === 'update' && !Object.keys(changes ?? {}).length
+const recordIn = (action) => (action.settings || []).map((op) => op.changes?.infographic).filter(Boolean).pop() ?? null
+
 const NO_NOTES_FOR_SIZE = 'Send space3d in the same plan as the notes, or pass mmPerUnit to solids.*.'
 
 // ---- applying items to a stored slate in memory (an agent building on its own suggestions) -----
@@ -335,7 +372,7 @@ export function publicAction(doc, { forEditor = false, shown = null } = {}) {
     summary: doc.summary,
     mode: doc.mode,
     createdAt: doc.createdAt instanceof Date ? doc.createdAt.toISOString() : doc.createdAt,
-    undoable: doc.items.some((item) => (item.state === 'kept' || item.state === 'applied') && item.undo?.length),
+    undoable: doc.items.some((item) => (item.state === 'kept' || item.state === 'applied') && (item.undo?.length || (onlyOrder(item) && doc.settingsUndo?.order))),
     undone: Boolean(doc.undoneAt),
     // its agent was removed from the slate (the roster drops it)
     ...(doc.agentRemovedAt && { agentRemoved: true }),
@@ -465,9 +502,9 @@ export function createSuggestionStore({
    * A change to one of the agent's own waiting notes changes that suggestion; removing one takes it back.
    * settings: update_slate operations held with it. space3d: the change to the slate's real size held with it (null:
    * the plan sets what is there already, so none is held; undefined: the plan says nothing of it). A plan with only
-   * that is held with the agent's latest waiting action. asked: what was asked for, kept with the action and shown to nobody.
+   * that is held with the agent's latest waiting action. front: notes to bring in front of everything when it is kept. asked: what was asked for, kept with the action and shown to nobody.
    */
-  async function suggest(principal, slate, { base, after, message, identity, settings = null, space3d = undefined, asked = null }) {
+  async function suggest(principal, slate, { base, after, message, identity, settings = null, front = null, space3d = undefined, asked = null }) {
     const who = identity || (await identify(principal, slate))
     const actions = await forSlate(slate._id)
     const own = actions.filter((action) => action.agentId === who.agentId)
@@ -498,6 +535,8 @@ export function createSuggestionStore({
       }
       items.push(item)
     }
+    // (nothing changes but what lies in front: the first of those is the change that waits)
+    if (!items.length && !touched.size && front?.length && orderBefore(base.nodes, front)) items.push({ id: newId(), kind: 'update', state: 'pending', nodeId: front.find((id) => nodesById(base.nodes).has(id)), changes: {}, previous: {} })
     if (items.length > SUGGESTION_LIMITS.itemsPerAction)
       throw problem(413, 'too_many_suggestions', `One edit suggests at most ${SUGGESTION_LIMITS.itemsPerAction} changes. Split it into smaller edits.`)
     if (pendingOf(actions).length + items.length > SUGGESTION_LIMITS.pendingPerSlate)
@@ -540,6 +579,7 @@ export function createSuggestionStore({
       // Slate settings held with the suggestion (an infographic's record, a person's propose of a background):
       // saved only when a person keeps a note of it, never on discard (docs/infographics-contract.md §5.2).
       ...(holds.length && { settings: holds, settingsApplied: false }),
+      ...(front?.length && { front }),
       ...(typeof asked === 'string' && asked && { asked }),
       ...(principal.onlyOwnerSees === true && typeof principal.userId === 'string' && { onlyFor: principal.userId }),
       createdAt: stamp(),
@@ -611,7 +651,8 @@ export function createSuggestionStore({
         if (!note) return []
         const current = writableNote(note)
         // A value the note did not have goes back to none (null) where an edit takes null for it.
-        return updateOps(item.nodeId, Object.fromEntries(Object.keys(item.changes).map((key) => {
+        const keys = [...new Set([...Object.keys(item.changes), ...(item.changes.shape?.d ? ['width', 'height'] : [])])]
+        return updateOps(item.nodeId, Object.fromEntries(keys.map((key) => {
           if (isMerged(key)) return [key, fieldsDiff(mergeFields(current[key], item.changes[key]), current[key])]
           if (key === 'photo') return [key, current[key]] // (undefined: a picture no edit can write back)
           return [key, current[key] ?? (NULLABLE_NOTE_KEYS.has(key) ? null : undefined)]
@@ -727,6 +768,7 @@ export function createSuggestionStore({
     refuseUnseen(new Set([...landing, ...refused].map(({ action }) => action)), new Set([...landing, ...refused].filter(({ item }) => !item.card).map(({ item }) => item.id)), choice.seen)
     for (const { item, why } of refused) Object.assign(item, { state: 'refused', reason: why, decidedAt: at() })
     let revision = slate.revision ?? 0
+    const recordWas = clone(slate.options?.infographic) ?? null
     // Every revision this Keep was stored at: the page that asked draws each of them as its person's own step, and
     // any between them (a teammate's save) as someone else's.
     const revisions = []
@@ -763,6 +805,12 @@ export function createSuggestionStore({
     }
     // Only what was saved landed (a later save that failed leaves its items waiting).
     const savedLanding = landing.filter(({ item }) => item.state === 'kept')
+    for (const action of new Set(failed ? [] : savedLanding.map((entry) => entry.action))) {
+      const order = action.front?.length && !action.settingsUndo?.order ? orderBefore(nodes, action.front) : null
+      if (!order) continue
+      action.settingsUndo = { ...action.settingsUndo, order }
+      await collection.updateOne({ _id: action._id }, { $set: { settingsUndo: action.settingsUndo } })
+    }
     // Settings held with a kept action are saved now, once (claimed first, so two Keeps never save them twice).
     if (!failed) {
       for (const action of new Set(savedLanding.map(({ action }) => action))) {
@@ -779,7 +827,9 @@ export function createSuggestionStore({
           const held = action.settings.map(sizeIn).filter(Boolean).pop()
           // (an apply that does not say what it changed: from the slate as this Keep read it)
           const undone = held && sizeUndo(action, saved.space3d ?? { before: space3dOf(slate), after: mergeFields(space3dOf(slate), held) })
-          if (undone?.settingsUndo) await collection.updateOne({ _id: action._id }, { $set: undone })
+          const record = recordIn(action)
+          const back = { ...action.settingsUndo, ...undone?.settingsUndo, ...(record && { infographic: { before: recordWas, after: record } }) }
+          if (Object.keys(back).length) await collection.updateOne({ _id: action._id }, { $set: { settingsUndo: back } })
         } catch (error) {
           await collection.updateOne({ _id: action._id }, { $set: { settingsApplied: false, updatedAt: at() }, $inc: { rev: 1 } })
           action.rev += 1
@@ -955,6 +1005,7 @@ export function createSuggestionStore({
       else if (item.kind === 'add' && keepNotes?.includes(item.nodeId)) why = 'The note has comments.'
       const isLocked = notes.get(item.nodeId)?.options?.isLocked === true
       if (item.kind === 'add' && isLocked) why = 'The note is locked. Unlock it first.'
+      if (onlyOrder(item)) continue // (below, with what lay in front of what)
       if (item.kind === 'update') {
         const note = notes.get(item.nodeId)
         if (!note) why = 'The note is no longer on the slate.'
@@ -963,14 +1014,18 @@ export function createSuggestionStore({
           const current = writableNote(note)
           const back = { ...(ops[0]?.changes || {}) }
           for (const key of Object.keys(back)) {
-            if (isMerged(key)) {
+            if (!Object.hasOwn(item.changes, key)) { // (a size its outline came with: undoOps)
+              if (!back.shape || Math.abs(current[key] - back[key]) > 3) delete back[key]
+            } else if (isMerged(key)) {
               // one field at a time: another's change to one leaves the others to this undo
               const { change } = stepFields(item.changes[key], back[key], current[key])
               if (change) back[key] = change
               else delete back[key]
-            } else if (!same(current[key], item.changes[key])) delete back[key]
+            } else if (!same(current[key], item.changes[key]) && !(key === 'shape' && isOutlineOf(note, item))) delete back[key]
           }
-          ops = updateOps(item.nodeId, back)
+          // (an outline sizes its note anew, by a unit or two: the size goes back after it)
+          const size = back.shape?.d ? { width: back.width ?? current.width, height: back.height ?? current.height } : {}
+          ops = Object.keys(back).length ? [...updateOps(item.nodeId, back), ...updateOps(item.nodeId, size)] : []
           if (!ops.length) why = 'Someone changed the note since.'
           else if (isLocked && back.locked !== false) why = 'The note is locked. Unlock it first.'
         }
@@ -1005,6 +1060,12 @@ export function createSuggestionStore({
     const step = size ? stepFields(size.after, size.before, space3dOf(slate)) : null
     if (step?.change) steps.push({ item: null, ops: [{ kind: 'update_slate', changes: { space3d: step.change } }] })
     if (step?.left.length) left.push({ setting: 'space3d', reason: 'Someone changed the real size since.' })
+    // So do the infographic's record, while it is the one this action brought, and what lay in front of what.
+    const { infographic: record, order } = action.settingsUndo ?? {}
+    if (steps.length && record && same(slate.options?.infographic, record.after)) steps.push({ item: null, ops: [{ kind: 'update_slate', changes: { infographic: record.before } }] })
+    const goes = new Set(steps.filter(({ item }) => item?.kind === 'add').map(({ item }) => item.nodeId))
+    const laid = order ? orderBack(nodes.filter((node) => !goes.has(nodeIdOf(node))), order.filter((id) => !goes.has(id)), action.front ?? []) : []
+    if (laid.length) steps.push({ item: items.find(onlyOrder) ?? null, ops: laid })
     let revision = slate.revision ?? 0
     if (dry) {
       const items = steps.map(({ item }) => item).filter(Boolean)
@@ -1030,7 +1091,7 @@ export function createSuggestionStore({
       for (const part of parts) {
         const saving = part.map(({ item }) => item).filter(Boolean)
         const whole = saving.length ? saving : steps.map(({ item }) => item).filter(Boolean)
-        const sized = part.some(({ ops }) => ops.some(({ kind }) => kind === 'update_slate'))
+        const sized = part.some(({ ops }) => ops.some(({ kind, changes }) => kind === 'update_slate' && changes?.space3d !== undefined))
         const what = [whole.length && (saving.length || !sized) && summarize(whole), sized && 'the real size'].filter(Boolean).join(' and ')
         try {
           const saved = await apply(principal, { ...slate, revision }, { message: `Undid ${action.label}: ${what}`, operations: part.flatMap(({ ops }) => ops) }, {
@@ -1049,7 +1110,7 @@ export function createSuggestionStore({
       }
       // What was not saved is still kept, so Undo can be pressed again for the rest of it.
       if (failed) throw failed
-      await collection.updateOne({ _id: action._id }, { $set: { undoneAt: at(), undoneBy: by.name, ...(step?.change && { settingsUndo: null }) } })
+      await collection.updateOne({ _id: action._id }, { $set: { undoneAt: at(), undoneBy: by.name, ...((step?.change || record || order) && { settingsUndo: null }) } })
     }
     return { actionId, undone: undone.map((item) => item.id), left, revision }
   }

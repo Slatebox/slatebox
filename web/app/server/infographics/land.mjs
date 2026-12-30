@@ -121,12 +121,14 @@ export async function landOnSlate(principal, slate, operations, ctx, { message, 
   // an agent (or a person's propose): the notes as its edit, suggested unless it may edit directly
   // settings held with the suggestion: saved when a person keeps it, never before (Discard leaves the slate as it was)
   const held = principal.kind === 'agent' ? recordOnly(settings) : settings
+  // (where a note lies among the others makes no suggestion of its own: held with it too)
+  const front = [...new Set(notes.flatMap((op) => (op.kind === 'update_nodes' && op.changes?.order === 'front' ? op.target?.ids ?? [] : [])))]
   let noted
   // suggestOnly: the edit carries the person's yes to numbers, which only their Keep gives (never a direct save). In Ask
   // Slatebox they have pressed it (personKeeps), on a preview that names those numbers.
   if (principal.kind === 'agent' && suggestOnly && !principal.personKeeps) {
     if (!suggests) throw problem(403, 'needs_person', 'Only the person says yes to numbers with no source: ask them to make it.')
-    noted = await suggestToCanvas(principal, { ...plan(notes), settings: held }, base, await ctx.deps.presence.identify(principal, slate))
+    noted = await suggestToCanvas(principal, { ...plan(notes), settings: held, front }, base, await ctx.deps.presence.identify(principal, slate))
   } else if (principal.kind === 'agent') {
     // An agent that saves (the person's own session keeping a preview in Ask Slatebox, an agent a person lets edit
     // directly) saves the notes and the settings as ONE edit: one revision, one run receipt under the call's
@@ -134,12 +136,12 @@ export async function landOnSlate(principal, slate, operations, ctx, { message, 
     // refused, so every Keep of an infographic in the conversation failed with its notes already saved: TEST v2.10.11.)
     const route = await canvasEditRoute(principal, base)
     noted = route.kind === 'suggest'
-      ? await canvasEdit(principal, { ...plan(notes), settings: held }, base, route)
+      ? await canvasEdit(principal, { ...plan(notes), settings: held, front }, base, route)
       : await canvasEdit(principal, plan(operations), base, route)
   } else {
     const agent = infographicAgent(principal)
     const who = await ctx.deps.presence.identify(agent, slate)
-    noted = await suggestToCanvas(agent, { ...plan(notes), settings: held }, base, who)
+    noted = await suggestToCanvas(agent, { ...plan(notes), settings: held, front }, base, who)
   }
   const suggested = noted.status === 202 || noted.body.outcome === 'suggested' || Boolean(noted.body.suggestion)
   return {

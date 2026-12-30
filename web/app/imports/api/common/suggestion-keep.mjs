@@ -238,7 +238,7 @@ const around = (outer, inner) => outer && inner && outer.width * outer.height > 
  * may see. Changes none of them. → {
  *   landing: [{ action, item }] what lands, in the order it lands, with what comes along;
  *   refused: [{ action, item, why }];
- *   batches: [[{ entry (null for the order of framed notes and of a page under its lines), operations }]] the saves, one after the other;
+ *   batches: [[{ entry (null for the order of framed notes, of a page under its lines and of what is brought in front), operations }]] the saves, one after the other;
  *   onSlate: the ids of the notes there now;
  *   pagesGoing: the ids of the pages of a design that are taken away }
  */
@@ -391,7 +391,9 @@ export function planKeep(nodes, actions, picked) {
   }
   if (batch.length) batches.push(batch)
   // The enclosed notes come in front, and a page under its lines, after the last save that adds a note (in it when it has room).
-  const orders = [[[...enclosed], 'front'], [underLines, 'back']].filter(([ids]) => ids.length)
+  // What an action holds to bring in front of everything comes last (the picture of an infographic whose page is drawn again).
+  const fronts = [...new Set(landing.flatMap(({ action }) => action.front ?? []))].filter((id) => (stored.has(id) || landingIds.has(id)) && !landing.some(({ item }) => item.kind === 'remove' && item.nodeId === id))
+  const orders = [[[...enclosed], 'front'], [underLines, 'back'], [fronts, 'front']].filter(([ids]) => ids.length)
     .map(([ids, order]) => ({ kind: 'update_nodes', target: { ids }, changes: { order } }))
   if (orders.length && batches.length) {
     const last = batches[batches.length - 1]
