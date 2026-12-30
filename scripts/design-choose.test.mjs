@@ -50,13 +50,19 @@ async function world({ overrides, config = {}, pages = true, chooseMs } = {}) {
   }
   return { w, rows, runs, model, start }
 }
-const until = async (test, ms = 20_000) => { const end = Date.now() + ms; while (!test()) { if (Date.now() > end) throw new Error('waited too long'); await new Promise((r) => { setTimeout(r, 5) }) } }
+/** Waits for something of a run: as long as the run is at work, however slow the machine; red once it has ended without it. */
+const until = async (test, run) => {
+  let over = false
+  const end = () => { over = true }
+  run.then(end, end)
+  while (!test()) { if (over) throw new Error('the run ended without it'); await new Promise((r) => { setTimeout(r, 5) }) }
+}
 const requests = (w) => w.stores.counters.get(`user:u1:${dayKey(NOW)}`)?.allowance_agent ?? 0
 
 test('each design is shown as it lands, side by side; a stranger says what each drawing is, and nothing chooses before the person does', async () => {
   const { runs, model, start } = await world()
   const { id, done, watched, states } = await start()
-  await until(() => states.at(-1)?.state === 'choose')
+  await until(() => states.at(-1)?.state === 'choose', watched.done)
   const now = states.at(-1)
   assert.equal(now.takes.length, 3)
   assert.deepEqual(now.takes.map(({ n }) => n), [1, 2, 3])
@@ -74,7 +80,7 @@ test('each design is shown as it lands, side by side; a stranger says what each 
 test('the one they take is finished, inside the same request, and kept as a page with its parts', async () => {
   const { w, runs, model, start } = await world()
   const { id, done, watched, states } = await start()
-  await until(() => states.at(-1)?.state === 'choose')
+  await until(() => states.at(-1)?.state === 'choose', watched.done)
   assert.equal(await runs.pick({ id, userId: 'someone else', n: 2 }), null)
   assert.equal(await runs.pick({ id, userId: 'u1', n: 7 }), null)
   assert.equal(await runs.pick({ id, userId: 'u1', n: 2 }), 'finish')
@@ -96,7 +102,7 @@ test('the one they take is finished, inside the same request, and kept as a page
 test('the others can be brought back and kept too, each its own save; a second press saves nothing twice', async () => {
   const { runs, start } = await world()
   const { id, done, watched, states } = await start()
-  await until(() => states.at(-1)?.state === 'choose')
+  await until(() => states.at(-1)?.state === 'choose', watched.done)
   const first = await runs.kept({ id, userId: 'u1', board: BOARD, shareId: 's1', n: 1 })
   const again = await runs.kept({ id, userId: 'u1', board: BOARD, shareId: 's1', n: 1 })
   assert.deepEqual([again.execId, again.writes], [first.execId, first.writes])
@@ -127,7 +133,7 @@ test('none shown is none counted', async () => {
 test('drawings that come to nothing leave three to choose from all the same: type and shapes of our own take their places', async () => {
   const { runs, model, start } = await world({ overrides: { draw: () => ({ message: { content: 'no drawing' }, usage: { inputTokens: 10, outputTokens: 5 } }) } })
   const { id, done, watched, states } = await start()
-  await until(() => states.at(-1)?.state === 'choose')
+  await until(() => states.at(-1)?.state === 'choose', watched.done)
   const { takes } = states.at(-1)
   assert.equal(takes.length, 3)
   assert.equal(new Set(takes.map(({ name }) => name)).size, 3)
@@ -151,7 +157,7 @@ test('a run with nobody to ask chooses by itself, and looks before it does', asy
 test('three more start from the same request, away from the ideas they had', async () => {
   const { runs, model, start } = await world()
   const { id, done, watched, states } = await start()
-  await until(() => states.at(-1)?.state === 'choose')
+  await until(() => states.at(-1)?.state === 'choose', watched.done)
   const was = await runs.asked({ id, userId: 'u1' })
   assert.equal(was.message, REQUESTS.bakery)
   assert.equal(Object.keys(was.ideas).length, 3)
@@ -184,7 +190,7 @@ test('more is counted with everything that asks the agent, and choosing has a li
 test('an account that is deleted takes its designs with it, and one being made stops', async () => {
   const { rows, runs, start } = await world()
   const { id, done, watched, states } = await start()
-  await until(() => states.at(-1)?.state === 'choose')
+  await until(() => states.at(-1)?.state === 'choose', watched.done)
   await rows.insertMany([{ _id: 'other', userId: 'u10', state: 'made' }, { _id: 'unmade:u1:2026-12-23', count: 1 }, { _id: 'unmade:u10:2026-12-23', count: 1 }])
   await createRunStore(rows).forget('u1')
   watched.leave()

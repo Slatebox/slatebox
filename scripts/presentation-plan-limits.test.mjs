@@ -46,10 +46,12 @@ const grid = (n) => {
   const side = Math.ceil(Math.sqrt(n))
   return { nodes: Array.from({ length: n }, (_, i) => note('g' + i, (i % side) * 160, Math.floor(i / side) * 110)) }
 }
+// this thread's own work in ms: what a server's other requests wait for, and no time a busy machine gives to other programs
+const ownWork = () => { const { user, system } = process.threadCpuUsage(); return (user + system) / 1000 }
 const timed = (fn) => {
-  const start = performance.now()
+  const start = ownWork()
   fn()
-  return performance.now() - start
+  return ownWork() - start
 }
 
 test('grouping a large slate takes a bounded time, whatever its shape', () => {

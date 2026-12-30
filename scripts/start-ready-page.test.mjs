@@ -68,8 +68,16 @@ async function draw(answer, props = {}) {
     page.type = (words) => act(async () => { setText(words) })
     return h(DoorPage, { search: '', text, setText, act: does, live: {}, returning: false, member: false, mine: null, top: null, ...props })
   }
+  // the page has drawn when this says so, not when a timer of a busy machine does: until then no frame comes, and what waits for none has its time
+  const frames = new Map(), { requestAnimationFrame: next, cancelAnimationFrame: drop } = globalThis
+  let frame = 0
+  globalThis.requestAnimationFrame = (then) => { frame -= 1; frames.set(frame, then); return frame }
+  globalThis.cancelAnimationFrame = (id) => (id < 0 ? frames.delete(id) : drop(id))
   await act(async () => { root.render(h(ThemeProvider, { theme }, h(MemoryRouter, { initialEntries: ['/new'] }, h(Page)))) })
+  await act(async () => { await new Promise((r) => setTimeout(r, 50)) })
   page.first = asked.length
+  globalThis.requestAnimationFrame = next
+  await act(async () => { for (const [id, then] of [...frames]) if (frames.delete(id)) then(performance.now()) })
   page.until = async (yes, what) => { for (let i = 0; i < 100; i += 1) { if (yes()) return; await act(async () => { await new Promise((r) => setTimeout(r, 30)) }) } assert.fail(what) }
   page.rest = () => act(async () => { await new Promise((r) => setTimeout(r, 400)) })
   page.links = (selector) => [...host.querySelectorAll(selector)].map((el) => el.getAttribute('href'))
