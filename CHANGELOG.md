@@ -20,7 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Changed
+## [2.93.0] - 2026-12-30
+
+### Highlights
+
+#### Changed
 
 - **When nothing is made on a new slate, nothing is charged.** An answer that is no drawing is asked for once more,
   and you pay for one answer only. One note that can't be read costs neither the others nor a second request.
@@ -40,7 +44,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **A public course build that ends with no draft isn't one of the day's builds,** up to five times a day, and a revision the agent
   couldn't make isn't one of the build's revisions.
 
-### Fixed
+#### Fixed
 
 - **A drawing that came to nothing leaves no note behind.** The title note the agent puts down first goes again, for everyone on the
   slate, unless somebody has written in it, moved it or commented on it.
@@ -123,6 +127,30 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Testing a model that only makes pictures says whether it works.** **Test** under Your own model and in Admin asked every model to talk, so
   a healthy picture model read as broken. Now its image service is asked, no picture is made, and the test costs nothing. A wrong key is
   told where the service can tell, and where it can't, the test says that your key could not be checked.
+
+### Added
+
+- **agent:** nothing made, nothing charged ([791ae4bb](https://github.com/Slatebox/slatebox/commit/791ae4bbef8b742291ad26ae31f98ba35c0e77b3))
+- **agent:** a picture that isn't made costs nothing ([3debc529](https://github.com/Slatebox/slatebox/commit/3debc5298109c43cd863856dcf4a87362dd3a003))
+
+### Fixed
+
+- **teams:** a slate's own team pays for what is asked on it, and its settings hold there ([4b7a8292](https://github.com/Slatebox/slatebox/commit/4b7a8292684884da2abe62b1480a405fafca50b9))
+- **pictures:** why there is no picture is said in plain words, not in the image service's own ([6bd85cd0](https://github.com/Slatebox/slatebox/commit/6bd85cd01fd00009486c6c62e1da6e44e9d9e945))
+- **pictures:** with a model of one's own, a refusal that isn't about the words says to check the model too ([aae26b7d](https://github.com/Slatebox/slatebox/commit/aae26b7d60b5acf8926f41b884f40a3a8ed02197))
+- **presentations:** one that couldn't be saved says so in the conversation, and what it cost ([fc4906f9](https://github.com/Slatebox/slatebox/commit/fc4906f92300ff72781314675c5e41c89aa1f9a7))
+- **presentations:** what an unsaved presentation cost is said only once it is back ([eeb921d9](https://github.com/Slatebox/slatebox/commit/eeb921d9c6ada8a6a607b57f312a0155f1c51076))
+- **ai-settings:** a model that only makes pictures is tested as one, at no cost ([d6cdf896](https://github.com/Slatebox/slatebox/commit/d6cdf896dd4e3ccc3101e07a02b06cb3a45e58ca))
+- **ai-settings:** a wrong key never reads as connected when a picture model is tested ([2e6bbee3](https://github.com/Slatebox/slatebox/commit/2e6bbee31861d382279ef263ad327ff934192b1a))
+- **offline:** a note that lay under others goes back under them, and a teammate's note stays where it was laid ([130e7403](https://github.com/Slatebox/slatebox/commit/130e7403e6336d52730474d17772d3a3b04d498f))
+- **presentations:** pictures of a presentation somebody changed or deleted meanwhile are not charged ([102f0c7c](https://github.com/Slatebox/slatebox/commit/102f0c7c58b52c8eeebcc727b107a37332cb6694))
+- **agent:** no answer is said as no answer, in one sentence everywhere, never as words to say another way ([31e80185](https://github.com/Slatebox/slatebox/commit/31e801856ee81faa5ff2696d27fdd0a56d0ee3af))
+- **presentations:** a search is not charged when none of its pictures is in the presentation ([04b7431c](https://github.com/Slatebox/slatebox/commit/04b7431cac9f185fbbc38cbf1d01c4ba36c15bb1))
+- **undo:** one Undo takes back a whole drawing Slatebox AI made ([f849fc2c](https://github.com/Slatebox/slatebox/commit/f849fc2c7ca5cc27f4e3e35e9462be885dab210b))
+- **undo:** an agent's change that is not on the page yet stays when Undo is pressed ([32edf5b6](https://github.com/Slatebox/slatebox/commit/32edf5b605a6ced6c777dd41dea6e3007df3fde6))
+- **saves:** a person's own answer about a note is saved with it ([6019395f](https://github.com/Slatebox/slatebox/commit/6019395f61425b251dc162e64e337669ad4a709b))
+- **canvas:** a drawing that came to nothing leaves no note, and the answer to a question draws ([46752df7](https://github.com/Slatebox/slatebox/commit/46752df74f20497ecf45566c86db73129f492fc1))
+- **canvas:** a title fitted again when its font arrives still counts as untouched ([51df3611](https://github.com/Slatebox/slatebox/commit/51df36119bee5fe81cd0ed8aac20241e9a890de4))
 
 ## [2.92.0] - 2026-12-30
 
@@ -8699,7 +8727,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.92.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.93.0...HEAD
+[2.93.0]: https://github.com/Slatebox/slatebox/compare/v2.92.0...v2.93.0
 [2.92.0]: https://github.com/Slatebox/slatebox/compare/v2.91.0...v2.92.0
 [2.91.0]: https://github.com/Slatebox/slatebox/compare/v2.90.0...v2.91.0
 [2.90.0]: https://github.com/Slatebox/slatebox/compare/v2.89.0...v2.90.0
