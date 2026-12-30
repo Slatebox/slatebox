@@ -86,7 +86,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
   **Discard all** and **Show me**, which goes to the change. Your view stays where it is when the bar comes, and nothing
   that opens at the edge moves it while you type, hold a note or have a menu open. The bar also fits a phone held sideways.
 - **A button over a board no longer starts a new card.** Where the zoom buttons or Undo lay over a column of a board, pressing them also
-  opened an empty card in it, and on a phone the keyboard with it.
+  opened an empty card in it, and on a phone the keyboard with it. A card you had picked up with a tap also stays with you now while
+  you press such a button. It could be put down under it.
 - **You can cancel a connection on a small phone held sideways.** While you connected two notes, the header covered most of **Cancel**, and
   a tap in its middle did nothing.
 - **An agent's undo leaves a note you moved where you put it.** Before, only your half of the move stayed, so the note landed in a place
