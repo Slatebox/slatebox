@@ -57,6 +57,15 @@ test('a picture that says nothing of it: worked out once, from what is stored, a
   assert.ok(PICTURE.test(await given('never')))
 })
 
+test('a slate whose own notes an agent named like a board\'s cards keeps its picture; one that had a quiz besides does not', async () => {
+  const named = [{ options: { id: 'card-1', text: 'Pack the server room', xPos: 0, yPos: 0, width: 200, height: 80 } }, { options: { id: 'lane-2', text: 'Move the desks', xPos: 300, yPos: 0, width: 200, height: 80 } }]
+  await db.slates.insertMany([slate('own', { nodes: named }), slate('both', { nodes: named })])
+  const version = (slateId, ids) => ({ _id: `v-${slateId}`, slateId, userId: 'owner', created: new Date(), snapshot: JSON.stringify({ nodes: ids.map((id) => ({ options: { id } })) }) })
+  await db.slateSnapshots.insertMany([version('own', ['card-1', 'lane-2']), version('both', ['card-1', 'lane-2', 'column-ranked', 'lane-ranked', 'card-sow'])])
+  assert.deepEqual([PICTURE.test(await given('own')), PICTURE.test(await given('both'))], [true, false])
+  assert.deepEqual((await db.slates.find({}).toArray()).map(({ pictureQuizzes }) => pictureQuizzes), [[], ['main']])
+})
+
 test('a long list asks about a few old pictures at a time, and one that could not be read in time rests', async () => {
   let now = 0, most = 0, reads = 0, time = 0, fails = false
   const slow = async () => { now += 1; reads += 1; most = Math.max(most, now); await new Promise((done) => { setTimeout(done, 5) }); now -= 1; if (fails) throw new Error('time limit'); return [] }

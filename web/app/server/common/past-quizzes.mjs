@@ -10,7 +10,9 @@ export const quizzesOn = (slate) => gradedOn(slate).map(({ id }) => id)
 /** Whether one of the quizzes something was made with is a quiz on the slate no more. */
 export const madeOfPast = (quizzes, slate) => { const now = new Set(quizzesOn(slate)); return quizzes.some((id) => !now.has(id)) }
 
-const BOARD_NOTE = /"id":"(?:b\d+:)?(?:card|lane)-/
+// A board's notes in a version of the slate. An agent calls its own notes "card-1" too (unanswered.mjs drawnByBoard): where the
+// slate's own notes have such names, only a column, or its caption, that a board draws says that one stood there.
+const BOARD_NOTE = /"id":"(?:b\d+:)?(?:card|lane)-/, BOARD_DREW = /"id":"(?:b\d+:)?(?:column|caption)-/, NAMED_SO = /^(?:b\d+:)?(?:card|lane)-/
 /**
  * Which quizzes stood on a slate when its picture was taken: → of(slate) → their boards' ids. A picture from before that was kept
  * with it is asked about once, and the answer kept: what was answered there (learnAttempts, slateId_1_boardId_1_learner_1), the
@@ -39,14 +41,14 @@ export function createPictureQuizzes({ slates, attempts, events, versions, maxTi
     try { return await asked(slate) } finally { leave() }
   }
   async function asked(slate) {
-    const row = await slates.findOne({ _id: slate._id }, { projection: { pictureQuizzes: 1, 'options.staticImage': 1, 'creative.model': 1, boards: 1 } })
+    const row = await slates.findOne({ _id: slate._id }, { projection: { pictureQuizzes: 1, 'options.staticImage': 1, 'creative.model': 1, boards: 1, 'nodes.options.id': 1 } })
     if (!row || Array.isArray(row.pictureQuizzes)) return row?.pictureQuizzes ?? []
-    const slateId = row._id, there = new Set(slateBoards(row).map(({ id }) => id))
+    const slateId = row._id, there = new Set(slateBoards(row).map(({ id }) => id)), named = (row.nodes || []).some((node) => NAMED_SO.test(node?.options?.id))
     try {
       const [answered, saved, version] = await Promise.all([attempts.distinct('boardId', { slateId }, { maxTimeMS }), events.distinct('fields', { slateId }, { maxTimeMS }),
-        there.size ? null : versions.findOne({ slateId, snapshot: BOARD_NOTE }, { projection: { _id: 1 }, maxTimeMS })])
-      const named = saved.map((path) => (/^(?:workshop|creative)\b/.test(path) ? 'main' : /^boards\.([a-z0-9]{1,12})\b/.exec(path)?.[1]))
-      const quizzes = [...new Set([...quizzesOn(row), ...answered, ...(version ? ['main'] : []), ...named.filter((id) => id && !there.has(id))])]
+        there.size ? null : versions.findOne({ slateId, snapshot: named ? BOARD_DREW : BOARD_NOTE }, { projection: { _id: 1 }, maxTimeMS })])
+      const written = saved.map((path) => (/^(?:workshop|creative)\b/.test(path) ? 'main' : /^boards\.([a-z0-9]{1,12})\b/.exec(path)?.[1]))
+      const quizzes = [...new Set([...quizzesOn(row), ...answered, ...(version ? ['main'] : []), ...written.filter((id) => id && !there.has(id))])]
       await slates.updateOne({ _id: slateId, 'options.staticImage': row.options?.staticImage, pictureQuizzes: { $exists: false } }, { $set: { pictureQuizzes: quizzes } })
       return quizzes
     } catch {
