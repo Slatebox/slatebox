@@ -88,7 +88,7 @@ test('messages, comments and transcripts: newest first, with a limit from public
   assert.match(source, /Messages\.find\(msearch, \{ sort: \{ timestamp: -1 \}, limit: publicationLimit\(kind, opts\.limit\) \}\)/)
   assert.match(source, /kind = 'messages\.chat'/)
   assert.match(source, /let kind = 'messages\.own'/)
-  assert.match(source, /Comments\.find\(query, \{ sort: \{ timestamp: -1 \}, limit: publicationLimit\('comments', filter\.limit\) \}\)/)
+  assert.match(source, /Comments\.find\(query, \{ fields: \{ noteWords: 0, noteWordsAt: 0 \}, sort: \{ timestamp: -1 \}, limit: publicationLimit\('comments', filter\.limit\) \}\)/)
   assert.match(source, /Transcripts\.find\(\{ slateShareId \}, \{ sort: \{ timestamp: -1 \}, limit: publicationLimit\('transcripts', asked\) \}\)/)
   // the limit a subscriber asks for is a whole number (anything else is refused by Match)
   assert.match(source, /limit: Match\.Maybe\(Match\.Integer\)/)
