@@ -100,6 +100,8 @@ test('on a phone there is no small map over a note\'s tools, upright and on its 
 // The zoom bar lay over the right end of a note's tools, where Delete is (12 px from the canvas's right and foot, 42 wide, 202 high).
 const box = (left, top, width, height) => ({ left, top, right: left + width, bottom: top + height, width, height })
 const zoomAt = (canvas) => box(canvas.right - 54, canvas.bottom - 214, 42, 202)
+// A phone on its side: how wide, where the canvas ends, the zoom row's left and width, the bar's top; then where the bar comes to stand, and its width when it must share.
+const SIDEWAYS = [[568, 264, 319, 233, 194, 8, 303], [667, 319, 408, 243, 249, 8, 392], [844, 334, 585, 243, 264, 169, null]]
 test('a note\'s tools move beside the zoom bar, share the room there is, or stand over it', () => {
   const at = (width, wide, buttons, more = {}) => {
     const canvas = box(0, 64, width, 700), zoom = zoomAt(canvas), place = { left: Math.max(8, Math.min((width - wide) / 2, width - 8 - wide)), top: canvas.bottom - 70, below: true }
@@ -118,6 +120,13 @@ test('a note\'s tools move beside the zoom bar, share the room there is, or stan
   // on its side: one row at the foot, the bar only moves to the left
   const side = box(0, 0, 667, 268), row = box(667 - 16 - 190, 268 - 15 - 44, 190, 44), moved = besideZoom({ place: { left: 158, top: 198 }, bar: { width: 351, height: 62, least: () => 250 }, canvas: side, zoom: row })
   assert.deepEqual([moved.left, moved.top, moved.room], [461 - 8 - 351, 198, null])
+  // with Copy the bar is 408 wide: the canvas, the bar's place and the zoom row as they stand in the app (small note in the middle, bar under it)
+  for (const [width, foot, zoomLeft, zoomWide, top, left, room] of SIDEWAYS) for (const from of [8, (width - 408) / 2, width - 8 - 408]) {
+    const zoom = box(zoomLeft, foot - 65, zoomWide, 50), to = besideZoom({ place: { left: from, top, below: true }, bar: { width: 408, height: 62, least: () => 290 }, canvas: box(0, 64, width, foot - 64), zoom })
+    assert.ok(to.left + (to.room ?? 408) <= zoom.left - 8 && to.left >= 8, `${width} from ${from}: ${JSON.stringify(to)}`)
+    assert.deepEqual([to.top, to.room], [top, room], `${width} from ${from}: at the foot still, as narrow as it must be`)
+    assert.equal(to.left, Math.min(from, left), `${width} from ${from}`)
+  }
   // nothing in the way, nothing changes; and the words being typed are never covered for it
   const free = { left: 20, top: 100, below: false }
   assert.deepEqual(besideZoom({ place: free, bar: { width: 351, height: 62, least: () => 250 }, canvas: box(0, 64, 390, 700), zoom: box(336, 550, 42, 202) }), { ...free, room: null })
@@ -134,11 +143,11 @@ test('a note\'s tools move beside the zoom bar, share the room there is, or stan
 /** The bar of a note as NoteBar.jsx draws it on a phone, at the foot, with the room the app gives it. */
 const Six = ({ names }) => h('div', { id: 'slateCanvas', style: { position: 'fixed', inset: '0 0 74px' } }, h('div', { className: 'sb-style-anchor', style: { position: 'absolute', left: 8, bottom: 8 } },
   h('div', { className: 'sb-style-bar', 'data-mode': 'phone', style: { position: 'relative', width: 'max-content' } }, names.map((name) => h('button', { key: name, type: 'button', className: 'sb-btn sb-phone-btn' }, h(AddIcon), name)))))
-for (const names of [['Text', 'Color', 'Style', 'Ask', 'Connect', 'Delete'], ['Text', 'Color', 'Style', 'Ask', 'Connect', 'Copy', 'Delete'], ['Text', 'Color', 'Replace', 'Style', 'Ask', 'Connect', 'Delete']]) test(`${names.length} tools${names.includes('Copy') ? ' with Copy' : ''} beside the zoom bar: each can be read and pressed`, { skip: browserSkip(!chromium && 'playwright is not installed') }, async () => {
-  const got = await laidOut(h(Six, { names }), [390, 375, 360, 320], `(() => {
+/** The bar put where the app puts it beside the zoom control `zoom` (said of `canvas`), and how each button stands then. */
+const beside = (zoom) => `(() => {
     const besideZoom = ${besideZoom}
     const bar = document.querySelector('.sb-style-bar'), size = bar.getBoundingClientRect(), canvas = document.querySelector('#slateCanvas').getBoundingClientRect()
-    const zoom = { left: canvas.right - 54, right: canvas.right - 12, top: canvas.bottom - 214, bottom: canvas.bottom - 12 }
+    const zoom = ${zoom}
     const least = () => { bar.style.setProperty('--sb-bar-room', 'max-content'); const { width } = bar.getBoundingClientRect(); bar.style.removeProperty('--sb-bar-room'); return Math.ceil(width) }
     const to = besideZoom({ place: { left: size.left, top: size.top }, bar: { width: size.width, height: size.height, least }, canvas, zoom })
     if (to.room) bar.style.setProperty('--sb-bar-room', to.room + 'px')
@@ -148,7 +157,19 @@ for (const names of [['Text', 'Color', 'Style', 'Ask', 'Connect', 'Delete'], ['T
       const words = range.getBoundingClientRect(), at = button.getBoundingClientRect()
       return { name: button.textContent, left: at.left, right: at.right, width: at.width, height: at.height, out: Math.max(at.left - words.left, words.right - at.right) }
     }) }
-  })()`, { css })
+  })()`
+test('on its side, with Copy: seven tools at the foot, clear of the zoom row, each can be read and pressed', { skip: browserSkip(!chromium && 'playwright is not installed') }, async () => {
+  const rows = Object.fromEntries(SIDEWAYS.map(([width, , left, wide]) => [width, [left, wide]]))
+  const got = await laidOut(h(Six, { names: ['Text', 'Color', 'Style', 'Ask', 'Connect', 'Copy', 'Delete'] }), Object.keys(rows).map(Number), beside(`(([left, wide]) => ({ left, right: left + wide, top: canvas.bottom - 65, bottom: canvas.bottom - 15 }))(${JSON.stringify(rows)}[innerWidth])`), { css })
+  for (const [width, , , , , , room] of SIDEWAYS) {
+    const { zoom, to, bar, natural, buttons } = got[width], said = `${width}: ${JSON.stringify({ to, natural, bar, buttons })}`
+    assert.equal(to.room, room, said); assert.equal(bar.height, bar.was, said)
+    assert.ok(to.left + (to.room ?? natural) <= zoom.left - 7.5, said)
+    for (const [i, one] of buttons.entries()) assert.ok(one.width >= 39.5 && one.height >= 44 && one.out <= 0.5 && (!i || one.left >= buttons[i - 1].right - 0.5) && one.right <= bar.right + 0.5, `${one.name}: ${said}`)
+  }
+})
+for (const names of [['Text', 'Color', 'Style', 'Ask', 'Connect', 'Delete'], ['Text', 'Color', 'Style', 'Ask', 'Connect', 'Copy', 'Delete'], ['Text', 'Color', 'Replace', 'Style', 'Ask', 'Connect', 'Delete']]) test(`${names.length} tools${names.includes('Copy') ? ' with Copy' : ''} beside the zoom bar: each can be read and pressed`, { skip: browserSkip(!chromium && 'playwright is not installed') }, async () => {
+  const got = await laidOut(h(Six, { names }), [390, 375, 360, 320], beside('{ left: canvas.right - 54, right: canvas.right - 12, top: canvas.bottom - 214, bottom: canvas.bottom - 12 }'), { css })
   for (const [width, { zoom, to, bar, natural, buttons }] of Object.entries(got)) {
     assert.equal(to.top < zoom.top, names.length === 7 && width < 375, `${width}: beside the zoom bar wherever every word is whole there`)
     const said = `${width}: ${JSON.stringify({ to, natural, bar, buttons })}`
