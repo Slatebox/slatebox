@@ -50,6 +50,7 @@ const USES = {
   'web/app/server/actions/ai-schemas.mjs': 'aiControlAudit, aiPrompts',
   'web/app/server/actions/api-tokens-list.mjs': 'reads slateApiTokens',
   'web/app/server/actions/api-tokens-revoke.mjs': 'slateApiTokens',
+  'web/app/server/actions/brand.mjs': 'asks whether the page itself calls',
   'web/app/server/actions/comments.mjs': 'agentTasks',
   'web/app/server/actions/component-add-op.mjs': 'slateOperationRuns',
   'web/app/server/actions/ideas.mjs': 'agentTasks',
