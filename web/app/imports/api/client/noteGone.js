@@ -6,6 +6,7 @@
 // Others' changes come in by two doors of the page's room object: what the room says, and what a saved run draws. A card (or a
 // lane's name) comes by neither: its board draws itself anew without it, field and all. There the field goes on in a note of this
 // page's own, at the same place; kept, it is an ordinary note with those words, past the board where the board still stands.
+import { notePos } from 'slateboxjs/operations'
 import { showing } from './tryOn.mjs'
 
 const ROOM = 'handleRemotePackage', RUN = 'invoke', SEND = 'send'
@@ -121,8 +122,9 @@ export function followGone({ slate, changed = () => {} }) {
   }
   if (removed) notes.remove = function remove(id, ...how) {
     const was = closed?.node?.id === id && !ours && !waits && !stopped ? closed : null
-    const { x, y, width, height, backgroundColor, foregroundColor, fontColor, fontSize, shape } = was?.node.options ?? {}
-    const look = was && { text: was.draft.since?.text ?? was.node.options.text ?? '', xPos: was.node.options.xPos ?? x, yPos: was.node.options.yPos ?? y, width, height, fontSize,
+    const { width, height, backgroundColor, foregroundColor, fontColor, fontSize, shape } = was?.node.options ?? {}
+    const { x, y } = notePos(was?.node.options ?? {}, 0)
+    const look = was && { text: was.draft.since?.text ?? was.node.options.text ?? '', xPos: x, yPos: y, width, height, fontSize,
       ...(backgroundColor && backgroundColor !== 'transparent' && { backgroundColor }), ...((fontColor || foregroundColor) && { foregroundColor: fontColor || foregroundColor }), ...(typeof shape === 'string' && { shape }) }
     const answer = removed.call(notes, id, ...how)
     if (was) { closed = null; queueMicrotask(() => goOn(id, look, was.draft, was.copyOnly)) }
