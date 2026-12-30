@@ -239,6 +239,35 @@ test('two pictures that come late are charged once they are in the saved present
   assert.deepEqual([await inDeck(), pictureCharges()], [2, 2], 'both are in it, neither lost to the other')
 })
 
+// Somebody saves the presentation at the very moment a late picture is written into it: it is written again, into what they saved,
+// and paid for once; where it can't get in, nobody pays for it. between: what happens right before a late picture is written.
+const LATE_WRITES = {
+  'somebody saves in between, once': { between: async (write, tries) => { if (tries === 1) await write({ $set: { name: 'Their name', saveMark: 'theirs' } }) }, there: 2, wrote: 3 },
+  'somebody saves in between, every time': { between: async (write, tries) => { await write({ $set: { name: 'Their name', saveMark: `theirs-${tries}` } }) }, there: 0 },
+  'it is deleted in between': { between: async () => { await db.slatePresentations.deleteMany({}) }, there: 0 },
+  'its pictures\' places are taken out in between': { between: async (write, tries) => { if (tries === 1) await write({ $set: { 'direction.cover': null, 'direction.steps': [], saveMark: 'theirs' } }) }, there: 0 },
+}
+for (const [what, { between, there, wrote }] of Object.entries(LATE_WRITES)) {
+  test(`two pictures that come late, and ${what}: ${there ? 'both are in it, each paid for once' : 'none is in it, and none is charged'}`, async () => {
+    slow = async () => { await wait(7600) }
+    await present(WISH)
+    assert.deepEqual([made, await inDeck(), pictureCharges()], [2, 0, 0], 'saved without them')
+    const { updateOne } = db.slatePresentations
+    let tries = 0
+    db.slatePresentations.updateOne = async (where, change, ...more) => {
+      if (change?.$set?.direction) { tries += 1; await between((theirs) => updateOne.call(db.slatePresentations, { _id: where._id }, theirs), tries) }
+      return updateOne.call(db.slatePresentations, where, change, ...more)
+    }
+    try {
+      for (let i = 0; i < 1500 && [...w.holds.values()].some((one) => one.state); i += 1) await wait(20)
+      await wait(100)
+    } finally { db.slatePresentations.updateOne = updateOne }
+    assert.ok(wrote ? tries === wrote : tries > 0, `written ${tries} times`)
+    assert.deepEqual([await inDeck(), pictureCharges(), w.wallet().heldMicros || 0], [there, there, 0])
+    if (there) assert.equal((await db.slatePresentations.findOne({ slateShareId: 'coast' }, { sort: { version: -1 } })).name, 'Their name', 'what they saved is still there')
+  })
+}
+
 test('pictures that come late, of a presentation that could not be saved: never charged', async () => {
   slow = async () => { await wait(7600) }
   const before = paid()
