@@ -1,6 +1,7 @@
 // A roster person's account, made by the server: no password, a student with no address at all. Plain Node, no Meteor
 // (meteor.js wires it).
 import { idTaken } from '../lti/first-account.mjs'
+import { isAddress } from '../../imports/api/common/confirm-address.mjs'
 
 // What Accounts says when an address is taken, which it looks up before it writes (in vague words unless they are switched on).
 const ADDRESS_TAKEN = /already exists|check your credentials/i
@@ -20,7 +21,9 @@ export function createAccountMaker({ create, users, username }) {
     return Boolean(await users.findOne({ _id: id, 'emails.address': email }, { projection: { _id: 1 } }))
   }
 
-  return async function createAccount({ id, first, last, email, classroom }) {
+  return async function createAccount({ id, first, last, email: listed, classroom }) {
+    // a school's list may hold what no account can have ("jlee@mvsd"): that person gets one without an address, and the class goes on
+    const email = isAddress(listed) ? listed : null
     if (typeof id !== 'string' || !id) throw new Error('a roster account is made under an _id')
     const options = { profile: { firstName: first || '', lastName: last || '' }, ...(email ? { email } : { username: username() }) }
     try {

@@ -24,6 +24,7 @@ import {
 import { deprovisionPlan, enableModifier, runDeprovision, DISABLED_BY_SCIM } from './deprovision.mjs'
 import { activeMemberships, membershipsOf } from '../teams/memberships.mjs'
 import { secondAddress } from '../confirm-address/core.mjs'
+import { isAddress } from '../../imports/api/common/confirm-address.mjs'
 import { shownName } from '../../imports/api/common/person-name.mjs'
 
 export const GROUP_ROLES = Object.freeze(['admin', 'member'])
@@ -156,7 +157,7 @@ export function createScimService({ store, gate = () => true, onEvent = () => {}
 
   // The address must be in a verified domain of the team, routed by an enabled connection.
   async function checkAddress(orgId, email) {
-    if (!ADDRESS.test(email)) throw new ScimError(400, 'Give the person a work email address (emails or userName).', 'invalidValue')
+    if (!isAddress(email) || !ADDRESS.test(email)) throw new ScimError(400, 'Give the person a work email address (emails or userName).', 'invalidValue')
     const connections = await store.connections(orgId)
     const domain = domainOf(email)
     if (!verifiedDomains(connections).has(domain))

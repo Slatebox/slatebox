@@ -79,7 +79,7 @@ import { purgeTrashOf } from '../trash/meteor'
 import { markTouchedBy } from '../roster/student-marks-meteor'
 import { isStudentAccount } from '../../imports/api/common/classroom.mjs'
 import { deleteSlatesForGood } from '../deleted-slates/meteor'
-import { waitingChange } from '../../imports/api/common/confirm-address.mjs'
+import { CONFIRM_REFUSALS, isAddress, waitingChange } from '../../imports/api/common/confirm-address.mjs'
 import { ADDRESS_TAKEN, ADDRESS_TAKEN_REASON, addressTaken } from '../common/address-taken.mjs'
 import { activeMemberships, ownsTeam, withMembers } from '../teams/memberships.mjs'
 import { apart } from '../blocks/meteor'
@@ -211,6 +211,7 @@ method[CONSTANTS.methods.users.identify] = async function identify(opts) {
     if (user.isAnonymous && isSharedGuestPassword(opts.password)) {
       throw new Meteor.Error('password-required', 'Choose another password to save your account.')
     }
+    if (user.isAnonymous && opts.email && opts.email !== user.emails?.[0]?.address && !isAddress(opts.email)) throw new Meteor.Error('email-invalid', CONFIRM_REFUSALS['email-invalid'])
     const updateUser = {
       isAnonymous: false,
       profile: {
@@ -473,6 +474,7 @@ method[CONSTANTS.methods.users.update] = async function updateUser(opts) {
     // (server/team-export/invite.mjs, which checks the address against every account here).
     if (!user.emails?.[0]?.address) return 'This person has not been invited yet. Invite them from the team import.'
     if (user.emails[0].address === opts.email) return "The user's email is unchanged."
+    if (!isAddress(opts.email)) return CONFIRM_REFUSALS['email-invalid']
     const refusal = adminAddressRefusal(user, { owner: ownsTeam(user, actor.orgId) })
     if (refusal) return refusal
     await Accounts.addEmailAsync(user._id, opts.email, false)

@@ -11,6 +11,8 @@ import { readFileSync } from 'node:fs'
 import { buildEntry } from '../web/app/server/audit/events.mjs'
 import { createRosterService, ATTESTATION_TEXT, PAST_TERM_REFUSAL, PAST_TERM_JOIN_REFUSAL, SCHOOL_ADMIN_REFUSAL } from '../web/app/server/roster/service.mjs'
 import { hashOf } from '../web/app/server/roster/class-codes.mjs'
+import { createAccountMaker } from '../web/app/server/roster/make-account.mjs'
+import { isAddress } from '../web/app/imports/api/common/confirm-address.mjs'
 import { billableMembers } from '../web/app/server/business-billing.mjs'
 import { saveNativeSlate } from '../web/app/server/methods/native-slate-save.mjs'
 import { createSlateSaveCore } from '../web/app/server/slate-save-core.mjs'
@@ -2610,3 +2612,28 @@ for (const own of [false, true]) {
     console.log(`# ${own ? 'own' : 'teacher'}: ${JSON.stringify(said)}, ${steps} steps of the save, ${during} writes of the ending`)
   })
 }
+
+test('one staff address no account can have ("jlee@mvsd") stops no class: that person comes in without it, the next import too', async () => {
+  for (const [from, to] of [['jlee@mvsd.example', 'jlee@mvsd'], ['mchen@mvsd.example', 'mchen@mvsd']]) {
+    const w = world(), users = USERS_11.replaceAll(from, to), plain = w.io.createAccount
+    assert.notEqual(users, USERS_11)
+    // the app's own maker over accounts that refuse such an address, as common/accounts.js does
+    w.io.createAccount = async (one) => {
+      let id
+      await createAccountMaker({
+        create: async ({ profile, email }) => { if (email && !isAddress(email)) throw new Error('Enter a valid email address.'); id = await plain({ ...one, first: profile.firstName, last: profile.lastName, email }) },
+        users: { updateOne: async () => {}, findOne: async () => null }, username: () => 'class-x',
+      })({ id: 'held', ...one })
+      return id
+    }
+    const service = createRosterService({ stores: { collection: byName(), ...w.stores }, io: w.io })
+    await seedSchoolAdmin(w)
+    const bytes = () => sampleZip({ version: '1.1', overrides: { 'users.csv': users } })
+    const first = await service.importCsv(admin, { bytes: bytes(), scope: 'district', name: 'Maple Valley' })
+    assert.equal(first.ok, true)
+    const open = async () => (await w.stores.classes.find({}).toArray()).filter((row) => row.projectId && !row.seating).length
+    assert.equal(await open(), 2)
+    assert.equal((await service.importCsv(admin, { bytes: bytes(), connectionId: first.connectionId })).ok, true)
+    assert.equal(await open(), 2)
+  }
+})

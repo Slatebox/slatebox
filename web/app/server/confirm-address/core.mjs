@@ -24,7 +24,7 @@
 // (addressClearing). While that is set no proof is accepted and nobody signs in; the address is confirmed
 // only by the last write, so a clearing that stops halfway is finished by opening the link again.
 import { createHash } from 'node:crypto'
-import { CHANGE_DAYS, CONFIRM_REFUSALS, KINDS, PASSWORD_TRIES, waitingChange } from '../../imports/api/common/confirm-address.mjs'
+import { CHANGE_DAYS, CONFIRM_REFUSALS, KINDS, PASSWORD_TRIES, isAddress, waitingChange } from '../../imports/api/common/confirm-address.mjs'
 
 export class ConfirmError extends Error {
   constructor(code, message) {
@@ -460,8 +460,6 @@ export function createConfirmAddress(deps) {
   return { look, confirm, signInWithLink, open, beforeReset, afterReset, finishReset, vouched, endWaysIn }
 }
 
-const ADDRESS = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-
 /**
  * Changing an account's own address: the current one stays in use until the new one is confirmed.
  * deps: { users, loginLinks, taken(address, userId) → bool, mailAvailable() → bool, newToken() → string,
@@ -493,7 +491,7 @@ export function createAddressChange(deps) {
   /** → { state: 'sent' | 'saved' | 'unchanged', address } */
   async function request(ctx, user, value) {
     const address = typeof value === 'string' ? value.trim() : ''
-    if (!ADDRESS.test(address) || address.length > 254) fail('email-invalid')
+    if (!isAddress(address)) fail('email-invalid')
     if (user.addressClearing) fail('clearing')
     const current = user.emails?.[0]?.address
     if (lower(current) === lower(address)) {

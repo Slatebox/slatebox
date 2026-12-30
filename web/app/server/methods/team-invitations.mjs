@@ -1,5 +1,6 @@
 import { isMemberOf, membershipsOf } from '../teams/memberships.mjs'
 import { namePart } from '../../imports/api/common/person-name.mjs'
+import { isAddress } from '../../imports/api/common/confirm-address.mjs'
 import { isStudentAccount } from '../../imports/api/common/classroom.mjs'
 import { DISABLED_BY_SCIM } from '../scim/deprovision.mjs'
 
@@ -46,7 +47,7 @@ export async function deliverTeamInvitations({ org, invites, memberIds, io }) {
   } else {
     for (const invite of invites) {
       const email = typeof invite?.email === 'string' && invite.email.trim().toLowerCase()
-      if (!email || !/^[^\s@]+@[^\s@][^\s@.]*\.[^\s@]+$/.test(email) ||
+      if (!isAddress(email) || !/^[^\s@]+@[^\s@][^\s@.]*\.[^\s@]+$/.test(email) ||
           typeof invite.firstName !== 'string' || !invite.firstName.trim() ||
           typeof invite.lastName !== 'string' || !invite.lastName.trim()) {
         throw io.error('invalid-invitation', 'Enter a name and email address for each invitation.')

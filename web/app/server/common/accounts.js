@@ -8,6 +8,7 @@ import { attemptedPassword, isSharedGuestPassword } from './shared-guest-passwor
 import { guestStart, START_KEY } from './guest-start.mjs'
 import { socialAccountFields } from '../../imports/api/common/social-signin.mjs'
 import { namePart } from '../../imports/api/common/person-name.mjs'
+import { CONFIRM_REFUSALS, isAddress } from '../../imports/api/common/confirm-address.mjs'
 import { unusedMark } from '../teams/unused-account.mjs'
 
 const trusted = new Meteor.EnvironmentVariable()
@@ -29,6 +30,10 @@ export function withTrustedFields(fields, make) {
 
 export function onCreateUser(suggested, user) {
   if (isSharedGuestPassword(suggested.password)) throw new Meteor.Error(403, 'Choose another password.')
+  // every new account that names an address comes by here, whoever calls createUser (an account without one has none to check)
+  if (suggested.email && !isAddress(suggested.email)) throw new Meteor.Error('email-invalid', CONFIRM_REFUSALS['email-invalid'])
+  // a name to sign in with in place of an address is the server's to give (a student's account), never the browser's
+  if (suggested.username && !trusted.get()) throw new Meteor.Error('email-invalid', CONFIRM_REFUSALS['email-invalid'])
   const fields = trusted.get() || {}
   const muser = user
   muser.isAnonymous = fields.isAnonymous === true

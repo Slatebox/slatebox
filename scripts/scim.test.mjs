@@ -899,3 +899,18 @@ test('over HTTP: the token is asked for before a body is read', async () => {
     assert.equal((await call('POST', '/Users', { body: '{ not json' })).status, 400)
   } finally { await close() }
 })
+
+test('an address longer than mail allows is refused as a wrong value, for a new person and for a change, and nobody is made', async () => {
+  const { db, service } = acme(), long = `${'a'.repeat(254)}@acme.test`, before = db.users.size
+  const refused = { status: 400, scimType: 'invalidValue', message: /work email address/ }
+  await assert.rejects(service.createUser('acme', userBody({ externalId: '00u9', userName: long, emails: [{ value: long, primary: true }] }), BASE), refused)
+  // its first 254 characters are an address of the team: never cut down to that one
+  const cut = `${'a'.repeat(244)}@acme.test.more.example`
+  await assert.rejects(service.createUser('acme', userBody({ externalId: '00u9', userName: 'long', emails: [{ value: cut, primary: true }] }), BASE), refused)
+  // only a userName, one character too long, in the team's own domain
+  await assert.rejects(service.createUser('acme', userBody({ externalId: '00u9', userName: `${'a'.repeat(245)}@acme.test`, emails: [] }), BASE), refused)
+  assert.equal(db.users.size, before)
+  const { body } = await service.createUser('acme', userBody({ externalId: '00u1' }), BASE), was = db.users.get(body.id).emails[0].address
+  await assert.rejects(service.patchUser('acme', body.id, { Operations: [{ op: 'replace', path: 'emails[type eq "work"].value', value: long }] }, BASE), refused)
+  assert.equal(db.users.get(body.id).emails[0].address, was)
+})

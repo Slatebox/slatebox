@@ -237,7 +237,8 @@ export function readUserBody(body) {
   if (!userName) throw new ScimError(400, 'userName is required.', 'invalidValue')
   const emails = Array.isArray(body.emails) ? body.emails.filter((entry) => entry && typeof entry.value === 'string') : []
   const chosen = emails.find((entry) => truthy(entry.primary) === true) || emails.find((entry) => entry.type === 'work') || emails[0]
-  const email = (text(chosen?.value, 254) || (userName.includes('@') ? userName : '')).toLowerCase()
+  // (never cut to fit: the first 254 characters of a longer one are somebody else's address; checkAddress refuses it)
+  const email = (text(chosen?.value, Infinity) || (userName.includes('@') ? userName : '')).toLowerCase()
   const active = body.active === undefined ? true : truthy(body.active)
   if (typeof active !== 'boolean') throw new ScimError(400, 'active is true or false.', 'invalidValue')
   return {

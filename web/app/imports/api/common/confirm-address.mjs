@@ -26,6 +26,12 @@ export const PASSWORD_TRIES = Object.freeze({
 })
 export const PASSWORD_MIN = 8
 
+/** The longest address mail can be sent to (RFC 5321). */
+export const ADDRESS_MOST = 254
+const ADDRESS = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+/** Whether this is an address an account can be made for, or change to. An account that has another kind already keeps it. */
+export const isAddress = (value) => typeof value === 'string' && value.length <= ADDRESS_MOST && ADDRESS.test(value)
+
 // A change of address that nobody confirms ends by itself after this many days; sending its email again starts them again.
 export const CHANGE_DAYS = 3
 /** The change of address that is waiting, or null when there is none or its time is over. */

@@ -1,3 +1,5 @@
+import { isAddress } from '../../api/common/confirm-address.mjs'
+
 export const REGISTRATION_MODES = Object.freeze({
   signedOut: 'signed-out',
   loading: 'loading',
@@ -54,7 +56,7 @@ export async function answerOrSaved(answer, { isMember, limit = 8000, every = 25
 }
 
 export function isValidEmail(value) {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())
+  return isAddress(value.trim())
 }
 
 /**
