@@ -111,6 +111,9 @@ export function asModule(text, dist) {
   return `${body}\nexport { ${names.join(', ')} }\n`
 }
 
+/** Calls that do nothing but give an answer: where nobody uses it, esbuild leaves them out. */
+const PURE = ['Object.freeze', 'Object.keys']
+
 async function write() {
   const engine = engineDir()
   const dir = mkdtempSync(join(tmpdir(), 'solid-files-'))
@@ -122,7 +125,7 @@ async function write() {
     const bundle = (entry, ...args) => {
       const out = join(dir, 'out.js')
       execFileSync('npx', ['--yes', `esbuild@${ESBUILD_VERSION}`, join(app, entry), '--bundle', '--minify', '--charset=utf8', '--legal-comments=none', '--log-level=warning',
-        `--alias:slateboxjs/solid=${solid}`, ...args, `--outfile=${out}`], { cwd: app, stdio: ['ignore', 'inherit', 'inherit'] })
+        `--alias:slateboxjs/solid=${solid}`, ...PURE.map((name) => `--pure:${name}`), ...args, `--outfile=${out}`], { cwd: app, stdio: ['ignore', 'inherit', 'inherit'] })
       return readFileSync(out, 'utf8')
     }
     const head = '// Slatebox, MIT License; holds manifold (Apache-2.0), earcut (ISC) and fflate (MIT): /solid/LICENSE.txt. Made by scripts/solid-files.mjs, do not edit\n'

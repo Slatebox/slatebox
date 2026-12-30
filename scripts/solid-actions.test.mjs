@@ -129,6 +129,25 @@ test('an agent with describe and exec alone makes the bracket from an empty slat
   assert.equal(w.slate('part').nodes.length, 0)
 })
 
+test('a pin in a pocket: the file holds the pocket as deep and the pin as high as they are drawn, and the pin stands on the floor', async (t) => {
+  const w = await solidWorld(t), box = (id, at, side, more) => solidNote(id, { xPos: at, yPos: at, width: side, height: side, ...more })
+  // in mm: a plate 40 x 40 x 10, a pocket 20 x 20 and 4 deep, and in it a pin 6 x 6, over the plate's surface and under it
+  for (const [high, name] of [[12, 'tall'], [3, 'low']]) {
+    w.put(name, [box('plate', 0, 400, { solidKind: 'add', solidBase: 0, solidThickness: 100 }), box('pocket', 100, 200, { solidKind: 'cut', solidDepth: 40 }), box('pin', 170, 60, { solidKind: 'add', solidThickness: high * 10 })], { options: { space3d: { v: 1, mmPerUnit: 0.1, unit: 'mm' } } })
+    const { body: check } = await w.registry.run(w.owner, 'solids.check', { shareId: name, for: 'cad' })
+    assert.deepEqual(check.parts.map(({ volume }) => Math.round(volume)).sort((a, b) => b - a), [40 * 40 * 10 - 20 * 20 * 4, 36 * high], name)
+    const { body: { url } } = await w.registry.run(w.owner, 'solids.export', { shareId: name, format: 'stl' }), stl = Buffer.from(await (await fetch(url)).arrayBuffer())
+    let six = 0; const heights = new Set()
+    for (let i = 0; i < stl.readUInt32LE(80); i++) {
+      const [a, b, c] = [12, 24, 36].map((from) => [0, 4, 8].map((k) => stl.readFloatLE(84 + i * 50 + from + k)))
+      six += a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])
+      for (const [, , z] of [a, b, c]) heights.add(+z.toFixed(3))
+    }
+    assert.ok(Math.abs(six / 6 - (14400 + 36 * high)) < 0.1, `${name}: ${six / 6} mm3`)
+    assert.deepEqual([...heights].sort((a, b) => a - b), [...new Set([0, 6, 10, 6 + high])].sort((a, b) => a - b), name)
+  }
+})
+
 test('what waits counts whole: an agent\'s own change and removal of saved notes too, and nobody else\'s', async (t) => {
   const w = await solidWorld(t)
   w.put('plate', [solidNote('plate', { width: 400, height: 300, text: 'Plate' }), solidNote('bore', { xPos: 50, yPos: 50, vectorPath: 'ellipse', width: 40, height: 40 }), solidNote('spare', { xPos: 600 })], { options: { space3d: { v: 1, mmPerUnit: 0.1, thickness: 20 } } })
