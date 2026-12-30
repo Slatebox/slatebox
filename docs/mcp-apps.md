@@ -61,11 +61,14 @@ An agent used to draw without seeing the result. Since 2026-12-28:
 
 - **Before it draws**, the answer of `describe` holds `drawing`: how to lay a slate out so a person reads it at first sight
   (wide, a title of at most 30 letters a line, notes of 24 or more, one filled color for each kind of note). The answers that give a method that draws hold all of it, the index only the few
-  numbers that matter most. An agent that was not given all of it gets it once, with its first new slate.
+  numbers that matter most. An agent that was not given all of it gets it once, with its first new slate. Where the server has 3D,
+  `drawingHeights` stands beside it: a number asked for as height is also the note's thickness, so the same slate stands up in 3D.
 - **After it draws**, the answer of a call that made a slate, or changed six notes or more, holds a small picture of the slate as
   it opens on a laptop (about 900 tokens; only for clients whose model is given pictures) and, only where something is wrong,
   what is wrong and what helps, in up to three sentences: words too small, hidden or over each other, a line through a note,
-  one color for everything. The same words are in `structuredContent.sight`. A small edit is answered as before, and a
+  one color for everything. Notes over each other are named two by two, with which one to move and where to. A frame drawn over its
+  own notes is to go to the back, not its notes out of it. The same words are in
+  `structuredContent.sight`. A small edit is answered as before, unless a note it made, moved or wrote on lies over another one: then those two are named. A
   picture that can't be drawn in four seconds is left out: a save never fails for it. `show_slate` and an export show it too.
 - **A person who opens it to work on it** sees the whole slate while its words can be read. Where they would stand under 11 px, a slate an outside agent made
   opens at its beginning, as far out as shows its whole title, or round the middle of a mind map; "See the whole slate" in the corner shows

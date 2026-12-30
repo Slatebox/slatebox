@@ -20,6 +20,13 @@ import { agentPolicyRefusal, isOutsideClient, policyProblem } from '../agent-pol
 /** A save core that asks `fence(current)` of the slate as each save finds it, however often it is built again. */
 export const fencedCore = (core, fence) => ({ ...core, save: (request) => core.save({ ...request, build: (current) => { fence(current); return request.build(current) } }) })
 
+// A script's run keeps its calls and their inputs beside its answer (exec/service.mjs: context, not enumerable, so it is never
+// sent or stored). The copy an answer is made with keeps it too: what looks at the slate a run drew reads it (mcp/slate-sight.mjs).
+const withOwnRecord = (copy, body) => {
+  const own = Object.getOwnPropertyDescriptor(body, 'context')
+  return own && !own.enumerable ? Object.defineProperty(copy, 'context', own) : copy
+}
+
 /** What a call with no token and nobody signed in is told: a program's words. A page says its own (ddp.mjs). */
 export const NO_CALLER = 'A valid Slatebox API token or sign-in is required.'
 
@@ -655,7 +662,7 @@ export function createRegistry({
           ? result
           : { status: action.kind === 'write' && mode !== 'save' ? 200 : action.successStatus, body: result }
       if (action.kind === 'write' && shaped.body && typeof shaped.body === 'object' && !Array.isArray(shaped.body))
-        shaped.body = { ...shaped.body, mode }
+        shaped.body = withOwnRecord({ ...shaped.body, mode }, shaped.body)
       if (who.account) shaped.body = await deps.ownTeam.keep(asked, action, shaped.body, who.account)
       if (reserved) await idempotency.complete(subject, key, action.keptAnswer ? action.keptAnswer(shaped.body) : shaped.body)
       if (action.kind === 'write' && !action.readOnly && mode === 'save') {

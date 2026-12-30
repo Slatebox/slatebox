@@ -1,7 +1,7 @@
 // An agent sees the slate it made. After a call that drew a slate or changed much of it, the answer carries what a person
 // will see on opening it: a small picture drawn as the exports are (where the client takes pictures), and, only where
 // something is wrong, what is wrong and what helps, in one to three sentences (server/common/slate-sight.mjs). A small
-// edit is answered as before, and so is a call whose picture can't be drawn in time: a save never fails or waits long for
+// edit is answered as before, unless what it made or moved lies over another note: then those two are named. So is a call whose picture can't be drawn in time: a save never fails or waits long for
 // this. An agent that asks for the slate or its file (slates.view, exports.slate) sees it too.
 //
 // The words go in the text and in structuredContent (sight: beside forPerson, not declared in the tools' schemas):
@@ -12,7 +12,7 @@ import { slateSvg } from '../common/slate-export-svg.mjs'
 import { renderSvgToPng } from '../common/render-svg.mjs'
 import { slateForFile } from '../actions/slate-view.mjs'
 import { withAuditContext } from '../audit/recorder.mjs'
-import { SCREENS, sightAdvice, sightOf } from '../common/slate-sight.mjs'
+import { overlapAdvice, SCREENS, sightAdvice, sightOf } from '../common/slate-sight.mjs'
 import { slateLinksIn } from '../actions/agent-surface.mjs'
 import { DRAWING_ADVICE } from '../actions/client-render.mjs'
 import { loadSlate } from '../actions/slate-access.mjs'
@@ -30,6 +30,7 @@ const MOST_LETTERS = 40000
 const WIDE = 1100
 const MARGIN = 50
 const DRAW_MS = 4000
+const EDIT_MS = 1000 // a small edit waits no longer than this for a look
 const HEARD_MS = 30 * 60 * 1000
 const MOST_BYTES = 600 * 1024
 
@@ -48,14 +49,31 @@ function touched(output) {
   return n
 }
 
-/** The slate a finished run's answer should show, and whether it was only begun in that run, or null. */
+/** The notes a run's writes made, or gave another place, size or words: what can lie over another by that. */
+const PLACES = ['x', 'y', 'dx', 'dy', 'width', 'height', 'text', 'fontSize', 'shape', 'order']
+function placed(output) {
+  const ids = new Set()
+  for (const write of output.context?.writes ?? []) {
+    if (write?.method !== 'slates.applyOperations' || write.mode !== 'save') continue
+    for (const id of write.body?.report?.created ?? []) ids.add(id)
+    for (const op of write.input?.plan?.operations ?? [])
+      if (op?.kind === 'arrange_nodes' || (op?.kind === 'update_nodes' && PLACES.some((key) => Object.hasOwn(op.changes ?? {}, key)))) for (const id of op.target?.ids ?? []) ids.add(id)
+  }
+  return ids
+}
+
+/**
+ * The slate a finished run's answer should show, and whether it was only begun in that run, or null. only: after a small
+ * edit, the notes it placed; nothing else is said of the slate then.
+ */
 export function sightWanted(output, { origin = null } = {}) {
   if (output?.status !== 'completed') return null
   const calls = (output.calls ?? []).filter((call) => call?.ok && !call.held && !call.replayed)
   const drew = calls.filter((call) => call.mode === 'save' && DRAWS.has(call.method))
   const asked = calls.filter((call) => LOOKS.has(call.method))
   const made = drew.some((call) => call.method.startsWith('slates.import') || call.method === 'slates.create') || touched(output) >= MUCH
-  if (!(drew.length && made) && !asked.length) return null
+  const only = !(drew.length && made) && !asked.length ? placed(output) : null
+  if (only && !(drew.length && only.size)) return null
   // the slate drawn on last, as the run named it; else the one its result names
   const named = (output.context?.writes ?? []).filter((write) => DRAWS.has(write?.method)).map((write) => write.body?.shareId ?? write.input?.shareId).findLast(Boolean)
   const linked = /\/canvas\/([A-Za-z0-9_-]{1,80})/.exec(slateLinksIn(output.result, { origin })[0] ?? '')?.[1]
@@ -63,7 +81,7 @@ export function sightWanted(output, { origin = null } = {}) {
   if (typeof shareId !== 'string' || !SHARE_ID.test(shareId)) return null
   // a new slate that was only started: its agent is about to lay it out
   const begun = drew.some((call) => call.method !== 'slates.applyOperations') && !drew.some((call) => call.method === 'slates.applyOperations')
-  return { shareId, begun }
+  return only ? { shareId, begun: false, only } : { shareId, begun }
 }
 
 /**
@@ -130,12 +148,13 @@ export function createSlateSight({ read, render = renderSvgToPng, now = () => pe
     if (how) heard(principal)
     const answer = (says, image = null) => (says ? { sight: says, content: [{ type: 'text', text: `how it looks: ${says}` }, ...(image ? [image] : [])] } : null)
     try {
-      const until = now() + drawMs
-      const slate = await inTime(read(principal, wanted.shareId), drawMs)
+      const ms = wanted.only ? Math.min(EDIT_MS, drawMs) : drawMs, until = now() + ms
+      const slate = await inTime(read(principal, wanted.shareId), ms)
       if (!slate || (slate.nodes?.length ?? 0) < NOTES || slate.nodes.length > MOST_NOTES || lettersOn(slate) > MOST_LETTERS) return answer(how)
       const picture = await inTime(slatePicture(slateForFile(slate)), until - now())
-      const seen = sightOf(picture)
+      const seen = sightOf(picture, { moved: wanted.only })
       if (!seen) return answer(how)
+      if (wanted.only) return answer(overlapAdvice(seen, wanted.only).join(' '))
       const advice = sightAdvice(seen)
       const image = takesPictures(client) && until > now() ? await drawn(picture, seen, until - now(), principal) : null
       return answer([

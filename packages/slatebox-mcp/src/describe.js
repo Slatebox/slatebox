@@ -43,6 +43,9 @@ export const DRAWING_ADVICE =
 // The same in the index (the app's DRAWING_BRIEF).
 export const DRAWING_BRIEF =
   'Before you draw, read this whole in describe({ methods: ["slates.create"] }). In short: wide, about 16:9 (up to 2400 x 1350); title 48, words in notes 24 or larger, at most 15 notes; one filled color for each kind.';
+// Where the methods know 3D (solids.picture is among them only then): what a number as height needs, so it is one in 3D too (the app's DRAWING_HEIGHTS).
+export const DRAWING_HEIGHTS =
+  'When a number is to be seen as height ("each file as high as the lines it changed"), draw every note\'s height on one scale and give the note that same number as solid: { thickness }, so the same slate stands up when a person presses 3D. Only notes with a fill stand up.';
 const DRAWING_METHODS = new Set(["slates.create", "slates.applyOperations", "slates.importMermaid", "slates.importDiagram"]);
 
 // What the describe index tells an agent to do next.
@@ -113,7 +116,7 @@ function describeIndex(manifest) {
 }
 
 function describeDetail(manifest, chosen, extra = {}) {
-  const base = { contract: manifest.contract, rules: manifest.rules, ...(chosen.some((method) => DRAWING_METHODS.has(method.name)) && { drawing: DRAWING_ADVICE }), methods: [], types: "", errors: manifest.errors, limits: manifest.limits, ...extra };
+  const base = { contract: manifest.contract, rules: manifest.rules, ...(chosen.some((method) => DRAWING_METHODS.has(method.name)) && { drawing: DRAWING_ADVICE, ...(manifest.methods.some((method) => method.name === "solids.picture") && { drawingHeights: DRAWING_HEIGHTS }) }), methods: [], types: "", errors: manifest.errors, limits: manifest.limits, ...extra };
   const entries = chosen.map(detailedEntry);
   const build = (count) => {
     const out = { ...base, methods: entries.slice(0, count) };
