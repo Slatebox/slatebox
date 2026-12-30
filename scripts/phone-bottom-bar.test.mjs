@@ -80,6 +80,23 @@ test('a note\'s tools at the foot of a phone: Undo and who\'s here stand over th
   }
 })
 
+// The small map lay over Ask, Connect, Copy and Delete of a note at the right of an 844 by 390 phone: it was put away up to 700 px wide only.
+test('on a phone there is no small map over a note\'s tools, upright and on its side; a tablet and a small window keep it', { skip: browserSkip(!chromium && 'playwright is not installed') }, async () => {
+  const main = readFileSync(new URL('../web/app/imports/ui/common/main.css', import.meta.url), 'utf8')
+  const browser = await chromium.launch()
+  try {
+    const wide = async (width, height, finger = true) => {
+      const context = await browser.newContext({ viewport: { width, height }, isMobile: finger, hasTouch: finger }), page = await context.newPage()
+      await page.setContent(`<!doctype html><html><head><meta name="viewport" content="width=device-width"><style>${main}</style></head><body><div class="sb-board-toolbar"></div><div id="slateCanvas" style="position:fixed;inset:64px 0 56px"><div class="slateboxjs-birdseye" style="position:absolute;top:10px;right:10px;width:240px;height:180px"></div></div></body></html>`)
+      const got = await page.evaluate(() => document.querySelector('.slateboxjs-birdseye').getBoundingClientRect().width)
+      await context.close()
+      return got
+    }
+    for (const [width, height] of [[390, 844], [320, 568], [568, 320], [667, 375], [844, 390], [932, 430]]) assert.equal(await wide(width, height), 0, `${width} by ${height}`)
+    assert.ok(await wide(1024, 768) > 0, 'a tablet'); assert.ok(await wide(844, 700, false) > 0, 'a small window'); assert.ok(await wide(1280, 560, false) > 0, 'a low window with a mouse')
+  } finally { await browser.close() }
+})
+
 // The zoom bar lay over the right end of a note's tools, where Delete is (12 px from the canvas's right and foot, 42 wide, 202 high).
 const box = (left, top, width, height) => ({ left, top, right: left + width, bottom: top + height, width, height })
 const zoomAt = (canvas) => box(canvas.right - 54, canvas.bottom - 214, 42, 202)
@@ -117,7 +134,7 @@ test('a note\'s tools move beside the zoom bar, share the room there is, or stan
 /** The bar of a note as NoteBar.jsx draws it on a phone, at the foot, with the room the app gives it. */
 const Six = ({ names }) => h('div', { id: 'slateCanvas', style: { position: 'fixed', inset: '0 0 74px' } }, h('div', { className: 'sb-style-anchor', style: { position: 'absolute', left: 8, bottom: 8 } },
   h('div', { className: 'sb-style-bar', 'data-mode': 'phone', style: { position: 'relative', width: 'max-content' } }, names.map((name) => h('button', { key: name, type: 'button', className: 'sb-btn sb-phone-btn' }, h(AddIcon), name)))))
-for (const names of [['Text', 'Color', 'Style', 'Ask', 'Connect', 'Delete'], ['Text', 'Color', 'Replace', 'Style', 'Ask', 'Connect', 'Delete']]) test(`${names.length} tools beside the zoom bar: each can be read and pressed`, { skip: browserSkip(!chromium && 'playwright is not installed') }, async () => {
+for (const names of [['Text', 'Color', 'Style', 'Ask', 'Connect', 'Delete'], ['Text', 'Color', 'Style', 'Ask', 'Connect', 'Copy', 'Delete'], ['Text', 'Color', 'Replace', 'Style', 'Ask', 'Connect', 'Delete']]) test(`${names.length} tools${names.includes('Copy') ? ' with Copy' : ''} beside the zoom bar: each can be read and pressed`, { skip: browserSkip(!chromium && 'playwright is not installed') }, async () => {
   const got = await laidOut(h(Six, { names }), [390, 375, 360, 320], `(() => {
     const besideZoom = ${besideZoom}
     const bar = document.querySelector('.sb-style-bar'), size = bar.getBoundingClientRect(), canvas = document.querySelector('#slateCanvas').getBoundingClientRect()

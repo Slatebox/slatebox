@@ -200,6 +200,7 @@ input[type='range']:active::-moz-range-thumb {
 @media(max-width:340px){.sb-board-toolbar:not(:has([data-build-bar])){gap:2px;padding:0 6px 0 0}.sb-board-toolbar:not(:has([data-build-bar])) .sb-board-name{gap:0}}
 /* Phones: the minimap would cover notes on a canvas this small. */
 @media(max-width:700px){body:has(.sb-board-toolbar) .slateboxjs-birdseye{display:none}}
+@media(max-height:599.95px) and (pointer:coarse){body:has(.sb-board-toolbar) .slateboxjs-birdseye{display:none}} /* a phone on its side is wider */
 /* A workshop slate: no minimap while the whole slate is on screen (it would only sit over a lane), and on a phone the canvas, the strip under it and the conversation end above a cookie notice not yet answered, so the notice covers none of them. */
 [data-whole-in-view]>.slateboxjs-birdseye{display:none}
 /* Over a page of a design it makes way (useMapOffDesigns). */
