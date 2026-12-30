@@ -86,6 +86,11 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
+      # check-suites.test.mjs reads the tests' source with the repository's own typescript. An import
+      # looks in node_modules and never in NODE_PATH, so the root's packages are installed as its
+      # lock file has them: the root alone, no workspace, no install script.
+      - name: The repository's own packages (from the lock)
+        run: npm ci --workspaces=false --ignore-scripts --no-audit --no-fund
       # check-names.mjs parses the app with @babel/parser, resolved from web/app — but the app does
       # not install here (its file: engine dep lives outside the checkout), so the parser and its
       # three helpers are fetched on their own, pinned to the versions in web/app/package-lock.json,
