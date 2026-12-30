@@ -392,6 +392,21 @@ test('every note key an edit takes null for goes back to none, by suggestions.de
 
 const settingsOf = async (w, id) => (await w.collection.find({ _id: id }).toArray())[0]
 
+test('a real size on its own is never held with a board to be deleted, whose Keep would leave it behind', async () => {
+  const w = store({ nodes: [] }), sized = (space3d) => w.s.suggest(agentOf, w.at.slate, { base: w.at.slate, after: w.at.slate, message: 'Size', identity, space3d })
+  const wipe = () => w.s.suggestBoard(agentOf, w.at.slate, { board: { boardId: 'b2', title: 'Retro', cards: 3 }, message: 'Done', identity })
+  await wipe()
+  await assert.rejects(sized({ mmPerUnit: 1 }), { code: 'needs_direct_edit' })
+  assert.equal((await sized(null)).heldSize, null)
+  const [alone] = (await w.s.list('s')).map((action) => publicAction(action))
+  assert.deepEqual([alone.alsoSets, alone.space3d], ['Deletes the board “Retro” with its 3 cards. Undo brings it back.', undefined])
+  // with a note waiting as well, the note's action holds it, though the board was asked for later
+  const next = store({ nodes: [] }), { action } = await next.suggest([add('a')])
+  await next.s.suggestBoard(agentOf, next.at.slate, { board: { boardId: 'b2', title: 'Retro', cards: 3 }, message: 'Done', identity })
+  await next.s.suggest(agentOf, next.at.slate, { base: next.at.slate, after: next.at.slate, message: 'Size', identity, space3d: { mmPerUnit: 1 } })
+  assert.deepEqual((await settingsOf(next, action._id)).settings, [size({ mmPerUnit: 1 })])
+})
+
 test('a held real size keeps what the action held before, is replaced by a later one, and never lands on work already decided', async () => {
   const w = store({ nodes: [] })
   const record = [{ kind: 'update_slate', changes: { infographic: { v: 1, title: 'Held' } } }]

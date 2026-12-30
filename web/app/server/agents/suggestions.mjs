@@ -694,13 +694,14 @@ export function createSuggestionStore({
     return { action: doc, items, changedEarlier: touched.size > 0, heldSize: space3d ?? null }
   }
 
-  // A real size on its own: held with the agent's latest waiting action, in place of the one that action held. Written
-  // only on the action as it was read, so a Keep at the same moment is never left with a size nobody was shown. How it was
-  // is not kept: an undo of the agent's own says so (foldsLostAt).
+  // A real size on its own: held with the agent's latest waiting action (never a board's: its Keep saves no settings), in
+  // place of the one that action held. Written only on the action as it was read, so a Keep at the same moment is never left
+  // with a size nobody was shown. How it was is not kept: an undo of the agent's own says so (foldsLostAt).
   async function holdSize(own, change) {
-    let action = own.filter(waits).pop()
+    const holds = (action) => action.items.some((item) => item.state === 'pending' && item.kind !== 'board')
+    let action = own.filter(holds).pop()
     for (let attempt = 0; attempt < 8 && action; attempt++) {
-      if (!waits(action)) break
+      if (!holds(action)) break
       if (!change && !heldSizeOf(action)) return { action: null, items: [], changedEarlier: false, heldSize: null }
       const settings = withHeldSize(action.settingsApplied ? [] : action.settings, change)
       const result = await collection.updateOne({ _id: action._id, rev: action.rev ?? null }, { $set: { settings, settingsApplied: false, foldsLostAt: stamp(), updatedAt: at(), rev: (action.rev ?? 0) + 1 } })
