@@ -134,7 +134,7 @@ const notesOf = ({ speakerNotes }) => (speakerNotes ?? []).map(({ text }) => tex
 test('a new name, another description and speaker notes are changes too', async () => {
   const wish = async (more) => { answers.push(answer({ changes: true, reply: 'Done.', ...more })); return ask({ refinementMessage: 'as I say' }) }
   let got = await wish({ name: 'Winter launch' })
-  assert.equal(got.version, 2); assert.equal(got.reply, 'Done.'); assert.equal((await decks()).at(-1).name, 'Winter launch')
+  assert.equal(got.version, 2); assert.equal(got.reply, 'Only the name was changed.'); assert.equal((await decks()).at(-1).name, 'Winter launch')
   got = await wish({ name: 'Winter launch', description: 'All about it' })
   assert.equal(got.version, 3); assert.equal((await decks()).at(-1).description, 'All about it')
   const same = { name: 'Winter launch', description: 'All about it' }
@@ -144,6 +144,15 @@ test('a new name, another description and speaker notes are changes too', async 
   got = await wish({ ...same, segments: seg({ speakerNotes: 'Other words.' }) })
   assert.equal(got.unchanged, true); assert.equal((await decks()).length, 4)
   assert.equal((await wish(same)).unchanged, true)
+})
+
+test('where only words beside the steps differ, it is said in our own: a sentence about a step would not be true', async () => {
+  // the reader's trial: the agent claims stars, and has only worded the description anew
+  const claim = 'The last step has stars behind it now.', wish = async (more) => { answers.push(answer({ changes: true, reply: claim, ...more })); return (await ask({ refinementMessage: 'stars behind the last step' })).reply }
+  assert.equal(await wish({ description: 'The launch, step by step' }), 'Only the description was changed.')
+  assert.equal(await wish({ description: 'The launch, step by step', segments: seg({ speakerNotes: 'Say hello.' }) }), 'Only the speaker notes were changed.')
+  assert.equal(await wish({ name: 'Winter', description: 'All of it', segments: seg({}, { speakerNotes: 'Say goodbye.' }) }), 'Only the name, the description and the speaker notes were changed.')
+  assert.equal(await wish({ name: 'Summer', description: 'All of it', segments: seg({ duration: 6000 }) }), claim, 'a step is another one: its own sentence')
 })
 
 test('after "your slate has changed" the presentation takes the slate as it is now, whatever the agent answers', async () => {

@@ -74,7 +74,7 @@ import {
 } from './hidden-decks.mjs'
 import { playerLogo } from './organization-settings-core.mjs'
 import { sharingRefusal } from '../sharing/sharing-refusal.mjs'
-import { freeWhenNothingMade, placeNow, samePlan, saidOfChange, saidOfNone, stepOnScreen } from './presentationReply.mjs'
+import { freeWhenNothingMade, placeNow, samePlan, saidOfChange, saidOfNone, saidOfWords, stepOnScreen } from './presentationReply.mjs'
 import { SCENE_PROBLEMS, saveScenes, saveSteps, wholeLists } from './presentationScenes.mjs'
 import { STEP_NOTES_MOST } from '../../imports/api/common/step-changes.mjs'
 import { draftedNotes, notesCarried, notesForSteps, notesMoved, stepKey, withoutSpeakerNotes } from '../../imports/api/common/speaker-notes.mjs'
@@ -1483,10 +1483,13 @@ async function planAndKeep(args, user, stored, layout, counted, { brief = '', to
   }
   // Whether the agent's plan is the one there already: no new version, and nothing charged (presentationReply.mjs). Not asked where
   // pictures were named: which are found for a plan shows only after it.
+  let onlyWords = null // (what differs where the steps are as they were)
   const asBefore = async (plan) => {
     if (!latestDeck || namesPictures(pictureWords)) return false
     const now = withScenesOf(latestDeck, await liftedOf(deckOf(plan, false), false)), { before, notesBefore, notes } = await notesWith(now, notesDrafted(plan, now))
-    return samePlan({ ...latestDeck, said: notesForSteps(before.viewpoints, notesBefore) }, { ...now, ...titled(plan), said: notesForSteps(now.viewpoints, notes) })
+    const was = { ...latestDeck, said: notesForSteps(before.viewpoints, notesBefore) }, is = { ...now, ...titled(plan), said: notesForSteps(now.viewpoints, notes) }
+    onlyWords = saidOfWords(was, is)
+    return samePlan(was, is)
   }
   const planned = graphic ? {
     plan: { name: slate.name, viewpoints: graphic.steps }, automatic: true, trivial: true,
@@ -1719,7 +1722,7 @@ async function planAndKeep(args, user, stored, layout, counted, { brief = '', to
     // a refusal by the meter says which, with the pay sheet's action (the banner offers it)
     ...(automatic && { reason: planned.reason, ...(planned.pay && { code: planned.code, pay: planned.pay }) }),
     ...(planned.trivial && { trivial: true }),
-    ...(refining && { reply: saidOfChange(plan) }),
+    ...(refining && { reply: onlyWords ?? saidOfChange(plan) }),
     // words that speak of pictures, read as no wish for any, on a presentation without pictures: one line on how to get some
     // pictures asked for on steps that could not be told: never silence (PLACES_HINT)
     ...(persist && (pictureChoice.unplaced ? { picturesHint: PLACES_HINT } : pictureChoice.hint && !hasPictures(inPlan.direction) && { picturesHint: PICTURES_HINT })),

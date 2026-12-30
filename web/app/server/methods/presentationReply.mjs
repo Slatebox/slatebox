@@ -55,6 +55,18 @@ const all = ({ viewpoints, direction, name, description, said }) => JSON.stringi
 export const samePlan = (before, after) => Boolean(before?.viewpoints?.length)
   && all(before) === all(after)
 
+/**
+ * What differs of two decks (as samePlan has them) that play the same: 'Only the description was changed.', or null where they do
+ * not. The agent often words the description anew, and says something of a step that is as it was.
+ */
+export function saidOfWords(before, after) {
+  if (!samePlan({ ...before, name: '', description: '', said: [] }, { ...after, name: '', description: '', said: [] })) return null
+  const read = (value) => (typeof value === 'string' ? value.trim() : value ?? ''), other = (key) => JSON.stringify(read(before[key])) !== JSON.stringify(read(after[key]))
+  const list = [other('name') && 'the name', other('description') && 'the description', other('said') && 'the speaker notes'].filter(Boolean)
+  const words = list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0]
+  return words ? `Only ${words} ${list.length > 1 || other('said') ? 'were' : 'was'} changed.` : null
+}
+
 class NothingMade extends Error { constructor(result) { super('nothing made'); this.result = result } }
 /**
  * The counted request of a refinement (runAIAction), which costs the person nothing where nothing came of it: its charges wait
