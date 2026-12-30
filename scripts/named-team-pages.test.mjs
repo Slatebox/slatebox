@@ -8,6 +8,7 @@ import assert from 'node:assert/strict'
 import { createRequire, registerHooks } from 'node:module'
 import { beforeEach, test } from 'node:test'
 import { pathToFileURL } from 'node:url'
+import { absent } from './dom-assert.mjs'
 import { NAMED, flat } from './named-team.table.mjs'
 import { reachedOutside } from './pages-outside-app.mjs'
 
@@ -419,7 +420,7 @@ test('the move page says whom its number of people leaves out, paid for or not',
 })
 test('the move page names nobody when its number is everybody', async (t) => {
   await open(t, 'components/selfhost/MoveToCloudPanel.jsx', { open: true, onClose() {}, status: { teamAdmin: true, team: { name: 'A', members: 3, slates: 1, notCharged: { count: 0, names: [] } } } })
-  assert.equal(win.document.querySelector('[data-testid=move-not-counted]'), null)
+  absent(win.document, '[data-testid=move-not-counted]')
 })
 for (const whose of [{ otherTeam: true }, { other: true }]) {
   test(`a stopped move that is ${Object.keys(whose)[0] === 'other' ? 'another administrator\'s' : 'another team\'s'}: said, and a new one can start`, async (t) => {
