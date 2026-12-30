@@ -358,8 +358,8 @@ async function keepLatePicture(presentationId, hit) {
   }
   return false
 }
-// → whether it is in the deck now; null: another save came between (saveDeck), so the deck is read again
 async function pictureKept(presentationId, row, hit, mark) {
+  // → whether it is in the deck now; null: another save came between (saveDeck), so the deck is read again
   if (!row.direction?.steps) return false
   const direction = carryImages(row.direction, [[hit]])
   if (JSON.stringify(direction) === JSON.stringify(row.direction)) return false
@@ -1529,6 +1529,7 @@ async function planAndKeep(args, user, stored, layout, counted, { brief = '', to
   const replace = automatic && !inPlan.left ? reusableDeck(latestDeck) : null
   let presentationId
   let version
+  let isSaved = !replace // whether this plan is what the presentation holds now: one that somebody changed meanwhile stays theirs
   if (replace) {
     presentationId = replace._id
     version = replace.version
@@ -1540,6 +1541,7 @@ async function planAndKeep(args, user, stored, layout, counted, { brief = '', to
         $unset: { [HELD_WORDS]: '', deck: '' },
       })
       if (saved) {
+        isSaved = true
         // (what the presenter wrote for the steps before stays with its steps, before an infographic's drafted notes)
         await moveNotes(presentationId, was.viewpoints, inPlan.viewpoints, { drafted: speakerNotes, known: { from: inPlan.from } })
         break
@@ -1600,8 +1602,8 @@ async function planAndKeep(args, user, stored, layout, counted, { brief = '', to
     if (!automatic) liftSaved(user._id, slate.shareId, latestDeck?.viewpoints, viewpoints)
   }
 
-  // (pictures that arrive from now on are kept in it: onLate)
-  costs.saved = { id: presentationId, direction: inPlan.direction }
+  // (pictures that arrive from now on are kept in it: onLate; of a plan that wasn't written none is, and none is charged)
+  costs.saved = isSaved ? { id: presentationId, direction: inPlan.direction } : null
 
   // The conversation is kept only for a plan the AI made, so it can be refined.
   if (!automatic) {
@@ -2200,7 +2202,10 @@ async function updateOnce({
   if (Object.keys(updateFields).length > 0) {
     const rewritten = lines.rewritten()
     if (rewritten) updateFields[REWRITTEN] = rewritten
-    if (await saveDeck(presentationId, updateFields, own?.[SAVE_MARK] ?? null, known) === null) return CHANGED_BETWEEN
+    const kept = await saveDeck(presentationId, updateFields, own?.[SAVE_MARK] ?? null, known)
+    if (kept === null) return CHANGED_BETWEEN
+    // (deleted meanwhile: the picture it found is on no presentation, so the search for it is not charged)
+    if (!kept) await giveBackSearches(found.request)
   }
 
   // A picture change gives back the deck's new direction for the presenter to play.

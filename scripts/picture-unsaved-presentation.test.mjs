@@ -14,7 +14,7 @@ import { FIXED_PRICES } from '../web/app/server/metering/prices.mjs'
 const START = 5_000_000
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
 const FOUND = { link: 'https://example.org/a.jpg', title: 'A', displayLink: 'example.org', image: { width: 200, height: 100, thumbnailLink: 'https://example.org/t.jpg', contextLink: 'https://example.org' } }
-let w, made, searches, found, slow, plans, googleKey, copies
+let w, made, searches, found, slow, plans, googleKey, copies, away
 const reply = (body) => ({ ok: true, status: 200, headers: new Map(), json: async () => body, text: async () => JSON.stringify(body) })
 const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms) })
 meteor.mock('node-fetch', { default: async (url) => {
@@ -34,7 +34,7 @@ meteor.mock('server/pictures/meteor', { openPictures: { search: async () => ({ r
 meteor.mock('server/ai-control', { snapshotHolder: { current: () => null } })
 meteor.mock('server/common/photo-clean', { PHOTO_CLEAN_LIMITS: { maxBytes: 1e6 }, PhotoRefused: class extends Error {}, photoKind: () => 'png', cleanPhoto: async (bytes) => ({ bytes, type: 'image/png', ext: 'png', width: 10, height: 10 }) })
 const usage = { inputTokens: 9000, outputTokens: 3000, totalTokens: 12_000 }
-meteor.mock('server/methods/ai/req', { default: async () => { await chargeProviderCall({ ref: `plan-${plans += 1}`, model: 'claude-sonnet-4-5', provider: 'anthropic', usage, costMicros: 40_000 }); return plan() } })
+meteor.mock('server/methods/ai/req', { default: async () => { await chargeProviderCall({ ref: `plan-${plans += 1}`, model: 'claude-sonnet-4-5', provider: 'anthropic', usage, costMicros: 40_000 }); if (away) throw new Error('the agent is away'); return plan() } })
 meteor.mock('server/methods/ai/ai-settings', {
   auxCredential: async (kind) => (kind === 'google-cse' ? googleKey ? { apiKey: 'test', model: 'test' } : null : kind === 'stability' ? { apiKey: 'test' } : null),
   aiSettings: async () => null, resolveRequestConnection: async () => null, surfaceOffFor: async () => null, guardedFetch: () => fetch,
@@ -68,7 +68,7 @@ async function unsaved(fn, collections = [db.slatePresentations]) {
 const { log, warn, error: loud, info } = console
 beforeEach(async () => {
   Object.assign(console, { log() {}, warn() {}, error() {}, info() {} })
-  made = 0; searches = 0; plans = 0; found = false; googleKey = false; copies = true; slow = async () => {}
+  made = 0; searches = 0; plans = 0; found = false; googleKey = false; copies = true; away = false; slow = async () => {}
   meteor.resetDb()
   await db.users.insertOne({ _id: 'u1', profile: { name: 'Ana' }, emails: [{ address: 'ana@example.com', verified: true }] })
   await db.slates.insertOne({ _id: 's1', shareId: 'coast', userId: 'u1', options: { id: 's1', name: 'Coast' }, nodes: NOTES })
@@ -224,6 +224,22 @@ test('another picture for a step: its search is charged when the change is saved
   assert.ok(paid() > before)
 })
 
+test('another picture for a step, and the presentation is deleted while it is looked for: its search is not charged', async () => {
+  googleKey = true
+  found = true
+  const row = await db.slatePresentations.findOne({ slateShareId: 'coast' }, { sort: { version: -1 } }), before = paid(), { find } = db.slatePresentations
+  let gone = false
+  // (the read right before it is saved is the first one after the search)
+  db.slatePresentations.find = (...args) => {
+    if (searches === 0 || gone) return find.apply(db.slatePresentations, args)
+    gone = true
+    return find.call(db.slatePresentations, { _id: 'deleted' })
+  }
+  try { await meteor.call('presentations.update', { userId: 'u1' }, { presentationId: row._id, picture: { slot: 0, action: 'next' } }) } finally { db.slatePresentations.find = find }
+  await settled()
+  assert.deepEqual([gone, searches > 0, paid() - before, w.wallet().heldMicros || 0], [true, true, 0, 0])
+})
+
 test('two pictures that come late are charged once they are in the saved presentation', async () => {
   // (the time for pictures is 7 seconds)
   slow = async () => { await wait(7600) }
@@ -265,6 +281,48 @@ for (const [what, { between, there, wrote }] of Object.entries(LATE_WRITES)) {
     assert.ok(wrote ? tries === wrote : tries > 0, `written ${tries} times`)
     assert.deepEqual([await inDeck(), pictureCharges(), w.wallet().heldMicros || 0], [there, there, 0])
     if (there) assert.equal((await db.slatePresentations.findOne({ slateShareId: 'coast' }, { sort: { version: -1 } })).name, 'Their name', 'what they saved is still there')
+  })
+}
+
+// While the agent is away, Present makes a presentation from the notes as they are, and the next one takes its place. One that somebody
+// made their own while the pictures were looked for stays as they left it: the pictures are in no presentation, so nobody pays.
+const TOPICS = ['Lighthouse keepers', 'Harbor traffic', 'Volcano trails', 'Island ferries'], tie = (to) => ({ childId: to, activeNode: true, id: `l-${to}` })
+const GROUPED = [{ ...note('r', 'Our coast', 1200, 1200), relationships: { associations: TOPICS.map((_topic, g) => tie(`g${g}`)) } }, ...TOPICS.flatMap((topic, g) => {
+  const x = (g % 2) * 2400, y = g > 1 ? 2400 : 0
+  return [{ ...note(`g${g}`, topic, x, y), relationships: { associations: [tie(`g${g}a`), tie(`g${g}b`)] } }, note(`g${g}a`, `${topic} in summer`, x + 200, y + 300), note(`g${g}b`, `${topic} in winter`, x + 400, y + 300)]
+})]
+const MEANWHILE = {
+  'nobody touches it': { kept: true },
+  'somebody renames it': { set: { name: 'Their name' }, kept: true },
+  'somebody edits it by hand': { set: { automatic: false, viewpointsManuallyChanged: { updated: [{ index: 0 }], deleted: [] } } },
+  'somebody publishes it': { set: { isPublished: true } },
+  'somebody deletes it': { gone: true },
+}
+for (const [how, google] of [['generated', false], ['found', true]]) for (const [what, { set, gone, kept }] of Object.entries(MEANWHILE)) {
+  test(`the agent is away, its pictures are ${how}, and ${what} meanwhile: ${kept ? 'they are in it and charged once' : 'they are in none, and nothing is charged'}`, async () => {
+    googleKey = found = google
+    away = true
+    await db.slates.insertOne({ _id: 's2', shareId: 'island', userId: 'u1', options: { id: 's2', name: 'Island' }, nodes: GROUPED })
+    const create = (more) => createPresentationFor({ userId: 'u1', shareId: 'island', ...more }), row = () => db.slatePresentations.findOne({ slateShareId: 'island' })
+    await create()
+    const was = await row(), before = paid(), { updateOne } = db.slatePresentations
+    assert.equal(was.automatic, true)
+    let writes = 0
+    db.slatePresentations.updateOne = async (where, change, ...more) => {
+      if (change?.$set?.planVersion && (writes += 1) === 1) {
+        if (set) await updateOne.call(db.slatePresentations, { _id: was._id }, { $set: { ...set, saveMark: 'theirs' } })
+        if (gone) await db.slatePresentations.deleteMany({ _id: was._id })
+      }
+      return updateOne.call(db.slatePresentations, where, change, ...more)
+    }
+    try { await create({ inApp: true, brief: 'Add a picture of a lighthouse and a picture of the harbor' }) } finally { db.slatePresentations.updateOne = updateOne }
+    await settled()
+    assert.ok(writes > 0 && made + searches > 0, 'pictures were asked for, and it was about to be saved')
+    const now = await row(), there = [now?.direction?.cover, ...(now?.direction?.steps ?? []).map((one) => one.image)].filter((one) => one?.url).length
+    const bills = [...w.events.values()].filter(({ kind, route }) => (kind === 'imageGeneration' || kind === 'imageSearch') && route === 'balance').length
+    assert.deepEqual([there, bills, w.wallet().heldMicros || 0], kept ? [2, 2, 0] : [0, 0, 0])
+    assert.equal(paid() > before, Boolean(kept))
+    assert.equal(await db.slatePresentations.countDocuments({ slateShareId: 'island' }), gone ? 0 : 1)
   })
 }
 
