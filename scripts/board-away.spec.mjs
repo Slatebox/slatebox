@@ -106,6 +106,15 @@ for (const width of [1440, 390]) {
   })
 }
 
+test('somebody else’s change is drawn with no error on the page, and a field that waits for its card hears of it', async ({ browser }) => {
+  const page = await open(browser, 1440)
+  await look(page)
+  const before = await page.evaluate(() => window.page.told())
+  await page.evaluate(() => window.page.others('Deploys went out twice a day'))
+  await expect(page.locator('[data-node-id^="card-"]').filter({ hasText: 'twice a day' })).toHaveCount(1)
+  await expect.poll(() => page.evaluate(() => window.page.told())).toBeGreaterThan(before)
+})
+
 test('the Delete key with the board in focus, then the canvas’s own Undo and Redo', async ({ browser }) => {
   const page = await open(browser, 1440)
   await look(page)

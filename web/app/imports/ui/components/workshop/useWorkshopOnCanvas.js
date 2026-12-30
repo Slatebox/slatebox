@@ -259,7 +259,7 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
     // revision the server's copy wins: it stamps a rule's audit line and revision itself.
     if (latest.revision >= known.current.revision) known.current = { revision: latest.revision, model: latest.model }
     const wanted = drawnModel(known.current.model.workshop)
-    if (!same(board.value, wanted)) { board.update(wanted); board.whenDrawn?.().then(() => engine.noteGone?.drawn(), () => { /* it is gone */ }) }
+    if (!same(board.value, wanted)) { board.update(wanted); board.whenDrawn?.().then(() => engineRef.current?.noteGone?.drawn(), () => { /* it is gone */ }) } // (the engine of now: this was made before there was one)
     refit.current?.()
     const refusal = turnedDown.current
     if (refusal) {

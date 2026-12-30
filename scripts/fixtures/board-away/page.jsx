@@ -74,6 +74,12 @@ function Page() {
 
 const drawn = (id) => document.querySelectorAll(id === 'main' ? '[data-node-id^="card-"], [data-node-id^="lane-"]' : '[data-node-id^="b2:card-"], [data-node-id^="b2:lane-"]').length
 window.page = {
+  /** Somebody else gives the first card other words: the server has it, and tells this page. told(): how often the page was told that a board was drawn anew. */
+  others(label) {
+    const { model, revision } = slate.creative, [card, ...rest] = model.workshop.cards
+    put({ creative: { ...slate.creative, model: { ...model, workshop: { ...model.workshop, cards: [{ ...card, label }, ...rest] } }, revision: revision + 1 } })
+  },
+  told: () => told,
   ready: () => Boolean(canvas) && drawn('main') > 3 && drawn('b2') > 3,
   drawn: () => ({ main: drawn('main'), b2: drawn('b2') }),
   slate: () => JSON.parse(JSON.stringify(slate)),
@@ -89,6 +95,8 @@ async function start() {
   canvas = await new Slatebox.slate({ id: 's1', name: 'Retros', container: 'slateCanvas', contextToolbar: 'host', viewPort: { allowDrag: true }, showZoom: false, showUndoRedo: true, showbirdsEye: false }, {
     onSelectionFrame: (frame) => show({ frame }) }).init()
   await canvas.loadJSON(JSON.stringify({ options: { id: 's1', name: 'Retros', containerStyle: canvas.options.containerStyle }, nodes: [] }))
+  canvas.v2.noteGone = { boards: new Map(), redraws: () => () => {}, drawn: () => { told += 1 } } // (NoteGone.jsx puts its own here)
   show({})
 }
+let told = 0
 createRoot(document.getElementById('root')).render(<ThemeProvider theme={createTheme()}><Page /></ThemeProvider>)
