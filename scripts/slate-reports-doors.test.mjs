@@ -160,20 +160,29 @@ test('only the trash, the reports and what is kept of the trash read a kept slat
 // edit-receipts-meteor.js asks whether an id is still there, and upload-removal.js counts presentations without a slate.
 // outside-search-meteor.js marks what came from a class, on the row, and shows nothing (class-leaving.mjs). live-recheck-meteor.js
 // keeps an owner's own page open through the trash, never through a check: the test below. working-on-meteor.js asks whose team a slate
-// there is in, by its id, and reads nothing else of it: the test below)
+// there is in, by its id, and reads nothing else of it: the test below. touches-meteor.js tidies what a slate remembers of its last
+// saves, and hands nothing on: the test below)
 const READS_THE_TRASH = [
   'server/account-data/meteor.js', 'server/account-data/private-rows.mjs', 'server/classroom/outside-search-meteor.js',
   'server/connections/end-dates.mjs', 'server/edit-receipts-meteor.js', 'server/link-protection/live-recheck-meteor.js',
   'server/methods/draw-link.js', 'server/methods/guest-handover.js', 'server/methods/slates.js', 'server/projects/meteor.js',
   'server/roster/held-slates-meteor.js', 'server/roster/meteor.js', 'server/sharing/named-access-meteor.js',
   'server/slate-reports/files.mjs', 'server/slate-reports/meteor.js', 'server/social-signin/connect.js',
-  'server/team-export/meteor.js', 'server/teams/working-on-meteor.js', 'server/trash/meteor.js', 'server/upload-removal.js',
+  'server/team-export/meteor.js', 'server/teams/working-on-meteor.js', 'server/touches-meteor.js', 'server/trash/meteor.js',
+  'server/upload-removal.js',
 ]
 
 test('whose team a slate in the trash is in: that is all that is read of it', () => {
   const file = read('server/teams/working-on-meteor.js')
   assert.match(file, /\nconst FIELDS = \{ fields: \{ orgId: 1, userId: 1, projectId: 1 \} \}\n/)
   assert.deepEqual(file.match(/trashed\(\)\..*/g), ['trashed().findOne(named, { projection: FIELDS.fields })'])
+})
+
+test('what a slate in the trash remembers of its last saves is tidied, and nothing else of it is read', () => {
+  assert.deepEqual(read('server/touches-meteor.js').match(/SlateTrash.*/g), ["SlateTrash } from './trash/meteor'", 'SlateTrash.rawCollection() })'])
+  const tidy = read('server/common/touches-tidy.mjs')
+  assert.deepEqual(tidy.match(/projection: \{[^}]*\}/g), ['projection: { [field]: 1, [revision]: 1 }'])
+  assert.match(tidy, /return all\.reduce\(\(sum, \{ value \}\) => sum \+ value, 0\)/)
 })
 
 test('an owner keeps their own page through the trash, and not while the slate is being checked', () => {
