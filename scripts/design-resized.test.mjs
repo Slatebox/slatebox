@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { loadContent } from 'slateboxjs/design'
 import { applyPlanToJSON } from 'slateboxjs/operations'
-import { act, sizeRefused } from '../web/app/imports/api/common/design/act.mjs'
+import { act, sizeRefused, sizesRefused } from '../web/app/imports/api/common/design/act.mjs'
 import { gridOf, isPlain, stretchedTo } from '../web/app/imports/api/common/design/paint-grid.mjs'
 import { boxOf, kindOf, readPages } from '../web/app/imports/api/common/design/pages.mjs'
 import { inkOf } from '../web/app/imports/api/common/design/room.mjs'
@@ -139,12 +139,27 @@ test('a picture that ran off the right of its page stands at the right of a wide
     assert.ok(!now.parts.some((o) => /id="soft-/.test(o.svgContent ?? '')), name)
   }
 })
+const listed = (page) => { const steps = sizesRefused(page, SIZES); for (;;) { const { done, value } = steps.next(); if (done) return value } }
+test('a page that takes no other size says so once for the whole list, in the words a press says', async () => {
+  const { nodes, pages: [page] } = await designOn('flyer', 'gym-planets', ''), press = (one) => act('size', { page: pageChange(SIZES[1]) }, { slate: { nodes: [{ options: one.options }, ...one.parts.map((options) => ({ options }))] }, target: { page: one.id } })
+  const locked = { ...page, parts: page.parts.map((o, i) => (i ? o : { ...o, isLocked: true })) }, sheet = { ...page, options: { ...page.options, isLocked: true } }, line = page.parts.find((o) => o.text)
+  const many = { ...page, parts: [...page.parts, ...Array.from({ length: 48 - page.parts.length }, (_, i) => ({ ...line, id: `more-${i}` }))] }
+  for (const [one, says] of [[locked, /is locked, and another size moves everything\. Unlock it first/], [sheet, /^The page is locked/], [many, /^This page has 48 parts, more than I can lay out again/]]) {
+    const { all, by } = listed(one)
+    assert.match(all, says); assert.deepEqual(by, {})
+    assert.equal(sizeRefused(one, SIZES[1]), all)
+    assert.equal(press(one).say, all); assert.equal(press(one).ops, undefined)
+  }
+  assert.ok(nodes.length)
+})
 test('the size list says before a press what a press would say: gray with the reason, or made', async () => {
-  for (const [kind, name, none] of [['flyer', 'empty-seat', { bookmark: /^Too small for “.{4,33}” and \d more$/ }], ['business-card', 'house-number', { banner: /^Cuts this picture to a strip$/, ticket: /strip$/, bookmark: /strip$/, 'door-hanger': /strip$/ }], ['flyer', 'gym-planets', {}]]) {
-    const { nodes, pages } = await designOn(kind, name, ''), [page] = pages, before = structuredClone(page)
+  for (const [kind, name, none] of [['flyer', 'empty-seat', { bookmark: /^Too small for every line$/ }], ['business-card', 'house-number', { banner: /^Cuts this picture to a strip$/, ticket: /strip$/, bookmark: /strip$/, 'door-hanger': /strip$/ }], ['flyer', 'gym-planets', {}]]) {
+    const { nodes, pages } = await designOn(kind, name, ''), [page] = pages, before = structuredClone(page), { all, by } = listed(page)
+    assert.equal(all, null)
     for (const size of SIZES) {
-      const why = sizeRefused(page, size), pressed = act('size', { page: pageChange(size) }, { slate: { nodes }, target: { page: page.id } })
+      const why = by[size.id], pressed = act('size', { page: pageChange(size) }, { slate: { nodes }, target: { page: page.id } })
       assert.equal(Boolean(why), Boolean(pressed.small), `${name} ${size.id}: ${why} / ${pressed.say}`)
+      assert.equal(Boolean(why), Boolean(sizeRefused(page, size)), 'a size typed by hand is told the same')
       if (why || none[size.id]) assert.match(String(why), none[size.id] ?? /never/, `${name} ${size.id}`)
     }
     assert.deepEqual(page, before, 'asking changes nothing')

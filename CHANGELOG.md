@@ -41,7 +41,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **More of a design by saying it.** "Call this page Front window", "change the drawing", "align the headline left", and two things in one
   sentence, also when one of them is so already.
 - **The size list says what will not work before you press.** A size too small for all your words, or one that would cut the picture to a
-  strip, is gray with the reason beside its name.
+  strip, is gray with the reason under its name. When something on the page is locked, one line over the list says so.
 
 ### Fixed
 

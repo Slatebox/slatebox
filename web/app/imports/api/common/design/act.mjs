@@ -110,8 +110,11 @@ function spare(page) {
 }
 /** The sides on which a drawing ends in a straight line at the edge of its panel. */
 const cutAt = ({ grid, ink }, panel) => grid && panel && { ...(grid.ends.right && Math.abs(ink.x + ink.width - panel.x - panel.width) < 2 && { right: true }), ...(grid.ends.left && Math.abs(ink.x - panel.x) < 2 && { left: true }) }
-/** The operations that give a page and its parts another size, at a place. ids: what each note is called there. */
-function resizeOps(page, size, at, newId, ids = (id) => id, group = page.options.groupId) {
+/**
+ * The operations that give a page and its parts another size, at a place. ids: what each note is called there. In steps, one for each way
+ * tried, for a list that asks this of every size while somebody types; whether: only if a line has no room, not which ones ({ left }).
+ */
+function* resizing(page, size, at, newId, ids = (id) => id, group = page.options.groupId, { whether = false } = {}) {
   const of = (list) => list.map((o) => partOf(o, page, size.page.unit !== 'px'))
   // (a panel made for the shape it had is made again for this one, or goes along as what it is)
   const old = page.parts.filter((o) => o.partName === PANEL && !o.isLocked), rest = page.parts.filter((o) => !old.includes(o))
@@ -129,8 +132,10 @@ function resizeOps(page, size, at, newId, ids = (id) => id, group = page.options
     const could = spare(page), worse = (one) => one.wrong * 2 + (one.strays ? 1 : 0)
     // (as few as can be: one, then two of them, until the rest stands well)
     for (let n = 1; n <= Math.min(could.length, 6) && worse(laid); n += 1) {
+      yield
       const without = could.slice(0, n), next = refit(page.box, size, of(page.parts.filter((o) => !without.includes(o))), by)
       if (worse(next) < worse(laid)) { laid = next; left = without }
+      if (whether && left.length) return { left }
     }
     // (and none that would have fitted after all)
     for (const one of [...left].reverse()) if (left.length > 1) {
@@ -140,11 +145,14 @@ function resizeOps(page, size, at, newId, ids = (id) => id, group = page.options
     // (words that would still stand on each other: one of the two goes, never the headline nor the day)
     const head = Math.max(...page.parts.map((o) => (wordsOf(o) ? Number(o.fontSize) || 0 : 0)))
     for (const one of page.parts.filter((o) => laid.over.includes(o.id) && Number(o.fontSize) < head * 0.9 && !/^(?:day|date|time)\b/i.test(o.partName ?? '')).reverse()) {
+      yield
       const next = laid.over.length ? refit(page.box, size, of(page.parts.filter((o) => o !== one && !left.includes(o))), by) : laid
       if (worse(next) < worse(laid)) { laid = next; left = [...left, one] }
+      if (whether && left.length) return { left }
     }
   }
   if (left.length) page = { ...page, parts: page.parts.filter((o) => !left.includes(o)) } // eslint-disable-line no-param-reassign
+  if (whether) return { left, huddled: Boolean(laid.huddled) }
   const { boxes, scale, moved } = laid
   // (a drawing cut at a side before, which does not reach the edge of its page there now either, is faint there still)
   const cuts = new Map(of(page.parts).filter((one) => one.cutAt).map((one) => [one.id, one.cutAt]))
@@ -181,6 +189,7 @@ function resizeOps(page, size, at, newId, ids = (id) => id, group = page.options
     ],
   }
 }
+const resizeOps = (...asked) => { const steps = resizing(...asked); for (;;) { const { done, value } = steps.next(); if (done) return value } }
 const asPage = ({ width, height, said = '' }) => (/px$/.test(said) ? { unit: 'px', w: Math.round(width), h: Math.round(height) } : /^A\d/.test(said) || /mm$/.test(said) ? { unit: 'mm', w: Math.round((width * 25.4) / 96), h: Math.round((height * 25.4) / 96) } : { unit: 'in', w: round(width / 96, 3), h: round(height / 96, 3) })
 const UNIT = { px: 1, in: 96, mm: 96 / 25.4 }
 const inBox = (page) => ({ width: page.w * UNIT[page.unit], height: page.h * UNIT[page.unit], page })
@@ -563,13 +572,35 @@ function dishOn(text, mates, newId) {
 /** Why a page is not made in a size, or null: a line of it would not be large enough to print, or it is a slice of its picture with small words in the middle. */
 const noRoomIn = ({ left, huddled }) => (left.length ? `is too small for every line of this page: there is no room for ${listed(left.map(quoted), 'and')} in letters large enough to print.` : huddled ? 'cuts this picture to a strip, with small words in the middle.' : null)
 
-/** Why this page is not made in a size of the list, in a few words for its row there, or null: the same answer a press gives (size, below), before it. */
+/** Why this page takes no other size at all, or null. */
+function stuckIn(page) {
+  const stuck = lockedOn(page)
+  if (stuck.length) return `${stuck[0] === page.options ? 'The page' : Cap(called([stuck[0]]))} is locked, and another size moves everything. Unlock ${stuck.length === 1 ? 'it' : `the ${stuck.length} locked things`} first, or say “make a ${page.size.w === page.size.h ? 'story' : 'square post'} of it” for a copy in another size.`
+  return page.parts.length + 3 > MOST ? `This page has ${page.parts.length} parts, more than I can lay out again in one step. Group or remove a few first.` : null
+}
+const isNow = (page, size) => Math.abs(size.width - page.box.width) < 1 && Math.abs(size.height - page.box.height) < 1
+/** Why this page is not made in a size, in the few words the page's bar has room for, or null: the answer a press gives (size, below), before it. */
 export function sizeRefused(page, { unit, w, h }) {
   const size = inBox({ unit, w, h })
-  if (!page.parts.length || page.parts.length + 3 > MOST || lockedOn(page).length || (Math.abs(size.width - page.box.width) < 1 && Math.abs(size.height - page.box.height) < 1)) return null
+  if (isNow(page, size)) return null
+  const stuck = stuckIn(page)
+  if (stuck) return stuck
   const { left, huddled } = resizeOps(page, size, page.box, () => 'n')
   const line = (text) => quoted(text.length > 32 ? `${text.slice(0, 30).trimEnd()}…` : text)
-  return left.length ? `Too small for ${line(left[0])}${left.length > 1 ? ` and ${left.length - 1} more` : ''}` : huddled ? 'Cuts this picture to a strip' : null
+  return left.length ? `Too small for ${line(left[0])}${left.length > 1 ? ` and ${left.length - 1} more line${left.length > 2 ? 's' : ''}` : ''}. Choose another size.` : huddled ? 'It cuts this picture to a strip. Choose another size.' : null
+}
+/** The same for a whole list of sizes, in steps: { all: the reason when it is one for every size, by: { [size id]: a few words for its row } }. */
+export function* sizesRefused(page, sizes) {
+  const all = stuckIn(page), by = {}
+  if (!all) for (const { id, unit, w, h } of sizes) {
+    const size = inBox({ unit, w, h })
+    yield
+    if (isNow(page, size)) continue
+    const { left, huddled } = yield* resizing(page, size, page.box, () => 'n', undefined, undefined, { whether: true })
+    if (left.length) by[id] = 'Too small for every line'
+    else if (huddled) by[id] = 'Cuts this picture to a strip'
+  }
+  return { all, by }
 }
 
 const ACTS = {
@@ -585,10 +616,9 @@ const ACTS = {
     const size = input.turn
       ? ((input.turn === 'wide') === page.size.w > page.size.h ? null : inBox({ ...page.size, w: page.size.h, h: page.size.w }))
       : input.page ? inBox(input.page) : inBox(asPage(input))
-    if (!size || (Math.abs(size.width - page.box.width) < 1 && Math.abs(size.height - page.box.height) < 1)) return { say: `It is ${sizeWords(page.size)} already.` }
-    const stuck = lockedOn(page)
-    if (stuck.length) return { say: `${stuck[0] === page.options ? 'The page' : Cap(called([stuck[0]]))} is locked, and another size moves everything. Unlock ${stuck.length === 1 ? 'it' : `the ${stuck.length} locked things`} first, or say “make a ${page.size.w === page.size.h ? 'story' : 'square post'} of it” for a copy in another size.` }
-    if (page.parts.length + 3 > MOST) return { say: `This page has ${page.parts.length} parts, more than I can lay out again in one step. Group or remove a few first.` }
+    if (!size || isNow(page, size)) return { say: `It is ${sizeWords(page.size)} already.` }
+    const stuck = stuckIn(page)
+    if (stuck) return { say: stuck }
     const mine = [page.id, ...page.parts.map((o) => o.id)]
     const hits = optionsOf(nodes).some((o) => !mine.includes(o.id) && !o.isComment && meets(boxOf(o), { ...page.box, width: size.width, height: size.height }))
     const at = hits ? besidePage(nodes, page, size, mine) : { x: page.box.x, y: page.box.y }
