@@ -24,12 +24,6 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 - **Slatebox answers in your language.** Write in German, French or any other language, and the questions, the board and its cards come in that
   language too. Ask for another one ("in English please") and you get that.
-- **An address for Gemini, off until you turn it on.** On your own server, `mcp.google.enabled` serves `/mcp/google`: thirteen
-  tools that draw, read and edit slates for a person who connects Gemini, or a company's own Gemini app. It can never share or
-  delete a slate, and a sign-in that asks for more than reading and editing is given those two. "Undo that" takes back its last
-  edit and nothing else, and says what went.
-- **Apps can sign in with HTTP Basic, off until you turn it on.** `oauth.basicClientAuth` takes an app's id and secret in the
-  header, as Google's Gemini for companies sends them.
 - **An app you gave less than it asked for stays connected.** When you untick a permission and the app repeats its whole list as it
   renews, it is given what you ticked and never more. Before, it was refused.
 - **Report a slate, off until you turn it on.** With `public.slateReports.on`, anyone who can open somebody else's slate can
@@ -45,8 +39,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
   and that the app's changes can no longer be undone from its receipts. It happens at once when you disconnect or when the
   account is deleted. When a connection ends any other way, by the app itself too, it waits 7 days, and nothing goes if the app
   is connected still or again, or you are let back in ([docs/disconnecting-an-app.md](docs/disconnecting-an-app.md)).
-- **A domain check for Google and Meta, off until you set it.** `mcp.domainChallenges` can hold the token each one gives you to
-  prove the server's address is yours.
+- **A domain check for Meta, off until you set it.** If you run a server, you can now use
+  `mcp.domainChallenges.muse` to show Meta that the server address is yours.
 - **A board can be deleted from a slate.** Open its menu (the three dots beside the gear, or on the bar of a column on a phone) and press
   **Delete board**, press Delete with the board in focus, or say "delete this board" in Ask Slatebox. Its cards, the lines to them, its votes
   and its comments go with it, the other boards stay as they are, and Undo brings all of it back. A board others worked on asks first. An
