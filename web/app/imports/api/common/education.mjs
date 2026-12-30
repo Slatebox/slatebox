@@ -14,7 +14,7 @@
 //   18 in Google Workspace for Education, blocked until the admin configures the app) and
 //   admin_policy_enforced, and Microsoft's "needs admin approval" (AADSTS65001, 90094, 90095). Each
 //   becomes a plain screen at /schools with a message to copy for the school's IT team.
-import { PROVIDERS, SIGN_IN_SCOPES } from './social-signin.mjs'
+import { PROVIDERS, SIGN_IN_SCOPES } from './social-signin-page.mjs'
 
 // ---------- Share to Classroom ----------
 

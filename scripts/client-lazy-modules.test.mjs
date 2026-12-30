@@ -227,6 +227,8 @@ test("the first load reads the small modules, not the pages' words beside them",
     // (2026-12-27) every page had these from its first byte on: how a link's address is read, and the server's rules for the
     // studio's parts, of which a page asks one word. outside-apps.mjs stays: it says which controls a student sees
     ["imports/api/common/web-link.mjs", null],
+    // (2026-12-30) whose account a provider's sign-in opens, and how a provider is set up: the server's alone
+    ["imports/api/common/social-signin.mjs", "imports/api/common/social-signin-page.mjs"],
     ["imports/api/common/design/parts.mjs", "imports/api/common/design/flag.mjs"],
     ["imports/api/common/readable-slate.mjs", null], ["imports/api/common/readable-color.mjs", null], ["imports/api/common/svg-values.mjs", null],
   ]) {
@@ -234,6 +236,12 @@ test("the first load reads the small modules, not the pages' words beside them",
     assert.ok(!shell.files.has(join(app, words)), words + " is in the first load");
     if (own) assert.ok(shell.files.has(join(app, own)), own + " is in the first load");
   }
+});
+
+// Not in a later page either: the rules a server keeps for itself about a provider's sign-in never go to a browser.
+test("no page names the server's rules for a provider's sign-in, only what a page needs of them", () => {
+  const naming = browserFiles().filter((path) => /['"][^'"]*\/social-signin\.mjs['"]/.test(readFileSync(path, "utf8")));
+  assert.deepEqual(naming.map((path) => path.slice(app.length + 1)), [], "these take the server's file; social-signin-page.mjs has what a page needs");
 });
 
 // The app speaks one language, and the forty fixed words of four later pages came through a translation package in every

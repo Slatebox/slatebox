@@ -15,7 +15,7 @@
 //      back from the provider holds, connects it. Used once.
 // A provider account already on ANOTHER Slatebox account is refused, unless that account is an empty one
 // made by that provider by mistake (emptyMistakeAccount): then the person may remove it and connect here.
-import { PROVIDERS, SOCIAL_SERVICES, isSocialService } from './social-signin.mjs'
+import { PROVIDERS, SOCIAL_SERVICES, isSocialService } from './social-signin-page.mjs'
 import { MICROSOFT_AUTHORIZE, MICROSOFT_SCOPE } from './microsoft-signin.mjs'
 
 /** How long a connection request stays open (start → provider → finish, or the merge offer). */

@@ -14,7 +14,7 @@ import { deviceSlates, deviceUserId } from './offlineDevice'
 import { isMember } from '../common/account-kind.mjs'
 import { handedOverText } from '../common/guest-handover-words.mjs'
 import { owe, owedTo, settleOwed, tidyOwed } from '../common/guest-owed.mjs'
-import { isSocialService, startedSession } from '../common/social-signin.mjs'
+import { isSocialService, startedSession } from '../common/social-signin-page.mjs'
 
 const kept = (name) => { try { return window[name] } catch { return null } }
 /** The guests' sessions the account signed in here is still owed the slates of (also before it has resumed: offline). */

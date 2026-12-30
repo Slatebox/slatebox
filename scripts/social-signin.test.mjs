@@ -272,6 +272,18 @@ test('popup on a computer; the whole page on a phone, an installed app or an app
   assert.equal(social.inAppBrowser('Mozilla/5.0 (Macintosh) Chrome/131'), false)
 })
 
+// The page's part stands in a file of its own (2026-12-30): the server still has every rule, and both sides read the same one.
+test('the server has every rule it had, the page has its own part of them and nothing of the server\'s', async () => {
+  const page = await import(app + 'imports/api/common/social-signin-page.mjs')
+  const ofThePage = ['PROVIDERS', 'SERVED_WAIT_MS', 'SIGN_IN_SCOPES', 'SOCIAL_SERVICES', 'SOCIAL_START_KEY', 'SOCIAL_START_MS', 'chooseLoginStyle', 'inAppBrowser', 'isSocialService',
+    'rememberSocialStart', 'safeNext', 'shownProviders', 'socialErrorText', 'socialStartPending', 'startedSession', 'takeSocialStart']
+  const ofTheServer = ['LOGIN_STYLES', 'MICROSOFT_CONSUMER_TENANT', 'WORDS', 'clientIdProblem', 'configuredOutsideAdmin', 'decideSocialAccount', 'envNamesFor', 'hasCredentials', 'keepIdentityOnly',
+    'redirectUriFor', 'socialAccountFields', 'socialIdentity', 'socialIdentityOfNewUser']
+  assert.deepEqual(Object.keys(page).sort(), ofThePage)
+  assert.deepEqual(Object.keys(social).sort(), [...ofThePage, ...ofTheServer].sort())
+  for (const name of ofThePage) assert.equal(social[name], page[name], name + ' is one and the same on both sides')
+})
+
 test('a cancelled popup says nothing; a refusal says why', () => {
   assert.equal(social.socialErrorText({ errorType: 'Accounts.LoginCancelledError', message: 'No matching login attempt found' }, 'google'), null)
   assert.equal(social.socialErrorText({ error: 403, reason: 'Your company signs in with single sign-on. Choose "Sign in with SSO".' }, 'google'), 'Your company signs in with single sign-on. Choose "Sign in with SSO".')

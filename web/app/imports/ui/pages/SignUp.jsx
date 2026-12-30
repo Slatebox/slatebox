@@ -20,7 +20,7 @@ import { registrationDetails } from '../jotai/atoms'
 import { NEW_ACCOUNT_PLACE, signupNote, signupReturn } from './signup-return.mjs'
 import { markStartSave } from '../../api/common/first-slate-route.mjs'
 import { setAsideAuthShell } from '../../api/common/auth-hand-off.mjs'
-import { socialStartPending } from '../../api/common/social-signin.mjs'
+import { socialStartPending } from '../../api/common/social-signin-page.mjs'
 
 // Where the account goes once made: signup-return.mjs.
 

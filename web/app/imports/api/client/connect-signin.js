@@ -11,7 +11,7 @@ import { OAuth } from 'meteor/oauth'
 import { ServiceConfiguration } from 'meteor/service-configuration'
 import CONSTANTS from '../common/constants'
 import { CONNECT_RETURN, authorizeUrlFor, rememberConnect, takeConnect } from '../common/signin-methods.mjs'
-import { chooseLoginStyle, inAppBrowser, isSocialService } from '../common/social-signin.mjs'
+import { chooseLoginStyle, inAppBrowser, isSocialService } from '../common/social-signin-page.mjs'
 import { rememberLoginReturn } from '../common/login-return.mjs'
 
 const M = CONSTANTS.methods.signInMethods
