@@ -197,6 +197,16 @@ test('deleted and undone on the server: kept apart meanwhile, back as it was, an
   await assert.rejects(at.back(id), { reason: SAID.late })
 })
 
+test('a slate that stored no place for its first board: it goes back beside the notes it stood beside, never on them', async () => {
+  const at = await server(), notes = [{ options: { id: 'n1', xPos: 200, yPos: 300, width: 180, height: 60 } }]
+  await at.slates.updateOne({ _id: 's' }, { $set: { nodes: notes, 'options.workshopOrigin': null } })
+  const stood = firstBoard(await at.slate()).origin
+  assert.deepEqual(stood, { x: 460, y: 300 })
+  const { id } = await at.take('main')
+  await at.back(id)
+  assert.deepEqual(firstBoard(await at.slate()).origin, stood)
+})
+
 test('others worked on it: asked once, with the number of cards, and nothing goes until they say yes', async () => {
   const at = await server({ others: true })
   const { asks } = await at.take('main')

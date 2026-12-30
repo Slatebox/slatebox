@@ -217,10 +217,13 @@ export function furtherBoardSet(slate, id, workshop, origin, now = Date.now()) {
 
 const emptyPlace = revision => ({ revision, model: { version: 1, kind: 'workshop' } })
 
-/** What is stored of one board, as it is stored: `{ record, origin }`, or null when the slate has no such board. */
+/**
+ * What is stored of one board, as it is stored: `{ record, origin }`, or null when the slate has no such board. The first
+ * board's place is where it stands: a slate that stored none has it beside its notes, and it goes back there.
+ */
 export function storedBoard(slate, id) {
   if (!slateBoards(slate).some(board => board.id === id)) return null
-  return structuredClone(id === MAIN_BOARD ? { record: slate.creative, origin: slate.options?.workshopOrigin ?? null } : { record: slate.boards[id], origin: null })
+  return structuredClone(id === MAIN_BOARD ? { record: slate.creative, origin: workshopOrigin(slate.options, slate.nodes) } : { record: slate.boards[id], origin: null })
 }
 
 /**

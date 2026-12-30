@@ -124,8 +124,10 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
     return { state: record && Number.isSafeInteger(through) ? { ...record, through: Math.max(through, record.through ?? 0) } : record,
       subscribed: subscription ? subscription.ready() : true, connected: Meteor.status().connected }
   }, [enabled, shareId, boardId])
-  // Where this board sits: the page's record of the first board's place, a further board's own.
-  const placeAt = main ? origin : state?.origin
+  // Where this board sits: the page's record of the first board's place, a further board's own. Where the page has none (the
+  // slate stored no place when it was opened, and the board comes back by an Undo), as the board's own record says it: without
+  // a place the canvas would put it beside everything else on the slate.
+  const placeAt = (main && origin) || state?.origin
   const workshop = enabled && state?.model?.kind === 'workshop' ? state.model.workshop : null
   const editable = Boolean(workshop && state.canEdit && !embedded)
   // what the board calls this person (the server says it with the board, mover-name.mjs)

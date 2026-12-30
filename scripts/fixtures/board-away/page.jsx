@@ -17,12 +17,14 @@ import { boardBackSet, boardOffSet, boardRecordId, slateBoards, storedBoard } fr
 
 const asked = new URLSearchParams(window.location.search)
 const others = asked.get('others') === '1', no = asked.get('no')
+// (?place=none: a slate that stored no place for its first board, so the page that opens it has none either)
+const placed = asked.get('place') === 'none' ? null : { x: 5000, y: 5000 }
 const retro = (title, cards) => cards.reduce((model, label, i) => addWorkshopCard(model, model.lanes[i % model.lanes.length].id, { label }), { ...createLaneWorkshop('retro'), title })
 const record = (model) => ({ model: { kind: 'workshop', workshop: model }, revision: 3 })
 let slate = {
-  shareId: 's1', options: { workshopOrigin: { x: 5000, y: 5000 } },
+  shareId: 's1', options: { workshopOrigin: placed },
   creative: record(retro('Sprint 14 retro', ['Deploys went out daily', 'Two pages paged the wrong team', 'Move the on-call handover to Mondays'])),
-  boards: { b2: { ...record(retro('Launch week retro', ['Docs were ready first', 'Checkout copy came late'])), origin: { x: 5520, y: 5000 }, createdAt: new Date(2) } },
+  boards: { b2: { ...record(retro('Launch week retro', ['Docs were ready first', 'Checkout copy came late'])), origin: { x: (placed?.x ?? 40) + 520, y: placed?.y ?? 40 }, createdAt: new Date(2) } },
 }
 const kept = new Map()
 const put = (write) => {
@@ -54,7 +56,7 @@ function Page() {
   React.useEffect(() => { start() }, [])
   const engine = canvas?.v2 ?? null
   const options = (id, on) => ({ engine: on ? engine : null, shareId: 's1', ...(id !== 'main' && { boardId: id, frames: false }), enabled: Boolean(engine) && on, embedded: false, namesSlate: false, onTitle() {}, onPlaced() {}, onSelectBoard() {} })
-  const first = useBoard({ ...options('main', now.ids.includes('main')), origin: { x: 5000, y: 5000 } })
+  const first = useBoard({ ...options('main', now.ids.includes('main')), origin: placed })
   const second = useBoard(options('b2', now.ids.includes('b2')))
   const boards = [now.ids.includes('main') && first, now.ids.includes('b2') && second].filter(Boolean)
   const current = boards.find((one) => one.focus) ?? boards.find((one) => one.selection) ?? boards[0] ?? null

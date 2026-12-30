@@ -149,6 +149,19 @@ test('Undo moves nobody’s view: the board comes back where it was, whatever th
   expect(await view()).toEqual(seen)
 })
 
+test('a slate that stored no place for its first board: deleted by anybody and undone, it stands where it stood', async ({ browser }) => {
+  const page = await open(browser, 1440, '?place=none')
+  await look(page)
+  const box = () => page.evaluate(() => window.page.box('main')), stood = await box(), before = await drawn(page)
+  await page.evaluate(() => window.page.keepOff('main'))
+  await expect.poll(async () => (await drawn(page)).main).toBe(0)
+  await said(page).locator('[data-board-undo]').click()
+  await expect.poll(() => drawn(page)).toEqual(before)
+  await look(page)
+  expect(await box()).toEqual(stood)
+  await shot(page, 'no-place-back')
+})
+
 test('a deletion an agent suggested, kept by this person: said, and one Undo of the canvas brings the board back', async ({ browser }) => {
   const page = await open(browser, 1440)
   await look(page)
