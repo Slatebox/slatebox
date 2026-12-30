@@ -30,9 +30,10 @@ export function secondTitles(args, title) {
     const both = mine.filter((word) => theirs.includes(word)).length
     const sort = own.some((word) => SORTS.has(word)), union = new Set([...mine, ...theirs]).size
     if (sort ? both * 2 < union : both * 2 <= union) return false
-    // the one branch there is, named nearly like the whole: a second title when it says it is a chart, or when all hangs on it side by side
+    // the one branch there is, named nearly like the whole: a second title when all hangs on it side by side. Where a chain begins at it, it may
+    // be the first step ("Map the value stream"), but for the title's own words called a chart
     const under = kids(one), on = under.filter((kid) => kids(kid).length)
-    return sort || (under.length > 1 && on.length !== 1)
+    return (sort && same && mine.length > 1) || (under.length > 1 && on.length !== 1)
   })
   // (a drawing of nothing else is what was asked for)
   return again.length < all.length ? again : []
@@ -41,5 +42,7 @@ export function secondTitles(args, title) {
 /** The answer without them. Changes the answer it is given. title: the words of the note that stands, if this drawing began with one. */
 export const withoutSecondTitle = (args, title) => {
   const again = secondTitles(args, title)
+  // (the agent may have hung it on nothing, or on a name that is not there: what is on it belongs to the title)
+  for (const one of again) one.parentCategoryIds = ['main']
   return again.length ? withoutBriefNotes(args, again) : args
 }

@@ -22,6 +22,20 @@ test('a real part is never taken for one', () => {
   assert.deepEqual(out({ categories: [one('c1', 'Web Shop', 'main'), one('c2', 'Warehouse', 'main')], notes: [one('n1', 'Orders', 'c1')] }, 'Web Shop Diagram'), [])
 })
 
+test('the first step of a chain stays, also with map, chart or flow in its name', () => {
+  const chain = (name) => ({ categories: [one('c1', name, 'main'), one('c2', 'Check', 'c1'), one('c3', 'Pay', 'c2'), one('c4', 'Close', 'c3')], notes: [one('n1', 'By mail', 'c1')] })
+  for (const [title, name] of [['Value Stream Mapping', 'Map the value stream'], ['Customer Journey Mapping Process', 'Map the customer journey'], ['Weekly Cash Flow Review', 'Review cash flow'], ['Patient Charting Workflow', 'Chart the patient'],
+    ['Data Flow Audit', 'Map data flow'], ['Refund Request Flow', 'Refund request flow starts'], ['Data Flow', 'Map data']]) assert.deepEqual(out(chain(name), title), [], name)
+  assert.deepEqual(out(chain('Web Shop Diagram'), 'The Web Shop Flow'), ['Web Shop Diagram'], 'the whole, called a drawing')
+})
+
+test('what hung on a second title hangs on the title, whatever the agent gave that branch', () => {
+  for (const parents of [[], ['none'], ['root'], undefined]) {
+    const args = { categories: [{ id: 'c1', description: 'Web Shop', parentCategoryIds: parents }], notes: [one('n1', 'Cart', 'c1'), one('n2', 'Pay', 'c1')] }
+    assert.deepEqual(withoutSecondTitle(args, 'Web Shop Diagram').notes.map((note) => note.parentCategoryIds), [['main'], ['main']], JSON.stringify(parents))
+  }
+})
+
 test('beside other branches only the title word for word, or a long one with nothing on it', () => {
   const beside = (name) => ({ categories: [one('c1', name, 'main'), one('c2', '1 Order', 'main'), one('c3', '2 Pack', 'c2')] })
   assert.deepEqual([out(beside('Order Pack Ship'), 'Order Pack Ship Flow'), out(beside('Order'), 'Order')], [['Order Pack Ship'], ['Order']])
