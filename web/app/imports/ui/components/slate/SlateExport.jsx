@@ -121,8 +121,7 @@ export default function SlateExport({ onExport, slate: canvasSlate, editable = t
   // The PNG and the SVG of the page's own maker, once the fonts of the notes in it are here. cb(made, { missing?, smaller?, late }).
   const drawNow = async (type, opts, cb) => {
     const late = engine() ? await lettersIn(engine(), opts?.nodes ? new Set(opts.nodes) : null, { wait: opts?.wait }) : []
-    const { wait, ...rest } = opts ?? {}
-    return onExport(type, type === 'png' ? opts : rest, (made, said) => cb?.(made, { ...said, late }))
+    return onExport(type, opts, (made, said) => cb?.(made, { ...said, late }))
   }
   // The slate as saved ({ options, nodes }): the engine hands it back as JSON text.
   const slateJSONOf = (e) => {
@@ -207,11 +206,12 @@ export default function SlateExport({ onExport, slate: canvasSlate, editable = t
 
   // The SVG for design tools, saved.
   const downloadDesignSvg = () => make('Making the SVG…', 'The SVG could not be made.', async (wait) => {
+    const late = await lettersIn(engine(), null, { wait })
     const { designSvg } = await designMaker()
     const { svg, notes } = await designSvg(engine(), { wait })
     saveFile(new TextEncoder().encode(svg), fileName('svg', 'design'), 'image/svg+xml')
     noteDownload(slate?.shareId, 'svg')
-    return { title: 'Saved the SVG for design tools.', notes }
+    return { title: 'Saved the SVG for design tools.', notes: [...notes, fontsLateWords(late)].filter(Boolean) }
   })
 
   // The same SVG on the clipboard, to paste into a design tool. The copy starts inside the click (copyTextLater).

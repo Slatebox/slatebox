@@ -3,6 +3,7 @@
 // PDF of the selected notes only. Loaded when one is asked for. Each saves the file and says its name and what it changed.
 import { Meteor } from 'meteor/meteor'
 import { missingPicturesWords, slatePng, slateSvg } from '../../common/slatePicture.mjs'
+import { fontsLateWords, lettersIn } from '../../common/slateLetters.mjs'
 import { ONLY_HIDDEN, hiddenWords, shownOf } from '../../common/hiddenNotes.mjs'
 import noteDownload from '../../../api/client/noteDownload'
 import { exportFileName } from '../../../api/common/export-layout.mjs'
@@ -37,6 +38,9 @@ export default async function drawnDownload(draw, { engine, shareId, name, wait 
   }
   const picked = draw.selected ? selectedNotes(engine) : null, nodes = picked && shownOf(engine, picked)
   const kept = [hiddenWords(engine, picked)].filter(Boolean)
+  const without = (late) => { if (late?.length) kept.push(fontsLateWords(late)) }
+  // (a PDF and slides wait for their own fonts, and say which did not come)
+  if (draw.format === 'png' || draw.format === 'svg') without(await lettersIn(engine, nodes && new Set(nodes), { wait }))
   if (draw.format === 'svg' && !draw.editable) {
     const svg = await slateSvg(engine, { ...(nodes && { nodes }) })
     if (!svg) throw new Error('The SVG could not be made.')
@@ -45,7 +49,7 @@ export default async function drawnDownload(draw, { engine, shareId, name, wait 
   if (draw.format === 'svg') {
     const { designSvg } = await import('../../common/designSvg.mjs')
     const { svg, notes } = await designSvg(engine, { wait, ...(picked && { nodes: picked }) })
-    return save(new TextEncoder().encode(svg), 'svg', 'image/svg+xml', 'design', notes)
+    return save(new TextEncoder().encode(svg), 'svg', 'image/svg+xml', 'design', [...new Set([...notes, ...kept])])
   }
   const gray = (missing) => [missingPicturesWords(missing), ...kept].filter(Boolean)
   // A design's PDF is its own pages, each at its true size, as the server's is (actions/slate-export.mjs makeSlateFile) and the page's own Download makes them.
@@ -57,13 +61,15 @@ export default async function drawnDownload(draw, { engine, shareId, name, wait 
     return save(bytes, 'pdf', 'application/pdf', '', [design.says, made.says, ...gray(made.missing)].filter(Boolean))
   }
   if (draw.format === 'pdf') {
-    const { bytes, missing, says } = await slatePdfBytes(engine, { paper: draw.paper || 'letter', title: name, nodes, wait })
+    const { bytes, missing, late, says } = await slatePdfBytes(engine, { paper: draw.paper || 'letter', title: name, nodes, wait })
+    without(late)
     return save(bytes, 'pdf', 'application/pdf', '', [design?.says, says, ...gray(missing)].filter(Boolean))
   }
   if (draw.format === 'pptx') {
     const steps = await presentationSteps({ shareId, slateJSON: savedOf(engine), call: (...args) => Meteor.callAsync(...args) })
     if (!steps.length) throw Object.assign(new Error('This slate has no presentation yet.'), { error: 'not_found' })
-    const { bytes, missing } = await deckPptxBytes(engine, steps, { title: name || 'Presentation', wait })
+    const { bytes, missing, late } = await deckPptxBytes(engine, steps, { title: name || 'Presentation', wait })
+    without(late)
     return save(bytes, 'pptx', PPTX_MIME, 'presentation', gray(missing))
   }
   const scale = drawableScale(contentBounds(engine, nodes), 2)

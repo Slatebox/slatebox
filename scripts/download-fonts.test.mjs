@@ -48,8 +48,12 @@ async function open(t, ms) {
   await tab.evaluate((all) => window.openSlate(all), { slate, boards: {}, row: null })
   return tab
 }
-const button = (tab, kind) => tab.locator(kind === 'PDF' ? '[data-export-pdf]' : `[data-export-${kind.toLowerCase()}]`).first()
-const saves = async (tab, kind) => { const [file] = await Promise.all([tab.waitForEvent('download', { timeout: 40000 }), button(tab, kind).click()]); return readFileSync(await file.path()) }
+/** Once the font is here and the notes are broken in it: a file made before that is only then compared with one that is right. */
+const arrived = async (tab) => { await tab.waitForFunction(() => [...document.fonts].some(({ family, status }) => /bebas neue/i.test(family) && status === 'loaded'), null, { timeout: 20000 }); await tab.waitForTimeout(800) }
+const button = (tab, kind) => tab.locator(`[data-export-${kind.toLowerCase()}]`).first()
+// (the SVG's button opens a menu of its two files)
+const press = async (tab, kind, file = 'web') => { await button(tab, kind).click(); if (kind === 'SVG') await tab.locator(`[data-export-svg-${file}]`).click() }
+const saves = async (tab, kind) => { const [file] = await Promise.all([tab.waitForEvent('download', { timeout: 40000 }), press(tab, kind)]); return readFileSync(await file.path()) }
 
 test('the words of it', () => {
   assert.equal(fontsAwaitedWords(['Bebas Neue']), 'Still waiting for the font Bebas Neue.')
@@ -61,7 +65,9 @@ test('the words of it', () => {
 
 test('a PNG and an SVG asked for while the font is on its way are the ones it gives once it is here', { skip, timeout: 90000 }, async (t) => {
   for (const kind of ['PNG', 'SVG']) {
-    const tab = await open(t, 1500), early = await saves(tab, kind), late = await saves(tab, kind)
+    const tab = await open(t, 1500), early = await saves(tab, kind)
+    await arrived(tab)
+    const late = await saves(tab, kind)
     assert.ok(early.equals(late), `${kind}: ${early.length} and ${late.length} bytes`)
     if (kind === 'SVG') assert.match(early.toString('utf8'), /@font-face\{font-family:"bebas neue"/i)
   }
@@ -71,7 +77,7 @@ test('a font that hangs: said after two seconds, with Cancel, which makes no fil
   for (const kind of ['PNG', 'SVG', 'PDF']) {
     const tab = await open(t, 0), files = []
     tab.on('download', (file) => files.push(file))
-    await button(tab, kind).click()
+    await press(tab, kind)
     await tab.waitForTimeout(900)
     assert.equal(await tab.locator('[data-export-cancel]').count(), 0, `${kind}: nothing to say yet`)
     await tab.locator('[data-export-cancel]').waitFor({ timeout: 4000 })
@@ -97,4 +103,33 @@ test('a font that cannot be had holds nothing up, and is named', { skip, timeout
   await saves(tab, 'PNG')
   assert.ok(Date.now() - from < 9000, `${Date.now() - from} ms`)
   await tab.waitForFunction(() => /The font Bebas Neue did not arrive/.test(window.said()), null, { timeout: 3000 })
+})
+
+// The files the chat's Download card makes on the page, and the SVG for design tools, wait as the Export dialog's do.
+const CHAT = [{ format: 'png' }, { format: 'svg' }, { format: 'svg', editable: true }, { format: 'pdf' }]
+test("the chat's files and the SVG for design tools asked for while the font is on its way are the ones it gives once it is here", { skip, timeout: 120000 }, async (t) => {
+  // (a PDF is written with the time it was made: its words are looked at in the picture before it)
+  for (const draw of CHAT.filter(({ format }) => format !== 'pdf')) {
+    const tab = await open(t, 1500), made = async () => { const [file, notes] = await Promise.all([tab.waitForEvent('download', { timeout: 40000 }), tab.evaluate((one) => window.chatFile(one), draw)]); assert.ok(!notes.join(' ').includes('did not arrive')); return readFileSync(await file.path()) }
+    const early = await made()
+    await arrived(tab)
+    const late = await made()
+    assert.ok(early.equals(late), `${JSON.stringify(draw)}: ${early.length} and ${late.length} bytes`)
+  }
+  const tab = await open(t, 1500), design = async () => { const [file] = await Promise.all([tab.waitForEvent('download', { timeout: 40000 }), press(tab, 'SVG', 'design')]); return readFileSync(await file.path()) }
+  const early = await design()
+  await arrived(tab)
+  assert.ok(early.equals(await design()), 'the dialog, for design tools')
+})
+
+test('a font that hangs: the card in the chat names it, with Cancel, and what is made all the same says so', { skip, timeout: 120000 }, async (t) => {
+  for (const draw of CHAT) {
+    const tab = await open(t, 0), going = tab.evaluate((one) => window.chatFile(one), draw)
+    await tab.locator('#coming [role=status]').waitFor({ timeout: 10000 })
+    assert.equal(await tab.locator('#coming [role=status]').textContent(), 'Still waiting for the font Bebas Neue.', JSON.stringify(draw))
+    await tab.locator('#coming button').click()
+    assert.equal(await going, 'canceled', JSON.stringify(draw))
+  }
+  const none = await open(t, null)
+  for (const draw of CHAT) assert.ok((await none.evaluate((one) => window.chatFile(one), draw)).includes(fontsLateWords(['Bebas Neue'])), JSON.stringify(draw))
 })

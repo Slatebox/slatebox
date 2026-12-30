@@ -650,7 +650,7 @@ test('each board on the page says which of its notes wait, as it is saved; a not
   assert.match(read('stylebar/NoteBar.jsx'), /slatePng\(v2, \{ nodes: ids[^\n]*picked: ids \}/)
   // (the PNG of the notes selected: those it may show, and what is said counts all that were asked for)
   assert.match(read('slate/SlateExport.jsx'), /nodes = shownOf\(here, picked\)\n\s*if \(!nodes\.length\) \{\n\s*msg\(ONLY_HIDDEN\)\n\s*return null/)
-  assert.equal(read('slate/SlateExport.jsx').match(/notShown\((?:said\?\.)?missing, picked\)/g).length, 1)
+  assert.equal(read('slate/SlateExport.jsx').match(/notShown\(said\?\.missing, said\?\.late, picked\)/g).length, 1)
   assert.match(read('chat-cards/drawnDownload.js'), /nodes = picked && shownOf\(engine, picked\)\n\s*const kept = \[hiddenWords\(engine, picked\)\]/)
   assert.equal(read('chat-cards/drawnDownload.js').match(/gray\((?:made\.)?missing\)|, kept\)/g).length, 5, 'every file it saves says so')
   assert.match(read('slate/SlateExport.jsx'), /slateToDiagram\(\{ \.\.\.notesForFile\(engine\(\)\)/)

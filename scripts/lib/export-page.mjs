@@ -33,6 +33,8 @@ import { creditedPage } from '${UI}/components/slate/creditedPage.mjs'
 import { placeDrawer } from '${UI}/components/slate/placeDraw.js'
 import { boardDrawn, hiddenNotes, hiddenSettled, hideInFiles, unseenUntilDrawn } from '${UI}/common/hiddenNotes.mjs'
 import { slatePng, slateSvg } from '${UI}/common/slatePicture.mjs'
+import PhotosComing from '${UI}/common/PhotosComing.jsx'
+import drawnDownload from '${UI}/components/chat-cards/drawnDownload.js'
 import { quotingArt, waitingOn } from '${APP}/imports/api/common/waiting-notes.mjs'
 import { mountPresentation } from '${UI}/components/presentations/liveDeckStack.mjs'
 import { loadLift } from '${UI}/components/presentations/liftLoader.mjs'
@@ -68,6 +70,12 @@ window.openSlate = async ({ slate: stored, boards, row }) => {
     link: async () => { const hid = [...hiddenNotes(slate)], frame = slate.options.style && previewFrame(slate.nodes.allNodes.filter((node) => !hid.includes(node.options?.id))); let out; await slatePng(slate, { base64: true, ...(frame && { frame }) }, (data) => { out = data }); return [base64(out)] },
   }
   window.slateHere = slate
+  // a file as the chat's Download card makes it, with what the card shows while it waits in #coming. → what the card says of it
+  window.chatFile = async (draw) => {
+    const card = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'coming' })), root = createRoot(card), stop = new AbortController()
+    const onWait = (photos) => root.render(React.createElement(PhotosComing, { photos, onCancel: () => stop.abort() }))
+    try { return (await drawnDownload(draw, { engine: slate, shareId: 's', name: stored.options.name, wait: { signal: stop.signal, onWait } })).notes } catch (error) { return error.canceled ? 'canceled' : String(error) } finally { root.unmount(); card.remove() }
+  }
   // what the page says of a file, and the drawing of a picture that leaves these notes out
   window.said = () => { const { text, line2 } = getDefaultStore().get(globalMessage) || {}; return [text, line2].filter(Boolean).join(' ') }
   window.drawingWithout = (ids) => new Promise((resolve) => { slatePng(slate, { without: new Set(ids), scale: 1 }, null, { onDrawing: resolve }) })

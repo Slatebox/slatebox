@@ -209,7 +209,7 @@ test('every copy of the live drawing is made inside withNativeInk (through slate
   assert.match(canvas, /return forExport\(\(\) => s\[type\]\(opts, cb\), \{ slate: s \}\)/)
   // Download PNG saves the picture (it used to ask for one and drop it).
   // (through drawNow, which waits for the slate's fonts and then asks the canvas)
-  assert.match(ui('components/slate/SlateExport.jsx'), /return onExport\(type, type === 'png' \? opts : rest, \(made, said\)/)
+  assert.match(ui('components/slate/SlateExport.jsx'), /return onExport\(type, opts, \(made, said\)/)
   assert.match(ui('components/slate/SlateExport.jsx'), /drawNow\('png', \{ scale, \.\.\.pictured, \.\.\.\(pngScale < 4 && \{ maxBytes: PNG_MAIL_BYTES \}\), wait: waiting\(\) \}, \(dataUrl, said\) => \{/)
   assert.match(canvas, /slatePng\(slate\.current, \{ base64: true \}/)
   assert.match(canvas, /await slatePng\(window\.slate, \{ base64: true \}\)/)

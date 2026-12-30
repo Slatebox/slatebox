@@ -492,11 +492,11 @@ export async function exportModesReady(opts, { load = engineModes } = {}) {
  * The slate as SVG text, its faces in it (Download SVG, its hosted link). Same options as the engine's
  * Slate.svg; the canvas is copied at once (forExport), the faces are added after. For design tools
  * (mode 'designTools') the faces are named and never written in: designSvg.mjs, loaded when asked for.
- * picked: opts.nodes are the notes a person picked, not a page's or a step's own list.
+ * picked: opts.nodes are the notes a person picked, not a page's or a step's own list. wait: slatePictures's, for design tools: only there are photos read.
  */
-export async function slateSvg(slate, opts = {}, { doc, fetcher, picked } = {}) {
+export async function slateSvg(slate, { wait = null, ...opts } = {}, { doc, fetcher, picked } = {}) {
   await exportModesReady(opts)
-  if (opts?.mode === 'designTools') return (await (await import('./designSvg.mjs')).designSvg(slate, opts)).svg
+  if (opts?.mode === 'designTools') return (await (await import('./designSvg.mjs')).designSvg(slate, { ...opts, wait })).svg
   const engine = engineOf(slate)
   const drawn = forExport(() => engine.svg(opts), { slate: engine, picked, nodes: notesOnly(opts) })
   const svg = plainXml((typeof drawn === 'string' ? drawn : drawn?.svg) || '')
