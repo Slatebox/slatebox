@@ -16,8 +16,8 @@ export function createClock({ now = () => performance.now(), heard = () => null 
     read(ms = now()) {
       if (!running) return at
       const page = at + (ms - since) / 1000, said = heard(ms)
-      if (said !== null && Number.isFinite(said)) { const gap = said - page; off = off === null || Math.abs(gap - off) > JUMP ? gap : off + (gap - off) * PULL }
-      const t = Math.max(at, page + (off ?? 0))
+      if (Number.isFinite(said)) { const gap = said - page; off = off === null || Math.abs(gap - off) > JUMP ? gap : off + (gap - off) * PULL }
+      const t = Math.max(at, page + off) // (none yet counts as 0)
       // (longer than half a second no picture stands: the sound was gone, and it is taken up again where that is)
       return (last = t < last && last - t < WAIT ? last : t)
     },
