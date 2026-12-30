@@ -1,10 +1,10 @@
 // The ship preflight's test selection (scripts/changed-tests.mjs, posture-1213 coverage P2-5).
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
-import { foldersRead, nodeSuites, runTests, selectTests } from './changed-tests.mjs'
+import { foldersRead, nodeSuites, redLines, runTests, selectTests } from './changed-tests.mjs'
 
 /** A small repo: { path: text }, package.json given as an object. */
 function fixture(files) {
@@ -253,6 +253,36 @@ test('a suite that is red beside others runs once more alone, and that run decid
     // one suite at a time is already alone: a red one is red, with no second try
     rmSync(join(root, 'ran.here'))
     assert.deepEqual((await runTests([suite('crowded'), suite('fine')], { root, jobs: 1, log: () => {} })).failed, ['test:crowded'])
+  } finally { rmSync(root, { recursive: true, force: true }) }
+})
+
+test('which test is red stands first, however much the suite prints, and all it printed is kept', async () => {
+  const root = fixture({
+    'package.json': { scripts: {} },
+    'scripts/loud.test.mjs': "import { test } from 'node:test'\nimport assert from 'node:assert'\nfor (let i = 0; i < 60; i += 1) { console.log('Error: Not implemented: getContext ' + i); console.error('Error: Too many images ' + i) }\n"
+      + "test('fine', () => {})\nfor (let i = 0; i < 45; i += 1) test('red number ' + i, () => assert.equal(i, -1))\ntest('the one they look for', () => assert.equal('was this', 'wanted that'))\n",
+    'kept/old.log': 'three weeks old',
+    'kept/mine.txt': 'not a log',
+  })
+  const old = Date.now() / 1000 - 21 * 86_400
+  for (const name of ['old.log', 'mine.txt']) utimesSync(join(root, 'kept', name), old, old)
+  try {
+    const log = []
+    const { failed, red } = await runTests([{ suite: 'test:loud', flags: [], file: 'scripts/loud.test.mjs' }], { root, keep: join(root, 'kept'), log: (line) => log.push(line) })
+    assert.deepEqual(failed, ['test:loud'])
+    assert.equal(red['test:loud'].length, 46)
+    assert.ok(red['test:loud'].includes('the one they look for'))
+    const lines = log[1].split('\n').map((line) => line.trim())
+    assert.deepEqual(lines.slice(0, 46), red['test:loud'].map((name) => `✖ ${name}`), 'every red name, once, before anything else')
+    assert.equal(lines.length, 46 + 40 + 1)
+    assert.match(lines[46], /AssertionError/, 'then what they said, before the noise')
+    const kept = /^all it printed: (.+)$/.exec(lines.at(-1))[1]
+    const whole = readFileSync(kept, 'utf8')
+    assert.ok(whole.includes('getContext 59') && whole.includes('Too many images 59') && whole.includes('wanted that'))
+    assert.deepEqual(readdirSync(join(root, 'kept')).map((name) => join(root, 'kept', name)).sort(), [kept, join(root, 'kept/mine.txt')].sort(), 'an old one is gone, what is no log stays')
+    // a run that never came to its tests has no such names: what it said is shown, and a file ended over its limit is one
+    assert.deepEqual(redLines({ stderr: 'Error: cannot start\nplain' }), { names: [], lines: ['Error: cannot start'] })
+    assert.deepEqual(redLines({ over: ['scripts/stuck.test.mjs ran over its limit'] }).lines, ['✖ scripts/stuck.test.mjs ran over its limit'])
   } finally { rmSync(root, { recursive: true, force: true }) }
 })
 

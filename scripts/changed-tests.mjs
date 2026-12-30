@@ -28,8 +28,8 @@
 //   node scripts/changed-tests.mjs --base <ref> --run    run them; exit 1 when one fails, 0 when none is chosen
 //   node scripts/changed-tests.mjs --files a.js b.mjs    the same for named files instead of a git range
 import { execFileSync, spawn } from 'node:child_process'
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
-import { availableParallelism } from 'node:os'
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { availableParallelism, homedir } from 'node:os'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -380,12 +380,44 @@ export function runSuite({ flags, files }, root, limitMs = FILE_LIMIT_MS) {
   })
 }
 
+/** How many lines of a red suite are shown under the names of its red tests. */
+const SHOWN = 40
+const NAME = /^\s*✖ (.+?)(?: \([\d.]+ms\))?$/
+
+/**
+ * What a red suite says, the names of its red tests first and every one of them, then what they said, then the rest: a page
+ * full of a library's own errors never hides which test it was. → { names, lines }
+ */
+export function redLines({ stdout = '', stderr = '', over = [] }) {
+  const all = `${stdout}\n${stderr}`.split('\n'), from = all.findIndex((line) => line.trim() === '✖ failing tests:')
+  const names = [...new Set([...over, ...all.map((line) => NAME.exec(line)?.[1]).filter((name) => name && name !== 'failing tests:')])]
+  const telling = (line) => /^not ok|Error|expected|actual/.test(line.trim()) && !NAME.test(line)
+  // (node says each red test again at the end, with its reason; before that stands whatever the suite printed)
+  const said = [...(from < 0 ? [] : all.slice(from)), ...(from < 0 ? all : all.slice(0, from))].filter(telling)
+  return { names, lines: [...names.map((name) => `✖ ${name}`), ...said.slice(0, SHOWN)] }
+}
+
+/** Where a run from the command line keeps what a red suite printed, whole: outside any ship's own folder, which goes with it. */
+const KEPT = process.env.SLATEBOX_TEST_LOGS || join(homedir(), '.cache/slatebox-changed-tests')
+const KEPT_DAYS = 14
+
+/** Keeps a red suite's whole output as a file of its own, and lets those older than two weeks go. → its path, or null */
+function keepOutput(folder, name, { stdout, stderr }) {
+  try {
+    mkdirSync(folder, { recursive: true })
+    for (const old of readdirSync(folder)) if (old.endsWith('.log') && Date.now() - statSync(join(folder, old)).mtimeMs > KEPT_DAYS * 86_400_000) rmSync(join(folder, old))
+    const path = join(folder, `${new Date().toISOString().replace(/[:.]/g, '-')}-${name.replace(/[^\w-]+/g, '-')}.log`)
+    writeFileSync(path, `${stdout}\n${stderr}`)
+    return path
+  } catch { return null } // (no room or no right to write: the run's answer is the same without it)
+}
+
 /**
  * Runs the chosen tests, one node --test per suite (its own flags), `jobs` suites at a time. A suite that is red beside
  * others runs once more with the machine to itself, and that run decides: some tests hold a clock of a few seconds.
- * → { failed: string[] }
+ * keep: a folder for the whole output of each red suite. → { failed: string[], red: { [suite]: names } }
  */
-export async function runTests(chosen, { root = ROOT, log = console.log, jobs = JOBS, fileLimitMs = FILE_LIMIT_MS } = {}) {
+export async function runTests(chosen, { root = ROOT, log = console.log, jobs = JOBS, fileLimitMs = FILE_LIMIT_MS, keep = null } = {}) {
   const bySuite = new Map()
   for (const test of chosen) {
     const key = `${test.suite}\u0000${test.flags.join(' ')}`
@@ -402,10 +434,10 @@ export async function runTests(chosen, { root = ROOT, log = console.log, jobs = 
     const fail = /ℹ fail (\d+)/.exec(run.stdout)?.[1] ?? '?'
     log(`${run.status === 0 ? 'ok  ' : 'FAIL'} ${suite}${how}: ${files.length} file(s), ${pass} passed, ${fail} failed`)
     if (run.status === 0) return null
-    const lines = `${run.stdout}\n${run.stderr}`.split('\n').filter((line) => /^not ok|✖|Error|AssertionError|expected|actual/.test(line.trim()))
-    log([...run.over.map((line) => `    ✖ ${line}`), ...lines.slice(0, 40).map((line) => `    ${line}`)].join('\n'))
-    const names = lines.map((line) => /^\s*✖ (.+?)(?: \([\d.]+ms\))?$/.exec(line)?.[1]).filter((name) => name && name !== 'failing tests:')
-    return [...new Set([...run.over, ...names])]
+    const { names, lines } = redLines(run)
+    const kept = keep && keepOutput(keep, `${suite}${how}`, run)
+    log([...lines, ...(kept ? [`all it printed: ${kept}`] : [])].map((line) => `    ${line}`).join('\n'))
+    return names
   }
   const beside = Math.max(1, Math.min(jobs, waiting.length))
   const red = []
@@ -416,14 +448,16 @@ export async function runTests(chosen, { root = ROOT, log = console.log, jobs = 
     }
   }
   await Promise.all(Array.from({ length: beside }, work))
-  if (beside === 1) return { failed: red.map(({ suite }) => suite).sort() }
+  const told = (all) => ({ failed: all.map(({ suite }) => suite).sort(), red: Object.fromEntries(all.map(({ suite, tests }) => [suite, tests])) })
+  if (beside === 1) return told(red)
   const failed = []
   for (const next of red) {
-    if (await redIn(next, ' (again, alone)')) failed.push(next.suite)
+    const tests = await redIn(next, ' (again, alone)')
+    if (tests) failed.push({ ...next, tests })
     // the ship shows the lines that start with "changed-tests:", so a test that is red now and then keeps its name in the report
     else log(`changed-tests: ${next.suite} was red beside other suites and green alone: ${next.tests.join('; ') || 'the run was stopped'}`)
   }
-  return { failed: failed.sort() }
+  return told(failed)
 }
 
 async function main(argv) {
@@ -445,8 +479,9 @@ async function main(argv) {
   if (!chosen.length) return 0
   // stopped from outside: the files running now end with this run, never left behind
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.once(signal, () => { endRunning(); process.exit(130) })
-  const { failed } = await runTests(chosen)
-  if (failed.length) console.log(`changed-tests: red in ${failed.join(', ')}`)
+  const { failed, red } = await runTests(chosen, { keep: KEPT })
+  // (last, and by name: what is cut from the top of a long log is never which test was red)
+  for (const suite of failed) console.log(`changed-tests: red in ${suite}: ${red[suite].join('; ') || 'the run was stopped'}`)
   return failed.length ? 1 : 0
 }
 
