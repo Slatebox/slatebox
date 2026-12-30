@@ -1,1 +1,3 @@
-{}
+{
+  "slates.getSnapshots": "Says now that skip and limit are whole numbers, or left out. A page of the release before sends its page times 4 and 4, or the version's id alone, and gets its versions as before."
+}
