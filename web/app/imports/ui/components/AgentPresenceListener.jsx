@@ -27,6 +27,7 @@ import { clockOffset, onScreenClock } from '../../api/common/agent-clock.mjs'
 import { chromeFootInset } from '../../api/common/corner-dock.mjs'
 import { DOCK_RESIZED } from './CanvasCornerDock'
 import { activityLine, agentsOnRoster, pendingCount, withWaiting, withoutRemoved } from '../../api/common/agent-roster.mjs'
+import { BOARDS_KEPT_OFF, boardsKeptOff } from '../../api/common/board-away.mjs'
 import { boardActivity, startOfDay } from '../../api/common/agent-board-moves.mjs'
 import { undoMoves, useAgentBoardMoves } from './presence/AgentBoardMoves'
 import EnterpriseSlot from '../common/EnterpriseSlot'
@@ -117,6 +118,8 @@ const decide = (shareId, input, shown) => {
   const asked = Meteor.callAsync('suggestions.decide', { shareId, ...input, actionId: asSeen(shown, input) })
   // (what could not be kept is said, whichever Keep it was: a person's own newer words in the note, for one)
   asked.then((out) => { const left = notKeptWords(out); if (left) window.dispatchEvent(new CustomEvent(NOT_KEPT, { detail: { shareId, left, refused: out.refused } })) }).catch(() => {})
+  // (a board they agreed to delete is no run: its page makes the step, useBoardAway.js)
+  if (input.decision === 'keep') asked.then((out) => { const gone = boardsKeptOff(shown, out?.kept); if (gone.length) window.dispatchEvent(new CustomEvent(BOARDS_KEPT_OFF, { detail: { shareId, gone } })) }).catch(() => {})
   const slate = input.decision === 'keep' ? openCanvas(shareId) : null
   return slate ? expectOwnRuns(slate, asked, (out) => (out?.kept?.length ? out.revisions ?? out.revision : null)) : asked
 }

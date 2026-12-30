@@ -13,7 +13,7 @@ import { addWorkshopCard, validateWorkshop } from 'slateboxjs/workshops/model'
 import { createMemoryCollection } from './fakes/mongo-memory.mjs'
 import { createSlateSaveCore } from '../web/app/server/slate-save-core.mjs'
 import { AWAY_DAYS, awayRefusal, createBoardsAway } from '../web/app/server/boards-away/core.mjs'
-import { BOARD_AWAY_WORDS as SAID, addedToCopy, awayStep, boardAwayAsk, cardNotesOf } from '../web/app/imports/api/common/board-away.mjs'
+import { BOARD_AWAY_WORDS as SAID, addedToCopy, awayStep, boardAwayAsk, boardsKeptOff, cardNotesOf, keptAwayStep } from '../web/app/imports/api/common/board-away.mjs'
 import { boardAwayAsked } from '../web/app/imports/api/common/board-away-words.mjs'
 import { componentAddition } from '../web/app/imports/api/common/component-add.mjs'
 import { boardBackSet, boardOffSet, boardPlaceFree, boardRecords, boardSlots, boardsCounter, boardSaveWrite, counterWrite, emptyFirstPlace, firstBoard, nextBoardId, slateAsBoard, slateBoards, storedBoard } from '../web/app/imports/api/common/slate-boards.mjs'
@@ -306,6 +306,19 @@ test('Undo and Redo of a delete, as the canvas asks for them: each does what it 
   assert.deepEqual(await again.undo(), { ok: false, message: SAID.failed, keep: true }, 'the connection was away: it waits')
   fail.with = { reason: SAID.late }
   assert.deepEqual(await again.undo(), { ok: false, message: SAID.late })
+})
+
+test('a deletion an agent suggested and a person kept is a step of theirs: the first Undo is that suggestion’s own', async () => {
+  const shown = [{ actionId: 'a1', items: [{ id: 'i1', kind: 'board', boardId: 'main', title: 'Sprint 14 retro' }] }, { actionId: 'a2', items: [{ id: 'i2', kind: 'add', nodeId: 'n' }] }]
+  assert.deepEqual(boardsKeptOff(shown, [{ actionId: 'a1', itemId: 'i1' }, { actionId: 'a2', itemId: 'i2' }]), [{ actionId: 'a1', boardId: 'main', title: 'Sprint 14 retro' }])
+  assert.deepEqual([boardsKeptOff(shown, []), boardsKeptOff(null, null)], [[], []], 'refused, or nothing kept')
+  const did = [], says = { undone: ['i1'], left: [] }
+  const step = () => keptAwayStep({ actionId: 'a1', boardId: 'main' }, { decide: async (input) => { did.push(input); return says }, call: async (...args) => { did.push(args); return { id: 'away2' } }, off: () => did.push('off'), on: () => did.push('on') })
+  const one = step()
+  assert.deepEqual([await one.undo(), await one.redo(), await one.undo()], [{ ok: true }, { ok: true }, { ok: true }])
+  assert.deepEqual(did, [{ decision: 'undo', actionId: 'a1' }, ['boards.delete', 'main', true], 'off', ['boards.putBack', 'away2'], 'on'])
+  Object.assign(says, { undone: [], left: [{ itemId: 'i1', reason: SAID.taken }] })
+  assert.deepEqual(await step().undo(), { ok: false, message: SAID.taken })
 })
 
 // ---- by an agent ----

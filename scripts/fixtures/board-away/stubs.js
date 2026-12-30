@@ -24,7 +24,7 @@ export const check = () => {}
 export const fetch = window.fetch.bind(window)
 export const EJSON = JSON
 export const CreativeStates = { findOne: (id) => store.records.get(id) }
-export const NativePresentationStates = { findOne: () => undefined }
+export const NativePresentationStates = { findOne: () => answers.state?.() }
 export const recalledLearning = () => null
 export const cheer = () => {}
 export default () => {}

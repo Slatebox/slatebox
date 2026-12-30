@@ -2,7 +2,7 @@ import React from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTheme } from '@mui/material/styles'
 import confirmService from '../../common/confirm'
-import { BOARD_AWAY_WORDS as SAID, awayStep, boardAwayAsk, boardAwayReply, boardAwaySaid } from '../../../api/common/board-away.mjs'
+import { BOARDS_KEPT_OFF, BOARD_AWAY_WORDS as SAID, awayStep, boardAwayAsk, boardAwayReply, boardAwaySaid, keptAwayStep } from '../../../api/common/board-away.mjs'
 
 const FIELDS = 'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="dialog"], [role="alertdialog"], [role="menu"]'
 
@@ -45,6 +45,20 @@ export default function useBoardAway({ shareId, slate, enabled, current, call, o
     }
     finally { busy.current = false }
   }, [theme])
+  // A deletion an agent suggested, kept on this page: said, and undone, as this person's own.
+  React.useEffect(() => {
+    if (!enabled) return undefined
+    const kept = ({ detail }) => {
+      if (detail?.shareId !== shareId) return
+      for (const gone of detail.gone) {
+        const step = keptAwayStep(gone, { decide: (input) => Meteor.callAsync('suggestions.decide', { shareId, ...input }), call: (...args) => now.current.call(...args), off: (one) => now.current.off(one), on: (one) => now.current.on(one) })
+        now.current.slate()?.v2?.recordHostStep?.(step)
+        setSaid({ words: boardAwaySaid(gone), step })
+      }
+    }
+    window.addEventListener(BOARDS_KEPT_OFF, kept)
+    return () => window.removeEventListener(BOARDS_KEPT_OFF, kept)
+  }, [enabled, shareId])
   // The board in focus and nothing chosen on it: Delete is about the board.
   React.useEffect(() => {
     if (!enabled) return undefined

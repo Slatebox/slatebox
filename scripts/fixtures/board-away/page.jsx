@@ -12,7 +12,7 @@ import { addWorkshopCard, createLaneWorkshop } from 'slateboxjs/workshops/model'
 import StyleBar from '@app/imports/ui/components/stylebar/StyleBar.jsx'
 import useBoard from '@app/imports/ui/components/workshop/useWorkshopOnCanvas.js'
 import useBoardAway from '@app/imports/ui/components/workshop/useBoardAway.js'
-import { BOARD_AWAY_WORDS } from '@app/imports/api/common/board-away.mjs'
+import { BOARDS_KEPT_OFF, BOARD_AWAY_WORDS } from '@app/imports/api/common/board-away.mjs'
 import { boardBackSet, boardOffSet, boardRecordId, slateBoards, storedBoard } from '@app/imports/api/common/slate-boards.mjs'
 
 const asked = new URLSearchParams(window.location.search)
@@ -33,6 +33,7 @@ const put = (write) => {
 const tell = () => { for (const id of ['main', 'b2']) { const board = slateBoards(slate).find((one) => one.id === id); set(boardRecordId('s1', id), board && { model: board.model, revision: board.revision, canEdit: true, origin: board.origin }) } }
 const after = () => ({ nativeConversationRevision: 1, name: 'Retros', boardIds: slateBoards(slate).map(({ id }) => id) })
 Object.assign(answers, {
+  state: () => ({ boards: slateBoards(slate).map(({ id }) => id) }),
   'boards.mayDelete': async () => Object.fromEntries(slateBoards(slate).map(({ id }) => [id, no])),
   'boards.delete': async (_, id, sure) => {
     const { title, cards } = slateBoards(slate).find((one) => one.id === id).model.workshop
@@ -80,6 +81,16 @@ window.page = {
     put({ creative: { ...slate.creative, model: { ...model, workshop: { ...model.workshop, cards: [{ ...card, label }, ...rest] } }, revision: revision + 1 } })
   },
   told: () => told,
+  view: () => { const { x, y, width, height } = canvas.v2.canvas.viewbox(); return [x, y, width, height].map(Math.round) },
+  /** Somebody presses Keep on an agent's suggestion to delete a board: the server takes it off, and the page hears who asked for it. */
+  keepOff(boardId) {
+    const { title } = slateBoards(slate).find((one) => one.id === boardId).model.workshop
+    answers['suggestions.decide'] = async ({ decision, actionId }) => { window.page.decided = [decision, actionId]; put(boardBackSet(slate, boardId, was)); show({ ids: after().boardIds }); return { undone: ['i1'], left: [] } }
+    const was = storedBoard(slate, boardId)
+    put(boardOffSet(slate, boardId))
+    show({ ids: after().boardIds })
+    window.dispatchEvent(new CustomEvent(BOARDS_KEPT_OFF, { detail: { shareId: 's1', gone: [{ actionId: 'a1', boardId, title }] } }))
+  },
   ready: () => Boolean(canvas) && drawn('main') > 3 && drawn('b2') > 3,
   drawn: () => ({ main: drawn('main'), b2: drawn('b2') }),
   slate: () => JSON.parse(JSON.stringify(slate)),

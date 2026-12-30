@@ -115,6 +115,35 @@ test('somebody else’s change is drawn with no error on the page, and a field t
   await expect.poll(() => page.evaluate(() => window.page.told())).toBeGreaterThan(before)
 })
 
+test('Undo moves nobody’s view: the board comes back where it was, whatever the person looks at by then', async ({ browser }) => {
+  const page = await open(browser, 1440)
+  await look(page)
+  const before = await drawn(page), view = () => page.evaluate(() => window.page.view())
+  await menu(page, 1440)
+  await page.locator('[data-board-delete]').click()
+  await expect.poll(() => drawn(page)).toEqual({ main: 0, b2: before.b2 })
+  await page.mouse.move(700, 500)
+  await page.mouse.wheel(240, 90)
+  await page.waitForTimeout(400)
+  const seen = await view()
+  await page.locator('[data-board-undo]').click()
+  await expect.poll(() => drawn(page)).toEqual(before)
+  await page.waitForTimeout(1200)
+  expect(await view()).toEqual(seen)
+})
+
+test('a deletion an agent suggested, kept by this person: said, and one Undo of the canvas brings the board back', async ({ browser }) => {
+  const page = await open(browser, 1440)
+  await look(page)
+  const before = await drawn(page)
+  await page.evaluate(() => window.page.keepOff('main'))
+  await expect(said(page)).toContainText('Deleted “Sprint 14 retro”.')
+  await expect.poll(() => drawn(page)).toEqual({ main: 0, b2: before.b2 })
+  await page.evaluate(() => window.page.undo())
+  await expect.poll(() => drawn(page)).toEqual(before)
+  expect(await page.evaluate(() => window.page.decided), 'by that suggestion’s own Undo').toEqual(['undo', 'a1'])
+})
+
 test('the Delete key with the board in focus, then the canvas’s own Undo and Redo', async ({ browser }) => {
   const page = await open(browser, 1440)
   await look(page)

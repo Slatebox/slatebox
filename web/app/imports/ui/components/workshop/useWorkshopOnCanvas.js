@@ -533,11 +533,19 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
     hides: Boolean(revealRule(CreativeStates.findOne(main ? shareId : shareId + ':' + boardId)?.model?.workshop ?? {})) }, boardId)
   // (that list may come a moment after the board's record went)
   const taken = useTracker(() => Boolean(enabled && engine && shareId && boardId && listedWithout(slateState(), boardId)), [enabled, engine, shareId, boardId])
-  useEffect(() => { if (taken) seenAgain(boardId, engine) }, [taken, engine, boardId])
+  // The board as it was drawn here last, and whether it then went off the slate: back again as it was (Undo), it moves nobody's view.
+  const went = useRef(null)
+  useEffect(() => {
+    if (!taken) return
+    seenAgain(boardId, engine)
+    if (went.current) went.current.off = true
+  }, [taken, engine, boardId])
   const ready = Boolean(engine && workshop && (!boardKind || kitsReady) && (!hasRules || rules || rulebookLoaded()))
   useEffect(() => {
     if (!ready) return undefined
     const first = server.current
+    const comesBack = Boolean(went.current?.off && went.current.boardId === boardId && same(went.current.workshop, first.model.workshop))
+    went.current = null
     known.current = { revision: first.revision, model: first.model }
     const element = engine.element
     const measure = () => element?.clientWidth || window.innerWidth
@@ -637,7 +645,7 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
     // A remote model is not drawn under a card someone is holding. A wheel on the canvas, or a
     // press on anything but a note (empty canvas, the zoom slider, the minimap), means the view
     // is now the person's own.
-    let viewIsTheirs = false
+    let viewIsTheirs = comesBack
     const down = event => { pressed.current = true; if (!event.target?.closest?.('[data-node-id]')) viewIsTheirs = true }
     const wheel = () => { viewIsTheirs = true }
     const up = () => { if (pressed.current) { pressed.current = false; setTimeout(reconcile, 0) } }
@@ -742,11 +750,11 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
     // Keep needs): the view stays where the person was looking (kept-view.mjs). A board just kept on a phone takes the
     // whole screen instead, as the chat closes under it.
     const back = framesRef.current ? takeRememberedView(shareId) : null
-    stays = Boolean(framesRef.current) && (back ? holdView(engine, back.box, back.view)
+    stays = Boolean(framesRef.current) && !comesBack && (back ? holdView(engine, back.box, back.view)
       : !isPhoneView(measure()) && viewHeld(engine) && inView(bounds(viewNow(engine)?.zoom)))
     // (Read once held: the hold may have moved it, to show all of what was kept.)
     const stayed = stays ? { box: back?.box ?? bounds(), view: viewNow(engine) } : null
-    if (stays) { fitted = framed(); markWhole() } else fitSoon()
+    if (stays || comesBack) { fitted = framed(); markWhole() } else fitSoon()
     // Named by the question in the strip; where the strip asks none, that name is not there and the board's own holds. A
     // drawing a later one took over leaves no chrome to name: then it is named after that one.
     const nameByStrip = () => {
@@ -897,6 +905,7 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
       // (a board that is only drawn again takes nobody's words: what is written in a card is no deleted note then)
       const drawnAgain = offTheSlate() ? null : engine.noteGone?.redraws()
       if (!offTheSlate()) unseenAgain(boardId, engine)
+      went.current = { boardId, workshop: known.current?.model?.workshop, off: offTheSlate() }
       try { board.destroy() } catch { /* The slate is already gone. */ }
       drawnAgain?.()
       engine.noteGone?.boards.delete(boardId)

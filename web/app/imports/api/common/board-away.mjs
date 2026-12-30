@@ -21,6 +21,9 @@ export const BOARD_AWAY_WORDS = Object.freeze({
   failed: 'That did not work. Try again.',
 })
 
+/** The page's own event: a Keep of this person took boards off. detail: { shareId, gone: boardsKeptOff }. */
+export const BOARDS_KEPT_OFF = 'slatebox:boards-kept-off'
+
 const cards = (n) => (n === 1 ? '1 card' : `${n} cards`)
 const quoted = (title) => `“${String(title || 'Board').trim() || 'Board'}”`
 
@@ -46,6 +49,28 @@ export function addedToCopy(slate, board) {
 
 /** The canvas's names of a board's cards: how comments and dots name them. */
 export const cardNotesOf = (board) => (board?.model?.workshop?.cards ?? []).map((card) => `${board.id === MAIN_BOARD ? '' : board.id + ':'}card-${card.id}`)
+
+/**
+ * The boards a Keep took off, of what agents suggested: [{ actionId, boardId, title }]. shown: the actions as they stood when Keep
+ * was pressed; kept: suggestions.decide's answer.
+ */
+export const boardsKeptOff = (shown, kept) => (kept ?? []).flatMap(({ actionId, itemId }) =>
+  (shown?.find((action) => action.actionId === actionId)?.items ?? []).filter((item) => item.id === itemId && item.kind === 'board').map(({ boardId, title }) => ({ actionId, boardId, title })))
+
+/**
+ * The same step for one of those. Its first Undo is that suggestion's own (decide(input): suggestions.decide), so the agent's list says it
+ * was undone; the page hears of the board as of anybody's.
+ */
+export const keptAwayStep = ({ actionId, boardId }, { decide, call, off, on }) => awayStep({ id: actionId, boardId }, {
+  off,
+  on: (answer) => { if (answer) on(answer) },
+  call: async (method, ...args) => {
+    if (method !== 'boards.putBack' || args[0] !== actionId) return call(method, ...args)
+    const { undone, left } = await decide({ decision: 'undo', actionId })
+    if (!undone?.length) throw Object.assign(new Error('stays off'), { reason: left?.[0]?.reason || BOARD_AWAY_WORDS.failed })
+    return null
+  },
+})
 
 /**
  * A deleted board as one step of the canvas's undo history (recordHostStep). gone: { id, boardId } as 'boards.delete' answered;
