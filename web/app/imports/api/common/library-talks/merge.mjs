@@ -57,10 +57,10 @@ export function merge() {
   }
   pointer(w, 'agent', 1130, 690, "Dana's agent", VIOLET, 60); pointer(w, 'dana', 1850, 265, 'Dana', CORAL, 90)
   // her question
-  w.path('ask', poly(rect(5200, 60, 1040, 620)), { fill: '#FFE08A', t: 26, as: 'a note' })
-  w.text('ask-t', 5250, 130, 940, 480, 'Is Arabic\nreally drawn?', { size: 138, weight: 700, color: '#2A2108', ax: 'left', b: 27 })
-  w.path('ask-pin', circ(5720, 60, 44), { fill: CORAL, t: 90, b: 10, as: 'pin', form: 'cylinder glossy' })
-  pointer(w, 'asks', 6040, 560, 'Dana', CORAL, 60)
+  w.path('ask', poly(rect(2500, 60, 1040, 620)), { fill: '#FFE08A', t: 26, as: 'a note' })
+  w.text('ask-t', 2550, 130, 940, 480, 'Is Arabic\nreally drawn?', { size: 138, weight: 700, color: '#2A2108', ax: 'left', b: 27 })
+  w.path('ask-pin', circ(3020, 60, 44), { fill: CORAL, t: 90, b: 10, as: 'pin', form: 'cylinder glossy' })
+  pointer(w, 'asks', 3340, 560, 'Dana', CORAL, 60)
   // the check: one letter of each of 24 scripts, before and now
   const cell = 232, S = 150, put = (i, x, y) => [x + (i % 6) * cell, y + Math.floor(i / 6) * cell], box = (x, y) => poly(rect(x, y, S, S)) + holePoly(rect(x + 22, y + 22, S - 44, S - 44))
   for (const [id, x, y] of [['was', 3000, 1500], ['now', 5200, 1500]]) {

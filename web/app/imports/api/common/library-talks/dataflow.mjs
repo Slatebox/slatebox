@@ -54,13 +54,13 @@ export function dataflow() {
   w.path('way-cards', elbow(mid.api[0], 330, -20), { fill: MINT, t: 26, b: 100, as: 'to card payments' })
   w.path('way-mail', elbow(mid.worker[0], 1060, 1118), { fill: MINT, t: 26, b: 100, as: 'to the email sender' })
   // one question, and who can answer it
-  w.path('one', poly(rect(3300, 100, 1500, 420)), { fill: SUN, t: 30, as: 'a question' })
-  w.text('one-t', 3390, 165, 1340, 290, 'db: say what data\nit holds.', { size: 122, weight: 700, color: DARK, ax: 'left', b: 31 })
-  w.path('one-a', poly(rect(3560, 600, 1240, 330)), { fill: MINT, t: 30, as: 'the answer', text: 'Names, emails,\nbookings', size: 112, weight: 700, color: DARK })
-  pointer(w, 'one-noor', 4560, 850, 'Noor', CORAL, 60, 3)
+  w.path('one', poly(rect(2760, 40, 1500, 420)), { fill: SUN, t: 30, as: 'a question' })
+  w.text('one-t', 2850, 105, 1340, 290, 'db: say what data\nit holds.', { size: 122, weight: 700, color: DARK, ax: 'left', b: 31 })
+  w.path('one-a', poly(rect(3020, 540, 1240, 330)), { fill: MINT, t: 30, as: 'the answer', text: 'Names, emails,\nbookings', size: 112, weight: 700, color: DARK })
+  pointer(w, 'one-noor', 4020, 790, 'Noor', CORAL, 60, 3)
   // what to say to your own agent
-  w.path('try', poly(rect(5400, 100, 1560, 740)), { fill: DEEP, border: 6, line: SUN, t: 18, as: 'what to ask' })
-  w.text('try-t', 5470, 165, 1420, 610, '“Draw where our data\ngoes, from our code.\nMark what you\ncan’t see.”', { size: 118, weight: 700, color: SUN, ax: 'left', b: 19 })
+  w.path('try', poly(rect(2760, 1300, 1560, 740)), { fill: DEEP, border: 6, line: SUN, t: 18, as: 'what to ask' })
+  w.text('try-t', 2830, 1365, 1420, 610, '“Draw where our data\ngoes, from our code.\nMark what you\ncan’t see.”', { size: 118, weight: 700, color: SUN, ax: 'left', b: 19 })
 
   const P = { mail: ['mail*'], old: ['old-*'], base: ['floor*', 'line-*', 'part-*'], ask: ['ask-*'], told: ['told-*'], out: ['wall-*', 'out-*', 'way-*'], agent: ['agent-*'], noor: ['noor-*'], one: ['one*'], tries: ['try*'] }
   const only = (...keep) => ({ hide: Object.entries(P).filter(([k]) => !keep.includes(k)).flatMap(([, g]) => g) })

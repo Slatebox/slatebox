@@ -21,10 +21,10 @@ const tick = (x, y, s = 1) => poly([[-34, 2], [-20, -12], [-6, 4], [24, -28], [3
 
 export function invoice() {
   const w = talk({ name: 'invoice', title: 'The same invoice, twice', summary: 'An agent draws its repair before it touches the code and asks the one thing it can’t know.', ground: G, ink: INK, font: 'Space Grotesk', form: 'slab', kickerColor: SUN })
-  // the invoice, and the same one again
-  for (const [id, x, y, b] of [['bill-a', -2900, 0, 0], ['bill-b', -2640, 190, 70]]) w.path(id, poly(rect(x, y, 860, 1040)), { fill: PAPER, t: 24, b, as: 'the invoice', text: 'INVOICE\n\nDecember\n1 of 1', size: 116, weight: 700, color: DARK })
+  // the invoice, and the same one again beside it: both can be read at once
+  for (const [id, x, y, b] of [['bill-a', -2260, -1560, 0], ['bill-b', -1350, -1470, 50]]) w.path(id, poly(rect(x, y, 860, 1040)), { fill: PAPER, t: 24, b, as: 'the invoice', text: 'INVOICE\n\nDecember\n1 of 1', size: 116, weight: 700, color: DARK })
   // what it was like in every mailbox: twenty pairs
-  const at = run(20, (i) => [-3200 + (i % 5) * 400, 1700 + Math.floor(i / 5) * 440])
+  const at = run(20, (i) => [-2360 + (i % 5) * 400, 0 + Math.floor(i / 5) * 440])
   const lines = (dx, dy) => at.flatMap(([x, y]) => run(4, (k) => rect(x + dx + 36, y + dy + 60 + k * 56, k === 3 ? 90 : 190, 18))).map((one) => poly(one)).join('')
   w.strip('pairs-under', at.map(([x, y]) => poly(rect(x, y, 260, 330))).join(''), { fill: '#CFC6AF', t: 16, as: 'invoices' })
   w.strip('pairs-over', at.map(([x, y]) => poly(rect(x + 66, y + 60, 260, 330))).join(''), { fill: PAPER, t: 16, b: 34, as: 'the same invoices' })
@@ -39,16 +39,16 @@ export function invoice() {
   w.path('held-way', poly(rect(330, 750, 40, 170)), { fill: '#5F7C9C', t: 20, b: 10, as: 'the order' })
   w.path('held', poly(rect(0, 880, 1560, 290)), { fill: MINT, t: 60, b: 10, as: 'what her answer became', text: 'In doubt? Held for a person.', size: 100, weight: 700, color: DARK })
   // the one question, and her answer
-  w.path('ask', poly(rect(2600, 0, 1560, 560)), { fill: SUN, t: 30, as: 'a question', text: 'It stopped while sending.\nHold that invoice?\nIt may come late.', size: 112, weight: 700, color: DARK })
-  w.path('says', poly(rect(2860, 640, 1300, 430)), { fill: '#FFFDF4', t: 30, as: 'her answer', text: 'Late is fine.\nTwice is not.', size: 148, weight: 700, color: DARK })
-  pointer(w, 'mara', 3990, 1010, 'Mara', CORAL, 60, 3)
+  w.path('ask', poly(rect(1960, 0, 1560, 560)), { fill: SUN, t: 30, as: 'a question', text: 'It stopped while sending.\nHold that invoice?\nIt may come late.', size: 112, weight: 700, color: DARK })
+  w.path('says', poly(rect(2220, 640, 1300, 430)), { fill: '#FFFDF4', t: 30, as: 'her answer', text: 'Late is fine.\nTwice is not.', size: 148, weight: 700, color: DARK })
+  pointer(w, 'mara', 3350, 1010, 'Mara', CORAL, 60, 3)
   // the 49 crashes of the rehearsal
-  const cells = run(49, (i) => [5000 + (i % 7) * 190, 60 + Math.floor(i / 7) * 190])
+  const cells = run(49, (i) => [120 + (i % 7) * 190, 1560 + Math.floor(i / 7) * 190])
   w.strip('stops', cells.map(([x, y]) => poly(rect(x, y, 160, 160))).join(''), { fill: MINT, t: 60, as: '49 crashes' })
   w.strip('stops-ok', cells.map(([x, y]) => tick(x + 80, y + 80, 1.35)).join(''), { fill: DARK, t: 8, b: 61, as: 'none went out twice' })
   // what to say to your own agent
-  w.path('try', poly(rect(7400, 100, 1560, 740)), { fill: PLATE, border: 6, line: SUN, t: 18, as: 'what to ask' })
-  w.text('try-t', 7470, 165, 1420, 610, '“Draw your repair\nbefore you build it.\nAsk me what you\ncan’t know.”', { size: 122, weight: 700, color: SUN, ax: 'left', b: 19 })
+  w.path('try', poly(rect(1960, 1800, 1560, 740)), { fill: PLATE, border: 6, line: SUN, t: 18, as: 'what to ask' })
+  w.text('try-t', 2030, 1865, 1420, 610, '“Draw your repair\nbefore you build it.\nAsk me what you\ncan’t know.”', { size: 122, weight: 700, color: SUN, ax: 'left', b: 19 })
 
   const P = { bill: ['bill-*'], pairs: ['pairs-*'], plan: ['plan-*'], agent: ['agent-*'], held: ['held*'], back: ['back-*'], ask: ['ask'], says: ['says', 'mara-*'], stops: ['stops*'], tries: ['try*'] }
   const only = (...keep) => ({ hide: Object.entries(P).filter(([k]) => !keep.includes(k)).flatMap(([, g]) => g) })
