@@ -551,7 +551,7 @@ export default function Canvas() {
     if (slate.current) slate.current.nativeConversationRevision = nativeConversationRevision
     setNativeBoard(board => board && { ...board, nativeConversationRevision })
   }
-  const behind = Boolean(nativeBoard && drawingState && !keepingOwn && !boardArrived && !boardLeft && !awaitingOwn && drawingState.revision > (nativeBoard.nativeConversationRevision ?? 0))
+  const behind = Boolean(nativeBoard && drawingState && !keepingOwn && !boardLeft && !boardArrived && !awaitingOwn && drawingState.revision > (nativeBoard.nativeConversationRevision ?? 0))
   const newerDrawing = useKeptElsewhere({
     slate: slate.current, state: behind ? drawingState : null, held: nativeBoard?.nativeConversationRevision ?? 0, loaded: loadedRevision.current,
     take: (revision) => {
