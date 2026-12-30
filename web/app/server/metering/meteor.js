@@ -391,8 +391,10 @@ export async function routeFor({ user: account, kind, feature, estimateMicros, m
     // a staff account's requests are bounded by all staff's spend this month (staff.mjs)
     ...(user && isStaff(user, settings.staffDomains) && { staffMonthMicros: await staffMonthMicros(now) }),
   })
+  // (nobody stays null, whatever is added: a person is somebody with an account)
+  const personOn = (pool, only) => { const person = personOf(user, settings, now, pool); return person && { ...person, ...only } }
   const asked = (pool, usage, wallets, only = {}) => ({
-    kind, person: { ...personOf(user, settings, now, pool), ...only }, teamId: payTeam, keys: call ? {} : { personal: personalKeys, team: teamKeys },
+    kind, person: personOn(pool, only), teamId: payTeam, keys: call ? {} : { personal: personalKeys, team: teamKeys },
     usage, wallets, global, estimateMicros, minutes, running, countsAsDraft, feature, settings: meterSettingsFor(user, settings, now, pool), now,
     allowanceTaken, planPaid: planPaid === true, inside, joined,
   })

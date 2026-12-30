@@ -89,6 +89,29 @@ async function route(about, { kind = 'ai' } = {}) {
     return decision
   })
 }
+test('a request without a person is refused first, whatever is asked for and wherever: nothing begins, and nothing is counted', async () => {
+  const { COPY } = await import('../web/app/server/metering/policy.mjs'), { GUEST_AGENT_REASON } = await import('../web/app/imports/api/common/guest-save.mjs')
+  const kinds = [['ai', 'workshop'], ['ai', 'generation'], ['ai', 'interview'], ['imageSearch', 'image-search'], ['imageGeneration', 'image-generation'], ['voice', 'call'], ['video', 'call']]
+  for (const about of [null, { shareId: 'inA' }, { shareId: 'theirs' }]) for (const user of [null, undefined]) for (const [kind, feature] of kinds) {
+    const { decision } = await workOn(about, () => routeFor({ user, kind, feature, estimateMicros: 20_000, minutes: 30 }))
+    assert.deepEqual([decision.ok, decision.code, decision.message], [false, 'guest', kind === 'voice' || kind === 'video' ? COPY.guestCall : COPY.guestAI], `${kind} ${feature}`)
+  }
+  // a guest has what guests have, as before: the agent's few free requests, never a picture or a call
+  const guest = { _id: 'gus', isAnonymous: true }
+  for (const [kind, feature] of kinds) {
+    const { decision } = await routeFor({ user: guest, kind, feature, estimateMicros: 20_000, minutes: 30 })
+    if (kind === 'ai' && feature !== 'interview') assert.deepEqual([decision.ok, decision.allowance?.tier, decision.payer?.id], [true, 'guest', 'gus'], feature)
+    else assert.deepEqual([decision.ok, decision.code], [false, 'guest'], `${kind} ${feature}`)
+  }
+  // the whole way: the meter refuses before any of the request's own work, for no account and for one that is gone
+  let began = 0
+  for (const who of [{}, { userId: 'gone' }]) for (const feature of ['workshop', 'lane-chat', 'welcome', 'generation', 'presentation', 'image-search']) {
+    await assert.rejects(runAIAction({ feature, ...(feature === 'image-search' && { kind: 'imageSearch' }), ...who }, async () => { began += 1 }), (error) => error.error === 'guest' && error.reason === GUEST_AGENT_REASON, feature)
+  }
+  assert.equal(began, 0)
+  assert.equal(await db.meterTotals.countDocuments({}), 0)
+})
+
 /** Her free requests for today are used up. */
 const usedUp = async () => {
   const { dayKey, monthKey } = await import('../web/app/server/metering/policy.mjs')
