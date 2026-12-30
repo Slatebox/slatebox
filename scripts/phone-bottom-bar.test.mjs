@@ -104,8 +104,10 @@ test('with the cookie notice up on a 568 by 320 phone, "See the whole slate" wai
   try {
     const seen = async ({ width = 568, height = 320, notice = true, asks = true }) => {
       const page = await browser.newPage({ viewport: { width, height } })
-      await page.setContent(`<!doctype html><style>${sheet}</style><div id="slateCanvas" ${asks ? 'data-keep-bar="on"' : ''}></div><div><button data-see-whole="start">See the whole slate</button></div>${notice ? `<div data-cookie-notice ${notice === 'waits' ? 'data-cookie-waiting' : ''}><button>Got it</button></div>` : ''}`)
+      await page.setContent(`<!doctype html><style>${sheet}</style><div id="slateCanvas" ${asks ? 'data-keep-bar="on"' : ''}></div><div data-corner-dock-item style="position:fixed;left:16px;top:90px"><button data-see-whole="start">See the whole slate</button></div>${notice ? `<div data-cookie-notice ${notice === 'waits' ? 'data-cookie-waiting' : ''}><button>Got it</button></div>` : ''}`)
       const visible = await page.locator('[data-see-whole]').isVisible()
+      // (its box in the corner took the finger still while only the button was unseen)
+      assert.equal(await page.evaluate(() => Boolean(document.elementFromPoint(24, 100)?.closest('[data-corner-dock-item]'))), visible, 'what is not seen takes no press')
       await page.close()
       return visible
     }

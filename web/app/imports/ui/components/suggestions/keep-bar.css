@@ -28,7 +28,7 @@
 /* Held sideways, the small map that comes while the view moves would lie on Discard all. */
 @media (max-height: 599.95px) { [data-keep-bar='on'] .slateboxjs-birdseye { display: none; } }
 /* The smallest phones on their side, the cookie notice not yet answered: no room for the bar and for See the whole slate, which lay on it. */
-@media (max-height: 359.95px) { :root:has([data-keep-bar='on']):has([data-cookie-notice]:not([data-cookie-waiting])) [data-see-whole] { visibility: hidden; } }
+@media (max-height: 359.95px) { :root:has([data-keep-bar='on']):has([data-cookie-notice]:not([data-cookie-waiting])) [data-corner-dock-item]:has([data-see-whole]) { visibility: hidden; } }
 @media (prefers-reduced-motion: no-preference) {
   .sb-keep-bar[data-placed='yes'] { animation: sb-keep-in 140ms ease-out; }
   @keyframes sb-keep-in { from { opacity: 0; } }
