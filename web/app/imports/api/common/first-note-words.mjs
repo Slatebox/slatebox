@@ -25,3 +25,9 @@ export function firstNoteWords({ asked, title, about } = {}) {
   const start = letters.join('').trim()
   return start && start !== longer ? `${start}…` : start
 }
+
+/** How the first note was made, to tell later whether somebody touched it (ui/components/ai/drawing.mjs): its height, and the rest as one string. */
+export function noteLook(note) {
+  const { height, ...rest } = note?.v2?.options ?? note?.options ?? {}
+  return { height, rest: JSON.stringify(rest) }
+}

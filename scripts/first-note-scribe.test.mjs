@@ -70,7 +70,7 @@ test('the first note holds a short title, and the agent is still asked with all 
 })
 
 test('a start that breaks off after the first note was made says which note, to take it back', async () => {
-  const { noteLook } = await import('../web/app/imports/ui/components/ai/drawing.mjs')
+  const { noteLook } = await import('../web/app/imports/api/common/first-note-words.mjs')
   const notes = [], begun = {}, slate = { shareId: 's1', options: {}, nodes: { allNodes: notes, add: (note) => notes.push(note) }, collab: { exe() {} } }
   await initAIConversation({ slate, begun, intention: structuredClone(KINDS.find((kind) => kind._id === 'scribe')), result: {
     val: true, dedicated: true, idea: 'tea', idea_unchecked: 'tea', titled: { asked: 'draw tea', title: 'Tea' }, instructions: 'Tea', technicalInstructions: 'Notes', intentionId: 'scribe',

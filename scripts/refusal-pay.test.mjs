@@ -216,7 +216,7 @@ test('the nine surfaces offer the action in place, each with its retry (§4.1)',
   assert.match(read('imports/api/common/initAIConversation.js'), /return \{ abort, abortMessage, refusal \}/)
   const adhoc = read('imports/ui/components/AdHocAINodes.jsx')
   assert.match(adhoc, /payAction\(refusal, \{ from: 'draft', retry: \(\) => adhocAINodes\(pkgs\), reason: abortMessage \}\)/)
-  assert.match(read('imports/ui/components/ai/SlateAIRunner.jsx'), /saidNothing\(userMessage, text, \{ retry: \(\) => drawAgain\(resp, userMessage\), refusal: initResult\.refusal \}\)/)
+  assert.match(read('imports/ui/components/ai/SlateAIRunner.jsx'), /saidNothing\(userMessage, text, \{ retry: \(\) => drawAgain\(resp, userMessage\), refusal: initResult\.refusal, firstNote: begun\.firstNote \}\)/)
   // the slate's own card and the notice over notes take the one button from the same place
   for (const file of ['imports/ui/components/ai/SlateAIRunner.jsx', 'imports/ui/components/SlateWelcome.jsx']) assert.match(read(file), /drawingWayOn\(drawing, payAction\)/, file)
   // image generation: the meter's reason with the action, never "check your prompt" for money

@@ -1,5 +1,7 @@
 // A drawing that came to nothing: the one button that goes on from there. The meter's refusal has its own way (Get Pro, a
 // balance, save your work), else the same words are asked again. One place for the slate's card and the runner's notice.
+import { noteLook } from '../../../api/common/first-note-words.mjs'
+
 export function drawingWayOn(drawing, payAction) {
   const again = typeof drawing?.retry === 'function' ? { label: 'Try again', run: drawing.retry } : null
   if (!drawing?.refusal) return again
@@ -23,12 +25,6 @@ export function noteOfNothing(drawing, notes) {
   const made = drawing?.firstNote
   return made && only && !more.length && only.options?.id === made.id && String(only.options.text ?? '').trim() === String(made.text ?? '').trim()
     && (!made.look || untouched(only, made.look)) ? made.id : null
-}
-
-/** All a note is: its height, and the rest as one string. */
-export function noteLook(note) {
-  const { height, ...rest } = note?.v2?.options ?? note?.options ?? {}
-  return { height, rest: JSON.stringify(rest) }
 }
 
 // A height the engine gave it for its words (once more when their font arrives) is nobody's change: the engine lists those.

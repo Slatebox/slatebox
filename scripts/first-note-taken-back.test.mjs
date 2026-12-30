@@ -4,7 +4,8 @@
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { test } from 'node:test'
-import { noteLook, takeNoteBack } from '../web/app/imports/ui/components/ai/drawing.mjs'
+import { noteLook } from '../web/app/imports/api/common/first-note-words.mjs'
+import { takeNoteBack } from '../web/app/imports/ui/components/ai/drawing.mjs'
 
 const { JSDOM } = createRequire(new URL('../web/app/package.json', import.meta.url))('jsdom')
 const dom = new JSDOM('<!doctype html><body><div id="slate"></div></body>', { pretendToBeVisual: true, url: 'http://localhost/' })

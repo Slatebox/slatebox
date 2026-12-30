@@ -122,7 +122,8 @@ test('a question back is answered on its card, with the first words, as one requ
 // TEST, 2026-12-30: the note went from the page alone. The server still held it, so it refused the person's answer ("This
 // slate already has notes"), and after a reload the note was back. After a failed drawing it stayed in sight.
 test('a drawing that came to nothing leaves no note of its own, on the page and as stored, whatever way it ended', async () => {
-  const { noteLook, takeNoteBack } = await import('../web/app/imports/ui/components/ai/drawing.mjs')
+  const { noteLook } = await import('../web/app/imports/api/common/first-note-words.mjs')
+  const { takeNoteBack } = await import('../web/app/imports/ui/components/ai/drawing.mjs')
   const world = (notes) => {
     const did = [], v2 = { othersChange: async (change) => { did.push('no step'); await change() }, removeNode: (id) => { did.push(id); notes.splice(notes.findIndex((n) => n.options.id === id), 1) } }
     return { did, notes, slate: { nodes: { allNodes: notes }, v2 } }

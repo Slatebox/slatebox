@@ -42,7 +42,8 @@ export const Meteor = { subscribe() {}, callAsync: async () => null, isClient: t
 export const Random = { id: () => Math.random().toString(36).slice(2) }
 export const check = () => {}, Match = {}
 export const dailyCall = () => null
-export const AIContent = { find: () => ({ observe: ({ added }) => { page.added = added; return { stop() {} } } }), insertAsync: async () => {} }`
+export const AIContent = { find: () => ({ observe: ({ added }) => { page.added = added; return { stop() {} } } }), insertAsync: async () => {} }
+export const Comments = { findOne: () => undefined }`
 const isStandIn = /^(react|jotai|meteor\/.*)$|huddle\/daily-call\.mjs$|api\/common\/models$/
 registerHooks({
   resolve(specifier, context, next) {
