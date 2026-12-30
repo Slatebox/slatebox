@@ -2,8 +2,8 @@
 // name every test file, name only files that exist, and load one engine (2026-12-11 audit:
 // presentation-quality.test.mjs ran in no suite; four suites mixed two slateboxjs copies on the Mac).
 //
-// 1. every scripts/**/*.test.mjs is named (or globbed) by a test:* script in the root or web/app
-//    package.json;
+// 1. every scripts/**/*.test.mjs, and every web/app/scripts/test-*.mjs, is named (or globbed) by a test:* script in the
+//    root or web/app package.json (2026-12-30: three of the app's own checks ran in none);
 // 2. every file a test:* script names exists (a glob matches at least one file);
 // 3. every root `node --test` run (from the repo root) loads `--import ./scripts/one-engine.mjs`;
 //    a package test (packages/*/test, integrations/*/test) that imports the app's server code
@@ -64,11 +64,11 @@ for (const suite of suites)
       for (const file of matches) named.add(relative(root, join(step.cwd, file)))
     }
 
-test('every scripts/**/*.test.mjs is in a test:* suite', () => {
-  const orphans = globSync('scripts/**/*.test.mjs', { cwd: root, exclude: name => name.includes('node_modules') })
+test('every scripts/**/*.test.mjs and web/app/scripts/test-*.mjs is in a test:* suite', () => {
+  const orphans = globSync(['scripts/**/*.test.mjs', 'web/app/scripts/test-*.mjs'], { cwd: root, exclude: name => name.includes('node_modules') })
     .filter(file => !named.has(file))
     .sort()
-  assert.deepEqual(orphans, [], 'add each file to a test:* suite in package.json (the post-ship runner runs only suites)')
+  assert.deepEqual(orphans, [], 'add each file to a test:* suite in package.json, one of web/app in web/app/package.json (the post-ship runner runs only suites)')
 })
 
 test('every file a test:* suite names exists', () => {

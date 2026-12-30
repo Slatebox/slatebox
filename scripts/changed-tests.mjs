@@ -4,7 +4,8 @@
 //   node scripts/changed-tests.mjs --base community/main --run
 // and stops, nothing pushed, when one is red.
 //
-// A test is chosen when it is in a root `node --test` suite (package.json test:*) and
+// A test is chosen when it is in a root `node --test` suite (package.json test:*), or is one of the app's own checks
+// (web/app/package.json test:*, each one file run by node: web/app/scripts/test-*.mjs), and
 //   - it changed itself, or
 //   - a changed file is in its import closure (relative imports and Meteor's root paths /server, /imports, /client,
 //     which tests reach through scripts/enterprise-resolve.mjs; helpers under scripts/ count like any file), or
@@ -50,10 +51,13 @@ function expand(root, token) {
 
 /**
  * The root suites that run `node ... --test <files>`: { name, flags, files }. flags are the node flags of the suite
- * (before and after --test) that are not test files.
+ * (before and after --test) that are not test files. After them the app's own checks (web/app/package.json `node scripts/x.mjs`),
+ * by the name the full run gives them: a caption changed in 2.92.0 and only that run, after the release, asked its check
+ * (2026-12-30). A plain script is one test to node --test: red when it ends with an error.
  */
 export function nodeSuites(root = ROOT) {
-  const { scripts = {} } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
+  const scriptsOf = (path) => (existsSync(join(root, path)) ? JSON.parse(readFileSync(join(root, path), 'utf8')).scripts ?? {} : {})
+  const scripts = scriptsOf('package.json')
   const suites = []
   for (const [name, command] of Object.entries(scripts)) {
     if (!name.startsWith('test:') || SKIPPED_SUITES.test(name)) continue
@@ -68,6 +72,10 @@ export function nodeSuites(root = ROOT) {
       }
       if (files.length) suites.push({ name, flags, files })
     }
+  }
+  for (const [name, command] of Object.entries(scriptsOf('web/app/package.json'))) {
+    const file = name.startsWith('test:') && !SKIPPED_SUITES.test(name) && /^\s*node\s+(scripts\/[\w./-]+\.m?js)\s*$/.exec(command)?.[1]
+    if (file && existsSync(join(root, 'web/app', file))) suites.push({ name: `web:${name}`, flags: [], files: [`web/app/${file}`] })
   }
   return suites
 }

@@ -52,6 +52,34 @@ test('suites: node --test runs only, their flags kept, globs expanded; live, con
   } finally { rmSync(root, { recursive: true, force: true }) }
 })
 
+test('the app\'s own checks are chosen as well: by what they import, by what they read, and when they changed; red when they end with an error', async () => {
+  const root = fixture({
+    'package.json': { scripts: { 'test:a': 'node --test scripts/a.test.mjs' } },
+    'scripts/a.test.mjs': '',
+    'web/app/package.json': { scripts: {
+      'test:caption': 'node scripts/test-caption.mjs', 'test:frame': 'node scripts/test-frame.mjs', 'test:gone': 'node scripts/test-gone.mjs',
+      'test:service:live': 'node scripts/test-service.mjs', 'eval:model': 'node scripts/eval-model.mjs', start: 'meteor run',
+    } },
+    'web/app/scripts/test-caption.mjs': "import assert from 'node:assert/strict'\nimport plan from '../imports/ui/plan.mjs'\nassert.equal(plan, 'First idea')\n",
+    'web/app/scripts/test-frame.mjs': "import { readFileSync } from 'node:fs'\nreadFileSync(new URL('../imports/ui/Frame.jsx', import.meta.url), 'utf8')\n",
+    'web/app/scripts/test-service.mjs': "import '../imports/ui/plan.mjs'\n",
+    'web/app/scripts/eval-model.mjs': "import '../imports/ui/plan.mjs'\n",
+    'web/app/imports/ui/plan.mjs': "export { words as default } from './words.mjs'\n",
+    'web/app/imports/ui/words.mjs': "export const words = 'First idea — with 1 related note'\n",
+    'web/app/imports/ui/Frame.jsx': '',
+  })
+  try {
+    assert.deepEqual(nodeSuites(root).map(({ name }) => name), ['test:a', 'web:test:caption', 'web:test:frame'])
+    const chosen = selectTests({ root, changed: ['web/app/imports/ui/words.mjs'] })
+    assert.deepEqual(chosen, [{ suite: 'web:test:caption', flags: [], file: 'web/app/scripts/test-caption.mjs', why: 'imports web/app/imports/ui/words.mjs' }])
+    assert.deepEqual(files(selectTests({ root, changed: ['web/app/imports/ui/Frame.jsx'] })), ['web/app/scripts/test-frame.mjs'])
+    assert.deepEqual(files(selectTests({ root, changed: ['web/app/scripts/test-frame.mjs'] })), ['web/app/scripts/test-frame.mjs'])
+    assert.deepEqual((await runTests(chosen, { root, log: () => {} })).failed, ['web:test:caption'])
+    writeFileSync(join(root, 'web/app/imports/ui/words.mjs'), "export const words = 'First idea'\n")
+    assert.deepEqual((await runTests(chosen, { root, log: () => {} })).failed, [])
+  } finally { rmSync(root, { recursive: true, force: true }) }
+})
+
 test('a change reaches the tests that import it, through helpers, relative or Meteor root paths', () => {
   const root = repo()
   try {
@@ -291,6 +319,11 @@ test('on this repo: a change to the rooms server core reaches its server tests; 
   for (const file of ['scripts/rooms-server.test.mjs', 'scripts/rooms-http.integration.test.mjs']) assert.ok(rooms.includes(file), file)
   const cache = files(selectTests({ changed: ['web/app/server/launch/static-cache.mjs'] }))
   for (const file of ['scripts/launch-hardening.test.mjs', 'scripts/fonts-css-hash.test.mjs']) assert.ok(cache.includes(file), file)
+})
+
+test('on this repo: a change to the automatic plan of a presentation reaches the app\'s own check of its captions', () => {
+  const reached = files(selectTests({ changed: ['web/app/imports/ui/components/presentations/presentationPlan.mjs'] }))
+  for (const file of ['web/app/scripts/test-presentation-fallback.mjs', 'scripts/presentation-plan.test.mjs']) assert.ok(reached.includes(file), file)
 })
 
 test('on this repo: a new file reaches the rules kept over every file of its folder', () => {
