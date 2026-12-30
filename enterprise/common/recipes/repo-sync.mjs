@@ -272,7 +272,8 @@ const repoWords = (repo) => (repo === EACH_READ_REPO ? 'each repository it reads
 /** One line for a card: "acme/api docs/roadmap/, through a pull request you merge". */
 export function repoSyncLine(repoSync) {
   if (!repoSync || repoSync.on === false) return 'Not synced to GitHub'
-  return `${repoWords(repoSync.repo)} ${normalFolder(repoSync.folder) || ''}, ${modeWords(repoSync)}`.replace(/\s+,/, ',')
+  const each = repoSync.repo === EACH_READ_REPO ? ', in' : ''
+  return `${repoWords(repoSync.repo)}${normalFolder(repoSync.folder) ? `${each} ${normalFolder(repoSync.folder)}` : ''}, ${modeWords(repoSync)}`
 }
 
 /** The sentence a person agrees to (the grant's describe says the same). */

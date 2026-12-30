@@ -43,7 +43,9 @@ test('the page shows each file by its name, one or many, and never its id', () =
   const fileNames = { [A.id]: A.name, [B.id]: B.name }
   const one = text({ schema: sheet.configSchema, value: { fileId: A.id }, fileNames })
   assert.match(one, /Payments plan/)
-  assert.match(one, /Choose another/)
+  assert.match(one, /Google Sheet .*Choose another .*Kind of board/)
+  assert.match(text({ schema: sheet.configSchema, value: { fileId: A.id, template: 'org-chart' }, fileNames }), /Org chart/)
+  assert.doesNotMatch(one, /File id|Picker/)
   assert.match(text({ schema: doc.configSchema, value: { fileIds: [A.id, B.id] }, fileNames }), /Payments plan .*Checkout design .*Choose more/)
   assert.match(text({ schema: words.configSchema, value: { docs: [A] } }), /Payments plan/, 'built from words: the name it keeps')
   const unnamed = text({ schema: sheet.configSchema, value: { fileId: A.id } })

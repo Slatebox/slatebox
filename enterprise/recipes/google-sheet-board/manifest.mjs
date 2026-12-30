@@ -31,10 +31,10 @@ export const manifest = defineRecipe({
     additionalProperties: false,
     required: ['fileId', 'template'],
     properties: {
-      fileId: { type: 'string', pattern: FILE_ID, description: 'The sheet, picked with the Google Picker.', 'x-picker': 'google.sheet' },
+      fileId: { type: 'string', pattern: FILE_ID, title: 'Google Sheet', description: 'The sheet this board follows.', 'x-picker': 'google.sheet' },
       tab: { type: 'string', minLength: 1, maxLength: 100, description: 'The tab (the first one when empty).' },
       headerRow: { type: 'integer', minimum: 1, maximum: 50, default: 1 },
-      template: { enum: Object.keys(SHEET_TEMPLATES) },
+      template: { enum: Object.keys(SHEET_TEMPLATES), title: 'Kind of board', 'x-slatebox-labels': Object.fromEntries(Object.entries(SHEET_TEMPLATES).map(([key, t]) => [key, t.label])) },
       columns: { type: 'object', additionalProperties: false, properties: Object.fromEntries(SHEET_COLUMNS.map((c) => [c, { type: 'string', minLength: 1, maxLength: 100 }])), description: 'Which header is which (proposed at setup; you confirm it).' },
       groupBy: { type: 'string', minLength: 1, maxLength: 100, description: 'Split into boards by this column when there are more cards than a board holds.' },
       winner: { enum: ['sheet', 'board'], default: 'sheet', description: 'When the sheet changes a card someone moved: the sheet wins, or the board.' },

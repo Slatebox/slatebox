@@ -21,7 +21,7 @@ export const manifest = defineRecipe({
     additionalProperties: false,
     required: ['fileIds'],
     properties: {
-      fileIds: { type: 'array', minItems: 1, maxItems: 20, uniqueItems: true, items: { type: 'string', pattern: '^[A-Za-z0-9_-]{10,128}$' }, description: 'The design docs, picked with the Google Picker.', 'x-picker': 'google.doc' },
+      fileIds: { type: 'array', minItems: 1, maxItems: 20, uniqueItems: true, items: { type: 'string', pattern: '^[A-Za-z0-9_-]{10,128}$' }, title: 'Google Docs', description: 'The design docs this diagram follows.', 'x-picker': 'google.doc' },
       headings: { type: 'array', maxItems: 40, items: { type: 'string', minLength: 1, maxLength: 120 }, default: [], description: 'Only diagram these sections (empty: the whole doc).' },
       draft: { type: 'boolean', default: true, description: 'Let the agent draft a diagram for a doc that has none.' },
     },

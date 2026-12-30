@@ -822,7 +822,7 @@ test('Sync to GitHub: the card line, the permission sentence, Turn on\'s words, 
   assert.equal(living.syncsToLine(sync), 'Syncs to acme/api docs/roadmap/, through a pull request you merge')
   assert.equal(living.syncsToLine({ ...sync, on: false }), '')
   assert.equal(living.syncsToLine({ ...sync, mode: 'branch', branch: 'docs-site' }), 'Syncs to acme/api docs/roadmap/, committed to docs-site')
-  assert.equal(living.syncsToLine({ ...sync, repo: '@read', folder: 'docs/architecture/' }), 'Syncs to each repository it reads docs/architecture/, through a pull request you merge')
+  assert.equal(living.syncsToLine({ ...sync, repo: '@read', folder: 'docs/architecture/' }), 'Syncs to each repository it reads, in docs/architecture/, through a pull request you merge')
   assert.equal(living.repoSyncPermission(sync), 'Open one pull request in acme/api from slatebox/roadmap, changing only docs/roadmap/.')
   assert.equal(writePermissionText('github.commit', { repos: ['acme/api'], branch: 'docs-site', paths: ['docs/roadmap/**'] }), 'Commit to docs-site in acme/api, changing only docs/roadmap/**')
   assert.equal(writePermissionText('github.commit', { repos: ['acme/api'], branch: 'main', defaultBranch: true, paths: ['docs/roadmap/**'] }), 'Commit to main in acme/api (no review), changing only docs/roadmap/**')
