@@ -191,6 +191,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
   beside them.
 - **Steps lead from one to the next.** In a flow, each step hung on the title, side by side. Now each leads to the next, in rows, with its notes under it.
 - **The title stands once, by rule too.** A branch that only said the title again is left out, and what hung on it hangs on the title.
+- When you start a slate with your own words, a website is read when you give its address or name it as one, such as "our company Hartwell".
+- A first request no longer ends on an empty slate when the kind of drawing planned for it can't be made. "Compare three apartments: rent, size, commute" now becomes a table to fill in.
+- "How our setup works: users, server, database" is drawn as a diagram with its parts joined, not as a board with the parts as tasks.
+- Browsers, servers, databases, queues and other technical parts get their own shapes and icons in every technical drawing, in English, German and Spanish.
 
 #### Security
 
