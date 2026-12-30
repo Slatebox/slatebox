@@ -20,7 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Changed
+## [2.94.0] - 2026-12-30
+
+### Highlights
+
+#### Changed
 
 - **A picture your agent makes for an infographic never covers its words.** A page without a place for one gets a strip of its own above
   the heading, and callouts stay in front of a new picture. Laying the page out again keeps the picture and makes no second one; one you
@@ -49,7 +53,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **The size list says what will not work before you press.** A size too small for all your words, or one that would cut the picture to a
   strip, is gray with the reason under its name. When something on the page is locked, one line over the list says so.
 
-### Fixed
+#### Fixed
 
 - **A note a teammate has just written in stays when you take your drawing back,** on a slow connection too. It could stay on everyone's screen and be gone after a reload.
 - **You read what pays once today's free agent requests are used up.** With a balance of your own or your team's, the line under Ask Slatebox
@@ -65,6 +69,46 @@ shipped early. The next release is 2.0.0, which is above both lines.
   Arial.
 - **A connected agent says which team to open.** An agent you connected in one team stopped with "sign in again" as soon as you opened
   another of your teams. It now says which team it works in, so you open that team and go on, with the same connection.
+
+### Added
+
+- **design:** designs.resize, the same design in other sizes for a connected agent ([7e2b293e](https://github.com/Slatebox/slatebox/commit/7e2b293ee184e1418847e0799c9a68b838016f05))
+- **design:** colors, paper size and the date by chat in German and Spanish ([a455f08f](https://github.com/Slatebox/slatebox/commit/a455f08fb72bdd99c1d497ea764df2cf9b23eda2))
+- **design:** the page's buttons in words, and answers about a headline that fit what is seen ([0a4cb1a5](https://github.com/Slatebox/slatebox/commit/0a4cb1a54f5dc948be5dad871dfb5db65cb55b95))
+- **design:** the size list says which sizes will not work, and why, before a press ([d27e4449](https://github.com/Slatebox/slatebox/commit/d27e44493123d2b2e72b98895572b60d22c0d04a))
+
+### Changed
+
+- **teams:** one rule says what a page reads of the team's look ([ff0c5173](https://github.com/Slatebox/slatebox/commit/ff0c517349edaa7d3f49dcfc12b4fb07e0295c60))
+- **teams:** a page is sent the fields of the team it shows ([8e582cb8](https://github.com/Slatebox/slatebox/commit/8e582cb89f5b0b3d64be6ed3c12b0b7fc49e83c6))
+
+### Fixed
+
+- **slatebox:** install the signed 2.92.0 image ([28fc3345](https://github.com/Slatebox/slatebox/commit/28fc334557bee4b9764d9a679b44620e942571ac))
+- **slates:** a note written in while a drawing is taken back stays stored ([a090cef0](https://github.com/Slatebox/slatebox/commit/a090cef060cdad963dc49d3d6662a052cbda4ff9))
+- **brand:** the Branding page shows the kit as it is to who may only look ([27b2022d](https://github.com/Slatebox/slatebox/commit/27b2022d9560f4785bdabab9f67215c9ce987da8))
+- **infographics:** a picture never covers a page's words ([44de57b6](https://github.com/Slatebox/slatebox/commit/44de57b6088b178dca4a52a3eb196caa47f6ce2f))
+- **infographics:** a page laid out again keeps its picture, in its place and in front ([64ba82b1](https://github.com/Slatebox/slatebox/commit/64ba82b19b81f66ddda0fb1b70b4ff4203399443))
+- **design:** other sizes by words, several in one sentence, as the button makes them ([20b2a39d](https://github.com/Slatebox/slatebox/commit/20b2a39d607978e2663b5356c9ac2efe8650e747))
+- **design:** wide pages and small cards stand on one ground, and nothing on paper is under 6 points ([2f36d76d](https://github.com/Slatebox/slatebox/commit/2f36d76d385409d7bfbdb5a54221ec0c65db023e))
+- **design:** words on a plate stay inside its rim on a small card ([6e44dfa2](https://github.com/Slatebox/slatebox/commit/6e44dfa2e4932539c3c9a6c043187d15e6036f1d))
+- **design:** a wide size made from a square or tall page is filled ([043e3ef2](https://github.com/Slatebox/slatebox/commit/043e3ef24ecc96b4e06667dd248e92f27f8081f0))
+- **design:** every line stays in another size, or that size is not made and says why ([e44ff24f](https://github.com/Slatebox/slatebox/commit/e44ff24f21293bc3796d8fd2b1810abb5bdc3e4c))
+- **library:** whole sentences, American dates, designs called designs, and a board no control covers ([81b38cd8](https://github.com/Slatebox/slatebox/commit/81b38cd80ec7089702846db518a55f590cf71cab))
+- **infographics:** headings away from the edge, in the look's own typeface ([b808bd05](https://github.com/Slatebox/slatebox/commit/b808bd051bd9b6944f0fe8201ed966adb36661f5))
+- **design:** a square keeps the arrangement of its upright page ([1a8b5b2e](https://github.com/Slatebox/slatebox/commit/1a8b5b2ec19b447d77eb04bd7bfd4a27628d0607))
+- **design:** agents are told that a design's PDF has its own pages ([b3201055](https://github.com/Slatebox/slatebox/commit/b3201055508560c5b8fc24748ce7d9689039ac83))
+- **design:** your logo and another size in one sentence ([d961a8fb](https://github.com/Slatebox/slatebox/commit/d961a8fbc2ba617221c5b1f466d449d0fad0ebfc))
+- **start:** the infographics' pictures on the start page show their new typeface ([4ffc47a3](https://github.com/Slatebox/slatebox/commit/4ffc47a32a4d9c98510d0703c83b6f02b9a08f72))
+- **agents:** a connection says which team to open, and recipes are asked by where they are ([3f6aa5b7](https://github.com/Slatebox/slatebox/commit/3f6aa5b74d043251a7e51c669fdaeeace6f107db))
+- **design:** the size list asks in short steps, follows the page, and says once when no size works ([aa93fe1e](https://github.com/Slatebox/slatebox/commit/aa93fe1e482b7eef68fe28baf4ae923fabec0fc5))
+- **infographics:** a picture takes free room or a place in the layout, never room that is taken ([842aea06](https://github.com/Slatebox/slatebox/commit/842aea06f406358fb7d2a5022b603f245487895e))
+- **infographics:** a page with little on it is spread over its height ([9b905fcb](https://github.com/Slatebox/slatebox/commit/9b905fcb07927a5a0578ff18440229594602b62f))
+- **infographics:** a page from before pages were spread stays laid out as it was ([6b28181d](https://github.com/Slatebox/slatebox/commit/6b28181db7b4354f2ad0d49c5e543e1e81d44008))
+- **canvas:** many changes that come in one go are shown once, so keeping a design in five sizes no longer stops the page's update ([616453eb](https://github.com/Slatebox/slatebox/commit/616453eb7fd84ef23672e2409cb376772a92d0ce))
+- **design:** the answer about new sizes puts the design's title in quotation marks ([f6aad1c7](https://github.com/Slatebox/slatebox/commit/f6aad1c715b2f8caa2bc75c1163a2ac3845bd60a))
+- **infographics:** a picture is asked for in the shape its place shows, so what it draws is not cut ([7d035cce](https://github.com/Slatebox/slatebox/commit/7d035cce29f59baf14a5097610208d3bebefd02c))
+- **infographics:** a page nobody changed takes its picture into the layout, its credit linked or not ([15faf0e8](https://github.com/Slatebox/slatebox/commit/15faf0e8204d1a25a86f735ae11c6b85edf49355))
 
 ## [2.93.0] - 2026-12-30
 
@@ -8773,7 +8817,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.93.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.94.0...HEAD
+[2.94.0]: https://github.com/Slatebox/slatebox/compare/v2.93.0...v2.94.0
 [2.93.0]: https://github.com/Slatebox/slatebox/compare/v2.92.0...v2.93.0
 [2.92.0]: https://github.com/Slatebox/slatebox/compare/v2.91.0...v2.92.0
 [2.91.0]: https://github.com/Slatebox/slatebox/compare/v2.90.0...v2.91.0
