@@ -26,7 +26,7 @@ import { boxCheck, critiqueRequest, mergeFixes, readFixes, CRITIQUE_TOOL } from 
 import { applyPatch, editRequest, EDIT_TOOL } from './edit.mjs'
 import { gatherSources, sourceList } from './sources.mjs'
 import { LEAST_OUTPUT } from './cost.mjs'
-import { HERO_WORDS, heroAllowed, heroNotesOn, heroOperations, heroPrompt, heroBox, heroOver } from './hero.mjs'
+import { HERO_WORDS, heroAllowed, heroNotesOn, heroOperations, heroPrompt, heroBox, heroOver, pageNow } from './hero.mjs'
 import { fitOperations, leftOutWords, PLAN_OPERATIONS } from './fit.mjs'
 import { PLAN_REFUSALS } from './refusals.mjs'
 
@@ -482,7 +482,8 @@ export async function makeHero(context, input) {
   const ids = { image: deps.newId(), label: deps.newId(), credit: deps.newId() }
   const old = heroNotesOn(slate, record)
   const { operations, hero } = heroOperations({ record, photo: made, model: made.model, now, ids, old, credit: input.credit !== false, theme, box, over: heroOver(slate, record, box, old) })
-  const { page } = box
+  // (where the page is now, the picture's place with it: it may have been moved since the record was written)
+  const page = box.page || pageNow(slate, record)
   const next = { ...record, hero: { ...hero, regenerations }, ...(page && { frame: { ...record.frame, box: { x: page.x, y: page.y, w: page.w, h: page.h } } }) }
   // stored as v2 provenance (recordFromView): inert, nothing draws from it
   return { operations: [...operations, { kind: 'update_slate', changes: { infographic: recordFromView(next) } }], record: next, stored: made.key || null, bill: made.bill ?? null, ...(made.cost && { cost: made.cost }), giveBack }

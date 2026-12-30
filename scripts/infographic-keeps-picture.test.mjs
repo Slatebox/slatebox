@@ -19,7 +19,7 @@ import { nativeSlate } from './infographic-native-fixtures.mjs'
 const person = { kind: 'person', userId: 'owner', tokenId: null, tokenName: null, scopes: ['slates:read', 'slates:write', 'slates:delete'] }
 
 /** A slate with an infographic and the picture made for it, and the real actions on it. */
-async function world(t, content, look = {}) {
+async function world(t, content, look = {}, { picture = true } = {}) {
   const w = makeExecWorld()
   t.after(() => w.close())
   let n = 0
@@ -49,12 +49,11 @@ async function world(t, content, look = {}) {
   const { slate: page } = nativeSlate(content, look)
   Object.assign(slate, { nodes: page.nodes, options: { ...slate.options, infographic: page.options.infographic } })
   const run = (who, action, input = {}) => registry.run(who, action, { shareId: 'demo', ...input })
-  await run(person, 'infographics.hero')
-  assert.equal(made.length, 1)
+  if (picture) { await run(person, 'infographics.hero'); assert.equal(made.length, 1) }
   const all = () => w.slate('demo').nodes.map(({ options: o }, order) => ({ id: o.id, order, section: o.sbPart?.section, slot: o.sbPart?.slot, text: o.text, url: o.photo?.url ?? null, ...boxOfNote(o) }))
   return {
     w, run, made, metered, all, approve: content.facts.map(({ id }) => id), slate: () => w.slate('demo'), record: () => recordView(w.slate('demo')),
-    picture: () => all().find(({ url }) => url === '/files/u_pic.png'), page: () => all().find(({ slot }) => slot === 'backdrop'),
+    picture: () => all().find(({ url }) => url === '/files/u_pic.png'), again: () => run(person, 'infographics.hero'), page: () => all().find(({ slot }) => slot === 'backdrop'),
     decide: (decision, actionId) => run(person, 'suggestions.decide', { decision, actionId }),
     edit: (operations) => { const now = w.slate('demo'); now.nodes = applyPlanToJSON(now, { message: 'By hand', operations }, { requireMatches: true }).slate.nodes; now.revision = (now.revision ?? 0) + 1 },
     keeps: { ...person, personKeeps: true }, agent: () => w.principalFor(['slates:read', 'slates:write']),
@@ -195,5 +194,73 @@ test('some sections alone drawn again: the page, its picture and what the record
       assert.deepEqual(place(now), place(before), id)
       assert.deepEqual([one.record().hero, one.record().frame.box], [hero, frame.box], id)
     }
+  }
+})
+
+test('a new picture takes the place the last one was given, wherever a person has put that since', async (t) => {
+  const at = ({ x, y, width, height }) => ({ x, y, width, height })
+  for (const [name, given] of Object.entries(FIXTURES)) for (const place of [true, false]) for (const older of [false, true]) {
+    const content = place ? given : withNone(given)
+    for (const change of [null, { x: 1300, y: 100 }, 'a little', { width: 300, height: 200 }, 'deleted']) {
+      if (older && change === 'deleted') continue // (nothing says then where it was)
+      const one = await world(t, content), was = one.picture(), page = one.page(), label = `${name}, ${place ? 'a place' : 'no place'}, ${JSON.stringify(change)}${older ? ', from before its place was kept' : ''}`
+      if (older) { const { hero } = one.slate().options.infographic.provenance; delete hero.box; delete hero.grew }
+      if (change === 'deleted') one.edit([{ kind: 'delete_nodes', target: { ids: [was.id] } }])
+      else if (change) one.edit([{ kind: 'update_nodes', target: { ids: [was.id] }, changes: change === 'a little' ? { x: was.x + 60, y: was.y + 200 } : change }])
+      for (let i = 0; i < 2; i += 1) {
+        await one.again()
+        const now = one.picture()
+        shown(one, content, label)
+        if (!older || !change) assert.deepEqual([at(now), at(one.page())], [at(was), at(page)], label)
+        assert.ok(now.width <= page.width && now.height <= was.height * 1.5 && now.height >= was.height / 2, `${label}: of its size`)
+        assert.deepEqual(one.all().filter(({ slot, section }) => ['image', 'accent-label', 'credit'].includes(slot) && section === now.section).map(({ slot }) => slot).sort(), ['accent-label', 'credit', 'image'], `${label}: one of each`)
+      }
+    }
+  }
+})
+
+test('the page moved with all that is on it: a new picture goes where its place is now, and so once more', async (t) => {
+  const one = await world(t, withNone(FIXTURES.BILL)), was = one.picture()
+  for (const { id, x, y } of one.all()) one.edit([{ kind: 'update_nodes', target: { ids: [id] }, changes: { x: x + 500, y: y + 300 } }])
+  for (let i = 0; i < 2; i += 1) {
+    await one.again()
+    assert.deepEqual([one.picture().x, one.picture().y, one.picture().width], [was.x + 500, was.y + 300, was.width])
+  }
+})
+
+/** The page as it was: every field exactly, an outline to within a unit (the engine fits one to its note each time it is written). */
+function sameDrawing(nodes, before, label) {
+  const parts = (list) => { const outlines = []; return { rest: asDrawn(list).map((note) => { if (!note.shape?.d) return note; outlines.push([note.id, note.shape.d]); return { ...note, shape: { ...note.shape, d: note.shape.d.replace(/-?[\d.]+/g, '#') } } }), outlines } }
+  const is = parts(nodes), was = parts(before), numbers = (d) => d.match(/-?[\d.]+/g).map(Number)
+  assert.deepEqual(is.rest, was.rest, label)
+  is.outlines.forEach(([id, d], i) => { const then = numbers(was.outlines[i][1]); numbers(d).forEach((n, k) => assert.ok(Math.abs(n - then[k]) <= 1, `${label}: the outline of ${id}, ${n} for ${then[k]}`)) })
+}
+test('a picture made while a change waits goes along when that is kept, and stays with every later one', async (t) => {
+  for (const [name, given] of Object.entries(FIXTURES)) for (const place of [true, false]) for (const first of [false, true]) for (const road of Object.keys(ROADS).filter((one) => !one.includes('kept in Ask'))) {
+    const content = place ? given : withNone(given), one = await world(t, content, {}, { picture: first }), label = `${name}, ${place ? 'a place' : 'no place'}, ${first ? 'instead of another' : 'the first'}, ${road}`
+    const { body } = await ROADS[road](one), waiting = body.suggestions?.[0]?.actionId
+    if (!waiting) continue // (nothing to lay out anew)
+    await one.again()
+    const paid = one.made.length, picture = one.picture().id, before = structuredClone(one.slate().nodes), record = structuredClone(one.slate().options.infographic)
+    await one.decide('keep', waiting)
+    shown(one, content, label)
+    assert.deepEqual([one.picture().id, one.record().hero.noteId, one.record().hero.mode], [picture, picture, 'raster'], label)
+    assert.deepEqual(checkRecord(one.slate().options.infographic).errors, [], label)
+    await one.decide('undo', waiting)
+    sameDrawing(one.slate().nodes, before, `${label}: Undo`)
+    assert.deepEqual(one.slate().options.infographic, record, `${label}: Undo`)
+    for (let i = 0; i < 2; i += 1) { await kept(one, road); shown(one, content, `${label}, then again`); assert.equal(one.picture().id, picture) }
+    assert.equal(one.made.length, paid, label)
+  }
+})
+
+test('a picture whose record was lost by an earlier Keep is known by its part, and stays', async (t) => {
+  for (const content of [FIXTURES.REMOTE_WORK, withNone(FIXTURES.BILL)]) for (const road of Object.keys(ROADS)) {
+    const one = await world(t, content), picture = one.picture().id
+    one.slate().options.infographic.provenance.hero = { noteId: 'ig-1-hero--panel-0', mode: 'vector' }
+    await kept(one, road)
+    shown(one, content, road)
+    assert.deepEqual([one.picture().id, one.record().hero.noteId, one.record().hero.mode], [picture, picture, 'raster'], road)
+    assert.deepEqual(checkRecord(one.slate().options.infographic).errors, [], road)
   }
 })

@@ -64,17 +64,42 @@ function emptyStrip(page, notes, margin) {
   return best
 }
 
+/** The page's box as it is on the slate now, or null. */
+export function pageNow(slate, record) {
+  const page = (slate?.nodes || []).map((node) => node?.options).find((o) => o?.id && o.id === record?.frame?.noteId)
+  return page ? boxOf(page) : null
+}
+
+/** The section the hero belongs to (the drawing the compiler gives a page without one: compile.mjs autoHero). */
+function heroSection(record) {
+  const sections = record?.content?.sections || []
+  return sections.find((s) => s.kind === 'hero')?.id || (sections.some((s) => s.id === 'hero') ? 'auto-hero' : 'hero')
+}
+const isHeroSlot = (part, sectionId) => part?.section === sectionId && Object.values(HERO_SLOTS).includes(part.slot)
+const inside = (a, b) => a.x >= b.x - 2 && a.y >= b.y - 2 && a.x + a.w <= b.x + b.w + 2 && a.y + a.h <= b.y + b.h + 2
+
 /**
- * Where the hero goes: where the page has its hero section now (its own, or the drawing the compiler gave it), else a strip of
- * the page that is empty. A page with neither grows by a strip at its top, above the heading, so that nothing on it is covered
+ * Where the hero goes: the place its last picture was given, wherever a person has put that since, else where the page has its hero
+ * section now (its own, or the drawing the compiler gave it), else a strip of the page that is empty. A page with neither grows by a strip at its top, above the heading, so that nothing on it is covered
  * or moved; at its bottom when something else of the slate is right above it and nothing is below.
  * → { x, y, w, h, sectionId, page?: the page as it is then, above: how far it grew above what it holds }
  */
 export function heroBox(record, slate = null) {
-  const sections = record?.content?.sections || []
-  // (the drawing the compiler gives a page without one: compile.mjs autoHero)
-  const sectionId = sections.find((s) => s.kind === 'hero')?.id || (sections.some((s) => s.id === 'hero') ? 'auto-hero' : 'hero')
-  const has = record?.sections?.[sectionId]?.box
+  const sectionId = heroSection(record), kept = slate ? picturesNotes(slate, record) : []
+  if (kept.length || record?.hero?.box) {
+    // (the picture's place, wherever a person has put the picture since; the page may have moved, and its place with it)
+    const page = (slate?.nodes || []).map((node) => node?.options).find((o) => o?.id && o.id === record?.frame?.noteId), was = record?.frame?.box
+    const by = page && was ? { x: boxOf(page).x - was.x, y: boxOf(page).y - was.y } : { x: 0, y: 0 }
+    const place = record.hero?.box && { ...record.hero.box, x: record.hero.box.x + by.x, y: record.hero.box.y + by.y }
+    if (place && (!page || inside(place, boxOf(page)))) return { ...place, sectionId }
+    // one from before its place was kept, still where it was put
+    const picture = slate?.nodes.map((node) => node?.options).find((o) => o?.id === kept[0])
+    if (picture && !place && !movedByHand(slate, record, picture, kept.slice(1).map((id) => slate.nodes.find((node) => node?.options?.id === id).options))) return { ...boxOf(picture), sectionId }
+    slate = { ...slate, nodes: (slate?.nodes || []).filter((node) => !kept.includes(node?.options?.id)) }
+  }
+  // (the section's own notes: neither a picture nor what stands on it says how large the place is)
+  const without = slate && { ...slate, nodes: (slate.nodes || []).filter((node) => !isHeroSlot(node?.options?.sbPart, sectionId)) }
+  const has = ((without && recordView(without)?.sections) ?? record?.sections)?.[sectionId]?.box
   if (has) return { ...has, sectionId }
   const notes = (slate?.nodes || []).map((node) => node?.options).filter((o) => o?.id)
   const frame = notes.find((o) => o.id === record?.frame?.noteId)
@@ -136,14 +161,16 @@ export function heroOperations({ record, photo, model, now, ids, old = [], credi
   return { operations, hero }
 }
 
-/** The picture that was made for the infographic, while it is on the slate, with its label and its credit line. → ids, the picture's first; none when a person took it out */
+/**
+ * The picture that was made for the infographic, while it is on the slate, with its label and its credit line. → ids, the picture's first;
+ * none when a person took it out. It is known by its part too: a record from before the picture may have been kept over the picture's own.
+ */
 export function picturesNotes(slate, record) {
-  if (record?.hero?.mode !== 'raster' || !record.hero.noteId) return []
-  const notes = (slate?.nodes || []).map((node) => node?.options).filter((o) => o?.id)
-  const picture = notes.find((o) => o.id === record.hero.noteId)
+  const own = ownNotes(slate, record), notes = (slate?.nodes || []).map((node) => node?.options).filter((o) => o?.id)
+  const picture = (record?.hero?.mode === 'raster' && notes.find((o) => o.id === record.hero.noteId))
+    || notes.filter((o) => o.photo && o.sbPart?.slot === HERO_SLOTS.image && o.sbPart.section === heroSection(record) && own(o)).pop()
   if (!picture) return []
-  const own = ownNotes(slate, record)
-  const section = picture.sbPart?.section ?? heroBox(record).sectionId
+  const section = picture.sbPart?.section ?? heroSection(record)
   return [picture.id, ...notes.filter((o) => o.sbPart?.section === section && [HERO_SLOTS.label, HERO_SLOTS.credit].includes(o.sbPart.slot) && own(o)).map((o) => o.id)]
 }
 
@@ -151,7 +178,7 @@ const near = (a, b) => ['x', 'y', 'w', 'h'].every((side) => Math.abs(a[side] - b
 
 /** Whether a person moved or resized the picture since it was put there. */
 function movedByHand(slate, record, picture, chips) {
-  const at = boxOf(picture), { box } = record.hero
+  const at = boxOf(picture), { box } = record.hero ?? {} // (none: a record that lost its picture)
   if (box) {
     // (the whole page moved, its picture with it: that is no move of the picture)
     const page = slate.nodes.map((node) => node.options).find((o) => o?.id === record.frame?.noteId), was = record.frame?.box
@@ -173,8 +200,8 @@ function movedByHand(slate, record, picture, chips) {
  * nothing is charged. → operations
  */
 export function heroStays(slate, record, operations) {
-  if (record?.hero?.mode !== 'raster') return operations
   const kept = picturesNotes(slate, record)
+  if (!kept.length && record?.hero?.mode !== 'raster') return operations
   const whole = operations.some((op) => op.kind === 'add_nodes' && op.style?.part?.slot === 'backdrop')
   const out = operations.map((op) => (op.kind === 'delete_nodes' ? { ...op, target: { ids: op.target.ids.filter((id) => !kept.includes(id)) } } : op)).filter((op) => op.kind !== 'delete_nodes' || op.target.ids.length)
   // the slate as it is then
@@ -183,35 +210,77 @@ export function heroStays(slate, record, operations) {
   const drawn = out.filter((op) => op.kind === 'add_nodes' && op.ids?.length === 1).map((op) => ({ id: op.ids[0], xPos: op.x, yPos: op.y, width: op.width, height: op.height, sbPart: op.style?.part, sbRole: op.style?.role }))
   const saved = out.find((op) => op.kind === 'update_slate' && op.changes?.infographic)
   const after = { options: { ...slate.options, ...(saved && { infographic: saved.changes.infographic }) }, nodes: [...before.filter((o) => !gone.has(o.id) && !kept.includes(o.id)), ...drawn].map((options) => ({ options })) }
-  const view = recordView(after) ?? record
-  // the record says where the picture and the page are then
-  const remember = (hero, page) => out.map((op) => {
-    if (op !== saved) return op
-    const { infographic } = op.changes, { provenance } = infographic
-    if (!provenance) return op
-    return { ...op, changes: { ...op.changes, infographic: { ...infographic, provenance: { ...provenance, hero, ...(page && { look: { ...provenance.look, box: page } }) } } } }
-  })
-  const { box: _box, grew: _grew, ...hero } = record.hero
+  const remember = (hero, page) => out.map((op) => (op === saved ? { ...op, changes: { ...op.changes, infographic: withHero(op.changes.infographic, hero, page) } } : op))
+  const { box: _box, grew: _grew, ...hero } = named(record, kept)
   if (!kept.length) return whole ? remember(hero, null) : remember(record.hero, record.frame?.box)
   const picture = before.find((o) => o.id === kept[0]), chips = kept.slice(1).map((id) => before.find((o) => o.id === id))
   const order = before.map((o) => o.id), under = order.indexOf(picture.id) < order.indexOf(record.frame?.noteId)
-  const taken = (sectionId) => drawn.filter((o) => o.sbPart?.section === sectionId && ['art', 'hero'].includes(o.sbRole)).map((o) => o.id)
-  const front = (ids) => (ids.length ? [{ kind: 'update_nodes', target: { ids }, changes: { order: 'front' } }] : [])
-  const without = (ids) => (ids.length ? [{ kind: 'delete_nodes', target: { ids } }] : [])
-  const { sectionId } = heroBox(view, after)
-  if (!whole && !under) return [...remember(record.hero, record.frame?.box), ...without(taken(sectionId))]
-  if (movedByHand(slate, record, picture, chips)) return [...remember(whole ? { ...hero, ...(record.hero.box && { box: record.hero.box }) } : record.hero, whole ? null : record.frame?.box), ...without(taken(sectionId)), ...front(kept)]
-  const box = heroBox(view, after)
+  const taken = without(artOf(drawn, heroSection(recordView(after) ?? record)))
+  if (!whole && !under) return [...remember({ ...named(record, kept) }, record.frame?.box), ...taken]
+  if (movedByHand(slate, record, picture, chips)) return [...remember(whole ? { ...hero, ...(record.hero?.box && { box: record.hero.box }) } : named(record, kept), whole ? null : record.frame?.box), ...taken, ...front(kept)]
+  const view = recordView(after) ?? record
+  const box = whole ? heroBox({ ...view, hero: undefined }, after) : heroBox(record, slate)
   const { page } = box
-  const put = (o, at) => ({ kind: 'update_nodes', target: { ids: [o.id] }, changes: { ...at, order: 'front' } })
   return [
     ...remember({ ...hero, ...placeOf(box, whole ? null : record.hero) }, page ? { x: page.x, y: page.y, w: page.w, h: page.h } : whole ? null : record.frame?.box),
-    ...without(taken(sectionId)),
+    ...taken, ...putThere(after, view, box, picture, chips),
+  ]
+}
+
+const front = (ids) => (ids.length ? [{ kind: 'update_nodes', target: { ids }, changes: { order: 'front' } }] : [])
+const without = (ids) => (ids.length ? [{ kind: 'delete_nodes', target: { ids } }] : [])
+/** The compiler's own drawing in the hero's section: a picture stands in its place. */
+const artOf = (notes, sectionId) => notes.filter((o) => o.sbPart?.section === sectionId && ['art', 'hero'].includes(o.sbRole) && !isHeroSlot(o.sbPart, sectionId)).map((o) => o.id)
+/** The record's hero, naming the picture that is there. */
+const named = (record, [id] = []) => (!id || record.hero?.noteId === id ? record.hero : { mode: 'raster', accent: 'raster', noteId: id })
+/** A stored record with this hero, and this box of its page. */
+function withHero(infographic, hero, page) {
+  const { provenance } = infographic
+  return provenance ? { ...infographic, provenance: { ...provenance, hero, ...(page && { look: { ...provenance.look, box: page } }) } } : infographic
+}
+/** Puts the picture, its label and its credit there, before the page, the callouts that point into it before it; the page grows for it where it must. */
+function putThere(slate, view, box, picture, chips) {
+  const put = (o, at) => ({ kind: 'update_nodes', target: { ids: [o.id] }, changes: { ...at, order: 'front' } }), { page } = box
+  const art = artOf(slate.nodes.map((node) => node?.options).filter(Boolean), box.sectionId)
+  return [
     ...(page?.noteId ? [{ kind: 'update_nodes', target: { ids: [page.noteId] }, changes: { y: Math.round(page.y), height: Math.round(page.h) } }] : []),
     put(picture, { x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.w), height: Math.round(box.h) }),
-    ...front(heroOver(after, view, box, taken(sectionId))),
+    ...front(heroOver(slate, view, box, [...art, picture.id, ...chips.map((o) => o.id)])),
     ...chips.map((o) => put(o, o.sbPart.slot === HERO_SLOTS.label ? labelBox(box) : creditBox(box, String(o.text ?? '')))),
   ]
+}
+
+/**
+ * A suggestion waits with the record of the page it lays out; a picture made meanwhile is in no such record, and stands where the page
+ * was. Kept, it would leave a picture that was paid for across the new cards and forgotten. So the picture goes along.
+ * was, then: the slate before and after its notes are kept (then: still with the record the slate has); held: the record that comes with it.
+ * → { record, operations }, or null when no picture was made since.
+ */
+export function pictureMadeSince(was, then, held) {
+  const record = recordView(was), kept = record ? picturesNotes(was, record) : []
+  if (!held?.provenance || record?.hero?.mode !== 'raster' || held.provenance.hero?.noteId === record.hero.noteId || (held.provenance.look?.prefix || null) !== record.prefix) return null
+  const { box: _box, grew: _grew, ...hero } = record.hero
+  if (kept[0] !== record.hero.noteId) return { record: withHero(held, hero, null), operations: [] }
+  const notes = then.nodes.map((node) => node?.options).filter((o) => o?.id), picture = notes.find((o) => o.id === kept[0]), chips = notes.filter((o) => kept.slice(1).includes(o.id))
+  const after = { options: { ...then.options, infographic: held }, nodes: then.nodes.filter((node) => !kept.includes(node?.options?.id)) }
+  const view = recordView(after), sectionId = heroSection(view), own = ownNotes(after, view), art = artOf(notes.filter(own), sectionId)
+  const before = (id) => was.nodes.find((node) => node?.options?.id === id)?.options
+  if (movedByHand(was, record, before(kept[0]), kept.slice(1).map(before))) return { record: withHero(held, { ...hero, ...(record.hero.box && { box: record.hero.box }) }, null), operations: [...without(art), ...front(kept)] }
+  // the page as the kept one was laid out, with the strip it grew by for this picture (its own item may have left it with the one or the other)
+  const page = notes.find((o) => o.id === view.frame?.noteId), look = view.frame?.box || (page && boxOf(page)), last = held.provenance.hero
+  const more = Math.max(0, (record.hero.grew || 0) - (last?.grew || 0)), grownBy = { x: look.x, y: look.y - more, w: look.w, h: look.h + more }
+  const to = (box, on, grew) => ({
+    record: withHero(held, { ...hero, ...placeOf(box, grew) }, on),
+    operations: [...without(art), ...putThere(after, view, { ...box, page: page && { ...on, noteId: page.id } }, picture, chips)],
+  })
+  // a picture that stood there when it was laid out: this one takes its place
+  if (last?.mode === 'raster' && last.box) return to({ ...last.box, sectionId }, look, last)
+  // it stands well where it is: only some sections were drawn again, or a change somewhere else
+  const callouts = view.content.sections.filter(({ kind }) => kind === 'callout').map(({ id }) => id), at = boxOf(picture)
+  if (!art.length && inside(at, grownBy) && !notes.some((o) => own(o) && o.sbPart?.section && !['page', sectionId, ...callouts].includes(o.sbPart.section) && meet(boxOf(o), at))) return to({ ...at, sectionId }, grownBy, record.hero)
+  const laid = { ...after, nodes: after.nodes.map((node) => (page && node?.options?.id === page.id ? { ...node, options: { ...node.options, xPos: look.x, yPos: look.y, width: look.w, height: look.h } } : node)) }
+  const box = heroBox({ ...view, hero: undefined }, laid)
+  return to(box, box.page ? { x: box.page.x, y: box.page.y, w: box.page.w, h: box.page.h } : look, null)
 }
 
 /**
@@ -219,8 +288,7 @@ export function heroStays(slate, record, operations) {
  * its vector art (role art or hero) and its label and credit line. Only ids on the slate now.
  */
 export function heroNotesOn(slate, record) {
-  const { sectionId } = heroBox(record, slate)
-  const ids = new Set()
+  const sectionId = heroSection(record), ids = new Set()
   const own = ownNotes(slate, record)
   if (record?.hero?.noteId) ids.add(record.hero.noteId)
   for (const id of picturesNotes(slate, record)) ids.add(id)
