@@ -336,18 +336,20 @@ function boardOf(id) {
 // the columns of a question (course-stations.mjs, quiz.mjs), and a card's own id
 const ASKED_IN = /^(?:b\d+:)?lane-(?:tray|rank-tray|ranked|answers|line|c\d+)$/, CARD = /^(?:b\d+:)?card-(.+)$/, LANE = /^((?:b\d+:)?)lane-(.+)$/
 /**
- * → stood(ids): whether a board drew these notes, and none that somebody laid under such names (an agent calls its own notes
- * "card-1" too). A board's notes are drawn from the board and are never the slate's own, and it draws a column or its caption
- * beside each of its lanes, no notes of the slate either: the presentation's layout, drawing or copy of the slate shows that. Where the drawing or the copy has
- * these notes without it, no board stood there. A layout made on this server lists no columns: with that alone a board stood
- * there when it shows cards and none of its lanes is a note of the slate.
+ * → stood([board, ids]): whether that board drew these notes, and none that somebody laid under such names (an agent calls its own
+ * notes "card-1" too). A board's notes are drawn from the board and are never the slate's own, and it draws a column or its caption
+ * beside each of its lanes, no notes of the slate either: the presentation's layout, drawing or copy of the slate shows that, in
+ * whichever of them the board stands whole or question by question. Where the drawing or the copy has these notes without it, no
+ * board stood there. A layout made on this server lists no columns: with that alone a board stood there when it shows cards and
+ * none of its lanes is a note of the slate.
  */
 function drawnByBoard(row, laid) {
   const inLayout = notesIn(read(row.presentationData)).map(({ nodeId }) => String(nodeId)), drawn = new Set([...drawnIn(row.svg), ...(read(row.slateJSON)?.nodes || []).map((node) => String(node?.options?.id))]), all = new Set([...inLayout, ...drawn])
-  return (ids) => {
-    const lanes = ids.map((id) => LANE.exec(id)).filter(Boolean)
-    if (lanes.some(([, scope, lane]) => ['column', 'caption'].some((part) => all.has(`${scope}${part}-${lane}`) && !laid.has(`${scope}${part}-${lane}`)))) return true
-    return !ids.some((id) => drawn.has(id)) && lanes.length > 0 && ids.some((id) => CARD.test(id)) && !lanes.some(([id]) => laid.has(id))
+  const beside = ([, scope, lane]) => ['column', 'caption'].some((part) => all.has(`${scope}${part}-${lane}`) && !laid.has(`${scope}${part}-${lane}`))
+  const proven = new Set([...all].map((id) => LANE.exec(id)).filter((lane) => lane && beside(lane)).map(([id]) => boardOf(id)))
+  return ([board, ids]) => {
+    const lanes = ids.filter((id) => LANE.test(id))
+    return proven.has(board) || (!ids.some((id) => drawn.has(id)) && lanes.length > 0 && ids.some((id) => CARD.test(id)) && !lanes.some((id) => laid.has(id)))
   }
 }
 /** The notes a presentation shows that are named like a board's, board by board: [[board, ids]]. */
@@ -369,7 +371,7 @@ export function deckOfPast(row, slate) {
   if (Array.isArray(row?.quizzes)) return madeOfPast(row.quizzes, slate)
   if (!row) return false
   const there = new Map(slateBoards(slate).map((board) => [board.id, board])), missing = boardsShown(row).filter(([id, ids]) => !there.has(id) || replaced(ids, there.get(id)))
-  return missing.length > 0 && missing.map(([, ids]) => ids).some(drawnByBoard(row, new Set((slate?.nodes || []).map((node) => String(node?.options?.id)))))
+  return missing.length > 0 && missing.some(drawnByBoard(row, new Set((slate?.nodes || []).map((node) => String(node?.options?.id)))))
 }
 /** The same asked of a slate read without its notes: whether it can be so, by the names alone. No: it is not. */
 export const mayBeOfPast = (row, slate) => (Array.isArray(row?.quizzes) ? deckOfPast(row, slate) : Boolean(row) && notesShown(row).some((id) => boardOf(id)))

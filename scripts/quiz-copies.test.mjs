@@ -313,6 +313,25 @@ test('so does one that kept only its layout, its drawing or its copy of the slat
     }
   }
 })
+test('a library copy whose steps name cards of a quiz that is gone by the names they have on the slate tells no answer', () => {
+  // (its layout has each question on a board of its own, its copy of the slate the quiz on one)
+  for (const [name, open] of Object.entries(KINDS)) {
+    const { slate } = byPresent(open), [{ id, label }] = open.cards, steps = { _id: 'd', slateShareId: 'mill', name: 'The harbor', viewpoints: [{ nodeIds: [`card-${id}`], narrative: `${label} comes first` }] }, slateJSON = playerSlateCopy(drawnSlate(slate))
+    for (const [way, deck] of Object.entries({ library: { ...steps, presentationData: presentedSlateLayout(slate), slateJSON }, copy: { ...steps, slateJSON } })) assert.ok(!JSON.stringify(deckForReader(deck, without(slate))).includes(label), `${name}, ${way}`)
+  }
+})
+test('a presentation about the notes beside a team\'s board keeps its steps once that board is taken off', () => {
+  const team = { version: 1, title: 'Retro', lanes: [{ id: 'good', label: 'Went well' }, { id: 'next', label: 'Next time' }], cards: [{ id: 'k1', label: 'Shipped it', laneId: 'good' }, { id: 'k2', label: 'Test sooner', laneId: 'next' }] }, slate = onSlate(team)
+  const own = { _id: 'd', slateShareId: 'mill', name: 'The mill', viewpoints: [{ nodeIds: ['p'], narrative: 'Where it all began' }], slateJSON: playerSlateCopy(drawnSlate(slate)) }
+  assert.match(own.slateJSON, /column-good/)
+  assert.equal(deckForReader(own, { ...slate, creative: null }), own)
+  // (and so does one about a note an agent called "card-1", taken off since along with another board than such a name speaks of)
+  const copied = JSON.stringify({ options: {}, nodes: ['p', 'card-1', 'b2:column-good', 'b2:lane-good', 'b2:card-k1'].map((id) => ({ options: { id, text: id, xPos: 0, yPos: 0, width: 200, height: 80 } })) })
+  for (const [id, given] of [['p', true], ['card-1', true], ['b2:card-k1', false]]) {
+    const about = { _id: 'd', slateShareId: 'mill', name: 'The mill', viewpoints: [{ nodeIds: [id], narrative: 'Where it all began' }], slateJSON: copied }
+    assert.equal(deckForReader(about, { ...slate, creative: null }) === about, given, id)
+  }
+})
 test('a presentation from before, of a quiz whose board another board took since: it plays the slate as it is now; any other board\'s stays', () => {
   const { slate, row } = byPresent(move(ranking(0).untouched, 'sow', 'ranked'), true, 'The harbor')
   const team = { version: 1, title: 'Retro', lanes: [{ id: 'good', label: 'Went well' }], cards: [{ id: 'k1', label: 'Shipped it', laneId: 'good' }] }
