@@ -57,9 +57,9 @@ export const LIBRARY_TALKS = Object.freeze([
  */
 const brief = (draw, slug, tags, description, digest) => Object.freeze({ ...entry(draw, slug, tags, description), digest })
 export const BRIEF_TALKS = Object.freeze([
-  brief(() => placed(flybys(), { scale: 0.5 }), 'brief-earth-flybys-2026-12-21', ['space', 'data story', '3d'], 'Fourteen passes within 0.05 AU of Earth in one week, to scale.', 'sha256:ba5897c65b38511b93105d78e99a389dc22c24c1f79ec7081860bf136f89d3cc'),
-  brief(() => placed(flybys('2026-12-27'), { scale: 0.5 }), 'brief-earth-flybys-2026-12-27', ['space', 'data story', '3d'], 'Eight passes within 0.05 AU of Earth in one week, to scale.', 'sha256:c829f0a78be177da8f5452021c03ae98b42b5b03405665ca54a7a52d1bfafe0d'),
-  brief(() => placed(dsql(), { scale: 0.8 }), 'brief-aurora-dsql-third-region', ['database', 'cloud', '3d'], 'Aurora DSQL can now run three active regions.', 'sha256:d9e721d9dde97792b013eb88484ffe726a78e3e05f304ccea6ef7b729a51e691'),
+  brief(() => placed(flybys(), { scale: 0.5 }), 'brief-earth-flybys-2026-12-21', ['space', 'data story', '3d'], 'Fourteen passes within 0.05 AU of Earth in one week, to scale.', 'sha256:a6602dcb484439e449d42c383b3ba3a46c2afed099c236f32f872fdfdf6e86a1'),
+  brief(() => placed(flybys('2026-12-27'), { scale: 0.5 }), 'brief-earth-flybys-2026-12-27', ['space', 'data story', '3d'], 'Eight passes within 0.05 AU of Earth in one week, to scale.', 'sha256:bc42e8a5989019daf7969efddd76e1dea4cc5ce75dc3568a4f23b710235d9bf7'),
+  brief(() => placed(dsql(), { scale: 0.8 }), 'brief-aurora-dsql-third-region', ['database', 'cloud', '3d'], 'Aurora DSQL can now run three active regions.', 'sha256:d7bceea629a2cf438d320c14565ca4ecac29cdeeca1af9331f338461d348b980'),
 ])
 /**
  * Showcase presentations (server/library/showcase.mjs) told in 3D: each takes the place of the site's own where 3D is on, under

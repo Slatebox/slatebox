@@ -13,8 +13,8 @@ export const PASSES = Object.freeze([0.003631, 0.006408, 0.006817, 0.020937, 0.0
 export const PASSES_27 = Object.freeze([0.002771, 0.003629, 0.019273, 0.034937, 0.038364, 0.041441, 0.042028, 0.049152])
 const COUNT = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen']
 const WEEKS = {
-  '2026-12-21': { passes: PASSES, near: '2026 YP', au: '0.003631 AU', percent: 7, when: 'Dec 21 to 27, 2026', day: 'Dec 27, 2026 (TDB)', read: 'Dec 21, 2026', aside: 860 },
-  '2026-12-27': { passes: PASSES_27, near: '2026 YP2', au: '0.002771 AU', percent: 6, when: 'Dec 27, 2026 to Jan 2, 2027', day: 'Dec 29, 2026 (TDB)', read: 'Dec 27, 2026', aside: 1200 },
+  '2026-12-21': { passes: PASSES, near: '2026 YP', au: '0.003631 AU', percent: 7, named: 'December 21 to 27', when: 'Dec 21 to 27, 2026', day: 'Dec 27, 2026 (TDB)', read: 'Dec 21, 2026', aside: 860 },
+  '2026-12-27': { passes: PASSES_27, near: '2026 YP2', au: '0.002771 AU', percent: 6, named: 'December 27 to January 2', when: 'Dec 27, 2026 to Jan 2, 2027', day: 'Dec 29, 2026 (TDB)', read: 'Dec 27, 2026', aside: 1200 },
 }
 // which way each lies is not known here: the angles only keep them apart
 const ANGLE = [20, -22, 4, -13, 21, 5, -24, 24, -9, 14, -18, 1, 27, -28]
@@ -26,10 +26,10 @@ const ringOf = (a, b, half = HALF) => {
 }
 
 export function flybys(week = '2026-12-21') {
-  const { passes, near: nearest, au: nearestAu, percent, when, day, read, aside } = WEEKS[week], total = COUNT[passes.length]
+  const { passes, near: nearest, au: nearestAu, percent, named, when, day, read, aside } = WEEKS[week], total = COUNT[passes.length]
   // how many lie inside 0.01 and 0.03 AU, and the pins past those
   const first = passes.filter((au) => au < 0.01).length, inside = passes.filter((au) => au < 0.03).length, nth = (from, to) => Array.from({ length: to - from }, (_, i) => from + i + 1)
-  const w = talk({ name: 'flybys', title: `Which object passes closest this week? ${nearest}`, summary: `${total} passes within 0.05 AU of Earth in one week, to scale: the nearest comes to ${percent}% of the way.`, ground: '#050A1A', ink: INK, font: 'Space Grotesk', form: 'slab', kickerColor: DOT })
+  const w = talk({ name: 'flybys', title: `The closest Earth flyby of ${named}: ${nearest}`, summary: `${total} passes within 0.05 AU of Earth in one week, to scale: the nearest comes to ${percent}% of the way.`, ground: '#050A1A', ink: INK, font: 'Space Grotesk', form: 'slab', kickerColor: DOT })
   // the field: five rings, each 0.01 AU deep, Earth in the corner
   for (let i = 4; i >= 0; i -= 1) w.path(`ring-${i + 1}`, ringOf(i / 100, (i + 1) / 100), { fill: ['#1B3270', '#172B62', '#132453', '#0F1D45', '#0B1636'][i], t: 6, border: 3, line: LINE, as: `${(i + 1) / 100} AU` })
   w.path('close-7', ringOf(0, passes[0]), { fill: NEAR, t: 5, b: 7, as: `the first ${percent}%`, form: 'glow' })
@@ -52,7 +52,7 @@ export function flybys(week = '2026-12-21') {
   let last = -1, row = 0
   passes.forEach((au, i) => { const x = at(au); row = x - last < 36 ? row + 1 : 0; if (!row) last = x; w.path(`rule-${i + 1}`, circ(x, y0 - 30 - row * 40, 17), { fill: i ? DOT : NEAR, t: 20, as: 'pass' }) })
   w.path('rule-pin', poly([[at(passes[0]) - 3, y0 - 52], [at(passes[0]) - 3, y0 - 150], [at(passes[0]) + 3, y0 - 150], [at(passes[0]) + 3, y0 - 52]]), { fill: NEAR, t: 8, as: 'pointer' })
-  w.text('rule-near', at(passes[0]) - 20, y0 - 232, 760, 76, `${nearest} · ${nearestAu}`, { size: 66, weight: 700, color: '#FFFFFF', ax: 'left' })
+  w.text('rule-near', at(passes[0]) - 20, y0 - 232, 900, 76, `${nearest} · ${nearestAu}`, { size: 66, weight: 700, color: '#FFFFFF', ax: 'left' })
   w.text('rule-says', 0, y0 + 160, 1560, 100, `Source: NASA JPL, ${read}`, { size: 66, color: MIST, ax: 'left', ay: 'top' })
 
   const field = ['ring-*', 'earth*', 'stem-*', 'pass-*'], rule = ['rule-*'], near = ['near-*'], seven = ['close-7']
