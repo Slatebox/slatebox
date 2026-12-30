@@ -26,8 +26,8 @@ import { DECK_GLYPHS, DECK_MOVES, DECK_REASONS, buildDeck, quotesOf, wordsOf } f
 import { CSF_FUNCTIONS, csfWheelOps, wedgePath } from '../web/app/imports/api/common/library-decks/csf-wheel.mjs'
 import { CURRENT, TARGET, WHEEL } from '../web/app/imports/api/common/library-decks/p3-csf.mjs'
 import { CATALOG_DECK_PREFIX, catalogDeckContent, seedCatalogDecks } from '../web/app/server/library/catalog-decks.mjs'
-import { seededTalks } from '../web/app/imports/api/common/library-talks/index.mjs'
-import { SHOWCASE_PREFIX, seedShowcase } from '../web/app/server/library/showcase.mjs'
+import { LIBRARY_TALKS, seededTalks } from '../web/app/imports/api/common/library-talks/index.mjs'
+import { SHOWCASE_PREFIX, seedShowcase, showcaseContent } from '../web/app/server/library/showcase.mjs'
 import { stepForScreen, stepTarget } from '../web/app/imports/ui/components/presentations/presentationCamera.mjs'
 import { libraryCollection } from './library-test-stores.mjs'
 
@@ -82,6 +82,31 @@ test('each deck is drawn by the engine’s applier and every step frames notes o
     }
     assert.ok(slate.options.containerStyle?.backgroundColor, `${e.slug}: the slate wears its own background`)
   }
+})
+
+// The canvas draws all lines in one layer, just above the first notes that hold others. A panel later in the list lay over
+// every line between the cards on it: three in 47 minutes were never seen (2026-12-30).
+test('no panel of a built-in presentation lies over the lines between the notes on it', () => {
+  const holds = (a, b) => a !== b && a.width * a.height > b.width * b.height && a.xPos <= b.xPos && a.yPos <= b.yPos && a.xPos + a.width >= b.xPos + b.width && a.yPos + a.height >= b.yPos + b.height
+  const covered = (slate) => {
+    const notes = slate.nodes.map((n) => n.options), byId = new Map(notes.map((o) => [o.id, o]))
+    const layer = notes.findIndex((o, at) => !notes.slice(at + 1).some((other) => holds(o, other)))
+    const later = notes.slice(layer).filter((o) => o.backgroundColor !== 'transparent' && (o.opacity ?? 1) > 0.3)
+    return slate.nodes.flatMap((n) => n.relationships?.associations || []).flatMap(({ parentId, childId }) => {
+      const [from, to] = [byId.get(parentId), byId.get(childId)], over = from && to && later.find((o) => holds(o, from) && holds(o, to))
+      return over ? [`${over.id} over ${parentId} -> ${childId}`] : []
+    })
+  }
+  const box = (id, xPos, yPos, width, height) => ({ options: { id, xPos, yPos, width, height }, relationships: { associations: [] } }), panel = box('panel', 0, 0, 900, 300), one = box('one', 50, 50, 100, 100), two = box('two', 500, 50, 100, 100)
+  one.relationships.associations.push({ parentId: 'one', childId: 'two' })
+  assert.deepEqual(covered({ nodes: [box('title', 0, -200, 400, 90), panel, one, two] }), ['panel over one -> two'], 'this test sees the fault')
+  assert.deepEqual(covered({ nodes: [panel, box('title', 0, -200, 400, 90), one, two] }), [])
+  const slates = [...[...built].map(([slug, { slate }]) => [slug, slate]), ...LIBRARY_TALKS.map((talk) => [talk.slug, talk.build(applyPlanToJSON).slate]), ...showcasePresentations.map((entry) => [entry.slug, showcaseContent(entry).slate])]
+  assert.ok(slates.length > 25, `only ${slates.length}`)
+  // Make it stick still has six: another order changes its share picture, which only a server with that order can take. The
+  // engine is to draw a line above the panel that holds both its ends; then this whole test can go.
+  const waiting = ['reread', 'recall'].flatMap((who) => [1, 2, 3].map((n) => `retrieval-practice-in-10-minutes: row-${who}-bg over tile-${who}-${n} -> tile-${who}-${n + 1}`))
+  assert.deepEqual(slates.flatMap(([slug, slate]) => covered(slate).map((line) => `${slug}: ${line}`)).sort(), waiting.sort())
 })
 
 test('a camera journey, never a slide deck: varied moves and reasons, a deep push, a roll and a pull back', () => {

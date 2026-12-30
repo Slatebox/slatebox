@@ -11,11 +11,13 @@ export function outage() {
   const w = talk({ name: 'outage', title: '47 minutes', summary: 'An incident review: four diagrams, stacked, and the one line that runs through them.', ground: G, ink: FOG, font: 'IBM Plex Mono', form: 'slab', kickerColor: '#FF8D80' })
   // four floors, each with its own outline, laid out like sheets of a drawing; a name's note is as tall as the canvas
   // makes it when a copy is opened, or it would reach over the edge of its floor and stay on the ground
-  const floor = (id, d, name, x, y, fill = '#22384A') => { w.path('floor-' + id, d, { fill, t: 8, as: 'floor plate' }); w.text('floor-name-' + id, x, y - 36, 440, 96, name, { size: 64, weight: 700, color: '#8FB0BF', kind: 'flat', ax: 'left', b: 9 }); }
+  const names = [], floor = (id, d, name, x, y, fill = '#22384A') => { w.path('floor-' + id, d, { fill, t: 8, as: 'floor plate' }); names.push(() => w.text('floor-name-' + id, x, y - 36, 440, 96, name, { size: 64, weight: 700, color: '#8FB0BF', kind: 'flat', ax: 'left', b: 9 })) }
   floor('roof', poly([[40, 40], [770, 40], [770, 400], [690, 480], [40, 480]]), 'ROOF', 62, 428)
   floor('hall', poly([[840, 40], [1500, 40], [1560, 100], [1560, 480], [840, 480]]), 'HALL 2', 862, 428)
   floor('rack', poly([[840, 560], [1510, 560], [1570, 620], [1570, 1000], [840, 1000]]), 'ROW C', 862, 948)
   floor('app', smooth([[60, 570], [400, 556], [740, 576], [768, 780], [730, 990], [400, 1002], [60, 986], [34, 780]]), 'SOFTWARE', 96, 916)
+  // all four floors before anything that stands on them: a floor that came later lay over the lines between its shapes
+  names.forEach((write) => write())
   // when it reached each floor, large enough to be read from where the camera stops
   for (const [id, x, y, words, color] of [['roof', 420, 330, '13:40', '#FFFFFF'], ['hall', 1226, 330, '13:51', '#FFFFFF'], ['app', 440, 838, '14:02', '#FFFFFF']]) w.text(`at-${id}`, x, y, 260, 136, words, { size: 80, weight: 700, color, kind: 'flat', ax: 'left', b: 9 })
   // roof: chillers with fans, pipes, and the valve
