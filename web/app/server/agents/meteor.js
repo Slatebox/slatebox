@@ -25,7 +25,10 @@ import { checkThereWith } from '../metering/open-charges.mjs'
 import { workOn } from '../teams/working-on.mjs'
 import { createRunThere, runKeys } from './run-there.mjs'
 import { OPEN_STATES, SLATEBOX_AGENT, createAgentTasks, publicTask } from './agentTasks.mjs'
-import { createTeammate } from './teammate.mjs'
+import { createTeammate, teammatePrincipal } from './teammate.mjs'
+import { ownAuditContext } from '../audit/recorder.mjs'
+import { ownTeam } from '../teams/own-team-meteor.js'
+import { noTeamYet } from '../teams/named-team.mjs'
 import { createDailyCap, createRunQueue, runLimits } from './queue.mjs'
 import { selfHosted } from '../../imports/api/common/own-keys.mjs'
 import { keepSlateReadable } from '../link-protection/live-recheck-meteor'
@@ -81,6 +84,12 @@ export const teammate = createTeammate({
   giveBack,
   presence: deps.presence,
   async admit(task) {
+    // a token's task: while its person is still in the token's team, and in none for one made in no team
+    if (task.forTeam !== undefined) {
+      const who = await ownTeam.standing(teammatePrincipal(task, null)).catch(() => null)
+      if (!who) return 'The access that asked for this no longer works.'
+      if (who.principal.waits) return noTeamYet({ team: (await deps.teamOfApps?.({ userId: task.assignedBy, orgId: who.account.orgId }).catch(() => null))?.name })
+    }
     if (!dailyCap || (await dailyCap.take(task.assignedBy))) return null
     return `You have asked the Slatebox agent for ${dailyCap.limit} tasks today, the most for one day. It takes new tasks again after midnight UTC.`
   },
@@ -150,7 +159,9 @@ function enqueue(key, owner, work, task) {
   if (queued === 'full') refuse(task, BUSY).catch((error) => console.error('[agents]', error?.message))
   return queued
 }
-const runTask = (task) => enqueue(task._id, task.assignedBy, () => teammate.run(task), task)
+// Each run is work of its own, for whoever gave the task: the same whether it starts at once, after another or after a restart.
+const asItself = (task, fn) => () => ownAuditContext({ principal: teammatePrincipal(task, null) }, fn)
+const runTask = (task) => enqueue(task._id, task.assignedBy, asItself(task, () => teammate.run(task)), task)
 
 // The action layer reaches the store, the names and the Slatebox agent through deps.
 deps.agentTasks = {
@@ -167,7 +178,7 @@ deps.agentTasks = {
   // as someone outside the slate's team reads them (common/outside-names.mjs), or null in the team
   reader: tasksReader,
   onAssigned: (task) => runTask(task),
-  onApproved: (approved) => enqueue(approved.task._id, approved.task.assignedBy, () => teammate.resume(approved), approved.task),
+  onApproved: (approved) => enqueue(approved.task._id, approved.task.assignedBy, asItself(approved.task, () => teammate.resume(approved)), approved.task),
   // A canceled task that had not started leaves the queue; a running one stops before it saves.
   onCanceled: (task) => queue.cancel(task._id),
 }

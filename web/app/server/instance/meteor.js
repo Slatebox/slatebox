@@ -15,6 +15,7 @@ import {
 import { actions } from '../actions/index.mjs'
 import { RATE_LIMITS } from '../actions/rate-limit.mjs'
 import { createAccounts } from './account-summary.mjs'
+import { ownTeam } from '../teams/own-team-meteor.js'
 import { agentAllowanceFor, canStartAI, educatorFor, includedThisMonth, meterOn, meterSettings, proSummaryFor } from '../metering/meteor'
 import { createInstanceDescriber } from './describe.mjs'
 import { solidsHere } from '../../imports/api/common/solids/flag.mjs'
@@ -47,6 +48,7 @@ export const accounts = createAccounts({
   proSummary: (user) => proSummaryFor(user),
   agentAllowance: agentAllowanceFor,
   educator: educatorFor,
+  seenBy: (user) => ownTeam.acting(user),
   canGenerate,
   // the meter's own answer: on only on Slatebox Cloud by its Cloud key, whatever metering.enabled says
   meterOn,

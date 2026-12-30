@@ -12,8 +12,7 @@ import { principalFromToken } from '../actions/principal.mjs'
 import mcpRelease from './mcp-release.json'
 import { listedManifest, renderExecTool } from '../actions/client-render.mjs'
 import { deps, exec, registry } from '../actions/mount'
-import { drawnSlate } from '../actions/slate-view.mjs'
-import { slateViewModel } from './slate-view.mjs'
+import { mcpViewsOf } from './view-reads.js'
 import { mountMcp as mount } from './endpoint.mjs'
 import { linkToolsOn } from '../../imports/api/common/shared-links/flag.mjs'
 import { oauth } from '../oauth/meteor'
@@ -24,7 +23,6 @@ import { createSlateSight, readerOf } from './slate-sight.mjs'
 import { agentUsage, lastClientOf } from '../agent-reach/usage-meteor'
 import { createShareOffers } from './share-offers.mjs'
 import { growthStep } from '../growth/meteor'
-import { checkCopies } from '../learn/check-copy-meteor.js'
 
 // The agent's team offer, once per slate per account (share-offers.mjs), kept on every install; the growth funnel's
 // agent-slate-share-offered counted beside it (Cloud only: growthStep counts nothing elsewhere), its kind whether the
@@ -78,7 +76,7 @@ export function mountMcp(app) {
     google: oauth.google
       ? {
           authenticate: async (req) =>
-            principalFromToken(await apiTokenService.authenticateApiRequest(req, { audience: [oauth.urls.googleResource, oauth.urls.resource] })),
+            principalFromToken(await apiTokenService.authenticateApiRequest(req, { audience: [oauth.urls.googleResource, oauth.urls.resource], waiting: true })),
           resourceMetadata: oauth.urls.googleResourceMetadata,
           challengeScopes: GOOGLE_SCOPES,
         }
@@ -95,14 +93,7 @@ export function mountMcp(app) {
     linkTools: linkToolsOn(process.env, Meteor.settings),
     // GET /mcp/view: show_slate's view refreshes with its token; the account's read of the slate
     // is checked again on every refresh (the rule every token read takes).
-    views: {
-      views: deps.slateViews,
-      readSlate: async (userId, shareId) => {
-        const { slate, authorized, access } = await deps.authorizeTokenForSlate({ _id: null, userId, name: null }, shareId, false)
-        return authorized ? checkCopies.forReader(slate, access) : null
-      },
-      draw: (slate) => slateViewModel(drawnSlate(slate)),
-    },
+    views: mcpViewsOf(deps),
     // The client's own name, cleaned, for the label of its agent on the canvas.
     // Clients on the 2026-07-28 protocol name themselves on every request: the token is written
     // only when the name changes.

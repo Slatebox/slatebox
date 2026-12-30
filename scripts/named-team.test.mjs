@@ -231,11 +231,14 @@ for (const [name, [send, input, did, { here = false, meets = null, none = null }
   })
 }
 
+// A token is read again by each call: its row, as the server keeps it.
+const TOK = (orgId) => ({ _id: 'tok', userId: 'ana', name: 'Agent', scopes: [...API_TOKEN_SCOPES], ...(orgId !== undefined && { orgId }) })
+const keepsToken = (row) => db.slateApiTokens.replaceOne({ _id: row._id }, { revokedAt: null, ...row }, { upsert: true })
+
 // ─── who else asks ────────────────────────────────────────────────────────────────────────────────────────────────────
 test('a token acts for the team it was made in: nobody sends it one, and it is refused in another team', async () => {
-  const as = (orgId) => principalFromToken({ token: { _id: 'tok', userId: 'ana', name: 'Agent', scopes: [...API_TOKEN_SCOPES], ...(orgId !== undefined && { orgId }) } })
   const change = { level: 'team', connections: [{ name: 'desk', type: 'openai-compatible', baseUrl: 'https://93.184.216.34/v1', model: 'desk-model', apiKey: NEW_KEY }] }
-  const run = (orgId, options) => registry.run(as(orgId), 'ai.update', change, options)
+  const run = async (orgId, options) => { await keepsToken(TOK(orgId)); return registry.run(token(orgId), 'ai.update', change, options) }
   await world({ now: 'B' })
   for (const made of ['A', null, undefined]) await assert.rejects(run(made), { status: 409, code: 'team_switched' }, `made in ${made}`)
   // a team it names itself changes nothing
@@ -246,7 +249,7 @@ test('a token acts for the team it was made in: nobody sends it one, and it is r
   await count('providerKeys', { ownerId: 'A', name: 'desk' }, 0)
 })
 
-const token = (orgId) => principalFromToken({ token: { _id: 'tok', userId: 'ana', name: 'Agent', scopes: [...API_TOKEN_SCOPES], ...(orgId !== undefined && { orgId }) } })
+const token = (orgId) => principalFromToken({ token: TOK(orgId) })
 const NAMED_ACTIONS = flat(NAMED.rights).map((id) => registry.get(id)).filter(Boolean)
 
 for (const action of NAMED_ACTIONS) {
@@ -254,12 +257,14 @@ for (const action of NAMED_ACTIONS) {
     const [, input, did] = PRESSES[action.id]
     const run = (orgId) => registry.run(token(orgId), action.id, input, { confirm: true, idempotencyKey: `press-${action.id}-${orgId}` })
     const refused = async (orgId, why) => {
+      await keepsToken(TOK(orgId))
       const before = kept()
       await assert.rejects(run(orgId), why, `made in ${orgId}`)
       assert.equal(kept(), before, 'nothing written, in either team')
     }
     if (!action.principals.includes('agent')) return refused('A', { status: 403 })
     for (const made of ['B', null, undefined]) await refused(made, { status: 409, code: 'team_switched' })
+    await keepsToken(TOK('A'))
     await run('A')
     await did?.()
   })
@@ -320,7 +325,7 @@ test('a drawing shared by a token is for the team it was made in; renamed or tak
 
 test('a team moved here with a token goes into the team the token was made in', async () => {
   await db.users.updateOne({ _id: 'ana' }, { $set: { isOrgOwner: true, orgId: 'B' } })
-  const run = (orgId) => registry.run(principalFromToken({ token: { _id: 'tok', userId: 'ana', name: 'Move', scopes: ['team:move'], ...(orgId !== undefined && { orgId }) } }), 'teamMove.start', {})
+  const run = async (orgId) => { const row = { ...TOK(orgId), scopes: ['team:move'] }; await keepsToken(row); return registry.run(principalFromToken({ token: row }), 'teamMove.start', {}) }
   for (const made of ['A', null, undefined]) await assert.rejects(run(made), { status: 409, code: 'team_switched' }, `made in ${made}`)
   await count('teamTransferTickets', {}, 0)
   assert.equal((await run('B')).body.into, 'your_team')
@@ -384,16 +389,16 @@ test('tokens made in no team act for the first team its person makes, and never 
 const { setAgentPolicy } = await import('../web/app/server/agent-policy/hooks.mjs')
 const { CLASS_TEAM_APPS_WORDS } = await import('../web/app/server/classroom/outside-apps.mjs')
 const alone = (_id, more = {}) => ({ _id, userId: 'ana', name: 'Claude', kind: 'oauth', clientId: 'app', resource: 'https://slatebox.example/mcp', scopes: ['library:write'], grantedScopes: ['library:write'], orgId: null, revokedAt: null, refreshExpiresAt: Date.now() + 600_000, ...more })
-const share = (row) => registry.run(principalFromToken({ token: { ...row, scopes: API_TOKEN_SCOPES } }), 'library.setAudience', { itemId: 'board', audience: 'team' })
+const share = async (row) => { await keepsToken(row); return registry.run(principalFromToken({ token: { ...row, scopes: API_TOKEN_SCOPES } }), 'library.setAudience', { itemId: 'board', audience: 'team' }) }
 const requestOf = ({ consentPath }) => new URL(consentPath, 'https://slatebox.example').searchParams.get('request')
 
 test('a token made in no team hears why it can\'t act for the team its person is in, and what helps', async () => {
-  const told = (row, message) => assert.rejects(share(row), { status: 409, code: 'team_switched', message })
+  const told = async (row, message) => assert.rejects(share(row), { status: 409, code: 'team_switched', message })
   await told(alone('app1'), "This connection was made before you joined Team A, so it can't do this there. Allow it for Team A in Profile → Developer.")
   await told(alone('own', { clientId: 'slatebox-cli' }), "This connection was made before you joined Team A, so it can't do this there. Connect it again to use it there.")
   await told({ _id: 'hand', userId: 'ana', name: 'Script', orgId: null }, "This token was made before you joined Team A, so it can't do this there. Make a new token in this team (Profile → Developer).")
   // one made in another team keeps its own words
-  await told(alone('other', { orgId: 'B' }), /was not made in the team you are in now/)
+  await told(alone('other', { orgId: 'B' }), 'This connection works in Team B. Open Team B in Slatebox, then ask again.')
   await count('libraryItems', { _id: 'board', 'team.orgId': { $exists: true } }, 0)
 })
 

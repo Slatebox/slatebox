@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 import { meteor } from './meteor-stubs.mjs'
+import { keepTokens } from './token-rows.mjs'
 
 const { Meteor, db } = meteor
 Meteor.settings = { public: { env: 'dev' }, pictureSearch: { museums: true, studentsAndAgents: true } }
@@ -18,11 +19,12 @@ meteor.mock('server/pictures/meteor', {
 })
 const { registry } = await import('../web/app/server/actions/mount.js')
 
-const by = (kind, userId) => ({ kind, userId, orgId: null, tokenId: kind === 'agent' ? 't1' : null, scopes: ['slates:read', 'slates:write'] })
+const by = (kind, userId) => ({ kind, userId, orgId: null, tokenId: kind === 'agent' ? `t-${userId}` : null, scopes: ['slates:read', 'slates:write'] })
 beforeEach(async () => {
   meteor.resetDb(); seen.searched.length = 0; seen.taken.length = 0
   await db.users.insertMany([{ _id: 'ada', isAnonymous: false }, { _id: 'guest', isAnonymous: true }])
   await db.slates.insertMany(['ada', 'guest'].map((userId) => ({ _id: userId, shareId: `of-${userId}`, userId, revision: 1, nodes: [], options: { id: userId, name: 'S' } })))
+  await keepTokens(db, by('agent', 'ada'), by('agent', 'guest'))
 })
 const search = (who) => registry.run(who, 'pictures.search', { q: 'lighthouse', shareId: `of-${who.userId}` })
 const add = (who) => registry.run(who, 'slates.addPicture', { shareId: `of-${who.userId}`, pictureId: 'aic:1' })
@@ -38,7 +40,7 @@ test('an agent is given only pictures their labels vouch for, to find and to pla
 })
 
 test('a guest has none by either way, however they come', async () => {
-  for (const kind of ['agent', 'person']) for (const run of [search, add]) await assert.rejects(run(by(kind, 'guest')), (error) => error.status === 403)
+  for (const kind of ['agent', 'person']) for (const run of [search, add]) await assert.rejects(run(by(kind, 'guest')), (error) => error.status === (kind === 'agent' ? 401 : 403)) // (a guest's token is nobody's)
   assert.deepEqual([seen.searched, seen.taken], [[], []])
 })
 

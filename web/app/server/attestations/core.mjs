@@ -20,6 +20,7 @@
 // other readers get the files of the version that is the slate as it is now.
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 import { problem } from '../actions/errors.mjs'
+import { tokenLike } from '../actions/principal.mjs'
 import { canonicalJson, canonicalSlate, CANONICAL_VERSION, CANONICAL_VERSIONS, leftOutBy, sha256Hex, signedAsIs } from './canonical.mjs'
 import { saysMakersWords } from '../../imports/api/common/makers-words.mjs'
 import { authorNameOf } from '../common/slate-authors.mjs'
@@ -240,7 +241,7 @@ export function createAttestations(deps) {
   // inPage: a page asks, so the link of the slate's project counts too.
   async function readable(principal, shareId, { inPage = false } = {}) {
     if (principal?.kind === 'agent') {
-      const { slate, authorized } = await deps.authorizeTokenForSlate({ _id: principal.tokenId, userId: principal.userId, name: principal.tokenName }, shareId, false)
+      const { slate, authorized } = await deps.authorizeTokenForSlate(tokenLike(principal), shareId, false)
       if (!authorized || !slate) throw problem(404, 'not_found', WORDS.noAccess)
       // The token reads as its person: the files of older versions when the person may edit the slate.
       const own = await deps.resolveSlateForUser(shareId, principal.userId)

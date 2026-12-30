@@ -6,6 +6,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { beforeEach, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { meteor } from './meteor-stubs.mjs'
+import { keepTokens } from './token-rows.mjs'
 
 process.env.SLATEBOX_ROOMS = '1'
 meteor.mock('server/exec/meteor', { createMeteorExec: () => ({}), ensureExecCollections() {}, execLimits: () => ({}), readSlateByShareId: async () => null, audienceOf: async () => null })
@@ -55,7 +56,13 @@ const page = (userId, input) => quiet(() => meteor.call('rooms.open', { userId }
 const DOORS = {
   'the presenter\'s page': (userId, input) => page(userId, input).then((answer) => answer?.body ?? answer),
   'the API and scripts, as the person': (userId, input) => run({ kind: 'person', userId }, 'rooms.open', input, { surface: 'http' }),
-  'an agent\'s tool': (userId, input) => run({ kind: 'agent', userId, tokenId: 't1', tokenName: 'agent' }, 'rooms.open', input, { surface: 'mcp' }),
+  'an agent\'s tool': async (userId, input) => {
+    // (a class has a team of its own: the token is one made there, with that team open)
+    const agent = { kind: 'agent', userId, tokenId: `t-${userId}`, tokenName: 'agent', scopes }, { orgId } = await db.slates.findOne({ shareId: input.shareId })
+    await db.users.updateOne({ _id: userId }, { $set: { orgId } })
+    await keepTokens(db, agent)
+    return run(agent, 'rooms.open', input, { surface: 'mcp' })
+  },
   'the store itself': async (userId, { shareId, settings }) => rooms.open({ slate: await db.slates.findOne({ shareId }), hostUserId: userId, settings }),
 }
 const SAYS = { 'nothing': {}, 'that it is none': { settings: { classroom: false, use: 'workshop', identity: 'nickname', moderated: false } } }
@@ -65,6 +72,8 @@ const poll = { activity: { id: 'q1', kind: 'poll', publicPart: { question: 'Whic
 
 for (const [door, open] of Object.entries(DOORS)) for (const [said, extra] of Object.entries(SAYS)) test(`a room on a class's slate, by ${door}, which says ${said}: made-up names, no typed text, nothing left when it ends`, async () => {
   for (const [id, who] of Object.entries(CLASS_SLATES)) {
+    // (a student account has no token that acts)
+    if (who === 'pupil' && door === 'an agent\'s tool') { await assert.rejects(open(who, { shareId: `s-${id}`, ...extra }), { status: 401 }); continue }
     const opened = await open(who, { shareId: `s-${id}`, ...extra }), { roomId } = opened.room
     assert.deepEqual([opened.room.classroom, opened.room.settings.classroom, opened.room.settings.moderated, opened.room.settings.freeText], [true, true, true, false], id)
     const { seat, token } = await rooms.join({ ...(await ways(opened)), nickname: 'Maya Rivera' })

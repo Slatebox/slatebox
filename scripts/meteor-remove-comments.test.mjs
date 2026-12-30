@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { meteor } from './meteor-stubs.mjs'
+import { keepTokens } from './token-rows.mjs'
 
 process.env.SLATEBOX_MULTI_TEAM = '1'
 process.chdir(fileURLToPath(new URL('../web/app', import.meta.url)))
@@ -94,6 +95,7 @@ test('checked at that moment: taken back, left, or held by a class\'s rule', asy
 test('a token, a connected app or a script of theirs removes only its person\'s own', async () => {
   await db.comments.insertOne(comment('mos', 'mo'))
   const base = { userId: 'mo', tokenId: null, tokenName: null, scopes: ['slates:read', 'slates:write', 'slates:delete'] }
+  await keepTokens(db, { ...base, tokenId: 't' })
   const by = (principal, commentId) => registry.run({ ...base, ...principal }, 'comments.remove', { shareId: 'planShare', commentId })
   for (const principal of [{ kind: 'agent', tokenId: 't', tokenName: 'App' }, { kind: 'agent', tokenId: 't', oauth: true }, { kind: 'person', runId: 'r' }, { kind: 'person', via: 'mcp' }, { kind: 'person', tokenId: 't' }])
     await assert.rejects(by(principal, 'bens'), { status: 403 }, JSON.stringify(principal))

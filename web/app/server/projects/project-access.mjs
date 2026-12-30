@@ -38,7 +38,8 @@ const OWN_SHARING_FIELDS = { _id: 1, userId: 1, orgId: 1, 'options.isPublic': 1,
 /** Whether the drive is a read-only archive (last term's class). */
 export const isArchiveDrive = (drive) => drive?.lastTerm === true
 
-export function createProjectAccess({ projects, projectAccess, users, isTeamAdmin = async () => false, publicView = async () => null, heldDrives = async () => null, apartFrom = async () => null, driveRight = async () => true, slateReach = async () => 'all', arrivals = null, slates = null, slateReaches = async () => new Map(), openAlone = async () => new Set(), shutToLinks = async () => false }) {
+//   ownTeam           which team the running call keeps to (teams/own-team.mjs): acting(user), otherDrive(userId, drive); optional
+export function createProjectAccess({ projects, projectAccess, users, ownTeam = null, isTeamAdmin = async () => false, publicView = async () => null, heldDrives = async () => null, apartFrom = async () => null, driveRight = async () => true, slateReach = async () => 'all', arrivals = null, slates = null, slateReaches = async () => new Map(), openAlone = async () => new Set(), shutToLinks = async () => false }) {
   async function driveOf(projectId) {
     if (!isId(projectId)) return null
     const found = await projects.findOne({ _id: projectId }, { projection: DRIVE_FIELDS })
@@ -58,8 +59,10 @@ export function createProjectAccess({ projects, projectAccess, users, isTeamAdmi
   async function memberOf(user) {
     if (!user?._id) return { orgIds: [], orgId: null, narrow: false }
     // The caller may hand in a partial user ({ _id } from a token): read the team from the account.
-    const account = user.orgId !== undefined && user.teams !== undefined ? user : (await users.findOne({ _id: user._id }, { projection: { orgId: 1, teams: 1 } })) || {}
-    const orgId = user.orgId !== undefined ? user.orgId : account.orgId
+    const own = ownTeam?.runningTeam(user._id)
+    const read = own === undefined && user.orgId !== undefined && user.teams !== undefined ? user : (await users.findOne({ _id: user._id }, { projection: { orgId: 1, isOrgOwner: 1, teams: 1 } })) || {}
+    const account = own === undefined ? read : ownTeam.acting({ ...read, _id: user._id }) ?? {}
+    const orgId = own === undefined && user.orgId !== undefined ? user.orgId : account.orgId
     // A student or co-teacher in a teacher's team (Slatebox Classes) is not reached by the team's
     // team-wide grants and is never its admin: only their own class grants open projects.
     const narrow = Boolean(orgId && membershipRoleIn(account, orgId))
@@ -81,6 +84,8 @@ export function createProjectAccess({ projects, projectAccess, users, isTeamAdmi
     if (!drive) return null
     // off a school's roster, its class is not theirs any more: not as owner, admin or by a grant (departed.mjs)
     if (user?._id && (reads ? reads.held : await heldDrives(user._id))?.has(drive._id)) return null
+    // a token's call: another team's project is not there for it
+    if (user?._id && await ownTeam?.otherDrive(user._id, drive)) return null
     if (user?._id && drive.ownerId && (reads ? reads.apart : await apartFrom(user._id))?.has(drive.ownerId)) return null
     const { orgIds, orgId, narrow } = reads?.member ?? await memberOf(user)
     const grants = reads ? reads.grants.get(drive._id) ?? [] : await projectAccess.find({ projectId: drive._id }, { projection: GRANT_FIELDS }).toArray()
@@ -316,6 +321,8 @@ export function createProjectAccess({ projects, projectAccess, users, isTeamAdmi
         for (const drive of await projects.find({ orgId, parentId: null }, { projection: { _id: 1, roster: 1, ownerId: 1 } }).toArray()) if (drive.ownerId === user._id ? await mine(drive) : await reaches(drive)) ids.add(drive._id)
       }
       const held = await heldDrives(user._id)
+      const away = ids.size ? await ownTeam?.leftOut(user._id) : null
+      if (away) for (const id of away.projectIds) ids.delete(id)
       const apart = await apartFrom(user._id)
       if (apart && ids.size) for (const drive of await projects.find({ _id: { $in: [...ids] }, ownerId: { $in: [...apart] } }, { projection: { _id: 1 } }).toArray()) ids.delete(drive._id)
       return held?.size ? [...ids].filter((id) => !held.has(id)) : [...ids]

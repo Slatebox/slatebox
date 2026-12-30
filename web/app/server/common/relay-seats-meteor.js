@@ -7,6 +7,8 @@ import { GuestViews, Permissions, ProjectAccess, ProjectArrivals, Projects, Slat
 import { slateOpenStores } from '../methods/slates'
 import { slateProjectRoleOf } from '../projects/access-meteor.js'
 import { checkCopies } from '../learn/check-copy-meteor.js'
+import { ownTeam } from '../teams/own-team-meteor.js'
+import { actingIn } from '../teams/own-team.mjs'
 import { relayAccess, RELAY_CODES } from './relay-access.mjs'
 import { createRelayControl } from './relay-control.mjs'
 import { createSeatPrints } from './relay-seat-prints.mjs'
@@ -52,7 +54,18 @@ async function check({ userId = null, login = null, tokenId = null, ...ask }) {
       { _id: userId, isDisabled: { $ne: true }, ...(login && { 'services.resume.loginTokens.hashedToken': login }) }, { projection: ACCOUNT })
     if (!user) return NO_ACCESS
   }
-  if (tokenId && !(await SlateApiTokens.rawCollection().findOne({ _id: tokenId, revokedAt: null }, { projection: { _id: 1 } }))) return NO_ACCESS
+  if (tokenId) {
+    const token = await SlateApiTokens.rawCollection().findOne({ _id: tokenId, revokedAt: null }, { projection: { _id: 1, orgId: 1, kind: 1, resource: 1 } })
+    if (!token) return NO_ACCESS
+    // its person as the token's team sees them, whichever team they have open; never a slate of another of theirs
+    const team = ownTeam.teamOf(token)
+    if (team !== undefined && user) {
+      const slate = await Slates.rawCollection().findOne({ shareId: ask.shareId }, { projection: { _id: 1, userId: 1, orgId: 1, projectId: 1, 'options.isPublic': 1, 'options.isUnlisted': 1 } })
+      if (await ownTeam.place(slate, userId, team) !== 'own') return NO_ACCESS
+      user = actingIn(user, team)
+      if (!user) return NO_ACCESS
+    }
+  }
   // A slate its recipe opens to anyone with the link (a public repository's architecture): that rests on the recipe's own
   // record and on the hour, which the seat's fields do not show, so such a seat says that it is to be asked every minute.
   let recheck = false

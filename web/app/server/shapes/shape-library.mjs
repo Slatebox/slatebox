@@ -26,9 +26,12 @@ export function cleanCredit(credit) {
 }
 
 
+// A person's own; notTeams: for a token of theirs, without those of their other teams (teams/own-team.mjs leftOut).
+const ownOf = (principal) => ({ ownerId: principal.userId, ...(principal.notTeams?.length && { teamId: { $nin: principal.notTeams } }) })
+
 // What a person may read: their own shapes, and their team's shared ones.
 export function visibleTo(principal) {
-  const or = [{ ownerId: principal.userId }]
+  const or = [ownOf(principal)]
   if (principal.teamId) or.push({ teamId: principal.teamId, visibility: 'team' })
   return { $or: or }
 }
@@ -105,7 +108,7 @@ export function createShapeLibrary({ collection, newId, now = () => new Date() }
     // removed: those taken out in the last 30 days instead, the person's own.
     async listDrawings(principal, { q, limit = 24, removed = false } = {}) {
       const most = Math.max(1, Math.min(LIMITS.list, Number.isInteger(limit) ? limit : 24))
-      const parts = removed ? [{ ownerId: principal.userId, kind: DRAWING, removedAt: { $gte: new Date(0) } }] : [visibleTo(principal), DRAWINGS]
+      const parts = removed ? [{ ...ownOf(principal), kind: DRAWING, removedAt: { $gte: new Date(0) } }] : [visibleTo(principal), DRAWINGS]
       // every word, wherever it stands, singular or plural: "foxes" finds "a sleeping fox"
       for (const word of (typeof q === 'string' ? searchFold(q).match(/[\p{L}\p{N}]+/gu) ?? [] : []).filter((w) => !['a', 'an', 'the', 'my', 'our', 'of', 'with'].includes(w)).slice(0, 8))
         parts.push({ words: wordsPattern(word.length > 4 ? word.replace(/(?:es|s)$/, '') : word) })
@@ -191,7 +194,7 @@ export function createShapeLibrary({ collection, newId, now = () => new Date() }
 
     // Rename, or share with / unshare from the team; restore: a drawing removed in the last 30 days is back. Owner only.
     async update(principal, id, { name, visibility, restore = false } = {}) {
-      const removed = restore ? await collection.findOne({ _id: id, ownerId: principal.userId, kind: DRAWING }) : null
+      const removed = restore ? await collection.findOne({ _id: id, ...ownOf(principal), kind: DRAWING }) : null
       const doc = removed ?? await either(principal, id)
       if (!doc) throw new ShapeProblem('not_found', 'That shape is not in your library.', 404)
       if (doc.ownerId !== principal.userId) throw new ShapeProblem('forbidden', 'Only the person who saved a shape can change it.', 403)

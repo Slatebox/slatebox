@@ -176,3 +176,48 @@ export const OTHERS = Object.freeze([
     },
   },
 ])
+
+/**
+ * Every action an agent can call, reads too, and what a token's call of it does while its person has another team open: it
+ * waits for its own (409 team_switched, web/app/server/actions/registry.mjs). ADDING ONE: put it here. An action leaves this
+ * list only when scripts/own-team.test.mjs runs it with the other team open and finds the same answer, rows and payer.
+ */
+export const AGENT_WAITS = Object.freeze({
+  account: 'get', accounts: 'turnOn turnedOff', agentTasks: 'create list update',
+  ai: 'agents.gallery.list audit.list bindings.list bindings.set check control.effective control.get control.health control.reset get keys.list keys.test models.discover models.save models.test prompts.get prompts.list prompts.render prompts.saveDraft prompts.test providers.add providers.save update',
+  apiTokens: 'list revoke', architecture: 'drill', attestations: 'get list', audit: 'export list verify', brand: 'apply get',
+  canva: 'designs importDesign status', cards: 'bind sync',
+  classes: 'addStudents cards cardsPrinted cardsSafe copyForward create get list readPhoto removeStudent rotateCode setGroupWork',
+  classroom: 'courses disconnect importClass post posts sendGrades status', comments: 'add list remove resolve', components: 'get list',
+  connectors: 'approve apps.list apps.slackManifest call connect decline disconnect discover gallery githubApp.get list outsideActions useKey',
+  courses: 'build.answer build.check build.component build.discard build.improve build.keep build.preview build.revise build.slates build.start build.status build.talk build.try catalog export feature fromSlate mine myCourses page publish rate recall recallAnswer report resources.add setVisibility shelves unpublish view',
+  designs: 'check export resize start starters', drawings: 'create list place recolor remove update', education: 'get request staffMode verify',
+  embeds: 'get', evidence: 'destinations request', exec: 'get run', exports: 'presentation slate', feedback: 'send', fonts: 'list',
+  google: 'attachFiles exportDoc exportSlides importFile lastDoc saveToDrive slateFiles status', huddle: 'link',
+  ideas: 'add clear cluster get reveal start', infographics: 'create export facts.get facts.update get hero plan relayout themes update',
+  instance: 'describe', integrations: 'applyRules connectLink connectables discover invite list review setSlateSetting slateSetting',
+  invites: 'email protect',
+  learn: 'answer assign attempts build.apply build.draftStep build.list build.propose build.review build.revise build.slates build.undo certificates course courseResults courseStep enroll evidence.file evidence.list evidence.schedules evidence.training exercise.close exercise.get exercise.idea exercise.join exercise.next exercise.reveal exercise.start exercise.vote getCertificate getKey markSeen mine myEnrollments progress publicCourses.caps.get publicCourses.caps.set publicCourses.today publishCourse report respond revokeCertificate setCertificateSharing setCourse setKey startAttempt submit tally teamReport teamRules.get teamRules.set unassign updatePath',
+  library: 'branch comment discard export fork get list mine review.approve review.feature review.open review.queue review.refine review.reject review.requestChanges review.unpublish review.update saveDraft setAudience stats submit withdraw',
+  linear: 'status', links: 'get list share turnOff',
+  live: 'actions.list actions.push actions.update history sessions.list startLink status transcript.get usage zoom.import zoom.importReady zoom.meetings zoom.pairings zoom.unpair',
+  ltiClasses: 'get list sync', ltiPlatforms: 'get', media: 'lookup', microsoft: 'status', miro: 'boards importBoard status',
+  packages: 'catalog get import remote setSync', personal: 'ideas.build ideas.dismiss ideas.list ideas.refresh',
+  photoLinks: 'get place remove start stop', pictures: 'cutOut search', places: 'addStep list result run saveTo', presence: 'plan step',
+  presentations: 'coach.keep create createForSlate get getSound library.getSound live.end live.get live.move live.start notes.set setLift setSound setStyle',
+  profile: 'facts.add facts.clear facts.hide facts.list facts.remove facts.update settings.get',
+  projects: 'access create delete get items.add items.list list moveSlate organize.apply organize.get organize.moveSlates organize.propose organize.undo share slates update view.set',
+  recipes: 'activate catalog checkRepoSync copyTo create decideWrite delete deliveries draft get github.installations grant hooks.add hooks.list hooks.remove hooks.rotate hooks.test keepUpdating list makeMine mine notesOn pause pauseMine pauseProject pickerOptions preview repoSyncStatus resume revoke run runs saveNow setRepoSync syncedOn team.get transfer undoRun update',
+  rooms: 'ask asks closeActivity end get lock moderateQuestion open openActivity people questions removeAsk removeSeat results reveal rotateCode showJoinCard unlock',
+  rosters: 'deleteStudent disconnect export importCsv setPolicy setSchoolBand status sync', security: 'draw get set',
+  shapes: 'apply generate list searchIcons', signoffs: 'request', slack: 'status',
+  slates: 'addMedia addPhoto addPicture applyOperations checkMove copy create delete exportMermaid get importDiagram importMermaid issueInvite list live redo revokeInvite takeNotes undo updateSettings view',
+  smartComponents: 'draft refine', solids: 'check export picture', suggestions: 'decide', team: 'export fromSlate', teamAgentPolicy: 'get set',
+  teamImports: 'confirm discard get invite list start', teamInvitations: 'list resend takeBack', teamMove: 'confirm discard get invite list start',
+  timer: 'set', trail: 'get setParent', trash: 'list purge purgeAll restore', vanta: 'status', versions: 'get list restore',
+  votes: 'cast clear get reveal start summarize', walkthroughs: 'delete get list',
+})
+/** Those of them a token made in no team may still call once its person is in one (own-team.mjs NO_TEAM_ACTIONS): they ask nothing of the open team. */
+export const AGENT_NO_TEAM = Object.freeze({
+  comments: 'add list resolve', exec: 'run', instance: 'describe', slates: 'applyOperations exportMermaid get list view',
+})

@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { validateWorkshop } from 'slateboxjs/workshops/model'
 import { LEFT_OUT_OF_COPY } from '../web/app/imports/api/common/copy-left-out.mjs'
 import { meteor } from './meteor-stubs.mjs'
+import { keepTokens } from './token-rows.mjs'
 meteor.mock('server/exec/meteor', { createMeteorExec: () => ({}), ensureExecCollections() {}, execLimits: () => ({}), readSlateByShareId: async () => null, audienceOf: async () => null })
 meteor.mock('server/common/rawMongoSearch', { default: async (collection, query, op) => { const rows = await collection.rawCollection().find(query).toArray(); return op === 'count' ? rows.length : rows } })
 meteor.db.slateEvents.aggregate = () => ({ toArray: async () => [] })
@@ -61,6 +62,7 @@ beforeEach(async () => {
   await db.users.insertMany([person('owner', 'A'), person('sue', 'B'), { _id: 'gus', isAnonymous: true, profile: {} }])
   await db.slates.insertMany([stored('line', { creative: lineRecord(true) }), stored('quiz', { creative: record(quiz('yes')) }), stored('retro', { creative: { revision: 1, model: { kind: 'workshop', version: 1, workshop: retro('yes') } } }),
     stored('beside', { creative: { revision: 1, model: { kind: 'workshop', version: 1, workshop: retro('yes') } }, boards: { b2: { ...record(quiz('yes')), origin: { x: 900, y: 0 } } } })])
+  await keepTokens(db, program('owner'), program('sue'), { ...program('owner'), tokenId: 't-at-work' })
 })
 const as = (userId) => ({ userId, connection: { id: `c-${userId}`, clientAddress: '127.0.0.1' } })
 const open = (userId, id = 'quiz') => meteor.call('slates.open', as(userId), { shareId: `share${id}` })
@@ -230,6 +232,7 @@ test('what is sent: by door, board, note kept back or not, answered or not, and 
   await db.projects.insertOne({ _id: 'drive', rootId: 'drive', parentId: null, ownerId: 'owner', orgId: null, name: 'Team' })
   await db.projectAccess.insertOne({ _id: 'p-cara', projectId: 'drive', kind: 'user', role: 'commenter', userId: 'cara' })
   await db.users.insertOne({ _id: 'cara', orgId: 'B', teams: [{ orgId: 'B', via: 'invite' }], isAnonymous: false, emails: [{ address: 'cara@x.example', verified: true }], profile: { firstName: 'Cara' } })
+  await keepTokens(db, program('cara'))
   for (const [n, [kind, board]] of Object.entries(kinds).entries()) {
     const id = `t${n}`, creative = record(board), start = kind.startsWith('quiz') ? 'tray' : 'side'
     await db.slates.insertOne({ ...stored(id, { creative }), projectId: 'drive' })

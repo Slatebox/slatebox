@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { meteor } from './meteor-stubs.mjs'
+import { keepTokens } from './token-rows.mjs'
 
 const { Meteor, db } = meteor
 Meteor.settings.public.baseUrl = 'https://slatebox.example'
@@ -109,11 +110,14 @@ test('brand.get, in the app and by an agent: the same three answers', async () =
   const kit = async (caller) => (await registry.run(caller, 'brand.get', {})).body
   const all = async (group) => {
     const out = []
-    for (const [name, who] of Object.entries(group)) { await world(who); for (const caller of callers(who)) out.push([`${name}, ${caller.kind}`, await kit(caller).catch((error) => ({ refused: error.code }))]) }
+    for (const [name, who] of Object.entries(group)) { await world(who); for (const caller of callers(who)) await (caller.kind === 'agent' && keepTokens(db, caller)); for (const caller of callers(who)) out.push([`${name}, ${caller.kind}`, await kit(caller).catch((error) => ({ refused: error.code }))]) }
     return out
   }
   for (const [name, body] of await all({ ...FULL, ...MANAGES })) assert.deepEqual([body.colors.length, body.logo?.url, body.style.headingFont], [1, 'https://files.example/ana/crest.png', 'Lora'], name)
-  for (const [name, body] of await all(CLASS)) assert.deepEqual([body.hasKit, body.colors.length, body.logo, body.style.headingFont, body.style.background], [true, 1, null, 'Lora', '#fdf6e3'], name)
+  // (a student account has no token that acts)
+  const answered = await all(CLASS), student = ([name]) => /^a student account.*, agent$/.test(name)
+  assert.deepEqual(answered.filter(student).map(([, body]) => body), [{ refused: 'unauthorized' }, { refused: 'unauthorized' }])
+  for (const [name, body] of answered.filter((one) => !student(one))) assert.deepEqual([body.hasKit, body.colors.length, body.logo, body.style.headingFont, body.style.background], [true, 1, null, 'Lora', '#fdf6e3'], name)
   for (const [name, body] of await all(NOBODY)) assert.deepEqual(body.refused ? [] : [body.colors, body.logo, body.style], body.refused ? [] : [[], null, null], name)
 })
 

@@ -17,6 +17,7 @@ import { ownName, ownNameQuery, resolveSlateRole, slateVisibility } from '../met
 import { openGuardedRows } from '../link-protection/guard.mjs'
 import { PERSON_FIELDS } from '../sharing/named-access.mjs'
 import { apartFrom } from '../blocks/meteor'
+import { ownTeam } from '../teams/own-team-meteor.js'
 
 export const projectArrivals = createArrivals({ arrivals: ProjectArrivals.rawCollection() })
 
@@ -34,6 +35,7 @@ async function openAlone(userId, slates) {
 }
 
 export const projectAccess = createProjectAccess({
+  ownTeam,
   arrivals: projectArrivals,
   projects: Projects.rawCollection(),
   projectAccess: ProjectAccess.rawCollection(),

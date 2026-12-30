@@ -61,6 +61,8 @@ export function createAccounts({
   // Whether this person's Pro amounts come from free Slatebox Pro for education now (metering/meteor.js
   // educatorFor): paid Pro wins, and the education plan can be off. Their links never pay.
   educator = async () => false,
+  // The person as this call may tell of them: a token of theirs, in its own team (teams/own-team.mjs).
+  seenBy = (user) => user,
   now = Date.now,
 }) {
   const selfHosted = settings.public?.env === 'selfhost'
@@ -70,7 +72,8 @@ export function createAccounts({
     const metered = meterOn() === true
     const user = await findUser(principal.userId)
     if (!user || user.isAnonymous) return null
-    const org = user.orgId ? await findOrganization(user.orgId) : null
+    const seen = seenBy(user)
+    const org = seen?.orgId ? await findOrganization(seen.orgId) : null
     const [canDraft, claims, included, allowance] = await Promise.all([
       canGenerate(user),
       org ? listClaims(user._id) : [],
@@ -85,7 +88,7 @@ export function createAccounts({
       name: displayName(user),
       email: user.emails?.[0]?.address ?? null,
       emailVerified: Boolean(user.emails?.[0]?.verified),
-      team: org ? { id: org._id, name: org.name ?? '', owner: Boolean(user.isOrgOwner), claims } : null,
+      team: org ? { id: org._id, name: org.name ?? '', owner: Boolean(seen.isOrgOwner), claims } : null,
       education: selfHosted ? null : legacyEducationWord(user.education, at),
       educator: educatorOf(user, at, metered ? teaching : true, !selfHosted),
       ai: { canDraftWorkshops: Boolean(canDraft), included: included ?? null, pro, agentAllowance: allowanceOf(allowance, at) },

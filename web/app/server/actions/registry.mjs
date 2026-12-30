@@ -8,9 +8,10 @@ import { createHash } from 'node:crypto'
 import { ActionError, problem, toActionError } from './errors.mjs'
 import { validate } from './schema.mjs'
 import { principalFromVisitor } from './principal.mjs'
-import { audit as auditRecorder, withAuditContext } from '../audit/recorder.mjs'
+import { audit as auditRecorder, auditContext, withAuditContext } from '../audit/recorder.mjs'
 import { aboutOf, workOn, workOnNothing } from '../teams/working-on.mjs'
-import { waitsForTeam } from '../teams/named-team.mjs'
+import { noTeamYet, waitsForTeam } from '../teams/named-team.mjs'
+import { NO_TEAM_ACTIONS } from '../teams/own-team.mjs'
 import { slateTarget, specProblem } from '../audit/action-specs.mjs'
 import { APPS } from '../mcp/slate-view.mjs'
 import { agentPolicyRefusal, isOutsideClient, policyProblem } from '../agent-policy/hooks.mjs'
@@ -488,17 +489,41 @@ export function createRegistry({
   function run(caller, id, rawInput = {}, options = {}) {
     // what it asks of the agent is paid for by the team of the slate or project it names (metering/paying-team.mjs)
     const { shareId, slateId, projectId } = rawInput && typeof rawInput === 'object' ? rawInput : {}
-    return withAuditContext({ principal: caller || null, actionId: id, recorded: [], pending: [] }, (context) =>
+    return withAuditContext({ principal: caller || null, actionId: id, recorded: [], pending: [], stands: null }, (context) =>
       workOn({ shareId, slateId, projectId }, () => runAction(context, caller, id, rawInput, options)))
   }
 
+  // Around everything asked for a caller outside run (the exec gate, a large body, an answer's picture): the same context, so
+  // whoever goes by the team of the call (teams/own-team.mjs) finds it there too.
+  const inCall = (caller, id, fn) => withAuditContext({ principal: caller || null, actionId: id, recorded: [], pending: [], stands: null }, fn)
+
+  // The caller as it stands now (teams/own-team.mjs standing), read again for each call: a script keeps one for its whole run.
+  async function standing(caller) {
+    const who = caller && deps.ownTeam ? await deps.ownTeam.standing(caller) : { principal: caller, account: null }
+    const context = auditContext()
+    if (context) context.principal = who.principal
+    return who
+  }
+
+  // What the call names, asked whose it is before anything of it is read: refused, or read as somebody signed out does.
+  async function ownThings({ principal, account }, action, input) {
+    if (!deps.ownTeam || !(await deps.ownTeam.named(principal, action, input, account))) return principal
+    return principalFromVisitor(null)
+  }
+
   // A token whose person has another team open does nothing until they are back in its own: said with that team's name, before
-  // anything is read or kept. It counts toward the limit like any call, so a client that keeps asking is slowed.
-  async function refuseWaiting(principal, counted = false) {
-    if (!principal.waits) return
+  // anything is read or kept. It counts toward the limit like any call, so a client that keeps asking is slowed. One made in no
+  // team, whose person is in one now, goes on with what is in no team (NO_TEAM_ACTIONS), and for the rest hears where to allow it.
+  async function refuseWaiting(principal, action, { counted = false, account = null } = {}) {
+    if (!principal.waits || (principal.waits === 'joined' && NO_TEAM_ACTIONS.has(action.id))) return
     const limit = !counted && limiter ? await limiter.take(principal, {}) : null
     if (limit && !limit.allowed) throw problem(429, 'rate_limited', 'Too many requests. Wait and retry.', { retryAfter: limit.resetSeconds })
     const connected = principal.oauth === true
+    if (principal.waits === 'joined') {
+      const orgId = account?.orgId ?? account?.teams?.find((one) => !one.disabled)?.orgId
+      const joined = orgId && deps.teamOfApps ? await deps.teamOfApps({ userId: principal.userId, orgId }).catch(() => null) : null
+      throw problem(409, 'team_switched', noTeamYet({ app: Boolean(principal.updateAccess), connected, team: joined?.name, why: joined?.why }))
+    }
     const team = deps.teamOfApps ? await deps.teamOfApps({ userId: principal.userId, orgId: principal.teamId }).catch(() => null) : null
     throw problem(409, 'team_switched', waitsForTeam({ connected, team: team?.name }))
   }
@@ -508,7 +533,7 @@ export function createRegistry({
     if (!action) throw problem(404, 'unknown_action', 'There is no such action.')
     const meta = {}
     try {
-      const principal = admit(action, caller)
+      let principal = admit(action, caller)
       refuseGated(action, principal, rawInput)
       context.principal = principal
       // Tokens and visitors are always counted; anything that reaches an outside address
@@ -520,7 +545,9 @@ export function createRegistry({
             retryAfter: meta.rateLimit.resetSeconds,
           })
       }
-      await refuseWaiting(principal, true)
+      const who = await standing(principal)
+      principal = who.principal
+      await refuseWaiting(principal, action, { counted: true, account: who.account })
       // A plain object only: a borrowed prototype would let fields arrive without being declared.
       const proto = rawInput && typeof rawInput === 'object' ? Object.getPrototypeOf(rawInput) : undefined
       if (proto !== Object.prototype && proto !== null)
@@ -549,6 +576,10 @@ export function createRegistry({
         throw problem(400, 'invalid_request', invalid.message, { details: { field: invalid.path } })
       const key = readKey(action, mode, idempotencyKey)
       // fence(slate): asked of the slate in the very save (exec/landing.mjs); no caller from outside can hand one in
+      const asked = principal
+      principal = await ownThings(who, action, input)
+      // Asked again right before each save (slate-save.js): they may have left the team, or opened another, while the call ran.
+      if (who.account) context.stands = async () => { const again = await standing(asked); await refuseWaiting(again.principal, action, { counted: true, account: again.account }) }
       const ctx = { action, deps: fence ? { ...deps, saveCore: fencedCore(deps.saveCore, fence) } : deps, mode, now, idempotencyKey: key, projectKey, teamId, inPage, resource: null,
         // the fields the caller sent themselves, without the defaults filled in above
         given: Object.keys(given).filter((name) => given[name] !== undefined),
@@ -618,6 +649,7 @@ export function createRegistry({
           : { status: action.kind === 'write' && mode !== 'save' ? 200 : action.successStatus, body: result }
       if (action.kind === 'write' && shaped.body && typeof shaped.body === 'object' && !Array.isArray(shaped.body))
         shaped.body = { ...shaped.body, mode }
+      if (who.account) shaped.body = await deps.ownTeam.keep(asked, action, shaped.body, who.account)
       if (reserved) await idempotency.complete(subject, key, action.keptAnswer ? action.keptAnswer(shaped.body) : shaped.body)
       if (action.kind === 'write' && !action.readOnly && mode === 'save') {
         await audit.flush(context)
@@ -653,54 +685,57 @@ export function createRegistry({
     if (!action) throw problem(404, 'unknown_action', 'There is no such action.')
     const principal = admit(action, caller)
     refuseGated(action, principal, input)
-    const checked = action.precheck ? action.precheck(principal, input && typeof input === 'object' ? input : {}, { deps }) : null
+    const checked = action.precheck ? inCall(principal, id, () => action.precheck(principal, input && typeof input === 'object' ? input : {}, { deps })) : null
     return checked && typeof checked.then === 'function' ? checked.then(() => principal) : principal
   }
 
   // Whether this caller has the right to what a call names (the slate, the drawing: the action's own load). Throws the
   // refusal run would throw. The exec gate asks it of a change it is about to hold, so nobody is asked to agree to a change
   // the caller may not make at all. An input run would refuse is left to run.
-  async function reaches(caller, id, rawInput = {}) {
+  const reaches = (caller, id, rawInput = {}) => inCall(caller, id, async () => {
     const action = byId.get(id)
     if (!action) return
-    if (caller) await refuseWaiting(caller)
+    const who = await standing(caller)
+    if (caller) await refuseWaiting(who.principal, action, { account: who.account })
     if (!action.load) return
-    const principal = admit(action, caller)
+    who.principal = admit(action, who.principal)
     const { mode: _ignored, ...input } = rawInput && typeof rawInput === 'object' ? rawInput : {}
     for (const [name, schema] of Object.entries(action.input.properties))
       if (input[name] === undefined && schema.default !== undefined) input[name] = schema.default
     if (validate(action.input, input, components)) return
-    await action.load(principal, input, { action, deps, mode: 'save', now, idempotencyKey: null, resource: null })
-  }
+    await action.load(await ownThings(who, action, input), input, { action, deps, mode: 'save', now, idempotencyKey: null, resource: null })
+  })
 
   // Whether this caller may send this call its input, asked before a large body is read (http.mjs): who calls, the action's
   // permission and, when the address names the slate, the right to it. run asks all of it again.
-  async function mayStart(caller, id, params = {}) {
+  const mayStart = (caller, id, params = {}) => inCall(caller, id, async () => {
     const action = byId.get(id)
     if (!action) throw problem(404, 'unknown_action', 'There is no such action.')
-    const principal = admit(action, caller)
+    const admitted = admit(action, caller)
     refuseGated(action)
-    await refuseWaiting(principal)
+    const who = await standing(admitted)
+    await refuseWaiting(who.principal, action, { account: who.account })
     if (action.load && action.mounts.http && pathParams(action.mounts.http.path).includes('shareId'))
-      await action.load(principal, { ...params }, { action, deps, mode: 'save', now, idempotencyKey: null, resource: null })
-  }
+      await action.load(await ownThings(who, action, params), { ...params }, { action, deps, mode: 'save', now, idempotencyKey: null, resource: null })
+  })
 
   // What a call would do, read without saving (the action's peek), or null when the action cannot say.
   // Runs the call's own checks (who calls, its input, loading the slate) and throws their refusal.
-  async function peek(caller, id, rawInput = {}) {
+  const peek = (caller, id, rawInput = {}) => inCall(caller, id, async () => {
     const action = byId.get(id)
     if (!action?.peek) return null
-    const principal = admit(action, caller)
-    await refuseWaiting(principal, true) // (the run that follows counts it)
-    refuseGated(action, principal, rawInput)
+    const who = await standing(admit(action, caller))
+    await refuseWaiting(who.principal, action, { counted: true, account: who.account }) // (the run that follows counts it)
+    refuseGated(action, who.principal, rawInput)
     const { mode: _ignored, ...input } = rawInput && typeof rawInput === 'object' ? rawInput : {}
     for (const [name, schema] of Object.entries(action.input.properties))
       if (input[name] === undefined && schema.default !== undefined) input[name] = schema.default
     if (validate(action.input, input, components)) return null
+    const principal = await ownThings(who, action, input)
     const ctx = { action, deps, mode: 'save', now, idempotencyKey: null, resource: null }
     if (action.load) ctx.resource = await action.load(principal, input, ctx)
     return action.peek(principal, input, ctx)
-  }
+  })
 
   // Every scope a token may need for the actions an agent can call, in the vocabulary's order:
   // what /mcp's challenge and the OAuth metadata advertise.

@@ -28,6 +28,8 @@ export const teammatePrincipal = (task, runId) => ({
   tokenName: SLATEBOX_AGENT.label,
   scopes: ['slates:read', 'slates:write'],
   runId,
+  // a token gave it: it keeps to that token's team (teams/own-team.mjs)
+  ...(task.forTeam !== undefined && { teamId: task.forTeam }),
   builtin: 'slatebox',
   // A draft task (ideas.cluster): its canvas edits are filed as suggestions for people to keep or
   // discard (canvasEdit), never saved by the agent itself.

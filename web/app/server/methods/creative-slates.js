@@ -36,6 +36,8 @@ import { checkCopies } from '../learn/check-copy-meteor.js'
 import { MAIN_BOARD, recordsGone, boardIdPattern, boardRecordId, boardSaveWrite, boardRecords, boardsCounter, boardsCounterRecordId, slateAsBoard, slateAsCreative, slateBoards } from '../../imports/api/common/slate-boards.mjs'
 import { GRANT_FIELDS, PERSON_FIELDS } from '../sharing/named-access.mjs'
 import { standingIn } from '../teams/memberships.mjs'
+import { ownTeam } from '../teams/own-team-meteor.js'
+import { actingIn } from '../teams/own-team.mjs'
 import { forgetNameShown, nameOnBoard, nameShownOnBoard } from '../roster/board-names-meteor'
 import { followReading } from '../link-protection/live-recheck-meteor'
 import { followSlate } from '../link-protection/slate-marks-meteor'
@@ -109,10 +111,18 @@ export async function presentationRights(shareId, userId, { projectKey = null, i
 // of their teams they have open.
 export async function resolvePresentationSlate(shareId, userId, includeNative = true, projectKey = null, { inPage = false, inItsTeam = false } = {}) {
   const person = userId && await Meteor.users.findOneAsync(userId, { fields: { ...PERSON_FIELDS, isMasterUser: 1 } })
-  const user = person && inItsTeam ? standingIn(person, await teamOfSlate(shareId)) : person
+  // a token's call: the person in the token's team, and nothing of another of theirs (teams/own-team.mjs)
+  const team = person ? ownTeam.runningTeam(userId) : undefined
+  const user = team !== undefined ? actingIn(person, team) : person && inItsTeam ? standingIn(person, await teamOfSlate(shareId)) : person
+  if (person && !user) return null
   const key = typeof projectKey === 'string' && projectKey.length <= 128 ? projectKey : null
   const access = await getSlatesForUser({ shareId, ...(key && { projectKey: key }) }, user, { inPage })
   if (!access?.slateBase || (!includeNative && !access.slateBase.creative) || !access.accessLevel) return null
+  if (team !== undefined) {
+    const place = await ownTeam.place(access.slateBase, userId, team, person)
+    if (place === 'public') return resolvePresentationSlate(shareId, null, includeNative, projectKey, { inPage })
+    if (place !== 'own') return null
+  }
   const canEdit = await mayEdit(user, access.accessLevel, access.slateBase, shareId, { projectKey: key, inPage })
   let canJoin = false
   if (!userId && access.accessLevel === edit) {

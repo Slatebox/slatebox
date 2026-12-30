@@ -8,6 +8,7 @@
 // Handlers read principal.userId and never Meteor.userId(). Tier 3 adds a principal from a
 // link assertion here, with no handler change.
 
+import { keptTeam } from '../teams/own-team.mjs'
 import { RESERVED_CLIENT_PREFIX, updateAccessPath } from '../oauth/core.mjs'
 
 export function principalFromUser(user, allScopes) {
@@ -82,5 +83,9 @@ export function principalFromSeat(claims) {
 }
 
 // The shape the existing operation cores take for "who is writing": a token id for receipts
-// and an account id for permissions. A session principal has no token id.
-export const tokenLike = (principal) => ({ _id: principal.tokenId, userId: principal.userId, name: principal.tokenName })
+// and an account id for permissions. A session principal has no token id. teamId: the team it keeps to (teams/own-team.mjs),
+// where it keeps to one; a token's id without it is looked up by the slate rule.
+export const tokenLike = (principal) => {
+  const team = principal.teamId === undefined ? undefined : keptTeam(principal)
+  return { _id: principal.tokenId, userId: principal.userId, name: principal.tokenName, ...(team !== undefined && { teamId: team }) }
+}

@@ -5,6 +5,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { isMemberOf, tokenTeamRefusal } from './teams/memberships.mjs'
 import { GRANT_FIELDS, PERSON_FIELDS, standingGrants } from './sharing/named-access.mjs'
 import { classroomRefusal } from '../imports/api/common/classroom.mjs'
+import { ACTING_FIELDS, accountActs, actingIn, isToken } from './teams/own-team.mjs'
 import { everyTeam } from './teams/named-team.mjs'
 import { MEANT, endedBecause } from './connections/why.mjs'
 
@@ -75,6 +76,8 @@ export function createApiTokenService({
   onEnded = () => {},
   // apart(a, b): whether two people are kept apart (server/blocks)
   apart = null,
+  // whose a slate is, for a token (teams/own-team.mjs)
+  ownTeam = null,
   now = Date.now,
   randomBytesImpl = randomBytes,
 }) {
@@ -133,13 +136,10 @@ export function createApiTokenService({
     // or whose single sign-on identity provider has removed the person.
     const account = await users.findOneAsync(
       { _id: token.userId },
-      { fields: { _id: 1, isAnonymous: 1, isDisabled: 1, 'services.sso.revokedAt': 1, orgId: 1, isOrgOwner: 1, teams: 1, classroom: 1, rosterHolder: 1 } }
+      { fields: ACTING_FIELDS }
     )
-    if (!account || account.isAnonymous || account.isDisabled || account.services?.sso?.revokedAt) return null
-    // a school roster's holder account is nobody: a token of it never acts, however it was made
-    if (account.rosterHolder) return null
-    // a student account's token (made before it was one) never acts: no API, MCP or CLI for students
-    if (classroomRefusal(account, 'apiTokens')) return null
+    // (nor for a school roster's holder account, which is nobody, or a student's: no API, MCP or CLI for students)
+    if (!accountActs(account)) return null
     // A token acts for the team it was made in, only while that is the person's current team, and
     // never once they have left it (server/teams): it never reads or writes another of their teams.
     if (tokenTeamRefusal(token, account)) return waiting && isMemberOf(account, token.orgId) ? { token, account, waits: true } : null
@@ -187,9 +187,28 @@ export function createApiTokenService({
   // Whether the token's account may read (or write) the slate, and what it may do there:
   // access {role, canEdit, isOwner, linkRole, grantKey}. A visitor (no account) reads a public
   // slate with role READ, as the bare public address gives a signed-out person.
+  // token.teamId: the team it keeps to (null: none). A slate of another team of its person is not there for it; a public one
+  // it reads as a visitor does. An id of a token without its team is looked up; no such token reads nothing.
   async function authorizeTokenForSlate(token, shareId, write = false) {
     const slate = await slates.findOneAsync({ shareId })
     if (!slate) return { slate: null, authorized: false }
+    let team = token.teamId
+    if (ownTeam && token.userId && team === undefined) {
+      if (isToken({ kind: 'agent', tokenId: token._id })) {
+        const own = await ownTeam.teamOfToken(token._id)
+        if (!own) return { slate: null, authorized: false }
+        team = own.team
+      } else team = ownTeam.runningTeam(token.userId)
+    }
+    let account
+    if (ownTeam && token.userId && team !== undefined) {
+      const found = await ownTeam.account(token.userId)
+      account = actingIn(found, team)
+      if (!account) return { slate: null, authorized: false }
+      const place = await ownTeam.place(slate, token.userId, team, found)
+      if (place === 'public' && !write) return authorizeTokenForSlate({ _id: null, userId: null }, shareId)
+      if (place !== 'own') return { slate: null, authorized: false }
+    }
     // kept apart from its owner (server/blocks): as a slate that is not there
     if (apart && token.userId && await apart(token.userId, slate.userId)) return { slate: null, authorized: false }
     const type = slateVisibility(slate)
@@ -198,8 +217,8 @@ export function createApiTokenService({
     const own = ownNameQuery(slate, token.userId ? { _id: token.userId } : null)
     const rows = [...await read({ slateId: slate._id, type }), ...ownName(own, own ? await read(own) : [])]
     // named on it: the name counts while the account is in its team (sharing/named-access.mjs), so the account is read
-    const person = token.userId && rows.some((row) => row.userId === token.userId)
-      ? await users.findOneAsync({ _id: token.userId }, { fields: { _id: 1, ...PERSON_FIELDS } }) : null
+    const person = account ?? (token.userId && rows.some((row) => row.userId === token.userId))
+      ? account ?? await users.findOneAsync({ _id: token.userId }, { fields: { _id: 1, ...PERSON_FIELDS } }) : null
     const caller = token.userId ? { ...person, _id: token.userId } : null
     const grants = standingGrants(slate, rows, caller)
     const general = grants.filter((grant) => !grant.userId)
@@ -210,7 +229,7 @@ export function createApiTokenService({
     // (on a public slate a name counts only where there is no general link row, as in the rule: methods/slate-role.mjs)
     const member = token.userId ? grants.find((grant) => grant.userId === token.userId && (grant.type === type || !general.length)) : undefined
     const projectRole = !isOwner && projectRoleOf && slate.projectId && token.userId
-      ? await projectRoleOf(slate, { _id: token.userId }) : null
+      ? await projectRoleOf(slate, account ? { _id: token.userId, orgId: account.orgId ?? null, teams: account.teams ?? null } : { _id: token.userId }) : null
     let role
     if (isOwner) role = 'EDIT'
     // A bearer token identifies an account. It does not carry an unlisted invitation: only the

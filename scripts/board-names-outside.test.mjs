@@ -8,6 +8,7 @@ import { after, beforeEach, test } from 'node:test'
 import { samplePipeline } from 'slateboxjs/workshops/rules'
 import { applyWorkshopEdits, validateWorkshop } from 'slateboxjs/workshops/model'
 import { meteor } from './meteor-stubs.mjs'
+import { keepTokens } from './token-rows.mjs'
 
 meteor.mock('sharp', { default: () => { throw new Error('sharp is not loaded in this test') } })
 meteor.mock('server/exec/meteor', { createMeteorExec: () => ({}), ensureExecCollections() {}, execLimits: () => ({}), readSlateByShareId: async () => null, audienceOf: async () => null })
@@ -89,7 +90,9 @@ const DOORS = {
   },
   'an export or an agent\'s read of a public slate': async () => {
     await open({ isPublic: true, isPrivate: false })
-    return registry.run({ kind: 'agent', userId: 'eve', tokenId: 'token', scopes: SCOPES }, 'slates.get', { shareId: SHARE, include: 'full', drawn: true })
+    const eve = { kind: 'agent', userId: 'eve', tokenId: 'token', scopes: SCOPES }
+    await keepTokens(db, eve)
+    return registry.run(eve, 'slates.get', { shareId: SHARE, include: 'full', drawn: true })
   },
   'a library version': async () => snapshotWorkshop((await stored()).creative.model.workshop),
 }

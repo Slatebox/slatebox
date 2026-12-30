@@ -159,8 +159,9 @@ test('a token\'s change (API, CLI, MCP) is asked of the slate\'s team too, once 
   }
   const no = (team) => ['policy_blocked', 6, `${team}/outsideClients`]
   assert.deepEqual(await change('bo', 'A', 'A'), no('A'))
-  assert.deepEqual(await change('bo', 'B', 'B'), no('A'))
-  assert.deepEqual(await change('bo', 'B', null), no('A'))
+  // (somebody in both teams: a token made in B, or in no team, does nothing on A's slate, and nothing is asked)
+  const elsewhere = ['other_team', 6, '']
+  assert.deepEqual(await change('bo', 'B', 'B'), elsewhere)
   assert.deepEqual(await change('cy', 'C', 'C'), no('A'))
   assert.deepEqual(await change('di', null, null), no('A'))
   assert.deepEqual(await change('bo', 'B', 'B', 'B'), no('B'), 'its own team\'s hold on every slate')
@@ -245,11 +246,11 @@ test('the same for pictures: a stranger\'s are asked by their own team\'s settin
   assert.deepEqual([...new Set(blocked)], ['A/agent'])
 })
 
-// bo, who is in A and B, with a token made in B. A lets tokens only read.
+// bo, who is in B and works on A's slates by name, with a token made in B. A lets tokens only read.
 const byB = async (id, input) => registry.run(await token('bo', 'B'), id, input, PLAN_KEY()).then(() => 'done', (e) => code(e))
-const inB = async (on = 'A') => {
+const inB = async (on = 'A', teams = ['B']) => {
   await world('off', on)
-  await db.users.updateOne({ _id: 'bo' }, { $set: { orgId: 'B' } })
+  await db.users.updateOne({ _id: 'bo' }, { $set: { orgId: 'B', teams: teams.map((orgId) => ({ orgId, via: 'invite' })) } })
   await db.projects.updateOne({ _id: 'pA' }, { $set: { rootId: 'pA', parentId: null, depth: 0, sharingRevision: 1 } })
   await db.projects.insertOne({ _id: 'pB', rootId: 'pB', parentId: null, depth: 0, orgId: 'B', ownerId: 'bo', name: 'Mine', sharingRevision: 1 })
   await db.projectAccess.insertOne({ _id: 'g1', projectId: 'pA', kind: 'user', userId: 'bo', role: 'editor', orgId: null, accessKey: null })
@@ -265,7 +266,7 @@ test('moving a slate into a team\'s project is a change there: that team is aske
 })
 
 test('a project open to the whole team counts as theirs, whichever of their teams they have open', async () => {
-  await inB()
+  await inB('A', ['A', 'B'])
   await db.projects.updateOne({ _id: 'pA' }, { $set: { members: [] } })
   await db.projectAccess.updateOne({ _id: 'g1' }, { $set: { kind: 'team', userId: null, orgId: 'A' } })
   assert.deepEqual([await deps.opensPlace({ userId: 'bo' }, { projectId: 'pA' }), await deps.opensPlace({ userId: 'cy' }, { projectId: 'pA' }), await deps.opensPlace({ userId: 'bo' }, { projectId: 'pX' })], [true, false, false])
@@ -273,10 +274,12 @@ test('a project open to the whole team counts as theirs, whichever of their team
 
 test('bringing a team\'s slate back from the trash is a change there: that team is asked too', async () => {
   for (const [on, said, there] of [['A', 'policy_blocked', 0], ['C', 'done', 1]]) {
-    await inB(on)
+    // (with A open and a token made there: it is in A's trash)
+    await inB(on, ['A', 'B'])
+    await db.users.updateOne({ _id: 'bo' }, { $set: { orgId: 'A' } })
     await db.slates.updateOne({ _id: 'sheet' }, { $set: { userId: 'bo' }, $unset: { projectId: '' } })
     await deps.trash.put({ _id: 'sheet' }, { by: 'bo' })
-    assert.equal(await byB('trash.restore', { shareId: 'sharesheet' }), said, on)
+    assert.equal(await registry.run(await token('bo', 'A'), 'trash.restore', { shareId: 'sharesheet' }, PLAN_KEY()).then(() => 'done', (e) => code(e)), said, on)
     assert.equal(await db.slates.countDocuments({ _id: 'sheet' }), there, on)
   }
   // somebody who may not restore it hears what they always heard

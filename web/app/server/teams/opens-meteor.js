@@ -8,24 +8,28 @@ import { slateOpenStores } from '../methods/slates'
 import { projectAccess } from '../projects/access-meteor'
 import { trash } from '../trash/meteor'
 import { Slates } from '../../imports/api/common/models'
+import { tokenLike } from '../actions/principal.mjs'
 import { MEMBERSHIP_FIELDS, isMemberOf } from './memberships.mjs'
+import { actingIn, keptTeam } from './own-team.mjs'
 import { workOn, workOnNothing } from './working-on.mjs'
 
-// A role in the project, whichever of their teams they have open.
-async function inProject(userId, projectId) {
+// A role in the project, whichever of their teams they have open; a token's, in its own team alone.
+async function inProject(principal, projectId) {
   const drive = await projectAccess.driveOf(projectId)
-  const user = drive && await Meteor.users.findOneAsync({ _id: userId }, { fields: MEMBERSHIP_FIELDS })
-  if (!user) return false
+  const found = drive && await Meteor.users.findOneAsync({ _id: principal.userId }, { fields: MEMBERSHIP_FIELDS })
+  const team = keptTeam(principal)
+  const user = found && actingIn(found, team)
+  if (!user || (team !== undefined && drive.orgId && drive.orgId !== team && isMemberOf(found, drive.orgId))) return false
   const as = (orgId) => projectAccess.roleFor({ ...user, orgId: orgId ?? null, teams: user.teams ?? null }, drive._id, { token: true })
-  return Boolean(await as(user.orgId) || (drive.orgId && isMemberOf(user, drive.orgId) && await as(drive.orgId)))
+  return Boolean(await as(user.orgId) || (team === undefined && drive.orgId && isMemberOf(user, drive.orgId) && await as(drive.orgId)))
 }
 
 /** For a token's call (actions/registry.mjs): place is { shareId }, { slateId } or { projectId }. A slate in the trash counts for whoever may restore it. */
 export async function opensPlace(principal, place) {
   if (!principal?.userId) return false
-  if (place.projectId) return inProject(principal.userId, place.projectId)
+  if (place.projectId) return inProject(principal, place.projectId)
   const shareId = place.shareId ?? (await Slates.findOneAsync({ _id: place.slateId }, { fields: { shareId: 1 } }))?.shareId ?? place.slateId
-  if ((await apiTokenService.authorizeTokenForSlate({ userId: principal.userId }, shareId, false)).authorized) return true
+  if ((await apiTokenService.authorizeTokenForSlate(tokenLike(principal), shareId, false)).authorized) return true
   return (await trash.lookup(principal, shareId))?.mayRestore === true
 }
 

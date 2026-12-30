@@ -121,6 +121,7 @@ import { teamFromSlate } from '../teams/from-slate-meteor'
 import { turnOnAccount } from '../teams/turn-on-account-meteor'
 import { projectAccess, slateInArchive } from '../projects/access-meteor'
 import { opensPlace } from '../teams/opens-meteor.js'
+import { ownTeam } from '../teams/own-team-meteor.js'
 import { checkPlacement } from '../projects/place.mjs'
 import { attestations, mountAttestationRoutes } from '../attestations/meteor'
 import { feedbackService } from '../feedback/meteor'
@@ -172,7 +173,8 @@ const exportFiles = createExportFiles({
   collection: ExportFiles.rawCollection(),
   parentActive: exportParentActive({ tokenActive: viewParentActive({ apiTokens: SlateApiTokens, users: Meteor.users }), users: Meteor.users }),
   canRead: exportCanRead({
-    named: async (userId, shareId) => (await apiTokenService.authorizeTokenForSlate({ _id: null, userId, name: null }, shareId, false)).authorized,
+    // by: the token that made it, which keeps to its own team still
+    named: async (userId, shareId, tokenId) => (await apiTokenService.authorizeTokenForSlate({ _id: tokenId ?? null, userId, name: null }, shareId, false)).authorized,
     edits: async (userId, address, shareId) => { const found = await resolvePresentationSlate(address, userId, true); return found?.canEdit && found.slateBase.shareId === shareId },
   }),
 })
@@ -199,6 +201,8 @@ export const deps = {
     }),
     authorizeTokenForSlate: apiTokenService.authorizeTokenForSlate,
     opensPlace,
+    // whose a thing is that a token's call names, and what it may do there (teams/own-team.mjs)
+    ownTeam,
     exportFiles,
     readSlate: createSlateReader({
       listComments: (slateId) =>
@@ -354,7 +358,10 @@ export const deps = {
         isPublic: false,
       })
     },
-    loadUser: (userId) => Meteor.users.findOneAsync(userId, { fields: { _id: 1, orgId: 1, isAnonymous: 1 } }),
+    loadUser: async (userId) => {
+      const user = ownTeam.acting(await Meteor.users.findOneAsync(userId, { fields: { _id: 1, orgId: 1, isOrgOwner: 1, teams: 1, isAnonymous: 1 } }))
+      return user && { _id: user._id, ...(user.orgId !== undefined && { orgId: user.orgId }), ...(user.isAnonymous !== undefined && { isAnonymous: user.isAnonymous }) }
+    },
     // A team's note look (its brand kit's default preset: colours and type), which an import's notes take on a slate
     // with no note to take after; undefined when the team chose none (the default look stands). Its font is named by
     // a typography setting, read as createSlate.js reads it.
@@ -435,7 +442,9 @@ export const deps = {
       if (!selector) return []
       // the same slates as My slates (server/slates-opened): none left out unless a new-slate page just opened it
       const own = scope === 'project' || scope === 'team' ? [] : withoutHidden(await hiddenIds(userId))
-      const also = [...(shut.length ? [{ _id: { $nin: shut } }] : []), ...own]
+      // (a token's list: none of another team of theirs)
+      const away = await ownTeam.leftOut(userId)
+      const also = [...(shut.length ? [{ _id: { $nin: shut } }] : []), ...own, ...(away ? [{ orgId: { $nin: away.orgIds }, projectId: { $nin: away.projectIds } }] : [])]
       const listed = also.length ? { $and: [selector, ...also] } : selector
       // Kinds asked for: the slates that match, over the whole list (server/slate-kinds). Older slates are read for theirs
       // once, some in each round; an answer is never short of slates without saying so.
@@ -533,10 +542,10 @@ export const deps = {
     // slates.live: a read-only seat in a slate's live room, the check collaborators.init runs (server/common/relay-live.mjs)
     relayLive: createRelayLive({
       stores: { ...slateOpenStores, access: SlateAccess.rawCollection(), guestViews: GuestViews.rawCollection() },
-      loadUser: (userId) => Meteor.users.findOneAsync(
+      loadUser: async (userId) => ownTeam.acting(await Meteor.users.findOneAsync(
         { _id: userId, isDisabled: { $ne: true } },
         { fields: { _id: 1, ...PERSON_FIELDS, isMasterUser: 1, isAnonymous: 1 } }
-      ),
+      )),
       settings: () => Meteor.settings,
       issued: seatIssued,
     }),
@@ -675,7 +684,7 @@ const viewer = viewerClient(Meteor.settings)
 
 // The account a picture is found for: a registered person, or the one behind a token.
 async function pictureUser({ userId }) {
-  const user = userId ? await Meteor.users.findOneAsync({ _id: userId, isDisabled: { $ne: true } }, { fields: { _id: 1, orgId: 1, isAnonymous: 1, classroom: 1, teams: 1 } }) : null
+  const user = userId ? ownTeam.acting(await Meteor.users.findOneAsync({ _id: userId, isDisabled: { $ne: true } }, { fields: { _id: 1, orgId: 1, isAnonymous: 1, classroom: 1, teams: 1 } })) : null
   if (!user || user.isAnonymous) throw await guestRefusal()
   return user
 }

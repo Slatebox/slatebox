@@ -87,7 +87,7 @@ test('a door that does not ask lets nobody in', async () => {
       const calls = readFileSync(new URL(`${root}/${file}`, at), 'utf8').match(/authenticateApiRequest\(req,[^\n]*/g) || []
       for (const call of calls) if (call.includes('waiting')) doors.push(`${root}/${file}`)
     }
-  assert.deepEqual(doors.filter((file) => !file.endsWith('api-token-core.mjs')).sort(), ['web/app/server/actions/mount.js', 'web/app/server/mcp/meteor.js', 'web/app/server/mcp/meteor.js'])
+  assert.deepEqual(doors.filter((file) => !file.endsWith('api-token-core.mjs')).sort(), ['web/app/server/actions/mount.js', 'web/app/server/mcp/meteor.js', 'web/app/server/mcp/meteor.js', 'web/app/server/mcp/meteor.js'])
   assert.match(readFileSync(new URL('web/app/server/actions/mount.js', at), 'utf8'), /if \(principal\?\.waits && principal\.firstParty\) return null/, 'the phone app signs in again')
 })
 

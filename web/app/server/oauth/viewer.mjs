@@ -20,6 +20,7 @@
 import { allowedRedirect } from './core.mjs'
 import { DIAGRAMS_ACTIONS, DIAGRAMS_REFUSAL, DIAGRAMS_RESOURCE_PATH, MOVE_ACTIONS, MOVE_RESOURCE_PATH } from './device.mjs'
 import { integrationAudiences } from './integrations.mjs'
+import { VIEWER_RESOURCE_PATH } from './viewer-path.mjs'
 
 export const VIEWER_CLIENT_ID = 'slatebox-viewer'
 export const VIEWER_NAME = 'Slatebox viewer'
@@ -32,7 +33,7 @@ export const VIEWER_REDIRECTS = Object.freeze(['com.slatebox.viewer://oauth'])
 export const VIEWER_SCOPES = Object.freeze(['slates:read', 'slates:add-photo'])
 // What a sign-in that names no scope gets: reading only. The app asks for photos by name.
 export const VIEWER_DEFAULT_SCOPES = Object.freeze(['slates:read'])
-export const VIEWER_RESOURCE_PATH = '/api/v1/viewer'
+export { VIEWER_RESOURCE_PATH }
 // What a viewer token may read on /api/v1, and its one write, and nothing else.
 export const VIEWER_READ_ACTIONS = Object.freeze(['account.get', 'slates.list', 'slates.get', 'presentations.get', 'comments.list', 'slates.live'])
 export const VIEWER_ACTIONS = Object.freeze([...VIEWER_READ_ACTIONS, 'slates.addPhoto'])

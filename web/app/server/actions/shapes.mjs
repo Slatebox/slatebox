@@ -52,7 +52,8 @@ const shapeOut = {
 async function shapePrincipal(principal, deps) {
   const user = principal.userId ? await deps.loadUser(principal.userId) : null
   if (!user || user.isAnonymous) throw problem(401, 'sign_in', 'Sign in to use shapes.')
-  return { userId: user._id, teamId: user.orgId ?? null, isAnonymous: false }
+  const away = await deps.ownTeam?.leftOut(user._id)
+  return { userId: user._id, teamId: user.orgId ?? null, isAnonymous: false, ...(away && { notTeams: away.orgIds }) }
 }
 
 const service = (deps) => {

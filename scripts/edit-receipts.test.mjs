@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { beforeEach, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { meteor } from './meteor-stubs.mjs'
+import { keepTokens } from './token-rows.mjs'
 
 meteor.mock('server/exec/meteor', { createMeteorExec: () => ({}), ensureExecCollections() {}, execLimits: () => ({}), readSlateByShareId: async () => null, audienceOf: async () => null })
 const appDir = fileURLToPath(new URL('../web/app', import.meta.url))
@@ -32,7 +33,7 @@ const SECRET = /quokka|zanzibar/i
 const DAY = 864e5
 const quiet = async (fn) => { const { log, error, warn } = console; console.log = console.error = console.warn = () => {}; try { return await fn() } finally { Object.assign(console, { log, error, warn }) } }
 const node = (id, text, x) => ({ options: { id, text, xPos: x, yPos: 0, width: 200, height: 80, vectorPath: 'rectangle' }, relationships: { associations: [] } })
-const person = (_id, more = {}) => db.users.insertOne({ _id, createdAt: new Date(0), profile: { firstName: _id }, emails: [{ address: `${_id}@example.com`, verified: true }], ...more })
+const person = async (_id, more = {}) => { await db.users.insertOne({ _id, createdAt: new Date(0), profile: { firstName: _id }, emails: [{ address: `${_id}@example.com`, verified: true }], ...more }); await keepTokens(db, agent(_id)) }
 const slate = (_id, userId, more = {}) => db.slates.insertOne({ _id, shareId: `s-${_id}`, userId, revision: 1, options: { id: _id, name: _id, isPrivate: true }, nodes: [node('kept', 'Fine', 0), node('out', 'Quokka sales in Zanzibar', 300)], ...more })
 const agent = (userId) => ({ kind: 'agent', userId, tokenId: `token-${userId}`, tokenName: 'Slatebox', builtin: 'slatebox', scopes: ['slates:read', 'slates:write', 'slates:delete'] })
 let keys = 0

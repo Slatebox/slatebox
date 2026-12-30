@@ -6,11 +6,12 @@ import { Meteor } from 'meteor/meteor'
 import { check, Match } from 'meteor/check'
 import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import CONSTANTS from '../../imports/api/common/constants'
-import { Organizations, SlateApiTokens, Slates } from '../../imports/api/common/models'
+import { Organizations, SlateApiTokens, Slates, SystemSettings } from '../../imports/api/common/models'
 import { teamsCore, teamInvitations } from './store'
 import { TeamError } from './teams-core.mjs'
 import { formerTeamOf } from './leave-traces.mjs'
 import { TEAM_MEMBERSHIPS_001, addTeamMemberships } from '../migrations/team-memberships-001.mjs'
+import { TOKEN_TEAMS_001, giveTokensTheirTeam } from '../migrations/token-teams-001.mjs'
 
 const names = CONSTANTS.methods.teams
 
@@ -76,4 +77,7 @@ Meteor.startup(async () => {
   // team-memberships-001: beside the start, never in its way; idempotent at every boot
   addTeamMemberships({ users, apiTokens: SlateApiTokens.rawCollection() })
     .catch((error) => console.error(`[${TEAM_MEMBERSHIPS_001}]`, error?.message)) // eslint-disable-line no-console
+    // token-teams-001: after it, which gives the oldest tokens the field this one reads
+    .then(() => giveTokensTheirTeam({ users, apiTokens: SlateApiTokens.rawCollection(), markers: SystemSettings.rawCollection() }))
+    .catch((error) => console.error(`[${TOKEN_TEAMS_001}]`, error?.message)) // eslint-disable-line no-console
 })

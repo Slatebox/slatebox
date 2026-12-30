@@ -5,6 +5,7 @@
 //   - A daily cap per person (on Slatebox Cloud, where each run spends that person's Pro credits):
 //     RUN_LIMITS.dailyPerPerson runs started a day, counted per UTC day.
 // Settings (settings.agents.{perPerson, instance, queued, dailyPerPerson}) may lower or raise them.
+import { AsyncLocalStorage } from 'node:async_hooks'
 
 export const RUN_LIMITS = Object.freeze({ perPerson: 2, instance: 4, queued: 100, dailyPerPerson: 50 })
 
@@ -30,7 +31,7 @@ export function createRunQueue({ perPerson = RUN_LIMITS.perPerson, instance = RU
     active.set(job.key, job.owner)
     byOwner.set(job.owner, (byOwner.get(job.owner) ?? 0) + 1)
     Promise.resolve()
-      .then(job.work)
+      .then(() => job.within(job.work))
       .catch((error) => log(error))
       .finally(() => {
         active.delete(job.key)
@@ -56,7 +57,8 @@ export function createRunQueue({ perPerson = RUN_LIMITS.perPerson, instance = RU
   function enqueue({ key, owner, work }) {
     if (active.has(key) || waiting.some((job) => job.key === key)) return 'already'
     if (waiting.length >= queued) return 'full'
-    waiting.push({ key, owner: owner || 'nobody', work })
+    // (in the context it was asked in, not in that of the run whose place it takes)
+    waiting.push({ key, owner: owner || 'nobody', work, within: AsyncLocalStorage.snapshot() })
     pump()
     return 'queued'
   }

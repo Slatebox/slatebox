@@ -56,6 +56,9 @@ export function withAuditContext(patch, fn) {
   return storage.run(next, () => fn(next))
 }
 
+/** Runs fn(context) in a context with these facts alone: work of its own, whatever call it was started from. */
+export const ownAuditContext = (facts, fn) => { const own = { ...facts }; return storage.run(own, () => fn(own)) }
+
 /** The entry with the running call's actor, door and address filled in where it names none. */
 export function completeEntry(entry, context = auditContext()) {
   const principal = context?.principal || null

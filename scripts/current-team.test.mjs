@@ -20,6 +20,7 @@ const PLACES = [
       'teams/memberships.mjs': 'membershipsOf joinUpdate unlistedCurrent pointerMatch nextCurrent leaveUpdate membershipDisabledUpdate',
       'teams/teams-core.mjs': 'mine switchTo accept leave',
       'migrations/team-memberships-001.mjs': 'addTeamMemberships',
+      'migrations/token-teams-001.mjs': 'giveTokensTheirTeam',
       'methods/organizations.js': 'createTeamFor createOrganization',
       'common/accounts.js': 'onCreateUser',
     },
@@ -71,8 +72,9 @@ const PLACES = [
       'web/app/imports/api/common/architecture-public.mjs': 'viewerBarAnswer',
       'attestations/core.mjs': 'mayHaveAllFiles attest',
       'design/team-logo.mjs': 'made teamOf', // (its method gives it one, checked; a slate in no team goes with its owner's, which can only say no)
-      'api-token-core.mjs': 'authenticateApiRequest',
+      'api-token-core.mjs': 'authorizeTokenForSlate',
       'teams/invited-rows.mjs': 'isMember rows which',
+      'teams/own-team.mjs': 'standing',
       'teams/memberships.mjs': 'tokenTeamRefusal',
       'join-requests/core.mjs': 'joinState decide',
       'join-requests/meteor.js': 'isManager admit',
@@ -117,7 +119,8 @@ const PLACES = [
   {
     why: 'It shows the team they are in now, or what is that team\'s, and changes nothing.',
     at: {
-      'actions/registry.mjs': 'runAction', // (the words a refused token is answered with)
+      'actions/registry.mjs': 'refuseWaiting runAction', // (the words a refused token is answered with)
+      'agents/meteor.js': 'admit', // (the same, for a task a token gave)
       'web/app/imports/api/common/offline-slates.mjs': 'teamlessGuest',
       'web/app/imports/api/common/signin-methods.mjs': 'emptyMistakeAccount',
       'actions/brand.mjs': 'kitFor',

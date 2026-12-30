@@ -101,14 +101,21 @@ const countingFirstSlate = (core) => ({
   },
 })
 
-export const slateSaveCore = countingFirstSlate(createSlateSaveCore({
+// Whether whoever asked may still act is asked once more right before a slate is written (actions/registry.mjs stands).
+const stillStanding = (core) => ({
+  ...core,
+  async save(request) { await auditContext()?.stands?.(); return core.save(request) },
+  async create(request) { await auditContext()?.stands?.(); return core.create(request) },
+})
+
+export const slateSaveCore = stillStanding(countingFirstSlate(createSlateSaveCore({
   slates: Slates.rawCollection(),
   events: SlateEvents.rawCollection(),
   onEventError: (error, row) => console.error('slate event not logged', row.slateId, row.revision, error.message),
   onWrite: logSlateWrite,
   // a deleted photo note's file: removed after the grace period, when nothing names it (upload-removal.mjs)
   onReleased: (keys) => releaseUploads(keys),
-}))
+})))
 
 Meteor.startup(async () => {
   await SlateEvents.rawCollection().createIndex({ slateId: 1, revision: 1 }, { unique: true })
@@ -122,7 +129,7 @@ Meteor.startup(async () => {
 // save answered about 100 ms before its watchers had the change. A write inside a caller's
 // transaction stays raw (Meteor's methods take no session). scripts/slate-save-fence.live.test.mjs
 const raw = Slates.rawCollection()
-export const fencedSlateSaveCore = countingFirstSlate(createSlateSaveCore({
+export const fencedSlateSaveCore = stillStanding(countingFirstSlate(createSlateSaveCore({
   slates: {
     findOne: (filter, options) => raw.findOne(filter, options),
     async updateOne(filter, update, options) {
@@ -139,4 +146,4 @@ export const fencedSlateSaveCore = countingFirstSlate(createSlateSaveCore({
   onWrite: logSlateWrite,
   // a deleted photo note's file: removed after the grace period, when nothing names it (upload-removal.mjs)
   onReleased: (keys) => releaseUploads(keys),
-}))
+})))

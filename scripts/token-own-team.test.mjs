@@ -25,16 +25,17 @@ const ELSEWHERE = [['in team A', 'A'], ['in no team', null], ['before tokens kep
 const itself = { kind: 'agent', userId: 'dee', tokenId: 'chat:app', tokenName: 'Ask Slatebox (your click)', scopes: [...API_TOKEN_SCOPES] }
 const ALLOWED = [['the page', page], ['a token made in team B', token('B')], ['Slatebox itself, for its person', itself]]
 
-// Dee is an admin of A (her current team) and of B; what the calls are about is Bo's, in B
-async function world() {
+// Dee is an admin of A and of B, and has one of them open; what the calls are about is Bo's, in B. orgId: her token's team.
+async function world({ open = 'A', orgId } = {}) {
   meteor.resetDb()
   const admin = CONSTANTS.claims.admin._id
   const team = (orgId) => ({ orgId, owner: false, via: 'invite' })
   await db.organizations.insertMany([{ _id: 'A', name: 'A' }, { _id: 'B', name: 'B' }])
   await db.users.insertMany([
-    { _id: 'dee', orgId: 'A', teams: [team('A'), team('B')], profile: { firstName: 'Dee' }, emails: [{ address: 'dee@example.com', verified: true }] },
+    { _id: 'dee', orgId: open, teams: [team('A'), team('B')], profile: { firstName: 'Dee' }, emails: [{ address: 'dee@example.com', verified: true }] },
     { _id: 'bo', orgId: 'B', teams: [team('B')], profile: { firstName: 'Bo' }, emails: [{ address: 'bo@example.com', verified: true }] },
   ])
+  await db.slateApiTokens.insertOne({ _id: 'tok', userId: 'dee', name: 'App', scopes: [...API_TOKEN_SCOPES], revokedAt: null, ...(orgId !== undefined && { orgId }) })
   await db.permissions.insertMany([{ _id: 'p1', userId: 'dee', orgId: 'A', claimId: admin }, { _id: 'p2', userId: 'dee', orgId: 'B', claimId: admin }])
   await db.learnCertificates.insertOne({
     _id: CERTIFICATE, kind: 'certificate', orgId: 'B', learner: { userId: 'bo', name: 'Bo' }, course: { projectId: 'courseOfB', title: 'Course of B', version: 1 },
@@ -53,11 +54,11 @@ const run = (principal, id, input) => registry.run(principal, id, input, { confi
 
 const CALLS = [
   {
-    id: 'learn.revokeCertificate', input: { certificateId: CERTIFICATE, reason: 'Issued in error.' }, refusal: { status: 403, code: 'forbidden' },
+    id: 'learn.revokeCertificate', input: { certificateId: CERTIFICATE, reason: 'Issued in error.' }, refusal: { status: 404 },
     done: async () => Boolean((await db.learnCertificates.findOne({ _id: CERTIFICATE })).revokedAt),
   },
   {
-    id: 'library.submit', input: { kind: 'slate', shareId: 'slateOfB', title: 'Plan of team B', summary: 'How team B plans its week', category: 'plan' }, refusal: { status: 403, code: 'owner_required' },
+    id: 'library.submit', input: { kind: 'slate', shareId: 'slateOfB', title: 'Plan of team B', summary: 'How team B plans its week', category: 'plan' }, refusal: { status: 404 },
     done: async () => (await db.libraryItems.countDocuments({ sourceShareId: 'slateOfB' })) > 0,
   },
   {
@@ -69,14 +70,15 @@ const CALLS = [
 for (const { id, input, refusal, done } of CALLS) {
   test(`${id}: a token made elsewhere is refused and nothing changes`, async () => {
     for (const [made, orgId] of ELSEWHERE) {
-      await world()
-      await assert.rejects(run(token(orgId), id, input), refusal, `a token made ${made}`)
+      await world({ orgId })
+      await assert.rejects(run(token(orgId), id, input), orgId ? refusal : { status: 409, code: 'team_switched' }, `a token made ${made}`)
       assert.equal(await done(), false, `a token made ${made}: nothing written`)
     }
   })
   test(`${id}: the page, a token made in that team and Slatebox itself do it`, async () => {
     for (const [who, principal] of ALLOWED) {
-      await world()
+      // (a token works while its own team is open; the page and Slatebox itself name the team)
+      await world({ open: principal.teamId ?? 'A', orgId: principal.teamId })
       await run(principal, id, input)
       assert.equal(await done(), true, who)
     }

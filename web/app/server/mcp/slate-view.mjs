@@ -584,8 +584,8 @@ const viewHeaders = (res) => {
 }
 
 /**
- * The route's handler. views: createSlateViews(...). readSlate(userId, shareId) -> the saved slate
- * when that account may read it now, else null (the read check every token read takes).
+ * The route's handler. views: createSlateViews(...). readSlate(userId, shareId, tokenId) -> the saved slate
+ * when that account's token may read it now, in its own team, else null (the read check every token read takes).
  * draw(slate) -> the picture (slateViewModel of the slate as the canvas draws it).
  */
 export function createViewHandler({ views, readSlate, draw = slateViewModel, minIntervalMs = VIEW_MIN_INTERVAL_MS }) {
@@ -612,7 +612,7 @@ export function createViewHandler({ views, readSlate, draw = slateViewModel, min
     if (!allowed) return refuse(res, 429, 'rate_limited', 'Too many refreshes.', { 'Retry-After': '2' })
     let slate = null
     try {
-      slate = await readSlate(grant.userId, grant.shareId)
+      slate = await readSlate(grant.userId, grant.shareId, grant.tokenId)
     } catch {}
     if (!slate) return refuse(res, 404, 'not_found', 'Slate not found or unavailable.')
     return res.status(200).json({

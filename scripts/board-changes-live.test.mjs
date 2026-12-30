@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { after, beforeEach, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { meteor } from './meteor-stubs.mjs'
+import { keepTokens } from './token-rows.mjs'
 meteor.mock('server/exec/meteor', { createMeteorExec: () => ({}), ensureExecCollections() {}, execLimits: () => ({}), readSlateByShareId: async () => null, audienceOf: async () => null })
 meteor.mock('server/common/rawMongoSearch', { default: async (collection, query, op) => { const rows = await collection.rawCollection().find(query).toArray(); return op === 'count' ? rows.length : rows } })
 meteor.db.slateEvents.aggregate = () => ({ toArray: async () => [] })
@@ -41,6 +42,7 @@ beforeEach(async () => {
   await db.users.insertMany([person('owner', 'A'), person('tom', 'A'), person('sue', 'B'), { _id: 'gus', isAnonymous: true, profile: {} },
     person('lea', 'B', { teams: [{ orgId: 'B', via: 'invite' }, { orgId: 'A', role: 'student', via: 'roster' }] })])
   await db.slates.insertMany([slate('board'), slate('mine', { userId: 'lea', orgId: 'B' })])
+  await keepTokens(db, program('tom'), program('sue'))
 })
 
 test('a card moved on the page is in the history a teammate and their agent read; nobody else is told of one', async () => {

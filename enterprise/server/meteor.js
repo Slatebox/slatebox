@@ -20,6 +20,7 @@ import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import { Mongo } from 'meteor/mongo'
 import { Accounts } from 'meteor/accounts-base'
 import { createAppRegistry } from '/server/actions/index.mjs'
+import { tokenLike } from '/server/actions/principal.mjs'
 import { deps, idempotency, limiter, quota } from '/server/actions/mount'
 import { deckGivenOut, publishedDeckOf } from '/server/methods/presentations'
 import { deckSlateFields } from '/server/oembed/meteor'
@@ -179,7 +180,7 @@ async function forUser(shareId, userId) {
 // account's own rights, never an unlisted link's.
 async function forToken(principal, shareId) {
   if (typeof shareId !== 'string') return null
-  const [read, write] = await Promise.all([deps.authorizeTokenForSlate(principal, shareId, false), deps.authorizeTokenForSlate(principal, shareId, true)])
+  const [read, write] = await Promise.all([deps.authorizeTokenForSlate(tokenLike(principal), shareId, false), deps.authorizeTokenForSlate(tokenLike(principal), shareId, true)])
   if (!read?.slate) return null
   return { slate: read.slate, canRead: Boolean(read.authorized), canEdit: Boolean(write.authorized) && drawable(read.slate) }
 }

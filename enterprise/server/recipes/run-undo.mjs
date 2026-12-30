@@ -13,6 +13,7 @@
 // the recipe), unless somebody chose otherwise there (mayUndoFor), after its person agreed (peek: the exec gate's
 // confirmation_required). The run and the slate's history say which agent did it, and for whom.
 import { createHash } from 'node:crypto'
+import { tokenLike } from '/server/actions/principal.mjs'
 import { confirmWords } from '../../common/recipes/undo-words.mjs'
 
 export const CANT_UNDO = 'This run can’t be undone here. On the slate, the recipe’s Activity takes back its updates one by one.'
@@ -41,7 +42,7 @@ export function slateForUndo({ read, deps, roleFor, mayUndoFor }) {
     const found = await read(slateId)
     if (!found) return null
     const { shareId, name, slate } = found
-    const { slate: row, authorized, access } = await deps.authorizeTokenForSlate({ userId: principal.userId }, shareId, true)
+    const { slate: row, authorized, access } = await deps.authorizeTokenForSlate(tokenLike(principal), shareId, true)
     const agent = principal.kind === 'agent'
     let canEdit = Boolean(agent ? authorized : (await deps.resolveSlateForUser(shareId, principal.userId))?.canEdit)
     if (canEdit && !access?.isOwner && !access?.grantKey && access?.linkRole === 'EDIT') canEdit = ['editor', 'manager', 'owner'].includes(row?.projectId ? await roleFor(principal.userId, row.projectId) : null)

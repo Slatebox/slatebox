@@ -141,12 +141,13 @@ export function createExportFiles({
 }
 
 /**
- * canRead for createExportFiles. named: whether the account itself may read the slate (a token's rule: no link counts).
+ * canRead for createExportFiles. named: whether the account itself may read the slate (a token's rule: no link counts), or
+ * the token that made the file, which keeps to its team whichever its person has open.
  * edits: whether the person may still edit it by the address they came by; asked only of a file made for them that way
  * (loadSlateForFile), so a link that is off, or only views now, ends the download too.
  */
 export const exportCanRead = ({ named, edits }) => async (userId, shareId, { tokenId = null, cameBy = null } = {}) =>
-  Boolean(await named(userId, shareId)) || Boolean(!tokenId && cameBy && (await edits(userId, cameBy, shareId)))
+  Boolean(await named(userId, shareId, tokenId)) || Boolean(!tokenId && cameBy && (await edits(userId, cameBy, shareId)))
 
 /**
  * parentActive for createExportFiles: a token's file needs its token standing (viewParentActive);

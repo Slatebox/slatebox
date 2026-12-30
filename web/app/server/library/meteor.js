@@ -41,6 +41,7 @@ import { emailLogoUrl } from '../email/setup'
 import { firstNameOf } from '../email/templates.mjs'
 import { nudgingEvents } from '../seo/meteor'
 import { classCopyMark } from '../classroom/outside-search-meteor.js'
+import { ownTeam } from '../teams/own-team-meteor.js'
 import { departedHolds } from '../roster/departed-meteor.js'
 import { shownName } from '../../imports/api/common/person-name.mjs'
 
@@ -56,7 +57,7 @@ export const isLibraryReviewer = async (userId) =>
 
 // The name shown as an item's author: the account's own name, never its email address.
 async function loadUser(userId) {
-  const user = userId && (await Meteor.users.findOneAsync(userId, { fields: { _id: 1, orgId: 1, isAnonymous: 1, classroom: 1, 'profile.firstName': 1, 'profile.lastName': 1, 'firstTouch.probe': 1, 'emails.address': 1, 'emails.verified': 1, 'services.google.id': 1, 'services.github.id': 1, 'services.microsoft.id': 1 } }))
+  const user = userId && ownTeam.acting(await Meteor.users.findOneAsync(userId, { fields: { _id: 1, teams: 1, orgId: 1, isAnonymous: 1, classroom: 1, 'profile.firstName': 1, 'profile.lastName': 1, 'firstTouch.probe': 1, 'emails.address': 1, 'emails.verified': 1, 'services.google.id': 1, 'services.github.id': 1, 'services.microsoft.id': 1 } }))
   if (!user) return null
   const name = user.isAnonymous ? '' : shownName(user)
   // probe: one of our own test accounts (growth.mjs: marked at first touch, or a made-up .invalid address), whose items

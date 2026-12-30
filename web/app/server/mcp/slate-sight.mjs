@@ -11,6 +11,7 @@ import { slatePicture } from '../common/slate-picture.mjs'
 import { slateSvg } from '../common/slate-export-svg.mjs'
 import { renderSvgToPng } from '../common/render-svg.mjs'
 import { slateForFile } from '../actions/slate-view.mjs'
+import { withAuditContext } from '../audit/recorder.mjs'
 import { SCREENS, sightAdvice, sightOf } from '../common/slate-sight.mjs'
 import { slateLinksIn } from '../actions/agent-surface.mjs'
 import { DRAWING_ADVICE } from '../actions/client-render.mjs'
@@ -71,7 +72,11 @@ export function sightWanted(output, { origin = null } = {}) {
  */
 export const readerOf = (deps) => async (principal, shareId) => {
   if (principal?.kind !== 'agent' || !principal.scopes?.includes('slates:read')) return null
-  const slate = await loadSlate(false)(principal, { shareId }, { deps }).catch(() => null)
+  // (after the call: in the caller's own context again, and as it stands now, teams/own-team.mjs)
+  const slate = await withAuditContext({ principal }, async (context) => {
+    if (deps.ownTeam) context.principal = (await deps.ownTeam.standing(principal)).principal
+    return loadSlate(false)(context.principal, { shareId }, { deps })
+  }).catch(() => null)
   if (!slate || !deps.suggestions || !deps.presence?.identify) return slate
   const { agentId } = await deps.presence.identify(principal, slate)
   return withOwnGhosts(slate, (await deps.suggestions.list(slate._id)).filter((action) => action.agentId === agentId))

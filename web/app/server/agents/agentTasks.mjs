@@ -14,6 +14,8 @@ import { problem } from '../actions/errors.mjs'
 import { keptText } from '../../imports/api/common/kept-text.mjs'
 import { isConnectionId } from '../connections/connection-id.mjs'
 import { forgetsOnEnd } from '../connections/why.mjs'
+import { auditContext } from '../audit/recorder.mjs'
+import { keptTeam } from '../teams/own-team.mjs'
 
 export const TASK_LIMITS = Object.freeze({
   openPerSlate: 20,
@@ -60,6 +62,9 @@ export function publicTask(doc, { callerKey = null, now = Date.now() } = {}) {
     updatedAt: new Date(doc.updatedAt).toISOString(),
   }
 }
+
+// The team the Slatebox agent keeps to for whoever gives it a task: a token's own (null: none); undefined for a person.
+const teamFor = (userId) => { const by = auditContext()?.principal; return by?.userId === userId ? keptTeam(by) : undefined }
 
 // What the log says when somebody pressed a button and wrote nothing.
 const BUTTONS = /^(Approved|Canceled|Handed to (the Slatebox agent|any agent))$/
@@ -116,6 +121,7 @@ export function createAgentTasks({ collection, now = Date.now, newId }) {
     if (open.length >= TASK_LIMITS.openPerSlate)
       throw problem(429, 'task_limit', `A slate has at most ${TASK_LIMITS.openPerSlate} open agent tasks. Finish or cancel one first.`)
     const at = new Date(now())
+    const forTeam = teamFor(by.userId)
     const doc = {
       _id: newId(),
       slateId: slate._id,
@@ -125,6 +131,8 @@ export function createAgentTasks({ collection, now = Date.now, newId }) {
       assignee,
       // Whose rights the Slatebox agent works with: the person who last assigned it the task.
       assignedBy: by.userId,
+      // given by a token: the team it keeps to, which the Slatebox agent keeps to for it (teams/own-team.mjs)
+      ...(forTeam !== undefined && { forTeam }),
       askedBy: { userId: by.userId, label: by.label, ...through(by) },
       nodeId: typeof nodeId === 'string' ? nodeId.slice(0, 64) : null,
       commentId: typeof commentId === 'string' ? commentId.slice(0, 64) : null,
@@ -227,10 +235,12 @@ export function createAgentTasks({ collection, now = Date.now, newId }) {
       throw problem(409, 'not_claimed', leaseLive(doc) ? `${holder(doc, actor)} is on this task.` : 'Claim the task before handing it on.')
     const said = cleanTaskText(text)
     const where = to === 'slatebox' ? 'the Slatebox agent' : 'any agent'
+    const forTeam = teamFor(actor.userId)
     return change(
       doc,
-      { status: 'submitted', assignee: to, claim: null, assignedBy: actor.userId },
-      entry(actor, 'handoff', said ? `Handed to ${where}: ${said}` : `Handed to ${where}`)
+      { status: 'submitted', assignee: to, claim: null, assignedBy: actor.userId, ...(forTeam !== undefined && { forTeam }) },
+      entry(actor, 'handoff', said ? `Handed to ${where}: ${said}` : `Handed to ${where}`),
+      ...(forTeam === undefined && doc.forTeam !== undefined ? [{ forTeam: '' }] : [])
     )
   }
 
@@ -264,7 +274,8 @@ export function createAgentTasks({ collection, now = Date.now, newId }) {
       doc,
       { status: 'working', claim: { key: SLATEBOX_AGENT.key, label: SLATEBOX_AGENT.label, until }, assignedBy: person.userId },
       entry(person, 'approved', 'Approved'),
-      { waiting: '', held: '' }
+      // (approved by somebody else than who asked: it goes on as theirs)
+      { waiting: '', held: '', ...(doc.forTeam !== undefined && person.userId !== doc.assignedBy && { forTeam: '' }) }
     )
     let held = null
     try {
