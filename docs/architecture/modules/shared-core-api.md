@@ -31,13 +31,15 @@ flowchart LR
   ga_3fwwhmsioep6 -->|"calls"| ga_eni2ufey5367
   ga_3fwwhmsioep6 <-->|"uses / reads and writes"| ga_v5gfdhxb2536
   ga_7h4fjqhj3iar -->|"reads and writes"| ga_3fwwhmsioep6
-  ga_7h4fjqhj3iar -->|"uses"| ga_jkze4jqa2tpw
   ga_aqk2cblek6h7 -->|"calls"| ga_eni2ufey5367
   ga_jkze4jqa2tpw -->|"reads and writes"| ga_3fwwhmsioep6
-  ga_pi2hxyhbgjvx -->|"reads and writes"| ga_3fwwhmsioep6
   ga_ryyxnabx4mf4 -->|"uses"| ga_v5gfdhxb2536
   ga_v5gfdhxb2536 <-->|"uses"| ga_pi2hxyhbgjvx
   ga_wuofetxwzrc3 -->|"calls"| ga_eni2ufey5367
+  ga_ynldwzq756nw -->|"calls"| ga_eni2ufey5367
+  ga_zh52536vlupn -->|"uses"| ga_3b3c352hunsm
+  ga_zh52536vlupn -->|"calls"| ga_eni2ufey5367
+  ga_zh52536vlupn -->|"uses"| ga_ynldwzq756nw
 ```
 
 As of Slatebox/slatebox @ aac3fe0.
