@@ -113,3 +113,10 @@ condition = "AND"
 paths = ['''(^|/)scripts/own-key-save\.test\.mjs$''']
 regexTarget = "secret"
 regexes = ['''^Correct-Horse-Battery-Staple-2026$''', '''^Summer-2026-in-Lisbon$''', '''^sk-proj-Zk3_9f-Qp7LmT2xVb8Ns$''']
+
+[[allowlists]]
+description = "Not a secret: the SHA-256 of four published presentation packages of slatebox.com, kept so a package is known by its content (web/app/imports/api/common/library-decks/brief-boards.mjs)."
+condition = "AND"
+paths = ['''(^|/)web/app/imports/api/common/library-decks/brief-boards\.mjs$''']
+regexTarget = "secret"
+regexes = ['''^[0-9a-f]{64}$''']
