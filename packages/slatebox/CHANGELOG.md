@@ -13,8 +13,18 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.9.31] - 2026-12-30
+
+### Highlights
+
 - New installs get Slatebox 2.92.0 (`ghcr.io/slatebox/slatebox@sha256:80f0b90b…`, built and signed by GitHub from the
   v2.92.0 tag), in place of 2.87.3.
+
+### Fixed
+
+- **team-move:** a moved person's place goes only to a confirmed address ([09ccf389](https://github.com/Slatebox/slatebox/commit/09ccf3896083209d9b3078a7389ccfe84dae2cd9))
+- **slatebox:** the installer knows the setting for link tools ([a3ed893e](https://github.com/Slatebox/slatebox/commit/a3ed893e3a498cbf88541345cf5c851b6175f2e1))
+- **slatebox:** install the signed 2.92.0 image ([28fc3345](https://github.com/Slatebox/slatebox/commit/28fc334557bee4b9764d9a679b44620e942571ac))
 
 ## [0.9.30] - 2026-12-28
 
@@ -1177,7 +1187,8 @@ First release of `npx slatebox`. Installs the self-host image 0.1.0, pinned by d
 
 _Not tagged:_ `0.0.0-stage` (2026-11-24) only reserved the package name on npm.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox%400.9.30...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox%400.9.31...HEAD
+[0.9.31]: https://github.com/Slatebox/slatebox/compare/slatebox%400.9.30...slatebox%400.9.31
 [0.9.30]: https://github.com/Slatebox/slatebox/compare/slatebox%400.9.29...slatebox%400.9.30
 [0.9.29]: https://github.com/Slatebox/slatebox/compare/slatebox%400.9.28...slatebox%400.9.29
 [0.9.28]: https://github.com/Slatebox/slatebox/compare/slatebox%400.9.27...slatebox%400.9.28
