@@ -33,6 +33,7 @@ import {
   resolvePresentationFrameNodeIds,
 } from './presentationRuntime.mjs'
 import { coversOver, rectOn, footOver } from './stageCovers.mjs'
+import { keepApart } from './barAndMark.mjs'
 import { cameraTransform, cutByScreen, fitFrame, inSvgPixels, layoutNotes, overviewBox, STYLE_ART, STYLE_WORN, unionFrame, wholeSlateFrame, WORN_OVERVIEW } from './presentationFraming.mjs'
 import { clearFrame, isPhoneScreen, repeatsStep } from './presentationCamera.mjs'
 import { SWIPE_HELD, isOverviewAt, startView, stepOf, swipeMove, viewAfter } from './presentationSteps.mjs'
@@ -47,7 +48,7 @@ import { frameLinkProps, inFrame } from '../../../api/common/made-with.mjs'
 import { boardDress } from './presentationPlan.mjs'
 import { DRAWING_LEFT_OUT, slateDrawingOf } from './slateDrawing.mjs'
 import { contrast } from '../../common/canvasTheme.mjs'
-import { CAPTION_BY_CLOSE, LOGO, NARROW_BAR, ONE_ROW, PHONE_QUERY, barGlass, besidePanelSx, captionPlaceSx, phoneBarSx } from './presenterBar.mjs'
+import { CAPTION_BY_CLOSE, LOGO, NAME_GIVES_WAY, NARROW_BAR, ONE_ROW, PHONE_QUERY, barGlass, besidePanelSx, captionPlaceSx, phoneBarSx } from './presenterBar.mjs'
 import { layoutBoxes, litWithGround, slateNoteBoxes } from './presentationDim.mjs'
 import { plainColor } from '../../../api/common/svg-values.mjs'
 import { solidsHere } from '../../../api/common/solids/flag.mjs'
@@ -210,18 +211,20 @@ const BasePresent = forwardRef(
         return null
       }
     }, [liveDeck, slateJSON])
+    // The bar and the Made with Slatebox mark first stand clear of each other (barAndMark.mjs).
     // What of the page's lies over the live stage (stageCovers.mjs): no words of the slate stay half under it.
     const lookOver = useRef(() => {})
-    lookOver.current = () => { if (isLive && !asked?.stage) { const now = coversOver(containerRef.current); setCovering((was) => (JSON.stringify(was) === JSON.stringify(now) ? was : now)) } }
+    lookOver.current = () => { keepApart(containerRef.current, controlsRef.current); if (isLive && !asked?.stage) { const now = coversOver(containerRef.current); setCovering((was) => (JSON.stringify(was) === JSON.stringify(now) ? was : now)) } }
     useLayoutEffect(() => { lookOver.current() })
     useEffect(() => {
-      if (!isLive) return undefined
-      const look = () => lookOver.current()
-      const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(look)
-      for (const el of [containerRef.current, controlsRef.current]) if (el) observer?.observe(el)
-      // (the badge stands beside the stage, and comes and goes by itself)
-      const beside = typeof MutationObserver === 'undefined' ? null : new MutationObserver(look)
-      if (containerRef.current?.parentElement) beside?.observe(containerRef.current.parentElement, { childList: true })
+      const page = containerRef.current?.parentElement
+      const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => lookOver.current())
+      // (the badge stands beside the stage, and comes and goes by itself; so does what a page puts in the bar)
+      const watch = () => { for (const el of [containerRef.current, controlsRef.current, ...(page?.querySelectorAll(':scope > [data-made-with-chip]') ?? [])]) if (el) observer?.observe(el) }
+      const beside = typeof MutationObserver === 'undefined' ? null : new MutationObserver(() => { watch(); lookOver.current() })
+      watch()
+      if (page) beside?.observe(page, { childList: true })
+      if (controlsRef.current) beside?.observe(controlsRef.current, { childList: true, subtree: true })
       return () => { observer?.disconnect(); beside?.disconnect() }
     }, [isLive, showControls])
     const covers = useMemo(() => ({ all: asked?.stage ? [] : covering ?? [], steps: (captioned && wordsAt) || [] }), [covering, wordsAt, captioned, Boolean(asked?.stage)])
@@ -1028,7 +1031,8 @@ const BasePresent = forwardRef(
               right: 0,
               margin: '0 auto',
               width: 'fit-content',
-              maxWidth: '100%',
+              // (no wider than the Made with Slatebox mark leaves it: barAndMark.mjs)
+              maxWidth: 'min(100%, var(--sb-bar-most, 100%))',
               boxSizing: 'border-box',
               zIndex: 10,
               display: 'flex',
@@ -1052,8 +1056,9 @@ const BasePresent = forwardRef(
               // A styled deck is full bleed: its controls are one small floating pill.
               ...(chrome && {
                 bottom: { xs: 10, sm: 16 }, py: 0.5, pl: 0.75, pr: 0.75, gap: 0.5, flexWrap: 'nowrap', borderRadius: '999px',
-                maxWidth: 'calc(100% - 20px)', boxShadow: 'none', '& .MuiIconButton-root': { color: barInk, p: 1 },
+                maxWidth: 'min(calc(100% - 20px), var(--sb-bar-most, 100%))', boxShadow: 'none', '& .MuiIconButton-root': { color: barInk, p: 1 },
               }),
+              ...(roomy && NAME_GIVES_WAY),
               // The presenter's tools stand in one row wherever there is room for them: a long name ends in dots.
               ...(renderCustomControls && !chrome && ONE_ROW),
               // (under the stage, never over it, while scenes are edited)

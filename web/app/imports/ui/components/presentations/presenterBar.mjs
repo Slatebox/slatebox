@@ -30,6 +30,8 @@ export const ONE_ROW = Object.freeze({
   '@media (min-width: 700px) and (max-width: 899.95px)': { '&:has(> [class*="sb-presentation-plan"])': { flexWrap: 'wrap' } },
   [TWO_ROWS]: { '& [data-present-3d]': { position: 'static', order: 99, flexBasis: '100%' } },
 })
+/** The published player's bar is one row where it shows the title (from 900px on): the title gives way, never a button. */
+export const NAME_GIVES_WAY = Object.freeze({ '@media (min-width: 900px)': { flexWrap: 'nowrap', '& > *:not(.sb-presentation-name)': { flexShrink: 0 } } })
 /** Where the bar of a presentation that plays its drawing has room for Publish, and for its versions, settings and sharing too. */
 export const ROOM_PUBLISH = '(min-width: 1000px)'
 export const ROOM_VERSIONS = '(min-width: 1360px)'

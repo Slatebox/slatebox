@@ -363,7 +363,7 @@ export default function PresentPublishedSlate({ slateShareId, surfaceId = 'prese
       {!(drawn && published) && !stageFailed && <PlayLoading label={loadingLabel} bg={PLAY_BG} ink={PLAY_INK} fixed={false} zIndex={12} />}
       {/* "Made with Slatebox" (made-with.mjs): a published presentation is shared with whoever opens it. */}
       {!own && <MadeWithSlatebox surface={curPresentation.isEmbedded ? 'embed' : 'present'} show={Boolean(published) && (askShown || onePage)}
-        placement={curPresentation.isEmbedded ? 'bottom-right' : 'present'} at={phone && !curPresentation.isEmbedded ? { right: 8, bottom: onePage ? 12 : 84 } : null}
+        placement={curPresentation.isEmbedded ? 'bottom-right' : 'present'} at={phone && !curPresentation.isEmbedded ? { right: 8, bottom: `var(--sb-mark-foot, ${onePage ? 12 : 84}px)` } : null}
         tone="dark" zIndex={11} report={report} copyTo={copyTo} copyLabel={copyLabel} one={phone || (oneAsk && Boolean(copyTo) && 'small')} />}
       {asked.view}
       <BasePresent

@@ -48,10 +48,10 @@ export function useMadeWithEnabled() {
 // Where the mark sits: a corner of its surface ('absolute' inside a positioned parent), or 'inline' in a page's flow.
 const CORNERS = {
   'bottom-left': { left: { xs: 8, sm: 12 }, bottom: { xs: 8, sm: 12 } },
-  'bottom-right': { right: { xs: 8, sm: 12 }, bottom: { xs: 8, sm: 12 } },
-  // A presentation with controls: below 900px they can reach the corners, so the mark sits just above them there
-  // (the top is the narrative's).
-  'present': { right: { xs: 8, sm: 12 }, bottom: { xs: 72, md: 12 } },
+  // (beside a presentation's bar: barAndMark.mjs says how high)
+  'bottom-right': { right: { xs: 8, sm: 12 }, bottom: { xs: 'var(--sb-mark-foot, 8px)', sm: 'var(--sb-mark-foot, 12px)' } },
+  // A presentation with controls: where they reach the corner the mark sits just above them (the top is the narrative's).
+  'present': { right: { xs: 8, sm: 12 }, bottom: { xs: 'var(--sb-mark-foot, 72px)', md: 'var(--sb-mark-foot, 12px)' } },
 }
 
 export default function MadeWithSlatebox({ surface, show = true, placement = 'bottom-left', at = null, tone = null, zIndex = 5, copyTo = null, copyLabel = COPY_THIS, one = false, report = null }) {

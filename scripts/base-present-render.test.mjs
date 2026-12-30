@@ -235,12 +235,13 @@ test('a presenter back at a step whose notes are gone: the nearest step before i
   } finally { await talk.close() }
 })
 
-test('the presenter\'s bar is one row from 700 px on: the name gives way, never a button; a visitor\'s bar is as it was', async () => {
+test('the presenter\'s bar is one row from 700 px on: the name gives way, never a button; a visitor\'s from 900 px, where it shows the name', async () => {
   const rules = () => [...document.querySelectorAll('style')].map((one) => [one.textContent, ...[...(one.sheet?.cssRules ?? [])].map((rule) => rule.cssText)].join(' ')).join(' ').replace(/\s+/g, '')
   const visitor = await mount(0, { isEditable: false })
   const before = rules()
   await visitor.unmount()
-  assert.doesNotMatch(before, /flex-wrap:nowrap/)
+  assert.match(before, /@media\(min-width:900px\)\{[^@]*flex-wrap:nowrap/)
+  assert.doesNotMatch(before.replace(/@media\(min-width:900px\)\{[^@]*/g, ''), /flex-wrap:nowrap/)
   const deck = await mount(0, { renderCustomControls: () => React.createElement('span', { 'data-present-3d': '' }) })
   try {
     const now = rules()
