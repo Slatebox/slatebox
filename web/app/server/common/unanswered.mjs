@@ -19,7 +19,7 @@ import { blanked } from '../../imports/ui/components/presentations/untold.mjs'
 import buildFallbackPresentation from '../../imports/ui/components/presentations/buildFallbackPresentation.mjs'
 import { isBakedDeck, isStyleArt, ownLayout } from '../../imports/ui/components/presentations/presentationBake.mjs'
 import { viewpointFrame } from '../../imports/ui/components/presentations/presentationFraming.mjs'
-import { isTrivialLayout, workshopDeck } from '../../imports/ui/components/presentations/presentationPlan.mjs'
+import { headingOf, isTrivialLayout, workshopDeck } from '../../imports/ui/components/presentations/presentationPlan.mjs'
 import { workshopScenes } from '../../imports/ui/components/presentations/workshopScenes.mjs'
 import { asStarted } from '../learn/check-copy.mjs'
 import { playerSlateCopy } from '../methods/presentationDeck.mjs'
@@ -84,12 +84,12 @@ export function telling(quizzes) {
   return (line) => { const words = plain(line), digits = withDigits(words); return told(digits) || alone.some((one) => one.test(words)) || lines.some((says) => says(words)) }
 }
 
-// What the plan Slatebox makes says of any slate (presentationPlan.mjs).
+// What the plan Slatebox makes says of any slate (presentationPlan.mjs), and what it said until 2.92.0: kept presentations still do.
 const ANY_SLATE = ['the whole slate', 'back to the whole picture', 'the board']
 const OF_A_GROUP = /^(?:these \d+ notes together|a note on its own)$/, HOW_MANY = / — with \d+ related notes?$/
-/** → says(line, { counted }): whether a line is one of these texts, whole, its first line, or cut short with "…". counted: with how many notes go with it. */
+/** → says(line, { counted }): whether a line is one of these texts, whole, its first line, the clause of it a step is headed with, or cut short with "…". counted: with how many notes go with it. */
 function saying(texts) {
-  const all = new Set(texts.flatMap((text) => [low(text), low(String(text ?? '').split('\n').find((line) => line.trim()))]).filter(Boolean))
+  const all = new Set(texts.flatMap((text) => [low(text), low(String(text ?? '').split('\n').find((line) => line.trim())), low(headingOf(text))]).filter(Boolean))
   return (line, { counted = false } = {}) => {
     const words = low(line), one = counted ? words.replace(HOW_MANY, '') : words
     return !one || all.has(one) || (counted && OF_A_GROUP.test(one)) || (one.length > 4 && one.endsWith('…') && [...all].some((text) => text.startsWith(one.slice(0, -1).trimEnd())))

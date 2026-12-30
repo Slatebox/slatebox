@@ -22,6 +22,7 @@ import { workshopScenes } from '../web/app/imports/ui/components/presentations/w
 import { drawnSlate } from '../web/app/server/actions/slate-view.mjs'
 import { contentForCopy } from '../web/app/server/common/copy-for-reader.mjs'
 import { telling } from '../web/app/server/common/unanswered.mjs'
+import { headingOf } from '../web/app/imports/ui/components/presentations/presentationPlan.mjs'
 import { contentForReader } from '../web/app/server/library/content-for-reader.mjs'
 import { snapshotDeck, snapshotSlate } from '../web/app/server/library/snapshot.mjs'
 import { deckForReader } from '../web/app/server/methods/hidden-decks.mjs'
@@ -130,6 +131,18 @@ test('a line goes only when it names an answer', () => {
   const forty = quiz(['Forty', 'Fifty'], 'Forty')
   for (const line of ['It is 40', 'It is forty', 'Forty it is']) assert.equal(forty(line), true, line)
   assert.equal(quiz(['40', '50'], '40')('It is forty'), true)
+})
+
+test('a step headed with the first clause of a long note keeps its words over a quiz, as one headed with all of it or with its beginning', () => {
+  const long = 'Two hundred years of flour for every village along the river, and Ada carried the sacks herself until the great flood of the spring took the wheel away'
+  const heading = headingOf(long), { slate, row } = presented(solved)
+  assert.ok(heading && heading !== long && !heading.endsWith('…'), heading)
+  const beside = { ...slate, nodes: [note('p', long, 40, 2000), BESIDE[1]] }, laid = presentedSlateLayout(beside)
+  const [quiz] = row.viewpoints.filter(({ nodeIds }) => nodeIds.length > 3)
+  for (const words of [heading, long, `${long.slice(0, 40).trimEnd()}…`, 'What we think of it']) {
+    const deck = deckForReader({ ...row, presentationData: laid, slateJSON: playerSlateCopy(drawnSlate(beside)), viewpoints: [{ ...quiz, nodeIds: [...laid.nodes.map(({ nodeId }) => nodeId)], narrative: words }, ...row.viewpoints] }, started(beside))
+    assert.equal(deck.viewpoints[0].narrative, words === 'What we think of it' ? 'Mill Street' : words, 'words no note says give way to the name of the slate')
+  }
 })
 
 const line = (axis, title) => ({ version: 1, kind: 'axis', title, axis, lanes: [{ id: 'line', label: 'Your estimate' }, { id: 'tray', label: 'Your marker' }], cards: [{ id: 'm', label: 'Your marker', laneId: 'tray' }] })
