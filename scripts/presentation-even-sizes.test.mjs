@@ -39,6 +39,20 @@ test('the estimate of a card\'s words is never narrower than the real face, and 
     assert.ok(said >= px && said <= px * 1.25, `${face} "${text}": ${Math.round(said)}, really ${px}`)
   }
 })
+test('signs that fill a square are counted as one, in every face', () => {
+  for (const face of ['PT Sans', 'Abril Fatface']) {
+    assert.ok(letterWidth('はじめの三十日間の道のり', 100, face) >= 12 * 100, face)
+    assert.ok(letterWidth('첫 달', 100, face) >= 2 * 100, face)
+    assert.ok(letterWidth('🎉🚀', 100, face) >= 2 * 125, face)
+  }
+})
+test('cards with no words have no say in the size of the others', () => {
+  const entry = showcasePresentations.find((each) => each.slug === 'first-month'), plain = structuredClone(entry.slate)
+  for (const node of plain.nodes) if (['week1', 'week3'].includes(node.options.id)) node.options.text = ''
+  const { slate } = wearStyle(plain, 'journey', { name: entry.title }), flags = cards(slate, 'branch').filter((o) => o.text), tickets = sizes(slate, 'leaf')
+  assert.equal(flags.length, 2)
+  assert.ok(flags.every((o) => o.fontSize >= tickets[0]), `${flags.map((o) => o.fontSize)} beside ${tickets}`)
+})
 test('a size somebody chose is left alone when the words are measured', () => {
   const slate = worn('first-month'), [own] = cards(slate, 'leaf')
   own.fontSize = 12

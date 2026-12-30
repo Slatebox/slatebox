@@ -1028,7 +1028,7 @@ export function fitSlateWords(json, measure) {
   // Notes the style gave one size keep one size (evenSizes); a size somebody chose is not among them.
   const even = STYLES[json.options?.style?.id]?.evenSizes
   const alike = (name) => {
-    const list = even ? json.nodes.map((node) => node.options).filter((o) => o?.shapeRef?.name === name && !o.styleRole && Number(o.fontSize) > 0) : []
+    const list = even ? json.nodes.map((node) => node.options).filter((o) => o?.shapeRef?.name === name && !o.styleRole && Number(o.fontSize) > 0 && wordsOf(o.text)) : []
     const count = new Map()
     list.forEach((o) => count.set(o.fontSize, (count.get(o.fontSize) || 0) + 1))
     const usual = [...count].sort((a, b) => b[1] - a[1])[0]?.[0]

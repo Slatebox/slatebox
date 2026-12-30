@@ -238,7 +238,6 @@ export const MASKS = {
   torn: torn(9),
   circle: 'M50,0 A50,50 0 1 1 50,100 A50,50 0 1 1 50,0 Z',
   ticket,
-  banner,
   wobbly: wobblyRect(41),
   pin,
 }

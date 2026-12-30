@@ -774,14 +774,19 @@ const isBold = (weight) => weight === 'bold' || Number(weight) >= 600
 export const estimateWidth = (text, size, font = 'Inter', weight = 'normal') =>
   String(text).length * (CHAR[font] || 0.55) * 1.06 * (isBold(weight) ? 1.08 : 1) * size
 
+// A letter's width as a share of the size: in PT Sans, the others in proportion (CHAR); a sign that fills a square does so in every face.
+const SQUARE = [[/\p{Extended_Pictographic}/u, 1.3], [/[\u1100-\u115f\u2e80-\u303e\u3041-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60\uffe0-\uffe6]/, 1.02]]
+const LETTER = [[/[ijl.,:;'’|!]/, 0.29], [/[frt()\- ]/, 0.36], [/[mwMW%@]/, 0.87], [/[a-z0-9]/, 0.53], [/./su, 0.66]]
+const shareOf = (list, c) => list.find(([letters]) => letters.test(c))?.[1]
 /**
  * A nearer estimate for a card's few words: narrow and wide letters counted apart (the average above runs a fifth too wide
  * for both of the Journey style's faces, so its cards said their words far smaller than they had room for). Still a little
- * high; scripts/presentation-even-sizes.test.mjs holds it to widths measured in the real faces.
+ * high; scripts/presentation-even-sizes.test.mjs holds it to widths measured in the real faces. Nothing measures again
+ * after it: it alone decides.
  */
 export const letterWidth = (text, size, font = 'Inter', weight = 'normal') => {
-  const share = [...String(text)].reduce((sum, c) => sum + (/[ijl.,:;'’|!]/.test(c) ? 0.29 : /[frt()\- ]/.test(c) ? 0.36 : /[mwMW%@]/.test(c) ? 0.87 : /[a-z0-9]/.test(c) ? 0.53 : 0.66), 0)
-  return share * ((CHAR[font] || 0.55) / 0.52) * (isBold(weight) ? 1.08 : 1) * size
+  const face = ((CHAR[font] || 0.55) / 0.52) * (isBold(weight) ? 1.08 : 1)
+  return [...String(text)].reduce((sum, c) => sum + (shareOf(SQUARE, c) ?? shareOf(LETTER, c) * face), 0) * size
 }
 
 /**
@@ -960,7 +965,8 @@ export function composeDeck(layout, rawDirection, { style: styleRef = null, bake
     }
   })
   if (style.evenSizes) {
-    const of = (role) => graph.list.map((note) => note.id).filter((id) => skin[id]?.fontSize && !pollLook(id, style) && roleOf(id) === role)
+    // (a card with no words has no say)
+    const of = (role) => graph.list.filter((note) => String(note.words || note.text || '').trim()).map((note) => note.id).filter((id) => skin[id]?.fontSize && !pollLook(id, style) && roleOf(id) === role)
     evenSizes(of('branch').map((id) => skin[id]), of('leaf').map((id) => skin[id]))
   }
   const lines = {}
