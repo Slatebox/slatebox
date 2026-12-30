@@ -248,7 +248,7 @@ function rowsOf(sections, layout, w, ctx, fixes) {
 // ─── the compiler ────────────────────────────────────────────────────
 
 /** A section's drawing context. */
-function sectionContext(base, { section, index, cardFill, scale = 1, statScale = 1, orientation = null }) {
+function sectionContext(base, { section, index, cardFill, scale = 1, statScale = 1, orientation = null, roomy = false }) {
   const theme = base.theme
   const ink = readable(theme.colors.ink, cardFill, theme, 4.5)
   const inkMuted = contrast(theme.colors.inkMuted, cardFill) >= 4.5 ? theme.colors.inkMuted : mix(ink, cardFill, 0.25)
@@ -266,6 +266,7 @@ function sectionContext(base, { section, index, cardFill, scale = 1, statScale =
     sectionIndex: index,
     emphasis: section.emphasis || 'normal',
     orientation,
+    roomy,
     cardFill,
     ink,
     inkMuted,
@@ -364,6 +365,8 @@ export function compile(content, options = {}) {
   // second line on a wide frame, which costs the body a whole row.
   const titleScale = Number(options.titleScale) || 1
   let compiled = compileAt(content, options, titleScale)
+  // (a page spread over its height is only better than one that isn't while nothing is wrong with it)
+  if (compiled.spread && compiled.problems.length) compiled = compileAt(content, { ...options, spread: false }, titleScale)
   const overflows = (c) => c.problems.some((p) => p.message.startsWith(OVERFLOW))
   // A full page first moves its hero up beside the title (the picture stays; the body gets the room under it).
   const parts = sectionsOf(content, options.fixes || [])
@@ -578,9 +581,9 @@ function compileAt(content, options, titleScale) {
   const padFor = (sc) => Math.round(pad * (bandsBleed ? 1.15 : 1) * Math.max(0.7, sc))
   const ctxFor = (section, [statScale, sectionScale], fill = null) => {
     const shrink = fixOf(section.id, 'shrinkText').reduce((a, f) => a * (1 - (f.amount ?? 0.1)), 1)
-    const down = fixOf(section.id, 'reflow').length || (road && (section.kind === 'process' || section.kind === 'timeline'))
+    const down = fixOf(section.id, 'reflow').length || ((road || spread) && (section.kind === 'process' || section.kind === 'timeline'))
     const i = indexOf.get(section.id) ?? 0
-    return sectionContext(base, { section, index: i, cardFill: fill || theme.card.fill, scale: sectionScale * shrink, statScale: statScale * shrink, orientation: down ? 'column' : null })
+    return sectionContext(base, { section, index: i, cardFill: fill || theme.card.fill, scale: sectionScale * shrink, statScale: statScale * shrink, orientation: down ? 'column' : null, roomy })
   }
   const heightOf = (section, w, st) => {
     const ctx = ctxFor(section, st)
@@ -592,6 +595,11 @@ function compileAt(content, options, titleScale) {
   }
   // A sparse page grows its numbers and words instead (the largest that still fits).
   const GROW = [[1.45, 1.15], [1.3, 1.1], [1.15, 1.05]]
+  // A page with little on it (under SPARSE of its body) is spread over its height: larger still, and with the steps down the page.
+  const SPREAD = [[2.6, 2.4], [2.4, 2.2], [2.2, 2], [2, 1.8], [1.8, 1.6], [1.7, 1.45], [1.55, 1.3], [1.45, 1.15], [1.3, 1.1], [1.15, 1.05], [1, 1]]
+  const SPARSE = 0.7
+  let spread = false
+  let roomy = false
   let rows = []
   let total = 0
   // stack and bands: one section a row; grid and road pair narrow sections
@@ -604,6 +612,7 @@ function compileAt(content, options, titleScale) {
     })
     return { list, total: list.reduce((a, r) => a + r.h, 0) + rowGap * Math.max(0, list.length - 1) }
   }
+  let spreads = false
   const fit = () => {
     for (const candidate of [...GROW, ...STEPS]) {
       step = candidate
@@ -615,6 +624,20 @@ function compileAt(content, options, titleScale) {
     }
   }
   fit()
+  if (options.spread !== false && bodySections.length && total < area.h * SPARSE) {
+    const was = { step, rows, total }
+    let best = null
+    roomy = true
+    for (const down of wideFrame ? [false] : [true, false]) {
+      spread = down
+      const candidate = SPREAD.find((one) => measureRows(one).total <= area.h * 0.94), m = candidate && measureRows(candidate)
+      if (m && (!best || m.total > best.total * 1.1)) best = { down, step: candidate, rows: m.list, total: m.total }
+    }
+    const taken = best && best.total > was.total ? best : was
+    ;({ step, rows, total } = taken)
+    spread = Boolean(taken.down)
+    spreads = roomy = taken !== was
+  }
   // Too tall: the hero gives back first (down to HERO_SHARE.floor of the page), then the numbers shrink
   // again; a layout of one section a row pairs narrow sections only when nothing else fits.
   const giveHero = () => {
@@ -660,17 +683,21 @@ function compileAt(content, options, titleScale) {
       room -= more
     }
   }
+  // (steps down a page that is spread over its height stand further apart, up to their own height again)
+  const steps = (r) => spread && r.sections.length === 1 && r.sections[0].kind === 'process'
+  const may = (r) => r.h * (steps(r) ? 0.7 : 0.12)
   if (room > 0 && rows.length) {
-    const grow = Math.min(room, rows.reduce((a, r) => a + r.h * 0.12, 0))
-    const sum = rows.reduce((a, r) => a + r.h, 0)
-    rows.forEach((r) => { r.h += grow * (r.h / sum) })
+    const most = rows.reduce((a, r) => a + may(r), 0), grow = Math.min(room, most)
+    rows.forEach((r) => { const more = grow * (may(r) / most); if (steps(r)) r.apart = more * 0.88; r.h += more })
     room -= grow
   }
   placeHero()
   placeChips()
-  const gap = rows.length > 1 ? (bandsBleed ? 0 : G + Math.min(G, room / (rows.length - 1))) : G
+  // what is left is shared out: between the rows, and above and below them
+  const air = spreads && !bandsBleed ? room / (rows.length + 1) : 0
+  const gap = rows.length > 1 ? (bandsBleed ? 0 : G + (air || Math.min(G, room / (rows.length - 1)))) : G
   // bands: the body sits centered in what is left, so the last band does not hang above an empty strip
-  let y = area.y + (bandsBleed ? Math.max(0, room) / 2 : 0)
+  let y = area.y + (bandsBleed ? Math.max(0, room) / 2 : air)
   rows.forEach((row, r) => {
     row.sections.forEach((section, c) => {
       const box = { x: area.x + c * (row.colW + G), y, w: row.colW, h: row.h }
@@ -690,7 +717,7 @@ function compileAt(content, options, titleScale) {
         ? { x: c === 0 ? 0 : box.x - G / 2, y: box.y, w: (c === n - 1 ? W : box.x + box.w + G / 2) - (c === 0 ? 0 : box.x - G / 2), h: box.h }
         : null
       const { parts, inner } = shell(ctx, section, box, { band: layout === 'bands', pad: padFor(step[1]), bleed })
-      parts.push(...KINDS[section.kind].layout(section.data, inner, ctx))
+      parts.push(...KINDS[section.kind].layout(section.data, inner, row.apart ? { ...ctx, apart: row.apart } : ctx))
       place(section, parts, box)
       if (roadMilestones && c === 0) {
         // A milestone on the road for each section, the road behind them.
@@ -719,7 +746,7 @@ function compileAt(content, options, titleScale) {
   // 6. Footer.
   place(sections.footer, KINDS.footer.layout(sections.footer.data || {}, footerBox, fctx), footerBox)
 
-  return assemble({ content, theme, styleId, layout, preset, frame, origin, seed, prefix, support, all, problems, options })
+  return { ...assemble({ content, theme, styleId, layout, preset, frame, origin, seed, prefix, support, all, problems, options }), ...(spreads && { spread: true }) }
 }
 
 /** Placed sections → operations, record, boxes and problems. */

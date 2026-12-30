@@ -147,3 +147,23 @@ test('something of somebody\'s in the picture\'s own place stays before it, and 
     for (const chip of chips) assert.ok(inside(box(chip), at(picture.id)), `${name}: ${chip.text} is on the picture`)
   }
 })
+
+test('a page with little on it is filled: its words are larger and its steps go down the page, over every layout and size', () => {
+  const said = []
+  for (const layout of LAYOUTS) for (const frame of Object.keys(FRAME_PRESETS)) for (let steps = 3; steps <= 8; steps += 1) for (const heroPlace of [false, true]) {
+    const compiled = compile(recipe(steps), { styleId: 'editorial', seed: 1, layout, frame, heroPlace }), { sections, frame: { box: page } } = compiled.placed, name = `${layout}, ${frame}, ${steps} steps${heroPlace ? ', a place for a picture' : ''}`
+    said.push(...compiled.problems.map(({ message }) => `${name}: ${message}`))
+    const over = sections.steps.box.y - Math.max(sections.title.box.y + sections.title.box.h, heroPlace && frame !== 'wide' ? sections.hero.box.y + sections.hero.box.h : 0), under = sections.foot.box.y - sections.steps.box.y - sections.steps.box.h
+    // (what is left stands above and below alike, not all of it in the lower half)
+    if (under > page.h * 0.2) said.push(`${name}: ${Math.round((under / page.h) * 100)}% of the page is empty under its steps`)
+    if (over > page.h * 0.2) said.push(`${name}: ${Math.round((over / page.h) * 100)}% of the page is empty over its steps`)
+  }
+  assert.deepEqual(said, [])
+})
+
+test('a page that is full stays as it was laid out', () => {
+  for (const [name, content] of Object.entries(FIXTURES)) for (const layout of LAYOUTS) {
+    const look = { styleId: 'editorial', seed: 1, layout, frame: 'portrait' }
+    assert.deepEqual(compile(content, look).placed, compile(content, { ...look, spread: false }).placed, `${name}, ${layout}`)
+  }
+})

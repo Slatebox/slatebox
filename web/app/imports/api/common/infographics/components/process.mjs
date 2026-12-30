@@ -90,7 +90,10 @@ export default defineKind('process', {
     // then its note beside it), so the card is filled across, not a narrow list down its left edge.
     let y = box.y
     const wideRows = box.w >= 560 * ctx.scale
-    const gap = (wideRows ? 12 : 14) * ctx.scale
+    // (apart: the height a page with little on it has left for the steps to stand apart in)
+    // (on a page with room, what stands beside its step's name is nearly as large)
+    const beside = ctx.roomy ? typeOf(ctx, 'body', { scale: 1.12 }) : note
+    const gap = (wideRows ? 12 : 14) * ctx.scale + (ctx.apart || 0) / Math.max(1, steps.length - 1)
     const tops = []
     // When any numbered step wears an icon beside its number, every step's words start after that icon column, so a
     // step with no icon (or one the kit lacks) keeps its words in line with the rest (TEST v2.12.x: a bill's step 6
@@ -110,7 +113,7 @@ export default defineKind('process', {
       if (wideRows && step.note) {
         const lw = Math.min(260 * ctx.scale, w * 0.36)
         const l = textPart(ctx, { slot: 'label', index: i, role: 'label', text: step.label, style: label, color: ctx.ink, x: tx, y: top + Math.max(0, (D - label.size * 1.3 - 14) / 2), w: lw })
-        const t = textPart(ctx, { slot: 'note', index: i, role: 'body', text: step.note, style: note, color: ctx.inkMuted, x: tx + lw + 18 * ctx.scale, y: top + Math.max(0, (D - note.size * 1.3 - 14) / 2) + 1, w: w - lw - 18 * ctx.scale })
+        const t = textPart(ctx, { slot: 'note', index: i, role: 'body', text: step.note, style: beside, color: ctx.inkMuted, x: tx + lw + 18 * ctx.scale, y: top + Math.max(0, (D - beside.size * 1.3 - 14) / 2) + 1, w: w - lw - 18 * ctx.scale })
         parts.push(l, t)
         bottom = Math.max(top + D, l.note.y + l.h - 6, t.note.y + t.h - 6)
       } else {
