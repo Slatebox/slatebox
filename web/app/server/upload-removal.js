@@ -91,18 +91,19 @@ if (Meteor.settings.aws?.imageBucket) {
 }
 
 // The preview pictures a published presentation shows (its own, or one it was copied with long ago), by their address.
-async function previewsShown(keys) {
+// except(name, doc): a presentation that does not count (file-keys.mjs isUsed), asked with all of it.
+async function previewsShown(keys, { except = null } = {}) {
   const base = storedFileBase()
-  const rows = await SlatePresentations.rawCollection().find({ isPublished: true, imageUrl: { $in: keys.map((key) => `${base}/${key}`) } }, { projection: { imageUrl: 1 } }).toArray()
-  return rows.map((row) => row.imageUrl.slice(base.length + 1))
+  const rows = await SlatePresentations.rawCollection().find({ isPublished: true, imageUrl: { $in: keys.map((key) => `${base}/${key}`) } }, except ? {} : { projection: { imageUrl: 1 } }).toArray()
+  return rows.filter((row) => !except?.('slatePresentations', row)).map((row) => row.imageUrl.slice(base.length + 1))
 }
 
 // Previews are asked for by their address, every other file by the reference check.
-async function isUsed(keys) {
+async function isUsed(keys, options) {
   const previews = [...keys].filter(previewOf)
   const others = previews.length ? new Set([...keys].filter((key) => !previewOf(key))) : keys
-  const used = others.size ? await fileKeyReferences.isUsed(others) : new Set()
-  return previews.length ? new Set([...used, ...await previewsShown(previews)]) : used
+  const used = others.size ? await fileKeyReferences.isUsed(others, options) : new Set()
+  return previews.length ? new Set([...used, ...await previewsShown(previews, options)]) : used
 }
 
 export const uploadRemoval = createUploadRemoval({
