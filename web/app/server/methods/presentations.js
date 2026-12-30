@@ -67,7 +67,7 @@ import { deckWornStyle, playsWornStyle } from '../../imports/ui/components/prese
 import { quotingArt, waitingNotes } from '../../imports/api/common/waiting-notes.mjs'
 import { drawnWithout } from '../../imports/ui/components/presentations/untold.mjs'
 import { quizzesOn } from '../common/past-quizzes.mjs'
-import { deckOfPast, holdsGraded, rowUnanswered } from '../common/unanswered.mjs'
+import { holdsGraded, mayBeOfPast, rowUnanswered } from '../common/unanswered.mjs'
 import {
   HIDING_FIELDS, SAID_FIELDS, canShowAgain, conversationWithout, deckChange, deckForReader, deckMarker, decksWithoutHidden, forgetHeldOf, forgetHiddenOf, heldWords, layoutKept, layoutWithout, linesBack, linesBlanked, linesLeftOut, lookBeforeStyle, losesLines, revertedSteps, rewriteLines,
   saidIn, stepsLose, stillShows, storedDeck, undrawnOf,
@@ -478,7 +478,7 @@ export async function deckGivenOut(given, { mayEdit = async () => false } = {}) 
   for (const [of, key] of [[row, 'viewpoints'], [row.deck, 'steps'], [row.direction, 'steps']]) if (Array.isArray(of?.[key])) of[key] = of[key].map(stepGivenOut)
   const { nodes: _nodes, ...light } = HIDING_FIELDS
   const boards = await checkCopies.start(await Slates.findOneAsync({ shareId: row.slateShareId }, { fields: light }))
-  if (boards && !waitingNotes(boards).size && !holdsGraded(boards) && !deckOfPast(row, boards)) return row
+  if (boards && !waitingNotes(boards).size && !holdsGraded(boards) && !mayBeOfPast(row, boards)) return row
   const slate = boards && await checkCopies.start(await Slates.findOneAsync({ shareId: row.slateShareId }, { fields: { ...HIDING_FIELDS, options: 1 } }))
   if (!slate) return null // (deleted since)
   if (!await checkCopies.onCourse(slate) && await mayEdit()) return row

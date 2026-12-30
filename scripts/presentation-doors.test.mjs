@@ -55,6 +55,28 @@ beforeEach(async () => {
   await db.users.insertMany([['own', 'A'], ['visitor', 'B']].map(([_id, orgId]) => ({ _id, orgId, isOrgOwner: true, teams: [{ orgId, owner: true, via: 'invite' }], profile: { firstName: _id }, emails: [{ address: `${_id}@example.com`, verified: true }] })))
 })
 
+test('a presentation from before, of a quiz that was taken off its slate since: no door says how it was answered', async () => {
+  const slate = slateOf(put(top.model, top.keys.rank.order, 'ranked')), laid = sanitizeLayout(presentedSlateLayout(slate)).layout, plays = [{ nodeIds: ['lane-ranked', 'card-sow'], narrative: 'Sow comes first', duration: 3000 }]
+  for (const kept of [{ svg: drawing({ ...slate, creative: { ...slate.creative, model: { ...slate.creative.model, workshop: { ...slate.creative.model.workshop, behaviour: undefined } } } }) }, {}]) {
+    await db.slates.deleteMany({}); await db.slatePresentations.deleteMany({})
+    await seed({ ...slate, creative: null }, { viewpoints: plays, isPublished: true, isPublic: true, publishedFor: 'mill', presentationData: JSON.stringify(laid), ...kept })
+    const stored = await db.slatePresentations.findOne({ _id: 'pub' }), doors = { visitor: await play('visitor'), nobody: await play(null), given: await deckGivenOut(await publishedDeckOf(slate)), agent: await deckUnansweredFor(stored, 'visitor') }
+    for (const [door, deck] of Object.entries(doors)) assert.doesNotMatch(JSON.stringify([deck.viewpoints, deck.svg, deck.presentationData]), /Sow/, door)
+  }
+})
+
+test('a slate whose notes an agent named like a board\'s cards: every door hands its presentation out with its own steps, also once one of them is deleted', async () => {
+  const cards = [note('card-1', 'Pack the server room', 0, 0), note('card-2', 'Move the desks', 300, 0), note('card-3', 'Hand over the keys', 600, 0)], slate = { ...slateOf(null), nodes: cards, creative: null }
+  const own = cards.map(({ options }) => ({ nodeIds: [options.id], narrative: `First: ${options.text}`, duration: 3000 })), narrated = (deck) => deck.viewpoints.map(({ narrative }) => narrative)
+  await seed(slate, { viewpoints: own, isPublished: true, isPublic: true, publishedFor: 'mill', svg: drawing(slate), presentationData: JSON.stringify(sanitizeLayout(presentedSlateLayout(slate)).layout) })
+  for (const nodes of [cards, cards.slice(1)]) {
+    await db.slates.updateOne({ _id: 's' }, { $set: { nodes } })
+    const stored = await db.slatePresentations.findOne({ _id: 'pub' }), doors = { visitor: await play('visitor'), nobody: await play(null), given: await deckGivenOut(await publishedDeckOf(slate)), agent: await deckUnansweredFor(stored, 'visitor'), copy: deckForReader(stored, { ...slate, nodes }) }
+    for (const [door, deck] of Object.entries(doors)) assert.deepEqual(narrated(deck), narrated({ viewpoints: own }), door)
+    assert.deepEqual(await db.slatePresentations.findOne({ _id: 'pub' }), stored, 'nothing is written')
+  }
+})
+
 for (const [name, [open, now]] of Object.entries(KINDS)) test(`${name}, presented and then published: every door hands out what everybody starts with`, async () => {
   const slate = slateOf(now), sent = drawing(slate), first = drawing(slateOf(startingBoard(open)))
   assert.notDeepEqual(placesIn(sent), placesIn(first))

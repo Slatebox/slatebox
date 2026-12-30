@@ -289,6 +289,30 @@ test('a presentation made while a quiz stood on the slate plays the slate as it 
     }
   }
 })
+// (what a presentation from before is kept with: planned on this server, its layout alone; in the library, with its copy of the slate)
+test('so does one that kept only its layout, its drawing or its copy of the slate, also when other notes have a name of the quiz\'s by now', () => {
+  for (const [name, open] of Object.entries(KINDS)) for (const before of [true, false]) {
+    const { slate, row } = byPresent(open, before, 'The harbor'), { svg, presentationData, slateJSON = playerSlateCopy(drawnSlate(slate)), ...steps } = row, planned = plan(slate, before)
+    const card = `card-${open.cards[0].id}`, bare = without(slate), named = { ...bare, nodes: [...bare.nodes, { options: { id: card, text: 'A note of its own', xPos: 600, yPos: 0, width: 200, height: 80 } }] }
+    // (a top three without its rules is no board this server draws: that plan shows the notes beside it alone)
+    const ofQuiz = /"(?:b\d+:)?card-/.test(JSON.stringify(planned.viewpoints))
+    assert.equal(ofQuiz, !(before && name === 'a top three'), name)
+    for (const [way, deck] of Object.entries({ layout: { ...steps, presentationData }, drawing: { ...steps, svg }, copy: { ...steps, slateJSON }, ...(ofQuiz && { planned: { ...steps, ...planned }, library: { ...steps, ...planned, slateJSON } }) })) for (const now of [bare, named]) {
+      const shown = JSON.stringify(deckForReader(deck, now)).replaceAll('Mill Street', '') // (the slate's own name)
+      for (const { label } of open.cards) assert.ok(!shown.includes(label), `${name}, ${before}, ${way}: ${label}`)
+    }
+    // a column or its caption alone says it too, whatever is laid on the slate under a lane's name since
+    const lane = /"nodeId":"((?:b\d+:)?lane-[^"]+)"/.exec(JSON.stringify(presentationData))[1], relaid = { ...bare, nodes: [...bare.nodes, { options: { id: lane, text: 'A note of its own', xPos: 600, yPos: 0, width: 200, height: 80 } }] }
+    for (const part of ['column', 'caption']) {
+      const ofPart = new RegExp(`^(?:b\\d+:)?${part}-`), measured = { ...presentationData, nodes: presentationData.nodes.filter(({ nodeId }) => !ofPart.test(nodeId)) }, drawn = svg.replace(/<g data-node-id="([^"]*)"[^]*?<\/g>/g, (group, id) => (ofPart.test(id) ? '' : group))
+      assert.notEqual(drawn, svg)
+      for (const [way, deck] of Object.entries({ layout: { ...steps, presentationData: measured }, drawing: { ...steps, svg: drawn } })) {
+        const shown = JSON.stringify(deckForReader(deck, relaid)).replaceAll('Mill Street', '')
+        for (const { label } of open.cards) assert.ok(!shown.includes(label), `${name}, ${before}, ${way} without its ${part}s: ${label}`)
+      }
+    }
+  }
+})
 test('a presentation from before, of a quiz whose board another board took since: it plays the slate as it is now; any other board\'s stays', () => {
   const { slate, row } = byPresent(move(ranking(0).untouched, 'sow', 'ranked'), true, 'The harbor')
   const team = { version: 1, title: 'Retro', lanes: [{ id: 'good', label: 'Went well' }], cards: [{ id: 'k1', label: 'Shipped it', laneId: 'good' }] }
