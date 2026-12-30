@@ -5,7 +5,10 @@
 // The one model every reader returns (graph.mjs draws it):
 //   { type: 'graph', title, positioned, direction?, notes, lines, groups?, warnings }
 //     notes:  [{ key, text, shape, x?, y?, width?, height?, fill?, stroke?, color?, frame?, textOnly?, link? }]
-//     lines:  [{ from, to, label?, startArrow?, endArrow?, dashed?, dotted? }]
+//             (a positioned graph's note may also carry `look`, more of a note's style as a slate stores it; `group`, what moves
+//             with it; `outline`, a closed path instead of a shape's name)
+//     lines:  [{ from, to, label?, startArrow?, endArrow?, dashed?, dotted? }] (positioned: `look`, and `toPoint` in place of `to`)
+//     strokes: [{ key, points: [[x, y, pressure]], box, color, size, opacity?, group? }] (positioned: drawn with the pen)
 //     groups: [{ key, title, members: [note or group keys] }] (unpositioned graphs: frames to lay out)
 //   or a mind map, { type: 'mindmap', root: { id, text, children, style? }, relations?, title, warnings }
 //   or a Mermaid model (mermaid/parse.mjs: flowchart, mindmap, gantt).

@@ -165,6 +165,8 @@ export function slateGraph(slate) {
         dash: a.lineDash === 'dashed' || a.lineDash === 'dotted',
         dashed: a.lineDash === 'dashed' && num(a.lineOpacity, 1) !== 0,
         thick: num(a.lineWidth, 3) >= 5,
+        width: num(a.lineWidth, 3),
+        labelSize: num(a.labelFontSize, 13),
         hidden: num(a.lineOpacity, 1) === 0,
       })
     }

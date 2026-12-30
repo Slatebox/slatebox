@@ -36,15 +36,16 @@ function lineStyle(line) {
   else if (line.dotted) style.lineDash = 'dotted'
   // A reader that routes a line (a picture's line around the notes in its way, diagram-import/vision.mjs) keeps it.
   if (line.lineType === 'orthogonal') style.lineType = 'orthogonal'
-  return style
+  // A reader that knows a line's own look (its width, color, way, the size of its words) says it: excalidraw.mjs.
+  return line.look ? { ...style, ...line.look } : style
 }
 
 function noteLook(note) {
   // A reader that names the whole look (a picture's sticky notes, labels and board frames, diagram-import/sticky.mjs)
   // gets it as it is; any other frame the frame look.
-  if (note.slateStyle) return { ...note.slateStyle }
+  if (note.slateStyle) return { ...note.slateStyle, ...note.look }
   if (note.frame) return { ...FRAME_STYLE }
-  if (note.textOnly) return { backgroundColor: '#ffffff', borderWidth: 0, foregroundColor: note.color || '#1f2933', opacity: 0 }
+  if (note.textOnly) return { backgroundColor: '#ffffff', borderWidth: 0, foregroundColor: note.color || '#1f2933', ...note.look, opacity: 0 }
   return {
     // A shape with a border or font color but no fill is white, as its tool drew it; one with neither takes the new-note look.
     backgroundColor: note.fill || (note.stroke || note.color ? '#ffffff' : NOTE_STYLE.backgroundColor),
@@ -52,6 +53,8 @@ function noteLook(note) {
     // A shape its tool draws with no border (draw.io strokeColor=none) has none here either.
     ...(note.noBorder && { borderWidth: 0 }),
     foregroundColor: note.color || '#000000',
+    // What else a reader knows of a note's look: its border's width and dashes, the size and side of its words, its turn (excalidraw.mjs).
+    ...note.look,
   }
 }
 
@@ -89,39 +92,69 @@ function withoutUnstored(notes, warnings) {
   return kept
 }
 
+const withStyle = (style) => (Object.keys(style).length ? { style } : {})
+
+/**
+ * What is grouped in its tool is one group here, under an id of this drawing's own (the same file brought in twice is two
+ * groups): one → { groupId } or {}. A group left with one member is none.
+ */
+function groupIds(members, nameOf, existingIds) {
+  const count = new Map()
+  const names = new Map()
+  for (const [k, one] of members.entries()) {
+    if (one.group === undefined) continue
+    count.set(one.group, (count.get(one.group) ?? 0) + 1)
+    if (!names.has(one.group)) names.set(one.group, `group-${existingIds.length ? `${existingIds.length}-` : ''}${nameOf(one, k)}`)
+  }
+  return (one) => (count.get(one.group) > 1 ? { groupId: names.get(one.group) } : {})
+}
+
 /** A positioned graph's plans, keeping the drawing's own layout from its top left at origin. */
 function positionedPlans(graph, { origin, existingIds, existingConnectorIds, label }) {
   const warnings = [...(graph.warnings || [])]
   let notes = withoutUnstored(uniqueNotes(graph.notes, warnings), warnings)
-  if (!notes.length) refuse('The diagram holds only pictures, and none of them could be brought in.', 'diagram_empty')
+  const strokes = graph.strokes || []
+  if (!notes.length && !strokes.length) refuse('The diagram holds only pictures, and none of them could be brought in.', 'diagram_empty')
   notes = notes.map((note) => (note.width > 0 && note.height > 0 ? note : { ...note, ...noteSize(note.text, slateShape(note.shape)) }))
-  const minX = Math.min(...notes.map((n) => n.x || 0))
-  const minY = Math.min(...notes.map((n) => n.y || 0))
+  const corners = [...notes, ...strokes.map((stroke) => stroke.box), ...graph.lines.flatMap((line) => (line.toPoint ? [line.toPoint] : []))]
+  const minX = Math.min(...corners.map((n) => n.x || 0))
+  const minY = Math.min(...corners.map((n) => n.y || 0))
+  const placed = (point) => ({ x: Math.round((origin.x + point.x - minX) * 100) / 100, y: Math.round((origin.y + point.y - minY) * 100) / 100 })
   const ordered = [...notes.filter((n) => n.frame).sort((a, b) => b.width * b.height - a.width * a.height), ...notes.filter((n) => !n.frame)]
   const idFor = noteIds(existingIds)
   const ids = new Map()
   ordered.forEach((note, k) => ids.set(String(note.key), idFor(`n${k + 1}`)))
   const operations = []
+  const grouped = groupIds([...ordered, ...strokes], (one, k) => ids.get(String(one.key)) ?? `s${k}`, existingIds)
   for (const note of ordered) {
     const at = { x: clamp(origin.x + (note.x || 0) - minX, -1e6, 1e6), y: clamp(origin.y + (note.y || 0) - minY, -1e6, 1e6) }
     if (note.photo) {
       // A photo note: the stored picture filling a note the size it was drawn (no text, no shape of its own).
-      operations.push({ kind: 'add_nodes', count: 1, ids: [ids.get(String(note.key))], photo: note.photo, ...at, width: clamp(note.width, 20, 5000), height: clamp(note.height, 20, 5000) })
+      operations.push({ kind: 'add_nodes', count: 1, ids: [ids.get(String(note.key))], photo: note.photo, ...at, width: clamp(note.width, 20, 5000), height: clamp(note.height, 20, 5000), ...withStyle({ ...note.look, ...grouped(note) }) })
       continue
     }
     const style = noteLook(note)
     if (note.link) style.link = note.link
+    Object.assign(style, grouped(note))
     operations.push({
       kind: 'add_nodes',
       count: 1,
       ids: [ids.get(String(note.key))],
-      shape: note.frame ? 'rectangle' : slateShape(note.shape),
+      shape: note.frame ? (note.frameShape ?? 'rectangle') : note.outline ? { name: 'Shape', d: note.outline } : slateShape(note.shape),
       text: String(note.text || '').slice(0, 10000),
       ...at,
       width: clamp(note.width, 20, 5000),
       height: clamp(note.height, 20, 5000),
       style,
     })
+  }
+  // Pen strokes over the notes, as a person draws them; a stroke's group and see-through ink are set once it is there.
+  const strokeIds = strokes.map((_, k) => idFor(`s${k + 1}`))
+  for (const [k, stroke] of strokes.entries()) {
+    const points = stroke.points.map(([x, y, pressure]) => { const at = placed({ x, y }); return [at.x, at.y, pressure ?? 0.5] })
+    operations.push({ kind: 'add_nodes', count: 1, ids: [strokeIds[k]], ink: { points, color: stroke.color, size: stroke.size } })
+    const changes = { ...(stroke.opacity !== undefined && { opacity: stroke.opacity }), ...grouped(stroke) }
+    if (Object.keys(changes).length) operations.push({ kind: 'update_nodes', target: { ids: [strokeIds[k]] }, changes })
   }
   // A slate keeps one line from a note to another (as mermaid/plan.mjs draws them): a second line
   // between the same two shapes is drawn as that one line, its label joined to the first's.
@@ -132,6 +165,12 @@ function positionedPlans(graph, { origin, existingIds, existingConnectorIds, lab
   let repeated = 0
   for (const line of graph.lines) {
     const from = ids.get(String(line.from))
+    if (from && line.toPoint) {
+      // One end on a note, the other free where it was drawn.
+      const at = placed(line.toPoint)
+      operations.push({ kind: 'connect_nodes', from: { ids: [from] }, to: { point: { x: Math.round(at.x), y: Math.round(at.y) } }, style: lineStyle(line) })
+      continue
+    }
     const to = ids.get(String(line.to))
     if (!from || !to) {
       loose += 1
@@ -159,13 +198,13 @@ function positionedPlans(graph, { origin, existingIds, existingConnectorIds, lab
   if (loose) warnings.push(`${plural(loose, 'line')} not joining two shapes ${loose === 1 ? 'is' : 'are'} left out.`)
   if (loops) warnings.push(`${plural(loops, 'line')} from a shape to itself ${loops === 1 ? 'is' : 'are'} left out: a line on a slate joins two notes.`)
   if (repeated) warnings.push(`${plural(repeated, 'line')} between two shapes already joined ${repeated === 1 ? 'was' : 'were'} drawn as that one line, labels joined.`)
-  const created = ordered.map((note) => ids.get(String(note.key)))
+  const created = [...ordered.map((note) => ids.get(String(note.key))), ...strokeIds]
   return {
     kind: 'diagram',
-    plans: chunk(operations, label, ordered.length),
+    plans: chunk(operations, label, ordered.length + strokes.length),
     mindMap: false,
     title: graph.title || null,
-    notes: ordered.filter((n) => !n.frame && !n.photo).length,
+    notes: ordered.filter((n) => !n.frame && !n.photo).length + strokes.length,
     frames: ordered.filter((n) => n.frame).length,
     photos: ordered.filter((n) => n.photo).length,
     lines: operations.filter((op) => op.kind === 'connect_nodes').length,
@@ -297,7 +336,7 @@ function toLayOut(model, { origin = IMPORT_ORIGIN, existingIds = [], existingCon
   // A graph from an older caller may come without its type.
   if (!model.type && Array.isArray(model.notes)) model = { ...model, type: 'graph' }
   if (model.type === 'graph') {
-    const notes = (model.notes || []).length
+    const notes = (model.notes || []).length + (model.strokes || []).length
     if (!notes) refuse('The diagram holds no shapes to draw.', 'diagram_empty')
     checkCounts(notes + (model.groups || []).length, (model.lines || []).length)
     if (model.positioned) return { done: positionedPlans(model, { origin, existingIds, existingConnectorIds, label }) }

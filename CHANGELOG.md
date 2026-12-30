@@ -146,6 +146,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
   already full, so the first move was refused. Each now has a free place there, and a full column still says why it takes no more. Asking
   why a card can't move also works when the card's name has a "to" or an "in" in it.
 - A presentation whose notes an agent had named like a board's cards plays its own steps again.
+- **An Excalidraw drawing looks like itself in Slatebox.** Every text came in at one size, with one width for all lines, in a heavy dashed frame.
+  Now text keeps its size, place and color, outlines and arrows keep their width, dashes and opacity, turned shapes stay turned, groups stay
+  groups, and a frame's name has room. Free-hand strokes come in as pen strokes, and an arrow that ends on nothing stays where it was. What
+  comes in another way, such as a hatched fill, is named after the import. An Excalidraw file saved from Slatebox keeps its sizes too.
 - **A Mermaid diagram with subgraphs is refused far less often.** A small one could be turned away with "holds more than fits in one frame",
   and most with a subgraph inside a subgraph and forty notes or more were. They are drawn now; only a few very full ones are still turned
   away. A subgraph whose notes stood in one long row, with the lines running through them, keeps its layers.

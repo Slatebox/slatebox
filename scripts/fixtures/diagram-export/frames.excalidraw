@@ -14,7 +14,7 @@
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
       "fillStyle": "solid",
-      "strokeWidth": 2,
+      "strokeWidth": 3,
       "strokeStyle": "solid",
       "roughness": 0,
       "opacity": 100,
@@ -33,15 +33,18 @@
       ],
       "updated": 1,
       "link": null,
-      "locked": false
+      "locked": false,
+      "customData": {
+        "slatebox": true
+      }
     },
     {
       "id": "t-teamA",
       "type": "text",
-      "x": 265,
-      "y": 58,
-      "width": 150,
-      "height": 20,
+      "x": 275,
+      "y": 57,
+      "width": 131,
+      "height": 18,
       "angle": 0,
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
@@ -61,9 +64,12 @@
       "updated": 1,
       "link": null,
       "locked": false,
+      "customData": {
+        "slatebox": true
+      },
       "text": "Team A [platform]",
       "originalText": "Team A [platform]",
-      "fontSize": 16,
+      "fontSize": 14,
       "fontFamily": 2,
       "textAlign": "center",
       "verticalAlign": "top",
@@ -82,7 +88,7 @@
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
       "fillStyle": "solid",
-      "strokeWidth": 2,
+      "strokeWidth": 1.5,
       "strokeStyle": "solid",
       "roughness": 0,
       "opacity": 100,
@@ -105,15 +111,18 @@
       ],
       "updated": 1,
       "link": null,
-      "locked": false
+      "locked": false,
+      "customData": {
+        "slatebox": true
+      }
     },
     {
       "id": "t-inner",
       "type": "text",
-      "x": 162,
-      "y": 258,
-      "width": 97,
-      "height": 20,
+      "x": 168,
+      "y": 257,
+      "width": 85,
+      "height": 18,
       "angle": 0,
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
@@ -133,9 +142,12 @@
       "updated": 1,
       "link": null,
       "locked": false,
+      "customData": {
+        "slatebox": true
+      },
       "text": "Inner squad",
       "originalText": "Inner squad",
-      "fontSize": 16,
+      "fontSize": 14,
       "fontFamily": 2,
       "textAlign": "center",
       "verticalAlign": "top",
@@ -154,7 +166,7 @@
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
       "fillStyle": "solid",
-      "strokeWidth": 2,
+      "strokeWidth": 0.58,
       "strokeStyle": "solid",
       "roughness": 0,
       "opacity": 100,
@@ -177,15 +189,18 @@
       ],
       "updated": 1,
       "link": null,
-      "locked": false
+      "locked": false,
+      "customData": {
+        "slatebox": true
+      }
     },
     {
       "id": "t-a1",
       "type": "text",
-      "x": 137,
-      "y": 125,
-      "width": 26,
-      "height": 20,
+      "x": 139,
+      "y": 126,
+      "width": 23,
+      "height": 18,
       "angle": 0,
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
@@ -205,9 +220,12 @@
       "updated": 1,
       "link": null,
       "locked": false,
+      "customData": {
+        "slatebox": true
+      },
       "text": "API",
       "originalText": "API",
-      "fontSize": 16,
+      "fontSize": 14,
       "fontFamily": 2,
       "textAlign": "center",
       "verticalAlign": "middle",
@@ -226,7 +244,7 @@
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
       "fillStyle": "solid",
-      "strokeWidth": 2,
+      "strokeWidth": 0.58,
       "strokeStyle": "solid",
       "roughness": 0,
       "opacity": 100,
@@ -253,15 +271,18 @@
       ],
       "updated": 1,
       "link": null,
-      "locked": false
+      "locked": false,
+      "customData": {
+        "slatebox": true
+      }
     },
     {
       "id": "t-a2",
       "type": "text",
-      "x": 119,
-      "y": 325,
-      "width": 62,
-      "height": 20,
+      "x": 123,
+      "y": 326,
+      "width": 54,
+      "height": 18,
       "angle": 0,
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
@@ -281,9 +302,12 @@
       "updated": 1,
       "link": null,
       "locked": false,
+      "customData": {
+        "slatebox": true
+      },
       "text": "Gateway",
       "originalText": "Gateway",
-      "fontSize": 16,
+      "fontSize": 14,
       "fontFamily": 2,
       "textAlign": "center",
       "verticalAlign": "middle",
@@ -302,7 +326,7 @@
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
       "fillStyle": "solid",
-      "strokeWidth": 2,
+      "strokeWidth": 0.58,
       "strokeStyle": "solid",
       "roughness": 0,
       "opacity": 100,
@@ -329,15 +353,18 @@
       ],
       "updated": 1,
       "link": null,
-      "locked": false
+      "locked": false,
+      "customData": {
+        "slatebox": true
+      }
     },
     {
       "id": "t-b1",
       "type": "text",
-      "x": 119,
-      "y": 765,
-      "width": 62,
-      "height": 20,
+      "x": 123,
+      "y": 766,
+      "width": 54,
+      "height": 18,
       "angle": 0,
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
@@ -357,9 +384,12 @@
       "updated": 1,
       "link": null,
       "locked": false,
+      "customData": {
+        "slatebox": true
+      },
       "text": "Billing",
       "originalText": "Billing",
-      "fontSize": 16,
+      "fontSize": 14,
       "fontFamily": 2,
       "textAlign": "center",
       "verticalAlign": "middle",
@@ -378,7 +408,7 @@
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
       "fillStyle": "solid",
-      "strokeWidth": 2,
+      "strokeWidth": 0.67,
       "strokeStyle": "solid",
       "roughness": 0,
       "opacity": 100,
@@ -397,15 +427,18 @@
       ],
       "updated": 1,
       "link": null,
-      "locked": false
+      "locked": false,
+      "customData": {
+        "slatebox": true
+      }
     },
     {
       "id": "t-on-top",
       "type": "text",
-      "x": 427,
-      "y": 100,
-      "width": 106,
-      "height": 40,
+      "x": 419,
+      "y": 103,
+      "width": 123,
+      "height": 35,
       "angle": 0,
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
@@ -425,9 +458,12 @@
       "updated": 1,
       "link": null,
       "locked": false,
-      "text": "Sticker over\nthe team",
+      "customData": {
+        "slatebox": true
+      },
+      "text": "Sticker over the\nteam",
       "originalText": "Sticker over the team",
-      "fontSize": 16,
+      "fontSize": 14,
       "fontFamily": 2,
       "textAlign": "center",
       "verticalAlign": "middle",
@@ -446,7 +482,7 @@
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
       "fillStyle": "solid",
-      "strokeWidth": 2,
+      "strokeWidth": 3,
       "strokeStyle": "solid",
       "roughness": 0,
       "opacity": 100,
@@ -463,6 +499,9 @@
       "updated": 1,
       "link": null,
       "locked": false,
+      "customData": {
+        "slatebox": true
+      },
       "points": [
         [
           0,
@@ -499,7 +538,7 @@
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
       "fillStyle": "solid",
-      "strokeWidth": 2,
+      "strokeWidth": 3,
       "strokeStyle": "solid",
       "roughness": 0,
       "opacity": 100,
@@ -521,6 +560,9 @@
       "updated": 1,
       "link": null,
       "locked": false,
+      "customData": {
+        "slatebox": true
+      },
       "points": [
         [
           0,
@@ -549,10 +591,10 @@
     {
       "id": "t-e-2",
       "type": "text",
-      "x": 128,
-      "y": 545,
-      "width": 44,
-      "height": 20,
+      "x": 132,
+      "y": 547,
+      "width": 36,
+      "height": 16,
       "angle": 0,
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
@@ -572,9 +614,12 @@
       "updated": 1,
       "link": null,
       "locked": false,
+      "customData": {
+        "slatebox": true
+      },
       "text": "calls",
       "originalText": "calls",
-      "fontSize": 16,
+      "fontSize": 13,
       "fontFamily": 2,
       "textAlign": "center",
       "verticalAlign": "middle",
@@ -593,7 +638,7 @@
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
       "fillStyle": "solid",
-      "strokeWidth": 2,
+      "strokeWidth": 3,
       "strokeStyle": "solid",
       "roughness": 0,
       "opacity": 100,
@@ -615,6 +660,9 @@
       "updated": 1,
       "link": null,
       "locked": false,
+      "customData": {
+        "slatebox": true
+      },
       "points": [
         [
           0,
@@ -643,10 +691,10 @@
     {
       "id": "t-e-3",
       "type": "text",
-      "x": 129,
-      "y": 610,
-      "width": 88,
-      "height": 20,
+      "x": 137,
+      "y": 612,
+      "width": 72,
+      "height": 16,
       "angle": 0,
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
@@ -666,9 +714,12 @@
       "updated": 1,
       "link": null,
       "locked": false,
+      "customData": {
+        "slatebox": true
+      },
       "text": "reports to",
       "originalText": "reports to",
-      "fontSize": 16,
+      "fontSize": 13,
       "fontFamily": 2,
       "textAlign": "center",
       "verticalAlign": "middle",

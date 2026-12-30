@@ -14,7 +14,7 @@
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
       "fillStyle": "solid",
-      "strokeWidth": 2,
+      "strokeWidth": 1,
       "strokeStyle": "solid",
       "roughness": 0,
       "opacity": 100,
@@ -43,15 +43,18 @@
       ],
       "updated": 1,
       "link": null,
-      "locked": false
+      "locked": false,
+      "customData": {
+        "slatebox": true
+      }
     },
     {
       "id": "t-root",
       "type": "text",
-      "x": 74,
-      "y": 190,
-      "width": 53,
-      "height": 20,
+      "x": 77,
+      "y": 191,
+      "width": 46,
+      "height": 18,
       "angle": 0,
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
@@ -71,9 +74,12 @@
       "updated": 1,
       "link": null,
       "locked": false,
+      "customData": {
+        "slatebox": true
+      },
       "text": "Launch",
       "originalText": "Launch",
-      "fontSize": 16,
+      "fontSize": 14,
       "fontFamily": 2,
       "textAlign": "center",
       "verticalAlign": "middle",
@@ -92,7 +98,7 @@
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
       "fillStyle": "solid",
-      "strokeWidth": 2,
+      "strokeWidth": 1,
       "strokeStyle": "solid",
       "roughness": 0,
       "opacity": 100,
@@ -121,15 +127,18 @@
       ],
       "updated": 1,
       "link": null,
-      "locked": false
+      "locked": false,
+      "customData": {
+        "slatebox": true
+      }
     },
     {
       "id": "t-mk",
       "type": "text",
-      "x": 315,
-      "y": 55,
-      "width": 150,
-      "height": 40,
+      "x": 325,
+      "y": 58,
+      "width": 131,
+      "height": 35,
       "angle": 0,
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
@@ -149,9 +158,12 @@
       "updated": 1,
       "link": null,
       "locked": false,
+      "customData": {
+        "slatebox": true
+      },
       "text": "Marketing (paid +\n\"organic\")",
       "originalText": "Marketing (paid + \"organic\")",
-      "fontSize": 16,
+      "fontSize": 14,
       "fontFamily": 2,
       "textAlign": "center",
       "verticalAlign": "middle",
@@ -170,7 +182,7 @@
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
       "fillStyle": "solid",
-      "strokeWidth": 2,
+      "strokeWidth": 0.81,
       "strokeStyle": "solid",
       "roughness": 0,
       "opacity": 100,
@@ -193,15 +205,18 @@
       ],
       "updated": 1,
       "link": null,
-      "locked": false
+      "locked": false,
+      "customData": {
+        "slatebox": true
+      }
     },
     {
       "id": "t-eng",
       "type": "text",
-      "x": 332,
-      "y": 265,
-      "width": 97,
-      "height": 20,
+      "x": 338,
+      "y": 266,
+      "width": 85,
+      "height": 18,
       "angle": 0,
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
@@ -221,9 +236,12 @@
       "updated": 1,
       "link": null,
       "locked": false,
+      "customData": {
+        "slatebox": true
+      },
       "text": "Engineering",
       "originalText": "Engineering",
-      "fontSize": 16,
+      "fontSize": 14,
       "fontFamily": 2,
       "textAlign": "center",
       "verticalAlign": "middle",
@@ -242,7 +260,7 @@
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
       "fillStyle": "solid",
-      "strokeWidth": 2,
+      "strokeWidth": 0.58,
       "strokeStyle": "solid",
       "roughness": 0,
       "opacity": 100,
@@ -265,15 +283,18 @@
       ],
       "updated": 1,
       "link": null,
-      "locked": false
+      "locked": false,
+      "customData": {
+        "slatebox": true
+      }
     },
     {
       "id": "t-blog",
       "type": "text",
-      "x": 567,
-      "y": 55,
-      "width": 106,
-      "height": 40,
+      "x": 574,
+      "y": 58,
+      "width": 92,
+      "height": 35,
       "angle": 0,
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
@@ -293,9 +314,12 @@
       "updated": 1,
       "link": null,
       "locked": false,
+      "customData": {
+        "slatebox": true
+      },
       "text": "Blog post\nwith [links]",
       "originalText": "Blog post\nwith [links]",
-      "fontSize": 16,
+      "fontSize": 14,
       "fontFamily": 2,
       "textAlign": "center",
       "verticalAlign": "middle",
@@ -314,7 +338,7 @@
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
       "fillStyle": "solid",
-      "strokeWidth": 2,
+      "strokeWidth": 3,
       "strokeStyle": "solid",
       "roughness": 0,
       "opacity": 100,
@@ -331,6 +355,9 @@
       "updated": 1,
       "link": null,
       "locked": false,
+      "customData": {
+        "slatebox": true
+      },
       "points": [
         [
           0,
@@ -367,7 +394,7 @@
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
       "fillStyle": "solid",
-      "strokeWidth": 2,
+      "strokeWidth": 3,
       "strokeStyle": "solid",
       "roughness": 0,
       "opacity": 100,
@@ -384,6 +411,9 @@
       "updated": 1,
       "link": null,
       "locked": false,
+      "customData": {
+        "slatebox": true
+      },
       "points": [
         [
           0,
@@ -420,7 +450,7 @@
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
       "fillStyle": "solid",
-      "strokeWidth": 2,
+      "strokeWidth": 3,
       "strokeStyle": "solid",
       "roughness": 0,
       "opacity": 100,
@@ -437,6 +467,9 @@
       "updated": 1,
       "link": null,
       "locked": false,
+      "customData": {
+        "slatebox": true
+      },
       "points": [
         [
           0,

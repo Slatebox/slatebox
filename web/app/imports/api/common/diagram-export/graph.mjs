@@ -40,6 +40,9 @@ export function diagramOf(slate) {
       box: { x: Math.round(note.box.x - minX + MARGIN), y: Math.round(note.box.y - minY + MARGIN), width: Math.max(1, Math.round(note.box.width)), height: Math.max(1, Math.round(note.box.height)) },
       textOnly: o.opacity === 0 || o.opacity === '0',
       noBorder: isBorderless(o),
+      // what a tool that keeps sizes writes: its words' (the engine's 14 where none is stored) and its border's
+      fontSize: Number(o.fontSize) > 0 ? Number(o.fontSize) : 14,
+      borderWidth: Number.isFinite(Number(o.borderWidth ?? 1)) ? Number(o.borderWidth ?? 1) : 1,
       picture,
       frame: graph.frames.members.has(note.id),
       depth: depthOf(note.id),

@@ -22,10 +22,12 @@ import { readMiroBoard, miroBoardId } from '../web/app/server/diagram-import/rea
 import { readDot } from '../web/app/server/diagram-import/readers/dot.mjs'
 import { readPlantUml } from '../web/app/server/diagram-import/readers/plantuml.mjs'
 import { readExcalidraw } from '../web/app/server/diagram-import/readers/excalidraw.mjs'
+import { borderWidthFor } from '../web/app/imports/api/common/drawn-border.mjs'
 import { writeZip } from '../web/app/server/diagram-import/zip.mjs'
 import { IMPORT_ACCEPT, pastedFileName } from '../web/app/imports/api/common/diagram-formats.mjs'
 
 const { applyPlanToJSON } = createRequire(new URL('../web/app/package.json', import.meta.url))('slateboxjs/operations')
+const { getShape } = createRequire(new URL('../web/app/package.json', import.meta.url))('slateboxjs').ShapeRegistry
 const fixture = (name) => readFileSync(new URL(`./fixtures/diagram-import/${name}`, import.meta.url))
 const sha = (bytes) => createHash('sha256').update(bytes).digest('hex')
 
@@ -147,11 +149,157 @@ test('Excalidraw: fills, strokes and words; arrow labels, arrowheads and dashes;
   assert.equal(back.showChildArrow, true)
   assert.equal(lines.length, 2)
   assert.ok(drawn.warnings.some((w) => /picture/.test(w)))
-  assert.ok(drawn.warnings.some((w) => /free-hand/.test(w)))
+  const doodle = slate.nodes.find((n) => n.options.ink)?.options
+  assert.deepEqual([doodle.ink.tool, doodle.ink.points.length / 3, Math.round(doodle.xPos - plan.xPos), Math.round(doodle.yPos - plan.yPos)], ['pen', 2, 358, 158], 'the free-hand stroke, drawn where it was (400 - 40 and 240 - 80, less half the pen width there)')
   assert.ok(!slate.nodes.some((n) => n.options.image || n.options.photo), 'no pictures')
   // A share link's scene (decrypted in the browser) is the same scene.
   const scene = JSON.parse(fixture('release-board.excalidraw'))
   assert.equal(readExcalidraw({ elements: scene.elements }).notes.length, 5)
+})
+
+/** How wide a note's border is drawn on the canvas, from the engine's own table of shapes (a plain rectangle shows half its line). */
+function borderDrawn(o) {
+  if (o.shape === 'roundedrectangle' || o.shape === 'custom') return o.borderWidth
+  const own = getShape(o.shape)
+  const box = own.viewBox.split(' ').map(Number)
+  return o.borderWidth * Math.min(o.width / box[2], o.height / box[3]) * (o.shape === 'rectangle' ? 0.5 : 1)
+}
+
+test('Excalidraw: a drawing looks as it did: every size, width, dash, color, turn, group and place, number for number', () => {
+  const file = 'checkout-review.excalidraw'
+  const { elements } = JSON.parse(fixture(file))
+  const source = new Map(elements.map((el) => [el.id, el]))
+  const { byText, line, between, lines, slate, drawn } = open(file)
+  const near = (a, b, what, by = 0.011) => assert.ok(Math.abs(a - b) <= by, `${what}: ${a}, in the file ${b}`)
+  const cart = byText('Cart')
+  const [left, top] = [cart.xPos - source.get('cart').x, cart.yPos - source.get('cart').y]
+
+  // Every shape: its place, size, border, dashes, see-through and turn, and its words' size.
+  const SHAPES = { rectangle: 'rectangle', ellipse: 'ellipse', diamond: 'diamond', stickynote: 'stickynote' }
+  let compared = 0
+  for (const el of elements.filter((e) => SHAPES[e.type] && e.boundElements.some((b) => b.type === 'text'))) {
+    const words = elements.find((e) => e.containerId === el.id)
+    const o = byText(words.text)
+    assert.deepEqual([o.xPos - left, o.yPos - top, o.width, o.height], [el.x, el.y, el.width, el.height], `${el.id}: its place and size`)
+    assert.equal(o.shape, el.roundness ? 'roundedrectangle' : SHAPES[el.type], el.id)
+    if (el.strokeColor === 'transparent' || el.type === 'stickynote') assert.equal(o.borderWidth, 0, el.id)
+    else {
+      near(borderDrawn(o), el.strokeWidth, `${el.id}: its border's width`)
+      assert.equal(o.borderColor, el.strokeColor, el.id)
+    }
+    assert.equal(o.borderStyle ?? 'solid', el.strokeStyle, el.id)
+    assert.equal(o.opacity ?? 1, el.opacity / 100, el.id)
+    near(o.rotate?.rotationAngle ?? 0, (el.angle * 180) / Math.PI, `${el.id}: its turn`)
+    assert.equal(o.fontSize, words.fontSize, `${el.id}: the size of its words`)
+    assert.equal(o.fontColor ?? o.foregroundColor, words.strokeColor, el.id)
+    assert.equal(o.textXAlign, { left: 'left', center: 'middle' }[words.textAlign], el.id)
+    assert.equal(o.textYAlign, words.verticalAlign, el.id)
+    compared += 1
+  }
+  assert.equal(compared, 8)
+  assert.equal(cart.fontFamily, 'Indie Flower')
+  assert.equal(byText('Bank').fontFamily, 'Roboto Mono')
+  assert.deepEqual([cart.backgroundColor, byText('Bank').backgroundColor, byText('Receipt mail').backgroundColor], ['#a5d8ff', '#ffe4e4', '#ded2ff'], 'a plain fill as it is, a hatched one lighter')
+
+  // Words on their own begin, or end, where they did, as large as they were, and stay in the note they are given.
+  const title = byText('Checkout, release 4.2')
+  assert.deepEqual([title.fontSize, title.opacity, title.textXAlign, title.xPos + 5 - left], [36, 0, 'left', 0])
+  near(title.yPos + title.height / 2 - top, source.get('title').y + source.get('title').height / 2, 'the title is as high as it was', 1)
+  assert.ok(title.height >= 36 * 1.3 + 14 && title.width >= source.get('title').width + 14, 'room for its words')
+  const right = byText('Next review\nJanuary 12')
+  near(right.xPos + right.width - 5 - left, source.get('right').x + source.get('right').width, 'words set to the right end where they did', 1)
+  assert.deepEqual([byText('Reviewed with payments on Tuesday').fontFamily, byText('Reviewed with payments on Tuesday').fontSize], ['Arial', 20])
+
+  // The frame: its line, and its name inside with room, clear of what it holds.
+  const shop = byText('Shop')
+  assert.equal(slate.nodes[0].options.text, 'Shop')
+  assert.deepEqual([shop.xPos - left, shop.yPos - top, shop.width, shop.height, shop.shape, borderDrawn(shop), shop.borderColor, shop.borderStyle], [0, 0, 900, 420, 'roundedrectangle', 2, '#bbbbbb', 'solid'])
+  assert.ok(5 + shop.textOffset.x >= 12 && 5 + shop.textOffset.y >= 12, 'its name is not in the corner')
+  const tight = structuredClone(JSON.parse(fixture(file)))
+  tight.elements.find((e) => e.id === 'cart').y = 10
+  const raised = readExcalidraw(tight).notes.find((n) => n.key === 'shop')
+  assert.deepEqual([raised.y, raised.height], [-34, 454], 'a frame whose first shape sits at its top begins higher, for its name')
+
+  // Lines: width, color, dashes, way, heads and the size of their words.
+  for (const [from, to, id] of [['Cart', 'Take payment', 'a1'], ['Take payment', 'Paid?', 'a2'], ['Take payment', 'Bank', 'a3'], ['Paid?', 'Receipt mail', 'a4'], ['Paid?', 'Text message', 'a5']]) {
+    const [made, was] = [between(from, to), source.get(id)]
+    assert.deepEqual([made.lineWidth, made.lineColor, made.lineDash ?? 'solid', made.lineOpacity ?? 1, made.showParentArrow, made.showChildArrow, made.lineType],
+      [was.strokeWidth, was.strokeColor, was.strokeStyle, was.opacity / 100, was.startArrowhead !== null, was.endArrowhead !== null, was.elbowed ? 'orthogonal' : 'straight'], id)
+  }
+  assert.deepEqual([line('items').labelFontSize, line('charge').labelFontSize], [16, 20])
+  // An arrow whose far end is on no shape keeps that end where it was.
+  const loose = lines.find((l) => l.parentId === byText('Bank').id)
+  const a6 = source.get('a6')
+  assert.deepEqual([loose.targetPoint.x - left, loose.targetPoint.y - top, loose.showChildArrow], [a6.x + a6.points.at(-1)[0], a6.y + a6.points.at(-1)[1], true])
+  assert.equal(lines.length, 6)
+
+  // What the pen draws: the free-hand ring, and the arrow and the rule that touch no shape.
+  const pen = slate.nodes.map((n) => n.options).filter((o) => o.ink)
+  assert.deepEqual(pen.map((o) => [o.backgroundColor, o.ink.size]), [['#2f9e44', 2], ['#868e96', 1], ['#e03131', 4.25]])
+  const rule = pen[1]
+  near(rule.xPos - left, 0, 'the rule begins where it did', 1)
+  near(rule.width, 1180, 'and is as long', 1.5)
+  near(rule.height, 1, 'and as thin', 0.2)
+
+  // A line that ends where it began is a shape.
+  const flag = slate.nodes.map((n) => n.options).find((o) => o.shape === 'custom' && !o.ink)
+  assert.deepEqual([flag.xPos - left, flag.yPos - top, flag.width, flag.height, flag.backgroundColor, flag.borderWidth], [980, 380, 160, 80, '#ffd8a8', 2])
+
+  // Groups: what moved together moves together, under an id no other import has; a dashed box round them hides nothing.
+  const group = byText('Receipt mail').groupId
+  assert.ok(group && byText('Text message').groupId === group)
+  assert.equal(slate.nodes.filter((n) => n.options.groupId).length, 2)
+  const twice = importFile({ fileName: file, bytes: fixture(file), existingIds: slate.nodes.map((n) => n.options.id) }).drawn
+  assert.ok(!JSON.stringify(twice.plans).includes(`"${group}"`), 'the same file brought in again is a group of its own')
+  const around = slate.nodes.map((n) => n.options).find((o) => o.width === 240 && o.height === 280)
+  assert.deepEqual([around.backgroundColor, around.borderStyle, around.borderWidth], ['transparent', 'dashed', 1])
+
+  // What came in another way, or not at all, is said, each once.
+  assert.deepEqual(drawn.warnings, [
+    '1 embedded page is left out.',
+    '2 hatched fills are drawn as a plain, lighter color.',
+    '2 arrowheads of another kind are drawn as a plain arrowhead.',
+    "1 line with bends of its own takes Slatebox's own way between the two ends.",
+    '2 lines that touch no shape are drawn with the pen: they do not follow a shape you move.',
+    'A group inside another group is one with the outer group here.',
+    "Words in Excalidraw's hand-drawn font are set in Indie Flower.",
+    'The hand-drawn wobble of outlines is left out: they are drawn as clean lines.',
+  ])
+})
+
+test('the width a border is stored with is the width it is drawn, on every shape an import makes', () => {
+  for (const shape of ['rectangle', 'roundedrectangle', 'ellipse', 'diamond', 'hexagon', 'parallelogram', 'trapezium', 'triangle', 'star', 'rarrow'])
+    for (const [width, height] of [[40, 40], [190, 90], [960, 470], [90, 700]]) {
+      const drawn = borderDrawn({ shape, width, height, borderWidth: borderWidthFor(2, shape, width, height) })
+      assert.ok(Math.abs(drawn - 2) < 0.02, `${shape} ${width} x ${height}: ${drawn}`)
+    }
+})
+
+test('Excalidraw: a drawing full of strokes keeps its shapes, takes the strokes a slate has room for and says how many are left out', () => {
+  const box = (i) => ({ id: `b${i}`, type: 'rectangle', x: i * 10, y: 0, width: 8, height: 8 })
+  const stroke = (i) => ({ id: `s${i}`, type: 'freedraw', x: i, y: 50, strokeWidth: 1, points: Array.from({ length: 40 }, (_, k) => [k, k % 7]) })
+  const model = readExcalidraw({ elements: [...Array.from({ length: 950 }, (_, i) => box(i)), ...Array.from({ length: 200 }, (_, i) => stroke(i))] })
+  assert.deepEqual([model.notes.length, model.strokes.length], [950, 50])
+  assert.ok(model.warnings.includes('150 free-hand strokes are left out: the drawing holds more than a slate takes.'), model.warnings.join(' | '))
+  assert.equal(readExcalidraw({ elements: [{ id: 'only', type: 'freedraw', x: 0, y: 0, points: [[0, 0], [30, 30]] }] }).strokes.length, 1)
+  const alone = importFile({ fileName: 'ink.excalidraw', bytes: Buffer.from(JSON.stringify({ type: 'excalidraw', elements: [stroke(1)] })) })
+  assert.equal(draw(alone.drawn).slate.nodes[0].options.ink.tool, 'pen', 'a drawing of strokes alone is a drawing')
+  // Numbers no drawing has are read as none, never refused or drawn wild.
+  const odd = readExcalidraw({ elements: [{ ...box(1), strokeWidth: 'x', opacity: 900, angle: null, fontSize: -4, groupIds: 'g' }, { id: 'a', type: 'arrow', x: 0, y: 0, points: [[0, 0], ['x', 1]] }, { id: 'f', type: 'freedraw', points: null }] })
+  assert.deepEqual([odd.notes.length, odd.strokes.length, odd.lines.length], [1, 0, 0])
+})
+
+test('Excalidraw: one wild mark never costs the whole drawing: every plan is one the engine takes', () => {
+  const wild = [1e9, -1e9, 1e-9, 'x', null, [], {}, 70000, 'constructor', '__proto__']
+  const base = { x: 10, y: 10, width: 120, height: 60, angle: 0, strokeWidth: 2, opacity: 100, fontSize: 20, fontFamily: 5, textAlign: 'left', verticalAlign: 'top', fillStyle: 'hachure', backgroundColor: '#ffc9c9', text: 'words', points: [[0, 0], [60, 40]], groupIds: ['g'], frameId: 'f' }
+  const good = { ...base, id: 'good', type: 'rectangle' }
+  for (const type of ['rectangle', 'ellipse', 'text', 'arrow', 'line', 'freedraw', 'frame', 'stickynote'])
+    for (const key of Object.keys(base))
+      for (const value of wild) {
+        const odd = { ...base, id: 'odd', type, startBinding: { elementId: 'good' }, [key]: key === 'points' && typeof value === 'number' ? [[0, 0], [value, 5]] : value }
+        const { slate } = draw(importFile({ fileName: 'odd.excalidraw', bytes: Buffer.from(JSON.stringify({ type: 'excalidraw', elements: [good, odd] })) }).drawn)
+        assert.ok(slate.nodes.some((n) => n.options.width === 120) && !JSON.stringify(slate).includes('NaN'), `${type} ${key} ${JSON.stringify(value)}`)
+      }
 })
 
 test('tldraw: geo shapes, sticky notes and text with their colors; frames; arrow bindings; pages side by side', () => {

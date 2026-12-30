@@ -14,7 +14,7 @@
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
       "fillStyle": "solid",
-      "strokeWidth": 2,
+      "strokeWidth": 1.33,
       "strokeStyle": "solid",
       "roughness": 0,
       "opacity": 100,
@@ -43,15 +43,18 @@
       ],
       "updated": 1,
       "link": null,
-      "locked": false
+      "locked": false,
+      "customData": {
+        "slatebox": true
+      }
     },
     {
       "id": "t-start",
       "type": "text",
-      "x": 69,
-      "y": 100,
-      "width": 123,
-      "height": 40,
+      "x": 57,
+      "y": 111,
+      "width": 146,
+      "height": 18,
       "angle": 0,
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
@@ -71,9 +74,12 @@
       "updated": 1,
       "link": null,
       "locked": false,
-      "text": "Customer opens\ncart",
+      "customData": {
+        "slatebox": true
+      },
+      "text": "Customer opens cart",
       "originalText": "Customer opens cart",
-      "fontSize": 16,
+      "fontSize": 14,
       "fontFamily": 2,
       "textAlign": "center",
       "verticalAlign": "middle",
@@ -92,7 +98,7 @@
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
       "fillStyle": "solid",
-      "strokeWidth": 2,
+      "strokeWidth": 1.2,
       "strokeStyle": "solid",
       "roughness": 0,
       "opacity": 100,
@@ -125,15 +131,18 @@
       ],
       "updated": 1,
       "link": null,
-      "locked": false
+      "locked": false,
+      "customData": {
+        "slatebox": true
+      }
     },
     {
       "id": "t-check",
       "type": "text",
-      "x": 374,
-      "y": 100,
-      "width": 132,
-      "height": 40,
+      "x": 382,
+      "y": 103,
+      "width": 116,
+      "height": 35,
       "angle": 0,
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
@@ -153,9 +162,12 @@
       "updated": 1,
       "link": null,
       "locked": false,
+      "customData": {
+        "slatebox": true
+      },
       "text": "Card valid?\n(Luhn & expiry)",
       "originalText": "Card valid?\n(Luhn & expiry)",
-      "fontSize": 16,
+      "fontSize": 14,
       "fontFamily": 2,
       "textAlign": "center",
       "verticalAlign": "middle",
@@ -174,7 +186,7 @@
       "strokeColor": "#2e7d32",
       "backgroundColor": "#d1f2d9",
       "fillStyle": "solid",
-      "strokeWidth": 2,
+      "strokeWidth": 1,
       "strokeStyle": "solid",
       "roughness": 0,
       "opacity": 100,
@@ -207,15 +219,18 @@
       ],
       "updated": 1,
       "link": "https://example.com/pay?a=1&b=\"2\"",
-      "locked": false
+      "locked": false,
+      "customData": {
+        "slatebox": true
+      }
     },
     {
       "id": "t-pay",
       "type": "text",
-      "x": 658,
-      "y": 65,
-      "width": 185,
-      "height": 40,
+      "x": 669,
+      "y": 68,
+      "width": 162,
+      "height": 35,
       "angle": 0,
       "strokeColor": "#102010",
       "backgroundColor": "transparent",
@@ -235,9 +250,12 @@
       "updated": 1,
       "link": null,
       "locked": false,
+      "customData": {
+        "slatebox": true
+      },
       "text": "Charge #1 <b>now</b>;\nsend `receipt`",
       "originalText": "Charge #1 <b>now</b>; send `receipt`",
-      "fontSize": 16,
+      "fontSize": 14,
       "fontFamily": 2,
       "textAlign": "center",
       "verticalAlign": "middle",
@@ -256,7 +274,7 @@
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
       "fillStyle": "solid",
-      "strokeWidth": 2,
+      "strokeWidth": 1.5,
       "strokeStyle": "solid",
       "roughness": 0,
       "opacity": 100,
@@ -283,15 +301,18 @@
       ],
       "updated": 1,
       "link": null,
-      "locked": false
+      "locked": false,
+      "customData": {
+        "slatebox": true
+      }
     },
     {
       "id": "t-retry",
       "type": "text",
       "x": 662,
-      "y": 265,
-      "width": 176,
-      "height": 40,
+      "y": 276,
+      "width": 177,
+      "height": 18,
       "angle": 0,
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
@@ -311,9 +332,12 @@
       "updated": 1,
       "link": null,
       "locked": false,
-      "text": "Ask again — Émile 東京\n🎉",
+      "customData": {
+        "slatebox": true
+      },
+      "text": "Ask again — Émile 東京 🎉",
       "originalText": "Ask again — Émile 東京 🎉",
-      "fontSize": 16,
+      "fontSize": 14,
       "fontFamily": 2,
       "textAlign": "center",
       "verticalAlign": "middle",
@@ -332,7 +356,7 @@
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
       "fillStyle": "solid",
-      "strokeWidth": 2,
+      "strokeWidth": 1,
       "strokeStyle": "solid",
       "roughness": 0,
       "opacity": 100,
@@ -353,7 +377,10 @@
       ],
       "updated": 1,
       "link": null,
-      "locked": false
+      "locked": false,
+      "customData": {
+        "slatebox": true
+      }
     },
     {
       "id": "n-done",
@@ -366,7 +393,7 @@
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
       "fillStyle": "solid",
-      "strokeWidth": 2,
+      "strokeWidth": 0.92,
       "strokeStyle": "solid",
       "roughness": 0,
       "opacity": 100,
@@ -389,15 +416,18 @@
       ],
       "updated": 1,
       "link": null,
-      "locked": false
+      "locked": false,
+      "customData": {
+        "slatebox": true
+      }
     },
     {
       "id": "t-done",
       "type": "text",
-      "x": 993,
-      "y": 210,
-      "width": 35,
-      "height": 20,
+      "x": 995,
+      "y": 211,
+      "width": 31,
+      "height": 18,
       "angle": 0,
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
@@ -417,9 +447,12 @@
       "updated": 1,
       "link": null,
       "locked": false,
+      "customData": {
+        "slatebox": true
+      },
       "text": "Done",
       "originalText": "Done",
-      "fontSize": 16,
+      "fontSize": 14,
       "fontFamily": 2,
       "textAlign": "center",
       "verticalAlign": "middle",
@@ -438,7 +471,7 @@
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
       "fillStyle": "solid",
-      "strokeWidth": 2,
+      "strokeWidth": 3,
       "strokeStyle": "solid",
       "roughness": 0,
       "opacity": 100,
@@ -460,6 +493,9 @@
       "updated": 1,
       "link": null,
       "locked": false,
+      "customData": {
+        "slatebox": true
+      },
       "points": [
         [
           0,
@@ -488,10 +524,10 @@
     {
       "id": "t-e-1",
       "type": "text",
-      "x": 227,
-      "y": 110,
-      "width": 106,
-      "height": 20,
+      "x": 237,
+      "y": 112,
+      "width": 86,
+      "height": 16,
       "angle": 0,
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
@@ -511,9 +547,12 @@
       "updated": 1,
       "link": null,
       "locked": false,
+      "customData": {
+        "slatebox": true
+      },
       "text": "clicks \"Pay\"",
       "originalText": "clicks \"Pay\"",
-      "fontSize": 16,
+      "fontSize": 13,
       "fontFamily": 2,
       "textAlign": "center",
       "verticalAlign": "middle",
@@ -532,7 +571,7 @@
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
       "fillStyle": "solid",
-      "strokeWidth": 4,
+      "strokeWidth": 6,
       "strokeStyle": "solid",
       "roughness": 0,
       "opacity": 100,
@@ -554,6 +593,9 @@
       "updated": 1,
       "link": null,
       "locked": false,
+      "customData": {
+        "slatebox": true
+      },
       "points": [
         [
           0,
@@ -582,10 +624,10 @@
     {
       "id": "t-e-2",
       "type": "text",
-      "x": 577,
-      "y": 93,
-      "width": 26,
-      "height": 20,
+      "x": 580,
+      "y": 95,
+      "width": 21,
+      "height": 16,
       "angle": 0,
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
@@ -605,9 +647,12 @@
       "updated": 1,
       "link": null,
       "locked": false,
+      "customData": {
+        "slatebox": true
+      },
       "text": "yes",
       "originalText": "yes",
-      "fontSize": 16,
+      "fontSize": 13,
       "fontFamily": 2,
       "textAlign": "center",
       "verticalAlign": "middle",
@@ -626,7 +671,7 @@
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
       "fillStyle": "solid",
-      "strokeWidth": 2,
+      "strokeWidth": 3,
       "strokeStyle": "dashed",
       "roughness": 0,
       "opacity": 100,
@@ -648,6 +693,9 @@
       "updated": 1,
       "link": null,
       "locked": false,
+      "customData": {
+        "slatebox": true
+      },
       "points": [
         [
           0,
@@ -676,10 +724,10 @@
     {
       "id": "t-e-3",
       "type": "text",
-      "x": 541,
-      "y": 197,
-      "width": 123,
-      "height": 20,
+      "x": 553,
+      "y": 199,
+      "width": 100,
+      "height": 16,
       "angle": 0,
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
@@ -699,9 +747,12 @@
       "updated": 1,
       "link": null,
       "locked": false,
+      "customData": {
+        "slatebox": true
+      },
       "text": "no | try again",
       "originalText": "no | try again",
-      "fontSize": 16,
+      "fontSize": 13,
       "fontFamily": 2,
       "textAlign": "center",
       "verticalAlign": "middle",
@@ -720,7 +771,7 @@
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
       "fillStyle": "solid",
-      "strokeWidth": 2,
+      "strokeWidth": 3,
       "strokeStyle": "solid",
       "roughness": 0,
       "opacity": 100,
@@ -737,6 +788,9 @@
       "updated": 1,
       "link": null,
       "locked": false,
+      "customData": {
+        "slatebox": true
+      },
       "points": [
         [
           0,
@@ -773,7 +827,7 @@
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
       "fillStyle": "solid",
-      "strokeWidth": 2,
+      "strokeWidth": 3,
       "strokeStyle": "solid",
       "roughness": 0,
       "opacity": 100,
@@ -790,6 +844,9 @@
       "updated": 1,
       "link": null,
       "locked": false,
+      "customData": {
+        "slatebox": true
+      },
       "points": [
         [
           0,
@@ -826,7 +883,7 @@
       "strokeColor": "#1e1e1e",
       "backgroundColor": "transparent",
       "fillStyle": "solid",
-      "strokeWidth": 2,
+      "strokeWidth": 3,
       "strokeStyle": "solid",
       "roughness": 0,
       "opacity": 0,
@@ -843,6 +900,9 @@
       "updated": 1,
       "link": null,
       "locked": false,
+      "customData": {
+        "slatebox": true
+      },
       "points": [
         [
           0,
