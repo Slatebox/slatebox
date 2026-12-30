@@ -2,7 +2,7 @@
 // server's tests read the same ones the page shows. A builder slate is an ordinary slate whose server-only
 // `library` field says it is building one ({mode:'build', itemId?, boardId?, parent?}); the component is a
 // real board on it, grown by the same chat (preview, then Keep) and the board's own rule controls.
-import { CATEGORY_LABELS, CREDIT_HELP, CREDIT_QUESTION, LIBRARY_CATEGORIES, LIBRARY_LICENSE_LINE, LIBRARY_LIMITS, categoryLabel, readCreditName } from '../../../../api/common/library-model.mjs'
+import { CATEGORY_LABELS, CREDIT_HELP, CREDIT_QUESTION, LIBRARY_CATEGORIES, LIBRARY_LICENSE_LINE, LIBRARY_LIMITS, categoryLabel, readCreditName, wholeWords } from '../../../../api/common/library-model.mjs'
 
 export { CATEGORY_LABELS, CREDIT_HELP, CREDIT_QUESTION, LIBRARY_CATEGORIES, LIBRARY_LICENSE_LINE, categoryLabel }
 
@@ -129,4 +129,4 @@ export function readSaveSheet({ title, summary, category, synonyms, note, credit
 }
 
 /** A board's name, as the save sheet starts from it. */
-export const boardName = (workshop) => String(workshop?.title ?? '').replace(/\s+/g, ' ').trim().slice(0, LIBRARY_LIMITS.title)
+export const boardName = (workshop) => wholeWords(workshop?.title, LIBRARY_LIMITS.title)

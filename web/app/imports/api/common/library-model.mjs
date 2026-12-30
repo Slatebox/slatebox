@@ -217,6 +217,16 @@ export function libraryError(status, code, message, details) {
   return Object.assign(new Error(message), { status, code, ...(details !== undefined && { details }) })
 }
 
+/** A line of at most `max` characters that never stops inside a word: its last whole sentence, or its last whole word and "…". */
+export function wholeWords(text, max) {
+  const line = String(text ?? '').replace(/\s+/g, ' ').trim()
+  if (line.length <= max) return line
+  const end = line.slice(0, max + 1).search(/[.!?](?=\s[^.!?]*$)/)
+  if (end >= max / 2) return line.slice(0, end + 1)
+  const words = line.slice(0, max).replace(/[\s,;:–-]+\S*$/, '')
+  return (words.length < max / 2 || words.length === max ? line.slice(0, max - 1).replace(/[\ud800-\udbff]$/, '') : words) + '…'
+}
+
 /** Plain text: no control characters, no markup brackets, spaces collapsed (newlines kept when `lines`). */
 export function plainText(value, { lines = false } = {}) {
   if (typeof value !== 'string') return ''

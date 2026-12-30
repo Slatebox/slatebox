@@ -1,6 +1,6 @@
 // The words the library's review queue, review panel, My library and the publish dialog say, from
 // an item's status and its thread. Pure, so the tests read the same sentences the pages show.
-import { CATEGORY_LABELS, INTEGRATION_AUTH_LABELS, INTEGRATION_CATEGORIES, INTEGRATION_CATEGORY_LABELS, KIND_LABELS, LIBRARY_CATEGORIES } from '../../../api/common/library-model.mjs'
+import { CATEGORY_LABELS, INTEGRATION_AUTH_LABELS, INTEGRATION_CATEGORIES, INTEGRATION_CATEGORY_LABELS, KIND_LABELS, LIBRARY_CATEGORIES, LIBRARY_LIMITS, wholeWords } from '../../../api/common/library-model.mjs'
 
 export const QUEUE_TABS = Object.freeze([
   { id: 'waiting', label: 'Waiting' },
@@ -240,8 +240,8 @@ export function presentationChoice(offer) {
 export function publishDefaults({ kind, name = '', description = '', libraryOrigin = null } = {}) {
   return {
     kind,
-    title: String(name || '').slice(0, 80),
-    summary: String(description || '').replace(/\s+/g, ' ').trim().slice(0, 160),
+    title: wholeWords(name, LIBRARY_LIMITS.title),
+    summary: wholeWords(description, LIBRARY_LIMITS.summary),
     description: '',
     note: '',
     basedOn: libraryOrigin?.title || null,

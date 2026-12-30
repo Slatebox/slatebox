@@ -3,7 +3,7 @@
 // again: until then a reviewer may publish it only while its slate is still public (core.mjs). One-shot and idempotent: each item remembers what it came from (migratedFrom,
 // also written as its `migrated` event), so a second run adds nothing. The source slates are not
 // changed: a public slate stays link-public.
-import { LIBRARY_LICENSE, LIBRARY_LIMITS, UNNAMED_AUTHOR, plainText, slugify } from '../../imports/api/common/library-model.mjs'
+import { LIBRARY_LICENSE, LIBRARY_LIMITS, UNNAMED_AUTHOR, plainText, slugify, wholeWords } from '../../imports/api/common/library-model.mjs'
 import { checkSize, contentHash, snapshotDeck, snapshotSlate } from './snapshot.mjs'
 import { previewOf } from './core.mjs'
 import { PRESENTATION_HIDDEN } from '../../imports/api/common/presentation-private.mjs'
@@ -36,7 +36,7 @@ export const communitySelector = (masterUserId) => ({
 })
 export const featuredSelector = () => ({ isPublished: true, isPublic: true, isFeatured: true })
 
-const firstLine = (text) => plainText(String(text || '').replace(/[#*_`>[\]()!-]+/g, ' ')).slice(0, LIBRARY_LIMITS.summary)
+const firstLine = (text) => wholeWords(plainText(String(text || '').replace(/[#*_`>[\]()!-]+/g, ' ')), LIBRARY_LIMITS.summary)
 
 /**
  * deps: slates, presentations, items, versions, events (collections), userName(userId) → string,
@@ -61,7 +61,7 @@ export async function migrateCommunity({ slates, presentations, items, versions,
       return
     }
     const id = newId()
-    const clean = plainText(title).slice(0, LIBRARY_LIMITS.title) || 'Untitled slate'
+    const clean = wholeWords(plainText(title), LIBRARY_LIMITS.title) || 'Untitled slate'
     const item = {
       _id: id, kind, origin: 'user', status, reviewStatus: status === 'published' ? null : status, slug: slugify(clean, id),
       title: clean, summary: firstLine(summary) || clean, categoryLocked: false, synonyms: [], authorId: authorId ?? null, authorName,

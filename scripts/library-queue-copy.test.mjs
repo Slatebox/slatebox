@@ -57,6 +57,17 @@ test("the refine chat sends its last six turns, and only a change gets Keep", ()
   assert.equal(proposalChanges({ proposal: { meta: {}, edits: [{ kind: "add_rule" }] } }), true);
 });
 
+test("the publish dialog starts from whole words, also when the slate's name or description is longer than the line", () => {
+  const first = "The coalition aims to raise ten billion dollars over five years and to help people gain access to safe water and sanitation.";
+  const start = publishDefaults({ kind: "slate", name: "Everything the operations team agreed on for the move to the new building in the spring", description: `${first} The bank announced the plan on December 9.` });
+  assert.equal(start.summary, first);
+  assert.equal(start.title, "Everything the operations team agreed on for the move to the new building in…");
+  const long = publishDefaults({ kind: "slate", description: "one sentence without an end ".repeat(9) }).summary;
+  assert.ok(long.length <= 160 && /(one|sentence|without|an|end)…$/.test(long), long);
+  assert.equal(publishDefaults({ kind: "slate", description: "x".repeat(200) }).summary.length, 160);
+  assert.equal(publishDefaults({ kind: "slate", description: "y".repeat(160) }).summary, "y".repeat(160));
+  assert.match(publishDefaults({ kind: "slate", description: "a" + "🎉".repeat(120) }).summary, /^a(🎉)+…$/u);
+});
 test("the publish dialog starts from the slate and sends only what was filled in; a category is a component's", () => {
   const start = publishDefaults({ kind: "slate", name: "Kickoff", description: "  Two\nnotes  ", libraryOrigin: { title: "Retro" } });
   assert.deepEqual(start, { kind: "slate", title: "Kickoff", summary: "Two notes", description: "", note: "", basedOn: "Retro" });
