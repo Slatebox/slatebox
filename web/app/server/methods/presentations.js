@@ -321,11 +321,16 @@ export async function deckPictures(direction, { user, slateShareId, earlier = []
   if (own && !(await googlePicturesFirst(who))) return whole(await free())
   // (a picture that is generated sets its own price aside, before it is asked for: methods/stabilityai.js countedPicture)
   const estimateMicros = imageEstimateMicros(wanted, { prices: { search: FIXED_PRICES.imageSearch, generate: 0 } })
-  // pictures were found, and none could be copied into Slatebox: nobody got one of them, so the searches aren't charged
-  let request = null, copied = false
-  const unused = () => { if (!copied) return giveBackSearches(request) }
-  // (one that came late: the searches stay charged once the presentation is there, and are open until then)
-  const settled = async () => (copied ? costs?.over.then((saved) => (saved ? delivered(request) : null)) : giveBackSearches(request))
+  let request = null
+  const copied = new Set()
+  // Pictures were found, and none could be copied into Slatebox, or none that was copied is in the presentation: nobody got one of them,
+  // so the searches aren't charged. One is in it: they stay charged, and are open until that is known.
+  const settled = async () => {
+    if (!copied.size) return giveBackSearches(request)
+    // (not saved: they go back with everything else it cost, settlePictures)
+    if (!await costs?.over) return
+    return await costs.holds(copied) ? delivered(request) : giveBackSearches(request)
+  }
   const late = new Set()
   return runSearches({ feature: 'image-search', kind: 'imageSearch', estimateMicros, userId: user._id, makes: PRESENTATION }, (group) => (request = group, costs?.searches.push(group), resolveDirectionImages(carried, {
     timeLimitMs,
@@ -335,14 +340,17 @@ export async function deckPictures(direction, { user, slateShareId, earlier = []
       const given = { query, limit: 5, filter: LICENCE_FILTER, strict: true, careful: true, withinMs: searchMs }
       return own ? searchGoogleThenOwn(given) : searchPictures(given)
     },
-    copy: (link, item) => copyPicture(link, user._id, item).then((url) => { copied ||= Boolean(url); if (request) request.used = copied; return url }),
+    copy: (link, item) => copyPicture(link, user._id, item).then((url) => { if (url) copied.add(url); if (request) request.used = copied.size > 0; return url }),
     generate,
     track: (pending) => { late.add(pending); pending.then(() => late.delete(pending)); return keepActionOpen(pending) },
     onLate,
   }))).then(async (made) => {
-    // (one that is still being copied may come late)
-    if (!late.size) await unused()
-    else Promise.all(late).then(settled).catch((error) => console.error('[pictures] a search could not be given back yet', error?.message))
+    if (!late.size && !copied.size) await settled()
+    else {
+      // (one that is still being copied may come late: the presentation is answered without waiting for it)
+      const known = Promise.all(late).then(settled).catch((error) => console.error('[pictures] a search could not be given back yet', error?.message))
+      if (!late.size) costs?.known.push(known)
+    }
     return made
   }).catch((error) => {
     // nothing left for Google's: the free ones cost nothing
@@ -1257,6 +1265,14 @@ async function analyzePresentation(args, user, stored, layout, counted, options)
   // pictures: address → bill, of each that was made; saved: { id, direction } once the presentation is; planned: it is there to be saved; over: when it is known whether it is
   let end
   const costs = { pictures: new Map(), searches: [], saved: null, planned: false, over: new Promise((resolve) => { end = resolve }) }
+  // late: the pictures that came late have been put in it or not, one after another; kept: those that were; known: searches with none late
+  Object.assign(costs, { late: costs.over, kept: new Set(), known: [] })
+  // → whether one of these found pictures is in the saved presentation
+  costs.holds = async (urls) => {
+    await costs.late
+    const there = JSON.stringify(costs.saved?.direction ?? null)
+    return [...urls].some((url) => costs.kept.has(url) || there.includes(JSON.stringify(url)))
+  }
   // (kept once the request has ended well: one that failed was never charged)
   const noted = (estimateMicros) => async (fn) => {
     let request
@@ -1271,7 +1287,7 @@ async function analyzePresentation(args, user, stored, layout, counted, options)
     await settlePictures(costs)
     // it is there (or, a preview, handed over): what it cost stays
     await delivered(paid.request)
-    await Promise.all(costs.searches.map((group) => (group.used ? delivered(group) : null)))
+    await Promise.all(costs.known)
     return kept
   } catch (error) {
     costs.saved = null
@@ -1452,8 +1468,6 @@ async function planAndKeep(args, user, stored, layout, counted, { brief = '', to
     .map((at) => (at === -1 ? 'cover' : [plan?.segments?.[at]?.nodeIds ?? []].flat().map(String)))
     .filter((place) => place === 'cover' || place.length)
   let foundImages = 0
-  // (one after another: each reads the deck the one before it saved)
-  let late = costs.over
   if (persist && styled && record.direction && !user.isAnonymous && !asItPlays) {
     const pictured = await deckPictures(record.direction, {
       user,
@@ -1465,8 +1479,10 @@ async function planAndKeep(args, user, stored, layout, counted, { brief = '', to
       places: picturePlaces,
       costs,
       onLate: (hit) => {
-        late = late.then(async (saved) => {
+        // (one after another: each reads the deck the one before it saved)
+        costs.late = costs.late.then(async (saved) => {
           const kept = saved && await keepLatePicture(saved.id, hit, costs.searches.at(-1)?.id).catch(() => false)
+          if (kept) costs.kept.add(hit.url)
           const bill = costs.pictures.get(hit.url)
           costs.pictures.delete(hit.url)
           if (bill) await settlePicture(bill, Boolean(kept))

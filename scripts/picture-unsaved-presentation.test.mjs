@@ -14,7 +14,7 @@ import { FIXED_PRICES } from '../web/app/server/metering/prices.mjs'
 const START = 5_000_000
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
 const FOUND = { link: 'https://example.org/a.jpg', title: 'A', displayLink: 'example.org', image: { width: 200, height: 100, thumbnailLink: 'https://example.org/t.jpg', contextLink: 'https://example.org' } }
-let w, made, searches, found, slow, plans, googleKey, copies, away
+let w, made, searches, found, slow, plans, googleKey, copies, away, slowCopy
 const reply = (body) => ({ ok: true, status: 200, headers: new Map(), json: async () => body, text: async () => JSON.stringify(body) })
 const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms) })
 meteor.mock('node-fetch', { default: async (url) => {
@@ -41,7 +41,7 @@ meteor.mock('server/methods/ai/ai-settings', {
 })
 stand('server/metering/meteor', { bills: new Proxy({}, { get: (_target, name) => (...args) => w.bills[name](...args) }), meterSettings: async () => structuredClone(DEFAULT_METERING), meterOn: () => true })
 // (a found picture is fetched and copied)
-stand('server/common/safe-fetch.mjs', { fetchPublicImage: async () => (copies ? { bytes: Buffer.from(PNG, 'base64'), contentType: 'image/png' } : null) })
+stand('server/common/safe-fetch.mjs', { fetchPublicImage: async () => (await slowCopy(), copies ? { bytes: Buffer.from(PNG, 'base64'), contentType: 'image/png' } : null) })
 const { Meteor, db } = meteor
 Meteor.settings = { public: { env: 'dev' }, aws: { imageBucket: 'pictures', cloudUrl: 'https://files.example' } }
 const { createPresentationFor, deckRequestFor } = await import('../web/app/server/methods/presentations.js')
@@ -68,7 +68,7 @@ async function unsaved(fn, collections = [db.slatePresentations]) {
 const { log, warn, error: loud, info } = console
 beforeEach(async () => {
   Object.assign(console, { log() {}, warn() {}, error() {}, info() {} })
-  made = 0; searches = 0; plans = 0; found = false; googleKey = false; copies = true; away = false; slow = async () => {}
+  made = 0; searches = 0; plans = 0; found = false; googleKey = false; copies = true; away = false; slow = async () => {}; slowCopy = async () => {}
   meteor.resetDb()
   await db.users.insertOne({ _id: 'u1', profile: { name: 'Ana' }, emails: [{ address: 'ana@example.com', verified: true }] })
   await db.slates.insertOne({ _id: 's1', shareId: 'coast', userId: 'u1', options: { id: 's1', name: 'Coast' }, nodes: NOTES })
@@ -281,6 +281,42 @@ for (const [what, { between, there, wrote }] of Object.entries(LATE_WRITES)) {
     assert.ok(wrote ? tries === wrote : tries > 0, `written ${tries} times`)
     assert.deepEqual([await inDeck(), pictureCharges(), w.wallet().heldMicros || 0], [there, there, 0])
     if (there) assert.equal((await db.slatePresentations.findOne({ slateShareId: 'coast' }, { sort: { version: -1 } })).name, 'Their name', 'what they saved is still there')
+  })
+}
+
+// The same for pictures Google found: its searches are charged when one of their pictures is in the presentation, and else go back, once.
+const FOUND_LATE = {
+  'nobody touches it': { there: 2 },
+  'one of them has no place any more': { between: async (write, tries) => { if (tries === 1) await write({ $set: { 'direction.cover': null, saveMark: 'theirs' } }) }, there: 1 },
+  'it is deleted in between': { between: async () => { await db.slatePresentations.deleteMany({}) }, there: 0 },
+  'their places are taken out in between': { between: LATE_WRITES["its pictures' places are taken out in between"].between, there: 0 },
+}
+const ROADS = {
+  'on its own': (fn) => fn(),
+  'inside a whole request': (fn) => deckRequestFor('u1', fn),
+  'inside a request charged as it goes': (fn) => runAIAction({ feature: 'generation', userId: 'u1', untilShown: true }, fn),
+}
+for (const [road, open] of Object.entries(ROADS)) for (const [what, { between, there }] of Object.entries(FOUND_LATE)) {
+  test(`two found pictures that come late, ${road}, and ${what}: ${there ? 'their searches are charged' : 'no search is charged'}`, async () => {
+    googleKey = found = true
+    slowCopy = async () => { await wait(7600) }
+    const { updateOne } = db.slatePresentations, given = []
+    const { creditBack } = w.io
+    w.io.creditBack = async (...args) => { given.push(1); return creditBack(...args) }
+    let tries = 0
+    db.slatePresentations.updateOne = async (where, change, ...more) => {
+      if (change?.$set?.direction && searches > 0) { tries += 1; await between?.((theirs) => updateOne.call(db.slatePresentations, { _id: where._id }, theirs), tries) }
+      return updateOne.call(db.slatePresentations, where, change, ...more)
+    }
+    const searched = () => [...w.events.values()].filter(({ kind, route }) => kind === 'imageSearch' && route === 'balance').length
+    try {
+      await open(() => createPresentationFor({ userId: 'u1', shareId: 'coast', brief: 'the coast, with pictures' }))
+      assert.deepEqual([searches > 0, await inDeck()], [true, 0], 'saved without them')
+      for (let i = 0; i < 1500 && (tries === 0 || [...w.holds.values()].some((one) => one.state)); i += 1) await wait(20)
+      await wait(400)
+    } finally { db.slatePresentations.updateOne = updateOne }
+    assert.deepEqual([await inDeck(), searched() > 0, w.wallet().heldMicros || 0, made], [there, there > 0, 0, 0])
+    assert.equal(paid(), [...w.events.values()].reduce((sum, event) => sum + (event.chargeMicros || 0), 0), 'the balance and the list agree: nothing went back twice')
   })
 }
 
