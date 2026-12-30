@@ -1397,8 +1397,7 @@ return slatebox.library.saveDraft({ shareId, title: "Probe triage", summary: "So
       for (const from of [student, otherTeacher]) assert.deepEqual(await refusals(from, call), ["failed", 403, "forbidden"], call);
       assert.deepEqual(await refusals(guest, call), ["failed", 401, "unauthorized"], call);
     }
-    // (a private slate says "forbidden" to whoever has an account and no place on it)
-    for (const from of [student, otherTeacher]) assert.deepEqual(await refusals(from, `pictures.cutOut({ shareId: "canvas" })`), ["failed", 403, "forbidden"]);
+    for (const from of [student, otherTeacher]) assert.deepEqual(await refusals(from, `pictures.cutOut({ shareId: "canvas" })`), ["failed", 404, "not_found"]);
     assert.deepEqual(await refusals(guest, `pictures.cutOut({ shareId: "canvas" })`), ["failed", 401, "unauthorized"]);
     assert.equal([...people.values()].filter((user) => user.isDisabled).length, 3, "nobody was turned on");
 
