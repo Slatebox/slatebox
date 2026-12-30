@@ -113,7 +113,7 @@ export const OTHERS = Object.freeze([
       growth: 'drawLink forget foundUs joiner library live pay prompt saveCard starter teammate viewer visit', iconPacks: 'delete removeIcon',
       images: 'removeImage use', integrations: 'allowChanges connect disconnect discover review setActing setRule useKey', interview: 'keep start turn',
       learn: 'confirmCertificateMove requestCertificateMove setCertificateSharing', linear: 'connect disconnect', live: 'me.set optOut zoom.forget zoom.signInCode zoom.unpair',
-      messages: 'markAllRead', microsoft: 'connect disconnect', miro: 'connect disconnect', oauth: 'updateAccess', organizations: 'create trackGuest',
+      messages: 'markAllRead', microsoft: 'connect disconnect', miro: 'connect disconnect', movedResults: 'byLink mine remove removeByLink', oauth: 'updateAccess', organizations: 'create trackGuest',
       passkeys: 'claim claimOptions confirmOptions loginOptions register registerOptions remove rename',
       personal: 'ideas.build ideas.dismiss ideas.fold ideas.refresh',
       places: 'addStep hide keepSuggested notNowSuggested restore resumeStart resumeTake run saveTo settlePending',

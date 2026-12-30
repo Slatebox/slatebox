@@ -220,6 +220,7 @@ export function createTeamImporter({
   const isStopped = (record) => ['running', 'confirming'].includes(record?.state) && (record.halted === true || new Date(record.updatedAt || record.createdAt || 0).valueOf() < now() - STOPPED_MS)
   // Says every BEAT_MS that work goes on, while the import is still as `at` says. lost(): it no longer is. → stop()
   function beating(importId, at, lost = () => {}) {
+    // per-pod: says that the work this very server does goes on
     const timer = setInterval(() => {
       db.imports.updateOne({ _id: importId, ...at }, { $set: { updatedAt: new Date(now()) } }).then((done) => { if (!done.matchedCount) lost() }, () => {})
     }, BEAT_MS)

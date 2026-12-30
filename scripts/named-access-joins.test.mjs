@@ -24,7 +24,7 @@ const EXEMPT = {
   'team-export/import-core.mjs › last $set orgId': 'takeSeat ran the step',
   // a team made a moment ago: nobody was ever named in it
   'methods/organizations.js › createTeamFor joinUpdate': 'a new team',
-  'team-export/import-core.mjs › confirmMove $set orgId': 'the moved team, live from now',
+  'team-export/import-core.mjs › confirmTaken $set orgId': 'the moved team, live from now, and the people its file made a moment ago',
   // an account made a moment ago: nobody named it yet
   'common/accounts.js › createTrustedUser createUserAsync': 'a new account',
   'self-host-setup/meteor.js › setupRoute createUserAsync': 'a new account',
