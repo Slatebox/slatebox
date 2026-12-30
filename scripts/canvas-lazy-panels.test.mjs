@@ -187,7 +187,10 @@ test('comment badges: on the engine node behind each of the page\'s notes, with 
   badgeNotes([bare], comments)
   assert.deepEqual(bare.badge, { count: 2, kind: 'unresolved' })
   assert.deepEqual(commentCounts(comments).n1, { resolved: 1, unresolved: 1 })
-  assert.match(read('imports/ui/pages/Canvas.jsx'), /badgeNotes\(slate\.current\.nodes\.allNodes, Comments\.find\(\{\}\)\.fetch\(\)\)/)
+  // (all of the page's comments, read in one place: Undo's sentence about them asks there too)
+  const canvas = read('imports/ui/pages/Canvas.jsx')
+  assert.match(canvas, /const slateComments = \(\) => Comments\.find\(\{\}\)\.fetch\(\)\n/)
+  assert.match(canvas, /const comments = slateComments\(\)\n\s+badgeNotes\(slate\.current\.nodes\.allNodes, comments\)/)
 })
 
 test('nothing in the canvas\'s corners moves as later parts arrive: the pill waits for Undo and Redo, the closed dial takes no room', () => {

@@ -227,11 +227,13 @@ test("who sees deleted notes in Versions reads what a comment's deleted note sai
 test("the words of a deleted note go to the very people who see it in Versions and put it back, whatever their right to edit", async () => {
   const role = { max: "manager", olga: "owner", ed: "editor", com: "commenter", vic: "viewer" }, student = new Set(["sam"]);
   const kept = { _id: "v1", slateId: "s", userId: null, kept: "emptied", gone: ["gone"], created: new Date(), snapshot: JSON.stringify({ options: {}, nodes: [{ options: { id: "gone", text: "Ask legal" } }] }) };
-  const asked = [];
+  const asked = [], before = [], saved = [];
   const versions = createSlateVersions({
-    snapshots: { find: async (query) => ("kept" in query || query.userId?.$in?.includes(null) ? [kept] : []), count: async (query) => (query.userId?.$in?.includes(null) ? 1 : 0), findOne: async (query) => (query.userId?.$in?.includes(null) ? kept : null) },
+    snapshots: { find: async (query) => ("kept" in query || query.userId?.$in?.includes(null) ? [kept] : []), count: async (query) => (query.userId?.$in?.includes(null) ? 1 : 0), findOne: async (query) => (query.userId?.$in?.includes(null) ? kept : null),
+      // (a restore keeps the slate as it was right before)
+      keep: async (row) => { before.push(row); }, drop: async () => {} },
     projectRoleOf: async (_slate, { userId }) => { asked.push(userId); return role[userId] ?? null; }, emptiedFor: async (userId) => !student.has(userId),
-    saveCore: { save: async ({ build }) => { build({ nodes: [] }); return { revision: 2 }; } },
+    saveCore: { save: async ({ build }) => { saved.push((await build({ nodes: [] })).set.nodes.map(({ options }) => options.id)); return { revision: 2 }; } },
   });
   const told = async (userId, slate, canEdit = true) => {
     const { deps, resource, who } = listed(slate); deps.slateVersions = versions;
@@ -245,6 +247,8 @@ test("the words of a deleted note go to the very people who see it in Versions a
   for (const [userId, sees] of [["ada", true], ["max", true], ["olga", true], ["ed", false], ["com", false], ["vic", false], ["link", false]]) for (const canEdit of [true, false]) assert.equal(await told(userId, inProject, canEdit), sees, userId);
   assert.equal(await told("max", { userId: "ada" }), false, "a role in a project the slate is not in");
   assert.equal(await told("sam", { userId: "sam" }), false, "a student is told of no kept notes, on a slate of their own neither");
+  assert.deepEqual(saved, Array(6).fill(["gone"]), "the note is back for the three who may, each time, and for nobody else");
+  assert.deepEqual(before.map((row) => row.userId), ["ada", "ada", "max", "max", "olga", "olga"]);
   asked.length = 0;
   const quiet = listed(inProject); quiet.deps.slateVersions = versions; quiet.rows.shift();
   await quiet.read(quiet.who("person", { userId: "ed" }));
