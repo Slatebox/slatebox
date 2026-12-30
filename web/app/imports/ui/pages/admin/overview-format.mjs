@@ -32,6 +32,9 @@ export function count(value, capped = false) {
   return `${n.toLocaleString('en-US')}${capped ? '+' : ''}`
 }
 
+/** New accounts with a throwaway or test address, said beside the others: 17 → "plus 17 with a throwaway address"; none → "". */
+export const besides = (n) => (n > 0 ? `plus ${count(n)} with a throwaway address` : '')
+
 /** An ISO time → "Nov 24, 2026". */
 export function day(iso) {
   if (!iso) return ''

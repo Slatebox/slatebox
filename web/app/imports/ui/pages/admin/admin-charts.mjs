@@ -21,13 +21,15 @@ export function groupCounts(items, name) {
   return Array.from(counts, ([label, value]) => ({ label, value })).sort((a,b)=>b.value-a.value)
 }
 
+// A point may have a part counted apart (`apart`): it stands on top of the bar and counts for the scale.
 export function periodScale(points) {
-  const peak = points.reduce((max, point) => valid(point.value) ? Math.max(point.value, max) : max, 0)
+  const apart = p => valid(p.value) && valid(p.apart) ? p.apart : 0
+  const peak = points.reduce((max, point) => valid(point.value) ? Math.max(point.value + apart(point), max) : max, 0)
   // Two equal divisions with whole, legible tick labels even when the top count is odd.
   const unit = 10 ** Math.max(0, Math.floor(Math.log10(peak || 1)) - 1)
   const ceiling = Math.max(2, Math.ceil(peak / (2 * unit)) * 2 * unit)
   const labels = new Set([0, Math.floor((points.length - 1) / 2), points.length - 1])
-  return { ceiling, labels, bars: points.map(p => valid(p.value) ? 100 * p.value / ceiling : null) }
+  return { ceiling, labels, bars: points.map(p => valid(p.value) ? 100 * p.value / ceiling : null), aparts: points.map(p => 100 * apart(p) / ceiling) }
 }
 
 export function pointAt(key, index, length) {

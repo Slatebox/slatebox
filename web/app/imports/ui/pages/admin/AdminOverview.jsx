@@ -19,7 +19,7 @@ import Refresh from '@mui/icons-material/Refresh'
 import { AppPageHeader } from '../../common/AppPage'
 import CourseActivity from './CourseActivity'
 import CONSTANTS from '../../../api/common/constants'
-import { PLAN_ROWS, count, day, micros, moneyTotals } from './overview-format.mjs'
+import { PLAN_ROWS, besides, count, day, micros, moneyTotals } from './overview-format.mjs'
 import { KindTitle } from '../../components/library/libraryCopy.mjs'
 import ShareOfVoiceCard from './ShareOfVoiceCard'
 
@@ -64,11 +64,12 @@ function Big({ value, label }) {
   )
 }
 
-function Row({ label, value, percent }) {
+function Row({ label, value, percent, note = '' }) {
   return (
     <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 2, py: 0.75, borderTop: '1px solid', borderColor: 'divider', '&:first-of-type': { borderTop: 0 } }}>
       <Box sx={{ minWidth:0, flex:1 }}>
         <Typography variant="body2" color="text.secondary" sx={{overflowWrap:'anywhere'}}>{label}</Typography>
+        {note && <Typography variant="caption" color="text.secondary" component="div">{note}</Typography>}
         {Number.isFinite(percent) && <Box sx={{mt:0.6}}><Track percent={percent} height={5} /></Box>}
       </Box>
       <Typography variant="body2" sx={{ fontWeight: 600, textAlign: 'right', fontVariantNumeric: 'tabular-nums', flex: 'none' }}>{value}</Typography>
@@ -248,9 +249,11 @@ function Signups({ daily }) {
   if (!daily?.length) return null
   const points = daily.slice(-days).map(row => ({
     label:day(row.day).split(',')[0], detail:day(row.day), value:row.signups,
+    apart:row.throwaway, also:besides(row.throwaway),
   }))
+  const apart = points.some(point => point.apart > 0)
   return <Box sx={cardSx}>
-    <Timeline title="Daily signups" note="New accounts by calendar day in UTC. Today is still in progress."
+    <Timeline title="Daily signups" note={`New accounts by calendar day in UTC. Today is still in progress.${apart ? ' The pale part of a bar is throwaway or test mail addresses.' : ''}`}
       points={points} unit="new accounts"
       controls={<MetricSwitch label="Signup period" options={[[7,'7 days'],[30,'30 days']]} value={days} onChange={setDays} />} />
   </Box>
@@ -294,8 +297,8 @@ export default function AdminOverview() {
               <Card title="People" data={data.people}>
                 <Pair><Big value={count(data.people?.members)} label="accounts" /><Big value={count(data.people?.guests)} label="guests" /></Pair>
                 <Box sx={{ mt: 1 }}>
-                  <Row label="Sign-ups, last 7 days" value={count(data.people?.signups7)} />
-                  <Row label="Sign-ups, last 30 days" value={count(data.people?.signups30)} />
+                  <Row label="Sign-ups, last 7 days" value={count(data.people?.signups7)} note={besides(data.people?.throwaway7)} />
+                  <Row label="Sign-ups, last 30 days" value={count(data.people?.signups30)} note={besides(data.people?.throwaway30)} />
                 </Box>
               </Card>
               {!data.selfHosted && <Card title="Plans" data={data.plans}>

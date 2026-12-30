@@ -1,9 +1,12 @@
-import test from 'node:test'
+import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
 import { createAdminDashboard } from '../web/app/server/admin/dashboard-core.mjs'
 import { foldPeople, peoplePipeline, providerPipeline } from '../web/app/server/admin/account-stats.mjs'
 import { groupCounts, rankBars, partsOf, periodScale, pointAt } from '../web/app/imports/ui/pages/admin/admin-charts.mjs'
 import { loadOverview } from '../web/app/imports/ui/pages/admin/overview-loader.mjs'
+import { besides } from '../web/app/imports/ui/pages/admin/overview-format.mjs'
+import { isThrowaway } from '../web/app/server/admin/throwaway-mail.mjs'
+import { mongoUnavailable, openDatabase } from './rooms-mongo.mjs'
 
 const now = Date.parse('2027-01-03T01:00:00Z')
 const empty = async () => ({})
@@ -23,9 +26,9 @@ test('one pass accounts for guests, missing creation dates, rolling counts and z
   ], now)
   assert.deepEqual([stats.members,stats.guests,stats.signups7,stats.signups30],[11,18,1,10])
   assert.equal(stats.daily.length,30)
-  assert.deepEqual(stats.daily[0],{day:'2026-12-05',signups:8})
-  assert.deepEqual(stats.daily.at(-2),{day:'2027-01-02',signups:0})
-  assert.deepEqual(stats.daily.at(-1),{day:'2027-01-03',signups:1})
+  assert.deepEqual(stats.daily[0],{day:'2026-12-05',signups:8,throwaway:0})
+  assert.deepEqual(stats.daily.at(-2),{day:'2027-01-02',signups:0,throwaway:0})
+  assert.deepEqual(stats.daily.at(-1),{day:'2027-01-03',signups:1,throwaway:0})
   assert.equal(foldPeople([],now).daily.filter(d=>d.signups!==0).length,0)
   assert.equal(peoplePipeline(now).length,1)
   assert.deepEqual(Object.keys(providerPipeline()[1].$group),['_id','google','github','microsoft'])
@@ -115,4 +118,66 @@ test('charts are numerically stable, preserve source order, omit missing values 
   assert.deepEqual(periodScale(rows).bars,[100*4/12,100,null,0])
   assert.equal(periodScale([{value:0}]).ceiling,2)
   assert.deepEqual(['Home','End','ArrowUp','ArrowLeft','ArrowDown','Tab'].map(k=>pointAt(k,3,4)),[0,3,3,2,2,null])
+})
+
+test('throwaway and test addresses are told from real ones by the end of the address only',()=>{
+  for (const address of ['a@example.com','a@mail.example.org','walk@qa.slatebox.invalid','a@corp.test','a@localhost',
+    'A@Mailinator.COM','a@team.mailinator.com','a@guerrillamail.net','a@sharklasers.com','a@yopmail.fr']) assert.equal(isThrowaway(address),true,address)
+  // look-alikes, private relays people really read, and a company's own network are real accounts
+  for (const address of ['a@notmailinator.com','a@mailinator.com.acme.io','example.com@acme.io','a@contest.com','a@test.com.au','a@example.co',
+    'x@privaterelay.appleid.com','x@duck.com','x@mozmail.com','a@acme.local','a@latest','',null,undefined,7]) assert.equal(isThrowaway(address),false,String(address))
+  // an inbox that passes mail on to a real one is left out on purpose
+  assert.equal(isThrowaway('x@burnermail.io'),false)
+})
+
+test('throwaway accounts stand beside the new ones, by day and over 7 and 30 days; none is dropped',()=>{
+  const stats = foldPeople([
+    {_id:'2027-01-03',total:19,guests:0,throwaway:17,signups7:2,signups30:2,throwaway7:17,throwaway30:17},
+    {_id:null,total:5,guests:4,throwaway:0,signups7:0,signups30:1,throwaway7:0,throwaway30:0},
+  ], now)
+  assert.equal(stats.members,20)
+  assert.deepEqual([stats.signups7,stats.throwaway7,stats.signups30,stats.throwaway30],[2,17,3,17])
+  assert.deepEqual(stats.daily.at(-1),{day:'2027-01-03',signups:2,throwaway:17})
+  assert.equal(besides(17),'plus 17 with a throwaway address')
+  assert.equal(besides(1200),'plus 1,200 with a throwaway address')
+  for (const none of [0,undefined,null,NaN]) assert.equal(besides(none),'')
+})
+
+test('a day of throwaway accounts only still has a bar, and the scale counts both parts',()=>{
+  const scale = periodScale([{value:2,apart:18},{value:0,apart:5},{value:10},{value:null}])
+  assert.equal(scale.ceiling,20)
+  assert.deepEqual(scale.bars,[10,0,50,null])
+  assert.deepEqual(scale.aparts,[90,25,0,0])
+})
+
+const skip = mongoUnavailable()
+const shared = skip ? null : await openDatabase('slatebox_admininsights_')
+after(()=>shared?.close())
+
+test('MongoDB itself puts each account on one side, whatever its addresses look like',{skip},async()=>{
+  const users = shared.db.collection('users')
+  const at = days => new Date(now - days * 86_400_000)
+  const mail = (...addresses) => addresses.map(address=>({address}))
+  await users.insertMany([
+    {_id:'real',createdAt:at(0),emails:mail('ana@acme.io')},
+    {_id:'none',createdAt:at(0)},
+    {_id:'empty',createdAt:at(0),emails:[]},
+    {_id:'odd',createdAt:at(0),emails:[{address:7},{}]},
+    {_id:'notList',createdAt:at(0),emails:'ana@example.com'},
+    // very long text in an address, which anybody can send at sign-up: counted like any other, never the end of the count
+    {_id:'dots',createdAt:at(40),emails:mail('a@'+'.'.repeat(3904))},
+    {_id:'long',createdAt:at(40),emails:mail('b.'.repeat(50_000))},
+    // someone who added a real address to a test one is a person
+    {_id:'both',createdAt:at(0),emails:mail('a@example.com','a@acme.io')},
+    {_id:'t1',createdAt:at(0),emails:mail('w@qa.slatebox.invalid')},
+    {_id:'t2',createdAt:at(3),emails:mail('W@Mailinator.com','w@example.com')},
+    {_id:'t3',createdAt:at(20),emails:mail('w@example.com')},
+    {_id:'t4',createdAt:at(90),emails:mail('w@example.com')},
+    {_id:'guest',createdAt:at(0),isAnonymous:true,emails:mail('guest-1@anonymous.slatebox.invalid')},
+  ])
+  const stats = foldPeople(await users.aggregate(peoplePipeline(now)).toArray(),now)
+  assert.deepEqual([stats.members,stats.guests],[12,1])
+  assert.deepEqual([stats.signups7,stats.throwaway7,stats.signups30,stats.throwaway30],[6,2,6,3])
+  assert.deepEqual(stats.daily.at(-1),{day:'2027-01-03',signups:6,throwaway:1})
+  assert.deepEqual(stats.daily.find(row=>row.day==='2026-12-31'),{day:'2026-12-31',signups:0,throwaway:1})
 })
