@@ -253,3 +253,22 @@ test('every id an agent can name is asked whose it is, or says here why not', as
     if (action.principals.includes('agent')) for (const field of Object.keys(action.input.properties ?? {})) if (/(Id|Ids|^ids?)$/.test(field) && !known.has(field)) missing.add(`${field} (${action.id})`)
   assert.deepEqual([...missing], [])
 })
+
+test('a first class of one\'s own: what was connected before goes on in its team, by whomever it was added', async () => {
+  const teams = async () => Object.fromEntries((await db.slateApiTokens.find({}).toArray()).map((row) => [row._id, row.orgId]))
+  await world({ open: null, teams: [] })
+  const made = (await run(token('none'), 'classes.create', { name: 'Art', ages: '13+' })).body
+  const { orgId, projectId } = await db.rosterClasses.findOne({ _id: made.classId })
+  assert.deepEqual(await teams(), { tokA: 'A', tokB: 'B', tokNone: orgId })
+  await db.slates.insertOne(slate('inClass', 'dee', { orgId, projectId }))
+  assert.equal(await said(run(token('none'), 'classes.get', { classId: made.classId })), '200')
+  for (const shareId of ['inClass', 'own']) assert.equal(await said(run(token('none'), 'slates.get', { shareId })), '200', shareId)
+  // the next classes lie in the same team: nothing to connect again
+  const next = (await run(token('none'), 'classes.create', { name: 'Music', ages: '13+' })).body
+  assert.equal((await db.rosterClasses.findOne({ _id: next.classId })).orgId, orgId)
+  assert.equal(await said(run(token('none'), 'classes.get', { classId: next.classId })), '200')
+  // somebody in a team already: a class of theirs moves nothing
+  await world()
+  await run(token('A'), 'classes.create', { name: 'Art', ages: '13+' })
+  assert.deepEqual(await teams(), { tokA: 'A', tokB: 'B', tokNone: null })
+})

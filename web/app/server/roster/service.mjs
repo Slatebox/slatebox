@@ -16,6 +16,7 @@
 //                                 a stopped run repeats it). until: it may come back until then (LEFT_DAYS); so for endNamedAccess
 //   membershipTurnedOff(orgId, userId)    before a membership goes off, and once more after: the team's single sign-on opens the account no more, for someone in
 //                                 other teams too (teams/leave-traces.mjs endPausedSignOn)
+//   madeFirstTeam(userId, orgId)  the teacher's own class made their first team: their connections made in no team act in it
 //   membershipTurnedOn(userId)    once a membership is on: a team that had turned them off lets go of their sign-in, by the same rule
 //   askedAgain(orgId)             memberships of the team ended just now: whoever has a slate open of a project shared with the whole team
 //                                 is asked again. Once for everyone who left, never per person
@@ -324,6 +325,11 @@ export function createRosterService({ stores: allStores, io: server }) {
   async function teacherTeam(userId, { name, connectionId = null, schoolIds = [], alone = false } = {}) {
     const user = await users.findOne({ _id: userId }, { projection: { orgId: 1, isOrgOwner: 1, teams: 1, profile: 1, rosterHolder: 1 } })
     if (!user) refuse(404, 'not_found', 'There is no such teacher.')
+    // the first team they make by adding a class of their own is theirs like one made by its name (createTeamFor): what they
+    // connected before goes on in it. Not a school's: its classes come to them. (asked again after a stop half way)
+    const firstOfTheirs = async (orgId, madeFor) => {
+      if (!alone && madeFor === connectionId && activeMemberships(user).every((m) => m.orgId === orgId)) await io.madeFirstTeam?.(userId, orgId)
+    }
     let found = null
     // (one that is being deleted takes nobody in: their next one, or a new one)
     for (const team of await organizations.find({ 'classroom.teacherId': userId }).toArray()) {
@@ -340,6 +346,7 @@ export function createRosterService({ stores: allStores, io: server }) {
       const more = schoolIds.filter((id) => !(found.classroom?.schoolIds || []).includes(id))
       if (more.length) set['classroom.schoolIds'] = [...(found.classroom?.schoolIds || []), ...more]
       if (Object.keys(set).length) await organizations.updateOne({ _id: found._id }, { $set: set })
+      await firstOfTheirs(found._id, found.classroom?.districtConnectionId)
       return found._id
     }
     if (activeMemberships(user).length >= MAX_TEAMS) refuse(409, 'team_limit', TEAM_LIMIT_MESSAGE)
@@ -354,6 +361,7 @@ export function createRosterService({ stores: allStores, io: server }) {
       classroom: { teacherId: userId, districtConnectionId: connectionId, schoolIds, mode: 'strict' },
     })
     await ownTeam(userId, orgId)
+    await firstOfTheirs(orgId, connectionId)
     await record({ action: 'team.created', orgId, actor: { kind: 'system' }, target: { type: 'team', id: orgId, name: 'Classes' }, details: { source: 'roster' } })
     return orgId
   }

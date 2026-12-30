@@ -15,7 +15,7 @@ import { Random } from 'meteor/random'
 import { WebApp } from 'meteor/webapp'
 import CONSTANTS from '../../imports/api/common/constants'
 import { slateWithoutServerFields } from '../../imports/api/common/presentation-private.mjs'
-import { Messages, Organizations, Permissions, ProjectAccess, Projects, SlateSnapshots, Slates } from '../../imports/api/common/models'
+import { Messages, Organizations, Permissions, ProjectAccess, Projects, SlateApiTokens, SlateSnapshots, Slates } from '../../imports/api/common/models'
 import { createTrustedUser } from '../common/accounts'
 import { verificationMailAvailable } from '../instance/meteor'
 import { audit } from '../audit/recorder.mjs'
@@ -252,6 +252,7 @@ export const rosters = createRosterService({
     },
     membershipTurnedOff,
     membershipTurnedOn,
+    madeFirstTeam: (userId, orgId) => SlateApiTokens.rawCollection().updateMany({ userId, orgId: null, revokedAt: null }, { $set: { orgId } }),
     askedAgain: (orgId) => projectsCore.teamAskedAgain(orgId),
     adminAskedAgain: (orgId) => projectsCore.adminAskedAgain(orgId),
     endSessions: (userId) => Meteor.users.updateAsync({ _id: userId }, { $set: { 'services.resume.loginTokens': [] } }),

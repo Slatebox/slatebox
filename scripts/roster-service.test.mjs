@@ -2637,3 +2637,20 @@ test('one staff address no account can have ("jlee@mvsd") stops no class: that p
     assert.equal(await open(), 2)
   }
 })
+
+test('the first team a teacher\'s own class makes is told once; a school\'s classes, and a teacher in a team, tell none', async () => {
+  const told = (w) => { const list = []; w.io.madeFirstTeam = async (userId, orgId) => { list.push([userId, orgId]) }; return list }
+  const w = world()
+  const list = told(w)
+  await seedSchoolAdmin(w)
+  await w.service.importCsv(admin, { bytes: sampleZip({ version: '1.2' }), scope: 'district', name: 'Maple Valley' })
+  assert.ok((await identity(w, 't1')).userId)
+  assert.deepEqual(list, [], 'a school\'s')
+  await seedPerson(w, 'busy', { orgId: 'T', teams: [{ orgId: 'T', via: 'invite' }] })
+  await w.service.createClass({ kind: 'person', userId: 'busy' }, { name: 'Art', ages: '13+' })
+  assert.deepEqual(list, [], 'in a team already')
+  await seedPerson(w, 'own')
+  await w.service.createClass({ kind: 'person', userId: 'own' }, { name: 'Art', ages: '13+' })
+  const { _id: orgId } = await w.stores.organizations.findOne({ 'classroom.teacherId': 'own' })
+  assert.deepEqual(list, [['own', orgId]])
+})
