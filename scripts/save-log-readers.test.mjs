@@ -34,6 +34,8 @@ const OPENS = {
   'web/app/server/replaced-values-meteor.js': 2, 'web/app/server/roster/join-accounts.mjs': 1, 'web/app/server/roster/meteor.js': 2, 'web/app/server/roster/service.mjs': 1,
   'web/app/server/roster/student-marks-meteor.js': 1, 'web/app/server/slate-save.js': 5, 'web/app/server/slate-versions/meteor.js': 3, 'web/app/server/startup.js': 2,
   'web/app/server/team-export/meteor.js': 2, 'web/app/server/trash/core.mjs': 1,
+  // (these take away, and read nobody: a disconnected app's name in its rows, whose person and kind stay as they were, the index that finds them, and the log of a slate deleted for good)
+  'web/app/server/connections/forget.mjs': 2, 'web/app/server/indexes/connections.mjs': 1, 'web/app/server/connections/end-dates.mjs': 1,
 }
 
 test('whoever opens the log of saves is known', () => {
