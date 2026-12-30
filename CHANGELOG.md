@@ -377,7 +377,7 @@ or delete one. Google controls availability in its own products. See the [setup 
 
 - **When nothing is made on a new slate, nothing is charged.** An answer that is no drawing is asked for once more,
   and you pay for one answer only. One note that can't be read costs neither the others nor a second request.
-- **Whatever the agent was asked for, when it makes nothing you pay nothing.** That holds for presentations,
+- **In many more places, when the agent makes nothing you pay nothing.** That holds for presentations,
   components, course builds, profile and team imports, summaries, library drafts, recipes, questions about a slate, connected
   agents, a project with nothing to move and pictures. Your balance, your credits and your free requests stay as they were, and the
   message that says it failed says so too. When some of it was made before it stopped, you pay for that part only. When very many of
@@ -398,8 +398,6 @@ or delete one. Google controls availability in its own products. See the [setup 
 - **A drawing that came to nothing leaves no note behind.** The title note the agent puts down first goes again, for everyone on the
   slate, unless somebody has written in it, moved it or commented on it.
 - **One Undo takes back a whole drawing again.** After the agent drew something on your slate, Undo said that someone else had changed it, then took away only the arrows and left the notes. Now one Undo takes back all of it, and Redo brings all of it back.
-- **When you and a teammate write in the same note and you choose Use mine, your words are saved,** not only shown. The slate could keep
-  your teammate's words, and yours were gone after a reload.
 - **When the agent asks a question before it draws, you answer it right on the slate,** and your answer goes out with your first words.
 - **Your first infographic starts, as a guest or signed in.** It was refused because the most it could cost was more than a free
   day, or than a month of Slatebox Pro credits. Now it starts when a short one fits, in Ask Slatebox too, sets more aside only while your
