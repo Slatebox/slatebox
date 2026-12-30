@@ -502,8 +502,9 @@ test("the agent's rows are given room and their lines their sides, in the previe
 test("two plates drawn at a real size keep the 10 between them, and so does a drawing with a part in it; the same two as plain notes come apart", async (t) => {
   const pair = (style = {}) => [noteAt("top", "Top", 600, 400, 400, 80, style), noteAt("low", "Low", 600, 490, 400, 80, style), { kind: "connect_nodes", from: { ids: ["top"] }, to: { ids: ["low"] } }];
   const real = { kind: "update_slate", changes: { space3d: { mmPerUnit: 0.2, unit: "mm" } } }, solid = { solid: { kind: "add", thickness: 40 } };
-  for (const [what, operations, apart] of [["at a real size", [real, ...pair()], 90], ["parts", pair(solid), 90], ["parts at a real size", [real, ...pair(solid)], 90], ["plain notes", pair(), null]]) {
+  for (const [what, operations, apart, old] of [["at a real size", [real, ...pair()], 90], ["parts", pair(solid), 90], ["parts at a real size", [real, ...pair(solid)], 90], ["plain notes", pair(), null], ["plain notes beside a part that was there", pair(), null, { solidKind: "add", solidThickness: 40 }]]) {
     const { world, conversation, principal } = setup(t);
+    if (old) Object.assign(world.slates.find((slate) => slate.shareId === "demo").nodes[0].options, old);
     const preview = await conversation.preview({ principal, shareId: "demo", board: structuredClone(world.slate("demo")), message: "Draw two plates, the second one right under the first", id: REQ, useAI: true, model: fakeModel(drawnBy(operations)) });
     await conversation.keep({ principal, writes: preview.writes, execId: preview.execId });
     for (const [where, nodes] of [["shown", preview.canvas.nodes], ["kept", world.slate("demo").nodes]]) {
