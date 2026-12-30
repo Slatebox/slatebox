@@ -28,6 +28,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **A picture made for an infographic fits into its page.** It takes the largest free area, or the page is laid out again with a place
   for it, so the page keeps its size. A page you changed by hand is left as you made it and grows by a strip. When there is no room
   without covering something, no picture is made, you pay nothing, and you read why.
+- **A picture on an infographic is no longer cut through.** Your agent draws it for the shape of its place, so what it shows stands whole.
 - **An infographic with little on it fills its page.** Its words are larger and its steps go down the page, where the lower half used to
   stay empty. Pages that are full look as before.
 - **Ask for a design in several sizes in one sentence.** "Make a post, a story and an 18 x 24 poster of this too" gives the same design in

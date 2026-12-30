@@ -3,7 +3,7 @@
 // for a picture, which is only done to a page nobody has changed by hand. Pure: nothing is made and nothing is saved.
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { heroIdOf, plansOf, relayout } from '../../imports/api/common/infographics/compile.mjs'
-import { boxOfNote, ownNotes, recordView } from '../../imports/api/common/infographics/model.mjs'
+import { boxOfNote, isCreditNote, linkCredit, ownNotes, recordView } from '../../imports/api/common/infographics/model.mjs'
 import { readWritableNote } from '../../imports/api/common/note-write.mjs'
 
 export const meet = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
@@ -113,7 +113,8 @@ function isAsLaid(slate, view, operations) {
   if (!page) return false
   const f = boxOf(page.options), ids = new Set(mine.map(({ options: o }) => String(o.id)))
   if (nodes.some(({ options: o }) => !ids.has(String(o.id)) && meet(boxOf(o), f))) return false
-  const laid = applied({ options: {}, nodes: [] }, onIts(slate, operations).filter(({ kind }) => kind !== 'delete_nodes' && kind !== 'update_slate')).nodes
+  const link = mine.map(({ options: o }) => o).find((o) => isCreditNote(o) && o.link?.data)?.link.data
+  const laid = linkCredit(applied({ options: {}, nodes: [] }, onIts(slate, operations).filter(({ kind }) => kind !== 'delete_nodes' && kind !== 'update_slate')), link).nodes
   if (laid.length !== mine.length || linesOf(laid, ids).join() !== linesOf(nodes, ids).join()) return false
   const read = (node) => JSON.stringify(readWritableNote(node), (_key, value) => (typeof value === 'number' ? Math.round(value * 2) / 2 : value))
   const by = new Map(laid.map((node) => [String(node.options.id), read(node)]))
@@ -126,8 +127,10 @@ function isAsLaid(slate, view, operations) {
  */
 export function laidWithPlace(slate, record) {
   try {
-    const now = record?.content && relayout(slate, { asItWas: true })
-    if (!now || !isAsLaid(slate, record, now.operations)) return null
+    if (!record?.content) return null
+    // (the credit of a page made as its own slate is linked after it is laid out: actions/infographics/create.mjs)
+    const now = [false, true].map((linkedAfter) => relayout(slate, { asItWas: true, linkedAfter })).find(({ operations }) => isAsLaid(slate, record, operations))
+    if (!now) return null
     const again = relayout(slate, { asItWas: true, picture: true }), operations = onIts(slate, again.operations)
     if (again.compiled.problems.length > now.compiled.problems.length) return null
     const then = applied(slate, operations), { hero: _empty, ...view } = recordView(then)

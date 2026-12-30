@@ -1082,7 +1082,7 @@ function alike(slate, compiled) {
 /**
  * A re-layout from facts: the page (or the named sections) compiled again from the provenance content (with the facts
  * as the notes cite them now), as a plan for a Keep/Discard suggestion. Never applied on its own, never a listener.
- * → { operations, compiled }. options: { asItWas? (spread over its height only if the page is, as with sectionIds), sectionIds?, facts? (cited facts by id: their display and value win), engine? }
+ * → { operations, compiled }. options: { linkedAfter? (as a new slate's page is laid out: its credit is linked once the slate has an address), asItWas? (spread over its height only if the page is, as with sectionIds), sectionIds?, facts? (cited facts by id: their display and value win), engine? }
  */
 export function relayout(slate, options = {}) {
   const view = recordView(slate)
@@ -1096,7 +1096,7 @@ export function relayout(slate, options = {}) {
     if (Number.isFinite(now.value)) fact.value = now.value
   }
   // the credit keeps the address it is linked to, and the room its badge takes
-  const own = ownNotes(slate, view), creditLink = (slate.nodes || []).map((node) => node?.options).find((o) => o?.link?.data && isCreditNote(o) && own(o))?.link.data
+  const own = ownNotes(slate, view), creditLink = options.linkedAfter ? null : (slate.nodes || []).map((node) => node?.options).find((o) => o?.link?.data && isCreditNote(o) && own(o))?.link.data
   const only = options.sectionIds?.length ? new Set(options.sectionIds) : null
   const laid = (heroPlace, spread) => compile(content, optionsOfRecord(view, { creditLink, engine: options.engine, background: false, prompts: view.prompts, hero: view.hero, from: view.from, heroPlace, spread }))
   // What stays of the page was laid out as it was then: a page from before pages were spread stays one that isn't

@@ -8,15 +8,16 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createAppRegistry } from '../web/app/server/actions/index.mjs'
 import { call, fakeCompiler, scriptedModel } from './infographic-fakes.mjs'
-import { provenanceRecord } from '../web/app/imports/api/common/infographics/model.mjs'
+import { provenanceRecord, recordView } from '../web/app/imports/api/common/infographics/model.mjs'
 import { infographicsConfig } from '../web/app/server/infographics/config.mjs'
 import { infographicPicker } from '../web/app/server/exec/conversation.mjs'
 import { useLookInput } from '../web/app/imports/ui/components/infographics/picker-model.mjs'
 import { applyPlanToJSON } from 'slateboxjs/operations'
-import { relayout as realRelayout } from '../web/app/imports/api/common/infographics/compile.mjs'
+import { compile as realCompile, relayout as realRelayout } from '../web/app/imports/api/common/infographics/compile.mjs'
 import { LIBRARY_INFOGRAPHICS, SOURCE_INFOGRAPHICS } from '../web/app/imports/api/common/library-infographics/index.mjs'
 import { infographicShowcaseContent } from '../web/app/server/library/infographic-showcase.mjs'
 import { chunkedApply } from '../web/app/server/infographics/land.mjs'
+import { placeForPicture } from '../web/app/server/infographics/hero.mjs'
 import { execChat } from '../web/app/server/methods/ai/exec-chat.mjs'
 
 const ANA = 'anaUserIdAAAAAAAA'
@@ -56,8 +57,8 @@ function applier(slate, plan) {
 
 // strict: the stores as the server keeps them (a save names the revision it was made on and is refused on any other;
 // a run receipt is unique per token and key), and the registry's own idempotency record.
-// apply: the engine's applier to use (default the stand-in above); relayout: the compiler's re-layout to use.
-function world({ answers = [], suggestions = false, slateOptions = {}, nodes = [], priced = null, strict = false, direct = false, paused = false, apply = applier, relayout = null, classSlates = [], classMark = true } = {}) {
+// apply: the engine's applier to use (default the stand-in above); relayout, compile: the compiler's own to use.
+function world({ answers = [], suggestions = false, slateOptions = {}, nodes = [], priced = null, strict = false, direct = false, paused = false, apply = applier, relayout = null, compile = null, classSlates = [], classMark = true } = {}) {
   const slate = { _id: 'slate-1', shareId: 'board', userId: ANA, revision: 3, options: { name: 'Board', ...slateOptions }, nodes }
   const other = { _id: 'slate-2', shareId: 'other', userId: ANA, revision: 1, options: { name: 'Other' }, nodes: [] }
   const marked = []
@@ -88,6 +89,7 @@ function world({ answers = [], suggestions = false, slateOptions = {}, nodes = [
     themeById: (id) => ({ id, name: id === 'bold-navy' ? 'Bold Navy' : undefined }),
     ...compiler,
     ...(relayout && { relayout }),
+    ...(compile && { compile }),
     checkContent: () => { throw new Error('infographics: checkContent is not built yet (AppA)') },
   }
   const deps = {
@@ -250,6 +252,30 @@ test('create without shareId: a new private slate holding the infographic; a gue
   assert.ok(w.made[0].row.options.infographic.provenance.builtAt, 'when it was built')
   // the account check runs before anything is read (no answers: no model is asked)
   await assert.rejects(world().registry.run({ kind: 'guest', userId: 'guestAAAAAAAAAAAA', scopes: ['slates:read', 'slates:write'] }, 'infographics.create', { brief: 'Remote work' }), (e) => e.status === 403 && e.code === 'registration_required')
+})
+
+// 2026-12-30: the credit of a page made as its own slate is linked once the slate has an address, and that alone made every such page count
+// as changed by hand: its picture came on a strip above the page and not in the layout.
+test('a page nobody changed, as create stores it: a picture is laid into it, on a new slate and on one that is there', async () => {
+  const content = (steps) => ({
+    v: 1, title: 'A croissant takes 3 days', keyMessage: 'Slow dough makes the layers.', facts: [{ id: 'f1', text: 'Three days', display: '3 days', source: { kind: 'person', title: 'You' }, status: 'sourced' }],
+    sections: [
+      { id: 'hero', kind: 'hero', data: { concept: 'a croissant on a tray' } },
+      { id: 'steps', kind: 'process', heading: 'Three days', data: { steps: ['Mix', 'Rest', 'Fold', 'Chill', 'Shape', 'Bake'].slice(0, steps).map((label) => ({ label, note: 'Until it is done' })) } },
+      { id: 'foot', kind: 'footer', data: { sources: true } },
+    ],
+  })
+  const said = []
+  for (const shareId of [undefined, 'board']) for (const steps of [3, 6]) for (const layout of ['stack', 'bands', 'grid', 'road']) for (const frame of ['portrait', 'wide', 'story', 'a4']) {
+    const w = world({ apply: applyPlanToJSON, compile: realCompile }), name = `${shareId ? 'on a slate' : 'a new slate'}, ${steps} steps, ${layout}, ${frame}`
+    await w.registry.run(ana, 'infographics.create', { content: content(steps), layout, frame, ...(shareId && { shareId }) })
+    const slate = shareId ? w.slate : w.made[0].row, record = recordView(slate), at = placeForPicture(slate, record)
+    assert.match(slate.nodes.map((node) => node.options).find((o) => o.sbPart?.slot === 'credit').link.data, /^https:\/\/app\.example\/canvas\//, name)
+    if (!at || at.box.page) said.push(`${name}: ${at ? 'the page grows' : 'no place'}`)
+    const own = slate.nodes.map((node) => (node.options.text === 'Mix' ? { ...node, options: { ...node.options, text: 'Mix well' } } : node))
+    assert.deepEqual(placeForPicture({ ...slate, nodes: own }, record)?.first ?? [], [], `${name}: a page somebody changed is not laid out again`)
+  }
+  assert.deepEqual(said, [])
 })
 
 test('create from content: checked, and only facts with a source or the person\'s yes', async () => {
