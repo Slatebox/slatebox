@@ -84,7 +84,7 @@ test('each ends on a thought to leave with, never on a page of sources, and nobo
   }
 })
 
-test('it is every presentation the library shows of ours', () => { assert.equal(all().size, 37) })
+test('it is every presentation the library shows of ours', () => { assert.equal(all().size, 40) })
 
 /** The words the edge of a tall or square video's picture runs through, and a step's own words that are not in it: a line for each. Flat steps; in 3D the camera finds its own place. */
 export function cutInVideo({ slate, deck }, shape) {

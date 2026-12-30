@@ -12,6 +12,8 @@ import { festival } from './festival.mjs'
 import { flybys } from './flybys.mjs'
 import { garden } from './garden.mjs'
 import { harbor } from './harbor.mjs'
+import { dataflow } from './dataflow.mjs'
+import { merge } from './merge.mjs'
 import { outage } from './outage.mjs'
 import { ownHome } from './ownhome.mjs'
 import { placed } from './placed.mjs'
@@ -19,6 +21,7 @@ import { route } from './route.mjs'
 import { speaker } from './speaker.mjs'
 import { station } from './station.mjs'
 import { trials } from './trials.mjs'
+import { three } from './three.mjs'
 import { trench } from './trench.mjs'
 
 const INVENTED = 'An illustrative example: the names and numbers in it are made up.'
@@ -50,6 +53,12 @@ export const LIBRARY_TALKS = Object.freeze([
   ]),
   entry(station, 'three-plans-one-station', ['research', 'wayfinding', 'architecture', '3d'], `A wayfinding study: three floor plans lift apart and the riders who got lost pile up on one stair. ${INVENTED}`),
   entry(garden, 'what-we-grow-in-2027', ['roadmap', 'planning', 'product', '3d'], `A roadmap as a garden: the beds are the quarters, and each stem is as tall as the people who asked. ${INVENTED}`),
+  // The films (docs/presentation-video.md): each is the presentation its video was exported from, for the video's own link to open.
+  entry(merge, 'can-i-merge-this', ['code review', 'agents', 'architecture', '3d'], "A review of an agent's change: 32 files on one slate, each as high as the lines it changed, and the one question only a person asked. The change is Slatebox's own, from December 28, 2026: exports draw Chinese, Arabic, emoji and more. Its check was really run, with the fonts of the published image and with those before it. Dana and her question are made up. Open a copy and draw your own change on it.", [
+    source('Letters no font of ours holds (32 files)', 'Slatebox', 'https://github.com/Slatebox/slatebox/commit/cd5fd3239b'),
+  ]),
+  entry(dataflow, 'where-does-our-data-go', ['architecture', 'agents', 'data flow', '3d'], 'A customer asks where their data goes. An agent draws six parts and seven connections from the code, the slate marks eleven things code can’t show, and the people who know fill them in. The parts and the questions are what Slatebox really draws and asks for such a project; the company, Noor and the customer are made up. Open a copy and ask your agent to draw yours.'),
+  entry(three, 'three-agents-one-slate', ['agents', 'planning', 'team', '3d'], 'How three agents stop undoing each other: each draws its part on one slate, a person moves one border and says who goes first. The slate shows every agent as a named pointer and turns away an edit of a note that has changed since the agent read it; it holds no agent to its part. The shop and Priya are made up. Open a copy and put your own agents on it.'),
 ])
 /**
  * Briefs of slatebox.com told in 3D (server/library/briefs.mjs): each takes the place of the site's own package while the
@@ -70,7 +79,7 @@ export const SHOWCASE_TALKS = Object.freeze([
   entry(() => placed(trials()), 'trial-research', ['research', 'survey', 'product', '3d'], 'A research readout: 212 survey answers lie about, are sorted, and stand up in three piles as tall as their counts, each with a quote. Use it to turn your own interview notes into a story. An illustrative example: the company, the people and every number in it are made up.'),
 ])
 /** Talks not shown to everyone yet: on previews only. */
-export const HELD_TALKS = Object.freeze(new Set([]))
+export const HELD_TALKS = Object.freeze(new Set(['can-i-merge-this', 'three-agents-one-slate', 'where-does-our-data-go']))
 
 /** The talks a server seeds: none where 3D is off; all of them on a preview, the ones nobody holds elsewhere. */
 export const seededTalks = (env, on = solidsHere()) => (on ? LIBRARY_TALKS.filter(({ slug }) => PREVIEW_ENVS.has(env) || !HELD_TALKS.has(slug)) : [])

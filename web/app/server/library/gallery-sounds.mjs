@@ -19,6 +19,10 @@ export const GALLERY_SOUNDS = Object.freeze({
   'forty-seven-minutes': row('engine', 'cold-aisle', 'tape', { dark: 1 }),
   'three-plans-one-station': row('table', 'three-doors', 'paper'),
   'what-we-grow-in-2027': row('organic', 'seed-tray', 'wood', { soft: 1 }),
+  // the films
+  'can-i-merge-this': row('maps', 'first-light', 'paper'),
+  'three-agents-one-slate': row('kitchen', 'morning-walk', 'wood'),
+  'where-does-our-data-go': row('focus', 'low-tide', 'paper'),
   // the briefs
   'brief-earth-flybys-2026-12-27': row('cosmic', 'long-orbit', 'air'),
   'brief-earth-flybys-2026-12-21': row('cosmic', 'long-orbit', 'air'),
