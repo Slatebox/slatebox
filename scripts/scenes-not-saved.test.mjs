@@ -44,7 +44,7 @@ dom.window.HTMLCanvasElement.prototype.getContext = (kind) => (kind === 'webgl2'
 const answers = []
 let sent = []
 meteor.mock('sharp', { default: () => { throw new Error('sharp is not loaded in this test') } })
-meteor.mock('server/common/s3Utils', { putS3Object: async () => {}, deleteS3Object() {}, listS3Keys() {}, openS3Object() {}, readS3Object() {}, s3ObjectExists() {}, createCloudFrontInvalidation() {} })
+meteor.mock('server/common/s3Utils', { putS3Object: async () => {}, copyS3Object() {}, deleteS3Object() {}, listS3Keys() {}, openS3Object() {}, readS3Object() {}, s3ObjectExists() {}, createCloudFrontInvalidation() {} })
 meteor.mock('server/ai-control', { snapshotHolder: { current: () => null } })
 meteor.mock('server/common/photo-clean', { PHOTO_CLEAN_LIMITS: { maxBytes: 1e6 }, PhotoRefused: class extends Error {}, photoKind: () => 'png', cleanPhoto: async (bytes) => ({ bytes, type: 'image/png', ext: 'png', width: 10, height: 10 }) })
 meteor.mock('server/methods/ai/req', { default: async (opts) => { sent.push(opts); return answers.shift() ?? { abort: true, abortMessage: 'no provider in this test' } } })
