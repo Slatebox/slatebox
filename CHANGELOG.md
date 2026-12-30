@@ -20,8 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Added
+### Changed
 
+- **A picture your agent makes for an infographic never covers its words.** A page without a place for one gets a strip of its own above
+  the heading, and callouts stay in front of a new picture. Laying the page out again keeps the picture and makes no second one; one you
+  moved stays where you put it, and Undo brings back the page as it was.
 - **Ask for a design in several sizes in one sentence.** "Make a post, a story and an 18 x 24 poster of this too" gives the same design in
   each size, laid out for it, with one Keep and one undo. A size that is there already is not made twice, and Slatebox asks how big a size is
   when it does not know it. It also works in German and Spanish, and together with other changes: "make it green and give me a story". Before,
@@ -37,12 +40,6 @@ shipped early. The next release is 2.0.0, which is above both lines.
   9. Oktober", also two in one sentence. It is done at once and costs nothing, as in English.
 - **More of a design by saying it.** "Call this page Front window", "change the drawing", "align the headline left", and two things in one
   sentence, also when one of them is so already.
-
-### Changed
-
-- **A picture your agent makes for an infographic never covers its words.** A page without a place for one gets a strip of its own above
-  the heading, and callouts stay in front of a new picture. Laying the page out again keeps the picture and makes no second one; one you
-  moved stays where you put it, and Undo brings back the page as it was.
 
 ### Fixed
 
