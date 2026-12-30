@@ -68,8 +68,8 @@ export function merge() {
     LETTERS.forEach(([name, d], i) => { const [a, b] = put(i, x, y), empty = id === 'was' && EMPTY.includes(name); w.path(`${id}-${i}`, empty ? box(a, b) : placedLetter(d, a, b, S), { fill: empty ? CORAL : '#2BA574', t: empty ? 26 : 64, b: 14, as: empty ? `${name}: an empty box` : name }) })
   }
   // what to say to your own agent
-  w.path('try', poly(rect(7200, 100, 1500, 560)), { fill: DEEP, border: 6, line: GOLD, t: 18, as: 'what to ask' })
-  w.text('try-t', 7270, 160, 1360, 440, '“Draw this change on\na slate, each file as high\nas the lines it changed.”', { size: 104, weight: 700, color: GOLD, ax: 'left', b: 19 })
+  w.path('try', poly(rect(7200, 100, 1560, 820)), { fill: DEEP, border: 6, line: GOLD, t: 18, as: 'what to ask' })
+  w.text('try-t', 7270, 165, 1430, 690, '“Draw this change on\na slate in 3D: one block\nper file, sorted by folder,\neach as tall as the\nlines it changed.”', { size: 104, weight: 700, color: GOLD, ax: 'left', b: 19 })
 
   // the scenes lie in rows, in the order the story is told in, for somebody who opens the slate before the presentation
   w.move(['pile-*'], 3970, 460)
