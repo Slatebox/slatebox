@@ -100,3 +100,23 @@ test('a page made on an empty slate is called by its headline: its largest words
   assert.equal(headlineName([]), '')
   assert.equal(headlineName(), '')
 })
+
+test('the agent is told of the title that stands already, so it makes no second one; of somebody\'s own note it is told nothing', async () => {
+  const { titleStands } = await import('../web/app/imports/api/common/first-note-words.mjs')
+  const draw = async (allNodes, begun) => {
+    asked.length = 0
+    const slate = { shareId: 's1', options: {}, nodes: { allNodes, add: (note) => allNodes.push(note) }, collab: { exe() {} } }
+    await initAIConversation({ slate, begun, intention: structuredClone(KINDS.find((kind) => kind._id === 'scribe')), result: {
+      val: true, dedicated: true, idea: 'how orders ship', idea_unchecked: 'how orders ship', titled: { asked: 'draw it', title: 'Order "Pack" Ship' }, instructions: 'Three steps', technicalInstructions: 'Notes', intentionId: 'scribe',
+    } })
+    return asked[0][0].prompt
+  }
+  const told = await draw([], {})
+  assert.equal(told.at(-1), titleStands('Order "Pack" Ship'))
+  assert.match(told.at(-1), /title "Order \\"Pack\\" Ship" already stands .* its id is "main"/)
+  assert.equal(told.length, 2, 'beside the request, which is what it was')
+  const theirs = await draw([{ options: { id: 'mine', text: 'My own words', backgroundColor: '#fff' } }], { overNotes: true })
+  assert.equal(theirs.length, 1)
+  assert.equal(titleStands(' \n'), '')
+  assert.match(titleStands('Order\nPack'), /"Order Pack"/)
+})

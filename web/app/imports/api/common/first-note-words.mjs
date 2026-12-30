@@ -41,6 +41,12 @@ export function headlineName(notes) {
   return short(line) ? line : ''
 }
 
+/** What the agent is told of the first note: without it the agent begins with a title of its own, and the slate has two. '' with no words on it. */
+export function titleStands(text) {
+  const title = words(text)
+  return title ? `A note with the title ${JSON.stringify(title)} already stands on the slate; its id is "main". It is the title, also when a title or heading is asked for above. Make no other note or category that names the whole, be it shorter, longer or in other words (no "Home Network" beside "Home Network Diagram"): the first one you make is the first part under it. Only a note asked for by its very words is still made.` : ''
+}
+
 /** How the first note was made, to tell later whether somebody touched it (ui/components/ai/drawing.mjs): its height, and the rest as one string. */
 export function noteLook(note) {
   const { height, ...rest } = note?.v2?.options ?? note?.options ?? {}

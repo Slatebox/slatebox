@@ -8,7 +8,7 @@ import difference from 'lodash.difference'
 import prepAISlate from './prepAISlate'
 import CONSTANTS from './constants'
 import { NOTE_FONT } from './note-look.mjs'
-import { firstNoteWords, noteLook } from './first-note-words.mjs'
+import { firstNoteWords, noteLook, titleStands } from './first-note-words.mjs'
 import defaultShapes from '../../ui/components/node/defaultShapes'
 import pathAtOrigin from '../../ui/components/node/pathAtOrigin'
 import parseTemplateIntoCategories from './parseTemplateIntoCategories'
@@ -336,6 +336,8 @@ export default async function initAIConversation({
             singleNode = new Slatebox.node(nopts)
             slate.nodes.add(singleNode)
             firstNote = begun.firstNote = { id, text: nodeText }
+            // (only of a note made here: one that was there is somebody's)
+            if (titleStands(nodeText)) aiPrompts.push(titleStands(nodeText))
             // (once it is drawn, a change is somebody's: noteLook)
             await singleNode.v2?.ready?.catch?.(() => {})
             firstNote.look = noteLook(singleNode)
