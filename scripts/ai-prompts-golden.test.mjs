@@ -302,6 +302,7 @@
 // again. The three exec sites too: no made-up count or file name, except in a drawing asked for as an example, which says so.
 // The same day: a component whose lanes are the phases of one job starts every card in its own phase (all of them stood in the first); draft:component,
 // personal:draft:component and tile:draft:component recorded again, here and in call-sites.golden.json.
+// 2026-12-30: a line's label is one to four words, and a second drawing in the same scale takes the first one's measures; the three exec sites again.
 import test from 'node:test'
 // Figures nobody gave (TEST walk 2026-12-21): the canvas conversation, the lane chat and the lane and component drafts say
 // never to make up a figure, and the start talk's two plan tools say to promise only what a board holds. The sites that send

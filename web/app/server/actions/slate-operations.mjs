@@ -44,6 +44,7 @@ import { fitModelPlan } from './model-plan-fit.mjs'
 import { mendModelPlan } from './model-plan-mend.mjs'
 import { besideBoardsPlan } from './beside-boards.mjs'
 import { deOverlapPlan, protectedPagePlan } from './drawing-keep-clear.mjs'
+import { drawnToScale, shortLabelsPlan } from './label-room.mjs'
 import { answerKeysOf } from '../learn/split.mjs'
 import { splitAnswerKeys } from '../../imports/api/common/learn/quiz.mjs'
 import { designHere } from '../../imports/api/common/design/flag.mjs'
@@ -722,7 +723,7 @@ export default defineAction({
       // (drawing-keep-clear.mjs): those changes are taken out, and a plan that asked only for them is refused.
       const guarded = protectedPagePlan(stickyPlan(normalizePlan(mended.plan).plan), slate, { apply: onCopy })
       if (guarded.refused) throw problem(409, 'edit_refused', 'The welcome page stays as it is, so its chips keep working. Ask for a drawing beside it instead.')
-      const normalized = fitModelPlan(guarded.plan, slate.nodes || []).plan
+      const normalized = fitModelPlan(shortLabelsPlan(guarded.plan), slate.nodes || []).plan
       const credits = ctx.deps.iconCredits
       const dressed = architecturePlan(normalized, {
         request: inputs.userMessage || normalized?.message || '',
@@ -735,7 +736,7 @@ export default defineAction({
       // layout kept (beside-boards.mjs: a board's lanes and title row are drawn from its model, not stored as notes).
       // One drawing's notes never overlap each other (drawing-keep-clear.mjs), and the drawing lands clear of every
       // note already on the slate, not only of its boards and the welcome page.
-      const spread = deOverlapPlan(dressed.plan, slate, { apply: onCopy })
+      const spread = deOverlapPlan(dressed.plan, slate, { apply: onCopy, labels: !drawnToScale(`${inputs.userMessage || ''} ${normalized?.message || ''}`) })
       const beside = besideBoardsPlan(spread.plan, slate, { apply: onCopy })
       const result = await canvasEdit(principal, { ...inputs, plan: beside.plan }, ctx)
       if (ctx.mode !== 'preview' && dressed.record && credits) await credits.set(slate._id, dressed.record)

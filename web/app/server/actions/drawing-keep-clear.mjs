@@ -17,6 +17,7 @@
 //     does not move, and nothing is moved onto it.
 //
 // Pure apart from the injected `apply` (applyPlanToJSON on a copy of the slate): a plan in, a plan out.
+import { labeledLines, roomForLabels } from './label-room.mjs'
 import { notePos } from 'slateboxjs/operations'
 import { ECOSYSTEM_PAGE_ID } from '../../imports/api/common/welcome-ecosystem.mjs'
 import { solidOperations, withThoseOver } from '../common/solid-fields.mjs'
@@ -216,9 +217,10 @@ function onItsPage(on, notes, nodes) {
  * The plan with its new notes spread so none overlaps another. Each note that moves is placed where its own
  * add_nodes puts it, when that operation made it alone at a given x and y, else by an update_nodes at the end of the
  * plan; an add_nodes that names no ids is given ids (from the plan's own words, so the preview
- * and Keep give the same ones). `changes` says what was done.
+ * and Keep give the same ones). `changes` says what was done. labels: whether its gaps may grow for the words on its lines (never
+ * where the gaps are measures).
  */
-export function deOverlapPlan(plan, slate, { apply } = {}) {
+export function deOverlapPlan(plan, slate, { apply, labels = true } = {}) {
   const same = { plan, changes: [] }
   if (!plan || !Array.isArray(plan.operations) || typeof apply !== 'function') return same
   let result
@@ -230,7 +232,10 @@ export function deOverlapPlan(plan, slate, { apply } = {}) {
   const loose = made.filter((n) => !measured.has(n.id))
   const on = onItsPage(lyingOn(loose), loose, result.slate.nodes)
   const free = loose.filter((n) => !on.has(n.id))
-  const at = spreadNotes(free)
+  const apart = spreadNotes(free)
+  // (then room for the words on the lines between them: label-room.mjs)
+  const wider = !labels ? [] : roomForLabels(free.map((n) => ({ ...n, box: { ...n.box, ...apart.get(n.id) } })), labeledLines(result.slate.nodes))
+  const at = new Map([...apart, ...wider])
   if (!at.size) return same
 
   // Ids for the notes add_nodes made without naming them, so an update_nodes can place them.
@@ -275,10 +280,13 @@ export function deOverlapPlan(plan, slate, { apply } = {}) {
     const to = at.get(host)
     if (!to) continue
     const hostBox = made.find((n) => n.id === host).box
-    const dx = to.x - hostBox.x, dy = to.y - hostBox.y
+    const grown = host === note.id && to.width > hostBox.width ? to.width : null
+    // (what stands in the middle of a heading that grew stays in its middle)
+    const middle = Math.abs(note.box.x + note.box.width / 2 - hostBox.x - hostBox.width / 2) < hostBox.width / 10
+    const dx = to.x - hostBox.x + (host !== note.id && to.width > hostBox.width && middle ? Math.round((to.width - hostBox.width) / 2) : 0), dy = to.y - hostBox.y
     const index = alone.get(note.id)
-    if (index !== undefined) operations[index] = { ...operations[index], x: Number(operations[index].x) + dx, y: Number(operations[index].y) + dy }
-    else moves.push({ kind: 'update_nodes', target: { ids: [name(note.id)] }, changes: { x: note.box.x + dx, y: note.box.y + dy } })
+    if (index !== undefined) operations[index] = { ...operations[index], x: Number(operations[index].x) + dx, y: Number(operations[index].y) + dy, ...(grown && { width: grown }) }
+    else moves.push({ kind: 'update_nodes', target: { ids: [name(note.id)] }, changes: { x: note.box.x + dx, y: note.box.y + dy, ...(grown && { width: grown }) } })
   }
   const next = { ...plan, operations: [...operations, ...moves] }
   // What the spread plan draws has no two of its notes over each other, the same notes: else it is left as drawn.

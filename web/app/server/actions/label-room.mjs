@@ -1,0 +1,79 @@
+// A line's label is read between the two notes it joins, so it needs the room there: four parts 30 apart, their lines labeled with a
+// whole sentence each, showed three letters of every label and hid the rest behind the parts (start page walk, 2026-12-30). A label the
+// agent wrote is kept to its name, and the notes of a new drawing stand far enough apart for it. Pure.
+
+const NAME = 32
+const MOST = 280
+const AROUND = 28
+const STACKED = 48
+const LETTER = 0.56
+
+const SCALE = /\bto scale\b|\bsame scale\b|\bscale (?:drawing|1)|\bfloor ?plans?\b|\b\d+(?:[.,]\d+)?\s?(?:mm|cm|m|ft|feet|in|inch(?:es)?)\b|maßst[aä]b|grundriss|\ba escala\b|à l.échelle/iu
+/** Whether the distances in what was asked for are measures: then none of them is changed. */
+export const drawnToScale = (asked) => SCALE.test(String(asked ?? ''))
+
+/** A label as it is drawn on a line: "4 · payment — web server sends payment request to …" is "4 · payment". One without a break stays whole. */
+export function lineLabel(label) {
+  const words = typeof label === 'string' ? label.replace(/\s+/g, ' ').trim() : ''
+  if (words.length <= NAME) return label
+  const name = words.split(/\s+[—–-]\s+|:\s+|;\s+|\s+\(/)[0].trim()
+  return name.length <= NAME && /\p{L}{2}/u.test(name) ? name : label
+}
+
+/** The plan with every label it writes on a line kept to its name. */
+export function shortLabelsPlan(plan) {
+  if (!Array.isArray(plan?.operations)) return plan
+  let changed = false
+  const operations = plan.operations.map((op) => {
+    const field = op?.kind === 'connect_nodes' ? 'style' : op?.kind === 'update_connections' ? 'changes' : null, label = field && op[field]?.label
+    const name = label ? lineLabel(label) : label
+    if (!label || name === label) return op
+    changed = true
+    return { ...op, [field]: { ...op[field], label: name } }
+  })
+  return changed ? { ...plan, operations } : plan
+}
+
+/** The labeled lines between a slate's notes: [{ from, to, width }], width as the label is drawn. */
+export function labeledLines(nodes = []) {
+  const lines = new Map()
+  for (const node of nodes) for (const line of node?.relationships?.associations ?? []) {
+    const label = String(line?.label ?? '').trim()
+    if (label && line.parentId && line.childId) lines.set(line.id ?? `${line.parentId}>${line.childId}`, { from: line.parentId, to: line.childId, width: label.length * (Number(line.labelFontSize) || 13) * LETTER })
+  }
+  return [...lines.values()]
+}
+
+const shared = (a, b, at, size) => Math.min(a[at] + a[size], b[at] + b[size]) - Math.max(a[at], b[at])
+/** Whether two boxes stand beside each other along one side, with nothing between them. */
+function neighbors(a, b, boxes, { at, size, across, breadth }) {
+  if (shared(a, b, across, breadth) < Math.min(a[breadth], b[breadth]) / 3) return false
+  const low = a[at] + a[size], high = b[at]
+  if (high < low) return false
+  return !boxes.some((c) => c !== a && c !== b && c[at] < high && c[at] + c[size] > low && shared(c, a, across, breadth) > 0 && shared(c, b, across, breadth) > 0)
+}
+
+const ACROSS = { at: 'x', size: 'width', across: 'y', breadth: 'height' }, DOWN = { at: 'y', size: 'height', across: 'x', breadth: 'width' }
+
+/**
+ * Where the notes ({ id, box }) of one drawing stand so that the labels between neighbors can be read: id → its box, only for those that
+ * change. What stands past a gap moves on with it, so rows, columns and order stay; a heading over the whole row grows with the row.
+ */
+export function roomForLabels(notes, lines) {
+  const boxes = new Map(notes.map(({ id, box }) => [id, { ...box }])), all = [...boxes.values()]
+  for (const { from, to, width } of lines) {
+    const one = boxes.get(from), two = boxes.get(to)
+    if (!one || !two || one === two) continue
+    for (const side of [ACROSS, DOWN]) {
+      const [a, b] = one[side.at] <= two[side.at] ? [one, two] : [two, one]
+      if (!neighbors(a, b, all, side)) continue
+      const start = b[side.at], more = Math.ceil((side === ACROSS ? Math.min(width, MOST) + AROUND : STACKED) - (start - a[side.at] - a[side.size]))
+      if (more > 0) for (const box of all) {
+        if (box[side.at] >= start) box[side.at] += more
+        else if (side === ACROSS && box.x + box.width > start) box.width += more
+      }
+      break
+    }
+  }
+  return new Map(notes.filter(({ id, box }) => ['x', 'y', 'width'].some((key) => boxes.get(id)[key] !== box[key])).map(({ id }) => [id, boxes.get(id)]))
+}
