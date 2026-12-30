@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { architecturePlan, cloudServiceOf, dressPlan, iconIdFor, iconOperations, providerNamed, roleOfLabel } from "../web/app/imports/api/common/architecture-look.mjs";
-import { roleShape } from "../web/app/imports/api/common/architecture/roles.mjs";
+import { roleIcon, roleShape } from "../web/app/imports/api/common/architecture/roles.mjs";
 import { CREDIT_NOTE_ID } from "../web/app/imports/api/common/vendor-icons/legend.mjs";
 import { DEFAULT_FONT, intersects, textArea, textBox } from "../web/app/imports/api/common/architecture/geometry.mjs";
 
@@ -175,4 +175,29 @@ test("no icon sits on its note's words: the mobile app architecture from /new, w
     assert.equal(icons.length, texts.length - 1, `every dressed part gets its icon (${icons.length})`);
     assert.equal(notes.get("n6").style?.groupId, undefined);
   }
+});
+
+// "Diagram of a web shop: browser, web server, database, payment service" (TEST, 2026-12-30): the words never say "architecture", and the browser stayed a
+// plain box; a sentence naming a database was drawn as one long cylinder. The owner's rule: shapes and icons by role in every technical drawing.
+const joined = (...texts) => ({ message: "Drew it.", operations: [...planOf(...texts).operations, ...texts.slice(1).map((_, i) => ({ kind: "connect_nodes", from: { ids: [`n${i}`] }, to: { ids: [`n${i + 1}`] } }))] });
+test("three different technical parts joined by lines are dressed whatever the request calls the drawing, in the person's language too", () => {
+  for (const [texts, roles, request] of [
+    [["L2 — Browser\nWhere they shop", "Web server", "Database", "Payment service"], ["frontend", "server", "database", "external"], "Diagram of a web shop: browser, web server, database, payment service"],
+    [["Router", "Home server", "Laptop backup", "File storage"], ["gateway", "server", null, "objectstore"], "Draw my home network"],
+    [["Kunde", "Browser", "Webserver", "Datenbank"], ["actor", "frontend", "server", "database"], "Zeichne unseren Webshop"],
+    [["Navegador", "Servidor", "Base de datos"], ["frontend", "server", "database"], "Dibuja nuestra tienda"],
+  ]) {
+    const { dressed } = dressPlan(joined(...texts), { request });
+    assert.deepEqual(texts.map((_, i) => dressed.find((d) => d.id === `n${i}`)?.role ?? null), roles, request);
+    for (const { role } of dressed) assert.ok(roleIcon(role), `${role} has an icon`);
+  }
+});
+test("everyday drawings stay as they were, and a sentence that names a part is no part", () => {
+  for (const texts of [["Phone", "Email", "Visit"], ["Customers", "Order", "Kitchen", "Table"], ["Browser", "Database", "Review"], ["Website", "Flyer", "Social posts", "Email"], ["Website", "Server", "Queue at the door", "Kitchen"]]) {
+    assert.deepEqual(dressPlan(joined(...texts), { request: "draw how we work" }).dressed, [], texts.join());
+  }
+  assert.deepEqual(dressPlan(planOf("Browser", "Server", "Database"), { request: "words on cards" }).dressed, [], "no lines, no drawing of how it works");
+  assert.equal(roleOfLabel("Shopper logs in, browser asks the database for products"), null);
+  assert.equal(roleOfLabel("PostgreSQL database for orders, users and stock"), "database");
+  assert.equal(roleOfLabel("The API service that reads all of the orders"), "service");
 });

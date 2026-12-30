@@ -69,10 +69,37 @@ export function cloudServiceOf(label, provider = null) {
 const ACTOR = /^\s*(the\s+)?(end\s+)?(users?|customers?|people|visitors?|shoppers?|clients?|members?)\s*$/i
 const SERVICE_WORDS = /\b(api|apis|backend|bff|server|svc|service|services|microservices?|grpc|rest|graphql)\b/i
 
+// Plain names of technical parts, whole, in English, German and Spanish: what people write when they draw their own setup.
+const NAMED_PARTS = new Map(Object.entries({
+  frontend: 'browser|web browser|website|web page|web app|web client|storefront|webseite|webshop|navegador|sitio web|página web',
+  mobile: 'phone|phones|mobile app|smartphone|handy|móvil|teléfono',
+  server: 'server|web server|webserver|app server|application server|home server|nas|anwendungsserver|servidor|servidor web',
+  gateway: 'router|firewall|load balancer|reverse proxy|wifi router|access point|modem|lastverteiler|enrutador|balanceador de carga',
+  database: 'database|db|datenbank|base de datos|bd|data store|datenspeicher',
+  cache: 'cache|zwischenspeicher|caché',
+  queue: 'queue|message queue|job queue|warteschlange|cola|cola de mensajes',
+  objectstore: 'file storage|object storage|files|dateispeicher|almacenamiento|almacenamiento de archivos',
+  external: 'payment service|payment provider|payments|payment gateway|email service|email provider|sms provider|zahlungsdienst|zahlungsanbieter|servicio de pago|pasarela de pago|proveedor de pagos',
+  auth: 'login service|identity provider|anmeldedienst|servicio de autenticación',
+  cdn: 'cdn|content delivery network',
+  actor: 'browser user|nutzer|kunde|kunden|besucher|benutzer|usuario|usuarios|cliente|clientes',
+}).flatMap(([role, names]) => names.split('|').map((name) => [name, role])))
+// "L2 — Web server", "3. Database": what stands before the name
+const LEAD = /^\s*(?:l\d|\d{1,2})\s*[.):—–-]+\s*/i
+// the parts that say on their own that a drawing is a technical one ("Users" and "Phone" are in many others)
+const TECHNICAL = new Set(['server', 'gateway', 'database', 'cache', 'queue', 'objectstore', 'cdn', 'auth', 'frontend', 'service', 'function', 'stream', 'container'])
+
+const HOSPITALITY = /\b(?:restaurant|kitchen|waiter|waitress|guests?|menu|bar|café|cafe|bistro|küche|kellner\p{L}*|gäste|cocina|camarer[oa]s?|comensales)\b/iu
+
 /** The architecture role a note's words name with no vendor ("Users", "Redis", "Worker"), or null. */
 export function roleOfLabel(label) {
-  const text = `${label ?? ''}`.split('\n')[0]
+  let text = `${label ?? ''}`.split('\n')[0].replace(LEAD, '')
   if (!text.trim()) return null
+  const named = NAMED_PARTS.get(text.trim().toLowerCase())
+  if (named) return named
+  // a sentence that mentions a database is no database; "PostgreSQL database for orders, users and stock" is one, by how it begins
+  const words = text.trim().split(/\s+/)
+  if (words.length > 6) text = words.slice(0, 4).join(' ')
   if (ACTOR.test(text)) return 'actor'
   const role = roleOf({ name: text })
   if (role !== 'service') return ROLE_LOOKS[role] ? role : null
@@ -119,7 +146,10 @@ export function dressPlan(plan, { request = '' } = {}) {
     const role = roleOfLabel(op.text)
     if (role) looks.set(op, { role, vendor: null })
   }
-  const architecture = services >= 2 || (services >= 1 && (asked || providerNamed(request))) || (asked && looks.size >= 2)
+  // three different technical parts, joined by lines, are a technical drawing whatever it was called ("Diagram of a web shop: browser, web server, database")
+  // (a restaurant's server and the queue at its door are none)
+  const technical = !HOSPITALITY.test(`${request ?? ''} ${notes.map((op) => op.text).join(' ')}`) && new Set([...looks.values()].map(({ role }) => role).filter((role) => TECHNICAL.has(role))).size >= 3 && ops.some((op) => op?.kind === 'connect_nodes')
+  const architecture = technical || services >= 2 || (services >= 1 && (asked || providerNamed(request))) || (asked && looks.size >= 2)
   if (!architecture) return { plan, dressed: [], provider }
   const dressed = []
   const operations = ops.map((op) => {

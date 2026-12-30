@@ -253,6 +253,14 @@ const MADE = ['Compare three vendors: price, support, security', 'Lesson on phot
 const THINGS = ['Bugs to fix: login, export, print', 'Shopping for the party: chips, cola, candles', 'Party supplies: balloons, cups, candles', 'Interview questions: strengths, last job, salary', 'Course topics: tea, coffee, cocoa', 'Reading list: Dune, Emma, Ulysses', 'Things to pack: socks, charger, passport', 'Wedding guests: Ana, Bo, Cem', 'Fix the login, call Ann, send the invoice', 'Call Ann, book the band, send the invites', 'Vendors: Acme, Globex, Initech',
   'Einkaufsliste: Milch, Eier, Brot', 'Fehler zu beheben: Login, Export, Druck', 'Aufgaben für den Umzug: Kisten packen, Strom abmelden, Schlüssel abgeben', 'Packliste für Rom: Pass, Ladegerät, Sonnencreme', 'Ideen für das Sommerfest: Grill, Quiz, Musik',
   'Lista de compras: leche, huevos, pan', 'Errores por corregir: inicio, exportar, imprimir', 'Tareas de la mudanza: cajas, llaves, contrato', 'Compras: leche, huevos, pan', 'Haz una lista de compras: leche, huevos, pan', 'Erstelle eine Packliste für Rom: Pass, Ladegerät, Hut']
+// TEST 2.94.0, 2026-12-30, 2 of 2: "How our AWS setup works: users, CloudFront, S3, Lambda, DynamoDB" made a board with the five as tasks to do.
+const WORKINGS = ['How our AWS setup works: users, CloudFront, S3, Lambda, DynamoDB', 'How our web shop is built: browser, server, database', 'How the heating works: boiler, pump, radiators', 'Our system architecture: web app, API, database', 'Home network setup: router, laptop, printer', 'Tech stack: React, Node, Postgres',
+  'Wie unser Webshop funktioniert: Browser, Server, Datenbank', 'Systemarchitektur: Browser, Server, Datenbank', 'Cómo funciona nuestra tienda: navegador, servidor, base de datos', 'Arquitectura del sistema: web, API, base de datos']
+test('how something works, or what it is built of, is drawn: never a board with its parts as tasks', () => {
+  for (const text of WORKINGS) assert.deepEqual([textRoute(text), resolveFirstText(text).board], ['talk', null], text)
+  for (const text of ['Office setup: desks, chairs, monitors', 'Network setup tasks: cables, router, labels', 'Architecture questions: hosting, backups, costs', 'App setup: create account, invite team, import data', 'Network setup: buy cables, call Tom, book electrician',
+    'Website setup: buy domain, write copy, pick photos', 'Website-Setup: Domain kaufen, Texte schreiben, Fotos wählen', 'Cómo está mi equipo: Ana, Luis, Marta']) assert.deepEqual([textRoute(text), resolveFirstText(text).route], ['structured', 'list'], text)
+})
 test('parts that are criteria, chapters or stages open the conversation; parts that are the things themselves stay a list', () => {
   for (const text of MADE) assert.deepEqual([textRoute(text), resolveFirstText(text).board], ['talk', null], text)
   for (const text of THINGS) assert.deepEqual([textRoute(text), resolveFirstText(text).route], ['structured', 'list'], text)
