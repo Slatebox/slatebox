@@ -24,6 +24,58 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 - **Slatebox answers in your language.** Write in German, French or any other language, and the questions, the board and its cards come in that
   language too. Ask for another one ("in English please") and you get that.
+- **An address for Gemini, off until you turn it on.** On your own server, `mcp.google.enabled` serves `/mcp/google`: thirteen
+  tools that draw, read and edit slates for a person who connects Gemini, or a company's own Gemini app. It can never share or
+  delete a slate, and a sign-in that asks for more than reading and editing is given those two. "Undo that" takes back its last
+  edit and nothing else, and says what went.
+- **Apps can sign in with HTTP Basic, off until you turn it on.** `oauth.basicClientAuth` takes an app's id and secret in the
+  header, as Google's Gemini for companies sends them.
+- **An app you gave less than it asked for stays connected.** When you untick a permission and the app repeats its whole list as it
+  renews, it is given what you ticked and never more. Before, it was refused.
+- **Report a slate, off until you turn it on.** With `public.slateReports.on`, anyone who can open somebody else's slate can
+  report it, guests too, and block its owner. An administrator decides in the new **Reported slates** tab: restore, remove, or
+  remove and suspend the account. Three independent reports, or a child at risk, close a slate until then, with nothing lost.
+  Remove also closes the pictures and files only that slate used, and you can bring all of it back for 30 days. Administrators get one alert a slate, and after three in an
+  hour one message an hour with the count.
+  An administrator also reads what an agent suggested there and nobody kept. Teachers answer for their classes.
+  Nobody is told who reported or blocked them (docs/slate-reports.md).
+- **Disconnecting an app can remove what it left, off until you turn it on.** With `connections.forgetOnEnd`, the receipts of its
+  changes, suggestions nobody kept, its tasks, the records of its runs and its unfinished course drafts go. Your slates, notes,
+  comments, published work and what you wrote yourself stay, and so do share links it opened. Disconnect then says all this first,
+  and that the app's changes can no longer be undone from its receipts. It happens at once when you disconnect or when the
+  account is deleted. When a connection ends any other way, by the app itself too, it waits 7 days, and nothing goes if the app
+  is connected still or again, or you are let back in ([docs/disconnecting-an-app.md](docs/disconnecting-an-app.md)).
+- **A domain check for Google and Meta, off until you set it.** `mcp.domainChallenges` can hold the token each one gives you to
+  prove the server's address is yours.
+- **A board can be deleted from a slate.** Open its menu (the three dots beside the gear, or on the bar of a column on a phone) and press
+  **Delete board**, press Delete with the board in focus, or say "delete this board" in Ask Slatebox. Its cards, the lines to them, its votes
+  and its comments go with it, the other boards stay as they are, and Undo brings all of it back. A board others worked on asks first. An
+  agent can suggest it, for a person to keep or discard. On a class's slate whoever runs the class
+  deletes boards, and a student can delete one they added to their own copy.
+- **Quiz answers and scores move with a team.** When a team moves from its own server to Slatebox Cloud, or its file is imported anywhere
+  else, a graded quiz has its answers there, so nobody sets them again, and people keep the scores they earned. Both are in the file only
+  when you give it a passphrase. As on every imported board, type "Turn the rules back on" to Slatebox to start the quiz again. Each person's scores
+  wait for them alone and are theirs once they accept the emailed invitation. The invitation has a link to see or delete them first. Scores nobody
+  accepts within 12 months of their first invitation (or of the move, if nobody invited them) are deleted. Scores of guests, of people who were
+  turned off and of a school's students stay on the old server. A file with quiz answers or scores needs a server on this release or newer,
+  and an older `slatebox` command brings no scores: update it first.
+- **A published presentation keeps its hidden lines when its team moves.** While a quiz still hides a note, the lines that give the note away
+  come along for the owner, and visitors still don't get them. A file with such a presentation needs a server on this release or newer too.
+
+### Changed
+
+- **The agent answers when you ask for a change to a presentation.** It knows which step is on the screen, so "slower here"
+  is about that step, and it tells you in a sentence, in your language, what it changed or why it can't. Where nothing
+  changed, no new version is made, and the first few times a day that costs you nothing.
+- **More agents can connect by address.** An app that asks for every permission at `/mcp/apps`, as Gemini CLI does when you
+  add the address by hand, is no longer turned away. The page where you allow it shows only the permissions that address
+  gives (see, edit, share and delete slates), and the app is told which it got.
+- **Journey: flags you can read, and one text size for cards of a kind.** The flags of this presentation style have a taller cloth, all
+  of them use one text size, and so do the tickets that stand in one column (in one row, when the slate grows
+  downward). Presentations already in this style stay as they are until the style is put on again; the two examples in
+  the library, Your first month and Trail crew season, get a new version.
+- Moving a team to Slatebox Cloud is no longer charged for people who are turned off. The page names them before you pay, and
+  where nothing is to be paid it names whom its number of people leaves out.
 
 ### Fixed
 
@@ -35,6 +87,34 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **The first card you drag finds room.** Five example boards in the library, and a roadmap made from your own list, opened with a column
   already full, so the first move was refused. Each now has a free place there, and a full column still says why it takes no more. Asking
   why a card can't move also works when the card's name has a "to" or an "in" in it.
+- A presentation whose notes an agent had named like a board's cards plays its own steps again.
+- **A Mermaid diagram with subgraphs is refused far less often.** A small one could be turned away with "holds more than fits in one frame",
+  and most with a subgraph inside a subgraph and forty notes or more were. They are drawn now; only a few very full ones are still turned
+  away. A subgraph whose notes stood in one long row, with the lines running through them, keeps its layers.
+- **Publishing to the library starts from whole words.** A long slate name or description was cut in the middle of a word in the publish
+  dialog. It now ends at a whole sentence, or at a whole word with an ellipsis.
+- **The seven visual briefs in the library are told again with their corrected words and numbers.** The totals that are estimates say so,
+  the water plan speaks of goals, and the two flyby talks name their week.
+- **47 minutes shows its whole red line.** In this library presentation two floors lay over parts of the line from the valve to the queue.
+- **A move that is cut off can be finished.** When a server stops while a team is on its way to it, confirm the move again: it goes on from where
+  it stopped, nothing comes twice, and a new team shows up only once its owner is in it. A stopped upload can be discarded and sent again at
+  once, not a day later. What Slatebox says about a waiting move now always names what you can do.
+- **Slates with a password or an end date on their link arrive private when a team moves.** Passwords and end dates don't travel, so the report
+  names each of these slates, and those whose link was turned off, and you make the link again in the Share window. A file with such a link
+  needs a server on this release or newer.
+- **Two people of a moved team with one address are both invited,** one after the other: the second once the first has accepted.
+- **After a server took or refused a team's file, the next request is answered at once.** It could wait for minutes and then fail.
+- **On your own server without an https address, Export > Video says what is missing.** Browsers make videos at a secure address only. The
+  dialog told people to open the slate in Chrome, also when they were in Chrome. Now it says that the address is the reason, and who can change it.
+- **A presentation's title no longer pushes its buttons under "Made with Slatebox".** On a published presentation a long title is
+  shortened, with the whole title on hover, and every button can be seen and pressed at every width, in an embed too.
+- **Your presentation stays when your slate grows.** One Slatebox made for a slate that has since passed 300 notes opens as
+  it was; a plain walk through the slate took its place. Refining it there says why it cannot be planned again, and leaves
+  what you have on the screen.
+- 3D: a pin or another solid that lies in a pocket stands on the pocket's floor, in 3D and in every 3D file. Until now the pocket came
+  out too shallow in the file, or was missing, and the pin was cut shorter. A raised part under a larger, shallower cut now stands whole in the
+  pocket.
+- 3D: a flat file (DXF or SVG) of a pin standing in a pocket is no longer made without the pin. Slatebox says why there is no flat file.
 
 ### Security
 
