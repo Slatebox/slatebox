@@ -39,7 +39,7 @@ import * as model from '../enterprise/client/recipes/recipesModel.mjs'
 import { createSuggestionStore } from '../web/app/server/agents/suggestions.mjs'
 import { loadMasterKey } from '../web/app/server/metering/vault.mjs'
 import { createMemoryCollection as memoryCollection } from './fakes/mongo-memory.mjs'
-import { createFakeGithub } from './fakes/github-api.mjs'
+import { createFakeGithub, linkPerson } from './fakes/github-api.mjs'
 import { createRecipeWorld } from './fakes/recipe-world.mjs'
 import * as testGraph from './fixtures/recipes/test-graph.mjs'
 
@@ -77,8 +77,8 @@ async function architectureWorld({ ai } = {}) {
   const drive = w.projects.addDrive({ ownerId: 'ana', name: 'Platform architecture' })
   w.projects.share(drive, 'ben', 'manager')
   await gh.vendor.stores.installations.upsert('42', { account: 'acme', repos: [REPO], allRepos: false, suspended: false })
-  await gh.vendor.stores.installations.linkUser('42', 'ana')
-  await gh.vendor.stores.installations.linkUser('42', 'ben')
+  await linkPerson(gh.github, gh.vendor.stores.installations, 'ana')
+  await linkPerson(gh.github, gh.vendor.stores.installations, 'ben')
   const route = gh.vendor.routes().find((r) => r.path === '/integrations/github/events')
   const hooks = {
     trigger: async (match, event) => {
@@ -133,7 +133,7 @@ async function wordsWorld() {
   const ana = w.person('ana')
   const drive = w.projects.addDrive({ ownerId: 'ana', name: 'Platform' })
   await gh.vendor.stores.installations.upsert('42', { account: 'acme', repos: [REPO], allRepos: false, suspended: false })
-  await gh.vendor.stores.installations.linkUser('42', 'ana')
+  await linkPerson(gh.github, gh.vendor.stores.installations, 'ana')
   const { recipe } = await w.service.create(ana, drive, { recipeId: 'custom', spec: structuredClone(PR_SPEC), config: { repo: [REPO] } })
   // a standing permission as it is stored (on slatebox/ branches, that one file)
   const allow = (kind, scope, _id = `g-${kind}`) => w.store.grants.insertOne({ _id, instanceId: recipe.instanceId, kind, scope, describe: kind, grantedBy: 'ana', grantedAt: new Date(at), expiresAt: null, revokedAt: null })

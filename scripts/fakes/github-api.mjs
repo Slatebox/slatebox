@@ -13,6 +13,7 @@ const sha1 = (text) => createHash('sha1').update(text).digest('hex')
 export function createFakeGithub({ now = () => Date.parse('2026-11-27T12:00:00Z') } = {}) {
   const repos = new Map()
   const calls = []
+  const people = new Map() // login → { id, login, repos: [full names they may open], reads: [those they only read] }; their token is ghu_<login>
   let ids = 1000
 
   function addRepo(fullName, { files, defaultBranch = 'main', sha, message = 'Initial commit', isPrivate = true } = {}) {
@@ -76,17 +77,29 @@ export function createFakeGithub({ now = () => Date.parse('2026-11-27T12:00:00Z'
   }
   const resolveRef = (repo, ref) => (repo.commits.has(ref) ? ref : repo.branches.get(ref) ?? null)
 
-  async function handle(method, url, body) {
+  async function handle(method, url, body, authorization) {
     const path = decodeURIComponent(url.pathname)
     let m
     if ((m = path.match(/^\/app\/installations\/(\d+)\/access_tokens$/)) && method === 'POST')
       return json(201, { token: `ghs_test_${m[1]}_${ids++}`, expires_at: new Date(now() + 3600 * 1000).toISOString(), permissions: { contents: 'write' } })
     if ((m = path.match(/^\/app\/installations\/(\d+)$/))) return json(200, { id: Number(m[1]), account: { login: 'acme', type: 'Organization' }, repository_selection: 'selected', suspended_at: null })
     if (path === '/installation/repositories') return json(200, { total_count: repos.size, repositories: [...repos.keys()].map((full_name) => ({ full_name })) })
+    const me = people.get(`${authorization}`.replace(/^Bearer ghu_/, ''))
+    if (path === '/user') return me ? json(200, { id: me.id, login: me.login }) : json(401, { message: 'Bad credentials' })
+    if (/^\/user\/installations\/\d+\/repositories$/.test(path)) return me ? json(200, { repositories: me.repos.map((full_name) => ({ full_name })) }) : json(401, { message: 'Bad credentials' })
+    if ((m = path.match(/^\/user\/(\d+)$/))) {
+      const found = [...people.values()].find((p) => String(p.id) === m[1])
+      return found ? json(200, { id: found.id, login: found.login }) : notFound()
+    }
     if (!(m = path.match(/^\/repos\/([^/]+\/[^/]+)(\/.*)?$/))) return notFound()
     const repo = repos.get(m[1])
     if (!repo) return notFound()
     const rest = m[2] || ''
+    if ((m = rest.match(/^\/collaborators\/([^/]+)\/permission$/))) {
+      const found = people.get(m[1])
+      const own = found?.repos.includes(repo.fullName) && !found.reads?.includes(repo.fullName)
+      return found ? json(200, { permission: own ? 'write' : !repo.private || found.repos.includes(repo.fullName) ? 'read' : 'none', user: { id: found.id, login: found.login } }) : notFound()
+    }
     if (rest === '' && method === 'GET') return json(200, { full_name: repo.fullName, default_branch: repo.defaultBranch, private: repo.private })
     if ((m = rest.match(/^\/branches\/(.+)$/))) {
       const sha = repo.branches.get(m[1])
@@ -235,7 +248,7 @@ export function createFakeGithub({ now = () => Date.parse('2026-11-27T12:00:00Z'
     const method = (init.method || 'GET').toUpperCase()
     const body = init.body ? JSON.parse(init.body) : undefined
     calls.push({ method, path: url.pathname, query: Object.fromEntries(url.searchParams), body, auth: init.headers?.authorization ?? null })
-    return handle(method, url, body)
+    return handle(method, url, body, init.headers?.authorization)
   }
 
   function closePull(fullName, number, { merged = false } = {}) {
@@ -247,6 +260,7 @@ export function createFakeGithub({ now = () => Date.parse('2026-11-27T12:00:00Z'
   return {
     fetch,
     calls,
+    people,
     closePull,
     repos,
     addRepo,
@@ -255,4 +269,12 @@ export function createFakeGithub({ now = () => Date.parse('2026-11-27T12:00:00Z'
     writes: () => calls.filter((c) => c.method !== 'GET' && !c.path.startsWith('/app/')),
     reset: () => calls.splice(0, calls.length),
   }
+}
+
+/** A person who connected GitHub: linked to installation 42, known there, and who may write in its repositories. */
+export async function linkPerson(github, installations, userId) {
+  const { repos } = await installations.get('42')
+  const person = { id: String(500 + github.people.size), login: `${userId}-gh`, repos }
+  github.people.set(person.login, person)
+  await installations.linkUser('42', userId, person)
 }

@@ -83,6 +83,11 @@ const recipesApi = {
   mine: () => call('recipes.mine', {}),
   /** @param {{projectId?: string}} input @returns {Promise<{installUrl: string|null, installations: object[]}>} the Slatebox GitHub App's install screen (back to this project after) */
   githubInstallations: (input) => call('recipes.github.installations', input),
+  /** To GitHub and back: the person's sign-in, or its install page. */
+  connectGithub: async (input) => {
+    const { installUrl } = await call('recipes.github.installations', input)
+    if (installUrl) window.location.assign(installUrl)
+  },
   // The install wizard (/recipes/install/:key): one setup per person, made at Preview, turned on once.
   install: {
     /** @param {{key?: string, projectId?: string, words?: string, spec?: object, instanceId?: string}} input @returns {Promise<object>} the setup and its plan */

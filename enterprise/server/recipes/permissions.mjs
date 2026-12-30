@@ -17,6 +17,7 @@
 import { scopeGlob } from '/imports/api/common/architecture/glob.mjs'
 import { validate } from '/server/actions/schema.mjs'
 import { WRITE_KINDS } from '../../common/recipes/manifest.mjs'
+import { REPO_SYNC_ERRORS, WRITE_STOPS } from '../../common/recipes/repo-sync.mjs'
 import { isDuplicate } from './store.mjs'
 import { slatesNamed } from './sight.mjs'
 
@@ -351,6 +352,7 @@ export function createPermissions({ store, clock = Date.now, audit = async () =>
     }
     try {
       const { ref, refused } = await make(instance, write, { signal, via: 'card' })
+      if (WRITE_STOPS.includes(refused)) throw Object.assign(new PermissionRefused(403, refused, REPO_SYNC_ERRORS[refused].words), { unwritten: true })
       if (refused) {
         await cards.updateOne({ _id: cardId }, { $set: { state: 'failed', reason: refused } })
         return { state: 'failed' }
@@ -358,6 +360,12 @@ export function createPermissions({ store, clock = Date.now, audit = async () =>
       await cards.updateOne({ _id: cardId }, { $set: { state: 'done', ref: ref ?? null } })
       return { state: 'done', ref }
     } catch (error) {
+      // nothing was sent: it waits for a yes again
+      if (error?.unwritten) {
+        await cards.updateOne({ _id: cardId, state: 'running' }, { $set: { state: 'waiting', decidedBy: null, decidedAt: null } })
+        if (error instanceof PermissionRefused) throw error
+        throw new PermissionRefused(error.status || 503, error.code || 'failed', error.retryable ? 'GitHub did not answer, so nothing was written. Approve it again in a few minutes.' : error.message)
+      }
       await cards.updateOne({ _id: cardId }, { $set: { state: 'failed', reason: String(error?.code || 'failed').slice(0, 60) } })
       throw error
     }

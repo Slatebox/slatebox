@@ -182,6 +182,9 @@ export function createGithubClient({ fetch = globalThis.fetch, apiBase = GITHUB_
       return { defaultBranch: info.default_branch, sha: branch.commit.sha, private: Boolean(info.private), protected: Boolean(branch.protected) }
     },
     repo: async (repo) => call('GET', `/repos/${seg(checkRepo(repo))}`),
+    /** What GitHub lets this person do with a repository: { permission, user: { id, login } }, or null. */
+    permission: async (repo, login) => call('GET', `/repos/${seg(checkRepo(repo))}/collaborators/${encodeURIComponent(login)}/permission`, { allow404: true }),
+    user: async (id) => call('GET', `/user/${encodeURIComponent(id)}`, { allow404: true }),
     branch: async (repo, name) => call('GET', `/repos/${seg(checkRepo(repo))}/branches/${seg(name)}`, { allow404: true }),
     /**
      * compare base...head: files (up to 300) and commit messages. GitHub pages a compare's commits

@@ -284,6 +284,9 @@ export function permissionWords(repoSync) {
   return `Open one pull request in ${repo} from ${repoSync?.branch || 'its slatebox/ branch'}, changing only ${folder}`
 }
 
+/** Why the person a recipe runs for may not write to a repository (GitHub's word on them). */
+export const WRITE_STOPS = Object.freeze(['person_cannot_write', 'connect_to_write'])
+
 /**
  * Every code a sync can stop on, in words, with its fix: link (a page on GitHub), switchToPr (one
  * click: back to a pull request), pickBranch, pickFolder, confirm (the person says yes).
@@ -291,6 +294,8 @@ export function permissionWords(repoSync) {
 export const REPO_SYNC_ERRORS = Object.freeze({
   repo_access_lost: { words: 'Slatebox cannot see this repository any more. Give the Slatebox GitHub App access to it.', fix: 'link' },
   app_cannot_write: { words: 'The Slatebox GitHub App cannot write here yet. Accept its updated permissions on GitHub.', fix: 'link' },
+  person_cannot_write: { words: 'GitHub lets you read this repository, not write to it, so nothing was written there. Ask an admin of the repository on GitHub for write access.', fix: 'link' },
+  connect_to_write: { words: 'Connect GitHub again before Slatebox writes to this repository. Until then the recipe only reads it.', fix: 'link' },
   github_not_installed: { words: 'Connect GitHub first: install the Slatebox GitHub App on the repository.', fix: 'link' },
   github_app_missing: { words: 'GitHub is not set up on this server yet. An admin sets up the Slatebox GitHub App in Admin › AI control › Integration apps.', fix: 'link' },
   mode_conflict: { words: 'Another recipe already syncs to that branch another way. Pick the same way, or another branch.', fix: 'pickBranch' },

@@ -19,7 +19,7 @@ import { meterRefusal, withRecipeAI } from '../enterprise/server/recipes/meterin
 import { defaultOptions, defaultPicks } from '../enterprise/common/recipes/install-plan.mjs'
 import { defaultName } from '../enterprise/server/recipes/service.mjs'
 import { loadMasterKey } from '../web/app/server/metering/vault.mjs'
-import { createFakeGithub } from './fakes/github-api.mjs'
+import { createFakeGithub, linkPerson } from './fakes/github-api.mjs'
 import { createRecipeWorld } from './fakes/recipe-world.mjs'
 
 const GONE = 'acme/slatebox-home'
@@ -50,7 +50,7 @@ async function setup({ repos = [REPO], stored = repos, extra = [], withAI, recip
   w.recipeFor = (instance) => recipes.find((r) => r.manifest.id === instance.recipeId) || null
   const drive = w.projects.addDrive({ ownerId: 'ana', name: 'Architecture' })
   await gh.vendor.stores.installations.upsert('42', { account: 'acme', repos: stored, allRepos: false, suspended: false })
-  await gh.vendor.stores.installations.linkUser('42', 'ana')
+  await linkPerson(gh.github, gh.vendor.stores.installations, 'ana')
   return { w, gh, drive, ana: w.person('ana') }
 }
 

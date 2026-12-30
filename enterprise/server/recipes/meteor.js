@@ -427,6 +427,12 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
       store, clock, trigger, settings: Meteor.settings, log, permissions, master, origin: appOrigin, audit,
       wizardBack: (state) => (install ? install.backFor(state) : null),
       personFor,
+      signInOf: async (userId) => {
+        const github = (await Meteor.users.findOneAsync(userId, { fields: { 'services.github.id': 1, 'services.github.username': 1 } }))?.services?.github
+        return github?.id ? { id: String(github.id), login: github.username || null } : null
+      },
+      already: async (userId, repo, installationId) => Boolean(await store.instances.findOne({ ownerId: userId, state: { $ne: 'deleted' }, 'match.github.installationId': installationId, 'match.github.repos': repo }, { projection: { _id: 1 } })),
+      linked: (userId, installationId) => service?.githubConnected(userId, installationId),
       refusedTo: (userId) => outsideApps.refusal({ userId }),
       collection: (name) => MongoInternals.defaultRemoteCollectionDriver().mongo.db.collection(name),
     })
@@ -574,6 +580,7 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
         return { name: String(slate.options?.name || 'Untitled slate').slice(0, 120), boards, notes: (slate.nodes || []).length }
       },
     }),
+    connectAgainBy: (instance) => (instance.match?.github ? vendors.get('github')?.connectAgainBy?.(instance) : null),
     // each vendor the recipe reads fills in its part (a release map: Linear's workspace, then GitHub's installation)
     resolveMatch: async (manifest, match, ownerId) => {
       let out = match
@@ -651,6 +658,7 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
   // an account deleted: its setups in progress go with it (what it picked, where it was going)
   addRemovalHooks({ accountRemoved: (userId) => install.forgetPerson(userId) })
   addRemovalHooks({ accountRemoved: (userId) => forgetRunsOf(store, userId) })
+  addRemovalHooks({ accountRemoved: (userId) => vendors.get('github')?.stores.installations.forgetPerson(userId) })
   addRemovalHooks({ accountRemoved: (userId) => forgetBackupsOf(MongoInternals.defaultRemoteCollectionDriver().mongo.db.collection('recipeMigrationBackups'), userId) })
   const inbound = createInbound({ store, clock, sealer, hookAllowed, held: ownerWaits, manifestFor: (instance) => recipeFor(instance)?.manifest || null, enqueue: (instance, t) => queue.enqueue(instance, t), isOn: async () => !(await switches.serverOff()) && (await switches.installEnabled()) })
 
@@ -715,6 +723,8 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
       await prWaiting.sweep()
       // a keeper's pull request from before its state was kept: recorded silently (pr-waiting.mjs adopt)
       await prWaiting.adopt()
+      // who somebody is on GitHub is kept while a recipe of theirs uses it (vendors/github/store.mjs)
+      await vendors.get('github')?.stores.installations.forgetUnused(async (id) => (await store.instances.find({ 'match.github.installationId': id }, { projection: { ownerId: 1 } }).toArray()).map((row) => row.ownerId))
     })
     // and once soon after start, so a pull request merged before this shipped shows Merged without waiting an hour
     Meteor.setTimeout(() => on().then((yes) => (yes ? prWaiting.adopt() : null)).catch((error) => console.warn('[recipes] pull request adopt failed', error?.message)), 60000)
@@ -743,6 +753,10 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
       if (whose.get(id) !== ownerId) return // gone, or taken over meanwhile
       try { this.changed('recipeInstances', id, { ownerName: name ?? null }) } catch { /* gone or stopped */ }
     })
+    // by when its person must connect GitHub again, for the card
+    const tellConnect = (id) => store.instances.findOne({ _id: id }, { projection: { ownerId: 1, 'match.github': 1 } })
+      .then((row) => row?.match?.github && vendors.get('github')?.connectAgainBy?.(row))
+      .then((by) => { if (by && whose.has(id)) this.changed('recipeInstances', id, { connectAgainBy: by }) }).catch(() => {}) // (gone or stopped)
     // What the last run ended with, in words: to someone who is told of that run (recipes.runsFor)
     const lastRuns = new Map()
     const tellNote = (id, lastRun) => {
@@ -764,6 +778,7 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
       }
       if (!fields.ownerId) return fields
       whose.set(id, fields.ownerId)
+      tellConnect(id)
       if (names.has(fields.ownerId)) return { ...fields, ownerName: names.get(fields.ownerId) }
       tellOwner(id, fields.ownerId)
       return { ...fields, ownerName: null }

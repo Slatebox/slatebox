@@ -77,6 +77,26 @@ export function createInstallationTokens({ fetch = globalThis.fetch, apiBase = G
   }
 }
 
+/** Who a person is on GitHub and the repositories of an installation they see, by their own token. → { id, login, repos } */
+export async function userOnInstallation({ fetch = globalThis.fetch, apiBase = GITHUB_API, userToken, installationId }) {
+  const get = async (path) => {
+    const res = await fetch(`${await baseOf(apiBase)}${path}`, {
+      headers: { authorization: `Bearer ${userToken}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'user-agent': USER_AGENT },
+    })
+    if (!res.ok) throw Object.assign(new Error(`GitHub answered ${res.status}.`), { status: res.status, code: 'github_failed' })
+    return res.json()
+  }
+  const me = await get('/user')
+  if (!me?.id) throw Object.assign(new Error('GitHub did not say who signed in.'), { status: 502, code: 'github_failed' })
+  const repos = []
+  for (let page = 1; page <= 10; page += 1) {
+    const { repositories = [] } = await get(`/user/installations/${encodeURIComponent(installationId)}/repositories?per_page=100&page=${page}`)
+    repos.push(...repositories.map((r) => r.full_name))
+    if (repositories.length < 100) break
+  }
+  return { id: String(me.id), login: me.login ?? null, repos }
+}
+
 /** The installations a person's GitHub sign-in (the App's user-to-server token) can see. → [{ id, account }] */
 export async function userInstallations({ fetch = globalThis.fetch, apiBase = GITHUB_API, userToken }) {
   const out = []

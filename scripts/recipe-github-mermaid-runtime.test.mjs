@@ -45,7 +45,7 @@ import { validate } from '../web/app/server/actions/schema.mjs'
 import { createMemoryDb } from './fakes/mongo-memory.mjs'
 import { loadMasterKey } from '../web/app/server/metering/vault.mjs'
 import { diagramPlans, parseMermaid } from '../web/app/imports/api/common/mermaid/index.mjs'
-import { createFakeGithub } from './fakes/github-api.mjs'
+import { createFakeGithub, linkPerson } from './fakes/github-api.mjs'
 import { createRecipeWorld } from './fakes/recipe-world.mjs'
 import { companionScope, followedFor } from '../enterprise/server/recipes/companions.mjs'
 import { manifestForSpec } from '../enterprise/recipes/custom/compile.mjs'
@@ -142,7 +142,7 @@ test('Diagrams as code, on: card without the permission, Save now, edits after t
   const drive = w.projects.addDrive({ ownerId: 'ana', name: 'Payments' })
   w.projects.share(drive, 'bo', 'viewer')
   await gh.vendor.stores.installations.upsert('42', { account: 'acme', repos: [REPO], allRepos: false, suspended: false })
-  await gh.vendor.stores.installations.linkUser('42', 'ana')
+  await linkPerson(gh.github, gh.vendor.stores.installations, 'ana')
   const slate = await personSlate(w, drive)
 
   // It is offered, and a sync map names only slates of its own project.
@@ -301,7 +301,7 @@ test('Living architecture changing a slate in the sync map is a recipe_event run
   const ana = w.person('ana')
   const drive = w.projects.addDrive({ ownerId: 'ana', name: 'Platform architecture' })
   await gh.vendor.stores.installations.upsert('42', { account: 'acme', repos: [REPO], allRepos: false, suspended: false })
-  await gh.vendor.stores.installations.linkUser('42', 'ana')
+  await linkPerson(gh.github, gh.vendor.stores.installations, 'ana')
   const { recipe: g1 } = await w.service.create(ana, drive, { recipeId: 'github-architecture', config: { repos: [REPO], labels: false } })
   await w.service.activate(ana, g1.instanceId)
   const [built] = await w.drain()
@@ -459,7 +459,7 @@ async function synced(env, { maps, debounceMs = QUIET, grant = true } = {}) {
   const ana = w.person('ana')
   const drive = w.projects.addDrive({ ownerId: 'ana', name: 'Payments' })
   await gh.vendor.stores.installations.upsert('42', { account: 'acme', repos: [REPO], allRepos: false, suspended: false })
-  await gh.vendor.stores.installations.linkUser('42', 'ana')
+  await linkPerson(gh.github, gh.vendor.stores.installations, 'ana')
   const slate = await personSlate(w, drive)
   const triggers = TRIGGERS.map((t) => (t.kind === 'slate_saved' ? { ...t, debounceMs } : t))
   const { recipe } = await w.service.create(ana, drive, { recipeId: 'github-mermaid-sync', config: { repo: REPO, maps: maps ? await maps(drive, slate) : [{ shareId: slate.shareId, file: FILE }] }, triggers })
@@ -708,7 +708,7 @@ test('Living architecture, kept in the repo too: a Diagrams as code per reposito
   const ana = w.person('ana')
   const drive = w.projects.addDrive({ ownerId: 'ana', name: 'Platform architecture' })
   await gh.vendor.stores.installations.upsert('42', { account: 'acme', repos: [REPO], allRepos: false, suspended: false })
-  await gh.vendor.stores.installations.linkUser('42', 'ana')
+  await linkPerson(gh.github, gh.vendor.stores.installations, 'ana')
   const config = { repos: [REPO], labels: false, keepInRepo: true }
   const { recipe: g1 } = await w.service.create(ana, drive, { recipeId: 'github-architecture', config })
   const companions = () => w.store.instances.find({ companionOf: g1.instanceId }).toArray()
@@ -837,8 +837,8 @@ test('Living architecture\'s Diagrams as code: one per repository, its own branc
   w.projects.share(drive, 'ben', 'manager')
   const ben = w.person('ben')
   await gh.vendor.stores.installations.upsert('42', { account: 'acme', repos: [REPO], allRepos: false, suspended: false })
-  await gh.vendor.stores.installations.linkUser('42', 'ana')
-  await gh.vendor.stores.installations.linkUser('42', 'ben')
+  await linkPerson(gh.github, gh.vendor.stores.installations, 'ana')
+  await linkPerson(gh.github, gh.vendor.stores.installations, 'ben')
   // A Diagrams as code made by hand already keeps files on slatebox/architecture in this repository.
   const { recipe: own } = await w.service.create(ana, drive, { recipeId: 'github-mermaid-sync', config: { repo: REPO, maps: [] }, partial: true })
   // two on one branch would mix their files in one pull request: refused
@@ -924,7 +924,7 @@ test('a recipe built from words opens a pull request with its diagram: its own s
   const ana = w.person('ana')
   const drive = w.projects.addDrive({ ownerId: 'ana', name: 'Platform' })
   await gh.vendor.stores.installations.upsert('42', { account: 'acme', repos: [REPO], allRepos: false, suspended: false })
-  await gh.vendor.stores.installations.linkUser('42', 'ana')
+  await linkPerson(gh.github, gh.vendor.stores.installations, 'ana')
   const spec = {
     schema: 'slatebox.recipe/1', engine: 'custom', name: 'Platform overview', summary: 'A diagram of the platform from its README, kept in the repository.', agentName: 'Overview keeper', category: 'map',
     when: { kind: 'manual' },
@@ -1015,7 +1015,7 @@ test('the install wizard: keeping the diagrams in the repo gives no permission a
   const ana = w.person('ana')
   const drive = w.projects.addDrive({ ownerId: 'ana', name: 'Living architecture' })
   await gh.vendor.stores.installations.upsert('42', { account: 'acme', repos: [REPO], allRepos: false, suspended: false })
-  await gh.vendor.stores.installations.linkUser('42', 'ana')
+  await linkPerson(gh.github, gh.vendor.stores.installations, 'ana')
   // Preview: the draft made with nothing picked, then the wizard's settings saved without a grant
   const { recipe: g1 } = await w.service.create(ana, drive, { recipeId: 'github-architecture', config: {}, partial: true })
   const draftBefore = await instanceOf(w, g1.instanceId)
@@ -1041,7 +1041,7 @@ test('Living architecture: code\'s "Comment on pull requests": on at create give
   const ana = w.person('ana')
   const drive = w.projects.addDrive({ ownerId: 'ana', name: 'Living architecture: code' })
   await gh.vendor.stores.installations.upsert('42', { account: 'acme', repos: [REPO], allRepos: false, suspended: false })
-  await gh.vendor.stores.installations.linkUser('42', 'ana')
+  await linkPerson(gh.github, gh.vendor.stores.installations, 'ana')
   const config = { repos: [REPO], labels: false, prComments: true }
   const { recipe } = await w.service.create(ana, drive, { recipeId: 'github-architecture', config })
   const live = () => w.store.grants.find({ instanceId: recipe.instanceId, kind: 'github.pr_comment', revokedAt: null }).toArray()
@@ -1060,7 +1060,8 @@ test('what a recipe says of a slate goes to a reader of its project who may open
   const s = setup(), { w, gh, tick } = s, ana = w.person('ana'), lee = w.person('lee'), drive = w.projects.addDrive({ ownerId: 'ana', name: 'Shared' })
   w.projects.share(drive, 'lee', 'manager')
   await gh.vendor.stores.installations.upsert('42', { account: 'acme', repos: [REPO], allRepos: false, suspended: false })
-  await gh.vendor.stores.installations.linkUser('42', 'ana')
+  await linkPerson(gh.github, gh.vendor.stores.installations, 'ana')
+  await linkPerson(gh.github, gh.vendor.stores.installations, 'lee')
   const made = await personSlate(w, drive), open = await w.projects.api.createSlate('ana', drive, { name: 'Open plan' })
   const { recipe } = await w.service.create(ana, drive, { recipeId: 'github-mermaid-sync', config: { repo: REPO, maps: [{ shareId: made.shareId, file: FILE }, { shareId: open.shareId, file: 'docs/architecture/open.mmd' }] }, triggers: TRIGGERS })
   const id = recipe.instanceId, WORDS = ['Checkout flow', 'Checkout API', 'checkout.mmd', made.shareId]
@@ -1152,7 +1153,7 @@ test('a slate the rule for outside apps closes to somebody is neither picked for
   const ana = w.person('ana')
   const drive = w.projects.addDrive({ ownerId: 'ana', name: 'Payments' })
   await gh.vendor.stores.installations.upsert('42', { account: 'acme', repos: [REPO], allRepos: false, suspended: false })
-  await gh.vendor.stores.installations.linkUser('42', 'ana')
+  await linkPerson(gh.github, gh.vendor.stores.installations, 'ana')
   const [open, other] = [await personSlate(w, drive), await personSlate(w, drive)]
   const WORDS = 'Outside apps are off here: students may have written on this slate.'
   const shut = (whom, slate) => { w.state.slatesClosed = (userId, ids) => (userId === whom && ids.includes(slate.slateId) ? WORDS : null) }

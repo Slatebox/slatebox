@@ -131,6 +131,11 @@ test('fix rows: the App cannot write (a link to accept its permissions), not ins
   assert.match(cannot, /data-repo-sync-fix="app_cannot_write"/)
   assert.match(cannot, /Accept its updated permissions on GitHub\./)
   assert.match(cannot, /href="https:\/\/github\.com\/settings\/installations\/42"/)
+  const again = { code: 'connect_to_write', words: 'Connect GitHub again before Slatebox writes to this repository.' }
+  assert.match(step(recipe, value, { check: { ...fine, canWrite: false, fix: again } }), /data-repo-sync-connect-again/)
+  const status = (projectId) => renderToStaticMarkup(h(RepoSyncStatus, { projectId, view: { on: true, repo: 'acme/web', state: 'failing', last: { at: new Date(), error: again } } }))
+  assert.match(status('p1'), /data-repo-sync-connect-again="">Connect GitHub again</)
+  assert.doesNotMatch(status(null), /data-repo-sync-connect-again/)
   const missing = step(recipe, value, { check: { ...fine, installed: false, canWrite: false } })
   assert.match(missing, /data-repo-sync-fix="github_not_installed"/)
   assert.match(missing, /<a[^>]*href="https:\/\/github\.com\/apps\/slatebox\/installations\/new\?state=x"[^>]*data-repo-sync-connect=""/, 'Connect is the wizard\'s own GitHub link')

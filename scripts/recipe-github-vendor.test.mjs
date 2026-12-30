@@ -69,6 +69,12 @@ const signed = (body, { event = 'push', delivery = 'd-1', secret = SECRET } = {}
   return request({ body: text, headers: { 'X-GitHub-Event': event, 'X-GitHub-Delivery': delivery, 'X-Hub-Signature-256': githubSignature(secret, text) } })
 }
 
+// Who comes back from GitHub, and what they see there.
+const visitor = (url) => {
+  if (/\/user$/.test(`${url}`)) return new Response(JSON.stringify({ id: 501, login: 'ana-gh' }), { status: 200 })
+  return /\/user\/installations\/\d+\/repositories/.test(`${url}`) ? new Response(JSON.stringify({ repositories: [{ full_name: 'acme/api' }] }), { status: 200 }) : null
+}
+
 function routesWorld(extra = {}) {
   const stores = createGithubStores({ installations: memoryCollection(), deliveries: memoryCollection() })
   const triggered = []
@@ -178,6 +184,7 @@ test('the install callback links an installation only when the person\'s own Git
   const github = createFakeGithub()
   const seen = []
   const fetch = async (url, init) => {
+    if (visitor(url)) return visitor(url)
     if (`${url}`.includes('/user/installations')) {
       seen.push(init.headers.authorization)
       return new Response(JSON.stringify({ installations: [{ id: 42, account: { login: 'acme' } }] }), { status: 200 })
@@ -259,6 +266,7 @@ test('a return from GitHub\'s own settings (no Slatebox state) says "updated" an
 
 test('a signed return with setup_action=update links as before and says "updated"', async () => {
   const fetch = async (url) => {
+    if (visitor(url)) return visitor(url)
     if (`${url}`.includes('/user/installations')) return new Response(JSON.stringify({ installations: [{ id: 42 }] }), { status: 200 })
     throw new Error(`unexpected ${url}`)
   }
@@ -270,7 +278,7 @@ test('a signed return with setup_action=update links as before and says "updated
 })
 
 test('begun in the recipe install wizard: the state names the install, and GitHub sends its person back to the wizard (only theirs)', async () => {
-  const fetch = async (url) => (`${url}`.includes('/user/installations') ? new Response(JSON.stringify({ installations: [{ id: 42, account: { login: 'acme' } }] }), { status: 200 }) : new Response('{}', { status: 404 }))
+  const fetch = async (url) => visitor(url) || (`${url}`.includes('/user/installations') ? new Response(JSON.stringify({ installations: [{ id: 42, account: { login: 'acme' } }] }), { status: 200 }) : new Response('{}', { status: 404 }))
   const INSTALL = 'A'.repeat(22)
   const asked = []
   // install.mjs backFor: the wizard's address for that install when it is that person's, else null
@@ -446,7 +454,8 @@ test('a recipe\'s session reads only, on an installation its owner was shown to 
   await assert.rejects(vendor.session(instance), (e) => e.name === 'SignInNeeded')
   await vendor.stores.installations.upsert('42', { repos: ['acme/api'], suspended: false })
   await assert.rejects(vendor.session(instance), (e) => e.name === 'SignInNeeded', 'not linked to Ana')
-  await vendor.stores.installations.linkUser('42', 'ana')
+  await vendor.stores.installations.linkUser('42', 'ana', { id: '501', login: 'ana-gh', repos: ['acme/api'] })
+  github.people.set('ana-gh', { id: 501, login: 'ana-gh', repos: ['acme/api'] })
   const session = await vendor.session(instance)
   assert.deepEqual(Object.keys(session).filter((k) => typeof session[k] === 'function').sort(), [...READ_CALLS].sort())
   for (const write of ['createComment', 'updateComment', 'createPull', 'updateRef', 'createRef', 'createCheckRun', 'createTree', 'createCommit', 'call']) assert.equal(session[write], undefined, write)
@@ -509,7 +518,7 @@ test('the GitHub App actions: one registry with the recipes scope, every write s
   const view = await get.handler({ kind: 'person', userId: 'root' }, {}, { deps: { aiControlAdmin: async () => true } })
   assert.equal(view.body.ready, true)
   await vendor.stores.installations.upsert('42', { account: 'acme', repos: ['acme/web', 'acme/api'] })
-  await vendor.stores.installations.linkUser('42', 'ana')
+  await vendor.stores.installations.linkUser('42', 'ana', { id: '501', login: 'ana-gh', repos: ['acme/web', 'acme/api'] })
   const mine = await list.find((a) => a.id === 'recipes.github.installations').handler({ kind: 'person', userId: 'ana' }, { projectId: 'p1' })
   assert.deepEqual(mine.body.installations, [{ installationId: '42', account: 'acme', repos: ['acme/api', 'acme/web'], allRepos: false }])
   assert.match(mine.body.installUrl, /installations\/new\?state=/)
@@ -650,6 +659,7 @@ test('back from installing the GitHub App: a student account is linked to nothin
 function returnWorld(extra = {}) {
   const exchanged = []
   const fetch = async (url) => {
+    if (visitor(url)) return visitor(url)
     if (`${url}`.includes('/user/installations')) return new Response(JSON.stringify({ installations: [{ id: 42 }] }), { status: 200 })
     throw new Error(`unexpected ${url}`)
   }
@@ -767,6 +777,7 @@ test('the return on a server with its own App', async () => {
     const url = `${input}`
     asked.push(url)
     if (url === `${own.webUrl}/login/oauth/access_token`) return json({ access_token: JSON.parse(init.body).client_id === own.clientId ? 'ghu_own' : null })
+    if (visitor(url)) return visitor(url)
     if (url.startsWith(`${own.apiUrl}/user/installations`)) return json({ installations: [{ id: 7 }] })
     if (url === `${own.apiUrl}/app/installations/7`) return json({ id: 7, account: { login: 'acme', type: 'Organization' }, repository_selection: 'selected' })
     if (url === `${own.apiUrl}/app/installations/7/access_tokens`) return json({ token: 'ghs_own', expires_at: new Date(NOW + 3600e3).toISOString() }, 201)

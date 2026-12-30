@@ -42,12 +42,22 @@ export const PAUSED_WORDS = Object.freeze({
   grant_revoked: { label: 'Paused', color: 'warning', help: 'A permission it used was taken back. Resume runs it without that change.' },
   permissions_changed: { label: 'Paused', color: 'warning', help: 'Its integration’s permissions changed. Check them, then resume it.' },
   uninstalled: { label: 'Paused', color: 'warning', help: 'The Slatebox app was removed from its integration. Add it again, then resume it.' },
+  connect_github: { label: 'Connect GitHub again', color: 'warning', help: 'Connect GitHub again and it goes on. Its slates stay as they are.' },
+  repo_access: { label: 'No access on GitHub', color: 'warning', help: 'The person it runs for can’t open one of its repositories on GitHub. Resume it once they can, or a manager who can open it takes it over. Its slates stay as they are.' },
   unknown_recipe: { label: 'Paused', color: 'warning', help: 'This server no longer carries this recipe.' },
   credits: { label: 'Out of agent credits', color: 'warning', help: 'Paused: out of agent credits. Add your own key or top up. It starts again on its own when credits are back, or choose Resume. Pushes meanwhile wait and run once then; scheduled runs meanwhile are skipped.' },
 })
 /** Paused because its person is out of agent credits (the card offers the way to add them). */
 export const creditsPaused = (instance) => instance?.state === 'paused' && instance?.pausedReason === 'credits'
 export const CREDITS_PAUSED_LINE = 'Paused: out of agent credits. Add your own key or top up.'
+/** Its person connects GitHub again: now (paused), or by a day (it still runs). null: nothing to say. */
+export const connectGithub = (instance) => {
+  if (instance?.state === 'paused' && instance.pausedReason === 'connect_github') return 'Connect GitHub again and it goes on.'
+  if (!instance?.connectAgainBy || instance.state !== 'active') return null
+  return `Connect GitHub again: until you do, this recipe writes nothing to your repositories, and after ${new Date(instance.connectAgainBy).toLocaleDateString('en-US', { month: 'long', day: 'numeric' })} it pauses.`
+}
+/** Another manager may take it over: its person lost the project, or a repository. */
+export const canTakeOver = (instance) => instance?.state === 'blocked_access' || (instance?.state === 'paused' && ['repo_access', 'connect_github'].includes(instance.pausedReason))
 export const CREDITS_ACTION = { label: 'Add credits or your own key', to: '/profile?tab=credits' }
 /** The chip for an instance: its state, or why it was paused. */
 export const instanceChip = (instance) => (instance?.state === 'paused' && PAUSED_WORDS[instance.pausedReason]) || stateChip(instance?.state)

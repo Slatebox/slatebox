@@ -316,7 +316,7 @@ export const ACCOUNT_DATA = Object.freeze({
   recipeMigrations: row('which recipe updates ran', [], nobody()),
   recipeMigrationBackups: row('recipes as they were before an update', ['row.ownerId', 'row.grantedBy'], goes('enterprise/server/recipes/store.mjs', "backups.deleteMany({ $or: [{ 'row.ownerId': userId }")),
   linearDeliveries: row('a Linear event seen once', [], expires('an hour after (expiresAt)')),
-  githubInstallations: row('a GitHub install, and who may see it', ['users'], stays('GitHub\'s own; the person\'s id only, and the install ends at GitHub')),
+  githubInstallations: row('a GitHub install, who may use it, their GitHub name and the repositories they see', ['users'], goes('enterprise/server/recipes/vendors/github/store.mjs', 'async forgetPerson(userId)')),
   githubDeliveries: row('a GitHub event seen once', [], expires('an hour after (expiresAt)')),
   githubAppSettings: row('this server\'s GitHub app', [], nobody()),
   githubAppFlows: row('a GitHub app being set up', ['userId'], expires('minutes after (expiresAt)')),

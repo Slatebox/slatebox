@@ -23,7 +23,7 @@
 // No route echoes what GitHub sent; logs carry the event name, never names or contents.
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 import { githubHeaders, readRawBody, verifyGithubSignature } from './verify.mjs'
-import { userInstallations } from './app.mjs'
+import { userInstallations, userOnInstallation } from './app.mjs'
 import { returnPage } from './return-page.mjs'
 import { keptPermissions } from './store.mjs'
 
@@ -102,6 +102,7 @@ export function triggerOf(event, body) {
  *   installationInfo(id) → GitHub's record of an installation (App JWT) and its repositories
  *   oauth               { exchange(code) → userToken } (the App's client id and secret)
  *   fetch, apiBase, stateSecret(), later(fn), log(entry), now()
+ *   linked(userId, installationId)  they connected: their recipes that waited go on
  *   personFor(req)      → the signed-in person's id (never a guest's), or null
  *   refusedTo(userId)   → why this account connects no outside app (a student's), or null
  *   wizardBack(state) → the install wizard's address for state.installId when it is state.userId's, else null
@@ -204,7 +205,7 @@ export function githubRoutes(deps) {
   /** What a return says ({ state, installationId, code, update }) and back(status), the address it ends at. */
   async function read(q) {
     const state = openState(await deps.stateSecret(), q.state, now())
-    const installationId = /^\d{1,20}$/.test(`${q.installation_id ?? ''}`) ? String(q.installation_id) : null
+    const installationId = /^\d{1,20}$/.test(`${q.installation_id ?? ''}`) ? String(q.installation_id) : state?.installationId ?? null
     // the wizard's address, asked once, only for a state that names an install (and only that install's own person)
     const wizard = state?.installId && deps.wizardBack ? await Promise.resolve(deps.wizardBack({ installId: state.installId, userId: state.userId })).catch(() => null) : null
     const back = (status) => (wizard && /^\/recipes\/install\/[A-Za-z0-9_-]{1,120}\?i=[A-Za-z0-9_-]{22,64}$/.test(wizard)
@@ -261,11 +262,14 @@ export function githubRoutes(deps) {
       const visible = await userInstallations({ fetch: deps.fetch, apiBase: deps.apiBase, userToken })
       if (!visible.some((i) => String(i.id) === installationId)) {
         log({ kind: 'github_install_not_visible' })
+        await stores.installations.notShown(installationId, state.userId)
         return back('refused')
       }
       await refresh(installationId)
-      await stores.installations.linkUser(installationId, state.userId)
+      await stores.installations.linkUser(installationId, state.userId, await userOnInstallation({ fetch: deps.fetch, apiBase: deps.apiBase, userToken, installationId }))
       log({ kind: 'github_installed' })
+      // their recipes that waited for it go on
+      await Promise.resolve(deps.linked?.(state.userId, installationId)).catch((error) => log({ kind: 'github_resume_failed', code: error?.code ?? null }))
       return back(update ? 'updated' : 'installed')
     } catch (error) {
       log({ kind: 'github_install_failed', code: error?.code ?? null, status: error?.status ?? null })

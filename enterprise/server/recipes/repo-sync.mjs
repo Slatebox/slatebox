@@ -12,7 +12,7 @@
 // they are, and the other sources join that keeper.
 // Free everywhere: no plan check anywhere here, on Cloud or self-hosted.
 import { randomBytes } from 'node:crypto'
-import { EACH_READ_REPO, REPO_SYNC_ERRORS, defaultRepoSync, normalizeRepoSync, permissionWords, repoSyncBlock, repoSyncLine, recipeSlug } from '../../common/recipes/repo-sync.mjs'
+import { EACH_READ_REPO, REPO_SYNC_ERRORS, WRITE_STOPS, defaultRepoSync, normalizeRepoSync, permissionWords, repoSyncBlock, repoSyncLine, recipeSlug } from '../../common/recipes/repo-sync.mjs'
 import { defaultTriggers } from '../../common/recipes/manifest.mjs'
 import { genericFilesFor, slateMapRows } from '../../recipes/github-mermaid-sync/files-generic.mjs'
 import { infraFilesFor } from '../../recipes/github-mermaid-sync/files-infra.mjs'
@@ -343,6 +343,7 @@ export function createRepoSync(deps) {
     if (!facts?.installed) return { facts: null, fix: await connectFix(principal.userId, installId) }
     let fix = null
     if (!facts.canRead) fix = { code: 'repo_access_lost', words: REPO_SYNC_ERRORS.repo_access_lost.words, ...(facts.settingsUrl && { url: facts.settingsUrl }) }
+    else if (facts.writeStop) fix = { code: facts.writeStop, words: REPO_SYNC_ERRORS[facts.writeStop].words }
     else if (!facts.canWrite) fix = { code: 'app_cannot_write', words: REPO_SYNC_ERRORS.app_cannot_write.words, ...(facts.settingsUrl && { url: facts.settingsUrl }) }
     else if (facts.branchProtected && writeMode !== 'pull_request') fix = { code: 'protected_branch', words: REPO_SYNC_ERRORS.protected_branch.words }
     return { facts, fix }
@@ -361,13 +362,13 @@ export function createRepoSync(deps) {
       }
       const publicRepos = each.filter((r) => r.installed && !r.private).map((r) => r.repo)
       const first = each.find((r) => r.fix)
-      Object.assign(out, { installed: each.every((r) => r.installed), canRead: true, canWrite: !each.some((r) => r.fix?.code === 'app_cannot_write'), private: !publicRepos.length, repos: each, ...(first && { fix: first.fix }) })
+      Object.assign(out, { installed: each.every((r) => r.installed), canRead: true, canWrite: !each.some((r) => ['app_cannot_write', ...WRITE_STOPS].includes(r.fix?.code)), private: !publicRepos.length, repos: each, ...(first && { fix: first.fix }) })
       if (publicRepos.length) out.publicWarning = { ...(await teamOnlyIn(instance)), repos: publicRepos }
       return out
     }
     const { facts, fix } = await factsFor(principal, repo, { writeMode, branch, installId })
     if (!facts) return { ...out, fix }
-    Object.assign(out, { installed: true, canRead: facts.canRead, canWrite: facts.canWrite, private: facts.private, defaultBranch: facts.defaultBranch, branchExists: facts.branchExists, branchProtected: facts.branchProtected, fix })
+    Object.assign(out, { installed: true, canRead: facts.canRead, canWrite: facts.canWrite && !facts.writeStop, private: facts.private, defaultBranch: facts.defaultBranch, branchExists: facts.branchExists, branchProtected: facts.branchProtected, fix })
     const ownerId = instance?.ownerId || principal.userId
     const name = writeMode === 'default_branch' ? facts.defaultBranch : branch
     const keeper = name ? await instances.findOne({ recipeId: KEEPER, ownerId, ...(instance?.projectId && { projectId: instance.projectId }), 'config.repo': repo, 'config.branch': name }) : null
@@ -462,6 +463,7 @@ export function createRepoSync(deps) {
         refuse(409, 'github_not_installed', REPO_SYNC_ERRORS.github_not_installed.words, { connectUrl: fix.url || null, repo })
       }
       if (!facts.canRead) refuse(409, 'repo_access_lost', REPO_SYNC_ERRORS.repo_access_lost.words, { fixUrl: facts.settingsUrl || null, repo })
+      if (facts.writeStop) refuse(403, facts.writeStop, REPO_SYNC_ERRORS[facts.writeStop].words, { repo })
       if (!facts.canWrite) refuse(403, 'app_cannot_write', REPO_SYNC_ERRORS.app_cannot_write.words, { fixUrl: facts.settingsUrl || null, repo })
       if (value.mode === 'default_branch') {
         value.branch = facts.defaultBranch
@@ -544,10 +546,12 @@ export function createRepoSync(deps) {
     const grants = []
     for (const k of keepers) for (const g of await permissions.liveGrants(k._id).catch(() => [])) if (g.grantedFor === instance._id || k.companionOf === instance._id) grants.push({ grantId: g._id, kind: g.kind, describe: g.describe })
     let last = null
+    let stopped = null
     if (keeper?.lastRun) {
       const run = await runs.findOne({ _id: keeper.lastRun.runId }).catch(() => null)
       const write = (run?.writes || []).find((w) => w.kind === 'github.pull_request' || w.kind === 'github.commit') || null
       const repo = keeper.config?.repo
+      stopped = WRITE_STOPS.includes(write?.reason) ? { code: write.reason, ...REPO_SYNC_ERRORS[write.reason] } : null
       const lastSync = keeper.cursor?.lastSync || {}
       // only this recipe's own files (another recipe on the keeper may be in another folder of the team's)
       const own = (keeper.config?.sources || []).find((x) => x.instanceId === instance._id)
@@ -558,17 +562,17 @@ export function createRepoSync(deps) {
         at: new Date(keeper.lastRun.at).toISOString(),
         pr: write?.kind === 'github.pull_request' && write.ref ? { number: Number(write.ref), url: `https://github.com/${repo}/pull/${Number(write.ref)}`, state: keeper.pullRequest?.number === Number(write.ref) ? (keeper.pullRequest.state || 'open') : 'open' } : null,
         commit: write?.commit ? { sha: write.commit, url: `https://github.com/${repo}/commit/${write.commit}` } : null,
-        written: lastSync.files || 0,
+        written: stopped ? 0 : lastSync.files || 0,
         held: [...(lastSync.held || []), ...((write?.held || []).map((path) => ({ path, why: 'person' })))].filter((h) => mine(h.path)),
         waiting: (write?.waiting || []).filter(mine),
         warnings: (lastSync.warnings || []).filter((w) => mine(`${w}`.split(':')[0])),
-        error: failed || (heldPublic ? { code: 'confirm_public', words: `${repo} is public now. Confirm to keep syncing.`, fix: 'confirm' } : null),
+        error: failed || stopped || (heldPublic ? { code: 'confirm_public', words: `${repo} is public now. Confirm to keep syncing.`, fix: 'confirm' } : null),
       }
     }
     const { allowHeld, slug, updatedBy, viaAgent, ...shown } = sync
     // its pull request now: waiting for a merge, or merged (pr-waiting.mjs keeps it on the keeper)
     const pullRequest = keepers.map((k) => shownPullRequest(k.pullRequest)).find((p) => p?.state === 'open') || shownPullRequest(keeper?.pullRequest) || null
-    return { ...shown, updated: sync.updated ? new Date(sync.updated).toISOString() : undefined, keeperId: keeper?._id ?? null, state: syncState(instance, keeper), last, pullRequest, sharesWith, grants, line: repoSyncLine(sync), permission: permissionWords(sync), ...(fixedSync(manifest) && { fixed: true }), ...(repoSyncBlock(manifest).perRepo && { perRepo: true }) }
+    return { ...shown, updated: sync.updated ? new Date(sync.updated).toISOString() : undefined, keeperId: keeper?._id ?? null, state: stopped && keeper.state === 'active' && !keeper.lock ? 'failing' : syncState(instance, keeper), last, pullRequest, sharesWith, grants, line: repoSyncLine(sync), permission: permissionWords(sync), ...(fixedSync(manifest) && { fixed: true }), ...(repoSyncBlock(manifest).perRepo && { perRepo: true }) }
   }
 
   /** "Changes outside Slatebox" on a source: its keepers' grants for it (via repoSync). */

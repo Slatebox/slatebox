@@ -142,6 +142,7 @@ export function createRecipeWorld({ recipes = [], now = Date.UTC(2026, 10, 27, 1
       slateIdFor,
       slates: slates.adapter,
       connected: async () => true, firstName: async (id) => (id === 'ana' ? 'Ana' : null), namesFor: async (...asked) => (projects.firstNamesIn ? projects.firstNamesIn(...asked) : async (id) => (id === 'ana' ? 'Ana' : null)), isServerAdmin: async (id) => id === 'admin', audit,
+      connectAgainBy: (instance) => (instance.match?.github ? vendorPlugins.get('github')?.connectAgainBy?.(instance) : null),
       resolveMatch: async (manifest, match, ownerId) => (vendorPlugins.get(manifest.integration)?.resolveMatch ? vendorPlugins.get(manifest.integration).resolveMatch(match, ownerId) : match),
       notify: async (u, m) => { notices.push({ to: u, ...m }) },
       ...(repoCheck && { repoCheck }),

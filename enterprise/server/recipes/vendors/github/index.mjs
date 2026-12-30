@@ -18,8 +18,11 @@
 //
 // deps: { collections: { installations, deliveries, appSettings, flows } (Mongo driver collections),
 //         master (vault key or null), settings() → settings.connectors.githubApp, fetch?, now?, log?,
+//         signInOf?(userId) → { id, login } of their GitHub sign-in, already?(userId, repo, installationId) → a recipe
+//         of theirs reads it now, linked?(userId, installationId): they connected,
 //         later?, origin() → this Slatebox's address, audit?(entry), edition?() → { cloud, test } (app-settings.mjs) }
 import { createInstallationTokens, GITHUB_API } from './app.mjs'
+import { createRepoAccess } from './access.mjs'
 import { createGithubAppSettings, appOAuth, MANIFEST_CALLBACK_PATH } from './app-settings.mjs'
 import { createGithubClient, createInstallationGate, GithubError } from './client.mjs'
 import { checkHardLimits, performWrite } from './perform.mjs'
@@ -54,6 +57,9 @@ function flowRows(collection, now) {
   }
 }
 
+const NEWER_REPOS = 50
+const NOT_SHOWN_MS = 3600 * 1000 // then the sign-in is offered again
+
 export function createVendor(deps) {
   const { collections, now = () => Date.now(), log = () => {}, later, fetch = globalThis.fetch } = deps
   const stores = createGithubStores({ installations: collections.installations, deliveries: collections.deliveries, now })
@@ -71,6 +77,12 @@ export function createVendor(deps) {
     now,
   })
   const gate = createInstallationGate({ now })
+  const access = createRepoAccess({
+    stores, now, already: deps.already,
+    // a GitHub sign-in is github.com's: it says nothing about a GitHub server of one's own
+    signInOf: async (userId) => (deps.signInOf && (await apiBase()) === GITHUB_API ? deps.signInOf(userId) : null),
+  })
+  const checkRepos = async (userId, doc, repos, { signal = null, change = null, unseen = [] } = {}) => access.check({ client: clientFor(doc._id, { signal, base: await apiBase() }), userId, doc, repos, signal, change, unseen })
 
   function clientFor(installationId, { budget = null, signal = null, base = GITHUB_API } = {}) {
     return createGithubClient({
@@ -98,6 +110,15 @@ export function createVendor(deps) {
     return repos
   }
 
+  async function newerRepos(userId, { installationId, repos }, readable) {
+    const person = (await stores.installations.get(installationId))?.people?.[userId]
+    const missing = readable.filter((repo) => !repos.includes(repo)).slice(0, NEWER_REPOS)
+    if (!person?.id || !missing.length) return []
+    const found = await access.among({ client: clientFor(installationId, { base: await apiBase() }), person, repos: missing })
+    if (found.length) await stores.installations.alsoSees(installationId, userId, found)
+    return found
+  }
+
   async function installationFor(instance) {
     const installationId = instance?.match?.github?.installationId
     if (!installationId) throw signInNeeded('Install Slatebox on GitHub and pick the repositories for this recipe.')
@@ -107,7 +128,7 @@ export function createVendor(deps) {
     const repos = instance.match.github.repos || []
     const missing = doc.allRepos ? [] : repos.filter((r) => !(doc.repos || []).includes(r))
     if (missing.length) throw accessLost(`Slatebox no longer has access to ${missing.join(', ')} on GitHub.`)
-    return installationId
+    return doc
   }
 
   return {
@@ -115,10 +136,18 @@ export function createVendor(deps) {
     stores,
     appSettings,
     async session(instance, { signal = null, budget = null } = {}) {
-      const installationId = await installationFor(instance)
+      const doc = await installationFor(instance)
+      const unseen = []
+      await checkRepos(instance.ownerId, doc, instance.match.github.repos || [], { signal, unseen })
+      const installationId = String(doc._id)
       const client = clientFor(installationId, { budget, signal, base: await apiBase() })
       // every HTTP call is counted against the run's budget by the client itself (countsOwnCalls)
-      return Object.freeze(Object.fromEntries([...READ_CALLS.map((name) => [name, client[name]]), ['stats', client.stats], ['installationId', installationId], ['countsOwnCalls', true]]))
+      // one the App could not open when the run began stays shut for the run: nobody was asked about it
+      const read = (name) => async (repo, ...rest) => {
+        if (unseen.includes(repo)) throw new GithubError('GitHub answered 404.', { status: 404, code: 'not_found' })
+        return client[name](repo, ...rest)
+      }
+      return Object.freeze(Object.fromEntries([...READ_CALLS.map((name) => [name, unseen.length ? read(name) : client[name]]), ['stats', client.stats], ['installationId', installationId], ['countsOwnCalls', true]]))
     },
     routes() {
       const credentials = () => appSettings.credentials()
@@ -129,6 +158,7 @@ export function createVendor(deps) {
         wizardBack: (state) => (deps.wizardBack ? deps.wizardBack(state) : null),
         personFor: (req) => (deps.personFor ? deps.personFor(req) : null),
         refusedTo: (userId) => (deps.refusedTo ? deps.refusedTo(userId) : null),
+        linked: (userId, installationId) => deps.linked?.(userId, installationId),
         oauth: appOAuth({ credentials, fetch }),
         fetch,
         apiBase,
@@ -171,7 +201,16 @@ export function createVendor(deps) {
       // Only a repository the person picked for this recipe, whatever else the installation holds
       // or a permission's scope names.
       if (!(instance?.match?.github?.repos || []).includes(write?.target?.repo)) return { refused: 'repo_not_picked' }
-      const installationId = await installationFor(instance)
+      let installationId
+      try {
+        const doc = await installationFor(instance)
+        installationId = String(doc._id)
+        // GitHub is asked now, not at the run's start: a comment needs read there, anything else write
+        const refused = await checkRepos(instance.ownerId, doc, [write.target.repo], { change: write.kind === 'github.pr_comment' ? 'comment' : 'write' })
+        if (refused) return { refused }
+      } catch (error) {
+        throw Object.assign(error, { unwritten: true }) // nothing was sent: the change can wait
+      }
       // a recipe built from words writes only files Slatebox keeps (never a person's README)
       return performWrite(clientFor(installationId, { signal, base: await apiBase() }), write, { grant, onlyOurs: instance?.recipeId === 'custom' })
     },
@@ -180,10 +219,15 @@ export function createVendor(deps) {
     async resolveMatch(match, ownerId) {
       const repos = match?.github?.repos || []
       if (!repos.length || match.github.installationId) return match
-      const seen = await stores.installations.forUser(ownerId)
-      const holds = seen.find((doc) => doc.allRepos || repos.every((r) => (doc.repos || []).includes(r)))
+      const holds = (await stores.installations.linked(ownerId)).find((doc) => doc.allRepos || repos.every((r) => (doc.repos || []).includes(r)))
       if (!holds) throw Object.assign(new Error(`Install Slatebox on GitHub for ${repos.join(', ')} first.`), { status: 409, code: 'github_not_installed' })
-      return { ...match, github: { ...match.github, installationId: String(holds._id ?? holds.installationId) } }
+      const unseen = []
+      await checkRepos(ownerId, holds, repos, { unseen })
+      // one the App cannot open: GitHub said nothing of this person there, so only what a recipe of theirs holds stays picked
+      const held = await Promise.all(unseen.map((repo) => access.already(ownerId, repo, holds._id)))
+      const shut = unseen.filter((_, i) => !held[i])
+      if (shut.length) throw Object.assign(new Error(`Slatebox can't read ${shut.join(', ')}: give the Slatebox GitHub App access to it on GitHub, or leave it out.`), { status: 409, code: 'repo_unreadable' })
+      return { ...match, github: { ...match.github, installationId: String(holds._id) } }
     },
     /**
      * The repository picker's choices for a person: each repository the Slatebox App's installations they can
@@ -197,7 +241,9 @@ export function createVendor(deps) {
       for (const i of await stores.installations.forUser(userId)) {
         const readable = await installationRepos(i.installationId).catch(() => null)
         const label = (repo) => (i.account ? `${repo} (${i.account})` : repo)
-        for (const repo of i.repos) {
+        // repositories the App or the person got since they connected: asked, up to a number, and kept
+        const newer = readable ? await newerRepos(userId, i, readable) : []
+        for (const repo of [...i.repos, ...newer].sort()) {
           if (readable && !readable.includes(repo)) out.push({ value: repo, label: `${label(repo)}: Slatebox can't read it`, unreadable: true, hint: `Slatebox can't read ${repo}: give the Slatebox GitHub App access to it on GitHub, or leave it out.` })
           else out.push({ value: repo, label: label(repo) })
         }
@@ -208,15 +254,18 @@ export function createVendor(deps) {
      * Sync to GitHub's check of one repository for a person (spec §4): whether an installation they can
      * see holds it, what GitHub says of it (private, default branch), whether the installation may write
      * contents and pull requests, and whether the branch exists or is protected. Reads only.
-     * → { installed, installationId, canRead, canWrite, private, defaultBranch, branchExists, branchProtected, settingsUrl }
+     * → { installed, installationId, canRead, canWrite, private, defaultBranch, branchExists, branchProtected, settingsUrl, writeStop? }
+     * (writeStop: why the person may not write there, a REPO_SYNC_ERRORS code)
      */
     async repoCheck(userId, repo, { branch = null } = {}) {
       const out = { installed: false, installationId: null, canRead: false, canWrite: false, private: true, defaultBranch: null, branchExists: false, branchProtected: false, settingsUrl: null }
-      const seen = await stores.installations.forUser(userId)
+      const seen = await stores.installations.linked(userId)
       const holds = seen.find((doc) => !doc.suspended && (doc.allRepos || (doc.repos || []).includes(repo)))
       if (!holds) return out
-      const installationId = String(holds._id ?? holds.installationId)
-      Object.assign(out, { installed: true, installationId })
+      const installationId = String(holds._id)
+      const writeStop = await checkRepos(userId, holds, [repo], { change: 'write' }).catch(() => false)
+      if (writeStop === false) return out
+      Object.assign(out, { installed: true, installationId, ...(writeStop && writeStop !== 'repo_access_lost' && { writeStop }) })
       // GitHub's own record of the installation now (App JWT, a read): what it was granted and whose it
       // is; else the kept record (forUser lists neither the account type nor the permissions)
       const live = await tokens.installation(installationId).catch(() => null)
@@ -224,6 +273,7 @@ export function createVendor(deps) {
       const owner = String(live?.account?.login || holds.account || repo.split('/')[0])
       const accountType = live?.account?.type || kept.accountType || null
       out.settingsUrl = accountType === 'Organization' ? `https://github.com/organizations/${encodeURIComponent(owner)}/settings/installations/${encodeURIComponent(installationId)}` : `https://github.com/settings/installations/${encodeURIComponent(installationId)}`
+      if (writeStop === 'repo_access_lost') return out
       const client = clientFor(installationId, { base: await apiBase() })
       const info = await client.repo(repo).catch(() => null)
       if (!info) return out
@@ -245,6 +295,13 @@ export function createVendor(deps) {
       }
       return out
     },
+    /** By when the person must connect GitHub again for this recipe to go on, or null. */
+    async connectAgainBy(instance) {
+      const doc = instance?.match?.github?.installationId ? await stores.installations.get(instance.match.github.installationId) : null
+      if (!doc || !(doc.users || []).includes(instance.ownerId)) return null
+      const { until } = await access.standing(instance.ownerId, doc)
+      return until ? new Date(until).toISOString() : null
+    },
     /** Where "Install Slatebox on GitHub" goes: GitHub's install screen, with Slatebox's signed state. */
     async installUrl(userId, target = null) {
       const c = await appSettings.credentials()
@@ -252,7 +309,11 @@ export function createVendor(deps) {
       // a recipe install in progress (the wizard), or the project GitHub sends the person back to
       const installId = target && typeof target === 'object' && typeof target.installId === 'string' ? target.installId : null
       const projectId = typeof target === 'string' ? target : null
-      const state = signState(c.webhookSecret, installId ? { userId, installId, at: now() } : { userId, projectId, at: now() })
+      const asked = { userId, ...(installId ? { installId } : { projectId }), at: now() }
+      // connected before, and who they are on GitHub not known yet: their sign-in alone, for that installation
+      const before = c.clientId ? (await stores.installations.linked(userId)).find((doc) => !doc.people?.[userId]?.id && !(now() - new Date(doc.people?.[userId]?.notShown ?? 0).getTime() < NOT_SHOWN_MS)) : null
+      if (before) return `${c.webUrl}/login/oauth/authorize?client_id=${encodeURIComponent(c.clientId)}&state=${encodeURIComponent(signState(c.webhookSecret, { ...asked, installationId: before._id }))}`
+      const state = signState(c.webhookSecret, asked)
       return `${c.webUrl}/apps/${encodeURIComponent(c.slug)}/installations/new?state=${encodeURIComponent(state)}`
     },
   }

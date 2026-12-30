@@ -27,7 +27,7 @@ import { canonicalBody, writeCanonical } from '../web/app/imports/api/common/mer
 import { memoryCollection } from '../enterprise/server/recipes/vendors/github/store.mjs'
 import { createVendor } from '../enterprise/server/recipes/vendors/github/index.mjs'
 import { loadMasterKey } from '../web/app/server/metering/vault.mjs'
-import { createFakeGithub } from './fakes/github-api.mjs'
+import { createFakeGithub, linkPerson } from './fakes/github-api.mjs'
 import { createRecipeWorld } from './fakes/recipe-world.mjs'
 import { mermaidAccepts } from './mermaid-oracle.mjs'
 
@@ -184,7 +184,7 @@ async function keptInRepo() {
   const ana = w.person('ana')
   const drive = w.projects.addDrive({ ownerId: 'ana', name: 'Platform architecture' })
   await vendor.stores.installations.upsert('42', { account: 'acme', repos: [REPO], allRepos: false, suspended: false })
-  await vendor.stores.installations.linkUser('42', 'ana')
+  await linkPerson(github, vendor.stores.installations, 'ana')
   const { recipe } = await w.service.create(ana, drive, { recipeId: 'github-architecture', config: { repos: [REPO], labels: false, keepInRepo: true } })
   await w.service.activate(ana, recipe.instanceId)
   const [built] = await w.drain()

@@ -23,7 +23,7 @@
 //                after this one's events (recipe_event) on a slate it saved are queued
 // Preview (mode preview) does 1–6 and reconciles in memory: nothing is saved anywhere.
 import { MAX_RECIPE_HOPS, optionalInUse } from '../../common/recipes/manifest.mjs'
-import { REPO_SYNC_ERRORS } from '../../common/recipes/repo-sync.mjs'
+import { REPO_SYNC_ERRORS, WRITE_STOPS } from '../../common/recipes/repo-sync.mjs'
 import { budgetLimits, createBudget, BudgetExceeded } from './budgets.mjs'
 import { createRecipeContext } from './context.mjs'
 import { createRecipeAI, meterRefusal, recipeFeature } from './metering.mjs'
@@ -100,7 +100,7 @@ const validDesired = (desired) => desired && Array.isArray(desired.slates)
 // Log lines whose words the run's person should see where the run is shown (the wizard, the recipe's card and
 // status), with the action that helps: out of agent credits (Add your own key / Top up) and a repository the
 // GitHub App cannot read (give it access). DOGFOOD-ARCH-2/3, 2026-12-05.
-export const NOTE_CODES = Object.freeze({ out_of_credits: 'credits', ai_allowance: 'credits', agent_refused: 'credits', repo_unreadable: 'github-access', preview_time: 'preview', preview_first_pass: 'preview' })
+export const NOTE_CODES = Object.freeze({ out_of_credits: 'credits', ai_allowance: 'credits', agent_refused: 'credits', repo_unreadable: 'github-access', person_cannot_write: 'github-write', connect_to_write: 'github-write', preview_time: 'preview', preview_first_pass: 'preview' })
 
 /** The note a run ends with: its first log line NOTE_CODES names, in words, or null. */
 export function runNote(log) {
@@ -712,6 +712,13 @@ export function createRunner(deps) {
       const err = aborted ? { name: 'Error', status: null, code: reasonCode } : refusal && !error?.code ? { name: 'Error', status: 402, code: refusal.code } : error
       if (error instanceof SignInNeeded && run.mode !== 'preview') await stopInstance(instance, 'needs_sign_in', 'sign_in', run)
       if (error?.name === 'GrantRevoked' && run.mode !== 'preview') await stopInstance(instance, 'paused', 'grant_revoked', run)
+      // the vendor says why it cannot go on for its person (vendors/github/access.mjs): paused, not tried again
+      if (error?.pauseReason && !aborted && run.mode !== 'preview') {
+        const code = String(error.pauseReason).slice(0, 60)
+        const done = await finish({ state: 'failed', log: [...log, logLine(clock(), 'warn', code, error.message)], error: { name: 'Error', status: 403, code }, retryable: false, changes: progress.changes, note: { text: error.message } })
+        await stopInstance(instance, 'paused', code, run)
+        return { state: done.state, error: { name: 'Error', status: 403, code } }
+      }
       if (error instanceof RunStopped) {
         if (error.reason === 'blocked_access') await stopInstance(instance, 'blocked_access', 'access', run)
         const done = await finish({ state: 'skipped', skippedReason: error.reason, log: [...log, logLine(clock(), 'warn', error.reason, error.message)] })
@@ -974,6 +981,11 @@ export function createRunner(deps) {
         : null
       const done = await permissions.perform(instance, write, run, { signal, intercept })
       if (done) writes.push(done)
+      if (WRITE_STOPS.includes(done?.reason)) {
+        partial = partial || 'refused'
+        const msg = `${write.target.repo}: ${REPO_SYNC_ERRORS[done.reason].words}`
+        if (!log.some((l) => l.msg === msg)) say('warn', done.reason, msg)
+      }
       if (done?.state === 'refused' && Array.isArray(write.body?.files)) refusedFiles.push(...write.body.files.map((f) => f?.path).filter((p) => typeof p === 'string'))
     }
     // Diagrams as code without sources (Living architecture's, hand-mapped slates): what a refused write
@@ -992,12 +1004,14 @@ export function createRunner(deps) {
     // (it counts toward the keeper's pause and its status says why), and nothing this run offered is
     // remembered as written; files still waiting for permission are offered again next time.
     if (instance.recipeId === 'github-mermaid-sync' && (instance.config?.sources || []).length) {
-      const refused = writes.find((w) => w.state === 'refused')
+      // where its person may not write now, it goes on and offers the files again: no failed sync
+      const stopped = writes.some((w) => WRITE_STOPS.includes(w.reason))
+      const refused = writes.find((w) => w.state === 'refused' && !WRITE_STOPS.includes(w.reason))
       if (refused) {
         const code = String(refused.reason || 'sync_refused').slice(0, 60)
         throw Object.assign(new Error(REPO_SYNC_ERRORS[code]?.words || 'GitHub refused the sync.'), { status: 409, code, forPeople: true })
       }
-      const waiting = writes.flatMap((w) => w.waiting || [])
+      const waiting = [...writes.flatMap((w) => w.waiting || []), ...(stopped ? refusedFiles : [])]
       if (waiting.length && cursorChanged()) {
         const c = cursor()
         for (const path of waiting) {
@@ -1170,6 +1184,8 @@ function reasonText(reason) {
     admin: 'an administrator paused every recipe on this server.',
     unknown_recipe: 'this server does not carry that recipe.',
     uninstalled: 'the app was removed from the integration.',
+    connect_github: 'connect GitHub again and it goes on.',
+    repo_access: 'the person it runs for can\'t open one of its repositories on GitHub. A manager who can may take it over.',
     permissions_changed: 'the integration\'s permissions changed.',
     credits: 'it is out of agent credits. Add your own key or top up; it starts again on its own when credits are back.',
   }[reason] || 'it was paused.'

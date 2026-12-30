@@ -61,6 +61,8 @@ export const PAUSE_REASON_WORDS = Object.freeze({
   access: 'Paused: the owner lost access',
   permissions_changed: 'Paused: the integration\'s permissions changed',
   grant_revoked: 'Paused: a permission it used was taken back',
+  connect_github: 'Paused: connect GitHub again',
+  repo_access: 'Paused: the person it runs for can\'t open one of its repositories on GitHub',
   uninstalled: 'Paused: the app was removed from the integration',
   // the person it runs for is out of agent credits (enterprise/server/recipes/credits-pause.mjs); it resumes on its own
   credits: 'Paused: out of agent credits. Add your own key or top up.',

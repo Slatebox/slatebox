@@ -56,7 +56,7 @@ import { describeSpec as describeLines, specChanges } from '/imports/api/common/
 import { RecipesOffSwitch } from './RecipesAdmin'
 import { AutoApplySwitch, RecipeCardFrame, RecipeCardLines, RECIPE_GRID_SX } from './RecipeCardParts'
 import {
-  INTEGRATION_WORDS, CREDITS_ACTION, CREDITS_PAUSED_LINE, canPause, canResume, creditsPaused, customManifestOf, downloadName, grantsOf, instanceChip, formatTokens, groupCatalog, nextRunLine, githubReady, offersSchedule, outputsLine, recipeErrorWords, runStatusLine, runsFor, waitsOnRun, withLatestRun, scheduleOf, scheduleZoneWords, updateLine, validateConfig, validateCron, withSchedule, withoutEmptyMaps,
+  INTEGRATION_WORDS, CREDITS_ACTION, CREDITS_PAUSED_LINE, canPause, canTakeOver, connectGithub, canResume, creditsPaused, customManifestOf, downloadName, grantsOf, instanceChip, formatTokens, groupCatalog, nextRunLine, githubReady, offersSchedule, outputsLine, recipeErrorWords, runStatusLine, runsFor, waitsOnRun, withLatestRun, scheduleOf, scheduleZoneWords, updateLine, validateConfig, validateCron, withSchedule, withoutEmptyMaps,
   studentSavesLine, syncsToLine, writePermissionText, recipePullRequest,
 } from './recipesModel.mjs'
 import { nestUnderParents, parentIdOf, recipeListName } from '../../common/recipes/sync-naming.mjs'
@@ -199,6 +199,7 @@ function RecipeDetails({ instance, title = null, manifest, canEdit, initial, onC
     <Dialog open onClose={onClose} fullWidth maxWidth="lg" aria-labelledby="recipe-details-title">
       <DialogTitle id="recipe-details-title">{title || instance.name}</DialogTitle>
       <DialogContent dividers sx={{ display: 'grid', gap: 2, alignContent: 'start', minHeight: 360 }}>
+        {connectGithub(instance) && <Typography variant="body2" color="warning.main">{connectGithub(instance)}</Typography>}
         <Box role="tablist" aria-label="Recipe" sx={{ display: 'flex', gap: 0.5, borderBottom: 1, borderColor: 'divider' }}>
           {tabs.map(([id, label]) => <ProjectTab key={id} id={`recipe-${id}`} selected={tab === id} onSelect={() => setTab(id)}>{label}</ProjectTab>)}
         </Box>
@@ -379,6 +380,7 @@ function InstanceCard({ instance: listed, shownName = null, manifest, role, onSe
       {/* its Sync to GitHub pull request: waiting for this person to review and merge it, or merged */}
       <PullRequestCall call={recipePullRequest(instance)} id={instance._id} />
       {creditsPaused(instance) && <Typography variant="body2" color="warning.main" data-recipe-credits-paused={instance._id}>{CREDITS_PAUSED_LINE}</Typography>}
+      {connectGithub(instance) && <Typography variant="body2" color="warning.main" data-recipe-connect-github={instance._id}>{connectGithub(instance)}</Typography>}
       {Number.isFinite(instance.tokensThisMonth) && instance.tokensThisMonth > 0 && (
         <Typography variant="caption" color="text.secondary">{formatTokens(instance.tokensThisMonth)} agent tokens this month</Typography>
       )}
@@ -390,14 +392,15 @@ function InstanceCard({ instance: listed, shownName = null, manifest, role, onSe
             onClick={() => act(() => recipesApi.saveNow({ instanceId: instance._id }), 'Saving to the repository now. It shows in Runs.')}>Save to repo now</Button>
         )}
         {canPause(instance.state) && canStop && <Button size="small" disabled={busy} onClick={() => act(() => recipesApi.pause({ instanceId: instance._id }))}>Pause</Button>}
-        {canResume(instance.state) && canEdit && <Button size="small" disabled={busy} onClick={() => act(() => recipesApi.resume({ instanceId: instance._id }))}>Resume</Button>}
+        {connectGithub(instance) && mine && <Button size="small" variant="outlined" disabled={busy} data-recipe-connect-github-again={instance._id} onClick={() => act(() => recipesApi.connectGithub({ projectId: instance.projectId }))}>Connect GitHub again</Button>}
+        {canResume(instance.state) && instance.pausedReason !== 'connect_github' && canEdit && <Button size="small" disabled={busy} onClick={() => act(() => recipesApi.resume({ instanceId: instance._id }))}>Resume</Button>}
         {/* Signed in again (the catalog says its integration is connected): Resume starts it; until then, Sign in again. */}
         {instance.state === 'needs_sign_in' && mine && (manifest?.connected
           ? <Button size="small" disabled={busy} data-recipe-resume-signed-in={instance._id} onClick={() => act(() => recipesApi.resume({ instanceId: instance._id }))}>Resume</Button>
           : <Button size="small" component={Link} to="/integrations">Sign in again</Button>)}
         {/* Out of agent credits: the way to add them (Profile › Credits: top up, Pro or an own key); it resumes on its own after. */}
         {creditsPaused(instance) && mine && <Button size="small" variant="outlined" component={Link} to={CREDITS_ACTION.to} data-recipe-add-credits={instance._id}>{CREDITS_ACTION.label}</Button>}
-        {instance.state === 'blocked_access' && manager && !mine && <Button size="small" disabled={busy} onClick={() => act(() => recipesApi.transfer({ instanceId: instance._id }), 'It now runs for you. Turn on its changes outside Slatebox again if you want them.')}>Take it over</Button>}
+        {canTakeOver(instance) && manager && !mine && <Button size="small" disabled={busy} onClick={() => act(() => recipesApi.transfer({ instanceId: instance._id }), 'It now runs for you. Turn on its changes outside Slatebox again if you want them.')}>Take it over</Button>}
         {instance.state !== 'draft' && <Button size="small" onClick={() => onOpen(instance, 'runs')}>Runs</Button>}
       </Box>
       {instance.firstRunKept && mine && instance.state !== 'draft' && (

@@ -19,7 +19,7 @@ export const GITHUB_COLLECTIONS = Object.freeze({
   flows: 'githubAppFlows',
 })
 
-export function githubVendorFactory({ collection, master = null, settings = {}, clock = Date.now, log = () => {}, origin = () => '', audit = async () => {}, wizardBack = async () => null, personFor = null, refusedTo = null }) {
+export function githubVendorFactory({ collection, master = null, settings = {}, clock = Date.now, log = () => {}, origin = () => '', audit = async () => {}, wizardBack = async () => null, personFor = null, refusedTo = null, signInOf = null, already, linked = null }) {
   const collections = Object.fromEntries(Object.entries(GITHUB_COLLECTIONS).map(([key, name]) => [key, collection(name)]))
   for (const key of ['deliveries', 'flows']) collections[key].createIndex?.({ expiresAt: 1 }, { expireAfterSeconds: 0 })?.catch?.(() => {})
   collections.installations.createIndex?.({ users: 1 })?.catch?.(() => {})
@@ -35,6 +35,9 @@ export function githubVendorFactory({ collection, master = null, settings = {}, 
     wizardBack,
     personFor,
     refusedTo,
+    signInOf,
+    already,
+    linked,
     // Cloud makes one public App (named for the test server there); a self-hosted install its own private one.
     edition: () => ({ cloud: isCloudEdition(settings), test: settings.public?.env === 'test' }),
   })

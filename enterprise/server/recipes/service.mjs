@@ -160,6 +160,7 @@ export function watchSlatesFor(manifest, config) {
  *   firstName(userId), orgOf(projectId) → orgId | null,
  *   namesFor(projectId, readerId) → nameOf(userId): firstName for a reader in the project's team and of oneself, null for anyone else,
  *   isServerAdmin(userId), audit(entry), notify(userId, message), via ('cloud'|'self-host'),
+ *   connectAgainBy(instance) → by when its person must connect its integration again, or null,
  *   resolveMatch(manifest, match, ownerId) → match (a vendor fills in what config does not say, such
  *     as the GitHub installation holding the picked repositories; refuses when there is none)
  *   drafter(principal, { words, projectId, spec, from }) → a draft (draft.mjs createDrafter)
@@ -270,7 +271,9 @@ export function createRecipeService(deps) {
     const first = await nameOf(instance.ownerId).catch(() => null)
     const parent = isKeeper(instance) ? await parentOf(instance) : null
     const shut = await sight.shutIn(instance)
+    const connectAgainBy = instance.state === 'active' ? await Promise.resolve(deps.connectAgainBy?.(instance)).catch(() => null) : null
     return {
+      ...(connectAgainBy && { connectAgainBy }),
       instanceId: instance._id, recipeId: instance.recipeId, projectId: instance.projectId, name: instance.name,
       // the name lists show: "GitHub architect · Sync to GitHub: acme/api" for a keeper under its recipe
       displayName: recipeListName(instance, parent?.parentAgentName),
@@ -1087,10 +1090,13 @@ export function createRecipeService(deps) {
       const { instance, role } = await instanceFor(principal, instanceId)
       if (rank(role) < rank('manager')) refuse(403, 'forbidden', 'Only a manager of this project can take a recipe over.')
       if (instance.ownerId === principal.userId) refuse(409, 'already_yours', 'This recipe already runs for you.')
+      // on GitHub it goes on as them, so they pick its repositories as if it were new
+      const github = instance.match?.github
+      const taken = github ? await resolveMatch(recipeFor(instance)?.manifest, { github: { ...github, installationId: null } }, principal.userId) : null
       const now = new Date(clock())
       await grants.updateMany({ instanceId: instance._id, revokedAt: null }, { $set: { revokedAt: now, revokedBy: principal.userId, reason: 'transferred' } })
       const state = instance.state === 'draft' ? 'draft' : 'paused'
-      await instances.updateOne({ _id: instance._id }, { $set: { ownerId: principal.userId, state, pausedReason: state === 'paused' ? 'person' : null, pausedBy: principal.userId, applyMode: 'suggest', nextDueAt: null, updated: now }, $inc: { rev: 1 } })
+      await instances.updateOne({ _id: instance._id }, { $set: { ...(taken && { 'match.github': taken.github }), ownerId: principal.userId, state, pausedReason: state === 'paused' ? 'person' : null, pausedBy: principal.userId, applyMode: 'suggest', nextDueAt: null, updated: now }, $inc: { rev: 1 } })
       await record('recipe.transferred', instance)
       // Living architecture's Diagrams as code ran for the person before, with their permission: they
       // go now (their pull request stays on GitHub). They are made again for the new owner, without a
@@ -1201,6 +1207,20 @@ export function createRecipeService(deps) {
       const out = await deps.clouds.disconnect(principal.userId, provider).catch((error) => refuse(error?.status || 400, error?.code || 'invalid_request', error?.message || 'Not disconnected.'))
       await audit({ action: 'recipe.cloud_disconnected', details: { provider } }).catch?.(() => {})
       return out
+    },
+
+    /** They connected GitHub (again): their recipes that waited for it, or for a repository of it, go on. */
+    async githubConnected(userId, installationId) {
+      const rows = await instances.find({ ownerId: userId, state: 'paused', pausedReason: { $in: ['connect_github', 'repo_access'] }, 'match.github.installationId': String(installationId) }).toArray()
+      // one that cannot go on keeps none of the others waiting
+      const done = await Promise.allSettled(rows.map((row) => api.resume({ kind: 'person', userId }, row._id)))
+      // and those whose last run waited with its changes for this make them now
+      const on = await instances.find({ ownerId: userId, state: 'active', 'lastRun.outcome': 'partial', 'match.github.installationId': String(installationId) }).toArray()
+      for (const row of on) {
+        const last = await runs.findOne({ _id: row.lastRun.runId })
+        if (last?.writes?.some((w) => w.reason === 'connect_to_write')) await queue.enqueue(row, { kind: 'manual', by: userId, reason: 'resumed' }).catch(() => null)
+      }
+      return { resumed: done.filter((d) => d.status === 'fulfilled').length }
     },
 
     /** Called when a person loses access to a project (removed from the team, unshared, account deleted). */

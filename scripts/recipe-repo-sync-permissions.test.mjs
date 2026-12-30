@@ -110,6 +110,10 @@ test('a public repository with slates only the team can see: 409 confirm_public 
   await assert.rejects(async () => n.w.service.setRepoSync(n.w.person('ana'), await n.made('ana'), on('acme/web', 'docs/a/')), (e) => e.code === 'github_not_installed')
   const r = repoSyncWorld({ repoCheck: facts({ canWrite: false }) })
   await assert.rejects(async () => r.w.service.setRepoSync(r.w.person('ana'), await r.made('ana'), on('acme/web', 'docs/a/')), (e) => e.status === 403 && e.code === 'app_cannot_write' && /settings\/installations\/42/.test(e.details.fixUrl))
+  const o = repoSyncWorld({ repoCheck: facts({ writeStop: 'person_cannot_write' }) })
+  await assert.rejects(async () => o.w.service.setRepoSync(o.w.person('ana'), await o.made('ana'), on('acme/web', 'docs/a/')), (e) => e.status === 403 && e.code === 'person_cannot_write' && /Ask an admin/.test(e.message))
+  const checked = await o.w.service.checkRepoSync(o.w.person('ana'), { repo: 'acme/web', writeMode: 'pull_request' })
+  assert.deepEqual([checked.canRead, checked.canWrite, checked.fix.code], [true, false, 'person_cannot_write'])
 })
 
 test('the actions: three new ones with their scopes, mounts and MCP tools; saveNow takes a recipe that syncs; grant takes github.commit', async () => {
