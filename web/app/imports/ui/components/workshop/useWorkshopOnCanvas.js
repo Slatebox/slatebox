@@ -901,11 +901,11 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
       queue.current.length = 0
       turnedDown.current = null
       shown.current = null
+      went.current = { boardId, workshop: known.current?.model?.workshop, off: offTheSlate() }
       // Its notes get their look back with it: only where the board itself is off the slate, never because the page may show it no more.
       // (a board that is only drawn again takes nobody's words: what is written in a card is no deleted note then)
       const drawnAgain = offTheSlate() ? null : engine.noteGone?.redraws()
       if (!offTheSlate()) unseenAgain(boardId, engine)
-      went.current = { boardId, workshop: known.current?.model?.workshop, off: offTheSlate() }
       try { board.destroy() } catch { /* The slate is already gone. */ }
       drawnAgain?.()
       engine.noteGone?.boards.delete(boardId)

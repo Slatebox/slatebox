@@ -110,8 +110,8 @@ test('somebody else’s change is drawn with no error on the page, and a field t
   const page = await open(browser, 1440)
   await look(page)
   const before = await page.evaluate(() => window.page.told())
-  await page.evaluate(() => window.page.others('Deploys went out twice a day'))
-  await expect(page.locator('[data-node-id^="card-"]').filter({ hasText: 'twice a day' })).toHaveCount(1)
+  await page.evaluate(() => window.page.others('Deploys went out hourly'))
+  await expect(page.locator('[data-node-id^="card-"]').filter({ hasText: 'went out hourly' })).toHaveCount(1)
   await expect.poll(() => page.evaluate(() => window.page.told())).toBeGreaterThan(before)
 })
 
