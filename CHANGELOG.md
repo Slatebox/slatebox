@@ -20,7 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Added
+## [2.92.0] - 2026-12-30
+
+### Highlights
+
+#### Added
 
 - **Slatebox's own presentations have music and sounds.** Every one in the library and in the gallery plays its own piece, with quiet
   sounds as the picture rises, moves and lands. Nothing plays until you press Play or the speaker, and one press on the speaker mutes
@@ -65,7 +69,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
   "this step in 3D", "step 3 in 2D", "camera from the left" and "warmer light" are done at once, without the agent. While
   you present, "3D", "2D" and "night" are enough.
 
-### Changed
+#### Changed
 
 - **The 3D presentations are told again.** They start flat, rise where depth says something a flat picture can't, stop at each compared
   thing alone with its number, and land flat on the point: the fall to the bottom of the Mariana Trench, a tower's shade on a park through
@@ -78,7 +82,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
   leave with, its source small under it, and no longer on a page of sources.
 - Copies you made of these presentations stay as they are.
 
-### Fixed
+#### Fixed
 
 - **A presentation of a very large slate opens as you left it.** On a slate with more than 300 notes, a published presentation, one you changed
   yourself or a copy from the library was put aside for a plain walk over the slate. It opens as it is now.
@@ -169,9 +173,60 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **On a phone, a step in 3D about a card with an icon shows the whole card.** Before, only the icon was on the screen, very large,
   and the card's words were not.
 
-### Security
+#### Security
 
 - Security fixes: update as soon as you can.
+
+### Added
+
+- **present:** direct each step of a presentation in 3D, and play it by one clock ([74ae316f](https://github.com/Slatebox/slatebox/commit/74ae316f4b7dc4e9a6117a54aaf46c69fc7922b6))
+- **present:** the credit of found pictures goes along in a talk's files, its share card and its slate ([3da16f99](https://github.com/Slatebox/slatebox/commit/3da16f999fcc88e354c7d1a16eb92679a59830ea))
+- **present:** a presentation as an MP4, made in the browser: plan on the music, painter, sound, file writer (no way to it yet) ([e647d663](https://github.com/Slatebox/slatebox/commit/e647d6631c54c9caed220f770b00749c6dbdca98))
+- **present:** Export makes a video of a presentation, wide, tall or square, and so do words in the chat ([8903b475](https://github.com/Slatebox/slatebox/commit/8903b475552ca70c90c5a2293aa30bc658799396))
+- **present:** the camera goes less far round a step in a tall video ([76905a1e](https://github.com/Slatebox/slatebox/commit/76905a1e132bb34c0a64e3b39c5f0c559f930c2d))
+- **present:** the video dialog shows each step in the chosen shape, what apps cover, the music it gets, the file's name and size; words of a tall one stay clear of the apps' buttons ([8392e994](https://github.com/Slatebox/slatebox/commit/8392e9946dbea4ad4536b997839dac4227ec9e55))
+- **present:** a video shows a 3D scene as it was set, and fills its frame in every shape ([c2da354f](https://github.com/Slatebox/slatebox/commit/c2da354f354055d4a1ff12b44050ece9bf0c739d))
+- **present:** Wide, Tall and Square over a scene, drawn as the video draws them; words at the top of a tall video, Shorter, Ends where it begins ([8c132c84](https://github.com/Slatebox/slatebox/commit/8c132c8439adc97c3afa81f1a0c7b1b9c7708d6d))
+- **present:** words over a busy picture get a soft ground of the slate's own color in tall and square videos ([96b9e4c6](https://github.com/Slatebox/slatebox/commit/96b9e4c6d1bc777bb5bc671de2b6dc5b9ce1e77a))
+- **present:** the video dialog names the steps whose words are too small for a phone, each to press; so does the scene editor ([d1f89946](https://github.com/Slatebox/slatebox/commit/d1f8994622de6bf787e304e7ed56fa27e84ae9a2))
+- **present:** a tall or square video leaves a board nobody can read there after 2.5 seconds, and goes straight to what is lit on it ([0f9e3f6e](https://github.com/Slatebox/slatebox/commit/0f9e3f6e69c6ecc4cca3ec855854d3ceba5ed8fe))
+
+### Changed
+
+- **present:** the first drag of a scene in Tall or Square answers at once, on slates full of notes too ([9af7dfb0](https://github.com/Slatebox/slatebox/commit/9af7dfb0648d5e9faeaf0d043ae6ae6f6564ffc7))
+- **present:** a helper's name says what it is, and is nobody else's ([a3a3d023](https://github.com/Slatebox/slatebox/commit/a3a3d0236afd76df9555dadc4421b73a5177dc14))
+- **present:** a slate too large for the agent is answered in a function of its own ([0b7e6330](https://github.com/Slatebox/slatebox/commit/0b7e633010d90000678e470125e7d6548c9a9b27))
+- **first-load:** five files that every page carried whole now bring only what it asks ([3ac7b01c](https://github.com/Slatebox/slatebox/commit/3ac7b01cb45ba14953721203c2023da1cd3a3829))
+
+### Fixed
+
+- **new:** the eight small pictures of our best presentations show them as they are told now ([bbefa49d](https://github.com/Slatebox/slatebox/commit/bbefa49d84aa895f1f257d719693f15a35c20d3c))
+- **library:** a share picture is fresh only while what opens is what it shows, 3D counted too ([b57766c0](https://github.com/Slatebox/slatebox/commit/b57766c02d60ef441029d80c94ee9a47ff7655b7))
+- **library:** the 22 share pictures show how each presentation opens now ([a69a750f](https://github.com/Slatebox/slatebox/commit/a69a750fb87a436ab7794812bb08fe213e3e95c5))
+- **present:** One notice with its own Undo, switches in words, a phone on its side ([366fd55b](https://github.com/Slatebox/slatebox/commit/366fd55b5749eb8c9c1d7756cb47ad82c3e224af))
+- **present:** "Undo" takes back the newest thing, the sound's Undo too ([767d1cc9](https://github.com/Slatebox/slatebox/commit/767d1cc9269fc5a01f0f510d52d283ad43f54e4b))
+- **present:** Sound is switched and answered also without its Undo's reader ([e338b991](https://github.com/Slatebox/slatebox/commit/e338b9913c2e43de1681f1a3a86b931f03ebc2c6))
+- **present:** the scene hands ask the presenter to stand a step up, by a name of its own ([f25bf1c0](https://github.com/Slatebox/slatebox/commit/f25bf1c099b0a4dc0dec89c30695312ab276a186))
+- **present:** a file waits for the fonts its words are in ([5978afcd](https://github.com/Slatebox/slatebox/commit/5978afcdf4beda554ce173150dc12d318000368f))
+- **present:** the video dialog fits a phone ([fe9edb27](https://github.com/Slatebox/slatebox/commit/fe9edb273124ff1a0913d3ad8c9a9622cfea6314))
+- **present:** no words of the slate lie half across the edge of a tall or square video in 3D ([ab8fdb00](https://github.com/Slatebox/slatebox/commit/ab8fdb005d3835fdba6c44da93d42ee5d935a091))
+- **present:** the video files are in a test suite, its chat row has its action, the browser's encoders are read from the window ([de1a1b60](https://github.com/Slatebox/slatebox/commit/de1a1b608f9efb48de7bf7f88628ce9d4efa8564))
+- **present:** the video dialog's time stays on one line on a phone ([6233e0a5](https://github.com/Slatebox/slatebox/commit/6233e0a5b274aa780aa52538e10ceef64dc4c196))
+- **present:** a video's words fade in as one, small flat steps fill a phone's width, and the dialog names steps whose notes don't fit ([9073f794](https://github.com/Slatebox/slatebox/commit/9073f794c58d7313cde3a23dbd0db255524ea796))
+- **present:** the editor's tall and square pictures lay a step's words where the video does; the dialog says it plainer ([8dbe86f1](https://github.com/Slatebox/slatebox/commit/8dbe86f13b6feda70761a176a06ebb1411c82709))
+- **export:** a file in a mode waits for the engine's export modes; where they cannot be fetched, the dialog says so ([f21541e1](https://github.com/Slatebox/slatebox/commit/f21541e102deeee52bb63f64187ab663ad7440eb))
+- **present:** a tall or square video lights what the wide picture does, whole cards, and begins with its title ([eab8fbb0](https://github.com/Slatebox/slatebox/commit/eab8fbb0ebf1e44748c49a7ed335529e873c0574))
+- **present:** a scene set by hand keeps every note its step names, in every shape, and Center stands in their middle ([547383f2](https://github.com/Slatebox/slatebox/commit/547383f23d5919af151255ba5ea4aeecaa5efa98))
+- **present:** every value the video's code writes into the page is checked or named with why ([f835a18b](https://github.com/Slatebox/slatebox/commit/f835a18b2b222fb4238c771db72281281d9dd9b6))
+- **present:** a square video shows a step's own title whole, also where the step names it only as its words ([b8b7b152](https://github.com/Slatebox/slatebox/commit/b8b7b15232f0fa3b6a3150b367b56e519abf11a4))
+- **present:** a video says whose pictures a step shows without covering what it says, and its dialog has the full credits for the post ([bb261428](https://github.com/Slatebox/slatebox/commit/bb26142841e27b01320a644054fab8369fad8aa7))
+- **present:** a video says what several pictures share once, by the presentation's own rule ([451928aa](https://github.com/Slatebox/slatebox/commit/451928aa5d5079505609e4638c66efb6d33b01b4))
+- **present:** a presentation of a very large slate opens as it is kept ([8dcd01d2](https://github.com/Slatebox/slatebox/commit/8dcd01d2b9671b247caca90f8d2405da4590e9b6))
+- **present:** what a lit step of a tall or square video leaves to another one is on there, or it has a look of its own ([1aeea79c](https://github.com/Slatebox/slatebox/commit/1aeea79cf452c62d59f8ff69438c8c3fc45c1d2f))
+- **present:** every heading is in a tall or square video once, also when its step falls away, and a layout that fails gives the plain one ([ff7a246d](https://github.com/Slatebox/slatebox/commit/ff7a246d2cb119a4097fbd045a78cc2f8b619b59))
+- **present:** a time a person chose is for the whole step in a tall or square video, however many looks it has there ([1dec1865](https://github.com/Slatebox/slatebox/commit/1dec1865182eb917316e75a2ebe13dd0cb9d0173))
+- **export:** the video row says its closing picture can be turned off, and both lists stay the same height ([367ce003](https://github.com/Slatebox/slatebox/commit/367ce0035f83e10cfbedf8ffafc81e78b56c706c))
+- **export:** the SVG for design tools says in plain words when what it needs cannot be fetched ([513bd1bf](https://github.com/Slatebox/slatebox/commit/513bd1bffdf69b0c2257e9dff7860a198920b6cc))
 
 ## [2.91.0] - 2026-12-30
 
@@ -8540,7 +8595,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.91.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.92.0...HEAD
+[2.92.0]: https://github.com/Slatebox/slatebox/compare/v2.91.0...v2.92.0
 [2.91.0]: https://github.com/Slatebox/slatebox/compare/v2.90.0...v2.91.0
 [2.90.0]: https://github.com/Slatebox/slatebox/compare/v2.89.0...v2.90.0
 [2.89.0]: https://github.com/Slatebox/slatebox/compare/v2.88.1...v2.89.0

@@ -1,3 +1,6 @@
 {
-  "presentations.analyze": "asItPlays is new and may be left out: a page of the release before never sends it, and its plan is asked for as before."
+  "presentations.analyze": {
+    "release": "2.92.0",
+    "why": "asItPlays is new and may be left out: a page of the release before never sends it, and its plan is asked for as before."
+  }
 }
