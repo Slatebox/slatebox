@@ -241,7 +241,7 @@ test('the page hands the guest over after a provider\'s sign-in, popup or redire
   assert.match(client, /Accounts\.onLoginFailure\(/)
   // loaded with the page (client/main.jsx imports the component that imports it), so a redirect's login is seen
   const main = read('client/main.jsx')
-  assert.match(main, /import \{ SocialSignInReturn \} from '\.\.\/imports\/ui\/social\/SocialSignIn'/)
+  assert.match(main, /^import SocialSignInReturn from '\.\.\/imports\/ui\/social\/SocialSignInReturn'$/m)
   assert.match(main, /<SocialSignInReturn \/>/)
   // the service worker never answers the provider's return to /_oauth/
   assert.match(read('public/sw.js'), /\/\^\\\/_oauth\\\/\//)

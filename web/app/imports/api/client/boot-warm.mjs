@@ -82,7 +82,7 @@ export const BOOT_WARM = Object.freeze([
   '/imports/api/common/models.js',
   '/imports/api/client/offlineDevice.js',
   '/imports/api/client/signOut.js',
-  '/imports/ui/social/SocialSignIn.jsx',
+  '/imports/ui/social/SocialSignInReturn.jsx',
   '/imports/ui/pages/GetStarted.jsx',
   '/imports/api/common/first-slate-route.mjs',
 ])

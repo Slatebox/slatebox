@@ -52,7 +52,7 @@ import '../imports/api/client/landing.mjs'
 // A slate's fonts are files of this app, never a font host's (set before any slate is made).
 import '../imports/api/client/hostFonts.mjs'
 // Continue with Google / GitHub / Microsoft: its login hooks load with the page, before a redirect's login ends
-import { SocialSignInReturn } from '../imports/ui/social/SocialSignIn'
+import SocialSignInReturn from '../imports/ui/social/SocialSignInReturn'
 import { globalMessage } from '../imports/ui/jotai/atoms'
 import { closesFor } from '../imports/ui/jotai/notices.mjs'
 import { followAccounts } from '../imports/ui/jotai/notices-of.mjs'

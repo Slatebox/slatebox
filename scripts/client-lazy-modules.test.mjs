@@ -238,6 +238,20 @@ test("the first load reads the small modules, not the pages' words beside them",
   }
 });
 
+// The buttons come with the pages and dialogs that show them (2026-12-30); what hears how a sign-in ended is in every page's
+// first load, as a provider sends people back to any of them (scripts/social-signin-return-render.test.mjs).
+test("the first load hears how a sign-in with Google, GitHub or Microsoft ended, and holds none of its buttons", () => {
+  for (const part of ["imports/ui/social/SocialSignInReturn.jsx", "imports/api/client/social-signin.js", "imports/api/client/microsoft-signin.js"]) assert.ok(shell.files.has(join(app, part)), part + " is in the first load");
+  for (const part of ["imports/ui/social/SocialSignIn.jsx", "imports/ui/social/school-hint.mjs"]) {
+    assert.ok(existsSync(join(app, part)), part + " exists");
+    assert.ok(!shell.files.has(join(app, part)), part + " is in the first load");
+  }
+  assert.ok(!shell.specs.has("@mui/material/Link"), "the first load draws a link of Material UI's again");
+  for (const page of ["imports/ui/pages/Login.jsx", "imports/ui/common/Register.jsx", "imports/ui/components/AccountMenu.jsx", "imports/ui/pages/OAuthConsent.jsx"]) {
+    assert.ok(reachable(join(app, page)).files.has(join(app, "imports/ui/social/SocialSignIn.jsx")), page + " brings the buttons with it, by a static import");
+  }
+});
+
 // Not in a later page either: the rules a server keeps for itself about a provider's sign-in never go to a browser.
 test("no page names the server's rules for a provider's sign-in, only what a page needs of them", () => {
   const naming = browserFiles().filter((path) => /['"][^'"]*\/social-signin\.mjs['"]/.test(readFileSync(path, "utf8")));
