@@ -1,7 +1,7 @@
 import { Meteor } from 'meteor/meteor'
 import { Random } from 'meteor/random'
 import { Tracker } from 'meteor/tracker'
-import CONSTANTS from '/imports/api/common/constants'
+import CONSTANTS from '../common/constants'
 import { guestFrom } from '../common/guest-from.mjs'
 import { freshConnection, startWait } from './startWait'
 
