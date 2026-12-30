@@ -115,6 +115,23 @@ test('somebody else’s change is drawn with no error on the page, and a field t
   await expect.poll(() => page.evaluate(() => window.page.told())).toBeGreaterThan(before)
 })
 
+test('on a phone the words that a board was deleted leave its neighbor’s menu free; the canvas’s own Undo takes them away', async ({ browser }) => {
+  const page = await open(browser, 390)
+  await look(page)
+  const before = await drawn(page)
+  await page.evaluate(() => window.page.remove('b2'))
+  await expect(said(page)).toContainText('Deleted “Launch week retro”.')
+  await page.waitForTimeout(400)
+  await menu(page, 390)
+  await shot(page, 'beside-the-words-390')
+  const [words, bar] = [await said(page).boundingBox(), await page.locator('.sb-style-bar').boundingBox()]
+  expect(bar.y >= words.y + words.height || bar.y + bar.height <= words.y, 'neither lies on the other').toBe(true)
+  await page.keyboard.press('Escape')
+  await page.evaluate(() => { window.page.undo() })
+  await expect.poll(() => drawn(page)).toEqual(before)
+  await expect(said(page)).toHaveCount(0)
+})
+
 test('Undo moves nobody’s view: the board comes back where it was, whatever the person looks at by then', async ({ browser }) => {
   const page = await open(browser, 1440)
   await look(page)

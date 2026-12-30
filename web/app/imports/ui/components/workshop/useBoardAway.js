@@ -20,6 +20,12 @@ export default function useBoardAway({ shareId, slate, enabled, current, call, o
   const now = React.useRef(null)
   now.current = { slate, call, off, on, current }
   React.useEffect(() => { setSaid(null) }, [shareId])
+  // (undone by the canvas's own Undo, nothing is said to be deleted any more)
+  const told = React.useCallback((words, step) => {
+    const own = { ...step, undo: () => { setSaid((was) => (was?.step === own ? null : was)); return step.undo() } }
+    now.current.slate()?.v2?.recordHostStep?.(own)
+    setSaid({ words, step: own })
+  }, [])
   const may = React.useCallback(() => Meteor.callAsync('boards.mayDelete', shareId).catch(() => ({})), [shareId])
   const remove = React.useCallback(async (board) => {
     const { boardId } = board ?? {}
@@ -36,15 +42,14 @@ export default function useBoardAway({ shareId, slate, enabled, current, call, o
       }
       const step = awayStep(answer, { call: (...args) => now.current.call(...args), off: (one) => now.current.off(one), on: (one) => now.current.on(one) })
       now.current.off(answer)
-      now.current.slate()?.v2?.recordHostStep?.(step)
-      setSaid({ words: boardAwaySaid(answer), step })
+      told(boardAwaySaid(answer), step)
       return boardAwayReply(answer)
     } catch (error) {
       setSaid({ words: error?.reason || SAID.failed, step: null })
       return error?.reason || SAID.failed
     }
     finally { busy.current = false }
-  }, [theme])
+  }, [theme, told])
   // A deletion an agent suggested, kept on this page: said, and undone, as this person's own.
   React.useEffect(() => {
     if (!enabled) return undefined
@@ -52,13 +57,12 @@ export default function useBoardAway({ shareId, slate, enabled, current, call, o
       if (detail?.shareId !== shareId) return
       for (const gone of detail.gone) {
         const step = keptAwayStep(gone, { decide: (input) => Meteor.callAsync('suggestions.decide', { shareId, ...input }), call: (...args) => now.current.call(...args), off: (one) => now.current.off(one), on: (one) => now.current.on(one) })
-        now.current.slate()?.v2?.recordHostStep?.(step)
-        setSaid({ words: boardAwaySaid(gone), step })
+        told(boardAwaySaid(gone), step)
       }
     }
     window.addEventListener(BOARDS_KEPT_OFF, kept)
     return () => window.removeEventListener(BOARDS_KEPT_OFF, kept)
-  }, [enabled, shareId])
+  }, [enabled, shareId, told])
   // The board in focus and nothing chosen on it: Delete is about the board.
   React.useEffect(() => {
     if (!enabled) return undefined

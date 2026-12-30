@@ -44,7 +44,9 @@ function facilitationRects(root = typeof document === 'undefined' ? null : docum
   const cards = root?.querySelectorAll?.('[data-photo-card]') ?? []
   // and of a course's strips along the top: the course bar, a check's question and result
   const strips = root?.querySelectorAll?.(LEARN_STRIPS) ?? []
-  return [...(host?.children ?? []), ...cards, ...strips].map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0)
+  // and of the words that a board was deleted, with their Undo: on a phone they stand where this bar would
+  const away = root?.querySelectorAll?.('[data-board-away]') ?? []
+  return [...(host?.children ?? []), ...cards, ...strips, ...away].map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0)
 }
 
 // The client box of a selected map line. A map line is a stroked <path>; in Firefox getBoundingClientRect over-reports

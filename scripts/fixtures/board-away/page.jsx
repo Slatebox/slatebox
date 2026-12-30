@@ -61,14 +61,15 @@ function Page() {
   const go = ({ boardIds }) => show({ ids: boardIds })
   const away = useBoardAway({ shareId: 's1', slate: () => canvas, enabled: true, current, call: (method, ...args) => answers[method]('s1', ...args), off: go, on: go })
   window.page.boards = () => boards.map(({ boardId, ready, focus }) => ({ boardId, ready, focus: Boolean(focus) }))
+  window.page.remove = (id) => { away.remove({ boardId: id }) }
   window.page.focus = (id) => boards.find((one) => (one.boardId ?? 'main') === id).focusBoard()
   return <>
-    <div style={{ position: 'absolute', inset: 0 }}>
+    <div style={{ position: 'absolute', inset: 0, top: window.innerWidth < 600 ? 64 : 0 }}>{/* (a phone's canvas begins under the app's header) */}
       <div id="slateCanvas" style={{ width: '100%', height: '100%' }} />
       {canvas && <StyleBar slate={canvas} frame={now.frame} editable simple={window.innerWidth < 600} tick={now.tick} updateLine={() => {}} updateNode={() => {}} onAsk={() => {}}
         workshop={current} boards={boards} onChangeBoard={(id) => window.page.focus(id)} boardAway={away} />}
     </div>
-    <Snackbar data-board-away="" open={Boolean(away.said)} message={away.said?.words} onClose={(_, why) => { if (why !== 'clickaway') away.clear() }}
+    <Snackbar data-board-away="" open={Boolean(away.said)} message={away.said?.words} {...(window.innerWidth < 600 && { anchorOrigin: { vertical: 'top', horizontal: 'center' }, sx: { top: '64px !important' } })} onClose={(_, why) => { if (why !== 'clickaway') away.clear() }}
       action={away.said?.step ? <Button color="inherit" size="small" data-board-undo="" onClick={away.undo}>{BOARD_AWAY_WORDS.undo}</Button> : null} />
   </>
 }
