@@ -2056,3 +2056,40 @@ test("what a Keep is compared with: the agent's own part, not who decided what, 
   await assert.rejects(decide(w, person(), { decision: "keep", actionId: { id: actionId, seen: ["a.b"] } }), { status: 400, code: "invalid_request" });
   assert.doesNotMatch(JSON.stringify(w.registry.get("suggestions.decide").input), /seen/);
 });
+
+test("what an edit of an agent's own waiting notes replaced stays with the suggestion, for that agent's undo only, and past its limit the oldest goes", async () => {
+  const collection = memoryCollection();
+  let clock = 1000;
+  const store = createSuggestionStore({ collection, controls: memoryCollection(), identify: async () => ({ agentId: "ag", label: "Agent" }), applyPlan: async () => ({ revision: 1 }), now: () => new Date((clock += 10)) });
+  const agent = { kind: "agent", userId: "owner", tokenId: "tok" };
+  const slate = { _id: "s", shareId: "s", revision: 0, nodes: [] };
+  const note = (id, text) => ({ options: { id, text, xPos: 0, yPos: 0, width: 100, height: 60, vectorPath: "rectangle" }, relationships: { associations: [] } });
+  const settings = (title) => [{ kind: "update_slate", changes: { infographic: { v: 1, title } } }];
+  const line = { id: "l", parentId: "a", childId: "b" };
+  await store.suggest(agent, slate, { base: slate, after: { nodes: [note("a", "A"), note("b", "B")] }, message: "", settings: settings("First") });
+  const joined = { nodes: [{ ...note("a", "A"), relationships: { associations: [line] } }, note("b", "B")] };
+  await store.suggest(agent, slate, { base: { nodes: [note("a", "A"), note("b", "B")] }, after: joined, message: "" });
+  // held settings that came with a change go back with it
+  await store.suggest(agent, slate, { base: joined, after: { nodes: [{ ...note("a", "A2"), relationships: { associations: [line] } }, note("b", "B")] }, message: "", settings: settings("Second") });
+  let [first, second] = await store.list("s");
+  assert.deepEqual([first.settings, first.folds.length, first.items[0].node.options.text], [settings("Second"), 1, "A2"]);
+  assert.ok(!JSON.stringify(publicAction(first)).includes("fold") && !("folds" in publicAction(first)), "no screen or agent is sent it");
+  assert.equal(await store.takeBack(agent, slate, { agentId: "ag", edit: first.folds[0].edit }), 1);
+  [first] = await store.list("s");
+  assert.deepEqual([first.settings, first.folds, first.items[0].node.options.text, first.items[0].state], [settings("First"), [], "A", "pending"]);
+  // a removed note takes its line with it, in whichever of the agent's suggestions the line waits
+  await store.suggest(agent, slate, { base: joined, after: { nodes: [note("b", "B")] }, message: "" });
+  [first, second] = await store.list("s");
+  assert.deepEqual([first.items[0].state, second.items[0].state], ["discarded", "discarded"]);
+  assert.equal(first.folds[0].edit, second.folds[0].edit, "one edit");
+  assert.equal(await store.takeBack(agent, slate, { agentId: "ag", edit: "nothing" }), 0);
+  assert.equal(await store.takeBack(agent, slate, { agentId: "ag", edit: first.folds[0].edit }), 2);
+  assert.deepEqual((await store.list("s")).flatMap((action) => action.items.map((item) => item.state)), ["pending", "pending", "pending"]);
+  // a change too large to keep is made all the same, and says that it can't be taken back by itself
+  const big = "x".repeat(SUGGESTION_LIMITS.foldChars);
+  await store.suggest(agent, slate, { base: joined, after: { nodes: [{ ...note("a", big), relationships: { associations: [line] } }, note("b", "B")] }, message: "" });
+  await store.suggest(agent, slate, { base: { nodes: [{ ...note("a", big), relationships: { associations: [line] } }, note("b", "B")] }, after: joined, message: "" });
+  [first] = await store.list("s");
+  assert.deepEqual([first.items[0].node.options.text, first.folds], ["A", []]);
+  assert.ok(first.foldsLostAt instanceof Date);
+});

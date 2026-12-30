@@ -4,6 +4,8 @@
 //   /.well-known/openai-apps-challenge   ChatGPT's plugin review: the token OpenAI's platform shows
 //                                         for the plugin, as plain text and nothing else, from
 //                                         settings.mcp.domainChallenges.openai
+//   /.well-known/google-connected-apps   Google's Connected Console: {"verification_tokens":["…"]} as
+//                                         JSON, from settings.mcp.domainChallenges.google
 //
 // The token is not a secret (anyone can fetch it once it is served) but it changes per listing, so
 // it lives in the server's settings, never in code. Until it is set, or when it is malformed, the
@@ -13,12 +15,13 @@
 
 export const DOMAIN_CHALLENGE_PATHS = Object.freeze({
   openai: '/.well-known/openai-apps-challenge',
+  google: '/.well-known/google-connected-apps',
 })
 
 // Tokens are short printable strings; anything else (spaces, markup, very long values) is refused.
 const TOKEN = /^[A-Za-z0-9._~:+/=-]{8,512}$/
 
-/** The configured token for a directory (openai), trimmed, or null when unset or malformed. */
+/** The configured token for a directory (openai, google), trimmed, or null when unset or malformed. */
 export function challengeToken(settings, directory) {
   const value = settings?.mcp?.domainChallenges?.[directory]
   if (typeof value !== 'string') return null
@@ -45,6 +48,7 @@ export function mountDomainChallenges(app, { settings }) {
       if (!token) return notConfigured(res)
       res.setHeader('Cache-Control', 'no-store')
       res.setHeader('X-Content-Type-Options', 'nosniff')
+      if (directory === 'google') return res.status(200).json({ verification_tokens: [token] })
       return res.status(200).type('text/plain').send(token)
     })
   }

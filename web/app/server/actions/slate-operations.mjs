@@ -479,7 +479,10 @@ export async function applyToCanvas(principal, input, { deps, mode, now, idempot
       throw problem(409, 'slate_changed', 'The slate changed while the operation was being applied. Refresh and retry.')
     throw error
   }
-  const response = respond(result, saved.revision, saved.saved ? saved.revision - 1 : expectedRevision, saved.refused)
+  const response = {
+    ...respond(result, saved.revision, saved.saved ? saved.revision - 1 : expectedRevision, saved.refused),
+    ...(principal.withdrawsSuggestions === true && !undoable && !stepOf && !attribution && { changedNothing: true }),
+  }
   // An open canvas draws a run of at most 50 operations (the engine's own limit): a longer undo or redo is sent as
   // several, in order, as an import is (slate-import-core.mjs saveIntoSlate).
   const [first, ...more] = taken
@@ -587,6 +590,8 @@ export async function suggestToCanvas(principal, input, ctx, who) {
       operations: applied.materializedPlan.operations,
       report: applied.report,
       outcome: 'suggested',
+      // for a host that says so to its caller (mcp/google.mjs): an edit that changed nothing is not an edit to undo
+      ...(principal.withdrawsSuggestions === true && !action && !changedEarlier && { changedNothing: true }),
       ...(action && { suggestion: publicAction(action) }),
     },
   }

@@ -43,6 +43,8 @@ export const SUGGESTION_LIMITS = Object.freeze({
   pendingPerSlate: 400, // waiting items on one slate, across agents
   keepDays: 7, // an action (and its undo) is kept this long, then deleted
   activity: 20, // actions per agent in its activity list
+  folds: 20, // changes an agent made to its own waiting items that can be taken back one by one, on one action
+  foldChars: 500000, // and the most of an action they may fill, as JSON
 })
 export const ITEM_KINDS = Object.freeze(['add', 'update', 'remove', 'link', 'unlink'])
 
@@ -293,6 +295,24 @@ export function withOwnGhosts(slate, actions) {
   return out
 }
 
+// ---- taking an agent's own edit back (withdraw-suggestion.mjs) -----------------------------------
+// An edit of notes that still wait makes no action: it is folded into the ones that hold them. So that it can be taken
+// back by itself, each such action keeps what the edit found there:
+//   folds         [{ edit, at, items: [{ id, was }], settings? }], newest last; edit: the edit's id (its own action's too,
+//                 when it also made one)
+//   foldsLostAt   when the newest one was made that is no longer kept (SUGGESTION_LIMITS.folds, foldChars)
+
+/** Whether an item is still as its agent left it: waiting, or withdrawn by the agent. What a person decided is not. */
+export const agentsOwn = (item) => item.state === 'pending' || (item.state === 'discarded' && item.reason === 'withdrawn')
+
+/** An action's folds with this one added, the oldest left out past the limits: { folds, foldsLostAt? }. */
+function withFold(action, fold) {
+  const folds = [...(action.folds || []), fold]
+  let lost = null
+  while (folds.length && (folds.length > SUGGESTION_LIMITS.folds || JSON.stringify(folds).length > SUGGESTION_LIMITS.foldChars)) lost = folds.shift().at
+  return { folds, ...(lost && { foldsLostAt: lost }) }
+}
+
 // ---- slates that are deleted -----------------------------------------------------------------
 
 /**
@@ -541,26 +561,30 @@ export function createSuggestionStore({
     const ownAdds = new Map(pendingOf(own).filter(({ item }) => item.kind === 'add').map((entry) => [entry.item.nodeId, entry]))
     const touched = new Map() // action id -> action, the agent's earlier actions this edit changed
     const replaced = [] // { action, item }: what the agent's changes to its own waiting notes replaced
+    const found = new Map() // action id -> [{ id, was }]: those items as this edit found them (folds)
+    const touch = ({ action, item }) => {
+      touched.set(action._id, action)
+      found.set(action._id, [...(found.get(action._id) || []), { id: item.id, was: clone(item) }])
+    }
+    let changedLast = null // the action whose waiting note this edit changed last
     const items = []
     for (const item of diffItems(base, after, newId)) {
       const earlier = item.nodeId && ownAdds.get(item.nodeId)
+      if (earlier) changedLast = earlier.action
       if (earlier && item.kind === 'update') {
         const node = (after.nodes || []).find((n) => nodeIdOf(n) === item.nodeId)
+        touch(earlier)
         // the picture it replaces is named by nothing once the action goes
         replaced.push({ action: earlier.action, item: { node: earlier.item.node } })
         earlier.item.node = { options: clone(node.options), relationships: { associations: [] } }
-        touched.set(earlier.action._id, earlier.action)
         continue
       }
       if (earlier && item.kind === 'remove') {
-        Object.assign(earlier.item, { state: 'discarded', reason: 'withdrawn', decidedAt: at() })
-        for (const { action, item: line } of pendingOf(own))
-          if (line.kind === 'link' && (line.parentId === item.nodeId || line.association?.childId === item.nodeId)) {
-            Object.assign(line, { state: 'discarded', reason: 'withdrawn', decidedAt: at() })
-            touched.set(action._id, action)
-          }
-        touched.delete(earlier.action._id) // (last: held settings go with the last one touched)
-        touched.set(earlier.action._id, earlier.action)
+        const lines = pendingOf(own).filter(({ item: line }) => line.kind === 'link' && (line.parentId === item.nodeId || line.association?.childId === item.nodeId))
+        for (const entry of [earlier, ...lines]) {
+          touch(entry)
+          Object.assign(entry.item, { state: 'discarded', reason: 'withdrawn', decidedAt: at() })
+        }
         continue
       }
       items.push(item)
@@ -574,7 +598,9 @@ export function createSuggestionStore({
     // Held settings that come with changes to the agent's own waiting notes only replace that action's (its real size
     // stays unless this edit gives one).
     const withSettings = Array.isArray(settings) && settings.length > 0
-    const heldOn = !items.length && (withSettings || space3d !== undefined) ? [...touched.values()].pop() : null
+    const heldOn = !items.length && (withSettings || space3d !== undefined) ? changedLast : null
+    const edit = touched.size || items.length ? newId() : null
+    const madeAt = edit ? stamp() : null
     const heldFor = (action) => {
       const waiting = action.settingsApplied ? [] : action.settings || []
       return withHeldSize(withSettings ? settings : waiting, space3d === undefined ? heldSizeOf(action) : space3d)
@@ -583,13 +609,14 @@ export function createSuggestionStore({
     for (const action of touched.values()) action.items = settledLines(action.items)
     await Promise.all([...touched.values()].map(async (action) => {
       const held = action === heldOn ? { settings: heldFor(action), settingsApplied: false } : {}
-      await collection.updateOne({ _id: action._id }, { $set: { items: action.items, ...held, updatedAt: at() }, $inc: { rev: 1 } })
+      const fold = { edit, at: madeAt, items: found.get(action._id), ...(action === heldOn && { settings: { settings: action.settings ?? null, settingsApplied: action.settingsApplied ?? null } }) }
+      await collection.updateOne({ _id: action._id }, { $set: { items: action.items, ...held, ...withFold(action, fold), updatedAt: at() }, $inc: { rev: 1 } })
       await holdFiles(action, [...action.items, ...replaced.filter((entry) => entry.action === action).map((entry) => entry.item)])
     }))
     if (!items.length) return { action: null, items: [], changedEarlier: touched.size > 0, heldSize: heldOn ? space3d ?? null : null }
     const holds = withHeldSize(settings, space3d ?? null)
     const doc = {
-      _id: newId(),
+      _id: edit,
       slateId: slate._id,
       shareId: slate.shareId,
       agentId: who.agentId,
@@ -606,13 +633,14 @@ export function createSuggestionStore({
       summary: summarize(items),
       mode: 'suggest',
       items,
+      folds: [],
       // Slate settings held with the suggestion (an infographic's record, a person's propose of a background):
       // saved only when a person keeps a note of it, never on discard (docs/infographics-contract.md §5.2).
       ...(holds.length && { settings: holds, settingsApplied: false }),
       ...(front?.length && { front }),
       ...(typeof asked === 'string' && asked && { asked }),
       ...(principal.onlyOwnerSees === true && typeof principal.userId === 'string' && { onlyFor: principal.userId }),
-      createdAt: stamp(),
+      createdAt: madeAt,
       updatedAt: at(),
       expiresAt: expiry(principal),
     }
@@ -622,14 +650,15 @@ export function createSuggestionStore({
   }
 
   // A real size on its own: held with the agent's latest waiting action, in place of the one that action held. Written
-  // only on the action as it was read, so a Keep at the same moment is never left with a size nobody was shown.
+  // only on the action as it was read, so a Keep at the same moment is never left with a size nobody was shown. How it was
+  // is not kept: an undo of the agent's own says so (foldsLostAt).
   async function holdSize(own, change) {
     let action = own.filter(waits).pop()
     for (let attempt = 0; attempt < 8 && action; attempt++) {
       if (!waits(action)) break
       if (!change && !heldSizeOf(action)) return { action: null, items: [], changedEarlier: false, heldSize: null }
       const settings = withHeldSize(action.settingsApplied ? [] : action.settings, change)
-      const result = await collection.updateOne({ _id: action._id, rev: action.rev ?? null }, { $set: { settings, settingsApplied: false, updatedAt: at(), rev: (action.rev ?? 0) + 1 } })
+      const result = await collection.updateOne({ _id: action._id, rev: action.rev ?? null }, { $set: { settings, settingsApplied: false, foldsLostAt: stamp(), updatedAt: at(), rev: (action.rev ?? 0) + 1 } })
       if (result?.matchedCount !== 0) return { action: null, items: [], changedEarlier: true, heldSize: change }
       action = await collection.findOne({ _id: action._id })
     }
@@ -904,9 +933,9 @@ export function createSuggestionStore({
    * nobody wrote it since it was read (its rev); otherwise it is read again and the decision made on
    * what is there now. decide(item) → the item as it should be. With `onSlate` (note ids on the
    * slate after this change), a waiting line whose end is neither there nor a waiting new note can
-   * never land and is refused.
+   * never land and is refused. more(action): other fields to write with it, from the action as it is now.
    */
-  async function settle(actions, decide, onSlate = null) {
+  async function settle(actions, decide, onSlate = null, more = null) {
     for (const action of actions) {
       let current = action
       for (let attempt = 0; attempt < 8 && current; attempt++) {
@@ -920,7 +949,7 @@ export function createSuggestionStore({
           })
         }
         items = settledLines(items)
-        const result = await collection.updateOne({ _id: current._id, rev: current.rev ?? null }, { $set: { items, updatedAt: at(), rev: (current.rev ?? 0) + 1 } })
+        const result = await collection.updateOne({ _id: current._id, rev: current.rev ?? null }, { $set: { items, ...more?.(current), updatedAt: at(), rev: (current.rev ?? 0) + 1 } })
         if (result?.matchedCount !== 0) {
           action.items = items
           break
@@ -966,6 +995,45 @@ export function createSuggestionStore({
         await collection.updateOne({ _id: action._id, slateId: slate._id }, { $set: { agentRemovedAt: at(), updatedAt: at() } })
     }
     return { discarded: picked.filter(({ item }) => done.has(item.id)).map(({ action, item }) => ({ actionId: action._id, itemId: item.id })) }
+  }
+
+  /** Every suggestion this agent made here that is still stored, oldest first, decided or not. */
+  const suggestedBy = async (slateId, agentId) => (await forSlate(slateId)).filter((action) => action.agentId === agentId && action.mode === 'suggest')
+
+  /**
+   * Takes back one edit of an agent's own suggestions (its id: a fold's edit, or the action it made): the waiting items it
+   * changed or withdrew are as they were before it, and what it newly suggested is discarded. Nothing is saved, and what a
+   * person decided meanwhile stays. → how many items went back.
+   */
+  async function takeBack(principal, slate, { agentId, edit }) {
+    const own = await suggestedBy(slate._id, agentId)
+    const foldOf = (action) => (action.folds || []).find((fold) => fold.edit === edit)
+    // a line that comes back needs a note at both ends: on the slate, waiting, or coming back with it
+    const notes = new Set((slate.nodes || []).map(nodeIdOf))
+    for (const { item } of pendingOf(own)) if (item.kind === 'add') notes.add(item.nodeId)
+    for (const action of own) for (const { was } of foldOf(action)?.items || []) if (was.kind === 'add') notes.add(was.nodeId)
+    let back = 0
+    for (const action of own.filter(foldOf)) {
+      const fold = foldOf(action)
+      const was = new Map(fold.items.map((entry) => [entry.id, entry.was]))
+      const gone = new Map() // decided again on each attempt, as in discard
+      await settle([action], (item) => {
+        gone.delete(item.id)
+        if (!was.has(item.id) || !agentsOwn(item)) return item
+        gone.set(item.id, item)
+        return clone(was.get(item.id))
+      }, notes, (current) => ({
+        folds: (current.folds || []).filter((kept) => kept.edit !== edit),
+        ...(fold.settings && current.settingsApplied === false && { settings: fold.settings.settings, settingsApplied: fold.settings.settingsApplied }),
+      }))
+      back += gone.size
+      await holdFiles(action, [...gone.values()])
+    }
+    if (own.some((action) => action._id === edit)) {
+      back += (await discard(principal, slate, { actionId: edit })).discarded.length
+      await collection.updateOne({ _id: edit }, { $set: { takenBackAt: at() } })
+    }
+    return back
   }
 
   /**
@@ -1227,5 +1295,5 @@ export function createSuggestionStore({
     await collection.createIndex({ slateId: 1, createdAt: 1 })
   }
 
-  return { suggest, applied, keep, discard, undo, retext, list, reader, hiddenFrom, asShown, ghostIds, controlsOf, modeOf, pause, setMode, agentsOf, maySetDirect, ensureIndexes, withOwnGhosts }
+  return { suggest, applied, keep, discard, suggestedBy, takeBack, undo, retext, list, reader, hiddenFrom, asShown, ghostIds, controlsOf, modeOf, pause, setMode, agentsOf, maySetDirect, ensureIndexes, withOwnGhosts }
 }

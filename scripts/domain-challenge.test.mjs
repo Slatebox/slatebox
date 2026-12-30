@@ -1,6 +1,7 @@
 // /.well-known/openai-apps-challenge (server/mcp/domain-challenge.mjs): ChatGPT's plugin review fetches
 // the token OpenAI gives the listing, as plain text only. Unset or malformed, it is a 404 JSON, never
 // the app's page (a 200 HTML page would fail the check).
+// /.well-known/muse-challenge/<token>: the same for Meta's Muse connector portal, whose token names the address.
 import assert from "node:assert/strict";
 import express from "express";
 import { test } from "node:test";
@@ -28,6 +29,20 @@ test("the token from settings.mcp.domainChallenges.openai, as plain text and not
   assert.equal(await response.text(), TOKEN);
   const head = await fetch(base + DOMAIN_CHALLENGE_PATHS.openai, { method: "HEAD" });
   assert.equal(head.status, 200);
+});
+
+test("Google's token, as the JSON document its Connected Console reads, and 404 JSON until it is set", async (t) => {
+  assert.equal(DOMAIN_CHALLENGE_PATHS.google, "/.well-known/google-connected-apps");
+  const base = await server(t, { mcp: { domainChallenges: { google: ` ${TOKEN} ` } } });
+  const response = await fetch(base + DOMAIN_CHALLENGE_PATHS.google, { redirect: "manual" });
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("content-type"), /^application\/json/);
+  assert.deepEqual(await response.json(), { verification_tokens: [TOKEN] });
+  // one directory's token never answers for another
+  assert.equal((await fetch(base + DOMAIN_CHALLENGE_PATHS.openai)).status, 404);
+  const unset = await fetch((await server(t, { mcp: { domainChallenges: { openai: TOKEN, google: "" } } })) + DOMAIN_CHALLENGE_PATHS.google);
+  assert.equal(unset.status, 404);
+  assert.equal((await unset.json()).error, "not_found");
 });
 
 test("unset, malformed or below the path: 404 JSON, never the app's page", async (t) => {

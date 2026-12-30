@@ -9,7 +9,8 @@
 import { createAddressLimit } from '../address-limit.mjs'
 import { requestBucket } from '../metering/client-address.mjs'
 import { API_TOKEN_SCOPES, hashApiToken } from '../api-token-core.mjs'
-import { DIRECTORY_SCOPES, OAUTH_PATHS, authorizationServerMetadata, listingQuery, protectedResourceMetadata } from './core.mjs'
+import { DIRECTORY_SCOPES, GOOGLE_SCOPES, OAUTH_PATHS, authorizationServerMetadata, listingQuery, protectedResourceMetadata } from './core.mjs'
+import { basicClientAuth } from './basic-auth.mjs'
 import { DEVICE_GRANT, DEVICE_PATHS, deviceErrorBody, regionFrom } from './device.mjs'
 
 const QUARTER_HOUR = 15 * 60_000
@@ -92,7 +93,7 @@ export function mountDeviceFlow(app, { express, device, address = requestBucket 
 
 export function mountOAuth(app, { express, handlers, core, rateLimit, scopes = undefined, device = undefined, address = undefined }) {
   const { authorizationHandler, tokenHandler, clientRegistrationHandler, revocationHandler, metadataHandler } = handlers
-  const { provider, urls } = core
+  const { provider, urls, google = false, basicAuth = false } = core
   // rateLimit: false turns the limits off (tests)
   const limit = { rateLimit: false }
   const limitOf = (name) => (rateLimit === false ? (_req, _res, next) => next() : limited({ name: `oauth ${name}`, ...OAUTH_LIMITS[name] }))
@@ -111,12 +112,17 @@ export function mountOAuth(app, { express, handlers, core, rateLimit, scopes = u
   // It lists only the scopes its tools can need (DIRECTORY_SCOPES), of those this server offers.
   const directoryScopes = DIRECTORY_SCOPES.filter((scope) => (scopes || API_TOKEN_SCOPES).includes(scope))
   app.use(OAUTH_PATHS.directoryResourceMetadata, metadataHandler(protectedResourceMetadata({ ...urls, resource: urls.directoryResource }, directoryScopes)))
+  // The address for Google's products (/mcp/google), only while this server serves it: its two scopes and nothing else.
+  if (google) {
+    const googleScopes = GOOGLE_SCOPES.filter((scope) => (scopes || API_TOKEN_SCOPES).includes(scope))
+    app.use(OAUTH_PATHS.googleResourceMetadata, metadataHandler(protectedResourceMetadata({ ...urls, resource: urls.googleResource }, googleScopes)))
+  }
   app.use(OAUTH_PATHS.resourceMetadata, mcpMetadata)
   app.use('/.well-known/oauth-protected-resource', (req, res, next) => (req.path === '/' ? resourceMetadata(req, res, next) : notFound(req, res)))
   app.use('/.well-known/oauth-authorization-server', (req, res, next) =>
     req.path === '/' ? next() : notFound(req, res)
   )
-  app.use('/.well-known/oauth-authorization-server', metadataHandler(authorizationServerMetadata(urls, scopes)))
+  app.use('/.well-known/oauth-authorization-server', metadataHandler(authorizationServerMetadata(urls, scopes, { basic: basicAuth })))
   // Any other OAuth or OpenID discovery address: a JSON 404 a client can read, not the app's page.
   app.use('/.well-known', (req, res, next) => (/^\/(oauth-|openid-)/.test(req.path) ? notFound(req, res) : next()))
 
@@ -129,8 +135,10 @@ export function mountOAuth(app, { express, handlers, core, rateLimit, scopes = u
   })
   if (device) mountDeviceFlow(app, { express, device, ...(address && { address }) })
   app.use(OAUTH_PATHS.authorize, limitOf('authorize'), authorizationHandler({ provider, ...limit }))
-  app.use(OAUTH_PATHS.token, limitOf('token'), hashClientSecret(express), tokenHandler({ provider, ...limit }))
-  app.use(OAUTH_PATHS.revoke, limitOf('revoke'), hashClientSecret(express), revocationHandler({ provider, ...limit }))
+  // Who the client is: the body's client_id and client_secret, or, with basicAuth, an HTTP Basic header (basic-auth.mjs).
+  const clientAuth = [hashClientSecret(express), ...(basicAuth ? [basicClientAuth({ clientsStore: provider.clientsStore })] : [])]
+  app.use(OAUTH_PATHS.token, limitOf('token'), ...clientAuth, tokenHandler({ provider, ...limit }))
+  app.use(OAUTH_PATHS.revoke, limitOf('revoke'), ...clientAuth, revocationHandler({ provider, ...limit }))
   // RFC 7592 §2.3: DELETE registration_client_uri (/oauth/register/<client_id>) with the registration access token
   // removes the client, while it has no live connection (core.mjs removeRegistered): 204, or 401 / 409 as JSON.
   if (core.removeRegistered) {

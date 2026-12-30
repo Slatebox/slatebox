@@ -23,6 +23,16 @@
 //              token that slides (rotateRefresh: false): a refresh returns the refresh token it was
 //              sent and a new access token, and two refreshes racing get the same access token.
 //              Off (an unknown client) until an administrator turns it on.
+//   google     the address for Google's products (googleResource, /mcp/google, server/mcp/google.mjs), served only
+//              while settings.mcp.google.enabled: a registered client may name it as its resource and is given
+//              GOOGLE_SCOPES at most: whatever else it asks for is left out of the grant, not an error (RFC 6749 §3.3;
+//              the token answer's scope says what was given). So is a request that names no resource and goes back to
+//              one of Google's own redirect addresses (returnsToGoogle), whose token is for /mcp. A confidential
+//              client's connection made either way keeps one sliding refresh token, as an integration's does (Google
+//              asks a server not to rotate it); a public client's rotates like any other. Every other client's sign-in
+//              is as it was, the setting on or off.
+//   basic      with settings.oauth.basicClientAuth, a confidential client may send its id and secret as HTTP Basic
+//              at the token and revocation endpoints (basic-auth.mjs, RFC 6749 §2.3.1), beside client_secret_post.
 //
 // Scopes are the personal-token scopes, and actions check them the same way. Only a signed-in
 // account may authorize; a guest (anonymous) account never can.
@@ -47,6 +57,27 @@ export const DEFAULT_SCOPES = ['slates:read', 'slates:write', 'slates:share']
 // What the directory profile's tools (/mcp/apps, server/mcp/directory.mjs) can need: its metadata
 // lists these only, and a request for /mcp/apps may ask for nothing else.
 export const DIRECTORY_SCOPES = Object.freeze(['slates:read', 'slates:write', 'slates:share', 'slates:delete'])
+// What the address for Google's products (/mcp/google, server/mcp/google.mjs) takes: reading and editing, nothing that
+// shares, deletes or administers. Its metadata lists these only, and a request for it is given no more than these.
+export const GOOGLE_SCOPES = Object.freeze(['slates:read', 'slates:write'])
+// Where Google's products take a person back to after a sign-in: the Gemini app (developers.google.com/connected-apps/mcp/oauth)
+// and Gemini Enterprise (docs.cloud.google.com/gemini/enterprise/docs/connectors/custom-mcp-server/set-up-custom-mcp-server),
+// both read 2026-12-22. Its sign-in guide says the console reads scopes_supported, which lists every permission here, and
+// Gemini Enterprise names no resource unless its administrator adds one: so this is how such a request is known.
+const GOOGLE_RETURNS = Object.freeze({
+  'https://oauth-redirect.googleusercontent.com': /^\/[ra]\/./,
+  'https://oauth-redirect-sandbox.googleusercontent.com': /^\/[ra]\/./,
+  'https://oauth-redirect-test.googleusercontent.com': /^\/[ra]\/./,
+  'https://vertexaisearch.cloud.google.com': /^\/oauth-redirect$/,
+})
+// Sign-in permissions an OpenID client may name when it registers. Slatebox has none of them: one of Google's that names
+// them is registered with the rest, or with GOOGLE_SCOPES when it named nothing else (RFC 7591 §3.2.1: the answer says so).
+const IDENTITY_SCOPES = new Set(['openid', 'email', 'profile'])
+export function returnsToGoogle(redirectUri) {
+  if (!URL.canParse(redirectUri)) return false
+  const { origin, pathname } = new URL(redirectUri)
+  return Object.hasOwn(GOOGLE_RETURNS, origin) && GOOGLE_RETURNS[origin].test(pathname)
+}
 // What a connection may be asked to add later, from Slatebox (Profile → Developer, "Update access", or the link a
 // refusal hands the agent): the slate permissions only, and each still needs the person's Allow on the consent page.
 // PROD 2026-12-16: every outside connection made before slates:share became a default held read and write only, so no
@@ -74,6 +105,9 @@ export const OAUTH_PATHS = {
   // The directory profile (server/mcp/directory.mjs): the same server and sign-in, its own resource.
   directoryResource: '/mcp/apps',
   directoryResourceMetadata: '/.well-known/oauth-protected-resource/mcp/apps',
+  // The address for Google's products (server/mcp/google.mjs), while settings.mcp.google.enabled.
+  googleResource: '/mcp/google',
+  googleResourceMetadata: '/.well-known/oauth-protected-resource/mcp/google',
 }
 
 export function oauthUrls(origin) {
@@ -84,6 +118,8 @@ export function oauthUrls(origin) {
     resourceMetadata: at + OAUTH_PATHS.resourceMetadata,
     directoryResource: at + OAUTH_PATHS.directoryResource,
     directoryResourceMetadata: at + OAUTH_PATHS.directoryResourceMetadata,
+    googleResource: at + OAUTH_PATHS.googleResource,
+    googleResourceMetadata: at + OAUTH_PATHS.googleResourceMetadata,
     authorize: at + OAUTH_PATHS.authorize,
     token: at + OAUTH_PATHS.token,
     register: at + OAUTH_PATHS.register,
@@ -107,8 +143,11 @@ export const protectedResourceMetadata = (urls, scopes = API_TOKEN_SCOPES) => ({
   resource_documentation: 'https://docs.slatebox.com/developers/slateboxapi/terminal-and-agents/',
 })
 
-// RFC 8414.
-export const authorizationServerMetadata = (urls, scopes = API_TOKEN_SCOPES) => ({
+// How a client may authenticate at the token and revocation endpoints.
+const clientAuthMethods = (basic) => ['none', 'client_secret_post', ...(basic ? ['client_secret_basic'] : [])]
+
+// RFC 8414. basic: this server also takes a client's id and secret as HTTP Basic (settings.oauth.basicClientAuth).
+export const authorizationServerMetadata = (urls, scopes = API_TOKEN_SCOPES, { basic = false } = {}) => ({
   issuer: urls.issuer,
   authorization_endpoint: urls.authorize,
   token_endpoint: urls.token,
@@ -118,8 +157,8 @@ export const authorizationServerMetadata = (urls, scopes = API_TOKEN_SCOPES) => 
   response_modes_supported: ['query'],
   grant_types_supported: ['authorization_code', 'refresh_token'],
   code_challenge_methods_supported: ['S256'],
-  token_endpoint_auth_methods_supported: ['none', 'client_secret_post'],
-  revocation_endpoint_auth_methods_supported: ['none', 'client_secret_post'],
+  token_endpoint_auth_methods_supported: clientAuthMethods(basic),
+  revocation_endpoint_auth_methods_supported: clientAuthMethods(basic),
   scopes_supported: told(scopes),
   authorization_response_iss_parameter_supported: true,
   service_documentation: 'https://docs.slatebox.com/developers/slateboxapi/terminal-and-agents/',
@@ -172,7 +211,9 @@ const consentError = (code, message) => Object.assign(new Error(message), { code
 // teamName(orgId) → what the consent page calls the person's team. teamRefusal({ userId, orgId }) → why an app connected before
 // this person joined that team may not be allowed for it (words), or null.
 // unusedClientDays: how long a registered client with no live connection is kept (client-housekeeping.mjs).
-export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTokens, users, origin, errors, firstParty = [], integrations = null, offeredScopes = () => API_TOKEN_SCOPES, onConnect = null, unusedClientDays = UNUSED_CLIENT_DAYS, teamName = async () => null, teamRefusal = async () => null, now = Date.now, randomBytesImpl = randomBytes }) {
+// google: whether this server serves /mcp/google (settings.mcp.google.enabled). basicAuth: whether a client may
+// authenticate with HTTP Basic (settings.oauth.basicClientAuth). Both off unless given.
+export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTokens, users, origin, errors, google = false, basicAuth = false, firstParty = [], integrations = null, offeredScopes = () => API_TOKEN_SCOPES, onConnect = null, unusedClientDays = UNUSED_CLIENT_DAYS, teamName = async () => null, teamRefusal = async () => null, now = Date.now, randomBytesImpl = randomBytes }) {
   const urls = oauthUrls(origin)
   const random = (bytes) => randomBytesImpl(bytes)
   const seconds = () => Math.floor(now() / 1000)
@@ -193,15 +234,29 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
     const client = await knownOf(clientId)
     return client ? urls.issuer + client.resourcePath : urls.resource
   }
-  // The resource a request is for: a registered client may name /mcp or /mcp/apps (none means
-  // /mcp); Slatebox's own clients their own resource only. null: a resource this server does not serve.
+  // What a registered client may ask a token for, and the only scopes each takes (none listed: all this server offers).
+  const registeredResources = [urls.resource, urls.directoryResource, ...(google ? [urls.googleResource] : [])]
+  const narrowScopes = (resource) => (resource === urls.directoryResource ? DIRECTORY_SCOPES : resource === urls.googleResource ? GOOGLE_SCOPES : null)
+  // The resource a request is for: a registered client may name /mcp, /mcp/apps or, while it is served,
+  // /mcp/google (none means /mcp); Slatebox's own clients their own resource only. null: a resource this server does not serve.
   const requestedResource = async (clientId, asked) => {
     const bound = await resourceOf(clientId)
     if (!asked) return bound
-    const served = (await knownOf(clientId)) ? [bound] : [urls.resource, urls.directoryResource]
+    const served = (await knownOf(clientId)) ? [bound] : registeredResources
     return served.find((resource) => sameResource(asked, resource)) || null
   }
   const refreshSecondsOf = (client) => client?.refreshSeconds || REFRESH_TOKEN_SECONDS
+  // Who keeps one sliding refresh token ({ secretHash, refreshSeconds? }), or null: an integration, or a registered
+  // confidential client whose sign-in was one for Google (forGoogle, on its request, code and connection; 30 days from
+  // its last use, as any connected app's). A refresh token that stays needs the client secret beside it (OAuth 2.1
+  // §4.3.1), so a public client never gets one.
+  const steadyOf = async (clientId, forGoogle) => {
+    const integration = await integrationOf(clientId)
+    if (integration) return integration.rotateRefresh === false ? integration : null
+    if (!google || !forGoogle || reserved(clientId) || firstPartyOf(clientId)) return null
+    const doc = await clients.findOneAsync({ _id: clientId }, { fields: { secretHash: 1 } })
+    return doc?.secretHash ? { secretHash: doc.secretHash } : null
+  }
   // A stable connection's access token, made from its refresh token, the access token's serial and
   // the integration's stored secret hash (server-side only): two refreshes racing make the same one,
   // and a refresh token alone (without the server's record) never yields an access token, so a
@@ -263,9 +318,12 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
       const responses = info.response_types || ['code']
       if (responses.some((type) => type !== 'code')) throw new InvalidClientMetadataError('response_types may be code only.')
       const method = info.token_endpoint_auth_method ?? 'client_secret_post'
-      if (!['none', 'client_secret_post'].includes(method))
-        throw new InvalidClientMetadataError('token_endpoint_auth_method may be none or client_secret_post.')
-      if (info.scope !== undefined && `${info.scope}`.split(' ').some((scope) => scope && !API_TOKEN_SCOPES.includes(scope)))
+      if (!clientAuthMethods(basicAuth).includes(method))
+        throw new InvalidClientMetadataError(`token_endpoint_auth_method may be ${basicAuth ? 'none, client_secret_post or client_secret_basic' : 'none or client_secret_post'}.`)
+      const named = `${info.scope ?? ''}`.split(' ').filter(Boolean)
+      const known = google && redirects.every(returnsToGoogle) ? named.filter((scope) => !IDENTITY_SCOPES.has(scope)) : named
+      const scope = known.length === named.length ? info.scope : (known.length ? known : GOOGLE_SCOPES).join(' ')
+      if (known.some((asked) => !API_TOKEN_SCOPES.includes(asked)))
         throw new InvalidClientMetadataError(`scope may name ${told(API_TOKEN_SCOPES).join(', ')}.`)
       const name = typeof info.client_name === 'string' && info.client_name.trim() ? info.client_name.trim().slice(0, 80) : 'An MCP app'
       const clientId = info.client_id || random(16).toString('hex')
@@ -280,7 +338,7 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
         response_types: responses,
         token_endpoint_auth_method: method,
         ...(info.client_uri && { client_uri: `${info.client_uri}`.slice(0, 2000) }),
-        ...(info.scope && { scope: info.scope }),
+        ...(scope && { scope }),
         ...(info.software_id && { software_id: `${info.software_id}`.slice(0, 200) }),
         ...(info.software_version && { software_version: `${info.software_version}`.slice(0, 80) }),
         client_id_issued_at: info.client_id_issued_at ?? seconds(),
@@ -402,9 +460,12 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
     // the resource, keep the request, and send the person to the consent page.
     async authorize(client, params, res) {
       const { InvalidScopeError, InvalidTargetError } = errors
-      const asked = (params.scopes || []).filter(Boolean)
       const first = await knownOf(client.client_id)
       const resource = await requestedResource(client.client_id, params.resource?.href)
+      // A request for Google's address, or one of Google's that names no address, is given GOOGLE_SCOPES at most: the
+      // rest is left out here, before anything is refused, and the consent page and the token answer say what is left.
+      const forGoogle = google && !first && (resource === urls.googleResource || (!params.resource && returnsToGoogle(params.redirectUri)))
+      const asked = (params.scopes || []).filter(Boolean).filter((scope) => !forGoogle || GOOGLE_SCOPES.includes(scope))
       const off = await inactive(client.client_id)
       if (off) throw new errors.AccessDeniedError(off)
       if (first) {
@@ -416,12 +477,13 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
       const unknown = asked.filter((scope) => !offered.includes(scope))
       if (unknown.length) throw new InvalidScopeError(`Unknown scope ${unknown[0].slice(0, 40)}. Slatebox offers ${told(offered).join(', ')}.`)
       if (!resource) {
-        const served = first ? [await resourceOf(client.client_id)] : [urls.resource, urls.directoryResource]
+        const served = first ? [await resourceOf(client.client_id)] : registeredResources
         throw new InvalidTargetError(`This server issues tokens for ${served.join(' and ')} only.`)
       }
-      if (resource === urls.directoryResource) {
-        const outside = asked.filter((scope) => !DIRECTORY_SCOPES.includes(scope))
-        if (outside.length) throw new InvalidScopeError(`${urls.directoryResource} takes ${DIRECTORY_SCOPES.join(', ')} only, not ${outside[0].slice(0, 40)}.`)
+      const narrow = narrowScopes(resource)
+      if (narrow) {
+        const outside = asked.filter((scope) => !narrow.includes(scope))
+        if (outside.length) throw new InvalidScopeError(`${resource} takes ${narrow.join(', ')} only, not ${outside[0].slice(0, 40)}.`)
       }
       const id = random(16).toString('hex')
       await requests.insertAsync({
@@ -429,9 +491,10 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
         clientId: client.client_id,
         redirectUri: params.redirectUri,
         codeChallenge: params.codeChallenge,
-        scopes: asked.length ? [...new Set(asked)] : [...(first ? first.defaultScopes || first.scopes : DEFAULT_SCOPES)],
+        scopes: asked.length ? [...new Set(asked)] : [...(first ? first.defaultScopes || first.scopes : forGoogle ? GOOGLE_SCOPES : DEFAULT_SCOPES)],
         state: params.state ?? null,
         resource,
+        ...(forGoogle && { forGoogle }),
         createdAt: now(),
         expiresAt: now() + REQUEST_SECONDS * 1000,
         decidedAt: null,
@@ -468,10 +531,10 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
       if (!(await validAccount(row.userId))) throw new InvalidGrantError('The account that authorized this app is not available.')
       const offAtExchange = await inactive(client.client_id)
       if (offAtExchange) throw new InvalidGrantError(offAtExchange)
-      const integration = await integrationOf(client.client_id)
-      const stable = integration?.rotateRefresh === false
+      const steady = await steadyOf(client.client_id, row.forGoogle)
+      const stable = Boolean(steady)
       const refresh = mint('sbr')
-      const access = stable ? stableAccess(integration, refresh.value, 0) : mint('sbo')
+      const access = stable ? stableAccess(steady, refresh.value, 0) : mint('sbo')
       const doc = {
         userId: row.userId,
         orgId: row.orgId,
@@ -488,9 +551,10 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
         scopes: row.scopes,
         grantedScopes: row.scopes,
         resource: row.resource,
+        ...(row.forGoogle && { forGoogle: true }),
         createdAt: now(),
         expiresAt: now() + ACCESS_TOKEN_SECONDS * 1000,
-        refreshExpiresAt: now() + refreshSecondsOf(integration) * 1000,
+        refreshExpiresAt: now() + refreshSecondsOf(steady) * 1000,
         ...(stable && { stableRefresh: true, accessSerial: 0, accessIssuedAt: now() }),
         lastUsedAt: null,
         revokedAt: null,
@@ -524,17 +588,18 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
       if (row.kind !== 'oauth' || row.clientId !== client.client_id || row.revokedAt || row.refreshExpiresAt <= now())
         throw new InvalidGrantError('The refresh token is not valid.')
       if (resource && !sameResource(resource.href, row.resource)) throw new InvalidTargetError(`This token is for ${row.resource}.`)
-      const asked = (scopes || []).filter(Boolean)
       const grant = row.grantedScopes || row.scopes
+      // One of Google's may repeat the list it first asked for: what was left out then is left out again.
+      const asked = (scopes || []).filter(Boolean).filter((scope) => !row.forGoogle || grant.includes(scope))
       if (asked.some((scope) => !grant.includes(scope))) throw new InvalidScopeError('A refresh may not add scopes the person did not grant.')
       if (!(await validAccount(row.userId))) throw new InvalidGrantError('The account that authorized this app is not available.')
       const offAtRefresh = await inactive(client.client_id)
       if (offAtRefresh) throw new InvalidGrantError(offAtRefresh)
       if (row.stableRefresh) {
-        const integration = await integrationOf(client.client_id)
-        // The integration was turned off: its connections stop refreshing until it is on again.
-        if (!integration) throw new InvalidGrantError('The refresh token is not valid.')
-        return refreshStable(row, `${refreshToken}`, asked.length ? grant.filter((scope) => asked.includes(scope)) : grant, integration)
+        const steady = await steadyOf(client.client_id, row.forGoogle)
+        // The integration (or /mcp/google) was turned off: its connections stop refreshing until it is on again.
+        if (!steady) throw new InvalidGrantError('The refresh token is not valid.')
+        return refreshStable(row, `${refreshToken}`, asked.length ? grant.filter((scope) => asked.includes(scope)) : grant, steady)
       }
       // Claim this refresh token once: a second claim (two refreshes racing with one token) is
       // reuse. Mongo refuses a second record with the same _id.
@@ -593,11 +658,13 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
   }
   const heldBy = (row) => row.grantedScopes || row.scopes || []
   // What this connection may still be asked for: UPDATE_SCOPES this server offers that it does not hold, and for a
-  // /mcp/apps connection only what /mcp/apps takes (DIRECTORY_SCOPES).
+  // /mcp/apps or /mcp/google connection only what that address takes (narrowScopes). A connection made in a sign-in for
+  // Google that named no address (forGoogle) is held to GOOGLE_SCOPES here too.
   const addableTo = (row) => {
     const offered = offeredScopes()
     const held = heldBy(row)
-    return UPDATE_SCOPES.filter((scope) => offered.includes(scope) && !held.includes(scope) && (row.resource !== urls.directoryResource || DIRECTORY_SCOPES.includes(scope)))
+    const narrow = row.forGoogle ? GOOGLE_SCOPES : narrowScopes(row.resource)
+    return UPDATE_SCOPES.filter((scope) => offered.includes(scope) && !held.includes(scope) && (!narrow || narrow.includes(scope)))
   }
 
   // The person's connections that lack a default permission they may add, or that were made while the person was in no
@@ -781,6 +848,7 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
       codeChallenge: request.codeChallenge,
       scopes: granted,
       resource: request.resource,
+      ...(request.forGoogle && { forGoogle: true }),
       createdAt: now(),
       expiresAt: now() + CODE_SECONDS * 1000,
       usedAt: null,
@@ -810,5 +878,5 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
     return housekeeping.remove(clientId)
   }
 
-  return { urls, provider, describeRequest, decide, connectionsMissingAccess, requestUpdate, housekeeping, removeRegistered }
+  return { urls, google, basicAuth, provider, describeRequest, decide, connectionsMissingAccess, requestUpdate, housekeeping, removeRegistered }
 }

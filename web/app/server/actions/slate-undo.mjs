@@ -7,6 +7,7 @@ import { applyToCanvas, showAgent } from './slate-operations.mjs'
 import { changesSlate, restated, stepPlan, waits } from './slate-undo-record.mjs'
 import { chunkedApply } from '../infographics/land.mjs'
 import { pastWords, UNDO_TOO_LATE } from '../edit-receipts.mjs'
+import { suggestionToWithdraw, withdrawSuggestion } from '../agents/withdraw-suggestion.mjs'
 
 // The caller's own: their account, and the token they call with (an agent's token is that agent's).
 const own = (principal, slate) => ({ slateId: slate._id, userId: principal.userId ?? null, tokenId: principal.tokenId ?? null })
@@ -117,12 +118,16 @@ function stepAction(direction) {
       const slate = ctx.resource
       const runs = ctx.deps.operationRuns
       const at = ctx.now()
+      const suggested = undo && (await suggestionToWithdraw(principal, slate, ctx, () => nextToUndo(runs, principal, slate, at)))
+      if (suggested) return { edit: suggested.ask ? `${suggested.edit}: ${suggested.ask}` : suggested.edit, removes: suggested.ask ? suggested.count : 0, says: suggested.ask }
       const target = undo ? await nextToUndo(runs, principal, slate, at) : await nextToRedo(runs, principal, slate, at)
       if (!target || pastWords(target, at)) return null
       if (target.undoable.tooLarge) return { edit: target._id, removes: 0 }
       return { edit: target._id, removes: removals(stepPlan(target.undoable, slate, direction).rest) }
     },
     async handler(principal, input, ctx) {
+      const withdrawn = undo && (await withdrawSuggestion(principal, ctx.resource, ctx, () => nextToUndo(ctx.deps.operationRuns, principal, ctx.resource, ctx.now())))
+      if (withdrawn) return { status: 200, body: withdrawn }
       const slate = ctx.resource
       const runs = ctx.deps.operationRuns
       const said = undo ? 'Undid your last edit.' : 'Redid your last undo.'

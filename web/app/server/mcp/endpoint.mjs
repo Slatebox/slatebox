@@ -16,7 +16,8 @@
 // personal token has no sign-in to repeat, so it keeps the refusal in a 200 tool result.
 // profile 'directory' is POST /mcp/apps (directory.mjs): the same handler with a curated set of
 // typed tools only, no exec and no describe, the resources and prompts that need neither, and
-// results without the run's own data.
+// results without the run's own data. profile 'google' is POST /mcp/google (google.mjs), served only while its setting is
+// on: its own small list for Google's products, tools only, with its own answers.
 import { DEFAULT_SCOPES } from '../oauth/core.mjs'
 import { DEFAULT_TYPED_TOOLS, TYPED_TOOLS_MODES, clientGuide, forPerson, forPersonLines, invitedIn, linksForPerson, madeAccess, matchSlateResource, memoryShareOffers, offeredShareIds, savedSomething, slateLinksIn, promptMessages, resourceExecArgs, servedPrompt, typedExecArgs, typedToolResult, typedToolsMode } from '../actions/agent-surface.mjs'
 import { DRAWING_ADVICE, describeClient, instructionsFor, wantsInstance, listedPrompts, listedTemplates, listedTools, renderDeclarations } from '../actions/client-render.mjs'
@@ -32,6 +33,7 @@ import { SLATE_VIEWER_HTML } from './slate-viewer-html.mjs'
 import { COURSE_VIEWER_URI } from './course-view.mjs'
 import { COURSE_VIEWER_HTML } from './course-viewer-html.mjs'
 import { BROWSER_PAGE_CSP, mcpBrowserPage, wantsBrowserPage } from './browser-page.mjs'
+import { GOOGLE_INSTRUCTIONS, GOOGLE_PATH, googleCaller, googleTools } from './google.mjs'
 import { DIRECTORY_INSTRUCTIONS, DIRECTORY_PATH, DIRECTORY_PROMPTS, DIRECTORY_RESOURCE_TEMPLATES, directoryError, directoryOutput, directoryPrompts, directoryRefusalWords, directoryResult, directoryTools, isPlanRefusal } from './directory.mjs'
 import { withLinkTools, withSlateLinks } from './link-tools.mjs'
 
@@ -39,7 +41,7 @@ export const MCP_PATH = '/mcp'
 /** An MCP Apps view's document: show_course's course viewer, else show_slate's slate viewer. */
 export const appHtml = (uri) => (uri === COURSE_VIEWER_URI ? COURSE_VIEWER_HTML : SLATE_VIEWER_HTML)
 export const MCP_BODY_LIMIT = '128kb'
-export const isMcpPath = (path) => /^\/mcp(?:\/apps)?\/?$/i.test(path)
+export const isMcpPath = (path) => /^\/mcp(?:\/apps|\/google)?\/?$/i.test(path)
 export const SERVER_CARD_PATH = '/.well-known/mcp/server-card.json'
 export const MCP_DOCS_URL = 'https://docs.slatebox.com/developers/slateboxapi/mcp/'
 
@@ -207,9 +209,10 @@ export function createMcpHandler({
   // insufficient_scope naming it (the step-up), and the person grants it then. Every scope stays listed in the
   // metadata's scopes_supported.
   const advertised = challengeScopes || [...DEFAULT_SCOPES]
-  if (!['full', 'directory'].includes(profile)) throw new Error(`Unknown MCP profile ${profile}`)
+  if (!['full', 'directory', 'google'].includes(profile)) throw new Error(`Unknown MCP profile ${profile}`)
   const directory = profile === 'directory'
-  const curated = directory ? directoryTools(tools) : null
+  const google = profile === 'google'
+  const curated = directory ? directoryTools(tools) : google ? googleTools(tools) : null
   const mode = serverMode(typedTools)
   // What tools/list answers and the instructions, per state (the server's, or the one the address asks for).
   const listings = Object.fromEntries(TYPED_TOOLS_MODES.map((state) => [state, {
@@ -232,9 +235,43 @@ export function createMcpHandler({
   // One exec run as this principal; throws when the script did not run.
   const runExec = async (principal, args) => (await registry.run({ ...principal, via: 'mcp' }, 'exec.run', args)).body
 
+  // The client a call is counted for: what this request said, else the token's last one.
+  const callingClient = async (principal, state) =>
+    state.client ?? (lastClientOf ? await Promise.resolve(lastClientOf(principal)).catch(() => null) : null)
+
+  // The google profile's server: its tools and nothing else (google.mjs), counted by name as every tool call is.
+  function googleServerFor(principal, state = {}) {
+    const server = new Server({ name: 'slatebox', title: 'Slatebox', ...tools.server, version }, { capabilities: { tools: {} }, instructions: GOOGLE_INSTRUCTIONS })
+    server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: curated.map(({ served }) => served) }))
+    server.setRequestHandler(CallToolRequestSchema, async (request) => {
+      const { name, arguments: args } = request.params
+      const client = usage ? await callingClient(principal, state) : null
+      if (usage) {
+        await usage.call({ surface: 'mcp', client, tool: name })
+        await usage.first({ userId: principal.userId, via: 'mcp', client })
+      }
+      const call = googleCaller({
+        entries: curated,
+        runExec,
+        origin: allowedOrigin,
+        challenge: (refusal, calls) => {
+          const needed = missingScope(registry, principal, refusal, calls)
+          if (needed) state.missingScope = needed
+          return Boolean(needed)
+        },
+        ended: async (output) => {
+          if (usage?.outcome) await usage.outcome({ surface: 'mcp', client, tool: name, status: output?.status ?? 'failed', calls: output?.calls ?? [] })
+        },
+      })
+      return call(principal, name, args)
+    })
+    return server
+  }
+
   // state.missingScope: set by a tool call refused for a permission (missingScope above).
   // listing: which state's tools/list and instructions this request is answered with.
   function serverFor(principal, state = {}, listing = listings[mode]) {
+    if (google) return googleServerFor(principal, state)
     const { tools: listed, instructions } = listing
     // The share line names create_slate_invite only when this list shows it (core leaves it out): else the exec call.
     const inviteVia = listed.some((tool) => tool.name === 'create_slate_invite') ? 'tool' : 'exec'
@@ -313,7 +350,7 @@ export function createMcpHandler({
       const { name, arguments: args } = request.params
       // Counted by name only (agent-reach/usage-core.mjs): never the arguments or the result.
       let client = null
-      if (usage || sight) client = state.client ?? (lastClientOf ? await Promise.resolve(lastClientOf(principal)).catch(() => null) : null)
+      if (usage || sight) client = await callingClient(principal, state)
       if (usage) {
         // the directory profile (/mcp/apps) is told apart (apps.calls): which door the directories bring, counts only
         await usage.call({ surface: 'mcp', client, tool: name, ...(directory && { apps: true }) })
@@ -402,11 +439,11 @@ export function createMcpHandler({
 
   // A person who opens the address in a browser gets a page that says how to add it to an agent
   // (browser-page.mjs); built once. Every other GET is still the 405 below.
-  const browserPage = mcpBrowserPage({ origin: allowedOrigin || '', profile })
+  const browserPage = google ? null : mcpBrowserPage({ origin: allowedOrigin || '', profile })
 
   return async function handleMcp(req, res) {
     res.setHeader('Cache-Control', 'no-store')
-    if (wantsBrowserPage(req)) {
+    if (browserPage && wantsBrowserPage(req)) {
       res.setHeader('Content-Security-Policy', BROWSER_PAGE_CSP)
       res.setHeader('X-Content-Type-Options', 'nosniff')
       res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin')
@@ -422,7 +459,7 @@ export function createMcpHandler({
     } catch {}
     // The protected resource metadata for the address this client connected to: /mcp?tools=all has its own, naming
     // that exact address (RFC 9728 §3.3), so a client that compares the resource exactly accepts it.
-    const metadataUrl = resourceMetadata && !directory ? resourceMetadata + listingQuery(new URL(req.originalUrl || req.url, 'http://mcp.invalid').search) : resourceMetadata
+    const metadataUrl = resourceMetadata && !directory && !google ? resourceMetadata + listingQuery(new URL(req.originalUrl || req.url, 'http://mcp.invalid').search) : resourceMetadata
     if (!principal) {
       const presented = Boolean(req.headers.authorization)
       // the step before a connection (a directory's discovery probe, or a person not yet signed in): counted by host family.
@@ -439,8 +476,8 @@ export function createMcpHandler({
         'WWW-Authenticate': challenge,
       })
     }
-    // ?tools=core|all|off picks this connection's list (the directory profile has one list only).
-    const asked = directory ? '' : requestedMode(req)
+    // ?tools=core|all|off picks this connection's list (the directory and google profiles have one list only).
+    const asked = directory || google ? '' : requestedMode(req)
     if (asked === null) return rpcError(res, 400, -32602, `tools is ${TYPED_TOOLS_MODES.join(', ')}: /mcp?tools=all lists every typed tool.`)
     const client = recordClient && principal.tokenId && !principal.waits ? reportedClientName(req.body) : null
     if (client !== null) await Promise.resolve(recordClient(principal, client)).catch(() => {})
@@ -455,7 +492,8 @@ export function createMcpHandler({
     const writeHead = res.writeHead.bind(res)
     res.writeHead = (status, ...rest) => {
       if (status !== 200 || !state.missingScope) return writeHead(status, ...rest)
-      const scopes = [...new Set([...(principal.scopes || []), state.missingScope])]
+      const held = google ? (principal.scopes || []).filter((scope) => advertised.includes(scope)) : principal.scopes || []
+      const scopes = [...new Set([...held, state.missingScope])]
       res.setHeader('WWW-Authenticate', [
         'Bearer realm="Slatebox"',
         'error="insufficient_scope"',
@@ -485,14 +523,17 @@ export function createMcpHandler({
 // With directory ({ authenticate, resourceMetadata }: the tokens it takes and its own protected
 // resource metadata), POST /mcp/apps too, the directory profile (directory.mjs), unless typed
 // tools are off (then /mcp/apps is not served: the profile is typed tools only). The core and all
-// states leave /mcp/apps as it is.
+// states leave /mcp/apps as it is. With google (the same two, and challengeScopes), POST /mcp/google as well, under the
+// same rule; without it the address does not exist.
 // linkTools: the one setting for shared links (link-tools.mjs), read once, here.
-export function mountMcp(app, { express, views = null, directory = null, linkTools = false, ...given }) {
+export function mountMcp(app, { express, views = null, directory = null, google = null, linkTools = false, ...given }) {
   const options = linkTools ? { ...given, tools: withLinkTools(given.tools) } : given
   const handle = createMcpHandler(options)
   const parse = express.json({ limit: MCP_BODY_LIMIT })
   if (directory && serverMode(options.typedTools) !== 'off')
     app.all(DIRECTORY_PATH, parse, createMcpHandler({ ...options, ...directory, profile: 'directory' }))
+  if (google && serverMode(options.typedTools) !== 'off')
+    app.all(GOOGLE_PATH, parse, createMcpHandler({ ...options, ...google, profile: 'google' }))
   if (views) app.all(VIEW_PATH, createViewHandler(views))
   const card = JSON.stringify(buildServerCard(options), null, 2)
   app.get(SERVER_CARD_PATH, (_req, res) => {

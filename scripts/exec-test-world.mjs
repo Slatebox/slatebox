@@ -147,7 +147,7 @@ const note = (id, text, x = 100) => ({
   relationships: { associations: [] },
 });
 
-export function makeExecWorld({ limits = EXEC_LIMITS, rateLimits, nodePath = process.env.EXEC_RUNNER_NODE || process.execPath, grants = [], library: libraryOptions = {}, extraActions = [] } = {}) {
+export function makeExecWorld({ limits = EXEC_LIMITS, rateLimits, nodePath = process.env.EXEC_RUNNER_NODE || process.execPath, grants = [], library: libraryOptions = {}, extraActions = [], onWrite = null } = {}) {
   const users = memoryMeteorCollection("user");
   users.docs.push(
     { _id: "owner", profile: { firstName: "Ada" }, emails: [{ address: "ada@example.test" }] },
@@ -194,7 +194,7 @@ export function makeExecWorld({ limits = EXEC_LIMITS, rateLimits, nodePath = pro
   // the slate's record of who saved it, and what the activity log is told of each write
   const slateEvents = memoryCollection();
   const slateWrites = [];
-  const saveCore = createSlateSaveCore({ slates: slateRows, events: slateEvents, now: () => 6000, onWrite: (change) => slateWrites.push(change) });
+  const saveCore = createSlateSaveCore({ slates: slateRows, events: slateEvents, now: () => 6000, onWrite: (change) => { slateWrites.push(change); return onWrite?.(change); } });
   // GET /api/v1/instance (P08): the world is a self-hosted instance that runs exec, which a
   // local runner checks before it sends anything.
   const settings = { public: { env: "selfhost", baseUrl: "https://slatebox.test" }, selfHosted: { workshopAI: false } };

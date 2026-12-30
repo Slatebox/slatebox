@@ -17,6 +17,7 @@ import { slateViewModel } from './slate-view.mjs'
 import { mountMcp as mount } from './endpoint.mjs'
 import { linkToolsOn } from '../../imports/api/common/shared-links/flag.mjs'
 import { oauth } from '../oauth/meteor'
+import { GOOGLE_SCOPES } from '../oauth/core.mjs'
 import { SlateApiTokens } from '../../imports/api/common/models'
 import { sanitizeClientName } from '../presence/agentPresence.mjs'
 import { createSlateSight, readerOf } from './slate-sight.mjs'
@@ -72,6 +73,16 @@ export function mountMcp(app) {
         principalFromToken(await apiTokenService.authenticateApiRequest(req, { audience: [oauth.urls.directoryResource, oauth.urls.resource], waiting: true })),
       resourceMetadata: oauth.urls.directoryResourceMetadata,
     },
+    // POST /mcp/google, for Google's products (google.mjs), while settings.mcp.google.enabled: a token for it, or for
+    // /mcp (Gemini Enterprise names no resource unless its administrator adds one), or a personal token.
+    google: oauth.google
+      ? {
+          authenticate: async (req) =>
+            principalFromToken(await apiTokenService.authenticateApiRequest(req, { audience: [oauth.urls.googleResource, oauth.urls.resource] })),
+          resourceMetadata: oauth.urls.googleResourceMetadata,
+          challengeScopes: GOOGLE_SCOPES,
+        }
+      : null,
     appOrigin: Meteor.settings.public?.baseUrl || Meteor.absoluteUrl(),
     // serverInfo.version (initialize and the server card): the slatebox-mcp release, as the stdio package says it
     // (directories show it as the server's version; it was the contract's "1.0")

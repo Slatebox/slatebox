@@ -29,6 +29,8 @@ import { agentPolicyRefusal } from '../agent-policy/hooks.mjs'
 import { workOn } from '../teams/working-on.mjs'
 import { outsideApps } from '../classroom/outside-search-meteor'
 import { MEMBERSHIP_FIELDS, isMemberOf } from '../teams/memberships.mjs'
+import { basicClientAuthOn } from './basic-auth.mjs'
+import { googleDoorOn } from '../mcp/google.mjs'
 
 /* eslint-disable camelcase, no-undef */
 const load = createRequire(
@@ -67,6 +69,10 @@ export const oauth = createOAuthCore({
   errors: load('@modelcontextprotocol/sdk/server/auth/errors.js'),
   teamName,
   teamRefusal,
+  // POST /mcp/google, the address for Google's products (mcp/google.mjs): off until settings.mcp.google.enabled
+  google: googleDoorOn(Meteor.settings),
+  // HTTP Basic for a client's id and secret (basic-auth.mjs): off until settings.oauth.basicClientAuth
+  basicAuth: basicClientAuthOn(Meteor.settings),
   // The Slatebox viewer app (viewer.mjs): pre-registered, read only, settings.mobile.
   // It works only while phones are on (Admin › Phones, settings.mobile): mobile/phones.mjs.
   firstParty: [withPhonesSwitch(viewerClient(Meteor.settings), phonesOn)].filter(Boolean),

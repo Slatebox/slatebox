@@ -20,6 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+If you run a Slatebox server, you can now turn on a dedicated connection for Google at
+`/mcp/google`. People can find a team diagram, draw a flowchart or mind map, and suggest edits
+on the same slate. The connection asks for permission to read and edit. It cannot share a slate
+or delete one. Google controls availability in its own products. See the [setup guide](docs/google-connected-apps.md).
+
 ## [2.95.0] - 2026-12-30
 
 ### Highlights

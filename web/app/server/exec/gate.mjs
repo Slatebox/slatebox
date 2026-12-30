@@ -176,7 +176,7 @@ export function createGate({
     const widensAccess =
       (action.scope === 'slates:share' && !action.destructive) || (action.openWorld && !action.changesNoSlate) || action.confirm
     // A call whose effect depends on the slate as it stands (slates.undo: the edit it takes back) is read
-    // first: held only when it removes something, and the agreement names the edit it would take back.
+    // first: held only when it removes something, and the agreement names the edit it would take back (says: in words).
     if (action.peek && typeof registry.peek === 'function') {
       if (widensAccess) reasons.push({ rule: 'widens_access', ...(shareId && { shareId }) })
       const widens = reasons[0]
@@ -196,7 +196,7 @@ export function createGate({
       if (seen?.removes && seen.parts?.length)
         for (const part of seen.parts) reasons.push({ rule: 'removes', shareId: part.shareId, count: part.count, rules: part.rules, edit: seen.edit })
       // what is taken away: how many things, or (links.turnOff) what stops, in words
-      else if (seen?.removes) reasons.push({ rule: 'removes', ...(shareId && { shareId }), ...(say && !widens ? { say } : { count: seen.removes }), ...(seen.edit && { edit: seen.edit }) })
+      else if (seen?.removes) reasons.push({ rule: 'removes', ...(shareId && { shareId }), ...(say && !widens ? { say } : { count: seen.removes }), ...(seen.edit && { edit: seen.edit }), ...(seen.says && { says: seen.says }) })
       return { reasons, ...(seen?.edit && { fingerprintInput: { ...input, edit: seen.edit } }) }
     }
     if (action.id !== 'slates.applyOperations') {

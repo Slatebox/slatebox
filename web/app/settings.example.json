@@ -11,10 +11,18 @@
     "legacy": false
   },
   "mcp": {
-    "//": "The hosted MCP server at /mcp. domainChallenges: tokens an agent app directory fetches to check this domain. openai is the token ChatGPT's plugin review shows; /.well-known/openai-apps-challenge serves it as plain text, and answers 404 until it is set. Not a secret, but it changes per listing, so it lives here and never in code.",
+    "//": "The hosted MCP server at /mcp. domainChallenges: tokens an agent app directory fetches to check this domain. openai is the token ChatGPT's plugin review shows; /.well-known/openai-apps-challenge serves it as plain text, and answers 404 until it is set. google is the token Google's Connected Console shows; /.well-known/google-connected-apps serves it as JSON, and answers 404 until it is set. Not a secret, but it changes per listing, so it lives here and never in code. google.enabled: true serves /mcp/google, a smaller set of tools for Gemini and Gemini Enterprise (docs/google-connected-apps.md); off, the address does not exist.",
     "domainChallenges": {
-      "openai": ""
+      "openai": "",
+      "google": ""
+    },
+    "google": {
+      "enabled": false
     }
+  },
+  "oauth": {
+    "//": "How a connected app signs in at /oauth/token and /oauth/revoke. basicClientAuth: true also takes a client's id and secret as HTTP Basic (client_secret_basic, RFC 6749), which Gemini Enterprise sends unless its administrator changes it; off, a client secret goes in the request body only.",
+    "basicClientAuth": false
   },
   "mobile": {
     "//": "The Slatebox viewer app (read only). It signs in as the public OAuth client clientId (no registration) and returns to one of redirects (a full address, or a bare reverse-DNS app scheme such as com.acme.boards meaning <scheme>://oauth; never http). The client is off until redirects holds at least one usable entry. Its tokens read on /api/v1 only (account, slates, a slate, comments, the deck, a live seat) and show under Profile > Developer > Connected apps. enabled: false turns the client off. ios.appIds (TeamID.bundleId) builds /.well-known/apple-app-site-association; android.package and android.sha256 (signing certificate fingerprints, AA:BB:... form) build /.well-known/assetlinks.json; each answers 404 until set. android.passkeyOrigins lets passkeys work in the Android app: each is exactly android:apk-key-hash:<base64url SHA-256 of the signing certificate>.",
