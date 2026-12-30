@@ -61,6 +61,7 @@ import RecipeCardSlot from './recipes/RecipeCardSlot'
 import useAgentLeft from './billing/useAgentLeft'
 import FeedbackChatCard from './feedback/FeedbackChatCard'
 import {markAgentKept} from './GuestSaveNudge'
+import {countPreview,countRefused} from '../../api/client/ownCounts'
 import {FEEDBACK_WORDS,KINDS as FEEDBACK_KINDS,feedbackDraft,isFeedbackRequest} from '../../api/common/feedback.mjs'
 import {infographicsHere} from '../../api/common/infographics/flag.mjs'
 import {designHere} from '../../api/common/design/flag.mjs'
@@ -759,6 +760,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
           setDraftWait({id,message,shown,turn,outside,quiet,attached:row.files ?? null,shownFiles:row.shownFiles===true,waits:waits+1,until:Date.now()+wait})
           return {text:draftWaitWords(wait),ok:false}
         }
+        countRefused(e)
         // no agent here: finished designs in their words, or how to do it by hand
         const without=direct ? null : await design.refused(e,message,{turn:id}).catch(error=>{console.error('[designs] ready-made',error);return null})
         if(without) {
@@ -851,6 +853,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       const kept=await keeping
       // a guest's first Keep on this slate is when the save nudge asks (GuestSaveNudge, once per slate)
       markAgentKept(shareId)
+      countPreview('kept')
       const there=await here
       if(notHere(there)) return notYetHere(draft,there)
       const said=await isOn(asItStands(draft,there),kept)
@@ -955,7 +958,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   // The server gives back what an infographic, or a change to one, planned for a preview holds, once nobody will keep it.
   const dropPreview=(via,id)=>dropCanvasPreview(shareId,via,id)
   function discard({say=PANE_WORDS.discarded}={}) {
-    if(draft) dropPreview(draft.via,draft.id)
+    if(draft) {dropPreview(draft.via,draft.id);if(say===PANE_WORDS.discarded) countPreview('discarded')}
     neverLands(shareId)
     leaveDesign()
     // (words that waited to change it have nothing to change)

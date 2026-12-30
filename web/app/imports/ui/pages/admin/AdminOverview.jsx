@@ -24,6 +24,8 @@ import CONSTANTS from '../../../api/common/constants'
 import { PLAN_ROWS, besides, count, day, micros, moneyTotals } from './overview-format.mjs'
 import { KindTitle } from '../../components/library/libraryCopy.mjs'
 import ShareOfVoiceCard from './ShareOfVoiceCard'
+import { BROKE_KINDS, REFUSED_REASONS, VIDEO_LENGTHS, VIDEO_REASONS, VIDEO_SIZES } from '../../../api/common/own-counts.mjs'
+import { NEW_PEOPLE_DEVICES } from '../../../api/common/new-people.mjs'
 
 // the card the new settings pages share (Team settings, Integrations): warm paper, a soft border
 const cardSx = (theme) => ({
@@ -246,6 +248,64 @@ function Agents({ data = null }) {
   )
 }
 
+const Under = ({ title, children }) => <Box sx={{ mt: 1.5 }}><Typography variant="body2" sx={{ fontWeight: 650, mb: 0.5 }}>{title}</Typography>{children}</Box>
+const classRows = (classes, counts) => classes.filter(([name]) => counts?.[name] > 0).map(([name, , words]) => <Row key={name} label={words[0].toUpperCase() + words.slice(1)} value={count(counts[name])} />)
+const TOP = 6
+
+// What this server counts for itself, by the day (server/growth/own-readout.mjs): never who, which slate or a word of it.
+function OwnCounts({ data = null, selfHosted = false }) {
+  if (!data) return null
+  if (data.ok !== false && data.on === false) return <Card title="Videos, copies and Ask Slatebox" data={data}><Typography variant="body2" color="text.secondary">Not counted on this server.</Typography></Card>
+  const { videos, copies, chat, broke, people } = data.month || {}, week = data.week
+  const shapes = [['wide', 'wide'], ['tall', 'tall'], ['square', 'square']].filter(([name]) => videos?.shapes[name] > 0).map(([name, words]) => `${count(videos.shapes[name])} ${words}`).join(', ')
+  return (
+    <>
+      <Card title="Videos, last 30 days" data={data}>
+        <Pair><Big value={count(videos?.finished)} label="made" /><Big value={count(videos?.failed)} label="failed" /></Pair>
+        <Box sx={{ mt: 1 }}>
+          <Row label="Made, last 7 days" value={count(week?.videos.finished)} />
+          <Row label="Started" value={count(videos?.started)} />
+          <Row label="Stopped by the person" value={count(videos?.stopped)} />
+          {shapes && <Row label="Shape" value={shapes} />}
+        </Box>
+        {videos?.reasons.length > 0 && <Under title="Why they failed">{videos.reasons.map(({ reason, n }) => <Row key={reason} label={VIDEO_REASONS[reason]} value={count(n)} />)}</Under>}
+        {videos?.finished > 0 && <Under title="Length">{classRows(VIDEO_LENGTHS, videos.lengths)}</Under>}
+        {videos?.finished > 0 && <Under title="File size">{classRows(VIDEO_SIZES, videos.sizes)}</Under>}
+      </Card>
+      <Card title="Presentation copies, last 30 days" data={data}>
+        <Pair><Big value={count(copies?.n)} label="opened" /><Big value={count(week?.copies.n)} label="last 7 days" /></Pair>
+        <Box sx={{ mt: 1 }}>
+          <Row label="From the library" value={count(copies?.doors.library)} />
+          <Row label="From the shared slate" value={count(copies?.doors.link)} />
+        </Box>
+        {!selfHosted && copies?.sources.length > 0 && <Under title="Where those people first came from">{copies.sources.slice(0, TOP).map(({ source, n }) => <Row key={source} label={source} value={count(n)} percent={100 * n / copies.n} />)}</Under>}
+      </Card>
+      <Card title="Ask Slatebox, last 30 days" data={data}>
+        <Pair><Big value={count(chat?.kept)} label="kept" /><Big value={count(chat?.discarded)} label="discarded" /></Pair>
+        <Box sx={{ mt: 1 }}>
+          <Row label="Kept, last 7 days" value={count(week?.chat.kept)} />
+          <Row label="Refused or not answered" value={count(chat?.refused)} />
+          <Row label="Pages that broke" value={count(broke?.n)} />
+        </Box>
+        {chat?.reasons.length > 0 && <Under title="Why nothing was made">{chat.reasons.map(({ reason, n }) => <Row key={reason} label={REFUSED_REASONS[reason]} value={count(n)} />)}</Under>}
+        {broke?.n > 0 && <Under title="What broke">{Object.entries(BROKE_KINDS).filter(([kind]) => broke.kinds[kind] > 0).map(([kind, words]) => <Row key={kind} label={words} value={count(broke.kinds[kind])} />)}</Under>}
+      </Card>
+      {people && <Card title="New people, last 30 days" data={data} wide>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>Only browsers that allow counting, so fewer than in Daily signups.</Typography>
+        <Box sx={{ display: 'grid', columnGap: 4, gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))' }}>
+          {[['accounts', 'accounts'], ['guests', 'guests']].map(([side, words]) => [
+            <Box key={`${side}-device`} sx={{ minWidth: 0, mb: 1 }}>
+              <Big value={count(people[side].n)} label={words} />
+              {people[side].n > 0 && <Under title="Device">{people[side].devices.map(({ device, n }) => <Row key={device} label={NEW_PEOPLE_DEVICES[device]} value={count(n)} percent={100 * n / people[side].n} />)}</Under>}
+            </Box>,
+            people[side].n > 0 && <Box key={`${side}-source`} sx={{ minWidth: 0, mb: 1 }}><Under title={`Where ${words} came from`}>{people[side].sources.slice(0, TOP).map(({ source, n }) => <Row key={source} label={source} value={count(n)} percent={100 * n / people[side].n} />)}</Under></Box>,
+          ])}
+        </Box>
+      </Card>}
+    </>
+  )
+}
+
 function PeopleTotals({ people }) {
   if (!Number.isInteger(people?.verified7)) return <>
     <Row label="Sign-ups, last 7 days" value={count(people?.signups7)} note={besides(people?.throwaway7)} />
@@ -377,6 +437,7 @@ export default function AdminOverview() {
               {!data.selfHosted && <CourseActivity refresh={data.generatedAt} />}
               <Usage data={data.usage} />
               <Agents data={data.agents} />
+              <OwnCounts data={data.own} selfHosted={data.selfHosted} />
               <ShareOfVoiceCard />
             </Box>
           </Box>

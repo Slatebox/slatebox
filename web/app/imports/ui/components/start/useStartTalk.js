@@ -7,6 +7,7 @@ import { AUTO_GO, START_LIMITS, START_TALK_WORDS, START_WORDS, planTurnLines, pl
 import useTalkAuto from './useTalkAuto'
 import { ownerOf, wordsBelong } from '../../../api/common/clear-browser-storage.mjs'
 import { readTalk, storeKey } from './keptTalk.mjs'
+import { countRefused } from '../../../api/client/ownCounts'
 import { PANE_WORDS, filesSent, keepRows, withLeftOut } from '../../../api/common/ask-pane.mjs'
 
 export { readTalk }
@@ -96,6 +97,7 @@ export default function useStartTalk({ shareId, brief, onBuilt, typing = false }
       batch?.back()
       store(now.current.filter((turn) => turn.id !== mine.id))
       const code = requestError?.error
+      countRefused(requestError)
       if (isCreditRefusal(code) || isGuestRefusal(requestError)) setRefusal({ error: code, reason: requestError.reason, details: requestError.details, message: words, ...(went.length && { files: went }) })
       else setError({ code, message: reasonOf(requestError, START_WORDS.failed) })
       return false
@@ -140,6 +142,7 @@ export default function useStartTalk({ shareId, brief, onBuilt, typing = false }
       onBuilt?.(out)
     } catch (requestError) {
       const code = requestError?.error
+      countRefused(requestError)
       if (code === 'guest') setError({ code, message: START_TALK_WORDS.buildSave })
       else if (isCreditRefusal(code)) setRefusal({ error: code, reason: requestError.reason, details: requestError.details, message: null })
       else setError({ code, message: reasonOf(requestError, START_WORDS.failed) })

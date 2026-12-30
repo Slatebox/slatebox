@@ -21,6 +21,14 @@ removal key for 180 days in `installHostnames`. Only Cloud administrators can vi
 Remove one with `npx slatebox hostname --off` on the installing computer. Add `--name <install>`
 as needed. See the [installer instructions](../packages/slatebox/README.md#optional-private-hostname-report).
 
+## Counts that stay on your server
+
+Admin's overview on your server counts videos made, copies opened of shared presentations, what people
+kept and discarded in Ask Slatebox, requests it refused and pages that broke. They are totals by day in
+your server's own database, with no person, slate or content in them, and no ping carries them.
+A browser with Do Not Track or Global Privacy Control on is not counted. Set `growth.enabled` to
+`false` in the server's settings to turn these counts off.
+
 ## What is sent
 
 To `POST https://app.slatebox.com/api/install-ping`, one small JSON object per event:

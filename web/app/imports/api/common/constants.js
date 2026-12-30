@@ -168,6 +168,8 @@ const CONSTANTS = {
       // "Keep what you made here" for someone who took part on someone else's slate: shown, pressed, put away, kept, a sign-up
       // (imports/api/common/growth.mjs JOINER_STEPS)
       joiner: 'growth.joiner',
+      // what a server counts for itself: videos, copies of shared presentations, Keep, Discard and refusals (imports/api/common/own-counts.mjs)
+      own: 'growth.own',
     },
     // Library demand from the browser (server/library/demand-meteor.js): an item's page seen, its player started, its
     // link copied, its last step reached; counted once per person or browser, item, event and day, on every server

@@ -37,8 +37,10 @@
 //   is never a visit or a guest,
 // - for an account with no people row (one only the browser beacon makes, so an account whose
 //   browser asked not to be tracked is never counted by the server either).
+import { NEW_PEOPLE_STEPS, newPeopleKind } from '../../imports/api/common/new-people.mjs'
+import { EVER_STEPS, OWN_STEPS, ownKind } from '../../imports/api/common/own-counts.mjs'
 import {
-  LINK_ACCOUNT_STEPS, LINK_STEPS, linkStepKind,
+  DEVICES, LINK_ACCOUNT_STEPS, LINK_STEPS, linkStepKind,
   ACTIVATION_STEPS, AGENT_STEPS, ARCH_STEPS, MAP_STEPS, MAP_VIEW_KINDS, COURSE_STEPS, COURSE_QUICK_STEPS, DRAW_STEPS, COURSE_STOP_STEPS, COURSE_STOP_MARKS, PROJECT_COURSE_KIND, courseStopReport, readCourseStop, readFirstChangeKind, MADE_KINDS, LIBRARY_STEPS, libraryStepKind, LIVE_STEPS, LIVE_ENTRY_STEPS, liveEntryKind, courseStepKind, readLiveStartKind, CONVERSION_OFFER, MOMENT_OFFERS, PAID_KINDS, PAY_PLANS, PAY_STEPS, PROMPT_CONVERT_DAYS, PROMPT_MOMENTS, PROMPT_STEPS, SIDE_STEPS, STARTER_STEPS, STEPS, DIRECT, EXISTING, OTHER,
   SAVE_CARD_STEPS, readSaveCardKind, cleanTouch, firstMadeOf, VIEWER_ANONYMOUS_STEPS, VIEWER_STEPS, viewerStepKind, JOINER_ANONYMOUS_STEPS, JOINER_STEPS, joinerStepKind, TEAMMATE_STEPS, TOGETHER_STEPS, TOGETHER_CARD_STEPS, AGENT_SLATE_STEPS, agentSlateKind, teammateReasonKind, togetherKind, automatedFromHeaders, cleanLabel, dayOf, payKind, paySurface, pageConverts, privacySignalFromHeaders, probeFromHeaders, promptKind, promptStep, readPromptKind, stepSource, weekOf,
 } from '../../imports/api/common/growth.mjs'
@@ -145,6 +147,8 @@ export function readVisit(input) {
     ...(value.probe === true && { probe: true }),
     // the page had a person's first trusted input (GrowthBeacon): the side step 'first-input' (HUMAN_STEPS)
     ...(value.human === true && { human: true }),
+    // the device this browser is, for an account whose browser was here before its details were kept
+    ...(DEVICES.includes(value.device) && { device: value.device }),
     // the browser's first visit's details (growth.mjs cleanTouch: landing path, referring host, ref and utm, device)
     ...(cleanTouch(value.touch) && { touch: cleanTouch(value.touch) }),
   }
@@ -158,6 +162,7 @@ export function firstTouchOf(person, day) {
     campaign: person.campaign ?? null,
     day,
     ...(details && { ...details, ...(details.at && { at: new Date(details.at) }) }),
+    ...(!details?.device && person.device && { device: person.device }),
     ...(person.probe === true && { probe: true }),
   }
 }
@@ -243,6 +248,20 @@ export function createGrowthFunnel({ events, days, people, signups = null, io, o
       log.warn?.(`growth: sign-up identity not checked (${error?.message})`)
       return true
     }
+  }
+
+  /** One new account or guest, by its device, under its source (new-people.mjs). An account from before the funnel is not new. */
+  async function bumpNew(step, person) {
+    if (!NEW_PEOPLE_STEPS.includes(step) || person.source === EXISTING || person.probe === true) return
+    if (io.isNewPerson && !(await io.isNewPerson(person._id))) return
+    await bump({ step, kind: newPeopleKind(person.touch?.device || person.device), source: person.source, campaign: person.campaign })
+  }
+
+  /** The account's row remembers that a step of own-counts.mjs EVER_STEPS happened to it (and for a refusal or a broken page, which sort): never when, never how often. */
+  async function ever({ userId, step: name, kind = null }) {
+    const label = EVER_STEPS.includes(name) ? ownKind(name, kind) : null
+    if (!on() || !label || typeof userId !== 'string' || !userId) return false
+    return ((await people.updateOne({ _id: userId }, { $set: { [`ever.${name}.${label}`]: true } }))?.matchedCount ?? 0) === 1
   }
 
   /** Marks a step for an account once; true when this call was the first. */
@@ -408,6 +427,7 @@ export function createGrowthFunnel({ events, days, people, signups = null, io, o
     if (await markOnce(person, step)) {
       // a sign-up counts once per person, not per account (firstSignup): a repeat is marked on the row, never counted
       if (step === 'signup' && !(await firstSignup(person, fresh))) return false
+      if (step === 'signup') await bumpNew('new-account', person)
       // an agent starter says which (the slate's origin, the starter's id): a clean label, else none
       // (and an architecture step, which repository: its campaign label)
       // (and a share or an invitation, the control it came from: stepSource, a known name only)
@@ -440,19 +460,25 @@ export function createGrowthFunnel({ events, days, people, signups = null, io, o
     const since = Date.parse(`${visit.since || dayOf(now())}T00:00:00Z`)
     const existing = created > 0 && (created < since - EXISTING_AFTER_MS || created < now() - NEW_ACCOUNT_DAYS * DAY)
     const today = dayOf(now())
+    let fresh = false
     try {
-      await people.updateOne(
+      const made = await people.updateOne(
         { _id: userId },
         { $setOnInsert: { source: existing ? EXISTING : visit.source, campaign: existing ? null : visit.campaign, firstDay: today, at: new Date(now()), steps: {}, ...(visit.probe && { probe: true }), ...(!existing && visit.touch && { touch: visit.touch }) } },
         { upsert: true },
       )
+      fresh = (made?.upsertedCount ?? 0) === 1
     } catch (error) {
       // a duplicate key from a race is the row already there
       if (error?.code !== 11000) throw error
     }
     // a browser marked as a probe after its account was first counted: the row says so from now on
     if (visit.probe) await people.updateOne({ _id: userId, probe: { $exists: false } }, { $set: { probe: true } })
+    // a new account's or guest's device, when its row came without (made for an agent, or a browser from before it was kept)
+    const device = visit.touch?.device || visit.device
+    if (device && !existing && created > now() - EXISTING_AFTER_MS) await people.updateOne({ _id: userId, device: { $exists: false }, 'touch.device': { $exists: false } }, { $set: { device } })
     const person = await people.findOne({ _id: userId })
+    if (person && fresh && account.isAnonymous === true) await bumpNew('new-guest', person)
     if (person) await keepFirstTouch(userId, person)
     return person ? { person, account } : null
   }
@@ -624,12 +650,14 @@ export function createGrowthFunnel({ events, days, people, signups = null, io, o
     const map = MAP_STEPS.includes(name)
     // a shared link opened, or one of its files fetched: a visitor's; the other link steps are an account's
     const link = LINK_STEPS.includes(name) && !LINK_ACCOUNT_STEPS.includes(name)
-    if (!on() || !(link || ARCH_STEPS.includes(name) || map || DRAW_STEPS.includes(name) || LIBRARY_STEPS.includes(name) || viewer || joiner) || privacySignalFromHeaders(headers)) return false
+    // what every server counts for itself (own-counting.mjs): an account's, counted here all the same, as a total that names nobody
+    const own = OWN_STEPS.includes(name)
+    if (!on() || !(link || ARCH_STEPS.includes(name) || map || DRAW_STEPS.includes(name) || LIBRARY_STEPS.includes(name) || viewer || joiner || own) || privacySignalFromHeaders(headers)) return false
     // a library step's kind is a known '<screen>-<item kind>' only (growth tick 56); none, not counted
     // (and a viewer card's, its surface, or '<surface>-<offer>' for a click: viewerStepKind)
     // (and a joiner card's, its moment, or '<moment>-<offer>' for a click: joinerStepKind)
-    const known = LIBRARY_STEPS.includes(name) || viewer || joiner || link
-    const label = LIBRARY_STEPS.includes(name) ? libraryStepKind(kind) : link ? linkStepKind(name, kind) : viewer ? viewerStepKind(name, kind) : joiner ? joinerStepKind(name, kind) : DRAW_STEPS.includes(name) ? null : map ? (MAP_VIEW_KINDS.includes(kind) ? kind : null) : cleanLabel(kind ?? '') || null
+    const known = LIBRARY_STEPS.includes(name) || viewer || joiner || link || own
+    const label = LIBRARY_STEPS.includes(name) ? libraryStepKind(kind) : own ? ownKind(name, kind) : link ? linkStepKind(name, kind) : viewer ? viewerStepKind(name, kind) : joiner ? joinerStepKind(name, kind) : DRAW_STEPS.includes(name) ? null : map ? (MAP_VIEW_KINDS.includes(kind) ? kind : null) : cleanLabel(kind ?? '') || null
     if (known && !label) return false
     const marked = probe === true || probeFromHeaders(headers)
     // and a crawler or headless browser that runs the library's pages (or a shared slate, a Living architecture one
@@ -800,6 +828,7 @@ export function createGrowthFunnel({ events, days, people, signups = null, io, o
     backfillSignups: safely(backfillSignups, null),
     step: safely(step, false),
     anonymousStep: safely(anonymousStep, false),
+    ever: safely(ever, false),
     prompt: safely(prompt, false),
     payStep: safely(payStep, false),
     forget: safely(forget, false),

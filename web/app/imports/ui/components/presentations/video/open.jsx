@@ -6,6 +6,7 @@ import { Meteor } from 'meteor/meteor'
 import { createRoot } from 'react-dom/client'
 import { CacheProvider } from '@emotion/react'
 import { ThemeProvider } from '@mui/material/styles'
+import { countVideo } from '../../../../api/client/ownCounts'
 import noteDownload from '../../../../api/client/noteDownload'
 import { exportFileName } from '../../../../api/common/export-layout.mjs'
 import appEmotionCache from '../../../common/appEmotionCache.mjs'
@@ -40,7 +41,8 @@ export function openVideo({ shareId, slateJSON, title = '', shape = 'wide' }) {
   const source = () => videoOf({ shareId, slateJSON, title, call: (...args) => Meteor.callAsync(...args) })
   show(<VideoSheet key={`${shareId} ${Date.now()}`} source={source} shape={shape} nameFor={(as) => exportFileName(title, shareId, 'mp4', as)} onClose={() => show(null)} onMake={({ film, sound, can }) => {
     show(null)
-    void make({ film, sound, can, fileName: exportFileName(title, shareId, 'mp4', film.shape), onDone: (job) => { save(job); noteDownload(shareId, 'mp4') } })
+    void make({ film, sound, can, fileName: exportFileName(title, shareId, 'mp4', film.shape), 
+      onStart: () => countVideo('started', film), onDone: (job) => { save(job); noteDownload(shareId, 'mp4'); countVideo('finished', film, job) }, onFail: (error) => countVideo('failed', film, { error }) })
   }} />)
   return true
 }

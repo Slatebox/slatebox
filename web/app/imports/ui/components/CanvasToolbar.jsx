@@ -68,6 +68,7 @@ import { useWalkthroughs } from './walkthroughs/useWalkthroughs'
 import { presentTarget } from './presentations/presentTarget.mjs'
 import { CreativeStates, NativePresentationStates } from '../../api/client/creativeSlateStates'
 import copySlate from '../../api/client/copySlate'
+import { countCopy } from '../../api/client/ownCounts'
 import { Slates } from '../../api/common/models'
 import { COPY_LINK_WORDS, COPY_SOURCE, copyByHand, copyLinkPlan, projectLinkOf, slateLinkUrl } from '../../api/common/copy-link.mjs'
 import { copyAllowed } from '../../api/common/viewer-copy.mjs'
@@ -373,6 +374,7 @@ export default function CanvasToolbar({ slate, title: appTitle, privacy: appPriv
       // The server makes the copy from the stored slate (slates.copy); no browser writes slates.
       const shareId = await copySlate(slate.shareId, { name: `${name} (copy)`.slice(0, 200), tell: setGlobalMessage })
       openMadeSlateEditing(shareId)
+      if (!owner) countCopy(shareId, 'link')
       navigate(`/canvas/${shareId}`)
     } catch { setTold('This slate could not be copied. Try again.') }
   }

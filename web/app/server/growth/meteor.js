@@ -26,6 +26,14 @@ import { SIGNUP_SERVICES, createSignupKeys } from './signup-keys.mjs'
 import { loadMasterKey } from '../metering/vault.mjs'
 import { FoundUsProblem, createFoundUs } from './found-us-core.mjs'
 import { createTogether, ensureTogetherIndexes } from './together-core.mjs'
+import { NEW_PEOPLE_STEPS } from '../../imports/api/common/new-people.mjs'
+import { OWN_STEPS, ownCounted } from '../../imports/api/common/own-counts.mjs'
+import { cleanBreak } from '../../imports/api/common/page-errors.mjs'
+import { createOwnCounting } from './own-counting.mjs'
+import { ownReadout, ownSince } from './own-readout.mjs'
+import { selfHosted } from '../../imports/api/common/own-keys.mjs'
+import { isStudentAnywhere } from '../../imports/api/common/classroom.mjs'
+import { isStaff } from '../metering/staff.mjs'
 
 const GrowthEvents = new Mongo.Collection('growthEvents')
 const GrowthDays = new Mongo.Collection('growthDays')
@@ -45,10 +53,13 @@ const raw = (collection) => collection.rawCollection()
 const LIVE = ['active', 'trialing', 'past_due']
 
 const on = () => cloudOn() && growthOn(Meteor.settings)
+// a self-hosted server counts what own-counts.mjs says, for its own administrators, and nothing else of this file
+const own = () => selfHosted(Meteor.settings) && ownCounted(Meteor.settings)
 
 // Browsers learn at start whether to report at all (Meteor sends settings.public to every browser).
 if (Meteor.settings.public && typeof Meteor.settings.public === 'object') {
   Meteor.settings.public.growth = { on: on() }
+  if (selfHosted(Meteor.settings)) Meteor.settings.public.growth.own = own()
 }
 
 // the save core's event log (server/slate-save.js SlateEvents), read here without importing the save core (it imports this)
@@ -77,6 +88,8 @@ const io = {
     await tips.forget(userId)
     await Meteor.users.rawCollection().updateOne({ _id: userId }, { $unset: { firstTouch: '', firstMade: '' } })
   },
+  // whether an account is one of the new people the overview shows (funnel-core bumpNew): whom the other counts leave out, this one does too
+  async isNewPerson(userId) { const who = await countedPerson(userId); return Boolean(who) && !who.probe },
   async account(userId) {
     return Meteor.users.rawCollection().findOne({ _id: userId }, { projection: { createdAt: 1, isAnonymous: 1, 'classroom.student': 1 } })
   },
@@ -121,6 +134,40 @@ const io = {
 }
 
 export const growth = createGrowthFunnel({ events, days, people, signups, io, on })
+
+/** Whom the counts below are about: { source, campaign, probe }, or null for a student, however they joined, and for Slatebox's own people. */
+async function countedPerson(userId) {
+  const user = await Meteor.users.rawCollection().findOne({ _id: userId }, { projection: { emails: 1, isAnonymous: 1, isDisabled: 1, firstTouch: 1, 'classroom.student': 1, 'teams.role': 1, 'teams.disabled': 1 } })
+  if (!user || isStudentAnywhere(user)) return null
+  // Slatebox's own people make films all day; what they make says nothing about anybody else
+  if (on()) {
+    const { meterSettings } = await import('../metering/meteor')
+    if (isStaff(user, (await meterSettings().catch(() => null))?.staffDomains || [])) return null
+  }
+  const probe = user.firstTouch?.probe === true || (!user.isAnonymous && (user.emails || []).some((entry) => /\.invalid$/i.test(String(entry?.address || ''))))
+  return { source: user.firstTouch?.source ?? null, campaign: user.firstTouch?.campaign ?? null, probe }
+}
+
+// What every server counts for itself (own-counting.mjs): totals by day. A self-hosted one keeps
+// the day totals alone, in its own database: no row per event, and no source (it keeps none).
+const ownDays = createGrowthFunnel({ events: { insertOne: async () => {} }, days, people, io: {}, on: own })
+const ownCounts = createOwnCounting({
+  on: () => on() || own(),
+  person: countedPerson,
+  async copyOf(shareId, userId) {
+    const slate = await raw(Slates).findOne({ shareId, userId }, { projection: { created: 1 } })
+    return slate && await exists(SlatePresentations, { slateShareId: shareId, userId }) ? { id: String(slate._id), created: slate.created } : null
+  },
+  count: (row) => (on() ? growth : ownDays).anonymousStep(row),
+  ever: (row) => growth.ever(row),
+})
+/** A page broke in somebody's browser (server/metrics/connection.js). Never throws, never waits the caller. */
+export function growthBroke({ userId = null, broke, headers = {} } = {}) { ownCounts.broke({ userId, how: cleanBreak(broke)?.how, headers }).catch(() => {}) }
+/** Admin › Overview's cards of these (own-readout.mjs). */
+export async function ownSummary(now) {
+  if (!on() && !own()) return { on: false }
+  return ownReadout(await days.find({ day: { $gte: ownSince(now) }, step: { $in: [...OWN_STEPS, ...NEW_PEOPLE_STEPS] } }, { projection: { _id: 0, day: 1, source: 1, step: 1, kind: 1, n: 1 } }).toArray(), { now, people: on() })
+}
 
 // "How did you hear about Slatebox?" (found-us.mjs, growth tick 44): asked once, right after an account is made. Its
 // answer is kept on the account (users.foundUs) and counted as the funnel's side steps found-us and found-us-agent.
@@ -389,6 +436,10 @@ Meteor.methods({
     if ((step === 'joiner-signup') !== (user?.isAnonymous === false)) return false
     return growth.step({ userId: this.userId, step, kind })
   },
+  // What every server counts for itself (own-counts.mjs): { step, kind?, shareId?, source?, campaign?, probe? }.
+  async [CONSTANTS.methods.growth.own](input) {
+    return ownCounts.page({ userId: this.userId, input, headers: this.connection?.httpHeaders || {} })
+  },
   // The pay sheet (pay funnel): shown, with where it was opened, or closed without paying, with how far the person got
   // (before-account, before-card, after-card, after-error). Pro and Business only; once per account per day per kind (funnel-core).
   async [CONSTANTS.methods.growth.pay](input) {
@@ -508,6 +559,9 @@ DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.viewer, 
 // the joiner card shown, pressed, put away, kept, a sign-up: the same few a minute
 DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.joiner, connectionId: () => true }, 10, 60000)
 DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.joiner, clientAddress: () => true }, 60, 60000)
+// what every server counts for itself: a few a minute per connection and per address
+DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.own, connectionId: () => true }, 20, 60000)
+DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.own, clientAddress: () => true }, 120, 60000)
 
 // a card shown, a tap or two and a skip: a few a minute is plenty
 DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.foundUs, connectionId: () => true }, 10, 60000)

@@ -21,8 +21,9 @@ import imports from './imports.mjs'
 import sharedLinks from './shared-links.mjs'
 import connections from './connections.mjs'
 import slateReports from './slate-reports.mjs'
+import growth from './growth.mjs'
 
-export const INDEX_GROUPS = Object.freeze({ launch, publications, projects, slateApi, sweeps, learn, startup, slates, messages, email, repoMaps, accounts, roster, installs, shapes, designs, sound, imports, sharedLinks })
+export const INDEX_GROUPS = Object.freeze({ launch, publications, projects, slateApi, sweeps, learn, startup, slates, messages, email, repoMaps, accounts, roster, installs, shapes, designs, sound, imports, sharedLinks, growth })
 export const ALL_INDEXES = Object.freeze(Object.values(INDEX_GROUPS).flat())
 
 // Indexes only a feature that is off until its server's owner turns it on reads by. They are never made with the others:

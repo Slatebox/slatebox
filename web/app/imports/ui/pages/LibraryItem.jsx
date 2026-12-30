@@ -39,6 +39,7 @@ import LibraryAddOutlinedIcon from '@mui/icons-material/LibraryAddOutlined'
 import usePhoneView from '../common/usePhoneView'
 import { PHONE_LIBRARY_COPY, libraryItemUrl, libraryMailto, openMadeSlateEditing, phoneLibraryPlan } from '../common/phoneView.mjs'
 import reportLibraryStep from '../components/library/libraryGrowth'
+import { countCopy } from '../../api/client/ownCounts'
 import reportLibraryDemand from '../components/library/libraryDemand'
 import MadeWithSlatebox from '../components/MadeWithSlatebox'
 import { globalMessage } from '../jotai/atoms'
@@ -168,6 +169,7 @@ export default function LibraryItem() {
       const made = await libraryApi.fork({ itemId: item.id, ...(tabletop && { tabletop }), ...(target && { targetShareId: target.shareId }) })
       reportLibraryStep('copy', item, { phone: phoneView })
       tellOfCopy(made, tell)
+      if (item.kind !== 'course' && item.kind !== 'component') countCopy(made.shareId, 'library')
       setPicking(false)
       if (made.shareId) openMadeSlateEditing(made.shareId)
       // a copied course is a project of the person's own, as its author: its Course tab, where they change it; a slate's

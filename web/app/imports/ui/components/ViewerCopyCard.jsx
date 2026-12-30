@@ -31,6 +31,7 @@ import {
   viewerCopyHref, viewerCopyName, viewerDismissed, viewerEngaged, viewerStartHref, viewerSurfaceOf, VIEWER_COPY_PARAM,
 } from '../../api/common/viewer-copy.mjs'
 import copySlate from '../../api/client/copySlate'
+import { countCopy } from '../../api/client/ownCounts'
 import { openMadeSlateEditing } from '../common/phoneView.mjs'
 import usePhoneView from '../common/usePhoneView'
 import useDialogOpen from '../common/useDialogOpen'
@@ -143,6 +144,7 @@ export default function ViewerCopyCard({ shareId, name = '', loaded = false, ove
       try { localStorage.setItem(viewerCopiedKey(copied), String(Date.now())) } catch { /* private mode: it waits for an edit */ }
       keepPendingViewer(from, 'copy')
       reportViewer('copy', from, { retryMs: 5000 })
+      countCopy(copied, 'link')
       cheerCopy(copyButton.current)
       openMadeSlateEditing(copied)
       navigate(`/canvas/${copied}`)

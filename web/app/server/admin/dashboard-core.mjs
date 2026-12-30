@@ -201,8 +201,9 @@ export async function stripeSummary({ stripe, plans, mode, now = Date.now(), cap
 
 /**
  * The database's cards. io: { people(now), plans(), usage(month), grants(month, now), library(),
- * emailsOf(ids), agents?(now) }; each async. proAllowanceMicros: what one person's Pro includes a
- * month. agents (agent-reach/usage-core.mjs agentSummary): which agent clients connect and call.
+ * emailsOf(ids), agents?(now), own?(now) }; each async. proAllowanceMicros: what one person's Pro includes a
+ * month. agents (agent-reach/usage-core.mjs agentSummary): which agent clients connect and call. own
+ * (growth/own-readout.mjs): what this server counts for itself, by the day.
  */
 export async function localSummary({ io, now = Date.now(), month, meterOn = false, proAllowanceMicros = 0, section, hosted = false }) {
   if (section === 'summary') {
@@ -218,7 +219,7 @@ export async function localSummary({ io, now = Date.now(), month, meterOn = fals
       localSummary({ io, now, month, meterOn, proAllowanceMicros, section: name, hosted })))
     return Object.assign({}, ...both)
   }
-  const [usage, agents] = await Promise.all([
+  const [usage, agents, own] = await Promise.all([
     card(async () => {
       if (!meterOn) return { meterOn: false }
       const [spend, grants] = await Promise.all([io.usage(month), io.grants(month, now)])
@@ -240,8 +241,9 @@ export async function localSummary({ io, now = Date.now(), month, meterOn = fals
       }
     }),
     io.agents ? card(() => io.agents(now)) : Promise.resolve(null),
+    io.own ? card(() => io.own(now)) : Promise.resolve(null),
   ])
-  return { usage, ...(agents && { agents }) }
+  return { usage, ...(agents && { agents }), ...(own && { own }) }
 }
 
 /**

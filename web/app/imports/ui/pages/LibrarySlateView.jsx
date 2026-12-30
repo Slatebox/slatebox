@@ -20,6 +20,7 @@ import { LIVE_SLATE_WORDS, copyDestination, formatChip, itemPagePath, showsLiveS
 import { forkErrorText, itemDocTitle, tellOfCopy } from '../components/library/gallery/galleryCopy.mjs'
 import { openMadeSlateEditing } from '../common/phoneView.mjs'
 import reportLibraryStep from '../components/library/libraryGrowth'
+import { countCopy } from '../../api/client/ownCounts'
 import MadeWithSlatebox from '../components/MadeWithSlatebox'
 import { globalMessage } from '../jotai/atoms'
 import { warmCanvas, warmCanvasProps } from '../../api/client/canvas-warm'
@@ -58,6 +59,7 @@ export default function LibrarySlateView() {
       const made = await library.fork({ itemId: item.id })
       tellOfCopy(made, tell)
       reportLibraryStep('copy', item, {})
+      countCopy(made.shareId, 'library')
       if (made.shareId) openMadeSlateEditing(made.shareId)
       navigate(copyDestination(made))
     } catch (err) {

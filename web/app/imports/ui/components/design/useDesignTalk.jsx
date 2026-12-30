@@ -27,6 +27,7 @@ import { useReleaseHold } from '../../../api/client/release-hold.mjs'
 import { lazyQuiet as lazy } from '../../common/guarded'
 import { callForTeam, pageTeam } from '../../common/page-team'
 import { markAgentKept } from '../GuestSaveNudge'
+import { countPreview } from '../../../api/client/ownCounts'
 import MakeTag from '../make/MakeTag'
 import { askCutOut } from './cutout/cutoutBus.mjs'
 import { conversationOpen, currentSlateName } from '../../jotai/atoms'
@@ -153,6 +154,7 @@ export default function useDesignTalk({ shareId, slateNow, readNodes, selection,
         const keeping = told(id, () => Meteor.callAsync('canvasConversation.keep', shareId, id, n))
         keepingHere?.(keeping)
         const kept = await keeping
+        countPreview('kept')
         markAgentKept(shareId)
         stay?.()
         // (stay: the talk goes on, "Say what to change", so on a phone Ask Slatebox stays open under it)

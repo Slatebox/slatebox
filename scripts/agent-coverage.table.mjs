@@ -375,7 +375,7 @@ export const OUTSIDE_THE_REGISTRY = Object.freeze([
   { kind: 'screen', methods: 'messages.mentionAccess', why: 'The marks in the comment drawer\'s "@" list. An agent\'s comment names nobody.' },
   { kind: 'screen', methods: 'designs.lab designs.spent designs.ask', why: 'For a site made for trying things: one step of a design, and what a design run costs. It answers on no other server.' },
   { kind: 'screen', methods: 'comments.mayRemoveOthers', why: 'Whether the comment drawer shows Delete on other people\'s comments. The server asks again when one is removed (comments.remove).' },
-  { kind: 'counts', methods: 'tips.follow growth.visit growth.starter growth.live growth.teammate growth.saveCard growth.library growth.drawLink growth.viewer growth.joiner growth.pay growth.foundUs growth.forget slates.workedOn library.demand architecturePublic.view architecturePublic.event connection.report firstSlate.shareSeen organizations.trackGuest shapes.used chatWoot.identifyUser', why: 'What happened, for the counts.' },
+  { kind: 'counts', methods: 'tips.follow growth.visit growth.starter growth.live growth.teammate growth.saveCard growth.library growth.drawLink growth.viewer growth.joiner growth.own growth.pay growth.foundUs growth.forget slates.workedOn library.demand architecturePublic.view architecturePublic.event connection.report firstSlate.shareSeen organizations.trackGuest shapes.used chatWoot.identifyUser', why: 'What happened, for the counts.' },
 ])
 
 // ─── How many gaps there are ──────────────────────────────────────────────────────────────────────────────────────────

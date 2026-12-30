@@ -20,6 +20,7 @@ import { createAdminDashboard } from './dashboard-core.mjs'
 import { foldUsage, usagePipelines } from './usage-core.mjs'
 import { agentSummary } from '../agent-reach/usage-core.mjs'
 import { agentUsageIo } from '../agent-reach/usage-meteor'
+import { ownSummary } from '../growth/meteor'
 import { selfHosted } from '../../imports/api/common/own-keys.mjs'
 import { visibleTeams } from './account-kind.mjs'
 import { peoplePipeline, foldPeople, providerPipeline } from './account-stats.mjs'
@@ -76,6 +77,8 @@ const io = {
   },
   // agent clients this week: connections, tool calls, top tools, accounts that came by an agent
   agents: (now) => agentSummary({ io: agentUsageIo, now }),
+  // what this server counts for itself: videos, copies of shared presentations, Ask Slatebox, broken pages
+  own: ownSummary,
   async emailsOf(ids) {
     const rows = await users().find({ _id: { $in: ids } }, { projection: { 'emails.address': 1 } }).toArray()
     return Object.fromEntries(rows.map((u) => [u._id, u.emails?.[0]?.address || null]))

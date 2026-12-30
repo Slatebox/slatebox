@@ -73,6 +73,7 @@ import { AGENT_ASK_MAX, agentChatReply, agentErrorReply, agentHeard, agentOfTurn
 import { FEEDBACK_WORDS, KINDS as FEEDBACK_KINDS, feedbackDraft, isFeedbackRequest } from '../../../api/common/feedback.mjs'
 import FeedbackChatCard from '../feedback/FeedbackChatCard'
 import { markAgentKept } from '../GuestSaveNudge'
+import { countPreview, countRefused } from '../../../api/client/ownCounts'
 // Connect, import, export or download, share, present, rooms, Live, votes and the rest Ask Slatebox knows: the same
 // router and cards as the slate's own Ask Slatebox, read before any board edit or drawing (chat-intents/route.mjs).
 import { createIntentRouter } from '../../../api/client/chatIntentRoute'
@@ -842,6 +843,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
         append(userTurn(said), { role: 'assistant', content: err.message, choices: err.choices })
         return replyAnswer([err.message, ...(err.choices || []).map(item => item.label)].join(' '))
       }
+      countRefused(err)
       // Drafting this is not available to this person now (signed out, no Pro or own AI, the included amount used up, or
       // no AI on this install): said as a turn of the conversation, with the way on.
       if (['sign-in', 'guest', 'drafting-off'].includes(err.error) || isCreditRefusal(err.error)) {
@@ -896,6 +898,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       if (!here()) return undefined
       const ms = draftWait.begin(err, waits, [said, null, {}])
       if (ms) { return { text: draftWaitWords(ms), ok: false } }
+      countRefused(err)
       const why = err.reason || err.message || 'Could not prepare this change. Try again.'
       const pays = isCreditRefusal(err.error) || err.details?.pay || isGuestRefusal(err), signIn = err.details?.signIn === true
       // no agent here: finished designs in their words, or how to do it by hand
@@ -974,6 +977,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
         setHistory(prev => keep(settlePreviewTurns(prev, 'kept')))
         append({ role: 'assistant', content: 'It is a note on the canvas now.' })
         examplePreview(shareId, preview.example, 'kept')
+        countPreview('kept')
         onStay?.()
         setPreview(null)
         return replyAnswer('It is a note on the canvas now.')
@@ -986,6 +990,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
         setError(why)
         return { text: why, ok: false }
       }
+      countPreview('kept')
       // a guest's first Keep on this slate is when the save nudge asks (GuestSaveNudge, once per slate)
       markAgentKept(shareId)
       const said = preview.override ? 'Moved ' + preview.override.card + ' to ' + preview.override.lane + ' anyway. The card shows who moved it and when; ' + undoWordsHere() + ' puts it back.'
@@ -1037,6 +1042,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       onKeeping?.(keeping)
       const kept = await keeping
       markAgentKept(shareId)
+      countPreview('kept')
       // A library board or a board brief, added beside the boards here, or the first-run board rebuilt from
       // their words in place: the page takes it live, with no reload (the board's record brings the new model).
       if (drawing.component || drawing.beside || kept?.replaced) {
@@ -1103,6 +1109,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
 
   function discardDrawing() {
     examplePreview(shareId, drawing.example, 'discarded')
+    countPreview('discarded')
     dropCanvasPreview(shareId, drawing.via, drawing.id)
     neverLands(shareId)
     settleDrawing(PANE_WORDS.discarded)
@@ -1117,6 +1124,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   function discard() {
     const moving = preview?.override
     examplePreview(shareId, preview?.example, 'discarded')
+    if (preview && !moving) countPreview('discarded')
     setDropped(moving || !preview ? null : { preview, trail, turn: history.findLast(turn => turn.pendingPreview), put: setPreview })
     setPreview(null)
     setError('')

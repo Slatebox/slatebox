@@ -75,6 +75,9 @@ shipped early. The next release is 2.0.0, which is above both lines.
   the library, Your first month and Trail crew season, get a new version.
 - Moving a team to Slatebox Cloud is no longer charged for people who are turned off. The page names them before you pay, and
   where nothing is to be paid it names whom its number of people leaves out.
+- **Server admin shows what comes of the work.** Admin's overview counts videos made, stopped and failed, copies opened of shared
+  presentations, what people kept and discarded in Ask Slatebox, why it made nothing, and pages that broke. They are totals by day, with no
+  name, slate or word in them. On your own server they stay in its database and never reach us; `growth.enabled: false` in its settings turns them off.
 - **Campaigns shows every tagged link.** In Growth it begins with the ten most opened, and **Show all** lists every campaign with
   activity in the period you chose, for all sources or for Facebook alone.
 

@@ -15,7 +15,7 @@ import { useTracker } from 'meteor/react-meteor-data'
 import CONSTANTS from '../../api/common/constants'
 import { LANDING } from '../../api/client/landing.mjs'
 import { visitCounted } from '../../api/common/draw-hand-off.mjs'
-import { firstVisit, forgetRemembered, growthOn, laterVisitInput, planVisit, privacySignal, readRemembered, remember, uncountedBrowser } from '../../api/common/growth.mjs'
+import { deviceClass, firstVisit, forgetRemembered, growthOn, laterVisitInput, planVisit, privacySignal, readRemembered, remember, uncountedBrowser } from '../../api/common/growth.mjs'
 
 // Where this page load started, read before the router can change the address (landing.mjs, in the first load: this
 // file loads after the page, client/main.jsx)
@@ -53,7 +53,7 @@ function report(userId) {
   reported = true
   lastAt = Date.now()
   lastUser = userId
-  Meteor.callAsync(CONSTANTS.methods.growth.visit, input).catch(() => {})
+  Meteor.callAsync(CONSTANTS.methods.growth.visit, { ...input, device: deviceClass() }).catch(() => {})
 }
 
 export default function GrowthBeacon() {

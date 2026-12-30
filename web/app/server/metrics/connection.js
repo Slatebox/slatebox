@@ -8,6 +8,7 @@ import CONSTANTS from '../../imports/api/common/constants'
 import { privacySignalFromHeaders } from '../../imports/api/common/privacy-signal.mjs'
 import { createConnectionMetrics, WINDOW_MS } from './connection-metrics.mjs'
 import { createPageErrors } from './page-errors.mjs'
+import { growthBroke } from '../growth/meteor'
 import { isStopping, onTerminate, ROLLOUT } from '../shutdown.mjs'
 
 const metrics = createConnectionMetrics({ isMethod: (name) => Object.hasOwn(Meteor.server.method_handlers, name) })
@@ -28,6 +29,8 @@ Meteor.methods({
     if (report?.broke) {
       if (!privacySignalFromHeaders(this.connection?.httpHeaders)) pageErrors.report(report.broke, this.connection)
     } else metrics.report(report)
+    // and by the day for this server's administrators: which sort, never where (own-counts.mjs)
+    if (report?.broke) growthBroke({ userId: this.userId, broke: report.broke, headers: this.connection?.httpHeaders })
     return null
   },
 })
