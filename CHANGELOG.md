@@ -20,6 +20,159 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Added
+
+- **Slatebox's own presentations have music and sounds.** Every one in the library and in the gallery plays its own piece, with quiet
+  sounds as the picture rises, moves and lands. Nothing plays until you press Play or the speaker, and one press on the speaker mutes
+  it. With an account of your own you may hear a piece made for the bank. Signed out, as a guest, in a school or a class, and on a server
+  without the bank, you hear a score we wrote, which starts at once. "Use this" copies the sound too, and you can change it in **Music & sounds**.
+- **Ten more scores of our own in Music & sounds:** Long dive, Long shadow, String lights, Switchback, Six parts, Cold aisle, Three doors,
+  Seed tray, Long orbit and Morning wire. Everybody can use them, also schools and self-hosted servers.
+- **For agents and apps:** `presentations.library.getSound` (`GET /api/v1/library/{itemId}/sound`) says what a library presentation plays.
+- **Make a video of a presentation.** Export has a new row, Video: an MP4 for YouTube (wide), TikTok, Reels and Shorts (tall) or a
+  feed (square), in 1080p, with the camera's moves on the music. In a tall or square video, steps that would be too small to read
+  become a few stops, so words are never cut off. See a preview first; make it shorter, choose where the words stand, let it end
+  where it begins, or turn the sound or the closing picture off. While you set a scene, Wide, Tall and Square over it show the step
+  as the video will. It is made in your own browser, so nothing is uploaded, and you can go on working meanwhile. Or say "make a TikTok of this" in Ask
+  Slatebox. See [docs/presentation-video.md](docs/presentation-video.md).
+- **A presentation can play by one clock.** A published presentation can carry a timetable: when each step moves and lands, captions,
+  scenes and music. It then plays like a film made of your real slate. Stop it at any moment, drag to look around, and **Carry on** flies
+  back and goes on from the same second. Captions, sound, full screen and keys are there, and it keeps time on a slow computer.
+  A button can open the slate at the part you stopped at. If your device asks for less motion, each picture fades into the next.
+  It can replay how the slate was made: named pointers, typing, notes that arrive or are dragged into place, votes, Keep, lights that
+  turn, each at its second. The pointers are a replay, never people in the room, and nothing they do is saved. On a phone held upright
+  it can be seen its own way. The whole picture never flashes: it changes at most three times in any second, and with less motion only from step to step. At the end there can be a note you type in, and **Start a slate** takes your words along.
+  Timetables are stored and played now; making one by chat comes later. Presentations without one play as before.
+- **Edit the step you see, from the bar.** While you present, **Edit step** beside the 2D | 3D switch opens the words, time and
+  place of the step on screen, in every style, and can delete it. Deleting asks first.
+- **Make a step on exactly the notes you choose.** Under **Angle & light**, press **Add a step**, then the notes you mean, or drag a
+  frame round them. Notes you had selected on the slate are chosen already. **Its notes** shows other notes on the step you are on, and
+  its words, time and angle stay.
+- **Take several steps off at once, and get them back.** Press **Choose steps**, check them, and delete them together, or press **Start with one
+  step** and tell your own story from there. One **Undo** brings all of them back, with their words, their speaker notes and their scenes. A step
+  you delete in its settings has an Undo now too.
+- **2D or 3D, for each step of a presentation.** The bar you present from has a **2D | 3D** switch, like the one on the canvas.
+  It shows how the step on screen plays and changes only that step. After your first step in 3D, one press on **Choose 3D steps
+  for the whole presentation** lets Slatebox pick the others. In the strip of steps, and in the list on a phone, press a step's own mark
+  to change it. A step that shows a board stays in 2D and says why. What you choose stays when you ask the agent for other
+  words, and Slatebox tells you when a step is gone.
+- **Direct the 3D of a presentation yourself.** Put a step in 3D and press **Angle & light** beside the switch: drag the
+  slate to turn the camera, light the step, choose what is behind it, and say how the presentation gets there. No note
+  moves. **Add after** shows a step once more, seen another way, and the two glide into each other. Words can be read from
+  the front and from the back. Every change is saved at once, and the page says so when it is: where a presentation has no
+  saved copy yet, **Save** makes one. Undo takes back one at a time, **Back to automatic** gives a
+  step the scene it came with, and an agent can do the same through `exec`. In the box for changes and in Ask Slatebox,
+  "this step in 3D", "step 3 in 2D", "camera from the left" and "warmer light" are done at once, without the agent. While
+  you present, "3D", "2D" and "night" are enough.
+
+### Changed
+
+- **The 3D presentations are told again.** They start flat, rise where depth says something a flat picture can't, stop at each compared
+  thing alone with its number, and land flat on the point: the fall to the bottom of the Mariana Trench, a tower's shade on a park through
+  the day, a crowd at Gate B, the short road over the pass, a speaker opened part by part, an outage followed down a building, a station
+  where riders lose their way, and a roadmap as a garden.
+- **Nine more go into 3D:** zero trust, Lapsus, retrieval practice, the NIST Cybersecurity Framework, your own Slatebox, the trial answers,
+  both Earth flybys briefs and the third region of Aurora DSQL.
+- **The flat ones are told again too.** Twenty presentations show one thing at a time, large, with each number drawn as pieces you can
+  count. Every step stays long enough to read and nothing is cut at the edge, on a wide screen and on a phone. Each ends on a thought to
+  leave with, its source small under it, and no longer on a page of sources.
+- Copies you made of these presentations stay as they are.
+
+### Fixed
+
+- **A presentation of a very large slate opens as you left it.** On a slate with more than 300 notes, a published presentation, one you changed
+  yourself or a copy from the library was put aside for a plain walk over the slate. It opens as it is now.
+- **The credit of found pictures goes along in the presentation files you download.** A PDF page, a PowerPoint slide and a slide you send to
+  another app from the page say under the step whose pictures it shows, as the presentation does. So does the share card of a published presentation, for its cover.
+  A slate that wears a presentation names whoever asks to be named on the slate itself, and no longer once the picture is gone.
+- **A style no longer repeats your words.** On a slate with one question or a few notes, a presentation set the same heading again at each
+  step. Now a style sets it large once, beside the note that says it.
+- **A step's words stand at the foot of the stage,** above the controls, where a film has them, in 2D and in 3D. On a board they stay at the top.
+- **Add after works on the closing look at the whole slate.** It said that step was a title.
+- **A change under Angle & light goes to the step you see, also right after you deleted one.** It could go to the step before it, and the
+  deleted one showed again. Opening an earlier version now shows that version's own steps on the stage.
+- **Scene boundaries stand on their steps.** On a slate whose notes begin far from its corner, **Show Scene Boundaries** drew the frames and
+  their numbers outside the picture. Steps on the same notes have their numbers side by side.
+- **A presentation beside a quiz tells no answer by its timetable.** A caption or a hand that names an answer stays with whoever may edit
+  the slate; everybody else sees the presentation play by its steps.
+- On a phone or in a browser that can't show 3D, a step in 3D shows its drawing and not only its words.
+- In a browser or on a server without 3D, the lines of notes a step hides no longer stay behind.
+- **Nothing covers your words while you present.** A step's own words over the slate, the bar, the logo and the badge never lie half over a
+  note any more, in 2D and in 3D, on a desk and on a phone. A note that was in the way comes into the picture, or steps aside on that step.
+  In 3D an angle you chose is the one everybody sees, on phones too, with all of the step's notes in sight.
+- **A slate that wears a style opens the presentation you styled.** It could open as a new plain version, with the style's titles and captions
+  left standing around on every step. A plain presentation of a styled slate shows your own notes and the style's background now.
+- **Arrows are there in 3D on imported and older slates**, and on a phone a closer look at one part of a note is no longer an empty screen.
+- **Each step of a presentation keeps what is its own.** With a presentation open in two windows, words, times and speaker notes
+  stay with their step while steps are moved, added or deleted in the other, also where two steps look the same.
+- **A step's words show while you present without a style.** What you type under **Edit step** stands over the step, for you, for the
+  people who follow along and, once you publish it again, for everyone with the published link. **Show narratives in scenes** in
+  the settings turns them off. Until then, a presentation published before plays to its visitors exactly as it did.
+- **A slate drawn to scale plays its true heights.** Once somebody has said how long something on it is, a table top is as thick
+  in a presentation as it was drawn, and nothing is rounded into a dome.
+- **Angle and light says how long a presentation is.** Each step has its seconds under its picture, and beside them stands the
+  length of all of it. A picture you moved goes back to the middle with Center, and a scene added after it starts in the middle.
+- **Every step's number can be pressed.** With Show Scene Boundaries on, the numbers of steps close together lay on top of each
+  other; now each has a place of its own.
+- **A copy of your slate brings its presentation along.** Make a copy took only a published one; now it takes yours as you left
+  it, with the steps you changed, and it is private until you publish it there.
+- **Pull the layers of a drawing apart with one press.** A step that shows plates with notes on them has the button under
+  **Angle & light**, or say “pull the layers apart in step 3” in the wand.
+- **"Make it darker", "tilt the camera down" and "put this in 3D" do what they say.** The first changes the light at once, the
+  second goes the other way from "up", and the third is about the step on the screen, with a word on how to have all of them in 3D.
+- **Visitors see a change when you publish it, not before.** A step you moved, a line you rewrote or a style you tried on a
+  published presentation went out at once, half done. Now it waits: the bar says **Publish changes**, and until you press it
+  the link plays what you published. When you present to everyone on the slate yourself, they see it as you have it now.
+  A team that moves to another Slatebox brings both: what visitors see, and the change that waits.
+  At your own public link you see what visitors see, and a line above it says when changes of yours still wait.
+- **A change you make while Slatebox's plan waits no longer replaces the plan.** Change a step's words, its place or the style, or
+  publish, before you press **Use it**: your presentation is kept as a version of its own, and the plan stays in its version, whole.
+  Press **Use it** after that and the plan is your newest version, which opens next time; yours stays under Versions.
+- **The words you typed for a step are in the presentation PDF too.** They stand at the top of the step's page, in the
+  file you download and in the one an agent makes. Before, only PowerPoint had them.
+- **The presenter's bar stays in one row on a small laptop.** A long name ends in dots, and what has no room stands behind **More**.
+- **You can read who sees a published presentation.** In the presenter's options, "Anyone with the link" was dark on dark.
+- **A presentation in a style says only what stands on your slate.** Before, the styles added lines nobody had written, such as
+  "2 reasons. This slate. Go." Now they show your own words larger, and leave out what isn't there. What you or an agent wrote
+  for the presentation stays. A few small labels, such as "Next:", still say how one note leads to another.
+- **So does a presentation without a style.** It opens on your slate's name. "The whole slate", "Back to the whole picture" and
+  "with 3 related notes" are gone, also from the ones you made before, as soon as you open them. Lines you typed stay.
+- **A step has one number everywhere.** The step the presenter's bar calls 2 is step 2 in Ask Slatebox too, in its answers, in
+  the speaker notes and in the line about a live presentation; the opening is 0. Before, "show step 2 in 3D" raised the step
+  before it.
+- **"Make this step flat" flattens the step on the screen, and "put this step in 3D" raises it again.** Before, asking for one
+  step while you presented made the whole presentation flat. "Make the presentation flat" still does that. Where Slatebox
+  can't tell which step you mean, it asks.
+- **A no never puts a presentation in 3D.** "Stop presenting 3D" and "don't show it in 3D" turn 3D off. Where a sentence can mean
+  either, as "step 3 in 3D? no" can, nothing changes and Slatebox asks. "In 3D, but don't change my words" is a clear yes, and short
+  sentences like these are understood in German too.
+- **"No music" and "no 3D" are done at once, and "no music or 3D" does both.** Slatebox turns them off itself, free, and leaves your
+  steps as they are. The answer has an Undo that puts back what it names and nothing else.
+- **A new message in a presentation is no longer wiped by an older one.** The Undo beside "The step is deleted" goes as soon as you change
+  or take back anything else, so it never takes back something older.
+- **Angle & light works on a phone on its side.** The slate is large enough to read there, and the panel stands beside it and scrolls.
+- **In a style, a caption or a time you changed by hand is still there when you open the presentation again.** So is a step
+  you took off or moved. Before, the presentation went back to the style's own.
+- **"Revert to original" keeps what you and others changed since the style was put on.** It used to bring deleted notes back
+  and undo moves, sizes and colors made since. Now only what the styles brought goes, including ribbons and pictures that
+  used to stay behind.
+- **A presentation the agent planned opens again the way you left it.** A caption, a time, 3D on the title or the ending, and a
+  step you took off are as you left them, also after you publish. Before, the presentation was put together from the agent's
+  plan each time you opened it.
+- **In 3D, the words of a step can be read in every light.** At dusk and at night the light left dark words on a dark slate.
+  Now they take an ink that reads there, with an edge around it, and the slate keeps its own colors.
+- **Two people who write the captions of two steps at the same time both keep their words.** Before, the page that saved last
+  put the older caption back on the other step.
+- **On a phone, a step in 3D that plays in 2D keeps its drawing on the screen.** Before, most of the drawing was off to the side.
+- **On a phone, every button of the bar you present from is large enough for a finger.**
+- **A copy of a presentation from the library no longer says your slate has changed** before you change anything.
+- **On a phone, a step in 3D about a card with an icon shows the whole card.** Before, only the icon was on the screen, very large,
+  and the card's words were not.
+
+### Security
+
+- Security fixes: update as soon as you can.
+
 ## [2.91.0] - 2026-12-30
 
 ### Highlights
