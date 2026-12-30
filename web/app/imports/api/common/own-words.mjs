@@ -90,6 +90,9 @@ export function followEdits() {
   const shown = new Map()
   // Notes whose place this person set last, of all this page heard.
   const movedByMe = new Set()
+  // What the save that was answered last said for this person, note id -> path -> value: it wrote that, also where the base had it before.
+  let justSaid = new Map()
+  const saidSo = (id, path, now) => justSaid.get(id)?.has(path) && justSaid.get(id).get(path) === (now?.[path] ?? GONE)
   // What this page's own saves wrote, note id -> path -> when the server answered, and the same for settings. Someone else's
   // change from before that, drawn only after it, was written over: the server has it no more, so this page has to say it.
   const wroteAt = { notes: new Map(), options: new Map() }
@@ -113,9 +116,10 @@ export function followEdits() {
   const ran = (id, path) => Math.max(ranAt.get(id)?.get(path) ?? 0, drawnOf(on).get(id)?.get(path) ?? 0)
   const forget = (upTo = Infinity, base = null) => {
     // (nor what was drawn while a save of this person's own value of the same was on its way: the server has theirs no more)
-    const wrote = (was, now, path) => (was?.[path] ?? GONE) !== (now?.[path] ?? GONE)
+    const changed = (was, now, path) => (was?.[path] ?? GONE) !== (now?.[path] ?? GONE)
     for (const [id, paths] of state.drawn) {
       const [was, now] = [on.notes.get(id), base?.notes.get(id)]
+      const wrote = (one, other, path) => changed(one, other, path) || Boolean(base && saidSo(id, path, other))
       const over = base && paths.has(GONE) && was && now && Object.keys({ ...was, ...now }).some((path) => wrote(was, now, path))
       // (a note this page's save has just brought, or brought back (`base.back`), that someone else deleted while it was on its way: their own save came before there
       // was anything to delete, so this page says it once more)
@@ -137,7 +141,7 @@ export function followEdits() {
     }
     for (const [key, [value, at, held, , , stale]] of state.drawnOptions) {
       if (stale && base && (base.options[key] ?? GONE) === value) { if (held === GONE) delete base.options[key]; else base.options[key] = held } // eslint-disable-line no-param-reassign
-      else if (at < upTo || wrote(on.options, base?.options, key)) state.drawnOptions.delete(key)
+      else if (at < upTo || changed(on.options, base?.options, key)) state.drawnOptions.delete(key)
     }
     if (state.drawnOrder?.at < upTo) state.drawnOrder = null
     if (state.marked < upTo) state.marked = 0
@@ -163,12 +167,14 @@ export function followEdits() {
       for (const [id, now] of base.notes) {
         const paths = wroteAt.notes.get(id) ?? new Map()
         writes(on.notes.get(id), now, paths, answered)
+        for (const path of justSaid.get(id)?.keys() ?? []) if (saidSo(id, path, now)) paths.set(path, answered)
         if (paths.size) wroteAt.notes.set(id, paths)
       }
     } else { wroteAt.notes.clear(); wroteAt.options.clear(); state.told.clear() }
     if (on) for (const [id, paths] of drawnOf(on)) ranAt.set(id, new Map([...ranAt.get(id) ?? [], ...paths]))
     on = base
     savedAt = at
+    justSaid = new Map()
     overdrawn()
   }
   // What one drawing changed of `was` (value by path), into `into`. A list or an object may hold this person's work beside
@@ -282,6 +288,14 @@ export function followEdits() {
       lay(state.drawnOptions, base.options, options)
       if (order) state.drawnOrder = { ids: order, at: Date.now() }
     },
+    /** A save was answered, and the base that follows from it comes next: what `patch` said for this person is what it wrote. */
+    stored(patch) {
+      const theirs = new Set((patch?.where ?? []).filter((one) => !one.own).map(({ id, path }) => `${id} ${path}`))
+      justSaid = new Map((patch?.changed ?? []).map(({ id, paths, note }) => {
+        const is = propertiesOf(note)
+        return [id, new Map(paths.filter((path) => !theirs.has(`${id} ${path}`)).map((path) => [path, is[path] ?? GONE]))]
+      }))
+    },
     /** A save goes out: `patch`, against `base`. What it says of others' is theirs. */
     sent(patch, base) {
       const theirs = new Set((patch.where ?? []).filter((one) => !one.own).map(({ id, path }) => `${id} ${path}`))
@@ -358,12 +372,13 @@ export function followEdits() {
     /**
      * This person takes over what a teammate changed (`values`: [{ id, path, value, was }], what it is from here, and what the page shows of it
      * now): theirs. Where the save base (`base`) has that value already, what stood in between is noted, or a save would have nothing to say of
-     * it: a teammate's save may have put theirs on the slate since, and this page can't tell.
+     * it: a teammate's save may have put theirs on the slate since, and this page can't tell. (Noted
+     * as of the moment before: a save made in this same one holds it.)
      */
     takesOver(values, base) {
       for (const { id, path, value, was } of values) {
         const paths = state.drawn.get(id)
-        if (value !== undefined && was !== undefined && was !== value && base?.notes.get(id)?.[path] === value) state.drawn.set(id, (paths ?? new Map()).set(path, [was, Date.now(), value, nextStep(), [value], false, false, Date.now()]))
+        if (value !== undefined && was !== undefined && was !== value && base?.notes.get(id)?.[path] === value) state.drawn.set(id, (paths ?? new Map()).set(path, [was, Date.now() - 1, value, nextStep(), [value], false, false, Date.now()]))
         else paths?.delete(path)
         if (PLACE.includes(path)) movedByMe.add(id)
       }

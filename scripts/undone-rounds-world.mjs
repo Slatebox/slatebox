@@ -448,6 +448,7 @@ function leaveSend(page) {
 }
 /** The tab is closed (`tabGone`: nothing of it runs any more), or its person goes to another page of the app. */
 function closePage(page, tabGone) {
+  page.pressed?.() // (what they took back a moment ago is theirs, also where they close the page at once)
   page.closed = true
   if (tabGone) { heardAll(page, 'pagehide'); leaveSend(page); page.dead = true } else { as(page, () => page.stops.forEach(stop => stop())); leaveSend(page) }
   page.line?.disconnect()
@@ -642,7 +643,21 @@ async function step(one) {
     return
   }
   // (this person presses the button of the last notice that offers words)
-  if (what === 'takes it') { const last = world.told.filter(each => each.user === page.user && (each.more.use || each.more.putBack)).at(-1)?.more; as(page, () => (last?.use ?? last?.putBack)?.()); return }
+  if (what === 'takes it') {
+    const last = world.told.filter(each => each.user === page.user && (each.more.use || each.more.putBack)).at(-1)
+    const was = page.slate?.seen()
+    as(page, () => (last?.more.use ?? last?.more.putBack)?.())
+    // (this person's own change, of the notes that say these words from here)
+    if (!was) return
+    page.pressed?.() // (pressed twice: the first is noted before the second)
+    page.pressed = () => {
+      page.pressed = null
+      const now = page.slate?.seen() ?? was
+      did(page, 'takes', was, new Map([...now].map(([key, value]) => [key, key.endsWith(' text') && last?.words.includes(value) ? value : was.get(key)])))
+    }
+    at(500, () => page.pressed?.(), page)
+    return
+  }
   if (what === 'leaves' || what === 'closes') { closePage(page, what === 'closes'); return }
   if (page.asleep || !page.opened || !page.slate || !page.access.isEditable || page.slate.isLoading() || page.slate.undoRedo.pendingRestores) return
   const { slate } = page

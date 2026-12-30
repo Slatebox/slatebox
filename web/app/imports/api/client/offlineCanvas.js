@@ -462,6 +462,7 @@ export function followDrawing(key, slate, ignore = () => false) {
   }
   Object.assign(slate, {
     saysNow: (patch) => { if (known()) editsOf(key).sent(patch, slate.saveBase) },
+    saidNow: (patch) => { if (known()) editsOf(key).stored(patch) },
     tookBack: (steps, since, away, had) => {
       if (!known()) return null
       saidLeft.clear()

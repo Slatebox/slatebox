@@ -172,3 +172,61 @@ for (const press of [100, 300]) test(`words a person takes back at once stay (${
   }
   assert.equal(asked, 3)
 })
+
+// What can come right around that press: he is cut off, or his save takes long, and somebody writes in the note again meanwhile; he presses twice, closes, undoes;
+// an agent writes. Every page and the slate say the same in the end, and nobody's words go without a word.
+const AT = [['at once', 0], ['3 s later', 3000], ['20 s later', 20000]]
+const press = (wait) => step(wait, 'ben', 'takes it')
+const agent = (wait) => step(wait, 'agent', 'agent', { plan: [{ kind: 'update_nodes', target: { ids: ['b'] }, changes: { text: 'agent' } }] })
+const later = (wait) => step(wait, 'ana', 'writes', { id: 'b', to: 'later' })
+const third = (wait) => step(wait, 'cy', 'writes', { id: 'b', to: 'later' })
+const AROUND = [
+  ...AT.flatMap(([when, more]) => [
+    [`cut off, pressed ${when}, she writes meanwhile`, 'later', (p) => [step(p + more, 'ben', 'offline'), press(100), later(2000), step(9000, 'ben', 'online')]],
+    [`cut off, pressed ${when}, a third writes meanwhile`, 'later', (p) => [step(p + more, 'ben', 'offline'), press(100), third(2000), step(9000, 'ben', 'online')]],
+    [`cut off, pressed ${when}, she writes 2 s after he is back`, 'later', (p) => [step(p + more, 'ben', 'offline'), press(100), step(9000, 'ben', 'online'), later(2000)]],
+    [`cut off without the page knowing, pressed ${when}, she writes meanwhile`, 'later', (p) => [step(p + more, 'ben', 'quiet'), press(100), later(2000), step(9000, 'ben', 'online')]],
+    [`pressed ${when}, a third writes 200 ms after`, null, (p) => [press(p + more), third(200)]],
+    [`pressed ${when}, an agent writes 200 ms after`, 'his', (p) => [press(p + more), agent(200)]],
+  ]),
+  ['pressed twice, 10 ms', 'his', (p) => [press(p), press(10)]], ['pressed twice, 200 ms', 'his', (p) => [press(p), press(200)]], ['pressed twice, 700 ms', 'his', (p) => [press(p), press(700)]],
+  ['closes 400 ms after', 'his', (p) => [press(p), step(400, 'ben', 'closes')]], ['leaves 400 ms after', 'his', (p) => [press(p), step(400, 'ben', 'leaves')]],
+  ['cut off, then the press', 'his', (p) => [step(p, 'ben', 'offline'), press(100), step(9000, 'ben', 'online')]], ['cut off just after the press', 'his', (p) => [press(p), step(30, 'ben', 'offline'), step(9000, 'ben', 'online')]],
+  ['cut off, pressed, closed, opened again', 'his', (p) => [step(p, 'ben', 'offline'), press(100), step(900, 'ben', 'closes'), step(3000, 'ben', 'open'), step(6000, 'ben', 'online')]],
+  ['an agent wrote just before', 'his', (p) => [agent(p - 60), press(300)]], ['an agent wrote just before, unheard', 'his', (p) => [step(0, 'ben', 'late runs', { n: 2500 }), agent(p - 60), press(60)]],
+  ['undone 4 s after', 'hers', (p) => [press(p), step(4000, 'ben', 'undo')]], ['undone and redone', 'his', (p) => [press(p), step(2000, 'ben', 'undo'), step(1500, 'ben', 'redo')]],
+  ['she writes 200 ms after', 'later', (p) => [press(p), later(200)]], ['she writes 9 s after', 'later', (p) => [press(p), later(9000)]], ['a third writes 3 s after', 'later', (p) => [press(p), third(3000)]],
+  ['cut off, pressed twice', 'his', (p) => [step(p, 'ben', 'offline'), press(100), press(900), step(9000, 'ben', 'online')]], ['cut off, pressed, an agent writes meanwhile', 'his', (p) => [step(p, 'ben', 'offline'), press(100), agent(2000), step(9000, 'ben', 'online')]],
+  ['a third wrote just before, unheard', 'his', (p) => [step(1, 'cy', 'slow room', { n: 3000 }), third(p - 60), press(60)]], ['a third writes 200 ms after, on a slow line', null, (p) => [step(1, 'cy', 'slow room', { n: 3000 }), press(p), third(200)]],
+  ['an agent writes 200 ms after, heard late', 'his', (p) => [step(0, 'ben', 'late runs', { n: 2500 }), press(p), agent(200)]], ['undone 300 ms after', 'hers', (p) => [press(p), step(300, 'ben', 'undo')]],
+  ['she moved the note just before', 'his', (p) => [step(p - 60, 'ana', 'moves', { id: 'b', to: 900 }), press(60)]], ['he moves another note much later', 'later', (p) => [press(p), third(9000), step(9000, 'ben', 'moves', { id: 'a', to: 500 })]],
+  ['she deletes the note 200 ms after', undefined, (p) => [press(p), step(200, 'ana', 'deletes', { id: 'b' })]],
+]
+/** Her words came late and he is asked: `then(wait)` from a moment before he can press. Every page says what the slate says, and nothing went unsaid. */
+async function around(then, { seeds = [1, 2, 3], gaps = [40, 100], presses = [80, 300] } = {}) {
+  const { play } = await import('./undone-rounds-world.mjs')
+  const found = []
+  for (const p of presses) for (const gap of gaps) for (const seed of seeds) {
+    const steps = [step(1, 'ana', 'slow line', { n: 300 }), step(1, 'ana', 'slow room', { n: 4000 }), step(1, 'ben', 'slow line', { n: 150 }), step(1, 'ben', 'slow room', { n: 5 }), step(1, 'cy', 'slow line', { n: 60 }),
+      step(9000, 'ben', 'writes', { id: 'b', to: 'his' }), step(gap, 'ana', 'writes', { id: 'b', to: 'hers' }), step(3600, 'cy', 'look'), ...then(400 + p), step(20000, 'cy', 'look')]
+    const out = await play({ seed, start: ['ben', 'ana', 'cy'], steps }, { diary: true }) // eslint-disable-line no-await-in-loop
+    if (!offered(out)) continue // eslint-disable-line no-continue
+    const says = [...new Set(Object.values(out.ends).map((all) => all['b text']))]
+    assert.equal(says.length, 1, `press ${p}, gap ${gap}, seed ${seed}: ${JSON.stringify(Object.fromEntries(Object.entries(out.ends).map(([who, all]) => [who, all['b text']])))}`)
+    assert.deepEqual(out.tally.words.filter((one) => one[2] === null), [], `press ${p}, gap ${gap}, seed ${seed}`)
+    found.push(says[0])
+  }
+  assert.ok(found.length >= presses.length * gaps.length * seeds.length / 2, `asked in ${found.length}`)
+  return [...new Set(found)]
+}
+for (const [name, ends, then] of AROUND) test(`her words came late, he takes his back: ${name}`, async () => {
+  const says = await around(then)
+  if (ends !== null) assert.deepEqual(says, [ends])
+})
+for (const line of [150, 1500, 3000, 5000]) for (const who of ['ana', 'cy']) test(`he takes his words back and his save needs ${2 * line} ms, ${who} writes in the note again: the newer words are on the slate too`, async () => {
+  for (const after of [600, 1000, 1600, 2500, 4000]) {
+    // eslint-disable-next-line no-await-in-loop
+    const says = await around((p) => [step(p - 50, 'ben', 'slow line', { n: line }), press(50), step(after - 10, 'ana', 'slow room', { n: 30 }), step(10, who, 'writes', { id: 'b', to: 'later' })], { seeds: [1, 2], gaps: [40] }).catch((error) => { error.message = `${after} ms after: ${error.message}`; throw error })
+    assert.deepEqual(says, ['later'], `${after} ms after`)
+  }
+})

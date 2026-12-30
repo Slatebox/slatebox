@@ -1123,6 +1123,7 @@ const send = async (options) => {
   if (result?.refused) window.dispatchEvent(new CustomEvent(DRAWING_LEFT, { detail: result.refused }))
   // The slate as this save stored it, if it did: the copy kept on this device follows it (offlineCanvas.js), as it was then: a
   // save can wait through a whole disconnect, and changes made meanwhile are not in it.
+  if (!notTaken) slate.saidNow?.(request.patch) // (what it wrote, also where the base had the same before)
   if (!notTaken) Object.assign(slate, { savedExport: exportedSlate, savedExportAt: madeAt })
   slate.savedAnswerAt = Date.now()
   // (what others changed that the server holds something newer for: server/replaced-values.mjs whereStands)
