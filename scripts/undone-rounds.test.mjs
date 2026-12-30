@@ -158,6 +158,17 @@ for (const after of [700, 3000]) test(`an agent writes in the note he added, jus
   assert.deepEqual([out.broke, out.undrawn].filter(Boolean), [])
   for (const [who, all] of Object.entries(out.ends)) assert.ok(Object.values(all).some((value) => /^agent/.test(value)), `${who}: ${JSON.stringify(all)}`)
 })
+// (a third page hears of his Undo before it hears of a write on a slow line, and its save may be the first to say that the note is gone)
+for (const [lag, cy, gap] of [[60, 600, 100], [60, 900, 600], [150, 900, 300], [60, 1500, 1000], [300, 1500, 1000]]) test(`Ana and Cy each write in a note of his drawing, and he takes it back (lines ${lag} and ${cy}, ${gap} ms after): both notes stay, stored too`, { timeout: 60000, skip: only.length > 0 }, async () => {
+  const out = await play({ seed: SEED, start: ['ben', 'ana', 'cy'], steps: [...lines(lag, lag, cy), keeps(), s(12000, 'cy', 'slow line', { n: cy }), s(100, 'ana', 'writes', { id: 'n1', to: 'hers' }), s(100, 'cy', 'writes', { id: 'n2', to: 'cys' }), s(gap, 'ben', 'undo'), ...calm, ...twice()] })
+  assert.deepEqual([out.broke, out.undrawn].filter(Boolean), [])
+  for (const [who, all] of Object.entries(out.ends)) assert.deepEqual([all['n1 text'], all['n2 text'], all['n1 lines']], ['hers', 'cys', ''], `${who}: ${JSON.stringify(all)}`)
+})
+test('a note that his Redo brought back goes when somebody deletes it, whoever saves that first', { timeout: 60000, skip: only.length > 0 }, async () => {
+  const out = await play({ seed: SEED, start: ['ben', 'ana', 'cy'], steps: [...lines(), keeps(), undoes(), s(3000, 'ben', 'redo'), s(100, 'cy', 'writes', { id: 'n2', to: 'cys' }), s(4000, 'cy', 'slow line', { n: 1500 }), s(1, 'cy', 'deletes', { id: 'n2' }), s(1700, 'ana', 'writes', { id: 'n1', to: 'hers' }), ...calm, ...twice()] })
+  assert.deepEqual([out.broke, out.undrawn].filter(Boolean), [])
+  for (const [who, all] of Object.entries(out.ends)) assert.deepEqual([all['n1 text'], all['n2 text']], ['hers', undefined], `${who}: ${JSON.stringify(all)}`)
+})
 test('a change of a note\'s words he keeps in Ask Slatebox goes back with his Undo', { timeout: 60000, skip: only.length > 0 }, async () => {
   const out = await play({ seed: SEED, start: ['ben', 'ana', 'cy'], steps: [...lines(), s(3000, 'ben', 'agent', { n: 2, change: 'text', own: true }), undoes(), ...calm, ...twice()] })
   for (const [who, all] of Object.entries(out.ends)) assert.ok(!Object.values(all).some((value) => /^agent/.test(value)), `${who}: ${JSON.stringify(all)}`)

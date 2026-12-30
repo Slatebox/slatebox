@@ -11,6 +11,7 @@ import { HAD_MOST, PAGE_FIELDS, linesOneByOne, newSaveName, overOwn, overSent, o
 import { baseWith } from '../common/room-check.mjs'
 import { crossedBy, newerOnto } from '../common/restored-notes.mjs'
 import { followNotes } from '../common/came-back.mjs'
+import { notesNamed } from '../common/own-words.mjs'
 import { LEFT_OUT } from '../common/left-out.mjs'
 import { followWords, hadRead, isStamp, printOf } from '../common/word-times.mjs'
 import { ownRunsDrawn, runsDrawn } from './keptElsewhere.mjs'
@@ -388,6 +389,10 @@ const besides = (did, mark) => ({
 })
 // The notes an Undo or Redo of this page's person took away, each as this page knew it (undone-notes.mjs), by engine.
 const undone = new WeakMap()
+// ... and those a teammate's undo took away here, as their page knew each. This page's save may be the first to say that they are gone: it
+// says so as that undo did, for somebody may have written in one since (undoneWhere).
+const undoneByOthers = new WeakMap()
+const passedOn = (engine) => { if (!undoneByOthers.has(engine)) undoneByOthers.set(engine, new Map()); return undoneByOthers.get(engine) }
 const asAdded = (note) => [
   { type: 'onNodeAdded', data: { id: note.options.id, nodeOptions: note.options } },
   ...(note.relationships?.associations ?? []).map((line) => ({ type: 'addRelationship', data: { ...line } })),
@@ -463,7 +468,7 @@ export function setAsideWhenOvertaken(slate) {
       for (const id of data.did.added ?? []) known.delete(id)
       const { since, had } = knownNow(slate)
       for (const [id, one] of Object.entries(saw)) known.set(id, { saw: one, since, had })
-      if (Object.keys(saw).length) data = { ...data, saw }
+      if (Object.keys(saw).length) data = { ...data, saw, sawAt: { since, had } }
       // (and so does what it changes)
       const undoneOf = data.undone ? null : slate.tookBack?.(stepsOf(data.did, engine.undoRedo?.live?.[0], JSON.parse(data.snapshot)).filter(([id, path]) => !['*', path].some((one) => during.get(engine)?.has(`${id} ${one}`))), since, (slate.collab ?? engine.collab)?.synced === false, had)
       if (undoneOf?.length) data = { ...data, undone: undoneOf }
@@ -534,8 +539,9 @@ export function setAsideWhenOvertaken(slate) {
     const by = (id, path) => has.note(id, path)?.[1]
     const kept = exportForSave(slate).nodes.filter(({ options: { id } }) => !there.has(id) && Object.hasOwn(saw, id))
       .filter((note) => changedFrom(note, saw[note.options.id], (path) => ![undefined, made.clientID].includes(by(note.options.id, path))))
-    if (!kept.length) return pkg
     const ids = new Set(kept.map((note) => note.options.id))
+    for (const [id, one] of Object.entries(saw)) if (!there.has(id) && !ids.has(id) && made.data.sawAt) passedOn(engine).set(id, { saw: one, ...made.data.sawAt, at: made.timestamp })
+    if (!kept.length) return pkg
     kept.forEach((note, i) => { kept[i] = withoutLinesTo(note, (id) => !there.has(id) && !ids.has(id)) })
     const own = kept.filter((note) => Object.keys(saw[note.options.id]).some((path) => by(note.options.id, path) === page && changedFrom(note, { [path]: saw[note.options.id][path] })))
     if (own.length) setTimeout(async () => { await engine.whenBuilt?.(); if (!takenDown(slate)) exportForSave(slate).nodes.filter((note) => own.some((one) => one.options.id === note.options.id)).forEach((note) => { saysAgain(slate, note, made.timestamp); slate.gaveBack?.(note.options.id) }) }, 0)
@@ -547,6 +553,9 @@ export function setAsideWhenOvertaken(slate) {
     pkg.data = data // eslint-disable-line no-param-reassign
     return pkg
   }
+  // (it was back, and somebody deletes it: that goes as any deletion does)
+  const deletes = invoker.onNodeDeleted
+  if (deletes) invoker.onNodeDeleted = (pkg) => { notesNamed(pkg?.data).forEach((id) => { if (engine.nodes.one(id)) passedOn(engine).delete(id) }); return deletes.call(invoker, pkg) }
   const adds = invoker.onNodeAdded
   if (adds) invoker.onNodeAdded = (pkg) => {
     const known = undone.get(engine)
@@ -555,6 +564,7 @@ export function setAsideWhenOvertaken(slate) {
     const drawnNow = adds.call(invoker, pkg)
     if (pkg?.data?.kept) lacked.forEach(({ id }) => layAbout(slate, id, pkg.timestamp))
     if (back?.length) { back.forEach(({ id }) => known.delete(id)); undoLeft(slate) }
+    lacked.forEach(({ id }) => passedOn(engine).delete(id))
     return drawnNow
   }
   invoker.onSlateReplaced = (given) => {
@@ -766,8 +776,10 @@ function pagePatch(slate, exportedSlate, trading = new Set()) {
   // (and what their undo took back only where nobody else has saved the same since: own-words.mjs withUndone)
   const asks = slate.withUndone?.(own, theirs) ?? { ...own, where: theirs }
   const mine = [...asks.where ?? [], ...ownWhere(asks, before, sent, asks.where)]
-  // (and a note their undo takes away only as they saw it: undone-notes.mjs)
-  const where = [...mine, ...undoneWhere(own, undone.get(slate.v2 ?? slate), mine)]
+  // (and a note their undo takes away only as they saw it: undone-notes.mjs. One a teammate's took, as they did; one that is back is no longer)
+  const others = passedOn(slate.v2 ?? slate)
+  exportedSlate.nodes.forEach(({ options: { id } }) => others.delete(id))
+  const where = [...mine, ...undoneWhere(own, new Map([...others, ...undone.get(slate.v2 ?? slate) ?? []]), mine)]
   return where.length ? { ...asks, where } : own
 }
 /** What this page's own person changed and the server does not have, as a patch, or null. */
@@ -1126,7 +1138,7 @@ const send = async (options) => {
       if (slate.saveBase && !slate.saveBase.notes.has(id)) { slate.saveBase.notes.set(id, propertiesOf(note)); slate.saveBase.order.push(id) }
       const deleted = known?.has(id) ? null : slate.stayedHere?.(id)
       if (deleted) deletedOne = true
-      times.set(id, deleted?.at ?? known?.get(id)?.at)
+      times.set(id, deleted?.at ?? (known?.get(id) ?? passedOn(slate.v2 ?? slate).get(id))?.at)
     }
     if (kept.length) {
       bringBack(slate, kept, (id) => times.get(id)).then(() => { if (deletedOne) undoLeft(slate, STAYED_SENTENCE) }).catch((error) => console.warn('A note a teammate had changed was not drawn again.', error?.message ?? error)) // eslint-disable-line no-console

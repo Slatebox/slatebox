@@ -20,6 +20,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A note a teammate has just written in stays when you take your drawing back,** on a slow connection too. It could stay on everyone's screen and be gone after a reload.
+
 ## [2.93.0] - 2026-12-30
 
 ### Highlights
