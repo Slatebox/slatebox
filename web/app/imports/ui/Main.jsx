@@ -3,7 +3,6 @@
 /* eslint-disable no-nested-ternary */
 import React, { Suspense, useEffect, useState } from 'react'
 import { afterReloadShown, answerShownFor, takeAfterReloadMessage } from './common/after-reload-message.mjs'
-import { followBegun, takeDeleteOutcome } from './components/teams/delete-outcome.mjs'
 import { Meteor } from 'meteor/meteor'
 import { Accounts } from 'meteor/accounts-base'
 import { useTracker } from 'meteor/react-meteor-data'
@@ -155,6 +154,11 @@ const HeaderTeamSwitcherChunk = lazy(() => import('./components/teams/TeamSwitch
 HeaderTeamSwitcherChunk.what = 'Your team'
 const HeaderTeamSwitcher = (props) => <Suspense fallback={<Typography noWrap sx={props.sx}>{props.name}</Typography>}><HeaderTeamSwitcherChunk {...props} /></Suspense>
 
+// A team deletion this tab has a note of, or one that was begun, is followed by code of its own (teams/delete-outcome.mjs): almost no page
+// has either. Where it does not load, the note stays, and the next page says how it went.
+const teamDeletion = () => import('./components/teams/delete-outcome.mjs')
+const deletionNoted = () => { try { return Boolean(window.sessionStorage.getItem('slatebox.deletingTeam')) } catch { return false } }
+
 const shrunkDrawerWidth = '50px !important'
 // The side menu's width, open.
 const SIDE_MENU_WIDTH = 205
@@ -182,10 +186,11 @@ export default function Main() {
   // a team deletion whose answer its page could not hear: signed in as the person who deleted it, what is true (components/teams/delete-outcome.mjs)
   // (a page that has just loaded knows from the tab who it is before the server does: asked then, the server knows nobody)
   const signedInId = useTracker(() => (Meteor.loggingIn() ? null : Meteor.userId()))
-  const followDeletion = () => {
+  const followDeletion = async () => {
+    const { takeDeleteOutcome } = await teamDeletion()
     // (stay: it is true until the words that end it take its place, so neither time nor a click takes it away)
     let deletingWords = ''
-    takeDeleteOutcome({
+    return takeDeleteOutcome({
       storage: window.sessionStorage,
       signedInAs: () => Meteor.userId(),
       mine: () => Meteor.callAsync(CONSTANTS.methods.teams.mine),
@@ -200,11 +205,11 @@ export default function Main() {
       if (!said && deletingWords) setGlobalMessage((now) => (now?.text === deletingWords ? { ...now, visible: false } : now))
     })
   }
-  useEffect(() => { if (signedInId) followDeletion() }, [signedInId])
+  useEffect(() => { if (signedInId && deletionNoted()) followDeletion().catch(() => {}) }, [signedInId])
   // their own team's deletion was begun and the team is still there: followed too, and said when it was not finished
   const begunTeam = useTracker(() => (signedInId && Organizations.findOne({ _id: Meteor.user()?.orgId, deletionBegunAt: { $exists: true } })?._id) || null, [signedInId])
   useEffect(() => {
-    if (begunTeam && followBegun(window.sessionStorage, { user: Meteor.user(), team: Organizations.findOne({ _id: begunTeam }) })) followDeletion()
+    if (begunTeam) teamDeletion().then(({ followBegun }) => followBegun(window.sessionStorage, { user: Meteor.user(), team: Organizations.findOne({ _id: begunTeam }) }) && followDeletion()).catch(() => {})
   }, [begunTeam])
   // a session a deleted team's sign-on ended (another tab, a phone): why, and how to sign in, not a bare sign-out
   useEffect(() => {

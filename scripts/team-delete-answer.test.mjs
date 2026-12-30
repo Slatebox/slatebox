@@ -399,6 +399,36 @@ test('for as long as the server says that it is deleting, so does the page, howe
   assert.equal(stopped.asked, 100 + ASK_WITHIN_MS / ASK_EVERY_MS, 'a minute after it last said so')
 })
 
+test('a page loads what follows a deletion only when its tab has a note of one, or the team\'s was begun; the note stays when it does not load', async () => {
+  const main = read('imports/ui/Main.jsx')
+  assert.doesNotMatch(main, /^import .*delete-outcome/m)
+  const line = (start) => main.split('\n').find((one) => one.startsWith(start)) ?? assert.fail(start)
+  // the page's own lines, with its effects and its imports in the test's hands
+  const page = (storage, { signedInId = 'mia', begunTeam = null, team, fails = false } = {}) => {
+    const done = [], effects = []
+    const outcome = { followBegun: (kept, about) => { done.push(['begun', about]); return about.team === team }, takeDeleteOutcome: async () => { done.push('followed') } }
+    new Function('window', 'useEffect', 'load', 'Meteor', 'Organizations', 'signedInId', 'begunTeam', 'followed', [ // eslint-disable-line no-new-func
+      line('const teamDeletion = ').replace(/import\('[^']*'\)/, 'load()'), line('const deletionNoted = '),
+      'const followDeletion = async () => { const { takeDeleteOutcome } = await teamDeletion(); return takeDeleteOutcome() }',
+      line('  useEffect(() => { if (signedInId && deletionNoted())'), `useEffect(() => { ${line('    if (begunTeam) teamDeletion()')} }, [])`].join('\n'))(
+      { sessionStorage: storage }, (effect) => effects.push(effect), async () => { done.push('loaded'); if (fails) throw new Error('offline'); return outcome },
+      { user: () => 'the person' }, { findOne: () => team }, signedInId, begunTeam)
+    effects.forEach((effect) => effect())
+    return new Promise((go) => { setTimeout(() => go(done), 5) })
+  }
+  const noted = memory(), team = { _id: 'O1' }
+  markDeleting(noted, { orgId: 'O1', name: 'Printers Guild', userId: 'mia' })
+  assert.deepEqual(await page(memory()), [], 'nothing to follow: nothing is loaded')
+  assert.deepEqual(await page(noted), ['loaded', 'followed'])
+  assert.deepEqual(await page(noted, { signedInId: null }), [], 'nobody is signed in yet')
+  assert.deepEqual(await page(memory(), { begunTeam: 'O1', team }), ['loaded', ['begun', { user: 'the person', team }], 'loaded', 'followed'])
+  assert.deepEqual(await page({ getItem: () => { throw new Error('private mode') } }), [])
+  assert.deepEqual(await page(noted, { fails: true }), ['loaded'])
+  assert.ok(deletingTeam(noted), 'the next page says how it went')
+  forgetDeleting(noted)
+  assert.deepEqual(await page(noted), [])
+})
+
 test('"Deleting" stays on the page until other words take its place, and goes when there are none', () => {
   const main = read('imports/ui/Main.jsx')
   assert.match(main, /deleting: \(words\) => \{ deletingWords = words; setGlobalMessage\(\{ visible: true, isSnackBar: true, text: words, severity: 'info', stay: true \}\) \},/)

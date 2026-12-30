@@ -547,6 +547,8 @@ test("the first load carries no single sign-on form, text field, tabs, account p
   assert.match(main, /^const ConnectAgentSheetChunk = lazy\(\(\) => import\('\.\/components\/ConnectAgentSheet'\)\)$/m);
   assert.match(main, /const \[opened, setOpened\] = useAtom\(connectAgentOpen\)[\s\S]*?return wanted \|\| opened \? <Suspense fallback=\{null\}><ConnectAgentSheetChunk again=\{Boolean\(opened\)\} onClose=\{\(\) => setOpened\(false\)\} \/><\/Suspense> : null/, "the sheet mounts once opened, and stays for its closing");
   assert.doesNotMatch(main, /^import ConnectAgentSheet/m);
+  // what follows a deleted team is for the few pages that have one to follow (2026-12-30: 1 KB gzip in every page's first load)
+  assert.ok(!shell.files.has(join(app, "imports/ui/components/teams/delete-outcome.mjs")), "a deleted team's outcome loads where there is one");
   assert.match(read("imports/ui/common/AccountLayout.jsx"), /^export \{ COLUMN_WIDTH, MONO, SECTION_HEADING, SPACE, sectionHeading, space \} from '\.\/account-space\.mjs'$/m);
   assert.match(read("imports/api/common/connect-agent-sheet.mjs"), /^export \{ CONNECT_AGENT_WORDS \}$/m);
   assert.match(read("imports/api/common/feedback.mjs"), /^export \{ FEEDBACK_WORDS \} from '\.\/feedback-words\.mjs'$/m);
