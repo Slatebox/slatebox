@@ -94,6 +94,16 @@ async function verifiedDomain(id, teamName) {
 }
 
 /**
+ * No copy of Keycloak's database lies where a backup or a restore puts one on its way (lib/keycloak-backup.mjs): as a file
+ * in /data/tmp, or in the slatebox database. Asked of a running container: ok() and database() throw when it can't answer.
+ */
+async function noKeycloakCopy(id) {
+  assert.equal((await ok(['exec', id, 'ls', '-A', '/data/tmp'])).trim(), '', 'no file is left in /data/tmp')
+  const kept = await database(id, `return [await db.collection('selfhost_keycloak.files').countDocuments({}), await db.collection('selfhost_keycloak.chunks').countDocuments({})]`)
+  assert.deepEqual(JSON.parse(kept), [0, 0], 'no copy is left in the database (files, pieces)')
+}
+
+/**
  * An action for the team, asked as the app's own pages ask it: the team the page shows goes beside the input (web/app/
  * imports/ui/common/page-team.js), and the server refuses one that names none. A refusal is told in its own words.
  */
@@ -483,10 +493,10 @@ test('a backup carries Keycloak: restored into a new installation, the same peop
   // SCIM answers at the new address: the company's provider can still remove people.
   const scim = await scimClient(fresh, fresh.id)
   assert.ok((await scim('GET', '/Users?filter=' + encodeURIComponent('userName eq "bo@example.test"'))).totalResults >= 1)
+  // The copy of Keycloak's database that travelled in the archive is left neither here nor where the backup was made.
+  await noKeycloakCopy(fresh.id)
+  await noKeycloakCopy(box.id)
   await remove(fresh.id)
-  // The copy of Keycloak's database that travelled in the archive is not left in the restored data.
-  const leftover = await docker(['exec', fresh.id, 'sh', '-c', 'ls /data/tmp'])
-  assert.equal(leftover.stdout.trim(), '')
 })
 
 test('a new address keeps SCIM working; with SLATEBOX_SSO_ADMIN=closed the admin console is not on the published port', async () => {
