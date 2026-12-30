@@ -8,7 +8,8 @@ import difference from 'lodash.difference'
 import prepAISlate from './prepAISlate'
 import CONSTANTS from './constants'
 import { NOTE_FONT } from './note-look.mjs'
-import { firstNoteWords, noteLook, titleStands } from './first-note-words.mjs'
+import { firstNoteWords, noteLook, STEPS_LEAD, titleStands } from './first-note-words.mjs'
+import { givesPlaces } from './drawn-layout.mjs'
 import defaultShapes from '../../ui/components/node/defaultShapes'
 import pathAtOrigin from '../../ui/components/node/pathAtOrigin'
 import parseTemplateIntoCategories from './parseTemplateIntoCategories'
@@ -298,6 +299,8 @@ export default async function initAIConversation({
   let entireAIContext = null
   if (!aid && slate) {
     if (!aiDecision.isVision) {
+      // (a template's notes go into its columns)
+      if (intention._id !== 'adhoc' && !givesPlaces(aiDecision) && !Object.keys(templateCategories ?? {}).length) aiPrompts.push(STEPS_LEAD)
       switch (intention.gather.onComplete) {
         case 'populateCenterNode': {
           // if node is deleted? need to create

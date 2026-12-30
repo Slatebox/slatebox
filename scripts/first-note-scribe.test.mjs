@@ -102,7 +102,7 @@ test('a page made on an empty slate is called by its headline: its largest words
 })
 
 test('the agent is told of the title that stands already, so it makes no second one; of somebody\'s own note it is told nothing', async () => {
-  const { titleStands } = await import('../web/app/imports/api/common/first-note-words.mjs')
+  const { STEPS_LEAD, titleStands } = await import('../web/app/imports/api/common/first-note-words.mjs')
   const draw = async (allNodes, begun) => {
     asked.length = 0
     const slate = { shareId: 's1', options: {}, nodes: { allNodes, add: (note) => allNodes.push(note) }, collab: { exe() {} } }
@@ -112,11 +112,12 @@ test('the agent is told of the title that stands already, so it makes no second 
     return asked[0][0].prompt
   }
   const told = await draw([], {})
-  assert.equal(told.at(-1), titleStands('Order "Pack" Ship'))
-  assert.match(told.at(-1), /title "Order \\"Pack\\" Ship" already stands .* its id is "main"/)
-  assert.equal(told.length, 2, 'beside the request, which is what it was')
+  // (and of steps, as every drawing laid out as a tree)
+  assert.deepEqual(told.slice(1), [STEPS_LEAD, titleStands('Order "Pack" Ship')])
+  assert.match(told[2], /title "Order \\"Pack\\" Ship" already stands .* its id is "main"/)
+  assert.equal(told.length, 3, 'beside the request, which is what it was')
   const theirs = await draw([{ options: { id: 'mine', text: 'My own words', backgroundColor: '#fff' } }], { overNotes: true })
-  assert.equal(theirs.length, 1)
+  assert.deepEqual(theirs.slice(1), [STEPS_LEAD])
   assert.equal(titleStands(' \n'), '')
   assert.match(titleStands('Order\nPack'), /"Order Pack"/)
 })

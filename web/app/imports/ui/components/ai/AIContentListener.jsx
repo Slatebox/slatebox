@@ -104,7 +104,7 @@ export default function AIContentListener({
     try {
       await allFitted()
       const notes = boxesOf(slate)
-      const operations = drawn.current.operations(currentAIContext, notes, layout)
+      const operations = drawn.current.operations(currentAIContext, notes, layout, summarizeSlate(slate).connections)
       // (a plan holds at most 50 operations)
       for (let i = 0; i < operations.length; i += 50) {
         await executeSlateOperations({

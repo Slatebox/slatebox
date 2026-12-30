@@ -3,6 +3,7 @@
 // Other kinds are a connected tree and laid out as one, until somebody moves a note of it. Only what the agent drew on this
 // page is ever moved, never a person's own note.
 import { isPlace } from './drawn-place.mjs'
+import { treeOperations, treePlaces } from './drawn-tree.mjs'
 
 const GAP = 48
 const inReach = (height) => Math.min(5000, Math.max(20, height)) // the heights the engine takes
@@ -58,7 +59,8 @@ function makeRoom(notes, short, isOurs) {
  * (fitted: the heights the engine gave the note itself, for its words).
  *   add(note, context)              one arrived; answers the note to draw (a change that moves nothing comes without a place)
  *   needs(id, height)               its words need that much, more than was planned
- *   operations(context, notes, how) what lays the drawing out now, none when everything stays (how: the engine's layout)
+ *   operations(context, notes, how, lines) what lays the drawing out now, none when everything stays (how: the engine's layout;
+ *                                   lines: the slate's connections, which note hangs on which)
  *   settled(notes, after)           those operations are done: the notes they saw, and where all notes are now
  */
 export function drawnNotes() {
@@ -127,7 +129,7 @@ export function drawnNotes() {
 
     needs(id, height) { if (height) short.set(id, height) },
 
-    operations(context, notes, how = 'tree') {
+    operations(context, notes, how = 'tree', lines = []) {
       // (an older way to start a slate, which draws all of it)
       if (!context?.isConversation) return [{ kind: 'arrange_nodes', target: { all: true }, layout: how }]
       const idsOf = (wanted) => notes.filter(wanted).map((note) => note.id)
@@ -144,7 +146,13 @@ export function drawnNotes() {
         if (moved.size) return news.length ? below(news, notes.filter((note) => !news.includes(note.id))) : []
         const ids = idsOf((note) => isFresh(note.id) || laid.has(note.id) || (!laid.size && note.id === context.mainNodeId))
         moving = ids
-        return ids.length ? tree(ids, how) : []
+        if (!ids.length) return []
+        // (the engine's tree, unless it would be far wider than a screen: drawn-tree.mjs)
+        const ours = new Set(ids), placed = how === 'tree' && treePlaces(notes.filter((note) => ours.has(note.id)), lines, context.mainNodeId)
+        if (placed) return treeOperations(placed, lines)
+        // (lines pinned while it was wide follow their notes again)
+        const pinned = lines.filter((line) => ours.has(line.from) && ours.has(line.to) && line.fromEnd === 'pinned').map((line) => line.id)
+        return [...tree(ids, how), ...(pinned.length ? [{ kind: 'update_connections', connectionIds: pinned, changes: { ends: 'follow' } }] : [])]
       }
 
       room = room.filter((strip) => notes.some((note) => strip.of.has(note.id)))
