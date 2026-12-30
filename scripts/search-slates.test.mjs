@@ -1,5 +1,5 @@
 import './pay-sheet-render-hooks.mjs'
-import test, { after, afterEach } from 'node:test'
+import test, { after, afterEach, beforeEach, mock } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -25,7 +25,9 @@ let root = null
 let asked = []
 let here = []
 const draw = () => act(async () => { asked = []; here = []; root = createRoot(document.getElementById('root')); root.render(React.createElement(SearchSlates, { onSearch: (w) => asked.push(w), onHere: (w) => here.push(w), after: 150 })) })
-afterEach(() => act(async () => root.unmount()))
+// the field's pause runs on a clock of the test's own: it is over when the test says so, however busy the machine is
+beforeEach(() => mock.timers.enable({ apis: ['setTimeout'] }))
+afterEach(async () => { await act(async () => root.unmount()); mock.timers.reset() })
 after(() => dom.window.close())
 const field = () => document.querySelector('input')
 const type = (value) => act(async () => {
@@ -33,14 +35,16 @@ const type = (value) => act(async () => {
   field().dispatchEvent(new dom.window.Event('input', { bubbles: true }))
 })
 const key = (name) => act(async () => { field().dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true })) })
-const wait = (ms = 230) => act(() => new Promise((r) => setTimeout(r, ms)))
+const wait = (ms = 230) => act(async () => mock.timers.tick(ms))
 
 test('it searches as the person types, once they pause', async () => {
   await draw()
   assert.equal(field().getAttribute('aria-label'), 'Search slates')
   await type('lau'); await type('laun')
   assert.deepEqual(asked, [], 'not on every letter')
-  await wait()
+  await wait(149)
+  assert.deepEqual(asked, [], 'not before the pause is over')
+  await wait(1)
   assert.deepEqual(asked, ['laun'])
 })
 

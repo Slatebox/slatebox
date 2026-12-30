@@ -378,23 +378,34 @@ test('how often, with fonts: notes fitted again once their web font loads join t
   assert.equal(t.pending(), 0)
 })
 
-test('fontsSettled: waits for every face still loading and the frames after; never past its cap', async () => {
+test('fontsSettled: waits for every face still loading and the frames after; never past its cap', async (t) => {
+  // on a clock of its own: its pause and its cap are over when the test says so, however busy the machine is
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const after = async (ms) => { t.mock.timers.tick(ms); for (let i = 0; i < 20; i += 1) await new Promise((resolve) => setImmediate(resolve)) }
   const order = []
   let finish
   const fonts = { status: 'loading', ready: new Promise((resolve) => { finish = resolve }) }
   const frame = (fn) => setImmediate(() => { order.push('frame'); fn() })
-  const done = fontsSettled({ doc: { fonts }, frame, pauseMs: 1 }).then(() => order.push('settled'))
-  await new Promise((resolve) => setTimeout(resolve, 20))
+  const done = fontsSettled({ doc: { fonts }, frame, pauseMs: 20, capMs: 1000 }).then(() => order.push('settled'))
+  await after(900)
   assert.deepEqual(order, ['frame'], 'still loading: it waits')
   fonts.status = 'loaded'
   finish()
+  await after(0)
+  assert.deepEqual(order, ['frame', 'frame', 'frame'])
+  await after(19)
+  assert.equal(order.at(-1), 'frame', 'the short pause')
+  await after(1)
   await done
   assert.deepEqual(order, ['frame', 'frame', 'frame', 'settled'])
   // a face that never finishes: the cap
   const stuck = { status: 'loading', ready: new Promise(() => {}) }
-  const started = Date.now()
-  await fontsSettled({ doc: { fonts: stuck }, frame: (fn) => setImmediate(fn), capMs: 30 })
-  assert.ok(Date.now() - started < 1000)
+  let capped = false
+  fontsSettled({ doc: { fonts: stuck }, frame: (fn) => setImmediate(fn), capMs: 30 }).then(() => { capped = true })
+  await after(29)
+  assert.equal(capped, false)
+  await after(1)
+  assert.equal(capped, true)
   // no fonts at all (a test page, an old browser): at once
   await fontsSettled({ doc: {} })
 })

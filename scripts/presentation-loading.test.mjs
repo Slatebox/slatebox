@@ -44,22 +44,28 @@ const watched = () => {
   return { run, seen }
 }
 
-test('planning stops at the time limit: the local plan is kept and the meter gives the plan back', async () => {
+test('planning stops at the time limit: the local plan is kept and the meter gives the plan back', async (t) => {
+  // on a clock of its own: the limit is reached when the test says so, however busy the machine is
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_700_000_000_000 })
+  const after = async (ms) => { t.mock.timers.tick(ms); for (let i = 0; i < 20; i += 1) await new Promise((resolve) => setImmediate(resolve)) }
   assert.ok(PLAN_TIME_LIMIT_MS <= 33_000)
   const { run, seen } = watched()
   let asked = null
   const started = Date.now()
-  const out = await planWithAI({
+  const planned = planWithAI({
     run, layout: threeClusters(), name: 'Slow', timeLimitMs: 80,
     request: (options) => { asked = options; return new Promise(() => {}) },
   })
-  const took = Date.now() - started
-  assert.ok(took < 1000, `took ${took} ms`)
+  await after(79)
+  assert.deepEqual(seen, [], 'not before its limit')
+  await after(1)
+  assert.deepEqual(seen, ['given back'], 'and not after it')
+  const out = await planned
   assert.equal(out.automatic, true)
   assert.equal(out.reason, PLAN_TOO_SLOW)
   assert.deepEqual(seen, ['given back'])
   // The request was told when to stop trying (its attempts and retries end there too).
-  assert.ok(asked.deadline > started && asked.deadline <= started + 80 + 50)
+  assert.equal(asked.deadline, started + 80)
   // What the person keeps: the grouped local plan of the whole slate.
   assert.deepEqual(out.plan.viewpoints.map((viewpoint) => sorted(viewpoint.nodeIds)), buildFallbackPresentation(threeClusters(), 'Slow').viewpoints.map((viewpoint) => sorted(viewpoint.nodeIds)))
   // An answer in time is kept and counted.

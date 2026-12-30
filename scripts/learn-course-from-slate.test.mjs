@@ -435,6 +435,8 @@ test('a note link opens the slate at that note: selected, the camera flies to it
   assert.match(canvas, /focusNote\(slate\.current\?\.v2, askedNote, \{ reduced: reducedMotion\(\), pulse: \(noteId\) => pulseNote\(canvas, noteId\) \}\)/)
 })
 
+// this thread's own work in ms: what a server's other requests wait for, and no time a busy machine gives to other programs
+const ownWork = () => { const { user, system } = process.threadCpuUsage(); return (user + system) / 1000 }
 test('a large slate is read as a course source within its time', () => {
   // Frames, notes inside them, groups and lines, in a grid and in one column (every note's center on one line).
   for (const column of [false, true]) {
@@ -447,39 +449,41 @@ test('a large slate is read as a course source within its time', () => {
         relationships: { associations: [{ parentId: `n${i}`, childId: `n${(i * 7919) % 20_000}`, label: '' }] },
       }
     })
-    const started = performance.now()
+    const started = ownWork()
     const source = slateCourseSource({ slate: { shareId: 'big', title: 'Big', nodes }, origin: ORIGIN })
-    const took = performance.now() - started
+    const took = ownWork() - started
     assert.equal(source.ok, true)
     assert.equal(source.notes.length, 240)
     assert.ok(took < 1500, `${column ? 'a column' : 'a grid'} of 20,000 notes took ${Math.round(took)} ms`)
   }
 })
 
-test('a slate past the course source limit is answered in plain words first; drill targets stop at their 16', async () => {
+test('a slate past the course source limit is answered in plain words first; drill targets stop at their 16', async (t) => {
+  // (nothing here waits: a pause would never end on this clock)
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] })
   const many = (n, link = (i) => i % 3 === 0 && `${ORIGIN}/canvas/C${i}`) => Array.from({ length: n }, (_, i) => ({
     options: { id: `n${i}`, text: `Note number ${i} says something useful about the system`, xPos: (i % 140) * 130, yPos: Math.floor(i / 140) * 90, width: 120, height: 60, ...(link(i) && { link: link(i) }) },
     relationships: { associations: [{ parentId: `n${i}`, childId: `n${(i * 7) % n}` }] },
   }))
   // 20,000 notes: read whole
   const w = slateWorld({ nodes: many(20_000) })
-  let started = performance.now()
+  let started = ownWork()
   const made = await w.builder.fromSlate(ada, { shareId: ARCH_SHARE_ID })
   assert.equal(made.stage, 'interview')
-  assert.ok(performance.now() - started < 1500, `20,000 notes took ${Math.round(performance.now() - started)} ms`)
+  assert.ok(ownWork() - started < 1500, `20,000 notes took ${Math.round(ownWork() - started)} ms`)
   // one more: the plain answer, and no linked slate is asked for
   const past = slateWorld({ nodes: many(20_001) })
-  started = performance.now()
+  started = ownWork()
   await assert.rejects(past.builder.fromSlate(ada, { shareId: ARCH_SHARE_ID }), (e) => e.status === 422 && e.details?.reason === 'too_many_notes' && e.message === TOO_MANY_FOR_A_COURSE)
-  assert.ok(performance.now() - started < 300)
+  assert.ok(ownWork() - started < 300)
   assert.deepEqual(past.reads, [ARCH_SHARE_ID])
   assert.equal((await past.store.find({}).toArray()).length, 0)
   assert.deepEqual(slateCourseSource({ slate: { shareId: 'big', title: 'Big', nodes: many(20_001) }, origin: ORIGIN }), { ok: false, reason: 'too_many_notes' })
   assert.match(TOO_MANY_FOR_A_COURSE, /^This slate has more than 20,000 notes, too many to make a course from\./)
   // drill targets: the first 16 different ones, found without walking the rest
   const targets = many(20_000, (i) => `${ORIGIN}/canvas/C${i}`)
-  started = performance.now()
+  started = ownWork()
   assert.deepEqual(drillTargets({ nodes: targets, origin: ORIGIN }), Array.from({ length: 16 }, (_, i) => `C${i}`))
-  assert.ok(performance.now() - started < 50)
+  assert.ok(ownWork() - started < 50)
   assert.deepEqual(drillTargets({ nodes: many(20_001), origin: ORIGIN }), [])
 })

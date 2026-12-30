@@ -423,6 +423,8 @@ test('of two notes with one id, neither one\'s words open the other\'s address',
   assert.ok(there.includes('Seen'))
   assert.deepEqual(links, [])
 })
+// this thread's own work in ms: what a server's other requests wait for, and no time a busy machine gives to other programs
+const ownWork = () => { const { user, system } = process.threadCpuUsage(); return (user + system) / 1000 }
 test('which words lie over others is found in short steps, however many lie on one place', () => {
   const words = (id, x, y, count, angle = 0, size = 14) => {
     const turn = (angle * Math.PI) / 180, cos = Math.cos(turn), sin = Math.sin(turn), at = (u, v) => ({ x: x + u * cos - v * sin, y: y + u * sin + v * cos })
@@ -451,9 +453,9 @@ test('which words lie over others is found in short steps, however many lie on o
   // (one with every other: half a minute on one place)
   const heap = Array.from({ length: 1000 }, (_, i) => words(i, i % 7, i % 5, 12, i % 3 ? 0 : i)), long = [words('a', 0, 0, 9000), words('b', 3, 4, 9000)], far = [words('a', 1e20, 0, 3), words('b', 1e20, 0, 3)]
   for (const notes of [heap, long, far]) for (const work of [crowdedSteps, turnSteps]) {
-    const start = performance.now(), steps = work(notes)
+    const start = ownWork(), steps = work(notes)
     let longest = 0, last = start, one
-    do { one = steps.next(); const now = performance.now(); longest = Math.max(longest, now - last); last = now } while (!one.done)
+    do { one = steps.next(); const now = ownWork(); longest = Math.max(longest, now - last); last = now } while (!one.done)
     assert.ok(last - start < 2000 && longest < 50, `${work.name}: ${Math.round(last - start)} ms, ${Math.round(longest)} at a stretch`)
     if (work === crowdedSteps && notes !== far) assert.equal(one.value.size, notes.reduce((sum, { lines }) => sum + lines.flat().length, 0))
   }
