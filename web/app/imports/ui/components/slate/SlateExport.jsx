@@ -38,6 +38,7 @@ import { fontsLateWords, lettersIn } from '../../common/slateLetters.mjs'
 import { ONLY_HIDDEN, hiddenWords, shownOf, withoutHidden } from '../../common/hiddenNotes.mjs'
 import { notesForFile } from '../../common/everyNote.mjs'
 import { contentBounds, deckPdfBytes, deckPptxBytes, drawableScale, drawnDataUrl, PNG_MAIL_BYTES, presentationSteps, saveFile, slatePdfBytes, smallerPngWords } from './slatePdf'
+import { stageCopy } from '../presentations/stageCopy.mjs'
 import { copyTextLater } from '../../common/copyTextLater.mjs'
 import { slateToDiagram } from '../../../api/common/diagram-export/index.mjs'
 import { PPTX_MIME } from '../../../api/common/export-pptx.mjs'
@@ -129,7 +130,8 @@ export default function SlateExport({ onExport, slate: canvasSlate, editable = t
     return typeof json === 'string' ? JSON.parse(json) : json ?? null
   }
   const fileName = (ext, suffix) => exportFileName(slate?.options?.name, slate?.shareId, ext, suffix)
-  const stepsNow = () => presentationSteps({ shareId: slate?.shareId, slateJSON: slateJSONOf(engine()), call: (...args) => Meteor.callAsync(...args) })
+  // The slate as Present plays it, a board's own notes with it: the saved one leaves those out, and its steps would show nothing.
+  const stepsNow = () => presentationSteps({ shareId: slate?.shareId, slateJSON: stageCopy(engine()), call: (...args) => Meteor.callAsync(...args) })
 
   useEffect(() => {
     let live = true
@@ -283,7 +285,7 @@ export default function SlateExport({ onExport, slate: canvasSlate, editable = t
     setBusy(true)
     try {
       const { openVideo } = await import('../presentations/video/open.jsx')
-      if (openVideo({ shareId: slate?.shareId, title: slate?.options?.name || 'Presentation', slateJSON: JSON.stringify(withoutHidden(slateJSONOf(engine()), engine())) })) setSlateOutput(null)
+      if (openVideo({ shareId: slate?.shareId, title: slate?.options?.name || 'Presentation', slateJSON: stageCopy(engine()) })) setSlateOutput(null)
       else msg('A video is being made. The next one can start when it is ready.')
     } catch {
       msg('The video maker could not be loaded. Check your connection, and try again.')

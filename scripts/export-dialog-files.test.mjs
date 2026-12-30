@@ -6,9 +6,13 @@
 import './pay-sheet-render-hooks.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createRequire } from 'node:module'
+import { createRequire, registerHooks } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import { none } from './dom-assert.mjs'
+import { playableDeck } from '../web/app/imports/ui/components/presentations/presentationBake.mjs'
+
+// Make a video's own dialog (presentation-video-page.test.mjs opens it): here it only keeps what it was given.
+registerHooks({ resolve: (what, context, next) => (what.endsWith('/video/open.jsx') ? { url: 'data:text/javascript,export const openVideo = (given) => { globalThis.videoGiven = given; return true }', format: 'module', shortCircuit: true } : next(what, context)) })
 
 const appRequire = createRequire(new URL('../web/app/package.json', import.meta.url))
 const sharp = appRequire('sharp')
@@ -41,6 +45,7 @@ const { createRoot } = await import('app:react-dom/client')
 const { getDefaultStore } = await import('app:jotai')
 const { currentSlate, globalMessage } = await import('../web/app/imports/ui/jotai/atoms.js')
 const { default: SlateExport } = await import('../web/app/imports/ui/components/slate/SlateExport.jsx')
+const { default: VideoCard } = await import('../web/app/imports/ui/components/chat-cards/VideoCard.jsx')
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
 const settle = async () => { for (let i = 0; i < 12; i += 1) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 5)) }) }
@@ -168,5 +173,53 @@ test('what a file changed is cleared as soon as another file is made', async () 
     await make(d)
     none(d.q('[data-export-made]'), name)
     await d.done()
+  }
+})
+
+// A board draws its notes from its own model, and the engine leaves them out of a slate it saves (isDerivedNode). A presentation
+// of such a slate is about those very notes, so Export and a video count them as Present does (stageCopy.mjs).
+function boardOf() {
+  const slate = slateOf([])
+  for (const [k, note] of slate.all.entries()) Object.assign(note.options, { xPos: 5000 + 200 * k, yPos: 5000, width: 160, height: 90, text: note.id })
+  slate.isDerivedNode = () => true
+  slate.exportJSON = function exportJSON(notes = this.nodes.allNodes) { return JSON.stringify({ options: { name: 'x' }, nodes: notes.filter((note) => !this.isDerivedNode(note)).map(({ options }) => ({ options, relationships: { associations: [] } })) }) }
+  return slate
+}
+const TALK = { _id: 'p', name: 'x', viewpoints: [{ nodeIds: ['a'], narrative: 'One' }, { nodeIds: ['b', 'c'], narrative: 'Two' }] }
+/** The steps a video has, of the slate it was given. */
+const stepsGiven = () => playableDeck({ viewpoints: TALK.viewpoints, slateJSON: globalThis.videoGiven?.slateJSON }).steps.map(({ box }) => Boolean(box))
+
+test('a board that has a presentation has its slides and its video in Export', async () => {
+  answers = { 'presentations.forPlayer': ({ asPublished }) => (asPublished ? { presentation: null } : { presentations: [structuredClone(TALK)] }) }
+  const board = boardOf(), d = await dialog(board)
+  assert.deepEqual(JSON.parse(board.exportJSON()).nodes, [], 'what is saved of it has no notes')
+  assert.doesNotMatch(d.about('video'), /Press Present/)
+  assert.doesNotMatch(d.about('pptx'), /Press Present/)
+  assert.equal(d.q('[data-export-video]').disabled, false)
+  globalThis.videoGiven = null
+  await click(d.q('[data-export-video]'))
+  assert.deepEqual(stepsGiven(), [true, true])
+  await d.done()
+})
+
+test('the Video card in the chat takes such a board as it stands', async () => {
+  const host = document.body.appendChild(document.createElement('div')), root = createRoot(host)
+  globalThis.videoGiven = null
+  win.slate = boardOf()
+  try {
+    await act(async () => { root.render(React.createElement(VideoCard, { shareId: 'shareX' })) })
+    await click(host.querySelector('[data-video-open]'))
+    assert.deepEqual(stepsGiven(), [true, true])
+    assert.equal(globalThis.videoGiven.title, 'x')
+  } finally { delete win.slate; await act(async () => root.unmount()); host.remove() }
+})
+
+test('the chat\'s PowerPoint and Save to find the presentation of such a board', async () => {
+  answers = { 'presentations.forPlayer': { presentations: [structuredClone(TALK)] } }
+  const { default: drawnDownload } = await import('../web/app/imports/ui/components/chat-cards/drawnDownload.js')
+  const { placeDrawer } = await import('../web/app/imports/ui/components/slate/placeDraw.js')
+  // (no page is painted here, so each may still end with an error of its own: never with this one)
+  for (const make of [() => drawnDownload({ format: 'pptx' }, { engine: boardOf(), shareId: 'shareX', name: 'x' }), () => placeDrawer({ slate: boardOf, shareId: 'shareX' })('slides')]) {
+    assert.doesNotMatch(await make().then(() => '', (error) => error.message), /no presentation yet/)
   }
 })

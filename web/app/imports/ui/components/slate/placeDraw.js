@@ -20,10 +20,6 @@ export function placeDrawer({ slate, shareId, title = 'Slate', pdf = {}, png = n
     const drawn = slate?.()
     return drawn?.v2 ?? drawn ?? null
   }
-  const json = (engine) => {
-    const out = engine?.exportJSON?.()
-    return typeof out === 'string' ? JSON.parse(out) : out ?? null
-  }
   return async (format) => {
     const engine = engineOf()
     if (!engine) throw new Error('The slate is not drawn yet.')
@@ -49,8 +45,8 @@ export function placeDrawer({ slate, shareId, title = 'Slate', pdf = {}, png = n
       return `data:application/pdf;base64,${btoa(text)}`
     }
     if (format === 'slides') {
-      const { deckSlideImages, presentationSteps } = await pdfMaker()
-      const steps = await presentationSteps({ shareId, slateJSON: json(engine), call: (...args) => Meteor.callAsync(...args) })
+      const [{ deckSlideImages, presentationSteps }, { stageCopy }] = await Promise.all([pdfMaker(), import('../presentations/stageCopy.mjs')])
+      const steps = await presentationSteps({ shareId, slateJSON: stageCopy(engine), call: (...args) => Meteor.callAsync(...args) })
       if (!steps.length) throw new Error('This slate has no presentation yet. Press Present to make one.')
       return deckSlideImages(engine, steps, { onMissing, onLate })
     }

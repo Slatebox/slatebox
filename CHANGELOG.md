@@ -204,6 +204,9 @@ shipped early. The next release is 2.0.0, which is above both lines.
   beside them.
 - **Steps lead from one to the next.** In a flow, each step hung on the title, side by side. Now each leads to the next, in rows, with its notes under it.
 - **The title stands once, by rule too.** A branch that only said the title again is left out, and what hung on it hangs on the title.
+- **A board with a presentation has its video and its slides in Export.** On a slate that is one board, such as a new workshop,
+  Export still said "Press Present to make slides too." after you had presented it. Now you can make the video there, save its
+  slides, and send them with Save to. Asking for a video or for PowerPoint slides in the chat works for it too.
 - When you start a slate with your own words, a website is read when you give its address or name it as one, such as "our company Hartwell".
 - A first request no longer ends on an empty slate when the kind of drawing planned for it can't be made. "Compare three apartments: rent, size, commute" now becomes a table to fill in.
 - "How our setup works: users, server, database" is drawn as a diagram with its parts joined, not as a board with the parts as tasks.

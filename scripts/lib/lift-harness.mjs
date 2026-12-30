@@ -71,7 +71,7 @@ window.times = times
 const engineAt = (worker) => createSolidEngine({ files: { worker }, WorkerClass: class extends Worker { constructor(url) { super(url, { type: 'module' }) } } })
 /** The pages a browser puts in a presentation's PDF, as pictures, and the PDF's page count. flat: with no step in 3D. */
 window.pages = async (name, { flat = false } = {}) => {
-  const { slate, deck } = (await (await fetch('fixtures.json')).json())[name]
+  const { slate: drawn, deck } = (await (await fetch('fixtures.json')).json())[name], slate = JSON.stringify(drawn) // (text, as Export hands it over: stageCopy.mjs)
   await window.play(name, { lift: false })
   const engine = document.querySelector('.sbp-host').sbpSlate
   // an export reads the editor's slate, where nothing is dimmed or kept for its step

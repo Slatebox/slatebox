@@ -31,7 +31,8 @@ export async function openLiftStills({ engine, slateJSON, deck, load = loadLift 
     console.warn('3D pages could not be drawn; they are flat:', error?.message || error)
     return null
   }
-  const { nodes } = slateParts(slateJSON)
+  // (the slate comes as text where Present's own copy is handed over, stageCopy.mjs)
+  const { nodes } = slateParts(typeof slateJSON === 'string' ? JSON.parse(slateJSON) : slateJSON)
   const all = engine?.nodes?.allNodes ?? []
   return {
     close,

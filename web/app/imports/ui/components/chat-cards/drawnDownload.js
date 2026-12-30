@@ -9,6 +9,7 @@ import noteDownload from '../../../api/client/noteDownload'
 import { exportFileName } from '../../../api/common/export-layout.mjs'
 import { PPTX_MIME } from '../../../api/common/export-pptx.mjs'
 import { designHere } from '../../../api/common/design/flag.mjs'
+import { stageCopy } from '../presentations/stageCopy.mjs'
 import { contentBounds, deckPptxBytes, drawableScale, presentationSteps, saveFile, slatePdfBytes } from '../slate/slatePdf'
 
 /** The ids of the notes selected on the slate now (hidden ones too: the file says of them); refused in words when there are none to show. */
@@ -66,7 +67,7 @@ export default async function drawnDownload(draw, { engine, shareId, name, wait 
     return save(bytes, 'pdf', 'application/pdf', '', [design?.says, says, ...gray(missing)].filter(Boolean))
   }
   if (draw.format === 'pptx') {
-    const steps = await presentationSteps({ shareId, slateJSON: savedOf(engine), call: (...args) => Meteor.callAsync(...args) })
+    const steps = await presentationSteps({ shareId, slateJSON: stageCopy(engine), call: (...args) => Meteor.callAsync(...args) })
     if (!steps.length) throw Object.assign(new Error('This slate has no presentation yet.'), { error: 'not_found' })
     const { bytes, missing, late } = await deckPptxBytes(engine, steps, { title: name || 'Presentation', wait })
     without(late)
