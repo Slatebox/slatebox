@@ -8,6 +8,8 @@ import { heardAt } from './clock.mjs'
 const FADE = 0.05
 /** How long the card has to get ready before the first sound, in seconds. */
 const SOON = 0.06
+/** How far the picture may have gone on while the card woke, in seconds: it waits that long for its sound (clock.mjs). */
+const SLOW = 0.15
 /** First light in its darker chords, bar for bar. The other scores stay as they are. */
 const DUSK = Object.freeze({ ...FIRST_LIGHT, seed: 4128, chords: [
   { bass: 29, fifth: 36, hand: [41, 53, 60, 64, 67], pad: [41, 57, 60, 64, 67] }, { bass: 36, fifth: 43, hand: [48, 55, 62, 64, 67], pad: [48, 55, 60, 64, 67] },
@@ -135,7 +137,8 @@ export function createSound({ timetable, sounds, ctx, second }) {
     if (!buffers.size || !on || !wanted || closed) return
     if (ctx.state !== 'running') { asked = mine; await ctx.resume().catch(() => {}); if (asked === mine) asked = 0 }
     if (mine !== turn || !wanted || closed || ctx.state !== 'running') return
-    const start = at === null ? second() : at, when = ctx.currentTime + SOON
+    // (a card that was slow to wake begins where the picture is by then, or the picture had to go back to it; else nothing is left out)
+    const here = second(), start = at === null || here - at > SLOW ? here : at, when = ctx.currentTime + SOON
     out.gain.cancelScheduledValues(0); out.gain.setValueAtTime(0, ctx.currentTime); out.gain.setValueAtTime(0, when); out.gain.linearRampToValueAtTime(1, when + 0.02)
     // (what is heard first is a little further on: the picture has gone on meanwhile, and is not asked to wait)
     sources = schedule(ctx, out, timetable, buffers, start + SOON, when)

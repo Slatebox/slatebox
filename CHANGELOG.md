@@ -79,6 +79,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ### Fixed
 
+- **A presentation with sound no longer jumps back a moment.** With wireless headphones, or on a busy computer, the picture went back up to
+  a quarter of a second after it started and when a phone was turned. It now waits for its sound.
 - A first drawing is easier to read: lines go round the notes instead of behind them, rows and neighbors have room for their arrows, words keep
   off the edge, and notes you ask for later look like the ones beside them.
 - The lines inside a framed drawing show as soon as you keep it, not only once the slate is opened again.

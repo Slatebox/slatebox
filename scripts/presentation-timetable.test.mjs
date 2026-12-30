@@ -10,6 +10,7 @@ import { litOnScreen, stepTarget } from '../web/app/imports/ui/components/presen
 import { linesOf } from '../web/app/imports/ui/components/presentations/timed/lines.mjs'
 import { turned } from '../web/app/imports/ui/components/presentations/timed/look.mjs'
 import { createClock, heardAt } from '../web/app/imports/ui/components/presentations/timed/clock.mjs'
+import { createSound } from '../web/app/imports/ui/components/presentations/timed/sound.mjs'
 
 const STEPS = ['a', 'b', 'c'].map((sid) => ({ sid, nodeIds: ['one'] }))
 const TIMES = [{ step: 'a', from: 0, to: 0 }, { step: 'b', from: 1, to: 3, feel: 'swoop' }, { step: 'c', from: 4, to: 5, drift: [5, 0, 0.02] }]
@@ -217,6 +218,38 @@ test('a slow machine leaves pictures out, never the beat, and no picture goes ba
   assert.ok(apart(slow).at(-1) < 25, `${apart(slow).at(-1)} ms`); assert.ok(apart(stall).at(-1) < 25)
   for (const seen of [slow, stall, play(30, { frame: (k) => 8 + (k * 7) % 23, skew: -0.001 })]) assert.ok(seen.every(({ said }, k) => !k || said >= seen[k - 1].said))
   assert.ok(slow.length < 500)
+})
+
+// Red on a busy machine as a phone was turned (2026-12-30): 4.904 became 4.839. The sound was late, and the picture went back to it.
+test('sound that comes late is waited for: no picture goes back, and then it is where the sound is', () => {
+  for (const late of [0.09, 0.2, 0.3, 0.45]) {
+    let page = 0
+    // (nothing is heard until then, and from then on it is that much behind)
+    const heard = (ms) => (ms / 1000 > late ? ms / 1000 - late : null), clock = createClock({ now: () => page, heard }), seen = []
+    clock.go(0)
+    for (; page < 3000; page += 1000 / 60) seen.push(clock.read(page))
+    assert.ok(seen.every((t, k) => !k || t >= seen[k - 1]), `${late} s late: none goes back`)
+    assert.ok(Math.abs(seen.at(-1) - (page / 1000 - 1 / 60 - late)) < 0.015, `${late} s late: ${seen.at(-1)}`)
+    assert.ok(Math.max(...seen.slice(1).map((t, k) => t - seen[k])) < 0.04, 'and it goes on without a jump')
+  }
+  // sound that was gone for longer is taken up where it is
+  let page = 0, behind = 0
+  const clock = createClock({ now: () => page, heard: (ms) => ms / 1000 - behind }); clock.go(0); page = 5000; assert.equal(clock.read(), 5)
+  behind = 2; page = 5016; assert.ok(Math.abs(clock.read() - 3.016) < 1e-9)
+})
+
+test('sound begins at the second it was asked for, and where the picture is only when the card was slow to wake', async () => {
+  const param = () => ({ value: 0, setValueAtTime() {}, linearRampToValueAtTime() {}, cancelScheduledValues() {}, setTargetAtTime() {} })
+  for (const [gone, from] of [[0.1, 3], [0.5, 3.5]]) {
+    const begun = [], node = (more) => ({ connect: (to) => to, disconnect() {}, ...more })
+    let picture = 3
+    const ctx = { state: 'suspended', currentTime: 0, destination: node(), resume: async () => { ctx.state = 'running'; picture += gone }, close: async () => {}, createGain: () => node({ gain: param() }),
+      createDynamicsCompressor: () => node({ threshold: param(), ratio: param(), knee: param(), attack: param(), release: param() }), createBufferSource: () => node({ start: (when, offset) => begun.push(offset), stop() {} }) }
+    const sounds = { buffers: new Map([['bed', { duration: 60 }]]), each() {}, done: Promise.resolve() }
+    createSound({ timetable: { music: { parts: [['bed', 0, 13, 0]] } }, sounds, ctx, second: () => picture }).play(3)
+    await new Promise((done) => { setImmediate(done) }) // eslint-disable-line no-await-in-loop -- two small ones
+    assert.equal(begun.length, 1); assert.ok(Math.abs(begun[0] - from - 0.06) < 1e-9, `the picture ${gone} s on: from ${begun[0]}`)
+  }
 })
 
 test('held, the second stands; on again, it goes on from the same one', () => {

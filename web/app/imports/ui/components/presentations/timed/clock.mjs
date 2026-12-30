@@ -1,7 +1,8 @@
 // One clock for everything a timetable plays. While sound plays the sound card's time leads, else the page's. What the card says
 // comes in lumps, a buffer at a time, so the page's time carries the picture and is drawn gently to what is heard; a real gap
-// is taken at once. A slow machine draws fewer pictures of the same seconds: nothing here counts frames.
-const JUMP = 0.08, PULL = 0.05
+// is taken at once. Where the sound is behind (headphones without a wire are, by 0.2 s), the picture stands until it is heard:
+// going back to it was seen after every start, and as a phone was turned. A slow machine draws fewer pictures of the same seconds: nothing here counts frames.
+const JUMP = 0.08, PULL = 0.05, WAIT = 0.5
 
 /**
  * now(): the page's time in ms (requestAnimationFrame's own); heard(ms): the second of the presentation that is heard at that
@@ -17,8 +18,8 @@ export function createClock({ now = () => performance.now(), heard = () => null 
       const page = at + (ms - since) / 1000, said = heard(ms)
       if (said !== null && Number.isFinite(said)) { const gap = said - page; off = off === null || Math.abs(gap - off) > JUMP ? gap : off + (gap - off) * PULL }
       const t = Math.max(at, page + (off ?? 0))
-      // (a hair back is a hair's wait: a picture goes back for a real gap only)
-      return (last = t < last && last - t < JUMP ? last : t)
+      // (longer than half a second no picture stands: the sound was gone, and it is taken up again where that is)
+      return (last = t < last && last - t < WAIT ? last : t)
     },
     go(second = at, ms = now()) { at = last = Math.max(0, second); since = ms; off = null; running = true },
     hold(second) { const t = second ?? this.read(); at = last = Math.max(0, t); running = false; off = null; return at },
