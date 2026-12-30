@@ -70,7 +70,7 @@ const isOption = (v) => ['boolean', 'number', 'string'].includes(typeof v) || (v
  *   installedFor(userId, recipeId) → [{ projectId, projectName, config }]   that recipe of theirs, turned on
  *   libraryItem(principal, itemId) → { itemId, version, title, spec } | null
  *   forkLibrary(principal, { itemId, projectId, name }) → { instanceId }
- *   slatesOf(instanceId) → [{ name, shareId }]   (the slates it keeps, for "Your slates are ready")
+ *   slatesOf(instanceId) → [{ name, shareId }]   (the slates it keeps, for "Your slates are ready"; null when it can't be told)
  *   projectSlates(projectId) → number            (slates in a project and its folders: an empty draft project is used again)
  *   isGuest(userId) → boolean
  *   clock, random (bytes)
@@ -202,7 +202,7 @@ export function createInstallService(deps) {
       // Sync to GitHub (the sync step): off by default; Living architecture: code starts it on, each repository it reads
       repoSync: sync, syncSeen: Boolean(doc.syncSeen), ...(doc.repoSyncError && { repoSyncError: doc.repoSyncError }),
       projectId: doc.projectId || null, instanceId: doc.instanceId || null, previewed: Boolean(doc.previewedAt), on: Boolean(doc.onAt), runId: doc.runId || null,
-      ...(doc.onAt && doc.instanceId && { slates: await Promise.resolve(slatesOf(doc.instanceId)).catch(() => []) }),
+      ...(doc.onAt && doc.instanceId && { slates: await Promise.resolve(slatesOf(doc.instanceId)).catch(() => null) }),
     }
   }
 

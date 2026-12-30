@@ -34,14 +34,22 @@ function Progress({ view, refresh }) {
     return { run: RecipeRuns.findOne({ instanceId: view.instanceId }, { sort: { created: -1 } }) || null }
   }, [view.instanceId])
   const done = runFinished(run)
-  // the slates it made are listed once its first run is done
-  useEffect(() => { if (done && !(view.slates || []).length) refresh(false) }, [done]) // eslint-disable-line react-hooks/exhaustive-deps
+  // the slates it made are listed once its first run is done; until they were asked for, nothing is said about them
+  const [asked, setAsked] = useState(null)
+  useEffect(() => {
+    if (!done || (view.slates || []).length) return undefined
+    let live = true
+    Promise.resolve(refresh(false)).then((got) => { if (live) setAsked({ run: run._id, slates: got?.slates ?? null }) })
+    return () => { live = false }
+  }, [done, run?._id]) // eslint-disable-line react-hooks/exhaustive-deps
+  const slates = (view.slates || []).length ? view.slates : asked?.run === run?._id ? asked?.slates : undefined
+  const told = done && (slates !== undefined || !['done', 'partial'].includes(run.state))
   const syncing = syncingLine(view)
   const merge = mergeHint(view)
   const also = view.recipe?.id ? alsoOffer(recipeTemplate(view.recipe.id), view.projectId) : null
   return (
     <Box aria-live="polite" sx={{ display: 'grid', gap: 1 }} data-install-progress={run?.state || 'waiting'}>
-      <Typography role="status" fontWeight={done ? 700 : 400} sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>{!done && <CircularProgress size={18} />}{runLine(run)}</Typography>
+      <Typography role="status" fontWeight={told ? 700 : 400} sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>{!told && <CircularProgress size={18} />}{runLine(run, { slates, inbound: Boolean(view.recipe?.inbound) })}</Typography>
       {done && run?.note?.action && <RunNote action={run.note.action} githubUrl={(view.connect || []).find((c) => c.vendor === 'github')?.url || null} />}
       {done && (view.slates || []).length > 0 && (
         <Box component="ul" sx={{ m: 0, pl: 2.5 }} data-install-ready="">
@@ -87,7 +95,7 @@ export default function TurnOn({ view, busy, set, act, refresh, installId, previ
   return (
     <Box sx={{ display: 'grid', gap: 2 }}>
       <Box aria-live="polite">
-        {preview ? <PreviewShown preview={preview} githubUrl={(view.connect || []).find((c) => c.vendor === 'github')?.url || null} /> : <Button size="small" onClick={onSeeAgain} disabled={Boolean(busy)}>See the preview again</Button>}
+        {preview ? <PreviewShown preview={preview} inbound={Boolean(view.recipe?.inbound)} githubUrl={(view.connect || []).find((c) => c.vendor === 'github')?.url || null} /> : <Button size="small" onClick={onSeeAgain} disabled={Boolean(busy)}>See the preview again</Button>}
       </Box>
       {turnOnWrites(view) && <Typography fontWeight={600} data-install-writes="">{turnOnWrites(view)}</Typography>}
       <Box>

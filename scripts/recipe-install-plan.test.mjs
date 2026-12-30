@@ -169,7 +169,12 @@ test('the wizard\'s words: vendor returns, headings, where it goes, the run', ()
   assert.equal(whereLine({ projectId: null, newName: 'Living architecture' }), 'It goes in a new project, Living architecture.')
   assert.equal(whereLine({ projectId: 'p1', projectName: 'Platform' }), 'It goes in Platform.')
   assert.equal(adminSetupLink('/recipes/install/github-architecture?i=abc'), '/admin/ai?tab=integration-apps&return=%2Frecipes%2Finstall%2Fgithub-architecture%3Fi%3Dabc')
-  assert.equal(runLine({ state: 'done' }), 'Your slates are ready.')
+  // ready only when there is one; the plain truth when there is none, or when nobody can tell
+  assert.equal(runLine({ state: 'done' }, { slates: [{}] }), 'Your slates are ready.')
+  assert.equal(runLine({ state: 'partial', note: { text: 'Left out acme/web.' } }, { slates: [{}] }), 'Your slates are ready. Left out acme/web.')
+  assert.equal(runLine({ state: 'done' }, { slates: [], inbound: true }), 'It\'s on. The first slate comes when something is posted to it.')
+  assert.equal(runLine({ state: 'partial', note: { text: 'GitHub could not be read.' } }, { slates: [] }), 'It\'s on, but the first run made nothing: GitHub could not be read.')
+  for (const slates of [undefined, null, []]) assert.doesNotMatch(runLine({ state: 'done' }, { slates }), /ready/)
   assert.equal(runFinished({ state: 'running' }), false)
   assert.equal(runFinished({ state: 'partial' }), true)
   for (const words of [returnNote(new URLSearchParams('github=requested')).text, runLine(null), runLine({ state: 'failed' })]) {

@@ -77,18 +77,45 @@ export function whereLine(where) {
   return `It goes in a new project, ${where.newName || 'named after it'}.`
 }
 
-/** The run under way or done, in words. */
-export function runLine(run) {
+/** A recipe that waits for something posted to it, and has nothing to show before that. */
+export const WAITS_FOR_POST = 'The first slate comes when something is posted to it.'
+
+/**
+ * The run under way or done, in words. slates: the ones it keeps (undefined: not asked yet, null: could not be told);
+ * inbound: it runs from a webhook. "Your slates are ready." only when there is one.
+ */
+export function runLine(run, { slates, inbound = false } = {}) {
   if (!run) return 'Starting its first run…'
   if (run.state === 'queued') return 'Its first run is about to start…'
   if (run.state === 'running') return 'Building your slates…'
-  if (run.state === 'done') return 'Your slates are ready.'
-  // (a run's note: drawn from the code only, a repository left out; runner.mjs runNote)
-  if (run.state === 'partial') return run.note?.text ? `Your slates are ready. ${run.note.text}` : 'Your slates are ready.'
+  if (run.state === 'done' || run.state === 'partial') {
+    // (a run's note: drawn from the code only, a repository left out; runner.mjs runNote)
+    const why = run.note?.text || ''
+    if (slates === undefined) return 'Building your slates…'
+    if (slates === null) return 'It\'s on. Open the project to see what it made.'
+    if (slates.length) return run.state === 'partial' && why ? `Your slates are ready. ${why}` : 'Your slates are ready.'
+    if (inbound) return `It's on. ${WAITS_FOR_POST}`
+    return why ? `It's on, but the first run made nothing: ${why}` : 'It\'s on, but the first run made nothing. See Runs in the project for what happened.'
+  }
   if (run.state === 'failed') return run.note?.text ? `Its first run failed: ${run.note.text}` : 'Its first run failed. See Runs in the project for what happened; it tries again on its next update.'
   return 'Its first run was skipped. See Runs in the project.'
 }
 export const runFinished = (run) => Boolean(run && ['done', 'partial', 'failed', 'skipped', 'cancelled'].includes(run.state))
+
+// The step a person leaves for a vendor's page and comes back to (Choose: Add repos on GitHub), for this tab only. step null: forgotten.
+const BACK = 'slatebox.install.back'
+export function comeBackTo(installId, step) {
+  try {
+    if (step) window.sessionStorage.setItem(BACK, JSON.stringify({ installId, step }))
+    else window.sessionStorage.removeItem(BACK)
+  } catch { /* the setup then opens at the step it is at */ }
+}
+export function cameBackTo(installId) {
+  try {
+    const kept = JSON.parse(window.sessionStorage.getItem(BACK) || 'null')
+    return installId && kept?.installId === installId ? kept.step : null
+  } catch { return null }
+}
 
 /** A setup that is gone (past its 7 days, someone else's, a shared link): the wizard starts a new one. */
 export const setupGone = (error) => (error?.error || error?.code) === 'not_found'

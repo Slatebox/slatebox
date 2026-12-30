@@ -16,14 +16,14 @@ import { lazyInside as lazy } from '/imports/ui/common/guarded'
 const SnapSlate = lazy(() => import('/imports/ui/components/SnapSlate'))
 SnapSlate.what = 'This preview'
 
-export default function PreviewShown({ preview, githubUrl = null }) {
+export default function PreviewShown({ preview, inbound = false, githubUrl = null }) {
   const phone = usePhoneView()
   if (!preview) return null
   // each slate drawn into its own picture (previewCards: a preview's slates have no shareId of their own)
   const slates = previewCards(preview)
   return (
     <Box sx={{ display: 'grid', gap: 1.5 }} data-recipe-preview="">
-      <Typography>{previewSummary(preview)}</Typography>
+      <Typography>{previewSummary(preview, { inbound })}</Typography>
       {preview.note?.text && <RunNote text={preview.note.text} action={preview.note.action} githubUrl={githubUrl} />}
       {phone
         ? (

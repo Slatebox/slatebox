@@ -6,18 +6,26 @@
 import './pay-sheet-render-hooks.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { readdirSync, readFileSync } from 'node:fs'
 import { createRequire, registerHooks } from 'node:module'
-import { pathToFileURL } from 'node:url'
+import { join } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { createRecipeContext } from '../enterprise/server/recipes/context.mjs'
 import { createRecipeFor } from '../enterprise/server/recipes/recipe-for.mjs'
 import { createInstallService } from '../enterprise/server/recipes/install.mjs'
 import { installActions } from '../enterprise/server/recipes/install-actions.mjs'
 import { RECIPE_MODULES } from '../enterprise/server/recipes/index.mjs'
+import { STATUS_ROLE } from '../enterprise/server/recipes/status-slate.mjs'
 import { isListed } from '../enterprise/common/recipes/manifest.mjs'
 import { installPlan, vendorsFor } from '../enterprise/common/recipes/install-plan.mjs'
 import { repoSyncBlock } from '../enterprise/common/recipes/repo-sync.mjs'
+import { createVendor } from '../enterprise/server/recipes/vendors/microsoft/index.mjs'
+import { memoryGraphWatchStores } from '../enterprise/server/recipes/vendors/microsoft/watch.mjs'
 import { recipeTemplate, RECIPE_TEMPLATES } from '../web/app/imports/api/common/recipe-templates.mjs'
 import { validate } from '../web/app/server/actions/schema.mjs'
 import { createRecipeWorld } from './fakes/recipe-world.mjs'
+
+const RECIPES_DIR = fileURLToPath(new URL('../enterprise/recipes', import.meta.url))
 
 // the preview's small pictures need the engine and a real browser: a word stands for each
 registerHooks({ resolve: (spec, context, next) => (/\/SnapSlate$/.test(spec) ? { url: `data:text/javascript,${encodeURIComponent('export default () => "a picture"')}`, shortCircuit: true } : next(spec, context)) })
@@ -74,19 +82,31 @@ const TYPED = { files: 'https://acme.sharepoint.com/:u:/s/platform/network-plan'
 const plain = (v) => JSON.parse(JSON.stringify(v ?? null))
 const LISTED = RECIPE_MODULES.filter((m) => m.manifest.id !== 'custom' && isListed(m.manifest))
 
-/** A server with these recipes and one person, connected to nothing yet. */
-function server() {
-  // what a run draws is each recipe's own test: here every one draws one small slate
-  const recipes = RECIPE_MODULES.filter((m) => m.manifest.id !== 'custom').map(({ manifest }) => ({ manifest, run: async () => ({ desired: { slates: [{ role: manifest.outputs[0]?.role, key: '', name: manifest.label, graph: { nodes: [{ key: 'a', text: 'A' }], edges: [], layout: 'layered' } }] }, summary: 'drawn' }) }))
+// Microsoft Graph with one diagram, for the one recipe whose files are worked out from pasted links
+const DRAWING = 'graph TD\n  Internet --> Firewall\n  Firewall --> Servers\n'
+const graph = async (url) => {
+  const { pathname } = new URL(url)
+  if (pathname.endsWith('/content')) return new Response(DRAWING)
+  if (/\/(driveItem|items\/item01)$/.test(pathname)) return new Response(JSON.stringify({ id: 'item01', name: 'Network plan.mmd', size: DRAWING.length, file: {}, cTag: 'c1', parentReference: { driveId: 'drive01' } }))
+  return new Response('{}', { status: 404 })
+}
+const microsoft = () => createVendor({ accountOf: async () => ({ tenantId: 't1', status: 'active' }), tokenFor: async () => 'token', fetch: graph, watch: { store: memoryGraphWatchStores(), instances: { active: async () => [], forOwnerDrive: async () => [] }, secret: () => 'a-long-enough-test-secret', origin: () => 'https://app.test' } })
+
+/** A server with these recipes and one person, connected to nothing yet. draws: how many slates a first run makes. */
+function server({ draws = 1 } = {}) {
+  // what a run draws is each recipe's own test: here every one draws one small slate (SharePoint's runs for real)
+  const recipes = RECIPE_MODULES.filter((m) => m.manifest.id !== 'custom').map((m) => (m.manifest.id === 'sharepoint-diagram' ? m : { manifest: m.manifest, run: async () => ({ desired: { slates: draws === 0 ? [] : [{ role: m.manifest.outputs[0]?.role, key: '', name: m.manifest.label, graph: { nodes: [{ key: 'a', text: 'A' }], edges: [], layout: 'layered' } }] }, summary: 'drawn' }) }))
   const own = createRecipeFor([RECIPE_MODULES.find((m) => m.manifest.id === 'custom')])
   const recipeFor = (i) => (i.recipeId === 'custom' ? own(i) : recipes.find((r) => r.manifest.id === i.recipeId) || null)
   // (a recipe built from words runs for real, over vendors that have nothing to tell)
-  const nothing = () => new Proxy({}, { get: (_t, k) => (k === 'then' ? undefined : k === 'ledger' ? nothing : async () => Object.assign([], { issues: [], complete: true })) })
-  const w = createRecipeWorld({ recipes, vendors: { github: nothing, slack: nothing, linear: nothing, google: nothing, microsoft: nothing, clouds: nothing } })
+  const nothing = () => new Proxy({}, { get: (_t, k) => (k === 'then' ? undefined : k === 'ledger' ? nothing : async () => Object.assign([], { issues: [], messages: [], complete: true })) })
+  const w = createRecipeWorld({ recipes, vendors: { github: nothing, slack: nothing, linear: nothing, google: nothing, clouds: nothing }, realVendors: { microsoft: microsoft() } })
   const connected = {}
   const names = []
   const asked = []
+  const last = async (rows) => (await rows.find({}).toArray()).at(-1)
   const install = createInstallService({
+    slatesOf: async () => Object.entries((await w.store.instances.find({}).toArray()).find((r) => !r.companionOf)?.slateMap || {}).filter(([role]) => role !== STATUS_ROLE).map(([, id]) => ({ name: 'A slate', shareId: String(id) })),
     installs: w.store.installs, service: w.service, recipeFor, catalog: () => recipes.map((r) => r.manifest),
     switches: { serverOff: async () => false, installEnabled: async () => true }, clock: w.clock, connected: async (_who, vendor) => connected[vendor] === true,
     connectUrl: async () => 'https://github.test/apps/slatebox/installations/new', pickerOptions: async (_who, picker) => CHOICES[picker] || [],
@@ -106,7 +126,10 @@ function server() {
       assert.ok(!wrong, `${name} takes what the page sends: ${JSON.stringify(wrong)}`)
       // (a refusal reaches the page as Meteor sends it: its code, its words, its details)
       const refused = (e) => { throw Object.assign(new Error(e.message), { error: e.code || 'internal', reason: e.message, details: { details: e.details } }) }
-      return plain((await action.handler(ana, plain(input)).catch(refused)).body)
+      const { body } = await action.handler(ana, plain(input)).catch(refused)
+      // turned on: its first run runs, as the server's queue does it
+      if (name === 'recipes.install.turnOn') { await w.drain(); s.run = plain(await last({ find: () => w.store.runs.find({ mode: 'run' }) })) }
+      return plain(body)
     }
     if (name === 'recipes.catalog') return plain(await w.service.catalog(ana))
     if (name === 'recipes.pickerOptions') return { options: CHOICES[input.picker] || [] }
@@ -118,14 +141,15 @@ function server() {
     if (/^(slack|linear|microsoft)\.connect$/.test(name)) return { flowId: 'flow1' }
     return null
   }
-  return { w, call, connected, asked }
+  const s = { w, call, connected, asked, run: null }
+  return s
 }
 
 const settle = (ms = 0) => act(async () => { await new Promise((r) => { setTimeout(r, ms) }) })
 const words = (el) => (el?.textContent || '').replace(/\s+/g, ' ').trim()
 
 async function open(s, key, search = '') {
-  const runs = () => ({ _id: 'run1', state: 'done', created: new Date() })
+  const runs = () => s.run
   Object.assign(globalThis.__paySheetTest, { call: s.call, collections: { recipeRuns: runs } })
   const at = win.document.body.appendChild(win.document.createElement('div'))
   const root = createRoot(at)
@@ -157,7 +181,7 @@ async function fill(page) {
     if (input.value || input.closest('.MuiAutocomplete-root')?.querySelector('.MuiChip-root')) continue
     if (!input.required && !/\*/.test(input.labels?.[0]?.textContent || '')) continue
     const key = Object.keys(TYPED).find((k) => new RegExp(k, 'i').test(input.labels?.[0]?.textContent || ''))
-    if (key) await type(input, TYPED[key], true)
+    if (key) await type(input, TYPED[key]) // pasted, and no Enter
     else await pickFirst(page, input)
   }
   for (const select of page.all('[role="combobox"][aria-haspopup="listbox"]:not(input)')) {
@@ -173,8 +197,8 @@ async function fill(page) {
   for (const button of page.all('button')) if (/^Choose from Google Drive/.test(words(button))) { await press(button); await settle(20) }
 }
 /** From the card to "Your slates are ready". sync: what to do at Sync to GitHub (null: as it stands). → the steps passed */
-async function walk(key, { sync = null, on = null } = {}) {
-  const s = server()
+async function walk(key, { sync = null, on = null, draws = 1, says = /^Your slates are ready\./ } = {}) {
+  const s = server({ draws })
   let page = await open(s, key)
   const passed = []
   const stands = (why) => `${key} stands still at "${page.step()}": ${why}\n${words(page.at)}`
@@ -215,7 +239,7 @@ async function walk(key, { sync = null, on = null } = {}) {
       }
       assert.ok(page.step() !== step || page.one('[data-install-progress]'), stands(`${next ? `${words(next)} does not go on` : 'nothing to press'}`))
     }
-    assert.match(words(page.one('[data-install-progress]')), /^Your slates are ready\./, stands('it never turns on'))
+    assert.match(words(page.one('[data-install-progress]')), says, stands('it never turns on'))
     const [row] = (await s.w.store.instances.find({}).toArray()).filter((r) => !r.companionOf)
     assert.equal(row?.state, 'active', `${key} is on`)
     return { passed, row, s, text: words(page.at) }
@@ -256,3 +280,40 @@ for (const { manifest } of LISTED.filter((m) => repoSyncBlock(m.manifest).offere
 for (const template of RECIPE_TEMPLATES.filter((t) => t.spec.engine === 'custom')) {
   test(`${template.spec.name} (${template.id}, built from words): its set-up goes to its end`, async () => { await walk(template.id) })
 }
+
+// "Your slates are ready." only when there is one
+for (const [id, says] of [['webhook-render', /^It's on\. The first slate comes when something is posted to it\./], ['project-index', /^It's on, but the first run made nothing\./]]) {
+  test(`${id}: a first run that makes no slate says so`, async () => { const { text } = await walk(id, { draws: 0, says }); assert.doesNotMatch(text, /are ready/) })
+}
+
+test('Add repos on GitHub: what is ticked is still ticked after, at the same step', async () => {
+  const s = server()
+  s.connected.github = true
+  let page = await open(s, 'github-architecture')
+  const ticked = () => page.all('[data-install-choose] .MuiChip-root').map(words)
+  while (!page.one('[data-install-choose]')) await press(page.all('[data-install-actions] button').at(-1))
+  await pickFirst(page, page.one('[data-install-choose] input[role="combobox"]'))
+  const before = ticked()
+  assert.ok(before.length > 0)
+  const gone = sent
+  await press(page.one('[data-install-add-repos]'))
+  await settle(20)
+  assert.equal(sent, gone + 1, 'off to GitHub')
+  const [{ _id: id }] = await s.w.store.installs.find({}).toArray()
+  await page.end()
+  page = await open(s, 'github-architecture', `?i=${id}&github=updated`)
+  assert.match(page.step(), /Choose/)
+  assert.deepEqual(ticked(), before)
+  await page.end()
+})
+
+// A run is handed a copy of its recipe with named parts only. A part a recipe reads and is never given is silently
+// empty: SharePoint diagram, kept in sync asked for its files that way and drew nothing, for anybody.
+test('what a recipe reads of itself in a run is what a run is given', () => {
+  const instance = { _id: 'i1', name: 'n', config: {}, cursor: {}, projectId: 'p1', triggers: [], spec: {}, match: { microsoft: { items: ['drive1:item1'] } } }
+  const { ctx } = createRecipeContext({ instance, run: { _id: 'r1', mode: 'live' }, manifest: {}, budget: {}, store: {} })
+  const files = readdirSync(RECIPES_DIR, { recursive: true }).filter((f) => /\.m?js$/.test(f) && !/fixtures|\.test\./.test(f))
+  const missing = files.flatMap((f) => [...readFileSync(join(RECIPES_DIR, f), 'utf8').matchAll(/\bctx\.instance\??\.(\w+)/g)].filter(([, key]) => !(key in ctx.instance)).map(([, key]) => `${f}: ctx.instance.${key}`))
+  assert.ok(files.length > 20, String(files.length))
+  assert.deepEqual([...new Set(missing)], [])
+})

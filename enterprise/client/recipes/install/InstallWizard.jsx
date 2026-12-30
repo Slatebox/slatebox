@@ -23,7 +23,7 @@ import { isMicrosoftRecipe, microsoftImportHere } from '/imports/api/common/micr
 import { installPlan, wizardPath } from '../../../common/recipes/install-plan.mjs'
 import recipesApi from '../recipesApi'
 import { recipeErrorWords } from '../recipesModel.mjs'
-import { CANCEL_LABEL, RESTARTED, cancelPath, existingProject, returnNote, setupGone, stepHeading } from './wizardModel.mjs'
+import { CANCEL_LABEL, RESTARTED, cameBackTo, cancelPath, comeBackTo, existingProject, returnNote, setupGone, stepHeading } from './wizardModel.mjs'
 import PickRecipe from './steps/PickRecipe'
 import Describe from './steps/Describe'
 import Where from './steps/Where'
@@ -120,6 +120,9 @@ export default function InstallWizard({ recipeKey, signedIn, Account = null, arm
     if (!signedIn || started.current) return
     started.current = true
     const i = params.get('i')
+    // a step left on purpose for the vendor's page (Choose: Add repos on GitHub) is the one to come back to
+    const back = cameBackTo(i)
+    comeBackTo(i, null)
     const fresh = () => recipesApi.install.start({ key: recipeKey, ...(params.get('project') && { projectId: params.get('project') }), ...(params.get('words') && { words: params.get('words') }) })
       .then((made) => recipesApi.install.set({ installId: made.installId, patch: { tz: browserZone() } }))
     const begin = () => (i
@@ -129,7 +132,10 @@ export default function InstallWizard({ recipeKey, signedIn, Account = null, arm
         return fresh()
       })
       : fresh())
-    act('load', begin, { user: false }).then((got) => { if (got?.path) navigate(got.path, { replace: true }) })
+    act('load', begin, { user: false }).then((got) => {
+      if (got && back) setAsked(back)
+      if (got?.path) navigate(got.path, { replace: true })
+    })
   }, [signedIn]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const plan = view?.plan || offline?.plan || []

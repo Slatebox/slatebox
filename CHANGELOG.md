@@ -86,6 +86,13 @@ shipped early. The next release is 2.0.0, which is above both lines.
   loaded the page again. It happened when the agent named the same note twice among the ends of its lines. Such a drawing is put right
   before it is saved now, and Slatebox looks whether the notes stand on your slate before it says so, and fetches them if they don't,
   for everybody who has the slate open.
+- **SharePoint diagram, kept in sync draws its diagrams.** On a server with SharePoint turned on, the recipe could be set up and turned on,
+  and never made a slate. It now draws each file you gave it, and draws it again when the file changes. A link you paste counts when
+  you press Continue, also without Enter.
+- **A recipe says "Your slates are ready." only when there is one.** A recipe that waits for a webhook says that the first slate comes when
+  something is posted to it, and a first run that made nothing says so, with the reason where there is one.
+- **Setting up a recipe keeps what you chose.** Add repos on GitHub brings you back to the same step with your repositories still ticked, and
+  connecting DigitalOcean, OVHcloud or Vultr opens beside the setup, which sees the connection when you come back.
 - **Every board an agent would delete is named.** Where an agent waits to delete several boards, or one
   board and a change of the real size, its panel now names all of it before you press Keep all.
 - **On a phone you can always reach Keep all and Discard all.** They stood beside the agent's change on the slate, so on a wide slate they

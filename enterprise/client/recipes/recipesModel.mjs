@@ -887,9 +887,10 @@ export function previewCaption(s) {
   return [n('notes') && plural(n('notes'), 'note'), n('connectors') && plural(n('connectors'), 'connector'), n('cards') && plural(n('cards'), 'card')].filter(Boolean).join(' · ') || 'Empty for now'
 }
 
-/** The first run's preview, in one line: "Makes 3 slates · 42 notes, 18 connectors · about 12k tokens". */
-export function previewSummary(preview) {
+/** The first run's preview, in one line: "Makes 3 slates · 42 notes, 18 connectors · about 12k tokens", or why there is none yet. */
+export function previewSummary(preview, { inbound = false } = {}) {
   const slates = preview?.slates || []
+  if (!slates.length) return inbound ? 'Nothing to show yet: the first slate comes when something is posted to it.' : 'It makes no slate from what you chose yet.'
   const sum = (k) => slates.reduce((n, s) => n + (Number(s.counts?.[k]) || 0), 0)
   const parts = [`Makes ${plural(slates.length, 'slate')}`]
   const what = [sum('notes') && plural(sum('notes'), 'note'), sum('connectors') && plural(sum('connectors'), 'connector'), sum('cards') && plural(sum('cards'), 'card')].filter(Boolean)

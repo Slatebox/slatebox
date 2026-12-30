@@ -22,7 +22,7 @@ export default function Preview({ view, busy, act, installId, preview, onChange,
       <Box aria-live="polite" sx={{ display: 'grid', gap: 2 }}>
         {!view.previewed && busy !== 'preview' && !error && <Typography color="text.secondary">See what it makes before anything is saved or posted.</Typography>}
         {busy === 'preview' && <Typography sx={{ display: 'flex', gap: 1, alignItems: 'center' }} color="text.secondary"><CircularProgress size={18} /> Working out what it makes. Nothing is saved yet…</Typography>}
-        {view.previewed && <PreviewShown preview={preview} githubUrl={githubUrl} />}
+        {view.previewed && <PreviewShown preview={preview} inbound={Boolean(view.recipe?.inbound)} githubUrl={githubUrl} />}
         {!view.previewed && error && errorAction && <RunNote action={errorAction} githubUrl={githubUrl} />}
       </Box>
       <StepActions>

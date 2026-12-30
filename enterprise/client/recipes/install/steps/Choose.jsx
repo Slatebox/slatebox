@@ -12,10 +12,10 @@ import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
 import ConfigForm from '../../ConfigForm'
 import { validateConfig, withoutEmptyMaps } from '../../recipesModel.mjs'
-import { SLACK_INVITE } from '../wizardModel.mjs'
+import { SLACK_INVITE, comeBackTo } from '../wizardModel.mjs'
 import StepActions from './StepActions'
 
-export default function Choose({ view, busy, set, refresh }) {
+export default function Choose({ view, busy, set, refresh, installId }) {
   const recipe = view.recipe
   const picks = recipe.install.picks
   const [value, setValue] = useState(view.picks || {})
@@ -31,11 +31,18 @@ export default function Choose({ view, busy, set, refresh }) {
     setErrors(check.errors)
     if (check.ok) set({ picks: sent })
   }
+  // to GitHub and back to this step: what is ticked is kept first
+  async function addRepos() {
+    const now = withoutEmptyMaps(value)
+    await set({ picks: Object.fromEntries(picks.map((k) => [k, now[k] === undefined || (Array.isArray(now[k]) && !now[k].length) ? null : now[k]])) }, 'choose')
+    comeBackTo(installId, 'choose')
+    window.location.assign(github.url)
+  }
   return (
     <Box sx={{ display: 'grid', gap: 2 }} data-install-choose="">
       <ConfigForm schema={recipe.configSchema} recipeId={recipe.id} projectId={view.where?.projectId || null} value={value} onChange={setValue} errors={errors} hidden={hidden} githubReady={Boolean(github?.url)} fileNames={view.fileNames} />
       {github?.url && (
-        <Typography variant="body2">Not listed? <Button size="small" onClick={() => window.location.assign(github.url)} data-install-add-repos="">Add repos on GitHub</Button></Typography>
+        <Typography variant="body2">Not listed? <Button size="small" onClick={addRepos} disabled={Boolean(busy)} data-install-add-repos="">Add repos on GitHub</Button></Typography>
       )}
       {slack && (
         <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }} data-install-slack-invite="">

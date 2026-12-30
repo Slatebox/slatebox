@@ -40,6 +40,31 @@ function usePickerOptions(recipeId, picker, projectId = null) {
   return options
 }
 
+// A list typed by hand (links, paths, names). What stands in the field counts as it is typed, not only after Enter:
+// somebody who pastes one link and presses Continue has given that link.
+function ListField({ field, value, onChange, error }) {
+  const [typing, setTyping] = useState('')
+  const [held, setHeld] = useState(null) // what is being typed, as it stands at the end of the list already
+  const all = Array.isArray(value) ? value : []
+  const chips = held !== null && all[all.length - 1] === held ? all.slice(0, -1) : all
+  const type = (text) => {
+    const said = text.trim()
+    const counts = Boolean(said) && !chips.includes(said)
+    setTyping(text)
+    setHeld(counts ? said : null)
+    onChange(counts ? [...chips, said] : chips)
+  }
+  const settle = (next) => { setTyping(''); setHeld(null); onChange(next) }
+  return (
+    <Autocomplete multiple freeSolo options={[]} value={chips} inputValue={typing}
+      // (it also asks to empty the field whenever its value is a new list, as it is on every key: only a person's own typing and Clear count)
+      onInputChange={(e, text, reason) => { if (reason === 'input') type(text); else if (reason === 'clear') settle([]) }}
+      onChange={(e, next) => settle([...new Set(next.map((x) => String(x).trim()).filter(Boolean))])}
+      renderInput={(params) => <TextField {...params} inputProps={{ ...params.inputProps, ...plainInputAttrs(`recipe ${field.key}`) }} label={field.label} required={field.required} error={Boolean(error)}
+        helperText={error || field.help || 'Press Enter to add another.'} />} />
+  )
+}
+
 // The clouds Living architecture: infrastructure reads (its live setting): each one with Connect (a sign-in
 // on the cloud's own page through Integrations; a read-only key pasted once and never shown again; AWS's
 // one-click stack, then the account number; a cluster's one-line reporter install), a switch to read it,
@@ -55,7 +80,12 @@ function InfraProvidersField({ field, recipeId, value, onChange, error }) {
   const [installs, setInstalls] = useState({})
   const load = () => Meteor.callAsync('recipes.pickerOptions', { recipeId, picker: 'infra-providers' })
     .then((a) => setOptions(Array.isArray(a?.options) ? a.options : []), () => setOptions([]))
-  useEffect(() => { load() }, [recipeId])
+  // a cloud that connects on Integrations opens beside this page, so nothing chosen here is lost: coming back asks again
+  useEffect(() => {
+    load()
+    window.addEventListener('focus', load)
+    return () => window.removeEventListener('focus', load)
+  }, [recipeId]) // eslint-disable-line react-hooks/exhaustive-deps
   const rows = Array.isArray(value) ? value : []
   const rowOf = (id) => rows.find((r) => r.provider === id) || null
   const toggle = (id, on) => onChange(on ? [...rows.filter((r) => r.provider !== id), { provider: id }] : rows.filter((r) => r.provider !== id))
@@ -130,7 +160,7 @@ function InfraProvidersField({ field, recipeId, value, onChange, error }) {
               <FormControlLabel sx={{ mr: 'auto' }} control={<Switch checked={Boolean(row)} disabled={!o.connected} onChange={(e) => toggle(o.value, e.target.checked)} />} label={o.label} />
               {o.connected && <Chip size="small" color="success" variant="outlined" label="Connected" />}
               {!o.connected && o.waiting && <Chip size="small" variant="outlined" label="Waiting for its first snapshot" />}
-              {open && o.via === 'mcp' && <Button size="small" variant="contained" href={o.connectUrl} data-infra-connect={o.value}>Connect</Button>}
+              {open && o.via === 'mcp' && <Button size="small" variant="contained" href={o.connectUrl} target="_blank" rel="noopener" data-infra-connect={o.value}>Connect</Button>}
               {o.connected && ['key', 'role'].includes(o.via) && <Button size="small" disabled={busy === o.value} onClick={() => forget(o)}>{o.via === 'role' ? 'Forget the role' : 'Forget the key'}</Button>}
             </Box>
             {o.summary && <Typography variant="caption" color="text.secondary">{o.summary}</Typography>}
@@ -349,11 +379,7 @@ export default function ConfigForm({ schema, recipeId, projectId = null, value, 
           )
         }
         if (f.kind === 'list' || f.kind === 'paths') {
-          return (
-            <Autocomplete key={f.key} multiple freeSolo options={[]} value={Array.isArray(v) ? v : []} onChange={(e, next) => set(f.key, next.map(String))}
-              renderInput={(params) => <TextField {...params} inputProps={{ ...params.inputProps, ...plainInputAttrs(`recipe ${f.key}`) }} label={f.label} required={f.required} error={Boolean(error)}
-                helperText={error || f.help || 'Type one and press Enter.'} />} />
-          )
+          return <ListField key={f.key} field={f} value={v} onChange={(x) => set(f.key, x)} error={error} />
         }
         if (f.kind === 'number') {
           return (

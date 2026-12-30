@@ -406,7 +406,8 @@ test('Stop updating lives in the note bar (slot note.recipes), not in the panel'
 test('the first run’s preview in one line', () => {
   assert.equal(previewSummary({ slates: [{ counts: { notes: 30, connectors: 18 } }, { counts: { notes: 12, cards: 6 } }, { counts: {} }], tokens: { in: 9000, out: 3000 } }),
     'Makes 3 slates · 42 notes, 18 connectors, 6 cards · about 12k tokens a run')
-  assert.equal(previewSummary({ slates: [] }), 'Makes 0 slates')
+  assert.equal(previewSummary({ slates: [] }), 'It makes no slate from what you chose yet.')
+  assert.equal(previewSummary({ slates: [] }, { inbound: true }), 'Nothing to show yet: the first slate comes when something is posted to it.')
 })
 
 test('where recipes are off, a server admin sees the switch and everyone else sees nothing', () => {
