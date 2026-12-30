@@ -132,3 +132,26 @@ test('a slate whose notes cannot be named one by one: words others wrote are lef
   assert.deepEqual(own.slate.nodes.map((one) => one.options.text), ['A', 'B', 'C'])
   assert.deepEqual(notesWritten(own), [])
 })
+
+// Two people write in one note at once. Whoever is offered their own words, and takes them, has them: on the slate, on every open page, for whoever
+// opens the slate next, and after a reload.
+process.env.SLATEBOX_KEY_ENCRYPTION_KEY ??= Buffer.alloc(32, 7).toString('base64')
+const step = (wait, who, what, more = {}) => ({ wait, who, do: what, ...more })
+const offered = (out) => out.told.some(({ user, what, words }) => user === 'ben' && what === 'replaced' && words.includes('his'))
+
+for (const [name, start] of [['two people', ['ben', 'ana']], ['two people and a third page that saves', ['ben', 'ana', 'cy']]]) for (const reload of [false, true]) {
+  test(`${name} write in one note: words a person takes back stay${reload ? ', also after a reload' : ''}`, async () => {
+    const { play } = await import('./undone-rounds-world.mjs')
+    // (whose words the room shows first is a matter of the pages' numbers: played until it was hers, three times)
+    let asked = 0
+    for (let seed = 1; seed <= 40 && asked < 3; seed += 1) {
+      const steps = [step(1, 'ana', 'slow line', { n: 250 }), step(1, 'ben', 'slow line', { n: 60 }), step(9000, 'ben', 'writes', { id: 'b', to: 'his' }), step(150, 'ana', 'writes', { id: 'b', to: 'hers' }),
+        ...(start[2] ? [step(2000, 'cy', 'moves', { id: 'a', to: 9000 })] : []), step(12000, 'ben', 'takes it'), ...(reload ? [step(9000, 'ben', 'closes'), step(3000, 'ben', 'open')] : []), step(9000, 'ben', 'look')]
+      const out = await play({ seed, start, steps }, { diary: true }) // eslint-disable-line no-await-in-loop
+      if (!offered(out)) continue // eslint-disable-line no-continue
+      asked += 1
+      assert.deepEqual(Object.fromEntries(Object.entries(out.ends).map(([where, all]) => [where, all['b text']])), Object.fromEntries(Object.keys(out.ends).map((where) => [where, 'his'])), `seed ${seed}`)
+    }
+    assert.equal(asked, 3)
+  })
+}

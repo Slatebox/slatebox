@@ -355,9 +355,16 @@ export function followEdits() {
     },
     /** Whether this person was the last to move this note, of all the page heard. */
     movedLast: (id) => movedByMe.has(id),
-    /** This person takes over what a teammate changed (`values`: [{ id, path }]): theirs from here. */
+    /**
+     * This person takes over what a teammate changed (`values`: [{ id, path, value }], what it is from here): theirs. Where the save base
+     * has that value already, what the teammate made of it stays known, or a save would have nothing to say of it.
+     */
     takesOver(values) {
-      for (const { id, path } of values) { state.drawn.get(id)?.delete(path); if (PLACE.includes(path)) movedByMe.add(id) }
+      for (const { id, path, value } of values) {
+        const [theirs, , held] = state.drawn.get(id)?.get(path) ?? []
+        if (value === undefined || held !== value || theirs === value) state.drawn.get(id)?.delete(path)
+        if (PLACE.includes(path)) movedByMe.add(id)
+      }
     },
     /** Whether a save of this page was stored over a teammate's newer change since this was last asked: the page has to say theirs again. */
     wentOver() { const did = wroteOver; wroteOver = false; return did },
