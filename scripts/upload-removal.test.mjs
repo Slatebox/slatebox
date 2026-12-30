@@ -1250,7 +1250,7 @@ test("the backfill stamps every unstamped document and names a collection that f
   assert.doesNotMatch(glue, /find\(\{\}|everyDocument|referencedKeys/);
   // Restated: a presentation's preview picture is asked for by its address (scripts/presentation-goes.test.mjs), every other file here.
   assert.match(glue, /\n  isUsed,\n  ready: fileKeysReady,/);
-  assert.match(glue, /const used = others\.size \? await fileKeyReferences\.isUsed\(others\) : new Set\(\)/);
+  assert.match(glue, /const used = others\.size \? await fileKeyReferences\.isUsed\(others, options\) : new Set\(\)/);
   // only the long-address handler comes before them (long-address-meteor.js): it writes nothing
   assert.match(app("server/main.js"), /^import \{ Meteor \} from 'meteor\/meteor'\n((\/\/.*\n)*import '\.\/long-address-meteor'\n)?(\/\/.*\n)*import '\.\/file-keys-writes'\n/);
   assert.match(app("server/file-keys-writes.js"), /installFileKeysWrites\(MongoInternals\.NpmModules\.mongodb\.module\.Collection\.prototype\)/);
