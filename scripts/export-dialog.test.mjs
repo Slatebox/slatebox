@@ -215,7 +215,7 @@ test('PNG: a clear background, and the selected notes only when notes are select
 test('the rows line up: a row with no More menu keeps that button\'s own room, whatever its size; the two cards are one height', () => {
   const html = cards()
   const rows = html.split('data-export-row="').slice(1)
-  assert.equal(rows.length, 5)
+  assert.deepEqual(rows.map((row) => row.split('"')[0]), ['png', 'svg', 'pdf', 'pptx', 'video', 'diagram'])
   for (const row of rows) {
     const more = (row.match(/data-export-more="/g) || []).length
     const kept = (row.match(/<span class="[^"]*MuiIconButton-sizeSmall[^"]*"[^>]*aria-hidden="true"/g) || []).length

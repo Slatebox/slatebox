@@ -101,6 +101,7 @@ async function files(t, made) {
   await tab.evaluate((all) => window.openSlate(all), { slate: made.slate, boards: {}, row: made.row })
   const press = async (button) => { const [saved] = await Promise.all([tab.waitForEvent('download', { timeout: 60000 }), button.click()]); return readFileSync(await saved.path()) }
   const steps = await Promise.all((await tab.evaluate(() => window.pictures.steps())).map((text) => raw(Buffer.from(text, 'base64'))))
+  await tab.locator('[data-export-pptx]').click() // (its menu: Editable notes, or the presentation's slides)
   const pptx = readZip(await press(tab.locator('[data-export-deck-pptx]')))
   const names = [...pptx.keys()], numbered = (pattern) => names.filter((name) => pattern.test(name)).sort((a, b) => Number(/(\d+)\./.exec(a)[1]) - Number(/(\d+)\./.exec(b)[1]))
   const slides = numbered(/^ppt\/slides\/slide\d+\.xml$/).map((name) => Buffer.from(pptx.get(name)()).toString('utf8'))
