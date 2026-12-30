@@ -127,6 +127,7 @@ export function createVendor(deps) {
         secret: async () => (await credentials()).webhookSecret,
         stateSecret: async () => (await credentials()).webhookSecret || 'unset',
         wizardBack: (state) => (deps.wizardBack ? deps.wizardBack(state) : null),
+        personFor: (req) => (deps.personFor ? deps.personFor(req) : null),
         refusedTo: (userId) => (deps.refusedTo ? deps.refusedTo(userId) : null),
         oauth: appOAuth({ credentials, fetch }),
         fetch,

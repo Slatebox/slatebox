@@ -187,7 +187,7 @@ const PROOFS = {
   'POST /connectors/oauth/claim': ['connector-cancel', 'the sign-in\'s own addresses, come to by a student account'],
   'POST /connectors/connect/start': ['connect-broker', 'the two addresses a connection through Cloud comes by, as a student account'],
   'GET /connectors/connect/return': ['connect-broker', 'the two addresses a connection through Cloud comes by, as a student account'],
-  'GET /integrations/github/installed': ['recipe-github-vendor', 'back from installing the GitHub App: a student account is linked to nothing'],
+  'POST /integrations/github/installed': ['recipe-github-vendor', 'back from installing the GitHub App: a student account is linked to nothing'],
   'POST /hooks/recipes/:hookId': ['student-outside-apps', 'a webhook into a student account\'s recipe'],
   'POST /integrations/github/events': ['recipe-github-runtime', 'ownerPaused.run.skippedReason'],
   'POST /integrations/google/watch': ['student-outside-apps', 'a run that a vendor\'s event queued'],

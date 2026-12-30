@@ -7,8 +7,10 @@ import assert from 'node:assert/strict'
 import { createVerify, generateKeyPairSync, randomBytes } from 'node:crypto'
 import { Readable } from 'node:stream'
 import { test } from 'node:test'
+import vm from 'node:vm'
 import { githubSignature, verifyGithubSignature } from '../enterprise/server/recipes/vendors/github/verify.mjs'
 import { githubRoutes, openState, signState, triggerOf } from '../enterprise/server/recipes/vendors/github/routes.mjs'
+import { RETURN_WORDS } from '../enterprise/server/recipes/vendors/github/return-page.mjs'
 import { appJwt, createInstallationTokens } from '../enterprise/server/recipes/vendors/github/app.mjs'
 import { createGithubClient, createInstallationGate, GITHUB_LIMITS } from '../enterprise/server/recipes/vendors/github/client.mjs'
 import { isRetryable } from '../enterprise/server/recipes/queue.mjs'
@@ -47,7 +49,11 @@ function response() {
     return res
   }
   res.end = () => res
-  res.json = () => res
+  res.json = (body) => {
+    res.sent = body
+    return res
+  }
+  res.send = res.json
   res.setHeader = (k, v) => {
     res.headers[k] = v
   }
@@ -68,12 +74,24 @@ function routesWorld(extra = {}) {
   const triggered = []
   const paused = []
   const jobs = []
-  const routes = githubRoutes({ stores, secret: () => SECRET, stateSecret: () => SECRET, later: (fn) => jobs.push(fn), now: () => NOW, ...extra })
+  const routes = githubRoutes({ stores, secret: () => SECRET, stateSecret: () => SECRET, later: (fn) => jobs.push(fn), now: () => NOW, personFor: async (req) => req.headers['x-slatebox-login-token'] || null, ...extra })
   const hooks = { trigger: async (match, trigger) => triggered.push({ match, trigger }), pause: async (match, state) => paused.push({ match, state }) }
+  const addressed = (method) => routes.find((r) => r.method === method && r.path === '/integrations/github/installed')
+  // A browser that opens the address and does what the page it gets says, signed in as `as` (null: signed out).
+  const comeBack = async (query, as) => {
+    const page = response()
+    await addressed('GET').handler(request({ body: '', query }), page)
+    const send = page.sent && JSON.parse(page.sent.match(/var d=(\{.*?\}),el=/s)[1]).send
+    if (!send) return page
+    const res = response()
+    await addressed('POST').handler({ headers: as ? { 'x-slatebox-login-token': as } : {}, body: send }, res)
+    res.location = res.sent.location ?? null
+    return res
+  }
   const flush = async () => {
     while (jobs.length) await jobs.shift()()
   }
-  return { stores, routes, triggered, paused, hooks, flush, events: routes.find((r) => r.path === '/integrations/github/events'), installed: routes.find((r) => r.path === '/integrations/github/installed') }
+  return { stores, routes, triggered, paused, hooks, flush, comeBack, events: routes.find((r) => r.path === '/integrations/github/events'), installed: routes.find((r) => r.path === '/integrations/github/installed') }
 }
 
 test('the signature is HMAC-SHA256 over the exact bytes; anything else is refused', () => {
@@ -168,23 +186,24 @@ test('the install callback links an installation only when the person\'s own Git
   }
   const w = routesWorld({ fetch, apiBase: 'https://api.github.com', oauth: { exchange: async (code) => `ghu_${code}` }, installationInfo: async () => ({ account: 'acme', accountType: 'Organization', repos: ['acme/api'] }) })
   const state = signState(SECRET, { userId: 'ana', projectId: 'p1', at: NOW - 60000 })
-  const res = response()
-  await w.installed.handler(request({ body: '', query: { installation_id: '42', setup_action: 'install', state, code: 'abc' } }), res)
-  assert.equal(res.statusCode, 302)
+  const res = await w.comeBack({ installation_id: '42', setup_action: 'install', state, code: 'abc' }, 'ana')
+  assert.equal(res.statusCode, 200)
   assert.equal(res.location, '/projects/p1?github=installed')
   assert.deepEqual(seen, ['Bearer ghu_abc'])
   assert.ok(await w.stores.installations.userCanSee('ana', '42'))
   // Someone else's installation id, with the person's own state: refused, not linked.
-  const other = response()
-  await w.installed.handler(request({ body: '', query: { installation_id: '99', state, code: 'abc' } }), other)
+  const other = await w.comeBack({ installation_id: '99', state, code: 'abd' }, 'ana')
   assert.equal(other.location, '/projects/p1?github=refused')
   assert.ok(!(await w.stores.installations.userCanSee('ana', '99')))
-  // A forged or expired state, or no code: refused.
-  for (const query of [{ installation_id: '42', state: `${state}x`, code: 'abc' }, { installation_id: '42', state: signState(SECRET, { userId: 'ana', at: NOW - 3600000 }), code: 'abc' }, { installation_id: '42', state }]) {
-    const r = response()
-    await w.installed.handler(request({ body: '', query }), r)
-    assert.match(r.location, /github=refused$/)
+  // A forged or expired state: a page that says so. No code: refused.
+  for (const query of [{ installation_id: '42', state: `${state}x`, code: 'abe' }, { installation_id: '42', state: signState(SECRET, { userId: 'ana', at: NOW - 3600000 }), code: 'abe' }]) {
+    const r = await w.comeBack(query, 'ana')
+    assert.equal(r.statusCode, 400)
+    assert.equal(r.location, null)
+    assert.match(r.sent, /This link no longer works/)
   }
+  assert.match((await w.comeBack({ installation_id: '42', state }, 'ana')).location, /github=refused$/)
+  assert.deepEqual(seen, ['Bearer ghu_abc', 'Bearer ghu_abd'], 'none of them asked GitHub')
   assert.equal(openState('another-secret', state, NOW), null)
 })
 
@@ -245,8 +264,7 @@ test('a signed return with setup_action=update links as before and says "updated
   }
   const w = routesWorld({ fetch, apiBase: 'https://api.github.com', oauth: { exchange: async (code) => `ghu_${code}` }, installationInfo: async () => ({ account: 'acme', accountType: 'Organization', repos: ['acme/api'] }) })
   const state = signState(SECRET, { userId: 'ana', projectId: 'p1', at: NOW - 60000 })
-  const res = response()
-  await w.installed.handler(request({ body: '', query: { installation_id: '42', setup_action: 'update', state, code: 'abc' } }), res)
+  const res = await w.comeBack({ installation_id: '42', setup_action: 'update', state, code: 'abc' }, 'ana')
   assert.equal(res.location, '/projects/p1?github=updated')
   assert.ok(await w.stores.installations.userCanSee('ana', '42'))
 })
@@ -259,20 +277,18 @@ test('begun in the recipe install wizard: the state names the install, and GitHu
   const wizardBack = async (state) => { asked.push(state); return state.installId === INSTALL && state.userId === 'ana' ? `/recipes/install/github-architecture?i=${INSTALL}` : null }
   const w = routesWorld({ fetch, apiBase: 'https://api.github.com', oauth: { exchange: async (code) => `ghu_${code}` }, installationInfo: async () => ({ account: 'acme', repos: ['acme/api'] }), wizardBack })
   const mine = signState(SECRET, { userId: 'ana', installId: INSTALL, at: NOW - 60000 })
-  const res = response()
-  await w.installed.handler(request({ body: '', query: { installation_id: '42', setup_action: 'install', state: mine, code: 'abc' } }), res)
+  const res = await w.comeBack({ installation_id: '42', setup_action: 'install', state: mine, code: 'abc' }, 'ana')
   assert.equal(res.location, `/recipes/install/github-architecture?i=${INSTALL}&github=installed`)
-  assert.deepEqual(asked, [{ installId: INSTALL, userId: 'ana' }])
+  assert.deepEqual(asked.at(-1), { installId: INSTALL, userId: 'ana' })
   // the same install named by someone else's state: not theirs, so /projects
-  const theirs = response()
-  await w.installed.handler(request({ body: '', query: { installation_id: '42', state: signState(SECRET, { userId: 'bo', installId: INSTALL, at: NOW - 60000 }), code: 'abc' } }), theirs)
+  const theirs = await w.comeBack({ installation_id: '42', state: signState(SECRET, { userId: 'bo', installId: INSTALL, at: NOW - 60000 }), code: 'abd' }, 'bo')
   assert.equal(theirs.location, '/projects?github=installed')
   // a tampered or expired state is refused, and never asks about an install
   asked.length = 0
   for (const state of [`${mine}x`, signState(SECRET, { userId: 'ana', installId: INSTALL, at: NOW - 3600000 })]) {
-    const r = response()
-    await w.installed.handler(request({ body: '', query: { installation_id: '42', state, code: 'abc' } }), r)
-    assert.equal(r.location, '/projects?github=refused')
+    const r = await w.comeBack({ installation_id: '42', state, code: 'abe' }, 'ana')
+    assert.equal(r.statusCode, 400)
+    assert.equal(r.location, null)
   }
   assert.deepEqual(asked, [])
   // an organization member asked its owners to approve: back to the wizard, waiting
@@ -281,8 +297,7 @@ test('begun in the recipe install wizard: the state names the install, and GitHu
   assert.equal(requested.location, `/recipes/install/github-architecture?i=${INSTALL}&github=requested`)
   // a wizard answer that is not the wizard's own shape is never followed
   const odd = routesWorld({ fetch, apiBase: 'https://api.github.com', oauth: { exchange: async (code) => `ghu_${code}` }, installationInfo: async () => ({ account: 'acme', repos: [] }), wizardBack: async () => 'https://evil.example/x' })
-  const r = response()
-  await odd.installed.handler(request({ body: '', query: { installation_id: '42', state: mine, code: 'abc' } }), r)
+  const r = await odd.comeBack({ installation_id: '42', state: mine, code: 'abc' }, 'ana')
   assert.equal(r.location, '/projects?github=installed')
 })
 
@@ -624,9 +639,153 @@ test('GitHub\'s answers as Sync to GitHub\'s codes: 404 repo_access_lost, 403 ap
 test('back from installing the GitHub App: a student account is linked to nothing, and its code is not used', async () => {
   const exchanged = []
   const w = routesWorld({ oauth: { exchange: async (code) => { exchanged.push(code); return 'ghu_x' } }, refusedTo: async (userId) => (userId === 'sam' ? 'no' : null) })
-  const res = response()
-  await w.installed.handler(request({ body: '', query: { installation_id: '42', setup_action: 'install', state: signState(SECRET, { userId: 'sam', projectId: 'p1', at: NOW - 60000 }), code: 'abc' } }), res)
+  const res = await w.comeBack({ installation_id: '42', setup_action: 'install', state: signState(SECRET, { userId: 'sam', projectId: 'p1', at: NOW - 60000 }), code: 'abc' }, 'sam')
   assert.equal(res.location, '/projects/p1?github=refused')
   assert.deepEqual(exchanged, [])
   assert.ok(!(await w.stores.installations.userCanSee('sam', '42')))
+})
+
+// ---------- the page GitHub's return opens ----------
+
+function returnWorld(extra = {}) {
+  const exchanged = []
+  const fetch = async (url) => {
+    if (`${url}`.includes('/user/installations')) return new Response(JSON.stringify({ installations: [{ id: 42 }] }), { status: 200 })
+    throw new Error(`unexpected ${url}`)
+  }
+  const w = routesWorld({ fetch, apiBase: 'https://api.github.com', oauth: { exchange: async (code) => { exchanged.push(code); return `ghu_${code}` } }, installationInfo: async () => ({ account: 'acme', repos: ['acme/api'] }), ...extra })
+  const users = async () => (await w.stores.installations.get('42'))?.users ?? []
+  const query = (more = {}) => ({ installation_id: '42', setup_action: 'install', state: signState(SECRET, { userId: 'ana', projectId: 'p1', at: NOW - 60000 }), code: 'abc', ...more })
+  return { ...w, exchanged, users, query, page: w.routes.find((r) => r.method === 'GET' && r.path === '/integrations/github/installed'), post: w.routes.find((r) => r.method === 'POST' && r.path === '/integrations/github/installed') }
+}
+
+test('the return: opened, finished, opened again', async () => {
+  const w = returnWorld()
+  const page = response()
+  await w.page.handler(request({ body: '', query: w.query() }), page)
+  assert.equal(page.statusCode, 200)
+  assert.equal(page.headers['Cache-Control'], 'no-store')
+  assert.equal(page.headers['Referrer-Policy'], 'no-referrer')
+  assert.match(page.headers['Content-Security-Policy'], /default-src 'none'.*connect-src 'self'.*frame-ancestors 'none'/)
+  assert.deepEqual(await w.users(), [])
+  assert.deepEqual(w.exchanged, [])
+
+  for (const [as, status, error] of [[null, 401, 'signed_out'], ['bo', 403, 'other_account']]) {
+    const r = await w.comeBack(w.query(), as)
+    assert.equal(r.statusCode, status)
+    assert.deepEqual(r.sent, { error })
+    assert.ok(RETURN_WORDS[error].signIn && RETURN_WORDS[error].again, 'the page says how to go on')
+  }
+  assert.deepEqual(await w.users(), [])
+  assert.deepEqual(w.exchanged, [])
+
+  assert.equal((await w.comeBack(w.query(), 'ana')).location, '/projects/p1?github=installed')
+  assert.deepEqual(await w.users(), ['ana'])
+  const twice = await w.comeBack(w.query(), 'ana')
+  assert.equal(twice.statusCode, 409)
+  assert.deepEqual(twice.sent, { error: 'used' })
+  assert.deepEqual(w.exchanged, ['abc'])
+  assert.deepEqual(await w.users(), ['ana'])
+})
+
+test('the return: two at once, and too late', async () => {
+  const w = returnWorld()
+  const both = await Promise.all([w.comeBack(w.query(), 'ana'), w.comeBack(w.query(), 'ana')])
+  assert.deepEqual(both.map((r) => r.statusCode).sort(), [200, 409])
+  assert.deepEqual(w.exchanged, ['abc'])
+
+  // the page stood open past the half hour
+  let at = NOW
+  const slow = returnWorld({ now: () => at })
+  const body = slow.query({ state: signState(SECRET, { userId: 'ana', at: NOW - 29 * 60000 }) })
+  at = NOW + 2 * 60000
+  const late = response()
+  await slow.post.handler({ headers: { 'x-slatebox-login-token': 'ana' }, body }, late)
+  assert.equal(late.statusCode, 400)
+  assert.deepEqual(late.sent, { error: 'expired' })
+  assert.deepEqual(await slow.users(), [])
+
+  for (const personFor of [undefined, async () => { throw new Error('down') }]) {
+    const none = returnWorld({ personFor })
+    assert.equal((await none.comeBack(none.query(), 'ana')).statusCode, 401)
+    assert.deepEqual(await none.users(), [])
+  }
+  // a body of another shape
+  for (const odd of [undefined, null, 'x', {}, { state: 1 }, { ...w.query(), code: { $ne: 1 } }]) {
+    const r = response()
+    await w.post.handler({ headers: { 'x-slatebox-login-token': 'ana' }, body: odd }, r)
+    assert.equal(r.statusCode, 400)
+  }
+})
+
+test('the return page in a browser: it goes on, or says what to do and tries again', async () => {
+  const w = returnWorld()
+  const open = async ({ token, answers }) => {
+    const res = response()
+    await w.page.handler(request({ body: '', query: w.query() }), res)
+    const nodes = {}
+    const node = (id) => nodes[id] || (nodes[id] = { hidden: false, listeners: {}, addEventListener(kind, fn) { this.listeners[kind] = fn }, setAttribute(k, v) { this[k] = v } })
+    const sent = []
+    const went = []
+    const storage = { token }
+    vm.runInNewContext(res.sent.match(/<script nonce="[^"]+">([\s\S]*)<\/script>/)[1], {
+      document: { getElementById: node, querySelector: node }, localStorage: { getItem: () => storage.token }, location: { replace: (to) => went.push(to) },
+      fetch: async (url, init) => { sent.push({ url, init }); const next = answers.shift(); if (next instanceof Error) throw next; return { json: async () => next } },
+    })
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 5))
+    await settle()
+    return { nodes, sent, went, storage, again: async () => { nodes.again.listeners.click(); await settle() } }
+  }
+  const good = await open({ token: 'tok', answers: [{ location: '/projects/p1?github=installed' }] })
+  assert.deepEqual(good.went, ['/projects/p1?github=installed'])
+  assert.equal(good.sent[0].url, '/integrations/github/installed')
+  assert.equal(good.sent[0].init.headers['X-Slatebox-Login-Token'], 'tok')
+  assert.deepEqual(JSON.parse(good.sent[0].init.body), { state: w.query().state, installation_id: '42', code: 'abc' })
+
+  // a phone app's own browser has nobody signed in: sign in there, then Try again
+  const inApp = await open({ token: null, answers: [{ location: '/projects' }] })
+  assert.equal(inApp.sent.length, 0)
+  assert.equal(inApp.nodes.title.textContent, RETURN_WORDS.signed_out.title)
+  assert.deepEqual([inApp.nodes.signin.hidden, inApp.nodes.again.hidden, inApp.nodes.open.hidden], [false, false, true])
+  inApp.storage.token = 'tok'
+  await inApp.again()
+  assert.deepEqual(inApp.went, ['/projects'])
+
+  for (const [answer, words] of [[{ error: 'other_account' }, 'other_account'], [{ error: 'used' }, 'used'], [{ error: 'expired' }, 'expired'], [new Error('offline'), 'failed'], [{ error: 'what' }, 'failed'], [{ location: '//elsewhere.example' }, 'failed'], [{ location: 'https://elsewhere.example' }, 'failed']]) {
+    const page = await open({ token: 'tok', answers: [answer] })
+    assert.deepEqual(page.went, [])
+    assert.equal(page.nodes.title.textContent, RETURN_WORDS[words].title)
+  }
+})
+
+test('the return on a server with its own App', async () => {
+  const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
+  const own = { appId: '9', slug: 'acme-slatebox', clientId: 'Iv1.own', clientSecret: 'cs_own', privateKey: privateKey.export({ type: 'pkcs1', format: 'pem' }), webhookSecret: 'whsec_own', webUrl: 'https://github.acme.test', apiUrl: 'https://github.acme.test/api/v3' }
+  const asked = []
+  const json = (body, status = 200) => new Response(JSON.stringify(body), { status })
+  const fetch = async (input, init = {}) => {
+    const url = `${input}`
+    asked.push(url)
+    if (url === `${own.webUrl}/login/oauth/access_token`) return json({ access_token: JSON.parse(init.body).client_id === own.clientId ? 'ghu_own' : null })
+    if (url.startsWith(`${own.apiUrl}/user/installations`)) return json({ installations: [{ id: 7 }] })
+    if (url === `${own.apiUrl}/app/installations/7`) return json({ id: 7, account: { login: 'acme', type: 'Organization' }, repository_selection: 'selected' })
+    if (url === `${own.apiUrl}/app/installations/7/access_tokens`) return json({ token: 'ghs_own', expires_at: new Date(NOW + 3600e3).toISOString() }, 201)
+    if (url.startsWith(`${own.apiUrl}/installation/repositories`)) return json({ repositories: [{ full_name: 'acme/api' }] })
+    throw new Error(`unexpected ${url}`)
+  }
+  const collections = { installations: memoryCollection(), deliveries: memoryCollection(), appSettings: memoryCollection(), flows: memoryCollection() }
+  const vendor = createVendor({ collections, settings: () => own, fetch, now: () => NOW, origin: () => 'https://slatebox.acme.test', personFor: async (req) => req.headers['x-slatebox-login-token'] || null })
+  const state = new URL(await vendor.installUrl('ana')).searchParams.get('state')
+  const post = vendor.routes().find((r) => r.method === 'POST' && r.path === '/integrations/github/installed')
+  const go = async (as) => {
+    const res = response()
+    await post.handler({ headers: { 'x-slatebox-login-token': as }, body: { state, installation_id: '7', code: 'c1' } }, res)
+    return res.sent
+  }
+  assert.deepEqual(await go('bo'), { error: 'other_account' })
+  assert.deepEqual(asked, [])
+  assert.deepEqual(await go('ana'), { location: '/projects?github=installed' })
+  assert.deepEqual((await vendor.stores.installations.forUser('ana')).map((i) => i.installationId), ['7'])
+  assert.deepEqual(await vendor.stores.installations.forUser('bo'), [])
+  assert.ok(asked.every((url) => url.startsWith(own.webUrl)))
 })

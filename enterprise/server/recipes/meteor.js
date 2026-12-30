@@ -14,6 +14,7 @@
 // settings.recipes.off is set, the install switch is off, or Cloud's key does not hold.
 /* eslint-disable no-console */
 import { Meteor } from 'meteor/meteor'
+import { Accounts } from 'meteor/accounts-base'
 import { singleton } from '/server/singleton'
 import { MEMBERSHIP_FIELDS, membershipsOf } from '/server/teams/memberships.mjs'
 import { appsHeld, classSlates, outsideApps, savesQuietly, slatesRefused } from '/server/classroom/outside-apps-meteor'
@@ -243,6 +244,14 @@ function completeWith() {
   }
 }
 
+// The signed-in person a page's request is from (its login token in a header, never a cookie), never a guest.
+async function personFor(req) {
+  const token = req.headers?.['x-slatebox-login-token']
+  if (typeof token !== 'string' || token.length < 20 || token.length > 200) return null
+  const user = await Meteor.users.findOneAsync({ 'services.resume.loginTokens.hashedToken': Accounts._hashLoginToken(token) }, { fields: { _id: 1, isAnonymous: 1 } })
+  return user && !user.isAnonymous ? user._id : null
+}
+
 /** Starts recipes on this server. → what index.mjs hands its actions and routes. */
 export function startRecipes({ via = null, isUnlocked = () => true, projects, recipeFor, catalog, vendorFactories = [], log = (entry) => console.log('[recipes]', JSON.stringify(entry)), audit = async () => {} }) {
   const settings = Meteor.settings.recipes || {}
@@ -415,6 +424,7 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     const vendor = factory({
       store, clock, trigger, settings: Meteor.settings, log, permissions, master, origin: appOrigin, audit,
       wizardBack: (state) => (install ? install.backFor(state) : null),
+      personFor,
       refusedTo: (userId) => outsideApps.refusal({ userId }),
       collection: (name) => MongoInternals.defaultRemoteCollectionDriver().mongo.db.collection(name),
     })

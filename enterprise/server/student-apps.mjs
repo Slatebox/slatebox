@@ -95,7 +95,7 @@ export const DOORS_ASK = Object.freeze({
   'POST /connectors/oauth/claim': 'the sign-in, before a held install is given to anybody (signin.mjs claimInstall)',
   'POST /connectors/connect/start': 'the broker on this server, before Slatebox Cloud is asked (connect/broker-client.mjs start)',
   'GET /connectors/connect/return': 'the broker on this server, before the handoff is fetched (connect/broker-client.mjs finish)',
-  'GET /integrations/github/installed': 'the route, before its code is used (recipes/vendors/github/routes.mjs)',
+  'POST /integrations/github/installed': 'the route, before its code is used (recipes/vendors/github/routes.mjs)',
   'POST /hooks/recipes/:hookId': 'the webhook\'s owner and the recipe\'s stand still (recipes/webhooks/inbound.mjs held)',
   'POST /integrations/github/events': 'the run it queues does nothing for a student account (recipes/runner.mjs ownerPaused)',
   'POST /integrations/google/watch': 'the run it queues does nothing for a student account (recipes/runner.mjs ownerPaused)',
@@ -115,7 +115,7 @@ export const DOORS_WITHOUT_STUDENTS = Object.freeze({
   ],
   'It is an administrator\'s own set-up at the vendor, begun in Admin.': ['GET /integrations/github/manifest/callback', 'GET /integrations/microsoft/admin-consent'],
   'It is a page or a file with no account on it, that starts no connection.': [
-    'GET /oauth/mcp-client.json', 'GET /live/optout/:id', 'POST /live/optout/:id', 'GET /live/notice', 'GET /zoom/panel',
+    'GET /oauth/mcp-client.json', 'GET /integrations/github/installed', 'GET /live/optout/:id', 'POST /live/optout/:id', 'GET /live/notice', 'GET /zoom/panel',
   ],
   'It takes a code only connecting a cluster gives, which asks; what the cluster then sends is refused.': ['GET /infra/k8s/agent.yaml'],
   'Another Slatebox server signs it or began it, or it needs the token of a terminal\'s sign-in, which a student account is never given.': [

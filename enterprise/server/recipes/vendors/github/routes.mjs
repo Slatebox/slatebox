@@ -11,16 +11,20 @@
 //   GET  /integrations/github/installed  where GitHub sends a person back after "Install Slatebox on
 //                                        GitHub" (and after changing its repositories). The state is
 //                                        Slatebox's own, signed, naming the person; the code GitHub adds
-//                                        (the App asks for the person's authorization on install) is
-//                                        exchanged for their token, and only an installation that token
-//                                        can see is linked to them. The token is not kept.
+//                                        (the App asks for the person's authorization on install) goes
+//                                        with it. It answers a page (return-page.mjs), which finishes:
+//   POST /integrations/github/installed  from that page, signed in to Slatebox (the login token in a
+//                                        header, never a cookie) as the person the state names: the code,
+//                                        used once, is exchanged for their token, and only an installation
+//                                        that token can see is linked to them. The token is not kept.
 //                                        Begun in the recipe install wizard, the state names the
 //                                        install: back to the wizard (wizardBack), only when that
 //                                        install is the same person's; otherwise to /projects.
 // No route echoes what GitHub sent; logs carry the event name, never names or contents.
-import { createHmac, timingSafeEqual } from 'node:crypto'
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 import { githubHeaders, readRawBody, verifyGithubSignature } from './verify.mjs'
 import { userInstallations } from './app.mjs'
+import { returnPage } from './return-page.mjs'
 import { keptPermissions } from './store.mjs'
 
 export const GITHUB_PATHS = Object.freeze({ events: '/integrations/github/events', installed: '/integrations/github/installed' })
@@ -98,6 +102,7 @@ export function triggerOf(event, body) {
  *   installationInfo(id) → GitHub's record of an installation (App JWT) and its repositories
  *   oauth               { exchange(code) → userToken } (the App's client id and secret)
  *   fetch, apiBase, stateSecret(), later(fn), log(entry), now()
+ *   personFor(req)      → the signed-in person's id (never a guest's), or null
  *   refusedTo(userId)   → why this account connects no outside app (a student's), or null
  *   wizardBack(state) → the install wizard's address for state.installId when it is state.userId's, else null
  * }
@@ -184,18 +189,35 @@ export function githubRoutes(deps) {
     })
   }
 
-  async function installed(req, res) {
+  const unkept = (res) => {
     res.setHeader('Cache-Control', 'no-store')
     res.setHeader('Referrer-Policy', 'no-referrer')
-    const q = req.query || Object.fromEntries(new URL(req.url, 'http://x').searchParams)
+    res.setHeader('X-Content-Type-Options', 'nosniff')
+  }
+  const sendPage = (res, status, page) => {
+    res.setHeader('X-Frame-Options', 'DENY')
+    res.setHeader('Content-Security-Policy', page.csp)
+    res.setHeader('Content-Type', 'text/html; charset=utf-8')
+    return res.status(status).send(page.html)
+  }
+
+  /** What a return says ({ state, installationId, code, update }) and back(status), the address it ends at. */
+  async function read(q) {
     const state = openState(await deps.stateSecret(), q.state, now())
     const installationId = /^\d{1,20}$/.test(`${q.installation_id ?? ''}`) ? String(q.installation_id) : null
     // the wizard's address, asked once, only for a state that names an install (and only that install's own person)
     const wizard = state?.installId && deps.wizardBack ? await Promise.resolve(deps.wizardBack({ installId: state.installId, userId: state.userId })).catch(() => null) : null
-    const back = (status) => res.redirect(302, wizard && /^\/recipes\/install\/[A-Za-z0-9_-]{1,120}\?i=[A-Za-z0-9_-]{22,64}$/.test(wizard)
+    const back = (status) => (wizard && /^\/recipes\/install\/[A-Za-z0-9_-]{1,120}\?i=[A-Za-z0-9_-]{22,64}$/.test(wizard)
       ? `${wizard}&github=${status}`
       : `${state?.projectId ? `/projects/${encodeURIComponent(state.projectId)}` : '/projects'}?github=${status}`)
-    const update = q.setup_action === 'update'
+    return { state, installationId, back, update: q.setup_action === 'update', code: typeof q.code === 'string' && /^[\w-]{1,100}$/.test(q.code) ? q.code : null }
+  }
+
+  async function installed(req, res) {
+    unkept(res)
+    const q = req.query || Object.fromEntries(new URL(req.url, 'http://x').searchParams)
+    const { state, installationId, back: address, update, code } = await read(q)
+    const back = (status) => res.redirect(302, address(status))
     if (q.state === undefined || q.state === '') {
       // GitHub's own settings send an admin back here after a change to the App's repository access,
       // with no Slatebox state. That is a change that worked, not a refusal: an update, or an
@@ -212,12 +234,30 @@ export function githubRoutes(deps) {
     // An organization member asked its owners to approve the App: GitHub sends them back with nothing installed yet.
     if (state?.userId && !installationId && q.setup_action === 'request') return back('requested')
     // A state that is there must be Slatebox's own, signed and fresh, with GitHub's code beside it.
-    if (!state?.userId || !installationId) return back('refused')
-    if (typeof q.code !== 'string' || !/^[\w-]{1,100}$/.test(q.code)) return back('refused')
+    if (!state?.userId) return sendPage(res, 400, returnPage({ show: 'expired', path: GITHUB_PATHS.installed }))
+    if (!installationId || !code) return back('refused')
+    return sendPage(res, 200, returnPage({ send: { state: q.state, installation_id: installationId, code, ...(update && { setup_action: 'update' }) }, path: GITHUB_PATHS.installed }))
+  }
+
+  /** The page's POST → { location } (where the person goes on), or { error } (a key of RETURN_WORDS). */
+  async function finish(req, res) {
+    unkept(res)
+    const say = (status, error) => {
+      log({ kind: 'github_return_refused', code: error })
+      return res.status(status).json({ error })
+    }
+    const { state, installationId, back: address, update, code } = await read(req.body && typeof req.body === 'object' ? req.body : {})
+    const back = (status) => res.status(200).json({ location: address(status) })
+    if (!state?.userId || !installationId || !code) return say(400, 'expired')
+    const person = await Promise.resolve(deps.personFor?.(req)).catch(() => null)
+    if (!person) return say(401, 'signed_out')
+    if (person !== state.userId) return say(403, 'other_account')
     try {
       // before the code is given to GitHub
       if (await deps.refusedTo?.(state.userId)) return back('refused')
-      const userToken = await deps.oauth.exchange(q.code)
+      const once = createHash('sha256').update(`${installationId}:${code}`).digest('hex')
+      if (!(await stores.deliveries.claim(`return:${once}`, new Date(now() + 3600 * 1000)))) return say(409, 'used')
+      const userToken = await deps.oauth.exchange(code)
       const visible = await userInstallations({ fetch: deps.fetch, apiBase: deps.apiBase, userToken })
       if (!visible.some((i) => String(i.id) === installationId)) {
         log({ kind: 'github_install_not_visible' })
@@ -236,5 +276,6 @@ export function githubRoutes(deps) {
   return [
     { method: 'POST', path: GITHUB_PATHS.events, raw: true, handler: events },
     { method: 'GET', path: GITHUB_PATHS.installed, raw: false, handler: installed },
+    { method: 'POST', path: GITHUB_PATHS.installed, raw: false, handler: finish },
   ]
 }
