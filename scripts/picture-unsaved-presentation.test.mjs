@@ -118,7 +118,8 @@ test('an answer that changes nothing costs nothing, a few times a day, and then 
   const before = paid(), decks = () => db.slatePresentations.countDocuments({ slateShareId: 'coast' }), was = await decks()
   says = { changes: false, reply: 'A note cannot drive off the slate.' }
   for (let day = 1; day <= 5; day += 1) {
-    assert.equal((await present({ refinementMessage: 'Make it drive off' })).unchanged, true)
+    const { unchanged, reply } = await present({ refinementMessage: 'Make it drive off' })
+    assert.deepEqual([unchanged, reply], [true, 'Nothing was changed. A note cannot drive off the slate.'], 'and not a word on cost')
     await settled()
     assert.deepEqual([paid() - before, tries.today], [0, day])
   }
