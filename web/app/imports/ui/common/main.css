@@ -201,7 +201,7 @@ input[type='range']:active::-moz-range-thumb {
 /* Phones: the minimap would cover notes on a canvas this small. */
 @media(max-width:700px){body:has(.sb-board-toolbar) .slateboxjs-birdseye{display:none}}
 @media(max-height:599.95px) and (pointer:coarse){body:has(.sb-board-toolbar) .slateboxjs-birdseye{display:none}} /* a phone on its side is wider */
-/* What the app says while Export or Embed is open ("Saved the PDF") stands at the foot: under the header lies that dialog's title. Neither has a button down there. */
+/* What the app says while Export or Embed is open ("Saved the PDF") stands at the foot: under the header lies that dialog's title. A click beside it closes it, so it covers no button for long. */
 body:has(#sb-slate-output-title) #sbGlobalMessage{top:auto;bottom:max(8px,env(safe-area-inset-bottom))}
 /* A workshop slate: no minimap while the whole slate is on screen (it would only sit over a lane), and on a phone the canvas, the strip under it and the conversation end above a cookie notice not yet answered, so the notice covers none of them. */
 [data-whole-in-view]>.slateboxjs-birdseye{display:none}
