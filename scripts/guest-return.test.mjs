@@ -16,7 +16,7 @@ import { openSlateRole } from '../web/app/server/common/slate-open-role.mjs'
 let users, slates, asked, line, held, device
 const reset = () => {
   users = { g1: { _id: 'g1', isAnonymous: true, tokens: ['guest-token'] }, m1: { _id: 'm1', isAnonymous: false, tokens: [] } }
-  slates = [{ _id: 's1', shareId: 'mine', userId: 'g1', options: { isPrivate: true } }, { _id: 's2', shareId: 'seen', userId: 'g1', options: { isPublic: true } },
+  slates = [{ _id: 's1', shareId: 'mine', userId: 'g1', options: { isPrivate: true } }, { _id: 's2', shareId: 'seen', userId: 'g1', options: { isPublic: true } }, { _id: 's4', shareId: 'board', userId: 'g1', options: { isPrivate: true }, creative: { kind: 'workshop' } },
     { _id: 's3', shareId: 'theirs', userId: 'other', options: { isPrivate: true }, words: 'a secret' }]
   asked = []
   line = Promise.resolve()
@@ -195,8 +195,8 @@ test('an open page that is told it may not have the slate asks after the hand-ov
       ${part("      let found\n      const since", '    }, 600)')}`)(Meteor, CONSTANTS, onceHandedOver, id, async () => {}, () => { left = true }, () => { dropped += 1 })
     return { left, dropped }
   }
-  // (theirs still, and its board is gone: the page goes on without the board)
-  for (const [id, ends] of [['mine', { left: false, dropped: 1 }], ['theirs', { left: true, dropped: 0 }]]) {
+  // (theirs still, and its board is gone: the page goes on without the board; one that still has its board keeps it)
+  for (const [id, ends] of [['mine', { left: false, dropped: 1 }], ['board', { left: false, dropped: 0 }], ['theirs', { left: true, dropped: 0 }]]) {
     reset(); startedHere()
     user = { _id: 'm1', isAnonymous: false }
     const gone = lost(id)
