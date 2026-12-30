@@ -597,9 +597,10 @@ const aiContentListenerSource = await readFile(
 // which saves the move and sends it to everyone, as an agent's arrange_nodes is.
 // Restated 2026-12-30: which notes are laid out is worked out by drawnNotes now (791ae4bbef, drawn-layout.mjs: what comes with a
 // place keeps it, a person's own note is never moved); what it gives is still the layout an agent uses, through the same applier.
+// The slate's lines are given along (drawn-tree.mjs): they say what stands under what.
 assert.match(
   aiContentListenerSource,
-  /const operations = drawn\.current\.operations\(currentAIContext, notes, layout\)[\s\S]*?executeSlateOperations\(\{\s*slate,\s*plan: \{[^}]*?operations: operations\.slice\(/,
+  /const operations = drawn\.current\.operations\(currentAIContext, notes, layout, summarizeSlate\(slate\)\.connections\)[\s\S]*?executeSlateOperations\(\{\s*slate,\s*plan: \{[^}]*?operations: operations\.slice\(/,
   'AI content must be laid out by the operations drawnNotes gives, through the live applier'
 )
 {
