@@ -79,6 +79,41 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ### Fixed
 
+- **On a phone you can always reach Keep all and Discard all.** They stood beside the agent's change on the slate, so on a wide slate they
+  were off the screen or under the zoom bar. Now one bar at the foot of the slate says whose changes wait and how many, with **Keep all**,
+  **Discard all** and **Show me**, which goes to the change. Your view stays where it is when the bar comes, and nothing
+  that opens at the edge moves it while you type, hold a note or have a menu open. The bar also fits a phone held sideways.
+- **You can cancel a connection on a small phone held sideways.** While you connected two notes, the header covered most of **Cancel**, and
+  a tap in its middle did nothing.
+- **An agent's undo leaves a note you moved where you put it.** Before, only your half of the move stayed, so the note landed in a place
+  nobody had chosen. The rest of the agent's edit still goes back, and the agent is told what stayed.
+- **A note people are talking about stays when an agent takes its edit back.** The note went, and what people had written on it stood on
+  nothing. Now a note with an open comment stays with its lines, and the agent is told who commented. That holds for what you kept from an
+  agent too. A diagram an agent or a recipe keeps up to date no longer removes such a note either. Your own Undo works as always, and says it
+  when it takes a note away that somebody else commented on. Ask Slatebox to show the comments: one whose note was deleted says so, and
+  whoever may edit the slate can remove the comment. What the note said is told to the people who can put it back from Versions: the slate's
+  owner, and the managers and owner of its project.
+- **Your changes stay when you keep an agent’s.** If someone moved a note or changed its colors after the agent suggested its own version,
+  **Keep** leaves that note as it is and says so. **Use the agent’s version** takes the agent’s after all, and Undo brings yours back.
+  That is so too when you moved it up or down and the agent sideways.
+  A page that stays keeps the notes the agent moved with it, and an agent’s gradient never covers a color you chose since.
+  Keep an agent’s page and the notes on it one by one, in any order: each note ends where the agent put it, and Undo puts all of it back.
+  When two people press **Keep** at the same moment, the second one now reads that it has been kept already.
+  Keeping an agent’s new notes no longer selects one of them.
+- **3D shows the second agent’s change too.** When two agents suggested something for the same note and you kept one, 3D no longer offered the
+  other, though the slate did. Now both do, and a note you changed by hand since still stays yours.
+- **On a phone, nothing ends under the zoom bar.** A new drawing of a few steps is shown whole, and a long one from its start. Fit
+  to screen keeps notes clear of the zoom bar, Undo and the people here. When a card is too long, the line that says so stands where
+  you can read it. With Ask Slatebox open and the cookie notice still there, the zoom bar is no longer cut off.
+- **A phone held sideways is still a phone.** Cards that offer something, like "Bring a teammate", stay away there too, as they do upright, and a
+  guest's card for saving their work is the small one. Before, a card could take the room where an agent's changes are kept or discarded.
+  On the smallest ones the zoom bar and Undo lie in one row along the foot too, so there is room for them and for **Keep all**.
+- **On a phone, a note's tools stand beside the zoom bar.** The zoom bar used to lie over **Delete** when the tools were at the foot of the
+  screen. They move aside for it now, and every button can be pressed.
+- **The small map no longer covers a note's tools on a phone held sideways.** It lay over **Ask**, **Connect**, **Copy** and **Delete** of a
+  note at the right. Phones held upright already had no small map.
+- **"Saved the PDF" no longer covers the title of Export.** While Export or Embed is open, what Slatebox tells you stands at the foot of the
+  screen, so the title, its Close and the headings stay free.
 - **A presentation with sound no longer jumps back a moment.** With wireless headphones, or on a busy computer, the picture went back up to
   a quarter of a second after it started and when a phone was turned. It now waits for its sound.
 - A first drawing is easier to read: lines go round the notes instead of behind them, rows and neighbors have room for their arrows, words keep
