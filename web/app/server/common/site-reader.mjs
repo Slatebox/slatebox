@@ -10,6 +10,7 @@
 // What is fetched is read by the page worker (page-pool.mjs), apart from the app's own thread.
 // No Meteor and no new dependency: the tests run it against TLS servers on 127.0.0.1.
 import { FetchRefused, safeFetch } from './safe-fetch.mjs'
+import { ownPart } from './pasted.mjs'
 import { GUESS_LIMITS, guessHosts, nameLabel } from './site-guess.mjs'
 import { readApart } from './page-pool.mjs'
 
@@ -60,6 +61,9 @@ export function cleanHost(raw) {
   return host
 }
 
+// two sentences with no space between them ("bread.No sugar"), a step or a time ("2.do", "10.30.in"), an abbreviation ("z.B.am", "e.g.this"): no address
+const SENTENCES = /\p{Ll}\.\p{Lu}\p{Ll}*$|^\d+(?:\.\d+)*\.\p{L}+$|^(?:\p{L}\.){2,}\p{L}+$/u
+
 /**
  * The hosts a person's words name, in order, at most `max`: an https link's host, or a bare domain
  * ("k12.io"). Never an http link, an IP address, an email address, a file name (app.js), a version
@@ -83,18 +87,18 @@ export function siteHostsFromText(text, max = SITE_READER_DEFAULTS.hostsPerTalk)
   const bare = /(^|[\s(,;:'"“‘])((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24})(?=$|[\s),;:!?'"”’]|\.(?:\s|$))/gi
   for (const match of rest.matchAll(bare)) {
     const before = rest.slice(Math.max(0, match.index + match[1].length - 1), match.index + match[1].length)
-    if (before === '@') continue
+    if (before === '@' || SENTENCES.test(match[2])) continue
     add(cleanHost(match[2]))
   }
   return found
 }
 
-/** The hosts a talk names: the person's own turns only (a chip they tapped is their own words), at most `max`. */
+/** The hosts a talk names: the person's own turns only (a chip they tapped is their own words), never one inside a text they pasted or quoted; at most `max`. */
 export function siteHostsFromTurns(turns, max = SITE_READER_DEFAULTS.hostsPerTalk) {
   const found = []
   for (const turn of Array.isArray(turns) ? turns : []) {
     if (turn?.role !== 'user' || typeof turn.content !== 'string') continue
-    for (const host of siteHostsFromText(turn.content, max)) if (!found.includes(host) && found.length < max) found.push(host)
+    for (const host of siteHostsFromText(ownPart(turn.content), max)) if (!found.includes(host) && found.length < max) found.push(host)
   }
   return found
 }

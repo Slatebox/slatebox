@@ -241,8 +241,8 @@ test('first turn: a brand name in their words is looked up before the agent asks
   const w = talkWorld({ guess: () => ({ sites: FOUND, capped: false }) })
   // the model guesses meanings of the name instead of naming a site: the server's question and chips stand
   w.answers.push(ask('What do you mean by K12?', ['K-12 education system', 'K12 software platform', 'School building design', 'A company called K12']))
-  const first = await w.turn('gus', { shareId: 'talk1', message: 'explanation for k12 architecture', history: [] })
-  assert.deepEqual(w.guesses, [{ names: ['k12'], actor: { userId: 'gus', guest: true, address: '203.0.113.9' }, words: 'explanation for k12 architecture' }])
+  const first = await w.turn('gus', { shareId: 'talk1', message: 'explanation for our product k12 architecture', history: [] })
+  assert.deepEqual(w.guesses, [{ names: ['k12'], actor: { userId: 'gus', guest: true, address: '203.0.113.9' }, words: 'explanation for our product k12 architecture' }])
   assert.equal(first.reply, 'Do you mean k12.io or k12.com? Tap the site and I’ll read it before we plan.')
   assert.deepEqual(first.suggestions, ['k12.io (Describe a teaching need)', 'k12.com', 'Something else', 'Skip'].map((chip, i) => (i === 1 ? first.suggestions[1] : chip)))
   assert.match(first.suggestions[1], /^k12\.com \(K12 Online School/)
@@ -254,15 +254,15 @@ test('first turn: a brand name in their words is looked up before the agent asks
   assert.equal(w.reads.length, 0)
   // a question that names a found site is the model's own; the chips are still the server's
   w.answers.push(ask('Is this K12.io, the teaching app builder?', ['k12.io', 'Nope']))
-  const own = await w.turn('gus', { shareId: 'talk1', message: 'explanation for k12 architecture', history: [] })
+  const own = await w.turn('gus', { shareId: 'talk1', message: 'explanation for our product k12 architecture', history: [] })
   assert.equal(own.reply, 'Is this K12.io, the teaching app builder?')
   assert.equal(own.suggestions[0], 'k12.io (Describe a teaching need)')
   // an unusable answer still offers the sites
   w.answers.push({ message: { content: 'one? two?' } })
-  assert.match((await w.turn('gus', { shareId: 'talk1', message: 'explanation for k12 architecture', history: [] })).reply, /^Do you mean k12\.io or k12\.com\?/)
+  assert.match((await w.turn('gus', { shareId: 'talk1', message: 'explanation for our product k12 architecture', history: [] })).reply, /^Do you mean k12\.io or k12\.com\?/)
   // tapping the chip is naming the host: the next turn reads k12.io and offers no guesses again
   w.answers.push(ask('Who is the explanation for?', ['New engineers', 'Customers']))
-  const history = [{ role: 'user', content: 'explanation for k12 architecture' }, { role: 'assistant', content: first.reply }]
+  const history = [{ role: 'user', content: 'explanation for our product k12 architecture' }, { role: 'assistant', content: first.reply }]
   const second = await w.turn('gus', { shareId: 'talk1', message: first.suggestions[0], history })
   assert.deepEqual(second.siteStatus, ['Read k12.io: 2 pages (Home, About).'])
   assert.deepEqual(w.reads.map((read) => read.host), ['k12.io'])
@@ -284,7 +284,7 @@ test('first turn: a named domain is read with no guess; no name, nothing found, 
   assert.equal(w.guesses.length, 0, 'no name: no probe')
   const none = talkWorld({ guess: () => ({ sites: [], capped: true }) })
   none.answers.push(ask('Which K12 do you mean?', ['k12.io', 'Skip']))
-  const out = await none.turn('gus', { shareId: 'talk1', message: 'explanation for k12 architecture', history: [] })
+  const out = await none.turn('gus', { shareId: 'talk1', message: 'explanation for our product k12 architecture', history: [] })
   assert.deepEqual(out.suggestions, ['k12.io', 'Skip'])
   assert.deepEqual(none.sent.at(-1).functions.map((fn) => fn.name), ['ask', 'propose_plan'])
 })

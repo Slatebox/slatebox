@@ -129,8 +129,8 @@ test('what the agent plans as something else stays that, whatever design its wor
 
 test('a street, a surname and a person with a title are not looked up as sites; a company still is', () => {
   for (const text of ['make something for the sale at 114 Alder st', 'the page for Ana Ruiz and Tom Okafor', 'a note to thank Ms Albright', 'we meet at Grace Hall']) assert.deepEqual(nameCandidates(text), [], text)
-  assert.ok(nameCandidates('explain how k12 works').length)
-  assert.ok(nameCandidates('an architecture diagram of Linear').length)
+  assert.ok(nameCandidates('explain how the company k12 works').length)
+  assert.ok(nameCandidates('an architecture diagram of our product Linear').length)
 })
 
 // ---- judging a drawing -----------------------------------------------------------------------------------------------

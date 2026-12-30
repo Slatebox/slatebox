@@ -107,7 +107,7 @@ test('a brief holds every word they gave, or they are asked to shorten them: non
 })
 
 test('a company of two words is looked up; a person is not', () => {
-  for (const [text, name] of [['research plan for Dollar General', 'dollar'], ['architecture of Hugging Face', 'hugging'], ['how Blue Apron ships', 'blue'], ['compare Goldman Sachs and Capital One', 'goldman'], ['competitor map: Home Depot and Best Buy', 'home']])
+  for (const [text, name] of [['research plan for the company Dollar General', 'dollar'], ['architecture of the website of Hugging Face', 'hugging'], ['how the company Blue Apron ships', 'blue'], ['compare the companies Goldman Sachs and Capital One', 'goldman'], ['competitor map for our shop Home Depot', 'home']])
     assert.ok(nameCandidates(text).includes(name), text)
   for (const text of ['the page for Ana Ruiz and Tom Okafor', 'a wedding website for Ana Ruiz and Tom Okafor', 'a card for Ifeoma Nwosu']) assert.deepEqual(nameCandidates(text), [], text)
 })
@@ -308,7 +308,7 @@ test('no site is guessed from the names on a design', async () => {
   await w.turn('a flyer and a sign-up sheet for a day out with Bluebird, May 3')
   assert.equal(w.guesses.length, 0)
   const other = talk({ answers: [{ toolCall: { name: ASK_TOOL_NAME, arguments: { question: 'Which part?' } } }] })
-  await other.turn('explain how Stripe works')
+  await other.turn('explain how the company Stripe works')
   assert.equal(other.guesses.length, 1)
 })
 

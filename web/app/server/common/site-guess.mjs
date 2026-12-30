@@ -1,5 +1,5 @@
-// Guessing the site a person means when they name a brand without a domain ("explanation for k12 architecture"
-// means k12.io): the server finds it before the agent's first turn, so the agent does not have to know it.
+// Guessing the site a person means when they name a company without its address ("our company Hartwell"
+// means hartwell.com): the server finds it before the agent's first turn, so the agent does not have to know it.
 //   nameCandidates(words)   at most two short distinctive names from the person's own words (k12, Stripe), never common words
 //   guessHosts(name, words) the likely sites for a name: name.com, .io, .ai, .app, .dev (tech words put .io first, .dev before .ai and .app)
 //   probeSummary(html)      a homepage's title and description, or null for a parked or for-sale page
@@ -8,6 +8,8 @@
 // cache and per-person and per-address caps as a full read. Pure: no Meteor, no network here.
 import { tagsOf } from '../../imports/api/common/mermaid/text-scan.mjs'
 import { decodeEntities, extractText } from './page-text.mjs'
+import { FIRST_NAMES } from './first-names.mjs'
+import { ownPart } from './pasted.mjs'
 
 export const GUESS_LIMITS = Object.freeze({ names: 2, sites: 2, name: 30, chip: 40, title: 120, description: 200 })
 export const GUESS_TLDS = Object.freeze(['com', 'io', 'ai', 'app', 'dev'])
@@ -29,14 +31,14 @@ march april may june july august september october november december jan feb mar
 marketing sales hiring pipeline budget meeting meetings review reviews strategy goals okr okrs kpi kpis ai agent agents api ceo cto coo cfo vp hr it
 ui ux qa pm faq usa us uk eu nyc sf la mvp b2b b2c saas crm erp pdf csv sql html css json create give write describe compare
 list outline summarize summary walk set setup organize run manage get want need like let lets think brainstorm
-idea ideas hi hello hey thanks okay ok yes`.split(/\s+/).filter(Boolean))
+idea ideas hi hello hey thanks okay ok yes firma firmen unternehmen laden marke marken produkt produkte webseite kunde empresa cliente société entreprise azienda`.split(/\s+/).filter(Boolean))
 
 // Technologies people name as the parts of what they run, not as a company to read about ("Map our web shop: app, API, PostgreSQL, a queue
 // and the payment provider" was asked "Did you mean postgresql.app …?", TEST 2026-12-29). A site named outright is still read.
 const PARTS = new Set(`postgresql postgres mysql mariadb sqlite nosql redis memcached mongodb dynamodb cassandra elasticsearch opensearch kafka rabbitmq
 nginx apache kubernetes k8s docker terraform graphql grpc rest http https oauth oauth2 websocket websockets linux windows ios android java
 javascript typescript python golang kotlin swift nodejs react vue angular django rails laravel wordpress aws gcp azure ec2 s3 rds sqs sns ecs eks
-lambda cloudfront cdn dns vpn sso smtp etl cicd`.split(/\s+/))
+lambda cloudfront cdn dns vpn sso smtp etl cicd browser webserver server database datenbank router firewall cache queue gateway frontend backend payment github`.split(/\s+/))
 // (some are companies too: "how MongoDB makes money" is about that one; "our pricing service with Redis" is not)
 const ABOUT_ITS_COMPANY = /(?<!\b(?:our|my)\s)\b(?:pricing|competitors?|competition|market share|compan(?:y|ies)|business model|makes? money|revenue|investors?|funding|stock price)\b/i
 
@@ -67,9 +69,42 @@ const TITLED = /\b(?:mr|mrs|ms|miss|mx|dr|prof|sir|aunt(?:ie)?|uncle|grandma|gra
 const COMPANY = /^(?:inc|corp|corporation|labs?|co|company|llc|ltd|gmbh|cloud|group|studios?|software|systems?|technologies|health|bank|pay|ai|app|api|hq)$/i
 const PEOPLE = /(^|[^.!?\s]\s+|^[^.!?]*?[.!?]\s+)([A-Z][a-z]+)\s+(?:(?:de|da|del|van|von|der|la|el|bin|al)\s+)*([A-Z][a-z]+)(?![\w-])/g
 const ABOUT_A_COMPANY = /\b(?:pricing|prices|architecture|tech stack|competitors?|competitive|competition|compare|comparison|versus|vs|alternatives?|market|industry|stores?|brands?|compan(?:y|ies)|business(?:es)?|corporat\w+|startups?|vendors?|suppliers?|customers of|acqui\w+|research|swot|case study|supply chain|how (?:does |do |did )?(?:[A-Z][a-z]+ ){2,4}(?:works?|ships?|sells?|makes?|hires?|grows?|grew|scales?|alerts?|operates?|runs?|started)|explain|website|platform|products?)\b/
-const FIRST_NAMES = new Set(`aaron abby adam ahmed aisha alan albert alejandro alex alexander alexandra ali alice alicia alison amanda amber amelia amir amy ana anders andrea andrew andy angela anita ann anna anne anthony antonio arjun arthur ashley ava barbara beatriz becky ben benjamin beth betty bill bob brandon brenda brian bruce bruno caitlin carl carla carlos carmen carol caroline catherine cathy charles charlie charlotte chloe chris christina christine christopher claire clara colin connor craig cynthia dan daniel daniela david dawn deborah debra dennis derek diana diane diego donald donna dorothy doug douglas duncan dylan ed eduardo edward elena eli elizabeth ella ellen emily emma eric erica erin ethan eva evan evelyn fatima felix fernando fiona frances francisco frank fred gabriel gary george gina giulia gloria grace graham greg hannah harold harry hassan heather hector helen henry holly ian ibrahim ingrid irene isaac isabel ivan jack jacob james jamie jane janet jason javier jean jeff jennifer jenny jeremy jerry jessica jill jim joan joanna joe joel john jonathan jordan jorge jose joseph joshua joyce juan judith judy julia julie justin karen karl kate katherine kathleen katie keith kelly ken kenneth kevin kim kumar kyle lars laura lauren leah lee leila leo leon leslie liam lily linda lisa liz louis louise lucas lucia lucy luis luke lydia madison marco margaret maria marie mario mark marta martha martin mary matt matthew maya megan mei melissa michael michelle miguel mike mohamed mohammed molly monica nadia nancy naomi natalie nathan neil nicholas nick nicole nina noah nora oliver olivia omar oscar pablo pam pamela patricia patrick paul paula pedro peter phil philip priya rachel rafael raj ralph raymond rebecca ricardo richard rick rita robert roberto robin roger ron ronald rosa rose roy russell ruth ryan sally sam samantha samuel sandra sanjay sara sarah scott sean sergio sharon sheila simon sofia sophia sophie stella stephanie stephen steve steven stuart sue susan suzanne sylvia tanya ted teresa terry theo theresa thomas tim timothy tina todd tom tony tyler valerie vanessa vera veronica victor victoria vincent virginia walter wayne wendy will william yusuf zoe`.split(/\s+/))
 const blank = (text) => ' '.repeat(text.length)
 const withoutPeople = (text) => text.replace(PEOPLE, (all, before, first, last) => (COMPANY.test(last) || COMMON.has(first.toLowerCase()) || COMMON.has(last.toLowerCase()) || (ABOUT_A_COMPANY.test(text) && !FIRST_NAMES.has(first.toLowerCase())) ? all : before + blank(all.slice(before.length))))
+
+// A name is looked up only when their words say in so many words that it is a company, a shop, a product or a website ("our company Hartwell", "the website of
+// Adyen", "a startup called Juniper"): owner's rule of 2026-12-30. Any other name is left to the agent, which knows it or asks; an address they write is read
+// as before.
+const MAKER = "companies|company|firms?|business|startups?|start-ups?|brands?|agency|agencies|shops?|stores?|firma|firmen|unternehmen|laden|onlineshop|webshop|marken?|empresas?|tiendas?|marcas?|sociétés?|entreprises?|boutiques?|marques?|aziend[ae]|negozio"
+const SITE = "web ?sites?|sites?|home ?page|web ?page|webseiten?|internetseiten?|sitios? web|sitio|páginas? web|sites? web|sito(?: web)?"
+const PRODUCT = "products?|apps?|produkte?|productos?|produits?|prodotto"
+const THEIRS = "our|my|unser\\p{L}*|mein\\p{L}*|nuestr[oa]s?|mis?|notre|nos|mon|ma|nostr[oa]"
+const THE = "the|this|that|their|these|die|der|das|dem|den|dies\\p{L}*|la|el|los|las|esta|este|l['’]|le|les|il|lo|gli"
+const CALLED = "(?:(?:is|ist|es|est)\\s+)?(?:called|named|namens|heißt|genannt|llamad[oa]s?|se llama|appelée?|nommée?|chiamat[oa])|(?:['’]s\\s+)?name is"
+// ("the companies Hartwell and Juniper": the second one too)
+const FIRST_OF_TWO = "(?:(?:[A-Z][\\w-]*|\\w*\\d[\\w-]*)(?:\\s*,\\s*|\\s+(?:and|or|vs\\.?|versus|und|oder|y|o|et|ou|e)\\s+))*"
+const NAMED = [
+  // right behind the word for it
+  new RegExp(`(?<![\\p{L}-])(?:(?:${THEIRS}|${THE})\\s*(?:\\p{L}+\\s+)?(?:${MAKER})|(?:${THEIRS})\\s+(?:\\p{L}+\\s+)?(?:${SITE}|${PRODUCT}))\\s*,?\\s+["“„«]?${FIRST_OF_TWO}["“„«]?$`, 'u'),
+  new RegExp(`(?<![\\p{L}-])(?:Firm[ae]n?|Unternehmen|Laden|Marken?|Webseite|Website|Produkte?)\\s+["“„«]?${FIRST_OF_TWO}["“„«]?$`, 'u'),
+]
+const NAMED_SO = [
+  new RegExp(`(?<![\\p{L}-])(?:${MAKER}|${SITE}|${PRODUCT})\\s*(?:${CALLED})\\s+["“„«]?$`, 'iu'),
+  new RegExp(`(?<![\\p{L}-])(?:${SITE}|online shop)\\s+(?:of|von|der|des|de|di|du|d['’])\\s*(?:(?:${THE})\\s+)?(?:(?:${MAKER})\\s+)?["“„«]?$`, 'iu'),
+]
+const ITS_SITE = new RegExp(`^["”“»]?\\s+(?:${SITE})(?![\\p{L}-])`, 'iu')
+const IS_ONE = new RegExp(`^["”“»]?(?:\\s*,|\\s+(?:is|ist|es|est))\\s+(?:our|my|an?|unsere?|eine?|nuestr[oa]|una?|notre|une?)\\s+(?:\\p{L}+\\s+)?(?:${MAKER})(?=\\s*(?:$|[.,;:!?]|that\\b|which\\b|and\\b))`, 'iu')
+// what stands behind the word for a company and is no name of one: "our company Christmas party", "wie die Firma Geld verdient"
+const NO_NAME = new Set(`christmas halloween thanksgiving easter hanukkah diwali ramadan eid xmas retreat picnic party values handbook manager director owner assistant
+geld kunden daten mitarbeiter produkte umsatz gewinn waren leute probleme wachstum personal steuern werbung strom rechnungen preise startseite kontakt`.split(/\s+/))
+
+function namedAsOne(text, start, end, { caps, lower }) {
+  const before = text.slice(0, start), after = text.slice(end)
+  if (NO_NAME.has(lower)) return false
+  if (NAMED_SO.some((words) => words.test(before)) || IS_ONE.test(after) || (/\bthe\s+["“„«]?$/i.test(before) && ITS_SITE.test(after))) return true
+  // ("our company BBQ", "our shop SEO": an abbreviation needs plainer words)
+  return !caps && NAMED.some((words) => words.test(before))
+}
 
 const ORDINAL_OR_UNIT = /^(?:\d+(?:st|nd|rd|th|ish|s|x|k|m|b|d|h|am|pm|px|gb|mb|kb|tb|ms|hz|mm|cm|km|kg|lb|lbs|ft|in|yr|yrs)|[qhv]\d{1,2}|\d+)$/i
 
@@ -83,11 +118,12 @@ export function nameLabel(raw) {
 /**
  * At most `max` names a person's words may mean a brand or product by: a token with letters and digits (k12, s4hana),
  * a camel-case or all-caps token (GitLab, ACME), or a capitalized word that is not a common word. Never a common word, a
- * number, an ordinal, a unit, a version or a quarter. A sentence that already names a domain is not guessed (the
+ * number, an ordinal, a unit, a version or a quarter, never a person's name, never one inside a text they pasted or quoted, and
+ * only when their words say it is a company, a shop, a product or a website (namedAsOne). A sentence that already names a domain is not guessed (the
  * caller reads that site); hyphenated K-12 is a phrase, not a name.
  */
 export function nameCandidates(words, max = GUESS_LIMITS.names) {
-  const text = withoutPeople(String(words ?? '').slice(0, 1200).replace(KNOWN_PLACES, blank).replace(STREETS, blank).replace(TITLED, blank))
+  const text = withoutPeople(ownPart(String(words ?? '').slice(0, 6000)).slice(0, 1200).replace(KNOWN_PLACES, blank).replace(STREETS, blank).replace(TITLED, blank))
   const found = []
   for (const match of text.matchAll(/(^|[\s(,;:"“‘'])([A-Za-z0-9][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*)(?=$|[\s),;:!?."”’']|’s|'s)/g)) {
     const token = match[2]
@@ -106,9 +142,14 @@ export function nameCandidates(words, max = GUESS_LIMITS.names) {
     if (letters && digits && token.length >= 3) distinctive = true
     else if (camel) distinctive = !COMMON.has(lower)
     else if (caps) distinctive = !COMMON.has(lower)
-    else if (capitalized) distinctive = !initial && !COMMON.has(lower)
+    else if (capitalized) distinctive = (!initial || IS_ONE.test(text.slice(start + token.length))) && !COMMON.has(lower)
     // (asked of the one name found, never while people's and companies' names are told: Sydney Miller is a person, Air France no place)
     if (!distinctive || PLACES.has(lower) || (PARTS.has(lower) && !ABOUT_ITS_COMPANY.test(text))) continue
+    const end = start + token.length
+    // a first name is a person's, unless a company's own word follows it (Oscar Health)
+    if ((capitalized || caps) && FIRST_NAMES.has(lower) && !COMPANY.test(/^\s+([A-Z][a-z]+)/.exec(text.slice(end))?.[1] ?? '')) continue
+    if (COMPANY.test(token) && found.length && /[A-Z][a-z]+\s+$/.test(text.slice(0, start))) continue // the Health of Oscar Health
+    if (!namedAsOne(text, start, end, { caps, lower })) continue
     const label = nameLabel(token)
     if (label && !found.includes(label)) found.push(label)
     if (found.length >= max) break

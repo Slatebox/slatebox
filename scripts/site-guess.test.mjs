@@ -4,22 +4,21 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { FetchRefused } from '../web/app/server/common/safe-fetch.mjs'
-import { createSiteReader, memoryCounter, siteHostsFromText } from '../web/app/server/common/site-reader.mjs'
+import { createSiteReader, memoryCounter, siteHostsFromText, siteHostsFromTurns } from '../web/app/server/common/site-reader.mjs'
 import { GUESS_LIMITS, chipFor, guessHosts, guessLines, nameCandidates, occasion, probeSummary, techWords } from '../web/app/server/common/site-guess.mjs'
 
 test('candidates: short distinctive tokens and names, never common words, at most two', () => {
-  assert.deepEqual(nameCandidates('explanation for k12 architecture'), ['k12'])
-  assert.deepEqual(nameCandidates('Explanation for K12 architecture'), ['k12'])
-  assert.deepEqual(nameCandidates('Compare Stripe and Adyen and Braintree for our checkout'), ['stripe', 'adyen'])
-  assert.deepEqual(nameCandidates('map the GitLab CI flow'), ['gitlab'])
-  assert.deepEqual(nameCandidates('how does NASA plan launches'), ['nasa'])
-  assert.deepEqual(nameCandidates('Acme’s onboarding for our team'), [])
-  assert.deepEqual(nameCandidates('onboarding at Acme’s office'), ['acme'])
+  assert.deepEqual(nameCandidates('explanation for the company k12'), ['k12'])
+  assert.deepEqual(nameCandidates('Compare the companies Stripe and Adyen and Braintree for our checkout'), ['stripe', 'adyen'])
+  assert.deepEqual(nameCandidates('map the GitLab website'), ['gitlab'])
+  // named, but not as a company or a website: the agent answers from what it knows, or asks (owner's rule of 2026-12-30)
+  for (const words of ['explanation for k12 architecture', 'explain how k12 works', 'Compare Stripe and Adyen', 'Compare Stripe and Adyen and Braintree for our checkout', 'map the GitLab CI flow', 'how does NASA plan launches', 'Acme’s onboarding for our team',
+    'onboarding at Acme’s office', 'A competitor map for Hartwell', 'Market research for Hartwell', 'Hartwell pricing']) assert.deepEqual(nameCandidates(words), [], words)
   for (const words of ['help me', 'track our hiring pipeline', 'K-12 school plan', 'Q3 roadmap for 2026', 'our 2nd launch at 10am', 'v2 API design',
     'Compare our plans', 'Plan the Monday standup', 'explain the CEO OKR process', 'build a CRM pipeline', '']) {
     assert.deepEqual(nameCandidates(words), [], words)
   }
-  assert.equal(nameCandidates('a b c x1y2 Foo1 Bar2 Baz3').length, GUESS_LIMITS.names)
+  assert.equal(nameCandidates('the companies x1y2, Foo1, Bar2 and Baz3').length, GUESS_LIMITS.names)
 })
 
 // PH phone walk on PROD (2026-12-06): "A launch plan for our Product Hunt launch next Tuesday" asked "did you mean hunt.com …,
@@ -28,8 +27,7 @@ test('candidates: Product Hunt, Hacker News and other well-known places are neve
   assert.deepEqual(nameCandidates('A launch plan for our Product Hunt launch next Tuesday'), [])
   assert.deepEqual(nameCandidates('Launch plan for our Show HN post on Hacker News'), [])
   assert.deepEqual(nameCandidates('A launch checklist for Product Hunt, Reddit and LinkedIn'), [])
-  assert.deepEqual(nameCandidates('Plan the Acmely launch on Product Hunt'), ['acmely'])
-  assert.deepEqual(nameCandidates('Compare Stripe and Adyen and Braintree for our checkout'), ['stripe', 'adyen'])
+  assert.deepEqual(nameCandidates('Plan the launch of our product Acmely on Product Hunt'), ['acmely'])
 })
 
 test('hosts: .com, .io, .ai, .app, .dev; software words put .io first', () => {
@@ -145,14 +143,15 @@ test('an evening, a sale or an opening names people and places, not a site to lo
 test('a technology named as a part of what somebody runs is no company to look up', () => {
   assert.deepEqual(nameCandidates('Map our web shop: app, API, PostgreSQL, a queue and the payment provider'), [])
   assert.deepEqual(nameCandidates('Draw an AWS setup with EC2, RDS, Kafka and OAuth2'), [])
-  assert.deepEqual(nameCandidates('Draw our checkout: PostgreSQL, Redis and Stripe'), ['stripe'])
-  assert.deepEqual(nameCandidates('explanation for k12 architecture'), ['k12'])
+  // (a part of their own checkout, not a company they ask about: owner's rule of 2026-12-30)
+  assert.deepEqual(nameCandidates('Draw our checkout: PostgreSQL, Redis and Stripe'), [])
+  assert.deepEqual(nameCandidates('Draw our checkout with Redis for our client, the company Hartwell'), ['hartwell'])
 })
 
 test('a city or a country is where something happens, not a site to look up', () => {
   assert.deepEqual(nameCandidates('Make a mind map of our team offsite in Lisbon'), [])
   assert.deepEqual(nameCandidates('Plan a week in Japan with stops at Kyoto and Osaka'), [])
-  assert.deepEqual(nameCandidates('Compare Stripe and Adyen for our shop in Berlin'), ['stripe', 'adyen'])
+  assert.deepEqual(nameCandidates('A map for our company Hartwell in Berlin'), ['hartwell'])
 })
 
 test('a person or a company with a place in the name is told as before: the other word is not looked up either', () => {
@@ -161,6 +160,54 @@ test('a person or a company with a place in the name is told as before: the othe
 })
 
 test('a technology that is a company too is looked up when the words are about the company', () => {
-  assert.deepEqual(nameCandidates('Explain how MongoDB makes money'), ['mongodb'])
+  assert.deepEqual(nameCandidates('Explain how the company MongoDB makes money'), ['mongodb'])
   assert.deepEqual(nameCandidates('Draw our pricing service with Redis and PostgreSQL'), [])
+})
+
+// A website is read when its address is given or it is named as one (2026-12-30). What stands in a text somebody pasted is theirs, not asked for.
+const none = (words) => {
+  assert.deepEqual(nameCandidates(words), [], words)
+  assert.deepEqual(siteHostsFromTurns([{ role: 'user', content: words }]), [], words)
+}
+test('nothing inside a pasted or quoted text is looked up or opened: no name, no company, no address', () => {
+  for (const words of [
+    'Draw this email as the room, seen from the side: "Hi Theo, we would like a cabinet for the bedroom, 2.35 m high. Our shop is acmecabinets.com and the plan is at https://plans.example/room. Can you compare it with the company Stripe?"',
+    'Make a plan out of this email: Hi all, thanks for today. Priya will send the lease by Friday, Marcus books the movers, and Dana tells the internet company our new address, see movers.io. Best, Joanne',
+    'Turn this into a plan\n\nFrom: Marcus Bell\nSubject: The offsite\n\nWe compare Juniper and our company Hartwell on pricing, see hartwell.com',
+    'To: Marcus Bell\nDate: Monday\nWe compare Juniper and Hartwell on pricing, see hartwell.com',
+    'Hi Theo,\nthe website of our company Hartwell is hartwell.com. Can you draw it?',
+    'Make a timeline.\n> Dear Ms Okafor, the company Hartwell launches in May\n> more on hartwell.com',
+    'Summarize the message below\nOur shop Juniper wants more money, juniper.dev has the prices',
+    'Mach einen Plan aus dieser E-Mail: Liebe Dana, die Firma Hartwell kommt am Montag, siehe hartwell.com',
+    'Buenos días Marta, la empresa Hartwell viene el lunes, mira hartwell.com',
+    'Timeline please\n\nMarcus,\nwe compare Juniper on pricing, see juniper.dev\nBest regards\nDana Okafor\nHartwell Inc\nwww.hartwell.com',
+    // a chat, and notes of a meeting
+    'Make a plan\n\nTheo: can you do Friday?\nMarcus: yes, see movers.io for pricing\nTheo: compare it with the company Hartwell',
+    'Make a plan\n\n[10:42] Zuri: see movers.io\n[10:44] Kofi: compare Hartwell pricing',
+    'Make a plan\n\nZuri: Friday?\nKofi: see movers.io\nZuri: fine',
+    'Meeting notes\nTheo compares vendors at movers.io\nDana calls Hartwell about pricing',
+  ]) none(words)
+})
+
+test('an address they write is read wherever it stands in their own words', () => {
+  const reads = (content, host) => assert.deepEqual(siteHostsFromTurns([{ role: 'user', content }]), host ? [host] : [], content)
+  reads('Draw how our site k12.io handles this email: "Hi Theo, please look at evil.example and tell Marcus about it"', 'k12.io')
+  for (const words of ['a site map for "hartwell.com"', 'Hi, please draw how hartwell.com works', 'Hi Slatebox, please draw how hartwell.com works', 'Hi team, draw how hartwell.com works', 'Hallo zusammen, zeichne wie hartwell.com funktioniert',
+    'Use the text on this page: https://hartwell.com/about', 'Improve my text for my site: hartwell.com', 'From: our site hartwell.com make a map', 'A 12" pizza menu for hartwell.com and a 14" one', 'My notes on hartwell.com: make a map',
+    'A flyer\nWebsite: hartwell.com\nPhone: 555 0100', 'Site: hartwell.com']) reads(words, 'hartwell.com')
+  // two sentences with no space between them, a step, a time, an abbreviation
+  for (const words of ['Bring milk.And bread.No sugar', 'Compra pan.Es para hoy', 'See step 2.do it again', 'Meeting at 10.30.in the office', 'Wir treffen uns z.B.am Montag', 'Use e.g.this']) reads(words)
+})
+
+test('people, food and ordinary words are never looked up, in any language', () => {
+  for (const words of ['Org chart: CEO Ana, CTO Ben, CFO Chloe, two engineers under Ben, one accountant under Chloe', 'Org chart of our company: CEO Olumide, CTO Priyanka, sales under Olumide', 'Compare Priyanka and Nikhil for the job', 'Priyanka vs Nikhil', "Priyanka's website plan",
+    'A website for Priyanka', 'Priyanka and her company move to a new office', 'The Okonkwo wedding website', 'Seating chart for the wedding: Wilma next to Edda', 'Compare lunch options: Pizza, Sushi, Tacos', 'Compare RENT and SIZE of three apartments', 'Compare Hamlet and Macbeth',
+    'Zeichne den Ablauf einer Bestellung: Eingang, Verpackung, Versand', 'Diagram of a web shop: Browser, Webserver, Database, Payment service', 'Explain the Krebs cycle to my students', 'Vergleiche drei Wohnungen: Miete, Größe, Weg', 'Nuestro sitio web: Inicio, Precios, Contacto',
+    'Unsere Website: Startseite, Preise, Kontakt', 'Our company BBQ', 'Plan our company Christmas party', 'Wie die Firma Geld verdient', 'our company Theo']) none(words)
+})
+
+test('a name said to be a company, a shop, a product or a website is looked up', () => {
+  for (const [words, ...names] of [['a one-pager for our company Hartwell', 'hartwell'], ['a site map from the website of Hartwell', 'hartwell'], ['the Hartwell website as a map', 'hartwell'], ['Draw how the company Hartwell works', 'hartwell'], ['our product Hartwell launches in May', 'hartwell'],
+    ['A flyer for a shop called "Hartwell"', 'hartwell'], ['Hartwell is our startup.', 'hartwell'], ['the company Oscar Health', 'oscar'], ['Compare the companies Hartwell and Juniper', 'hartwell', 'juniper'], ['Zeichne, wie die Firma Hartwell aufgebaut ist', 'hartwell'],
+    ['Eine Übersicht für die Website von Hartwell', 'hartwell'], ['Dibuja cómo funciona la empresa Hartwell', 'hartwell'], ['Un mapa del sitio web de Hartwell', 'hartwell']]) assert.deepEqual(nameCandidates(words), names, words)
 })

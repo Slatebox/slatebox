@@ -265,6 +265,8 @@
 // beside others like them. Only those sentences were changed in the goldens; every other site kept its bytes.
 // The same day: the start talk and the drawing are in the language the person wrote in (a German sentence got an English board; the
 // talk's line asked for American English whatever they wrote).
+// A day later: the start talk asks about a website only when a company, a shop, a product or a website is named as one; start:talkFirst, :talkSite and :talkPlan
+// were recorded again, that sentence their only change.
 import test from 'node:test'
 // Figures nobody gave (TEST walk 2026-12-21): the canvas conversation, the lane chat and the lane and component drafts say
 // never to make up a figure, and the start talk's two plan tools say to promise only what a board holds. The sites that send

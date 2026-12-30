@@ -183,6 +183,10 @@ test('3: an explicit ask for an infographic is one; a change to the infographic 
     assert.equal(infographicAsk(not), false, not)
   assert.deepEqual(infographicCall({ shareId: 'b1', message: 'Make an infographic from https://example.com/report. Keep it short.' }),
     { shareId: 'b1', brief: 'Make an infographic from https://example.com/report. Keep it short.', urls: ['https://example.com/report'] })
+  // a link in a text they pasted is not opened, unless they ask for it
+  const email = '"Hi Dana, the survey is done: 62% work from home, see https://plans.example/room for more"'
+  assert.equal('urls' in infographicCall({ shareId: 'b1', message: `Make an infographic from this email: ${email}` }), false)
+  assert.deepEqual(infographicCall({ shareId: 'b1', message: `Read the link in this email too and make an infographic: ${email}` }).urls, ['https://plans.example/room'])
   const pasted = infographicCall({ shareId: 'b1', message: 'Make an infographic on remote work:\n\n62% work remotely.', selection: { kind: 'notes', ids: ['n1', 'n2'] } })
   assert.deepEqual(pasted, { shareId: 'b1', brief: 'Make an infographic on remote work:', text: 'Make an infographic on remote work:\n\n62% work remotely.', noteIds: ['n1', 'n2'] })
 })

@@ -3,6 +3,7 @@
 // preview limited to this slate. A program that fails, or changes nothing here, goes back to
 // the model once with the runner's error. Nothing here calls a provider or runs code itself:
 // both are passed in, so the flow is tested with a fake model and the real runner.
+import { ownPart } from '../../common/pasted.mjs'
 import { leftOutLine } from '../../../imports/api/common/talk-sent.mjs'
 import { nativeDrawingContext } from '../../../imports/api/common/native-graph-draft.mjs'
 import { selectedNotesContext } from '../../../imports/api/common/chat-selection.mjs'
@@ -160,10 +161,16 @@ export const INFOGRAPHIC_WALL_MS = 150000
 export const INFOGRAPHIC_ONLY = 'this is an infographic: make it with slatebox.infographics.create, never draw it as notes'
 
 /** infographics.create's input for an ask: the person's words as the brief (and as text when they pasted more), the pages they named, the notes they selected. */
+// a link inside a text they pasted is read only when they say so ("make an infographic from this email and the page it links to: ...")
+const READ_LINKS = /\b(?:open|read|follow|use|visit|include|check)\b[^.:\n]{0,40}\b(?:links?|urls?|address(?:es)?|web ?pages?|pages?|web ?sites?|sites?)\b|\b(?:links?|pages?|web ?sites?|sites?)\s+(?:in|inside|it links?|linked)\b/i
+function linksIn(words) {
+  const own = ownPart(words)
+  return READ_LINKS.test(own) ? words : own
+}
 export function infographicCall({ shareId, message, selection = null, files = null }) {
   const words = String(message ?? '').trim()
   const first = words.split(/\n\s*\n/)[0].trim()
-  const urls = [...new Set(words.match(/https:\/\/[^\s<>"')\]]+/g) || [])].map((u) => u.replace(/[.,;:!?]+$/, '')).filter((u) => u.length >= 9 && u.length <= 2000).slice(0, 3)
+  const urls = [...new Set(linksIn(words).match(/https:\/\/[^\s<>"')\]]+/g) || [])].map((u) => u.replace(/[.,;:!?]+$/, '')).filter((u) => u.length >= 9 && u.length <= 2000).slice(0, 3)
   // the shape they asked for ("as a story", "on an A4 page"), where a frame has it
   const frame = frameAsked(words)
   const noteIds = selection?.kind === 'notes' && Array.isArray(selection.ids) ? selection.ids.filter((id) => typeof id === 'string' && id).slice(0, 200) : []
