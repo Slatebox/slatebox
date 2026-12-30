@@ -71,6 +71,13 @@ const ROADS = {
   'an agent of theirs': async (one) => one.run(await one.agent(), 'infographics.update', { title: titled(), approve: one.approve }),
   'an agent of theirs, from the facts': async (one) => one.run(await one.agent(), 'infographics.relayout'),
 }
+/** A picture as releases before 2.93 put it: nothing said where, and its label always stood in its top right corner. */
+function asBefore(one) {
+  const { hero } = one.slate().options.infographic.provenance, picture = one.picture(), label = one.slate().nodes.find(({ options: o }) => o.sbPart?.slot === 'accent-label').options
+  delete hero.box
+  delete hero.grew
+  Object.assign(label, { xPos: picture.x + picture.width - 162, yPos: picture.y + 12 })
+}
 const meet = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
 /** Runs it and keeps what it suggests. → the suggestion's action, when it was one */
 async function kept(one, road, then = () => {}) {
@@ -106,7 +113,8 @@ for (const road of Object.keys(ROADS)) {
       await kept(one, road)
       shown(one, content, label)
       assert.deepEqual([one.page(), heading(one)?.y], [{ ...again, order: one.page().order }, words?.y], label)
-      if (!picture) assert.deepEqual([again.y, again.height], [first.y, first.height], label)
+      // (a page whose new words leave no place for it grows by its strip, once)
+      if (!picture) assert.ok([first.height, first.height + 470].includes(again.height), `${label}: ${again.height}`)
       assert.deepEqual(one.record().frame.box, { x: again.x, y: again.y, w: again.width, h: again.height }, `${label}: the record knows the page`)
       assert.deepEqual(checkRecord(one.slate().options.infographic).errors, [], label)
     }
@@ -156,7 +164,7 @@ test('a picture a person moved or made smaller stays where they put it, only in 
     await kept(one, road)
     assert.equal(one.picture(), undefined, road)
     assert.equal(one.all().filter(({ slot, section }) => slot === 'accent-label' || (slot === 'credit' && section !== 'footer')).length, 0, `${road}: its label goes too`)
-    if (content !== FIXTURES.REMOTE_WORK) assert.ok(one.page().height < height, `${road}: the page needs its strip no more`)
+    assert.ok(one.page().height <= height, `${road}: no room is kept for it`)
     assert.equal(heading(one)?.y, words, road)
     assert.equal(one.made.length, 1)
   }
@@ -174,9 +182,8 @@ test('another format, a shorter page, and a layout without the picture\'s place:
 
 test('one that an earlier change left under its page, or beside its place, comes forward with the next; its record said nothing of its place', async (t) => {
   for (const content of [FIXTURES.REMOTE_WORK, withNone(FIXTURES.BILL)]) for (const road of Object.keys(ROADS)) {
-    const one = await world(t, content), { nodes, options } = one.slate()
-    delete options.infographic.provenance.hero.box
-    delete options.infographic.provenance.hero.grew
+    const one = await world(t, content), { nodes } = one.slate()
+    asBefore(one)
     nodes.unshift(...nodes.splice(one.picture().order, 1))
     assert.ok(one.picture().order < one.page().order)
     await kept(one, road)
@@ -204,7 +211,7 @@ test('a new picture takes the place the last one was given, wherever a person ha
     for (const change of [null, { x: 1300, y: 100 }, 'a little', { width: 300, height: 200 }, 'deleted']) {
       if (older && change === 'deleted') continue // (nothing says then where it was)
       const one = await world(t, content), was = one.picture(), page = one.page(), label = `${name}, ${place ? 'a place' : 'no place'}, ${JSON.stringify(change)}${older ? ', from before its place was kept' : ''}`
-      if (older) { const { hero } = one.slate().options.infographic.provenance; delete hero.box; delete hero.grew }
+      if (older) asBefore(one)
       if (change === 'deleted') one.edit([{ kind: 'delete_nodes', target: { ids: [was.id] } }])
       else if (change) one.edit([{ kind: 'update_nodes', target: { ids: [was.id] }, changes: change === 'a little' ? { x: was.x + 60, y: was.y + 200 } : change }])
       for (let i = 0; i < 2; i += 1) {
@@ -257,10 +264,42 @@ test('a picture made while a change waits goes along when that is kept, and stay
 test('a picture whose record was lost by an earlier Keep is known by its part, and stays', async (t) => {
   for (const content of [FIXTURES.REMOTE_WORK, withNone(FIXTURES.BILL)]) for (const road of Object.keys(ROADS)) {
     const one = await world(t, content), picture = one.picture().id
+    asBefore(one)
     one.slate().options.infographic.provenance.hero = { noteId: 'ig-1-hero--panel-0', mode: 'vector' }
     await kept(one, road)
     shown(one, content, road)
     assert.deepEqual([one.picture().id, one.record().hero.noteId, one.record().hero.mode], [picture, picture, 'raster'], road)
     assert.deepEqual(checkRecord(one.slate().options.infographic).errors, [], road)
+  }
+})
+
+test('a page changed by hand grows by a strip for its picture; some sections drawn again leave it so, and the whole page gives the picture a place of its own', async (t) => {
+  for (const given of Object.values(FIXTURES)) for (const road of ['the person\'s button', 'an agent of theirs, from the facts']) {
+    const content = withNone(given), one = await world(t, content, {}, { picture: false }), own = one.page()
+    one.edit([{ kind: 'update_nodes', target: { ids: [heading(one).id] }, changes: { x: heading(one).x + 6 } }])
+    await one.again()
+    const grown = one.page(), before = one.all(), { hero } = one.record(), place = (list) => list.map(({ id, x, y, width, height }) => [id, x, y, width, height].join(' ')).sort()
+    assert.deepEqual([grown.height > own.height, hero.grew], [true, grown.height - own.height], content.title)
+    shown(one, content, content.title)
+    const { id } = content.sections.find(({ kind }) => !['callout', 'footer', 'title', 'hero'].includes(kind)), { body } = await one.run(person, 'infographics.relayout', { sectionIds: [id] })
+    if (body.suggestions?.[0]?.items?.length) await one.decide('keep', body.suggestions[0].actionId)
+    assert.deepEqual(place(one.all()), place(before), id)
+    // the same picture, in the page's own size
+    for (let i = 0; i < 2; i += 1) {
+      await kept(one, road)
+      shown(one, content, content.title)
+      assert.deepEqual([one.page().y, one.page().height, one.record().hero.grew], [own.y, own.height, undefined], `${content.title}, ${road}`)
+      assert.equal(one.all().filter(({ slot }) => slot === 'panel').length, 0, 'no empty panel is left')
+    }
+    assert.equal(one.made.length, 1)
+  }
+})
+
+test('laid out again, the credit keeps the address it is linked to', async (t) => {
+  for (const road of Object.keys(ROADS)) {
+    const one = await world(t, FIXTURES.BILL), link = () => one.slate().nodes.map((node) => node.options).find((o) => o.sbPart?.section === 'footer' && o.sbPart.slot === 'credit')?.link?.data
+    assert.match(link(), /^https/)
+    await kept(one, road)
+    assert.match(link() ?? '', /^https/, road)
   }
 })

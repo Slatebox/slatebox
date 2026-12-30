@@ -23,7 +23,7 @@ import { calloutChip, vectorDrawing } from './components/chrome.mjs'
 import { overlaps, MIN_NOTE } from './components/geometry.mjs'
 import { timelineAcross } from './components/timeline.mjs'
 import { lineWidth } from './components/text.mjs'
-import { checkContent, citeFor, factMap, factsOf, provenanceRecord, recordView, showsDisplay, showsFacts, INFOGRAPHIC_PREFIX, ownNotes } from './model.mjs'
+import { checkContent, citeFor, factMap, factsOf, provenanceRecord, recordView, showsDisplay, showsFacts, INFOGRAPHIC_PREFIX, isCreditNote, ownNotes } from './model.mjs'
 import { themeById } from './themes.mjs'
 import { blend, contrastRatio } from './theme-check.mjs'
 import { DRAWN_ICONS, SCENES, SCENE_ANCHORS, findScenes, iconForWords, iconKey } from './kit/index.mjs'
@@ -176,6 +176,12 @@ export function autoHero(content, ids = new Set()) {
   const sceneId = findScenes(concept, 1)[0]
   if (!sceneId) return null
   return { id: ids.has('hero') ? 'auto-hero' : 'hero', kind: 'hero', auto: true, data: { mode: 'vector', concept: concept.slice(0, 200), sceneId } }
+}
+
+/** The id of a page's hero section: its own, or the one the compiler gives it. */
+export function heroIdOf(content) {
+  const sections = content?.sections || []
+  return sections.find((s) => s?.kind === 'hero')?.id || (sections.some((s) => s?.id === 'hero') ? 'auto-hero' : 'hero')
 }
 
 /** Whether a hero has something to show: a picture, a drawing, or a kit scene that is about it. */
@@ -348,6 +354,11 @@ function leaderParts(ctx, { from, to, color, on }) {
  * One variant. → Compiled. options: CompileOptions.
  */
 export function compile(content, options = {}) {
+  // a page that is to hold a picture (heroPlace) keeps a place for it, unless its words need all of the page
+  if (options.heroPlace && !options.heroAsked) {
+    const placed = compile(content, { ...options, heroAsked: true }), plain = placed.problems.length ? compile(content, { ...options, heroPlace: false }) : null
+    return plain && plain.problems.length < placed.problems.length ? plain : placed
+  }
   // A page whose sections still overflow after every shrink step gives back title room: the title band is drawn
   // smaller (85%, then 72%) before the page is reported full. Real theme display sizes can wrap a long title to a
   // second line on a wide frame, which costs the body a whole row.
@@ -357,7 +368,7 @@ export function compile(content, options = {}) {
   // A full page first moves its hero up beside the title (the picture stays; the body gets the room under it).
   const parts = sectionsOf(content, options.fixes || [])
   // (a hero with callouts keeps its place: they point at its parts)
-  if (overflows(compiled) && !options.heroBeside && titleScale === 1 && parts.hero && !parts.callouts.length) {
+  if (overflows(compiled) && !options.heroBeside && titleScale === 1 && (parts.hero || options.heroPlace) && !parts.callouts.length) {
     const beside = compileAt(content, { ...options, heroBeside: true }, titleScale)
     if (!overflows(beside) || beside.problems.length < compiled.problems.length) {
       compiled = beside
@@ -421,6 +432,8 @@ function compileAt(content, options, titleScale) {
   }
   // no drawing of its own and no kit scene about it: no picture, never a stock landscape (sentence test, 2026-12-21)
   if (sections.hero && !heroDraws(sections.hero.data, base)) sections.hero = null
+  // (a picture made for this page stands there instead: its place, with an empty panel in it)
+  if (!sections.hero && options.heroPlace) sections.hero = { id: heroIdOf(content), kind: 'hero', auto: true, data: { mode: 'raster' } }
 
   const M = Math.round((wideFrame ? 64 : 60) * s)
   const more = fixes.some((f) => f.action === 'moreSpace') ? 1.4 : 1
@@ -1049,8 +1062,17 @@ export function relayout(slate, options = {}) {
     if (now.display) fact.display = String(now.display).slice(0, 80)
     if (Number.isFinite(now.value)) fact.value = now.value
   }
-  const compiled = compile(content, optionsOfRecord(view, { engine: options.engine, background: false, prompts: view.prompts, hero: view.hero, from: view.from }))
+  // the credit keeps the address it is linked to, and the room its badge takes
+  const own = ownNotes(slate, view), creditLink = (slate.nodes || []).map((node) => node?.options).find((o) => o?.link?.data && isCreditNote(o) && own(o))?.link.data
+  const again = (heroPlace) => compile(content, optionsOfRecord(view, { creditLink, engine: options.engine, background: false, prompts: view.prompts, hero: view.hero, from: view.from, heroPlace }))
   const only = options.sectionIds?.length ? new Set(options.sectionIds) : null
+  // picture: the page holds a picture and keeps a place for it. Only some sections: as the page they go back to was laid out, so
+  // with that place only where the picture stands in it
+  let compiled = again(Boolean(options.picture))
+  if (only && options.picture) {
+    const place = compiled.placed.sections[heroIdOf(content)]?.box, at = view.hero?.box
+    if (!place || !at || ['x', 'y', 'w', 'h'].some((side) => Math.abs(place[side] - at[side]) > 2)) compiled = again(false)
+  }
   const groups = only ? new Set([...only].map((id) => compiled.placed.sections[id]?.groupId).filter(Boolean)) : null
   const gone = placedNoteIds(slate, view, options.sectionIds, Object.fromEntries(Object.entries(compiled.placed.sections).map(([id, sec]) => [id, sec.groupId])))
   const stays = new Set((slate.nodes || []).map((node) => node?.options?.id).filter((id) => id && !gone.includes(id)))

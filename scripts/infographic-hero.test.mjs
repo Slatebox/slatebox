@@ -8,6 +8,7 @@ import { boxOfNote, recordFromView, recordView } from '../web/app/imports/api/co
 import assert from 'node:assert/strict'
 import { HERO_LABEL, HERO_WORDS, heroAllowed, heroBox, heroConcept, heroNotesOn, heroOperations, heroPrompt, modelWords, paletteWords } from '../web/app/server/infographics/hero.mjs'
 import { makeHero } from '../web/app/server/infographics/pipeline.mjs'
+import { plansOf } from '../web/app/imports/api/common/infographics/compile.mjs'
 import { FIXTURES } from './infographic-compile-fixtures.mjs'
 import { nativeSlate } from './infographic-native-fixtures.mjs'
 import { infographicsConfig } from '../web/app/server/infographics/config.mjs'
@@ -98,7 +99,7 @@ test('a page without a picture gets one that covers nothing: beside no word, twi
   const ask = async (slate) => {
     const out = await makeHero({ principal: { userId: 'ana' }, deps, config: infographicsConfig({}) }, { slate, record: recordView(slate) })
     assert.ok(out.operations, out.message)
-    return { out, slate: applyPlanToJSON(slate, { message: 'A picture', operations: out.operations }, { requireMatches: true }).slate }
+    return { out, slate: plansOf(out.operations, 'A picture').reduce((now, plan) => applyPlanToJSON(now, plan, { requireMatches: true }).slate, slate) }
   }
   for (const [name, content] of Object.entries(FIXTURES)) {
     for (const [how, given, styleOf] of [['drawn by the compiler', content, {}], ['none', { ...content, sections: [...content.sections.filter((s) => s.kind !== 'hero'), no] }, {}], ['none, wide', { ...content, sections: [...content.sections.filter((s) => s.kind !== 'hero'), no] }, { frame: 'landscape' }]]) {
@@ -117,12 +118,14 @@ test('a page without a picture gets one that covers nothing: beside no word, twi
       const now = page(first.slate)
       assert.ok(picture.y >= now.y && picture.y + picture.height <= now.y + now.height && picture.x >= now.x, `${label}: on the page`)
       assert.deepEqual(first.out.record.frame.box, { x: now.x, y: now.y, w: now.width, h: now.height }, `${label}: the page as it is now is remembered`)
-      // nothing else moved
-      const rest = (slate) => boxes(slate).filter(({ section, slot }) => section !== picture.section && slot !== 'backdrop').map(({ id, x, y }) => `${id} ${x} ${y}`)
+      // nothing else moved, unless the page was laid out again with a place for it: then it says what it said
+      const again = first.out.operations.some((op) => op.kind === 'delete_nodes' && op.target.ids.includes(page(before).id))
+      const rest = (slate) => boxes(slate).filter(({ section, slot }) => section !== picture.section && slot !== 'backdrop').map(({ id, x, y, text }) => (again ? `${text}` : `${id} ${x} ${y}`)).sort()
       assert.deepEqual(rest(first.slate), rest(before), label)
+      if (again) assert.equal(now.height, page(before).height, `${label}: the page keeps its size`)
       const second = await ask(first.slate)
-      const again = boxes(second.slate).find(({ id }) => id === second.out.record.hero.noteId)
-      assert.deepEqual([again.x, again.y, again.width, again.height, page(second.slate).height], [picture.x, picture.y, picture.width, picture.height, now.height], `${label}: another one, in its place`)
+      const next = boxes(second.slate).find(({ id }) => id === second.out.record.hero.noteId)
+      assert.deepEqual([next.x, next.y, next.width, next.height, page(second.slate).height], [picture.x, picture.y, picture.width, picture.height, now.height], `${label}: another one, in its place`)
       assert.equal(second.slate.nodes.length, first.slate.nodes.length)
       // taken out by hand, and asked for once more: its strip is empty, the page grows no further
       const without = (slate) => applyPlanToJSON(slate, { message: 'Out', operations: [{ kind: 'delete_nodes', target: { ids: boxes(slate).filter(({ section }) => section === picture.section).map(({ id }) => id) } }] }, { requireMatches: true }).slate
@@ -142,7 +145,12 @@ test('the strip a page grows by: above the heading, or below when something else
   assert.deepEqual([above.y, above.h, above.page.y, above.page.h], [-300, 300, -360, 1360])
   const other = note('other', 0, -200, 400, 100), below = heroBox(rec, { nodes: [...nodes, other] })
   assert.deepEqual([below.y, below.h, below.page.y, below.page.h], [1000, 300, 0, 1360])
-  assert.equal(heroBox(rec, { nodes: [...nodes, other, note('under', 0, 1200, 400, 100)] }).y, -300)
+  // something on both sides: nowhere, but for a picture that was made already
+  const both = { nodes: [...nodes, other, note('under', 0, 1200, 400, 100)] }
+  assert.equal(heroBox(rec, both), null)
+  assert.equal(heroBox(rec, both, { grow: 'always' }).y, -300)
+  // and never when the page can be laid out again
+  assert.equal(heroBox(rec, { nodes }, { grow: false }), null)
 })
 
 test('makeHero: one picture, placed with the record\'s hero; refusals keep their words', async () => {

@@ -6,7 +6,7 @@ import { problem } from '../errors.mjs'
 import { shareIdInput } from '../slate-schemas.mjs'
 import { refuseOwnDrawing, unpausedSlate } from '../slate-import-core.mjs'
 import { citesOf } from '../../../imports/api/common/infographics/model.mjs'
-import { heroStays } from '../../infographics/hero.mjs'
+import { heroStays, wantsPlace } from '../../infographics/hero.mjs'
 import { notesIn, suggestOnSlate } from '../../infographics/land.mjs'
 import { TOOLSET, noInfographic, recordOf, run, serviceOf } from './shared.mjs'
 
@@ -52,7 +52,7 @@ export default defineAction({
     const unknown = (input.sectionIds || []).filter((id) => !known.has(id))
     if (unknown.length) throw problem(400, 'invalid_request', `Not a section of this infographic: ${unknown.join(', ')}.`, { details: { field: 'sectionIds' } })
     const facts = new Map(citesOf(slate).map((f) => [f.id, f]))
-    const operations = heroStays(slate, record, (await run(() => service.relayout(slate, { sectionIds: input.sectionIds, facts }))).operations)
+    const operations = heroStays(slate, record, (await run(() => service.relayout(slate, { sectionIds: input.sectionIds, facts, picture: wantsPlace(slate, record) }))).operations)
     const landed = await suggestOnSlate(principal, slate, operations, ctx, { message: 'Laid the infographic out again from its facts' })
     return {
       status: landed.status,

@@ -14,7 +14,7 @@ import { agentFacts, needsApproval, speaksForPerson, withApprovals } from '../..
 import { patchFromWords } from '../../infographics/pipeline.mjs'
 import { notesIn, suggestOnSlate } from '../../infographics/land.mjs'
 import { notCharged } from '../../infographics/budget.mjs'
-import { heroStays, picturesNotes } from '../../infographics/hero.mjs'
+import { heroStays, picturesNotes, wantsPlace } from '../../infographics/hero.mjs'
 import { hashOf } from '../../../imports/api/common/infographics/model.mjs'
 import { landingOperations } from './create.mjs'
 import { originOf, placedNoteIds } from '../../../imports/api/common/infographics/compile.mjs'
@@ -171,7 +171,7 @@ async function reLayOut(principal, input, ctx, { service, slate, record, asked, 
   }
   const nextRecord = { ...record, content: next, styleId: look.styleId || record.styleId, layout: look.layout || record.layout }
   // the whole page laid out again from the facts (a re-layout, never a reflow that fights the person's edits)
-  const compiled = await run(() => service.compile(next, { styleId: nextRecord.styleId, layout: nextRecord.layout, frame: look.frame || record.frame.preset, origin: originOf(record), seed: record.seed ?? 1, prefix: record.prefix || undefined, creditLink: new URL('/canvas/' + slate.shareId, ctx.deps.appOrigin()).href }))
+  const compiled = await run(() => service.compile(next, { styleId: nextRecord.styleId, layout: nextRecord.layout, frame: look.frame || record.frame.preset, origin: originOf(record), seed: record.seed ?? 1, prefix: record.prefix || undefined, creditLink: new URL('/canvas/' + slate.shareId, ctx.deps.appOrigin()).href, heroPlace: wantsPlace(slate, record) }))
   const gone = infographicNotes(slate, record)
   const builtAt = new Date(typeof ctx.now === 'function' ? ctx.now() : Date.now()).toISOString()
   const laid = landingOperations(compiled, { ...(record.hero && { hero: record.hero }), ...(record.prompts && { prompts: record.prompts }), ...(record.from && { from: record.from }), builtAt })

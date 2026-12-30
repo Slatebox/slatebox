@@ -26,7 +26,8 @@ import { boxCheck, critiqueRequest, mergeFixes, readFixes, CRITIQUE_TOOL } from 
 import { applyPatch, editRequest, EDIT_TOOL } from './edit.mjs'
 import { gatherSources, sourceList } from './sources.mjs'
 import { LEAST_OUTPUT } from './cost.mjs'
-import { HERO_WORDS, heroAllowed, heroNotesOn, heroOperations, heroPrompt, heroBox, heroOver, pageNow } from './hero.mjs'
+import { HERO_WORDS, heroAllowed, heroNotesOn, heroOperations, heroPrompt, heroOver, pageNow, placeForPicture } from './hero.mjs'
+import { boxOf } from './hero-place.mjs'
 import { fitOperations, leftOutWords, PLAN_OPERATIONS } from './fit.mjs'
 import { PLAN_REFUSALS } from './refusals.mjs'
 
@@ -453,6 +454,10 @@ export async function makeHero(context, input) {
   if (!record) return { refused: 'none', status: 404, message: 'This slate has no infographic to add a picture to.' }
   const allowed = heroAllowed(record, config)
   if (allowed.refused) return { ...allowed, status: allowed.refused === 'cap' ? 409 : 403 }
+  // where it goes comes first: a page with no room for it has none made, and nothing is counted or charged
+  const place = placeForPicture(slate, record)
+  if (!place) return { refused: 'full', status: 409, message: HERO_WORDS.full }
+  const { box } = place
   // The count lives on the server (deps.heroUses), taken before the picture is made: the record's own count is
   // only what a person sees, and two calls at once never both pass the cap.
   let regenerations = allowed.regenerations
@@ -466,7 +471,6 @@ export async function makeHero(context, input) {
     if (useKey) await deps.heroUses.give(useKey).catch(() => {})
   }
   const theme = deps.themeById?.(record.styleId) || null
-  const box = heroBox(record, slate)
   let made
   try {
     made = await deps.makePicture(principal, { prompt: heroPrompt(input.seen ?? record.content, theme), width: Math.round(box.w), height: Math.round(box.h), shareId: slate?.shareId })
@@ -480,13 +484,14 @@ export async function makeHero(context, input) {
   }
   const now = context.now ? context.now() : Date.now()
   const ids = { image: deps.newId(), label: deps.newId(), credit: deps.newId() }
-  const old = heroNotesOn(slate, record)
-  const { operations, hero } = heroOperations({ record, photo: made, model: made.model, now, ids, old, credit: input.credit !== false, theme, box, over: heroOver(slate, record, box, old) })
+  const old = heroNotesOn(place.slate, place.record), over = heroOver(place.slate, place.record, box, old)
+  const standing = place.slate.nodes.map((node) => node?.options).filter((o) => over.includes(o?.id)).map(boxOf)
+  const { operations, hero } = heroOperations({ record: place.record, photo: made, model: made.model, now, ids, old, credit: input.credit !== false, theme, box, over, standing })
   // (where the page is now, the picture's place with it: it may have been moved since the record was written)
-  const page = box.page || pageNow(slate, record)
-  const next = { ...record, hero: { ...hero, regenerations }, ...(page && { frame: { ...record.frame, box: { x: page.x, y: page.y, w: page.w, h: page.h } } }) }
+  const page = box.page || pageNow(place.slate, place.record)
+  const next = { ...place.record, hero: { ...hero, regenerations }, ...(page && { frame: { ...place.record.frame, box: { x: page.x, y: page.y, w: page.w, h: page.h } } }) }
   // stored as v2 provenance (recordFromView): inert, nothing draws from it
-  return { operations: [...operations, { kind: 'update_slate', changes: { infographic: recordFromView(next) } }], record: next, stored: made.key || null, bill: made.bill ?? null, ...(made.cost && { cost: made.cost }), giveBack }
+  return { operations: [...place.first, ...operations, { kind: 'update_slate', changes: { infographic: recordFromView(next) } }], record: next, stored: made.key || null, bill: made.bill ?? null, ...(made.cost && { cost: made.cost }), giveBack }
 }
 
 export { CRITIQUE_TOOL, EDIT_TOOL, PLAN_TOOL, FACTS_TOOL }

@@ -6,9 +6,10 @@
 // balance or their own key). The note carries role hero; the record keeps the model and the date, and the
 // "Agent-drawn image" label (hidden in Present) and an optional credit line ("Image made by <model>") are notes of
 // their own beside it. Pure: the caller makes and stores the picture.
-import { HERO_SHARE } from '../../imports/api/common/infographics/compile.mjs'
-import { boxOfNote, ownNotes, recordView } from '../../imports/api/common/infographics/model.mjs'
+import { heroIdOf } from '../../imports/api/common/infographics/compile.mjs'
+import { ownNotes, recordView } from '../../imports/api/common/infographics/model.mjs'
 import { promptText } from '../ai-control/prompts/index.mjs'
+import { boxOf, chipBoxes, freeArea, labelBox, laidWithPlace, layoutPlace, meet, takenOn, undrawn } from './hero-place.mjs'
 
 export const HERO_LABEL = 'Agent-drawn image'
 // A hero picture's quality on a GPT Image model when its binding names none (owner, 2026-12-03: low): one picture
@@ -21,6 +22,7 @@ export const HERO_WORDS = Object.freeze({
   cap: (n) => `This infographic has had its ${n} new ${n === 1 ? 'picture' : 'pictures'}. Keep this one, or take the picture out.`,
   off: 'Hero pictures are off on this server. An administrator turns them on by choosing an image model in Admin, AI control.',
   noRecord: 'This slate has no infographic to add a picture to.',
+  full: 'There is no room for a picture on this infographic without covering something, so none was made. Move the notes around the page away, or take something off it, and ask again.',
 })
 
 /** Whether one more hero may be made: the first, then up to heroRegenerations more. → { ok, regenerations } | { refused, message } */
@@ -49,21 +51,6 @@ export function paletteWords(theme) {
 /** The image model's prompt: the concept and the palette, no text in the picture (images.accent.hero). */
 export const heroPrompt = (content, theme) => promptText('images.accent.hero', { concept: heroConcept(content), palette: paletteWords(theme) })
 
-const meet = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
-const boxOf = (o) => { const at = boxOfNote(o); return { x: at.x, y: at.y, w: at.width, h: at.height } }
-
-// The tallest strip of a page with nothing in it, from its left margin to its right one. → { y, h }, or null
-function emptyStrip(page, notes, margin) {
-  const taken = notes.filter((box) => meet(box, page)).sort((a, b) => a.y - b.y)
-  let y = page.y + margin, best = null
-  for (const box of [...taken, { y: page.y + page.h, h: 0 }]) {
-    const h = box.y - margin / 4 - y
-    if (h > (best?.h ?? 0)) best = { y, h }
-    y = Math.max(y, box.y + box.h + margin / 4)
-  }
-  return best
-}
-
 /** The page's box as it is on the slate now, or null. */
 export function pageNow(slate, record) {
   const page = (slate?.nodes || []).map((node) => node?.options).find((o) => o?.id && o.id === record?.frame?.noteId)
@@ -71,20 +58,19 @@ export function pageNow(slate, record) {
 }
 
 /** The section the hero belongs to (the drawing the compiler gives a page without one: compile.mjs autoHero). */
-function heroSection(record) {
-  const sections = record?.content?.sections || []
-  return sections.find((s) => s.kind === 'hero')?.id || (sections.some((s) => s.id === 'hero') ? 'auto-hero' : 'hero')
-}
+const heroSection = (record) => heroIdOf(record?.content)
 const isHeroSlot = (part, sectionId) => part?.section === sectionId && Object.values(HERO_SLOTS).includes(part.slot)
 const inside = (a, b) => a.x >= b.x - 2 && a.y >= b.y - 2 && a.x + a.w <= b.x + b.w + 2 && a.y + a.h <= b.y + b.h + 2
 
 /**
  * Where the hero goes: the place its last picture was given, wherever a person has put that since, else where the page has its hero
- * section now (its own, or the drawing the compiler gave it), else a strip of the page that is empty. A page with neither grows by a strip at its top, above the heading, so that nothing on it is covered
- * or moved; at its bottom when something else of the slate is right above it and nothing is below.
+ * section now (its own, or the drawing the compiler gave it), else the largest area of the page with nothing on it. A page with neither
+ * grows by a strip at its top, above the heading, so that nothing on it is covered or moved; at its bottom when something else of the
+ * slate is right above it. grow: false, never (null, so that the page can be laid out again); 'always', also over what stands on both
+ * sides (a page laid out again has its picture already). null: nowhere without covering something.
  * → { x, y, w, h, sectionId, page?: the page as it is then, above: how far it grew above what it holds }
  */
-export function heroBox(record, slate = null) {
+export function heroBox(record, slate = null, { grow = true } = {}) {
   const sectionId = heroSection(record), kept = slate ? picturesNotes(slate, record) : []
   if (kept.length || record?.hero?.box) {
     // (the picture's place, wherever a person has put the picture since; the page may have moved, and its place with it)
@@ -107,29 +93,53 @@ export function heroBox(record, slate = null) {
   const margin = Math.round(f.w * 0.06)
   const h = Math.round(Math.min(f.h * 0.3, f.w * 0.5))
   const strip = { x: f.x + margin, w: f.w - 2 * margin, sectionId }
-  // (what lies under the whole page is its ground, not something in the way)
-  const boxes = notes.filter((o) => o !== frame).map(boxOf).filter((box) => box.w * box.h < f.w * f.h * 0.8)
-  const empty = notes.length ? emptyStrip(f, boxes.filter((box) => box.w > 0 && box.h > 0), margin) : null
-  if (empty && empty.h >= Math.min(h, f.h * HERO_SHARE.floor)) return { ...strip, y: Math.round(empty.y), h: Math.round(Math.min(empty.h, h)) }
+  const own = notes.length ? layoutPlace(slate, record, f) : null
+  if (own) return { ...own, sectionId }
+  const empty = notes.length ? freeArea(f, takenOn(slate, f, frame), { margin, gap: Math.round(f.w * 0.02) }) : null
+  if (empty) return { ...empty, sectionId }
+  if (!grow) return null
   const grown = h + margin
-  const free = (y) => !boxes.some((box) => !meet(box, f) && meet(box, { x: f.x, y, w: f.w, h: grown }))
+  const free = (y) => !takenOn(slate, { x: f.x, y, w: f.w, h: grown }, frame).some((box) => !meet(box, f))
   const top = free(f.y - grown) || !free(f.y + f.h)
+  if (grow !== 'always' && !free(top ? f.y - grown : f.y + f.h)) return null
   return { ...strip, y: top ? f.y - h : f.y + f.h, h, page: { x: f.x, y: top ? f.y - grown : f.y, w: f.w, h: f.h + grown, above: top ? grown : 0, noteId: frame?.id ?? null } }
 }
 
-/** The notes that stand in the hero's place and belong there (the callouts of a page point into its picture): they stay before a new picture. */
+/**
+ * Where a picture made for this page goes without covering anything: its place, an area with nothing on it, a place the page is laid out
+ * again with, or a strip it grows by. → { box, slate, record: as they are then, first: the operations that lay the page out again }, or null
+ */
+export function placeForPicture(slate, record) {
+  const box = heroBox(record, slate, { grow: false })
+  if (box) return { box, slate, record, first: [] }
+  const laid = laidWithPlace(slate, record), at = laid && heroBox(laid.record, laid.slate, { grow: false })
+  if (at) {
+    // (the empty panel that kept the place is never drawn)
+    const empty = new Set(heroNotesOn(laid.slate, laid.record)), first = undrawn(laid.operations.filter((op) => op.kind !== 'update_slate'), empty)
+    return { box: at, slate: { ...laid.slate, nodes: laid.slate.nodes.filter((node) => !empty.has(node?.options?.id)) }, record: laid.record, first }
+  }
+  const grown = heroBox(record, slate)
+  return grown && { box: grown, slate, record, first: [] }
+}
+
+/** Whether a page laid out again keeps a place for the picture on it: not for one a person has put somewhere themselves. */
+export function wantsPlace(slate, record) {
+  const kept = picturesNotes(slate, record), of = (id) => slate.nodes.find((node) => node?.options?.id === id).options
+  return kept.length > 0 && !movedByHand(slate, record, of(kept[0]), kept.slice(1).map(of))
+}
+
+/**
+ * The notes that stand in the hero's place and belong there (the callouts of a page point into its picture), and what somebody put there
+ * before the page: they stay before a new picture.
+ */
 export function heroOver(slate, record, box, old = []) {
-  const own = ownNotes(slate, record)
-  return (slate?.nodes || []).map((node) => node?.options).filter((o) => o?.id && own(o) && o.sbPart?.section && !['page', box.sectionId].includes(o.sbPart.section) && !old.includes(o.id) && meet(boxOf(o), box)).map((o) => o.id)
+  const own = ownNotes(slate, record), notes = (slate?.nodes || []).map((node) => node?.options).filter((o) => o?.id), page = notes.findIndex((o) => o.id === record?.frame?.noteId)
+  const belongs = (o, i) => (own(o) && o.sbPart?.section ? !['page', box.sectionId].includes(o.sbPart.section) : i > page)
+  return notes.filter((o, i) => belongs(o, i) && !old.includes(o.id) && meet(boxOf(o), box)).map((o) => o.id)
 }
 
 /** The model as a person reads it in a credit line: the provider's model name, never a key or an address. */
 export const modelWords = (model) => String(model || 'an image model').replace(/[^\p{L}\p{N} ._/:-]/gu, '').slice(0, 80) || 'an image model'
-
-// The label sits in the picture's top right corner and the credit in its bottom left, inside the hero's own box, so neither
-// reaches the section the compiler placed below it. (about 6 units a character at 11: the credit's chip fits its words)
-const labelBox = (box) => ({ x: Math.round(box.x + box.w - 162), y: Math.round(box.y + 12), width: 150, height: 30 })
-const creditBox = (box, line) => ({ x: Math.round(box.x + 12), y: Math.round(box.y + box.h - 34), width: Math.round(Math.min(box.w - 24, 24 + line.length * 6)), height: 22 })
 
 /** What the record keeps of where a picture was put: its box, and how far the page grew above its heading for it (before: for the last one). */
 function placeOf(box, before = null) {
@@ -139,24 +149,25 @@ function placeOf(box, before = null) {
 
 /**
  * The operations that put the picture on the slate, and the record's hero. ids: { image, label, credit } new note
- * ids; old: the slate's previous hero notes (taken out). photo: { url, width, height }. box: heroBox of this slate; over: heroOver.
+ * ids; old: the slate's previous hero notes (taken out). photo: { url, width, height }. box: heroBox of this slate; over: heroOver;
+ * standing: the boxes of those, which the label and the credit line keep clear of.
  * → { operations, hero }
  */
-export function heroOperations({ record, photo, model, now, ids, old = [], credit = true, theme = null, box = heroBox(record), over = [] }) {
+export function heroOperations({ record, photo, model, now, ids, old = [], credit = true, theme = null, box = heroBox(record), over = [], standing = [] }) {
   // the label and the credit line wear the theme's paper and ink (the frame's own colors)
   const hex = (value, fallback) => (/^#[0-9a-fA-F]{6}$/.test(value || '') ? value : fallback)
   const paper = hex(theme?.colors?.paper, '#FFFFFF')
   const ink = hex(theme?.colors?.ink, '#222222')
   const muted = hex(theme?.colors?.inkMuted, '#555555')
   const part = (slot) => ({ section: box.sectionId, slot })
+  const line = `Image made by ${modelWords(model)}`, chips = chipBoxes(box, line, standing)
   const operations = []
   if (old.length) operations.push({ kind: 'delete_nodes', target: { ids: old } })
   if (box.page?.noteId) operations.push({ kind: 'update_nodes', target: { ids: [box.page.noteId] }, changes: { y: Math.round(box.page.y), height: Math.round(box.page.h) } })
   operations.push({ kind: 'add_nodes', count: 1, ids: [ids.image], photo: { url: photo.url, width: photo.width, height: photo.height, alt: '' }, x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.w), height: Math.round(box.h), style: { borderWidth: 0, role: 'hero', part: part(HERO_SLOTS.image) } })
   if (over.length) operations.push({ kind: 'update_nodes', target: { ids: over }, changes: { order: 'front' } })
-  operations.push({ kind: 'add_nodes', count: 1, ids: [ids.label], shape: 'roundedrectangle', text: HERO_LABEL, ...labelBox(box), style: { fontSize: 12, backgroundColor: paper, foregroundColor: ink, borderWidth: 0, role: 'badge', part: part(HERO_SLOTS.label) } })
-  const line = `Image made by ${modelWords(model)}`
-  if (credit) operations.push({ kind: 'add_nodes', count: 1, ids: [ids.credit], shape: 'rectangle', text: line, ...creditBox(box, line), style: { fontSize: 11, backgroundColor: paper, foregroundColor: muted, borderWidth: 0, textXAlign: 'left', role: 'source', part: part(HERO_SLOTS.credit) } })
+  operations.push({ kind: 'add_nodes', count: 1, ids: [ids.label], shape: 'roundedrectangle', text: HERO_LABEL, ...chips.label, style: { fontSize: 12, backgroundColor: paper, foregroundColor: ink, borderWidth: 0, role: 'badge', part: part(HERO_SLOTS.label) } })
+  if (credit) operations.push({ kind: 'add_nodes', count: 1, ids: [ids.credit], shape: 'rectangle', text: line, ...chips.credit, style: { fontSize: 11, backgroundColor: paper, foregroundColor: muted, borderWidth: 0, textXAlign: 'left', role: 'source', part: part(HERO_SLOTS.credit) } })
   const hero = { noteId: ids.image, mode: 'raster', accent: 'raster', model: modelWords(model), madeAt: new Date(now).toISOString(), regenerations: 0, ...placeOf(box, record.hero) }
   return { operations, hero }
 }
@@ -167,7 +178,7 @@ export function heroOperations({ record, photo, model, now, ids, old = [], credi
  */
 export function picturesNotes(slate, record) {
   const own = ownNotes(slate, record), notes = (slate?.nodes || []).map((node) => node?.options).filter((o) => o?.id)
-  const picture = (record?.hero?.mode === 'raster' && notes.find((o) => o.id === record.hero.noteId))
+  const picture = (record?.hero?.mode === 'raster' && notes.find((o) => o.id === record.hero.noteId && (o.photo || o.sbPart?.slot === HERO_SLOTS.image)))
     || notes.filter((o) => o.photo && o.sbPart?.slot === HERO_SLOTS.image && o.sbPart.section === heroSection(record) && own(o)).pop()
   if (!picture) return []
   const section = picture.sbPart?.section ?? heroSection(record)
@@ -219,7 +230,7 @@ export function heroStays(slate, record, operations) {
   if (!whole && !under) return [...remember({ ...named(record, kept) }, record.frame?.box), ...taken]
   if (movedByHand(slate, record, picture, chips)) return [...remember(whole ? { ...hero, ...(record.hero?.box && { box: record.hero.box }) } : named(record, kept), whole ? null : record.frame?.box), ...taken, ...front(kept)]
   const view = recordView(after) ?? record
-  const box = whole ? heroBox({ ...view, hero: undefined }, after) : heroBox(record, slate)
+  const box = whole ? heroBox({ ...view, hero: undefined }, after, { grow: 'always' }) : heroBox(record, slate, { grow: 'always' })
   const { page } = box
   return [
     ...remember({ ...hero, ...placeOf(box, whole ? null : record.hero) }, page ? { x: page.x, y: page.y, w: page.w, h: page.h } : whole ? null : record.frame?.box),
@@ -241,12 +252,13 @@ function withHero(infographic, hero, page) {
 /** Puts the picture, its label and its credit there, before the page, the callouts that point into it before it; the page grows for it where it must. */
 function putThere(slate, view, box, picture, chips) {
   const put = (o, at) => ({ kind: 'update_nodes', target: { ids: [o.id] }, changes: { ...at, order: 'front' } }), { page } = box
-  const art = artOf(slate.nodes.map((node) => node?.options).filter(Boolean), box.sectionId)
+  const notes = slate.nodes.map((node) => node?.options).filter(Boolean), art = artOf(notes, box.sectionId), over = heroOver(slate, view, box, [...art, picture.id, ...chips.map((o) => o.id)])
+  const places = chipBoxes(box, String(chips.find((o) => o.sbPart.slot === HERO_SLOTS.credit)?.text ?? ''), notes.filter((o) => over.includes(o.id)).map(boxOf))
   return [
     ...(page?.noteId ? [{ kind: 'update_nodes', target: { ids: [page.noteId] }, changes: { y: Math.round(page.y), height: Math.round(page.h) } }] : []),
     put(picture, { x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.w), height: Math.round(box.h) }),
-    ...front(heroOver(slate, view, box, [...art, picture.id, ...chips.map((o) => o.id)])),
-    ...chips.map((o) => put(o, o.sbPart.slot === HERO_SLOTS.label ? labelBox(box) : creditBox(box, String(o.text ?? '')))),
+    ...front(over),
+    ...chips.map((o) => put(o, o.sbPart.slot === HERO_SLOTS.label ? places.label : places.credit)),
   ]
 }
 
@@ -279,7 +291,7 @@ export function pictureMadeSince(was, then, held) {
   const callouts = view.content.sections.filter(({ kind }) => kind === 'callout').map(({ id }) => id), at = boxOf(picture)
   if (!art.length && inside(at, grownBy) && !notes.some((o) => own(o) && o.sbPart?.section && !['page', sectionId, ...callouts].includes(o.sbPart.section) && meet(boxOf(o), at))) return to({ ...at, sectionId }, grownBy, record.hero)
   const laid = { ...after, nodes: after.nodes.map((node) => (page && node?.options?.id === page.id ? { ...node, options: { ...node.options, xPos: look.x, yPos: look.y, width: look.w, height: look.h } } : node)) }
-  const box = heroBox({ ...view, hero: undefined }, laid)
+  const box = heroBox({ ...view, hero: undefined }, laid, { grow: 'always' })
   return to(box, box.page ? { x: box.page.x, y: box.page.y, w: box.page.w, h: box.page.h } : look, null)
 }
 

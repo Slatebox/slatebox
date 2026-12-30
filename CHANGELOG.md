@@ -25,6 +25,9 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **A picture your agent makes for an infographic never covers its words.** A page without a place for one gets a strip of its own above
   the heading, and callouts stay in front of a new picture. Laying the page out again keeps the picture and makes no second one; one you
   moved stays where you put it, and Undo brings back the page as it was.
+- **A picture made for an infographic fits into its page.** It takes the largest free area, or the page is laid out again with a place
+  for it, so the page keeps its size. A page you changed by hand is left as you made it and grows by a strip. When there is no room
+  without covering something, no picture is made, you pay nothing, and you read why.
 - **Ask for a design in several sizes in one sentence.** "Make a post, a story and an 18 x 24 poster of this too" gives the same design in
   each size, laid out for it, with one Keep and one undo. A size that is there already is not made twice, and Slatebox asks how big a size is
   when it does not know it. It also works in German and Spanish, and together with other changes: "make it green and give me a story". Before,
@@ -54,6 +57,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
   it is, on what the words really stand on.
 - **The library reads better.** Summaries end with a whole sentence, dates read "Dec 25, 2026", a flyer or a card is called a design,
   and in a slate's full view the zoom control no longer covers the lower left corner of the board.
+- **An infographic laid out again keeps the link of its credit line.**
 - **Infographics are set better.** Headings no longer touch the edge above them, and the words are in the look's own typeface instead of
   Arial.
 - **A connected agent says which team to open.** An agent you connected in one team stopped with "sign in again" as soon as you opened
