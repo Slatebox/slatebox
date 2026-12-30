@@ -125,7 +125,7 @@ const MUTATIONS = [
   // what is open of projects, recipes, agents and boards (their publications as they are written)
   ['live-recheck-publications', 'server/link-protection/live-recheck-meteor.js', 'ask: async () => Boolean(await roleFor())', 'ask: async () => true'],
   ['live-recheck-publications', 'server/link-protection/live-recheck-meteor.js', '`${name} ${JSON.stringify(driveIds)}`', 'name'],
-  ['meteor-publications', 'server/publications.js', 'return Slates.find({ _id: slateId, userId: Meteor.userId() })', 'return Slates.find({ _id: slateId })'],
+  ['meteor-publications', 'server/publications.js', 'return Slates.find({ _id: slateId, userId: Meteor.userId() }, {', 'return Slates.find({ _id: slateId }, {'],
   // aiContent (edges A3): an aid alone is not a key
   ['meteor-publications', 'server/publications.js', 'if (slate && await canReadComments(this.userId, slate, { inPage: true })) await showWhileReadable', 'await showWhileReadable'],
   ['meteor-publications', 'server/publications.js', "hidden: { $ne: true } }, { fields })\n  this.ready()\n", "hidden: { $ne: true } }, { fields })\n"],
