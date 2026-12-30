@@ -814,7 +814,11 @@ test('every place that has a picture made asks the rule first: a new one fails h
   const source = (file) => readFileSync(new URL(file, root), 'utf8')
   // a maker under a new name still needs an address to send to, or a job that asks for a picture model
   const ADDRESS = /images\/(?:generations|edits|variations)|api\.stability\.ai|text-to-image|v1\/generation\//
-  assert.deepEqual(files.filter((file) => ADDRESS.test(source(file))).sort(), ['web/app/server/ai-control/providers.mjs', 'web/app/server/methods/ai/image-connection.mjs'], ADVICE)
+  assert.deepEqual(files.filter((file) => ADDRESS.test(source(file))).sort(), ['web/app/server/ai-control/providers.mjs', 'web/app/server/methods/ai/connection-check.mjs', 'web/app/server/methods/ai/image-connection.mjs'], ADVICE)
+  // "Test" on a model is no way to a picture: it asks once, by the model's name alone and never of what, and hands on a word, not a picture
+  const check = source('web/app/server/methods/ai/connection-check.mjs')
+  assert.deepEqual([...check.matchAll(new RegExp(`.*(?:${ADDRESS.source}).*`, 'g'))].map(([line]) => line.match(/body: (.*?) \}, timeoutMs\)/)?.[1]), ['JSON.stringify({ model: connection.model })'], ADVICE)
+  assert.deepEqual([...check.matchAll(/b64_json|\.url\b/g)].map(([word]) => word), ['b64_json', '.url'], 'a picture is looked for (holdsPicture) and never handed on')
   const jobs = [...source('web/app/server/ai-control/catalogue.mjs').matchAll(/\{ id: '([^']+)'[^\n]*needs: \[[^\]]*'images'/g)].map((found) => found[1])
   assert.deepEqual(jobs, ['images', 'images.accent'], ADVICE)
   const from = (text, start) => { assert.ok(text.includes(start), start); return text.slice(text.indexOf(start)) }
