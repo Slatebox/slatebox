@@ -563,6 +563,15 @@ function dishOn(text, mates, newId) {
 /** Why a page is not made in a size, or null: a line of it would not be large enough to print, or it is a slice of its picture with small words in the middle. */
 const noRoomIn = ({ left, huddled }) => (left.length ? `is too small for every line of this page: there is no room for ${listed(left.map(quoted), 'and')} in letters large enough to print.` : huddled ? 'cuts this picture to a strip, with small words in the middle.' : null)
 
+/** Why this page is not made in a size of the list, in a few words for its row there, or null: the same answer a press gives (size, below), before it. */
+export function sizeRefused(page, { unit, w, h }) {
+  const size = inBox({ unit, w, h })
+  if (!page.parts.length || page.parts.length + 3 > MOST || lockedOn(page).length || (Math.abs(size.width - page.box.width) < 1 && Math.abs(size.height - page.box.height) < 1)) return null
+  const { left, huddled } = resizeOps(page, size, page.box, () => 'n')
+  const line = (text) => quoted(text.length > 32 ? `${text.slice(0, 30).trimEnd()}…` : text)
+  return left.length ? `Too small for ${line(left[0])}${left.length > 1 ? ` and ${left.length - 1} more` : ''}` : huddled ? 'Cuts this picture to a strip' : null
+}
+
 const ACTS = {
   start: ({ input }) => ({ run: { kind: 'start', ...input } }),
   pick: ({ input }) => ({ run: { kind: 'pick', ...input } }),

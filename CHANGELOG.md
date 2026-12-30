@@ -40,6 +40,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
   9. Oktober", also two in one sentence. It is done at once and costs nothing, as in English.
 - **More of a design by saying it.** "Call this page Front window", "change the drawing", "align the headline left", and two things in one
   sentence, also when one of them is so already.
+- **The size list says what will not work before you press.** A size too small for all your words, or one that would cut the picture to a
+  strip, is gray with the reason beside its name.
 
 ### Fixed
 

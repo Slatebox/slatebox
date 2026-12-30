@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { loadContent } from 'slateboxjs/design'
 import { applyPlanToJSON } from 'slateboxjs/operations'
-import { act } from '../web/app/imports/api/common/design/act.mjs'
+import { act, sizeRefused } from '../web/app/imports/api/common/design/act.mjs'
 import { gridOf, isPlain, stretchedTo } from '../web/app/imports/api/common/design/paint-grid.mjs'
 import { boxOf, kindOf, readPages } from '../web/app/imports/api/common/design/pages.mjs'
 import { inkOf } from '../web/app/imports/api/common/design/room.mjs'
@@ -137,6 +137,17 @@ test('a picture that ran off the right of its page stands at the right of a wide
     assert.ok(Math.max(...art.map((b) => b.x + b.width)) >= now.box.x + now.box.width - 1, name)
     assert.ok(inkOf(head).x + inkOf(head).width < Math.min(...art.map((b) => b.x)) + 1, `${name}: the words are beside it`)
     assert.ok(!now.parts.some((o) => /id="soft-/.test(o.svgContent ?? '')), name)
+  }
+})
+test('the size list says before a press what a press would say: gray with the reason, or made', async () => {
+  for (const [kind, name, none] of [['flyer', 'empty-seat', { bookmark: /^Too small for “.{4,33}” and \d more$/ }], ['business-card', 'house-number', { banner: /^Cuts this picture to a strip$/, ticket: /strip$/, bookmark: /strip$/, 'door-hanger': /strip$/ }], ['flyer', 'gym-planets', {}]]) {
+    const { nodes, pages } = await designOn(kind, name, ''), [page] = pages, before = structuredClone(page)
+    for (const size of SIZES) {
+      const why = sizeRefused(page, size), pressed = act('size', { page: pageChange(size) }, { slate: { nodes }, target: { page: page.id } })
+      assert.equal(Boolean(why), Boolean(pressed.small), `${name} ${size.id}: ${why} / ${pressed.say}`)
+      if (why || none[size.id]) assert.match(String(why), none[size.id] ?? /never/, `${name} ${size.id}`)
+    }
+    assert.deepEqual(page, before, 'asking changes nothing')
   }
 })
 test('on a small card a short day stays on its line, every line is on it, and a size without room for one is not made and says which', async () => {

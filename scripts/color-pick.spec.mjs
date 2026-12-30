@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
+import { crowdedNotice } from './fixtures/color-pick/notes.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const APP = resolve(HERE, '../web/app')
@@ -48,9 +49,11 @@ let broken = []
 test.beforeEach(() => { broken = [] })
 test.afterEach(() => { expect(broken, 'errors on the page').toEqual([]) })
 
-async function open(browser, width) {
+/** nodes: what the slate holds, when not the invitation and its notes. */
+async function open(browser, width, nodes = null) {
   const [w, h] = SIZES[width]
   const context = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: width === 390 })
+  if (nodes) await context.addInitScript((given) => { window.given = given }, nodes)
   const page = await context.newPage()
   page.on('pageerror', (error) => broken.push(error.message))
   await page.route(`${ORIGIN}/**`, (route) => {
@@ -244,5 +247,30 @@ test('a page that is hidden in the middle of a pick keeps the color; a teammate\
   const now = await counts(page)
   expect([now.sent - at.sent, now.changed - at.changed]).toEqual([1, 1])
   expect((await options(page, 'inv-line')).text).toBe('will be married')
+  await page.context().close()
+})
+
+for (const width of [1440, 390]) test(`the size list at ${width}: a size this page is not made in is gray and says why, and nothing happens when it is pressed`, async ({ browser }) => {
+  const page = await open(browser, width, crowdedNotice())
+  await page.evaluate(() => window.page.select('notice'))
+  await page.getByRole('button', { name: width === 390 ? 'Size of the page' : /: page size$/ }).click()
+  const row = page.locator('[data-page-size="label"]'), why = row.locator('[data-page-refused]')
+  await expect(why).toHaveText(/^Too small for “.+”/)
+  await expect(row).toHaveAttribute('aria-disabled', 'true')
+  await expect(page.locator('[data-page-size="sticker"]')).not.toHaveAttribute('aria-disabled', 'true')
+  await row.scrollIntoViewIfNeeded()
+  const [outer, inner] = [await row.boundingBox(), await why.boundingBox()]
+  expect(inner.x + inner.width <= outer.x + outer.width && inner.y + inner.height <= outer.y + outer.height, 'the reason stands in its row').toBe(true)
+  const at = await counts(page), before = await doc(page)
+  await row.click({ force: true })
+  // the same size typed by hand says it where it was asked for
+  await page.locator('[data-page-width]').fill('3'); await page.locator('[data-page-height]').fill('2')
+  await page.locator('[data-page-set]').click()
+  await expect(page.getByRole('alert').filter({ hasText: 'Choose another size.' })).toHaveText(/^Too small for “.+”/)
+  await page.waitForTimeout(700)
+  expect([(await doc(page)).nodes, await counts(page)]).toEqual([before.nodes, at])
+  // one that is made still is, with one press
+  await page.locator('[data-page-size="sticker"]').click()
+  await expect.poll(async () => { const { page: now } = await options(page, 'notice'); return [now.w, now.h, now.unit] }).toEqual([3, 3, 'in'])
   await page.context().close()
 })

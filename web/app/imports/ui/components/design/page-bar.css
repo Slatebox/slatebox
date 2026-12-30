@@ -14,6 +14,10 @@
 .sb-page-panel .sb-row { grid-template-columns: 24px 1fr auto; padding: 6px 8px; width: 100%; box-sizing: border-box; }
 .sb-page-panel .sb-row[aria-checked='true'] { background: var(--sb-selected); color: var(--sb-selected-ink); font-weight: 700; }
 .sb-page-panel .sb-row[aria-checked='true'] .sb-value { color: inherit; }
+/* a size this page is not made in: gray (4.5 to 1 still, on light and dark), and why */
+.sb-page-sizes .sb-row[aria-disabled='true'], .sb-page-sizes .sb-row[aria-disabled='true'] .sb-value { color: color-mix(in srgb, var(--sb-secondary-ink) 86%, var(--sb-surface)); cursor: default; background: none; }
+.sb-page-sizes .sb-row[aria-disabled='true'] .sb-page-outline { opacity: .5; }
+.sb-page-sizes .sb-row small { display: block; font-size: 12px; line-height: 1.35; font-weight: 500; white-space: normal; overflow-wrap: anywhere; }
 .sb-page-outline { width: 24px !important; height: 24px !important; }
 .sb-page-palettes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
 .sb-page-palette { appearance: none; border: 1px solid var(--sb-border); border-radius: 10px; background: var(--sb-surface); color: var(--sb-ink); padding: 5px 2px 7px; display: grid; gap: 6px; font: 600 12px/1.2 'Manrope', system-ui, sans-serif; letter-spacing: -.01em; white-space: nowrap; text-align: center; cursor: pointer; align-content: start; }

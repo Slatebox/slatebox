@@ -68,9 +68,9 @@ async function start() {
     onCollaboration: () => { count.others += 1; show((was) => ({ tick: was.tick + 1 })) },
     onSelectionFrame: (frame) => show({ frame }),
   }).init()
-  const nodes = pageAndNotes()
+  const nodes = window.given ?? pageAndNotes()
   const [n1] = nodes.filter(({ options }) => options.id === 'n1')
-  n1.relationships = { associations: [{ id: 'n1->n2', childId: 'n2', parentId: 'n1', lineColor: '#333333', lineWidth: 3 }] }
+  if (n1) n1.relationships = { associations: [{ id: 'n1->n2', childId: 'n2', parentId: 'n1', lineColor: '#333333', lineWidth: 3 }] }
   await made.loadJSON(JSON.stringify({ options: { id: 's1', name: 'Colors', containerStyle: made.options.containerStyle }, nodes }))
   const share = made.collab.send.bind(made.collab)
   made.collab.send = (packages) => { count.sent += 1; return share(packages) }

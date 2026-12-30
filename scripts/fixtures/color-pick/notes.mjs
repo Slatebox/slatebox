@@ -10,3 +10,15 @@ export const pageAndNotes = () => [...invitation(), ...board()].map(({ options, 
   const { svg, ...artwork } = options.artwork
   return { ...node, options: { ...options, svgContent: birdArt, artwork: { ...artwork, viewBox: [0, 0, 100, 80] } } }
 })
+
+/** A letter-size notice with twenty lines of small print: a label has no room for all of them. */
+export const crowdedNotice = () => {
+  const box = { groupId: 'g-notice', pageId: 'notice', shape: 'rectangle', borderWidth: 0, backgroundColor: 'transparent', foregroundColor: '#1f2a44', fontFamily: 'Inter', textBox: true, textXAlign: 'left' }
+  const lines = ['Bring a coat, the yard is cold after dark', 'Doors open at half past five', 'Tools are here, gloves are yours', 'Children come with a grown-up', 'Soup and bread at seven', 'Park behind the school, not on Mill Lane', 'Seedlings to take home are by the gate', 'Bring back the pots when you are done with them', 'The hall is open when it rains', 'Ask Beatriz for the key to the shed']
+  return [
+    { options: { id: 'notice', name: 'Notice', text: '', shape: 'rectangle', xPos: 0, yPos: 0, width: 816, height: 1056, borderWidth: 0, backgroundColor: '#ffffff', groupId: 'g-notice', page: { v: 1, unit: 'in', w: 8.5, h: 11, bleed: 0.125, margin: 0.25, name: 'Notice', index: 0 } } },
+    { options: { ...box, id: 'notice-head', partName: 'Name', text: 'Garden evening', xPos: 72, yPos: 90, width: 672, height: 90, fontSize: 72 } },
+    { options: { ...box, id: 'notice-day', partName: 'Day', text: 'Friday, May 7', xPos: 72, yPos: 210, width: 672, height: 48, fontSize: 36 } },
+    ...[...lines, ...lines.map((line) => `Also: ${line[0].toLowerCase()}${line.slice(1)}`)].map((text, i) => ({ options: { ...box, id: `notice-${i}`, partName: `Line ${i + 1}`, text, xPos: 72, yPos: 300 + i * 36, width: 672, height: 30, fontSize: 18 } })),
+  ]
+}

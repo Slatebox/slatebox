@@ -10,7 +10,7 @@ import DownloadIcon from '@mui/icons-material/Download'
 import MoreHorizIcon from '@mui/icons-material/MoreHoriz'
 import PaletteOutlinedIcon from '@mui/icons-material/PaletteOutlined'
 import { BarButton, Choices, Pop, Sheet, useRoving } from '../stylebar/parts'
-import { act } from '../../../api/common/design/act.mjs'
+import { act, sizeRefused } from '../../../api/common/design/act.mjs'
 import { PALETTES, colorsOf } from '../../../api/common/design/palettes.mjs'
 import { plainColor } from '../../../api/common/svg-values.mjs'
 import { boxOf, kindOf, readSelected, setOf, readPages, sizeWords, stampPage, thingsSaid } from '../../../api/common/design/pages.mjs'
@@ -47,7 +47,26 @@ const Copies = () => <svg viewBox="0 0 24 24" aria-hidden className="sb-page-out
 /** The other two shapes a page is most often wanted in, asked for as a sentence. */
 const ALSO = ({ size }) => (size.unit !== 'px' ? 'a post and a story of this' : size.h > size.w * 1.5 ? 'a post and a poster of this' : 'a story and a poster of this')
 
+/** The sizes this page is not made in, each with the reason: { [size id]: words }. Asked one after the other, so that the list opens at once. */
+function useRefused(page) {
+  const [refused, setRefused] = React.useState({})
+  const key = JSON.stringify([page.id, page.size, page.parts.map((o) => [o.id, o.text, o.xPos, o.yPos, o.width, o.height, o.fontSize, o.isLocked])])
+  React.useEffect(() => {
+    setRefused({})
+    let timer = null
+    const next = (i) => { timer = setTimeout(() => {
+      const size = SIZES[i], why = size && sizeRefused(page, size)
+      if (why) setRefused((was) => ({ ...was, [size.id]: why }))
+      if (size) next(i + 1)
+    }) }
+    next(0)
+    return () => clearTimeout(timer)
+  }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
+  return refused
+}
+
 function SizePanel({ page, onSize, onSay }) {
+  const refused = useRefused(page)
   const now = sizeNamed(page.size)
   const [own, setOwn] = React.useState({ w: String(page.size.w), h: String(page.size.h), unit: page.size.unit })
   const [problem, setProblem] = React.useState('')
@@ -57,8 +76,14 @@ function SizePanel({ page, onSize, onSay }) {
   const submit = (event) => {
     event.preventDefault()
     const { size, problem: wrong } = typedSize(own)
-    setProblem(wrong ?? '')
-    if (size) onSize({ page: { unit: size.unit, w: size.w, h: size.h } })
+    if (wrong) setProblem(wrong)
+    else change(size)
+  }
+  // (a size that is not made says so here, where it was asked for)
+  const change = ({ unit, w, h }, input = { page: { unit, w, h } }) => {
+    const why = sizeRefused(page, { unit, w, h })
+    setProblem(why ? `${why}. Choose another size.` : '')
+    if (!why) onSize(input)
   }
   return <div className="sb-page-panel" data-page-panel="size">
     <form className="sb-page-own sb-field" onSubmit={submit} aria-label="Your own size">
@@ -69,13 +94,13 @@ function SizePanel({ page, onSize, onSay }) {
       <button type="submit" className="sb-primary" data-page-set="">Set</button>
     </form>
     {problem && <p className="sb-error" role="alert">{problem}</p>}
-    {page.size.w !== page.size.h && <button type="button" className="sb-row sb-page-turn" onClick={() => onSize({ turn: page.size.w > page.size.h ? 'tall' : 'wide' })} data-page-turn=""><Outline w={page.size.h} h={page.size.w} /><span>{page.size.w > page.size.h ? 'Turn it upright' : 'Turn it on its side'}</span></button>}
+    {page.size.w !== page.size.h && <button type="button" className="sb-row sb-page-turn" onClick={() => change({ ...page.size, w: page.size.h, h: page.size.w }, { turn: page.size.w > page.size.h ? 'tall' : 'wide' })} data-page-turn=""><Outline w={page.size.h} h={page.size.w} /><span>{page.size.w > page.size.h ? 'Turn it upright' : 'Turn it on its side'}</span></button>}
     {onSay && <button type="button" className="sb-row" onClick={() => onSay(ALSO(page))} data-page-also=""><Copies /><span>Also as {ALSO(page).replace(' of this', '')}</span></button>}
     {SIZE_GROUPS.map((group) => <div key={group.id} role="radiogroup" aria-label={group.label}>
       <div className="sb-label">{group.label}</div>
       <div className="sb-page-sizes">{SIZES.filter((one) => one.group === group.id).map((one) => (
-        <button key={one.id} type="button" role="radio" aria-checked={now?.id === one.id} className="sb-row" data-page-size={one.id} onClick={() => onSize({ page: { unit: one.unit, w: one.w, h: one.h } })}>
-          <Outline {...one} /><span>{one.name}</span><span className="sb-value">{saidSize(one)}</span>
+        <button key={one.id} type="button" role="radio" aria-checked={now?.id === one.id} aria-disabled={refused[one.id] ? true : undefined} className="sb-row" data-page-size={one.id} onClick={() => (refused[one.id] ? null : change(one))}>
+          <Outline {...one} /><span>{one.name}{refused[one.id] && <small data-page-refused="">{refused[one.id]}</small>}</span><span className="sb-value">{saidSize(one)}</span>
         </button>
       ))}</div>
     </div>)}
