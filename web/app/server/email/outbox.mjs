@@ -4,6 +4,7 @@
 import { randomBytes } from 'node:crypto'
 import { seal, open } from '../metering/vault.mjs'
 import { createSignupKeys } from '../growth/signup-keys.mjs'
+import { sendFailure } from './send-failure.mjs'
 
 const DAY = 86400000
 export const KEEP_DAYS = 90
@@ -19,6 +20,10 @@ const scrub = value => String(value ?? '').replace(/https?:\/\/[^\s<>"']+/gi, ur
 const scrubHtml = value => scrub(value)
   .replace(/\s(?:href|action|formaction|srcset|background|on[a-z]+)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
   .replace(/\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)'|[^\s>]+)/gi, (attr, a, b) => asset.test(a || b || '') ? attr : '')
+
+// A mail that asks its person to confirm an address, known by its link, whoever sends it (a new account, a resend, a changed
+// address). Kept beside the sealed copy, so how many were sent, arrived and led to a confirmed address is counted unopened.
+const confirms = mail => /https:\/\/app\.slatebox\.com\/verify-email\/[\w-]+/.test(String(mail.text ?? ''))
 
 export function snapshot(mail) {
   return { text: scrub(mail.text), html: scrubHtml(mail.html) }
@@ -36,11 +41,12 @@ export function createOutbox({ rows, reads, master, engagement = async () => new
     const at = new Date(clock())
     const kind = mail.headers?.['X-Slatebox-Tip'] ? 'tip' : mail.headers?.['X-Slatebox-Welcome'] ? 'welcome' : 'service'
     const message = String(mail.messageId || '').replace(/[<>]/g, '')
+    const purpose = kind === 'service' && confirms(mail) ? { purpose: 'confirm' } : {}
     const body = snapshot(mail)
     const docs = await Promise.all(recipients.map(async recipient => {
       const id = uid()
       const userId = await userOf(recipient)
-      return { _id: id, at, expires: new Date(+at + KEEP_DAYS * DAY), kind, message, status: 'pending',
+      return { _id: id, at, expires: new Date(+at + KEEP_DAYS * DAY), kind, ...purpose, message, status: 'pending',
         userId: userId || null, recipientKey: hash(recipient),
         summary: encrypt(id, 'summary', { recipient, from: scrub(mail.from?.address || mail.from), subject: scrub(mail.subject) }),
         body: encrypt(id, 'body', body) }
@@ -56,7 +62,7 @@ export function createOutbox({ rows, reads, master, engagement = async () => new
       const { recipient } = decrypt(row, 'summary')
       const status = error || rejected.includes(recipient) ? 'failed' :
         accepted.includes(recipient) ? 'accepted' : result == null || accepted.length ? 'skipped' : 'unconfirmed'
-      return rows.updateOne({ _id: row._id, status: 'pending' }, { $set: { status, updated: new Date(clock()) } })
+      return rows.updateOne({ _id: row._id, status: 'pending' }, { $set: { status, updated: new Date(clock()), ...(error && { failure: sendFailure(error) }) } })
     }))
   }
 
@@ -75,7 +81,7 @@ export function createOutbox({ rows, reads, master, engagement = async () => new
     try {
       result = await transport(outgoing)
     } catch (error) {
-      await finish(docs, null, true).catch(() => warn('email archive status unavailable'))
+      await finish(docs, null, error || true).catch(() => warn('email archive status unavailable'))
       throw error
     }
     await finish(docs, result, false).catch(() => warn('email archive status unavailable'))

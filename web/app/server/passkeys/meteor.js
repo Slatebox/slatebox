@@ -24,6 +24,7 @@ import { ssoSettings } from '../sso/policy.mjs'
 import { setupRequired } from '../self-host-setup/state.js'
 import { verificationMailAvailable } from '../instance/meteor'
 import { emailLogoUrl } from '../email/setup'
+import { sendFailure } from '../email/send-failure.mjs'
 import { firstNameOf, passkeyAdded } from '../email/templates.mjs'
 import { METHODS, PasskeyError, RATE_LIMITS, createPasskeys, relyingParty } from './core.mjs'
 import { namePart } from '../../imports/api/common/person-name.mjs'
@@ -45,7 +46,8 @@ async function sendVerification(userId) {
   if (!verificationMailAvailable()) return { verificationEmailSent: false }
   try {
     await Accounts.sendVerificationEmail(userId)
-  } catch {
+  } catch (error) {
+    log(`a confirmation was not sent: ${sendFailure(error)}`)
     throw new Meteor.Error('verification-delivery', 'Your account is saved. Email delivery failed. Request a new verification email from your profile.')
   }
   return true

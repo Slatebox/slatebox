@@ -69,6 +69,7 @@ import { accounts, enrollmentMailAvailable, verificationMailAvailable } from '..
 import { isCloudEdition } from '../../imports/api/common/edition.mjs'
 import { membersChanged } from './business'
 import { emailLogoUrl } from '../email/setup'
+import { sendFailure } from '../email/send-failure.mjs'
 import { firstNameOf, loginLink as loginLinkEmail } from '../email/templates.mjs'
 import { removalHooks } from '../removal-hooks.mjs'
 import { eraseCertificatesWithAccount } from '../learn/student-certificates.mjs'
@@ -103,7 +104,8 @@ async function sendVerification(userId) {
   try {
     await confirmAddress.cancelLinks(userId)
     await Accounts.sendVerificationEmail(userId)
-  } catch {
+  } catch (error) {
+    console.warn(`[mail] a confirmation was not sent: ${sendFailure(error)}`) // eslint-disable-line no-console
     throw new Meteor.Error('verification-delivery', 'Your account is saved. Email delivery failed. Request a new verification email from your profile.')
   }
   return true

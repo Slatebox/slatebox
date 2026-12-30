@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { randomBytes, createHmac } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { createOutbox, snapshot } from '../web/app/server/email/outbox.mjs'
+import { sendFailure } from '../web/app/server/email/send-failure.mjs'
 import { mailgunEvent } from '../web/app/server/email/mailgun-event.mjs'
 import { verifyEmail, loginLink, resetPassword, enrollAccount } from '../web/app/server/email/templates.mjs'
 import { renderTip } from '../web/app/server/tips/mail.mjs'
@@ -75,6 +76,35 @@ test('send failure, suppression, missing archive and validation do not invent ac
   await assert.rejects(service.list({ userId: { $ne: null } }))
   await assert.rejects(service.list({ email: { $where: '' } }))
   assert.equal(await service.detail({ $ne: null }, 'admin'), null)
+})
+test('a mail that asks to confirm an address is marked, and no other', async () => {
+  const { docs, service } = setup()
+  const ok = async () => ({ accepted: [address] })
+  await service.send({ to: address, ...verifyEmail({ firstName: 'Sam-Archive-Test', url: 'https://app.slatebox.com/verify-email/' + secret }) }, ok)
+  for (const [render, path] of [[loginLink, 'login-link'], [resetPassword, 'reset-password'], [enrollAccount, 'enroll-account']]) {
+    await service.send({ to: address, ...render({ firstName: 'Sam-Archive-Test', url: `https://app.slatebox.com/${path}/${secret}` }) }, ok)
+  }
+  assert.deepEqual(docs.map((d) => d.purpose), ['confirm', undefined, undefined, undefined])
+  assert.equal(docs[0].status, 'accepted')
+  assert(!('failure' in docs[0]))
+  for (const value of [secret, address, 'Sam-Archive-Test']) assert(!JSON.stringify(docs).includes(value))
+})
+test('a failed send keeps the mail server\'s codes and never its words', async () => {
+  const { docs, service } = setup()
+  const refused = Object.assign(Error(`550 5.1.1 <${address}> no such mailbox`), { code: 'EENVELOPE', responseCode: 550, command: 'RCPT TO', response: `550 <${address}>` })
+  await assert.rejects(service.send(msg, async () => { throw refused }), (error) => error === refused)
+  assert.equal(docs[0].status, 'failed')
+  assert.equal(docs[0].failure, 'EENVELOPE 550 RCPT TO')
+  assert(!JSON.stringify(docs).includes(address))
+  assert.equal(sendFailure(Object.assign(Error('x'), { code: 'ECONNREFUSED' })), 'ECONNREFUSED')
+  assert.equal(sendFailure(Object.assign(Error('x'), { code: address, command: `RCPT TO:<${address}>` })), 'Error')
+  for (const nothing of [undefined, null, 'x', {}]) assert.equal(sendFailure(nothing), 'unknown')
+})
+test('a confirmation that could not be sent leaves its reason in the log', () => {
+  const read = path => readFileSync(new URL('../web/app/server/' + path, import.meta.url), 'utf8')
+  for (const path of ['methods/users.js', 'passkeys/meteor.js']) {
+    assert.match(read(path), /catch \(error\) \{\s*(?:console\.warn|log)\(`(?:\[mail\] )?a confirmation was not sent: \$\{sendFailure\(error\)\}`\).*\s*throw new Meteor\.Error\('verification-delivery'/)
+  }
 })
 test('signed Mailgun event, expired and malformed callbacks', () => {
   const now = Date.now()
