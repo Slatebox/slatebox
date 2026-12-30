@@ -3,7 +3,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { wearStyle, fitSlateWords } from '../web/app/imports/ui/components/presentations/presentationBake.mjs'
-import { columnsOf, evenSizes, letterWidth } from '../web/app/imports/ui/components/presentations/presentationCompose.mjs'
+import { evenSizes, letterWidth, ticketGroups } from '../web/app/imports/ui/components/presentations/presentationCompose.mjs'
 import { showcasePresentations } from '../web/app/server/library/showcase/presentations.mjs'
 
 const worn = (slug, style) => {
@@ -11,7 +11,8 @@ const worn = (slug, style) => {
   return wearStyle(structuredClone(entry.slate), style || entry.look?.style || entry.style, { direction: entry.look?.direction, name: entry.title }).slate
 }
 const cards = (slate, kind) => slate.nodes.map((node) => node.options).filter((o) => !o.styleRole && o.shapeRef?.name === kind)
-const columns = (slate) => columnsOf(cards(slate, 'leaf').map((o) => ({ x: o.xPos, width: o.width, fontSize: o.fontSize }))).map((column) => column.map((one) => one.fontSize))
+const places = (slate, kind) => cards(slate, kind).map((o) => ({ x: o.xPos, y: o.yPos, width: o.width, height: o.height, fontSize: o.fontSize }))
+const columns = (slate) => ticketGroups(places(slate, 'branch'), places(slate, 'leaf')).map((group) => group.map((one) => one.fontSize))
 const sizes = (slate, kind) => [...new Set(cards(slate, kind).map((o) => o.fontSize))]
 
 for (const slug of ['first-month', 'trail-crew']) {
@@ -50,10 +51,29 @@ test('each column of tickets has its own size: the fullest ticket does not make 
   const measured = columns(fitSlateWords(slate, (text, size) => String(text).length * size * 0.62))
   for (const column of measured) assert.equal(new Set(column).size, 1, 'measured: ' + column)
 })
-test('cards under one another are a column, whatever their widths', () => {
-  const at = (x, width) => ({ x, width })
-  assert.deepEqual(columnsOf([at(400, 260), at(0, 260), at(20, 220), at(410, 240)]).map((column) => column.length), [2, 2])
-  assert.deepEqual(columnsOf([]), [])
+test('a slate that grows downward: the tickets side by side have one size', () => {
+  const entry = showcasePresentations.find((each) => each.slug === 'launch-war-room'), turned = structuredClone(entry.slate)
+  for (const { options: o } of turned.nodes) {
+    const [x, y] = [o.xPos + o.width / 2, o.yPos + o.height / 2];
+    [o.xPos, o.yPos] = [y * 2.4 - o.width / 2, x * 0.7 - o.height / 2]
+  }
+  const { slate } = wearStyle(turned, 'journey', { name: entry.title }), rows = new Map()
+  for (const o of cards(slate, 'leaf')) rows.set(Math.round(o.yPos), [...(rows.get(Math.round(o.yPos)) || []), o.fontSize])
+  assert.deepEqual([...rows.values()].map((row) => row.length), [4, 4, 3])
+  for (const row of rows.values()) assert.equal(new Set(row).size, 1, String(row))
+  assert.equal(sizes(slate, 'branch').length, 1)
+})
+test('which tickets are read side by side: the flags tell, also when both ways make as many groups', () => {
+  const at = (x, y, width = 260) => ({ x, y, width, height: 100 }), four = [0, 1, 2, 3]
+  const tickets = four.flatMap((flag) => four.map((n) => [flag, n]))
+  const sideways = ticketGroups(four.map((n) => at(0, n * 150)), tickets.map(([flag, n]) => at(400 + n * 330, flag * 150)))
+  assert.deepEqual(sideways.map((group) => new Set(group.map((one) => one.x)).size), [1, 1, 1, 1])
+  const downward = ticketGroups(four.map((n) => at(n * 330, 0)), tickets.map(([flag, n]) => at(flag * 330, 200 + n * 150)))
+  assert.deepEqual(downward.map((group) => new Set(group.map((one) => one.y)).size), [1, 1, 1, 1])
+  // one flag does not tell: the fewest groups; and a narrow card belongs to a wide one's column, whichever comes first
+  assert.equal(ticketGroups([at(0, 0)], [at(400, 0), at(730, 0), at(1060, 0)]).length, 1)
+  assert.equal(ticketGroups([], [at(0, 0, 40), at(-150, 150, 400), at(-150, 300, 400)]).length, 1)
+  assert.deepEqual(ticketGroups([], []), [])
 })
 test('signs that fill a square are counted as one, in every face', () => {
   for (const face of ['PT Sans', 'Abril Fatface']) {
@@ -77,8 +97,8 @@ test('a size somebody chose is left alone when the words are measured', () => {
   assert.ok(cards(slate, 'leaf').slice(1).every((o) => o.fontSize > 12))
 })
 test('a card with far more words does not pull the others down, and nothing ever grows', () => {
-  const list = [28, 26, 24, 9].map((fontSize) => ({ x: 0, width: 260, fontSize }))
-  evenSizes([], list)
+  const list = [28, 26, 24, 9].map((fontSize) => ({ fontSize }))
+  evenSizes([], [list])
   assert.deepEqual(list.map((one) => one.fontSize), [24, 24, 24, 9])
   evenSizes([], [])
 })

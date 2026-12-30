@@ -306,7 +306,7 @@ export const STYLES = {
     art: 'terrain',
     masks: ['pin', 'rect'],
     route: true,
-    evenSizes: true, // one size on all flags and one on all tickets (evenSizes, presentationCompose)
+    evenSizes: true, // one size on all flags and one on each group of tickets (evenSizes, presentationCompose)
     imagePrompt: 'A vintage travel-poster illustration',
     skin(role, branch, palette) {
       const c = palette[branch % palette.length]

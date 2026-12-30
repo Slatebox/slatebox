@@ -863,25 +863,39 @@ export function fitNoteFont(options, measure) {
   return fitted < size - 0.05 ? fitted : null
 }
 
-/** Cards that stand under one another ({ x, width }), as lists: their middles are less than half a card apart. */
-export function columnsOf(cards) {
-  const middle = (one) => (Number(one.x) || 0) + (Number(one.width) || 0) / 2
-  const columns = []
+/** Cards in line along one axis, as lists: their middles are less than half of the larger card apart. */
+function inLine(cards, start, size) {
+  const long = (one) => Number(one[size]) || 0
+  const middle = (one) => (Number(one[start]) || 0) + long(one) / 2
+  const lines = []
   for (const one of [...cards].sort((a, b) => middle(a) - middle(b))) {
-    const last = columns.at(-1)
-    if (last && middle(one) - middle(last[0]) < (Number(last[0].width) || 0) / 2) last.push(one)
-    else columns.push([one])
+    const first = lines.at(-1)?.[0]
+    if (first && middle(one) - middle(first) < Math.max(long(first), long(one)) / 2) lines.at(-1).push(one)
+    else lines.push([one])
   }
-  return columns
+  return lines
 }
 
 /**
- * All the large cards say their words at one size, and so does each column of the small ones ({ x, width, fontSize }): the
- * smallest that fits them. Each was fitted alone, so the tickets under one another jumped from 20 to 28. A card with far
+ * The small cards that are read side by side, as lists ({ x, y, width, height }): those under one another, or, when the
+ * large cards stand beside one another and the slate grows downward, those in one row. Large cards that do not tell
+ * (one, or none) leave it to whichever makes fewer groups.
+ */
+export function ticketGroups(flags, tickets) {
+  const ways = (cards) => [inLine(cards, 'x', 'width'), inLine(cards, 'y', 'height')]
+  const [flagColumns, flagRows] = ways(flags)
+  const [columns, rows] = ways(tickets)
+  const downward = flagColumns.length === flagRows.length ? rows.length < columns.length : flagRows.length < flagColumns.length
+  return downward ? rows : columns
+}
+
+/**
+ * All the large cards ({ fontSize }) say their words at one size, and so does each group of the small ones (ticketGroups):
+ * the smallest that fits them. Each was fitted alone, so the tickets under one another jumped from 20 to 28. A card with far
  * more words than the others (under 60% of their middle size) keeps its own and does not pull them down. Small cards are
  * never larger than the ones they hang on. Changes `fontSize` in place, only ever down.
  */
-export function evenSizes(branches, leaves) {
+export function evenSizes(branches, groups) {
   const even = (list, most = Infinity) => {
     const sizes = list.map((one) => one.fontSize).sort((a, b) => a - b)
     if (!sizes.length) return null
@@ -891,7 +905,7 @@ export function evenSizes(branches, leaves) {
     return size
   }
   const flag = even(branches)
-  columnsOf(leaves).forEach((column) => even(column, flag ?? Infinity))
+  groups.forEach((group) => even(group, flag ?? Infinity))
 }
 
 /**
@@ -979,7 +993,8 @@ export function composeDeck(layout, rawDirection, { style: styleRef = null, bake
   if (style.evenSizes) {
     // (a card with no words has no say)
     const of = (role) => graph.list.filter((note) => String(note.words || note.text || '').trim()).map((note) => note.id).filter((id) => skin[id]?.fontSize && !pollLook(id, style) && roleOf(id) === role)
-    evenSizes(of('branch').map((id) => skin[id]), of('leaf').map((id) => skin[id]))
+    const [flags, tickets] = ['branch', 'leaf'].map((role) => of(role).map((id) => skin[id]))
+    evenSizes(flags, ticketGroups(flags, tickets))
   }
   const lines = {}
   graph.list.forEach((note) => {
