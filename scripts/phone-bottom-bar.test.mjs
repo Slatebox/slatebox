@@ -97,6 +97,26 @@ test('on a phone there is no small map over a note\'s tools, upright and on its 
   } finally { await browser.close() }
 })
 
+// An agent's new slate on the smallest phone on its side: "See the whole slate" lay on the bar, over whose changes wait and how many.
+test('with the cookie notice up on a 568 by 320 phone, "See the whole slate" waits while the bar asks', { skip: browserSkip(!chromium && 'playwright is not installed') }, async () => {
+  const sheet = readFileSync(new URL('../web/app/imports/ui/components/suggestions/keep-bar.css', import.meta.url), 'utf8')
+  const browser = await chromium.launch()
+  try {
+    const seen = async ({ width = 568, height = 320, notice = true, asks = true }) => {
+      const page = await browser.newPage({ viewport: { width, height } })
+      await page.setContent(`<!doctype html><style>${sheet}</style><div id="slateCanvas" ${asks ? 'data-keep-bar="on"' : ''}></div><div><button data-see-whole="start">See the whole slate</button></div>${notice ? `<div data-cookie-notice ${notice === 'waits' ? 'data-cookie-waiting' : ''}><button>Got it</button></div>` : ''}`)
+      const visible = await page.locator('[data-see-whole]').isVisible()
+      await page.close()
+      return visible
+    }
+    assert.equal(await seen({}), false, 'both of them have no room')
+    assert.equal(await seen({ notice: false }), true, 'the notice answered, there is room again')
+    assert.equal(await seen({ notice: 'waits' }), true, 'a notice that waits its turn takes none')
+    assert.equal(await seen({ asks: false }), true, 'nothing asks')
+    for (const [width, height] of [[667, 375], [844, 390], [320, 568], [390, 844]]) assert.equal(await seen({ width, height }), true, `${width} by ${height}: room for both`)
+  } finally { await browser.close() }
+})
+
 // The zoom bar lay over the right end of a note's tools, where Delete is (12 px from the canvas's right and foot, 42 wide, 202 high).
 const box = (left, top, width, height) => ({ left, top, right: left + width, bottom: top + height, width, height })
 const zoomAt = (canvas) => box(canvas.right - 54, canvas.bottom - 214, 42, 202)
