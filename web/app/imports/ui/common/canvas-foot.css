@@ -1,0 +1,21 @@
+/* What stands at the foot of the canvas on a phone. It loads with the canvas (Canvas.jsx), after main.css, which every page
+   loads first and has little room left (scripts/check-client-bundle.mjs). */
+/* A phone on its side is wider than the 700px under which main.css puts the small map away. */
+@media(max-height:599.95px) and (pointer:coarse){body:has(.sb-board-toolbar) .slateboxjs-birdseye{display:none}}
+/* What the app says while Export or Embed is open ("Saved the PDF") stands at the foot: under the header lies that dialog's title. A click beside it closes it, so it covers no button for long. */
+body:has(#sb-slate-output-title) #sbGlobalMessage{top:auto;bottom:max(8px,env(safe-area-inset-bottom))}
+/* A slate's own page ends over the cookie notice already (its padding, main.css). Its room counted twice lifted the zoom bar's + out of the
+   strip a phone has left over Ask Slatebox. */
+:is(.sb-canvas-page,.sb-workshop-page) .slatebox-zoom-slider{--slatebox-zoom-offset:0px}
+:is(.slatebox-zoom-slider,.sb-undo-redo)[data-no-room]{visibility:hidden}
+/* The smallest phones are narrower on their side than the 600px from which main.css has the zoom bar in one row: the same row, in the same order. Standing up, 200 px high, the tools had no room there. */
+@media(min-width:520px) and (max-width:599.95px) and (max-height:419.95px) and (pointer:coarse){
+  #slateCanvas .slatebox-zoom-slider{flex-direction:row!important;right:16px!important;bottom:15px!important;padding:2px 6px!important}
+  #slateCanvas .slatebox-zoom-slider>button:first-of-type{order:4}#slateCanvas .slatebox-zoom-slider>button:nth-of-type(2){order:3}
+  #slateCanvas .slatebox-zoom-slider>[aria-hidden]{order:2;width:1px!important;height:16px!important;margin:0 2px!important}
+  #slateCanvas .slatebox-zoom-slider>button:last-of-type{order:1}#slateCanvas .slatebox-zoom-label{order:5;min-width:38px;text-align:right}
+  #slateCanvas .slatebox-zoom-slider>.sb-solid-switch::before{display:none!important}
+  #slateCanvas .sb-undo-redo{flex-direction:row!important;left:16px!important;bottom:15px!important;padding:2px!important}
+  [data-corner-presence]{bottom:calc(var(--sb-canvas-bottom,0px) + var(--sb-board-footer,0px) + 21px)!important}
+  #slateCanvas :is(.slatebox-zoom-slider,.sb-undo-redo) button{width:44px!important;height:44px!important}
+  body[data-talking] :is(.slatebox-zoom-slider,.sb-undo-redo,[data-corner-presence],.slateboxjs-birdseye){visibility:hidden}}

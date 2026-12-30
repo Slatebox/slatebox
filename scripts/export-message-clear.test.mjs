@@ -10,7 +10,7 @@ const { React, chromium, laidOut, load } = await import('./lib/render-in-chromiu
 const { default: ExportCards } = await load('imports/ui/components/slate/ExportCards.jsx')
 const [Dialog, DialogTitle, DialogContent, Snackbar, Alert] = (await Promise.all(['Dialog', 'DialogTitle', 'DialogContent', 'Snackbar', 'Alert'].map((name) => import(`app:@mui/material/${name}`)))).map((one) => one.default)
 const read = (path) => readFileSync(new URL(`../web/app/${path}`, import.meta.url), 'utf8')
-const css = read('imports/ui/common/main.css')
+const css = read('imports/ui/common/main.css') + read('imports/ui/common/canvas-foot.css')
 const h = React.createElement
 const none = () => {}
 

@@ -82,7 +82,7 @@ test('a note\'s tools at the foot of a phone: Undo and who\'s here stand over th
 
 // The small map lay over Ask, Connect, Copy and Delete of a note at the right of an 844 by 390 phone: it was put away up to 700 px wide only.
 test('on a phone there is no small map over a note\'s tools, upright and on its side; a tablet and a small window keep it', { skip: browserSkip(!chromium && 'playwright is not installed') }, async () => {
-  const main = readFileSync(new URL('../web/app/imports/ui/common/main.css', import.meta.url), 'utf8')
+  const main = ['main', 'canvas-foot'].map((name) => readFileSync(new URL(`../web/app/imports/ui/common/${name}.css`, import.meta.url), 'utf8')).join('\n')
   const browser = await chromium.launch()
   try {
     const wide = async (width, height, finger = true) => {

@@ -97,7 +97,9 @@ test('a tool that does not stand whole in the strip over Ask Slatebox steps asid
   onlyWhole(canvas)
   assert.equal(zoom.marks.has('data-no-room'), false)
   onlyWhole(null)
-  assert.match(read('imports/ui/common/main.css'), /\[data-no-room\]\{visibility:hidden\}/)
+  // (the canvas's own styles: loaded with it, after main.css, some of whose rules they answer, and not with every page)
+  assert.match(read('imports/ui/pages/Canvas.jsx'), /import '\.\.\/common\/main\.css'\nimport '\.\.\/common\/canvas-foot\.css'\n/)
+  assert.match(read('imports/ui/common/canvas-foot.css'), /\[data-no-room\]\{visibility:hidden\}/)
   assert.match(read('imports/ui/pages/Canvas.jsx'), /'--sb-board-footer', [^\n]*\n\s*onlyWhole\(canvasBody\.current\)/)
   // Undo goes up and down over a note's tools while the canvas keeps its size: it is looked at again then too.
   assert.match(read('imports/ui/pages/Canvas.jsx'), /addEventListener\(CORNER_RAISED, place\)\n[^]{0,120}removeEventListener\(CORNER_RAISED, place\)/)
@@ -145,7 +147,7 @@ test('wired: the fit somebody asks for, a drawing, a card being written, a note 
 test('the zoom bar does not rise by the cookie notice a second time on a page that ends over it', () => {
   const css = read('imports/ui/common/main.css')
   assert.match(css, /body:has\(\.sb-cookie\) \.sb-canvas-page\{[^}]*padding-bottom:/)
-  assert.match(css, /\n:is\(\.sb-canvas-page,\.sb-workshop-page\) \.slatebox-zoom-slider\{--slatebox-zoom-offset:0px\}/)
+  assert.match(read('imports/ui/common/canvas-foot.css'), /\n:is\(\.sb-canvas-page,\.sb-workshop-page\) \.slatebox-zoom-slider\{--slatebox-zoom-offset:0px\}/)
 })
 
 // ─── The guard ─────────────────────────────────────────────────────────
@@ -215,7 +217,7 @@ test('every name is one selector, and a wrong name is not passed over', () => {
 })
 
 test('the smallest phone held sideways has its tools in one row along the foot too: standing up they had no room there', () => {
-  const css = read('imports/ui/common/main.css'), at = css.indexOf('@media(min-width:520px) and (max-width:599.95px) and (max-height:419.95px) and (pointer:coarse){')
+  const css = read('imports/ui/common/canvas-foot.css'), at = css.indexOf('@media(min-width:520px) and (max-width:599.95px) and (max-height:419.95px) and (pointer:coarse){')
   assert.ok(at > 0, 'a rule of its own')
   const rule = css.slice(at, css.indexOf('}}', at))
   assert.match(rule, /\.slatebox-zoom-slider\{[^}]*flex-direction:row!important/)

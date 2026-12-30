@@ -200,9 +200,6 @@ input[type='range']:active::-moz-range-thumb {
 @media(max-width:340px){.sb-board-toolbar:not(:has([data-build-bar])){gap:2px;padding:0 6px 0 0}.sb-board-toolbar:not(:has([data-build-bar])) .sb-board-name{gap:0}}
 /* Phones: the minimap would cover notes on a canvas this small. */
 @media(max-width:700px){body:has(.sb-board-toolbar) .slateboxjs-birdseye{display:none}}
-@media(max-height:599.95px) and (pointer:coarse){body:has(.sb-board-toolbar) .slateboxjs-birdseye{display:none}} /* a phone on its side is wider */
-/* What the app says while Export or Embed is open ("Saved the PDF") stands at the foot: under the header lies that dialog's title. A click beside it closes it, so it covers no button for long. */
-body:has(#sb-slate-output-title) #sbGlobalMessage{top:auto;bottom:max(8px,env(safe-area-inset-bottom))}
 /* A workshop slate: no minimap while the whole slate is on screen (it would only sit over a lane), and on a phone the canvas, the strip under it and the conversation end above a cookie notice not yet answered, so the notice covers none of them. */
 [data-whole-in-view]>.slateboxjs-birdseye{display:none}
 /* Over a page of a design it makes way (useMapOffDesigns). */
@@ -291,10 +288,6 @@ body[data-choosing] .sb-style-anchor{display:none}
 /* The zoom control keeps clear of a cookie notice not yet answered: here, with the page, so it is drawn in its place at
    once (with the board chrome's styles, which arrive later, it jumped up after it was drawn). */
 .slatebox-zoom-slider{--slatebox-zoom-offset:var(--sb-cookie-room,0px)}
-/* A slate's own page ends over that notice already (its padding, above). Its room counted twice lifted the zoom bar's + out of the
-   strip a phone has left over Ask Slatebox. */
-:is(.sb-canvas-page,.sb-workshop-page) .slatebox-zoom-slider{--slatebox-zoom-offset:0px}
-:is(.slatebox-zoom-slider,.sb-undo-redo)[data-no-room]{visibility:hidden}
 /* Until the slate is drawn (page-drawn.mjs: the app, or its 12 s limit) the controls over the canvas's foot wait unseen:
    a board's own rows take their place under the canvas then, and the controls moved up with it after they were drawn. */
 html:not(.sb-drawn):has(.sb-canvas-page) :is(.slatebox-zoom-slider,[data-corner-presence]){visibility:hidden}
@@ -329,17 +322,6 @@ html[data-sb-add-open] .slatebox-zoom-slider{visibility:hidden}
   #slateCanvas .sb-undo-redo{bottom:15px!important;padding:2px!important}
   #slateCanvas :is(.slatebox-zoom-slider,.sb-undo-redo) button{width:44px!important;height:44px!important}
   /* and none of it in the strip that is left over the conversation */
-  body[data-talking] :is(.slatebox-zoom-slider,.sb-undo-redo,[data-corner-presence],.slateboxjs-birdseye){visibility:hidden}}
-/* The smallest phones are narrower than that on their side too: the same row, in the same order. Standing up, 200 px high, the tools had no room there. */
-@media(min-width:520px) and (max-width:599.95px) and (max-height:419.95px) and (pointer:coarse){
-  #slateCanvas .slatebox-zoom-slider{flex-direction:row!important;right:16px!important;bottom:15px!important;padding:2px 6px!important}
-  #slateCanvas .slatebox-zoom-slider>button:first-of-type{order:4}#slateCanvas .slatebox-zoom-slider>button:nth-of-type(2){order:3}
-  #slateCanvas .slatebox-zoom-slider>[aria-hidden]{order:2;width:1px!important;height:16px!important;margin:0 2px!important}
-  #slateCanvas .slatebox-zoom-slider>button:last-of-type{order:1}#slateCanvas .slatebox-zoom-label{order:5;min-width:38px;text-align:right}
-  #slateCanvas .slatebox-zoom-slider>.sb-solid-switch::before{display:none!important}
-  #slateCanvas .sb-undo-redo{flex-direction:row!important;left:16px!important;bottom:15px!important;padding:2px!important}
-  [data-corner-presence]{bottom:calc(var(--sb-canvas-bottom,0px) + var(--sb-board-footer,0px) + 21px)!important}
-  #slateCanvas :is(.slatebox-zoom-slider,.sb-undo-redo) button{width:44px!important;height:44px!important}
   body[data-talking] :is(.slatebox-zoom-slider,.sb-undo-redo,[data-corner-presence],.slateboxjs-birdseye){visibility:hidden}}
 /* A note drawn with no fill (a text note) stays clear while it is presented: the presenter's highlight sets every
    shape's opacity, which would otherwise show its hidden white box. */

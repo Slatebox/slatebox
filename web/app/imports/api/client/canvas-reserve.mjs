@@ -47,7 +47,7 @@ export function canvasSeen(element, win = globalThis.window) {
 
 /**
  * The strip a phone has left over Ask Slatebox can be lower than the zoom bar is tall: its + was cut off by the header. A tool that
- * does not stand whole in the canvas steps aside (main.css data-no-room) until there is room again; two fingers zoom meanwhile.
+ * does not stand whole in the canvas steps aside (canvas-foot.css data-no-room) until there is room again; two fingers zoom meanwhile.
  */
 export function onlyWhole(canvas) {
   const at = canvas?.getBoundingClientRect?.()
