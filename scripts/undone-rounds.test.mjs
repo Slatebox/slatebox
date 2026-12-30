@@ -104,6 +104,54 @@ for (const [name, says, want, steps, , start = ['ben', 'ana', 'cy']] of CASES) {
   })
 }
 
+// A drawing he keeps in Ask Slatebox is stored by the server and drawn on his page as an edit of its own: his step all the same. His Undo
+// takes all of it away, notes and line, and nobody is told that somebody else changed it. What she really changed stays, and he is told.
+const drawn = (all) => Object.entries(all).filter(([key, value]) => /^n\d+ (text|lines)$/.test(key) && value).map(([, value]) => value)
+const keeps = (wait = 3000) => s(wait, 'ben', 'keeps')
+const undoes = (wait = 4000) => s(wait, 'ben', 'undo')
+for (const [name, told, left, steps] of [
+  ['alone on the slate', 0, 0, [keeps(), undoes()]],
+  ['pressed at once', 0, 0, [keeps(), undoes(900)]],
+  ['long after', 0, 0, [keeps(), undoes(40000)]],
+  ['two of them, both taken back', 0, 0, [keeps(), keeps(), undoes(), undoes()]],
+  ['two of them, one taken back', 0, 3, [keeps(), keeps(), undoes()]],
+  ['after a move of his own', 0, 0, [moves(3000, 'ben', 200), keeps(), undoes()]],
+  ['she has saved something else just before it', 0, 0, [moves(3000, 'ana', 300, 'c'), keeps(2500), undoes()]],
+  ['she has saved something else since', 0, 0, [keeps(), moves(2500, 'ana', 300, 'c'), undoes()]],
+  ['an agent has changed another note since', 0, 0, [keeps(), s(2500, 'ana', 'agent', { n: 0, change: 'text' }), undoes()]],
+  ['taken back, brought back and taken back', 0, 0, [keeps(), undoes(), s(4000, 'ben', 'redo'), undoes()]],
+  ['taken back and brought back', 0, 3, [keeps(), undoes(), s(4000, 'ben', 'redo')]],
+  ['taken back, and brought back at once', 0, 3, [keeps(), undoes(), s(300, 'ben', 'redo')]],
+]) for (const start of [['ben'], ['ben', 'ana', 'cy']]) {
+  if (start.length === 1 && steps.some(({ who }) => who === 'ana')) continue
+  test(`a drawing kept in Ask Slatebox, ${name}${start.length > 1 ? ', with two looking on' : ''}: his Undo takes all of it back`, { timeout: 60000, skip: only.length > 0 }, async () => {
+    const out = await play({ seed: SEED, start, steps: [...lines(), ...steps, ...calm, ...twice(start)] })
+    assert.deepEqual([out.broke, out.undrawn].filter(Boolean), [])
+    for (const [who, all] of Object.entries(out.ends)) assert.equal(drawn(all).length, left, `${who}: ${JSON.stringify(drawn(all))}`)
+    assert.equal(out.left.length + out.said.filter((one) => one.what === 'undoLeft').length, told)
+  })
+}
+// ... and what somebody else really did stays, whether his page had heard of it (then the engine says so itself) or not.
+for (const [name, told, stays, his, steps] of [
+  ['she has written in one of its notes, and he has heard', 0, ['hers'], 100, [keeps(), s(2500, 'ana', 'writes', { id: 'n1', to: 'hers' }), undoes()]],
+  ['she has written in one of its notes, and it is on its way', 1, ['hers'], 100, [slow('ben', 900), slow('ana', 900), keeps(), s(4000, 'ana', 'writes', { id: 'n1', to: 'hers' }), undoes(200)]],
+  ['she has written in both of its notes', 0, ['hers', 'hers too'], 100, [keeps(), s(2500, 'ana', 'writes', { id: 'n1', to: 'hers' }), s(500, 'ana', 'writes', { id: 'n2', to: 'hers too' }), undoes()]],
+  ['it is another agent\'s: his own move before it goes back, the drawing stays whole', 0, ['drawn 0', 'drawn 1', 'n2-n3'], 100, [moves(3000, 'ben', 200), s(2500, 'ben', 'agent draws'), undoes()]],
+]) test(`a drawing, and ${name}`, { timeout: 60000, skip: only.length > 0 }, async () => {
+  const out = await play({ seed: SEED, start: ['ben', 'ana', 'cy'], steps: [...lines(), ...steps, ...calm, ...twice()] })
+  assert.deepEqual([out.broke, out.undrawn].filter(Boolean), [])
+  for (const [who, all] of Object.entries(out.ends)) {
+    for (const one of stays) assert.ok(drawn(all).includes(one), `${who}: ${one} of ${JSON.stringify(drawn(all))}`)
+    assert.equal(Number(String(all['b place']).split(',')[0]), his, who)
+  }
+  assert.equal(out.left.length + out.said.filter((one) => one.what === 'undoLeft').length, told)
+})
+test('a change of a note\'s words he keeps in Ask Slatebox goes back with his Undo', { timeout: 60000, skip: only.length > 0 }, async () => {
+  const out = await play({ seed: SEED, start: ['ben', 'ana', 'cy'], steps: [...lines(), s(3000, 'ben', 'agent', { n: 2, change: 'text', own: true }), undoes(), ...calm, ...twice()] })
+  for (const [who, all] of Object.entries(out.ends)) assert.ok(!Object.values(all).some((value) => /^agent/.test(value)), `${who}: ${JSON.stringify(all)}`)
+  assert.deepEqual([out.broke, out.undrawn, out.left.length || null].filter(Boolean), [])
+})
+
 // She types over words of his that never reached her page, and closes it in the same moment: no answer finds her any more. Whatever
 // lay between: his words and hers are each on the slate, offered to one of them, or in the versions kept for whoever wrote them.
 const back = (gap = 0) => s(5700 - gap, 'ben', 'online')

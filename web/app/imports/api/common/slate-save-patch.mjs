@@ -18,6 +18,9 @@ export { applySavePatch, baseCopy, isMarker, isRestoredMarker, linesOneByOne, ne
 /** What a save says others' changes may replace (own-words.mjs onlyWhere): values each, changes, and characters of one value. */
 export const WHERE_VALUES = 5
 export const WHERE_MOST = 20000
+// How many of the slate's last saves one of those names as known to its page (`had`): as many as the slate remembers (slate-save-core.mjs TOUCH_WINDOW).
+export const HAD_MOST = 64
+export const hadSome = ({ had }) => (had?.length ? { had } : {})
 /** A deletion that is sent later than this after it was made had to wait: the line was down, or the right to edit gone. */
 export const WAITED_MS = 5000
 const WHERE_LONG = 100
@@ -321,6 +324,7 @@ const isPlain = value => Boolean(value) && typeof value === 'object' && !Array.i
 // (own-words.mjs onlyWhere)
 const isWhere = list => Array.isArray(list) && list.length <= WHERE_MOST && list.every(one => isPlain(one) && (one.id === null || (typeof one.id === 'string' && one.id.length > 0 && one.id.length <= 200)) &&
   (one.path === '*' ? one.id !== null : one.id === null ? SAFE_KEY(one.path) : SAFE_PATH(one.path)) && (one.unnamed === undefined || one.unnamed === true) && (one.own === undefined || one.own === true) && (one.again === undefined || one.again === true) && (one.waited === undefined || typeof one.waited === 'boolean') && (one.since === undefined || (Number.isSafeInteger(one.since) && one.since >= 0)) &&
+  (one.had === undefined || (Array.isArray(one.had) && one.had.length <= HAD_MOST && one.had.every(number => Number.isSafeInteger(number) && number >= 0))) &&
   Array.isArray(one.was) && one.was.length <= WHERE_VALUES && one.was.every(value => typeof value === 'string' && value.length <= WHERE_LONG))
 const isBack = list => Array.isArray(list) && list.length <= PATCH_LIMITS.notes && list.every(one => isPlain(one) && isNote(one.note) &&
   (one.after === null || (typeof one.after === 'string' && one.after.length <= 200)) && Array.isArray(one.lines) &&

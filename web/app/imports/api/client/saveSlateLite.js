@@ -7,7 +7,7 @@ import { followHeard, heardOn, ownPatch, saidBy as namedBy, toldBy } from '../co
 import { EVERYTHING, changedSince, saidSince, stampsOf, takenBack, takenBackBy } from '../common/last-said.mjs'
 import { heldTrades } from '../common/held-trades.mjs'
 import { stillOpen, takenDown } from '../common/slate-closed.mjs'
-import { PAGE_FIELDS, linesOneByOne, newSaveName, overOwn, overSent, ownWhere, propertiesOf, saveBaseOf, savePatch, withoutLost, withoutNotes, baseAfter, baseStandsOn } from '../common/slate-save-patch.mjs'
+import { HAD_MOST, PAGE_FIELDS, linesOneByOne, newSaveName, overOwn, overSent, ownWhere, propertiesOf, saveBaseOf, savePatch, withoutLost, withoutNotes, baseAfter, baseStandsOn } from '../common/slate-save-patch.mjs'
 import { baseWith } from '../common/room-check.mjs'
 import { crossedBy, newerOnto } from '../common/restored-notes.mjs'
 import { followNotes } from '../common/came-back.mjs'
@@ -63,6 +63,17 @@ const heardBy = (slate) => (answers.get(slate) ?? []).filter(isHeard)
 const knownRevision = (slate) => {
   const heard = (slate.collab ?? slate.v2?.collab)?.synced === false ? [] : heardBy(slate)
   return heard.length ? Math.max(slate.readRevision ?? 0, heard.at(-1).revision) : slate.readRevision
+}
+/**
+ * The same, for what a step takes back: with the saves after that whose change this page has all the same, its own and the edits drawn
+ * on it (`had`). A drawing kept in Ask Slatebox comes as such an edit, and is its person's own: the save that made it is nobody else's.
+ */
+const knownNow = (slate) => {
+  const saves = new Set([...savedAs.get(slate) ?? [], ...runsDrawn(slate)])
+  let since = knownRevision(slate)
+  if (!Number.isInteger(since)) return { since, had: [] }
+  while (saves.has(since + 1)) since += 1
+  return { since, had: [...saves].filter((one) => one > since).sort((one, other) => one - other).slice(-HAD_MOST) }
 }
 
 // What follows which notes go and come back on this page (came-back.mjs), by slate.
@@ -403,13 +414,27 @@ function layAbout(slate, id, at = 0) {
   live?.collabMap?.forEach((pkg, key) => { if (pkg && pkg.type !== 'onSlateReplaced' && !String(key).startsWith(KEPT) && (pkg.type !== 'onNodeDeleted' || pkg.timestamp > at) && isAbout(pkg.data, id)) keys.push(key) })
   if (keys.length) live.applyRemoteChanges?.(keys)
 }
-/** A note this page's Undo took away and the server kept, for a teammate had changed it: it comes back here as theirs, and for everyone. */
-async function bringBack(slate, note, made) {
+/**
+ * Notes this page's Undo took away and the server kept, for a teammate had changed them: they come back here as theirs, and for everyone.
+ * `madeOf(id)`: when that Undo was. (A line is drawn once the notes at both its ends are: one that came later would be a step of this
+ * person's own, and their next Undo would take it away.)
+ */
+async function bringBack(slate, notes, madeOf) {
   const engine = slate.v2 ?? slate
+  const back = takenDown(slate) ? [] : notes.filter(({ options: { id } }) => !engine.nodes.one(id))
+  if (!back.length) return
+  const lay = (all) => all.forEach((pkg) => engine.invoker[pkg.type]?.(pkg))
+  const all = back.map(asAdded)
+  await engine.othersChange(async () => {
+    lay(all.map(([note]) => note))
+    await Promise.allSettled(back.map(({ options: { id } }) => engine.nodes.one(id)?.ready))
+    lay(all.flatMap(([, ...lines]) => lines))
+  })
+  for (const note of back) tellBack(slate, note, madeOf(note.options.id))
+}
+function tellBack(slate, note, made) {
   const { id } = note.options
-  if (takenDown(slate) || engine.nodes.one(id)) return
-  await engine.othersChange(() => { asAdded(note).forEach((pkg) => engine.invoker[pkg.type]?.(pkg)) })
-  const live = slate.collab ?? engine.collab
+  const live = slate.collab ?? (slate.v2 ?? slate).collab
   // (just after the deletion, as the room has it: for a page that opens later)
   let at = made
   live?.collabMap?.forEach((pkg) => { if (pkg?.type === 'onNodeDeleted' && isAbout(pkg.data, id) && pkg.timestamp >= (at ?? 0)) at = pkg.timestamp + 1 })
@@ -436,10 +461,11 @@ export function setAsideWhenOvertaken(slate) {
       undone.set(engine, known)
       const saw = sawOf(data.did.removed ?? [], { before: engine.undoRedo?.live?.[0]?.nodes, base: slate.saveBase, sent: unheard(slate) })
       for (const id of data.did.added ?? []) known.delete(id)
-      for (const [id, one] of Object.entries(saw)) known.set(id, { saw: one, since: knownRevision(slate) })
+      const { since, had } = knownNow(slate)
+      for (const [id, one] of Object.entries(saw)) known.set(id, { saw: one, since, had })
       if (Object.keys(saw).length) data = { ...data, saw }
       // (and so does what it changes)
-      const undoneOf = data.undone ? null : slate.tookBack?.(stepsOf(data.did, engine.undoRedo?.live?.[0], JSON.parse(data.snapshot)).filter(([id, path]) => !['*', path].some((one) => during.get(engine)?.has(`${id} ${one}`))), knownRevision(slate), (slate.collab ?? engine.collab)?.synced === false)
+      const undoneOf = data.undone ? null : slate.tookBack?.(stepsOf(data.did, engine.undoRedo?.live?.[0], JSON.parse(data.snapshot)).filter(([id, path]) => !['*', path].some((one) => during.get(engine)?.has(`${id} ${one}`))), since, (slate.collab ?? engine.collab)?.synced === false, had)
       if (undoneOf?.length) data = { ...data, undone: undoneOf }
       if (!(engine.undoRedo?.pendingRestores > 1)) during.delete(engine)
     }
@@ -1092,11 +1118,18 @@ const send = async (options) => {
     notShown(slate, result.stood)
     // (a note this person's undo took away, that a teammate had changed: it is the slate's still, and comes back)
     const kept = result.stood.filter((one) => one.path === '*' && !one.cut && request.patch?.removed.includes(one.id)).map((one) => JSON.parse(one.value))
+    const known = undone.get(slate.v2 ?? slate)
+    const times = new Map()
+    let deletedOne = false
     for (const note of kept) {
       const { id } = note.options
       if (slate.saveBase && !slate.saveBase.notes.has(id)) { slate.saveBase.notes.set(id, propertiesOf(note)); slate.saveBase.order.push(id) }
-      const deleted = undone.get(slate.v2 ?? slate)?.has(id) ? null : slate.stayedHere?.(id)
-      bringBack(slate, note, deleted?.at ?? undone.get(slate.v2 ?? slate)?.get(id)?.at).then(() => { if (deleted) undoLeft(slate, STAYED_SENTENCE) }).catch((error) => console.warn('A note a teammate had changed was not drawn again.', error?.message ?? error)) // eslint-disable-line no-console
+      const deleted = known?.has(id) ? null : slate.stayedHere?.(id)
+      if (deleted) deletedOne = true
+      times.set(id, deleted?.at ?? known?.get(id)?.at)
+    }
+    if (kept.length) {
+      bringBack(slate, kept, (id) => times.get(id)).then(() => { if (deletedOne) undoLeft(slate, STAYED_SENTENCE) }).catch((error) => console.warn('A note a teammate had changed was not drawn again.', error?.message ?? error)) // eslint-disable-line no-console
     }
     const rest = result.stood.filter((one) => !kept.some((note) => one.path === '*' && note.options.id === one.id))
     if (rest.length || !kept.length) slate.notTaken?.(rest, request.patch)

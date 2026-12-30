@@ -182,13 +182,14 @@ export function whereStands(patch, current, by = null, waited = false, hadReadWo
   // What the slate's last saves named, or those after revision `since`: everything, where the list does not reach back that far.
   // (`others`: those of anybody else)
   const lists = new Map()
-  const namedSince = (since = null, others = false) => {
-    const list = `${since} ${others}`
+  // `had`: of the saves after `since`, those whose change this person's page had all the same (an edit it drew, their own Keep among them).
+  const namedSince = (since = null, others = false, had = []) => {
+    const list = `${since} ${others} ${had}`
     if (lists.has(list)) return lists.get(list)
     const named = new Set()
     const touches = (current?.recentTouches ?? []).filter((touch) => since === null || !(touch?.revision <= since))
     if (since !== null && touches.length < (current?.revision ?? 0) - since) named.add('*')
-    for (const touch of others && by ? touches.filter((one) => one?.savesBy !== by) : touches) {
+    for (const touch of touches.filter((one) => !(others && by && one?.savesBy === by) && !had.includes(one?.revision))) {
       if (touch?.all) named.add('*')
       for (const [id, path] of touch?.properties ?? []) { named.add(`${id}`); named.add(`${id} ${checkedName(path)}`) }
       for (const field of touch?.fields ?? []) named.add(`null ${field}`)
@@ -197,7 +198,7 @@ export function whereStands(patch, current, by = null, waited = false, hadReadWo
     return named
   }
   const named = namedSince()
-  const isNamed = (id, path, since, others = false) => { const all = namedSince(since, others); return all.has('*') || all.has(`${id} *`) || all.has(`${id} ${path}`) }
+  const isNamed = (id, path, since, others = false, had = []) => { const all = namedSince(since, others, had); return all.has('*') || all.has(`${id} *`) || all.has(`${id} ${path}`) }
   // Whether this person's own save was the last that named it: what is there came from their page, whoever wrote before.
   let lastNamed = null
   const ownLast = (id, path) => {
@@ -223,7 +224,7 @@ export function whereStands(patch, current, by = null, waited = false, hadReadWo
   const goes = (now, { was, unnamed, own }, hasName) => (own ? was.includes(shortOf(now)) || was.some((one) => nears(now, one)) : now === 'null' || was.includes(shortOf(now)) || was.some((one) => nears(now, one))) && !(!own && (unnamed || now === 'null') && hasName())
   // (what an undo of this person's took back, `since` the revision their page knew: the slate may hold another value than their page put
   // there without anybody's doing, for it writes some its own way. It stays where somebody else, or an agent, has named it since)
-  const nobodys = (one, ...names) => Boolean(one.own && Number.isSafeInteger(one.since) && !names.some(([id, path]) => isNamed(id, path, one.since, true)))
+  const nobodys = (one, ...names) => Boolean(one.own && Number.isSafeInteger(one.since) && !names.some(([id, path]) => isNamed(id, path, one.since, true, one.had)))
   for (const one of where) {
     const { id, path } = one
     if (id === null) {
@@ -233,7 +234,7 @@ export function whereStands(patch, current, by = null, waited = false, hadReadWo
     } else if (removes.has(id)) {
       // (`waited: false`, a deletion on its way as it was made. One that had to wait gives way to words written meanwhile)
       if (one.waited === false && !waited) continue
-      if (stored.has(id) && !out.has(`${id} *`) && !goes(holds(id)[checkedName(path)] ?? 'null', one) && isNamed(id, checkedName(path), one.since, true)) out.add(`${id} *`)
+      if (stored.has(id) && !out.has(`${id} *`) && !goes(holds(id)[checkedName(path)] ?? 'null', one) && isNamed(id, checkedName(path), one.since, true, one.had)) out.add(`${id} *`)
     } else if (path === '*' && wrote.has(id)) {
       // (a note someone else added, and this person changed: deleted since, it stays deleted, and their words are theirs to keep)
       if (!stored.has(id) && (named.has(id) || named.has('*'))) { away.add(id); if (!gone.has(id)) { gone.add(id); say(id, '*', 'null') } }

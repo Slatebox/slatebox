@@ -137,8 +137,9 @@ async function pageCode() {
   const of = path => import(`${API.href}client/${path}?tab=${name}`)
   // (the page's own copy of the save base's code: what it notes beside a base, only that copy knows)
   const [offline, lite, replace, slices, patches] = await Promise.all([of('offlineCanvas.js'), of('saveSlateLite.js'), of('replaceSlate.mjs'), of('slate-load-slices.mjs'), of('../common/slate-save-patch.mjs')])
+  const kept = await of('keptElsewhere.mjs')
   const keep = await of('keepNewer.mjs').catch((error) => { if (!/Cannot find module|ERR_MODULE_NOT_FOUND/.test(String(error?.message) + error?.code)) throw error; return null })
-  return { name, offline, lite, replace, slices, patches, keep }
+  return { name, offline, lite, replace, slices, patches, keep, kept }
 }
 export const warm = async (n) => { const all = []; for (let i = 0; i < n; i += 1) all.push(await pageCode()); free.push(...all) } // eslint-disable-line no-await-in-loop
 
@@ -501,7 +502,7 @@ async function drawRun(page, slate, run) {
   if (page.code.keep) {
     const plan = run.plan
     const edits = page.edits ??= { added: (part) => { page.queue = page.queue.then(() => as(page, () => drawRun(page, slate, part))).catch(error => world.broke.push(`part: ${String(error?.stack ?? error).slice(0, 300)}`)) } }
-    shown = run.later ? run.later() : !page.access.isReadOnly ? await as(page, () => page.code.keep.holdBack({ slate, plan, own: false, run, edits, queue: { get current() { return page.queue } }, ask: roomSays => { world.asked = (world.asked ?? 0) + 1; return call(page, CONSTANTS.methods.slates.open, [{ shareId: world.key, roomSays, since: true }]) } })).catch(error => { world.broke.push(`hold: ${String(error?.stack ?? error).slice(0, 300)}`); return plan }) : plan // eslint-disable-line no-nested-ternary
+    shown = run.later ? run.later() : !page.access.isReadOnly ? await as(page, () => page.code.keep.holdBack({ slate, plan, own: run.own === page.name, run, edits, queue: { get current() { return page.queue } }, ask: roomSays => { world.asked = (world.asked ?? 0) + 1; return call(page, CONSTANTS.methods.slates.open, [{ shareId: world.key, roomSays, since: true }]) } })).catch(error => { world.broke.push(`hold: ${String(error?.stack ?? error).slice(0, 300)}`); return plan }) : plan // eslint-disable-line no-nested-ternary
     if (!shown || slate._destroyed) return
   }
   const from = lite.drawnOn?.(slate)?.now() ?? 0
@@ -512,8 +513,9 @@ async function drawRun(page, slate, run) {
   const meanwhile = lite.ownMeanwhile?.(slate)
   // (the small repair of number 1 on 2.74.1: ownStays)
   const [baseThen, unsaved] = [slate.saveBase, before && lite.ownUnsaved ? lite.ownUnsaved(slate) : []]
-  await slate.othersChange(() => { slate.beginRemoteApply(); try { (shown && shown !== run.plan ? packagesOf(slate, shown) : run.packages).forEach(pkg => slate.invoker[pkg.type](pkg)) } finally { slate.endRemoteApply() } })
+  await slate[run.own === page.name ? 'ownStep' : 'othersChange'](() => { slate.beginRemoteApply(); try { (shown && shown !== run.plan ? packagesOf(slate, shown) : run.packages).forEach(pkg => slate.invoker[pkg.type](pkg)) } finally { slate.endRemoteApply() } })
   const mine = meanwhile?.()
+  if (!shown || shown === run.plan) page.code.kept.runDrawn(slate, run.revision)
   if (!before || !slate.saveBase || slate._destroyed) return
   const after = lite.exportForSave(slate).nodes
   if (page.code.patches.foldRun) {
@@ -551,14 +553,17 @@ const packagesOf = (slate, plan) => plan.operations.flatMap(({ kind, target, cha
   const now = slate.nodes.one(id)?.options
   return [...(changes.text !== undefined ? [{ type: 'onNodeTextChanged', data: { id, text: changes.text } }] : []), ...(now && (changes.x !== undefined || changes.y !== undefined) ? [{ type: 'onNodesMove', data: { nodes: [{ id, x: changes.x ?? now.xPos, y: changes.y ?? now.yPos }] } }] : [])]
 })))
-async function agent(packages, plan) {
+// (`own`: the page whose person kept it in Ask Slatebox, a step of theirs there)
+async function agent(packages, plan, own = null) {
   const { slates, saveCore, replaced } = world
   const before = clone(slates.board.nodes)
   const probe = canvas({ drawMs: 0 }, slates.board, {})
   packages.forEach(pkg => probe.invoker[pkg.type](pkg))
   const nodes = JSON.parse(probe.exportJSON()).nodes
+  // (the store has a drawing as its plan says it. A page says more of each note once it has drawn it, how it broke the words for one)
+  for (const { options } of nodes) delete options.drawnAs
   const saved = await saveCore.save({ slateId: slates.board._id, actor: { kind: 'agent', userId: 'ben' }, source: 'agent', build: async () => ({ set: { nodes } }) })
-  const run = { slateId: slates.board._id, slateShareId: world.key, createdAt: clock, revision: saved.revision, plan, packages, ...replaced.of(slates.board._id, before, nodes) }
+  const run = { slateId: slates.board._id, slateShareId: world.key, createdAt: clock, revision: saved.revision, plan, packages, own, ...replaced.of(slates.board._id, before, nodes) }
   world.runs.push(run)
   did({ user: 'agent', name: 'agent' }, 'agent', view({ nodes: before }), view({ nodes }))
   Object.values(world.pages).forEach(runsFor)
@@ -593,7 +598,16 @@ async function step(one) {
     } else if (one.change === 'add' || !at_) await agent([{ type: 'onNodeAdded', data: { id, nodeOptions: note(id, `agent ${id}`, 7000 + world.made).options } }], { message: 'x', operations: [{ kind: 'add_node', id }] })
     else if (one.change === 'delete') await agent([{ type: 'onNodeDeleted', data: { id: at_ } }], { message: 'x', operations: [{ kind: 'delete_nodes', target: { ids: [at_] } }] })
     else if (one.change === 'move') await agent([{ type: 'onNodesMove', data: { nodes: [{ id: at_, x: 8000 + (world.made += 1), y: 0 }] } }], { message: 'x', operations: [{ kind: 'update_nodes', target: { ids: [at_] }, changes: { x: 8000 + world.made, y: 0 } }] })
-    else await agent([{ type: 'onNodeTextChanged', data: { id: at_, text: `agent ${world.made += 1}` } }], { message: 'x', operations: [{ kind: 'update_nodes', target: { ids: [at_] }, changes: { text: `agent ${world.made}` } }] })
+    else await agent([{ type: 'onNodeTextChanged', data: { id: at_, text: `agent ${world.made += 1}` } }], { message: 'x', operations: [{ kind: 'update_nodes', target: { ids: [at_] }, changes: { text: `agent ${world.made}` } }] }, one.own ? page?.name : null)
+    return
+  }
+  if (what === 'keeps' || what === 'agent draws') { // two notes and the line between them: kept in Ask Slatebox on this page, or an agent's from elsewhere
+    const ids = [1, 2].map(() => `n${world.made += 1}`)
+    const [from, to] = ids
+    await agent([
+      ...ids.map((id, i) => ({ type: 'onNodeAdded', data: { id, nodeOptions: { ...note(id, `drawn ${i}`, 9000 + i * 300).options, drawnAs: `"${i}"` } } })),
+      { type: 'addRelationship', data: { id: `${from}-${to}`, parentId: from, childId: to } },
+    ], { message: 'x', operations: [{ kind: 'add_nodes', ids }, { kind: 'connect_nodes', from: { ids: [from] }, to: { ids: [to] } }] }, what === 'keeps' ? page?.name : null)
     return
   }
   if (what === 'version') { const { options, nodes } = clone(world.slates.board); world.versions.push({ _id: `v${world.versions.length}`, slateId: world.slates.board._id, userId: 'ben', created: clock, snapshot: JSON.stringify({ options, nodes }) }); return }

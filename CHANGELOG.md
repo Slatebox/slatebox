@@ -42,6 +42,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ### Fixed
 
+- **One Undo takes back a whole drawing again.** After Slatebox AI drew something on your slate, Undo said that someone else had changed it, then took away only the arrows and left the notes. Now one Undo takes back all of it, and Redo brings all of it back.
 - **When the agent asks a question before it draws, you answer it right on the slate,** and your answer goes out with your first words.
 - **Your first infographic starts, as a guest or signed in.** It was refused because the most it could cost was more than a free
   day, or than a month of Slatebox Pro credits. Now it starts when a short one fits, in Ask Slatebox too, sets more aside only while your

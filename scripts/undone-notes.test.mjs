@@ -77,6 +77,24 @@ test('another value alone keeps no note: the server writes some its own way, and
   assert.deepEqual(leftAfter({ revision: 90, recentTouches: [] }, undid(), note('a', 'A'), note('d', 'hers')).removed, [], 'or nobody knows any more who has')
 })
 
+test('a save whose change this page had is nobody else\'s: a drawing kept in Ask Slatebox goes as it came, and what came after it stays', () => {
+  const base = saveBaseOf(slate(note('a', 'A'), note('d', 'mine')))
+  const patch = savePatch(base, slate(note('a', 'A')))
+  const said = (had) => ({ ...patch, where: undoneWhere(patch, new Map([['d', { saw: sawOf(['d'], { base }).d, since: 4, had }]])) })
+  // (the store says less of a note than a page that drew it)
+  const stored = [note('a', 'A'), note('d', 'mine', { width: undefined })]
+  const kept = { revision: 6, recentTouches: [{ revision: 5, savesBy: 'ana', properties: [['a', 'options.text']] }, { revision: 6, properties: [['d', '*']] }] }
+  const goes = (had, saves = kept, all = stored) => whereStands(said(had), { ...slate(...all), ...saves }, 'ben').without(said(had)).removed
+  assert.deepEqual(goes([6]), ['d'])
+  assert.deepEqual(goes([]), [], 'a page that has not drawn it does not take it away')
+  const later = { revision: 7, recentTouches: [...kept.recentTouches, { revision: 7, savesBy: 'ana', properties: [['d', 'options.text']] }] }
+  assert.deepEqual(goes([6], later, [note('a', 'A'), note('d', 'hers')]), [], 'she has written in it since')
+  assert.deepEqual(goes([6], { ...kept, revision: 90 }), [], 'nobody knows any more who has')
+  assert.equal(validSavePatch(said([6])), true)
+  for (const had of [['6'], [-1], [1.5], Array(65).fill(6)]) assert.equal(validSavePatch(said(had)), false, JSON.stringify(had).slice(0, 20))
+  assert.equal('had' in said([]).where[0], false, 'nothing is sent where there is nothing to say')
+})
+
 test('a note that stays has no line to one that goes with the same undo, and keeps the others', () => {
   const line = (id, childId) => ({ id, parentId: 'd', childId })
   const base = saveBaseOf(slate(note('a', 'A'), { ...note('d', 'mine'), relationships: { associations: [line('1', 'e'), line('2', 'a')] } }, note('e', 'E')))

@@ -462,10 +462,10 @@ export function followDrawing(key, slate, ignore = () => false) {
   }
   Object.assign(slate, {
     saysNow: (patch) => { if (known()) editsOf(key).sent(patch, slate.saveBase) },
-    tookBack: (steps, since, away) => {
+    tookBack: (steps, since, away, had) => {
       if (!known()) return null
       saidLeft.clear()
-      const says = editsOf(key).tookBack(steps, slate.saveBase, since, away)
+      const says = editsOf(key).tookBack(steps, slate.saveBase, since, away, had)
       // (a teammate's change that was drawn while the step was)
       sayLeft(editsOf(key).overMeanwhile(steps, look()))
       return says

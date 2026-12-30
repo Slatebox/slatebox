@@ -4,7 +4,7 @@
 // what they are offered to keep is their own, and never what others wrote.
 import { changesOf } from './offline-slates.mjs'
 import { CHECKED, checkedName, checkedOf, liveName } from './room-check.mjs'
-import { baseCopy, drawnOf, foldsOf, goesOver, nextStep, propertiesOf, saveBaseOf, savePatch, shortOf, WAITED_MS, WHERE_MOST, WHERE_VALUES } from './slate-save-patch.mjs'
+import { baseCopy, drawnOf, foldsOf, goesOver, HAD_MOST, hadSome, nextStep, propertiesOf, saveBaseOf, savePatch, shortOf, WAITED_MS, WHERE_MOST, WHERE_VALUES } from './slate-save-patch.mjs'
 
 const isId = (value) => typeof value === 'string' && value.length > 0
 // Of a note or a value someone else's change took off, and of a note it brought (followEdits `drawn`).
@@ -298,10 +298,10 @@ export function followEdits() {
      * This person's Undo or Redo changed these (`steps`: [note id, or null for a setting, path, value before, value after]). Kept of
      * each until a save of it was answered: the values it took back that may have left the page, all of them where there were several
      * undos (one never saved is a change like any other: nobody else can have it). `since`: the revision this page knew then, `away`:
-     * it did not have the room, so nobody there can have seen the step.
+     * it did not have the room, so nobody there can have seen the step. `hadSaves`: the saves after `since` whose change it had all the same.
      * Answers what each page of the room has to show for the step to hold there: [{ id, path, was }], the last of `was` first said.
      */
-    tookBack(steps, base, since, away = false) {
+    tookBack(steps, base, since, away = false, hadSaves = []) {
       return steps.map(([id, path, before, after]) => {
         const [had, to] = [shortOf(before), shortOf(after)]
         const all = saidOf(id, path)
@@ -314,7 +314,7 @@ export function followEdits() {
         // put back for one. Or where any of it left the page: the room had it, and a teammate's save may have said it)
         const back = (left.length || had === first) && had !== to && !left.includes(had) ? [...left, had] : left
         const was = back.filter((one, i) => !back.includes(one, i + 1)).slice(-WHERE_VALUES)
-        if (was.length) state.undone.set(id, (state.undone.get(id) ?? new Map()).set(path, { to, was, since: known?.since ?? since ?? 0, at: Date.now(), when: Date.now(), ...(away && { away }) }))
+        if (was.length) state.undone.set(id, (state.undone.get(id) ?? new Map()).set(path, { to, was, since: known?.since ?? since ?? 0, had: [...new Set([...known?.had ?? [], ...hadSaves])].slice(-HAD_MOST), at: Date.now(), when: Date.now(), ...(away && { away }) }))
         else state.undone.get(id)?.delete(path)
         return { id, path, was: [...new Set([had, first, ...all.toReversed()])].slice(0, WHERE_VALUES) }
       })
@@ -640,7 +640,7 @@ export function withUndone(patch, edits, where = []) {
   if (!patch || !(edits?.undone?.size || edits?.deleted?.size)) return patch && where.length ? { ...patch, where } : patch
   const has = new Set(where.map(({ id, path }) => `${id} ${path}`))
   const own = []
-  const entry = (id, path, now) => { const one = edits.undone?.get(id)?.get(path); return one && one.to === shortOf(now) && !has.has(`${id} ${path}`) ? { id, path, was: one.was, own: true, since: one.since } : null }
+  const entry = (id, path, now) => { const one = edits.undone?.get(id)?.get(path); return one && one.to === shortOf(now) && !has.has(`${id} ${path}`) ? { id, path, was: one.was, own: true, since: one.since, ...hadSome(one) } : null }
   const changed = patch.changed.map((one) => {
     const now = propertiesOf(one.note)
     const asks = one.paths.map((path) => entry(one.id, path, now[path] ?? 'null')).filter(Boolean)

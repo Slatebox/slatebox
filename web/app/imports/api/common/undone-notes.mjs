@@ -5,7 +5,7 @@
 // values its own way, a drawing or a color, and a note can measure differently on two computers.)
 //
 // MIT, runs without Meteor (scripts/undone-notes.test.mjs).
-import { propertiesOf, shortOf, WHERE_MOST, WHERE_VALUES } from './slate-save-patch.mjs'
+import { hadSome, propertiesOf, shortOf, WHERE_MOST, WHERE_VALUES } from './slate-save-patch.mjs'
 import { checkedOf, liveName, withValues } from './room-check.mjs'
 import { notesNamed } from './own-words.mjs'
 
@@ -52,11 +52,12 @@ export function changedFrom(note, saw, by = () => true) {
 }
 
 /**
- * Of a save's `patch`, how its person's page knew the notes an undo took away (`undone`: id -> { saw, since }): one stays where the
- * slate has it otherwise by somebody else's save after revision `since` (replaced-values.mjs whereStands).
+ * Of a save's `patch`, how its person's page knew the notes an undo took away (`undone`: id -> { saw, since, had }): one stays where the
+ * slate has it otherwise by somebody else's save after revision `since` that is none of `had`, the ones this page had
+ * (replaced-values.mjs whereStands).
  */
 export function undoneWhere(patch, undone, where = []) {
-  const own = patch.removed.filter((id) => undone?.has(id)).flatMap((id) => { const { saw, since } = undone.get(id); return Object.entries(saw).map(([path, was]) => ({ id, path, was, own: true, ...(Number.isSafeInteger(since) && { since }) })) })
+  const own = patch.removed.filter((id) => undone?.has(id)).flatMap((id) => { const { saw, since, had } = undone.get(id); return Object.entries(saw).map(([path, was]) => ({ id, path, was, own: true, ...(Number.isSafeInteger(since) && { since, ...hadSome({ had }) }) })) })
   return own.slice(0, Math.max(0, WHERE_MOST - where.length))
 }
 
