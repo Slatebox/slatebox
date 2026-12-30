@@ -36,7 +36,7 @@ export function takenOn(slate, f, frame) {
 /** The place the page's layout gives its own picture, where it is still free but for the callouts, which point into it: one whose picture was taken away. → box or null */
 export function layoutPlace(slate, record, f) {
   if (!record?.frame?.box || !recordView(slate)?.content) return null
-  const sectionId = heroIdOf(record.content), box = relayout(slate).compiled.placed.sections[sectionId]?.box, was = record.frame.box
+  const sectionId = heroIdOf(record.content), box = relayout(slate, { asItWas: true }).compiled.placed.sections[sectionId]?.box, was = record.frame.box
   if (!box || Math.abs(was.w - f.w) > 2 || Math.abs(was.h - f.h) > 2) return null
   const place = { ...box, x: box.x + f.x - was.x, y: box.y + f.y - was.y }, callouts = new Set(record.content.sections.filter((s) => s?.kind === 'callout').map((s) => s.id))
   const rest = { ...slate, nodes: slate.nodes.filter((node) => !callouts.has(node?.options?.sbPart?.section)) }
@@ -126,9 +126,9 @@ function isAsLaid(slate, view, operations) {
  */
 export function laidWithPlace(slate, record) {
   try {
-    const now = record?.content && relayout(slate)
+    const now = record?.content && relayout(slate, { asItWas: true })
     if (!now || !isAsLaid(slate, record, now.operations)) return null
-    const again = relayout(slate, { picture: true }), operations = onIts(slate, again.operations)
+    const again = relayout(slate, { asItWas: true, picture: true }), operations = onIts(slate, again.operations)
     if (again.compiled.problems.length > now.compiled.problems.length) return null
     const then = applied(slate, operations), { hero: _empty, ...view } = recordView(then)
     return { operations, slate: then, record: view }

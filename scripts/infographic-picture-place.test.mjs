@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { applyPlanToJSON } from 'slateboxjs/operations'
-import { compile, plansOf } from '../web/app/imports/api/common/infographics/compile.mjs'
+import { compile, plansOf, relayout } from '../web/app/imports/api/common/infographics/compile.mjs'
 import { FRAME_PRESETS, LAYOUTS } from '../web/app/imports/api/common/infographics/contract.mjs'
 import { boxOfNote, recordView } from '../web/app/imports/api/common/infographics/model.mjs'
 import { infographicsConfig } from '../web/app/server/infographics/config.mjs'
@@ -166,4 +166,32 @@ test('a page that is full stays as it was laid out', () => {
     const look = { styleId: 'editorial', seed: 1, layout, frame: 'portrait' }
     assert.deepEqual(compile(content, look).placed, compile(content, { ...look, spread: false }).placed, `${name}, ${layout}`)
   }
+})
+
+// Pages are spread over their height since 2.93; one saved before is not (spread: false draws the page the older code drew).
+test('a page from before pages were spread: a section laid out again keeps its place, and a picture is laid into the page', async () => {
+  const said = [], tried = { sections: 0, pictures: 0 }
+  const step = (id, from) => ({ id, kind: 'process', heading: id, data: { steps: STEPS.slice(from, from + 3).map(([label, note]) => ({ label, note })) } })
+  const two = { ...recipe(3), sections: [recipe(3).sections[0], step('first', 0), step('second', 3), recipe(3).sections[2]] }
+  const bounds = (slate, id) => { const all = notesOf(slate).filter((o) => o.sbPart?.section === id && o.sbPart.slot !== 'glow').map(box), x = Math.min(...all.map((b) => b.x)), y = Math.min(...all.map((b) => b.y)); return { x, y, w: Math.max(...all.map((b) => b.x + b.w)) - x, h: Math.max(...all.map((b) => b.y + b.h)) - y } }
+  const places = (slate) => notesOf(slate).filter((o) => o.sbPart?.section).map((o) => { const b = box(o); return [o.id, ...[b.x, b.y, b.w, b.h].map(Math.round)].join(' ') }).sort()
+  for (const layout of LAYOUTS) for (const frame of Object.keys(FRAME_PRESETS)) {
+    for (const spread of [false, true]) {
+      const slate = drawn(two, { layout, frame, spread }), id = `${layout} ${frame} ${spread ? 'spread' : 'from before'}`
+      for (const section of ['first', 'second']) {
+        const again = plansOf(relayout(slate, { sectionIds: [section] }).operations, 'Again').reduce((now, plan) => applyPlanToJSON(now, plan, { requireMatches: true }).slate, slate)
+        if (meet(bounds(again, 'first'), bounds(again, 'second')) && !meet(bounds(slate, 'first'), bounds(slate, 'second'))) said.push(`${id}: ${section} lies on the other list`)
+        if (places(again).join() !== places(slate).join()) said.push(`${id}: ${section} is not where it was`)
+        tried.sections += 1
+      }
+    }
+    for (const steps of [3, 6]) {
+      const slate = drawn(recipe(steps), { layout, frame, spread: false }), { ask } = asking(), out = await ask(slate), then = landed(slate, out)
+      if (pageOf(then).h !== pageOf(slate).h) said.push(`${layout} ${frame}, ${steps} steps, from before: the page grew though nobody had changed it`)
+      said.push(...wrong(then, out).map((one) => `${layout} ${frame}, ${steps} steps, from before: ${one}`))
+      tried.pictures += 1
+    }
+  }
+  assert.deepEqual(said, [])
+  assert.deepEqual(tried, { sections: 64, pictures: 32 })
 })

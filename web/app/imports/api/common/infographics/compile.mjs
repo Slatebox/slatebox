@@ -1073,10 +1073,16 @@ export function placedNoteIds(slate, view, sectionIds = null, groups = {}) {
   }).map((o) => String(o.id))
 }
 
+/** How many of the page's own notes are as large as `compiled` makes them (their size, not their place: people move notes). */
+function alike(slate, compiled) {
+  const made = new Map(compiled.boxes.map(({ noteRef, box }) => [String(noteRef), box]))
+  return (slate.nodes || []).filter(({ options: o } = {}) => { const box = made.get(String(o?.id)); return box && Math.abs(box.w - o.width) <= 1 && Math.abs(box.h - o.height) <= 1 }).length
+}
+
 /**
  * A re-layout from facts: the page (or the named sections) compiled again from the provenance content (with the facts
  * as the notes cite them now), as a plan for a Keep/Discard suggestion. Never applied on its own, never a listener.
- * → { operations, compiled }. options: { sectionIds?, facts? (cited facts by id: their display and value win), engine? }
+ * → { operations, compiled }. options: { asItWas? (spread over its height only if the page is, as with sectionIds), sectionIds?, facts? (cited facts by id: their display and value win), engine? }
  */
 export function relayout(slate, options = {}) {
   const view = recordView(slate)
@@ -1091,8 +1097,15 @@ export function relayout(slate, options = {}) {
   }
   // the credit keeps the address it is linked to, and the room its badge takes
   const own = ownNotes(slate, view), creditLink = (slate.nodes || []).map((node) => node?.options).find((o) => o?.link?.data && isCreditNote(o) && own(o))?.link.data
-  const again = (heroPlace) => compile(content, optionsOfRecord(view, { creditLink, engine: options.engine, background: false, prompts: view.prompts, hero: view.hero, from: view.from, heroPlace }))
   const only = options.sectionIds?.length ? new Set(options.sectionIds) : null
+  const laid = (heroPlace, spread) => compile(content, optionsOfRecord(view, { creditLink, engine: options.engine, background: false, prompts: view.prompts, hero: view.hero, from: view.from, heroPlace, spread }))
+  // What stays of the page was laid out as it was then: a page from before pages were spread stays one that isn't
+  let spread = true
+  if (only || options.asItWas) {
+    const most = (one) => Math.max(...(view.hero ? [false, true] : [false]).map((place) => alike(slate, laid(place, one))))
+    spread = most(true) > most(false)
+  }
+  const again = (heroPlace) => laid(heroPlace, spread)
   // picture: the page holds a picture and keeps a place for it. Only some sections: as the page they go back to was laid out, so
   // with that place only where the picture stands in it
   let compiled = again(Boolean(options.picture))
