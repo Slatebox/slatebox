@@ -258,7 +258,7 @@ export default function validateGenerationResponse({ toolCall, first = false } =
 // (dev.meta.ai/docs/tool-calling), so the words say what the name says to the others.
 // The one exception is a question for the person, for a request without a subject; it has its place in the call.
 export const DRAW_NOW =
-  'Draw this now: your whole answer is one call of the respond function with every note in it. Write nothing outside that call, no outline and no introduction. The only exception: when the request does not say what the drawing is about, send no notes and ask the person one short question in suggestion instead.'
+  'What is said above about layout, style, colors and mood is for you: follow it, and never write it on the slate. Draw this now: your whole answer is one call of the respond function with every note in it. Write nothing outside that call, no outline and no introduction. The only exception: when the request does not say what the drawing is about, send no notes and ask the person one short question in suggestion instead.'
 
 /**
  * Whether an answer in plain text is one short question to the person: a single line that ends by asking. An outline or an
@@ -277,7 +277,7 @@ export function secondDrawingAsk({ functions, prompts } = {}) {
   const tool = functions?.find((one) => one?.name === 'respond')
   if (!tool) return {}
   return { functions: undefined, function_call: undefined, prompts: [...(prompts ?? []), { role: 'user',
-    content: `Draw this now. Write the drawing itself as plain text: one JSON object and nothing before or after it, with every note in its "notes" list. No tool is needed. The object's form, as a JSON schema: ${JSON.stringify(tool.parameters)}` }] }
+    content: `Draw this now. Write the drawing itself as plain text: one JSON object and nothing before or after it, with every note in its "notes" list, each with only the few words people are to read there and nothing of what this request says about layout or style. No tool is needed. The object's form, as a JSON schema: ${JSON.stringify(tool.parameters)}` }] }
 }
 
 /**

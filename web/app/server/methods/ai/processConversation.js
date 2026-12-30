@@ -39,6 +39,7 @@ import {
   shouldAttachGenerationOrphansToMain,
   withoutPictures,
 } from './generation-response.mjs'
+import { briefNotes, withoutBriefNotes } from './brief-on-slate.mjs'
 import { holdsNote, markChanges, PARTLY, picksWordsOrPicture, readLists, shapeOf, wordsNotPictures } from './note-lists.mjs'
 import { outWords } from './abort-words.mjs'
 import { NO_PICTURES_GUEST_WORDS, NO_PICTURES_WORDS, SKIPPED_PICTURE_WORDS, asksForPictures, lastWords, skippedPictureLog, skippedPictureNotes } from './skipped-pictures.mjs'
@@ -569,6 +570,13 @@ async function converse(aiOpts, skynet) {
         return { response: { abort: true, abortMessage: UNUSABLE }, parsedResponse: null }
       }
       return kickoff()
+    }
+    // (its own brief on the slate, as a note: not what was asked for)
+    const briefs = first && !response.abort ? briefNotes(parsedResponse, aiOpts) : []
+    if (briefs.length) {
+      noDrawing('brief', builtAs)
+      if (await onceMore()) return kickoff()
+      withoutBriefNotes(parsedResponse, briefs)
     }
     if (first && !response.abort && !drawsSomething(parsedResponse) && !asksBack(parsedResponse)) {
       noDrawing('nothingDrawn', builtAs)

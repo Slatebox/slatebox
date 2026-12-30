@@ -642,3 +642,36 @@ test('"with pictures" reaches the drawing though the agent did not hand it on, o
     assert.deepEqual(await handed('map', words), { instructions: HANDED, idea: 'a farm' })
   freePictures = false
 })
+
+// ---- the brief the first agent wrote for the drawing agent, put on the slate itself (TEST, 2026-12-30)
+const BRIEF = 'Clear left-to-right diagram of the shop. Browser: place at left as the customer entry point, light tint of blue. Web server: place in the center as the core hub, labeled large. Database: place at right, shaped as a cylinder. Legend at the bottom, ample spacing, no extra parts.'
+const NOTED = [N('n1', 'Browser: the entry point on the far left, with a browser icon, labeled large, in a light tint of blue'), N('n2', 'Database')]
+const shop = async (asked, ...all) => {
+  const names = all.map((notes) => { const name = `turn ${turns += 1}`; ANSWERS[name] = ['stop', split(respond({ notes }))]; return name })
+  await ask({ isConversation: { id: 'scribe' }, functions: [RESPOND], function_call: null, content: [`Create the notes about: a web shop. ${BRIEF}`], ...(asked !== undefined && { asked }) }, ...names)
+  const texts = (await db.aiContent.find({ nodeId: { $exists: true } }).toArray()).map((row) => row.text ?? row.description ?? row.options?.text).sort()
+  return { asked: seen.length, person: charged.filter((who) => who === 'person').length, texts, told: (await db.aiContent.find({ abort: true, aiDerived: true }).toArray()).map((row) => row.text) }
+}
+const ASKED = 'Diagram of a web shop: browser, web server, database'
+
+test('the brief written as a note is no drawing: asked once more, and only the second is charged', async () => {
+  assert.deepEqual(await shop(ASKED, NOTED, [N('n1', 'Browser'), N('n2', 'Database')]), { asked: 2, person: 1, texts: ['Browser', 'Database'], told: [] })
+  assert.ok(logged.some((line) => /without a note/.test(line) && /"why":"brief"/.test(line)))
+  assert.ok(!logged.some((line) => line.includes('light tint of blue')), 'its words are not logged')
+})
+
+test('the brief written a second time is left out, and with nothing beside it nothing was made', async () => {
+  assert.deepEqual(await shop(ASKED, NOTED, NOTED), { asked: 2, person: 1, texts: ['Database'], told: [] })
+  await start()
+  for (const list of [seen, charged]) list.length = 0
+  assert.deepEqual(await shop(ASKED, NOTED.slice(0, 1), NOTED.slice(0, 1)), { asked: 2, person: 1, texts: [], told: [UNUSABLE + FREE] })
+})
+
+test('long words the person wrote themselves stay as they are, and a page that sends none is asked nothing new', async () => {
+  for (const own of [`Diagram of a web shop with a browser icon on the far left, labeled, in blue tints`, `Write this on it: ${NOTED[0].description}`, undefined]) {
+    await start()
+    for (const list of [seen, charged]) list.length = 0
+    const { asked, person, texts } = await shop(own, NOTED)
+    assert.deepEqual([asked, person, texts.length], [1, 1, 2])
+  }
+})

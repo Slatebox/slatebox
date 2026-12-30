@@ -1479,6 +1479,8 @@ method[CONSTANTS.methods.openai.chat] = metered({ feature: 'generation', untilSh
           instructions: opts.instructions, // should be the 'handoff' fine-tuned instructions by the welcome assistant, OR the defaulInstructions on the intention
           colorInstructions: opts.colorInstructions,
           prompts: fullPrompt,
+          // the person's own words, beside what the agent made of them (ai/brief-on-slate.mjs)
+          ...(typeof opts.asked === 'string' && { asked: opts.asked.slice(0, 40_000) }),
           errorCount: 0,
           function_call: opts.function_call,
           mainNodeId: opts.mainNodeId,

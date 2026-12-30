@@ -476,6 +476,7 @@ export default async function initAIConversation({
           result.postProcessing ?? aiDecision.defaultPostProcessing,
       },
       prompt: aiPrompts,
+      asked: result.titled?.asked,
       isOnCanvas: true,
       opening,
     })

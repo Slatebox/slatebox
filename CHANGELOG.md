@@ -154,6 +154,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
   out too shallow in the file, or was missing, and the pin was cut shorter. A raised part under a larger, shallower cut now stands whole in the
   pocket.
 - 3D: a flat file (DXF or SVG) of a pin standing in a pocket is no longer made without the pin. Slatebox says why there is no flat file.
+- **A drawing holds what it is about, never the agent's directions for it.** Asked for a simple diagram, the agent sometimes put its own working notes on the
+  slate, in long notes about places, fonts and colors. It now works from them, and an answer that still holds them is asked for once more at no cost to you.
 
 ### Security
 
