@@ -323,11 +323,11 @@ test('a deletion an agent suggested and a person kept is a step of theirs: the f
 
 // ---- by an agent ----
 
-async function withAgent(standing = {}) {
+async function withAgent(standing = {}, boards = (away) => away) {
   const at = await server({ others: true, standing })
   let n = 0
   const suggestions = createSuggestionStore({ collection: createMemoryCollection('suggestions'), controls: createMemoryCollection('controls'), newId: () => `s${++n}`, findName: async () => 'Ann',
-    identify: async () => ({ agentId: 'claude', label: 'Claude' }), applyPlan: async () => { throw new Error('no note changes here') }, boards: () => at.away })
+    identify: async () => ({ agentId: 'claude', label: 'Claude' }), applyPlan: async () => { throw new Error('no note changes here') }, boards: () => boards(at.away) })
   const who = await suggestions.agentsOf('s', null).then(() => ({ agentId: 'claude', label: 'Claude' })), agent = { kind: 'agent', userId: 'ann', tokenId: 't' }, ann = { kind: 'person', userId: 'ann' }
   const ask = async (kind, op = { boardId: 'main' }, mode = 'save') => applyDeleteBoard(agent, { plan: { message: 'The retro is over', operations: [{ kind: 'delete_board', ...op }] } }, { deps: { boardsAway: at.away, suggestions }, mode, resource: await at.slate() }, { kind, who })
   return { ...at, suggestions, agent, ann, ask }
@@ -350,6 +350,37 @@ test('an agent asks for a board to go: it waits for a person, whose Keep deletes
   const { undone } = await at.suggestions.undo({ kind: 'person', userId: 'ben' }, await at.slate(), { actionId })
   assert.equal(undone.length, 1, 'anybody who may change the slate')
   assert.deepEqual((await at.slate()).creative.model, was.creative.model)
+})
+
+const people = ['ann', 'ben', 'cem'].map((userId) => ({ kind: 'person', userId }))
+// Who answers what, and whose Keep reaches the board only after everybody else's answer is written.
+const ANSWERS = [
+  { name: 'two keep it at the same moment', says: ['keep', 'keep'] },
+  { name: 'two keep it, the first one late', says: ['keep', 'keep'], late: 'ann' },
+  { name: 'two keep it, the second one late', says: ['keep', 'keep'], late: 'ben' },
+  { name: 'three keep it at the same moment', says: ['keep', 'keep', 'keep'] },
+  { name: 'three keep it, one of them late', says: ['keep', 'keep', 'keep'], late: 'cem' },
+  { name: 'one keeps it, one refuses it', says: ['keep', 'discard'] },
+  { name: 'one refuses it, one keeps it', says: ['discard', 'keep'] },
+  { name: 'one refuses it, one keeps it late', says: ['discard', 'keep'], late: 'ben' },
+  { name: 'two keep it, one late, and one refuses it', says: ['keep', 'keep', 'discard'], late: 'ben' },
+]
+for (const { name, says, late } of ANSWERS) for (const by of people) test(`an agent asks for a board to go, ${name}: ${by.userId} brings it back`, async () => {
+  let go
+  const others = new Promise((done) => { go = done })
+  const at = await withAgent({}, (away) => ({ ...away, take: async (input) => { if (input.actor.userId === late) await others; return away.take(input) } }))
+  const was = await at.slate(), { actionId } = (await at.ask('suggest')).body.suggestion
+  const answers = says.map((say, k) => at.suggestions[say](people[k], was, { actionId }))
+  await Promise.all(answers.filter((_, k) => people[k].userId !== late))
+  go()
+  const said = await Promise.all(answers)
+  assert.deepEqual(slateBoards(await at.slate()).map(({ id }) => id), ['b2'], 'kept by one of them, it goes')
+  assert.equal(said.flatMap(({ kept = [] }) => kept).length, 1, 'one of them deleted it')
+  const [{ items: [item] }] = await at.suggestions.list('s')
+  assert.deepEqual([item.state, item.reason], ['kept', undefined], 'an answer that came second changes nothing')
+  const { undone, left } = await at.suggestions.undo(by, await at.slate(), { actionId })
+  assert.deepEqual([undone.length, left], [1, []])
+  assert.deepEqual((await at.slate()).creative.model, was.creative.model, 'the whole board is back')
 })
 
 test('discarded, the board stays; kept once it is gone already, the suggestion says so', async () => {

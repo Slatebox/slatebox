@@ -991,9 +991,15 @@ export function createSuggestionStore({
         Object.assign(item, { state: 'refused', reason: error.reason, decidedAt: at() })
       }
     }
+    // Written over what is stored now: the one who deleted it keeps it whatever is stored; the board gone for somebody who
+    // answered second is written only while it still waits, or Undo would have nothing to bring back.
     const mine = new Map(picked.map(({ item }) => [item.id, item]))
-    await settle(new Set(picked.map(({ action }) => action)), (item) => (mine.has(item.id) ? { ...item, ...pickDecision(mine.get(item.id)) } : item))
-    const named = (state) => picked.filter(({ item }) => item.state === state).map(({ action, item }) => ({ actionId: action._id, itemId: item.id, ...(item.reason && { reason: item.reason }) }))
+    await settle(new Set(picked.map(({ action }) => action)), (item) => {
+      const own = mine.get(item.id)
+      return own && (own.state === 'kept' || item.state === 'pending') ? { ...item, ...pickDecision(own) } : item
+    })
+    const stored = ({ action, item }) => action.items.find(({ id }) => id === item.id)?.state
+    const named = (state) => picked.filter((entry) => entry.item.state === state && stored(entry) === state).map(({ action, item }) => ({ actionId: action._id, itemId: item.id, ...(item.reason && { reason: item.reason }) }))
     return { kept: named('kept'), refused: named('refused'), revision, revisions: [] }
   }
 
