@@ -20,7 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Fixed
+## [2.91.0] - 2026-12-30
+
+### Highlights
+
+#### Fixed
 
 - **Reload can be pressed when a teammate updated the slate.** The line that says so stands above the other cards in the corner. A card,
   or on a phone the message box, could lie over its button.
@@ -49,9 +53,23 @@ shipped early. The next release is 2.0.0, which is above both lines.
   with Undo. If somebody changed the note meanwhile, you see both and choose. The words are kept in your browser for you alone. They go
   once they are saved, when you sign out, and after seven days.
 
-### Security
+#### Security
 
 - Security fixes: update as soon as you can.
+
+### Changed
+
+- **saves:** a helper has a name of its own, so the check of styles does not take it for another ([cc1f73b2](https://github.com/Slatebox/slatebox/commit/cc1f73b2dac3ebe2adfe8dc9569a5ab706e0a027))
+- **notes:** read a note's place with notePos ([2ad76258](https://github.com/Slatebox/slatebox/commit/2ad762584c067e1d54412f664c9e1ca2bb6e8a3a))
+
+### Fixed
+
+- **saves:** words that a page only passed on others over are kept for whoever wrote them ([765fe69b](https://github.com/Slatebox/slatebox/commit/765fe69bf6894135b376eca8f86b351947c1ee5b))
+- **saves:** of the words a page passed others over, as many are kept in one save as can be answered ([5a5d281f](https://github.com/Slatebox/slatebox/commit/5a5d281fb94553c02916a4496fa32fb3d677b376))
+- **saves:** newer words the live room never had are shown by whoever opens the slate, and nobody's own page passes others over theirs unsaid ([c50c6577](https://github.com/Slatebox/slatebox/commit/c50c657794f0eeed46746c4378e9887a15233040))
+- **versions:** a signed-off version put back keeps the questions people sent from their phones since ([81a3dfae](https://github.com/Slatebox/slatebox/commit/81a3dfae90e1d508fe8b4578bb25b9ae69380d6d))
+- **notices:** a paste that is over takes its notice along, also from behind another one ([aa307f6e](https://github.com/Slatebox/slatebox/commit/aa307f6e6b9a2d6d8a4373080601ef7942304c46))
+- **saves:** the notice about replaced words stands clear of its note ([8e23caa7](https://github.com/Slatebox/slatebox/commit/8e23caa7e5621209343e01e4421c7a6c7676ec36))
 
 ## [2.90.0] - 2026-12-29
 
@@ -8369,7 +8387,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.90.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.91.0...HEAD
+[2.91.0]: https://github.com/Slatebox/slatebox/compare/v2.90.0...v2.91.0
 [2.90.0]: https://github.com/Slatebox/slatebox/compare/v2.89.0...v2.90.0
 [2.89.0]: https://github.com/Slatebox/slatebox/compare/v2.88.1...v2.89.0
 [2.88.1]: https://github.com/Slatebox/slatebox/compare/v2.88.0...v2.88.1
