@@ -197,7 +197,7 @@ const MUTATIONS = [
   ['join-every-door', 'server/roster/service.mjs', "{ $set: { moving: true }, $addToSet: { placesWait: row._id } }", '{ $set: { moving: true } }'],
   ['join-every-door', 'server/roster/service.mjs', "if (!update && io.intoTeam && !(await io.intoTeam(orgId, () => true))) return false", ''],
   ['join-every-door', 'server/lti/meteor.js', "!(await madeInTeam(userId, platform.orgId, { waits: true }))", 'false'],
-  ['team-move', 'server/team-export/import-core.mjs', "{ _id: importId, state: 'confirming' }, { $set: { state: 'pending'", "{ _id: importId, state: 'confirming' }, { $set: { state: 'confirming'"],
+  ['team-move', 'server/team-export/import-core.mjs', "db.imports.updateOne(mine, { $set: { state: 'pending'", "db.imports.updateOne(mine, { $set: { state: 'confirming'"],
   ['team-move', 'server/team-export/import-core.mjs', '    await last()\n', ''],
   ['team-move', 'server/team-export/import-core.mjs', "$set: { orgId: team } }, { session })))) throw teamDeleting()", "$set: { orgId: team } }, { session })))) return"],
   ['join-every-door', 'server/roster/service.mjs', 'if (!(await ownTeam(userId, team._id))) continue', 'await ownTeam(userId, team._id)'],
