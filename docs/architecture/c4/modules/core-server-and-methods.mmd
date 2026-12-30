@@ -1,4 +1,4 @@
-%% slatebox:b6a3b44c5c rev:90 hash:762bccd7cb717a33
+%% slatebox:b6a3b44c5c rev:92 hash:83a0a16ec8f574f9
 %% Modules: Core server and methods
 %% As of Slatebox/slatebox @ aac3fe0
 %% Core server and methods: Meteor server boot routines, core business logic methods, and primary server actions. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
@@ -20,7 +20,6 @@ flowchart LR
     ga_yciwpmsgod5l[/"Business logic methods<br>Core business logic methods"/]
     ga_yzzmkkfehe3i["Primary server actions<br>Primary server actions and routes"]
   end
-  ga_65yqnd6r36cv -->|"uses"| ga_ftfk23lupnrw
   ga_65yqnd6r36cv -->|"uses"| ga_mukiwp2qtj4t
   ga_65yqnd6r36cv <-->|"calls / reads and writes"| ga_yciwpmsgod5l
   ga_djsavcbrnuw3 -->|"uses"| ga_mukiwp2qtj4t
@@ -30,6 +29,7 @@ flowchart LR
   ga_yzzmkkfehe3i -->|"reads and writes"| ga_65yqnd6r36cv
   ga_yzzmkkfehe3i -->|"uses / reads and writes"| ga_djsavcbrnuw3
   ga_yzzmkkfehe3i -->|"uses"| ga_mukiwp2qtj4t
+  ga_yzzmkkfehe3i -->|"reads and writes"| ga_xezkghfutgyk
   ga_yzzmkkfehe3i -->|"calls"| ga_yciwpmsgod5l
   click ga_2fj2smmqri6b "https://github.com/Slatebox/slatebox/tree/main/web/app/server/tips" _blank
   click ga_5wsmkd5fkuwi "https://github.com/Slatebox/slatebox/tree/main/web/app/server/design" _blank

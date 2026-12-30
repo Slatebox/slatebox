@@ -14,17 +14,17 @@ Common data structures for element styling, visual templates, canvas slates, and
 flowchart LR
   subgraph ga_wirjqxm3yp4d["Shared core API"]
     ga_3b3c352hunsm["+14 more folders"]
-    ga_3fwwhmsioep6["Shared data collections<br>Agent and agent data collections"]
-    ga_7h4fjqhj3iar["Presentation view layers<br>Presentation view layer builders"]
-    ga_aqk2cblek6h7("Library slates<br>Canvas slate template library")
-    ga_eni2ufey5367[/"Architecture definitions<br>Element look and architecture data"/]
-    ga_jkze4jqa2tpw("Rooms<br>Room activity and layout data")
-    ga_pi2hxyhbgjvx("Make helpers<br>Content making helper data")
-    ga_ryyxnabx4mf4("Library designs<br>Visual template design library")
-    ga_v5gfdhxb2536("Design catalog<br>Design element catalog data")
-    ga_wuofetxwzrc3["Repo map<br>Repository mapping data structures"]
-    ga_ynldwzq756nw("Library talks<br>Talk template library content")
-    ga_zh52536vlupn("Library decks<br>Presentation deck library templates")
+    ga_3fwwhmsioep6["Shared code<br>Core agent data and authentication"]
+    ga_7h4fjqhj3iar["Presentation views<br>Presentation view and export layers"]
+    ga_aqk2cblek6h7("Library slates<br>Canvas slate templates library")
+    ga_eni2ufey5367[/"Architecture<br>Context, brand, and composition definitions"/]
+    ga_jkze4jqa2tpw("Rooms<br>Room activity, layout, and limits")
+    ga_pi2hxyhbgjvx("Content making<br>Phrase and content creation helpers")
+    ga_ryyxnabx4mf4("Library designs<br>Reusable visual design templates library")
+    ga_v5gfdhxb2536("Design<br>Element styling and design data")
+    ga_wuofetxwzrc3["Repo map<br>Repository graph and layout mapping"]
+    ga_ynldwzq756nw("Library talks<br>Reusable talk presentation templates")
+    ga_zh52536vlupn("Library decks<br>Reusable presentation deck templates")
   end
   ga_3b3c352hunsm -->|"calls"| ga_eni2ufey5367
   ga_3fwwhmsioep6 <-->|"uses / reads and writes"| ga_3b3c352hunsm

@@ -26,7 +26,6 @@ flowchart LR
     ga_yciwpmsgod5l[/"Business logic methods<br>Core business logic methods"/]
     ga_yzzmkkfehe3i["Primary server actions<br>Primary server actions and routes"]
   end
-  ga_65yqnd6r36cv -->|"uses"| ga_ftfk23lupnrw
   ga_65yqnd6r36cv -->|"uses"| ga_mukiwp2qtj4t
   ga_65yqnd6r36cv <-->|"calls / reads and writes"| ga_yciwpmsgod5l
   ga_djsavcbrnuw3 -->|"uses"| ga_mukiwp2qtj4t
@@ -36,10 +35,12 @@ flowchart LR
   ga_yzzmkkfehe3i -->|"reads and writes"| ga_65yqnd6r36cv
   ga_yzzmkkfehe3i -->|"uses / reads and writes"| ga_djsavcbrnuw3
   ga_yzzmkkfehe3i -->|"uses"| ga_mukiwp2qtj4t
+  ga_yzzmkkfehe3i -->|"reads and writes"| ga_xezkghfutgyk
   ga_yzzmkkfehe3i -->|"calls"| ga_yciwpmsgod5l
 
   ga_2fj2smmqri6b ~~~ ga_5wsmkd5fkuwi
-  ga_ilnyzpvfuegr ~~~ ga_ohcxs42cvpdi
+  ga_ftfk23lupnrw ~~~ ga_ilnyzpvfuegr
+  ga_ohcxs42cvpdi ~~~ ga_xyfvrpjttnm6
 ```
 
 As of Slatebox/slatebox @ aac3fe0.
