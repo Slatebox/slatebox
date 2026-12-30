@@ -302,7 +302,7 @@ function Signups({ daily, inspect }) {
   return <Box sx={cardSx}>
     <Timeline key={days} title="Daily signups" note={known ? note : 'New accounts by calendar day in UTC.'}
       points={points} unit={verified ? 'verified accounts' : 'accounts'}
-      onInspect={known ? point => inspect({ initialDay: point.day, initialKind: verified && point.value > 0 ? 'verified' : 'all' }) : null}
+      onInspect={known ? point => inspect({ initialDay: point.day, initialKind: verified ? 'verified' : 'all' }) : null}
       controls={<Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
         {known && <MetricSwitch label="Signup counts" options={[[ 'verified', 'Verified' ], [ 'all', 'All accounts' ]]} value={view} onChange={setView} />}
         <MetricSwitch label="Signup period" options={[[7,'7 days'],[30,'30 days']]} value={days} onChange={setDays} />

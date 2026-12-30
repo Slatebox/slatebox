@@ -26,11 +26,10 @@ const row = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }
 const stamp = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', dateStyle: 'medium', timeStyle: 'short' })
 
 // Keep the existing self-host and address actions available, separated from reading the list.
-function Account({ user, refresh }) {
+function Account({ id, user, refresh }) {
   const [removing, setRemoving] = React.useState('')
   const [busy, setBusy] = React.useState(false)
   const [error, setError] = React.useState('')
-  const { _id: id } = user
   const name = shownName(user) || user.username
   const primary = user.emails.find(mail => mail.verified) || user.emails[0]
   const remove = async () => {
@@ -120,7 +119,7 @@ export default function UserDirectory({ initialDay = '', initialKind = 'all', on
       </DialogTitle>
       <Box sx={{ px: { xs: 2, sm: 3 }, pb: 1.5 }}>
         <Box component="form" onSubmit={e => { e.preventDefault(); change({}) }} sx={{ ...row, flexWrap: 'nowrap', py: 0.75 }}>
-          <TextField label={compact ? "Name, email or ID" : "Name, email, username or account ID"} id="txtSearch" name="txtSearch" type="search"
+          <TextField label={compact ? 'Name, email or ID' : 'Name, email, username or account ID'} id="txtSearch" name="txtSearch" type="search"
             autoComplete="off" inputProps={{ maxLength: 254 }} size="small" fullWidth
             value={text} onChange={e => setText(e.target.value)} />
           <Button type="submit" aria-label="Search users" variant="contained" disableElevation sx={{ minWidth: 44, height: 40 }}>
@@ -144,11 +143,11 @@ export default function UserDirectory({ initialDay = '', initialKind = 'all', on
         {!current && <LinearProgress aria-label="Finding users" />}
         {error && <Alert severity="error" action={<Button onClick={refresh}>Retry</Button>}>{error}</Alert>}
         {data && !data.rows.length && <Box sx={{ py: 3 }} role="status">
-          <Typography>No users match these filters.</Typography>
+          <Typography>{data.counts.all && kind !== 'all' ? 'No users in this group. Check the other groups above.' : 'No users match these filters.'}</Typography>
           <Button onClick={() => { setText(''); change({ search: '', kind: 'all', day: '' }) }}>Clear filters</Button>
         </Box>}
         {data?.rows.length > 0 && <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
-          {data.rows.map(({ _id, ...props }) => <Account key={_id} user={{ _id, ...props }} refresh={refresh} />)}
+          {data.rows.map(({ _id, ...user }) => <Account key={_id} id={_id} user={user} refresh={refresh} />)}
         </Box>}
       </DialogContent>
       <DialogActions sx={{ ...row, justifyContent: 'space-between', px: { xs: 2, sm: 3 } }}>
