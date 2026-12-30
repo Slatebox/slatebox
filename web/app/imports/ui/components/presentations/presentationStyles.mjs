@@ -306,11 +306,12 @@ export const STYLES = {
     art: 'terrain',
     masks: ['pin', 'rect'],
     route: true,
+    evenSizes: true, // one size on all flags and one on all tickets (evenSizes, presentationCompose)
     imagePrompt: 'A vintage travel-poster illustration',
     skin(role, branch, palette) {
       const c = palette[branch % palette.length]
       if (role === 'root') return { grow: 1.5, vectorPath: P.pin, backgroundColor: '#e76f51', fontFamily: 'Abril Fatface', fontScale: 0.26, fontColor: '#14292f', textOffset: { y: -10 } }
-      if (role === 'branch') return { vectorPath: P.flag, backgroundColor: c, fontFamily: 'Abril Fatface', fontScale: 0.36, fontColor: readsOn(c, '#14292f') }
+      if (role === 'branch') return { vectorPath: P.banner, backgroundColor: c, fontFamily: 'Abril Fatface', fontScale: 0.36, fontColor: readsOn(c, '#14292f') }
       return { vectorPath: P.ticket, backgroundColor: '#fffaf0', borderColor: c, borderWidth: 2, fontFamily: 'PT Sans', fontScale: 0.3, fontColor: '#264653' }
     },
     line: (fromRole, branch, palette) => ({ lineColor: palette[branch % palette.length], lineWidth: 4, lineDash: 'dashed', lineCurviness: 0.6, showChildArrow: false }),

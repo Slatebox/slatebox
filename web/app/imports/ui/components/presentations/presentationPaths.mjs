@@ -140,6 +140,8 @@ export const tab = inset('M0,8 Q0,0 8,0 H40 L46,8 H92 Q100,8 100,16 V60 H0 Z', {
 export const bolt = 'M58,0 L18,56 H44 L30,100 L82,36 H54 L70,0 Z'
 export const pin = inset('M50,0 C22,0 4,20 4,46 C4,74 50,120 50,120 C50,120 96,74 96,46 C96,20 78,0 50,0 Z M50,28 A18,18 0 1 0 50,64 A18,18 0 1 0 50,28 Z', { left: 0.14, right: 0.14, top: 0.08, bottom: 0.5 })
 export const flag = inset('M0,0 H8 V100 H0 Z M8,4 H96 L80,26 L96,48 H8 Z', { left: 0.1, right: 0.2, top: 0.05, bottom: 0.52 })
+/** A flag to write on: its cloth is most of its height, so a card's words are as large as those beside it. */
+export const banner = inset('M0,0 H4 V100 H0 Z M4,2 H98 L90,45 L98,88 H4 Z', { left: 0.05, right: 0.1, top: 0.02, bottom: 0.12 })
 export const quoteMarks =
   'M30,8 C12,13 2,28 2,46 C2,58 10,66 21,66 C31,66 38,59 38,49 C38,40 31,33 22,33 C20,33 18,34 17,34 C18,25 25,18 35,14 Z ' +
   'M76,8 C58,13 48,28 48,46 C48,58 56,66 67,66 C77,66 84,59 84,49 C84,40 77,33 68,33 C66,33 64,34 63,34 C64,25 71,18 81,14 Z'
@@ -236,6 +238,7 @@ export const MASKS = {
   torn: torn(9),
   circle: 'M50,0 A50,50 0 1 1 50,100 A50,50 0 1 1 50,0 Z',
   ticket,
+  banner,
   wobbly: wobblyRect(41),
   pin,
 }

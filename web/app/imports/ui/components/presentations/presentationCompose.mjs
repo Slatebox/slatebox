@@ -775,6 +775,16 @@ export const estimateWidth = (text, size, font = 'Inter', weight = 'normal') =>
   String(text).length * (CHAR[font] || 0.55) * 1.06 * (isBold(weight) ? 1.08 : 1) * size
 
 /**
+ * A nearer estimate for a card's few words: narrow and wide letters counted apart (the average above runs a fifth too wide
+ * for both of the Journey style's faces, so its cards said their words far smaller than they had room for). Still a little
+ * high; scripts/presentation-even-sizes.test.mjs holds it to widths measured in the real faces.
+ */
+export const letterWidth = (text, size, font = 'Inter', weight = 'normal') => {
+  const share = [...String(text)].reduce((sum, c) => sum + (/[ijl.,:;'’|!]/.test(c) ? 0.29 : /[frt()\- ]/.test(c) ? 0.36 : /[mwMW%@]/.test(c) ? 0.87 : /[a-z0-9]/.test(c) ? 0.53 : 0.66), 0)
+  return share * ((CHAR[font] || 0.55) / 0.52) * (isBold(weight) ? 1.08 : 1) * size
+}
+
+/**
  * The largest font size (≤ max) at which `text` wraps into a w×h box, words whole: a size at which
  * any one word is wider than the box is never chosen, so the drawing never breaks a word. `measure`
  * (text, size, font, weight) → px gives real widths (a canvas with the loaded face); without it the
@@ -846,6 +856,25 @@ export function fitNoteFont(options, measure) {
   if (!(aw > 0 && ah > 0)) return null
   const fitted = fitFont(text, aw, ah, size, options.fontFamily || 'Inter', Math.min(size, 6), { weight: options.fontWeight || 'normal', measure })
   return fitted < size - 0.05 ? fitted : null
+}
+
+/**
+ * Cards of one kind side by side say their words at one size: the smallest that fits them all. Each was fitted alone, so a
+ * row of tickets jumped from 20 to 28. A card with far more words than the others (under 60% of their middle size) keeps its
+ * own and does not pull them down. Small cards are never larger than the ones they hang on. Changes `fontSize` in place,
+ * only ever down.
+ */
+export function evenSizes(branches, leaves) {
+  const even = (list, most = Infinity) => {
+    const sizes = list.map((one) => one.fontSize).sort((a, b) => a - b)
+    if (!sizes.length) return null
+    const usual = sizes[Math.floor(sizes.length / 2)]
+    const size = Math.min(most, sizes.find((each) => each >= usual * 0.6))
+    list.forEach((one) => { one.fontSize = Math.min(one.fontSize, size) })
+    return size
+  }
+  const flag = even(branches)
+  even(leaves, flag ?? Infinity)
 }
 
 /**
@@ -922,12 +951,18 @@ export function composeDeck(layout, rawDirection, { style: styleRef = null, bake
       fontSize: Math.min(
         Math.round(Math.min(height, U) * (fontScale || 0.32) * (role === 'root' ? Math.min(2.2, height / U) : 1) * 10) / 10,
         // Every line the note holds (the engine draws them all), not only the first.
-        fitFont(note.words || note.text, innerW * 0.92 - 14, innerH * 0.86, U * 2, look.fontFamily, 4, { weight: look.fontWeight || 'normal' }),
+        style.evenSizes && role !== 'root'
+          ? fitFont(note.words || note.text, innerW - 14, innerH - 10, U * 2, look.fontFamily, 4, { weight: look.fontWeight || 'normal', measure: letterWidth })
+          : fitFont(note.words || note.text, innerW * 0.92 - 14, innerH * 0.86, U * 2, look.fontFamily, 4, { weight: look.fontWeight || 'normal' }),
       ),
       ...(rotate ? { rotate: { rotationAngle: rotate } } : {}),
       ...(image === 'art' ? { image: artImage({ kind: style.art, palette: style.palette, bg: style.bg, seedText: note.text, width: 800, height: 800, ink: look.fontColor }), imageOrigWidth: width, imageOrigHeight: height, imageFit: 'cover' } : {}),
     }
   })
+  if (style.evenSizes) {
+    const of = (role) => graph.list.map((note) => note.id).filter((id) => skin[id]?.fontSize && !pollLook(id, style) && roleOf(id) === role)
+    evenSizes(of('branch').map((id) => skin[id]), of('leaf').map((id) => skin[id]))
+  }
   const lines = {}
   graph.list.forEach((note) => {
     if (note.parent) lines[`${note.parent}->${note.id}`] = style.line(roleOf(note.parent), branch(note.id), style.palette)
