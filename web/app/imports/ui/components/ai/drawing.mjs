@@ -22,11 +22,20 @@ export function noteOfNothing(drawing, notes) {
   const [only, ...more] = notes ?? []
   const made = drawing?.firstNote
   return made && only && !more.length && only.options?.id === made.id && String(only.options.text ?? '').trim() === String(made.text ?? '').trim()
-    && (!made.look || noteLook(only) === made.look) ? made.id : null
+    && (!made.look || untouched(only, made.look)) ? made.id : null
 }
 
-/** All a note is, as one string. */
-export const noteLook = (note) => JSON.stringify(note?.v2?.options ?? note?.options ?? null)
+/** All a note is: its height, and the rest as one string. */
+export function noteLook(note) {
+  const { height, ...rest } = note?.v2?.options ?? note?.options ?? {}
+  return { height, rest: JSON.stringify(rest) }
+}
+
+// A height the engine gave it for its words (once more when their font arrives) is nobody's change: the engine lists those.
+function untouched(note, look) {
+  const now = noteLook(note)
+  return now.rest === look.rest && (now.height === look.height || Boolean(note.v2?._fitted?.includes(now.height)))
+}
 
 /**
  * Takes that note off the slate: for everyone on it, and as stored (the room's exe draws a change on this page alone). Its

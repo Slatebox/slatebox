@@ -58,3 +58,18 @@ test('a note a teammate wrote in, moved or colored meanwhile stays', async () =>
     assert.deepEqual([here(), sent.includes('onNodeDeleted')], [['n1'], false], change.type)
   }
 })
+
+test('a height the engine gives the note later, when its font arrives, is nobody\'s change; a person\'s own size is', async () => {
+  const later = await withNote(), note = later.slate.nodes.allNodes[0].v2
+  assert.ok(note._fitted?.includes(note.options.height), 'the engine says which heights are its own')
+  // (noteSettle.ts refitText: the words measured again in their own font)
+  note.options.height += 41
+  note._fitted.push(note.options.height)
+  await takeNoteBack(later.drawing, later.slate)
+  assert.deepEqual(later.here(), [])
+  const sized = await withNote(), { width, height } = sized.slate.nodes.allNodes[0].v2.options
+  await sized.slate.v2.othersChange(() => sized.slate.collab.exe({ type: 'onNodeResized', data: { id: 'n1', width, height: height + 60 } }))
+  await wait(600)
+  await takeNoteBack(sized.drawing, sized.slate)
+  assert.deepEqual(sized.here(), ['n1'])
+})

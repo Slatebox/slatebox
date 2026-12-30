@@ -337,7 +337,7 @@ export default async function initAIConversation({
             singleNode = new Slatebox.node(nopts)
             slate.nodes.add(singleNode)
             firstNote = begun.firstNote = { id, text: nodeText }
-            // (the engine gives it the height its words need, once: from then on a change is somebody's)
+            // (once it is drawn, a change is somebody's: noteLook)
             await singleNode.v2?.ready?.catch?.(() => {})
             firstNote.look = noteLook(singleNode)
           } else if (intention._id !== 'adhoc' && !begun.overNotes) {

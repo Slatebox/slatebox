@@ -70,11 +70,12 @@ test('the first note holds a short title, and the agent is still asked with all 
 })
 
 test('a start that breaks off after the first note was made says which note, to take it back', async () => {
+  const { noteLook } = await import('../web/app/imports/ui/components/ai/drawing.mjs')
   const notes = [], begun = {}, slate = { shareId: 's1', options: {}, nodes: { allNodes: notes, add: (note) => notes.push(note) }, collab: { exe() {} } }
   await initAIConversation({ slate, begun, intention: structuredClone(KINDS.find((kind) => kind._id === 'scribe')), result: {
     val: true, dedicated: true, idea: 'tea', idea_unchecked: 'tea', titled: { asked: 'draw tea', title: 'Tea' }, instructions: 'Tea', technicalInstructions: 'Notes', intentionId: 'scribe',
   } })
-  assert.deepEqual([begun.firstNote.id, begun.firstNote.text, begun.firstNote.look], [notes[0].options.id, 'Tea', JSON.stringify(notes[0].options)])
+  assert.deepEqual([begun.firstNote.id, begun.firstNote.text, begun.firstNote.look], [notes[0].options.id, 'Tea', noteLook(notes[0])])
 })
 
 test('a drawing over notes somebody wrote changes none of their words; a template loaded for it still gets its title', async () => {
