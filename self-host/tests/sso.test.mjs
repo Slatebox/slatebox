@@ -98,10 +98,16 @@ async function verifiedDomain(id, teamName) {
  * imports/ui/common/page-team.js), and the server refuses one that names none. A refusal is told in its own words.
  */
 async function callForTeam(page, method, input) {
-  // The account's first record says who it is; its team comes with the page's own subscription, as createdAt does.
-  await page.waitForFunction(() => window.Meteor?.user?.()?.createdAt, null, { timeout: 60_000 })
-  const said = await page.evaluate(([name, given]) => window.Meteor.callAsync(name, given, { teamId: window.Meteor.user()?.orgId ?? null })
-    .then(answer => ({ answer }), error => ({ refused: `${error?.error}: ${error?.reason || error?.message}` })), [method, input])
+  // The account's first record says who it is; its team comes with the page's own subscription, together with createdAt, and
+  // both are away for a moment while a page after the sign-in takes that subscription over. So the team is read from the
+  // very record that has createdAt, and the call goes out with it, once.
+  const asked = await page.waitForFunction(([name, given]) => {
+    const user = window.Meteor?.user?.()
+    if (!user?.createdAt) return null
+    return { said: window.Meteor.callAsync(name, given, { teamId: user.orgId ?? null })
+      .then(answer => ({ answer }), error => ({ refused: `${error?.error}: ${error?.reason || error?.message}` })) }
+  }, [method, input], { timeout: 60_000 })
+  const said = await asked.evaluate(({ said: answered }) => answered)
   assert.equal(said.refused, undefined, `${method} is answered`)
   return said.answer
 }
