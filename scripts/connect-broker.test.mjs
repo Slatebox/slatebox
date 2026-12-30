@@ -11,7 +11,7 @@ import { connectInstallRoutes } from '../enterprise/server/connect/routes.mjs'
 import { cleanReturnPath } from '../enterprise/server/connect-hub/broker.mjs'
 import { createHandoffs } from '../enterprise/server/connect-hub/seal-to-install.mjs'
 import { memoryTable } from '../enterprise/server/connect-hub/store.mjs'
-import { ADMIN, PERSON, cloudWithInstall, connectVendor, installBroker, openConsent, pair, postConsent } from './connect-test-kit.mjs'
+import { ADMIN, PERSON, cloudWithInstall, connectVendor, cookiesOf, installBroker, openConsent, pair, postConsent } from './connect-test-kit.mjs'
 
 async function ready(t, options = {}) {
   const { cloud, install, hub } = await cloudWithInstall()
@@ -124,6 +124,34 @@ test('the state belongs to the install and the person who started it', async (t)
   // a callback replayed (its state already taken) is not a Connect state any more
   const again = await fetch(cloud.connect.vendor.allow(flow.authorize), { redirect: 'manual' })
   assert.equal(again.status, 404)
+})
+
+test('the callback finishes where it began', async (t) => {
+  const { cloud, broker, hub } = await ready(t)
+  const begin = async () => {
+    const started = await broker.start({ userId: PERSON, vendor: 'hubspot', resource: 'https://mcp.hubspot.com', returnPath: '/connectors/connect/return' })
+    const consent = await postConsent(await openConsent(started.authorizeUrl))
+    return { consent, authorize: consent.headers.get('location') }
+  }
+  const other = await begin()
+  const kept = other.consent.headers.getSetCookie().find((c) => c.startsWith('sb_cr_'))
+  assert.match(kept, /; Max-Age=\d+; Path=\/connectors\/oauth\/callback; HttpOnly; Secure; SameSite=Lax$/)
+  for (const [flow, cookie] of [[await begin(), ''], [await begin(), cookiesOf(other.consent)], [await begin(), null]]) {
+    const sent = cookie === null ? cookiesOf(flow.consent).replace(/=[^;]*/, '=x') : cookie
+    const asked = hub.vendor.tokenRequests.length
+    const res = await fetch(cloud.connect.vendor.allow(flow.authorize), { redirect: 'manual', headers: { cookie: sent } })
+    assert.equal(res.status, 400)
+    assert.equal(res.headers.get('location'), null)
+    assert.match(await res.text(), /Nothing was connected\. Start again from your own Slatebox server/)
+    assert.equal(hub.vendor.tokenRequests.length, asked, 'the vendor is not asked for tokens')
+  }
+  const none = await openConsent((await broker.start({ userId: PERSON, vendor: 'hubspot', resource: 'https://mcp.hubspot.com', returnPath: '/connectors/connect/return' })).authorizeUrl)
+  const refused = await postConsent({ ...none, cookie: '' })
+  assert.equal(refused.status, 400)
+  assert.match(await refused.text(), /If your browser blocks cookies, allow them/)
+  assert.equal(hub.tables.grants.rows.size, 0)
+  const mine = await fetch(cloud.connect.vendor.allow(other.authorize), { redirect: 'manual', headers: { cookie: `seen=100%; ${cookiesOf(other.consent)}` } })
+  assert.ok(new URL(mine.headers.get('location')).searchParams.get('handoff'))
 })
 
 test('hand-offs: single use, 2 minutes, their own install only', async () => {

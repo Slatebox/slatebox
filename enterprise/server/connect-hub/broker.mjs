@@ -12,9 +12,10 @@
 //      (Cloud's own record, not the server's word), who paired it, its key fingerprint, its address
 //      (marked confirmed only when Cloud checked it, installs.mjs verifyOrigin), and that the data goes
 //      straight there. Continue is a POST carrying a nonce from that page and a cookie the page set, so a
-//      link can never skip the page and lead a person straight to the vendor.
+//      link can never skip the page and lead a person straight to the vendor. Continue sets a cookie of
+//      its own for the callback.
 //   3. the vendor comes back to the one registered callback (/connectors/oauth/callback), which hands
-//      a state of ours to callback(): the iss check, the code for tokens with Cloud's client secret, a
+//      a state of ours to callback(): its cookie, the iss check, the code for tokens with Cloud's client secret, a
 //      grant wider than asked handed back (revoked) and refused, a token living longer than the
 //      eligibility rule refused, and then the split-key grant (grants.mjs) and a hand-off sealed to the
 //      install's key, waiting 2 minutes under a single-use code
@@ -33,6 +34,8 @@ import { isGrantId } from './grants.mjs'
 export const CONSENT_COOKIE = 'sb_cc_'
 const sha256 = (text) => createHash('sha256').update(String(text)).digest('base64url')
 export const consentCookieName = (state) => CONSENT_COOKIE + sha256(`consent:${state}`).slice(0, 22)
+// The callback's: set by Continue, read when the vendor sends the browser back.
+export const returnCookieName = (state) => 'sb_cr_' + sha256(`return:${state}`).slice(0, 22)
 const sameText = (a, b) => typeof a === 'string' && typeof b === 'string' && a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b))
 const SUBJECT = /^[A-Za-z0-9_-]{8,64}$/
 const INSTALL_STATE = /^[A-Za-z0-9_-]{16,128}$/
@@ -151,18 +154,23 @@ export function createBroker({ installs, grants, handoffs, states, vendorOn, ven
     const live = state ? await liveState(state) : null
     const nonce = typeof form.nonce === 'string' ? form.nonce : null
     const clear = state ? `${consentCookieName(state)}=; Max-Age=0; Path=${CONNECT_PATHS.consent}; HttpOnly; Secure; SameSite=Strict` : undefined
+    // a page still open whose cookie did not come
+    if (live?.doc.consentNonce && !cookies[consentCookieName(state)]) return { status: 400, html: consentElsewhere() }
     if (!live || !nonce || !live.doc.consentNonce || !sameText(cookies[consentCookieName(state)], nonce) || !sameText(sha256(nonce), live.doc.consentNonce))
       return { status: 400, html: consentExpired(), setCookie: clear }
     // used once: the nonce goes before the browser does
-    if (!(await states.set(state, { consentNonce: null, consentedAt: now() }, { consentNonce: live.doc.consentNonce }))) return { status: 400, html: consentExpired(), setCookie: clear }
-    return { status: 303, location: live.doc.authorizeUrl, setCookie: clear, formTarget: new URL(live.doc.authorizeUrl).origin }
+    const browser = random(24).toString('base64url')
+    if (!(await states.set(state, { consentNonce: null, consentedAt: now(), browser: sha256(browser) }, { consentNonce: live.doc.consentNonce }))) return { status: 400, html: consentExpired(), setCookie: clear }
+    const ttl = Math.max(1, Math.floor((new Date(live.doc.expiresAt).getTime() - now()) / 1000))
+    const kept = `${returnCookieName(state)}=${browser}; Max-Age=${ttl}; Path=${callbackPath}; HttpOnly; Secure; SameSite=Lax`
+    return { status: 303, location: live.doc.authorizeUrl, setCookie: [clear, kept], formTarget: new URL(live.doc.authorizeUrl).origin }
   }
 
   /**
    * The registered callback, for a state of ours: → null when the state is not a Connect state (the
-   * install's own sign-ins go on as before), else { location } (back to the install) or { status, html }.
+   * install's own sign-ins go on as before), else (cookies: the browser's) { location } (back to the install) or { status, html }.
    */
-  async function callback(query = {}) {
+  async function callback(query = {}, cookies = {}) {
     const state = typeof query.state === 'string' && STATE.test(query.state) ? query.state : null
     const doc = state ? await states.take(state) : null
     if (!doc) return null
@@ -170,7 +178,9 @@ export function createBroker({ installs, grants, handoffs, states, vendorOn, ven
     if (!install || install.status !== 'active') return { status: 400, html: consentExpired() }
     const fail = (code) => ({ location: backTo(install, doc.returnPath, { connectError: code, installState: doc.installState }) })
     // only a sign-in a person continued on the consent page
+    const browser = cookies[returnCookieName(state)]
     if (!doc.consentedAt) return fail('unverified')
+    if (!doc.browser || typeof browser !== 'string' || !sameText(sha256(browser), doc.browser)) return { status: 400, html: consentElsewhere() }
     let code
     try {
       code = oauth.checkCallback(query, { issuer: doc.issuer, metadataIssuer: doc.metadataIssuer, issParameter: doc.issParameter, expiresAt: doc.expiresAt }, now()).code
@@ -276,6 +286,10 @@ export function createBroker({ installs, grants, handoffs, states, vendorOn, ven
   const forgetSubject = (install, subject) => (SUBJECT.test(String(subject)) ? grants.wipeSubject(install._id, subject) : 0)
 
   return { start, consent, proceed, callback, redeem, refresh, revoke, forget, forgetSubject }
+}
+
+function consentElsewhere() {
+  return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Slatebox Cloud Connect</title><style>body{font:16px/1.5 system-ui,sans-serif;max-width:34rem;margin:4rem auto;padding:0 1rem;color:#1f2933}</style><h1>This sign-in can't finish here</h1><p>Nothing was connected. Start again from your own Slatebox server, and stay in one browser until it is done. If your browser blocks cookies, allow them for this site first.</p></html>`
 }
 
 function consentExpired() {

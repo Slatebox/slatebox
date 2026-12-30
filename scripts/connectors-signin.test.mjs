@@ -802,6 +802,7 @@ test('routes: the real browser\'s callback signs in and tells the walkthrough; D
   assert.equal(denied.res.statusCode, 400)
   assert.match(denied.res.body, /Sign-in was canceled/)
   assert.ok(!/evil\.example|password/.test(denied.res.body))
+  assert.deepEqual(readCookies('seen=100%; a=1'), { a: '1' })
   assert.deepEqual(readCookies('a=1; sb_agent_signin_fx=abc; bad name=2'), { a: '1', sb_agent_signin_fx: 'abc' })
 })
 

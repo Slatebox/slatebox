@@ -6,6 +6,7 @@
 import { randomBytes } from 'node:crypto'
 import express from 'express'
 import * as oauth from '../enterprise/server/oauth.mjs'
+import { signInRoutes } from '../enterprise/server/routes.mjs'
 import { createConnectHub } from '../enterprise/server/connect-hub/hub.mjs'
 import { connectHubRoutes } from '../enterprise/server/connect-hub/routes.mjs'
 import { HubError, memoryTable } from '../enterprise/server/connect-hub/store.mjs'
@@ -153,13 +154,12 @@ export function mountFakeConnectHub({ app, origin, device, tokens, apiTokens, ac
     upgrade: () => state.upgrade || null,
     log: (entry) => routeLog.push(entry),
   })) app[route.method.toLowerCase()](route.path, route.handler)
-  // the registered callback: Connect states first (enterprise/server/routes.mjs connectCallback)
-  app.get(oauth.CALLBACK_PATH, async (req, res) => {
-    const out = await hub.broker.callback(req.query || {})
-    if (!out) return res.status(404).end('not a connect state')
-    if (out.location) return res.redirect(302, out.location)
-    return res.status(out.status || 400).send(out.html)
-  })
+  // the registered callback: Connect states first (the real route of enterprise/server/routes.mjs, connectCallback)
+  const callback = signInRoutes({
+    signIn: {}, origin: () => 'https://app.slatebox.com',
+    connectCallback: async (...args) => (await hub.broker.callback(...args)) || { status: 404, html: 'not a connect state' },
+  }).find((route) => route.method === 'GET' && route.path === oauth.CALLBACK_PATH)
+  app.get(callback.path, callback.handler)
   return {
     hub, state, io, vendor, model, audits, alerts, telemetry, tables, routeLog, issuer,
     setPool: (value) => {

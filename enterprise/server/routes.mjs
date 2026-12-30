@@ -54,7 +54,11 @@ export function readCookies(header) {
     if (at < 1) continue
     const name = part.slice(0, at).trim()
     if (!/^[\w.-]{1,80}$/.test(name)) continue
-    out[name] = decodeURIComponent(part.slice(at + 1).trim())
+    try {
+      out[name] = decodeURIComponent(part.slice(at + 1).trim())
+    } catch {
+      // another page's cookie that does not decode is left out
+    }
   }
   return out
 }
@@ -120,7 +124,7 @@ function sendPage(res, status, page) {
 // callback is refused as before.
 // installers: { [kind]: async () => { authorizeUrl, binding, flowId } } (Slack's and Zoom's install()); personFor(req)
 // → the signed-in person's id (never a guest's), for the claim.
-// connectCallback(query): Slatebox Cloud Connect's broker on Cloud (connect-hub/broker.mjs callback):
+// connectCallback(query, cookies): Slatebox Cloud Connect's broker on Cloud (connect-hub/broker.mjs callback):
 // null for a state that is not a Connect state (every other sign-in goes on as before), else
 // { location } (back to the paired server, with a code only) or { status, html }. The vendors' consoles
 // keep the one registered callback.
@@ -163,7 +167,7 @@ export function signInRoutes({ signIn, origin, userFor = async () => null, perso
       path: CALLBACK_PATH,
       async handler(req, res) {
         if (connectCallback) {
-          const brokered = await connectCallback(req.query || {}).catch(() => ({ page: resultPage({ ok: false, title: 'Sign-in didn\'t finish', message: 'Sign-in didn\'t finish. Try again.' }) }))
+          const brokered = await connectCallback(req.query || {}, readCookies(req.headers?.cookie)).catch(() => ({ page: resultPage({ ok: false, title: 'Sign-in didn\'t finish', message: 'Sign-in didn\'t finish. Try again.' }) }))
           if (brokered) {
             noStore(res)
             log({ kind: 'connect_callback', ok: Boolean(brokered.location) })

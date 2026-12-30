@@ -136,13 +136,16 @@ export const postConsent = ({ action, form, cookie }) => fetch(action, {
   body: new URLSearchParams(form).toString(),
 })
 
+/** What a browser sends after an answer: its cookies, those just ended left out. */
+export const cookiesOf = (answer) => answer.headers.getSetCookie().filter((c) => !/Max-Age=0/.test(c)).map((c) => c.split(';')[0]).join('; ')
+
 /** One vendor sign-in through Cloud, as a browser does it: consent, the vendor's yes, the callback, back here. */
 export async function connectVendor({ cloud, broker, userId, vendor = 'hubspot', resource = 'https://mcp.hubspot.com' }) {
   const started = await broker.start({ userId, vendor, resource, returnPath: '/connectors/connect/return' })
   const opened = await openConsent(started.authorizeUrl)
   const consent = await postConsent(opened)
   const authorize = consent.headers.get('location')
-  const callback = await fetch(cloud.connect.vendor.allow(authorize), { redirect: 'manual' })
+  const callback = await fetch(cloud.connect.vendor.allow(authorize), { redirect: 'manual', headers: { cookie: cookiesOf(consent) } })
   const back = new URL(callback.headers.get('location'))
   return { started, consent, authorize, callback, back }
 }

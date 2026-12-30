@@ -55,10 +55,7 @@ export function registerConnectHub(api, context, { connectors }) {
     mod.startHub({ connectors })
   })
   return {
-    callback: async (query) => {
-      const running = hub()
-      return running ? running.broker.callback(query) : null
-    },
+    callback: async (...args) => (await hub()?.broker.callback(...args)) ?? null,
   }
 }
 
