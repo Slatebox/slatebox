@@ -30,6 +30,7 @@ import { problem } from '../actions/errors.mjs'
 import { NULLABLE_NOTE_KEYS, STEP_KEYS } from '../actions/note-write.mjs'
 import { fieldsDiff, isMerged, mergeFields, realSizeSentence, space3dOf, stepFields } from '../common/solid-fields.mjs'
 import { withWholeLook } from '../../imports/api/common/design-art/look.mjs'
+import { boardGoes } from '../../imports/api/common/board-away.mjs'
 import { cleanStepText } from '../../imports/api/common/agent-label.mjs'
 import { COLORS_STAY, PLACE_STAYS, WORDS_STAY, wholePlace } from '../../imports/api/common/suggestion-view.mjs'
 import { FILL, KEEP_OPS_PER_SAVE, PLACE, addNoteOps, agentsStanding, changedLines, isOnPage, lineOps, lineStepOps, linesById, nodesById, pendingOf, placedBefore, planKeep, removeOps, settledLines, undrawable, unlinkOps, updateOps, withWholeLines, writableNote } from '../../imports/api/common/suggestion-keep.mjs'
@@ -204,11 +205,8 @@ function withHeldSize(settings, change) {
   return change ? [...others, { kind: 'update_slate', changes: { space3d: change } }] : others
 }
 const waits = (action) => action.items.some((item) => item.state === 'pending')
-/** What keeping a board's removal does, in words, or null: it has no ghost on the canvas. */
-const boardWaiting = ({ items }) => {
-  const board = items.find((item) => item.kind === 'board' && item.state === 'pending')
-  return board ? `Deletes the board “${board.title}”${board.cards ? ` with its ${plural(board.cards, 'card')}` : ''}. Undo brings it back.` : null
-}
+/** What keeping it does that the canvas doesn't show, in words, or '': a board it deletes, and the real size it sets. */
+const alsoWords = (doc) => [...doc.items.filter((item) => item.kind === 'board' && item.state === 'pending').map(boardGoes), ...(waits(doc) && heldSizeOf(doc) ? [realSizeSentence(heldSizeOf(doc))] : [])].join(' ')
 
 // ---- what an action brings in front ----------------------------------------------------------
 // Where a note lies among the others is no field of it, so an edit's `order` makes no item: what a server caller holds with
@@ -440,10 +438,10 @@ export function publicAction(doc, { forEditor = false, shown = null } = {}) {
     undone: Boolean(doc.undoneAt),
     // its agent was removed from the slate (the roster drops it)
     ...(doc.agentRemovedAt && { agentRemoved: true }),
-    // What keeping it also does to the slate's real size, in words ("Also sets the real size: 0.1 mm per unit.").
+    // What keeping it also does, in words: a board it deletes, the slate's real size ("Also sets the real size: 0.1 mm per unit.").
     // space3d: the change itself, for a page that shows the slate as it would be kept (3D).
-    ...(waits(doc) && heldSizeOf(doc) && { alsoSets: realSizeSentence(heldSizeOf(doc)), space3d: heldSizeOf(doc) }),
-    ...(boardWaiting(doc) && { alsoSets: boardWaiting(doc) }),
+    ...(alsoWords(doc) && { alsoSets: alsoWords(doc) }),
+    ...(waits(doc) && heldSizeOf(doc) && { space3d: heldSizeOf(doc) }),
     // Shown only to the person who asked (onlyFor): their screen can say so.
     ...(doc.onlyFor && { onlyAsker: true }),
     items: (shown ? asShown(doc.items, shown) : doc.items).map((item) => {

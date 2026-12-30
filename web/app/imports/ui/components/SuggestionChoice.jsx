@@ -36,7 +36,7 @@ export default function SuggestionChoice({ shareId, actionId }) {
   const [error, setError] = useState('')
   const state = actionChoice(actions.find((action) => action.actionId === actionId))
   const left = wordsLeftOut(actions.filter((action) => action.actionId === actionId))
-  // What keeping it also does to the slate's real size, in the server's words.
+  // What keeping it also does (a board it deletes, the slate's real size), in the server's words.
   const alsoSets = actions.find((action) => action.actionId === actionId)?.alsoSets
   // Keep and Discard are in sight as soon as they are there, and stay so while the panel around them settles (on a phone
   // the question alone fills it). Someone who scrolls up, or says something after it, is left where they are.

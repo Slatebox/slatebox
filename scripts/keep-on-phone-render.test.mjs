@@ -8,6 +8,7 @@ import { createRequire, registerHooks } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import { READABLE_ZOOM } from '../web/app/imports/api/common/conversation-preview.mjs'
 import { boxAround, changeView, keepBarAgent, keepBarPlace } from '../web/app/imports/api/common/keep-bar.mjs'
+import { boardGoes } from '../web/app/imports/api/common/board-away.mjs'
 import { bottomTurn, mayShow } from '../web/app/imports/api/common/bottom-popups.mjs'
 import { canvasReserve } from '../web/app/imports/api/client/canvas-reserve.mjs'
 
@@ -151,6 +152,29 @@ test('one agent at a time, the one that waits longest; a change outside Slatebox
   const agent = keepBarAgent([{ ...waits()[0], agentId: 'x', items: [card] }, waits()[0], other(), later])
   assert.deepEqual([agent.agentId, agent.label, agent.count, agent.more, agent.sets, agent.actions.map(({ actionId }) => actionId)], ['claude', 'Claude Code', 3, 1, 'It also sets the size.', ['a', 'a2']])
   assert.equal(keepBarAgent([{ ...waits()[0], items: [card] }]), null)
+})
+
+const wiping = (id, title, cards, more = {}) => ({ ...waits()[0], _id: id, actionId: id, prints: [`${id}.m1`], alsoSets: boardGoes({ title, cards }), items: [{ id, kind: 'board', state: 'pending', boardId: id, title, cards }], ...more })
+test('every board that Keep all would delete is named, and the real size it ends as', () => {
+  const size = { ...waits()[0], actionId: 's1', alsoSets: 'Also sets the real size: 1 mm per unit.' }, sets = (...actions) => keepBarAgent(actions).sets
+  assert.equal(sets(wiping('b2', 'Sprint 14 retro', 12)), 'Deletes the board “Sprint 14 retro” with its 12 cards. Undo brings it back.')
+  assert.equal(sets(wiping('b2', 'Sprint 14 retro', 12), wiping('b3', 'Launch plan', 1), wiping('b4', 'Ideas', 0)),
+    'Deletes 3 boards: “Sprint 14 retro” with its 12 cards, “Launch plan” with its 1 card and “Ideas”. Undo brings them back.')
+  // a change of the real size that came later leaves the board named; of two sizes the last is what it ends as
+  assert.equal(sets(wiping('b2', 'Sprint 14 retro', 12), size), `Deletes the board “Sprint 14 retro” with its 12 cards. Undo brings it back. ${size.alsoSets}`)
+  assert.equal(sets(size, wiping('b2', 'Ideas', 0, { alsoSets: `${boardGoes({ title: 'Ideas' })} Also sets the real size: 2 mm per unit.` })), 'Deletes the board “Ideas”. Undo brings it back. Also sets the real size: 2 mm per unit.')
+  // one that somebody discarded is no longer said, nor another agent's
+  assert.equal(sets(wiping('b2', 'Retro', 2), { ...wiping('b3', 'Plan', 2), alsoSets: undefined, items: [{ id: 'b3', kind: 'board', state: 'discarded', boardId: 'b3', title: 'Plan', cards: 2 }] }, wiping('b4', 'Other', 2, { agentId: 'codex' })), 'Deletes the board “Retro” with its 2 cards. Undo brings it back.')
+})
+
+test('on a phone, boards an agent would delete: named in the bar, and no Show me where the canvas has nothing to show', async (t) => {
+  const { bar, button } = await onPhone(t, [wiping('b2', 'Sprint 14 retro', 12), wiping('b3', 'Launch plan', 8)])
+  assert.match(bar().textContent, /2 changes/)
+  assert.equal(bar().querySelector('[data-keep-bar-sets]').textContent, 'Deletes 2 boards: “Sprint 14 retro” with its 12 cards and “Launch plan” with its 8 cards. Undo brings them back.')
+  assert.equal(button('show'), null)
+  await publish([wiping('b2', 'Sprint 14 retro', 12), ...waits()]); await settle()
+  assert.ok(button('show'), 'a note is there to be shown')
+  assert.match(bar().querySelector('[data-keep-bar-sets]').textContent, /“Sprint 14 retro”/)
 })
 
 test('on a phone: one bar with who and how much, the canvas’s own Keep all out of the way, and the view stays where it is', async (t) => {

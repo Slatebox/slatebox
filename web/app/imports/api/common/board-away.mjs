@@ -27,6 +27,27 @@ export const BOARDS_KEPT_OFF = 'slatebox:boards-kept-off'
 const cards = (n) => (n === 1 ? '1 card' : `${n} cards`)
 const quoted = (title) => `“${String(title || 'Board').trim() || 'Board'}”`
 
+const named = ({ title, cards: n = 0 }) => `${quoted(title)}${n ? ` with its ${cards(n)}` : ''}`
+/** What keeping an agent's wish to delete a board does, in words. */
+export const boardGoes = (board) => `Deletes the board ${named(board)}. Undo brings it back.`
+const boardsGo = (boards) => (boards.length < 2 ? boards.map(boardGoes).join('')
+  : `Deletes ${boards.length} boards: ${boards.slice(0, -1).map(named).join(', ')} and ${named(boards.at(-1))}. Undo brings them back.`)
+
+/**
+ * What keeping all of these waiting actions of one agent does that the canvas doesn't show, in words, '' for nothing: every board it
+ * deletes, by name, and the real size the slate ends with (the latest). actions: as published (publicAction alsoSets), oldest first.
+ */
+export function alsoDone(actions) {
+  const boards = [], sizes = []
+  for (const { items, alsoSets } of actions ?? []) {
+    const going = (items ?? []).filter((item) => item.kind === 'board' && item.state === 'pending')
+    boards.push(...going)
+    const size = going.reduce((words, board) => words.replace(boardGoes(board), ''), alsoSets ?? '').trim()
+    if (size) sizes.push(size)
+  }
+  return [boardsGo(boards), sizes.at(-1)].filter(Boolean).join(' ')
+}
+
 /** What is asked before a board with others' work goes: { title, words }. */
 export const boardAwayAsk = ({ title, cards: n = 0 }) => ({
   title: `Delete ${quoted(title)}?`,

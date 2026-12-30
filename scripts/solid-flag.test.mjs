@@ -313,7 +313,9 @@ test('what a waiting suggestion says of the real size', () => {
   assert.equal(realSizeSentence({ thickness: 30 }), 'Also sets how thick notes are: 30 units.')
   assert.equal(realSizeSentence({ mmPerUnit: null }), 'Also takes off the real size.')
   for (const none of [null, undefined, {}]) assert.equal(realSizeSentence(none), '')
-  for (const file of ['SuggestionChoice', 'AgentPresenceListener']) assert.match(app(`imports/ui/components/${file}.jsx`), /alsoSets/, file)
+  assert.match(app('imports/ui/components/SuggestionChoice.jsx'), /data-suggestion-also-sets="">\{alsoSets\}</)
+  // (the agent's panel: over all that waits of it, alsoDone; keep-on-phone-render.test.mjs)
+  assert.match(app('imports/ui/components/AgentPresenceListener.jsx'), /data-agent-also-sets="">\{alsoDone\(openAgent\.actions\)\}</)
 })
 
 // ---------- undo of a value that was not there ----------
@@ -402,6 +404,10 @@ test('a held real size keeps what the action held before, is replaced by a later
   const later = await w.s.suggest(agentOf, w.at.slate, { base: w.at.slate, after: w.at.slate, message: 'Bigger', identity, space3d: { mmPerUnit: 1 } })
   assert.equal(later.changedEarlier, true)
   assert.deepEqual((await settingsOf(w, action._id)).settings, [...record, size({ mmPerUnit: 1 })])
+  // a board to be deleted is named beside the size
+  const both = await settingsOf(w, action._id)
+  assert.equal(publicAction({ ...both, items: [...both.items, { id: 'b', kind: 'board', state: 'pending', boardId: 'b2', title: 'Retro', cards: 3 }] }).alsoSets,
+    'Deletes the board “Retro” with its 3 cards. Undo brings it back. Also sets the real size: 1 mm per unit.')
   // a new record that comes with a change to its waiting note alone takes the old one's place, and the size stays
   const redone = [{ kind: 'update_slate', changes: { infographic: { v: 1, title: 'Redone' } } }]
   const seen = withOwnGhosts(w.at.slate, [await settingsOf(w, action._id)])

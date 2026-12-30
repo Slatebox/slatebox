@@ -79,6 +79,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ### Fixed
 
+- **Every board an agent would delete is named.** Where an agent waits to delete several boards, or one
+  board and a change of the real size, its panel now names all of it before you press Keep all.
 - **On a phone you can always reach Keep all and Discard all.** They stood beside the agent's change on the slate, so on a wide slate they
   were off the screen or under the zoom bar. Now one bar at the foot of the slate says whose changes wait and how many, with **Keep all**,
   **Discard all** and **Show me**, which goes to the change. Your view stays where it is when the bar comes, and nothing

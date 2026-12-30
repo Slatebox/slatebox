@@ -96,7 +96,7 @@ export default function KeepBar({ element, actions, decide, show }) {
       <div className="sb-keep-who">
         <Hexagon color={agentColor(agent.colorIndex)} size={18} style={{}} />
         <p><b>{label}</b><span>{changes}</span></p>
-        {button('Show me', 'sb-keep-show', 'show', () => show(agent, element.getBoundingClientRect().bottom - bar.getBoundingClientRect().top))}
+        {agent.seen && button('Show me', 'sb-keep-show', 'show', () => show(agent, element.getBoundingClientRect().bottom - bar.getBoundingClientRect().top))}
       </div>
       {agent.sets && <p className="sb-keep-sets" data-keep-bar-sets="">{agent.sets}</p>}
       <div className="sb-keep-do">

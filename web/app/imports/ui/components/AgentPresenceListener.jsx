@@ -27,7 +27,7 @@ import { clockOffset, onScreenClock } from '../../api/common/agent-clock.mjs'
 import { chromeFootInset } from '../../api/common/corner-dock.mjs'
 import { DOCK_RESIZED } from './CanvasCornerDock'
 import { activityLine, agentsOnRoster, pendingCount, withWaiting, withoutRemoved } from '../../api/common/agent-roster.mjs'
-import { BOARDS_KEPT_OFF, boardsKeptOff } from '../../api/common/board-away.mjs'
+import { alsoDone, BOARDS_KEPT_OFF, boardsKeptOff } from '../../api/common/board-away.mjs'
 import { boardActivity, startOfDay } from '../../api/common/agent-board-moves.mjs'
 import { undoMoves, useAgentBoardMoves } from './presence/AgentBoardMoves'
 import EnterpriseSlot from '../common/EnterpriseSlot'
@@ -439,9 +439,9 @@ export function AgentDetails({ agent, anchorEl = null, onClose, shareId = null }
             {openAgent.waiting > 0 && (
               <Box sx={{ mt: 1.5, display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center' }}>
                 <Typography variant="body2" sx={{ flex: '1 1 140px' }}>{openAgent.waiting} suggestion{openAgent.waiting === 1 ? '' : 's'} on the slate</Typography>
-                {/* What Keep all also does to the slate's real size (publicAction alsoSets): the latest, which is what it ends as. */}
-                {openAgent.actions.some((action) => action.alsoSets) && (
-                  <Typography variant="body2" sx={{ width: '100%', color: 'text.secondary' }} data-agent-also-sets="">{openAgent.actions.filter((action) => action.alsoSets).pop().alsoSets}</Typography>
+                {/* What Keep all also does that the slate doesn't show: boards deleted, the real size it ends with. */}
+                {alsoDone(openAgent.actions) && (
+                  <Typography variant="body2" sx={{ width: '100%', color: 'text.secondary' }} data-agent-also-sets="">{alsoDone(openAgent.actions)}</Typography>
                 )}
                 {canEdit && (
                   <>

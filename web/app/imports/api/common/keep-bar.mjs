@@ -1,13 +1,14 @@
 // The one bar in which an agent's waiting changes are kept or discarded on a phone (KeepBar.jsx): whose turn it is, where
 // the bar stands, and where the canvas looks when the person asks to see the change. No DOM, no engine.
 import { READABLE_ZOOM } from './conversation-preview.mjs'
+import { alsoDone } from './board-away.mjs'
 
 const waits = (action) => (action?.items ?? []).filter((item) => item.state === 'pending' && !item.card)
 
 /**
- * The agent whose changes wait longest: { agentId, label, colorIndex, actions, count, sets, more }, or null when none waits.
+ * The agent whose changes wait longest: { agentId, label, colorIndex, actions, count, sets, seen, more }, or null when none waits.
  * actions: as published, oldest first. A change outside Slatebox (an item's card) has its own Approve on the canvas and is
- * not counted. sets: what Keep all also does to the slate's real size; more: how many other agents wait behind this one.
+ * not counted. sets: what Keep all also does (alsoDone); seen: whether the canvas shows any of it (a board to delete isn't drawn); more: how many other agents wait behind this one.
  */
 export function keepBarAgent(actions) {
   const waiting = (actions ?? []).filter((action) => waits(action).length > 0)
@@ -17,7 +18,7 @@ export function keepBarAgent(actions) {
   return {
     agentId, colorIndex, actions: own, label: String(own.at(-1).label ?? '').trim() || 'An agent',
     count: own.reduce((sum, action) => sum + waits(action).length, 0),
-    sets: own.filter((action) => action.alsoSets).at(-1)?.alsoSets ?? '',
+    sets: alsoDone(own), seen: own.some((action) => waits(action).some((item) => item.kind !== 'board')),
     more: new Set(waiting.map((action) => action.agentId)).size - 1,
   }
 }
