@@ -52,11 +52,13 @@ export default function useBoardAway({ shareId, slate, enabled, current, call, o
   }, [theme, told])
   // A deletion an agent suggested, kept on this page: said, and undone, as this person's own. (Whatever `enabled` says: while the
   // page goes from the first board to the next one it may change none, and the answer to Keep comes in just then.)
+  // The event names the slate by its own id; a page opened by a link has the link's key for its address.
   React.useEffect(() => {
     const kept = ({ detail }) => {
-      if (detail?.shareId !== shareId) return
+      const slateId = detail?.shareId
+      if (!slateId || (slateId !== shareId && slateId !== now.current.slate()?.shareId)) return
       for (const gone of detail.gone) {
-        const step = keptAwayStep(gone, { decide: (input) => Meteor.callAsync('suggestions.decide', { shareId, ...input }), call: (...args) => now.current.call(...args), off: (one) => now.current.off(one), on: (one) => now.current.on(one) })
+        const step = keptAwayStep(gone, { decide: (input) => Meteor.callAsync('suggestions.decide', { shareId: slateId, ...input }), call: (...args) => now.current.call(...args), off: (one) => now.current.off(one), on: (one) => now.current.on(one) })
         told(boardAwaySaid(gone), step)
       }
     }

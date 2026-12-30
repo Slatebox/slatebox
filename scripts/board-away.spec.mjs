@@ -185,6 +185,16 @@ for (const width of [1440, 390]) test(`at ${width}: the answer to a Keep that co
   await expect.poll(() => drawn(page)).toEqual(before)
   await expect(said(page)).toHaveCount(0)
 })
+for (const width of [1440, 390]) test(`at ${width}: whoever opened the slate by its link and keeps the deletion reads it too, and their Undo is of that slate`, async ({ browser }) => {
+  const page = await open(browser, width, '?link=1')
+  await look(page)
+  const before = await drawn(page)
+  await page.evaluate(() => window.page.keepOff('main'))
+  await expect(said(page)).toContainText('Deleted “Sprint 14 retro”.')
+  await page.locator('[data-board-undo]').click()
+  await expect.poll(() => drawn(page)).toEqual(before)
+  expect(await page.evaluate(() => [window.page.decidedOn, ...window.page.decided])).toEqual(['s1', 'undo', 'a1'])
+})
 test('the Delete key with the board in focus, then the canvas’s own Undo and Redo', async ({ browser }) => {
   const page = await open(browser, 1440)
   await look(page)

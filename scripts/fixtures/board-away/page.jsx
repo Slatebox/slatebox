@@ -19,6 +19,8 @@ const asked = new URLSearchParams(window.location.search)
 const others = asked.get('others') === '1', no = asked.get('no')
 // (?place=none: a slate that stored no place for its first board, so the page that opens it has none either)
 const placed = asked.get('place') === 'none' ? null : { x: 5000, y: 5000 }
+// (?link=1: the page was opened by the slate's link, so its address is the link's key and not the slate's own id)
+const address = asked.get('link') === '1' ? 'k9' : 's1'
 const retro = (title, cards) => cards.reduce((model, label, i) => addWorkshopCard(model, model.lanes[i % model.lanes.length].id, { label }), { ...createLaneWorkshop('retro'), title })
 const record = (model) => ({ model: { kind: 'workshop', workshop: model }, revision: 3 })
 let slate = {
@@ -61,7 +63,7 @@ function Page() {
   const boards = [now.ids.includes('main') && first, now.ids.includes('b2') && second].filter(Boolean)
   const current = boards.find((one) => one.focus) ?? boards.find((one) => one.selection) ?? boards[0] ?? null
   const go = ({ boardIds }) => show({ ids: boardIds })
-  const away = useBoardAway({ shareId: 's1', slate: () => canvas, enabled: !now.between, current, call: (method, ...args) => answers[method]('s1', ...args), off: go, on: go })
+  const away = useBoardAway({ shareId: address, slate: () => canvas, enabled: !now.between, current, call: (method, ...args) => answers[method]('s1', ...args), off: go, on: go })
   window.page.boards = () => boards.map(({ boardId, ready, focus }) => ({ boardId, ready, focus: Boolean(focus) }))
   window.page.remove = (id) => { away.remove({ boardId: id }) }
   window.page.focus = (id) => boards.find((one) => (one.boardId ?? 'main') === id).focusBoard()
@@ -91,7 +93,7 @@ window.page = {
    */
   async keepOff(boardId, between = false) {
     const { title } = slateBoards(slate).find((one) => one.id === boardId).model.workshop
-    answers['suggestions.decide'] = async ({ decision, actionId }) => { window.page.decided = [decision, actionId]; put(boardBackSet(slate, boardId, was)); show({ ids: after().boardIds }); return { undone: ['i1'], left: [] } }
+    answers['suggestions.decide'] = async ({ shareId, decision, actionId }) => { window.page.decided = [decision, actionId]; window.page.decidedOn = shareId; put(boardBackSet(slate, boardId, was)); show({ ids: after().boardIds }); return { undone: ['i1'], left: [] } }
     const was = storedBoard(slate, boardId)
     put(boardOffSet(slate, boardId))
     show({ ids: after().boardIds, between })
@@ -113,6 +115,7 @@ window.page = {
 async function start() {
   canvas = await new Slatebox.slate({ id: 's1', name: 'Retros', container: 'slateCanvas', contextToolbar: 'host', viewPort: { allowDrag: true }, showZoom: false, showUndoRedo: true, showbirdsEye: false }, {
     onSelectionFrame: (frame) => show({ frame }) }).init()
+  canvas.shareId = 's1' // (Canvas.jsx names it so, whatever the page's address)
   await canvas.loadJSON(JSON.stringify({ options: { id: 's1', name: 'Retros', containerStyle: canvas.options.containerStyle }, nodes: [] }))
   canvas.v2.noteGone = { boards: new Map(), redraws: () => () => {}, drawn: () => { told += 1 } } // (NoteGone.jsx puts its own here)
   show({})
