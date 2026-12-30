@@ -683,3 +683,17 @@ test('a branch gets an icon for a thing the agent names, none for the shape it i
   const rows = await db.aiContent.find({ nodeId: { $exists: true } }).toArray()
   assert.deepEqual(rows.map((row) => [row.description, row.nouns.length]).sort(), [['Browser', 2], ['Cache', 1], ['Database', 1], ['Title', 1]])
 })
+
+test('a branch that only says the title again is left out, what hangs on it hangs on the title, and nothing is asked twice', async () => {
+  const part = (id, words, parent) => ({ ...N(id, words), parentCategoryIds: [parent] })
+  const web = [part('c1', 'Web Shop', 'main'), part('c2', 'Browser', 'c1'), part('c3', 'Database', 'c1')]
+  for (const [stands, texts, tops] of [['Web Shop Diagram', ['Browser', 'Database'], 2], [undefined, ['Browser', 'Database', 'Web Shop'], 1]]) {
+    const name = `turn ${turns += 1}`
+    ANSWERS[name] = ['stop', split(respond({ categories: web }))]
+    seen.length = 0
+    await db.aiContent.deleteMany({})
+    await ask({ isConversation: { id: 'scribe' }, functions: [RESPOND], function_call: null, mainNodeId: 'title', ...(stands && { stands }) }, name)
+    const rows = await db.aiContent.find({ nodeId: { $exists: true } }).toArray()
+    assert.deepEqual([seen.length, rows.map((row) => row.description).sort(), rows.filter((row) => (row.parentCategoryIds ?? []).includes('title')).length], [1, texts, tops])
+  }
+})

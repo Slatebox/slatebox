@@ -1481,6 +1481,7 @@ method[CONSTANTS.methods.openai.chat] = metered({ feature: 'generation', untilSh
           prompts: fullPrompt,
           // the person's own words, beside what the agent made of them (ai/brief-on-slate.mjs)
           ...(typeof opts.asked === 'string' && { asked: opts.asked.slice(0, 40_000) }),
+          ...(typeof opts.stands === 'string' && { stands: opts.stands.slice(0, 500) }),
           errorCount: 0,
           function_call: opts.function_call,
           mainNodeId: opts.mainNodeId,

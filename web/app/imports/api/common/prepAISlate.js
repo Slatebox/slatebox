@@ -14,6 +14,7 @@ export default async function prepAISlate({
   aiSettings,
   opening, // the short call that led to this drawing: said to the server only, never kept with the slate
   asked, // the person's own words, the same
+  stands, // the title this drawing began with
 }) {
   const prepAISettings = {
     ...aiSettings,
@@ -35,6 +36,7 @@ export default async function prepAISlate({
           shareId: slate.shareId,
           ...(opening && { opening }),
           ...(asked && { asked }),
+          ...(stands && { stands }),
         }
         const getDetails = await Meteor.callAsync(
           CONSTANTS.methods.openai.chat,

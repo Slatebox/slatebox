@@ -482,6 +482,7 @@ export default async function initAIConversation({
       },
       prompt: aiPrompts,
       asked: result.titled?.asked,
+      stands: firstNote?.text,
       isOnCanvas: true,
       opening,
     })

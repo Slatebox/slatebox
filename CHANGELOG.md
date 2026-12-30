@@ -163,6 +163,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **A drawing fits the screen.** One with many notes was a single row, up to ten screens wide. Its branches now stand left and right of the title, with their notes
   beside them.
 - **Steps lead from one to the next.** In a flow, each step hung on the title, side by side. Now each leads to the next, in rows, with its notes under it.
+- **The title stands once, by rule too.** A branch that only said the title again is left out, and what hung on it hangs on the title.
 
 ### Security
 

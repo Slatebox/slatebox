@@ -40,6 +40,7 @@ import {
   withoutPictures,
 } from './generation-response.mjs'
 import { briefNotes, withoutBriefNotes } from './brief-on-slate.mjs'
+import { withoutSecondTitle } from './second-title.mjs'
 import { holdsNote, markChanges, namesThing, PARTLY, picksWordsOrPicture, readLists, shapeOf, wordsNotPictures } from './note-lists.mjs'
 import { outWords } from './abort-words.mjs'
 import { NO_PICTURES_GUEST_WORDS, NO_PICTURES_WORDS, SKIPPED_PICTURE_WORDS, asksForPictures, lastWords, skippedPictureLog, skippedPictureNotes } from './skipped-pictures.mjs'
@@ -578,6 +579,7 @@ async function converse(aiOpts, skynet) {
       if (await onceMore()) return kickoff()
       withoutBriefNotes(parsedResponse, briefs)
     }
+    if (first && !response.abort) withoutSecondTitle(parsedResponse, aiOpts.stands)
     if (first && !response.abort && !drawsSomething(parsedResponse) && !asksBack(parsedResponse)) {
       noDrawing('nothingDrawn', builtAs)
       if (await onceMore()) return kickoff()
