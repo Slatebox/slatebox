@@ -323,7 +323,8 @@ test('nor what a page asks as it opens or follows a version put back: who takes 
   await db.slateOperationRuns.insertOne({ _id: 'r1', slateId: 'quiz', shareId: 'sharequiz', userId: 'owner', revision: 2, createdAt: new Date(), restored: { all: 5000, notes: ['answer'], removed: ['quokka'], settings: [] } })
   await db.slates.updateOne({ _id: 'quiz' }, { $set: { 'options.collabBaseline': marker } })
   try {
-    for (const [who, more] of [['learner', {}], ['learner', { learn: 'drive' }], ['other', {}], ['editor', { learn: 'drive' }]]) {
+    // (an editor takes it by the course's way in only: a quiz that is no step of one stays theirs to edit)
+    for (const [who, more] of [['learner', {}], ['learner', { learn: 'drive' }], ['other', {}], ...(ALONE ? [] : [['editor', { learn: 'drive' }]])]) {
       const [since, stands] = [await open(who, { ...more, putBackSince: 0 }), await open(who, { ...more, standsOn: 0 })]
       assert.equal(since, null, who)
       assert.ok(!says(stands) && !stands.restored, who)
