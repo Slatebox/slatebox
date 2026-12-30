@@ -499,6 +499,21 @@ test("the agent's rows are given room and their lines their sides, in the previe
   assert.equal(noteById(kept, "work").relationships.associations.length, 3, "no line twice");
 });
 
+test("two plates drawn at a real size keep the 10 between them, and so does a drawing with a part in it; the same two as plain notes come apart", async (t) => {
+  const pair = (style = {}) => [noteAt("top", "Top", 600, 400, 400, 80, style), noteAt("low", "Low", 600, 490, 400, 80, style), { kind: "connect_nodes", from: { ids: ["top"] }, to: { ids: ["low"] } }];
+  const real = { kind: "update_slate", changes: { space3d: { mmPerUnit: 0.2, unit: "mm" } } }, solid = { solid: { kind: "add", thickness: 40 } };
+  for (const [what, operations, apart] of [["at a real size", [real, ...pair()], 90], ["parts", pair(solid), 90], ["parts at a real size", [real, ...pair(solid)], 90], ["plain notes", pair(), null]]) {
+    const { world, conversation, principal } = setup(t);
+    const preview = await conversation.preview({ principal, shareId: "demo", board: structuredClone(world.slate("demo")), message: "Draw two plates, the second one right under the first", id: REQ, useAI: true, model: fakeModel(drawnBy(operations)) });
+    await conversation.keep({ principal, writes: preview.writes, execId: preview.execId });
+    for (const [where, nodes] of [["shown", preview.canvas.nodes], ["kept", world.slate("demo").nodes]]) {
+      const [top, low] = ["top", "low"].map((id) => placed(noteById(nodes, id)));
+      if (apart) assert.deepEqual([low.y - top.y, top.width, top.height, low.height], [apart, 400, 80, 80], `${what}, ${where}`);
+      else assert.ok(low.y - top.y >= 136, `${what}, ${where}: ${low.y - top.y}`);
+    }
+  }
+});
+
 test("an architecture's icons go down with their notes, each once", async (t) => {
   const { world, conversation, principal } = setup(t);
   iconCreditStore(world);

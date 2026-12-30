@@ -33,6 +33,7 @@ import { withinAddresses } from '../common/only-addresses.mjs'
 import { addressesTheyGave } from './addresses.mjs'
 import { designHere } from '../../imports/api/common/design/flag.mjs'
 import { airOperations, lookOperations, withLook } from './drawing-air.mjs'
+import { sizeMeant } from '../../imports/api/common/solids/note-options.mjs'
 import { PLAN_OPERATIONS } from '../infographics/land.mjs'
 import { createDesigns, designFrame, designPages, designProblem, designWarning, fitDesignPlan } from './design-draft.mjs'
 import { isCreditNote as isIconCredits } from '../../imports/api/common/vendor-icons/legend.mjs'
@@ -426,7 +427,7 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
   }
 
   // A new drawing's writes in the look of the notes beside it, its rows, lines and words given room (drawing-air.mjs), previewed again as they will be saved; as the
-  // agent drew them where nothing needs it, or when that is refused.
+  // agent drew them where nothing needs it, or when that is refused. A slate with a real size, or with a part on it, stays as drawn: there a place and a width are measurements.
   async function aired({ principal, board, writes }) {
     const plans = writes.filter((write) => write.method === 'slates.applyOperations'), [write] = plans
     if (plans.length !== 1 || !Array.isArray(write.body?.operations) || !write.body.operations.some((op) => op?.kind === 'add_nodes')) return writes
@@ -434,6 +435,8 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
       const before = new Set((board?.nodes || []).map((node) => node.options?.id))
       // (as the save applies it: a role's shape may be larger than what the agent drew)
       const drawn = (operations) => slateAfter(board, [{ ...write, body: { ...write.body, operations } }], write.input.shareId)?.nodes ?? []
+      const after = slateAfter(board, writes, write.input.shareId)
+      if (after?.nodes?.some((node) => sizeMeant(after.options, node.options))) return writes
       const own = write.body.operations, look = lookOperations(drawn(own), before, own), looked = withLook(own, look)
       const { room, words } = airOperations(drawn(looked), before)
       // (a plan holds so many operations: what matters least is left out first)
