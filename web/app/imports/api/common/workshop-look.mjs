@@ -1,4 +1,5 @@
 import { DEFAULT_CARD_LOOK, DEFAULT_NOTE_STYLE, workshopCardLookOf } from 'slateboxjs/workshops/model'
+import { KEPT_NOTE } from './kept-note.mjs'
 
 // How a workshop's lanes are drawn on the app's canvas: the family, size and corners of the
 // note a new slate starts with (createSlate.js), with dark text because lanes keep the
@@ -73,8 +74,8 @@ export function cardsPredateLook(slate) {
   return holdsBoard
 }
 
-// The note a slate's cards follow: its first with words on it (never a comment note or a picture).
-const followed = (nodes) => (nodes ?? []).map(node => node?.options ?? {}).find(o => String(o.text ?? '').trim() && !o.isComment && !o.image)
+// The note a slate's cards follow: its first with words on it (never a comment note, a picture, or what was a card itself).
+const followed = (nodes) => (nodes ?? []).map(node => node?.options ?? {}).find(o => String(o.text ?? '').trim() && !o.isComment && !o.image && !String(o.id ?? '').startsWith(KEPT_NOTE))
 
 // The shadows a card takes from the slate's note it follows.
 const CARD_EFFECTS = ['postItNote', 'dropShadow']

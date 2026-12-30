@@ -144,6 +144,10 @@ test('cards are drawn as the slate’s own notes: the first note with words on i
     borderColor: '#90885f', borderWidth: 2, cornerRadius: 10, effect: 'dropShadow' })
   assert.equal(workshopStyle([]).card.backgroundColor, '#fdeea6')
   assert.equal(workshopStyle([]).plainCards, undefined)
+  // (what was a card, kept as a note when its board was deleted under somebody's writing: the board comes back in its own look)
+  const kept = { options: { ...welcome.options, id: 'kept-card-a1-x7k2m9qz', text: 'Book the room' } }
+  assert.deepEqual(workshopStyle([kept]), workshopStyle([]))
+  assert.deepEqual(workshopStyle([kept, welcome]), workshopStyle([welcome]))
   // A note's shadow comes with its look, on a slate made since the card look only.
   const sticky = [{ options: { text: 'Hi', backgroundColor: '#fdeea6', fontColor: '#1b1f1d', filters: { vect: 'postItNote' } } }]
   assert.equal(workshopCardLook(sticky).effect, 'postItNote')

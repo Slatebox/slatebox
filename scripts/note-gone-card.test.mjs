@@ -70,6 +70,10 @@ async function open(t, { answering = false } = {}) {
 for (const [what, take] of [['the card', () => window.live.update(window.without(['alpha']))], ['its lane', () => window.live.update(window.without(['alpha'], ['now']))], ['the whole board', () => { window.live.destroy(); window.live = null }]]) {
   test(`${what} goes while somebody writes in the card: the words stay in their field, in no save; Keep mine makes a note of them, one step`, need, async (t) => {
     const { page, broke, at, write, field, asked, saved, sent } = await open(t)
+    const look = (id) => page.evaluate((one) => { const o = window.slate.getNode(one).options; return { paper: o.backgroundColor, font: o.fontFamily, size: o.fontSize, edge: [o.borderColor, o.borderWidth], shadow: o.filters?.vect ?? null } }, id)
+    const round = (id) => page.evaluate((one) => document.querySelector(`[data-node-id="${one}"] path`)?.getAttribute('d').match(/[QCA]/gi)?.length ?? 0, id)
+    const card = await look('card-alpha')
+    assert.ok(await round('card-alpha') > 0, 'the card has round corners')
     await write('card-alpha')
     const was = await at('card-alpha')
     await page.evaluate(take)
@@ -86,6 +90,9 @@ for (const [what, take] of [['the card', () => window.live.update(window.without
     await page.waitForTimeout(500)
     const [kept, ...more] = await saved()
     assert.deepEqual([kept?.text, more.length], [`${WORDS} at noon`, 0])
+    const note = await page.evaluate(() => JSON.parse(window.slate.exportJSON()).nodes.map(({ options }) => options.id).find((id) => id.startsWith('kept-')))
+    assert.deepEqual(await look(note), card, 'the note looks as the card did')
+    assert.ok(await round(note) > 0, 'and has its round corners')
     if (spot.past === null) assert.deepEqual([kept.x, kept.y], [spot.x, spot.y], 'no board there any more: at its place')
     else assert.ok(kept.x >= spot.past, `past the board: ${JSON.stringify([kept, spot])}`)
     assert.deepEqual((await sent()).filter(([type]) => type === 'onNodeAdded'), [['onNodeAdded', `${WORDS} at noon`]])

@@ -7,11 +7,13 @@
 // lane's name) comes by neither: its board draws itself anew without it, field and all. There the field goes on in a note of this
 // page's own, at the same place; kept, it is an ordinary note with those words, past the board where the board still stands.
 import { notePos } from 'slateboxjs/operations'
+import { KEPT_NOTE } from '../common/kept-note.mjs'
 import { showing } from './tryOn.mjs'
 
 const ROOM = 'handleRemotePackage', RUN = 'invoke', SEND = 'send'
 const REPLACED = 'onSlateReplaced'
 const FIELD = '.sb-inline-editor'
+const ROUND = /^M [\d.]+ 0 H [\d.]+ Q /
 const idOf = (note) => note?.options?.id ?? note?.id
 const notesIn = (data) => [data?.nodeOptions].flat().filter(Boolean)
 
@@ -122,10 +124,13 @@ export function followGone({ slate, changed = () => {} }) {
   }
   if (removed) notes.remove = function remove(id, ...how) {
     const was = closed?.node?.id === id && !ours && !waits && !stopped ? closed : null
-    const { width, height, backgroundColor, foregroundColor, fontColor, fontSize, shape } = was?.node.options ?? {}
+    const { width, height, backgroundColor, foregroundColor, fontColor, fontSize, fontFamily, borderColor, borderWidth, filters, shape, vectorPath } = was?.node.options ?? {}
     const { x, y } = notePos(was?.node.options ?? {}, 0)
     const look = was && { text: was.draft.since?.text ?? was.node.options.text ?? '', xPos: x, yPos: y, width, height, fontSize,
-      ...(backgroundColor && backgroundColor !== 'transparent' && { backgroundColor }), ...((fontColor || foregroundColor) && { foregroundColor: fontColor || foregroundColor }), ...(typeof shape === 'string' && { shape }) }
+      ...(backgroundColor && backgroundColor !== 'transparent' && { backgroundColor }), ...((fontColor || foregroundColor) && { foregroundColor: fontColor || foregroundColor }), ...(typeof shape === 'string' && { shape }),
+      // (a card's round corners are in its outline only: as a note it has the rounded shape, as a card dragged off its board has)
+      ...(ROUND.test(vectorPath ?? '') && { shape: 'roundedrectangle' }), ...(fontFamily && { fontFamily }), ...(borderColor && { borderColor }),
+      ...(Number.isFinite(borderWidth) && { borderWidth }), ...(filters?.vect && { filters: { vect: filters.vect } }) }
     const answer = removed.call(notes, id, ...how)
     if (was) { closed = null; queueMicrotask(() => goOn(id, look, was.draft, was.copyOnly)) }
     return answer
@@ -133,7 +138,7 @@ export function followGone({ slate, changed = () => {} }) {
   /** The field of a card that is gone goes on in a note only this page has. */
   async function goOn(from, look, draft, copyOnly) {
     if (stopped || waits || notes.one(from) || (engine.isReadOnly?.() && !copyOnly)) return
-    const id = `${from}-${Math.random().toString(36).slice(2, 10)}`
+    const id = `${KEPT_NOTE}${from}-${Math.random().toString(36).slice(2, 10)}`
     waits = { id, from, copyOnly, who: agent, note: { options: { ...look, id }, relationships: { associations: [] } }, lines: [], text: null }
     showing(engine, without, true)
     ours += 1
