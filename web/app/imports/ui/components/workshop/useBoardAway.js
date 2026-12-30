@@ -50,9 +50,9 @@ export default function useBoardAway({ shareId, slate, enabled, current, call, o
     }
     finally { busy.current = false }
   }, [theme, told])
-  // A deletion an agent suggested, kept on this page: said, and undone, as this person's own.
+  // A deletion an agent suggested, kept on this page: said, and undone, as this person's own. (Whatever `enabled` says: while the
+  // page goes from the first board to the next one it may change none, and the answer to Keep comes in just then.)
   React.useEffect(() => {
-    if (!enabled) return undefined
     const kept = ({ detail }) => {
       if (detail?.shareId !== shareId) return
       for (const gone of detail.gone) {
@@ -62,7 +62,7 @@ export default function useBoardAway({ shareId, slate, enabled, current, call, o
     }
     window.addEventListener(BOARDS_KEPT_OFF, kept)
     return () => window.removeEventListener(BOARDS_KEPT_OFF, kept)
-  }, [enabled, shareId, told])
+  }, [shareId, told])
   // The board in focus and nothing chosen on it: Delete is about the board.
   React.useEffect(() => {
     if (!enabled) return undefined

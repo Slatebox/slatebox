@@ -174,6 +174,17 @@ test('a deletion an agent suggested, kept by this person: said, and one Undo of 
   expect(await page.evaluate(() => window.page.decided), 'by that suggestion’s own Undo').toEqual(['undo', 'a1'])
 })
 
+// Two people kept the same deletion at once: the phone's was the one that counted, and its page said nothing.
+for (const width of [1440, 390]) test(`at ${width}: the answer to a Keep that comes while the page goes on to the next board is said too, with its Undo`, async ({ browser }) => {
+  const page = await open(browser, width)
+  await look(page)
+  const before = await drawn(page)
+  await page.evaluate(() => window.page.keepOff('main', true))
+  await expect(said(page)).toContainText('Deleted “Sprint 14 retro”.')
+  await page.locator('[data-board-undo]').click()
+  await expect.poll(() => drawn(page)).toEqual(before)
+  await expect(said(page)).toHaveCount(0)
+})
 test('the Delete key with the board in focus, then the canvas’s own Undo and Redo', async ({ browser }) => {
   const page = await open(browser, 1440)
   await look(page)

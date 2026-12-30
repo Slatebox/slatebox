@@ -61,7 +61,7 @@ function Page() {
   const boards = [now.ids.includes('main') && first, now.ids.includes('b2') && second].filter(Boolean)
   const current = boards.find((one) => one.focus) ?? boards.find((one) => one.selection) ?? boards[0] ?? null
   const go = ({ boardIds }) => show({ ids: boardIds })
-  const away = useBoardAway({ shareId: 's1', slate: () => canvas, enabled: true, current, call: (method, ...args) => answers[method]('s1', ...args), off: go, on: go })
+  const away = useBoardAway({ shareId: 's1', slate: () => canvas, enabled: !now.between, current, call: (method, ...args) => answers[method]('s1', ...args), off: go, on: go })
   window.page.boards = () => boards.map(({ boardId, ready, focus }) => ({ boardId, ready, focus: Boolean(focus) }))
   window.page.remove = (id) => { away.remove({ boardId: id }) }
   window.page.focus = (id) => boards.find((one) => (one.boardId ?? 'main') === id).focusBoard()
@@ -85,14 +85,19 @@ window.page = {
   },
   told: () => told,
   view: () => { const { x, y, width, height } = canvas.v2.canvas.viewbox(); return [x, y, width, height].map(Math.round) },
-  /** Somebody presses Keep on an agent's suggestion to delete a board: the server takes it off, and the page hears who asked for it. */
-  keepOff(boardId) {
+  /**
+   * Somebody presses Keep on an agent's suggestion to delete a board: the server takes it off, and the page hears who asked for it.
+   * between: the answer comes while the page has no board it may change yet, as it goes from the one that went to the next.
+   */
+  async keepOff(boardId, between = false) {
     const { title } = slateBoards(slate).find((one) => one.id === boardId).model.workshop
     answers['suggestions.decide'] = async ({ decision, actionId }) => { window.page.decided = [decision, actionId]; put(boardBackSet(slate, boardId, was)); show({ ids: after().boardIds }); return { undone: ['i1'], left: [] } }
     const was = storedBoard(slate, boardId)
     put(boardOffSet(slate, boardId))
-    show({ ids: after().boardIds })
+    show({ ids: after().boardIds, between })
+    if (between) await new Promise((done) => setTimeout(done, 200))
     window.dispatchEvent(new CustomEvent(BOARDS_KEPT_OFF, { detail: { shareId: 's1', gone: [{ actionId: 'a1', boardId, title }] } }))
+    show({ between: false })
   },
   ready: () => Boolean(canvas) && drawn('main') > 3 && drawn('b2') > 3,
   drawn: () => ({ main: drawn('main'), b2: drawn('b2') }),
