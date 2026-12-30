@@ -37,7 +37,7 @@ test('a preview that went away is forgotten; the caption alone names no kept not
 
 test('the page takes the preview down right before it draws its own run, and a preview taken down stays down', () => {
   const listener = readFileSync(new URL('../web/app/imports/ui/components/SlateOperationListener.jsx', import.meta.url), 'utf8')
-  assert.match(listener, /if \(own\) takeDownPreviewsOf\(slate\.v2 \?\? slate, runPlan\(run\)\)\s*\n(?:\s*\/\/[^\n]*\n)*\s*if \(run\.putBack\) drawing = drawPutBack\([^\n]*\n\s*else drawing = bubble \? drawBubble\(slate, bubble\) : executeSlateOperations\(/)
+  assert.match(listener, /if \(own\) takeDownPreviewsOf\(slate\.v2 \?\? slate, runPlan\(run\)\)\s*\n(?:\s*\/\/[^\n]*\n)*\s*if \(putBack\) drawing = drawPutBack\([^\n]*\n\s*else drawing = bubble \? drawBubble\(slate, bubble\) : executeSlateOperations\(/)
   const preview = readFileSync(new URL('../web/app/imports/ui/components/useConversationPreview.js', import.meta.url), 'utf8')
   assert.match(preview, /const forget = showingPreview\(engine, \[\.\.\.wanted\], takeDown\)/)
   assert.match(preview, /onNotesReplaced\(\) \{ if \(gone\) return;/)
