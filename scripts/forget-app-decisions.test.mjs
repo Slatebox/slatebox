@@ -98,6 +98,7 @@ const USES = {
   'web/app/server/slate-invite-api.mjs': 'slateOperationRuns',
   'web/app/server/slate-versions/core.mjs': 'slateOperationRuns',
   'web/app/server/teams/named-team.mjs': 'asks whether there is one',
+  'web/app/server/teams/working-on-meteor.js': 'asks whether the page itself calls, or a token made in a team',
   'web/app/server/workshop-operation-api.mjs': 'slateOperationRuns, slateEvents',
 }
 const HANDS_ON = /\b(principal\??\.tokenId|madeThrough\(|connectionOf\(principal)|\btokenId: token\._id/

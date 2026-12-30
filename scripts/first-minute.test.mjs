@@ -403,5 +403,6 @@ test('what was made beside a board is said in a sentence or two: a few short not
   assert.equal(besideReply({ labels: ['Sun over a hill'], drawing: {} }), 'Added a drawing · Sun over a hill')
   assert.equal(besideReply({ labels: ['Start', 'End'], mode: 'play' }), 'Added a playable route · Start, End')
   const pane = readFileSync(new URL('../web/app/imports/ui/components/workshop/WorkshopConversation.jsx', import.meta.url), 'utf8')
-  assert.equal(pane.match(/const said = besideReply\((?:made|drawing)\b/g).length, 2)
+  // (an infographic, new or laid out again, is said in keptReply's words)
+  assert.equal(pane.match(/const said = (?:made\.counts \? keptReply\(made\) : besideReply\(made\b|drawing\.relaid \? keptReply\(drawing\) : besideReply\(drawing\b)/g).length, 2)
 })

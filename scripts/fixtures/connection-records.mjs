@@ -64,7 +64,7 @@ export const HOLDS_NONE = Object.freeze(`
   linearAccounts linearDeliveries liveLedger liveListening liveNotes liveReceipts liveRoster liveSeats liveSessions
   liveTickets liveTranscripts liveUsage liveZoomCodes liveZoomEvents liveZoomLinks liveZoomStreams loginLinks
   ltiClasses ltiGradeLinks ltiLaunches ltiNonces ltiPlatforms ltiRegistrationLinks ltiTickets ltiToolKeys mcpClients
-  mcpConnections mcpCredentials mcpOutsideActions mcpSignins messages meterEvents meterTotals microsoftAccounts
+  mcpConnections mcpCredentials mcpOutsideActions mcpSignins messages meterEvents meterHolds meterTotals microsoftAccounts
   miroAccounts nativePresentationStates nounProjectResults nounProjectResultsMetaData oauthClients oauthDeviceCounters
   oauthDeviceGrants oauthIntegrations orgPreferences organizationSettings organizations outboundMail outboundMailEvents outboundMailViews passkeyChallenges passkeys
   permissions personalIdeas personBlocks personalSettings personalTiles personalizedTips placeHidden placeResumes pricingTiers projectAccess projectArrivals
