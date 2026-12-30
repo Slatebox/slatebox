@@ -80,7 +80,7 @@ test('a board still being drawn on a phone never says "view mode"; it says it is
   // true for whoever waits on it: the owner, a teammate, a viewer from a shared link
   assert.equal(BOARD_SETTLING_LINE, 'Drawing the board…')
   const canvas = app('imports/ui/pages/Canvas.jsx')
-  assert.match(canvas, /const boardSettling = Boolean\(workshopSlate && !workshop\.ready && !workshop\.failure && !lostWorkshop\)/)
+  assert.match(canvas, /const boardSettling = Boolean\(workshopSlate && !lead\.ready && !lead\.failure && !lostWorkshop\)/)
   assert.match(canvas, /phoneBannerSlate\(\{ phone: onPhone, [^\n]*settling: boardSettling \}\)/)
   assert.match(canvas, /\{boardSettling && !asEmbed && <SlateLoading fill=\{false\} label=\{BOARD_SETTLING_LINE\} \/>\}/)
 })
