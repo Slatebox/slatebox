@@ -41,7 +41,7 @@ const { Awareness } = appRequire('y-protocols/awareness')
 const engine = await import(appRequire.resolve('slateboxjs'))
 const Collab = engine.Collab ?? engine.default?.Collab
 const { memoryBackend, offlineSlates } = await import('../web/app/imports/api/common/offline-slates.mjs')
-const { saveBaseOf, savePatch } = await import('../web/app/imports/api/common/slate-save-patch.mjs')
+const { foldIntoBase, saveBaseOf, savePatch } = await import('../web/app/imports/api/common/slate-save-patch.mjs')
 const { leftToThem } = await import('../web/app/imports/api/common/own-words.mjs')
 
 mock.timers.enable({ apis: ['setInterval', 'setTimeout', 'Date'], now: 1.8e12 })
@@ -241,7 +241,9 @@ function storedSlate(doc, seen = true) {
   }
   // (by a person in the Versions panel: versions.putBack)
   const putBackBy = (userId, nodes, { restoreId, differs }) => versions(nodes).restore({ kind: 'person', userId }, clone(board), { versionId: 'v', restoreId, differs, canEdit: true, whole: true })
-  return { board, runs, open, putBackBy, restore: (nodes) => versions(nodes).restore({ kind: 'agent', userId: board.userId, tokenId: 't' }, clone(board), { versionId: 'v' }), save: (user, request) => saveNativeSlate(deps, user, request) }
+  // (an agent's edit, or its undo: stored at once, and told to the pages as a run. It says nothing of the room)
+  const edit = (id, text) => saveCore.save({ slateId: board._id, actor: { kind: 'agent', userId: board.userId }, source: 'agent', build: async (current) => ({ set: { nodes: clone(current.nodes).map((one) => (one.options.id === id ? { ...one, options: { ...one.options, text } } : one)) } }) })
+  return { board, runs, open, putBackBy, edit, restore: (nodes) => versions(nodes).restore({ kind: 'agent', userId: board.userId, tokenId: 't' }, clone(board), { versionId: 'v' }), save: (user, request) => saveNativeSlate(deps, user, request) }
 }
 const { log } = console
 /**
@@ -909,7 +911,7 @@ async function pressed(t, { heard = 150, benHears = heard, people = ['ana', 'ben
     t.after(whenBehind(one, () => one.tell()))
     t.after(setAsideWhenOvertaken(one))
     t.after(() => one.collab.destroy())
-    one.save = () => by(name, () => saveSlateLite({ slate: one, hasLocalEdit: true, routeKey: 'press' }))
+    one.save = () => by(name.replace(/\d$/, ''), () => saveSlateLite({ slate: one, hasLocalEdit: true, routeKey: 'press' }))
     pages[name] = one
     return one
   }
@@ -946,6 +948,83 @@ run('a person puts a version back while a teammate writes: both pages, the store
   assert.deepEqual([...shown(), texts(srv.board.nodes)], thrice(['a then', 'b now', 'c now']))
   assert.deepEqual([ana.kept, ben.kept], [['a: a, hers'], []], 'hers is offered to her, nothing to him')
   assert.deepEqual([ana.steps ?? 0, ben.steps, standsOn(ana), standsOn(ben)], [0, 1, all, all], 'one step, and his')
+})
+
+// What an agent did comes to a page from the server, not from the room (SlateOperationListener.jsx, slateboxjs Collab.ts invoke): with
+// no time of the room's and nobody's number. A version put back after it replaced it, however long ago the room was last heard of.
+const drawEdit = async (one, id, text, { revision }) => {
+  const pkg = { type: 'onNodeTextChanged', data: { id, text } }
+  await one.othersChange(() => one.invoker[pkg.type]({ ...pkg }))
+  drewChange(one, pkg, false)
+  foldIntoBase(one.saveBase, exportForSave(one).nodes.filter((each) => each.options.id === id), [])
+  Object.assign(one, { readRevision: revision }).saveBase.revision = revision
+}
+for (const people of [['ana', 'ben'], ['ana', 'ben', 'ana2']]) for (const [how, steps] of Object.entries({
+  'an agent restored, undid that and restores again': ['restore', 'undo', 'restore'],
+  'an agent restored and a person took that back, and the agent restores again': ['restore', 'his undo', 'restore'],
+  'an agent wrote over her words, then the version': ['edit', 'restore'],
+  'an agent wrote over her words, then a person puts the version back': ['edit', 'press'],
+})) for (const wait of [0, 20000]) run(`${how} (${wait / 1000} s after, ${people.length} pages): the version stands, and she is told so`, { timeout: 60_000 }, async (t) => {
+  const { srv, ana, ben, press, texts, pages } = await pressed(t, { people })
+  const all = Object.values(pages)
+  const each = async (work) => { for (const one of all) await work(one) } // eslint-disable-line no-await-in-loop
+  say(ana, 'onNodeTextChanged', { id: 'a', text: 'a, hers' })
+  await pass(200); await ana.save(); await pass(3000)
+  const everywhere = (text, when) => assert.deepEqual([...all.map((one) => one.text('a')), srv.board.nodes[0].options.text], [...all, 0].map(() => text), when)
+  everywhere('a, hers', 'her words')
+  let last = 'a, hers'
+  for (const [i, step] of steps.entries()) {
+    if (i === steps.length - 1) { await pass(wait); all.forEach((one) => { one.kept.length = 0 }) } // eslint-disable-line no-await-in-loop
+    if (step === 'restore') { await srv.restore(then); const at = srv.runs.at(-1); await pass(40); all.forEach((one) => one.tell(at)); last = 'a then' } // eslint-disable-line no-await-in-loop
+    if (step === 'press') { const done = press(then); if (pages.ana2) setTimeout(() => pages.ana2.tell(srv.runs.at(-1)), 200); await pass(1000); await done; last = 'a then' } // eslint-disable-line no-await-in-loop
+    if (step === 'undo' || step === 'edit') { last = step === 'undo' ? 'a, hers' : 'a, the agent\'s'; const saved = await srv.edit('a', last); await each((one) => drawEdit(one, 'a', last, saved)) } // eslint-disable-line no-await-in-loop
+    if (step === 'his undo') { await undoes(ben, words('a', 'a, hers')); await pass(200); await ben.save(); last = 'a, hers' } // eslint-disable-line no-await-in-loop
+    await pass(3000) // eslint-disable-line no-await-in-loop
+    if (i < steps.length - 1) everywhere(last, step) // eslint-disable-line no-await-in-loop
+  }
+  await each((one) => one.save()); await pass(3000)
+  everywhere('a then', 'the version stands')
+  assert.deepEqual(texts(srv.board.nodes), ['a then', 'b now', 'c now'])
+  // (what his own undo brought back is his change too)
+  if (!steps.includes('his undo')) assert.deepEqual(ben.kept, [], 'nothing of anybody else is offered to him')
+  assert.ok(ana.kept.every((one) => one === 'a: a, hers'), `she is offered only her own words: ${ana.kept}`)
+  // what she writes from here on is hers, on the version; and so is an agent's next edit
+  say(ana, 'onNodeTextChanged', { id: 'b', text: 'b, after' })
+  await pass(200); await ana.save()
+  const saved = await srv.edit('a', 'a, the agent after'); await each((one) => drawEdit(one, 'a', 'a, the agent after', saved))
+  await each((one) => one.save()); await pass(3000)
+  everywhere('a, the agent after', 'an edit made after it stays')
+  assert.deepEqual([...all.map((one) => one.text('b')), srv.board.nodes[1].options.text], [...all, 0].map(() => 'b, after'))
+})
+
+for (const late of [0, 300, 900, 2500]) for (const types of [null, 20, 200, 600]) run(`an agent's edit, then a version her page hears of ${late} ms after his${types === null ? '' : `; she types ${types} ms after it was put back`}`, { timeout: 60_000 }, async (t) => {
+  const { srv, ana, ben } = await pressed(t)
+  say(ana, 'onNodeTextChanged', { id: 'a', text: 'a, hers' })
+  await pass(200); await ana.save(); await pass(3000)
+  const saved = await srv.edit('a', 'a, the agent\'s')
+  for (const one of [ana, ben]) await drawEdit(one, 'a', 'a, the agent\'s', saved) // eslint-disable-line no-await-in-loop
+  await pass(5000)
+  await srv.restore(then)
+  const at = srv.runs.at(-1)
+  setTimeout(() => ben.tell(at), 40); setTimeout(() => ana.tell(at), 40 + late)
+  if (types !== null) setTimeout(() => { say(ana, 'onNodeTextChanged', { id: 'b', text: 'b, after' }); setTimeout(() => ana.save(), 500) }, types)
+  await pass(6000); await ben.save(); await ana.save(); await pass(3000)
+  const b = types === null ? 'b now' : 'b, after'
+  assert.deepEqual([ana, ben].map((one) => [one.text('a'), one.text('b')]).concat([srv.board.nodes.slice(0, 2).map((one) => one.options.text)]), thrice(['a then', b]))
+  assert.ok([...ana.kept, ...ben.kept].every((one) => one === 'a: a, hers'), 'nobody is offered the agent\'s words as their own')
+})
+for (const types of [100, 400, 1500]) run(`an agent's edit, then a version, and she writes in that very note ${types} ms after it was put back: her words stand on it`, { timeout: 60_000 }, async (t) => {
+  const { srv, ana, ben } = await pressed(t)
+  const saved = await srv.edit('a', 'a, the agent\'s')
+  for (const one of [ana, ben]) await drawEdit(one, 'a', 'a, the agent\'s', saved) // eslint-disable-line no-await-in-loop
+  await pass(5000)
+  await srv.restore(then)
+  const at = srv.runs.at(-1)
+  for (const one of [ana, ben]) setTimeout(() => one.tell(at), 40)
+  setTimeout(() => { say(ana, 'onNodeTextChanged', { id: 'a', text: 'a, hers after' }); setTimeout(() => ana.save(), 500) }, types)
+  await pass(6000); await ben.save(); await ana.save(); await pass(3000)
+  assert.deepEqual([ana.text('a'), ben.text('a'), srv.board.nodes[0].options.text], thrice('a, hers after'))
+  assert.deepEqual([ana.kept, ben.kept], [[], []])
 })
 
 run('CASE 5: what is written right after a person put a version back stays, whoever saves next', async (t) => {

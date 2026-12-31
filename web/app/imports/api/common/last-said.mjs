@@ -14,6 +14,12 @@ export const newer = (one, than) => {
 }
 /** Whether that stamp is of something taken back. */
 export const takenBack = (stamp) => !Number.isInteger(stamp[0])
+/**
+ * Whether it is of a change that came from the server, not from the room: an agent's edit, or its undo (heard-changes.mjs gives it the
+ * page's own time and nobody's number). It was stored before any page heard of it, so a version read since then has it or has replaced
+ * it. Its time says nothing beside a version's mark, which only knows how far the room had gone: agents say nothing there.
+ */
+export const fromServer = (stamp) => stamp[1] === 0
 const latest = (one, other) => (newer(one, other) ? one : other ?? null)
 
 /** What a message says of stamps (`at`): note(id, path), there(id): that it is there or gone, setting(key). null: nothing. */
@@ -108,6 +114,7 @@ export function followStamps() {
       const over = (map, key, id = null) => {
         const { stamp, count: when, away } = map[key]
         const mark = of(id, key)
+        if (fromServer(stamp) && when <= begun) { delete map[key]; return }
         if (when > (stamp[1] === own && !takenBack(stamp) ? count : begun) || (standsOver(stamp, mark) && (stamp[1] !== own || takenBack(stamp)))) return
         const later = away || saidSince(stamp, mark)
         // (without names nobody knows whether this version changed it: it is as it was read, and those who know say so)

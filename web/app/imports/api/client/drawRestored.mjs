@@ -3,7 +3,7 @@
 // or not, was made without knowing of the restore: it is not drawn over the version, it is offered to them (`offer`). Their other
 // changes stay, and so does a note they are writing in: what they finish there is made after the restore.
 import { applySavePatch, foldIntoBase, propertiesOf, readPath, saveBaseOf, standsOn, writePath } from '../common/slate-save-patch.mjs'
-import { EVERYTHING, stampsOf, standsOver, takenBack } from '../common/last-said.mjs'
+import { EVERYTHING, fromServer, stampsOf, standsOver, takenBack } from '../common/last-said.mjs'
 import { replacedOf, withRestored } from '../common/restored-notes.mjs'
 import { drewOwnVersion } from './ownRuns.mjs'
 import { inTurn } from './replaceSlate.mjs'
@@ -240,12 +240,13 @@ async function takeIn(slate, { missing, stored, reopen, exported, stopped }) {
  * What was changed on the version already, and goes on top of it as it is read: by its person since (`had.later`), and by a
  * teammate since the restore that changed it last (`last`: restoredTogether), for its save may still be on its way. (A teammate
  * who had not heard of the version by then takes theirs back as soon as they do, see settled. A stamp between two is such a
- * taking back, last-said.mjs: it stays too, for somebody's save may have stored what was taken back.) `teammates`: only what one
+ * taking back, last-said.mjs: it stays too, for somebody's save may have stored what was taken back.) An agent's edit is no such change:
+ * the slate was read with it, or with what replaced it. `teammates`: only what one
  * of them has changed since, for what was taken back is as the version has it.
  */
 function changedOn({ later, by, page }, marker, last, teammates = false) {
   const [mine, has] = [teammates ? null : later?.(), stampsOf(by?.())]
-  const theirs = (stamp, mark) => Boolean(stamp) && stamp[1] !== page && standsOver(stamp, mark ?? marker) && !(teammates && takenBack(stamp))
+  const theirs = (stamp, mark) => Boolean(stamp) && stamp[1] !== page && !fromServer(stamp) && standsOver(stamp, mark ?? marker) && !(teammates && takenBack(stamp))
   const note = (id, path) => Boolean(mine?.note(id, path)) || theirs(path ? has.note(id, path) : has.there(id), last?.notes[id])
   return { note, any: (id) => Boolean(mine?.any(id)) || theirs(has.there(id), last?.notes[id]), setting: (key) => Boolean(mine?.setting(key)) || theirs(has.setting(key), last?.settings[key]) }
 }

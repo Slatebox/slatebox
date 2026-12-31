@@ -218,6 +218,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - A first request no longer ends on an empty slate when the kind of drawing planned for it can't be made. "Compare three apartments: rent, size, commute" now becomes a table to fill in.
 - "How our setup works: users, server, database" is drawn as a diagram with its parts joined, not as a board with the parts as tasks.
 - Browsers, servers, databases, queues and other technical parts get their own shapes and icons in every technical drawing, in English, German and Spanish.
+- An earlier version you restore stays as it was saved. A note an agent had changed before that could go back to the agent's words a moment later.
 
 #### Security
 
