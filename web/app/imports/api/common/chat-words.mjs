@@ -95,6 +95,14 @@ const DREW = {
   pt: (n, links) => `${n} ${n === 1 ? 'nota desenhada' : 'notas desenhadas'}${links ? `, com ${links} ${links === 1 ? 'conexão' : 'conexões'}` : ''}`,
 }
 
+// the same beside a board, where the notes are in another language: beside which board, and what the person can do next
+const BESIDE = {
+  de: { near: (board) => `Neben deinem Board „${board}“.`, next: 'Sag mir, was ich ändern soll, oder verschiebe sie selbst.' },
+  es: { near: (board) => `Junto a tu tablero “${board}”.`, next: 'Dime qué cambiar o muévelas tú.' },
+  fr: { near: (board) => `À côté de votre tableau « ${board} ».`, next: 'Dites-moi ce qu’il faut changer, ou déplacez-les vous-même.' },
+  pt: { near: (board) => `Ao lado do seu quadro “${board}”.`, next: 'Diga o que mudar ou mova você mesmo.' },
+}
+
 // A note's words as its name: its first line, and no more of that than a line of the talk holds, cut between words.
 const NAME_MAX = 60
 function noteName(text) {
@@ -127,6 +135,9 @@ function drawingReply(draft, labels) {
  */
 export function besideReply(draft, { board = '' } = {}) {
   const names = (draft.labels ?? []).map(noteName).filter(Boolean), count = draft.stands ?? ((draft.labels ?? []).length || (draft.canvas?.nodes?.length ?? 0))
+  const language = draft.drawing || draft.mode === 'play' || !names.length ? 'en' : replyLanguage([draft.tell, ...(draft.labels ?? [])].join(' ')), own = BESIDE[language]
+  // (it ends as what the agent says of its own drawing does: by that the talk knows it is done, talk-sent.mjs isDone)
+  if (own) return [`${DREW[language](count, 0)} · ${stop(names.slice(0, count > LISTED ? 1 : LISTED).join(', '))}`, board && own.near(noteName(board)), count > LISTED && own.next, ON_THE_SLATE[language]].filter(Boolean).join(' ')
   const what = draft.drawing ? (draft.drawing.change ? 'Changed the drawing' : 'Added a drawing') : draft.mode === 'play' ? 'Added a playable route' : count === 1 ? 'Added a note' : count ? `Added ${count} notes` : 'It is on your slate'
   const near = board ? `It stands beside your board “${noteName(board)}”.` : ''
   if (!names.length) return [stop(what), near].filter(Boolean).join(' ')

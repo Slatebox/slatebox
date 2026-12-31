@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs'
 import { catalog } from 'slateboxjs/catalog'
 import { searchEntries, inGroup } from '../web/app/imports/api/common/library.mjs'
 import { besideReply, keptReply, asSentence, listWords } from '../web/app/imports/api/common/chat-words.mjs'
+import { isDone } from '../web/app/imports/api/common/talk-sent.mjs'
 import { presetNoteStyle, dockNoteStyle, STICKY_NOTE } from '../web/app/imports/ui/common/noteStyle.mjs'
 import { addNoteAt, addNoteInView } from '../web/app/imports/ui/common/newNote.mjs'
 import { DEFAULT_NOTE } from '../web/app/imports/ui/common/canvasTheme.mjs'
@@ -387,6 +388,16 @@ test('#6 a calm loading moment: the tile mark, centred, still for reduced motion
   assert.match(loading, /prefers-reduced-motion/)
   assert.match(ui('pages/GetStarted.jsx'), /<SlateLoading/)
   assert.doesNotMatch(ui('pages/GetStarted.jsx'), /<Typography role="status">Opening your slate…<\/Typography>/)
+})
+
+test('what was made beside a board is said in the language of its notes, and the talk knows it is done', () => {
+  const french = ["Plan d'ouverture d'un nouveau centre", 'Autorisations et démarches', "Aménagement et équipement pour l'accueil", "Recrutement et formation de l'équipe", 'Communication et inscription des premiers usagers', 'Ouverture', 'Retour sur les premières semaines avec vous']
+  const german = ['Umzug von Jira zu Linear', 'Anforderungen und Admin-Rechte für die Teams klären', 'Pilot-Team wählen', 'Daten und Anhänge mit dem Pilot-Team testen', 'Team schulen', 'Jira nach dem Go-Live auslaufen lassen']
+  const fr = besideReply({ labels: french, links: 6 }, { board: 'Suivi des tâches' }), de = besideReply({ labels: german }, { board: 'Aufgaben' })
+  assert.equal(fr, "7 notes dessinées · Plan d'ouverture d'un nouveau centre. À côté de votre tableau « Suivi des tâches ». Dites-moi ce qu’il faut changer, ou déplacez-les vous-même. C’est sur votre slate.")
+  assert.equal(de, '6 Notizen gezeichnet · Umzug von Jira zu Linear. Neben deinem Board „Aufgaben“. Sag mir, was ich ändern soll, oder verschiebe sie selbst. Es steht jetzt auf deinem Slate.')
+  assert.equal(besideReply({ labels: ['Die Rollen für das Team', 'Der Ablauf'] }), '2 Notizen gezeichnet · Die Rollen für das Team, Der Ablauf. Es steht jetzt auf deinem Slate.')
+  for (const reply of [fr, de]) assert.equal(isDone({ reply }), true, reply)
 })
 
 test('what was made beside a board is said in a sentence or two: a few short notes by name, more of them counted, never cut inside a word', () => {
