@@ -255,7 +255,7 @@ import { loadOnce, whenIdle } from '../common/later-parts.mjs'
 const loadPresence = loadOnce(() => slicedImport(module, '../components/presence/CanvasPresence', () => import('../components/presence/CanvasPresence')))
 const loadComments = loadOnce(() => import('../components/CommentDrawer'))
 import CanvasCornerDock from '../components/CanvasCornerDock'
-import { hasAskDraft, keepAskDraft } from '../../api/client/ask-draft.mjs'
+import { hasAskDraft, keepLinkWords } from '../../api/client/ask-draft.mjs'
 import { wordsOfLink } from '../../api/common/arriving-words.mjs'
 import { nextWords } from './shellHandover.mjs'
 import { askWasClosed, noteAsk } from '../../api/client/ask-closed.mjs'
@@ -444,7 +444,7 @@ export default function Canvas() {
   // whether somebody signed out may answer this slate's quiz as a guest (slates.open)
   const [guestAnswers, setGuestAnswers] = React.useState(false)
   // Words in the address (?prompt=) stand in Ask Slatebox's field and wait for the press.
-  // { id } of the slate whose field has them. The press takes them out of the address, so a reload before it brings them back, and one after it does not.
+  // { id } of the slate whose field has them. The press takes them out of the address, and so does emptying the field: a reload before that brings them back, and one after it does not.
   const [linkFilled, setLinkFilled] = React.useState(null)
   const linkRead = React.useRef(null) // (once for each slate opened: a slate loaded again on this page never fills it a second time)
   const linkSent = React.useCallback(() => {
@@ -1581,7 +1581,7 @@ export default function Canvas() {
     // (and the words of a link, never in place of what somebody wrote here before they signed in)
     const said = asEmbed || linkRead.current === id ? '' : wordsOfLink(searchParamsRef.current)
     linkRead.current = id
-    if (said && !hasAskDraft(id)) { keepAskDraft(id, said); setLinkFilled({ id }) }
+    if (said && !hasAskDraft(id)) { keepLinkWords(id, said); setLinkFilled({ id }) }
     if (hasAskDraft(id) || nextWords()) setNativeChatOpen(true)
     setCreativeKind(slate.current.creativeKind || null)
 

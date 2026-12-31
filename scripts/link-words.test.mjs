@@ -26,20 +26,21 @@ const { ConversationComposer } = await import('../web/app/imports/ui/components/
 const { readFileSync } = await import('node:fs')
 const { wordsOfLink } = await import('../web/app/imports/api/common/arriving-words.mjs')
 const { linkedWords } = await import('../web/app/imports/api/common/first-slate-route.mjs')
-const { hasAskDraft, keepAskDraft, takeAskDraft } = await import('../web/app/imports/api/client/ask-draft.mjs')
+const { askDraft, dropAskDraft, hasAskDraft, keepAskDraft, keepLinkWords } = await import('../web/app/imports/api/client/ask-draft.mjs')
+const { useAskDraft } = await import('../web/app/imports/ui/common/useAskDraft.mjs')
 const h = React.createElement, read = (path) => readFileSync(new URL(`../web/app/imports/${path}`, import.meta.url), 'utf8')
 
 /** Ask Slatebox's box on a slate somebody came to with these words. */
-async function arrive(words, most) {
+async function arrive(words, most, { late = null, keep = keepLinkWords } = {}) {
   const did = [], host = document.body.appendChild(document.createElement('div')), root = createRoot(host)
   function Chat() {
-    const [text, setText] = React.useState(() => takeAskDraft('s1')), [came, setCame] = React.useState(true), inputRef = React.useRef(null)
+    const [text, setText] = useAskDraft('s1'), [came, setCame] = React.useState(true), inputRef = React.useRef(null)
     return h(ConversationComposer, { shareId: 's1', inputRef, value: text, onChange: setText, canSubmit: true, maxLength: most,
       arrived: came ? () => { did.push('address cleared'); setCame(false) } : null, onSubmit: () => { if (!text.trim()) return; did.push(text); setText('') } }) // (as both conversations: an empty field is no message)
   }
-  keepAskDraft('s1', words)
+  keep('s1', words)
   assert.equal(hasAskDraft('s1'), true, 'Ask Slatebox opens with them')
-  await act(async () => { root.render(h(Chat)) })
+  await act(async () => { root.render(late ? h(React.Suspense, { fallback: 'Opening' }, h(Chat), h(late)) : h(Chat)) })
   for (let i = 0; i < 100 && document.activeElement === document.body; i += 1) await act(async () => { await new Promise((done) => setTimeout(done, 20)) })
   const field = host.querySelector('textarea:not([aria-hidden="true"])')
   const enter = () => act(async () => { field.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })) })
@@ -57,6 +58,44 @@ test('they stand in the field, in focus, from their beginning, and Enter sends t
   await page.enter()
   assert.equal(page.did.length, 2, 'an empty field sends nothing')
   await page.done()
+})
+
+for (const [road, keep] of [['a link’s', keepLinkWords], ['those typed before signing in', keepAskDraft]]) test(`a first drawing that is thrown away takes no words with it: ${road}`, async () => {
+  // (a part beside the field is still on its way: React throws the drawing away, field and all, and draws again when it is there)
+  let there = false
+  const coming = new Promise((done) => setTimeout(() => { there = true; done() }, 60))
+  const page = await arrive('A map of our coffee suppliers', undefined, { keep, late: () => { if (!there) throw coming; return null } })
+  assert.equal(page.field.value, 'A map of our coffee suppliers')
+  assert.equal(hasAskDraft('s1'), false, 'and they are kept no longer than that')
+  await page.done()
+  for (const file of ['ui/components/NativeCanvasConversation.jsx', 'ui/components/workshop/WorkshopConversation.jsx']) assert.match(read(file), /= ?useAskDraft\(shareId\)/, file)
+})
+
+test('words that were sent or cleared do not come back, on another slate or in another tab neither', async () => {
+  const local = globalThis.localStorage
+  const page = await arrive('A timeline of tea')
+  assert.equal(local.getItem('slatebox:ask-draft'), null, 'a link’s words are not in what other tabs read')
+  await page.enter(); await page.done()
+  assert.deepEqual([askDraft('s1'), askDraft('s2')], ['', ''])
+  // emptied by hand: the address lets go of them, as after the press
+  const other = await arrive('A map of our suppliers')
+  await act(async () => { Object.getOwnPropertyDescriptor(win.HTMLTextAreaElement.prototype, 'value').set.call(other.field, ''); other.field.dispatchEvent(new win.Event('input', { bubbles: true })) })
+  assert.deepEqual([other.did, other.field.value, askDraft('s1')], [['address cleared'], '', ''])
+  await other.done()
+  // a link's words wait for their slate only, and typed ones go before them
+  keepLinkWords('s1', 'from the link'); assert.equal(askDraft('s2'), ''); keepAskDraft('s1', 'typed here'); assert.equal(askDraft('s1'), 'typed here')
+  dropAskDraft('s1', 'typed here'); dropAskDraft('s1', 'from the link'); assert.equal(hasAskDraft('s1'), false)
+})
+
+test('a member’s words are for that member only; words typed signed out are for who signs in', () => {
+  const local = globalThis.localStorage, as = (id) => (id ? local.setItem('Meteor.userId', id) : local.removeItem('Meteor.userId'))
+  local.setItem('slatebox:member', 'ana'); as('ana'); keepAskDraft('s1', 'Ana’s words')
+  // the server ended her session: nobody, then somebody else, then she again
+  local.removeItem('slatebox:member'); as(null); assert.equal(askDraft('s1'), '')
+  as('ben'); assert.deepEqual([askDraft('s1'), hasAskDraft('s1')], ['', false])
+  as('ana'); assert.equal(askDraft('s1'), 'Ana’s words'); dropAskDraft('s1', 'Ana’s words')
+  as('guest1'); keepAskDraft('s1', 'typed before signing in'); as('ben'); assert.equal(askDraft('s1'), 'typed before signing in')
+  dropAskDraft('s1', 'typed before signing in'); as(null); assert.equal(local.getItem('slatebox:ask-draft'), null)
 })
 
 test('very long words are all in the field, which says how many are too many and sends none', async () => {
@@ -117,7 +156,7 @@ test('the words in the field are the words sent', async () => {
 
 test('the page: filled once for a slate, and the address keeps them until the press', () => {
   const canvas = read('ui/pages/Canvas.jsx')
-  assert.match(canvas, /const said = asEmbed \|\| linkRead\.current === id \? '' : wordsOfLink\(searchParamsRef\.current\)\s+linkRead\.current = id\s+if \(said && !hasAskDraft\(id\)\) \{ keepAskDraft\(id, said\); setLinkFilled\(\{ id \}\) \}\s+if \(hasAskDraft\(id\)/)
+  assert.match(canvas, /const said = asEmbed \|\| linkRead\.current === id \? '' : wordsOfLink\(searchParamsRef\.current\)\s+linkRead\.current = id\s+if \(said && !hasAskDraft\(id\)\) \{ keepLinkWords\(id, said\); setLinkFilled\(\{ id \}\) \}\s+if \(hasAskDraft\(id\)/)
   assert.equal(canvas.match(/arrived=\{linkFilled\?\.id === id \? linkSent : null\}/g).length, 2, 'beside a board and beside a drawing')
   const sent = canvas.slice(canvas.indexOf('const linkSent ='), canvas.indexOf('const linkSent =') + 420)
   assert.match(sent, /setLinkFilled\(null\)[\s\S]*delete\('prompt'\)[\s\S]*setSearchParams\(nextSearchParams, \{ replace: true \}\)/)

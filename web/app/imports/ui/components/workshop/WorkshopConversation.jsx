@@ -59,7 +59,8 @@ import { NO_TALK } from '../../../api/common/design/no-talk.mjs'
 import SignInToAsk from '../SignInToAsk'
 import { buttonsInSight } from '../../common/newestTurn.mjs'
 import { pageTeam } from '../../common/page-team.js'
-import { keepAskDraft, takeAskDraft } from '../../../api/client/ask-draft.mjs'
+import { keepAskDraft } from '../../../api/client/ask-draft.mjs'
+import { useAskDraft } from '../../common/useAskDraft.mjs'
 import { handNext } from '../../pages/shellHandover.mjs'
 import shownPreview, { dropCanvasPreview } from '../shownPreview'
 import { proposalWords, settlePreviewTurns } from '../../../api/common/preview-words.mjs'
@@ -220,7 +221,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   const spoken = turns => turns.map(turn => ({ role: turn.role, content: agentHeard(turn) })).filter(turn => turn.content?.trim()).slice(map ? -8 : -10)
   // A preview does not outlive the page: a turn still waiting for Keep when it was left was never kept.
   const [history, setHistory] = useState(() => loadHistory(storageKey, 'slatebox:native-chat:' + Meteor.userId() + ':' + shareId, turns => keep(settlePreviewTurns(turns, 'discarded')), { justMade: landedOn(shareId)?.kind === 'board' && landedOn(shareId).phase === 'coming' }))
-  const [request, setRequest] = useState(() => takeAskDraft(shareId))
+  const [request, setRequest] = useAskDraft(shareId)
   // Feedback said here ("feedback: …", "I wish Slatebox could …") is answered with a card to send, never an agent call.
   const openFeedback = useSetAtom(feedbackOpenAtom)
   const [access, setAccess] = useState(null)

@@ -7,7 +7,7 @@ import { besideBoard, intoBoard } from '../web/app/imports/api/common/design/bes
 import { NOTHING_MADE, drawingHeading, previewIsEmpty } from '../web/app/imports/api/common/conversation-preview.mjs'
 import { answersOnly } from '../web/app/imports/api/common/short-answers.mjs'
 import { overDesign } from '../web/app/imports/api/common/corner-dock.mjs'
-import { hasAskDraft, keepAskDraft, takeAskDraft } from '../web/app/imports/api/client/ask-draft.mjs'
+import { askDraft, dropAskDraft, hasAskDraft, keepAskDraft } from '../web/app/imports/api/client/ask-draft.mjs'
 import { agentPressHere, draftingRefusal } from '../web/app/imports/api/common/native-canvas-conversation.mjs'
 import { refusalErrorArgs } from '../web/app/server/metering/refusal-pay.mjs'
 import { inClear, showPage } from '../web/app/imports/ui/common/showPage.mjs'
@@ -70,11 +70,17 @@ test('their words wait for them on this slate, once, and not for long', () => {
     keepAskDraft('one', ' make a flyer ', 1000)
     assert.equal(hasAskDraft('one', 2000), true)
     assert.equal(hasAskDraft('two', 2000), false)
-    assert.equal(takeAskDraft('two', 2000), '')
-    assert.equal(takeAskDraft('one', 2000), 'make a flyer')
-    assert.equal(takeAskDraft('one', 2000), '')
+    assert.equal(askDraft('two', 2000), '')
+    dropAskDraft('two', 'make a flyer', 2000)
+    assert.equal(askDraft('one', 2000), 'make a flyer')
+    dropAskDraft('one', 'other words', 2000)
+    assert.equal(askDraft('one', 2000), 'make a flyer', 'only the words that stand in the field')
+    dropAskDraft('one', 'make a flyer', 2000)
+    assert.equal(askDraft('one', 2000), '')
     keepAskDraft('one', 'late', 1000)
-    assert.equal(takeAskDraft('one', 1000 + 31 * 60 * 1000), '')
+    assert.equal(askDraft('one', 1000 + 31 * 60 * 1000), '')
+    dropAskDraft('two', '', 1000 + 31 * 60 * 1000)
+    assert.equal(held.size, 0, 'old words do not stay')
     keepAskDraft('one', '  ')
     assert.equal(hasAskDraft('one'), false)
   } finally { delete globalThis.localStorage }

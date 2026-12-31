@@ -348,7 +348,7 @@ export function ConversationComposer({ shareId, inputRef, value, onChange, onSub
   useEffect(() => {
     if (shareId && takeFocusAfterReload(shareId)) requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }))
   }, [shareId, inputRef])
-  // Words that came with the link stand in the box, to be read from their beginning and sent with one press (arrived: told of the press).
+  // Words that came with the link stand in the box, to be read from their beginning and sent with one press (arrived: told of the press, and of a field that was emptied).
   useEffect(() => {
     if (arrived) requestAnimationFrame(() => { const box = inputRef.current; box?.focus({ preventScroll: true }); box?.setSelectionRange(0, 0); if (box) box.scrollTop = 0 })
   }, [Boolean(arrived)])
@@ -401,7 +401,7 @@ export function ConversationComposer({ shareId, inputRef, value, onChange, onSub
           // With the @ picker: the box is a combobox whose list is the agents to mention.
           ...(mentions && { role: 'combobox', 'aria-autocomplete': 'list', 'aria-expanded': picking && choices.length > 0, 'aria-controls': picking ? listId : undefined,
             'aria-activedescendant': picking && active >= 0 && choices[active] ? `${listId}-${active}` : undefined }) }}
-        onChange={event => { waiting.current = false; onChange(event.target.value); readAt(event.target) }}
+        onChange={event => { waiting.current = false; if (!event.target.value.trim()) arrived?.(); onChange(event.target.value); readAt(event.target) }}
         onSelect={event => readAt(event.target)}
         onBlur={event => { if (!listRef.current?.contains(event.relatedTarget)) setAt(null) }}
         onKeyDown={event => {

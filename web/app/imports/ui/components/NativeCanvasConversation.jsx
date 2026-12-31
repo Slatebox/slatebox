@@ -46,7 +46,8 @@ import {canPlay,previewAsksForCards,previewCheck,KEEP_WHY,keepProblem,NOTHING_MA
 import SignInToAsk from './SignInToAsk'
 import {buttonsInSight} from '../common/newestTurn.mjs'
 import {pageTeam} from '../common/page-team.js'
-import {keepAskDraft,takeAskDraft} from '../../api/client/ask-draft.mjs'
+import {keepAskDraft} from '../../api/client/ask-draft.mjs'
+import {useAskDraft} from '../common/useAskDraft.mjs'
 import {handNext} from '../pages/shellHandover.mjs'
 import {useAtom,useAtomValue,useSetAtom,useStore} from 'jotai'
 import {agentStarterRun,askableAgentsAtom,chatAskAtom,feedbackOpenAtom,huddleEnabled,importDiagramDialog,openChatWithAtom} from '../jotai/atoms'
@@ -175,7 +176,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   const {useDesignTalk,useMakeTurn,settledDesign,firstAsk,followRun,paneMessage,paneNext,DOOR}=held.ask ?? NO_ASK
   // The library view, when it is open in place of the conversation (Back returns to the chat).
   const [view,setView]=useState(null)
-  const [text,setText]=useState(()=>takeAskDraft(shareId)), [draft,setDraft]=useState(null), [error,setError]=useState('')
+  const [text,setText]=useAskDraft(shareId), [draft,setDraft]=useState(null), [error,setError]=useState('')
   const [dropped,setDropped]=useState(null)
   const draftNow=useRef(null)
   draftNow.current=draft

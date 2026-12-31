@@ -27,7 +27,7 @@ const { designPlan } = await import('../web/app/imports/api/common/design/start-
 const { designOf, designRoom } = await import('../web/app/imports/api/common/design/request.mjs')
 const { drawBriefOf } = await import('../web/app/server/start/talk-build.mjs')
 const { chatPrompts } = await import('../web/app/server/methods/ai/exec-chat.mjs')
-const { keepAskDraft, takeAskDraft } = await import('../web/app/imports/api/client/ask-draft.mjs')
+const { askDraft, keepAskDraft } = await import('../web/app/imports/api/client/ask-draft.mjs')
 
 const { db, Meteor } = meteor
 globalThis.Meteor = Meteor
@@ -123,6 +123,6 @@ test('signing in between keeps the whole question for the slate they come back t
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, String(v)), removeItem: (k) => kept.delete(k) } })
   try {
     keepAskDraft('share1', EMOJI)
-    assert.equal(takeAskDraft('share1'), EMOJI)
+    assert.equal(askDraft('share1'), EMOJI)
   } finally { if (before) Object.defineProperty(globalThis, 'localStorage', before); else delete globalThis.localStorage }
 })
