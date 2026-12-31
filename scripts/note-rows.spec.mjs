@@ -423,3 +423,28 @@ for (const order of ['the row first', 'the preview first', 'two rows first']) {
     await page.context().close()
   })
 }
+
+// Asked to take the note away: its place is empty, as after Keep, whatever an agent suggests for it.
+const goes = (page, gone = ['n1']) => page.evaluate((ids) => window.page.ask(ids && { canvas: { nodes: [], links: [], changed: [], gone: ids } }), gone)
+const nothing = async (page) => { await page.waitForTimeout(700); await expect.poll(() => onTop(page)).toBe(undefined) }
+for (const order of ['the row first', 'the preview first', 'two rows first', 'no row']) {
+  test(`a preview that takes the note away (${order}): the place is empty, a row shows its change when pointed at`, async ({ browser }) => {
+    const page = await open(browser, DESK), rows = { 'two rows first': [WORDS, MOVE], 'no row': [] }[order] ?? [WORDS]
+    if (order === 'the preview first') await goes(page)
+    if (rows.length) await set(page, rows)
+    if (order !== 'the preview first') await goes(page)
+    await nothing(page)
+    // drawn again while it waits, with another note going too
+    await goes(page, ['n1', 'n4']); await nothing(page)
+    if (rows.length) {
+      await page.locator('[data-note-row]').first().hover()
+      await expect.poll(() => onTop(page)).toMatch(/^suggested-/)
+      await page.mouse.move(5, 5)
+      await nothing(page)
+    }
+    // discarded: the note is there again, with the one row's change on it as before
+    await goes(page, null)
+    await expect.poll(() => onTop(page)).toMatch(rows.length === 1 ? /^suggested-/ : /^n1$/)
+    await page.context().close()
+  })
+}

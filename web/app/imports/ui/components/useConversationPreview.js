@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { compat } from 'slateboxjs'
-import { PREVIEW_CAPTION, READABLE_ZOOM, draftShownBox, showingPreview, previewArtwork, previewBoardOf, previewCaption, previewPlace, previewShown, previewView, previewWhole } from '../../api/common/conversation-preview.mjs'
+import { PREVIEW_CAPTION, PREVIEW_GOES, READABLE_ZOOM, draftShownBox, showingPreview, previewArtwork, previewBoardOf, previewCaption, previewPlace, previewShown, previewView, previewWhole } from '../../api/common/conversation-preview.mjs'
 import { movedClear, overlaps, wholeView } from '../../api/common/fit-clear.mjs'
 import { columnLayout, workshopStyle } from '../../api/common/workshop-look.mjs'
 import { PREVIEW_GONE, PREVIEW_SHOWN, holdView, keptHere, letGo, previewOnShow, sheetUnderCanvas } from '../../api/client/kept-view.mjs'
@@ -126,7 +126,7 @@ export default function useConversationPreview(engine, preview, { plainCards = f
 
     function look() {
       for (const part of ownLines()) if (before) part.style.removeProperty('visibility'); else part.style.visibility = 'hidden'
-      for (const id of artwork.gone ?? []) { const node = engine.nodes.one(id)?.svgGroup?.node; if (node) covered.add(node) }
+      for (const id of artwork.gone ?? []) { const node = engine.nodes.one(id)?.svgGroup?.node; if (node) { covered.add(node); node.setAttribute(PREVIEW_GOES, '') } }
       for (const under of covered) if (before) under.style.removeProperty('opacity'); else under.style.opacity = '0'
       const parts = [...owned.values()].map(node => node.svgGroup)
       for (const [id, holder] of linked) { const line = holder.connector?.getConnections?.().find(c => c.id === id)?.connectable; parts.push(line?.connector, line?.hitArea, line?.label, line?.labelBg) }
@@ -237,7 +237,7 @@ export default function useConversationPreview(engine, preview, { plainCards = f
       })
       // (kept, the real notes came in over the preview's: the lines, laid over its frame, would stay under the real one)
       engine.keepLinesUnderNotes?.()
-      for (const under of covered) under.style.removeProperty('opacity')
+      for (const under of covered) { under.style.removeProperty('opacity'); under.removeAttribute(PREVIEW_GOES) }
       for (const part of unlined) part.style.removeProperty('visibility')
       linked.clear()
       owned.clear()

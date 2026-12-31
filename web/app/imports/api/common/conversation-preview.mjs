@@ -40,6 +40,8 @@ export const onInfographic = options => Boolean((options.sbPart ?? options.part)
 const finite = value => (Number.isFinite(Number(value)) ? Number(value) : 0)
 const frame = options => ({ x: finite(options.xPos), y: finite(options.yPos), width: finite(options.width), height: finite(options.height) })
 export const previewId = id => PREVIEW_PREFIX + id
+/** On a note of the slate that the preview on show takes away. */
+export const PREVIEW_GOES = 'data-preview-goes'
 
 /*
  * The previews a canvas shows now (useConversationPreview), so that the kept run of one takes its notes off in the same

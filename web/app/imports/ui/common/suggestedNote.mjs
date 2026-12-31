@@ -2,7 +2,7 @@
 // note itself steps back and the changed one is drawn in its new place, as a native note nobody can touch and nothing saves (as a
 // conversation preview is). What is drawn is what Keep would store: the same operation, on a copy of the note.
 import { compat } from 'slateboxjs'
-import { previewId } from '../../api/common/conversation-preview.mjs'
+import { PREVIEW_GOES, previewId } from '../../api/common/conversation-preview.mjs'
 
 export const SUGGESTED_PREFIX = 'suggested-'
 const inert = Object.freeze({ canMove: false, canResize: false, canRotate: false, canDelete: false, canDuplicate: false,
@@ -11,6 +11,9 @@ const NONE = () => {}
 
 /** The note as this person's own preview shows it (useConversationPreview.js), while one waits on it. */
 export const previewOf = (engine, nodeId) => engine?.nodes?.one?.(previewId(nodeId)) ?? null
+
+/** Whether this person's own preview is about the note: it stands on it, or takes it away. */
+export const askedAbout = (engine, nodeId) => Boolean(previewOf(engine, nodeId) || engine?.nodes?.one?.(nodeId)?.svgGroup?.node?.hasAttribute(PREVIEW_GOES))
 
 /** Whether this person has the note's words open. */
 export const writesIn = (engine, nodeId) => Boolean(engine?.getNode?.(nodeId)?.editor?.isInlineEditing?.())
