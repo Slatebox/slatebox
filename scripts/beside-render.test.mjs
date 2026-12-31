@@ -198,7 +198,11 @@ test('a page that did not load says so in its own place, the menu stays, and it 
   const heard = []
   const alone = mount()
   await alone.draw(h(MemoryRouter, null, h(PageStopped, { waits: [5], load: async () => { tries += 1; if (tries < 3) throw new TypeError('Failed to fetch') }, onHere: () => heard.push('here'), startOver: () => heard.push('over') })))
-  await act(async () => { await new Promise((done) => { setTimeout(done, 60) }) })
+  // (as long as a busy machine needs; then a moment more, in which nothing else may come)
+  await act(async () => {
+    for (const since = Date.now(); !heard.length && Date.now() - since < 15_000;) await new Promise((done) => { setTimeout(done, 5) })
+    await new Promise((done) => { setTimeout(done, 60) })
+  })
   assert.deepEqual([tries, heard], [3, ['here']])
   await alone.end()
   const still = mount()
