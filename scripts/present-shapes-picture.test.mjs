@@ -8,6 +8,8 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { LIBRARY_TALKS } from '../web/app/imports/api/common/library-talks/index.mjs'
+import { flatOnPhone } from '../web/app/imports/ui/components/presentations/presentationCamera.mjs'
+import { slateNoteBoxes } from '../web/app/imports/ui/components/presentations/presentationDim.mjs'
 import { browserSkip } from './lib/test-skips.mjs'
 import { compare, missing, openHarness } from './lib/lift-harness.mjs'
 
@@ -102,6 +104,64 @@ test('flat on a phone, the camera goes along a drawing too wide to be read, with
     assert.ok(still.end <= 391 && still.words.seen === 1, `whole, with its words: ${JSON.stringify(still)}`)
     await tab.waitForTimeout(3000)
     assert.deepEqual(await now(), still)
+  } finally { await tab.context().close() }
+})
+
+test('flat on a phone and playing by itself, every step shows both ends of its drawing in its own time, or stands there whole', { skip, timeout: 170000 }, async (t) => {
+  const slides = [], kept = []
+  await Promise.all(Object.entries(talks).map(async ([name, { slate, deck }]) => {
+    const { boxes } = slateNoteBoxes(slate.nodes), wide = deck.steps.flatMap((step, k) => (flatOnPhone(step, boxes).phone?.across ? [k] : []))
+    if (!wide.length) return
+    const tab = await harness.page(SCREENS.phone)
+    try {
+      for (const k of wide) {
+        const step = deck.steps[k], drawing = step.nodeIds.filter((id) => !step.own.includes(id) && !step.hide.includes(id))
+        await tab.evaluate((n) => window.play(n, { lift: false }), name)
+        if (k) await tab.evaluate((at) => window.player.goTo(at, { instant: true }), k - 1)
+        const seen = await tab.evaluate(async ({ k, time, drawing, words }) => {
+          const els = drawing.map((id) => document.querySelector(`.sbp-canvas g[data-node-id="${id}"]`)).filter(Boolean), said = document.querySelector(`.sbp-canvas g[data-node-id="${words}"]`)
+          const began = performance.now(), out = { left: -Infinity, right: Infinity, cut: 0, moved: 0, whole: false, there: null, read: 0 }
+          let last = null, at = began
+          void window.player.goTo(k, { time })
+          while (performance.now() - began < time - 60) {
+            await new Promise((done) => requestAnimationFrame(done))
+            const now = performance.now(), flying = window.events.at(-1)
+            if (flying.index !== k || flying.flying) { at = now; continue }
+            const rects = els.map((el) => el.getBoundingClientRect()), left = Math.min(...rects.map((r) => r.left)), right = Math.max(...rects.map((r) => r.right)), box = said.getBoundingClientRect(), strong = Number(getComputedStyle(said).opacity)
+            out.left = Math.max(out.left, left); if (right < out.right - 0.5) { out.right = right; out.there = time - (now - began) }
+            if (left > -4 && right < 394) out.whole = true
+            if (strong > 0.5) out.read += now - at
+            if (strong > 0.3 && box.left < -1) out.cut += 1
+            if (last !== null && now > at) out.moved = Math.max(out.moved, Math.abs(left - last.left) / 390 / ((now - last.now) / 1000))
+            if (last === null || now - last.now > 200) last = { left, now }
+            at = now
+          }
+          return out
+        }, { k, time: step.duration, drawing, words: step.own.at(-1) })
+        const tag = `${name} ${step.id}: ${JSON.stringify(seen)}`
+        kept.push(tag)
+        assert.ok(seen.left > -4, `its left end is seen, ${tag}`)
+        assert.ok(seen.right < 394, `and its right end, ${tag}`)
+        assert.equal(seen.cut, 0, `no words cut by the edge, ${tag}`)
+        assert.ok(seen.moved < 0.3, `and calmly, ${tag}`)
+        if (!seen.whole) { slides.push(tag); assert.ok(seen.there > 1000, `there well before the step is over, ${tag}`) }
+      }
+    } finally { await tab.context().close() }
+  }))
+  for (const line of kept) t.diagnostic(line)
+  assert.ok(kept.length > 10 && slides.length && slides.length < kept.length, `${slides.length} of ${kept.length} steps have the time for it`)
+  // stopped on the way, the camera comes back to the words
+  const name = 'one-door-sticks', { deck } = talks[name], k = deck.steps.findIndex(({ id }) => id === 'hall'), tab = await harness.page(SCREENS.phone)
+  try {
+    await tab.evaluate((n) => window.play(n, { lift: false }), name)
+    await tab.evaluate(({ k, time }) => window.player.goTo(k, { time }), { k, time: deck.steps[k].duration })
+    await tab.waitForTimeout(4500)
+    const words = () => tab.evaluate((id) => { const el = document.querySelector(`.sbp-canvas g[data-node-id="${id}"]`); return [Math.round(el.getBoundingClientRect().left), Number(getComputedStyle(el).opacity)] }, deck.steps[k].own.at(-1))
+    assert.equal((await words())[1], 0, 'the words went when the edge came to them')
+    await tab.evaluate(() => window.player.byHand())
+    await tab.waitForTimeout(2600)
+    const [left, strong] = await words()
+    assert.ok(left > 0 && strong === 1, `${left} ${strong}`)
   } finally { await tab.context().close() }
 })
 

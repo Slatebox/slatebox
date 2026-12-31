@@ -279,7 +279,17 @@ const linear = (t) => t
 const easeBoth = (t) => (1 - Math.cos(Math.PI * t)) / 2
 // Along a wide drawing on a phone (glide), in ms: a screen's width of it, at least and at most, the pause to read before and to look after; back: the way
 // back's part of the time; margin: how far it goes, in screens, before the edge comes to the words.
-const GLIDE = Object.freeze({ margin: 0.06, screen: 4200, least: 1800, most: 9000, read: 2000, look: 1300, back: 0.6 })
+const GLIDE = Object.freeze({ margin: 0.06, screen: 4200, least: 1800, most: 9000, read: 2000, look: 1300, back: 0.6, calm: 0.25, end: 1500, word: 200 })
+/**
+ * Along a drawing `screens` wide of the screen on a step that is over in `room` ms, for a presentation that plays by itself: one way, there GLIDE.end
+ * before the step is over. ms: how long it takes; edge: when the edge comes to the words. null: that would be faster than a calm GLIDE.calm screens a
+ * second, or its `words` would go before they could be read (GLIDE.word ms each): then the whole drawing stands there.
+ */
+export function wayInTime({ screens, words = 0, room }) {
+  const least = (screens * Math.PI * 500) / GLIDE.calm, ms = room === Infinity ? least : room - GLIDE.end // (easeBoth is at its fastest in the middle: pi / 2 times its mean)
+  const edge = screens > GLIDE.margin ? (ms * Math.acos(1 - (2 * GLIDE.margin) / screens)) / Math.PI : ms
+  return ms < least || (screens > GLIDE.margin && edge < words * GLIDE.word) ? null : { ms, edge }
+}
 /** Sound may fail; a talk may not. What it throws is dropped, and a length no move can have is the usual one. */
 const unfailing = (sound) => sound && {
   timeFor(kind, usual, more) { try { const ms = sound.timeFor(kind, usual, more); return ms > 0 && ms < 9999 ? ms : usual } catch { return usual } },
@@ -483,9 +493,12 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   /** The step as it plays here: one laid out for a phone in 3D has its words over its drawing while it is flat (flatOnPhone). */
   const flats = new Map()
   let gliding = null // (glide)
+  const wentWords = new Set() // the words that are off the screen meanwhile
+  let time = null // { index, ends }: a step that plays by itself, and when it is over (goTo)
+  const whole = new Set() // (fitTime)
   const played = (index) => {
     if (learning || !isTall(size()) || (lifts[index] && !failed && !stays.has(index))) return deck.steps[index]
-    const still = Boolean(calm || timed || shape), key = `${index} ${size().w} ${still}`
+    const still = Boolean(calm || timed || shape || whole.has(index)), key = `${index} ${size().w} ${still}`
     if (!flats.has(key)) flats.set(key, flatOnPhone(deck.steps[index], notes.boxes, { width: size().w, still }))
     return flats.get(key)
   }
@@ -610,7 +623,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
     levels.forEach((level, id) => {
       const el = nodeEl(id)
       if (!el) return
-      const value = hideOwn && own.has(id) ? 0 : level
+      const value = (hideOwn && own.has(id)) || wentWords.has(id) ? 0 : level
       if (shown.get(id) !== String(value)) el.style.transitionDelay = '0ms'
       setOpacity(el, id, value)
     })
@@ -694,10 +707,12 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   // as this screen plays them (a phone plays its rests and push-ins). Present mode has one implicit beat per step.
   let beatAt = 0
   const beatsAt = (index) => (learning ? playedBeats(deck.steps[index], { phone: size().w < 600 }) : [{ id: 'rest', rest: true }])
-  async function goTo(index, { instant = false, beat = 'rest' } = {}) {
+  /** time: the ms this step has until the next one comes by itself (played by hand: none). */
+  async function goTo(index, { instant = false, beat = 'rest', time: has = 0 } = {}) {
     if (!deck.steps[index]) return
     clearTimeout(riseTimer)
-    gliding?.abort()
+    endWay()
+    time = has > 0 ? { index, ends: clock() + has } : null
     if (stays.size) { stays.clear(); placeNotes() }
     if (solid && !failed && !instant && current >= 0 && (solid.up() || solid.ready(index))) { await through(index); return }
     solid?.clear()
@@ -708,6 +723,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
     // the move is the one in hand at once: a Next pressed while its boards are drawn goes on from it (index(), beat())
     current = index
     beatAt = b
+    if (!learner && fitTime(index, instant || calm || from < 0 ? 0 : FLIGHT_MAX_MS)) placeNotes()
     // learn mode: the boards this move shows are drawn before the camera moves, each in a task of its own (mountLearner
     // prepare: drawn on demand, moves in the order asked); nothing to draw, it goes on in this task
     const ready = learner?.prepare(index, from)
@@ -802,21 +818,59 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   // A drawing too wide to be read whole on a phone held upright (flatOnPhone `across`): once its words have been read the camera
   // goes along it, slowly, to its other end, and comes back to the words. They go before the edge would cut them, and are there
   // again when it is back. Any move of the presentation ends it where it is.
+  // While it plays by itself the step is over at `time.ends`: the camera sets out at once and goes one way, as slowly as that lets it, and the
+  // words go when the edge comes to them. A step too short for that has its whole drawing standing (fitTime).
   async function glide(index) {
-    gliding?.abort()
+    endWay()
     const far = learner || steady || gone || flying || current !== index || solid?.up() ? 0 : played(index)?.phone?.across
     if (!far) return
     const { signal } = gliding = new AbortController()
-    const start = targetFor(index), end = { ...start, bbox: { ...start.bbox, x: start.bbox.x + far } }, ms = Math.max(GLIDE.least, Math.min(GLIDE.most, (GLIDE.screen * far) / start.bbox.width))
+    const start = targetFor(index), end = { ...start, bbox: { ...start.bbox, x: start.bbox.x + far } }, screens = far / start.bbox.width
+    const fly = (target, duration) => camera.flyTo(target, { arc: 'direct', duration, ease: easeBoth, signal })
+    const wordsGo = () => { if (signal.aborted || screens <= GLIDE.margin) return; for (const id of Object.keys(played(index).phone.place)) { const el = nodeEl(id); wentWords.add(id); if (el) { el.style.transitionDelay = '0ms'; setOpacity(el, id, 0) } } }
     try {
-      for (const [target, pause, duration] of [[end, GLIDE.read, ms], [start, GLIDE.look, ms * GLIDE.back]]) {
-        await new Promise((done) => { const timer = setTimeout(done, pause); signal.addEventListener('abort', () => { clearTimeout(timer); done() }, { once: true }) })
-        if (signal.aborted) return
-        if (target === end && far > start.bbox.width * GLIDE.margin) for (const id of Object.keys(played(index).phone.place)) { const el = nodeEl(id); if (el) { el.style.transitionDelay = '0ms'; setOpacity(el, id, 0) } }
-        await camera.flyTo(target, { arc: 'direct', duration, ease: easeBoth, signal })
-        if (target === start && !signal.aborted) paint(index)
+      if (time?.index === index) {
+        const { ms, edge } = wayInTime({ screens, room: time.ends - clock() }) || wayInTime({ screens, room: Infinity })
+        void pause(edge - FADE_MS, signal).then(wordsGo)
+        await fly(end, ms)
+        return
       }
+      const ms = Math.max(GLIDE.least, Math.min(GLIDE.most, GLIDE.screen * screens))
+      await pause(GLIDE.read, signal)
+      if (signal.aborted) return
+      wordsGo()
+      await fly(end, ms)
+      await pause(GLIDE.look, signal)
+      if (signal.aborted) return
+      await home(index, ms * GLIDE.back, signal)
     } catch (error) { if (error?.name !== 'AbortError') throw error }
+  }
+  const pause = (ms, signal) => new Promise((done) => { const timer = setTimeout(done, Math.max(0, ms)); signal.addEventListener('abort', () => { clearTimeout(timer); done() }, { once: true }) })
+  /** Back at the words. */
+  async function home(index, duration, signal) {
+    await camera.flyTo(targetFor(index), { arc: 'direct', duration, ease: easeBoth, signal })
+    if (signal.aborted) return
+    wentWords.clear()
+    paint(index)
+  }
+  function endWay() { gliding?.abort(); gliding = null; wentWords.clear() }
+  /** Whether step `index`, as it plays now, has its whole drawing standing: it plays by itself, and is over before the camera could go along it. → whether that changed */
+  function fitTime(index, flight = 0) {
+    const was = whole.has(index)
+    whole.delete(index)
+    const { across = 0, box } = (time?.index === index && played(index)?.phone) || {}
+    const words = (deck.steps[index]?.own || []).map((id) => textOf.get(String(id)) || '').join(' ').split(/\s+/).filter(Boolean).length
+    if (across && !wayInTime({ screens: across / box.width, words, room: time.ends - clock() - flight })) whole.add(index)
+    return whole.has(index) !== was
+  }
+  /** It plays by itself no longer (stopped, or over): the step stays, so a camera that left its words comes back to them. */
+  function byHand() {
+    if (!time) return
+    time = null
+    if (!gliding || flying) return
+    endWay()
+    const { signal } = gliding = new AbortController()
+    home(current, GLIDE.least, signal).catch((error) => { if (error?.name !== 'AbortError') throw error })
   }
 
   /** Whether a beat flies its own way (a stop of a course with camera journeys): else the step's plain flight. */
@@ -903,7 +957,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
         times: { lift: LIFT_MS, move: LIFT_MOVE_MS, settle: LIFT_SETTLE_MS }, mountView, engine, nodeEl, sound,
         liftOf: (index) => lifts[index] || null, saidOf: (index) => said3d[index], levelsOf: (index) => emphasis(deckOnScreen(index, { clear: !lifts[index] }), index, ids, notes), coversOf, asideOf: (index) => framedStep(index).aside,
         restOf: restFrame, homeOf: (id) => homes.get(id) ?? null, shapeOf: () => shape, insetOf: (index) => (deck.steps[index]?.camera?.whole ? 0 : insetAt(index)), overOf: (index) => over[index] || 0, underOf: (index) => under[index] || 0, shown: () => ({ ...flatFrame(camera.current()), index: current, resting: !flying }),
-        onFlat: (code) => { failed = code; placeNotes(); if (steady) steady.refit(); else if (current >= 0) void toFlat(current); told({ failed: code }) },
+        onFlat: (code) => { failed = code; placeNotes(); if (steady) steady.refit(); else if (current >= 0) void toFlat(current).then(() => glide(current), () => {}); told({ failed: code }) },
       })
       return solid
     }).catch((error) => { failed = error?.message === 'no_webgl' ? 'no_webgl' : 'load_failed'; console.warn('3D could not be opened for this presentation:', error?.message || error); reframe(); told({ failed }); return null })
@@ -943,7 +997,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   /** Into, across or out of 3D, in one move. quiet: the step is on screen already, so nobody is told it changed. jump: there at once. */
   async function through(index, { quiet = false, jump = false } = {}) {
     clearTimeout(riseTimer)
-    gliding?.abort()
+    endWay()
     const step = deck.steps[index]
     const from = current
     if (!quiet) { arriving = true; onStep?.({ index, step, flying: true }) }
@@ -1035,18 +1089,19 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   function refit() {
     if (steady) { steady.refit(); return }
     if (current < 0 || learner?.paused()) return
+    endWay()
     if (!learner) paint(current, { hideOwn: flying > 0 })
-    gliding?.abort()
     const index = current
     Promise.resolve(camera.flyTo(learner ? learner.targetFor(current, beatAt) : targetFor(current), { arc: 'cut' })).then(() => { rest(); void glide(index) }, () => {})
   }
 
   /** The notes and the camera where this screen has the step now, when how it plays has changed under it (only a phone's own places do). */
-  function reframe() { if (placeNotes() && !flying) refit() }
+  function reframe() { if (current >= 0) fitTime(current); if (placeNotes() && !flying) refit() }
 
   function resize() {
     hostSize = null
     layoutHost()
+    if (current >= 0) fitTime(current)
     placeNotes()
     camera.configure({ hostSide: side })
     refit()
@@ -1088,7 +1143,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
     if (!box || !(box.width > 0) || !(box.height > 0)) return
     // away from the step: a flight still on its way there ends here, it does not land (goTo)
     flight?.abort()
-    gliding?.abort()
+    endWay()
     await camera.flyTo({ bbox: { x: box.x, y: box.y, width: box.width, height: box.height }, fill: 1, roll: 0 }, { arc: 'cut' })
   }
 
@@ -1097,7 +1152,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
     clearTimeout(riseTimer)
     solid?.destroy()
     flight?.abort()
-    gliding?.abort()
+    endWay()
     try { gpu?.destroy() } catch { /* gone */ }
     stopCentring?.()
     sizeWatch?.disconnect()
@@ -1167,7 +1222,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   if (!early) cullView(slate)
 
   const controller = {
-    goTo, index: () => current, resize, setInset, setWords, setCovers, setShape, view, look, destroy, slate, reduced: calm,
+    goTo, index: () => current, resize, setInset, setWords, setCovers, setShape, byHand, view, look, destroy, slate, reduced: calm,
     ...(lift && !learning && {
       setLifts,
       scene,
@@ -1176,6 +1231,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
       // another slate is next: down first, and its graphics given back (one 3D view on a page)
       async lower() {
         clearTimeout(riseTimer)
+        endWay()
         if (!solid) return
         if (solid.up()) {
           const kept = lifts.splice(0)

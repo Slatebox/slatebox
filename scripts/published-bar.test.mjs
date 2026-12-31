@@ -21,7 +21,7 @@ const muiStyles = pathToFileURL(appRequire.resolve('@mui/material/styles')).href
 registerHooks({
   resolve: (spec, context, next) => (spec.endsWith('/liveDeckStack.mjs') ? { url: 'stand-in:deck', shortCircuit: true, format: 'module' }
     : spec === '@mui/material/styles' ? { url: muiStyles, shortCircuit: true, format: 'commonjs' } : next(spec, context)),
-  load: (url, context, next) => (url === 'stand-in:deck' ? { format: 'module', shortCircuit: true, source: 'export const mountPresentation = async ({ deck }) => { globalThis.playedDeck = deck; return { setInset() {}, setWords() {}, goTo: async () => {}, destroy() {}, resize() {} } }' } : next(url, context)),
+  load: (url, context, next) => (url === 'stand-in:deck' ? { format: 'module', shortCircuit: true, source: 'export const mountPresentation = async ({ deck }) => { globalThis.playedDeck = deck; return { setInset() {}, setWords() {}, goTo: async (...asked) => { globalThis.went?.push(asked) }, byHand() { globalThis.went?.push("by hand") }, destroy() {}, resize() {} } }' } : next(url, context)),
 })
 
 const { JSDOM } = appRequire('jsdom')
@@ -246,4 +246,23 @@ for (const at of [1440, 390]) test(`one published before its steps' words were s
   assert.ok((await linesOf({ ...row, stepWords: true }, at)).some((line) => /What the agent says at 1/.test(line)))
   assert.deepEqual(await linesOf({ ...row, stepWords: true, showNarrative: false }, at), [], 'its owner turned them off')
   assert.deepEqual(await linesOf({ ...BEFORE['in stage'].row, stepWords: true }, at), [], 'a style has them on the slate')
+})
+
+test('playing by itself, each step is told how long it stays; by hand none is, and once it is stopped the stage hears of that', async () => {
+  const page = await open(onSlate('stage'), 390), press = (name) => act(async () => { page.host.querySelector(`[aria-label="${name}"]`).click(); await new Promise((r) => { setTimeout(r, 80) }) })
+  const moves = () => globalThis.went.filter((one) => one !== 'by hand').map(([index, how]) => [index, how?.time ?? null])
+  try {
+    globalThis.went = []
+    await page.next()
+    assert.deepEqual(moves(), [[1, null]])
+    globalThis.went = []
+    await press('Play presentation')
+    assert.deepEqual(moves(), [[2, 3000]], 'the move that Play makes already')
+    globalThis.went = []
+    await press('Pause presentation')
+    assert.ok(globalThis.went.includes('by hand'))
+    globalThis.went = []
+    await press('Play presentation')
+    assert.deepEqual(moves(), [[0, 3000]], 'from the start again, after the last step')
+  } finally { delete globalThis.went; await page.close() }
 })

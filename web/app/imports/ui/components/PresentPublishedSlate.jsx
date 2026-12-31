@@ -181,7 +181,7 @@ export default function PresentPublishedSlate({ slateShareId, surfaceId = 'prese
         currentView: prev.currentView + 1,
       }))
       // console.log('going next', curPresentation.currentView)
-      refMethods.current.handleNavigate('next')
+      refMethods.current.handleNavigate('next', { playing: true })
     }
   }
 

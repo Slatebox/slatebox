@@ -407,7 +407,8 @@ const BasePresent = forwardRef(
       return repeatsStep(a, b, { w: box?.width || 0, h: box?.height || 0 }, liveBoxes)
     }
 
-    const handleNavigate = (direction) => {
+    // (playing: it plays by itself from here, before the state says so)
+    const handleNavigate = (direction, how) => {
       // Held at the start (a live presentation whose deck is still being planned: nobody follows
       // yet, and the planned deck starts there).
       if (holdAtStart) return
@@ -419,17 +420,23 @@ const BasePresent = forwardRef(
         showCover()
         return
       }
-      goToView(targetView)
+      goToView(targetView, how)
+    }
+
+    /** How long a step stays when it plays by itself (one that goes into 3D is up that much later: added here, never stored). */
+    const stepTime = (view) => {
+      const rises = isLive && liveRef.current?.canLift?.() ? liftedStep(curPresentation.viewpoints[view]) : null
+      return curPresentation.viewpoints[view].duration + liftTime(rises, { reduced: Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) })
     }
 
     // (answers whether it moved: a step none of whose notes is left has nothing to frame)
-    const goToView = (targetView) => {
+    const goToView = (targetView, { playing = curPresentation.isPlaying } = {}) => {
       const point = curPresentation.viewpoints[targetView]
       if (!point) return false
       goneTo.current = targetView
       if (isLive) {
         // The camera flies on the live canvas; the stage lights and reveals the step's notes.
-        liveRef.current?.goTo(targetView)
+        liveRef.current?.goTo(targetView, playing ? { time: stepTime(targetView) } : undefined)
         setCurPresentation((prev) => ({ ...prev, currentView: targetView }))
         return true
       }
@@ -542,7 +549,7 @@ const BasePresent = forwardRef(
       setCurPresentation((prev) => ({ ...prev, currentView: -1 }))
       if (isLive && curPresentation.viewpoints.length > 0) {
         setCurPresentation((prev) => ({ ...prev, isPlaying: true }))
-        setTimeout(() => goToView(0), 50)
+        setTimeout(() => goToView(0, { playing: true }), 50)
         return
       }
       if (curPresentation.viewpoints.length > 0) {
@@ -722,6 +729,7 @@ const BasePresent = forwardRef(
     useEffect(() => {
       if (!curPresentation.isPlaying) {
         // If we're not playing, don't set up the timer
+        liveRef.current?.byHand?.()
         return
       }
 
@@ -732,10 +740,8 @@ const BasePresent = forwardRef(
         return
       }
 
-      // Set up the timer for auto-progression (a step that goes into 3D is up that much later: added here, never stored)
-
-      const rises = isLive && liveRef.current?.canLift?.() ? liftedStep(curPresentation.viewpoints[curPresentation.currentView]) : null
-      const duration = curPresentation.viewpoints[curPresentation.currentView].duration + liftTime(rises, { reduced: Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) })
+      // Set up the timer for auto-progression
+      const duration = stepTime(curPresentation.currentView)
 
       const progressTimer = setTimeout(() => {
         if (
@@ -772,7 +778,7 @@ const BasePresent = forwardRef(
         setCurPresentation((prev) => ({ ...prev, isPlaying: true }))
         // setShowNarrative(true)
         // Immediately progress to next viewpoint when resuming
-        handleNavigate('next')
+        handleNavigate('next', { playing: true })
       }
     }
 

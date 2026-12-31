@@ -74,6 +74,7 @@ const LiveStage = forwardRef(({ deck: given, slateJSON, name = '', onReady, onFa
     },
     index: () => { const k = controller.current?.index() ?? -1; return laidRef.current?.from[k] ?? k },
     canLift: () => controller.current?.canLift?.() ?? false,
+    byHand: () => controller.current?.byHand?.(),
     scene: () => { const scene = controller.current?.scene ?? null; return scene && laidRef.current ? { ...scene, jump: (index) => scene.jump(there(index)) } : scene },
   }), [])
 
