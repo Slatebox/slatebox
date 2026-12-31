@@ -156,7 +156,8 @@ test('with the keyboard: in the order of the rows, each says whose it is and sho
   const page = await open(browser, DESK)
   await set(page, [MOVE, WORDS, GOES])
   const names = await page.locator('[data-note-button]').evaluateAll((all) => all.map((one) => one.getAttribute('aria-label')))
-  expect(names.map((one) => /from (.+?):/.exec(one)[1])).toEqual(['Ada’s agent', 'Ada’s agent', 'Research agent', 'Research agent', 'Planner', 'Planner'])
+  expect(names.map((one) => /(?:from|as) (.+?)(?::| suggests)/.exec(one)[1])).toEqual(['Ada’s agent', 'Ada’s agent', 'Research agent', 'Research agent', 'Planner', 'Planner'])
+  expect(names[4]).toBe('Remove the note, as Planner suggests')
   expect(names[0]).toBe('Keep the suggestion from Ada’s agent: moving it left')
   await page.locator('[data-note-button]').first().focus()
   await expect(page.locator('[data-suggested-note="n1"]')).toHaveCount(1)
@@ -213,7 +214,7 @@ test('on a phone each agent has a row a finger can press, two in sight and the o
   await expect(page.locator('[data-keep-row]')).toHaveCount(3)
   await page.waitForTimeout(500)
   // a removal is never behind a Keep
-  await expect(page.locator('[data-keep-row="agent3"]')).toHaveText(/Planner.*Plan: removing it.*Remove.*Discard/)
+  await expect(page.locator('[data-keep-row="agent3"]')).toHaveText(/Planner.*Plan: removing it.*Remove note.*Discard/)
   await expect(page.locator('[data-keep-row="agent3"]')).not.toContainText('Keep')
   await page.locator('[data-keep-row="agent2"] [data-keep-bar-button="keep"]').tap()
   await expect(page.locator('[data-keep-row]')).toHaveCount(2)
@@ -276,5 +277,122 @@ test('one agent on a phone: one change is a row that says it, several say how ma
   await expect(page.locator('.sb-keep-bar')).toContainText('Keep all')
   await shot(page, '390-several')
   await set(page, [agent(1, NAMES[0], [['remove', 'n1'], ['remove', 'n2']])])
-  await expect(page.locator('.sb-keep-main')).toHaveText('Remove all')
+  await expect(page.locator('.sb-keep-main')).toHaveText('Remove 2 notes')
+})
+
+const mid = async (locator) => { const { x, y, width, height } = await locator.boundingBox(); return [x + width / 2, y + height / 2] }
+const did = (page) => page.evaluate(() => window.page.did)
+const words = (n, node, text = 'New words') => agent(n, NAMES[n - 1], [['update', node, { text }]])
+const focus = (page) => page.evaluate(() => document.activeElement.getAttribute('aria-label') ?? document.activeElement.id ?? document.activeElement.tagName)
+
+test('Enter held down keeps one row, not the next as well', async ({ browser }) => {
+  for (const viewport of [DESK, PHONE]) {
+    const page = await open(browser, viewport)
+    await set(page, [words(1, 'n1'), agent(3, 'Planner', [['remove', 'n1']])])
+    await page.locator('[data-note-button="keep"], [data-keep-row] [data-keep-bar-button="keep"]').first().focus()
+    for (let i = 0; i < 40; i += 1) { await page.keyboard.down('Enter'); await page.waitForTimeout(35) }
+    await page.keyboard.up('Enter'); await page.waitForTimeout(300)
+    expect([await did(page), Boolean(await page.evaluate(() => window.page.note('n1')))], `${viewport.width}`).toEqual([['keep act1'], true])
+  }
+})
+
+test('a row that would now do something else, or stands somewhere else, takes no press yet', async ({ browser }) => {
+  const phone = await open(browser, PHONE)
+  await set(phone, [words(1, 'n1'), words(2, 'n2')])
+  const more = [words(1, 'n1'), words(2, 'n2'), { ...agent(1, NAMES[0], []), actionId: 'act9', items: agent(9, 'x', [['remove', 'n3'], ['remove', 'n4']]).items }]
+  for (const wait of [60, 250]) {
+    await set(phone, [words(1, 'n1'), words(2, 'n2')])
+    const at = await mid(phone.locator('[data-keep-row="agent1"] [data-keep-bar-button="keep"]'))
+    await phone.evaluate((all) => window.page.set(all), more)
+    await phone.waitForTimeout(wait)
+    await phone.touchscreen.tap(...at); await phone.waitForTimeout(300)
+    expect(await did(phone), `${wait} ms`).toEqual([])
+  }
+  await phone.waitForTimeout(400)
+  await phone.touchscreen.tap(...await mid(phone.locator('[data-keep-row="agent1"] [data-keep-bar-button="keep"]'))); await phone.waitForTimeout(400)
+  expect(await did(phone)).toEqual(['keep act1,act9,act9'])
+  // on the desk: another change of the same agent, in the same row
+  const page = await open(browser, DESK)
+  await set(page, [words(1, 'n1')])
+  await page.mouse.move(...await mid(page.locator('[data-note-button="keep"]')))
+  await page.evaluate((all) => window.page.set(all), [words(1, 'n1', 'Very much other words')]); await page.waitForTimeout(100)
+  await page.mouse.move(...await mid(page.locator('[data-note-button="keep"]')))
+  await page.mouse.down(); await page.mouse.up(); await page.waitForTimeout(200)
+  expect(await did(page)).toEqual([])
+  // and a row that comes to stand elsewhere, as its note is moved
+  await page.waitForTimeout(500)
+  await page.evaluate(() => { const it = window.page; it.engine.nodes.remove('n1'); it.add({ id: 'n1', text: 'Plan', xPos: 7700, yPos: 8000 }) })
+  const from = (await page.locator('[data-note-rows]').boundingBox()).x
+  await expect.poll(async () => (await page.locator('[data-note-rows]').boundingBox()).x, { intervals: [20] }).not.toBe(from)
+  const [x, y] = await mid(page.locator('[data-note-button="keep"]'))
+  await page.mouse.click(x, y); await page.waitForTimeout(100)
+  expect(await did(page)).toEqual([])
+  await page.waitForTimeout(500); await page.mouse.click(x, y); await page.waitForTimeout(200)
+  expect(await did(page)).toEqual(['keep act1'])
+})
+
+test('a note somebody writes in stays as they write it: pointing at its row neither shows the change nor opens a box', async ({ browser }) => {
+  const page = await open(browser, DESK), long = 'Plan the launch for March with the whole team, the partners in Lisbon and the people who answer the phone'
+  const state = () => page.evaluate(() => ({ shown: Boolean(window.page.engine.nodes.one('suggested-n1')), seen: getComputedStyle(window.page.engine.getNode('n1').svgGroup.node).opacity, box: document.querySelectorAll('.sb-note-whole').length }))
+  await set(page, [words(1, 'n1', long)])
+  const row = page.locator('[data-note-row="i10"] p').first(), at = await mid(row)
+  await page.mouse.dblclick(...await mid(page.locator('[data-node-id="n1"]').first())); await page.waitForTimeout(400)
+  await page.keyboard.press('End'); await page.keyboard.type(' for our spring launch')
+  await page.mouse.move(...at, { steps: 5 }); await page.waitForTimeout(500)
+  await page.keyboard.type(' with everybody')
+  await page.waitForTimeout(400)
+  await shot(page, '1440-writing')
+  expect(await state()).toEqual({ shown: false, seen: '1', box: 0 })
+  await page.mouse.click(1300, 100); await page.waitForTimeout(700)
+  expect((await page.evaluate(() => window.page.note('n1'))).text).toContain('for our spring launch with everybody')
+  // and once they are done, pointing shows it again
+  await page.mouse.move(...await mid(row)); await page.waitForTimeout(600)
+  expect([(await state()).shown, (await state()).box]).toEqual([true, 1])
+})
+
+test('the keyboard is never taken from somebody who writes', async ({ browser }) => {
+  for (const [name, flags] of [['a slow answer', { slow: 900 }], ['the answer was no, and the row goes later', { refuse: true }]]) {
+    const page = await open(browser, DESK)
+    await page.evaluate((more) => Object.assign(window.page, more), flags)
+    await set(page, [words(1, 'n1'), words(2, 'n1', 'Others')])
+    await page.locator('[data-note-button]').first().focus(); await page.waitForTimeout(500)
+    await page.keyboard.press('Enter'); await page.waitForTimeout(200)
+    await page.evaluate(() => { const box = document.body.appendChild(document.createElement('textarea')); box.id = 'mine'; box.style.cssText = 'position:fixed;left:0;bottom:0;z-index:99'; box.focus() })
+    await page.keyboard.type('abc')
+    await page.waitForTimeout(1300)
+    if (flags.refuse) await page.evaluate(() => window.page.set(window.page.now().slice(1)))
+    await page.waitForTimeout(300)
+    await page.keyboard.type('def')
+    expect([await page.evaluate(() => document.getElementById('mine').value), await focus(page)], name).toEqual(['abcdef', 'mine'])
+  }
+  // the answer was no; they press a note and type into it: the row that goes later does not take the keyboard
+  const page = await open(browser, DESK)
+  await page.evaluate(() => { window.page.refuse = true })
+  await set(page, [words(1, 'n1'), words(2, 'n1', 'Others')])
+  await page.locator('[data-note-button]').first().focus(); await page.waitForTimeout(500)
+  await page.keyboard.press('Enter'); await page.waitForTimeout(200)
+  await page.mouse.click(...await mid(page.locator('[data-node-id="n4"]').first())); await page.waitForTimeout(300)
+  await page.evaluate(() => window.page.set(window.page.now().slice(1))); await page.waitForTimeout(300)
+  await page.keyboard.type('Learned'); await page.waitForTimeout(200)
+  await page.mouse.click(1300, 100); await page.waitForTimeout(500)
+  expect([await did(page), (await page.evaluate(() => window.page.note('n4'))).text]).toEqual([['keep act1'], expect.stringContaining('earned')])
+})
+
+test('with a note selected the keys of a row are the row’s: Enter keeps, Delete takes no note away; Undo, Escape and Tab go on', async ({ browser }) => {
+  for (const viewport of [DESK, PHONE]) for (const key of ['Enter', 'Space', 'Delete', 'Backspace', 'ArrowLeft', 'x']) {
+    const page = await open(browser, viewport)
+    await set(page, [words(1, 'n1')])
+    await page.evaluate(() => window.page.engine.selectNodes([window.page.engine.getNode('n3')])); await page.waitForTimeout(500)
+    await page.locator('[data-note-button="keep"], [data-keep-bar-button="keep"]').focus()
+    await page.keyboard.press(key); await page.waitForTimeout(250)
+    expect([await did(page), await page.evaluate(() => window.page.note('n3')), await page.locator('[contenteditable="true"]').count()], `${viewport.width} ${key}`).toEqual([['Enter', 'Space'].includes(key) ? ['keep act1'] : [], { x: 8000, y: 8200, text: 'Ship' }, 0])
+    await page.context().close()
+  }
+  const page = await open(browser, DESK)
+  await set(page, [words(1, 'n1')])
+  await page.evaluate(() => { window.heard = []; document.addEventListener('keydown', ({ key }) => window.heard.push(key)); window.page.engine.selectNodes([window.page.engine.getNode('n3')]) })
+  await page.locator('[data-note-button="keep"]').focus()
+  await page.keyboard.press('Control+z'); await page.keyboard.press('Escape'); await page.keyboard.press('Tab')
+  expect(await page.evaluate(() => window.heard)).toEqual(['Control', 'z', 'Escape', 'Tab'])
+  expect(await page.evaluate(() => window.page.engine.getSelectedNodes().length)).toBe(0)
 })

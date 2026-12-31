@@ -10,13 +10,16 @@ import { agentColor } from '../agentPresenceAtoms.mjs'
 import { barColors } from '../stylebar/colors.mjs'
 import { OVER } from '../../../api/client/canvas-reserve.mjs'
 import { shownBox } from '../../../api/client/shown-box.mjs'
-import { buttonsFor, leadLine, noteRows, onItsNote, placeRows } from '../../../api/common/note-suggestions.mjs'
-import { SUGGESTED_PREFIX } from '../../common/suggestedNote.mjs'
+import { buttonsFor, leadLine, noteRows, onItsNote, placeRows, removeSays } from '../../../api/common/note-suggestions.mjs'
+import { SUGGESTED_PREFIX, writesIn } from '../../common/suggestedNote.mjs'
 import SuggestedNotes from './SuggestedNotes'
+import { ownKeys, useKeysBack } from './ownKeys.mjs'
 import './note-rows.css'
 
-/** After a row has gone the next one stands where it stood: a second press right after was meant for the first. */
+/** After a row has gone the next one stands where it stood: a second press right after was meant for the first. So is one right after a row moved, or would now do something else. */
 export const SETTLE_MS = 400
+/** How long after an answer its row may still go, for the keyboard to go on at the next one. */
+const GOES_MS = 1000
 const CHROME = [OVER.undo, OVER.people, OVER.dock, OVER.zoom, OVER.add].join()
 const stop = (event) => event.stopPropagation()
 
@@ -57,7 +60,8 @@ export default function NoteRows({ engine, actions, canEdit, drawnBoxes, decide 
     return element ? noteRows(actions, noteOf, agentName).filter(({ nodeId, rows }) => loaded || known.current.has(nodeId) || rows.every(({ fits }) => fits !== 'gone'))
       .map((one) => ({ ...one, text: one.text || String(known.current.get(one.nodeId)?.text ?? '') })) : []
   }, [element, actions, seen, loaded]) // eslint-disable-line react-hooks/exhaustive-deps
-  const cards = useRef(new Map()), leads = useRef(new Map()), placed = useRef(new Map()), hovered = useRef(null), layer = useRef(null)
+  const cards = useRef(new Map()), leads = useRef(new Map()), placed = useRef(new Map()), hovered = useRef(null)
+  const [layer, setLayer] = useState(null), since = useRef(0)
   const shown = groups.length > 0, waits = (actions ?? []).length > 0
 
   // Where every note's rows stand. `full` looks for the places anew; else they go along with their notes (a view that moves).
@@ -85,7 +89,9 @@ export default function NoteRows({ engine, actions, canEdit, drawnBoxes, decide 
       const now = place && { ...place, ...(from && { x: from.x + place.dx, y: from.y + place.dy }) }
       card.style.visibility = now ? '' : 'hidden'
       if (now) card.dataset.whole = now.side === 'over' && now.y > 90 ? 'over' : 'under'
-      if (now) card.style.transform = `translate(${Math.round(now.x)}px, ${Math.round(now.y)}px)`
+      const to = now && `translate(${Math.round(now.x)}px, ${Math.round(now.y)}px)`
+      if (full && to && card.style.transform && card.style.transform !== to) since.current = performance.now()
+      if (to) card.style.transform = to
       const lead = leads.current.get(id), line = leadLine(note, now)
       if (lead) {
         lead.style.display = line ? '' : 'none'
@@ -102,7 +108,7 @@ export default function NoteRows({ engine, actions, canEdit, drawnBoxes, decide 
     moved.observe(svg, { attributes: true, attributeFilter: ['viewBox'] })
     const read = () => {
       const sum = notesOf(engine).reduce((all, node) => { const box = boxOf(node); return box ? all + box.x * 3 + box.y * 5 + box.w * 7 + box.h * 11 : all }, 0)
-      const about = groups.map(({ nodeId }) => { const o = engine.getNode?.(nodeId)?.options; return o ? [o.x, o.y, o.width, o.height, o.text, o.backgroundColor, o.fontColor, o.borderColor, o.shape] : null })
+      const about = groups.map(({ nodeId }) => { const o = engine.getNode?.(nodeId)?.options; return o ? [o.x, o.y, o.width, o.height, o.text, o.backgroundColor, o.fontColor, o.borderColor, o.shape, writesIn(engine, nodeId)] : null })
       return { notes: JSON.stringify([sum, about]), view: `${svg.getAttribute('viewBox')} ${element.clientWidth} ${element.clientHeight}` }
     }
     let was = read(), last = was
@@ -119,37 +125,44 @@ export default function NoteRows({ engine, actions, canEdit, drawnBoxes, decide 
   // The change that is pointed at, on its note.
   const [pointed, setPointed] = useState(null)
 
-  // A row that was decided with the keyboard goes, and the keyboard goes on at the next one.
-  const [busy, setBusy] = useState(null), since = useRef(0), next = useRef(null)
-  const ids = groups.flatMap(({ rows }) => rows.map(({ itemId }) => itemId)).join()
+  // A row that was decided with the keyboard goes, and the keyboard goes on at the next one, unless it is at work somewhere else by then.
+  const [busy, setBusy] = useState(null), next = useRef(null)
+  useKeysBack(layer, () => { next.current = null })
+  const asks = JSON.stringify(groups.flatMap(({ rows }) => rows.map(({ itemId, item, words }) => [itemId, item.kind, item.changes ?? null, words])))
   useLayoutEffect(() => {
     since.current = performance.now()
-    if (next.current === null || !layer.current) return
-    const { index, from } = next.current
-    if (layer.current.querySelector(`[data-note-row="${CSS.escape(from)}"]`)) return
+    if (next.current === null || !layer) return
+    const { index, from } = next.current, at = document.activeElement
+    if (layer.querySelector(`[data-note-row="${CSS.escape(from)}"]`)) return
     next.current = null
-    const rows = [...layer.current.querySelectorAll('[data-note-row]')]
+    if (at && at !== document.body && !layer.contains(at)) return
+    const rows = [...layer.querySelectorAll('[data-note-row]')]
     rows[Math.min(index, rows.length - 1)]?.querySelector('button')?.focus({ preventScroll: true })
-  }, [ids])
+  }, [asks]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!element || !shown) return null
   const press = (decision, one) => async (event) => {
     if (busy || performance.now() - since.current < SETTLE_MS) return
-    next.current = event.detail === 0 ? { index: groups.flatMap(({ rows }) => rows).findIndex(({ itemId }) => itemId === one.itemId), from: one.itemId } : null
+    const goes = event.detail === 0 ? { index: groups.flatMap(({ rows }) => rows).findIndex(({ itemId }) => itemId === one.itemId), from: one.itemId } : null
+    next.current = goes
     setBusy(one.itemId)
-    try { await decide(decision, one) } finally { setBusy(null) }
+    try { await decide(decision, one) } finally {
+      setBusy(null)
+      // (the answer was no and the row stays: it may go much later, when somebody else decides it)
+      setTimeout(() => { if (next.current === goes) next.current = null }, GOES_MS)
+    }
   }
   const leave = (itemId) => setPointed((now) => (now === itemId ? null : now))
-  return createPortal(<><SuggestedNotes engine={engine} groups={groups} pointed={pointed} /><div ref={layer} className="sb-note-rows" style={barColors(theme)} data-export-never="">
+  return createPortal(<><SuggestedNotes engine={engine} groups={groups} pointed={pointed} /><div ref={setLayer} className="sb-note-rows" style={barColors(theme)} data-export-never="">
     {groups.map(({ nodeId, text, rows }) => <React.Fragment key={nodeId}>
       <i className="sb-note-lead" style={{ display: 'none' }} ref={(one) => { if (one) leads.current.set(nodeId, one); else leads.current.delete(nodeId) }} />
       <section className="sb-note-card" data-note-rows={nodeId} aria-label={text ? `Suggested for “${text}”` : 'Suggested for a note'} style={{ visibility: 'hidden' }}
         ref={(one) => { if (one) cards.current.set(nodeId, one); else cards.current.delete(nodeId) }}
         onPointerEnter={() => { hovered.current = nodeId }} onPointerLeave={() => { hovered.current = null }}
-        onPointerDown={stop} onMouseDown={stop} onTouchStart={stop} onDoubleClick={stop} onContextMenu={stop}>
+        onPointerDown={stop} onMouseDown={stop} onTouchStart={stop} onDoubleClick={stop} onContextMenu={stop} onKeyDown={ownKeys}>
         {rows.map((one) => {
           const { itemId, name, words, whole, fits, colorIndex, item } = one, waits = busy === itemId || undefined, { yes, no } = buttonsFor([item])
           const what = whole.replace(/^suggests /, '')
-          const button = (label, className, decision) => <button type="button" className={className} data-note-button={decision} aria-disabled={waits} aria-label={`${label} the suggestion from ${name}: ${what}`} onClick={press(decision, one)}>{label}</button>
+          const button = (label, className, decision) => <button type="button" className={className} data-note-button={decision} aria-disabled={waits} aria-label={(decision === 'keep' && removeSays([item], name)) || `${label} the suggestion from ${name}: ${what}`} onClick={press(decision, one)}>{label}</button>
           return <div key={itemId} className="sb-note-row" data-note-row={itemId} data-pointed={pointed === itemId ? '' : undefined}
             onPointerEnter={() => setPointed(itemId)} onPointerLeave={(event) => { if (event.pointerType !== 'touch') leave(itemId) }}
             onFocus={() => setPointed(itemId)} onBlur={() => leave(itemId)}>
@@ -157,7 +170,7 @@ export default function NoteRows({ engine, actions, canEdit, drawnBoxes, decide 
             <p ref={isCut}><b>{name}</b> <span>{words}</span></p>
             {canEdit && fits === 'yes' && button(yes, 'sb-note-keep', 'keep')}
             {canEdit && button(fits === 'yes' ? no : 'OK', 'sb-note-other', 'discard')}
-            {pointed === itemId && <p className="sb-note-whole" aria-hidden={canEdit || undefined}><b>{name}</b> {whole}</p>}
+            {pointed === itemId && !writesIn(engine, nodeId) && <p className="sb-note-whole" aria-hidden={canEdit || undefined}><b>{name}</b> {whole}</p>}
           </div>
         })}
       </section>

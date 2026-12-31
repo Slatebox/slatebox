@@ -33,7 +33,8 @@ function keepNote({ nodeId, kind, changes }) {
 }
 async function decide(decision, picks) {
   did.push([decision, picks.map(({ actionId }) => actionId).join()].join(' '))
-  await new Promise((resolve) => { setTimeout(resolve, 60) })
+  await new Promise((resolve) => { setTimeout(resolve, window.page.slow ?? 60) })
+  if (window.page.refuse) return // (the server says no: everything still waits)
   for (const { item } of picks) if (decision === 'keep') keepNote(item)
   const ids = new Set(picks.map(({ item }) => item.id))
   set(actions.map((action) => ({ ...action, items: action.items.map((item) => (ids.has(item.id) ? { ...item, state: decision === 'keep' ? 'kept' : 'discarded' } : item)) })))
@@ -57,7 +58,7 @@ function Over() {
 }
 
 window.page = {
-  engine, add, set, did, remove: (id) => engine.nodes.remove(id),
+  engine, add, set, did, now: () => actions, remove: (id) => engine.nodes.remove(id),
   look(x, y, zoom = 1) {
     const { width, height } = engine.element.getBoundingClientRect()
     engine.canvas.viewbox(x, y, width / zoom, height / zoom)

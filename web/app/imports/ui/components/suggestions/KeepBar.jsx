@@ -17,8 +17,8 @@ import usePhoneView from '../../common/usePhoneView'
 import { canvasReserve, over, OVER } from '../../../api/client/canvas-reserve.mjs'
 import { shownBox } from '../../../api/client/shown-box.mjs'
 import { useBottomTurn } from '../../../api/client/bottom-popups.mjs'
-import { keepBarAgents, keepBarPlace, rowsTall } from '../../../api/common/keep-bar.mjs'
-import { buttonsFor, changeSays, countSays, noteRows } from '../../../api/common/note-suggestions.mjs'
+import { asksNow, keepBarAgents, keepBarPlace, rowsTall } from '../../../api/common/keep-bar.mjs'
+import { buttonsFor, changeSays, countSays, noteRows, removeSays } from '../../../api/common/note-suggestions.mjs'
 import SuggestedNotes from './SuggestedNotes'
 import { useOtherKeep } from './otherKeep.mjs'
 import { useLoaded } from './NoteRows'
@@ -27,7 +27,7 @@ import './keep-bar.css'
 
 // What stands along the canvas's lower edge.
 const FOOT = over('undo', 'people', 'dock', 'callAll', 'madeWith')
-/** A bar that has just come up, or now asks for another agent, takes no press yet: it may be one meant for what was there before. */
+/** A bar that has just come up, or whose buttons would now do something else, takes no press yet: it may be one meant for what was there before. */
 export const SETTLE_MS = 400
 const stop = (event) => event.stopPropagation()
 
@@ -72,8 +72,8 @@ export default function KeepBar({ engine = null, element, actions, decide, show 
   useKeysBack(bar)
   const [busy, setBusy] = useState(false), loaded = useLoaded(element)
   const since = useRef(0)
-  const who = agents.map(({ agentId }) => agentId).join()
-  useEffect(() => { since.current = performance.now() }, [id, who, placed])
+  const asks = asksNow(actions)
+  useEffect(() => { since.current = performance.now() }, [id, asks, all, placed])
   // The change somebody asked to see is on its note until it is decided, or another one is asked for.
   const [looking, setLooking] = useState(null), [, readAgain] = useState(0)
   useEffect(() => {
@@ -126,7 +126,7 @@ export default function KeepBar({ engine = null, element, actions, decide, show 
             const { words, whole, fits } = says(one), { yes, no } = buttonsFor(one.items), whose = `${one.count > 1 ? 'suggestions' : 'the suggestion'} from ${one.label}: ${whole}`
             return <div key={one.agentId} className="sb-keep-row" data-keep-row={one.agentId} data-looked={looking === one.agentId ? '' : undefined} data-many={one.count > 1 ? '' : undefined}>
               {named(one, looking === one.agentId ? whole : words, whole)}
-              {fits === 'yes' && button(yes, 'sb-keep-main', 'keep', press(() => decide('keep', one)), `${yes} ${whose}`)}
+              {fits === 'yes' && button(yes, 'sb-keep-main', 'keep', press(() => decide('keep', one)), removeSays(one.items, one.label) ?? `${yes} ${whose}`)}
               {button(fits === 'yes' ? no : 'OK', 'sb-keep-other', 'discard', press(() => decide('discard', one)), fits === 'yes' ? `${no} ${whose}` : `OK. ${one.label}: ${words}`)}
               {one.sets && <p className="sb-keep-sets" data-keep-bar-sets="">{one.sets}</p>}
             </div>
@@ -141,7 +141,7 @@ export default function KeepBar({ engine = null, element, actions, decide, show 
         </div>
         {agent.sets && <p className="sb-keep-sets" data-keep-bar-sets="">{agent.sets}</p>}
         <div className="sb-keep-do">
-          {says(agent).fits === 'yes' && button(buttonsFor(agent.items).yes, 'sb-keep-main', 'keep', press(() => decide('keep', agent)))}
+          {says(agent).fits === 'yes' && button(buttonsFor(agent.items).yes, 'sb-keep-main', 'keep', press(() => decide('keep', agent)), removeSays(agent.items, label))}
           {button(says(agent).fits === 'yes' ? buttonsFor(agent.items).no : 'OK', 'sb-keep-other', 'discard', press(() => decide('discard', agent)))}
         </div>
       </>}

@@ -1,9 +1,9 @@
 // The changes that are shown on their notes (suggestedNote.mjs): the one somebody points at, and where a note has only one, that one
-// without pointing (note-suggestions.mjs onItsNote). A note in motion, or one this person has in hand, is shown as it is.
+// without pointing (note-suggestions.mjs onItsNote). A note in motion, or one this person has in hand or writes in, is shown as it is.
 import React, { useEffect, useRef, useState } from 'react'
 import { agentColor } from '../agentPresenceAtoms.mjs'
 import { onItsNote } from '../../../api/common/note-suggestions.mjs'
-import { showSuggested, withoutOutline } from '../../common/suggestedNote.mjs'
+import { showSuggested, withoutOutline, writesIn } from '../../common/suggestedNote.mjs'
 
 const TICK = 200
 
@@ -27,7 +27,7 @@ export default function SuggestedNotes({ engine, groups, pointed = null, onChang
         const o = engine?.getNode?.(id)?.options
         if (!o) continue
         const about = JSON.stringify([o.x, o.y, o.width, o.height, o.rotate, o.text, o.backgroundColor, o.fontColor, o.borderColor, o.shape])
-        next[id] = { about, still: !last[id] || last[id].about === about, held: held.has(id) }
+        next[id] = { about, still: !last[id] || last[id].about === about, held: held.has(id), writes: writesIn(engine, id) }
       }
       const same = JSON.stringify(next) === JSON.stringify(last)
       last = next
@@ -41,7 +41,7 @@ export default function SuggestedNotes({ engine, groups, pointed = null, onChang
   const others = groups.flatMap(({ rows }) => { const own = rows.find(({ itemId }) => itemId === pointed) ?? rows[0]; return rows.filter((one) => one !== own).map(({ itemId }) => itemId) })
   useEffect(() => withoutOutline(others), [others.join()]) // eslint-disable-line react-hooks/exhaustive-deps
   return groups.map((group) => {
-    const row = onItsNote(group, pointed, (id) => Boolean(now[id]?.held)), its = now[group.nodeId]
+    const row = onItsNote(group, pointed, (id) => Boolean(now[id]?.held), (id) => writesIn(engine, id)), its = now[group.nodeId]
     return row && its?.still ? <OnItsNote key={group.nodeId} engine={engine} row={row} about={its.about} /> : null
   })
 }

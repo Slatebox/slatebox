@@ -90,7 +90,7 @@ test('the panel\'s Keep and Discard are the canvas frame\'s Keep all / Discard a
   assert.match(listener, /export const decideSuggestions = decide\n/)
   const choice = read('web/app/imports/ui/components/SuggestionChoice.jsx')
   assert.match(choice, /await decideSuggestions\(shareId, \{ decision, actionId \}, actions\)/)
-  assert.match(choice, /onClick=\{\(\) => choose\('keep'\)\}>Keep</)
+  assert.match(choice, /onClick=\{\(\) => choose\('keep'\)\}>\{yes\}</)
   assert.match(choice, /onClick=\{\(\) => choose\('discard'\)\}>Discard</)
   // both read the action from agentSuggestions.forSlate: deciding in one place resolves the other
   assert.match(choice, /const \{ actions \} = useAgentSuggestions\(shareId\)/)

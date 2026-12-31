@@ -1,5 +1,5 @@
 /* An agent's waiting changes on a phone (KeepBar.jsx). Its colors come from the theme (--sb-*, set on it). */
-.sb-keep-bar { position: absolute; z-index: 5; box-sizing: border-box; max-width: 640px; padding: 4px 8px 8px 12px; border: 1px solid var(--sb-border); border-radius: 18px; background: var(--sb-surface); color: var(--sb-ink); box-shadow: 0 8px 24px rgba(20, 40, 30, 0.18); font: 500 14px/1.35 'Manrope', system-ui, sans-serif; cursor: default; touch-action: manipulation; }
+.sb-keep-bar { position: absolute; z-index: 5; box-sizing: border-box; max-width: 640px; padding: 4px 8px 8px 12px; border: 1px solid var(--sb-border); border-radius: 18px; background: var(--sb-surface); color: var(--sb-ink); box-shadow: 0 8px 24px rgba(20, 40, 30, 0.18); font: 500 14px/1.35 'Manrope', system-ui, sans-serif; cursor: default; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
 .sb-keep-bar[data-placed='no'] { visibility: hidden; }
 .sb-keep-bar p { margin: 0; }
 .sb-keep-who { display: flex; align-items: center; gap: 8px; min-width: 0; }

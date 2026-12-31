@@ -287,6 +287,11 @@ test('the offer: Keep only where it is shown and by who may, and always a way ba
   assert.deepEqual(names(), ['See it'])
   await page.press('See it')
   assert.deepEqual(said.splice(0), ['keep', false, true])
+  // what takes a note away says so
+  await page.draw(of({ yes: 'Remove note', says: 'Remove the note, as Codex suggests' }))
+  assert.equal(page.at.querySelector('.sb-primary').textContent, 'Remove note')
+  await page.press('Remove the note, as Codex suggests')
+  assert.deepEqual(said.splice(0), ['keep'])
   // the agent changed it: nothing to keep until it is drawn, and never a button that stays dead
   await page.draw(of({ keep: 'drawing', size: null }))
   assert.deepEqual(names(), ['As it is now', 'Discard', 'Showing the change…'])

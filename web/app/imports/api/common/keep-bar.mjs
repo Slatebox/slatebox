@@ -23,6 +23,9 @@ export function keepBarAgents(actions) {
   })
 }
 
+/** All that a press would do now, as one string: every change that waits, as its agent last meant it (prints: the server's marks). */
+export const asksNow = (actions) => JSON.stringify((actions ?? []).map((action) => [action.actionId, action.prints ?? null, waits(action).map(({ id, kind, changes }) => [id, kind, changes ?? null])]))
+
 /** The agent whose changes wait longest, or null when none waits. more: how many other agents wait behind this one. */
 export function keepBarAgent(actions) {
   const [first, ...others] = keepBarAgents(actions)

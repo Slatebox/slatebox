@@ -5,7 +5,7 @@ import { real, sizeWords } from '../../../api/common/solids/page.mjs'
 
 /** offer: the session's onSuggestion. */
 export default function SolidOffer({ offer, editable, onAnswer, onShow }) {
-  const { label, sets, more, shown, keep, size, space } = offer
+  const { label, sets, yes = 'Keep', says, more, shown, keep, size, space } = offer
   const comes = shown && size && real(space) ? `${sizeWords(size.x, size.y, size.z, space)} in all.` : ''
   // (a change that is still being drawn, or that cannot be, is never called shown)
   const stands = !shown ? 'This is the slate as it is now.' : keep === 'ready' ? `Shown as it would be if ${editable ? 'you keep it' : 'kept'}. ${comes}`
@@ -20,7 +20,7 @@ export default function SolidOffer({ offer, editable, onAnswer, onShow }) {
         {shown ? <>
           <button type="button" className="sb-quiet" onClick={() => onShow(false)}>As it is now</button>
           {editable && <button type="button" className="sb-quiet" onClick={() => onAnswer('discard')}>Discard</button>}
-          {editable && <button type="button" className="sb-primary" aria-disabled={keep === 'drawing' || undefined} onClick={() => { if (keep !== 'drawing') onAnswer('keep') }}>{keep === 'drawing' ? 'Showing the change…' : 'Keep'}</button>}
+          {editable && <button type="button" className="sb-primary" aria-disabled={keep === 'drawing' || undefined} aria-label={keep === 'drawing' ? undefined : says} onClick={() => { if (keep !== 'drawing') onAnswer('keep') }}>{keep === 'drawing' ? 'Showing the change…' : yes}</button>}
         </> : <button type="button" className="sb-primary" onClick={() => onShow(true)}>See it</button>}
       </div>
     </section>

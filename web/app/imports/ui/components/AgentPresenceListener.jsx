@@ -43,7 +43,7 @@ import usePhoneView from '../common/usePhoneView'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import KeepBar from './suggestions/KeepBar'
 import NoteRows from './suggestions/NoteRows'
-import { notesGone } from '../../api/common/note-suggestions.mjs'
+import { buttonsFor, notesGone, removeSays } from '../../api/common/note-suggestions.mjs'
 import { boxAround, changeView } from '../../api/common/keep-bar.mjs'
 
 // The roster's shared atoms and colours live in agentPresenceAtoms.mjs (no canvas code), the one copy of each.
@@ -397,6 +397,8 @@ export function AgentDetails({ agent, anchorEl = null, onClose, shareId = null }
   }
   const decideAll = (which, decision) => run(() => decideEach(shareId, decision, which.actions.filter((a) => pendingCount(a) > 0), which.actions))
   const openAgent = agent
+  // (a change outside Slatebox has its own Approve on the slate: Keep all leaves it)
+  const waiting = (openAgent?.actions ?? []).flatMap(({ items }) => items ?? []).filter((item) => item.state === 'pending' && !item.card)
   // Its changes to the slate's boards today (their receipts: agent-board-moves.mjs), with Undo while nothing changed since.
   const boardMoves = boardActivity(useAgentBoardMoves(shareId, canEdit), { agentId: openAgent?.agentId ?? null, since: startOfDay() }).slice(0, 8)
   // The panel grows after it opens (the invited agent's own controls load in), so it is measured
@@ -459,8 +461,8 @@ export function AgentDetails({ agent, anchorEl = null, onClose, shareId = null }
                 )}
                 {canEdit && (
                   <>
-                    <Button size="small" variant="contained" disabled={busy} data-keep-all="" onClick={() => decideAll(openAgent, 'keep')}>Keep all</Button>
-                    <Button size="small" disabled={busy} data-discard-all="" onClick={() => decideAll(openAgent, 'discard')}>Discard all</Button>
+                    <Button size="small" variant="contained" disabled={busy} data-keep-all="" aria-label={removeSays(waiting, openAgent.label)} onClick={() => decideAll(openAgent, 'keep')}>{buttonsFor(waiting).yes}</Button>
+                    <Button size="small" disabled={busy} data-discard-all="" onClick={() => decideAll(openAgent, 'discard')}>{buttonsFor(waiting).no}</Button>
                   </>
                 )}
               </Box>

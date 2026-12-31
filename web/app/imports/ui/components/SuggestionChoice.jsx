@@ -10,6 +10,7 @@ import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
 import { NOTE_NOT_THERE, agentControlsAtom, decideSuggestions, putAgentWords, revealSuggestion, useAgentSuggestions } from './AgentPresenceListener'
 import { USE_WORDS, actionChoice, leftWords, useWords, wordsLeftOut } from '../../api/common/suggestion-view.mjs'
+import { keepWord, notesGone, removeSays } from '../../api/common/note-suggestions.mjs'
 
 function AgentWords({ shareId, words }) {
   const canEdit = useAtomValue(agentControlsAtom)
@@ -64,6 +65,8 @@ export default function SuggestionChoice({ shareId, actionId }) {
       {left.length > 0 && <AgentWords shareId={shareId} words={left} />}
     </Box>
   )
+  const action = actions.find((one) => one.actionId === actionId), items = action.items.filter((item) => item.state === 'pending' && !item.card)
+  const yes = keepWord(items), gone = yes === 'Keep' ? notesGone([action]).replace(', ', 'Also ') : ''
   const choose = async (decision) => {
     setBusy(true)
     setError('')
@@ -77,9 +80,10 @@ export default function SuggestionChoice({ shareId, actionId }) {
   }
   return (
     <Box ref={row} data-suggestion-choice="pending" sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, alignItems: 'center' }}>
-      <Button size="small" variant="contained" disabled={busy} data-suggestion-keep="" onClick={() => choose('keep')}>Keep</Button>
+      <Button size="small" variant="contained" disabled={busy} data-suggestion-keep="" aria-label={removeSays(items, action.label || 'the agent')} onClick={() => choose('keep')}>{yes}</Button>
       <Button size="small" disabled={busy} data-suggestion-discard="" onClick={() => choose('discard')}>Discard</Button>
       <Button size="small" disabled={busy} data-suggestion-show="" onClick={() => revealSuggestion(shareId, actionId)}>Show it</Button>
+      {gone && <Typography variant="body2" color="text.secondary" sx={{ width: '100%' }} data-suggestion-removes="">{gone}.</Typography>}
       {alsoSets && <Typography variant="body2" color="text.secondary" sx={{ width: '100%' }} data-suggestion-also-sets="">{alsoSets}</Typography>}
       {error && <Typography variant="body2" color="error" role="alert">{error}</Typography>}
     </Box>

@@ -8,6 +8,9 @@ const inert = Object.freeze({ canMove: false, canResize: false, canRotate: false
   canConnect: false, canEditText: false, canSelect: false, persist: false, exportable: false })
 const NONE = () => {}
 
+/** Whether this person has the note's words open. */
+export const writesIn = (engine, nodeId) => Boolean(engine?.getNode?.(nodeId)?.editor?.isInlineEditing?.())
+
 /** One line of style for the page. → what takes it away again. The names in it go through CSS.escape() where they are written. */
 function pageStyle(write) {
   const style = document.createElement('style')

@@ -38,6 +38,7 @@ globalThis.ResizeObserver = win.ResizeObserver = class { observe() {} unobserve(
 win.SVGElement.prototype.getBBox = () => ({ x: 0, y: 0, width: 100, height: 40 })
 win.SVGElement.prototype.getComputedTextLength = () => 50
 win.HTMLCanvasElement.prototype.getContext = () => ({ font: '', measureText: (text) => ({ width: String(text).length * 7 }) })
+globalThis.CSS ??= { escape: String }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
 const asked = [], watching = new Set()
@@ -235,6 +236,20 @@ test('its keys are its own: with a note selected Enter and Delete are not the no
   assert.ok(win.document.activeElement === button('keep'))
   engine.element.dispatchEvent(new win.Event('pointerdown', { bubbles: true }))
   assert.ok(win.document.activeElement === win.document.body)
+})
+
+test('the buttons would do something else now: a press right then does nothing', async (t) => {
+  const { button } = await onPhone(t, waits())
+  await ready()
+  const goes = { ...waits()[0], _id: 'r', actionId: 'r', createdAt: 3, prints: ['gone.m1'], items: [{ id: 'gone', kind: 'remove', state: 'pending', nodeId: 'mine' }] }
+  for (const list of [[...waits(), goes], [...waits('m2', 'Cancel the contract'), goes]]) {
+    await publish(list); await settle(120)
+    await click(button('keep')); await settle()
+    assert.deepEqual(sent(), [], 'the same agent, another change')
+    await ready()
+  }
+  await click(button('keep')); await settle()
+  assert.equal(sent().length, 2)
 })
 
 test('never two bars: it waits while Ask Slatebox is open, in 3D, and beside the conversation’s own bar', async (t) => {

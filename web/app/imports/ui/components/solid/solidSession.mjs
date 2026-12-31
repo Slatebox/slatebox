@@ -32,7 +32,7 @@ const mark = (state) => { const { dataset } = document.documentElement; if (stat
 /**
  * slate: the page's slate (its v2 is the engine). run(slate, plan): carries out a plan on it (here.mjs carryOut).
  * hear: { onSettled(), onKnown(known), onProblem(code, error), onSelect(ids), onOpenIn2D(id), onRefused(error),
- *   onArtworkPreview(), onSuggestion(offer: { id, label, sets, more, shown, keep: 'ready', 'drawing' or 'unshown', size, space } or null) }
+ *   onArtworkPreview(), onSuggestion(offer: { id, label, sets, yes, says, more, shown, keep: 'ready', 'drawing' or 'unshown', size, space } or null) }
  */
 export function openSession({ host, slate, mount, engine, run, editable, phone, grid = false, chosen = [], hear = {}, drawMs = DRAW_MS }) {
   const v2 = slate.v2 ?? slate
@@ -210,7 +210,7 @@ export function openSession({ host, slate, mount, engine, run, editable, phone, 
   }
 
   // ── Changes, gathered into one look a frame ──────────────────────
-  const say = () => { saidKeep = offer && !kept ? keepNow() : null; hear.onSuggestion?.(offer && !kept ? { id: offer.id, label: offer.label, sets: offer.sets, more: offer.more, shown: Boolean(seen), keep: saidKeep, size: seen?.known ? sizeOf(seen.known) : null, space: seen?.known?.space ?? null } : null) }
+  const say = () => { saidKeep = offer && !kept ? keepNow() : null; hear.onSuggestion?.(offer && !kept ? { id: offer.id, label: offer.label, sets: offer.sets, yes: offer.yes, says: offer.says, more: offer.more, shown: Boolean(seen), keep: saidKeep, size: seen?.known ? sizeOf(seen.known) : null, space: seen?.known?.space ?? null } : null) }
   /** Which suggestion is offered, and whether it is on screen, once the slate or the suggestions changed. → whether the view needs a whole other slate */
   const suggest = () => {
     if (kept) return false

@@ -113,6 +113,33 @@ test('Keep all in the agent’s panel sends the marks of the list the panel show
   assert.deepEqual(sent(), [{ shareId: 'share', decision: 'discard', actionId: 'a' }])
 })
 
+test('a button that takes a note away says so, in the conversation, in the agent’s panel and to a screen reader; where other changes go along, how many notes go stands beside it', async (t) => {
+  const { getDefaultStore } = await import('app:jotai'), { agentControlsAtom } = await import('../web/app/imports/ui/components/agentPresenceAtoms.mjs')
+  await act(async () => getDefaultStore().set(agentControlsAtom, true))
+  const chip = win.document.body.appendChild(win.document.createElement('button'))
+  chip.getBoundingClientRect = () => ({ x: 10, y: 10, left: 10, top: 10, right: 50, bottom: 40, width: 40, height: 30 })
+  t.after(() => chip.remove())
+  const goes = (id) => ({ id, kind: 'remove', state: 'pending', nodeId: id }), changes = { id: 'c', kind: 'update', state: 'pending', nodeId: 'n3', changes: { text: 'Other' } }
+  const seen = []
+  for (const items of [[goes('n1')], [goes('n1'), goes('n2')], [changes, goes('n1')], [changes]]) {
+    const list = [{ ...waits()[0], items }]
+    globalThis.__keeps.list = list
+    const holder = win.document.body.appendChild(win.document.createElement('div')), root = createRoot(holder)
+    await act(async () => root.render(h('div', null, h('main', null, h(SuggestionChoice, { shareId: 'share', actionId: 'a' })), h(AgentDetails, { shareId: 'share', anchorEl: chip, onClose() {}, agent: { agentId: 'claude', label: 'Claude Code', colorIndex: 1, waiting: items.length, actions: list } }))))
+    await settle()
+    const chat = holder.querySelector('[data-suggestion-keep]'), all = win.document.querySelector('[data-keep-all]')
+    seen.push([chat.textContent, chat.getAttribute('aria-label'), holder.querySelector('[data-suggestion-removes]')?.textContent ?? null, all.textContent, all.getAttribute('aria-label'), /removes \d notes?/.exec(all.parentElement.textContent)?.[0] ?? null])
+    await act(async () => root.unmount()); holder.remove()
+  }
+  const says = (what) => `Remove ${what}, as Claude Code suggests`
+  assert.deepEqual(seen, [
+    ['Remove note', says('the note'), null, 'Remove note', says('the note'), 'removes 1 note'],
+    ['Remove 2 notes', says('2 notes'), null, 'Remove 2 notes', says('2 notes'), 'removes 2 notes'],
+    ['Keep', null, 'Also removes 1 note.', 'Keep all', null, 'removes 1 note'],
+    ['Keep', null, null, 'Keep', null, null],
+  ])
+})
+
 test('Keep in the conversation sends the marks of what is published there', async (t) => {
   asked.length = 0
   globalThis.__keeps.list = waits('m3')

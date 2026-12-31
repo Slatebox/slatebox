@@ -2,7 +2,7 @@
 // Run: node --test scripts/note-suggestions.test.mjs
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buttonsFor, changeSays, countSays, noteRows, onItsNote, placeRows, wayTo } from '../web/app/imports/api/common/note-suggestions.mjs'
+import { buttonsFor, changeSays, countSays, keepWord, noteRows, onItsNote, placeRows, removeSays, wayTo } from '../web/app/imports/api/common/note-suggestions.mjs'
 
 const note = { text: 'Plan', x: 100, y: 100, width: 180, height: 90, backgroundColor: '#dbeafe', shape: 'rectangle' }
 const says = (changes, at = note) => changeSays({ kind: 'update', changes }, at).words
@@ -79,10 +79,15 @@ test('rows stay where they stood while that is free, and are out of sight with t
 test('what takes a note away is called that, on the button and in the count', () => {
   const [change, removal] = [{ kind: 'update' }, { kind: 'remove', state: 'pending' }]
   assert.deepEqual(buttonsFor([change]), { yes: 'Keep', no: 'Discard' })
-  assert.deepEqual(buttonsFor([removal]), { yes: 'Remove', no: 'Discard' })
-  assert.deepEqual(buttonsFor([{ kind: 'unlink' }]).yes, 'Remove')
+  assert.deepEqual(buttonsFor([removal]), { yes: 'Remove note', no: 'Discard' })
+  assert.deepEqual(buttonsFor([{ kind: 'unlink' }]).yes, 'Remove line')
+  assert.deepEqual([buttonsFor([removal, { kind: 'unlink' }]).yes, buttonsFor([{ kind: 'unlink' }, { kind: 'unlink' }]).yes, buttonsFor([]).yes], ['Remove all', 'Remove 2 lines', 'Keep'])
   assert.deepEqual(buttonsFor([change, removal]), { yes: 'Keep all', no: 'Discard all' })
-  assert.deepEqual(buttonsFor([removal, removal]).yes, 'Remove all')
+  assert.deepEqual(buttonsFor([removal, removal]), { yes: 'Remove 2 notes', no: 'Discard all' })
+  // the conversation and 3D never said "all"
+  assert.deepEqual([[change, change], [change, removal], [removal], [removal, removal]].map(keepWord), ['Keep', 'Keep', 'Remove note', 'Remove 2 notes'])
+  assert.deepEqual([[removal], [removal, removal], [{ kind: 'unlink' }], [removal, { kind: 'unlink' }], [change, removal], []].map((items) => removeSays(items, 'Planner')),
+    ['Remove the note, as Planner suggests', 'Remove 2 notes, as Planner suggests', 'Remove the line, as Planner suggests', 'Remove all of it, as Planner suggests', undefined, undefined])
   assert.equal(countSays([change, removal, change]), '3 changes, removes 1 note')
   assert.equal(countSays([change, removal, removal]), '3 changes, removes 2 notes')
   assert.equal(countSays([change, change]), '2 changes')
@@ -101,6 +106,7 @@ test('on its note: the only change with nobody pointing, else the one pointed at
   assert.equal(onItsNote(one, null).itemId, 'i10')
   assert.equal(onItsNote(one, null, () => true), null, 'the note is in this person’s hand')
   assert.equal(onItsNote(one, 'i10', () => true).itemId, 'i10')
+  for (const pointed of [null, 'i10']) assert.equal(onItsNote(one, pointed, () => true, (id) => id === 'n1'), null, 'this person writes in it')
   assert.equal(onItsNote(two, null), null)
   assert.equal(onItsNote(two, 'i20').itemId, 'i20')
   const words = (was) => noteRows([action(1, [{ kind: 'update', nodeId: 'n1', changes: { text: 'New' }, previous: { text: was } }])], () => note)[0]

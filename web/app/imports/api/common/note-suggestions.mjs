@@ -52,17 +52,32 @@ export const notesGone = (actions) => {
   const gone = (actions ?? []).flatMap(({ items }) => items ?? []).filter(({ kind, state }) => kind === 'remove' && state === 'pending').length
   return gone ? `, removes ${gone} ${gone === 1 ? 'note' : 'notes'}` : ''
 }
+/** What goes, when that is all these changes do: 'note', '2 notes', 'line', 'all' (notes and lines); null when anything else is among them. */
+function goes(items) {
+  if (!items.length || !items.every(({ kind }) => TAKES_AWAY.has(kind))) return null
+  const n = items.length, notes = items.filter(({ kind }) => kind === 'remove').length, one = notes ? 'note' : 'line'
+  return notes && notes < n ? 'all' : n > 1 ? `${n} ${one}s` : one
+}
 /** The words on the two buttons for these changes: nobody presses Keep and loses a note. 'all' from two changes on. */
 export function buttonsFor(items) {
-  const all = items.length > 1 ? ' all' : ''
-  return { yes: (items.length && items.every(({ kind }) => TAKES_AWAY.has(kind)) ? 'Remove' : 'Keep') + all, no: `Discard${all}` }
+  const all = items.length > 1 ? ' all' : '', gone = goes(items)
+  return { yes: gone ? `Remove ${gone}` : `Keep${all}`, no: `Discard${all}` }
+}
+/** The word on a button that never says how much it keeps (in the conversation and in 3D): 'Keep', or what it takes away. */
+export const keepWord = (items) => (goes(items) ? buttonsFor(items).yes : 'Keep')
+/** What a screen reader says for a button that takes something away, so that it can't be heard as turning the agent down; undefined for one that keeps. */
+export function removeSays(items, name) {
+  const gone = goes(items)
+  return gone ? `Remove ${gone === 'all' ? 'all of it' : items.length === 1 ? `the ${gone}` : gone}, as ${name} suggests` : undefined
 }
 
 /**
  * The row whose change stands on its note, or null: the one pointed at; with one change only at a note, that one, with nobody pointing
- * (not while the note is in somebody's hand, nor over words written since the agent read it). inHand(nodeId): it is selected here.
+ * (not while the note is in somebody's hand, nor over words written since the agent read it). Never over a note this person writes in.
+ * inHand(nodeId): it is selected here; writes(nodeId): its words are open here.
  */
-export function onItsNote({ nodeId, rows, now }, pointed, inHand = () => false) {
+export function onItsNote({ nodeId, rows, now }, pointed, inHand = () => false, writes = () => false) {
+  if (writes(nodeId)) return null
   const own = rows.find(({ itemId }) => itemId === pointed) ?? (rows.length === 1 && !inHand(nodeId) && !writtenSince(rows[0].item, now) ? rows[0] : null)
   return own?.fits === 'yes' ? own : null
 }
