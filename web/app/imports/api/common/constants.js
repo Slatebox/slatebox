@@ -415,6 +415,8 @@ const CONSTANTS = {
       recipients: 'slateAccess.recipients',
       // who else opens a slate through its project, for its owner (server/sharing/project-reach.mjs)
       projectReach: 'slateAccess.projectReach',
+      // whether Share has a line about its stored picture (server/common/slate-own-picture.mjs)
+      pictureGoes: 'slateAccess.pictureGoes',
       // a protected invitation link: what stands at it, and entering its password (server/link-protection)
       linkGate: 'slateAccess.linkGate',
       unlockLink: 'slateAccess.unlockLink',

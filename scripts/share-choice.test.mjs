@@ -64,6 +64,7 @@ globalThis.__paySheetTest = {
   call: async (name, input) => {
     if (name.startsWith('projects.')) { world.calls.push({ name, ...input }); return { grants: [] } }
     if (name === 'slateAccess.projectReach') return world.reach
+    if (name === 'slateAccess.pictureGoes') { world.asked = (world.asked || 0) + 1; return world.pictureGoes === true }
     if (name !== 'slateAccess.configureLink' && name !== 'invites.protect') return name.endsWith('recipients') ? [] : null
     world.calls.push({ name, ...input })
     if (world.answer) await world.answer()
@@ -431,4 +432,29 @@ test("a project's Share window: a role picked for the team and not added is not 
   await press(button('Done'))
   assert.equal(closed, 2, 'added: it closes at once')
   globalThis.__paySheetTest.user = user
+})
+
+test('the line about the stored picture stands in the private part and the unlisted one, and one press is still all', async () => {
+  const LINE = 'The last picture its link showed goes too.', part = (name) => press(box().querySelector(`[id$="-${name}-header"]`)), said = () => [...box().querySelectorAll('[data-share-picture-goes]')].filter((one) => one.closest('.MuiAccordion-root').querySelector('[aria-expanded]').getAttribute('aria-expanded') === 'true').map((one) => one.textContent)
+  const view = link('READ', { type: 'public' })
+  try {
+    world.pictureGoes = false
+    await show({ isPublic: true }, [view])
+    await part('private')
+    assert.deepEqual(said(), [], 'none of its pictures goes')
+    world.pictureGoes = true
+    await show({ isPublic: true }, [view])
+    assert.deepEqual(said(), [], 'nothing about it while it stays public')
+    await part('unlisted')
+    assert.deepEqual(said(), [LINE])
+    await part('private')
+    assert.deepEqual(said(), [LINE])
+    world.calls.length = 0
+    await press(button('Make private'))
+    assert.deepEqual(levels().map((one) => one.split(' ')[0]), ['private'])
+    assert.deepEqual(said(), [], 'and it is over')
+    world.asked = 0
+    await show({ isUnlisted: true })
+    assert.equal(world.asked, 0, 'only a public slate is asked about')
+  } finally { world.pictureGoes = false }
 })

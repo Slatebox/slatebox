@@ -14,6 +14,7 @@ import { audit } from '../audit/recorder.mjs'
 import { createTrash, PURGE_GROUP, PURGE_LEASE_MS } from './core.mjs'
 import { deletedSlates } from '../deleted-slates/meteor'
 import { openedRows } from '../slates-opened/store'
+import { slatePictures } from '../slate-own-picture-meteor'
 import { singleton } from '../singleton'
 import { activeMemberships, isMemberOf } from '../teams/memberships.mjs'
 import { departedHolds } from '../roster/departed-meteor'
@@ -59,7 +60,8 @@ export const trash = createTrash({
   ownerReaches: (userId, slate) => staffReach.slateRight(userId, slate),
   // An agent's or recipe's task on the slate stops: there is no slate to work on.
   // A blank slate a new-slate page made shows in My slates if it is put back (server/slates-opened).
-  onTrashed: (row) => Promise.all([AgentTasks.removeAsync({ slateId: row._id }), openedRows.forgetSlates(row)]),
+  // The picture a public one's link showed is gone; put back, the slate gets another as somebody edits it.
+  onTrashed: (row) => Promise.all([!row.checking && slatePictures.trashed(row.slate), AgentTasks.removeAsync({ slateId: row._id }), openedRows.forgetSlates(row)]),
   // a slate deleted for good keeps its ids from a new slate (server/deleted-slates)
   recordDeleted: (rows) => deletedSlates.record(rows),
   isRecorded: (id) => deletedSlates.holds({ id }),

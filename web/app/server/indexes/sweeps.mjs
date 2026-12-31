@@ -63,6 +63,8 @@ export default [
   // what agents suggested, by the slate (it goes with it) and by the file
   ['uploadRemovals', { suggestedOn: 1, key: 1 }, { sparse: true }],
   ['uploadRemovals', { key: 1 }],
+  // the earlier pictures of a slate (common/slate-own-picture.mjs)
+  ['uploadRemovals', { ofSlate: 1 }, { sparse: true }],
   // the upload-removal check (common/file-keys.mjs): the keys each document names, multikey. These are the collections
   // that hold pictures today; any other collection the check reads gets the same index the first time it is read.
   ...FILE_KEY_COLLECTIONS.map((name) => [name, { fileKeys: 1 }]),

@@ -66,7 +66,7 @@ import { TEAM_SOURCE, TEAM_START_WORDS, readTeamRequest, teamStartDue } from '..
 import { growthOn, privacySignal } from '../../../api/common/growth.mjs'
 
 import { linkRoleLabel } from './link-roles.mjs'
-import { REACH_FAILED, addressWords, privateTitle, privateWords } from '../../../api/common/private-words.mjs'
+import { PICTURE_GOES, REACH_FAILED, addressWords, privateTitle, privateWords } from '../../../api/common/private-words.mjs'
 import { CHOICE_WORDS, applyWords, ignoreHeldEnter, leaveStep, openChoice, storedLinkWords } from '../../../api/common/share-choice.mjs'
 import {
   isShareDialogOpen,
@@ -222,6 +222,17 @@ export default function SlateSharing({ slate }) {
     }
     return () => { current = false }
   }, [slateId, openShareDialog])
+  // whether there is a line about the slate's stored picture
+  const [pictureGoes, setPictureGoes] = useState(false)
+  useEffect(() => {
+    let current = true
+    setPictureGoes(false)
+    if (openShareDialog && slateId && visibility === 'public') {
+      Meteor.callAsync(CONSTANTS.methods.slateAccess.pictureGoes, slateId).then(goes => { if (current) setPictureGoes(goes === true) }).catch(() => {})
+    }
+    return () => { current = false }
+  }, [slateId, openShareDialog, visibility])
+  const pictureSaid = visibility === 'public' && pictureGoes && <Typography data-share-picture-goes="" sx={{ mb: 1 }}>{PICTURE_GOES}</Typography>
   // Share to Google Classroom: open for a verified educator (known here at once), a school address, a
   // classroom team or classroom mode (the server says); behind More ways to share for everyone else
   const educatorHere = useTracker(() => educationActive(Meteor.user()?.education), [])
@@ -515,6 +526,7 @@ export default function SlateSharing({ slate }) {
   }
   const makePrivate = <Box sx={{ mb: 2 }}>
     <Typography sx={{ mb: 1 }}>This will turn off the current invitation link.</Typography>
+    {pictureSaid}
     {askedLate && <Typography role="status" sx={{ mb: 1 }}>{askedLate}</Typography>}
     {anyoneLink && <FormControlLabel sx={{ display: 'flex', mb: 1 }} label="Also turn off the link for anyone"
       control={<Checkbox checked={alsoLink} disabled={savingLink} onChange={event => setAlsoLink(event.target.checked)} slotProps={{ input: { 'data-share-also-link': '' } }} />} />}
@@ -763,6 +775,7 @@ export default function SlateSharing({ slate }) {
             </List>
           </AccordionSummary>
           <AccordionDetails>
+            {expandedPanel === 'unlisted' && pictureSaid}
             {expandedPanel === 'unlisted' && <LinkSettings type="unlisted" justMade={justMade === 'unlisted'} slate={ownSlate} active={visibility === 'unlisted'} grant={link} shareId={slate?.shareId} slateName={slate?.options?.name || ''}
               currentPermission={panelPermission} busy={savingLink || !visibility || !accessReady} configure={configureLink}
               choice={choice} setChoice={setChoice} held={holding} draft={draft} onDraft={setSafetyOpen} />}

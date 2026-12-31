@@ -5,6 +5,9 @@
 /** The answer could not be read: the window says so instead of a sentence that may be wrong. */
 export const REACH_FAILED = 'failed'
 
+/** Share's line about a slate's stored picture. */
+export const PICTURE_GOES = 'The last picture its link showed goes too.'
+
 const CAN = Object.freeze({ READ: 'view', COMMENT: 'comment on', EDIT: 'edit' })
 
 const projectOf = (reach) => (reach.name ? `the project ${reach.name}` : 'its project')

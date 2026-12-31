@@ -12,6 +12,8 @@ export const protectedOptions = new Set([
   'allowCollaboration', 'isSharing', 'accessKey', 'url_name', ...retiredFlags,
   // whether viewers may copy it (slateAccess.setCopy): the owner's sharing choice, never a page's save
   'allowCopy',
+  // the picture last taken of it: written where it is stored (methods/cloudLinks.js), never by a page's save
+  'staticImage', 'staticImageTimestamp',
   // the start conversation's state and plan (server/start): the server keeps them, never a page's save
   'startTalk',
   // where a board's cards came from (server/tool-boards): written by the server when it reads the tool, never by a page's save

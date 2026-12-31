@@ -10,6 +10,7 @@ import { AgentSuggestions, SlatePresentations, Slates, SystemSettings } from '..
 import { createOrphanSweep, createPreviewLook, createUploadRemoval, previewOf, uploadKeysIn, uploadKeysOfSlates, uploadKeysOfTrash } from './common/upload-removal.mjs'
 import { createFileKeyReferences, FILE_KEYS_001, FILE_KEYS_INDEX, isReference, NOT_REFERENCES } from './common/file-keys.mjs'
 import { ensureIndexes } from './indexes/ensure.mjs'
+import { slateOfPicture, slatePicturesShown } from './common/slate-own-picture.mjs'
 import { stampFileKeys } from './file-keys-writes'
 import { dateFolder } from './common/upload-keys.mjs'
 import { deleteStoredFile, listPreviews, listUploadFolder, listUploadsOf, storedFileBase, storedFileCdn } from './common/fileStore'
@@ -98,12 +99,14 @@ async function previewsShown(keys, { except = null } = {}) {
   return rows.filter((row) => !except?.('slatePresentations', row)).map((row) => row.imageUrl.slice(base.length + 1))
 }
 
-// Previews are asked for by their address, every other file by the reference check.
+// Previews and the pictures of slates are asked for by their address, every other file by the reference check.
 async function isUsed(keys, options) {
-  const previews = [...keys].filter(previewOf)
-  const others = previews.length ? new Set([...keys].filter((key) => !previewOf(key))) : keys
+  const previews = [...keys].filter(previewOf), pictures = [...keys].filter(slateOfPicture)
+  const others = previews.length || pictures.length ? new Set([...keys].filter((key) => !previewOf(key) && !slateOfPicture(key))) : keys
   const used = others.size ? await fileKeyReferences.isUsed(others, options) : new Set()
-  return previews.length ? new Set([...used, ...await previewsShown(previews, options)]) : used
+  if (previews.length) for (const key of await previewsShown(previews, options)) used.add(key)
+  if (pictures.length) for (const key of await slatePicturesShown(Slates.rawCollection(), pictures, storedFileBase())) used.add(key)
+  return used
 }
 
 export const uploadRemoval = createUploadRemoval({
@@ -159,6 +162,11 @@ export async function removeUploadNow(key) {
 
 /** Preview pictures of presentations that go, or are drawn anew (upload-removal.mjs previews). Throws when they could not be queued. */
 export const queuePreviews = (keys, options) => (keys?.length ? uploadRemoval.previews(keys, options) : Promise.resolve())
+
+/** An earlier picture of a public slate (common/slate-own-picture.mjs): it stays on the list without a day, until they are let go. */
+export const keepEarlierPicture = (slateId, key) => queueRows().updateOne({ _id: `preview:${key}` }, { $set: { kind: 'file', key, ofSlate: slateId, attempts: 0, queuedAt: Date.now() }, $unset: { dueAt: '' } }, { upsert: true })
+/** Its earlier pictures are let go: the next sweep takes them. */
+export const releaseEarlierPictures = (slateId) => queueRows().updateMany({ ofSlate: slateId }, { $set: { dueAt: Date.now() } })
 
 /** The files these documents show, which are being deleted for good: looked at in three days. Throws when that could not be written down. */
 export async function releaseUploadsOfGone(docs) {

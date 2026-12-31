@@ -161,13 +161,13 @@ test('only the trash, the reports and what is kept of the trash read a kept slat
 // outside-search-meteor.js marks what came from a class, on the row, and shows nothing (class-leaving.mjs). live-recheck-meteor.js
 // keeps an owner's own page open through the trash, never through a check: the test below. working-on-meteor.js asks whose team a slate
 // there is in, by its id, and reads nothing else of it: the test below. touches-meteor.js tidies what a slate remembers of its last
-// saves, and hands nothing on: the test below)
+// saves, and hands nothing on: the test below. slate-own-picture-meteor.js looks after its stored picture: the address is all it reads)
 const READS_THE_TRASH = [
   'server/account-data/meteor.js', 'server/account-data/private-rows.mjs', 'server/classroom/outside-search-meteor.js',
   'server/connections/end-dates.mjs', 'server/edit-receipts-meteor.js', 'server/link-protection/live-recheck-meteor.js',
   'server/methods/draw-link.js', 'server/methods/guest-handover.js', 'server/methods/slates.js', 'server/projects/meteor.js',
   'server/roster/held-slates-meteor.js', 'server/roster/meteor.js', 'server/sharing/named-access-meteor.js',
-  'server/slate-reports/files.mjs', 'server/slate-reports/meteor.js', 'server/social-signin/connect.js',
+  'server/slate-own-picture-meteor.js', 'server/slate-reports/files.mjs', 'server/slate-reports/meteor.js', 'server/social-signin/connect.js',
   'server/team-export/meteor.js', 'server/teams/working-on-meteor.js', 'server/touches-meteor.js', 'server/trash/meteor.js',
   'server/upload-removal.js',
 ]

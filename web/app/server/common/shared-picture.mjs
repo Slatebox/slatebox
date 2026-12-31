@@ -14,12 +14,11 @@ import { firstStepSvg } from '../library/deck-link-picture.mjs'
 import { titleAlone } from '../library/link-card.mjs'
 import { drawnBefore, pageUnder, pictureForLink, slatePictureSvg, withoutComments } from '../library/slate-og.mjs'
 import { loadFaces, pictureDrawer, pictureKeeper } from '../learn/course-og.mjs'
-import { publicSlate, slateShareText } from './share-image.mjs'
+import { PUBLIC_SLATE as PUBLIC, publicSlate, slateShareText } from './share-image.mjs'
 import { slateOfDeck } from './slate-of-deck.mjs'
 import { STORED_FILE_CSP } from './stored-file-headers.mjs'
 
 const SLATE_ID = /^[A-Za-z0-9_-]{1,80}$/
-const PUBLIC = Object.freeze({ 'options.isPublic': true, 'options.isPrivate': { $ne: true }, 'options.isUnlisted': { $ne: true } })
 /** What says which state of a slate a picture is of, and whether there is one at all. */
 export const SHARED_PICTURE_FIELDS = Object.freeze({ shareId: 1, revision: 1, lastSaved: 1, 'options.name': 1, 'options.isPublic': 1, 'options.isPrivate': 1, 'options.isUnlisted': 1, 'creative.model': 1, boards: 1, projectId: 1 })
 const DRAWN_FIELDS = Object.freeze({ shareId: 1, revision: 1, options: 1, nodes: 1, creative: 1, boards: 1, projectId: 1 })

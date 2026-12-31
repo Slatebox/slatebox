@@ -29,6 +29,7 @@ import { studentHere } from './billing/pay/pay-env'
 import EnterpriseSlot from '../common/EnterpriseSlot'
 import { mayDeleteSlate, ROLE_RANK } from './projects/projectsModel.mjs'
 import { copyAllowed } from '../../api/common/viewer-copy.mjs'
+import { PICTURE_GOES } from '../../api/common/private-words.mjs'
 
 import {
   globalMessage,
@@ -85,8 +86,16 @@ export default function SlateMenu({ slate, projectRole = null, linkOnly = false,
       if (!slate.options.isPublic) await setPrivacy('public')
       else {
         const { AlsoTheLink, goPrivate } = await import('./links/goPrivate')
-        const done = await goPrivate({ shareId: slate.shareId, ask: (link, words) => askAboutLink(AlsoTheLink, words), close: () => setPrivacy('private') })
-        if (done?.said) setMessage({ visible: true, text: done.said, severity: done.failed ? 'error' : 'info', autoHide: 10000 })
+        // (said once: in the question when there is one, else with what was done)
+        let picture = await Meteor.callAsync(CONSTANTS.methods.slateAccess.pictureGoes, slate._id).catch(() => false) === true ? PICTURE_GOES : ''
+        const ask = (link, words) => {
+          const said = [words, picture].filter(Boolean).join(' ')
+          picture = ''
+          return askAboutLink(AlsoTheLink, said)
+        }
+        const done = await goPrivate({ shareId: slate.shareId, ask, close: () => setPrivacy('private') })
+        const text = done && [done.said, picture].filter(Boolean).join(' ')
+        if (text) setMessage({ visible: true, text, severity: done.failed ? 'error' : 'info', autoHide: 10000 })
       }
     } catch (err) {
       setMessage({ visible: true, text: err.reason || 'Could not update sharing.', severity: 'error', autoHide: 60000 })

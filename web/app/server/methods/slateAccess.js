@@ -12,6 +12,7 @@ import { projectAccess, slateInArchive } from '../projects/access-meteor'
 import { ENDED_CLASS_SHARING, WENT_WITH_CLASS } from '../sharing/ended-class.mjs'
 import { goesWithEndedClass } from '../sharing/ended-class-meteor'
 import { SlateLinkSecrets } from '../link-protection/meteor'
+import { slatePictures } from '../slate-own-picture-meteor'
 import { withMembers } from '../teams/memberships.mjs'
 import { sharingRefusal } from '../sharing/sharing-refusal.mjs'
 import { linkOwnerFor } from '../sharing/link-owner'
@@ -55,6 +56,11 @@ method[CONSTANTS.methods.slateAccess.projectReach] = async function (slateId) {
   return projectReach(this.userId, slateId)
 }
 
+// Whether Share has a line about the slate's stored picture: for whoever may change its link.
+method[CONSTANTS.methods.slateAccess.pictureGoes] = async function (slateId) {
+  return Boolean(await linkOwnerFor(slateId, this.userId)) && slatePictures.goes(slateId)
+}
+
 // The activity log's entry for a sharing change, after it is saved: the slate by its share id.
 const CAN = { READ: 'view', COMMENT: 'comment', EDIT: 'edit' }
 const ACCESS = { READ: 'can view', COMMENT: 'can comment', EDIT: 'can edit', NONE: 'no access' }
@@ -90,7 +96,7 @@ async function changeSharing(slateId, userId, change) {
     // Serialize changes across owner tabs, including first-time link initialization.
     const owner = { _id: slateId, userId }
     const board = await boards.findOneAndUpdate(owner, { $inc: { sharingRevision: 1 } }, {
-      session, includeResultMetadata: false, projection: { orgId: 1, options: 1, [WENT_WITH_CLASS]: 1 },
+      session, includeResultMetadata: false, projection: { orgId: 1, options: 1, pictureFor: 1, [WENT_WITH_CLASS]: 1 },
     })
     if (!board) throw new Meteor.Error('unavailable', 'Only the owner can change sharing.')
     // A link made public or private loses its protection, and its password hash goes with it.
@@ -111,11 +117,14 @@ method[CONSTANTS.methods.slateAccess.configureLink] = async function ({ slateId,
   // where the sharing rule refuses this person, it does nothing and hands back nothing, so no key reaches them.
   if (initialize && type !== 'private' && await sharingRefusalFor(slateId, this.userId, type === 'public' ? 'publish' : 'publicLink')) return undefined
   let link = null
+  let was = null
   await changeSharing(slateId, ownerId, async store => {
     // (asked above; the class may have ended since)
     if (type !== 'private' && store.board[WENT_WITH_CLASS]) throw new Meteor.Error('class_ended', ENDED_CLASS_SHARING)
+    if (!initialize && type !== 'public') await slatePictures.leaving(was = store.board)
     link = await configureGeneralLink(store, { type, permission, initialize, generateKey: () => Random.id(8) })
   })
+  if (was) await slatePictures.left(was)
   // a link opened to others is a first share in the growth funnel (Slatebox Cloud only), with the control it came from
   if (!initialize && type !== 'private') growthStep(this.userId, 'share', stepSource('share', source))
   // A link set up the first time the panel opens is not a person's choice.
@@ -169,10 +178,13 @@ method[CONSTANTS.methods.slateAccess.configureMember] = async function ({ slateI
 
 /** The owner makes their slate private: its link goes, and so does everyone it was shared with (server/account-review). */
 export async function makeSlatePrivate(slateId, ownerId) {
+  let was = null
   await changeSharing(slateId, ownerId, async store => {
+    await slatePictures.leaving(was = store.board)
     await configureGeneralLink(store, { type: 'private', permission: 'READ', generateKey: () => Random.id(8) })
     await store.grants.deleteMany({ slateId, type: 'private', userId: { $nin: [null, ownerId] } }, { session: store.session })
   })
+  await slatePictures.left(was)
   await logSharing(slateId, { action: 'sharing.linkChanged', details: { mode: 'private', role: CAN.READ } })
 }
 

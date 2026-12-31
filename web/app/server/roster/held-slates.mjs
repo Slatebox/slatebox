@@ -33,6 +33,7 @@
 
 import { HELD_DOWN } from '../methods/presentation-removal-core.mjs'
 import { WENT_WITH_CLASS } from '../sharing/ended-class.mjs'
+import { closing, PICTURED } from '../common/slate-own-picture.mjs'
 
 // holdPresentations(selector): the published ones come down with their pictures (methods/presentation-removal.js). Not given:
 // they come down alone.
@@ -46,14 +47,14 @@ export function createHeldSlates({ slates, slateTrash = null, slateAccess = null
     const record = (options) => ({ classId: row._id, projectId: row.projectId, connectionId: row.connectionId, at, options })
     for (const one of await slates.find({ userId: ownerId, projectId: { $in: tree }, heldOwnerId: { $exists: false } }).toArray()) {
       const options = { isPublic: one.options?.isPublic === true, isUnlisted: one.options?.isUnlisted === true, isPrivate: one.options?.isPrivate === true }
-      await slates.updateOne({ _id: one._id, userId: ownerId, heldOwnerId: { $exists: false } }, { $set: { userId: to, heldOwnerId: ownerId, held: record(options), ...PRIVATE }, $inc: { sharingRevision: 1 } })
+      await closing(one, () => slates.updateOne({ _id: one._id, userId: ownerId, heldOwnerId: { $exists: false } }, { $set: { userId: to, heldOwnerId: ownerId, held: record(options), ...PRIVATE }, $inc: { sharingRevision: 1 } }))
     }
     if (slateTrash) {
       for (const one of await slateTrash.find({ userId: ownerId, projectId: { $in: tree }, heldOwnerId: { $exists: false } }).toArray()) {
         const options = { isPublic: one.slate?.options?.isPublic === true, isUnlisted: one.slate?.options?.isUnlisted === true, isPrivate: one.slate?.options?.isPrivate === true }
-        await slateTrash.updateOne({ _id: one._id, userId: ownerId, heldOwnerId: { $exists: false } }, {
+        await closing(one.slate, () => slateTrash.updateOne({ _id: one._id, userId: ownerId, heldOwnerId: { $exists: false } }, {
           $set: { userId: to, 'slate.userId': to, heldOwnerId: ownerId, held: record(options), 'slate.options.isPublic': false, 'slate.options.isUnlisted': false, 'slate.options.isPrivate': true },
-        })
+        }), { inTrash: true })
       }
     }
   }
@@ -98,13 +99,13 @@ export function createHeldSlates({ slates, slateTrash = null, slateAccess = null
     // private first, then the rows that opened it (what it was is kept: whoever has the class is told, service.mjs madePrivate)
     for (const [stored, at] of [[slates, 'options'], [slateTrash, 'slate.options']]) {
       if (!stored || !theirs.size) continue
-      const open = await stored.find({ _id: { $in: [...theirs] }, heldOwnerId: { $exists: true }, $or: [{ [`${at}.isPublic`]: true }, { [`${at}.isUnlisted`]: true }] }, { projection: { heldOwnerId: 1, options: 1, 'slate.options': 1 } }).toArray()
+      const open = await stored.find({ _id: { $in: [...theirs] }, heldOwnerId: { $exists: true }, $or: [{ [`${at}.isPublic`]: true }, { [`${at}.isUnlisted`]: true }] }, { projection: { heldOwnerId: 1, options: 1, pictureFor: 1, 'slate._id': 1, 'slate.options': 1, 'slate.pictureFor': 1 } }).toArray()
       for (const one of open) {
         const was = (stored === slates ? one.options : one.slate?.options) || {}
-        await stored.updateOne({ _id: one._id, heldOwnerId: one.heldOwnerId }, {
+        await closing(stored === slates ? one : one.slate, () => stored.updateOne({ _id: one._id, heldOwnerId: one.heldOwnerId }, {
           $set: { [`${at}.isPublic`]: false, [`${at}.isUnlisted`]: false, [`${at}.isPrivate`]: true, ...(was.isPublic === true && { 'held.options.isPublic': true }), ...(was.isUnlisted === true && { 'held.options.isUnlisted': true }) },
           ...(stored === slates && { $inc: { sharingRevision: 1 } }),
-        })
+        }), { inTrash: stored !== slates })
       }
     }
     if (slateAccess && theirs.size) await slateAccess.updateMany({ slateId: { $in: [...theirs] }, userId: { $ne: null }, type: { $ne: 'private' } }, { $set: { type: 'private' } })
@@ -325,10 +326,13 @@ export function createHeldSlates({ slates, slateTrash = null, slateAccess = null
     for (const [stored, at] of [[slateTrash, 'slate.'], [slates, ''], [slateTrash, 'slate.']]) {
       if (!stored) continue
       const still = [{ [at + WENT_WITH_CLASS]: { $exists: false } }, { [`${at}options.isPublic`]: true }, { [`${at}options.isUnlisted`]: true }]
-      await stored.updateMany({ _id: { $in: ids }, $or: still }, {
+      const open = await stored.find({ _id: { $in: ids }, [`${at}options.isPublic`]: true }, { projection: Object.fromEntries(['_id', ...Object.keys(PICTURED)].map((field) => [at + field, 1])) }).toArray()
+      const close = () => stored.updateMany({ _id: { $in: ids }, $or: still }, {
         $set: { [at + WENT_WITH_CLASS]: classId, [`${at}options.isPublic`]: false, [`${at}options.isUnlisted`]: false, [`${at}options.isPrivate`]: true },
         ...(stored === slates && { $inc: { sharingRevision: 1 } }),
       })
+      // (one change for all of them, inside every public one's own)
+      await open.reduce((change, one) => () => closing(at ? one.slate : one, change, { inTrash: Boolean(at) }), close)()
     }
     if (linkSecrets) await linkSecrets.deleteMany({ slateId: { $in: ids } })
     if (slateAccess) await slateAccess.deleteMany({ slateId: { $in: ids }, userId: null })

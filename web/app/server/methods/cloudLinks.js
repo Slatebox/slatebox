@@ -9,7 +9,10 @@ import { quizzesOn } from '../common/past-quizzes.mjs'
 import { photoKind } from '../common/photo-clean.mjs'
 import CONSTANTS from '../../imports/api/common/constants'
 import { APILinks, Slates } from '../../imports/api/common/models'
-import { storeExport, storeImage } from '../common/fileStore'
+import { storedFileKey, storeExport, storeImage } from '../common/fileStore'
+import { PUBLIC_SLATE } from '../common/share-image.mjs'
+import { slatePictures } from '../slate-own-picture-meteor'
+import { removePreviewNow } from '../upload-removal'
 import { hostedDrawing } from '../common/hosted-drawing.mjs'
 import { inHostedTurn } from '../common/hosted-turns.mjs'
 import { SvgSanitizeError } from '../../imports/api/common/export-svg-sanitize.mjs'
@@ -129,15 +132,23 @@ method[CONSTANTS.methods.utils.getCloudLink] = async function (
         'options.staticImageTimestamp': Date.now(),
         previewHid: hid,
         pictureQuizzes: quizzesOn(drawn),
+        pictureFor: forShare === true ? 'link' : updateAPILink ? 'embed' : 'choice',
       }
 
       // save static images to slate
-      await Slates.updateAsync(
-        { 'options.id': slateId },
+      const before = await Slates.findOneAsync({ 'options.id': slateId }, { fields: { pictureFor: 1, 'options.id': 1, 'options.staticImage': 1 } })
+      const kept = await Slates.updateAsync(
+        // (its sharing changed while the picture was on its way)
+        { 'options.id': slateId, ...(forShare === true && PUBLIC_SLATE) },
         {
           $set: slateUpdate,
         }
       )
+      if (forShare === true && !kept) {
+        await removePreviewNow(storedFileKey(slateImageUrl))
+        return null
+      }
+      await slatePictures.replaced(before, slateImageUrl)
 
       if (updateAPILink) {
         const shareSlate = await Slates.findOneAsync(
