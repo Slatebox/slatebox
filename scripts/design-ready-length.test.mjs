@@ -17,6 +17,7 @@ import { madeByRule, makeReady, pastedIn, servedAgain, servedBy } from '../web/a
 import { nowhereOn } from '../web/app/server/design/ready/sure.mjs'
 import { groundAsked, logoAsked, unwished, wishesTold } from '../web/app/server/design/ready/wishes.mjs'
 import { putRight } from '../web/app/server/design/spelling.mjs'
+import { checkWords } from '../web/app/server/design/words.mjs'
 import { designContext } from '../web/app/server/exec/design-draft.mjs'
 
 await loadContent()
@@ -52,8 +53,9 @@ async function stretches(run) {
   let last = from, longest = 0, on = true
   const turn = () => { const at = now(); longest = Math.max(longest, at - last); last = at; if (on) setImmediate(turn) }
   setImmediate(turn)
-  const given = await run()
-  on = false
+  // (a throw ends the turns too: they went on for ever, and with them the file)
+  let given
+  try { given = await run() } finally { on = false }
   await pause()
   return { ...given, ms: now() - from, longest }
 }
@@ -82,6 +84,11 @@ test('a text as long as a page takes, whatever stands in it, is laid out at once
     assert.ok(resume.state === 'made' && resume.shown > 0, `a resume of ${n} letters is laid out: ${resume.state}`)
     inTime(resume, `a resume of ${n} letters`)
   }
+})
+
+test('a drawing is checked against a request with a number of any length', () => {
+  const drawn = ['Yard sale', 'Friday, March 5, 2 pm'].map((text, i) => ({ n: i + 1, text, by: 'them', level: i ? 'small' : 'headline' }))
+  for (const n of [150, 7000, 20000]) assert.ok(checkWords(drawn, design(`Make a flyer for our yard sale, Friday March 5, 2 pm. Call ${'12'.repeat(n / 2)}`)), `${n} digits`)
 })
 
 test('of more than that no finished page is tried, and that is known at once', async () => {

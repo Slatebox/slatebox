@@ -194,7 +194,7 @@ export function checkWords(answer, design, { ownLine = true } = {}) {
   for (const fault of round) if (/ in the wrong place/.test(fault) && swapped.length < 2 || / stands apart from /.test(fault)) doubt(fault, /^"([^"]*)"/.exec(fault)?.[1] ?? ''); else wrong.push(fault)
   const faults = designFaults(...asked(words, design)), problem = faults.length ? missedOrAdded(words, design) : null
   // what is missing is named to them as not on it, and what was added as what to look at
-  const missed = [], typedAs = (n) => new RegExp(`(?<!\\d)${[...n].join('[\\s().,:-]{0,2}')}(?!\\d)`).exec(design.words)?.[0] ?? n
+  const missed = [], typedAs = (n) => (n.length > 200 ? n : new RegExp(`(?<!\\d)${[...n].join('[\\s().,:-]{0,2}')}(?!\\d)`).exec(design.words)?.[0] ?? n)
   if (problem && faults.every((fault) => !INVENTED.test(fault) && !(/^it adds words/.test(fault) && NOW.test(fault)))) for (const fault of faults) {
     const [, numbers] = /^it leaves out ([\d, ]+), which/.exec(fault) ?? [], lines = /^these exact words are missing/.test(fault) ? [...fault.matchAll(/"([^"]*)"/g)].map(([, line]) => line) : numbers?.split(', ').map(typedAs)
     if (lines) missed.push(...lines)

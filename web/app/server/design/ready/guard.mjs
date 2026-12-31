@@ -272,6 +272,8 @@ function pricesOff(page, words) {
 const MARKED = new RegExp(`(?:[!?;:,]|${STOP})(?=\\s)`, 'giu'), MARKED_END = new RegExp(`(?:[!?;,]|${STOP})(?=\\s|$)`, 'iu')
 /** The words they wrote around a number, from one mark to the next, when they are short enough to stand by themselves. start: where it stands, when that is known. */
 function aroundNumber(number, words, start) {
+  // (hundreds of digits in a row, or with only marks between them, are no number of a page: the words around them are nothing to say either)
+  if (String(number).length > 200) return null
   // (one line of a list is no part of the next; every run of spaces stays one character, so that `start` holds)
   const said = String(words).replace(/\s+/g, (gap) => (gap.includes('\n') ? '\n' : ' ')), at = start ?? new RegExp(`(?<!\\d)${[...String(number)].join('[\\s().,:/–—-]{0,3}')}(?!\\d)`).exec(said)?.index
   if (at === undefined) return null
