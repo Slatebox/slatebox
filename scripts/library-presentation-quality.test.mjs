@@ -325,8 +325,8 @@ test('a presentation\'s page names its share picture (og:image, a large card); o
   assert.match(head, /<meta property="og:image" content="https:\/\/app\.example\/library\/roadmap-bets\/og\.png\?v=3">/)
   assert.match(head, /<meta name="twitter:card" content="summary_large_image">/)
   assert.match(head, /og:image:alt" content="2027: three bets, a presentation on Slatebox"/)
-  const slate = libraryItemHead({ ...item, kind: 'slate' }, { appOrigin: 'https://app.example', siteOrigin: null })
-  assert.doesNotMatch(slate, /og:image/)
+  // (a slate's and a smart component's have been named too since 2026-12-31: slate-og.test.mjs)
+  assert.doesNotMatch(libraryItemHead({ ...item, kind: 'recipe' }, { appOrigin: 'https://app.example', siteOrigin: null }), /og:image/)
   // the route answers a presentation's picture after a course's and an infographic's
-  assert.match(app('server/learn/public-catalog-meteor.js'), /\|\| presentationOg\.picture\(slug\)/)
+  assert.match(app('server/learn/public-catalog-meteor.js'), /\|\| \(await presentationOg\.picture\(slug\)\)/)
 })

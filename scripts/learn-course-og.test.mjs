@@ -182,7 +182,7 @@ test('the routes: og.png answers a PNG with its ETag (304 when it matches), 404 
   mountCourseRoutes(app, { og, allowed: (_a, cost) => (spent += cost) <= 15 })
   const ok = await app.call('/library/black-holes/og.png')
   assert.deepEqual([ok.statusCode, ok.headers['content-type'], ok.headers.etag], [200, 'image/png', '"abc"'])
-  assert.match(ok.headers['cache-control'], /public, max-age=3600/)
+  assert.match(ok.headers['cache-control'], /^public, max-age=300$/)
   assert.equal((await app.call('/library/black-holes/og.png', '/library/black-holes/og.png', { 'if-none-match': '"abc"' })).statusCode, 304)
   assert.equal((await app.call('/library/nothing/og.png')).statusCode, 404)
   assert.equal((await app.call('/library/black-holes/og.png')).statusCode, 429, 'past the per-address budget')

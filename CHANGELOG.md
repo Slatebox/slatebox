@@ -39,6 +39,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
   tells who moved what on it.
 - **`slates.undo` puts a slate's name back.** An agent that renamed a slate, or changed its description, grid, snapping or how notes grow
   with their text, takes that back with its undo as it does with notes and lines.
+- **A link to something in the library shows what it is.** Paste one in a chat or a post and its picture has the words on the notes: the
+  first step of a presentation as it plays, the part of a slate or a smart component that can be read, a design's own page, the page of an
+  infographic, each with its title and who made it. Slates, designs and smart components had no picture before, and a presentation somebody
+  published had shapes without words. A picture goes within minutes of its item being taken down. A slate's link that has no picture shows
+  Slatebox's mark, from your own server if you host one.
 
 #### Changed
 

@@ -48,7 +48,7 @@ test('the card says the slate\'s name and description; an untitled slate says no
 test('the canvas page\'s head uses it for a public slate, and the editor\'s page uploads the preview of a public slate, sized for crawlers', () => {
   const startup = app('server/startup.js')
   assert.match(startup, /pathType === 'canvas'[\s\S]*?Slates\.findOneAsync\(\s*\{ shareId: slateId, 'options\.isPublic': true, 'options\.isPrivate': \{ \$ne: true \}, 'options\.isUnlisted': \{ \$ne: true \} \}/)
-  assert.match(startup, /presentation\?\.imageUrl \|\|\s*boardImage \|\|\s*'https:\/\/files\.slatebox\.com\/slatebox_small_logo\.svg'/)
+  assert.match(startup, /presentation\?\.imageUrl \|\|\s*boardImage \|\|\s*`\$\{appOrigin\}\/brand\/link-card\.png`/)
   assert.match(startup, /'twitter:card': 'summary_large_image'/)
   const canvas = app('imports/ui/pages/Canvas.jsx')
   // Restated: published templates are gone (33f3ad7a, the library replaced them), so the check no

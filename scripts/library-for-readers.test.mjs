@@ -8,9 +8,11 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { makeLibrary } from './library-test-stores.mjs'
+import { buildQuizBoard } from '../web/app/imports/api/common/learn/quiz.mjs'
 import { contentForReader } from '../web/app/server/library/content-for-reader.mjs'
 import { createInfographicOg } from '../web/app/server/library/infographic-og.mjs'
 import { createPresentationOg } from '../web/app/server/library/presentation-og.mjs'
+import { createSlateOg } from '../web/app/server/library/slate-og.mjs'
 import { OUTLINE_FIELDS, itemMainHtml, itemOutline } from '../web/app/server/seo/library-crawl.mjs'
 import { libraryItemHead } from '../web/app/server/library/item-meta.mjs'
 import { libraryPlayRow } from '../web/app/imports/ui/components/presentations/libraryPlay.mjs'
@@ -48,7 +50,8 @@ const pick = (value, paths) => {
   for (const key of new Set(paths.map(([first]) => first))) if (value[key] !== undefined) out[key] = pick(value[key], paths.filter(([first]) => first === key).map(([, ...rest]) => rest))
   return out
 }
-const narrow = (store) => ({ findOne: async (query, { projection } = {}) => { const row = await store.findOne(query); return row && projection ? pick(row, Object.keys(projection).map((key) => key.split('.'))) : row } })
+const without = (value, [first, ...rest]) => (value && typeof value === 'object' && first in value ? { ...value, [first]: rest.length ? without(value[first], rest) : undefined } : value)
+const narrow = (store) => ({ findOne: async (query, { projection } = {}) => { const row = await store.findOne(query), leaves = Object.entries(projection ?? {}).filter(([, asked]) => asked === 0); return row && leaves.length ? leaves.reduce((left, [key]) => without(left, key.split('.')), row) : row && projection ? pick(row, Object.keys(projection).map((key) => key.split('.'))) : row } })
 
 async function library(content, over = {}) {
   const users = { ada: { name: 'Ada', orgId: 'A' }, mate: { name: 'Mate', orgId: 'A' }, eve: { name: 'Eve', orgId: 'B' }, gus: { isAnonymous: true } }, rows = [], slates = { async findOne() { return null } }
@@ -78,7 +81,7 @@ async function ways({ lib, item }) {
   out['the page\'s head'] = String(libraryItemHead(item, { appOrigin: 'https://app.slatebox.test', siteOrigin: null, outline }))
   const seen = []
   const render = async (svg) => { seen.push(svg); return Buffer.from('png') }
-  await (item.format ? createInfographicOg : createPresentationOg)({ items: lib.items, versions: narrow(lib.versions), render, faces: {} }).picture('talk')
+  await (item.format ? createInfographicOg : item.kind === 'presentation' ? createPresentationOg : createSlateOg)({ items: lib.items, versions: narrow(lib.versions), render, faces: {} }).picture('talk')
   assert.equal(seen.length, 1)
   out['the share picture'] = seen[0]
   return out
@@ -117,6 +120,48 @@ test('an infographic\'s share picture says no word of such a note', async () => 
   }
 })
 
+// The words of a picture are drawn as outlines, so no search finds them in it: what a note says that must stay out is said in
+// other words of another length, in another color, and the picture is the same to the letter.
+test('a link picture shows what a reader of the item is given', async () => {
+  const drawnOf = async (content, over) => {
+    const { lib } = await library(content, over), seen = []
+    const make = over?.format ? createInfographicOg : over?.kind ? createSlateOg : createPresentationOg
+    await make({ items: lib.items, versions: narrow(lib.versions), render: async (svg) => { seen.push(svg); return Buffer.from('png') } }).picture('talk')
+    return seen[0]
+  }
+  const seen = (content, id) => content.slate.nodes.find((one) => one.options.id === id).options
+  const shapes = { presentation: undefined, slate: { kind: 'slate' }, infographic: { kind: 'slate', format: 'infographic' } }
+  for (const [kind, over] of Object.entries(shapes)) for (const held of [PLACES.first('tray'), PLACES.further('yes')]) {
+    const made = (change = () => {}) => {
+      const content = structuredClone(contentOf(held))
+      content.deck.speakerNotes = ['Say this one slowly']
+      if (over) content.kind = 'slate'
+      if (over?.format) content.slate.options.infographic = { ...record, provenance: { ...record.provenance, content: { ...record.provenance.content, kicker: 'Plan' } } }
+      content.slate.nodes.push(note('remark', 'Is this number right?', 0, { isComment: true, yPos: 90 }))
+      change(content)
+      return drawnOf(content, over)
+    }
+    const as = await made()
+    for (const [what, change] of Object.entries({
+      'a note that waits': (c) => Object.assign(seen(c, 'answer'), { text: `${ANSWER}, and by far more than anybody had thought` /* (a caption that quotes it still does) */, backgroundColor: '#00ff00' }),
+      'the chip\'s place': (c) => { for (const one of [c.slate.creative, c.slate.boards?.b2]) if (one) one.model.workshop.cards[0].laneId = 'no' },
+      'a comment': (c) => { seen(c, 'remark').text = 'No, it is wrong by half' },
+      'where a comment stands': (c) => { Object.assign(seen(c, 'remark'), { xPos: 9000, yPos: 4000 }) },
+      'a speaker\'s note': (c) => { c.deck.speakerNotes = ['Say that one fast'] },
+      'a change nobody kept yet': (c) => { c.slate.proposal = { nodes: [note('new', 'A bolder plan', 0)] } },
+    })) assert.equal(await made(change), as, `${kind}: ${what}`)
+    // (and it does draw what everybody sees)
+    assert.notEqual(await made((c) => { seen(c, 'intro').text = 'Your very own turn'; for (const one of [c.slate.creative, c.slate.boards?.b2]) if (one) one.model.workshop.lanes[1].label = 'perhaps' }), as, `${kind}: a note everybody sees`)
+  }
+  // a smart component: where its author left the chip, the answer and what is said once it is in
+  const quiz = buildQuizBoard({ title: 'Quiz', questions: [{ type: 'single', prompt: 'Who?', choices: ['Babbage', 'Lovelace'], answer: 'Lovelace', explain: 'Quokka, in 1843' }] }).workshop
+  const rule = (w) => w.behaviour.rules.find((one) => one.questions?.[0]?.explain).questions[0]
+  const component = (change = () => {}) => { const workshop = structuredClone(quiz); change(workshop); return drawnOf({ kind: 'component', workshop }, { kind: 'component' }) }
+  const as = await component()
+  for (const change of [(w) => { w.cards[0].laneId = w.quiz.questions[0].lanes.at(-1) }, (w) => { rule(w).keyRef = 'another' }, (w) => { rule(w).explain = 'Another reason altogether' }]) assert.equal(await component(change), as, `component: ${change}`)
+  assert.notEqual(await component((w) => { w.cards[0].label = 'Another choice' }), as)
+})
+
 test('a line somebody placed the answer on before it was published hides its note all the same', () => {
   const line = (at) => { const own = board('tray'); delete own.quiz; own.kind = 'axis'; own.cards = [{ id: 'chip', label: 'chip', laneId: 'tray', ...(at !== undefined && { at }) }]; return { creative: { revision: 1, model: { kind: 'workshop', version: 1, workshop: own } } } }
   for (const at of [undefined, 3]) assert.ok(!tells(contentForReader(contentOf(line(at)))), String(at))
@@ -132,7 +177,7 @@ test('whatever reads a library version for the public asks for it so', () => {
   const files = execFileSync('git', ['ls-files', 'server', 'enterprise'], { cwd: app, encoding: 'utf8' }).split('\n').filter((name) => /\.m?js$/.test(name))
   const reads = files.filter((name) => /LibraryVersions\b|libraryVersions\b|\bversions\.find(?:One)?\(\{ (?:itemId|\$or: (?:courses|shown))/.test(readFileSync(`${app}/${name}`, 'utf8')))
   const asks = reads.filter((name) => /contentForReader\(/.test(readFileSync(`${app}/${name}`, 'utf8')))
-  assert.deepEqual(asks.sort(), ['server/library/core.mjs', 'server/library/infographic-og.mjs', 'server/library/presentation-og.mjs', 'server/seo/meteor.js', 'server/startup.js'])
+  assert.deepEqual(asks.sort(), ['server/library/core.mjs', 'server/library/infographic-og.mjs', 'server/library/presentation-og.mjs', 'server/library/slate-og.mjs', 'server/seo/meteor.js', 'server/startup.js'])
   console.log('others:', reads.filter((name) => !asks.includes(name)).join(' '))
   assert.match(readFileSync(`${app}/server/seo/meteor.js`, 'utf8'), /itemOutline\(item, contentForReader\(row\?\.content\)\)/)
   assert.match(readFileSync(`${app}/server/startup.js`, 'utf8'), /publicSources\(contentForReader\(row\?\.content\)\?\.slate\?\.options\?\.infographic\)/)

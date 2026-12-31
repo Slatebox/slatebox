@@ -227,10 +227,27 @@ const CANNOT_BE_DRAWN_MS = 10 * 60_000
 const rememberedMs = (error) => (error?.code === 'busy' ? BUSY_MS : error instanceof SvgRenderError && !error.crowded ? CANNOT_BE_DRAWN_MS : TRY_AGAIN_MS)
 
 /**
+ * Turns: turn(job) runs at most `atOnce` jobs at a time, the others in the order they came. More than `waiting` waiting is refused as busy.
+ */
+export function pictureTurns({ atOnce = 2, waiting = 60 } = {}) {
+  let running = 0
+  const line = []
+  return async (job) => {
+    if (running >= atOnce) {
+      if (line.length >= waiting) throw new SvgRenderError('busy', 'Too many pictures are being made right now. Try again shortly.')
+      await new Promise((go) => line.push(go)) // (whoever ends hands its place on, so running stays as it is)
+    } else running += 1
+    try { return await job() } finally { if (line.length) line.shift()(); else running -= 1 }
+  }
+}
+// Every share picture of this process takes its turn here: reading a large slate and drawing it is work beside everybody's page.
+const together = pictureTurns()
+
+/**
  * Pictures made once: kept(key, draw) → what draw made, from memory when it was made already (the newest `keep`). One
  * asked for while it is being drawn waits for that drawing; one that failed is not drawn again for a while (rememberedMs).
  */
-export function pictureKeeper({ keep = 120, now = Date.now } = {}) {
+export function pictureKeeper({ keep = 120, now = Date.now, turn = together } = {}) {
   const made = new Map()
   const failed = new Map() // key → { error, until }
   const drawing = new Map()
@@ -245,7 +262,7 @@ export function pictureKeeper({ keep = 120, now = Date.now } = {}) {
     if (failed.get(key)?.until > now()) return Promise.reject(failed.get(key).error)
     const job = (async () => {
       try {
-        const out = await draw()
+        const out = await turn(draw)
         if (out) put(made, key, out)
         failed.delete(key)
         return out
@@ -320,8 +337,9 @@ export function mountCourseRoutes(app, { og, published = async () => false, addr
     if (!allowed(addressOf(req), 5, 240)) return res.status(429).type('text/plain').send('Too many requests. Try again in a minute.')
     try {
       const found = await og.picture(slug)
-      if (!found) return res.status(404).type('text/plain').send('There is no public course, infographic or presentation at that address.')
-      res.setHeader('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400')
+      if (!found) return res.status(404).type('text/plain').send('There is nothing public at that address.')
+      // five minutes and never stale: what its owner takes down takes its picture along everywhere
+      res.setHeader('Cache-Control', 'public, max-age=300')
       res.setHeader('ETag', found.etag)
       try { Promise.resolve(onShared({ slug, userAgent: String(req.headers['user-agent'] || '') })).catch(() => {}) } catch { /* never in the picture's way */ }
       if (req.headers['if-none-match'] === found.etag) return res.status(304).end()

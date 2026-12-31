@@ -167,8 +167,7 @@ test('a built-in share picture loads the pinned artwork and labels through the v
     versions: { async findOne(query, { projection }) {
       assert.deepEqual(query, { itemId: slug, n: 3 })
       const projected = {}
-      if (projection['content.slate.options.infographic']) projected.options = slate.options
-      if (projection['content.slate.nodes.options']) projected.nodes = slate.nodes.map(({ options }) => ({ options }))
+      if (projection['content.slate']) Object.assign(projected, slate)
       return { content: { slate: projected } }
     } },
     faces: {},
@@ -221,7 +220,7 @@ test('the share picture: the infographic\'s cover in its theme\'s colors with it
   assert.equal(await og.picture('remote-i1'), null)
   // the route tries a course's picture, then an infographic's
   // a course's picture first, then an infographic's (then a presentation's, presentation-og.mjs, since 2026-12-08)
-  assert.match(app('server/learn/public-catalog-meteor.js'), /picture: async \(slug\) => \(await courseOg\.picture\(slug\)\) \|\| \(await infographicOg\.picture\(slug\)\) \|\| presentationOg\.picture\(slug\)/)
+  assert.match(app('server/learn/public-catalog-meteor.js'), /picture: async \(slug\) => \(await courseOg\.picture\(slug\)\) \|\| \(await infographicOg\.picture\(slug\)\) \|\| \(await presentationOg\.picture\(slug\)\) \|\| slateOg\.picture\(slug\)/)
 })
 
 test('the test record is one the compiler writes', () => {

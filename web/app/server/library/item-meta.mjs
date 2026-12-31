@@ -81,15 +81,17 @@ export function libraryItemHead(item, { appOrigin, siteOrigin, siteSlugs = null,
   const description = item.summary || ''
   // the site's gallery page only when the site has built it (seo/library-crawl.mjs canonicalUrl: never a 404)
   const canonical = canonicalUrl(item, { appOrigin: app, siteOrigin: sitePageFor(item, siteOrigin), siteSlugs })
-  // a presentation's share picture (presentation-og.mjs: its first step as it plays, with its title)
-  const image = item.kind === 'presentation' ? `${app}/library/${item.slug}/og.png${item.publishedVersion ? `?v=${item.publishedVersion}` : ''}` : null
+  // its share picture: a presentation's (presentation-og.mjs: its first step as it plays, with its title), a slate's, a design's
+  // or a smart component's (slate-og.mjs: the part of it whose words can be read, or a design's page)
+  const pictured = { presentation: 'a presentation', slate: item.category === 'make' ? 'a design' : 'a slate', component: 'a smart component' }[item.kind]
+  const image = pictured ? `${app}/library/${item.slug}/og.png${item.publishedVersion ? `?v=${item.publishedVersion}` : ''}` : null
   return [
     ...held,
     presentationMeta({ description, author, ...(image && { 'twitter:card': 'summary_large_image', 'twitter:image': image, 'twitter:title': item.title }) }, 'name'),
     presentationMeta({
       'og:title': title, 'og:description': description, 'og:type': 'article', 'og:url': `${app}/library/${item.slug}`,
       'og:site_name': 'Slatebox', 'og:locale': 'en_US',
-      ...(image && { 'og:image': image, 'og:image:width': '1200', 'og:image:height': '630', 'og:image:alt': `${item.title}, a presentation on Slatebox` }),
+      ...(image && { 'og:image': image, 'og:image:width': '1200', 'og:image:height': '630', 'og:image:alt': `${item.title}, ${pictured} on Slatebox` }),
       ...(item.publishedAt && { 'article:published_time': new Date(item.publishedAt).toISOString() }),
     }),
     `<link rel="canonical" href="${canonical.replaceAll('"', '&quot;')}">`,

@@ -494,7 +494,7 @@ onPageLoad(async (sink) => {
           .catch(() => null)
         : null
 
-    // A public slate's link shows a picture of its board, with its name (share-image.mjs); any other, the logo.
+    // A public slate's link shows a picture of its board, with its name (share-image.mjs); any other, our mark alone.
     const shared =
       pathType === 'canvas' && /^[A-Za-z0-9_-]{1,80}$/.test(slateId)
         ? await Slates.findOneAsync(
@@ -507,12 +507,13 @@ onPageLoad(async (sink) => {
     if (soon) sink.setHeader?.('Cache-Control', 'private, max-age=60')
     const sharedText = shared && slateShareText(shared)
 
+    const appOrigin = Meteor.settings.public.baseUrl || Meteor.absoluteUrl().replace(/\/$/, '')
+    // (one without a picture names our mark and nothing of the slate: a PNG, as chats show no SVG, and this server's own)
     const imageUrl =
       presentation?.imageUrl ||
       boardImage ||
-      'https://files.slatebox.com/slatebox_small_logo.svg'
+      `${appOrigin}/brand/link-card.png`
 
-    const appOrigin = Meteor.settings.public.baseUrl || Meteor.absoluteUrl().replace(/\/$/, '')
     const ogUrl =
       pathType === 'present'
         ? `${appOrigin}/present/${slateId}`
@@ -527,8 +528,8 @@ onPageLoad(async (sink) => {
       'fb:app_id': Meteor.settings.public.facebookAppId ?? '',
       // A board picture's size is its own (the crawler reads it): only a published deck's is known here.
       ...(!boardImage || presentation?.imageUrl ? {
-        'og:image:width': presentation?.imageWidth || '800',
-        'og:image:height': presentation?.imageHeight || '600',
+        'og:image:width': presentation?.imageUrl ? presentation.imageWidth || '800' : '1200',
+        'og:image:height': presentation?.imageUrl ? presentation.imageHeight || '600' : '630',
       } : {}),
       'og:locale': 'en_US',
       'og:image:alt': boardImage && !presentation?.imageUrl ? (sharedText?.title ? sharedText.title + ', a board on Slatebox' : 'A board on Slatebox') : 'Slatebox',

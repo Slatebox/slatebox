@@ -3,10 +3,12 @@
 // to it shows in a chat, a post or a search result. The route is the courses' (course-og.mjs mountCourseRoutes): a
 // course's picture first, then an infographic's.
 //
-// Built-in layered posters show the actual pinned page beside the title. Other infographics use their theme and
-// hero scene. Text is drawn as paths so the PNG renderer needs no fonts. Cache once per published version.
+// The actual pinned page stands beside the title: a built-in layered poster's from its parts, any other (a person's, a copy
+// of ours) drawn as an export draws it. One that cannot be drawn in time has its theme and hero scene there. Text is drawn as paths so the PNG renderer needs no fonts. Cache once per published version.
 import { createHash } from 'node:crypto'
-import { READER_FIELDS, contentForReader } from './content-for-reader.mjs'
+import { contentForReader } from './content-for-reader.mjs'
+import { pageAtRight } from './link-card.mjs'
+import { pictureForLink } from './slate-og.mjs'
 import { sanitizeArtwork } from 'slateboxjs/operations'
 import { recordView } from '../../imports/api/common/infographics/model.mjs'
 import { autoHero, readableOn } from '../../imports/api/common/infographics/compile.mjs'
@@ -100,8 +102,24 @@ function plateIn(nodes, faces) {
   return `<g transform="translate(696 44) scale(.445)"><rect width="1080" height="1214" fill="${bg}"/>${art}${labels}</g>`
 }
 
-/** The cover as an SVG document (1200 by 630). Pure given faces (course-og.mjs loadFaces). */
-export function infographicOgSvg(card, { faces = {} } = {}) {
+const PAGE_BOX = Object.freeze({ x: 696, y: 44, width: 480, height: 540 })
+/** The slate's own page for the cover's right side, an SVG fragment; null when it cannot be drawn in time. */
+export async function infographicPage(slate, options) {
+  if (!slate?.nodes?.length) return null
+  try {
+    const read = await pictureForLink(slate, options), seen = read.picture.nodes.filter((n) => n.w > 0 && n.h > 0)
+    if (!seen.length) return null
+    const x = Math.min(...seen.map((n) => n.x)), y = Math.min(...seen.map((n) => n.y))
+    const whole = { x, y, width: Math.max(...seen.map((n) => n.x + n.w)) - x, height: Math.max(...seen.map((n) => n.y + n.h)) - y }
+    const { part } = pageAtRight('', whole, PAGE_BOX), frame = { ...whole, height: part ?? whole.height }
+    return pageAtRight(await read.svg(frame, { width: PAGE_BOX.width, height: Math.round((PAGE_BOX.width * frame.height) / frame.width) }), whole, PAGE_BOX).svg
+  } catch {
+    return null
+  }
+}
+
+/** The cover as an SVG document (1200 by 630). Pure given faces (course-og.mjs loadFaces). page: infographicPage's. */
+export function infographicOgSvg(card, { faces = {}, page = null } = {}) {
   const { width: W, height: H, left: LEFT } = INFOGRAPHIC_OG
   const p = card.palette
   const under = [p.bg, p.bg2]
@@ -113,7 +131,7 @@ export function infographicOgSvg(card, { faces = {} } = {}) {
   const titleTop = 190 + title.size * 0.2
   // Validate again on this output path, including for imported or older records.
   const art = (card.custom && vectorDrawing({ svg: card.custom })) || vectorDrawing({ sceneId: card.scene })
-  const plate = plateIn(card.plate, faces)
+  const plate = plateIn(card.plate, faces) || page
   const titleSvg = title.lines.map((line, i) => textPath(faces.display, { text: line, x: LEFT, y: Math.round(titleTop + i * lineHeight), size: title.size, fill: ink, family: 'Georgia, serif', weight: 800 })).join('')
   const lineY = Math.round(titleTop + (title.lines.length - 1) * lineHeight + 64)
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">`
@@ -147,18 +165,15 @@ export function createInfographicOg({ items, versions, render, on = () => true, 
       const item = await items.findOne({ slug, format: 'infographic', status: 'published' }, { projection: { _id: 1, publishedVersion: 1, pinnedVersion: 1, title: 1, authorName: 1, origin: 1 } })
       const n = item?.pinnedVersion || item?.publishedVersion
       if (!n) return null
-      const key = `${item._id}:${n}:${item.title}`
+      const key = `${item._id}:${n}:${item.title}:${item.authorName || ''}`
       return kept(key, async () => {
-        // Only built-in posters draw the positioned text and artwork of the pinned slate.
-        // (the fields of a note that say whether it waits are among its options)
-        const fields = Object.entries(READER_FIELDS).filter(([key]) => item.origin !== 'builtin' || !key.startsWith('content.slate.nodes.options.'))
-        const projection = { ...Object.fromEntries(fields), 'content.slate.options.infographic': 1, ...(item.origin === 'builtin' && { 'content.slate.nodes.options': 1 }) }
-        const version = await versions.findOne({ itemId: item._id, n }, { projection })
-        const card = ogCard(item, contentForReader(version?.content)?.slate)
+        const version = await versions.findOne({ itemId: item._id, n }, { projection: { 'content.kind': 1, 'content.slate': 1, 'content.workshop': 1 } })
+        const slate = contentForReader(version?.content)?.slate, card = ogCard(item, slate)
         if (!card) return null
         const { custom, ...ours } = card // (custom: the person's own drawing, else our scene)
-        const svgOf = (one) => infographicOgSvg(one, { faces: (loaded ||= loadFaces()) })
-        const { svg, png } = await draw(key, () => svgOf(card), custom && (() => svgOf(ours)))
+        const page = card.plate ? null : await infographicPage(slate)
+        const svgOf = (one, shown) => infographicOgSvg(one, { faces: (loaded ||= loadFaces()), page: shown })
+        const { svg, png } = await draw(key, () => svgOf(card, page), (custom || page) && (() => svgOf(ours, null)))
         const out = { png, etag: `"ig-${createHash('sha256').update(svg).digest('hex').slice(0, 24)}"` }
         return out
       })

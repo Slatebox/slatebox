@@ -17,6 +17,7 @@ import { requestBucket } from '../metering/client-address.mjs'
 import { createInfographicOg } from '../library/infographic-og.mjs'
 import { libraryInfographicsHere } from '../../imports/api/common/infographics/flag.mjs'
 import { createPresentationOg } from '../library/presentation-og.mjs'
+import { createSlateOg } from '../library/slate-og.mjs'
 import { countSharePicture } from '../library/demand-meteor'
 import { createStills } from '../library/presentation-stills.mjs'
 
@@ -62,7 +63,14 @@ const presentationOg = createPresentationOg({
   render: async (svg) => (await renderSvgToPng(svg, { ...SHARE_PICTURE, maxInputBytes: 4 * 1024 * 1024 })).png,
   still: createStills({ readFile: async (path) => { try { return Buffer.from(await Assets.getBinaryAsync(path)) } catch { return null } } }), // eslint-disable-line no-undef
 })
-const libraryOg = { picture: async (slug) => (await courseOg.picture(slug)) || (await infographicOg.picture(slug)) || presentationOg.picture(slug) }
+// A slate's, a design's or a smart component's: the part of it whose words can be read, or a design's page (library/slate-og.mjs).
+const slateOg = createSlateOg({
+  items: LibraryItems.rawCollection(),
+  versions: LibraryVersions.rawCollection(),
+  render: async (svg) => (await renderSvgToPng(svg, { ...SHARE_PICTURE, maxInputBytes: 4 * 1024 * 1024 })).png,
+  infographics: libraryInfographicsHere,
+})
+const libraryOg = { picture: async (slug) => (await courseOg.picture(slug)) || (await infographicOg.picture(slug)) || (await presentationOg.picture(slug)) || slateOg.picture(slug) }
 
 /** GET /library/<slug>/og.png, GET /c/<slug> and GET /i/<slug> on the app's express app. */
 export function mountPublicCourseRoutes(app) {

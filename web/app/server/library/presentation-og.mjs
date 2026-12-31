@@ -6,13 +6,15 @@
 // The picture is the deck itself wherever there is one: Slatebox's own decks carry a still of their first step as it
 // plays, with the title band laid over it (presentation-stills.mjs: captured by scripts/presentation-og-capture.mjs and
 // kept in private/library-og/, served only while the deck's source is the one it was captured from). Any other deck (a
-// person's, or one changed since its still) gets a cover drawn from the deck: its slate's own background, the shapes
-// its first step shows drawn as they sit, and the same title band. Words are drawn as paths in the app's own faces
+// person's, a copy of one of ours, or one changed since its still) shows its first step drawn here with its words
+// (deck-link-picture.mjs), over a strip with its name. One that cannot be drawn in time gets a cover: its slate's own
+// background, the shapes its first step shows drawn as they sit, and the title band. Words are drawn as paths in the app's own faces
 // (course-og.mjs textPath), so the PNG renderer needs no font. Kept once per published version.
 import { notePos } from 'slateboxjs/operations'
 import { stickyOutlineOf } from '../../imports/api/common/sticky-shape.mjs'
 import { createHash } from 'node:crypto'
 import { contentForReader } from './content-for-reader.mjs'
+import { deckLinkPicture } from './deck-link-picture.mjs'
 import { OG_SIZE, firstLetters, loadFaces, measure, pictureDrawer, pictureKeeper, textPath, wrapTitle } from '../learn/course-og.mjs'
 import { plainXmlText } from '../../imports/api/common/plain-xml.mjs'
 
@@ -271,20 +273,22 @@ export function createPresentationOg({ items, versions, render, still = async ()
       const item = await items.findOne({ slug, kind: 'presentation', status: 'published' }, { projection: { _id: 1, slug: 1, publishedVersion: 1, pinnedVersion: 1, title: 1, authorName: 1, origin: 1, preview: 1 } })
       const n = item?.pinnedVersion || item?.publishedVersion
       if (!n) return null
-      const key = `${item._id}:${n}:${item.title}`
+      const key = `${item._id}:${n}:${item.title}:${item.authorName || ''}`
       return kept(key, async () => {
         const captured = item.origin === 'builtin' ? await still(item) : null
         let out
         if (captured) {
           out = { png: captured, etag: `"po-${createHash('sha256').update(captured).digest('hex').slice(0, 24)}"` }
         } else {
-          const version = await versions.findOne({ itemId: item._id, n }, { projection: { 'content.kind': 1, 'content.slate': 1, 'content.deck.deck.steps': 1, 'content.deck.viewpoints': 1 } })
+          const version = await versions.findOne({ itemId: item._id, n }, { projection: { 'content.deck.slateJSON': 0, 'content.deck.svg': 0 } })
           const content = contentForReader(version?.content)
           if (!content?.slate) return null
-          const card = presentationCard(item, content)
-          const svgOf = (shapes) => presentationOgSvg({ ...card, shapes }, { faces: (loaded ||= loadFaces()) })
-          const boxes = card.shapes.some((shape) => shape.d) && (() => svgOf(card.shapes.map((shape) => ({ ...shape, d: null }))))
-          const { svg, png } = await draw(key, () => svgOf(card.shapes), boxes)
+          loaded ||= loadFaces()
+          const step = await deckLinkPicture(content, item, loaded), card = presentationCard(item, content)
+          const cover = (shapes) => presentationOgSvg({ ...card, shapes }, { faces: loaded })
+          // (what stands in has no drawing of a person's in it: boxes where their outlines are)
+          const plain = (step || card.shapes.some((shape) => shape.d)) && (() => cover(card.shapes.map((shape) => ({ ...shape, d: null }))))
+          const { svg, png } = await draw(key, () => step || cover(card.shapes), plain)
           out = { png, etag: `"po-${createHash('sha256').update(svg).digest('hex').slice(0, 24)}"` }
         }
         return out
