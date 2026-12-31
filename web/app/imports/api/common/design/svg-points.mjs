@@ -29,9 +29,26 @@ const ARC = [ARC_NUMBER, ARC_NUMBER, ARC_NUMBER, ARC_FLAG, ARC_FLAG, ARC_NUMBER,
 const took = (each, words, at) => { each.lastIndex = at.from; const found = each.exec(words); if (found) at.from = each.lastIndex; return found }
 /** A path's rings, as points close enough together for what lies inside it; steps: how many to a curve (its box, to the unit,
  * takes more). Throws when a line cannot be read. */
-export function pathRings(d, steps = 8) {
-  const bad = () => { throw new Error('a line that cannot be read') }
+export const pathRings = (d, steps = 8) => ringsOf(pathParts(d), steps)
+const bad = () => { throw new Error('a line that cannot be read') }
+/** The commands of a path, read: [[letter, its numbers]]. Throws like pathRings. A letter drawn again and again is read once (ready/lib/letters.mjs). */
+export function pathParts(d) {
   if (/[^MLHVCSQTAZmlhvcsqtaz\d\s,.+eE-]/.test(d) || !/^\s*[Mm]/.test(d)) bad()
+  const parts = []
+  for (const [, letter, rest] of d.matchAll(/([MLHVCSQTAZmlhvcsqtaz])([^MLHVCSQTAZmlhvcsqtaz]*)/g)) {
+    const up = letter.toUpperCase(), need = NEEDS[up]
+    let n = []
+    if (up === 'A') { // its two flags may stand with no space after them
+      const at = { from: 0 }
+      while (!took(ARC_END, rest, at)) for (const each of ARC) n.push(Number((took(each, rest, at) ?? bad())[1]))
+    } else if (need) n = numbers(rest)
+    if (need && (!n.length || n.length % need)) bad()
+    parts.push([letter, n])
+  }
+  return parts
+}
+/** Those commands as rings of points. */
+export function ringsOf(parts, steps = 8) {
   const rings = []
   let out = null
   let [x, y, sx, sy] = [0, 0, 0, 0]
@@ -39,16 +56,9 @@ export function pathRings(d, steps = 8) {
   const curve = (...p) => { for (let i = 1; i <= steps; i += 1) { const t = i / steps, u = 1 - t; out.push(p.length === 4
     ? [u * u * x + 2 * u * t * p[0] + t * t * p[2], u * u * y + 2 * u * t * p[1] + t * t * p[3]]
     : [u ** 3 * x + 3 * u * u * t * p[0] + 3 * u * t * t * p[2] + t ** 3 * p[4], u ** 3 * y + 3 * u * u * t * p[1] + 3 * u * t * t * p[3] + t ** 3 * p[5]]) } }
-  for (const [, letter, rest] of d.matchAll(/([MLHVCSQTAZmlhvcsqtaz])([^MLHVCSQTAZmlhvcsqtaz]*)/g)) {
+  for (const [letter, n] of parts) {
     const up = letter.toUpperCase(), rel = letter !== up, need = NEEDS[up]
-    let n
-    if (up === 'A') { // its two flags may stand with no space after them
-      n = []
-      const at = { from: 0 }
-      while (!took(ARC_END, rest, at)) for (const each of ARC) n.push(Number((took(each, rest, at) ?? bad())[1]))
-    } else n = numbers(rest)
     if (need === 0) { [x, y] = [sx, sy]; last = null; rings.push(out = [[x, y]]); continue }
-    if (!n.length || n.length % need) bad()
     for (let i = 0; i < n.length; i += need) {
       const p = n.slice(i, i + need)
       const [ox, oy] = rel ? [x, y] : [0, 0]

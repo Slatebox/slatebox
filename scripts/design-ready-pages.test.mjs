@@ -1,31 +1,30 @@
-// Every finished template (web/app/server/design/ready/templates): its own cases drawn by the server's painter and looked over, words
-// of any length in it, the list of them, and a page that is wrong on purpose for every check. DESIGN_OUT=<folder> keeps the pictures.
-import './fixtures/studio-on.mjs'
-import '../web/app/imports/api/common/design/fonts/offer-here.mjs'
+// Every finished template (web/app/server/design/ready/templates): the list of them, and a page that is wrong on purpose for every check.
+// Its own cases, drawn by the server's painter and looked over, and words of any length in it stand by family in the files beside this one
+// (design-ready-pages-*.test.mjs, fixtures/design-ready-families.mjs). DESIGN_OUT=<folder> keeps the pictures.
+import { CASES, loaded } from './fixtures/design-ready-families.mjs'
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
-import test, { before } from 'node:test'
-import { loadContent } from 'slateboxjs/design'
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import test from 'node:test'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { pictureOf, pixelsOf } from '../web/app/server/design/picture.mjs'
 import { inPlans, placed, slateOf } from '../web/app/server/design/page.mjs'
 import { indexSource } from './design-ready-land.mjs'
-import { TEMPLATES } from '../web/app/server/design/ready/index.mjs'
 import { FAMILIES } from '../web/app/server/design/ready/lib/families.mjs'
 import { SIZES, fill } from '../web/app/server/design/ready/lib/fill.mjs'
 import { checkOf, opsOf } from '../web/app/server/design/ready/lib/check.mjs'
 import { KINDS, familyOf, kindById } from '../web/app/server/design/ready/kinds.mjs'
-import { inUse } from '../web/app/server/design/ready/in-use.mjs'
 import { complete } from '../web/app/server/design/ready/complete.mjs'
-import { readAnswer } from '../web/app/server/design/ready/guard.mjs'
-
-const CASES = new URL('./fixtures/design-ready/', import.meta.url).pathname, OUT = process.env.DESIGN_OUT
-if (OUT) mkdirSync(OUT, { recursive: true })
-before(() => loadContent())
-const loaded = await Promise.all(TEMPLATES.map(async (facts) => ({ facts, template: (await facts.load()).default })))
 
 test('the list says what the files say', async () => {
   assert.equal(readFileSync(new URL('../web/app/server/design/ready/index.mjs', import.meta.url), 'utf8'), await indexSource(), 'node --import ./scripts/one-engine.mjs scripts/design-ready-land.mjs index')
+})
+// (each is slow by itself: a family nobody plays would be missed by nobody)
+test('every family is played in one file of its own or beside others, and test:designs names each of them', () => {
+  const here = new URL('./', import.meta.url).pathname, files = readdirSync(here).filter((file) => /^design-ready-pages-[a-z-]+\.test\.mjs$/.test(file)), suite = JSON.parse(readFileSync(`${here}../package.json`, 'utf8')).scripts['test:designs'].split(' ')
+  const played = files.flatMap((file) => [...readFileSync(here + file, 'utf8').matchAll(/^playFamilies\(([^)]*)\)$/gm)].flatMap(([, names]) => [...names.matchAll(/'([a-z]+)'/g)].map(([, name]) => name)))
+  assert.deepEqual(played.sort(), Object.keys(FAMILIES).sort())
+  assert.deepEqual([...new Set(loaded.map(({ facts }) => facts.family))].filter((family) => !played.includes(family)), [])
+  for (const file of files) assert.ok(suite.includes(`scripts/${file}`), file)
 })
 test('every template says what choosing needs, in plain words', () => {
   const ids = new Set(KINDS.map(({ id }) => id))
@@ -57,57 +56,6 @@ test('every font of a page is one a browser takes as the canvas writes it', () =
 test('the pages are code and drawings of our own: no address, no picture, no letter of another place in a file', () => {
   const root = new URL('../web/app/server/design/ready/', import.meta.url).pathname
   for (const folder of ['templates', 'art']) for (const file of readdirSync(root + folder, { recursive: true })) if (file.endsWith('.mjs')) assert.doesNotMatch(readFileSync(`${root}${folder}/${file}`, 'utf8').replaceAll('http://www.w3.org/2000/svg', ''), /https?:|data:image|process\.env|<image|@import/, file)
-})
-
-// ---- its cases ---------------------------------------------------------------------------------------------------------------
-
-for (const { facts, template } of loaded) test(`${facts.id}: its cases stand without a fault, on the canvas as on paper`, async (t) => {
-  assert.ok(existsSync(`${CASES}${facts.id}.cases.mjs`), 'has cases')
-  const { CASES: all } = await import(`${CASES}${facts.id}.cases.mjs`), faults = []
-  for (const [name, one] of Object.entries(all)) {
-    const made = fill(template, one.content, one)
-    for (const [i, sheet] of made.pages.entries()) {
-      const notes = opsOf(sheet.notes, made.page, { name: facts.name }), draw = await pictureOf(notes, made.page), file = `${facts.id.replace('/', '-')}-${name}${i ? `-${i + 1}` : ''}`
-      assert.equal(new Set(notes.map(({ ids }) => ids[0])).size, notes.length, `${file}: every part has an id of its own`)
-      const bare = await pixelsOf(await draw({ width: 612, hide: sheet.notes.filter((note) => note.words).map(({ id }) => id) }))
-      if (OUT) writeFileSync(`${OUT}/${file}.png`, await draw({ width: 900 }))
-      for (const fault of [...(sheet.over ? ['too much for it'] : []), ...checkOf(sheet, made.c, made.page, bare, { form: one.form })]) faults.push(`${file}: ${fault}`)
-    }
-  }
-  if (faults.length) t.diagnostic(faults.join('\n'))
-  assert.deepEqual(faults, [])
-})
-
-// ---- words of any length ----------------------------------------------------------------------------------------------------------
-
-const WORDS = 'winter hill sled mitten together bring your warm coat and come along everybody is welcome to help us set out chairs a kettle an oven neighbors gardeners Rechtsschutzversicherung acompañamiento schlittenrennen quiet light song river orchard under over beside once more the old new long short'.split(' ')
-function dice(seed) { let s = seed; return () => { s = (s * 1664525 + 1013904223) % 4294967296; return s / 4294967296 } }
-function said(next, most) { const want = Math.max(4, Math.round(most * (0.25 + next() * 0.75))); let text = ''; while (text.length < want) { const word = WORDS[Math.floor(next() * WORDS.length)]; if (text.length + word.length + 1 > most) break; text = text ? `${text} ${word}` : word } text ||= 'sled'; return text[0].toUpperCase() + text.slice(1) }
-function anyOf(parts, next, chance = 0.75) {
-  return Object.fromEntries(Object.entries(parts).map(([key, spec]) => [key, Array.isArray(spec) ? (spec[1] === 'must' || next() < chance ? said(next, spec[0]) : '') : spec.most ? Array.from({ length: Math.floor(next() * (spec.most + 1)) }, () => anyOf(spec.of, next, chance)) : anyOf(spec.of, next, chance)]))
-}
-for (const [family, { parts, kinds }] of Object.entries(FAMILIES)) test(`${family}: a hundred answers of any length all find a page, and none breaks one`, { todo: kinds.some(inUse) ? false : 'not switched on: it must hold before it is' }, (t) => {
-  const mine = loaded.filter(({ facts }) => facts.family === family && !(facts.needs ?? []).includes('photo')), bad = Object.fromEntries(mine.map(({ facts }) => [facts.id, 0])), lost = [], why = {}
-  if (!mine.length) return t.skip('no template yet')
-  for (let n = 1; n <= 100; n += 1) {
-    const next = dice(n * 7919), kind = kindById(kinds[n % kinds.length]), { content } = readAnswer({ words: anyOf(parts, next), thing: '' }, family)
-    const design = { words: `${kind.name} about the winter hill`, turns: [`${kind.name} about the winter hill`], dates: [], colors: [], avoid: [], quoted: [], page: { width: 816, height: 1056 } }
-    let found = 0
-    for (const { facts, template } of mine) {
-      let least = null
-      for (const lean of family === 'event' || family === 'invite' ? [0, 1, 2, 3, 4, 5] : [0, 1, 2, 3]) {
-        const whole = complete(content, { design, kind, family, lang: 'en', now: new Date('2026-12-26T12:00:00Z'), lean, spots: facts.spots })
-        const made = fill(template, whole, { size: facts.sizes[n % facts.sizes.length] }), faults = made.pages.flatMap((sheet) => [...(sheet.over ? ['too much for it'] : []), ...checkOf(sheet, made.c, made.page, null, { form: whole.form })])
-        if (!least || faults.length < least.length) least = faults
-        if (!faults.length) break
-      }
-      if (least.length) { bad[facts.id] += 1; (why[facts.id] ??= new Set()).add(least[0].replace(/\d+(\.\d+)?/g, 'n')) } else found += 1
-    }
-    if (!found) lost.push(n)
-  }
-  t.diagnostic(`left to another template: ${JSON.stringify(bad)}`)
-  t.diagnostic(`why: ${JSON.stringify(Object.fromEntries(Object.entries(why).map(([id, set]) => [id, [...set].slice(0, 6)])))}`)
-  assert.deepEqual(lost, [], 'answers no template takes')
 })
 
 // ---- a page that is wrong on purpose, for every check ---------------------------------------------------------------------------------

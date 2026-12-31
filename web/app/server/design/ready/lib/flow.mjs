@@ -11,45 +11,71 @@ const half = (n) => Math.round(n * 4) / 4
 
 const fontOf = (f) => noteFont({ family: f.family, weight: f.weight, italic: Boolean(f.italic) })
 const caps = new Map()
-const capOf = (f) => { const k = `${f.family}/${f.weight}/${Boolean(f.italic)}`; if (!caps.has(k)) caps.set(k, -Math.min(...pathPoints(fontOf(f).draw('HE', 0, 0, 100, 0).d).map(([, y]) => y / 100))); return caps.get(k) }
+const tops = new WeakMap() // (by the role as well: asked at every try of a size)
+const capOf = (f) => { let top = tops.get(f); if (top === undefined) tops.set(f, top = capHeight(f)); return top }
+const capHeight = (f) => { const k = `${f.family}/${f.weight}/${Boolean(f.italic)}`; if (!caps.has(k)) caps.set(k, -Math.min(...pathPoints(fontOf(f).draw('HE', 0, 0, 100, 0).d).map(([, y]) => y / 100))); return caps.get(k) }
 const shown = (f, text) => (f.caps ? text.toUpperCase() : text)
-const widths = new Map()
+/** A role's face by name. A page is tried at many sizes and each try asks for it: put together once for each role. */
+const faces = new WeakMap()
+const faceOf = (f) => { let name = faces.get(f); if (name === undefined) faces.set(f, name = `${f.family}/${f.weight}/${f.italic}/${f.caps}/${f.spacing}`); return name }
+const widths = new Map(); let held = 0
 export const wide = (f, line) => {
-  const k = `${f.family}/${f.weight}/${f.italic}/${f.caps}/${f.spacing}|${line}`
-  if (widths.size > 20_000) widths.clear() // (words of many people pass here: neither this nor the lines below may grow for ever)
-  if (!widths.has(k)) { const font = fontOf(f), words = shown(f, line).split(' ').filter(Boolean); widths.set(k, words.reduce((s, w) => s + font.width(w, Boolean(f.spacing)), 0) + Math.max(0, words.length - 1) * font.space + [...words.join(' ')].length * (f.spacing || 0)) }
-  return widths.get(k)
+  if (held > 20_000) { widths.clear(); held = 0 } // (words of many people pass here: neither this nor the texts below may grow for ever)
+  const face = faceOf(f); let own = widths.get(face); if (!own) widths.set(face, own = new Map())
+  let w = own.get(line)
+  if (w === undefined) { const font = fontOf(f), words = shown(f, line).split(' ').filter(Boolean); w = words.reduce((s, w) => s + font.width(w, Boolean(f.spacing)), 0) + Math.max(0, words.length - 1) * font.space + [...words.join(' ')].length * (f.spacing || 0); own.set(line, w); held += 1 }
+  return w
 }
-const wraps = new Map()
+/** Words that follow each other, and how wide any run of them is: measured once, however often they are broken anew. */
+function runOf(f, words) {
+  const from = []
+  return { words, wide: (a, b) => { const own = from[a] ??= []; return own[b - a] ??= wide(f, words.slice(a, b).join(' ')) } }
+}
+const texts = new Map(); let broke = 0
+/** The lines of one text at one width, kept with it; of all texts together no more than so many. */
+function keep(own, k, made) {
+  if (broke > 12_000) { texts.clear(); broke = 0 }
+  if (own.size > 600) own.clear()
+  own.set(k, made); broke += 1
+  return made
+}
+/** One text in one face, kept while a page is tried at many sizes: its paragraphs, its longest word, and the lines it was broken into. */
+function textIn(f, text) {
+  const k = `${faceOf(f)}|${text}`
+  let one = texts.get(k)
+  if (one) return one
+  const said = String(text), all = said.split(/\s+/), paras = said.split('\n').map((para) => runOf(f, para.split(/\s+/).filter(Boolean)))
+  one = { paras, longest: Math.max(...all.map((word) => wide(f, word))), counted: all.some((word, i) => counts(word, all[i + 1])), wraps: new Map(), breaks: new Map() }
+  if (texts.size > 1500) { texts.clear(); broke = 0 }
+  texts.set(k, one)
+  return one
+}
 /** Greedy lines, as the canvas breaks them. */
-function wrap(f, text, em) {
-  const k = `${f.family}/${f.weight}/${f.italic}/${f.caps}/${f.spacing}/${Math.round(em * 100)}|${text}`
-  if (wraps.has(k)) return wraps.get(k)
+function wrap(f, text, em, one = textIn(f, text)) {
+  const k = Math.round(em * 100), had = one.wraps.get(k)
+  if (had) return had
   const out = []
-  for (const para of String(text).split('\n')) { let line = ''; for (const word of para.split(/\s+/).filter(Boolean)) { const next = line ? `${line} ${word}` : word; if (line && wide(f, next) > em) { out.push(line); line = word } else line = next } out.push(line) }
-  if (wraps.size > 6000) wraps.clear()
-  wraps.set(k, out)
-  return out
+  for (const { words, wide } of one.paras) { let from = 0; for (let to = 1; to < words.length; to += 1) if (wide(from, to + 1) > em) { out.push(words.slice(from, to).join(' ')); from = to } out.push(words.slice(from).join(' ')) }
+  return keep(one.wraps, k, out)
 }
 // "No. 3", "Op. 27", "Room 4", "Act II": the number stands on the line of its word
 const COUNTED = /^(?:no|nos|nr|n[ºo°]|n\.[ºo°]|núm|op|opus|vol|bwv|kv?|act|acte|acto|ato|akt|part|parte|partie|teil|room|sala|salle|raum|hall|aula|lot|gate)\.?$/iu, NUMBER = /^(?:\d|[IVX]+(?:$|[.,;:)]))/
 const counts = (one, next) => COUNTED.test(one) && NUMBER.test(next ?? '')
 const parted = (lines) => lines.some((line, i) => i < lines.length - 1 && counts(line.split(' ').at(-1), lines[i + 1].split(' ')[0]))
 /** The same lines, or the lines broken anew with a counted thing kept whole, when one of them parts it. */
-function whole(f, text, em, lines) {
+function whole(f, text, em, lines, one = textIn(f, text)) {
   // (such a thing in it: its lines are given to the canvas as they are, which has a hair more room and would break them its own way)
-  const all = String(text).split(/\s+/)
-  if (lines.length < 2 || !all.some((word, i) => counts(word, all[i + 1]))) return lines
+  if (lines.length < 2 || !one.counted) return lines
   if (!parted(lines)) return [...lines]
   const words = String(text).split('\n').map((para) => para.split(/\s+/).filter(Boolean).reduce((all, word) => { const last = all.at(-1); if (last !== undefined && counts(last.split(' ').at(-1), word) && wide(f, `${last} ${word}`) <= em) all[all.length - 1] = `${last} ${word}`; else all.push(word); return all }, [])), out = []
   for (const para of words) { let line = ''; for (const word of para) { const next = line ? `${line} ${word}` : word; if (line && wide(f, next) > em) { out.push(line); line = word } else line = next } out.push(line) }
   return out
 }
 /** The fewest lines that fit, as even as they can be (no last word alone), and not broken inside "10 am". */
-function balanced(f, text, em) {
-  const n = wrap(f, text, em).length, words = text.trim().split(/\s+/)
-  if (n === 1 || text.includes('\n')) return wrap(f, text, em)
-  const even = broken(f, words, em, n)?.out ?? wrap(f, text, em), more = parted(even) ? broken(f, words, em, n + 1)?.out : null
+function balanced(f, text, em, one = textIn(f, text)) {
+  const lines = wrap(f, text, em, one), n = lines.length
+  if (n === 1 || text.includes('\n')) return lines
+  const even = broken(one, em, n)?.out ?? lines, more = parted(even) ? broken(one, em, n + 1)?.out : null
   // (a line more, rather than "No." on one and "3" on the next)
   return more && !parted(more) ? more : even
 }
@@ -57,72 +83,81 @@ const LINKS = /^(?:and|&|\+|und|y|e|et)$/i, NAMED = /^\p{Lu}/u
 /** Where the "and" of a couple stands ("Maya Quigley and Theo Hill"), or -1: their names are parted there and nowhere else. */
 const coupled = (words) => { const at = words.findIndex((one) => LINKS.test(one)); return at > 0 && at < words.length - 1 && words.length < 10 && words.filter((one) => LINKS.test(one)).length === 1 && words.every((one, i) => i === at || NAMED.test(one)) ? at : -1 }
 /** words over n lines → { cost, out }, or null when they do not go. A line that ends on "the", or between a month and its day, costs. */
-const breaks = new Map()
 // (a heading, not a text of hundreds of words: that would try every way to break it, and is set as the canvas breaks it)
 const EVEN_MOST = 80
-function broken(f, words, em, n) {
-  if (words.length > EVEN_MOST) return null
-  const k = `${f.family}/${f.weight}/${f.italic}/${f.caps}/${f.spacing}/${em}/${n}|${words.join(' ')}`
-  if (!breaks.has(k)) { if (breaks.size > 6000) breaks.clear(); breaks.set(k, breaking(f, words, em, n)) }
-  return breaks.get(k)
+function broken(one, em, n) {
+  const [run] = one.paras
+  if (run.words.length > EVEN_MOST) return null
+  const k = `${em}/${n}`, had = one.breaks.get(k)
+  return had === undefined ? keep(one.breaks, k, breaking(run, em, n)) : had
 }
-function breaking(f, words, em, n) {
-  const N = words.length, memo = new Map(), pair = coupled(words)
+function breaking(run, em, n) {
+  const { words } = run, N = words.length, memo = new Map(), pair = run.pair ??= coupled(words), tears = run.tears ??= []
+  const tornAt = (to, alone) => (to < N && pair > 0 && !alone ? (to === pair ? 0 : to === pair + 1 ? 0.45 : 0.16) : to < N && !alone && LINKS.test(words[to - 1]) ? 0.45 : to < N && counts(words[to - 1], words[to]) ? 0.6 : to < N && !alone && (/^\d[\d:.]*$/.test(words[to - 1]) || /^(a|an|the|of|to|in|on|at|for|and|or|der|die|das|und|im|am|vom|von|zum|zur|mit|de|del|la|el|los|las|y|en|con|do|da|dos|das|e|o|em|com|du|des|le|les|et|au|à|&|\+|(?:mrs?|ms|dr|st|sra?|srta|fr|mme|prof|rev)\.|thank)$/i.test(words[to - 1]) || (/^\d/.test(words[to]) && !/[,.;:·|/]$/.test(words[to - 1]))) ? 0.2 : 0)
   const best = (from, lines) => {
-    if (lines === 0) return from === N ? { cost: 0, torn: 0, out: [] } : null
+    if (lines === 0) return from === N ? { cost: 0, torn: 0 } : null
     const k = `${from}/${lines}`
     if (memo.has(k)) return memo.get(k)
     let found = null
     for (let to = from + 1; to <= N; to++) {
-      const line = words.slice(from, to).join(' '), w = wide(f, line)
+      const w = run.wide(from, to)
       if (w > em) break
       const rest = best(to, lines - 1)
       if (!rest) continue
       // ("Maya and" over "Theo": the two names of a couple are parted before the "and", never after it)
       const alone = pair > 0 && from === pair && to === pair + 1
-      const torn = to < N && pair > 0 && !alone ? (to === pair ? 0 : to === pair + 1 ? 0.45 : 0.16) : to < N && !alone && LINKS.test(words[to - 1]) ? 0.45 : to < N && counts(words[to - 1], words[to]) ? 0.6 : to < N && !alone && (/^\d[\d:.]*$/.test(words[to - 1]) || /^(a|an|the|of|to|in|on|at|for|and|or|der|die|das|und|im|am|vom|von|zum|zur|mit|de|del|la|el|los|las|y|en|con|do|da|dos|das|e|o|em|com|du|des|le|les|et|au|à|&|\+|(?:mrs?|ms|dr|st|sra?|srta|fr|mme|prof|rev)\.|thank)$/i.test(words[to - 1]) || (/^\d/.test(words[to]) && !/[,.;:·|/]$/.test(words[to - 1]))) ? 0.2 : 0
+      const torn = alone ? tornAt(to, true) : tears[to] ??= tornAt(to, false)
       // ("Day" by itself under three full lines)
       const last = to === N && from === N - 1 && N > 3 && n > 2 && words[from].length < 5 ? (n > 3 && N < 7 ? 0.45 : 0.2) : 0
       const cost = last + (alone ? 0.12 : ((em - w) / em) ** 2) + torn + rest.cost
-      if (!found || cost < found.cost) found = { cost, torn: torn + (last > 0.2 ? last : 0) + rest.torn, out: [line, ...rest.out] }
+      if (!found || cost < found.cost) found = { cost, torn: torn + (last > 0.2 ? last : 0) + rest.torn, from, to, rest }
     }
     memo.set(k, found)
     return found
   }
-  return best(0, n)
+  const found = best(0, n), out = []
+  for (let one = found; one?.rest; one = one.rest) out.push(words.slice(one.from, one.to).join(' '))
+  return found && { cost: found.cost, torn: found.torn, out }
 }
 
+/** A block in a block in a block asks for the same height over and over while a page is tried at many sizes: asked once, answered once.
+ *  gaps: whether the looseness of the gaps counts, too; for words alone it does not. */
+const once = (fn, { most = 60, gaps = true } = {}) => {
+  const known = new Map(); let types = null, many = 0
+  return (w, c) => {
+    if (types !== c.type || many > most) { types = c.type; known.clear(); many = 0 }
+    let row = known.get(c.t); if (!row) known.set(c.t, row = [])
+    for (const one of row) if (one.w === w && one.u === c.u && one.floor === c.floor && (!gaps || one.g === c.g)) return one.made
+    const made = fn(w, c)
+    row.push({ w, u: c.u, floor: c.floor, g: c.g, made }); many += 1
+    return made
+  }
+}
 /** Words. role: a type role of the theme { family, weight, size: [tight, right, loose], tall, lines? }. sample: ours to be replaced. */
 export function T(id, text, role, o = {}) {
   // (a page is tried at many sizes, and its height, what hangs under it and the notes themselves ask for the same lines each time)
-  const lately = new Map(); let types = null
-  const set = (w, c) => {
-    if (types !== c.type) { types = c.type; lately.clear() }
-    const key = `${w}|${c.t}|${c.u}|${c.floor}`; if (lately.has(key)) return lately.get(key)
-    if (lately.size > 40) lately.clear()
-    const made = lines(w, c); lately.set(key, made); return made
-  }
-  const lines = (w, c) => {
-    const f = o.lines ? { ...c.type[role], lines: o.lines } : c.type[role], em = (size) => (w - 0.5) / size
+  let types = null, face = null, read = null
+  const set = once((w, c) => {
+    if (types !== c.type) { types = c.type; face = o.lines ? { ...c.type[role], lines: o.lines } : c.type[role]; read = textIn(face, text) }
+    const f = face, { longest } = read, em = (size) => (w - 0.5) / size, wrapped = (size, narrow = 1) => wrap(f, text, em(size) * narrow, read)
     let size = Math.min(500, half(Math.max(at(f.size, c.t) * c.u, c.floor ? f.least ?? 0 : 0))) // (the canvas sets nothing larger: a word over a whole wall poster)
     if (c.prices && /_price$/.test(id)) size = Math.min(size, c.prices)
-    const longest = Math.max(...String(text).split(/\s+/).map((word) => wide(f, word)))
     if (longest * size > w - 0.5) size = Math.floor(((w - 1) / longest) * 4) / 4
-    if (f.lines) { const least = f.size[0] * c.u * (f.give ?? 0.55); while (size > least && wrap(f, text, em(size)).length > f.lines) size -= Math.max(0.25, half(size * 0.03)) }
+    if (f.lines) { const least = f.size[0] * c.u * (f.give ?? 0.55); while (size > least && wrapped(size).length > f.lines) size -= Math.max(0.25, half(size * 0.03)) }
     // a line less, when an eighth smaller is all it takes
     if (f.balance && o.balance !== false) { // and a better break for a little less size
-      const words = String(text).trim().split(/\s+/), n = wrap(f, text, em(size)).length
+      const { words } = read.paras[0], n = wrapped(size).length
       if (n > 1 && !f.keep && !String(text).includes('\n')) { const few = words.length < 7; let best = null; const low = Math.max(c.floor ? f.least ?? 0 : 0, c.page?.unit === 'px' ? 24 : 0, Math.min(size, f.size[0] * c.u)) // (never under what can be read, nor under the least of its own sizes)
-        for (const k of [1, 0.97, 0.94, 0.91, 0.88, 0.82, 0.76, 0.7, 0.64, 0.58]) if (k === 1 || size * k >= low) if (k > 0.87 || ((best?.torn ?? 1) > 0 && few && size * k >= Math.max(f.least ?? 0, 30 * c.u))) for (const m of k > 0.87 || n < 4 ? [n, n - 1] : [n, n - 1, n - 2]) { const s = half(size * k), one = broken(f, words, em(s), m); if (one && (!best || one.cost + (few ? one.torn * 0.5 : 0) + (1 - k) * 1.2 + (m - n) * 0.1 < best.cost)) best = { cost: one.cost + (few ? one.torn * 0.5 : 0) + (1 - k) * 1.2 + (m - n) * 0.1, s, torn: one.torn } } if (best) size = best.s }
+        for (const k of [1, 0.97, 0.94, 0.91, 0.88, 0.82, 0.76, 0.7, 0.64, 0.58]) if (k === 1 || size * k >= low) if (k > 0.87 || ((best?.torn ?? 1) > 0 && few && size * k >= Math.max(f.least ?? 0, 30 * c.u))) for (const m of k > 0.87 || n < 4 ? [n, n - 1] : [n, n - 1, n - 2]) { const s = half(size * k), one = broken(read, em(s), m); if (one && (!best || one.cost + (few ? one.torn * 0.5 : 0) + (1 - k) * 1.2 + (m - n) * 0.1 < best.cost)) best = { cost: one.cost + (few ? one.torn * 0.5 : 0) + (1 - k) * 1.2 + (m - n) * 0.1, s, torn: one.torn } } if (best) size = best.s }
     }
-    const lines = f.balance ? balanced(f, text, em(size)) : wrap(f, text, em(size))
+    const lines = f.balance ? balanced(f, text, em(size), read) : wrapped(size)
     // no last word alone: the lines a little shorter, as many of them
     let narrow = 1
-    if (!f.balance && lines.length > 1 && !lines.at(-1).includes(' ')) for (const k of [0.98, 0.96, 0.94, 0.92, 0.9]) { const next = wrap(f, text, em(size) * k); if (next.length === lines.length && next.at(-1).includes(' ')) { narrow = k; break } }
+    if (!f.balance && lines.length > 1 && !lines.at(-1).includes(' ')) for (const k of [0.98, 0.96, 0.94, 0.92, 0.9]) { const next = wrapped(size, k); if (next.length === lines.length && next.at(-1).includes(' ')) { narrow = k; break } }
       // (a "y" over an "h", an "Ř" under another line of capitals: as much more room between the lines as their letters need)
-      const plain = narrow < 1 ? wrap(f, text, em(size) * narrow) : lines, own = f.balance ? plain : whole(f, text, em(size) * narrow, plain), W = own.length > 1 ? own.map((line) => wide(f, line)) : [], most = Math.max(0, ...W), tall = own.length > 1 ? tallFor(f, own, W.map((v) => (o.align === 'right' ? most - v : o.align === 'center' ? (most - v) / 2 : 0))) : f.tall, high = tall > f.tall ? { ...f, tall } : f
+      const plain = narrow < 1 ? wrapped(size, narrow) : lines, own = f.balance ? plain : whole(f, text, em(size) * narrow, plain, read), W = own.length > 1 ? own.map((line) => wide(f, line)) : [], most = Math.max(0, ...W), tall = own.length > 1 ? tallFor(f, own, W.map((v) => (o.align === 'right' ? most - v : o.align === 'center' ? (most - v) / 2 : 0))) : f.tall, high = tall > f.tall ? { ...f, tall } : f
     return { f: high, size, lines: own, narrow, set: own !== plain, h: (own.length - 1) * high.tall * size + capOf(f) * size }
-  }
+  }, { most: 40, gaps: false })
   return {
     kind: 'words', id,
     h: (w, c) => set(w, c).h,
@@ -150,16 +185,6 @@ const lettersOf = (f, lines, size, align, x, y, w) => lines.flatMap((line, i) =>
 const rowsOf = (f, lines, size, align, x, y, w) => lines.map((line, i) => ({ get ink() { return inkOfLine(f, line) }, x: from(align, x, w, wide(f, line) * size), y: y + capOf(f) * size + i * f.tall * size, size }))
 const h0 = (n, f, size) => (n - 1) * f.tall * size + capOf(f) * size
 
-/** A block in a block in a block asks for the same height over and over while a page is tried at many sizes: asked once, answered once. */
-const once = (fn) => {
-  const known = new Map(); let types = null
-  return (w, c) => {
-    if (types !== c.type) { types = c.type; known.clear() }
-    const key = `${w}|${c.t}|${c.g}|${c.u}|${c.floor}`; let made = known.get(key)
-    if (made === undefined) { if (known.size > 60) known.clear(); known.set(key, made = fn(w, c)) }
-    return made
-  }
-}
 /** The least room between two blocks: what hangs under the one, what stands up over the other, and a little air. */
 const clear = (one, next, w, c) => { const dip = one.dip?.(w, c) ?? 0, rise = next?.rise?.(w, c) ?? 0; return dip || rise ? dip + rise + 2.4 * c.u : 0 }
 /** Blocks under each other. gap, pad: measures. fill: a color of the theme behind it. */

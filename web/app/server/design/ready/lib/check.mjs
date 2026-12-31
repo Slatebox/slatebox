@@ -2,7 +2,7 @@ import { contrast, mix } from './theme.mjs'
 import { behind } from '../../measure.mjs'
 import { layWords, smallestWords, wordArea } from 'slateboxjs/design/content'
 import { noteFont } from '../../../common/note-fonts.mjs'
-import { between } from './letters.mjs'
+import { beside, between } from './letters.mjs'
 const hex = (c) => `#${c.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`
 
 /** The notes as the operations a save makes: a real page of the studio, its parts with their names and their places. */
@@ -21,7 +21,7 @@ const LEAST = { event: { paper: 18, screen: 38 }, invite: { paper: 20, screen: 3
 /** The lines of a page whose letters touch, or stand closer than a hair: [[id, id]]. */
 export function touching(words) {
   const rows = words.flatMap((n) => (n.rows ?? []).map((row, i) => ({ ...row, id: n.id, i, top: row.y + row.ink.high * row.size, foot: row.y + row.ink.low * row.size }))).sort((a, b) => a.top - b.top), out = []
-  rows.forEach((a, i) => { for (const b of rows.slice(i + 1)) { if (b.top > a.foot + a.size * 0.03) break; const [up, low] = a.y <= b.y ? [a, b] : [b, a]; if (between(up, low) < Math.min(up.size, low.size) * 0.02) out.push([up.id, low.id]) } })
+  rows.forEach((a, i) => { for (const b of rows.slice(i + 1)) { if (b.top > a.foot + a.size * 0.03) break; if (beside(a, b)) continue; const [up, low] = a.y <= b.y ? [a, b] : [b, a]; if (between(up, low) < Math.min(up.size, low.size) * 0.02) out.push([up.id, low.id]) } })
   return out
 }
 /** Whether something is drawn over some letters: a note that comes later and lies on them. */

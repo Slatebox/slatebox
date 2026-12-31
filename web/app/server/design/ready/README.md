@@ -71,7 +71,7 @@ One file under `templates/<family>/`, written on the template bench and landed w
 - `one`: one or more arrangements of the same parts. Long words, a missing part or another size takes the next one.
 
 All drawings, patterns and pages are our own work. Fonts are the studio's (`design/fonts`). To add a template, give it cases under
-`scripts/fixtures/design-ready/<family>/` too: usual words, very few, very long, another language. `scripts/design-ready-pages.test.mjs`
+`scripts/fixtures/design-ready/<family>/` too: usual words, very few, very long, another language. `scripts/design-ready-pages-*.test.mjs`
 lays out every case and a hundred answers in every template.
 
 Letters are measured by their outlines (`lib/letters.mjs`): a hanging "g" over an "É" gets as much more room as the two need, inside a text
@@ -117,4 +117,4 @@ A page is two or three calls on the surface `design.idea`, one to two tenths of 
 The samples and their names are in `imports/api/common/design/samples.mjs`: the check before a download (`designs.check`, and the page bar's
 Download) reads them there too, and names each one nobody has replaced.
 
-Tests: `scripts/design-ready.test.mjs`, `design-ready-pages.test.mjs`, `design-ready-runs.test.mjs`.
+Tests: `scripts/design-ready.test.mjs`, `design-ready-pages.test.mjs` and `design-ready-pages-*.test.mjs` (the plays, by family), `design-ready-runs.test.mjs`.

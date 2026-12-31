@@ -12,6 +12,7 @@ import { FAMILIES } from '../web/app/server/design/ready/lib/families.mjs'
 import { fill } from '../web/app/server/design/ready/lib/fill.mjs'
 import { checkOf, emptyField, opsOf, over, speckled, touching } from '../web/app/server/design/ready/lib/check.mjs'
 import { kindById } from '../web/app/server/design/ready/kinds.mjs'
+import { beside, between, inkOf } from '../web/app/server/design/ready/lib/letters.mjs'
 import { rankOf, themeFor } from '../web/app/server/design/ready/choose.mjs'
 import { complete } from '../web/app/server/design/ready/complete.mjs'
 import { readAnswer } from '../web/app/server/design/ready/guard.mjs'
@@ -69,6 +70,23 @@ test('lines set too close are found, inside a text and between two', async () =>
   assert.ok(touching([near]).some(([a, b]) => a === near.id && b === near.id))
   const [a, b] = words(sheet), up = a.rows.at(-1), moved = { ...b, rows: [{ ...up, y: up.y + up.size * 0.5 }] }
   assert.ok(touching([a, moved]).length > 0)
+})
+// (what is known of a line before its columns are worked out only ever spares work: it never says another thing than the columns)
+test('how far a line reaches is what its columns say, and two lines called beside each other never meet', () => {
+  let apart = 0, near = 0
+  for (const family of ['Playfair Display', 'Inter']) for (const text of ['Winter hill fair', 'jgpqy ÅÉ', 'x', 'To. 12,50', '']) {
+    const ink = inkOf({ family, weight: 400 }, text), filled = [...ink.up].filter((v) => !Number.isNaN(v)), low = [...ink.down].filter((v) => !Number.isNaN(v))
+    if (!text) { assert.equal(ink.up.length, 0); continue }
+    assert.ok(Math.abs(Math.min(0, ...filled) - ink.high) < 1e-6 && Math.abs(Math.max(0, ...low) - ink.low) < 1e-6, `${family} ${text}`)
+    const step = ink.right > ink.left ? (ink.right - ink.left) / ink.up.length : 0
+    assert.ok(step > 0 && ink.first * step <= ink.left + 2 * step, `${family} ${text}`)
+    const a = { x: 40, y: 100, size: 30, ink }
+    for (let x = -400; x <= 700; x += 3) for (const size of [9, 30, 64]) {
+      const b = { x, y: 104, size, ink: inkOf({ family, weight: 400 }, 'Doors at 7 pm') }
+      if (beside(a, b)) { apart += 1; assert.equal(between(a, b), Infinity, `${family} ${text} ${x} ${size}`); assert.equal(between(b, a), Infinity) } else near += 1
+    }
+  }
+  assert.ok(apart > 500 && near > 500, `${apart} ${near}`)
 })
 test('a drawing over words is found, and one under them is not', async () => {
   const { pages: [sheet] } = await one('event/one-big-thing'), title = words(sheet).find(({ id }) => id === 'title'), at = sheet.notes.indexOf(title), top = { id: 'patch', art: true, x: title.ink.x, y: title.ink.y, w: 60, h: 60 }
