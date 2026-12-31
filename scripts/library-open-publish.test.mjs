@@ -10,11 +10,11 @@ import { makeExecWorld } from './exec-test-world.mjs'
 import { principalFromUser } from '../web/app/server/actions/principal.mjs'
 import { API_TOKEN_SCOPES } from '../web/app/server/api-token-core.mjs'
 import { REMOTE_WORK } from './infographic-compile-fixtures.mjs'
-import { OPEN_PUBLISH_FORMATS, OPEN_PUBLISH_KINDS, isIndexedItem } from '../web/app/imports/api/common/library-model.mjs'
+import { OPEN_PUBLISH_FORMATS, OPEN_PUBLISH_KINDS, isIndexedItem, opensAtOnce } from '../web/app/imports/api/common/library-model.mjs'
 import { provenanceRecord } from '../web/app/imports/api/common/infographics/model.mjs'
 import { openPublishChecks } from '../web/app/server/library/open-publish.mjs'
 import { libraryItemHead, courseHead } from '../web/app/server/library/item-meta.mjs'
-import { KIND_FILTERS, QUEUE_TABS, QUEUE_CARD_STATES, QUEUE_CARD_FINE, authorStatus, canPublishAgain, publishLineFor, publishedWords, queueCardLine } from '../web/app/imports/ui/components/library/libraryCopy.mjs'
+import { KIND_FILTERS, QUEUE_TABS, QUEUE_CARD_STATES, QUEUE_CARD_FINE, authorStatus, canPublishAgain, publishFormatFor, publishLineFor, publishWordsFor, publishedWords, publishesAtOnce, queueCardLine } from '../web/app/imports/ui/components/library/libraryCopy.mjs'
 import { queueCourseActions } from '../web/app/imports/ui/components/learn/coursePage/courseModeration.mjs'
 import { readFileSync } from 'node:fs'
 import { createPresentationOg, pathBox } from '../web/app/server/library/presentation-og.mjs'
@@ -188,6 +188,28 @@ test('admin copy covers courses, presentations and infographics; the card counts
   assert.match(publishedWords({ listing: { state: 'listed' } }), /under New/)
   assert.equal(canPublishAgain({ status: 'published', reviewStatus: 'auto_published', listing: {} }), true)
   assert.equal(canPublishAgain({ status: 'published', reviewStatus: 'in_review', listing: {} }), false)
+})
+
+test('nobody is promised a review that does not come first: the publish window says what the server does', () => {
+  // Until 2026-12-31 the window of a presentation said "An administrator reviews everything before it is public" over a
+  // button "Send for review", and the presentation was public that moment; an infographic, sent as a slate, read the same.
+  const words = (kind, format) => { const w = publishWordsFor(kind, format); return [w.lead, w.updateTitle, w.note, w.send, w.sending, w.line].join(' | ') }
+  const kinds = [['presentation', null], ['slate', null], ['slate', publishFormatFor({ options: { infographic: { v: 2 } } })], ['component', null]]
+  assert.deepEqual(kinds.map(([kind, format]) => publishesAtOnce(kind, format)), kinds.map(([kind, format]) => opensAtOnce({ kind, format })), 'the same rule as the server')
+  for (const [kind, format] of kinds) {
+    const said = words(kind, format)
+    if (opensAtOnce({ kind, format })) {
+      assert.doesNotMatch(said, /review|approved|\bSend/i, `${format || kind}: ${said}`)
+      assert.match(said, /public as soon as you publish it.*\| Publish \|/)
+    } else assert.match(said, /administrator reviews everything before it is public.*\| Send for review \|.*Once approved/)
+  }
+  assert.equal(publishWordsFor('slate', 'infographic').what, 'infographic')
+  // every door hands the window what it needs to know, and says nothing else itself
+  const read = (path) => readFileSync(new URL(`../web/app/imports/ui/${path}`, import.meta.url), 'utf8')
+  assert.match(read('components/library/PublishDialog.jsx'), /publishWordsFor\(kind, format\)/)
+  assert.doesNotMatch(read('components/library/PublishDialog.jsx').replace(/^\/\/.*$/gm, ''), /for review|reviews everything|the reviewer/i)
+  assert.match(read('components/slate/SlateSharing.jsx'), /<PublishStatus kind=\{libraryKind\} format=\{libraryFormat\}/)
+  assert.doesNotMatch(read('components/PresentSlate.jsx'), /after a review/)
 })
 
 test('the page head reads the listing, so a presentation published at once is noindex until it is indexed', () => {

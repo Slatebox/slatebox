@@ -20,6 +20,13 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Publishing a presentation or an infographic to the library says that it is public at once.** The window said an administrator reviews
+  everything first, and its button read Send for review, while the presentation was in the library that moment. Share, the presentation's
+  settings, My library and Ask Slatebox now say the same thing the library does. A slate or a smart component still waits for a review.
+- **An agent you add to a new slate can be seen saying hello.** The card "Your slate is ready" stood over its greeting.
+
 ## [2.101.0] - 2026-12-31
 
 ### Highlights

@@ -20,7 +20,7 @@ import ImportPackageDialog from '../components/library/packages/ImportPackageDia
 import { copyPath } from '../components/library/packages/packageCopy.mjs'
 import libraryApi from '../../api/client/library'
 import { INTEGRATION_CONSENT_LINE, categoryLabel } from '../../api/common/library-model.mjs'
-import { KindTitle, authorActions, authorStatus, diffLines, eventLine, groupMine } from '../components/library/libraryCopy.mjs'
+import { KindTitle, publishesAtOnce, authorActions, authorStatus, diffLines, eventLine, groupMine } from '../components/library/libraryCopy.mjs'
 
 // My library (/library/mine): what you saved or sent to the shared library, grouped by where each
 // stands (drafts, waiting, needs changes, published, not accepted), with each one's thread with the
@@ -133,7 +133,7 @@ function MineRow({ item, onChanged }) {
           {item.sourceShareId && <Button size="small" component={RouterLink} to={`/canvas/${item.sourceShareId}`}>Open the slate</Button>}
           {item.status === 'published' && <Button size="small" component={RouterLink} to={item.kind === 'integration' ? '/integrations' : `/library/${item.slug}`}>{item.kind === 'integration' ? 'See it in Connect an integration' : 'See it in the library'}</Button>}
           {can.submit && (item.status !== 'draft' || item.kind === 'component') && <Button size="small" variant="contained" onClick={submitAgain} disabled={busy} data-testid="mine-submit">
-            {item.status === 'published' ? 'Send the update' : item.status === 'draft' ? 'Submit for review' : 'Send it again'}
+            {publishesAtOnce(item.kind, item.format) ? (item.status === 'published' ? 'Publish the update' : 'Publish it again') : item.status === 'published' ? 'Send the update' : item.status === 'draft' ? 'Submit for review' : 'Send it again'}
           </Button>}
           {can.withdraw && <Button size="small" onClick={() => act(() => libraryApi.withdraw({ itemId: item.id }))} disabled={busy}>
             {item.status === 'published' ? (item.reviewStatus ? 'Withdraw the update' : 'Take it out of the library') : 'Withdraw'}

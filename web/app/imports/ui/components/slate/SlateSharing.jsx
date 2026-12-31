@@ -47,7 +47,7 @@ import { lazyInside } from '../../common/guarded'
 import { sharedLinksHere } from '../../../api/common/shared-links/flag.mjs'
 import { markShareAttempt } from '../GuestSaveNudge'
 import { markOwnUse } from '../../common/ownChange.mjs'
-import { publishKindFor } from '../library/libraryCopy.mjs'
+import { publishFormatFor, publishKindFor } from '../library/libraryCopy.mjs'
 import { libraryInfographicsHere } from '../../../api/common/infographics/flag.mjs'
 import LinkProtection from './LinkProtection'
 import { isCourseSlate, protectedNote, whoOpens } from './link-who.mjs'
@@ -494,6 +494,7 @@ export default function SlateSharing({ slate }) {
   const classroomUrl = classLink ? classroomShareUrl({ link: classLink, title: slate?.options?.name || '' }) : null
   // An infographic is published as one where infographics are on (its own tab in the library); otherwise as a slate.
   const libraryKind = publishKindFor(ownSlate, libraryInfographicsHere())
+  const libraryFormat = publishFormatFor(ownSlate)
 
   // The link for anyone is a thing of its own: making the slate private leaves it on unless it is turned off here too.
   const [alsoLink, setAlsoLink] = useState(true)
@@ -847,11 +848,11 @@ export default function SlateSharing({ slate }) {
           <Box data-testid="share-library" sx={{ mt: 3, display: 'grid', gap: 1 }}>
             <Typography variant="subtitle1" component="h3">Library</Typography>
             <Typography variant="body2" color="text.secondary">
-              {libraryKind === 'infographic'
-                ? 'Share this infographic with everyone who uses Slatebox. After a review, people can open a copy, with its facts and sources, and make it their own.'
+              {libraryFormat === 'infographic'
+                ? 'Share this infographic with everyone who uses Slatebox. It is public as soon as you publish it: people can open a copy, with its facts and sources, and make it their own.'
                 : 'Share this slate with everyone who uses Slatebox. After a review, people can open a copy and make it their own.'}
             </Typography>
-            <PublishStatus kind={libraryKind} shareId={slate?.shareId} guest={guest} name={slate?.options?.name}
+            <PublishStatus kind={libraryKind} format={libraryFormat} shareId={slate?.shareId} guest={guest} name={slate?.options?.name}
               description={slate?.options?.description} libraryOrigin={ownSlate?.libraryOrigin} previewSlate={ownSlate} />
           </Box>
         )}

@@ -226,16 +226,16 @@ export function PublishCard({ card, busy, onPress }) {
   const [title, setTitle] = useState(card.title || '')
   const [summary, setSummary] = useState(card.summary || '')
   const [withPresentation, setWithPresentation] = useState(Boolean(card.withPresentation))
-  return <Shell kind="publish" title="Submit to the library">
+  return <Shell kind="publish" title={card.atOnce ? 'Publish to the library' : 'Submit to the library'}>
     <TextField size="small" label="Title" value={title} onChange={(e) => setTitle(e.target.value)} inputProps={{ maxLength: 80 }} />
     <TextField size="small" label="One line about it" value={summary} onChange={(e) => setSummary(e.target.value)} inputProps={{ maxLength: 160 }} />
     <TextField select size="small" label="Audience" value="everyone" disabled>
-      <MenuItem value="everyone">Everyone, after review</MenuItem>
+      <MenuItem value="everyone">{card.atOnce ? 'Everyone, at once' : 'Everyone, after review'}</MenuItem>
     </TextField>
     <FormControlLabel control={<Checkbox size="small" checked={withPresentation} onChange={(e) => setWithPresentation(e.target.checked)} />} label="Send its presentation too" />
-    <Typography variant="caption" color="text.secondary">Once approved, anyone can find, use and change it (CC BY 4.0).</Typography>
+    <Typography variant="caption" color="text.secondary">{card.atOnce ? 'Anyone can find, use and change it (CC BY 4.0).' : 'Once approved, anyone can find, use and change it (CC BY 4.0).'}</Typography>
     <Box sx={row}>
-      <Button size="small" variant="contained" disableElevation disabled={busy || !title.trim()} onClick={() => onPress('submit', { title, summary, withPresentation })} data-card-press="submit">Submit</Button>
+      <Button size="small" variant="contained" disableElevation disabled={busy || !title.trim()} onClick={() => onPress('submit', { title, summary, withPresentation })} data-card-press="submit">{card.atOnce ? 'Publish' : 'Submit'}</Button>
       <Button size="small" disabled={busy} onClick={() => onPress('cancel')} data-card-press="cancel">Cancel</Button>
     </Box>
   </Shell>

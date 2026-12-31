@@ -17,14 +17,14 @@ import { useTracker } from 'meteor/react-meteor-data'
 import libraryApi from '../../../api/client/library'
 import { CREDIT_HELP, CREDIT_QUESTION, needsCreditName, readCreditName } from '../../../api/common/library-model.mjs'
 import LibraryPreview from './LibraryPreview'
-import { publishLineFor, kindLabel, offersPresentation, presentationChoice, publishDefaults, publishInput } from './libraryCopy.mjs'
+import { publishWordsFor, offersPresentation, presentationChoice, publishDefaults, publishInput } from './libraryCopy.mjs'
 
 // "Publish to the library" for a slate (Share) or a presentation (its settings): a preview of what
 // goes, the details people find it by, and a note for the reviewer. A category is a smart component's
 // (the reviewer may still give a slate one). It sends library.submit. A presentation or infographic is published at
 // once (in the library under New, noindex until an administrator indexes it; link only in review when it misses a
 // check); a slate waits in the review queue until an administrator approves it.
-export default function PublishDialog({ open = false, onClose, onSubmitted = null, kind, shareId = null, name = '', description = '', libraryOrigin = null, existing = null, previewSlate = null }) {
+export default function PublishDialog({ open = false, onClose, onSubmitted = null, kind, format = null, shareId = null, name = '', description = '', libraryOrigin = null, existing = null, previewSlate = null }) {
   const theme = useTheme()
   const phone = useMediaQuery(theme.breakpoints.down('sm'))
   const [fields, setFields] = React.useState(() => publishDefaults({ kind, name, description, libraryOrigin }))
@@ -55,7 +55,7 @@ export default function PublishDialog({ open = false, onClose, onSubmitted = nul
     return () => { live = false }
   }, [open, kind, shareId])
   const set = (field) => (event) => setFields((now) => ({ ...now, [field]: event.target.value }))
-  const what = kindLabel(kind)
+  const words = publishWordsFor(kind, format)
   const ready = fields.title.trim() && fields.summary.trim()
 
   async function submit() {
@@ -81,11 +81,11 @@ export default function PublishDialog({ open = false, onClose, onSubmitted = nul
 
   return (
     <Dialog open={Boolean(open)} onClose={busy ? undefined : onClose} fullWidth maxWidth="sm" fullScreen={phone} aria-labelledby="publish-library-title">
-      <DialogTitle id="publish-library-title">{existing?.status === 'published' ? `Send an update of this ${what}` : `Publish this ${what} to the library`}</DialogTitle>
+      <DialogTitle id="publish-library-title">{existing?.status === 'published' ? words.updateTitle : `Publish this ${words.what} to the library`}</DialogTitle>
       <DialogContent>
         <Box component="form" onSubmit={(event) => { event.preventDefault(); submit() }} sx={{ display: 'grid', gap: 2, pt: 1 }}>
           <Typography variant="body2" color="text.secondary">
-            An administrator reviews everything before it is public. People can then open a copy of your {what} and change it as their own.
+            {words.lead}
           </Typography>
           {previewSlate && <LibraryPreview content={{ kind: kind === 'infographic' ? 'infographic' : 'slate', slate: previewSlate }} title={fields.title} height={phone ? 140 : 180} />}
           {fields.basedOn && <Typography variant="body2" data-testid="publish-based-on">Based on {fields.basedOn}</Typography>}
@@ -100,18 +100,18 @@ export default function PublishDialog({ open = false, onClose, onSubmitted = nul
               label={deckChoice.label}
             />
           )}
-          <TextField label="Note for the reviewer (optional)" value={fields.note} onChange={set('note')} multiline minRows={2}
+          <TextField label={words.note} value={fields.note} onChange={set('note')} multiline minRows={2}
             inputProps={{ maxLength: 2000 }} InputLabelProps={{ shrink: true }} fullWidth />
           {askName && <TextField label={CREDIT_QUESTION} value={credit} onChange={(event) => setCredit(event.target.value)} required fullWidth
             error={Boolean(creditProblem)} helperText={creditProblem || CREDIT_HELP} inputProps={{ maxLength: 80, 'data-credit-name': '' }} InputLabelProps={{ shrink: true }} />}
-          <Typography variant="caption" color="text.secondary">{publishLineFor(kind)}</Typography>
+          <Typography variant="caption" color="text.secondary">{words.line}</Typography>
           {problem && <Alert severity="error" role="alert">{problem}</Alert>}
         </Box>
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2 }}>
         <Button onClick={onClose} disabled={busy}>Cancel</Button>
         <Button variant="contained" onClick={submit} disabled={!ready || busy} data-testid="publish-submit">
-          {busy ? 'Sending…' : 'Send for review'}
+          {busy ? words.sending : words.send}
         </Button>
       </DialogActions>
     </Dialog>

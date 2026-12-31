@@ -629,6 +629,8 @@ export async function startIntent(found, ctx) {
         return { reply: card.paused ? `Your recipes are paused (${plural(card.count, 'recipe')}).` : `${plural(card.count, 'recipe')} ${card.count === 1 ? 'runs' : 'run'} for you.`, card }
       }
       case 'library.submit':
+        // an infographic is public at once, any other slate waits for an administrator (the library's own rule)
+        if ([1, 2].includes(ctx.slate?.options?.infographic?.v)) return { reply: 'Publish this infographic to the shared library? It is public as soon as you publish it: anyone can find, use and change it (CC BY 4.0).', card: { kind: 'publish', title: ctx.slate?.name || '', summary: '', audience: 'everyone', withPresentation: false, atOnce: true } }
         return { reply: 'Send this slate for review to the shared library? Once approved anyone can find, use and change it (CC BY 4.0).', card: { kind: 'publish', title: ctx.slate?.name || '', summary: '', audience: 'everyone', withPresentation: false } }
       case 'brand.apply': {
         const out = await ctx.call('brand.apply', { shareId: ctx.shareId, mode: 'preview' })
@@ -958,8 +960,8 @@ export async function pressCard(card, press, ctx) {
         const title = String(values.title ?? card.title ?? '').trim()
         const summary = String(values.summary ?? card.summary ?? '').trim()
         if (!title) return { reply: 'Give it a title first.', card }
-        await ctx.call('library.submit', { kind: 'slate', shareId: ctx.shareId, title, ...(summary && { summary }), withPresentation: Boolean(values.withPresentation ?? card.withPresentation) })
-        return { reply: 'Sent for review. You hear back in the library when it is approved.', card: null, closed: true }
+        const sent = await ctx.call('library.submit', { kind: 'slate', shareId: ctx.shareId, title, ...(summary && { summary }), withPresentation: Boolean(values.withPresentation ?? card.withPresentation) })
+        return { reply: sent?.listing?.words || 'Sent for review. You hear back in the library when it is approved.', card: null, closed: true }
       }
       case 'fact-change':
         return await pressFactCard(card, press, ctx)

@@ -2229,12 +2229,12 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
           This presentation plays on boards, which stay flat.
         </Typography>
       )}
-      {/* The library: anyone who uses Slatebox can open a copy of this presentation once it is reviewed. */}
+      {/* The library: anyone can open a copy of this presentation as soon as it is published. */}
       {authoring && mayPublish && (
         <Box data-testid="present-library" sx={{ mt: 2, pt: 2, borderTop: 1, borderColor: 'divider', display: 'grid', gap: 1 }}>
           <Typography variant="subtitle2">Library</Typography>
           <Typography variant="body2" color="text.secondary">
-            Publish this presentation as it is now, for anyone to copy and make their own after a review.
+            Publish this presentation as it is now. It is public at once, for anyone to copy and make their own.
           </Typography>
           <PublishStatus kind="presentation" shareId={slate?.shareId} guest={Boolean(Meteor.user()?.isAnonymous)}
             name={slate?.options?.name} description={slate?.options?.description}

@@ -1,6 +1,6 @@
 // The words the library's review queue, review panel, My library and the publish dialog say, from
 // an item's status and its thread. Pure, so the tests read the same sentences the pages show.
-import { CATEGORY_LABELS, INTEGRATION_AUTH_LABELS, INTEGRATION_CATEGORIES, INTEGRATION_CATEGORY_LABELS, KIND_LABELS, LIBRARY_CATEGORIES, LIBRARY_LIMITS, wholeWords } from '../../../api/common/library-model.mjs'
+import { CATEGORY_LABELS, INTEGRATION_AUTH_LABELS, INTEGRATION_CATEGORIES, INTEGRATION_CATEGORY_LABELS, KIND_LABELS, LIBRARY_CATEGORIES, LIBRARY_LIMITS, opensAtOnce, wholeWords } from '../../../api/common/library-model.mjs'
 
 export const QUEUE_TABS = Object.freeze([
   { id: 'waiting', label: 'Waiting' },
@@ -181,7 +181,22 @@ export const PUBLISH_LINE = 'Once approved, anyone can find, copy and change it.
 // A presentation or infographic is published at once, as a public course is (owner 2026-12-06).
 export const OPEN_PUBLISH_LINE = 'Published at once: it shows in the library under New, and anyone can find, copy and change it. Search engines and agents list it once an administrator indexes it. Shared under CC BY 4.0.'
 /** The publish dialog's line for a kind (and a slate's format: an infographic slate is published at once). */
-export const publishLineFor = (kind, format = null) => (kind === 'presentation' || kind === 'infographic' || (kind === 'slate' && format === 'infographic') ? OPEN_PUBLISH_LINE : PUBLISH_LINE)
+export const publishLineFor = (kind, format = null) => (publishesAtOnce(kind, format) ? OPEN_PUBLISH_LINE : PUBLISH_LINE)
+/** Whether it is public the moment its author publishes it, or waits for an administrator (the server decides by the same rule). */
+export const publishesAtOnce = (kind, format = null) => kind === 'infographic' || opensAtOnce({ kind, format })
+/** What the publish dialog says and asks: nobody is told that a review comes first where none does. */
+export function publishWordsFor(kind, format = null) {
+  const atOnce = publishesAtOnce(kind, format), what = atOnce && kind !== 'presentation' ? 'infographic' : kindLabel(kind)
+  return {
+    atOnce, what, line: publishLineFor(kind, format),
+    lead: atOnce
+      ? `It is public as soon as you publish it. People can open a copy of your ${what} and change it as their own.`
+      : `An administrator reviews everything before it is public. People can then open a copy of your ${what} and change it as their own.`,
+    updateTitle: atOnce ? `Publish an update of this ${what}` : `Send an update of this ${what}`,
+    note: atOnce ? 'Note for the administrator (optional)' : 'Note for the reviewer (optional)',
+    send: atOnce ? 'Publish' : 'Send for review', sending: atOnce ? 'Publishing…' : 'Sending…',
+  }
+}
 /**
  * Whether the author may publish (or send) again: never while a reviewer has it, or while it waits for review; a
  * presentation or infographic published at once may publish an update whenever it is not in review or hidden.

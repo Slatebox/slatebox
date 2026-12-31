@@ -6,7 +6,7 @@ import Button from '@mui/material/Button'
 import Chip from '@mui/material/Chip'
 import Typography from '@mui/material/Typography'
 import libraryApi from '../../../api/client/library'
-import { authorStatus, canPublishAgain, publishedWords } from './libraryCopy.mjs'
+import { authorStatus, canPublishAgain, publishedWords, publishesAtOnce } from './libraryCopy.mjs'
 import { lazy } from '../../common/guarded'
 
 const PublishDialog = lazy(() => import('./PublishDialog'))
@@ -29,7 +29,7 @@ export function useLibraryItemFor(shareId, kind, refresh = 0) {
 // The library row of the Share dialog and the presentation settings: "Publish to the library" (or
 // "Send an update"), and once sent, the item's status with a link to My library. A guest is asked to
 // sign up first: guests cannot publish.
-export default function PublishStatus({ kind, shareId = null, name = '', description = '', libraryOrigin = null, previewSlate = null, guest = false, disabled = false, disabledReason = '' }) {
+export default function PublishStatus({ kind, format = null, shareId = null, name = '', description = '', libraryOrigin = null, previewSlate = null, guest = false, disabled = false, disabledReason = '' }) {
   const [open, setOpen] = React.useState(false)
   const [refresh, setRefresh] = React.useState(0)
   const [sent, setSent] = React.useState(null)
@@ -44,7 +44,8 @@ export default function PublishStatus({ kind, shareId = null, name = '', descrip
   }
   const status = item ? authorStatus(item) : null
   const canSend = canPublishAgain(item)
-  const label = item?.status === 'published' ? (kind === 'presentation' || kind === 'infographic' ? 'Publish an update' : 'Send an update to the library') : item ? 'Send it for review again' : 'Publish to the library'
+  const atOnce = publishesAtOnce(kind, format)
+  const label = item?.status === 'published' ? (atOnce ? 'Publish an update' : 'Send an update to the library') : item ? (atOnce ? 'Publish it again' : 'Send it for review again') : 'Publish to the library'
   return (
     <Box data-testid="library-publish" sx={{ display: 'grid', gap: 1, justifyItems: 'start' }}>
       {status && (
@@ -63,7 +64,7 @@ export default function PublishStatus({ kind, shareId = null, name = '', descrip
       {disabled && disabledReason && <Typography variant="caption" color="text.secondary">{disabledReason}</Typography>}
       {open && (
         <React.Suspense fallback={null}>
-          <PublishDialog open={open} onClose={() => setOpen(false)} onSubmitted={(result) => { setSent(result || {}); setRefresh((n) => n + 1) }} kind={kind} shareId={shareId}
+          <PublishDialog open={open} onClose={() => setOpen(false)} onSubmitted={(result) => { setSent(result || {}); setRefresh((n) => n + 1) }} kind={kind} format={format} shareId={shareId}
             name={name} description={description} libraryOrigin={libraryOrigin} existing={item} previewSlate={previewSlate} />
         </React.Suspense>
       )}

@@ -339,6 +339,18 @@ test("15. submit to the library: the publish card, then library.submit", async (
   assert.deepEqual(chat.called, [], "the person agrees first");
   await chat.press("submit", { title: "Launch plan", summary: "A four-week launch", withPresentation: false });
   assert.deepEqual(chat.calls, [{ actionId: "library.submit", input: { kind: "slate", shareId: SHARE, title: "Launch plan", summary: "A four-week launch", withPresentation: false } }]);
+  assert.match(out.reply, /for review/);
+});
+
+test("15b. an infographic is public at once: the card and the answer say so, and never promise a review", async () => {
+  const words = "Published. It is in the library under New now; search engines and agents list it once an administrator indexes it.";
+  const chat = makeChat({ slate: { name: "Heat pumps", options: { infographic: { v: 2 } } }, actions: { "library.submit": { status: "published", listing: { state: "listed", words } } } });
+  const out = await chat.say("submit this to the library");
+  assert.equal(out.card.atOnce, true);
+  assert.doesNotMatch(out.reply, /review|approved/i);
+  assert.deepEqual(chat.called, [], "the person agrees first");
+  const done = await chat.press("submit", { title: "Heat pumps", summary: "What one costs" });
+  assert.equal(done.reply, words);
 });
 
 test("16. apply our brand kit: a preview (nothing saved), then Keep applies it; Discard does not", async () => {
