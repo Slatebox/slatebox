@@ -206,8 +206,20 @@ test('a board of real people or things: theirs and no others, or one card in the
   assert.equal(kept({ ownFacts: 'not_needed' }, ['Feed the cat', 'Water the plants', 'Fold laundry'], 'chores').length, 3)
   const shown = describedBoard({ tools: [], message: none, own: { kind: 'missing', say: 'Paste them.', word: 'Example' }, workshop: { ...board('Example: Maya Lopez') } })
   assert.deepEqual([shown.workshop.cards.length, shown.source, shown.said], [1, { from: 'examples', cards: { c0: 'Example: Maya Lopez' } }, 'Paste them.'])
+  // a role is no name: it stays the one example also where the person named that role, and the clearing button finds it
+  const role = 'Example: senior designer, portfolio sent', roles = none + ', we look for a senior designer'
+  assert.deepEqual(kept({ ownFacts: 'missing', exampleWord: 'Example' }, [role], roles), [[role, 'a']])
+  assert.deepEqual(kept({ ownFacts: 'not_needed' }, [role], none), [[role, 'a']])
+  assert.deepEqual(kept({ ownFacts: 'missing', exampleWord: 'Beispiel' }, ['Beispiel: Senior Designer, Mappe geschickt'], 'Ein Board für unsere Bewerber'), [['Beispiel: Senior Designer, Mappe geschickt', 'a']])
+  assert.deepEqual(kept({ ownFacts: 'examples', exampleWord: 'Example' }, [role, 'Support lead, first call'], none).map(([label]) => label), [role, 'Example: Support lead, first call'], 'marked once')
+  assert.deepEqual(describedBoard({ tools: [], message: none, own: { kind: 'missing', say: 's', word: 'Example' }, workshop: board(role) }).source, { from: 'examples', cards: { c0: role } })
   // one rule in every text that has a say in it
-  for (const id of ['workshop.draft.component', 'workshop.draft.system', 'own.facts.missing']) assert.match(promptText(id), /Example: Maya Lopez, support lead/, id)
+  for (const id of ['workshop.draft.component', 'workshop.draft.system', 'own.facts.missing']) {
+    assert.match(promptText(id), /no made-up name of a person or a company \("Example: senior designer, portfolio sent"\), never a second/, id)
+    assert.doesNotMatch(promptText(id), /Maya Lopez|reads like a real one/, id)
+  }
+  for (const id of ['workshop.draft.tile', 'workshop.draft.personal']) assert.match(promptText(id, { instructions: 'X', why: 'Y', summary: 'Z', hasName: false, hasFacts: false, hasTools: false }), /Invent no names of [^;]+, on the one example card told of above too;/, id)
+  assert.match(promptText('own.facts.examples'), /never a made-up name, unless they asked for names/)
   for (const id of ['workshop.draft.component', 'workshop.draft.system']) assert.doesNotMatch(promptText(id), /sample person/, id)
 })
 

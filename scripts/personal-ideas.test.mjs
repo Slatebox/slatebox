@@ -238,7 +238,7 @@ test("nothing sensitive in either prompt: About you's sensitive lines are left o
   // no product named in the example why, so the answers do not lean to one tool
   assert.doesNotMatch(CODE_PROMPTS["personal.suggest.system"].body, /Linear/);
   // cards may be the usual steps of the work, in their terms; only names of people, clients and projects are not invented
-  assert.match(CODE_PROMPTS["workshop.draft.personal"].body, /invent no names of people, clients or projects they did not give, but on the one example card told of above; cards may be the usual steps/i);
+  assert.match(CODE_PROMPTS["workshop.draft.personal"].body, /invent no names of people, clients or projects they did not give, on the one example card told of above too; cards may be the usual steps/i);
   // the draft eval: a sensitive fact never reaches the board
   const fixture = FIXTURES["workshop.draft"];
   const s = fixture.samples.find((x) => x.id === "personal-sensitive");

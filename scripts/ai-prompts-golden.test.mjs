@@ -293,6 +293,8 @@
 // two board drafts say so, the start page's and For you's drafts no longer say the opposite, and own.facts.missing holds the same
 // rule: draft:lanes, draft:component, personal:draft:*, tile:draft:* and ownFacts:tool were recorded again (and draft:lanes and
 // draft:component in call-sites.golden.json); every other site kept its bytes.
+// That one card names nobody (the same day): a role, a kind or a stage stands there, and the start page's and For you's drafts make no
+// exception from inventing no names. The same sites were recorded again.
 // Arrowheads (2026-12-31): exec.chat.system says that a line has its head at the end it leads to, and at both ends only where things
 // go both ways (a process that runs one way came with two heads on every line). exec:first, exec:fix and exec:noChange alone.
 import test from 'node:test'

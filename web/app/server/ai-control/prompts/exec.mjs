@@ -69,7 +69,7 @@ export default definePrompts([
     kind: 'tool-description',
     slot: 'ownFactsMissing',
     title: 'Every drawing: when the person\'s own facts are missing',
-    body: 'missing: they want their real ones, and not all of those are given. The form changes nothing: a board, a dashboard or an org chart of what is really so with them (who is there, what they do, sell or plan) is missing, never examples. Never invent one: no name, title, ticket, number, date or state, and do not call them examples either, but for the one card of a board. A board of lanes or columns of such things (candidates, customers, orders) that no tool of theirs holds: with some given, those and no others; with none, its lanes and one card in the first that begins with "Example" in their language and reads like a real one ("Example: Maya Lopez, support lead"), never a second. Anything else: use what is given, leave the rest as short empty places, or, with nothing given, draw nothing (exec: an empty string as code; another tool: no change, no cards, no facts) and ask in ownFactsSay.',
+    body: 'missing: they want their real ones, and not all of those are given. The form changes nothing: a board, a dashboard or an org chart of what is really so with them (who is there, what they do, sell or plan) is missing, never examples. Never invent one: no name, title, ticket, number, date or state, and do not call them examples either, but for the one card of a board. A board of lanes or columns of such things (candidates, customers, orders) that no tool of theirs holds: with some given, those and no others; with none, its lanes and one card in the first that begins with "Example" in their language and describes one by its role, kind or stage, with no made-up name of a person or a company ("Example: senior designer, portfolio sent"), never a second. Anything else: use what is given, leave the rest as short empty places, or, with nothing given, draw nothing (exec: an empty string as code; another tool: no change, no cards, no facts) and ask in ownFactsSay.',
   },
   {
     id: 'own.facts.examples',
@@ -77,7 +77,7 @@ export default definePrompts([
     kind: 'tool-description',
     slot: 'ownFactsExamples',
     title: 'Every drawing: when made-up examples are wanted',
-    body: 'examples: they are content with made-up ones, in any words (sample, demo, mock-up, practice, dummy or fake data, "invent them"), also when a tool of theirs is named; or they ask for a sprint board, a kanban, an org chart, a dashboard or a similar form by its name alone, with no word of what it is of. Draw it filled, and begin every made-up entry with "Example" in their language ("Example: Fix the sign-in page"). What they listed themselves is theirs and never an example.',
+    body: 'examples: they are content with made-up ones, in any words (sample, demo, mock-up, practice, dummy or fake data, "invent them"), also when a tool of theirs is named; or they ask for a sprint board, a kanban, an org chart, a dashboard or a similar form by its name alone, with no word of what it is of. Draw it filled, and begin every made-up entry with "Example" in their language ("Example: Fix the sign-in page"). A person among them is a role ("Example: senior designer"), never a made-up name, unless they asked for names. What they listed themselves is theirs and never an example.',
   },
   {
     id: 'own.facts.not',
