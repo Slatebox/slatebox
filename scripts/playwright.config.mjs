@@ -5,10 +5,11 @@
 // Only *.spec.mjs: the *.test.mjs files beside them are node:test files, which run when they are imported,
 // so without this Playwright loads all of them and never gets to the specs.
 //
-// Pinned: @playwright/test 1.57.0 (root package.json, exact), whose Chromium is headless shell 1200 —
-// install it once with `npx playwright install chromium` (huddle-editors also needs firefox). 1.57 loads
-// these ES-module specs on Node 22 to 26; 1.51 hung loading them on Node 26. SLATEBOX_CHROMIUM still names
-// another Chromium executable where a spec reads it.
+// All of them at once, against a built app that is started for them: npm run test:browser:all (scripts/browser-all.mjs).
+//
+// Pinned: @playwright/test (root package.json, exact). Its Chromium is installed once with `npx playwright install
+// chromium` (browser-nits, huddle-editors, present-words and stylebar-map-line-frame also need firefox, browser-nits
+// webkit too). SLATEBOX_CHROMIUM still names another Chromium executable where a spec reads it.
 import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
