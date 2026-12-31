@@ -11,6 +11,9 @@ export const LANDED_WORDS = Object.freeze({
   notHere: 'The drawing was made, but it isn’t on your slate yet. Try again: it costs nothing more.',
 })
 
+/** The same in a board's panel, which has no Try again. how: standsHere.mjs. What is stored is seen by loading the page; another request asks the agent anew. */
+export const notHereBeside = (how) => LANDED_WORDS.notHere.replace(/ Try again:.*$/, how === 'missing' ? ' Ask for it once more.' : ' Load the page again to see it.')
+
 /** Whether a page's notes (its readNodes) are none: what is asked for then may land by itself, if the server finds so too. */
 export const noNotes = (nodes) => { try { return JSON.parse(nodes).length === 0 } catch { return false } }
 

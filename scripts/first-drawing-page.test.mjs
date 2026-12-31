@@ -7,7 +7,7 @@ import { createRequire, registerHooks } from 'node:module'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { realServer } from './first-drawing-server.mjs'
-import { LANDED_WORDS, boardStep, landedOn, landedOver, lookAgain, noNotes, nowLanded } from '../web/app/imports/api/common/landed.mjs'
+import { LANDED_WORDS, boardStep, landedOn, landedOver, lookAgain, noNotes, notHereBeside, nowLanded } from '../web/app/imports/api/common/landed.mjs'
 
 const app = fileURLToPath(new URL('../web/app', import.meta.url))
 const BARE = new Set(['meteor/meteor', 'meteor/react-meteor-data', 'meteor/mongo', 'meteor/tracker', 'meteor/random'])
@@ -361,4 +361,12 @@ test('as it landed: only once its notes stand still, gone when the slate is empt
   nowLanded(at, { turn: 't', kind: 'board' })
   assert.deepEqual([see([]), see([], { revision: 0 }), see([], { revision: 0 }), see([], { revision: 1 }), see([])], ['coming', 'coming', 'here', 'changed', 'gone'])
   landedOver(at)
+})
+
+test('beside a board, a drawing that is stored and not seen asks for the page alone: only one stored nowhere is asked for again', () => {
+  for (const how of ['late', 'refused', 'emptied']) assert.equal(notHereBeside(how), 'The drawing was made, but it isn’t on your slate yet. Load the page again to see it.')
+  assert.equal(notHereBeside('missing'), 'The drawing was made, but it isn’t on your slate yet. Ask for it once more.')
+  // what is read aloud is what is written, and names no button the board's panel does not have
+  const panel = readFileSync(new URL('../web/app/imports/ui/components/workshop/WorkshopConversation.jsx', import.meta.url), 'utf8')
+  assert.doesNotMatch(panel, /LANDED_WORDS\.notHere/)
 })

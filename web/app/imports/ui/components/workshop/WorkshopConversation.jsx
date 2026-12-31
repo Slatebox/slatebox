@@ -1,7 +1,7 @@
 import React, { Suspense, useEffect, useRef, useState } from 'react'
 import useWaitingPreview, { withPreview } from '../useWaitingPreview'
 import useLanded, { asItStands, landNow, neverLands, notHere, savedSince } from '../useLanded'
-import { LANDED_WORDS, landedOn, noNotes } from '../../../api/common/landed.mjs'
+import { landedOn, noNotes, notHereBeside } from '../../../api/common/landed.mjs'
 import { useReleaseHold } from '../../../api/client/release-hold.mjs'
 import { createPortal } from 'react-dom'
 import PreviewBar, { previewBarReason } from './PreviewBar'
@@ -1016,8 +1016,8 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       if (!on) { landed.over(); return { waits: { ...waits, before: readNodes?.() } } }
       if (notHere(there)) {
         landed.over()
-        append(words, { role: 'assistant', id, content: LANDED_WORDS.notHere.replace(/ Try again:.*$/, ' Load the page again to see it, or ask for it once more.') })
-        return { said: replyAnswer(LANDED_WORDS.notHere) }
+        append(words, { role: 'assistant', id, content: notHereBeside(there.how) })
+        return { said: replyAnswer(notHereBeside(there.how)) }
       }
       const seen = asItStands(made, there)
       const said = seen.counts ? keptReply(seen) : besideReply(seen, { board: boards[0]?.model?.title })
