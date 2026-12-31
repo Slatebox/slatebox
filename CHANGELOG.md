@@ -29,10 +29,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Slatebox answers in your language.** Write in German, French or any other language, and the questions, the board with its cards and
   the drawing beside it come in that language too. Ask for another one ("in English please") and you get that.
 - **A slate saves earlier versions by itself while you work on it.** Every ten minutes of work keeps the slate as it was: all of the last
-  three hours, then one an hour, for three days (fewer of a very large slate). Find them in the slate's menu under Versions, Recent, and
-  click one to go back to it. The slate's owner and its project's managers see them (for a student in a class, the teacher does); whoever
-  takes a slate over sees those from then on. A self-hosted server keeps none with `"slateVersions": false` in its settings, or
-  `"slateVersions": { "on": false }`.
+  three hours, then one an hour, for three days (fewer of a very large slate). Find them in the slate's menu under Versions, Recent.
+  Open one to see it large: **Restore this version** is there, with the names of who has changed the slate since then. The slate's owner
+  and its project's managers see them (for a student in a class, the teacher does); whoever takes a slate over sees those from then on.
+  A self-hosted server keeps none with `"slateVersions": false` in its settings, or `"slateVersions": { "on": false }`.
 - **A restore can be taken back for three days.** What is on the slate is saved first, as "Before the restore", for whoever restored; up to
   three of them stay, your first and your newest among them. If it can't be saved, nothing is restored.
 - **An agent takes its own restore back.** After an agent put an earlier version of a slate back, `slates.undo` brings back what was there,

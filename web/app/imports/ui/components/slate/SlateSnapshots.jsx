@@ -7,12 +7,10 @@ import { useTracker } from 'meteor/react-meteor-data'
 import React, { useEffect } from 'react'
 import MuiDialogTitle from '@mui/material/DialogTitle'
 import CloseIcon from '@mui/icons-material/Close'
-import ImageList from '@mui/material/ImageList'
-import ImageListItemBar from '@mui/material/ImageListItemBar'
-import ImageListItem from '@mui/material/ImageListItem'
 import Grid from '@mui/material/Grid2'
 import Typography from '@mui/material/Typography'
 import Button from '@mui/material/Button'
+import ButtonBase from '@mui/material/ButtonBase'
 import Box from '@mui/material/Box'
 import IconButton from '@mui/material/IconButton'
 import DialogContent from '@mui/material/DialogContent'
@@ -22,6 +20,7 @@ import CircularProgress from '@mui/material/CircularProgress'
 import Skeleton from '@mui/material/Skeleton'
 import Tab from '@mui/material/Tab'
 import Tabs from '@mui/material/Tabs'
+import useMediaQuery from '@mui/material/useMediaQuery'
 import { useAtomValue, useSetAtom } from 'jotai'
 import ReplacedWords from './ReplacedWords'
 import SignedOffVersions from './SignedOffVersions'
@@ -34,9 +33,114 @@ import { followWebLink } from '../../../api/common/web-link.mjs'
 import { mirrorLoadedOptions } from '../../../api/client/slate-load-slices.mjs'
 import { failedWords, putBack, replacedNotice, restoreDoor } from '../../../api/client/putBack.mjs'
 import { REPLACED_WORDS, noteWith } from '../../../api/common/replaced-words.mjs'
+import { KEPT_AS_BEFORE, sinceWords } from '../../../api/common/version-since.mjs'
 import { DRAWING_LEFT, exportForSave, readVersion } from '../../../api/client/saveSlateLite'
 import { besidePutBack, cardIds, comingBack, holdsNoNotes, notesPutBack, withAnswersOf } from '../../../api/common/notes-back.mjs'
 import { keepsVersionsHere } from '../../../api/common/kept-versions-flag.mjs'
+
+const SINCE_MS = 8000 // (less than what a restore itself tells of: core.mjs JUST_BEFORE)
+
+/** A version's picture: the whole slate, however large it is and whatever becomes of the box. Only looked at: nothing in it takes a press. */
+function SlateSnap({ slateSnapshot }) {
+  const id = React.useId().replace(/[^A-Za-z0-9]/g, '')
+  useEffect(() => {
+    let ss = null
+    let gone = false
+    const box = document.getElementById(`snap_${id}`)
+    const fit = () => { try { if (!gone && box.clientWidth) ss?.controller.scaleToFitAndCenter() } catch { /* closed meanwhile */ } }
+    const watch = new ResizeObserver(() => window.requestAnimationFrame(fit))
+    async function create() {
+      const made = await new Slatebox.slate(
+        {
+          container: `snap_${id}`,
+          viewPort: { allowDrag: false, useInertiaScrolling: false },
+          allowDrag: false,
+          name: ``,
+          description: ``,
+          showbirdsEye: false,
+          showLocks: false,
+          showMultiSelect: false,
+          showUndoRedo: false,
+          showZoom: false,
+          showAddNodes: false,
+          allowCollaboration: false,
+          // A version's picture: a video note shows its poster and never plays here.
+          mediaPlayback: false,
+        },
+        { onFollowLink: (link) => followWebLink(link) }
+      ).init()
+      if (gone) { made.destroy?.(); return }
+      ss = made
+      // (the version opens on the view it was saved with: the whole of it is shown once it is all there)
+      await ss.loadJSON(slateSnapshot)
+      await ss.v2?.whenBuilt?.()
+      fit()
+      watch.observe(box)
+    }
+    create().catch((error) => { if (!gone) console.warn('A version’s picture could not be drawn.', error) }) // eslint-disable-line no-console
+    return () => {
+      gone = true
+      watch.disconnect()
+      try { ss?.destroy?.() } catch { /* closed already */ }
+    }
+  }, [])
+  return <Box id={`snap_${id}`} inert aria-hidden="true" sx={{ width: '100%', height: '100%', overflow: 'hidden' }} />
+}
+
+function DialogTitle({ id, title, description, onClose }) {
+  return (
+    <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1, pb: 2 }}>
+      <Box sx={{ flex: 1, minWidth: 0 }}>
+        <MuiDialogTitle id={id} variant="h6" color="secondary" sx={{ p: 0, pt: 0.5 }}>{title}</MuiDialogTitle>
+        {description && <Typography variant="body2" sx={{ mt: 0.5 }}>{description}</Typography>}
+      </Box>
+      <IconButton aria-label="close" className="closeButton" onClick={onClose}><CloseIcon /></IconButton>
+    </Box>
+  )
+}
+
+/** One version, large, before anything is restored. asks() → what the server says of who changed the slate since (sinceWords). */
+function VersionLook({ version, says, waits, failed, asks, onBack, onRestore }) {
+  const back = React.useRef(null)
+  // undefined: not known yet, null: it could not be read
+  const [since, setSince] = React.useState(undefined)
+  useEffect(() => { back.current?.focus() }, [])
+  // The browser's Back (a phone's swipe) leads to the list too, not off the slate: a step of its own at the same address, gone with this view.
+  const leave = React.useRef(onBack)
+  leave.current = onBack
+  useEffect(() => {
+    let ours = true
+    const popped = () => { ours = false; leave.current() }
+    window.history.pushState(window.history.state, '')
+    window.addEventListener('popstate', popped)
+    return () => { window.removeEventListener('popstate', popped); if (ours) window.history.back() }
+  }, [])
+  // (somebody may change the slate while it is looked at)
+  useEffect(() => {
+    if (!asks) return undefined
+    let live = true
+    const ask = () => asks().then((answer) => live && setSince(answer), () => live && setSince((had) => had ?? null))
+    ask()
+    const again = window.setInterval(ask, SINCE_MS)
+    return () => { live = false; window.clearInterval(again) }
+  }, [])
+  return (
+    <Box data-version-look="" sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, flex: 1, minHeight: 0 }}>
+      <Box><Button ref={back} color="secondary" onClick={onBack} sx={{ ml: -1 }}>← All versions</Button></Box>
+      <Box sx={{ height: { xs: '45vh', sm: '52vh' }, minHeight: 200, flexShrink: 0, border: 1, borderColor: 'divider', borderRadius: 1, overflow: 'hidden' }}>
+        <SlateSnap slateSnapshot={version.snapshot} />
+      </Box>
+      <Typography variant="body2">{new Date(version.created).toLocaleString()}{says}</Typography>
+      {failed && <Alert severity="error">{failed}</Alert>}
+      <Box sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, alignItems: { xs: 'stretch', sm: 'center' }, gap: { xs: 1, sm: 2 } }}>
+        <Button variant="contained" disabled={waits || !onRestore || (Boolean(asks) && since === undefined)} onClick={onRestore ?? undefined} sx={{ flexShrink: 0 }}>Restore this version</Button>
+        <Typography variant="body2" color="text.secondary" data-version-since="" role="status">
+          {asks ? since !== undefined && `${sinceWords(since)} ${KEPT_AS_BEFORE}` : 'Only the notes that went come back. Nothing on the slate now is replaced.'}
+        </Typography>
+      </Box>
+    </Box>
+  )
+}
 
 export default function SlateSnapshots({
   open,
@@ -68,11 +172,19 @@ export default function SlateSnapshots({
   const [failed, setFailed] = React.useState('')
   const [waits, setWaits] = React.useState(false)
   const tell = useSetAtom(globalMessage)
+  // the version that is looked at, large; and which one was, for the focus as the list is back
+  const [look, setLook] = React.useState(null)
+  const looked = React.useRef(null)
+  const small = useMediaQuery((theme) => theme.breakpoints.down('sm'))
   const place = React.useRef(null) // (a new one each time the panel or its tab is opened)
   useEffect(() => {
     place.current = {}
     return () => { place.current = null }
   }, [open, tab])
+  useEffect(() => { setLook(null); looked.current = null }, [open, tab])
+  const toLook = (version) => { looked.current = version._id; setFailed(''); setLook(version) }
+  const toList = () => { setFailed(''); setLook(null) }
+  const focusLooked = (el, id) => { if (el && looked.current === id) { looked.current = null; el.focus() } }
   const door = React.useRef(null)
   door.current ??= restoreDoor({ waits: setWaits, where: () => place.current, tell })
   const [words, setWords] = React.useState([])
@@ -134,57 +246,6 @@ export default function SlateSnapshots({
     })
   }, [snapPage, open])
 
-  // eslint-disable-next-line react/no-unstable-nested-components
-  function SlateSnap({ slateSnapshot, onSlateClicked, off = false }) {
-    const id = Random.id()
-    useEffect(() => {
-      async function create() {
-        const events = {
-          onCanvasClicked() {
-            if (onSlateClicked) onSlateClicked()
-          },
-          onFollowLink: (link) => followWebLink(link),
-        }
-        const ss = await new Slatebox.slate(
-          {
-            container: `snap_${id}`,
-            viewPort: { allowDrag: false, useInertiaScrolling: false },
-            allowDrag: false,
-            name: ``,
-            description: ``,
-            showbirdsEye: false,
-            showLocks: false,
-            showMultiSelect: false,
-            showUndoRedo: false,
-            showZoom: false,
-            showAddNodes: false,
-            allowCollaboration: false,
-            // A version's picture: a video note shows its poster and never plays here.
-            mediaPlayback: false,
-          },
-          events
-        ).init()
-        ss.loadJSON(slateSnapshot)
-        window.requestAnimationFrame(() => {
-          ss.controller.scaleToFitAndCenter()
-        })
-      }
-      create()
-    }, [])
-    return (
-      <Box
-        id={`snap_${id}`}
-        sx={{
-          height: 'inherit',
-          width: 'inherit',
-          cursor: off ? 'default' : 'pointer',
-          transition: 'all 200ms',
-          ...(off ? { opacity: 0.5 } : { '&:hover': { transform: 'scale(1.3)' } }),
-        }}
-      />
-    )
-  }
-
   // `read` gives the version's own slate: a signed-off one is read from the server first, and that may fail too.
   const restore = (which, read) => door.current(async () => {
     const json = await read()
@@ -226,6 +287,8 @@ export default function SlateSnapshots({
     if (!count) return version.kept === 'emptied' ? ' · its notes are all here' : ' · no notes in it'
     return count === 1 ? ' · 1 note comes back' : ` · ${count} notes come back`
   }
+  // (whose later work goes: every time one is looked at, not only what was saved in the last seconds)
+  const askSince = (version) => async () => (await Meteor.callAsync(CONSTANTS.methods.slates.getSnapshots, { slateId: slate?.options.id, changedSince: version._id, ...(projectKey && { projectKey }) })).since ?? null
   const saysOf = (version) => (version.kept === 'before' ? ' · Before the restore' : '') + comesOf(version)
   const restoreRecent = async (version) => {
     setFailed('')
@@ -275,68 +338,37 @@ export default function SlateSnapshots({
   const aboutTab = () => {
     if (shown === 'changes') return 'Who changed what on the board in the last 30 days. Press a change to see its card.'
     if (shown === 'signed') return 'Versions someone reviewed and signed off. Free for everyone.'
-    const back = board ? 'Click one to go back to it: the notes beside the board become what they were then, and the board stays as it is.' : 'Click one to go back to it: the slate as it is now is kept here too.'
+    const back = board ? 'Open one to see it large and restore it: the notes beside the board become what they were then, and the board stays as it is.' : 'Open one to see it large and restore it: the slate as it is now is kept here too.'
     if (!emptied) return `A version is kept for three days when you undo, redo or restore. ${back}`
     if (keepsVersionsHere()) return `Saved automatically while you work, for three days. ${back} One that says how many notes come back puts only those back.`
-    return `A version is kept for three days when you undo, redo or restore. ${back} One is also kept when all or most of the notes${board ? ' beside the board' : ''} are removed at once: click it to put those notes back.`
-  }
-
-  const DialogTitle = (props) => {
-    const { children, classes, onClose, title, description, ...other } = props
-    return (
-      // eslint-disable-next-line react/jsx-props-no-spreading
-      <Grid container>
-        <Grid size={11}>
-          <MuiDialogTitle {...other}>
-            <Typography variant="h6" color="secondary">
-              {title}
-            </Typography>
-            <Typography variant="body2">{description}</Typography>
-          </MuiDialogTitle>
-        </Grid>
-        <Grid size={1}>
-          {onClose ? (
-            <IconButton
-              aria-label="close"
-              className="closeButton"
-              onClick={onClose}
-            >
-              <CloseIcon />
-            </IconButton>
-          ) : null}
-        </Grid>
-      </Grid>
-    )
+    return `A version is kept for three days when you undo, redo or restore. ${back} One is also kept when all or most of the notes${board ? ' beside the board' : ''} are removed at once: open it to put those notes back.`
   }
 
   return (
     <Dialog
       maxWidth="lg"
       fullWidth
-      onClose={closeSlateSnapshots}
-      aria-labelledby="slate-snapshot-dialog"
+      fullScreen={small}
+      // Escape leads from the large look to the list, and from there out
+      onClose={(event, reason) => (look && reason === 'escapeKeyDown' ? toList() : closeSlateSnapshots())}
+      aria-labelledby="slate-snapshot-title"
       open={open}
-      PaperProps={{
-        sx: {
-          opacity: '0.93',
-        },
-      }}
     >
-      <DialogContent sx={{ minHeight: '300px', overflow: 'hidden' }}>
+      <DialogContent sx={{ minHeight: '300px', p: { xs: 2, sm: 3 } }}>
         <DialogTitle
           id="slate-snapshot-title"
           onClose={closeSlateSnapshots}
-          title="Versions"
-          description={aboutTab()}
+          title={look ? 'Restore an earlier version' : 'Versions'}
+          description={look ? '' : aboutTab()}
         />
-        {(recent || changed) && (
-          <Tabs value={shown} onChange={(e, next) => setTab(next)} sx={{ px: 3 }} aria-label="Versions">
+        {!look && (recent || changed) && (
+          <Tabs value={shown} onChange={(e, next) => setTab(next)} aria-label="Versions">
             <Tab value="signed" label="Signed off" />
             {recent && <Tab value="recent" label="Recent" />}
             {changed && <Tab value="changes" label="Changes" />}
           </Tabs>
         )}
-        {waits && <Alert severity="info" role="status" icon={<CircularProgress size={20} />} sx={{ mx: 3, my: 2 }}>Restoring this version…</Alert>}
+        {waits && <Alert severity="info" role="status" icon={<CircularProgress size={20} />} sx={{ my: 2 }}>Restoring this version…</Alert>}
         {shown === 'changes' && <BoardChanges shareId={slate.shareId} first={changed} onRefused={() => setChanged(null)} onShow={(noteId) => { closeSlateSnapshots(); onShowCard(noteId) }} />}
         {shown === 'signed' && (
           <SignedOffVersions
@@ -349,57 +381,50 @@ export default function SlateSnapshots({
             onMarkReviewed={canReview ? () => openSignOff('review') : undefined}
           />
         )}
-        {shown === 'recent' && (
-        <Container component="main" sx={{ margin: '5px' }}>
+        {shown === 'recent' && look && (
+          <VersionLook
+            key={look._id}
+            version={look}
+            says={saysOf(look)}
+            waits={waits}
+            failed={failed}
+            asks={look.kept === 'emptied' ? null : askSince(look)}
+            onBack={toList}
+            onRestore={nothingIn(look) ? null : () => { restoreRecent(look) }}
+          />
+        )}
+        {shown === 'recent' && !look && (
+        <Container component="main" disableGutters sx={{ mt: 2 }}>
           {failed && <Alert severity="error" sx={{ mb: 2 }}>{failed}</Alert>}
           <ReplacedWords rows={words} busy={waits} onPut={putBackWords} onWhole={restoreWhole} />
-          {!isLoading && snapshots.length === 0 ? words.length === 0 && ( // eslint-disable-line no-nested-ternary
+          {!isLoading && snapshots.length === 0 ? words.length === 0 && (
             <Box p={2} m={2}>
               No recent versions yet
             </Box>
           ) : (
-            <div>
-              {isLoading ? (
-                <ImageList gap={5} cols={2} rowHeight={300}>
-                  {Array.from({ length: snapsPerPage }).map((i, ind) => {
-                    ;<ImageListItem key={ind}>
-                      <Skeleton
-                        variant="rect"
-                        animation="wave"
-                        width="100%"
-                        height="100%"
-                      />
-                    </ImageListItem>
-                  })}
-                </ImageList>
-              ) : (
-                <ImageList gap={5} cols={2} rowHeight={300}>
-                  {snapshots.map((ssnap) => (
-                    <ImageListItem
-                      key={ssnap._id}
-                      aria-disabled={nothingIn(ssnap) || undefined}
-                      sx={{ cursor: waits ? 'progress' : nothingIn(ssnap) ? 'default' : 'pointer', overflow: 'hidden' }} // eslint-disable-line no-nested-ternary
-                    >
-                      <SlateSnap
-                        off={nothingIn(ssnap)}
-                        slateSnapshot={ssnap.snapshot}
-                        onSlateClicked={() => {
-                          restoreRecent(ssnap)
-                        }}
-                      />
-                      <ImageListItemBar
-                        sx={{ height: '40px' }}
-                        title={
-                          <Typography variant="body2">
-                            {new Date(ssnap?.created).toLocaleString()}{saysOf(ssnap)}
-                          </Typography>
-                        }
-                      />
-                    </ImageListItem>
-                  ))}
-                </ImageList>
-              )}
-            </div>
+            <Box component="ul" data-versions="" sx={{ listStyle: 'none', m: 0, p: 0, display: 'grid', gap: 2, gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))' } }}>
+              {isLoading ? Array.from({ length: snapsPerPage }, (_, i) => (
+                <li key={i}><Skeleton variant="rounded" animation="wave" width="100%" height={260} /></li>
+              )) : snapshots.map((ssnap) => (
+                <Box component="li" key={ssnap._id} sx={{ position: 'relative', display: 'flex', flexDirection: 'column', border: 1, borderColor: 'divider', borderRadius: 1, overflow: 'hidden' }}>
+                  <Box sx={{ height: { xs: 180, sm: 260 }, opacity: nothingIn(ssnap) ? 0.5 : 1 }}>
+                    <SlateSnap slateSnapshot={ssnap.snapshot} />
+                  </Box>
+                  <Box sx={{ px: 2, py: 1.25, borderTop: 1, borderColor: 'divider' }}>
+                    <Typography variant="body2">{new Date(ssnap?.created).toLocaleString()}</Typography>
+                    {saysOf(ssnap) && <Typography variant="body2" color="text.secondary">{saysOf(ssnap).replace(/^ · /, '')}</Typography>}
+                  </Box>
+                  {/* (all of the card, whatever is drawn in it) */}
+                  <ButtonBase
+                    ref={(el) => focusLooked(el, ssnap._id)}
+                    aria-label={`Look at the version of ${new Date(ssnap?.created).toLocaleString()}${saysOf(ssnap)}`}
+                    disabled={nothingIn(ssnap)}
+                    onClick={() => toLook(ssnap)}
+                    sx={{ position: 'absolute', inset: 0, borderRadius: 1, '&:hover': { boxShadow: (theme) => `inset 0 0 0 1px ${theme.palette.secondary.main}` }, '&.Mui-focusVisible': { boxShadow: (theme) => `inset 0 0 0 3px ${theme.palette.secondary.main}` } }}
+                  />
+                </Box>
+              ))}
+            </Box>
           )}
           <Grid
             container

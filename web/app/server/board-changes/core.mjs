@@ -275,5 +275,18 @@ export function createBoardChanges({ rows, findUsers, guestName = () => '', mayR
     }
   }
 
-  return { list, reads }
+  /** What those who saved (`actors`: slateEvents) are called to this reader, each once: { others: how many, names }, or null for who is told no names here. */
+  async function called(slate, reader, actors) {
+    if (!await reads(slate, reader)) return null
+    const all = actors.map((actor) => (actor.passedOn ? null : savedBy(actor)))
+    const ids = [...new Set(all.map((by) => by?.userId).filter(Boolean))]
+    const accounts = new Map((ids.length ? await findUsers(ids) : []).map((user) => [user._id, user]))
+    // (a page may pass on what somebody else changed: whose it was is not on the save)
+    const names = [...new Set(all.map((by) => (by ? whoOf(by, accounts, slate, reader).replace(/^From /, '') : 'Somebody else')))]
+    const known = names.filter((name) => name !== 'Somebody else')
+    const said = known.length ? known : names
+    return { others: said.length, names: said }
+  }
+
+  return { list, reads, called }
 }

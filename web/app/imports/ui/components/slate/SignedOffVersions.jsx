@@ -77,7 +77,7 @@ export default function SignedOffVersions({ shareId, open, canRestore, busy = fa
   const { result } = state
   const list = result?.attestations || []
   return (
-    <Box sx={{ p: { xs: 1, sm: 2 } }}>
+    <Box sx={{ py: { xs: 1, sm: 2 } }}>
       {/* above the list, which stays: they can try again. Brought into view from far down it. */}
       {failed && <Alert severity="error" sx={{ mb: 2 }} ref={failedAt}>{failed}</Alert>}
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ sm: 'center' }} justifyContent="space-between" sx={{ mb: 2 }}>

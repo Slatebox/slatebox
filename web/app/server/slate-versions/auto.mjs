@@ -69,11 +69,11 @@ export function createAutoKeeper({ snapshots, slates, seen = async () => true, n
     const last = await snapshots.findOne({ ...mine, ...place }, { sort: { created: -1 }, projection: { print: 1 } })
     // nothing in it changed since the last one: that one stays for three days from now
     if (last?.print === print) {
-      await snapshots.updateOne({ _id: last._id }, { $set: { created: new Date(now()), ...cards } })
+      await snapshots.updateOne({ _id: last._id }, { $set: { created: new Date(now()), rev: slate.revision ?? 0, ...cards } })
       return false
     }
     try {
-      await snapshots.insertOne({ _id, slateId: slate._id, kept: AUTO, ...place, ...cards, snapshot, print, bytes, notes: notesIn(slate), created: new Date(now()) })
+      await snapshots.insertOne({ _id, slateId: slate._id, kept: AUTO, ...place, ...cards, snapshot, print, bytes, notes: notesIn(slate), rev: slate.revision ?? 0, created: new Date(now()) })
     } catch (error) {
       if (error?.code === 11000) return false
       throw error

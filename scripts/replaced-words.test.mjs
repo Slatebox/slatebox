@@ -28,7 +28,7 @@ test('the panel: the words come first, the whole slate only after a question tha
   assert.match(REPLACED_WORDS.ask, /also what others did.*undo this/)
   // in the panel they stand before the versions to click
   const panel = read('SlateSnapshots')
-  assert.ok(panel.indexOf('<ReplacedWords ') > 0 && panel.indexOf('<ReplacedWords ') < panel.indexOf('<ImageList '))
+  assert.ok(panel.indexOf('<ReplacedWords ') > 0 && panel.indexOf('<ReplacedWords ') < panel.indexOf('data-versions='))
 })
 
 test('"Put back in the note" closes the panel only when the page can do it, and says so when it can\'t', () => {

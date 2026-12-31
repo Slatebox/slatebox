@@ -55,6 +55,13 @@ export const slateVersions = createSlateVersions({
   replaced: replacedValues,
   // (by the index on slate and revision: as many as a slate can take in those seconds, newest first)
   saves: (slateId, { before, since }) => SlateEvents.rawCollection().find({ slateId, revision: { $lt: before }, at: { $gte: since } }, { projection: { actor: 1, notes: 1, fields: 1 }, sort: { revision: -1 }, limit: 200 }).toArray(),
+  // (a save of the window's size or of a restore's marker alone changed nothing; of very many the latest say who it was)
+  changers: async (slateId, { rev, at, notesOnly }) => (await SlateEvents.rawCollection().aggregate([
+    { $match: { slateId, ...(rev === null ? { at: { $gte: at } } : { revision: { $gt: rev } }), ...(notesOnly ? { 'notes.0': { $exists: true } } : { $or: [{ 'notes.0': { $exists: true } }, { fields: { $elemMatch: { $nin: ['options.viewPort', 'options.collabBaseline'] } } }] }) } },
+    { $sort: { revision: -1 } }, { $limit: 5000 },
+    { $group: { _id: { userId: '$actor.userId', kind: '$actor.kind', tokenId: '$actor.tokenId', passedOn: '$actor.passedOn' }, actor: { $first: '$actor' }, last: { $max: '$revision' } } },
+    { $sort: { last: -1 } }, { $limit: 100 },
+  ]).toArray()).map(({ actor }) => actor),
   savedBy: async (slateId, revisions) => (await SlateEvents.rawCollection().find({ _id: { $in: revisions.map((one) => `${slateId}:${one}`) } }, { projection: { actor: 1 } }).toArray()).map(({ _id, actor }) => ({ revision: Number(_id.slice(slateId.length + 1)), actor })),
   mayHaveWords: wordsFor({ findUser: (id) => Meteor.users.findOneAsync({ _id: id }, { fields: VIEWER_FIELDS }), classSlates }),
   onError: (error, slateId) => console.error('Open pages were not told of a restored version', slateId, error?.message ?? error), // eslint-disable-line no-console

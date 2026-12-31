@@ -55,7 +55,11 @@ test("both lists of versions ask the server, one at a time, and say when a versi
   assert.match(panel, /getSnapshots,[\s\S]{0,200}\.\.\.\(projectKey && \{ projectKey \}\)/);
   // someone who may only edit sees the list once there is something in it for them
   assert.match(panel, /const recent = board \? manage && \(emptied \|\| totalSnaps > 0\) : manage \|\| totalSnaps > 0 \|\| words\.length > 0\n/);
-  assert.match(panel, /restoreRecent\(ssnap\)/);
+  // nobody restores by a slip: a press in the list opens the version large, and only the button there restores it
+  assert.equal(panel.match(/restoreRecent\(/g).length, 1);
+  assert.match(panel, /onRestore=\{nothingIn\(look\) \? null : \(\) => \{ restoreRecent\(look\) \}\}/);
+  assert.match(panel, /onClick=\{\(\) => toLook\(ssnap\)\}/);
+  assert.match(panel, /onClick=\{onRestore \?\? undefined\}[^\n]*>Restore this version</);
   const signed = read("components/slate/SignedOffVersions.jsx");
   // a failed one leaves the list where it is, to try again; its security properties are the server's part
   assert.match(signed, /await onRestore\(\{ attestationId: id \}, async \(\) => restorableSlate\(\(await Meteor\.callAsync\('attestations\.content'[\s\S]*catch \(error\) \{\s*setFailed\(error\.reason \|\| error\.message\)\s*\} finally/);

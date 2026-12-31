@@ -54,9 +54,9 @@ export default function BoardChanges({ shareId, first, onRefused, onShow }) {
     }
   }
 
-  if (!list.changes.length) return <Box sx={{ p: { xs: 2, sm: 3 } }} data-testid="board-changes-none">No changes yet. {keptSince(list.since)}</Box>
+  if (!list.changes.length) return <Box sx={{ py: { xs: 2, sm: 3 } }} data-testid="board-changes-none">No changes yet. {keptSince(list.since)}</Box>
   return (
-    <Box ref={box} tabIndex={-1} sx={{ p: { xs: 1, sm: 2 }, maxHeight: '60vh', overflowY: 'auto', outline: 'none' }} data-testid="board-changes">
+    <Box ref={box} tabIndex={-1} sx={{ py: { xs: 1, sm: 2 }, mx: -1.5, maxHeight: '60vh', overflowY: 'auto', outline: 'none' }} data-testid="board-changes">
       {byDay(list.changes).map(({ day, changes }) => (
         <Box key={day} component="section" sx={{ mb: 2 }}>
           <Typography component="h3" variant="subtitle2" color="text.secondary" sx={{ px: 1.5, mb: 0.5 }}>{day}</Typography>

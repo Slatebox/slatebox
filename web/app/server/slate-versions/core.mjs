@@ -105,10 +105,12 @@ const securityOf = (kept) => {
  *   runs: { insertOne(row) }  what open pages are told of (slateOperationRuns)
  *   replaced: server/replaced-values.mjs, or null
  *   savedBy(slateId, revisions) → who made those saves of the slate: [{ revision, actor }] (slateEvents)
+ *   changers(slateId, { rev, at, notesOnly }) → who changed the slate after that save (`rev`; without one: after that time), each once, the latest first: [actor]
+ *     (slateEvents; notesOnly: only what was done to notes)
  *   saves(slateId, { before, since }) → the saves of the slate below that revision since then (ms; slateEvents: actor, notes, fields)
  * }
  */
-export function createSlateVersions({ snapshots, projectRoleOf, saveCore, now = Date.now, runs = null, replaced = null, saves = async () => [], savedBy = async () => [], mayHaveWords = async () => false, boardChanges = null, readable = async (rows) => rows, emptiedFor = async () => true, onError = () => {} }) {
+export function createSlateVersions({ snapshots, projectRoleOf, saveCore, now = Date.now, runs = null, replaced = null, saves = async () => [], changers = async () => [], savedBy = async () => [], mayHaveWords = async () => false, boardChanges = null, readable = async (rows) => rows, emptiedFor = async () => true, onError = () => {} }) {
   // The rule slates.createSnapshot uses, too: the slate's owner, or a manager or owner of its project.
   const manages = (slate, principal) => looksAfter(slate, principal?.userId, () => projectRoleOf(slate, principal))
   /** Whether they may know what somebody else deleted from the slate: who sees the versions the server kept before notes went, and puts them back. */
@@ -246,6 +248,16 @@ export function createSlateVersions({ snapshots, projectRoleOf, saveCore, now = 
     return row && (await readable([row]))[0]
   }
 
+  // Who has changed the slate since one of these versions, for whoever is about to put it back: { you, others, names }. Names only
+  // for whoever is told who changed what on this slate anyway (board-changes/core.mjs reads), null for anyone else.
+  async function changedSince(principal, slate, versionId, canEdit) {
+    const row = await find(await checked(principal, slate, canEdit), versionId)
+    const actors = await changers(slate._id, { rev: Number.isInteger(row.rev) ? row.rev : null, at: new Date(row.created).getTime(), notesOnly: hasWorkshop(slate) })
+    // (what a page of theirs only passed on is not surely theirs)
+    const others = actors.filter((actor) => actor.userId !== principal.userId || actor.kind === 'agent' || actor.passedOn === true)
+    return { you: others.length < actors.length, ...(others.length ? await boardChanges?.called(slate, principal, others) ?? { others: others.length, names: null } : { others: 0, names: null }) }
+  }
+
   // Whether the version took away what somebody else had saved just before: whoever put it back is told so. Only that it did.
   async function othersJustBefore(principal, slate, revision, { notes, removed, settings }) {
     const changed = new Set([...notes, ...removed])
@@ -331,7 +343,7 @@ export function createSlateVersions({ snapshots, projectRoleOf, saveCore, now = 
           try {
             wrote = !(board && notesOnly)
             const snapshot = wrote && beforeText(current, Boolean(security))
-            if (wrote) await snapshots.keep({ _id: beforeId, slateId: slate._id, userId: principal.userId, kept: BEFORE, snapshot, bytes: Buffer.byteLength(snapshot), notes: notesIn(current), ...cardsThen(current), created: new Date(now()) })
+            if (wrote) await snapshots.keep({ _id: beforeId, slateId: slate._id, userId: principal.userId, kept: BEFORE, snapshot, bytes: Buffer.byteLength(snapshot), notes: notesIn(current), rev: current.revision ?? 0, ...cardsThen(current), created: new Date(now()) })
           } catch (error) {
             onError(error, slate._id)
             throw fail(503, 'version_not_kept', VERSION_WORDS.notKept)
@@ -369,5 +381,5 @@ export function createSlateVersions({ snapshots, projectRoleOf, saveCore, now = 
     }
   }
 
-  return { list, get, keepFor, keptSince, wordsGone, wordsOf, wordsSaid, withWords, restore, manages, seesDeleted }
+  return { list, get, keepFor, keptSince, wordsGone, wordsOf, wordsSaid, withWords, changedSince, restore, manages, seesDeleted }
 }

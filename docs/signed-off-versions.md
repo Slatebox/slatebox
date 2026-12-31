@@ -118,7 +118,8 @@ the slate sees them, with the note and the sources. For each one you can:
   questions people sent from their phones that it left out stay as they are on the slate now.
 
 People who can edit the slate also see **Recent**: versions saved automatically in the last three
-days.
+days. Open one to see it large. **Restore this version** is there, with the names of who has changed
+the slate since then, and the slate as it is now stays in the list as **Before the restore**.
 
 ## Files
 

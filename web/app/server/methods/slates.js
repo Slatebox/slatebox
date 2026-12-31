@@ -530,6 +530,8 @@ method[CONSTANTS.methods.slates.getSnapshots] = async (opts) => {
   const canEdit = Boolean(slate) && await canEditSlate(user._id, slate, { projectKey: opts.projectKey || null, inPage: true })
   const person = { kind: user?.isAnonymous ? 'guest' : 'person', userId: user?._id }
   if (typeof opts.versionId === 'string') return { version: await slateVersions.withWords(person, slate, opts.versionId, canEdit) }
+  // (who has changed the slate since one of these versions: asked as it is looked at, before it is put back)
+  if (typeof opts.changedSince === 'string') return { since: slate ? await slateVersions.changedSince(person, slate, opts.changedSince, canEdit).catch(() => null) : null }
   const board = Boolean(slate) && hasWorkshop(slate)
   if (all || (canEdit && !board)) {
     const emptied = all && await toldOfEmptied(user._id, slate)
@@ -545,7 +547,7 @@ method[CONSTANTS.methods.slates.getSnapshots] = async (opts) => {
     )
     // (`board`, `cards`: the page may not have its boards yet: a note that is a card now does not come back)
     const cards = board ? [...cardIds(slateBoards(slate).map((one) => one.model.workshop))] : []
-    return { count: cnt, snaps: (await readableVersions(snaps)).map(({ ownerId: _owner, projectId: _project, print: _print, ...snap }) => snap), words: await slateVersions.wordsOf(person, slate, canEdit), emptied, board, cards }
+    return { count: cnt, snaps: (await readableVersions(snaps)).map(({ ownerId: _owner, projectId: _project, print: _print, rev: _rev, ...snap }) => snap), words: await slateVersions.wordsOf(person, slate, canEdit), emptied, board, cards }
   }
   return []
 }
