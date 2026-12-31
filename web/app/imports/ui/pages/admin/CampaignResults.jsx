@@ -23,7 +23,7 @@ const metrics = [
   ['invite', 'Invited a teammate', 'Accounts that sent a team invitation.'],
   ['paid', 'Plan, credits or key', 'A plan, credit purchase, grant or personal key can all count here. See New Pro for active customer subscriptions.'],
 ]
-const shown = n => Number.isFinite(n) ? count(n) : 'Unavailable'
+const campaignCount = n => Number.isFinite(n) ? count(n) : 'Unavailable'
 const number = { fontVariantNumeric: 'tabular-nums', fontWeight: 700 }
 
 function SignupOutcomes({ cohort }) {
@@ -65,7 +65,7 @@ function CampaignRow({ item, metric, peak }) {
           <Box component="span" sx={{ gridRow: { xs: 2, md: 1 }, gridColumn: { xs: '1 / -1', md: 2 } }}>
             <Track percent={peak ? 100 * item[metric] / peak : 0} />
           </Box>
-          <Typography component="span" variant="body2" sx={{ ...number, textAlign: 'right', minWidth: '3ch' }}>{shown(item[metric])}</Typography>
+          <Typography component="span" variant="body2" sx={{ ...number, textAlign: 'right', minWidth: '3ch' }}>{campaignCount(item[metric])}</Typography>
         </Box>
       </Box>
       <SignupOutcomes cohort={item.cohort} />
@@ -75,7 +75,7 @@ function CampaignRow({ item, metric, peak }) {
         {metrics.map(([key, name]) => (
           <Box key={key}>
             <Typography component="dt" variant="caption" color="text.secondary">{name}</Typography>
-            <Typography component="dd" variant="body1" sx={{ ...number, m: 0 }}>{shown(item[key])}</Typography>
+            <Typography component="dd" variant="body1" sx={{ ...number, m: 0 }}>{campaignCount(item[key])}</Typography>
           </Box>
         ))}
       </Box>
