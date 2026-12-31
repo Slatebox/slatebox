@@ -2,10 +2,11 @@
 // image that has it; enable / disable; uninstall takes it away; help lists it; Kubernetes is
 // notify-only for now.
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { parse } from '../src/yaml.mjs'
+import { recordText } from '../src/record.mjs'
 import { HOST_SCRIPT_OPTIONS, updaterScript } from '../src/updater/host-script.mjs'
 import { cli, FakeDocker, sandbox } from './fakes.mjs'
 
@@ -195,5 +196,33 @@ test('--no-auto-updates is kept: a later upgrade leaves the updater out too, unt
   assert.equal(kept(), true)
   // one that is running is not called off by leaving it out once
   assert.equal((await cli(['install', ...BASE, '--yes', '--no-auto-updates'], at)).code, 0)
+  assert.equal(kept(), true)
+})
+
+test('--no-auto-updates is kept where nothing else changes, and by an install made again on the data of one that had the updater', async () => {
+  const w = world(), at = { run: w.run, home: w.home, platform: 'linux' }, dir = join(w.home, 'installs', 'slatebox')
+  const kept = () => parse(readFileSync(join(dir, 'install.yaml'), 'utf8')).updates?.enabled
+  const run = async (...args) => assert.equal((await cli([...args, '--yes'], at)).code, 0, args.join(' '))
+  const upgraded = async (tag) => { w.docker.addImage(tag); await run('upgrade', '--to', tag) }
+  // from before the choice was written down: the same install again, with the flag and nothing else
+  await run('install', ...BASE, '--no-auto-updates')
+  const file = join(dir, 'install.yaml'), text = readFileSync(file, 'utf8')
+  writeFileSync(file, recordText({ ...parse(text), updates: undefined }))
+  assert.equal(kept(), undefined)
+  await run('install', ...BASE, '--no-auto-updates')
+  assert.equal(kept(), false)
+  // it had the updater, was put away with its data kept, and is made again without it
+  await cli(['updates', 'enable'], at)
+  assert.equal(kept(), true)
+  await run('uninstall')
+  assert.equal(kept(), undefined)
+  await run('install', ...BASE, '--no-auto-updates')
+  await upgraded('slatebox-test:3')
+  assert.equal(kept(), false)
+  assert.ok(!existsSync(join(dir, 'updater.sh')))
+  // and made again without the flag it has its updater, as a new one has
+  await cli(['updates', 'enable'], at)
+  await run('uninstall')
+  await run('install', ...BASE)
   assert.equal(kept(), true)
 })

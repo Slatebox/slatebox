@@ -802,7 +802,8 @@ async function dispatch(ctx, positionals, flags) {
         ctx.telemetryDone = true
         sendPing(ctx, { event: 'install_completed', outcome: 'ok', version: done.version || ctx.telemetryVersion, installId: ctx.telemetryInstallId })
       }
-      if (!done.nothingToChange) await ensureUpdater(ctx, ctx.record, flags)
+      // (--no-auto-updates is written down also where nothing else changes)
+      if (!done.nothingToChange || flags['auto-updates'] === false) await ensureUpdater(ctx, ctx.record, flags)
       // The phone app: the outside check, and the pairing page with its QR code.
       const phones = done.target === 'export' ? [] : await phoneLines(ctx, answers)
       if (ctx.rich) await richClosing(ctx, done, [...phones, ...(flags.from === 'cloud' ? fromCloudLines(done) : [])])
@@ -914,7 +915,9 @@ async function dispatch(ctx, positionals, flags) {
           try { rmdirSync(join(ctx.home, 'installs')) } catch { /* another install, or files of someone else's */ }
         }
       } else {
-        writeRecord(ctx.home, { ...record, ...(released?.released ? { address: localAddress(record) } : {}), state: 'uninstalled' })
+        // Its updater is gone with it: whether the next install on this data has one, that install says. A "no" from before stays.
+        const { enabled, scheduler: _gone, ...updates } = record.updates || {}
+        writeRecord(ctx.home, { ...record, ...(record.updates && { updates: { ...updates, ...(enabled === false && { enabled }) } }), ...(released?.released ? { address: localAddress(record) } : {}), state: 'uninstalled' })
       }
       const summary = { name: record.name, ...result, ...(released ? { addressReleased: released.released } : {}) }
       return finish(ctx, summary, [deleteData ? `Removed "${record.name}" and its data.` : `Removed "${record.name}". Kept: ${result.volume} and ${result.secretsFile}. To delete them too: ${runAs()} uninstall --name ${record.name} --delete-data --confirm ${record.name}`])
