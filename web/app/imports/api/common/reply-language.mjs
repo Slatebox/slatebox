@@ -9,17 +9,17 @@ const WORDS = {
   pt: 'os um uma para com minha meu meus minhas faça crie que enquete votação turma adicione da não seu sua seus suas você aqui criei fiz adicionei mudei convite cartaz cores equipe pronto pronta coloquei organizei desenho quadro já em abaixo acima',
 }
 const byWord = new Map()
-for (const [language, list] of Object.entries(WORDS)) {
-  for (const word of list.split(' ')) byWord.set(word, [...(byWord.get(word) ?? []), language])
-}
+Object.entries(WORDS).forEach(([language, list]) => {
+  list.split(' ').forEach(word => byWord.set(word, [...(byWord.get(word) ?? []), language]))
+})
 
 /** The five languages with a translated closing line. Use the default when the text gives no clear answer. */
 export default function replyLanguage(text) {
   const said = String(text ?? '').slice(0, 2000).normalize('NFC').toLowerCase()
   const score = { en: 0, de: 0, es: 0, fr: 0, pt: 0 }
-  for (const word of said.match(/\p{L}+/gu) ?? []) {
-    for (const language of byWord.get(word) ?? []) score[language] += 1
-  }
+  said.match(/\p{L}+/gu)?.forEach(word => {
+    byWord.get(word)?.forEach(language => { score[language] += 1 })
+  })
   if (/[ãõ]|\bestá (?:no|na|nos|nas)\b/u.test(said)) score.pt += 1
   if (/[ñ¿¡]/u.test(said)) score.es += 1
   if (/œ|\bj['’]ai\b/u.test(said)) score.fr += 1
