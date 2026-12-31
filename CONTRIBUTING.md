@@ -117,6 +117,11 @@ that runs one test file with its suite's flags.
 once the app's dependencies (`web/app`, `meteor npm install`) and the engine (the sibling
 `slateboxjs` build, linked with `npm run engine:link -- <engineDir>`) are installed, as in the setup above.
 
+`npm run browser:all -- <a built app's folder>` runs every browser test (`scripts/*.spec.mjs`) against that build. It starts the
+app, a relay and a database of its own, and removes them when it ends; name one or more files after the folder to run only those. The
+tests get that database's address as `SLATEBOX_MONGO`. It must be a throwaway database on your own machine, and the helper that
+changes accounts in it refuses any other address.
+
 A failing test is fixed in the code, or in the test only when the test itself is wrong. Never
 loosen a test to make it pass.
 
