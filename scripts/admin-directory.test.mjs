@@ -50,6 +50,23 @@ test('the directory checks the administrator before parsing or returning any cou
   }
 })
 
+test('an open admin tab still gets an array and the original literal search alongside the paged directory', { skip }, async () => {
+  const oldSearch = search => meteor.call('users.search', { userId: 'admin' }, { search })
+  await users.insertMany([
+    member('twoWords', { profile: { firstName: 'Robin Lake' } }),
+    member('twoFields', { profile: { firstName: 'Robin', lastName: 'Lake' } }),
+    member('notYet', { profile: { firstName: 'Robin Lake' }, orgId: 'pending' }),
+    ...Array.from({ length: 112 }, (_, i) => member('cap' + i)),
+  ])
+  const rows = await oldSearch('Robin Lake')
+  assert.deepEqual(rows.map(row => row._id), ['twoWords'])
+  assert.deepEqual(rows[0].emails, [address('twoWords@company.io')])
+  assert.equal((await oldSearch('cap')).length, 100)
+  assert.equal((await oldSearch('one two three four five six seven eight nine')).length, 0)
+  await assert.rejects(oldSearch(23))
+  assert.deepEqual(ids(await search({ search: 'Robin Lake' })), ['twoFields', 'twoWords'])
+})
+
 test('31 new accounts reconcile to 2 verified, 8 unverified and 21 test addresses. Hidden imports and guests stay out', { skip }, async () => {
   const people = [
     ...Array.from({ length: 21 }, (_, i) => member('test' + i, { emails: [address(i + (i < 10 ? '@qa.test' : '@MAILINATOR.com'), i % 3 === 0)] })),

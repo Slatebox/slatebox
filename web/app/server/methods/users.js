@@ -290,24 +290,35 @@ method[CONSTANTS.methods.users.resetPassword] = async (opts) => {
   return false
 }
 
-// Keep the legacy array for open clients. The directory returns counts and one page on demand.
-method[CONSTANTS.methods.users.search] = async (opts) => {
-  if (!await isInstanceAdmin(Meteor.userId())) return null
-  check(opts, { search: String, directory: Match.Optional(Boolean), day: Match.Optional(String),
+// The paged directory has its own request shape and response. Only the gated
+// users.search handler below may call it, with the explicit directory flag.
+async function searchDirectory(opts) {
+  check(opts, { search: String, directory: Boolean, day: Match.Optional(String),
     kind: Match.Optional(String), page: Match.Optional(Match.Integer) })
   const search = readSearch(opts, await visibleTeams(Organizations))
   if (!search) throw new Meteor.Error('invalid-search', 'Check the search and the date, then try again.')
   const { query } = search
-  if (opts.directory) {
-    const { kinds, ...page } = await accountPage(Meteor.users.rawCollection(), search)
-    if (!kinds.size) return { ...page, rows: [] }
-    const users = await Meteor.users.find({ ...query, _id: { $in: [...kinds.keys()] } }, {
-      fields: { ...TURNED_OFF_FIELDS, 'profile.firstName': 1, 'profile.lastName': 1,
-        'emails.address': 1, 'emails.verified': 1, username: 1, createdAt: 1, createdByRoster: 1, neverUsed: 1, teamEnrollmentSentAt: 1 },
-      sort: { createdAt: -1, _id: 1 }, limit: page.pageSize,
-    }).fetchAsync()
-    const off = await turnOnAccount.shown(users)
-    return { ...page, rows: users.map(user => directoryPerson(user, kinds.get(user._id), off.get(user._id))) }
+  const { kinds, ...page } = await accountPage(Meteor.users.rawCollection(), search)
+  if (!kinds.size) return { ...page, rows: [] }
+  const users = await Meteor.users.find({ ...query, _id: { $in: [...kinds.keys()] } }, {
+    fields: { ...TURNED_OFF_FIELDS, 'profile.firstName': 1, 'profile.lastName': 1,
+      'emails.address': 1, 'emails.verified': 1, username: 1, createdAt: 1, createdByRoster: 1, neverUsed: 1, teamEnrollmentSentAt: 1 },
+    sort: { createdAt: -1, _id: 1 }, limit: page.pageSize,
+  }).fetchAsync()
+  const off = await turnOnAccount.shown(users)
+  return { ...page, rows: users.map(user => directoryPerson(user, kinds.get(user._id), off.get(user._id))) }
+}
+
+// A tab still running the preceding version sends { search } and expects an
+// array. Keep its literal search (including spaces) and limit the read in Mongo.
+method[CONSTANTS.methods.users.search] = async (opts) => {
+  if (!await isInstanceAdmin(Meteor.userId())) return null
+  check(opts.search, String)
+  if (opts.directory === true) return searchDirectory(opts)
+  const re = { $regex: opts.search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' }
+  const query = {
+    ...await visibleTeams(Organizations),
+    $or: [{ 'profile.firstName': re }, { 'profile.lastName': re }, { 'emails.address': re }],
   }
   const first = await Meteor.users.find(query, {
     fields: { profile: 1, emails: 1, createdAt: 1, ...TURNED_OFF_FIELDS }, limit: 100,
