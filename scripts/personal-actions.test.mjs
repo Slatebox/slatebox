@@ -501,10 +501,11 @@ test("cards on a general subject are called examples: one press clears them, a r
   slate.creative.model.workshop.cards[0].label = "The bug I care about";
   await assert.rejects(w.world.deps.toolBoards.examples(w.person("other"), { shareId: built.shareId }), (error) => error.code === "not_found");
   assert.equal(w.world.slate(built.shareId).creative.model.workshop.cards.length, BOARD.cards.length);
-  assert.deepEqual(await w.world.deps.toolBoards.examples(owner, { shareId: built.shareId }), { cleared: true });
+  const { cleared } = await w.world.deps.toolBoards.examples(owner, { shareId: built.shareId });
+  assert.deepEqual([cleared.length, cleared[0].gone.length], [1, BOARD.cards.length - 1]);
   const after = w.world.slate(built.shareId);
   assert.deepEqual(after.creative.model.workshop.cards.map((card) => card.label), ["The bug I care about"]);
-  assert.equal(after.options.boardSource.main, null);
+  assert.deepEqual(Object.keys(after.options.boardSource.main.cards), cleared[0].gone);
   // kept: the cards stay and are not spoken of again
   const second = await w.as("owner")("personal.ideas.build", { ideaId: ideas[1].id });
   assert.equal(second.shareId, built.shareId);

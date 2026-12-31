@@ -4,14 +4,15 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { validateWorkshop } from 'slateboxjs/workshops/model'
 import { createToolBoards } from '../web/app/server/tool-boards/core.mjs'
-import { exampleSource, lanesBoard, toolSource } from '../web/app/imports/api/common/tool-boards.mjs'
+import { rebaseBoardStep } from '../web/app/imports/api/common/board-undo.mjs'
+import { exampleSource, lanesBoard, toolSource, untouched } from '../web/app/imports/api/common/tool-boards.mjs'
 
 const TOOL = { ref: 'github', name: 'GitHub', subject: 'prs' }
 const item = (number, lane = 'review') => ({ id: String(number).padStart(12, '0'), url: `https://github.com/northwind/ledger/pull/${number}`, title: `Change ${number}`, where: `ledger#${number}`, by: 'mira-w', on: '2026-12-20T00:00:00Z', lane })
 const found = (items, extra = {}) => ({ items, total: items.length, partial: false, scopeKind: 'owner', scopes: [{ key: 'northwind', label: 'northwind', count: items.length }, { key: 'contoso', label: 'contoso', count: 1 }], ...extra })
 const put = (row, path, value) => { const keys = path.split('.'), last = keys.pop(); let at = row; for (const key of keys) at = at[key] ??= {}; at[last] = value }
 
-function world({ slate = {}, may = true, alone = true, tools = [{ name: 'GitHub', cardId: 'github' }], answer = () => found([item(1), item(2)]) } = {}) {
+function world({ slate = {}, may = true, alone = true, answered = [], tools = [{ name: 'GitHub', cardId: 'github' }], answer = () => found([item(1), item(2)]) } = {}) {
   const row = { _id: 's1', shareId: 'abc', userId: 'mira', revision: 1, options: { name: 'x', boardSource: { main: toolSource(TOOL) } }, creative: { revision: 0, model: { kind: 'workshop', workshop: validateWorkshop(lanesBoard(TOOL, 'Mine')) } }, nodes: [], ...slate }
   const reads = []
   const service = createToolBoards({
@@ -19,6 +20,7 @@ function world({ slate = {}, may = true, alone = true, tools = [{ name: 'GitHub'
     resolveSlateForUser: async (shareId, userId) => (shareId === 'abc' && ['mira', 'sam'].includes(userId) ? { slate: structuredClone(row), canEdit: true } : null),
     saveCore: { async save({ build }) { const write = build(structuredClone(row)); if (!write) return; for (const [path, value] of Object.entries(write.set)) put(row, path, value); for (const [path, by] of Object.entries(write.inc ?? {})) put(row, path, (path.split('.').reduce((at, key) => at?.[key], row) ?? 0) + by) } },
     connectedTools: async () => tools, mayRead: async () => may, alone: async () => alone,
+    answeredOn: async (_slate, notes) => new Set(notes.filter((note) => answered.includes(note))),
     readItems: async (_principal, input) => { reads.push(input); return answer(input) },
   })
   return { row, reads, service, cards: () => row.creative.model.workshop.cards.map((card) => card.label), source: () => row.options.boardSource.main }
@@ -124,7 +126,7 @@ test('example cards are cleared; a board their own cards are on too is never cle
   const on = (some) => { const w = world(); w.row.creative.model.workshop = validateWorkshop({ ...lanesBoard(TOOL, 'Mine'), cards: structuredClone(cards) }); w.row.options.boardSource.main = exampleSource(w.row.creative.model.workshop, { some }); return w }
   const plain = on(null)
   await plain.service.examples(mira, { shareId: 'abc', keep: false })
-  assert.deepEqual([plain.cards(), plain.source()], [[], null])
+  assert.deepEqual([plain.cards(), Object.keys(plain.source().cards)], [[], ['c0', 'c1']])
   const held = on('de')
   for (const input of [{ keep: false }, {}, { keep: false, some: true }]) await assert.rejects(held.service.examples(mira, { shareId: 'abc', ...input }), (error) => error.code === 'holds_own')
   // the other boards' press leaves it, and what is said of it, alone
@@ -133,4 +135,30 @@ test('example cards are cleared; a board their own cards are on too is never cle
   await assert.rejects(held.service.examples(sam, { shareId: 'abc', keep: true, some: true }), (error) => error.code === 'not_found')
   await held.service.examples(mira, { shareId: 'abc', keep: true, some: true })
   assert.deepEqual([held.cards(), held.source()], [['Ana Ruiz', 'Maya Lopez'], null])
+})
+
+test('clearing the examples answers with what the page can take back; one somebody commented or voted on stays', async () => {
+  const lanes = [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }], card = (n, laneId) => ({ id: `c${n}`, label: `Card ${n}`, laneId })
+  const made = validateWorkshop({ version: 1, title: 'Fair', lanes, cards: [card(1, 'a'), card(2, 'a'), card(3, 'b')], lines: [{ id: 'l1', parentId: 'c1', childId: 'c3' }] })
+  const w = world({ answered: ['card-c2'] })
+  w.row.creative.model.workshop = structuredClone(made)
+  w.row.options.boardSource.main = exampleSource(made)
+  const { cleared: [change] } = await w.service.examples(mira, { shareId: 'abc' })
+  assert.deepEqual([change.boardId, change.gone, change.revision, w.row.creative.revision], ['main', ['c1', 'c3'], 1, 1])
+  assert.deepEqual([w.cards(), w.row.creative.model.workshop.lines ?? []], [['Card 2'], []])
+  assert.deepEqual([change.before, change.after], [made, w.row.creative.model.workshop])
+  // the words beside them are said of those that went, so not of the one that stayed
+  assert.deepEqual([Object.keys(w.source().cards), untouched(w.source(), w.row.creative.model.workshop)], [['c1', 'c3'], []])
+  // taken back after a teammate added a card and named a lane anew: all as it stood, and theirs as they left it
+  const now = validateWorkshop({ ...w.row.creative.model.workshop, lanes: [{ id: 'a', label: 'Ideas' }, lanes[1]], cards: [...w.row.creative.model.workshop.cards, { id: 't1', label: 'Theirs', laneId: 'b' }] })
+  const { board, conflicts } = rebaseBoardStep({ from: change.after, to: change.before, current: now })
+  assert.deepEqual([conflicts, board.lanes[0].label, board.lines, board.cards.filter((one) => one.id !== 't1')], [0, 'Ideas', made.lines, made.cards])
+  assert.ok(board.cards.some((one) => one.id === 't1'))
+  assert.deepEqual(untouched(w.source(), board), ['c1', 'c3'], 'and they can be cleared again')
+  // all of them worked on: nothing goes, nothing is left to offer
+  const all = world({ answered: ['card-c1', 'card-c2', 'card-c3'] })
+  all.row.creative.model.workshop = structuredClone(made)
+  all.row.options.boardSource.main = exampleSource(made)
+  assert.deepEqual(await all.service.examples(mira, { shareId: 'abc' }), { cleared: [] })
+  assert.deepEqual([all.cards().length, all.source(), all.row.creative.revision], [3, null, 0])
 })

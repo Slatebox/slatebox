@@ -3,7 +3,7 @@
 import { applyWorkshopEdits, validateWorkshop } from 'slateboxjs/workshops/model'
 import 'slateboxjs/workshops/behaviour'
 import { isItemCard } from '../../imports/api/common/tool-cards.mjs'
-import { PLAIN_LANES, itemCards, lanesBoard, READ_CARDS } from '../../imports/api/common/tool-boards.mjs'
+import { PLAIN_LANES, itemCards, lanesBoard, READ_CARDS, untouched } from '../../imports/api/common/tool-boards.mjs'
 
 /** The board without some of its cards; one a rule holds on to stays. */
 export function takeOff(workshop, ids) {
@@ -27,10 +27,13 @@ export function withoutCards(board) {
   return plain(PLAIN_LANES)
 }
 
-/** The board without the examples still as the agent wrote them; one the person renamed is theirs and stays. */
-export function withoutExamples(workshop, source) {
-  const said = source?.cards ?? {}
-  return takeOff(workshop, workshop.cards.filter((card) => Object.hasOwn(said, card.id) && said[card.id] === card.label).map((card) => card.id))
+/**
+ * The board without the examples nobody has worked on (tool-boards.mjs untouched). stays(id): one somebody commented or voted on.
+ * → { workshop, gone: the ids of the cards that went }
+ */
+export function withoutExamples(workshop, source, stays = () => false) {
+  const board = takeOff(workshop, untouched(source, workshop).filter((id) => !stays(id))), left = new Set(board.cards.map((card) => card.id))
+  return { workshop: board, gone: workshop.cards.filter((card) => !left.has(card.id)).map((card) => card.id) }
 }
 
 // The tool decides how many are in a lane: past the lane's limit its items carry the mark a card moved anyway carries.

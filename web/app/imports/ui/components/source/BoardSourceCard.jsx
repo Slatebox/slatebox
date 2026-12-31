@@ -1,7 +1,7 @@
 // Beside a board Slatebox made for this person: where its cards come from (tool-boards.mjs). A tool's board says what was
 // read and lets them read it again or choose one organization or repository, or says plainly why it is empty, with the one
 // press that helps; example cards are called examples, with one press that clears them; where the person's own are among them it only
-// says that some may be made up. Its owner only: the slate sends
+// says that some may be made up. Cleared ones are one step of the canvas's undo history, with Undo beside what is said of them. Its owner only: the slate sends
 // boardSource to nobody else. With cards on the board it is one line, so it covers none of them; its button opens the rest. Put away, it is a small button that brings it back. Loaded only with a slate that has one.
 import React, { Suspense, useEffect, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
@@ -11,7 +11,7 @@ import Chip from '@mui/material/Chip'
 import FormControlLabel from '@mui/material/FormControlLabel'
 import Switch from '@mui/material/Switch'
 import CONSTANTS from '../../../api/common/constants'
-import { EXAMPLE_WORDS, FILLED_WORDS, SOME_WORDS, sourceWords } from '../../../api/common/tool-boards.mjs'
+import { EXAMPLE_WORDS, FILLED_WORDS, SOME_WORDS, sourceOf, sourceWords, untouched } from '../../../api/common/tool-boards.mjs'
 import { lazyInside } from '../../common/guarded'
 import useCanvasReserve from '../../common/useCanvasReserve'
 import BalancedCard, { cardSurface } from '../cards/BalancedCard'
@@ -41,14 +41,14 @@ const ago = (at, failed, now = Date.now()) => {
   return `${read} ${new Date(at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}.`
 }
 
-// with cards on the board: one line beside them, and the button that opens the rest
-function SourceLine({ label, busy, onClose, button, children, ...press }) {
+// with cards on the board: one line beside them, and the button that opens the rest. short: its few words and its button in one row
+function SourceLine({ label, busy, onClose, button, short, children, ...press }) {
   const reserve = useCanvasReserve()
   return (
     <BalancedCard ref={reserve} variant="bar" kind="board-source" role="region" aria-label={label} data-board-source="" aria-busy={busy || undefined}
       onClose={onClose} closeLabel="Put this away" sx={{ width: 'max-content', maxWidth: 'min(520px, 100%, calc(100vw - 32px))' }}
-      title={<Box component="span" role="status" aria-live="polite" sx={{ flex: '1 1 200px', minWidth: 0, fontSize: 14, lineHeight: '20px' }}>{children}</Box>}
-      actions={<Button size="small" variant="outlined" sx={act} {...press}>{button}</Button>} />
+      title={<Box component="span" role="status" aria-live="polite" sx={{ flex: short ? '1 1 auto' : '1 1 200px', minWidth: 0, fontSize: 14, lineHeight: '20px' }}>{children}</Box>}
+      actions={button ? <Button size="small" variant="outlined" sx={act} {...press}>{button}</Button> : null} />
   )
 }
 
@@ -163,20 +163,48 @@ function ToolCard({ shareId, boardId, source: stored, onRead, onClose }) {
   )
 }
 
-/** shareId: the slate. sources: its options.boardSource. */
-export default function BoardSourceCard({ shareId, sources }) {
+// Several boards' changes as one step: the same press takes them back, all of them. One refused for now stays to be tried again.
+const together = (steps, which, done) => async () => {
+  const all = []
+  for (const step of steps) all.push(await step[which]())
+  const keep = all.some((one) => one.keep), ok = !keep && all.some((one) => one.ok)
+  if (ok) done()
+  return { ok, message: all.find((one) => one.message)?.message ?? null, ...(keep && { keep }) }
+}
+
+/** shareId: the slate. sources: its options.boardSource. boards: as the page draws them (useWorkshopOnCanvas). slate(): the canvas. */
+export default function BoardSourceCard({ shareId, sources, boards = [], slate = () => null }) {
   const [now, setNow] = useState(sources || {})
   // a board made on this page (Ask Slatebox, the start conversation) brings its own
   useEffect(() => { setNow(sources || {}) }, [sources])
   const [away, setAway] = useState({})
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  // what the last clearing said, and its step while it can be taken back: { words, step }
+  const [cleared, setCleared] = useState(null)
   const entries = Object.entries(now).filter(([, source]) => source)
-  const examples = entries.filter(([, source]) => source.from === 'examples' && !source.some)
+  // (offered while the board holds one that nobody has worked on: cleared, it is not, and an Undo brings it back)
+  const examples = entries.filter(([id, source]) => source.from === 'examples' && !source.some && untouched(source, boards.find((board) => board.boardId === id && board.ready)?.model).length > 0)
   const some = entries.find(([, source]) => source.from === 'examples' && source.some)?.[1].some
   const tools = entries.filter(([, source]) => source.from === 'tool')
-  if (!examples.length && !some && !tools.length) return null
+  if (!examples.length && !some && !tools.length && !cleared) return null
   const put = (key, value) => setAway((held) => ({ ...held, [key]: value }))
+
+  // the cards that went, of all boards, as one step of this person's history
+  const say = (changes) => {
+    const words = EXAMPLE_WORDS.cleared(changes.reduce((sum, { gone }) => sum + gone.length, 0))
+    const steps = changes.map((change) => boards.find((board) => board.boardId === change.boardId)?.stepOf?.(change)).filter(Boolean)
+    const step = { label: EXAMPLE_WORDS.step, undo: together(steps, 'undo', () => setCleared(null)), redo: together(steps, 'redo', () => setCleared({ words, step })) }
+    if (steps.length) slate()?.v2?.recordHostStep?.(step)
+    setCleared({ words, step: steps.length ? step : null })
+  }
+  const takeBack = async () => {
+    const { step } = cleared, history = slate()
+    // (their newest step: the canvas's own Undo, so Redo has it too)
+    if (history?.undoRedoState?.()?.undoLabel === step.label) { history.undo(); return }
+    const { ok, message } = await step.undo()
+    if (!ok && message) setCleared((was) => was && { ...was, words: message })
+  }
 
   // mixed: the boards their own cards are on too, which are never cleared
   const answerExamples = async (keep, mixed = false) => {
@@ -184,8 +212,10 @@ export default function BoardSourceCard({ shareId, sources }) {
     setBusy(true)
     setError('')
     try {
-      await Meteor.callAsync(M.examples, { shareId, keep, ...(mixed && { some: true }) })
-      setNow((held) => Object.fromEntries(Object.entries(held).filter(([, source]) => source?.from !== 'examples' || Boolean(source.some) !== mixed)))
+      const { cleared: changes = [] } = await Meteor.callAsync(M.examples, { shareId, keep, ...(mixed && { some: true }) })
+      const goneFrom = (id) => changes.find((change) => change.boardId === id)?.gone ?? []
+      setNow((held) => Object.fromEntries(Object.entries(held).map(([id, source]) => [id, source?.from !== 'examples' || Boolean(source.some) !== mixed ? source : sourceOf(source, goneFrom(id))])))
+      if (!keep) say(changes)
     } catch {
       setError(FAILED)
     } finally {
@@ -203,8 +233,11 @@ export default function BoardSourceCard({ shareId, sources }) {
         : <ToolCard key={boardId} shareId={shareId} boardId={boardId} source={source} onClose={() => put(boardId, true)}
             onRead={(fresh) => setNow((held) => ({ ...held, [boardId]: fresh }))} />
       ))}
+      {cleared && (
+        <SourceLine short label="About these cards" button={cleared.step && EXAMPLE_WORDS.undo} data-examples-undo="" onClick={takeBack} onClose={() => setCleared(null)}>{cleared.words}</SourceLine>
+      )}
       {/* one card at a time: the examples' waits for the tool's */}
-      {!tools.length && examples.length > 0 && (away.examples ? back('examples', 'Example cards') : (
+      {!tools.length && !cleared && examples.length > 0 && (away.examples ? back('examples', 'Example cards') : (
         <SourceCard label="Example cards" busy={busy} error={error} onClose={() => put('examples', true)}
           actions={<>
             <Button size="small" variant="contained" sx={act} aria-disabled={busy || undefined} data-examples-clear="" onClick={() => answerExamples(false)}>{EXAMPLE_WORDS.clear}</Button>
@@ -213,7 +246,7 @@ export default function BoardSourceCard({ shareId, sources }) {
           {EXAMPLE_WORDS.text}
         </SourceCard>
       ))}
-      {!tools.length && !examples.length && some && <SomeLine busy={busy} error={error} language={some} onClose={() => answerExamples(true, true)} />}
+      {!tools.length && !cleared && !examples.length && some && <SomeLine busy={busy} error={error} language={some} onClose={() => answerExamples(true, true)} />}
     </CornerDockItem>
   )
 }

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { validateWorkshop } from 'slateboxjs/workshops/model'
-import { WORK_TOOLS, exampleSource, itemLabel, lanesBoard, readsLine, sourceWords, toolOfBoard, toolSource } from '../web/app/imports/api/common/tool-boards.mjs'
+import { EXAMPLE_WORDS, WORK_TOOLS, exampleSource, itemLabel, lanesBoard, readsLine, sourceOf, sourceWords, toolOfBoard, toolSource, untouched } from '../web/app/imports/api/common/tool-boards.mjs'
 import { withoutCards, withoutExamples } from '../web/app/server/tool-boards/board.mjs'
 import { boardFor, describedBoard } from '../web/app/server/tool-boards/draft.mjs'
 import { draftBy, decided } from '../web/app/server/own-facts.mjs'
@@ -64,8 +64,30 @@ test('examples: known by what the agent wrote; the board without them keeps the 
   const board = validateWorkshop({ version: 1, title: 'B', lanes: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }], cards: [{ id: 'c1', label: 'One', laneId: 'a' }, { id: 'c2', label: 'Two', laneId: 'a' }] })
   const source = exampleSource(board)
   const mine = validateWorkshop({ ...board, cards: [{ ...board.cards[0], label: 'Mine now' }, board.cards[1], { id: 'c3', label: 'New', laneId: 'b' }] })
-  assert.deepEqual(withoutExamples(mine, source).cards.map((card) => card.label), ['Mine now', 'New'])
+  const { workshop, gone } = withoutExamples(mine, source)
+  assert.deepEqual([workshop.cards.map((card) => card.label), gone], [['Mine now', 'New'], ['c2']])
   assert.equal(exampleSource({ cards: [] }), null)
+})
+
+test('examples: one somebody has worked on since stays, whatever they did to it', () => {
+  const card = (n, laneId = 'a') => ({ id: `c${n}`, label: `Card ${n}`, laneId })
+  const board = validateWorkshop({ version: 1, title: 'B', lanes: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }], cards: [card(1), card(2), card(3), card(4, 'b')] }), source = exampleSource(board)
+  const left = (cards, more = {}, from = source) => untouched(from, validateWorkshop({ ...board, ...more, cards }))
+  const [one, two, three, four] = board.cards
+  assert.deepEqual(left(board.cards), ['c1', 'c2', 'c3', 'c4'])
+  // (as a database may give it back, its fields in another order; and beside cards of their own)
+  assert.deepEqual(left([{ laneId: 'a', label: 'Mine', id: 'm1' }, ...board.cards.map(({ id, label, laneId }) => ({ laneId, label, id }))]), ['c1', 'c2', 'c3', 'c4'])
+  assert.deepEqual(left([one, { ...two, label: 'Ours' }, three, four]), ['c1', 'c3', 'c4'], 'renamed')
+  assert.deepEqual(left([one, three, four, { ...two, laneId: 'b' }]), ['c1', 'c3', 'c4'], 'moved to another lane')
+  assert.deepEqual(left([one, { ...two, look: { backgroundColor: '#ffd966' } }, three, four]), ['c1', 'c3', 'c4'], 'given a color')
+  assert.deepEqual(left(board.cards, { lines: [{ id: 'l1', parentId: 'c2', childId: 'note-7' }] }), ['c1', 'c3', 'c4'], 'joined by a line')
+  assert.deepEqual(left([two, one, three, four]), ['c3', 'c4'], 'another order in their lane: which of them was moved nobody can say')
+  assert.deepEqual(left([one, three, four]), ['c1', 'c3', 'c4'], 'one taken off by hand')
+  // kept before each was known by how it stood: by its words, as then
+  const { drafted: _drafted, ...before } = source
+  assert.deepEqual(left([one, three, four, { ...two, laneId: 'b' }], {}, before), ['c1', 'c3', 'c4', 'c2'])
+  assert.deepEqual([sourceOf(source, []), Object.keys(sourceOf(source, ['c2']).cards), sourceOf(source, ['c2']).drafted.map(({ id }) => id), 'drafted' in sourceOf(before, ['c2'])], [null, ['c2'], ['c2'], false])
+  assert.deepEqual([1, 7].map(EXAMPLE_WORDS.cleared), ['1 example card cleared.', '7 example cards cleared.'])
 })
 
 test('the words: plain, American, no "AI", and never "you have none" for a read that failed', () => {

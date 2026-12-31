@@ -9,8 +9,10 @@
 // Where a board's cards came from is kept on its slate as options.boardSource[boardId], server-written and its owner's
 // alone (makers-words.mjs, protected-options.mjs):
 //   { from: 'tool', ref, name, subject, state, readAt, count, more, partial, scope, scopes, scopeKind, held, shared, keep }
-//   { from: 'examples', cards: { <card id>: <its label> } }    cards the agent wrote as examples on a general subject
+//   { from: 'examples', cards: { <card id>: <its label> }, drafted }    cards the agent wrote as examples on a general subject.
+//   drafted: [{ id, as }], each as it was drafted and in that order, so that one somebody has worked on since is never cleared
 //   with some: 'de'    the person's own are among them (and the language they wrote in): said, and never cleared together
+import { fingerprint } from './learn/opaque-chips.mjs'
 import { tidyText } from './personal-facts.mjs'
 
 /** The most cards one read puts on a board: a board of lanes holds 24, and the person's own keep their place. */
@@ -141,10 +143,28 @@ export const SOME_WORDS = Object.freeze({
   fr: 'Certaines de ces cartes ont peut-être été inventées par l’agent. Vérifiez-les.',
   pt: 'Alguns destes cartões podem ter sido inventados pelo agente. Confira.',
 })
-/** The cards the agent wrote on a general subject: examples, told by their id and what they said. */
+// a card with all it holds and the lines it is joined by, whatever order its fields come in
+const inOrder = (value) => (Array.isArray(value) ? value.map(inOrder) : value && typeof value === 'object' ? Object.keys(value).sort().filter((key) => value[key] !== undefined).map((key) => [key, inOrder(value[key])]) : value)
+const asItStands = ({ lines = [] }, card) => fingerprint(JSON.stringify(inOrder([card, lines.filter((line) => line.parentId === card.id || line.childId === card.id)])))
+/**
+ * The example cards nobody has worked on since they were drafted: not renamed, moved, restyled, joined by a line or put in another
+ * order in their lane (then all the examples that changed places with each other stay). A source from before `drafted` knows the words alone.
+ */
+export function untouched({ cards = {}, drafted = null } = {}, workshop) {
+  const held = workshop?.cards ?? [], still = held.filter((card) => Object.hasOwn(cards, card.id) && cards[card.id] === card.label)
+  if (!drafted) return still.map((card) => card.id)
+  const was = new Map(drafted.map(({ id, as }, place) => [id, { as, place }]))
+  const same = still.filter((card) => was.get(card.id)?.as === asItStands(workshop, card)), place = (card) => was.get(card.id).place
+  const swapped = (card, at) => same.some((other, i) => other.laneId === card.laneId && (i - at) * (place(other) - place(card)) < 0)
+  return same.filter((card, at) => !swapped(card, at)).map((card) => card.id)
+}
+/** What a board's source says of these of its cards alone, or null for none of them. */
+export const sourceOf = (source, ids) => (!ids.length ? null
+  : { ...source, cards: Object.fromEntries(ids.map((id) => [id, source.cards[id]])), ...(source.drafted && { drafted: source.drafted.filter(({ id }) => ids.includes(id)) }) })
+/** The cards the agent wrote on a general subject: examples, told by their id, what they said and how they stood. */
 export function exampleSource(workshop, { some = null } = {}) {
-  const cards = Object.fromEntries((workshop?.cards ?? []).filter((card) => card.label).map((card) => [card.id, card.label]))
-  return Object.keys(cards).length ? { from: 'examples', cards, ...(some && { some: Object.hasOwn(SOME_WORDS, some) ? some : 'en' }) } : null
+  const made = (workshop?.cards ?? []).filter((card) => card.label)
+  return made.length ? { from: 'examples', cards: Object.fromEntries(made.map((card) => [card.id, card.label])), drafted: made.map((card) => ({ id: card.id, as: asItStands(workshop, card) })), ...(some && { some: Object.hasOwn(SOME_WORDS, some) ? some : 'en' }) } : null
 }
 // never half an emoji (a cut through its two halves)
 const shorten = (words, max) => (words.length <= max ? words : `${words.slice(0, max - 1).replace(/[\uD800-\uDBFF]$/, '').replace(/\s+\S{0,12}$/, '')}…`)
@@ -228,4 +248,6 @@ export const sourceReply = (source) => [sourceWords(source).text, ...(source?.st
 export const EXAMPLE_WORDS = Object.freeze({
   text: 'These cards are examples, written by the agent. Clear them and add your own.',
   clear: 'Clear the examples', keep: 'Keep them',
+  cleared: (n) => (n ? `${n} example ${n === 1 ? 'card' : 'cards'} cleared.` : 'Somebody has worked on each of these cards, so they stay.'),
+  undo: 'Undo', step: 'Clear the example cards',
 })

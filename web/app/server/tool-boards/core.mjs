@@ -7,16 +7,20 @@
 //                                                    { sources, revision }, or null where it could not
 //   make(principal, { shareId, message })            Ask Slatebox, "a board of my open PRs": the board on this slate, filled;
 //                                                    { reply, sources? }; no board where no tool is named that can be read
-//   examples(principal, { shareId, keep, some })     the agent's example cards cleared, or kept and not spoken of again; some: the boards
-//                                                    that hold the person's own cards too, which are only ever kept
+//   examples(principal, { shareId, keep, some })     the agent's example cards cleared, but those somebody has worked on: { cleared: [{ boardId,
+//                                                    before, after, revision, gone }] }, which the page can take back; or kept and not spoken
+//                                                    of again; some: the boards that hold the person's own cards too, which are only ever kept
 // The slate's owner only, for themselves: their own connection and rights, looked up only (hooks.mjs). A class's slate and
 // a student's account are never read for. No model is asked and nothing is metered. No Meteor: meteor.js wires the real
 // dependencies, the tests use stand-ins.
 import { validateWorkshop } from 'slateboxjs/workshops/model'
+import { cardNotesOf } from '../../imports/api/common/board-away.mjs'
 import { MAX_BOARDS, boardSaveWrite, slateAsBoard, slateBoards } from '../../imports/api/common/slate-boards.mjs'
 import { boardNamesSlate, componentPlacing } from '../../imports/api/common/component-add.mjs'
 import { isItemCard } from '../../imports/api/common/tool-cards.mjs'
-import { FILLED_WORDS, WORK_TOOLS, lanesBoard, NOT_IN_CLASS, sourceReply, toolOfBoard, toolSource, workSubject } from '../../imports/api/common/tool-boards.mjs'
+import { FILLED_WORDS, WORK_TOOLS, lanesBoard, NOT_IN_CLASS, sourceOf, sourceReply, toolOfBoard, toolSource, workSubject } from '../../imports/api/common/tool-boards.mjs'
+import { undoWithMoves } from '../methods/board-moves.mjs'
+import { recordedUndo } from '../methods/workshop-replace.mjs'
 import { withItems, withoutExamples } from './board.mjs'
 
 const fail = (status, code, message) => Object.assign(new Error(message), { status, code })
@@ -34,6 +38,7 @@ const STATES = Object.freeze({ not_connected: 'connect', not_found: 'connect', n
  *   alone(slate) → boolean                          whether nobody else can open the slate; where others can, their tool is
  *                                                   read only on the owner's own press
  *   connectedTools(userId) → [{ name, cardId }]
+ *   answeredOn(slate, noteIds) → Set of those notes that somebody commented or voted on
  *   now?()
  * }
  */
@@ -56,9 +61,9 @@ export function createToolBoards(deps) {
         const board = slateAsBoard(current, boardId)
         const next = change(source, boardId, board?.creative?.model?.workshop ?? null)
         if (!next) continue
-        set['options.boardSource.' + boardId] = next.source
+        if (next.source !== undefined) set['options.boardSource.' + boardId] = next.source
         if (!next.workshop) continue
-        const write = boardSaveWrite(board, current, { model: { ...board.creative.model, workshop: next.workshop }, revision: board.creative.revision })
+        const write = boardSaveWrite(board, current, { model: { ...board.creative.model, workshop: next.workshop }, revision: board.creative.revision, undo: next.undo?.(board.creative) ?? null })
         Object.assign(set, write.set)
         Object.assign(inc, write.inc)
       }
@@ -169,11 +174,23 @@ export function createToolBoards(deps) {
     const slate = await owned(principal, shareId)
     const held = Object.values(slate.options?.boardSource ?? {}).filter((source) => source?.from === 'examples')
     if (keep !== true && (some === true || (held.length && held.every((source) => source.some)))) throw fail(409, 'holds_own', SOME_STAY)
-    await save(principal, slate, (source, _boardId, workshop) => {
+    // a card somebody commented or voted on is no longer only an example
+    const notes = new Map(keep === true ? [] : slateBoards(slate).flatMap((board) => cardNotesOf(board).map((note, at) => [note, `${board.id} ${board.model.workshop.cards[at].id}`])))
+    const answered = new Set([...(notes.size && await deps.answeredOn?.(slate, [...notes.keys()])) || []].map((note) => notes.get(note)))
+    const cleared = new Map()
+    await save(principal, slate, (source, boardId, workshop) => {
       if (source?.from !== 'examples' || Boolean(source.some) !== (some === true)) return null
-      return { source: null, ...(keep !== true && workshop && { workshop: withoutExamples(workshop, source) }) }
+      if (keep === true || !workshop) return { source: null }
+      const { workshop: after, gone } = withoutExamples(workshop, source, (id) => answered.has(`${boardId} ${id}`))
+      cleared.delete(boardId)
+      // what is said of them stays with those that went: an Undo brings the cards and the words beside them back
+      const said = { source: sourceOf(source, gone) }
+      return !gone.length ? said : { ...said, workshop: after, undo: ({ revision, undo }) => {
+        cleared.set(boardId, { boardId, before: workshop, after, revision: revision + 1, gone })
+        return undoWithMoves(recordedUndo(workshop, revision + 1, principal.userId), undo?.moves, workshop, after, principal.userId)
+      } }
     })
-    return { cleared: keep !== true }
+    return { cleared: [...cleared.values()] }
   }
 
   return { read, fill, make, examples }

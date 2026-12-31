@@ -207,14 +207,15 @@ test('a board of real people or things: theirs and no others, or one card in the
   assert.deepEqual(kept({ ownFacts: 'not_needed' }, ['Example: Maya Lopez, support lead'], none), [['Example: Maya Lopez, support lead', 'a']])
   assert.equal(kept({ ownFacts: 'not_needed' }, ['Feed the cat', 'Water the plants', 'Fold laundry'], 'chores').length, 3)
   const shown = describedBoard({ tools: [], message: none, own: { kind: 'missing', say: 'Paste them.', word: 'Example' }, workshop: { ...board('Example: Maya Lopez') } })
-  assert.deepEqual([shown.workshop.cards.length, shown.source, shown.said], [1, { from: 'examples', cards: { c0: 'Example: Maya Lopez' } }, 'Paste them.'])
+  assert.deepEqual([shown.workshop.cards.length, shown.source, shown.said], [1, exampleSource(shown.workshop), 'Paste them.'])
+  assert.deepEqual(shown.source.cards, { c0: 'Example: Maya Lopez' })
   // a role is no name: it stays the one example also where the person named that role, and the clearing button finds it
   const role = 'Example: senior designer, portfolio sent', roles = none + ', we look for a senior designer'
   assert.deepEqual(kept({ ownFacts: 'missing', exampleWord: 'Example' }, [role], roles), [[role, 'a']])
   assert.deepEqual(kept({ ownFacts: 'not_needed' }, [role], none), [[role, 'a']])
   assert.deepEqual(kept({ ownFacts: 'missing', exampleWord: 'Beispiel' }, ['Beispiel: Senior Designer, Mappe geschickt'], 'Ein Board für unsere Bewerber'), [['Beispiel: Senior Designer, Mappe geschickt', 'a']])
   assert.deepEqual(kept({ ownFacts: 'examples', exampleWord: 'Example' }, [role, 'Support lead, first call'], none).map(([label]) => label), [role, 'Example: Support lead, first call'], 'marked once')
-  assert.deepEqual(describedBoard({ tools: [], message: none, own: { kind: 'missing', say: 's', word: 'Example' }, workshop: board(role) }).source, { from: 'examples', cards: { c0: role } })
+  assert.deepEqual(describedBoard({ tools: [], message: none, own: { kind: 'missing', say: 's', word: 'Example' }, workshop: board(role) }).source.cards, { c0: role })
   // one rule in every text that has a say in it
   for (const id of ['workshop.draft.component', 'workshop.draft.system', 'own.facts.missing']) {
     assert.match(promptText(id), /no made-up name of a person or a company \("Example: senior designer, portfolio sent"\), never a second/, id)
@@ -319,7 +320,7 @@ test('their own cards among the drafted ones: said beside the board in their lan
   assert.equal(at('Our candidates: Ana Ruiz and Ben Cole', ['Ana Ruiz', 'Ben Cole', 'Maya Lopez']).some, true)
   assert.equal(at('A board for our hiring', ['Maya Lopez', 'Omar Reed']).some, false)
   assert.equal(at('A board for our hiring, Done and To do', ['Example: senior designer']).some, false)
-  // any other board, by what they listed or wrote out whole: with everything given the agent says that nothing is missing
+  // what the agent itself calls examples is cleared by one press, but not where a card is one they listed or wrote out whole
   for (const [said, labels] of [
     ['Track the leaking tap in flat 4 and the broken gate for me', ['Leaking tap, flat 4', 'Broken gate']],
     ['My clients are Greta Holm and the Oak Street bakery, one column per stage', ['Greta Holm', 'Oak Street bakery']],
@@ -327,23 +328,27 @@ test('their own cards among the drafted ones: said beside the board in their lan
     ['Quiero seguir el pedido de Lucía Prado y el de la librería Faro', ['Lucía Prado', 'Librería Faro']],
     ['Un tableau pour suivre le dossier de Karim Benali et celui de la mairie', ['Karim Benali', 'Mairie']],
     ['Acompanhar a obra da Rita Sousa e a da padaria Central', ['Rita Sousa', 'Padaria Central']],
-  ]) assert.equal(at(said, labels, { kind: 'not_needed' }).some, true, said)
+  ]) assert.equal(at(said, labels, { kind: 'examples' }).some, true, said)
   // and a word in common is no card of theirs
   for (const [said, labels] of [
     ['A board to plan our school fair', ['Book the hall', 'Fair poster', 'Ask for volunteers']],
     ['Something to run our podcast', ['Pick a guest', 'Record the podcast intro', 'Publish']],
     ['Ein Board für unseren Umzug', ['Kartons besorgen', 'Umzug anmelden', 'Schlüssel übergeben']],
     ['Un tablero para abrir una cafetería', ['Buscar local', 'Permisos de la cafetería', 'Contratar personal']],
-  ]) assert.equal(at(said, labels, { kind: 'not_needed' }).some, false, said)
+  ]) {
+    assert.equal(at(said, labels, { kind: 'examples' }).some, false, said)
+    // any other drafted board is never cleared by one press: whose words stand on it is nothing code can be sure of
+    assert.equal(at(said, labels, { kind: 'not_needed' }).some, true, said)
+  }
   const chores = 'Three cards in a kanban: buy paint, sand the door, call the electrician'
-  assert.equal(at(chores, ['Buy paint', 'Sand the door', 'Call the electrician', 'Clean up'], { kind: 'not_needed' }).some, true)
-  assert.equal(at('A board to launch our bakery', ['Bakery sign', 'Order flour'], { kind: 'not_needed' }).some, false)
+  assert.equal(at(chores, ['Buy paint', 'Sand the door', 'Call the electrician', 'Clean up'], { kind: 'examples' }).some, true)
   assert.equal(at('A board with sample customers', ['Example: Ana Ruiz', 'Example: Ben Cole'], { kind: 'examples' }).some, false)
   // every door keeps it with the board: the plans and the start page, the board builder, a library draft put on a slate
   const { own, board } = at('Unsere Bewerber: Anna Schmidt, Ben Vogel', ['Anna Schmidt', 'Maya Lopez'])
   const { source } = await boardFor({ tools: [], words: ['x'], title: 'x', draft: async () => { decided({ ...own, some: 'de' }); return board } })
   assert.deepEqual(source, { from: 'examples', some: 'de' })
-  assert.deepEqual(exampleSource(board, source), { from: 'examples', cards: { c0: 'Anna Schmidt', c1: 'Maya Lopez' }, some: 'de' })
+  const { drafted, ...rest } = exampleSource(board, source)
+  assert.deepEqual([rest, drafted.map(({ id }) => id)], [{ from: 'examples', cards: { c0: 'Anna Schmidt', c1: 'Maya Lopez' }, some: 'de' }, ['c0', 'c1']])
   assert.equal(describedBoard({ tools: [], message: 'x', own: { ...own, some: 'pt' }, workshop: board }).source.some, 'pt')
   assert.equal(exampleSource(board, { some: 'constructor' }).some, 'en')
   assert.equal('some' in exampleSource(board), false)

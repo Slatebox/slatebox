@@ -419,11 +419,17 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
   // null when it was not saved: the step then does nothing and is dropped).
   function pendingStep(label) {
     let settle
-    const done = new Promise(resolve => { settle = resolve })
+    engineRef.current?.recordHostStep?.({ label, ...stepOf(new Promise(resolve => { settle = resolve })) })
+    return settle
+  }
+  // How a step's change (`done`: { before, after }, or null) is taken back and made again on the board. `revision`: the server
+  // made it at that one (the example cards cleared, BoardSourceCard.jsx), and this page may hear of it a moment later.
+  function stepOf(done) {
     const run = async (back) => {
       if (await lineGone({ connected: () => Meteor.status().connected })) return { ok: false, keep: true, message: undoAway(back, true) }
       const step = await done
       if (!step || same(step.before, step.after)) return { ok: false, message: null }
+      if (step.revision > known.current?.revision) { await storedAt(step.revision, null); reconcile() }
       const result = back ? await replay(step.after, step.before) : await replay(step.before, step.after)
       // What the undo or redo saved is what the step's side is from now on, as the server stored it: the next
       // redo or undo of the step starts from there (a move made anyway made again carries the server's new mark).
@@ -436,8 +442,7 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
       // (one that something newer stands in the way of stays in the history: the next Undo takes the step before it)
       return { ok: result.ok, message: result.message, ...(result.refused && { keep: true }) }
     }
-    engineRef.current?.recordHostStep?.({ label, undo: () => run(true), redo: () => run(false) })
-    return settle
+    return { undo: () => run(true), redo: () => run(false) }
   }
   // The steps waiting for changes the server has answered: the last one holds the batch.
   const steps = useRef(new Map())
@@ -1225,6 +1230,8 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
     },
     // A save from the page. False when it did not go through; the reason is in `error`.
     save: (next, revision) => inFlight.current || queue.current.length ? Promise.resolve(false) : send(next, { revision }),
+    // A change of this board the server made for this person beside it ({ before, after, revision }), as { undo, redo }.
+    stepOf: change => stepOf(change),
     // A reshape kept from the chat's preview: one step of the person's undo history, like any Keep. → { ok, note? }
     reshape: (next, revision, reshape) => inFlight.current || queue.current.length ? Promise.resolve({ ok: false }) : commit(next, { revision, reshape }),
     // A new name for the slate is a new title for its workshop: a change like any other, so it

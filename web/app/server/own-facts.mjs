@@ -201,7 +201,9 @@ function ownBoard(own, workshop, isListed, said) {
  */
 export function holdsTheirs(own, workshop, isListed = NOBODYS, said = '') {
   if (!workshop?.cards?.length || workshop.kind || isOneExample(own, workshop)) return false
-  const stands = standsIn(said, placesOf(own, workshop), { whole: own?.kind !== 'missing' })
+  // only what the agent itself calls examples is cleared by one press, and not where a card of theirs stands among it
+  if (own?.kind !== 'examples') return true
+  const stands = standsIn(said, placesOf(own, workshop), { whole: true })
   return workshop.cards.some(({ label }) => label && (isListed(label) || stands(label)))
 }
 /** Whether a board's cards are that one example. */

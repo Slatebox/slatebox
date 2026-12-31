@@ -6,9 +6,11 @@ import CONSTANTS from '../../imports/api/common/constants'
 import { isStudentAnywhere } from '../../imports/api/common/classroom.mjs'
 import { principalFromUser } from '../actions/principal.mjs'
 import { API_TOKEN_SCOPES } from '../api-token-core.mjs'
+import { Comments } from '../../imports/api/common/models'
 import { classCopyMark } from '../classroom/outside-search-meteor'
 import { audienceOf } from '../exec/audience'
 import { connectedTools } from '../profile/integration-hooks.mjs'
+import { SlateVotes } from '../voting/meteor.js'
 import { createToolBoards } from './core.mjs'
 import { readToolItems } from './hooks.mjs'
 
@@ -32,6 +34,10 @@ export function createAppToolBoards(shared) {
     connectedTools: (userId) => connectedTools(userId),
     readItems: readToolItems,
     mayRead,
+    async answeredOn(slate, notes) {
+      const [comments, votes] = await Promise.all([Comments.rawCollection().distinct('nodeId', { slateId: slate._id, nodeId: { $in: notes } }), SlateVotes.rawCollection().findOne({ _id: slate._id }, { projection: { 'round.ballots': 1 } })])
+      return new Set([...comments, ...Object.values(votes?.round?.ballots ?? {}).flatMap((ballot) => ballot.notes ?? [])].filter((note) => notes.includes(note)))
+    },
     // a slate in a project is its people's too
     alone: async (slate) => !slate.projectId && await audienceOf(slate) === 'private',
   })
