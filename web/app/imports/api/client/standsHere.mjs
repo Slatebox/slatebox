@@ -10,6 +10,7 @@ import { takenDown } from '../common/slate-closed.mjs'
 import { runPlan } from '../common/slate-operation-runs.mjs'
 import { exportForSave, ownMeanwhile } from './saveSlateLite'
 import { drawStored, madeBy } from './drawStored.mjs'
+import { runDrawn } from './keptElsewhere.mjs'
 
 /** How long the feed has, counted while the page is looked at and connected; and how long what was drawn here after that has. */
 export const FEED_MS = 3000
@@ -110,6 +111,8 @@ export async function standsHere({ shareId, slate, kept, ids = null, lines = 0, 
     if (whole()) { end = 'again'; break }
   }
   if (takenDown(slate)) return left
+  // (its edit is on this page, by this road too: a save says so, or the server takes the notes for somebody else's and an Undo is taken back)
+  if (whole()) for (const revision of held?.revisions ?? []) runDrawn(slate, revision, true)
   const went = { how, end, waitedMs: Date.now() - from }
   // Numbers alone, for the server's own count (server/metrics/connection-metrics.mjs): which of these it was, and how long they waited.
   Meteor.callAsync(CONSTANTS.methods.connection.report, { landing: { ...went, notes: want?.length ?? 0, here: standing(engine, want).notes.length } }).catch(() => {})

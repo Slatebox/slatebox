@@ -45,6 +45,7 @@ const { savePatch } = await import('../web/app/imports/api/common/slate-save-pat
 const { showingPreview } = await import('../web/app/imports/api/common/conversation-preview.mjs')
 const { withStored } = await import('../web/app/imports/api/client/drawStored.mjs')
 const { standsHere } = await import('../web/app/imports/api/client/standsHere.mjs')
+const { ownRunsDrawn } = await import('../web/app/imports/api/client/keptElsewhere.mjs')
 const { expectOwnRuns } = await import('../web/app/imports/api/client/ownRuns.mjs')
 const { keptReply } = await import('../web/app/imports/api/common/chat-words.mjs')
 
@@ -170,6 +171,7 @@ test('landed, and its edit never comes: nothing is said until the stored slate i
   assert.ok(waitedMs >= 100)
   assert.deepEqual([here(), slate.steps], [NAMES, ['own']])
   nothingToSave()
+  assert.deepEqual([...ownRunsDrawn(slate)], [2], 'this page has that edit: its person can take it back, and the server believes it')
   assert.deepEqual(reports, [{ how, end, waitedMs, notes: 3, here: 3 }], 'numbers, and none of their words')
 })
 
