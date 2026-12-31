@@ -250,6 +250,13 @@ const THEIRS = [
   ['Candidates: Zoë and O’Brien, others to come',['Zoe','OBrien']],
   ['応募者は佐藤さんと鈴木さんです', ['佐藤さんの面接', '鈴木: 面接']], ['Li Bo applied yesterday, orders 42 and 43 are open', ['Bo Li', '#42']],
 ]
+// the board named after them, as the agent likes to do
+const NAMED = [
+  ['Hiring board for Anna and Ben, more to come', 'Hiring: Anna and Ben', ['Anna', 'Ben']], ['board for the Miller order, others follow', 'Miller order', ['Miller']],
+  ['Ein Board für die Bewerber Lena und Kaya, weitere folgen', 'Bewerber Lena und Kaya', ['Lena', 'Kaya']], ['tablero para los clientes Vega y Gil, luego más', 'Clientes Vega y Gil', ['Vega: presupuesto', 'Gil: contacto']],
+  ['tableau pour Camille et Hugo, nos candidats', 'Camille et Hugo', ['Camille, reçue', 'Hugo, reçu']], ['quadro para a encomenda do Tiago', 'Encomenda do Tiago', ['Tiago: pão']],
+  ['Acme and Birch are our customers so far', 'Acme and Birch', ['Acme', 'Birch']],
+]
 // nobody gave an entry, and the agent did not do as told: what is left. A made-up card with a word of the request stays, and its board with it
 const NOT_THEIRS = [
   ['en','A board for our hiring with the columns Applied, Interview and Offer. Roles: support lead, designer',['Support lead candidate','Designer','Maya Lopez, support lead']],
@@ -268,8 +275,8 @@ const NOT_THEIRS = [
   ['de', 'Ein Board für unsere Bewerber', ['Maya Lopez, Köchin', 'Omar Reed'], ['Example: Maya Lopez, Köchin']],
 ]
 const LANES_OF = { en: ['Applied', 'Interview', 'Offer'], de: ['Beworben', 'Gespräch', 'Angebot'], es: ['Recibidos', 'En curso', 'Listos'], fr: ['Reçues', 'En cours', 'Livrées'], pt: ['Recebidos', 'Em curso', 'Entregues'] }
-const leftOn = (lang, said, labels) => {
-  const own = { kind: 'missing', say: 's', word: 'Example', from: null }, board = { version: 1, title: 'Board', lanes: LANES_OF[lang].map((label, i) => ({ id: `l${i}`, label })), cards: labels.map((label, i) => ({ id: `c${i}`, laneId: `l${i % 3}`, label })) }
+const leftOn = (lang, said, labels, title = 'Board') => {
+  const own = { kind: 'missing', say: 's', word: 'Example', from: null }, board = { version: 1, title, lanes: LANES_OF[lang].map((label, i) => ({ id: `l${i}`, label })), cards: labels.map((label, i) => ({ id: `c${i}`, laneId: `l${i % 3}`, label })) }
   return draftBy(own, board, listedIn([said]), said).cards.map((card) => card.label)
 }
 test('no card with a word of theirs ever goes, and what that lets through', () => {
@@ -280,14 +287,16 @@ test('no card with a word of theirs ever goes, and what that lets through', () =
     for (const label of labels) { assert.deepEqual(leftOn(lang, wrote, [label]), [label], wrote); count += 1 }
   }
   assert.ok(count >= 64 * 10)
+  for (const [said, title, labels] of NAMED) for (const wrote of [said, said.toLowerCase()]) assert.deepEqual(leftOn('en', wrote, labels, title), labels, wrote)
   for (const [lang, said, labels, left] of NOT_THEIRS) assert.deepEqual(leftOn(lang, said, labels), left ?? labels, said)
 })
 
-test('a board with their own cards is never said to hold examples', async () => {
-  const from = async (own, board, said = '') => (await boardFor({ tools: [], words: ['Hiring'], title: 'Hiring', draft: async () => { decided({ say: null, word: null, from: null, ...own }); return draftBy(own, board, listedIn([said]), said) } })).source.from
-  assert.equal(await from({ kind: 'missing', word: 'Example' }, lanes('Anna Schmidt', 'Ben Cole'), 'Anna Schmidt and Ben Cole applied'), 'person')
-  assert.equal(await from({ kind: 'missing', word: 'Example' }, lanes('Anna Schmidt', 'Ben Cole')), 'examples')
-  assert.equal(await from({ kind: 'examples', word: 'Example' }, lanes('Fix login')), 'examples')
+test('a board kept in doubt says that its cards may be the agent’s, at every door', async () => {
+  const none = 'A board for our hiring, roles support lead and designer', made = lanes('Maya Lopez, support lead', 'Omar Reed, designer'), own = { kind: 'missing', say: 's', word: 'Example', from: null }
+  const board = draftBy(own, made, listedIn([none]), none)
+  assert.deepEqual(board, made)
+  assert.equal((await boardFor({ tools: [], words: ['Hiring'], title: 'Hiring', draft: async () => { decided(own); return board } })).source.from, 'examples')
+  assert.deepEqual(Object.values(describedBoard({ tools: [], message: none, own, workshop: board }).source.cards), made.cards.map((card) => card.label))
 })
 
 test('a board’s own conversation: no made-up card, examples named, the person’s cards untouched', () => {

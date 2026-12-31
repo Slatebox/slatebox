@@ -884,7 +884,7 @@ export function createLibraryCore(deps) {
   async function buildDrafted(principal, { workshop, title, source = null }) {
     if (!principal?.userId || principal.kind === 'guest') throw fail(403, 'sign_in_to_publish', 'Sign up to keep your own smart components.')
     const board = validateWorkshop(structuredClone(workshop))
-    const from = source && !board.kind ? (source.from === 'tool' ? toolSource(source) : source.from === 'examples' ? exampleSource(board) : null) : null
+    const from = source && !board.kind ? (source.from === 'tool' ? toolSource(source) : exampleSource(board)) : null
     await spend(principal, 'branch')
     const made = await newSlate(principal, boardSlateContent(board, title || board.title || 'Untitled smart component'), { library: { mode: 'build', boardId: MAIN_BOARD }, ...(from && { boardSource: { [MAIN_BOARD]: from } }) })
     return { shareId: made.shareId, revision: made.revision, boardId: MAIN_BOARD }

@@ -156,8 +156,8 @@ const flat = (text) => ` ${(String(text ?? '').normalize('NFKD').replace(/\p{M}/
 // written without spaces between the words
 const RUN_ON = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u
 /**
- * Whether a card may be something the person wrote (standsIn(what they wrote, the names of the board and its lanes)(label)): one word
- * of its own is enough, in any case, order or ending and without its accents ("Müllers Dach" is the card "Müller: Dach").
+ * Whether a card may be something the person wrote (standsIn(what they wrote, the names of its lanes)(label)): one word of its
+ * own is enough (one in the board's title too: the agent puts their names there), in any case, order or ending and without its accents ("Müllers Dach" is the card "Müller: Dach").
  * A made-up card too many costs a press, a lost name costs trust: so this asks for no more, and never whether a word is a name.
  */
 function standsIn(said, places) {
@@ -181,7 +181,7 @@ function standsIn(said, places) {
  */
 function ownBoard(own, workshop, isListed, said) {
   const cards = workshop.cards.filter((card) => card.label), others = (kept) => workshop.cards.filter((card) => !kept.includes(card)).map((card) => card.id)
-  const stands = standsIn(said, [workshop.title, ...workshop.lanes.map((lane) => lane.label), own.word ?? '', ...cards.map((card) => EXAMPLE.exec(card.label)?.[1] ?? '')])
+  const stands = standsIn(said, [...workshop.lanes.map((lane) => lane.label), own.word ?? '', ...cards.map((card) => EXAMPLE.exec(card.label)?.[1] ?? '')])
   if (!isOneExample(own, workshop) && cards.some(({ label }) => isListed(label) || stands(label))) return workshop
   const one = cards.find((card) => EXAMPLE.test(card.label)) ?? cards[0], word = own.word ?? EXAMPLE.exec(one?.label ?? '')?.[1]
   if (!one || !word) return withoutCards(workshop)

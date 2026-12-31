@@ -5,7 +5,7 @@
 import { validateWorkshop } from 'slateboxjs/workshops/model'
 import { exampleSource, lanesBoard, sourceWords, toolOfBoard, toolSource, workSubject } from '../../imports/api/common/tool-boards.mjs'
 import { matchToolBoard } from '../../imports/api/common/chat-intents/tool-board.mjs'
-import { deciding, isOneExample, ownFactsOn, toolSaid } from '../own-facts.mjs'
+import { deciding, ownFactsOn, toolSaid } from '../own-facts.mjs'
 import { withoutCards } from './board.mjs'
 
 /**
@@ -23,9 +23,9 @@ export async function boardFor({ tools, uses = [], words, asked = false, title, 
   const tool = known ?? toolSaid(own, tools)
   if (tool?.subject) return ofTool(tool)
   if (tool) return { board: withoutCards(drafted), source: toolSource(tool) }
-  // (of what only the person knows it holds theirs, or one example: draftBy)
-  const theirs = own?.kind === 'missing' && drafted?.kind !== 'grid' && !isOneExample(own, drafted)
-  return { board: drafted, source: { from: theirs ? 'person' : 'examples' }, ...(own?.say && { say: own.say }) }
+  // (of what only the person knows it holds theirs or one example, and in doubt all that was drafted: draftBy. So it says that cards may
+  // be the agent's)
+  return { board: drafted, source: { from: 'examples' }, ...(own?.say && { say: own.say }) }
 }
 
 /**
@@ -37,7 +37,7 @@ export async function boardFor({ tools, uses = [], words, asked = false, title, 
  */
 export function describedBoard({ tools, message, own = null, workshop: drafted = null }) {
   const tool = ownFactsOn() && !matchToolBoard(message) ? toolSaid(own, tools) : toolOfBoard({ tools, words: [message], asked: true })
-  if (!tool) return own?.kind === 'missing' && drafted ? { workshop: drafted, source: isOneExample(own, drafted) ? exampleSource(drafted) : null, said: own.say } : null
+  if (!tool) return own?.kind === 'missing' && drafted ? { workshop: drafted, source: exampleSource(drafted), said: own.say } : null
   const many = workSubject(tool.ref, tool.subject)?.what[1]
   if (!many && !drafted) return null
   const workshop = many ? validateWorkshop(lanesBoard(tool, `My ${tool.name} ${many}`)) : withoutCards(drafted)
