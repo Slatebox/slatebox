@@ -838,6 +838,23 @@ test('Build it and Keep draw in place: no reload, the drawing brief handed over 
   assert.match(hook, /onBuilt\?\.\(out\)/)
 })
 
+test('the agent gave no answer and the plan is made of what they said: the line above it says so, a plan of the agent keeps its own', async () => {
+  const w = talkWorld(), none = { abort: true, shape: true, abortMessage: 'The agent’s answer could not be used.' }
+  // a drawing of what they asked for, and a design of theirs: both are made of their words
+  for (const message of ['Draw how water gets from the river to our taps', 'Make a flyer for the bake sale on Saturday at 10']) {
+    w.answers.push(none, none)
+    const { plan } = await w.turn('gus', { shareId: 'talk1', message, history: [] })
+    assert.equal(plan.fromWords, true, message)
+    assert.equal(planTurnLines(plan).lead, START_TALK_WORDS.planFromWords)
+    // (what the slate keeps is the plan itself)
+    assert.equal('fromWords' in w.saved.at(-1).plan, false)
+  }
+  assert.match(START_TALK_WORDS.planFromWords, /^The agent didn’t answer just now, so this plan comes straight from your own words\. Build it now/)
+  assert.equal(planTurnLines(K12).lead, START_TALK_WORDS.planLead)
+  // heard as it is read
+  assert.match(app('imports/ui/components/start/StartTalkPanel.jsx'), /<Told>\{[^\n]*\$\{planTurnLines\(turns\.at\(-1\)\.plan\)\.lead\}/)
+})
+
 test('the agent gave no answer: their words are still there to send again; a model they chose is named', async () => {
   const w = talkWorld(), down = { abort: true, failure: 'infra', abortMessage: 'x returned an error (HTTP 503)' }
   const ask = (message) => w.turn('gus', { shareId: 'talk1', message, history: [] })

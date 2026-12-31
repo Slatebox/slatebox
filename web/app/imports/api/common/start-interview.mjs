@@ -339,6 +339,8 @@ export const START_TALK_WORDS = Object.freeze({
   // question (plan.next) follows the card as optional, never as the turn's words (a question there read as a step to
   // answer before anything is built, and people left with the plan unbuilt)
   planLead: 'Here’s what I’d build. Build it now, or tell me more first.',
+  // the agent gave no answer, and the plan is made of what they said (interview-core.mjs keepPlan): said before they build it
+  planFromWords: 'The agent didn’t answer just now, so this plan comes straight from your own words. Build it now, or tell me more first.',
   planRefine: 'Optional, to fit it closer: {q}',
   // something on the slate within the first exchange (growth tick 61): on PROD every real start conversation stopped at
   // the agent's first question or at a plan nobody built, so the canvas held only their own words. A question waits a
@@ -412,7 +414,7 @@ export function wentWith(turns, index) {
  */
 export function planTurnLines(plan) {
   const next = typeof plan?.next === 'string' ? plan.next.replace(/\s+/g, ' ').trim() : ''
-  return { lead: START_TALK_WORDS.planLead, refine: next ? START_TALK_WORDS.planRefine.replace('{q}', next) : '' }
+  return { lead: plan?.fromWords ? START_TALK_WORDS.planFromWords : START_TALK_WORDS.planLead, refine: next ? START_TALK_WORDS.planRefine.replace('{q}', next) : '' }
 }
 
 /** A status line with its values put in ({host}, {n}, {names}); one page reads "1 page". */

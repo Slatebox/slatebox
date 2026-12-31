@@ -156,7 +156,7 @@ export default function StartTalkPanel({ shareId, startTalk, onClose, onBuilt })
           </Box>
         )}
       </Box>
-      <Told>{turns.at(-1)?.role === 'assistant' ? turns.at(-1).plan ? `${START_TALK_WORDS.planLead} ${turns.at(-1).plan.title}` : turns.at(-1).content : ''}</Told>
+      <Told>{turns.at(-1)?.role === 'assistant' ? turns.at(-1).plan ? `${planTurnLines(turns.at(-1).plan).lead} ${turns.at(-1).plan.title}` : turns.at(-1).content : ''}</Told>
     </ConversationPanel>
   )
 }

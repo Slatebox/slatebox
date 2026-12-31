@@ -462,11 +462,11 @@ export function createStartInterview(deps) {
         // the agent could not answer: a design from their own words, else the job board their words name, on this slate, else a
         // drawing of what they said; an error only for a greeting or a question, or for a file no plan made here would hold
         const heard = rows.length || !theirs.length ? null : designHeard(turns, theirs)
-        if (heard) return await keepPlan(designPlan(theirs, heard), theirs.join('\n').slice(0, START_LIMITS.summary))
+        if (heard) return await keepPlan(designPlan(theirs, heard), theirs.join('\n').slice(0, START_LIMITS.summary), { fromWords: true })
         const plan = rows.length || aboutDesign(turns) ? null : await addFallback(user, input.shareId, turns)
         if (plan) return { fallback: 'job', plan, siteStatus }
         if (rows.length || !theirs.length || !asksForSomething(theirs.at(-1))) throw new StartError('reply-unavailable', turn.words, 409)
-        return await keepPlan(wordsPlan(theirs), theirs.join('\n').slice(0, START_LIMITS.summary))
+        return await keepPlan(wordsPlan(theirs), theirs.join('\n').slice(0, START_LIMITS.summary), { fromWords: true })
       }
       if (turn.kind === 'ask') return { reply: turn.question, ...(turn.suggestions && { suggestions: turn.suggestions }), siteStatus, ...told }
       const design = designOfPlan(turn.plan)
@@ -485,15 +485,16 @@ export function createStartInterview(deps) {
       await release()
     }
 
-    // the plan, kept on the slate; a design whose words are more than one page's brief holds is asked for shorter ones
-    async function keepPlan(made, summary) {
+    // the plan, kept on the slate; a design whose words are more than one page's brief holds is asked for shorter ones.
+    // fromWords: the agent gave no answer and the plan is made of their words, which the page says above it
+    async function keepPlan(made, summary, { fromWords = false } = {}) {
       // what the agent wrote after reading a file, now or earlier in the talk, is sent on as their own words later: an address
       // from the file stays in it as words, never as one to open
       const plan = await deps.talk.fromFiles?.(user, input.shareId) ? onlyTheirAddresses(made, addressesWritten(turns.filter((turn) => turn.role === 'user').map((turn) => turn.content).join('\n'))) : made
       const long = plan.boards.find((board) => board.brief === null)
       if (long) return { reply: talkWords('designLong', { kind: long.design[0], max: designRoom(designOf(long.design)).toLocaleString('en-US') }), siteStatus, ...told }
       await deps.talk.savePlan(user, input.shareId, { plan, summary, turns: history.filter((t) => t.role === 'user').length + 1 })
-      return { plan, siteStatus, ...told }
+      return { plan: fromWords ? { ...plan, fromWords } : plan, siteStatus, ...told }
     }
   }
 
