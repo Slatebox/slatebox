@@ -319,7 +319,22 @@ test('their own cards among the drafted ones: said beside the board in their lan
   assert.equal(at('Our candidates: Ana Ruiz and Ben Cole', ['Ana Ruiz', 'Ben Cole', 'Maya Lopez']).some, true)
   assert.equal(at('A board for our hiring', ['Maya Lopez', 'Omar Reed']).some, false)
   assert.equal(at('A board for our hiring, Done and To do', ['Example: senior designer']).some, false)
-  // any other board, only by what they listed: a word in common is no card of theirs
+  // any other board, by what they listed or wrote out whole: with everything given the agent says that nothing is missing
+  for (const [said, labels] of [
+    ['Track the leaking tap in flat 4 and the broken gate for me', ['Leaking tap, flat 4', 'Broken gate']],
+    ['My clients are Greta Holm and the Oak Street bakery, one column per stage', ['Greta Holm', 'Oak Street bakery']],
+    ['Leg ein Board für die Praxis Weber und das Café Linde an', ['Café Linde', 'Praxis Weber']],
+    ['Quiero seguir el pedido de Lucía Prado y el de la librería Faro', ['Lucía Prado', 'Librería Faro']],
+    ['Un tableau pour suivre le dossier de Karim Benali et celui de la mairie', ['Karim Benali', 'Mairie']],
+    ['Acompanhar a obra da Rita Sousa e a da padaria Central', ['Rita Sousa', 'Padaria Central']],
+  ]) assert.equal(at(said, labels, { kind: 'not_needed' }).some, true, said)
+  // and a word in common is no card of theirs
+  for (const [said, labels] of [
+    ['A board to plan our school fair', ['Book the hall', 'Fair poster', 'Ask for volunteers']],
+    ['Something to run our podcast', ['Pick a guest', 'Record the podcast intro', 'Publish']],
+    ['Ein Board für unseren Umzug', ['Kartons besorgen', 'Umzug anmelden', 'Schlüssel übergeben']],
+    ['Un tablero para abrir una cafetería', ['Buscar local', 'Permisos de la cafetería', 'Contratar personal']],
+  ]) assert.equal(at(said, labels, { kind: 'not_needed' }).some, false, said)
   const chores = 'Three cards in a kanban: buy paint, sand the door, call the electrician'
   assert.equal(at(chores, ['Buy paint', 'Sand the door', 'Call the electrician', 'Clean up'], { kind: 'not_needed' }).some, true)
   assert.equal(at('A board to launch our bakery', ['Bakery sign', 'Order flour'], { kind: 'not_needed' }).some, false)

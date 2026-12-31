@@ -160,7 +160,7 @@ const RUN_ON = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=T
  * own is enough (one in the board's title too: the agent puts their names there), in any case, order or ending and without its accents ("Müllers Dach" is the card "Müller: Dach").
  * A made-up card too many costs a press, a lost name costs trust: so this asks for no more, and never whether a word is a name.
  */
-function standsIn(said, places) {
+function standsIn(said, places, { whole = false } = {}) {
   // ("O’Brien" is written "OBrien" too)
   const both = (text) => flat(`${text} ${String(text).replace(/(?<=\p{L})['’](?=\p{L})/gu, '')}`).trim().split(' ').filter(Boolean)
   const same = (a, b) => a === b || (Math.min(a.length, b.length) > 2 && !/\p{N}/u.test(a + b) && Math.abs(a.length - b.length) < 3 && (a.startsWith(b) || b.startsWith(a)))
@@ -170,7 +170,9 @@ function standsIn(said, places) {
     const own = both(label).filter((word) => !named.some((one) => same(one, word)))
     const long = own.filter((word) => word.length > 2 || RUN_ON.test(word))
     // (a card of short words alone, "Bo Li" or "42", is asked for by those)
-    return (long.length ? long : own).some((word) => (RUN_ON.test(word) ? pairs(word).some((pair) => text.includes(pair)) : wrote.some((one) => same(one, word))))
+    const asked = long.length ? long : own, there = (word) => (RUN_ON.test(word) ? pairs(word).some((pair) => text.includes(pair)) : wrote.some((one) => same(one, word)))
+    // whole: all its words, for a board where one in common says nothing ("Bakery sign" on a board to launch a bakery)
+    return whole ? asked.length > 0 && asked.every(there) : asked.some(there)
   }
 }
 // what is no word of theirs on a card: the names of the lanes, and the mark
@@ -194,12 +196,12 @@ function ownBoard(own, workshop, isListed, said) {
   try { return validateWorkshop({ ...bare, cards: [{ ...card, label, laneId: first.id, ...(may?.includes(first.id) && { allowedLaneIds: may }) }] }) } catch { return withoutCards(workshop) }
 }
 /**
- * Whether the person's own are among a drafted board's cards: those they listed, and on a board of what only they have also one that
- * holds a word of theirs (as ownBoard reads it). Such cards are never cleared together (tool-boards.mjs, `some`).
+ * Whether the person's own are among a drafted board's cards: those they listed or wrote out with all their words, and on a board of
+ * what only they have also one that holds a word of theirs (as ownBoard reads it). Such cards are never cleared together (tool-boards.mjs, `some`).
  */
 export function holdsTheirs(own, workshop, isListed = NOBODYS, said = '') {
   if (!workshop?.cards?.length || workshop.kind || isOneExample(own, workshop)) return false
-  const stands = own?.kind === 'missing' ? standsIn(said, placesOf(own, workshop)) : NOBODYS
+  const stands = standsIn(said, placesOf(own, workshop), { whole: own?.kind !== 'missing' })
   return workshop.cards.some(({ label }) => label && (isListed(label) || stands(label)))
 }
 /** Whether a board's cards are that one example. */
