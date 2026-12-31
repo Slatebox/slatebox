@@ -13,6 +13,8 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const read = (path) => JSON.parse(readFileSync(join(root, path), 'utf8'))
 const tracked = execFileSync('git', ['-C', root, 'ls-files', '-z'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).split('\0')
 const locks = tracked.filter((path) => /(^|\/)package-lock\.json$/.test(path))
+// The folders that hold one beside the repo's own, by name, so that a change elsewhere does not choose this test (scripts/changed-tests.mjs).
+const HOLDERS = ['integrations/zapier', 'packages/n8n-nodes-slatebox', 'web/app']
 const KINDS = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies']
 
 /** Where node would find `name` from the package at `from`: the nearest node_modules at or above it. */
@@ -50,7 +52,10 @@ export function gaps(packages, manifest) {
   return out
 }
 
-test('the repo has lock files to read', () => assert.ok(locks.length >= 4, locks.join(', ')))
+test('the repo has lock files to read, and each stands in a folder named above', () => {
+  assert.deepEqual(locks.map(dirname).filter((folder) => folder !== '.').sort(), HOLDERS)
+  assert.ok(locks.includes('package-lock.json'))
+})
 
 for (const path of locks) {
   test(`${path} is complete for its package.json`, () => {
