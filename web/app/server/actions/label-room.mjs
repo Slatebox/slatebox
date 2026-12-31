@@ -7,6 +7,7 @@ const MOST = 280
 const AROUND = 28
 const STACKED = 48
 const LETTER = 0.56
+const EDGE = 10
 // where along its line a label stands when two lines join the same two notes
 const NEAR = 0.3
 
@@ -84,9 +85,12 @@ const ACROSS = { at: 'x', size: 'width', across: 'y', breadth: 'height' }, DOWN 
 /**
  * Where the notes ({ id, box }) of one drawing stand so that the labels between neighbors can be read: id → its box, only for those that
  * change. What stands past a gap moves on with it, so rows, columns and order stay; a heading over the whole row grows with the row.
+ * A note that stands in a frame that was there before (`frame`, its box) stays in it: the gaps in there grow as far as the
+ * frame has room, and move only what stands in it, as a gap outside moves nothing in it.
  */
 export function roomForLabels(notes, lines) {
   const boxes = new Map(notes.map(({ id, box }) => [id, { ...box }])), all = [...boxes.values()], onPair = new Map()
+  const frames = new Map(notes.map(({ id, frame }) => [boxes.get(id), frame]))
   for (const { from, to, width } of lines) onPair.set(pairOf(from, to), [...onPair.get(pairOf(from, to)) ?? [], Math.min(width, MOST)])
   for (const { from, to, width } of lines) {
     const one = boxes.get(from), two = boxes.get(to)
@@ -96,10 +100,12 @@ export function roomForLabels(notes, lines) {
     for (const side of [ACROSS, DOWN]) {
       const [a, b] = one[side.at] <= two[side.at] ? [one, two] : [two, one]
       if (!neighbors(a, b, all, side)) continue
-      const start = b[side.at], end = b.x + b.width, more = Math.ceil((side === ACROSS ? wide + AROUND : high) - (start - a[side.at] - a[side.size]))
+      const start = b[side.at], end = b.x + b.width, frame = frames.get(b), moves = (box) => box[side.at] >= start && frames.get(box) === frame, grows = (box) => side === ACROSS && box.x < start && frames.get(box) === frame && box !== a && box.x <= a.x && box.x + box.width >= end
+      const room = !frame ? Infinity : Math.min(...all.filter((box) => moves(box) || grows(box)).map((box) => frame[side.at] + frame[side.size] - EDGE - box[side.at] - box[side.size]))
+      const more = Math.min(room, Math.ceil((side === ACROSS ? wide + AROUND : high) - (start - a[side.at] - a[side.size])))
       if (more > 0) for (const box of all) {
-        if (box[side.at] >= start) box[side.at] += more
-        else if (side === ACROSS && box !== a && box.x <= a.x && box.x + box.width >= end) box.width += more
+        if (moves(box)) box[side.at] += more
+        else if (grows(box)) box.width += more
       }
       break
     }

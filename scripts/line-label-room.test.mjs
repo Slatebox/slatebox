@@ -99,6 +99,31 @@ test('only what reaches over both parts grows with the gap between them', () => 
   assert.deepEqual([at.get('right').x, at.get('right').width], [345 + 128, 200])
 })
 
+test('a drawing put in a frame that is there already stays in it, also where its lines have words', () => {
+  const frame = { options: { id: 'frame', x: 0, y: 0, xPos: 0, yPos: 0, width: 520, height: 300, shape: 'rectangle', text: '' }, relationships: { associations: [] } }
+  const board = { ...slate(), nodes: [frame] }, onBoard = (plan) => applyPlanToJSON(board, plan, { requireMatches: false })
+  const draws = (x) => ({ message: 'Two steps', operations: [part('one', 'Asked', 40, 200, { y: 60 }), part('two', 'Answered', x, 200, { y: 60 }), line('one', 'two', 'after the second reminder')] })
+  const placed = (plan) => boxes(onBoard(deOverlapPlan(plan, board, { apply: onBoard }).plan).slate.nodes)
+  const close = placed(draws(300)), right = ({ x, width }) => x + width
+  for (const id of ['one', 'two']) assert.ok(right(close.get(id)) <= 520, `${id} ends at ${right(close.get(id))}`)
+  // the same drawing beside the frame opens, so what keeps it together is the frame
+  const beside = (plan) => ({ ...plan, operations: plan.operations.map((op) => (op.kind === 'add_nodes' ? { ...op, y: 500 } : op)) })
+  assert.ok(placed(beside(draws(300))).get('two').x > 300)
+})
+
+test('in a frame that was there before, a gap grows as far as the frame has room, and nothing is moved out of it', () => {
+  const box = (id, x, y, frame) => ({ id, box: { x, y, width: 120, height: 60 }, frame }), lines = [{ from: 'a', to: 'b', width: 170 }]
+  const room = (width) => { const frame = { x: 0, y: 0, width, height: 260 }; return roomForLabels([box('a', 20, 40, frame), box('b', 220, 40, frame), box('c', 220, 130, frame), box('out', 940, 40)], lines) }
+  assert.deepEqual(['b', 'c', 'out'].map((id) => room(900).get(id)?.x), [338, 338, undefined], 'room enough: all of it, and what stands outside stays')
+  assert.deepEqual(['b', 'c', 'out'].map((id) => room(400).get(id)?.x), [270, 270, undefined], 'as far as it goes')
+  assert.equal(room(345).size, 0, 'no room: they stay where they were drawn')
+  const frame = { x: 0, y: 0, width: 400, height: 260 }, down = roomForLabels([box('a', 20, 40, frame), box('b', 20, 110, frame), box('c', 20, 185, frame)], [{ from: 'a', to: 'b', width: 60 }])
+  assert.equal(down.get('c').y + 60, 250, 'down, too')
+  const beside = roomForLabels([box('a', 20, 40, frame), box('b', 270, 40, frame), box('x', 20, 500), box('y', 170, 500)], [{ from: 'x', to: 'y', width: 170 }])
+  assert.deepEqual([...beside.keys()], ['y'], 'a gap outside the frame grows whole and moves nothing in it')
+  assert.equal(beside.get('y').x, 338)
+})
+
 test('the app\'s conversation draws it so, and Keep saves what the preview showed', async () => {
   const w = makeExecWorld(), model = { kind: 'agent', userId: 'guest', tokenId: 'session:c1', tokenName: 'Slatebox conversation', scopes: ['slates:read', 'slates:write'], modelPlans: true }
   const input = { shareId: 'plain', expectedRevision: 0, plan: structuredClone(SHOP), userMessage: 'Diagram of a web shop' }

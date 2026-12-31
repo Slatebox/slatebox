@@ -234,7 +234,9 @@ export function deOverlapPlan(plan, slate, { apply, labels = true } = {}) {
   const free = loose.filter((n) => !on.has(n.id))
   const apart = spreadNotes(free)
   // (then room for the words on the lines between them: label-room.mjs)
-  const wider = !labels ? [] : roomForLabels(free.map((n) => ({ ...n, box: { ...n.box, ...apart.get(n.id) } })), labeledLines(result.slate.nodes))
+  // (a new note that stands in a frame of the slate stays in it)
+  const frames = (result.slate.nodes || []).filter((node) => before.has(idOf(node))).map(boxOf).filter(Boolean).sort((a, b) => area(a) - area(b))
+  const wider = !labels ? [] : roomForLabels(free.map((n) => { const box = { ...n.box, ...apart.get(n.id) }; return { ...n, box, frame: frames.find((one) => contains(one, box)) } }), labeledLines(result.slate.nodes))
   const at = new Map([...apart, ...wider])
   if (!at.size) return same
 
