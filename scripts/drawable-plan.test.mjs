@@ -90,6 +90,38 @@ test('the other operations that list notes or lines: each once, the order kept, 
   assert.deepEqual(listedOnce({ operations: [ops.update_connections] }).operations[0].connectionIds, ['l2', 'l1'])
 })
 
+test('a line stored without an id of its own, beside one that has one, can still be changed and taken off', () => {
+  const start = applyPlanToJSON(blank(), { message: 'Start', operations: [note('a', 0), note('b', 200), note('c', 400), link(['a'], ['b'], ['l1']), link(['b'], ['c'], ['l2'])] }, {}).slate
+  // as old slates hold it: the engine calls it by its two notes
+  const [old] = start.nodes.find((n) => n.options.id === 'b').relationships.associations
+  for (const without of [['id'], ['id', 'parentId']]) {
+    const stored = structuredClone(start)
+    stored.nodes.find((n) => n.options.id === 'b').relationships.associations = [Object.fromEntries(Object.entries(old).filter(([key]) => !without.includes(key)))]
+    for (const op of [
+      { kind: 'update_connections', connectionIds: ['b->c'], changes: { lineColor: '#112233' } },
+      { kind: 'update_connections', connectionIds: ['b->c', 'l1'], changes: { lineColor: '#112233' } },
+      { kind: 'disconnect_nodes', connectionIds: ['b->c'] },
+    ]) {
+      const { slate, materializedPlan } = applyReadable(applyPlanToJSON)(structuredClone(stored), { message: 'Changed', operations: [op] }, { requireMatches: true })
+      assert.deepEqual(pageDraws(materializedPlan, structuredClone(stored)).nodes, slate.nodes)
+      assert.equal(linesOf(slate).length, op.kind === 'disconnect_nodes' ? 1 : 2)
+    }
+  }
+})
+
+test('a line named by an id that fell away with a second naming is the line that stayed', () => {
+  const four = [note('a', 0), note('b', 200), note('c', 400)]
+  const later = { kind: 'update_connections', connectionIds: ['l2', 'l3'], changes: { lineColor: '#112233' } }
+  const { slate, materializedPlan } = applyReadable(applyPlanToJSON)(blank(), { message: 'Drew it', operations: [...four, link(['a'], ['b', 'b', 'c'], ['l1', 'l2', 'l3']), later] }, {})
+  const colors = slate.nodes.flatMap((n) => n.relationships.associations.map((line) => [line.id, line.lineColor]))
+  assert.deepEqual(colors, [['l1', '#112233'], ['l3', '#112233']])
+  assert.deepEqual(pageDraws(materializedPlan).nodes, slate.nodes)
+  // and one of an agent's pairs that named the same two notes again
+  const { plan } = mendModelPlan({ message: 'Drew it', operations: [...four, link(['a', 'a', 'b'], ['b', 'b', 'c'], ['l1', 'l2', 'l3']), later] })
+  const drawn = applyReadable(applyPlanToJSON)(blank(), plan, {}).slate
+  assert.deepEqual(linesOf(drawn), [['l1', 'a', 'b'], ['l3', 'b', 'c']])
+})
+
 test('a plan that names nothing twice is handed on as it is, and no input is changed', () => {
   const plan = { message: 'Drew it', operations: [note('a', 0), note('b', 200), link(['a'], ['b'])] }
   assert.equal(listedOnce(plan), plan)
@@ -122,7 +154,7 @@ test('pairs: a chain, one hub named each time, the same two twice; and what mean
   assert.deepEqual(read(pairs(['a', 'b', 'c'], ['b', 'c', 'd'], ['1', '2', '3'])), ['1:ab', '2:bc', '3:cd'])
   assert.deepEqual(pairs(['a', 'a', 'a'], ['b', 'c', 'd'], ['1', '2', '3']), [link(['a'], ['b', 'c', 'd'], ['1', '2', '3'])])
   assert.deepEqual(pairs(['a', 'b', 'c'], ['d', 'd', 'd'], ['1', '2', '3']), [link(['a', 'b', 'c'], ['d'], ['1', '2', '3'])])
-  assert.deepEqual(read(pairs(['a', 'a', 'a'], ['b', 'b', 'c'], ['1', '2', '3'])), ['1:ab', '3:ac'])
+  assert.deepEqual(read(listedOnce({ operations: pairs(['a', 'a', 'a'], ['b', 'b', 'c'], ['1', '2', '3']) }).operations), ['1:ab', '3:ac'])
   for (const same of [
     link(['a', 'b'], ['c', 'd']), // no ids: every one with every other
     link(['a', 'b'], ['c', 'd'], ['1', '2', '3', '4']),

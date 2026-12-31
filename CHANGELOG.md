@@ -78,8 +78,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 - **A drawing the agent has finished shows at once.** Now and then a new slate stayed empty although the agent said it had drawn, and the
   drawing only came when you loaded the page again. It happened when the agent named the same note twice among the ends of its lines.
-- **Only the lines the agent meant.** An agent that named four lines, each with its own two notes, could get a line from every one of them
-  to every other. Now it gets the four.
+- **Only the lines that were named.** When Ask Slatebox named four lines, each with its own two notes, it could draw a line from every one
+  of them to every other. Now it draws the four.
 - **Every board an agent would delete is named.** Where an agent waits to delete several boards, or one
   board and a change of the real size, its panel now names all of it before you press Keep all.
 - **On a phone you can always reach Keep all and Discard all.** They stood beside the agent's change on the slate, so on a wide slate they

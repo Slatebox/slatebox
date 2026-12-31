@@ -61,12 +61,14 @@ function pairsOf(op) {
   }
   const byFrom = grouped(from)
   const byTo = grouped(to)
-  const once = (list) => [...new Set(list)]
-  return (byTo.length < byFrom.length ? byTo : byFrom).map((lines) => {
-    // (the same two notes named twice are one line, the first)
-    const first = lines.filter((i, at) => !lines.slice(0, at).some((j) => from[j] === from[i] && to[j] === to[i]))
-    return { ...op, from: { ids: once(first.map((i) => from[i])) }, to: { ids: once(first.map((i) => to[i])) }, ids: first.map((i) => ids[i]) }
-  })
+  // (the same two notes named twice are one line: drawable-plan.mjs, which the applier goes through)
+  const shared = byTo.length < byFrom.length
+  return (shared ? byTo : byFrom).map((lines) => ({
+    ...op,
+    from: { ids: shared ? lines.map((i) => from[i]) : [from[lines[0]]] },
+    to: { ids: shared ? [to[lines[0]]] : lines.map((i) => to[i]) },
+    ids: lines.map((i) => ids[i]),
+  }))
 }
 
 // A style or changes object with web-page look words taken out and textAlign read as textXAlign.
