@@ -325,6 +325,43 @@ test('what waits is said at every change, with what the server may hold; a reset
   assert.deepEqual(said, [], 'the answer to the first is none to the second')
 })
 
+test('answers of an earlier page that cannot be sent just now: a move made meanwhile goes with them at once, and once taken a move is a move', async () => {
+  const sends = [], told = [], waits = [], turn = () => new Promise((r) => { setTimeout(r, 5) })
+  let again = null
+  const sync = createAnswerSync({ send: (input) => new Promise((done, no) => { sends.push({ input, done, no }) }), reread: async () => { throw again }, onRefused: (error) => told.push(error.error), onWaiting: (one) => waits.push(one) })
+  const a = [put(Q1, 0)], c = [put(Q1, 0), put(Q2, 0)]
+  sync.reset({ attemptId: 'x', rev: 1, state: 'open', placements: [] })
+  sync.move(a, null, { from: 'earlier' }); sync.move(c)
+  sends[0].no(refusal(500)); await turn()
+  assert.deepEqual([sends.length, sends[1]?.input.placements, told], [2, c, []])
+  sends[1].done({ attemptId: 'x', rev: 2, state: 'open', placements: c }); await turn()
+  sync.move(a); sends[2].no(refusal(500)); await turn()
+  assert.deepEqual([sync.current().placements, told.splice(0), waits.at(-1)], [c, [500], null], 'their own move goes back, and they are told')
+  // the attempt moved on, and it cannot be read just now
+  again = refusal(500)
+  sync.move(a, null, { from: 'earlier' }); sends[3].no(refusal('stale')); await turn()
+  assert.deepEqual([sync.current().placements, told.splice(0), waits.at(-1)?.placements], [a, [500], a])
+  again = refusal('not_found')
+  const idle = sync.idle(); sends[4].no(refusal('stale'))
+  assert.deepEqual([await idle, sync.current().placements, told, waits.at(-1)], [true, c, ['not_found'], null])
+})
+
+test('Submit pressed while kept answers are on their way says why it waits', async () => {
+  await open(); line.cut(); await answer(Q1, 1); await answer(Q2, 0); await close()
+  away = 'learn.answer'; await open()
+  let pressed; await act(async () => { pressed = taken.submit() })
+  refuses = { 'learn.answer': refusal(500, 'Internal server error') }
+  await line.back(); await act(async () => { await pressed })
+  assert.deepEqual([shown(), attempts[0].state, said(), kept().length], [both(1, 0), 'open', 'Internal server error', 1])
+})
+
+test('somebody else signs in as the first one\'s earlier attempts are asked for: nothing is said to them', async () => {
+  await open(); line.cut(); await answer(Q1, 1); await close(); away = false
+  attempts[0].state = 'submitted'
+  away = 'learn.attempts'; await open(); who = 'ben'; await line.back()
+  assert.deepEqual([said(), kept().length], ['', 1])
+})
+
 test('a column the question no longer has: that answer is not laid, the others are', () => {
   const board = quiz(), kept = { attemptId: 'x', at: 1, before: [[]], placements: [{ ...put(Q1, 0), laneId: 'gone' }, put(Q2, 1)] }
   assert.deepEqual(laidOn(kept, [], board), { placements: [put(Q2, 1)], lost: true })
