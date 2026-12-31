@@ -503,7 +503,7 @@ test("the guest claim keeps the tiles: users.identify carries the marker /new re
   assert.match(meteor, /const FEATURE = 'start\.interview'/);
   assert.match(meteor, /run: \(userId, fn\) => runAIAction\(\{ feature: FEATURE, userId, allOrNothing: true \}, fn\),/);
   assert.match(meteor, /const buildFeature = \(user\) => \(user\?\.isAnonymous \? 'start\.build' : 'personal\.build'\)/);
-  assert.match(meteor, /run: refusing\(\(user, fn\) => runAIAction\(\{ feature: buildFeature\(user\), userId: user\._id/);
+  assert.match(meteor, /run: refusing\(\(user, fn, of\) => runAIAction\(\{ feature: buildFeature\(user\), userId: user\._id, sameUse: of,/);
   assert.match(meteor, /surfaceOff: \(userId\) => surfaceOffFor\(\{ feature: FEATURE, userId \}\)/);
   assert.match(meteor, /draft: refusing\(\(input\) => draftForTile\(input\), DRAFT_WORDS\)/);
   assert.match(app("server/actions/mount.js"), /deps\.startTiles = createAppStartTiles\(deps\)/);

@@ -38,6 +38,7 @@ export const TILE_WORDS = Object.freeze({
   busy: 'Slatebox is still building. Try again in a moment.',
   buildFailed: 'That could not be built just now. Try again.',
   weakDraft: 'One of the boards did not come out well. The boards that did are kept, so trying again drafts only the rest.',
+  tried: 'This was tried five times today and could not be finished. Please try again tomorrow.',
   revised: 'That plan was built already, so it stays as it is. Start a new talk to plan something else.',
   draftsGone: 'The boards this tile kept are no longer in your library. Make a fresh version instead.',
   buildOff: 'Building boards is off on this server. An administrator can turn it on.',

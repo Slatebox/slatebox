@@ -52,7 +52,7 @@ async function day({ user = { _id: 'gus', isAnonymous: true }, person = { anonym
     partMade,
     library: { saveMade: async () => ({ itemId: `item${drafted}` }) },
     addBoard: async ({ shareId }) => { const id = `b${drafted}`; slates.get(shareId).boards.push(id); return { boardId: id } },
-    leftOf: async (_, id) => (slates.has(id) ? { talk: structuredClone(slates.get(id).talk), boards: slates.get(id).trashed ? [] : slates.get(id).boards } : null),
+    leftOf: async (_, id) => (slates.has(id) ? { talk: structuredClone(slates.get(id).talk), boards: slates.get(id).boards.length } : null),
     setTalk: async (id, patch) => { Object.assign(slates.get(id).talk, structuredClone(patch)) },
     facts: async () => '',
   })
@@ -138,22 +138,61 @@ test('a board put on the slate a moment before its server went away counts, thou
   d.press(d.server(() => new Promise(() => {})), 'one').catch(() => {})
   await settled()
   it.boards.push('b1')
+  it.talk.placing = true
   d.serverGone()
   d.slate('two')
   await assert.rejects(d.press(d.server(), 'two'), { code: 'guest' })
 })
 
-test('stopped part way, with nothing of it on its slate: it is not counted, once', async () => {
+test('a board that was put on the slate counts, wherever it is now: off the slate, or with its slate in the trash', async () => {
   const d = await day(), it = d.slate('one')
   const server = d.server(once(2, () => { throw weak() }))
   await assert.rejects(d.press(server, 'one'), { code: 'weak_draft' })
   it.boards.length = 0
   d.slate('two')
-  assert.equal((await d.press(server, 'two')).boards, 2)
-  assert.equal(d.used(), 1, 'the first came back, the second is taken')
-  d.slate('three')
-  await assert.rejects(d.press(server, 'three'), { code: 'guest' })
+  await assert.rejects(d.press(server, 'two'), { code: 'guest' })
+  it.trashed = true
+  await assert.rejects(d.press(server, 'two'), { code: 'guest' })
   assert.equal(d.used(), 1)
+})
+
+test('the server went away before the first board, and asked again it is drawn instead: nothing was made, nothing is used up', async () => {
+  const d = await day(), it = d.slate('one')
+  d.press(d.server(() => new Promise(() => {})), 'one').catch(() => {})
+  await settled()
+  d.serverGone()
+  const out = await d.press(d.server(once(2, () => { throw weak() })), 'one')
+  assert.deepEqual([out.boards, Boolean(out.drawBrief), it.talk.state, it.boards.length], [0, true, 'built', 0])
+  d.slate('two')
+  assert.equal((await d.press(d.server(), 'two')).boards, 2)
+  assert.equal(d.used(), 1)
+})
+
+test('five tries a day for one build, then a plain sentence and no draft; the next day it goes on', async () => {
+  const d = await day(), it = d.slate('one')
+  const server = d.server((n) => { if (n > 1 && n < 8) throw weak() })
+  for (let i = 0; i < 5; i += 1) await assert.rejects(d.press(server, 'one'), { code: 'weak_draft' })
+  assert.equal(d.count(), 6)
+  for (let i = 0; i < 2; i += 1) await assert.rejects(d.press(server, 'one'), { code: 'tried', status: 409, message: 'This was tried five times today and could not be finished. Please try again tomorrow.' })
+  assert.deepEqual([d.count(), d.used(), it.boards.length], [6, 1, 1])
+  d.later(24 * 3600_000)
+  await assert.rejects(d.press(server, 'one'), { code: 'weak_draft' })
+  assert.equal((await d.press(server, 'one')).boards, 2)
+})
+
+test('two of the same build at once, its lock run out: the one that fails gives nothing back once the other made it, whichever ends first', async () => {
+  for (const failsFirst of [true, false]) {
+    const d = await day(), it = d.slate('one')
+    let fail, make
+    const first = d.press(d.server(() => new Promise((_, no) => { fail = () => no(new Error('Lost.')) })), 'one').catch(() => 'failed')
+    await settled()
+    d.serverGone()
+    const second = d.press(d.server(once(2, () => new Promise((yes) => { make = yes }))), 'one')
+    await settled()
+    if (failsFirst) { fail(); await first; make(); await second } else { make(); await second; fail(); await first }
+    assert.equal(await first, 'failed')
+    assert.deepEqual([it.boards.length, d.used(), d.usedHere()], [2, 1, 1], String(failsFirst))
+  }
 })
 
 test('a page left while it was being made: the build ends without it and counts once, whatever becomes of its boards', async () => {
@@ -169,12 +208,13 @@ test('a page left while it was being made: the build ends without it and counts 
   assert.equal(d.used(), 1)
 })
 
-test('a slate thrown away with its half build does not count; one gone for good, which nobody can look at, does', async () => {
+test('a slate in the trash whose build ended before its first board does not count; one gone for good, which nobody can look at, does', async () => {
   const d = await day()
   d.slate('one')
-  const server = d.server(once(2, () => { throw weak() }))
-  await assert.rejects(d.press(server, 'one'), { code: 'weak_draft' })
-  const one = d.slates.get('one')
+  d.press(d.server(() => new Promise(() => {})), 'one').catch(() => {})
+  await settled()
+  d.serverGone()
+  const server = d.server(), one = d.slates.get('one')
   d.slates.delete('one')
   d.slate('two')
   await assert.rejects(d.press(server, 'two'), { code: 'guest' })
@@ -222,5 +262,7 @@ test('wiring: the app names the slate to the meter, for the look before and for 
   const talk = server.slice(server.indexOf('function createAppTalkBuild'))
   assert.match(talk, /allowed: \(user, shareId\) => allowedFor\(user, buildFeature\(user\), `talk-\$\{shareId\}`\)/)
   assert.match(talk, /sameUse: `talk-\$\{shareId\}`/)
+  // (the trash holds its slates apart from the others: trash/core.mjs)
+  assert.match(server, /async function leftOf[^]{0,500}Slates\.findOneAsync\(mine,[^]{0,200}SlateTrash\.findOneAsync\(mine,[^]{0,200}\?\.slate\n/)
   assert.match(talk, /unkept: \(user, stays\) => giveBackUnkept\(meterIo, /)
 })

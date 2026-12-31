@@ -91,6 +91,15 @@ const cannotDraft = (error) => ['weak_draft', 'draft_unavailable'].includes(Stri
 // How long after its last sign of life (its start, a board put on the slate) a build may still be at work: as long as one board takes.
 const AT_WORK_MS = 300000
 
+// How often one build is tried in a day (UTC) before it is left until the next: each try drafts what is missing again.
+const TRIES = 5
+/** The count of tries with this one in it, for `of` (a build's name), or the refusal. kept: what the last try left ({ of, day, n }). */
+export function nextTry(kept, of, at) {
+  const day = new Date(at).toISOString().slice(0, 10), n = kept?.of === of && kept.day === day ? kept.n : 0
+  if (n >= TRIES) throw fail(409, 'tried', TILE_WORDS.tried)
+  return { of, day, n: n + 1 }
+}
+
 /** A board's brief as the drawing of the same thing: its stages as columns of notes, its page as a list of notes. */
 const drawnInstead = (board) => {
   const brief = String(board.brief || '').replace(/[<>]/g, '').trim()
@@ -103,7 +112,7 @@ const drawnInstead = (board) => {
  *   talkOf(user, shareId) → options.startTalk of a slate they may write to (openedAt: when the slate was made), or null
  *   allowed(user, shareId)           the build meter's refusal, or resolves. The rest of this slate's build is the same build
  *   unkept?(user, stays) → how many  uses of today go back for builds that stopped part way: stays(of) → whether one counts
- *   leftOf?(user, shareId) → { talk, boards: [ids] } | null   what is on a slate of theirs (nothing, in the trash), or nobody can tell
+ *   leftOf?(user, shareId) → { talk, boards } | null   a slate of theirs, in the trash too, with how many boards; or nobody can tell
  *   lock(userId) → release() | null  one build at a time per person
  *   run(user, fn, shareId)           one metered build, of this slate's plan
  *   draft(input)                     workshops.js draftForTile
@@ -181,7 +190,7 @@ export function createTalkBuild(deps) {
     const boards = plan.boards.filter((board) => board.kind === 'component' || board.kind === 'grid')
     // boards already added in an earlier try that stopped part way stay; only the rest are drafted and added
     const there = (one) => (Array.isArray(one?.added) ? one.added.slice(0, boards.length) : [])
-    let added = there(talk), placed = []
+    let added = there(talk)
     // The talk is over: the slate says so before the lock is let go, so another press at this moment is told it is built.
     let name = '', namedFrom = '', renamed = false
     const close = async () => {
@@ -203,7 +212,7 @@ export function createTalkBuild(deps) {
         const seen = await deps.talkOf(user, shareId)
         if (seen?.state === 'built') return answerTo(seen, ask) ?? { boards: 0, drawBrief: null, built: true }
         added = there(seen)
-        placed = Array.isArray(seen?.placed) ? [...seen.placed] : []
+        const tries = boards.length > added.length ? nextTry(seen?.tries, `talk-${shareId}`, now()) : null
         if (ask) await deps.setTalk(shareId, { building: ask })
         // (all of it is there: nothing is made, and the meter isn't asked)
         if (boards.length > added.length) try {
@@ -215,7 +224,7 @@ export function createTalkBuild(deps) {
           return kept
         }
         if (boards.length > added.length) await deps.run(user, async () => {
-          await deps.setTalk(shareId, { workedAt: now() })
+          await deps.setTalk(shareId, { workedAt: now(), tries })
           const facts = await deps.facts(user)
           const pending = boards.slice(added.length)
           await draftBoards(deps, {
@@ -224,10 +233,11 @@ export function createTalkBuild(deps) {
             onSaved: async (ids) => {
               if (stopped) throw fail(503, 'stopping', TILE_WORDS.busy)
               const itemId = ids.at(-1), put = (async () => {
-                const { boardId = null } = (await deps.addBoard({ principal, shareId, itemId, key: `talk-${shareId}-${added.length}-${itemId}` })) ?? {}
+                await deps.setTalk(shareId, { placing: true, workedAt: now() })
+                await deps.addBoard({ principal, shareId, itemId, key: `talk-${shareId}-${added.length}-${itemId}` })
+                await deps.partMade?.()
                 added.push(itemId)
-                if (boardId) placed.push(boardId)
-                await deps.setTalk(shareId, { added: [...added], placed: [...placed], workedAt: now() })
+                await deps.setTalk(shareId, { added: [...added], workedAt: now() })
               })()
               adding.add(put)
               try { await put } finally { adding.delete(put) }
@@ -263,8 +273,8 @@ export function createTalkBuild(deps) {
   }
 
   /**
-   * Whether they may build now. Refused, their builds of today that stopped part way are looked at once: one of which nothing is on its
-   * slate any more did not make anything, so it is not counted (its server went away, or they took its board off or threw the slate away).
+   * Whether they may build now. Refused, their builds of today that stopped part way are looked at once: one that ended before
+   * its first board (its server went away) made nothing, so it is not counted.
    */
   async function allowedNow(user, shareId) {
     try {
@@ -276,16 +286,16 @@ export function createTalkBuild(deps) {
     }
   }
   /**
-   * Whether a build of today counts: it is whole, a board of it is still there, or it may be at work yet (its lock lasts five minutes
-   * from its start, a long build longer) or nobody can tell. of: what the meter knows it by.
+   * Whether a build of today counts: a board of it was put on the slate, wherever that board is now; or it may be at work yet (its lock
+   * lasts five minutes from its start, a long build longer); or nobody can tell. of: what the meter knows it by.
    */
   async function counts(user, of) {
     const left = of.startsWith('talk-') ? await deps.leftOf?.(user, of.slice(5)) : null
-    if (!left || left.talk?.state === 'built') return true
-    const { added = [], placed = [], workedAt = null } = left.talk ?? {}
-    if (workedAt && now() - workedAt < AT_WORK_MS) return true
-    // (a board put there a moment before its server went away is not on the talk's list yet)
-    return added.length ? added.length > placed.length || placed.some((id) => left.boards.includes(id)) : left.boards.length > 0
+    if (!left) return true
+    const { state, added = [], placing = false, fallback = null, workedAt = null } = left.talk ?? {}
+    if (added.length || (state !== 'built' && workedAt && now() - workedAt < AT_WORK_MS)) return true
+    // (a board put there a moment before its server went away is not on the talk's list yet; the job board of a refusal is none of the build's)
+    return placing && left.boards > (fallback ? 1 : 0)
   }
 
   /** A guest refused at Build: the job board their words name, on this slate (once), and the way on. */

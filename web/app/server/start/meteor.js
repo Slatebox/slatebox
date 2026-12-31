@@ -14,6 +14,7 @@ import CONSTANTS from '../../imports/api/common/constants'
 import req from '../methods/ai/req'
 import { withHeldFiles } from '../methods/ai/held-file.mjs'
 import { messageFiles } from '../chat-files/meteor'
+import { SlateTrash } from '../trash/meteor'
 import { resolveRequestConnection, surfaceOffFor } from '../methods/ai/ai-settings'
 import { draftForTile } from '../methods/workshops'
 import { markNothingMade, partMade, runAIAction } from '../metering/context.mjs'
@@ -130,11 +131,14 @@ async function talkOf(user, shareId) {
   // openedAt: when the slate was made, for the time to its first change (talk-build.mjs)
   return talk && typeof talk === 'object' && talk.v === 1 ? { ...talk, openedAt: access.slateBase?.created ?? null } : null
 }
-// What is left of a talk's build on a slate of theirs: in the trash nothing is; null once it is gone for good, or is no talk.
+// A slate of theirs with a start conversation, as its build left it: in the trash too (it is out of the slates there); null once it is
+// gone for good, or is no talk.
 async function leftOf(user, shareId) {
-  const slate = await Slates.findOneAsync({ shareId, userId: user._id }, { fields: { 'options.startTalk': 1, deleted: 1, creative: 1, boards: 1 } })
+  const mine = { shareId, userId: user._id }
+  const slate = await Slates.findOneAsync(mine, { fields: { 'options.startTalk': 1, creative: 1, boards: 1 } })
+    ?? (await SlateTrash.findOneAsync(mine, { fields: { 'slate.options.startTalk': 1, 'slate.creative': 1, 'slate.boards': 1 } }))?.slate
   const talk = slate?.options?.startTalk
-  return talk?.v === 1 ? { talk, boards: slate.deleted === true ? [] : slateBoards(slate).map(({ id }) => id) } : null
+  return talk?.v === 1 ? { talk, boards: slateBoards(slate).length } : null
 }
 /**
  * The fallback board on a start conversation's slate (interview-core.mjs talkFallback, talk-build.mjs guestBoard): the

@@ -205,7 +205,8 @@ export const peoplePerAddressOf = (settings) => {
 export const allowanceField = feature => 'allowance_' + String(feature).replace(/[^A-Za-z0-9]/g, '_')
 
 // A use may be for one thing that is made in parts (the boards of one plan: start/talk-build.mjs), asked for again when it stopped
-// part way. Its name is kept beside the use on the same row, taken and given back in the same write, so the rest is the same use.
+// part way. Its name is kept beside the use on the same row, taken and given back in the same write, so the rest is the same use:
+// 1 while nothing was made for it that the meter knows of, more once something was (keepUse). Only a 1 is ever given back.
 // of: a plain name ('talk-<slate>'), never a person's words.
 const USE_NAME = /^[A-Za-z0-9-]{1,60}$/
 const useMark = (feature, of) => (typeof of === 'string' && USE_NAME.test(of) ? `${allowanceField(feature)}_of_${of}` : null)
@@ -264,11 +265,25 @@ export function guestAllowanceCheck({ kind, feature, person, usage = {}, setting
 
 const refuse = code => ({ ok: false, code })
 const negate = fields => Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, -v]))
-/** The use a hold took goes back to the person's day and their network address's; one that went on with a use taken before took none. */
-async function returnUses(io, { uses, keys }, now) {
+/**
+ * The use a hold took goes back to the person's day and their network address's; one that went on with a use taken before took none.
+ * A named use stays when another request for the same thing made something meanwhile.
+ */
+async function returnUses(io, { uses, mark, keys }, now) {
   if (!uses) return
-  await io.add('counters', keys.day, negate(uses.day), now)
+  if (!mark) await io.add('counters', keys.day, negate(uses.day), now)
+  else if (!await io.incIf('counters', keys.day, negate(uses.day), [{ sum: { [mark]: 1 }, max: 1 }, { sum: { [mark]: -1 }, max: -1 }], now)) return
   if (keys.address) await io.add('counters', keys.address, negate(uses.address), now)
+}
+/**
+ * Something was made for a named use, so it stays. Where it was given back meanwhile (another request for the same thing failed, or it
+ * was taken for one that had stopped), it is taken again, whatever is left of the day: what was made is counted once.
+ */
+async function keepUse(io, { field, mark, uses, keys }, now) {
+  const still = () => io.incIf('counters', keys.day, { [mark]: 1 }, [{ sum: { [mark]: -1 }, max: -1 }], now)
+  if (await still()) return
+  if (!await io.incIf('counters', keys.day, { [field]: 1, [mark]: 2 }, [{ sum: { [mark]: 1 }, max: 0 }], now)) { await still(); return }
+  if (keys.address && !uses) await io.add('counters', keys.address, { [field]: 1 }, now)
 }
 
 /**
@@ -282,7 +297,7 @@ async function returnUses(io, { uses, keys }, now) {
  * networks, never cost more a day than all guests may (launch/caps review 2026-12-05).
  * of: what the use is for (useMark). Asked for again on the same day it takes no second use, the person's or the address's
  * (`uses` is null then, and nothing goes back when it fails); what it may spend is set aside as always.
- * → { ok: true, route: 'allowance', feature, field, uses, keys, holdMicros, leftMicros, used: false, guestShare? }
+ * → { ok: true, route: 'allowance', feature, field, mark, uses, keys, holdMicros, leftMicros, used: false, guestShare? }
  *   | { ok: false, code: 'used-up' | 'address' | 'paused' | 'guest-cloud' }
  */
 export async function holdAllowance(io, { feature, of = null, perDay, perAddress: addressCap = null, peoplePerAddress = PEOPLE_PER_ADDRESS, keys, ceilingMicros, estimateMicros, globalCap, guestCloudMicrosPerDay = null, now }) {
@@ -318,7 +333,7 @@ export async function holdAllowance(io, { feature, of = null, perDay, perAddress
       if (guestShare) await io.add('counters', keys.globalDay, { agentGuestHeldMicros: -hold }, now)
       continue
     }
-    return { ok: true, route: 'allowance', feature, field, uses, keys, holdMicros: hold, leftMicros: hold, used: false, ...(guestShare && { guestShare: true }) }
+    return { ok: true, route: 'allowance', feature, field, mark, uses, keys, holdMicros: hold, leftMicros: hold, used: false, ...(guestShare && { guestShare: true }) }
   }
   return refuse('used-up')
 }
@@ -335,12 +350,13 @@ export async function releaseAllowance(io, hold, { ok }, now) {
   if (left) await io.add('counters', hold.keys.global, { heldMicros: -left }, now)
   if (left && hold.guestShare) await io.add('counters', hold.keys.globalDay, { agentGuestHeldMicros: -left }, now)
   if ((!hold.used && (!ok || hold.ownServed === true)) || (!ok && hold.nothingMade === true)) await returnUses(io, hold, now)
+  else if (hold.mark) await keepUse(io, hold, now)
 }
 
 /**
- * The uses of today taken for something that stopped part way and of which nothing is there any more (its server went away before
- * the first part, or the person took it off again) go back to the person, each once.
- *   day     the person's day row    stays(of) → whether that use counts: it is whole, a part of it is still there, or nobody can tell
+ * The uses of today taken for something that stopped before anything of it was made (its server went away) go back to the person,
+ * each once.
+ *   day     the person's day row    stays(of) → whether that use counts: something was made for it, or nobody can tell
  * Only while nothing of the feature is being made for them (the caller holds their build's lock). The network address's count keeps
  * it: the row does not say from which address it was taken.
  * → how many went back
@@ -349,9 +365,9 @@ export async function giveBackUnkept(io, { feature, day, stays }, now) {
   const field = allowanceField(feature), start = `${field}_of_`
   const row = (await io.get('counters', day)) || {}
   let back = 0
-  for (const mark of Object.keys(row).filter((key) => key.startsWith(start) && row[key] > 0)) {
+  for (const mark of Object.keys(row).filter((key) => key.startsWith(start) && row[key] === 1)) {
     if (await stays(mark.slice(start.length)) !== false) continue
-    if (await io.incIf('counters', day, { [field]: -1, [mark]: -1 }, [{ sum: { [mark]: -1 }, max: -1 }, { sum: { [field]: -1 }, max: -1 }], now)) back += 1
+    if (await io.incIf('counters', day, { [field]: -1, [mark]: -1 }, [{ sum: { [mark]: 1 }, max: 1 }, { sum: { [mark]: -1 }, max: -1 }, { sum: { [field]: -1 }, max: -1 }], now)) back += 1
   }
   return back
 }
