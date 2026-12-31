@@ -52,6 +52,8 @@ jobs:
               - 'self-host/**'
               - 'scripts/sso*.mjs'
               - 'scripts/self-host-setup*.mjs'
+              - 'package.json' # (which tests the job runs stands there, in test:self-host)
+              - '.github/workflows/ci.yml'
             app:
               - 'web/app/**'
 

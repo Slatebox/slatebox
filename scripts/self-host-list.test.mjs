@@ -55,3 +55,8 @@ test('every file of the self-host job runs where no package is installed', () =>
   assert.equal(run.status, 0, `red without packages:\n${red || run.stderr.slice(-1500)}`)
   assert.ok(Number(/^# pass (\d+)/m.exec(run.stdout)?.[1]) >= files.length, 'fewer tests ran than the job has files')
 })
+
+test('a push that changes the list or the workflow starts the job', () => {
+  const paths = /\n {12}selfhost:\n((?: {14}- .*\n)+)/.exec(readFileSync(join(root, '.github/workflows/ci.yml'), 'utf8'))?.[1] ?? ''
+  for (const path of ['package.json', '.github/workflows/ci.yml', 'self-host/**']) assert.ok(paths.includes(`- '${path}'`), `${path} starts it`)
+})
