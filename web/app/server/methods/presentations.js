@@ -15,6 +15,7 @@ import { googlePicturesFirst, guestRefusal, openPicturesForDecks, openPicturesUn
 import { generateImagesFor, settlePicture } from './stabilityai'
 import { agentPicturesRefusal, refuseAgentPictures } from '../classroom/outside-search-meteor.js'
 import { fetchPublicImage } from '../common/safe-fetch.mjs'
+import { publishedPictureSvg } from '../common/shared-picture.mjs'
 import { Random } from 'meteor/random'
 import { storeFile, storedFileBase } from '../common/fileStore'
 import { queuePreviews, removePreviewNow } from '../upload-removal'
@@ -655,12 +656,14 @@ method[CONSTANTS.methods.presentations.forPlayer] = async ({
 /**
  * The published deck's share card, rendered after the call that needs it: a styled deck's title
  * card in its style (its words as paths, its cover inlined: the renderer has no web fonts and
- * fetches nothing), else the slate's snapshot. It is kept only while `generation` is still the
+ * fetches nothing), else its first step (common/shared-picture.mjs), and where that cannot be
+ * drawn as its visitors see it (a photo is on it) the slate's snapshot. It is kept only while `generation` is still the
  * version's (a newer publish wins).
  */
-async function renderShareCard(presentationId, generation, { look = null, rawSVG = null } = {}) {
+async function renderShareCard(presentationId, generation, { look = null, rawSVG = null, over = null } = {}) {
   try {
-    const card = look ? await ogCardReady({ direction: look.direction, style: look.style, fetchImage: (url) => fetchPublicImage(url, { maxBytes: MAX_PICTURE_BYTES, timeoutMs: 4000 }) }) : null
+    const card = look ? await ogCardReady({ direction: look.direction, style: look.style, fetchImage: (url) => fetchPublicImage(url, { maxBytes: MAX_PICTURE_BYTES, timeoutMs: 4000 }) })
+      : over && await over().then(publishedPictureSvg).catch(() => null)
     if (!card && !rawSVG) return
     await finishSnapshot(
       () => svgToPng({
@@ -668,6 +671,7 @@ async function renderShareCard(presentationId, generation, { look = null, rawSVG
         fileName: `present_${presentationId}_${generation}`,
         skipTimestamp: true,
         includeWidthHeight: true,
+        ...(card && { resizeOptimization: false }), // (1200 by 630 already)
       }),
       async ({ url, width, height }) => {
         return SlatePresentations.updateAsync(
@@ -969,8 +973,12 @@ async function publishOnce(user, {
     console.warn('Unable to take down the version of a presentation published before')
   }
 
+  const overWhat = async () => {
+    const slate = played?.slateJSON ? JSON.parse(played.slateJSON) : await onItsBackground(await Slates.findOneAsync({ _id: slateOf._id }, { fields: { options: 1, nodes: 1, creative: 1, boards: 1, projectId: 1 } }), null, user._id)
+    return { slate, row: { ...presentation, viewpoints } }
+  }
   // async produce the image so it doesn't hold up the publish
-  setTimeout(() => renderShareCard(presentation._id, snapshotGeneration, { look, rawSVG }), 100)
+  setTimeout(() => renderShareCard(presentation._id, snapshotGeneration, { look, rawSVG, over: !look && overWhat }), 100)
 
   await audit.record({ action: 'presentation.published', target: { type: 'slate', id: slateShareId }, slateId: slateShareId })
   // (asDrawn: it has a look, and the copy could not be used, so the slate's own drawing is played)

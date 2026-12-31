@@ -6,7 +6,7 @@
 //   GET  /s/<id>/present                           the app's player with its presentation
 //   GET  /s/<id>/diagram.png | .svg | .pdf         a file, shown (?dl=1: saved; &ready=1: only whether it is made yet)
 //   GET  /s/<id>/slides.pptx                       the PowerPoint file, saved
-//   GET  /s/<id>/card.png                          the small picture shown where the link is pasted
+//   GET  /s/<id>/card.png                          the small picture shown where the link is pasted (?of=present: its presentation's)
 //   GET  /s/<id>/copy                              the app's page that makes a copy
 //   POST /s/<id>/open                              a person has had the page before them (counted, never who)
 // A link that is off answers 410 in every form; one that is not there 404. No Meteor: what it needs is passed in.
@@ -14,6 +14,7 @@ import { EXPORT_SVG_CSP, STORED_FILE_CSP } from '../common/stored-file-headers.m
 import { LINK_WORDS } from './core.mjs'
 import { FILE_TYPES, FilesBusyError, LATE_FORMS } from './files.mjs'
 import { FILE_FORMS, savedName } from './handover.mjs'
+import { LINK_PICTURE_FIELDS } from '../common/shared-picture.mjs'
 import { pageHeaders, pageOf, sayPage, sharedPage } from './page.mjs'
 
 const PARTS = new Set(['', 'present', 'copy', 'card.png', 'open', ...Object.keys(FILE_FORMS)])
@@ -30,9 +31,9 @@ export const APP_PAGES = Object.freeze(['present', 'copy'])
  * links: createSharedLinks(). files: createLinkFiles(). over(req): whether this address asks too often. count(step, kind,
  * link, req): the counters. start: whether visitors are offered a slate of their own where they may not copy this one.
  * report: where a page can be reported, or null. waitMs: how long a visitor's request waits for a file being drawn before
- * it is told to look again.
+ * it is told to look again. pictures: createSharedPictures(), which draws the card; without it, the one made with the link.
  */
-export function createSharedRoutes({ links, files, origin, over = () => false, count = () => {}, start = false, report = null, waitMs = 8000, slowMs = 10000, log = () => {} }) {
+export function createSharedRoutes({ links, files, origin, over = () => false, count = () => {}, start = false, report = null, waitMs = 8000, slowMs = 10000, pictures = null, log = () => {} }) {
   const send = (req, res, status, headers, body = '') => {
     for (const [name, value] of Object.entries(headers)) res.setHeader(name, value)
     res.statusCode = status
@@ -51,24 +52,47 @@ export function createSharedRoutes({ links, files, origin, over = () => false, c
   }
   const tell = (...args) => { try { count(...args) } catch { /* never in the visitor's way */ } }
 
+  const fileHeaders = ({ name, form, save, etag }) => ({
+    'Content-Type': FILE_TYPES[form],
+    // kept by nobody between: a browser may hold it, and asks again before it is shown
+    'Cache-Control': 'private, no-cache, no-transform',
+    'CDN-Cache-Control': 'no-store',
+    ETag: etag,
+    'X-Content-Type-Options': 'nosniff',
+    'X-Robots-Tag': 'noindex',
+    'Referrer-Policy': 'no-referrer',
+    'Cross-Origin-Resource-Policy': 'cross-origin',
+    'Content-Security-Policy': form === 'svg' ? EXPORT_SVG_CSP : form === 'pdf' ? PDF_CSP : STORED_FILE_CSP,
+    'Content-Disposition': `${save ? 'attachment' : 'inline'}; filename="${savedName(name, form === 'card' ? 'png' : form)}"`,
+  })
+  const holds = (req, etag) => String(req.headers['if-none-match'] || '').split(',').map((tag) => tag.trim().replace(/^W\//, '')).includes(etag)
+
+  /**
+   * The card as it is drawn for a chat, or false: the one kept with the link stands in (it cannot be drawn just now, or shows its
+   * maker's photos). That one shows the whole slate, so a link that gives only its presentation has our mark in its place.
+   */
+  async function sendCard(req, res, link, url) {
+    const alone = link.forms.includes('present') && !link.forms.includes('view'), present = alone || (link.forms.includes('present') && url.searchParams.get('of') === 'present')
+    const instead = () => {
+      if (alone) send(req, res, 302, { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex', Location: `${origin()}/brand/link-card.png` })
+      return alone
+    }
+    if (!pictures) return instead()
+    const kept = await soon(links.versionOf(link, { name: 1, 'files.card.app': 1 }))
+    if (!kept || (kept.files?.card?.app && !alone)) return instead()
+    const found = await soon(pictures.link(link, () => links.versionOf(link, LINK_PICTURE_FIELDS), { present })).catch(() => null)
+    if (!found) return instead()
+    const headers = fileHeaders({ name: kept.name, form: 'card', save: false, etag: found.etag })
+    if (holds(req, found.etag)) send(req, res, 304, headers)
+    else send(req, res, 200, { ...headers, 'Content-Length': found.png.length }, found.png)
+    return true
+  }
+
   async function sendFile(req, res, { link, version, form, save, shownHere = false }) {
     const file = version.files[form]
     const etag = `"${link._id}.${link.version}.${form}.${file.sha256.slice(0, 16)}"`
-    const headers = {
-      'Content-Type': FILE_TYPES[form],
-      // kept by nobody between: a browser may hold it, and asks again before it is shown
-      'Cache-Control': 'private, no-cache, no-transform',
-      'CDN-Cache-Control': 'no-store',
-      ETag: etag,
-      'X-Content-Type-Options': 'nosniff',
-      'X-Robots-Tag': 'noindex',
-      'Referrer-Policy': 'no-referrer',
-      'Cross-Origin-Resource-Policy': 'cross-origin',
-      'Content-Security-Policy': form === 'svg' ? EXPORT_SVG_CSP : form === 'pdf' ? PDF_CSP : STORED_FILE_CSP,
-      'Content-Disposition': `${save ? 'attachment' : 'inline'}; filename="${savedName(version.name, form === 'card' ? 'png' : form)}"`,
-    }
-    const held = String(req.headers['if-none-match'] || '').split(',').map((tag) => tag.trim().replace(/^W\//, ''))
-    if (held.includes(etag)) return send(req, res, 304, headers)
+    const headers = fileHeaders({ name: version.name, form, save, etag })
+    if (holds(req, etag)) return send(req, res, 304, headers)
     if (req.method === 'HEAD') return send(req, res, 200, { ...headers, 'Content-Length': file.size })
     const got = await soon(files.read(file), 30000)
     // brought up to date between the two reads: the new file is there at the next one
@@ -123,7 +147,7 @@ export function createSharedRoutes({ links, files, origin, over = () => false, c
       if (site === 'same-origin' && link.forms.includes(form)) tell('link-open', form, link, req)
       return send(req, res, 204, { 'Cache-Control': 'no-store', 'CDN-Cache-Control': 'no-store' })
     }
-    if (part === 'card.png') return file(req, res, opened, 'card', url)
+    if (part === 'card.png') return (await sendCard(req, res, link, url)) || file(req, res, opened, 'card', url)
     if (Object.hasOwn(FILE_FORMS, part)) return file(req, res, opened, FILE_FORMS[part], url)
     const copy = links.copyOf(opened)
     if (part === 'copy' ? !copy : part === 'present' ? !link.forms.includes('present') : !link.forms.includes('view')) return say(req, res, 404, LINK_WORDS.unavailable)

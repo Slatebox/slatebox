@@ -17,6 +17,7 @@ import * as courses from '../web/app/imports/api/common/learn/public-catalog.mjs
 import * as catalogCopy from '../web/app/imports/ui/components/learn/catalog/catalogCopy.mjs'
 import * as share from '../web/app/server/common/share-image.mjs'
 import { presentationMeta } from '../web/app/server/common/presentationMeta.mjs'
+import * as sharedPicture from '../web/app/server/common/shared-picture.mjs'
 import { fetcherOf } from '../web/app/server/library/demand.mjs'
 import { createCourseShellReader } from '../web/app/server/first-load/course-shell-read.mjs'
 import { pageRobots } from '../web/app/server/seo/noindex-routes.mjs'
@@ -81,7 +82,7 @@ const matches = (row, query) => Object.entries(query).every(([key, want]) => {
   const got = key.split('.').reduce((at, part) => at?.[part], row)
   return want && typeof want === 'object' && '$ne' in want ? got !== want.$ne : got === want
 })
-const collection = (rows) => ({ findOneAsync: async (query) => rows.find((row) => matches(row, query)) || null })
+const collection = (rows) => ({ findOneAsync: async (query) => rows.find((row) => matches(row, query)) || null, findOne: async (query) => rows.find((row) => matches(row, query)) || null })
 
 // server/startup.js's page callback: its own source, every name it reads from the real modules or a stand-in.
 const startup = read('server/startup.js')
@@ -103,10 +104,11 @@ function world({ selfHost = false, broken = false } = {}) {
     // a shared slate's check step goes through the check copy first (startup.js); here the slate as it is
     checkCopies: { start: async (slate) => slate },
     // its picture is made anew where an old one shows a quiz (common/picture-look.mjs); here the one it has
-    fetcherOf, pictureLook: async (slate) => ({ url: share.slateShareImage(slate, null), soon: false }),
+    // (a note with somebody's own photo is asked for past the names below; none of these slates has one)
+    ...sharedPicture, fetcherOf, pictureLook: async (slate) => ({ url: share.slateShareImage(slate, null), soon: false }),
     COURSES_DOC_TITLE: catalogCopy.DOC_TITLE,
     READER_FIELDS, contentForReader,
-    LibraryItems: broken ? { findOneAsync: down } : collection(ITEMS), LibraryVersions: collection([]), Slates: collection(Object.values(SLATES).map((row) => row.slate)),
+    LibraryItems: broken ? { findOneAsync: down } : collection(ITEMS), LibraryVersions: collection([]), Slates: { ...collection(Object.values(SLATES).map((row) => row.slate)), rawCollection: () => collection([]) },
     pageTitles: titles, pageLeads: leads,
     leadBody: (sink, html) => leads.set(sink.request, html),
     appendDefaults() {},

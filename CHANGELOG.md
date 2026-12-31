@@ -44,6 +44,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
   infographic, each with its title and who made it. Slates, designs and smart components had no picture before, and a presentation somebody
   published had shapes without words. A picture goes within minutes of its item being taken down. A slate's link that has no picture shows
   Slatebox's mark, from your own server if you host one.
+- **So does a link you share yourself.** The link of a public slate, one you made with Share and a published presentation without a style show
+  the part whose words can be read, a design's page or the first step, with the name you gave it and nothing of who made it. The picture
+  is there from the first time the link is pasted, and a public slate's follows what you change. A slate with a photo of yours on it keeps
+  the picture it had. A presentation published before gets the new picture when you publish it again.
 
 #### Changed
 

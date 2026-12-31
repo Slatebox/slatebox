@@ -47,6 +47,7 @@ export function pageOf({ link, version, copy = false, start = false, report = nu
       page: url('view'),
       picture: `${url('png')}?v=${link.version}`,
       card: `${url('card')}?v=${link.version}`,
+      presentCard: `${url('card')}?v=${link.version}&of=present`,
       present: forms.includes('present') ? url('present') : null,
       // which kind of link brought somebody to their own copy is counted, never which link (viewer-copy.mjs)
       copy: copy ? `${url('copy')}?ref=${VIEWER_COPY_REF}&from=${surfaceOf(link)}` : null,
@@ -77,7 +78,9 @@ const FILE_WORDS = { png: ['PNG', 'A picture'], svg: ['SVG', 'Sharp at any size'
 const day = (iso) => new Date(iso).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' })
 const pathOf = (url) => { const { pathname, search } = new URL(url); return pathname + search }
 /** What a pasted link shows: the drawing's name and small picture. The page of the presentation says it too (startup.js). */
-export const cardHead = (page) => `<meta name="description" content="A diagram shared with Slatebox."><meta property="og:type" content="website"><meta property="og:site_name" content="Slatebox"><meta property="og:title" content="${esc(page.name)}"><meta property="og:url" content="${esc(page.urls.page)}"><meta property="og:image" content="${esc(page.urls.card)}"><meta property="og:image:alt" content="${esc(page.name)}"><meta name="twitter:card" content="summary_large_image">`
+export const cardHead = (page, card = page.urls.card) => `<meta name="description" content="A diagram shared with Slatebox."><meta property="og:type" content="website"><meta property="og:site_name" content="Slatebox"><meta property="og:title" content="${esc(page.name)}"><meta property="og:url" content="${esc(page.urls.page)}"><meta property="og:image" content="${esc(card)}"><meta property="og:image:alt" content="${esc(page.name)}"><meta name="twitter:card" content="summary_large_image">`
+/** The same on the page of its presentation. */
+export const presentCardHead = (page) => cardHead(page, page.urls.presentCard)
 
 function stage(page) {
   // the drawing's own ground, so its edge is not seen; a slate with no color of its own is drawn on white

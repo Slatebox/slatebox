@@ -118,7 +118,7 @@ const decided = (kind, name) => {
 test('every setting the server stores on a slate is one an import takes, sets again, or refuses on purpose', () => {
   // (boardSource: the connected tool a board's cards come from, which this server has no connection to)
   const refused = new Set(['madeByAgent', 'userNameOverride', 'drawLink', 'boardSource', 'textSearch', 'nameSearch', 'descriptionSearch', 'isSharing', 'allowCollaboration', 'lastSavedGoogleDocUrl', 'staticFrameImage'])
-  const notes = new Set(['text', 'id', 'xPos', 'yPos', 'link', 'image', 'backgroundColor', 'name_text_options', 'page']) // a note's own
+  const notes = new Set(['text', 'id', 'xPos', 'yPos', 'link', 'image', 'backgroundColor', 'name_text_options', 'page', 'styleRole']) // a note's own
   const names = new Set()
   const walk = (dir) => {
     for (const item of readdirSync(new URL(dir, import.meta.url), { withFileTypes: true })) {

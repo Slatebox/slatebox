@@ -36,13 +36,15 @@ export const withoutComments = (slate) => ({ ...slate, nodes: (slate.nodes || []
 
 /** A slate read for a link's picture, and the time it has: { slate, picture, svg(frame, more) }. No comment is ever in one. */
 export async function pictureForLink(stored, { now = Date.now } = {}) {
-  const deadline = now() + BUDGET_MS
   const notes = withoutComments(stored).nodes
     .map((node) => (String(node?.options?.vectorPath ?? '').length > LONGEST_OUTLINE ? { ...node, options: { ...node.options, vectorPath: 'rectangle' } } : node))
   const slate = slateForFile({ ...stored, nodes: notes })
-  const picture = await slatePicture(slate, LIMITS, { pause: exportTurns({ deadline }) })
-  return { slate, picture, svg: (frame, { of = picture, ...more } = {}) => slateSvgInTime(of, { frame, ...more }, { deadline, maxBytes: MOST_LETTERS }) }
+  const deadline = now() + BUDGET_MS
+  return drawnBefore(slate, await slatePicture(slate, LIMITS, { pause: exportTurns({ deadline }) }), { deadline })
 }
+/** The same of a slate whose picture (common/slate-picture.mjs) is there already. */
+export const drawnBefore = (slate, picture, { deadline = Date.now() + BUDGET_MS } = {}) =>
+  ({ slate, picture, svg: (frame, { of = picture, ...more } = {}) => slateSvgInTime(of, { frame, ...more }, { deadline, maxBytes: MOST_LETTERS }) })
 
 /** What of a slate its link's picture shows (slate-link-frame.mjs), by its notes and its lines. */
 export const frameOf = (picture) => linkFrame(picture.nodes, lineGeometry(picture).map(({ d }) => pointsOn(d) ?? []))
@@ -55,17 +57,29 @@ export async function readablePart({ picture, svg }, { title, says }, faces, { o
   return overStrip({ svg: await svg(frame, { ...LINK_PICTURE, of: { ...picture, nodes, lines } }), ground: picture.background || '#ffffff', fades, title, says }, faces)
 }
 
+/** The page of a design that this box of the slate lies on, or null. */
+export const pageUnder = (read, box) => designSheets(read.slate.nodes)?.sheets?.find(({ frame }) => {
+  const x = box.x + box.width / 2, y = box.y + box.height / 2
+  return x >= frame.x && x <= frame.x + frame.width && y >= frame.y && y <= frame.y + frame.height
+}) ?? null
+
+/**
+ * What a link's picture shows of a slate: a design's page beside or over its name, else the readable part. line: what a design's
+ * says of it. only: this page of the design (pageUnder), not the one that suits a picture best.
+ */
+export async function slatePictureSvg(read, { title, says, line, only = null }, faces) {
+  const sheets = only ? [only] : designSheets(read.slate.nodes)?.sheets
+  if (!sheets?.length) return readablePart(read, { title: title || 'A slate', says }, faces)
+  const page = sheets.find(({ frame }) => frame.width / frame.height >= WIDE) ?? sheets[0], box = pageBox(page.frame)
+  return besideTitle({ svg: await read.svg(page.frame, { width: box.width, height: box.height }), box, title: title || 'A design', kicker: 'DESIGN', line }, faces)
+}
+
 /** A slate as its link's picture, an SVG; null when nothing on it can be drawn in time. item: { title, origin, authorName, kind }. */
 export async function slateLinkPicture(stored, item = {}, faces = {}, { now = Date.now } = {}) {
   if (!stored) return null
+  const by = madeBy(item)
   try {
-    const read = await pictureForLink(stored, { now }), by = madeBy(item)
-    const sheets = designSheets(read.slate.nodes)?.sheets
-    if (sheets?.length) {
-      const page = sheets.find(({ frame }) => frame.width / frame.height >= WIDE) ?? sheets[0], box = pageBox(page.frame)
-      return besideTitle({ svg: await read.svg(page.frame, { width: box.width, height: box.height }), box, title: item.title || 'A design', kicker: 'DESIGN', line: `by ${by} · copy it and make it yours` }, faces)
-    }
-    return await readablePart(read, { title: item.title || 'A slate', says: `${item.kind === 'component' ? 'Smart component' : 'Slate'} by ${by}` }, faces)
+    return await slatePictureSvg(await pictureForLink(stored, { now }), { title: item.title, says: `${item.kind === 'component' ? 'Smart component' : 'Slate'} by ${by}`, line: `by ${by} · copy it and make it yours` }, faces)
   } catch {
     return null
   }

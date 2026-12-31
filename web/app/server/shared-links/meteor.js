@@ -24,6 +24,7 @@ import { photoKind } from '../common/photo-clean.mjs'
 import { PictureError, drawPicture } from '../common/picture-worker.mjs'
 import { plainSetInTurns } from '../common/plain-stored.mjs'
 import { deckAuthorMayKeep } from '../common/slate-access'
+import { sharedPictures } from '../common/shared-picture-meteor.js'
 import { isGuarded } from '../link-protection/guard.mjs'
 import { generalGrantSelector, sharingVisibility } from '../methods/general-slate-link.mjs'
 import { asStored, playerChrome, publishedDeckOf, publishedToTakeDown, takeDownPublished } from '../methods/presentations'
@@ -37,7 +38,7 @@ import { createSharedLinks } from './core.mjs'
 import { createLinkCounts } from './counting.mjs'
 import { createDrawLate, createDrawNow } from './draw.mjs'
 import { MAX_KEPT_FILE, createLinkFiles } from './files.mjs'
-import { cardHead, pageOf } from './page.mjs'
+import { pageOf, presentCardHead } from './page.mjs'
 import { createSharedRoutes } from './routes.mjs'
 
 const SharedLinks = new Mongo.Collection('sharedLinks')
@@ -145,7 +146,7 @@ export const sharedLinkDeps = {
 export function mountSharedLinks(app) {
   // a page with its pictures is a few requests; one address can be a whole school (address-limit.mjs)
   const over = createRequestLimit({ name: 'shared links', perAddress: 1200, everyone: 20000, busy: 15000 })
-  app.use(createSharedRoutes({ links: sharedLinks, files, origin, over, count: counts.visited, start: cloud, report, log }))
+  app.use(createSharedRoutes({ links: sharedLinks, files, origin, over, count: counts.visited, start: cloud, report, pictures: sharedPictures, log }))
 }
 
 /** What the player plays for a shared link, in the shape of presentations.forPlayer, or null: asked on every play. */
@@ -160,7 +161,7 @@ export async function presentHead(pathname) {
   const opened = linkId ? await sharedLinks.open(linkId) : null
   if (opened?.state !== 'on' || !opened.link.forms.includes('present')) return null
   const version = await sharedLinks.pageVersionOf(opened.link)
-  return version ? { title: version.name, head: cardHead(pageOf({ link: opened.link, version, origin: origin() })) } : null
+  return version ? { title: version.name, head: presentCardHead(pageOf({ link: opened.link, version, origin: origin() })) } : null
 }
 
 const PNG = /^data:image\/png;base64,/

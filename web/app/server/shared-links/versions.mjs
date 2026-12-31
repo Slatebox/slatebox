@@ -97,15 +97,24 @@ function asDrawn(slate, hidden) {
   return withoutTheseNotes(shown, new Set((slate.nodes || []).map((node) => node?.options?.id).filter((id) => !stay.has(id))))
 }
 
+/** A presentation whose steps show none of these notes. */
+function stepsWithout(row, ids) {
+  if (!row || !ids.size) return row
+  const less = (steps) => (Array.isArray(steps) ? steps.map((step) => (Array.isArray(step?.nodeIds) ? { ...step, nodeIds: step.nodeIds.filter((id) => !ids.has(id)) } : step)) : steps)
+  return { ...row, viewpoints: less(row.viewpoints), ...(row.deck && { deck: { ...row.deck, steps: less(row.deck.steps) } }) }
+}
+
 /**
  * slate: the slate as stored (its values plain, common/plain-stored.mjs). row: the presentation to share with it, or null.
  * → { name, slate, picture, page, deck, slides, background, photos, shortened, missing, waiting, cleared, untold } (cleared: whether a quiz on it has an answer that is left out; untold: whether steps, titles or captions made around a quiz are left out, since they could say an answer; shortened: how many notes have only the beginning of their words in the copy; missing: what the drawing leaves out of a large slate (missingIn); waiting: how many notes a board shows only once it is answered; slate and picture as JSON; page is all the link's page
  * shows of them, so opening it reads neither), or a refusal is thrown.
  */
-export async function versionContent({ slate: stored, row: kept = null }) {
+export async function versionContent({ slate: given, row: kept = null }) {
+  // (comments are not part of the copy, and no step counts them)
+  const comments = new Set((given.nodes || []).filter((node) => node?.options?.isComment === true).map((node) => node.options.id)), stored = withoutTheseNotes(given, comments)
   const untried = unansweredSlate(stored), { slate, left: plainer } = unstyledQuiz(untried)
   // (a presentation planned while the board was answered says the words of those notes itself)
-  const { row, left: shorter } = unansweredDeck(asShown(decksWithoutHidden([kept], untried, { ever: true })[0]), slate)
+  const { row, left: shorter } = unansweredDeck(asShown(decksWithoutHidden([stepsWithout(kept, comments)], untried, { ever: true })[0]), slate)
   const drawn = asDrawn(slate, heldNotes(slate))
   if (quizNotDrawn(stored, untried, drawn, () => drawnSlate(stored))) throw problem(409, 'quiz_not_drawn', QUIZ_NOT_DRAWN)
   // The copy has every note and line of the slate, or there is no link: a visitor's own copy would lack the others without a

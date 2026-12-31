@@ -141,6 +141,7 @@ import { learn } from '../learn/meteor'
 import { publicCourseCaps } from '../learn/public-caps-meteor'
 import { publicCourseBuilder } from '../learn/public-builder-meteor'
 import { publicCourses } from '../learn/public-courses-meteor'
+import { mountSlatePictures } from '../common/shared-picture-meteor.js'
 import { mountPublicCourseRoutes, publicCatalog } from '../learn/public-catalog-meteor'
 import { slateTrail } from '../methods/slate-trail'
 import { rooms, roomFeeds, roomAsks, drawnQuestions } from '../rooms/meteor'
@@ -723,6 +724,8 @@ export function mountActions(app) {
   mountAttestationRoutes(app)
   // A public course's share picture (/library/<slug>/og.png) and its short share link (/c/<slug>, a 301 to /library/<slug>).
   mountPublicCourseRoutes(app)
+  // GET /slate-picture/<id>/<state>.png: what a chat shows with a public slate's link
+  mountSlatePictures(app)
   // each account's first action through the app, beside the first by an agent (agent-reach)
   const ddp = {
     defineMethods: (methods) => Meteor.methods(methods),

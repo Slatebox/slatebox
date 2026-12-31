@@ -11,6 +11,7 @@ import { withoutTrailingSlashes } from '../imports/api/common/trailing-slashes.m
 import { presentationMeta } from './common/presentationMeta.mjs'
 import { SHARE_IMAGE_FIELDS, slateShareText } from './common/share-image.mjs'
 import { pictureLook } from './common/picture-look-meteor.js'
+import { PHOTO_NOTE, SHARED_PICTURE_FIELDS, sharedPictureUrl } from './common/shared-picture.mjs'
 import { checkCopies } from './learn/check-copy-meteor.js'
 import { fetcherOf } from './library/demand.mjs'
 import { DOC_TITLE as COURSES_DOC_TITLE } from '../imports/ui/components/learn/catalog/catalogCopy.mjs'
@@ -494,20 +495,23 @@ onPageLoad(async (sink) => {
           .catch(() => null)
         : null
 
-    // A public slate's link shows a picture of its board, with its name (share-image.mjs); any other, our mark alone.
+    // A public slate's link shows a picture of it, with its name (common/shared-picture.mjs); any other, our mark alone.
     const shared =
       pathType === 'canvas' && /^[A-Za-z0-9_-]{1,80}$/.test(slateId)
         ? await Slates.findOneAsync(
             { shareId: slateId, 'options.isPublic': true, 'options.isPrivate': { $ne: true }, 'options.isUnlisted': { $ne: true } },
-            { fields: { 'options.id': 1, 'options.name': 1, 'options.description': 1, 'options.isPublic': 1, 'options.isPrivate': 1, 'options.isUnlisted': 1, 'options.staticImage': 1, ...SHARE_IMAGE_FIELDS } }
+            { fields: { 'options.id': 1, 'options.name': 1, 'options.description': 1, 'options.isPublic': 1, 'options.isPrivate': 1, 'options.isUnlisted': 1, 'options.staticImage': 1, ...SHARED_PICTURE_FIELDS, ...SHARE_IMAGE_FIELDS } }
           ).catch(() => null)
         : null
+    const appOrigin = Meteor.settings.public.baseUrl || Meteor.absoluteUrl().replace(/\/$/, '')
+    // (one that shows somebody's own photo keeps the picture its editor's page took: the server's drawing has no photos)
+    const photo = shared && await Slates.rawCollection().findOne({ _id: shared._id, ...PHOTO_NOTE }, { projection: { _id: 1 } }).catch(() => null)
     // (a chat app's look waits a moment for a picture that is drawn anew, a person's page never; until it is there, the page is not kept long)
-    const { url: boardImage = null, soon = false } = shared ? await pictureLook(shared, { wait: Boolean(fetcherOf(sink.request?.headers?.['user-agent'])) }) : {}
+    const { url: taken = null, soon = false } = photo ? await pictureLook(shared, { wait: Boolean(fetcherOf(sink.request?.headers?.['user-agent'])) }) : {}
     if (soon) sink.setHeader?.('Cache-Control', 'private, max-age=60')
+    const boardImage = taken || (shared && sharedPictureUrl(shared, appOrigin))
     const sharedText = shared && slateShareText(shared)
 
-    const appOrigin = Meteor.settings.public.baseUrl || Meteor.absoluteUrl().replace(/\/$/, '')
     // (one without a picture names our mark and nothing of the slate: a PNG, as chats show no SVG, and this server's own)
     const imageUrl =
       presentation?.imageUrl ||
@@ -526,8 +530,8 @@ onPageLoad(async (sink) => {
       'og:url': ogUrl,
       'og:type': 'website',
       'fb:app_id': Meteor.settings.public.facebookAppId ?? '',
-      // A board picture's size is its own (the crawler reads it): only a published deck's is known here.
-      ...(!boardImage || presentation?.imageUrl ? {
+      // The size of a picture its editor's page took is its own (the crawler reads it).
+      ...(!taken || presentation?.imageUrl ? {
         'og:image:width': presentation?.imageUrl ? presentation.imageWidth || '800' : '1200',
         'og:image:height': presentation?.imageUrl ? presentation.imageHeight || '600' : '630',
       } : {}),
