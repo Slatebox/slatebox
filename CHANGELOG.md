@@ -20,7 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Added
+## [2.100.0] - 2026-12-31
+
+### Highlights
+
+#### Added
 
 - **A slate saves earlier versions by itself while you work on it.** Every ten minutes of work keeps the slate as it was: all of the last
   three hours, then one an hour, for three days (fewer of a very large slate). Find them in the slate's menu under Versions, Recent.
@@ -36,14 +40,14 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **`slates.undo` puts a slate's name back.** An agent that renamed a slate, or changed its description, grid, snapping or how notes grow
   with their text, takes that back with its undo as it does with notes and lines.
 
-### Changed
+#### Changed
 
 - **Server admin shows what comes of the work.** Admin's overview counts videos made, stopped and failed, copies opened of shared
   presentations, what people kept and discarded in Ask Slatebox, why it made nothing, and pages that broke. They are totals by day, with no
   name, slate or word in them. On your own server they stay in its database and never reach us; `growth.enabled: false` in its settings turns them off.
 - **Campaigns stays quick with very many links.** It shows the 500 most opened ones and says how many there are.
 
-### Fixed
+#### Fixed
 
 - What you type to start a slate is no longer cut into cards when it is a sentence. "Our sprint board with To do, Doing and Done, and a
   drawing of how a card moves" goes to Ask Slatebox, which reads it whole before anything is made. A list of tasks is still a board at
@@ -86,9 +90,63 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - Browsers, servers, databases, queues and other technical parts get their own shapes and icons in every technical drawing, in English, German and Spanish.
 - An earlier version you restore stays as it was saved. A note an agent had changed before that could go back to the agent's words a moment later.
 
-### Security
+#### Security
 
 - Security fixes: update as soon as you can.
+
+### Added
+
+- **admin:** count videos, presentation copies and what became of Ask Slatebox's answers ([c4fe1f2a](https://github.com/Slatebox/slatebox/commit/c4fe1f2a2debf295ae7d53a67d9bfc96a90658ec))
+- **versions:** a slate saves earlier versions by itself, for three days ([d91918bc](https://github.com/Slatebox/slatebox/commit/d91918bc1e7b43d4c65782caf51f44c56cb367a8))
+- **growth:** Campaigns sends the 500 most opened links and the true total ([c63f020d](https://github.com/Slatebox/slatebox/commit/c63f020d4fee05d0ac6683707da5aa966369b614))
+- **versions:** look at an earlier version large before you restore it, and read who has changed the slate since ([52cbc6e4](https://github.com/Slatebox/slatebox/commit/52cbc6e4003bc0564ed6fcd74e3ac53df525fdfc))
+
+### Fixed
+
+- **slatebox:** install the signed 2.99.0 image ([7b6f2742](https://github.com/Slatebox/slatebox/commit/7b6f2742cbcc4752114060e4fa92d9f1521b8359))
+- **recipes:** a recipe says what its first run made, and keeps what was chosen ([1fa3c03d](https://github.com/Slatebox/slatebox/commit/1fa3c03dcfd14f9a4606d3dee9a246e5199b4c04))
+- **import:** an Excalidraw drawing keeps its sizes, widths, dashes, groups and strokes ([9010ca98](https://github.com/Slatebox/slatebox/commit/9010ca98c8181f731517f23d0e26efc66b9b1661))
+- **import:** turned lines, small shapes and long outlines from Excalidraw are whole, and every change is named ([91b913b5](https://github.com/Slatebox/slatebox/commit/91b913b5a2a199f014ead9e11ef2b1385ceb592e))
+- **import:** a line that swings across the whole canvas takes no longer to read than another ([cd8c9c2c](https://github.com/Slatebox/slatebox/commit/cd8c9c2c7a3b0df983ded69997c9757c08f0feec))
+- **import:** a drawing of one very long stroke takes no more memory to read than before ([0084e501](https://github.com/Slatebox/slatebox/commit/0084e5016ccddbbc9e38078f5e21a41d38ebc79d))
+- **recipes:** the two Drive recipes ask in plain words, and the sync line reads right ([e80256df](https://github.com/Slatebox/slatebox/commit/e80256df8cb105c79dfe970125c4363272c346d0))
+- **start:** a first request whose plan can't be made is drawn another way, never an empty slate ([b5351360](https://github.com/Slatebox/slatebox/commit/b5351360032b7fce88372b51ebeeba11bb72f23e))
+- **start:** how something works is drawn with its parts joined, and technical parts get their shapes and icons ([77592eae](https://github.com/Slatebox/slatebox/commit/77592eaea607f2619c38be582b4f75aeb624c1da))
+- **undo:** an agent's undo puts a slate's name, description and grid back ([a09133b1](https://github.com/Slatebox/slatebox/commit/a09133b18b83c0a4911c8d5219e88f89f808c330))
+- **3d:** a drawing at a real size keeps its measurements when notes are given room for their lines ([9ef51079](https://github.com/Slatebox/slatebox/commit/9ef51079692c4c7f25c03eb116e09ec0aef846ee))
+- **3d:** plain notes drawn beside an older part are given room for their lines as ever ([16cc371d](https://github.com/Slatebox/slatebox/commit/16cc371de4dc0e782095a7449ab0518f818e3fa0))
+- **export:** a board with a presentation has its video and its slides ([822a9104](https://github.com/Slatebox/slatebox/commit/822a91045599a694916fcae342a796568b7a1795))
+- **export:** a step's words stand on a strip above the slide in a presentation's PDF ([086ad571](https://github.com/Slatebox/slatebox/commit/086ad5710dcfc0ed68007dc2b232eae281dbf24d))
+- **accounts:** an account's address is an address, and no longer than mail allows ([bcf59e57](https://github.com/Slatebox/slatebox/commit/bcf59e57b98fb6263cad7795e334a5e45409c936))
+- **present:** flat on a phone, a step laid out for 3D shows all of its drawing in letters one can read ([761ca063](https://github.com/Slatebox/slatebox/commit/761ca063db4153a712f7642041048607afbb160e))
+- **present:** played by itself on a phone in 2D, a step shows all of its drawing in the time it has ([2a457e15](https://github.com/Slatebox/slatebox/commit/2a457e15995f3e84b004cfefceedd23e52a2535e))
+- **present:** Next is handled in Present exactly as before; whether it plays by itself is kept beside it ([ddc693f8](https://github.com/Slatebox/slatebox/commit/ddc693f88bc41a7e2bc80e2998002c12c46d5a40))
+- **export:** a step's very long words go on on pages behind it, and its picture keeps half the page ([1d0141d9](https://github.com/Slatebox/slatebox/commit/1d0141d9ec5a3a69b35758ef07ee48b0257dd357))
+- **start:** the drawing made in an infographic's place is in the person's language too ([534d0db2](https://github.com/Slatebox/slatebox/commit/534d0db2e972b7ec9bfca56ea62e0593ab157055))
+- **learn:** a quiz answer waits for the server through a restart ([516907c7](https://github.com/Slatebox/slatebox/commit/516907c7de93a2fb49f6142a99271551dc797dd7))
+- **learn:** Submit hands a quiz in once every answer on the page is with the server ([7eaab790](https://github.com/Slatebox/slatebox/commit/7eaab790b23f616647bcf7a75ca6cf9930303dfb))
+- **start:** a build asked for again is answered the same on any server, goes on where a server stops, and the page's saves don't wait behind it ([3601f7cf](https://github.com/Slatebox/slatebox/commit/3601f7cfa165f0536761f8228acb3414bd477c8d))
+- **chat:** what was made beside a board is said in the language of its notes ([82d4bc46](https://github.com/Slatebox/slatebox/commit/82d4bc46249d0d1146e9c3a4f5c9636ed7c2e098))
+- **versions:** what an agent changed before a restore does not go over the restored version ([9d598605](https://github.com/Slatebox/slatebox/commit/9d59860541f21550e913db7b892ca4c5ead5c215))
+- **present:** a sentence about one step changes that step alone ([3c644160](https://github.com/Slatebox/slatebox/commit/3c644160e6cce5d8873f986e4af5c398c5e2ae46))
+- **canvas:** the bar that keeps an agent's changes has its keys to itself, and Enter held down presses once ([285c8156](https://github.com/Slatebox/slatebox/commit/285c81569fc7f5524c69ae68c3c0a1b04d3a9303))
+- **chat:** a drawing taken off again stays off when its own message comes late ([43f845c0](https://github.com/Slatebox/slatebox/commit/43f845c0b0e3fe949b70c75b42d3f0dcd590e3d5))
+- **chat:** a drawing the page fetched itself brings its lines to older notes, and what it changed of them ([bb9a716a](https://github.com/Slatebox/slatebox/commit/bb9a716aa22b8fedcfa043febc58e74ffc4e1404))
+- **chat:** a drawing the page fetches never takes back what was changed and saved while it was read ([c2c2924f](https://github.com/Slatebox/slatebox/commit/c2c2924f6d370024c3739b67ff2841efc36c7855))
+- **uploads:** a picture in use is never cleared away ([0166c80e](https://github.com/Slatebox/slatebox/commit/0166c80e328fcf7d8fd4cf2d557e2d50fbfa2203))
+- **chat:** beside a board, a drawing that is stored and not seen yet asks for the page to be loaded, not for another request ([fac7e566](https://github.com/Slatebox/slatebox/commit/fac7e566b399a5ee287b767b1e6fab8fb26a3278))
+- **versions:** the words about kept versions leave the answers to other requests as they were ([31099edc](https://github.com/Slatebox/slatebox/commit/31099edc902fd1d1af86f61d5c0ca6beacc4bb0b))
+- **versions:** the second press of a double press on a version restores nothing ([bace335f](https://github.com/Slatebox/slatebox/commit/bace335fe5e57fb605c4c2d1894d11fc80ea80bc))
+- **chat:** what a board's agent answers in words is the answer, in every language ([807ca078](https://github.com/Slatebox/slatebox/commit/807ca078d1bfd8fbe009d10b567cac4419bcec23))
+- **start:** a sentence about a board is understood first, and column names are columns ([f8187ac2](https://github.com/Slatebox/slatebox/commit/f8187ac2a36327f898f21eab820c3d787cc35ad6))
+- **photos:** a picture in use is never cleared away ([88afee4c](https://github.com/Slatebox/slatebox/commit/88afee4c9a6dcacdde680b2d58d4964adfc91fad))
+- **boards:** a board keeps the look it was made in, whatever is drawn beside it later ([42f743ff](https://github.com/Slatebox/slatebox/commit/42f743ffdccd7ecdc511d214cfb8a74ad72cfc1d))
+- **boards:** a board stored beside older notes stays exactly as it is, its letters too ([507041b5](https://github.com/Slatebox/slatebox/commit/507041b5da9b05c43ca593c8e8169e1634e13273))
+- **chat:** what is drawn beside a board is always told, whichever chat is there when it comes ([22b0d507](https://github.com/Slatebox/slatebox/commit/22b0d507b8e5df12acb6bf32c80c09476750855b))
+- **chat:** a flyer beside a board is asked for once too, and nobody who comes back reads a line twice ([7c8f7fb4](https://github.com/Slatebox/slatebox/commit/7c8f7fb4c97b8425b0b4a968d36341f8d30322ef))
+- **chat:** a board that is on the page before its own chat heard so has its line and Undo ([a08c8f4d](https://github.com/Slatebox/slatebox/commit/a08c8f4da9facc025c28b5cbdd59e4e7540ec2f5))
+- **present:** "only the three most important steps" keeps the steps that are planned ([760db25b](https://github.com/Slatebox/slatebox/commit/760db25b67b710dcdd83502ab2227b2f4c4ba655))
+- **chat:** a board that does not land after all is said by the chat that is there ([5a0ba45f](https://github.com/Slatebox/slatebox/commit/5a0ba45fa9604c4e05104b149648132094b29eab))
 
 ## [2.99.0] - 2026-12-31
 
@@ -9321,7 +9379,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.99.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.100.0...HEAD
+[2.100.0]: https://github.com/Slatebox/slatebox/compare/v2.99.0...v2.100.0
 [2.99.0]: https://github.com/Slatebox/slatebox/compare/v2.98.1...v2.99.0
 [2.98.1]: https://github.com/Slatebox/slatebox/compare/v2.98.0...v2.98.1
 [2.98.0]: https://github.com/Slatebox/slatebox/compare/v2.97.0...v2.98.0
