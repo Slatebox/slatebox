@@ -882,7 +882,7 @@ Meteor.methods(onSlates({
     if (does && !canGenerate) throw new Meteor.Error(...refusalErrorArgs(await noAgentHere()))
     // ("go on": the rest of the pages of a design asked for by number, exec/page-talk.mjs)
     const more = designHere() && open && !does && Boolean(pageAdded({ message, history, board }))
-    const useAI = design || does || change || attached || more ? Boolean(canGenerate) : !noteRequest(message) && !lines && aiQualifies({ canGenerate, message, page: designHere() && Boolean(view?.pageId) && Boolean(designAt(board.nodes, { pageId: view.pageId })) })
+    const useAI = design || does || change || attached || more ? Boolean(canGenerate) : !noteRequest(message) && !lines && aiQualifies({ canGenerate, message, board, page: designHere() && Boolean(view?.pageId) && Boolean(designAt(board.nodes, { pageId: view.pageId })) })
     // "the third one", "yes": an answer, with nothing here to answer. Never a note of those words.
     if (!useAI && !design && !does && !lines && answersOnly(message)) return { id, mode: 'draw', format: 'drawing', provider: 'direct', reply: NOTHING_TO_PICK, labels: [], links: 0, changes: [], removed: [], warnings: [], calls: [] }
     // A part an administrator turned off says so in their words before the meter or the

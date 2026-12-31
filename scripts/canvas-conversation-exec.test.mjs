@@ -42,6 +42,10 @@ test("the plan gate is unchanged: only an account that may generate, with a pros
   assert.equal(aiQualifies({ canGenerate: true, message: "Draw our whole onboarding process please" }), true);
   assert.equal(aiQualifies({ canGenerate: true, message: "Intake → Review" }), false, "typed steps are drawn directly");
   assert.equal(aiQualifies({ canGenerate: true, message: "A -> B" }), false);
+  const board = { nodes: [], options: { startTalk: { drawBrief: "Draw how an order goes: basket → payment → packing, with who does what." } } };
+  assert.equal(aiQualifies({ canGenerate: true, message: board.options.startTalk.drawBrief, board }), true, "the brief of a plan is the agent's to draw, arrows and all");
+  assert.equal(aiQualifies({ canGenerate: true, message: "Basket → Payment", board }), false, "typed steps stay typed steps there too");
+  assert.equal(aiQualifies({ canGenerate: false, message: board.options.startTalk.drawBrief, board }), false);
   assert.equal(aiQualifies({ canGenerate: true, message: "short" }), false);
   for (const said of ["bolder", "thinner", "in red"]) assert.equal(aiQualifies({ canGenerate: true, message: said, page: true }), true, `on a page of a design, "${said}" is a change to it`);
   assert.equal(aiQualifies({ canGenerate: true, message: "A -> B", page: true }), false);
