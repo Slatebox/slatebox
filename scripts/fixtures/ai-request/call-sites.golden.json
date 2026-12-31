@@ -27,6 +27,18 @@
                 "minLength": 1,
                 "maxLength": 1200
               },
+              "language": {
+                "type": "string",
+                "enum": [
+                  "en",
+                  "de",
+                  "es",
+                  "fr",
+                  "pt",
+                  "other"
+                ],
+                "description": "The language the person writes this message in, not that of the names on the board. Give it with every command."
+              },
               "commands": {
                 "type": "array",
                 "minItems": 1,

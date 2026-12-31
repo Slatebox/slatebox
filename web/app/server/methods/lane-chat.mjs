@@ -1,6 +1,5 @@
 import { catalogEntry } from 'slateboxjs/catalog'
 import { ruleSentence } from 'slateboxjs/workshops/behaviour'
-import languageOf from '../../imports/api/common/tongue.mjs'
 import { moveAnywaySentence } from '../../imports/api/common/move-anyway.mjs'
 import { laneEditFormats, proposeLaneReply } from '../../imports/api/common/lane-conversation.mjs'
 import { gridEditFormats } from '../../imports/api/common/grid-chat.mjs'
@@ -15,6 +14,8 @@ export const laneChangeTool = {
     type:'object', additionalProperties:false, required:['reply'],
     properties:{
       reply:{type:'string', minLength:1, maxLength:1200},
+      // (a move the rules refuse is asked about in the board's own words, which come in these: move-anyway.mjs)
+      language:{type:'string', enum:['en','de','es','fr','pt','other'], description:'The language the person writes this message in, not that of the names on the board. Give it with every command.'},
       commands:{type:'array', minItems:1, maxItems:12, items:{type:'string',minLength:1,maxLength:1000}},
       // A request this board can't do that another kind of board does: named, never forced (Boards S2a).
       recommend:{type:'object', additionalProperties:false, required:['component','why'], properties:{
@@ -115,7 +116,7 @@ export function boardForAgent(board) {
   if (board?.kind === 'grid' || !board?.behaviour?.rules?.length) return board
   try {
     const { behaviour, ...rest } = board
-    return { ...rest, rules: behaviour.rules.filter(rule => rule.on !== false).map(rule => ruleSentence(rule, board) + (rule.severity === 'warn' ? ' (a reminder: it stops nothing)' : '')) }
+    return { ...rest, rules: behaviour.rules.filter(rule => rule.on !== false).map(rule => ruleSentence(rule, board)) }
   } catch { return board }
 }
 export const laneSystemValues = (board) => ({ editFormats: (board?.kind === 'grid' ? gridEditFormats : [...laneEditFormats, ...boardEditFormats(board)]).join('; ') })
@@ -128,8 +129,7 @@ function recommendOf(input) {
   return catalogEntry(named.component) ? { component: named.component, why: named.why.trim() } : null
 }
 
-// message: what the person wrote, whose language the board's own line about a refused move is said in
-export function prepareLaneReply(input, workshop, selection, message = '') {
+export function prepareLaneReply(input, workshop, selection) {
   const recommend = recommendOf(input)
   const commands = input?.elsewhere === true && !input.commands?.length ? undefined : input?.commands
   if (typeof input?.reply !== 'string' || !input.reply.trim() || input.reply.length > 1200 ||
@@ -157,7 +157,7 @@ export function prepareLaneReply(input, workshop, selection, message = '') {
   if (override) {
     if (commands.length > 1) throw Error(override.reply)
     const { card, lane, sentence } = override.override
-    return { reply: moveAnywaySentence(card, lane, sentence, languageOf([card, lane].reduce((words, name) => words.replaceAll(name, ' '), message))), workshop: next, override: override.override, ...(recommend && { recommend }) }
+    return { reply: moveAnywaySentence(card, lane, sentence, input.language), workshop: next, override: override.override, ...(recommend && { recommend }) }
   }
   return { reply: input.reply.trim(), workshop: next, ...(action && { action }), ...(recommend && { recommend }) }
 }

@@ -1,4 +1,4 @@
-// What names a card or a column is about the board (2026-12-31): laneChat's tool says it at `elsewhere`. Every other site kept its bytes.
+// What names a card or a column is about the board (2026-12-31): laneChat's tool says it at `elsewhere`. And it takes the `language` the person writes in. Every other site kept its bytes.
 // A board's own agent marks a request that is not about its board (2026-12-31): laneChat's tool has `elsewhere`, its instructions one sentence more. Every other site kept its bytes.
 // The language of a plan (2026-12-31): propose_plan on a new slate has a `language`, so the drawing beside a German board is German too.
 // start:talkFirst, :talkSite and :talkPlan were captured again, here and in start-talk-designs.golden.json, with

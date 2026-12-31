@@ -29,19 +29,19 @@ export function moveAnywayProposal(board, cardId, laneId) {
 // Another rule's sentence is only known in English, so it is left out there.
 const LINES = {
   de: { quoted: name => '„' + name + '“', line: (card, lane, rule) => `${card} kann nach den Regeln dieses Boards nicht nach ${lane}.${rule} Trotzdem verschieben?`,
-    step: (card, from, next) => `Karten gehen immer nur eine Spalte weiter. ${card} steht in ${from}, also kommt zuerst ${next}.`, full: (lane, max, held) => `${lane} fasst ${max} Karten, darin sind ${held}.`, only: (from, to) => `Aus ${from} gehen Karten nur nach ${to.join(' oder ')}.` },
+    step: (card, from, next) => `Karten gehen immer nur eine Spalte weiter. ${card} steht in ${from}, also kommt zuerst ${next}.`, full: (lane, max, held) => `${lane} fasst ${max} ${max === '1' ? 'Karte' : 'Karten'}, darin ${held === '1' ? 'ist' : 'sind'} schon ${held}.`, only: (from, to) => `Aus ${from} gehen Karten nur nach ${to.join(' oder ')}.` },
   es: { quoted: name => '«' + name + '»', line: (card, lane, rule) => `${card} no puede ir a ${lane} según las reglas de este tablero.${rule} ¿Moverla de todos modos?`,
-    step: (card, from, next) => `Las tarjetas avanzan de columna en columna. ${card} está en ${from}, así que primero va ${next}.`, full: (lane, max, held) => `En ${lane} caben ${max} tarjetas y ya hay ${held}.`, only: (from, to) => `Desde ${from}, las tarjetas solo van a ${to.join(' o ')}.` },
+    step: (card, from, next) => `Las tarjetas avanzan de columna en columna. ${card} está en ${from}, así que primero va ${next}.`, full: (lane, max, held) => `En ${lane} ${max === '1' ? 'cabe 1 tarjeta' : `caben ${max} tarjetas`} y ya hay ${held}.`, only: (from, to) => `Desde ${from}, las tarjetas solo van a ${to.join(' o ')}.` },
   fr: { quoted: name => '« ' + name + ' »', line: (card, lane, rule) => `${card} ne peut pas aller dans ${lane} selon les règles de ce tableau.${rule} La déplacer quand même ?`,
-    step: (card, from, next) => `Les cartes avancent d’une colonne à la fois. ${card} est dans ${from}, donc ${next} vient d’abord.`, full: (lane, max, held) => `${lane} contient au plus ${max} cartes et en a déjà ${held}.`, only: (from, to) => `Depuis ${from}, les cartes vont seulement dans ${to.join(' ou ')}.` },
+    step: (card, from, next) => `Les cartes avancent d’une colonne à la fois. ${card} est dans ${from}, donc ${next} vient d’abord.`, full: (lane, max, held) => `${lane} contient au plus ${max} ${max === '1' ? 'carte' : 'cartes'} et en a déjà ${held}.`, only: (from, to) => `Depuis ${from}, les cartes vont seulement dans ${to.join(' ou ')}.` },
   pt: { quoted: name => '“' + name + '”', line: (card, lane, rule) => `${card} não pode ir para ${lane} pelas regras deste quadro.${rule} Mover mesmo assim?`,
-    step: (card, from, next) => `Os cartões avançam uma coluna de cada vez. ${card} está em ${from}, então ${next} vem primeiro.`, full: (lane, max, held) => `Em ${lane} cabem ${max} cartões e já há ${held}.`, only: (from, to) => `De ${from}, os cartões só vão para ${to.join(' ou ')}.` },
+    step: (card, from, next) => `Os cartões avançam uma coluna de cada vez. ${card} está em ${from}, então ${next} vem primeiro.`, full: (lane, max, held) => `Em ${lane} ${max === '1' ? 'cabe 1 cartão' : `cabem ${max} cartões`} e já há ${held}.`, only: (from, to) => `De ${from}, os cartões só vão para ${to.join(' ou ')}.` },
 }
 const STEP = /^Cards move one column at a time\. (.+) is in (.+), so (.+) comes first\.$/, FULL = /^(.+) holds (\d+)\. It has (\d+)\.$/, ONLY = /^From (.+), cards go only to ([^,]+?)(?: or ([^,]+?))?\.$/
 
 /** What the chat says of a move it can make only anyway: the rule it breaks, and the question, in `language` where it is one of ours. */
 export function moveAnywaySentence(card, lane, sentence, language = 'en') {
-  const own = LINES[language]
+  const own = Object.hasOwn(LINES, language) ? LINES[language] : null
   if (own) {
     const step = STEP.exec(sentence), full = FULL.exec(sentence), only = ONLY.exec(sentence), rule = step ? own.step(...step.slice(1).map(own.quoted)) : full ? own.full(own.quoted(full[1]), full[2], full[3]) : only ? own.only(own.quoted(only[1]), only.slice(2).filter(Boolean).map(own.quoted)) : ''
     return own.line(own.quoted(card), own.quoted(lane), rule && ' ' + rule)
