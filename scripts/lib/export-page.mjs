@@ -2,13 +2,13 @@
 // boards, for the checks of what a file holds (hidden-in-3d-*.test.mjs): the app's modules as they are, in one bundle, served
 // on this machine and opened in Chromium. Only Meteor is stood in for: its settings, its tracker, and the answer to presentations.forPlayer.
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
-import { tmpdir } from 'node:os'
 import { extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { findEsbuild } from './esbuild.mjs'
+import { closeAll, workFolder } from './work-folder.mjs'
 
 const REPO = fileURLToPath(new URL('../../', import.meta.url)), APP = join(REPO, 'web/app'), UI = join(APP, 'imports/ui')
 let chromium = null
@@ -117,7 +117,7 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 
 /** → { page(): a tab with window.openSlate, window.follow and window.playTalk, errors, graphics: the renderer's name, close() } */
 export async function openExportPage() {
-  const work = mkdtempSync(join(tmpdir(), 'export-page-'))
+  const { work, remove } = workFolder('export-page-')
   writeFileSync(join(work, 'entry.jsx'), ENTRY)
   writeFileSync(join(work, 'meteor.mjs'), 'export const Meteor = globalThis.Meteor\n')
   writeFileSync(join(work, 'random.mjs'), 'export const Random = { id: () => crypto.randomUUID() }\n')
@@ -148,7 +148,7 @@ export async function openExportPage() {
   const probe = await page()
   const graphics = await probe.evaluate(() => { const gl = document.createElement('canvas').getContext('webgl2'); return gl ? String(gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER)) : '' })
   await probe.context().close()
-  return { page, errors, graphics, async close() { await browser.close(); server.closeAllConnections(); server.close() } }
+  return { page, errors, graphics, close: () => closeAll({ browser, server, remove }) }
 }
 
 /** How many pixels of a picture (PNG or JPEG bytes, or raw ones with their size) have each hue, within 14 degrees, and enough of it: { name: count }. */

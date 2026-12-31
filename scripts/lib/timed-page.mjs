@@ -2,13 +2,13 @@
 // chunks), served on this machine and opened in Chromium. Only Meteor is stood in for. For the checks of one that plays by a
 // timetable (timed-player.test.mjs), and of one that does not.
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
-import { tmpdir } from 'node:os'
 import { extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { findEsbuild } from './esbuild.mjs'
+import { closeAll, workFolder } from './work-folder.mjs'
 
 const REPO = fileURLToPath(new URL('../../', import.meta.url)), APP = join(REPO, 'web/app'), UI = join(APP, 'imports/ui')
 // (Meteor takes this file as it lies there; esbuild goes by what the package exports)
@@ -114,7 +114,7 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 /** entry: the page's own module, where it shows something else. faces: with the app's own typefaces, for a test that compares pictures. */
 /** → { page(options): a tab with window.open3, asked: every path the page fetched, errors, origin, browser, close() }. launch: more for Chromium. paths: where more of what the app asks for by a name of its own lies (as a tsconfig has them). */
 export async function openTimedPage({ launch = {}, entry = ENTRY, faces = false, paths = null } = {}) {
-  const work = mkdtempSync(join(tmpdir(), 'timed-page-'))
+  const { work, remove } = workFolder('timed-page-')
   writeFileSync(join(work, 'entry.jsx'), entry)
   writeFileSync(join(work, 'meteor.mjs'), 'export const Meteor = globalThis.Meteor\n')
   writeFileSync(join(work, 'random.mjs'), 'export const Random = { id: () => crypto.randomUUID() }\n')
@@ -146,6 +146,6 @@ export async function openTimedPage({ launch = {}, entry = ENTRY, faces = false,
       await tab.waitForFunction(() => window.isReady)
       return tab
     },
-    async close() { await browser.close(); server.closeAllConnections(); server.close() },
+    close: () => closeAll({ browser, server, remove }),
   }
 }

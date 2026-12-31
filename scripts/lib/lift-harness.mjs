@@ -5,14 +5,14 @@
 // The engine's 3D view for presenting (prepare, cast, shot, frameFor) comes from the installed slateboxjs, or, before the
 // app is built against such an engine, from a checkout of it: SLATEBOX_SOLID_ENGINE=<engine folder>.
 import { execFileSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
-import { tmpdir } from 'node:os'
 import { dirname, extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { BIG, FIXTURES } from '../lift-fixtures.mjs'
 import { findEsbuild } from './esbuild.mjs'
+import { closeAll, workFolder } from './work-folder.mjs'
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '../..')
 const APP = join(REPO, 'web/app')
@@ -45,7 +45,7 @@ export function presenterCSS() {
 
 /** talks: other slates to play, by name: { slate, deck, step }. */
 export async function openHarness({ args = [], big = false, talks = null } = {}) {
-  const work = mkdtempSync(join(tmpdir(), 'present-lift-'))
+  const { work, remove } = workFolder('present-lift-')
   mkdirSync(work, { recursive: true })
   const fixtures = talks || Object.fromEntries(Object.entries(big ? BIG : FIXTURES).map(([name, make]) => [name, make()]))
   writeFileSync(join(work, 'fixtures.json'), JSON.stringify(fixtures))
@@ -143,7 +143,7 @@ window.isReady = true
   const probe = await page()
   const renderer = await probe.evaluate(() => { const gl = document.createElement('canvas').getContext('webgl2'); return gl ? gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER) : '' })
   await probe.context().close()
-  return { page, renderer, errors, work, async close() { await browser.close(); server.close() } }
+  return { page, renderer, errors, work, close: () => closeAll({ browser, server, remove }) }
 }
 
 /** The share of a screenshot's pixels within `near` of each color ('#rrggbb'). */
