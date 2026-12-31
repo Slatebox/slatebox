@@ -542,10 +542,18 @@ const firstLaneOf = brief => (/\b(?:with|using)\s+(?:lanes?[: ]+)?(.+)$/i.exec(b
 export function firstTextPlan(input) {
   return withSteps(textPlan(input), input)
 }
-// "one column at a time", "no skipping": then a card of their board can't go straight to another column.
-// The words must be about columns: "Don't skip lunch" is a task.
-const ONE_AT_A_TIME = /(?<!\p{L})(?:(?:one|a) (?:column|lane|step|stage|phase) at a time|(?:no|without) skipping(?= (?:any |the )?(?:column|lane|step|stage|phase|ahead)|\s*(?:[.,;:!)\n]|$))|(?:never|not|can[’']?t|cannot|don[’']?t|mustn[’']?t) skip (?:any |a |the )?(?:column|lane|step|stage|phase|ahead)|(?:keine?|ohne|nicht) (?:eine )?(?:spalten?|schritte?|phasen?) (?:zu )?überspringen|(?:immer )?(?:nur )?eine spalte (?:nach der anderen|auf einmal|weiter)|(?:sin|no) saltar(?:se)? (?:ninguna? |las? |los? )?(?:columnas?|pasos?|etapas?|fases?)|(?:una columna|una fase|un paso) (?:a la|cada) vez|(?:une colonne|une étape) à la fois|sans sauter (?:de |d[’']|une )?(?:colonnes?|étapes?)|(?:sem|não) pular (?:colunas?|etapas?|fases?)|uma (?:coluna|etapa|fase) (?:por|de cada) vez)/iu
-const withSteps = (plan, words) => (plan?.board?.preset === 'team-board' && ONE_AT_A_TIME.test(tidy(words)) ? { ...plan, board: { ...plan.board, oneAtATime: true } } : plan)
+// "one column at a time", "no skipping of columns": then a card of their board can't go straight to another column.
+// The words must be about columns, in one part of a sentence: "Don't skip lunch" and "one step at a time" are tasks. "No skipping" alone counts
+// only before the list, where they say what the board is.
+const COLUMN = /(?<!\p{L})(?:columns?|lanes?|spalten?|columnas?|colonnes?|colunas?)(?!\p{L})/iu
+const SKIPS = /(?<!\p{L})(?:skip|jump|leap|überspring|übersprung|salt[aeo]|saut|pul[ae])\p{L}*/iu, NEVER = /(?<!\p{L})(?:no|not|never|without|cannot|\p{L}+n[’']t|keine?|nicht|nie|ohne|sin|nunca|sans|pas|jamais|sem|não)(?!\p{L})/iu
+const ONE_ON = /(?<!\p{L})(?:(?:one|a|single|1) (?:column|lane) at a time|(?:column|lane) by (?:column|lane)|(?:the|their) next (?:column|lane)|eine spalte (?:nach der anderen|auf einmal|weiter)|spalte für spalte|nächste spalte|una columna (?:a la|cada) vez|de columna en columna|une colonne à la fois|colonne par colonne|uma coluna (?:por|de cada) vez|coluna (?:a|por) coluna)(?!\p{L})/iu
+const BARE = /^(?:.*\s)?(?:(?:no|without) skipping(?: ahead)?|one (?:step|stage) at a time|ohne überspringen|sin saltar(?:se)?|sans sauter|sem (?:pular|saltar))$/iu
+const oneAtATime = (text, heading) => text.split(/[.,;:!?()\n]+/).some(part => ONE_ON.test(part) || (COLUMN.test(part) && SKIPS.test(part) && NEVER.test(part))) ||
+  heading.split(/[,;.()]/).some(part => BARE.test(part.trim()))
+// (what is said before the list; all of it where they wrote no list)
+const headOf = (plan, text) => (plan.route === 'keyword' ? text : text.includes(':') ? text.split(':')[0] : '')
+const withSteps = (plan, words) => (plan?.board?.preset === 'team-board' && oneAtATime(tidy(words), headOf(plan, tidy(words))) ? { ...plan, board: { ...plan.board, oneAtATime: true } } : plan)
 
 function textPlan(input) {
   const read = resolveFirstText(input)

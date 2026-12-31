@@ -30,7 +30,8 @@ test('a board made from a plain list lets a card go straight to any column', () 
 })
 
 test('where their words ask for one column at a time, the rule stands; a task that says skip asks for nothing', () => {
-  for (const words of ['one column at a time', 'no skipping', 'don’t skip columns', 'ohne Spalten zu überspringen', 'keine Spalte überspringen', 'sin saltar columnas', 'une colonne à la fois', 'uma coluna de cada vez']) {
+  for (const words of ['one column at a time', 'no skipping', 'don’t skip columns', 'cards shouldn’t skip columns', 'where cards can’t skip a column', 'no column skipping', 'no jumping columns', 'cards only move to the next column', 'ohne Spalten zu überspringen',
+    'keine Spalte überspringen', 'Spalten nicht überspringen', 'Karten dürfen keine Spalten überspringen', 'eine Spalte nach der anderen', 'sin saltar columnas', 'sin saltarse columnas', 'de columna en columna', 'une colonne à la fois', 'sans sauter de colonne', 'uma coluna de cada vez', 'sem pular colunas', 'sem saltar colunas']) {
     assert.equal(steps(made('Kanban board, ' + words + ': cut the hedge, plant tulips, mend the fence')), true, words)
   }
   // (a talk that falls back to a board: the same)
@@ -38,7 +39,8 @@ test('where their words ask for one column at a time, the rule stands; a task th
     const plan = keywordPlan(words, { orTeam: true })
     for (const one of [plan, fallbackPlanOf(plan)]) assert.equal(steps(firstWorkshop(one, { today: '2026-12-31' })), on, words)
   }
-  for (const words of ['Don’t skip lunch, buy milk, call Ana', 'Garden board: write a step by step guide, plant tulips, skip the fair']) assert.equal(steps(made(words)), false, words)
+  for (const words of ['Don’t skip lunch, buy milk, call Ana', 'Garden board: write a step by step guide, plant tulips, skip the fair', 'Recovery: take it one step at a time, sleep more, walk daily', 'Practice scales without skipping, buy strings, book a hall',
+    'Exam prep: read all, no skipping, sleep well', 'Hall: paint the columns, don’t skip lunch, order lights']) assert.equal(steps(made(words)), false, words)
 })
 
 test('the agent is given the rules in sentences, never as data', () => {
