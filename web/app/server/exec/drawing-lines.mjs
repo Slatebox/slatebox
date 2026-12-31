@@ -66,10 +66,10 @@ export async function clearLines(nodes, own, { formed = () => false, asked = fal
 
   // (from one side to the same side of a note whose edge is up to 30 further in, the engine draws a line halfway: it touches neither)
   const away = (box, p) => Math.hypot(Math.max(box.x - p.x, 0, p.x - box.x - box.width), Math.max(box.y - p.y, 0, p.y - box.y - box.height))
-  // (an arrow's head at the start stands off its note as the one at the end does)
-  const looseIn = ({ points, from, to, arrowStart }) => {
+  // (an arrow's head stands off its note, at the start as at the end; a line without one touches it)
+  const looseIn = ({ points, from, to, arrowStart, arrowEnd }) => {
     const a = boxes.get(from), b = boxes.get(to), first = points[0], last = points.at(-1)
-    return !a || !b || !first ? 0 : Number(arrowStart ? away(a, first) > HEAD || (a.flat && away(a, first) < 1 && !within(a, b)) : away(a, first) > REACHES) + Number(away(b, last) > HEAD || (b.flat && away(b, last) < 1 && !within(b, a)))
+    return !a || !b || !first ? 0 : Number(arrowStart ? away(a, first) > HEAD || (a.flat && away(a, first) < 1 && !within(a, b)) : away(a, first) > REACHES) + Number(arrowEnd ? away(b, last) > HEAD || (b.flat && away(b, last) < 1 && !within(b, a)) : away(b, last) > REACHES)
   }
 
   /** What is wrong with a line where it runs now, and what it costs in all. */

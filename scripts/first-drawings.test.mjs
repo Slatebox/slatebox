@@ -49,10 +49,10 @@ function wrongIn(slate) {
     for (const other of words.slice(i + 1)) if (meets(word, other)) wrong.push(`${word.name} on ${other.name}`)
   })
   for (const line of lines) for (const box of boxes.values()) {
-    // (it leaves the one and comes to the other: a gap is a loose end, and one that ends under its note has no head)
+    // (it leaves the one and comes to the other: a gap is a loose end, and one with a head that ends under its note hides it; without one it touches its note)
     const points = pointsOn(line.d, 4), far = (p) => Math.hypot(Math.max(box.x - p.x, 0, p.x - box.x - box.width), Math.max(box.y - p.y, 0, p.y - box.y - box.height))
     if (box.id === line.from && far(points[0]) > 4) wrong.push(`${line.from}>${line.to} starts ${Math.round(far(points[0]))} from ${box.id}`)
-    if (box.id === line.to && (far(points.at(-1)) > 20 || (FLAT.has(shapes.get(box.id)) && far(points.at(-1)) < 1))) wrong.push(`${line.from}>${line.to} ends ${Math.round(far(points.at(-1)))} from ${box.id}`)
+    if (box.id === line.to && (far(points.at(-1)) > (line.arrowEnd ? 20 : 4) || (line.arrowEnd && FLAT.has(shapes.get(box.id)) && far(points.at(-1)) < 1))) wrong.push(`${line.from}>${line.to} ends ${Math.round(far(points.at(-1)))} from ${box.id}`)
     if (box.id !== line.from && box.id !== line.to && pointsOn(line.d, 4).some((p) => p.x > box.x + 2 && p.x < box.x + box.width - 2 && p.y > box.y + 2 && p.y < box.y + box.height - 2)) wrong.push(`${line.from}>${line.to} behind ${box.id}`)
   }
   return wrong
@@ -239,6 +239,22 @@ test('a line with a head at both ends keeps both in sight, however little room t
     // (and the line leads to it from outside)
     const end = pointsOn(one.d, 4).at(id === one.from ? 0 : -1)
     assert.ok(Math.hypot(Math.max(box.x - end.x, 0, end.x - box.x - box.width), Math.max(box.y - end.y, 0, end.y - box.y - box.height)) >= 4, `no room for the head at ${id} of ${one.from}>${one.to}`)
+  }
+})
+
+test('a line without a head comes all the way to its note, and is not led round for nothing', async (t) => {
+  const bare = (from, to) => ({ kind: 'connect_nodes', from: { ids: [from] }, to: { ids: [to] }, style: { showParentArrow: false, showChildArrow: false } })
+  const note = (id, x, y, height) => ({ kind: 'add_nodes', count: 1, ids: [id], shape: 'roundedrectangle', text: id, x, y, width: 240, height })
+  const heights = [120, 96, 72, 110], ids = ['Ask', 'Quote', 'Build', 'Handover']
+  const row = [...ids.map((id, i) => note(id, i * 340, (120 - heights[i]) / 2, heights[i])), ...ids.slice(1).map((id, i) => bare(ids[i], id))]
+  const { slate } = await kept(t, row, 'Draw the four steps of a repair in a row, with plain lines and no arrowheads')
+  assert.deepEqual(wrongIn(slate), [])
+  const { lines } = slateLineLayout(slate)
+  assert.equal(lines.length, 3)
+  for (const line of lines) {
+    const points = pointsOn(line.d, 4), long = points.slice(1).reduce((sum, p, i) => sum + Math.hypot(p.x - points[i].x, p.y - points[i].y), 0)
+    assert.ok(!line.arrowEnd, 'the plan asked for no head')
+    assert.ok(long < 112, `${line.from}>${line.to} is ${Math.round(long)} long between notes 100 apart`)
   }
 })
 
