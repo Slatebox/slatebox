@@ -34,7 +34,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ### Changed
 
-- A link that carries a request puts it into Ask Slatebox's field, and you press to send it.
+- A link that carries a request puts it into Ask Slatebox's field, and you press to send it. The words stay there through a reload until you do.
 
 ### Fixed
 
@@ -47,7 +47,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **A class code typed with no connection says so.** The page says you're offline, keeps the code, and shows the class by itself once
   you're back online. A class link opened offline does the same. Before, pressing Next did nothing you could see.
 - Excalidraw drawings with very long pen strokes that were refused as too large can now be imported.
-- What you typed in Ask Slatebox before you signed in is there when you're back on the slate. The field could come up empty.
+- On a self-hosted server, what you typed in Ask Slatebox before you signed in is there when you're back on the slate. The field could come up empty.
 
 ### Security
 
