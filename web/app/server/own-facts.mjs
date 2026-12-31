@@ -156,38 +156,33 @@ const flat = (text) => ` ${(String(text ?? '').normalize('NFKD').replace(/\p{M}/
 // written without spaces between the words
 const RUN_ON = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u
 /**
- * Whether a card is a thing the person wrote, as theirsIn(what they wrote, the names of the board and its lanes)(label) says it: the
- * card's words stand there, in whatever order and with another ending ("Müllers Dach" is the card "Müller: Dach", "schmidt anna" is
- * "Anna Schmidt"); or those before its comma or dash do, where that is a name and no word for what is wanted ("Candidate: …").
+ * Whether a card may be something the person wrote (standsIn(what they wrote, the names of the board and its lanes)(label)): one word
+ * of its own is enough, in any case, order or ending and without its accents ("Müllers Dach" is the card "Müller: Dach").
+ * A made-up card too many costs a press, a lost name costs trust: so this asks for no more, and never whether a word is a name.
  */
-function theirsIn(said, places) {
-  const plain = String(said ?? '').normalize('NFKD').replace(/\p{M}/gu, ''), text = flat(said), wrote = text.trim().split(' '), named = new Set(places.map(flat))
-  const ending = (one, word) => Math.min(one.length, word.length) > 3 && !/\p{N}/u.test(one + word) && Math.abs(one.length - word.length) < 3 && (one.startsWith(word) || word.startsWith(one))
-  const known = (word) => (RUN_ON.test(word) ? text.includes(word) : wrote.some((one) => one === word || ending(one, word)))
-  // ("Müllers", "Ana's": a name in the genitive)
-  const owned = (word) => plain.split(/[^\p{L}\p{N}]+/u).includes(`${word[0].toUpperCase()}${word.slice(1)}s`)
-  const stand = (part) => {
-    const words = flat(part).trim().split(' ').filter(Boolean)
-    if (!words.length || named.has(flat(part))) return false
-    if (text.includes(flat(part)) || (RUN_ON.test(part) && words.every(known))) return true
-    // ("Sr.", "of", "la" are no names; a number of one figure may be anything)
-    const telling = words.filter((word) => word.length > 2 || /\p{N}/u.test(word))
-    return words.length > 1 ? (telling.length ? telling : words).every(known) : owned(words[0])
+function standsIn(said, places) {
+  // ("O’Brien" is written "OBrien" too)
+  const both = (text) => flat(`${text} ${String(text).replace(/(?<=\p{L})['’](?=\p{L})/gu, '')}`).trim().split(' ').filter(Boolean)
+  const same = (a, b) => a === b || (Math.min(a.length, b.length) > 2 && !/\p{N}/u.test(a + b) && Math.abs(a.length - b.length) < 3 && (a.startsWith(b) || b.startsWith(a)))
+  const wrote = both(said), text = flat(said), named = both(places.join(' '))
+  const pairs = (word) => (word.length < 2 ? [word] : Array.from({ length: word.length - 1 }, (_, i) => word.slice(i, i + 2)))
+  return (label) => {
+    const own = both(label).filter((word) => !named.some((one) => same(one, word)))
+    const long = own.filter((word) => word.length > 2 || RUN_ON.test(word))
+    // (a card of short words alone, "Bo Li" or "42", is asked for by those)
+    return (long.length ? long : own).some((word) => (RUN_ON.test(word) ? pairs(word).some((pair) => text.includes(pair)) : wrote.some((one) => same(one, word))))
   }
-  const name = (part) => flat(part).trim().includes(' ') || RUN_ON.test(part) || /\p{N}/u.test(part) || !plain.split(/[^\p{L}\p{N}]+/u).includes(flat(part).trim())
-  return (label) => { const [head, rest] = label.split(/[,:(–—]|\s-\s/u); return stand(label) || (rest !== undefined && stand(head) && name(head)) }
 }
 /**
- * A board of what only the person has (candidates, customers, orders), none read from a tool: the cards they gave and no others;
- * with none given, one card in the first lane that says it is an example, in their language; without that word, its lanes alone.
- *   said   what the person wrote: a card is theirs when they listed it or its words stand there (theirsIn)
+ * A board of what only the person has (candidates, customers, orders), none read from a tool. The agent is told to put on the cards they
+ * gave and no others; code takes cards off only when none of them holds a word of theirs. Then one is left, in the first lane, that
+ * says it is an example, in their language; without that word, the lanes alone. In every doubt the board stays as it was drafted.
+ *   said   what the person wrote
  */
 function ownBoard(own, workshop, isListed, said) {
-  const wrote = theirsIn(said, [workshop.title, ...workshop.lanes.map((lane) => lane.label)])
-  const given = ({ label }) => !EXAMPLE.test(label) && (isListed(label) || wrote(label))
   const cards = workshop.cards.filter((card) => card.label), others = (kept) => workshop.cards.filter((card) => !kept.includes(card)).map((card) => card.id)
-  const mine = cards.filter(given)
-  if (mine.length) return takeOff(workshop, others(mine))
+  const stands = standsIn(said, [workshop.title, ...workshop.lanes.map((lane) => lane.label), own.word ?? '', ...cards.map((card) => EXAMPLE.exec(card.label)?.[1] ?? '')])
+  if (!isOneExample(own, workshop) && cards.some(({ label }) => isListed(label) || stands(label))) return workshop
   const one = cards.find((card) => EXAMPLE.test(card.label)) ?? cards[0], word = own.word ?? EXAMPLE.exec(one?.label ?? '')?.[1]
   if (!one || !word) return withoutCards(workshop)
   const bare = takeOff(workshop, others([one])), [first] = bare.lanes

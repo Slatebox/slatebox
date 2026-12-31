@@ -193,27 +193,14 @@ test('a drafted board: one example where only they know, their tool’s board wh
 test('a board of real people or things: theirs and no others, or one card in the first lane that says it is an example', () => {
   const board = (...labels) => ({ version: 1, title: 'Hiring', lanes: [{ id: 'a', label: 'Applied' }, { id: 'b', label: 'Interview', capacity: 2 }, { id: 'c', label: 'Offer' }], cards: labels.map((label, i) => ({ id: `c${i}`, laneId: i % 2 ? 'a' : 'b', label })) })
   const kept = (given, labels, said) => { const made = board(...labels); return draftBy(ownOfDraft(readOwnFacts(given).own, made), made, listedIn([said]), said).cards.map((card) => [card.label, card.laneId]) }
-  const none = 'A board for our hiring with the columns Applied, Interview and Offer', made = ['Maya Lopez, support lead', 'Omar Reed, designer', 'Candidate name and role']
+  const none = 'A board for our hiring with the columns Applied, Interview and Offer', made = ['Maya Lopez, support lead', 'Omar Reed, designer', 'Candidate name']
   assert.deepEqual(kept({ ownFacts: 'missing', exampleWord: 'Example' }, made, none), [['Example: Maya Lopez, support lead', 'a']])
   assert.deepEqual(kept({ ownFacts: 'missing', exampleWord: 'Beispiel' }, ['Beispiel: Maya Lopez, Support'], 'Ein Board für unsere Bewerber'), [['Beispiel: Maya Lopez, Support', 'a']])
   assert.deepEqual(kept({ ownFacts: 'missing' }, ['Ejemplo: Maya Lopez, soporte', 'Omar Reed'], 'Un tablero para nuestros candidatos'), [['Ejemplo: Maya Lopez, soporte', 'a']], 'the mark on the card is enough')
   assert.deepEqual(kept({ ownFacts: 'missing' }, made, none), [], 'nothing invented without that word')
   assert.deepEqual(kept({ ownFacts: 'missing', exampleWord: 'Example' }, ['Interview', 'Applied'], none), [['Example: Interview', 'a']], 'the name of a lane is no entry of theirs')
-  // theirs, listed or named in a sentence: no example beside them, and each where the agent put it
-  assert.deepEqual(kept({ ownFacts: 'missing', exampleWord: 'Example' }, ['Ana Ruiz', 'Ben Cole', 'Example: Maya Lopez'], 'Our candidates: Ana Ruiz, Ben Cole, Eva Lind').map(([label]) => label), ['Ana Ruiz', 'Ben Cole'])
-  assert.deepEqual(kept({ ownFacts: 'missing', exampleWord: 'Example' }, ['Ana Ruiz, applied for support', 'Omar Reed'], 'Put Ana Ruiz on a hiring board').map(([label]) => label), ['Ana Ruiz, applied for support'])
-  // the same words in another order, ending or script are theirs still, and none of them goes without a word
-  const say = (labels, said) => kept({ ownFacts: 'missing', exampleWord: 'Example' }, labels, said).map(([label]) => label)
-  for (const [labels, said] of [
-    [['Müller: Dach', 'Weber: Bad'], 'Unsere Aufträge: Müllers Dach und das Bad von Weber'], [['Anna Schmidt', 'Ben Cole'], 'our candidates are schmidt anna, cole ben'],
-    [['Sr. Vega: presupuesto'], 'un tablero de clientes, el señor Vega espera su presupuesto'], [['Order 1042: Smith, two tables'], 'our orders, #1042 Smith two tables'],
-    [['José Nuñez', 'Muller'], 'board for jose nunez and Mullers'], [['Rossi, tetto', 'Bianchi'], 'il tetto di Rossi, poi Bianchi'], [['Lefèvre: devis'], 'nos clients : le devis de Lefevre'],
-    [['佐藤', '鈴木: 面接'], '応募者は佐藤さんと鈴木さんです'], [['Bo Li'], 'Li Bo applied yesterday'],
-  ]) assert.deepEqual(say(labels, said), labels, said)
-  // a word for what is wanted is no name: what stands behind it was made up
-  assert.deepEqual(say(['Candidate: Maya Lopez', 'Candidate: Omar Reed'], 'A board that shows where each candidate is'), ['Example: Candidate: Maya Lopez'])
-  assert.deepEqual(say(['Customer', 'Maya Lopez'], 'A board for our customers'), ['Example: Customer'])
-  assert.deepEqual(say(['Maya Lopez, designer', 'Omar Reed'], 'A hiring board for a designer'), ['Example: Maya Lopez, designer'])
+  // one card with a word of theirs, and the board stays as drafted: a card too many costs a press, a lost name costs trust
+  assert.deepEqual(kept({ ownFacts: 'missing', exampleWord: 'Example' }, ['Ana Ruiz', 'Ben Cole', 'Maya Lopez'], 'Our candidates: Ana Ruiz, Ben Cole, Eva Lind'), [['Ana Ruiz', 'b'], ['Ben Cole', 'a'], ['Maya Lopez', 'b']])
   // one marked card alone is that example, whatever the decision said; any other board is as drafted
   assert.deepEqual(kept({ ownFacts: 'not_needed' }, ['Example: Maya Lopez, support lead'], none), [['Example: Maya Lopez, support lead', 'a']])
   assert.equal(kept({ ownFacts: 'not_needed' }, ['Feed the cat', 'Water the plants', 'Fold laundry'], 'chores').length, 3)
@@ -222,6 +209,78 @@ test('a board of real people or things: theirs and no others, or one card in the
   // one rule in every text that has a say in it
   for (const id of ['workshop.draft.component', 'workshop.draft.system', 'own.facts.missing']) assert.match(promptText(id), /Example: Maya Lopez, support lead/, id)
   for (const id of ['workshop.draft.component', 'workshop.draft.system']) assert.doesNotMatch(promptText(id), /sample person/, id)
+})
+
+// what people wrote and the cards an agent words from it: each is theirs, and none may ever go
+const THEIRS = [
+  ['Hiring board. We have Anna Schmidt for sales, Ben Cole for support and two more coming.',['Anna Schmidt, sales','Ben Cole, support']],
+  ['Track our orders: 12 cupcakes for Miller on Friday, a wedding cake for the Lopez family, more to come',['Miller: 12 cupcakes, Friday','Lopez family: wedding cake']],
+  ['Board for our customers. So far Acme wants a quote and Birch Ltd is waiting for the invoice, the rest I will add',['Acme - quote','Birch Ltd - invoice']],
+  ['Order board: #1042 Smith two tables, #1043 Jones a desk, others follow',['Order 1042: Smith, two tables','Order 1043: Jones, desk']],
+  ['candidates: schmidt anna, cole ben, more later',['Anna Schmidt','Ben Cole']],
+  ['Our candidates are Anna and Ben Cole, the others come next week',['Anna','Ben Cole']],
+  ["I have Mia's cake, Tom's cookies and other orders I will add",['Mia: cake','Tom: cookies']],
+  ['orders so far are a blue sofa for Mrs. Hall and 4 oak chairs for the Red Lion pub',['Blue sofa for Mrs. Hall','Oak chairs (4) for the Red Lion pub']],
+  ['Ein Board für unsere Bewerber. Bisher Frau Weber für den Vertrieb und Herr Kaya für die Werkstatt, weitere folgen',['Frau Weber, Vertrieb','Herr Kaya, Werkstatt']],
+  ['Auftragsboard: Müllers Dach, das Bad von Familie Krause, der Rest kommt noch',['Müller: Dach','Familie Krause: Bad']],
+  ['Unsere Bestellungen: 3 Torten für Frau Beck am Samstag und 40 Brötchen für die Schule, mehr folgt',['Frau Beck: 3 Torten, Samstag','Schule: 40 Brötchen']],
+  ['Bewerber sind Anna Schmidt und Ben Cole und noch einige',['Schmidt, Anna','Cole, Ben']],
+  ['Tablero de pedidos: la tarta de Lucía para el viernes, 20 croissants para el hotel Sol, y otros',['Lucía: tarta, viernes','Hotel Sol: 20 croissants']],
+  ['Nuestros clientes: el señor Vega espera presupuesto y Marta Gil ya pagó, los demás los pongo luego',['Sr. Vega: presupuesto','Marta Gil: pagado']],
+  ["Tableau des commandes : le gâteau de Julie pour samedi, 30 pains pour l'école, d'autres suivront",['Julie : gâteau, samedi','École : 30 pains']],
+  ['Nos candidats : Mme Petit pour la vente et M. Roux pour l’atelier, il y en aura d’autres',['Mme Petit, vente','M. Roux, atelier']],
+  ['Quadro de encomendas: o bolo da Rita para sábado, 50 pastéis para o café Central, e outras',['Rita: bolo, sábado','Café Central: 50 pastéis']],
+  ['Os nossos candidatos: Ana Sousa para vendas e o João Dias para a oficina, mais virão',['Ana Sousa (vendas)','João Dias (oficina)']],
+  // typed small, as people do
+  ['hiring board, so far anna and ben applied, more next week',['Anna, applied','Ben, applied']],
+  ['customers board. acme wants a quote, birch still owes us money, rest later',['Acme: quote requested','Birch: payment due']],
+  ['so far only maria sent her cv',['Maria - CV received']],
+  ['orders: one for julia, one for the smiths. more will come',['Julia: order','Smiths: order']],
+  ['We have Priya in interviews and Tom just applied',['Priya, interview stage','Tom, new applicant']],
+  ['bewerber bisher: lena und herr kaya, weitere folgen',['Lena, beworben','Herr Kaya, beworben']],
+  ['kunden: bäckerei huber will ein angebot, mehr trage ich nach',['Bäckerei Huber: Angebot offen']],
+  ['Aufträge bisher: Küche Meier, Bad Schulz, weitere folgen',['Meier, Küche','Schulz, Bad']],
+  ['pedidos: carmen quiere una tarta, luis dos, ya pondré más',['Carmen: una tarta','Luis: dos tartas']],
+  ['clientes: rosa ya pagó, javier no, faltan otros',['Rosa: pagado','Javier: pendiente']],
+  ['candidats pour le moment : camille et hugo, la suite plus tard',['Camille, candidature reçue','Hugo, candidature reçue']],
+  ['commandes : sophie veut un gâteau, les autres viendront',['Sophie : gâteau au four']],
+  ['clientes por agora: beatriz e o hotel mar, o resto depois',['Beatriz, contacto feito','Hotel Mar']],
+  ['encomendas: tiago quer pão, mais logo digo as outras',['Tiago: pão']],
+  ['orders so far two sofas for hall and a desk for jones, i add the rest',['Hall: 2 sofas','Jones: 1 desk']],
+  ['Candidates: Zoë and O’Brien, others to come',['Zoe','OBrien']],
+  ['応募者は佐藤さんと鈴木さんです', ['佐藤さんの面接', '鈴木: 面接']], ['Li Bo applied yesterday, orders 42 and 43 are open', ['Bo Li', '#42']],
+]
+// nobody gave an entry, and the agent did not do as told: what is left. A made-up card with a word of the request stays, and its board with it
+const NOT_THEIRS = [
+  ['en','A board for our hiring with the columns Applied, Interview and Offer. Roles: support lead, designer',['Support lead candidate','Designer','Maya Lopez, support lead']],
+  ['en','A board to track customer orders from new to delivered for my bakery',['Customer orders','Bakery','New order']],
+  ['en','Hiring board for our café, we look for a cook and a waiter',['Cook','Waiter','Example: Maya Lopez, cook']],
+  ['de','Ein Board für unsere Bewerber, wir suchen Koch und Kellner',['Koch','Kellner','Maya Lopez, Köchin']],
+  ['es','Un tablero para los pedidos de mi panadería',['Pedido: pan','Pedidos','Tarta para Lucía']],
+  ['fr','Un tableau pour nos candidats, postes de vendeur et de comptable',['Vendeur','Comptable','Candidat']],
+  ['pt','Um quadro para os clientes da minha oficina',['Clientes','Oficina - carro do Rui','Maria']],
+  ['en','I am Rosa Diaz of Blue Bakery. Make a board for our orders.',['Rosa Diaz, birthday cake','Blue Bakery order','John Hale, bread']],
+  ['en','Board for candidates. Tom does the interviews, Eva signs the offers.',['Tom','Eva: signs offers','Maya Lopez']],
+  // (one small word in common is enough)
+  ['en', 'A board for our hiring with the columns Applied, Interview and Offer', ['Candidate name and role', 'Maya Lopez']],
+  // nothing in common: one example
+  ['en', 'A board for our hiring with the columns Applied, Interview and Offer', ['Maya Lopez, designer', 'Omar Reed', 'Candidate name'], ['Example: Maya Lopez, designer']],
+  ['de', 'Ein Board für unsere Bewerber', ['Maya Lopez, Köchin', 'Omar Reed'], ['Example: Maya Lopez, Köchin']],
+]
+const LANES_OF = { en: ['Applied', 'Interview', 'Offer'], de: ['Beworben', 'Gespräch', 'Angebot'], es: ['Recibidos', 'En curso', 'Listos'], fr: ['Reçues', 'En cours', 'Livrées'], pt: ['Recebidos', 'Em curso', 'Entregues'] }
+const leftOn = (lang, said, labels) => {
+  const own = { kind: 'missing', say: 's', word: 'Example', from: null }, board = { version: 1, title: 'Board', lanes: LANES_OF[lang].map((label, i) => ({ id: `l${i}`, label })), cards: labels.map((label, i) => ({ id: `c${i}`, laneId: `l${i % 3}`, label })) }
+  return draftBy(own, board, listedIn([said]), said).cards.map((card) => card.label)
+}
+test('no card with a word of theirs ever goes, and what that lets through', () => {
+  let count = 0
+  for (const [said, labels] of THEIRS) for (const lang of Object.keys(LANES_OF)) for (const wrote of [said, said.toLowerCase()]) {
+    assert.deepEqual(leftOn(lang, wrote, labels), labels, wrote)
+    // (each by itself too: none stays only for the sake of its neighbor)
+    for (const label of labels) { assert.deepEqual(leftOn(lang, wrote, [label]), [label], wrote); count += 1 }
+  }
+  assert.ok(count >= 64 * 10)
+  for (const [lang, said, labels, left] of NOT_THEIRS) assert.deepEqual(leftOn(lang, said, labels), left ?? labels, said)
 })
 
 test('a board with their own cards is never said to hold examples', async () => {
