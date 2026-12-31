@@ -51,10 +51,11 @@ const onDesign = (o) => Boolean(o?.page || o?.pageId || o?.sbRole === 'backgroun
 /**
  * made() → the ready-made design this slate was opened with: { make, starter, text }.
  * onAgent(message): asks the agent for a change of the page that just landed, past what is read by rule.
+ * onLeave(id, stop): this chat goes while the design id is being made: another one may go on with it, else stop() (useHandOver.js leaves).
  * slateNow() → the open slate; readNodes() → its notes as stored, as JSON; frame: what is selected (Canvas selectionFrame);
  * viewed() → the open slate where somebody who may edit it only looks at it (a phone, before Edit), else null; nearby: with nothing selected, the page that fills the view is spoken about as if it were; onTurn(id, { reply, attach }) says something under a turn; onKeeping, onKeep, onStay: Canvas's own Keep.
  */
-export default function useDesignTalk({ shareId, slateNow, readNodes, selection, readFrame, onTurn, onKeeping, onKeep, onStay, onLanded = null, made = null, busy = false, nearby = true, viewed = null, onAgent = null }) {
+export default function useDesignTalk({ shareId, slateNow, readNodes, selection, readFrame, onTurn, onKeeping, onKeep, onStay, onLanded = null, made = null, busy = false, nearby = true, viewed = null, onAgent = null, onLeave = null }) {
   const on = designHere() && Boolean(slateNow)
   const phone = useMediaQuery('(max-width:599.95px)')
   const [lib, setLib] = useState(null)
@@ -64,7 +65,7 @@ export default function useDesignTalk({ shareId, slateNow, readNodes, selection,
   const setName = useSetAtom(currentSlateName), setOpen = useSetAtom(conversationOpen)
   // (a change on its way, and takes to choose from, are only on this page)
   useReleaseHold(working || state.choice)
-  const talk = useRef(null), props = useRef({}), lib_ = useRef(null)
+  const talk = useRef(null), props = useRef({}), lib_ = useRef(null), gone = useRef(false)
   // a phone that only shows the slate: a change asked for in words starts with Edit, for whoever may edit
   const lookOnly = async (message) => {
     const nodes = designHere() && viewed ? viewed()?.v2?.getAllNodes?.() ?? [] : []
@@ -72,7 +73,7 @@ export default function useDesignTalk({ shareId, slateNow, readNodes, selection,
     const mod = lib_.current ?? (lib_.current = await loadTalk())
     return mod.wantsEdit(nodes.map(({ options }) => ({ options })), message, props.current.readFrame?.()) ? { reply: mod.TAP_EDIT, keep: true } : null
   }
-  props.current = { slateNow, readNodes, readFrame, onTurn, onKeeping, onKeep, onStay, onLanded, made, phone, whole, near: null, busy, onAgent }
+  props.current = { slateNow, readNodes, readFrame, onTurn, onKeeping, onKeep, onStay, onLanded, made, phone, whole, near: null, busy, onAgent, onLeave }
   const pressed = selection?.kind === 'node' || selection?.kind === 'nodes' ? selection.ids ?? [] : []
   // nothing selected, and one page fills the view (it was opened from "What should we make?"): that one, with the same tag and chips
   // (looked at all the while, so it is there the moment nothing is selected any more)
@@ -162,10 +163,11 @@ export default function useDesignTalk({ shareId, slateNow, readNodes, selection,
         return true
       },
     })
+    if (gone.current) talk.current.close(props.current.onLeave)
     setLib(mod)
     return talk.current
   }, [shareId])
-  useEffect(() => () => { talk.current?.close() }, [])
+  useEffect(() => { gone.current = false; return () => { gone.current = true; talk.current?.close(props.current.onLeave) } }, [])
   useEffect(() => (on ? partSoon({ nodes: () => props.current.slateNow?.()?.v2?.getAllNodes?.(), onDesign, fetch: () => SlateOperations.designReady?.() }) : undefined), [on, shareId])
   useEffect(() => {
     if (!on) return undefined
@@ -230,7 +232,7 @@ export default function useDesignTalk({ shareId, slateNow, readNodes, selection,
     const turn = choice?.turn ?? last?.turn
     try {
       const out = await work(talk.current)
-      if (out?.reply) props.current.onTurn(out.turn ?? turn, { reply: out.reply, attach: { type: 'design' } })
+      if (out?.reply && !out.left) props.current.onTurn(out.turn ?? turn, { reply: out.reply, attach: { type: 'design' } })
     } catch (error) { props.current.onTurn(turn, { reply: plainError(error), attach: { type: 'design' } }) } finally { setWorking(false) }
   }
   const finishing = choice?.phase === 'finishing'

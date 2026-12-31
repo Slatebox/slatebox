@@ -60,6 +60,9 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **A drawing planned beside a board always says that it is there.** When the board came onto the slate while its drawing was still being
   made, the drawing could land without a word in Ask Slatebox. It now says what was drawn, with Undo and Make it again, and it says so
   too when the drawing waits for Keep or could not be made.
+- **A flyer planned beside a board is made.** When the board came onto the slate while a flyer, a poster or another design was still being
+  made, it was given up, and Ask Slatebox spoke of ready-made ones that were not there. It is now finished and lands on the slate, with
+  Undo. Stop still stops it, and one that nobody waits for any more ends by itself.
 - **Pictures that a slate still uses are checked twice** before anything is cleared away.
 - **SharePoint diagram, kept in sync draws its diagrams.** On a server with SharePoint turned on, the recipe could be set up and turned on,
   and never made a slate. It now draws each file you gave it, and draws it again when the file changes. A link you paste counts when

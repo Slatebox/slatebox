@@ -312,7 +312,7 @@ const swapped = async (t, from, to, { quiet = true, text = 'Draw a plan for the 
   }
   await open(t, Page, {})
   const made = server.preview
-  server.preview = () => new Promise((resolve, reject) => { answer = { comes: (one) => act(async () => resolve(one ?? made())), fails: (error) => act(async () => reject(error)) } })
+  server.preview = () => new Promise((resolve, reject) => { answer = { gives: resolve, comes: (one) => act(async () => resolve(one ?? made())), fails: (error) => act(async () => reject(error)) } })
   await act(async () => getDefaultStore().set(agentStarterRun, { nonce: Math.random(), shareId: 'share1', text, quiet }))
   await settle(when)
   return { swap: () => swap(), answer: () => answer }
@@ -421,6 +421,99 @@ test('a board and a flyer in one plan: the board\'s chat goes on with the flyer 
   await at.answer().comes()
   await settle(() => button(LANDED_WORDS.undo))
   assert.deepEqual([named('canvasConversation.preview').length, named('canvasConversation.land').length], [1, 1])
+})
+
+// With the studio on a flyer is made in steps, a minute long: its chat follows the run, and the board comes while it is made.
+const flying = async (t, from, to, { quiet = true, just = null } = {}) => {
+  const studio = ([where, View, given]) => [where, View, { ...given, slateNow: () => null }]
+  let made = false
+  const page = { nodes: [note('page', '', 0), note('page-title', 'Launch night', 20)].map(({ options }) => ({ options: { ...options, ...(options.id === 'page' && { page: { name: 'Flyer' } }) } })), links: [], design: { x: 0, y: 0, width: 160, height: 80 } }
+  const own = { ...answers }
+  t.after(() => { for (const name of Object.keys(answers)) delete answers[name]; Object.assign(answers, own) })
+  answers['canvasConversation.designProgress'] = () => (stops() ? { state: 'none', reason: 'stopped', n: 0, step: 'draw' } : made ? { state: 'made', step: 'look', n: 1, label: 'flyer', labels: ['Launch night'], left: [], canvas: page } : { state: 'running', step: 'draw', n: 0, label: 'flyer' })
+  answers['canvasConversation.designStop'] = () => true
+  const at = await swapped(t, studio(from), to[1] === Nobody ? to : studio(to), { quiet, text: 'Make a flyer for the launch' })
+  server.notes = page.nodes
+  const run = { id: 'run1', run: true, title: 'flyer' }
+  if (just !== null) { await act(async () => { at.answer().gives(run); for (let i = 0; i < just; i += 1) await null; await at.swap() }) } else { await at.answer().comes(run); await settle(() => followed() > 0) }
+  return { ...at, made: () => { made = true } }
+}
+const Nobody = () => null, stopKey = () => document.querySelector('[data-ask-stop]'), stops = () => named('canvasConversation.designStop').length, followed = () => named('canvasConversation.designProgress').length
+test('the plain chat gives way to the board\'s while a flyer is made in steps: the run goes on, lands once, and the chat that is there says so, with Undo', async (t) => {
+  const at = await flying(t, plain, beside)
+  await at.swap()
+  const before = followed()
+  await settle(() => followed() > before + 1)
+  assert.equal(stops(), 0, 'not stopped by the chat that went')
+  assert.ok(!/ready-made/i.test(words()), words())
+  at.made()
+  await settle(() => button(LANDED_WORDS.undo))
+  assert.deepEqual([named('canvasConversation.preview').length, named('canvasConversation.land').length, stops()], [1, 1, 0])
+  assert.ok(!/ready-made/i.test(words()), words())
+  assert.ok(!box().disabled && !box().readOnly, 'the message box is free')
+})
+
+test('the plain chat gives way to the board\'s while a flyer is made in steps: Stop there stops the run, and nothing lands', async (t) => {
+  const at = await flying(t, plain, beside)
+  await at.swap()
+  const before = followed()
+  await settle(() => followed() > before && stopKey())
+  await act(async () => stopKey().click())
+  await settle(() => stops() === 1)
+  at.made()
+  await later(1500)
+  assert.equal(named('canvasConversation.land').length, 0)
+  assert.ok(!/ready-made/i.test(words()), words())
+  assert.ok(!box().disabled && !box().readOnly, 'the message box is free')
+})
+
+// (the part that follows a run is loaded when the first one comes: the board may be there before it is)
+for (const just of [0, 4, 40]) test(`the chat gives way in the moment after the answer came (${just}), before it follows the run: one chat goes on with it, and it lands once`, async (t) => {
+  const at = await flying(t, plain, beside, { just })
+  await settle(() => followed() > 1)
+  at.made()
+  await settle(() => button(LANDED_WORDS.undo))
+  await later(600)
+  assert.deepEqual([named('canvasConversation.land').length, kept.length, stops()], [1, 1, 0])
+})
+
+test('the chat is gone while a flyer is made in steps, and no other one comes: the run is stopped once, and the conversation says so', async (t) => {
+  const at = await flying(t, plain, [null, Nobody, {}], { quiet: false })
+  await at.swap()
+  await later(1000)
+  assert.equal(stops(), 0, 'another chat may still come')
+  await later(3500)
+  assert.equal(stops(), 1)
+  const host = document.body.appendChild(document.createElement('div')), root = createRoot(host)
+  t.after(async () => { await act(async () => root.unmount()); host.remove() })
+  await act(async () => root.render(React.createElement(MemoryRouter, null, React.createElement(Panel, { ...plain[2], slateNow: () => null }))))
+  await later(300)
+  assert.match(words(), /Make a flyer for the launch.*Stopped\. Nothing was added\./s)
+  assert.ok(!/ready-made/i.test(words()), words())
+  assert.equal(named('canvasConversation.land').length, 0)
+})
+
+test('the chat is gone in the moment after the answer came, and no other one comes: the run is stopped once all the same', async (t) => {
+  await flying(t, plain, [null, Nobody, {}], { just: 0 })
+  await later(4600)
+  assert.equal(stops(), 1)
+})
+
+test('they went to another page of the app while a flyer is made in steps: the run is stopped at once', async (t) => {
+  const at = await flying(t, plain, [null, Nobody, {}])
+  win.history.pushState({}, '', '/slates')
+  t.after(() => win.history.pushState({}, '', '/canvas/x'))
+  await at.swap()
+  await later(200)
+  assert.equal(stops(), 1)
+})
+
+test('Stop while a flyer is made in steps: the run is stopped, and no ready-made ones come', async (t) => {
+  await flying(t, plain, [null, Nobody, {}], { quiet: false })
+  await act(async () => stopKey().click())
+  await later(500)
+  assert.equal(stops(), 1)
+  assert.ok(!/ready-made/i.test(words()), words())
 })
 
 // A board, on the server's real methods (first-drawing-server.mjs): the page takes it, takes it off and puts it back as Canvas.jsx does.

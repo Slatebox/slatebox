@@ -87,11 +87,11 @@ export const NOT_HERE = 'I couldn’t load what this needs, so nothing changed. 
 
 export function createDesignTalk(host) {
   const memory = host.memory ?? {}
-  let choice = null, last = memory.last ?? null, watch = null, gone = false
+  let choice = null, last = memory.last ?? null, watch = null, gone = false, goesOn = null
   const madeHere = memory.made ??= new Map() // page id → { make, starter, text, more? }: the design it came from
   const tell = () => { memory.last = last; if (gone) memory.wake?.(); else host.change({ choice, last }) }
   const setChoice = (next) => { choice = next; tell() }
-  const leave = () => { watch?.leave(); watch = null }
+  const leave = (later) => { watch?.leave(later); watch = null }
   const drop = () => { leave(); setChoice(null) }
   // the page that just landed, while what was said before it was chosen is done on it
   let landed = null
@@ -468,8 +468,12 @@ export function createDesignTalk(host) {
       if (!now.running) watch = null
     } })
     watch = mine
+    // (this chat went while the answer was on its way to here)
+    if (gone) leave(goesOn)
     const now = await mine.first
     if (!now.n && !now.takes?.length) {
+      // (put away before there was one, or this chat gave way to another: nothing to say of it here, and no ready-made ones)
+      if (now.gone) return { left: true, reply: designEndWords({ reason: 'stopped' }), failed: true }
       if (watch === mine) watch = null
       if (choice?.turn === turn) setChoice(null)
       const over = now.state === 'question' || now.reason === 'stopped'
@@ -997,7 +1001,8 @@ export function createDesignTalk(host) {
     /** "Keep it as it is", while one is being finished. */
     enough: () => watch?.stop(),
     leave() { leave(); choice = null },
-    close() { gone = true; leave() },
+    /** This chat is gone. later: another one may go on with what is being made (useHandOver.js leaves). */
+    close(later) { gone = true; goesOn = later; leave(later) },
     recall() { last = memory.last ?? null; tell() },
     state: () => ({ choice, last }),
     offered: () => offer,

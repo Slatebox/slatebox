@@ -340,7 +340,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   // Designs beside the board, as on a slate of plain notes: what is selected, what a sentence does to it, the cards under its
   // reply. A page is spoken about without being pressed only while the talk is about designs: else the board is.
   const talkingDesign = Boolean(history.findLast(turn => turn.role === 'assistant')?.design)
-  const design = useDesignTalk({ onAgent: message => askDesign(message, 'talk', content => ({ role: 'user', content }), 0, true), shareId, slateNow, readNodes, selection: pressedOn, readFrame, busy, onKeeping, onStay: () => onStay?.(), onKeep: kept => onKept?.(kept), onLanded: one => landed.put(one),
+  const design = useDesignTalk({ onLeave: hand.leaves, onAgent: message => askDesign(message, 'talk', content => ({ role: 'user', content }), 0, true), shareId, slateNow, readNodes, selection: pressedOn, readFrame, busy, onKeeping, onStay: () => onStay?.(), onKeep: kept => onKept?.(kept), onLanded: one => landed.put(one),
     nearby: talkingDesign && !board.focus && !board.selection,
     onTurn: (id, said) => setHistory(prev => keep(prev.map(turn => (turn.role === 'assistant' && turn.id === id ? { ...turn, retry: false, content: said.reply || turn.content, ...(said.attach?.type === 'design' && { design: true, routed: null }) } : turn)))) })
   // What was made on an empty slate of theirs is on it at once (useLanded.jsx): a board, or the drawing asked for with the start page's boards.
@@ -442,7 +442,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     // (canceled meanwhile: not sent, and dropped by who asked)
     const draft = await shownPreview(shareId, ready, { here: () => mounted.current && running.current && turn === asked.current, aloud: aloud.current })
     if (draft?.tellShown) return { drawing: { ...draft, via } }
-    if (design.on && (draft.run || draft.action || draft.drawing?.on)) { const out = await design.take(draft, { turn: id, message }); return { design: { id, ...out, reply: withLeftOut(out.reply, draft.files) } } }
+    if (design.on && (draft.run || draft.action || draft.drawing?.on)) { const out = await design.take(draft, { turn: id, message }); if (out.left && await hand.overtaken(onWay.current)) return { over: true }; return { design: { id, ...out, reply: withLeftOut(out.reply, draft.files) } } }
     // A question answered in words: nothing to keep.
     if (draft.reply) return { reply: withLeftOut(draft.reply, [...(draft.files ?? []), ...saidLeft(draft)]), ...(typeof draft.suggestion?.actionId === 'string' && { suggestion: draft.suggestion.actionId }) }
     // Nothing in it: said plainly, never offered to keep.

@@ -62,13 +62,17 @@ export function watchDesign({ call, shareId, id, onState = () => {}, everyMs = 1
       stopping = true
       try { await call('canvasConversation.designStop', id) } catch { stopping = false }
     },
-    /** The page is done with it (kept, discarded, closed): the run is stopped and nothing more is told. */
-    leave() {
+    /**
+     * The page is done with it (kept, discarded, closed): nothing more is told, and what waits for the first one gets `gone`.
+     * The run is stopped, unless another chat may go on with it: later(id, stop) stops it when none does.
+     */
+    leave(later = null) {
       if (gone) return
-      const running = state.running
+      const running = state.running, stop = () => Promise.resolve(call('canvasConversation.designStop', id)).catch(() => {})
       gone = true
+      state = { ...state, gone: true }
       settle(state)
-      if (running && !stopping) Promise.resolve(call('canvasConversation.designStop', id)).catch(() => {})
+      if (running && !stopping) (later ? later(id, stop) : stop())
     },
   }
 }

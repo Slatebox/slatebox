@@ -365,7 +365,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   }
   // Designs (design/useDesignTalk.jsx): what is selected, what a sentence does to it, and the cards under its reply.
   const madeNow=useRef(null)
-  const design=useDesignTalk({made:()=>madeNow.current,onAgent:message=>ask(message,{notFeedback:true,byAgent:true}),shareId,slateNow:canEdit ? slateNow : null,viewed:!canEdit && mayEdit ? slateNow : null,readNodes,selection:frame,readFrame,busy:Boolean(busy),onKeeping,onStay,onKeep,onLanded:one=>landed.put(one),
+  const design=useDesignTalk({onLeave:hand.leaves,made:()=>madeNow.current,onAgent:message=>ask(message,{notFeedback:true,byAgent:true}),shareId,slateNow:canEdit ? slateNow : null,viewed:!canEdit && mayEdit ? slateNow : null,readNodes,selection:frame,readFrame,busy:Boolean(busy),onKeeping,onStay,onKeep,onLanded:one=>landed.put(one),
     onTurn:(turnId,said)=>{const row=historyNow.current.find(turn=>turn.id===turnId);if(row) remember({...row,...said,pending:false,failed:false,next:undefined})}})
   // What is made on an empty slate of theirs is on it at once (useLanded.jsx). landing: what is drawn until its notes are here.
   const [landing,setLanding]=useState(null)
@@ -701,9 +701,9 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       // designs or a drawing to choose, or a change to the page the agent named: landed as a press on its bar would
       if(design.on && (res.run || res.action || res.drawing?.on)) {
         const out=await design.take(res,{turn:id,message})
-        if(turn!==asked.current) return
+        if((out.left && await hand.overtaken(going)) || turn!==asked.current) return
         checkAgentLeft()
-        const {failed,...said}=out
+        const {failed,left:_left,...said}=out
         if(res.files || all?.left) said.reply=withLeftOut(said.reply,[...(res.files || []),...saidLeft(res)])
         tell({...said,...(failed && {failed:true,next:{kind:'retry'}})})
         return replyAnswer(out.reply)
