@@ -1,6 +1,6 @@
 // What the course shell (course-shell.mjs) reads for /library/<slug>/play: the published course item, the version a new
 // learner is enrolled on (its publishedVersion, as learn.enroll takes it), that version's tour (its course slate's
-// presentation, course-publish.mjs) and script, and the course slate the opening stop is on, with its boards. Only a
+// presentation, course-publish.mjs) and script, and the course slate the opening stop is on, with its boards as a learner starts them. Only a
 // published course that is not held for review; anything else (a presentation, a draft, a course compiled before course
 // slates) gets no shell and the page is as it was.
 //
@@ -8,6 +8,7 @@
 // minutes all the same, so a course slate repaired in place shows within them), and each first stop's view per address.
 //
 // MIT, no Meteor: server/startup.js hands in the collections' reads.
+import { asUnanswered } from '../learn/check-copy.mjs'
 import { isCourseSlate } from '../learn/course-mark.mjs'
 import { scriptFromCourse } from '../../imports/api/common/learn/course-script.mjs'
 import { courseSlateBoards } from '../methods/presentationStepSlateRead.mjs'
@@ -91,7 +92,7 @@ export function createCourseShellReader(deps, { now = () => Date.now(), cache = 
     if (!shareId) return null
     if (!facts.read.has(key)) {
       facts.read.set(key, Promise.resolve(deps.findSlate(shareId, SHELL_SLATE_FIELDS)).then((slate) => (isCourseSlate(slate)
-        ? { shareId, json: { options: { containerStyle: slate.options.containerStyle || {} }, nodes: Array.isArray(slate.nodes) ? slate.nodes : [] }, boards: courseSlateBoards(slate) }
+        ? { shareId, json: { options: { containerStyle: slate.options.containerStyle || {} }, nodes: Array.isArray(slate.nodes) ? slate.nodes : [] }, boards: courseSlateBoards(asUnanswered(slate)) }
         : null)).catch(() => null))
     }
     return facts.read.get(key)

@@ -7,8 +7,10 @@ import 'slateboxjs/workshops/behaviour'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { revealRule } from 'slateboxjs/workshops/model'
 import { COURSE_SHELL, courseShellHtml, courseShellView } from '../web/app/server/first-load/course-shell.mjs'
+import { createCourseShellReader } from '../web/app/server/first-load/course-shell-read.mjs'
 import { SHELL_BOARD, canvasShellBoard, canvasShellBoardHtml } from '../web/app/server/first-load/canvas-shell-board.mjs'
 import { courseSlateDoc } from '../web/app/server/learn/course-publish.mjs'
+import { courseSlateId } from '../web/app/server/learn/course-mark.mjs'
 import { compiledCourse } from '../web/app/server/learn/course-pack.mjs'
 import { courseSlateBoards } from '../web/app/server/methods/presentationStepSlateRead.mjs'
 import { LIBRARY_COURSES } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
@@ -55,6 +57,37 @@ test('a course player opened on any stop holds none of them, and everything else
     }
   }
   assert.ok(left > 20, `${left} drawn without the rule`)
+})
+
+// (a board somebody has used: each of its answers somewhere)
+const used = (board) => {
+  if (board.kind === 'axis') return { ...board, cards: board.cards.map((card) => (card.at === undefined ? { ...card, laneId: board.lanes[0].id, at: (board.axis.min + board.axis.max) / 2 } : card)) }
+  const tray = board.quiz?.tray, lane = board.lanes.find(({ id }) => id !== tray)
+  return tray ? { ...board, cards: board.cards.map((card) => (card.laneId === tray ? { ...card, laneId: board.quiz.questions?.find((question) => question.cards?.includes(card.id))?.lanes?.[0] ?? lane.id } : card)) } : board
+}
+const usedSlate = (slate) => {
+  const one = (record) => (record?.model?.workshop ? { ...record, model: { ...record.model, workshop: used(record.model.workshop) } } : record)
+  return { ...slate, creative: one(slate.creative), ...(slate.boards && { boards: Object.fromEntries(Object.entries(slate.boards).map(([id, record]) => [id, one(record)])) }) }
+}
+
+test('a course player opens on its boards as a learner starts them', async () => {
+  let moved = 0, drawn = 0
+  for (const { entry, compiled, doc: { ...doc }, boards } of slates) {
+    doc._id = courseSlateId('i', 1, doc.options.learn.key)
+    const readerOf = (slate) => createCourseShellReader({
+      findItem: async () => ({ _id: 'i', kind: 'course', status: 'published', title: entry.title, publishedVersion: 1 }),
+      findVersion: async () => ({ content: { kind: 'course', course: { minutes: 40 }, script: entry.script }, compiled: { presentationId: 'p', slates: Object.fromEntries(compiled.slates.map(({ key }) => [key, { shareId: 'c' }])) } }),
+      findDeck: async () => ({ deck: compiled.tour }), findSlate: async () => slate,
+    })
+    const after = usedSlate(doc), first = readerOf(doc), then = readerOf(after)
+    if (!isDeepStrictEqual(courseSlateBoards(after), boards)) moved += 1
+    for (const { id } of compiled.tour.steps) {
+      const view = await first.read(entry.slug, `?step=${id}`)
+      drawn += Boolean(view.wide)
+      assert.ok(isDeepStrictEqual(await then.read(entry.slug, `?step=${id}`), view), `${entry.slug} ${id}`)
+    }
+  }
+  assert.ok(moved > 10 && drawn > 500, `${moved} slates, ${drawn} stops drawn`)
 })
 
 test('a public copy of a stop with such a note holds none of them either, framed as the canvas frames it', () => {
