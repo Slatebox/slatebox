@@ -12,6 +12,17 @@ export const stepTitles = content => stepsOf(content).map(step => {
   return words.length > 120 ? `${words.slice(0, words.lastIndexOf(' ', 118) > 0 ? words.lastIndexOf(' ', 118) : 118)}…` : words
 }).filter(Boolean)
 
+// Multiple steps can have the same heading. Moving a different step should
+// leave the original list items in place for a screen reader.
+export function stepOutline(content) {
+  const seen = new Map()
+  return stepTitles(content).map(heading => {
+    const occurrence = (seen.get(heading) || 0) + 1
+    seen.set(heading, occurrence)
+    return { key: `${occurrence}:${heading}`, heading }
+  })
+}
+
 const optionsOf = content => (content?.slate?.nodes || []).map(node => node?.options || {}).filter(o => o.id != null)
 const numbers = o => ({x: Number(o.xPos) || 0, y: Number(o.yPos) || 0, width: Number(o.width) || 0, height: Number(o.height) || 0})
 const meets = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height

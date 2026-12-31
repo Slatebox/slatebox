@@ -7,8 +7,8 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { CATALOG_DECKS } from '../web/app/imports/api/common/library-decks/index.mjs'
-import { LIVE_SLATE_WORDS } from '../web/app/imports/ui/components/library/librarySlateModel.mjs'
-import { openingStep, stepFrame, stepNotes, stepPicture, stepTitles, stepsOf } from '../web/app/imports/ui/components/library/pictureStep.mjs'
+import { LIVE_SLATE_WORDS, liveSlateHint } from '../web/app/imports/ui/components/library/librarySlateModel.mjs'
+import { openingStep, stepFrame, stepNotes, stepPicture, stepTitles, stepOutline, stepsOf } from '../web/app/imports/ui/components/library/pictureStep.mjs'
 import { firstStepNotes, frameRegion, slateInSight } from '../web/app/imports/ui/components/library/previewFrame.mjs'
 import { catalogDeckContent } from '../web/app/server/library/catalog-decks.mjs'
 import { contentForReader } from '../web/app/server/library/content-for-reader.mjs'
@@ -47,6 +47,14 @@ test('every presentation Slatebox comes with is shown by one step: not its title
 })
 
 const note = (id, xPos, yPos, text = '') => ({ options: { id, xPos, yPos, width: 100, height: 50, text } })
+test('a presentation outline keeps repeated headings and their identities when another step moves', () => {
+  const outline = (...labels) => stepOutline({ deck: { viewpoints: labels.map(name => ({ name })) } })
+  const steps = outline('Plan', 'Review', 'Plan', '')
+  assert.deepEqual(steps.map(s => s.heading), ['Plan', 'Review', 'Plan'])
+  assert.equal(new Set(steps.map(s => s.key)).size, 3)
+  assert.deepEqual(outline('Review', 'Plan', 'Plan'), [steps[1], steps[0], steps[2]])
+})
+
 test('on a phone each of their pages draws one step, not a slate of up to 436 notes, and names every step for a screen reader', () => {
   for (const [slug, content] of BUILTIN) {
     const read = contentForReader(content), titles = stepTitles(read)
@@ -98,8 +106,14 @@ test('a presentation\'s page opens on one step when words of other steps lie ove
   const live = readFileSync(new URL('../web/app/imports/ui/components/library/LibraryLiveSlate.jsx', import.meta.url), 'utf8')
   assert.match(live, /const step = fill \? null : openingStep\(content\)/, 'the full view keeps the whole slate')
   const page = readFileSync(new URL('../web/app/imports/ui/pages/LibraryItem.jsx', import.meta.url), 'utf8')
-  assert.match(page, /openingStep\(content\) \? LIVE_SLATE_WORDS\.oneStep : LIVE_SLATE_WORDS\.readOnly/, 'the page says it is one step')
+  assert.match(page, /liveSlateHint\(\{\s*takesTouches, opening: openingStep\(content\), frame: firstStepNotes\(content\),\s*\}\)/)
+  assert.match(live, /const opening = !fill && openingStep\(content\)/)
+  assert.match(live, /const hint = liveSlateHint\(\{ takesTouches, opening, frame: openOn \}\)/)
+  assert.match(live, /aria-label=\{[^\n]*\$\{hint\}/)
   assert.match(LIVE_SLATE_WORDS.oneStep, /Open full view shows the whole slate/)
-  assert.match(page, /\{!takesTouches \? \(openingStep\(content\) \|\| firstStepNotes\(content\) \? LIVE_SLATE_WORDS\.touchStep : LIVE_SLATE_WORDS\.touch\)/, 'and never tells a finger to drag where the box takes no touches')
+  for (const opening of [false, true]) for (const frame of [false, true]) {
+    assert.equal(liveSlateHint({ takesTouches: true, opening, frame }), opening ? LIVE_SLATE_WORDS.oneStep : LIVE_SLATE_WORDS.readOnly)
+    assert.equal(liveSlateHint({ takesTouches: false, opening, frame }), opening || frame ? LIVE_SLATE_WORDS.touchStep : LIVE_SLATE_WORDS.touch)
+  }
   for (const said of [LIVE_SLATE_WORDS.touchStep, LIVE_SLATE_WORDS.touch]) assert.doesNotMatch(said, /drag|pinch/)
 })

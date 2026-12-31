@@ -94,6 +94,14 @@ export const LIVE_SLATE_SLICE = Object.freeze({ ms: 20 })
  */
 export const liveSlateTakesTouches = ({ fill = false, coarse = false } = {}) => Boolean(fill || !coarse)
 
+// The caption and the screen reader should give the same instructions.
+// A phone preview can show one frame without letting a finger move it.
+export function liveSlateHint({ takesTouches, opening, frame }) {
+  if (!takesTouches) return opening || frame ? LIVE_SLATE_WORDS.touchStep : LIVE_SLATE_WORDS.touch
+  return opening ? LIVE_SLATE_WORDS.oneStep : LIVE_SLATE_WORDS.readOnly
+}
+
+
 /**
  * The slate document the read-only viewer loads for an item's content: the content's slate, under a made-up id (never a
  * real slate's), its notes unchanged. The infographic record is provenance only (I1): the viewer never reads it.

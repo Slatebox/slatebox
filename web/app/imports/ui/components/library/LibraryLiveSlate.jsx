@@ -11,12 +11,12 @@
 import React, { useEffect, useReducer, useRef, useState } from 'react'
 import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
-import { LIVE_SLATE_SLICE, LIVE_SLATE_WORDS, liveSlateTakesTouches, viewerSlate } from './librarySlateModel.mjs'
+import { LIVE_SLATE_SLICE, LIVE_SLATE_WORDS, liveSlateHint, liveSlateTakesTouches, viewerSlate } from './librarySlateModel.mjs'
 import { loadSlateFaces } from '../presentations/slateFaces.mjs'
 import { PlayLoading } from '../SlateLoading'
 import { composeCamera } from '../../common/gpuCamera.mjs'
 import { frameRegion, slateInSight } from './previewFrame.mjs'
-import { openingStep, stepTitles } from './pictureStep.mjs'
+import { openingStep, stepOutline } from './pictureStep.mjs'
 import { openOnRegion } from '../../../api/common/open-on.mjs'
 import { isPhoneView } from '../../../api/common/workshop-phone-view.mjs'
 import { loadSlateInSlices } from '../../../api/client/slate-load-slices.mjs'
@@ -133,12 +133,15 @@ export default function LibraryLiveSlate({ itemId, content, title = '', height =
       // in the full view the zoom control stands on the canvas: the whole slate ends above it (on a phone it is a slim
       // column at the right edge), here and when somebody presses its Fit
       const wholeAbove = (nodes) => {
-        const control = canvas.querySelector('.slatebox-zoom-slider:not([data-compact])')?.getBoundingClientRect(), notes = placesOf(nodes)
+        const control = canvas.querySelector('.slatebox-zoom-slider:not([data-compact])')?.getBoundingClientRect()
         const foot = control?.height ? host.getBoundingClientRect().bottom - control.top + 8 : 0
-        return foot > 0 ? frameRegion(notes, notes.map(({ id }) => id), { width: host.clientWidth, height: host.clientHeight }, { pad: 0.02, foot }) : null
+        if (foot <= 0) return null
+        const notes = placesOf(nodes)
+        return frameRegion(notes, notes.map(({ id }) => id), { width: host.clientWidth, height: host.clientHeight }, { pad: 0.02, foot })
       }
       const show = () => {
-        const nodes = slate?.nodes?.allNodes || [], region = regionOf(nodes) || (fill && wholeAbove(nodes))
+        const nodes = slate?.nodes?.allNodes || []
+        const region = regionOf(nodes) || (fill && wholeAbove(nodes))
         if (region && slate?.fitToWidth) slate.fitToWidth(region, 0, 8)
         else fitWhole?.()
       }
@@ -179,11 +182,13 @@ export default function LibraryLiveSlate({ itemId, content, title = '', height =
   }, [itemId, content, round])
 
   // a phone's item page shows one step of a presentation and draws no other (inSight above)
-  const oneStep = !takesTouches && Boolean(openOn || openingStep(content))
+  const opening = !fill && openingStep(content)
+  const oneStep = !takesTouches && Boolean(openOn || opening)
+  const hint = liveSlateHint({ takesTouches, opening, frame: openOn })
   return (
     <Box
       role="region"
-      aria-label={`${label || `${LIVE_SLATE_WORDS.label}: ${title}`}. ${oneStep ? LIVE_SLATE_WORDS.touchStep : !takesTouches ? LIVE_SLATE_WORDS.touch : !fill && openingStep(content) ? LIVE_SLATE_WORDS.oneStep : LIVE_SLATE_WORDS.readOnly}`}
+      aria-label={`${label || `${LIVE_SLATE_WORDS.label}: ${title}`}. ${hint}`}
       data-library-live-slate={itemId}
       data-state={state}
       sx={{
@@ -196,7 +201,7 @@ export default function LibraryLiveSlate({ itemId, content, title = '', height =
       {/* what the other steps are about, for a screen reader: words, not drawn notes */}
       {oneStep && (
         <Box component="ol" aria-label={LIVE_SLATE_WORDS.steps} sx={UNSEEN} data-library-steps="">
-          {stepTitles(content).map((title, k) => <li key={`${k}-${title}`}>{title}</li>)}
+          {stepOutline(content).map(({ key, heading }) => <li key={key}>{heading}</li>)}
         </Box>
       )}
       {/* while it draws: the Slatebox mark in the middle of the box, its words for a screen reader */}

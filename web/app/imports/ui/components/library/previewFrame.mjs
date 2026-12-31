@@ -54,19 +54,31 @@ export function slateInSight(slate, region, { room = 0.1 } = {}) {
   const meets = (b) => b.x0 < sight.x1 && b.x1 > sight.x0 && b.y0 < sight.y1 && b.y1 > sight.y0
   const boxes = new Map(nodes.map(({ options: o = {} }) => {
     // turned, a note reaches as far as its diagonal
-    const x = Number(o.x ?? o.xPos) || 0, y = Number(o.y ?? o.yPos) || 0, w = Number(o.width) || 100, h = Number(o.height) || 60
+    const x = Number(o.x ?? o.xPos) || 0
+    const y = Number(o.y ?? o.yPos) || 0
+    const w = Number(o.width) || 100
+    const h = Number(o.height) || 60
     const far = o.rotate?.rotationAngle || o.rotationAngle || o.rotation ? (Math.hypot(w, h) - Math.min(w, h)) / 2 : 0
     return [String(o.id), { x0: x - far, y0: y - far, x1: x + w + far, y1: y + h + far }]
   }))
   const kept = new Set([...boxes].filter(([, b]) => meets(b)).map(([id]) => id))
   const ends = (node, line) => [String(line.parentId ?? node.options.id), String(line.childId)]
-  for (const node of nodes) for (const line of node.relationships?.associations || []) {
-    const [a, b] = ends(node, line).map((id) => boxes.get(id))
-    if (a && b && meets({ x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) })) ends(node, line).forEach((id) => kept.add(id))
-  }
+  nodes.forEach(node => {
+    const lines = node.relationships?.associations || []
+    lines.forEach(line => {
+      const ids = ends(node, line)
+      const a = boxes.get(ids[0])
+      const b = boxes.get(ids[1])
+      if (a && b && meets({
+        x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0),
+        x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1),
+      })) ids.forEach(id => kept.add(id))
+    })
+  })
   if (kept.size === nodes.length) return slate
   return { ...slate, nodes: nodes.filter((node) => kept.has(String(node.options?.id))).map((node) => {
-    const lines = node.relationships?.associations || [], both = lines.filter((line) => ends(node, line).every((id) => kept.has(id)))
+    const lines = node.relationships?.associations || []
+    const both = lines.filter((line) => ends(node, line).every((id) => kept.has(id)))
     return both.length === lines.length ? node : { ...node, relationships: { ...node.relationships, associations: both } }
   }) }
 }

@@ -5,30 +5,33 @@ import { afterTheBoard } from '../../api/client/after-the-board.mjs'
 import { VIEW_EVENT, address3d, asks3d, typing, viewKey } from '../../api/common/solids/view.mjs'
 
 /** @returns {Promise<void>} once the switch is wanted */
-export function solidWanted(win = window, after = afterTheBoard) {
+export default function solidWanted(win = window, after = afterTheBoard) {
   if (asks3d(win.location.search)) return Promise.resolve()
   return new Promise((resolve) => {
-    let over = false, stop = null
+    let over = false
+    let stop = null
+    const listeners = []
+    const listen = (type, fn) => {
+      win.addEventListener(type, fn)
+      listeners.push(() => win.removeEventListener(type, fn))
+    }
     const come = (asked) => {
       if (over) return
       over = true
       stop?.()
-      win.removeEventListener(VIEW_EVENT, view)
-      win.removeEventListener('keydown', key)
+      listeners.forEach(remove => remove())
       if (asked) win.history.replaceState(win.history.state, '', address3d(win.location.href, true))
       resolve()
     }
     // React can leave this page before its lazy import resolves. A shortcut on
     // the next page belongs to that page and must leave its URL alone.
     const onCanvas = () => /^\/canvas\/./.test(win.location.pathname)
-    const view = (event) => { if (event.detail !== '2d' && onCanvas()) come(true) }
-    const key = (event) => {
+    listen(VIEW_EVENT, event => { if (event.detail !== '2d' && onCanvas()) come(true) })
+    listen('keydown', event => {
       if (viewKey(event) !== '3d' || event.defaultPrevented || typing(event.target) || !onCanvas()) return
       event.preventDefault()
       come(true)
-    }
-    win.addEventListener(VIEW_EVENT, view)
-    win.addEventListener('keydown', key)
+    })
     stop = after(win, () => come(false))
   })
 }
