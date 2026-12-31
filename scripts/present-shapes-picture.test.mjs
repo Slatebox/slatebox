@@ -63,4 +63,46 @@ test('a line a step hides leaves nothing behind on the flat step', { skip, timeo
   } finally { await tab.context().close() }
 })
 
+test('flat on a phone, the camera goes along a drawing too wide to be read, without the words it would cut, and comes back to them', { skip, timeout: 60000 }, async () => {
+  const tab = await harness.page(SCREENS.phone), name = 'forty-seven-minutes', step = talks[name].deck.steps.findIndex(({ id }) => id === 'stack'), words = talks[name].deck.steps[step].own[0]
+  // the last thing of the drawing, at its right end, and the step's words: where they are on the screen, and how strong
+  const now = () => tab.evaluate((id) => {
+    const at = (key) => { const el = document.querySelector(`.sbp-canvas g[data-node-id="${key}"]`), { left, right } = el.getBoundingClientRect(); return { left, right, seen: Number(getComputedStyle(el).opacity) } }
+    const cards = [...document.querySelectorAll('.sbp-canvas g[data-node-id]')].filter((el) => Number(getComputedStyle(el).opacity) > 0.9).map((el) => el.getBoundingClientRect().right)
+    return { words: at(id), end: Math.max(...cards) }
+  }, words)
+  try {
+    await tab.evaluate((n) => window.play(n, { lift: false }), name)
+    await tab.evaluate((k) => window.player.goTo(k, { instant: true }), step)
+    await rest(tab)
+    const first = await now()
+    assert.ok(first.words.left >= 0 && first.words.right <= 390 && first.words.seen === 1, `the words are read first: ${JSON.stringify(first)}`)
+    assert.ok(first.end > 400, 'the drawing goes on past the edge')
+    await tab.waitForTimeout(4100)
+    const far = await now()
+    assert.ok(far.end <= 391, `its other end is on the screen: ${far.end}`)
+    assert.equal(far.words.seen, 0, 'no words cut by the edge')
+    await tab.waitForTimeout(3600)
+    const back = await now()
+    assert.ok(Math.abs(back.words.left - first.words.left) < 1 && back.words.seen === 1, `back at the words: ${JSON.stringify(back)}`)
+    // on to another step while the camera is on its way: it does not come back to this one
+    await tab.evaluate((k) => window.player.goTo(k, { instant: true }), step)
+    await tab.waitForTimeout(2600)
+    await tab.evaluate((k) => window.player.goTo(k, { instant: true }), step - 1)
+    await rest(tab)
+    const other = await tab.evaluate(() => window.player.index()), before = await tab.screenshot()
+    await tab.waitForTimeout(3500)
+    assert.equal(other, step - 1)
+    assert.ok((await compare(tab, before, await tab.screenshot())).same > 0.999, 'the next step stands still')
+    // with reduced motion it stands there whole
+    await tab.evaluate((n) => window.play(n, { lift: false, reduced: true }), name)
+    await tab.evaluate((k) => window.player.goTo(k, { instant: true }), step)
+    await rest(tab)
+    const still = await now()
+    assert.ok(still.end <= 391 && still.words.seen === 1, `whole, with its words: ${JSON.stringify(still)}`)
+    await tab.waitForTimeout(3000)
+    assert.deepEqual(await now(), still)
+  } finally { await tab.context().close() }
+})
+
 test('no page failed on the way', { skip }, () => { if (!software()) assert.deepEqual(harness.errors, []) })

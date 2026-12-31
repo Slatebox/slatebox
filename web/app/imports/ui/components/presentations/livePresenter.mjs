@@ -276,6 +276,10 @@ function ensureStyles(doc) {
 const easeIn = (t) => t * t
 const easeOut = (t) => 1 - Math.pow(1 - t, 3)
 const linear = (t) => t
+const easeBoth = (t) => (1 - Math.cos(Math.PI * t)) / 2
+// Along a wide drawing on a phone (glide), in ms: a screen's width of it, at least and at most, the pause to read before and to look after; back: the way
+// back's part of the time; margin: how far it goes, in screens, before the edge comes to the words.
+const GLIDE = Object.freeze({ margin: 0.06, screen: 4200, least: 1800, most: 9000, read: 2000, look: 1300, back: 0.6 })
 /** Sound may fail; a talk may not. What it throws is dropped, and a length no move can have is the usual one. */
 const unfailing = (sound) => sound && {
   timeFor(kind, usual, more) { try { const ms = sound.timeFor(kind, usual, more); return ms > 0 && ms < 9999 ? ms : usual } catch { return usual } },
@@ -474,8 +478,17 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   const lifts = lift && !learning ? deck.steps.map(liftedStep) : []
   let failed = ''
   const stays = new Set()
+  // The shape the picture is made for, when it is made for one (the option shape, or setShape): { narrow }, tall or square. How its steps in 3D are framed: sceneFrame.mjs.
+  let shape = made
   /** The step as it plays here: one laid out for a phone in 3D has its words over its drawing while it is flat (flatOnPhone). */
-  const played = (index) => (learning || !isTall(size()) || (lifts[index] && !failed && !stays.has(index)) ? deck.steps[index] : flatOnPhone(deck.steps[index], notes.boxes))
+  const flats = new Map()
+  let gliding = null // (glide)
+  const played = (index) => {
+    if (learning || !isTall(size()) || (lifts[index] && !failed && !stays.has(index))) return deck.steps[index]
+    const still = Boolean(calm || timed || shape), key = `${index} ${size().w} ${still}`
+    if (!flats.has(key)) flats.set(key, flatOnPhone(deck.steps[index], notes.boxes, { width: size().w, still }))
+    return flats.get(key)
+  }
   // On a phone a step's words stand where the deck puts them for one; on any other screen, where the slate has them.
   const homes = new Map()
   const cleared = new Map() // (framedStep)
@@ -513,8 +526,6 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   let over = [], under = []
   // What of the page's lies over the stage, as rectangles on it (setCovers): { all: [rect], steps: [a step's own words, by step] }.
   let covers = null
-  // The shape the picture is made for, when it is made for one (the option shape, or setShape): { narrow }, tall or square. How its steps in 3D are framed: sceneFrame.mjs.
-  let shape = made
   let framedBefore = null // they changed during a flight: what the camera flies to (uncover, once it lands)
   // Learn mode: the course bar's height along the top (the camera keeps below it).
   let top = 0
@@ -686,6 +697,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   async function goTo(index, { instant = false, beat = 'rest' } = {}) {
     if (!deck.steps[index]) return
     clearTimeout(riseTimer)
+    gliding?.abort()
     if (stays.size) { stays.clear(); placeNotes() }
     if (solid && !failed && !instant && current >= 0 && (solid.up() || solid.ready(index))) { await through(index); return }
     solid?.clear()
@@ -739,6 +751,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
       else speak(index)
       onStep?.({ index, step, ...said(), flying: false })
       if (lift) void readySolid(index)
+      void glide(index)
       return
     }
     // With the composited camera the step's dims change once the camera lands: every note fading its opacity is a style
@@ -783,6 +796,27 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
     else speak(index)
     onStep?.({ index, step, ...said(), flying: false })
     if (lift) void readySolid(index, { rest: (own.size ? REVEAL_SPREAD_MS : 0) + FADE_MS + LIFT_REST_MS })
+    void glide(index)
+  }
+
+  // A drawing too wide to be read whole on a phone held upright (flatOnPhone `across`): once its words have been read the camera
+  // goes along it, slowly, to its other end, and comes back to the words. They go before the edge would cut them, and are there
+  // again when it is back. Any move of the presentation ends it where it is.
+  async function glide(index) {
+    gliding?.abort()
+    const far = learner || steady || gone || flying || current !== index || solid?.up() ? 0 : played(index)?.phone?.across
+    if (!far) return
+    const { signal } = gliding = new AbortController()
+    const start = targetFor(index), end = { ...start, bbox: { ...start.bbox, x: start.bbox.x + far } }, ms = Math.max(GLIDE.least, Math.min(GLIDE.most, (GLIDE.screen * far) / start.bbox.width))
+    try {
+      for (const [target, pause, duration] of [[end, GLIDE.read, ms], [start, GLIDE.look, ms * GLIDE.back]]) {
+        await new Promise((done) => { const timer = setTimeout(done, pause); signal.addEventListener('abort', () => { clearTimeout(timer); done() }, { once: true }) })
+        if (signal.aborted) return
+        if (target === end && far > start.bbox.width * GLIDE.margin) for (const id of Object.keys(played(index).phone.place)) { const el = nodeEl(id); if (el) { el.style.transitionDelay = '0ms'; setOpacity(el, id, 0) } }
+        await camera.flyTo(target, { arc: 'direct', duration, ease: easeBoth, signal })
+        if (target === start && !signal.aborted) paint(index)
+      }
+    } catch (error) { if (error?.name !== 'AbortError') throw error }
   }
 
   /** Whether a beat flies its own way (a stop of a course with camera journeys): else the step's plain flight. */
@@ -909,6 +943,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   /** Into, across or out of 3D, in one move. quiet: the step is on screen already, so nobody is told it changed. jump: there at once. */
   async function through(index, { quiet = false, jump = false } = {}) {
     clearTimeout(riseTimer)
+    gliding?.abort()
     const step = deck.steps[index]
     const from = current
     if (!quiet) { arriving = true; onStep?.({ index, step, flying: true }) }
@@ -926,6 +961,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
     if (arriving) { arriving = false; onStep?.({ index, step, flying: false }) }
     told()
     void readySolid(index)
+    void glide(index)
   }
   /** Each step's lift, changed while the talk plays: the step on screen rises or settles where it is. */
   function setLifts(list) {
@@ -1000,7 +1036,9 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
     if (steady) { steady.refit(); return }
     if (current < 0 || learner?.paused()) return
     if (!learner) paint(current, { hideOwn: flying > 0 })
-    Promise.resolve(camera.flyTo(learner ? learner.targetFor(current, beatAt) : targetFor(current), { arc: 'cut' })).then(rest, () => {})
+    gliding?.abort()
+    const index = current
+    Promise.resolve(camera.flyTo(learner ? learner.targetFor(current, beatAt) : targetFor(current), { arc: 'cut' })).then(() => { rest(); void glide(index) }, () => {})
   }
 
   /** The notes and the camera where this screen has the step now, when how it plays has changed under it (only a phone's own places do). */
@@ -1050,6 +1088,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
     if (!box || !(box.width > 0) || !(box.height > 0)) return
     // away from the step: a flight still on its way there ends here, it does not land (goTo)
     flight?.abort()
+    gliding?.abort()
     await camera.flyTo({ bbox: { x: box.x, y: box.y, width: box.width, height: box.height }, fill: 1, roll: 0 }, { arc: 'cut' })
   }
 
@@ -1058,6 +1097,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
     clearTimeout(riseTimer)
     solid?.destroy()
     flight?.abort()
+    gliding?.abort()
     try { gpu?.destroy() } catch { /* gone */ }
     stopCentring?.()
     sizeWatch?.disconnect()

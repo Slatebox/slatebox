@@ -17,6 +17,7 @@ import { captionIds, roomBeside, slateParts } from '../web/app/imports/ui/compon
 import { liftPlan } from '../web/app/imports/ui/components/presentations/liftPlan.mjs'
 import { cameraDeck } from '../web/app/imports/ui/components/presentations/presentationBake.mjs'
 import { flatOnPhone, placesOn, settledView, stepForScreen } from '../web/app/imports/ui/components/presentations/presentationCamera.mjs'
+import { noteWords, slateNoteBoxes } from '../web/app/imports/ui/components/presentations/presentationDim.mjs'
 import { normalizeDirection } from '../web/app/imports/ui/components/presentations/presentationCompose.mjs'
 import { playerSlateCopy, sanitizeBakedDeck } from '../web/app/server/methods/presentationDeck.mjs'
 import { storedSlateLayout } from '../web/app/server/methods/presentationLayout.mjs'
@@ -394,17 +395,27 @@ test('on a phone the words of a step stand over the drawing, whole on the screen
   }
 })
 
-test('a step laid out for 3D and played flat on a phone has its drawing on the screen, under its words', () => {
+test('a step laid out for 3D and played flat on a phone has its drawing on the screen, under its words: all of it at once, or as the camera goes along it, in letters one can read', () => {
   let moved = 0
-  const phone = { w: 390, h: 844 }
+  const letters = [], phone = { w: 390, h: 844 }, sizes = [{ w: 360, h: 740 }, phone, { w: 820, h: 1180 }], BAR = 118
   for (const [slug, { slate, deck }] of TALKS) {
-    const boxes = new Map([...slateParts(slate).nodes].map(([id, o]) => [id, { x: o.xPos, y: o.yPos, width: o.width, height: o.height }]))
+    const { boxes } = slateNoteBoxes(slate.nodes)
     for (const step of deck.steps) {
       const tag = `${slug} ${step.id}`, flat = flatOnPhone(step, boxes), { box } = stepForScreen(flat, phone)
       if (!step.lift) { assert.equal(flat, step, `${tag}: laid out flat, left as it is`); continue }
       const drawn = step.nodeIds.filter((id) => !step.own.includes(id)).map((id) => boxes.get(id))
       const middle = drawn.filter((b) => b.x + b.width / 2 >= box.x && b.x + b.width / 2 <= box.x + box.width && b.y + b.height / 2 >= box.y && b.y + b.height / 2 <= box.y + box.height)
       assert.ok(middle.length * 2 > drawn.length, `${tag}: ${middle.length} of ${drawn.length} on the screen`)
+      // what the step is about is whole between the sides of the screen (a drawing too wide for its letters: by the time the camera has gone along it), and between its top and the player's bar
+      for (const size of sizes) for (const still of [false, true]) {
+        const flat = flatOnPhone(step, boxes, { width: size.w, still }), far = flat.phone.across || 0
+        assert.ok(!still || !far, `${tag}: with reduced motion nothing moves`)
+        const { bounds: v } = settledView(stepForScreen(flat, size), { aspect: size.w / size.h, height: size.h, inset: BAR }), foot = v.y + v.height * (1 - BAR / size.h)
+        const cut = step.nodeIds.filter((id) => !step.own.includes(id) && !step.hide.includes(id)).filter((id) => { const b = boxes.get(id), slack = Math.max(b.width, b.height, v.width / 3) * 0.03 + 0.1; return b.x < v.x - slack || b.x + b.width > v.x + v.width + far + slack || b.y < v.y - slack || b.y + b.height > foot + slack })
+        assert.deepEqual(cut, [], `${tag}: cut off at ${size.w} x ${size.h}`)
+        // the drawing's own words: 9 px, a little under it where the step's words are as wide as the screen already or the drawing is a tall one
+        if (far && size.w >= 390) letters.push(Math.min(...[...noteWords(boxes)].filter(([id]) => !step.own.includes(id) && !step.hide.includes(id) && (step.lit === 'all' || step.lit.includes(id)) && drawn.some((d) => { const b = boxes.get(id); return b.x + b.width / 2 >= d.x && b.x + b.width / 2 <= d.x + d.width && b.y + b.height / 2 >= d.y && b.y + b.height / 2 <= d.y + d.height })).map(([, { font }]) => (font * size.w) / v.width)))
+      }
       if (flat === step) continue
       moved += 1
       const places = placesOn({ steps: [flat] }, phone)
@@ -416,6 +427,7 @@ test('a step laid out for 3D and played flat on a phone has its drawing on the s
       assert.deepEqual(stepForScreen(flat, { w: 1440, h: 810 }).box, step.box, `${tag}: a wide screen has it as it was`)
     }
   }
-  // (most steps are laid out so that a phone has their drawing under their words as they are: only these few are moved)
+  // (the others have all of their drawing under their words as they are)
   assert.ok(moved > 5, `${moved} steps`)
+  assert.ok(letters.length > 10 && Math.min(...letters) >= 8, `the smallest letters of a wide drawing: ${Math.min(...letters).toFixed(1)} px`)
 })

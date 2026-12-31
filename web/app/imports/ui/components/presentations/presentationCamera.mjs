@@ -295,29 +295,38 @@ export function stepForScreen(written, screen = {}, { boxes = null } = {}) {
 }
 
 // The words' margins at the sides, their distance from the drawing under them, the room over and under both, and how much
-// wider than the words the drawing may be before it runs off the sides: past that nobody could read them. (Parts of the frame's width; kit.mjs PHONE.)
-const OVER = Object.freeze({ side: 0.07, gap: 0.09, rim: 0.05, most: 2.4 })
+// wider than the words the frame may be: past that nobody could read them. (Parts of the frame's width; kit.mjs PHONE.) letters: the
+// smallest the drawing's own words may be on the screen, in CSS px.
+const OVER = Object.freeze({ side: 0.07, gap: 0.09, rim: 0.05, most: 2.4, letters: 9 })
 /**
  * A step a deck laid out for a phone in 3D has its words alone in its phone frame: the camera finds the drawing under them.
  * Played flat (turned to 2D by hand, or where 3D does not run) that frame is a title on an empty screen. Then its words go
- * over the drawing, and the frame holds both. A step whose phone frame has its drawing already is as it was written.
- * boxes: each note's box on the slate, by id.
+ * over the drawing, and the frame holds both, nothing cut off. A drawing too wide for that, whose letters or whose step's words
+ * nobody could read then, is framed from its left end as near as they need, and `phone.across` is how far the camera goes along
+ * it to its right end (livePresenter glide). A step whose phone frame has all of its drawing already, or that was laid out
+ * flat, is as it was written.
+ * boxes: each note's box on the slate, by id. width: the screen's. still: nothing moves here (reduced motion, a video): the whole drawing.
  */
-export function flatOnPhone(step, boxes) {
+export function flatOnPhone(step, boxes, { width: screen = 390, still = false } = {}) {
   const { box, place } = step?.phone || {}
   if (!place || !validBox(box) || typeof boxes?.get !== 'function') return step
   const away = new Set([...(step.hide || []), ...(step.own || []), ...Object.keys(place)].map(String))
   const drawn = [step.nodeIds ?? []].flat().map(String).filter((id) => !away.has(id)).map((id) => boxes.get(id)).filter(validBox)
   const spoken = Object.entries(place).flatMap(([id, at]) => { const b = boxes.get(id); return validBox(b) ? [{ ...b, x: at.x, y: at.y }] : [] })
-  const seen = (b) => { const [x, y] = [b.x + b.width / 2, b.y + b.height / 2]; return x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height }
-  if (!drawn.length || !spoken.length || drawn.filter(seen).length * 2 > drawn.length) return step
+  // (a thirtieth of a note over the edge is no cut anyone sees)
+  const within = (at, size, from, length) => Math.max(from - at, at + size - from - length) <= size * 0.03, whole = (b) => within(b.x, b.width, box.x, box.width) && within(b.y, b.height, box.y, box.height)
+  if (!step.lift || !drawn.length || !spoken.length || drawn.every(whole)) return step
   const see = unionOf(drawn), words = unionOf(spoken), least = words.width / (1 - 2 * OVER.side)
-  const width = Math.max(least, Math.min(see.width / (1 - 2 * OVER.rim), least * OVER.most)), rim = width * OVER.rim, gap = width * OVER.gap
-  const x = see.x + see.width / 2 - width / 2, y = see.y - gap - words.height - rim
+  const lit = Array.isArray(step.lit) ? new Set(step.lit.map(String)) : null, holds = (b) => validBox(b) && b.x + b.width / 2 >= see.x && b.x + b.width / 2 <= see.x + see.width && b.y + b.height / 2 >= see.y && b.y + b.height / 2 <= see.y + see.height
+  const smallest = Math.min(...[...(noteWords(boxes) || [])].filter(([id]) => !away.has(id) && (!lit || lit.has(id)) && holds(boxes.get(id))).map(([, { font }]) => font))
+  // (more than half of its parts are on the screen before it moves)
+  const middles = drawn.map((b) => b.x + b.width / 2 - see.x).sort((a, b) => a - b), most = middles[Math.floor(middles.length / 2)] / (1 - OVER.rim) + 1
+  const all = see.width / (1 - 2 * OVER.rim), width = Math.max(least, still ? all : Math.min(all, least * OVER.most, Math.max(most, (smallest * screen) / OVER.letters))), rim = width * OVER.rim, gap = width * OVER.gap
+  const more = see.width + rim * 2 - width, across = more > width * 0.02 ? more : 0, x = across ? see.x - rim : see.x + see.width / 2 - width / 2, y = see.y - gap - words.height - rim
   const [right, down] = [x + width * OVER.side - words.x, y + rim - words.y]
   return {
     ...step, phone: {
-      ...step.phone, fill: 1, box: { x, y, width, height: rim * 2 + words.height + gap + see.height },
+      ...step.phone, fill: 1, box: { x, y, width, height: rim * 2 + words.height + gap + see.height }, ...(across && { across }),
       place: Object.fromEntries(Object.entries(place).map(([id, at]) => [id, { x: at.x + right, y: at.y + down }])),
     },
   }
@@ -357,12 +366,13 @@ export function litOnScreen(step, screen = {}, boxes = null, { inset = 0, over =
   const target = stepTarget(stepForScreen(step, screen, { boxes }), { inset, over, foot })
   const cam = cameraFor(target.bbox, screen, target)
   const turn = ((cam.roll || 0) * Math.PI) / 180
+  const across = (step.phone?.across || 0) * cam.scale // what the camera comes to on its way along a wide drawing is on the screen too (flatOnPhone)
   const onScreen = (x, y) => {
     const dx = (x - cam.cx) * cam.scale
     const dy = (y - cam.cy) * cam.scale
     const sx = dx * Math.cos(turn) - dy * Math.sin(turn) + screen.w / 2
     const sy = dx * Math.sin(turn) + dy * Math.cos(turn) + screen.h / 2 + (cam.dy || 0)
-    return sx >= -1 && sx <= screen.w + 1 && sy >= target.top - 1 && sy <= screen.h - target.bottom + 1
+    return sx >= -1 && sx <= screen.w + 1 + across && sy >= target.top - 1 && sy <= screen.h - target.bottom + 1
   }
   const read = new Set((spoken ?? []).map(String))
   const whole = (id) => {
@@ -375,7 +385,7 @@ export function litOnScreen(step, screen = {}, boxes = null, { inset = 0, over =
   const shows = (id) => whole(id) || (own.has(String(id)) && pictures.has(String(id)) && shareOn(boxes.get(String(id)), onScreen) >= PICTURE_SHOWS)
   // an overview (lit: 'all') with a written phone frame (a cover's title group) lights what that frame holds: the rest
   // of the slate the screen shows around it is dimmed, so the title stands out instead of a speck of the whole board
-  const framed = every && step.phone && validBox(step.phone.box) ? step.phone.box : null
+  const framed = every && step.phone && validBox(step.phone.box) ? { ...step.phone.box, width: step.phone.box.width + (step.phone.across || 0) } : null
   const slack = framed ? 0.01 * Math.max(framed.width, framed.height) : 0
   const kept = lit.filter(shows).filter((id) => !framed || read.has(String(id)) || !validBox(boxes.get(String(id))) || inside(framed, boxes.get(String(id)), slack))
   // every note the phone cuts, so a cut label in a lit row is not lit with it (presentationDim litWithGround `off`)
