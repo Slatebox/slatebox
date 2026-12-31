@@ -1,6 +1,7 @@
 {
  "motion": {
   "controller": [
+   "byHand",
    "destroy",
    "goTo",
    "index",
@@ -201,6 +202,7 @@
  },
  "reduced": {
   "controller": [
+   "byHand",
    "destroy",
    "goTo",
    "index",
