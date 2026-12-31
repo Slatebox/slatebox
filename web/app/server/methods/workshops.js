@@ -157,7 +157,7 @@ async function chatTurn(input, map, forUser = null, previewed = null, files = nu
             if (!reply?.trim() || reply.length > 1200) throw new Error()
           } else {
             if (toolCall.name !== tool.name) throw new Error()
-            prepare(toolCall.arguments, workshop, selection)
+            prepare(toolCall.arguments, workshop, selection, message)
           }
           return null
         } catch (error) {
@@ -178,7 +178,7 @@ async function chatTurn(input, map, forUser = null, previewed = null, files = nu
     }
     await currentBoard()
     if (turn.toolCall) {
-      const made = prepare(turn.toolCall.arguments, workshop, selection)
+      const made = prepare(turn.toolCall.arguments, workshop, selection, message)
       // asked for what only they know, and proposed nothing: nothing was made
       if (!made.workshop && readOwnFacts(turn.toolCall.arguments).own.kind === 'missing') markNothingMade({ asks: true })
       return { ...made, revision }

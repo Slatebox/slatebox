@@ -24,7 +24,26 @@ export function moveAnywayProposal(board, cardId, laneId) {
   }
 }
 
-/** What the chat says of a move it can make only anyway: the rule it breaks, and the question. */
-export function moveAnywaySentence(card, lane, sentence) {
+// The same in the four other languages: the line, and the two rules a board has most (one column at a time, a full column).
+// Another rule's sentence is only known in English, so it is left out there.
+const LINES = {
+  de: { quoted: name => '„' + name + '“', line: (card, lane, rule) => `${card} kann nach den Regeln dieses Boards nicht nach ${lane}.${rule} Trotzdem verschieben?`,
+    step: (card, from, next) => `Karten gehen immer nur eine Spalte weiter. ${card} steht in ${from}, also kommt zuerst ${next}.`, full: (lane, max, held) => `${lane} fasst ${max} Karten, darin sind ${held}.` },
+  es: { quoted: name => '«' + name + '»', line: (card, lane, rule) => `${card} no puede ir a ${lane} según las reglas de este tablero.${rule} ¿Moverla de todos modos?`,
+    step: (card, from, next) => `Las tarjetas avanzan de columna en columna. ${card} está en ${from}, así que primero va ${next}.`, full: (lane, max, held) => `En ${lane} caben ${max} tarjetas y ya hay ${held}.` },
+  fr: { quoted: name => '« ' + name + ' »', line: (card, lane, rule) => `${card} ne peut pas aller dans ${lane} selon les règles de ce tableau.${rule} La déplacer quand même ?`,
+    step: (card, from, next) => `Les cartes avancent d’une colonne à la fois. ${card} est dans ${from}, donc ${next} vient d’abord.`, full: (lane, max, held) => `${lane} contient au plus ${max} cartes et en a déjà ${held}.` },
+  pt: { quoted: name => '“' + name + '”', line: (card, lane, rule) => `${card} não pode ir para ${lane} pelas regras deste quadro.${rule} Mover mesmo assim?`,
+    step: (card, from, next) => `Os cartões avançam uma coluna de cada vez. ${card} está em ${from}, então ${next} vem primeiro.`, full: (lane, max, held) => `Em ${lane} cabem ${max} cartões e já há ${held}.` },
+}
+const STEP = /^Cards move one column at a time\. (.+) is in (.+), so (.+) comes first\.$/, FULL = /^(.+) holds (\d+)\. It has (\d+)\.$/
+
+/** What the chat says of a move it can make only anyway: the rule it breaks, and the question, in `language` where it is one of ours. */
+export function moveAnywaySentence(card, lane, sentence, language = 'en') {
+  const own = LINES[language]
+  if (own) {
+    const step = STEP.exec(sentence), full = FULL.exec(sentence), rule = step ? own.step(...step.slice(1).map(own.quoted)) : full ? own.full(own.quoted(full[1]), full[2], full[3]) : ''
+    return own.line(own.quoted(card), own.quoted(lane), rule && ' ' + rule)
+  }
   return said(card) + ' can’t move to ' + said(lane) + ' by this board’s rules. ' + sentence + ' Move it anyway?'
 }

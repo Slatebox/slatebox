@@ -1,5 +1,7 @@
 import { catalogEntry } from 'slateboxjs/catalog'
 import { ruleSentence } from 'slateboxjs/workshops/behaviour'
+import languageOf from '../../imports/api/common/tongue.mjs'
+import { moveAnywaySentence } from '../../imports/api/common/move-anyway.mjs'
 import { laneEditFormats, proposeLaneReply } from '../../imports/api/common/lane-conversation.mjs'
 import { gridEditFormats } from '../../imports/api/common/grid-chat.mjs'
 import { reshapeBoard, withoutDeadKeep } from '../../imports/api/common/board-reshape.mjs'
@@ -126,7 +128,8 @@ function recommendOf(input) {
   return catalogEntry(named.component) ? { component: named.component, why: named.why.trim() } : null
 }
 
-export function prepareLaneReply(input, workshop, selection) {
+// message: what the person wrote, whose language the board's own line about a refused move is said in
+export function prepareLaneReply(input, workshop, selection, message = '') {
   const recommend = recommendOf(input)
   const commands = input?.elsewhere === true && !input.commands?.length ? undefined : input?.commands
   if (typeof input?.reply !== 'string' || !input.reply.trim() || input.reply.length > 1200 ||
@@ -153,7 +156,8 @@ export function prepareLaneReply(input, workshop, selection) {
   // A move the rules refuse, offered as "Move anyway": said in the board's words, alone (move-anyway.mjs).
   if (override) {
     if (commands.length > 1) throw Error(override.reply)
-    return { reply: override.reply, workshop: next, override: override.override, ...(recommend && { recommend }) }
+    const { card, lane, sentence } = override.override
+    return { reply: moveAnywaySentence(card, lane, sentence, languageOf([card, lane].reduce((words, name) => words.replaceAll(name, ' '), message))), workshop: next, override: override.override, ...(recommend && { recommend }) }
   }
   return { reply: input.reply.trim(), workshop: next, ...(action && { action }), ...(recommend && { recommend }) }
 }

@@ -7,9 +7,11 @@ import 'slateboxjs/workshops/behaviour'
 import { catalogPreset } from 'slateboxjs/catalog'
 import { validateWorkshop } from 'slateboxjs/workshops/model'
 import * as laneChat from '../web/app/server/methods/lane-chat.mjs'
+import { moveAnywaySentence } from '../web/app/imports/api/common/move-anyway.mjs'
 
-const boardForAgent = (board) => laneChat.boardForAgent(board)
+const { prepareLaneReply } = laneChat, boardForAgent = (board) => laneChat.boardForAgent(board)
 const ruled = () => { const board = catalogPreset('team-board'); board.cards = [{ id: 'hedge', label: 'cut the hedge', laneId: 'todo' }, { id: 'tulips', label: 'plant tulips', laneId: 'todo' }]; return validateWorkshop(board) }
+const said = (board, message, to = 'Done') => prepareLaneReply({ reply: 'Moved it.', commands: [`Move ${board.cards[0].label} to ${to}`] }, board, null, message)
 
 test('the agent is given the rules in sentences, never as data', () => {
   const seen = boardForAgent(ruled()), text = JSON.stringify(seen)
@@ -19,4 +21,22 @@ test('the agent is given the rules in sentences, never as data', () => {
   const plain = { version: 1, title: 'Plain', lanes: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }], cards: [] }
   assert.equal(boardForAgent(plain), plain, 'a board without rules is sent as it always was')
   assert.match(readFileSync(new URL('../web/app/server/methods/workshops.js', import.meta.url), 'utf8'), /map \? workshop : boardForAgent\(workshop\)/)
+})
+
+test('a move the rules refuse is asked about in the language of the request', () => {
+  const board = ruled(), english = said(board, 'Move the first card to the last column').reply
+  assert.equal(english, '“cut the hedge” can’t move to “Done” by this board’s rules. Cards move one column at a time. cut the hedge is in To do, so Doing comes first. Move it anyway?')
+  const asked = { 'Verschiebe die erste Karte in die letzte Spalte': /^„cut the hedge“ kann nach den Regeln dieses Boards nicht nach „Done“\. Karten gehen immer nur eine Spalte weiter\. .*„Doing“\. Trotzdem verschieben\?$/,
+    'Mueve la primera tarjeta a la última columna': /^«cut the hedge» no puede ir a «Done».*«Doing»\. ¿Moverla de todos modos\?$/, 'Déplace la première carte dans la dernière colonne': /^« cut the hedge » ne peut pas aller dans « Done ».*quand même \?$/,
+    'Mova o primeiro cartão para a última coluna': /^“cut the hedge” não pode ir para “Done”.*Mover mesmo assim\?$/ }
+  for (const [message, expected] of Object.entries(asked)) {
+    const answer = said(board, message)
+    assert.match(answer.reply, expected, message)
+    assert.equal(answer.override.sentence, 'Cards move one column at a time. cut the hedge is in To do, so Doing comes first.', 'what the page shows and saves is as before')
+  }
+  const named = ruled(); named.cards[0].label = 'Review the plan for the team'
+  assert.match(said(named, 'Mueve Review the plan for the team a Done').reply, /¿Moverla de todos modos\?$/, 'the names in the request do not decide its language')
+  assert.match(said(board, 'Sposta la prima scheda nell’ultima colonna').reply, /Move it anyway\?$/, 'a language that is not one of ours: English, never a neighbor’s')
+  assert.match(moveAnywaySentence('A', 'Doing', 'Doing holds 3. It has 3.', 'de'), /„Doing“ fasst 3 Karten, darin sind 3\./)
+  assert.equal(moveAnywaySentence('A', 'Done', 'Done needs an owner. A has none.', 'es'), '«A» no puede ir a «Done» según las reglas de este tablero. ¿Moverla de todos modos?', 'no English sentence in a Spanish line')
 })
