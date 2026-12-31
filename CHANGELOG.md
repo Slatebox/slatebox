@@ -197,7 +197,7 @@ Links to /new with a prompt fill in your request and wait for you to send it.
 ### Highlights
 
 In Growth, compare tagged campaigns by signups, hands-on edits, live collaboration
-or new Pro subscriptions. Switch to Facebook to see how individual posts did. Open
+or new Slatebox Pro subscriptions. Switch to Facebook to see how individual posts did. Open
 a campaign to see how many of its signup accounts edited or shared a slate, including
 work they did as guests. This report uses existing Slatebox Cloud counts.
 
