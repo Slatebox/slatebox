@@ -191,12 +191,12 @@ export async function presentationSteps({ shareId, slateJSON, call }) {
   }))
 }
 
-/** The strip a step's words stand on above its picture (export-words.mjs), as a PNG. */
+/** The strip a step's words stand on above its picture, or a page they go on on (export-words.mjs), as a PNG. */
 async function wordsPng({ lines, size, leading, top, width, height, paper, ink: color, rule }) {
   const canvas = document.createElement('canvas'), ink = canvas.getContext('2d')
   Object.assign(canvas, { width: width * 1.5, height: height * 1.5 })
   ink.scale(1.5, 1.5)
-  for (const [fillStyle, y] of [[paper, 0], [rule, height - 2]]) { ink.fillStyle = fillStyle; ink.fillRect(0, y, width, height - y) }
+  for (const [fillStyle, y] of [[paper, 0], ...(rule ? [[rule, height - 2]] : [])]) { ink.fillStyle = fillStyle; ink.fillRect(0, y, width, height - y) }
   Object.assign(ink, { fillStyle: color, font: `500 ${size}px Roboto, "Helvetica Neue", Arial, sans-serif`, textAlign: 'center', textBaseline: 'middle' })
   lines.forEach((line, i) => ink.fillText(line, width / 2, top + (i + 0.5) * size * leading, width))
   const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'))
@@ -218,7 +218,7 @@ const linesOf = (engine) => (engine?.nodes?.allNodes ?? []).flatMap((node) => (n
 const shownNotes = (all, ...gone) => all.filter(({ id }) => !gone.some((ids) => ids.has(id))).map(({ options = {} }) => ({ ...notePos(options), text: options.text, w: options.width, h: options.height, fontSize: options.fontSize }))
 
 // Each step's page: its frame, drawn by the engine, with the step's words beside it. light: one still large may be a JPEG
-// (smallPictures.mjs), for a file that takes both kinds. words: the file's (pageWords.mjs fileWords), for a PDF: there a step's own words stand on a strip above its picture.
+// (smallPictures.mjs), for a file that takes both kinds. words: the file's (pageWords.mjs fileWords), for a PDF: there a step's own words stand on a strip above its picture, and what does not fit there on pages of its own behind it.
 async function deckPictures(engine, steps, onPage, { light = true, wait = null, words = null, most = Infinity } = {}) {
   if (!steps.length) throw new Error('This slate has no presentation yet. Press Present to make one.')
   const late = await lettersIn(engine, null, { wait })
@@ -231,13 +231,13 @@ async function deckPictures(engine, steps, onPage, { light = true, wait = null, 
     // (in 3D a note's words lean with it, or stand behind another: there they are always said)
     worded: Boolean(words), textsOf: (step, out) => (step.lifted ? [] : shownNotes(all, new Set(step.hide), unseen, out)), ground: engine.options?.containerStyle?.backgroundColor,
   })
-  const pictures = []
+  const pictures = [], total = pages.reduce((sum, { after }) => sum + 1 + after.length, 0)
   const photos = slatePictures({ pages: true, wait })
   const lifts = steps.find((step) => step.lifted)?.lifted
   const stills = lifts ? await import('../presentations/liftStills.mjs').then((m) => m.openLiftStills({ engine, ...lifts, slateJSON: cleanCopy(lifts.slateJSON, engine) })).catch(() => null) : null
   try {
-    for (const [i, { step, page, out, said }] of pages.entries()) {
-      onPage?.(i + 1, pages.length)
+    for (const { step, page, out, said, after } of pages) {
+      onPage?.(pictures.length + 1, total)
       const hidden = new Set(step.hide)
       const nodes = hidden.size ? all.filter((node) => !hidden.has(node.id)) : null
       const scale = pageScale(page)
@@ -259,6 +259,7 @@ async function deckPictures(engine, steps, onPage, { light = true, wait = null, 
         ...(said && { panel: { png: await wordsPng(said), place: said.place, says: said.says } }),
         ...(step.sources && { sources: step.sources, foot }),
       })
+      for (const one of after) pictures.push({ size: page.size, png: await wordsPng(one), ...words.own(one.says) })
     }
   } finally {
     stills?.close()

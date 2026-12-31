@@ -266,7 +266,7 @@ async function sheetWords(svg, pages, { linkOf = () => null, pause = async () =>
 /**
  * The words of one PDF of this slate, page after page. on(svg, page): a page's words and links, {} for one whose words cannot be read
  * (or that has no drawing of its own, as a step in 3D): it is still a page, with its picture. page: { size }, and { frame, roll }
- * for a presentation's whose camera rolls. onSheets(svg, pages): the same for a slate cut into tiles, svg the drawing of all of it (wholeOf). says(): the line about the pages without them, or without some of them, or ''.
+ * for a presentation's whose camera rolls. onSheets(svg, pages): the same for a slate cut into tiles, svg the drawing of all of it (wholeOf). own(says): one page of words alone. says(): the line about the pages without them, or without some of them, or ''.
  * fileOf(sheets, meta): the file's bytes; where the words cannot be written it has its pictures alone, and says() tells that.
  * tiles: how many pages a slate was cut into, 0 for a design's or a presentation's own. ms: how long the file may take for its words.
  */
@@ -306,6 +306,8 @@ export function fileWords(engine, { most = Infinity, tiles = 0, ms = Infinity } 
       return (await given([page], async (how) => [svg ? await pageWords(page.roll ? rolledDrawing(svg, page) : svg, page.size, { ...how, ...(page.place && { place: page.place }) }) : null]))[0]
     },
     onSheets: (svg, cut) => given(cut, async (how) => (svg ? await sheetWords(svg, cut, how) : null)),
+    /** A page that is nothing but these words. */
+    own(says) { pages += 1; return { words: says } },
     none,
     async fileOf(sheets, meta) {
       const { bytes, bare } = await pdfOfPages(sheets, meta)

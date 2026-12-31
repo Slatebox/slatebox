@@ -395,10 +395,10 @@ export async function exportSlateFile(picture, { format = 'pdf', scale = 2, layo
   }
 }
 
-// The strip a step's words stand on above its picture (export-words.mjs), as a picture of one note: drawn as any note's words are.
+// The strip a step's words stand on above its picture, or a page they go on on (export-words.mjs), as a picture of one note: drawn as any note's words are.
 const wordsPicture = ({ lines, size, leading, top, width, height, paper, ink, rule }) => ({
   name: 'Words', background: paper, lines: [], frame: { x: 0, y: 0, width, height },
-  nodes: [{ id: 'rule', x: 0, y: height - 2, w: width, h: 2, shape: 'rectangle', fill: rule, strokeWidth: 0, text: '' }, { id: 'words', x: 0, y: top, w: width, h: lines.length * size * leading, shape: 'rectangle', fill: paper, strokeWidth: 0, text: lines.join('\n'), fontSize: size, lineHeight: leading, color: ink, fontFamily: 'Roboto', weight: 500, alignX: 'middle', alignY: 'middle' }],
+  nodes: [...(rule ? [{ id: 'rule', x: 0, y: height - 2, w: width, h: 2, shape: 'rectangle', fill: rule, strokeWidth: 0, text: '' }] : []), { id: 'words', x: 0, y: top, w: width, h: lines.length * size * leading, shape: 'rectangle', fill: paper, strokeWidth: 0, text: lines.join('\n'), fontSize: size, lineHeight: leading, color: ink, fontFamily: 'Roboto', weight: 500, alignX: 'middle', alignY: 'middle' }],
 })
 
 /**
@@ -408,7 +408,7 @@ const wordsPicture = ({ lines, size, leading, top, width, height, paper, ink, ru
  * speakerNotes?, captionAsText? }] (deckSummary's, with the step's camera). pptx: each slide's notes page holds the
  * step's speakerNotes, and captionAsText puts its kicker and caption on the slide as real text (a
  * deck that wears no style: its pictures do not show them); a step may say so for itself. pdf: a step's `over`, the words a
- * person reads over the stage, stands on a strip above its picture. buildPptx: the PowerPoint builder (a worker
+ * person reads over the stage, stands on a strip above its picture, and what does not fit there on pages of its own behind it. buildPptx: the PowerPoint builder (a worker
  * thread, pptx-worker.mjs; a test may pass its own).
  * → { bytes, mimeType, fileName, pages, width, height, warnings }
  */
@@ -425,10 +425,10 @@ export async function exportDeckFile(picture, steps, { format = 'pdf', captionAs
     // The frame the presenter's camera comes to rest on (presentationCamera.mjs), not a crop of our own, stepped back where it would cut a group.
     const frameOf = (step, over) => slidePage({ box: step.box, camera: step.camera || { fill: step.fill }, deep: step.deep }, bounds, { over })
     const textsOf = (step, out) => picture.nodes.filter(({ id }) => !step.hide?.includes(id) && !out.has(String(id)))
-    for (const { step, page, out, said } of wordedPages(steps, places, { frameOf, worded: format === 'pdf', textsOf, ground: picture.background, lines: picture.lines })) {
+    for (const { step, page, out, said, after } of wordedPages(steps, places, { frameOf, worded: format === 'pdf', textsOf, ground: picture.background, lines: picture.lines })) {
       pages.push(page)
       hides.push(new Set([...(step.hide || []), ...out]))
-      words.push({ kicker: step.kicker || '', caption: step.caption || '', notes: step.speakerNotes || '', captionAsText: step.captionAsText ?? captionAsText, over: said })
+      words.push({ kicker: step.kicker || '', caption: step.caption || '', notes: step.speakerNotes || '', captionAsText: step.captionAsText ?? captionAsText, over: said, after })
     }
     if (!pages.length) throw new ExportError(422, 'empty', 'This presentation has no steps to export.')
     const budgeted = withinPixelBudget(pages)
@@ -437,22 +437,29 @@ export async function exportDeckFile(picture, steps, { format = 'pdf', captionAs
     const drawn = lighterWhenSlow(picture, { smaller: true })
     const pause = turns()
     let bytes = 0
+    const tooLarge = (i) => new ExportError(413, 'too_large', `That presentation is larger than 12 MB as a ${format === 'pptx' ? 'PowerPoint file' : 'PDF'}.`, { bytes, maxBytes: MAX_FILE_BYTES, pages: pages.length, drawn: i + 1 })
     for (const [i, page] of budgeted.entries()) {
       const { png } = await drawPicture(drawn, page.frame, page.pixelScale, { smallScale: page.pixelScale / 2, render, deadline, now, pause, hide: hides[i], roll: page.roll, jpeg: PAGE_JPEG_QUALITY })
       bytes += png.length
-      if (bytes > MAX_FILE_BYTES)
-        throw new ExportError(413, 'too_large', `That presentation is larger than 12 MB as a ${format === 'pptx' ? 'PowerPoint file' : 'PDF'}.`, { bytes, maxBytes: MAX_FILE_BYTES, pages: pages.length, drawn: i + 1 })
-      const { over, ...said } = words[i], panel = over && wordsPicture(over)
-      if (panel) said.panel = { place: over.place, says: over.says, png: (await drawPicture(lighterWhenSlow(panel, { smaller: true }), panel.frame, 1.5, { smallScale: 1, render, deadline, now, pause, jpeg: PAGE_JPEG_QUALITY })).png }
+      if (bytes > MAX_FILE_BYTES) throw tooLarge(i)
+      const { over, after, ...said } = words[i]
+      const inPicture = async (one) => { const shown = wordsPicture(one); return (await drawPicture(lighterWhenSlow(shown, { smaller: true }), shown.frame, 1.5, { smallScale: 1, render, deadline, now, pause, jpeg: PAGE_JPEG_QUALITY })).png }
+      if (over) said.panel = { place: over.place, says: over.says, png: await inPicture(over) }
+      if (after.length) said.after = []
+      for (const one of after) {
+        said.after.push({ size: page.size, png: await inPicture(one), words: one.says })
+        bytes += said.after.at(-1).png.length
+        if (bytes > MAX_FILE_BYTES) throw tooLarge(i)
+      }
       pictures.push({ size: page.size, place: page.place, png, ...said })
     }
-    const title = name || 'Presentation'
+    const title = name || 'Presentation', inOrder = (some) => some.flatMap(({ after = [], ...page }) => [page, ...after]), count = inOrder(pictures).length
     // A PowerPoint file is built in a worker thread (pptx-worker.mjs), inside what is left of the budget.
     const { bytes: file, ...wordless } = format === 'pptx'
       ? { bytes: sized(await buildPptx(pictures, { title, date, timeoutMs: Math.min(PPTX_TIMEOUT_MS, deadline - now()) })) }
-      : await wordedPdf(await withWords(picture, pictures, budgeted.map((page, i) => ({ ...page, hide: hides[i] })), drawn, { render, deadline, now, linkOf }), pictures, { title, date })
+      : await wordedPdf(inOrder(await withWords(picture, pictures, budgeted.map((page, i) => ({ ...page, hide: hides[i] })), drawn, { render, deadline, now, linkOf })), inOrder(pictures), { title, date })
     const [width, height] = pictures[0].size
-    return { bytes: file, mimeType: MIME[format], fileName: exportFileName(name, shareId, format, 'presentation'), pages: pictures.length, width, height, warnings: [...await warningsOf(shownLetters(picture, budgeted, hides)), ...wordlessWarnings(picture), ...pictureWarnings(wordless, pictures.length, picture), ...slowWarnings(drawn), ...leftOutWarnings(picture, link, { slow: drawn.left })] }
+    return { bytes: file, mimeType: MIME[format], fileName: exportFileName(name, shareId, format, 'presentation'), pages: count, width, height, warnings: [...await warningsOf(shownLetters(picture, budgeted, hides)), ...wordlessWarnings(picture), ...pictureWarnings(wordless, count, picture), ...slowWarnings(drawn), ...leftOutWarnings(picture, link, { slow: drawn.left })] }
   } catch (error) {
     throw renderProblem(error, DECK_HELPS)
   }

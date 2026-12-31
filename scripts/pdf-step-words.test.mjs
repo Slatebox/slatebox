@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import sharp from 'sharp'
 import { PDFDocument, PDFName, decodePDFRawStream } from 'pdf-lib'
-import { wordedPages, wordsOnPage, wordsOver } from '../web/app/imports/api/common/export-words.mjs'
+import { wordedPages, wordsAfter, wordsOnPage, wordsOver } from '../web/app/imports/api/common/export-words.mjs'
 import { exportDeckFile } from '../web/app/server/common/slate-export.mjs'
 import { renderSvgToPng } from '../web/app/server/common/render-svg.mjs'
 import { makeDeckFile } from '../web/app/server/actions/presentations.mjs'
@@ -57,6 +57,29 @@ test('the picture stands below its words on the page, and shows all that the scr
   }
   const step = { box: { x: 0, y: 0, width: 400, height: 300 } }
   assert.deepEqual(slidePage(step), slidePage(step, null, { over: 0 }))
+})
+
+// 3,000 and 6,000 letters: sentences in paragraphs, one word without an end, and a script without spaces
+const letters = (text) => text.replace(/[\s\u2026]/g, '')
+const VERY_LONG = [3000, 6000].flatMap((count) => [Array.from({ length: count / 20 }, (_, i) => `Sentence ${i} of it.${i % 9 ? '' : '\n'}`).join(' '), 'x'.repeat(count), '\u8702\u306f\u679c\u6a39\u5712'.repeat(count / 5)])
+test('words of 3,000 and 6,000 letters stop at half the page and go on on the pages behind it, none lost', () => {
+  for (const text of VERY_LONG) {
+    const said = wordsOnPage(text), after = wordsAfter(said), why = `${text.length} letters, ${text.slice(0, 9)}`
+    assert.ok(said.over <= 1080 / 2, `${why}: a strip of ${said.over}`)
+    const { place, frame } = slidePage({ box: { x: 0, y: 0, width: 400, height: 300 }, camera: { fill: 0.86 } }, null, { over: said.over })
+    assert.ok(place.height >= 540 / 2 && Math.abs(place.width / frame.width - place.height / frame.height) < 1e-9, `${why}: the picture has the other half`)
+    assert.ok(after.length >= 1 && after.length <= 6, `${why}: ${after.length} pages`)
+    const all = [said, ...after]
+    assert.equal(letters(all.flatMap(({ lines }) => lines).join('')), letters(text), why)
+    for (const [i, page] of all.entries()) {
+      assert.equal(page.lines[0].startsWith('\u2026'), i > 0, `${why}: it says that it goes on`)
+      assert.equal(page.lines.at(-1).endsWith('\u2026'), i < all.length - 1, why)
+      assert.deepEqual(page.says.map((one) => one.text), page.lines)
+      for (const one of page.says) assert.ok(one.x >= 0 && one.x + one.width <= 960 && one.y >= 0 && one.y + one.height <= (i ? 540 : said.over / 2), why)
+    }
+    assert.ok(after.every(({ size, height }) => size >= 24 && height === 1080), why)
+  }
+  assert.deepEqual([wordsAfter(null), wordsAfter(wordsOnPage(LONG))], [[], []], 'words that fit have no page of their own')
 })
 
 test('a page that shows those very words itself, whole and large enough, has no strip', () => {
@@ -120,6 +143,30 @@ test('no page has its words over its picture, with short words and very long one
       for (const [picture, panel] of pages.slice(0, 2)) assert.ok(!meet(picture, panel) && picture.height > 540 / 2, `${who}: ${JSON.stringify([picture, panel])}`)
       assert.deepEqual(pages[2][0], { x: 0, y: 0, width: 960, height: 540 }, `${who}: the whole page`)
     }
+  }
+})
+
+test('the agent\'s file and the person\'s have all of a step\'s very long words, on its page and the ones behind it', async (t) => {
+  const own = globalThis.document, png = await sharp({ create: { width: 4, height: 4, channels: 3, background: '#fff' } }).png().toBuffer()
+  t.after(() => { globalThis.document = own })
+  for (const words of [VERY_LONG[0], VERY_LONG[3]]) {
+    const row = talk({ viewpoints: [{ nodeIds: ['a'], narrative: words, duration: 4000 }, { nodeIds: ['b'], narrative: 'The last step', duration: 4000 }] }), strip = wordsOnPage(words), parts = [strip, ...wordsAfter(strip)], more = parts.length - 1
+    const agents = await makeDeckFile({ userId: 'u' }, { renderSvgToPng: render }, slate(), row, 'pdf', Date.now() + 60000), told = []
+    globalThis.document = { querySelectorAll: () => [], querySelector: () => null, createElement: () => ({ getContext: () => ({ scale() {}, fillRect() {}, fillText() {} }), toBlob: (done) => done(new Blob([png])) }) }
+    let asked = 0
+    const engine = { get svg() { asked += 1; return asked === 1 ? () => '<svg viewBox="-40 -40 680 160" width="680" height="160"></svg>' : undefined }, png: async () => new Blob([png]), nodes: { allNodes: slate().nodes.map(({ options }) => ({ id: options.id, options })) } }
+    const persons = await deckPdfBytes(engine, await presentationSteps({ shareId: 'abc', slateJSON: slate(), call: async () => ({ presentations: [row] }) }), { onPage: (...one) => told.push(one) })
+    globalThis.document = own
+    assert.deepEqual(told, [[1, 2 + more], [2 + more, 2 + more]], 'it says how many pages come')
+    for (const [who, file] of Object.entries({ agents, persons })) {
+      const pages = await placed(file.bytes), read = (await readPdf(file.bytes)).map(({ text }) => text)
+      assert.equal(file.pages, pages.length, who)
+      assert.deepEqual(pages.map((page) => page.length), [2, ...Array(more).fill(1), 2], `${who}: the step, its words, the next step`)
+      assert.ok(pages[0][0].height >= 540 / 2, `${who}: ${JSON.stringify(pages[0])}`)
+      for (const [n, { lines }] of parts.entries()) assert.ok(letters(read[n]).startsWith(letters(lines.join(''))), `${who}: the words of page ${n + 1}`)
+      assert.match(read.at(-1), /^The last step/)
+    }
+    assert.deepEqual(agents.warnings.filter((line) => /words/i.test(line)), [])
   }
 })
 
