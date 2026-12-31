@@ -15,6 +15,8 @@
 //     of in its style (backgroundColor on the operation) is moved into its style; a new note's size written in its
 //     style (style.width, style.height) is the note's own width and height, and a style inside update changes is
 //     those changes (2026-12-07, Gemini 3.5 Flash drafts replayed from TEST: 11 refused, 11 drawn once mended).
+//   - Lines written as pairs, one id a line (from a, b, c; to x, y, z; three ids): the canvas joins every from with
+//     every to, nine lines. They are the three that were named, first with first, second with second.
 //
 // The welcome slate's first starter, "Draw the architecture of a URL shortener", failed 4 of 6 times on TEST
 // (2026-12-07, Gemini 3.5 Flash): each draft was refused for one of these slips, and the free request's share of the
@@ -38,6 +40,34 @@ const LOOK_ONLY = new Set([
 const TEXT_ALIGN = Object.freeze({ left: 'left', center: 'middle', centre: 'middle', middle: 'middle', right: 'right' })
 
 const isObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+
+const PLAN_OPERATIONS = 50 // (the engine's limit for one plan)
+
+// A connect_nodes that names as many lines as it names froms and tos, and would draw more: its lines as pairs, those
+// from one note (or to one note, when that is fewer) in one operation. null when it means what it says.
+function pairsOf(op) {
+  const from = op?.from?.ids
+  const to = op?.to?.ids
+  const { ids } = op ?? {}
+  if (op?.kind !== 'connect_nodes' || ![from, to, ids].every(Array.isArray)) return null
+  if (ids.length < 2 || from.length !== ids.length || to.length !== ids.length || new Set(ids).size !== ids.length) return null
+  if (from.some((id, index) => id === to[index])) return null
+  // (a, b to b, a: two lines either way)
+  if (from.flatMap((id) => to.filter((other) => other !== id)).length === ids.length) return null
+  const grouped = (ends) => {
+    const groups = new Map()
+    ends.forEach((end, index) => groups.set(end, [...(groups.get(end) ?? []), index]))
+    return [...groups.values()]
+  }
+  const byFrom = grouped(from)
+  const byTo = grouped(to)
+  const once = (list) => [...new Set(list)]
+  return (byTo.length < byFrom.length ? byTo : byFrom).map((lines) => {
+    // (the same two notes named twice are one line, the first)
+    const first = lines.filter((i, at) => !lines.slice(0, at).some((j) => from[j] === from[i] && to[j] === to[i]))
+    return { ...op, from: { ids: once(first.map((i) => from[i])) }, to: { ids: once(first.map((i) => to[i])) }, ids: first.map((i) => ids[i]) }
+  })
+}
 
 // A style or changes object with web-page look words taken out and textAlign read as textXAlign.
 function lookOf(values, allowed, where, changes) {
@@ -138,5 +168,11 @@ export function mendModelPlan(plan, { shapes = contractLists().shapes } = {}) {
     }
     return op
   })
+  for (let index = operations.length - 1; index >= 0; index -= 1) {
+    const pairs = pairsOf(operations[index])
+    if (!pairs || operations.length - 1 + pairs.length > PLAN_OPERATIONS) continue
+    changes.push(`Operation ${index + 1} lines read as pairs (${operations[index].ids.length}).`)
+    operations.splice(index, 1, ...pairs)
+  }
   return changes.length ? { plan: { ...plan, operations }, changes } : { plan, changes }
 }

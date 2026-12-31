@@ -7,7 +7,7 @@ import { renderExecTool } from "../web/app/server/actions/client-render.mjs";
 import { aiQualifies, boardDigest, createCanvasConversation, sessionPrincipal } from "../web/app/server/exec/conversation.mjs";
 import { ChatUnavailable, chatPrompts, chatSystemPrompt, failureWhy, planProblems } from "../web/app/server/methods/ai/exec-chat.mjs";
 import { chatUnavailableWords } from "../web/app/imports/api/common/chat-words.mjs";
-import { validatePlan } from "slateboxjs/operations";
+import { applyPlanToJSON, validatePlan } from "slateboxjs/operations";
 import { LOGGED_REQUEST, loggedProgram } from "./fixtures/freeform-pieces-program.mjs";
 import { EXEC_LIMITS } from "../web/app/server/exec/limits.mjs";
 import { makeExecWorld } from "./exec-test-world.mjs";
@@ -76,6 +76,31 @@ test("the direct path previews today's drawing as one plan, saves nothing, and K
   assert.equal(again[0].replayed, true);
   assert.equal(world.slate("demo").nodes.length, 4);
   assert.equal(world.runs.length, 1);
+});
+
+// 2026-12-31: a mind map was announced and its slate stayed empty. The row the open pages draw named one line twice.
+test("the row a kept drawing is stored as is one the page draws, with the lines the agent named and no others", async (t) => {
+  const branches = ["b1", "b2", "b3", "b4", "b5", "b6"];
+  const note = (id, x, y) => ({ kind: "add_nodes", count: 1, shape: "rectangle", ids: [id], text: id, x, y, width: 120, height: 60 });
+  const link = (from, to, ids) => ({ kind: "connect_nodes", from: { ids: from }, to: { ids: to }, ids });
+  const hub = [note("m", 0, 2000), ...branches.map((id, i) => note(id, 400 + i * 300, 2400)), link(["m"], branches, branches.map((id) => `m-${id}`))];
+  for (const ends of [["b4", "b6", "b5", "b2"], ["b4", "b6", "b5", "b5"]]) {
+    const { world, conversation, principal } = setup(t);
+    const board = structuredClone(world.slate("demo"));
+    const plan = { message: "Drew it", operations: [...hub, link(["b1", "b2", "b3", "b4"], ends, ["r1", "r2", "r3", "r4"])] };
+    const model = fakeModel(`const { revision } = await slatebox.slates.get({ shareId: "demo" }); await slatebox.slates.applyOperations({ shareId: "demo", expectedRevision: revision, plan: ${JSON.stringify(plan)} }); return null`);
+    const preview = await conversation.preview({ principal, shareId: "demo", board, message: "Draw a mind map about saving energy in our office", id: REQ, useAI: true, model });
+    assert.equal(model.asked.length, 1);
+    assert.equal(preview.links, 10);
+    await conversation.keep({ principal, writes: preview.writes, execId: preview.execId });
+    const row = world.runs.at(-1);
+    const linesOf = (nodes) => nodes.flatMap((n) => (n.relationships?.associations ?? []).map((a) => `${a.id}: ${a.parentId} to ${a.childId}`)).sort();
+    const stored = linesOf(world.slate("demo").nodes);
+    assert.deepEqual(stored.filter((line) => line.startsWith("r")), ends.map((end, i) => `r${i + 1}: b${i + 1} to ${end}`));
+    // (as an open page draws a saved run: the engine's applier, replay)
+    const page = applyPlanToJSON({ options: {}, nodes: structuredClone(board.nodes) }, row.fullPlan ?? row.plan, { replay: true }).slate;
+    assert.deepEqual(linesOf(page.nodes), stored);
+  }
 });
 
 test("a design's page is saved as it was shown: no note grows and pushes the ones below it", async (t) => {
