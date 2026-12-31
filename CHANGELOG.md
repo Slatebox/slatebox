@@ -58,6 +58,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ### Changed
 
+- **Slates open faster.** While a slate opens, the page no longer draws again what it already shows.
 - **The agent answers when you ask for a change to a presentation.** It knows which step is on the screen, so "slower here"
   is about that step, and it tells you in a sentence, in your language, what it changed or why it can't. Where nothing
   changed, no new version is made, and the first few times a day that costs you nothing.
