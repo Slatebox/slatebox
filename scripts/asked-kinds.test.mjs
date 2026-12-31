@@ -13,6 +13,7 @@ import { designOf } from '../web/app/imports/api/common/design/request.mjs'
 import { notMadeYet } from '../web/app/imports/api/common/chat-words.mjs'
 import { askedNow, askedOf } from '../web/app/imports/api/common/make/pair.mjs'
 import { makeExecWorld } from './exec-test-world.mjs'
+import { langOf } from '../web/app/imports/api/common/design/lang.mjs'
 
 process.env.SLATEBOX_DESIGN = '1'
 const NOW = new Date('2026-12-31T12:00:00Z')
@@ -158,6 +159,13 @@ test('what to check on a design is said in the language it was asked for in', ()
   assert.equal(said('Haz un volante para la feria, teléfono 612-555-0142', 'Feria'), 'Revísalo antes de usarlo: no está en la página: 612-555-0142.')
   assert.equal(said('Fais une affiche pour la kermesse, téléphone 612-555-0142', 'Kermesse'), 'Vérifiez avant de l’utiliser : absent de la page : 612-555-0142.')
   assert.equal(said('Faça um cartaz para a nossa feira, telefone 612-555-0142', 'Feira'), 'Confira antes de usar: não está na página: 612-555-0142.')
+})
+
+test('nobody is answered in a neighbor of their language', () => {
+  for (const said of ['Un volantino per la vendita di torte, 612-555-0142', 'Fai un volantino per la festa della scuola', 'Una locandina per il concerto di Marta', 'En flyer til vores fest på lørdag', 'En affisch till vår fest och marknad']) assert.equal(langOf(said), null, said)
+  for (const [lang, said] of [['es', 'Haz un volante para la feria'], ['es', 'Un cartel con lo mejor de la feria'], ['pt', 'Faça um cartaz para a nossa feira'], ['fr', 'Fais une affiche pour la kermesse, il y a des crêpes'], ['de', 'Mach einen Flyer für den Basar, Anmeldung per Mail'], ['en', 'Make a flyer for the fair, $5 per person'], ['en', 'flyer bake sale']]) assert.equal(langOf(said), lang, said)
+  const said = 'Un volantino per la vendita di torte, 612-555-0142'
+  assert.equal(designWarning([{ options: { id: 'n', text: 'Torte' } }], designContext(designOf('flyer'), said, null, NOW)), 'Check it before you use it: 612-555-0142 is not on it.')
 })
 
 test('through the chat: a German request, and the agent left its sentence out', async (t) => {
