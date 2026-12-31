@@ -1,0 +1,24 @@
+/* What agents suggest for notes that stand already (NoteRows.jsx): a row for each, under its note. Colors from the theme (--sb-*). */
+.sb-note-rows { position: absolute; inset: 0; z-index: 3; overflow: hidden; pointer-events: none; font: 500 13px/1.35 'Manrope', system-ui, sans-serif; color: var(--sb-ink); }
+html[data-sb-solid] .sb-note-rows { display: none; }
+.sb-note-card { position: absolute; left: 0; top: 0; box-sizing: border-box; width: max-content; max-width: min(560px, calc(100% - 16px)); padding: 4px; border: 1px solid var(--sb-border); border-radius: 20px; background: var(--sb-surface); box-shadow: 0 4px 14px rgba(20, 40, 30, 0.14); pointer-events: auto; cursor: default; }
+.sb-note-row { display: flex; align-items: center; gap: 6px; min-height: 32px; padding-left: 8px; border-radius: 16px; }
+.sb-note-row + .sb-note-row { margin-top: 2px; }
+.sb-note-row[data-pointed] { background: var(--sb-offset); }
+.sb-note-row > svg { flex: none; }
+.sb-note-row p { flex: 1 1 auto; min-width: 0; margin: 0 8px 0 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-note-row b { font-weight: 700; }
+.sb-note-row p span { color: var(--sb-secondary-ink); }
+.sb-note-row .sb-note-whole { position: absolute; left: 0; top: calc(100% + 6px); z-index: 1; display: none; box-sizing: border-box; width: max-content; max-width: 100%; max-height: 180px; margin: 0; padding: 8px 14px; border: 1px solid var(--sb-border); border-radius: 14px; background: var(--sb-surface); box-shadow: 0 4px 14px rgba(20, 40, 30, 0.14); overflow-wrap: anywhere; white-space: normal; pointer-events: none; }
+.sb-note-card[data-whole='over'] .sb-note-whole { top: auto; bottom: calc(100% + 6px); }
+.sb-note-row[data-cut] .sb-note-whole { display: block; }
+.sb-note-row button { appearance: none; flex: none; box-sizing: border-box; height: 28px; min-width: 64px; margin: 2px 0; padding: 0 12px; border: 1px solid transparent; border-radius: 14px; background: none; color: inherit; font: 600 13px/1 'Manrope', system-ui, sans-serif; white-space: nowrap; cursor: pointer; }
+.sb-note-row .sb-note-other { margin-right: 2px; }
+.sb-note-row button:focus-visible { outline: 2px solid var(--sb-focus); outline-offset: 1px; }
+.sb-note-row button[aria-disabled='true'] { opacity: 0.55; cursor: default; }
+.sb-note-row .sb-note-keep { background: var(--sb-add); color: var(--sb-add-ink); }
+.sb-note-row .sb-note-other { border-color: var(--sb-edge); background: var(--sb-surface); }
+.sb-note-lead { position: absolute; left: 0; top: 0; background: var(--sb-edge); }
+@media (pointer: coarse) { .sb-note-card { border-radius: 26px; } .sb-note-row { min-height: 44px; border-radius: 22px; } .sb-note-row button { height: 44px; margin: 0; border-radius: 22px; } }
+/* These rows are where such a change is kept: the canvas's own label and buttons for it lay on each other as soon as two agents meant one note. */
+:is([data-suggestion-kind='update'], [data-suggestion-kind='remove']) :is([data-suggestion-tag], [data-suggestion-controls]) { display: none; }

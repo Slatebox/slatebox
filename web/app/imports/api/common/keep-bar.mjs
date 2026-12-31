@@ -6,21 +6,27 @@ import { alsoDone } from './board-away.mjs'
 const waits = (action) => (action?.items ?? []).filter((item) => item.state === 'pending' && !item.card)
 
 /**
- * The agent whose changes wait longest: { agentId, label, colorIndex, actions, count, sets, seen, more }, or null when none waits.
+ * The agents whose changes wait, the one that waits longest first: [{ agentId, label, colorIndex, actions, items, count, sets, seen, only }].
  * actions: as published, oldest first. A change outside Slatebox (an item's card) has its own Approve on the canvas and is
- * not counted. sets: what Keep all also does (alsoDone); seen: whether the canvas shows any of it (a board to delete isn't drawn); more: how many other agents wait behind this one.
+ * not counted. sets: what Keep all also does (alsoDone); seen: whether the canvas shows any of it (a board to delete isn't drawn);
+ * only: its one change, when it is one to a note that stands already.
  */
-export function keepBarAgent(actions) {
+export function keepBarAgents(actions) {
   const waiting = (actions ?? []).filter((action) => waits(action).length > 0)
-  if (!waiting.length) return null
-  const { agentId, colorIndex } = waiting[0]
-  const own = waiting.filter((action) => action.agentId === agentId)
-  return {
-    agentId, colorIndex, actions: own, label: String(own.at(-1).label ?? '').trim() || 'An agent',
-    count: own.reduce((sum, action) => sum + waits(action).length, 0),
-    sets: alsoDone(own), seen: own.some((action) => waits(action).some((item) => item.kind !== 'board')),
-    more: new Set(waiting.map((action) => action.agentId)).size - 1,
-  }
+  return [...new Set(waiting.map(({ agentId }) => agentId))].map((agentId) => {
+    const own = waiting.filter((action) => action.agentId === agentId), items = own.flatMap(waits)
+    return {
+      agentId, colorIndex: own[0].colorIndex, actions: own, label: String(own.at(-1).label ?? '').trim() || 'An agent',
+      items, count: items.length, sets: alsoDone(own), seen: items.some((item) => item.kind !== 'board'),
+      only: items.length === 1 && ['update', 'remove'].includes(items[0].kind) ? items[0] : null,
+    }
+  })
+}
+
+/** The agent whose changes wait longest, or null when none waits. more: how many other agents wait behind this one. */
+export function keepBarAgent(actions) {
+  const [first, ...others] = keepBarAgents(actions)
+  return first ? { ...first, more: others.length } : null
 }
 
 export const EDGE = 12
@@ -30,6 +36,8 @@ export const ONE_LINE = 410
 
 /** How tall it is: in one line, and with its buttons under the name. */
 const TALL = { line: 52, two: 106 }
+/** With several agents: a row for each of the first two, and one line for how many more. */
+export const rowsTall = (rows, more) => 10 + rows * 48 + (more ? 44 : 0)
 /** From this height down the canvas has room for one line only. */
 const LOW = 300
 
@@ -38,9 +46,9 @@ const LOW = 300
  * for it (a keyboard is up on a small phone: the canvas's own buttons stay then).
  * foot: the boxes of what stands along the canvas's lower edge (Undo, the faces, a card); zoom: the zoom bar's, or null.
  * It lies over none of them. Upright it stands over Undo and the faces, beside the zoom bar's column. Held sideways there is
- * little height: it is one line, in their own row when it fits between them, else over them.
+ * little height: it is one line, in their own row when it fits between them, else over them. tall: its height upright.
  */
-export function keepBarPlace({ width, height, foot = [], zoom = null }) {
+export function keepBarPlace({ width, height, foot = [], zoom = null, tall = TALL.two }) {
   const beside = zoom ? Math.max(EDGE, width - zoom.left + GAP) : EDGE
   // (upright the zoom bar is a column the bar stands beside; in a corner of its own it is a row, as Undo is)
   const column = !zoom || zoom.bottom - zoom.top > zoom.right - zoom.left
@@ -52,7 +60,7 @@ export function keepBarPlace({ width, height, foot = [], zoom = null }) {
   const right = column ? beside : EDGE
   const under = [...foot, ...(column ? [] : [zoom])].filter((box) => box.right > EDGE && box.left < width - right)
   const bottom = Math.round(Math.max(EDGE, ...under.map((box) => height - box.top + GAP)))
-  return height - bottom - (line ? TALL.line : TALL.two) < 4 ? null : { left: EDGE, right, bottom, line }
+  return height - bottom - (line ? TALL.line : tall) < 4 ? null : { left: EDGE, right, bottom, line }
 }
 
 /**

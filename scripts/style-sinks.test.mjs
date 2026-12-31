@@ -177,6 +177,8 @@ const SAFE = {
     'web/app/imports/ui/common/hiddenNotes.mjs | css | textContent | notes.map((note) => `[data-node-id=${CSS.escape(note)}]:not([${MARK}]){visibility:hidden!i',
     'web/app/imports/ui/common/hiddenNotes.mjs | css | textContent | rules',
     'web/app/imports/ui/common/quietPlaces.mjs | css | textContent | rule',
+    'web/app/imports/ui/common/suggestedNote.mjs | css | textContent | ids.map((id) => `[data-suggestion=${CSS.escape(id)}] [data-suggestion-outline]`).join() + ',
+    'web/app/imports/ui/common/suggestedNote.mjs | css | textContent | `[data-node-id=${CSS.escape(item.nodeId)}]{opacity:${Number(to)}!important}`',
     'web/app/imports/ui/pages/Classes.jsx | markup | write | win.document.write(`<!doctype html><title>Sign-in cards</title><style>body{font-family:sys',
   ],
   'an archived email, in a frame with no permissions and a policy that loads only our own pictures (plain-text-pages.test.mjs)': [

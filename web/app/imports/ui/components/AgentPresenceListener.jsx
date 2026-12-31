@@ -9,7 +9,7 @@
 // may edit, and Keep all, Discard all, the agent's activity with Undo, and
 // Edit directly sit in its details (AgentDetails, opened from the corner's agents menu). Each choice calls suggestions.decide or agents.control, the same
 // actions a token calls; the server checks the edit right again.
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import { useAtomValue, useSetAtom } from 'jotai'
@@ -39,7 +39,11 @@ import { nextStep, sendEdit } from '../../api/client/photoSteps.mjs'
 import held from '../../api/common/design/held.mjs'
 import { showingGhosts, waitingIds, withoutLanded } from '../../api/common/suggestion-ghosts.mjs'
 import useOutsideApps from '../common/useOutsideApps'
+import usePhoneView from '../common/usePhoneView'
+import useMediaQuery from '@mui/material/useMediaQuery'
 import KeepBar from './suggestions/KeepBar'
+import NoteRows from './suggestions/NoteRows'
+import { notesGone } from '../../api/common/note-suggestions.mjs'
 import { boxAround, changeView } from '../../api/common/keep-bar.mjs'
 
 // The roster's shared atoms and colours live in agentPresenceAtoms.mjs (no canvas code), the one copy of each.
@@ -322,6 +326,10 @@ export default function AgentPresenceListener({ slate, canEdit = false }) {
   useEffect(() => {
     presence.current?.set(pointed(all))
   }, [all])
+  // On a phone what agents suggest is decided in the bar at its foot, elsewhere beside the notes it is about (NoteRows).
+  const phone = usePhoneView(), narrow = useMediaQuery('(max-width:599.95px)', { noSsr: true }), small = phone || narrow
+  // (the frames of new notes that wait, with their labels and buttons: no rows stand on them)
+  const drawnBoxes = useCallback(() => (ghosts.current?.groups() ?? []).flatMap(({ frame, tag, all }) => [frame, tag, all]), [])
   // A phone's bar (KeepBar): all of one agent's waiting changes, as they are drawn, in the order they came, and the way to them.
   const decideAll = async (decision, { actions: waiting }) => {
     try {
@@ -332,7 +340,11 @@ export default function AgentPresenceListener({ slate, canEdit = false }) {
     const engine = engineOf(slate), box = engine?.canvas?.viewbox?.(), rect = engine?.element?.getBoundingClientRect?.()
     if (!ghosts.current || !box || !rect || !(rect.width > 0) || !(box.width > 0)) return
     const its = boxAround(ghosts.current.shown().filter(({ actionId }) => waiting.some((action) => action.actionId === actionId)).map((one) => one.box))
-    const next = changeView(its, { x: box.x, y: box.y, width: box.width, height: box.height, zoom: rect.width / box.width }, { foot })
+    // (a move: where the note would go is to be seen as well)
+    const goes = waiting.flatMap(({ items }) => items).filter(({ state, kind, changes }) => state === 'pending' && kind === 'update' && (changes?.x ?? changes?.y) !== undefined)
+      .flatMap(({ nodeId, changes }) => { const o = engine.getNode?.(nodeId)?.options; return o ? [{ x: changes.x ?? o.x, y: changes.y ?? o.y, w: changes.width ?? o.width, h: changes.height ?? o.height }] : [] })
+    const all = boxAround([...(its ? [{ x: its.x, y: its.y, w: its.width, h: its.height }] : []), ...goes])
+    const next = changeView(all, { x: box.x, y: box.y, width: box.width, height: box.height, zoom: rect.width / box.width }, { foot })
     if (!next) return
     engine.canvas.viewbox(next.x, next.y, next.width, next.height)
     engine.frameViewChanged?.()
@@ -342,7 +354,9 @@ export default function AgentPresenceListener({ slate, canEdit = false }) {
   const css = useMemo(() => wholePageCss(actions), [actions])
   return <>
     {css && <style data-whole-page-suggestions="">{css}</style>}
-    <KeepBar element={engineOf(slate)?.element ?? null} actions={canEdit ? onCanvas : NONE} decide={decideAll} show={showChange} />
+    {!(canEdit && small) && <NoteRows engine={engineOf(slate)} actions={onCanvas} canEdit={canEdit} drawnBoxes={drawnBoxes}
+      decide={(decision, { actionId, itemId }) => decide(slate.shareId, { decision, actionId, itemIds: [itemId] }, drawn.current).catch(said)} />}
+    <KeepBar engine={engineOf(slate)} element={engineOf(slate)?.element ?? null} actions={canEdit ? onCanvas : NONE} decide={decideAll} show={showChange} />
     <Portal><Snackbar open={Boolean(told)} autoHideDuration={leftOut.length ? 12000 : 5000} message={told}
       onClose={(_, reason) => { if (reason !== 'clickaway') over() }}
       action={leftOut.length ? <Button color="inherit" size="small" data-agent-words-use="" onClick={() => { const put = putAgentWords(slate?.shareId, leftOut); over(); put.then((any) => { if (!any) setTold(NOTE_NOT_THERE) }, said) }}>{useWords(leftOut)}</Button> : null} /></Portal>
@@ -438,7 +452,7 @@ export function AgentDetails({ agent, anchorEl = null, onClose, shareId = null }
             )}
             {openAgent.waiting > 0 && (
               <Box sx={{ mt: 1.5, display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center' }}>
-                <Typography variant="body2" sx={{ flex: '1 1 140px' }}>{openAgent.waiting} suggestion{openAgent.waiting === 1 ? '' : 's'} on the slate</Typography>
+                <Typography variant="body2" sx={{ flex: '1 1 140px' }}>{openAgent.waiting} suggestion{openAgent.waiting === 1 ? '' : 's'} on the slate{notesGone(openAgent.actions)}</Typography>
                 {/* What Keep all also does that the slate doesn't show: boards deleted, the real size it ends with. */}
                 {alsoDone(openAgent.actions) && (
                   <Typography variant="body2" sx={{ width: '100%', color: 'text.secondary' }} data-agent-also-sets="">{alsoDone(openAgent.actions)}</Typography>
